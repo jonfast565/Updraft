@@ -103,7 +103,8 @@ The console and `updraftctl` keep the session in the macOS Keychain, the Windows
 Service (GNOME Keyring, KWallet) through `libsecret`. They share it, so signing out in one signs out the other, and macOS may ask
 once whether the other program may read it. Without a store the console keeps the session in memory and says so, and
 `updraftctl fleet login` refuses. It is never written to a settings file. A shared token that an older console kept in its settings
-file moves to the store at the first start; without a store it stays where it was.
+file moves to the store at the first start; without a store it stays where it was. It has an entry of its own there: signing in as a person and
+out again keeps it, and **Use an admin token…** in the sign-in window, with the field left empty, uses it. **Forget the token** removes it.
 
 ## Company sign-in (single sign-on)
 

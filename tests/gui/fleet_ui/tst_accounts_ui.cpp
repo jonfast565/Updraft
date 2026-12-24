@@ -494,15 +494,30 @@ public:
         UPDRAFT_TRY(x.client.connected(), 10000);
         REQUIRE(!text(s).contains(QByteArray::fromStdString(x.client.token())));
         REQUIRE(text(s).contains("127.0.0.1"));
-        // the shared token, under Settings
-        x.w.settings()->setServer(c.url(), "shared");
-        x.w.settings()->connectButton()->click();
+        // the shared token, in the same window; a wrong one is said there
+        const auto withToken = [&](const QString &token) {
+            x.w.settings()->signInButton()->click();
+            x.dialog()->useTokenButton()->click();
+            UPDRAFT_COMPARE(int(x.dialog()->step()), int(SignInDialog::Token));
+            x.dialog()->tokenEdit()->setText(token);
+            x.dialog()->connectButton()->click();
+        };
+        withToken("wrong");
+        UPDRAFT_TRY(x.dialog()->problem()->isVisible(), 5000);
+        UPDRAFT_COMPARE(x.dialog()->problem()->text(), QString("The server refused the admin token."));
+        look(x.dialog(), "fleet-34-sign-in-token");
+        UPDRAFT_COMPARE(x.w.session()->button()->text(), QString("alice · viewer"));   // nothing changed yet
+        x.dialog()->reject();
+        UPDRAFT_TRY(!x.dialog(), 2000);
+        withToken("shared");
         UPDRAFT_TRY(x.w.session()->session() && x.w.session()->session()->shared, 5000);
         UPDRAFT_COMPARE(x.w.session()->button()->text(), QString("Shared admin token"));
         REQUIRE(x.w.sidebar()->item(ConsoleWindow::AccountsIdx)->isHidden());
         REQUIRE(!text(s).contains("shared"));
         x.w.showPage(ConsoleWindow::SettingsIdx);
         look(&x.w, "fleet-33-settings");
+        withToken({});   // the one last used with this server
+        UPDRAFT_TRY(!x.dialog(), 5000);
     }
 };
 

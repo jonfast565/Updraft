@@ -1,6 +1,7 @@
 #include "updraft/publish/GitHubPublisher.h"
 
 #include "updraft/base/Crypto.h"
+#include "updraft/base/Fs.h"
 #include "updraft/base/Json.h"
 #include "updraft/base/Url.h"
 #include "updraft/github/GitHubClient.h"
@@ -69,6 +70,41 @@ base::Error GitHubPublisher::httpError(const Reply &r, const std::string &what)
     return base::Error{r.status == 404 ? Kind::NotFound : Kind::Http, what + ": HTTP " + std::to_string(r.status) + " " + msg + hint, r.status};
 }
 
+// The agent's own client, because downloads are redirected to storage that must not see the token.
+base::Result<std::string> GitHubPublisher::asset(const ReleaseAsset &a) const
+{
+    io::EventLoop loop;
+    io::CurlHttpClient http(loop);
+    GitHubClient client(apiConfig(), http);
+    base::Result<std::string> out = base::Error{Kind::Network, "no answer"};
+    client.fetchAsset(a, [&](base::Result<std::string> r) { out = std::move(r); loop.stop(); });
+    loop.run();
+    return out;
+}
+
+base::Result<std::vector<GitHubPublisher::Manifest>> GitHubPublisher::manifests(const Repo &repo) const
+{
+    constexpr int kPage = 100, kMaxPages = 50;
+    std::vector<Manifest> out;
+    for (int page = 1; page <= kMaxPages; ++page) {
+        const Reply r = send("GET", api(repoPath(repo) + "/releases?per_page=" + std::to_string(kPage) + "&page=" + std::to_string(page)), {}, {});
+        const auto list = r.status == 200 ? Json::parse(r.body) : std::nullopt;
+        if (!list || !list->isArray()) return httpError(r, "releases of " + repo.owner + "/" + repo.name);
+        for (const Json &j : list->array()) {
+            const auto release = GitHubClient::parseRelease(j);
+            const ReleaseAsset *m = release && !release->draft ? release->asset("manifest.json") : nullptr;
+            const ReleaseAsset *s = m ? release->asset("manifest.json.sig") : nullptr;
+            if (!s) continue;
+            const auto manifest = asset(*m), signature = asset(*s);
+            if (!manifest) return manifest.error();
+            if (!signature) return signature.error();
+            out.push_back({release->tag, *manifest, *signature});
+        }
+        if (list->size() < std::size_t(kPage)) return out;
+    }
+    return base::Error{Kind::Http, repo.owner + "/" + repo.name + " has too many releases"};
+}
+
 base::Result<GitHubPublisher::CreatedRelease> GitHubPublisher::createRelease(const Repo &repo, const std::string &tag, const std::string &title,
                                                                              const std::string &notes, bool prerelease)
 {
@@ -109,6 +145,38 @@ base::Result<std::string> GitHubPublisher::putFile(const Repo &repo, const std::
     if (r.status != 200 && r.status != 201) return httpError(r, "writing " + path);
     const auto o = Json::parse(r.body);
     return o ? (*o)["content"]["sha"].asString() : std::string();
+}
+
+base::Result<std::optional<std::string>> GitHubPublisher::readFile(const Repo &repo, const std::string &path, const std::string &branch) const
+{
+    io::EventLoop loop;
+    io::CurlHttpClient http(loop);
+    GitHubClient gh(apiConfig(), http);
+    std::optional<base::Result<FetchedFile>> res;
+    gh.fetchFile({repo.owner, repo.name}, path, branch, {}, [&](base::Result<FetchedFile> r) {
+        res.emplace(std::move(r));
+        loop.stop();
+    });
+    if (!res) loop.run();
+    if (*res) return std::optional((*res)->bytes);
+    return res->error().kind == Kind::NotFound ? base::Result<std::optional<std::string>>(std::nullopt) : base::Result<std::optional<std::string>>(res->error());
+}
+
+base::Result<GitHubPublisher::CreatedRelease> GitHubPublisher::publishRelease(const Repo &repo, const Upload &u, const std::function<void(const std::string &)> &step)
+{
+    const auto rel = createRelease(repo, u.tag, u.title, u.notes, u.prerelease);
+    if (!rel) return rel;
+    const auto incomplete = [&](const std::string &why) { return base::Error{Kind::Io, why + " The release " + u.tag + " is incomplete: delete it on GitHub and try again."}; };
+    for (const std::string &path : u.files) {
+        const auto data = base::Fs::readFile(path, std::size_t(8) << 30);
+        const std::string name = base::Fs::utf8(base::Fs::path(path).filename());
+        if (!data) return incomplete("Can't read " + path + ".");
+        if (step) step("Uploading " + name);
+        if (const auto up = uploadAsset(*rel, name, *data); !up) return incomplete(up.error().message + ".");
+    }
+    for (const auto &[name, bytes] : {std::pair{"manifest.json", &u.manifest}, std::pair{"manifest.json.sig", &u.signature}})
+        if (const auto up = uploadAsset(*rel, name, *bytes); !up) return incomplete(up.error().message + ".");
+    return rel;
 }
 
 } // namespace updraft::publish

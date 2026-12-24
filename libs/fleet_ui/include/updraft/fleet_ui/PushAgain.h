@@ -1,0 +1,44 @@
+#pragma once
+#include "updraft/fleet_ui/Export.h"
+#include "updraft/fleet_ui/PushPlanner.h"
+#include "updraft/fleet_ui/QtFleetClient.h"
+#include "updraft/fleet_ui/ScriptRun.h"
+#include "updraft/ui_style/Theme.h"
+
+#include <functional>
+
+namespace updraft::fleet_ui {
+
+// Sends an earlier push once more, to everyone it was for or only where it failed. What was sent is taken from its signed
+// bytes, never from the server's description of it; the new command has its own id, serial and signature.
+class UPDRAFT_FLEET_UI_EXPORT PushAgain : public QObject {
+    Q_OBJECT
+public:
+    // What it uses of the console, which asks, signs and sends.
+    struct Console {
+        std::function<void(const BuiltCommand &built, const QString &summary)> confirm;
+        std::function<void(const ScriptRunRequest &r)> script;   // scripts have a confirmation of their own
+        std::function<std::vector<std::string>()> keys;          // raw public keys whose signatures count here
+        std::function<bool(fleet::CommandAction)> needsTwo;      // the keys file asks for a second signature on these
+        std::function<qint64()> lastSerial;
+        std::function<void(const QString &text, ui_style::Tone tone)> notice;
+    };
+    PushAgain(QtFleetClient *client, Console console, QObject *parent = nullptr);
+
+    void again(const QString &command);
+    void retryFailed(const QString &command);
+
+    static bool repeatable(const QJsonObject &command);          // a row of GET /admin/commands
+    static QString describe(const fleet::Command &c);            // "Install acme-app 2.1.0"
+    static QString whom(const PushTarget &t, const QJsonArray &machines);   // names each machine: "Lobby, Lab host"
+
+private:
+    void fetch(const QString &command, std::function<PushTarget(const fleet::Command &)> target);
+    void offer(const fleet::Command &sent, const PushTarget &target);
+    void refused(int status, const QJsonObject &body);
+
+    QtFleetClient *m_client;
+    Console m_console;
+};
+
+} // namespace updraft::fleet_ui

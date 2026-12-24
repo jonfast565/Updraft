@@ -2,6 +2,7 @@
 
 #include "updraft/base/Json.h"
 #include "updraft/lite/Files.h"
+#include "updraft/model/KeyChain.h"
 
 #include <algorithm>
 #include <iterator>
@@ -98,6 +99,7 @@ std::string State::toJson() const
     for (const Past &h : history) past.push(ProductReader::write(h.attempt).set("product", h.product));
     if (!history.empty()) o.set("history", std::move(past));
     if (!machine.empty()) o.set("machine", machine);
+    if (!keys.empty()) o.set("keys", Json::parse(keys).value_or(Json()));
     if (policySerial >= 0) o.set("policy", Json().set("serial", policySerial).set("sha256", policySha256));
     return o.dump(2) + "\n";
 }
@@ -121,6 +123,10 @@ std::optional<State> State::fromJson(std::string_view json, std::string *error)
         const auto p = ProductReader::read(value);
         if (!p) return fail("the record of " + name + " is damaged");
         s.products[name] = *p;
+    }
+    if (doc->contains("keys")) {
+        if (!KeyFile::parse((*doc)["keys"]["keys"].dump(), nullptr)) return fail("the record of trusted keys is damaged");
+        s.keys = (*doc)["keys"].dump();
     }
     s.machine = (*doc)["machine"].asString();
     if (s.machine.size() > 64) return fail("the machine ID is too long");

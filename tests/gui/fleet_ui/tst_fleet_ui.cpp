@@ -241,10 +241,16 @@ public:
         REQUIRE((w.findChild<EmptyState *>() != nullptr));
         updraft::test::snap(&w, "fleet-0-not-connected");
         // plain http to another host is refused before anything is sent
-        w.settings()->urlEdit()->setText("http://example.com");
-        w.settings()->tokenEdit()->setText("secret");
-        w.settings()->connectButton()->click();
+        w.connectWithToken(QUrl("http://example.com"), "secret");
         REQUIRE(!client.configured());
+        // signing in is a window of its own, not a sheet on this one
+        for (QPushButton *b : w.findChildren<QPushButton *>()) if (b->isVisible() && b->text() == "Sign in…") { b->click(); break; }
+        QPointer<SignInDialog> d = w.session()->dialog();
+        REQUIRE((d && d->isVisible() && d->isWindow()));
+        UPDRAFT_COMPARE(int(d->windowModality()), int(Qt::ApplicationModal));
+        d->useTokenButton()->click();
+        REQUIRE((d->step() == SignInDialog::Form && d->problem()->text().contains("address")));
+        d->reject();
     }
 
     void consoleShowsTheFleetFromARealServer()
@@ -431,6 +437,117 @@ public:
         REQUIRE(dlg.command()->overrideWindow == dlg.overrideBox()->isChecked());
     }
 
+    void aPushForWhoeverHadTheLastOne()
+    {
+        const QJsonArray ms{machine("0123456789abcdef", "Build Mac", "Online", 2, 0, 0), machine("fedcba9876543210", "Front desk", "Online", 1, 0, 0)};
+        const auto ticked = [](const PushDialog &d) {
+            int n = 0;
+            for (auto *l : d.findChildren<QListWidget *>()) for (int i = 0; i < l->count(); ++i) n += l->item(i)->checkState() == Qt::Checked;
+            return n;
+        };
+        const auto preset = [&](PushDialog &d, const PushTarget &t) {
+            d.preset(fleet::CommandAction::Rollback, "acme-app");
+            d.presetTarget(t);
+            d.show();
+            d.next();
+        };
+        PushTarget one, group, gone, all;
+        one.machines = {"fedcba9876543210"};
+        group.groups = {"lab"};
+        gone.machines = {"aaaaaaaaaaaaaaaa"};
+        all.all = true;
+        PushDialog a(ms, 3), b(ms, 3), c(ms, 3), d(ms, 3), e(ms, 3);
+        preset(a, one);
+        REQUIRE_MESSAGE(a.preview()->text().startsWith("1 machine will receive it"), qPrintable(a.preview()->text()));
+        preset(b, group);
+        REQUIRE((b.groupsRadio()->isChecked() && b.preview()->text().startsWith("2 machines")));
+        for (auto *x : {&c, &d}) {   // a machine that is gone, and a push that is not known: nobody, never everyone
+            preset(*x, x == &c ? gone : PushTarget{});
+            REQUIRE((!x->everyoneRadio()->isChecked() && ticked(*x) == 0 && !x->button(QWizard::NextButton)->isEnabled()));
+        }
+        preset(e, all);
+        REQUIRE(e.everyoneRadio()->isChecked());
+    }
+
+    void theMachinesViewIsKeptAndSaysWhatItHides()
+    {
+        QTemporaryDir dir;
+        QSettings kept(dir.filePath("console.ini"), QSettings::IniFormat);
+        QJsonObject other = machine("fedcba9876543210", "Front desk", "Online", 1, 0, 0);
+        other["host_groups"] = QJsonArray{"office"};
+        const QJsonArray ms{machine("0123456789abcdef", "Build Mac", "Online", 2, 0, 0), other};
+        {
+            MachinesPage p;
+            p.setMachines(ms);
+            REQUIRE(!p.clearFiltersButton()->isVisibleTo(&p));
+            p.groupFilter()->setCurrentText("office");
+            p.table()->sortByColumn(MachinesModel::Status, Qt::DescendingOrder);
+            p.saveView(kept);
+        }
+        MachinesPage p;
+        p.restoreView(kept);
+        p.saveView(kept);   // closed before any machine arrived: still kept
+        p.setMachines(ms);
+        UPDRAFT_COMPARE(p.groupFilter()->currentText(), QString("office"));
+        UPDRAFT_COMPARE(p.table()->horizontalHeader()->sortIndicatorSection(), int(MachinesModel::Status));
+        UPDRAFT_COMPARE(kept.value("machines/group").toString(), QString("office"));
+        UPDRAFT_COMPARE(p.shown().size(), qsizetype(1));
+        REQUIRE(p.clearFiltersButton()->isVisibleTo(&p));
+        UPDRAFT_COMPARE(p.clearFiltersButton()->text(), QString("1 hidden · Clear"));
+        p.resize(1000, 600);
+        p.show();
+        updraft::test::snap(&p, "fleet-machines-filtered");
+        const QPalette light = qApp->palette();
+        qApp->setPalette(darkPalette());
+        updraft::test::snap(&p, "fleet-machines-filtered-dark");
+        qApp->setPalette(light);
+        p.clearFiltersButton()->click();
+        UPDRAFT_COMPARE(p.shown().size(), qsizetype(2));
+        REQUIRE(!p.clearFiltersButton()->isVisibleTo(&p));
+        p.search()->setText("nothing like it");
+        UPDRAFT_COMPARE(p.shown().size(), qsizetype(0));
+        UPDRAFT_COMPARE(p.clearFiltersButton()->text(), QString("2 hidden · Clear"));
+    }
+
+    void theWindowOpensWhereItWasLeft()
+    {
+        FleetServer::Options o;
+        o.http.port = 0;
+        o.adminToken = "admin";
+        FleetServer server(o);
+        QString err;
+        REQUIRE_MESSAGE(FleetServerTest::start(server, &err), qPrintable(err));
+        QTemporaryDir dir;
+        QSettings kept(dir.filePath("console.ini"), QSettings::IniFormat);
+        kept.setValue("window/page", int(ConsoleWindow::ComplianceIdx));
+        kept.setValue("user", "alice");
+        kept.setValue("machines/condition", "disk.free < 10 GB");
+        QNetworkAccessManager nam;
+        for (const auto &[id, free] : {std::pair{"0123456789abcdef", 4}, std::pair{"fedcba9876543210", 400}})
+            REQUIRE(post(nam, QUrl(QStringLiteral("http://127.0.0.1:%1/v1/report").arg(server.port())), QStringLiteral(R"({"reports":[{"type":"telemetry","machine":"%1","platform":"macos-arm64","facts":{"disk.free_gb":%2}}]})").arg(id).arg(free).toUtf8()));
+        QtFleetClient client;
+        ConsoleWindow w(&client);
+        w.restoreView(kept);
+        UPDRAFT_COMPARE(w.currentPage(), ConsoleWindow::SettingsIdx);   // no server yet
+        w.saveView(kept);
+        UPDRAFT_COMPARE(kept.value("window/page").toInt(), int(ConsoleWindow::ComplianceIdx));
+        UPDRAFT_COMPARE(w.session()->lastUser(), std::string("alice"));
+        w.show();
+        const auto connect = [&] {
+            w.connectWithToken(QUrl(QStringLiteral("http://127.0.0.1:%1").arg(server.port())), "admin");
+        };
+        connect();
+        UPDRAFT_TRY(client.connected() && w.currentPage() == ConsoleWindow::ComplianceIdx, 10000);
+        UPDRAFT_TRY(w.machines()->model()->rowCount() == 2 && w.machines()->table()->model()->rowCount() == 1, 10000);   // the condition was asked again
+        w.showPage(ConsoleWindow::ActivityIdx);
+        connect();
+        UPDRAFT_TRY(client.connected(), 10000);
+        QTest::qWait(200);
+        UPDRAFT_COMPARE(w.currentPage(), ConsoleWindow::ActivityIdx);   // connecting again does not move one away
+        w.saveView(kept);
+        UPDRAFT_COMPARE(kept.value("window/page").toInt(), int(ConsoleWindow::ActivityIdx));
+    }
+
     void aPushIsSignedRelayedAndShownAsARollout()
     {
         FleetServer::Options o;
@@ -460,11 +577,11 @@ public:
         PushTarget lab; lab.groups = {"lab"};
         const auto built = PushPlanner::build(fleet::CommandAction::Install, "acme-app", "2.1.0", lab, false, QDateTime::currentDateTimeUtc(), 0);
         REQUIRE(built.command);
-        w.sendCommand(*built.command, QStringLiteral("/nonexistent/key"));
+        w.sendCommand(*built.command, keys::KeyRef::file((QStringLiteral("/nonexistent/key")).toStdString()));
         UPDRAFT_TRY(w.bannerFrame()->isVisible() && w.banner()->text().contains("Can't read"), 5000);   // refused locally, nothing sent
         UPDRAFT_COMPARE(w.rollouts()->table()->rowCount(), 0);
 
-        w.sendCommand(*built.command, keyFile.fileName());
+        w.sendCommand(*built.command, keys::KeyRef::file((keyFile.fileName()).toStdString()));
         UPDRAFT_TRY(w.banner()->text().startsWith("Sent"), 10000);
         UPDRAFT_TRY_COMPARE(w.rollouts()->table()->rowCount(), 1, 10000);
         REQUIRE(w.rollouts()->table()->item(0, 0)->text().size() > 0);
@@ -490,6 +607,19 @@ public:
         updraft::test::snap(&w, "fleet-5-software");
         w.showPage(ConsoleWindow::RolloutsIdx);
         updraft::test::snap(&w, "fleet-6-rollouts");
+
+        // rolling it back is for the groups that got it, not for everyone
+        w.rollouts()->table()->selectRow(0);
+        bool groups = false, back = false;
+        QTimer::singleShot(0, &w, [&] {
+            auto *push = qobject_cast<PushDialog *>(QApplication::activeModalWidget());
+            if (!push) return;
+            groups = push->groupsRadio()->isChecked() && push->groupList()->item(0)->checkState() == Qt::Checked;
+            back = push->actionBox()->currentData().toInt() == int(fleet::CommandAction::Rollback);
+            push->reject();
+        });
+        w.rollouts()->rollbackButton()->click();
+        REQUIRE((groups && back));
     }
 
     // A run-script push: the agent's chunks show in the Rollouts page while it runs (stderr apart), then its result and checks.
@@ -527,7 +657,7 @@ public:
         PushTarget vm; vm.groups = {"vm"};
         const auto built = PushPlanner::buildScript(script, vm, QDateTime::currentDateTimeUtc(), 0);
         REQUIRE(built.command);
-        w.sendCommand(*built.command, keyFile.fileName());
+        w.sendCommand(*built.command, keys::KeyRef::file((keyFile.fileName()).toStdString()));
         UPDRAFT_TRY(w.banner()->text().startsWith("Sent"), 10000);
         UPDRAFT_TRY_COMPARE(w.rollouts()->table()->rowCount(), 1, 10000);
         UPDRAFT_COMPARE(w.rollouts()->table()->item(0, 1)->text(), QString("Run a script"));
@@ -1439,14 +1569,14 @@ public:
         const QString cmd = "@echo off\nREM clear the temp folder\nif exist \"%TEMP%\\updraft\" rmdir /s /q \"%TEMP%\\updraft\"\necho done\n";
         const auto built1 = PushPlanner::buildScript(script("bash", bash), lab, QDateTime::currentDateTimeUtc(), 0);
         REQUIRE(built1.command);
-        w.sendCommand(*built1.command, keyFile.fileName());   // signed by the console: it remembers the text
+        w.sendCommand(*built1.command, keys::KeyRef::file((keyFile.fileName()).toStdString()));   // signed by the console: it remembers the text
         UPDRAFT_TRY(w.banner()->text().startsWith("Sent"), 10000);
         QString sentOther;
         const auto sendQuietly = [&](const fleet::Script &s, qint64 serial) {
             const auto built = PushPlanner::buildScript(s, lab, QDateTime::currentDateTimeUtc(), serial);
             REQUIRE(built.command);
             bool done = false;
-            PushController::send(&client, *built.command, keyFile.fileName(), [&](bool ok, const QString &) { REQUIRE(ok); done = true; });
+            PushController::send(&client, *built.command, keys::KeyRef::file(keyFile.fileName().toStdString()), [&](bool ok, const QString &) { REQUIRE(ok); done = true; });
             UPDRAFT_TRY(done, 10000);
             return QString::fromStdString(built.command->id);
         };
@@ -1730,11 +1860,11 @@ public:
         UPDRAFT_COMPARE(VmPanel::vmsOf(O{{"vm.lab01", "suspended"}, {"vms.count", 1}, {"cpu.percent", 3}}).size(), qsizetype(1));
         UPDRAFT_COMPARE(ScriptOutputView::outcomeText(O{{"outcome", "applied"}, {"code", "paused"}}), QString("Paused"));
         UPDRAFT_COMPARE(InstallLogView::stateText("paused"), QString("Paused"));
-        const auto built = ConsoleWindow::jobCommand(fleet::JobControl::Op::Pause, "cmd-1", "0123456789abcdef", 5);
+        const auto built = ConsoleWindow::jobCommand(fleet::JobControl::Op::Pause, "cmd-1", {"0123456789abcdef"}, 5);
         REQUIRE(built.command);
         UPDRAFT_COMPARE(built.command->machines, (std::vector<std::string>{"0123456789abcdef"}));
         REQUIRE(built.command->serial > 5);
-        REQUIRE(!ConsoleWindow::vmCommand(fleet::VmEntry::Op::Create, "lab01", "0123456789abcdef", 0).command);
+        REQUIRE(!ConsoleWindow::vmCommand(fleet::VmEntry::Op::Create, {"lab01"}, "0123456789abcdef", 0).command);
     }
 
     // The snapshot facts as the panel reads them: what is not known is said, and odd values are never shown as facts.
@@ -1901,7 +2031,7 @@ public:
         one.machines = {machineId.toStdString()};
         const auto built = PushPlanner::buildScript(s, one, QDateTime::currentDateTimeUtc(), 0);
         REQUIRE(built.command);
-        w.sendCommand(*built.command, keyFile.fileName());
+        w.sendCommand(*built.command, keys::KeyRef::file((keyFile.fileName()).toStdString()));
         UPDRAFT_TRY(w.banner()->text().startsWith("Sent"), 10000);
         const QString id = QString::fromStdString(built.command->id);
         const QString head = QStringLiteral(R"("machine":"%1","command":"%2")").arg(machineId, id);
@@ -2458,6 +2588,9 @@ UPDRAFT_CASE(TstFleetUi, plannerCountsWhoGetsWhat)
 UPDRAFT_CASE(TstFleetUi, builtCommandsAreSerialisedAndChecked)
 UPDRAFT_CASE(TstFleetUi, softwareAndRolloutHelpers)
 UPDRAFT_CASE(TstFleetUi, wizardGathersAChecksAndSigns)
+UPDRAFT_CASE(TstFleetUi, aPushForWhoeverHadTheLastOne)
+UPDRAFT_CASE(TstFleetUi, theMachinesViewIsKeptAndSaysWhatItHides)
+UPDRAFT_CASE(TstFleetUi, theWindowOpensWhereItWasLeft)
 UPDRAFT_CASE(TstFleetUi, aPushIsSignedRelayedAndShownAsARollout)
 UPDRAFT_CASE(TstFleetUi, aScriptsOutputStreamsIntoTheRolloutsPage)
 UPDRAFT_CASE(TstFleetUi, wizardBuildsARunScriptCommand)

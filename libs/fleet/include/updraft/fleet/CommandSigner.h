@@ -52,4 +52,12 @@ public:
     static VerifiedCommand verify(std::string_view envelope, const CommandKeys &keys, const CommandContext &ctx);
 };
 
+// A command sent earlier, as the server gives it back. It is read only when a key somebody here vouches for signed those very
+// bytes and it is the one asked for; whether it has expired does not matter.
+class UPDRAFT_FLEET_EXPORT SentCommand {
+public:
+    // `keys`: raw public keys. nullopt (and *why) otherwise.
+    static std::optional<Command> read(std::string_view envelope, std::string_view id, const std::vector<std::string> &keys, std::string *why);
+};
+
 } // namespace updraft::fleet

@@ -383,6 +383,14 @@ Json CommandQueue::jobs(const std::string &machine) const
     return out.set("jobs", std::move(list));
 }
 
+std::optional<Json> CommandQueue::envelope(const std::string &id) const
+{
+    const auto row = m_db.queryRow("SELECT envelope FROM commands WHERE id = ?", {id});
+    if (!row) return std::nullopt;
+    Json out;
+    return out.set("command", id).set("envelope", Json::parse(row->text(0)).value_or(Json()));
+}
+
 std::optional<Json> CommandQueue::script(const std::string &id) const
 {
     const auto row = m_db.queryRow("SELECT action, received, envelope FROM commands WHERE id = ?", {id});

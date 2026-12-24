@@ -849,8 +849,12 @@ void MainWindow::onRollback()
 void MainWindow::onChannel()
 {
     const QString p = selectedProduct();
+    QStringList channels{"stable", "beta"};
+    QString now;
+    for (const QJsonValue &v : m_agent->products()) if (v[u"name"].toString() == p) now = v[u"channel"].toString();
+    if (!now.isEmpty() && !channels.contains(now)) channels.prepend(now);
     bool ok = false;
-    const QString ch = QInputDialog::getItem(this, tr("Change channel"), tr("Channel for %1:").arg(p), {"stable", "beta"}, 0, true, &ok);
+    const QString ch = QInputDialog::getItem(this, tr("Change channel"), tr("Channel for %1:").arg(p), channels, int(std::max<qsizetype>(0, channels.indexOf(now))), true, &ok);
     if (ok && !ch.trimmed().isEmpty()) m_agent->setChannel(p, ch.trimmed());
 }
 

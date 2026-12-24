@@ -4,6 +4,7 @@
 #include "../support/FleetServerTest.h"
 #include "ChildProcess.h"
 #include "Fetch.h"
+#include "KeyLine.h"
 #include "Operators.h"
 #include "TestHttpServer.h"
 
@@ -132,10 +133,11 @@ struct Honest : Machine {
 // Answers every report with whatever the test says, whatever the agent has already taken or refused.
 struct Liar : Machine {
     std::string commands = "[]";   // under server.mutex()
+    std::string keys;              // a keys.json that goes with them
     std::vector<std::string> bodies;
     test::TestHttpServer server{[this](const auto &c, const auto &r) {
         bodies.push_back(r.body);
-        const std::string body = R"({"ok":true,"commands":)" + commands + "}";
+        const std::string body = R"({"ok":true,"commands":)" + commands + (keys.empty() ? "" : ",\"keys\":" + Json(keys).dump()) + "}";
         c->write(test::TestHttpServer::statusLine(200) + "Content-Type: application/json\r\nContent-Length: " + std::to_string(body.size()) + "\r\nConnection: close\r\n\r\n" + body);
         c->close();
     }};
@@ -207,6 +209,44 @@ public:
         m.start();
         m.poll(600);
         UPDRAFT_COMPARE(m.ran(), std::string("both\n"));   // once, also across a restart
+    }
+
+    // Alex has a new key. keys.json comes in the same answer as the command that needs it, and the two keys are still one person.
+    void aNewKeySignsInPlaceOfTheOld()
+    {
+        Liar m;
+        REQUIRE(m.init());
+        test::KeyLine line(2);
+        line.keys[0] = m.alex.pair;
+        line.chain = KeyChain(line.pub(0));
+        line.add(0, 1);
+        Operator next("", {});
+        next.pair = line.keys[1];
+        m.start();
+        const std::string alone = Operators::envelope(m.script(9, "alone"), {&m.alex, &next});
+        const std::string both = Operators::envelope(m.script(10, "both"), {&next, &m.sam});
+        m.send({alone, both});
+        m.poll(600);
+        UPDRAFT_COMPARE(m.ran(), std::string());   // nobody has said whose key that is
+        m.start();                                 // refusals are remembered until then
+        {
+            std::lock_guard lock(m.server.mutex());
+            m.keys = line.file();
+        }
+        REQUIRE(m.until([&] { return !m.ran().empty(); }));
+        m.poll(300);
+        UPDRAFT_COMPARE(m.ran(), std::string("both\n"));
+
+        line.retire(1, 0);
+        {
+            std::lock_guard lock(m.server.mutex());
+            m.keys = line.file();
+        }
+        m.send({Operators::envelope(m.script(11, "old"), {&m.alex, &m.sam})});
+        m.poll(800);
+        UPDRAFT_COMPARE(m.ran(), std::string("both\n"));
+        m.send({Operators::envelope(m.script(12, "new"), {&next, &m.sam})});
+        REQUIRE(m.until([&] { return m.ran() == "both\nnew\n"; }));
     }
 
     // With report.live the second signature is what the machine hears of.
@@ -637,6 +677,7 @@ public:
     }
 };
 
+UPDRAFT_CASE(TstCosign, aNewKeySignsInPlaceOfTheOld)
 UPDRAFT_CASE(TstCosign, aCommandRunsOnlyOnceTwoPeopleSignedIt)
 UPDRAFT_CASE(TstCosign, theSecondSignatureWakesTheMachine)
 UPDRAFT_CASE(TstCosign, laterSingleCommandsDoNotBlockAWaitingOne)

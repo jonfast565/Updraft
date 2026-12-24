@@ -45,6 +45,7 @@
 //   GET  /admin/commands/<id>/script                  -> {"command", "action", "sent", "source":"server", "verified":false,
 //                                                         "script":{interpreter, body, args, timeout_sec, checks[]} | null, "body_sha256"}
 //                                                         the body of the stored envelope; the server holds no key, so it is its copy, not a verified one
+//   GET  /admin/commands/<id>/envelope                -> {"command", "envelope": as it was signed}: for signing it again; the reader checks it
 class CommandQueue {
 public:
     static constexpr int kMaxPerDelivery = 20;
@@ -88,6 +89,7 @@ public:
     updraft::base::Json list(updraft::base::TimePoint now) const;   // {"commands":[...]}
     static constexpr int kMaxJobs = 200;
     updraft::base::Json jobs(const std::string &machine) const;     // machine "" = the whole fleet
+    std::optional<updraft::base::Json> envelope(const std::string &id) const;
     std::optional<updraft::base::Json> script(const std::string &id) const;   // nullopt when there is no such command
 
     // The command in an envelope, its signature not checked (the server holds no key); nullopt and *why when malformed.

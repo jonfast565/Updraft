@@ -15,6 +15,8 @@
 #include <QStackedLayout>
 #include <QTableView>
 #include <QTableWidget>
+#include <QSettings>
+#include <QSplitter>
 #include <QTimer>
 #include <QWidget>
 
@@ -38,6 +40,9 @@ public:
     QString condition() const { return m_where; }
     void setMatches(const QStringList &ids, int undetermined);
     void setSearchProblem(const QString &why);
+    // The columns, filters and condition, as they are and as they were left; the filters show what they are set to.
+    void saveView(QSettings &to) const;
+    void restoreView(const QSettings &from);
     QStringList selectedIds() const;
     QString currentId() const { return m_current; }
 
@@ -65,6 +70,8 @@ public:
     QJsonArray shown() const;                             // the machines the table lists now, in its order
     QPushButton *forgetButton() const { return m_forget; }   // there only while every selected machine is offline
     QComboBox *tagFilter() const { return m_tag; }
+    QComboBox *groupFilter() const { return m_group; }
+    QPushButton *clearFiltersButton() const { return m_clear; }   // there only while a filter hides machines
     QLabel *aboutLabel() const { return m_about; }
     RuleTextEdit *conditionEdit() const { return m_condition; }
     QLabel *matchesLabel() const { return m_matches; }
@@ -84,7 +91,7 @@ signals:
     void resultsRequested(const QStringList &ids);     // of a push the selected machines share
     void scriptsRequested(const QString &id);   // the "Script history" button: that machine's jobs
     void vmPictureRequested(const QString &machine, const QString &vm);
-    void vmOpRequested(const QString &machine, fleet::VmEntry::Op op, const QString &vm, const QString &snapshot);
+    void vmOpRequested(const QString &machine, fleet::VmEntry::Op op, const QStringList &vms, const QString &snapshot);
 
 private:
     void buildCondition(QVBoxLayout *into);
@@ -96,6 +103,8 @@ private:
     void showSelection();
     QStringList asleep() const;   // of the selected ones, those that are not online
     void showEmptyOrTable();
+    void showHidden();
+    void clearFilters();
     void clearInspector();
     bool allOffline() const;      // of the selected ones; false for none
     QLineEdit *m_search;
@@ -116,10 +125,13 @@ private:
     QPushButton *m_wake = new QPushButton(QStringLiteral("Wake…"));
     QPushButton *m_forget = new QPushButton(QStringLiteral("Forget…"));
     QPushButton *m_export = new QPushButton(QStringLiteral("Export…"));
+    QPushButton *m_clear = new QPushButton;
     QLabel *m_about = new QLabel;
     VmPanel *m_vms;
     RuleTextEdit *m_condition = new RuleTextEdit;
     QLabel *m_matches = new QLabel;
+    QSplitter *m_split = nullptr;
+    QString m_wantedGroup, m_wantedTag;   // restored before the machines that have them are known
     QTimer m_typing;
     QString m_current, m_where, m_applied;   // m_applied: the text last looked at, whether or not it parsed
 };

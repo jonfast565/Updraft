@@ -280,6 +280,66 @@ public:
         UPDRAFT_COMPARE(v.command->product, std::string("acme"));
     }
 
+    // "Push again": only from bytes a known key signed, and always as a command of its own.
+    void aSentCommandIsReadAndMadeAnew()
+    {
+        const auto kp = base::Crypto::generateKeyPair(), other = base::Crypto::generateKeyPair();
+        Command sent = install();
+        sent.overrideWindow = true;
+        sent.expires = at(kNow.addSecs(-30));   // long over
+        const std::string env = signQ(sent, kp.secretKey);
+        std::string why;
+        const auto back = SentCommand::read(env, "cmd-1", {other.publicKey, kp.publicKey}, &why);
+        REQUIRE_MESSAGE(back, why);
+        REQUIRE(!SentCommand::read(env, "cmd-1", {other.publicKey}, &why));
+        UPDRAFT_COMPARE(why, std::string("It isn't signed with a key this computer knows."));
+        REQUIRE(!SentCommand::read(env, "cmd-1", {}, &why));
+        REQUIRE(!SentCommand::read(env, "cmd-2", {kp.publicKey}, &why));   // another genuine command in its place
+        UPDRAFT_COMPARE(why, std::string("The server gave back a different command."));
+        base::Json forged = test::JsonOps::parse(env);
+        forged.set("payload", test::TextOps::toBase64(base::Text::replaceAll(test::TextOps::fromBase64(forged["payload"].asString()), "2.0.0", "9.9.9")));
+        REQUIRE(!SentCommand::read(forged.dump(), "cmd-1", {kp.publicKey}, &why));
+        for (const char *bad : {"", "{}", "[]", "nonsense"}) REQUIRE(!SentCommand::read(bad, "cmd-1", {kp.publicKey}, &why));
+
+        CommandTarget one;
+        one.machines = {"fedcba9876543210"};
+        const auto built = CommandBuilder::again(*back, one, at(kNow), 40);
+        REQUIRE_MESSAGE(built.command, built.error);
+        const Command &c = *built.command;
+        REQUIRE((c.id != sent.id && c.serial > 40 && c.issued <= at(kNow) && c.expires > at(kNow)));
+        REQUIRE((c.product == "acme" && c.version == "2.0.0" && c.overrideWindow && c.machines == one.machines));
+        REQUIRE(!CommandBuilder::again(*back, {}, at(kNow), 40).command);   // for nobody
+        REQUIRE(!CommandBuilder::again(job(JobControl::Op::Stop), one, at(kNow), 40).command);
+        for (const auto a : {CommandAction::Desktop, CommandAction::Terminal, CommandAction::Macro, CommandAction::Wake, CommandAction::Netboot, CommandAction::Collect}) REQUIRE(!CommandBuilder::repeatable(a));
+        for (const auto op : {VmEntry::Op::Revert, VmEntry::Op::DeleteSnapshot}) {   // has a box to tick, which is not here
+            Command vm;
+            vm.action = CommandAction::Vm;
+            VmEntry e;
+            e.name = "lab01";
+            e.op = op;
+            e.snapshot = "before";
+            vm.vms.vms = {e};
+            REQUIRE(!CommandBuilder::again(vm, one, at(kNow), 40).command);
+        }
+        // retried where it failed: never wider than asked, whomever the first one was for
+        Command wide = sent;
+        wide.machines.clear();
+        wide.allMachines = true;
+        Command group = sent;
+        group.machines.clear();
+        group.hostGroups = {"lab"};
+        for (const Command &w : {wide, group}) {
+            const auto narrow = CommandBuilder::again(w, one, at(kNow), 40);
+            REQUIRE_MESSAGE(narrow.command, narrow.error);
+            const auto onWire = dec(enc(*narrow.command));
+            REQUIRE((onWire && !onWire->allMachines && onWire->hostGroups.empty() && onWire->machines == one.machines));
+        }
+        Command hold;
+        hold.action = CommandAction::Packages;
+        hold.packages.until = "2026-12-17";   // today
+        REQUIRE(!CommandBuilder::again(hold, one, at(kNow), 40).command);
+    }
+
     void wrongKeyOrTamperedPayloadIsRefused()
     {
         const auto kp = ::updraft::base::Crypto::generateKeyPair();
@@ -991,6 +1051,7 @@ UPDRAFT_CASE(TstFleetLib, aSignedCommandCarriesTheAcceptedLicence)
 UPDRAFT_CASE(TstFleetLib, commandCodecRejectsBadCommands)
 UPDRAFT_CASE(TstFleetLib, targetingByMachineGroupAndAll)
 UPDRAFT_CASE(TstFleetLib, signedCommandVerifies)
+UPDRAFT_CASE(TstFleetLib, aSentCommandIsReadAndMadeAnew)
 UPDRAFT_CASE(TstFleetLib, wrongKeyOrTamperedPayloadIsRefused)
 UPDRAFT_CASE(TstFleetLib, expiredReplayedFutureAndForeignCommandsAreRefused)
 UPDRAFT_CASE(TstFleetLib, malformedEnvelopesAreRefusedWithoutCrashing)

@@ -80,6 +80,11 @@ public:
             REQUIRE(!c.parse(bad, &err));
             REQUIRE(!err.empty());
         }
+        REQUIRE(c.parse(std::vector<std::string>{"a.uds", "-DX=1", "-DY"}, &err));
+        c.set("define", {"Z"});   // in place of what was given
+        c.set("platform", {"macos-arm64"});
+        UPDRAFT_COMPARE(c.values("define"), std::vector<std::string>{"Z"});
+        UPDRAFT_COMPARE(c.value("platform"), std::string("macos-arm64"));
         const std::string text = c.helpText();
         REQUIRE(text.find("Usage: updraftctl compile [options] SCRIPT [OUT]") == 0);
         REQUIRE(text.find("-p, --platform <os-arch>") != std::string::npos);

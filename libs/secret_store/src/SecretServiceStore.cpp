@@ -41,28 +41,30 @@ public:
         return s;
     }
 
-    std::optional<std::string> get(const std::string &name) override
+    Answer read(const std::string &name) override
     {
         GErrorHead *e = nullptr;
         char *p = m_lookup(schema(), nullptr, &e, "server", name.c_str(), nullptr);
+        const bool refused = e != nullptr;
         if (e) m_freeError(e);
-        if (!p) return std::nullopt;
+        if (!p) return {std::nullopt, refused};
         std::string out(p);
         m_free(p);
-        return out;
+        return {std::move(out)};
     }
-    bool set(const std::string &name, const std::string &secret) override
+    bool keep(const std::string &name, const std::string &secret, const std::string &label) override
     {
         GErrorHead *e = nullptr;
-        const int ok = m_store(schema(), "default", "Updraft Fleet session", secret.c_str(), nullptr, &e, "server", name.c_str(), nullptr);
+        const int ok = m_store(schema(), "default", label.c_str(), secret.c_str(), nullptr, &e, "server", name.c_str(), nullptr);
         if (e) m_freeError(e);
         return ok != 0 && !e;
     }
-    void remove(const std::string &name) override
+    bool remove(const std::string &name) override
     {
         GErrorHead *e = nullptr;
-        m_clear(schema(), nullptr, &e, "server", name.c_str(), nullptr);
+        m_clear(schema(), nullptr, &e, "server", name.c_str(), nullptr);   // says nothing when there was none
         if (e) m_freeError(e);
+        return !e;
     }
     bool persistent() const override { return true; }
     std::string describe() const override { return "the desktop's keyring (Secret Service)"; }

@@ -12,29 +12,31 @@ namespace updraft::secret_store {
 namespace {
 class CredentialStore final : public SecretStore {
 public:
-    std::optional<std::string> get(const std::string &name) override
+    Answer read(const std::string &name) override
     {
         PCREDENTIALW c = nullptr;
-        if (!CredReadW(target(name).c_str(), CRED_TYPE_GENERIC, 0, &c)) return std::nullopt;
+        if (!CredReadW(target(name).c_str(), CRED_TYPE_GENERIC, 0, &c)) return {std::nullopt, GetLastError() != ERROR_NOT_FOUND};
         std::string out(reinterpret_cast<const char *>(c->CredentialBlob), c->CredentialBlobSize);
         CredFree(c);
-        return out;
+        return {std::move(out)};
     }
-    bool set(const std::string &name, const std::string &secret) override
+    bool keep(const std::string &name, const std::string &secret, const std::string &label) override
     {
         if (secret.size() > CRED_MAX_CREDENTIAL_BLOB_SIZE) return false;
-        std::wstring t = target(name), user = L"session";
+        const std::u16string shown = base::Text::toUtf16(label);
+        std::wstring t = target(name), user = L"session", comment(shown.begin(), shown.end());
         std::string blob = secret;
         CREDENTIALW c{};
         c.Type = CRED_TYPE_GENERIC;
         c.TargetName = t.data();
         c.UserName = user.data();
+        c.Comment = comment.data();
         c.CredentialBlob = reinterpret_cast<LPBYTE>(blob.data());
         c.CredentialBlobSize = DWORD(blob.size());
         c.Persist = CRED_PERSIST_LOCAL_MACHINE;   // not roamed
         return CredWriteW(&c, 0) != 0;
     }
-    void remove(const std::string &name) override { CredDeleteW(target(name).c_str(), CRED_TYPE_GENERIC, 0); }
+    bool remove(const std::string &name) override { return CredDeleteW(target(name).c_str(), CRED_TYPE_GENERIC, 0) || GetLastError() == ERROR_NOT_FOUND; }
     bool persistent() const override { return true; }
     std::string describe() const override { return "the Windows Credential Manager"; }
 

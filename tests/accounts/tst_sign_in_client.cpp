@@ -4,6 +4,9 @@
 #include "ChildProcess.h"
 #include "FakeProvider.h"
 #include "TestLoop.h"
+#include "FleetProfile.h"
+#include "Files.h"
+#include "updraft/base/Fs.h"
 #include "Login.h"
 #include "updraft/fleet_client/FleetClient.h"
 #include "updraft/fleet_client/ServerText.h"
@@ -354,6 +357,13 @@ public:
         SavedSession::forget(store, "https://fleet.example.com");
         REQUIRE(!SavedSession::token(store, "https://fleet.example.com"));
         UPDRAFT_COMPARE(SavedSession::device(store, "https://fleet.example.com", "alice"), std::string("dev"));
+        REQUIRE(SavedSession::keepShared(store, "https://fleet.example.com", "admin"));   // apart from a person's session
+        REQUIRE(SavedSession::keep(store, "https://fleet.example.com", "person"));
+        SavedSession::forget(store, "https://fleet.example.com");
+        REQUIRE(!SavedSession::token(store, "https://fleet.example.com"));   // signed out is signed out, not signed in as admin
+        REQUIRE(SavedSession::sharedToken(store, "https://Fleet.example.com:443") == std::string("admin"));
+        SavedSession::forgetShared(store, "https://fleet.example.com");
+        REQUIRE(!SavedSession::sharedToken(store, "https://fleet.example.com"));
         store.set("session https://fleet.example.com:443", "a\r\nX: y");
         REQUIRE(!SavedSession::token(store, "https://fleet.example.com"));
     }
@@ -386,12 +396,14 @@ public:
             if (url.find("/authorize") != std::string::npos) browser = std::thread([url] { browse(url); });
             return true;
         };
+        const test::TempDir folder;
+        const std::string profile = folder.filePath("kept/profile.json");
         const auto run = [&](std::vector<std::string> args, std::vector<std::string> input = {}, secret_store::SecretStore *where = nullptr) {
             typed = std::move(input);
             out.str({});
             err.str({});
             args.insert(args.end(), {"--server", c.s.base()});
-            return LoginCommand::run(args, {where ? *where : store, type, type, open, out, err});
+            return LoginCommand::run(args, {where ? *where : store, type, type, open, out, err, profile});
         };
         UPDRAFT_COMPARE(run({"whoami"}), 1);
         UPDRAFT_COMPARE(run({"login"}), 1);
@@ -404,11 +416,14 @@ public:
         REQUIRE_MESSAGE(out.str().starts_with("signed in as alice, admin; kept in the test store"), out.str().c_str());
         const std::string token = SavedSession::token(store, c.s.base()).value();
         REQUIRE((out.str() + err.str()).find(token) == std::string::npos);
+        UPDRAFT_COMPARE(FleetProfile::server(profile), c.s.base());   // the server, and nothing secret
+        REQUIRE(base::Fs::readFile(profile, 4096)->find(token) == std::string::npos);
         UPDRAFT_COMPARE(run({"whoami"}), 0);
         REQUIRE(out.str().starts_with("alice, admin on http://127.0.0.1:"));
         const std::string secret = c.s.enrol(token);
         c.s.clock += 30;
         UPDRAFT_COMPARE(run({"logout"}), 0);
+        REQUIRE(FleetProfile::server(profile).empty());
         UPDRAFT_COMPARE(c.s.call("GET", "/admin/session", token).status, 401);
         UPDRAFT_COMPARE(run({"logout"}), 1);
         UPDRAFT_COMPARE(run({"login", "--user", "alice"}, {AccountsServer::kPassword, "000000"}), 1);

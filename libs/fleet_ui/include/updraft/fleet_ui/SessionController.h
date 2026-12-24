@@ -28,10 +28,12 @@ public:
 
     // Where the token is kept; not owned. Until one is given it stays in memory.
     void setStore(secret_store::SecretStore *store);
+    void setLastUser(const std::string &user) { m_lastUser = user; }   // offered at the next sign-in; the name only
+    const std::string &lastUser() const { return m_lastUser; }
     void setBrowser(std::function<bool(const QUrl &)> open) { m_browser = std::move(open); }   // the suites open none
 
     bool resume(const QUrl &server);                  // with what was kept; false when there is nothing
-    void useSharedToken(const QUrl &server, const QByteArray &token);   // connected with it under Settings
+    void useSharedToken(const QUrl &server, const QByteArray &token);   // connected with it
     void askToSignIn(const QUrl &server = {}, const QString &reason = {});
     void signOut();
     void showAccount();
@@ -56,6 +58,7 @@ public:
 signals:
     void changed();                                   // who is signed in, or the role
     void serverChosen(const QUrl &server);            // to remember the address; never carries a token
+    void tokenAccepted(const QUrl &server, const QByteArray &token);   // the shared one, typed in and tried
     void connected(const QUrl &server);               // start asking the server for its lists
     void forgotten();                                 // signed out: nothing about it is to be kept anywhere
 
@@ -70,6 +73,7 @@ private:
     void onEnded(const QString &why);
     void offerUnsent();
     void buildMenu();
+    static void popUp(QDialog *d);                    // in a window of its own
     static bool openInBrowser(const QUrl &url);
 
     struct Unsent { QString what; std::string user; std::function<void()> again; };

@@ -301,8 +301,11 @@ program.
   - A template must be off; `clonevm` copies its disks, and network cards after the first are taken out. It needs `"boot": "disk"`.
   - Then `startvm --type headless`, `controlvm poweroff`, `savestate` (suspend) and `unregistervm --delete`. That last one deletes every disk the VM
     uses, so a VM with a disk from outside its own folder is not deleted until somebody detaches it.
-  - On `nat` the guest reaches this host at 10.0.2.2. With `"interface": "lo0"`, `"address": "127.0.0.1"` and `"serve_as": "10.0.2.2"` the boot
-    server listens on this Mac only.
+  - On `nat` the boot server can use this host's address on its own network. To keep it on the host alone (`"interface": "lo0"`, `"address": "127.0.0.1"`,
+    `"serve_as": "10.0.2.2"`), make the VM with `"start": false` and allow it by hand before the first start:
+    `VBoxManage modifyvm NAME --nat-localhostreachable1 on`. The guest then reaches everything that listens on the host's 127.0.0.1.
+  - **Do not count on VirtualBox keeping guests off the host's 127.0.0.1:** 7.2.24 says no for a new VM but does not save that, and says yes once its
+    service has started again.
   - **Slow lookups on `nat`:** when the host has IPv6 name servers, VirtualBox 7.2.24 gives the guest wrong IPv4 addresses for them, first in the
     list. Every lookup then waits 8 seconds, and its first questions go to an address that is not one of yours. VirtualBox's DNS proxy and
     host resolver settings do not change that. See the wrong addresses in the guest's `/etc/resolv.conf`, then take them out in the preseed:
@@ -357,7 +360,7 @@ build `wait.efi`, which is needed because a VM with nothing to boot powers off a
 VirtualBox (7.2.24, on Apple silicon, its `nat` network): a signed `vm create` made a VM, iPXE started from its boot disk, and Debian 13 installed itself
 from the preseed in a little over three minutes, once the wrong name servers were taken out (see "Slow lookups" above). The guest came up with its MAC and answered over SSH.
 A copy of it as a template started with a MAC of its own, and `vm stop`, `vm start` and `vm delete` worked. The copy also has the template's port forwards.
-**An Arm guest does not know it is on VirtualBox:** the firmware gives Linux no DMI data there, which is what the agent reads for `machine.hypervisor`.
+An Arm guest gets no DMI data from the firmware, so the agent there tells VirtualBox by its PCI device (vendor 0x80ee), on Linux only.
 Not tried on VirtualBox: amd64 hosts, Windows guests, the guest additions, the Updraft agent in a guest, and networks other than `nat`.
 `UPDRAFT_VIRTUALBOX_TESTS=1 tst_vm_hosts` makes, runs, suspends, resumes and deletes a real, empty VM.
 

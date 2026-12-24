@@ -70,6 +70,16 @@ public:
         UPDRAFT_COMPARE(GuestProbe::fromRoot(other->path()).guestTools, std::string("unknown"));
         const auto arm = tree({{"proc/cpuinfo", "processor : 0\nFeatures : fp asimd\n"}});
         UPDRAFT_COMPARE(GuestProbe::fromRoot(arm->path()).hypervisor, std::string("unknown"));
+        // VirtualBox on Arm: no DMI, but its own PCI device; an Intel one alone says nothing, and DMI comes first
+        const std::string pci = "sys/bus/pci/devices/0000:00:0";
+        const auto vbox = tree({{pci + "1.0/vendor", "0x8086\n"}, {pci + "4.0/vendor", "0x80ee\n"}, {"proc/cpuinfo", "Features : fp\n"}, {"proc/9/comm", "VBoxService\n"}});
+        f = GuestProbe::fromRoot(vbox->path());
+        UPDRAFT_COMPARE(f.hypervisor, std::string("virtualbox"));
+        UPDRAFT_COMPARE(f.guestTools, std::string("running"));
+        const auto intel = tree({{pci + "1.0/vendor", "0x8086\n"}, {"proc/cpuinfo", "Features : fp\n"}});
+        UPDRAFT_COMPARE(GuestProbe::fromRoot(intel->path()).hypervisor, std::string("unknown"));
+        const auto both = tree({{"sys/class/dmi/id/sys_vendor", "QEMU\n"}, {pci + "4.0/vendor", "0x80ee\n"}});
+        UPDRAFT_COMPARE(GuestProbe::fromRoot(both->path()).hypervisor, std::string("qemu"));
         UPDRAFT_COMPARE(GuestProbe::fromDmi("Apple Inc.", "Apple Virtualization Generic Platform"), std::string("apple"));
         UPDRAFT_COMPARE(GuestProbe::fromDmi("Apple Inc.", "Mac14,2"), std::string());
         UPDRAFT_COMPARE(GuestProbe::fromMacModel(false, "Mac14,2"), std::string("none"));

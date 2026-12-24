@@ -395,7 +395,7 @@ void DesktopWindow::pushMacro()
     target.machines = {m_machine.toStdString()};
     const auto built = fleet::CommandBuilder::buildMacro(*m, operatorEdit()->text().toStdString(), target, base::Time::now(), lastSerial(), waitBox()->value());
     if (!built.command) return m_macroNote->setText(QString::fromStdString(built.error));
-    PushController::send(m_client, *built.command, keyEdit()->text().trimmed(), [this](bool, const QString &message) { m_macroNote->setText(message); });
+    PushController::send(m_client, *built.command, keyField()->key(), [this](bool, const QString &message) { m_macroNote->setText(message); });
 }
 
 } // namespace updraft::fleet_ui

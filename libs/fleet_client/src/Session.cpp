@@ -38,11 +38,22 @@ std::string SavedSession::origin(const std::string &server)
     return base::Origin::of(server);
 }
 
-std::optional<std::string> SavedSession::token(secret_store::SecretStore &store, const std::string &server)
+namespace {
+std::optional<std::string> readToken(secret_store::SecretStore &store, const std::string &kind, const std::string &at)
+{
+    auto t = at.empty() ? std::nullopt : store.get(kind + at);
+    return t && !t->empty() && t->find_first_of("\r\n") == std::string::npos ? t : std::nullopt;
+}
+}
+
+std::optional<std::string> SavedSession::token(secret_store::SecretStore &store, const std::string &server) { return readToken(store, "session ", origin(server)); }
+std::optional<std::string> SavedSession::sharedToken(secret_store::SecretStore &store, const std::string &server) { return readToken(store, "admin token ", origin(server)); }
+void SavedSession::forgetShared(secret_store::SecretStore &store, const std::string &server) { store.remove("admin token " + origin(server)); }
+
+bool SavedSession::keepShared(secret_store::SecretStore &store, const std::string &server, const std::string &token)
 {
     const std::string at = origin(server);
-    auto t = at.empty() ? std::nullopt : store.get("session " + at);
-    return t && !t->empty() && t->find_first_of("\r\n") == std::string::npos ? t : std::nullopt;
+    return !at.empty() && (sharedToken(store, server) == token || store.keep("admin token " + at, token, "Updraft Fleet admin token"));
 }
 
 bool SavedSession::keep(secret_store::SecretStore &store, const std::string &server, const std::string &token)

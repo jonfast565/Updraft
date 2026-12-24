@@ -270,7 +270,7 @@ public:
     void aReleaseGrowsBySystem()
     {
         Bench b;
-        const std::string updates = b.root + "/updates", key = b.keyFile();
+        const std::string updates = b.root + "/updates", &key = b.keys.secretKey;
         const Finding script = b.look(b.put("tidy 1.0.sh", "#!/bin/sh\nexit 0\n"));
         Recipe r = Recipe::suggest(script);
         r.platform = "linux-x64";
@@ -298,11 +298,11 @@ public:
         REQUIRE_MESSAGE(Text::contains(made.error, "Give it a new version"), made.error);
         UPDRAFT_COMPARE(readAll(updates + "/" + StaticLayout::releaseDir("tidy", "v1.0.0") + "/manifest.json"), json);
         r.platform = "linux-arm64";
-        const std::string other = b.put("other.key", base::Crypto::toBase64(base::Crypto::generateKeyPair().secretKey));
+        const std::string other = base::Crypto::generateKeyPair().secretKey;
         REQUIRE(Text::contains(Packager().release(script, r, updates, other).error, "another key"));
         writeFile(updates + "/" + StaticLayout::releaseDir("tidy", "v1.0.0") + "/" + windows->asset, "changed");
         REQUIRE(Text::contains(Packager().release(script, r, updates, key).error, "not what was signed"));
-        REQUIRE(!Packager().release(script, r, updates, b.put("bad.key", "nonsense")).ok());
+        REQUIRE(!Packager().release(script, r, updates, "nonsense").ok());
     }
 
     void whatIsMadeForUpdraftctlCanBeReleasedWithIt()
@@ -327,7 +327,7 @@ public:
         REQUIRE(r.problem(bat));   // there are no packages on Windows 95
         r.way = Recipe::ways(bat, r.platform).front();
         r.start.clear();
-        const auto made = Packager().release(bat, r, b.root + "/up", b.keyFile());
+        const auto made = Packager().release(bat, r, b.root + "/up", b.keys.secretKey);
         REQUIRE_MESSAGE(made.ok(), made.error);
         const auto m = Manifest::fromJson(readAll(made.folder + "/manifest.json"), &b.why);
         REQUIRE((m && m->artifactFor("windows9x-x86")->installer->type == InstallerSpec::Type::Custom));

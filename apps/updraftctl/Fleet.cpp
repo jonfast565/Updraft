@@ -1,5 +1,8 @@
 #include "CareCommand.h"
+#include "DoctorCommand.h"
+#include "EnrolCommand.h"
 #include "Fleet.h"
+#include "FleetProfile.h"
 #include "BundleCommand.h"
 #include "Cosign.h"
 #include "HttpSync.h"
@@ -26,7 +29,7 @@
 #include "updraft/fleet/CommandSigner.h"
 #include "updraft/fleet/Removed.h"
 #include "updraft/fleet_client/ServerText.h"
-#include "updraft/publish/SigningKey.h"
+#include "updraft/keys/SigningKey.h"
 
 #include <algorithm>
 #include <chrono>
@@ -44,6 +47,7 @@ using updraft::fleet_client::ServerText;
 namespace {
 
 constexpr int kOk = 0, kFail = 1, kUsage = 2;
+constexpr std::size_t kShortestId = 6;   // what counts as the start of a machine id
 
 // The admin API of one server, with one token.
 class Admin {
@@ -103,7 +107,6 @@ private:
 
 std::string num(const Json &v) { return std::to_string(v.asInt()); }
 std::string padded(std::string s, std::size_t width) { return s.size() < width ? s + std::string(width - s.size(), ' ') : s; }
-std::string left(const std::string &s, std::size_t n) { return s.substr(0, n); }
 int fail(const std::string &why) { std::cerr << "error: " << why << "\n"; return kFail; }
 void printJson(const Json &j) { std::cout << j.dump(4) << "\n"; }
 
@@ -189,7 +192,7 @@ public:
             std::vector<std::string> products;
             for (const Json &pv : m["products"].array()) products.push_back(pv["product"].asString() + ' ' + pv["installed"].asString());
             const std::string &label = m["label"].asString();
-            std::cout << left(m["id"].asString(), 12) << "  " << padded(m["presence"].asString(), 8) << "  " << (label.empty() ? "-" : label)
+            std::cout << m["id"].asString() << "  " << padded(m["presence"].asString(), 8) << "  " << (label.empty() ? "-" : label)
                       << "  [" << Text::join(products, ", ") << "]  pass " << num(c["pass"]) << " fail " << num(c["fail"]) << " unknown "
                       << num(c["unknown"]) << tagsOf(m) << "\n";
         }
@@ -211,11 +214,11 @@ public:
                       << (o["excepted"].asInt() ? ", excepted " + num(o["excepted"]) : std::string())
                       << "   " << o["title"].asString() << "\n";
             for (const Json &f : o["failing"].array()) {
-                std::cout << "    " << left(f["machine"].asString(), 12) << "  " << f["evidence"].asString() << "\n";
+                std::cout << "    " << f["machine"].asString() << "  " << f["evidence"].asString() << "\n";
                 anyFail = true;
             }
             for (const Json &f : o["excepted_machines"].array())
-                std::cout << "    " << left(f["machine"].asString(), 12) << "  excepted until " << f["until"].asString() << ": " << f["reason"].asString() << "\n";
+                std::cout << "    " << f["machine"].asString() << "  excepted until " << f["until"].asString() << ": " << f["reason"].asString() << "\n";
         }
         return m_p.isSet("fail-on-noncompliant") && anyFail ? kFail : kOk;   // for scripts and CI
     }
@@ -255,7 +258,7 @@ public:
         const bool guarded = SnapshotFirst::wanted(m_p);
         const auto first = guarded ? SnapshotFirst::from(m_p, *action) : std::nullopt;
         if ((guarded && !first) || !Confirmation::given(vms, m_p.values("confirm"))) return kUsage;
-        const auto key = updraft::publish::SigningKey::load(m_p.value("key"));
+        const auto key = updraft::keys::SigningKey::find(m_p.value("key"), updraft::keys::Role::Commands);
         if (!key.ok()) { std::cerr << "error: " << key.error << "\n"; return kUsage; }
         std::string why;
         const bool cosign = m_p.isSet("cosign");
@@ -316,12 +319,14 @@ public:
         if (*action == CommandAction::Job) say << "the agent answers under " << (*sent)["id"].asString() << "; the work's own result shows under " << job.command << "\n";
         if (first) return afterPush(*first, (*sent)["id"].asString(), *reader);
         if (sealed) say << sealed->next(m_p.value("server"), (*sent)["id"].asString()) << "\n";
-        else if (*action != CommandAction::CheckNow && *action != CommandAction::Pause && *action != CommandAction::Resume && *action != CommandAction::Job && *action != CommandAction::Wake) say << "follow it: updraftctl fleet output --command " << (*sent)["id"].asString() << " --machine ID --follow\n";
-        if (*action == CommandAction::Collect) say << "then save them: updraftctl fleet files --command " << (*sent)["id"].asString() << " --machine ID --key FILE --out FILE.tar\n";
+        else if (*action != CommandAction::CheckNow && *action != CommandAction::Pause && *action != CommandAction::Resume && *action != CommandAction::Job && *action != CommandAction::Wake) say << "follow it: updraftctl fleet output --server " << Text::shellQuote(m_p.value("server")) << " --command " << (*sent)["id"].asString() << " --machine " << oneMachine(target) << " --follow\n";
+        if (*action == CommandAction::Collect) say << "then save them: updraftctl fleet files --server " << Text::shellQuote(m_p.value("server")) << " --command " << (*sent)["id"].asString() << " --machine " << oneMachine(target) << (updraft::keys::SigningKey::available({}) ? "" : " --key FILE") << " --out FILE.tar\n";
         if (*action == CommandAction::Macro) say << "it runs only on machines that report within " << minutes << " minute(s); --valid-for changes that\n";
         if (m_p.isSet("wait")) return ResultsCommand::afterPush(m_p, (*sent)["id"].asString(), reader);
         return kOk;
     }
+
+    static std::string oneMachine(const updraft::fleet::CommandTarget &t) { return t.machines.size() == 1 ? t.machines[0] : "ID"; }
 
     // Who the push is for. A condition or a tag is judged now and becomes the machines it holds for: only names are signed.
     int readTarget(updraft::fleet::CommandTarget *target) const
@@ -907,6 +912,8 @@ int vm(const std::vector<std::string> &args)
 
 const char *const kUsageText =
     "usage: updraftctl fleet login --server URL (--user NAME | --sso) | logout --server URL | whoami --server URL   (then --token is not needed)\n"
+    "       updraftctl fleet init (--policy-repo O/R | --source URL) --product NAME[=O/R] ... [--server URL] [-o agent.json]   (a config for a new machine)\n"
+    "       updraftctl fleet doctor MACHINE --server URL                    (why a machine does not answer)\n"
     "       updraftctl fleet status --server URL --token T [--product P] [--channel C] [--stale-days N] [--max-failure-rate R] [--json]\n"
     "       updraftctl fleet machines|compliance --server URL --token T [--json | --csv] [--fail-on-noncompliant]\n"
     "       updraftctl fleet machines ... (--where CONDITION | --tag TAG ...)   (those it holds for, e.g. 'disk.free < 10 GB')\n"
@@ -968,7 +975,7 @@ CommandLine options()
         .add({"machine", "id", "push: this machine id (repeatable)", "", {}, true})
         .add({"tag", "tag", "machines, push: the machines that have this tag now (repeatable: any of them)", "", {}, true})
         .add({"where", "condition", "machines, push: the machines this condition holds for, in the rule language: disk.free < 10 GB", ""})
-        .add({"key", "file", "push: Ed25519 secret key file (or UPDRAFT_SIGNING_KEY); output: the key that signed an encrypted script", ""})
+        .add({"key", "file", "push: Ed25519 secret key file (or UPDRAFT_SIGNING_KEY, or the saved one: updraftctl key); output: the key that signed an encrypted script", ""})
         .add({"valid-for", "minutes", "push: minutes the command stays valid (default 1440; 15 for a macro)", ""})
         .add({"override-window", "", "push install: ignore the maintenance window", ""})
         .add({"accept-license", "name", "push install: the licence of a vendor installer you accept for these machines", ""})
@@ -1073,10 +1080,49 @@ std::string FleetCommand::newestVersionLine(const Json &product, double maxRate,
     return "newest " + n["version"].asString() + ": " + num(n["attempts"]) + " attempt(s), " + num(n["failed"]) + " failed (" + pct + "%)";
 }
 
+std::optional<std::vector<std::string>> FleetCommand::machineIds(const std::string &server, const std::string &token, const std::vector<std::string> &given, std::string *error)
+{
+    const auto whole = [](const std::string &id) { return id.size() == 32 && id.find_first_not_of("0123456789abcdef") == std::string::npos; };
+    if (std::all_of(given.begin(), given.end(), whole)) return given;
+    const auto r = Admin(server, token).call("GET", "/admin/machines", {}, error);
+    if (!r) return std::nullopt;
+    std::vector<std::string> out;
+    for (const std::string &g : given) {
+        if (whole(g)) { out.push_back(g); continue; }
+        std::vector<std::string> found;
+        for (const Json &m : (*r)["machines"].array()) {
+            const std::string &id = m["id"].asString(), &label = m["label"].asString();
+            if (id == g) { found = {id}; break; }
+            if (label == g || (g.size() >= kShortestId && id.starts_with(g))) found.push_back(id);
+        }
+        if (found.size() != 1) {
+            *error = found.empty() ? "no machine is \"" + g + "\" (updraftctl fleet machines lists them)" : "\"" + g + "\" could be " + std::to_string(found.size()) + " machines: " + Text::join(found, ", ");
+            return std::nullopt;
+        }
+        if (found[0] != g) std::cerr << g << " is " << found[0] << "\n";
+        out.push_back(found[0]);
+    }
+    return out;
+}
+
+bool FleetCommand::completeIds(CommandLine *p, const std::vector<std::string> &options, std::string *error)
+{
+    const std::string server = p->value("server");
+    for (const std::string &name : options) {
+        if (!p->isSet(name)) continue;
+        const auto ids = machineIds(server, tokenFor(server, p->value("token")), p->values(name), error);
+        if (!ids) return false;
+        p->set(name, *ids);
+    }
+    return true;
+}
+
 int FleetCommand::run(const std::vector<std::string> &args)
 {
     if (!args.empty() && LoginCommand::owns(args[0])) return LoginCommand::run(args);
     if (!args.empty() && CareCommand::owns(args[0])) return CareCommand::run(args);
+    if (!args.empty() && args[0] == "init") return EnrolCommand::run({args.begin() + 1, args.end()});
+    if (!args.empty() && args[0] == "doctor") return DoctorCommand::run({args.begin() + 1, args.end()});
     if (!args.empty() && args[0] == "wake") return WakeCommand::run({args.begin() + 1, args.end()});
     if (!args.empty() && args[0] == "rules") return RulesCommand::run(std::vector<std::string>(args.begin() + 1, args.end()));
     if (!args.empty() && args[0] == "netboot") return netboot(std::vector<std::string>(args.begin() + 1, args.end()));
@@ -1097,7 +1143,9 @@ int FleetCommand::run(const std::vector<std::string> &args)
     const auto verb = kVerbs.find(p.positional()[0]);
     const bool takesId = p.positional()[0] == "cosign" || p.positional()[0] == "decline";
     if (p.positional().size() > 1 && !takesId) { std::cerr << kUsageText; return kUsage; }
+    FleetProfile::fill(&p);
     if (verb == kVerbs.end() || !p.isSet("server")) { std::cerr << kUsageText; return kUsage; }
+    if (!completeIds(&p, {"machine", "vm-host"}, &why)) return fail(why);
     const Verbs verbs(p);
     return (verbs.*verb->second)();
 }

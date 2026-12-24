@@ -18,18 +18,19 @@ Owned<CFStringRef> text(const std::string &s)
 
 class KeychainStore final : public SecretStore {
 public:
-    std::optional<std::string> get(const std::string &name) override
+    Answer read(const std::string &name) override
     {
         const auto q = query(name);
         CFDictionarySetValue(q.get(), kSecReturnData, kCFBooleanTrue);
         CFDictionarySetValue(q.get(), kSecMatchLimit, kSecMatchLimitOne);
         CFTypeRef found = nullptr;
-        if (SecItemCopyMatching(q.get(), &found) != errSecSuccess || !found) return std::nullopt;
+        const OSStatus status = SecItemCopyMatching(q.get(), &found);
+        if (status != errSecSuccess || !found) return {std::nullopt, status != errSecItemNotFound};
         const Owned<CFDataRef> data(static_cast<CFDataRef>(found));
-        return std::string(reinterpret_cast<const char *>(CFDataGetBytePtr(data.get())), std::size_t(CFDataGetLength(data.get())));
+        return {std::string(reinterpret_cast<const char *>(CFDataGetBytePtr(data.get())), std::size_t(CFDataGetLength(data.get())))};
     }
 
-    bool set(const std::string &name, const std::string &secret) override
+    bool keep(const std::string &name, const std::string &secret, const std::string &title) override
     {
         const Owned<CFDataRef> data(CFDataCreate(nullptr, reinterpret_cast<const UInt8 *>(secret.data()), CFIndex(secret.size())));
         const Dictionary change(CFDictionaryCreateMutable(nullptr, 0, &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks));
@@ -38,12 +39,16 @@ public:
         const OSStatus updated = SecItemUpdate(q.get(), change.get());
         if (updated != errSecItemNotFound) return updated == errSecSuccess;
         CFDictionarySetValue(q.get(), kSecValueData, data.get());
-        const auto label = text("Updraft Fleet session");
+        const auto label = text(title);
         CFDictionarySetValue(q.get(), kSecAttrLabel, label.get());
         return SecItemAdd(q.get(), nullptr) == errSecSuccess;
     }
 
-    void remove(const std::string &name) override { SecItemDelete(query(name).get()); }
+    bool remove(const std::string &name) override
+    {
+        const OSStatus status = SecItemDelete(query(name).get());
+        return status == errSecSuccess || status == errSecItemNotFound;
+    }
     bool persistent() const override { return true; }
     std::string describe() const override { return "the macOS Keychain"; }
 

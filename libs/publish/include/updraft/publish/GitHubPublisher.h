@@ -4,8 +4,11 @@
 #include "updraft/publish/Export.h"
 
 #include <cstdint>
+#include <functional>
+#include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace updraft::publish {
 
@@ -31,10 +34,21 @@ public:
     // a concurrent edit). Returns the new blob sha.
     base::Result<std::string> putFile(const Repo &repo, const std::string &path, const std::string &branch, std::string_view data,
                                       const std::string &message);
+    // A file as it is on `branch`; nullopt inside a good answer when there is none.
+    base::Result<std::optional<std::string>> readFile(const Repo &repo, const std::string &path, const std::string &branch) const;
+
+    struct Manifest { std::string tag, manifest, signature; };
+    // The signed manifests of every release of a repository, drafts left out.
+    base::Result<std::vector<Manifest>> manifests(const Repo &repo) const;
+
+    struct Upload { std::string tag, title, notes; bool prerelease = false; std::vector<std::string> files; std::string manifest, signature; };
+    // A whole release: the files, then the manifest and its signature last, so that no machine sees a release before its files.
+    base::Result<CreatedRelease> publishRelease(const Repo &repo, const Upload &u, const std::function<void(const std::string &)> &step);
 
 private:
     struct Reply { int status = 0; std::string body, netError; };
     Reply send(const std::string &verb, const std::string &url, const std::string &contentType, std::string_view body) const;
+    base::Result<std::string> asset(const ReleaseAsset &a) const;
     std::string api(const std::string &path) const;
     static std::string repoPath(const Repo &repo);
     GitHubConfig apiConfig() const;

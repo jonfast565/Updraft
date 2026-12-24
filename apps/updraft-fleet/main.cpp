@@ -28,6 +28,7 @@ int main(int argc, char **argv)
     p.process(app);
 
     QSettings settings;
+    keys::KeyRing::useSystem();
     fleet_ui::Recent::setSettings(&settings);
     QUrl url = QUrl(p.isSet("server") ? p.value("server") : settings.value("server").toString());
     const auto store = secret_store::SecretStore::system();
@@ -41,6 +42,10 @@ int main(int argc, char **argv)
     QObject::connect(window.session(), &fleet_ui::SessionController::forgotten, [&settings] { settings.remove("token"); });
 
     window.packager()->setSettings(&settings);
+    window.publishing()->setSettings(&settings);
+    window.rotation()->setRecord(QString::fromStdString(rotation::RotationRecord::systemFile()));
+    window.restoreView(settings);
+    QObject::connect(&app, &QApplication::aboutToQuit, &window, [&] { window.saveView(settings); });
     window.setKeysFile(settings.value("command_keys_file").toString());
     QObject::connect(&window, &fleet_ui::ConsoleWindow::keysFileChosen, [&settings](const QString &file) { settings.setValue("command_keys_file", file); });
 
@@ -67,9 +72,9 @@ int main(int argc, char **argv)
     QObject::connect(&fleetTray, &fleet_ui::FleetTray::quitRequested, &app, &QApplication::quit);
     if (tray) fleetTray.show();
 
-    window.settings()->setServer(url, token);
+    window.settings()->setServer(url);
     window.show();
-    if (!url.isEmpty() && !token.isEmpty()) window.settings()->connectButton()->click();
-    else if (!url.isEmpty() && !window.session()->resume(url)) window.session()->askToSignIn(url);
+    if (!url.isEmpty() && !token.isEmpty()) window.connectWithToken(url, token.toUtf8());
+    else if (url.isEmpty() || !window.session()->resume(url)) window.session()->askToSignIn(url);
     return app.exec();
 }

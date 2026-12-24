@@ -153,6 +153,7 @@ constexpr EventText kEvents[] = {
     {"command-declined", "Waiting command declined", pushed},
     {"rules-changed", "Rules changed", rules},           {"rules-refused", "Rules refused", reason},
     {"script-read", "Script text read", readOf},         {"output-read", "Output read", readOf},
+    {"envelope-read", "Signed command read", readOf},
     {"install-log-read", "Install log read", readOf},    {"request-refused", "Request refused", refusedRequest},
     {"requests-refused", "Requests refused", refusedMore}, {"sweep", "Old data removed", sweep},
     {"export-failed", "Export failed", lost},            {"sign-in", "Signed in", account},

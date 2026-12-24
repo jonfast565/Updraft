@@ -1,5 +1,6 @@
 #pragma once
 #include "updraft/fleet_ui/Export.h"
+#include "updraft/packager_ui/KeyField.h"
 
 #include <QDialog>
 #include <QFrame>
@@ -11,13 +12,14 @@
 namespace updraft::fleet_ui {
 
 // Asks for the signing key for one signature, with what will be signed in plain words. With `needReason` it also asks why
-// the plan is overridden. It keeps only the key file's path; the key is read at the moment of signing and not kept.
+// the plan is overridden.
 class UPDRAFT_FLEET_UI_EXPORT RolloutSignDialog : public QDialog {
     Q_OBJECT
 public:
-    struct Text { QString title, summary, warning, button; bool needReason = false; };
+    struct Text { QString title, summary, warning, button; bool needReason = false; keys::Role role = keys::Role::Commands; };
     explicit RolloutSignDialog(const Text &text, QWidget *parent = nullptr);
-    QString keyFile() const { return m_key->text().trimmed(); }
+    keys::KeyRef key() const { return m_keyField->key(); }
+    packager_ui::KeyField *keyField() const { return m_keyField; }
     QString reason() const { return m_reason->toPlainText().trimmed(); }
     QLabel *summary() const { return m_summary; }
     QLineEdit *keyEdit() const { return m_key; }
@@ -33,6 +35,7 @@ private:
     bool m_needReason;
     QLabel *m_summary;
     QLineEdit *m_key;
+    packager_ui::KeyField *m_keyField;
     QPlainTextEdit *m_reason;
     QPushButton *m_sign;
 };

@@ -70,6 +70,7 @@ std::string DeskBroker::start(const fleet::Command &c, const std::string &envelo
     o.command = c;
     o.envelope = envelope;
     o.by = by;
+    o.trust = m_host.trust(by);
     if (const std::string why = refusal(c); !why.empty()) {
         note("warn", o.who() + " asked to " + o.what() + ": refused (" + why + ")");
         return why;
@@ -164,10 +165,9 @@ Json DeskBroker::offerJson() const
     const Offer &o = *m_offer;
     Json groups = Json::Array{};
     for (const std::string &g : m_opt.hostGroups) groups.push(g);
-    Json j;
-    if (!m_opt.commandKeys.empty()) j.set("operators", m_opt.commandKeys.toJson());
+    Json j = o.trust;
     return j.set("id", o.command.id).set("stage", o.stage == Stage::Offered ? "offered" : "running").set("command", o.envelope)
-        .set("public_key", m_opt.publicKey).set("machine", m_opt.machineId).set("host_groups", std::move(groups))
+        .set("machine", m_opt.machineId).set("host_groups", std::move(groups))
         .set("ask", m_opt.config.ask).set("minutes", o.minutes).set("fps", m_opt.config.maxFps).set("macros", m_opt.config.macros);
 }
 

@@ -1,5 +1,6 @@
 #include "updraft/fleet_ui/RolloutsPage.h"
 #include "updraft/fleet_ui/EmptyState.h"
+#include "updraft/fleet_ui/PushAgain.h"
 #include "updraft/ui_style/Theme.h"
 
 #include <QDateTime>
@@ -15,7 +16,7 @@ namespace { enum Col { When, Action, Target, Applied, Refused, Failed, Status, C
 
 RolloutsPage::RolloutsPage(QWidget *parent)
     : QWidget(parent), m_table(new QTableWidget(0, ColCount)), m_push(new QPushButton(QStringLiteral("New push…"))),
-      m_rollback(new QPushButton(QStringLiteral("Roll back…"))), m_results(new QPushButton(QStringLiteral("Results…"))), m_guard(new QLabel), m_none(nullptr), m_kept(new QLabel), m_script(new ScriptOutputView), m_pending(new PendingPanel)
+      m_rollback(new QPushButton(QStringLiteral("Roll back…"))), m_results(new QPushButton(QStringLiteral("Results…"))), m_again(new QPushButton(QStringLiteral("Push again…"))), m_retry(new QPushButton(QStringLiteral("Retry failed…"))), m_guard(new QLabel), m_none(nullptr), m_kept(new QLabel), m_script(new ScriptOutputView), m_pending(new PendingPanel)
 {
     m_push->setProperty("primary", true);
     m_rollback->setEnabled(false);
@@ -40,6 +41,9 @@ RolloutsPage::RolloutsPage(QWidget *parent)
     bar->addWidget(m_kept);
     bar->addStretch(1);
     bar->addWidget(m_results);
+    m_again->setAccessibleName(QStringLiteral("Push the selected command again"));
+    m_retry->setAccessibleName(QStringLiteral("Push the selected command again where it failed"));
+    for (QPushButton *b : {m_again, m_retry}) { b->setEnabled(false); bar->addWidget(b); }
     bar->addWidget(m_rollback);
     bar->addWidget(m_push);
     auto *l = new QVBoxLayout(this);
@@ -57,10 +61,12 @@ RolloutsPage::RolloutsPage(QWidget *parent)
     l->addWidget(m_none, 1);
     connect(m_results, &QPushButton::clicked, this, [this] { if (!selectedCommand().isEmpty()) emit resultsRequested(selectedCommand()); });
     connect(m_push, &QPushButton::clicked, this, &RolloutsPage::pushRequested);
+    connect(m_again, &QPushButton::clicked, this, [this] { emit againRequested(selectedCommand()); });
+    connect(m_retry, &QPushButton::clicked, this, [this] { emit retryRequested(selectedCommand()); });
     connect(m_table, &QTableWidget::itemSelectionChanged, this, &RolloutsPage::selectionChanged);
     connect(m_rollback, &QPushButton::clicked, this, [this] {
         const auto sel = m_table->selectedItems();
-        if (!sel.isEmpty()) emit rollbackRequested(m_table->item(sel.first()->row(), Action)->data(Qt::UserRole).toString());
+        if (!sel.isEmpty()) emit rollbackRequested(m_table->item(sel.first()->row(), Action)->data(Qt::UserRole).toString(), selectedCommand());
     });
 }
 
@@ -114,6 +120,9 @@ void RolloutsPage::selectionChanged()
 {
     const auto sel = m_table->selectedItems();
     m_results->setEnabled(!sel.isEmpty());
+    const QTableWidgetItem *status = sel.isEmpty() ? nullptr : m_table->item(sel.first()->row(), Status);
+    m_again->setEnabled(status && status->data(Qt::UserRole).toBool());
+    m_retry->setEnabled(m_again->isEnabled() && m_table->item(sel.first()->row(), Failed)->text().toInt() > 0);
     m_rollback->setEnabled(!sel.isEmpty() && !m_table->item(sel.first()->row(), Action)->data(Qt::UserRole).toString().isEmpty());
     const bool script = !sel.isEmpty() && m_table->item(sel.first()->row(), When)->data(Qt::UserRole + 1).toBool();
     const QString id = script ? selectedCommand() : QString();
@@ -161,6 +170,7 @@ void RolloutsPage::setCommands(const QJsonArray &commands)
         set(Refused, QString::number(c.value(u"refused").toInt()));
         set(Failed, QString::number(c.value(u"failed").toInt()));
         auto *st = set(Status, statusText(c));
+        st->setData(Qt::UserRole, PushAgain::repeatable(c));
         if (tripped(c)) {
             st->setForeground(ui_style::toneColor(ui_style::Tone::Danger, palette()));
             trips << what;

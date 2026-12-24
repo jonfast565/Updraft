@@ -55,6 +55,8 @@ public:
     std::unordered_map<std::string, std::int64_t> pkgAssetId;   // version -> release asset id of the package
     std::unordered_map<std::string, std::int64_t> deltaAssetId; // version -> asset id of its delta
 
+    std::unordered_map<std::string, std::string> manifests;     // version -> the manifest as published
+
     bool init()
     {
         if (!gh.start() || !dir.isValid()) return false;
@@ -130,6 +132,7 @@ SectionEnd
                                                  + (noUndo ? std::string(R"("undo_allowed":false,)") : std::string())
                                                  + (notes.empty() ? std::string() : ::updraft::base::Text::qtArg(std::string("\"notes_md\":%1,"), ::updraft::test::TextOps::mid(std::string(::updraft::base::Json(::updraft::test::JsonOps::array({notes})).dump()), 1).substr(0, ::updraft::test::TextOps::mid(std::string(::updraft::base::Json(::updraft::test::JsonOps::array({notes})).dump()), 1).size() - 1)))});
         const std::string tag = "v" + version;
+        manifests[version] = manifest;
         pkgAssetId[version] = gh.addAsset("acme", "app", tag, p.asset, p.pkg);
         gh.addAsset("acme", "app", tag, "manifest.json", manifest);
         gh.addAsset("acme", "app", tag, "manifest.json.sig", std::string(SignedDocument::sign(std::string_view(manifest), std::string_view(signWith.empty() ? keys.secretKey : signWith))));

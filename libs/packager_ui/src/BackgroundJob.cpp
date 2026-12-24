@@ -15,7 +15,7 @@ bool BackgroundJob::start(std::function<std::function<void()>()> work)
     if (m_running) return false;
     if (m_thread.joinable()) m_thread.join();
     m_running = true;
-    m_cancelled = false;
+    m_state = State::Free;
     m_thread = std::thread([this, work = std::move(work)] {
         std::function<void()> then = work();
         QMetaObject::invokeMethod(this, [this, then = std::move(then)] { done(then); }, Qt::QueuedConnection);
@@ -26,8 +26,16 @@ bool BackgroundJob::start(std::function<std::function<void()>()> work)
 void BackgroundJob::done(const std::function<void()> &then)
 {
     m_running = false;
-    if (!m_cancelled && then) then();
+    if (!cancelled() && then) then();
     emit finished();
+}
+
+bool BackgroundJob::commit()
+{
+    State was = State::Free;
+    if (!m_state.compare_exchange_strong(was, State::Committed)) return was == State::Committed;
+    QMetaObject::invokeMethod(this, [this] { if (m_running) emit committed(); }, Qt::QueuedConnection);
+    return true;
 }
 
 void BackgroundJob::say(const QString &what)

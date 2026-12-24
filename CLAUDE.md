@@ -17,9 +17,17 @@ telemetry and compliance and pushes signed commands through `updraft-fleet-serve
 - `libs/notify`: notification policy (`notify::Gate`: categories, mute, de-duplication, rate cap), standard C++ only; the Qt
   `notify::Notifier` wrapping it and the delivery (`ui_style::TraySink`) live in `ui_style`.
   Anything that wants to tell the user something goes through `notify::Notifier`, never `QSystemTrayIcon::showMessage` directly.
+- `libs/keys`: the only place that finds a signing key. Name it with a `KeyRef` or a role, never pass a path or keep a copy; tests get a ring in memory
+  (`KeyRing::use`), and only `main()` calls `useSystem()`. A new one-click action goes into `ConsoleWindow::harmless` only if it loses nothing.
+- `libs/rotation` replaces the signing key. It works out where it stands from the saved keys and what is published; its record holds only what can't be seen there. Every step must survive being stopped (`tst_rotation::stoppedAnywhere`), and unknown is never "ready".
+- `libs/model/TrustedKeys` (agent: `KeyKeeper`) says which signatures count on a machine: never compare with `config.publicKey` directly (`docs/key-chain.md`).
 - `libs/live` + `libs/live_server`: the one live channel for agents and console (`docs/live.md`). It carries hints, never data or commands, and every feature must
   work over a WebSocket, server-sent events and long polling: a new one gets a test on each.
 - `apps/*`: thin `main.cpp` + CMake per executable.
+- There is more than one agent: `updraftd` (`libs/agent`), and the clients for old systems on `libs/lite`: `apps/updraft9x` (Windows 95 to 7),
+  `apps/updraft-macos9` and `apps/updraft-macosx`. **A change to one is ported to the others as far as they can take it**, in the same piece of work:
+  put it in code they share (`libs/model`, `libs/lite`) where that works, with a test in `tests/lite`. What can't be ported (they have no TLS, no
+  reports, no commands and no key-making) is said in `docs/old-systems.md` and to the user. A client that can't be built or tried here is named as such.
 - `tests/*`: one doctest suite per area (`tests/support/Test.h`), registered with `updraft_add_test()` in `tests/CMakeLists.txt`,
   linking no Qt; suites for widgets and Qt adapters live in `tests/gui` (`updraft_add_qt_test()`). Mutation-fuzz tests in
   `tests/fuzz` for every parser.
@@ -34,6 +42,8 @@ telemetry and compliance and pushes signed commands through `updraft-fleet-serve
 ## Privacy and security rules
 - Reports are privacy-preserving by default (hashed machine id; no host/user names, IPs, paths). New data is opt-in per agent
   config (`report.telemetry`, `report.identify`, `report.commands`) and documented in the README.
+  One exception, decided by the owner: `trusted_keys` (fingerprints of the signing keys a machine trusts) goes with `report.state`, because an old key
+  is retired only once every machine is known to have switched.
 - The fleet server is an untrusted relay. Commands are signed locally with the publisher's Ed25519 key; agents verify signature,
   expiry, strictly increasing serial and target. A fast push never outlives the signed policy.
 - Vendor installers run only when the machine owner enables `external_installers` and names product, hosts and licences; never relax a gate because a manifest asks.

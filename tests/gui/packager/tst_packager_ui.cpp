@@ -1,12 +1,14 @@
 // The packager's screen: a file goes in, what matters for it is asked, and a package or a signed release comes out (offscreen).
 // UPDRAFT_SCREENSHOTS=<dir> also saves it in light and dark mode.
 #include "../support/Snap.h"
+#include "FakeGitHub.h"
 #include "ProgramSamples.h"
 #include "QtTestUtil.h"
 #include "Test.h"
 
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Platform.h"
+#include "updraft/keys/KeyRing.h"
 #include "updraft/packager_ui/PackagerView.h"
 #include "updraft/ui_style/Theme.h"
 
@@ -165,6 +167,47 @@ public:
         REQUIRE(readAll(file) != QByteArray("mine"));
     }
 
+    // The next version of the same thing starts with what was put right last time, says so, and lets go of it again.
+    void correctionsAreRememberedForTheSameThing()
+    {
+        Bench b;
+        QSettings settings(b.dir.filePath("s.ini"), QSettings::IniFormat);
+        b.view->setSettings(&settings);
+        const auto thing = [&](const char *version, const char *company = "Thing Ltd") {
+            b.open(b.put("install-thing.exe", ProgramSamples::windows(0x14c, 2, {"Thing", version, company})));
+        };
+        auto *f = b.view->form();
+        thing("3.0");
+        REQUIRE(!f->fromLastTime()->isVisible());
+        const QString suggested = f->product()->text();
+        f->product()->setText("acme-thing");
+        f->arguments()->setText("--quiet");
+        f->attended()->setChecked(false);
+        b.view->startOver();   // nothing was made of it: nothing is kept
+        thing("3.0");
+        UPDRAFT_COMPARE(f->product()->text(), suggested);
+        f->product()->setText("acme-thing");
+        f->arguments()->setText("--quiet");
+        f->attended()->setChecked(false);
+        b.make();
+        REQUIRE_MESSAGE(b.view->message()->text().endsWith("is ready."), qPrintable(b.view->message()->text()));
+
+        thing("4.0");
+        UPDRAFT_COMPARE(f->product()->text() + '|' + f->arguments()->text(), QString("acme-thing|--quiet"));
+        REQUIRE((!f->attended()->isChecked() && f->version()->text().startsWith("4.0")));
+        REQUIRE(f->fromLastTime()->isVisible());
+        UPDRAFT_COMPARE(f->fromLastTime()->text(), QString("As last time: ID, arguments, who clicks."));
+        b.snap("packager-10-as-last-time");
+        thing("4.0", "Somebody Else");   // the same name from others is another thing
+        UPDRAFT_COMPARE(f->product()->text(), suggested);
+        thing("4.0");
+        f->suggestionButton()->click();
+        REQUIRE((f->product()->text() == suggested && f->attended()->isChecked() && f->arguments()->text().isEmpty() && !f->fromLastTime()->isVisible()));
+        b.make();
+        thing("5.0");
+        REQUIRE((f->product()->text() == suggested && !f->fromLastTime()->isVisible()));
+    }
+
     void aReleaseIsSignedWithAKeyThatIsNotKept()
     {
         Bench b;
@@ -178,7 +221,8 @@ public:
         o->updatesEdit()->setPath(b.dir.filePath("updates"));
         o->keyEdit()->setPath(b.put("bad.key", "nonsense"));
         o->notesEdit()->setPlainText("Tidier.");
-        b.make();
+        b.view->makeButton()->click();   // the key is read first: nothing is started
+        REQUIRE(!b.view->busy());
         REQUIRE(!QFileInfo::exists(b.dir.filePath("updates/tidy")));
         const ui_style::Tone tone = ui_style::Callout::toneOf(b.view->message()->parentWidget());
         REQUIRE((tone == ui_style::Tone::Danger && !b.view->message()->text().isEmpty()));
@@ -194,7 +238,53 @@ public:
 
         Bench again;
         again.view->setSettings(&settings);
-        REQUIRE((again.view->output()->release() && again.view->output()->keyFile() == b.dir.filePath("release.key")));
+        REQUIRE((again.view->output()->release() && again.view->output()->key().path() == b.dir.filePath("release.key").toStdString()));
+    }
+
+    // As a release on GitHub (a stand-in): the token is asked for once and kept in the secret store, never in the settings.
+    void aReleaseGoesToGitHub()
+    {
+        test::FakeGitHub gh;
+        REQUIRE(gh.start());
+        gh.requiredToken = "ghp_madeUp";
+        std::string api = gh.baseUrl().toString();
+        while (api.ends_with('/')) api.pop_back();
+        Bench b;
+        const QString ini = b.dir.filePath("s.ini");
+        QSettings settings(ini, QSettings::IniFormat);
+        b.view->setSettings(&settings);
+        b.view->setGitHub(api);
+        b.view->offerRollouts();
+        b.open(b.put("tidy 1.0.sh", kScript));
+        auto *o = b.view->output();
+        o->releaseBox()->setChecked(true);
+        o->whereBox()->setCurrentIndex(1);
+        REQUIRE((o->repoEdit()->isVisible() && o->tokenEdit()->isVisible() && !o->updatesEdit()->isVisible()));
+        o->keyEdit()->setPath(b.put("release.key", base::Crypto::toBase64(base::Crypto::generateKeyPair().secretKey)));
+        o->repoEdit()->setText("acme");
+        REQUIRE(b.view->hint()->text().contains("owner/repo"));
+        o->repoEdit()->setText("acme/tidy");
+        REQUIRE(b.view->hint()->text().contains("token"));
+        o->tokenEdit()->setText("ghp_madeUp");
+        b.snap("packager-8-github");
+        b.make();
+        REQUIRE_MESSAGE(b.view->message()->text().endsWith("is signed and on GitHub."), qPrintable(b.view->message()->text()));
+        REQUIRE((o->token().isEmpty() && o->tokenEdit()->placeholderText() == "Saved on this computer"));
+        const auto names = gh.assetNames("acme", "tidy", "v1.0.0");
+        UPDRAFT_COMPARE(names.size(), std::size_t(3));
+        REQUIRE((names[0].starts_with("tidy-1.0.0-") && names[1] == "manifest.json" && names[2] == "manifest.json.sig"));   // the manifest after its files
+        settings.sync();
+        REQUIRE((readAll(ini).contains("acme/tidy") && !readAll(ini).contains("ghp_madeUp")));
+        UPDRAFT_COMPARE(keys::KeyRing::shared().githubToken(api), std::string("ghp_madeUp"));
+
+        QSignalSpy wanted(b.view, &PackagerView::rolloutRequested);
+        REQUIRE(b.view->rolloutButton()->isVisible());
+        b.snap("packager-9-on-github");
+        b.view->rolloutButton()->click();
+        UPDRAFT_COMPARE(wanted.size(), 1);
+        UPDRAFT_COMPARE(wanted[0][0].toString() + '|' + wanted[0][1].toString(), QString("tidy|1.0.0"));
+        b.make();   // that version is there already
+        REQUIRE((ui_style::Callout::toneOf(b.view->message()->parentWidget()) == ui_style::Tone::Danger && !b.view->rolloutButton()->isVisible()));
     }
 
     void whatCannotBePackagedSaysWhy()
@@ -263,6 +353,15 @@ public:
         REQUIRE(stopped);
         QCoreApplication::processEvents();
         UPDRAFT_COMPARE(done, 0);
+        BackgroundJob upload;   // past the point of no return: it is finished, and said
+        QSignalSpy committed(&upload, &BackgroundJob::committed), finished(&upload, &BackgroundJob::finished);
+        std::atomic<bool> go{false};
+        REQUIRE(upload.start([&] { REQUIRE(upload.commit()); while (!go) std::this_thread::sleep_for(std::chrono::milliseconds(2)); return std::function<void()>([&] { ++done; }); }));
+        REQUIRE(committed.wait(20000));
+        upload.cancel();
+        go = true;
+        REQUIRE(finished.wait(20000));
+        UPDRAFT_COMPARE(done, 1);
     }
 
     void everyControlHasAName()
@@ -282,7 +381,9 @@ public:
 UPDRAFT_CASE(TstPackagerUi, aFileFillsItselfIn)
 UPDRAFT_CASE(TstPackagerUi, anInstallerNobodyKnowsNeedsAPerson)
 UPDRAFT_CASE(TstPackagerUi, aPackageIsMadeAndReplacedOnlyWhenAsked)
+UPDRAFT_CASE(TstPackagerUi, correctionsAreRememberedForTheSameThing)
 UPDRAFT_CASE(TstPackagerUi, aReleaseIsSignedWithAKeyThatIsNotKept)
+UPDRAFT_CASE(TstPackagerUi, aReleaseGoesToGitHub)
 UPDRAFT_CASE(TstPackagerUi, whatCannotBePackagedSaysWhy)
 UPDRAFT_CASE(TstPackagerUi, aFolderIsDropped)
 UPDRAFT_CASE(TstPackagerUi, workStopsWhenAsked)

@@ -1,7 +1,9 @@
 #pragma once
 #include "updraft/fleet_ui/Choices.h"
+#include "updraft/fleet_ui/MachinePicker.h"
 #include "updraft/fleet/ScriptLint.h"
 #include "updraft/fleet_ui/Export.h"
+#include "updraft/packager_ui/KeyField.h"
 #include "updraft/fleet_ui/PrivateScripts.h"
 #include "updraft/fleet_ui/PushPlanner.h"
 
@@ -82,8 +84,8 @@ public:
     QRadioButton *chosenRadio() const { return m_chosen; }
     QRadioButton *groupsRadio() const { return m_byGroup; }
     QRadioButton *everyoneRadio() const { return m_everyone; }
-    QLineEdit *search() const { return m_search; }
-    QListWidget *machineList() const { return m_list; }
+    QLineEdit *search() const { return m_picker->search(); }
+    QListWidget *machineList() const { return m_picker->list(); }
     QListWidget *groupList() const { return m_groups; }
     QPushButton *selectionButton() const { return m_selection; }
     QLabel *reachLabel() const { return m_reach; }
@@ -95,14 +97,14 @@ signals:
     void changed();
 
 private:
-    void filter();
     void refresh();
     QJsonArray m_machines;
     QString m_interpreter = QStringLiteral("sh");
     QStringList m_consoleSelection;
     QRadioButton *m_chosen, *m_byGroup, *m_everyone;
-    QLineEdit *m_search, *m_args;
-    QListWidget *m_list, *m_groups;
+    MachinePicker *m_picker;
+    QLineEdit *m_args;
+    QListWidget *m_groups;
     QPushButton *m_selection;
     QLabel *m_reach;
     ChecksEdit *m_checks;
@@ -125,7 +127,8 @@ public:
                     bool canStage, QWidget *parent = nullptr);
     void setPrivate(PrivateScripts *scripts) { m_encrypt->setPrivate(scripts); }   // without it a script is only signed
     EncryptChoice *encrypt() const { return m_encrypt; }
-    QString keyFile() const { return m_key->text().trimmed(); }
+    keys::KeyRef key() const { return m_keyField->key(); }
+    packager_ui::KeyField *keyField() const { return m_keyField; }
 
     QLabel *summary() const { return m_summary; }
     QLabel *fingerprint() const { return m_fingerprint; }
@@ -144,6 +147,7 @@ private:
     ScriptReach m_reach;
     QLabel *m_summary, *m_fingerprint, *m_warnings;
     QLineEdit *m_key, *m_number;
+    packager_ui::KeyField *m_keyField;
     QPushButton *m_run, *m_stage;
     EncryptChoice *m_encrypt;
 };

@@ -139,7 +139,9 @@ SectionEnd
     {
         REQUIRE(::updraft::test::FileInfo::exists(app));
         const std::string out = root + "/Acme.pkg";
-        REQUIRE(updraft::test::writeFile(root + "/agent.json", "{\"x\":1}"));
+        REQUIRE(updraft::test::writeFile(root + "/agent.json", R"({"policy_repo":"acme/policy"})"));
+        REQUIRE(run(UPDRAFTCTL_EXE, {"pkg", app, "-o", out, "--agent-config", root + "/agent.json"}).code != 0);   // no agent starts with it
+        REQUIRE(updraft::test::writeFile(root + "/agent.json", R"({"policy_repo":"acme/policy","public_key":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="})"));
         const Ran r = run(UPDRAFTCTL_EXE, {"pkg", app, "-o", out, "--set", "COLOR=it's red", "--sections", "MAIN", "--agent-config", root + "/agent.json"});
         REQUIRE_MESSAGE(r.code == 0, (r.out).c_str());
         const std::string x = root + "/expanded";

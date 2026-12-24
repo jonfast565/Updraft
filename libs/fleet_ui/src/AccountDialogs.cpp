@@ -1,6 +1,6 @@
 #include "updraft/fleet_ui/AccountDialogs.h"
 #include <QFileDialog>
-#include "updraft/publish/SigningKey.h"
+#include "updraft/keys/SigningKey.h"
 #include "updraft/fleet/CommandKeys.h"
 #include "updraft/fleet/CommandSigner.h"
 #include "updraft/ui_style/InfoBubble.h"
@@ -315,7 +315,7 @@ void AccountDialog::fingerprintFromFile()
 {
     const QString f = QFileDialog::getOpenFileName(this, QStringLiteral("Signing key file"));
     if (f.isEmpty()) return;
-    const auto key = publish::SigningKey::load(f.toStdString());
+    const auto key = keys::SigningKey::load(keys::KeyRef::file(f.toStdString()));
     if (!key.error.empty()) return say(QString::fromStdString(key.error), false);
     m_key->setText(QString::fromStdString(fleet::KeyFingerprint::of(fleet::CommandSigner::publicKeyOf(key.key))));
 }

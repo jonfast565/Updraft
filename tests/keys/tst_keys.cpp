@@ -1,0 +1,292 @@
+// The signing keys saved on an operator's computer: which one signs, what a refusing or damaged store does, and
+// `updraftctl key`. Never the real Keychain: the store is in memory, and says it lasts.
+#include "Files.h"
+#include "KeyCommand.h"
+#include "Test.h"
+#include "updraft/base/Crypto.h"
+#include "updraft/base/Fs.h"
+#include "updraft/base/Json.h"
+#include "updraft/base/Text.h"
+#include "updraft/fleet/CommandKeys.h"
+#include "updraft/keys/KeyBackup.h"
+#include "updraft/keys/SigningKey.h"
+
+#include <algorithm>
+#include <sstream>
+
+using namespace updraft;
+using base::Crypto;
+using base::Fs;
+using base::Text;
+using keys::KeyRef;
+using keys::KeyRing;
+using keys::Role;
+using keys::SigningKey;
+using keys::State;
+
+namespace {
+
+struct Store final : secret_store::MemoryStore {
+    bool refuse = false, full = false, lasts = true;
+    int reads = 0;
+    bool stuck = false;   // nothing can be removed
+    bool remove(const std::string &name) override { return !stuck && MemoryStore::remove(name); }
+    Answer read(const std::string &name) override { ++reads; return refuse ? Answer{std::nullopt, true} : MemoryStore::read(name); }
+    bool keep(const std::string &name, const std::string &secret, const std::string &label) override { return !full && MemoryStore::keep(name, secret, label); }
+    bool persistent() const override { return lasts; }
+    std::string describe() const override { return "the test store"; }
+};
+
+struct Bench {
+    test::TempDir dir;
+    std::shared_ptr<Store> store = std::make_shared<Store>();
+    std::string file = dir.filePath("kept/keys.json"), why;
+    std::string a = Crypto::generateKeyPair().secretKey, b = Crypto::generateKeyPair().secretKey;
+    std::unique_ptr<KeyRing> ring() const { return std::make_unique<KeyRing>(store, file); }   // as another run of a program sees it
+    static std::string pub(const std::string &key) { return SigningKey::publicKeyOf(key); }
+    static std::string entry(const std::string &key) { return "signing key " + Crypto::toBase64(pub(key)); }
+    std::string put(const std::string &name, const std::string &text) const
+    {
+        REQUIRE(Fs::writeFileAtomic(dir.filePath(name), text));
+        return dir.filePath(name);
+    }
+};
+
+} // namespace
+
+class TstKeys {
+public:
+    void whichKeySigns()
+    {
+        Bench t;
+        REQUIRE(!t.ring()->signer(Role::Commands));
+        REQUIRE_MESSAGE(t.ring()->add(t.a, Role::Commands, &t.why), t.why);
+        UPDRAFT_COMPARE(t.ring()->signingKey(Role::Commands).key, t.a);
+        UPDRAFT_COMPARE(t.ring()->signingKey(Role::Releases).key, t.a);   // one key for everything, until there are two
+        REQUIRE(t.ring()->add(t.b, Role::Releases, &t.why));
+        UPDRAFT_COMPARE(t.ring()->signingKey(Role::Releases).key, t.b);
+        UPDRAFT_COMPARE(t.ring()->signingKey(Role::Commands).key, t.a);
+
+        Bench only;   // a releases key alone never signs commands
+        REQUIRE(only.ring()->add(only.a, Role::Releases, &only.why));
+        REQUIRE(!only.ring()->signer(Role::Commands));
+        REQUIRE(!only.ring()->signingKey(Role::Commands).ok());
+    }
+
+    void askingWhetherOneIsSavedReadsNoSecret()
+    {
+        Bench t;
+        REQUIRE(t.ring()->add(t.a, Role::Commands, &t.why));
+        const auto r = t.ring();
+        t.store->reads = 0;
+        REQUIRE((r->signer(Role::Commands) && r->all().size() == 1));
+        UPDRAFT_COMPARE(t.store->reads, 0);
+        REQUIRE((r->signingKey(Role::Commands).ok() && r->signingKey(Role::Commands).ok()));
+        UPDRAFT_COMPARE(t.store->reads, 1);   // then held
+        const std::string text = *Fs::readFile(t.file, 65536);
+        REQUIRE(!Text::contains(text, Crypto::toBase64(t.a)));
+        REQUIRE(!Text::contains(text, Crypto::toBase64(t.a).substr(0, 40)));
+    }
+
+    void anotherKeyRetiresTheFirst()
+    {
+        Bench t;
+        REQUIRE((t.ring()->add(t.a, Role::Commands, &t.why) && t.ring()->add(t.b, Role::Commands, &t.why)));
+        const auto r = t.ring();
+        UPDRAFT_COMPARE(r->signingKey(Role::Commands).key, t.b);
+        UPDRAFT_COMPARE(int(r->all().size()), 2);
+        const auto opening = r->openingKeys();
+        REQUIRE((opening.size() == 2 && std::count(opening.begin(), opening.end(), t.a) == 1));   // still opens what was sealed to it
+        REQUIRE(r->add(t.a, Role::Commands, &t.why));   // and may come back
+        UPDRAFT_COMPARE(r->signingKey(Role::Commands).key, t.a);
+        UPDRAFT_COMPARE(int(r->all().size()), 2);
+        t.store->stuck = true;
+        REQUIRE((!r->remove(Bench::pub(t.a), &t.why) && Text::contains(t.why, "could not be removed")));
+        UPDRAFT_COMPARE(int(r->all().size()), 2);   // not said to be gone, and can be tried again
+        t.store->stuck = false;
+        REQUIRE(r->remove(Bench::pub(t.a), &t.why));
+        REQUIRE((!r->signer(Role::Commands) && !t.store->get(Bench::entry(t.a))));   // a retired key does not step in
+        REQUIRE(!r->remove(Bench::pub(t.a), &t.why));
+    }
+
+    void aRefusalIsNotAskedTwice()
+    {
+        Bench t;
+        REQUIRE(t.ring()->add(t.a, Role::Commands, &t.why));
+        const auto r = t.ring();
+        t.store->refuse = true;
+        t.store->reads = 0;
+        for (int i = 0; i < 3; ++i) {
+            const auto l = r->signingKey(Role::Commands);
+            REQUIRE((!l.ok() && l.refused && Text::contains(l.error, "refused by the test store")));
+        }
+        UPDRAFT_COMPARE(t.store->reads, 1);
+        REQUIRE(r->signer(Role::Commands));   // refused is not gone
+        t.store->refuse = false;
+        REQUIRE(!r->signingKey(Role::Commands).ok());
+        r->askAgain();
+        REQUIRE(r->signingKey(Role::Commands).ok());
+    }
+
+    void whatIsDamagedIsSaidAndNotWrittenOver()
+    {
+        Bench t;
+        REQUIRE(t.ring()->add(t.a, Role::Commands, &t.why));
+        t.store->set(Bench::entry(t.a), Crypto::toBase64(t.b));   // another key under its name
+        REQUIRE(Text::contains(t.ring()->signingKey(Role::Commands).error, "damaged"));
+        t.store->remove(Bench::entry(t.a));
+        REQUIRE(Text::contains(t.ring()->signingKey(Role::Commands).error, "no longer in"));
+
+        const std::string good = *Fs::readFile(t.file, 65536);
+        for (std::size_t cut = 0; cut + 2 < good.size(); cut += 7) {   // every way to lose the end of it
+            REQUIRE(Fs::writeFileAtomic(t.file, good.substr(0, cut)));
+            std::string problem;
+            REQUIRE((t.ring()->all(&problem).empty() && !problem.empty()));
+            REQUIRE((!t.ring()->add(t.b, Role::Commands, &t.why) && !t.ring()->signingKey(Role::Commands).ok()));
+            UPDRAFT_COMPARE(*Fs::readFile(t.file, 65536), good.substr(0, cut));
+        }
+        for (const char *bad : {R"({"keys":[{}]})", R"({"keys":[{"public_key":"AAAA","role":"commands","state":"active"}]})", R"({"keys":{}})", "[]"}) {
+            REQUIRE(Fs::writeFileAtomic(t.file, bad));
+            std::string problem;
+            REQUIRE((t.ring()->all(&problem).empty() && !problem.empty()));
+        }
+    }
+
+    void whatIsNotSavedChangesNothing()
+    {
+        Bench t;
+        REQUIRE(t.ring()->add(t.a, Role::Commands, &t.why));
+        t.store->full = true;
+        REQUIRE(!t.ring()->add(t.b, Role::Commands, &t.why));
+        UPDRAFT_COMPARE(t.ring()->signingKey(Role::Commands).key, t.a);
+        for (const std::string &bad : {std::string(), std::string("short"), std::string(64, 'x'), t.a.substr(0, 32) + t.b.substr(32)}) REQUIRE(!t.ring()->add(bad, Role::Commands, &t.why));
+    }
+
+    void theOrderOfLooking()
+    {
+        Bench t;
+        KeyRing::use(t.ring());
+        REQUIRE(Text::contains(SigningKey::find({}, Role::Commands).error, "key import"));
+        REQUIRE(KeyRing::shared().add(t.a, Role::Commands, &t.why));
+        UPDRAFT_COMPARE(SigningKey::find({}, Role::Commands).key, t.a);
+        UPDRAFT_COMPARE(SigningKey::find(t.put("b.key", Crypto::toBase64(t.b) + "\n"), Role::Commands).key, t.b);
+        REQUIRE(!SigningKey::find(t.dir.filePath("nothing"), Role::Commands).ok());   // a file that can't be read is not replaced by the saved key
+        REQUIRE(!SigningKey::load({}).ok());                                          // nor is "none chosen"
+        UPDRAFT_COMPARE(SigningKey::load(KeyRef::saved(Role::Releases)).key, t.a);
+        REQUIRE(KeyRef::file({}).none());
+        t.store->refuse = true;
+        KeyRing::use(t.ring());
+        REQUIRE(Text::contains(SigningKey::find({}, Role::Commands).error, "--key FILE"));
+        KeyRing::use(std::make_unique<KeyRing>(std::make_shared<secret_store::MemoryStore>(), std::string()));
+    }
+
+    void theCommandLine()
+    {
+        Bench t;
+        const auto ring = t.ring();
+        std::ostringstream out, err;
+        std::string typed = "ghp_madeUp";
+        const auto run = [&](const std::vector<std::string> &args) { out.str({}); err.str({}); return KeyCommand::run(args, {*ring, out, err, [&](const std::string &, std::string *) { return std::optional<std::string>(typed); }}); };
+        const std::string file = t.put("a.key", Crypto::toBase64(t.a)), print = fleet::KeyFingerprint::of(Bench::pub(t.a));
+        UPDRAFT_COMPARE(run({"show"}), 0);
+        REQUIRE(Text::contains(out.str(), "no signing key"));
+        UPDRAFT_COMPARE(run({"import", t.put("bad.key", "nonsense")}), 1);
+        UPDRAFT_COMPARE(run({"import", file, "--for", "everything"}), 2);
+        t.store->lasts = false;
+        UPDRAFT_COMPARE(run({"import", file}), 1);
+        t.store->lasts = true;
+        UPDRAFT_COMPARE(run({"import", file}), 0);
+        REQUIRE((Text::contains(out.str(), print) && !Text::contains(out.str(), Crypto::toBase64(t.a)) && Fs::existsAny(file)));
+        for (const std::vector<std::string> &args : {std::vector<std::string>{"show"}, {"show", "--json"}}) {
+            UPDRAFT_COMPARE(run(args), 0);
+            REQUIRE((Text::contains(out.str(), print) && Text::contains(out.str(), "active") && !Text::contains(out.str(), Crypto::toBase64(t.a).substr(0, 40))));
+        }
+        UPDRAFT_COMPARE(run({"remove", print.substr(0, 4), "--yes"}), 1);
+        UPDRAFT_COMPARE(run({"remove", print.substr(0, 12)}), 2);
+        REQUIRE(ring->signer(Role::Commands));
+        UPDRAFT_COMPARE(run({"remove", print.substr(0, 12), "--yes"}), 0);
+        REQUIRE(ring->all().empty());
+        UPDRAFT_COMPARE(run({"github"}), 0);
+        REQUIRE(!Text::contains(out.str(), typed));
+        UPDRAFT_COMPARE(t.ring()->githubToken("https://api.github.com"), typed);
+        UPDRAFT_COMPARE(t.ring()->githubToken("https://ghe.example/api/v3"), std::string());   // a token goes to one address only
+        UPDRAFT_COMPARE(run({"show"}), 0);
+        REQUIRE((Text::contains(out.str(), "GitHub token for https://api.github.com") && !Text::contains(out.str(), typed)));
+        UPDRAFT_COMPARE(run({"import", file}), 0);
+        REQUIRE(t.ring()->hasGithubToken("https://api.github.com"));   // saving a key keeps it
+        UPDRAFT_COMPARE(run({"github", "--forget"}), 0);
+        REQUIRE((!t.ring()->hasGithubToken("https://api.github.com") && !t.store->get("github token https://api.github.com") && t.ring()->all().size() == 1));
+        typed = "two\r\nlines";
+        UPDRAFT_COMPARE(run({"github"}), 1);
+    }
+
+    void theNextKey()
+    {
+        Bench t;
+        auto r = t.ring();
+        REQUIRE(!r->activateNext(&t.why));
+        REQUIRE((r->add(t.a, Role::Commands, &t.why) && r->addNext(t.b, Role::Commands, &t.why)));
+        REQUIRE(!r->addNext(Crypto::generateKeyPair().secretKey, Role::Commands, &t.why));   // two at most
+        r = t.ring();
+        REQUIRE((r->signer(Role::Commands)->publicKey == Bench::pub(t.a) && r->next()->publicKey == Bench::pub(t.b)));
+        REQUIRE(r->activateNext(&t.why));
+        REQUIRE((r->signer(Role::Commands)->publicKey == Bench::pub(t.b) && !r->next()));
+        UPDRAFT_COMPARE(r->secretOf(Bench::pub(t.a)).key, t.a);
+        UPDRAFT_COMPARE(r->openingKeys().size(), std::size_t(2));
+    }
+
+    void theRecoveryCode()
+    {
+        const std::string code = keys::RecoveryCode::make();
+        UPDRAFT_COMPARE(code.size(), std::size_t(44));
+        std::string typed;
+        for (const char c : code) typed += c == '-' ? ' ' : c == '0' ? 'o' : c == '1' ? 'l' : char(std::tolower(c));
+        UPDRAFT_COMPARE(keys::RecoveryCode::read(typed).value_or(""), code);
+        UPDRAFT_COMPARE(keys::RecoveryCode::publicKey(typed), keys::RecoveryCode::publicKey(code));
+        std::string wrong = code;
+        wrong[0] = wrong[0] == 'A' ? 'B' : 'A';
+        REQUIRE((!keys::RecoveryCode::read(wrong) && !keys::RecoveryCode::read("") && keys::RecoveryCode::publicKey(wrong).empty()));
+        REQUIRE(keys::RecoveryCode::make() != code);
+    }
+
+    void theBackup()
+    {
+        Bench t;
+        const auto r = t.ring();
+        const std::string code = keys::RecoveryCode::make(), to = keys::RecoveryCode::publicKey(code), file = t.dir.filePath("backup");
+        REQUIRE((r->add(t.a, Role::Commands, &t.why) && r->addNext(t.b, Role::Commands, &t.why)));
+        UPDRAFT_COMPARE(keys::KeyBackup::write(*r, to, file), std::string());
+        REQUIRE(keys::KeyBackup::covers(*r, to, file));
+        const std::string text = *Fs::readFile(file, 1 << 20);
+        for (const std::string &k : {t.a, t.b}) REQUIRE(!Text::contains(text, Crypto::toBase64(k)));
+        REQUIRE(!Text::contains(text, code));
+        REQUIRE(r->activateNext(&t.why));
+        REQUIRE(!keys::KeyBackup::covers(*r, to, file));   // out of date
+        REQUIRE((!keys::KeyBackup::open(file, keys::RecoveryCode::make(), &t.why) && Text::contains(t.why, "another backup")));
+
+        const auto entries = keys::KeyBackup::open(file, code, &t.why);
+        REQUIRE(entries);
+        KeyRing other(std::make_shared<Store>(), t.dir.filePath("other.json"));
+        const std::string own = Crypto::generateKeyPair().secretKey;
+        REQUIRE(other.add(own, Role::Commands, &t.why));
+        UPDRAFT_COMPARE(other.restore(*entries, &t.why).value_or(-1), 2);
+        UPDRAFT_COMPARE(other.signer(Role::Commands)->publicKey, Bench::pub(own));   // what is in use here stays in use
+        UPDRAFT_COMPARE(other.openingKeys().size(), std::size_t(3));
+        UPDRAFT_COMPARE(other.restore(*entries, &t.why).value_or(-1), 0);
+        t.store->refuse = true;
+        REQUIRE(!keys::KeyBackup::write(*t.ring(), to, file).empty());
+        REQUIRE(*Fs::readFile(file, 1 << 20) == text);   // the good one stays
+    }
+};
+
+UPDRAFT_CASE(TstKeys, whichKeySigns)
+UPDRAFT_CASE(TstKeys, askingWhetherOneIsSavedReadsNoSecret)
+UPDRAFT_CASE(TstKeys, anotherKeyRetiresTheFirst)
+UPDRAFT_CASE(TstKeys, aRefusalIsNotAskedTwice)
+UPDRAFT_CASE(TstKeys, whatIsDamagedIsSaidAndNotWrittenOver)
+UPDRAFT_CASE(TstKeys, whatIsNotSavedChangesNothing)
+UPDRAFT_CASE(TstKeys, theOrderOfLooking)
+UPDRAFT_CASE(TstKeys, theCommandLine)
+UPDRAFT_CASE(TstKeys, theNextKey)
+UPDRAFT_CASE(TstKeys, theRecoveryCode)
+UPDRAFT_CASE(TstKeys, theBackup)

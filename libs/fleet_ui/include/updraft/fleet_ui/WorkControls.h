@@ -2,6 +2,7 @@
 #include "updraft/fleet/Command.h"
 #include "updraft/fleet/Vms.h"
 #include "updraft/fleet_ui/Export.h"
+#include "updraft/packager_ui/KeyField.h"
 
 #include <QCheckBox>
 #include <QDialog>
@@ -24,6 +25,7 @@ public:
         QString note;   // why some are not offered, for the row under the buttons
     };
     static Allowed of(const QJsonObject &job);
+    static QList<QJsonObject> fit(fleet::JobControl::Op op, const QList<QJsonObject> &jobs);   // those `op` can apply to
     static bool ended(const QJsonObject &job);
     static bool paused(const QJsonObject &job);
     static QString opText(fleet::JobControl::Op op);   // "Stop", "Pause", "Resume"
@@ -54,7 +56,8 @@ public:
     static QList<Vm> vmsOf(const QJsonObject &facts);
     static Allowed allowed(const QString &lastOp);
     static QString lastOpText(const QString &lastOp);
-    QString selectedVm() const;
+    QString selectedVm() const;                       // "" when none or several are chosen
+    QStringList selectedVms() const;
 
     QTableWidget *table() const { return m_table; }
     QPushButton *startButton() const { return m_start; }
@@ -73,9 +76,10 @@ public:
 
 signals:
     void pictureRequested(const QString &name);
-    void opRequested(fleet::VmEntry::Op op, const QString &name, const QString &snapshot);   // snapshot: "" for the other ops
+    void opRequested(fleet::VmEntry::Op op, const QStringList &names, const QString &snapshot);   // snapshot: "" for the other ops
 
 private:
+    QStringList fit(bool Allowed::*what) const;       // the chosen ones it can follow for
     static QString suggestedSnapshot();
     QLayout *snapshotArea();
     void showSnapshots();
@@ -99,7 +103,8 @@ class UPDRAFT_FLEET_UI_EXPORT SignDialog : public QDialog {
     Q_OBJECT
 public:
     SignDialog(const QString &summary, const QString &keyFile, QWidget *parent = nullptr, const QString &warning = {});
-    QString keyFile() const { return m_key->text().trimmed(); }
+    keys::KeyRef key() const { return m_keyField->key(); }
+    packager_ui::KeyField *keyField() const { return m_keyField; }
     QLineEdit *keyEdit() const { return m_key; }
     QLabel *summary() const { return m_summary; }
     QPushButton *signButton() const { return m_sign; }
@@ -108,6 +113,7 @@ public:
 private:
     QLabel *m_summary;
     QLineEdit *m_key;
+    packager_ui::KeyField *m_keyField;
     QPushButton *m_sign;
     QCheckBox *m_confirm = nullptr;
 };

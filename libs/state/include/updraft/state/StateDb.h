@@ -97,6 +97,7 @@ public:
 
     // settings: text ("" when absent or cleared)
     std::string setting(const std::string &key) const;
+    std::optional<std::string> readSetting(const std::string &key) const;   // nullopt when it could not be read, "" when there is none
     bool setSetting(const std::string &key, const std::string &value);
     // The setting as a whole decimal number: 0 when absent, empty or anything else.
     std::int64_t settingNumber(const std::string &key) const;

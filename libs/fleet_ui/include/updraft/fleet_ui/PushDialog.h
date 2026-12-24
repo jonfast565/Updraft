@@ -1,6 +1,7 @@
 #pragma once
 #include "updraft/ui_style/InfoBubble.h"
 #include "updraft/fleet_ui/Choices.h"
+#include "updraft/fleet_ui/MachinePicker.h"
 #include "updraft/fleet/CommandKeys.h"
 #include "updraft/fleet_ui/PrivateScripts.h"
 #include "updraft/fleet_ui/PushPlanner.h"
@@ -30,7 +31,9 @@ public:
     void preset(fleet::CommandAction action, const QString &product, const QString &version = {});
 
     void presetPackages(const fleet::Packages &p);
-    void presetMachines(const QStringList &ids);   // chosen machines, ticked
+    void presetMachines(const QStringList &ids);   // chosen machines, ticked: who gets it is not asked again
+    int nextId() const override;
+    void presetTarget(const PushTarget &t);        // whoever an earlier push was for
     void setKeys(const fleet::CommandKeys &keys);   // the operators' keys file: which actions need two signatures
     void setPrivate(PrivateScripts *scripts) { m_encrypt->setPrivate(scripts); }
     EncryptChoice *encrypt() const { return m_encrypt; }
@@ -38,7 +41,8 @@ public:
     static QString profilesSummary(const fleet::Netboot &n);
 
     std::optional<fleet::Command> command() const { return m_command; }
-    QString keyFile() const { return m_key->text().trimmed(); }
+    keys::KeyRef key() const { return m_keyField->key(); }
+    packager_ui::KeyField *keyField() const { return m_keyField; }
 
     QComboBox *actionBox() const { return m_action; }
     QComboBox *productBox() const { return m_product; }
@@ -46,6 +50,9 @@ public:
     QRadioButton *everyoneRadio() const { return m_everyone; }
     QRadioButton *groupsRadio() const { return m_groupsRadio; }
     QListWidget *groupList() const { return m_groups; }
+    MachinePicker *machinePicker() const { return m_machineList; }
+    QLabel *chosenFor() const { return m_for; }
+    QPushButton *otherMachines() const { return m_others; }
     QLabel *preview() const { return m_preview; }
     QLabel *review() const { return m_review; }
     QLineEdit *keyEdit() const { return m_key; }
@@ -111,8 +118,14 @@ private:
     QComboBox *m_action, *m_product, *m_validFor;
     QComboBox *m_versionBox, *m_licenseBox;
     QLineEdit *m_version, *m_key;
+    packager_ui::KeyField *m_keyField = nullptr;
     QRadioButton *m_everyone, *m_groupsRadio, *m_pick;
-    QListWidget *m_groups, *m_machineList;
+    QListWidget *m_groups;
+    MachinePicker *m_machineList;
+    bool m_whoKnown = false;      // the machines were chosen before this was opened
+    QLabel *m_for;                // "For: Lobby, Lab host", in place of the page that asks
+    QPushButton *m_others;
+    QWidget *m_knownRow = nullptr;
     QLabel *m_preview, *m_review, *m_problem, *m_productLabel, *m_versionLabel;
     QCheckBox *m_override;
     QLineEdit *m_license;

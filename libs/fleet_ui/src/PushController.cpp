@@ -3,13 +3,13 @@
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Json.h"
 #include "updraft/fleet/CommandSigner.h"
-#include "updraft/publish/SigningKey.h"
+#include "updraft/keys/SigningKey.h"
 
 namespace updraft::fleet_ui {
 
-void PushController::send(QtFleetClient *client, const fleet::Command &command, const QString &keyFile, Done done)
+void PushController::send(QtFleetClient *client, const fleet::Command &command, const keys::KeyRef &which, Done done)
 {
-    const auto key = publish::SigningKey::load(keyFile.toStdString());
+    const auto key = keys::SigningKey::load(which);
     if (!key.ok()) { done(false, QString::fromStdString(key.error)); return; }
     if (command.cosign) { sendFirst(client, command, key.key, std::move(done)); return; }
     const QByteArray envelope = QtBytes::fromStd(fleet::CommandSigner::sign(command, key.key));

@@ -28,8 +28,8 @@ public:
     explicit Packager(Host host = {}) : m_host(std::move(host)) {}
 
     Made build(const Finding &found, const Recipe &recipe, const std::string &folder, bool replace = false) const;
-    // Signs with the key in `keyFile` (or $UPDRAFT_SIGNING_KEY when it is empty), which is read now and not kept.
-    Made release(const Finding &found, const Recipe &recipe, const std::string &updates, const std::string &keyFile, const std::string &notes = {}) const;
+    // Signs with `key`, an Ed25519 secret key (keys::SigningKey); nothing of it is kept.
+    Made release(const Finding &found, const Recipe &recipe, const std::string &updates, const std::string &key, const std::string &notes = {}) const;
 
     static std::string fileName(const Finding &found, const Recipe &recipe);   // "acme-notes-2.1.0-windows-x64.msi"
 

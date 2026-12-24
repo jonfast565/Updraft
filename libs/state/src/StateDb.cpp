@@ -123,6 +123,13 @@ std::string StateDb::setting(const std::string &key) const
     return rows && !rows->empty() ? rows->front().text(0) : std::string();
 }
 
+std::optional<std::string> StateDb::readSetting(const std::string &key) const
+{
+    const auto rows = select("SELECT value FROM settings WHERE key = ?", {key});
+    if (!rows) return std::nullopt;
+    return rows->empty() ? std::string() : rows->front().text(0);
+}
+
 bool StateDb::setSetting(const std::string &key, const std::string &value)
 {
     return run("INSERT INTO settings(key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", {key, value});

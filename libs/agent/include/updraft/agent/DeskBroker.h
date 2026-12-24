@@ -31,8 +31,6 @@ public:
         std::string reportUrl, reportToken;   // the relay must be on the fleet server's host
         std::string machineId;                // hashed, as reports carry it
         std::string keyFile;                  // the machine's key (fleet::MachineKey)
-        std::string publicKey;                // the publisher's, for the tray app to check the command again
-        fleet::CommandKeys commandKeys = {};  // or the operators' keys, when the owner lists them
         std::vector<std::string> hostGroups;
     };
     struct Host {
@@ -40,6 +38,8 @@ public:
         std::function<void(const std::string &id, const ScriptChunk &)> chunk;      // one line of output: how it went
         std::function<void(const std::string &level, const std::string &message)> log;   // the machine's history
         std::function<void()> changed;                                              // the tray app should ask again
+        // What the tray app checks the command with once more: "public_key", or "operators" when the owner lists them.
+        std::function<base::Json(const fleet::SignedBy &by)> trust = [](const fleet::SignedBy &) { return base::Json(base::Json::Object{}); };
         std::function<Clock::time_point()> clock = [] { return Clock::now(); };
         std::function<base::TimePoint()> now = [] { return base::Time::now(); };
     };
@@ -59,6 +59,7 @@ private:
         fleet::Command command;
         std::string envelope;
         fleet::SignedBy by;
+        base::Json trust;
         Stage stage = Stage::Offered;
         int minutes = 0;
         Clock::time_point stageAt{};

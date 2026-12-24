@@ -77,6 +77,20 @@ void SignIn::code(const std::string &challenge, const std::string &code, Done do
     post("/admin/session/code", Json().set("challenge", challenge).set("code", code), std::move(done));
 }
 
+void SignIn::sharedToken(const std::string &token, Done done)
+{
+    m_calls.send({"GET", m_base, "/admin/session", {}, token}, [token, done = std::move(done)](int status, const Json &b) {
+        Answer a = read(status, b);
+        if (status == 401 || status == 403) a.message = "The server refused the admin token.";
+        if (status == 200 || status == 404) {
+            a = {.kind = Kind::SignedIn};
+            a.session.token = token;
+            a.session.shared = true;
+        }
+        done(a);
+    });
+}
+
 bool SignIn::safeToOpen(const std::string &url, const std::string &server)
 {
     const auto local = [](const base::Url &u) { return u.host() == "127.0.0.1" || u.host() == "localhost"; };

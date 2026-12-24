@@ -6,6 +6,7 @@
 #include "updraft/ui_style/InfoBubble.h"
 
 #include <QHBoxLayout>
+#include <QUrl>
 
 #include <map>
 
@@ -23,13 +24,22 @@ QString qs(const std::string &s) { return QString::fromStdString(s); }
 
 RecipeForm::RecipeForm(QWidget *parent)
     : QWidget(parent), m_form(new QFormLayout(this)), m_name(new QLineEdit), m_product(new QLineEdit), m_version(new QLineEdit), m_arguments(new QLineEdit), m_folder(new QLineEdit),
-      m_guessed(new QLabel(QStringLiteral("From its name"))), m_system(new QComboBox), m_way(new QComboBox), m_start(new QComboBox),
+      m_guessed(new QLabel(QStringLiteral("From its name"))), m_last(new QLabel), m_undo(new QPushButton(QStringLiteral("Use the suggestion"))), m_lastRow(new QWidget), m_system(new QComboBox), m_way(new QComboBox), m_start(new QComboBox),
       m_attended(new QCheckBox(QStringLiteral("Someone clicks through it"))), m_offer(new QCheckBox)
 {
     m_form->setContentsMargins(0, 0, 0, 0);
     m_form->setFieldGrowthPolicy(QFormLayout::ExpandingFieldsGrow);
     m_form->setLabelAlignment(Qt::AlignRight | Qt::AlignVCenter);
     m_guessed->setProperty("muted", true);
+    m_last->setWordWrap(true);
+    m_last->setTextFormat(Qt::PlainText);
+    auto *last = new QHBoxLayout(m_lastRow);
+    last->setContentsMargins(0, 0, 0, 0);
+    last->addWidget(m_last, 1);
+    last->addWidget(m_undo);
+    m_form->addRow(m_lastRow);
+    m_form->setRowVisible(m_lastRow, false);
+    connect(m_undo, &QPushButton::clicked, this, [this] { setFinding(Finding(m_found)); });
     auto *version = new QWidget;
     auto *versionLine = new QHBoxLayout(version);
     versionLine->setContentsMargins(0, 0, 0, 0);
@@ -91,9 +101,8 @@ void RecipeForm::setFinding(const Finding &found)
     m_folder->clear();
     m_attended->setChecked(m_suggested.attended);
     m_offer->setChecked(m_suggested.offer);
-    QStringList arguments;
-    for (const std::string &a : m_suggested.arguments) arguments << qs(a);
-    m_arguments->setText(arguments.join(u' '));
+    m_form->setRowVisible(m_lastRow, false);
+    m_arguments->setText(suggestedArguments());
     m_system->clear();
     for (const std::string &id : found.platforms) m_system->addItem(qs(Platforms::title(id)), qs(id));
     m_start->clear();
@@ -103,6 +112,56 @@ void RecipeForm::setFinding(const Finding &found)
     m_start->setCurrentIndex(std::max(0, m_start->findData(qs(m_suggested.start))));
     m_filling = false;
     fillWays();
+}
+
+QString RecipeForm::suggestedArguments() const
+{
+    QStringList arguments;
+    for (const std::string &a : m_suggested.arguments) arguments << qs(a);
+    return arguments.join(u' ');
+}
+
+QString RecipeForm::appKey() const
+{
+    if (m_suggested.product.empty()) return {};
+    const QByteArray company = QUrl::toPercentEncoding(qs(m_found.company));   // "setup" alone could be anyone's
+    return qs(m_suggested.product) + u'~' + QString::fromLatin1(company);
+}
+
+QVariantMap RecipeForm::corrections() const
+{
+    QVariantMap out;
+    const auto keep = [&out](const char *what, const QString &now, const QString &suggested) { if (now != suggested) out[QLatin1String(what)] = now; };
+    keep("name", m_name->text().trimmed(), qs(m_suggested.name));
+    keep("product", m_product->text().trimmed(), qs(m_suggested.product));
+    if (m_arguments->isVisibleTo(this)) keep("arguments", m_arguments->text().trimmed(), suggestedArguments());
+    if (m_attended->isVisibleTo(this) && m_attended->isChecked() != m_suggested.attended) out[QStringLiteral("attended")] = m_attended->isChecked();
+    return out;
+}
+
+void RecipeForm::correct(const QVariantMap &last)
+{
+    QStringList what;
+    m_filling = true;
+    const auto fill = [&](const char *key, QLineEdit *e, const QString &title) {
+        const QString v = last.value(QLatin1String(key)).toString();
+        if (!last.contains(QLatin1String(key)) || !e->isEnabled() || !e->isVisibleTo(this) || v == e->text()) return;
+        e->setText(v);
+        what << title;
+    };
+    fill("name", m_name, QStringLiteral("name"));
+    fill("product", m_product, QStringLiteral("ID"));
+    fill("arguments", m_arguments, QStringLiteral("arguments"));
+    if (what.contains(QStringLiteral("ID"))) m_ownProduct = true;
+    const bool attended = last.value(QStringLiteral("attended")).toBool();
+    if (last.contains(QStringLiteral("attended")) && m_attended->isVisibleTo(this) && attended != m_attended->isChecked()) {
+        m_attended->setChecked(attended);
+        what << QStringLiteral("who clicks");
+    }
+    m_filling = false;
+    m_last->setText(QStringLiteral("As last time: %1.").arg(what.join(QStringLiteral(", "))));
+    m_form->setRowVisible(m_lastRow, !what.isEmpty());
+    emit changed();
 }
 
 void RecipeForm::fillWays()

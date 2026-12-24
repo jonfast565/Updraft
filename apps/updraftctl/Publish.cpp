@@ -20,8 +20,9 @@
 #include "updraft/publish/GitHubPublisher.h"
 #include "updraft/publish/ManifestBuilder.h"
 #include "updraft/publish/PolicyEditor.h"
+#include "updraft/publish/PolicyPublisher.h"
 #include "updraft/publish/ReleaseFolder.h"
-#include "updraft/publish/SigningKey.h"
+#include "updraft/keys/SigningKey.h"
 
 #include <cstdlib>
 #include <filesystem>
@@ -78,8 +79,8 @@ std::string publicKey(const std::string &given)
     return given;
 }
 
-const Option kKey{"key", "file", "Ed25519 secret key file (or UPDRAFT_SIGNING_KEY)", ""};
-const Option kToken{"token", "token", "GitHub token (default: $GITHUB_TOKEN; prefer the environment variable)", ""};
+const Option kKey{"key", "file", "Ed25519 secret key file (or UPDRAFT_SIGNING_KEY, or the saved one: updraftctl key)", ""};
+const Option kToken{"token", "token", "GitHub token (default: $GITHUB_TOKEN, then the one saved with `updraftctl key github`; never put it on a shared command line)", ""};
 const Option kApi{"api", "url", "GitHub API base URL (GitHub Enterprise: https://host/api/v3)", ""};
 const Option kRepo{"repo", "owner/repo", "owner/repo", ""};
 
@@ -94,7 +95,7 @@ bool parse(CommandLine &p, const std::vector<std::string> &args, int *code)
 
 std::optional<std::string> secretKey(const CommandLine &p)
 {
-    const auto r = publish::SigningKey::load(p.value("key"));
+    const auto r = keys::SigningKey::find(p.value("key"), keys::Role::Releases);
     if (!r.ok()) { std::cerr << "error: " << r.error << "\n"; return std::nullopt; }
     return r.key;
 }
@@ -106,6 +107,7 @@ public:
     {
         if (p.isSet("api")) m_config.apiBase = p.value("api");
         m_config.token = p.isSet("token") ? p.value("token") : env("GITHUB_TOKEN");
+        if (m_config.token.empty()) m_config.token = keys::KeyRing::shared().githubToken(m_config.apiBase);
     }
     const RepoRef &repo() const { return m_repo; }
     bool hasToken() const { return !m_config.token.empty(); }
@@ -132,6 +134,16 @@ public:
         c.token = m_config.token;
         c.userAgent = m_config.userAgent;
         return publish::GitHubPublisher(std::move(c));
+    }
+    publish::PolicyPublisher policies(const std::string &path, const std::string &branch) const
+    {
+        publish::Destination d;
+        d.kind = publish::Destination::Kind::GitHub;
+        d.repo = m_repo.toString();
+        d.branch = branch;
+        d.api = m_config.apiBase;
+        d.path = path;
+        return {d, m_config.token};
     }
     publish::GitHubPublisher::Repo target() const { return {m_repo.owner, m_repo.repo}; }
 
@@ -178,34 +190,17 @@ public:
         if (!m_p.isSet("repo")) return usage("--repo (or --to dir:PATH, or --out-dir) required");
         const GitHub gh(m_p);
         if (!gh.repo().isValid()) return usage("--repo must be owner/repo");
-        if (!gh.hasToken()) return usage("a GitHub token with write access is required (set GITHUB_TOKEN)");
+        if (!gh.hasToken()) return usage("a GitHub token with write access is required (set GITHUB_TOKEN, or save one: updraftctl key github)");
         publish::GitHubPublisher pub = gh.publisher();
-        const auto rel = pub.createRelease(gh.target(), m_tag, m_p.value("title"), notes, m_p.isSet("prerelease"));
+        const auto rel = pub.publishRelease(gh.target(), {m_tag, m_p.value("title"), notes, m_p.isSet("prerelease"), m_files, m_built.json, m_built.signature},
+                                            [](const std::string &what) { std::cout << what << "…\n" << std::flush; });
         if (!rel) return fail(rel.error().message);
-        // Packages first; the manifest goes last, so a release is never "visible" to agents before its artifacts exist.
-        for (const std::string &path : m_files) {
-            const auto data = Fs::readFile(path, std::size_t(8) << 30);
-            if (!data) return fail("cannot read " + path);
-            std::cout << "uploading " << fileName(path) << " (" << data->size() << " bytes)…\n" << std::flush;
-            const auto up = pub.uploadAsset(*rel, fileName(path), *data);
-            if (!up) return incomplete(up.error().message, "was created but is incomplete");
-        }
-        for (const auto &[name, bytes] : {std::pair{"manifest.json", &m_built.json}, std::pair{"manifest.json.sig", &m_built.signature}}) {
-            const auto up = pub.uploadAsset(*rel, name, *bytes);
-            if (!up) return incomplete(up.error().message, "is incomplete");
-        }
         std::cout << "released " << m_built.product << " " << m_built.version << " as " << gh.repo().toString() << "@" << m_tag << "\n"
                   << "next: updraftctl policy promote " << m_built.product << " " << m_built.version << " --channel stable --rollout 10 ...\n";
         return kOk;
     }
 
 private:
-    int incomplete(const std::string &why, const char *state) const
-    {
-        std::cerr << "error: " << why << "\n(the release " << m_tag << " " << state << "; delete it on GitHub and retry)\n";
-        return kFail;
-    }
-
     const CommandLine &m_p;
     publish::BuiltManifest m_built;
     std::vector<std::string> m_files;   // packages, hosted vendor installers and deltas
@@ -433,18 +428,9 @@ private:
         }
         if (!m_p.isSet("push")) { std::cout << s->json << "\n# not pushed: add --push to publish serial " << s->serial << "\n"; return kOk; }
         const GitHub gh(m_p);
-        publish::GitHubPublisher pub = gh.publisher();
         const std::string commit = m_p.isSet("message") ? m_p.value("message") : "policy: " + m_action + " (serial " + std::to_string(s->serial) + ")";
-        // Document first, signature second: between the two writes the pair is momentarily inconsistent, so agents reject
-        // the new document (signature mismatch) and keep their last good policy instead of applying an unverified one.
-        const auto r1 = pub.putFile(gh.target(), m_path, m_ref, s->json, commit);
-        if (!r1) return fail(r1.error().message);
-        const auto r2 = pub.putFile(gh.target(), m_path + ".sig", m_ref, s->signature, commit);
-        if (!r2) {
-            std::cerr << "error: policy written but the signature write failed: " << r2.error().message
-                      << "\nre-run to retry (agents will reject the unsigned update meanwhile)\n";
-            return kFail;
-        }
+        const std::string pub = base::Crypto::toBase64(keys::SigningKey::publicKeyOf(*key));
+        if (const std::string bad = gh.policies(m_path, m_ref).publish({s->json, s->signature}, pub, commit).why; !bad.empty()) return fail(bad + "\nre-run to try again");
         std::cout << "policy serial " << s->serial << " pushed to " << gh.repo().toString() << until(*s) << "\n";
         return kOk;
     }

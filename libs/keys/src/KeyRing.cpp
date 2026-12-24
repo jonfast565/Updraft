@@ -1,0 +1,338 @@
+#include "updraft/keys/KeyRing.h"
+#include "updraft/keys/SigningKey.h"
+
+#include "updraft/base/AppPaths.h"
+#include "updraft/base/Crypto.h"
+#include "updraft/base/Fs.h"
+#include "updraft/base/Json.h"
+#include "updraft/base/Secret.h"
+#include "updraft/base/Time.h"
+
+#include <algorithm>
+
+namespace updraft::keys {
+
+using base::Crypto;
+using base::Fs;
+using base::Json;
+
+namespace {
+constexpr std::size_t kMaxIndex = 256 * 1024;
+std::unique_ptr<KeyRing> &current()
+{
+    static std::unique_ptr<KeyRing> ring = std::make_unique<KeyRing>(std::make_shared<secret_store::MemoryStore>(), std::string());
+    return ring;
+}
+} // namespace
+
+KeyRing::KeyRing(std::shared_ptr<secret_store::SecretStore> store, std::string file) : m_store(std::move(store)), m_file(std::move(file)) {}
+
+KeyRing::~KeyRing()
+{
+    for (auto &[id, key] : m_loaded) base::Secret::wipe(key);
+    for (auto &[api, token] : m_tokens) base::Secret::wipe(token);
+}
+
+KeyRing &KeyRing::shared() { return *current(); }
+void KeyRing::use(std::unique_ptr<KeyRing> ring) { current() = std::move(ring); }
+std::string KeyRing::systemFile() { return base::AppPaths::userDataHome() + "/updraft-fleet/signing-keys.json"; }
+
+void KeyRing::useSystem()
+{
+    std::shared_ptr<secret_store::SecretStore> store = secret_store::SecretStore::system();
+    const std::string file = store->persistent() ? systemFile() : std::string();   // a list of keys that are gone tomorrow helps nobody
+    use(std::make_unique<KeyRing>(std::move(store), file));
+}
+
+const char *KeyRing::name(Role role) { return role == Role::Commands ? "commands" : "releases"; }
+
+const char *KeyRing::name(State state) { return state == State::Active ? "active" : state == State::Retired ? "retired" : "next"; }
+
+std::optional<Role> KeyRing::role(std::string_view name)
+{
+    for (const Role r : {Role::Commands, Role::Releases}) if (name == KeyRing::name(r)) return r;
+    return std::nullopt;
+}
+
+std::string KeyRing::entry(const std::string &publicKey) { return "signing key " + Crypto::toBase64(publicKey); }
+
+// ---- the index -------------------------------------------------------------------------------------------------------
+
+// No file is no keys. One that does not read whole is a problem, and is never written over.
+std::optional<KeyRing::Index> KeyRing::readIndex(std::string *why) const
+{
+    const auto bad = [&](const std::string &reason) { if (why) *why = "The list of saved keys can't be read (" + reason + "): " + m_file; return std::nullopt; };
+    std::string text = m_text;
+    if (!m_file.empty()) {
+        if (!Fs::existsAny(m_file)) return Index();
+        std::string reason;
+        const auto bytes = Fs::readFile(m_file, kMaxIndex, &reason);
+        if (!bytes) return bad(reason);
+        text = *bytes;
+    }
+    if (text.empty()) return m_file.empty() ? std::optional(Index()) : bad("it is empty");
+    const auto o = Json::parse(text);
+    if (!o || !(*o)["keys"].isArray()) return bad("not a list of keys");
+    Index index;
+    for (const Json &j : (*o)["keys"].array()) {
+        const auto pub = Crypto::fromBase64(j["public_key"].asString(), Crypto::kPublicKeyBytes);
+        const auto role = KeyRing::role(j["role"].asString());
+        const std::string &state = j["state"].asString();
+        if (!pub || !role || (state != "active" && state != "retired" && state != "next")) return bad("an entry is damaged");
+        index.keys.push_back({*pub, *role, state == "active" ? State::Active : state == "next" ? State::Next : State::Retired, j["added"].asString()});
+    }
+    for (const Json &api : (*o)["github"].array()) index.github.push_back(api.asString());
+    return index;
+}
+
+bool KeyRing::writeIndex(const Index &index, std::string *why)
+{
+    Json list = Json::Array{}, github = Json::Array{};
+    for (const std::string &api : index.github) github.push(api);
+    for (const SavedKey &k : index.keys)
+        list.push(Json().set("public_key", Crypto::toBase64(k.publicKey)).set("role", name(k.role)).set("state", name(k.state)).set("added", k.added));
+    const std::string text = Json().set("keys", std::move(list)).set("github", std::move(github)).dump(2) + "\n";
+    if (m_file.empty()) { m_text = text; return true; }
+    std::string reason;
+    if (Fs::makeDirs(Fs::utf8(Fs::path(m_file).parent_path()), &reason) && Fs::writeFileAtomic(m_file, text, Fs::Access::Private, &reason)) return true;
+    *why = "The list of saved keys can't be written: " + reason;
+    return false;
+}
+
+std::vector<SavedKey> KeyRing::all(std::string *problem) const
+{
+    const std::lock_guard lock(m_mutex);
+    return readIndex(problem).value_or(Index()).keys;
+}
+
+std::optional<SavedKey> KeyRing::signer(Role role) const
+{
+    std::optional<SavedKey> commands;
+    for (const SavedKey &k : all()) {
+        if (k.state != State::Active) continue;
+        if (k.role == role) return k;
+        if (k.role == Role::Commands) commands = k;
+    }
+    return commands;   // never the other way round: a releases key was not given to send commands with
+}
+
+// ---- the secrets -----------------------------------------------------------------------------------------------------
+
+KeyRing::Loaded KeyRing::load(const SavedKey &k)
+{
+    if (const auto it = m_loaded.find(k.publicKey); it != m_loaded.end()) return {it->second, {}};
+    if (const auto it = m_failed.find(k.publicKey); it != m_failed.end()) return it->second;
+    const auto failed = [&](const std::string &why, bool refused = false) { return m_failed[k.publicKey] = Loaded{{}, why, refused}; };
+    auto answer = m_store->read(entry(k.publicKey));
+    if (answer.refused) return failed("The saved signing key was refused by " + m_store->describe() + ".", true);
+    if (!answer.secret) return failed("The saved signing key is no longer in " + m_store->describe() + ". Save it again.");
+    auto key = SigningKey::parse(*answer.secret);
+    base::Secret::wipe(*answer.secret);
+    if (!key.ok() || SigningKey::publicKeyOf(key.key) != k.publicKey) return failed("The saved signing key is damaged. Save it again.");
+    m_loaded[k.publicKey] = key.key;
+    return {key.key, {}};
+}
+
+KeyRing::Loaded KeyRing::signingKey(Role role)
+{
+    const std::lock_guard lock(m_mutex);
+    std::string why;
+    if (!readIndex(&why)) return {{}, why};
+    const auto k = signer(role);
+    return k ? load(*k) : Loaded{{}, "No signing key is saved on this computer."};
+}
+
+std::vector<std::string> KeyRing::openingKeys(std::string *problem)
+{
+    const std::lock_guard lock(m_mutex);
+    std::vector<std::string> out;
+    for (const SavedKey &k : all(problem)) {
+        Loaded l = load(k);
+        if (!l.ok()) { if (problem) *problem = l.error; }
+        else if (std::find(out.begin(), out.end(), l.key) == out.end()) out.push_back(std::move(l.key));
+    }
+    return out;
+}
+
+std::string KeyRing::problem(Role role) const
+{
+    const std::lock_guard lock(m_mutex);
+    const auto k = signer(role);
+    const auto it = k ? m_failed.find(k->publicKey) : m_failed.end();
+    return it == m_failed.end() ? std::string() : it->second.error;
+}
+
+void KeyRing::askAgain()
+{
+    const std::lock_guard lock(m_mutex);
+    m_failed.clear();
+}
+
+// ---- saving and removing ---------------------------------------------------------------------------------------------
+
+// The secret goes in before the list names it, so a crash in between leaves at worst a secret that nothing uses. It goes out
+// before the list drops it: what is no longer listed is really gone.
+bool KeyRing::add(const std::string &key, Role role, std::string *why)
+{
+    const std::lock_guard lock(m_mutex);
+    const std::string pub = SigningKey::publicKeyOf(key);
+    if (pub.empty()) { *why = "That isn't an Ed25519 secret key."; return false; }
+    auto index = readIndex(why);
+    if (!index) return false;
+    std::vector<SavedKey> &keys = index->keys;
+    if (!store(key, why)) return false;
+    std::string added = base::Time::toIso(base::Time::now());
+    std::erase_if(keys, [&](const SavedKey &k) {
+        if (k.publicKey != pub || k.role != role) return false;
+        added = k.added;   // saved again: as old as it was
+        return true;
+    });
+    for (SavedKey &k : keys) if (k.role == role) k.state = State::Retired;
+    keys.push_back({pub, role, State::Active, added});
+    if (!writeIndex(*index, why)) return false;
+    m_failed.erase(pub);
+    m_loaded[pub] = key;
+    return true;
+}
+
+bool KeyRing::store(const std::string &key, std::string *why)
+{
+    if (m_store->keep(entry(SigningKey::publicKeyOf(key)), Crypto::toBase64(key), "Updraft signing key")) return true;
+    *why = "The key could not be saved in " + m_store->describe() + ".";
+    return false;
+}
+
+// ---- two at a time ---------------------------------------------------------------------------------------------------
+
+std::optional<SavedKey> KeyRing::next() const
+{
+    for (const SavedKey &k : all()) if (k.state == State::Next) return k;
+    return std::nullopt;
+}
+
+bool KeyRing::addNext(const std::string &key, Role role, std::string *why)
+{
+    const std::lock_guard lock(m_mutex);
+    const std::string pub = SigningKey::publicKeyOf(key);
+    auto index = readIndex(why);
+    if (!index) return false;
+    if (pub.empty()) { *why = "That isn't an Ed25519 secret key."; return false; }
+    if (std::any_of(index->keys.begin(), index->keys.end(), [&](const SavedKey &k) { return k.publicKey == pub || k.state == State::Next; })) { *why = "There is a next key already."; return false; }
+    if (!store(key, why)) return false;
+    index->keys.push_back({pub, role, State::Next, base::Time::toIso(base::Time::now())});
+    if (!writeIndex(*index, why)) return false;
+    m_loaded[pub] = key;
+    return true;
+}
+
+bool KeyRing::activateNext(std::string *why)
+{
+    const std::lock_guard lock(m_mutex);
+    auto index = readIndex(why);
+    if (!index) return false;
+    const auto next = std::find_if(index->keys.begin(), index->keys.end(), [](const SavedKey &k) { return k.state == State::Next; });
+    if (next == index->keys.end()) { *why = "There is no next key."; return false; }
+    const SavedKey now = *next;
+    std::string before;
+    for (const SavedKey &k : index->keys) if (k.role == now.role && k.state == State::Active) before = k.publicKey;
+    std::vector<SavedKey> more;   // the key before may be saved for the other role too: both go on together
+    for (SavedKey &k : index->keys) {
+        if (k.state != State::Active || k.publicKey != before) continue;
+        k.state = State::Retired;
+        if (k.role != now.role) more.push_back({now.publicKey, k.role, State::Active, now.added});
+    }
+    for (SavedKey &k : index->keys) if (k.state == State::Next) k.state = State::Active;
+    index->keys.insert(index->keys.end(), more.begin(), more.end());
+    return writeIndex(*index, why);
+}
+
+KeyRing::Loaded KeyRing::secretOf(const std::string &publicKey)
+{
+    const std::lock_guard lock(m_mutex);
+    for (const SavedKey &k : all()) if (k.publicKey == publicKey) return load(k);
+    return {{}, "That key is not saved here."};
+}
+
+std::optional<int> KeyRing::restore(const std::vector<Entry> &entries, std::string *why)
+{
+    const std::lock_guard lock(m_mutex);
+    auto index = readIndex(why);
+    if (!index) return std::nullopt;
+    int added = 0;
+    for (const Entry &e : entries) {
+        const auto &keys = index->keys;
+        if (std::any_of(keys.begin(), keys.end(), [&](const SavedKey &k) { return k.publicKey == e.about.publicKey && k.role == e.about.role; })) continue;
+        if (!store(e.key, why)) return std::nullopt;
+        SavedKey k = e.about;
+        const bool taken = std::any_of(keys.begin(), keys.end(), [&](const SavedKey &o) { return o.state == k.state && (o.role == k.role || k.state == State::Next); });
+        if (k.state != State::Retired && taken) k.state = State::Retired;
+        index->keys.push_back(k);
+        m_failed.erase(k.publicKey);
+        ++added;
+    }
+    return writeIndex(*index, why) ? std::optional(added) : std::nullopt;
+}
+
+bool KeyRing::remove(const std::string &publicKey, std::string *why)
+{
+    const std::lock_guard lock(m_mutex);
+    auto index = readIndex(why);
+    if (!index) return false;
+    std::vector<SavedKey> &keys = index->keys;
+    if (std::erase_if(keys, [&](const SavedKey &k) { return k.publicKey == publicKey; }) == 0) { *why = "That key is not saved here."; return false; }
+    if (!m_store->remove(entry(publicKey))) { *why = "The key could not be removed from " + m_store->describe() + "."; return false; }   // still listed, so it can be tried again
+    if (!writeIndex(*index, why)) return false;
+    if (const auto it = m_loaded.find(publicKey); it != m_loaded.end()) { base::Secret::wipe(it->second); m_loaded.erase(it); }
+    m_failed.erase(publicKey);
+    return true;
+}
+
+// ---- the GitHub token -------------------------------------------------------------------------------------------------
+
+std::vector<std::string> KeyRing::githubApis() const
+{
+    const std::lock_guard lock(m_mutex);
+    return readIndex(nullptr).value_or(Index()).github;
+}
+
+bool KeyRing::hasGithubToken(const std::string &api) const
+{
+    const auto apis = githubApis();
+    return std::find(apis.begin(), apis.end(), api) != apis.end();
+}
+
+std::string KeyRing::githubToken(const std::string &api)
+{
+    const std::lock_guard lock(m_mutex);
+    if (const auto it = m_tokens.find(api); it != m_tokens.end()) return it->second;
+    if (!hasGithubToken(api)) return {};
+    const auto answer = m_store->read(githubEntry(api));
+    return answer.secret ? m_tokens[api] = *answer.secret : std::string();
+}
+
+bool KeyRing::saveGithubToken(const std::string &api, const std::string &token, std::string *why)
+{
+    const std::lock_guard lock(m_mutex);
+    const bool plain = !token.empty() && std::all_of(token.begin(), token.end(), [](unsigned char c) { return c > 0x20 && c < 0x7f; });
+    if (!plain) { *why = "That isn't a token."; return false; }   // it goes into a header line
+    auto index = readIndex(why);
+    if (!index) return false;
+    if (!m_store->keep(githubEntry(api), token, "Updraft GitHub token")) { *why = "The token could not be saved in " + m_store->describe() + "."; return false; }
+    if (std::find(index->github.begin(), index->github.end(), api) == index->github.end()) index->github.push_back(api);
+    if (!writeIndex(*index, why)) return false;
+    m_tokens[api] = token;
+    return true;
+}
+
+bool KeyRing::removeGithubToken(const std::string &api, std::string *why)
+{
+    const std::lock_guard lock(m_mutex);
+    auto index = readIndex(why);
+    if (!index) return false;
+    if (!m_store->remove(githubEntry(api))) { *why = "The token could not be removed from " + m_store->describe() + "."; return false; }
+    std::erase(index->github, api);
+    m_tokens.erase(api);
+    return writeIndex(*index, why);
+}
+
+} // namespace updraft::keys

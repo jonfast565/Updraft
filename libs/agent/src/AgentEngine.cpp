@@ -198,7 +198,8 @@ AgentEngine::AgentEngine(AgentConfig config, AgentIo io)
       m_metered(std::move(io.metered)),
       m_relay(std::move(io.relay))
 {
-    m_intake = std::make_unique<CommandIntake>(m_db, m_config, machineHash());
+    m_keys = std::make_unique<KeyKeeper>(m_db, m_config, [this](const std::string &level, const std::string &m) { log(level, {}, m); });
+    m_intake = std::make_unique<CommandIntake>(m_db, m_config, *m_keys);
     m_outbox = makeOutbox();
     {
         auto o = m_downloads.options();
@@ -312,6 +313,7 @@ bool AgentEngine::start(std::string *err)
         r.installDir = p.installDir;
         m_db.upsertProduct(r);
     }
+    m_keys->load();   // before anything that needs the machine's id
     recoverInterrupted();
     startSecrecy();
     m_started = true;
@@ -487,12 +489,36 @@ void AgentEngine::checkNow()
     m_checking = true;
     m_lastCheckError.clear();
     emitEvent("checkStarted", base::Json::Object{});
+    m_keysAsked = false;
+    for (const ProductConfig &p : m_config.products)
+        if (p.self) m_keys->ranAs(m_db.product(p.name).value_or(ProductRecord{}).installedVersion);   // no swap is going on: this program is that version
+    askKeys(false, [this] { fetchPolicy(); });
+}
+
+// Before the policy, and on its own: a policy that did not change says nothing about a new key.
+void AgentEngine::askKeys(bool urgent, std::function<void()> then)
+{
+    const std::string path = KeyFile::beside(m_config.policyPath);
+    m_keysAsked = m_keysAsked || urgent;   // whatever comes of it: a signature that fails again is final
+    if (path == m_config.policyPath || !m_keys->due(base::Time::now(), urgent)) return then();
+    m_keysAsked = true;
+    m_source->fetchPolicyFile(path, m_keys->etag(), [this, then = std::move(then)](base::Result<FetchedFile> f) {
+        if (f && !f->notModified && m_keys->take(f->bytes)) m_keys->setEtag(f->etag);
+        if (!f && f.error().kind == base::Error::Kind::NotFound) m_keys->absent(base::Time::now());   // most publishers have none
+        else if (!f) log("info", {}, "could not look for new signing keys: " + f.error().message);
+        then();
+    });
+}
+
+void AgentEngine::fetchPolicy()
+{
     const std::string etag = m_db.currentPolicyJson().empty() ? std::string() : m_db.setting("policy.etag");
     m_source->fetchPolicyFile(m_config.policyPath, etag, [this](base::Result<FetchedFile> doc) { onPolicyFetched(std::move(doc)); });
 }
 
 void AgentEngine::finishCheck()
 {
+    maybeQueueTrust();   // a check that failed says so too: a machine past help must not look like one that has moved on
     flushReports();   // anything queued while the server was unreachable
     m_checking = false;
     m_lastCheck = base::Time::now();
@@ -545,7 +571,8 @@ void AgentEngine::onPolicyFetched(base::Result<FetchedFile> doc)
 // The signature is checked over the raw bytes before they are parsed; a policy that fails never replaces the last good one.
 void AgentEngine::acceptPolicy(const std::string &bytes, const std::string &sig, const std::string &etag)
 {
-    const std::string bad = SignedDocument::verify(bytes, sig, m_config.publicKey);
+    const std::string bad = m_keys->keys().verify(bytes, sig);
+    if (!bad.empty() && !m_keysAsked) return askKeys(true, [this, bytes, sig, etag] { acceptPolicy(bytes, sig, etag); });
     if (!bad.empty()) { failCheck("error", "policy rejected: " + bad); return; }
     std::string perr;
     const auto policy = Policy::fromJson(bytes, &perr);
@@ -1013,7 +1040,11 @@ void AgentEngine::onRelease(Job &j, base::Result<Release> rel)
 // The signature is checked over the raw bytes before the manifest is parsed; then the manifest must describe this job.
 void AgentEngine::acceptManifest(Job &j, const std::string &bytes, const std::string &sig)
 {
-    const std::string bad = SignedDocument::verify(bytes, sig, m_config.publicKey);
+    const std::string bad = m_keys->keys().verifyManifest(bytes, sig);
+    if (!bad.empty() && !j.keysAsked) {
+        j.keysAsked = true;
+        return askKeys(true, [this, id = j.id, bytes, sig] { if (m_job && m_job->id == id) acceptManifest(*m_job, bytes, sig); });
+    }
     if (!bad.empty()) { failJob("verify", "manifest signature: " + bad); return; }
     std::string perr;
     const auto m = Manifest::fromJson(bytes, &perr);
@@ -1042,6 +1073,9 @@ std::string AgentEngine::versionRefusal(const Job &j, const Manifest &m)
     if (j.from.empty()) return {};
     const auto cur = Version::parse(j.from);
     if (!cur) return {};
+    const ProductConfig *pc = productConfig(j.spec.product);
+    if (pc && pc->self && j.target < *cur)
+        if (const std::string why = m_keys->downgradeRefusal(j.target); !why.empty()) return why;
     if (*cur < j.target && !m.upgradeFrom.contains(*cur))
         return j.spec.version + " cannot be installed over " + j.from + " (upgrade_from " + m.upgradeFrom.toString() + ")";
     // A manual downgrade needs the target release's consent. Downgrades the signed policy decided (recall -> previous,
@@ -1564,7 +1598,7 @@ void AgentEngine::queueReport(const Job &j, const std::string &outcome, const st
 // groups are the admin's own labels for rings and are what lets a fleet view roll machines up.
 std::string AgentEngine::machineHash() const
 {
-    return ReportFacts::machineHash(m_config.publicKey, m_config.machineId);
+    return m_keys->machineHash();
 }
 
 bool AgentEngine::postureReady(base::TimePoint now)
@@ -1639,8 +1673,24 @@ void AgentEngine::maybeQueueWake()
     queueRecord(r);
 }
 
+// Which signing keys this machine trusts, when that changed and once a day: the publisher retires an old key only when all machines are past it.
+void AgentEngine::maybeQueueTrust()
+{
+    if (m_config.report.url.empty() || !m_config.report.state) return;
+    base::Json r = m_keys->report().set("type", "trusted_keys").set("machine", machineHash());
+    if (const auto serial = m_db.currentPolicySerial()) r.set("policy", *serial);   // the last it accepted: with which key it is signed is no secret
+    const std::string sig = base::Crypto::sha256Hex(m_config.report.url + r.dump());
+    const base::TimePoint now = base::Time::now();
+    const auto last = StoredValues::time(m_db.setting("trust.report.ts"));
+    if (sig == m_db.setting("trust.report.sig") && last && now - *last < std::chrono::hours(24)) return;
+    m_db.setSetting("trust.report.sig", sig);
+    m_db.setSetting("trust.report.ts", StoredValues::timeText(now));
+    queueRecord(r);
+}
+
 void AgentEngine::maybeQueueState()
 {
+    maybeQueueTrust();
     maybeQueueKey();
     maybeQueueWake();
     maybeQueueTelemetry();
@@ -1975,8 +2025,9 @@ void AgentEngine::startDeskBroker()
 {
     if (!m_config.desktop.enabled) return;
     DeskBroker::Options o{m_config.desktop, m_config.report.url, m_config.report.token, machineHash(), m_config.stateDir + "/desk.key",
-                          m_config.publicKey, m_config.commandKeys, m_config.hostGroups};
+                          m_config.hostGroups};
     DeskBroker::Host host;
+    host.trust = [this](const fleet::SignedBy &by) { return m_keys->trustFor(by); };
     host.chunk = [this](const std::string &id, const ScriptChunk &c) { onScriptChunk(id, c); };
     host.result = [this](const std::string &id, const std::string &outcome, const std::string &code) { reportSession(id, outcome, code); };
     host.log = [this](const std::string &level, const std::string &message) { log(level, {}, message); };
@@ -2238,6 +2289,11 @@ std::unique_ptr<ReportOutbox> AgentEngine::makeOutbox()
 {
     ReportOutbox::Hooks hooks;
     hooks.commandFields = [this] { return commandFields(); };
+    hooks.onKeys = [this](const std::string &keys) {
+        const std::int64_t before = m_keys->keys().sequence();
+        m_keys->take(keys);
+        if (m_keys->keys().sequence() != before) maybeQueueTrust();   // only then: what is queued here goes out at once
+    };
     hooks.onCommands = [this](const base::Json &commands) {
         if (commands.isArray()) handleCommands(commands);
     };
@@ -2271,6 +2327,7 @@ base::Json::Object AgentEngine::commandFields() const
     for (const std::string &g : m_config.hostGroups) groups.push(g);
     o["host_groups"] = std::move(groups);
     m_intake->describe(o);
+    o["keys_seen"] = m_keys->seen();
     return o;
 }
 

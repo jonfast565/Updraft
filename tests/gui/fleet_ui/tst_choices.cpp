@@ -105,7 +105,7 @@ public:
         Recent::setSettings(nullptr);
         QWidget w;
         auto *e = new QLineEdit;
-        w.setLayout(FileField::signingKey(e));
+        (new QVBoxLayout(&w))->addWidget(FileField::signingKey(e));
         REQUIRE((e->isReadOnly() && !e->accessibleName().isEmpty()));
     }
 

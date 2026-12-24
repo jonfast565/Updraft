@@ -61,6 +61,16 @@ JobControls::Allowed JobControls::of(const QJsonObject &job)
     return (*it)(job);
 }
 
+QList<QJsonObject> JobControls::fit(Op op, const QList<QJsonObject> &jobs)
+{
+    QList<QJsonObject> out;
+    for (const QJsonObject &j : jobs) {
+        const Allowed a = of(j);
+        if (op == Op::Stop ? a.stop : op == Op::Pause ? a.pause : a.resume) out << j;
+    }
+    return out;
+}
+
 // ---- the VMs of a machine -------------------------------------------------------------------------------------------
 
 VmPanel::VmPanel(QWidget *parent)
@@ -71,17 +81,17 @@ VmPanel::VmPanel(QWidget *parent)
 {
     m_table->setHorizontalHeaderLabels({"VM", "Last action"});
     m_table->setSelectionBehavior(QAbstractItemView::SelectRows);
-    m_table->setSelectionMode(QAbstractItemView::SingleSelection);
+    m_table->setSelectionMode(QAbstractItemView::ExtendedSelection);
     m_table->setEditTriggers(QAbstractItemView::NoEditTriggers);
     m_table->verticalHeader()->hide();
     m_table->setShowGrid(false);
     m_table->horizontalHeader()->setStretchLastSection(true);
     m_table->setAccessibleName(QStringLiteral("Virtual machines this agent made"));
     m_table->setMaximumHeight(140);
-    m_start->setAccessibleName(QStringLiteral("Start the selected VM"));
-    m_stop->setAccessibleName(QStringLiteral("Stop the selected VM"));
-    m_suspend->setAccessibleName(QStringLiteral("Suspend the selected VM"));
-    m_resume->setAccessibleName(QStringLiteral("Resume the selected VM"));
+    m_start->setAccessibleName(QStringLiteral("Start the selected VMs"));
+    m_stop->setAccessibleName(QStringLiteral("Stop the selected VMs"));
+    m_suspend->setAccessibleName(QStringLiteral("Suspend the selected VMs"));
+    m_resume->setAccessibleName(QStringLiteral("Resume the selected VMs"));
     m_picture->setAccessibleName(QStringLiteral("Picture of the selected VM's screen"));
     m_picture->setToolTip(QStringLiteral("What its screen shows now. Needs vms.pictures."));
     connect(m_picture, &QPushButton::clicked, this, [this] { emit pictureRequested(selectedVm()); });
@@ -95,12 +105,12 @@ VmPanel::VmPanel(QWidget *parent)
     title->setFont(f);
     auto *buttons = new QGridLayout;   // two rows: the inspector can be too narrow for four in one
     int at = 0;
-    const QList<std::pair<QPushButton *, fleet::VmEntry::Op>> ops{
-        {m_start, fleet::VmEntry::Op::Start}, {m_stop, fleet::VmEntry::Op::Stop}, {m_suspend, fleet::VmEntry::Op::Suspend}, {m_resume, fleet::VmEntry::Op::Resume}};
-    for (const auto &[button, op] : ops) {
+    struct Way { QPushButton *button; fleet::VmEntry::Op op; bool Allowed::*allowed; };
+    for (const auto &[button, op, allowed] : {Way{m_start, fleet::VmEntry::Op::Start, &Allowed::start}, Way{m_stop, fleet::VmEntry::Op::Stop, &Allowed::stop},
+                                              Way{m_suspend, fleet::VmEntry::Op::Suspend, &Allowed::suspend}, Way{m_resume, fleet::VmEntry::Op::Resume, &Allowed::resume}}) {
         buttons->addWidget(button, at / 2, at % 2);
         ++at;
-        connect(button, &QPushButton::clicked, this, [this, op] { if (!selectedVm().isEmpty()) emit opRequested(op, selectedVm(), {}); });
+        connect(button, &QPushButton::clicked, this, [this, op, allowed] { if (const auto vms = fit(allowed); !vms.isEmpty()) emit opRequested(op, vms, {}); });
     }
     buttons->addWidget(m_picture, 2, 0);
     auto *l = new QVBoxLayout(this);
@@ -143,9 +153,9 @@ QLayout *VmPanel::snapshotArea()
     m_snapshotNote->setWordWrap(true);
     m_snapshotNote->setAccessibleName(QStringLiteral("About the snapshots"));
     using Op = fleet::VmEntry::Op;
-    connect(m_take, &QPushButton::clicked, this, [this] { emit opRequested(Op::Snapshot, selectedVm(), m_snapshotName->text()); });
-    connect(m_revert, &QPushButton::clicked, this, [this] { emit opRequested(Op::Revert, selectedVm(), selectedSnapshot()); });
-    connect(m_drop, &QPushButton::clicked, this, [this] { emit opRequested(Op::DeleteSnapshot, selectedVm(), selectedSnapshot()); });
+    connect(m_take, &QPushButton::clicked, this, [this] { emit opRequested(Op::Snapshot, {selectedVm()}, m_snapshotName->text()); });
+    connect(m_revert, &QPushButton::clicked, this, [this] { emit opRequested(Op::Revert, {selectedVm()}, selectedSnapshot()); });
+    connect(m_drop, &QPushButton::clicked, this, [this] { emit opRequested(Op::DeleteSnapshot, {selectedVm()}, selectedSnapshot()); });
     connect(m_snapshots, &QTableWidget::itemSelectionChanged, this, &VmPanel::updateButtons);
     connect(m_snapshotName, &QLineEdit::textChanged, this, &VmPanel::updateButtons);
     auto *take = new QHBoxLayout;
@@ -261,7 +271,7 @@ QString VmPanel::lastOpText(const QString &lastOp)
 
 void VmPanel::setFacts(const QJsonObject &facts)
 {
-    const QString keep = selectedVm();
+    const QStringList keep = selectedVms();
     const QSignalBlocker block(m_table);
     m_facts = facts;
     m_vms = vmsOf(facts);
@@ -271,7 +281,7 @@ void VmPanel::setFacts(const QJsonObject &facts)
         m_table->insertRow(row);
         m_table->setItem(row, 0, new QTableWidgetItem(vm.name));
         m_table->setItem(row, 1, new QTableWidgetItem(lastOpText(vm.lastOp)));
-        if (vm.name == keep) m_table->selectRow(row);
+        if (keep.contains(vm.name)) m_table->selectionModel()->select(m_table->model()->index(row, 0), QItemSelectionModel::Select | QItemSelectionModel::Rows);
     }
     const int total = facts.value(u"vms.count").toInt(int(m_vms.size()));
     m_table->setAccessibleDescription(total > m_vms.size() ? QStringLiteral("%1 of %2 VMs").arg(m_vms.size()).arg(total) : QStringLiteral("%1 VMs").arg(m_vms.size()));
@@ -281,21 +291,33 @@ void VmPanel::setFacts(const QJsonObject &facts)
 
 QString VmPanel::selectedVm() const
 {
-    const auto sel = m_table->selectedItems();
-    return sel.isEmpty() ? QString() : m_vms.value(sel.first()->row()).name;
+    const QStringList vms = selectedVms();
+    return vms.size() == 1 ? vms.first() : QString();
+}
+
+QStringList VmPanel::selectedVms() const
+{
+    QStringList out;
+    for (const QModelIndex &i : m_table->selectionModel()->selectedRows()) out << m_vms.value(i.row()).name;
+    return out;
+}
+
+QStringList VmPanel::fit(bool Allowed::*what) const
+{
+    QStringList out;
+    const QStringList chosen = selectedVms();
+    for (const Vm &vm : m_vms) if (chosen.contains(vm.name) && allowed(vm.lastOp).*what) out << vm.name;
+    return out;
 }
 
 void VmPanel::updateButtons()
 {
     const QString name = selectedVm();
-    QString last;
-    for (const Vm &vm : m_vms) if (vm.name == name) last = vm.lastOp;
-    const Allowed a = name.isEmpty() ? Allowed{} : allowed(last);
-    m_start->setEnabled(a.start);
-    m_stop->setEnabled(a.stop);
-    m_suspend->setEnabled(a.suspend);
-    m_resume->setEnabled(a.resume);
-    m_picture->setEnabled(a.stop);   // it may be running
+    m_start->setEnabled(!fit(&Allowed::start).isEmpty());
+    m_stop->setEnabled(!fit(&Allowed::stop).isEmpty());
+    m_suspend->setEnabled(!fit(&Allowed::suspend).isEmpty());
+    m_resume->setEnabled(!fit(&Allowed::resume).isEmpty());
+    m_picture->setEnabled(!name.isEmpty() && m_stop->isEnabled());   // it may be running
     const QString state = m_facts.value(QStringLiteral("vmsnaps.") + name).toString(), fresh = m_snapshotName->text();
     const bool can = !name.isEmpty() && state != u"unsupported" && state != u"off";
     const bool taken = std::any_of(m_listed.begin(), m_listed.end(), [&](const Snapshot &s) { return s.name == fresh; });
@@ -319,8 +341,9 @@ SignDialog::SignDialog(const QString &summary, const QString &keyFile, QWidget *
     buttons->button(QDialogButtonBox::Cancel)->setAccessibleName(QStringLiteral("Cancel"));
     connect(buttons, &QDialogButtonBox::accepted, this, &QDialog::accept);
     connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
-    const auto update = [this] { m_sign->setEnabled(!SignDialog::keyFile().isEmpty() && (!m_confirm || m_confirm->isChecked())); };
-    connect(m_key, &QLineEdit::textChanged, this, update);
+    m_keyField = FileField::signingKey(m_key);
+    const auto update = [this] { m_sign->setEnabled(!key().none() && (!m_confirm || m_confirm->isChecked())); };
+    connect(m_keyField, &packager_ui::KeyField::changed, this, update);
     auto *caution = new QFrame;
     if (!warning.isEmpty()) {
         caution->setObjectName(QStringLiteral("callout"));
@@ -335,7 +358,6 @@ SignDialog::SignDialog(const QString &summary, const QString &keyFile, QWidget *
         ui_style::Callout::apply(caution, ui_style::Tone::Danger);
     }
     update();
-    auto *keyRow = FileField::signingKey(m_key);
     auto *note = new QLabel(QStringLiteral("The key never leaves this computer."));
     note->setWordWrap(true);
     note->setProperty("muted", true);
@@ -344,7 +366,7 @@ SignDialog::SignDialog(const QString &summary, const QString &keyFile, QWidget *
     l->addWidget(m_summary);
     l->addWidget(caution);
     caution->setVisible(!warning.isEmpty());
-    l->addLayout(keyRow);
+    l->addWidget(m_keyField);
     l->addLayout(ui_style::InfoBubble::beside(note, QStringLiteral("signing"), QStringLiteral("The key is read only to sign. The agent checks the signature and may still refuse, with a reason.")));
     l->addWidget(buttons);
     resize(460, sizeHint().height());

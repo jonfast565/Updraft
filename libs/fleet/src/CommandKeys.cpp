@@ -131,6 +131,41 @@ Signer CommandKeys::signer(std::string_view fingerprint) const
     return {std::string(fingerprint), k ? k->label : std::string()};
 }
 
+CommandKeys CommandKeys::followed(const std::function<std::optional<Line>(const std::string &key)> &lineOf) const
+{
+    const auto has = [](const std::vector<std::string> &list, const std::string &key) { return std::find(list.begin(), list.end(), key) != list.end(); };
+    const auto listed = [&](const std::string &key) { return std::any_of(m_keys.begin(), m_keys.end(), [&](const CommandKey &k) { return k.publicKey == key; }); };
+    CommandKeys out;
+    out.m_cosign = m_cosign;
+    for (const CommandKey &k : m_keys) {
+        const auto line = lineOf(k.publicKey);
+        if (!line) { out.m_keys.push_back(k); continue; }
+        CommandKey next = k;
+        next.holder = line->first;
+        // from this key to the next one the owner lists, which has rights of its own
+        auto at = std::find(line->known.begin(), line->known.end(), k.publicKey);
+        while (at != line->known.end()) {
+            next.publicKey = *at;
+            if (has(line->valid, *at)) out.m_keys.push_back(next);
+            if (++at != line->known.end() && listed(*at)) break;
+        }
+    }
+    return out;
+}
+
+CommandKeys CommandKeys::onePerHolder(const std::vector<Signer> &signers) const
+{
+    CommandKeys out;
+    out.m_cosign = m_cosign;
+    const auto signedIt = [&](const CommandKey &k) { return std::any_of(signers.begin(), signers.end(), [&](const Signer &s) { return s.fingerprint == k.fingerprint(); }); };
+    for (const CommandKey &k : m_keys) {
+        const auto same = std::find_if(out.m_keys.begin(), out.m_keys.end(), [&](const CommandKey &o) { return o.who() == k.who(); });
+        if (same == out.m_keys.end()) out.m_keys.push_back(k);
+        else if (signedIt(k) && !signedIt(*same)) *same = k;
+    }
+    return out;
+}
+
 std::string CommandKeys::signingProblem(CommandAction action, std::string_view fingerprint, bool cosign) const
 {
     const std::string name = CommandCodec::actionName(action);
@@ -138,7 +173,7 @@ std::string CommandKeys::signingProblem(CommandAction action, std::string_view f
     if (!mine) return "Your key is not in the keys file: machines with that list would refuse the command.";
     if (!mine->allows(action)) return mine->signerName() + " may not sign " + name + ": machines would refuse it.";
     if (!cosign) return needsCosign(action) ? name + " needs two signatures." : std::string();
-    const bool another = std::any_of(m_keys.begin(), m_keys.end(), [&](const CommandKey &k) { return &k != mine && k.allows(action); });
+    const bool another = std::any_of(m_keys.begin(), m_keys.end(), [&](const CommandKey &k) { return k.who() != mine->who() && k.allows(action); });
     return another ? std::string() : "Nobody else in the keys file may sign " + name + '.';
 }
 

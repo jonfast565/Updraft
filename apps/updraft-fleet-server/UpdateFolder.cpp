@@ -1,7 +1,9 @@
 #include "UpdateFolder.h"
 
+#include "updraft/base/Crypto.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Text.h"
+#include "updraft/model/KeyChain.h"
 
 #include <algorithm>
 #include <filesystem>
@@ -76,4 +78,12 @@ std::optional<std::string> UpdateFolder::find(std::string_view place) const
     if (ec || !std::filesystem::is_regular_file(file, ec)) return std::nullopt;
     if (std::mismatch(root.begin(), root.end(), file.begin(), file.end()).first != root.end()) return std::nullopt;   // a link that leads out of it
     return Fs::utf8(file);
+}
+
+std::optional<std::string> UpdateFolder::keysAfter(std::string_view seen) const
+{
+    const auto file = find(std::string(kPlace) + updraft::KeyFile::kName);
+    auto bytes = file ? Fs::readFile(*file, updraft::KeyFile::kMaxBytes) : std::nullopt;
+    if (!bytes || updraft::base::Crypto::sha256Hex(*bytes) == seen || !updraft::KeyFile::parse(*bytes, nullptr)) return std::nullopt;
+    return bytes;
 }

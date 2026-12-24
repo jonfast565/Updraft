@@ -61,6 +61,10 @@ MachinesPage::MachinesPage(QWidget *parent)
     filters->addWidget(m_tag);
     m_export->setAccessibleName(QStringLiteral("Export the machines shown as CSV"));
     connect(m_export, &QPushButton::clicked, this, &MachinesPage::exportRequested);
+    m_clear->setAccessibleName(QStringLiteral("Clear the filters"));
+    m_clear->hide();
+    connect(m_clear, &QPushButton::clicked, this, &MachinesPage::clearFilters);
+    filters->addWidget(m_clear);
     filters->addWidget(m_export);
     auto *left = new QWidget;
     auto *ll = new QVBoxLayout(left);
@@ -145,7 +149,7 @@ MachinesPage::MachinesPage(QWidget *parent)
     il->addLayout(machineActions);
     il->addWidget(m_vms);
     connect(m_vms, &VmPanel::pictureRequested, this, [this](const QString &vm) { emit vmPictureRequested(m_current, vm); });
-    connect(m_vms, &VmPanel::opRequested, this, [this](fleet::VmEntry::Op op, const QString &vm, const QString &snapshot) { emit vmOpRequested(m_current, op, vm, snapshot); });
+    connect(m_vms, &VmPanel::opRequested, this, [this](fleet::VmEntry::Op op, const QStringList &vms, const QString &snapshot) { emit vmOpRequested(m_current, op, vms, snapshot); });
     il->addWidget(m_findings, 1);
     auto *logsTitle = new QLabel(QStringLiteral("Install logs"));
     logsTitle->setFont(f);
@@ -154,7 +158,7 @@ MachinesPage::MachinesPage(QWidget *parent)
     il->addWidget(m_installLogs, 2);
     inspector->setMinimumWidth(350);   // the VM buttons and a scroll bar beside them
 
-    auto *split = new QSplitter;
+    auto *split = m_split = new QSplitter;
     split->addWidget(left);
     split->addWidget(inspector);
     split->setStretchFactor(0, 3);
@@ -173,6 +177,8 @@ MachinesPage::MachinesPage(QWidget *parent)
     connect(m_terminal, &QPushButton::clicked, this, [this] { emit terminalRequested(m_current, m_title->text()); });
     connect(m_desktop, &QPushButton::clicked, this, [this] { emit desktopRequested(m_current, m_title->text()); });
     connect(m_table->selectionModel(), &QItemSelectionModel::selectionChanged, this, [this] { onSelection(); });
+    for (const auto changed : {&QAbstractItemModel::rowsInserted, &QAbstractItemModel::rowsRemoved}) connect(m_proxy, changed, this, &MachinesPage::showHidden);
+    connect(m_proxy, &QAbstractItemModel::layoutChanged, this, &MachinesPage::showHidden);
     connect(m_proxy, &QAbstractItemModel::layoutChanged, this, &MachinesPage::showSelection);   // a filter drops selected rows without a word
 }
 
@@ -237,6 +243,7 @@ void MachinesPage::setMachines(const QJsonArray &machines)
     m_model->setMachines(machines);
     rebuildFilters();
     showEmptyOrTable();
+    showHidden();
     for (const QString &id : keep) selectMachine(id);
     if (!m_current.isEmpty() && m_model->rowOfId(m_current) < 0) clearInspector();
     showSelection();
@@ -276,6 +283,22 @@ void MachinesPage::showEmptyOrTable()
     m_stack->setCurrentWidget(m_model->rowCount() == 0 ? static_cast<QWidget *>(m_empty) : m_table);
 }
 
+// Filters are kept from last time, so a short list says that it is short, and why it is.
+void MachinesPage::showHidden()
+{
+    const int hidden = m_model->rowCount() - m_proxy->rowCount();
+    m_clear->setVisible(hidden > 0);
+    m_clear->setText(QStringLiteral("%1 hidden · Clear").arg(hidden));
+}
+
+void MachinesPage::clearFilters()
+{
+    m_search->clear();
+    for (QComboBox *b : {m_status, m_group, m_tag}) b->setCurrentIndex(0);
+    m_condition->clear();
+    applyCondition();
+}
+
 void MachinesPage::refill(QComboBox *box, const QString &all, QSet<QString> values)
 {
     const QString current = box->currentIndex() > 0 ? box->currentText() : QString();
@@ -288,6 +311,33 @@ void MachinesPage::refill(QComboBox *box, const QString &all, QSet<QString> valu
     box->setCurrentIndex(std::max(0, box->findText(current)));
 }
 
+void MachinesPage::saveView(QSettings &to) const
+{
+    const auto chosen = [](const QComboBox *b, const QString &wanted) { return b->currentIndex() > 0 ? b->currentText() : wanted; };
+    to.setValue("machines/sort_column", m_table->horizontalHeader()->sortIndicatorSection());
+    to.setValue("machines/sort_descending", m_table->horizontalHeader()->sortIndicatorOrder() == Qt::DescendingOrder);
+    to.setValue("machines/name_width", m_table->columnWidth(MachinesModel::Name));
+    to.setValue("machines/split", m_split->saveState());
+    to.setValue("machines/search", m_search->text());
+    to.setValue("machines/status", m_status->currentIndex());
+    to.setValue("machines/group", chosen(m_group, m_wantedGroup));
+    to.setValue("machines/tag", chosen(m_tag, m_wantedTag));
+    to.setValue("machines/condition", m_condition->toPlainText().trimmed());
+}
+
+void MachinesPage::restoreView(const QSettings &from)
+{
+    const int column = from.value("machines/sort_column", int(MachinesModel::Name)).toInt();
+    if (column >= 0 && column < m_model->columnCount()) m_table->sortByColumn(column, from.value("machines/sort_descending").toBool() ? Qt::DescendingOrder : Qt::AscendingOrder);
+    if (const int w = from.value("machines/name_width").toInt(); w > 0) m_table->horizontalHeader()->resizeSection(MachinesModel::Name, std::clamp(w, 70, 600));
+    if (from.contains("machines/split")) m_split->restoreState(from.value("machines/split").toByteArray());
+    m_search->setText(from.value("machines/search").toString());
+    m_status->setCurrentIndex(std::clamp(from.value("machines/status").toInt(), 0, m_status->count() - 1));
+    m_wantedGroup = from.value("machines/group").toString();
+    m_wantedTag = from.value("machines/tag").toString();
+    m_condition->setPlainText(from.value("machines/condition").toString());
+}
+
 void MachinesPage::rebuildFilters()
 {
     QSet<QString> groups, tags;
@@ -297,6 +347,12 @@ void MachinesPage::rebuildFilters()
     }
     refill(m_group, QStringLiteral("All groups"), groups);
     refill(m_tag, QStringLiteral("All tags"), tags);
+    if (m_model->rowCount() > 0) {
+        for (const auto &[box, wanted] : {std::pair{m_group, &m_wantedGroup}, std::pair{m_tag, &m_wantedTag}}) {
+            if (const int i = box->findText(*wanted); !wanted->isEmpty() && i > 0) box->setCurrentIndex(i);
+            wanted->clear();   // once: a group that is gone does not come back as a filter later
+        }
+    }
     m_proxy->setGroup(m_group->currentIndex() > 0 ? m_group->currentText() : QString());
     m_proxy->setTag(m_tag->currentIndex() > 0 ? m_tag->currentText() : QString());
     m_tag->setVisible(!tags.isEmpty());

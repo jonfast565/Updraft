@@ -15,12 +15,17 @@ updraft-fleet --server https://fleet.example.com                        # then s
 
 Plain `http` is accepted only for `localhost`. The server address is kept in the app's settings, the sign-in in the system's
 secret store (macOS Keychain, Windows Credential Manager, Secret Service on Linux), or in memory where there is none.
-The older way, one shared admin token, still works under Settings; see [accounts.md](accounts.md). Agents must opt in to what they share (`report.telemetry`, `report.identify`,
+The older way, one shared admin token, still works: **Use an admin token…** in the sign-in window; see [accounts.md](accounts.md). Agents must opt in to what they share (`report.telemetry`, `report.identify`,
 `report.commands`; all off by default), see the README's "Fleet reports".
+
+The window, the page, the filters, sorting and columns of Machines, and the name you signed in with are as you left them. While a filter
+hides machines, a button beside the filters says how many and clears it.
 
 ## Signing in
 
 ![Sign in](screenshots/fleet-22-sign-in-company-light.png)
+
+Signing in is a window of its own. It opens by itself when nobody is signed in, and from the button at the top right.
 
 Type the server's address, then your user name and password, and a code when your account has a second factor. If the server's owner
 set up company sign-in, **Sign in with …** opens your browser instead; the window waits, and **Cancel** stops waiting.
@@ -43,12 +48,12 @@ a rule change or a push was refused because of that, it asks whether to send it 
 | Overview | Online / needs attention / compliant / pending commands, how each product's versions are spread, who needs a person |
 | Machines | Searchable (⌘F) and filterable table; select one for its load charts (CPU and memory sparklines, a disk pie), compliance findings and evidence, its recent installs with their logs, **Script history** and **Desktop…** |
 | Software | Per product: version spread and how many machines are behind; **Push update…** |
-| Rollouts | Commands **waiting for a second signature**; **Results…** for each push and each staged rollout; **staged rollouts** ring by ring, then every command sent, with applied / refused / failed / running counts; flags a high failure rate; **Roll back…**; a script's output and an install's log per machine |
+| Rollouts | Commands **waiting for a second signature**; **Results…** for each push and each staged rollout; **staged rollouts** ring by ring, then every command sent, with applied / refused / failed / running counts; flags a high failure rate; **Push again…**, **Retry failed…** and **Roll back…**; a script's output and an install's log per machine |
 | Scripts | Every script and job the console's signed commands ran, across the fleet or for one machine: when, which machine, the interpreter, state, exit code and checks; select one for its script text (coloured for its language) and its output; **New script…** and **Open in editor** open the [script editor](#script-editor) |
 | Compliance | Rules with pass / fail / can't-tell counts, the failing machines with evidence, rule editor |
 | Activity | **This session**: what happened in this console since it started (connections, pushes, rule changes). **Server record**: what the server says every admin did |
 | Packager | Drop a file of any kind; get a package or a signed release ([packager.md](packager.md)). Works on your computer, without a server |
-| Settings | Server address, signing in, the shared admin token, notifications; the operators' keys file |
+| Settings | The server and signing in to another, notifications; [the saved signing keys](signing-keys.md) and [changing them](signing-keys.md#a-new-key-every-90-days); the operators' keys file |
 | Accounts | Admins only: people, their roles and sessions, second factors, the shared token, company sign-in ([accounts.md](accounts.md)) |
 
 ![Machines](screenshots/fleet-2-machines-light.png) ![Software](screenshots/fleet-5-software.png)
@@ -57,12 +62,12 @@ a rule change or a push was refused because of that, it asks whether to send it 
 ## Pushing software
 
 The **Push** wizard asks what (install a version, roll back, check now, pause, resume), who (everyone, host groups or
-chosen machines, with a live count of who would receive it and who is skipped and why), then asks for your signing key.
+chosen machines, with a live count of who would receive it and who is skipped and why), then shows what will be signed. Opened for machines you had selected, it names them and skips the second page; **Change…** brings it back.
 
 ![Review and sign](screenshots/fleet-4-push-review.png)
 
-The command is **signed on your machine** with the publisher's Ed25519 key (a file with the base64 secret key, or
-`UPDRAFT_SIGNING_KEY` for the CLI). The server only relays it and cannot forge one; agents verify the signature with their
+The command is **signed on your machine** with the publisher's Ed25519 key: the first time
+you choose its file, and with **Remember on this computer** ticked that is the last time ([signing keys](signing-keys.md)). The server only relays it and cannot forge one; agents verify the signature with their
 configured public key, then expiry, a strictly increasing serial and the target, and run it through the normal engine, so
 health checks, automatic rollback and the recall list still apply. A fast push does not outlive the signed policy: the next
 check returns a machine to the policy's target, so make a change durable with `updraftctl policy promote/rollout`.
@@ -74,6 +79,11 @@ it expires (1 hour, 24 hours or 7 days, your choice).
 answers). Refusals (window, hold, signature) are counted separately because they are not the update failing. The flag is a
 warning: it does not stop a command already sent, so use **Roll back…** (a new signed command) to undo.
 
+**Push again…** sends the selected push to the same target once more (everyone, or a group, is whoever that is now), **Retry failed…** only to those where it failed. Each is a new command with its
+own id, serial, expiry and signature, and is asked about like a first push; a script goes through its own confirmation. The console takes the old
+command's signed bytes from the server and uses them only if they carry the signature of a key this computer knows. It can't repeat screen sharing,
+terminals, macros, wakes, network boot, collected files, encrypted scripts, a VM's revert or deleted snapshot, or a hold whose last day has passed.
+
 ## Staged rollouts
 
 A staged rollout takes one change through rings: for example 5%, then 25% after 4 healthy hours, then everyone. Make one with
@@ -83,7 +93,7 @@ and go on in the other.
 ![A new rollout](screenshots/fleet-rings-new-dark.png) ![A halted rollout](screenshots/fleet-rings-halted-light.png)
 
 **A ring advances only when someone signs it.** The console says what may be signed next. It does not sign ahead for later
-rings, it does not keep the key, and the fleet server, which holds no key, never advances anything. If nobody signs, the
+rings, and the fleet server, which holds no key, never advances anything. If nobody signs, the
 rollout stays where it is.
 
 **Each ring has**
@@ -130,7 +140,8 @@ accepts the failures seen so far; one more failure in that ring, still over the 
 - **A product version** is rolled out in the signed policy (`channels.json`), because that is what agents hold themselves to at
   every check; an install command would be undone by the next one. A percentage sets the channel's `rollout_pct`, a host group
   gets a pin, and the last ring (always everyone) sets 100% and takes the pins out again. Each ring edits and signs your
-  **local** policy file; **you publish it** (commit and push the file and its `.sig`) before any machine sees the ring. The
+  **local** policy file, and the console [publishes it](#publishing). Without a place set there, or with `updraftctl fleet rollout
+  advance`, **you publish it** (commit and push the file and its `.sig`) before any machine sees the ring. The
   signature is refused when the file is not signed by the same key, when somebody changed the version or percentage since
   the last ring, when the version is recalled, when the channel already has a newer version, or when another version is still
   part-way through its own rollout (starting then would send that one to everybody). A host group is refused when some of its
@@ -142,6 +153,24 @@ accepts the failures seen so far; one more failure in that ring, still over the 
 Both use the agents' own rule for percentages (`Rollout::bucket`: a hash below the percentage), but not on the same input. Agents hash
 their raw machine id, which never leaves the machine, so for a **version** the console can say "about 40 machines" but not which.
 A script's machines are picked by the console from the hashed ids it knows. The same 5% is therefore a different 5% in the two.
+
+### Publishing
+
+**Settings, Publishing** says where signed policies go: **By hand** (the default), **A folder** your web server hands out, or
+**GitHub**. After a ring or a recall is signed, the console puts `channels.json` and its `.sig` there, reads them back and compares.
+
+- **Before signing** it looks at what is published. If that is not the policy you are about to edit, nothing is signed. Your
+  working copy of a policy on GitHub is brought up to date by itself; look at the rollout again, then sign.
+- **A newer policy is never replaced**, nor a different one with the same serial. Two people who publish in the very same second
+  are the exception: the later one wins.
+- **If publishing fails after signing**, the notice says so and the ring stays signed. **Publish again** puts the same files there;
+  nothing is signed twice. If somebody else published in between, the ring is taken back, your file becomes theirs,
+  and you sign the ring again.
+- A folder that is missing (a share that is not connected) is an error; it is not created.
+- The GitHub token needs write access to the contents of that repository only. It is kept in the system's secret store, not in the settings.
+  `updraftctl` uses the same one (`updraftctl key github`). Your signing key is never sent.
+
+After a signed release the Packager page offers **Start rollout…** with the product and version filled in.
 
 ### Plan files
 
@@ -283,7 +312,7 @@ editor** on a past script opens the editor: write or open a script, press **Run�
   every machine named takes room). The figure under the text is whichever is fuller.
 - **Who:** chosen machines (with search, or the Machines page's selection), host groups or everyone. The line below says how many
   will run it, are offline, or have a system that can't. Whether an owner allows a language only the agent knows.
-- **Confirmation:** size, language, targets, fingerprint, key file. Everyone, or more than 20 machines, needs the number typed in.
+- **Confirmation:** size, language, targets, fingerprint, and a key file when none is saved. Everyone, or more than 20 machines, needs the number typed in.
   **Run again** uses the same machines; it asks again unless it is the very same script (text, arguments, checks, limit) on one
   machine where it already ran in this session. **Stage this instead…** makes a [staged rollout](#staged-rollouts) of it.
 - **While it runs:** live output per machine, **Stop** and **Stop everywhere** (each its own signature), and the combined results.
@@ -349,12 +378,15 @@ shows at once and follows while it is running.
 ## Stopping, pausing and resuming work
 
 The **Scripts** page has **Stop**, **Pause** and **Resume** for the selected job. Each one signs a `job` command for that
-one machine with your key (the console asks for the key file, and remembers only its path) and sends it through the
+one machine with your key and sends it through the
 server, like the Push wizard. Only the buttons that can apply are enabled: nothing for a job that has ended; Resume, not
 Pause, for one the machine reports as paused; nothing for a running VM command or a package manager that is already
 running (they are never cut off part-way), with a line saying why. The agent has the last word: it refuses what it
 cannot do safely and says why (`not-stoppable` for a vendor installer, `cannot-pause` where the platform cannot suspend a
 process), and the refusal shows under the job command on the Rollouts page.
+
+Select several jobs to stop, pause or resume them together: one question names every job and machine, and the line beside the buttons says how many each
+can apply to. The same goes for several VMs of one host.
 
 A paused job reads **Paused** in the list, and its output stops until it is resumed. A pause lasts at most 24 hours (the
 command is valid that long), then the job goes on by itself. Stop and resume commands are valid for an hour.
@@ -547,7 +579,6 @@ before. Files such as the signing key have **Choose…** and the last five used.
   machine that moves to another channel during a rollout goes back to that channel's version at the last ring (you are warned).
 * The console's rollout dialog stages versions and scripts without checks; **Stage this instead…** in the script editor keeps a
   script's checks and arguments. Use `updraftctl fleet rollout create` for OS packages. Downloads, network boot and VMs can't be staged.
-* The signing key is read from a file each time.
 * There is no QR code for setting up an authenticator app: type the key or copy the link.
 * Charts are painted with Qt Widgets; no QML components are used.
 * Verified on macOS only; other platforms follow the repository's "not verified" convention.

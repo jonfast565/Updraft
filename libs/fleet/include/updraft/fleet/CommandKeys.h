@@ -3,6 +3,7 @@
 #include "updraft/fleet/Command.h"
 #include "updraft/fleet/Export.h"
 
+#include <functional>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -58,6 +59,8 @@ struct UPDRAFT_FLEET_EXPORT CommandKey {
     std::string publicKey;                // 32 raw bytes
     std::string label;
     std::vector<CommandAction> actions;   // what it may sign
+    std::string holder = {};              // the same for keys that followed one another: together they are one signer. "" = the key itself
+    const std::string &who() const { return holder.empty() ? publicKey : holder; }
     std::string fingerprint() const { return KeyFingerprint::of(publicKey); }
     std::string signerName() const { return Signer{fingerprint(), label}.name(); }
     bool allows(CommandAction a) const;
@@ -77,6 +80,14 @@ public:
     static std::optional<CommandKeys> read(const base::Json &config, std::string *why);
     base::Json toJson() const;   // what read() takes; public keys and labels only
     static std::optional<CommandKeys> load(const std::string &file, std::string *why);   // the same from a JSON file
+
+    // What became of a key: the first one of its line, every key of the line in order, and those valid today.
+    struct Line { std::string first; std::vector<std::string> known, valid; };
+    // The list as it stands after keys were followed by others. A key that is no longer valid is out; one that followed a listed key
+    // has exactly its rights and label.
+    CommandKeys followed(const std::function<std::optional<Line>(const std::string &key)> &lineOf) const;
+    // One key for each holder, where possible the one that signed: a list read() takes, for checking one command again.
+    CommandKeys onePerHolder(const std::vector<Signer> &signers) const;
 
     bool empty() const { return m_keys.empty(); }
     const std::vector<CommandKey> &keys() const { return m_keys; }

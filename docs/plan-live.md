@@ -154,7 +154,7 @@ and commands keep their one checked way in. The price is one more request per ch
   - machines accept commands;
   - key fingerprint matches.
 - Agents report what they accept (commands, interpreters, downloads, packages, VMs, netboot, key fingerprint) under the telemetry opt-in. The push dialog can then say "will refuse: scripts off (8) · can't tell (3)".
-- The admin token and signing key move to the Keychain.
+- The admin token and signing key move to the Keychain (done: `libs/keys`, [signing-keys.md](signing-keys.md)).
 - **Later (L):** per-machine enrolment with a device key. That closes the shared-token gap.
 
 ## Order

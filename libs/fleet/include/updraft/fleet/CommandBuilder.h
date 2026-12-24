@@ -64,6 +64,9 @@ public:
     // A run-script command; the script is checked again by the codec before it is returned.
     static BuiltCommand buildScript(const Script &script, const CommandTarget &target, base::TimePoint now, std::int64_t lastSerial,
                                     int validForMinutes = 24 * 60);
+    // `sent` once more, for `target` and valid as long as it was: a new id, serial and times. Only what makes sense twice.
+    static bool repeatable(CommandAction a);
+    static BuiltCommand again(const Command &sent, const CommandTarget &target, base::TimePoint now, std::int64_t lastSerial);
     // The same command made for two signatures (Command::cosign), checked again: it is one more thing the codec reads.
     static BuiltCommand cosigned(BuiltCommand built);
     // `commands`: the array from GET /admin/commands. Serials above `ceiling` are left out: machines with a key list have

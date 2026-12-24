@@ -13,10 +13,10 @@ ScriptDesk::ScriptDesk(QtFleetClient *client, Console console, const QString &dr
     : QObject(parent), m_client(client), m_console(std::move(console)), m_draftsDir(draftsDir)
 {
     m_confirm = [this](const ScriptRunRequest &r, const ScriptReach &reach, const std::vector<fleet::ScriptWarning> &warnings) {
-        ScriptRunDialog dlg(r, reach, warnings, m_console.lastKeyFile(), bool(m_console.stage), m_window);
+        ScriptRunDialog dlg(r, reach, warnings, QString::fromStdString(m_console.lastKey().path()), bool(m_console.stage), m_window);
         dlg.setPrivate(m_console.privately);
         const int code = dlg.exec();
-        return Confirmation{code == QDialog::Accepted ? Answer::Run : code == ScriptRunDialog::kStage ? Answer::Stage : Answer::Cancel, dlg.keyFile(), dlg.encrypt()->on()};
+        return Confirmation{code == QDialog::Accepted ? Answer::Run : code == ScriptRunDialog::kStage ? Answer::Stage : Answer::Cancel, dlg.key(), dlg.encrypt()->on()};
     };
     connect(m_client, &QtFleetClient::machinesChanged, this, &ScriptDesk::refreshMachines);
 }
@@ -103,18 +103,28 @@ void ScriptDesk::run(bool again)
     if (again) r->target = *m_lastTarget;
     const auto trial = PushPlanner::buildScript(r->script, r->target, QDateTime::currentDateTimeUtc(), nextFloor(), r->validMinutes);
     if (!trial.command) { why = QString::fromStdString(trial.error); m_console.notice(why, Tone::Danger); m_window->say(why); return; }
-    if (again && m_runs.mayRunAgain(*r) && !m_console.lastKeyFile().isEmpty()) { send(*r, m_console.lastKeyFile(), m_encrypt); return; }
-    std::vector<std::string> platforms;
-    for (const QString &p : ScriptReach::platforms(m_client->machines(), r->target)) platforms.push_back(p.toStdString());
-    const Confirmation c = m_confirm(*r, ScriptReach::of(m_client->machines(), r->target, QString::fromStdString(r->script.interpreter)),
-                                     fleet::ScriptLint::check(r->script.interpreter, r->script.body, platforms));
-    if (c.answer == Answer::Stage) { stage(*r); return; }
-    if (c.answer != Answer::Run || c.keyFile.isEmpty()) return;
-    m_console.rememberKeyFile(c.keyFile);
-    send(*r, c.keyFile, c.encrypt);
+    if (again && m_runs.mayRunAgain(*r) && !m_console.lastKey().none()) { send(*r, m_console.lastKey(), m_encrypt); return; }
+    ask(*r);
 }
 
-void ScriptDesk::send(const ScriptRunRequest &r, const QString &keyFile, bool encrypt)
+void ScriptDesk::offer(const ScriptRunRequest &r)
+{
+    if (!m_sending) ask(r);
+}
+
+void ScriptDesk::ask(const ScriptRunRequest &r)
+{
+    std::vector<std::string> platforms;
+    for (const QString &p : ScriptReach::platforms(m_client->machines(), r.target)) platforms.push_back(p.toStdString());
+    const Confirmation c = m_confirm(r, ScriptReach::of(m_client->machines(), r.target, QString::fromStdString(r.script.interpreter)),
+                                     fleet::ScriptLint::check(r.script.interpreter, r.script.body, platforms));
+    if (c.answer == Answer::Stage) { stage(r); return; }
+    if (c.answer != Answer::Run || c.key.none()) return;
+    m_console.rememberKey(c.key);
+    send(r, c.key, c.encrypt);
+}
+
+void ScriptDesk::send(const ScriptRunRequest &r, const keys::KeyRef &key, bool encrypt)
 {
     m_encrypt = encrypt;
     const auto built = PushPlanner::buildScript(r.script, r.target, QDateTime::currentDateTimeUtc(), nextFloor(), r.validMinutes);
@@ -122,7 +132,7 @@ void ScriptDesk::send(const ScriptRunRequest &r, const QString &keyFile, bool en
     m_sending = true;
     m_serial = built.command->serial;
     const QString id = QString::fromStdString(built.command->id);
-    m_console.send(*built.command, keyFile, encrypt, [self = QPointer<ScriptDesk>(this), r, id](bool ok, const QString &message) {
+    m_console.send(*built.command, key, encrypt, [self = QPointer<ScriptDesk>(this), r, id](bool ok, const QString &message) {
         if (!self) return;
         self->m_sending = false;
         if (ok) self->sent(r, id);

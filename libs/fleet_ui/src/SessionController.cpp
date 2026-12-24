@@ -109,31 +109,45 @@ void SessionController::identify()
             s.shared = true;
             s.role = "admin";
         }
-        if (s.shared) m_client->setServer(m_client->server(), QByteArray::fromStdString(token));   // a refusal is about the token then, not a session
+        if (s.shared) {
+            m_client->setServer(m_client->server(), QByteArray::fromStdString(token));   // a refusal is about the token then, not a session
+            SavedSession::keepShared(*m_store, m_client->server().toEncoded().toStdString(), token);
+        }
         else if (s.renewIn) m_client->setSession(m_client->server(), s);
         setSession(s);
         settleWhatIsOwed();
     });
 }
 
+// Window-modal would make it a sheet on the console on a Mac.
+void SessionController::popUp(QDialog *d)
+{
+    if (!d->isVisible()) d->setWindowModality(Qt::ApplicationModal);
+    d->show();
+    d->raise();
+    d->activateWindow();
+}
+
 void SessionController::askToSignIn(const QUrl &server, const QString &reason)
 {
-    if (m_dialog) return m_dialog->raise();
+    if (m_dialog) return popUp(m_dialog);
     m_dialog = new SignInDialog(m_client, m_store, m_browser, m_window);
     m_dialog->setAttribute(Qt::WA_DeleteOnClose);
     m_dialog->setReason(reason);
     if (!m_lastUser.empty()) m_dialog->setUser(QString::fromStdString(m_lastUser));
     m_dialog->setServer(server.isEmpty() ? m_client->server() : server);
     connect(m_dialog, &SignInDialog::signedIn, this, &SessionController::adopt);
-    m_dialog->open();
+    connect(m_dialog, &SignInDialog::tokenAccepted, this, &SessionController::tokenAccepted);
+    popUp(m_dialog);
 }
 
 void SessionController::signOut()
 {
     const QUrl server = m_client->server();
     const bool person = m_session && !m_session->shared;
-    const auto finish = [this, server](const QUrl &also) {
+    const auto finish = [this, server, person](const QUrl &also) {
         SavedSession::forget(*m_store, server.toEncoded().toStdString());
+        if (!person) SavedSession::forgetShared(*m_store, server.toEncoded().toStdString());   // "Forget the token"; a person signing out leaves it
         emit forgotten();
         m_client->stopPolling();
         m_client->setServer(server, {});
@@ -196,7 +210,7 @@ void SessionController::settleWhatIsOwed()
         auto *d = new PasswordDialog(m_client, true, m_window);
         d->setAttribute(Qt::WA_DeleteOnClose);
         connect(d, &PasswordDialog::renewed, this, [this](const Session &s) { adopt(m_client->server(), s); });
-        return d->open();
+        return popUp(d);
     }
     auto *d = new SecondFactorDialog(m_client, true, m_window);
     d->setAttribute(Qt::WA_DeleteOnClose);
@@ -204,7 +218,7 @@ void SessionController::settleWhatIsOwed()
         identify();
         m_client->startPolling();
     });
-    d->open();
+    popUp(d);
 }
 
 // ---- when it ends ----

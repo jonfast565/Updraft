@@ -17,9 +17,17 @@
 #include "updraft/base/Fs.h"
 #include "updraft/base/Text.h"
 #include "updraft/base/Url.h"
+#include "updraft/accounts/EndpointTable.h"
+#include "updraft/agent/AgentConfig.h"
+#include "updraft/base/Crypto.h"
+#include "updraft/base/Time.h"
+#include "updraft/fleet/CommandBuilder.h"
+#include "updraft/fleet/CommandSigner.h"
 #include "updraft/fleet/MachineTags.h"
 #include "updraft/fleet/RuleLanguage.h"
 #include "updraft/fleet/WakePlan.h"
+
+#include <thread>
 
 using namespace updraft;
 using base::Json;
@@ -450,9 +458,27 @@ public:
         REQUIRE(api.ctl({"machines", "--csv"}).out.starts_with("machine,label,"));
         const auto now = api.ctl({"compliance", "--fail-on-noncompliant"});
         REQUIRE_MESSAGE((now.code == 0 && Text::contains(now.out, "excepted 1") && Text::contains(now.out, "New disk ordered")), now.out);
-        REQUIRE(Text::contains(api.ctl({"except"}).out, "disk  " + Store::kMachine.substr(0, 12) + "  until " + until));
+        REQUIRE(Text::contains(api.ctl({"except"}).out, "disk  " + Store::kMachine + "  until " + until));
         UPDRAFT_COMPARE(api.ctl({"except", "--rule", "disk", "--machine", Store::kMachine, "--end"}).code, 0);
         UPDRAFT_COMPARE(api.ctl({"compliance", "--fail-on-noncompliant"}).code, 1);
+    }
+
+    void updraftctlTakesPartOfAnIdOrALabel()
+    {
+        const Api api;
+        const std::string near = Store::kMachine.substr(0, 8) + "99999999";
+        for (const auto &[id, label] : {std::pair{Store::kMachine, "Low"}, {near, "Twin"}, {Store::kOther, "Twin"}}) api.report(telemetry(id, label, Json().set("disk.free_gb", 4)));
+        REQUIRE(api.call("PUT", "/admin/rules", kDiskRule).status == 200);
+        const std::string until = fleet::RuleException::day(base::Time::now() + std::chrono::hours(48));
+        const auto except = [&](const std::string &m) { return api.ctl({"except", "--rule", "disk", "--machine", m, "--until", until, "--reason", "r"}); };
+        for (const std::string &m : {Store::kOther.substr(0, 12), std::string("Low")}) REQUIRE_MESSAGE(except(m).code == 0, except(m).err);
+        const std::string kept = api.ctl({"except"}).out;
+        REQUIRE_MESSAGE((Text::contains(kept, Store::kOther) && Text::contains(kept, Store::kMachine) && !Text::contains(kept, near)), kept);
+        // two of them, none, and too short to mean one
+        for (const auto &[m, why] : {std::pair{Store::kMachine.substr(0, 8), "could be 2 machines"}, {std::string("Twin"), "could be 2 machines"}, {std::string("abcdef12"), "no machine is"}, {Store::kOther.substr(0, 5), "no machine is"}}) {
+            const auto r = except(m);
+            REQUIRE_MESSAGE((r.code == 1 && Text::contains(r.err, why)), r.err);
+        }
     }
 
     // ---- forgetting a machine -------------------------------------------------------------------------------------
@@ -471,6 +497,7 @@ public:
                 std::string why;
                 REQUIRE(ExceptionStore(*s.db).save({"disk", m, "x", "2026-12-24", "alice", "2026-12-21T12:00:00Z"}, &why));
                 REQUIRE(s.db->execute("INSERT INTO machine_keys(machine, received, card) VALUES (?,?,?)", {m, "2026-12-21T12:00:00Z", "{}"}));
+                s.report(Json().set("type", "trusted_keys").set("machine", m).set("sequence", 0).set("publisher", Json::Array{std::string(64, 'a')}).set("commands", Json::Array{}), 0);
                 REQUIRE(s.db->execute("INSERT INTO machine_about(machine, tags, note, changed, changed_by) VALUES (?,?,?,?,?)", {m, "lab", "note", "2026-12-21T12:00:00Z", "alice"}));
             }
             const auto counted = [&] { return FleetSummary(*s.db).build({}, s.now)["products"][0]["machines"].asInt(); };
@@ -478,7 +505,7 @@ public:
             const ForgottenMachines forgotten(*s.db);
             REQUIRE(forgotten.forget(Store::kMachine, s.now));
             REQUIRE(forgotten.forget(Store::kMachine, s.now));   // twice does no harm
-            for (const char *table : {"machine_telemetry", "telemetry_history", "machine_state", "machine_keys", "machine_wake", "machine_about", "rule_exceptions"}) {
+            for (const char *table : {"machine_telemetry", "telemetry_history", "machine_state", "machine_keys", "machine_trust", "machine_wake", "machine_about", "rule_exceptions"}) {
                 const std::string of = std::string("SELECT COUNT(*) FROM ") + table + " WHERE machine = ?";
                 REQUIRE_MESSAGE(s.count(of.c_str(), {Store::kMachine}) == 0, table);
                 REQUIRE_MESSAGE(s.count(of.c_str(), {Store::kOther}) > 0, table);
@@ -527,6 +554,85 @@ public:
         UPDRAFT_COMPARE(s.call("GET", "/admin/machines", alice).body["machines"].size(), std::size_t(0));
         const std::string audit = s.call("GET", "/admin/audit?after=0&limit=500", alice).text;
         REQUIRE_MESSAGE((Text::contains(audit, "machine-forgotten") && Text::contains(audit, "alice")), audit.c_str());
+    }
+
+    // ---- a new machine's config, and why a machine does not answer ------------------------------------------------
+
+    void initWritesAConfigWithEverythingOff()
+    {
+        test::TempDir d;
+        const std::string file = d.path() + "/agent.json", key = base::Crypto::toBase64(base::Crypto::generateKeyPair().publicKey);
+        const auto init = [&](std::vector<std::string> args) {
+            args.insert(args.begin(), {"fleet", "init", "-o", file});
+            test::Process p;
+            p.start(UPDRAFTCTL_EXE, args);
+            REQUIRE(p.waitForFinished(60000));
+            return p.exitCode();
+        };
+        UPDRAFT_COMPARE(init({"--policy-repo", "acme/policy", "--public-key", key}), 2);                               // no product
+        UPDRAFT_COMPARE(init({"--policy-repo", "acme/policy", "--public-key", "short", "--product", "app=acme/app"}), 2);
+        UPDRAFT_COMPARE(init({"--policy-repo", "acme/policy", "--public-key", key, "--product", "app"}), 2);           // GitHub needs its repository
+        UPDRAFT_COMPARE(init({"--source", "http://example.org/x", "--public-key", key, "--product", "app"}), 2);       // not https
+        REQUIRE(!base::Fs::existsAny(file));
+        UPDRAFT_COMPARE(init({"--policy-repo", "acme/policy", "--public-key", key, "--product", "app=acme/app", "--server", "https://fleet.example.org/", "--group", "lab"}), 0);
+        const std::string text = base::Fs::readFile(file, 1 << 20).value();
+        std::string why;
+        const auto c = agent::AgentConfig::fromJson(text, &why);
+        REQUIRE_MESSAGE(c, why);
+        UPDRAFT_COMPARE(c->report.url, std::string("https://fleet.example.org/v1/report"));
+        REQUIRE((c->products.size() == 1 && c->hostGroups == std::vector<std::string>{"lab"} && c->publicKey == key));
+        REQUIRE(!(c->report.commands || c->report.telemetry || c->report.identify || c->report.posture || c->report.live || c->report.installLogs));
+        REQUIRE(!(c->externalInstallers.enabled || c->scripts.enabled || c->downloads.enabled || c->collect.enabled || c->osPackages.enabled || c->osUpdates.enabled));
+        REQUIRE(!(c->vms.enabled || c->desktop.enabled || c->terminal.enabled || c->restart.enabled || c->netboot.enabled || c->wakeSend || c->nearby.serve));
+        UPDRAFT_COMPARE(init({"--policy-repo", "acme/other", "--public-key", key, "--product", "app=acme/app"}), 1);   // never over one that is there
+        UPDRAFT_COMPARE(base::Fs::readFile(file, 1 << 20).value(), text);
+    }
+
+    void doctorSaysWhyAMachineDoesNotAnswer()
+    {
+        Api api;
+        const std::string id = "abcdef0123456789";
+        const auto key = base::Crypto::generateKeyPair();
+        const auto push = [&](fleet::CommandAction action, std::int64_t serial) {
+            fleet::CommandTarget t;
+            t.machines = {id};
+            const auto built = action == fleet::CommandAction::RunScript ? fleet::CommandBuilder::buildScript({"bash", "true"}, t, base::Time::now(), serial)
+                                                                         : fleet::CommandBuilder::build(action, {}, {}, t, false, base::Time::now(), serial);
+            REQUIRE_MESSAGE(built.command, built.error);
+            const auto a = api.call("POST", "/admin/commands", fleet::CommandSigner::sign(*built.command, key.secretKey));
+            REQUIRE_MESSAGE(a.status == 200, a.body);
+            return *built.command;
+        };
+        auto r = api.ctl({"doctor", "nobody"});
+        UPDRAFT_COMPARE(r.code, 1);
+        REQUIRE_MESSAGE(Text::contains(r.out, "report.url"), r.out.c_str());
+        api.report(telemetry(id, "Lab host", Json().set("disk.free_gb", 50)));
+        r = api.ctl({"doctor", "Lab host"});
+        REQUIRE_MESSAGE((r.code == 0 && Text::contains(r.out, "Nothing wrong")), r.out.c_str());
+
+        const auto script = push(fleet::CommandAction::RunScript, 0);
+        api.report(Json().set("type", "command_result").set("machine", id).set("command", script.id).set("outcome", "refused").set("code", "scripts-off"));
+        r = api.ctl({"doctor", id});
+        REQUIRE_MESSAGE((r.code == 1 && Text::contains(r.out, "turn on scripts.enabled")), r.out.c_str());
+        push(fleet::CommandAction::CheckNow, script.serial);
+        std::this_thread::sleep_for(std::chrono::milliseconds(1100));   // times are kept in seconds
+        api.report(telemetry(id, "Lab host", Json().set("disk.free_gb", 51)));
+        r = api.ctl({"doctor", id});
+        REQUIRE_MESSAGE(Text::contains(r.out, "report.commands"), r.out.c_str());
+
+        // what was sent is given back as it was signed, and that is on the record
+        const auto e = Json::parse(api.call("GET", "/admin/commands/" + script.id + "/envelope").body).value_or(Json());
+        std::string why;
+        REQUIRE_MESSAGE(fleet::SentCommand::read(e["envelope"].dump(), script.id, {key.publicKey}, &why), why);
+        REQUIRE(Text::contains(api.call("GET", "/admin/audit?after=0&limit=500").body, "envelope-read"));
+        UPDRAFT_COMPARE(api.call("GET", "/admin/commands/cmd-nope/envelope").status, 404);
+        UPDRAFT_COMPARE(api.call("GET", "/admin/commands/" + script.id + "/envelope", {}, "wrong").status, 401);
+    }
+
+    void onlyOperatorsReadASignedCommand()
+    {
+        using accounts::Access;
+        REQUIRE(accounts::EndpointTable::find("GET", "/admin/commands/cmd-1/envelope").endpoint->access == Access::Operator);
     }
 
     // ---- metrics --------------------------------------------------------------------------------------------------
@@ -633,6 +739,9 @@ UPDRAFT_CASE(TstFleetCare, complianceIsCountedByDay)
 UPDRAFT_CASE(TstFleetCare, theServerCountsByItself)
 UPDRAFT_CASE(TstFleetCare, aForgottenMachineLeavesNothingButItsReports)
 UPDRAFT_CASE(TstFleetCare, onlyAnAdminForgetsAndOnlyWhatIsOffline)
+UPDRAFT_CASE(TstFleetCare, initWritesAConfigWithEverythingOff)
+UPDRAFT_CASE(TstFleetCare, doctorSaysWhyAMachineDoesNotAnswer)
+UPDRAFT_CASE(TstFleetCare, onlyOperatorsReadASignedCommand)
 UPDRAFT_CASE(TstFleetCare, metricsHoldTotalsAndNothingAboutAMachine)
 UPDRAFT_CASE(TstFleetCare, theMetricsTokenIsItsOwn)
 UPDRAFT_CASE(TstFleetCare, metricsCountOnEachDatabase)
@@ -640,4 +749,5 @@ UPDRAFT_CASE(TstFleetCare, aSleepingMachineIsMatchedWithOneThatCanWakeIt)
 UPDRAFT_CASE(TstFleetCare, updraftctlWakesThroughAnotherMachine)
 UPDRAFT_CASE(TstFleetCare, aConditionListsOnlyMachinesItHoldsFor)
 UPDRAFT_CASE(TstFleetCare, theApiRepeatsTheConditionAndNamesTheMistake)
+UPDRAFT_CASE(TstFleetCare, updraftctlTakesPartOfAnIdOrALabel)
 UPDRAFT_CASE(TstFleetCare, updraftctlFindsAndPushesToWhatItFound)

@@ -1,5 +1,6 @@
 #pragma once
 #include "updraft/fleet_ui/Export.h"
+#include "updraft/packager_ui/KeyField.h"
 
 #include "updraft/bundle/BundleReader.h"
 #include <QDialog>
@@ -37,6 +38,7 @@ private:
     QByteArray m_sealed;
     QSettings *m_settings;
     QLineEdit *m_key, *m_target;
+    packager_ui::KeyField *m_keyField;
     std::optional<bundle::BundleReader::Bundle> opened();
     void showPictures();
     QPushButton *m_save, *m_show;

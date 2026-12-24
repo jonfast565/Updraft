@@ -94,7 +94,9 @@ still untested (see "Not verified" below).
 | `apps/updraft-fleet-server` | collects agents' job reports, snapshots and telemetry (SQLite); answers `updraftctl fleet status` and the fleet console API |
 | `libs/fleet_client` | async client for the fleet server's admin API on `io::HttpClient` (https, or http on localhost only; polls, caches, reports connection problems; std C++) |
 | `libs/accounts` | who may use the fleet server's admin API: accounts, roles and the endpoint table, sessions, limits, sign-in by password (Argon2id, TOTP) or through an OpenID Connect provider (std C++). It gives nobody power over a machine; see [docs/accounts.md](docs/accounts.md) |
-| `libs/secret_store` | keeps the console's and `updraftctl`'s session in the macOS Keychain, the Windows Credential Manager or the Linux Secret Service (std C++; only macOS has been compiled) |
+| `libs/keys` | the signing keys saved on a publisher's computer, by what they sign; the one place that finds a key: a file, `UPDRAFT_SIGNING_KEY` or a saved one (std C++) |
+| `libs/rotation` | replaces that key every 90 days, with two in use until the machines have switched (std C++) |
+| `libs/secret_store` | keeps the console's and `updraftctl`'s session and signing keys in the macOS Keychain, the Windows Credential Manager or the Linux Secret Service (std C++; only macOS has been compiled) |
 | `libs/fleet_ui` | the fleet console's Qt Widgets pages: Overview, Machines (filter, inspector, compliance findings), Settings; `QtFleetClient` gives them the client's signals and QJson |
 | `apps/updraft-fleet` | the fleet console (`--server URL`, then sign in) |; Software and Rollouts pages, and a Push wizard (what → who with a live count → review and sign) that signs commands locally with the publisher key
 | `tools/vscode-uds` | VS Code extension for `.uds`: generated highlighting, `lint --json` diagnostics |
@@ -144,6 +146,7 @@ CI (`.github/workflows/ci.yml`) uses `install-qt-action` for Qt and vcpkg for li
 
 ## Key rules
 - Signatures are detached Ed25519 over the **raw bytes** of `manifest.json` / `channels.json`; verify before parsing.
+- The key can be followed by another without touching the machines: [`keys.json`](docs/key-chain.md).
 - Policy `serial` is monotonic; the state DB refuses older serials and same-serial content changes.
 - Rollout bucket = first 4 bytes of SHA-256(`machine:product:version`) mod 100 — stable across runs and OSes.
 - Redirects are followed manually; the `Authorization` header never leaves the API origin (GitHub asset downloads redirect to object storage).
@@ -164,7 +167,9 @@ sandbox exactly (the test suite fails each op in turn and compares full director
 ```bash
 # publisher (once): a signing key; the public half goes into every agent's config
 updraftctl keygen --out ~/.updraft/signing
-# per release: sign a manifest and upload packages (+ manifest + .sig) to GitHub (token from $GITHUB_TOKEN)
+# optional: keep it in the Keychain, and leave out every --key below (docs/signing-keys.md)
+updraftctl key import ~/.updraft/signing.key
+# per release: sign a manifest and upload packages (+ manifest + .sig) to GitHub (token from $GITHUB_TOKEN, or saved once: updraftctl key github)
 updraftctl release create --repo acme/app --key ~/.updraft/signing.key dist/app-1.4.2-*.upkg
 # control plane: staged rollout, then recall (edits channels.json, bumps the serial, signs, pushes)
 updraftctl policy promote acme-app 1.4.2 --rollout 10 --repo acme/policy --key ~/.updraft/signing.key --push
@@ -186,6 +191,9 @@ updraftctl agent work | stop | pause-work | resume-work JOB-OR-COMMAND-ID   # wh
 # without GitHub: publish into a folder, copy it to any static host (or use it as a file:// mirror)
 updraftctl release create --to dir:/srv/updates --key ~/.updraft/signing.key dist/app-1.4.2-*.upkg
 updraftctl policy promote acme-app 1.4.2 --file /srv/updates/channels.json --key ~/.updraft/signing.key
+
+# a new machine's config, with everything optional off; its owner turns on what they want. Never written over one that is there
+updraftctl fleet init --policy-repo acme/policy --public-key KEY --product acme-app=acme/acme-app --server https://fleet.example.com -o agent.json
 
 # fleet: what the agents report, and a warning before widening a rollout that is failing
 updraft-fleet-server --port 8444 --data fleet.sqlite --report-token AGENTS --admin-token ADMIN [--tls cert.pem --tls-key key.pem]
@@ -295,7 +303,7 @@ platform, agent version, product, from/to version, channel, kind, automatic or n
 error *code* (`resolve`, `download`, `verify`, `preflight`, `install`, `health`, `cancelled`). No paths, user or host names,
 IP addresses or error messages. Unless `"report": {"state": false}`, the agent also sends a **snapshot** of the machine
 when it changes (and at least daily): per product what is installed, what is downloaded and waiting (`ready`, `ready_reason`,
-`install_at`), the install mode, whether a product was installed by a vendor's own installer (`delivery: "vendor"`, a flag the console shows on the Software page), and the admin's host-group labels. The server keeps the latest snapshot per machine and
+`install_at`), the install mode, whether a product was installed by a vendor's own installer (`delivery: "vendor"`, a flag the console shows on the Software page), and the admin's host-group labels. With it goes which signing keys the machine trusts (`trusted_keys`: fingerprints, the number of [key changes](docs/key-chain.md) it has followed, the serial of the last policy it accepted, and `refused` or `damaged` when something was wrong with them), so that the publisher knows when an old key can go. The server keeps the latest snapshot per machine and
 `fleet status` shows "downloaded: 2.0.0 ×412 (scheduled)" and "installs at: … ×412" per product. Reports wait in the state database while the server is unreachable (at most 100, oldest
 dropped first) and go out oldest first, 20 per request, at the next check; `status` shows `reportsQueued`. A `400`/`413`
 answer drops the batch (it would never succeed); any other failure keeps it. `updraft-fleet-server` stores them in
@@ -444,7 +452,8 @@ With `"scripts": {"encryption": "on"}` (default `"off"`; `"required"` refuses sc
 also takes scripts only it and the signer can read, reports its public keys, and seals the output to the signer:
 `fleet push --encrypt`. Other refusals are `sealed-off` and `sealed-key`. See [docs/encrypted-scripts.md](docs/encrypted-scripts.md).
 `GET /admin/commands/<id>/machines` gives each machine's result and checks; `GET /admin/commands/<id>/output?machine=&after=`
-pages the output.
+pages the output. `GET /admin/commands/<id>/envelope` gives the signed command back as it was sent (operators only; recorded as `envelope-read`), so
+the console can check its signature and push it again.
 
 **Downloads (`fetch`).** A signed command can name a file to download (an ISO, a disk image): its file name, an
 https address (or plain http to the machine itself), its SHA-256 and its size, up to 64 GiB. An agent takes one only with
@@ -576,14 +585,15 @@ id, so its log also shows under that command. `GET /admin/machines/<id>/installs
 `GET /admin/machines/<id>/installs/<log>/output?after=` pages one.
 
 **Fleet console and CLI.** `updraft-fleet` (Qt Widgets) shows Overview, Machines, Software, Rollouts and Compliance, edits
-compliance rules in a form, and pushes commands through a three-step wizard (what, who with a live count, review and sign with
-your key file). A [script editor](docs/fleet-console.md#script-editor) writes, signs and runs a script in one step, and
+compliance rules in a form, and pushes commands through a three-step wizard (what, who with a live count, review and
+sign). The signing key can be [kept on your computer](docs/signing-keys.md), so it is chosen once, and [replaced every 90 days](docs/signing-keys.md#a-new-key-every-90-days). A [script editor](docs/fleet-console.md#script-editor) writes, signs and runs a script in one step, and
 [results](docs/fleet-console.md#results) puts what a push came to on every machine together. The same operations exist for scripts:
 
 ```
 updraftctl fleet machines   --server URL --token ADMIN [--json | --csv]
 updraftctl fleet machines   ... --where 'disk.free < 10 GB'            # those a condition holds for; fleet push takes --where too
 updraftctl fleet except --server URL --token ADMIN --rule ID --machine ID --until 2027-03-01 --reason "New disk ordered"   # may fail it until then
+updraftctl fleet doctor MACHINE --server URL --token ADMIN                   # why a machine does not answer, and which setting its owner would change
 updraftctl fleet forget ID --server URL                                      # a machine that is gone for good; needs an admin's sign-in
 updraftctl fleet wake ID --server URL --token ADMIN --key FILE               # through a machine that is awake there (docs/wake.md)
 updraftctl fleet tag --server URL --token ADMIN --machine ID --add lab      # tags and notes live on the server; push --tag lab names the machines
@@ -615,6 +625,10 @@ updraftctl fleet results  --server URL --token ADMIN COMMAND... [--wait] [--grou
 updraftctl fleet output   --server URL --token ADMIN (--command ID | --log ID) --machine M [--follow]   # exit 1 unless it passed
 updraftctl fleet installs --server URL --token ADMIN --machine M [--json]
 ```
+
+`--server` may be left out: `$UPDRAFT_FLEET_SERVER` is used, else the server `fleet login` last signed in to (its address only, in
+`updraft-fleet/profile.json` in your data folder; `$UPDRAFT_FLEET_PROFILE` names another file). Which one is said on stderr. `--machine`
+takes a whole id, at least its first 6 characters, or an exact label; one that could be several machines is refused.
 
 `push` picks a script's language from its first line or extension and says which. `push` targets exactly one of `--all`, `--group G` (repeatable) or `--machine ID` (repeatable); `--dry-run` prints the signed
 command without sending it. The Rollouts page flags a command when failures reach 20% of the machines that answered (at least 3). See [docs/fleet-console.md](docs/fleet-console.md).
@@ -691,7 +705,7 @@ and, with `--deploy-tool macdeployqt`, the Qt frameworks. Unlike the single-file
 runs on the finished bundle, and the test checks `codesign --verify --deep --strict` after an ad-hoc signature.
 `updraftctl dmg` wraps the app with an `/Applications` link (`hdiutil`, UDZO). `updraftctl pkg` makes an Installer
 package for MDM (`--agent-config FILE` also drops a fleet enrolment config in `/Library/Application Support/Updraft/agent.json`
-if none exists): `pkgbuild` puts the app in `/Library/Application Support/Updraft/Setup/` and a `postinstall` runs it
+if none exists; a file agents would refuse is refused here, as in the `.deb` and `.rpm`): `pkgbuild` puts the app in `/Library/Application Support/Updraft/Setup/` and a `postinstall` runs it
 silently (`--set`/`--sections` become its answers), then `productbuild [--sign IDENTITY]`. Notarization is up to you
 (`xcrun notarytool submit … --wait`, then `xcrun stapler staple`); updraftctl never handles Apple credentials.
 
@@ -785,7 +799,7 @@ Two flags, both off by default:
 ## Not verified / not done (be skeptical of these)
 - **Second signatures** are tested end to end on macOS with throwaway keys (`tst_command_keys`, `tst_cosign`,
   `tst_fuzz_cosign`, `tst_cosign_ui`) on SQLite. On PostgreSQL 17 pushing, approving, declining and reporting were tried once
-  by hand. The suites also pass on Windows and Linux. Keys are files; there is no Keychain or hardware key support.
+  by hand. The suites also pass on Windows and Linux. There is no hardware key support.
 - **Pausing a script on Windows** (a job object, then `NtSuspendProcess` on each of its processes) and stopping its whole
   process tree are covered by the suites on Windows 11 arm64. `vmrun suspend` and UTM's `suspend … with saving` are
   checked as argument lists against fake tools only; neither has been run against a real VM. A pause is not saved: if the

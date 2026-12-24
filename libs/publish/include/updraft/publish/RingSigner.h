@@ -53,6 +53,8 @@ public:
     static RingProposal propose(const rollout::Plan &p, const rollout::Observation &o, const rollout::Inventory &inv, const std::optional<PolicyFile> &policy);
     static RingResult sign(const rollout::Plan &p, const rollout::Observation &o, const rollout::Inventory &inv, const std::optional<PolicyFile> &policy,
                            const Request &r);
+    // Whether `policy` carries the newest signed ring of a version plan, so somebody built on it.
+    static bool carries(const PolicyFile &policy, const rollout::Plan &p);
     // The lasting way back for a version: its recall, as `updraftctl policy recall` makes it, and in the same edit the
     // plan's host-group pins come out. Agents don't move a machine whose own pin names a recalled version.
     static std::optional<PolicyFile> recall(const PolicyFile &current, const rollout::Plan &p, std::string_view secretKey, std::string *why,

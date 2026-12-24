@@ -1,4 +1,5 @@
 #include "Login.h"
+#include "FleetProfile.h"
 
 #include "updraft/base/CommandLine.h"
 #include "updraft/base/Process.h"
@@ -22,6 +23,7 @@ namespace {
 const char *const kUsage = "usage: updraftctl fleet login --server URL [--user NAME | --sso]\n"
                            "       updraftctl fleet logout --server URL\n"
                            "       updraftctl fleet whoami --server URL [--json]\n"
+                           "Without --server: $UPDRAFT_FLEET_SERVER, or the server you signed in to last.\n"
                            "The password and code are asked for, or read from standard input, one per line.\n";
 }
 
@@ -75,7 +77,7 @@ int LoginCommand::run(const std::vector<std::string> &args)
 {
     using updraft::base::SecretPrompt;
     const auto store = updraft::secret_store::SecretStore::system();
-    return run(args, {*store, SecretPrompt::read, SecretPrompt::readNew, browse, std::cout, std::cerr});
+    return run(args, {*store, SecretPrompt::read, SecretPrompt::readNew, browse, std::cout, std::cerr, FleetProfile::file()});
 }
 
 int LoginCommand::run(const std::vector<std::string> &args, const World &world)
@@ -89,6 +91,7 @@ int LoginCommand::run(const std::vector<std::string> &args, const World &world)
     std::string why;
     if (!p.parse(args, &why)) { world.err << "error: " << why << "\n" << kUsage; return 2; }
     if (p.helpRequested()) { world.out << kUsage; return 0; }
+    FleetProfile::fill(&p);
     const std::string verb = p.positional()[0];
     if (!p.isSet("server") || !owns(verb) || (p.isSet("sso") && p.isSet("user"))) { world.err << kUsage; return 2; }
     Client c(world, p.value("server"));
@@ -152,6 +155,7 @@ int LoginCommand::keep(Client &c, const Session &session)
         c.call("DELETE", "/admin/session", session.token, Json::Object(), &ignored);   // nobody could use it again
         return c.fail("the session could not be kept in " + c.world.store.describe());
     }
+    FleetProfile::remember(c.world.profile, c.server);
     c.world.out << "signed in as " << ServerText::line(session.label()) << ", " << ServerText::line(session.role) << "; kept in " << c.world.store.describe() << "\n";
     if (session.owes == "two-factor") c.world.err << "note: your role needs a second factor. Sign in with the console once to set it up; until then the server refuses everything else.\n";
     return 0;
@@ -164,6 +168,7 @@ int LoginCommand::logout(Client &c)
     Json answer;
     const int status = c.call("DELETE", "/admin/session", *token, Json::Object(), &answer);
     SavedSession::forget(c.world.store, c.server);
+    FleetProfile::forget(c.world.profile, c.server);
     if (status == 0) return c.fail("forgotten here, but the server could not be reached: the session there ends when it runs out");
     c.world.out << "signed out\n";
     const std::string url = answer["sign_out_url"].asString();

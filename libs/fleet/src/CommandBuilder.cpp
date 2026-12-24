@@ -2,6 +2,7 @@
 
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Text.h"
+#include "updraft/base/Time.h"
 #include "updraft/base/Version.h"
 
 #include <algorithm>
@@ -210,6 +211,31 @@ BuiltCommand CommandBuilder::finish(Command c, const CommandTarget &target, base
     std::string why;
     if (!CommandCodec::decode(wire, &why)) return refuse(why);
     return {c, {}};
+}
+
+// Left out: grants and macros (made for one session), a wake or a job control (made for one moment), and a network boot, which
+// would install its machines over again. A collected file is sealed to whoever signed the first time.
+bool CommandBuilder::repeatable(CommandAction a)
+{
+    using A = CommandAction;
+    static const std::vector<A> fine{A::Install, A::Rollback, A::CheckNow, A::Pause, A::Resume, A::RunScript, A::Fetch, A::Packages, A::Vm, A::Restart};
+    return std::find(fine.begin(), fine.end(), a) != fine.end();
+}
+
+BuiltCommand CommandBuilder::again(const Command &sent, const CommandTarget &target, base::TimePoint now, std::int64_t lastSerial)
+{
+    using namespace std::chrono;
+    if (!repeatable(sent.action)) return refuse("That can't be sent again. Start it anew.");
+    if (!sent.sealedScript.empty()) return refuse("The script was encrypted for its machines. Send it again from the script editor.");
+    if (std::any_of(sent.vms.vms.begin(), sent.vms.vms.end(), [](const VmEntry &e) { return Vms::needsConfirmation(e.op); }))
+        return refuse("It loses something that can't be brought back. Start it anew.");
+    if (sent.action == CommandAction::Packages && !sent.packages.until.empty() && sent.packages.until <= base::Time::toIso(now).substr(0, 10))
+        return refuse("The day that hold was to end has passed. Choose a new one.");
+    Command c = sent;
+    c.machines.clear();
+    c.hostGroups.clear();
+    const auto valid = duration_cast<minutes>(sent.expires - sent.issued).count();   // half a minute more than was asked for
+    return finish(std::move(c), target, now, lastSerial, int(std::clamp<std::int64_t>(valid, 1, 30 * 24 * 60)));
 }
 
 BuiltCommand CommandBuilder::cosigned(BuiltCommand built)

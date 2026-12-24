@@ -93,10 +93,15 @@ std::vector<Signer> namedKeys(const CommandEnvelope &env, const CommandKeys &key
 VerifiedCommand authorize(const Command &c, const CommandKeys &keys, const SignatureCheck &sigs)
 {
     std::vector<const CommandKey *> able;
-    std::copy_if(sigs.valid.begin(), sigs.valid.end(), std::back_inserter(able), [&](const CommandKey *k) { return k->allows(c.action); });
+    bool notAllowed = false;
+    for (const CommandKey *k : sigs.valid) {
+        if (!k->allows(c.action)) { notAllowed = true; continue; }
+        // an old key and the one after it are one person's: together they are one signature
+        if (std::none_of(able.begin(), able.end(), [&](const CommandKey *o) { return o->who() == k->who(); })) able.push_back(k);
+    }
     const std::size_t need = c.cosign ? 2 : 1;
     const std::string action = CommandCodec::actionName(c.action);
-    if (able.size() < need && able.size() < sigs.valid.size()) return refuse("a key that signed it may not sign " + action, "key-not-allowed");
+    if (able.size() < need && notAllowed) return refuse("a key that signed it may not sign " + action, "key-not-allowed");
     if (able.size() < need) return sigs.shortfall();
     if (!c.cosign && keys.needsCosign(c.action)) return refuse(action + " needs a second signature from another key", "cosign-missing");
     VerifiedCommand v;
@@ -193,6 +198,22 @@ VerifiedCommand CommandVerifier::verify(std::string_view envelope, const Command
     v.refusedId = cmd->id;
     v.refusedKeys = namedKeys(*env, keys, sigs);
     return v;
+}
+
+std::optional<Command> SentCommand::read(std::string_view envelope, std::string_view id, const std::vector<std::string> &keys, std::string *why)
+{
+    const auto refuse = [why](const char *text) { *why = text; return std::nullopt; };
+    const auto e = CommandEnvelope::parse(envelope);
+    if (!e) return refuse("The server's answer makes no sense.");
+    const bool vouched = std::any_of(e->signatures.begin(), e->signatures.end(), [&](const CommandSignature &s) {
+        return std::any_of(keys.begin(), keys.end(), [&](const std::string &k) { return Crypto::verify(e->payload, s.signature, k); });
+    });
+    if (!vouched) return refuse("It isn't signed with a key this computer knows.");
+    std::string error;
+    auto c = CommandCodec::decode(e->payload, &error);
+    if (!c) { *why = error; return std::nullopt; }
+    if (c->id != id) return refuse("The server gave back a different command.");
+    return c;
 }
 
 } // namespace updraft::fleet

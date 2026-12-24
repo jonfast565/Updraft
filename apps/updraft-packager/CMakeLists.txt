@@ -8,4 +8,5 @@ endif()
 if(WIN32)
   set_target_properties(updraft-packager PROPERTIES WIN32_EXECUTABLE ON)
 endif()
+updraft_codesign(updraft-packager)
 install(TARGETS updraft-packager RUNTIME DESTINATION bin BUNDLE DESTINATION . COMPONENT console)   # for whoever publishes, not for the machines

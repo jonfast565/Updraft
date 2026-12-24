@@ -1,4 +1,5 @@
 #pragma once
+#include "updraft/keys/SigningKey.h"
 #include "updraft/fleet_ui/PushPlanner.h"
 #include "updraft/fleet_ui/QtFleetClient.h"
 #include "updraft/fleet_ui/SessionWindow.h"
@@ -38,9 +39,13 @@ public:
     Offer offer(const PushTarget &target);
     void acceptKeys(const PushTarget &target);    // a person says the changed keys are right
     // The command with its script sealed to the machines it means now and to the signing key.
-    BuiltCommand seal(const fleet::Command &command, const QString &keyFile);
+    BuiltCommand seal(const fleet::Command &command, const keys::KeyRef &which);
     QString sent(const QString &command);         // remembers the machines' keys; why not, or ""
-    QString openWith(const QString &keyFile);     // from now on output for this key opens; why not, or ""
+    QString openWith(const keys::KeyRef &which);  // from now on output for this key opens; why not, or ""
+    bool openWithSaved(QString *why);             // the same with every key saved here, the retired ones too; false when none is
+
+    void savedKeysChanged() { m_triedSaved = false; }
+    std::size_t keys() const { return m_reader.keys(); }
 
     static QString noteText(const QString &sealed);                              // of an answer's "sealed"; "" for none
     static void show(const QString &sealed, QLabel *note, QPushButton *open);    // colours a warning, and offers the key
@@ -48,6 +53,7 @@ public:
 private:
     sealed_script::Recipients recipients(const PushTarget &target, QString *why);
     void addKey(const std::string &signingKey);
+    base::Json read(const std::string &path, base::Json answer);
 
     QPointer<QtFleetClient> m_client;
     QSettings m_settings;
@@ -55,7 +61,7 @@ private:
     sealed_script::KnownMachines m_known;
     sealed_script::PageReader m_reader;
     QHash<QString, std::map<std::string, std::string>> m_sending;   // command -> the keys it was sealed to
-    bool m_cosign = false;
+    bool m_cosign = false, m_triedSaved = false;
 };
 
 // "Encrypt" in the dialogs that send a script. Ticked when it can be; when it could be before and now can't, it stays

@@ -4,6 +4,7 @@
 #include "updraft/lite/Files.h"
 #include "updraft/lite/MacBinary.h"
 
+#include "KeyLine.h"
 #include "LiteFixture.h"
 
 using namespace updraft;
@@ -40,6 +41,52 @@ class TstLite {
     static std::string refusedAs(const UpdateFolder &u) { FakeMachine m; return refusedAs(m, u, u.settings()); }
 
 public:
+    // The publisher signs with another key; the folder's keys.json says that it is the next one.
+    void followsThePublishersKeys()
+    {
+        UpdateFolder u;
+        FakeMachine m;
+        u.policy(1);
+        u.release("1.0.0");
+        std::string id;
+        { Session s(m, u); REQUIRE(s.install()); id = s.engine.machineId(); }
+
+        test::KeyLine line(3);
+        line.keys[0] = u.keys();
+        line.chain = KeyChain(line.pub(0));
+        u.signWith(line.secret(1));
+        u.policy(2, UpdateFolder::channel("2.0.0"));
+        u.release("2.0.0");
+        { Session s(m, u); REQUIRE(!s.check()); }
+        line.add(0, 1);
+        line.retire(1, 0);
+        UpdateFolder::put(u.root() + "/keys.json", line.file());
+        { Session s(m, u); REQUIRE_MESSAGE(s.install(), s.why); UPDRAFT_COMPARE(s.status().installed, std::string("2.0.0")); UPDRAFT_COMPARE(s.engine.machineId(), id); }
+
+        {   // retired by a file that came with a policy still signed by it
+            UpdateFolder late;
+            FakeMachine other;
+            test::KeyLine l(2);
+            l.keys[0] = late.keys();
+            l.chain = KeyChain(l.pub(0));
+            l.add(0, 1);
+            l.retire(1, 0);
+            late.policy(1);
+            UpdateFolder::put(late.root() + "/keys.json", l.file());
+            Session s(other, late);
+            REQUIRE(!s.check());
+        }
+        base::Fs::remove(u.root() + "/keys.json");   // it is remembered
+        u.signWith(line.secret(0));
+        u.policy(3);
+        { Session s(m, u); REQUIRE(!s.check()); }
+        UpdateFolder::put(u.root() + "/keys.json", "nonsense");
+        { Session s(m, u); REQUIRE((!s.check() && contains(s.why, "keys.json"))); }
+        u.signWith(line.secret(1));
+        u.policy(3, UpdateFolder::channel("2.0.0"));
+        { Session s(m, u); REQUIRE_MESSAGE(s.check(), s.why); }
+    }
+
     void installsOnceAndRemembers()
     {
         UpdateFolder u;
@@ -721,6 +768,7 @@ public:
     }
 };
 
+UPDRAFT_CASE(TstLite, followsThePublishersKeys)
 UPDRAFT_CASE(TstLite, installsOnceAndRemembers)
 UPDRAFT_CASE(TstLite, anyOtherExitCodeIsAFailure)
 UPDRAFT_CASE(TstLite, anUnknownEndIsNeverInstalled)

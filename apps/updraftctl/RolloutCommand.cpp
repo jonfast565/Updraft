@@ -1,6 +1,7 @@
 #include "RolloutCommand.h"
 #include "Cosign.h"
 #include "Fleet.h"
+#include "FleetProfile.h"
 #include "PackagesOption.h"
 #include "ScriptOption.h"
 
@@ -12,7 +13,7 @@
 #include "updraft/fleet/CommandSigner.h"
 #include "updraft/publish/PlanStore.h"
 #include "updraft/publish/RingSigner.h"
-#include "updraft/publish/SigningKey.h"
+#include "updraft/keys/SigningKey.h"
 
 #include <iostream>
 #include <map>
@@ -116,7 +117,7 @@ public:
         auto p = plan(&why);
         if (!p) return fail(why);
         if (!p->version) return fail("a command can't be recalled");
-        const auto key = publish::SigningKey::load(m_p.value("key"));
+        const auto key = keys::SigningKey::find(m_p.value("key"), keys::Role::Releases);
         if (!key.ok()) return usage(key.error);
         const auto policy = publish::PolicyFile::read(p->version->policyFile, &why);
         std::vector<std::string> warnings;
@@ -196,7 +197,7 @@ private:
         if (!why.empty()) return usage(why);
         if (!m_store.save(p, &why)) return usage(why);
         std::cout << what << " " << p->id << "  " << p->name << "\n";
-        if (m_token.empty()) return kOk;
+        if (FleetCommand::tokenFor(p->server, m_token).empty()) { std::cerr << "note: not signed in, so the fleet was not checked (updraftctl fleet login)\n"; return kOk; }
         if (!observe(*p, &why)) { std::cerr << "warning: could not check the fleet: " << why << "\n"; return kOk; }
         for (int i = 0; i < int(p->rings.size()); ++i)
             std::cout << "  " << padded(p->ringName(i), 28) << "  adds " << rollout::Members::reachOf(*p, i, m_inventory).text() << " machine(s)\n";
@@ -227,7 +228,7 @@ private:
 
     int signRing(const Plan &p, const std::optional<publish::PolicyFile> &policy)
     {
-        const auto key = publish::SigningKey::load(m_p.value("key"));
+        const auto key = keys::SigningKey::find(m_p.value("key"), p.version ? keys::Role::Releases : keys::Role::Commands);
         if (!key.ok()) return usage(key.error);
         std::string why;
         const auto commands = p.command ? FleetCommand::call(p.server, FleetCommand::tokenFor(p.server, m_token), "GET", "/admin/commands", {}, &why) : std::optional<Json>(Json());
@@ -320,8 +321,8 @@ const char *const kUsageText =
     "                                 | --release-update KB ... | --release-updates | --refresh)\n"
     "       updraftctl fleet rollout edit ID ...             (the same options; only before the first ring is signed)\n"
     "       updraftctl fleet rollout list\n"
-    "       updraftctl fleet rollout show ID --token T [--json]                  (exit 3 when halted)\n"
-    "       updraftctl fleet rollout advance ID --token T --key FILE [--override REASON] [--dry-run]\n"
+    "       updraftctl fleet rollout show ID [--token T] [--json]                (exit 3 when halted)\n"
+    "       updraftctl fleet rollout advance ID [--token T] --key FILE [--override REASON] [--dry-run]\n"
     "       updraftctl fleet rollout recall ID --key FILE                        (signs the version's recall into the policy file)\n"
     "       updraftctl fleet rollout delete ID\n"
     "A RING is 5%, everyone or group:lab+qa, then ,soak=4h ,max-failures=10% ,min-results=3 (these are the defaults).\n"
@@ -331,7 +332,7 @@ CommandLine options()
 {
     CommandLine p("updraftctl fleet rollout", "Staged rollouts: rings that advance only when you sign them");
     p.add({"server", "url", "create: the fleet server this rollout is judged by", ""})
-        .add({"token", "token", "Admin token (or UPDRAFT_FLEET_TOKEN)", ""})
+        .add({"token", "token", "Admin token (or UPDRAFT_FLEET_TOKEN; without one, your sign-in from fleet login)", ""})
         .add({"dir", "folder", "Where the plans are (default: the console's folder)", ""})
         .add({"name", "text", "What to call the rollout", ""})
         .add({"product", "name", "Product to roll out through the signed policy", ""})
@@ -345,7 +346,7 @@ CommandLine options()
         .add({"check", "name:kind:value", "exit-code, output-contains, file-exists or program (repeatable)", "", {}, true})
         .add({"valid-for", "minutes", "How long each ring's command stays valid (default 1440)", ""})
         .add({"ring", "ring", "A ring, in order (repeatable; default 5%, 25%, everyone)", "", {}, true})
-        .add({"key", "file", "advance, recall: Ed25519 secret key file (or UPDRAFT_SIGNING_KEY)", ""})
+        .add({"key", "file", "advance, recall: Ed25519 secret key file (or UPDRAFT_SIGNING_KEY, or the saved one: updraftctl key)", ""})
         .add({"keys", "file", "advance: the operators' public keys, so nothing is signed that machines would refuse (or UPDRAFT_COMMAND_KEYS)", ""})
         .add({"override", "reason", "advance: go on although the plan says no; the reason is recorded", ""})
         .add({"dry-run", "", "advance: say what would be signed, and stop", ""})
@@ -368,6 +369,7 @@ int RolloutCommand::run(const std::vector<std::string> &args)
                                                        {"show", &RolloutVerbs::show}, {"advance", &RolloutVerbs::advance}, {"recall", &RolloutVerbs::recall}, {"delete", &RolloutVerbs::remove}};
     const auto verb = kVerbs.find(p.positional()[0]);
     if (verb == kVerbs.end()) { std::cerr << kUsageText; return kUsage; }
+    if (verb->first == "create") FleetProfile::fill(&p);   // the others ask the plan's own server
     RolloutVerbs verbs(p);
     return (verbs.*verb->second)();
 }

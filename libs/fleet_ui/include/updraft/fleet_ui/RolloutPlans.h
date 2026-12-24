@@ -1,4 +1,6 @@
 #pragma once
+#include "updraft/keys/SigningKey.h"
+#include "updraft/fleet_ui/Publishing.h"
 #include "updraft/fleet_ui/QtFleetClient.h"
 #include "updraft/fleet_ui/RolloutPlansPanel.h"
 #include "updraft/fleet/CommandKeys.h"
@@ -21,6 +23,8 @@ class UPDRAFT_FLEET_UI_EXPORT RolloutPlans : public QObject {
 public:
     RolloutPlans(QtFleetClient *client, const QString &dir, QObject *parent = nullptr);
     RolloutPlansPanel *panel() const { return m_panel; }   // the caller puts it into a page
+    void setPublishing(Publishing *publishing);   // signed policies go there; without one a person copies them
+    void askCreateFor(const QString &product, const QString &version);   // a new rollout of what was just released
     void setKeys(const fleet::CommandKeys &keys) { m_keys = keys; }   // the operators' keys file
     const publish::PlanStore &store() const { return m_store; }
     const RolloutView *view(const QString &id) const;
@@ -31,9 +35,10 @@ public:
     bool askCreateFrom(const rollout::Plan &draft);            // the dialog, with this change filled in; true when saved
 
     // What the person was shown when they decided; signing is refused when it no longer holds.
-    struct Decision { QString keyFile, reason; std::string phase; std::vector<int> failures; };
+    struct Decision { keys::KeyRef key; QString reason; std::string phase; std::vector<int> failures; };
     void signRing(const QString &id, const Decision &d);
-    void recall(const QString &id, const QString &keyFile);
+    void recall(const QString &id, const keys::KeyRef &which);
+    rollout::Plan fresh() const;   // a new plan with the policy file, channel and rings of this server's newest version rollout
     static notify::Notification haltNotice(const rollout::Plan &p, const rollout::Verdict &v);
     static notify::Notification readyNotice(const rollout::Plan &p, const rollout::Verdict &v);
 
@@ -45,6 +50,15 @@ signals:
 private:
     using Seen = std::function<void(const rollout::Observation &o, const rollout::Inventory &inv)>;
     void askCreate();
+    void withCurrentPolicy(std::function<void()> then);    // the working copy brought up to date first
+    bool publishes(const rollout::Plan &p) const { return m_publishing && m_publishing->on() && p.version; }
+    void look(const rollout::Plan &plan, const Decision &d);
+    // Puts the plan's signed policy where machines look; `signedText` is what was done before that.
+    void publish(const QString &id, const publish::PolicyFile &policy, const std::string &publicKey, const QString &signedText);
+    void publishAgain(const QString &id);
+    QString overtaken(const QString &id, const publish::PolicyFile &ours, const publish::PolicyFile &theirs);   // what to tell the person
+    std::string signerOf(const publish::PolicyFile &policy) const;
+    void recallNow(const QString &id, const keys::KeyRef &which);
     void askEdit(const QString &id);
     void askDelete(const QString &id);
     void askSign(const QString &id);
@@ -70,6 +84,8 @@ private:
     QHash<QString, Known> m_known;    // plans judged in this session, as they were then
     QSet<QString> m_signing;          // not polled while their commands are on the way
     fleet::CommandKeys m_keys;
+    Publishing *m_publishing = nullptr;
+    std::string m_publicKey;          // of the key that signed last: what is published is checked with it
 };
 
 } // namespace updraft::fleet_ui

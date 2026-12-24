@@ -363,8 +363,57 @@ public:
         REQUIRE(CommandCodec::decode(CommandCodec::encode(*b.command))->cosign);
         REQUIRE(!CommandBuilder::cosigned(CommandBuilder::build(CommandAction::Install, "", "", everyone, false, base::Time::now(), 0)).command);
     }
+
+    // Alex has a second key: the same rights, and still one person.
+    void aKeyThatFollowedAnother()
+    {
+        const People p;
+        const Operator next("", {});
+        const auto now = [&](std::vector<std::string> valid) {
+            return p.keys.followed([&, valid](const std::string &key) -> std::optional<CommandKeys::Line> {
+                if (key != p.alex.pair.publicKey) return std::nullopt;
+                return CommandKeys::Line{key, {key, next.pair.publicKey}, valid};
+            });
+        };
+        const std::string a = p.alex.pair.publicKey, b = next.pair.publicKey;
+        const CommandKeys both = now({a, b}), after = now({b});
+        UPDRAFT_COMPARE(both.signer(next.fingerprint()).label, std::string("Alex from IT"));
+        REQUIRE((both.find(next.fingerprint())->allows(CommandAction::Job) && !both.find(next.fingerprint())->allows(CommandAction::CheckNow)));
+        REQUIRE((!after.find(p.alex.fingerprint()) && after.find(next.fingerprint())));
+
+        const auto code = [&](const CommandKeys &keys, const std::vector<const Operator *> &by) {
+            const auto v = CommandVerifier::verify(Operators::envelope(Operators::script(5, kMe, "echo\n", "sh"), by), keys, p.ctx);
+            return v.command ? std::string("accepted") : v.code.empty() ? v.error : v.code;
+        };
+        REQUIRE(code(both, {&p.alex, &next}) != "accepted");   // one person can't be two
+        UPDRAFT_COMPARE(code(both, {&next, &p.sam}), std::string("accepted"));
+        UPDRAFT_COMPARE(code(both, {&p.alex, &p.sam}), std::string("accepted"));
+        UPDRAFT_COMPARE(code(after, {&next, &p.sam}), std::string("accepted"));
+        REQUIRE(code(after, {&p.alex, &p.sam}) != "accepted");
+
+        // for a program that knows nothing of this: one entry each, the one that signed, and a list it takes
+        const CommandKeys sent = both.onePerHolder({{next.fingerprint(), "Alex from IT"}});
+        REQUIRE((sent.keys().size() == 4 && sent.find(next.fingerprint()) && !sent.find(p.alex.fingerprint())));
+        std::string why;
+        REQUIRE_MESSAGE(CommandKeys::read(sent.toJson(), &why), why);
+    }
+
+    // The owner listed both keys of one line, each with its own rights.
+    void aLineTheOwnerListedTwice()
+    {
+        const Operator first("Alex", {"run-script", "install"}), second("Alex, new key", {"install"}), sam("Sam", {"run-script"});
+        const CommandKeys keys = Operators::keys({&first, &second, &sam}, {"run-script"}).followed([&](const std::string &key) -> std::optional<CommandKeys::Line> {
+            if (key == sam.pair.publicKey) return std::nullopt;
+            return CommandKeys::Line{first.pair.publicKey, {first.pair.publicKey, second.pair.publicKey}, {first.pair.publicKey, second.pair.publicKey}};
+        });
+        UPDRAFT_COMPARE(keys.keys().size(), std::size_t(3));
+        REQUIRE(!keys.find(second.fingerprint())->allows(CommandAction::RunScript));
+        UPDRAFT_COMPARE(keys.find(first.fingerprint())->who(), keys.find(second.fingerprint())->who());
+    }
 };
 
+UPDRAFT_CASE(TstCommandKeys, aKeyThatFollowedAnother)
+UPDRAFT_CASE(TstCommandKeys, aLineTheOwnerListedTwice)
 UPDRAFT_CASE(TstCommandKeys, aGoodListIsRead)
 UPDRAFT_CASE(TstCommandKeys, aBadListIsRefusedAsAWhole)
 UPDRAFT_CASE(TstCommandKeys, labelsMustBeWhatTheyLookLike)

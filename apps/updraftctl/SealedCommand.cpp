@@ -2,7 +2,7 @@
 
 #include "updraft/base/Text.h"
 #include "updraft/fleet/DesktopGrant.h"
-#include "updraft/publish/SigningKey.h"
+#include "updraft/keys/SigningKey.h"
 
 #include <cstdlib>
 #include <iostream>
@@ -42,7 +42,7 @@ bool SealedCommand::remember(std::string *why) { return m_known.remember(m_to.id
 
 std::string SealedCommand::next(const std::string &server, const std::string &id) const
 {
-    return "read it with your key: updraftctl fleet results --server " + base::Text::shellQuote(server) + " --key FILE " + id;
+    return "read it with your key: updraftctl fleet results --server " + base::Text::shellQuote(server) + (keys::SigningKey::available({}) ? " " : " --key FILE ") + id;
 }
 
 std::shared_ptr<PageReader> SealedCommand::reader(const base::CommandLine &p, std::string *why)
@@ -50,11 +50,12 @@ std::shared_ptr<PageReader> SealedCommand::reader(const base::CommandLine &p, st
     const auto known = std::make_shared<KnownMachines>(keysFile());
     if (!known->load(why)) return nullptr;
     auto reader = std::make_shared<PageReader>([known](const std::string &machine) { return known->identity(machine); });
-    const char *env = std::getenv("UPDRAFT_SIGNING_KEY");
-    if (!p.isSet("key") && !(env && *env)) return reader;   // without one it says so when something is encrypted
-    const auto key = publish::SigningKey::load(p.value("key"));
-    if (!key.ok()) { *why = key.error; return nullptr; }
-    reader->addKey(key.key);
+    if (!keys::SigningKey::available(p.value("key"))) return reader;   // without one it says so when something is encrypted
+    std::string problem;
+    const auto opening = keys::SigningKey::opening(p.value("key"), &problem);
+    if (opening.empty() && p.isSet("key")) { *why = problem; return nullptr; }
+    if (!problem.empty()) std::cerr << "note: " << problem << "\n";   // a saved key that is not to be had: only encrypted output needs it
+    for (const std::string &key : opening) reader->addKey(key);
     return reader;
 }
 

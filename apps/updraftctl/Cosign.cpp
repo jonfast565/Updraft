@@ -2,7 +2,7 @@
 
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Text.h"
-#include "updraft/publish/SigningKey.h"
+#include "updraft/keys/SigningKey.h"
 
 #include <algorithm>
 #include <cstdlib>
@@ -116,7 +116,7 @@ int Cosign::cosign() const
         std::cerr << "error: " << (why.empty() ? "cosign needs --keys FILE (or UPDRAFT_COMMAND_KEYS): the operators' public keys, to check who signed first" : why) << "\n";
         return kUsage;
     }
-    const auto key = updraft::publish::SigningKey::load(m_opt.keyFile);
+    const auto key = updraft::keys::SigningKey::find(m_opt.keyFile, updraft::keys::Role::Commands);
     if (!key.ok()) { std::cerr << "error: " << key.error << "\n"; return kUsage; }
     const auto list = waiting(&why);
     if (!list) return fail(why);

@@ -19,21 +19,25 @@ public:
 
     // Runs `work` on another thread, then what it returned here, unless it was cancelled meanwhile. False while one is running.
     bool start(std::function<std::function<void()>()> work);
-    void cancel() { m_cancelled = true; }
+    void cancel() { State was = State::Free; m_state.compare_exchange_strong(was, State::Cancelled); }
     bool running() const { return m_running; }
     // For `work` to use, from its thread.
-    bool cancelled() const { return m_cancelled; }
+    bool cancelled() const { return m_state == State::Cancelled; }
+    // From here on it can't be taken back, so cancel() does nothing. False when it was cancelled before.
+    bool commit();
     void say(const QString &step);
 
 signals:
     void step(const QString &what);
+    void committed();
     void finished();
 
 private:
     void done(const std::function<void()> &then);
 
     std::thread m_thread;
-    std::atomic<bool> m_cancelled{false};
+    enum class State { Free, Cancelled, Committed };
+    std::atomic<State> m_state{State::Free};
     bool m_running = false;
 };
 

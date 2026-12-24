@@ -11,17 +11,17 @@
 namespace updraft::fleet_ui {
 
 // Runs what the script editor asks for: confirm once, build the command, hand it to the console's one way of signing and
-// sending, and follow it. The key file is named here and read only there.
+// sending, and follow it. Which key is named here; it is read only there.
 class UPDRAFT_FLEET_UI_EXPORT ScriptDesk : public QObject {
     Q_OBJECT
 public:
     // What the desk uses of the console. `send` signs and sends every command, so a rule about signatures added there
     // (a second person's, say) holds for scripts too.
     struct Console {
-        std::function<void(const fleet::Command &command, const QString &keyFile, bool encrypt, PushController::Done done)> send;
+        std::function<void(const fleet::Command &command, const keys::KeyRef &key, bool encrypt, PushController::Done done)> send;
         std::function<void(const fleet::BuiltCommand &built, const QString &summary)> control;   // stop: its own signature
-        std::function<QString()> lastKeyFile;
-        std::function<void(const QString &keyFile)> rememberKeyFile;
+        std::function<keys::KeyRef()> lastKey;
+        std::function<void(const keys::KeyRef &key)> rememberKey;
         std::function<bool(const rollout::Plan &plan)> stage;                                    // empty: staging is not available
         std::function<void(const QString &text, ui_style::Tone tone)> notice;
         std::function<QStringList()> selectedMachines;
@@ -30,7 +30,7 @@ public:
     };
     struct Confirmation {
         enum class Answer { Cancel, Run, Stage } answer = Answer::Cancel;
-        QString keyFile;
+        keys::KeyRef key;
         bool encrypt = false;
     };
     // Shows ScriptRunDialog; tests answer for the person.
@@ -45,11 +45,13 @@ public:
     void openFromHistory(const JobsView *view);    // the shown script, with whether its text is verified
     // A rule's fix, as the server keeps it, for these machines.
     void openFix(const QString &rule, const fleet::RuleFix &fix, const QStringList &machines);
+    void offer(const ScriptRunRequest &r);         // the confirmation, for a script that is not in the editor
     QString lastCommand() const { return m_command; }
 
 private:
     void run(bool again);
-    void send(const ScriptRunRequest &r, const QString &keyFile, bool encrypt);
+    void ask(const ScriptRunRequest &r);
+    void send(const ScriptRunRequest &r, const keys::KeyRef &key, bool encrypt);
     void sent(const ScriptRunRequest &r, const QString &command);
     void stage(const ScriptRunRequest &r);
     void stop(bool everywhere);
