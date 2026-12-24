@@ -5,6 +5,7 @@ import Updraft.Style
 FocusScope {
     id: pad
     property alias item: view
+    property alias pane: view.pane
     implicitWidth: view.implicitWidth + 12
     implicitHeight: view.implicitHeight
     TerminalItem {

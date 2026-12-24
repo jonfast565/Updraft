@@ -28,6 +28,9 @@ updraft_add_library(fleet_ui
           include/updraft/fleet_ui/LocalCopy.h src/LocalCopy.cpp include/updraft/fleet_ui/RecordForm.h src/RecordForm.cpp include/updraft/fleet_ui/BootProfilesForm.h src/BootProfilesForm.cpp include/updraft/fleet_ui/VmListForm.h src/VmListForm.cpp include/updraft/fleet_ui/AnswerMarks.h src/AnswerMarks.cpp
           include/updraft/fleet_ui/SoftwareDesk.h src/SoftwareDesk.cpp
           include/updraft/fleet_ui/ComplianceDesk.h src/ComplianceDesk.cpp include/updraft/fleet_ui/RuleForm.h src/RuleForm.cpp include/updraft/fleet_ui/RuleDocument.h src/RuleDocument.cpp include/updraft/fleet_ui/ExceptionForm.h src/ExceptionForm.cpp
+          include/updraft/fleet_ui/DeskPane.h src/DeskPane.cpp include/updraft/fleet_ui/DeskItem.h src/DeskItem.cpp include/updraft/fleet_ui/SessionPeer.h src/SessionPeer.cpp include/updraft/fleet_ui/SessionDesk.h src/SessionDesk.cpp
+          include/updraft/fleet_ui/TerminalDesk.h src/TerminalDesk.cpp include/updraft/fleet_ui/DesktopDesk.h src/DesktopDesk.cpp include/updraft/fleet_ui/SessionWindows.h src/SessionWindows.cpp
+          include/updraft/fleet_ui/MacroForm.h src/MacroForm.cpp include/updraft/fleet_ui/KeyRecorder.h src/KeyRecorder.cpp
   PUBLIC_LIBS Updraft::packager_ui Updraft::ide_ui Updraft::code_edit Updraft::keys Updraft::rotation Updraft::bundle Updraft::sealed_script Updraft::results Updraft::desk Updraft::desk_net Updraft::terminal Updraft::terminal_screen Updraft::fleet_client Updraft::fleet Updraft::rollout Updraft::publish Updraft::qt_convert Updraft::io_qt Updraft::ui_style Updraft::quick_style Updraft::notify Qt6::Widgets Qt6::Quick)
 file(GLOB _qml RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}" CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/qml/*.qml")
 updraft_add_qml(fleet_ui URI Updraft.Fleet QML ${_qml} NEEDS quick_style packager_ui USES Updraft.Packager)

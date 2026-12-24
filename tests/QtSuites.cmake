@@ -79,9 +79,13 @@ if(TARGET Qt6::Widgets)
   updraft_add_qt_test(tst_fleet_care_ui SOURCES gui/fleet_ui/tst_fleet_care_ui.cpp LIBS Updraft::fleet_ui updraft_fleetserver Qt6::Widgets)
   updraft_add_qt_test(tst_cosign_ui SOURCES gui/fleet_ui/tst_cosign_ui.cpp LIBS Updraft::fleet_ui updraft_fleetserver Qt6::Widgets)
   updraft_add_qt_test(tst_terminal_ui SOURCES gui/terminal/tst_terminal_ui.cpp LIBS Updraft::fleet_ui Updraft::ui Updraft::agent Updraft::terminal Updraft::desk_net Updraft::desk_relay updraft_fleetserver updraft_testsupport)
+  updraft_add_qt_test(tst_terminal_quick SOURCES gui/terminal/tst_terminal_quick.cpp LIBS Updraft::fleet_ui Updraft::ui Updraft::agent Updraft::terminal Updraft::desk_net Updraft::desk_relay updraft_fleetserver updraft_testsupport Qt6::Quick)
   updraft_add_qt_test(tst_restart_ui SOURCES gui/ui/tst_restart_ui.cpp LIBS Updraft::ui Updraft::agent Updraft::io_curl Updraft::io_qt updraft_testsupport Qt6::Quick Qt6::Widgets)
   updraft_add_qt_test(tst_desk_ui SOURCES gui/desk/tst_desk_ui.cpp LIBS Updraft::fleet_ui Updraft::ui Updraft::agent Updraft::desk updraft_fleetserver updraft_testsupport
                       Updraft::io_curl Updraft::io_qt Qt6::Quick Qt6::Widgets)
+  updraft_add_qt_test(tst_desk_quick SOURCES gui/desk/tst_desk_quick.cpp LIBS Updraft::fleet_ui Updraft::ui Updraft::agent Updraft::desk updraft_fleetserver updraft_testsupport
+                      Updraft::io_curl Updraft::io_qt Qt6::Quick Qt6::Widgets)
+  updraft_add_qt_test(tst_macro_form SOURCES gui/desk/tst_macro_form.cpp LIBS Updraft::fleet_ui Qt6::Quick)
   # the banner with two (made-up) screens
   if(NOT WIN32)   # Qt splits the platform's options at colons, so it cannot take a Windows path
   add_test(NAME tst_desk_ui_two_screens COMMAND tst_desk_ui --test-case=*aBannerOnEveryScreen*)
