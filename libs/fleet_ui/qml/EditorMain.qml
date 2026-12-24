@@ -16,7 +16,7 @@ T.ApplicationWindow {
     minimumHeight: 560
     color: Theme.page
     font.pixelSize: Theme.body
-    menuBar: Qt.platform.os === "osx" ? bar.createObject(win) as T.MenuBar : null
+    menuBar: menus ? null : bar.createObject(win) as T.MenuBar
     onClosing: close => { if (!desk.source.mayClose()) close.accepted = false; }
     onActiveChanged: if (active) desk.look()
     Component.onCompleted: { desk.source.attach(script.script); script.area.forceActiveFocus(); }

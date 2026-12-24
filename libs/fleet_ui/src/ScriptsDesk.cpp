@@ -25,7 +25,7 @@ ScriptsDesk::ScriptsDesk(ConsoleCore *core, QObject *parent)
     m_timer.setInterval(kPollMs);
     connect(&m_timer, &LiveTimer::timeout, this, &ScriptsDesk::poll);
     connect(core->client(), &QtFleetClient::machinesChanged, this, &ScriptsDesk::rebuild);   // their names
-    connect(core->client(), &QtFleetClient::keysChanged, this, [this] { forgetScript(); fetchScript(); });
+    connect(core->client(), &QtFleetClient::keysChanged, this, [this] { m_tried = true; forgetScript(); fetchScript(); });
     connect(core->session(), &SessionController::changed, this, &ScriptsDesk::changed);
     connect(core->pending(), &PendingWatcher::changed, this, &ScriptsDesk::changed);          // who signed
 }

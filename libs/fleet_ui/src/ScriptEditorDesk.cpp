@@ -31,6 +31,7 @@ ScriptEditorDesk::ScriptEditorDesk(ConsoleCore *core, const QString &draftsDir, 
     connect(&m_checks, &ChecksModel::changed, this, &ScriptEditorDesk::work);
     connect(&m_live, &CommandOutput::changed, this, [this] { desk()->ranOn(m_live.results()); emit changed(); });
     connect(&m_board, &ResultsBoard::keyWanted, core->client(), &QtFleetClient::keyWanted);
+    connect(core->client(), &QtFleetClient::keysChanged, &m_board, &ResultsBoard::keysCame);
     connect(core->client(), &QtFleetClient::machinesChanged, this, &ScriptEditorDesk::look);
     connect(core->session(), &SessionController::changed, this, &ScriptEditorDesk::changed);
     look();
@@ -128,8 +129,14 @@ void ScriptEditorDesk::setMissed(const QString &text)
 
 void ScriptEditorDesk::setLeaveOut(bool on)
 {
-    m_leaveOut = on;
+    m_leaveOut = on && m_canLeaveOut;
     emit changed();
+}
+
+void ScriptEditorDesk::setCanLeaveOut(bool can)
+{
+    m_canLeaveOut = can;
+    setLeaveOut(m_leaveOut);
 }
 
 void ScriptEditorDesk::setArguments(const QString &text)

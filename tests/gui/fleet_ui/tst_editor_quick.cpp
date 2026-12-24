@@ -6,6 +6,7 @@
 #include "ScriptWorld.h"
 #include "updraft/fleet_ui/JobsView.h"
 #include "updraft/qt_convert/QtJson.h"
+#include "updraft/quick_style/Engine.h"
 
 #include <QClipboard>
 #include <QElapsedTimer>
@@ -281,12 +282,14 @@ public:
         w.look(in, "editor-1-script");
         QObject *finder = QuickLook::item(in, "script");
         REQUIRE(finder);
-        QTest::keyClick(in, Qt::Key_F, Qt::ControlModifier);
+        in->setProperty("menus", true);                      // as it is where there is no menu bar
+        QuickLook::settle();
+        REQUIRE(QuickLook::click(in, "editMenu"));
+        UPDRAFT_TRY(QuickLook::item(in, "menuFind"), 5000);
+        REQUIRE(QuickLook::click(in, "menuFind"));
         UPDRAFT_TRY(QuickLook::item(in, "findWhat"), 5000);
         w.type(in, "findWhat", "dir");
         UPDRAFT_COMPARE(QuickLook::text(in, "findSaid"), QString("4 found"));
-        in->setProperty("menus", true);                      // as it is where there is no menu bar
-        QuickLook::settle();
         REQUIRE(QuickLook::click(in, "editMenu"));
         UPDRAFT_TRY(QuickLook::item(in, "menuReplace"), 5000);
         REQUIRE(QuickLook::click(in, "menuReplace"));
@@ -304,10 +307,62 @@ public:
         // the places the encryption of scripts will use
         e->setMissed("2 machines can't get it: they have no key yet.");
         REQUIRE(QuickLook::item(in, "missed"));
+        REQUIRE(!QuickLook::item(in, "leaveOut"));           // no tick that does nothing
+        e->setLeaveOut(true);
+        REQUIRE(!e->leaveOut());
+        e->setCanLeaveOut(true);
+        UPDRAFT_TRY(QuickLook::item(in, "leaveOut"), 5000);
         REQUIRE(QuickLook::click(in, "leaveOut"));
         REQUIRE(e->leaveOut());
+        e->setCanLeaveOut(false);
+        REQUIRE(!e->leaveOut());
+        e->setCanLeaveOut(true);
         e->setMissed({});
         REQUIRE(!QuickLook::item(in, "leaveOut"));
+    }
+
+    void theKeysWorkWithTheMenusInTheWindow()
+    {
+        ScriptWorld w;
+        ScriptEditorDesk e(&w.core, w.dir.filePath("keys"));
+        const auto in = quick_style::Engine::shared().window("Updraft.Fleet", "EditorMain",
+                                                              {{"desk", QVariant::fromValue(&e)}, {"fleet", QVariant::fromValue(w.desk())}, {"menus", true}});   // as on Windows and Linux
+        in->show();
+        in->requestActivate();
+        UPDRAFT_TRY(in->isActive(), 5000);
+        e.source()->openText("sh", "echo dir dir\n", {});
+        // with the text a keyboard sends along: none, or a control character on Linux
+        const auto press = [&in](Qt::Key key, Qt::KeyboardModifiers with, const QString &text = {}) { QTest::sendKeyEvent(QTest::Click, in.get(), key, text, with); };
+        const auto shown = [&in](const char *name) { return QuickLook::item(in.get(), name) != nullptr; };
+        press(Qt::Key_F, Qt::ControlModifier);               // before any menu was opened
+        UPDRAFT_TRY(shown("findWhat"), 5000);
+        w.type(in.get(), "findWhat", "dir");
+        for (const char *from : {"findWhat", "script"}) for (const QString &text : {QString(), QString(QChar(6))}) {
+            REQUIRE(!shown("replaceAll"));
+            QuickLook::item(in.get(), from)->forceActiveFocus();
+            press(Qt::Key_F, Qt::ControlModifier | Qt::AltModifier, text);
+            UPDRAFT_TRY(shown("replaceAll"), 5000);
+            REQUIRE(QuickLook::item(in.get(), "findWhat")->hasActiveFocus());
+            UPDRAFT_COMPARE(QuickLook::text(in.get(), "findWhat"), QString("dir"));
+            press(Qt::Key_F, Qt::ControlModifier);           // back to Find alone
+            UPDRAFT_TRY(!shown("replaceAll"), 5000);
+        }
+        for (const char *menu : {"editMenu", "fileMenu"}) {      // and once they were
+            REQUIRE(QuickLook::click(in.get(), menu));
+            test::Wait::wait(100);
+            press(Qt::Key_Escape, {});
+            test::Wait::wait(100);
+        }
+        press(Qt::Key_F, Qt::ControlModifier | Qt::AltModifier);
+        UPDRAFT_TRY(shown("replaceAll"), 5000);
+        int asked = 0;
+        e.source()->setAskSave([&asked](const QString &) { ++asked; return QString(); });
+        press(Qt::Key_S, Qt::ControlModifier);
+        UPDRAFT_COMPARE(asked, 1);
+        press(Qt::Key_S, Qt::ControlModifier | Qt::ShiftModifier);
+        UPDRAFT_COMPARE(asked, 2);
+        press(Qt::Key_N, Qt::ControlModifier);
+        UPDRAFT_COMPARE(e.source()->body(), QByteArray());
     }
 
     void theConfirmationRules()
@@ -361,11 +416,17 @@ public:
         REQUIRE(QuickLook::enabled(w.w(), "yes"));
         REQUIRE(r->notes().join(' ').contains("does not know yet"));
         r->setMissed("3 machines can't get it: they have no key yet.");
+        QuickLook::settle();
+        REQUIRE(QuickLook::item(w.w(), "missed"));
+        REQUIRE(!QuickLook::item(w.w(), "leaveOut"));        // no tick that does nothing
+        r->setCanLeaveOut(true);
+        UPDRAFT_TRY(QuickLook::item(w.w(), "leaveOut"), 5000);
+        r->setLeaveOut(true);
         w.look("run-1-everyone");
         REQUIRE(QuickLook::click(w.w(), "no"));
         REQUIRE(!got);                                       // nothing is answered, so nothing is signed
         ask(all, {});                                        // everyone, while the console knows nobody yet: still a number to type
-        REQUIRE(r->missed().isEmpty());
+        REQUIRE((r->missed().isEmpty() && !r->canLeaveOut() && !r->leaveOut()));   // each question starts anew
         REQUIRE(!r->whyNot().isEmpty());
         r->setCounted("0");
         UPDRAFT_COMPARE(r->whyNot(), QString());
@@ -662,6 +723,7 @@ UPDRAFT_CASE(TstEditorQuick, filesKeepTheirBytesAndLanguage)
 UPDRAFT_CASE(TstEditorQuick, unsavedTextIsAskedAboutAndSurvivesACrash)
 UPDRAFT_CASE(TstEditorQuick, warningsTheSizeAndTheLimitsAreShown)
 UPDRAFT_CASE(TstEditorQuick, whoItIsForIsChosenByAPerson)
+UPDRAFT_CASE(TstEditorQuick, theKeysWorkWithTheMenusInTheWindow)
 UPDRAFT_CASE(TstEditorQuick, theConfirmationRules)
 UPDRAFT_CASE(TstEditorQuick, itIsEncryptedOnlyWhenItCanBe)
 UPDRAFT_CASE(TstEditorQuick, stagingTakesTheExactScript)

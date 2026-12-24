@@ -21,6 +21,7 @@ class UPDRAFT_FLEET_UI_EXPORT ScriptEditorDesk : public QObject, public ScriptDe
     Q_PROPERTY(QString reach READ reach NOTIFY changed FINAL)                        // "" while nobody is chosen
     // Machines that can't get it, and why; "" for none. Nothing fills it yet.
     Q_PROPERTY(QString missed READ missed WRITE setMissed NOTIFY changed FINAL)
+    Q_PROPERTY(bool canLeaveOut READ canLeaveOut WRITE setCanLeaveOut NOTIFY changed FINAL)   // its tick is shown only when it does something
     Q_PROPERTY(bool leaveOut READ leaveOut WRITE setLeaveOut NOTIFY changed FINAL)
 
     Q_PROPERTY(QString arguments READ arguments WRITE setArguments NOTIFY changed FINAL)
@@ -71,6 +72,8 @@ public:
     void setMissed(const QString &text);
     bool leaveOut() const { return m_leaveOut; }
     void setLeaveOut(bool on);
+    bool canLeaveOut() const { return m_canLeaveOut; }
+    void setCanLeaveOut(bool can);
 
     QString arguments() const { return m_arguments; }
     void setArguments(const QString &text);
@@ -144,7 +147,7 @@ private:
     QStringList m_selection;
     QString m_missed, m_arguments, m_limit, m_said, m_again;
     ui_style::Tone m_saidTone = ui_style::Tone::None;
-    bool m_leaveOut = false;
+    bool m_canLeaveOut = false, m_leaveOut = false;
     int m_period = 1, m_full = 0, m_tab = Warnings;
     qsizetype m_bytes = 0;
     QTimer m_soon;

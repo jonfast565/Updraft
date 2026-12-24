@@ -68,7 +68,7 @@ Item {
         id: editMenu
         UMenuItem { action: bar.acts.undo }
         UMenuItem { action: bar.acts.redo }
-        UMenuItem { action: bar.acts.find }
+        UMenuItem { objectName: "menuFind"; action: bar.acts.find }
         UMenuItem { action: bar.acts.next }
         UMenuItem { action: bar.acts.previous }
         UMenuItem { objectName: "menuReplace"; action: bar.acts.replace }

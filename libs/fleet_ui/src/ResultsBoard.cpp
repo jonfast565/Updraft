@@ -50,6 +50,7 @@ void ResultsBoard::setReport(const results::Report &report, ResultsRead::Texts t
     m_incoming = report;
     m_texts = std::move(texts);
     m_problem = problem;
+    m_tried = m_keysCame;
     if (!report.title.empty()) m_title = ResultsRead::clean(report.title);
     m_progress = report.rows.empty() ? QString() : ResultsRead::progress(report);
     m_progressTone = ResultsRead::progressTone(report);
@@ -180,7 +181,7 @@ bool ResultsBoard::has(Row::Text t) const
 QString ResultsBoard::sealNote() const
 {
     if (has(Row::Text::Forged)) return tr("Some output does not come from its machine, or was changed on the way.");
-    if (locked()) return tr("Some output is encrypted.");
+    if (locked()) return m_tried ? tr("Some output is encrypted, and no key given here opens it.") : tr("Some output is encrypted.");
     return has(Row::Text::Unchecked) ? tr("Some output can't be checked: its machine's key is not known here.") : QString();
 }
 

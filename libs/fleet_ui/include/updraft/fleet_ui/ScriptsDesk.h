@@ -80,7 +80,7 @@ public:
     QString noScript() const { return m_noScript; }
     QString source() const { return JobsView::sourceText(m_source); }
     int sourceTone() const;
-    QString sealNote() const { return PrivateScripts::noteText(m_sealed); }
+    QString sealNote() const { return OutputFeed::sealNoteOf(m_sealed, m_tried); }
     int sealTone() const { return int(OutputFeed::sealToneOf(m_sealed)); }
     bool locked() const { return m_sealed == u"no-key"; }
     QString settings() const { return m_settings; }
@@ -133,7 +133,7 @@ private:
     QSet<QString> m_chosen;
     QString m_cursor, m_anchor, m_machine, m_kept, m_problem;
     int m_kind = Scripts, m_tab = Script;
-    bool m_onScreen = false, m_known = false, m_gotScript = false;
+    bool m_onScreen = false, m_known = false, m_gotScript = false, m_tried = false;   // m_tried: keys were added since
     int m_round = 0, m_scriptRound = 0;                                           // answers about something else are dropped
     QString m_command;                                                            // whose script is shown
     QByteArray m_body;

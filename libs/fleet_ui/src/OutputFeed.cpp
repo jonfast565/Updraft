@@ -12,7 +12,7 @@ using ui_style::Tone;
 
 OutputFeed::OutputFeed(QtFleetClient *client, QObject *parent) : QObject(parent), m_client(client)
 {
-    connect(client, &QtFleetClient::keysChanged, this, &OutputFeed::again);
+    connect(client, &QtFleetClient::keysChanged, this, [this] { m_tried = true; again(); });
 }
 
 void OutputFeed::show(const QString &command, const QString &machine)
@@ -113,6 +113,11 @@ QString OutputFeed::note() const
 }
 
 int OutputFeed::noteTone() const { return int(m_problem.isEmpty() ? Tone::Neutral : Tone::Danger); }
+
+QString OutputFeed::sealNoteOf(const QString &sealed, bool tried)
+{
+    return tried && sealed == u"no-key" ? tr("Encrypted. No key given here opens it, only the one that signed the script.") : PrivateScripts::noteText(sealed);
+}
 
 Tone OutputFeed::sealToneOf(const QString &sealed)
 {
