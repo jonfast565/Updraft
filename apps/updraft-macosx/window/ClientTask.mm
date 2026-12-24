@@ -55,9 +55,9 @@ ClientTask::End ClientTask::finish(std::string *error)
     return code == kBusy ? End::Busy : End::Done;
 }
 
-std::string ClientTask::status() const
+std::string ClientTask::file(const char *name) const
 {
-    NSData *data = [NSData dataWithContentsOfFile:path(m_folder + "/status.ini")];
+    NSData *data = [NSData dataWithContentsOfFile:path(m_folder + "/" + name)];
     return data ? std::string(static_cast<const char *>([data bytes]), [data length]) : std::string();
 }
 

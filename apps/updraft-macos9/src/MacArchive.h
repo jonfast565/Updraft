@@ -30,7 +30,7 @@ public:
 
 private:
     static constexpr OSType kApplication = 'APPL';
-    static std::string unpack(lite::Host &host, const std::string &file, const MacFolder &to, const std::function<void()> &tick);
+    static std::string unpack(lite::Host &host, const lite::RunRequest &request, const MacFolder &to, const std::function<void()> &tick);
     static std::string applications(const std::string &wanted, const MacFolder &area, MacFolder *out);
     static std::vector<lite::Payload::Item> list(const MacFolder &folder);
     static std::string place(const std::string &name, const MacFolder &from, const MacFolder &to);

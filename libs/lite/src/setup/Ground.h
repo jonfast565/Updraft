@@ -3,6 +3,7 @@
 #include "updraft/lite/Host.h"
 
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -17,6 +18,7 @@ public:
     Host &host;
     Computer &computer;
     using Kind = Computer::Kind;
+    std::function<void(std::int64_t)> copied;   // so many bytes more, while copy() is at it
 
     static std::string clean(std::string_view path);                  // '\' is '/', no "." or "..", nothing at the end
     static bool absolute(std::string_view path);

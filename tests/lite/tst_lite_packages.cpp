@@ -1,4 +1,6 @@
 // Updraft packages on an old computer: all of an install or none of it, whatever stops it.
+#include "updraft/lite/Contents.h"
+#include "updraft/lite/Progress.h"
 #include "updraft/lite/Cli.h"
 #include "updraft/lite/Computer.h"
 #include "updraft/package/Package.h"
@@ -304,6 +306,98 @@ public:
         REQUIRE(finished == 1);
     }
 
+    // ---------- the progress bar ----------
+
+    void theBarSaysHowFarItIs()
+    {
+        Computer c;
+        std::string noise(800000, 0);   // which does not get smaller in a package
+        std::uint32_t n = 1;
+        for (char &ch : noise) ch = char((n = n * 1103515245 + 12345) >> 16);
+        c.offer("1.0.0", kSelf, {{"a", noise.substr(0, 300000)}, {"b", noise.substr(300000)}, {"c", "small"}});
+        c.m.bar.clear();
+        REQUIRE_MESSAGE(c.run({"install", "fix"}), c.why);
+        std::map<std::string, std::vector<int>> bars;
+        for (const auto &[what, percent] : c.m.bar) bars[what].push_back(percent);
+        for (const char *what : {"Copying fix 1.0.0", "Checking fix 1.0.0", "Installing fix 1.0.0"}) {
+            const std::vector<int> &bar = bars[what];
+            REQUIRE_MESSAGE(bar.size() > 2, what);
+            REQUIRE_MESSAGE(bar.front() == -1, what);            // nobody knows, until something is counted
+            REQUIRE_MESSAGE(std::is_sorted(bar.begin(), bar.end()), what);
+            UPDRAFT_COMPARE(bar.back(), 100);
+        }
+        REQUIRE(bars["Installing fix 1.0.0"].size() > 6);        // while it goes on, not only at the end
+    }
+
+    void theBarInAFile()
+    {
+        Computer c;
+        const std::string path = c.u.state() + "/progress.ini";
+        REQUIRE(c.m.makeFolder(c.u.state()));
+        const auto said = [&] {
+            const auto bars = lite::Bars::read(Fs::readFile(path, 1000).value_or(""));
+            return bars ? bars->said() : "-";
+        };
+        {
+            lite::ProgressFile file(c.m, path);
+            file.progress(5);
+            UPDRAFT_COMPARE(said(), std::string("-"));           // of what?
+            file.step({2, 3, 50, 100});
+            file.working("Installing fix 1.0.0");
+            UPDRAFT_COMPARE(said(), std::string("Installing fix 1.0.0 (2 of 3)..."));
+            file.progress(7);                                    // at once: the window can stop guessing
+            file.progress(9);
+            file.working("");
+            UPDRAFT_COMPARE(said(), std::string("Installing fix 1.0.0 (2 of 3)... 7%"));   // not again in the same second
+            c.m.uptime += 1;
+            file.progress(10);
+            UPDRAFT_COMPARE(said(), std::string("Installing fix 1.0.0 (2 of 3)... 10%"));
+        }
+        UPDRAFT_COMPARE(said(), std::string("-"));
+    }
+
+    void aWindowReadsTheBar()
+    {
+        lite::Contents w;
+        REQUIRE(!w.readProgress("8 1 1 0 100 x\n"));             // nothing is going on
+        w.busy("Installing");
+        UPDRAFT_COMPARE(w.status(), std::string("Installing..."));
+        REQUIRE(w.readProgress("8 1 1 0 100 Installing fix 1.0.0\n"));
+        REQUIRE(!w.readProgress("8 1 1 0 100 Installing fix 1.0.0\n"));
+        UPDRAFT_COMPARE(w.status(), std::string("Installing fix 1.0.0... 8%"));
+        REQUIRE(!w.bars().several());
+        for (const char *bad : {"", "\n", "9", "9 1 1 0 100 Inst", "x 1 1 0 100 a\n", "9 1 1 0 100 \n", "9 1 1 0 100 a\nb\n", "900 1 1 0 100 a\n", "9 3 2 0 100 a\n", "9 0 2 0 100 a\n",
+                                "9 1 1 60 50 a\n", "9 1 1 0 999 a\n", "9 1 99999999999 0 100 a\n", "9 1 1 0 100\n"})
+            REQUIRE_MESSAGE(!w.readProgress(bad), bad);
+        REQUIRE(w.readProgress("50 2 4 50 100 Installing fix 1.0.0\n"));
+        REQUIRE(w.bars().several());
+        UPDRAFT_COMPARE(w.bars().all(), (100 + 75) / 4);
+        w.busy("");
+        REQUIRE(!w.isBusy());
+    }
+
+    void aSecondBarForAll()
+    {
+        Computer c;
+        c.settings.set("products", Json(Json::Array{Json().set("name", "fix"), Json().set("name", "two")}));
+        c.offer("1.0.0", kSelf, {{"a", "first"}});
+        REQUIRE(c.run({"check"}));
+        REQUIRE_MESSAGE(c.run({"install-all"}), c.why);
+        REQUIRE_MESSAGE(!c.m.steps.empty(), "no step was told");
+        for (const lite::Step &step : c.m.steps) UPDRAFT_COMPARE(step.of, 1);   // one package: one bar
+        lite::Bars b;                                            // two: the whole way, never back
+        std::vector<int> way;
+        for (int number : {1, 2})
+            for (const lite::Step part : {lite::Step{number, 2, 0, 45}, lite::Step{number, 2, 45, 55}, lite::Step{number, 2, 55, 100}}) {
+                b.step(part);
+                b.working(std::to_string(number) + std::to_string(part.from));
+                for (int p : {-1, 0, 50, 100}) { b.progress(p); way.push_back(b.all()); }
+            }
+        REQUIRE(std::is_sorted(way.begin(), way.end()));
+        UPDRAFT_COMPARE(way.front(), 0);
+        UPDRAFT_COMPARE(way.back(), 100);
+    }
+
     // ---------- the client itself: these tests run as version 0.1.0 ----------
 
     struct Itself : Computer {
@@ -453,3 +547,7 @@ UPDRAFT_CASE(TstLitePackages, replacesItself)
 UPDRAFT_CASE(TstLitePackages, aNewClientThatDoesNotRunIsPutBack)
 UPDRAFT_CASE(TstLitePackages, handsOverWhereItCannotBeReplaced)
 UPDRAFT_CASE(TstLitePackages, aTakeOverThatNeverCame)
+UPDRAFT_CASE(TstLitePackages, theBarSaysHowFarItIs)
+UPDRAFT_CASE(TstLitePackages, theBarInAFile)
+UPDRAFT_CASE(TstLitePackages, aWindowReadsTheBar)
+UPDRAFT_CASE(TstLitePackages, aSecondBarForAll)

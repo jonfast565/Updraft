@@ -5,6 +5,7 @@
 
 #include <QStringList>
 
+#include <algorithm>
 #include <map>
 
 namespace updraft::ui {
@@ -50,6 +51,18 @@ QString WorkWords::progressLine(const QJsonObject &p)
     if (left >= 1) parts << tr("about %1 left").arg(QString::fromStdString(base::ProgressText::duration(left)));
     else if (p.contains(u"elapsed")) parts << tr("%1 so far").arg(QString::fromStdString(base::ProgressText::duration(p.value(u"elapsed").toDouble())));
     return parts.join(QStringLiteral(", "));
+}
+
+double WorkWords::overall(const QJsonObject &p)
+{
+    const int number = p.value(u"number").toInt(), of = p.value(u"of").toInt();
+    if (of < 2 || number < 1 || number > of) return -1;
+    return (number - 1 + std::clamp(p.value(u"progress").toDouble(), 0.0, 1.0)) / of;
+}
+
+QString WorkWords::overallLine(const QJsonObject &p)
+{
+    return overall(p) < 0 ? QString() : tr("All packages: %1 of %2").arg(p.value(u"number").toInt()).arg(p.value(u"of").toInt());
 }
 
 bool WorkWords::allows(const QJsonObject &work, const QString &op) { return work.value(u"can").toArray().contains(op); }

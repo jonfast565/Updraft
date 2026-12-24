@@ -22,6 +22,8 @@ public:
     bool canCopy() const { return !copied().empty(); }
     const lite::Contents &contents() const { return m_contents; }
     bool can(Action action) const { return m_contents.can(action); }
+    void step(const lite::Step &step) { m_contents.bars().step(step); }
+    void progress(int percent);                     // of what it is doing
     void working(const std::string &what);          // the engine says what it is doing
 
     void update();
@@ -54,7 +56,9 @@ private:
     Tab m_tab = Tab::Updates;
     bool m_active = true;
     WindowPtr m_window;
-    ControlHandle m_root = nullptr, m_tabs, m_group, m_text, m_status, m_place, m_progress;
+    void showProgress();
+    Boolean m_unknown = false;                       // how the progress bar is set
+    ControlHandle m_root = nullptr, m_tabs, m_group, m_text, m_status, m_place, m_progress, m_all;
     Button m_buttons[3];
     ListPane m_list;
     NotesPane m_notes;

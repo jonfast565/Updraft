@@ -55,7 +55,7 @@ public:
         QuickLook::snapBoth(win.window(), "0-not-running");
         agent.start();
         UPDRAFT_TRY(win.desk()->updates()->rowCount() == 4, 5000);
-        service.server().broadcast("jobProgress", *base::Json::parse(R"({"job":7,"product":"Beta Tools","kind":"update","version":"1.2.0","phase":"install","progress":0.4,"opIndex":1,"opCount":5,"remaining":41,"elapsed":20,"detail":"Copying files"})"));
+        service.server().broadcast("jobProgress", *base::Json::parse(R"({"job":7,"product":"Beta Tools","kind":"update","version":"1.2.0","phase":"install","progress":0.4,"number":2,"of":3,"opIndex":1,"opCount":5,"remaining":41,"elapsed":20,"detail":"Copying files"})"));
         UPDRAFT_TRY(!agent.progress().isEmpty(), 5000);
         win.desk()->updates()->select(ui::UpdatesModel::productKey("Acme App"));
         UPDRAFT_COMPARE(QuickLook::unnamed(win.window()), QString());

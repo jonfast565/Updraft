@@ -22,6 +22,8 @@ public:
     static QString stateText(const QJsonObject &work);
     static QString phaseName(const QString &phase);
     static QString progressLine(const QJsonObject &progress);         // "Installing, step 2 of 5, about 0:41 left"
+    static double overall(const QJsonObject &progress);              // 0..1 of all the installs that follow each other, -1 for a single one
+    static QString overallLine(const QJsonObject &progress);         // "All packages: 2 of 5"
     static QString stopConsequence(const QJsonObject &work);
     static bool stopped(const QJsonObject &job);                      // it ended because somebody stopped it, which is no failure
     static QString answerText(const QString &op, const QString &error, bool pending);   // the agent's answer, for the user

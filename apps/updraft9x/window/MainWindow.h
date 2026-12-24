@@ -38,6 +38,7 @@ private:
     void addColumns();
     void addRows();
     void showDetail();        // about the selected product
+    void showProgress();
     void showState();         // the status bar, the progress bar and which buttons rest
     void reload();            // status.ini
 

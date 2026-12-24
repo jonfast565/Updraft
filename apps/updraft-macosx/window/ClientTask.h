@@ -20,7 +20,7 @@ public:
     bool start(const std::vector<std::string> &arguments);
     bool running() const { return m_task && [m_task isRunning]; }
     End finish(std::string *error);         // after it stopped running
-    std::string status() const;             // status.ini; "" = nothing was checked yet
+    std::string file(const char *name) const;   // of the client's folder: status.ini, progress.ini; "" = not there
 
 private:
     static std::string text(NSPipe *pipe);

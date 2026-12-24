@@ -382,10 +382,34 @@ bool Engine::due(const Product &product) const
 
 void Engine::installAutomatic()
 {
-    for (const Product &p : m_config.products) {
+    std::vector<const Product *> all;
+    for (const Product &p : m_config.products)
+        if (due(p)) all.push_back(&p);
+    installThese(all);
+}
+
+void Engine::installThese(const std::vector<const Product *> &all)
+{
+    m_step.of = int(all.size());
+    for (const Product *p : all) {
         std::string why;   // kept in the state, where status() reads it
-        if (due(p)) run(p, Offer(m_offers[p.name]), &why);
+        run(*p, Offer(m_offers[p->name]), &why);
+        ++m_step.number;
     }
+    m_step = {};
+    m_host.step(m_step);
+}
+
+// Of one package, fetching it is a bit less than half of the way, and installing it the other.
+void Engine::say(const std::string &what, const Product &product, const Offer &offer) const
+{
+    constexpr int kFetched = 45, kChecked = 55;
+    Step step = m_step;
+    if (what == "Installing") step.from = kChecked;
+    else if (what == "Checking") step.from = kFetched, step.to = kChecked;
+    else step.to = kFetched;
+    m_host.step(step);
+    m_host.working(what + " " + product.name + " " + offer.version->toString());
 }
 
 bool Engine::known(const std::string &product, std::string *why) const
@@ -563,12 +587,13 @@ bool Engine::reinstall(const std::string &name, std::string *why)
 
 void Engine::installAll()
 {
+    std::vector<const Product *> all;
     for (const Product &p : m_config.products) {
-        const Offer offer = m_offers[p.name];
-        std::string why;
-        if (m_state.products[p.name].skipped == offer.version) continue;
-        if (offer.kind == Offer::Kind::Ready && !offer.attended()) run(p, offer, &why);
+        const Offer &offer = m_offers[p.name];
+        const bool skipped = m_state.products[p.name].skipped == offer.version;
+        if (!skipped && offer.kind == Offer::Kind::Ready && !offer.attended()) all.push_back(&p);
     }
+    installThese(all);
 }
 
 bool Engine::remember(const Product &product, Attempt::Result result, const Version &version, const std::string &message, std::string *why)
@@ -594,7 +619,7 @@ std::string Engine::fetch(const Product &product, const Offer &offer, std::strin
     *file = paths.join(work, "package" + Paths::extension(fileName(offer.artifact)));
     if (m_takesOver && Files::matches(m_host, *file, offer.artifact.size, offer.artifact.sha256)) return {};   // the client before fetched it
     m_host.remove(*file);
-    m_host.working((m_config.updates.kind() == Address::Kind::Folder ? "Copying " : "Downloading ") + product.name + " " + offer.version->toString());
+    say(m_config.updates.kind() == Address::Kind::Folder ? "Copying" : "Downloading", product, offer);
     std::string why;
     Address from;
     if (offer.artifact.url.empty()) from = Release::folder(m_config, product, *offer.version).under(offer.artifact.asset);
@@ -635,12 +660,14 @@ bool Engine::execute(const Product &product, const Offer &offer, const std::stri
     const InstallerSpec &spec = *offer.artifact.installer;
     if (!remember(product, Attempt::Result::Started, *offer.version, {}, why)) return false;   // no record, no run
 
-    m_host.working("Installing " + product.name + " " + offer.version->toString());
+    say("Checking", product, offer);
     RunResult result;
     if (!Files::matches(m_host, file, offer.artifact.size, offer.artifact.sha256))   // once more, right before it runs
         result.error = "The file changed on this computer before it could run";
-    else if (result.error = spec.signer ? m_host.signerProblem(file, *spec.signer) : std::string(); result.error.empty())
-        result = m_host.run({file, m_host.paths().join(m_folder, "work"), spec.type, Arguments::of(spec, file), spec.timeoutMinutes * 60, spec.attended, m_config.applications, spec.signer});
+    else if (result.error = spec.signer ? m_host.signerProblem(file, *spec.signer) : std::string(); result.error.empty()) {
+        say("Installing", product, offer);
+        result = m_host.run({file, m_host.paths().join(m_folder, "work"), spec.type, Arguments::of(spec, file), spec.timeoutMinutes * 60, offer.artifact.size, spec.attended, m_config.applications, spec.signer});
+    }
 
     bool restart = offer.artifact.requiresReboot;
     const Attempt end = judge(spec, result, &restart);
@@ -661,12 +688,15 @@ bool Engine::setUp(const Product &product, const Offer &offer, const std::string
     const auto before = m_state.products[product.name].installed;
     const int way = before ? Version::compare(*offer.version, *before) : 0;
     if (!remember(product, Attempt::Result::Started, *offer.version, {}, why)) return false;   // no record, no run
-    m_host.working("Installing " + product.name + " " + offer.version->toString());
+    say("Checking", product, offer);
     Setup setup(m_host, m_folder);
     bool restart = offer.artifact.requiresReboot;
     std::string failed, unsaved;
     if (!Files::matches(m_host, file, offer.artifact.size, offer.artifact.sha256)) failed = "The file changed on this computer before it could be opened";
-    else failed = setup.install(file, {product.name, offer.version->toString(), before ? before->toString() : "", !before ? "install" : way > 0 ? "upgrade" : way < 0 ? "downgrade" : "repair", m_config.applications, 3600, product.self ? m_folder : std::string()}, &restart);
+    else {
+        say("Installing", product, offer);
+        failed = setup.install(file, {product.name, offer.version->toString(), before ? before->toString() : "", !before ? "install" : way > 0 ? "upgrade" : way < 0 ? "downgrade" : "repair", m_config.applications, 3600, product.self ? m_folder : std::string(), offer.artifact.size}, &restart);
+    }
     m_host.remove(file);
     if (failed.empty() && product.self)
         if (failed = proof(own(m_folder), *offer.version); !failed.empty()) setup.putBack();
@@ -711,12 +741,15 @@ bool Engine::handOver(const Product &product, const Offer &offer, const std::str
 {
     const std::string next = m_host.paths().join(m_folder, "next");
     if (!remember(product, Attempt::Result::Started, *offer.version, {}, why)) return false;
-    m_host.working("Installing " + product.name + " " + offer.version->toString());
+    say("Checking", product, offer);
     Setup setup(m_host, m_folder);
     bool restart = false;
     std::string failed;
     if (!Files::matches(m_host, file, offer.artifact.size, offer.artifact.sha256)) failed = "The file changed on this computer before it could be opened";
-    else failed = setup.install(file, {product.name, offer.version->toString(), {}, "install", m_config.applications, 3600, next, true}, &restart);
+    else {
+        say("Installing", product, offer);
+        failed = setup.install(file, {product.name, offer.version->toString(), {}, "install", m_config.applications, 3600, next, offer.artifact.size, true}, &restart);
+    }
     if (failed.empty())
         if (failed = proof(own(next), *offer.version); !failed.empty()) setup.putBack();
     if (failed.empty()) failed = setup.keep();

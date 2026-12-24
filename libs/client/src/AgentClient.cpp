@@ -48,6 +48,7 @@ std::string TrayText::working(const Json &p)
 {
     std::string t = "Updraft — " + p["kind"].asString() + " " + p["product"].asString() + " " + p["version"].asString() + " ("
                     + std::to_string(int(p["progress"].asNumber() * 100)) + "%)";
+    if (p["of"].asInt() > 1) t += " · " + std::to_string(p["number"].asInt()) + " of " + std::to_string(p["of"].asInt());
     const bool download = p["phase"].asString() == "download";
     if (download && p.contains("rate")) t += " · " + base::Text::bytesIec(p["rate"].asNumber()) + "/s";
     const double left = p["remaining"].asNumber(-1);

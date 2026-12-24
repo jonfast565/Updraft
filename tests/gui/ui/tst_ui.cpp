@@ -594,6 +594,14 @@ public:
         UPDRAFT_COMPARE(WorkWords::describe(WorkWords::pieces({}, progress).first().toObject()), QStringLiteral("Update acme-app 2.0.0"));
         UPDRAFT_COMPARE(WorkWords::pieces(QJsonArray{running}, progress).size(), 1);
         UPDRAFT_COMPARE(WorkWords::progressLine(progress), QStringLiteral("Installing, step 2 of 5, about 0:41 left"));
+        REQUIRE((WorkWords::overall(progress) < 0 && WorkWords::overallLine(progress).isEmpty()));   // the only one
+        QJsonObject second = progress;
+        second.insert("number", 2);
+        second.insert("of", 5);
+        UPDRAFT_COMPARE(qRound(100 * WorkWords::overall(second)), 28);
+        UPDRAFT_COMPARE(WorkWords::overallLine(second), QStringLiteral("All packages: 2 of 5"));
+        second.insert("number", 6);
+        REQUIRE(WorkWords::overall(second) < 0);
         REQUIRE(WorkWords::stopConsequence(running).contains("rolled back"));
         REQUIRE(WorkWords::stopConsequence(QJsonObject{{"kind", "script"}, {"state", "running"}}).contains("stays as it is"));
         REQUIRE(WorkWords::answerText("stop", "not-stoppable", false).contains("cannot be cut short"));

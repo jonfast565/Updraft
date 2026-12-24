@@ -45,6 +45,8 @@ public:
     Application(macos9::Mac9Host &host, lite::Cli &cli) : m_window(cli, [&host] { return host.now(); }), m_host(host)
     {
         host.onWorking = [this](const std::string &what) { m_window.working(what); };
+        host.onProgress = [this](int percent) { m_window.progress(percent); };
+        host.onStep = [this](const lite::Step &step) { m_window.step(step); };
     }
 
     void run()

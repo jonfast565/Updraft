@@ -23,13 +23,14 @@ typedef float CGFloat;
     NSImageView *m_icon;
     NSTextField *m_text, *m_status, *m_place;
     NSTextView *m_notes;
-    NSProgressIndicator *m_progress;
+    NSProgressIndicator *m_progress, *m_all;
     NSButton *m_install, *m_check, *m_update;
     std::vector<updraft::lite::Contents::Row> *m_rows;   // one list for each tab
 }
 + (NSString *)string:(const std::string &)text;   // MacRoman, as updraft-client writes it
 - (id)initWithController:(Controller *)controller;
 - (void)showAll;                // after the controller has read what the client found
+- (void)showProgress;
 - (void)showState;              // the status, the progress bar and which buttons rest
 - (NSTabView *)tabs;
 - (int)historyRow;              // the chosen entry of the open history, or -1

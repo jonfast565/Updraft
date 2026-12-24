@@ -40,7 +40,8 @@ const std::map<std::string, Script::Spec> &Script::commands()
 }
 
 Script::Script(Ground &ground, Journal &journal, const PackageFile &package, Run run)
-    : m_ground(ground), m_journal(journal), m_package(package), m_program(*package.program), m_work(run.work), m_seconds(run.seconds) { setUp(std::move(run)); }
+    : m_ground(ground), m_journal(journal), m_package(package), m_program(*package.program), m_work(run.work), m_seconds(run.seconds),
+      m_progress(ground.host, package.bytes(), PackageFile::kUnpacked) { setUp(std::move(run)); }
 
 void Script::setUp(Run run)
 {

@@ -17,7 +17,7 @@ namespace {
 constexpr short kWindow = 128;
 constexpr Rect kTabsAt = {12, 12, 372, 588}, kListAt = {50, 28, 194, 572}, kLongListAt = {50, 28, 356, 572}, kGroupAt = {204, 28, 360, 572};
 constexpr Rect kIconAt = {230, 42, 262, 74}, kTextAt = {230, 88, 274, 452}, kNotesAt = {278, 88, 352, 558}, kInstallAt = {230, 462, 250, 558};
-constexpr Rect kStatusAt = {380, 14, 394, 370}, kPlaceAt = {396, 14, 410, 370}, kProgressAt = {397, 14, 409, 214};
+constexpr Rect kStatusAt = {380, 14, 394, 370}, kPlaceAt = {396, 14, 410, 370}, kProgressAt = {397, 14, 409, 214}, kAllAt = {411, 14, 423, 214};
 constexpr Rect kCheckAt = {388, 382, 408, 478}, kUpdateAt = {388, 490, 408, 586};
 
 short iconOf(View::Tone tone)   // the system's own: 0 stop, 1 note, 2 caution
@@ -39,14 +39,15 @@ WindowPtr newWindow(ControlHandle *root)
 MainWindow::MainWindow(lite::Cli &cli, Question::Clock now)
     : m_cli(cli), m_now(std::move(now)), m_window(newWindow(&m_root)), m_tabs(add(kLargeTabs, kTabsAt, "", nullptr, false, 0, Contents::kTabs)),
       m_group(add(kTitledGroupBox, kGroupAt, "", m_tabs)), m_text(add(kStaticText, kTextAt, "", m_group, true)),
-      m_status(add(kStaticText, kStatusAt, "", nullptr, true)), m_place(add(kStaticText, kPlaceAt, "", nullptr, true)), m_progress(add(kProgressBar, kProgressAt, "", nullptr)),
+      m_status(add(kStaticText, kStatusAt, "", nullptr, true)), m_place(add(kStaticText, kPlaceAt, "", nullptr, true)), m_progress(add(kProgressBar, kProgressAt, "", nullptr)), m_all(add(kProgressBar, kAllAt, "", nullptr)),
       m_buttons{{Action::UpdateAll, add(kPushButton, kUpdateAt, "Update Now", nullptr)},
                 {Action::Check, add(kPushButton, kCheckAt, "Check Now", nullptr)},
                 {Action::Install, add(kPushButton, kInstallAt, "Install Now", m_group)}},
       m_list(m_window, m_tabs), m_notes(m_window, m_group, kNotesAt)
 {
     const Boolean yes = true;
-    SetControlData(m_progress, kWholeControl, kIndeterminateTag, sizeof yes, &yes);
+    for (const ControlHandle bar : {m_progress, m_all}) SetControlMaximum(bar, 100);
+    showProgress();
     SetControlData(m_buttons[0].control, kWholeControl, kDefaultTag, sizeof yes, &yes);
     addTabs();
     m_contents.show(m_cli.view());
@@ -116,6 +117,7 @@ void MainWindow::showState()
     text(m_place, m_contents.place());
     SetControlVisibility(m_place, !m_contents.isBusy(), false);
     SetControlVisibility(m_progress, m_contents.isBusy(), false);
+    SetControlVisibility(m_all, m_contents.isBusy() && m_contents.bars().several(), false);
     for (const Button &b : m_buttons) enable(b.control, m_contents.can(b.action));
 }
 
@@ -158,14 +160,31 @@ void MainWindow::activate(bool active)
     redraw();
 }
 
+void MainWindow::progress(int percent)
+{
+    if (m_contents.bars().progress(percent)) showProgress();
+    working({});
+}
+
+void MainWindow::showProgress()
+{
+    const Boolean unknown = m_contents.bars().percent() < 0;
+    if (unknown != m_unknown) SetControlData(m_progress, kWholeControl, kIndeterminateTag, sizeof unknown, &unknown);
+    m_unknown = unknown;
+    SetControlValue(m_progress, short(std::max(0, m_contents.bars().percent())));
+    text(m_status, m_contents.status());
+    redraw(kStatusAt);
+    redraw(kProgressAt);
+    SetControlValue(m_all, short(m_contents.bars().all()));
+    SetControlVisibility(m_all, m_contents.isBusy() && m_contents.bars().several(), false);
+    redraw(kAllAt);
+}
+
 void MainWindow::working(const std::string &what)
 {
     const std::string said = m_contents.status();
-    if (!what.empty()) m_contents.busy(what);
-    if (m_contents.status() != said) {
-        text(m_status, m_contents.status());
-        redraw(kStatusAt);
-    }
+    m_contents.bars().working(what);
+    if (m_contents.status() != said) showProgress();
     GrafPtr before = nullptr;
     GetPort(&before);
     SetPort(m_window);

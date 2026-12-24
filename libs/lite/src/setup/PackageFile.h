@@ -18,7 +18,9 @@ public:
         int mode = 0644;
     };
     // "" or why it cannot be used here. The bytes were verified before: this guards against a mistake, not against an attacker.
-    std::string unpack(Ground &ground, const std::string &file, const std::string &folder);
+    std::string unpack(Ground &ground, const std::string &file, const std::string &folder, std::int64_t size);
+    static constexpr int kUnpacked = 40;   // of 100: the rest of the bar is the script's
+    std::int64_t bytes() const;            // of all files
 
     std::string product, version, platform;
     std::optional<uds::Program> program;

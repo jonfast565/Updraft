@@ -60,7 +60,21 @@ Contents::Detail Contents::detail() const
     return s ? Detail{s->state.tone, s->title, s->text, s->notes} : Detail{View::Tone::Neutral, "No managed software yet", {}, {}};
 }
 
-std::string Contents::status() const { return isBusy() ? m_busy + "..." : m_view.status.text; }
+std::string Contents::status() const { return isBusy() ? m_bars.said() : m_view.status.text; }
+
+void Contents::busy(const std::string &what)
+{
+    m_bars = {};
+    m_bars.working(what);
+}
+
+bool Contents::readProgress(std::string_view file)
+{
+    const auto now = isBusy() ? Bars::read(file) : std::nullopt;
+    if (!now || *now == m_bars) return false;
+    m_bars = *now;
+    return true;
+}
 
 bool Contents::can(Action action) const
 {

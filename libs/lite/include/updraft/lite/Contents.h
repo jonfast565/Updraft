@@ -1,5 +1,6 @@
 #pragma once
 #include "updraft/lite/Export.h"
+#include "updraft/lite/Progress.h"
 #include "updraft/lite/View.h"
 
 #include <optional>
@@ -28,8 +29,11 @@ public:
 
     void show(View view);                      // keeps the selected product
     void read(std::string_view statusIni);     // the same from status.ini; "" = nothing was checked yet
-    void busy(const std::string &what) { m_busy = what; }   // "Installing Fonts 2.0"; "" = done
-    bool isBusy() const { return !m_busy.empty(); }
+    void busy(const std::string &what);        // "Installing Fonts 2.0"; "" = done
+    bool readProgress(std::string_view file);  // the same from a ProgressFile, while it is busy; true when something is new
+    Bars &bars() { return m_bars; }
+    const Bars &bars() const { return m_bars; }
+    bool isBusy() const { return !m_bars.text().empty(); }
 
     std::vector<Row> rows(Tab tab) const;
     Detail detail() const;                     // the selected product, or why nothing could be checked
@@ -60,7 +64,7 @@ private:
     View m_view;
     const View::Event *event(int row) const;
     bool passes(const View::Event &e) const;
-    std::string m_busy;
+    Bars m_bars;
     Filter m_filter = Filter::Everything;
     int m_row = 0;
 };

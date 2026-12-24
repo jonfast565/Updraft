@@ -11,7 +11,7 @@ namespace updraft::macosx {
 // with one by putting it into the Applications folder. What was there before is kept until the next time.
 class AppInstaller {
 public:
-    explicit AppInstaller(const lite::RunRequest &request);
+    AppInstaller(MacOSXHost &host, const lite::RunRequest &request);
     static bool takes(const std::string &extension) { return extension == ".sit" || extension == ".dmg"; }
     lite::RunResult install();
 
@@ -27,6 +27,7 @@ private:
     static lite::RunResult failed(std::string why) { return {lite::RunResult::End::NotStarted, -1, std::move(why)}; }
     static bool well(const lite::RunResult &r) { return r.end == lite::RunResult::End::Exited && r.exitCode == 0; }
 
+    MacOSXHost &m_host;
     const lite::RunRequest &m_request;
     std::string m_area, m_image, m_replaced, m_applications;
 };

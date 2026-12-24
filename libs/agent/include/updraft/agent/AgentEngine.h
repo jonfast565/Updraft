@@ -269,6 +269,8 @@ private:
     // Empty when going from `from` back to `to` is undoing a recent update (see AgentConfig::undoWindowHours), else why not.
     std::string undoRefusal(const std::string &product, const std::string &from, const base::Version &to) const;
     void pump();
+    int waitingJobs() const;
+    void jobGone();
 
     // job phases
     void phaseResolve(Job &j);
@@ -416,6 +418,7 @@ private:
     std::map<std::string, PolicyTarget> m_targetInfo;
     std::deque<Spec> m_queue;
     std::unique_ptr<Job> m_job;
+    int m_inARow = 0;                            // which job this is since the queue was last empty
     std::map<std::string, std::string> m_failedTarget;   // product -> version that failed automatically (not retried until a manual action)
     std::map<std::string, Resolution> m_lastResolution;
     bool m_paused = false;

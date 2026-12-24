@@ -23,6 +23,7 @@ struct UPDRAFT_LITE_EXPORT RunRequest {
     InstallerSpec::Type type = InstallerSpec::Type::Custom;
     std::vector<std::string> args;
     int timeoutSeconds = 3600;
+    std::int64_t size = 0;             // of the file, 0 = not said
     bool attended = false;             // start it and return: its window is the point
     std::string applications;          // where an application from an archive goes, "" = the system's own folder
     std::optional<InstallerSpec::Signer> signer = {};   // of the application in an archive, which signerProblem cannot see
@@ -48,6 +49,9 @@ public:
     virtual bool write(const char *from, std::size_t count) = 0;    // all of it
     virtual bool finish() = 0;                                      // close; true when all that was written is on the disk
 };
+
+// Where the work of the moment stands in all of it: the second of five packages, of which it is the part from 45 to 55 percent.
+struct UPDRAFT_LITE_EXPORT Step { int number = 1, of = 1, from = 0, to = 100; };
 
 // What the engine needs from the system it runs on.
 class UPDRAFT_LITE_EXPORT Host {
@@ -96,7 +100,9 @@ public:
     virtual bool checksSigner(const InstallerSpec::Signer &, const std::string &) const { return false; }   // in a file with this extension
     virtual std::string signerProblem(const std::string &, const InstallerSpec::Signer &) { return "The vendor's signature cannot be checked here"; }
     virtual Charset::Name charset() const { return Charset::Name::Ascii; }   // of the text its window draws
-    virtual void working(const std::string &) {}              // "Installing Fonts 2.0": for a window that can say so
+    virtual void working(const std::string &) {}              // "Installing Fonts 2.0": for a window that can say so; "" = still at it
+    virtual void step(const Step &) {}                       // of the work named next
+    virtual void progress(int) {}                            // of that, how much of 100 is done; until it is said, nobody knows
 
     void useProxy(std::optional<Proxy> proxy) { m_proxy = std::move(proxy); }   // the owner's own
     const std::optional<Proxy> &ownProxy() const { return m_proxy; }

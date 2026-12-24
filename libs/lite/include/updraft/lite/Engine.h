@@ -107,6 +107,8 @@ private:
 
     InstallGate::Result gate(const Product &product, const Offer &offer) const;   // when it may install by itself
     bool due(const Product &product) const;
+    void installThese(const std::vector<const Product *> &all);
+    void say(const std::string &what, const Product &product, const Offer &offer) const;   // to the window
     bool run(const Product &product, const Offer &offer, std::string *why);
     bool execute(const Product &product, const Offer &offer, const std::string &file, std::string *why);
     std::string health(const Product &product) const;                             // "" = healthy, or not asked for
@@ -137,6 +139,7 @@ private:
     TrustedKeys m_keys;
     std::optional<Policy> m_policy;               // as last checked
     std::map<std::string, Offer> m_offers;
+    Step m_step;                   // which of how many packages
     bool m_takesOver = false, m_handedOver = false;
 };
 

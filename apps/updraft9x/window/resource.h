@@ -34,6 +34,7 @@
 #define IDC_TEXT 204
 #define IDC_NOTES 205
 #define IDC_PROGRESS 206
+#define IDC_PROGRESS_ALL 213
 #define IDC_TABS 207
 #define IDC_STATUS 208
 #define IDC_QUESTION 209

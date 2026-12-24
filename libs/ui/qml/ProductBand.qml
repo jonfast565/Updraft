@@ -1,7 +1,7 @@
 import QtQuick
 import Updraft.Style
 
-// Who it is, how it stands, and which version it has and gets. A line at the foot fills while it is installed.
+// Who it is, how it stands, and which version it has and gets.
 Rectangle {
     id: band
     required property ProductPage page
@@ -28,18 +28,5 @@ Rectangle {
             UText { visible: band.page.channel !== ""; text: qsTr("%1 channel").arg(band.page.channel); color: Theme.muted; wrapMode: Text.NoWrap }
         }
     }
-    Rectangle {
-        anchors.bottom: parent.bottom
-        width: parent.width
-        height: 3
-        color: Theme.page
-        Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.line }
-        Rectangle {
-            visible: band.page.progress >= 0
-            width: parent.width * Math.max(0, Math.min(1, band.page.progress))
-            height: parent.height
-            color: Theme.accent
-            Behavior on width { enabled: band.page.progress > 0; NumberAnimation { duration: Theme.calm } }
-        }
-    }
+    Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.line }
 }

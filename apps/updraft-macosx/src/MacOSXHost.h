@@ -2,6 +2,7 @@
 #include "MacOSXComputer.h"
 #include "SystemWeb.h"
 #include "Tls.h"
+#include "updraft/lite/Progress.h"
 #include "updraft/lite/Host.h"
 
 #include <memory>
@@ -22,6 +23,9 @@ public:
 #endif
     bool checksSigner(const InstallerSpec::Signer &signer, const std::string &extension) const override;
     std::string signerProblem(const std::string &file, const InstallerSpec::Signer &signer) override;
+    void working(const std::string &what) override { m_progress.working(what); }
+    void step(const lite::Step &step) override { m_progress.step(step); }
+    void progress(int percent) override { m_progress.progress(percent); }
     lite::Computer *computer() override { return &m_computer; }
     std::string program() const override { return programFolder() + "/updraft-client"; }
     std::string machineName() const override;
@@ -61,6 +65,7 @@ private:
     [[noreturn]] static void become(char *const *argv, const char *folder);
     static lite::RunResult wait(int child, int seconds);
 
+    lite::ProgressFile m_progress{*this, programFolder() + "/progress.ini"};
     lite::Tls m_tls{*this, programFolder()};
     MacOSXComputer m_computer;
 };

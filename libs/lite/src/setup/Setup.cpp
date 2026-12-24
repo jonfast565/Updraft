@@ -96,7 +96,7 @@ std::string Setup::carryOut(const std::string &file, const Order &order, bool *r
 {
     d->clearFiles();
     PackageFile package;
-    if (const std::string why = package.unpack(d->ground, file, d->files()); !why.empty()) return why;
+    if (const std::string why = package.unpack(d->ground, file, d->files(), order.size); !why.empty()) return why;
     if (package.product != order.product || package.version != order.version) return "The package holds " + package.product + " " + package.version;
     if (package.platform != d->ground.host.platform()) return "The package was made for " + package.platform;
     const std::string work = d->folder + "/work";

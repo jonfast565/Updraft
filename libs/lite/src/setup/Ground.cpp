@@ -97,6 +97,7 @@ bool Ground::copy(const std::string &from, const std::string &to, bool fromPacka
     while (wrote && (n = in->read(block.data(), block.size())) > 0) {
         if (sha256) hash.add(std::string_view(block.data(), std::size_t(n)));
         wrote = out->write(block.data(), std::size_t(n));
+        if (copied) copied(n);
     }
     if (out->finish() && wrote && n == 0) {
         if (sha256) *sha256 = base::Crypto::toHex(hash.finish());

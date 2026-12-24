@@ -1,6 +1,7 @@
 #pragma once
 #include "Journal.h"
 #include "PackageFile.h"
+#include "updraft/lite/Progress.h"
 
 #include <cstdint>
 #include <functional>
@@ -78,7 +79,7 @@ private:
     void note(const std::string &kind, const std::string &target, const std::string &meta = {}) { m_installed.insert({kind, target, meta}); }
 
     // Changing files. Each is one record in the journal, then the change.
-    struct Place { std::string from, to; int mode = -1; bool payload = false; std::string sha256; };
+    struct Place { std::string from, to; int mode = -1; bool payload = false; std::string sha256; std::int64_t size = 0; };
     std::vector<std::string> newFolders(const std::string &folder) const;
     void takesAway(const std::string &path, base::Json::Array *undo, std::map<std::string, std::string> *backups);
     std::string put(const std::vector<Place> &files);
@@ -114,6 +115,7 @@ private:
     std::string m_why;
     int m_jump = -1;
     std::int64_t m_steps = 0;
+    Progress m_progress;
 };
 
 } // namespace updraft::lite

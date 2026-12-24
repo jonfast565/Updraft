@@ -78,7 +78,7 @@ endforeach()
 foreach(_f IN ITEMS InstallGate InstallSchedule KeyChain Manifest Policy Rollout SignedDocument TrustedKeys)
   list(APPEND _core "${UPDRAFT_ROOT}/libs/model/src/${_f}.cpp")
 endforeach()
-foreach(_f IN ITEMS Paths Address Proxy RandomPool Download Host Files Config State Release Engine Cli MacBinary Charset View Contents
+foreach(_f IN ITEMS Paths Address Proxy RandomPool Download Host Files Config State Release Engine Cli MacBinary Charset View Contents Progress
         Payload StuffIt stuffit/Archive stuffit/Fork stuffit/PrefixCode stuffit/OldMethods stuffit/Method13 stuffit/Arsenic)
   list(APPEND _core "${UPDRAFT_ROOT}/libs/lite/src/${_f}.cpp")
 endforeach()

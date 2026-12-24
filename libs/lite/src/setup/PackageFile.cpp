@@ -1,6 +1,7 @@
 #include "PackageFile.h"
 
 #include "updraft/base/Text.h"
+#include "updraft/lite/Progress.h"
 #include "updraft/package/Gzip.h"
 #include "updraft/package/Package.h"
 #include "updraft/package/Tar.h"
@@ -107,9 +108,16 @@ private:
     int m_count = 0;
 };
 
-std::string PackageFile::unpack(Ground &ground, const std::string &file, const std::string &folder)
+std::int64_t PackageFile::bytes() const
 {
-    const auto in = ground.host.open(file, false);
+    std::int64_t all = 0;
+    for (const auto &[path, item] : items) all += item.size;
+    return all;
+}
+
+std::string PackageFile::unpack(Ground &ground, const std::string &file, const std::string &folder, std::int64_t size)
+{
+    const auto in = Progress::counted(ground.host, ground.host.open(file, false), size, 0, kUnpacked);
     if (!in) return "Cannot open " + file;
     if (!ground.makeFolder(folder)) return "Cannot create " + folder;
     return Reader(*this, ground, folder).run(*in);

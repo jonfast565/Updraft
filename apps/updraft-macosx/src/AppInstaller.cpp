@@ -15,8 +15,8 @@ namespace updraft::macosx {
 
 using lite::RunResult;
 
-AppInstaller::AppInstaller(const lite::RunRequest &request)
-    : m_request(request), m_area(request.folder + "/unpacked"), m_image(request.folder + "/image"), m_replaced(request.folder + "/replaced"),
+AppInstaller::AppInstaller(MacOSXHost &host, const lite::RunRequest &request)
+    : m_host(host), m_request(request), m_area(request.folder + "/unpacked"), m_image(request.folder + "/image"), m_replaced(request.folder + "/replaced"),
       m_applications(request.applications.empty() ? "/Applications" : request.applications) {}
 
 RunResult AppInstaller::install()
@@ -29,8 +29,7 @@ RunResult AppInstaller::install()
 
 RunResult AppInstaller::fromArchive()
 {
-    MacOSXHost host;
-    const auto archive = host.open(m_request.file, false);
+    const auto archive = lite::Progress::counted(m_host, m_host.open(m_request.file, false), m_request.size);
     if (!archive) return failed("Cannot open " + m_request.file);
     SitWriter writer(m_area);
     const std::string why = lite::StuffIt::unpack(*archive, writer, {});

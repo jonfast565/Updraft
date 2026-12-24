@@ -47,6 +47,9 @@ std::string Script::put(const std::vector<Place> &files)
     const std::string own = m_ground.script(m_ground.host.program());
     for (const Place &p : files) {
         std::string sha;
+        const std::int64_t before = m_progress.done();
+        m_ground.copied = nullptr;
+        if (p.payload) m_ground.copied = [this](std::int64_t n) { m_progress.add(n); };
         const bool ready = Text::equalsIgnoreCase(p.to, own) && m_ground.copy(p.from, m_journal.fresh(), p.payload, &sha);   // whole, before this client's own file goes
         if (!m_ground.makeFolder(Ground::folderOf(p.to))) return "cannot create the folder " + Ground::folderOf(p.to);
         if (const auto b = backups.find(p.to); b != backups.end()) {
@@ -56,6 +59,7 @@ std::string Script::put(const std::vector<Place> &files)
         if (!(ready && m_ground.move(m_journal.fresh(), p.to)) && !m_ground.copy(p.from, p.to, p.payload, &sha)) return "cannot write " + p.to + " (is the disk full?)";
         if (!sha.empty() && !p.sha256.empty() && sha != p.sha256) return p.to + " was not written as it should be";
         if (p.mode >= 0 && !m_ground.computer.setMode(m_ground.native(p.to), p.mode)) return "cannot change the permissions of " + p.to;
+        if (p.payload) m_progress.reach(before + p.size);   // the system may have copied it by itself
         note("file", p.to, p.payload ? (sha.empty() ? m_ground.sha256(p.to) : sha) : std::string());
     }
     for (const std::string &f : folders) note("dir", f);
@@ -153,7 +157,7 @@ std::string Script::file(const Call &c)
         const auto item = m_package.items.find(e["src"].asString());
         if (item == m_package.items.end() || item->second.file.empty()) return e["src"].asString() + " is not in the package";
         const std::string to = path(e["dest"].asString()), name = m_ground.computer.nameFor(m_ground.native(item->second.file), Ground::nameOf(to));
-        files.push_back({item->second.file, Ground::folderOf(to) + "/" + name, int(e["mode"].integer().value_or(-1)), true, e["sha256"].asString()});
+        files.push_back({item->second.file, Ground::folderOf(to) + "/" + name, int(e["mode"].integer().value_or(-1)), true, e["sha256"].asString(), item->second.size});
     }
     return put(files);
 }

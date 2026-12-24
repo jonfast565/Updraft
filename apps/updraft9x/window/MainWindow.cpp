@@ -289,6 +289,7 @@ void MainWindow::showState()
     send(IDC_STATUS, SB_SETTEXTA, 0, reinterpret_cast<LPARAM>(status.c_str()));
     send(IDC_STATUS, SB_SETTEXTA, 1, reinterpret_cast<LPARAM>(place.c_str()));
     show(IDC_PROGRESS, m_contents.isBusy());
+    show(IDC_PROGRESS_ALL, m_contents.isBusy() && m_contents.bars().several());
     m_tray.say(status);
     for (const HMENU menu : {GetMenu(m_window), m_trayMenu}) {
         CheckMenuItem(menu, IDM_PAUSE, m_contents.isPaused() ? MF_CHECKED : MF_UNCHECKED);
@@ -332,11 +333,24 @@ void MainWindow::start(Action action, const std::string &answer)
     SetTimer(m_window, kTimer, kTimerStep, nullptr);
 }
 
+void MainWindow::showProgress()
+{
+    if (m_contents.readProgress(m_client.file("progress.ini"))) {
+        const std::string status = m_contents.status();
+        send(IDC_STATUS, SB_SETTEXTA, 0, reinterpret_cast<LPARAM>(status.c_str()));
+        m_tray.say(status);
+    }
+    const lite::Bars &bars = m_contents.bars();
+    if (bars.percent() >= 0) send(IDC_PROGRESS, PBM_SETPOS, WPARAM(bars.percent()));
+    else send(IDC_PROGRESS, PBM_STEPIT);   // starts again at the end: how long it takes is not known
+    send(IDC_PROGRESS_ALL, PBM_SETPOS, WPARAM(bars.all()));
+    show(IDC_PROGRESS_ALL, m_contents.isBusy() && bars.several());
+}
+
 void MainWindow::watch()
 {
     unsigned long code = 0;
-    send(IDC_PROGRESS, PBM_STEPIT);   // starts again at the end: how long it takes is not known
-    if (!m_client.ended(&code)) return;
+    if (!m_client.ended(&code)) return showProgress();
     KillTimer(m_window, kTimer);
     m_contents.busy("");
     reload();

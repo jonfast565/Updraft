@@ -67,9 +67,10 @@ for a in "${archives[@]}"; do publish "$a" "$S/$a.sit"; done
 publish back "$S/classic.sit"; VERSION=2.0.0 publish back "$S/classic.sit"
 printf '{"format":1,"products":{"back":{"installed":"2.0.0","previous":"1.0.0"}}}' > "$OUT/state.jsn"
 
+# BIG=<file of some megabytes>: goes into the first, to watch the progress bar.
 # Updraft packages, installed when the client opens: one that works and one that fails after it replaced the other's files
 cp "$ROOT/build/macos9/TestSetup.bin" "$S/Demo.bin"
-CTL="$CTL" PRODUCT=package "$ROOT/tools/oldsystems/make-test-package.sh" macos9-ppc "$KEY" "$OUT/Updates" "$S/package" "$S/Demo.bin"
+CTL="$CTL" PRODUCT=package "$ROOT/tools/oldsystems/make-test-package.sh" macos9-ppc "$KEY" "$OUT/Updates" "$S/package" "$S/Demo.bin" ${BIG:+"$BIG"}
 CTL="$CTL" PRODUCT=halfway "$ROOT/tools/oldsystems/make-test-package.sh" macos9-ppc "$KEY" "$OUT/Updates" "$S/halfway" "$S/Demo.bin"
 promote() { "$CTL" policy promote "$1" "$2" --file "$OUT/Updates/channels.json" --key "$KEY" >/dev/null; }
 promote package 1.0.0; promote halfway 3.0.0

@@ -75,6 +75,10 @@ public:
         *why = "its certificate is for another server";
         return nullptr;
     }
+    std::vector<std::pair<std::string, int>> bar;   // what a window would show
+    void working(const std::string &what) override { if (!what.empty()) bar.push_back({what, -1}); }
+    void step(const lite::Step &step) override { steps.push_back(step); }
+    void progress(int percent) override { bar.push_back({bar.empty() ? "" : bar.back().first, percent}); }
     bool checksSigner(const InstallerSpec::Signer &, const std::string &) const override { return signers; }
     std::string signerProblem(const std::string &, const InstallerSpec::Signer &by) override { return by.subject == signer ? "" : "It is signed by " + signer; }
     lite::ProxySettings proxies() const override { return system; }
@@ -94,6 +98,7 @@ public:
     lite::RunResult result{lite::RunResult::End::Exited, 0, {}};
     std::function<void(const lite::RunRequest &)> onRun;
     std::vector<lite::RunRequest> runs;
+    std::vector<lite::Step> steps;                    // which of how many packages
 
 protected:
     bool commit(std::FILE *) override { return !diskFull; }

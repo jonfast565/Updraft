@@ -43,6 +43,8 @@ class UPDRAFT_UI_EXPORT ProductPage : public QObject {
     // while it is worked on
     Q_PROPERTY(bool working READ working NOTIFY changed FINAL)
     Q_PROPERTY(double progress READ progress NOTIFY changed FINAL)   // -1 when it is not known
+    Q_PROPERTY(double overall READ overall NOTIFY changed FINAL)     // of all the installs in the queue, -1 when it is the only one
+    Q_PROPERTY(QString overallLine READ overallLine NOTIFY changed FINAL)
     Q_PROPERTY(QString line READ line NOTIFY changed FINAL)
     Q_PROPERTY(bool holding READ holding NOTIFY changed FINAL)
     Q_PROPERTY(bool canPause READ canPause NOTIFY changed FINAL)
@@ -82,6 +84,8 @@ public:
     bool canChange() const;
     bool working() const { return !m_work.isEmpty(); }
     double progress() const;
+    double overall() const;
+    QString overallLine() const;
     QString line() const;
     bool holding() const;
     bool canPause() const;

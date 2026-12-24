@@ -40,7 +40,7 @@ using Action = updraft::lite::Contents::Action;
 
 - (void)reload
 {
-    m_contents->read(m_client->status());
+    m_contents->read(m_client->file("status.ini"));
     [m_view showAll];
 }
 
@@ -89,7 +89,10 @@ using Action = updraft::lite::Contents::Action;
 
 - (void)watch:(NSTimer *)timer
 {
-    if (m_client->running()) return;
+    if (m_client->running()) {
+        if (m_contents->readProgress(m_client->file("progress.ini"))) [m_view showProgress];
+        return;
+    }
     [timer invalidate];
     m_timer = nil;
     std::string error;

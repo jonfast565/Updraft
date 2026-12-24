@@ -156,6 +156,13 @@ double ProductPage::progress() const
     return p.value(u"progress").toDouble();
 }
 
+double ProductPage::overall() const
+{
+    return m_work.value(u"kind").toString() == u"install" ? WorkWords::overall(m_agent->progress()) : -1;   // also for one that waits its turn
+}
+
+QString ProductPage::overallLine() const { return overall() < 0 ? QString() : WorkWords::overallLine(m_agent->progress()); }
+
 QString ProductPage::line() const
 {
     if (!working()) return {};

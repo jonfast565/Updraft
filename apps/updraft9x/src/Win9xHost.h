@@ -1,6 +1,7 @@
 #pragma once
 #include "NtFeatures.h"
 #include "Tls.h"
+#include "updraft/lite/Progress.h"
 #include "WinComputer.h"
 #include "updraft/lite/Host.h"
 
@@ -15,6 +16,9 @@ class Win9xHost : public lite::Host {
 public:
     lite::Paths paths() const override { return lite::Paths(lite::Paths::Style::Windows); }
     std::string platform() const override { return UPDRAFT_PLATFORM; }
+    void working(const std::string &what) override { m_progress.working(what); }
+    void step(const lite::Step &step) override { m_progress.step(step); }
+    void progress(int percent) override { m_progress.progress(percent); }
     lite::Computer *computer() override { return &m_computer; }
     std::string program() const override { return programFolder() + "\\" UPDRAFT_CLIENT; }
     bool replacesRunning() const override;
@@ -51,6 +55,7 @@ private:
     static lite::RunResult runCommandScript(const lite::RunRequest &request);   // from NT on
     static lite::RunResult judge(const Ended &e, const lite::RunRequest &request, bool trusted);
 
+    lite::ProgressFile m_progress{*this, programFolder() + "\\progress.ini"};
     lite::Tls m_tls{*this, programFolder()};
     WinComputer m_computer;
 };

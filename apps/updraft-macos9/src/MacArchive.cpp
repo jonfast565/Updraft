@@ -1,6 +1,7 @@
 #include "MacArchive.h"
 
 #include "MacFile.h"
+#include "updraft/lite/Progress.h"
 #include "updraft/lite/Charset.h"
 
 #include <algorithm>
@@ -116,7 +117,7 @@ lite::RunResult MacArchive::install(lite::Host &host, const lite::RunRequest &re
     if (!work.enter("Unpacked", &area) || !area.empty()) return failed("Cannot clear " + path);
 
     std::string why = applications(request.applications, area, &apps);
-    if (why.empty()) why = unpack(host, request.file, area, tick);
+    if (why.empty()) why = unpack(host, request, area, tick);
     if (why.empty()) {
         const std::vector<Payload::Item> items = list(area);
         if (const Payload::Item *item = Payload::pick(items, &why)) why = place(item->name, area, apps);
@@ -126,10 +127,10 @@ lite::RunResult MacArchive::install(lite::Host &host, const lite::RunRequest &re
     return why.empty() ? lite::RunResult{lite::RunResult::End::Exited, 0, {}} : failed(why);
 }
 
-std::string MacArchive::unpack(lite::Host &host, const std::string &file, const MacFolder &to, const std::function<void()> &tick)
+std::string MacArchive::unpack(lite::Host &host, const lite::RunRequest &request, const MacFolder &to, const std::function<void()> &tick)
 {
-    const auto archive = host.open(file, false);
-    if (!archive) return "Cannot open " + file;
+    const auto archive = lite::Progress::counted(host, host.open(request.file, false), request.size);
+    if (!archive) return "Cannot open " + request.file;
     Writer writer(to);
     return StuffIt::unpack(*archive, writer, {}, tick);
 }

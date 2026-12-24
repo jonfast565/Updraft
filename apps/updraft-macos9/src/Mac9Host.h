@@ -41,8 +41,12 @@ public:
     bool replaces(const std::string &extension) const override { return extension == ".sit"; }
 
     lite::Charset::Name charset() const override { return lite::Charset::Name::MacRoman; }
+    void step(const lite::Step &step) override { if (onStep) onStep(step); }
+    void progress(int percent) override { if (onProgress) onProgress(percent); }
     void working(const std::string &what) override { if (onWorking) onWorking(what); }
     std::function<void(const std::string &)> onWorking;   // the window shows it; "" = still the same
+    std::function<void(int)> onProgress;
+    std::function<void(const lite::Step &)> onStep;
 
     static std::string programPath();     // where the application was when it opened
     static std::string programFolder();   // where the application is

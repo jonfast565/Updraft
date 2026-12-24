@@ -1,5 +1,6 @@
-// snap FOLDER OUT.png [TAB [ROW [press]]]: draws the window as Updraft.app would show FOLDER's status.ini, with a tab (0 to 2)
-// open and a product selected; "press" presses "Update Now" first and waits for the client. Nothing opens on the screen.
+// snap FOLDER OUT.png [TAB [ROW [press|SECONDS]]]: draws the window as Updraft.app would show FOLDER's status.ini, with a tab (0 to 2)
+// open and a product selected; "press" presses "Update Now" first and waits for the client, SECONDS only for
+// so long, to see it at work. Nothing opens on the screen.
 // For this Mac only: the controls look as they do here today, not as on the Mac OS X the program is for.
 #include "../window/Controller.h"
 #include "../window/MainView.h"
@@ -32,7 +33,9 @@ int main(int argc, char **argv)
     if (argc > 5) {
         [[view defaultButton] performClick:nil];
         if (![controller contents]->isBusy()) return 3;   // the button rests, or the client did not start
-        while ([controller contents]->isBusy()) [[NSRunLoop currentRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.2]];
+        const double most = atof(argv[5]);
+        NSDate *start = [NSDate date];
+        while ([controller contents]->isBusy() && !(most > 0 && -[start timeIntervalSinceNow] > most)) [[NSRunLoop currentRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.1]];
     }
     if (argc > 3) [[view tabs] selectTabViewItemAtIndex:atoi(argv[3])];
     [[view window] setFrameOrigin:NSMakePoint(-9000, -9000)];   // off every screen: tabs are only drawn in a window that is open

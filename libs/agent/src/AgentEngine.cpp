@@ -354,7 +354,7 @@ void AgentEngine::handOffSelfUpdate(Job &j, const std::string &mode)
     log("info", j.spec.product, "handing " + j.from + " -> " + j.spec.version + " to updraft-swap; restarting");
     endInstallLog(j, "handed-off");   // updraft-swap finishes it; the restarted agent reports the new version
     const std::string product = j.spec.product;
-    m_job.reset();
+    jobGone();
     emitEvent("stateChanged", status());
     requestRestart(product);
     if (!busy()) notifyIdle();
@@ -935,6 +935,17 @@ bool AgentEngine::cancel(int jobId)
     return true;
 }
 
+int AgentEngine::waitingJobs() const
+{
+    return int(std::ranges::count_if(m_queue, [](const Spec &s) { return !s.held; }));
+}
+
+void AgentEngine::jobGone()
+{
+    m_job.reset();
+    if (waitingJobs() == 0) m_inARow = 0;
+}
+
 void AgentEngine::pump()
 {
     const auto next = std::find_if(m_queue.begin(), m_queue.end(), [](const Spec &s) { return !s.held; });
@@ -942,6 +953,7 @@ void AgentEngine::pump()
     m_job = std::make_unique<Job>();
     m_job->spec = *next;
     m_queue.erase(next);
+    ++m_inARow;
     const auto rec = m_db.product(m_job->spec.product);
     m_job->from = rec ? rec->installedVersion : std::string();
     m_job->target = *Version::parse(m_job->spec.version);
@@ -1006,6 +1018,7 @@ void AgentEngine::progress(Job &j, const std::string &phase, double f, const std
     extra.set("phaseProgress", std::clamp(f, 0.0, 1.0)).set("elapsed", j.clock.elapsedMs() / 1000.0).set("remaining", j.clock.remainingSeconds())
         .set("job", j.id).set("product", j.spec.product).set("kind", j.spec.kind).set("version", j.spec.version)
         .set("phase", phase).set("progress", shown).set("detail", detail);
+    if (const int all = m_inARow + waitingJobs(); all > 1) extra.set("number", m_inARow).set("of", all);   // the second of five
     emitEvent("jobProgress", extra);
 }
 
@@ -1555,7 +1568,7 @@ void AgentEngine::finishJob(bool ok, const std::string &stdState, const std::str
     endInstallLog(j, ok ? "succeeded" : stdState);
     j.joinWorker();
     const bool again = ok && j.spec.automatic && j.spec.kind != "rollback" && j.spec.prestage.empty();
-    m_job.reset();
+    jobGone();
     emitEvent("stateChanged", status());
     // A successful install may free this machine to fetch what was announced for later (the next version, the target
     // it was outside the rollout for). Only an automatic install looks again: a manual one or a rollback is the user's
@@ -2380,7 +2393,7 @@ void AgentEngine::holdReady(Job &j, const std::string &reason, const std::option
     }
     emitEvent("jobFinished", jobFinishedEvent(j, true, state, {}, j.clock.elapsedMs() / 1000.0));
     endInstallLog(j, "held");   // downloaded and verified; installing it later is a job (and a log) of its own
-    m_job.reset();
+    jobGone();
     armDueTimer();
     if (reason == "in-use") m_openTimer.start(m_openAppInterval);
     maybeQueueState();

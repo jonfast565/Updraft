@@ -148,7 +148,7 @@ void MacOSXHost::become(char *const *argv, const char *folder)
 
 RunResult MacOSXHost::run(const RunRequest &request)
 {
-    if (AppInstaller::takes(lite::Paths::extension(request.file))) return AppInstaller(request).install();
+    if (AppInstaller::takes(lite::Paths::extension(request.file))) return AppInstaller(*this, request).install();
     return execute(commandLine(request), request.folder, request.timeoutSeconds);
 }
 
