@@ -450,19 +450,19 @@ void RolloutPlans::askCreate()
 void RolloutPlans::askCreateFrom(const Plan &draft, std::function<void()> saved)
 {
     if (!m_client->configured()) { emit notice(QStringLiteral("Connect to a fleet server first: a rollout is judged by its reports."), Tone::Danger); return; }
-    m_ask.plan(inventory(), draft, [this, self = QPointer(this), saved = std::move(saved)](const Plan &p) { if (self && save(p) && saved) saved(); });
+    if (m_ask.plan) m_ask.plan(inventory(), draft, [this, self = QPointer(this), saved = std::move(saved)](const Plan &p) { if (self && save(p) && saved) saved(); });
 }
 
 void RolloutPlans::askEdit(const QString &id)
 {
     const RolloutView *v = view(id);
-    if (v && !v->plan.started()) m_ask.plan(inventory(), v->plan, [this, self = QPointer(this)](const Plan &p) { if (self) save(p); });
+    if (v && !v->plan.started() && m_ask.plan) m_ask.plan(inventory(), v->plan, [this, self = QPointer(this)](const Plan &p) { if (self) save(p); });
 }
 
 void RolloutPlans::askDelete(const QString &id)
 {
     const RolloutView *v = view(id);
-    if (!v) return;
+    if (!v || !m_ask.sure) return;
     m_ask.sure({QStringLiteral("Delete rollout"), QStringLiteral("Delete the rollout “%1” and its record? Rings that were signed stay signed; no machine changes.").arg(q(v->plan.name)), QStringLiteral("Delete")},
                [this, self = QPointer(this), id] { if (self) remove(id); });
 }
@@ -470,7 +470,7 @@ void RolloutPlans::askDelete(const QString &id)
 void RolloutPlans::askSign(const QString &id)
 {
     const RolloutView *v = view(id);
-    if (!v || !v->seen) return;
+    if (!v || !v->seen || !m_ask.sign) return;
     const Verdict verdict = Judge::evaluate(v->plan, *v->seen);
     std::string why;
     const auto policy = v->plan.version ? PolicyFile::read(v->plan.version->policyFile, &why) : std::nullopt;
@@ -488,7 +488,7 @@ void RolloutPlans::askSign(const QString &id)
 void RolloutPlans::askRecall(const QString &id)
 {
     const RolloutView *v = view(id);
-    if (!v || !v->plan.version) return;
+    if (!v || !v->plan.version || !m_ask.sign) return;
     const rollout::VersionChange c = *v->plan.version;
     const QString summary = QStringLiteral("Recalls %1 %2 in %3. %4 machines on it go back to the version before, and this rollout can't go on.")
                                 .arg(q(c.product), q(c.version), q(c.policyFile), publishes(v->plan) ? QStringLiteral("It is published at once:") : QStringLiteral("Once you publish the file,"));
