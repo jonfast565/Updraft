@@ -15,6 +15,18 @@ T.TextField {
     selectionColor: Theme.accent
     selectedTextColor: Theme.onAccent
     selectByMouse: true
+    UText {   // the template draws none itself
+        x: field.leftPadding
+        width: parent.width - x - field.rightPadding
+        anchors.verticalCenter: parent.verticalCenter
+        visible: field.length === 0 && field.preeditText === ""
+        text: field.placeholderText
+        color: field.placeholderTextColor
+        font: field.font
+        elide: Text.ElideRight
+        wrapMode: Text.NoWrap
+        Accessible.ignored: true
+    }
     background: Rectangle {
         color: Theme.page
         border.width: field.activeFocus ? 2 : 1

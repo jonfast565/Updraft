@@ -21,7 +21,7 @@ public:
         Play = int(G::Play), Cancel = int(G::Cancel), Check = int(G::Check), Alert = int(G::Alert), Info = int(G::Info), Package = int(G::Package),
         Folder = int(G::Folder), Shield = int(G::Shield), Clock = int(G::Clock), Activity = int(G::Activity), Window = int(G::Window), Power = int(G::Power),
         Details = int(G::Details), Computer = int(G::Computer), Overview = int(G::Overview), Rollout = int(G::Rollout), Settings = int(G::Settings),
-        More = int(G::More), Down = int(G::Down), Search = int(G::Search), Copy = int(G::Copy)
+        More = int(G::More), Down = int(G::Down), Search = int(G::Search), Copy = int(G::Copy), Tick = int(G::Tick), Person = int(G::Person)
     };
     Q_ENUM(Name)
     explicit IconItem(QQuickItem *parent = nullptr);
@@ -41,9 +41,14 @@ private:
 class UPDRAFT_QUICK_STYLE_EXPORT BrandItem : public QQuickPaintedItem {
     Q_OBJECT
     QML_NAMED_ELEMENT(UBrand)
+    Q_PROPERTY(bool fleet MEMBER m_fleet NOTIFY changed FINAL)   // the console's: teal, over three machines
 public:
     explicit BrandItem(QQuickItem *parent = nullptr) : QQuickPaintedItem(parent) { setImplicitSize(32, 32); }
     void paint(QPainter *p) override;
+signals:
+    void changed();
+private:
+    bool m_fleet = false;
 };
 
 } // namespace updraft::quick_style

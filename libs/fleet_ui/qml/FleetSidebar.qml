@@ -1,0 +1,96 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+import Updraft.Style
+
+Item {
+    id: side
+    required property ConsoleDesk desk
+    property bool narrow: false
+    Row {
+        id: brand
+        x: side.narrow ? 10 : 11
+        y: 8
+        spacing: 8
+        UBrand { fleet: true; width: 24; height: 24 }
+        UText { visible: !side.narrow; text: qsTr("Updraft Fleet"); font.pixelSize: Theme.lead; font.weight: Font.Bold; anchors.verticalCenter: parent.verticalCenter }
+    }
+    component Group: Column {
+        id: group
+        required property string name
+        required property var places
+        width: side.width
+        GroupHeading { visible: !side.narrow; text: group.name }
+        Rectangle { visible: side.narrow; x: 10; width: parent.width - 20; height: 1; color: Theme.line }
+        Repeater {
+            model: group.places
+            NavItem {
+                required property var modelData
+                objectName: "place" + modelData.place
+                width: group.width
+                text: modelData.name
+                glyph: modelData.glyph
+                narrow: side.narrow
+                count: modelData.place === ConsoleDesk.Machines ? side.desk.overview.needing : 0
+                checked: side.desk.place === modelData.place
+                onClicked: side.desk.place = modelData.place
+            }
+        }
+    }
+    Column {
+        anchors { left: parent.left; right: parent.right; top: brand.bottom; topMargin: side.narrow ? 8 : 0 }
+        Group {
+            name: qsTr("Fleet")
+            places: [{ place: ConsoleDesk.Overview, name: qsTr("Overview"), glyph: UIcon.Overview }, { place: ConsoleDesk.Machines, name: qsTr("Machines"), glyph: UIcon.Computer }]
+        }
+        Group {
+            name: qsTr("Work")
+            places: [{ place: ConsoleDesk.Software, name: qsTr("Software"), glyph: UIcon.Package }, { place: ConsoleDesk.Rollouts, name: qsTr("Rollouts"), glyph: UIcon.Rollout },
+                     { place: ConsoleDesk.Scripts, name: qsTr("Scripts"), glyph: UIcon.Details }, { place: ConsoleDesk.Compliance, name: qsTr("Compliance"), glyph: UIcon.Shield }]
+        }
+        Group {
+            name: qsTr("Admin")
+            places: [{ place: ConsoleDesk.Activity, name: qsTr("Activity"), glyph: UIcon.Activity }, { place: ConsoleDesk.Settings, name: qsTr("Settings"), glyph: UIcon.Settings },
+                     ...(side.desk.admin ? [{ place: ConsoleDesk.Accounts, name: qsTr("Accounts"), glyph: UIcon.Person }] : [])]
+        }
+    }
+    Column {
+        anchors { left: parent.left; right: parent.right; bottom: parent.bottom; bottomMargin: 6 }
+        spacing: 2
+        Item {
+            width: parent.width
+            height: Math.max(words.height, 28)
+            Accessible.role: Accessible.StaticText
+            Accessible.name: [side.desk.connection, side.desk.server, side.desk.updated].filter(s => s !== "").join(", ")
+            HoverHandler { id: over }
+            UTip { aside: true; shown: over.hovered && !again.hovered && text !== ""; text: side.narrow ? side.desk.connection : side.desk.line }
+            Rectangle { x: side.narrow ? 18 : 14; y: side.narrow ? 10 : 5; width: 8; height: 8; color: Theme.tones[side.desk.connectionTone] }
+            Column {
+                id: words
+                visible: !side.narrow
+                x: 30
+                width: parent.width - x - 30
+                UText { objectName: "connection"; width: parent.width; text: side.desk.connection; font.weight: Font.DemiBold }
+                UText { width: parent.width; visible: text !== ""; text: side.desk.server; font.pixelSize: Theme.small; color: Theme.muted; elide: Text.ElideMiddle; wrapMode: Text.NoWrap }
+                UText { width: parent.width; visible: text !== ""; text: side.desk.updated; font.pixelSize: Theme.small; color: Theme.muted }
+            }
+            UIconButton { id: again; objectName: "refresh"; visible: !side.narrow && side.desk.configured; anchors { right: parent.right; rightMargin: 4 } text: qsTr("Refresh"); glyph: UIcon.Refresh; onClicked: side.desk.refresh() }
+        }
+        Rectangle { width: parent.width; height: 1; color: Theme.line }
+        NavItem {
+            id: who
+            objectName: "account"
+            width: parent.width
+            narrow: side.narrow
+            glyph: UIcon.Person
+            text: side.desk.configured ? side.desk.account : qsTr("Sign in…")
+            Accessible.role: side.desk.configured ? Accessible.ButtonMenu : Accessible.Button
+            onClicked: side.desk.configured ? account.popup(who, 4, -account.height - 4) : side.desk.askToSignIn()
+            UMenu {
+                id: account
+                UMenuItem { objectName: "myAccount"; text: qsTr("My account…"); enabled: side.desk.person; why: qsTr("Signed in with the admin token."); onTriggered: side.desk.showAccount() }
+                UMenuItem { text: qsTr("Sign in as someone else…"); onTriggered: side.desk.askToSignIn() }
+                UMenuItem { objectName: "signOut"; text: qsTr("Sign out"); onTriggered: side.desk.signOut() }
+            }
+        }
+    }
+}

@@ -17,6 +17,8 @@ public:
     QQuickWindow *window() const { return m_window.get(); }
     void show();                        // and in front of the others
     void showNotifications();
+    void showPlace(int place);          // AgentDesk::Place
+    void showProduct(const QString &name);
 
 signals:
     void closed();

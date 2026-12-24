@@ -21,7 +21,7 @@ ListView {
     onActiveFocusChanged: {
         keyed = activeFocus && away;
         away = false;
-        if (!activeFocus) Qt.callLater(() => { list.away = !list.activeFocus && list.Window.active; });
+        if (!activeFocus) Qt.callLater(() => { if (list) list.away = !list.activeFocus && list.Window.active; });
     }
     function step(by: int): void {
         keyed = true;

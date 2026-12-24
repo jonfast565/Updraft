@@ -19,6 +19,7 @@
 #include "updraft/fleet_ui/ConsoleWindow.h"
 #include "updraft/fleet_ui/TerminalWindow.h"
 #include "updraft/fleet_ui/FleetTray.h"
+#include "updraft/ui_style/TrayMenu.h"
 #include "updraft/fleet_ui/RemovedText.h"
 #include "updraft/fleet_ui/RuleTextEdit.h"
 #include "updraft/fleet_ui/ScriptHighlighter.h"
@@ -2308,6 +2309,33 @@ public:
         tray.setStatus(true, true, 0);
         REQUIRE(!tray.attentionAction()->isEnabled());
         for (QAction *a : tray.menu()->actions()) if (!a->isSeparator()) REQUIRE(!a->text().isEmpty());
+        REQUIRE((tray.sendAction()->isEnabled() && !tray.signInAction()->isVisible()));
+        QSignalSpy pages(&tray, &FleetTray::pageRequested);
+        for (QAction *a : tray.menu()->actions()) if (a->text() == u"Machines") a->trigger();
+        UPDRAFT_COMPARE(pages.size(), 1);
+        UPDRAFT_COMPARE(pages.at(0).at(0).toString(), QString("page:machines"));
+        ::updraft::test::snap(tray.menu(), "fleet-tray-menu");
+        tray.setStatus(false, false, 0);
+        REQUIRE((!tray.sendAction()->isEnabled() && tray.signInAction()->isVisible() && !tray.attentionAction()->isVisible()));
+    }
+
+    // A click opens the menu and never a window: on a Mac the window took the focus and closed the menu before it was seen.
+    void aClickOnTheTrayOpensItsMenu()
+    {
+        using ui_style::TrayMenu;
+        using A = TrayMenu::Answer;
+        for (const auto r : {QSystemTrayIcon::Trigger, QSystemTrayIcon::DoubleClick, QSystemTrayIcon::Context}) UPDRAFT_COMPARE(int(TrayMenu::answer(r, "cocoa")), int(A::Nothing));   // it does it by itself
+        for (const char *system : {"windows", "xcb"}) {
+            UPDRAFT_COMPARE(int(TrayMenu::answer(QSystemTrayIcon::Trigger, system)), int(A::Menu));
+            UPDRAFT_COMPARE(int(TrayMenu::answer(QSystemTrayIcon::Context, system)), int(A::Nothing));
+        }
+        UPDRAFT_COMPARE(int(TrayMenu::answer(QSystemTrayIcon::Trigger, "wayland")), int(A::Window));
+        FleetTray tray;
+        QSignalSpy opened(&tray, &FleetTray::openRequested);
+        emit tray.tray()->activated(QSystemTrayIcon::Trigger);
+        UPDRAFT_COMPARE(opened.size(), 0);
+        UPDRAFT_COMPARE(tray.menu()->isVisible(), QGuiApplication::platformName() != u"cocoa");
+        tray.menu()->close();
     }
 
     void theWindowAnnouncesOnlyWhatChangesAfterTheBaseline()
@@ -2587,6 +2615,7 @@ UPDRAFT_CASE(TstFleetUi, bannerTextStaysReadableInEveryToneAndAcrossThemeSwitche
 UPDRAFT_CASE(TstFleetUi, fleetMarkIsDistinctFromTheAgentMarkAtEverySize)
 UPDRAFT_CASE(TstFleetUi, eventsComeOnlyFromChangesBetweenPolls)
 UPDRAFT_CASE(TstFleetUi, trayStatesAndTheirWords)
+UPDRAFT_CASE(TstFleetUi, aClickOnTheTrayOpensItsMenu)
 UPDRAFT_CASE(TstFleetUi, theWindowAnnouncesOnlyWhatChangesAfterTheBaseline)
 UPDRAFT_CASE(TstFleetUi, agentTrayHasItsOwnCategoriesAndPreferencesThatStick)
 UPDRAFT_CASE(TstFleetUi, ruleTextIsHighlightedFromTheSchemaAndErrorsAreMarked)

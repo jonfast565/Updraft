@@ -20,11 +20,14 @@ public:
     QLabel *note() const { return m_note; }
     QLabel *valueLabel(const QString &fact) const;   // null for a fact the panel does not show
 
+    // What to say about this machine, in order: a name and its value. Empty when it reports none of it.
+    static QList<std::pair<QString, QString>> described(const QJsonObject &facts);
     // "On", "3 waiting", "Unknown (no permission)", "Not reported".
     static QString describe(const QString &fact, const QJsonObject &facts);
     static QString namesText(const QString &names);
 
 private:
+    static bool applies(const QString &fact, bool macOnly, const QJsonObject &facts);
     struct Row {
         QString fact;
         QLabel *name, *value;

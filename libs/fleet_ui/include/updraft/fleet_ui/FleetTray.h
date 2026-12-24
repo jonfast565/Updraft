@@ -27,11 +27,16 @@ public:
     QSystemTrayIcon *tray() { return &m_tray; }
     QMenu *menu() { return &m_menu; }
     QAction *attentionAction() const { return m_attention; }
+    QAction *signInAction() const { return m_signIn; }
+    QAction *sendAction() const { return m_send; }
     QAction *muteAction() const { return m_mute; }
 
 signals:
     void openRequested();
     void attentionRequested();
+    void pageRequested(const QString &action);   // "page:machines"
+    void signInRequested();
+    void sendRequested();
     void refreshRequested();
     void muteToggled(bool muted);
     void quitRequested();
@@ -39,7 +44,7 @@ signals:
 private:
     QSystemTrayIcon m_tray;
     QMenu m_menu;
-    QAction *m_attention, *m_mute;
+    QAction *m_status, *m_signIn, *m_attention, *m_send, *m_refresh, *m_mute;
     State m_state = State::NotConnected;
 };
 

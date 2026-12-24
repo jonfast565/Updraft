@@ -256,6 +256,15 @@ public:
         UPDRAFT_TRY((d.shown("install") && d.enabled("install")), 3000);
         REQUIRE(!d.page->rollBackHeld().isEmpty());   // the version before it is the newer one
         QuickLook::snapBoth(d.w, "7-rolled-back");
+        UPDRAFT_COMPARE(d.tray.readyActions().size(), 1);   // the tray leads to it
+        UPDRAFT_COMPARE(d.tray.readyActions().first()->text(), QStringLiteral("acme-app 2.0.0 is ready…"));
+        QSignalSpy asked(&d.tray, &ui::TrayController::productRequested);
+        d.tray.readyActions().first()->trigger();
+        UPDRAFT_COMPARE(asked.size(), 1);
+        d.desk->setPlace(ui::AgentDesk::History);
+        d.win.showProduct(asked.at(0).at(0).toString());
+        UPDRAFT_COMPARE(d.desk->place(), int(ui::AgentDesk::Updates));
+        UPDRAFT_COMPARE(d.updates->current(), QStringLiteral("acme-app"));
 
         // 6. pause goes through to the agent; the tray's mark follows the setting, also while the last check failed
         REQUIRE(d.click("pause"));

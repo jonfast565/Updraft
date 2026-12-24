@@ -107,15 +107,29 @@ QString SecurityPanel::describe(const QString &fact, const QJsonObject &facts)
 }
 
 // Facts only a Mac has are left out for other systems: "Not reported" would read as something missing.
+bool SecurityPanel::applies(const QString &fact, bool macOnly, const QJsonObject &facts)
+{
+    if (facts.contains(fact)) return true;
+    if (fact == u"os.updates_waiting" || fact == u"os.updates_held") return false;   // Windows only
+    const QString platform = facts.value(u"platform").toString();
+    return !macOnly || platform.isEmpty() || platform.startsWith(u"macos");
+}
+
+QList<std::pair<QString, QString>> SecurityPanel::described(const QJsonObject &facts)
+{
+    QList<std::pair<QString, QString>> out;
+    if (std::none_of(std::begin(kShown), std::end(kShown), [&](const Shown &s) { return facts.contains(QLatin1String(s.fact)); })) return out;
+    for (const Shown &s : kShown)
+        if (applies(QLatin1String(s.fact), s.macOnly, facts)) out.append({QLatin1String(s.name), describe(QLatin1String(s.fact), facts)});
+    return out;
+}
+
 void SecurityPanel::setFacts(const QJsonObject &facts)
 {
     m_hasFacts = std::any_of(m_list.cbegin(), m_list.cend(), [&](const Row &r) { return facts.contains(r.fact); });
-    const QString platform = facts.value(u"platform").toString();
-    const bool mac = platform.isEmpty() || platform.startsWith(u"macos");
     QStringList said;
     for (const Row &r : std::as_const(m_list)) {
-        const bool named = r.fact == u"os.updates_waiting" || r.fact == u"os.updates_held";   // Windows only
-        const bool shown = named ? facts.contains(r.fact) : !r.macOnly || mac || facts.contains(r.fact);
+        const bool shown = applies(r.fact, r.macOnly, facts);
         r.value->setText(describe(r.fact, facts));
         r.value->setAccessibleName(QStringLiteral("%1: %2").arg(r.name->text(), r.value->text()));   // it replaces the text for a screen reader
         r.name->setVisible(shown);

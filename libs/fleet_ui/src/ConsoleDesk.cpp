@@ -1,0 +1,125 @@
+#include "updraft/fleet_ui/ConsoleDesk.h"
+
+namespace updraft::fleet_ui {
+
+using ui_style::Tone;
+
+ConsoleDesk::ConsoleDesk(ConsoleCore *core, QObject *parent)
+    : QObject(parent), m_core(core), m_signIn(core->client(), core->session()->store(), core->session()->browser()), m_machines(core)
+{
+    using C = QtFleetClient;
+    using S = SessionController;
+    C *client = core->client();
+    session()->setAsk([this](const QUrl &server, const QString &reason) { m_signIn.begin(server, QString::fromStdString(session()->lastUser()), reason, session()->store(), session()->browser()); });
+    connect(&m_signIn, &SignInModel::signedIn, session(), &S::signedIn);
+    connect(&m_signIn, &SignInModel::tokenAccepted, this, [this](const QUrl &server, const QByteArray &token) {
+        if (const QString why = m_core->connectWithToken(server, token); !why.isEmpty()) say({why, Tone::Danger, About::Work});
+    });
+    connect(session(), &S::changed, this, &ConsoleDesk::onSession);
+    connect(session(), &S::forgotten, this, [this] {
+        m_machines.empty();
+        m_overview.put({}, {}, {});
+        m_overview.putDays({});
+        say({});
+    });
+    const auto overview = [this, client] { m_overview.put(client->machines(), client->fleet(), client->commands()); emit changed(); };
+    for (const auto signal : {&C::machinesChanged, &C::fleetChanged, &C::commandsChanged}) connect(client, signal, this, overview);
+    connect(client, &C::complianceChanged, this, [this] { m_core->loadComplianceHistory({}, [this, self = QPointer(this)](const QJsonArray &days) { if (self) m_overview.putDays(days); }); });
+    connect(client, &C::connectionChanged, this, &ConsoleDesk::onConnection);
+    connect(client, &C::liveChanged, this, &ConsoleDesk::changed);
+    connect(core, &ConsoleCore::connecting, this, &ConsoleDesk::changed);
+    connect(core, &ConsoleCore::notice, this, [this](const QString &text, Tone tone) { say({text, tone, About::Work}); });
+    m_clock.setInterval(10000);   // "Updated 2 min ago" ages by itself
+    connect(&m_clock, &QTimer::timeout, this, &ConsoleDesk::changed);
+    m_clock.start();
+}
+
+bool ConsoleDesk::admin() const { return person() && !session()->ended() && session()->session()->may("admin"); }
+
+void ConsoleDesk::setPlace(int place)
+{
+    if (place == m_place || place < 0 || place >= PlaceCount || (place == Accounts && !admin())) return;
+    m_place = place;
+    emit placeChanged();
+}
+
+void ConsoleDesk::say(const Message &m)
+{
+    m_message = m.text.isEmpty() ? Message() : m;
+    emit messageChanged();
+}
+
+std::pair<QString, Tone> ConsoleDesk::status() const
+{
+    const QtFleetClient *c = m_core->client();
+    if (!configured()) return {tr("Not connected"), Tone::Neutral};
+    if (c->connected()) return {tr("Connected"), Tone::Success};
+    return c->problem().isEmpty() ? std::pair(tr("Connecting"), Tone::Neutral) : std::pair(tr("Offline"), Tone::Danger);
+}
+
+QString ConsoleDesk::line() const
+{
+    static const QHash<QString, QString> how{{"websocket", tr("a WebSocket")}, {"sse", tr("server-sent events")}, {"poll", tr("long polling")}};
+    if (!m_core->client()->connected()) return m_core->client()->problem();
+    const QString by = how.value(m_core->client()->transport());
+    return by.isEmpty() ? tr("Asks the server for changes every 15 seconds.") : tr("The server says at once what changed, over %1.").arg(by);
+}
+
+QString ConsoleDesk::updated() const
+{
+    const QDateTime when = m_core->client()->updated();
+    return configured() && when.isValid() ? tr("Updated %1").arg(MachinesModel::relativeTime(when, QDateTime::currentDateTimeUtc()).toLower()) : QString();
+}
+
+// A lost connection stands until it is back; what else was said meanwhile is not taken away.
+void ConsoleDesk::onConnection(bool ok, const QString &problem)
+{
+    if (ok && m_message.about == About::Connection) say({});
+    if (!ok && configured() && !problem.isEmpty()) say({problem, Tone::Danger, About::Connection});
+    emit changed();
+}
+
+void ConsoleDesk::onSession()
+{
+    if (session()->ended()) say({tr("Your session has ended. Sign in again to go on."), Tone::Warning, About::Session});
+    else if (m_message.about == About::Session) say({});
+    if (m_place == Accounts && !admin()) setPlace(Overview);
+    emit changed();
+}
+
+void ConsoleDesk::openMachine(const QString &id)
+{
+    m_machines.open(id);
+    setPlace(Machines);
+}
+
+void ConsoleDesk::showMachines(const QString &status)
+{
+    m_machines.showOnly(status);
+    setPlace(Machines);
+}
+
+void ConsoleDesk::handleAction(const QString &action)
+{
+    static const QHash<QString, int> places{{"page:overview", Overview}, {"page:machines", Machines}, {"page:software", Software}, {"page:rollouts", Rollouts}, {"page:scripts", Scripts},
+                                            {"page:compliance", Compliance}, {"page:activity", Activity}, {"page:settings", Settings}, {"page:accounts", Accounts}};
+    if (action.startsWith(u"results:")) m_core->resultsDesk()->open({action.mid(8)});
+    else if (action == u"attention") showMachines(QLatin1String(MachinesDesk::kAttention));
+    else if (places.contains(action)) setPlace(places.value(action));
+}
+
+void ConsoleDesk::saveView(QSettings &to) const
+{
+    to.setValue("console/place", m_place);
+    to.setValue("user", QString::fromStdString(session()->lastUser()));
+    m_machines.saveView(to);
+}
+
+void ConsoleDesk::restoreView(const QSettings &from)
+{
+    session()->setLastUser(from.value("user").toString().toStdString());
+    m_machines.restoreView(from);
+    setPlace(from.value("console/place").toInt());   // not Accounts: nobody is signed in yet
+}
+
+} // namespace updraft::fleet_ui

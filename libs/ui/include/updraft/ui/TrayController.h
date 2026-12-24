@@ -35,18 +35,23 @@ public:
     QAction *pauseAction() const { return m_pause; }
     QSystemTrayIcon &tray() { return m_tray; }
     QMenu &menu() { return m_menu; }
+    const QList<QAction *> &readyActions() const { return m_ready; }
     QAction *statusAction() const { return m_status; }
     QAction *timeAction() const { return m_time; }
     QMenu *maintenanceMenu() const { return m_maintain; }   // Change… and Repair, for each installed product
 
 signals:
     void openWindowRequested();
+    void productRequested(const QString &product);
+    void historyRequested();
+    void computerRequested();
     void notificationSettingsRequested();
     void quitRequested();
 
 private:
     void update();
     void updateMaintenance();
+    void updateReady();
     void change(const QString &dir, const QString &product);
     void connectNotifications();
     void announce(const QString &category, const QString &key, const QString &title, const QString &body, notify::Severity sev);
@@ -59,6 +64,9 @@ private:
     QMenu m_menu;
     QAction *m_status, *m_time, *m_pause, *m_check;
     QMenu *m_maintain;
+    QAction *m_readyEnd;       // those above it are one for each update that is ready
+    QList<QAction *> m_ready;
+    static constexpr int kReady = 5;
     int m_wasConnected = -1;   // -1 not yet known; connection events only on a change after the first answer
     QTimer m_tick;   // elapsed time / time left keep moving between progress events
     QTimer m_trayWait;

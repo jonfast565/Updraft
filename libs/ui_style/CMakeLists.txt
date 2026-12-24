@@ -7,5 +7,5 @@ updraft_add_library(ui_style
           include/updraft/ui_style/Metrics.h include/updraft/ui_style/Parts.h src/Parts.cpp include/updraft/ui_style/Banner.h src/Banner.cpp
           include/updraft/ui_style/FieldCheck.h src/FieldCheck.cpp include/updraft/ui_style/FormDialog.h src/FormDialog.cpp
           include/updraft/ui_style/EmptyState.h src/EmptyState.cpp
-          src/Icons.cpp src/Layouts.cpp include/updraft/ui_style/Layouts.h src/Theme.cpp src/TraySink.cpp src/NotificationPrefs.cpp src/Notifier.cpp
+          src/Icons.cpp src/Layouts.cpp include/updraft/ui_style/Layouts.h src/Theme.cpp src/TraySink.cpp include/updraft/ui_style/TrayMenu.h src/TrayMenu.cpp src/NotificationPrefs.cpp src/Notifier.cpp
   PUBLIC_LIBS Updraft::notify Qt6::Widgets)

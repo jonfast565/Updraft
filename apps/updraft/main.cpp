@@ -75,6 +75,9 @@ int main(int argc, char **argv)
     ui::RestartController restarts(candidates, tray.notifier());
     tray.insertUnderStatus(restarts.menuAction());
     QObject::connect(&tray, &ui::TrayController::openWindowRequested, &window, &ui::AgentWindow::show);
+    QObject::connect(&tray, &ui::TrayController::productRequested, &window, &ui::AgentWindow::showProduct);
+    QObject::connect(&tray, &ui::TrayController::historyRequested, &window, [&window] { window.showPlace(ui::AgentDesk::History); });
+    QObject::connect(&tray, &ui::TrayController::computerRequested, &window, [&window] { window.showPlace(ui::AgentDesk::Computer); });
     QObject::connect(&instance, &ui::SingleInstance::showRequested, &window, &ui::AgentWindow::show);
     QObject::connect(&tray, &ui::TrayController::quitRequested, &app, &QApplication::quit);
     QObject::connect(&tray, &ui::TrayController::notificationSettingsRequested, &window, &ui::AgentWindow::showNotifications);

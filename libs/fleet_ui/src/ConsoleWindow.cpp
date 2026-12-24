@@ -331,12 +331,12 @@ void ConsoleWindow::handleAction(const QString &action)
     static const QHash<QString, Page> pages{{"page:overview", OverviewIdx}, {"page:machines", MachinesIdx}, {"page:software", SoftwareIdx},
                                            {"page:rollouts", RolloutsIdx}, {"page:scripts", ScriptsIdx}, {"page:compliance", ComplianceIdx}, {"page:activity", ActivityIdx},
                                            {"page:packager", PackagerIdx}, {"page:settings", SettingsIdx}, {"page:accounts", AccountsIdx}};
-    const auto it = pages.constFind(action);
-    if (it == pages.constEnd()) return;
+    const auto it = pages.constFind(action == u"attention" ? QStringLiteral("page:overview") : action);
+    if (it == pages.constEnd() && action != u"open") return;
     show();
     QMainWindow::raise();
     activateWindow();
-    showPage(*it);
+    if (it != pages.constEnd()) showPage(*it);
 }
 
 void ConsoleWindow::setNotifier(notify::Notifier *notifier)

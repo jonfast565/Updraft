@@ -5,6 +5,7 @@
 #include "updraft/ui/Setup.h"
 #include "updraft/ui/WorkWords.h"
 #include "updraft/ui_style/Icons.h"
+#include "updraft/ui_style/TrayMenu.h"
 
 #include <QAction>
 #include <QJsonArray>
@@ -26,10 +27,10 @@ QIcon iconFor(TrayState s, bool monochrome, double progress)
     QColor base = monochrome ? QColor(Qt::black) : QColor("#3b82f6");
     p.setBrush(base);
     p.setPen(Qt::NoPen);
-    p.drawEllipse(6, 6, 52, 52);
+    p.drawRect(6, 6, 52, 52);
     // A template image (macOS) only has shape, not colour: the glyph must be cut out of the disc to show at all.
     if (monochrome) p.setCompositionMode(QPainter::CompositionMode_Clear);
-    p.setPen(QPen(Qt::white, 6, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+    p.setPen(QPen(Qt::white, 6, Qt::SolidLine, Qt::SquareCap, Qt::MiterJoin));
     p.setBrush(Qt::NoBrush);
     if (s == TrayState::Working && progress >= 0) {
         // progress ring: a thin full track, and a thick arc clockwise from 12 o'clock for how far the job is
@@ -73,12 +74,16 @@ TrayController::TrayController(QtAgentClient *agent, QSettings *settings, QObjec
     m_menu.addSeparator();
     using ui_style::Glyph;
     auto *open = m_menu.addAction(ui_style::icon(Glyph::Window), tr("Open Updraft"));
+    m_readyEnd = m_menu.addSeparator();
     m_check = m_menu.addAction(ui_style::icon(Glyph::Refresh), tr("Check for updates"));
     m_maintain = m_menu.addMenu(ui_style::icon(Glyph::Settings), tr("Change or repair"));
     m_maintain->menuAction()->setVisible(false);
     m_pause = m_menu.addAction(ui_style::icon(Glyph::Pause), tr("Pause updates"));
     m_pause->setCheckable(true);
-    auto *prefs = m_menu.addAction(ui_style::icon(Glyph::Settings), tr("Notifications…"));
+    m_menu.addSeparator();
+    connect(m_menu.addAction(ui_style::icon(Glyph::Clock), tr("History")), &QAction::triggered, this, &TrayController::historyRequested);
+    connect(m_menu.addAction(ui_style::icon(Glyph::Computer), tr("This computer")), &QAction::triggered, this, &TrayController::computerRequested);
+    auto *prefs = m_menu.addAction(ui_style::icon(Glyph::Info), tr("Notifications…"));
     connect(prefs, &QAction::triggered, this, &TrayController::notificationSettingsRequested);
     m_menu.addSeparator();
     auto *quit = m_menu.addAction(ui_style::icon(Glyph::Power), tr("Quit Updraft"));
@@ -86,19 +91,32 @@ TrayController::TrayController(QtAgentClient *agent, QSettings *settings, QObjec
     connect(m_check, &QAction::triggered, m_agent, &QtAgentClient::checkNow);
     connect(m_pause, &QAction::triggered, m_agent, &QtAgentClient::setPaused);
     connect(quit, &QAction::triggered, this, &TrayController::quitRequested);
-    connect(&m_tray, &QSystemTrayIcon::activated, this, [this](QSystemTrayIcon::ActivationReason r) {
-        if (r == QSystemTrayIcon::Trigger || r == QSystemTrayIcon::DoubleClick) emit openWindowRequested();
-    });
-    m_tray.setContextMenu(&m_menu);
+    ui_style::TrayMenu::attach(&m_tray, &m_menu, [this] { emit openWindowRequested(); });
 
     connect(m_agent, &QtAgentClient::connectionChanged, this, &TrayController::update);
     connect(m_agent, &QtAgentClient::statusChanged, this, &TrayController::update);
     connect(m_agent, &QtAgentClient::productsChanged, this, &TrayController::update);
     connect(m_agent, &QtAgentClient::productsChanged, this, &TrayController::updateMaintenance);
+    connect(m_agent, &QtAgentClient::productsChanged, this, &TrayController::updateReady);
     connect(m_agent, &QtAgentClient::progressChanged, this, &TrayController::update);
     connectNotifications();
     connect(&m_notifier, &notify::Notifier::clicked, this, [this](const QString &) { emit openWindowRequested(); });
     update();
+}
+
+// What waits for a person, above the rest: each leads to that product, where what's new and the buttons are.
+void TrayController::updateReady()
+{
+    qDeleteAll(m_ready);
+    m_ready.clear();
+    for (const QJsonValue &v : m_agent->products()) {
+        const ProductView p(v.toObject());
+        if (p.available().isEmpty() || !(p.asks() || p.updateHeld().isEmpty()) || m_ready.size() == kReady) continue;
+        auto *a = new QAction(ui_style::icon(ui_style::Glyph::Update), tr("%1 %2 is ready…").arg(p.name(), p.available()).replace(u'&', QStringLiteral("&&")), this);
+        connect(a, &QAction::triggered, this, [this, name = p.name()] { emit productRequested(name); });
+        m_menu.insertAction(m_readyEnd, a);
+        m_ready << a;
+    }
 }
 
 // Repair installs the version that is there once more, through the agent. Change opens the product's own setup.

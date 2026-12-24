@@ -36,6 +36,8 @@ enum class Glyph {
     Down,       // chevron
     Search,
     Copy,
+    Tick,       // a check by itself
+    Person,
 };
 
 // An icon that takes its colour from the application palette when it is painted (WindowText; PlaceholderText when

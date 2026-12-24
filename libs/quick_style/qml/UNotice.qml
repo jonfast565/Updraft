@@ -26,11 +26,11 @@ Window {
         x: 16
         y: 16
         width: notice.wide - 32
-        implicitHeight: top.height + 14 + answers.height
+        implicitHeight: upper.height + 14 + answers.height
         Item {
-            id: top
+            id: upper
             width: parent.width
-            height: Math.max(32, text.height)
+            height: Math.max(32, said.height)
             Rectangle {
                 id: mark
                 width: 32; height: 32
@@ -38,7 +38,7 @@ Window {
                 UIcon { anchors.centerIn: parent; width: 20; height: 20; name: notice.glyph; color: Theme.tones[notice.tone] }
             }
             Column {
-                id: text
+                id: said
                 anchors { left: mark.right; leftMargin: 12; right: parent.right }
                 spacing: 5
                 UText { objectName: "headline"; width: parent.width; text: notice.headline; font.pixelSize: Theme.title; font.weight: Font.Bold; Accessible.role: Accessible.Heading; Accessible.name: text }
@@ -48,6 +48,6 @@ Window {
             }
         }
         UText { id: below; objectName: "countdown"; anchors { left: parent.left; verticalCenter: answers.verticalCenter } text: notice.foot; color: Theme.muted; wrapMode: Text.NoWrap }
-        Row { id: answers; anchors { right: parent.right; top: top.bottom; topMargin: 14 } spacing: 8 }
+        Row { id: answers; anchors { right: parent.right; top: upper.bottom; topMargin: 14 } spacing: 8 }
     }
 }

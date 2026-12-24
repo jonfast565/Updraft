@@ -189,6 +189,13 @@ Shape shapeFor(Glyph g)
         p.addRect(QRectF(8.5, 8.5, 11.5, 11.5));
         poly(p, {{15.5, 5}, {15.5, 4}, {4, 4}, {4, 15.5}, {5, 15.5}});
         break;
+    case Glyph::Tick:
+        poly(p, {{5, 12.5}, {10, 17.5}, {19, 7.5}});
+        break;
+    case Glyph::Person:
+        circle(p, 12, 8, 4);
+        poly(p, {{4.5, 20}, {4.5, 16}, {19.5, 16}, {19.5, 20}});
+        break;
     }
     return s;
 }

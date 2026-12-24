@@ -31,6 +31,7 @@ Item {
         readonly property string problem: visible ? all.page.timeProblem(day.currentIndex, time.text) : ""
         title: all.page.question
         verb: all.page.verb
+        first: day
         ready: problem === ""
         onAboutToShow: { day.model = all.page.days(); day.currentIndex = all.page.suggestedDay(); time.text = all.page.suggestedTime(); }
         onAccepted: all.page.installAt(day.currentIndex, time.text)
@@ -52,6 +53,7 @@ Item {
         title: all.page.question
         words: all.page.consequence
         verb: all.page.verb
+        first: list
         ready: problem === ""
         onAboutToShow: { list.model = [...all.page.channels(), qsTr("Another one")]; list.currentIndex = Math.max(0, all.page.channels().indexOf(all.page.channel)); other.text = ""; }
         onAccepted: all.page.changeChannel(chosen)

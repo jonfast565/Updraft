@@ -29,10 +29,18 @@ void AgentWindow::show()
     m_window->requestActivate();
 }
 
-void AgentWindow::showNotifications()
+void AgentWindow::showNotifications() { showPlace(AgentDesk::Computer); }
+
+void AgentWindow::showPlace(int place)
 {
-    m_desk.setPlace(AgentDesk::Computer);
+    m_desk.setPlace(place);
     show();
+}
+
+void AgentWindow::showProduct(const QString &name)
+{
+    m_desk.updates()->select(name);
+    showPlace(AgentDesk::Updates);
 }
 
 } // namespace updraft::ui

@@ -3,6 +3,7 @@
 
 #include <QAbstractListModel>
 #include <QVariantMap>
+#include <QtQml/qqmlregistration.h>
 
 namespace updraft::fleet_ui {
 
@@ -10,6 +11,7 @@ namespace updraft::fleet_ui {
 // place, its focus and its scroll position.
 class UPDRAFT_FLEET_UI_EXPORT RowsModel : public QAbstractListModel {
     Q_OBJECT
+    QML_ANONYMOUS
     Q_PROPERTY(int count READ count NOTIFY countChanged FINAL)
 public:
     explicit RowsModel(QList<QByteArray> roles, QObject *parent = nullptr);   // besides "key"
