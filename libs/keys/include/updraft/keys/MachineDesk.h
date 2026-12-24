@@ -40,11 +40,12 @@ public:
     // The answer of /admin/machine-settings/waiting: what would be signed. Show it to the person first: the server could have put anything in it.
     struct Waiting { SettingsFile file; std::string text; Json before; };
     static std::optional<std::vector<Waiting>> waiting(const Json &answer, std::string *why);
-    // Each value that would change, and for how many machines: "terminal.shell: /bin/sh (3 machines)".
+    // Each value that would change, and for how many machines: "terminal.shell: /bin/sh (3 machines)", "install fix, required (1 machine)".
     static std::vector<std::string> describe(const std::vector<Waiting> &all);
     std::optional<Json> sign(const std::vector<Waiting> &all, TimePoint now, std::string *why);   // for /admin/machine-settings/signed
 
 private:
+    static std::vector<std::string> software(const Waiting &w);
     struct Me { std::string secret; certs::Certificate certificate; };
     std::optional<Me> me(std::string_view right, TimePoint now, std::string *why);   // may I, and with what
 

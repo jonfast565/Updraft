@@ -84,16 +84,28 @@ std::optional<std::vector<MachineDesk::Waiting>> MachineDesk::waiting(const Json
     return all;
 }
 
+// Which software would be put there. The numbers only say how often it was asked for.
+std::vector<std::string> MachineDesk::software(const Waiting &w)
+{
+    std::vector<std::string> lines;
+    const auto items = AssignedSoftware::parse(w.file.settings["assigned"], nullptr).value_or(AssignedSoftware::Items{});
+    for (const auto &[package, item] : items) lines.push_back("install " + package + (item.required ? ", required" : ""));
+    for (const auto &[package, before] : w.before["assigned"].object()) if (!items.contains(package)) lines.push_back(package + ": no longer assigned");
+    for (const Json &package : w.file.settings["declined"].array()) lines.push_back("request declined: " + package.asString());
+    return lines;
+}
+
 std::vector<std::string> MachineDesk::describe(const std::vector<Waiting> &all)
 {
     std::map<std::string, int> changes;
     for (const Waiting &w : all)
         for (const auto &e : SettingsSchema::entries()) {
-            if (e.part != w.file.part) continue;
+            if (e.part != w.file.part || e.part == SettingsSchema::Part::Software) continue;
             const Json &now = SettingsSchema::at(w.file.settings, e.path);   // `before` is only the server's word, so what stays is told too
             if (!now.isNull()) ++changes[std::string(e.path) + ": " + now.dump()];
             else if (!SettingsSchema::at(w.before, e.path).isNull()) ++changes[std::string(e.path) + ": back to the machine's own"];
         }
+    for (const Waiting &w : all) if (w.file.part == SettingsSchema::Part::Software) for (const std::string &line : software(w)) ++changes[line];
     std::vector<std::string> lines;
     for (const auto &[what, n] : changes) lines.push_back(what + " (" + std::to_string(n) + (n == 1 ? " machine)" : " machines)"));
     return lines;
@@ -102,7 +114,7 @@ std::vector<std::string> MachineDesk::describe(const std::vector<Waiting> &all)
 std::optional<Json> MachineDesk::sign(const std::vector<Waiting> &all, TimePoint now, std::string *why)
 {
     Json files = Json::Array{};
-    for (const auto part : {SettingsSchema::Part::Everyday, SettingsSchema::Part::Protected}) {
+    for (const auto part : SettingsSchema::parts()) {
         if (std::none_of(all.begin(), all.end(), [&](const Waiting &w) { return w.file.part == part; })) continue;
         const auto mine = me(SettingsFile::rightFor(part), now, why);
         if (!mine) return std::nullopt;

@@ -143,6 +143,11 @@ bool AccountsApi::twiceProven(const Caller &c) const
     return c.session.method == "sso" && m_sso && m_sso->config().provesSecondFactor(c.session.amr);
 }
 
+bool AccountsApi::maySign(const Caller &c) const
+{
+    return c.kind == Caller::Kind::Person && c.owes.empty() && Roles::covers(c.role(), Role::Admin) && twiceProven(c);
+}
+
 std::string AccountsApi::owedBy(const Account &a) const
 {
     if (a.mustChange) return "password";

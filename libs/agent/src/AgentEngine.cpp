@@ -788,6 +788,7 @@ void AgentEngine::applyPolicy(const Policy &policy)
     if (m_packageProducts) m_packageProducts->setProducts(systemProducts());
     if (m_packageProducts)
         m_packageProducts->apply(policy, [this](const ProductConfig &pc) { return resolveContext(pc); }, {deferral, m_now(), m_config.checkIntervalMinutes});
+    followAssigned();
     armDueTimer();
     maybeQueueState();
 }
@@ -920,12 +921,17 @@ bool AgentEngine::enqueue(const Spec &spec, std::string *err)
 
 bool AgentEngine::install(const std::string &product, const std::string &version, std::string *err)
 {
+    return installFor(m_commandLogId.empty() ? Chosen::By::Person : Chosen::By::Fleet, product, version, err);
+}
+
+bool AgentEngine::installFor(Chosen::By by, const std::string &product, const std::string &version, std::string *err)
+{
     const auto rec = m_db.product(product);
     const auto target = Version::parse(version);
     if (!target) { if (err) *err = "'" + version + "' is not a valid version"; return false; }
     if (const std::string why = refusedByPolicy(product, *target); !why.empty()) { if (err) *err = why; return false; }
     if (removing(product)) { if (err) *err = product + " is being removed"; return false; }
-    if (const std::string why = productConfig(product) ? std::string() : choose(product, m_commandLogId.empty() ? Chosen::By::Person : Chosen::By::Fleet); !why.empty()) {
+    if (const std::string why = productConfig(product) ? std::string() : choose(product, by); !why.empty()) {
         if (err) *err = why == "no-product" ? "unknown product '" + product + "'" : product + " cannot be installed: " + why;
         return false;
     }
@@ -2453,11 +2459,16 @@ void AgentEngine::serverAnswered(const base::Json &answer)
 {
     m_serverRefusal.clear();
     const std::string told = m_settings->seen().dump();
+    const auto assigned = m_settings->serial(SettingsSchema::Part::Software);
     m_settings->reached();
     if (m_settings->take(answer["settings"], m_trust->trust(), machineHash(), base::Time::now())) {
         if (!std::exchange(m_reloadWanted, true)) m_scheduler->post([this] { reloadWhenIdle(); });
     } else if (m_settings->seen().dump() != told) {
         m_scheduler->post([this] { flushReports(); });   // they stay, or were refused: the console should not wait hours to hear it
+    }
+    if (m_settings->serial(SettingsSchema::Part::Software) != assigned) {
+        softwareChanged();
+        m_scheduler->post([this] { checkNow(); });       // what is assigned may have been published a moment ago
     }
     std::string why;
     if (answer["certificate"].isString() && !m_identity->keepCertificate(answer["certificate"].asString(), &why)) log("warn", {}, why);

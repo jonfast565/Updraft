@@ -219,6 +219,7 @@ void FleetSettingsPanel::showTable()
         QFont bold = m_table->font();
         bold.setBold(true);
         for (const auto &e : SettingsSchema::entries()) {
+            if (e.part == SettingsSchema::Part::Software) continue;               // assigned on the Software page
             const auto words = SettingName::of(e.path);
             QTreeWidgetItem *&section = sections[words.section];
             if (!section) {

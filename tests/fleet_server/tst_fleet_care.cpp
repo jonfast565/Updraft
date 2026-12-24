@@ -506,13 +506,15 @@ public:
                 s.report(Json().set("type", "trust").set("machine", m).set("root", std::string(64, 'a')).set("serial", 0), 0);
                 REQUIRE(s.db->execute("INSERT INTO machine_about(machine, tags, note, changed, changed_by) VALUES (?,?,?,?,?)", {m, "lab", "note", "2026-12-21T12:00:00Z", "alice"}));
                 REQUIRE(s.db->execute("INSERT INTO enrolled_machines(machine, key, before_key, access, code, check_value, chain, vouch, certificate, enrolled, asked, ledger) VALUES (?,'','','open','','','','','','','','')", {m}));
+                REQUIRE(s.db->execute("INSERT INTO assignment_machines(assignment, machine, number, since, automatic, done) VALUES (1,?,7,'2026-12-21T12:00:00Z',0,0)", {m}));
+                REQUIRE(s.db->execute("INSERT INTO software_declined(machine, package, declined) VALUES (?,'figma','2026-12-21T12:00:00Z')", {m}));
             }
             const auto counted = [&] { return FleetSummary(*s.db).build({}, s.now)["products"][0]["machines"].asInt(); };
             UPDRAFT_COMPARE(counted(), std::int64_t(2));
             const ForgottenMachines forgotten(*s.db);
             REQUIRE(forgotten.forget(Store::kMachine, s.now));
             REQUIRE(forgotten.forget(Store::kMachine, s.now));   // twice does no harm
-            for (const char *table : {"machine_telemetry", "telemetry_history", "machine_state", "machine_trust", "machine_wake", "machine_about", "rule_exceptions", "enrolled_machines"}) {
+            for (const char *table : {"machine_telemetry", "telemetry_history", "machine_state", "machine_trust", "machine_wake", "machine_about", "rule_exceptions", "enrolled_machines", "assignment_machines", "software_declined"}) {
                 const std::string of = std::string("SELECT COUNT(*) FROM ") + table + " WHERE machine = ?";
                 REQUIRE_MESSAGE(s.count(of.c_str(), {Store::kMachine}) == 0, table);
                 REQUIRE_MESSAGE(s.count(of.c_str(), {Store::kOther}) > 0, table);

@@ -93,7 +93,8 @@ bool FleetServer::start(std::string *err)
     m_register = std::make_unique<MachineRegister>(*m_db, *m_signer, *m_audit);
     if (!m_register->open(err)) return false;
     m_settings = std::make_unique<SettingsDesk>(*m_db, m_trust, *m_signer, *m_audit);
-    if (!SettingsDesk::createTables(*m_db) || !MachineSorting::createTables(*m_db)) { *err = "the database refused a table"; return false; }
+    if (!SettingsDesk::createTables(*m_db) || !MachineSorting::createTables(*m_db) || !Assignments::createTables(*m_db)) { *err = "the database refused a table"; return false; }
+    m_assignments = std::make_unique<Assignments>(*m_db, *m_machines, *m_audit, m_opt.updates.folder);
     m_live = std::make_unique<LiveChannel>(m_opt.live, LiveChannel::Access{m_lock, *m_commands, [this](const std::string &account, const std::string &session) {
         return m_accounts->stillAllowed(updraft::accounts::Role::Viewer, account, session);
     }, [this](const std::string &machine) { return m_register->isOpen(machine); },
@@ -110,6 +111,7 @@ bool FleetServer::start(std::string *err)
         m_care->tick(Time::now());
         m_signer->tick(Time::now());
         m_repository->tick(Time::now());
+        followAssignments();
     });
     m_housekeeper->start();
     return true;
@@ -183,7 +185,7 @@ void FleetServer::handleAdmitted(const ResponderPtr &s, const Request &r, const 
     if (r.path == "/admin/live") return m_live->serveConsole(s, r, caller.account.id, caller.session.id);
     if (r.path == "/admin/audit") return handleAudit(s, r);
     if (r.path == "/admin/desk/ticket") return handleDeskTicket(s, r, caller);
-    if (handleEnrolment(s, r, caller) || m_care->handle(s, r, caller.label()) || handleSorting(s, r, caller) || handleSigning(s, r, caller) || handleSettings(s, r, caller) || handleRepository(s, r)) return;
+    if (handleEnrolment(s, r, caller) || handleCare(s, r, caller) || handleAssignments(s, r, caller) || handleSorting(s, r, caller) || handleSigning(s, r, caller) || handleSettings(s, r, caller) || handleRepository(s, r)) return;
     if (r.path.rfind("/admin/", 0) == 0 && r.path != "/admin/fleet" && handleAdmin(s, r)) return;
     if (r.path == "/admin/fleet") return handleFleet(s, r);
     s->sendJson(404, message(false, "not found"));
@@ -280,15 +282,45 @@ bool FleetServer::handleSigning(const ResponderPtr &s, const Request &r, const C
     return a.has_value();
 }
 
+// Tags and notes of machines, and what else looks after them. Tags can decide who gets which software.
+bool FleetServer::handleCare(const ResponderPtr &s, const Request &r, const Caller &caller)
+{
+    if (!m_care->handle(s, r, {caller.label(), m_accounts->maySign(caller)})) return false;
+    if (r.method != "GET") followAssignments();
+    return true;
+}
+
+// The machines are told by their settings, which the server signs when they ask for them.
+bool FleetServer::handleAssignments(const ResponderPtr &s, const Request &r, const Caller &caller)
+{
+    if (!Assignments::owns(r.path)) return false;
+    const auto body = r.method == "GET" ? Json() : HttpServer::parseObject(r.body).value_or(Json());
+    const auto a = m_assignments->handle(r.method, r.path, body, caller.label(), Time::now());
+    if (r.method != "GET" && a.status == 200 && r.path != "/admin/assignments/preview") {
+        m_live->changed({"assignments"});
+        m_live->settingsChanged();
+    }
+    s->sendJson(a.status, a.body, {{"Cache-Control", "no-store"}});
+    return true;
+}
+
+void FleetServer::followAssignments()
+{
+    if (!m_assignments->tick(Time::now())) return;
+    m_live->changed({"assignments"});
+    m_live->settingsChanged();
+}
+
 // What the machines are sorted by. Their settings follow from it.
 bool FleetServer::handleSorting(const ResponderPtr &s, const Request &r, const Caller &caller)
 {
     if (!MachineSorting::owns(r.path)) return false;
     const bool read = r.method == "GET";
     const auto body = read ? Json() : HttpServer::parseObject(r.body).value_or(Json());
-    const auto a = MachineSorting(*m_db, *m_audit).handle(r.method, r.path, body, caller.label(), read ? std::set<std::string>() : m_machines->known(), Time::now());
+    const auto a = MachineSorting(*m_db, *m_audit).handle(r.method, r.path, body, caller.label(), read ? std::set<std::string>() : m_machines->known(), m_accounts->maySign(caller), Time::now());
     if (!read && a.status == 200) {
         m_live->changed({"machines", "compliance", "sorting"});
+        followAssignments();
         m_live->settingsChanged();
     }
     s->sendJson(a.status, a.body, {{"Cache-Control", "no-store"}});

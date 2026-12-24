@@ -75,6 +75,12 @@ struct OldBench : SigningBench {
         const auto a = s->call("PUT", "/admin/machine-settings", admin, Json().set("scope", "fleet").set("name", "").set("set", what));
         REQUIRE_MESSAGE(a.status == 200, a.text);
     }
+    std::int64_t assign(const char *body)
+    {
+        const auto a = post("/admin/assignments", Json::parse(body)->set("reach", 1));
+        REQUIRE_MESSAGE(a.status == 200, a.text);
+        return a.body["id"].asInt();
+    }
     void sign()   // what waits for a person
     {
         Json files = Json::Array{};
@@ -90,7 +96,7 @@ struct OldPc {
     FakeMachine m;
     std::string folder, line;       // `line`: all that went over the network
     int code = -1;
-    std::string error;
+    std::string output, error;
     lite::View view;
     std::vector<std::string> sent;  // each connection's bytes, both ways
     OldPc(OldBench &b, const std::string &name, const std::string &enrolCode, Json more = Json::Object{}) : folder(b.dir.path() + "/" + name)
@@ -108,6 +114,7 @@ struct OldPc {
     {
         Cli cli(m, folder);
         code = cli.run(args);
+        output = cli.output();
         error = cli.error();
         view = cli.view();
         m.time += std::chrono::seconds(2);

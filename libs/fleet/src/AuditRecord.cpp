@@ -168,6 +168,20 @@ std::string settingsOf(const AuditEntry &e)
 
 std::string signedFor(const AuditEntry &e) { return count(e.detail["machines"].asInt(), "machine"); }
 
+std::string assigned(const AuditEntry &e)
+{
+    const Json &d = e.detail;
+    std::vector<std::string> parts;
+    if (d["packages"].size() > 0) parts.push_back(names(d["packages"]));
+    if (d.contains("machines")) parts.push_back(count(d["machines"].asInt(), "machine"));
+    if (d["standing"].asBool()) parts.push_back(d["required"].asBool() ? "standing, required" : "standing");
+    return "assignment " + e.subject + ": " + Text::join(parts, ", ");
+}
+
+std::string answered(const AuditEntry &e) { return e.subject + ", machine " + e.detail["machine"].asString().substr(0, 12); }
+std::string sorted(const AuditEntry &e) { return e.subject.empty() ? count(e.detail["machines"].asInt(), "machine") : "machine " + e.subject.substr(0, 12); }
+std::string nothing(const AuditEntry &) { return {}; }
+
 struct EventText {
     const char *event, *title;
     std::string (*details)(const AuditEntry &);
@@ -197,6 +211,12 @@ constexpr EventText kEvents[] = {
     {"machine-access", "Machine's access changed", machineOf},
     {"enrol-code-made", "Enrolment code made", codeOf},  {"enrol-code-removed", "Enrolment code removed", codeOf},
     {"machine-settings-changed", "Machine settings changed", settingsOf}, {"machine-settings-signed", "Machine settings signed", signedFor},
+    {"machine-categories-changed", "Machine categories changed", nothing}, {"machine-categories-set", "Machine's categories set", sorted},
+    {"smart-groups-changed", "Smart groups changed", nothing},
+    {"software-assigned", "Software assigned", assigned}, {"assignment-ended", "Assignment ended", assigned},
+    {"assignment-confirmed", "More machines confirmed", assigned}, {"assignment-tried-again", "Assignment tried again", assigned},
+    {"assignment-asks", "Assignment waits for a yes", assigned}, {"assignment-grew", "More machines get it", assigned},
+    {"software-request-approved", "Request approved", answered}, {"software-request-declined", "Request declined", answered},
     {"exception-made", "Exception from a rule made", excepted}, {"exception-ended", "Exception from a rule ended", excepted},
 };
 

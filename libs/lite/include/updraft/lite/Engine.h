@@ -7,6 +7,7 @@
 #include "updraft/lite/Host.h"
 #include "updraft/lite/Membership.h"
 #include "updraft/lite/State.h"
+#include "updraft/model/AssignedSoftware.h"
 #include "updraft/model/InstallGate.h"
 #include "updraft/model/Manifest.h"
 #include "updraft/model/Policy.h"
@@ -52,6 +53,7 @@ struct UPDRAFT_LITE_EXPORT SoftwareStatus {
     std::string installed, version;   // version: the one the policy has for this computer, "" = none
     std::string state;                // SoftwareOffer::state
     std::string install, remove, request;
+    bool declined = false;            // somebody here asked for it, and an administrator said no
 };
 
 // Check, verify, copy, run, remember: one step after the other, on the caller's thread. Only one engine may use a state
@@ -138,6 +140,13 @@ private:
     void delist(const std::string &id);
     bool choose(const std::string &id, bool fleet, std::string *why);
     void dropFailedChoices();
+    // What the fleet puts on this computer (AssignedSoftware): installs what is missing, a few times at most.
+    void followAssigned();
+    AssignedSoftware::Items assigned() const;
+    void keepAssigned(const std::string &id);     // it is here: from now on it is the fleet's choice
+    void putAssigned(const std::string &id);
+    std::string assignedWhy(const std::string &id) const;    // why it isn't installed now, "" = it is
+    bool held() const;                            // nothing installs by itself now
     std::string grantRefusal(const Artifact &artifact, const Product &product, bool *settings) const;
     SoftwareOffer::Facts offerFacts(const std::string &id, std::string *version) const;
     std::string targetOf(const std::string &id, const Grant &grant, std::string *version) const;   // "" or why there is none to install now

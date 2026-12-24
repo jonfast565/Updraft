@@ -47,6 +47,13 @@ public:
         return p.header({method, u->path(), body}, it->second->m_register->realm(), one.key);
     }
 
+    // What the server does once a minute, at a time of the suite's choosing. True: something changed.
+    static bool followAssignments(FleetServer &s, base::TimePoint now)
+    {
+        bool changed = false;
+        s.exclusively([&] { changed = s.m_assignments->tick(now); });
+        return changed;
+    }
     static MachineRegister &registerOf(FleetServer &s) { return *s.m_register; }   // inside exclusively(), once it runs
 
     // The key that this machine joined with; "" while it has not.

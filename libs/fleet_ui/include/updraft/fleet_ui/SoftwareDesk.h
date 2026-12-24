@@ -1,10 +1,11 @@
 #pragma once
+#include "updraft/fleet_ui/AssignDesk.h"
 #include "updraft/fleet_ui/CatalogDesk.h"
 #include "updraft/fleet_ui/SortingDesk.h"
 
 namespace updraft::fleet_ui {
 
-// The Software page: the catalogue, what sorts it, and what the machines report. For the last: which product is chosen, how its versions are
+// The Software page: the catalogue, what sorts it, what the machines report, and what is put on them. For what they report: which product is chosen, how its versions are
 // spread over the fleet, and bringing the machines behind up to date.
 class UPDRAFT_FLEET_UI_EXPORT SoftwareDesk : public QObject {
     Q_OBJECT
@@ -13,6 +14,7 @@ class UPDRAFT_FLEET_UI_EXPORT SoftwareDesk : public QObject {
     Q_PROPERTY(int view READ view WRITE setView NOTIFY viewChanged FINAL)
     Q_PROPERTY(updraft::fleet_ui::CatalogDesk *catalog READ catalog CONSTANT FINAL)
     Q_PROPERTY(updraft::fleet_ui::SortingDesk *sorting READ sorting CONSTANT FINAL)
+    Q_PROPERTY(updraft::fleet_ui::AssignDesk *assigned READ assigned CONSTANT FINAL)
     Q_PROPERTY(updraft::software_ui::SoftwareShelf *shelf READ shelf CONSTANT FINAL)
     Q_PROPERTY(updraft::fleet_ui::RowsModel *versions READ versions CONSTANT FINAL)   // version, machines, share (of 1), note
     Q_PROPERTY(bool detail READ detail NOTIFY changed FINAL)                          // something is chosen in the view that is shown
@@ -27,10 +29,10 @@ class UPDRAFT_FLEET_UI_EXPORT SoftwareDesk : public QObject {
     Q_PROPERTY(bool offered READ offered NOTIFY changed FINAL)                        // it is in the catalogue, or that is not known
     Q_PROPERTY(QString problem READ problem NOTIFY changed FINAL)
 public:
-    enum View { Catalogue, Categories, Installed };
+    enum View { Catalogue, Categories, Installed, Assigned };
     Q_ENUM(View)
     explicit SoftwareDesk(ConsoleCore *core, QObject *parent = nullptr);
-    void setAsk(const SureQuestion::Ask &ask) { m_catalog.setAsk(ask); m_sorting.setAsk(ask); }
+    void setAsk(const SureQuestion::Ask &ask) { m_catalog.setAsk(ask); m_sorting.setAsk(ask); m_assigned.setAsk(ask); }
     void empty();                                                                     // somebody else signs in
     void keepIn(QSettings *settings);                                                 // icons or list, on this computer
     void saveView(QSettings &to) const { to.setValue("software/page", m_view); }
@@ -40,9 +42,10 @@ public:
     void setView(int view);
     CatalogDesk *catalog() { return &m_catalog; }
     SortingDesk *sorting() { return &m_sorting; }
+    AssignDesk *assigned() { return &m_assigned; }
     software_ui::SoftwareShelf *shelf() { return &m_shelf; }
     RowsModel *versions() { return &m_versions; }
-    bool detail() const { return m_view == Categories || !(m_view == Catalogue ? m_catalog.chosen() : chosen()).isEmpty(); }
+    bool detail() const { return m_view == Categories || m_view == Assigned || !(m_view == Catalogue ? m_catalog.chosen() : chosen()).isEmpty(); }
     QString chosen() const { return m_shelf.current(); }
     QString name() const { return one().name; }
     QImage picture() const { return m_catalog.store()->pictures()->get(one().icon); }
@@ -71,6 +74,7 @@ private:
     ConsoleCore *m_core;
     CatalogDesk m_catalog;
     SortingDesk m_sorting;
+    AssignDesk m_assigned;
     software_ui::SoftwareShelf m_shelf;
     QList<SoftwarePage::Product> m_products;
     RowsModel m_versions;

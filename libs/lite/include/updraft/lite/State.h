@@ -65,6 +65,7 @@ struct UPDRAFT_LITE_EXPORT State {
     using Chosen = std::map<std::string, Choice>;
     Chosen chosen;                             // software of the catalogue this computer has, or is about to
     std::map<std::string, base::TimePoint> asked;                     // what somebody here asked for
+    std::string assigned;                      // what became of the software the fleet puts here (AssignedRecord)
     bool paused = false;                // nothing installs by itself
     std::string machine;                // an ID made here, for a computer without a name
     std::string trust;                  // Trust::toJson(), "" while there is no trust file

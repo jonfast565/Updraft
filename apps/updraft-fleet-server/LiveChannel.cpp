@@ -37,8 +37,8 @@ const EntryTopics &topicsOf(const std::string &type)
         {"install_log", {}, true, true},
         {"telemetry", {"machines", "compliance"}},
         {"machine_wake", {}},
-        {"software", {"machines"}},
-        {"software_request", {}},
+        {"software", {"machines", "assignments"}},
+        {"software_request", {"assignments"}},
         {"trust", {"machines"}},
     };
     for (const EntryTopics &t : table) if (type == t.type) return t;

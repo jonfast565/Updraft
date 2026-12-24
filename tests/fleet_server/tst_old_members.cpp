@@ -44,7 +44,7 @@ class TstOldMembers {
             const std::string manifest = Json().set("product", "app").set("version", "1.0.0").set("artifacts", Json(Json::Array{artifact})).dump();
             REQUIRE(Fs::makeDirs(at));
             REQUIRE((Fs::writeFileAtomic(at + "/" + asset, installer) && Fs::writeFileAtomic(at + "/manifest.json", manifest) && Fs::writeFileAtomic(at + "/manifest.json.sig", Signatures::file(DocumentKind::Release, manifest, b.alex))));
-            b.set(json(R"({"install_mode":"auto","host_groups":["old"],"products":[{"name":"app"}],"scripts.enabled":true,"scripts.interpreters":["cmd","osascript"],"collect.enabled":true})"));
+            b.set(json(R"({"install_mode":"auto","host_groups":["old"],"scripts.enabled":true,"scripts.interpreters":["cmd","osascript"],"collect.enabled":true})"));
             b.set(Json().set("collect.entries", Json().set("logs", Json(Json::Array{log}))));
             config = Json().set("root_certificate", Crypto::toBase64(b.fleet.root.front().der())).set("source", Json().set("url", server + "/updates"))
                          .set("report", Json().set("url", server).set("telemetry", true).set("commands", true)).set("enrol_code", b.code()).set("locks", Json(Json::Array{"host_groups"})).set("proxy", "none").dump();
@@ -69,6 +69,7 @@ class TstOldMembers {
         {
             b.sign();
             b.machine = b.OldBench::machine().machine;
+            b.assign(R"({"packages":["app"],"target":{"all":true},"standing":true,"required":true})");
             scriptId = b.send(b.script(script, platform.starts_with("mac") ? "osascript" : "cmd"));
             fleet::Command c = b.command(fleet::CommandAction::Collect);
             c.collect.names = {"logs"};
@@ -138,14 +139,71 @@ public:
         UPDRAFT_COMPARE(pc.view.software.size(), std::size_t(1));
     }
 
-    void tellsHowAnInstallEnded()
+    // The fleet server puts it there: at the next check, and the server hears how it went.
+    void whatTheFleetAssigns()
     {
         Bench b;
+        release(b);
+        OldPc pc(b, "OLDPC", b.code(), json(R"({"install_mode":"ask"})"));
+        REQUIRE_MESSAGE(pc.run() == Cli::Ok, pc.error);
+        const std::string at = "/admin/assignments/" + std::to_string(b.assign(R"({"packages":["app"],"target":{"all":true},"standing":true,"required":true})"));
+        const auto row = [&] { return b.s->call("GET", at, b.admin).body["rows"][0]; };
+        UPDRAFT_COMPARE(row()["state"].asString(), std::string("unknown"));   // it doesn't tell unless report.software is on
+        b.set(json(R"({"report.software":true})"));
+        pc.m.result.exitCode = 1;
+        for (int i = 0; i < 4; ++i) { REQUIRE(pc.run() == Cli::Ok); pc.m.time += std::chrono::minutes(31); }
+        UPDRAFT_COMPARE(row()["why"].asString(), std::string("failed"));
+        pc.m.result.exitCode = 0;
+        REQUIRE(b.post(at + "/retry", Json(Json::Object{})).status == 200);
+        UPDRAFT_COMPARE(row()["why"].asString(), std::string());
+        REQUIRE_MESSAGE(pc.run() == Cli::Ok, pc.error);
+        UPDRAFT_COMPARE(row()["state"].asString(), std::string("has"));
+        REQUIRE(pc.run({"remove", "app"}) == Cli::Failed);
+        REQUIRE_MESSAGE(Text::contains(pc.error, "wants it to stay"), pc.error);
+        REQUIRE(b.s->call("DELETE", at, b.admin).status == 200);
+        REQUIRE(pc.run() == Cli::Ok);
+        REQUIRE_MESSAGE(b.settings(b.machine().machine)["files"]["software"]["current"].asBool(), "told");
+        REQUIRE((pc.run() == Cli::Ok && !pc.state()["products"]["app"]["installed"].asString().empty()));   // it ends: what is there stays
+    }
+
+    // It is asked for, and the answer comes with the settings.
+    void aRequestIsAnswered()
+    {
+        Bench b;
+        release(b);
+        b.offer("app", test::TestCatalogue::vendor(), [](Catalog::Package &p) { p.approval = true; });
+        OldPc pc(b, "OLDPC", b.code(), json(R"({"install_mode":"ask"})"));
+        b.set(json(R"({"report.software":true,"report.requests":true})"));
+        REQUIRE_MESSAGE(pc.run() == Cli::Ok, pc.error);
+        const auto ask = [&] { REQUIRE_MESSAGE(pc.run({"ask", "app", "for the drawings"}) == Cli::Ok, pc.error); };
+        const auto waiting = [&] { return b.s->call("GET", "/admin/software-requests", b.admin).body["requests"]; };
+        const auto answer = [&](bool yes) { REQUIRE(b.post("/admin/software-requests/" + std::to_string(waiting()[0]["id"].asInt()), Json().set("approve", yes)).status == 200); };
+        ask();
+        UPDRAFT_COMPARE(waiting()[0]["note"].asString(), std::string("for the drawings"));
+        answer(false);
+        REQUIRE(pc.run() == Cli::Ok);
+        REQUIRE(pc.run({"software"}) == Cli::Ok);
+        REQUIRE_MESSAGE(Text::contains(pc.output, "said no"), pc.output);
+        ask();
+        answer(true);
+        REQUIRE_MESSAGE(pc.run() == Cli::Ok, pc.error);
+        REQUIRE(!pc.state()["products"]["app"]["installed"].asString().empty());
+        UPDRAFT_COMPARE(waiting().size(), std::size_t(0));
+    }
+
+    static void release(Bench &b)
+    {
         const std::string bytes = "@echo off\r\n", at = b.updates + "/releases/app/v1.0.0";
         const Json artifact = Json().set("platform", "windows9x-x86").set("asset", "APP.BAT").set("size", std::int64_t(bytes.size())).set("sha256", Crypto::sha256Hex(bytes)).set("installer", Json().set("type", "custom"));
         const std::string manifest = Json().set("product", "app").set("version", "1.0.0").set("artifacts", Json(Json::Array{artifact})).dump();
         REQUIRE(Fs::makeDirs(at));
         REQUIRE((Fs::writeFileAtomic(at + "/APP.BAT", bytes) && Fs::writeFileAtomic(at + "/manifest.json", manifest) && Fs::writeFileAtomic(at + "/manifest.json.sig", Signatures::file(DocumentKind::Release, manifest, b.alex))));
+    }
+
+    void tellsHowAnInstallEnded()
+    {
+        Bench b;
+        release(b);
         OldPc pc(b, "OLDPC", b.code(), json(R"({"products":[{"name":"app"}]})"));
         REQUIRE_MESSAGE(pc.run() == Cli::Ok, pc.error);
         const auto app = [&] { return b.s->call("GET", "/admin/fleet?product=app", b.admin).body["products"][0]; };
@@ -414,6 +472,8 @@ public:
 
 UPDRAFT_CASE(TstOldMembers, joinsReportsAndTakesSettings)
 UPDRAFT_CASE(TstOldMembers, tellsHowAnInstallEnded)
+UPDRAFT_CASE(TstOldMembers, whatTheFleetAssigns)
+UPDRAFT_CASE(TstOldMembers, aRequestIsAnswered)
 UPDRAFT_CASE(TstOldMembers, aRealWindows95)
 UPDRAFT_CASE(TstOldMembers, aRealMacOs9)
 UPDRAFT_CASE(TstOldMembers, theListenerLearnsNothing)

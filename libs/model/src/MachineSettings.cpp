@@ -3,6 +3,7 @@
 #include "updraft/base/Text.h"
 #include "updraft/model/MachineKey.h"
 
+#include <algorithm>
 #include <utility>
 
 namespace updraft {
@@ -18,7 +19,7 @@ std::string SettingsFile::dump() const
     return Json().set("format", 1).set("part", SettingsSchema::partName(part)).set("serial", serial).set("machine", machine).set("issued", Time::toIso(issued)).set("settings", settings).dump(1) + "\n";
 }
 
-const char *SettingsFile::rightFor(Part part) { return part == Part::Everyday ? Right::kSettings : Right::kProtectedSettings; }
+const char *SettingsFile::rightFor(Part part) { return part == Part::Everyday ? Right::kSettings : part == Part::Protected ? Right::kProtectedSettings : Right::kSoftware; }
 
 std::optional<SettingsFile> SettingsFile::parse(std::string_view json, std::string *why)
 {
@@ -26,9 +27,10 @@ std::optional<SettingsFile> SettingsFile::parse(std::string_view json, std::stri
     const auto o = json.size() <= kMaxBytes ? Json::parse(json) : std::nullopt;
     if (!o || !o->isObject() || o->size() != 6 || (*o)["format"].integer() != 1) return fail("that is no settings file");
     SettingsFile f;
-    const std::string &part = (*o)["part"].asString();
-    if (part != "everyday" && part != "protected") return fail("part must be everyday or protected");
-    f.part = part == "everyday" ? Part::Everyday : Part::Protected;
+    const auto &parts = SettingsSchema::parts();
+    const auto part = std::find_if(parts.begin(), parts.end(), [&](Part p) { return (*o)["part"].asString() == SettingsSchema::partName(p); });
+    if (part == parts.end()) return fail("part must be everyday, protected or software");
+    f.part = *part;
     const auto serial = (*o)["serial"].integer();
     const auto issued = Time::parseIso((*o)["issued"].asString());
     f.machine = (*o)["machine"].asString();
@@ -45,7 +47,7 @@ std::optional<SettingsFile> SettingsFile::open(std::string_view json, std::strin
     // Whether anyone who may sign settings did, before a word of it is read; then whether they may set this part.
     std::string first;
     bool signedByOne = false;
-    for (const Part p : {Part::Everyday, Part::Protected}) {
+    for (const Part p : SettingsSchema::parts()) {
         const std::string bad = trust.verify(DocumentKind::Settings, rightFor(p), json, sigFile, machine, now);
         if (bad.empty()) signedByOne = true;
         else if (first.empty()) first = bad;
@@ -70,7 +72,7 @@ Json SettingsKeeper::toJson(const Set &s)
 SettingsKeeper::Set SettingsKeeper::fromJson(const Json &o)
 {
     Set s;
-    for (const Part p : {Part::Everyday, Part::Protected}) {
+    for (const Part p : SettingsSchema::parts()) {
         const Json &one = o[SettingsSchema::partName(p)];
         const auto serial = one["serial"].integer();
         if (serial && SettingsSchema::problem(one["settings"], p).empty()) s[p] = {*serial, one["settings"]};
@@ -86,7 +88,7 @@ SettingsKeeper SettingsKeeper::parse(std::string_view text)
     k.m_before = fromJson(o["before"]);
     k.m_trial = o["trial"].asBool();
     k.m_starts = int(o["starts"].asInt());
-    for (const Part p : {Part::Everyday, Part::Protected})
+    for (const Part p : SettingsSchema::parts())
         if (const Json &r = o["refused"][SettingsSchema::partName(p)]; r.isObject()) k.m_refused[p] = {r["serial"].asInt(), r["why"].asString(), int(r["tries"].asInt())};
     return k;
 }
@@ -115,13 +117,32 @@ Json SettingsKeeper::over(const Json &own) const
     std::string ignored;
     const auto locks = locksOf(own, &ignored);
     Json all = own;
-    for (const auto &[part, held] : m_now) all = SettingsSchema::overlay(all, held.settings, locks);
+    for (const auto &[part, held] : m_now) if (part != Part::Software) all = SettingsSchema::overlay(all, held.settings, locks);
+    return all;
+}
+
+AssignedSoftware::Items SettingsKeeper::assigned(const std::vector<std::string> &locks) const
+{
+    const auto it = m_now.find(Part::Software);
+    if (it == m_now.end() || SettingsSchema::locked("assigned", locks)) return {};
+    return AssignedSoftware::parse(it->second.settings["assigned"], nullptr).value_or(AssignedSoftware::Items{});
+}
+
+std::vector<std::string> SettingsKeeper::declined() const
+{
+    std::vector<std::string> all;
+    if (const auto it = m_now.find(Part::Software); it != m_now.end()) for (const Json &p : it->second.settings["declined"].array()) all.push_back(p.asString());
     return all;
 }
 
 bool SettingsKeeper::offer(const SettingsFile &f)
 {
     if (f.serial <= serial(f.part)) return false;
+    if (f.part == Part::Software) {
+        m_now[f.part] = {f.serial, f.settings};
+        if (m_trial) m_before[f.part] = m_now[f.part];      // going back to other settings changes nothing about it
+        return true;
+    }
     const auto bad = m_refused.find(f.part);
     if (bad != m_refused.end() && bad->second.serial >= f.serial && bad->second.tries >= kTries) return false;
     if (!m_trial) m_before = m_now;       // while others are on trial, there is no telling yet whether they are any good
@@ -171,7 +192,7 @@ std::int64_t SettingsKeeper::serial(Part part) const
 
 Json SettingsKeeper::seen(const std::vector<std::string> &locks) const
 {
-    Json o = Json().set("everyday", serial(Part::Everyday)).set("protected", serial(Part::Protected));
+    Json o = Json().set("everyday", serial(Part::Everyday)).set("protected", serial(Part::Protected)).set("software", serial(Part::Software));
     if (m_trial) o.set("trial", true);
     Json refused = Json::Object{};
     for (const auto &[part, r] : m_refused) refused.set(SettingsSchema::partName(part), Json().set("serial", r.serial).set("why", r.why).set("final", r.tries >= kTries));

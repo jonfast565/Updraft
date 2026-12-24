@@ -118,6 +118,7 @@ public:
         bool system = false;               // a package of the operating system's package manager
         std::string installed, version;    // what is here, and what would be
         std::string install, remove, request;
+        std::string assign;                // why the fleet can't put it here
     };
     base::Json portal(std::size_t offset) const;                           // the packages from there on, as many as fit one answer
     base::Json portalPackage(const std::string &id) const;                 // everything about one; empty when it is not shown here
@@ -298,6 +299,13 @@ private:
     std::string installedOf(const std::string &id) const;
     std::string systemManager() const;
     std::string choose(const std::string &product, Chosen::By by);
+    bool installFor(Chosen::By by, const std::string &product, const std::string &version, std::string *err);
+    // What the fleet puts on this machine (AssignedSoftware): installs what is missing, a few times at most.
+    void followAssigned();
+    void keepAssigned(const std::string &id);          // it is here: from now on it is the fleet's choice
+    void putAssigned(const std::string &id, const Offer &offer);
+    std::string assignedWhy(const std::string &id, const AssignedSoftware::Item &item, const Here &h) const;   // why it isn't here, "" = it is on its way
+    AssignedRecord assignedRecord() const;
     std::string installSystem(const Chosen::Entry &e, const PackageTarget &target);
     void removeSystem(const std::string &product, const std::string &command);
     bool systemInstalled(const std::string &product, const std::string &version);

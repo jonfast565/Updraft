@@ -150,6 +150,63 @@ public:
         UPDRAFT_COMPARE(seen["locks"][0].asString(), std::string("scripts"));
         UPDRAFT_COMPARE(interval(SettingsKeeper::parse("junk")), std::int64_t(240));   // damaged: the machine's own file counts alone
     }
+
+    // What the fleet puts on a machine is a part of its own: signed with another right, at once in force, and nothing of agent.json.
+    void assignedSoftware()
+    {
+        const Json what = json(R"({"assigned":{"fix":{"number":7,"required":true},"tool":{"number":8,"required":false}},"declined":["cow"]})");
+        std::string why;
+        UPDRAFT_COMPARE(SettingsSchema::problem(what, Part::Software), std::string());
+        REQUIRE((!SettingsSchema::problem(what, Part::Everyday).empty() && !SettingsSchema::problem(json(R"({"keep_packages":3})"), Part::Software).empty()));
+        for (const char *bad : {R"({"assigned":[]})", R"({"assigned":{"../x":{"number":1,"required":true}}})", R"({"assigned":{"fix":{"number":0,"required":true}}})", R"({"assigned":{"fix":{"number":1}}})", R"({"assigned":{"fix":{"number":1,"required":1}}})",
+                                R"({"assigned":{"fix":{"number":1,"required":true,"version":"2"}}})", R"({"assigned":{"fix":7}})", R"({"declined":"cow"})", R"({"declined":[7]})"})
+            REQUIRE_MESSAGE(!SettingsSchema::problem(json(bad), Part::Software).empty(), bad);
+
+        TestFleet f;
+        const std::string sets = f.service("sets", {"settings"}), puts = f.service("puts", {"software"});
+        const std::string text = file(1, what, Part::Software).dump();
+        const auto opens = [&](const std::string &key) { return SettingsFile::open(text, Signatures::file(DocumentKind::Settings, text, key), f.trust(), kMachine, Time::now(), &why).has_value(); };
+        REQUIRE((opens(puts) && !opens(sets)));
+
+        const Json own = json(R"({"check_interval_minutes":240})");
+        SettingsKeeper k;
+        REQUIRE(k.offer(file(1, json(R"({"check_interval_minutes":10})"))));
+        REQUIRE(k.offer(file(5, what, Part::Software)));
+        REQUIRE(!k.offer(file(5, what, Part::Software)));
+        k = SettingsKeeper::parse(k.dump());
+        REQUIRE(k.undo("late"));                                         // the other settings go back: this stays
+        UPDRAFT_COMPARE(k.over(own).dump(), own.dump());
+        const auto items = k.assigned({});
+        REQUIRE((items.size() == 2 && items.at("fix") == AssignedSoftware::Item{7, true} && items.at("tool") == AssignedSoftware::Item{8, false}));
+        REQUIRE((k.assigned({"assigned"}).empty() && k.assigned({"*"}).empty()));      // the machine's owner may say no
+        REQUIRE(k.declined() == std::vector<std::string>{"cow"});
+        UPDRAFT_COMPARE(k.seen({})["software"].asInt(), std::int64_t(5));
+    }
+
+    void triesAreCounted()
+    {
+        const AssignedSoftware::Item once{1, false}, again{2, false}, always{2, true};
+        auto now = std::chrono::floor<std::chrono::seconds>(Time::now());
+        AssignedRecord r;
+        UPDRAFT_COMPARE(r.dump(), std::string());
+        for (int i = 0; i < AssignedRecord::kTries; ++i) {
+            REQUIRE(r.due("fix", once, now));
+            r.trying("fix", once, now);
+            r = AssignedRecord::parse(r.dump());
+            REQUIRE(!r.due("fix", once, now + std::chrono::minutes(1)));
+            now += AssignedRecord::kApart;
+        }
+        UPDRAFT_COMPARE(r.why("fix", once), std::string("failed"));
+        REQUIRE((!r.due("fix", once, now) && r.due("fix", again, now)));   // asked for once more
+        r.here("fix", again);
+        UPDRAFT_COMPARE(r.why("fix", again), std::string("removed"));      // it was here, and somebody took it off
+        REQUIRE((!r.due("fix", again, now) && r.due("fix", always, now)));  // one that has to stay comes back
+        r.trying("fix", again, now + std::chrono::hours(48));              // a clock that was wrong and set back doesn't stop it for days
+        REQUIRE(r.due("tool", once, now));
+        r.keepOnly({{"tool", once}});
+        UPDRAFT_COMPARE(r.dump(), std::string());
+        for (const char *junk : {"junk", "[]", R"({"fix":7})", R"({"fix":{"number":"x"}})"}) REQUIRE(AssignedRecord::parse(junk).due("fix", once, now));
+    }
 };
 
 UPDRAFT_CASE(TstSettings, eachSettingHasOnePlace)
@@ -158,3 +215,5 @@ UPDRAFT_CASE(TstSettings, oneOverTheOther)
 UPDRAFT_CASE(TstSettings, whoseSignatureCounts)
 UPDRAFT_CASE(TstSettings, theFileIsReadBack)
 UPDRAFT_CASE(TstSettings, newOnesAreOnTrial)
+UPDRAFT_CASE(TstSettings, assignedSoftware)
+UPDRAFT_CASE(TstSettings, triesAreCounted)

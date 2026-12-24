@@ -123,9 +123,10 @@ bool Membership::settings(const Json &answer)
         const auto f = SettingsFile::open(one["file"].asString(), one["signature"].asString(), m_trust, m_machine, m_host.now(), &why);
         SettingsKeeper with = keeper;
         if (!f || !with.offer(*f)) continue;               // whose they are is unknown, or there is nothing new
-        if (!CentralSettings::with(m_config.own, with, m_host.paths(), m_host.speaksHttps(), &why)) { keeper.refuse(*f, why); continue; }
+        const bool software = f->part == SettingsSchema::Part::Software;   // it counts at once, and is nothing of config.jsn
+        if (!software && !CentralSettings::with(m_config.own, with, m_host.paths(), m_host.speaksHttps(), &why)) { keeper.refuse(*f, why); continue; }
         keeper = std::move(with);
-        news = true;
+        news = news || !software;
     }
     if (keeper.dump() != before) m_state.settings = keeper.dump();
     return news;

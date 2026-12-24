@@ -156,6 +156,7 @@ std::string Cli::softwareList() const
     for (const SoftwareStatus &s : m_engine->software()) {
         out += s.id + "  " + (s.installed.empty() ? s.version.empty() ? "-" : s.version : s.installed) + "  " + s.state + "  " + oneLine(s.name);
         if (s.state == "unavailable") out += ": " + SoftwareOffer::text(s.install);
+        if (s.declined && s.install == "approval") out += ": an administrator said no";
         out += "\n";
     }
     return out.empty() ? "The catalogue has no software for this computer.\n" : out;

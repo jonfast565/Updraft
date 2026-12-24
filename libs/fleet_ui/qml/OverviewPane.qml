@@ -42,7 +42,25 @@ Item {
         Figure { objectName: "compliant"; text: qsTr("Compliant"); figures: qsTr("%1 of %2").arg(pane.facts.compliant).arg(pane.facts.total); onClicked: pane.desk.place = ConsoleDesk.Compliance }
         Figure { objectName: "waiting"; text: qsTr("Commands waiting"); figures: pane.facts.waiting; onClicked: pane.desk.place = ConsoleDesk.Rollouts }
     }
-    Rectangle { id: rule; anchors.top: tiles.bottom; width: parent.width; height: 1; color: Theme.line }
+    UListRow {
+        id: software
+        key: "software"
+        objectName: "softwareWaiting"
+        anchors.top: tiles.bottom
+        width: parent.width
+        height: visible ? implicitHeight : 0
+        visible: text !== ""
+        focusPolicy: Qt.StrongFocus
+        ring: visualFocus
+        text: pane.desk.software.assigned.waitingText
+        end: qsTr("Show")
+        Keys.onReturnPressed: clicked()
+        Keys.onEnterPressed: clicked()
+        Accessible.role: Accessible.Button
+        onClicked: { pane.desk.software.view = SoftwareDesk.Assigned; pane.desk.place = ConsoleDesk.Software; }
+        UFocus { shown: software.visualFocus }
+    }
+    Rectangle { id: rule; anchors.top: software.bottom; width: parent.width; height: 1; color: Theme.line }
     Item {
         id: attention
         anchors { left: parent.left; top: rule.bottom; bottom: pane.wide ? parent.bottom : undefined }

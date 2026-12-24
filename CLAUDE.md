@@ -73,6 +73,8 @@ telemetry and compliance and pushes signed commands through `updraft-fleet-serve
   What a machine offers, and why not, is decided in `SoftwareOffer` (`libs/model`), for the agent and the old clients.
 - A value of a machine category is the tag `<category>.<value>`. It decides which settings and software a machine gets, so it changes only through `MachineSorting` (`Access::Signing`): every other way to set tags refuses it.
   The console reads and changes the catalogue only through `fleet_ui::CatalogStore`.
+- Assigned software (`Assignments` on the server, `AssignedSoftware` in `libs/model`) is a part of a machine's signed settings, never a command. It names only granted packages. Unknown neither installs nor releases, many new matches wait for a person,
+  and tags or smart groups a standing assignment goes by change only with `Access::Signing`. `fleet::MachineSelector` is the one way to say "these machines".
 - Never commit keys, tokens or `.vm/` material. `.gitignore` covers `*.key`, `*.pem`, `.env`, `*.sqlite`.
 
 ## Build and test

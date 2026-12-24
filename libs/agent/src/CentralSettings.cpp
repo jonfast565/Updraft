@@ -2,6 +2,8 @@
 
 #include "updraft/base/Fs.h"
 
+#include <algorithm>
+
 namespace updraft::agent {
 
 using base::Fs;
@@ -59,9 +61,9 @@ bool CentralSettings::save() const
 
 bool CentralSettings::take(const Json &files, const Trust &trust, const std::string &machine, base::TimePoint now)
 {
-    if (!on() || !files.isArray() || files.size() > 2) return false;
+    if (!on() || !files.isArray() || files.size() > SettingsSchema::parts().size()) return false;
     const SettingsKeeper before = m_keeper;
-    bool news = false;
+    bool news = false, restart = false;
     for (const Json &one : files.array()) {
         std::string why;
         const auto f = SettingsFile::open(one["file"].asString(), one["signature"].asString(), trust, machine, now, &why);
@@ -76,11 +78,18 @@ bool CentralSettings::take(const Json &files, const Trust &trust, const std::str
         }
         m_keeper = std::move(with);
         news = true;
+        restart = restart || f->part != SettingsSchema::Part::Software;
     }
     if (!news) return false;
-    if (save()) return true;
+    if (save()) return restart;
     m_keeper = before;
     return false;
+}
+
+bool CentralSettings::declined(const std::string &package) const
+{
+    const auto all = m_keeper.declined();
+    return std::find(all.begin(), all.end(), package) != all.end();
 }
 
 void CentralSettings::reached()

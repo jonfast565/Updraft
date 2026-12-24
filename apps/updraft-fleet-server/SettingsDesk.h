@@ -15,6 +15,7 @@
 // The settings of the fleet's machines, in layers: all of them, then each value of a category ("role.kiosk") in the order of the categories,
 // then each group in the order the admin gave them, then the single machine. What comes later wins, setting by setting. This works out what each
 // machine should have and signs it for that machine alone (model/MachineSettings.h). The machine's own categories go along, as `categories`.
+// The third part, `software`, comes from Assignments and has no layers.
 //
 //   GET  /admin/machine-settings                 -> {"layers": [{"scope": "fleet" | "category" | "group" | "machine", "name", "settings", "by", "at"}], "waiting": n}
 //   PUT  /admin/machine-settings {"scope", "name", "set": {"scripts.enabled": true, "report.label": null}}     null: this layer says nothing about it
@@ -56,13 +57,14 @@ private:
     struct Plan {
         std::vector<Layer> layers;                                            // in the order they apply
         std::map<std::string, std::vector<std::string>> categories;           // machine -> its values, in the order of the categories
+        std::map<std::string, Json> software;                                 // machine -> what is put on it (Assignments)
         std::vector<std::string> categoriesOf(const std::string &machine) const;
         std::vector<const Layer *> of(const std::string &machine, const std::vector<std::string> &groups) const;
         Json wanted(const std::string &machine, const std::vector<std::string> &groups, Part part) const;
     };
 
     std::vector<Layer> layers() const;                       // in the order they apply
-    Plan plan() const;
+    Plan plan(const std::string &only = {}) const;           // only: the software of one machine
     static std::string placeProblem(const std::string &scope, const std::string &name, const updraft::fleet::MachineCategories &categories);
     std::optional<File> file(const std::string &machine, Part part) const;
     bool save(const std::string &machine, Part part, const File &f) const;

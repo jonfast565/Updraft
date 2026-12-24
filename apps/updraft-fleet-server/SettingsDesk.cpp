@@ -1,5 +1,6 @@
 #include "SettingsDesk.h"
 
+#include "Assignments.h"
 #include "FleetFields.h"
 #include "MachineAbout.h"
 #include "MachineSorting.h"
@@ -17,7 +18,7 @@ using updraft::base::Text;
 using updraft::base::Time;
 
 namespace {
-constexpr SettingsSchema::Part kParts[] = {SettingsSchema::Part::Everyday, SettingsSchema::Part::Protected};
+const auto &kParts = SettingsSchema::parts();
 Json note(const std::string &why) { return Json().set("message", why).set("ok", false); }
 Json words(const std::vector<std::string> &all)
 {
@@ -51,9 +52,9 @@ std::vector<SettingsDesk::Layer> SettingsDesk::layers() const
     return all;
 }
 
-SettingsDesk::Plan SettingsDesk::plan() const
+SettingsDesk::Plan SettingsDesk::plan(const std::string &only) const
 {
-    Plan p{layers(), {}};
+    Plan p{layers(), {}, Assignments::all(m_db, only)};
     const auto categories = MachineSorting::categories(m_db);
     for (const auto &[id, about] : MachineAbout(m_db).all())
         if (auto values = categories.valuesIn(about.tags); !values.empty()) p.categories[id] = std::move(values);
@@ -81,6 +82,7 @@ Json SettingsDesk::Plan::wanted(const std::string &machine, const std::vector<st
     Json merged = Json::Object{}, out = Json::Object{};
     for (const Layer *l : of(machine, groups)) merged = SettingsSchema::overlay(merged, l->settings);
     if (const auto values = categoriesOf(machine); !values.empty()) merged.set("categories", words(values));
+    if (const auto it = software.find(machine); it != software.end()) for (const auto &[path, value] : it->second.object()) merged.set(path, value);
     for (const auto *e : SettingsSchema::in(merged)) if (e->part == part) SettingsSchema::set(&out, e->path, SettingsSchema::at(merged, e->path));
     return out;
 }
@@ -127,6 +129,7 @@ SettingsDesk::Answer SettingsDesk::change(const Json &body, const std::string &w
     for (const auto &[path, value] : body["set"].object()) {
         const auto *e = SettingsSchema::find(path);
         if (!e) return {400, note("'" + updraft::fleet::AuditEntry::clean(path, 80) + "' can't be set for a machine from here")};
+        if (e->part == Part::Software) return {400, note("Which software a machine gets is said by assignments, not as a setting.")};
         // A group that changes who is in which group would never come to rest.
         if (path == "categories") return {400, note("A machine's categories are set where the machines are, not as a setting.")};
         if ((scope == "group" || scope == "category") && path == "host_groups") return {400, note("Which groups a machine is in is set for the machine itself, or for all of them.")};
@@ -187,7 +190,7 @@ Json SettingsDesk::forMachine(const std::string &machine, const std::vector<std:
 {
     m_db.execute("INSERT INTO settings_seen(machine, host_groups, seen) VALUES (?,?,?) ON CONFLICT(machine) DO UPDATE SET host_groups = excluded.host_groups, seen = excluded.seen",
                  {machine, words(groups).dump(), seen.dump()});
-    const Plan all = plan();
+    const Plan all = plan(machine);
     Json out = Json::Array{};
     for (const Part part : kParts) {
         const Json want = all.wanted(machine, groups, part);
@@ -208,7 +211,7 @@ Json SettingsDesk::forMachine(const std::string &machine, const std::vector<std:
 
 std::string SettingsDesk::waitsFor(const std::string &machine, const std::vector<std::string> &groups, const Json &seen, TimePoint now) const
 {
-    const Plan all = plan();
+    const Plan all = plan(machine);
     std::string news;
     for (const Part part : kParts) {
         const Json want = all.wanted(machine, groups, part);
@@ -240,7 +243,7 @@ SettingsDesk::Answer SettingsDesk::machine(const std::string &id) const
 {
     if (!FleetFields::machineId(id)) return {404, note("there is no such machine")};
     const auto k = known(id).value_or(Known{id, {}, Json()});
-    const Plan all = plan();
+    const Plan all = plan(id);
     Json settings = Json::Object{}, files = Json::Object{};
     if (const auto values = all.categoriesOf(id); !values.empty()) settings.set("categories", Json().set("value", words(values)).set("from", "machine"));
     for (const Layer *l : all.of(id, k.groups))

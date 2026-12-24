@@ -22,6 +22,20 @@ bool readPackage(const SoftwareStore::Json &p, std::set<std::string> *seen, Soft
     return true;
 }
 
+// Why assigned software is not there, in the words of SoftwareOffer.
+bool readMissing(const SoftwareStore::Json &m, SoftwareStore::Json *out)
+{
+    if (!m.isNull() && (!m.isObject() || m.size() > SoftwareStore::kMaxPackages)) return false;
+    *out = SoftwareStore::Json::Object{};
+    for (const auto &[id, one] : m.object()) {
+        const std::string &why = one["why"].asString();
+        const auto number = one["number"].integer();
+        if (!Grant::validId(id) || !number || *number < 0 || why.size() > 24 || why.find_first_not_of("abcdefghijklmnopqrstuvwxyz-") != std::string::npos) return false;
+        out->set(id, SoftwareStore::Json().set("number", *number).set("why", why));
+    }
+    return true;
+}
+
 bool validNote(const std::string &note)
 {
     return Text::utf16Length(note) <= SoftwareStore::kMaxNote && std::ranges::none_of(note, [](unsigned char c) { return (c < 0x20 && c != '\n') || c == 0x7f; });
@@ -45,7 +59,10 @@ bool SoftwareStore::store(const Json &o, const std::string &now) const
     std::set<std::string> seen;
     for (const Json &p : o["packages"].array())
         if (!readPackage(p, &seen, &packages)) return false;
-    const Json kept = Json().set("catalog", *catalog).set("manager", manager).set("packages", std::move(packages)).set("received", now);
+    Json missing;
+    if (!readMissing(o["missing"], &missing)) return false;
+    Json kept = Json().set("catalog", *catalog).set("manager", manager).set("packages", std::move(packages)).set("received", now);
+    if (missing.size() > 0) kept.set("missing", std::move(missing));
     return m_db.execute("INSERT INTO machine_software(machine, received, software) VALUES (?,?,?) ON CONFLICT(machine) DO UPDATE SET received = excluded.received, software = excluded.software",
                         {machine, now, kept.dump()});
 }
@@ -56,6 +73,7 @@ bool SoftwareStore::storeRequest(const Json &o, const std::string &now) const
     if (!FleetFields::machineId(machine) || !Grant::validId(package) || !validNote(note)) return false;
     const auto others = m_db.queryRow("SELECT COUNT(*) FROM software_requests WHERE machine = ? AND package <> ?", {machine, package});
     if (!others || others->integer(0) >= kMaxAskedPerMachine) return false;
+    m_db.execute("DELETE FROM software_declined WHERE machine = ? AND package = ?", {machine, package});   // Assignments: the answer before no longer counts
     return m_db.execute("INSERT INTO software_requests(machine, package, note, received) VALUES (?,?,?,?) ON CONFLICT(machine, package) DO UPDATE SET note = excluded.note, received = excluded.received",
                         {machine, package, note, now});
 }

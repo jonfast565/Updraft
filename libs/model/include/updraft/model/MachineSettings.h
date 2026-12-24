@@ -1,5 +1,6 @@
 #pragma once
 #include "updraft/base/Time.h"
+#include "updraft/model/AssignedSoftware.h"
 #include "updraft/model/SettingsSchema.h"
 #include "updraft/model/Trust.h"
 
@@ -11,8 +12,8 @@
 
 namespace updraft {
 
-// One signed piece of the settings of one machine (kind `settings`): everyday ones from the fleet server, protected ones from a person. The two
-// never hold the same setting, so they can't contradict each other.
+// One signed piece of the settings of one machine (kind `settings`): everyday ones and the software put on it from the fleet server,
+// protected ones from a person. No two hold the same setting, so they can't contradict each other.
 //
 //   {"format": 1, "part": "everyday", "serial": 7, "machine": "<id>", "issued": "<time>", "settings": {"scripts": {"enabled": true}}}
 struct UPDRAFT_MODEL_EXPORT SettingsFile {
@@ -44,9 +45,12 @@ public:
 
     // agent.json with the fleet's settings over it. Its own `locks` win.
     base::Json over(const base::Json &own) const;
+    // What the fleet puts on it, unless its owner locked "assigned"; and what somebody here asked for in vain. No part of agent.json, never on trial.
+    AssignedSoftware::Items assigned(const std::vector<std::string> &locks) const;
+    std::vector<std::string> declined() const;
     static std::vector<std::string> locksOf(const base::Json &own, std::string *why);
 
-    // Newer settings that were checked. False when there is nothing new in it, or it was tried and failed.
+    // Newer settings that were checked. False when there is nothing new in it, or it was tried and failed. What puts software on it counts at once.
     bool offer(const SettingsFile &file);
     void refuse(const SettingsFile &file, const std::string &why);     // they can't be used here; the ones before stay
     bool onTrial() const { return m_trial; }
@@ -55,7 +59,7 @@ public:
     bool undo(const std::string &why);                    // back to the ones before; false when there is nothing to go back to
 
     std::int64_t serial(Part part) const;                 // in force
-    // For the server: {"everyday": 7, "protected": 2, "trial": true?, "refused": {"<part>": {"serial", "why", "final"}}?, "locks": [...]?}
+    // For the server: {"everyday": 7, "protected": 2, "software": 3, "trial": true?, "refused": {"<part>": {"serial", "why", "final"}}?, "locks": [...]?}
     base::Json seen(const std::vector<std::string> &locks) const;
 
 private:

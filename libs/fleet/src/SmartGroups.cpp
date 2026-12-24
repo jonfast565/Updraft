@@ -42,6 +42,13 @@ Json SmartGroups::toJson() const
     return list;
 }
 
+SmartGroups::Conditions SmartGroups::conditions() const
+{
+    Conditions all;
+    for (const Group &g : m_all) all[g.id] = RuleLanguage::parseCondition(g.where).expr;
+    return all;
+}
+
 const SmartGroups::Group *SmartGroups::find(std::string_view id) const
 {
     const auto it = std::find_if(m_all.begin(), m_all.end(), [&](const Group &g) { return g.id == id; });

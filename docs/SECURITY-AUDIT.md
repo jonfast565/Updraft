@@ -630,6 +630,7 @@ How it works: [central-control.md](central-control.md#machines).
   licence. A manifest alone never makes an agent run an installer. `external_installers.enabled` is on by default since grants exist; an owner can turn it off and lock it.
 - **What this moved.** The consent used to be in each machine's own file and is now central. A stolen key with the right `grant` lets software in on every machine without such a lock, together with one that may release and one for the policy.
   A stolen server can't: it signs the catalogue, not the grants, and an older grant than one seen is refused. It can hide software, change texts, and offer what is granted.
+  Since software can be assigned, it can also install granted software on any machine without such a lock, and take that away from what people may remove (`tst_stolen_server`).
 - **The portal's socket** ("Get software") is open to ordinary users of a machine-wide agent. It takes package ids and a note, nothing else; versions, files and permissions come from signed documents, and each user may hold only a few connections.
 - **Execution.** Re-hash before launch, argv array without a shell, scrubbed environment, private working dir, timeout, 1 MiB output tail. A
   declared signer that cannot be verified (Linux) refuses the install. On Windows `WinVerifyTrust` checks the embedded signature and the whole chain's

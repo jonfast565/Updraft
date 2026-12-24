@@ -7,6 +7,7 @@ import Updraft.Style
 Item {
     id: pane
     required property CatalogDesk desk
+    required property AssignDesk assigning
     Keys.onEscapePressed: pane.desk.close()
     UIconButton { z: 1; objectName: "closePackage"; anchors { right: parent.right; rightMargin: 6 } y: 6; glyph: UIcon.Cancel; text: qsTr("Close"); onClicked: pane.desk.close() }
     Flickable {
@@ -28,6 +29,7 @@ Item {
                 width: parent.width - 2 * x
                 spacing: 8
                 UButton { objectName: "sendPackage"; kind: "main"; text: qsTr("Send…"); Accessible.name: qsTr("Send %1 to machines").arg(pane.desk.name); enabled: pane.desk.whyNotSend === ""; why: pane.desk.whyNotSend; onClicked: pane.desk.send() }
+                UButton { objectName: "assignPackage"; visible: !pane.desk.withdrawn; text: qsTr("Assign…"); Accessible.name: qsTr("Assign %1 to machines").arg(pane.desk.name); enabled: pane.assigning.whyNot === ""; why: pane.assigning.whyNot; onClicked: pane.assigning.create(pane.desk.chosen) }
                 UButton { objectName: "editPackage"; text: qsTr("Edit…"); Accessible.name: qsTr("Edit %1").arg(pane.desk.name); enabled: pane.desk.whyNot === ""; why: pane.desk.whyNot; onClicked: pane.desk.edit() }
                 UButton { objectName: "withdrawPackage"; visible: !pane.desk.withdrawn; text: qsTr("Withdraw…"); Accessible.name: qsTr("Withdraw %1").arg(pane.desk.name); enabled: pane.desk.whyNot === ""; why: pane.desk.whyNot; onClicked: pane.desk.withdraw() }
                 UButton { objectName: "removePackage"; kind: "quiet"; text: qsTr("Remove…"); Accessible.name: qsTr("Remove %1 from the catalogue").arg(pane.desk.name); enabled: pane.desk.whyNot === ""; why: pane.desk.whyNot; onClicked: pane.desk.remove() }

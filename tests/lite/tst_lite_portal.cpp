@@ -4,6 +4,7 @@
 #include "updraft/lite/Cli.h"
 #include "updraft/lite/Contents.h"
 #include "updraft/lite/SoftwareIcons.h"
+#include "updraft/model/MachineSettings.h"
 #include "updraft/model/SoftwareIcon.h"
 
 #include "LiteFixture.h"
@@ -54,8 +55,20 @@ class TstLitePortal {
         void newer(const std::string &version, int serial) { u.release(version, "FIX.BAT", kRemovable); u.policy(serial, UpdateFolder::channel(version)); }
         Json state() const { return Json::parse(Fs::readFile(u.state() + "/state.jsn", 1 << 22).value_or("")).value_or(Json()); }
 
+        // What the fleet puts on it, as an answer of its server would have left it.
+        void assign(const char *assigned, const char *declined = "[]")
+        {
+            engine.reset();
+            Json all = state();
+            SettingsKeeper k = SettingsKeeper::parse(all["settings"].asString());
+            REQUIRE(k.offer({SettingsSchema::Part::Software, ++serial, "aaaaaaaa", m.time, Json().set("assigned", *Json::parse(assigned)).set("declined", *Json::parse(declined))}));
+            REQUIRE(Fs::writeFileAtomic(u.state() + "/state.jsn", all.set("settings", k.dump()).dump()));
+        }
+        std::string recorded(int number, bool required) const { return AssignedRecord::parse(state()["assigned"].dump()).why("fix", {number, required}); }
+
         UpdateFolder u;
         FakeMachine m;
+        std::int64_t serial = 0;
         Json settings;
         std::string why;
         std::unique_ptr<lite::Engine> engine;
@@ -86,6 +99,70 @@ public:
         UPDRAFT_COMPARE(c.engine->status().at(0).available, std::string("1.1.0"));
         c.engine->installAutomatic();
         UPDRAFT_COMPARE(c.fix().installed, std::string("1.1.0"));
+    }
+
+    // Put here by the fleet, although nobody here chose it, may choose it or sees it.
+    void theFleetPutsItHere()
+    {
+        Computer c;
+        c.settings.set("install_mode", "ask");
+        c.u.offer("fix", TestCatalogue::vendor(), [](Catalog::Package &p) { p.approval = true; p.listed = false; });
+        c.checked();
+        const auto round = [&] { c.checked(); c.engine->installAutomatic(); };
+        c.assign(R"({"fix":{"number":1,"required":true},"unknown":{"number":1,"required":false}})");
+        round();
+        UPDRAFT_COMPARE(c.fix().installed + " " + c.fix().remove, std::string("1.0.0 required"));
+        REQUIRE((c.state()["chosen"]["fix"]["fleet"].asBool() && c.state()["chosen"].size() == 1));
+        round();
+        REQUIRE((!c.engine->remove("fix", &c.why) && c.m.runs.size() == 1));
+
+        c.assign(R"({"fix":{"number":2,"required":false}})");            // once: whoever is here may take it off again
+        round();
+        REQUIRE_MESSAGE(c.engine->remove("fix", &c.why), c.why);
+        round();
+        UPDRAFT_COMPARE(c.recorded(2, false), std::string("removed"));
+        REQUIRE(!c.state()["products"]["fix"].contains("installed"));
+        c.assign(R"({"fix":{"number":3,"required":false}})");            // the fleet asks again
+        round();
+        UPDRAFT_COMPARE(c.fix().installed, std::string("1.0.0"));
+        c.assign("{}");
+        round();
+        UPDRAFT_COMPARE(c.fix().installed + "|" + c.fix().remove, std::string("1.0.0|"));
+    }
+
+    void assignedButNotNow()
+    {
+        Computer c;
+        c.checked();
+        const auto round = [&] { c.m.time += std::chrono::minutes(31); c.checked(); c.engine->installAutomatic(); };
+        const auto runs = [&] { return c.m.runs.size(); };
+        c.assign(R"({"fix":{"number":1,"required":false}})");
+        c.settings.set("locks", Json(Json::Array{"assigned"}));
+        round();
+        REQUIRE(runs() == 0);                                            // its owner doesn't let the fleet
+        c.settings.erase("locks");
+        c.checked();
+        REQUIRE(c.engine->pause(true, &c.why));
+        round();
+        REQUIRE((runs() == 0 && c.recorded(1, false).empty()));           // it waits, and has not tried
+        REQUIRE(c.engine->pause(false, &c.why));
+        c.m.result.exitCode = 1;
+        for (int i = 0; i < 5; ++i) round();
+        UPDRAFT_COMPARE(runs(), std::size_t(AssignedRecord::kTries));
+        UPDRAFT_COMPARE(c.recorded(1, false), std::string("failed"));
+        REQUIRE(c.state()["chosen"].size() == 0);
+        c.m.result.exitCode = 0;
+        c.assign(R"({"fix":{"number":2,"required":false}})");
+        round();
+        UPDRAFT_COMPARE(c.fix().installed, std::string("1.0.0"));
+        // one whose installer asks questions waits for somebody, and is not tried
+        Computer q;
+        q.u.release("1.0.0", "FIX.BAT", [](Json &a, Json &) { a.set("installer", Json().set("type", "custom").set("attended", true)); });
+        q.checked();
+        q.assign(R"({"fix":{"number":1,"required":false}})");
+        q.checked();
+        q.engine->installAutomatic();
+        REQUIRE((q.m.runs.empty() && q.recorded(1, false).empty()));
     }
 
     void whyNot()
@@ -440,6 +517,8 @@ public:
 };
 
 UPDRAFT_CASE(TstLitePortal, offersAndInstalls)
+UPDRAFT_CASE(TstLitePortal, theFleetPutsItHere)
+UPDRAFT_CASE(TstLitePortal, assignedButNotNow)
 UPDRAFT_CASE(TstLitePortal, whyNot)
 UPDRAFT_CASE(TstLitePortal, aFailedChoiceIsForgotten)
 UPDRAFT_CASE(TstLitePortal, aLicenceHasToBeAccepted)

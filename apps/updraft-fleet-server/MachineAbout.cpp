@@ -96,6 +96,21 @@ bool MachineAbout::apply(const Change &c, const MachineCategories &categories, E
     return false;
 }
 
+std::set<std::string> MachineAbout::touched(const std::vector<std::string> &machines, const Change &c) const
+{
+    std::set<std::string> out;
+    const auto entries = all();
+    for (const std::string &id : machines) {
+        const auto it = entries.find(id);
+        const std::set<std::string> had = it == entries.end() ? std::set<std::string>() : std::set<std::string>(it->second.tags.begin(), it->second.tags.end());
+        std::set<std::string> gets = c.tags ? std::set<std::string>(c.tags->begin(), c.tags->end()) : had;
+        for (const std::string &t : c.remove) gets.erase(t);
+        gets.insert(c.add.begin(), c.add.end());
+        std::set_symmetric_difference(had.begin(), had.end(), gets.begin(), gets.end(), std::inserter(out, out.end()));
+    }
+    return out;
+}
+
 bool MachineAbout::save(const std::string &machine, const Entry &e) const
 {
     if (e.empty()) return m_db.execute("DELETE FROM machine_about WHERE machine = ?", {machine});

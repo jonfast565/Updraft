@@ -76,12 +76,21 @@ const std::vector<Endpoint> &EndpointTable::all()
         {"PUT", "/admin/machine-categories", Access::Signing},   // they steer settings and what is offered
         {"POST", "/admin/machine-categories/values", Access::Signing},
         {"GET", "/admin/smart-groups", Access::Viewer},
-        {"PUT", "/admin/smart-groups", Access::Operator},
+        {"PUT", "/admin/smart-groups", Access::Operator},   // one an assignment uses needs more: MachineSorting
         {"DELETE", "/admin/machines/*", Access::Admin},
         {"GET", "/admin/exceptions", Access::Viewer},
         {"PUT", "/admin/exceptions/*/*", Access::Operator},
         {"DELETE", "/admin/exceptions/*/*", Access::Operator},
         {"GET", "/admin/software-requests", Access::Operator},   // with what people wrote
+        // which software is put on which machines: the server signs that for them
+        {"POST", "/admin/software-requests/*", Access::Signing},
+        {"GET", "/admin/assignments", Access::Viewer},
+        {"POST", "/admin/assignments", Access::Signing},
+        {"POST", "/admin/assignments/preview", Access::Operator},
+        {"GET", "/admin/assignments/*", Access::Viewer},
+        {"DELETE", "/admin/assignments/*", Access::Signing},
+        {"POST", "/admin/assignments/*/confirm", Access::Signing},
+        {"POST", "/admin/assignments/*/retry", Access::Signing},
         {"GET", "/admin/wake", Access::Operator},   // hardware addresses
         {"GET", "/admin/rollout", Access::Viewer},
         // the server's record, commands waiting for a second signature, and screen sharing

@@ -343,6 +343,7 @@ public:
     void everySettingHasANameAndAFieldThatFits()
     {
         for (const auto &e : SettingsSchema::entries()) {
+            if (e.part == SettingsSchema::Part::Software) continue;               // assigned, not set
             const auto words = SettingName::of(e.path);
             REQUIRE_MESSAGE((!words.section.isEmpty() && !words.name.isEmpty()), e.path);
             SettingDialog d(e, Json(), "All machines");

@@ -16,7 +16,8 @@ class UPDRAFT_MODEL_EXPORT SettingsSchema {
 public:
     enum class Part {
         Everyday,     // the fleet server may sign it (right `settings`)
-        Protected     // it names a program, a path or where software comes from, so it could run code: a person signs (`protected-settings`)
+        Protected,    // it names a program, a path or where software comes from, so it could run code: a person signs (`protected-settings`)
+        Software      // which packages of the catalogue are put on it: whoever signs the catalogue (`software`). No agent.json holds these
     };
     enum class Type { Flag, Number, Choice, Text, Texts, Object };
     struct Entry {
@@ -28,7 +29,8 @@ public:
     };
     static const std::vector<Entry> &entries();
     static const Entry *find(std::string_view path);
-    static const char *partName(Part part);               // "everyday", "protected"
+    static const char *partName(Part part);               // "everyday", "protected", "software"
+    static const std::vector<Part> &parts();
 
     // Why these can't be the settings of that part, "" = they can. `settings` is a piece of an agent.json.
     static std::string problem(const base::Json &settings, Part part);

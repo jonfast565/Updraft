@@ -16,7 +16,7 @@ void PickModel::put()
     QStringList all = m_known;
     for (const QString &name : m_on) if (!all.contains(name)) all << name;
     QList<QVariantMap> rows;
-    for (const QString &name : all) rows << QVariantMap{{"key", name}, {"text", name}, {"ticked", m_on.contains(name)}};
+    for (const QString &name : all) rows << QVariantMap{{"key", name}, {"text", m_name ? m_name(name) : name}, {"ticked", m_on.contains(name)}};
     m_rows.put(rows);
     emit changed();
 }

@@ -24,6 +24,7 @@ ConsoleDesk::ConsoleDesk(ConsoleCore *core, QObject *parent)
     m_software.setAsk([this](const SureQuestion &question, std::function<void()> yes) { m_sure.ask(question, std::move(yes)); });
     connect(m_software.sorting(), &SortingDesk::machinesWanted, this, [this](const QString &category, const QString &tag) { m_machines.clearFilters(); m_machines.setValue(category, tag); setPlace(Machines); });
     connect(m_software.sorting(), &SortingDesk::smartGroupWanted, this, [this](const QString &id) { m_machines.clearFilters(); m_machines.setSmartGroup(id); setPlace(Machines); });
+    connect(m_software.assigned(), &AssignDesk::machineWanted, this, &ConsoleDesk::openMachine);
     core->scriptDesk()->setAskRun([this](const ScriptDesk::Question &question, RunReview::Answer answer) { m_review.ask(question, std::move(answer)); });
     connect(session(), &S::forgotten, &m_review, &RunReview::cancel);
     connect(&m_signIn, &SignInModel::signedIn, session(), &S::signedIn);

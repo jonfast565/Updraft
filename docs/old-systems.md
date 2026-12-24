@@ -180,6 +180,7 @@ The clients read the fleet's [catalogue](software-portal.md) and offer what it h
   What a started program wrote is not known: the script has to name it.
 - **Removing a vendor's program** needs an `uninstall` in its manifest, and a system that can tell how it ended. An application from a `.sit` or `.dmg` is removed by hand.
 - System packages are refused (`system-package`).
+- What the fleet [assigns](software-portal.md#assigning) is installed at the next check, and an answer to a request comes with it. An installer that asks questions waits for somebody.
 - The first check of a new catalogue takes a slow Mac some seconds, for the signature of each grant; after that only new ones are checked.
 - **Tried** on Windows 95 in an emulator and on this Mac with the Mac OS X client: installing from the catalogue, removing. The tab was tried on Windows 95 and on Mac OS 9.2 (PowerPC and 68K client, 256 colours, and as System 6 would draw it), both emulated, and with the Mac OS X client on this Mac. Not tried on real old hardware, on NT, Windows 3.1 or an old Mac OS X.
 

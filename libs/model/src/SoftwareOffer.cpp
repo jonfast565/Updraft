@@ -14,14 +14,26 @@ std::string SoftwareOffer::install() const
     if (m.working) return "working";
     if (m.managed) return "managed";
     if (!p || (!m.chosen && (!p->listed || !p->isFor(m.groups)))) return "not-offered";
+    if (const std::string why = inTheWay(); !why.empty()) return why;
+    return p->approval && !m.chosen ? "approval" : "";
+}
+
+std::string SoftwareOffer::inTheWay() const
+{
     if (!m.grant) return "not-allowed";
     if (!m.installed.empty() && !m.newer) return "installed";
-    if (!p->runsOn(m.platform)) return "other-platform";
+    if (!m.package->runsOn(m.platform)) return "other-platform";
     if (!m.target.empty()) return m.target;
     if (m.paused) return "paused";
     if (m.grant->vendor && !m.vendors) return "vendor-off";
-    if (!m.system.empty()) return m.system;
-    return p->approval && !m.chosen ? "approval" : "";
+    return m.system;
+}
+
+std::string SoftwareOffer::assign() const
+{
+    if (m.working) return "working";
+    if (m.managed) return "managed";
+    return m.package ? inTheWay() : "not-offered";
 }
 
 std::string SoftwareOffer::remove(bool person) const
@@ -32,6 +44,7 @@ std::string SoftwareOffer::remove(bool person) const
     if (m.installed.empty()) return "not-installed";
     if (m.working) return "working";
     if (person && !m.chosen && !(p && p->listed)) return "not-offered";
+    if (person && m.required) return "required";
     if (person && p && !p->removable) return "not-removable";
     return m.removal;
 }
@@ -39,7 +52,7 @@ std::string SoftwareOffer::remove(bool person) const
 std::string SoftwareOffer::request() const
 {
     if (install() != "approval") return "not-needed";
-    return !m.requests ? "off" : m.asked ? "asked" : "";
+    return !m.requests ? "off" : m.asked && !m.declined ? "asked" : "";
 }
 
 std::string SoftwareOffer::state() const
@@ -96,6 +109,11 @@ std::string SoftwareOffer::text(std::string_view why)
         {"packages-off", "System packages are turned off on this computer."},
         {"approval", "It has to be asked for."},
         {"not-removable", "It may not be removed."},
+        {"required", "Your administrator wants it to stay."},
+        {"failed", "It could not be installed."},
+        {"removed", "Somebody removed it there."},
+        {"attended", "Its installer needs somebody there."},
+        {"held", "It waits for the maintenance window."},
         {"by-hand", "It can only be removed by hand."},
         {"not-needed", "It does not have to be asked for."},
         {"asked", "It was asked for already."},

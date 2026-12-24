@@ -2,6 +2,7 @@
 #include "updraft/base/Json.h"
 #include "updraft/fleet/Export.h"
 
+#include <map>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -24,6 +25,8 @@ public:
     static std::string whereProblem(std::string_view where);          // "" = it can be asked
     const std::vector<Group> &all() const { return m_all; }
     const Group *find(std::string_view id) const;
+    using Conditions = std::map<std::string, base::Json>;             // by id, as RuleEngine reads them
+    Conditions conditions() const;
 
 private:
     std::vector<Group> m_all;

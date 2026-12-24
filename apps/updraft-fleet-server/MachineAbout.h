@@ -6,6 +6,7 @@
 
 #include <map>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -38,6 +39,8 @@ public:
     std::map<std::string, Entry> all() const;
     // All of them or none. The caller has checked that the machines are known.
     bool change(const std::vector<std::string> &machines, const Change &c, const updraft::fleet::MachineCategories &categories, const std::string &by, updraft::base::TimePoint now, std::string *why) const;
+    // The tags that the change would give to one of them or take from it.
+    std::set<std::string> touched(const std::vector<std::string> &machines, const Change &c) const;
 
 private:
     static bool apply(const Change &c, const updraft::fleet::MachineCategories &categories, Entry *e, std::string *why);

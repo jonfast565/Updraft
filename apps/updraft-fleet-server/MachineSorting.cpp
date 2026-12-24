@@ -1,5 +1,6 @@
 #include "MachineSorting.h"
 
+#include "Assignments.h"
 #include "MachineAbout.h"
 #include "updraft/base/Crypto.h"
 
@@ -40,10 +41,10 @@ SmartGroups MachineSorting::groups(updraft::db::Database &db) { return SmartGrou
 
 bool MachineSorting::owns(const std::string &path) { return path == kCategoriesPath || path == kValuesPath || path == kGroupsPath; }
 
-MachineSorting::Answer MachineSorting::handle(const std::string &method, const std::string &path, const Json &body, const std::string &who, const std::set<std::string> &known, TimePoint now) const
+MachineSorting::Answer MachineSorting::handle(const std::string &method, const std::string &path, const Json &body, const std::string &who, const std::set<std::string> &known, bool signs, TimePoint now) const
 {
     if (path == kValuesPath) return setValues(body, who, known, now);
-    if (path == kGroupsPath) return method == "GET" ? showGroups() : changeGroups(body, who, now);
+    if (path == kGroupsPath) return method == "GET" ? showGroups() : changeGroups(body, who, signs, now);
     return method == "GET" ? showCategories() : changeCategories(body, who, now);
 }
 
@@ -121,11 +122,17 @@ MachineSorting::Answer MachineSorting::showGroups() const
     return {200, Json().set("groups", groups(m_db).toJson()).set("revision", kept(m_db, kGroups).revision).set("ok", true)};
 }
 
-MachineSorting::Answer MachineSorting::changeGroups(const Json &body, const std::string &who, TimePoint now) const
+MachineSorting::Answer MachineSorting::changeGroups(const Json &body, const std::string &who, bool signs, TimePoint now) const
 {
     std::string why;
     const auto next = SmartGroups::parse(body["groups"], &why);
     if (!next) return refuse(400, why);
+    const SmartGroups before = groups(m_db);
+    for (const std::string &id : Assignments::steering(m_db, before).smart) {
+        const auto *was = before.find(id), *is = next->find(id);
+        if (!is) return refuse(409, "\"" + (was ? was->name : id) + "\" is used by an assignment. End that first.");
+        if (!signs && (!was || was->where != is->where)) return refuse(403, Assignments::steeringRefusal(is->name));
+    }
     const Answer a = save(kGroups, next->toJson(), body["revision"], who, now);
     if (a.status == 200) m_audit.changed("smart-groups-changed", std::string(), Json().set("groups", std::int64_t(next->all().size())), now);
     return a;

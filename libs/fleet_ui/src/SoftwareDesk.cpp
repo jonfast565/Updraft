@@ -7,7 +7,7 @@ namespace updraft::fleet_ui {
 using software_ui::SoftwareShelf;
 
 SoftwareDesk::SoftwareDesk(ConsoleCore *core, QObject *parent)
-    : QObject(parent), m_core(core), m_catalog(core), m_sorting(core, m_catalog.store()), m_shelf(m_catalog.store()->pictures()), m_versions({"version", "machines", "share", "note"})
+    : QObject(parent), m_core(core), m_catalog(core), m_sorting(core, m_catalog.store()), m_assigned(core, m_catalog.store()), m_shelf(m_catalog.store()->pictures()), m_versions({"version", "machines", "share", "note"})
 {
     connect(core->client(), &QtFleetClient::machinesChanged, this, &SoftwareDesk::refresh);
     connect(core->client(), &QtFleetClient::connectionChanged, this, &SoftwareDesk::show);
@@ -20,6 +20,7 @@ SoftwareDesk::SoftwareDesk(ConsoleCore *core, QObject *parent)
         setView(Catalogue);
     });
     connect(m_catalog.form(), &PackageForm::finished, this, [this] { setView(Catalogue); });
+    connect(m_assigned.form(), &AssignForm::finished, this, [this] { setView(Assigned); });
 }
 
 void SoftwareDesk::keepIn(QSettings *settings)
@@ -33,7 +34,7 @@ void SoftwareDesk::keepIn(QSettings *settings)
 
 void SoftwareDesk::setView(int view)
 {
-    if (view == m_view || view < Catalogue || view > Installed) return;
+    if (view == m_view || view < Catalogue || view > Assigned) return;
     m_view = view;
     emit viewChanged();
     emit changed();
@@ -50,6 +51,7 @@ void SoftwareDesk::empty()
 {
     m_got = false;
     m_products.clear();
+    m_assigned.empty();
     m_shelf.select({});
     m_catalog.shelf()->select({});
     show();

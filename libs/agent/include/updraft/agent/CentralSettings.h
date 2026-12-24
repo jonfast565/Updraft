@@ -27,7 +27,10 @@ public:
     CentralSettings(const AgentConfig &config, Log log);
     bool on() const { return !m_own.isNull(); }            // a config that is not from a file has nothing to lay settings over
     base::Json seen() const { return m_keeper.seen(m_locks); }
-    // The answer's "settings". True: there are new ones, and the agent has to start again to use them.
+    AssignedSoftware::Items assigned() const { return m_keeper.assigned(m_locks); }
+    bool declined(const std::string &package) const;
+    std::int64_t serial(SettingsSchema::Part part) const { return m_keeper.serial(part); }
+    // The answer's "settings". True: there are new ones, and the agent has to start again to use them. What puts software here counts at once.
     bool take(const base::Json &files, const Trust &trust, const std::string &machine, base::TimePoint now);
     void reached();                                         // the server took a report
     bool onTrial() const { return m_keeper.onTrial(); }

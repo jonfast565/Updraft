@@ -88,7 +88,16 @@ It is in the Qt Quick window (`updraft-fleet --quick`). The [catalogue](software
 - A machine's values are in its **Tags and note**; the **Filters** of the Machines page have categories and smart groups.
 - *Settings* of machines can be set for a value. When two categories set the same one, the lower in the list counts.
 
-On the command line: `updraftctl catalog`, `updraftctl fleet category` and `updraftctl fleet smart-group`.
+**Assigned** has the requests of people at machines, and which software is put where ([how it works](software-portal.md#assigning)).
+
+![Assigned](screenshots/fleet-64-assigned-light.png)
+
+- **Assign…**, there or on a package of the catalogue, asks what, for whom, and once or also for machines that match later. Nobody is chosen to start with, and the button says how many machines it reaches.
+- The chosen one shows each machine: installed, on its way, or why not. **Try again** is there when some gave up, **Confirm…** when many more match.
+- A request has the machine and the note; **Approve** and **Decline** answer it. The sidebar counts what waits, and the Overview says it.
+- It takes an admin signed in with a second factor. Operators see it all.
+
+On the command line: `updraftctl catalog`, `fleet category`, `fleet smart-group`, `fleet assign` and `fleet requests`.
 
 ## Pushing software
 

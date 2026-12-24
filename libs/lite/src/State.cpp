@@ -2,6 +2,7 @@
 
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Json.h"
+#include "updraft/model/AssignedSoftware.h"
 #include "updraft/model/MachineKey.h"
 #include "updraft/lite/Files.h"
 
@@ -153,6 +154,7 @@ public:
         if (s.checked.since) o->set("checked", Json().set("trust", s.checked.trust).set("since", base::Time::toIso(*s.checked.since)).set("good", std::move(good)));
         if (!s.chosen.empty()) o->set("chosen", std::move(chosen));
         if (!s.asked.empty()) o->set("asked", std::move(asked));
+        if (!s.assigned.empty()) o->set("assigned", *Json::parse(s.assigned));
     }
     // What was accepted has to be right: starting empty would let an old catalogue or a withdrawn grant back in. The rest can be found out again.
     static bool read(const Json &o, State *s)
@@ -166,6 +168,7 @@ public:
         }
         for (const auto &[id, at] : o["asked"].object())
             if (const auto t = base::Time::parseIso(at.asString()); t && Grant::validId(id)) s->asked[id] = *t;
+        s->assigned = AssignedRecord::parse(o["assigned"].dump()).dump();
         s->checked.since = base::Time::parseIso(o["checked"]["since"].asString());
         s->checked.trust = o["checked"]["trust"].integer().value_or(-1);
         for (const Json &hash : o["checked"]["good"].array()) s->checked.good.insert(hash.asString());

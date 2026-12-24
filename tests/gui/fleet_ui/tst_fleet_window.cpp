@@ -263,6 +263,22 @@ public:
         UPDRAFT_COMPARE(world.machines()->list()->chosen(), QStringList{kSilent});
     }
 
+    // With a machine open beside the list, a message covers neither.
+    void aMessageCoversNoRow()
+    {
+        World world;
+        world.enter("oscar");
+        world.desk()->setPlace(ConsoleDesk::Machines);
+        QuickLook::settle();
+        world.clickRow(kLow);
+        world.core.showNotice("Something happened.", ui_style::Tone::Success);
+        QuickLook::settle();
+        const QQuickItem *said = QuickLook::item(world.w(), "message"), *search = QuickLook::item(world.w(), "search"), *name = QuickLook::item(world.w(), "machineName");
+        REQUIRE((said && search && name && said->height() > 0));
+        const double under = said->mapToScene(QPointF(0, said->height())).y();
+        REQUIRE((search->mapToScene(QPointF()).y() >= under && name->mapToScene(QPointF()).y() >= under));
+    }
+
     void theKeyboardAlone()
     {
         World world;
@@ -759,6 +775,7 @@ UPDRAFT_CASE(TstFleetWindow, aViewerLooksAtRolloutsOnly)
 UPDRAFT_CASE(TstFleetWindow, whatHappenedHereAndOnTheServer)
 UPDRAFT_CASE(TstFleetWindow, theOverviewLeadsToTheMachines)
 UPDRAFT_CASE(TstFleetWindow, severalAreChosenAndStayChosen)
+UPDRAFT_CASE(TstFleetWindow, aMessageCoversNoRow)
 UPDRAFT_CASE(TstFleetWindow, theKeyboardAlone)
 UPDRAFT_CASE(TstFleetWindow, aConditionListsOnlyWhatItHoldsFor)
 UPDRAFT_CASE(TstFleetWindow, aViewerSeesWhatIsOffAndWhy)

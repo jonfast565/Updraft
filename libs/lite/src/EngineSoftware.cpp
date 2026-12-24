@@ -5,6 +5,7 @@
 #include "updraft/base/Text.h"
 #include "updraft/lite/Setup.h"
 #include "updraft/lite/SoftwareIcons.h"
+#include "updraft/model/MachineSettings.h"
 
 #include <algorithm>
 #include <chrono>
@@ -71,6 +72,66 @@ void Engine::dropFailedChoices()
     for (const std::string &id : gone) delist(id);
 }
 
+// ---------- what the fleet puts here ----------
+
+AssignedSoftware::Items Engine::assigned() const { return SettingsKeeper::parse(m_state.settings).assigned(m_config.locks); }
+
+bool Engine::held() const { return m_state.paused || !m_config.window.contains(m_host.now()); }
+
+std::string Engine::assignedWhy(const std::string &id) const
+{
+    std::string version;
+    const std::string why = SoftwareOffer(offerFacts(id, &version)).assign();
+    if (!why.empty()) return why;
+    const auto it = m_offers.find(id);
+    if (it != m_offers.end() && it->second.attended()) return "attended";
+    return held() ? "held" : "";
+}
+
+void Engine::followAssigned()
+{
+    const auto items = assigned();
+    AssignedRecord record = AssignedRecord::parse(m_state.assigned);
+    record.keepOnly(items);
+    std::string why;
+    const auto keep = [&] {
+        State next = m_state;
+        next.assigned = record.dump();
+        return next.assigned == m_state.assigned || save(std::move(next), &why);
+    };
+    for (const auto &[id, item] : items) {
+        const auto known = m_state.products.find(id);
+        if (known != m_state.products.end() && known->second.installed) {
+            record.here(id, item);
+            keepAssigned(id);
+            continue;
+        }
+        if (!record.due(id, item, m_host.now()) || !assignedWhy(id).empty()) continue;
+        record.trying(id, item, m_host.now());
+        if (!keep()) return;                                          // first: an installer that takes the computer down counts too
+        putAssigned(id);
+    }
+    keep();
+}
+
+void Engine::keepAssigned(const std::string &id)
+{
+    const auto it = m_state.chosen.find(id);
+    std::string why;
+    if (!managed(id) && (it == m_state.chosen.end() || !it->second.fleet) && m_catalogue->grant(id)) choose(id, true, &why);
+}
+
+void Engine::putAssigned(const std::string &id)
+{
+    std::string why;
+    if (!choose(id, true, &why)) return;
+    const Offer offer = m_offers[id];
+    m_automatic = true;
+    if (offer.kind == Offer::Kind::Ready && !offer.attended()) run(*m_config.product(id), offer, &why);
+    m_automatic = false;
+    dropFailedChoices();
+}
+
 // ---------- what a grant allows ----------
 
 // "" = this release may be installed. The settings' own products need a grant only for a vendor's installer.
@@ -113,6 +174,12 @@ SoftwareOffer::Facts Engine::offerFacts(const std::string &id, std::string *vers
     f.paused = m_state.paused;
     f.vendors = m_config.external.enabled;
     f.requests = m_config.report.requests && hasFleet();
+    const SettingsKeeper fleet = SettingsKeeper::parse(m_state.settings);
+    const auto declined = fleet.declined();
+    f.declined = std::find(declined.begin(), declined.end(), id) != declined.end();
+    const auto items = fleet.assigned(m_config.locks);
+    const auto item = items.find(id);
+    f.required = item != items.end() && item->second.required;
     const auto asked = m_state.asked.find(id);
     f.asked = asked != m_state.asked.end() && m_host.now() >= asked->second && m_host.now() - asked->second < kAskAgain;
     if (p.installed) f.removal = removalRefusal(id, p);
@@ -173,6 +240,7 @@ SoftwareStatus Engine::softwareOf(const std::string &id) const
     s.install = offer.install();
     s.remove = offer.remove(true);
     s.request = offer.request();
+    s.declined = f.asked && f.declined;
     return s;
 }
 
@@ -321,7 +389,17 @@ Json Engine::softwareReport() const
             packages.push(Json().set("id", id).set("kind", "release").set("version", it->second.installed->toString()).set("by", choice.fleet ? "fleet" : "person"));
     }
     const Catalog *c = m_catalogue ? m_catalogue->current() : nullptr;
-    return Json().set("type", "software").set("machine", scopeId()).set("catalog", c ? c->serial : std::int64_t(-1)).set("manager", "").set("packages", std::move(packages));
+    Json r = Json().set("type", "software").set("machine", scopeId()).set("catalog", c ? c->serial : std::int64_t(-1)).set("manager", "").set("packages", std::move(packages));
+    const AssignedRecord record = AssignedRecord::parse(m_state.assigned);
+    Json missing = Json::Object{};
+    for (const auto &[id, item] : assigned()) {
+        const auto it = m_state.products.find(id);
+        if (it != m_state.products.end() && it->second.installed) continue;
+        const std::string why = record.why(id, item);
+        missing.set(id, Json().set("number", item.number).set("why", why.empty() && m_policy ? assignedWhy(id) : why));   // before a check nothing is known yet
+    }
+    if (missing.size() > 0) r.set("missing", std::move(missing));
+    return r;
 }
 
 } // namespace updraft::lite

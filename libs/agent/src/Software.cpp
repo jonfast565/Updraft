@@ -21,6 +21,7 @@ using base::Version;
 namespace {
 
 constexpr const char *kAsked = "portal.asked";                // package -> when somebody here asked for it
+constexpr const char *kAssigned = "portal.assigned";          // AssignedRecord
 constexpr std::chrono::hours kAskAgain{24};
 constexpr std::size_t kPageBytes = 400 * 1024;                // well below what one line on the socket may have
 
@@ -257,12 +258,14 @@ AgentEngine::Offer AgentEngine::offerOf(const std::string &id, const Here &h) co
     f.newer = !o.system && now && next && *now < *next && f.target.empty();
     if (f.grant && f.grant->kind == Grant::Kind::System) f.system = systemRefusal(*f.grant);
     f.asked = askedLately(id);
+    f.declined = m_settings->declined(id);
     const PendingRelease ready = pending(id);
     f.waiting = !ready.empty() && !HoldRule::fetchedAhead(ready.reason());
     const SoftwareOffer offer(std::move(f));
     o.install = offer.install();
     o.remove = offer.remove(true);
     o.request = offer.request();
+    o.assign = offer.assign();
     o.state = offer.state();
     return o;
 }
@@ -275,6 +278,9 @@ SoftwareOffer::Facts AgentEngine::removalFacts(const std::string &id) const
     f.working = hasJobFor(id) || (m_packages && m_packages->holdsLabel(id));
     f.managed = managed(id);
     f.chosen = mine != nullptr;
+    const auto assigned = m_settings->assigned();
+    const auto it = assigned.find(id);
+    f.required = it != assigned.end() && it->second.required;
     f.package = m_catalogue->find(id);
     f.platform = m_config.platform;
     f.groups = m_config.audiences();
@@ -326,6 +332,7 @@ Json AgentEngine::summaryOf(const std::string &id, const Here &h) const
     j.set("id", id).set("name", p ? p->name : mine ? mine->name : id).set("state", o.state).set("installed", o.installed).set("version", o.version)
         .set("install", o.install).set("remove", o.remove).set("request", o.request).set("system", o.system);
     if (const auto it = m_softwareFailed.find(id); it != m_softwareFailed.end()) j.set("failed", it->second);
+    if (askedLately(id) && m_settings->declined(id)) j.set("declined", true);
     if (p) j.set("summary", p->summary).set("publisher", p->publisher).set("category", p->category).set("icon", p->icon).set("tags", textList(p->tags));
     return j;
 }
@@ -417,6 +424,67 @@ std::string AgentEngine::portalRequest(const std::string &id, const std::string 
     log("info", id, "somebody at this machine asked for it");
     softwareChanged();
     return {};
+}
+
+// ---------------------------------------------------------------- what the fleet puts here
+
+AssignedRecord AgentEngine::assignedRecord() const { return AssignedRecord::parse(m_db.setting(kAssigned)); }
+
+std::string AgentEngine::assignedWhy(const std::string &id, const AssignedSoftware::Item &item, const Here &h) const
+{
+    if (const std::string why = assignedRecord().why(id, item); !why.empty()) return why;
+    const std::string why = offerOf(id, h).assign;
+    if (why == "working") return {};
+    return why.empty() && !deferralReason().empty() ? "held" : why;
+}
+
+// As a signed install would, but it obeys whatever holds an automatic one: the window, a pause, the publisher's dates.
+void AgentEngine::followAssigned()
+{
+    const auto items = m_settings->assigned();
+    AssignedRecord record = assignedRecord();
+    const std::string before = record.dump();
+    record.keepOnly(items);
+    const Here h = items.empty() ? Here{} : here();
+    const bool held = !deferralReason().empty();
+    const auto save = [&] { if (record.dump() != m_db.setting(kAssigned)) m_db.setSetting(kAssigned, record.dump()); };
+    for (const auto &[id, item] : items) {
+        if (!installedOf(id).empty()) {
+            record.here(id, item);
+            keepAssigned(id);
+            continue;
+        }
+        const bool due = !held && pending(id).empty() && record.due(id, item, m_now());
+        const Offer offer = due ? offerOf(id, h) : Offer{};
+        if (!due || !offer.assign.empty()) continue;
+        record.trying(id, item, m_now());
+        save();                                                       // first: an installer that takes the machine down counts too
+        putAssigned(id, offer);
+    }
+    save();
+    if (!items.empty() || record.dump() != before) maybeQueueSoftware();
+}
+
+void AgentEngine::keepAssigned(const std::string &id)
+{
+    const Chosen::Entry *e = m_chosen->find(id);
+    const auto g = m_catalogue->grant(id, m_now());
+    if (managed(id) || !g || (e && e->by == Chosen::By::Fleet)) return;
+    m_chosen->add(*m_catalogue->find(id), *g, Chosen::By::Fleet, g->systemName(systemManager()), m_now());
+}
+
+void AgentEngine::putAssigned(const std::string &id, const Offer &offer)
+{
+    log("info", id, "the fleet puts it on this machine");
+    m_softwareFailed.erase(id);
+    std::string why;
+    if (!offer.system) {
+        if (!installFor(Chosen::By::Fleet, id, offer.version, &why)) log("warn", id, "not installed: " + why);
+        return;
+    }
+    const auto g = m_catalogue->grant(id, m_now());
+    const Chosen::Entry *e = m_chosen->add(*m_catalogue->find(id), *g, Chosen::By::Fleet, g->systemName(systemManager()), m_now());
+    if (why = installSystem(*e, {offer.version, {}}); !why.empty()) { forgetFailedChoice(id); softwareFailed(id, "install"); }
 }
 
 // ---------------------------------------------------------------- removing
@@ -542,6 +610,11 @@ void AgentEngine::maybeQueueSoftware()
         if (const std::string v = installedOf(e->id); !v.empty())
             packages.push(Json().set("id", e->id).set("kind", e->product.package.empty() ? "release" : "system").set("version", v).set("by", Chosen::byName(e->by)));
     Json r = Json().set("type", "software").set("machine", machineHash()).set("catalog", double(m_catalogue->serial())).set("manager", systemManager()).set("packages", std::move(packages));
+    Json missing = Json::Object{};
+    const auto items = m_settings->assigned();
+    const Here h = items.empty() ? Here{} : here();
+    for (const auto &[id, item] : items) if (installedOf(id).empty()) missing.set(id, Json().set("number", item.number).set("why", assignedWhy(id, item, h)));
+    if (missing.size() > 0) r.set("missing", std::move(missing));
     const std::string sig = base::Crypto::sha256Hex(m_config.report.url + r.dump());
     const base::TimePoint now = base::Time::now();
     const auto last = StoredValues::time(m_db.setting("software.report.ts"));

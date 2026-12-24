@@ -75,6 +75,9 @@ public:
     bool stillAllowed(updraft::accounts::Role role, const std::string &account, const std::string &session) const;
     void record(const std::string &kind, const Request &r, const std::string &subject, const std::string &detail) const;
 
+    // Whether this caller may cause a signature of the server (Access::Signing), for what is only sometimes that.
+    bool maySign(const Caller &c) const;
+
     updraft::accounts::AccountStore &store() { return m_store; }
 
 private:

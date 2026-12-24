@@ -1,6 +1,6 @@
 # The software catalogue
 
-What a fleet offers its machines. People at a machine choose from it; what somebody chose, or was sent, is kept up to date from then on. Nothing in it installs by itself.
+What a fleet offers its machines. People at a machine choose from it; what somebody chose, or was sent, is kept up to date from then on. Nothing in it installs by itself: somebody chooses it there, or an admin [assigns](#assigning) it.
 
 Three signed files play together, all in the update folder:
 
@@ -88,12 +88,43 @@ Whoever sits there may install, remove and ask; no administrator's password, bec
 - A removal that was interrupted is never called done.
 - A signed `install` of a package nobody chose there chooses it, also when it needs approval. A signed `uninstall` (right `command:uninstall`, one person) removes it.
 
+## Assigning
+
+An admin puts software on machines without anybody there asking for it: single packages or a collection, for all machines or for host groups, values of categories, tags, smart groups and single machines, minus exceptions.
+
+| | For | Afterwards |
+|---|---|---|
+| **Once** | the machines that match at that moment | whoever is there may remove it, and it stays removed |
+| **Standing** | also machines that match later | the same |
+| **Standing and required** | also machines that match later | nobody there can remove it; when it goes missing, it comes back |
+
+It travels as the part `software` of each machine's signed [settings](central-control.md#settings), not as a command: `{"assigned": {"fix": {"number": 7, "required": true}}, "declined": ["figma"]}`.
+The server signs it for an admin whose sign-in had a second factor, and for machines that match later with no console open. It can only name what a person [granted](#grants).
+
+- **Whether a machine matches can be unknown**, for example when a smart group asks for something it doesn't report. Unknown gets nothing, and loses nothing.
+- **Many at once.** When more than 3 machines, or a fifth of the fleet if that is more, newly match within a day, the server stops and somebody has to confirm. Making one names how many it reaches; if it would be more by then, it is refused.
+- **Tags and smart groups that a standing assignment goes by** can only be changed by an admin with a second factor, because they decide what is installed.
+- **On the machine** it waits for the maintenance window, a pause, the publisher's date and recalls, like an update. It needs no approval and nobody has to be shown it. An installer that asks questions waits for somebody.
+- **Three tries**, 30 minutes apart, then a person decides: **Try again** gives it a new number.
+- **Ending** one leaves what is installed. An owner can say no with `"locks": ["assigned"]`.
+
+**Requests** of people are approved or declined in the same place. Approved is assigned once, to that machine. Declined is told to whoever asked, for 30 days, and they can ask again.
+
+```
+updraftctl fleet assign add notes atlas --group lab --except-tag loaner
+updraftctl fleet assign add --collection new-here --tag role.kiosk --standing --required
+updraftctl fleet assign                      # and: assign show|confirm|retry|end NUMBER
+updraftctl fleet requests                    # and: requests approve|decline NUMBER
+```
+
+On the server: `GET|POST /admin/assignments`, `POST …/preview`, `GET|DELETE …/<id>`, `POST …/<id>/confirm` and `/retry`, `POST /admin/software-requests/<id>`.
+
 ## What is reported
 
 | Setting | Sends | |
 |---|---|---|
 | `report.state` | as before: products, versions, how installs and removals ended | on |
-| `report.software` | the catalogue's number, which packages were chosen and whether by a person there or by the fleet | off |
+| `report.software` | the catalogue's number, which packages were chosen and whether by a person there or by the fleet; of what is assigned, what is missing and why | off |
 | `report.requests` | a request: machine, package and the note somebody wrote (300 characters) | off |
 
 No user name is sent. A note is what a person typed, so it can hold one. One request for a package a day; `GET /admin/software-requests` lists them. Without `report.requests` nobody can ask from there.

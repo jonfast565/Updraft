@@ -87,6 +87,9 @@ add_dependencies(tst_server_signer updraftctl)
 updraft_add_test(tst_machine_sorting SOURCES fleet_server/tst_machine_sorting.cpp LIBS updraft_fleetserver updraft_testsupport Updraft::agent Updraft::io_curl Updraft::certs)
 target_compile_definitions(tst_machine_sorting PRIVATE UPDRAFTCTL_EXE="$<TARGET_FILE:updraftctl>")
 add_dependencies(tst_machine_sorting updraftctl)
+updraft_add_test(tst_assignments SOURCES fleet_server/tst_assignments.cpp LIBS updraft_fleetserver updraft_testsupport Updraft::agent Updraft::io_curl Updraft::certs)
+target_compile_definitions(tst_assignments PRIVATE UPDRAFTD_EXE="$<TARGET_FILE:updraftd>" UPDRAFTCTL_EXE="$<TARGET_FILE:updraftctl>")
+add_dependencies(tst_assignments updraftd updraftctl)
 updraft_add_test(tst_repository SOURCES fleet_server/tst_repository.cpp LIBS updraft_fleetserver updraft_testsupport Updraft::io_curl Updraft::certs Updraft::packager Updraft::pictures)
 target_compile_definitions(tst_repository PRIVATE UPDRAFTCTL_EXE="$<TARGET_FILE:updraftctl>")
 add_dependencies(tst_repository updraftctl)
@@ -399,7 +402,7 @@ updraft_add_test(tst_fuzz_scripts SOURCES fuzz/tst_fuzz_scripts.cpp LIBS Updraft
 updraft_add_test(tst_fuzz SOURCES fuzz/tst_fuzz.cpp LIBS Updraft::agent Updraft::httpserver Updraft::tls_openssl Updraft::rollout Updraft::fleet Updraft::model Updraft::package Updraft::uds_lang Updraft::setup
           OpenSSL::SSL OpenSSL::Crypto Updraft::accounts Updraft::bundle Updraft::osv Updraft::certs)
 target_compile_definitions(tst_fuzz PRIVATE UDS_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/uds")
-updraft_add_test(tst_fuzz_keys SOURCES fuzz/tst_fuzz_keys.cpp LIBS Updraft::keys Updraft::certs Updraft::publish)
+updraft_add_test(tst_fuzz_keys SOURCES fuzz/tst_fuzz_keys.cpp LIBS Updraft::keys Updraft::certs Updraft::publish Updraft::fleet)
 updraft_add_test(tst_fuzz_cosign SOURCES fuzz/tst_fuzz_cosign.cpp LIBS Updraft::fleet Updraft::certs)
 updraft_add_test(tst_installer SOURCES installer/tst_installer.cpp LIBS Updraft::uds_lang Updraft::uds_runtime)
 target_compile_definitions(tst_installer PRIVATE INSTALLER_TEMPLATE="${PROJECT_SOURCE_DIR}/installer/updraft.uds.in"

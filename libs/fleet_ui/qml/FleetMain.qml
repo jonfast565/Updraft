@@ -22,7 +22,7 @@ T.ApplicationWindow {
     readonly property bool onScripts: desk.place === ConsoleDesk.Scripts
     readonly property bool onCompliance: desk.place === ConsoleDesk.Compliance
     readonly property bool ported: desk.place !== ConsoleDesk.Settings && desk.place !== ConsoleDesk.Accounts
-    readonly property bool shelves: onSoftware && desk.configured && !desk.adding && desk.software.view !== SoftwareDesk.Categories   // it takes the room
+    readonly property bool shelves: onSoftware && desk.configured && !desk.adding && (desk.software.view === SoftwareDesk.Catalogue || desk.software.view === SoftwareDesk.Installed)   // it takes the room
     function find(): void {
         if (win.shelves) return software.find();
         desk.place = ConsoleDesk.Machines;
@@ -50,7 +50,7 @@ T.ApplicationWindow {
         list: [
             MachinesTable {
                 id: table
-                anchors { fill: parent; topMargin: message.visible && !space.detailShown ? message.height : 0 }
+                anchors { fill: parent; topMargin: message.visible ? message.height : 0 }
                 visible: win.onMachines
                 desk: win.desk.machines
                 onMenuAsked: (from, x, y) => actions.popup(from, x, y)
@@ -75,8 +75,9 @@ T.ApplicationWindow {
             ScriptsPane { anchors.fill: parent; visible: win.onScripts && space.listShown; desk: win.desk.scripts }
             ActivityPane { anchors.fill: parent; visible: win.desk.place === ConsoleDesk.Activity; desk: win.desk.activity }
             RulePane { anchors.fill: parent; visible: win.onCompliance && space.listShown; desk: win.desk.compliance }
-            CatalogPane { anchors.fill: parent; visible: win.shelves && win.desk.software.view === SoftwareDesk.Catalogue; desk: win.desk.software.catalog }
+            CatalogPane { anchors.fill: parent; visible: win.shelves && win.desk.software.view === SoftwareDesk.Catalogue; desk: win.desk.software.catalog; assigning: win.desk.software.assigned }
             SortingPane { anchors.fill: parent; visible: win.onSoftware && win.desk.configured && !win.desk.adding && win.desk.software.view === SoftwareDesk.Categories; desk: win.desk.software.sorting }
+            AssignPane { anchors.fill: parent; visible: win.onSoftware && win.desk.configured && !win.desk.adding && win.desk.software.view === SoftwareDesk.Assigned; desk: win.desk.software.assigned }
             SoftwarePane { anchors.fill: parent; visible: win.shelves && win.desk.software.view === SoftwareDesk.Installed; desk: win.desk.software }
             Item {
                 anchors.fill: parent
@@ -121,6 +122,7 @@ T.ApplicationWindow {
     FilesSheet { desk: win.desk.files }
     PackageSheet { form: win.desk.software.catalog.form }
     SortingSheet { form: win.desk.software.sorting.form }
+    AssignSheet { form: win.desk.software.assigned.form }
     RunSheet { desk: win.desk.review; here: !win.desk.inEditor }
     SureSheet { desk: win.desk.sure; here: !win.desk.inEditor }
     SignSheet { desk: win.desk.signing; here: !win.desk.inEditor }

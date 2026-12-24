@@ -230,6 +230,32 @@ public:
         REQUIRE(!CommandVerifier::verify(good, trust, elsewhere).command);
     }
 
+    // It may say which software a machine gets, and that is only what a person let in; to this machine, and nothing but software.
+    void putsOnlyWhatWasGranted()
+    {
+        Bench b;
+        const auto runs = b.pc.m.runs.size();
+        b.software.offer("evil", test::TestCatalogue::vendor(), b.stolen, test::OldBench::justNow());                     // it grants something itself
+        const auto [text, sig] = b.software.next(b.stolen, test::OldBench::justNow());
+        REQUIRE((Fs::writeFileAtomic(b.updates + "/catalog.json", text) && Fs::writeFileAtomic(b.updates + "/catalog.json.sig", sig)));
+        b.set(Json().set("report.software", true));
+        const std::string at = "/admin/assignments/" + std::to_string(b.assign(R"({"packages":["evil"],"target":{"all":true},"standing":true,"required":true})"));
+        REQUIRE(b.pc.run() == Cli::Ok);
+        REQUIRE(b.pc.run() == Cli::Ok);
+        UPDRAFT_COMPARE(b.s->call("GET", at, b.admin).body["rows"][0]["why"].asString(), std::string("not-allowed"));
+        UPDRAFT_COMPARE(b.pc.m.runs.size(), runs);
+
+        std::string why;
+        const auto file = [&](SettingsSchema::Part part, const std::string &machine, const char *what) { return SettingsFile{part, 99, machine, std::chrono::floor<std::chrono::seconds>(Time::now()), *Json::parse(what)}.dump(); };
+        const auto taken = [&](const std::string &body, const std::string &by) { return SettingsFile::open(body, Signatures::file(DocumentKind::Settings, body, by), b.now(), b.machine, Time::now(), &why).has_value(); };
+        const char *fix = R"({"assigned":{"app":{"number":1,"required":true}}})";
+        REQUIRE_MESSAGE(taken(file(SettingsSchema::Part::Software, b.machine, fix), b.stolen), why);
+        CHECK(!taken(file(SettingsSchema::Part::Software, std::string(32, 'e'), fix), b.stolen));                         // another machine's
+        CHECK(!taken(file(SettingsSchema::Part::Software, b.machine, R"({"terminal":{"shell":"/bin/sh"}})"), b.stolen));  // something else under its name
+        CHECK(!taken(file(SettingsSchema::Part::Protected, b.machine, R"({"terminal":{"shell":"/bin/sh"}})"), b.stolen));
+        CHECK(!taken(file(SettingsSchema::Part::Software, b.machine, fix), b.sam));                                       // a person without the right for it
+    }
+
     // Even with a trust file that says more than it should, because somebody at the root was careless.
     void aCarelessRootGivesItNoMore()
     {
@@ -249,4 +275,5 @@ UPDRAFT_CASE(TstStolenServer, readsNothing)
 UPDRAFT_CASE(TstStolenServer, standsInForNoMachine)
 UPDRAFT_CASE(TstStolenServer, sitsInNoSession)
 UPDRAFT_CASE(TstStolenServer, givesNoOrdersThatNeedAPerson)
+UPDRAFT_CASE(TstStolenServer, putsOnlyWhatWasGranted)
 UPDRAFT_CASE(TstStolenServer, aCarelessRootGivesItNoMore)

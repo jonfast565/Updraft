@@ -171,7 +171,7 @@ Commands::Outcome Engine::ordered(const fleet::Command &c)
     const auto grant = chosen ? m_catalogue->grant(c.product) : std::nullopt;
     if (chosen && !grant) return {"refused", "not-allowed"};
     if (chosen && grant->kind != Grant::Kind::Release) return {"refused", "system-package"};
-    if (!c.overrideWindow && (m_state.paused || !m_config.window.contains(m_host.now()))) return {"refused", "held"};
+    if (!c.overrideWindow && held()) return {"refused", "held"};
     if (!c.acceptLicense.empty()) {
         m_accepted[c.product] = c.acceptLicense;
         m_offers.clear();
@@ -543,6 +543,7 @@ bool Engine::due(const Product &product) const
 
 void Engine::installAutomatic()
 {
+    followAssigned();
     std::vector<const Product *> all;
     for (const Product &p : m_config.products)
         if (due(p)) all.push_back(&p);

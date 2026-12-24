@@ -1,6 +1,7 @@
 // Mutation fuzzing of the trust file, its record, certificate requests and key backups: anyone on the way may change them.
 #include "Test.h"
 #include "TestFleet.h"
+#include "updraft/fleet/MachineSelector.h"
 #include "updraft/certs/MachineVouch.h"
 #include "updraft/model/Catalog.h"
 #include "updraft/model/EnrolCode.h"
@@ -295,6 +296,31 @@ public:
         REQUIRE(!EnrolCode::checks(EnrolCode::check(code.secret(), id, pair.publicKey), code.secret(), id, other));
     }
 
+    // Software put on a machine: what is read is well-formed, and what is chosen by a damaged selector is still a choice.
+    void aMangledAssignment()
+    {
+        test::Random rng(0xA551);
+        const std::string id(32, 'a');
+        const std::string file = SettingsFile{SettingsSchema::Part::Software, 3, id, base::Time::now(), *base::Json::parse(R"({"assigned":{"fix":{"number":7,"required":true},"tool":{"number":8,"required":false}},"declined":["cow"]})")}.dump();
+        const std::string record = R"({"fix":{"number":7,"tries":2,"done":false,"last":"2026-12-24T10:00:00Z"}})", chosen = R"({"except":{"machines":["aaaaaaaa"]},"groups":["lab"],"smart":["full"],"tags":["role.kiosk"]})";
+        const fleet::SmartGroups::Conditions none;
+        std::string why;
+        for (int i = 0; i < kTextIters; ++i) {
+            if (const auto s = SettingsFile::parse(mutate(rng, file), &why); s && s->part == SettingsSchema::Part::Software) {
+                const auto items = AssignedSoftware::parse(s->settings["assigned"], &why);
+                REQUIRE(items);
+                for (const auto &[package, item] : *items) REQUIRE((Grant::validId(package) && item.number > 0));
+            }
+            const AssignedRecord r = AssignedRecord::parse(mutate(rng, record));
+            REQUIRE(AssignedRecord::parse(r.dump()).dump() == r.dump());
+            if (const auto o = base::Json::parse(mutate(rng, chosen)))
+                if (const auto m = fleet::MachineSelector::parse(*o, &why)) {
+                    REQUIRE((!m->include.empty() && *fleet::MachineSelector::parse(m->toJson(), &why) == *m));
+                    m->matches({id, {"lab"}, {}, {}}, none);
+                }
+        }
+    }
+
     // A backup opens to the keys that were put in, or not at all.
     void aMangledSealedPost()
     {
@@ -347,6 +373,7 @@ UPDRAFT_CASE(TstFuzzKeys, aMangledTrustFile)
 UPDRAFT_CASE(TstFuzzKeys, aMangledProof)
 UPDRAFT_CASE(TstFuzzKeys, aMangledRecordTrustsNoStranger)
 UPDRAFT_CASE(TstFuzzKeys, aMangledMachine)
+UPDRAFT_CASE(TstFuzzKeys, aMangledAssignment)
 UPDRAFT_CASE(TstFuzzKeys, aMangledSealedPost)
 UPDRAFT_CASE(TstFuzzKeys, aMangledBackup)
 UPDRAFT_CASE(TstFuzzKeys, aMangledRoundRenewsNobodyElse)

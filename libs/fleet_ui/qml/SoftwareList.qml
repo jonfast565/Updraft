@@ -3,7 +3,7 @@ import QtQuick
 import Updraft.Style
 import Updraft.Software
 
-// The catalogue, what sorts it, or what the machines have; and making a package or a release of something new.
+// The catalogue, what sorts it, what the machines have, or what is put on them; and making a package or a release of something new.
 Item {
     id: side
     required property SoftwareDesk desk
@@ -11,7 +11,7 @@ Item {
     required property bool adding
     signal addAsked(bool on)
     signal ideAsked
-    function find(): void { (side.desk.view === SoftwareDesk.Installed ? installed : catalogue).find(); }
+    function find(): void { if (side.desk.view === SoftwareDesk.Assigned) seek.forceActiveFocus(Qt.ShortcutFocusReason); else (side.desk.view === SoftwareDesk.Installed ? installed : catalogue).find(); }
     Item {
         id: header
         width: parent.width
@@ -20,29 +20,52 @@ Item {
         UButton { objectName: "openIde"; kind: "quiet"; anchors { right: add.left; rightMargin: 2; verticalCenter: parent.verticalCenter } text: qsTr("Script IDE"); onClicked: side.ideAsked() }
         UButton { id: add; objectName: "addSoftware"; anchors { right: parent.right; rightMargin: 6; verticalCenter: parent.verticalCenter } text: qsTr("Add…"); Accessible.name: qsTr("Add software"); enabled: !side.adding; onClicked: side.addAsked(true) }
     }
+    readonly property list<string> places: [qsTr("Catalogue"), qsTr("Categories"), qsTr("Installed"), qsTr("Assigned")]
+    readonly property bool tabs: choice.implicitWidth + choice.x <= width
+    readonly property bool beside: !tabs || choice.implicitWidth + choice.x + fresh.implicitWidth + 8 <= width     // the button fits into the same line
     UChoice {
-        id: views
+        id: choice
         objectName: "views"
         anchors.top: header.bottom
         x: Theme.pad - 8
+        visible: side.tabs
         name: qsTr("Show")
-        options: [qsTr("Catalogue"), qsTr("Categories"), qsTr("Installed")]
+        options: side.places
         current: side.desk.view
         onPicked: index => side.desk.view = index
+    }
+    USelect {
+        objectName: "viewsNarrow"
+        anchors.top: header.bottom
+        x: Theme.pad
+        width: side.width - x - (fresh.visible ? fresh.width + 8 : 0) - 6
+        visible: !side.tabs
+        model: side.places
+        currentIndex: side.desk.view
+        Accessible.name: qsTr("Show")
+        onActivated: index => side.desk.view = index
+    }
+    Item {
+        id: views
+        anchors.top: header.bottom
+        width: parent.width
+        height: Theme.control + (seek.visible || fresh.visible && !side.beside ? Theme.control + 8 : 0)
     }
     UButton {
         id: fresh
         readonly property bool sorts: side.desk.view === SoftwareDesk.Categories
-        objectName: sorts ? "newSorting" : "offerPackage"
-        anchors { right: parent.right; rightMargin: 6; verticalCenter: views.verticalCenter }
+        readonly property bool assigns: side.desk.view === SoftwareDesk.Assigned
+        objectName: sorts ? "newSorting" : assigns ? "newAssignment" : "offerPackage"
+        anchors { right: parent.right; rightMargin: 6 }
+        y: header.height + (side.beside ? 0 : Theme.control + 8)
         visible: side.configured && side.desk.view !== SoftwareDesk.Installed
         kind: "quiet"
         menu: sorts
-        text: sorts ? qsTr("New") : qsTr("Offer…")
-        Accessible.name: sorts ? qsTr("New category, collection or smart group") : qsTr("Offer a package")
-        enabled: sorts || side.desk.catalog.whyNot === ""
-        why: sorts ? "" : side.desk.catalog.whyNot
-        onClicked: sorts ? kinds.popup(fresh, 0, fresh.height + 2) : side.desk.catalog.offer()
+        text: sorts ? qsTr("New") : assigns ? qsTr("Assign…") : qsTr("Offer…")
+        Accessible.name: sorts ? qsTr("New category, collection or smart group") : assigns ? qsTr("Assign software to machines") : qsTr("Offer a package")
+        enabled: why === ""
+        why: sorts ? "" : assigns ? side.desk.assigned.whyNot : side.desk.catalog.whyNot
+        onClicked: sorts ? kinds.popup(fresh, 0, fresh.height + 2) : assigns ? side.desk.assigned.create() : side.desk.catalog.offer()
         UMenu {
             id: kinds
             component Kind: UMenuItem {
@@ -116,6 +139,31 @@ Item {
         section.property: "group"
         section.delegate: GroupHeading { required property string section; text: section }
         delegate: UListRow { required text; required line; objectName: "sort-" + key; selected: key === (ListView.view as UList)?.chosen }
+    }
+    UField {
+        id: seek
+        objectName: "assignedSearch"
+        x: Theme.pad
+        y: header.height + Theme.control + 8
+        width: parent.width - x - (side.beside ? Theme.pad : fresh.width + 12)
+        visible: side.configured && side.desk.view === SoftwareDesk.Assigned
+        placeholderText: qsTr("Software, group or machine")
+        text: side.desk.assigned.search
+        Accessible.name: qsTr("Search what is assigned")
+        onTextEdited: side.desk.assigned.search = text
+    }
+    UList {
+        objectName: "assigned"
+        anchors { left: parent.left; right: parent.right; top: views.bottom; topMargin: 8; bottom: parent.bottom }
+        visible: seek.visible
+        focus: false
+        name: qsTr("Assigned")
+        model: side.desk.assigned.list
+        chosen: side.adding ? "" : side.desk.assigned.chosen
+        onPicked: key => { side.desk.assigned.chosen = key; side.addAsked(false); }
+        section.property: "group"
+        section.delegate: GroupHeading { required property string section; text: section }
+        delegate: UListRow { required text; required line; required tone; objectName: "assigned-" + key; selected: key === (ListView.view as UList)?.chosen }
     }
     UText {
         id: note

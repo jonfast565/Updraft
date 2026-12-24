@@ -7,6 +7,7 @@
 #include "FleetCare.h"
 #include "MachineRegister.h"
 #include "OldClients.h"
+#include "Assignments.h"
 #include "SettingsDesk.h"
 #include "FleetMetrics.h"
 #include "FleetSummary.h"
@@ -47,6 +48,7 @@ namespace updraft::test { class TestMachines; }
 //   Console API (admin token): GET /admin/machines[?facts=1], GET /admin/machines/<id>[?history=<metric>], GET|PUT /admin/rules
 //                       ({"rules":[...]} replaces all or none), GET /admin/compliance, GET /admin/jobs, GET /admin/commands/<id>/script (see CommandQueue.h). See MachineStore.h for telemetry entries.
 //   Tags, notes and the rest of looking after machines: FleetCare.h. Categories and smart groups: MachineSorting.h
+//   Which software is put on which machines, and answers to requests: Assignments.h
 //   Signed commands (relay only, see CommandQueue.h): POST|GET /admin/commands; /v1/report may carry machine, host_groups and
 //                       after, and then answers with the commands addressed to that machine.
 //                       It may also bring "tickets" for the relay, a newer "trust" file and the machine's "certificate".
@@ -128,6 +130,9 @@ private:
     void handleAudit(const ResponderPtr &s, const Request &r);
     bool handleEnrolment(const ResponderPtr &s, const Request &r, const Caller &caller);
     void handleAdmitted(const ResponderPtr &s, const Request &r, const Caller &caller);
+    bool handleCare(const updraft::http::ResponderPtr &s, const updraft::http::Request &r, const Caller &caller);
+    bool handleAssignments(const updraft::http::ResponderPtr &s, const updraft::http::Request &r, const Caller &caller);
+    void followAssignments();   // what changed about the machines may change who gets what
     bool handleSorting(const updraft::http::ResponderPtr &s, const updraft::http::Request &r, const Caller &caller);
     bool handleSigning(const updraft::http::ResponderPtr &s, const updraft::http::Request &r, const Caller &caller);
     bool handleRepository(const ResponderPtr &s, const Request &r);
@@ -165,6 +170,7 @@ private:
     std::unique_ptr<Repository> m_repository;
     std::unique_ptr<MachineRegister> m_register;
     std::unique_ptr<SettingsDesk> m_settings;
+    std::unique_ptr<Assignments> m_assignments;
     DeskRelay m_desk;
     std::unique_ptr<AccountsApi> m_accounts;
     std::unique_ptr<LiveChannel> m_live;

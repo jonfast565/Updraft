@@ -19,6 +19,7 @@ public:
     explicit PickModel(Check check, QObject *parent = nullptr);
 
     void setTidy(std::function<QString(const QString &)> tidy) { m_tidy = std::move(tidy); }   // such as upper case for KB numbers
+    void setNames(std::function<QString(const QString &)> name) { m_name = std::move(name); }   // what a person reads instead of an id
     void offer(const QStringList &known);                                     // what is ticked stays ticked
     void choose(const QStringList &names);                                    // these and no others
     QStringList chosen() const { return m_on; }
@@ -36,7 +37,7 @@ private:
     QStringList words(const QString &typed) const;
     void put();
     Check m_check;
-    std::function<QString(const QString &)> m_tidy;
+    std::function<QString(const QString &)> m_tidy, m_name;
     QStringList m_known, m_on;
     RowsModel m_rows;
 };

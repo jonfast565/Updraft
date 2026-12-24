@@ -332,6 +332,9 @@ SQLite; `GET /admin/fleet` (every `/admin/` address needs a [signed-in person](d
 version and error code, rollbacks, machines not seen for `stale_days`, and the newest version's attempts and failure
 rate. `policy promote`/`rollout` with `--fleet-server` print a warning when that rate is above `--max-failure-rate`
 (default 0.05); they still write the policy.
+**Software from the catalogue.** Both off by default. `"report": {"software": true}` sends the catalogue's number, which of its packages were chosen on this machine and whether by a person or by the fleet, and what is assigned
+to it but `missing`, with a word why (`failed`, `removed`, `held`, ...). `"report": {"requests": true}` lets people ask for software: machine, package and the note they typed go to the server, never a user name ([details](docs/software-portal.md#what-is-reported)).
+
 **Telemetry and compliance (fleet console).** Also off by default: `"report": {"telemetry": true}` makes the agent send, at most
 once per check interval (and at most hourly), one `telemetry` entry of scalar facts: agent version and uptime, check interval,
 queued reports, free disk space of the state directory (GB), processor load (`cpu.percent`: busy share since the previous report, 0 to 100),

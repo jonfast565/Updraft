@@ -1,6 +1,7 @@
 #pragma once
 // A fleet server's tables on SQLite, and on PostgreSQL when UPDRAFT_TEST_PG_URL names a scratch database, with rows of any
 // age: every store takes the time it is given, so nothing here sleeps.
+#include "Assignments.h"
 #include "AuditLog.h"
 #include "CommandQueue.h"
 #include "MachineRegister.h"
@@ -71,6 +72,7 @@ struct Store {
         REQUIRE(audit->createTables(&err));
         REQUIRE(MachineRegister::createTables(*db));
         REQUIRE(SettingsDesk::createTables(*db));
+        REQUIRE(Assignments::createTables(*db));
         limit(policy);
     }
     void limit(const RetentionPolicy &policy)

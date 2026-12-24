@@ -27,24 +27,26 @@ public:
     FleetCare(updraft::db::Database &db, const MachineStore &machines, AuditLog &audit, Changed changed)
         : m_db(db), m_machines(machines), m_audit(audit), m_changed(std::move(changed)) {}
 
+    // Who asks. `signs`: they may cause a signature of the server, so they may change the tags that decide who gets which software (Assignments).
+    struct By { std::string name; bool signs = false; };
     // False for a path it does not own.
-    bool handle(const ResponderPtr &s, const Request &r, const std::string &who) const;
+    bool handle(const ResponderPtr &s, const Request &r, const By &who) const;
     void tick(updraft::base::TimePoint now);   // once a minute: exceptions whose time is up, and now and then the day's counts
     // Writes down which of `before` a change of the rules ended.
     void noteEnded(const ExceptionStore::Map &before, updraft::base::TimePoint now) const;
 
 private:
-    void about(const ResponderPtr &s, const Request &r, const std::string &who) const;
-    void tags(const ResponderPtr &s, const Request &r, const std::string &who) const;
-    void forget(const ResponderPtr &s, const Request &r, const std::string &who) const;
-    void softwareRequests(const ResponderPtr &s, const Request &r, const std::string &who) const;
-    void wake(const ResponderPtr &s, const Request &r, const std::string &who) const;
-    void history(const ResponderPtr &s, const Request &r, const std::string &who) const;
-    void exceptions(const ResponderPtr &s, const Request &r, const std::string &who) const;
-    void except(const ResponderPtr &s, const Request &r, const std::string &who) const;
-    void endException(const ResponderPtr &s, const Request &r, const std::string &who) const;
+    void about(const ResponderPtr &s, const Request &r, const By &who) const;
+    void tags(const ResponderPtr &s, const Request &r, const By &who) const;
+    void forget(const ResponderPtr &s, const Request &r, const By &who) const;
+    void softwareRequests(const ResponderPtr &s, const Request &r, const By &who) const;
+    void wake(const ResponderPtr &s, const Request &r, const By &who) const;
+    void history(const ResponderPtr &s, const Request &r, const By &who) const;
+    void exceptions(const ResponderPtr &s, const Request &r, const By &who) const;
+    void except(const ResponderPtr &s, const Request &r, const By &who) const;
+    void endException(const ResponderPtr &s, const Request &r, const By &who) const;
     void ended(const updraft::fleet::RuleException &e, const std::string &why, updraft::base::TimePoint now) const;
-    void changeAbout(const ResponderPtr &s, const Request &r, const std::vector<std::string> &machines, const Json &body, const std::string &who) const;
+    void changeAbout(const ResponderPtr &s, const Request &r, const std::vector<std::string> &machines, const Json &body, const By &who) const;
     static std::string machineIn(const std::string &path);   // the <id> of /admin/machines/<id>...
     void refuse(const ResponderPtr &s, const Request &r, int status, const std::string &why) const;
     static void answer(const ResponderPtr &s, Json body = Json(Json::Object{}));

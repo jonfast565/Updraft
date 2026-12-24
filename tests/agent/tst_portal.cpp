@@ -4,6 +4,7 @@
 #include "FakeApt.h"
 #include "IpcPeers.h"
 #include "updraft/agent/Catalogue.h"
+#include "updraft/agent/CentralSettings.h"
 #include "updraft/agent/Chosen.h"
 #include "updraft/agent/PortalEndpoint.h"
 #include "updraft/agent/Removal.h"
@@ -48,10 +49,30 @@ struct Shop {
         f.offer("acme-app", Fixture::release());
         f.setPolicy(1, "1.0.0");
     }
+    // What the fleet puts on this machine from its next start on, as a report's answer would have brought it.
+    void assign(const std::string &assigned, const std::string &declined = "[]")
+    {
+        cfg.stateDir = f.state;
+        fs::create_directories(f.state);
+        cfg.own = Json().set("policy_repo", "acme/policy").set("root_certificate", updraft::base::Crypto::toBase64(cfg.rootCertificate)).set("products", Json::Array{}).dump();
+        const std::string machine = Fixture::machineHash(cfg);
+        const Json what = Json().set("assigned", *Json::parse(assigned)).set("declined", *Json::parse(declined));
+        const std::string text = updraft::SettingsFile{updraft::SettingsSchema::Part::Software, ++serial, machine, f.fleet.start, what}.dump();
+        std::string why, said;
+        updraft::Trust trust = updraft::certs::Certificate::trustIn(f.fleet.root.front());
+        REQUIRE_MESSAGE(trust.take(f.fleet.json(), f.fleet.sig(), &why, ""), why);
+        CentralSettings s(cfg, [&](const std::string &, const std::string &m) { said += m; });
+        const Json file = Json().set("file", text).set("signature", Signatures::file(DocumentKind::Settings, text, f.keys.secretKey));
+        CHECK_FALSE(s.take(Json(Json::Array{file}), trust, machine, Time::now()));   // it counts at once: no restart
+        REQUIRE_MESSAGE(s.serial(updraft::SettingsSchema::Part::Software) == serial, said);
+    }
+    std::int64_t serial = 0;
+    std::function<updraft::base::TimePoint()> clock;
     TestEngine &start()
     {
         e.reset();
         e = std::make_unique<TestEngine>(cfg);
+        if (clock) e->setClock(clock);
         std::string why;
         REQUIRE_MESSAGE(e->start(&why), why);
         REQUIRE(runUntilIdle(*e));
@@ -457,6 +478,102 @@ public:
         CHECK_EQ(s.e->portalRequest("acme-app", ""), "not-needed");
     }
 
+    // The fleet puts it here, although nobody at the machine chose it, may choose it or even sees it.
+    void theFleetPutsItHere()
+    {
+        Shop s;
+        s.stock();
+        s.f.offer("acme-app", Fixture::release(), [](auto &p) { p.approval = true; p.listed = false; });
+        s.assign(R"({"acme-app":{"number":1,"required":true},"unknown":{"number":1,"required":false}})");
+        s.start();
+        s.settle();
+        CHECK_EQ(s.file(), "one");
+        CHECK_EQ(s.e->portalPackage("acme-app")["by"].asString(), "fleet");
+        CHECK_EQ(s.e->portalRemove("acme-app"), "required");
+        CHECK_EQ(s.e->uninstall("acme-app", "cmd-1", nullptr), "");   // whoever may sign it still can, and it comes back
+        s.settle();
+        CHECK_EQ(s.installed(), "");
+
+        s.assign(R"({"acme-app":{"number":2,"required":false}})");    // once: whoever is there may take it off again
+        s.start();
+        s.settle();
+        CHECK_EQ(s.installed(), "1.0.0");
+        CHECK_EQ(s.e->portalRemove("acme-app"), "");
+        s.settle();
+        s.check();
+        s.settle();
+        CHECK_EQ(s.installed(), "");
+        s.assign(R"({"acme-app":{"number":3,"required":false}})");    // the fleet asks again
+        s.start();
+        s.settle();
+        CHECK_EQ(s.installed(), "1.0.0");
+        s.assign("{}");                                              // it ends: what is here stays, and may go now
+        s.start();
+        CHECK_EQ(s.installed(), "1.0.0");
+        CHECK_EQ(s.removeWhy(), "");
+    }
+
+    // It obeys what holds any automatic install, and gives up instead of trying for ever.
+    void assignedButNotNow()
+    {
+        Shop s;
+        s.stock();
+        s.assign(R"({"acme-app":{"number":1,"required":false}})");
+        auto now = Time::now();
+        std::string why;
+        const auto noon = [&] {
+            std::time_t t = std::chrono::system_clock::to_time_t(now);
+            std::tm local = *std::localtime(&t);
+            return now + std::chrono::hours(12 - local.tm_hour);
+        };
+        now = noon();
+        s.clock = [&] { return now; };
+        s.cfg.maintenanceWindow = *MaintenanceWindow::fromJson(*Json::parse(R"({"start":"02:00","end":"03:00"})"), &why);
+        s.start();
+        s.settle();
+        CHECK_EQ(s.installed(), "");
+        s.cfg.maintenanceWindow = {};
+        fs::create_directories(s.f.root + "/home");
+        REQUIRE(updraft::base::Fs::writeFileAtomic(s.f.instDir(), "in the way"));    // a file where its folder should be: it can't be installed
+        s.start();
+        const auto tries = [&] {
+            s.check();
+            s.settle();
+            return updraft::AssignedRecord::parse(s.e->db().setting("portal.assigned"));
+        };
+        const updraft::AssignedSoftware::Item item{1, false};
+        s.settle();
+        CHECK_EQ(tries().why("acme-app", item), "");
+        CHECK_FALSE(tries().due("acme-app", item, now));             // it rests between two tries
+        for (int i = 0; i < 3; ++i) { now += std::chrono::minutes(31); tries(); }
+        CHECK_EQ(tries().why("acme-app", item), "failed");
+        fs::remove(s.f.instDir());
+        now += std::chrono::hours(5);
+        tries();
+        CHECK_EQ(s.installed(), "");
+        s.assign(R"({"acme-app":{"number":2,"required":false}})");
+        s.start();
+        s.settle();
+        CHECK_EQ(s.installed(), "1.0.0");
+    }
+
+    void aDeclinedRequest()
+    {
+        Shop s;
+        s.stock();
+        s.f.offer("acme-app", Fixture::release(), [](auto &p) { p.approval = true; });
+        s.cfg.report.requests = true;
+        s.cfg.report.url = "http://127.0.0.1:9/v1/report";
+        s.cfg.report.state = false;
+        s.start();
+        CHECK_EQ(s.e->portalRequest("acme-app", ""), "");
+        CHECK(s.at()["declined"].isNull());
+        s.assign("{}", R"(["acme-app"])");
+        s.start();
+        CHECK(s.at()["declined"].asBool());
+        CHECK_EQ(s.e->portalRequest("acme-app", "please"), "");      // and may be asked for again
+    }
+
     // The socket ordinary users reach: the portal, and nothing an administrator can do.
     void theSocket()
     {
@@ -632,6 +749,9 @@ UPDRAFT_CASE(TstPortal, aFailedFirstInstall)
 UPDRAFT_CASE(TstPortal, whatMayNotBeRemoved)
 UPDRAFT_CASE(TstPortal, systemPackages)
 UPDRAFT_CASE(TstPortal, asking)
+UPDRAFT_CASE(TstPortal, theFleetPutsItHere)
+UPDRAFT_CASE(TstPortal, assignedButNotNow)
+UPDRAFT_CASE(TstPortal, aDeclinedRequest)
 UPDRAFT_CASE(TstPortal, theSocket)
 UPDRAFT_CASE(TstPortal, thePictures)
 UPDRAFT_CASE(TstPortal, theClient)

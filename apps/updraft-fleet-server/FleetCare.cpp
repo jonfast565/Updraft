@@ -1,4 +1,5 @@
 #include "FleetCare.h"
+#include "Assignments.h"
 #include "ComplianceHistory.h"
 #include "FleetFields.h"
 #include "ForgottenMachines.h"
@@ -15,9 +16,9 @@ using updraft::base::Text;
 using updraft::base::Time;
 using updraft::http::HttpServer;
 
-bool FleetCare::handle(const ResponderPtr &s, const Request &r, const std::string &who) const
+bool FleetCare::handle(const ResponderPtr &s, const Request &r, const By &who) const
 {
-    using Handler = void (FleetCare::*)(const ResponderPtr &, const Request &, const std::string &) const;
+    using Handler = void (FleetCare::*)(const ResponderPtr &, const Request &, const By &) const;
     struct Route { const char *method, *pattern; Handler handler; };
     static const Route routes[] = {
         {"PUT", "/admin/machines/*/about", &FleetCare::about},
@@ -52,14 +53,14 @@ void FleetCare::refuse(const ResponderPtr &s, const Request &r, int status, cons
 
 void FleetCare::answer(const ResponderPtr &s, Json body) { s->sendJson(200, body.set("ok", true)); }
 
-void FleetCare::about(const ResponderPtr &s, const Request &r, const std::string &who) const
+void FleetCare::about(const ResponderPtr &s, const Request &r, const By &who) const
 {
     const auto body = HttpServer::parseObject(r.body);
     if (!body) return refuse(s, r, 400, "expected {\"tags\":[...], \"note\":\"...\"}");
     changeAbout(s, r, {machineIn(r.path)}, *body, who);
 }
 
-void FleetCare::tags(const ResponderPtr &s, const Request &r, const std::string &who) const
+void FleetCare::tags(const ResponderPtr &s, const Request &r, const By &who) const
 {
     const auto body = HttpServer::parseObject(r.body);
     if (!body || (*body)["machines"].size() == 0) return refuse(s, r, 400, "expected {\"machines\":[...], \"add\":[...], \"remove\":[...]}");
@@ -71,7 +72,7 @@ void FleetCare::tags(const ResponderPtr &s, const Request &r, const std::string 
 }
 
 // Only one that is offline: any other would be back within minutes, without its tags and exceptions.
-void FleetCare::forget(const ResponderPtr &s, const Request &r, const std::string &) const
+void FleetCare::forget(const ResponderPtr &s, const Request &r, const By &) const
 {
     const std::string id = machineIn(r.path);
     const auto now = Time::now();
@@ -89,16 +90,16 @@ void FleetCare::forget(const ResponderPtr &s, const Request &r, const std::strin
     answer(s);
 }
 
-void FleetCare::wake(const ResponderPtr &s, const Request &r, const std::string &) const
+void FleetCare::wake(const ResponderPtr &s, const Request &r, const By &) const
 {
     const auto ids = Text::split(r.query.value("machines"), ',');
     if (ids.empty() || ids[0].empty() || ids.size() > MachineAbout::kMaxMachines) return refuse(s, r, 400, "expected ?machines=<id>,<id>");
     answer(s, WakeStore(m_db).plan(ids, m_machines.machines(Time::now())["machines"]));
 }
 
-void FleetCare::softwareRequests(const ResponderPtr &s, const Request &, const std::string &) const { answer(s, Json().set("requests", SoftwareStore(m_db).requests())); }
+void FleetCare::softwareRequests(const ResponderPtr &s, const Request &, const By &) const { answer(s, Json().set("requests", SoftwareStore(m_db).requests())); }
 
-void FleetCare::exceptions(const ResponderPtr &s, const Request &, const std::string &) const
+void FleetCare::exceptions(const ResponderPtr &s, const Request &, const By &) const
 {
     Json list = Json::Array{};
     for (const auto &[key, e] : ExceptionStore(m_db).inForce(Time::now()))
@@ -106,7 +107,7 @@ void FleetCare::exceptions(const ResponderPtr &s, const Request &, const std::st
     answer(s, Json().set("exceptions", std::move(list)));
 }
 
-void FleetCare::except(const ResponderPtr &s, const Request &r, const std::string &who) const
+void FleetCare::except(const ResponderPtr &s, const Request &r, const By &who) const
 {
     const auto parts = Text::split(r.path, '/');   // "", admin, exceptions, <rule>, <machine>
     const auto body = HttpServer::parseObject(r.body);
@@ -117,7 +118,7 @@ void FleetCare::except(const ResponderPtr &s, const Request &r, const std::strin
     e.machine = parts[4];
     if (!m_machines.hasRule(e.rule)) return refuse(s, r, 404, "unknown rule");
     if (!m_machines.known().contains(e.machine)) return refuse(s, r, 404, "unknown machine");
-    e.by = updraft::fleet::AuditEntry::clean(who, 64);
+    e.by = updraft::fleet::AuditEntry::clean(who.name, 64);
     e.at = Time::toIso(Time::now());
     if (!ExceptionStore(m_db).save(e, &why)) return refuse(s, r, 400, why);
     m_audit.changed("exception-made", e.rule, Json().set("machine", e.machine).set("until", e.until), Time::now());
@@ -125,7 +126,7 @@ void FleetCare::except(const ResponderPtr &s, const Request &r, const std::strin
     answer(s);
 }
 
-void FleetCare::endException(const ResponderPtr &s, const Request &r, const std::string &) const
+void FleetCare::endException(const ResponderPtr &s, const Request &r, const By &) const
 {
     const auto parts = Text::split(r.path, '/');
     if (!ExceptionStore(m_db).remove(parts[3], parts[4])) return refuse(s, r, 404, "no such exception");
@@ -153,14 +154,14 @@ void FleetCare::tick(updraft::base::TimePoint now)
     if (ComplianceHistory(m_db).note(m_machines.compliance(now), now)) m_counted = now;
 }
 
-void FleetCare::history(const ResponderPtr &s, const Request &r, const std::string &) const
+void FleetCare::history(const ResponderPtr &s, const Request &r, const By &) const
 {
     const std::string rule = r.query.value("rule");
     if (!rule.empty() && !m_machines.hasRule(rule)) return refuse(s, r, 404, "unknown rule");
     answer(s, ComplianceHistory(m_db).read(rule, m_machines.rules()));
 }
 
-void FleetCare::changeAbout(const ResponderPtr &s, const Request &r, const std::vector<std::string> &machines, const Json &body, const std::string &who) const
+void FleetCare::changeAbout(const ResponderPtr &s, const Request &r, const std::vector<std::string> &machines, const Json &body, const By &who) const
 {
     std::string why;
     const auto change = MachineAbout::Change::parse(body, &why);
@@ -168,7 +169,11 @@ void FleetCare::changeAbout(const ResponderPtr &s, const Request &r, const std::
     const auto known = m_machines.known();
     for (const std::string &id : machines)
         if (!known.contains(id)) return refuse(s, r, 404, "unknown machine");
-    if (!MachineAbout(m_db).change(machines, *change, MachineSorting::categories(m_db), who, Time::now(), &why)) return refuse(s, r, 400, why);
+    if (!who.signs) {
+        const auto steering = Assignments::steering(m_db, MachineSorting::groups(m_db)).tags;
+        for (const std::string &t : MachineAbout(m_db).touched(machines, *change)) if (steering.contains(t)) return refuse(s, r, 403, Assignments::steeringRefusal(t));
+    }
+    if (!MachineAbout(m_db).change(machines, *change, MachineSorting::categories(m_db), who.name, Time::now(), &why)) return refuse(s, r, 400, why);
     m_audit.changed("tags-changed", machines.size() == 1 ? machines[0] : std::string(), change->summary().set("machines", std::int64_t(machines.size())), Time::now());
     m_changed({"machines", "compliance"});
     answer(s);

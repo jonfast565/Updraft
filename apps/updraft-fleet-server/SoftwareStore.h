@@ -5,7 +5,7 @@
 #include <map>
 #include <string>
 
-// What machines say about the software portal: {"type":"software", machine, catalog, manager, packages: [{id, kind, version, by}]}, which
+// What machines say about the software portal: {"type":"software", machine, catalog, manager, packages: [{id, kind, version, by}], missing?: {"<id>": {number, why}}}, which
 // packages of the catalogue were chosen there, and {"type":"software_request", machine, package, note?}, somebody there asking for one.
 class SoftwareStore {
 public:

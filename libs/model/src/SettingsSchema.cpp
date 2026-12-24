@@ -1,6 +1,7 @@
 #include "updraft/model/SettingsSchema.h"
 
 #include "updraft/base/Text.h"
+#include "updraft/model/AssignedSoftware.h"
 
 #include <algorithm>
 #include <functional>
@@ -17,7 +18,7 @@ bool under(std::string_view path, std::string_view group) { return path.size() >
 
 const std::vector<SettingsSchema::Entry> &SettingsSchema::entries()
 {
-    constexpr auto E = Part::Everyday, P = Part::Protected;
+    constexpr auto E = Part::Everyday, P = Part::Protected, S = Part::Software;
     using T = Type;
     static const std::vector<Entry> all = {
         {"host_groups", E, T::Texts},
@@ -102,6 +103,9 @@ const std::vector<SettingsSchema::Entry> &SettingsSchema::entries()
         {"vms.dir", P, T::Text, 0, 1000},
         {"vms.templates", P, T::Object},
         {"vms.networks", P, T::Object},
+        // the server works these out for each machine (AssignedSoftware)
+        {"assigned", S, T::Object},
+        {"declined", S, T::Texts},                            // packages somebody there asked for and doesn't get
     };
     return all;
 }
@@ -113,12 +117,19 @@ const SettingsSchema::Entry *SettingsSchema::find(std::string_view path)
     return it == all.end() ? nullptr : &*it;
 }
 
-const char *SettingsSchema::partName(Part part) { return part == Part::Everyday ? "everyday" : "protected"; }
+const char *SettingsSchema::partName(Part part) { return part == Part::Everyday ? "everyday" : part == Part::Protected ? "protected" : "software"; }
+
+const std::vector<SettingsSchema::Part> &SettingsSchema::parts()
+{
+    static const std::vector<Part> all = {Part::Everyday, Part::Protected, Part::Software};
+    return all;
+}
 
 std::string SettingsSchema::valueProblem(const Entry &e, const Json &v)
 {
     const std::string name = e.path;
     const auto word = [](const Json &one, std::int64_t most) { return one.isString() && Text::utf16Length(one.asString()) <= std::size_t(most) && one.asString().find_first_of("\r\n") == std::string::npos; };
+    if (std::string why; name == "assigned") return AssignedSoftware::parse(v, &why) ? "" : why;
     const auto listed = [&e](const Json &one) { return std::find(e.choices.begin(), e.choices.end(), one.asString()) != e.choices.end(); };
     switch (e.type) {
     case Type::Flag: return v.isBool() ? "" : name + " must be true or false";
@@ -157,7 +168,7 @@ std::string SettingsSchema::problem(const Json &settings, Part part)
 {
     if (!settings.isObject()) return "settings must be an object";
     return walk(settings, {}, [part](const Entry &e, const Json &v) {
-        if (e.part != part) return std::string("'") + e.path + (part == Part::Everyday ? "' needs a person's signature" : "' belongs to the everyday settings");
+        if (e.part != part) return std::string("'") + e.path + (e.part == Part::Protected ? "' needs a person's signature" : e.part == Part::Everyday ? "' belongs to the everyday settings" : "' is worked out by the fleet server");
         return valueProblem(e, v);
     });
 }

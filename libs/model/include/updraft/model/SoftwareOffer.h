@@ -18,6 +18,7 @@ public:
         bool working = false;                          // something is being done with it
         bool managed = false;                          // the settings name it: not a person's to choose
         bool chosen = false;                           // somebody chose it here, or a signed command did
+        bool required = false;                         // the fleet put it here to stay (AssignedSoftware)
         bool waiting = false;                          // a version waits to be installed
         const Catalog::Package *package = nullptr;     // null: the catalogue doesn't have it
         std::optional<Grant> grant;                    // the one that counts here
@@ -30,9 +31,11 @@ public:
         std::string system;                            // why the package manager can't install it
         std::string removal;                           // why this machine can't take it off
         bool requests = false, asked = false;          // requests are sent; one was, lately
+        bool declined = false;                         // ...and somebody said no
     };
     explicit SoftwareOffer(Facts facts) : m(std::move(facts)) {}
 
+    std::string assign() const;                        // why the fleet can't put it here: as install(), but nobody has to be offered it or asked
     std::string install() const;                       // off, working, managed, not-offered, not-allowed, installed, other-platform, ..., approval
     std::string remove(bool person) const;             // person: asked for here; else by a signed command
     std::string request() const;
@@ -50,6 +53,7 @@ public:
     static bool validNote(std::string_view note);
 
 private:
+    std::string inTheWay() const;                      // what keeps it from being installed, whoever wants it
     Facts m;
 };
 
