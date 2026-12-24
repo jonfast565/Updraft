@@ -3,10 +3,12 @@
 #include "updraft/lite/Progress.h"
 #include "updraft/lite/Cli.h"
 #include "updraft/lite/Computer.h"
+#include "updraft/lite/Setup.h"
 #include "updraft/package/Package.h"
 #include "updraft/uds/Compiler.h"
 
 #include "LiteFixture.h"
+#include "../fuzz/FuzzSupport.h"
 
 #include <filesystem>
 #include <map>
@@ -306,6 +308,30 @@ public:
         REQUIRE(finished == 1);
     }
 
+    // Whatever is damaged: the package is refused and nothing of it is left, or it is installed as it was made.
+    void damagedPackages()
+    {
+        Computer c;
+        c.offer("1.0.0", kSelf, {{"a.txt", std::string(3000, 'a')}, {"b.txt", "small"}});
+        const std::string good = *Fs::readFile(c.u.releaseFolder("1.0.0") + "/FIX.UPKG", 1 << 24), file = c.u.state() + "/x.upkg", at = c.c.root + "/programs/Fix";
+        REQUIRE(c.m.makeFolder(c.u.state()));
+        test::Random rng(0x4e);
+        int refused = 0;
+        for (int i = 0; i < kBinaryIters; ++i) {
+            REQUIRE(Fs::writeFileAtomic(file, mutate(rng, good)));
+            lite::Setup setup(c.m, c.u.state());
+            bool restart = false;
+            if (const std::string why = setup.install(file, {"fix", "1.0.0", "", "install"}, &restart); !why.empty()) ++refused;
+            else {
+                UPDRAFT_COMPARE(Fs::readFile(at + "/a.txt", 10000).value_or(""), std::string(3000, 'a'));
+                UPDRAFT_COMPARE(Fs::readFile(at + "/b.txt", 10000).value_or(""), std::string("small"));
+                UPDRAFT_COMPARE(setup.putBack(), std::string());
+            }
+            REQUIRE_MESSAGE(!Fs::existsAny(at), i);
+        }
+        REQUIRE(refused > kBinaryIters * 8 / 10);
+    }
+
     // ---------- the progress bar ----------
 
     void theBarSaysHowFarItIs()
@@ -551,3 +577,4 @@ UPDRAFT_CASE(TstLitePackages, theBarSaysHowFarItIs)
 UPDRAFT_CASE(TstLitePackages, theBarInAFile)
 UPDRAFT_CASE(TstLitePackages, aWindowReadsTheBar)
 UPDRAFT_CASE(TstLitePackages, aSecondBarForAll)
+UPDRAFT_CASE(TstLitePackages, damagedPackages)

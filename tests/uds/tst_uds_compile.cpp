@@ -331,6 +331,21 @@ Var /GLOBAL B
         UPDRAFT_COMPARE(compile(sfx, "macos-x64").program->functions[0].code.size(), 1);
     }
 
+    void oldSystemsAreTargets()
+    {
+        const std::string s = "Function f\n${If} ${IsWindows}\nDetailPrint \"win\"\n${ElseIf} ${IsMacOS}\nDetailPrint \"mac\"\n${EndIf}\nFunctionEnd\n";
+        const std::map<std::string, std::string> systems{{"windows9x-x86", "win"}, {"windowsnt-x86", "win"}, {"macosx-ppc", "mac"}, {"macosx-x86", "mac"}, {"macos9-ppc", "mac"}};
+        for (const auto &[system, word] : systems) {
+            const auto target = Target::parse(system);
+            REQUIRE_MESSAGE(target, system);
+            const auto r = compile(s, system);
+            REQUIRE_MESSAGE(r.ok(), system << ": " << messages(r));
+            const auto &code = r.program->functions[0].code;
+            REQUIRE_MESSAGE((code.size() == 1 && code[0].args.size() == 1 && code[0].args[0] == word), system);
+        }
+        for (const char *none : {"windows9x-arm64", "macos9-x86", "windows95-x86", "macosx-", "macos9"}) REQUIRE_MESSAGE(!Target::parse(none), none);
+    }
+
     void constantFoldingRemovesDeadBranches()
     {
         const std::string s = R"(
@@ -650,3 +665,4 @@ UPDRAFT_CASE(TstUdsCompile, lintCoversAllPlatforms)
 UPDRAFT_CASE(TstUdsCompile, activationUrlsAreReadStrictly)
 UPDRAFT_CASE(TstUdsCompile, irRoundTripsThroughJson)
 UPDRAFT_CASE(TstUdsCompile, formatIsRaisedOnlyForFeaturesThatMustNotBeSkipped)
+UPDRAFT_CASE(TstUdsCompile, oldSystemsAreTargets)
