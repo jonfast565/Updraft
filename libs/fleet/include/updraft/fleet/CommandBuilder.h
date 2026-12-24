@@ -74,6 +74,7 @@ public:
     static std::int64_t highestSerial(const base::Json &commands, std::int64_t ceiling = INT64_MAX);
 
 private:
+    static std::string wireOf(Command c);
     static BuiltCommand finish(Command c, const CommandTarget &target, base::TimePoint now, std::int64_t lastSerial, int validForMinutes);
 };
 

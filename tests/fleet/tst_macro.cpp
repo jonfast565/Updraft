@@ -2,6 +2,7 @@
 #include "updraft/base/Crypto.h"
 #include "updraft/fleet/CommandBuilder.h"
 #include "updraft/fleet/CommandSigner.h"
+#include "Operators.h"
 #include "updraft/fleet/DesktopGrant.h"
 #include "updraft/fleet/Macro.h"
 
@@ -109,7 +110,9 @@ public:
         const auto built = CommandBuilder::buildDesktop(grant(DesktopGrant::Scope::Control), "  Jon, IT ", machine, now, 0, 10);
         REQUIRE_MESSAGE(built.command, built.error);
         std::string why;
-        const std::string wire = CommandCodec::encode(*built.command);
+        Command signedBy = *built.command;
+        signedBy.account = "alex";
+        const std::string wire = CommandCodec::encode(signedBy);
         const auto back = CommandCodec::decode(wire, &why);
         REQUIRE_MESSAGE(back, why);
         UPDRAFT_COMPARE(back->operatorName, std::string("Jon, IT"));
@@ -146,18 +149,19 @@ public:
 
     void macroCommandIsSignedWhole()
     {
-        const auto keys = base::Crypto::generateKeyPair();
+        const auto me = test::Operator::everything();
         std::string why;
         const auto m = Macro::parse(kPlan, &why);
-        const auto built = CommandBuilder::buildMacro(*m, "Jon", {true, {}, {}}, base::Time::now(), 0);
+        auto built = CommandBuilder::buildMacro(*m, "Jon", {true, {}, {}}, base::Time::now(), 0);
         REQUIRE_MESSAGE(built.command, built.error);
         REQUIRE(built.command->expires - built.command->issued <= std::chrono::minutes(16));   // it is for what is in front now
-        const std::string envelope = CommandSigner::sign(*built.command, keys.secretKey);
-        const CommandContext ctx{std::string(64, 'a'), {}, base::Time::now(), 0};
-        const auto v = CommandVerifier::verify(envelope, base::Crypto::toBase64(keys.publicKey), ctx);
+        const std::string envelope = test::Operators::sign(*built.command, me);
+        const CommandContext ctx{std::string(64, 'a'), {}, base::Time::now(), {}, {}};
+        const auto v = CommandVerifier::verify(envelope, test::Operators::trust({&me}), ctx);
         REQUIRE_MESSAGE(v.command, v.error);
         UPDRAFT_COMPARE(Macro::toJson(v.command->macro).dump(), Macro::toJson(*m).dump());
 
+        built.command->account = me.id();
         base::Json o = *base::Json::parse(CommandCodec::encode(*built.command));
         o.set("action", "pause");
         REQUIRE(!CommandCodec::decode(o.dump(), &why));   // a macro only with its own action

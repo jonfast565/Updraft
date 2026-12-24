@@ -56,13 +56,10 @@ std::string pushed(const AuditEntry &e)
     for (const char *k : {"product", "version"})
         if (!d[k].asString().empty()) s += " " + d[k].asString();
     s += " to " + targets(d["targets"]) + ", serial " + std::to_string(d["serial"].asInt());
-    const std::string &key = d["key"].asString();
-    if (const Json &keys = e.detail["keys"]; keys.size() > 0) {
-        std::vector<std::string> shown;
-        for (const Json &k : keys.array()) shown.push_back(k.asString().substr(0, 16));
-        return s + (shown.size() == 1 ? ", key " : ", keys ") + Text::join(shown, " and ");
-    }
-    return s + (key.empty() ? ", signing key not known to the server" : ", key " + key.substr(0, 16));
+    std::vector<std::string> shown;
+    for (const Json &k : d["keys"].array()) shown.push_back(k.asString().substr(0, 16));
+    s += " for " + d["account"].asString() + (shown.size() == 1 ? ", key " : ", keys ") + Text::join(shown, " and ");
+    return d["verified"].asBool() ? s : s + " (not checked here)";
 }
 
 std::string reason(const AuditEntry &e) { return e.detail["reason"].asString(); }

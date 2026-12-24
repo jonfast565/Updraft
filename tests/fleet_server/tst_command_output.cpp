@@ -8,6 +8,7 @@
 #include "updraft/base/Json.h"
 #include "updraft/db/Database.h"
 #include "updraft/fleet/CommandSigner.h"
+#include "Operators.h"
 
 #include "Test.h"
 
@@ -43,8 +44,7 @@ struct Relay {
         c.script.interpreter = "sh";
         c.script.body = "echo hi\n";
         c.machines = {kMachine};
-        const auto keys = base::Crypto::generateKeyPair();
-        return q->enqueue(fleet::CommandSigner::sign(c, keys.secretKey), base::Time::now(), &id).empty();
+        return q->enqueue(test::Operators::sign(c, test::Operator("", {})), base::Time::now(), &id).empty();
     }
     // Another signed command for kMachine; returns its id.
     std::string add(fleet::CommandAction action, std::int64_t serial, const std::string &product = {}, const std::string &version = {}) const
@@ -59,7 +59,7 @@ struct Relay {
         c.version = version;
         c.machines = {kMachine};
         std::string out;
-        q->enqueue(fleet::CommandSigner::sign(c, base::Crypto::generateKeyPair().secretKey), base::Time::now(), &out);
+        q->enqueue(test::Operators::sign(c, test::Operator("", {})), base::Time::now(), &out);
         return out;
     }
     bool result(const std::string &command, const std::string &outcome, bool final, const std::string &now) const

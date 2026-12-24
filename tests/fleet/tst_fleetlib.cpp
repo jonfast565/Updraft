@@ -1,6 +1,7 @@
 #include "updraft/base/Fs.h"
 #include "updraft/fleet/CommandBuilder.h"
 #include "updraft/fleet/CommandSigner.h"
+#include "Operators.h"
 #include "updraft/fleet/Presence.h"
 #include "updraft/fleet/RuleEngine.h"
 #include "updraft/fleet/RuleException.h"
@@ -22,7 +23,10 @@ using namespace updraft;
 using namespace updraft::fleet;
 
 // Qt-side helpers for the std rule API.
-[[maybe_unused]] static updraft::base::Json F(const ::updraft::test::JsonMap &m) { return ::updraft::base::Json(m); }
+[[maybe_unused]] using updraft::test::Operator;
+using updraft::test::Operators;
+
+static updraft::base::Json F(const ::updraft::test::JsonMap &m) { return ::updraft::base::Json(m); }
 [[maybe_unused]] static std::optional<updraft::fleet::ComplianceRule> fromQ(const ::updraft::base::Json &o, std::string *why = nullptr)
 {
     std::string w;
@@ -36,7 +40,12 @@ static const ::updraft::test::DateTime kNow = ::updraft::test::DateTime(::updraf
 
 static base::TimePoint at(const ::updraft::test::DateTime &t) { return ::updraft::test::DateTime::toStd(t); }
 static std::string q(const std::string &s) { return s; }
-static std::string enc(const Command &c) { return std::string(CommandCodec::encode(c)); }
+// As it travels: a command nobody has signed yet names no account.
+static std::string enc(Command c)
+{
+    if (c.account.empty()) c.account = "alex";
+    return CommandCodec::encode(c);
+}
 static std::optional<Command> dec(const std::string &b, std::string *why = nullptr)
 {
     std::string w;
@@ -44,10 +53,9 @@ static std::optional<Command> dec(const std::string &b, std::string *why = nullp
     if (why) *why = q(w);
     return c;
 }
-static std::string signQ(const Command &c, const std::string &key) { return std::string(CommandSigner::sign(c, std::string_view(key))); }
-static VerifiedCommand verifyQ(const std::string &env, const std::string &pub, const CommandContext &ctx)
+static VerifiedCommand verifyQ(const std::string &env, const Operator &by, const CommandContext &ctx)
 {
-    return CommandVerifier::verify(std::string_view(env), std::string_view(pub), ctx);
+    return CommandVerifier::verify(env, Operators::trust({&by}, {}, at(kNow.addDays(-2))), ctx);
 }
 
 static ComplianceRule rule(const std::string &json)
@@ -60,6 +68,7 @@ static Command install(std::int64_t serial = 5)
 {
     Command c;
     c.id = "cmd-1";
+    c.account = "alex";
     c.serial = serial;
     c.issued = at(kNow.addSecs(-60));
     c.expires = at(kNow.addSecs(3600));
@@ -271,11 +280,11 @@ public:
 
     void signedCommandVerifies()
     {
-        const auto kp = ::updraft::base::Crypto::generateKeyPair();
-        const std::string env = signQ(install(), kp.secretKey);
+        const Operator kp = Operator::everything();
+        const std::string env = Operators::sign(install(), kp);
         REQUIRE(!env.empty());
-        const CommandContext ctx{"abcdef0123456789", {}, at(kNow), 4};
-        const auto v = verifyQ(env, ::updraft::base::Crypto::toBase64(kp.publicKey), ctx);
+        const CommandContext ctx{"abcdef0123456789", {}, at(kNow), {{kp.id(), 4}}, {}};
+        const auto v = verifyQ(env, kp, ctx);
         REQUIRE_MESSAGE(v.command.has_value(), v.error.c_str());
         UPDRAFT_COMPARE(v.command->product, std::string("acme"));
     }
@@ -283,23 +292,24 @@ public:
     // "Push again": only from bytes a known key signed, and always as a command of its own.
     void aSentCommandIsReadAndMadeAnew()
     {
-        const auto kp = base::Crypto::generateKeyPair(), other = base::Crypto::generateKeyPair();
+        const Operator kp = Operator::everything(), other = Operator::everything();
         Command sent = install();
         sent.overrideWindow = true;
         sent.expires = at(kNow.addSecs(-30));   // long over
-        const std::string env = signQ(sent, kp.secretKey);
+        const std::string env = Operators::sign(sent, kp);
+        const Trust known = Operators::trust({&other, &kp}, {}, at(kNow));
         std::string why;
-        const auto back = SentCommand::read(env, "cmd-1", {other.publicKey, kp.publicKey}, &why);
+        const auto back = SentCommand::read(env, "cmd-1", known, at(kNow), &why);
         REQUIRE_MESSAGE(back, why);
-        REQUIRE(!SentCommand::read(env, "cmd-1", {other.publicKey}, &why));
-        UPDRAFT_COMPARE(why, std::string("It isn't signed with a key this computer knows."));
-        REQUIRE(!SentCommand::read(env, "cmd-1", {}, &why));
-        REQUIRE(!SentCommand::read(env, "cmd-2", {kp.publicKey}, &why));   // another genuine command in its place
+        REQUIRE(!SentCommand::read(env, "cmd-1", Operators::trust({&other}, {}, at(kNow)), at(kNow), &why));
+        UPDRAFT_COMPARE(why, std::string("It isn't signed by anybody in the trust file."));
+        REQUIRE(!SentCommand::read(env, "cmd-1", Trust(), at(kNow), &why));
+        REQUIRE(!SentCommand::read(env, "cmd-2", known, at(kNow), &why));   // another genuine command in its place
         UPDRAFT_COMPARE(why, std::string("The server gave back a different command."));
         base::Json forged = test::JsonOps::parse(env);
         forged.set("payload", test::TextOps::toBase64(base::Text::replaceAll(test::TextOps::fromBase64(forged["payload"].asString()), "2.0.0", "9.9.9")));
-        REQUIRE(!SentCommand::read(forged.dump(), "cmd-1", {kp.publicKey}, &why));
-        for (const char *bad : {"", "{}", "[]", "nonsense"}) REQUIRE(!SentCommand::read(bad, "cmd-1", {kp.publicKey}, &why));
+        REQUIRE(!SentCommand::read(forged.dump(), "cmd-1", known, at(kNow), &why));
+        for (const char *bad : {"", "{}", "[]", "nonsense"}) REQUIRE(!SentCommand::read(bad, "cmd-1", known, at(kNow), &why));
 
         CommandTarget one;
         one.machines = {"fedcba9876543210"};
@@ -342,43 +352,41 @@ public:
 
     void wrongKeyOrTamperedPayloadIsRefused()
     {
-        const auto kp = ::updraft::base::Crypto::generateKeyPair();
-        const auto other = ::updraft::base::Crypto::generateKeyPair();
-        const std::string env = signQ(install(), kp.secretKey);
-        const CommandContext ctx{"abcdef0123456789", {}, at(kNow), 0};
-        REQUIRE(!verifyQ(env, ::updraft::base::Crypto::toBase64(other.publicKey), ctx).command);
+        const Operator kp = Operator::everything();
+        const Operator other = Operator::everything();
+        const std::string env = Operators::sign(install(), kp);
+        const CommandContext ctx{"abcdef0123456789", {}, at(kNow), {}, {}};
+        REQUIRE(!verifyQ(env, other, ctx).command);
 
         ::updraft::base::Json o = ::updraft::test::JsonOps::parse(env);
         std::string payload = ::updraft::test::TextOps::fromBase64(o["payload"].asString());
         payload = ::updraft::base::Text::replaceAll(payload, "2.0.0", "9.9.9");
         o.set("payload", std::string(::updraft::test::TextOps::toBase64(payload)));
-        const auto bad = verifyQ(::updraft::base::Json(o).dumpPretty(), ::updraft::base::Crypto::toBase64(kp.publicKey), ctx);
+        const auto bad = verifyQ(::updraft::base::Json(o).dumpPretty(), kp, ctx);
         REQUIRE(!bad.command);
         UPDRAFT_COMPARE(q(bad.error), std::string("signature verification failed"));
     }
 
     void expiredReplayedFutureAndForeignCommandsAreRefused()
     {
-        const auto kp = ::updraft::base::Crypto::generateKeyPair();
-        const std::string pub = ::updraft::base::Crypto::toBase64(kp.publicKey);
-        const std::string env = signQ(install(5), kp.secretKey);
-        UPDRAFT_COMPARE(verifyQ(env, pub, {"abcdef0123456789", {}, at(kNow.addDays(1)), 0}).error, std::string("command expired"));
-        UPDRAFT_COMPARE(verifyQ(env, pub, {"abcdef0123456789", {}, at(kNow), 5}).error, std::string("command serial already seen"));
-        UPDRAFT_COMPARE(verifyQ(env, pub, {"abcdef0123456789", {}, at(kNow.addDays(-1)), 0}).error, std::string("command issued in the future"));
-        const auto foreign = verifyQ(env, pub, {"0000000011111111", {}, at(kNow), 0});
+        const Operator kp = Operator::everything();
+        const std::string env = Operators::sign(install(5), kp);
+        UPDRAFT_COMPARE(verifyQ(env, kp, {"abcdef0123456789", {}, at(kNow.addDays(1)), {}, {}}).error, std::string("command expired"));
+        UPDRAFT_COMPARE(verifyQ(env, kp, {"abcdef0123456789", {}, at(kNow), {{kp.id(), 5}}, {}}).error, std::string("command serial already seen"));
+        UPDRAFT_COMPARE(verifyQ(env, kp, {"abcdef0123456789", {}, at(kNow.addDays(-1)), {}, {}}).error, std::string("command issued in the future"));
+        const auto foreign = verifyQ(env, kp, {"0000000011111111", {}, at(kNow), {}, {}});
         REQUIRE(!foreign.command);
         REQUIRE(foreign.notForThisMachine);
     }
 
     void malformedEnvelopesAreRefusedWithoutCrashing()
     {
-        const auto kp = ::updraft::base::Crypto::generateKeyPair();
-        const std::string pub = ::updraft::base::Crypto::toBase64(kp.publicKey);
-        const CommandContext ctx{"abcdef0123456789", {}, at(kNow), 0};
+        const Operator kp = Operator::everything();
+        const CommandContext ctx{"abcdef0123456789", {}, at(kNow), {}, {}};
         for (const std::string &b : {std::string(), std::string("null"), std::string("{}"), std::string(R"({"payload":"!!","signature":"!!"})"),
                                     std::string(40000, '{')})
-            REQUIRE(!verifyQ(b, pub, ctx).command);
-        REQUIRE(!verifyQ(signQ(install(), kp.secretKey), "not a key", ctx).command);
+            REQUIRE(!verifyQ(b, kp, ctx).command);
+        REQUIRE(!verifyQ(Operators::sign(install(), kp), Operator::everything(), ctx).command);
     }
 
     static Command script()
@@ -411,9 +419,9 @@ public:
         UPDRAFT_COMPARE(back->script.checks[3].args, (std::vector<std::string>{"-d", "/tmp"}));
         UPDRAFT_COMPARE(back->script.checks[1].kind, ScriptCheck::Kind::OutputContains);
         // signed and verified like any command
-        const auto kp = ::updraft::base::Crypto::generateKeyPair();
-        const CommandContext ctx{"abcdef0123456789", {}, at(kNow), 0};
-        const auto v = verifyQ(signQ(c, kp.secretKey), ::updraft::base::Crypto::toBase64(kp.publicKey), ctx);
+        const Operator kp = Operator::everything();
+        const CommandContext ctx{"abcdef0123456789", {}, at(kNow), {}, {}};
+        const auto v = verifyQ(Operators::sign(c, kp), kp, ctx);
         REQUIRE(v.command);
         UPDRAFT_COMPARE(v.command->script.body, c.script.body);
     }
@@ -487,9 +495,9 @@ public:
         UPDRAFT_COMPARE(back->fetch.url, c.fetch.url);
         UPDRAFT_COMPARE(back->fetch.sha256, c.fetch.sha256);
         UPDRAFT_COMPARE(back->fetch.size, c.fetch.size);
-        const auto kp = ::updraft::base::Crypto::generateKeyPair();
-        const CommandContext ctx{"abcdef0123456789", {}, at(kNow), 0};
-        const auto v = verifyQ(signQ(c, kp.secretKey), ::updraft::base::Crypto::toBase64(kp.publicKey), ctx);
+        const Operator kp = Operator::everything();
+        const CommandContext ctx{"abcdef0123456789", {}, at(kNow), {}, {}};
+        const auto v = verifyQ(Operators::sign(c, kp), kp, ctx);
         REQUIRE(v.command);
         UPDRAFT_COMPARE(v.command->fetch.sha256, c.fetch.sha256);
     }
@@ -579,9 +587,9 @@ public:
         Command clear = netboot();   // an empty set clears the boot server
         clear.netboot.profiles.clear();
         REQUIRE(dec(enc(clear), &why));
-        const auto kp = ::updraft::base::Crypto::generateKeyPair();
-        const CommandContext ctx{"abcdef0123456789", {}, at(kNow), 0};
-        const auto v = verifyQ(signQ(c, kp.secretKey), ::updraft::base::Crypto::toBase64(kp.publicKey), ctx);
+        const Operator kp = Operator::everything();
+        const CommandContext ctx{"abcdef0123456789", {}, at(kNow), {}, {}};
+        const auto v = verifyQ(Operators::sign(c, kp), kp, ctx);
         REQUIRE(v.command);
         UPDRAFT_COMPARE(v.command->netboot.profiles[0].mac, std::string("52:54:00:aa:bb:01"));
     }

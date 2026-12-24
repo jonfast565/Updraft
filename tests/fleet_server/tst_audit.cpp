@@ -24,6 +24,8 @@ using fleet::AuditPage;
 using fleet::AuditQuery;
 using fleet::CommandAction;
 using test::limits;
+using test::Operator;
+using test::Operators;
 using test::Store;
 
 namespace {
@@ -41,6 +43,25 @@ int countOf(const std::vector<AuditEntry> &entries, const std::string &event)
 {
     return int(std::count_if(entries.begin(), entries.end(), [&](const AuditEntry &e) { return e.event == event; }));
 }
+
+// A server's root certificate and update folder with the fleet's trust file.
+class FleetFolder {
+public:
+    explicit FleetFolder(const test::TestFleet &f)
+    {
+        std::string err;
+        REQUIRE(base::Fs::makeDirs(m_dir.filePath("updates")));
+        for (const auto &[name, text] : {std::pair<std::string, std::string>{"root.pem", f.root.front().pem()}, {"updates/trust.json", f.json()}, {"updates/trust.json.sig", f.sig()}})
+            REQUIRE(base::Fs::writeFileAtomic(m_dir.filePath(name), text));
+        REQUIRE_MESSAGE(m_trust.start({m_dir.filePath("root.pem"), m_dir.filePath("updates/trust.json")}, &err), err);
+    }
+    FleetTrust &trust() const { return m_trust; }
+    void addTo(FleetServer::Options *o) const { o->rootFile = m_dir.filePath("root.pem"); o->updates.folder = m_dir.filePath("updates"); }
+
+private:
+    test::TempDir m_dir;
+    mutable FleetTrust m_trust;
+};
 
 // A webhook receiver: answers with the next status of its script (the last one repeats) and keeps what it was sent.
 class Receiver {
@@ -96,25 +117,29 @@ public:
     void pushesNameTheActionTheTargetsAndTheKey()
     {
         for (const std::string &url : Store::urls()) {
-            const auto known = base::Crypto::generateKeyPair(), stranger = base::Crypto::generateKeyPair();
-            Store s(url, {}, {base::Crypto::toBase64(known.publicKey)});
+            const Operator known("Alex", {"run-script"}), stranger("", {"install"});
+            const FleetFolder folder(Operators::fleet({&known}));
+            Store s(url, {}, &folder.trust());
+            s.now = base::Time::now();
             fleet::Command c = Store::command("cmd-1", 41, CommandAction::RunScript, s.now);
             c.machines.clear();
             for (int i = 0; i < 25; ++i) c.machines.push_back("00112233aabbcc" + std::to_string(10 + i));
-            s.audit->commandPushed(fleet::CommandSigner::sign(c, known.secretKey), s.now);
-            s.audit->commandPushed(fleet::CommandSigner::sign(Store::command("cmd-2", 42, CommandAction::Install, s.now), stranger.secretKey), s.now);
+            s.audit->commandPushed(Operators::sign(c, known), s.now);
+            s.audit->commandPushed(Operators::sign(Store::command("cmd-2", 42, CommandAction::Install, s.now), stranger), s.now);
             const auto e = all(*s.audit);
             UPDRAFT_COMPARE(e.size(), std::size_t(2));
             UPDRAFT_COMPARE(e[0].event, std::string("command-pushed"));
             UPDRAFT_COMPARE(e[0].subject, std::string("cmd-1"));
             UPDRAFT_COMPARE(e[0].detail["serial"].asInt(), std::int64_t(41));
-            UPDRAFT_COMPARE(e[0].detail["key"].asString(), base::Crypto::sha256Hex(known.publicKey));
+            UPDRAFT_COMPARE(e[0].detail["account"].asString(), known.id());
+            UPDRAFT_COMPARE(e[0].detail["keys"][0].asString(), known.fingerprint());
+            REQUIRE(e[0].detail["verified"].asBool());
             UPDRAFT_COMPARE(e[0].detail["targets"]["machine_count"].asInt(), std::int64_t(25));
             UPDRAFT_COMPARE(e[0].detail["targets"]["machines"].size(), AuditLog::kMaxNames);
             REQUIRE(!Text::contains(e[0].toJson().dump(), "SCRIPT-BODY"));
-            REQUIRE(Text::contains(e[0].details(), "run-script to 25 machines, serial 41, key "));
-            UPDRAFT_COMPARE(e[1].detail["key"].asString(), std::string());   // signed by a key the server was not told about
-            REQUIRE(Text::contains(e[1].details(), "install acme 1.2.3 to 1 machine, serial 42, signing key not known to the server"));
+            REQUIRE(Text::contains(e[0].details(), "run-script to 25 machines, serial 41 for " + known.id() + ", key "));
+            REQUIRE(!e[1].detail["verified"].asBool());   // the server knows nobody by that key: what it says of itself is a claim
+            REQUIRE(e[1].details().ends_with("(not checked here)"));
         }
     }
 
@@ -268,23 +293,35 @@ public:
     // Commands for two people: waiting, approved and declined are each recorded, with the keys that signed.
     void theServerRecordsSecondSignatures()
     {
+        const Operator alex("Alex", {"run-script"}), sam("Sam", {"run-script"}), kim("Kim", {"install"}), stranger("", {"run-script"});
+        const FleetFolder folder(Operators::fleet({&alex, &sam, &kim}, {"run-script"}));
         FleetServer::Options o;
         o.adminToken = "ADMIN-TOKEN";
+        folder.addTo(&o);
         FleetServer server(o);
         std::string err;
         REQUIRE_MESSAGE(server.start(&err), err.c_str());
         const std::string base = "http://127.0.0.1:" + std::to_string(server.port());
         const auto call = [&](const std::string &path, const Json &body) { return test::Fetch::run("POST", base + path, "ADMIN-TOKEN", body.dump()).status; };
-        const auto alex = base::Crypto::generateKeyPair(), sam = base::Crypto::generateKeyPair();
-        const auto b64 = [](const std::string &raw) { return base::Crypto::toBase64(raw); };
+        const auto waiting = [&](const Operator &by, const std::string &id, int serial) {
+            return Operators::envelope(Store::command(id, serial, CommandAction::RunScript, base::Time::now()), {&by});
+        };
         const auto push = [&](const std::string &id, int serial) {
-            const std::string first = fleet::CommandSigner::signFirst(Store::command(id, serial, CommandAction::RunScript, base::Time::now()), alex.secretKey);
-            UPDRAFT_COMPARE(call("/admin/pending", Json().set("envelope", *Json::parse(first)).set("public_key", b64(alex.publicKey))), 200);
+            const std::string first = waiting(alex, id, serial);
+            UPDRAFT_COMPARE(call("/admin/pending", Json().set("envelope", *Json::parse(first))), 200);
             return *fleet::CommandEnvelope::parse(first);
         };
         const auto env = push("cmd-two", 1);
-        const auto second = fleet::CommandSigner::signPayload(env.payload, sam.secretKey);
-        UPDRAFT_COMPARE(call("/admin/pending/cmd-two/cosign", Json().set("key", second->key).set("public_key", b64(sam.publicKey)).set("signature", b64(second->signature))), 200);
+        const auto cosign = [&](const Operator &by, const std::string &payload) {
+            const auto s = fleet::CommandSigner::signPayload(payload, by.pair.secretKey);
+            return call("/admin/pending/cmd-two/cosign", Json().set("key", s->key).set("signature", base::Crypto::toBase64(s->signature)));
+        };
+        // junk never takes the second person's place
+        for (const Operator *by : {&alex, &kim, &stranger}) UPDRAFT_COMPARE(cosign(*by, env.payload), 400);
+        UPDRAFT_COMPARE(cosign(sam, env.payload + " "), 400);
+        UPDRAFT_COMPARE(cosign(sam, env.payload), 200);
+        UPDRAFT_COMPARE(cosign(sam, env.payload), 400);
+        for (const Operator *by : {&kim, &stranger}) UPDRAFT_COMPARE(call("/admin/pending", Json().set("envelope", *Json::parse(waiting(*by, "cmd-bad", 9)))), 400);
         push("cmd-no", 2);
         UPDRAFT_COMPARE(call("/admin/pending/cmd-no/decline", Json().set("x", 1)), 200);
         UPDRAFT_COMPARE(call("/admin/pending/cmd-no/decline", Json().set("x", 1)), 404);
@@ -294,7 +331,7 @@ public:
         UPDRAFT_COMPARE(countOf(page->entries, "command-waiting"), 2);
         UPDRAFT_COMPARE(countOf(page->entries, "command-cosigned"), 1);
         UPDRAFT_COMPARE(countOf(page->entries, "command-declined"), 1);
-        const std::string a16 = fleet::KeyFingerprint::of(alex.publicKey).substr(0, 16), s16 = fleet::KeyFingerprint::of(sam.publicKey).substr(0, 16);
+        const std::string a16 = alex.fingerprint().substr(0, 16), s16 = sam.fingerprint().substr(0, 16);
         for (const auto &e : page->entries)
             if (e.event == "command-cosigned") REQUIRE_MESSAGE(Text::contains(e.details(), "keys " + a16 + " and " + s16), e.details().c_str());
         REQUIRE(!Text::contains(answer.body, "SCRIPT-BODY"));
@@ -313,10 +350,10 @@ public:
         const auto call = [&](const std::string &method, const std::string &path, const std::string &body = {}, const std::string &token = "ADMIN-TOKEN") {
             return test::Fetch::run(method, base + path, token, body).status;
         };
-        const auto keys = base::Crypto::generateKeyPair();
+        const Operator me("", {});
         const auto c = Store::command("cmd-1", 1, CommandAction::RunScript, base::Time::now());
-        UPDRAFT_COMPARE(call("POST", "/admin/commands", fleet::CommandSigner::sign(c, keys.secretKey)), 200);
-        UPDRAFT_COMPARE(call("POST", "/admin/commands", fleet::CommandSigner::sign(c, keys.secretKey)), 400);
+        UPDRAFT_COMPARE(call("POST", "/admin/commands", Operators::sign(c, me)), 200);
+        UPDRAFT_COMPARE(call("POST", "/admin/commands", Operators::sign(c, me)), 400);
         UPDRAFT_COMPARE(call("PUT", "/admin/rules", R"({"rules":[{"id":"r1","title":"t","fact":"os.version","op":"present"}]})"), 200);
         UPDRAFT_COMPARE(call("PUT", "/admin/rules", R"({"rules":[{"id":"r1"}]})"), 400);
         const std::string chunk = R"({"reports":[{"type":"command_output","machine":"00112233aabbccdd","command":"cmd-1","seq":1,"stream":"out","data":"PRINTED-TEXT"}]})";
@@ -514,7 +551,6 @@ public:
         REQUIRE_MESSAGE(HousekeepingOptions::set("webhook-secret-file", file, &read, &err), err.c_str());
         UPDRAFT_COMPARE(read.auditExport.webhookSecret, kSecret);
         REQUIRE(!HousekeepingOptions::set("webhook-secret-file", dir.filePath("none"), &read, &err));
-        REQUIRE(!HousekeepingOptions::set("publisher-key", "not a key", &read, &err));
     }
 
     void syslogGetsTheSameEntry()

@@ -31,10 +31,20 @@ public:
     std::string person(const std::string &id, std::vector<std::string> may, const std::string &label = {}) { return add(id, Account::Kind::Person, std::move(may), label); }
     std::string service(const std::string &id, std::vector<std::string> may, const std::string &label = {}) { return add(id, Account::Kind::Service, std::move(may), label); }
 
-    // One more certificate for an account, with a key of its own.
-    std::string certify(const std::string &id, std::chrono::hours days = 90 * kDay)
+    // The same for a key that is there already.
+    void enter(const std::string &id, Account::Kind kind, std::vector<std::string> may, const std::string &label, const KeyPair &pair)
     {
-        const KeyPair pair = base::Crypto::generateKeyPair();
+        Account a;
+        a.id = id;
+        a.label = label;
+        a.kind = kind;
+        a.may = std::move(may);
+        file.accounts.push_back(std::move(a));
+        certify(id, 90 * kDay, pair);
+    }
+    // One more certificate for an account, with a key of its own.
+    std::string certify(const std::string &id, std::chrono::hours days = 90 * kDay, const KeyPair &pair = base::Crypto::generateKeyPair())
+    {
         account(id).certificates.push_back(certificate(account(id), pair, {start, start + days}).forTrustFile());
         return pair.secretKey;
     }
@@ -76,13 +86,9 @@ public:
 private:
     std::string add(const std::string &id, Account::Kind kind, std::vector<std::string> may, const std::string &label)
     {
-        Account a;
-        a.id = id;
-        a.label = label;
-        a.kind = kind;
-        a.may = std::move(may);
-        file.accounts.push_back(std::move(a));
-        return certify(id);
+        const KeyPair pair = base::Crypto::generateKeyPair();
+        enter(id, kind, std::move(may), label, pair);
+        return pair.secretKey;
     }
 };
 

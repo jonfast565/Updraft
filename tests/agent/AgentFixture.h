@@ -12,12 +12,13 @@
 #include "updraft/agent/ServiceUnit.h"
 #include "updraft/github/ReleaseSource.h"
 #include "updraft/ipc/ServerCheck.h"
-#include "updraft/model/SignedDocument.h"
+#include "updraft/model/Signatures.h"
 #include "updraft/package/Delta.h"
 #include "updraft/package/Package.h"
 #include "updraft/uds/Compiler.h"
 #include "updraft/uds/StateJournalSink.h"
 
+#include "Operators.h"
 #include "Test.h"
 #include "Files.h"
 #include "JsonOps.h"
@@ -49,7 +50,9 @@ struct Published {
 class Fixture {
 public:
     test::FakeGitHub gh;
-    ::updraft::base::Crypto::KeyPair keys = ::updraft::base::Crypto::generateKeyPair();
+    ::updraft::test::Operator publisher = ::updraft::test::Operator::everything("Pat");   // signs whatever a test does not give another key for
+    ::updraft::base::Crypto::KeyPair &keys = publisher.pair;
+    ::updraft::test::TestFleet fleet = makeFleet(publisher);
     ::updraft::test::TempDir dir;
     std::string root, state;
     std::unordered_map<std::string, std::int64_t> pkgAssetId;   // version -> release asset id of the package
@@ -62,8 +65,25 @@ public:
         if (!gh.start() || !dir.isValid()) return false;
         root = ::updraft::test::FileInfo(dir.path()).canonicalFilePath();
         state = root + "/state";
+        publishTrust();
         return true;
     }
+    static ::updraft::test::TestFleet makeFleet(const ::updraft::test::Operator &p)
+    {
+        auto f = ::updraft::test::Operators::fleet({&p});
+        for (const char *right : {Right::kRelease, Right::kPolicy}) f.account(p.id()).may.push_back(right);
+        return f;
+    }
+    // Puts the trust file where the machines look, as `fleet` says now.
+    void publishTrust()
+    {
+        gh.setFile("acme", "policy", "trust.json", fleet.json());
+        gh.setFile("acme", "policy", "trust.json.sig", fleet.sig());
+        if (staticRoot.empty()) return;
+        writeFile(staticRoot + "/trust.json", fleet.json());
+        writeFile(staticRoot + "/trust.json.sig", fleet.sig());
+    }
+    std::string sign(updraft::fleet::Command c) const { return ::updraft::test::Operators::sign(std::move(c), publisher); }
 
     static std::string host() { return ::updraft::base::Platform::currentPlatformId(); }
 
@@ -135,10 +155,10 @@ SectionEnd
         manifests[version] = manifest;
         pkgAssetId[version] = gh.addAsset("acme", "app", tag, p.asset, p.pkg);
         gh.addAsset("acme", "app", tag, "manifest.json", manifest);
-        gh.addAsset("acme", "app", tag, "manifest.json.sig", std::string(SignedDocument::sign(std::string_view(manifest), std::string_view(signWith.empty() ? keys.secretKey : signWith))));
+        gh.addAsset("acme", "app", tag, "manifest.json.sig", std::string(Signatures::file(DocumentKind::Release, std::string_view(manifest), std::string_view(signWith.empty() ? keys.secretKey : signWith))));
         mirror(tag, p.asset, p.pkg);
         mirror(tag, "manifest.json", manifest);
-        mirror(tag, "manifest.json.sig", std::string(SignedDocument::sign(std::string_view(manifest), std::string_view(signWith.empty() ? keys.secretKey : signWith))));
+        mirror(tag, "manifest.json.sig", std::string(Signatures::file(DocumentKind::Release, std::string_view(manifest), std::string_view(signWith.empty() ? keys.secretKey : signWith))));
     }
 
     // Like publish(), plus a delta from `fromVersion`. `uploaded` are the bytes served for the asset (differs from the
@@ -155,11 +175,11 @@ SectionEnd
         pkgAssetId[version] = gh.addAsset("acme", "app", tag, p.asset, p.pkg);
         deltaAssetId[version] = gh.addAsset("acme", "app", tag, deltaAsset, uploaded.empty() ? delta : uploaded);
         gh.addAsset("acme", "app", tag, "manifest.json", manifest);
-        gh.addAsset("acme", "app", tag, "manifest.json.sig", std::string(SignedDocument::sign(std::string_view(manifest), std::string_view(keys.secretKey))));
+        gh.addAsset("acme", "app", tag, "manifest.json.sig", std::string(Signatures::file(DocumentKind::Release, std::string_view(manifest), std::string_view(keys.secretKey))));
         mirror(tag, p.asset, p.pkg);
         mirror(tag, deltaAsset, uploaded.empty() ? delta : uploaded);
         mirror(tag, "manifest.json", manifest);
-        mirror(tag, "manifest.json.sig", std::string(SignedDocument::sign(std::string_view(manifest), std::string_view(keys.secretKey))));
+        mirror(tag, "manifest.json.sig", std::string(Signatures::file(DocumentKind::Release, std::string_view(manifest), std::string_view(keys.secretKey))));
         return true;
     }
 
@@ -171,10 +191,11 @@ SectionEnd
                               + (forceAfterHours < 0 ? std::string() : ::updraft::base::Text::qtArg(std::string(",\"force_after_hours\":%1"), std::to_string(forceAfterHours))) + channelExtra;
         const std::string policy = ::updraft::test::TextOps::args(::updraft::base::Text::qtArg(::updraft::test::TextOps::args(::updraft::base::Text::qtArg(std::string(R"({"serial":%1,%6"products":{"acme-app":{"channels":{"stable":{"version":"%2","rollout_pct":%5%3}},"recalled":[%4]%7}}})"), std::to_string(serial)), {stable, extra, rec}), std::to_string(rolloutPct)), {(policyFormat ? ::updraft::base::Text::qtArg(std::string("\"format\":%1,"), std::to_string(policyFormat)) : std::string()) + topExtra, productExtra.empty() ? std::string() : "," + productExtra});
         gh.setFile("acme", "policy", "channels.json", policy);
-        gh.setFile("acme", "policy", "channels.json.sig", std::string(SignedDocument::sign(std::string_view(policy), std::string_view(signWith.empty() ? keys.secretKey : signWith))));
+        gh.setFile("acme", "policy", "channels.json.sig", std::string(Signatures::file(DocumentKind::Policy, std::string_view(policy), std::string_view(signWith.empty() ? keys.secretKey : signWith))));
+        publishTrust();
         if (!staticRoot.empty()) {
             writeFile(staticRoot + "/channels.json", policy);
-            writeFile(staticRoot + "/channels.json.sig", std::string(SignedDocument::sign(std::string_view(policy), std::string_view(signWith.empty() ? keys.secretKey : signWith))));
+            writeFile(staticRoot + "/channels.json.sig", std::string(Signatures::file(DocumentKind::Policy, std::string_view(policy), std::string_view(signWith.empty() ? keys.secretKey : signWith))));
         }
     }
 
@@ -184,7 +205,7 @@ SectionEnd
         c.stateDir = state;
         c.scope = Scope::User;
         c.policyRepo = RepoRef::parse("acme/policy");
-        c.publicKey = ::updraft::test::TextOps::toBase64(keys.publicKey);
+        c.rootCertificate = fleet.root.front().der();
         c.machineId = "machine-1";
         c.platform = host();
         c.github.apiBase = gh.baseUrl().toString();

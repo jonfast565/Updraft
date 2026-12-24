@@ -68,10 +68,10 @@ add_library(updraft_testsupport STATIC support/TestHttpServer.cpp support/TestHt
             ${PROJECT_SOURCE_DIR}/libs/httpserver/src/Socket.cpp)
 # The test server uses httpserver's portable socket calls, which the library keeps private.
 target_include_directories(updraft_testsupport PRIVATE ${PROJECT_SOURCE_DIR}/libs/httpserver/src)
-target_link_libraries(updraft_testsupport PUBLIC updraft_doctest Updraft::base Updraft::io Updraft::io_curl Updraft::httpserver Updraft::transfer)
+target_link_libraries(updraft_testsupport PUBLIC updraft_doctest Updraft::base Updraft::io Updraft::io_curl Updraft::httpserver Updraft::transfer Updraft::certs)
 
 updraft_add_test(tst_fleet_server_bin SOURCES fleet_server/tst_fleet_server_bin.cpp LIBS)
-updraft_add_test(tst_command_output SOURCES fleet_server/tst_command_output.cpp LIBS updraft_fleetserver)
+updraft_add_test(tst_command_output SOURCES fleet_server/tst_command_output.cpp LIBS updraft_fleetserver Updraft::certs)
 updraft_add_test(tst_update_folder SOURCES fleet_server/tst_update_folder.cpp lite/LiteFixture.h LIBS updraft_fleetserver updraft_testsupport Updraft::lite Updraft::model Updraft::gopher_server)
 updraft_add_test(tst_server_config SOURCES fleet_server/tst_server_config.cpp LIBS updraft_fleetserver)
 foreach(suite IN ITEMS tst_retention tst_audit tst_fleet_care)
@@ -157,8 +157,8 @@ find_program(UPDRAFT_OPENSSL_TOOL openssl)
 updraft_add_test(tst_certs SOURCES certs/tst_certs.cpp support/TestFleet.h LIBS Updraft::certs)
 target_compile_definitions(tst_certs PRIVATE OPENSSL_EXE="${UPDRAFT_OPENSSL_TOOL}")
 updraft_add_test(tst_install_schedule_dst OWN_MAIN SOURCES model/tst_install_schedule_dst.cpp LIBS Updraft::model)
-updraft_add_test(tst_fleetlib SOURCES fleet/tst_fleetlib.cpp LIBS Updraft::fleet)
-updraft_add_test(tst_command_keys SOURCES fleet/tst_command_keys.cpp LIBS Updraft::fleet)
+updraft_add_test(tst_fleetlib SOURCES fleet/tst_fleetlib.cpp LIBS Updraft::fleet Updraft::certs)
+updraft_add_test(tst_signers SOURCES fleet/tst_signers.cpp support/TestFleet.h support/Operators.h LIBS Updraft::fleet Updraft::certs)
 updraft_add_test(tst_scripts SOURCES fleet/tst_scripts.cpp LIBS Updraft::fleet)
 target_compile_definitions(tst_scripts PRIVATE CONSOLE_DOC_PATH="${PROJECT_SOURCE_DIR}/docs/fleet-console.md")
 updraft_add_test(tst_rulelang SOURCES fleet/tst_rulelang.cpp LIBS Updraft::fleet)
@@ -359,7 +359,7 @@ updraft_add_test(tst_fuzz SOURCES fuzz/tst_fuzz.cpp LIBS Updraft::agent Updraft:
           OpenSSL::SSL OpenSSL::Crypto Updraft::accounts Updraft::bundle Updraft::osv)
 target_compile_definitions(tst_fuzz PRIVATE UDS_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/uds")
 updraft_add_test(tst_fuzz_keys SOURCES fuzz/tst_fuzz_keys.cpp LIBS Updraft::rotation Updraft::model Updraft::publish updraft_testsupport)
-updraft_add_test(tst_fuzz_cosign SOURCES fuzz/tst_fuzz_cosign.cpp LIBS Updraft::agent Updraft::fleet)
+updraft_add_test(tst_fuzz_cosign SOURCES fuzz/tst_fuzz_cosign.cpp LIBS Updraft::fleet Updraft::certs)
 updraft_add_test(tst_installer SOURCES installer/tst_installer.cpp LIBS Updraft::uds_lang Updraft::uds_runtime)
 target_compile_definitions(tst_installer PRIVATE INSTALLER_TEMPLATE="${PROJECT_SOURCE_DIR}/installer/updraft.uds.in"
                                                INSTALLER_DIR="${PROJECT_SOURCE_DIR}/installer"

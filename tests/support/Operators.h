@@ -1,8 +1,7 @@
 #pragma once
-// Throwaway operator keys and the command_keys / require_cosign lists made from them, for the suites that sign commands.
-#include "updraft/base/Crypto.h"
+// People of a throwaway fleet, and the trust file they are in, for the suites that sign commands.
+#include "TestFleet.h"
 #include "updraft/base/Json.h"
-#include "updraft/base/Time.h"
 #include "updraft/fleet/CommandSigner.h"
 
 #include <chrono>
@@ -14,57 +13,61 @@ namespace updraft::test {
 struct Operator {
     base::Crypto::KeyPair pair = base::Crypto::generateKeyPair();
     std::string label;
-    std::vector<std::string> actions;
+    std::vector<std::string> actions;   // "run-script", without "command:"
 
     Operator(std::string l, std::vector<std::string> a) : label(std::move(l)), actions(std::move(a)) {}
-    std::string fingerprint() const { return fleet::KeyFingerprint::of(pair.publicKey); }
-    std::string publicBase64() const { return base::Crypto::toBase64(pair.publicKey); }
-    base::Json entry() const
+    std::string fingerprint() const { return KeyFingerprint::of(pair.publicKey); }
+    std::string id() const { return "p-" + fingerprint().substr(0, 12); }
+    std::vector<std::string> rights() const
     {
-        base::Json list = base::Json::Array{};
-        for (const std::string &a : actions) list.push(a);
-        base::Json o;
-        o.set("key", publicBase64()).set("actions", std::move(list));
-        if (!label.empty()) o.set("label", label);
+        std::vector<std::string> out;
+        for (const std::string &a : actions) out.push_back("command:" + a);
+        return out;
+    }
+    // Every command a person may sign, and publishing.
+    static Operator everything(const std::string &label = {})
+    {
+        Operator o(label, {});
+        for (const auto &e : fleet::Rights::table()) if (e.person) o.actions.push_back(fleet::CommandCodec::actionName(e.action));
         return o;
     }
 };
 
 class Operators {
 public:
-    static base::Json config(const std::vector<const Operator *> &people, const std::vector<std::string> &cosign = {})
+    static TestFleet fleet(const std::vector<const Operator *> &people, const std::vector<std::string> &cosign = {}, base::TimePoint now = base::Time::now())
     {
-        base::Json keys = base::Json::Array{}, both = base::Json::Array{};
-        for (const Operator *p : people) keys.push(p->entry());
-        for (const std::string &a : cosign) both.push(a);
-        base::Json o;
-        return o.set("command_keys", std::move(keys)).set("require_cosign", std::move(both));
+        TestFleet f(now);
+        for (const Operator *p : people) f.enter(p->id(), Account::Kind::Person, p->rights(), p->label, p->pair);
+        f.file.cosign = cosign;
+        return f;
     }
-    static fleet::CommandKeys keys(const std::vector<const Operator *> &people, const std::vector<std::string> &cosign = {})
+    static Trust trust(const std::vector<const Operator *> &people, const std::vector<std::string> &cosign = {}, base::TimePoint now = base::Time::now()) { return fleet(people, cosign, now).trust(); }
+
+    static std::string sign(fleet::Command c, const Operator &by)
     {
-        return fleet::CommandKeys::read(config(people, cosign), nullptr).value_or(fleet::CommandKeys{});
+        c.account = by.id();
+        return fleet::CommandSigner::sign(c, by.pair.secretKey);
     }
-    // The envelope with these signatures, each by `by` over the payload, in this order.
+    // The envelope with these signatures, each by `by` over the payload, in this order. The command is the first one's unless it says so.
     static std::string envelope(fleet::Command c, const std::vector<const Operator *> &by)
     {
         c.cosign = true;
+        if (c.account.empty()) c.account = by.front()->id();
         return envelopeOf(fleet::CommandCodec::encode(c), by);
     }
     static std::string envelopeOf(const std::string &payload, const std::vector<const Operator *> &by)
     {
         fleet::CommandEnvelope e;
-        e.cosigned = true;
         e.payload = payload;
         for (const Operator *o : by) e.signatures.push_back(*fleet::CommandSigner::signPayload(payload, o->pair.secretKey));
         return e.dump();
     }
-    // An envelope rewritten to the one-signature form with the signature at `i`: what stripping amounts to.
+    // With the signature at `i` alone: what stripping amounts to.
     static std::string stripped(const std::string &envelope, std::size_t i = 0)
     {
         auto e = *fleet::CommandEnvelope::parse(envelope);
-        const std::string sig = e.signatures[i].signature;
-        e.cosigned = false;
-        e.signatures = {{{}, sig}};
+        e.signatures = {e.signatures[i]};
         return e.dump();
     }
     static fleet::Command script(std::int64_t serial, const std::string &machine, const std::string &body = "echo hi\n", const std::string &interpreter = "sh")

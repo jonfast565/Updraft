@@ -497,7 +497,7 @@ public:
                 std::string why;
                 REQUIRE(ExceptionStore(*s.db).save({"disk", m, "x", "2026-12-24", "alice", "2026-12-21T12:00:00Z"}, &why));
                 REQUIRE(s.db->execute("INSERT INTO machine_keys(machine, received, card) VALUES (?,?,?)", {m, "2026-12-21T12:00:00Z", "{}"}));
-                s.report(Json().set("type", "trusted_keys").set("machine", m).set("sequence", 0).set("publisher", Json::Array{std::string(64, 'a')}).set("commands", Json::Array{}), 0);
+                s.report(Json().set("type", "trust").set("machine", m).set("root", std::string(64, 'a')).set("serial", 0), 0);
                 REQUIRE(s.db->execute("INSERT INTO machine_about(machine, tags, note, changed, changed_by) VALUES (?,?,?,?,?)", {m, "lab", "note", "2026-12-21T12:00:00Z", "alice"}));
             }
             const auto counted = [&] { return FleetSummary(*s.db).build({}, s.now)["products"][0]["machines"].asInt(); };
@@ -592,14 +592,14 @@ public:
     {
         Api api;
         const std::string id = "abcdef0123456789";
-        const auto key = base::Crypto::generateKeyPair();
+        const test::Operator me("", {});
         const auto push = [&](fleet::CommandAction action, std::int64_t serial) {
             fleet::CommandTarget t;
             t.machines = {id};
             const auto built = action == fleet::CommandAction::RunScript ? fleet::CommandBuilder::buildScript({"bash", "true"}, t, base::Time::now(), serial)
                                                                          : fleet::CommandBuilder::build(action, {}, {}, t, false, base::Time::now(), serial);
             REQUIRE_MESSAGE(built.command, built.error);
-            const auto a = api.call("POST", "/admin/commands", fleet::CommandSigner::sign(*built.command, key.secretKey));
+            const auto a = api.call("POST", "/admin/commands", test::Operators::sign(*built.command, me));
             REQUIRE_MESSAGE(a.status == 200, a.body);
             return *built.command;
         };

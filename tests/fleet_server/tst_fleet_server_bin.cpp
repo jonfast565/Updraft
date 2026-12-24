@@ -130,7 +130,7 @@ public:
     {
         const std::vector<std::vector<std::string>> bad = {{"--port", "70000"}, {"--port", "x"}, {"--nope"}, {"--port"}, {"stray"},
                                         {"--port", "1", "--port", "2"}, {"--desk-port", "x"}, {"--gopher-port", "0"}, {"--updates", "/", "--updates-port", "x"}, {"--updates", "/", "--updates-bind", "::1"}, {"--desk-url", "wss://x"}, {"--tls", "c.pem"},
-                                        {"--keep-output-days", "x"}, {"--keep-audit-days", "-1"}, {"--keep-reports-days", "29"}, {"--keep-commands-days", "7"}, {"--max-output-mib", "1.5"}, {"--publisher-key", "x"},
+                                        {"--keep-output-days", "x"}, {"--keep-audit-days", "-1"}, {"--keep-reports-days", "29"}, {"--keep-commands-days", "7"}, {"--max-output-mib", "1.5"},
                                         {"--webhook-secret-file", "/nowhere/secret"}, {"--webhook-secret", "on-the-command-line"}};
         for (const std::vector<std::string> &args : bad) {
             ::updraft::test::Process p;

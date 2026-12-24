@@ -194,7 +194,7 @@ std::string AccountCertificate::fingerprint() const { return KeyFingerprint::of(
 
 bool Account::validId(std::string_view id)
 {
-    if (id.empty() || id.size() > 64 || !(isLower(id[0]) || isDigit(id[0]))) return false;
+    if (id.empty() || id.size() > kMaxId || !(isLower(id[0]) || isDigit(id[0]))) return false;
     return std::all_of(id.begin(), id.end(), [](char c) { return isLower(c) || isDigit(c) || c == '-' || c == '_' || c == '.'; });
 }
 

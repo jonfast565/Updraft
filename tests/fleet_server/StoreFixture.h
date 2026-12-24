@@ -14,6 +14,7 @@
 #include "updraft/db_postgres/PostgresDriver.h"
 #endif
 
+#include "Operators.h"
 #include "Test.h"
 
 #include <chrono>
@@ -28,6 +29,7 @@ struct Store {
     static inline const std::string kMachine = "00112233aabbccdd", kOther = "ffeeddccbbaa9988";
     base::TimePoint now = *base::Time::parseIso("2026-12-21T12:00:00Z");
 
+    FleetTrust trust;   // a server that was given no root
     std::unique_ptr<db::Database> db;
     std::unique_ptr<MachineStore> machines;
     std::unique_ptr<CommandQueue> queue;
@@ -46,20 +48,20 @@ struct Store {
         return out;
     }
 
-    explicit Store(const std::string &url, RetentionPolicy policy = {}, std::vector<std::string> keys = {})
+    explicit Store(const std::string &url, RetentionPolicy policy = {}, FleetTrust *known = nullptr)
     {
         std::string err;
         db = db::Database::open(url, &err);
         REQUIRE_MESSAGE(db, err.c_str());
         if (db->engine() == db::Engine::Postgres)
             for (const char *t : {"commands", "command_results", "command_output", "install_logs", "machine_telemetry", "telemetry_history", "rules", "reports", "machine_state",
-                                  "server_audit", "removed_data", "machine_keys", "machine_about", "machine_wake", "rule_exceptions", "compliance_days", "forgotten_machines"})
+                                  "server_audit", "removed_data", "machine_keys", "machine_about", "machine_wake", "machine_trust", "rule_exceptions", "compliance_days", "forgotten_machines"})
                 REQUIRE(db->execute(std::string("DROP TABLE IF EXISTS ") + t));
         Retention::prepareStorage(*db);
         machines = std::make_unique<MachineStore>(*db);
         queue = std::make_unique<CommandQueue>(*db);
         reports = std::make_unique<ReportStore>(*db, *machines, *queue);
-        audit = std::make_unique<AuditLog>(*db, std::move(keys));
+        audit = std::make_unique<AuditLog>(*db, known ? *known : trust);
         REQUIRE(reports->createTables(&err));
         REQUIRE(machines->createTables(&err));
         REQUIRE(queue->createTables(&err));
@@ -93,7 +95,7 @@ struct Store {
     void push(const fleet::Command &c, base::TimePoint sent) const
     {
         std::string id;
-        const std::string why = queue->enqueue(fleet::CommandSigner::sign(c, base::Crypto::generateKeyPair().secretKey), sent, &id);
+        const std::string why = queue->enqueue(Operators::sign(c, Operator("", {})), sent, &id);
         REQUIRE_MESSAGE(why.empty(), why.c_str());
     }
     void script(const std::string &id, std::int64_t serial, int days) const { push(command(id, serial, fleet::CommandAction::RunScript, daysAgo(days)), daysAgo(days)); }

@@ -1,4 +1,5 @@
 #include "updraft/fleet/CommandBuilder.h"
+#include "updraft/model/TrustFile.h"
 
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Text.h"
@@ -188,6 +189,13 @@ BuiltCommand CommandBuilder::buildMacro(const Macro &macro, std::string_view ope
     return finish(std::move(c), target, now, lastSerial, validForMinutes);
 }
 
+// As it will travel. Whose command it is, is known only once somebody signs it: until then the longest name stands in, so it fits whoever does.
+std::string CommandBuilder::wireOf(Command c)
+{
+    if (c.account.empty()) c.account = std::string(Account::kMaxId, 'x');
+    return CommandCodec::encode(c);
+}
+
 // Targets, id, serial and times, then a round trip through the codec so a command it would refuse is never signed.
 BuiltCommand CommandBuilder::finish(Command c, const CommandTarget &target, base::TimePoint now, std::int64_t lastSerial, int validForMinutes)
 {
@@ -199,12 +207,13 @@ BuiltCommand CommandBuilder::finish(Command c, const CommandTarget &target, base
         c.machines = target.machines;
         c.hostGroups = target.groups;
     }
+    c.account.clear();
     c.id = "cmd-" + base::Crypto::toHex(base::Crypto::randomBytes(8));
     const auto nowSecs = time_point_cast<seconds>(now);
     c.serial = std::max<std::int64_t>(lastSerial + 1, nowSecs.time_since_epoch().count());
     c.issued = nowSecs - seconds(30);   // a little in the past: agents refuse commands dated in the future
     c.expires = nowSecs + minutes(validForMinutes);
-    const std::string wire = CommandCodec::encode(c);
+    const std::string wire = wireOf(c);
     if (wire.size() > CommandCodec::limitFor(c.action) && c.action == CommandAction::RunScript)
         return refuse("The script, its arguments and the machines named are too much for one command (64 KiB once written as JSON). Shorten the script, or pick host groups instead of naming machines.");
     if (wire.size() > CommandCodec::limitFor(c.action)) return refuse("That is too many machines to name one by one. Pick host groups, or everyone.");
@@ -243,7 +252,7 @@ BuiltCommand CommandBuilder::cosigned(BuiltCommand built)
     if (!built.command) return built;
     built.command->cosign = true;
     std::string why;
-    return CommandCodec::decode(CommandCodec::encode(*built.command), &why) ? built : refuse(why);
+    return CommandCodec::decode(wireOf(*built.command), &why) ? built : refuse(why);
 }
 
 std::int64_t CommandBuilder::highestSerial(const base::Json &commands, std::int64_t ceiling)

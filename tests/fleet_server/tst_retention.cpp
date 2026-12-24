@@ -360,7 +360,7 @@ public:
             Store s("sqlite://" + path);
             s.now = base::Time::now();
             const auto c = Store::command("gone", 1, CommandAction::RunScript, s.daysAgo(90));
-            envelope = fleet::CommandSigner::sign(c, base::Crypto::generateKeyPair().secretKey);
+            envelope = test::Operators::sign(c, test::Operator("", {}));
             s.push(c, s.daysAgo(90));
             s.result("gone", "applied", "started", false, 90);
             s.push(Store::command("gone-install", 2, CommandAction::Install, s.daysAgo(90)), s.daysAgo(90));

@@ -35,7 +35,7 @@ struct UPDRAFT_MODEL_EXPORT AccountCertificate {
 // One signer of a fleet: a person, or a service such as a fleet server. Rights and scope belong to it, not to its certificates.
 struct UPDRAFT_MODEL_EXPORT Account {
     enum class Kind { Service, Person };
-    static constexpr std::size_t kMaxCertificates = 2, kMaxRights = 64, kMaxMachines = 5000;
+    static constexpr std::size_t kMaxId = 64, kMaxCertificates = 2, kMaxRights = 64, kMaxMachines = 5000;
 
     std::string id, label;
     Kind kind = Kind::Person;

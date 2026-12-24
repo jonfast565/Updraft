@@ -1,6 +1,5 @@
 // Deterministic mutation fuzzing of what stands between a stranger and a machine: the envelope of a command two people
-// sign, the owner's key list, and what the second person is shown.
-#include "updraft/agent/AgentConfig.h"
+// sign, the trust file, and what the second person is shown.
 #include "updraft/base/Text.h"
 #include "updraft/fleet/CommandReview.h"
 
@@ -30,16 +29,15 @@ public:
     {
         test::Random rng(0xC051);
         const Operator alex("Alex", {"run-script"}), sam("Sam", {"run-script"});
-        const auto keys = Operators::keys({&alex, &sam}, {"run-script"});
+        const auto keys = Operators::trust({&alex, &sam}, {"run-script"});
         fleet::Command c = Operators::script(5, kMe);
         const std::string good = Operators::envelope(c, {&alex, &sam}), payload = fleet::CommandEnvelope::parse(good)->payload;
-        const fleet::CommandContext ctx{kMe, {}, base::Time::now(), 0, 0};
+        const fleet::CommandContext ctx{kMe, {}, base::Time::now(), {}, {}};
         REQUIRE(fleet::CommandVerifier::verify(good, keys, ctx).command);
         int refused = 0;
         for (int i = 0; i < kTextIters; ++i) {
             const std::string m = mutate(rng, good);
             const auto v = fleet::CommandVerifier::verify(m, keys, ctx);
-            REQUIRE(!fleet::CommandVerifier::verify(m, alex.publicBase64(), ctx).command);   // a machine with one key: never
             if (!v.command) { ++refused; REQUIRE(!v.error.empty()); continue; }
             UPDRAFT_COMPARE(fleet::CommandCodec::encode(*v.command), payload);
             UPDRAFT_COMPARE(v.signedBy.signers.size(), std::size_t(2));
@@ -53,60 +51,68 @@ public:
         test::Random rng(0x2B0B);
         const Operator alex("Alex", {"run-script"}), sam("Sam", {"run-script"}), lee("", {"run-script"}), kim("Kim", {"install"}), stranger("", {"run-script"});
         const std::vector<const Operator *> people{&alex, &sam, &lee, &kim, &stranger};
-        const auto keys = Operators::keys({&alex, &sam, &lee, &kim});
+        const auto keys = Operators::trust({&alex, &sam, &lee, &kim});
         fleet::Command c = Operators::script(5, kMe);
         c.cosign = true;
-        const std::string payload = fleet::CommandCodec::encode(c), other = fleet::CommandCodec::encode(Operators::script(6, kMe));
-        const fleet::CommandContext ctx{kMe, {}, base::Time::now(), 0, 0};
+        c.account = alex.id();
+        const std::string payload = fleet::CommandCodec::encode(c), other = payload + " ";
+        const fleet::CommandContext ctx{kMe, {}, base::Time::now(), {}, {}};
         int accepted = 0;
         for (int i = 0; i < 4000; ++i) {
             fleet::CommandEnvelope e;
-            e.cosigned = true;
             e.payload = payload;
             std::set<const Operator *> good;
+            std::set<std::string> named;
             for (int n = 1 + int(rng.bounded(4u)); n > 0; --n) {
                 const Operator *by = people[rng.bounded(5u)], *as = rng.bounded(4u) == 0 ? people[rng.bounded(5u)] : by;
                 const bool wrongBytes = rng.bounded(5u) == 0;
+                if (!named.insert(as->fingerprint()).second) continue;   // an envelope names each key once
                 e.signatures.push_back({as->fingerprint(), fleet::CommandSigner::signPayload(wrongBytes ? other : payload, by->pair.secretKey)->signature});
                 if (by == as && !wrongBytes && by != &kim && by != &stranger) good.insert(by);
             }
             const auto v = fleet::CommandVerifier::verify(e.dump(), keys, ctx);
-            UPDRAFT_COMPARE(v.command.has_value(), good.size() >= 2);
+            UPDRAFT_COMPARE(v.command.has_value(), good.size() >= 2 && good.contains(&alex));   // it is in Alex's name
             if (v.command) { ++accepted; UPDRAFT_COMPARE(v.signedBy.signers.size(), good.size()); }
             else REQUIRE(!v.code.empty());
         }
         REQUIRE(accepted > 100);
     }
 
-    // A mangled config is refused with a reason, or its list still can do what it says; it never quietly loses the list.
-    void aMangledKeyListIsRefusedOrStillWorks()
+    // A mangled trust file is refused with a reason, or it still says only what a trust file may say.
+    void aMangledTrustFileIsRefusedOrStillWorks()
     {
         test::Random rng(0x4E15);
         const Operator alex("Alex from IT", {"run-script", "install"}), sam("Sam", {"run-script"}), kim("", {"check-now"});
-        const std::string seed = Operators::config({&alex, &sam, &kim}, {"run-script"})
-                                     .set("policy_repo", "acme/policy").set("public_key", "KEY").set("machine_id", "m").set("platform", "linux-x64").dump();
-        REQUIRE(agent::AgentConfig::fromJson(seed));
+        test::TestFleet f = Operators::fleet({&alex, &sam, &kim}, {"run-script"});
+        f.service("server", {"policy", "software"});
+        f.file.keptReleases = {std::string(64, 'a')};
+        f.file.revoked = {"gone"};
+        const std::string seed = f.json();
         int accepted = 0;
         for (int i = 0; i < kTextIters; ++i) {
             const std::string m = mutate(rng, seed);
             std::string why;
-            const auto c = agent::AgentConfig::fromJson(m, &why);
-            if (!c) { REQUIRE(!why.empty()); continue; }
+            const auto t = TrustFile::parse(m, &why);
+            if (!t) { REQUIRE(!why.empty()); continue; }
             ++accepted;
-            const Json j = *Json::parse(m);
-            UPDRAFT_COMPARE(c->commandKeys.empty(), !j.contains("command_keys"));
-            std::set<std::string> raw;
-            for (const auto &k : c->commandKeys.keys()) {
-                REQUIRE((k.label.empty() || fleet::SignerLabel::valid(k.label)));
-                REQUIRE((raw.insert(k.publicKey).second && !k.actions.empty()));
+            UPDRAFT_COMPARE(t->problem(), std::string());
+            std::set<std::string> ids, keys;
+            for (const Account &a : t->accounts) {
+                REQUIRE((ids.insert(a.id).second && Account::validId(a.id) && (a.label.empty() || SignerLabel::valid(a.label)) && a.certificates.size() <= 2));
+                for (const AccountCertificate &c : a.certificates) REQUIRE(keys.insert(c.key).second);
+                if (a.kind == Account::Kind::Service)
+                    for (const fleet::CommandAction x : {fleet::CommandAction::RunScript, fleet::CommandAction::Terminal, fleet::CommandAction::Desktop}) REQUIRE(!fleet::Rights::may(a, x));
             }
-            for (const auto a : c->commandKeys.cosigned()) {
-                int able = 0;
-                for (const auto &k : c->commandKeys.keys()) able += k.allows(a) ? 1 : 0;
-                REQUIRE(able >= 2);
-            }
+            UPDRAFT_COMPARE(TrustFile::parse(t->dump(), nullptr)->dump(), t->dump());
         }
         REQUIRE((accepted > 0 && accepted < kTextIters));
+        // and none of them counts without the root's signature
+        Trust trust = f.trust();
+        std::string why;
+        for (int i = 0; i < 300; ++i) {
+            const std::string m = mutate(rng, seed);
+            if (m != seed) REQUIRE(trust.take(m, f.sig(), &why) == Trust::Taken::Refused);
+        }
     }
 
     // What the second person sees is what the first signed, or it cannot be approved; nothing shown can mislead.
@@ -114,7 +120,7 @@ public:
     {
         test::Random rng(0x5EE1);
         const Operator alex("Alex", {"run-script"}), sam("Sam", {"run-script"});
-        const auto keys = Operators::keys({&alex, &sam}, {"run-script"});
+        const auto keys = Operators::trust({&alex, &sam}, {"run-script"});
         fleet::Command c = Operators::script(5, kMe, "echo \u202e\u200bhi\r\n");
         const std::string good = Operators::envelope(c, {&alex}), payload = fleet::CommandEnvelope::parse(good)->payload;
         int shown = 0;
@@ -122,7 +128,7 @@ public:
             // the payload itself is mangled too: what a dishonest first signer could sign
             const bool inside = i % 2 == 0;
             const std::string m = inside ? Operators::envelopeOf(mutate(rng, payload), {&alex}) : mutate(rng, good);
-            const auto r = fleet::CommandReview::open(m, keys, nullptr);
+            const auto r = fleet::CommandReview::open(m, keys, base::Time::now(), nullptr);
             if (!r) continue;
             ++shown;
             for (const auto &list : {r->facts(), r->texts()})
@@ -151,6 +157,6 @@ public:
 
 UPDRAFT_CASE(TstFuzzCosign, aMangledEnvelopeIsTheSameCommandOrNone)
 UPDRAFT_CASE(TstFuzzCosign, onlyTwoDifferentAllowedKeysEverCount)
-UPDRAFT_CASE(TstFuzzCosign, aMangledKeyListIsRefusedOrStillWorks)
+UPDRAFT_CASE(TstFuzzCosign, aMangledTrustFileIsRefusedOrStillWorks)
 UPDRAFT_CASE(TstFuzzCosign, aMangledWaitingCommandIsNeverApproved)
 UPDRAFT_CASE(TstFuzzCosign, labelsNeverHideAnything)
