@@ -10,8 +10,6 @@
 #include <QPlainTextEdit>
 #include <QPushButton>
 
-#include <functional>
-
 namespace updraft::fleet_ui {
 
 // The text of a script being written: line numbers, the current line, matching brackets, indenting, commenting out,
@@ -53,10 +51,7 @@ private:
     void updateGutter();
     void markLineAndBrackets();
     void newLine();
-    QString indentText() const { return m_tabs ? QStringLiteral("\t") : QString(m_width, u' '); }
-    void forSelectedLines(const std::function<void(QTextCursor &line)> &change);
     QString wordBefore() const;
-    static QChar partner(QChar c, int *direction);
 
     ScriptHighlighter *m_highlighter;
     Gutter *m_gutter;

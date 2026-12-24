@@ -27,7 +27,16 @@ void ScriptHighlighter::setInterpreter(const QString &interpreter)
     rehighlight();
 }
 
-QTextCharFormat ScriptHighlighter::formatFor(ScriptToken kind, const QPalette &palette)
+QTextCharFormat ScriptHighlighter::formatFor(ScriptToken kind, const QPalette &palette) { return formatFor(kind, ui_style::isDark(palette)); }
+
+void ScriptHighlighter::setDark(bool dark)
+{
+    if (m_dark == dark) return;
+    m_dark = dark;
+    rehighlight();
+}
+
+QTextCharFormat ScriptHighlighter::formatFor(ScriptToken kind, bool dark)
 {
     struct C { const char *light, *dark; bool bold, italic; };
     static const QMap<ScriptToken, C> table = {
@@ -39,7 +48,7 @@ QTextCharFormat ScriptHighlighter::formatFor(ScriptToken kind, const QPalette &p
     QTextCharFormat f;
     const auto it = table.constFind(kind);
     if (it == table.constEnd()) return f;
-    f.setForeground(QColor(QLatin1String(ui_style::isDark(palette) ? it->dark : it->light)));
+    f.setForeground(QColor(QLatin1String(dark ? it->dark : it->light)));
     if (it->bold) f.setFontWeight(QFont::DemiBold);
     f.setFontItalic(it->italic);
     return f;
@@ -55,10 +64,23 @@ void ScriptHighlighter::highlightBlock(const QString &line)
     auto data = std::make_unique<ScriptLineData>();
     if (const auto *before = static_cast<ScriptLineData *>(currentBlock().previous().userData())) data->after = before->after;
     data->spans = m_lexer->line(view(line), &data->after);
-    const QPalette palette = QApplication::palette();
-    for (const ScriptSpan &s : data->spans) setFormat(s.offset, s.length, formatFor(s.kind, palette));
+    const bool dark = m_dark.value_or(ui_style::isDark(QApplication::palette()));
+    colour(data->spans, dark);
     setCurrentBlockState(int(data->after.hash() & 0x7fffffffu));
     setCurrentBlockUserData(data.release());
+}
+
+// Drawing a line takes the square of its runs of colour: neighbours alike are one, and a line of a minified script is
+// plain from some point on.
+void ScriptHighlighter::colour(const std::vector<ScriptSpan> &spans, bool dark)
+{
+    int runs = 0;
+    for (std::size_t i = 0; i < spans.size() && runs < kMaxRuns; ++runs) {
+        const ScriptSpan &first = spans[i];
+        int end = first.offset + first.length;
+        for (++i; i < spans.size() && spans[i].kind == first.kind && spans[i].offset == end; ++i) end += spans[i].length;
+        setFormat(first.offset, end - first.offset, formatFor(first.kind, dark));
+    }
 }
 
 QList<QList<ScriptSpan>> ScriptHighlighter::classify(const QString &interpreter, const QString &text)

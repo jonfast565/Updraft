@@ -1,5 +1,5 @@
 #include "updraft/fleet_ui/ScriptEdit.h"
-#include "updraft/fleet/ScriptLanguages.h"
+#include "updraft/fleet_ui/ScriptEditing.h"
 #include "updraft/ui_style/Theme.h"
 
 #include <QAbstractItemView>
@@ -7,7 +7,6 @@
 #include <QHBoxLayout>
 #include <QKeyEvent>
 #include <QPainter>
-#include <QRegularExpression>
 #include <QScrollBar>
 #include <QStringListModel>
 #include <QTextBlock>
@@ -116,39 +115,7 @@ void ScriptEdit::paintGutter(QPaintEvent *e)
     }
 }
 
-QChar ScriptEdit::partner(QChar c, int *direction)
-{
-    static const QString open = QStringLiteral("([{"), close = QStringLiteral(")]}");
-    if (const qsizetype i = open.indexOf(c); i >= 0) { *direction = 1; return close[i]; }
-    if (const qsizetype i = close.indexOf(c); i >= 0) { *direction = -1; return open[i]; }
-    return {};
-}
-
-// Brackets in strings and comments match nothing. The whole script is at most a few hundred kilobytes, read once.
-int ScriptEdit::matchingBracket(int position) const
-{
-    QTextBlock block = document()->findBlock(position);
-    int at = position - block.position(), direction = 0, depth = 0;
-    const auto isCode = [](const QTextBlock &b, int column) {
-        const auto *d = static_cast<ScriptLineData *>(b.userData());
-        const ScriptToken t = d ? d->at(column) : ScriptToken::Plain;
-        return t != ScriptToken::String && t != ScriptToken::Comment;
-    };
-    if (!block.isValid() || at >= block.length() - 1) return -1;
-    const QChar own = block.text().at(at), other = partner(own, &direction);
-    if (other.isNull() || !isCode(block, at)) return -1;
-    while (block.isValid()) {
-        const QString text = block.text();
-        for (; at >= 0 && at < text.size(); at += direction) {
-            if ((text[at] != own && text[at] != other) || !isCode(block, at)) continue;
-            depth += text[at] == own ? 1 : -1;
-            if (depth == 0) return block.position() + at;
-        }
-        block = direction > 0 ? block.next() : block.previous();
-        at = direction > 0 ? 0 : int(block.text().size()) - 1;
-    }
-    return -1;
-}
+int ScriptEdit::matchingBracket(int position) const { return ScriptEditing::matchingBracket(*document(), position); }
 
 void ScriptEdit::markLineAndBrackets()
 {
@@ -161,21 +128,17 @@ void ScriptEdit::markLineAndBrackets()
     line.cursor = textCursor();
     line.cursor.clearSelection();
     marks << line;
-    const int position = textCursor().position();
-    for (const int at : {position - 1, position}) {   // the bracket before the cursor, else the one after it
-        const int match = at < 0 ? -1 : matchingBracket(at);
-        if (match < 0) continue;
-        c.setAlphaF(0.45f);
-        for (const int p : {at, match}) {
-            QTextEdit::ExtraSelection m;
-            m.format.setBackground(c);
-            m.format.setFontWeight(QFont::Bold);
-            m.cursor = textCursor();
-            m.cursor.setPosition(p);
-            m.cursor.setPosition(p + 1, QTextCursor::KeepAnchor);
-            marks << m;
-        }
-        break;
+    const auto [at, match] = ScriptEditing::bracketsAt(*document(), textCursor().position());
+    c.setAlphaF(0.45f);
+    for (const int p : {at, match}) {
+        if (p < 0) break;
+        QTextEdit::ExtraSelection m;
+        m.format.setBackground(c);
+        m.format.setFontWeight(QFont::Bold);
+        m.cursor = textCursor();
+        m.cursor.setPosition(p);
+        m.cursor.setPosition(p + 1, QTextCursor::KeepAnchor);
+        marks << m;
     }
     setExtraSelections(marks);
     m_gutter->update();
@@ -203,68 +166,16 @@ void ScriptEdit::resetZoom()
 
 // ---- changing lines -------------------------------------------------------------------------------------------------
 
-void ScriptEdit::forSelectedLines(const std::function<void(QTextCursor &)> &change)
-{
-    QTextCursor sel = textCursor();
-    const QTextBlock first = document()->findBlock(sel.selectionStart());
-    QTextBlock last = document()->findBlock(sel.selectionEnd());
-    if (last != first && sel.selectionEnd() == last.position()) last = last.previous();   // nothing of that line is selected
-    sel.beginEditBlock();
-    for (QTextBlock b = first; b.isValid(); b = b.next()) {
-        QTextCursor c(b);
-        change(c);
-        if (b == last) break;
-    }
-    sel.endEditBlock();
-}
+void ScriptEdit::indentSelection() { ScriptEditing::indent(textCursor(), {m_width, m_tabs}); }
 
-void ScriptEdit::indentSelection()
-{
-    forSelectedLines([this](QTextCursor &c) { if (!c.block().text().isEmpty()) c.insertText(indentText()); });
-}
+void ScriptEdit::unindentSelection() { ScriptEditing::unindent(textCursor(), {m_width, m_tabs}); }
 
-void ScriptEdit::unindentSelection()
-{
-    forSelectedLines([this](QTextCursor &c) {
-        const QString text = c.block().text();
-        int n = 0;
-        if (text.startsWith(u'\t')) n = 1;
-        else while (n < m_width && n < text.size() && text[n] == u' ') ++n;
-        c.movePosition(QTextCursor::Right, QTextCursor::KeepAnchor, n);
-        c.removeSelectedText();
-    });
-}
+void ScriptEdit::toggleComment() { ScriptEditing::toggleComment(textCursor(), interpreter()); }
 
-void ScriptEdit::toggleComment()
-{
-    const auto *language = fleet::ScriptLanguages::find(interpreter().toStdString());
-    if (!language) return;
-    const QString mark = QString::fromStdString(language->lineComment);
-    bool all = true, any = false;
-    const auto starts = [&mark](const QString &t) { return t.trimmed().startsWith(mark, Qt::CaseInsensitive); };
-    forSelectedLines([&](QTextCursor &c) { const QString t = c.block().text(); if (!t.trimmed().isEmpty()) { any = true; all = all && starts(t); } });
-    if (!any) return;
-    forSelectedLines([&](QTextCursor &c) {
-        const QString text = c.block().text();
-        if (text.trimmed().isEmpty()) return;
-        qsizetype at = 0;
-        while (text[at].isSpace()) ++at;
-        c.movePosition(QTextCursor::Right, QTextCursor::MoveAnchor, int(at));
-        if (!all) { c.insertText(mark + u' '); return; }
-        const bool space = text.mid(at + mark.size(), 1) == QLatin1String(" ");
-        c.movePosition(QTextCursor::Right, QTextCursor::KeepAnchor, int(mark.size()) + (space ? 1 : 0));
-        c.removeSelectedText();
-    });
-}
-
-// A new line starts as far in as the one it follows.
 void ScriptEdit::newLine()
 {
     QTextCursor c = textCursor();
-    const QString before = c.block().text().left(c.positionInBlock());
-    qsizetype n = 0;
-    while (n < before.size() && (before[n] == u' ' || before[n] == u'\t')) ++n;
-    c.insertText(QLatin1String("\n") + before.left(n));
+    ScriptEditing::newLine(c);
     setTextCursor(c);
     ensureCursorVisible();
 }
@@ -287,8 +198,8 @@ void ScriptEdit::keyPressEvent(QKeyEvent *e)
     if (e->key() == Qt::Key_Space && (e->modifiers() & (Qt::ControlModifier | Qt::MetaModifier))) { complete(); return; }
     if (e->key() == Qt::Key_Backtab) { unindentSelection(); return; }
     if (e->key() == Qt::Key_Tab && !(e->modifiers() & (Qt::ControlModifier | Qt::AltModifier))) {
-        if (textCursor().hasSelection()) indentSelection();
-        else textCursor().insertText(m_tabs ? QStringLiteral("\t") : QString(m_width - textCursor().positionInBlock() % m_width, u' '));
+        QTextCursor c = textCursor();
+        ScriptEditing::tab(c, {m_width, m_tabs});
         return;
     }
     // also with Shift, which would put in a line separator that no interpreter takes for a new line
@@ -299,26 +210,12 @@ void ScriptEdit::keyPressEvent(QKeyEvent *e)
 
 // ---- completion -----------------------------------------------------------------------------------------------------
 
-QString ScriptEdit::wordBefore() const
-{
-    const QString before = textCursor().block().text().left(textCursor().positionInBlock());
-    qsizetype at = before.size();
-    while (at > 0 && (before[at - 1].isLetterOrNumber() || before[at - 1] == u'_')) --at;
-    return before.mid(at);
-}
+QString ScriptEdit::wordBefore() const { return ScriptEditing::wordBefore(textCursor()); }
 
 void ScriptEdit::complete()
 {
     const QString prefix = wordBefore();
-    const auto *lexer = fleet::ScriptLexer::forInterpreter(interpreter().toStdString());
-    QSet<QString> words;
-    if (lexer) for (const auto *list : {&lexer->keywords(), &lexer->builtins()}) for (const std::string &w : *list) words.insert(QString::fromStdString(w));
-    static const QRegularExpression name(QStringLiteral("[A-Za-z_][A-Za-z0-9_]{2,}"));
-    for (auto it = name.globalMatch(toPlainText()); it.hasNext();) words.insert(it.next().captured());
-    words.remove(prefix);
-    QStringList sorted;
-    for (const QString &w : words) if (w.startsWith(prefix, Qt::CaseInsensitive)) sorted << w;
-    sorted.sort(Qt::CaseInsensitive);
+    const QStringList sorted = ScriptEditing::completions(*document(), interpreter(), prefix);
     if (sorted.isEmpty()) { m_completer->popup()->hide(); return; }
     static_cast<QStringListModel *>(m_completer->model())->setStringList(sorted);
     m_completer->setCompletionPrefix(prefix);
@@ -332,41 +229,15 @@ void ScriptEdit::complete()
 
 bool ScriptEdit::findText(const QString &what, bool backwards, bool matchCase, bool fromHere)
 {
-    if (what.isEmpty()) return false;
-    QTextDocument::FindFlags flags;
-    if (backwards) flags |= QTextDocument::FindBackward;
-    if (matchCase) flags |= QTextDocument::FindCaseSensitively;
-    QTextCursor from = textCursor();
-    if (fromHere) from.setPosition(from.selectionStart());   // while typing, the place found so far still counts
-    QTextCursor hit = document()->find(what, from, flags);
-    if (hit.isNull()) {
-        QTextCursor edge(document());
-        if (backwards) edge.movePosition(QTextCursor::End);
-        hit = document()->find(what, edge, flags);
-    }
+    const QTextCursor hit = ScriptEditing::find(*document(), textCursor(), what, backwards, matchCase, fromHere);
     if (hit.isNull()) return false;
     setTextCursor(hit);
     return true;
 }
 
-int ScriptEdit::count(const QString &what, bool matchCase) const
-{
-    int n = 0;
-    const auto flags = matchCase ? QTextDocument::FindCaseSensitively : QTextDocument::FindFlags();
-    for (QTextCursor c = document()->find(what, 0, flags); !what.isEmpty() && !c.isNull(); c = document()->find(what, c, flags)) ++n;
-    return n;
-}
+int ScriptEdit::count(const QString &what, bool matchCase) const { return ScriptEditing::count(*document(), what, matchCase); }
 
-int ScriptEdit::replaceAll(const QString &what, const QString &with, bool matchCase)
-{
-    int n = 0;
-    const auto flags = matchCase ? QTextDocument::FindCaseSensitively : QTextDocument::FindFlags();
-    QTextCursor edit = textCursor();
-    edit.beginEditBlock();   // one step to undo
-    for (QTextCursor c = document()->find(what, 0, flags); !what.isEmpty() && !c.isNull(); c = document()->find(what, c, flags)) { c.insertText(with); ++n; }
-    edit.endEditBlock();
-    return n;
-}
+int ScriptEdit::replaceAll(const QString &what, const QString &with, bool matchCase) { return ScriptEditing::replaceAll(textCursor(), what, with, matchCase); }
 
 ScriptFindBar::ScriptFindBar(ScriptEdit *edit, QWidget *parent)
     : QFrame(parent), m_edit(edit), m_find(new QLineEdit), m_replace(new QLineEdit), m_case(new QCheckBox(QStringLiteral("Match case"))),

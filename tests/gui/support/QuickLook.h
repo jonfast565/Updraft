@@ -1,10 +1,12 @@
 #pragma once
 // How a Qt Quick window looks and whether everyone can use it: pictures in light and dark, a name on every control,
 // contrast, and finding an item by its objectName as it is on screen.
+#include "updraft/quick_style/Engine.h"
 #include "updraft/quick_style/Theme.h"
 #include "Snap.h"
 
 #include <QAccessible>
+#include <QQmlComponent>
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QTest>
@@ -55,6 +57,25 @@ public:
         QStringList out;
         collect(QAccessible::queryAccessibleInterface(w), out);
         return out.join(QStringLiteral(", "));
+    }
+
+    // A window with one of our QML types in it, for a part that has no window of its own yet.
+    static std::unique_ptr<QQuickWindow> stage(const char *module, const char *type, QSize size, const QVariantMap &properties = {})
+    {
+        auto w = std::make_unique<QQuickWindow>();
+        QQmlComponent c(&quick_style::Engine::shared());
+        c.loadFromModule(module, type);
+        auto *made = qobject_cast<QQuickItem *>(c.createWithInitialProperties(properties));
+        REQUIRE_MESSAGE(made, qPrintable(c.errorString()));
+        made->setParent(w->contentItem());
+        made->setParentItem(w->contentItem());
+        made->setSize(size);
+        w->resize(size);
+        w->show();
+        w->requestActivate();
+        made->forceActiveFocus();
+        UPDRAFT_TRY(w->isActive(), 5000);
+        return w;
     }
 
 private:
