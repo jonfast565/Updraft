@@ -63,7 +63,7 @@ void DeskController::onOffer(client::DeskClient *from, const Json &offer)
     if (from == m_from && m_offer && offer["id"].asString() != id()) {   // the agent dropped it
         if (m_consent) {
             ++m_turn;
-            m_consent->close();
+            m_consent->deny();
         }
         if (running()) return endAll();   // its end clears the rest
         reset();
@@ -91,7 +91,7 @@ void DeskController::begin(client::DeskClient *from, const Json &offer)
 void DeskController::onLost(client::DeskClient *from)
 {
     if (from != m_from) return;
-    if (m_consent) m_consent->close();
+    if (m_consent) m_consent->deny();
     endAll();   // without the agent nobody keeps the limits or the history
 }
 
@@ -123,17 +123,16 @@ void DeskController::ask()
         a.seconds = int((m.durationMs() + 999) / 1000);
     }
     m_consent = new DeskConsent(a, m_opt.answerSeconds);
-    m_consent->setAttribute(Qt::WA_DeleteOnClose);
-    connect(m_consent, &QDialog::finished, this, [this, turn = m_turn, dialog = m_consent.data()](int result) {
+    connect(m_consent, &DeskConsent::finished, this, [this, turn = m_turn, dialog = m_consent.data()](bool allowed) {
+        dialog->deleteLater();
         if (turn != m_turn) return;
         const bool late = dialog->unanswered();
         m_consent = nullptr;
-        if (result == QDialog::Accepted) allow();
+        if (allowed) allow();
         else refuse(late ? "no-answer" : "denied");
     });
     m_consent->show();
-    m_consent->raise();
-    m_consent->activateWindow();
+    m_consent->window()->requestActivate();
 }
 
 void DeskController::refuse(const std::string &why)

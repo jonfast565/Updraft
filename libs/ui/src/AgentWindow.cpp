@@ -1,5 +1,6 @@
 #include "updraft/ui/AgentWindow.h"
 
+#include "updraft/quick_style/Engine.h"
 #include "updraft/ui/DockPolicy.h"
 #include "updraft/ui_style/Icons.h"
 
@@ -7,7 +8,7 @@ namespace updraft::ui {
 
 AgentWindow::AgentWindow(QtAgentClient *agent, notify::Notifier *notifier, QObject *parent)
     : QObject(parent), m_agent(agent), m_desk(agent, notifier),
-      m_window(m_engine.window("Updraft.Agent", "AgentMain", {{QStringLiteral("desk"), QVariant::fromValue(&m_desk)}}))
+      m_window(quick_style::Engine::shared().window("Updraft.Agent", "AgentMain", {{QStringLiteral("desk"), QVariant::fromValue(&m_desk)}}))
 {
     m_window->setIcon(ui_style::brandIcon());
     connect(m_window.get(), SIGNAL(quitAsked()), this, SIGNAL(quitRequested()));   // declared in the QML

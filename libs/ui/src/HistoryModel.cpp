@@ -103,7 +103,7 @@ void HistoryModel::refresh()
         m_entries = std::move(next);
         endResetModel();
     }
-    if (!chosen()) m_current = m_entries.isEmpty() ? QString() : m_entries.first().key;
+    if (!m_picked || !chosen()) m_current = m_entries.isEmpty() ? QString() : m_entries.first().key;
     emit refreshed();
 }
 
@@ -118,6 +118,7 @@ void HistoryModel::select(const QString &key)
 {
     if (key == m_current) return;
     m_current = key;
+    m_picked = !m_entries.isEmpty() && key != m_entries.first().key;
     emit refreshed();
 }
 

@@ -1,7 +1,7 @@
 #pragma once
 #include "updraft/ui/Export.h"
 
-class QWidget;
+class QWindow;
 
 namespace updraft::ui {
 
@@ -9,8 +9,8 @@ namespace updraft::ui {
 // full-screen apps. Elsewhere the window flags already do it (a Wayland compositor decides for itself).
 class UPDRAFT_UI_EXPORT StayOnTop {
 public:
-    static void everywhere(QWidget *w);
-    static bool isEverywhere(QWidget *w);   // tests: what the window is set to; true where there is nothing to set
+    static void everywhere(QWindow *w);
+    static bool isEverywhere(QWindow *w);   // tests: what the window is set to; true where there is nothing to set
 };
 
 } // namespace updraft::ui

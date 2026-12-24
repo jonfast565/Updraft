@@ -74,7 +74,7 @@ UpdatesModel::Row UpdatesModel::row(const ProductView &p) const
 {
     const ProductView::Status s = p.status();
     const QString next = p.available();
-    Row r{productKey(p.name()), p.name(), s.text, next.isEmpty() ? p.installed() : next, group(p), s.tone, -1, true};
+    Row r{productKey(p.name()), p.name(), s.text, next.isEmpty() ? p.installed() : next, group(p), s.tone, -1, true, p.asks()};
     const QJsonObject work = workOn(p.name()), now = m_agent->progress();
     if (work.isEmpty()) return r;
     const QString phase = work.value(u"phase").toString();
@@ -91,7 +91,7 @@ UpdatesModel::Row UpdatesModel::row(const ProductView &p) const
 UpdatesModel::Row UpdatesModel::row(const QJsonObject &work)
 {
     return {WorkWords::key(work), WorkWords::describe(work), WorkWords::stateText(work), {}, Group::Working,
-            WorkWords::held(work) ? Tone::Warning : Tone::Accent, -1, false};
+            WorkWords::held(work) ? Tone::Warning : Tone::Accent, -1, false, false};
 }
 
 // An install stands in its product's row; everything else that is being done has one of its own.
@@ -107,7 +107,7 @@ QList<UpdatesModel::Row> UpdatesModel::rows() const
         const QJsonObject w = v.toObject();
         if (w.value(u"kind").toString() != u"install" || !products.contains(w.value(u"product").toString())) all << row(w);
     }
-    std::stable_sort(all.begin(), all.end(), [](const Row &a, const Row &b) { return a.group < b.group; });
+    std::stable_sort(all.begin(), all.end(), [](const Row &a, const Row &b) { return std::pair(a.group, !a.asks) < std::pair(b.group, !b.asks); });
     return all;
 }
 

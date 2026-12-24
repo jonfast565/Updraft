@@ -1,5 +1,4 @@
 #pragma once
-#include "updraft/quick_style/Engine.h"
 #include "updraft/ui/AgentDesk.h"
 #include "updraft/ui/Export.h"
 
@@ -26,7 +25,6 @@ signals:
 private:
     QtAgentClient *m_agent;
     AgentDesk m_desk;                   // before the window, which reads it
-    quick_style::Engine m_engine;
     std::unique_ptr<QQuickWindow> m_window;
 };
 

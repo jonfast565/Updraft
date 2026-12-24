@@ -46,7 +46,7 @@ updraft_add_test(tst_uds_extend_qt QT QT_APP SOURCES parity/uds/tst_uds_extend_q
 updraft_add_test(tst_uds_sysrules_qt QT QT_APP SOURCES parity/uds/tst_uds_sysrules_qt.cpp LIBS Updraft::uds_runtime Qt6::Core)
 updraft_add_test(tst_uds_registry_qt QT QT_APP SOURCES parity/uds/tst_uds_registry_qt.cpp LIBS Updraft::uds_runtime Qt6::Core)
 if(TARGET Qt6::Widgets)
-  updraft_add_qt_test(tst_ui SOURCES gui/ui/tst_ui.cpp LIBS Updraft::ui Updraft::agent Updraft::package Updraft::uds_lang updraft_testsupport Qt6::Widgets)
+  updraft_add_qt_test(tst_ui SOURCES gui/ui/tst_ui.cpp LIBS Updraft::ui Updraft::agent Updraft::package Updraft::uds_lang updraft_testsupport Qt6::Quick Qt6::Widgets)
   updraft_add_qt_test(tst_agent_looks SOURCES gui/ui/tst_agent_looks.cpp LIBS Updraft::ui Updraft::ipc Qt6::Widgets Qt6::Quick)
   target_compile_definitions(tst_ui PRIVATE UPDRAFTCTL_EXE="$<TARGET_FILE:updraftctl>")
   add_dependencies(tst_ui updraftctl)
@@ -68,9 +68,9 @@ if(TARGET Qt6::Widgets)
   updraft_add_qt_test(tst_fleet_care_ui SOURCES gui/fleet_ui/tst_fleet_care_ui.cpp LIBS Updraft::fleet_ui updraft_fleetserver Qt6::Widgets)
   updraft_add_qt_test(tst_cosign_ui SOURCES gui/fleet_ui/tst_cosign_ui.cpp LIBS Updraft::fleet_ui updraft_fleetserver Qt6::Widgets)
   updraft_add_qt_test(tst_terminal_ui SOURCES gui/terminal/tst_terminal_ui.cpp LIBS Updraft::fleet_ui Updraft::ui Updraft::agent Updraft::terminal Updraft::desk_net Updraft::desk_relay updraft_fleetserver updraft_testsupport)
-  updraft_add_qt_test(tst_restart_ui SOURCES gui/ui/tst_restart_ui.cpp LIBS Updraft::ui Updraft::agent Updraft::io_curl Updraft::io_qt updraft_testsupport Qt6::Widgets)
+  updraft_add_qt_test(tst_restart_ui SOURCES gui/ui/tst_restart_ui.cpp LIBS Updraft::ui Updraft::agent Updraft::io_curl Updraft::io_qt updraft_testsupport Qt6::Quick Qt6::Widgets)
   updraft_add_qt_test(tst_desk_ui SOURCES gui/desk/tst_desk_ui.cpp LIBS Updraft::fleet_ui Updraft::ui Updraft::agent Updraft::desk updraft_fleetserver updraft_testsupport
-                      Updraft::io_curl Updraft::io_qt Qt6::Widgets)
+                      Updraft::io_curl Updraft::io_qt Qt6::Quick Qt6::Widgets)
   # the banner with two (made-up) screens
   if(NOT WIN32)   # Qt splits the platform's options at colons, so it cannot take a Windows path
   add_test(NAME tst_desk_ui_two_screens COMMAND tst_desk_ui --test-case=*aBannerOnEveryScreen*)

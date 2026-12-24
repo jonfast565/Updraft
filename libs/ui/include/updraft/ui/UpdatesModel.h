@@ -26,6 +26,7 @@ public:
         ui_style::Tone tone = ui_style::Tone::Neutral;
         double progress = -1;     // 0..1 while it is being installed
         bool product = true;
+        bool asks = false;        // it waits for the person: first in its group
         bool operator==(const Row &) const = default;
     };
     explicit UpdatesModel(QtAgentClient *agent, QObject *parent = nullptr);

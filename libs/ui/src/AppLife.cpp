@@ -1,6 +1,7 @@
 #include "updraft/ui/AppLife.h"
 
-#include <QApplication>
+#include <QGuiApplication>
+#include <QWindow>
 
 #include <algorithm>
 
@@ -14,8 +15,8 @@ AppLife::AppLife(Facts facts, int everyMs, QObject *parent) : QObject(parent), m
 
 bool AppLife::windowOpen()
 {
-    const auto all = QApplication::topLevelWidgets();
-    return std::any_of(all.begin(), all.end(), [](const QWidget *w) { return w->isVisible() && (w->windowType() == Qt::Window || w->windowType() == Qt::Dialog); });
+    const auto all = QGuiApplication::topLevelWindows();
+    return std::any_of(all.begin(), all.end(), [](const QWindow *w) { return w->isVisible() && (w->type() == Qt::Window || w->type() == Qt::Dialog); });
 }
 
 void AppLife::check()

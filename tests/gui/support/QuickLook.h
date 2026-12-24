@@ -26,7 +26,9 @@ public:
     {
         QQuickItem *i = item(w, name);
         if (!i || !i->isEnabled()) return false;
-        QTest::mouseClick(w, Qt::LeftButton, {}, i->mapToScene(QPointF(i->width() / 2, i->height() / 2)).toPoint());
+        const QPoint middle = i->mapToScene(QPointF(i->width() / 2, i->height() / 2)).toPoint();
+        if (!QRect({}, w->size()).contains(middle)) return false;   // cut off
+        QTest::mouseClick(w, Qt::LeftButton, {}, middle);
         settle();
         return true;
     }

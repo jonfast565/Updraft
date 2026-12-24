@@ -6,7 +6,7 @@ else()
   set(_stay_on_top src/StayOnTop.cpp)
 endif()
 updraft_add_library(ui
-  SOURCES include/updraft/ui/TrayController.h src/TrayController.cpp include/updraft/ui/DockPolicy.h src/DockPolicy.cpp
+  SOURCES include/updraft/ui/Notice.h src/Notice.cpp include/updraft/ui/TrayController.h src/TrayController.cpp include/updraft/ui/DockPolicy.h src/DockPolicy.cpp
           include/updraft/ui/QtAgentClient.h src/QtAgentClient.cpp include/updraft/ui/SingleInstance.h src/SingleInstance.cpp
           include/updraft/ui/ProductView.h src/ProductView.cpp include/updraft/ui/WorkWords.h src/WorkWords.cpp
           include/updraft/ui/Moments.h src/Moments.cpp include/updraft/ui/Setup.h src/Setup.cpp

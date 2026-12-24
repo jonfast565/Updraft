@@ -4,6 +4,7 @@
 // UPDRAFT_SCREENSHOTS=<dir> saves the windows in light and dark mode.
 #include "../support/GuiTestNetwork.h"
 #include "../support/Snap.h"
+#include "../support/QuickLook.h"
 
 #include "FleetServer.h"
 #include "updraft/agent/AgentService.h"
@@ -34,6 +35,7 @@
 using namespace updraft;
 using desk::TestDesktop;
 using fleet_ui::DesktopWindow;
+using updraft::test::QuickLook;
 using fleet_ui::DeskView;
 
 namespace {
@@ -163,7 +165,8 @@ public:
     void consent(bool allow)
     {
         UPDRAFT_TRY(tray->consent() != nullptr, 10000);
-        (allow ? tray->consent()->allowButton() : tray->consent()->denyButton())->click();
+        test::Wait::wait(50);
+        REQUIRE(QuickLook::click(tray->consent()->window(), allow ? "allow" : "deny"));
     }
     std::string history() const
     {
@@ -226,24 +229,25 @@ public:
         r.ask(true);
         UPDRAFT_TRY(r.tray->consent() != nullptr, 10000);
         ui::DeskConsent *c = r.tray->consent();
-        UPDRAFT_COMPARE(c->question()->text(), QString("Let someone see and control this screen?"));
-        REQUIRE_MESSAGE(c->details()->text().startsWith("Asked by someone using this fleet's signing key, who gives the name “Alex from IT”. The name is not verified."), qPrintable(c->details()->text()));
-        REQUIRE((c->denyButton()->isDefault() && !c->allowButton()->isDefault() && !c->allowButton()->autoDefault()));
-        everythingIsNamed(c);
+        UPDRAFT_COMPARE(c->question(), QString("Let someone see and control this screen?"));
+        REQUIRE_MESSAGE(c->details().startsWith("Asked by someone using this fleet's signing key, who gives the name “Alex from IT”. The name is not verified."), qPrintable(c->details()));
+        test::Wait::wait(50);
+        REQUIRE(QuickLook::item(c->window(), "deny")->hasActiveFocus());
+        UPDRAFT_COMPARE(QuickLook::unnamed(c->window()), QString());
         REQUIRE(!r.screen.capturing());                       // nothing before the person said yes
-        snapBoth(c, "desk-1-consent");
-        c->allowButton()->click();
+        QuickLook::snapBoth(c->window(), "desk-1-consent");
+        REQUIRE(QuickLook::click(c->window(), "allow"));
         UPDRAFT_TRY(r.tray->banner() != nullptr && r.tray->banner()->isVisible(), 2000);
         UPDRAFT_TRY(r.window->live() && r.window->view()->hasPicture(), 10000);
-        UPDRAFT_TRY(r.tray->banner()->text()->text() == "“Alex from IT” (name not verified) sees and controls this screen", 5000);
+        UPDRAFT_TRY(r.tray->banner()->text() == "“Alex from IT” (name not verified) sees and controls this screen", 5000);
 
-        UPDRAFT_COMPARE(r.window->codeLabel()->text(), r.tray->banner()->code()->text());
+        UPDRAFT_COMPARE(r.window->codeLabel()->text(), r.tray->banner()->code());
         REQUIRE(r.window->codeLabel()->text().startsWith("Code "));
         UPDRAFT_COMPARE(r.window->displayBox()->count(), 2);
-        everythingIsNamed(r.tray->banner());
-        r.tray->banner()->hide();                               // whatever hides it, it comes back
+        UPDRAFT_COMPARE(QuickLook::unnamed(r.tray->banner()->window()), QString());
+        r.tray->banner()->window()->hide();                               // whatever hides it, it comes back
         UPDRAFT_TRY(r.tray->banner()->isVisible(), 3000);
-        test::snap(r.tray->banner(), "desk-2-banner", false);
+        QuickLook::snapBoth(r.tray->banner()->window(), "desk-2-banner");
 
         DeskView *v = r.window->view();
         QTest::mouseMove(v, v->rect().center());
@@ -267,7 +271,7 @@ public:
 
         QTest::keyPress(v, Qt::Key_Shift);
         UPDRAFT_TRY(!r.screen.holdsNothing(), 3000);
-        r.tray->banner()->endButton()->click();                 // the person has the last word
+        REQUIRE(QuickLook::click(r.tray->banner()->window(), "end"));                 // the person has the last word
         UPDRAFT_TRY(!r.window->live(), 5000);
         REQUIRE(r.screen.holdsNothing());
         REQUIRE(!r.screen.capturing());
@@ -337,18 +341,18 @@ public:
         r.window->macroText()->setPlainText(R"({"name":"Fill in the form","steps":[{"press":"shift"},{"wait":1500},{"release":"shift"},{"text":"hunter2"}]})");
         r.window->pushButton()->click();
         UPDRAFT_TRY(r.tray->consent() != nullptr, 10000);
-        UPDRAFT_COMPARE(r.tray->consent()->question()->text(), QString("Let the macro “Fill in the form” run on this computer?"));
-        snapBoth(r.tray->consent(), "desk-3-consent-macro");
+        UPDRAFT_COMPARE(r.tray->consent()->question(), QString("Let the macro “Fill in the form” run on this computer?"));
+        QuickLook::snapBoth(r.tray->consent()->window(), "desk-3-consent-macro");
         REQUIRE(r.screen.injected().empty());
         r.consent(true);
         UPDRAFT_TRY(!r.screen.injected().empty(), 5000);
         REQUIRE(r.tray->banner()->isVisible());
         test::Wait::wait(400);
         r.screen.useLocally();
-        UPDRAFT_TRY(r.tray->banner()->continueButton()->isVisible(), 3000);
+        UPDRAFT_TRY(r.tray->banner()->paused(), 3000);
         REQUIRE(r.screen.holdsNothing());
-        test::snap(r.tray->banner(), "desk-4-banner-paused", false);
-        r.tray->banner()->continueButton()->click();
+        QuickLook::snapBoth(r.tray->banner()->window(), "desk-4-banner-paused");
+        REQUIRE(QuickLook::click(r.tray->banner()->window(), "continue"));
         UPDRAFT_TRY(r.tray->banner() == nullptr, 10000);
         UPDRAFT_TRY(r.history().find("4 of 4 steps") != std::string::npos, 5000);
         const std::string h = r.history();
@@ -401,22 +405,25 @@ public:
     void aCheckedNameIsShownAsOne()
     {
         const ui::DeskConsent c({QStringLiteral("Typed Name"), QStringLiteral("Alex from IT"), true, true, 5, {}, 0, 0, true, false});
-        REQUIRE(c.details()->text().startsWith("Asked by Alex from IT. This computer checked their signature."));
-        REQUIRE(!c.details()->text().contains("Typed Name"));
+        REQUIRE(c.details().startsWith("Asked by Alex from IT. This computer checked their signature."));
+        REQUIRE(!c.details().contains("Typed Name"));
     }
 
     void noAnswerIsNo()
     {
         ui::DeskConsent c({QStringLiteral("A <b>name</b>"), {}, true, true, 5, {}, 0, 0, true, false}, 1);
         c.show();
-        UPDRAFT_COMPARE(c.question()->textFormat(), Qt::PlainText);
+        REQUIRE(QuickLook::text(c.window(), "details").contains("<b>name</b>"));   // as text
         UPDRAFT_TRY(!c.isVisible(), 5000);
         REQUIRE(c.unanswered());
-        UPDRAFT_COMPARE(c.result(), int(QDialog::Rejected));
+        REQUIRE(!c.allowed());
         ui::DeskConsent esc({QStringLiteral("A"), {}, true, false, 5, {}, 0, 0, true, false});
         esc.show();
-        QTest::keyClick(&esc, Qt::Key_Return);                  // Return means the default: no
-        UPDRAFT_COMPARE(esc.result(), int(QDialog::Rejected));
+        test::Wait::wait(100);
+        QuickLook::item(esc.window(), "allow")->forceActiveFocus();
+        QTest::keyClick(esc.window(), Qt::Key_Return);          // Return means no, wherever the keyboard is
+        REQUIRE(!esc.isVisible());
+        REQUIRE(!esc.allowed());
         REQUIRE(!esc.unanswered());
     }
 
@@ -431,7 +438,7 @@ public:
         r.consent(true);
         UPDRAFT_TRY(r.window->live() && r.window->view()->hasPicture(), 10000);
         REQUIRE((r.window->verifyBar()->isVisible() && !r.window->verified()));
-        const QString text = r.window->verifyText()->text(), code = r.tray->banner()->code()->text().mid(5);
+        const QString text = r.window->verifyText()->text(), code = r.tray->banner()->code().mid(5);
         std::string why;
         fleet::MachineKey key;
         REQUIRE(key.load(r.dir.filePath("state") + "/desk.key", &why));
@@ -470,12 +477,16 @@ public:
         Rig r(R"({"enabled":true,"ask":false})", true, false);
         r.ask(false);
         UPDRAFT_TRY(r.tray->consent() != nullptr, 10000);
-        REQUIRE(r.tray->consent()->details()->text().startsWith("Asked by a program running under your account"));
+        REQUIRE(r.tray->consent()->details().startsWith("Asked by a program running under your account"));
         {   // all of it can be read, whatever its length
-            const QLabel *d = r.tray->consent()->details();
-            REQUIRE_MESSAGE(d->height() >= d->heightForWidth(d->width()), d->height());
+            test::Wait::wait(50);
+            QQuickWindow *w = r.tray->consent()->window();
+            const QQuickItem *d = QuickLook::item(w, "details"), *deny = QuickLook::item(w, "deny");
+            REQUIRE((d->height() >= d->implicitHeight() && !d->property("truncated").toBool()));
+            REQUIRE(d->mapToScene({0, d->height()}).y() < deny->mapToScene({}).y());
+            REQUIRE(deny->mapToScene({0, deny->height()}).y() < w->height());
         }
-        snapBoth(r.tray->consent(), "desk-5-consent-own-account");
+        QuickLook::snapBoth(r.tray->consent()->window(), "desk-5-consent-own-account");
         REQUIRE(!r.screen.capturing());
         r.consent(false);
         UPDRAFT_TRY(r.window->problem()->text() == DesktopWindow::reasonText("denied"), 15000);
@@ -537,7 +548,7 @@ public:
             test::Wait::wait(700);
             REQUIRE(tray.banner() == nullptr);
             REQUIRE((d && !d->isOpen() && !d->capturing() && d->injected().empty()));
-            if (withCommand) REQUIRE(tray.consent()->details()->text().contains("cannot be verified"));
+            if (withCommand) REQUIRE(tray.consent()->details().contains("cannot be verified"));
             else REQUIRE(tray.consent() == nullptr);
         }
     }
@@ -573,12 +584,12 @@ public:
         for (qsizetype i = 0; i < screens.size(); ++i) {
             const ui::DeskBanner *one = b.all().at(i);
             REQUIRE(one->isVisible());
-            REQUIRE(screens[i]->geometry().contains(one->geometry().center()));
-            UPDRAFT_COMPARE(one->code()->text(), QString("Code 123 456"));
+            REQUIRE(screens[i]->geometry().contains(one->window()->geometry().center()));
+            UPDRAFT_COMPARE(one->code(), QString("Code 123 456"));
         }
         int ends = 0;
         QObject::connect(&b, &ui::DeskBanners::endRequested, [&] { ++ends; });
-        b.all().last()->endButton()->click();                   // any of them ends it
+        REQUIRE(QuickLook::click(b.all().last()->window(), "end"));                   // any of them ends it
         UPDRAFT_COMPARE(ends, 1);
         b.hide();
         test::Wait::wait(1200);

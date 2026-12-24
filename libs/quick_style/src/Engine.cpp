@@ -2,8 +2,10 @@
 
 #include "updraft/quick_style/Graphics.h"
 
+#include <QCoreApplication>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
+#include <QPointer>
 #include <QQmlAbstractUrlInterceptor>
 #include <QQmlComponent>
 #include <QQmlNetworkAccessManagerFactory>
@@ -42,6 +44,13 @@ Engine::Engine(QObject *parent) : QQmlEngine(parent), m_guard(new Guard)
     addImportPath(QStringLiteral(":/updraft/modules"));   // first, so before Qt's own
     addUrlInterceptor(m_guard.get());
     setNetworkAccessManagerFactory(m_guard.get());
+}
+
+Engine &Engine::shared()
+{
+    static QPointer<Engine> engine;
+    if (!engine) engine = new Engine(qApp);
+    return *engine;
 }
 
 Engine::~Engine()

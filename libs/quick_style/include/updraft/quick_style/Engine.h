@@ -18,6 +18,7 @@ public:
     ~Engine() override;
     // A window of a module, not yet shown. A fault in the QML is ours, so it ends the program with its message.
     std::unique_ptr<QQuickWindow> window(const char *module, const char *type, const QVariantMap &properties = {});
+    static Engine &shared();                     // one for all windows of the application, and gone with it
     static bool compiledIn(const QUrl &url);
 
 private:

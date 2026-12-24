@@ -12,7 +12,7 @@ namespace updraft::quick_style {
 // everything it held (its tray icon, its single-instance lock) was let go.
 class UPDRAFT_QUICK_STYLE_EXPORT Graphics {
 public:
-    Graphics(int argc, char **argv);
+    Graphics(int argc, char **argv, const QStringList &again = {});
     ~Graphics();
     Graphics(const Graphics &) = delete;
     Graphics &operator=(const Graphics &) = delete;

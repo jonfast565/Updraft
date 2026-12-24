@@ -24,7 +24,7 @@ using namespace updraft;
 
 int main(int argc, char **argv)
 {
-    const quick_style::Graphics graphics(argc, argv);   // before everything it would have to wait for
+    const quick_style::Graphics graphics(argc, argv, {"--show"});   // before everything it would have to wait for
     QApplication app(argc, argv);
     QApplication::setApplicationName("Updraft");
     QApplication::setWindowIcon(ui_style::brandIcon());   // dialogs and the window fallback (Linux, Windows taskbar)

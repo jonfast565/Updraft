@@ -73,6 +73,7 @@ private:
     QList<Entry> m_entries;
     Show m_show = Installs;
     QString m_current;
+    bool m_picked = false;                           // an older one was picked; else the newest is shown
 };
 
 } // namespace updraft::ui

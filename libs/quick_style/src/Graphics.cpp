@@ -12,9 +12,9 @@ bool failed = false;
 QString program;   // kept from while the application was there
 }
 
-Graphics::Graphics(int argc, char **argv)
+Graphics::Graphics(int argc, char **argv, const QStringList &again) : m_arguments(again)
 {
-    for (int i = 1; i < argc; ++i) m_arguments << QString::fromLocal8Bit(argv[i]);
+    for (int i = 1; i < argc; ++i) if (const QString a = QString::fromLocal8Bit(argv[i]); !again.contains(a)) m_arguments << a;
 }
 
 Graphics::~Graphics()
