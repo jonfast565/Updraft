@@ -33,12 +33,12 @@ namespace {
 std::string sha(const std::string &s) { return base::Crypto::sha256Hex(s); }
 
 // One raw GET; the whole answer (the server closes after it). The waits run the test loop, where the routes answer.
-std::string get(std::uint16_t port, const std::string &path, const std::string &method = "GET")
+std::string get(std::uint16_t port, const std::string &path, const std::string &method = "GET", const std::string &content = {})
 {
     test::TcpSocket s;
     s.connectToHost(std::string("127.0.0.1"), port);
     if (!s.waitForConnected(5000)) return {};
-    s.write(method + " " + path + " HTTP/1.1\r\nHost: x\r\n\r\n");
+    s.write(method + " " + path + " HTTP/1.1\r\nHost: x\r\n" + (content.empty() ? "" : "Content-Length: " + std::to_string(content.size()) + "\r\n") + "\r\n" + content);
     std::string answer;
     test::ElapsedTimer t;
     t.start();
@@ -231,7 +231,7 @@ public:
                                  "dhcp-hostsfile=/s/hosts\n", "enable-tftp\ntftp-root=/s/tftp\n", "dhcp-match=set:efi64,option:client-arch,7\n",
                                  "dhcp-match=set:efi64,option:client-arch,9\n", "dhcp-userclass=set:ipxe,iPXE\n",
                                  "dhcp-boot=tag:!ipxe,tag:!efi64,tag:!arm64,undionly.kpxe\n", "dhcp-boot=tag:!ipxe,tag:efi64,ipxe.efi\n",
-                                 "dhcp-boot=tag:ipxe,http://10.20.0.1:8069/boot.ipxe\n", "log-facility=-\n"})
+                                 "dhcp-boot=tag:ipxe,http://10.20.0.1:8069/pxe.ipxe\n", "log-facility=-\n"})
             REQUIRE_MESSAGE(conf.find(want) != std::string::npos, want);
         // with dnsmasq installed, it reads the file as valid (it is never started here)
         const std::string dnsmasq = base::Fs::existsAny("/opt/homebrew/sbin/dnsmasq") ? "/opt/homebrew/sbin/dnsmasq"
@@ -328,6 +328,7 @@ public:
         UPDRAFT_COMPARE(status(get(port, "/f/vmlinuz")), 404);   // nothing listed yet
         s.setPlan("cmd-7", base::Time::now() + std::chrono::hours(1), rig.two());
         REQUIRE(rig.verified());
+        REQUIRE(base::Text::contains(get(port, "/pxe.ipxe"), "/boot/${netX/mac:hexhyp}.ipxe ||\nexit 1\n"));   // or UEFI stops at its boot menu
         const std::string chain = get(port, "/boot.ipxe");
         REQUIRE(body(chain).find("chain http://10.0.2.2:") != std::string::npos);
         const std::string script = body(get(port, "/boot/52-54-00-00-00-01.ipxe"));
@@ -583,6 +584,83 @@ public:
         UPDRAFT_COMPARE(b.refusal(withAgent), std::string("agent-config"));
     }
 
+    // Proxmox VE: its installer asks at one fixed address and is known by its MAC; the machine network-boots once, and is
+    // done when its first start says so.
+    void proxmoxInstallsOnce()
+    {
+        Rig rig;
+        SERVES_HERE(rig);
+        base::Fs::writeFileAtomic(rig.downloads.filePath("pve.iso"), "iso bytes");
+        base::Fs::writeFileAtomic(rig.downloads.filePath("a.deb"), "deb bytes");
+        NetbootConfig c = lab();
+        c.agentConfig = *base::Json::parse(R"({"public_key":"PUB"})");
+        BootServer &s = rig.make(c);
+        REQUIRE(s.start().empty());
+        fleet::Netboot n = rig.two();
+        BootProfile &p = n.profiles[0];
+        p.kind = BootProfile::Kind::Proxmox;
+        p.iso = {"pve.iso", sha("iso bytes")};
+        p.agent = {"a.deb", sha("deb bytes")};
+        p.config = "fqdn = \"{{hostname}}.lab\"\nurl = \"{{first_boot_url}}\"\n";
+        s.setPlan("cmd-30", base::Time::now() + std::chrono::hours(1), n);
+        const std::string mine = R"({"network_interfaces":[{"link":"a","mac":"52:54:00:00:00:99"},{"link":"b","mac":"52:54:00:00:00:01"}]})";
+        REQUIRE(rig.verified());
+        const std::uint16_t port = s.port();
+        const std::string at = "http://10.0.2.2:0/c/" + rig.token(0);
+        const std::string script = body(get(port, "/boot/52-54-00-00-00-01.ipxe"));
+        REQUIRE_MESSAGE(base::Text::contains(script, "initrd=initrd.gz ramdisk_size=16777216 rw quiet splash=silent proxmox-start-auto-installer\n"), script);
+        REQUIRE_MESSAGE(base::Text::contains(script, "/f/initrd.gz\ninitrd http://10.0.2.2:0/f/pve.iso proxmox.iso\nboot\n"), script);
+        UPDRAFT_COMPARE(body(get(port, "/f/pve.iso")), std::string("iso bytes"));
+        for (const std::string &bad : {std::string("{"), std::string("[]"), std::string(R"({"network_interfaces":[{"mac":"52:54:00:00:00:02"},{"mac":7},3]})")})   // web02 is a Debian machine
+            UPDRAFT_COMPARE(status(get(port, "/proxmox", "POST", bad)), 404);
+        UPDRAFT_COMPARE(body(get(port, "/proxmox", "POST", mine)), "fqdn = \"web01.lab\"\nurl = \"" + at + "/first-boot\"\n");
+        const std::string first = body(get(port, "/c/" + rig.token(0) + "/first-boot"));
+        REQUIRE(first.starts_with("#!/bin/sh\nset -e\n"));
+        REQUIRE_MESSAGE(base::Text::contains(first, "updraftd proxmox-setup --bridge vmbr0 --storage \"$STORAGE\"\n"), first);
+        REQUIRE_MESSAGE(first.ends_with("curl -fsS -X POST http://10.0.2.2:0/done/" + rig.token(0) + "\n"), first);
+        REQUIRE(base::Text::contains(body(get(port, "/boot/52-54-00-00-00-01.ipxe")), "nothing to install here"));   // its next boot is from disk
+        const std::string saved = rig.saved;
+        rig.server.reset();
+        rig.lines.clear();
+        BootServer &again = rig.make(c);
+        REQUIRE(again.start().empty());
+        again.resume(*NetbootPlan::fromJson(*base::Json::parse(saved)));   // and stays so when the boot server restarts
+        REQUIRE(rig.verified());
+        REQUIRE(base::Text::contains(body(get(again.port(), "/boot/52-54-00-00-00-01.ipxe")), "nothing to install here"));
+        REQUIRE(test::Wait::waitFor([&] { return base::Text::contains(rig.output(), "files checked; 1 machine(s) install at their next"); }, 5000));   // web02
+        UPDRAFT_COMPARE(status(get(again.port(), "/done/" + rig.token(0), "POST")), 200);
+        UPDRAFT_COMPARE(status(get(again.port(), "/proxmox", "POST", mine)), 404);
+        p.agent = {};
+        UPDRAFT_COMPARE(BootFiles::proxmoxFirstBoot(c, p, "T"), std::string("#!/bin/sh\nset -e\nexport DEBIAN_FRONTEND=noninteractive\ncurl -fsS -X POST http://10.0.2.2:0/done/T\n"));
+    }
+
+    // Beside a router's DHCP server: no address is handed out, and dnsmasq itself accepts the config.
+    void proxyLeavesAddressesToTheRouter()
+    {
+        const std::string pin = R"({"name":"x","sha256":")" + std::string(64, 'a') + R"("})";
+        const auto o = base::Json::parse(R"({"enabled":true,"dhcp":"proxy","interface":"en0","address":"192.168.1.77","ipxe":{"bios":)" + pin + R"(,"efi":)" + pin + "}}");
+        REQUIRE(o);
+        NetbootConfig c;
+        std::string why;
+        REQUIRE_MESSAGE(NetbootConfig::read(*o, "/var/lib/updraft", &c, &why), why);
+        REQUIRE(c.runsDnsmasq());
+        test::TempDir dir;
+        const std::string conf = BootFiles::dnsmasqConfig(c, {dir.filePath("hosts"), dir.path(), dir.filePath("leases"), dir.filePath("pid")});
+        REQUIRE_MESSAGE(base::Text::contains(conf, "dhcp-range=192.168.1.0,proxy,255.255.255.0\n"), conf);
+        REQUIRE(base::Text::contains(conf, "pxe-service=tag:!ipxe,x86PC,Updraft,undionly.kpxe\n"));
+        REQUIRE(base::Text::contains(conf, "pxe-service=tag:!ipxe,X86-64_EFI,Updraft,ipxe.efi\n"));
+        REQUIRE(base::Text::contains(conf, "pxe-service=tag:ipxe,x86PC,Updraft,http://192.168.1.77:8069/pxe.ipxe\n"));
+        REQUIRE(base::Text::contains(conf, "dhcp-boot=tag:ipxe,http://192.168.1.77:8069/pxe.ipxe\n"));
+        for (const char *never : {"authoritative", "option:router", "option:dns-server", "leasefile", "ARM64"}) REQUIRE_MESSAGE(!base::Text::contains(conf, never), never);
+        for (const char *program : {"/opt/homebrew/sbin/dnsmasq", "/usr/sbin/dnsmasq"}) {
+            if (!base::Fs::existsAny(program)) continue;
+            REQUIRE(base::Fs::writeFileAtomic(dir.filePath("conf"), conf));
+            const auto checked = base::Process::run(program, {"--test", "--conf-file=" + dir.filePath("conf")});
+            REQUIRE_MESSAGE(checked.ok(), checked.errorOutput);
+        }
+        REQUIRE(!NetbootConfig::read(*base::Json::parse(R"({"enabled":true,"dhcp":"proxy","interface":"en0","address":"192.168.1.77"})"), "/s", &c, &why));   // no iPXE file
+    }
+
     void theOwnersWindowsSourceIsChecked()
     {
         const std::string pin = R"({"name":"wimboot.arm64","sha256":")" + std::string(64, 'a') + R"("})";
@@ -791,6 +869,8 @@ UPDRAFT_CASE(TstNetboot, theExecutorRefusesUnlessTheOwnerAllows)
 UPDRAFT_CASE(TstNetboot, arm64ClientsGetTheirOwnIpxe)
 UPDRAFT_CASE(TstNetboot, guestToolsAndTheAgentComeWithTheInstall)
 UPDRAFT_CASE(TstNetboot, aBootDiskChainsToTheBootServer)
+UPDRAFT_CASE(TstNetboot, proxmoxInstallsOnce)
+UPDRAFT_CASE(TstNetboot, proxyLeavesAddressesToTheRouter)
 UPDRAFT_CASE(TstNetboot, theOwnersWindowsSourceIsChecked)
 UPDRAFT_CASE(TstNetboot, windowsMsiAgentInstallsThroughMsiexec)
 UPDRAFT_CASE(TstNetboot, windowsBootsWinPeOnceAndRunsSetup)

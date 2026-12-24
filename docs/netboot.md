@@ -5,7 +5,8 @@ scripts, kernels, initrds, ISOs and installer answer files over its own HTTP ser
 which machines, by MAC, install what. Each listed machine installs **once**. Once its installer calls back, and for any
 machine that is not listed, the boot server tells the machine to boot its local disk. Ubuntu (autoinstall), Debian
 (preseed) and RHEL-family (kickstart: Rocky, Alma, Fedora, RHEL) installers are supported; UEFI and BIOS clients both
-boot through iPXE. Windows 11 installs through WinPE and an SMB share: see [windows.md](windows.md).
+boot through iPXE. Windows 11 installs through WinPE and an SMB share: see [windows.md](windows.md). Proxmox VE installs with
+its own unattended installer: see [below](#a-proxmox-ve-server).
 
 ## The lab host
 
@@ -27,7 +28,7 @@ out so installers reach their package mirrors. In the system agent's config:
 | Key | Default | Meaning |
 |---|---|---|
 | `enabled` | `false` | Turn the role on. |
-| `dhcp` | `dnsmasq` | `dnsmasq`: this agent is the network's DHCP and TFTP server, which needs the system agent. `none`: another DHCP server (the hypervisor's) sends iPXE clients here, and only HTTP is served. |
+| `dhcp` | `dnsmasq` | `dnsmasq`: this agent is the network's DHCP and TFTP server, which needs the system agent. `none`: another DHCP server (the hypervisor's) sends iPXE clients here, and only HTTP is served. `proxy`: for a network that has a DHCP server, such as a home router: see [below](#beside-a-router). |
 | `interface`, `address` | | The lab network's interface and this host's IPv4 on it. The agent refuses to start when the interface does not carry the address. |
 | `netmask` | `255.255.255.0` | |
 | `dhcp_range` | | `[first, last]` in the address's subnet, not including the address. |
@@ -47,12 +48,25 @@ starts it again, and gives up after five stops in five minutes. If the boot serv
 yet, the port is taken, dnsmasq or an iPXE file is missing), the agent tries again every minute. A plan it was serving
 before a restart waits for that; if the command expires first, it fails with the problem's code. Without the system
 agent (`needs-system`), a plan fails at once. Plain BIOS PXE clients get `undionly.kpxe` and
-UEFI x86-64 clients get `ipxe.efi`, UEFI arm64 clients `ipxe-arm64.efi`, over TFTP. iPXE clients (user class `iPXE`) get `http://address:port/boot.ipxe`.
+UEFI x86-64 clients get `ipxe.efi`, UEFI arm64 clients `ipxe-arm64.efi`, over TFTP. iPXE clients (user class `iPXE`) get `http://address:port/pxe.ipxe`.
 
-With `dhcp: none`, point the other DHCP server at `http://serve_as:http_port/boot.ipxe` **for iPXE clients only**
+With `dhcp: none`, point the other DHCP server at `http://serve_as:http_port/pxe.ipxe` **for iPXE clients only**
 (ISC dhcpd: `if exists user-class and option user-class = "iPXE"`). Otherwise send iPXE clients a file name served over
-TFTP that holds the same two lines `/boot.ipxe` returns. The Debian installer reads an http address in the DHCP file name
+TFTP that holds the same lines `/pxe.ipxe` returns. The Debian installer reads an http address in the DHCP file name
 as its preseed address, so handing that URL to every client stops it.
+
+### Beside a router
+
+With `"dhcp": "proxy"` the network keeps its own DHCP server. dnsmasq hands out no addresses; it only tells PXE clients where to
+boot from. It needs the system agent, `interface`, `address`, `netmask` and `ipxe`, and no `dhcp_range`, `router` or `dns`:
+
+```json
+"netboot": {"enabled": true, "dhcp": "proxy", "interface": "en0", "address": "192.168.1.77", "ipxe": {"bios": {"name": "undionly.kpxe", "sha256": "..."}, "efi": {"name": "ipxe.efi", "sha256": "..."}}}
+```
+
+Every machine on that network that boots from the network gets iPXE from here, and boots its own disk unless a profile lists it.
+The boot server and the machine must be on the same network, and the router must not hand out boot information of its own. Give
+the boot server a fixed address. Turn Secure Boot off on the machine: iPXE is not signed for it.
 
 ## A machine to install
 
@@ -103,8 +117,8 @@ because it goes into an iPXE script. RHEL-family installs need the install sourc
 ## Trying it on one machine with QEMU
 
 QEMU's user network has a DHCP and TFTP server of its own, and its NIC ROMs are iPXE. To try it, run an agent in user
-scope with `"dhcp": "none", "interface": "lo0", "address": "127.0.0.1", "serve_as": "10.0.2.2"`, put the two lines
-`/boot.ipxe` returns in a folder as `boot.ipxe`, and run:
+scope with `"dhcp": "none", "interface": "lo0", "address": "127.0.0.1", "serve_as": "10.0.2.2"`, put the lines
+`/pxe.ipxe` returns in a folder as `boot.ipxe`, and run:
 
 ```
 qemu-system-x86_64 -m 1536 -nographic -netdev user,id=n0,tftp=FOLDER,bootfile=boot.ipxe \
@@ -123,4 +137,36 @@ qemu-system-x86_64 -machine q35 -m 1536 -nographic \
   -netdev user,id=n0,tftp=FOLDER,bootfile=boot.ipxe -device virtio-net-pci,netdev=n0,mac=52:54:00:12:34:56,romfile=
 ```
 
-Once the machine has installed, the UEFI script `exit`s, and the firmware moves on to its next boot entry.
+Once the machine has installed, the UEFI script ends with `exit 1`, and the firmware moves on to its next boot entry. After a plain
+`exit` some firmware shows its boot menu instead. `/boot.ipxe`, which the [VM boot disks](vms.md) chain to, ends that way for their sake.
+
+## A Proxmox VE server
+
+`"kind": "proxmox"` installs Proxmox VE on an empty machine, then the Updraft agent, and lets that agent make VMs there.
+**It erases the disk the answer file names.** The machine needs a 64-bit processor with virtualization turned on, and memory for the
+whole ISO (about 1.6 GB) besides the installer.
+
+1. Prepare Proxmox's ISO once, on any Debian or Proxmox machine with their `proxmox-auto-install-assistant` and `xorriso`. The address
+   is the boot server's and always ends in `/proxmox`:
+
+   ```
+   mkdir OUT
+   proxmox-auto-install-assistant prepare-iso --fetch-from http --url http://BOOT_SERVER:8069/proxmox --pxe-loader ipxe --output OUT proxmox-ve.iso
+   ```
+
+2. Put the three files it writes (`vmlinuz`, `initrd.img`, the ISO) and the agent's `.deb` in the downloads folder, and `agent_config` in
+   the owner's settings.
+3. `updraftctl fleet netboot example --kind proxmox --dir DIR` writes a profile and the answer file. Set the MAC, the hashes, the disk, a
+   password hash and your SSH key. Proxmox checks it with `proxmox-auto-install-assistant validate-answer FILE`.
+4. Push it like any other profile and start the machine from the network.
+
+The installer asks `/proxmox` for its answers and says which network cards the machine has; the profile is found by its MAC. From then on
+the machine boots its own disk, so to install it again, push the profile again. At its first start it installs the agent, runs
+`updraftd proxmox-setup --bridge vmbr0` and only then reports that it is done. VMs are then on the same network as the server.
+
+The fleet server checks profiles too: update it before you push this kind.
+
+Tried with Proxmox VE 9.3-1 on empty emulated machines: x86-64 with BIOS and arm64 with UEFI. Each installed itself, set its agent up
+and called back. The `proxy` mode was tried apart from that, beside a stand-in router, up to the machine's boot script (x86-64 with BIOS and UEFI,
+arm64 with UEFI). Not tried: a real machine, a full x86-64 install with UEFI,
+`undionly.kpxe` started by a network card's own PXE ROM (QEMU's is iPXE already), and a Mac's dnsmasq or Wi-Fi as the boot server's side.

@@ -732,7 +732,7 @@ public:
     // The file a person writes: answer files next to it as "@name", typed MACs tidied; the starters read back as valid.
     void profilesFilesReadAnswerFilesNextToThem()
     {
-        for (const char *kind : {"debian", "ubuntu", "rhel", "windows"}) {
+        for (const char *kind : {"debian", "ubuntu", "rhel", "windows", "proxmox"}) {
             ::updraft::test::TempDir dir;
             const auto e = ProfilesFile::example(kind);
             REQUIRE(!e.profiles.empty());
@@ -743,7 +743,7 @@ public:
             REQUIRE_MESSAGE(ProfilesFile::read(dir.filePath(std::string("profiles.json")), &n, &why), why);
             REQUIRE(n.profiles.size() == 1);
             UPDRAFT_COMPARE(Netboot::kindName(n.profiles[0].kind), std::string(kind));
-            REQUIRE(n.profiles[0].config.find("{{done_url}}") != std::string::npos);
+            REQUIRE(n.profiles[0].config.find(n.profiles[0].proxmox() ? "{{first_boot_url}}" : "{{done_url}}") != std::string::npos);
         }
         // a VM has its iPXE boot disk next to its own: the starters install on the largest disk, never ask or wipe both
         REQUIRE(base::Text::contains(ProfilesFile::example("debian").config, "debconf-set partman-auto/disk"));

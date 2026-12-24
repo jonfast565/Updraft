@@ -29,6 +29,7 @@ struct UPDRAFT_AGENT_EXPORT NetbootPlan {
     int indexOfMac(std::string_view mac) const;       // -1 when not listed
     int indexOfToken(std::string_view token) const;   // -1 when unknown
     bool installs(int index, base::TimePoint now) const;   // verified, not expired, not done yet
+    bool bootsInstaller(int index, base::TimePoint now) const;   // and its next network boot starts the installer, not its disk
     bool finished() const;                             // every profile is done
     std::vector<std::string> unfinished() const;       // host names
     static std::string stepName(Step s);
@@ -49,10 +50,13 @@ public:
         std::string hostsFile, tftpRoot, leaseFile, pidFile;
     };
     static std::string dnsmasqConfig(const NetbootConfig &c, const Paths &p);
+    static std::string proxyConfig(const NetbootConfig &c);
+    static std::string addressConfig(const NetbootConfig &c, const Paths &p);
     static std::string hostsFile(const fleet::Netboot &n);       // "mac,hostname" per profile
     static std::string baseUrl(const NetbootConfig &c);          // http://serve_as:port
     // The first script every iPXE client gets: it asks again with its MAC in the path.
-    static std::string chainScript(const NetbootConfig &c);
+    static std::string chainScript(const NetbootConfig &c);     // for the VM boot disks, which stay in it until it succeeds
+    static std::string networkScript(const NetbootConfig &c);   // for machines that boot from the network
     // Install when the plan says this MAC installs now; otherwise boot the local disk (exit on UEFI, sanboot on BIOS).
     // A windows machine network-boots once: Setup reboots it several times before it calls done, so once WinPE has
     // fetched its files the machine boots its disk.
@@ -70,10 +74,13 @@ public:
     static std::string windowsGuestTools(const NetbootConfig &c, const fleet::BootProfile &p);
     // {{agent_install}}: fetch the profile's agent.json and agent package from the boot server and install them.
     static std::string agentInstall(const NetbootConfig &c, const fleet::BootProfile &p, const std::string &token);
+    static std::string proxmoxFirstBoot(const NetbootConfig &c, const fleet::BootProfile &p, const std::string &token);
+    static std::vector<std::string> proxmoxMacs(std::string_view body);   // from what Proxmox's installer posts
     static std::string agentConfigFile(const NetbootConfig &c, const fleet::BootProfile &p);
     // The answer file `name` for a profile ("" when the kind has no such file): user-data and meta-data (ubuntu),
-    // preseed.cfg (debian), ks.cfg (rhel), autounattend.xml, updraft.cmd and winpeshl.ini (windows). Placeholders:
-    // {{hostname}}, {{mac}}, {{server}}, {{done_url}}, {{guest_tools}}, {{agent_install}}; in autounattend.xml their
+    // preseed.cfg (debian), ks.cfg (rhel), autounattend.xml, updraft.cmd and winpeshl.ini (windows), answer.toml and first-boot (proxmox).
+    // Placeholders:
+    // {{hostname}}, {{mac}}, {{server}}, {{done_url}}, {{first_boot_url}}, {{guest_tools}}, {{agent_install}}; in autounattend.xml their
     // values are XML-escaped, and {{disk}} is left for WinPE to fill.
     static std::optional<std::string> answerFile(const NetbootConfig &c, const fleet::BootProfile &p, const std::string &token,
                                                  std::string_view name);

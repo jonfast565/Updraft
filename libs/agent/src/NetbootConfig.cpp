@@ -52,14 +52,14 @@ private:
         m_c->serveAs = str(m_o["serve_as"], m_c->address);
         if (!Ipv4::parse(m_c->serveAs)) return reject(m_why, "netboot.serve_as must be an IPv4 address");
         const std::string dhcp = str(m_o["dhcp"], "dnsmasq");
-        if (dhcp != "dnsmasq" && dhcp != "none") return reject(m_why, "netboot.dhcp must be dnsmasq or none");
-        m_c->dhcp = dhcp == "none" ? NetbootConfig::Dhcp::None : NetbootConfig::Dhcp::Dnsmasq;
+        if (dhcp != "dnsmasq" && dhcp != "proxy" && dhcp != "none") return reject(m_why, "netboot.dhcp must be dnsmasq, proxy or none");
+        m_c->dhcp = dhcp == "none" ? NetbootConfig::Dhcp::None : dhcp == "proxy" ? NetbootConfig::Dhcp::Proxy : NetbootConfig::Dhcp::Dnsmasq;
         return true;
     }
 
     bool range()
     {
-        if (m_c->dhcp == NetbootConfig::Dhcp::None) return true;
+        if (m_c->dhcp != NetbootConfig::Dhcp::Dnsmasq) return true;
         const Json &r = m_o["dhcp_range"];
         if (!r.isArray() || r.size() != 2) return reject(m_why, "netboot.dhcp_range must be [first, last]");
         m_c->rangeFirst = str(r.array()[0]);
@@ -96,7 +96,7 @@ private:
         if (!file(x["bios"], &m_c->ipxeBios) || !file(x["efi"], &m_c->ipxeEfi) || !file(x["arm64"], &m_c->ipxeArm64))
             return reject(m_why, "netboot.ipxe.bios, .efi and .arm64 must be {name, sha256} of files in the downloads folder");
         const bool pinned = !m_c->ipxeBios.empty() || !m_c->ipxeEfi.empty() || !m_c->ipxeArm64.empty();
-        if (m_c->dhcp == NetbootConfig::Dhcp::Dnsmasq && !pinned)
+        if (m_c->runsDnsmasq() && !pinned)
             return reject(m_why, "netboot.ipxe must pin bios (undionly.kpxe), efi and/or arm64 (ipxe.efi) for dnsmasq to hand out");
         return true;
     }

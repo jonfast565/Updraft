@@ -475,7 +475,8 @@ with its config (`{{agent_install}}`, from the owner's `netboot.agent_config`), 
 Windows 11 installs the same way (`"kind": "windows"`): iPXE starts WinPE through wimboot, and Setup runs from an SMB
 share of the ISO's contents named in the owner's `netboot.windows` (`wimboot_arm64`, `wimboot_amd64`, `share`,
 `share_port`, `share_user`, `share_password`). A profile it cannot serve is refused with `windows-source`. See
-[docs/windows.md](docs/windows.md).
+[docs/windows.md](docs/windows.md). Proxmox VE does too (`"kind": "proxmox"`), and its agent can then make VMs there. With
+`"dhcp": "proxy"` the boot server works beside a router that keeps handing out the addresses.
 
 **OS packages (`packages`).** A signed `packages` command installs, updates or removes OS packages through the machine's
 package manager (apt, dnf, yum, zypper, brew, winget): `{"op": "install", "packages": [{"name": "htop", "version": "3.3.0-4"}]}`.
@@ -598,7 +599,7 @@ updraftctl fleet push ... --action run-script --script provision.sh [--interpret
                           [--check "nginx:program:/usr/bin/pgrep nginx"] [--check done:output-contains:READY]
 updraftctl fleet push ... --action fetch --url https://mirror.example.com/os.iso (--sha256 HEX --size BYTES | --from-file os.iso) [--name F]
 updraftctl fleet push ... --action netboot --profiles profiles.json   # the boot server's profiles; {"profiles": []} clears them
-updraftctl fleet netboot example --kind debian|ubuntu|rhel|windows --dir DIR [--arch arm64] [--hypervisor vmware|qemu]
+updraftctl fleet netboot example --kind debian|ubuntu|rhel|windows|proxmox --dir DIR [--arch arm64] [--hypervisor vmware|qemu]
 updraftctl fleet netboot windows-files ISO-OR-FOLDER --dir DIR [--name PREFIX]   # WinPE's bcd, boot.sdi, boot.wim and their pins
 updraftctl fleet push ... --action packages (--install NAME[=VERSION] ... | --remove NAME ... | --refresh)
 updraftctl fleet push ... --action vm --vms vms.json                  # create, start, stop, suspend, resume or delete VMs on a VM host

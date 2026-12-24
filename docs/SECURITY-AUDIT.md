@@ -409,6 +409,10 @@ person is two steps: the account ends at once, the key when it is gone from the 
 - **A Proxmox VE server is another machine.** The agent holds an API token for it, in its config like the report token; whoever reads that has the token's rights, so
   the docs limit it to one pool, storage and bridge. It goes to the owner's address only, which is `https` or plain `http` on this machine's loopback: no redirect is followed, no proxy used, and an untrusted certificate is
   refused. It is in no message or log, and the results sent to the fleet server name neither the server nor its nodes. What the server answers is untrusted: bounded in size, and names, numbers and states are checked before use.
+- **Proxmox VE over the network.** Its installer asks at one address, so whoever is on that network and knows (or guesses) a listed machine's MAC can
+  read its answer file while the install waits: a password hash, public SSH keys, and the address of a script that names the agent's config with its report token.
+  The other kinds hand out the same through `/boot/<mac>.ipxe`. Use a report token that is only for new machines, and SSH keys instead of a password.
+- **`dhcp: proxy`** answers every PXE client on the owner's own network. It gives out no address and boots machines that no signed profile lists from their own disk.
 - **`updraftd proxmox-setup`** runs as root and starts Proxmox's own tools with separate arguments. Names are checked first, and the agent's own
   config check passes before anything changes. The token goes into the config (0600) and into no output. It never puts a DHCP server on a bridge with a physical port, an address
   range in use, or a token another agent may hold. `--nat` turns IP forwarding on, which also lets other networks of that server reach each other unless its firewall says otherwise.

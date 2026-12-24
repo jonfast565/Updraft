@@ -790,14 +790,14 @@ int writeNew(const std::string &dir, const std::vector<std::pair<std::string, st
     return kOk;
 }
 
-// updraftctl fleet netboot example --kind debian|ubuntu|rhel|windows --dir DIR [--arch arm64] [--hypervisor vmware|qemu]:
+// updraftctl fleet netboot example --kind debian|ubuntu|rhel|windows|proxmox --dir DIR [--arch arm64] [--hypervisor vmware|qemu]:
 // a profiles file and its answer file to start from. netboot windows-files: WinPE's files out of an install ISO.
 int netboot(const std::vector<std::string> &args)
 {
     using updraft::fleet::ProfilesFile;
     if (!args.empty() && args[0] == "windows-files") return WindowsFiles::run(std::vector<std::string>(args.begin() + 1, args.end()));
     CommandLine p("updraftctl fleet netboot", "Boot profiles for the boot server role");
-    p.add({"kind", "kind", "debian, ubuntu, rhel or windows", ""}).add({"dir", "folder", "where to write profiles.json and the answer file", ""})
+    p.add({"kind", "kind", "debian, ubuntu, rhel, windows or proxmox", ""}).add({"dir", "folder", "where to write profiles.json and the answer file", ""})
         .add({"arch", "arch", "amd64 (default) or arm64", ""}).add({"hypervisor", "name", "vmware or qemu: the guest tools to install (default none)", ""})
         .positionals(1, 1, "example");
     std::string why;
@@ -805,7 +805,7 @@ int netboot(const std::vector<std::string> &args)
     const ProfilesFile::Example e = ProfilesFile::example(p.value("kind"), p.isSet("arch") ? p.value("arch") : "amd64",
                                                           p.isSet("hypervisor") ? p.value("hypervisor") : "none");
     if (!parsed || p.positional()[0] != "example" || e.profiles.empty() || !p.isSet("dir")) {
-        std::cerr << "usage: updraftctl fleet netboot example --kind debian|ubuntu|rhel|windows --dir DIR [--arch amd64|arm64] [--hypervisor vmware|qemu]\n"
+        std::cerr << "usage: updraftctl fleet netboot example --kind debian|ubuntu|rhel|windows|proxmox --dir DIR [--arch amd64|arm64] [--hypervisor vmware|qemu]\n"
                      "       updraftctl fleet netboot windows-files ISO-OR-FOLDER --dir DIR [--name PREFIX]\n";
         return kUsage;
     }
@@ -938,7 +938,7 @@ const char *const kUsageText =
     "       updraftctl fleet decline ID --server URL --token T [--yes]\n"
     "       updraftctl fleet push ... --action macro --macro FILE --operator NAME     (play mouse and keyboard steps; the person there is asked)\n"
     "       updraftctl fleet macro check FILE                               (is this macro valid? nothing is sent)\n"
-    "       updraftctl fleet netboot example --kind debian|ubuntu|rhel|windows --dir DIR [--arch amd64|arm64] [--hypervisor vmware|qemu]\n"
+    "       updraftctl fleet netboot example --kind debian|ubuntu|rhel|windows|proxmox --dir DIR [--arch amd64|arm64] [--hypervisor vmware|qemu]\n"
     "       updraftctl fleet netboot windows-files ISO-OR-FOLDER --dir DIR [--name PREFIX]   (WinPE's files for a windows profile)\n"
     "       updraftctl fleet vm example --hypervisor fusion|utm|libvirt|hyperv|tart|virtualbox|proxmox --dir DIR [--guest debian|windows]\n"
     "       updraftctl fleet rollout create|edit|list|show|advance|recall|delete ...   (staged rings; see updraftctl fleet rollout --help)\n"

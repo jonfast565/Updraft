@@ -39,11 +39,14 @@ struct UPDRAFT_AGENT_EXPORT WindowsSource {
 // boot files and installer configs that signed netboot commands name. It answers DHCP on that network, so everything
 // about the network is the owner's, never a command's; it is off until they turn it on.
 struct UPDRAFT_AGENT_EXPORT NetbootConfig {
-    enum class Dhcp { Dnsmasq, None };
+    enum class Dhcp { Dnsmasq, Proxy, None };
     bool enabled = false;
     // dnsmasq: this agent is the lab network's DHCP and TFTP server (system scope only). none: another DHCP server (the
-    // hypervisor's) sends iPXE clients to http://serve_as:http_port/boot.ipxe; only HTTP is served here.
+    // hypervisor's) sends iPXE clients to http://serve_as:http_port/pxe.ipxe; only HTTP is served here.
+    // proxy: the network keeps its own DHCP server (a home router); dnsmasq only adds where to boot from, and gives out no
+    // address (system scope only).
     Dhcp dhcp = Dhcp::Dnsmasq;
+    bool runsDnsmasq() const { return dhcp != Dhcp::None; }
     std::string interfaceName;                      // the lab network's interface ("bridge100", "virbr1")
     std::string address;                            // this host's IPv4 on it: boot files and configs are served there
     std::string serveAs;                            // the address clients reach it at; default `address` (differs behind NAT)
