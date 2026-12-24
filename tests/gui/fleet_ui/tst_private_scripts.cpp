@@ -8,6 +8,7 @@
 #include "../../support/Fetch.h"
 #include "updraft/fleet_ui/ConsoleWindow.h"
 #include "updraft/fleet_ui/PushDialog.h"
+#include "updraft/fleet_ui/SignedScripts.h"
 #include "updraft/qt_convert/QtJson.h"
 
 #include <QApplication>
@@ -242,7 +243,7 @@ public:
         UPDRAFT_TRY(jobs->selectedCommand() == command, 20000);
         UPDRAFT_TRY(!jobs->openKeyButton()->isHidden(), 20000);
         REQUIRE(!jobs->output()->toPlainText().contains("the-secret-word"));
-        UPDRAFT_COMPARE(jobs->source(), JobsView::Source::None);
+        UPDRAFT_COMPARE(jobs->source(), ScriptOrigin::Source::None);
         UPDRAFT_COMPARE(jobs->table()->item(0, 0) != nullptr, true);
         updraft::test::snap(&colleague, "fleet-62-encrypted-history-light");
         colleague.resultsDesk()->open({command});
@@ -252,7 +253,7 @@ public:
         UPDRAFT_TRY(QString::fromUtf8(jobs->shownBody()).contains("the-secret-word"), 20000);
         REQUIRE(jobs->openKeyButton()->isHidden());
         UPDRAFT_TRY(jobs->note()->text().contains("Opened with your key"), 10000);   // the same vouch counts here
-        UPDRAFT_COMPARE(jobs->source(), JobsView::Source::Server);
+        UPDRAFT_COMPARE(jobs->source(), ScriptOrigin::Source::Server);
 
         // a third one, with the key saved on its computer: it opens by itself, also once the key is retired
         struct Lasting final : secret_store::MemoryStore { bool persistent() const override { return true; } };

@@ -1,7 +1,9 @@
 #include "updraft/fleet_ui/JobsView.h"
 #include "updraft/fleet_ui/PrivateScripts.h"
 #include "updraft/fleet_ui/InstallLogView.h"
+#include "updraft/fleet_ui/JobControls.h"
 #include "updraft/fleet_ui/RemovedText.h"
+#include "updraft/fleet_ui/ResultText.h"
 #include "updraft/fleet_ui/RolloutsPage.h"
 #include "updraft/fleet_ui/ScriptOutputView.h"
 #include "updraft/fleet_ui/SecondSignature.h"
@@ -24,12 +26,6 @@ namespace updraft::fleet_ui {
 using code_edit::ScriptText;
 
 namespace { enum Col { When, Machine, Job, State, Exit, Checks, Output, ColCount }; }
-
-std::optional<SignedScripts::Entry> SignedScripts::find(const QString &command) const
-{
-    const auto it = m_entries.constFind(command);
-    return it == m_entries.constEnd() ? std::nullopt : std::optional<Entry>(*it);
-}
 
 // ---- the script text ------------------------------------------------------------------------------------------------
 
@@ -148,17 +144,6 @@ JobsView::JobsView(QWidget *parent)
     clearDetail();
 }
 
-QString JobsView::describe(const QJsonObject &job)
-{
-    const QString action = job.value(u"action").toString(), subject = job.value(u"subject").toString();
-    if (action == u"run-script") return QStringLiteral("Script");
-    QJsonObject c = job;   // the rollouts list names the subject by action
-    c.insert(QStringLiteral("file"), subject);
-    c.insert(QStringLiteral("hosts"), subject);
-    c.insert(QStringLiteral("product"), action == u"install" || action == u"rollback" || action == u"uninstall" ? subject : QString());
-    return RolloutsPage::describe(c);
-}
-
 QString JobsView::machineText(const QString &id) const
 {
     const QString name = m_names.value(id);
@@ -187,14 +172,14 @@ void JobsView::setJobs(const QJsonArray &jobs)
         const QDateTime updated = QDateTime::fromString(j.value(u"updated").toString(), Qt::ISODate);
         set(When, QLocale().toString(updated.toLocalTime(), QLocale::ShortFormat));
         set(Machine, machineText(j.value(u"machine").toString()));
-        set(Job, describe(j));
-        auto *state = set(State, ScriptOutputView::outcomeText(j));
+        set(Job, JobControls::describe(j));
+        auto *state = set(State, ResultText::outcome(j));
         const QString install = j.value(u"install").toString();
         const bool ended = j.value(u"final").toBool() || install == u"succeeded" || install == u"failed" || install == u"rolledback";
         if (ended) state->setForeground(ui_style::toneColor(j.value(u"outcome").toString() == u"applied" && install != u"failed" ? ui_style::Tone::Success : ui_style::Tone::Danger, palette()));
         const bool hasExit = j.value(u"exit_code").isDouble();
         set(Exit, hasExit && j.value(u"final").toBool() ? QString::number(j.value(u"exit_code").toInt()) + (j.value(u"timed_out").toBool() ? QStringLiteral(" (timed out)") : QString()) : QString());
-        set(Checks, ScriptOutputView::checksText(j));
+        set(Checks, ResultText::checks(j));
         set(Output, RemovedText::size(j));
         if (keep.contains({j.value(u"command").toString(), j.value(u"machine").toString()}))
             m_table->selectionModel()->select(m_table->model()->index(row, 0), QItemSelectionModel::Select | QItemSelectionModel::Rows);
@@ -248,60 +233,6 @@ QList<QJsonObject> JobsView::selectedJobs() const
     return out;
 }
 
-// What a reader may believe about the text: the server's copy is only a copy; the console vouches for what it signed itself.
-JobsView::Source JobsView::sourceOf(const QJsonObject &answer, const std::optional<SignedScripts::Entry> &signedHere)
-{
-    const QJsonObject script = answer.value(u"script").toObject();
-    if (!signedHere) return script.isEmpty() ? Source::None : Source::Server;
-    if (script.isEmpty()) return Source::Console;
-    if (script.value(u"body").toString() != signedHere->body) return Source::Mismatch;
-    if (!signedHere->whole) return Source::Console;
-    const auto wire = [](const fleet::Script &s) { fleet::Command c; c.action = fleet::CommandAction::RunScript; c.script = s; return fleet::CommandCodec::encode(c); };
-    return wire(scriptOf(script)) == wire(*signedHere->whole) ? Source::Console : Source::Mismatch;   // the arguments and checks as well
-}
-
-fleet::Script JobsView::scriptOf(const QJsonObject &o)
-{
-    fleet::Script s;
-    s.interpreter = o.value(u"interpreter").toString().toStdString();
-    s.body = o.value(u"body").toString().toStdString();
-    s.timeoutSec = o.value(u"timeout_sec").toInt(fleet::Script::kDefaultTimeoutSec);
-    for (const QJsonValue &a : o.value(u"args").toArray()) s.args.push_back(a.toString().toStdString());
-    for (const QJsonValue &v : o.value(u"checks").toArray()) {
-        const QJsonObject c = v.toObject();
-        const auto kind = fleet::Script::kindFromName(c.value(u"kind").toString().toStdString());
-        if (!kind) continue;
-        fleet::ScriptCheck check{c.value(u"name").toString().toStdString(), *kind, c.value(u"value").toString().toStdString(), {}};
-        for (const QJsonValue &a : c.value(u"args").toArray()) check.args.push_back(a.toString().toStdString());
-        s.checks.push_back(std::move(check));
-    }
-    return s;
-}
-
-QString JobsView::sourceText(Source s)
-{
-    switch (s) {
-    case Source::Console: return QStringLiteral("Signed by this console: this is the text it signed.");
-    case Source::Mismatch: return QStringLiteral("The server's copy differs. This is what this console signed.");
-    case Source::Server: return QStringLiteral("The server's copy, which this console cannot verify.");
-    case Source::None: break;
-    }
-    return {};
-}
-
-QString JobsView::metaText(const QJsonObject &s)
-{
-    QStringList parts{s.value(u"interpreter").toString()};
-    const int args = int(s.value(u"args").toArray().size());
-    if (args > 0) parts << QStringLiteral("%1 argument%2").arg(args).arg(args == 1 ? QString() : QStringLiteral("s"));
-    if (s.value(u"timeout_sec").isDouble()) parts << QStringLiteral("timeout %1 min").arg(s.value(u"timeout_sec").toInt() / 60);
-    QStringList checks;
-    for (const QJsonValue &c : s.value(u"checks").toArray()) checks << c.toObject().value(u"name").toString();
-    if (!checks.isEmpty()) parts << QStringLiteral("checks: %1").arg(checks.join(QStringLiteral(", ")));
-    parts.removeAll(QString());
-    return parts.join(QStringLiteral(" · "));
-}
-
 void JobsView::clearDetail()
 {
     m_source = Source::None;
@@ -322,19 +253,19 @@ void JobsView::clearDetail()
 void JobsView::showScript(const QJsonObject &answer, const std::optional<SignedScripts::Entry> &signedHere)
 {
     const QJsonObject script = answer.value(u"script").toObject();
-    m_source = sourceOf(answer, signedHere);
+    m_source = ScriptOrigin::of(answer, signedHere);
     const QString interpreter = signedHere ? signedHere->interpreter : script.value(u"interpreter").toString();
     const QString body = signedHere ? signedHere->body : script.value(u"body").toString();
-    m_title->setText(describe(selectedJob()) + (interpreter.isEmpty() ? QString() : QStringLiteral(" (%1)").arg(interpreter)));
+    m_title->setText(JobControls::describe(selectedJob()) + (interpreter.isEmpty() ? QString() : QStringLiteral(" (%1)").arg(interpreter)));
     m_sourceLabel->setVisible(m_source != Source::None);
-    m_sourceLabel->setText(sourceText(m_source));
+    m_sourceLabel->setText(ScriptOrigin::text(m_source));
     colourSource();
     m_interpreter = interpreter;
     m_body = body.toUtf8();
-    m_shown = signedHere && signedHere->whole ? *signedHere->whole : signedHere ? fleet::Script() : scriptOf(script);
+    m_shown = signedHere && signedHere->whole ? *signedHere->whole : signedHere ? fleet::Script() : ScriptOrigin::script(script);
     m_edit->setEnabled(m_source != Source::None);
     QStringList meta;
-    if (!script.isEmpty()) meta << metaText(script);
+    if (!script.isEmpty()) meta << ScriptOrigin::meta(script);
     if (!m_body.isEmpty()) meta << QStringLiteral("SHA-256 %1").arg(ScriptText::fingerprint(m_body));
     m_meta->setText(meta.join(u'\n'));
     m_meta->setTextInteractionFlags(Qt::TextSelectableByMouse | Qt::TextSelectableByKeyboard);

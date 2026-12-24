@@ -3,6 +3,7 @@
 #include "updraft/fleet_ui/QtFleetClient.h"
 #include "updraft/fleet_ui/Export.h"
 #include "updraft/fleet_ui/OutputPane.h"
+#include "updraft/fleet_ui/ResultText.h"
 
 #include <QHash>
 #include <QJsonArray>
@@ -31,10 +32,6 @@ public:
     QJsonObject selectedResult() const;               // its row of the last setResults(); empty without one
     const QJsonArray &machines() const { return m_machines; }
     void setMachineNames(const QHash<QString, QString> &names) { m_names = names; }   // machine id -> what the console calls it
-
-    static QString checksText(const QJsonObject &machine);   // "2 of 3 passed: disk FAILED"
-    static QString reasonText(const QJsonObject &machine);   // a snapshot op's refusal or failure in words, or ""
-    static QString outcomeText(const QJsonObject &machine);  // "Running", "Passed", "Failed (exit)"
 
     QTableWidget *results() const { return m_results; }
     OutputPane *output() const { return m_output; }

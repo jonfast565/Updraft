@@ -1,6 +1,6 @@
 #include "updraft/fleet_ui/FleetSorting.h"
 
-#include "updraft/fleet_ui/DialogParts.h"
+#include "updraft/fleet_ui/ServerReason.h"
 
 #include <QJsonDocument>
 #include <QPointer>
@@ -53,7 +53,7 @@ void FleetSorting::ask(const char *path, std::function<void(const Json &)> take)
         const QByteArray text = QByteArray::number(status) + QJsonDocument(body).toJson(QJsonDocument::Compact);
         if (self->m_last.value(key) == text) return;
         self->m_last.insert(key, text);
-        self->m_problem = status == 200 ? QString() : DialogParts::reason(status, body.value(u"message").toString());
+        self->m_problem = status == 200 ? QString() : ServerReason::text(status, body.value(u"message").toString());
         if (status == 200) take(*Json::parse(text.mid(3).toStdString()));
         emit self->changed();
     });
@@ -106,7 +106,7 @@ void FleetSorting::send(const QByteArray &method, const char *path, const Json &
 {
     m_client->request(method, QString::fromLatin1(path), QByteArray::fromStdString(body.dump()), [self = QPointer(this), done = std::move(done)](int status, const QJsonObject &answer) {
         if (!self) return;
-        done(status == 200 ? QString() : DialogParts::reason(status, answer.value(u"message").toString()));
+        done(status == 200 ? QString() : ServerReason::text(status, answer.value(u"message").toString()));
         self->load();
         self->m_client->refresh();
     });

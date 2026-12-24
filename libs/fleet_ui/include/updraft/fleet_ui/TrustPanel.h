@@ -15,7 +15,6 @@ class UPDRAFT_FLEET_UI_EXPORT TrustPanel : public QWidget {
     Q_OBJECT
 public:
     explicit TrustPanel(FleetTrust *fleet, QWidget *parent = nullptr);
-    static QString mayText(const Account &a);        // "policy, release, every command", "install, run-script"
 
     QTableWidget *table() const { return m_table; }
     QPushButton *chooseButton() const { return m_choose; }

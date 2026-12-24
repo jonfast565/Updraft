@@ -111,6 +111,7 @@ public:
 
     static QString idFrom(const QString &title);                                 // "At least 10 GB free" -> at-least-10-gb-free
     static QString said(const std::string &why);                                 // a parser's reason as a sentence
+    static QJsonObject compose(const QString &id, const QString &title, const QString &fact, const QString &op, const QString &value, const QString &group);   // one condition, as the server keeps a rule
 
 signals:
     void changed();

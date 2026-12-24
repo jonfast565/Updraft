@@ -59,28 +59,6 @@ ScriptOutputView::ScriptOutputView(QWidget *parent)
     connect(m_results, &QTableWidget::itemSelectionChanged, this, [this] { emit machineSelected(selectedMachine()); });
 }
 
-QString ScriptOutputView::outcomeText(const QJsonObject &m)
-{
-    const QString outcome = m.value(u"outcome").toString(), code = m.value(u"code").toString(), install = m.value(u"install").toString();
-    if (!install.isEmpty()) return InstallLogView::stateText(install);
-    if (!m.value(u"final").toBool() && code == u"started") return QStringLiteral("Running");
-    if (!m.value(u"final").toBool() && code == u"queued") return QStringLiteral("Queued");
-    if (!m.value(u"final").toBool() && code == u"paused") return QStringLiteral("Paused");
-    if (outcome == u"applied") return m.value(u"exit_code").isDouble() ? QStringLiteral("Passed") : QStringLiteral("Applied");   // a script's checks passed
-    if (outcome == u"refused") return QStringLiteral("Refused (%1)").arg(SignerText::refusal(code));
-    return code.isEmpty() ? QStringLiteral("Failed") : QStringLiteral("Failed (%1)").arg(code);
-}
-
-QString ScriptOutputView::checksText(const QJsonObject &m)
-{
-    const QJsonArray checks = m.value(u"checks").toArray();
-    if (checks.isEmpty()) return m.value(u"final").toBool() ? QStringLiteral("none") : QString();
-    QStringList failed;
-    for (const QJsonValue &c : checks) if (!c.toObject().value(u"pass").toBool()) failed << c.toObject().value(u"name").toString();
-    const QString count = QStringLiteral("%1 of %2 passed").arg(checks.size() - failed.size()).arg(checks.size());
-    return failed.isEmpty() ? count : QStringLiteral("%1: %2 failed").arg(count, failed.join(QStringLiteral(", ")));
-}
-
 void ScriptOutputView::setResults(const QJsonArray &machines)
 {
     const QString keep = selectedMachine();
@@ -94,8 +72,8 @@ void ScriptOutputView::setResults(const QJsonArray &machines)
         const auto set = [&](int col, const QString &text) { auto *it = new QTableWidgetItem(text); m_results->setItem(row, col, it); return it; };
         const QString id = m.value(u"machine").toString();
         set(Machine, m_names.value(id, id.left(12)))->setData(Qt::UserRole, id);
-        auto *result = set(Result, outcomeText(m));
-        result->setToolTip(reasonText(m));
+        auto *result = set(Result, ResultText::outcome(m));
+        result->setToolTip(ResultText::reason(m));
         const bool final = m.value(u"final").toBool();
         const QString install = m.value(u"install").toString();
         const bool installEnded = install == u"succeeded" || install == u"failed" || install == u"rolledback";
@@ -103,7 +81,7 @@ void ScriptOutputView::setResults(const QJsonArray &machines)
         else if (!install.isEmpty()) {}
         else if (final) result->setForeground(ui_style::toneColor(m.value(u"outcome").toString() == u"applied" ? ui_style::Tone::Success : ui_style::Tone::Danger, palette()));
         set(Exit, final && m.value(u"exit_code").isDouble() ? QString::number(m.value(u"exit_code").toInt()) + (m.value(u"timed_out").toBool() ? QStringLiteral(" (timed out)") : QString()) : QString());
-        set(Checks, checksText(m));
+        set(Checks, ResultText::checks(m));
         set(Output, RemovedText::size(m));
         set(SignedBy, SignerText::of(m, m_trust));
         if (id == keep) m_results->selectRow(row);
@@ -116,15 +94,6 @@ QJsonObject ScriptOutputView::selectedResult() const
     const QString id = selectedMachine();
     for (const QJsonValue &v : m_machines) if (!id.isEmpty() && v.toObject().value(u"machine").toString() == id) return v.toObject();
     return {};
-}
-
-// The code of a refused or failed snapshot op in words; "" for anything else.
-QString ScriptOutputView::reasonText(const QJsonObject &m)
-{
-    QString why = m.value(u"outcome").toString() == u"applied" ? QString() : QString::fromStdString(fleet::Vms::snapshotReason(m.value(u"code").toString().toStdString()));
-    if (why.isEmpty()) return why;
-    why[0] = why[0].toUpper();
-    return why + u'.';
 }
 
 void ScriptOutputView::clearOutput()

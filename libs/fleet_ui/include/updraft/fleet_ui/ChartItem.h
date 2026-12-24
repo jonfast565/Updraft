@@ -1,6 +1,9 @@
 #pragma once
 #include "updraft/fleet_ui/Export.h"
-#include "updraft/fleet_ui/Sparkline.h"
+#include "updraft/fleet_ui/TimeSample.h"
+
+#include <QJsonArray>
+#include <QVector>
 
 #include <QColor>
 #include <QQuickPaintedItem>
@@ -24,7 +27,7 @@ class UPDRAFT_FLEET_UI_EXPORT ChartItem : public QQuickPaintedItem {
 public:
     explicit ChartItem(QQuickItem *parent = nullptr);
     static QVariantList pointsOf(const QJsonArray &history);            // {ts, value} as the server sends them
-    static QVariantList pointsOf(const QVector<Sparkline::Sample> &samples);
+    static QVariantList pointsOf(const QVector<TimeSample> &samples);
     QVariantList points() const { return m_points; }
     void setPoints(const QVariantList &points);
     QString summary() const;

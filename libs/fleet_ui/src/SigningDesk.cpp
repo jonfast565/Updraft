@@ -1,7 +1,7 @@
 #include "updraft/fleet_ui/SigningDesk.h"
 
 #include "updraft/base/Text.h"
-#include "updraft/fleet_ui/DialogParts.h"
+#include "updraft/fleet_ui/ServerReason.h"
 #include "updraft/keys/KnownFleet.h"
 #include "updraft/qt_convert/QtJson.h"
 
@@ -19,7 +19,6 @@ using certs::Renewal;
 using certs::TrustEditor;
 using keys::KnownFleet;
 using ui_style::Tone;
-using P = DialogParts;
 
 namespace { QString q(const std::string &s) { return QString::fromStdString(s); } }
 
@@ -40,7 +39,7 @@ void SigningDesk::load(Then then)
         std::string why;
         self->m_round = status == 200 ? Round::parse(QtJson::fromQt(body), &why) : std::nullopt;
         self->m_file = self->m_round && !self->m_round->json.empty() ? TrustFile::parse(self->m_round->json, &why) : std::nullopt;
-        self->m_problem = self->m_round ? q(why) : status == 200 ? QStringLiteral("The server's answer can't be used: %1.").arg(q(why)) : P::reason(status, body.value(u"message").toString());
+        self->m_problem = self->m_round ? q(why) : status == 200 ? QStringLiteral("The server's answer can't be used: %1.").arg(q(why)) : ServerReason::text(status, body.value(u"message").toString());
         emit self->changed();
         if (then) then(self->m_round.has_value());
     });
@@ -102,7 +101,7 @@ void SigningDesk::change(const std::string &rootSecret, Edit edit, const QString
 
 void SigningDesk::make(const std::string &rootSecret, const Edit &edit, const QString &done, Then then)
 {
-    const auto because = [&](const std::string &why) { fail(QStringLiteral("Nothing was changed. %1").arg(P::reason(400, q(why))), then); };
+    const auto because = [&](const std::string &why) { fail(QStringLiteral("Nothing was changed. %1").arg(ServerReason::text(400, q(why))), then); };
     KnownFleet &fleet = KnownFleet::shared();
     const auto root = fleet.root();
     if (!root) return because("choose the root certificate in Settings first");
@@ -147,7 +146,7 @@ void SigningDesk::send(const QByteArray &method, const QString &path, const Json
 {
     m_client->request(method, path, QByteArray::fromStdString(body.dump()), [this, self = QPointer(this), done, then = std::move(then)](int status, const QJsonObject &answer) {
         if (!self) return;
-        if (status != 200) emit said(P::reason(status, answer.value(u"message").toString()), Tone::Danger);
+        if (status != 200) emit said(ServerReason::text(status, answer.value(u"message").toString()), Tone::Danger);
         else if (!done.isEmpty()) emit said(done, Tone::Success);
         if (then) then(status == 200);
         else load();

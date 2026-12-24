@@ -1,7 +1,7 @@
 #include "updraft/fleet_ui/AccountsDesk.h"
 
-#include "updraft/fleet_ui/DialogParts.h"
 #include "updraft/fleet_ui/MachinesModel.h"
+#include "updraft/fleet_ui/ServerReason.h"
 
 #include <QJsonDocument>
 
@@ -10,7 +10,6 @@
 namespace updraft::fleet_ui {
 
 using ui_style::Tone;
-using P = DialogParts;
 
 namespace {
 const QString kRules = QStringLiteral("rules"), kAccounts = QStringLiteral("/admin/accounts"), kSettings = QStringLiteral("/admin/settings");
@@ -61,13 +60,13 @@ void AccountsDesk::load()
         if (!self || turn != m_turn) return;
         m_known = status == 200;
         m_accounts = body.value(u"accounts").toArray();
-        m_problem = m_known ? QString() : P::reason(status, message(body));
+        m_problem = m_known ? QString() : ServerReason::text(status, message(body));
         show();
     });
     m_core->client()->request("GET", kSettings, {}, [this, self = QPointer(this), turn](int status, const QJsonObject &body) {
         if (!self || turn != m_turn) return;
         m_settings = status == 200 ? body : QJsonObject();
-        m_policyProblem = status == 200 ? QString() : P::reason(status, message(body));
+        m_policyProblem = status == 200 ? QString() : ServerReason::text(status, message(body));
         show();
     });
     m_signers.load();
@@ -293,7 +292,7 @@ void AccountsDesk::send(const QByteArray &method, const QString &path, const QJs
 {
     m_core->client()->request(method, path, QJsonDocument(body).toJson(QJsonDocument::Compact), [this, self = QPointer(this), done, then = std::move(then)](int status, const QJsonObject &answer) {
         if (!self) return;
-        m_core->showNotice(status == 200 ? done : P::reason(status, message(answer)), status == 200 ? Tone::Success : Tone::Danger);
+        m_core->showNotice(status == 200 ? done : ServerReason::text(status, message(answer)), status == 200 ? Tone::Success : Tone::Danger);
         if (then) then(status == 200);
         load();
     });

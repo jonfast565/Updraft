@@ -29,9 +29,7 @@ public:
     explicit RuleEditorDialog(const QStringList &hostGroups, QWidget *parent = nullptr);
     void setRule(const QJsonObject &rule);
     void setMachines(const QJsonArray &machines);        // what they report is offered as facts, values and packages
-    QJsonObject rule() const { return m_rule; }          // valid once accepted
-    static QJsonObject compose(const QString &id, const QString &title, const QString &fact, const QString &op, const QString &value, const QString &group);
-
+    QJsonObject rule() const { return m_rule; }      
     QLineEdit *idEdit() const { return m_id; }
     QLineEdit *titleEdit() const { return m_title; }
     QLineEdit *factEdit() const { return m_fact; }

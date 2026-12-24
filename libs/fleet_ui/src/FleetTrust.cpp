@@ -1,5 +1,9 @@
 #include "updraft/fleet_ui/FleetTrust.h"
+#include "updraft/base/Text.h"
+#include "updraft/fleet/Signers.h"
 #include "updraft/keys/KeyRing.h"
+
+#include <algorithm>
 
 namespace updraft::fleet_ui {
 
@@ -60,6 +64,18 @@ void FleetTrust::switchToNewKey()
     std::string why;
     if (KnownFleet::shared().switchToNewKey(KeyRing::shared(), &why)) emit keySwitched();
     else if (!why.empty()) say(QString::fromStdString(why));
+}
+
+QString FleetTrust::mayText(const Account &a)
+{
+    static const std::string kCommand = "command:";
+    const auto &table = fleet::Rights::table();
+    const bool every = std::all_of(table.begin(), table.end(), [&](const fleet::Rights::Entry &e) { return !e.person || a.allows(fleet::Rights::of(e.action)); });
+    std::vector<std::string> plain, commands;
+    for (const std::string &right : a.may) right.starts_with(kCommand) ? commands.push_back(right.substr(kCommand.size())) : plain.push_back(right);
+    if (every) commands = {"every command"};
+    plain.insert(plain.end(), commands.begin(), commands.end());
+    return QString::fromStdString(base::Text::join(plain, ", "));
 }
 
 } // namespace updraft::fleet_ui

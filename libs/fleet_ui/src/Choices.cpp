@@ -11,27 +11,7 @@ namespace updraft::fleet_ui {
 
 // ---- what was chosen before -----------------------------------------------------------------------------------------
 
-QSettings *Recent::s_settings = nullptr;
-
-QStringList Recent::list(const QString &kind) { return s_settings ? s_settings->value("recent/" + kind).toStringList().mid(0, kKept) : QStringList(); }
-
-void Recent::add(const QString &kind, const QString &value)
-{
-    if (!s_settings || value.isEmpty()) return;
-    QStringList values = list(kind);
-    values.removeAll(value);
-    values.prepend(value);
-    s_settings->setValue("recent/" + kind, values.mid(0, kKept));
-}
-
 // ---- files ----------------------------------------------------------------------------------------------------------
-
-QStringList FileField::recent(const QString &kind)
-{
-    QStringList out;
-    for (const QString &f : Recent::list(kind)) if (QFileInfo(f).isFile()) out << f;
-    return out;
-}
 
 void FileField::pick(QLineEdit *edit, const QString &kind, const QString &name, const QString &filter)
 {
@@ -46,7 +26,7 @@ void FileField::pick(QLineEdit *edit, const QString &kind, const QString &name, 
 void FileField::fillMenu(QMenu *menu, QLineEdit *edit, const QString &kind, const QString &name, const QString &filter)
 {
     menu->clear();
-    for (const QString &f : recent(kind))
+    for (const QString &f : Recent::files(kind))
         QObject::connect(menu->addAction(QFileInfo(f).fileName() + QStringLiteral("  (") + QDir::toNativeSeparators(QFileInfo(f).absolutePath()) + u')'), &QAction::triggered, edit,
                          [edit, kind, f] { Recent::add(kind, f); edit->setText(f); emit edit->editingFinished(); });
     if (!menu->isEmpty()) menu->addSeparator();
@@ -65,7 +45,7 @@ QHBoxLayout *FileField::row(QLineEdit *edit, const QString &kind, const QString 
     button->setAccessibleName(QStringLiteral("Choose: %1").arg(name));
     button->setAutoDefault(false);
     QObject::connect(button, &QPushButton::clicked, edit, [=] {
-        if (recent(kind).isEmpty() && edit->text().isEmpty()) return pick(edit, kind, name, filter);
+        if (Recent::files(kind).isEmpty() && edit->text().isEmpty()) return pick(edit, kind, name, filter);
         auto *menu = new QMenu(button);
         menu->setAttribute(Qt::WA_DeleteOnClose);
         fillMenu(menu, edit, kind, name, filter);
@@ -195,32 +175,6 @@ void PickList::addTyped()
 
 // ---- checks ---------------------------------------------------------------------------------------------------------
 
-namespace {
-struct Kind { const char *id, *label, *hint; };
-constexpr Kind kKinds[] = {{"exit-code", "Exit code is", "0"}, {"output-contains", "Output contains", "ready"},
-                           {"file-exists", "File exists", "/usr/sbin/nginx"}, {"program", "Program succeeds", "/bin/systemctl is-active nginx"}};
-}
-
-QList<ChecksEdit::Kind> ChecksEdit::kinds()
-{
-    QList<Kind> out;
-    for (const auto &k : kKinds) out << Kind{QString::fromLatin1(k.id), QString::fromLatin1(k.label), QString::fromLatin1(k.hint)};
-    return out;
-}
-
-// Only a program is a command line; any other value is one word however many it has, and nobody has to quote it.
-QString ChecksEdit::written(const QString &kind, const QString &value)
-{
-    const bool plain = kind == u"program" || value.contains(u'"') || !value.contains(u' ');
-    return plain ? value : u'"' + value + u'"';
-}
-
-QString ChecksEdit::shown(const QString &kind, const QString &value)
-{
-    const bool quoted = kind != u"program" && value.size() > 2 && value.startsWith(u'"') && value.endsWith(u'"') && value.count(u'"') == 2;
-    return quoted ? value.mid(1, value.size() - 2) : value;
-}
-
 ChecksEdit::ChecksEdit(QWidget *parent) : QWidget(parent), m_layout(new QVBoxLayout(this)), m_add(new QPushButton(QStringLiteral("Add check")))
 {
     m_layout->setContentsMargins(0, 0, 0, 0);
@@ -229,7 +183,7 @@ ChecksEdit::ChecksEdit(QWidget *parent) : QWidget(parent), m_layout(new QVBoxLay
     m_add->setAutoDefault(false);
     m_layout->addWidget(m_add, 0, Qt::AlignLeft);
     connect(m_add, &QPushButton::clicked, this, [this] {
-        addRow(QStringLiteral("check-%1").arg(m_rows.size() + 1), QString::fromLatin1(kKinds[0].id), QStringLiteral("0"));
+        addRow(QStringLiteral("check-%1").arg(m_rows.size() + 1), CheckKinds::kinds()[0].id, QStringLiteral("0"));
         m_rows.last().kind->setFocus();
         emit changed();
     });
@@ -242,11 +196,11 @@ void ChecksEdit::addRow(const QString &name, const QString &kind, const QString 
     r.name->setAccessibleName(QStringLiteral("Name of check %1").arg(n));
     r.name->setMaximumWidth(110);
     r.kind->setAccessibleName(QStringLiteral("Kind of check %1").arg(n));
-    for (const auto &k : kKinds) r.kind->addItem(QString::fromLatin1(k.label), QString::fromLatin1(k.id));
+    for (const auto &k : CheckKinds::kinds()) r.kind->addItem(k.label, k.id);
     if (r.kind->findData(kind) < 0) r.kind->addItem(kind, kind);   // as written: the check says what is wrong with it
     r.kind->setCurrentIndex(r.kind->findData(kind));
     r.value->setAccessibleName(QStringLiteral("Value of check %1").arg(n));
-    const auto hint = [r] { const int i = r.kind->currentIndex(); r.value->setPlaceholderText(i >= 0 && i < int(std::size(kKinds)) ? QString::fromLatin1(kKinds[i].hint) : QString()); };
+    const auto hint = [r] { const int i = r.kind->currentIndex(); r.value->setPlaceholderText(r.kind->itemData(i).isValid() && i < CheckKinds::kinds().size() ? CheckKinds::kinds()[i].hint : QString()); };
     hint();
     auto *drop = new QToolButton;
     drop->setText(QStringLiteral("✕"));
@@ -282,7 +236,7 @@ void ChecksEdit::setPlainText(const QString &lines)
         if (t.isEmpty()) continue;
         const QString rest = t.section(u' ', 1, -1, QString::SectionSkipEmpty);
         const QString kind = rest.section(u' ', 0, 0, QString::SectionSkipEmpty);
-        addRow(t.section(u' ', 0, 0, QString::SectionSkipEmpty), kind.isEmpty() ? QString::fromLatin1(kKinds[0].id) : kind, shown(kind, rest.mid(rest.indexOf(kind) + kind.size()).trimmed()));
+        addRow(t.section(u' ', 0, 0, QString::SectionSkipEmpty), kind.isEmpty() ? CheckKinds::kinds()[0].id : kind, CheckKinds::shown(kind, rest.mid(rest.indexOf(kind) + kind.size()).trimmed()));
     }
     emit changed();
 }
@@ -291,7 +245,7 @@ QString ChecksEdit::toPlainText() const
 {
     QStringList lines;
     for (const Row &r : m_rows)
-        lines << QStringLiteral("%1 %2 %3").arg(r.name->text().trimmed(), r.kind->currentData().toString(), written(r.kind->currentData().toString(), r.value->text().trimmed()));
+        lines << QStringLiteral("%1 %2 %3").arg(r.name->text().trimmed(), r.kind->currentData().toString(), CheckKinds::written(r.kind->currentData().toString(), r.value->text().trimmed()));
     return lines.join(u'\n');
 }
 

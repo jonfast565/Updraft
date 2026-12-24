@@ -1,6 +1,5 @@
 #include "updraft/fleet_ui/MachineAbout.h"
 #include "updraft/fleet/MachineTags.h"
-#include "updraft/fleet_ui/MachineAboutDialog.h"
 #include "updraft/fleet_ui/MachinesModel.h"
 
 #include <algorithm>
@@ -17,7 +16,7 @@ void MachineAbout::begin(const QStringList &machines)
     m_tags.clear();
     m_set.clear();
     for (const QString &id : machines) m_machines << m_core->machineById(id);
-    for (const QString &tag : MachineAboutDialog::tagsOf(m_machines)) {
+    for (const QString &tag : MachinesModel::tagsOf(m_machines)) {
         if (m_core->sorting()->isValue(tag)) continue;
         const int on = int(std::count_if(m_machines.begin(), m_machines.end(), [&](const QJsonValue &m) { return m.toObject().value(u"tags").toArray().contains(tag); }));
         m_tags << Tag{tag, on, Kept};
@@ -101,7 +100,7 @@ QStringList MachineAbout::suggestions(const QString &typed) const
 {
     QStringList out;
     const QString start = typed.trimmed().toLower();
-    for (const QString &t : MachineAboutDialog::tagsOf(m_core->client()->machines()))
+    for (const QString &t : MachinesModel::tagsOf(m_core->client()->machines()))
         if (t.startsWith(start) && !m_core->sorting()->isValue(t) && std::none_of(m_tags.begin(), m_tags.end(), [&](const Tag &had) { return had.name == t; })) out << t;
     return out.mid(0, 6);
 }

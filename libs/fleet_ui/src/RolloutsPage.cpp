@@ -70,53 +70,6 @@ RolloutsPage::RolloutsPage(QWidget *parent)
     });
 }
 
-double RolloutsPage::failureRate(const QJsonObject &c, int *answers)
-{
-    const int ok = c.value(u"applied").toInt(), bad = c.value(u"failed").toInt();
-    if (answers) *answers = ok + bad;
-    return ok + bad == 0 ? 0.0 : double(bad) / (ok + bad);
-}
-
-bool RolloutsPage::tripped(const QJsonObject &c)
-{
-    int n = 0;
-    const double r = failureRate(c, &n);
-    return n >= kMinAnswers && r >= kFailureThreshold;
-}
-
-QString RolloutsPage::describe(const QJsonObject &c)
-{
-    const QString action = c.value(u"action").toString(), product = c.value(u"product").toString();
-    if (action == u"install") return QStringLiteral("Install %1 %2").arg(product, c.value(u"version").toString());
-    if (action == u"rollback") return QStringLiteral("Roll back %1").arg(product);
-    if (action == u"uninstall") return QStringLiteral("Remove %1").arg(product);
-    if (action == u"check-now") return QStringLiteral("Check now");
-    if (action == u"restart") return QStringLiteral("Restart the machine");
-    if (action == u"wake") return QStringLiteral("Wake %1").arg(c.value(u"subject").toString());
-    if (action == u"collect") return QStringLiteral("Collect files: %1").arg(c.value(u"subject").toString());
-    if (action == u"run-script") return QStringLiteral("Run a script");
-    if (action == u"fetch") return QStringLiteral("Download %1").arg(c.value(u"file").toString());
-    if (action == u"netboot") {
-        const QString hosts = c.value(u"hosts").toString();
-        return hosts.isEmpty() ? QStringLiteral("Clear network boot") : QStringLiteral("Network boot %1").arg(hosts);
-    }
-    if (action == u"packages") return QStringLiteral("OS packages: %1").arg(c.value(u"subject").toString());
-    if (action == u"vm") return QStringLiteral("VMs: %1").arg(c.value(u"subject").toString());
-    if (action == u"desktop") return QStringLiteral("Screen sharing");
-    if (action == u"terminal") return QStringLiteral("Terminal %1").arg(c.value(u"subject").toString()).trimmed();
-    if (action == u"macro") return QStringLiteral("Macro %1").arg(c.value(u"subject").toString()).trimmed();
-    if (action == u"job") return QStringLiteral("Job control: %1").arg(c.value(u"subject").toString());
-    return action == u"pause" ? QStringLiteral("Pause") : QStringLiteral("Resume");
-}
-
-QString RolloutsPage::statusText(const QJsonObject &c)
-{
-    if (tripped(c)) return QStringLiteral("High failure rate");
-    if (c.value(u"running").toInt() > 0) return QStringLiteral("Running on %1").arg(c.value(u"running").toInt());
-    if (c.value(u"expired").toBool()) return QStringLiteral("Expired");
-    return QStringLiteral("In progress");
-}
-
 void RolloutsPage::selectionChanged()
 {
     const auto sel = m_table->selectedItems();
@@ -153,7 +106,7 @@ void RolloutsPage::setCommands(const QJsonArray &commands)
         m_table->insertRow(row);
         const QString action = c.value(u"action").toString();
         const QString product = c.value(u"product").toString();
-        const QString what = describe(c);
+        const QString what = SentCommand::describe(c);
         const QJsonObject t = c.value(u"targets").toObject();
         QString who = t.value(u"all").toBool() ? QStringLiteral("Everyone")
                       : !t.value(u"host_groups").toArray().isEmpty() ? QStringLiteral("Groups: %1").arg([&] { QStringList g; for (const auto &x : t.value(u"host_groups").toArray()) g << x.toString(); return g.join(", "); }())
@@ -170,9 +123,9 @@ void RolloutsPage::setCommands(const QJsonArray &commands)
         set(Applied, QString::number(c.value(u"applied").toInt()));
         set(Refused, QString::number(c.value(u"refused").toInt()));
         set(Failed, QString::number(c.value(u"failed").toInt()));
-        auto *st = set(Status, statusText(c));
+        auto *st = set(Status, SentCommand::statusText(c));
         st->setData(Qt::UserRole, PushAgain::repeatable(c));
-        if (tripped(c)) {
+        if (SentCommand::tripped(c)) {
             st->setForeground(ui_style::toneColor(ui_style::Tone::Danger, palette()));
             trips << what;
         }
@@ -183,7 +136,7 @@ void RolloutsPage::setCommands(const QJsonArray &commands)
     m_guard->setVisible(!trips.isEmpty());
     if (!trips.isEmpty()) {
         m_guard->setText(QStringLiteral("%1 is failing on at least %2% of the machines that answered.")
-                             .arg(trips.first().toHtmlEscaped()).arg(int(kFailureThreshold * 100)));
+                             .arg(trips.first().toHtmlEscaped()).arg(int(SentCommand::kFailureThreshold * 100)));
         m_guard->setStyleSheet(QStringLiteral("QLabel{padding:8px 12px;border-radius:8px;background:%1;}")
                                    .arg(ui_style::css([&] { QColor c = ui_style::toneColor(ui_style::Tone::Danger, palette()); c.setAlphaF(0.16f); return c; }())));
     }

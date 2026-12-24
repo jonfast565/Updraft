@@ -1,8 +1,8 @@
 #include "updraft/fleet_ui/PackageForm.h"
+#include "updraft/fleet_ui/ProductList.h"
 
 #include "updraft/fleet_ui/PushPlanner.h"
 #include "updraft/fleet_ui/RuleForm.h"
-#include "updraft/fleet_ui/SoftwarePage.h"
 #include "updraft/packager/AppPicture.h"
 #include "updraft/qt_convert/QtText.h"
 
@@ -67,7 +67,7 @@ void PackageForm::offer()
 {
     m_ids.clear();
     const auto &machines = m_core->client()->machines();
-    for (const auto &p : SoftwarePage::summarize(machines)) if (!m_store->catalog().find(p.name.toStdString())) m_ids << p.name;
+    for (const auto &p : ProductList::of(machines)) if (!m_store->catalog().find(p.name.toStdString())) m_ids << p.name;
     QStringList audience = PushPlanner::groups(machines), platforms;
     for (const auto &c : m_core->sorting()->categories().all()) for (const auto &v : c.values) audience << q(c.tag(v));
     for (const QJsonValue &m : machines) platforms << m.toObject().value(u"platform").toString();

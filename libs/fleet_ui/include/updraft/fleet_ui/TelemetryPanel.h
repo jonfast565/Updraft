@@ -1,6 +1,7 @@
 #pragma once
 #include "updraft/fleet_ui/DiskPie.h"
 #include "updraft/fleet_ui/Export.h"
+#include "updraft/fleet_ui/MachineMetrics.h"
 #include "updraft/fleet_ui/Sparkline.h"
 
 #include <QFrame>
@@ -15,10 +16,6 @@ namespace updraft::fleet_ui {
 class UPDRAFT_FLEET_UI_EXPORT TelemetryPanel : public QFrame {
     Q_OBJECT
 public:
-    static constexpr const char *kCpuMetric = "cpu.percent";
-    static constexpr const char *kMemoryMetric = "memory.used_gb";
-    static QStringList historyMetrics() { return {kCpuMetric, kMemoryMetric}; }
-
     explicit TelemetryPanel(QWidget *parent = nullptr);
     void clear();
     void setFacts(const QJsonObject &facts);                          // the "facts" of GET /admin/machines/<id>

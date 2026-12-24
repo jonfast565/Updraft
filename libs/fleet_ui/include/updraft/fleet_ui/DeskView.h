@@ -19,7 +19,6 @@ public:
     bool hasPicture() const { return m_pane.hasPicture(); }
     const QImage &picture() const { return m_pane.picture(); }
     bool capturing() const { return m_pane.control() && hasFocus(); }
-    static QString releaseKeys();                   // the combination, as shown
 
     QSize sizeHint() const override;
 

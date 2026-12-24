@@ -2,7 +2,9 @@
 // Fields that offer what is already known instead of asking a person to type it: files, names machines report, and
 // the checks after a script.
 
+#include "updraft/fleet_ui/CheckKinds.h"
 #include "updraft/fleet_ui/Export.h"
+#include "updraft/fleet_ui/Recent.h"
 #include "updraft/packager_ui/KeyField.h"
 
 #include <QComboBox>
@@ -18,25 +20,12 @@
 
 namespace updraft::fleet_ui {
 
-// What was chosen before, in the app's own settings; without settings nothing is kept.
-class UPDRAFT_FLEET_UI_EXPORT Recent {
-public:
-    static constexpr int kKept = 5;
-    static void setSettings(QSettings *settings) { s_settings = settings; }
-    static QStringList list(const QString &kind);
-    static void add(const QString &kind, const QString &value);
-
-private:
-    static QSettings *s_settings;
-};
-
 // A file is picked, never typed: the field shows it, and the button offers the ones used before.
 class UPDRAFT_FLEET_UI_EXPORT FileField {
 public:
     // `kind` keeps its own list of files ("signing-key"); `name` is what a screen reader says.
     static QHBoxLayout *row(QLineEdit *edit, const QString &kind, const QString &name, const QString &filter = {});
     static packager_ui::KeyField *signingKey(QLineEdit *edit, const QString &name = QStringLiteral("Signing key file"));
-    static QStringList recent(const QString &kind);   // the ones still there
 
 private:
     static void pick(QLineEdit *edit, const QString &kind, const QString &name, const QString &filter);
@@ -84,11 +73,6 @@ public:
     QString toPlainText() const;
     QPushButton *addButton() const { return m_add; }
     int count() const { return int(m_rows.size()); }
-
-    struct Kind { QString id, label, hint; };
-    static QList<Kind> kinds();                                                // what a check can look at
-    static QString written(const QString &kind, const QString &value);         // a value as it stands in a line, and back
-    static QString shown(const QString &kind, const QString &value);
 
 signals:
     void changed();

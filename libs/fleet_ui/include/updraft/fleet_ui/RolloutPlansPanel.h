@@ -1,6 +1,6 @@
 #pragma once
 #include "updraft/fleet_ui/Export.h"
-#include "updraft/rollout/Judge.h"
+#include "updraft/fleet_ui/RolloutView.h"
 
 #include <QComboBox>
 #include <QFrame>
@@ -9,14 +9,6 @@
 #include <QTableWidget>
 
 namespace updraft::fleet_ui {
-
-// One plan as the panel shows it: the plan, what the state machine says, or why it can't say anything.
-struct RolloutView {
-    rollout::Plan plan;
-    std::optional<rollout::Observation> seen;
-    QString problem;        // no judgement possible: not connected, another server, an old server
-    std::optional<rollout::Verdict> verdict() const { return seen ? std::optional(rollout::Judge::evaluate(plan, *seen)) : std::nullopt; }
-};
 
 // The staged rollouts at the top of the Rollouts page: the chosen plan's rings with their counts, and the one thing that
 // can be done now. It only shows what rollout::Judge says and asks; it decides, signs and saves nothing.

@@ -6,6 +6,7 @@
 #include "updraft/fleet_ui/ConsoleWindow.h"
 #include "updraft/fleet_ui/FleetTray.h"
 #include "updraft/fleet_ui/FleetWindow.h"
+#include "updraft/fleet_ui/Recent.h"
 #include "updraft/secret_store/SecretStore.h"
 #include "updraft/ui_style/Notifier.h"
 #include "updraft/ui_style/TraySink.h"

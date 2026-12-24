@@ -14,6 +14,7 @@
 #include "updraft/fleet_ui/SessionController.h"
 #include "updraft/fleet_ui/ServerAccount.h"
 #include "updraft/fleet_ui/SignQuestion.h"
+#include "updraft/fleet_ui/SignedScripts.h"
 #include "updraft/fleet_ui/TerminalWindow.h"
 
 #include <QHash>

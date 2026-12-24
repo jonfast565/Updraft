@@ -1,7 +1,7 @@
 #include "updraft/fleet_ui/SessionsList.h"
 
-#include "updraft/fleet_ui/DialogParts.h"
 #include "updraft/fleet_ui/MachinesModel.h"
+#include "updraft/fleet_ui/ServerReason.h"
 
 #include <QPointer>
 
@@ -30,7 +30,7 @@ void SessionsList::load(Then then)
         if (status == 200) show(body.value(u"sessions").toArray());
         else {
             m_state = m_rows.count() > 0 ? Shown : Failed;
-            m_problem = DialogParts::reason(status, body.value(u"message").toString());
+            m_problem = ServerReason::text(status, body.value(u"message").toString());
         }
         emit changed();
         for (const Then &one : std::exchange(m_waiting, {})) one(status == 200);
@@ -62,7 +62,7 @@ void SessionsList::end(const QString &id)
     emit changed();
     m_client->request("DELETE", m_path + u'/' + id, {}, [this, self = QPointer(this), path = m_path](int status, const QJsonObject &body) {
         if (!self || path != m_path) return;
-        if (status != 200) m_problem = tr("The session was not ended. %1").arg(DialogParts::reason(status, body.value(u"message").toString()));
+        if (status != 200) m_problem = tr("The session was not ended. %1").arg(ServerReason::text(status, body.value(u"message").toString()));
         emit changed();
         load();
     });

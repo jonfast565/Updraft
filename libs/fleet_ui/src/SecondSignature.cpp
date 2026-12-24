@@ -5,6 +5,7 @@
 #include "updraft/fleet_ui/Choices.h"
 #include "updraft/fleet_ui/JobsView.h"
 #include "updraft/fleet_ui/RolloutsPage.h"
+#include "updraft/fleet_ui/SentCommand.h"
 #include "updraft/keys/SigningKey.h"
 #include "updraft/qt_convert/QtJson.h"
 #include "updraft/qt_convert/QtText.h"
@@ -59,7 +60,7 @@ QString SignerText::describe(const fleet::Command &c)
     if (c.action == CommandAction::Job) names << QString::fromStdString(fleet::JobControl::opName(c.job.op) + " " + c.job.command);
     QStringList hosts;
     for (const auto &p : c.netboot.profiles) hosts << QString::fromStdString(p.hostname);
-    return RolloutsPage::describe({{"action", QString::fromStdString(fleet::CommandCodec::actionName(c.action))}, {"product", QString::fromStdString(c.product)},
+    return SentCommand::describe({{"action", QString::fromStdString(fleet::CommandCodec::actionName(c.action))}, {"product", QString::fromStdString(c.product)},
                                    {"version", QString::fromStdString(c.version)}, {"file", QString::fromStdString(c.fetch.name)},
                                    {"hosts", hosts.join(QStringLiteral(", "))}, {"subject", names.join(QStringLiteral(", "))}});
 }

@@ -17,8 +17,6 @@ DeskView::DeskView(QWidget *parent) : QWidget(parent)
     connect(&m_pane, &DeskPane::keyboardReleased, this, [this] { clearFocus(); });
 }
 
-QString DeskView::releaseKeys() { return QStringLiteral("Ctrl+Alt+Shift+Esc"); }
-
 void DeskView::setControl(bool on)
 {
     m_pane.setControl(on);

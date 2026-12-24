@@ -4,6 +4,8 @@
 #include "updraft/base/Text.h"
 #include "updraft/fleet/SigningMode.h"
 #include "updraft/fleet_ui/DialogParts.h"
+#include "updraft/fleet_ui/FleetTrust.h"
+#include "updraft/fleet_ui/ServerReason.h"
 #include "updraft/fleet_ui/SignerChange.h"
 #include "updraft/fleet_ui/TrustPanel.h"
 #include "updraft/ui_style/InfoBubble.h"
@@ -153,7 +155,7 @@ void SignersPanel::fill(Row *t, Account::Kind kind)
         if (a.kind != kind) continue;
         const int r = t->rowCount();
         t->insertRow(r);
-        const QString cells[ColCount] = {q(a.name()), a.may.empty() ? QStringLiteral("Nothing") : TrustPanel::mayText(a), a.allMachines ? QStringLiteral("All") : QString::number(a.machines.size()), SignerChange::day(a.until()), stateOf(a, now)};
+        const QString cells[ColCount] = {q(a.name()), a.may.empty() ? QStringLiteral("Nothing") : FleetTrust::mayText(a), a.allMachines ? QStringLiteral("All") : QString::number(a.machines.size()), SignerChange::day(a.until()), stateOf(a, now)};
         for (int c = 0; c < ColCount; ++c) t->setItem(r, c, new QTableWidgetItem(cells[c]));
         t->item(r, Name)->setData(kId, q(a.id));
         QStringList keys;
@@ -307,7 +309,7 @@ void SignersPanel::saveRound()
     if (file.isEmpty()) return;
     std::string why;
     const bool ok = base::Fs::writeFileAtomic(file.toStdString(), m_desk->round()->toJson().dump() + "\n", base::Fs::Access::KeepOrShared, &why);
-    say(ok ? QStringLiteral("Saved. On the computer with the root: updraftctl cert renew --round FILE --out ANSWER") : P::reason(400, q(why)), ok ? Tone::Success : Tone::Danger);
+    say(ok ? QStringLiteral("Saved. On the computer with the root: updraftctl cert renew --round FILE --out ANSWER") : ServerReason::text(400, q(why)), ok ? Tone::Success : Tone::Danger);
 }
 
 void SignersPanel::openAnswer()
@@ -316,7 +318,7 @@ void SignersPanel::openAnswer()
     if (file.isEmpty()) return;
     std::string why;
     const auto text = base::Fs::readFile(file.toStdString(), RenewalRound::kMaxBytes, &why);
-    if (!text) return say(P::reason(400, q(why)), Tone::Danger);
+    if (!text) return say(ServerReason::text(400, q(why)), Tone::Danger);
     m_desk->publishAnswer(QByteArray::fromStdString(*text));
 }
 

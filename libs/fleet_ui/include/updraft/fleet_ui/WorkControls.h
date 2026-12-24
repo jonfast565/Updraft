@@ -2,6 +2,8 @@
 #include "updraft/fleet/Command.h"
 #include "updraft/fleet/Vms.h"
 #include "updraft/fleet_ui/Export.h"
+#include "updraft/fleet_ui/JobControls.h"
+#include "updraft/fleet_ui/VmFacts.h"
 #include "updraft/packager_ui/KeyField.h"
 
 #include <QCheckBox>
@@ -16,46 +18,17 @@
 
 namespace updraft::fleet_ui {
 
-// Which of stop, pause and resume a job (a row of GET /admin/jobs) can be asked for, from what its machine last said. The
-// agent decides in the end and refuses with a reason what it cannot do safely; this only leaves out what cannot apply.
-class UPDRAFT_FLEET_UI_EXPORT JobControls {
-public:
-    struct Allowed {
-        bool stop = false, pause = false, resume = false;
-        QString note;   // why some are not offered, for the row under the buttons
-    };
-    static Allowed of(const QJsonObject &job);
-    static QList<QJsonObject> fit(fleet::JobControl::Op op, const QList<QJsonObject> &jobs);   // those `op` can apply to
-    static bool ended(const QJsonObject &job);
-    static bool paused(const QJsonObject &job);
-    static QString opText(fleet::JobControl::Op op);   // "Stop", "Pause", "Resume"
-};
-
 // The VMs a machine's agent made, by name with what it last did to each (its vm.<name> facts), and buttons to start, stop,
 // suspend or resume the chosen one. Below them the chosen VM's snapshots (its vmsnaps.<name> and vmsnap.<name>.* facts):
 // take one, go back to one, delete one. Hidden for a machine that reports no VMs.
 class UPDRAFT_FLEET_UI_EXPORT VmPanel : public QWidget {
     Q_OBJECT
 public:
-    struct Vm {
-        QString name, lastOp;
-    };
-    struct Allowed {
-        bool start = false, stop = false, suspend = false, resume = false;
-    };
-    struct Snapshot {
-        QString name, time;     // ISO 8601, "" = not known
-        qint64 bytes = -1;      // -1 = not known
-        QString memory;         // "with", "without", "" = not known
-    };
+    using Vm = VmFacts::Vm;
+    using Allowed = VmFacts::Allowed;
+    using Snapshot = VmFacts::Snapshot;
     explicit VmPanel(QWidget *parent = nullptr);
-    static QList<Snapshot> snapshotsOf(const QJsonObject &facts, const QString &vm);   // newest first
-    static QString snapshotDetails(const Snapshot &s);   // "21/12/2026 10:00 · 2.1 GB · with memory", or what is not known
-    static QString snapshotNote(const QString &state, int listed);   // `state`: the vmsnaps.<vm> fact
     void setFacts(const QJsonObject &facts);
-    static QList<Vm> vmsOf(const QJsonObject &facts);
-    static Allowed allowed(const QString &lastOp);
-    static QString lastOpText(const QString &lastOp);
     QString selectedVm() const;                       // "" when none or several are chosen
     QStringList selectedVms() const;
 
@@ -80,7 +53,6 @@ signals:
 
 private:
     QStringList fit(bool Allowed::*what) const;       // the chosen ones it can follow for
-    static QString suggestedSnapshot();
     QLayout *snapshotArea();
     void showSnapshots();
     void updateButtons();

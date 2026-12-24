@@ -234,7 +234,7 @@ public:
         UPDRAFT_TRY(!r.desk()->live(), 5000);
         REQUIRE((r.screen.holdsNothing() && !r.screen.capturing()));
         UPDRAFT_TRY(r.tray->banner() == nullptr, 5000);
-        UPDRAFT_COMPARE(r.c->text("problemText"), DesktopWindow::reasonText("ended-here"));
+        UPDRAFT_COMPARE(r.c->text("problemText"), DesktopDesk::reasonText("ended-here"));
         UPDRAFT_TRY(r.history().find("someone at this machine ended it") != std::string::npos, 5000);
         const std::string h = r.history();
         REQUIRE_MESSAGE(h.find("Alex from IT: started (see and control this screen), allowed at this machine") != std::string::npos, h);
@@ -245,11 +245,11 @@ public:
     {
         Rig r(R"({"enabled":true})");
         r.ask(true);
-        UPDRAFT_TRY(r.c->problem() == DesktopWindow::reasonText("control-off"), 15000);
+        UPDRAFT_TRY(r.c->problem() == DesktopDesk::reasonText("control-off"), 15000);
         REQUIRE(r.tray->consent() == nullptr);
         r.ask(false);
         r.consent(false);
-        UPDRAFT_TRY(r.c->problem() == DesktopWindow::reasonText("denied"), 15000);
+        UPDRAFT_TRY(r.c->problem() == DesktopDesk::reasonText("denied"), 15000);
         REQUIRE(r.tray->banner() == nullptr);
         r.live(false);
         r.clickScreen();
@@ -263,7 +263,7 @@ public:
         REQUIRE(r.c->click("end"));
         UPDRAFT_COMPARE(r.desk()->sure()->title(), QString("End the session?"));
         r.c->answer(true);
-        UPDRAFT_TRY(r.c->problem() == DesktopWindow::reasonText("ended-by-viewer"), 5000);
+        UPDRAFT_TRY(r.c->problem() == DesktopDesk::reasonText("ended-by-viewer"), 5000);
         UPDRAFT_TRY(r.tray->banner() == nullptr, 5000);
         const std::string h = r.history();
         REQUIRE_MESSAGE(h.find("refused (control-off)") != std::string::npos, h);
@@ -419,7 +419,7 @@ public:
         r.consent(true);
         UPDRAFT_TRY(r.c->shown("verify"), 10000);                // when the codes differ
         REQUIRE(r.c->click("differ"));
-        UPDRAFT_COMPARE(r.c->problem(), DesktopWindow::reasonText("codes-differ"));
+        UPDRAFT_COMPARE(r.c->problem(), DesktopDesk::reasonText("codes-differ"));
         UPDRAFT_TRY(r.tray->banner() == nullptr && !r.desk()->live(), 5000);
         REQUIRE(!r.c->vouched());
 

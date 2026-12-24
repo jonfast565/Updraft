@@ -39,17 +39,6 @@ InstallLogView::InstallLogView(QWidget *parent)
     connect(m_installs, &QTableWidget::itemSelectionChanged, this, [this] { emit logSelected(selectedLog()); });
 }
 
-QString InstallLogView::stateText(const QString &state)
-{
-    if (state == u"running") return QStringLiteral("Installing");
-    if (state == u"paused") return QStringLiteral("Paused");
-    if (state == u"succeeded") return QStringLiteral("Installed");
-    if (state == u"rolledback") return QStringLiteral("Rolled back");
-    if (state == u"held") return QStringLiteral("Downloaded, waiting");
-    if (state == u"handed-off") return QStringLiteral("Restarting to finish");
-    return QStringLiteral("Failed");
-}
-
 void InstallLogView::setInstalls(const QJsonArray &installs)
 {
     const QString keep = selectedLog();
@@ -66,7 +55,7 @@ void InstallLogView::setInstalls(const QJsonArray &installs)
         set(Version, o.value(u"version").toString());
         set(Kind, o.value(u"kind").toString() + (o.value(u"command").toBool() ? QStringLiteral(" (pushed)") : QString()));
         const QString state = o.value(u"state").toString();
-        auto *st = set(State, stateText(state));
+        auto *st = set(State, ResultText::install(state));
         if (state != u"running" && state != u"paused" && state != u"held" && state != u"handed-off") st->setForeground(ui_style::toneColor(state == u"succeeded" ? ui_style::Tone::Success : ui_style::Tone::Danger, palette()));
         set(Size, RemovedText::size(o));
         if (o.value(u"log").toString() == keep) m_installs->selectRow(row);

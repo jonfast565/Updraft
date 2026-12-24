@@ -1,7 +1,7 @@
 #include "updraft/fleet_ui/CommandsDesk.h"
 #include "updraft/fleet_ui/RemovedText.h"
 #include "updraft/fleet_ui/ReviewDesk.h"
-#include "updraft/fleet_ui/RolloutsPage.h"
+#include "updraft/fleet_ui/SentCommand.h"
 
 namespace updraft::fleet_ui {
 
@@ -19,7 +19,7 @@ CommandsDesk::CommandsDesk(ConsoleCore *core, QObject *parent)
 
 CommandsDesk::State CommandsDesk::stateOf(const QJsonObject &c, int targeted)
 {
-    if (RolloutsPage::tripped(c)) return {tr("High failure rate"), Tone::Danger};
+    if (SentCommand::tripped(c)) return {tr("High failure rate"), Tone::Danger};
     if (const int n = c.value(u"running").toInt(); n > 0) return {tr("Running on %1").arg(n), Tone::Accent};
     if (targeted > 0 && ResultsDesk::looksComplete(c, targeted) && !c.value(u"expired").toBool()) {
         const int failed = c.value(u"failed").toInt() + c.value(u"refused").toInt();
@@ -55,7 +55,7 @@ void CommandsDesk::refresh()
         const QJsonObject c = v.toObject();
         const State s = state(c);
         const QDateTime sent = QDateTime::fromString(c.value(u"received").toString(), Qt::ISODate).toLocalTime();
-        rows << QVariantMap{{"key", c.value(u"id").toString()}, {"text", RolloutsPage::describe(c)}, {"line", s.text}, {"tone", int(s.tone)}, {"when", QLocale().toString(sent, tr("MMM d, HH:mm"))}};
+        rows << QVariantMap{{"key", c.value(u"id").toString()}, {"text", SentCommand::describe(c)}, {"line", s.text}, {"tone", int(s.tone)}, {"when", QLocale().toString(sent, tr("MMM d, HH:mm"))}};
     }
     m_list.put(rows);
     if (m_list.rowOf(m_chosen) < 0) m_chosen = rows.isEmpty() ? QString() : rows.first().value(QStringLiteral("key")).toString();
@@ -88,7 +88,7 @@ void CommandsDesk::choose(const QString &id)
     refresh();
 }
 
-QString CommandsDesk::title() const { return m_chosen.isEmpty() ? QString() : RolloutsPage::describe(command()); }
+QString CommandsDesk::title() const { return m_chosen.isEmpty() ? QString() : SentCommand::describe(command()); }
 QString CommandsDesk::status() const { return m_chosen.isEmpty() ? QString() : state(command()).text; }
 int CommandsDesk::tone() const { return m_chosen.isEmpty() ? int(Tone::Neutral) : int(state(command()).tone); }
 QString CommandsDesk::kept() const { return RemovedText::kept(m_core->client()->commandsAnswer(), tr("Finished commands")); }
@@ -99,7 +99,7 @@ bool CommandsDesk::mayRollBack() const { return command().value(u"action").toStr
 
 QString CommandsDesk::caution() const
 {
-    return RolloutsPage::tripped(command()) ? tr("It fails on at least %1% of the machines that answered.").arg(int(RolloutsPage::kFailureThreshold * 100)) : QString();
+    return SentCommand::tripped(command()) ? tr("It fails on at least %1% of the machines that answered.").arg(int(SentCommand::kFailureThreshold * 100)) : QString();
 }
 
 void CommandsDesk::showResults() { if (!m_chosen.isEmpty()) m_core->resultsDesk()->open({m_chosen}); }

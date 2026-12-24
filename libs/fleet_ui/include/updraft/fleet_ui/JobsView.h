@@ -4,6 +4,7 @@
 #include "updraft/fleet_ui/Export.h"
 #include "updraft/fleet_ui/OutputPane.h"
 #include "updraft/fleet_ui/QtFleetClient.h"
+#include "updraft/fleet_ui/SignedScripts.h"
 #include "updraft/code_edit/ScriptHighlighter.h"
 
 #include <QHash>
@@ -20,22 +21,6 @@
 namespace updraft::fleet_ui {
 
 using code_edit::ScriptHighlighter;
-
-// The scripts this console signed and sent in this session, by command id: the one text the console can vouch for, because
-// it is the text it signed. Everything else it shows comes from the (untrusted) server.
-class UPDRAFT_FLEET_UI_EXPORT SignedScripts {
-public:
-    struct Entry {
-        QString interpreter, body;
-        std::optional<fleet::Script> whole = std::nullopt;   // with its arguments, checks and time limit, which were signed too
-    };
-    void remember(const QString &command, const fleet::Script &s) { m_entries.insert(command, {QString::fromStdString(s.interpreter), QString::fromStdString(s.body), s}); }
-    std::optional<Entry> find(const QString &command) const;
-    int count() const { return int(m_entries.size()); }
-
-private:
-    QHash<QString, Entry> m_entries;
-};
 
 // Script text, read-only and coloured for its interpreter. Plain text only; nothing in it is ever run or followed.
 class UPDRAFT_FLEET_UI_EXPORT ScriptPane : public QPlainTextEdit {
@@ -58,7 +43,7 @@ private:
 class UPDRAFT_FLEET_UI_EXPORT JobsView : public QWidget {
     Q_OBJECT
 public:
-    enum class Source { None, Console, Server, Mismatch };
+    using Source = ScriptOrigin::Source;
 
     explicit JobsView(QWidget *parent = nullptr);
     void setJobs(const QJsonArray &jobs);                         // GET /admin/jobs "jobs"
@@ -76,11 +61,6 @@ public:
     QString selectedCommand() const { return selectedJob().value(u"command").toString(); }
     QString selectedMachine() const { return selectedJob().value(u"machine").toString(); }
     Source source() const { return m_source; }
-
-    static QString describe(const QJsonObject &job);   // "Script (bash)", "Install acme 2.1.0"
-    static Source sourceOf(const QJsonObject &answer, const std::optional<SignedScripts::Entry> &signedHere);
-    static QString sourceText(Source s);
-    static QString metaText(const QJsonObject &script);   // "bash · 2 arguments · timeout 30 min · checks: exit0, log"
 
     QTableWidget *table() const { return m_table; }
     ScriptPane *script() const { return m_script; }
@@ -101,7 +81,6 @@ public:
     const QByteArray &shownBody() const { return m_body; }   // the exact text, which the pane does not give back
     // The shown script with its arguments, checks and time limit: what this console signed, else the server's copy.
     const fleet::Script &shownScript() const { return m_shown; }
-    static fleet::Script scriptOf(const QJsonObject &answer);   // the "script" of GET /admin/commands/<id>/script
 
 signals:
     void keptChanged();

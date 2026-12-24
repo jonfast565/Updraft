@@ -2,6 +2,7 @@
 #include "updraft/base/Fs.h"
 #include "updraft/results/FleetCsv.h"
 #include "updraft/fleet_ui/ConsoleWindow.h"
+#include "updraft/fleet_ui/ComplianceFigures.h"
 #include "updraft/keys/SigningKey.h"
 #include "updraft/fleet_ui/PushController.h"
 #include "updraft/fleet_ui/WorkControls.h"
@@ -16,6 +17,8 @@
 #include "updraft/fleet_ui/DialogParts.h"
 #include "updraft/fleet_ui/ExceptionDialog.h"
 #include "updraft/fleet_ui/MachineAboutDialog.h"
+#include "updraft/fleet_ui/MachinesModel.h"
+#include "updraft/fleet_ui/RolloutView.h"
 #include "updraft/fleet_ui/RuleEditorDialog.h"
 
 #include <QFileDialog>
@@ -251,7 +254,7 @@ void ConsoleWindow::connectClient()
     connect(m_compliance, &CompliancePage::editRequested, this, &ConsoleWindow::editRule);
     connect(m_compliance, &CompliancePage::deleteRequested, this, [this](const QString &id) {
         if (QMessageBox::question(this, QStringLiteral("Delete rule"), QStringLiteral("Delete the rule “%1”? Machines are no longer checked against it.").arg(id)) == QMessageBox::Yes)
-            saveRules(CompliancePage::withoutRule(m_core->rules(), id));
+            saveRules(RuleList::without(m_core->rules(), id));
     });
     connect(m_compliance, &CompliancePage::copyRequested, this, [this] {
         QGuiApplication::clipboard()->setText(QString::fromUtf8(QJsonDocument(QJsonObject{{"rules", m_core->rules()}}).toJson(QJsonDocument::Indented)));
@@ -467,7 +470,7 @@ void ConsoleWindow::editRule(const QString &id)
     }
     if (dlg.exec() != QDialog::Accepted) return;
     QString why;
-    const QJsonArray next = CompliancePage::withRule(m_core->rules(), dlg.rule(), !id.isEmpty(), &why);
+    const QJsonArray next = RuleList::with(m_core->rules(), dlg.rule(), !id.isEmpty(), &why);
     if (next.isEmpty() && !why.isEmpty()) { showNotice(why, Tone::Danger); return; }
     saveRules(next);
 }
@@ -497,7 +500,7 @@ void ConsoleWindow::editAbout(const QStringList &ids)
     if (!m_core->operatorOrSay()) return;
     QJsonArray machines;
     for (const QString &id : ids) machines << m_core->machineById(id);
-    MachineAboutDialog dlg(machines, MachineAboutDialog::tagsOf(m_client->machines()), this);
+    MachineAboutDialog dlg(machines, MachinesModel::tagsOf(m_client->machines()), this);
     if (dlg.exec() == QDialog::Accepted) m_core->send(dlg.method(), dlg.path(), dlg.body(), QStringLiteral("Saved."));
 }
 

@@ -6,6 +6,7 @@
 #include "ThisComputer.h"
 #include "updraft/fleet_ui/ConsoleWindow.h"
 #include "updraft/fleet_ui/SettingEditor.h"
+#include "updraft/fleet_ui/SettingName.h"
 #include "updraft/fleet_ui/SignInDialog.h"
 #include "updraft/keys/KeyRing.h"
 #include "updraft/lite/Config.h"

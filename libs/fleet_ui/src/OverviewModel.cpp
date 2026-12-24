@@ -1,7 +1,7 @@
 #include "updraft/fleet_ui/OverviewModel.h"
 #include "updraft/fleet_ui/ChartItem.h"
-#include "updraft/fleet_ui/CompliancePage.h"
-#include "updraft/fleet_ui/OverviewPage.h"
+#include "updraft/fleet_ui/ComplianceFigures.h"
+#include "updraft/fleet_ui/FleetHealth.h"
 #include "updraft/fleet_ui/ResultsDesk.h"
 #include "updraft/qt_convert/QtVersion.h"
 #include "updraft/ui_style/Theme.h"
@@ -18,11 +18,11 @@ void OverviewModel::put(const QJsonArray &machines, const QJsonObject &fleet, co
 {
     m_total = int(machines.size());
     m_online = int(std::count_if(machines.begin(), machines.end(), [](const QJsonValue &m) { return m.toObject().value(u"presence").toString() == u"Online"; }));
-    m_compliant = OverviewPage::compliantMachines(machines);
+    m_compliant = FleetHealth::compliantMachines(machines);
     m_judged = std::any_of(machines.begin(), machines.end(), [](const QJsonValue &m) { return m.toObject().value(u"compliance").toObject().value(u"rate").toDouble(-1) >= 0; });
     m_waiting = int(std::count_if(commands.begin(), commands.end(), [&](const QJsonValue &c) { return !ResultsDesk::looksComplete(c.toObject(), ResultsDesk::targeted(c.toObject(), machines)); }));
     QList<QVariantMap> attention, versions;
-    for (const auto &a : OverviewPage::attention(machines, QDateTime::currentDateTimeUtc(), m_total))
+    for (const auto &a : FleetHealth::attention(machines, QDateTime::currentDateTimeUtc(), m_total))
         attention << QVariantMap{{"key", a.id}, {"name", a.name}, {"reason", a.reason}, {"tone", int(a.severity == 4 || a.severity == 2 ? Tone::Danger : Tone::Warning)}};
     for (const QJsonValue &v : fleet.value(u"products").toArray()) {
         const QString name = v.toObject().value(u"product").toString();
@@ -63,7 +63,7 @@ int OverviewModel::warningTone() const { return int(m_urgent ? Tone::Danger : To
 
 void OverviewModel::putDays(const QJsonArray &days)
 {
-    m_days = ChartItem::pointsOf(CompliancePage::historySamples(days));
+    m_days = ChartItem::pointsOf(ComplianceFigures::samples(days));
     emit changed();
 }
 

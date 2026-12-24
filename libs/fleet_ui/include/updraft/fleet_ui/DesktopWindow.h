@@ -45,7 +45,6 @@ public:
     QLabel *macroNote() const { return m_macroNote; }
     bool live() const override { return m_live; }
 
-    static QString reasonText(const QString &code);            // why a session or command ended, in words
 
 protected:
     fleet::BuiltCommand command(const fleet::SessionGrant &common, std::int64_t lastSerial) override;
@@ -55,7 +54,7 @@ protected:
     void requested() override;
     void hangUp() override;
     void drop() override;
-    QString reason(const QString &code) const override { return reasonText(code); }
+    QString reason(const QString &code) const override;
     QString howToCompare(const QString &code, const QString &fingerprint) const override;
 
 private:

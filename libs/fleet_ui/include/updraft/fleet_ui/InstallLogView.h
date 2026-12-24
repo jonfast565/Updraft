@@ -3,6 +3,7 @@
 #include "updraft/fleet_ui/QtFleetClient.h"
 #include "updraft/fleet_ui/Export.h"
 #include "updraft/fleet_ui/OutputPane.h"
+#include "updraft/fleet_ui/ResultText.h"
 
 #include <QJsonArray>
 #include <QLabel>
@@ -23,8 +24,6 @@ public:
     void setState(bool final, bool truncated, const QString &removed = {});   // removed: RemovedText::note
     void setKept(const QString &text);   // RemovedText::kept: how far back the list goes, "" = no limit
     QString selectedLog() const;
-
-    static QString stateText(const QString &state);   // "Installing", "Installed", "Failed", "Rolled back"
 
     QTableWidget *installs() const { return m_installs; }
     OutputPane *log() const { return m_log; }

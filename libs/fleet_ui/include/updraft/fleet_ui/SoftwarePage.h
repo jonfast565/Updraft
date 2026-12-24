@@ -1,5 +1,6 @@
 #pragma once
 #include "updraft/fleet_ui/Export.h"
+#include "updraft/fleet_ui/ProductList.h"
 #include "updraft/fleet_ui/VersionBar.h"
 
 #include <QJsonArray>
@@ -12,10 +13,9 @@ namespace updraft::fleet_ui {
 class UPDRAFT_FLEET_UI_EXPORT SoftwarePage : public QWidget {
     Q_OBJECT
 public:
-    struct Product { QString name; QList<VersionBar::Segment> versions; QString newest; int machines = 0, behind = 0; int vendorMachines = 0; };   // vendorMachines: installed by the vendor's own installer
+    using Product = ProductList::Product;
     explicit SoftwarePage(QWidget *parent = nullptr);
     void setMachines(const QJsonArray &machines);
-    static QList<Product> summarize(const QJsonArray &machines);   // by product name; versions newest first
     int cards() const { return m_cards; }
 
 signals:

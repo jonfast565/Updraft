@@ -6,7 +6,9 @@
 #include "../support/FleetServerTest.h"
 #include "../support/Snap.h"
 #include "updraft/fleet_ui/ConsoleWindow.h"
+#include "updraft/fleet_ui/ResultText.h"
 #include "updraft/fleet_ui/RolloutPlanDialog.h"
+#include "updraft/fleet_ui/SignedScripts.h"
 #include "updraft/qt_convert/QtJson.h"
 
 #include <QJsonDocument>
@@ -596,7 +598,7 @@ public:
         UPDRAFT_TRY(w->live()->output()->toPlainText().contains("changed"), 20000);
         updraft::test::snap(w, "fleet-42-script-editor-live-light");
         w->stopButton()->click();
-        UPDRAFT_TRY(ScriptOutputView::outcomeText(w->live()->machines().first().toObject()) == "Failed (cancelled)", 30000);
+        UPDRAFT_TRY(ResultText::outcome(w->live()->machines().first().toObject()) == "Failed (cancelled)", 30000);
 
         // Script history has the same fingerprint, and opens it in the editor with its label
         console.showPage(ConsoleWindow::ScriptsIdx);
@@ -678,15 +680,15 @@ public:
         SignedScripts signedHere;
         signedHere.remember("cmd-1", mine);
         QJsonObject copy{{"interpreter", "sh"}, {"body", "echo 1\n"}, {"timeout_sec", mine.timeoutSec}, {"args", QJsonArray{"safe"}}, {"checks", QJsonArray()}};
-        UPDRAFT_COMPARE(JobsView::sourceOf({{"script", copy}}, signedHere.find("cmd-1")), JobsView::Source::Console);
+        UPDRAFT_COMPARE(ScriptOrigin::of({{"script", copy}}, signedHere.find("cmd-1")), ScriptOrigin::Source::Console);
         copy.insert("checks", QJsonArray{QJsonObject{{"name", "x"}, {"kind", "program"}, {"value", "/bin/evil"}, {"args", QJsonArray{"now"}}}});
-        UPDRAFT_COMPARE(JobsView::sourceOf({{"script", copy}}, signedHere.find("cmd-1")), JobsView::Source::Mismatch);
+        UPDRAFT_COMPARE(ScriptOrigin::of({{"script", copy}}, signedHere.find("cmd-1")), ScriptOrigin::Source::Mismatch);
         JobsView view;
         view.showScript({{"script", copy}}, signedHere.find("cmd-1"));
         UPDRAFT_COMPARE(view.shownScript().args, std::vector<std::string>{"safe"});
         REQUIRE(view.shownScript().checks.empty());
         view.showScript({{"script", copy}}, std::nullopt);
-        UPDRAFT_COMPARE(view.source(), JobsView::Source::Server);
+        UPDRAFT_COMPARE(view.source(), ScriptOrigin::Source::Server);
         UPDRAFT_COMPARE(view.shownScript().checks.size(), std::size_t(1));
 
         QtFleetClient client;

@@ -33,6 +33,7 @@ class UPDRAFT_FLEET_UI_EXPORT TerminalDesk : public SessionDesk {
 public:
     TerminalDesk(ConsoleCore *core, const QString &machine, const QString &machineName, QSettings *settings = nullptr, QObject *parent = nullptr);
     ~TerminalDesk() override;
+    static QString reasonText(const QString &code);             // why it did not start, or how it ended
 
     TerminalPane *pane() { return &m_pane; }
     QString title() const;

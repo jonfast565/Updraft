@@ -8,6 +8,7 @@
 #include "updraft/agent/AgentConfig.h"
 #include "updraft/fleet_ui/FleetWindow.h"
 #include "updraft/fleet_ui/SettingEditor.h"
+#include "updraft/fleet_ui/SettingName.h"
 #include "updraft/fleet_ui/SettingShape.h"
 #include "updraft/keys/KeyRing.h"
 #include "updraft/lite/Config.h"

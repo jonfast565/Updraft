@@ -1,5 +1,6 @@
 #pragma once
 #include "updraft/fleet_ui/Export.h"
+#include "updraft/fleet_ui/ProductList.h"
 #include <QList>
 #include <QRectF>
 #include <QWidget>
@@ -11,7 +12,7 @@ namespace updraft::fleet_ui {
 class UPDRAFT_FLEET_UI_EXPORT VersionBar : public QWidget {
     Q_OBJECT
 public:
-    struct Segment { QString version; int machines = 0; };
+    using Segment = ProductList::Version;
     explicit VersionBar(QWidget *parent = nullptr);
     void setSegments(QList<Segment> segments);            // any order; the bar sorts newest first
     QList<Segment> segments() const { return m_segments; }

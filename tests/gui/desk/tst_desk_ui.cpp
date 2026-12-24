@@ -13,6 +13,7 @@
 #include "updraft/base/Fs.h"
 #include "updraft/desk/TestDesktop.h"
 #include "updraft/fleet_ui/DesktopWindow.h"
+#include "updraft/fleet_ui/DesktopDesk.h"
 #include "updraft/fleet_ui/MachinesPage.h"
 #include "updraft/desk_relay/RelayServer.h"
 #include "updraft/fleet/CommandBuilder.h"
@@ -40,6 +41,7 @@
 
 using namespace updraft;
 using desk::TestDesktop;
+using fleet_ui::DesktopDesk;
 using fleet_ui::DesktopWindow;
 using updraft::test::QuickLook;
 using fleet_ui::DeskView;
@@ -284,7 +286,7 @@ public:
         REQUIRE(r.screen.holdsNothing());
         REQUIRE(!r.screen.capturing());
         UPDRAFT_TRY(r.tray->banner() == nullptr, 5000);
-        UPDRAFT_COMPARE(r.window->problem()->text(), DesktopWindow::reasonText("ended-here"));
+        UPDRAFT_COMPARE(r.window->problem()->text(), DesktopDesk::reasonText("ended-here"));
         UPDRAFT_TRY(r.history().find("Alex from IT: ended") != std::string::npos, 5000);
         const std::string h = r.history();
         REQUIRE_MESSAGE(h.find("Alex from IT: started (see and control this screen), allowed at this machine") != std::string::npos, h);
@@ -297,11 +299,11 @@ public:
     {
         Rig r(R"({"enabled":true})");
         r.ask(true);
-        UPDRAFT_TRY(r.window->problem()->text() == DesktopWindow::reasonText("control-off"), 15000);
+        UPDRAFT_TRY(r.window->problem()->text() == DesktopDesk::reasonText("control-off"), 15000);
         REQUIRE(r.tray->consent() == nullptr);
         r.ask(false);
         r.consent(false);
-        UPDRAFT_TRY(r.window->problem()->text() == DesktopWindow::reasonText("denied"), 15000);
+        UPDRAFT_TRY(r.window->problem()->text() == DesktopDesk::reasonText("denied"), 15000);
         REQUIRE(r.tray->banner() == nullptr);
         r.ask(false);
         r.consent(true);
@@ -312,7 +314,7 @@ public:
         REQUIRE(r.screen.injected().empty());
         REQUIRE(!r.window->playButton()->isEnabled());
         r.window->endButton()->click();
-        UPDRAFT_TRY(r.window->problem()->text() == DesktopWindow::reasonText("ended-by-viewer"), 5000);
+        UPDRAFT_TRY(r.window->problem()->text() == DesktopDesk::reasonText("ended-by-viewer"), 5000);
         UPDRAFT_TRY(r.tray->banner() == nullptr, 5000);
         const std::string h = r.history();
         REQUIRE_MESSAGE(h.find("refused (control-off)") != std::string::npos, h);
@@ -456,7 +458,7 @@ public:
         r.consent(true);
         UPDRAFT_TRY(r.window->verifyBar()->isVisible(), 10000);  // when the codes differ
         r.window->differButton()->click();
-        UPDRAFT_COMPARE(r.window->problem()->text(), DesktopWindow::reasonText("codes-differ"));
+        UPDRAFT_COMPARE(r.window->problem()->text(), DesktopDesk::reasonText("codes-differ"));
         UPDRAFT_TRY(r.tray->banner() == nullptr && !r.window->live(), 5000);
         REQUIRE(r.standing() == Standing::Open);
 
@@ -506,7 +508,7 @@ public:
         QuickLook::snapBoth(r.tray->consent()->window(), "desk-5-consent-own-account");
         REQUIRE(!r.screen.capturing());
         r.consent(false);
-        UPDRAFT_TRY(r.window->problem()->text() == DesktopWindow::reasonText("denied"), 15000);
+        UPDRAFT_TRY(r.window->problem()->text() == DesktopDesk::reasonText("denied"), 15000);
     }
 
     // The reviewer's attack: a program answers on the agent's desktop socket and says what it likes.

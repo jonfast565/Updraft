@@ -6,6 +6,7 @@
 #include "updraft/ui_style/InfoBubble.h"
 #include "updraft/fleet_ui/DialogParts.h"
 #include "updraft/fleet_ui/MachinesModel.h"
+#include "updraft/fleet_ui/ServerReason.h"
 
 #include <QClipboard>
 #include <QFormLayout>
@@ -68,7 +69,7 @@ void PasswordDialog::change()
     m_client->request("POST", QStringLiteral("/admin/session/password"), json(body), [this, self = QPointer(this)](int status, const QJsonObject &answer) {
         if (!self) return;
         m_ok->setEnabled(true);
-        if (status != 200) return P::say(m_problem, P::reason(status, message(answer)));
+        if (status != 200) return P::say(m_problem, ServerReason::text(status, message(answer)));
         for (QLineEdit *e : {m_current, m_new, m_again}) e->clear();
         accept();
         emit renewed(QtFleetClient::sessionOf(answer));
@@ -142,7 +143,7 @@ void SecondFactorDialog::next()
     accept();
 }
 
-void SecondFactorDialog::refused(int status, const QJsonObject &body) { P::say(m_problem, P::reason(status, message(body))); }
+void SecondFactorDialog::refused(int status, const QJsonObject &body) { P::say(m_problem, ServerReason::text(status, message(body))); }
 
 void SecondFactorDialog::begin()
 {
@@ -348,7 +349,7 @@ void AccountDialog::changeFactor()
     connect(d, &ConfirmDialog::confirmed, this, [this, d = QPointer(d)](const QString &password, const QString &code) {
         m_client->request("POST", QStringLiteral("/admin/session/two-factor/remove"), json({{"password", password}, {"code", code}}), [this, self = QPointer(this), d](int status, const QJsonObject &body) {
             if (!self || !d) return;
-            if (status != 200) return d->showProblem(P::reason(status, message(body)));
+            if (status != 200) return d->showProblem(ServerReason::text(status, message(body)));
             d->accept();
             const auto s = QtFleetClient::sessionOf(body);
             emit sessionReplaced(s);
@@ -367,7 +368,7 @@ void AccountDialog::newCodes()
     connect(d, &ConfirmDialog::confirmed, this, [this, d = QPointer(d)](const QString &password, const QString &) {
         m_client->request("POST", QStringLiteral("/admin/session/two-factor/recovery-codes"), json({{"password", password}}), [this, self = QPointer(this), d](int status, const QJsonObject &body) {
             if (!self || !d) return;
-            if (status != 200) return d->showProblem(P::reason(status, message(body)));
+            if (status != 200) return d->showProblem(ServerReason::text(status, message(body)));
             d->accept();
             auto *shown = new SecondFactorDialog(m_client, false, this);
             shown->setAttribute(Qt::WA_DeleteOnClose);
@@ -384,7 +385,7 @@ void AccountDialog::saveKey()
     const QString key = m_key->text().trimmed().toLower();
     m_client->request("PUT", QStringLiteral("/admin/session/operator-key"), json({{"operator_key", key}}), [this, self = QPointer(this)](int status, const QJsonObject &body) {
         if (!self) return;
-        say(status == 200 ? QStringLiteral("Saved.") : P::reason(status, message(body)), status == 200);
+        say(status == 200 ? QStringLiteral("Saved.") : ServerReason::text(status, message(body)), status == 200);
         if (status == 200) emit accountChanged();
     });
 }

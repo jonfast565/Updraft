@@ -1,6 +1,6 @@
 #include "updraft/fleet_ui/VmListForm.h"
+#include "updraft/fleet_ui/VmFacts.h"
 #include "updraft/base/Text.h"
-#include "updraft/fleet_ui/WorkControls.h"
 
 #include <QHash>
 
@@ -168,7 +168,7 @@ QVariantMap VmListForm::offers() const
     QVariantMap out{{"name", PushPlanner::factKeys(m_machines, QStringLiteral("vm."), {QString()})}};
     if (d->e.op != Op::Revert && d->e.op != Op::DeleteSnapshot) return out;
     QStringList snapshots;
-    for (const QJsonValue &m : m_machines) for (const auto &s : VmPanel::snapshotsOf(m[u"facts"].toObject(), q(d->e.name))) snapshots << s.name;
+    for (const QJsonValue &m : m_machines) for (const auto &s : VmFacts::snapshotsOf(m[u"facts"].toObject(), q(d->e.name))) snapshots << s.name;
     snapshots.removeDuplicates();
     out.insert(QStringLiteral("snapshot"), snapshots);
     return out;
@@ -299,7 +299,7 @@ QString VmListForm::refusal(const QJsonObject &machine) const
     const QJsonValue total = facts.value(u"vms.count");
     if (!total.isDouble()) return {};
     QStringList has;
-    for (const auto &vm : VmPanel::vmsOf(facts)) has << vm.name;
+    for (const auto &vm : VmFacts::vmsOf(facts)) has << vm.name;
     const bool all = has.size() >= total.toInt();
     for (const VmEntry &e : vms().vms) {
         const QString name = q(e.name), snapshots = facts.value(QStringLiteral("vmsnaps.") + name).toString();

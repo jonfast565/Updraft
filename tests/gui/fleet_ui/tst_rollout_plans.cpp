@@ -10,6 +10,7 @@
 #include "updraft/fleet_ui/ConsoleWindow.h"
 #include "updraft/fleet_ui/RolloutPlanDialog.h"
 #include "updraft/fleet_ui/RolloutSignDialog.h"
+#include "updraft/fleet_ui/RolloutView.h"
 #include "updraft/keys/KeyRing.h"
 #include "updraft/model/Policy.h"
 #include "updraft/publish/PolicyEditor.h"

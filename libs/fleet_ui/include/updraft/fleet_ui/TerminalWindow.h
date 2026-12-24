@@ -29,7 +29,6 @@ public:
     QLabel *note() const { return m_note; }                    // how it ended
     QLabel *hint() const { return m_hint; }
     bool live() const override { return m_live; }
-    static QString reasonText(const QString &code);
 
 protected:
     fleet::BuiltCommand command(const fleet::SessionGrant &common, std::int64_t lastSerial) override;

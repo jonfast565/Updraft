@@ -1,6 +1,7 @@
 #include "updraft/fleet_ui/ResultsDesk.h"
 #include "updraft/fleet_ui/FleetEvents.h"
 #include "updraft/fleet_ui/RolloutsPage.h"
+#include "updraft/fleet_ui/SentCommand.h"
 
 #include <algorithm>
 #include <QJsonArray>
@@ -57,7 +58,7 @@ QList<ResultsDesk::Shared> ResultsDesk::shared(const QJsonArray &commands, const
         const QJsonObject c = v.toObject();
         if (chosen.isEmpty() || !std::all_of(chosen.begin(), chosen.end(), [&c](const QJsonObject &m) { return targets(c, m); })) continue;
         const QDateTime at = QDateTime::fromString(c.value(u"received").toString(), Qt::ISODate).toLocalTime();
-        out << Shared{c.value(u"id").toString(), RolloutsPage::describe(c) + QStringLiteral(", ") + QLocale().toString(at, QLocale::ShortFormat)};
+        out << Shared{c.value(u"id").toString(), SentCommand::describe(c) + QStringLiteral(", ") + QLocale().toString(at, QLocale::ShortFormat)};
     }
     return out;
 }

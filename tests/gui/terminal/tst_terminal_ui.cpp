@@ -10,6 +10,7 @@
 #include "updraft/base/Crypto.h"
 #include "updraft/fleet_ui/ConsoleWindow.h"
 #include "updraft/fleet_ui/DeskView.h"
+#include "updraft/fleet_ui/TerminalDesk.h"
 #include "updraft/fleet_ui/TerminalWindow.h"
 #include "updraft/ui/QtAgentClient.h"
 
@@ -27,6 +28,7 @@
 #include <QTest>
 
 using namespace updraft;
+using fleet_ui::TerminalDesk;
 using fleet_ui::TerminalView;
 using fleet_ui::TerminalWindow;
 using termtest::Shells;
@@ -203,7 +205,7 @@ public:
         r.open();                                                          // and once more
         r.window->endButton()->click();
         UPDRAFT_TRY(!r.window->live(), 5000);
-        UPDRAFT_COMPARE(r.window->note()->text(), TerminalWindow::reasonText("ended-by-viewer"));
+        UPDRAFT_COMPARE(r.window->note()->text(), TerminalDesk::reasonText("ended-by-viewer"));
     }
 
     void aMachineNobodyVouchedForIsComparedBeforeTheShellStarts()
@@ -217,7 +219,7 @@ public:
         REQUIRE((!r.window->live() && r.window->verifyBar()->isVisible()));
         snapBoth(r.window.get(), "fleet-53-terminal-compare");
         r.window->differButton()->click();
-        UPDRAFT_COMPARE(r.window->problem()->text(), TerminalWindow::reasonText("codes-differ"));
+        UPDRAFT_COMPARE(r.window->problem()->text(), TerminalDesk::reasonText("codes-differ"));
         UPDRAFT_TRY(r.history().find("did not start") != std::string::npos, 10000);
         r.window->startButton()->click();
         UPDRAFT_TRY(r.window->verifyBar()->isVisible(), 15000);
@@ -235,7 +237,7 @@ public:
     {
         Rig r(false);
         r.window->startButton()->click();
-        UPDRAFT_TRY(r.window->problem()->text() == TerminalWindow::reasonText("terminal-off"), 15000);
+        UPDRAFT_TRY(r.window->problem()->text() == TerminalDesk::reasonText("terminal-off"), 15000);
         REQUIRE(r.window->startButton()->isEnabled());
     }
 

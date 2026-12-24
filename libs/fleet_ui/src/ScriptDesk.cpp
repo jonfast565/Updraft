@@ -75,10 +75,10 @@ void ScriptDesk::openText(const Text &text, const QStringList &machines)
     open(machines);
 }
 
-QString ScriptDesk::originOf(const QString &command, JobsView::Source source)
+QString ScriptDesk::originOf(const QString &command, ScriptOrigin::Source source)
 {
-    const QString origin = QStringLiteral("From Script history (%1). %2").arg(command, JobsView::sourceText(source));
-    return source == JobsView::Source::Server ? origin + QStringLiteral(" Its arguments and checks are the server's copy too: read them before you run it.") : origin;
+    const QString origin = QStringLiteral("From Script history (%1). %2").arg(command, ScriptOrigin::text(source));
+    return source == ScriptOrigin::Source::Server ? origin + QStringLiteral(" Its arguments and checks are the server's copy too: read them before you run it.") : origin;
 }
 
 void ScriptDesk::openFromHistory(const JobsView *view)

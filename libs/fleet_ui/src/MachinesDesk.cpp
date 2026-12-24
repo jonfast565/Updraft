@@ -1,7 +1,7 @@
 #include "updraft/fleet_ui/MachinesDesk.h"
 #include "updraft/fleet/RuleCompletion.h"
 #include "updraft/fleet/RuleLanguage.h"
-#include "updraft/fleet_ui/MachineAboutDialog.h"
+#include "updraft/fleet_ui/MachinesModel.h"
 #include "updraft/fleet_ui/PushPlanner.h"
 #include "updraft/qt_convert/QtJson.h"
 #include "updraft/qt_convert/QtText.h"
@@ -122,7 +122,7 @@ QStringList MachinesDesk::groups() const { return PushPlanner::groups(m_core->cl
 QStringList MachinesDesk::tags() const   // a category's values have a filter of their own
 {
     QStringList out;
-    for (const QString &t : MachineAboutDialog::tagsOf(m_core->client()->machines())) if (!m_core->sorting()->isValue(t)) out << t;
+    for (const QString &t : MachinesModel::tagsOf(m_core->client()->machines())) if (!m_core->sorting()->isValue(t)) out << t;
     return out;
 }
 

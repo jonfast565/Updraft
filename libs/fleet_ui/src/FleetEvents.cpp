@@ -1,6 +1,6 @@
 #include "updraft/fleet_ui/FleetEvents.h"
 #include "updraft/fleet_ui/MachinesModel.h"
-#include "updraft/fleet_ui/RolloutsPage.h"
+#include "updraft/fleet_ui/SentCommand.h"
 
 #include <algorithm>
 
@@ -37,7 +37,7 @@ FleetSnapshot FleetEvents::snapshot(const QJsonArray &machines, const QJsonObjec
     }
     for (const QJsonValue &v : commands) {
         const QJsonObject c = v.toObject();
-        if (RolloutsPage::tripped(c)) s.trippedCommands.insert(c.value(u"id").toString(), RolloutsPage::describe(c));
+        if (SentCommand::tripped(c)) s.trippedCommands.insert(c.value(u"id").toString(), SentCommand::describe(c));
     }
     return s;
 }

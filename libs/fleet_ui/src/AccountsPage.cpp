@@ -3,6 +3,7 @@
 #include "updraft/fleet_ui/AccountDialogs.h"
 #include "updraft/fleet_ui/DialogParts.h"
 #include "updraft/fleet_ui/MachinesModel.h"
+#include "updraft/fleet_ui/ServerReason.h"
 
 #include <QFormLayout>
 #include <QHeaderView>
@@ -62,7 +63,7 @@ void NewAccountDialog::create()
     m_client->request("POST", QStringLiteral("/admin/accounts"), json(body), [this, self = QPointer(this)](int status, const QJsonObject &answer) {
         if (!self) return;
         m_ok->setEnabled(true);
-        if (status != 200) return P::say(m_problem, P::reason(status, answer.value(u"message").toString()));
+        if (status != 200) return P::say(m_problem, ServerReason::text(status, answer.value(u"message").toString()));
         m_password->clear();
         accept();
     });
@@ -167,7 +168,7 @@ void AccountsPage::reload()
     m_client->request("GET", QStringLiteral("/admin/accounts"), {}, [this, self = QPointer(this)](int status, const QJsonObject &body) {
         if (!self) return;
         if (status == 200) showAccounts(body.value(u"accounts").toArray());
-        else P::say(m_result, P::reason(status, body.value(u"message").toString()));
+        else P::say(m_result, ServerReason::text(status, body.value(u"message").toString()));
     });
     m_client->request("GET", QStringLiteral("/admin/settings"), {}, [this, self = QPointer(this)](int status, const QJsonObject &body) { if (self && status == 200) showSettings(body); });
     m_desk->load();
@@ -233,7 +234,7 @@ void AccountsPage::change(const QByteArray &method, const QString &path, const Q
 {
     m_client->request(method, path, json(body), [this, self = QPointer(this), done](int status, const QJsonObject &answer) {
         if (!self) return;
-        P::say(m_result, status == 200 ? done : P::reason(status, answer.value(u"message").toString()), status == 200 ? Tone::Success : Tone::Danger);
+        P::say(m_result, status == 200 ? done : ServerReason::text(status, answer.value(u"message").toString()), status == 200 ? Tone::Success : Tone::Danger);
         reload();
     });
 }

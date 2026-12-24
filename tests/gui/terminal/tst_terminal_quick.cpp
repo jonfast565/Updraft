@@ -164,7 +164,7 @@ public:
         REQUIRE(r.c->click("end"));
         r.c->answer(true);
         UPDRAFT_TRY(!r.desk()->live(), 5000);
-        UPDRAFT_COMPARE(r.c->text("note"), TerminalWindow::reasonText("ended-by-viewer"));
+        UPDRAFT_COMPARE(r.c->text("note"), TerminalDesk::reasonText("ended-by-viewer"));
     }
 
     void aMachineNobodyVouchedForIsComparedBeforeTheShellStarts()
@@ -180,7 +180,7 @@ public:
         UPDRAFT_COMPARE(QuickLook::unnamed(r.c->w()), QString());
         QuickLook::snapBoth(r.c->w(), "session-4-terminal-compare");
         REQUIRE(r.c->click("differ"));
-        UPDRAFT_COMPARE(r.c->text("problemText"), TerminalWindow::reasonText("codes-differ"));
+        UPDRAFT_COMPARE(r.c->text("problemText"), TerminalDesk::reasonText("codes-differ"));
         REQUIRE(!r.c->vouched());
         UPDRAFT_TRY(r.history().find("did not start") != std::string::npos, 10000);
         REQUIRE(r.c->click("start"));
@@ -211,7 +211,7 @@ public:
     {
         Rig r(false);
         REQUIRE(r.c->click("start"));
-        UPDRAFT_TRY(r.c->problem() == TerminalWindow::reasonText("terminal-off"), 15000);
+        UPDRAFT_TRY(r.c->problem() == TerminalDesk::reasonText("terminal-off"), 15000);
         REQUIRE(QuickLook::enabled(r.c->w(), "start"));
     }
 

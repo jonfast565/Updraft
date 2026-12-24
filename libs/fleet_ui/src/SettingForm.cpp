@@ -1,6 +1,6 @@
 #include "updraft/fleet_ui/SettingForm.h"
 
-#include "updraft/fleet_ui/SettingEditor.h"
+#include "updraft/fleet_ui/SettingName.h"
 #include "updraft/ui_style/Theme.h"
 
 #include <algorithm>

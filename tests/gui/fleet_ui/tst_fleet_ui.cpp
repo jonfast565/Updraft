@@ -16,9 +16,14 @@
 #include "updraft/bundle/BundleMaker.h"
 #include "updraft/sealed/SealedBox.h"
 #include "updraft/fleet_ui/CollectedFiles.h"
+#include "updraft/fleet_ui/ComplianceFigures.h"
 #include "updraft/fleet_ui/ConsoleWindow.h"
+#include "updraft/fleet_ui/FleetHealth.h"
 #include "updraft/fleet_ui/TerminalWindow.h"
 #include "updraft/fleet_ui/FleetTray.h"
+#include "updraft/fleet_ui/JobControls.h"
+#include "updraft/fleet_ui/MachineMetrics.h"
+#include "updraft/fleet_ui/ProductList.h"
 #include "updraft/ui_style/TrayMenu.h"
 #include "updraft/fleet_ui/RemovedText.h"
 #include "updraft/fleet_ui/RuleTextEdit.h"
@@ -31,7 +36,14 @@
 #include "updraft/ui_style/Icons.h"
 #include "updraft/fleet_ui/PushController.h"
 #include "updraft/fleet_ui/PushDialog.h"
+#include "updraft/fleet_ui/ResultText.h"
 #include "updraft/fleet_ui/RuleEditorDialog.h"
+#include "updraft/fleet_ui/RuleForm.h"
+#include "updraft/fleet_ui/RuleHighlighter.h"
+#include "updraft/fleet_ui/SecurityFacts.h"
+#include "updraft/fleet_ui/SentCommand.h"
+#include "updraft/fleet_ui/SignedScripts.h"
+#include "updraft/fleet_ui/VmFacts.h"
 #include "updraft/fleet_ui/WorkControls.h"
 #include "updraft/base/Text.h"
 
@@ -164,15 +176,15 @@ public:
                             machine("00000000cccccccc", "stale", "Stale", 2, 0, 0, kNow.addDays(-1).toString(Qt::ISODate)),
                             machine("00000000dddddddd", "gone", "Offline", 2, 0, 0, kNow.addDays(-9).toString(Qt::ISODate)),
                             machine("00000000eeeeeeee", "unknown", "Online", 1, 0, 1)};
-        const auto rows = OverviewPage::attention(ms, kNow);
+        const auto rows = FleetHealth::attention(ms, kNow);
         UPDRAFT_COMPARE(rows.size(), 4);
         UPDRAFT_COMPARE(rows[0].name, QString("gone"));      // offline first, then stale, failing, unknown
         UPDRAFT_COMPARE(rows[1].name, QString("stale"));
         UPDRAFT_COMPARE(rows[2].name, QString("failing"));
         UPDRAFT_COMPARE(rows[3].name, QString("unknown"));
         REQUIRE(rows[0].reason.contains("9 d ago"));
-        UPDRAFT_COMPARE(OverviewPage::attention(ms, kNow, 2).size(), 2);
-        UPDRAFT_COMPARE(OverviewPage::compliantMachines(ms), 3);   // ok, stale and gone pass every rule (presence is separate)
+        UPDRAFT_COMPARE(FleetHealth::attention(ms, kNow, 2).size(), 2);
+        UPDRAFT_COMPARE(FleetHealth::compliantMachines(ms), 3);   // ok, stale and gone pass every rule (presence is separate)
     }
 
     void versionBarGeometry()
@@ -360,7 +372,7 @@ public:
         QJsonObject b = withVersions[1].toObject();
         b["products"] = QJsonArray{QJsonObject{{"product", "acme-app"}, {"installed", "1.9.0"}}};
         withVersions[1] = b;
-        const auto products = SoftwarePage::summarize(withVersions);
+        const auto products = ProductList::of(withVersions);
         UPDRAFT_COMPARE(products.size(), 1);
         UPDRAFT_COMPARE(products[0].newest, QString("2.0.0"));
         UPDRAFT_COMPARE(products[0].behind, 1);
@@ -369,17 +381,17 @@ public:
         QJsonObject vb = withVersions[1].toObject();
         vb["products"] = QJsonArray{QJsonObject{{"product", "acme-app"}, {"installed", "1.9.0"}, {"delivery", "vendor"}}};
         withVersions[1] = vb;
-        UPDRAFT_COMPARE(SoftwarePage::summarize(withVersions)[0].vendorMachines, 1);
+        UPDRAFT_COMPARE(ProductList::of(withVersions)[0].vendorMachines, 1);
 
         const auto cmd = [](int ok, int bad, int refused, bool expired = false) {
             return QJsonObject{{"applied", ok}, {"failed", bad}, {"refused", refused}, {"expired", expired}};
         };
-        REQUIRE(!RolloutsPage::tripped(cmd(1, 1, 0)));          // only two answers
-        REQUIRE(RolloutsPage::tripped(cmd(5, 2, 0)));           // 2 of 7
-        REQUIRE(!RolloutsPage::tripped(cmd(9, 1, 0)));
-        REQUIRE(!RolloutsPage::tripped(cmd(0, 0, 40)));         // refusals alone are not a failing update
-        UPDRAFT_COMPARE(RolloutsPage::statusText(cmd(1, 0, 0, true)), QString("Expired"));
-        UPDRAFT_COMPARE(RolloutsPage::statusText(cmd(5, 2, 0)), QString("High failure rate"));
+        REQUIRE(!SentCommand::tripped(cmd(1, 1, 0)));          // only two answers
+        REQUIRE(SentCommand::tripped(cmd(5, 2, 0)));           // 2 of 7
+        REQUIRE(!SentCommand::tripped(cmd(9, 1, 0)));
+        REQUIRE(!SentCommand::tripped(cmd(0, 0, 40)));         // refusals alone are not a failing update
+        UPDRAFT_COMPARE(SentCommand::statusText(cmd(1, 0, 0, true)), QString("Expired"));
+        UPDRAFT_COMPARE(SentCommand::statusText(cmd(5, 2, 0)), QString("High failure rate"));
     }
 
     void wizardGathersAChecksAndSigns()
@@ -656,7 +668,7 @@ public:
         REQUIRE(report(QString::fromStdString(ran.says("out", "Reading package lists...\nSetting up nginx (1.24.0)\n").dump())));
         REQUIRE(report(QString::fromStdString(ran.says("err", "debconf: unable to initialize frontend\n").dump())));
         client.refresh();
-        UPDRAFT_TRY(w.rollouts()->statusText(client.commands().first().toObject()).startsWith("Running"), 10000);
+        UPDRAFT_TRY(SentCommand::statusText(client.commands().first().toObject()).startsWith("Running"), 10000);
         w.showPage(ConsoleWindow::RolloutsIdx);
         w.rollouts()->table()->selectRow(0);
         ScriptOutputView *view = w.rollouts()->scriptView();
@@ -832,7 +844,7 @@ public:
         UPDRAFT_COMPARE(cmd.action, fleet::CommandAction::Fetch);
         UPDRAFT_COMPARE(cmd.fetch.name, std::string("ubuntu-24.04.1-live-server-amd64.iso"));
         UPDRAFT_COMPARE(cmd.fetch.size, std::int64_t(bytes.size()));
-        UPDRAFT_COMPARE(RolloutsPage::describe(QJsonObject{{"action", "fetch"}, {"file", "os.iso"}}), QString("Download os.iso"));
+        UPDRAFT_COMPARE(SentCommand::describe(QJsonObject{{"action", "fetch"}, {"file", "os.iso"}}), QString("Download os.iso"));
     }
 
     // Network boot: a profiles file (its answer file read from next to it), checked before the command is signed.
@@ -875,8 +887,8 @@ public:
         UPDRAFT_COMPARE(cmd.action, fleet::CommandAction::Netboot);
         REQUIRE(cmd.netboot.profiles.size() == 1);
         REQUIRE(cmd.netboot.profiles[0].config.find("{{done_url}}") != std::string::npos);   // read from the file next to it
-        UPDRAFT_COMPARE(RolloutsPage::describe(QJsonObject{{"action", "netboot"}, {"hosts", "web01, web02"}}), QString("Network boot web01, web02"));
-        UPDRAFT_COMPARE(RolloutsPage::describe(QJsonObject{{"action", "netboot"}, {"hosts", ""}}), QString("Clear network boot"));
+        UPDRAFT_COMPARE(SentCommand::describe(QJsonObject{{"action", "netboot"}, {"hosts", "web01, web02"}}), QString("Network boot web01, web02"));
+        UPDRAFT_COMPARE(SentCommand::describe(QJsonObject{{"action", "netboot"}, {"hosts", ""}}), QString("Clear network boot"));
     }
 
     // OS packages: the op and the names typed in, checked (no option-like names) before the command is signed.
@@ -891,7 +903,7 @@ public:
         dlg.next();
         REQUIRE(dlg.review()->text().contains("Unsaved work there can be lost"));
         updraft::test::snap(&dlg, "fleet-14-push-restart");
-        UPDRAFT_COMPARE(fleet_ui::RolloutsPage::describe({{"action", "restart"}}), QStringLiteral("Restart the machine"));
+        UPDRAFT_COMPARE(fleet_ui::SentCommand::describe({{"action", "restart"}}), QStringLiteral("Restart the machine"));
         const auto can = fleet_ui::JobControls::of({{"action", "restart"}, {"code", "queued"}, {"outcome", "applied"}});
         REQUIRE((can.stop && !can.pause && !can.resume));
     }
@@ -1066,7 +1078,7 @@ public:
         UPDRAFT_COMPARE(cmd.action, fleet::CommandAction::Packages);
         REQUIRE(cmd.packages.packages.size() == 2);
         UPDRAFT_COMPARE(cmd.packages.packages[1].version, std::string("3.3.0-4"));
-        UPDRAFT_COMPARE(RolloutsPage::describe(QJsonObject{{"action", "packages"}, {"subject", "install htop"}}), QString("OS packages: install htop"));
+        UPDRAFT_COMPARE(SentCommand::describe(QJsonObject{{"action", "packages"}, {"subject", "install htop"}}), QString("OS packages: install htop"));
     }
 
     // Virtual machines: a VM list file, checked before the command is signed.
@@ -1104,7 +1116,7 @@ public:
         const fleet::Command cmd = *dlg.command();
         UPDRAFT_COMPARE(cmd.action, fleet::CommandAction::Vm);
         REQUIRE(cmd.vms.vms.size() == 2);
-        UPDRAFT_COMPARE(RolloutsPage::describe(QJsonObject{{"action", "vm"}, {"subject", "create lab01"}}), QString("VMs: create lab01"));
+        UPDRAFT_COMPARE(SentCommand::describe(QJsonObject{{"action", "vm"}, {"subject", "create lab01"}}), QString("VMs: create lab01"));
         REQUIRE(!dlg.confirmBox()->isVisibleTo(&dlg));
 
         // a list that takes a VM back says what is lost and is not signed before the box is ticked
@@ -1141,12 +1153,12 @@ public:
 
     void ruleEditorBuildsOnlyValidRules()
     {
-        const auto n = RuleEditorDialog::compose("disk", "10 GB free", "disk.free_gb", "ge", "10", "");
+        const auto n = RuleForm::compose("disk", "10 GB free", "disk.free_gb", "ge", "10", "");
         UPDRAFT_COMPARE(n.value("value").toDouble(), 10.0);
         REQUIRE(!n.contains("host_group"));
-        UPDRAFT_COMPARE(RuleEditorDialog::compose("a", "t", "agent.version", "version_ge", "1.0", "lab").value("value").toString(), QString("1.0"));   // stays text
-        UPDRAFT_COMPARE(RuleEditorDialog::compose("a", "t", "os.encrypted", "eq", "true", "").value("value").toBool(), true);
-        REQUIRE(!RuleEditorDialog::compose("a", "t", "agent.version", "present", "ignored", "").contains("value"));
+        UPDRAFT_COMPARE(RuleForm::compose("a", "t", "agent.version", "version_ge", "1.0", "lab").value("value").toString(), QString("1.0"));   // stays text
+        UPDRAFT_COMPARE(RuleForm::compose("a", "t", "os.encrypted", "eq", "true", "").value("value").toBool(), true);
+        REQUIRE(!RuleForm::compose("a", "t", "agent.version", "present", "ignored", "").contains("value"));
 
         RuleEditorDialog dlg({"lab", "office"});
         dlg.show();
@@ -1164,14 +1176,14 @@ public:
         UPDRAFT_COMPARE(dlg.rule().value("id").toString(), QString("disk-space"));
 
         QString why;
-        QJsonArray rules = CompliancePage::withRule({}, dlg.rule(), false, &why);
+        QJsonArray rules = RuleList::with({}, dlg.rule(), false, &why);
         UPDRAFT_COMPARE(rules.size(), 1);
-        REQUIRE(CompliancePage::withRule(rules, dlg.rule(), false, &why).isEmpty());   // duplicate id
+        REQUIRE(RuleList::with(rules, dlg.rule(), false, &why).isEmpty());   // duplicate id
         REQUIRE(why.contains("already"));
-        REQUIRE(CompliancePage::withRule(rules, QJsonObject{{"id", "gone"}}, true, &why).isEmpty());
-        UPDRAFT_COMPARE(CompliancePage::withoutRule(rules, "disk-space").size(), 0);
-        UPDRAFT_COMPARE(CompliancePage::rateText(QJsonObject{{"pass", 3}, {"fail", 1}, {"unknown", 0}}), QString("75%"));
-        UPDRAFT_COMPARE(CompliancePage::rateText(QJsonObject{}), QString("No data"));
+        REQUIRE(RuleList::with(rules, QJsonObject{{"id", "gone"}}, true, &why).isEmpty());
+        UPDRAFT_COMPARE(RuleList::without(rules, "disk-space").size(), 0);
+        UPDRAFT_COMPARE(ComplianceFigures::rateText(QJsonObject{{"pass", 3}, {"fail", 1}, {"unknown", 0}}), QString("75%"));
+        UPDRAFT_COMPARE(ComplianceFigures::rateText(QJsonObject{}), QString("No data"));
     }
 
     void complianceRulesRoundTripThroughTheConsoleAndTheCli()
@@ -1197,7 +1209,7 @@ public:
         UPDRAFT_TRY(w.compliance()->showingEmptyState(), 5000);
         updraft::test::snap(&w, "fleet-7-compliance-empty");
 
-        w.saveRules(QJsonArray{RuleEditorDialog::compose("disk", "At least 10 GB free", "disk.free_gb", "ge", "10", "")});
+        w.saveRules(QJsonArray{RuleForm::compose("disk", "At least 10 GB free", "disk.free_gb", "ge", "10", "")});
         UPDRAFT_TRY(w.banner()->text() == "Rules saved." && w.compliance()->rulesTable()->rowCount() == 1, 10000);
         UPDRAFT_COMPARE(w.rules().size(), 1);
         w.compliance()->rulesTable()->selectRow(0);
@@ -1209,7 +1221,7 @@ public:
 
         // a rule with a fix: one click opens it, for the failing machine only
         REQUIRE(!w.compliance()->runFixButton()->isVisible());
-        QJsonObject fixed = RuleEditorDialog::compose("disk", "At least 10 GB free", "disk.free_gb", "ge", "10", "");
+        QJsonObject fixed = RuleForm::compose("disk", "At least 10 GB free", "disk.free_gb", "ge", "10", "");
         fixed["fix"] = QJsonObject{{"interpreter", "sh"}, {"script", "rm -rf /tmp/old-builds\n"}};
         w.saveRules(QJsonArray{fixed});
         UPDRAFT_TRY(w.compliance()->runFixButton()->isVisible() && w.compliance()->runFixButton()->isEnabled(), 10000);
@@ -1408,7 +1420,7 @@ public:
         REQUIRE(panel.memoryLabel()->text().contains("9.3 GB of 16.0 GB"));
         REQUIRE(panel.diskLabel()->text().contains("182.4 GB used"));
         REQUIRE(panel.diskLabel()->text().contains("67.6 GB free"));
-        panel.setHistory(TelemetryPanel::kCpuMetric, QJsonArray{QJsonObject{{"ts", "2026-12-20T10:00:00Z"}, {"value", 20.0}}, QJsonObject{{"ts", "2026-12-20T11:00:00Z"}, {"value", 37.5}}});
+        panel.setHistory(MachineMetrics::kCpu, QJsonArray{QJsonObject{{"ts", "2026-12-20T10:00:00Z"}, {"value", 20.0}}, QJsonObject{{"ts", "2026-12-20T11:00:00Z"}, {"value", 37.5}}});
         UPDRAFT_COMPARE(panel.cpu()->samples().size(), 2);
         REQUIRE(panel.accessibleDescription().contains("CPU history: now 37.5%"));
         REQUIRE(panel.accessibleDescription().contains("Disk: 182.4 GB used of 250.0 GB"));
@@ -1491,12 +1503,12 @@ public:
         REQUIRE(panel->note()->text().startsWith("Not reported"));
         REQUIRE(panel->note()->text().contains("report.posture"));
 
-        UPDRAFT_COMPARE(SecurityPanel::describe("os.updates_pending", {{"os.updates_pending", 0}}), QString("None waiting"));
-        UPDRAFT_COMPARE(SecurityPanel::describe("os.reboot_pending", {{"os.reboot_pending", "no"}}), QString("Not needed"));
+        UPDRAFT_COMPARE(SecurityFacts::describe("os.updates_pending", {{"os.updates_pending", 0}}), QString("None waiting"));
+        UPDRAFT_COMPARE(SecurityFacts::describe("os.reboot_pending", {{"os.reboot_pending", "no"}}), QString("Not needed"));
         // whatever a server hands on, the words stay the panel's own
-        UPDRAFT_COMPARE(SecurityPanel::describe("security.firewall", {{"security.firewall", "<b>on</b>"}}), QString("Unknown"));
-        UPDRAFT_COMPARE(SecurityPanel::describe("os.last_boot", {{"os.last_boot", -4}}), QString("Unknown"));
-        UPDRAFT_COMPARE(SecurityPanel::describe("security.firewall", {{"security.firewall", "unknown"}, {"security.firewall.reason", "<i>x</i>"}}), QString("Unknown"));
+        UPDRAFT_COMPARE(SecurityFacts::describe("security.firewall", {{"security.firewall", "<b>on</b>"}}), QString("Unknown"));
+        UPDRAFT_COMPARE(SecurityFacts::describe("os.last_boot", {{"os.last_boot", -4}}), QString("Unknown"));
+        UPDRAFT_COMPARE(SecurityFacts::describe("security.firewall", {{"security.firewall", "unknown"}, {"security.firewall.reason", "<i>x</i>"}}), QString("Unknown"));
     }
 
     // The Scripts page: every job the signed commands ran with its state, the script text coloured, its output, and whose text it is.
@@ -1623,7 +1635,7 @@ public:
 
         // the newest is selected for you: its text is the server's copy, and the page says so
         UPDRAFT_TRY(view->script()->toPlainText().contains("rmdir"), 10000);
-        UPDRAFT_COMPARE(view->source(), JobsView::Source::Server);
+        UPDRAFT_COMPARE(view->source(), ScriptOrigin::Source::Server);
         REQUIRE(view->sourceLabel()->text().contains("cannot verify"));
         REQUIRE(view->meta()->text().contains("cmd"));
         UPDRAFT_COMPARE(view->script()->highlighter()->interpreter(), QString("cmd"));
@@ -1631,14 +1643,14 @@ public:
 
         view->table()->selectRow(1);
         UPDRAFT_TRY(view->script()->toPlainText().contains("Restart-Service"), 10000);
-        UPDRAFT_COMPARE(view->source(), JobsView::Source::Server);
+        UPDRAFT_COMPARE(view->source(), ScriptOrigin::Source::Server);
         UPDRAFT_COMPARE(view->script()->highlighter()->interpreter(), QString("powershell"));
         UPDRAFT_TRY(view->output()->toPlainText().contains("Cannot find any service"), 10000);
         updraft::test::snap(&w, "fleet-15-script-history-powershell-light");
 
         view->table()->selectRow(2);
         UPDRAFT_TRY(view->script()->toPlainText().contains("CACHE"), 10000);
-        UPDRAFT_COMPARE(view->source(), JobsView::Source::Console);   // this console signed it
+        UPDRAFT_COMPARE(view->source(), ScriptOrigin::Source::Console);   // this console signed it
         REQUIRE(view->sourceLabel()->text().contains("Signed by this console"));
         UPDRAFT_TRY(view->output()->toPlainText().contains("cleaning"), 10000);
         REQUIRE(view->title()->text().contains("bash"));
@@ -1652,9 +1664,9 @@ public:
 
         // the server's copy is never believed over what this console signed
         const QJsonObject tampered{{"script", QJsonObject{{"interpreter", "bash"}, {"body", "rm -rf /\n"}}}};
-        UPDRAFT_COMPARE(JobsView::sourceOf(tampered, SignedScripts::Entry{"bash", bash}), JobsView::Source::Mismatch);
-        UPDRAFT_COMPARE(JobsView::sourceOf(tampered, std::nullopt), JobsView::Source::Server);
-        UPDRAFT_COMPARE(JobsView::sourceOf({}, std::nullopt), JobsView::Source::None);
+        UPDRAFT_COMPARE(ScriptOrigin::of(tampered, SignedScripts::Entry{"bash", bash}), ScriptOrigin::Source::Mismatch);
+        UPDRAFT_COMPARE(ScriptOrigin::of(tampered, std::nullopt), ScriptOrigin::Source::Server);
+        UPDRAFT_COMPARE(ScriptOrigin::of({}, std::nullopt), ScriptOrigin::Source::None);
         view->showScript(tampered, SignedScripts::Entry{"bash", bash});
         REQUIRE(view->sourceLabel()->text().contains("differs"));
         REQUIRE(view->script()->toPlainText().contains("CACHE"));   // the text it signed, not the server's
@@ -1854,23 +1866,23 @@ public:
         REQUIRE(ok(JobControls::of({}), false, false, false));
         // a refusal carries only a code: the console says it in words
         const O unsupported{{"action", "vm"}, {"outcome", "refused"}, {"code", "snapshots-unsupported"}, {"final", true}};
-        UPDRAFT_COMPARE(ScriptOutputView::outcomeText(unsupported), QString("Refused (snapshots-unsupported)"));
-        REQUIRE(ScriptOutputView::reasonText(unsupported).startsWith("Snapshots work on VMware Fusion and libvirt only"));
+        UPDRAFT_COMPARE(ResultText::outcome(unsupported), QString("Refused (snapshots-unsupported)"));
+        REQUIRE(ResultText::reason(unsupported).startsWith("Snapshots work on VMware Fusion and libvirt only"));
         REQUIRE(JobControls::of(unsupported).note.contains("work on VMware Fusion and libvirt only"));
-        REQUIRE(ScriptOutputView::reasonText(O{{"outcome", "refused"}, {"code", "busy"}}).isEmpty());
+        REQUIRE(ResultText::reason(O{{"outcome", "refused"}, {"code", "busy"}}).isEmpty());
         ScriptOutputView view;
         view.setResults(QJsonArray{O{{"machine", "0123456789abcdef"}, {"outcome", "refused"}, {"code", "snapshots-unsupported"}, {"final", true}}});
         view.results()->selectRow(0);
         view.setState(false, true, false);
         REQUIRE(view.note()->text().contains("work on VMware Fusion and libvirt only"));
-        const auto vm = [](const VmPanel::Allowed &a) { return QString("%1%2%3%4").arg(a.start).arg(a.stop).arg(a.suspend).arg(a.resume); };
-        UPDRAFT_COMPARE(vm(VmPanel::allowed("started")), QString("0110"));
-        UPDRAFT_COMPARE(vm(VmPanel::allowed("stopped")), QString("1000"));
-        UPDRAFT_COMPARE(vm(VmPanel::allowed("suspended")), QString("1001"));
-        UPDRAFT_COMPARE(vm(VmPanel::allowed("")), QString("1111"));   // not known: the hypervisor answers
-        UPDRAFT_COMPARE(VmPanel::vmsOf(O{{"vm.lab01", "suspended"}, {"vms.count", 1}, {"cpu.percent", 3}}).size(), qsizetype(1));
-        UPDRAFT_COMPARE(ScriptOutputView::outcomeText(O{{"outcome", "applied"}, {"code", "paused"}}), QString("Paused"));
-        UPDRAFT_COMPARE(InstallLogView::stateText("paused"), QString("Paused"));
+        const auto vm = [](const VmFacts::Allowed &a) { return QString("%1%2%3%4").arg(a.start).arg(a.stop).arg(a.suspend).arg(a.resume); };
+        UPDRAFT_COMPARE(vm(VmFacts::allowed("started")), QString("0110"));
+        UPDRAFT_COMPARE(vm(VmFacts::allowed("stopped")), QString("1000"));
+        UPDRAFT_COMPARE(vm(VmFacts::allowed("suspended")), QString("1001"));
+        UPDRAFT_COMPARE(vm(VmFacts::allowed("")), QString("1111"));   // not known: the hypervisor answers
+        UPDRAFT_COMPARE(VmFacts::vmsOf(O{{"vm.lab01", "suspended"}, {"vms.count", 1}, {"cpu.percent", 3}}).size(), qsizetype(1));
+        UPDRAFT_COMPARE(ResultText::outcome(O{{"outcome", "applied"}, {"code", "paused"}}), QString("Paused"));
+        UPDRAFT_COMPARE(ResultText::install("paused"), QString("Paused"));
         const auto built = ConsoleCore::jobCommand(fleet::JobControl::Op::Pause, "cmd-1", {"0123456789abcdef"}, 5);
         REQUIRE(built.command);
         UPDRAFT_COMPARE(built.command->machines, (std::vector<std::string>{"0123456789abcdef"}));
@@ -1884,19 +1896,19 @@ public:
         using O = QJsonObject;
         const O facts{{"vm.lab01", "started"}, {"vmsnaps.lab01", "3"}, {"vmsnap.lab01.old", "2026-12-01T10:00:00Z 100 without"}, {"vmsnap.lab01.new", "2026-12-21T10:00:00Z 2048 with"},
                       {"vmsnap.lab01.odd", "yesterday lots maybe"}, {"vmsnap.lab01.Bad Name", "? ? ?"}, {"vmsnap.lab011.x", "? ? ?"}};
-        UPDRAFT_COMPARE(VmPanel::vmsOf(facts).size(), qsizetype(1));   // snapshots are no VMs
-        const auto list = VmPanel::snapshotsOf(facts, "lab01");
+        UPDRAFT_COMPARE(VmFacts::vmsOf(facts).size(), qsizetype(1));   // snapshots are no VMs
+        const auto list = VmFacts::snapshotsOf(facts, "lab01");
         REQUIRE(list.size() == 3);
         UPDRAFT_COMPARE(list[0].name + list[1].name + list[2].name, QString("newoldodd"));
         UPDRAFT_COMPARE(list[0].bytes, qint64(2048));
         UPDRAFT_COMPARE(list[0].memory, QString("with"));
         REQUIRE((list[2].time.isEmpty() && list[2].bytes == -1 && list[2].memory.isEmpty()));
-        REQUIRE(VmPanel::snapshotsOf(facts, "").isEmpty());
-        REQUIRE(VmPanel::snapshotNote("unknown", 0).contains("not known"));
-        REQUIRE(VmPanel::snapshotNote("", 0).contains("not known"));
-        REQUIRE(VmPanel::snapshotNote("unsupported", 0).contains("VMware Fusion and libvirt only"));
-        REQUIRE(VmPanel::snapshotNote("off", 0).contains("owner"));
-        REQUIRE(VmPanel::snapshotNote("3", 2).contains("1 more are not listed"));
+        REQUIRE(VmFacts::snapshotsOf(facts, "").isEmpty());
+        REQUIRE(VmFacts::snapshotNote("unknown", 0).contains("not known"));
+        REQUIRE(VmFacts::snapshotNote("", 0).contains("not known"));
+        REQUIRE(VmFacts::snapshotNote("unsupported", 0).contains("VMware Fusion and libvirt only"));
+        REQUIRE(VmFacts::snapshotNote("off", 0).contains("owner"));
+        REQUIRE(VmFacts::snapshotNote("3", 2).contains("1 more are not listed"));
     }
 
     // Snapshot, Revert and Delete snapshot in the inspector: the exact name is signed, and what loses data asks twice.
@@ -2419,7 +2431,7 @@ public:
         REQUIRE(status.size() > 0);
         UPDRAFT_COMPARE(status.last()[1].toBool(), true);
 
-        w.saveRules(QJsonArray{RuleEditorDialog::compose("disk", "10 GB free", "disk.free_gb", "ge", "10", "")});   // Front desk now fails a rule
+        w.saveRules(QJsonArray{RuleForm::compose("disk", "10 GB free", "disk.free_gb", "ge", "10", "")});   // Front desk now fails a rule
         UPDRAFT_TRY(raised.size() == 1, 10000);
         const auto n = raised.first().first().value<notify::Notification>();
         UPDRAFT_COMPARE(n.category, QString("compliance"));

@@ -1,0 +1,84 @@
+#include "updraft/fleet_ui/VmFacts.h"
+
+#include <QDateTime>
+#include <QHash>
+#include <QLocale>
+#include <QStringList>
+
+#include <algorithm>
+
+namespace updraft::fleet_ui {
+
+// A name nobody has to think of: snap-20270131-0930.
+QString VmFacts::suggestedSnapshot() { return QDateTime::currentDateTime().toString(QStringLiteral("'snap-'yyyyMMdd'-'HHmm")); }
+
+// "<time> <bytes> <with|without>", each "?" when not known; anything else reads as not known.
+QList<VmFacts::Snapshot> VmFacts::snapshotsOf(const QJsonObject &facts, const QString &vm)
+{
+    QList<Snapshot> out;
+    const QString prefix = QStringLiteral("vmsnap.%1.").arg(vm);
+    for (auto it = facts.constBegin(); !vm.isEmpty() && it != facts.constEnd(); ++it) {
+        Snapshot s;
+        s.name = it.key().mid(prefix.size());
+        if (!it.key().startsWith(prefix) || !fleet::Vms::validSnapshotName(s.name.toStdString())) continue;
+        const QStringList parts = it.value().toString().split(u' ');
+        if (parts.size() == 3) {
+            if (QDateTime::fromString(parts[0], Qt::ISODate).isValid()) s.time = parts[0];
+            bool number = false;
+            const qint64 bytes = parts[1].toLongLong(&number);
+            if (number && bytes >= 0) s.bytes = bytes;
+            if (parts[2] == u"with" || parts[2] == u"without") s.memory = parts[2];
+        }
+        out.push_back(s);
+    }
+    std::stable_sort(out.begin(), out.end(), [](const Snapshot &a, const Snapshot &b) { return a.time > b.time; });
+    return out;
+}
+
+QString VmFacts::snapshotDetails(const Snapshot &s)
+{
+    const QString time = s.time.isEmpty() ? QStringLiteral("time not known") : QLocale().toString(QDateTime::fromString(s.time, Qt::ISODate).toLocalTime(), QLocale::ShortFormat);
+    const QString size = s.bytes < 0 ? QStringLiteral("size not known") : QLocale().formattedDataSize(s.bytes, 1, QLocale::DataSizeTraditionalFormat);
+    const QString memory = s.memory == u"with" ? QStringLiteral("with memory") : s.memory == u"without" ? QStringLiteral("disk only") : QStringLiteral("memory not known");
+    return QStringList{time, size, memory}.join(QStringLiteral(" · "));
+}
+
+QString VmFacts::snapshotNote(const QString &state, int listed)
+{
+    static const QHash<QString, QString> why{{"unsupported", QStringLiteral("No snapshots: %1.").arg(QString::fromStdString(fleet::Vms::snapshotReason("snapshots-unsupported")))},
+                                             {"off", QStringLiteral("No snapshots: %1.").arg(QString::fromStdString(fleet::Vms::snapshotReason("snapshots-off")))}};
+    if (why.contains(state)) return why.value(state);
+    bool number = false;
+    const int total = state.toInt(&number);
+    if (!number) return QStringLiteral("Its snapshots are not known: the agent looks when it does snapshot work.");
+    if (total == 0) return QStringLiteral("No snapshots when the agent last looked.");
+    const QString more = total > listed ? QStringLiteral(" %1 more are not listed here (made by hand, or older).").arg(total - listed) : QString();
+    return QStringLiteral("%1 when the agent last looked.%2").arg(total == 1 ? QStringLiteral("1 snapshot") : QStringLiteral("%1 snapshots").arg(total), more);
+}
+
+QList<VmFacts::Vm> VmFacts::vmsOf(const QJsonObject &facts)
+{
+    QList<Vm> vms;
+    for (auto it = facts.constBegin(); it != facts.constEnd(); ++it)
+        if (it.key().startsWith(u"vm.") && it.value().isString()) vms.push_back({it.key().mid(3), it.value().toString()});
+    return vms;
+}
+
+// What can follow the last thing the agent did; when that is not known, anything may (the hypervisor answers).
+VmFacts::Allowed VmFacts::allowed(const QString &lastOp)
+{
+    static const QHash<QString, Allowed> after{
+        {"created", {false, true, true, false}}, {"started", {false, true, true, false}}, {"resumed", {false, true, true, false}},
+        {"stopped", {true, false, false, false}}, {"suspended", {true, false, false, true}},   // "reverted": whatever it was then
+    };
+    return after.value(lastOp, Allowed{true, true, true, true});
+}
+
+QString VmFacts::lastOpText(const QString &lastOp)
+{
+    static const QHash<QString, QString> text{{"created", "Created and started"}, {"started", "Started"}, {"resumed", "Resumed"},
+                                              {"stopped", "Stopped"}, {"suspended", "Suspended"}, {"reverted", "Reverted to a snapshot"}};
+    return text.value(lastOp, QStringLiteral("Not known"));
+}
+
+} // namespace updraft::fleet_ui

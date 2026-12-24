@@ -1,6 +1,6 @@
 #include "updraft/fleet_ui/MachineSettingsDesk.h"
 
-#include "updraft/fleet_ui/SettingEditor.h"
+#include "updraft/fleet_ui/SettingName.h"
 #include "updraft/keys/MachineDesk.h"
 
 #include <algorithm>

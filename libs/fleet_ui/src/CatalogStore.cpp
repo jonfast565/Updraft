@@ -1,7 +1,7 @@
 #include "updraft/fleet_ui/CatalogStore.h"
 
 #include "updraft/base/Crypto.h"
-#include "updraft/fleet_ui/DialogParts.h"
+#include "updraft/fleet_ui/ServerReason.h"
 #include "updraft/model/SoftwareIcon.h"
 #include "updraft/qt_convert/QtJson.h"
 
@@ -214,7 +214,7 @@ void CatalogStore::askServer(const CatalogChanges &changes, Done done)
     m_core->client()->request("POST", QStringLiteral("/admin/catalog"), QByteArray::fromStdString(body.dump()), [self = QPointer(this), done = std::move(done)](int status, const QJsonObject &answer) {
         if (!self) return;
         if (status == 0) return self->finish(tr("The fleet server didn't answer. Look again before you repeat this."), done);
-        self->finish(status == 200 ? QString() : DialogParts::reason(status, answer.value(u"message").toString()), done);
+        self->finish(status == 200 ? QString() : ServerReason::text(status, answer.value(u"message").toString()), done);
     });
 }
 

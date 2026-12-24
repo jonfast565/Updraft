@@ -29,7 +29,6 @@ public:
     QPlainTextEdit *note() const { return m_note; }  // null for several
     QLabel *problem() const { return m_problem; }
 
-    static QStringList tagsOf(const QJsonArray &machines);   // every tag in use, sorted
     void accept() override;                                  // only when the server would take it
 
 private:

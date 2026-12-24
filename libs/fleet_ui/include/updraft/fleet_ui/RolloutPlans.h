@@ -4,6 +4,7 @@
 #include "updraft/fleet_ui/PrivateScripts.h"
 #include "updraft/fleet_ui/QtFleetClient.h"
 #include "updraft/fleet_ui/RolloutPlansPanel.h"
+#include "updraft/fleet_ui/RolloutView.h"
 #include "updraft/fleet_ui/SignQuestion.h"
 #include "updraft/fleet/Signers.h"
 #include "updraft/publish/PlanStore.h"

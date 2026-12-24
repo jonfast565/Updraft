@@ -36,6 +36,7 @@ class UPDRAFT_FLEET_UI_EXPORT DesktopDesk : public SessionDesk {
 public:
     DesktopDesk(ConsoleCore *core, const QString &machine, const QString &machineName, QSettings *settings = nullptr, QObject *parent = nullptr);
     ~DesktopDesk() override;
+    static QString reasonText(const QString &code);             // why it did not start, or how it ended
 
     DeskPane *pane() { return &m_pane; }
     MacroForm *macro() { return &m_macro; }

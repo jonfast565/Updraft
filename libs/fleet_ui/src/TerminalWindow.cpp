@@ -1,6 +1,8 @@
 #include "updraft/fleet_ui/TerminalWindow.h"
+#include "updraft/fleet_ui/DeskPane.h"
 
 #include "updraft/fleet_ui/DeskView.h"
+#include "updraft/fleet_ui/TerminalDesk.h"
 
 #include <QClipboard>
 #include <QDateTime>
@@ -17,39 +19,9 @@ namespace updraft::fleet_ui {
 using fleet::TerminalGrant;
 using ui_style::Tone;
 
-QString TerminalWindow::reasonText(const QString &code)
-{
-    static const QHash<QString, QString> words{
-        {"terminal-off", tr("The machine's owner has not turned the terminal on (terminal.enabled in its agent's settings).")},
-        {"unsupported", tr("This machine's agent cannot open a terminal.")},
-        {"cosign", tr("The machine's owner wants two people to sign some commands, so it opens no terminal for one person.")},
-        {"relay-host", tr("The machine only uses a relay on its own fleet server's address.")},
-        {"busy", tr("Someone already has a terminal open on this machine.")},
-        {"no-shell", tr("The machine has no shell to start. Its owner can name one in terminal.shell.")},
-        {"key", tr("The machine could not read the key it proves itself with.")},
-        {"start", tr("The shell could not be started on the machine.")},
-        {"exited", tr("The shell ended.")},
-        {"ended-here", tr("The agent on the machine stopped, and the terminal with it.")},
-        {"ended-by-viewer", tr("You ended the terminal.")},
-        {"expired", tr("The time allowed for the terminal is up.")},
-        {"no-viewer", tr("The machine waited for this console, which did not join in time.")},
-        {"not-compared", tr("The machine waited for you to compare its key, and gave up. Ask again.")},
-        {"disconnected", tr("The connection was lost. The shell on the machine was ended.")},
-        {"timeout", tr("The machine stopped answering.")},
-        {"unreachable", tr("The fleet server's relay cannot be reached.")},
-        {"tls", tr("The certificate of the fleet server's relay is not trusted.")},
-        {"refused", tr("The fleet server's relay does not know this session any more.")},
-        {"taken", tr("Someone else is already in this session.")},
-        {"tampered", tr("The connection was tampered with on its way, so it was ended.")},
-        {"protocol", tr("The other side sent something this console does not understand.")},
-        {"not-the-machine", tr("What answered is not this machine: its signature is wrong. Nothing was sent to it.")},
-        {"codes-differ", tr("The keys differ, so what answered was not this machine. Nothing you typed was sent. Someone may be in between: check the fleet server.")}};
-    return words.value(code, code.isEmpty() ? tr("The terminal ended.") : tr("The terminal ended (%1).").arg(code));
-}
-
 QString TerminalWindow::reason(const QString &code) const
 {
-    if (code != u"exited" || !m_exitCode || *m_exitCode == 0) return reasonText(code);
+    if (code != u"exited" || !m_exitCode || *m_exitCode == 0) return TerminalDesk::reasonText(code);
     return tr("The shell ended with code %1.").arg(*m_exitCode);
 }
 
@@ -307,7 +279,7 @@ void TerminalWindow::onPaste(const QString &text)
 void TerminalWindow::showHint(bool capturing)
 {
     if (!m_live) return;
-    m_hint->setText(capturing ? tr("Your keyboard goes to %1. Press %2 to get it back.").arg(m_name, DeskView::releaseKeys()) : tr("Click the terminal to type on %1.").arg(m_name));
+    m_hint->setText(capturing ? tr("Your keyboard goes to %1. Press %2 to get it back.").arg(m_name, DeskPane::releaseKeys()) : tr("Click the terminal to type on %1.").arg(m_name));
 }
 
 void TerminalWindow::showStats()

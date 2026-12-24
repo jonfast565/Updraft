@@ -1,5 +1,7 @@
 #include "updraft/fleet_ui/OverviewPage.h"
+#include "updraft/fleet_ui/ComplianceFigures.h"
 #include "updraft/fleet_ui/CompliancePage.h"
+#include "updraft/fleet_ui/FleetHealth.h"
 #include "updraft/ui_style/Layouts.h"
 #include "updraft/fleet_ui/MachinesModel.h"
 #include "updraft/ui_style/Theme.h"
@@ -75,43 +77,13 @@ void OverviewPage::setWarnings(const QStringList &texts, bool urgent)
     m_warnings->setVisible(!texts.isEmpty());
 }
 
-int OverviewPage::compliantMachines(const QJsonArray &machines)
-{
-    int n = 0;
-    for (const QJsonValue &v : machines) {
-        const QJsonObject c = v.toObject().value(u"compliance").toObject();
-        if (c.value(u"rate").toDouble(-1) >= 0 && c.value(u"fail").toInt() == 0 && c.value(u"unknown").toInt() == 0 && c.value(u"excepted").toInt() == 0) ++n;
-    }
-    return n;
-}
-
-QList<OverviewPage::Attention> OverviewPage::attention(const QJsonArray &machines, const QDateTime &now, int limit)
-{
-    QList<Attention> out;
-    for (const QJsonValue &v : machines) {
-        const QJsonObject m = v.toObject();
-        const QString presence = m.value(u"presence").toString();
-        const QJsonObject c = m.value(u"compliance").toObject();
-        const QString since = MachinesModel::relativeTime(QDateTime::fromString(m.value(u"last_seen").toString(), Qt::ISODate), now);
-        Attention a{m.value(u"id").toString(), MachinesModel::displayName(m), presence, {}, 0};
-        if (presence == u"Offline") { a.severity = 4; a.reason = QStringLiteral("Offline, last seen %1").arg(since.toLower()); }
-        else if (presence == u"Stale") { a.severity = 3; a.reason = QStringLiteral("No report since %1").arg(since.toLower()); }
-        else if (c.value(u"fail").toInt() > 0) { a.severity = 2; a.reason = QStringLiteral("%1 compliance rule(s) failing").arg(c.value(u"fail").toInt()); }
-        else if (c.value(u"unknown").toInt() > 0) { a.severity = 1; a.reason = QStringLiteral("%1 rule(s) can't be checked yet").arg(c.value(u"unknown").toInt()); }
-        if (a.severity > 0) out << a;
-    }
-    std::stable_sort(out.begin(), out.end(), [](const Attention &a, const Attention &b) { return a.severity > b.severity; });
-    if (out.size() > limit) out.resize(limit);
-    return out;
-}
-
 void OverviewPage::setData(const QJsonArray &machines, const QJsonObject &fleet, const QJsonArray &commands)
 {
     int online = 0;
     for (const QJsonValue &v : machines) online += v.toObject().value(u"presence").toString() == u"Online";
     const int total = int(machines.size());
-    const int needs = int(attention(machines, QDateTime::currentDateTimeUtc(), 1000).size());
-    const int compliant = compliantMachines(machines);
+    const int needs = int(FleetHealth::attention(machines, QDateTime::currentDateTimeUtc(), 1000).size());
+    const int compliant = FleetHealth::compliantMachines(machines);
     int pending = 0;
     for (const QJsonValue &v : commands) pending += !v.toObject().value(u"expired").toBool();
     m_tiles[0]->setValue(QString::number(online), QStringLiteral("of %1 machines").arg(total));
@@ -124,7 +96,7 @@ void OverviewPage::setData(const QJsonArray &machines, const QJsonObject &fleet,
 
 void OverviewPage::setHistory(const QJsonArray &days)
 {
-    m_history->setSamples(CompliancePage::historySamples(days));
+    m_history->setSamples(ComplianceFigures::samples(days));
     m_historyCard->setVisible(m_history->samples().size() > 1);
 }
 
@@ -153,9 +125,9 @@ void OverviewPage::rebuildVersions(const QJsonObject &fleet)
 void OverviewPage::rebuildAttention(const QJsonArray &machines)
 {
     ui_style::Layouts::clear(m_attention);
-    const auto rows = attention(machines, QDateTime::currentDateTimeUtc());
+    const auto rows = FleetHealth::attention(machines, QDateTime::currentDateTimeUtc());
     m_attentionRows = int(rows.size());
-    for (const Attention &a : rows) {
+    for (const FleetHealth::Attention &a : rows) {
         auto *line = new QWidget;
         auto *l = new QHBoxLayout(line);
         l->setContentsMargins(0, 0, 0, 0);

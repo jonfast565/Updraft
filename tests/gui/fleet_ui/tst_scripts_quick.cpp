@@ -3,6 +3,7 @@
 #include "ScriptWorld.h"
 #include "updraft/bundle/BundleMaker.h"
 #include "updraft/fleet_ui/WorkControls.h"
+#include "updraft/fleet_ui/SignedScripts.h"
 
 #include <QBuffer>
 

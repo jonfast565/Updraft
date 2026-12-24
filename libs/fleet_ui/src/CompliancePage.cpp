@@ -168,17 +168,6 @@ void CompliancePage::showExcepted(const QJsonArray &machines)
     }
 }
 
-QVector<Sparkline::Sample> CompliancePage::historySamples(const QJsonArray &days)
-{
-    QVector<Sparkline::Sample> out;
-    for (const QJsonValue &v : days) {
-        const double rate = passRate(v.toObject());
-        const QDate day = QDate::fromString(v.toObject().value(u"day").toString(), Qt::ISODate);
-        if (rate >= 0 && day.isValid()) out.append({day.startOfDay(QTimeZone::UTC), std::round(rate * 1000) / 10});
-    }
-    return out;
-}
-
 Sparkline *CompliancePage::historyLine(const QString &name)
 {
     auto *line = new Sparkline(name, QStringLiteral("%"));
@@ -191,7 +180,7 @@ Sparkline *CompliancePage::historyLine(const QString &name)
 void CompliancePage::setHistory(const QString &rule, const QJsonArray &days)
 {
     if (rule != selectedId()) return;
-    m_history->setSamples(historySamples(days));
+    m_history->setSamples(ComplianceFigures::samples(days));
     m_history->setVisible(m_history->samples().size() > 1);
 }
 
@@ -214,39 +203,6 @@ void CompliancePage::setRules(const QJsonArray &rules)
     m_fixable.clear();
     for (const QJsonValue &r : rules) if (r.toObject().contains(u"fix")) m_fixable << r.toObject().value(u"id").toString();
     m_runFix->setVisible(m_fixable.contains(selectedId()));
-}
-
-double CompliancePage::passRate(const QJsonObject &r)
-{
-    const int pass = r.value(u"pass").toInt(), total = pass + r.value(u"fail").toInt() + r.value(u"unknown").toInt() + r.value(u"excepted").toInt();
-    return total == 0 ? -1.0 : double(pass) / total;
-}
-
-QString CompliancePage::rateText(const QJsonObject &r)
-{
-    const double p = passRate(r);
-    return p < 0 ? QStringLiteral("No data") : QStringLiteral("%1%").arg(qRound(p * 100));
-}
-
-QJsonArray CompliancePage::withRule(const QJsonArray &rules, const QJsonObject &rule, bool replace, QString *why)
-{
-    QJsonArray out;
-    bool found = false;
-    for (const QJsonValue &v : rules) {
-        if (v.toObject().value(u"id") == rule.value(u"id")) { found = true; out.append(replace ? QJsonValue(rule) : v); }
-        else out.append(v);
-    }
-    if (found && !replace) { if (why) *why = QStringLiteral("There is already a rule with that id."); return {}; }
-    if (!found && replace) { if (why) *why = QStringLiteral("That rule no longer exists."); return {}; }
-    if (!found) out.append(rule);
-    return out;
-}
-
-QJsonArray CompliancePage::withoutRule(const QJsonArray &rules, const QString &id)
-{
-    QJsonArray out;
-    for (const QJsonValue &v : rules) if (v.toObject().value(u"id").toString() != id) out.append(v);
-    return out;
 }
 
 QString CompliancePage::selectedId() const
@@ -274,7 +230,7 @@ void CompliancePage::setData(const QJsonObject &c)
         if (r.value(u"fail").toInt() > 0) fail->setForeground(ui_style::toneColor(ui_style::Tone::Danger, palette()));
         set(UnknownCol, QString::number(r.value(u"unknown").toInt()));
         set(ExceptedCol, QString::number(r.value(u"excepted").toInt()));
-        set(RateCol, rateText(r));
+        set(RateCol, ComplianceFigures::rateText(r));
         if (r.value(u"id").toString() == keep) m_rules->selectRow(row);
     }
     showSelected();

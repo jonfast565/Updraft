@@ -1,4 +1,5 @@
 #include "updraft/fleet_ui/ScriptEditorWindow.h"
+#include "updraft/fleet_ui/JobControls.h"
 #include "updraft/fleet/CommandBuilder.h"
 #include "updraft/fleet/ScriptLanguages.h"
 #include "updraft/fleet_ui/WorkControls.h"

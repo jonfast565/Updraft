@@ -3,6 +3,7 @@
 #include "updraft/fleet_ui/Choices.h"
 #include "updraft/fleet_ui/PushDialog.h"
 #include "updraft/fleet_ui/PushPlanner.h"
+#include "updraft/fleet_ui/Recent.h"
 #include "updraft/fleet_ui/RuleEditorDialog.h"
 
 #include <QAbstractButton>
@@ -98,10 +99,10 @@ public:
             REQUIRE(f.open(QIODevice::WriteOnly));
             Recent::add("signing-key", files.last());
         }
-        UPDRAFT_COMPARE(FileField::recent("signing-key"), QStringList({files[6], files[5], files[4], files[3], files[2]}));
+        UPDRAFT_COMPARE(Recent::files("signing-key"), QStringList({files[6], files[5], files[4], files[3], files[2]}));
         QFile::remove(files[6]);                              // one that is gone is not offered
-        UPDRAFT_COMPARE(FileField::recent("signing-key").first(), files[5]);
-        UPDRAFT_COMPARE(FileField::recent("script"), QStringList());
+        UPDRAFT_COMPARE(Recent::files("signing-key").first(), files[5]);
+        UPDRAFT_COMPARE(Recent::files("script"), QStringList());
         Recent::setSettings(nullptr);
         QWidget w;
         auto *e = new QLineEdit;

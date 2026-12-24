@@ -38,7 +38,7 @@ void MachineAboutDialog::buildOne(QFormLayout *form, const QStringList &known)
     const QJsonObject m = m_machines[0].toObject();
     m_tags = new PickList(QStringLiteral("Tags"));
     m_tags->offer(known);
-    m_tags->setText(tagsOf(m_machines).join(u' '));
+    m_tags->setText(MachinesModel::tagsOf(m_machines).join(u' '));
     m_note = new QPlainTextEdit(m.value(u"note").toString());
     m_note->setAccessibleName(QStringLiteral("Note"));
     m_note->setTabChangesFocus(true);
@@ -54,19 +54,9 @@ void MachineAboutDialog::buildSeveral(QFormLayout *form, const QStringList &know
     m_tags = new PickList(QStringLiteral("Tags to add"));
     m_removed = new PickList(QStringLiteral("Tags to remove"));
     m_tags->offer(known);
-    m_removed->offer(tagsOf(m_machines));
+    m_removed->offer(MachinesModel::tagsOf(m_machines));
     form->addRow(QStringLiteral("Add"), m_tags);
     form->addRow(QStringLiteral("Remove"), m_removed);
-}
-
-QStringList MachineAboutDialog::tagsOf(const QJsonArray &machines)
-{
-    QSet<QString> seen;
-    for (const QJsonValue &m : machines)
-        for (const QJsonValue &t : m.toObject().value(u"tags").toArray()) seen.insert(t.toString());
-    QStringList out(seen.begin(), seen.end());
-    out.sort();
-    return out;
 }
 
 QStringList MachineAboutDialog::tidied(const PickList *list)

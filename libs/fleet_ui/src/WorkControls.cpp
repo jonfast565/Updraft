@@ -24,53 +24,6 @@ using Op = fleet::JobControl::Op;
 
 // ---- which controls a job has ---------------------------------------------------------------------------------------
 
-bool JobControls::ended(const QJsonObject &job)
-{
-    static const QStringList over{"succeeded", "failed", "rolledback", "held", "handed-off"};
-    return job.value(u"final").toBool() || job.value(u"outcome").toString() == u"refused" || over.contains(job.value(u"install").toString());
-}
-
-bool JobControls::paused(const QJsonObject &job)
-{
-    return job.value(u"code").toString() == u"paused" || job.value(u"install").toString() == u"paused";
-}
-
-QString JobControls::opText(Op op)
-{
-    return op == Op::Stop ? QStringLiteral("Stop") : op == Op::Pause ? QStringLiteral("Pause") : QStringLiteral("Resume");
-}
-
-JobControls::Allowed JobControls::of(const QJsonObject &job)
-{
-    using Rule = std::function<Allowed(const QJsonObject &)>;
-    const Rule all = [](const QJsonObject &j) { return Allowed{true, !paused(j), paused(j), {}}; };
-    const Rule waiting = [all](const QJsonObject &j) {
-        if (j.value(u"code").toString() == u"queued" || paused(j)) return all(j);
-        return Allowed{false, false, false, QStringLiteral("A package manager is never cut off part-way, only while it waits.")};
-    };
-    static const QHash<QString, Rule> rules{
-        {"run-script", all}, {"fetch", all}, {"install", all}, {"rollback", all}, {"uninstall", all}, {"packages", waiting},
-        {"restart", [](const QJsonObject &) { return Allowed{true, false, false, {}}; }},
-        {"collect", [](const QJsonObject &) { return Allowed{true, false, false, {}}; }},
-        {"vm", [](const QJsonObject &) { return Allowed{false, false, false, QStringLiteral("A VM command is never cut off part-way; use the machine's VM controls.")}; }},
-    };
-    if (job.isEmpty()) return {};
-    if (ended(job)) return {false, false, false, QStringList{QStringLiteral("It has ended."), ScriptOutputView::reasonText(job)}.join(u' ').trimmed()};
-    const auto it = rules.constFind(job.value(u"action").toString());
-    if (it == rules.constEnd()) return {false, false, false, QStringLiteral("This kind of job cannot be stopped or paused.")};
-    return (*it)(job);
-}
-
-QList<QJsonObject> JobControls::fit(Op op, const QList<QJsonObject> &jobs)
-{
-    QList<QJsonObject> out;
-    for (const QJsonObject &j : jobs) {
-        const Allowed a = of(j);
-        if (op == Op::Stop ? a.stop : op == Op::Pause ? a.pause : a.resume) out << j;
-    }
-    return out;
-}
-
 // ---- the VMs of a machine -------------------------------------------------------------------------------------------
 
 VmPanel::VmPanel(QWidget *parent)
@@ -126,9 +79,6 @@ VmPanel::VmPanel(QWidget *parent)
     showSnapshots();
 }
 
-// A name nobody has to think of: snap-20270131-0930.
-QString VmPanel::suggestedSnapshot() { return QDateTime::currentDateTime().toString(QStringLiteral("'snap-'yyyyMMdd'-'HHmm")); }
-
 QLayout *VmPanel::snapshotArea()
 {
     m_snapshots->setHorizontalHeaderLabels({"Snapshots"});   // one column of two lines: the inspector is narrow
@@ -142,7 +92,7 @@ QLayout *VmPanel::snapshotArea()
     m_snapshots->setMaximumHeight(170);
     m_snapshots->setAccessibleName(QStringLiteral("Snapshots of the selected VM"));
     m_snapshotName->setPlaceholderText(QStringLiteral("Name"));
-    m_snapshotName->setText(suggestedSnapshot());
+    m_snapshotName->setText(VmFacts::suggestedSnapshot());
     m_snapshotName->setMaxLength(32);
     m_snapshotName->setAccessibleName(QStringLiteral("Name of the new snapshot"));
     m_snapshotName->setToolTip(QStringLiteral("Lower-case letters, digits and -, starting with a letter"));
@@ -175,64 +125,20 @@ QLayout *VmPanel::snapshotArea()
     return l;
 }
 
-// "<time> <bytes> <with|without>", each "?" when not known; anything else reads as not known.
-QList<VmPanel::Snapshot> VmPanel::snapshotsOf(const QJsonObject &facts, const QString &vm)
-{
-    QList<Snapshot> out;
-    const QString prefix = QStringLiteral("vmsnap.%1.").arg(vm);
-    for (auto it = facts.constBegin(); !vm.isEmpty() && it != facts.constEnd(); ++it) {
-        Snapshot s;
-        s.name = it.key().mid(prefix.size());
-        if (!it.key().startsWith(prefix) || !fleet::Vms::validSnapshotName(s.name.toStdString())) continue;
-        const QStringList parts = it.value().toString().split(u' ');
-        if (parts.size() == 3) {
-            if (QDateTime::fromString(parts[0], Qt::ISODate).isValid()) s.time = parts[0];
-            bool number = false;
-            const qint64 bytes = parts[1].toLongLong(&number);
-            if (number && bytes >= 0) s.bytes = bytes;
-            if (parts[2] == u"with" || parts[2] == u"without") s.memory = parts[2];
-        }
-        out.push_back(s);
-    }
-    std::stable_sort(out.begin(), out.end(), [](const Snapshot &a, const Snapshot &b) { return a.time > b.time; });
-    return out;
-}
-
-QString VmPanel::snapshotDetails(const Snapshot &s)
-{
-    const QString time = s.time.isEmpty() ? QStringLiteral("time not known") : QLocale().toString(QDateTime::fromString(s.time, Qt::ISODate).toLocalTime(), QLocale::ShortFormat);
-    const QString size = s.bytes < 0 ? QStringLiteral("size not known") : QLocale().formattedDataSize(s.bytes, 1, QLocale::DataSizeTraditionalFormat);
-    const QString memory = s.memory == u"with" ? QStringLiteral("with memory") : s.memory == u"without" ? QStringLiteral("disk only") : QStringLiteral("memory not known");
-    return QStringList{time, size, memory}.join(QStringLiteral(" · "));
-}
-
-QString VmPanel::snapshotNote(const QString &state, int listed)
-{
-    static const QHash<QString, QString> why{{"unsupported", QStringLiteral("No snapshots: %1.").arg(QString::fromStdString(fleet::Vms::snapshotReason("snapshots-unsupported")))},
-                                             {"off", QStringLiteral("No snapshots: %1.").arg(QString::fromStdString(fleet::Vms::snapshotReason("snapshots-off")))}};
-    if (why.contains(state)) return why.value(state);
-    bool number = false;
-    const int total = state.toInt(&number);
-    if (!number) return QStringLiteral("Its snapshots are not known: the agent looks when it does snapshot work.");
-    if (total == 0) return QStringLiteral("No snapshots when the agent last looked.");
-    const QString more = total > listed ? QStringLiteral(" %1 more are not listed here (made by hand, or older).").arg(total - listed) : QString();
-    return QStringLiteral("%1 when the agent last looked.%2").arg(total == 1 ? QStringLiteral("1 snapshot") : QStringLiteral("%1 snapshots").arg(total), more);
-}
-
 void VmPanel::showSnapshots()
 {
     const QString vm = selectedVm(), keep = selectedSnapshot(), state = m_facts.value(QStringLiteral("vmsnaps.") + vm).toString();
     const QSignalBlocker block(m_snapshots);
-    m_listed = snapshotsOf(m_facts, vm);
+    m_listed = VmFacts::snapshotsOf(m_facts, vm);
     m_snapshots->setRowCount(0);
     for (const Snapshot &s : m_listed) {
         const int row = m_snapshots->rowCount();
         m_snapshots->insertRow(row);
-        m_snapshots->setItem(row, 0, new QTableWidgetItem(s.name + u'\n' + snapshotDetails(s)));
+        m_snapshots->setItem(row, 0, new QTableWidgetItem(s.name + u'\n' + VmFacts::snapshotDetails(s)));
         if (s.name == keep) m_snapshots->selectRow(row);
     }
     m_snapshots->resizeRowsToContents();
-    m_snapshotNote->setText(snapshotNote(state, int(m_listed.size())));
+    m_snapshotNote->setText(VmFacts::snapshotNote(state, int(m_listed.size())));
     m_snapshotBox->setVisible(!vm.isEmpty());
     m_snapshots->setVisible(!m_listed.isEmpty());
     updateButtons();
@@ -244,43 +150,18 @@ QString VmPanel::selectedSnapshot() const
     return sel.isEmpty() ? QString() : m_listed.value(sel.first()->row()).name;
 }
 
-QList<VmPanel::Vm> VmPanel::vmsOf(const QJsonObject &facts)
-{
-    QList<Vm> vms;
-    for (auto it = facts.constBegin(); it != facts.constEnd(); ++it)
-        if (it.key().startsWith(u"vm.") && it.value().isString()) vms.push_back({it.key().mid(3), it.value().toString()});
-    return vms;
-}
-
-// What can follow the last thing the agent did; when that is not known, anything may (the hypervisor answers).
-VmPanel::Allowed VmPanel::allowed(const QString &lastOp)
-{
-    static const QHash<QString, Allowed> after{
-        {"created", {false, true, true, false}}, {"started", {false, true, true, false}}, {"resumed", {false, true, true, false}},
-        {"stopped", {true, false, false, false}}, {"suspended", {true, false, false, true}},   // "reverted": whatever it was then
-    };
-    return after.value(lastOp, Allowed{true, true, true, true});
-}
-
-QString VmPanel::lastOpText(const QString &lastOp)
-{
-    static const QHash<QString, QString> text{{"created", "Created and started"}, {"started", "Started"}, {"resumed", "Resumed"},
-                                              {"stopped", "Stopped"}, {"suspended", "Suspended"}, {"reverted", "Reverted to a snapshot"}};
-    return text.value(lastOp, QStringLiteral("Not known"));
-}
-
 void VmPanel::setFacts(const QJsonObject &facts)
 {
     const QStringList keep = selectedVms();
     const QSignalBlocker block(m_table);
     m_facts = facts;
-    m_vms = vmsOf(facts);
+    m_vms = VmFacts::vmsOf(facts);
     m_table->setRowCount(0);
     for (const Vm &vm : m_vms) {
         const int row = m_table->rowCount();
         m_table->insertRow(row);
         m_table->setItem(row, 0, new QTableWidgetItem(vm.name));
-        m_table->setItem(row, 1, new QTableWidgetItem(lastOpText(vm.lastOp)));
+        m_table->setItem(row, 1, new QTableWidgetItem(VmFacts::lastOpText(vm.lastOp)));
         if (keep.contains(vm.name)) m_table->selectionModel()->select(m_table->model()->index(row, 0), QItemSelectionModel::Select | QItemSelectionModel::Rows);
     }
     const int total = facts.value(u"vms.count").toInt(int(m_vms.size()));
@@ -306,7 +187,7 @@ QStringList VmPanel::fit(bool Allowed::*what) const
 {
     QStringList out;
     const QStringList chosen = selectedVms();
-    for (const Vm &vm : m_vms) if (chosen.contains(vm.name) && allowed(vm.lastOp).*what) out << vm.name;
+    for (const Vm &vm : m_vms) if (chosen.contains(vm.name) && VmFacts::allowed(vm.lastOp).*what) out << vm.name;
     return out;
 }
 

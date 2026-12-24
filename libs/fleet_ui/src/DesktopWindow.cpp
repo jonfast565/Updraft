@@ -1,4 +1,6 @@
 #include "updraft/fleet_ui/DesktopWindow.h"
+#include "updraft/fleet_ui/DeskPane.h"
+#include "updraft/fleet_ui/DesktopDesk.h"
 
 #include "updraft/fleet/CommandBuilder.h"
 #include "updraft/fleet/CommandSigner.h"
@@ -22,45 +24,6 @@ using ui_style::Tone;
 namespace {
 QString spaced(const QString &code) { return code.left(3) + QLatin1Char(' ') + code.mid(3); }
 } // namespace
-
-QString DesktopWindow::reasonText(const QString &code)
-{
-    static const QHash<QString, QString> words{
-        {"desktop-off", tr("The machine's owner has not turned screen sharing on (desktop.enabled in its agent's settings).")},
-        {"control-off", tr("The machine's owner allows seeing its screen, but not controlling it (desktop.control).")},
-        {"macros-off", tr("The machine's owner does not allow macros (desktop.macros).")},
-        {"relay-host", tr("The machine only uses a relay on its own fleet server's address.")},
-        {"busy", tr("The machine is already sharing its screen or playing a macro.")},
-        {"no-tray", tr("The Updraft app is not running in front of a user there.")},
-        {"no-user", tr("Nobody is logged in at the machine's screen.")},
-        {"locked", tr("The machine's screen is locked.")},
-        {"session-unknown", tr("The machine cannot tell whether its screen is locked, so it does not share it.")},
-        {"view-unsupported", tr("The machine's desktop does not support screen sharing.")},
-        {"control-unsupported", tr("The machine's desktop does not support being controlled. Try to only see its screen.")},
-        {"denied", tr("The person at the machine said no.")},
-        {"no-answer", tr("Nobody at the machine answered.")},
-        {"tray-gone", tr("The Updraft app went away on the machine.")},
-        {"ended-here", tr("The person at the machine ended it.")},
-        {"ended-by-viewer", tr("You ended the session.")},
-        {"expired", tr("The time allowed for the session is up.")},
-        {"no-permission", tr("The machine's system did not allow it. On a Mac, Updraft must be allowed in Privacy & Security there.")},
-        {"portal-closed", tr("The machine's desktop ended the sharing.")},
-        {"capture", tr("The machine's screen could not be captured.")},
-        {"disconnected", tr("The connection was lost.")},
-        {"timeout", tr("The machine stopped answering.")},
-        {"unreachable", tr("The desktop relay cannot be reached.")},
-        {"tls", tr("The desktop relay's certificate is not trusted.")},
-        {"refused", tr("The desktop relay does not know this session any more.")},
-        {"taken", tr("Someone else is already in this session.")},
-        {"tampered", tr("The connection was tampered with on its way, so it was ended.")},
-        {"protocol", tr("The other side sent something this console does not understand.")},
-        {"not-the-machine", tr("What answered is not this machine: its signature is wrong. Nothing was sent to it.")},
-        {"codes-differ", tr("The codes differ, so what answered was not this machine. Nothing you typed was sent. Someone may be in between: check the fleet server.")},
-        {"interrupted", tr("The person at the machine used the mouse or keyboard.")},
-        {"input", tr("The machine's system refused the input.")},
-        {"unsupported", tr("The two sides have no video format in common.")}};
-    return words.value(code, code.isEmpty() ? tr("The session ended.") : tr("The session ended (%1).").arg(code));
-}
 
 DesktopWindow::DesktopWindow(QtFleetClient *client, const QString &machine, const QString &machineName, QSettings *settings, QWidget *parent)
     : SessionWindow(fleet::CommandAction::Desktop, client, machine, machineName, settings, parent)
@@ -147,7 +110,7 @@ QWidget *DesktopWindow::sessionPage()
     connect(m_view, &DeskView::capturingChanged, this, [this](bool on) {
         m_hint->setText(m_canControl && !verified() ? tr("Compare the codes first: nothing you do here is sent yet.")
                         : !m_canControl ? tr("You see the screen. This session does not control it.")
-                        : on ? tr("Your keyboard goes to %1. Press %2 to get it back.").arg(m_name, DeskView::releaseKeys())
+                        : on ? tr("Your keyboard goes to %1. Press %2 to get it back.").arg(m_name, DeskPane::releaseKeys())
                              : tr("Click the picture to type on %1.").arg(m_name));
     });
     connect(m_displays, &QComboBox::activated, this, [this](int i) { if (m_session) m_session->select(i); });
@@ -264,7 +227,7 @@ void DesktopWindow::connectTo(std::unique_ptr<sealed::Link> link, const fleet::S
     e.notice = [this, turn](const std::string &code) {
         later(turn, [this, code] {
             m_macroNote->setText(code == "macro-invalid" ? tr("The machine did not accept this macro.") : code == "macro-busy" ? tr("A macro is already playing.")
-                                 : code == "input-refused" ? tr("The machine's system refused the input.") : reasonText(QString::fromStdString(code)));
+                                 : code == "input-refused" ? tr("The machine's system refused the input.") : DesktopDesk::reasonText(QString::fromStdString(code)));
         });
     };
     e.macro = [this, turn](const desk::Messages::MacroState &m) { later(turn, [this, m] { onMacro(m); }); };
@@ -308,7 +271,7 @@ void DesktopWindow::onWelcome(const desk::Messages::Welcome &w)
     m_view->setDisplay(w.display);
     const bool first = !m_live;
     showLive(true);
-    m_play->setToolTip(w.macros ? QString() : reasonText(QStringLiteral("macros-off")));
+    m_play->setToolTip(w.macros ? QString() : DesktopDesk::reasonText(QStringLiteral("macros-off")));
     if (first && m_canControl && verified()) m_view->setFocus();
     emit m_view->capturingChanged(m_view->capturing());   // the line below the picture
 }
@@ -382,7 +345,7 @@ void DesktopWindow::onMacro(const desk::Messages::MacroState &s)
     m_play->setText(s.running ? tr("Stop") : tr("Play"));
     if (s.paused) return m_macroNote->setText(tr("Paused at step %1 of %2: the person there used the mouse or keyboard.").arg(s.steps + 1).arg(s.of));
     if (s.running) return m_macroNote->setText(tr("Playing…"));
-    const QString how = s.reason == "done" ? tr("It finished.") : reasonText(QString::fromStdString(s.reason));
+    const QString how = s.reason == "done" ? tr("It finished.") : DesktopDesk::reasonText(QString::fromStdString(s.reason));
     m_macroNote->setText(tr("%1 of %2 steps. %3").arg(s.steps).arg(s.of).arg(how));
 }
 
@@ -397,5 +360,7 @@ void DesktopWindow::pushMacro()
     if (!built.command) return m_macroNote->setText(QString::fromStdString(built.error));
     PushController::send(m_client, *built.command, keyField()->key(), [this](bool, const QString &message) { m_macroNote->setText(message); });
 }
+
+QString DesktopWindow::reason(const QString &code) const { return DesktopDesk::reasonText(code); }
 
 } // namespace updraft::fleet_ui

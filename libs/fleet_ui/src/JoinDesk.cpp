@@ -1,7 +1,7 @@
 #include "updraft/fleet_ui/JoinDesk.h"
 
-#include "updraft/fleet_ui/DialogParts.h"
 #include "updraft/fleet_ui/MachinesModel.h"
+#include "updraft/fleet_ui/ServerReason.h"
 #include "updraft/keys/KeyRing.h"
 #include "updraft/keys/KnownFleet.h"
 #include "updraft/model/MachineName.h"
@@ -24,7 +24,6 @@ using keys::KeyRing;
 using keys::KnownFleet;
 using keys::MachineDesk;
 using ui_style::Tone;
-using P = DialogParts;
 using Standing = certs::EnrolledMachine::Standing;
 
 namespace {
@@ -44,7 +43,7 @@ void JoinDesk::poll() { m_client->poll(kEnrolment, [self = QPointer(this), turn 
 
 void JoinDesk::take(int status, const QJsonObject &body, bool quiet)
 {
-    m_problem = status == 200 ? QString() : P::reason(status, body.value(u"message").toString());
+    m_problem = status == 200 ? QString() : ServerReason::text(status, body.value(u"message").toString());
     if (status != 200) {
         if (!quiet) emit said(m_problem, Tone::Danger);
         return emit changed();
@@ -152,7 +151,7 @@ void JoinDesk::inTurn(std::vector<Work> work, const QString &done)
     for (const Work &w : work)
         m_client->request(w.method, w.path, w.body, [self = QPointer(this), left, problem, done, turn = m_turn](int status, const QJsonObject &body) {
             if (!self || turn != self->m_turn) return;
-            if (status != 200) *problem = P::reason(status, body.value(u"message").toString());
+            if (status != 200) *problem = ServerReason::text(status, body.value(u"message").toString());
             if (--*left > 0) return;
             emit self->said(problem->isEmpty() ? done : *problem, problem->isEmpty() ? Tone::Success : Tone::Danger);
             self->load();
@@ -167,7 +166,7 @@ void JoinDesk::vouch(const QStringList &ids)
     for (const QString &id : ids) {
         const Machine *m = find(id);
         const auto body = m ? desk.vouch(*m, reported(id), Time::now(), &why) : std::nullopt;
-        if (!body) return emit said(P::reason(1, q(why.empty() ? "this machine is not there any more" : why)), Tone::Danger);
+        if (!body) return emit said(ServerReason::text(1, q(why.empty() ? "this machine is not there any more" : why)), Tone::Danger);
         work.push_back({"POST", QStringLiteral("/admin/machines/%1/vouch").arg(id), QByteArray::fromStdString(body->dump())});
     }
     inTurn(std::move(work), ids.size() == 1 ? QStringLiteral("Vouched for %1.").arg(nameOf(ids[0])) : QStringLiteral("Vouched for %1 machines.").arg(ids.size()));
@@ -185,11 +184,11 @@ void JoinDesk::newCode(const MachineDesk::CodeFor &what, std::function<void(cons
 {
     std::string why;
     const auto code = mine().newCode(what, Time::now(), &why);
-    if (!code) return done({}, P::reason(1, q(why)));
+    if (!code) return done({}, ServerReason::text(1, q(why)));
     m_client->request("POST", kEnrolment + QStringLiteral("/codes"), QByteArray::fromStdString(code->body.dump()), [self = QPointer(this), done, text = q(code->text), turn = m_turn](int status, const QJsonObject &body) {
         if (!self || turn != self->m_turn) return;
         const bool ok = status == 200;
-        done(ok ? text : QString(), ok ? QString() : P::reason(status, body.value(u"message").toString()));
+        done(ok ? text : QString(), ok ? QString() : ServerReason::text(status, body.value(u"message").toString()));
         if (ok) self->load();
     });
 }

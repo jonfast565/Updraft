@@ -1,6 +1,7 @@
 #pragma once
 #include "updraft/fleet_ui/CommandOutput.h"
 #include "updraft/fleet_ui/ConsoleCore.h"
+#include "updraft/fleet_ui/SignedScripts.h"
 
 namespace updraft::fleet_ui {
 
@@ -78,14 +79,14 @@ public:
     QString script() const { return QString::fromUtf8(m_body); }
     QString language() const { return m_language; }
     QString noScript() const { return m_noScript; }
-    QString source() const { return JobsView::sourceText(m_source); }
+    QString source() const { return ScriptOrigin::text(m_source); }
     int sourceTone() const;
     QString sealNote() const { return OutputFeed::sealNoteOf(m_sealed, m_tried); }
     int sealTone() const { return int(OutputFeed::sealToneOf(m_sealed)); }
     bool locked() const { return m_sealed == u"no-key"; }
     QString settings() const { return m_settings; }
     QString fingerprint() const;
-    bool hasScript() const { return m_source != JobsView::Source::None && !m_body.isEmpty(); }
+    bool hasScript() const { return m_source != ScriptOrigin::Source::None && !m_body.isEmpty(); }
     RowsModel *checks() { return &m_checks; }
     OutputFeed *feed() { return &m_feed; }
 
@@ -139,7 +140,7 @@ private:
     QByteArray m_body;
     QString m_language, m_noScript, m_settings, m_sealed;
     fleet::Script m_whole;
-    JobsView::Source m_source = JobsView::Source::None;
+    ScriptOrigin::Source m_source = ScriptOrigin::Source::None;
 };
 
 } // namespace updraft::fleet_ui

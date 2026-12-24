@@ -2,7 +2,7 @@
 
 #include "updraft/accounts/AccountRules.h"
 #include "updraft/base/Crypto.h"
-#include "updraft/fleet_ui/DialogParts.h"
+#include "updraft/fleet_ui/ServerReason.h"
 
 #include <QClipboard>
 #include <QGuiApplication>
@@ -72,7 +72,7 @@ QString AccountForm::words() const
     return fresh() ? QString() : m_ends;
 }
 
-QString AccountForm::said(const std::string &why) { return why.empty() ? QString() : DialogParts::reason(400, QString::fromStdString(why)); }
+QString AccountForm::said(const std::string &why) { return why.empty() ? QString() : ServerReason::text(400, QString::fromStdString(why)); }
 
 QString AccountForm::userProblem() const
 {
@@ -127,7 +127,7 @@ void AccountForm::save()
         if (turn != m_turn) return;
         m_busy = false;
         m_made = status == 200;
-        if (!m_made) m_refused = DialogParts::reason(status, answer.value(u"message").toString());
+        if (!m_made) m_refused = ServerReason::text(status, answer.value(u"message").toString());
         else m_user = user;
         emit changed();
     });

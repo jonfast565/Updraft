@@ -1,5 +1,6 @@
 #include "updraft/fleet_ui/ConsoleDesk.h"
 #include "updraft/fleet_ui/Publishing.h"
+#include "updraft/fleet_ui/RolloutView.h"
 
 namespace updraft::fleet_ui {
 

@@ -1,0 +1,27 @@
+#pragma once
+#include "updraft/fleet/Command.h"
+#include "updraft/fleet_ui/Export.h"
+
+#include <QJsonObject>
+#include <QList>
+#include <QString>
+
+namespace updraft::fleet_ui {
+
+// Which of stop, pause and resume a job (a row of GET /admin/jobs) can be asked for, from what its machine last said. The
+// agent decides in the end and refuses with a reason what it cannot do safely; this only leaves out what cannot apply.
+class UPDRAFT_FLEET_UI_EXPORT JobControls {
+public:
+    struct Allowed {
+        bool stop = false, pause = false, resume = false;
+        QString note;   // why some are not offered, for the row under the buttons
+    };
+    static Allowed of(const QJsonObject &job);
+    static QList<QJsonObject> fit(fleet::JobControl::Op op, const QList<QJsonObject> &jobs);   // those `op` can apply to
+    static bool ended(const QJsonObject &job);
+    static bool paused(const QJsonObject &job);
+    static QString describe(const QJsonObject &job);   // "Script (bash)", "Install acme 2.1.0"
+    static QString opText(fleet::JobControl::Op op);   // "Stop", "Pause", "Resume"
+};
+
+} // namespace updraft::fleet_ui

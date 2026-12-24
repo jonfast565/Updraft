@@ -1,4 +1,5 @@
 #include "updraft/fleet_ui/RuleEditorDialog.h"
+#include "updraft/fleet_ui/RuleForm.h"
 #include "updraft/fleet_ui/PushPlanner.h"
 #include "updraft/qt_convert/QtJson.h"
 #include "updraft/fleet/ComplianceRule.h"
@@ -253,25 +254,9 @@ void RuleEditorDialog::refresh()
     m_valueLabel->setVisible(v);
 }
 
-QJsonObject RuleEditorDialog::compose(const QString &id, const QString &title, const QString &fact, const QString &op, const QString &value, const QString &group)
-{
-    QJsonObject o{{"id", id.trimmed()}, {"title", title.trimmed()}, {"fact", fact.trimmed()}, {"op", op}};
-    if (takesValue(op)) {
-        const QString t = value.trimmed();
-        bool num = false;
-        const double d = t.toDouble(&num);
-        const bool version = op.startsWith(u"version_") || op.startsWith(u"package_");
-        if (!version && (t == u"true" || t == u"false")) o["value"] = t == u"true";
-        else if (!version && num) o["value"] = d;
-        else o["value"] = t;
-    }
-    if (!group.isEmpty()) o["host_group"] = group;
-    return o;
-}
-
 QJsonObject RuleEditorDialog::formRule() const
 {
-    return compose(m_id->text(), m_title->text(), m_fact->text(), m_op->currentData().toString(), m_value->text(), m_group->currentData().toString());
+    return RuleForm::compose(m_id->text(), m_title->text(), m_fact->text(), m_op->currentData().toString(), m_value->text(), m_group->currentData().toString());
 }
 
 void RuleEditorDialog::fillForm(const QJsonObject &r)

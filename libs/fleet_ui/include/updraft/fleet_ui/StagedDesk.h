@@ -1,6 +1,7 @@
 #pragma once
 #include "updraft/fleet_ui/ConsoleCore.h"
 #include "updraft/fleet_ui/RolloutPlans.h"
+#include "updraft/fleet_ui/RolloutView.h"
 #include "updraft/fleet_ui/RowsModel.h"
 
 namespace updraft::fleet_ui {

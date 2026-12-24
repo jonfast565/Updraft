@@ -26,6 +26,7 @@
 #include "updraft/fleet_ui/ScriptDesk.h"
 #include "updraft/fleet_ui/ScriptsPage.h"
 #include "updraft/fleet_ui/SettingsPage.h"
+#include "updraft/fleet_ui/SignedScripts.h"
 #include "updraft/fleet_ui/SoftwarePage.h"
 #include "updraft/ide_ui/IdeWindow.h"
 #include "updraft/packager_ui/PackagerView.h"

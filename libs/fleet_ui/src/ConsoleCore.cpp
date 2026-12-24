@@ -5,11 +5,16 @@
 #include "updraft/fleet/CommandSigner.h"
 #include "updraft/fleet_ui/Choices.h"
 #include "updraft/fleet_ui/DialogParts.h"
+#include "updraft/fleet_ui/FleetHealth.h"
+#include "updraft/fleet_ui/JobControls.h"
+#include "updraft/fleet_ui/MachineMetrics.h"
 #include "updraft/fleet_ui/MachinesModel.h"
 #include "updraft/fleet_ui/OverviewPage.h"
 #include "updraft/fleet_ui/Publishing.h"
 #include "updraft/fleet_ui/PushDialog.h"
+#include "updraft/fleet_ui/Recent.h"
 #include "updraft/fleet_ui/RolloutPlans.h"
+#include "updraft/fleet_ui/ServerReason.h"
 #include "updraft/fleet_ui/TelemetryPanel.h"
 #include "updraft/fleet_ui/WorkControls.h"
 #include "updraft/keys/SigningKey.h"
@@ -163,7 +168,7 @@ void ConsoleCore::loadMachine(const QString &id, std::function<void(const QJsonO
     m_client->poll(QStringLiteral("/admin/machines/%1").arg(id), [detail = std::move(detail)](int status, const QJsonObject &body) {
         if (status == 200) detail(body);
     });
-    for (const QString &metric : TelemetryPanel::historyMetrics())
+    for (const QString &metric : MachineMetrics::all())
         m_client->poll(QStringLiteral("/admin/machines/%1?history=%2").arg(id, metric), [history, metric](int status, const QJsonObject &body) {
             if (status == 200) history(metric, body.value(u"points").toArray());
         });
@@ -234,7 +239,7 @@ void ConsoleCore::tellStatus() { emit statusChanged(m_client->configured() && !m
 
 int ConsoleCore::needsAttention() const
 {
-    return int(OverviewPage::attention(m_client->machines(), QDateTime::currentDateTimeUtc(), 100000).size());
+    return int(FleetHealth::attention(m_client->machines(), QDateTime::currentDateTimeUtc(), 100000).size());
 }
 
 // The first complete poll is the baseline; every later poll is compared with the one before it.
@@ -407,12 +412,12 @@ void ConsoleCore::controlJobs(fleet::JobControl::Op op, const QList<QJsonObject>
     for (const QJsonObject &j : jobs) {
         const QString command = j.value(u"command").toString(), machine = j.value(u"machine").toString();
         machines[command] << machine;
-        lines << QStringLiteral("%1 (%2) on %3").arg(JobsView::describe(j), command, MachinesModel::displayName(machineById(machine)));
+        lines << QStringLiteral("%1 (%2) on %3").arg(JobControls::describe(j), command, MachinesModel::displayName(machineById(machine)));
     }
     if (jobs.size() == 1) {
         const auto &[command, on] = *machines.begin();
         return requestControl(jobCommand(op, command, on, lastSerial()),
-                              QStringLiteral("%1 “%2” (%3) on %4.%5").arg(JobControls::opText(op), JobsView::describe(jobs.first()), command, MachinesModel::displayName(machineById(on.first())), later));
+                              QStringLiteral("%1 “%2” (%3) on %4.%5").arg(JobControls::opText(op), JobControls::describe(jobs.first()), command, MachinesModel::displayName(machineById(on.first())), later));
     }
     if (!operatorOrSay()) return;
     std::vector<fleet::Command> commands;
@@ -541,7 +546,7 @@ QString ConsoleCore::refusal(int status, const QJsonObject &answer)
     const QString message = answer.value(u"message").toString();
     // a server from before this console knows no such address
     if ((status == 404 && message == u"not found") || status == 405) return QStringLiteral("This server is too old for that.");
-    return DialogParts::reason(status, message);
+    return ServerReason::text(status, message);
 }
 
 void ConsoleCore::sendEach(const QByteArray &method, const QString &path, const QStringList &machines, const QJsonObject &body, const QString &verb, const QString &after)
@@ -573,7 +578,7 @@ void ConsoleCore::askHowToWake(const QStringList &ids)
     m_client->request("GET", QStringLiteral("/admin/wake?machines=") + ids.join(u','), {}, [this](int status, const QJsonObject &body) {
         const QString message = body.value(u"message").toString();
         if (status == 404 && message == u"not found") return showNotice(QStringLiteral("This server is too old for that."), Tone::Danger);
-        if (status != 200) return showNotice(DialogParts::reason(status, message), Tone::Danger);
+        if (status != 200) return showNotice(ServerReason::text(status, message), Tone::Danger);
         fleet::WakePlan plan;
         const auto answer = base::Json::parse(QJsonDocument(body).toJson(QJsonDocument::Compact).toStdString());
         if (!answer || !fleet::WakePlan::read(*answer, &plan)) return showNotice(QStringLiteral("The server's answer makes no sense."), Tone::Danger);

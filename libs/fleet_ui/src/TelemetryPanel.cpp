@@ -90,7 +90,7 @@ void TelemetryPanel::describe()
 
 void TelemetryPanel::setHistory(const QString &metric, const QJsonArray &points)
 {
-    Sparkline *chart = metric == QLatin1String(kCpuMetric) ? m_cpu : metric == QLatin1String(kMemoryMetric) ? m_memory : nullptr;
+    Sparkline *chart = metric == QLatin1String(MachineMetrics::kCpu) ? m_cpu : metric == QLatin1String(MachineMetrics::kMemory) ? m_memory : nullptr;
     if (!chart) return;
     chart->setSamplesFromJson(points);
     describe();

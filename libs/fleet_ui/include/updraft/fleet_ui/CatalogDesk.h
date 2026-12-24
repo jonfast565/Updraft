@@ -1,6 +1,6 @@
 #pragma once
 #include "updraft/fleet_ui/PackageForm.h"
-#include "updraft/fleet_ui/SoftwarePage.h"
+#include "updraft/fleet_ui/ProductList.h"
 #include "updraft/software_ui/SoftwareShelf.h"
 
 namespace updraft::fleet_ui {
@@ -37,8 +37,8 @@ public:
     software_ui::SoftwareShelf *shelf() { return &m_shelf; }
     PackageForm *form() { return &m_form; }
     using Item = software_ui::SoftwareShelf::Item;
-    Item item(const QString &product, const SoftwarePage::Product *on) const;   // as the catalogue knows it, and how many machines have it
-    static QString machinesText(const SoftwarePage::Product &p);                // "4 machines", "3 of 4 behind"
+    Item item(const QString &product, const ProductList::Product *on) const;   // as the catalogue knows it, and how many machines have it
+    static QString machinesText(const ProductList::Product &p);                // "4 machines", "3 of 4 behind"
 
     QString chosen() const { return m_shelf.current(); }
     QString name() const { return one().name; }
@@ -81,7 +81,7 @@ private:
     software_ui::SoftwareShelf m_shelf;
     PackageForm m_form;
     SureQuestion::Ask m_ask;
-    QList<SoftwarePage::Product> m_products;
+    QList<ProductList::Product> m_products;
 };
 
 } // namespace updraft::fleet_ui

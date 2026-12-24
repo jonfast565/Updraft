@@ -1,7 +1,7 @@
 #include "updraft/fleet_ui/AssignForm.h"
 
-#include "updraft/fleet_ui/DialogParts.h"
 #include "updraft/fleet_ui/MachinesModel.h"
+#include "updraft/fleet_ui/ServerReason.h"
 #include "updraft/qt_convert/QtText.h"
 
 #include <QJsonDocument>
@@ -139,7 +139,7 @@ void AssignForm::count()
     if (what.include.empty()) return;
     m_core->client()->request("POST", QStringLiteral("/admin/assignments/preview"), QByteArray::fromStdString(Json().set("target", what.toJson()).dump()), [self = QPointer(this), what, turn = m_turn](int status, const QJsonObject &answer) {
         if (!self || turn != self->m_turn || !(self->target() == what)) return;
-        self->m_problem = status == 200 ? QString() : DialogParts::reason(status, answer.value(u"message").toString());
+        self->m_problem = status == 200 ? QString() : ServerReason::text(status, answer.value(u"message").toString());
         self->m_known = status == 200;
         self->m_counted = what;
         self->m_reached.clear();
@@ -192,7 +192,7 @@ void AssignForm::save()
     m_core->client()->request("POST", QStringLiteral("/admin/assignments"), QByteArray::fromStdString(body.dump()), [self = QPointer(this), turn = m_turn](int status, const QJsonObject &answer) {
         if (!self || turn != self->m_turn) return;
         self->m_sending = false;
-        self->m_refused = status == 200 ? QString() : DialogParts::reason(status, answer.value(u"message").toString());
+        self->m_refused = status == 200 ? QString() : ServerReason::text(status, answer.value(u"message").toString());
         if (status == 200) { emit self->changed(); emit self->finished(answer.value(u"id").toInteger()); return; }
         self->m_known = false;                                                    // it may reach others by now
         self->m_soon.start();

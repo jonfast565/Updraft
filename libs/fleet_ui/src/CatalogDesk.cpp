@@ -28,13 +28,13 @@ CatalogDesk::CatalogDesk(ConsoleCore *core, QObject *parent) : QObject(parent), 
     });
 }
 
-QString CatalogDesk::machinesText(const SoftwarePage::Product &p)
+QString CatalogDesk::machinesText(const ProductList::Product &p)
 {
     const QString machines = p.machines == 1 ? tr("1 machine") : tr("%1 machines").arg(p.machines);
     return p.behind > 0 ? tr("%1 of %2 behind").arg(p.behind).arg(p.machines) : machines;
 }
 
-CatalogDesk::Item CatalogDesk::item(const QString &product, const SoftwarePage::Product *on) const
+CatalogDesk::Item CatalogDesk::item(const QString &product, const ProductList::Product *on) const
 {
     Item i;
     i.id = i.name = product;
@@ -61,7 +61,7 @@ CatalogDesk::Item CatalogDesk::item(const QString &product, const SoftwarePage::
 
 void CatalogDesk::refresh()
 {
-    m_products = SoftwarePage::summarize(m_core->client()->machines());
+    m_products = ProductList::of(m_core->client()->machines());
     const auto &c = m_store->catalog();
     QList<SoftwareShelf::Group> categories, collections;
     for (const auto &one : c.categories) categories << SoftwareShelf::Group{q(one.id), q(one.name), q(one.parent), {}};

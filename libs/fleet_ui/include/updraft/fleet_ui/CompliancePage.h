@@ -1,4 +1,5 @@
 #pragma once
+#include "updraft/fleet_ui/ComplianceFigures.h"
 #include "updraft/fleet_ui/Export.h"
 #include "updraft/fleet_ui/Sparkline.h"
 
@@ -23,15 +24,8 @@ public:
     void setData(const QJsonObject &compliance);
     void setRules(const QJsonArray &rules);          // which of them have a fix script
 
-    static double passRate(const QJsonObject &rule);                 // pass / (pass + fail + unknown + excepted), -1 with nothing to judge
-    static QString rateText(const QJsonObject &rule);                // "75%" or "No data"
-    // The "days" of GET /admin/compliance/history as shares that pass, in percent.
-    static QVector<Sparkline::Sample> historySamples(const QJsonArray &days);
     static Sparkline *historyLine(const QString &name);              // 0 to 100 %, by day, broken where days are missing
     void setHistory(const QString &rule, const QJsonArray &days);
-    // Rule list edits (pure, so the window and the tests share them). `why` says what was wrong when the result is null.
-    static QJsonArray withRule(const QJsonArray &rules, const QJsonObject &rule, bool replace, QString *why);
-    static QJsonArray withoutRule(const QJsonArray &rules, const QString &id);
 
     QTableWidget *rulesTable() const { return m_rules; }
     QTableWidget *failingTable() const { return m_failing; }

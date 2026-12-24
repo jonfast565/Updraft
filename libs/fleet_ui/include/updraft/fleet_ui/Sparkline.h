@@ -1,5 +1,6 @@
 #pragma once
 #include "updraft/fleet_ui/Export.h"
+#include "updraft/fleet_ui/TimeSample.h"
 
 #include <QDateTime>
 #include <QJsonArray>
@@ -15,10 +16,7 @@ namespace updraft::fleet_ui {
 class UPDRAFT_FLEET_UI_EXPORT Sparkline : public QWidget {
     Q_OBJECT
 public:
-    struct Sample {
-        QDateTime when;
-        double value = 0;
-    };
+    using Sample = TimeSample;
     // `name` is the accessible name ("CPU history"); `unit` follows each value in text ("%", " GB").
     Sparkline(const QString &name, const QString &unit, QWidget *parent = nullptr);
     void setSamples(const QVector<Sample> &samples);
