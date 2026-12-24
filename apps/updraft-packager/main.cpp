@@ -1,6 +1,7 @@
 // updraft-packager: makes packages and signed releases out of files of any kind.
 #include "PackagerWindow.h"
 
+#include "updraft/keys/KnownFleet.h"
 #include "updraft/ui_style/Icons.h"
 
 #include <QApplication>
@@ -20,6 +21,7 @@ int main(int argc, char **argv)
     p.process(app);
 
     updraft::keys::KeyRing::useSystem();
+    updraft::keys::KnownFleet::useSystem();
     QSettings settings;
     PackagerWindow window(&settings);
     window.show();

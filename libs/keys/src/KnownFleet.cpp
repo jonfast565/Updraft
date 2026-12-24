@@ -100,4 +100,11 @@ std::optional<Account> KnownFleet::holder(std::string_view publicKey) const
     return a ? std::optional(*a) : std::nullopt;
 }
 
+bool KnownFleet::switchToNewKey(KeyRing &ring, std::string *why) const
+{
+    why->clear();
+    const auto next = ring.next();
+    return next && holder(next->publicKey) && ring.activateNext(why);
+}
+
 } // namespace updraft::keys

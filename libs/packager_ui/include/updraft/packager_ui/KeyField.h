@@ -17,10 +17,9 @@ class UPDRAFT_PACKAGER_UI_EXPORT KeyField : public QWidget {
     Q_OBJECT
 public:
     // `chooser` shows and changes the path in `edit`.
-    KeyField(keys::Role role, QLineEdit *edit, QWidget *chooser, QWidget *parent = nullptr);
+    KeyField(QLineEdit *edit, QWidget *chooser, QWidget *parent = nullptr);
 
     keys::KeyRef key() const;                 // none while no file is picked
-    void setRole(keys::Role role) { m_role = role; refresh(); }
     void addInfo(QWidget *bubble) { m_row->addWidget(bubble); }
     void takeFocus();
     void remember();                          // saves the picked key if that is ticked; a dialog does this when it is accepted
@@ -39,7 +38,6 @@ private:
     void refresh();
     void switchOver();
 
-    keys::Role m_role;
     QLineEdit *m_edit;
     QWidget *m_chooser;
     QHBoxLayout *m_row;

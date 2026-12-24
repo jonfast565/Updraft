@@ -27,7 +27,7 @@ public:
     void appendChunks(const QJsonArray &chunks);      // GET .../output "chunks", in order
     void setState(bool running, bool final, bool truncated, const QString &removed = {}, const QString &sealed = {});   // removed: RemovedText::note
     QString selectedMachine() const;
-    void setKeys(const fleet::CommandKeys &keys) { m_keys = keys; }   // names for the signers a machine reports
+    void setTrust(const Trust &trust) { m_trust = trust; }   // names for the signers a machine reports
     QJsonObject selectedResult() const;               // its row of the last setResults(); empty without one
     const QJsonArray &machines() const { return m_machines; }
     void setMachineNames(const QHash<QString, QString> &names) { m_names = names; }   // machine id -> what the console calls it
@@ -56,7 +56,7 @@ private:
     QLabel *m_note;
     QPushButton *m_saveFiles, *m_openKey;
     QByteArray m_files;
-    fleet::CommandKeys m_keys;
+    Trust m_trust;
     QJsonArray m_machines;
     QHash<QString, QString> m_names;
 };

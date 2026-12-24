@@ -44,7 +44,7 @@ private:
 class UPDRAFT_FLEET_UI_EXPORT SessionWindow : public QWidget {
     Q_OBJECT
 public:
-    void setKeys(const fleet::CommandKeys &keys) { m_keys = keys; }   // the operators' keys file, when the console has one
+    void setTrust(const Trust &trust) { m_trust = trust; }   // who may sign what
     QSpinBox *minutesBox() const { return m_minutes; }
     QSpinBox *waitBox() const { return m_wait; }
     QLineEdit *operatorEdit() const { return m_operator; }
@@ -110,7 +110,7 @@ private:
     QSettings m_ownSettings;
     QSettings *m_settings;
     DeskPins m_pins;
-    fleet::CommandKeys m_keys;
+    Trust m_trust;
     Words m_words;
     QStackedWidget *m_pages;
     QSpinBox *m_minutes = nullptr, *m_wait = nullptr;

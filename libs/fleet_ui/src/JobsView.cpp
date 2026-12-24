@@ -222,17 +222,17 @@ void JobsView::updateControls()
     m_results->setEnabled(!selectedCommand().isEmpty());
 }
 
-void JobsView::setKeys(const fleet::CommandKeys &keys)
+void JobsView::setTrust(const Trust &trust)
 {
-    m_keys = keys;
+    m_trust = trust;
     updateSigners();
 }
 
-// What the machine reported after checking the signatures; the names are from this console's own keys file.
+// What the machine reported after checking the signatures; the names are from the trust file.
 void JobsView::updateSigners()
 {
     const QJsonObject job = selectedJob();
-    const QString who = SignerText::of(job, m_keys);
+    const QString who = SignerText::of(job, m_trust);
     m_signers->setVisible(!who.isEmpty());
     m_signers->setText(job.value(u"outcome").toString() == u"refused" ? QStringLiteral("Refused. The command names: %1").arg(who) : QStringLiteral("Signed by %1, as the machine reported").arg(who));
 }

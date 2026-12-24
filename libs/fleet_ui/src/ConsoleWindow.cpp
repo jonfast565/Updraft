@@ -38,7 +38,7 @@ using ui_style::Tone;
 
 ConsoleWindow::ConsoleWindow(QtFleetClient *client, QWidget *parent)
     : QMainWindow(parent), m_client(client), m_sidebar(new QListWidget), m_pages(new QStackedWidget), m_overviewHost(new QStackedWidget),
-      m_overview(new OverviewPage), m_machines(new MachinesPage), m_settings(new SettingsPage), m_software(new SoftwarePage), m_rollouts(new RolloutsPage), m_scripts(new ScriptsPage), m_keysFile(new KeysFileEdit), m_compliance(new CompliancePage), m_activity(new ActivityPage), m_packager(new packager_ui::PackagerView), m_session(new SessionController(client, this)), m_accounts(new AccountsPage(client)), m_signInAgain(new QPushButton(QStringLiteral("Sign in"))),
+      m_overview(new OverviewPage), m_machines(new MachinesPage), m_settings(new SettingsPage), m_software(new SoftwarePage), m_rollouts(new RolloutsPage), m_scripts(new ScriptsPage), m_trustPanel(new TrustPanel(client)), m_compliance(new CompliancePage), m_activity(new ActivityPage), m_packager(new packager_ui::PackagerView), m_session(new SessionController(client, this)), m_accounts(new AccountsPage(client)), m_signInAgain(new QPushButton(QStringLiteral("Sign in"))),
       m_notConnected(new EmptyState(Glyph::Computer, QStringLiteral("Connect to a fleet server"),
                                     QStringLiteral("Sign in to see your machines."), QStringLiteral("Sign in…"))),
       m_banner(new QLabel), m_pill(new QLabel), m_server(new QLabel), m_bannerFrame(new QFrame), m_pillFrame(new QFrame), m_refresh(new QToolButton)
@@ -242,36 +242,48 @@ void ConsoleWindow::connectClient()
 void ConsoleWindow::connectKeys()
 {
     m_savedKeys = new SavedKeysPanel;
-    m_settings->addSection(QStringLiteral("Signing keys"), m_savedKeys);
+    m_settings->addSection(QStringLiteral("Fleet"), m_trustPanel);
+    m_settings->addSection(QStringLiteral("Your signing keys"), m_savedKeys);
     connect(m_savedKeys, &SavedKeysPanel::changed, this, [this] { m_private->savedKeysChanged(); });
     m_publishing = new Publishing(this);
     m_publishingPanel = new PublishingPanel(m_publishing);
-    m_rotation = new RotationController(m_client, m_publishing, this);
-    m_rotationPanel = new RotationPanel(m_rotation);
-    m_settings->addSection(QStringLiteral("Changing the signing key"), m_rotationPanel);
     m_settings->addSection(QStringLiteral("Publishing"), m_publishingPanel);
-    const auto others = [this] { m_savedKeys->refresh(); m_private->savedKeysChanged(); };
-    connect(m_rotation, &RotationController::notice, this, &ConsoleWindow::showNotice);
-    connect(m_rotation, &RotationController::keysChanged, this, others);
-    connect(m_rotationPanel, &RotationPanel::restored, this, others);
-    connect(m_rotationPanel, &RotationPanel::forgetRequested, this, &ConsoleWindow::forget);
-    m_settings->addSection(QStringLiteral("Operators' keys"), m_keysFile);
+    connect(m_publishing, &Publishing::trustSeen, m_trustPanel, &TrustPanel::refresh);
     m_pendingWatcher = new PendingWatcher(m_client, m_rollouts->pending(), this);
     connect(m_pendingWatcher, &PendingWatcher::notice, this, &ConsoleWindow::showNotice);
-    connect(m_keysFile, &KeysFileEdit::changed, this, [this](const QString &file) {
-        m_pendingWatcher->setKeys(m_keysFile->keys());
-        m_private->setNeedsCosign(m_keysFile->keys().needsCosign(fleet::CommandAction::RunScript));
-        m_scripts->view()->setKeys(m_keysFile->keys());
-        m_rollouts->scriptView()->setKeys(m_keysFile->keys());
-        if (m_plans) m_plans->setKeys(m_keysFile->keys());
-        emit keysFileChosen(file);
+    connect(m_trustPanel, &TrustPanel::changed, this, &ConsoleWindow::trustChanged);
+    connect(m_trustPanel, &TrustPanel::keySwitched, this, [this] {
+        m_savedKeys->refresh();
+        m_private->savedKeysChanged();
+        showNotice(QStringLiteral("Your new key has its certificate and signs from now on."), Tone::Success);
     });
+    trustChanged();
+}
+
+void ConsoleWindow::trustChanged()
+{
+    const Trust &trust = m_trustPanel->trust();
+    m_pendingWatcher->setTrust(trust);
+    m_private->setNeedsCosign(needsTwo(fleet::CommandAction::RunScript));
+    m_scripts->view()->setTrust(trust);
+    m_rollouts->scriptView()->setTrust(trust);
+    if (m_plans) m_plans->setTrust(trust);
+}
+
+// The account that is likely to sign next: of the key used last, else of the saved one. "" when it is not known.
+std::string ConsoleWindow::account() const
+{
+    const auto last = m_lastKey.none() || m_lastKey.isSaved() ? keys::SigningKey() : keys::SigningKey::load(m_lastKey);
+    const auto saved = keys::KeyRing::shared().signer();
+    const std::string key = last.ok() ? keys::SigningKey::publicKeyOf(last.key) : saved ? saved->publicKey : std::string();
+    const auto who = key.empty() ? std::nullopt : keys::KnownFleet::shared().holder(key);
+    return who ? who->id : std::string();
 }
 
 qint64 ConsoleWindow::lastSerial() const
 {
-    const std::int64_t ceiling = m_keysFile->keys().empty() ? INT64_MAX : fleet::CommandVerifier::highestAllowedSerial(base::Time::now());
-    return std::max({PushPlanner::highestSerial(m_client->commands(), ceiling), m_pendingWatcher->highestSerial(), m_lastSent});
+    const std::string me = account();
+    return std::max({PushPlanner::highestSerial(m_client->commands(), me), m_pendingWatcher->highestSerial(me), m_lastSent});
 }
 
 // Who is signed in: the controls a role can't use, the Accounts page for admins, and signing in again when it ends.
@@ -303,7 +315,7 @@ void ConsoleWindow::connectDesks()
 {
     ScriptDesk::Console c;
     c.send = [this](const fleet::Command &command, const keys::KeyRef &key, bool encrypt, PushController::Done done) {
-        const bool cosign = m_keysFile->keys().needsCosign(command.action);
+        const bool cosign = needsTwo(command.action);
         const BuiltCommand ready = cosign ? fleet::CommandBuilder::cosigned({command, {}}) : BuiltCommand{command, {}};
         if (!ready.command) return done(false, QString::fromStdString(ready.error));
         sendCommand(*ready.command, key, std::move(done), encrypt);
@@ -325,17 +337,10 @@ void ConsoleWindow::connectDesks()
     PushAgain::Console a;
     a.confirm = [this](const BuiltCommand &built, const QString &summary) { requestControl(built, summary, {}, {}, true); };
     a.script = [this](const ScriptRunRequest &r) { m_desk->offer(r); };
-    a.needsTwo = [this](fleet::CommandAction action) { return m_keysFile->keys().needsCosign(action); };
+    a.needsTwo = [this](fleet::CommandAction action) { return needsTwo(action); };
     a.lastSerial = [this] { return lastSerial(); };
     a.notice = [this](const QString &text, Tone tone) { showNotice(text, tone); };
-    a.keys = [this] {
-        std::vector<std::string> known;
-        for (const keys::SavedKey &k : keys::KeyRing::shared().all()) known.push_back(k.publicKey);
-        for (const fleet::CommandKey &k : m_keysFile->keys().keys()) known.push_back(k.publicKey);
-        const auto last = m_lastKey.none() ? keys::SigningKey() : keys::SigningKey::load(m_lastKey);
-        if (last.ok()) known.push_back(fleet::CommandSigner::publicKeyOf(last.key));
-        return known;
-    };
+    a.trust = [this] { return m_trustPanel->trust(); };
     m_pushAgain = new PushAgain(m_client, std::move(a), this);
     const auto operators = [this](void (PushAgain::*what)(const QString &)) {
         return [this, what](const QString &command) {
@@ -409,7 +414,7 @@ void ConsoleWindow::setNotifier(notify::Notifier *notifier)
 void ConsoleWindow::setRolloutPlans(const QString &dir)
 {
     m_plans = new RolloutPlans(m_client, dir, this);
-    m_plans->setKeys(m_keysFile->keys());
+    m_plans->setTrust(m_trustPanel->trust());
     m_plans->setPublishing(m_publishing);
     m_packager->offerRollouts();
     connect(m_packager, &packager_ui::PackagerView::rolloutRequested, this, [this](const QString &product, const QString &version) {
@@ -506,7 +511,7 @@ void ConsoleWindow::openPush(fleet::CommandAction action, const QString &product
 {
     if (!m_session->gate()->may("operator")) return showNotice(m_session->gate()->why("operator"), Tone::Neutral);
     PushDialog dlg(m_client->machines(), lastSerial(), this);
-    dlg.setKeys(m_keysFile->keys());
+    dlg.setTrust(m_trustPanel->trust());
     dlg.setPrivate(m_private);
     dlg.preset(action, product, version);
     if (packages) dlg.presetPackages(*packages);
@@ -554,7 +559,7 @@ QJsonObject ConsoleWindow::machineById(const QString &id) const
 
 keys::KeyRef ConsoleWindow::askWhichKey(fleet::CommandAction action, const QString &summary, const QString &warning)
 {
-    const QString text = m_keysFile->keys().needsCosign(action) ? summary + QStringLiteral(" Needs two signatures: it waits for another person.") : summary;
+    const QString text = needsTwo(action) ? summary + QStringLiteral(" Needs two signatures: it waits for another person.") : summary;
     const QString last = QString::fromStdString(m_lastKey.path());
     const keys::KeyRef key = m_keyPrompt ? keys::KeyRef::file(m_keyPrompt(warning.isEmpty() ? text : text + QStringLiteral("\n\n") + warning, last).toStdString()) : [&] {
         SignDialog dlg(text, last, this, warning);
@@ -579,7 +584,7 @@ bool ConsoleWindow::harmless(const fleet::Command &c)
 bool ConsoleWindow::sendsAtOnce(const fleet::Command &c)
 {
     auto &ring = keys::KeyRing::shared();
-    return harmless(c) && !m_keysFile->keys().needsCosign(c.action) && ring.signer(keys::Role::Commands) && ring.signingKey(keys::Role::Commands).ok();
+    return harmless(c) && !needsTwo(c.action) && ring.signer() && ring.signingKey().ok();
 }
 
 // The picture is sealed to the key that signs, so that comes first.
@@ -595,14 +600,14 @@ void ConsoleWindow::requestPicture(const QString &machine, const QString &vm)
     const BuiltCommand trial = build(std::string(base::Crypto::kPublicKeyBytes, 'x'));
     if (!trial.command) return showNotice(QString::fromStdString(trial.error), Tone::Danger);
     const bool atOnce = sendsAtOnce(*trial.command);
-    const keys::KeyRef which = atOnce ? keys::KeyRef::saved(keys::Role::Commands) : askWhichKey(fleet::CommandAction::Collect, summary);
+    const keys::KeyRef which = atOnce ? keys::KeyRef::saved() : askWhichKey(fleet::CommandAction::Collect, summary);
     if (which.none()) return;
     const auto key = keys::SigningKey::load(which);
     const auto sealTo = key.ok() ? sealed::SealedBox::keysFor(key.key) : std::nullopt;
     if (!sealTo) return showNotice(QString::fromStdString(key.ok() ? "That key cannot be used to seal the picture." : key.error), Tone::Danger);
     const BuiltCommand built = build(sealTo->publicKey);
     if (atOnce && built.command) return sendAtOnce(*built.command, summary, {});
-    const bool cosign = m_keysFile->keys().needsCosign(fleet::CommandAction::Collect);
+    const bool cosign = needsTwo(fleet::CommandAction::Collect);
     const BuiltCommand ready = cosign && built.command ? fleet::CommandBuilder::cosigned(built) : built;
     if (ready.command) sendCommand(*ready.command, which);
     else showNotice(QString::fromStdString(ready.error), Tone::Danger);
@@ -615,7 +620,7 @@ void ConsoleWindow::requestControl(const BuiltCommand &built, const QString &sum
     if (!ask && warning.isEmpty() && sendsAtOnce(*built.command)) return sendAtOnce(*built.command, summary, std::move(done));
     const keys::KeyRef key = askWhichKey(built.command->action, summary, warning);
     if (key.none()) return;
-    const bool cosign = m_keysFile->keys().needsCosign(built.command->action);
+    const bool cosign = needsTwo(built.command->action);
     const BuiltCommand ready = cosign ? fleet::CommandBuilder::cosigned(built) : built;
     if (ready.command) sendCommand(*ready.command, key, std::move(done));
     else showNotice(QString::fromStdString(ready.error), Tone::Danger);
@@ -643,7 +648,7 @@ void ConsoleWindow::controlJobs(fleet::JobControl::Op op, const QList<QJsonObjec
     qint64 last = lastSerial();
     for (const auto &[command, on] : machines) {
         BuiltCommand built = jobCommand(op, command, on, last);
-        if (m_keysFile->keys().needsCosign(fleet::CommandAction::Job)) built = fleet::CommandBuilder::cosigned(built);
+        if (needsTwo(fleet::CommandAction::Job)) built = fleet::CommandBuilder::cosigned(built);
         if (!built.command) return showNotice(QString::fromStdString(built.error), Tone::Danger);
         last = built.command->serial;
         commands.push_back(*built.command);
@@ -668,7 +673,7 @@ void ConsoleWindow::sendAtOnce(const fleet::Command &command, const QString &sum
 {
     if (m_onTheWay.contains(summary)) return;
     m_onTheWay.insert(summary);
-    sendCommand(command, keys::KeyRef::saved(keys::Role::Commands), [this, summary, done = std::move(done)](bool ok, const QString &message) {
+    sendCommand(command, keys::KeyRef::saved(), [this, summary, done = std::move(done)](bool ok, const QString &message) {
         m_onTheWay.remove(summary);
         if (done) return done(ok, message);
         if (ok) showNotice(summary + u' ' + message, Tone::Success);   // nothing was asked, so this says what was done
@@ -685,7 +690,7 @@ template <class W> W *ConsoleWindow::openSession(QHash<QString, QPointer<W>> &wi
         const auto &who = m_session->session();
         if (who && !who->shared) w->operatorEdit()->setText(QString::fromStdString(who->displayName.empty() ? who->user : who->displayName));
     }
-    w->setKeys(m_keysFile->keys());
+    w->setTrust(m_trustPanel->trust());
     w->show();
     w->raise();
     w->activateWindow();
@@ -709,8 +714,18 @@ void ConsoleWindow::askForKey()
     if (!why.isEmpty()) showNotice(why, Tone::Danger);
 }
 
-void ConsoleWindow::sendCommand(const fleet::Command &command, const keys::KeyRef &key, PushController::Done done, bool encrypt)
+void ConsoleWindow::sendCommand(const fleet::Command &given, const keys::KeyRef &key, PushController::Done done, bool encrypt)
 {
+    const auto signer = keys::SigningKey::load(key);
+    std::string why;
+    const auto stamped = signer.ok() ? PushController::stamp(m_client, given, keys::SigningKey::publicKeyOf(signer.key), &why) : std::nullopt;
+    if (!stamped) {
+        const QString text = QString::fromStdString(signer.ok() ? why : signer.error);
+        showNotice(text, Tone::Danger);
+        if (done) done(false, text);
+        return;
+    }
+    const fleet::Command command = *stamped;
     m_lastSent = std::max<qint64>(m_lastSent, command.serial);
     const bool script = command.action == fleet::CommandAction::RunScript;
     const BuiltCommand out = encrypt ? m_private->seal(command, key) : BuiltCommand{command, {}};

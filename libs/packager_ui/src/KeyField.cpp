@@ -10,8 +10,8 @@ namespace updraft::packager_ui {
 using keys::KeyRef;
 using keys::KeyRing;
 
-KeyField::KeyField(keys::Role role, QLineEdit *edit, QWidget *chooser, QWidget *parent)
-    : QWidget(parent), m_role(role), m_edit(edit), m_chooser(chooser), m_row(new QHBoxLayout), m_saved(new QLabel(QStringLiteral("Key saved on this computer"))), m_note(new QLabel),
+KeyField::KeyField(QLineEdit *edit, QWidget *chooser, QWidget *parent)
+    : QWidget(parent), m_edit(edit), m_chooser(chooser), m_row(new QHBoxLayout), m_saved(new QLabel(QStringLiteral("Key saved on this computer"))), m_note(new QLabel),
       m_other(new QPushButton), m_remember(new QCheckBox(QStringLiteral("Remember on this computer")))
 {
     m_saved->setProperty("muted", true);
@@ -34,7 +34,7 @@ KeyField::KeyField(keys::Role role, QLineEdit *edit, QWidget *chooser, QWidget *
     refresh();
 }
 
-KeyRef KeyField::key() const { return m_useSaved ? KeyRef::saved(m_role) : KeyRef::file(m_edit->text().trimmed().toStdString()); }
+KeyRef KeyField::key() const { return m_useSaved ? KeyRef::saved() : KeyRef::file(m_edit->text().trimmed().toStdString()); }
 
 // Between the saved key and a file. Going back to the saved one asks the system for it once more.
 void KeyField::switchOver()
@@ -54,8 +54,8 @@ void KeyField::takeFocus()
 
 void KeyField::refresh()
 {
-    const bool there = KeyRing::shared().signer(m_role).has_value();
-    const std::string problem = there ? KeyRing::shared().problem(m_role) : std::string();
+    const bool there = KeyRing::shared().signer().has_value();
+    const std::string problem = there ? KeyRing::shared().problem() : std::string();
     m_useSaved = there && !m_wantsFile && problem.empty();
     m_saved->setVisible(m_useSaved);
     m_chooser->setVisible(!m_useSaved);
@@ -79,11 +79,11 @@ void KeyField::showEvent(QShowEvent *e)
 void KeyField::remember()
 {
     KeyRing &ring = KeyRing::shared();
-    if (m_useSaved || !m_remember->isChecked() || !ring.lasting() || ring.signer(m_role)) return;
+    if (m_useSaved || !m_remember->isChecked() || !ring.lasting() || ring.signer()) return;
     const auto key = keys::SigningKey::load(this->key());
     if (this->key().none() || !key.ok()) return;   // whoever signs with it says so
     std::string why;
-    if (!ring.add(key.key, m_role, &why)) QMessageBox::warning(window(), QStringLiteral("Signing key"), QString::fromStdString(why));
+    if (!ring.add(key.key, &why)) QMessageBox::warning(window(), QStringLiteral("Signing key"), QString::fromStdString(why));
 }
 
 } // namespace updraft::packager_ui

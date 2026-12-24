@@ -26,6 +26,7 @@ const std::vector<Endpoint> &EndpointTable::all()
         {"DELETE", "/admin/session/all/*", Access::OwnAccountFull},
         // the fleet, read: nothing here holds a script's text or output
         {"GET", "/admin/fleet", Access::Viewer},
+        {"GET", "/admin/trust", Access::Viewer},
         {"GET", "/admin/machines", Access::Viewer},
         {"GET", "/admin/machines/*", Access::Viewer},
         {"GET", "/admin/machines/*/installs", Access::Viewer},

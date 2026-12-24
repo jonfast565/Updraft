@@ -12,7 +12,7 @@ namespace updraft::packager_ui {
 OutputForm::OutputForm(QWidget *parent)
     : QWidget(parent), m_form(new QFormLayout(this)), m_release(new QCheckBox(QStringLiteral("Signed release"))), m_where(new QComboBox), m_repo(new QLineEdit), m_token(new QLineEdit), m_folder(new PathEdit(PathEdit::For::Folder, QStringLiteral("Folder"))),
       m_updates(new PathEdit(PathEdit::For::Folder, QStringLiteral("Update folder"))), m_key(new PathEdit(PathEdit::For::File, QStringLiteral("Signing key"))),
-      m_keyField(new KeyField(keys::Role::Releases, m_key->edit(), m_key)), m_notes(new QPlainTextEdit), m_releaseLine(new QWidget), m_api(publish::Destination::kGitHubApi)
+      m_keyField(new KeyField(m_key->edit(), m_key)), m_notes(new QPlainTextEdit), m_releaseLine(new QWidget), m_api(publish::Destination::kGitHubApi)
 {
     m_form->setContentsMargins(0, 0, 0, 0);
     m_form->setFieldGrowthPolicy(QFormLayout::ExpandingFieldsGrow);

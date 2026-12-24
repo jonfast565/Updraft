@@ -1,5 +1,6 @@
 #pragma once
 #include "updraft/fleet/CommandBuilder.h"
+#include "updraft/fleet/CommandSigner.h"
 #include "updraft/qt_convert/QtJson.h"
 #include "updraft/qt_convert/QtTime.h"
 #include "updraft/fleet_ui/Export.h"
@@ -62,7 +63,7 @@ public:
         return fleet::CommandBuilder::buildFetch(f, t, QtTime::toStd(now), lastSerial, validForMinutes);
     }
     static std::optional<std::vector<fleet::ScriptCheck>> parseChecks(const QString &text, QString *why);
-    static qint64 highestSerial(const QJsonArray &commands, qint64 ceiling = INT64_MAX) { return fleet::CommandBuilder::highestSerial(QtJson::fromQt(commands), ceiling); }
+    static qint64 highestSerial(const QJsonArray &commands, const std::string &account) { return fleet::CommandBuilder::highestSerial(QtJson::fromQt(commands), account, fleet::CommandVerifier::highestAllowedSerial(base::Time::now())); }
     static QString summary(const PushPlan &p);                    // "38 machines will receive it · 2 offline · 4 skipped"
 };
 

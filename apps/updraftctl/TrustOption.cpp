@@ -24,17 +24,6 @@ std::string env(const char *name)
     return v ? v : "";
 }
 
-// A new key signs from the moment the trust file lists its certificate.
-void switchToNewKey(const Trust &trust)
-{
-    keys::KeyRing &ring = keys::KeyRing::shared();
-    const auto next = ring.next();
-    std::string why;
-    if (!next || !trust.file()->holder(KeyFingerprint::of(next->publicKey))) return;
-    if (ring.activateNext(&why)) std::cerr << "note: your new key has its certificate and signs from now on\n";
-    else std::cerr << "warning: " << why << "\n";
-}
-
 } // namespace
 
 void TrustOption::add(CommandLine *p)
@@ -99,7 +88,10 @@ std::optional<Trust> TrustOption::find(const CommandLine &p, const Fetch &fetch,
     if (bad) std::cerr << "warning: the published trust file is refused, the one known here is used: " << refused << "\n";
     Trust trust = fleet.trust();
     if (!trust.file()) { *why = "there is no trust file (" + (missing.empty() ? std::string("give --trust FILE") : missing) + ")"; return std::nullopt; }
-    if (rootAt.empty()) switchToNewKey(trust);
+    if (!rootAt.empty()) return trust;
+    std::string trouble;
+    if (fleet.switchToNewKey(keys::KeyRing::shared(), &trouble)) std::cerr << "note: your new key has its certificate and signs from now on\n";
+    else if (!trouble.empty()) std::cerr << "warning: " << trouble << "\n";
     return trust;
 }
 

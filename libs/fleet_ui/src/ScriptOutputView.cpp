@@ -105,7 +105,7 @@ void ScriptOutputView::setResults(const QJsonArray &machines)
         set(Exit, final && m.value(u"exit_code").isDouble() ? QString::number(m.value(u"exit_code").toInt()) + (m.value(u"timed_out").toBool() ? QStringLiteral(" (timed out)") : QString()) : QString());
         set(Checks, checksText(m));
         set(Output, RemovedText::size(m));
-        set(SignedBy, SignerText::of(m, m_keys));
+        set(SignedBy, SignerText::of(m, m_trust));
         if (id == keep) m_results->selectRow(row);
     }
     emit resultsChanged();

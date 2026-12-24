@@ -291,6 +291,11 @@ bool FleetServer::handleAdmin(const ResponderPtr &s, const Request &r)
 {
     static const std::string machinePrefix = "/admin/machines/";
     if (r.path == "/admin/commands") return handleCommands(s, r);
+    if (r.path == "/admin/trust" && r.method == "GET") {   // for the consoles, which check it against the root they were given
+        const Json trust = m_updates.trustAfter(r.query.value("seen"));
+        s->sendJson(200, trust.isNull() ? Json(Json::Object{}) : Json().set("trust", trust));
+        return true;
+    }
     if (r.path == "/admin/pending" || r.path.rfind("/admin/pending/", 0) == 0) return handlePending(s, r);
     if (r.path == "/admin/jobs") return handleJobs(s, r);
     if (r.path == "/admin/rollout") return handleRollout(s, r);

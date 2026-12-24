@@ -1,6 +1,7 @@
 #include "updraft/fleet_ui/SavedKeysPanel.h"
 #include "updraft/base/Time.h"
 #include "updraft/fleet/Signers.h"
+#include "updraft/keys/KnownFleet.h"
 #include "updraft/keys/SigningKey.h"
 #include "updraft/ui_style/InfoBubble.h"
 #include "updraft/ui_style/Theme.h"
@@ -13,13 +14,12 @@
 namespace updraft::fleet_ui {
 
 using keys::KeyRing;
-using keys::Role;
 using keys::SavedKey;
 using keys::SigningKey;
 using keys::State;
 
 namespace {
-enum Col { For, Fingerprint, Status, Age, ColCount };
+enum Col { Holder, Fingerprint, Status, Age, ColCount };
 constexpr int kPublicKey = Qt::UserRole;
 
 QString age(const std::string &added)
@@ -32,7 +32,7 @@ QString age(const std::string &added)
 }
 
 SavedKeysPanel::SavedKeysPanel(QWidget *parent)
-    : QWidget(parent), m_table(new QTableWidget(0, ColCount)), m_role(new QComboBox), m_add(new QPushButton(QStringLiteral("Save a key…"))), m_remove(new QPushButton(QStringLiteral("Remove…"))), m_note(new QLabel)
+    : QWidget(parent), m_table(new QTableWidget(0, ColCount)), m_add(new QPushButton(QStringLiteral("Save a key…"))), m_remove(new QPushButton(QStringLiteral("Remove…"))), m_note(new QLabel)
 {
     chooseFile = [this] { return QFileDialog::getOpenFileName(this, QStringLiteral("Signing key file")); };
     confirm = [this](const QString &title, const QString &question, const QString &yes) {
@@ -43,7 +43,7 @@ SavedKeysPanel::SavedKeysPanel(QWidget *parent)
         return box.clickedButton() == agree;
     };
     m_table->setAccessibleName(QStringLiteral("Signing keys saved on this computer"));
-    m_table->setHorizontalHeaderLabels({"Signs", "Fingerprint", "Status", "Age"});
+    m_table->setHorizontalHeaderLabels({"Account", "Fingerprint", "Status", "Age"});
     m_table->setSelectionBehavior(QAbstractItemView::SelectRows);
     m_table->setSelectionMode(QAbstractItemView::SingleSelection);
     m_table->setEditTriggers(QAbstractItemView::NoEditTriggers);
@@ -53,20 +53,16 @@ SavedKeysPanel::SavedKeysPanel(QWidget *parent)
     m_table->setMaximumHeight(170);
     m_table->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
     m_table->horizontalHeader()->setSectionResizeMode(Fingerprint, QHeaderView::Stretch);
-    m_role->setAccessibleName(QStringLiteral("What the new key signs"));
-    m_role->addItem(QStringLiteral("Commands and releases"), int(Role::Commands));
-    m_role->addItem(QStringLiteral("Releases only"), int(Role::Releases));
     m_note->setWordWrap(true);
     m_note->setTextFormat(Qt::PlainText);
     m_note->setObjectName(QStringLiteral("callout"));
     m_note->setMargin(8);
     m_note->setAccessibleName(QStringLiteral("About the saved keys"));
     auto *row = new QHBoxLayout;
-    row->addWidget(m_role);
     row->addWidget(m_add);
     row->addWidget(m_remove);
     row->addWidget(new ui_style::InfoBubble(QStringLiteral("the saved keys"), QStringLiteral("Kept in %1. Anything running in your account can sign with them while you are logged in. "
-        "The file you choose is not changed: keep it somewhere safe and offline. A retired key signs nothing, but still opens what was encrypted for it.").arg(QString::fromStdString(KeyRing::shared().where()))));
+        "The file you choose is not changed. A retired key signs nothing, but still opens what was encrypted for it.").arg(QString::fromStdString(KeyRing::shared().where()))));
     row->addStretch(1);
     auto *l = new QVBoxLayout(this);
     l->setContentsMargins(0, 0, 0, 0);
@@ -101,21 +97,21 @@ void SavedKeysPanel::refresh()
     for (int r = 0; r < int(saved.size()); ++r) {
         const SavedKey &k = saved[std::size_t(r)];
         const std::string fingerprint = fleet::KeyFingerprint::of(k.publicKey);
-        const QString texts[] = {k.role == Role::Commands ? QStringLiteral("Commands") : QStringLiteral("Releases"), QString::fromStdString(fleet::KeyFingerprint::shortForm(fingerprint)),
+        const auto who = keys::KnownFleet::shared().holder(k.publicKey);
+        const QString texts[] = {who ? QString::fromStdString(who->name()) : QStringLiteral("None yet"), QString::fromStdString(fleet::KeyFingerprint::shortForm(fingerprint)),
                                  k.state == State::Active ? QStringLiteral("In use") : k.state == State::Next ? QStringLiteral("Next") : QStringLiteral("Retired"), age(k.added)};
         for (int c = 0; c < ColCount; ++c) m_table->setItem(r, c, new QTableWidgetItem(texts[c]));
         m_table->item(r, Fingerprint)->setToolTip(QString::fromStdString(fingerprint));
-        m_table->item(r, For)->setData(kPublicKey, QByteArray::fromStdString(k.publicKey));
+        m_table->item(r, Holder)->setData(kPublicKey, QByteArray::fromStdString(k.publicKey));
     }
     m_table->clearSelection();
     m_remove->setEnabled(false);
     m_table->setVisible(!saved.empty());
     m_add->setEnabled(lasting && problem.empty() && !KeyRing::shared().next());   // not in the middle of a change of keys
-    m_role->setEnabled(m_add->isEnabled());
     say(!problem.empty() ? QString::fromStdString(problem) : lasting ? QString() : QStringLiteral("This computer has no secret store, so no key can be saved."));
 }
 
-// Machines trust the key they were set up with, so taking another by mistake would stop every command.
+// Without a certificate for it nothing that a new key signs counts, so taking another by mistake would stop every command.
 void SavedKeysPanel::add()
 {
     KeyRing &ring = KeyRing::shared();
@@ -125,20 +121,20 @@ void SavedKeysPanel::add()
     if (!key.ok()) return say(QString::fromStdString(key.error));
     const std::string pub = SigningKey::publicKeyOf(key.key);
     for (const SavedKey &k : ring.all())
-        if (k.role == role() && k.state == State::Active && k.publicKey != pub
-            && !confirm(QStringLiteral("Replace the key?"), QStringLiteral("Machines that do not trust the new key will refuse what it signs."), QStringLiteral("Replace"))) return;
+        if (k.state == State::Active && k.publicKey != pub
+            && !confirm(QStringLiteral("Replace the key?"), QStringLiteral("Machines refuse what the new key signs until it has a certificate."), QStringLiteral("Replace"))) return;
     std::string why;
-    if (!ring.add(key.key, role(), &why)) return say(QString::fromStdString(why));
+    if (!ring.add(key.key, &why)) return say(QString::fromStdString(why));
     refresh();
     emit changed();
 }
 
 void SavedKeysPanel::remove()
 {
-    const auto *item = m_table->item(m_table->currentRow(), For);
+    const auto *item = m_table->item(m_table->currentRow(), Holder);
     if (!item) return;
     const std::string pub = item->data(kPublicKey).toByteArray().toStdString();
-    if (!confirm(QStringLiteral("Remove the key?"), QStringLiteral("This can't be undone. Without another copy, nobody can update your machines or open what was encrypted for this key."), QStringLiteral("Remove"))) return;
+    if (!confirm(QStringLiteral("Remove the key?"), QStringLiteral("This can't be undone. Without another copy, nobody can open what was encrypted for this key."), QStringLiteral("Remove"))) return;
     std::string why;
     if (!KeyRing::shared().remove(pub, &why)) return say(QString::fromStdString(why));
     refresh();

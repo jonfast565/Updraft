@@ -5,14 +5,16 @@
 #include "updraft/keys/SigningKey.h"
 
 #include <functional>
+#include <optional>
 
 namespace updraft::fleet_ui {
 
-// Signs a command with the publisher's key (read from a file only for the moment of signing) and hands the envelope to
-// the fleet server's relay. The server never sees the key and cannot forge a command.
+// Signs a command with this person's own key and hands the envelope to the fleet server. The server never sees the key.
 class UPDRAFT_FLEET_UI_EXPORT PushController {
 public:
     using Done = std::function<void(bool ok, const QString &message)>;
+    // The command as this key's account sends it: under its name, and numbered after its own last one. Nothing with *why when machines would refuse it.
+    static std::optional<fleet::Command> stamp(QtFleetClient *client, fleet::Command c, const std::string &publicKey, std::string *why);
     static void send(QtFleetClient *client, const fleet::Command &command, const keys::KeyRef &which, Done done);
 
 private:

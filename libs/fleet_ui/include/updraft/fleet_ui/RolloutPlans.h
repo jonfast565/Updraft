@@ -25,7 +25,7 @@ public:
     RolloutPlansPanel *panel() const { return m_panel; }   // the caller puts it into a page
     void setPublishing(Publishing *publishing);   // signed policies go there; without one a person copies them
     void askCreateFor(const QString &product, const QString &version);   // a new rollout of what was just released
-    void setKeys(const fleet::CommandKeys &keys) { m_keys = keys; }   // the operators' keys file
+    void setTrust(const Trust &trust) { m_trust = trust; }   // who may sign what
     const publish::PlanStore &store() const { return m_store; }
     const RolloutView *view(const QString &id) const;
 
@@ -54,10 +54,9 @@ private:
     bool publishes(const rollout::Plan &p) const { return m_publishing && m_publishing->on() && p.version; }
     void look(const rollout::Plan &plan, const Decision &d);
     // Puts the plan's signed policy where machines look; `signedText` is what was done before that.
-    void publish(const QString &id, const publish::PolicyFile &policy, const std::string &publicKey, const QString &signedText);
+    void publish(const QString &id, const publish::PolicyFile &policy, const QString &signedText);
     void publishAgain(const QString &id);
     QString overtaken(const QString &id, const publish::PolicyFile &ours, const publish::PolicyFile &theirs);   // what to tell the person
-    std::string signerOf(const publish::PolicyFile &policy) const;
     void recallNow(const QString &id, const keys::KeyRef &which);
     void askEdit(const QString &id);
     void askDelete(const QString &id);
@@ -69,7 +68,7 @@ private:
     void judge(const QString &id, std::int64_t revision, int status, const QJsonObject &body);
     void announce(const rollout::Plan &p, const rollout::Verdict &v);
     void lookAgain(const rollout::Plan &p, Seen then);     // machines and reports, fetched now rather than from the last poll
-    void signSeen(rollout::Plan plan, const Decision &d, const rollout::Observation &o, const rollout::Inventory &inv, qint64 lastSerial);
+    void signSeen(rollout::Plan plan, const Decision &d, const rollout::Observation &o, const rollout::Inventory &inv, const base::Json &commands);
     void sendNext(rollout::Plan plan, std::vector<std::string> envelopes, std::size_t at, std::vector<std::string> lost, QString problem);
     void finish(const QString &id, const QString &text, ui_style::Tone tone);
     rollout::Inventory inventory() const;
@@ -83,9 +82,8 @@ private:
     struct Known { rollout::Phase phase; std::size_t rings; };   // rings: how many were signed
     QHash<QString, Known> m_known;    // plans judged in this session, as they were then
     QSet<QString> m_signing;          // not polled while their commands are on the way
-    fleet::CommandKeys m_keys;
+    Trust m_trust;
     Publishing *m_publishing = nullptr;
-    std::string m_publicKey;          // of the key that signed last: what is published is checked with it
 };
 
 } // namespace updraft::fleet_ui

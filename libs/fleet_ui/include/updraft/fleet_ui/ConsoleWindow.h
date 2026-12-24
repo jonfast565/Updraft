@@ -1,7 +1,7 @@
 #pragma once
 #include "updraft/fleet/WakePlan.h"
 #include "updraft/fleet_ui/Publishing.h"
-#include "updraft/fleet_ui/RotationPanel.h"
+#include "updraft/fleet_ui/TrustPanel.h"
 #include "updraft/fleet_ui/SavedKeysPanel.h"
 #include "updraft/fleet_ui/AccountsPage.h"
 #include "updraft/fleet_ui/QtFleetClient.h"
@@ -101,13 +101,10 @@ public:
     using KeyPrompt = std::function<QString(const QString &summary, const QString &lastKeyFile)>;
     void setKeyPrompt(KeyPrompt prompt) { m_keyPrompt = std::move(prompt); }
     // The operators' keys file (Settings): puts names to signatures and knows which actions need two.
-    void setKeysFile(const QString &file) { m_keysFile->setFile(file); }
-    KeysFileEdit *keysFile() const { return m_keysFile; }
+    TrustPanel *trustPanel() const { return m_trustPanel; }
     Publishing *publishing() const { return m_publishing; }
     PublishingPanel *publishingPanel() const { return m_publishingPanel; }
     SavedKeysPanel *savedKeys() const { return m_savedKeys; }
-    RotationController *rotation() const { return m_rotation; }
-    RotationPanel *rotationPanel() const { return m_rotationPanel; }
     PendingWatcher *pendingWatcher() const { return m_pendingWatcher; }
     DesktopWindow *openDesktop(const QString &machine, const QString &name);   // one window a machine
     TerminalWindow *openTerminal(const QString &machine, const QString &name);
@@ -123,7 +120,6 @@ public:
 signals:
     void notificationRaised(const updraft::notify::Notification &n);
     void statusChanged(bool configured, bool connected, int needsAttention);
-    void keysFileChosen(const QString &file);   // the app stores it
     void serverChosen(const QUrl &url);   // the user connected: the app remembers the address (never a token)
 
 protected:
@@ -159,6 +155,9 @@ private:
     void sendInTurn(std::vector<fleet::Command> commands, const keys::KeyRef &key);   // each after the one before, so that serials arrive in order
     void loadRules();
     void connectKeys();
+    void trustChanged();
+    bool needsTwo(fleet::CommandAction action) const { return fleet::Rights::needsTwo(m_trustPanel->trust(), action); }
+    std::string account() const;
     qint64 lastSerial() const;   // the highest in use, sent or waiting
     void editRule(const QString &id);   // empty id = a new rule
     QWidget *placeholder(ui_style::Glyph glyph, const QString &title, const QString &text);
@@ -174,10 +173,8 @@ private:
     ScriptsPage *m_scripts;
     RolloutPlans *m_plans = nullptr;
     SignedScripts m_signedScripts;   // the run-script texts this console signed (it can vouch for those)
-    KeysFileEdit *m_keysFile;
+    TrustPanel *m_trustPanel;
     SavedKeysPanel *m_savedKeys = nullptr;
-    RotationController *m_rotation = nullptr;
-    RotationPanel *m_rotationPanel = nullptr;
     Publishing *m_publishing = nullptr;
     PublishingPanel *m_publishingPanel = nullptr;
     PendingWatcher *m_pendingWatcher = nullptr;

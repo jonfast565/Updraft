@@ -29,6 +29,7 @@ int main(int argc, char **argv)
 
     QSettings settings;
     keys::KeyRing::useSystem();
+    keys::KnownFleet::useSystem();
     fleet_ui::Recent::setSettings(&settings);
     QUrl url = QUrl(p.isSet("server") ? p.value("server") : settings.value("server").toString());
     const auto store = secret_store::SecretStore::system();
@@ -43,11 +44,8 @@ int main(int argc, char **argv)
 
     window.packager()->setSettings(&settings);
     window.publishing()->setSettings(&settings);
-    window.rotation()->setRecord(QString::fromStdString(rotation::RotationRecord::systemFile()));
     window.restoreView(settings);
     QObject::connect(&app, &QApplication::aboutToQuit, &window, [&] { window.saveView(settings); });
-    window.setKeysFile(settings.value("command_keys_file").toString());
-    QObject::connect(&window, &fleet_ui::ConsoleWindow::keysFileChosen, [&settings](const QString &file) { settings.setValue("command_keys_file", file); });
 
     // Tray, and notifications through it. Without a tray (some Linux desktops) the window just behaves normally.
     const bool tray = fleet_ui::FleetTray::available();

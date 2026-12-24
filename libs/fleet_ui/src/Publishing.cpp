@@ -1,4 +1,5 @@
 #include "updraft/fleet_ui/Publishing.h"
+#include "updraft/keys/KnownFleet.h"
 #include "updraft/base/AppPaths.h"
 #include "updraft/keys/KeyRing.h"
 #include "updraft/ui_style/InfoBubble.h"
@@ -77,9 +78,21 @@ void Publishing::next()
     m_job->start([work = m_waiting.takeFirst(), to = m_to, token = token()] { return work(PolicyPublisher(to, token), token); });
 }
 
+// Taken over only if this fleet's root signed it, so nothing need be said about any other.
+void Publishing::lookAtTrust()
+{
+    run([this](const PolicyPublisher &p, const std::string &) {
+        const auto there = p.trustFile();
+        std::string why;
+        const bool newer = there && !there->json.empty() && keys::KnownFleet::shared().take(there->json, there->signature, &why) == Trust::Taken::Changed;
+        return std::function<void()>([this, newer] { if (newer) emit trustSeen(); });
+    });
+}
+
 void Publishing::prepare(const QString &file, Then then)
 {
     const bool copy = QFileInfo(file) == QFileInfo(workingCopy()) && m_to.kind == Kind::GitHub;
+    lookAtTrust();
     run([file = file.toStdString(), copy](const PolicyPublisher &p) -> std::string {
         bool changed = false;
         if (copy) if (const std::string why = p.bringUpToDate(file, &changed); !why.empty()) return why;
@@ -92,13 +105,14 @@ void Publishing::prepare(const QString &file, Then then)
 
 void Publishing::bringUpToDate(Then then)
 {
+    lookAtTrust();
     run([file = workingCopy().toStdString()](const PolicyPublisher &p) { bool changed = false; return p.bringUpToDate(file, &changed); }, std::move(then));
 }
 
-void Publishing::publish(const PolicyFile &policy, const std::string &publicKey, std::function<void(const Outcome &)> then)
+void Publishing::publish(const PolicyFile &policy, const Trust &trust, std::function<void(const Outcome &)> then)
 {
-    run([policy, publicKey, then = std::move(then)](const PolicyPublisher &p, const std::string &) {
-        return std::function<void()>([then, out = p.publish(policy, publicKey)] { then(out); });
+    run([policy, trust, then = std::move(then)](const PolicyPublisher &p, const std::string &) {
+        return std::function<void()>([then, out = p.publish(policy, trust)] { then(out); });
     });
 }
 

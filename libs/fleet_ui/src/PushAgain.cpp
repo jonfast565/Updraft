@@ -53,7 +53,7 @@ void PushAgain::fetch(const QString &command, std::function<PushTarget(const fle
         if (body.value(u"envelope").toObject().isEmpty()) return m_console.notice(QStringLiteral("The server no longer has that command."), Tone::Neutral);
         std::string why;
         const QByteArray envelope = QJsonDocument(body.value(u"envelope").toObject()).toJson(QJsonDocument::Compact);
-        const auto sent = fleet::SentCommand::read(envelope.toStdString(), command.toStdString(), m_console.keys(), &why);
+        const auto sent = fleet::SentCommand::read(envelope.toStdString(), command.toStdString(), m_console.trust(), base::Time::now(), &why);
         if (!sent) return m_console.notice(QStringLiteral("Not sent again. %1").arg(QString::fromStdString(why)), Tone::Danger);
         offer(*sent, target(*sent));
     });

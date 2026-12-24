@@ -1,4 +1,5 @@
 #include "updraft/fleet_ui/SessionWindow.h"
+#include "updraft/keys/KnownFleet.h"
 #include "updraft/fleet_ui/Choices.h"
 
 #include "updraft/ui_style/InfoBubble.h"
@@ -219,18 +220,18 @@ void SessionWindow::fail(const QString &text)
 
 std::int64_t SessionWindow::lastSerial() const
 {
-    const std::int64_t ceiling = m_keys.empty() ? INT64_MAX : fleet::CommandVerifier::highestAllowedSerial(base::Time::now());
-    return fleet::CommandBuilder::highestSerial(QtJson::fromQt(m_client->commands()), ceiling);
+    const auto key = keys::SigningKey::load(m_keyField->key());
+    const auto me = key.ok() ? keys::KnownFleet::shared().holder(keys::SigningKey::publicKeyOf(key.key)) : std::nullopt;
+    return PushPlanner::highestSerial(m_client->commands(), me ? me->id : std::string());
 }
 
-// Why the machines would refuse this command from this key, going by the operators' keys file.
+// Why the machines would refuse this command from this key, going by the trust file.
 QString SessionWindow::keyProblem(fleet::CommandAction action) const
 {
-    if (m_keys.empty()) return {};
-    if (m_keys.needsCosign(action)) return tr("This needs two signatures. Push it with updraftctl fleet push --cosign, and let someone else approve it.");
     const auto key = keys::SigningKey::load(m_keyField->key());
     if (!key.ok()) return QString::fromStdString(key.error);
-    return QString::fromStdString(m_keys.signingProblem(action, fleet::KeyFingerprint::of(fleet::CommandSigner::publicKeyOf(key.key)), false));
+    if (!m_trust.file()) return {};   // sending says what is missing
+    return QString::fromStdString(fleet::Rights::signingProblem(m_trust, action, fleet::KeyFingerprint::of(keys::SigningKey::publicKeyOf(key.key)), false));
 }
 
 void SessionWindow::begin()

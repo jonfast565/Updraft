@@ -18,8 +18,8 @@ public:
     struct Console {
         std::function<void(const BuiltCommand &built, const QString &summary)> confirm;
         std::function<void(const ScriptRunRequest &r)> script;   // scripts have a confirmation of their own
-        std::function<std::vector<std::string>()> keys;          // raw public keys whose signatures count here
-        std::function<bool(fleet::CommandAction)> needsTwo;      // the keys file asks for a second signature on these
+        std::function<Trust()> trust;                            // whose signatures count here
+        std::function<bool(fleet::CommandAction)> needsTwo;      // the trust file asks for a second signature on these
         std::function<qint64()> lastSerial;
         std::function<void(const QString &text, ui_style::Tone tone)> notice;
     };

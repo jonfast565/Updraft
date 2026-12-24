@@ -91,7 +91,7 @@ void ScriptDesk::openFix(const QString &rule, const fleet::RuleFix &fix, const Q
     open(machines);
 }
 
-qint64 ScriptDesk::nextFloor() const { return qMax(m_serial, m_console.lastSerial ? m_console.lastSerial() : PushPlanner::highestSerial(m_client->commands())); }
+qint64 ScriptDesk::nextFloor() const { return qMax(m_serial, m_console.lastSerial ? m_console.lastSerial() : 0); }
 
 // The request is a copy taken now: what is confirmed is what is signed, whatever is typed meanwhile.
 void ScriptDesk::run(bool again)

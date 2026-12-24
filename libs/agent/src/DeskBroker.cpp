@@ -162,8 +162,7 @@ Json DeskBroker::offerJson() const
     const Offer &o = *m_offer;
     Json groups = Json::Array{};
     for (const std::string &g : m_opt.hostGroups) groups.push(g);
-    Json j = o.trust;
-    return j.set("id", o.command.id).set("stage", o.stage == Stage::Offered ? "offered" : "running").set("command", o.envelope)
+    return Json().set("trust", o.trust).set("id", o.command.id).set("stage", o.stage == Stage::Offered ? "offered" : "running").set("command", o.envelope)
         .set("machine", m_opt.machineId).set("host_groups", std::move(groups))
         .set("ask", m_opt.config.ask).set("minutes", o.minutes).set("fps", m_opt.config.maxFps).set("macros", m_opt.config.macros);
 }

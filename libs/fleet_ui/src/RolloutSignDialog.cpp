@@ -32,7 +32,7 @@ RolloutSignDialog::RolloutSignDialog(const Text &text, QWidget *parent)
     bl->addWidget(warning);
     m_callout->setVisible(!text.warning.isEmpty());
 
-    m_keyField = FileField::signingKey(m_key, QStringLiteral("Signing key file"), text.role);
+    m_keyField = FileField::signingKey(m_key, QStringLiteral("Signing key file"));
     m_keyField->addInfo(new ui_style::InfoBubble(QStringLiteral("the signing key"), QStringLiteral("It never leaves this computer. One signature covers one ring.")));
     m_reason->setPlaceholderText(QStringLiteral("Why it is safe to go on (kept in the plan)"));
     m_reason->setAccessibleName(QStringLiteral("Reason for the override"));

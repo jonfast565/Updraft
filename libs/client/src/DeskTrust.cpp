@@ -19,16 +19,12 @@ std::optional<DeskOffer> DeskOffer::read(const Json &sent, bool system, base::Ti
     ctx.machineId = o.machineId = sent["machine"].asString();
     ctx.now = now;
     for (const Json &g : sent["host_groups"].array()) ctx.hostGroups.push_back(g.asString());
-    fleet::CommandKeys keys;
-    if (sent.contains("operators")) {
-        const auto list = fleet::CommandKeys::read(sent["operators"], why);
-        if (!list || list->empty()) return refuse("the list of operators' keys is not valid");   // never falls back to the one key
-        keys = *list;
-    }
-    const std::string envelope = sent["command"].asString();
-    const auto v = keys.empty() ? fleet::CommandVerifier::verify(envelope, sent["public_key"].asString(), ctx) : fleet::CommandVerifier::verify(envelope, keys, ctx);
+    // The accounts of those who signed, as the agent found them in the trust file it checked against its root.
+    auto accounts = TrustFile::parse(sent["trust"].dump(), why);
+    if (!accounts) return refuse("the agent did not say who may ask");
+    const auto v = fleet::CommandVerifier::verify(sent["command"].asString(), Trust::given(std::move(*accounts)), ctx);
     if (!v.command) return refuse(v.error);
-    if (v.signedBy.listed && system) o.signer = v.signedBy.describe();   // else any program could have made the list
+    if (system) o.signer = v.signedBy.describe();   // else any program could have made the list
     o.command = *v.command;
     if (o.command.action != CommandAction::Desktop && o.command.action != CommandAction::Macro) return refuse("not a desktop command");
     if (o.command.id != sent["id"].asString()) return refuse("the command is not the one offered");

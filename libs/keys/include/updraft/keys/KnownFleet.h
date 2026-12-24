@@ -1,6 +1,7 @@
 #pragma once
 #include "updraft/certs/Certificate.h"
 #include "updraft/keys/Export.h"
+#include "updraft/keys/KeyRing.h"
 #include "updraft/model/Trust.h"
 
 #include <memory>
@@ -29,6 +30,9 @@ public:
     Trust trust() const;                     // without a root it trusts nothing
     // Takes a trust file from wherever it was found, if this root signed it. An older one than the one known changes nothing.
     Trust::Taken take(std::string_view json, std::string_view sig, std::string *why);
+    // The key that waits on this computer signs from the moment the trust file lists its certificate. False with "" in *why: none waits, or it
+    // is not listed yet.
+    bool switchToNewKey(KeyRing &ring, std::string *why) const;
     std::optional<Account> holder(std::string_view publicKey) const;   // whose key that is, 32 raw bytes
 
 private:

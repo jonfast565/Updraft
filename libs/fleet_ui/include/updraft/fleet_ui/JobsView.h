@@ -61,7 +61,7 @@ public:
     explicit JobsView(QWidget *parent = nullptr);
     void setJobs(const QJsonArray &jobs);                         // GET /admin/jobs "jobs"
     void setMachineNames(const QHash<QString, QString> &names);   // machine id -> what the console calls it
-    void setKeys(const fleet::CommandKeys &keys);                 // names for the signers the machines report
+    void setTrust(const Trust &trust);                 // names for the signers the machines report
     // GET /admin/commands/<id>/script, with what this console signed (if it did) to compare it against.
     void showScript(const QJsonObject &answer, const std::optional<SignedScripts::Entry> &signedHere);
     void clearDetail();
@@ -121,7 +121,7 @@ private:
     ScriptPane *m_script;
     OutputPane *m_output;
     void updateSigners();
-    fleet::CommandKeys m_keys;
+    Trust m_trust;
     QLabel *m_signers;
     QLabel *m_title, *m_sourceLabel, *m_meta, *m_note, *m_controlNote;
     QPushButton *m_stop, *m_pause, *m_resume, *m_edit, *m_results, *m_openKey;

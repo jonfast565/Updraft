@@ -9,6 +9,7 @@
 #include "updraft/base/Text.h"
 #include "updraft/fleet/CommandBuilder.h"
 #include "updraft/fleet/CommandSigner.h"
+#include "updraft/keys/KnownFleet.h"
 #include "updraft/keys/SigningKey.h"
 #include "updraft/qt_convert/QtJson.h"
 
@@ -198,13 +199,12 @@ void RolloutPlans::look(const Plan &plan, const Decision &d)
         m_client->request("GET", QStringLiteral("/admin/commands"), {}, [self, plan, d, o, inv](int status, const QJsonObject &body) {
             if (!self) return;
             if (status != 200) return self->finish(q(plan.id), QStringLiteral("The fleet server didn't answer, so nothing was signed."), Tone::Danger);
-            self->signSeen(plan, d, o, inv, fleet::CommandBuilder::highestSerial(QtJson::fromQt(body)["commands"],
-                                                                                         self->m_keys.empty() ? INT64_MAX : fleet::CommandVerifier::highestAllowedSerial(base::Time::now())));
+            self->signSeen(plan, d, o, inv, QtJson::fromQt(body)["commands"]);
         });
     });
 }
 
-void RolloutPlans::signSeen(Plan plan, const Decision &d, const Observation &o, const rollout::Inventory &inv, qint64 lastSerial)
+void RolloutPlans::signSeen(Plan plan, const Decision &d, const Observation &o, const rollout::Inventory &inv, const base::Json &commands)
 {
     const QString id = q(plan.id);
     std::string why;
@@ -217,13 +217,15 @@ void RolloutPlans::signSeen(Plan plan, const Decision &d, const Observation &o, 
     if (plan.version && !(policy = PolicyFile::read(plan.version->policyFile, &why))) return finish(id, QStringLiteral("Nothing was signed: %1.").arg(q(why)), Tone::Danger);
     const auto key = keys::SigningKey::load(d.key);
     if (!key.ok()) return finish(id, q(key.error), Tone::Danger);
-    publish::RingResult r = RingSigner::sign(plan, o, inv, policy, {key.key, d.reason.toStdString(), lastSerial, base::Time::now(), m_keys});
+    const auto me = keys::KnownFleet::shared().holder(keys::SigningKey::publicKeyOf(key.key));
+    const std::int64_t lastSerial = fleet::CommandBuilder::highestSerial(commands, me ? me->id : std::string(), fleet::CommandVerifier::highestAllowedSerial(base::Time::now()));
+    publish::RingResult r = RingSigner::sign(plan, o, inv, policy, {key.key, d.reason.toStdString(), lastSerial, base::Time::now(), m_trust});
     if (!r.ok()) return finish(id, QStringLiteral("Nothing was signed. %1").arg(q(r.error)), Tone::Danger);
     if (r.policy && !r.policy->write(plan.version->policyFile, &why)) return finish(id, QStringLiteral("Couldn't write the policy file: %1.").arg(q(why)), Tone::Danger);
     if (!m_store.save(&r.plan, &why)) return finish(id, QStringLiteral("The ring was signed, but the plan could not be saved: %1.").arg(q(why)), Tone::Danger);
     const QString ring = q(r.plan.ringName(int(r.plan.signedRings.size()) - 1));
     if (r.policy && publishes(plan))
-        return publish(id, *r.policy, keys::SigningKey::publicKeyOf(key.key), QStringLiteral("%1 is signed (serial %2)").arg(ring).arg(r.plan.signedRings.back().policySerial));
+        return publish(id, *r.policy, QStringLiteral("%1 is signed (serial %2)").arg(ring).arg(r.plan.signedRings.back().policySerial));
     if (r.policy)
         return finish(id, QStringLiteral("%1 is signed into %2 (serial %3). Publish that file and its .sig so your machines see it.").arg(ring, q(plan.version->policyFile)).arg(r.plan.signedRings.back().policySerial), Tone::Success);
     sendNext(std::move(r.plan), std::move(r.envelopes), 0, {}, {});
@@ -262,11 +264,10 @@ void RolloutPlans::finish(const QString &id, const QString &text, Tone tone)
     m_client->refresh();   // the sent commands are in the page's other list too
 }
 
-void RolloutPlans::publish(const QString &id, const PolicyFile &policy, const std::string &publicKey, const QString &signedText)
+void RolloutPlans::publish(const QString &id, const PolicyFile &policy, const QString &signedText)
 {
-    m_publicKey = base::Crypto::toBase64(publicKey);
     m_signing.insert(id);
-    m_publishing->publish(policy, m_publicKey, [this, self = QPointer(this), id, policy, signedText, to = m_publishing->name()](const Publishing::Outcome &out) {
+    m_publishing->publish(policy, m_trust, [this, self = QPointer(this), id, policy, signedText, to = m_publishing->name()](const Publishing::Outcome &out) {
         if (!self) return;
         const QString done = signedText.isEmpty() ? QStringLiteral("The policy is published") : signedText + QStringLiteral(" and published");
         if (out.why.empty()) return finish(id, QStringLiteral("%1 to %2.").arg(done, to), Tone::Success);
@@ -279,8 +280,8 @@ void RolloutPlans::publish(const QString &id, const PolicyFile &policy, const st
 // is taken back, so that it can be signed again.
 QString RolloutPlans::overtaken(const QString &id, const PolicyFile &ours, const PolicyFile &theirs)
 {
-    if (!SignedDocument::verify(theirs.json, theirs.signature, m_publicKey).empty())
-        return QStringLiteral("Not published: another policy is there, and it is not signed with your key.");
+    if (!m_trust.vouched(DocumentKind::Policy, Right::kPolicy, theirs.json, theirs.signature, base::Time::now()).empty())
+        return QStringLiteral("Not published: another policy is there, and nobody of your fleet signed it.");
     std::string why;
     auto plan = m_store.load(id.toStdString(), &why);
     if (!plan || !plan->version || !theirs.write(plan->version->policyFile, &why)) return QStringLiteral("Not published: somebody else published first, and your copy could not be brought up to date: %1.").arg(q(why));
@@ -290,15 +291,6 @@ QString RolloutPlans::overtaken(const QString &id, const PolicyFile &ours, const
     return QStringLiteral("Not published: somebody else changed the policy first. This ring is open again: look, then sign it once more.");
 }
 
-// The key that signed the file: the one used last, or one saved here. "" when it is neither.
-std::string RolloutPlans::signerOf(const PolicyFile &policy) const
-{
-    std::vector<std::string> known{m_publicKey};
-    for (const keys::SavedKey &k : keys::KeyRing::shared().all()) known.push_back(base::Crypto::toBase64(k.publicKey));
-    for (const std::string &k : known) if (!k.empty() && SignedDocument::verify(policy.json, policy.signature, k).empty()) return base::Crypto::fromBase64(k, base::Crypto::kPublicKeyBytes).value_or(std::string());
-    return {};
-}
-
 void RolloutPlans::publishAgain(const QString &id)
 {
     const RolloutView *v = view(id);
@@ -306,9 +298,8 @@ void RolloutPlans::publishAgain(const QString &id)
     std::string why;
     const auto policy = PolicyFile::read(v->plan.version->policyFile, &why);
     if (!policy) { emit notice(QStringLiteral("Not published: %1.").arg(q(why)), Tone::Danger); return; }
-    const std::string key = signerOf(*policy);
-    if (key.empty()) { emit notice(QStringLiteral("Not published: the policy is signed with a key that isn't saved here. Save it in Settings first."), Tone::Warning); return; }
-    publish(id, *policy, key, {});
+    if (why = m_trust.vouched(DocumentKind::Policy, Right::kPolicy, policy->json, policy->signature, base::Time::now()); !why.empty()) { emit notice(QStringLiteral("Not published: %1.").arg(q(why)), Tone::Warning); return; }
+    publish(id, *policy, {});
 }
 
 void RolloutPlans::setPublishing(Publishing *publishing)
@@ -344,11 +335,11 @@ void RolloutPlans::recallNow(const QString &id, const keys::KeyRef &which)
     const auto key = keys::SigningKey::load(which);
     if (!key.ok()) { emit notice(q(key.error), Tone::Danger); return; }
     const auto policy = PolicyFile::read(change.policyFile, &why);
-    const auto recalled = policy ? RingSigner::recall(*policy, plan, key.key, &why, &warnings) : std::nullopt;
+    const auto recalled = policy ? RingSigner::recall(*policy, plan, key.key, m_trust, &why, &warnings) : std::nullopt;
     if (!recalled || !recalled->write(change.policyFile, &why)) { emit notice(QStringLiteral("Nothing was recalled: %1").arg(q(why)), Tone::Danger); return; }
     plan.note(now, "Recalled " + change.product + " " + change.version + " in the policy.");
     m_store.save(&plan);
-    if (publishes(plan)) return publish(id, *recalled, keys::SigningKey::publicKeyOf(key.key), QStringLiteral("The recall of %1 %2 is signed").arg(q(change.product), q(change.version)));
+    if (publishes(plan)) return publish(id, *recalled, QStringLiteral("The recall of %1 %2 is signed").arg(q(change.product), q(change.version)));
     emit notice(QStringLiteral("%1 %2 is recalled in %3. Publish that file and its .sig; machines on it then go back at their next check. (%4)").arg(q(change.product), q(change.version), q(change.policyFile), q(base::Text::join(warnings, "; "))), Tone::Success);
     refresh();
 }
@@ -443,7 +434,7 @@ void RolloutPlans::askSign(const QString &id)
     QString warning;
     if (over) warning = QStringLiteral("%1 You are going on although this plan says not to. The failures so far are accepted; any new one halts the rollout again.").arg(q(verdict.reason));
     for (const std::string &w : proposal.warnings) warning += (warning.isEmpty() ? QString() : QStringLiteral("\n")) + q(w);
-    RolloutSignDialog dlg({q(v->plan.ringName(verdict.next)), q(proposal.summary), warning, over ? QStringLiteral("Override and sign") : QStringLiteral("Sign this ring"), over, v->plan.version ? keys::Role::Releases : keys::Role::Commands}, window());
+    RolloutSignDialog dlg({q(v->plan.ringName(verdict.next)), q(proposal.summary), warning, over ? QStringLiteral("Override and sign") : QStringLiteral("Sign this ring"), over}, window());
     if (dlg.exec() == QDialog::Accepted) signRing(id, {dlg.key(), dlg.reason(), verdict.phaseName(), verdict.failures()});
 }
 
@@ -454,7 +445,7 @@ void RolloutPlans::askRecall(const QString &id)
     const rollout::VersionChange c = *v->plan.version;
     RolloutSignDialog dlg({QStringLiteral("Recall version"),
                     QStringLiteral("Recalls %1 %2 in %3. %4 machines on it go back to the version before, and this rollout can't go on.").arg(q(c.product), q(c.version), q(c.policyFile), publishes(v->plan) ? QStringLiteral("It is published at once:") : QStringLiteral("Once you publish the file,")),
-                    {}, QStringLiteral("Sign the recall"), false, keys::Role::Releases}, window());
+                    {}, QStringLiteral("Sign the recall"), false}, window());
     if (dlg.exec() == QDialog::Accepted) recall(id, dlg.key());
 }
 

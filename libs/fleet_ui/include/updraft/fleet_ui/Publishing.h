@@ -39,17 +39,19 @@ public:
     // that is a reason to look again.
     void prepare(const QString &file, Then then);
     void bringUpToDate(Then then);                          // the working copy
-    void publish(const publish::PolicyFile &policy, const std::string &publicKey, std::function<void(const Outcome &)> then);
+    void publish(const publish::PolicyFile &policy, const Trust &trust, std::function<void(const Outcome &)> then);
     // Other work on what is published, in turn with the rest. `work` gets the GitHub token; what it returns runs here.
     void alone(std::function<std::function<void()>(const std::string &token)> work);
 
 signals:
+    void trustSeen();   // the trust file published beside the policy was looked at, and may be newer than the one known
     void changed();
 
 private:
     using Work = std::function<std::function<void()>(const publish::PolicyPublisher &, const std::string &token)>;   // on the other thread; what it returns, here
     void run(Work work);
     void run(std::function<std::string(const publish::PolicyPublisher &)> work, Then then);
+    void lookAtTrust();
     void next();
     std::string token() const;
 

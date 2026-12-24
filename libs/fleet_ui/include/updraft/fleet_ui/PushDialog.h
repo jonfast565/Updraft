@@ -34,7 +34,7 @@ public:
     void presetMachines(const QStringList &ids);   // chosen machines, ticked: who gets it is not asked again
     int nextId() const override;
     void presetTarget(const PushTarget &t);        // whoever an earlier push was for
-    void setKeys(const fleet::CommandKeys &keys);   // the operators' keys file: which actions need two signatures
+    void setTrust(const Trust &trust);   // which actions need two signatures
     void setPrivate(PrivateScripts *scripts) { m_encrypt->setPrivate(scripts); }
     EncryptChoice *encrypt() const { return m_encrypt; }
     bool encrypted() const { return action() == fleet::CommandAction::RunScript && m_encrypt->on(); }
@@ -133,7 +133,7 @@ private:
     QCheckBox *m_cosign;
     QLabel *m_cosignNote;
     EncryptChoice *m_encrypt = new EncryptChoice;
-    fleet::CommandKeys m_keys;
+    Trust m_trust;
     QWizardPage *m_whoPage = nullptr;
     QWidget *m_scriptBox = nullptr;
     QLineEdit *m_scriptFile = nullptr, *m_scriptArgs = nullptr;

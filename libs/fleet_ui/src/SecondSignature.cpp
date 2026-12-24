@@ -26,12 +26,12 @@ using ui_style::Tone;
 
 // ---- words ----------------------------------------------------------------------------------------------------------
 
-QString SignerText::of(const QJsonObject &result, const fleet::CommandKeys &keys)
+QString SignerText::of(const QJsonObject &result, const Trust &trust)
 {
-    fleet::SignedBy by{true, {}};
+    fleet::SignedBy by;
     for (const QJsonValue &v : result.value(u"signers").toArray()) {
         const std::string fp = v.toString().toStdString();
-        if (fleet::KeyFingerprint::valid(fp)) by.signers.push_back(keys.signer(fp));
+        if (fleet::KeyFingerprint::valid(fp)) by.signers.push_back(fleet::Signer::of(trust, fp));
     }
     return by.signers.empty() ? QString() : QString::fromStdString(by.describe());
 }
@@ -39,8 +39,9 @@ QString SignerText::of(const QJsonObject &result, const fleet::CommandKeys &keys
 QString SignerText::refusal(const QString &code)
 {
     static const QHash<QString, QString> words{
-        {"unknown-key", "signed by a key the machine does not list"}, {"bad-signature", "a signature is not genuine"},
-        {"key-not-allowed", "that key may not sign this action"}, {"cosign-missing", "second signature missing"}, {"serial-ahead", "serial too far ahead"},
+        {"unknown-key", "signed by a key the machine does not trust"}, {"bad-signature", "a signature is not genuine"},
+        {"not-allowed", "that account may not sign this"}, {"cosign-missing", "second signature missing"}, {"serial-ahead", "serial too far ahead"},
+        {"certificate-ended", "the signer's certificate has ended"}, {"clock-wrong", "the machine's clock is wrong"}, {"no-trust-file", "the machine has no trust file yet"},
         {"clear-text", "takes only encrypted scripts"}, {"sealed-off", "encrypted scripts are off there"}, {"sealed-key", "the machine can't open it"}};
     return words.value(code, code);
 }
@@ -59,49 +60,6 @@ QString SignerText::describe(const fleet::Command &c)
     return RolloutsPage::describe({{"action", QString::fromStdString(fleet::CommandCodec::actionName(c.action))}, {"product", QString::fromStdString(c.product)},
                                    {"version", QString::fromStdString(c.version)}, {"file", QString::fromStdString(c.fetch.name)},
                                    {"hosts", hosts.join(QStringLiteral(", "))}, {"subject", names.join(QStringLiteral(", "))}});
-}
-
-QString SignerText::note(const fleet::CommandKeys &keys)
-{
-    if (keys.empty()) return QStringLiteral("No keys file: the console cannot say who signed a command, and cannot approve one as the second person.");
-    QStringList people, both;
-    for (const fleet::CommandKey &k : keys.keys()) people << QString::fromStdString(k.signerName());
-    for (const CommandAction a : keys.cosigned()) both << QString::fromStdString(fleet::CommandCodec::actionName(a));
-    const QString text = QStringLiteral("%1 key(s): %2.").arg(people.size()).arg(people.join(QStringLiteral(", ")));
-    return both.isEmpty() ? text : text + QStringLiteral(" Two signatures needed for: %1.").arg(both.join(QStringLiteral(", ")));
-}
-
-// ---- the keys file --------------------------------------------------------------------------------------------------
-
-KeysFileEdit::KeysFileEdit(QWidget *parent) : QWidget(parent), m_file(new QLineEdit), m_status(new QLabel)
-{
-    m_status->setWordWrap(true);
-    m_status->setTextFormat(Qt::PlainText);
-    m_status->setAccessibleName(QStringLiteral("What the keys file holds"));
-    auto *row = FileField::row(m_file, QStringLiteral("operator-keys"), QStringLiteral("Operators' keys file"), QStringLiteral("Keys (*.json)"));
-    row->addWidget(new ui_style::InfoBubble(QStringLiteral("the operators' keys file"), QStringLiteral("A JSON file with command_keys and require_cosign, as in the agents' config.")));
-    auto *l = new QVBoxLayout(this);
-    l->setContentsMargins(0, 0, 0, 0);
-    l->addLayout(row);
-    l->addWidget(m_status);
-    connect(m_file, &QLineEdit::editingFinished, this, &KeysFileEdit::load);
-    m_status->setText(SignerText::note(m_keys));
-}
-
-void KeysFileEdit::setFile(const QString &file)
-{
-    m_file->setText(file);
-    load();
-}
-
-void KeysFileEdit::load()
-{
-    const QString file = m_file->text().trimmed();
-    std::string why;
-    auto keys = file.isEmpty() ? fleet::CommandKeys{} : fleet::CommandKeys::load(file.toStdString(), &why);
-    m_keys = keys.value_or(fleet::CommandKeys{});
-    m_status->setText(keys ? SignerText::note(m_keys) : QStringLiteral("Not used: %1.").arg(QString::fromStdString(why)));
-    emit changed(file);
 }
 
 // ---- the list -------------------------------------------------------------------------------------------------------
@@ -172,7 +130,7 @@ void PendingPanel::setWaiting(const std::vector<CommandReview> &waiting, int unr
     colourRows();
     m_title->setText(QStringLiteral("Waiting for a second signature (%1)").arg(waiting.size() + std::size_t(unreadable)));
     QStringList notes{QStringLiteral("No machine gets these until another person has signed them.")};
-    if (!haveKeys) notes << QStringLiteral("Choose the operators' keys file in Settings to check who signed first.");
+    if (!haveKeys) notes << QStringLiteral("Choose the root certificate in Settings to check who signed first.");
     if (unreadable > 0) notes << QStringLiteral("%1 more cannot be read by this version.").arg(unreadable);
     m_note->setText(notes.join(QLatin1Char(' ')));
     setVisible(!waiting.empty() || unreadable > 0);
@@ -319,17 +277,17 @@ PendingWatcher::PendingWatcher(QtFleetClient *client, PendingPanel *panel, QObje
     };
 }
 
-void PendingWatcher::setKeys(const fleet::CommandKeys &keys)
+void PendingWatcher::setTrust(const Trust &trust)
 {
-    m_keys = keys;
+    m_trust = trust;
     show();
 }
 
 void PendingWatcher::refresh()
 {
     m_client->poll(QStringLiteral("/admin/pending"), [this](int status, const QJsonObject &body) {
-        if (status != 200 && status != 404) return;   // 404: a server from before second signatures, where nothing waits
-        m_answer = status == 200 ? QtJson::fromQt(body) : base::Json();
+        if (status != 200) return;
+        m_answer = QtJson::fromQt(body);
         show();
     });
 }
@@ -337,14 +295,14 @@ void PendingWatcher::refresh()
 void PendingWatcher::show()
 {
     int unreadable = 0;
-    m_waiting = CommandReview::openAll(m_answer, m_keys, &unreadable);
-    m_panel->setWaiting(m_waiting, unreadable, !m_keys.empty());
+    m_waiting = CommandReview::openAll(m_answer, m_trust, base::Time::now(), &unreadable);
+    m_panel->setWaiting(m_waiting, unreadable, m_trust.file().has_value());
 }
 
-qint64 PendingWatcher::highestSerial() const
+qint64 PendingWatcher::highestSerial(const std::string &account) const
 {
     qint64 best = 0;
-    for (const CommandReview &r : m_waiting) best = std::max<qint64>(best, r.command().serial);
+    for (const CommandReview &r : m_waiting) if (r.command().account == account) best = std::max<qint64>(best, r.command().serial);
     return best;
 }
 

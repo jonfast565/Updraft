@@ -138,7 +138,7 @@ void AuditLog::requestRefused(Refusal group, const std::string &path, const std:
 std::string AuditLog::routeOf(const std::string &path)
 {
     static const std::vector<std::string> routes = {"/v1/report", "/metrics", "/admin/fleet", "/admin/machines", "/admin/rules", "/admin/compliance",
-                                                    "/admin/jobs", "/admin/commands", "/admin/audit", "/admin/rollout", "/admin/pending", "/admin/desk", "/admin/session", "/admin/accounts", "/admin/settings", "/admin/sign-in", "/admin/tags", "/admin/wake", "/admin/exceptions"};
+                                                    "/admin/jobs", "/admin/commands", "/admin/audit", "/admin/rollout", "/admin/pending", "/admin/trust", "/admin/desk", "/admin/session", "/admin/accounts", "/admin/settings", "/admin/sign-in", "/admin/tags", "/admin/wake", "/admin/exceptions"};
     for (const std::string &r : routes)
         if (path == r || path.rfind(r + "/", 0) == 0) return r;
     return path.rfind("/admin/", 0) == 0 ? "/admin/..." : "other";

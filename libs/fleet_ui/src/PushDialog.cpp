@@ -181,7 +181,7 @@ PushDialog::PushDialog(const QJsonArray &machines, qint64 lastSerial, QWidget *p
     rl->addWidget(m_problem);
     rl->addStretch(1);
     rev->validate = [this] { return finish() && finishCosign(); };
-    connect(m_action, &QComboBox::currentIndexChanged, this, [this] { m_cosign->setChecked(m_keys.needsCosign(action())); refreshCosign(); });
+    connect(m_action, &QComboBox::currentIndexChanged, this, [this] { m_cosign->setChecked(fleet::Rights::needsTwo(m_trust, action())); refreshCosign(); });
     connect(m_cosign, &QCheckBox::toggled, this, &PushDialog::refreshCosign);
     refreshCosign();
     addPage(rev);
@@ -727,20 +727,20 @@ QString PushDialog::takenBy(CommandAction a)
     return w.isEmpty() ? w : w + QStringLiteral("\n\n");
 }
 
-void PushDialog::setKeys(const fleet::CommandKeys &keys)
+void PushDialog::setTrust(const Trust &trust)
 {
-    m_keys = keys;
-    m_cosign->setChecked(m_keys.needsCosign(action()));
+    m_trust = trust;
+    m_cosign->setChecked(fleet::Rights::needsTwo(m_trust, action()));
     refreshCosign();
 }
 
 void PushDialog::refreshCosign()
 {
     m_encrypt->setCosigned(m_cosign->isChecked());
-    const bool needed = m_keys.needsCosign(action());
-    m_cosignNote->setText(needed && !m_cosign->isChecked() ? QStringLiteral("Needs two signatures: machines with your list of keys will refuse it.")
+    const bool needed = fleet::Rights::needsTwo(m_trust, action());
+    m_cosignNote->setText(needed && !m_cosign->isChecked() ? QStringLiteral("Needs two signatures: machines will refuse it.")
                           : needed ? QStringLiteral("Needs two signatures: it waits for another person.")
-                          : m_cosign->isChecked() ? QStringLiteral("Waits for another person. Only machines with a list of operators' keys take it.")
+                          : m_cosign->isChecked() ? QStringLiteral("Waits for another person.")
                                                   : QString());
     m_cosignNote->setVisible(!m_cosignNote->text().isEmpty());
     setButtonText(QWizard::FinishButton, m_cosign->isChecked() ? QStringLiteral("Sign first") : QStringLiteral("Sign and send"));
@@ -749,10 +749,7 @@ void PushDialog::refreshCosign()
 bool PushDialog::finishCosign()
 {
     if (!m_cosign->isChecked()) return true;
-    const auto key = keys::SigningKey::load(this->key());
-    const std::string why = m_keys.empty() ? std::string()
-                                           : m_keys.signingProblem(m_command->action, fleet::KeyFingerprint::of(fleet::CommandSigner::publicKeyOf(key.key)), true);
-    const auto built = why.empty() ? fleet::CommandBuilder::cosigned({m_command, {}}) : BuiltCommand{std::nullopt, why};
+    const auto built = fleet::CommandBuilder::cosigned({m_command, {}});
     m_command = built.command;
     m_problem->setText(QString::fromStdString(built.error));
     return m_command.has_value();
@@ -768,6 +765,10 @@ bool PushDialog::finish()
     if (encrypted() && m_encrypt->blocked()) { m_problem->setText(QStringLiteral("It can't be encrypted for these machines.")); return false; }
     const auto key = keys::SigningKey::load(this->key());
     if (!key.ok()) { m_problem->setText(QString::fromStdString(key.error)); return false; }
+    if (m_trust.file()) {   // without one, sending says what is missing
+        const std::string no = fleet::Rights::signingProblem(m_trust, action(), fleet::KeyFingerprint::of(keys::SigningKey::publicKeyOf(key.key)), m_cosign->isChecked());
+        if (!no.empty()) { m_problem->setText(QString::fromStdString(no)); return false; }
+    }
     QString why;
     std::optional<fleet::Script> s;
     if (action() == CommandAction::RunScript && !(s = script(&why))) { m_problem->setText(why); return false; }

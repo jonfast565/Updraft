@@ -16,7 +16,7 @@ namespace updraft::fleet_ui {
 class UPDRAFT_FLEET_UI_EXPORT RolloutSignDialog : public QDialog {
     Q_OBJECT
 public:
-    struct Text { QString title, summary, warning, button; bool needReason = false; keys::Role role = keys::Role::Commands; };
+    struct Text { QString title, summary, warning, button; bool needReason = false; };
     explicit RolloutSignDialog(const Text &text, QWidget *parent = nullptr);
     keys::KeyRef key() const { return m_keyField->key(); }
     packager_ui::KeyField *keyField() const { return m_keyField; }

@@ -18,34 +18,13 @@
 
 namespace updraft::fleet_ui {
 
-// Words about signatures for the console's tables: names come from this operator's own keys file, never from the server.
+// Words about signatures for the console's tables: names come from the trust file, never from the server.
 class UPDRAFT_FLEET_UI_EXPORT SignerText {
 public:
-    // Who signed a command, from a machine's result ("signers"); "" when it does not say (one publisher key).
-    static QString of(const QJsonObject &result, const fleet::CommandKeys &keys);
+    // Who signed a command, from a machine's result ("signers"); "" when it does not say.
+    static QString of(const QJsonObject &result, const Trust &trust);
     static QString refusal(const QString &code);              // "unknown key", or the code itself when it is not about keys
     static QString describe(const fleet::Command &c);         // "Install acme-app 2.1.0", "Run a script"
-    static QString note(const fleet::CommandKeys &keys);      // the keys file in a sentence
-};
-
-// Settings: the file with the operators' public keys (command_keys and require_cosign, as in the agents' config).
-class UPDRAFT_FLEET_UI_EXPORT KeysFileEdit : public QWidget {
-    Q_OBJECT
-public:
-    explicit KeysFileEdit(QWidget *parent = nullptr);
-    void setFile(const QString &file);
-    const fleet::CommandKeys &keys() const { return m_keys; }   // empty without a (good) file
-    QLineEdit *edit() const { return m_file; }
-    QLabel *status() const { return m_status; }
-
-signals:
-    void changed(const QString &file);
-
-private:
-    void load();
-    QLineEdit *m_file;
-    QLabel *m_status;
-    fleet::CommandKeys m_keys;
 };
 
 // The commands waiting for a second person, each read from the bytes its first signer signed. Hidden while there are none.
@@ -121,11 +100,11 @@ public:
     using Prompt = std::function<Outcome(const fleet::CommandReview &review, const std::vector<std::string> &older, const QString &keyFile)>;
 
     PendingWatcher(QtFleetClient *client, PendingPanel *panel, QObject *parent = nullptr);
-    void setKeys(const fleet::CommandKeys &keys);
-    const fleet::CommandKeys &keys() const { return m_keys; }
+    void setTrust(const Trust &trust);
+    const Trust &trust() const { return m_trust; }
     void setPrompt(Prompt prompt) { m_prompt = std::move(prompt); }   // tests answer in place of the dialog
     void refresh();
-    qint64 highestSerial() const;   // among those waiting: their serials are taken
+    qint64 highestSerial(const std::string &account) const;   // among its commands that wait: their serials are taken
 
 signals:
     void notice(const QString &text, updraft::ui_style::Tone tone);
@@ -137,8 +116,8 @@ private:
 
     QtFleetClient *m_client;
     PendingPanel *m_panel;
-    fleet::CommandKeys m_keys;
-    base::Json m_answer;   // the server's last answer, read again when the keys change
+    Trust m_trust;
+    base::Json m_answer;   // the server's last answer, read again when the trust file changes
     std::vector<fleet::CommandReview> m_waiting;
     Prompt m_prompt;
     QString m_keyFile;
