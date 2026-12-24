@@ -4,7 +4,9 @@
 #include <QFontMetricsF>
 #include <QPainter>
 #include <QQuickTextDocument>
+#include <QSet>
 #include <QTextBlock>
+#include <QTextLayout>
 
 #include <algorithm>
 
@@ -19,7 +21,8 @@ void ScriptDocument::setArea(QQuickItem *area)
     if (!m_doc) return;
     m_highlighter = new ScriptHighlighter(m_doc);
     m_highlighter->setDark(m_dark);
-    m_highlighter->setInterpreter(m_interpreter);
+    if (m_language) m_highlighter->setLanguage(m_language);
+    else m_highlighter->setInterpreter(m_interpreter);
     connect(m_doc, &QTextDocument::blockCountChanged, this, &ScriptDocument::linesChanged);
     connect(m_doc, &QTextDocument::contentsChanged, this, &ScriptDocument::follow);
     connect(area, SIGNAL(cursorPositionChanged()), this, SLOT(follow()));
@@ -35,6 +38,14 @@ void ScriptDocument::setInterpreter(const QString &i)
     dismiss();
     follow();
     emit interpreterChanged();
+}
+
+void ScriptDocument::setLanguage(std::shared_ptr<const CodeLanguage> language)
+{
+    m_language = std::move(language);
+    if (m_highlighter) m_highlighter->setLanguage(m_language);
+    dismiss();
+    follow();
 }
 
 void ScriptDocument::setDark(bool d)
@@ -79,8 +90,9 @@ void ScriptDocument::follow()
     m_brackets = ScriptEditing::bracketsAt(*m_doc, m_area->property("cursorPosition").toInt());
     if (!m_words.isEmpty()) {
         const auto found = completions();
-        offer(found.length ? found.words : QStringList());
+        offer(found.length || (m_suggests && startsWord()) ? found.words : QStringList(), m_pickFirst);
     }
+    suggest();
     emit moved();
 }
 
@@ -88,10 +100,12 @@ void ScriptDocument::follow()
 
 bool ScriptDocument::choosing(int key)
 {
+    const bool enter = key == Qt::Key_Return || key == Qt::Key_Enter;
+    if (m_choice < 0 && enter) { dismiss(); return false; }
     switch (key) {
     case Qt::Key_Down: setChoice(m_choice + 1); return true;
     case Qt::Key_Up: setChoice(m_choice - 1); return true;
-    case Qt::Key_Return: case Qt::Key_Enter: case Qt::Key_Tab: take(m_words.value(m_choice)); return true;
+    case Qt::Key_Return: case Qt::Key_Enter: case Qt::Key_Tab: take(m_words.value(std::max(0, m_choice))); return true;
     case Qt::Key_Escape: dismiss(); return true;
     default: return false;
     }
@@ -102,6 +116,7 @@ bool ScriptDocument::key(int key, int modifiers)
     const auto m = Qt::KeyboardModifiers(modifiers) & ~Qt::KeypadModifier;
     const bool command = m & (Qt::ControlModifier | Qt::MetaModifier | Qt::AltModifier);
     if (!m_doc) return false;
+    m_typedAt = !command && key > Qt::Key_Space && key < Qt::Key_Escape ? m_area->property("selectionStart").toInt() : -1;
     if (!m_words.isEmpty() && !command && choosing(key)) return true;
     if (key == Qt::Key_F6) { emit leave(!m.testFlag(Qt::ShiftModifier)); return true; }
     if (key == Qt::Key_Space && (m & (Qt::ControlModifier | Qt::MetaModifier))) { complete(); return true; }
@@ -124,11 +139,12 @@ void ScriptDocument::goToLine(int line)
 
 // ---- completion -----------------------------------------------------------------------------------------------------
 
-void ScriptDocument::offer(const QStringList &words)
+void ScriptDocument::offer(const QStringList &words, bool pickFirst)
 {
+    m_pickFirst = pickFirst;
     if (words == m_words) return;
     m_words = words;
-    m_choice = 0;
+    m_choice = pickFirst ? 0 : -1;
     emit wordsChanged();
 }
 
@@ -136,6 +152,31 @@ code_edit::CodeLanguage::Completions ScriptDocument::completions() const
 {
     const auto *language = m_highlighter->language();
     return language ? language->complete(m_doc->toPlainText(), cursor().position()) : code_edit::CodeLanguage::Completions();
+}
+
+void ScriptDocument::setSuggests(bool on)
+{
+    if (on == m_suggests) return;
+    m_suggests = on;
+    emit suggestsChanged();
+}
+
+// Whether a sign is before the cursor that words come after.
+bool ScriptDocument::startsWord() const
+{
+    const int at = m_area->property("cursorPosition").toInt();
+    return at > 0 && QStringLiteral("$/{!").contains(m_doc->characterAt(at - 1));
+}
+
+void ScriptDocument::suggest()
+{
+    const int at = m_area->property("cursorPosition").toInt();
+    if (!m_suggests || m_typedAt < 0 || at != m_typedAt + 1) return;   // the letter is not there yet, or nothing was typed
+    m_typedAt = -1;
+    const QChar typed = m_doc->characterAt(at - 1);
+    const bool starts = startsWord();
+    if (!m_words.isEmpty() || (!starts && !typed.isLetterOrNumber() && typed != u'_')) return;
+    if (const auto found = completions(); starts || found.length >= 2) offer(found.words, false);
 }
 
 void ScriptDocument::complete() { offer(completions().words); }
@@ -158,7 +199,50 @@ void ScriptDocument::take(const QString &word)
     c.insertText(word);
 }
 
+// ---- problems -------------------------------------------------------------------------------------------------------
+
+// From the column to the end of that word, quoted or not; without a column the line without its indent.
+void ScriptDocument::setProblems(const QList<Problem> &problems)
+{
+    m_marks.clear();
+    for (const Problem &p : problems) {
+        const QTextBlock block = m_doc ? m_doc->findBlockByNumber(p.line - 1) : QTextBlock();
+        if (!block.isValid()) continue;
+        const QString text = block.text();
+        qsizetype from = 0, to = text.size();
+        while (from < to && text[from].isSpace()) ++from;
+        while (to > from && text[to - 1].isSpace()) --to;
+        if (p.column > 1 && p.column <= to && !text[p.column - 1].isSpace()) {
+            from = p.column - 1;
+            const QChar first = text[from];
+            const bool quoted = first == u'"' || first == u'\'' || first == u'`';
+            qsizetype end = from + 1;
+            while (end < to && (quoted ? text[end] != first : !text[end].isSpace())) ++end;
+            to = std::min(to, end + (quoted ? 1 : 0));
+        }
+        Mark m{QTextCursor(block), p.text, p.error};
+        m.where.setPosition(block.position() + int(from));
+        m.where.setPosition(block.position() + int(to), QTextCursor::KeepAnchor);
+        m_marks << m;
+    }
+    emit problemsChanged();
+}
+
+QString ScriptDocument::problemAt(int position) const
+{
+    QStringList said;
+    for (const Mark &m : m_marks)
+        if (position >= m.where.selectionStart() && position <= m.where.selectionEnd() && !said.contains(m.text)) said << m.text;
+    return said.join(u'\n');
+}
+
 // ---- find and replace -----------------------------------------------------------------------------------------------
+
+QString ScriptDocument::chosen() const
+{
+    const QString text = cursor().selectedText();
+    return text.contains(QChar::ParagraphSeparator) ? QString() : text;
+}
 
 QString ScriptDocument::find(const QString &what, bool backwards, bool matchCase, bool fromHere)
 {
@@ -197,6 +281,7 @@ void LineNumbers::setScript(ScriptDocument *s)
     m_script = s;
     connect(s, &ScriptDocument::moved, this, [this] { update(); });
     connect(s, &ScriptDocument::linesChanged, this, [this] { update(); });
+    connect(s, &ScriptDocument::problemsChanged, this, [this] { update(); });
     emit changed();
 }
 
@@ -218,11 +303,49 @@ void LineNumbers::paint(QPainter *p)
     if (!doc) return;
     p->setFont(m_font);
     const int now = m_script->line() - 1;
+    QSet<int> wrong;
+    for (const auto &m : m_script->marks()) if (m.error) wrong.insert(doc->findBlock(m.where.selectionStart()).blockNumber());
     for (QTextBlock b = doc->findBlockByNumber(firstAt(m_offset)); b.isValid(); b = b.next()) {
         const QRectF r = doc->documentLayout()->blockBoundingRect(b).translated(0, -m_offset);
         if (r.top() > height()) break;
+        if (wrong.contains(b.blockNumber())) p->fillRect(QRectF(0, r.top(), 3, r.height()), m_wrong);
         p->setPen(b.blockNumber() == now ? m_strong : m_color);
         p->drawText(QRectF(0, r.top(), width() - 8, r.height()), Qt::AlignRight | Qt::AlignTop, QString::number(b.blockNumber() + 1));
+    }
+}
+
+// ---- the waves ------------------------------------------------------------------------------------------------------
+
+ProblemMarks::ProblemMarks(QQuickItem *parent) : QQuickPaintedItem(parent)
+{
+    connect(this, &ProblemMarks::changed, this, [this] { update(); });
+}
+
+void ProblemMarks::setScript(ScriptDocument *s)
+{
+    if (s == m_script || !s) return;
+    m_script = s;
+    connect(s, &ScriptDocument::problemsChanged, this, [this] { update(); });
+    connect(s, &ScriptDocument::moved, this, [this] { update(); });
+    emit changed();
+}
+
+void ProblemMarks::paint(QPainter *p)
+{
+    const QTextDocument *doc = m_script ? m_script->document() : nullptr;
+    if (!doc) return;
+    for (const auto &m : m_script->marks()) {
+        const QTextBlock b = doc->findBlock(m.where.selectionStart());
+        const QTextLine line = b.isValid() && b.layout() && b.layout()->lineCount() ? b.layout()->lineAt(0) : QTextLine();
+        if (!line.isValid()) continue;
+        const QRectF r = doc->documentLayout()->blockBoundingRect(b).translated(-m_offset);
+        if (r.bottom() < 0 || r.top() > height()) continue;
+        const double from = r.left() + line.cursorToX(m.where.selectionStart() - b.position());
+        const double to = std::min(width(), r.left() + std::max(line.cursorToX(m.where.selectionEnd() - b.position()), 6.0));
+        QPolygonF wave;
+        for (double x = std::max(from, -4.0); x <= to; x += 2) wave << QPointF(x, r.bottom() - 1 - (wave.size() % 2 ? 2 : 0));
+        p->setPen(QPen(m.error ? m_error : m_warning, 1));
+        p->drawPolyline(wave);
     }
 }
 
