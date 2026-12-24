@@ -30,6 +30,10 @@ public:
     // Shows the tray icon now, or once the desktop's tray appears: an app started at logon can run before the taskbar
     // (Windows first-logon commands, the Run key). true when it is shown now; the caller then needs no window fallback.
     bool showWhenAvailable();
+    bool reachable() const { return m_tray.isVisible() || m_trayWait.isActive(); }   // the icon is there, or may still appear
+    void insertUnderStatus(QAction *a);
+    QAction *checkAction() const { return m_check; }
+    QAction *pauseAction() const { return m_pause; }
     QSystemTrayIcon &tray() { return m_tray; }
     QMenu &menu() { return m_menu; }
     QAction *statusAction() const { return m_status; }
@@ -55,7 +59,7 @@ private:
     ui_style::TraySink m_sink;
     notify::Notifier m_notifier;
     QMenu m_menu;
-    QAction *m_status, *m_time, *m_pause;
+    QAction *m_status, *m_time, *m_pause, *m_check;
     QMenu *m_maintain;
     QString m_setup;
     int m_wasConnected = -1;   // -1 not yet known; connection events only on a change after the first answer

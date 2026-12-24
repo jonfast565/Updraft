@@ -76,6 +76,7 @@ QLabel#title { font-size: 18px; font-weight: 600; }
 QLabel#sectionTitle { font-size: 14px; font-weight: 600; }
 
 QToolButton#flat { border: none; border-radius: 5px; padding: 3px 8px; color: @MUTED@; background: transparent; }
+QToolButton#flat::menu-indicator { image: none; }
 QToolButton#flat:hover, QToolButton#flat:checked { color: @TEXT@; background: @HOVER@; }
 
 QTableView { background: @BASE@; alternate-background-color: @ALT@; border: 1px solid @LINE@; border-radius: 6px;
@@ -83,7 +84,7 @@ QTableView { background: @BASE@; alternate-background-color: @ALT@; border: 1px 
 QTableView::item { padding: 0 8px; border: none; }
 QTableView::item:selected { background: @SELECTED@; color: @TEXT@; }
 QHeaderView { background: transparent; }
-QHeaderView::section { background: transparent; color: @MUTED@; border: none; border-bottom: 1px solid @LINE@; padding: 6px 8px; font-weight: 600; }
+QHeaderView::section { background: transparent; color: @MUTED@; border: none; border-bottom: 1px solid @LINE@; padding: 6px 12px; font-weight: 600; }
 QTableCornerButton::section { background: transparent; border: none; }
 
 QPlainTextEdit#log { background: @ALT@; border: 1px solid @LINE@; border-radius: 6px; padding: 4px; color: @MUTED@; }
@@ -172,7 +173,7 @@ void StatusBadgeDelegate::paint(QPainter *p, const QStyleOptionViewItem &option,
     if (f.pointSizeF() > 0) f.setPointSizeF(f.pointSizeF() * 0.92);
     const QFontMetrics fm(f);
     const int h = fm.height() + 6, padL = 9, dot = 6, gap = 6, padR = 10;
-    const QRect r = opt.rect.adjusted(6, 0, -6, 0);
+    const QRect r = opt.rect.adjusted(10, 0, -6, 0);
     const int textW = std::min(fm.horizontalAdvance(text) + 2, r.width() - padL - dot - gap - padR);   // +2: sub-pixel rounding must not elide
     const QRectF pill(r.left(), r.center().y() - h / 2.0 + 0.5, padL + dot + gap + textW + padR, h);
 

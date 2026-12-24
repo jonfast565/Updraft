@@ -3,8 +3,10 @@
 #include "updraft/ui/MainWindow.h"
 #include "updraft/ui_style/Icons.h"
 #include "updraft/ui_style/InfoBubble.h"
+#include "updraft/ui_style/Metrics.h"
 #include "updraft/ui_style/Theme.h"
 
+#include <QDialogButtonBox>
 #include <QEvent>
 #include <QHBoxLayout>
 #include <QVBoxLayout>
@@ -22,7 +24,7 @@ QDateTime RestartNotice::local(base::TimePoint t)
 
 RestartNotice::RestartNotice(const client::RestartPlan &plan, QWidget *parent)
     : QDialog(parent, Qt::Dialog | Qt::WindowStaysOnTopHint), m_headline(new QLabel), m_details(new QLabel), m_countdown(new QLabel),
-      m_hour(new QPushButton(tr("Postpone 1 hour"))), m_latest(new QPushButton), m_close(new QPushButton(tr("OK")))
+      m_hour(new QPushButton(tr("Postpone 1 hour"))), m_latest(new QPushButton), m_box(new QDialogButtonBox(QDialogButtonBox::Close)), m_close(m_box->button(QDialogButtonBox::Close))
 {
     setAttribute(Qt::WA_ShowWithoutActivating);
     setWindowTitle(tr("Restart"));
@@ -44,15 +46,16 @@ RestartNotice::RestartNotice(const client::RestartPlan &plan, QWidget *parent)
     text->addLayout(ui_style::InfoBubble::beside(m_details, tr("Restart"),
         tr("Whoever runs this computer decides when it may restart and how long you can put it off. Restarting it yourself before then also counts."), true));
     auto *top = new QHBoxLayout;
-    top->setSpacing(16);
+    top->setSpacing(ui_style::Metrics::Large);
     top->addWidget(mark, 0, Qt::AlignTop);
     top->addLayout(text, 1);
     auto *buttons = new QHBoxLayout;
     buttons->addWidget(m_countdown, 1);
-    for (QPushButton *b : {m_hour, m_latest, m_close}) buttons->addWidget(b);
+    for (QPushButton *b : {m_hour, m_latest}) m_box->addButton(b, QDialogButtonBox::ActionRole);
+    buttons->addWidget(m_box);
     auto *root = new QVBoxLayout(this);
-    root->setContentsMargins(20, 20, 20, 16);
-    root->setSpacing(18);
+    root->setContentsMargins(ui_style::Metrics::Page, ui_style::Metrics::Page, ui_style::Metrics::Page, ui_style::Metrics::Large);
+    root->setSpacing(ui_style::Metrics::Large);
     root->addLayout(top);
     root->addLayout(buttons);
 

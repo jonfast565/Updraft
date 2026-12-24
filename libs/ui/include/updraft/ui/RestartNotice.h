@@ -8,6 +8,8 @@
 #include <QPushButton>
 #include <QTimer>
 
+class QDialogButtonBox;
+
 namespace updraft::ui {
 
 // Tells the person at this machine that it will restart, and lets them put that off. It takes no focus when it appears.
@@ -35,7 +37,9 @@ private:
     static QDateTime local(base::TimePoint t);
     client::RestartPlan m_plan;
     QLabel *m_headline, *m_details, *m_countdown;
-    QPushButton *m_hour, *m_latest, *m_close;
+    QPushButton *m_hour, *m_latest;
+    QDialogButtonBox *m_box;   // before its Close button
+    QPushButton *m_close;
     QTimer m_timer;
 };
 

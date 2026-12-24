@@ -5,6 +5,7 @@
 #include "updraft/io/Metered.h"
 #include "updraft/io/QtNetwork.h"
 #include "updraft/io/QtReactor.h"
+#include "updraft/ui/AppLife.h"
 #include "updraft/ui/DeskController.h"
 #include "updraft/ui/MainWindow.h"
 #include "updraft/ui/QuitSignals.h"
@@ -70,10 +71,15 @@ int main(int argc, char **argv)
     ui::DeskController::Options deskOptions;
     ui::DeskController desk(candidates, tray.notifier(), deskOptions);   // screen sharing, when an agent's owner turned it on
     ui::RestartController restarts(candidates, tray.notifier());
-    tray.menu().insertAction(tray.menu().actions().value(2), restarts.menuAction());   // under the status
+    tray.insertUnderStatus(restarts.menuAction());
     QObject::connect(&tray, &ui::TrayController::openWindowRequested, &window, [&] { window.show(); window.raise(); window.activateWindow(); });
     QObject::connect(&instance, &ui::SingleInstance::showRequested, &window, [&] { window.show(); window.raise(); window.activateWindow(); });
     QObject::connect(&tray, &ui::TrayController::quitRequested, &app, &QApplication::quit);
+    QObject::connect(&window, &ui::MainWindow::notificationsRequested, &tray, &ui::TrayController::showNotificationSettings);
+    QObject::connect(&window, &ui::MainWindow::quitRequested, &app, &QApplication::quit);
+    ui::AppLife life({[&tray] { return tray.reachable(); }, [&desk, &embedded] { return desk.running() || (embedded && embedded->engine().busy()); }});
+    QObject::connect(&window, &ui::MainWindow::closed, &life, &ui::AppLife::check);
+    QObject::connect(&life, &ui::AppLife::quit, &app, &QApplication::quit);
     ui::QuitSignals quitSignals;   // a kill lets go of the keyboard and mouse first
     QObject::connect(&quitSignals, &ui::QuitSignals::quitRequested, &app, &QApplication::quit);
     agentClient.start();

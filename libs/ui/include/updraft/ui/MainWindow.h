@@ -1,110 +1,115 @@
 #pragma once
-#include "updraft/ui/QtAgentClient.h"
-#include "updraft/ui/WorkPanel.h"
 #include "updraft/ui/Export.h"
+#include "updraft/ui/HistoryView.h"
+#include "updraft/ui/JobLog.h"
+#include "updraft/ui/ProductView.h"
+#include "updraft/ui/QtAgentClient.h"
+#include "updraft/ui/WhatsNewCard.h"
+#include "updraft/ui/WorkPanel.h"
+#include "updraft/ui_style/Banner.h"
 
-#include <QFrame>
-#include <QLabel>
+#include <QAction>
+#include <QDateTime>
+#include <QHash>
 #include <QMainWindow>
-#include <QPlainTextEdit>
-#include <QProgressBar>
-#include <QPushButton>
-#include <QTableWidget>
+#include <QMenu>
 #include <QTimer>
-#include <QToolButton>
 
-class QTabWidget;
-class QTextBrowser;
+class QHBoxLayout;
+class QToolButton;
 
 namespace updraft::ui {
 
-// Main window: a header (brand, machine, connection chip), a call-out banner for agent problems, and tabs:
-// Software (actions, products table with status badges and per-row progress, a live progress card, a collapsible
-// details log), History, Activity (each install/update/rollback) and Agent (machine facts).
+// The agent's window. Updates: the products, what is new in the selected one, and the work under way. History: what
+// happened. The facts about this computer and the notification settings are in the menu.
 class UPDRAFT_UI_EXPORT MainWindow : public QMainWindow {
     Q_OBJECT
 public:
     explicit MainWindow(QtAgentClient *agent, QWidget *parent = nullptr);
 
     // Test hooks (the widgets are otherwise private).
+    ui_style::Views *views() const { return m_views; }
     QTableWidget *productsTable() const { return m_products; }
-    QProgressBar *progressBar() const { return m_bar; }
-    QLabel *banner() const { return m_banner; }
-    QLabel *progressLabel() const { return m_progressLabel; }
-    QTableWidget *historyTable() const { return m_history; }
-    QPushButton *cancelButton() const { return m_cancel; }
-    QPushButton *pauseWorkButton() const { return m_pauseWork; }     // on the progress card, for the running install
-    QPushButton *resumeWorkButton() const { return m_resumeWork; }
-    WorkPanel *workPanel() const { return m_workPanel; }
-    QProgressBar *phaseBar() const { return m_phaseBar; }
-    QLabel *timeLabel() const { return m_timeLabel; }
-    QTableWidget *jobsTable() const { return m_jobs; }
-    QFrame *whatsNewCard() const { return m_whatsNew; }
-    QTextBrowser *notesView() const { return m_notes; }
-    QPushButton *installNowButton() const { return m_installNow; }
-    QPushButton *tonightButton() const { return m_tonight; }
-    QPushButton *installAtButton() const { return m_installAt; }
-    QPushButton *skipButton() const { return m_skip; }
-    // Links in release notes open here (tests replace it); only http(s) and mailto links are followed.
-    std::function<void(const QUrl &)> openLink;
+    ui_style::ListStates *productStates() const { return m_states; }
+    ui_style::Banner *banner() const { return m_banner; }
+    ui_style::Badge *badge() const { return m_badge; }
+    WhatsNewCard *whatsNew() const { return m_whatsNew; }
+    WorkPanel *workPanel() const { return m_work; }
+    JobLog *log() const { return m_log; }
+    HistoryView *history() const { return m_history; }
+    QLabel *hint() const { return m_hint; }
+    QPushButton *updateButton() const { return m_update; }
+    QPushButton *rollBackButton() const { return m_rollBack; }
+    QPushButton *channelButton() const { return m_channel; }
+    QPushButton *checkButton() const { return m_check; }
+    QPushButton *pauseButton() const { return m_pause; }
+    QMenu *moreMenu() { return &m_more; }
 
-    // Overridable so tests (and headless runs) don't block on modal dialogs.
-    std::function<QString(const QString &title, const QString &label, const QStringList &items, const QString &current)> pickVersion;
-    // "Install at…": returns the chosen moment, or an invalid time when cancelled. `suggested` is where the picker starts.
-    std::function<QDateTime(const QString &title, const QDateTime &suggested)> pickTime;
+    // Overridable so tests do not block on modal dialogs. pickTime: an invalid time, pickChannel: "" when cancelled.
+    std::function<bool(const QString &question, const QString &consequence, const QString &verb)> confirm;
+    std::function<QDateTime(const QString &what, const QDateTime &suggested)> pickTime;
+    std::function<QString(const QString &product, const QString &current)> pickChannel;
 
+    void selectProduct(const QString &name);
     static QString friendlyAt(const QDateTime &at);
-    static QString openApplication(const QJsonObject &pending);   // the name of the one an update waits for
+    // "The channel was not changed: …", for a request the agent refused.
+    static QString failureText(const QString &method, const QString &error);
+
+signals:
+    void notificationsRequested();
+    void quitRequested();
+    void closed();
 
 protected:
     void changeEvent(QEvent *e) override;
     void showEvent(QShowEvent *e) override;
     void hideEvent(QHideEvent *e) override;
-
-private slots:
-    void refreshProducts();
-    void refreshProgress();
-    void refreshHistory();
-    void refreshJobs();
-    void refreshRowBars();
-    void tick();
-    void refreshConnection();
-    void refreshWorkButtons();
+    void closeEvent(QCloseEvent *e) override;
 
 private:
-    QString selectedProduct() const;
-    void onUpdate();
-    void onRollback();
-    void onChannel();
+    static constexpr int kStatusCol = 3;   // of the products table
+    QHBoxLayout *makeHeader();
+    QWidget *makeUpdates();
+    QHBoxLayout *makeActions();
+    void makeMenus();
+    void connectAgent();
+    void connectActions();
+    void connectCard();
+    void setDialogs();
     void applyStyle();
-    void showBanner(const QString &text, int tone);
-    void refreshDetails();
-    void refreshWhatsNew();
-    QJsonObject pendingRelease(QString *product) const;
+    ProductView selected() const;
+    ProductView::Status statusOf(const ProductView &p) const;
+    void refreshAll();
+    void refreshStatus();
+    void refreshBadge();
+    void refreshProducts();
+    void refreshStatuses();
+    void refreshActions();
+    void refreshProgress();
+    void setProductRow(int row, const ProductView &p);
+    void tell(const QString &key, const QString &text, ui_style::Tone tone);
+    void asked();          // a click went to the agent: its buttons wait for the answer
+    void answered();
+    void approveAt();
+    void approve(const QString &when);
 
     QtAgentClient *m_agent;
-    QLabel *m_banner, *m_bannerIcon, *m_progressLabel, *m_info, *m_timeLabel, *m_subtitle, *m_chip;
-    QLabel *m_machine, *m_platform, *m_serial, *m_lastCheck, *m_updates;
-    QFrame *m_bannerFrame, *m_progressCard, *m_chipFrame;
-    QWidget *m_facts, *m_empty;
-    QProgressBar *m_bar, *m_phaseBar;
-    QTimer m_tick;
-    QPushButton *m_pauseWork, *m_resumeWork;
-    WorkPanel *m_workPanel;
-    QString m_notice;            // the agent's last answer to stop/pause/resume, shown while nothing more urgent is
-    int m_noticeTone = 0;
-    QPushButton *m_cancel, *m_update, *m_rollback, *m_channel, *m_check, *m_pause;
-    QToolButton *m_detailsToggle;
-    QTableWidget *m_products, *m_history, *m_jobs;
-    QTabWidget *m_tabs;
-    QPlainTextEdit *m_details;
-    QFrame *m_whatsNew;
-    QLabel *m_whatsNewTitle, *m_whatsNewInfo;
-    QTextBrowser *m_notes;
-    QPushButton *m_installNow, *m_tonight, *m_installAt, *m_skip;
-    int m_bannerTone = 0;
-    int m_chipTone = 0;
-    bool m_styling = false;
+    ui_style::Banner *m_banner;
+    ui_style::Badge *m_badge;
+    QLabel *m_subtitle, *m_hint;
+    QPushButton *m_check, *m_pause, *m_update, *m_rollBack, *m_channel;
+    QToolButton *m_moreButton;
+    QMenu m_more;
+    QAction *m_about, *m_notifications;
+    ui_style::Views *m_views;
+    QTableWidget *m_products;
+    ui_style::ListStates *m_states;
+    WhatsNewCard *m_whatsNew;
+    WorkPanel *m_work;
+    JobLog *m_log;
+    HistoryView *m_history;
+    QHash<QString, QString> m_told;   // what the banner was last given, by key: a dismissed message stays dismissed
+    QTimer m_waiting;                 // running while the agent has not answered yet
 };
 
 } // namespace updraft::ui

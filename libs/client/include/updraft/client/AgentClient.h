@@ -83,8 +83,11 @@ public:
     // a release waiting for approval (install_mode ask): when = "now" | "window" (the next maintenance window) | a time
     void approve(const std::string &product, const std::string &version, const std::string &when = "now");
     void skip(const std::string &product, const std::string &version) { send("skip", pv(product, version)); }
-    void loadHistory(int limit = 200);
-    void loadJobs(int limit = 50);
+    // A limit is kept, so what an event loads again is as long as what is shown.
+    void loadHistory(int limit = 0);
+    void loadJobs(int limit = 0);
+    int historyLimit() const { return m_historyLimit; }
+    int jobsLimit() const { return m_jobsLimit; }
     void loadWork();
 
 private:
@@ -110,6 +113,7 @@ private:
     base::Json m_status = base::Json::Object(), m_progress = base::Json::Object();
     base::Json m_products = base::Json::Array(), m_history = base::Json::Array(), m_jobs = base::Json::Array();
     base::Json m_work = base::Json::Array();
+    int m_historyLimit = 200, m_jobsLimit = 50;
     std::optional<Clock::time_point> m_progressAt;
     Listener m_listener;
     std::shared_ptr<bool> m_alive = std::make_shared<bool>(true);   // a listener may destroy the client

@@ -89,10 +89,12 @@ public:
         const std::string name = "updraft-tst-client-" + std::to_string(::getpid());
         std::unique_ptr<ipc::Server> server;
         int lastJob = 0;
+        std::int64_t asked = 0;
         const auto listen = [&] {
             server = std::make_unique<ipc::Server>(test::TestLoop::loop(), [&](const std::string &m, const Json &p) {
                 if (m == "status") return ipc::Reply::ok(parse(R"({"state":"idle"})"));
                 if (m == "listProducts") return ipc::Reply::ok(parse(R"({"products":[{"name":"acme","action":"upgrade"}]})"));
+                if (m == "history") asked = p["limit"].asInt();
                 if (m == "history") return ipc::Reply::ok(parse(R"({"events":[{"msg":"hi"}]})"));
                 if (m == "jobs") return ipc::Reply::ok(parse(R"({"jobs":[{"job":1}]})"));
                 if (m == "cancel") { lastJob = int(p["job"].asInt()); return ipc::Reply::ok(); }
@@ -127,8 +129,19 @@ public:
         server->broadcast("jobFinished", parse(R"({"job":2,"ok":true})"));
         UPDRAFT_TRY(finished == 1 && c.progress().size() == 0, 5000);
 
+        // a longer history stays longer when an event has it read again
+        UPDRAFT_COMPARE(asked, 200);
+        c.loadHistory(1000);
+        UPDRAFT_TRY(asked == 1000, 5000);
+        asked = 0;
+        server->broadcast("log", Json::Object());
+        UPDRAFT_TRY(asked == 1000, 5000);
+
+        const int before = products;
         server.reset();
         UPDRAFT_TRY(!c.connected() && connections == 0, 5000);
+        REQUIRE((c.products().size() == 0 && c.jobs().size() == 0 && c.history().size() == 0));   // nothing old stays on show
+        UPDRAFT_COMPARE(products, before + 1);                                                      // and the views hear of it
         UPDRAFT_COMPARE(c.trayState(), TrayState::Offline);
         listen();
         UPDRAFT_TRY(c.connected() && connections == 1, 5000);

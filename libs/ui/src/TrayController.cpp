@@ -78,8 +78,8 @@ TrayController::TrayController(QtAgentClient *agent, QSettings *settings, QObjec
     connect(&m_tick, &QTimer::timeout, this, &TrayController::update);
     m_menu.addSeparator();
     using ui_style::Glyph;
-    auto *open = m_menu.addAction(ui_style::icon(Glyph::Window), tr("Open Updraft…"));
-    auto *check = m_menu.addAction(ui_style::icon(Glyph::Refresh), tr("Check for updates now"));
+    auto *open = m_menu.addAction(ui_style::icon(Glyph::Window), tr("Open Updraft"));
+    m_check = m_menu.addAction(ui_style::icon(Glyph::Refresh), tr("Check for updates"));
     m_maintain = m_menu.addMenu(ui_style::icon(Glyph::Settings), tr("Change or repair"));
     m_maintain->menuAction()->setVisible(false);
     m_pause = m_menu.addAction(ui_style::icon(Glyph::Pause), tr("Pause updates"));
@@ -87,9 +87,9 @@ TrayController::TrayController(QtAgentClient *agent, QSettings *settings, QObjec
     auto *prefs = m_menu.addAction(ui_style::icon(Glyph::Settings), tr("Notifications…"));
     connect(prefs, &QAction::triggered, this, &TrayController::showNotificationSettings);
     m_menu.addSeparator();
-    auto *quit = m_menu.addAction(ui_style::icon(Glyph::Power), tr("Quit"));
+    auto *quit = m_menu.addAction(ui_style::icon(Glyph::Power), tr("Quit Updraft"));
     connect(open, &QAction::triggered, this, &TrayController::openWindowRequested);
-    connect(check, &QAction::triggered, m_agent, &QtAgentClient::checkNow);
+    connect(m_check, &QAction::triggered, m_agent, &QtAgentClient::checkNow);
     connect(m_pause, &QAction::triggered, m_agent, &QtAgentClient::setPaused);
     connect(quit, &QAction::triggered, this, &TrayController::quitRequested);
     connect(&m_tray, &QSystemTrayIcon::activated, this, [this](QSystemTrayIcon::ActivationReason r) {
@@ -165,8 +165,8 @@ void TrayController::update()
     m_time->setVisible(working && !m_time->text().isEmpty());
     if (working && !m_tick.isActive()) m_tick.start();
     else if (!working) m_tick.stop();
-    m_pause->setChecked(s == TrayState::Paused);
-    m_pause->setEnabled(s != TrayState::Offline);
+    m_pause->setChecked(m_agent->status().value(u"paused").toBool());   // not the icon's state: a failed check outranks it there
+    for (QAction *a : {m_pause, m_check}) a->setEnabled(m_agent->connected());
 }
 
 } // namespace updraft::ui
@@ -201,7 +201,7 @@ void TrayController::connectNotifications()
     });
     connect(m_agent, &QtAgentClient::updateReady, this, [this, name](const QJsonObject &r) {
         if (r.value("reason").toString() == u"in-use") {
-            announce("updates", "open:" + name(r), tr("Update ready"), tr("Close %1 to install %2.").arg(MainWindow::openApplication(r), name(r)), Severity::Info);
+            announce("updates", "open:" + name(r), tr("Update ready"), tr("Close %1 to install %2.").arg(ProductView::openApplication(r), name(r)), Severity::Info);
             return;
         }
         const QDateTime at = QDateTime::fromString(r.value("installAt").toString(), Qt::ISODate);
@@ -225,6 +225,8 @@ void TrayController::connectNotifications()
         if (was == 0 && ok) announce("agent", "back", tr("Update agent is back"), {}, notify::Severity::Info);
     });
 }
+
+void TrayController::insertUnderStatus(QAction *a) { m_menu.insertAction(m_menu.actions().value(m_menu.actions().indexOf(m_time) + 1), a); }
 
 bool TrayController::showWhenAvailable()
 {

@@ -46,14 +46,16 @@ void EmptyState::refreshIcon()
 {
     const QPalette &p = palette();
     const QColor disc = mix(p.color(QPalette::Window), p.color(QPalette::WindowText), 0.12);
-    QPixmap pm(60, 60);
+    const qreal dpr = devicePixelRatioF();
+    QPixmap pm(QSize(60, 60) * dpr);
+    pm.setDevicePixelRatio(dpr);
     pm.fill(Qt::transparent);
     QPainter painter(&pm);
     painter.setRenderHint(QPainter::Antialiasing);
     painter.setBrush(disc);
     painter.setPen(Qt::NoPen);
-    painter.drawEllipse(pm.rect());
-    painter.drawPixmap(16, 16, glyphPixmap(m_glyph, 28, mutedText(p)));
+    painter.drawEllipse(0, 0, 60, 60);
+    painter.drawPixmap(16, 16, glyphPixmap(m_glyph, 28, mutedText(p), dpr));
     m_icon->setPixmap(pm);
 }
 

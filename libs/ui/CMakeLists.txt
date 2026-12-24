@@ -8,6 +8,10 @@ endif()
 updraft_add_library(ui
   SOURCES include/updraft/ui/MainWindow.h include/updraft/ui/WorkPanel.h include/updraft/ui/TrayController.h include/updraft/ui/DockPolicy.h
           include/updraft/ui/QtAgentClient.h include/updraft/ui/SingleInstance.h
+          include/updraft/ui/ProductView.h src/ProductView.cpp include/updraft/ui/WhatsNewCard.h src/WhatsNewCard.cpp
+          include/updraft/ui/JobLog.h src/JobLog.cpp include/updraft/ui/HistoryView.h src/HistoryView.cpp
+          include/updraft/ui/UpdateForms.h src/UpdateForms.cpp include/updraft/ui/AboutComputer.h src/AboutComputer.cpp
+          include/updraft/ui/AppLife.h src/AppLife.cpp
           src/MainWindow.cpp src/WorkPanel.cpp src/TrayController.cpp src/DockPolicy.cpp src/QtAgentClient.cpp src/SingleInstance.cpp
           include/updraft/ui/RestartNotice.h src/RestartNotice.cpp include/updraft/ui/RestartController.h src/RestartController.cpp
           include/updraft/ui/DeskController.h src/DeskController.cpp include/updraft/ui/DeskConsent.h src/DeskConsent.cpp include/updraft/ui/DeskBanner.h src/DeskBanner.cpp include/updraft/ui/DeskBanners.h src/DeskBanners.cpp include/updraft/ui/StayOnTop.h ${_stay_on_top} include/updraft/ui/QuitSignals.h src/QuitSignals.cpp
