@@ -1,5 +1,6 @@
 #pragma once
 #include "updraft/fleet_ui/ConsoleDesk.h"
+#include "updraft/fleet_ui/ResultsWindows.h"
 
 #include <QQuickWindow>
 
@@ -14,6 +15,7 @@ public:
     explicit FleetWindow(ConsoleCore *core, QObject *parent = nullptr);
     ~FleetWindow() override;
     ConsoleDesk *desk() { return &m_desk; }
+    ResultsWindows *results() { return &m_results; }
     QQuickWindow *window() const { return m_window.get(); }
     void show();                                      // and in front of the others
     void handleAction(const QString &action);
@@ -26,6 +28,7 @@ signals:
 private:
     ConsoleDesk m_desk;                               // before the window, which reads it
     std::unique_ptr<QQuickWindow> m_window;
+    ResultsWindows m_results;
 };
 
 } // namespace updraft::fleet_ui

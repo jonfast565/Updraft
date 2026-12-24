@@ -91,7 +91,8 @@ T.ApplicationWindow {
         onTriggered: win.desk.askToSignIn()
         onDismissed: win.desk.dismiss()
     }
-    MachineActions { id: actions; desk: win.desk.machines; onPastScriptsAsked: win.desk.showPastScripts() }
+    MachineActions { id: actions; desk: win.desk.machines; onPastScriptsAsked: win.desk.showPastScripts(); onResultsAsked: shared.ask() }
+    SharedResults { id: shared; desk: win.desk }
     MachineSheets { desk: win.desk.machines }
     SendSheet { desk: win.desk.sending }
     PlanSheet { form: win.desk.plan }

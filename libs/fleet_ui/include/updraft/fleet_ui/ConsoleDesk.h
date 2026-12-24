@@ -84,6 +84,8 @@ public:
     Q_INVOKABLE void showAccount() { session()->showAccount(); }
     Q_INVOKABLE void openMachine(const QString &id);
     Q_INVOKABLE void newRollout();
+    Q_INVOKABLE QVariantList sharedResults();                            // {command, title}: pushes that were for every machine chosen, newest first
+    Q_INVOKABLE void showShared(const QString &command);                 // its results on the machines chosen
     Q_INVOKABLE void showPastScripts();                                  // of the machine that is chosen
     Q_INVOKABLE void showMachines(const QString &status);                // "" = all
 

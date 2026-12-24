@@ -30,6 +30,7 @@ ScriptEditorWindow *ScriptDesk::window()
     m_window->setCanStage(bool(m_console.stage));
     m_live = new ScriptOutputWatcher(m_client, m_window->live(), this);
     m_results = new ResultsWatcher(m_client, m_window->results(), this);
+    connect(m_window->results(), &ResultsView::keyRequested, m_client, &QtFleetClient::keyWanted);
     using W = ScriptEditorWindow;
     connect(m_window, &W::runRequested, this, [this] { run(false); });
     connect(m_window, &W::runAgainRequested, this, [this] { run(true); });

@@ -120,6 +120,17 @@ void ConsoleDesk::newRollout()
     m_rollouts.staged()->create();
 }
 
+QVariantList ConsoleDesk::sharedResults()
+{
+    constexpr qsizetype kMost = 12;   // a menu, not a history
+    QVariantList out;
+    for (const ResultsDesk::Shared &s : ResultsDesk::shared(m_core->client()->commands(), m_core->client()->machines(), m_machines.list()->chosen()))
+        if (out.size() < kMost) out << QVariantMap{{"command", s.command}, {"title", s.title}};
+    return out;
+}
+
+void ConsoleDesk::showShared(const QString &command) { m_core->resultsDesk()->open({command}, m_machines.list()->chosen()); }
+
 void ConsoleDesk::showPastScripts()
 {
     const QStringList chosen = m_machines.list()->chosen();

@@ -9,10 +9,12 @@
 namespace updraft::fleet_ui {
 
 FleetWindow::FleetWindow(ConsoleCore *core, QObject *parent)
-    : QObject(parent), m_desk(core), m_window(quick_style::Engine::shared().window("Updraft.Fleet", "FleetMain", {{QStringLiteral("desk"), QVariant::fromValue(&m_desk)}}))
+    : QObject(parent), m_desk(core), m_window(quick_style::Engine::shared().window("Updraft.Fleet", "FleetMain", {{QStringLiteral("desk"), QVariant::fromValue(&m_desk)}})),
+      m_results(core->client(), core->resultsDesk())
 {
     m_window->setIcon(ui_style::fleetIcon());
     core->host()->setWindow(m_window.get());
+    connect(core->session(), &SessionController::forgotten, &m_results, &ResultsWindows::closeAll);
     connect(m_window.get(), SIGNAL(quitAsked()), this, SIGNAL(quitRequested()));   // declared in the QML
 }
 
