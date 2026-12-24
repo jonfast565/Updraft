@@ -63,9 +63,9 @@ QTextCursor ScriptDocument::cursor() const
     if (!m_doc) return {};
     QTextCursor c(m_doc);
     const int start = m_area->property("selectionStart").toInt(), end = m_area->property("selectionEnd").toInt(), at = m_area->property("cursorPosition").toInt();
-    const int last = m_doc->characterCount() - 1;
-    c.setPosition(std::min(at == end ? start : end, last));
-    c.setPosition(std::min(at, last), QTextCursor::KeepAnchor);
+    const int last = std::max(0, m_doc->characterCount() - 1);   // none at all while another text comes in
+    c.setPosition(std::clamp(at == end ? start : end, 0, last));
+    c.setPosition(std::clamp(at, 0, last), QTextCursor::KeepAnchor);
     return c;
 }
 
@@ -141,8 +141,8 @@ void ScriptDocument::goToLine(int line)
 
 void ScriptDocument::offer(const QStringList &words, bool pickFirst)
 {
+    if (words == m_words && pickFirst == m_pickFirst) return;
     m_pickFirst = pickFirst;
-    if (words == m_words) return;
     m_words = words;
     m_choice = pickFirst ? 0 : -1;
     emit wordsChanged();
