@@ -16,7 +16,7 @@ void TrayMenu::attach(QSystemTrayIcon *tray, QMenu *menu, std::function<void()> 
 {
     tray->setContextMenu(menu);
     QObject::connect(tray, &QSystemTrayIcon::activated, menu, [menu, open = std::move(openWindow)](QSystemTrayIcon::ActivationReason r) {
-        const Answer a = answer(r, QGuiApplication::platformName());
+        const Answer a = answer(r, qEnvironmentVariableIsEmpty("WAYLAND_DISPLAY") ? QGuiApplication::platformName() : QStringLiteral("wayland"));   // also for an X11 program there
         if (a == Answer::Window) return open();
         if (a != Answer::Menu) return;
         menu->popup(QCursor::pos());

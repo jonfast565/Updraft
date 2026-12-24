@@ -72,7 +72,7 @@ struct UPDRAFT_AGENT_EXPORT AgentConfig {
         bool state = true;        // also send a snapshot of this machine (installed, downloaded and waiting, install time) when it changes
         bool telemetry = false;   // also send scalar facts (agent version/uptime, free disk, OS) for the fleet console's compliance rules
         bool posture = false;     // also send the machine's protection settings (disk encryption, firewall, ...); they show an attacker where to aim
-        bool identify = false;    // with telemetry or posture: add the label and the host name (otherwise the machine stays a hashed id)
+        bool identify = false;    // reports say the label and the host name (otherwise the machine stays a hashed id); on when a machine joins a fleet
         bool commands = false;    // accept signed commands (check-now, pause, install, rollback) from the fleet server's reply
         bool live = false;        // with commands: keep a line open to the server, which says when a command waits (WakeLine)
         std::vector<live::Transport> liveTransports = live::Transports::all();   // what the line may use, best first

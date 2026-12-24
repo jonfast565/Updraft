@@ -62,6 +62,7 @@ telemetry and compliance and pushes signed commands through `updraft-fleet-serve
 ## Privacy and security rules
 - Reports are privacy-preserving by default (hashed machine id; no host/user names, IPs, paths). New data is opt-in per agent
   config (`report.telemetry`, `report.identify`, `report.commands`, `report.software`, `report.requests`) and documented in the README.
+  `report.identify` is on from the start for a machine that joins a fleet (decided by the owner, so that the console shows names); the machine's owner can switch it off.
   One exception, decided by the owner: `trust` (which root and which trust file a machine has) goes with `report.state`, because a revoked account is gone only once every machine has the new file.
   Also sent without a switch by a machine that joined a fleet: `settings_seen` (numbers of its settings, its locks, names of what it can't use), because the console would otherwise show settings that are not in force.
 - Commands are signed locally with a person's own key, and for them the fleet server is an untrusted relay; agents verify signature, account and right,

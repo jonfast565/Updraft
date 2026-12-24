@@ -80,7 +80,7 @@ void SignersDesk::show()
         for (int i = 0; i < states.size(); ++i) {
             const Renewal &one = m_work.round()->requests[std::size_t(i)];
             const bool sure = states[i] == Renewal::State::Ready && m_doubt.isEmpty();
-            add(u"ask:" + q(one.fingerprint()), tr("Waiting"), q(one.account()), states[i] == Renewal::State::Ready && !sure ? tr("Renewal, not checked") : SignerChange::waitsAs(states[i]),
+            add(QStringLiteral("ask:") + q(one.fingerprint()), tr("Waiting"), q(one.account()), states[i] == Renewal::State::Ready && !sure ? tr("Renewal, not checked") : SignerChange::waitsAs(states[i]),
                 sure || states[i] == Renewal::State::NewAccount ? Tone::Neutral : Tone::Warning);
         }
         for (const auto kind : {Account::Kind::Person, Account::Kind::Service})
@@ -88,7 +88,7 @@ void SignersDesk::show()
                 if (a.kind != kind) continue;
                 const QString state = SignerChange::stateOf(a, Time::now());
                 const bool ends = a.until() - Time::now() <= AccountCertificate::kRenewBefore;
-                add(u"id:" + q(a.id), kind == Account::Kind::Person ? tr("People") : tr("Services"), q(a.name()), !state.isEmpty() ? state : a.may.empty() ? tr("Nothing") : FleetTrust::mayText(a), ends ? Tone::Warning : Tone::Neutral);
+                add(QStringLiteral("id:") + q(a.id), kind == Account::Kind::Person ? tr("People") : tr("Services"), q(a.name()), !state.isEmpty() ? state : a.may.empty() ? tr("Nothing") : FleetTrust::mayText(a), ends ? Tone::Warning : Tone::Neutral);
             }
     }
     m_list.put(rows);

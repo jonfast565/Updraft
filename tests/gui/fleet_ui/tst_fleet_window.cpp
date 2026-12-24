@@ -36,20 +36,24 @@ struct World {
     ConsoleCore core{&client};
     std::unique_ptr<FleetWindow> made;
 
-    World()
+    explicit World(bool machines = true)
     {
         s.start();
         s.add("alice", Role::Admin);
         s.add("oscar", Role::Operator);
         s.add("vera", Role::Viewer);
-        report(kLow, "Build Mac", R"({"disk.free_gb":4,"disk.total_gb":500,"disk.used_gb":496,"cpu.percent":12.5,"memory.total_gb":32,"memory.used_gb":11.4,"os.version":"macOS 27.2","disk.encrypted":true})");
-        report(kRoomy, "Front desk", R"({"disk.free_gb":400,"os.version":"macOS 27.1"})");
-        report(kSilent, "Lobby", R"({"cpu.percent":3})");
+        if (machines) reportAll();
         core.session()->setStore(&store);
         core.session()->setBrowser([](const QUrl &) { return false; });
         made = std::make_unique<FleetWindow>(&core);
         made->show();
         UPDRAFT_TRY(w()->isActive(), 5000);
+    }
+    void reportAll() const
+    {
+        report(kLow, "Build Mac", R"({"disk.free_gb":4,"disk.total_gb":500,"disk.used_gb":496,"cpu.percent":12.5,"memory.total_gb":32,"memory.used_gb":11.4,"os.version":"macOS 27.2","disk.encrypted":true})");
+        report(kRoomy, "Front desk", R"({"disk.free_gb":400,"os.version":"macOS 27.1"})");
+        report(kSilent, "Lobby", R"({"cpu.percent":3})");
     }
     QQuickWindow *w() const { return made->window(); }
     ConsoleDesk *desk() const { return made->desk(); }
@@ -85,10 +89,10 @@ struct World {
         type("password", password);
         REQUIRE(QuickLook::click(w(), "yes"));
     }
-    void enter(const QString &user) const
+    void enter(const QString &user, int machinesThere = 3) const
     {
         signIn(user);
-        UPDRAFT_TRY_COMPARE(machines()->total(), 3, 10000);
+        UPDRAFT_TRY_COMPARE(machines()->total(), machinesThere, 10000);
         UPDRAFT_TRY(!QuickLook::item(w(), "password"), 5000);
     }
     void clickRow(const QString &id, Qt::KeyboardModifiers with = {}) const
@@ -283,12 +287,33 @@ public:
         world.desk()->setPlace(ConsoleDesk::Machines);
         QuickLook::settle();
         world.clickRow(kLow);
+        const double before = QuickLook::item(world.w(), "search")->mapToScene(QPointF()).y();
         world.core.showNotice("Something happened.", ui_style::Tone::Success);
         QuickLook::settle();
         const QQuickItem *said = QuickLook::item(world.w(), "message"), *search = QuickLook::item(world.w(), "search"), *name = QuickLook::item(world.w(), "machineName");
         REQUIRE((said && search && name && said->height() > 0));
-        const double under = said->mapToScene(QPointF(0, said->height())).y();
-        REQUIRE((search->mapToScene(QPointF()).y() >= under && name->mapToScene(QPointF()).y() >= under));
+        const double over = said->mapToScene(QPointF()).y();
+        REQUIRE((search->mapToScene(QPointF()).y() == before && over > name->mapToScene(QPointF()).y()));   // nothing moved under the pointer
+        const QQuickItem *list = QuickLook::item(world.w(), "machines");
+        REQUIRE((list && list->mapToScene(QPointF(0, list->height())).y() <= over));
+    }
+
+    void aNewFleetSaysWhatToDoFirst()
+    {
+        World world(false);
+        world.enter("oscar", 0);
+        UPDRAFT_TRY(QuickLook::item(world.w(), "step-machine"), 5000);
+        UPDRAFT_COMPARE(world.desk()->firstSteps().size(), qsizetype(3));
+        QuickLook::snapBoth(world.w(), "first-steps");
+        REQUIRE(QuickLook::click(world.w(), "step-keys"));
+        REQUIRE((world.desk()->place() == ConsoleDesk::Settings && world.desk()->settings()->chosen() == u"keys"));
+        world.desk()->setPlace(ConsoleDesk::Machines);
+        QuickLook::settle();
+        REQUIRE(QuickLook::click(world.w(), "emptyAction"));
+        UPDRAFT_COMPARE(world.desk()->machinesView(), int(ConsoleDesk::JoiningMachines));
+        world.report(kLow, "Build Mac", "{}");
+        world.client.refresh();
+        UPDRAFT_TRY(world.desk()->firstSteps().isEmpty(), 5000);
     }
 
     void theKeyboardAlone()
@@ -749,6 +774,7 @@ public:
         UPDRAFT_COMPARE(world.desk()->messageAction(), QString("Sign in"));
         UPDRAFT_TRY(QuickLook::item(world.w(), "password"), 5000);   // it asks by itself
         world.look("console-15-ended");
+        world.core.showNotice("Sign in first (or the session has ended).", ui_style::Tone::Danger);   // a late answer
         UPDRAFT_COMPARE(QuickLook::text(world.w(), "user"), QString("oscar"));
         world.type("password", AccountsServer::kPassword);
         QTest::keyClick(world.w(), Qt::Key_Return);
@@ -834,6 +860,7 @@ UPDRAFT_CASE(TstFleetWindow, whatHappenedHereAndOnTheServer)
 UPDRAFT_CASE(TstFleetWindow, theOverviewLeadsToTheMachines)
 UPDRAFT_CASE(TstFleetWindow, severalAreChosenAndStayChosen)
 UPDRAFT_CASE(TstFleetWindow, aMessageCoversNoRow)
+UPDRAFT_CASE(TstFleetWindow, aNewFleetSaysWhatToDoFirst)
 UPDRAFT_CASE(TstFleetWindow, theKeyboardAlone)
 UPDRAFT_CASE(TstFleetWindow, aConditionListsOnlyWhatItHoldsFor)
 UPDRAFT_CASE(TstFleetWindow, aViewerSeesWhatIsOffAndWhy)

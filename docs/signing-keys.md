@@ -46,7 +46,7 @@ A certificate that has ended signs nothing more; what is installed stays and mac
 
 The console, the packager and `updraftctl` share one saved key, in the macOS Keychain, the Windows Credential Manager or, on Linux, the Secret Service. `cert request` puts it there. A key you have in a file:
 
-- **In the console:** leave **Remember on this computer** ticked in the first dialog that asks, or use **Settings, Your signing keys, Save a key…**
+- **In the console:** leave **Remember on this computer** ticked in the first dialog that asks, or use **Settings, Your signing keys, Choose key file…**
 - **On the command line:** `updraftctl key import FILE`
 
 ```

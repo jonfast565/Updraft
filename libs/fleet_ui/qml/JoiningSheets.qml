@@ -7,6 +7,7 @@ import Updraft.Style
 Item {
     id: sheets
     required property JoiningDesk desk
+    signal settingsAsked(string section)
     readonly property JoinCodeForm form: desk.form
     readonly property real most: (T.Overlay.overlay?.width ?? 600) - 40
     USheet {
@@ -19,7 +20,7 @@ Item {
         bare: made
         verb: qsTr("Make code")
         ready: sheets.form.whyNot === ""
-        why: sheets.form.whyNot
+        why: sheets.form.missing === "" ? sheets.form.whyNot : ""   // said above
         first: codeName
         onSubmitted: sheets.form.make()
         onClosed: sheets.form.close()
@@ -33,6 +34,13 @@ Item {
             visible: !ask.made
             width: parent.width
             spacing: 8
+            Row {
+                visible: sheets.form.missing !== ""
+                width: parent.width
+                spacing: 8
+                ToneNote { objectName: "codeMissing"; width: parent.width - fix.width - 8; anchors.verticalCenter: parent.verticalCenter; text: sheets.form.missing; tone: 4 }
+                UButton { id: fix; objectName: "codeFix"; text: qsTr("Settings"); onClicked: { const where = sheets.form.fixedIn; ask.close(); sheets.settingsAsked(where); } }
+            }
             FormField {
                 width: parent.width
                 label: qsTr("Name")
@@ -75,7 +83,7 @@ Item {
             FormField {
                 visible: sheets.form.command !== ""
                 width: parent.width
-                label: qsTr("On the machine")
+                label: qsTr("On the machine, with the root certificate as root.pem")
                 USelectable { objectName: "command"; width: parent.width; text: sheets.form.command; font.family: Theme.mono; wrapMode: TextEdit.WrapAnywhere; Accessible.name: qsTr("The command for the machine") }
             }
             Flow {

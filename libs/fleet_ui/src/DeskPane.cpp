@@ -150,8 +150,11 @@ void DeskPane::release(const QMouseEvent &e)
     button(e.button(), false);
 }
 
+// Qt Quick tells the pointer's place again with every new picture. Sent on, that would pull the mouse out of the hand of the person at
+// the machine, on its way to End.
 void DeskPane::move(QPointF at)
 {
+    if (std::exchange(m_pointer, at) == at) return;
     if (pictureRect().contains(at) || !m_buttons.isEmpty()) moveTo(at);
 }
 

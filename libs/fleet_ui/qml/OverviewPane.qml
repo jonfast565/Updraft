@@ -74,7 +74,7 @@ Item {
         anchors { left: parent.left; top: rule.bottom; bottom: pane.wide ? parent.bottom : undefined }
         width: pane.wide ? Math.round(parent.width / 2) : parent.width
         height: Math.round((parent.height - rule.y) / 2)
-        GroupHeading { id: heading; text: qsTr("Needs attention") }
+        GroupHeading { id: heading; text: pane.desk.firstSteps.length > 0 ? qsTr("To begin") : qsTr("Needs attention") }
         UList {
             objectName: "attention"
             anchors { left: parent.left; right: parent.right; top: heading.bottom; bottom: parent.bottom }
@@ -91,7 +91,30 @@ Item {
                 selected: key === (ListView.view as UList)?.chosen && ring
             }
         }
-        UText { x: Theme.pad; anchors.top: heading.bottom; anchors.topMargin: 4; visible: pane.facts.needing === 0; text: pane.facts.total > 0 ? qsTr("Nothing needs you.") : qsTr("No machines yet."); color: Theme.muted }
+        Column {
+            anchors { left: parent.left; right: parent.right; top: heading.bottom }
+            visible: pane.desk.firstSteps.length > 0
+            Repeater {
+                model: pane.desk.firstSteps
+                UListRow {
+                    id: step
+                    required property var modelData
+                    key: modelData.key
+                    objectName: "step-" + key
+                    width: parent?.width ?? 0
+                    text: modelData.text
+                    end: modelData.done ? qsTr("Done") : ""
+                    focusPolicy: Qt.StrongFocus
+                    ring: visualFocus
+                    Keys.onReturnPressed: clicked()
+                    Keys.onEnterPressed: clicked()
+                    Accessible.role: Accessible.Button
+                    onClicked: pane.desk.takeStep(key)
+                    UFocus { shown: step.visualFocus }
+                }
+            }
+        }
+        UText { x: Theme.pad; anchors.top: heading.bottom; anchors.topMargin: 4; visible: pane.facts.needing === 0 && pane.desk.firstSteps.length === 0; text: pane.facts.total > 0 ? qsTr("Nothing needs you.") : qsTr("No machines yet."); color: Theme.muted }
     }
     Rectangle { x: pane.wide ? attention.width : 0; y: pane.wide ? rule.y : attention.y + attention.height; width: pane.wide ? 1 : parent.width; height: pane.wide ? parent.height - y : 1; color: Theme.line }
     Flickable {

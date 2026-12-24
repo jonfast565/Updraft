@@ -32,6 +32,7 @@ public:
     bool isValue(const QString &tag) const { return m_categories.value(tag.toStdString()); }
 
     // Values steer what the server signs, so an admin with a second factor changes them. "" or why this one can't.
+    bool lacksFactor() const;                    // the one thing that is missing, and the person can set up
     QString whyNotSign() const;
     void saveCategories(const base::Json &list, Done done);
     void saveGroups(const base::Json &list, Done done);

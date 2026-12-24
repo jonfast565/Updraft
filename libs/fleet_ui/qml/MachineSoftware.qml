@@ -43,6 +43,6 @@ Column {
         border.color: Theme.line
         USelectable { id: log; objectName: "installLog"; x: 8; y: 6; width: parent.width - 16; font.family: Theme.mono; font.pixelSize: Theme.small; wrapMode: TextEdit.WrapAnywhere; Accessible.name: qsTr("Log of the install") }
         UText { visible: view.installs.log.length === 0 && view.installs.note === ""; x: 8; y: 6; text: qsTr("Nothing yet."); font.pixelSize: Theme.small; color: Theme.muted }
-        OutputDocument { area: log; chunks: view.installs.log; error: Theme.tones[5] }
+        OutputDocument { area: log; chunks: view.installs.log; colors: Theme.terminal }
     }
 }

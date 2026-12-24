@@ -124,7 +124,8 @@ bool Cli::openAndTalk()
 
 bool Cli::check()
 {
-    if (!m_engine->check(&m_error)) return false;
+    if (!m_engine->check(&m_error) && !m_engine->nothingYet()) return false;
+    if (m_engine->nothingYet()) m_error.clear();
     m_checked = m_engine->clock();
     return true;
 }
@@ -147,6 +148,7 @@ std::string Cli::output() const
         if (!s.available.empty()) out += " -> " + s.available;
         out += "  " + oneLine(s.message) + (s.restart && s.message != "Restart to finish" ? " (restart needed)" : "") + "\n";
     }
+    if (m_engine->nothingYet()) out += "The fleet has published nothing yet\n";
     return out + "Machine: " + m_engine->machineId() + "\n";
 }
 

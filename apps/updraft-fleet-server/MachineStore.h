@@ -34,6 +34,8 @@ public:
 
     bool createTables(std::string *err) const;
     bool storeTelemetry(const Json &entry, const std::string &now) const;
+    static bool validName(const Json &report);
+    bool storeName(const Json &report) const;      // of a state report
     // {"type":"trust", machine, root, serial[, policy, problem]}: the root it was set up with (fingerprint), the serial of its trust file (0 =
     // it has none), and that of the last policy it accepted.
     bool storeTrust(const Json &entry, const std::string &now) const;
@@ -69,6 +71,7 @@ private:
     std::vector<Row> loadRows() const;
     void addTelemetry(std::map<std::string, Row> &rows) const;
     void addTrust(std::map<std::string, Row> &rows) const;
+    void addNames(std::map<std::string, Row> &rows) const;
     void addSoftware(std::map<std::string, Row> &rows) const;
     void addAbout(std::map<std::string, Row> &rows) const;
     void addSnapshots(std::map<std::string, Row> &rows) const;

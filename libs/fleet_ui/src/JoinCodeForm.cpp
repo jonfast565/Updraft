@@ -1,5 +1,6 @@
 #include "updraft/fleet_ui/JoinCodeForm.h"
 
+#include "updraft/keys/KeyRing.h"
 #include "updraft/keys/KnownFleet.h"
 
 #include <QClipboard>
@@ -22,8 +23,22 @@ QString JoinCodeForm::rangeProblem(const QString &text, int most)
     return ok && n >= 1 && n <= most ? QString() : tr("A number from 1 to %1.").arg(most);
 }
 
+// Said before anything is filled in: without them a code could not be made.
+QString JoinCodeForm::fixedIn() const
+{
+    if (!keys::KnownFleet::shared().root()) return QStringLiteral("fleet");
+    return keys::KeyRing::shared().signer() ? QString() : QStringLiteral("keys");
+}
+
+QString JoinCodeForm::missing() const
+{
+    const QString where = fixedIn();
+    return where == u"fleet" ? tr("Choose the fleet's root certificate first.") : where == u"keys" ? tr("Choose your signing key first.") : QString();
+}
+
 QString JoinCodeForm::whyNot() const
 {
+    if (!missing().isEmpty()) return missing();
     if (m_busy) return tr("Making the code");
     for (const QString &why : {nameProblem(), usesProblem(), daysProblem()}) if (!why.isEmpty()) return why;
     return m_old ? whyNotOld() : QString();

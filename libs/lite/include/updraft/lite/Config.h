@@ -54,6 +54,7 @@ struct UPDRAFT_LITE_EXPORT Config {
         std::optional<Address> server;
         bool state = true;             // what is installed here and how installs ended
         bool telemetry = false;        // the system's version and how long it runs
+        bool identify = false;         // what this computer is called
         bool commands = false;         // takes signed commands from the server's answers
         bool software = false;         // what was chosen from the catalogue
         bool requests = false;         // what somebody here asks for

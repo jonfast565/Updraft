@@ -64,10 +64,20 @@ void SignInModel::back()
     go(Form);
 }
 
+// A name alone is enough: it is https then, except on this computer, where a server needs no certificate.
+QUrl SignInModel::address(const QString &typed)
+{
+    const QString text = typed.trimmed();
+    if (text.contains(u"://")) return QUrl(text);
+    QUrl url(QStringLiteral("https://") + text);
+    if (url.host() == u"localhost" || url.host() == u"127.0.0.1") url.setScheme(QStringLiteral("http"));
+    return url;
+}
+
 bool SignInModel::use(const QString &server)
 {
     if (server.trimmed().isEmpty()) return say(tr("Enter the server's address.")), false;
-    const std::string why = m_signing->setServer(QUrl::fromUserInput(server.trimmed()).toEncoded().toStdString());
+    const std::string why = m_signing->setServer(address(server).toEncoded().toStdString());
     if (!why.empty()) say(QString::fromStdString(why));
     return why.empty();
 }

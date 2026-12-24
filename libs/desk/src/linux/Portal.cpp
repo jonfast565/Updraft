@@ -115,7 +115,7 @@ Portal::Outcome Portal::start(Scope scope, const PortalFacts &facts, const std::
     if (control && (g->devices & kBoth) != kBoth) {
         close();
         *err = "control was not allowed in the desktop's own dialog";
-        return Outcome::Refused;
+        return Outcome::NoControl;
     }
     *grant = *g;
     return Outcome::Ok;

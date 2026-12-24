@@ -6,6 +6,7 @@
 #include "Me.h"
 #include "Test.h"
 #include "updraft/code_edit/ScriptHighlighter.h"
+#include "updraft/fleet_ui/AnsiText.h"
 #include "updraft/fleet_ui/ConsoleCore.h"
 #include "updraft/fleet_ui/FleetEvents.h"
 #include "updraft/fleet_ui/FleetHealth.h"
@@ -23,6 +24,8 @@
 #include "updraft/fleet_ui/SignedScripts.h"
 #include "updraft/fleet_ui/VmFacts.h"
 #include "updraft/qt_convert/QtTime.h"
+#include "updraft/quick_style/Palette.h"
+#include "updraft/quick_style/Theme.h"
 #include "updraft/ui/DockPolicy.h"
 #include "updraft/ui/TrayController.h"
 #include "updraft/ui_style/Icons.h"
@@ -627,6 +630,28 @@ public:
         test::Wait::wait(300);
         UPDRAFT_COMPARE(int(client.commands().size()), 1);   // a dry run sends nothing
     }
+
+    void whatWasPrintedForATerminal()
+    {
+        using Run = AnsiText::Run;
+        const auto read = [](const QString &s) { return AnsiText().take(s); };
+        UPDRAFT_COMPARE(read("\x1b[34m==>\x1b[0m \x1b[1mPouring z3\x1b[0m\n"), (QList<Run>{{"==>", 4}, {" "}, {"Pouring z3", -1, true}, {"\n"}}));
+        UPDRAFT_COMPARE(read("\x1b[1;91mE\x1b[22;39mF\x1b[38;5;2mG\x1b[38;2;1;2;3mH\x1b[mI"), (QList<Run>{{"E", 1, true}, {"F"}, {"G", 2}, {"HI"}}));
+        // a line written again, and an ordinary end of a line
+        UPDRAFT_COMPARE(read("10%\r20%\r\nend"), (QList<Run>{{"10%"}, {"20%\nend", -1, false, true}}));
+        // titles, links, moves, bells and marks that turn text around are left out; a string does not swallow the next line
+        UPDRAFT_COMPARE(read(QString::fromUtf8("a\x1b]0;title\x07" "b\x1b]8;;http://x\x1b\\c\x1b[2Kd\x1b(Be\x07\x08" "f\u202Eg\u009B31mh")), (QList<Run>{{"abcdefg"}, {"h", 1}}));
+        UPDRAFT_COMPARE(read("\x1b]0;never ends\nnext"), (QList<Run>{{"\nnext"}}));
+        AnsiText cut;   // a sequence in two pieces, and the colour goes on
+        UPDRAFT_COMPARE(cut.take("x\x1b[3"), (QList<Run>{{"x"}}));
+        UPDRAFT_COMPARE(cut.take("2my"), (QList<Run>{{"y", 2}}));
+        UPDRAFT_COMPARE(cut.take("z"), (QList<Run>{{"z", 2}}));
+        for (const bool dark : {false, true}) {
+            quick_style::Theme::instance()->force(dark);
+            for (const QColor &c : quick_style::Theme::instance()->terminal()) REQUIRE(quick_style::Palette::contrast(c, quick_style::Theme::instance()->ground()) >= 4.5);
+        }
+        quick_style::Theme::instance()->force(std::nullopt);
+    }
 };
 
 UPDRAFT_CASE(TstFleetUi, modelShowsNamesTonesAndTimes)
@@ -650,3 +675,4 @@ UPDRAFT_CASE(TstFleetUi, trayStatesAndTheirWords)
 UPDRAFT_CASE(TstFleetUi, aClickOnTheTrayOpensItsMenu)
 UPDRAFT_CASE(TstFleetUi, agentTrayHasItsOwnCategoriesAndPreferencesThatStick)
 UPDRAFT_CASE(TstFleetUi, theCliSeesTheSameFleet)
+UPDRAFT_CASE(TstFleetUi, whatWasPrintedForATerminal)

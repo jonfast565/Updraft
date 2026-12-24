@@ -4,6 +4,7 @@
 #include "updraft/base/LocalTime.h"
 #include "updraft/base/Text.h"
 #include "updraft/lite/CentralSettings.h"
+#include "updraft/lite/Download.h"
 #include "updraft/lite/Files.h"
 #include "updraft/lite/Release.h"
 #include "updraft/lite/Setup.h"
@@ -217,7 +218,15 @@ std::string Engine::readyReason(const Product &product, const Offer &offer) cons
     return why.empty() ? "approval" : why;                 // it was tried before, skipped, or updates are paused: a person decides
 }
 
-// No names of people, files or computers: as the agent's reports.
+// As the server takes it: one line of UTF-8, 100 characters at most. A name in this system's own letters that is no UTF-8 loses those.
+std::string Engine::reportedName(const std::string &name, Charset::Name charset)
+{
+    std::string plain;
+    for (const char c : Charset::toUtf8(name, charset)) if (static_cast<unsigned char>(c) >= 0x20 && c != 0x7F) plain += c;
+    return base::Text::trimmed(base::Text::leftUtf16(plain, 100));
+}
+
+// No names of people or files, and the computer's own only with report.identify: as the agent's reports.
 base::Json Engine::about() const
 {
     using base::Json;
@@ -240,8 +249,11 @@ base::Json Engine::about() const
         products.push(std::move(o));
     }
     if (m_config.report.software) all.push(softwareReport());
-    if (m_config.report.state)
-        all.push(Json().set("type", "state").set("machine", machine).set("platform", platform()).set("agent", kVersion.toString()).set("products", std::move(products)).set("host_groups", groups));
+    if (m_config.report.state) {
+        Json state = Json().set("type", "state").set("machine", machine).set("platform", platform()).set("agent", kVersion.toString()).set("products", std::move(products)).set("host_groups", groups);
+        if (const std::string name = m_config.report.identify ? reportedName(m_host.machineName(), m_host.charset()) : std::string(); !name.empty()) state.set("hostname", name);
+        all.push(std::move(state));
+    }
     if (m_config.report.telemetry) {
         Json facts = Json().set("agent.version", kVersion.toString()).set("agent.old_system", true);
         if (const std::string v = m_host.systemVersion(); !v.empty()) facts.set("os.version", v);
@@ -300,7 +312,8 @@ bool Engine::check(std::string *why)
     m_policy.reset();
     // Read before the trust file and checked after it: whoever replaces both puts the trust file there first.
     const auto file = Release::policy(m_host, m_config);
-    if (!file) { *why = file.error().message; return false; }   // a server that is not there is not asked twice
+    m_nothingYet = !file && awaitsFirstPolicy(file.error().message);
+    if (!file) { *why = m_nothingYet ? "The fleet has published nothing yet" : file.error().message; return false; }   // a server that is not there is not asked twice
     const std::string trust = followTrust();
     std::string signer;
     std::string bad = m_trust.verifyPolicy(file->bytes, file->signature, scopeId(), m_host.now(), &signer);
@@ -314,6 +327,14 @@ bool Engine::check(std::string *why)
     for (const Product &p : m_config.products) m_offers[p.name] = offerFor(*m_policy, p);
     noteOffers();
     return true;
+}
+
+// The fleet's own server has no policy, and this computer never had one: a new fleet, not a fault. As AgentEngine::awaitsFirstPolicy.
+bool Engine::awaitsFirstPolicy(const std::string &why) const
+{
+    const auto &fleet = m_config.report.server;
+    return fleet && m_config.updates.web() && m_config.updates.server() == fleet->server() && m_config.updates.port() == fleet->port()
+           && m_state.policies.lastSerial() < 0 && why.find(Download::kMissing) != std::string::npos;
 }
 
 void Engine::noteOffers()

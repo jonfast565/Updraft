@@ -40,7 +40,7 @@ Item {
             USelectable { id: words; objectName: "output"; x: 8; y: 6; width: parent.width - 16; font.family: Theme.mono; font.pixelSize: Theme.small; wrapMode: TextEdit.WrapAnywhere; Accessible.name: view.name }
         }
         UText { objectName: "blank"; visible: text !== ""; x: 9; y: 7; text: view.feed.blank; font.pixelSize: Theme.small; color: Theme.muted }
-        OutputDocument { area: words; chunks: view.feed.chunks; error: Theme.tones[5] }
+        OutputDocument { area: words; chunks: view.feed.chunks; colors: Theme.terminal }
         Connections { target: view.feed; function onGrew(): void { if (view.feed.chunks.length === 0) flick.atEnd = true; } }
     }
     ToneNote { id: foot; objectName: "outputNote"; anchors.bottom: parent.bottom; width: parent.width; height: visible ? implicitHeight + 6 : 0; text: view.feed.note; tone: view.feed.noteTone }

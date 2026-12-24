@@ -23,7 +23,7 @@ using namespace updraft;
 using namespace updraft::fleet;
 
 // Qt-side helpers for the std rule API.
-[[maybe_unused]] using updraft::test::Operator;
+using updraft::test::Operator;
 using updraft::test::Operators;
 
 static updraft::base::Json F(const ::updraft::test::JsonMap &m) { return ::updraft::base::Json(m); }

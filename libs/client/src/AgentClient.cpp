@@ -59,6 +59,7 @@ std::string TrayText::working(const Json &p)
 
 std::string TrayText::tooltip(TrayState s, const Json &st, const Json &p)
 {
+    if (s == TrayState::Idle && st["nothingPublished"].asBool()) return "Updraft — nothing published yet";
     switch (s) {
     case TrayState::Offline: return "Updraft — update agent not running";
     case TrayState::Idle: return "Updraft — up to date";

@@ -47,7 +47,7 @@ Column {
         spacing: 8
         Row {
             spacing: 4
-            UButton { objectName: "addKey"; kind: "main"; text: qsTr("Save a key…"); enabled: page.desk.whyNotAdd === ""; why: page.desk.whyNotAdd; onClicked: page.desk.add() }
+            UButton { objectName: "addKey"; kind: "main"; text: qsTr("Choose key file…"); enabled: page.desk.whyNotAdd === ""; why: page.desk.whyNotAdd; onClicked: page.desk.add() }
             UInfo { about: qsTr("the saved keys"); words: page.desk.words }
         }
         UText { objectName: "whyNotAdd"; width: parent.width; visible: text !== ""; text: page.desk.whyNotAdd; color: Theme.muted; font.pixelSize: Theme.small }

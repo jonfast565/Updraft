@@ -350,7 +350,8 @@ is how many snapshots the VM had when the agent last did snapshot work (or `unkn
 `vmsnap.<name>.<snapshot>` (the newest 12 the agent took) its time, size when taken and whether the memory is in it (`?` when
 not known). Snapshots made by hand are only counted. `"identify": true` (with
 `"label": "Front desk"`) additionally sends the label and the host name, so people can find the machine; without it the console
-shows the hashed id and host groups only. `updraft-fleet-server` keeps the latest facts per machine plus a short numeric
+shows the hashed id and host groups only. A machine that joins with a code has it on from the start (`updraftctl fleet init` and the
+console's settings file write it too), and the name then goes with the state report as well; set it to `false` to keep it to yourself. `updraft-fleet-server` keeps the latest facts per machine plus a short numeric
 history (500 points per metric) and serves the console: `GET /admin/machines` (`?facts=1`: with what each machine reported about itself), `GET /admin/machines/<id>[?history=<metric>]`,
 `GET|PUT /admin/rules` and `GET /admin/compliance`; the console draws CPU and memory sparklines from the history
 and a disk pie from the latest facts. `GET /admin/jobs[?machine=<id>]` lists what signed commands ran (state, exit code,

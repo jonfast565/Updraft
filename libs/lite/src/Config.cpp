@@ -181,7 +181,7 @@ private:
         if (!why.empty()) return fail(why);
         const Json &r = m_o["report"];
         if (r.isNull()) return m_o["enrol_code"].isNull() || fail("enrol_code is for a fleet server: name it in report.url");
-        if (!known(r, "report", {"url", "state", "telemetry", "commands", "software", "requests"}) || !flag(r["software"], "report.software", &m_c.report.software) || !flag(r["requests"], "report.requests", &m_c.report.requests)
+        if (!known(r, "report", {"url", "state", "telemetry", "identify", "commands", "software", "requests"}) || !flag(r["identify"], "report.identify", &m_c.report.identify) || !flag(r["software"], "report.software", &m_c.report.software) || !flag(r["requests"], "report.requests", &m_c.report.requests)
             || !flag(r["commands"], "report.commands", &m_c.report.commands) || !flag(r["state"], "report.state", &m_c.report.state) || !flag(r["telemetry"], "report.telemetry", &m_c.report.telemetry)) return false;
         if (r["url"].isNull()) return true;
         const auto server = Address::parse(r["url"].asString(), m_paths, &why);
@@ -269,7 +269,7 @@ private:
 
 const std::vector<std::string_view> &Config::followed()
 {
-    static const std::vector<std::string_view> all = {"host_groups", "categories", "install_mode", "install_schedule", "maintenance_window", "report.state", "report.telemetry", "products", "source.url",
+    static const std::vector<std::string_view> all = {"host_groups", "categories", "install_mode", "install_schedule", "maintenance_window", "report.state", "report.telemetry", "report.identify", "products", "source.url",
                                                         "external_installers.enabled", "portal.enabled", "report.software", "report.requests",
                                                         "report.commands", "scripts.enabled", "scripts.interpreters", "scripts.max_output_kib", "collect.enabled", "collect.max_kib", "collect.entries"};
     return all;

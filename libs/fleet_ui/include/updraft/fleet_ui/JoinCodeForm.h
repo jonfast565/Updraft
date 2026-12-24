@@ -20,6 +20,8 @@ class UPDRAFT_FLEET_UI_EXPORT JoinCodeForm : public QObject {
     Q_PROPERTY(QString daysProblem READ daysProblem NOTIFY changed FINAL)
     Q_PROPERTY(QString whyNotOld READ whyNotOld NOTIFY changed FINAL)
     Q_PROPERTY(QString whyNot READ whyNot NOTIFY changed FINAL)
+    Q_PROPERTY(QString missing READ missing NOTIFY changed FINAL)              // what this computer needs first, "" = nothing
+    Q_PROPERTY(QString fixedIn READ fixedIn NOTIFY changed FINAL)              // the section of Settings where that is
     Q_PROPERTY(QString refused READ refused NOTIFY changed FINAL)
     Q_PROPERTY(QString code READ code NOTIFY changed FINAL)                    // "" until there is one
     Q_PROPERTY(QString command READ command NOTIFY changed FINAL)              // for the machine; an old system has none
@@ -43,6 +45,8 @@ public:
     QString usesProblem() const { return rangeProblem(uses(), kMostMachines); }
     QString daysProblem() const { return rangeProblem(m_days, kMostDays); }
     QString whyNotOld() const { return m_desk->oldPort() > 0 ? QString() : tr("This server has no way in for them (--old-clients-port)"); }
+    QString missing() const;
+    QString fixedIn() const;
     QString whyNot() const;
     QString refused() const { return m_refused; }
     QString code() const { return m_code; }

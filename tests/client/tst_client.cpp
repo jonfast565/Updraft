@@ -51,6 +51,7 @@ public:
 
     void tooltipShowsRateAndEta()
     {
+        UPDRAFT_COMPARE(TrayText::tooltip(TrayState::Idle, parse(R"({"nothingPublished":true})"), Json::Object()), std::string("Updraft — nothing published yet"));
         const Json dl = parse(R"({"kind":"update","product":"acme","version":"2.0.0","progress":0.25,"phase":"download","rate":1048576.0,"eta":30.0})");
         UPDRAFT_COMPARE(TrayText::tooltip(TrayState::Working, Json::Object(), dl),
                         std::string("Updraft — update acme 2.0.0 (25%) · 1.00 MiB/s · download ETA 30 s"));   // no whole-job estimate yet

@@ -166,7 +166,7 @@ QString ProductPage::overallLine() const { return overall() < 0 ? QString() : Wo
 QString ProductPage::line() const
 {
     if (!working()) return {};
-    if (progress() < 0) return WorkWords::stateText(m_work);
+    if (progress() < 0) return isProduct() ? WorkWords::stateText(m_work) : QString();   // of anything else, its state is all there is, and stands above
     const QString going = WorkWords::progressLine(m_agent->progressNow());
     return holding() ? tr("%1. %2").arg(WorkWords::stateText(m_work), going) : going;
 }

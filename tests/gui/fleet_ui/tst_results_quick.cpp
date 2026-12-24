@@ -74,7 +74,7 @@ public:
         UPDRAFT_COMPARE(b.groupText(), QString::fromStdString(usual));
         REQUIRE(!b.canCompare());
         REQUIRE(!s.group("No answer (offline)").isEmpty());
-        REQUIRE(!s.group("Refused (scripts-off)").isEmpty());
+        REQUIRE(!s.group("Refused (scripts are off there)").isEmpty());
         b.setGroup(s.group("1 machine printed this"));
         REQUIRE(b.groupText().contains("--- stderr ---\ndisk: 97%"));
         REQUIRE(QuickLook::click(s.window.get(), "groupCompare"));
@@ -99,7 +99,7 @@ public:
         s.pick("Refused");
         UPDRAFT_COMPARE(b.visibleRows().size(), std::size_t(1));
         b.setTab(ResultsBoard::Machines);
-        REQUIRE(b.machineText().contains("Refused (scripts-off): it has no output."));
+        REQUIRE(b.machineText().contains("Refused (scripts are off there): it has no output."));
         b.setOutcome(0);
         s.settle();
         UPDRAFT_COMPARE(b.machines()->count(), 45);

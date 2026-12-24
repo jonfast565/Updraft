@@ -52,7 +52,7 @@ std::optional<AgentConfig> Enrolment::prepare(const Request &r, std::string *why
     }
     if (!r.server.empty()) {
         const std::string url = reportUrl(r.server);
-        Json report = o["report"].isObject() ? o["report"] : Json().set("commands", true).set("live", true);
+        Json report = o["report"].isObject() ? o["report"] : Json().set("commands", true).set("live", true).set("identify", true);
         o.set("report", report.set("url", url));
         if (!o.contains("source") && !o.contains("policy_repo")) o.set("source", Json().set("kind", "https").set("url", url.substr(0, url.size() - std::string("v1/report").size()) + "updates/"));
     }

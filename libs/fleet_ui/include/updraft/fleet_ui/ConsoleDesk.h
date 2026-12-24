@@ -55,6 +55,7 @@ class UPDRAFT_FLEET_UI_EXPORT ConsoleDesk : public QObject {
     Q_PROPERTY(bool inEditor READ inEditor NOTIFY inEditorChanged FINAL)           // the script editor is used: it asks the questions
     Q_PROPERTY(int place READ place WRITE setPlace NOTIFY placeChanged FINAL)
     Q_PROPERTY(QString signInWords READ signInWords NOTIFY placeChanged FINAL)     // on a page that has nothing to show yet
+    Q_PROPERTY(QVariantList firstSteps READ firstSteps NOTIFY changed FINAL)       // {key, text, done}: until the fleet has a machine, for who may add one
     Q_PROPERTY(bool admin READ admin NOTIFY changed FINAL)               // a person who is one: Accounts is there
     Q_PROPERTY(bool configured READ configured NOTIFY changed FINAL)     // it has a server and someone to ask as
     Q_PROPERTY(bool person READ person NOTIFY changed FINAL)
@@ -111,6 +112,7 @@ public:
     bool configured() const { return m_core->client()->configured() && !session()->ended(); }
     bool person() const { return session()->person(); }
     QString signInWords() const;
+    QVariantList firstSteps() const;
     QString account() const { return session()->label(); }
     QString server() const { return m_core->client()->server().host(); }
     QString connection() const { return status().first; }
@@ -130,6 +132,9 @@ public:
     Q_INVOKABLE void showAccount() { session()->showAccount(); }
     Q_INVOKABLE void openMachine(const QString &id);
     Q_INVOKABLE void openMachineSettings();                              // of the machine that is chosen
+    Q_INVOKABLE void addMachine();                                       // asks for a new code on the Joining page
+    Q_INVOKABLE void openSettings(const QString &section);
+    Q_INVOKABLE void takeStep(const QString &key);
     Q_INVOKABLE void newRollout();
     Q_INVOKABLE QVariantList sharedResults();                            // {command, title}: pushes that were for every machine chosen, newest first
     Q_INVOKABLE void showShared(const QString &command);                 // its results on the machines chosen
@@ -186,6 +191,7 @@ private:
     QTimer m_clock;
     int m_place = Overview, m_machinesView = AllMachines;
     bool m_adding = false;
+    bool m_wasEnded = false;
     Message m_message;
 };
 

@@ -55,6 +55,7 @@ bool MachineStore::createTables(std::string *err) const
         m_db.execute(R"(CREATE TABLE IF NOT EXISTS machine_telemetry (
             machine TEXT PRIMARY KEY, received TEXT NOT NULL, platform TEXT, agent TEXT, host_groups TEXT, label TEXT,
             hostname TEXT, interval_min INTEGER, facts TEXT NOT NULL))") &&
+        m_db.execute("CREATE TABLE IF NOT EXISTS machine_names (machine TEXT PRIMARY KEY, label TEXT NOT NULL, hostname TEXT NOT NULL)") &&
         m_db.execute("CREATE TABLE IF NOT EXISTS machine_trust (machine TEXT PRIMARY KEY, received TEXT NOT NULL, keys TEXT NOT NULL)") &&
         m_db.execute(R"(CREATE TABLE IF NOT EXISTS telemetry_history (
             id $ID, machine TEXT NOT NULL, metric TEXT NOT NULL, ts TEXT NOT NULL, value $REAL NOT NULL))") &&
@@ -83,6 +84,27 @@ bool MachineStore::storeTelemetry(const Json &o, const std::string &now) const
         return false;
     storeHistory(machine, facts, now);
     return true;
+}
+
+bool MachineStore::validName(const Json &report) { return FleetFields::plainText(report["label"].asString(), 60) && FleetFields::plainText(report["hostname"].asString(), 100); }
+
+// What it is called comes with what is installed. A machine that says no name any more has none.
+bool MachineStore::storeName(const Json &report) const
+{
+    const std::string &machine = report["machine"].asString(), &label = report["label"].asString(), &hostname = report["hostname"].asString();
+    if (label.empty() && hostname.empty()) return m_db.execute("DELETE FROM machine_names WHERE machine = ?", {machine});
+    return m_db.execute("INSERT INTO machine_names(machine, label, hostname) VALUES (?,?,?) ON CONFLICT(machine) DO UPDATE SET label = excluded.label, hostname = excluded.hostname", {machine, label, hostname});
+}
+
+void MachineStore::addNames(std::map<std::string, Row> &rows) const
+{
+    const auto names = m_db.query("SELECT machine, label, hostname FROM machine_names");
+    for (const updraft::db::Row &q : names ? *names : updraft::db::Rows{}) {
+        const auto row = rows.find(q.text(0));
+        if (row == rows.end()) continue;
+        row->second.label = q.text(1);
+        row->second.hostname = q.text(2);
+    }
 }
 
 bool MachineStore::storeTrust(const Json &o, const std::string &now) const
@@ -186,6 +208,7 @@ std::vector<MachineStore::Row> MachineStore::loadRows() const
     std::map<std::string, Row> rows;
     addTelemetry(rows);
     addSnapshots(rows);
+    addNames(rows);
     addTrust(rows);
     addSoftware(rows);
     addAbout(rows);

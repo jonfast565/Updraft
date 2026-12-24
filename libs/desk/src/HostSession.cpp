@@ -64,7 +64,7 @@ bool HostSession::prepare()
 {
     std::string why;
     if (!m_secure) { end("protocol"); return false; }
-    if (!m_desktop.open(m_opt.scope, &why)) { end("no-permission"); return false; }
+    if (!m_desktop.open(m_opt.scope, &why)) { end(m_desktop.refusal()); return false; }
     m_desktop.onEnded([this](const std::string &reason) { end(reason); });
     {
         const std::lock_guard lock(m_lock);

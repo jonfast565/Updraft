@@ -12,7 +12,7 @@ Column {
     property int still: 500
     function settled(): bool { return Date.now() - since > still; }
     onVisibleChanged: if (visible) since = Date.now()
-    UText { objectName: "line"; width: parent.width; text: row.page.line; font.pixelSize: Theme.body }
+    UText { objectName: "line"; width: parent.width; visible: text !== ""; text: row.page.line; font.pixelSize: Theme.body }
     UBar { objectName: "bar"; width: parent.width; visible: row.page.progress >= 0; value: row.page.progress; name: qsTr("This package") }
     UText { objectName: "allLine"; width: parent.width; visible: text !== ""; text: row.page.overallLine; color: Theme.muted }
     UBar { objectName: "allBar"; width: parent.width; visible: row.page.overall >= 0; value: row.page.overall; name: qsTr("All packages") }

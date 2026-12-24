@@ -14,6 +14,7 @@
 #include "updraft/ui/SingleInstance.h"
 #include "updraft/ui/RestartController.h"
 #include "updraft/ui/TrayController.h"
+#include "updraft/ui/WindowPlatform.h"
 #include "updraft/ui_style/Icons.h"
 
 #include <QApplication>
@@ -26,7 +27,9 @@ using namespace updraft;
 int main(int argc, char **argv)
 {
     const quick_style::Graphics graphics(argc, argv, {"--show"});   // before everything it would have to wait for
+    ui::WindowPlatform::choose();
     QApplication app(argc, argv);
+    ui::WindowPlatform::chosen();
     QApplication::setApplicationName("Updraft");
     QApplication::setWindowIcon(ui_style::brandIcon());   // dialogs and the window fallback (Linux, Windows taskbar)
     QApplication::setQuitOnLastWindowClosed(false);   // lives in the tray

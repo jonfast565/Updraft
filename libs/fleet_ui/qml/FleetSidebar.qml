@@ -68,10 +68,10 @@ Item {
                 id: words
                 visible: !side.narrow
                 x: 30
-                width: parent.width - x - 30
-                UText { objectName: "connection"; width: parent.width; text: side.desk.connection; font.weight: Font.DemiBold }
+                width: parent.width - x - (again.visible ? 30 : 4)
+                UText { objectName: "connection"; width: parent.width; text: side.desk.connection; font.weight: Font.DemiBold; elide: Text.ElideRight; wrapMode: Text.NoWrap }
                 UText { width: parent.width; visible: text !== ""; text: side.desk.server; font.pixelSize: Theme.small; color: Theme.muted; elide: Text.ElideMiddle; wrapMode: Text.NoWrap }
-                UText { width: parent.width; visible: text !== ""; text: side.desk.updated; font.pixelSize: Theme.small; color: Theme.muted }
+                UText { width: parent.width; visible: text !== ""; text: side.desk.updated; font.pixelSize: Theme.small; color: Theme.muted; elide: Text.ElideRight; wrapMode: Text.NoWrap }
             }
             UIconButton { id: again; objectName: "refresh"; visible: !side.narrow && side.desk.configured; anchors { right: parent.right; rightMargin: 4 } text: qsTr("Refresh"); glyph: UIcon.Refresh; onClicked: side.desk.refresh() }
         }

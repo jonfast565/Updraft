@@ -55,28 +55,28 @@ T.ApplicationWindow {
         detailShown: win.shelves ? win.desk.software.detail : !win.onMachines || !listShown || win.onJoining || win.onMachineSettings || win.desk.machines.chosen > 0
         sidebar: FleetSidebar { anchors.fill: parent; desk: win.desk; narrow: space.narrow }
         list: [
-            MachinesViews { z: 1; y: Theme.header + (message.visible ? message.height : 0); width: parent?.width ?? 0; visible: win.onMachines && win.desk.configured; desk: win.desk },
+            MachinesViews { z: 1; y: Theme.header; width: parent?.width ?? 0; visible: win.onMachines && win.desk.configured; desk: win.desk },
             MachinesTable {
                 id: table
-                anchors { fill: parent; topMargin: message.visible ? message.height : 0 }
+                anchors { fill: parent; bottomMargin: message.visible ? message.height : 0 }
                 visible: win.onMachines && !win.onJoining && !win.onMachineSettings
                 switchRoom: win.desk.configured ? Theme.control + 6 : 0
                 some: win.desk.machines.total > 0
                 desk: win.desk.machines
                 onMenuAsked: (from, x, y) => actions.popup(from, x, y)
             },
-            FleetState { anchors { fill: parent; topMargin: Theme.header + Theme.control } visible: table.visible && !table.some; desk: win.desk },
-            JoiningList { id: joining; anchors { fill: parent; topMargin: message.visible ? message.height : 0 } visible: win.onJoining; desk: win.desk.joining },
-            SettingPlaces { anchors { fill: parent; topMargin: message.visible ? message.height : 0 } visible: win.onMachineSettings; desk: win.desk.machineSettings },
-            RolloutList { anchors { fill: parent; topMargin: message.visible ? message.height : 0 } visible: win.onRollouts; desk: win.desk.rollouts },
-            SoftwareList { id: software; anchors { fill: parent; topMargin: message.visible ? message.height : 0 } visible: win.onSoftware; desk: win.desk.software; configured: win.desk.configured; adding: win.desk.adding; onAddAsked: on => win.desk.adding = on; onIdeAsked: win.desk.openIde() },
-            SettingsList { anchors { fill: parent; topMargin: message.visible ? message.height : 0 } visible: win.onSettings; desk: win.desk.settings },
-            RuleList { anchors { fill: parent; topMargin: message.visible ? message.height : 0 } visible: win.onCompliance; desk: win.desk.compliance },
-            ScriptsList { anchors { fill: parent; topMargin: message.visible ? message.height : 0 } visible: win.onScripts; desk: win.desk.scripts },
-            AccountsList { anchors { fill: parent; topMargin: message.visible ? message.height : 0 } visible: win.onAccounts; desk: win.desk.accounts }
+            FleetState { anchors { fill: parent; topMargin: Theme.header + Theme.control; bottomMargin: message.visible ? message.height : 0 } visible: table.visible && !table.some; desk: win.desk },
+            JoiningList { id: joining; anchors { fill: parent; bottomMargin: message.visible ? message.height : 0 } visible: win.onJoining; desk: win.desk.joining },
+            SettingPlaces { anchors { fill: parent; bottomMargin: message.visible ? message.height : 0 } visible: win.onMachineSettings; desk: win.desk.machineSettings },
+            RolloutList { anchors { fill: parent; bottomMargin: message.visible ? message.height : 0 } visible: win.onRollouts; desk: win.desk.rollouts },
+            SoftwareList { id: software; anchors { fill: parent; bottomMargin: message.visible ? message.height : 0 } visible: win.onSoftware; desk: win.desk.software; configured: win.desk.configured; adding: win.desk.adding; onAddAsked: on => win.desk.adding = on; onIdeAsked: win.desk.openIde() },
+            SettingsList { anchors { fill: parent; bottomMargin: message.visible ? message.height : 0 } visible: win.onSettings; desk: win.desk.settings },
+            RuleList { anchors { fill: parent; bottomMargin: message.visible ? message.height : 0 } visible: win.onCompliance; desk: win.desk.compliance },
+            ScriptsList { anchors { fill: parent; bottomMargin: message.visible ? message.height : 0 } visible: win.onScripts; desk: win.desk.scripts },
+            AccountsList { anchors { fill: parent; bottomMargin: message.visible ? message.height : 0 } visible: win.onAccounts; desk: win.desk.accounts }
         ]
         detail: Item {
-            anchors { fill: parent; topMargin: message.visible ? message.height : 0 }
+            anchors { fill: parent; bottomMargin: message.visible ? message.height : 0 }
             OverviewPane { anchors.fill: parent; visible: win.desk.place === ConsoleDesk.Overview && win.desk.configured; desk: win.desk }
             MachinePane {
                 anchors.fill: parent
@@ -85,7 +85,7 @@ T.ApplicationWindow {
                 onMenuAsked: (from, x, y) => actions.popup(from, x, y)
             }
             JoiningPane { anchors.fill: parent; visible: win.onJoining; desk: win.desk.joining }
-            MachineSettingsPane { id: machineSettings; anchors.fill: parent; visible: win.onMachineSettings; desk: win.desk.machineSettings }
+            MachineSettingsPane { id: machineSettings; anchors.fill: parent; visible: win.onMachineSettings; desk: win.desk.machineSettings; onAccountAsked: win.desk.showAccount() }
             StagedPane { anchors.fill: parent; visible: win.onRollouts && space.listShown && win.desk.rollouts.view === RolloutsDesk.Staged; desk: win.desk.rollouts.staged }
             CommandPane { anchors.fill: parent; visible: win.onRollouts && space.listShown && win.desk.rollouts.view === RolloutsDesk.Commands; desk: win.desk.rollouts.commands }
             WaitingPane { anchors.fill: parent; visible: win.onRollouts && space.listShown && win.desk.rollouts.view === RolloutsDesk.Waiting; desk: win.desk.rollouts.commands }
@@ -114,6 +114,7 @@ T.ApplicationWindow {
         id: message
         objectName: "message"
         x: space.narrow ? 44 : 164
+        anchors.bottom: parent.bottom                   // what is above it stays where it is
         width: parent.width - x
         text: win.desk.message
         tone: win.desk.messageTone
@@ -124,7 +125,7 @@ T.ApplicationWindow {
     MachineActions { id: actions; desk: win.desk.machines; onSettingsAsked: win.desk.openMachineSettings(); onPastScriptsAsked: win.desk.showPastScripts(); onResultsAsked: shared.ask() }
     SharedResults { id: shared; desk: win.desk }
     MachineSheets { desk: win.desk.machines }
-    JoiningSheets { desk: win.desk.joining }
+    JoiningSheets { desk: win.desk.joining; onSettingsAsked: section => win.desk.openSettings(section) }
     SettingSheets { desk: win.desk.machineSettings }
     SendSheet { desk: win.desk.sending }
     PlanSheet { form: win.desk.plan }

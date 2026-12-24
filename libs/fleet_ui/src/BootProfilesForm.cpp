@@ -242,7 +242,7 @@ void BootProfilesForm::putFiles()
         const auto row = [&](const QString &key, bool needed, bool driver) {
             const FileRef *f = fileOf(p, key);
             rows << QVariantMap{{"key", key}, {"label", fileLabel(key)}, {"needed", needed}, {"driver", driver}, {"name", q(f->name)}, {"sha", q(f->sha256)},
-                                {"nameProblem", wrong.value(key + u".name").toString()}, {"shaProblem", wrong.value(key + u".sha256").toString()}, {"known", knownFor(key, p.kind)}};
+                                {"nameProblem", wrong.value(key + QStringLiteral(".name")).toString()}, {"shaProblem", wrong.value(key + QStringLiteral(".sha256")).toString()}, {"known", knownFor(key, p.kind)}};
         };
         for (const auto &slot : Netboot::files(p.kind)) row(QString::fromLatin1(slot.key), slot.needed, false);
         for (int i = 0; p.windows() && i < int(p.drivers.size()); ++i) row(QStringLiteral("drivers.%1").arg(i), true, true);
@@ -252,13 +252,13 @@ void BootProfilesForm::putFiles()
 
 void BootProfilesForm::take(const QString &file, const QString &name)
 {
-    set(file + u".name", name);
+    set(file + QStringLiteral(".name"), name);
     for (const auto &i : m_all.items()) {
         Profile p = i.entry;
         for (const auto &slot : Netboot::files(p.kind))
-            if (const FileRef &f = p.*slot.file; q(f.name) == name && !f.sha256.empty()) return set(file + u".sha256", q(f.sha256));
+            if (const FileRef &f = p.*slot.file; q(f.name) == name && !f.sha256.empty()) return set(file + QStringLiteral(".sha256"), q(f.sha256));
     }
-    set(file + u".sha256", QString());                                              // it was another file's
+    set(file + QStringLiteral(".sha256"), QString());                                              // it was another file's
 }
 
 void BootProfilesForm::addDriver()

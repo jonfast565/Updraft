@@ -323,6 +323,23 @@ public:
     }
 
     // The open half goes to the server, the secret one is shown once.
+    // What this computer lacks is said before anything is filled in, with the way to it.
+    void aCodeNeedsAKeyFirst()
+    {
+        Bench b;
+        KeyRing::use(std::make_unique<KeyRing>(std::make_shared<secret_store::MemoryStore>(), std::string()));
+        b.desk()->addMachine();
+        UPDRAFT_TRY(b.shown("codeMissing"), 5000);
+        REQUIRE((b.text("codeMissing").contains("signing key") && !b.on("yes")));
+        b.look("new-code-no-key");
+        b.click("codeFix");
+        UPDRAFT_COMPARE(b.desk()->place(), int(ConsoleDesk::Settings));
+        UPDRAFT_COMPARE(b.desk()->settings()->chosen(), QString("keys"));
+        test::ThisComputer::forget();
+        b.desk()->addMachine();
+        UPDRAFT_TRY(b.text("codeMissing").contains("root certificate"), 5000);
+    }
+
     void aCodeComesWithItsSettingsFile()
     {
         Bench b;
@@ -355,11 +372,13 @@ public:
             if (old) {
                 const auto c = lite::Config::fromJson(text, lite::Paths(lite::Paths::Style::Windows), &why);
                 REQUIRE_MESSAGE(c, why);
+                REQUIRE((c->report.commands && c->report.identify));
                 REQUIRE((c->enrolCode == code.toStdString() && c->report.server->text() == "http://127.0.0.1:" + std::to_string(b.s->server().oldClientsPort())));
             } else {
                 const Json o = *Json::parse(text);
                 UPDRAFT_COMPARE(o["report"]["url"].asString(), b.s->base() + "/v1/report");
                 UPDRAFT_COMPARE(o["enrol_code"].asString(), code.toStdString());
+                REQUIRE((o["report"]["commands"].asBool() && o["report"]["live"].asBool() && o["report"]["identify"].asBool()));
             }
             b.click("codeDone");
             UPDRAFT_TRY(!b.shown("codeDone"), 5000);
@@ -605,6 +624,7 @@ public:
 UPDRAFT_CASE(TstJoiningQuick, machinesJoinAndAreVouchedFor)
 UPDRAFT_CASE(TstJoiningQuick, aChangedNameIsAskedAbout)
 UPDRAFT_CASE(TstJoiningQuick, aStrangersMachineIsComparedFirst)
+UPDRAFT_CASE(TstJoiningQuick, aCodeNeedsAKeyFirst)
 UPDRAFT_CASE(TstJoiningQuick, aCodeComesWithItsSettingsFile)
 UPDRAFT_CASE(TstJoiningQuick, settingsInLayers)
 UPDRAFT_CASE(TstJoiningQuick, aPersonSignsWhatCouldRunCode)

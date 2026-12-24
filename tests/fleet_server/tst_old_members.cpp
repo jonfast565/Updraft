@@ -468,9 +468,45 @@ public:
         FleetServer none(o);
         REQUIRE((!none.start(&why) && Text::contains(why, "sign-as")));
     }
+
+    // As the agent: a fleet without a policy is new, not broken; one whose policy is gone is.
+    void aNewFleetHasPublishedNothing()
+    {
+        Bench b;
+        const std::string policy = b.updates + "/channels.json", aside = b.dir.path() + "/channels.json";
+        std::filesystem::rename(policy, aside);
+        OldPc pc(b, "pc", b.code());
+        UPDRAFT_COMPARE(pc.run(), int(Cli::Ok));
+        REQUIRE((pc.error.empty() && pc.view.status.text == "Nothing published yet" && pc.view.status.tone == lite::View::Tone::Neutral));
+        REQUIRE(Text::contains(pc.output, "published nothing yet"));
+        std::filesystem::rename(aside, policy);
+        UPDRAFT_COMPARE(pc.run(), int(Cli::Ok));
+        REQUIRE(pc.view.status.text != "Nothing published yet");
+        std::filesystem::remove(policy);
+        UPDRAFT_COMPARE(pc.run(), int(Cli::Failed));
+        REQUIRE(Text::contains(pc.error, "does not have that file"));
+    }
+
+    void saysItsNameWhenThatIsOn()
+    {
+        Bench b;
+        OldPc pc(b, "pc", b.code());
+        pc.m.characters = lite::Charset::Name::MacRoman;
+        pc.m.name = "Ren\x8e's\tMac";              // as Mac OS writes it
+        const auto hostname = [&] { return b.s->call("GET", "/admin/machines", b.admin).body["machines"][0]["hostname"].asString(); };
+        UPDRAFT_COMPARE(pc.run(), int(Cli::Ok));
+        UPDRAFT_COMPARE(hostname(), std::string());
+        Json own = *Json::parse(pc.config());
+        own.set("report", Json(own["report"]).set("identify", true));
+        REQUIRE(Fs::writeFileAtomic(pc.folder + "/config.jsn", own.dump()));
+        UPDRAFT_COMPARE(pc.run(), int(Cli::Ok));
+        UPDRAFT_COMPARE(hostname(), std::string("Ren\u00e9'sMac"));
+    }
 };
 
 UPDRAFT_CASE(TstOldMembers, joinsReportsAndTakesSettings)
+UPDRAFT_CASE(TstOldMembers, aNewFleetHasPublishedNothing)
+UPDRAFT_CASE(TstOldMembers, saysItsNameWhenThatIsOn)
 UPDRAFT_CASE(TstOldMembers, tellsHowAnInstallEnded)
 UPDRAFT_CASE(TstOldMembers, whatTheFleetAssigns)
 UPDRAFT_CASE(TstOldMembers, aRequestIsAnswered)

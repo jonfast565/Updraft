@@ -88,7 +88,7 @@ bool EnrolCommand::forOld(Json *o, std::string *why) const
     if (!m_p.isSet("server")) { *why = "say where the fleet server is: --server http://SERVER:PORT, with the port of its --old-clients-port"; return false; }
     if (!rootCertificate(o, why)) return false;
     o->set("source", Json().set("url", m_p.isSet("source") ? m_p.value("source") : serverUrl() + "/updates"));
-    o->set("report", Json().set("url", serverUrl()).set("commands", true));
+    o->set("report", Json().set("url", serverUrl()).set("commands", true).set("identify", true));
     if (m_p.isSet("code")) o->set("enrol_code", m_p.value("code"));
     products(o);
     o->set("host_groups", groups());
@@ -150,7 +150,7 @@ std::string EnrolCommand::serverUrl() const
 void EnrolCommand::report(Json *o) const
 {
     if (!m_p.isSet("server")) return;
-    Json r = Json().set("url", serverUrl() + "/v1/report").set("commands", false).set("telemetry", false).set("identify", false).set("posture", false).set("live", false).set("install_logs", false).set("software", false).set("requests", false);
+    Json r = Json().set("url", serverUrl() + "/v1/report").set("commands", false).set("telemetry", false).set("identify", true).set("posture", false).set("live", false).set("install_logs", false).set("software", false).set("requests", false);
     o->set("report", r);
 }
 

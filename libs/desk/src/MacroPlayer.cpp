@@ -265,7 +265,7 @@ void MacroRun::run()
     MacroPlayer::Progress r;
     r.of = int(m_macro.steps.size()) * m_macro.repeat;
     std::string why;
-    if (!m_desktop.open(Scope::Control, &why)) r.reason = "no-permission";
+    if (!m_desktop.open(Scope::Control, &why)) r.reason = m_desktop.refusal();
     else if (std::size_t(m_macro.display) >= m_desktop.displays().size()) r.reason = "unsupported";
     else {
         m_desktop.onEnded([this](const std::string &reason) { m_player.stop(reason); });

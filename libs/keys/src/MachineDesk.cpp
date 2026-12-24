@@ -48,7 +48,8 @@ Json MachineDesk::settingsFile(const Certificate &root, const std::string &serve
 {
     Json source = old ? Json().set("url", server + "/updates") : Json().set("kind", "https").set("url", server + "/updates/");
     Json report = Json().set("url", old ? server : server + "/v1/report");
-    if (old) report.set("commands", true);       // an agent turns it on by itself when it joins
+    report.set("commands", true).set("identify", true);   // as `updraftd enrol` does: a machine that joins takes signed commands and says its name
+    if (!old) report.set("live", true);
     Json o = Json().set("root_certificate", root.text()).set("source", std::move(source)).set("report", std::move(report)).set("products", Json(Json::Array{}));
     if (!code.empty()) o.set("enrol_code", code);
     return o;

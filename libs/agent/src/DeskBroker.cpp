@@ -28,6 +28,8 @@ const Ending kEndings[] = {
     {"tampered", "failed", "the connection was tampered with"},
     {"protocol", "failed", "the viewer sent something invalid"},
     {"no-permission", "refused", "the system did not allow it"},
+    {"declined", "refused", "someone said no when the desktop asked"},
+    {"no-interaction", "refused", "the desktop was not allowed to be controlled when it asked"},
     {"unsupported", "refused", "this desktop does not support it"},
     {"portal-closed", "applied", "the desktop ended the sharing"},
     {"input", "failed", "the system refused the input"},

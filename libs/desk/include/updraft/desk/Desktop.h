@@ -23,6 +23,8 @@ public:
     // Gets ready for `scope` after the person allowed it here, and may let the system ask them too (macOS privacy
     // settings, a Wayland portal), so it can take minutes. False with a reason when it is not allowed.
     virtual bool open(Scope scope, std::string *err) = 0;
+    // Why open() said no, as a session ends with it: "no-permission", "declined" (the system's own question), "no-interaction" (to control), "capture".
+    virtual std::string refusal() const { return "no-permission"; }
     virtual void interrupt() {}                               // makes a waiting open() return
     virtual void close() = 0;                                 // stops capture, releases input, ends the system's session
 

@@ -228,6 +228,42 @@ public:
     }
 
     // The update source has the old one, the fleet server the new one.
+    // Nothing is published yet: that is no failure, and the console sees the machine all the same, by its name when that is on.
+    void aNewFleetSeesItsMachines()
+    {
+        Machine m;
+        REQUIRE(m.init());
+        const Server s;
+        m.cfg.report.url = s.url() + "/v1/report";
+        m.cfg.report.commands = m.cfg.report.state = m.cfg.report.identify = true;
+        m.cfg.report.label = "Front desk";
+        m.cfg.source.kind = "https";
+        m.cfg.source.url = s.url() + "/updates/";
+        m.start();
+        const std::string id = m.engine->machineHash();
+        const auto listed = [&] {
+            const Json all = Json::parse(test::Fetch::run("GET", s.url() + "/admin/machines", "admin", {}).body).value_or(Json());
+            for (const Json &one : all["machines"].array()) if (one["id"].asString() == id) return one;
+            return Json();
+        };
+        m.check();
+        REQUIRE((m.engine->status()["nothingPublished"].asBool() && m.engine->status()["lastCheckError"].isNull()));
+        ::updraft::test::TestMachines::letIn(*s.server, m.cfg.stateDir);
+        m.check();
+        REQUIRE_MESSAGE(test::Wait::waitFor([&] { return listed()["label"].asString() == "Front desk"; }, 15000), m.engine->history(50).dump());
+        UPDRAFT_COMPARE(listed()["hostname"].asString(), base::Platform::hostName());
+
+        m.cfg.report.identify = false;
+        m.start();
+        m.check();
+        REQUIRE(test::Wait::waitFor([&] { return listed()["label"].isNull() && listed()["hostname"].isNull(); }, 15000));
+
+        m.cfg.source.url = "http://127.0.0.1:" + std::to_string(s.server->port()) + "0/updates/";   // elsewhere: it may be mistyped
+        m.start();
+        m.check();
+        REQUIRE((!m.engine->status()["nothingPublished"].asBool() && !m.engine->status()["lastCheckError"].asString().empty()));
+    }
+
     void theFleetServerHandsItOver()
     {
         Machine m;
@@ -455,6 +491,7 @@ UPDRAFT_CASE(TstTrustFile, aMachineThatWasOff)
 UPDRAFT_CASE(TstTrustFile, aFreshMachineHasOnlyTheRoot)
 UPDRAFT_CASE(TstTrustFile, theRootSignsNoPolicyAndNoRelease)
 UPDRAFT_CASE(TstTrustFile, whatItDoesNotFollow)
+UPDRAFT_CASE(TstTrustFile, aNewFleetSeesItsMachines)
 UPDRAFT_CASE(TstTrustFile, theFleetServerHandsItOver)
 UPDRAFT_CASE(TstTrustFile, troubleIsReported)
 UPDRAFT_CASE(TstTrustFile, aPolicyIsNotCalledTrust)

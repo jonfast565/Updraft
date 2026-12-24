@@ -131,7 +131,7 @@ bool ReportStore::storeState(const Json &o, const std::string &now) const
         if (!FleetFields::name(g.asString(), 40)) return false;
         groups.push_back(g.asString());
     }
-    if (groups.size() > 20) return false;
+    if (groups.size() > 20 || !MachineStore::validName(o)) return false;
     std::vector<Product> rows;
     for (const Json &p : products) {
         const auto r = Product::of(p);
@@ -148,5 +148,5 @@ bool ReportStore::storeState(const Json &o, const std::string &now) const
                      "agent = excluded.agent, host_groups = excluded.host_groups, installed = excluded.installed, channel = excluded.channel, install_mode = excluded.install_mode, "
                      "ready = excluded.ready, ready_reason = excluded.ready_reason, install_at = excluded.install_at, delivery = excluded.delivery",
                      {machine, r.product, now, platform, agent, joined, r.installed, r.channel, r.mode, r.ready, r.reason, r.at, r.delivery});
-    return true;
+    return m_machines.storeName(o);
 }

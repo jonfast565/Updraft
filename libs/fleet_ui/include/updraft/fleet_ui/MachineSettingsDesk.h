@@ -24,6 +24,7 @@ class UPDRAFT_FLEET_UI_EXPORT MachineSettingsDesk : public QObject {
     Q_PROPERTY(bool onlySet READ onlySet WRITE setOnlySet NOTIFY changed FINAL)
     Q_PROPERTY(QString chosen READ chosen WRITE choose NOTIFY changed FINAL)        // the setting
     Q_PROPERTY(QString whyNotChange READ whyNotChange NOTIFY changed FINAL)
+    Q_PROPERTY(bool lacksFactor READ lacksFactor NOTIFY changed FINAL)
     Q_PROPERTY(QString whyNotClear READ whyNotClear NOTIFY changed FINAL)
     Q_PROPERTY(bool ordered READ ordered NOTIFY changed FINAL)                      // a group: its place counts
     Q_PROPERTY(bool canUp READ canUp NOTIFY changed FINAL)
@@ -70,6 +71,7 @@ public:
     QString chosen() const { return m_chosen; }
     void choose(const QString &path);
     QString whyNotChange() const;
+    bool lacksFactor() const { return m_core->sorting()->lacksFactor(); }
     QString whyNotClear() const;
     bool ordered() const { return groupAt() >= 0; }
     bool canUp() const { return groupAt() > 0 && whyNotSet().isEmpty(); }

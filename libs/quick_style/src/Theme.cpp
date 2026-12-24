@@ -120,6 +120,12 @@ QList<QColor> Theme::tones() const
     return {ink(), muted(), accent(), pick(0x0b6b4b, 0x5fd6a5), pick(0x8f4a00, 0xf5be62), pick(0xb1283a, 0xff9aa5)};
 }
 
+// Black and white are the page's own letters, so that neither is lost on it.
+QList<QColor> Theme::terminal() const
+{
+    return {ink(), pick(0xb1283a, 0xff9aa5), pick(0x0b6b4b, 0x5fd6a5), pick(0x8f4a00, 0xf5be62), pick(0x1f4fc4, 0x8fb4ff), pick(0x8a2a8f, 0xe3a1ea), pick(0x0b6478, 0x70d2e6), ink()};
+}
+
 QList<QColor> Theme::tints() const
 {
     return {page(), now().quiet, now().soft, pick(0xd8f2e6, 0x1d4540), pick(0xfdebd0, 0x4a3b2a), pick(0xfde0e3, 0x4f2c3d)};

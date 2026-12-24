@@ -35,6 +35,7 @@ class UPDRAFT_QUICK_STYLE_EXPORT Theme : public QObject {
     Q_PROPERTY(QColor accent READ accent NOTIFY changed FINAL)
     Q_PROPERTY(QColor onAccent READ onAccent NOTIFY changed FINAL)
     Q_PROPERTY(QList<QColor> tones READ tones NOTIFY changed FINAL)   // text colours, by ui_style::Tone
+    Q_PROPERTY(QList<QColor> terminal READ terminal NOTIFY changed FINAL)   // what a program printed: black, red, green, yellow, blue, magenta, cyan, white
     Q_PROPERTY(QList<QColor> tints READ tints NOTIFY changed FINAL)   // backgrounds for them
     Q_PROPERTY(QList<QColor> hues READ hues NOTIFY changed FINAL)     // tiles
     Q_PROPERTY(QString mono READ mono CONSTANT FINAL)
@@ -81,6 +82,7 @@ public:
     QColor accent() const { return now().accent; }
     QColor onAccent() const { return now().onAccent; }
     QList<QColor> tones() const;
+    QList<QColor> terminal() const;
     QList<QColor> tints() const;
     QList<QColor> hues() const;
     static QString mono();

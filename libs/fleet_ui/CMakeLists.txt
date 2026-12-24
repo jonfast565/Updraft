@@ -56,6 +56,7 @@ updraft_add_library(fleet_ui
           include/updraft/fleet_ui/MacroForm.h src/MacroForm.cpp
           include/updraft/fleet_ui/MyAccountDesk.h src/MyAccountDesk.cpp
           include/updraft/fleet_ui/NoticesDesk.h src/NoticesDesk.cpp
+          include/updraft/fleet_ui/AnsiText.h src/AnsiText.cpp
           include/updraft/fleet_ui/OutputDocument.h src/OutputDocument.cpp
           include/updraft/fleet_ui/OutputFeed.h src/OutputFeed.cpp
           include/updraft/fleet_ui/OverviewModel.h src/OverviewModel.cpp

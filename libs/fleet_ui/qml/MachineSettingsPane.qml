@@ -6,6 +6,7 @@ import Updraft.Style
 Item {
     id: pane
     required property MachineSettingsDesk desk
+    signal accountAsked
     function find(): void { seek.forceActiveFocus(Qt.ShortcutFocusReason); seek.selectAll(); }
     Column {
         id: head
@@ -32,6 +33,7 @@ Item {
             UInfo { visible: pane.desk.ordered; about: qsTr("the order"); words: qsTr("When two groups set the same setting for a machine, the lower one counts.") }
         }
         UText { objectName: "whyNotChange"; width: parent.width; visible: text !== ""; text: pane.desk.whyNotChange !== "" ? pane.desk.whyNotChange : pane.desk.whyNotClear; color: Theme.muted; font.pixelSize: Theme.small }
+        UButton { objectName: "secondFactor"; visible: pane.desk.lacksFactor; text: qsTr("My account…"); onClicked: pane.accountAsked() }
         ToneNote { objectName: "settingsNote"; width: parent.width; text: pane.desk.note; tone: 4 }
         Row {
             width: parent.width

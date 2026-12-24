@@ -447,7 +447,7 @@ public:
         REQUIRE(r.portal->start(Scope::Control, f, {}, &g, &r.err, 5000) == Portal::Outcome::Refused);
         r.fake.responses["Start"] = 0;
         r.fake.devices = 2;                                                // the person allowed the mouse but not the keyboard
-        REQUIRE(r.portal->start(Scope::Control, f, {}, &g, &r.err, 5000) == Portal::Outcome::Refused);
+        REQUIRE(r.portal->start(Scope::Control, f, {}, &g, &r.err, 5000) == Portal::Outcome::NoControl);
         r.fake.devices = 3;
         r.fake.refuseTokens = true;
         REQUIRE(r.portal->start(Scope::Control, f, "stale", &g, &r.err, 5000) == Portal::Outcome::Failed);

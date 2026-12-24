@@ -360,8 +360,19 @@ public:
         UPDRAFT_TRY(!QuickLook::item(w.w(), "token"), 5000);
         REQUIRE(w.core.session()->session()->shared);
     }
+
+    void aNameIsEnoughForAServer()
+    {
+        const auto read = [](const char *typed) { return SignInModel::address(QString::fromLatin1(typed)).toString(); };
+        UPDRAFT_COMPARE(read(" fleet.example.com "), QString("https://fleet.example.com"));
+        UPDRAFT_COMPARE(read("fleet.example.com:8444"), QString("https://fleet.example.com:8444"));
+        UPDRAFT_COMPARE(read("localhost:8443"), QString("http://localhost:8443"));
+        UPDRAFT_COMPARE(read("127.0.0.1:8443"), QString("http://127.0.0.1:8443"));
+        UPDRAFT_COMPARE(read("http://fleet.example.com"), QString("http://fleet.example.com"));   // as typed, and refused
+    }
 };
 
+UPDRAFT_CASE(TstSessionQuick, aNameIsEnoughForAServer)
 UPDRAFT_CASE(TstSessionQuick, aPasswordAndACode)
 UPDRAFT_CASE(TstSessionQuick, throughTheCompanyWithAWaitingStateAndCancel)
 UPDRAFT_CASE(TstSessionQuick, aRoleHoldsWhateverAsks)

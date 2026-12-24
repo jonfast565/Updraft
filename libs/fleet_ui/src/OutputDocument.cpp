@@ -2,7 +2,6 @@
 
 #include <QJsonObject>
 #include <QQuickTextDocument>
-#include <QTextCursor>
 
 namespace updraft::fleet_ui {
 
@@ -17,10 +16,10 @@ void OutputDocument::setArea(QQuickItem *area)
     emit changed();
 }
 
-void OutputDocument::setError(const QColor &c)
+void OutputDocument::setColors(const QList<QColor> &colors)
 {
-    if (c == m_error) return;
-    m_error = c;
+    if (colors == m_colors) return;
+    m_colors = colors;
     rewrite();
     emit changed();
 }
@@ -40,6 +39,7 @@ void OutputDocument::rewrite()
 {
     if (!m_doc) return;
     m_doc->clear();
+    m_out = m_err = {};
     write(0);
 }
 
@@ -48,14 +48,24 @@ void OutputDocument::write(qsizetype from)
     if (!m_doc) return;
     QTextCursor c(m_doc);
     c.movePosition(QTextCursor::End);
-    QTextCharFormat out, err;
-    err.setForeground(m_error);
     for (qsizetype i = from; i < m_chunks.size(); ++i) {
         const QJsonObject chunk = m_chunks[i].toObject();
         const QString stream = chunk.value(u"stream").toString();
         if (stream == u"file") continue;   // not text
-        c.insertText(chunk.value(u"data").toString(), stream == u"err" ? err : out);
+        for (const AnsiText::Run &run : (stream == u"err" ? m_err : m_out).take(chunk.value(u"data").toString())) put(&c, run);
     }
+}
+
+void OutputDocument::put(QTextCursor *at, const AnsiText::Run &run) const
+{
+    if (run.again) {
+        at->movePosition(QTextCursor::StartOfBlock, QTextCursor::KeepAnchor);
+        at->removeSelectedText();
+    }
+    QTextCharFormat how;
+    if (run.color >= 0 && run.color < m_colors.size()) how.setForeground(m_colors[run.color]);
+    if (run.bold) how.setFontWeight(QFont::Bold);
+    at->insertText(run.text, how);
 }
 
 } // namespace updraft::fleet_ui

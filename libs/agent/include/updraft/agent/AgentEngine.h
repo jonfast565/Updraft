@@ -433,6 +433,7 @@ private:
     std::unique_ptr<ReportOutbox> makeOutbox();
     // What this machine has and what it is about to do, for the fleet view (sent when it changes, and at least daily)
     void maybeQueueState();
+    bool awaitsFirstPolicy(const base::Error &e) const;
     void maybeQueueWake();
     void maybeQueueTelemetry();   // report.telemetry, report.posture: scalar facts for the console, at most once per check interval
     bool postureReady(base::TimePoint now);   // false while it is being collected; the report waits for it
@@ -579,6 +580,7 @@ private:
     bool m_started = false;
     std::optional<base::TimePoint> m_lastCheck;
     std::string m_lastCheckError;
+    bool m_nothingYet = false;                // the last check found a fleet that has published nothing so far
 };
 
 } // namespace updraft::agent

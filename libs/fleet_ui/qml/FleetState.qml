@@ -10,6 +10,6 @@ UEmpty {
     glyph: now === MachinesDesk.Failed ? UIcon.Alert : UIcon.Computer
     title: now === MachinesDesk.SignedOut ? qsTr("Not signed in") : now === MachinesDesk.Failed ? qsTr("The server can’t be reached") : now === MachinesDesk.Loading ? qsTr("Loading") : qsTr("No machines yet")
     text: now === MachinesDesk.SignedOut ? desk.signInWords : now === MachinesDesk.Failed ? desk.machines.problem : now === MachinesDesk.Loading ? "" : qsTr("A machine shows up here with its first report.")
-    action: now === MachinesDesk.SignedOut ? qsTr("Sign in…") : now === MachinesDesk.Failed ? qsTr("Try again") : ""
-    onTriggered: now === MachinesDesk.SignedOut ? desk.askToSignIn() : desk.refresh()
+    action: now === MachinesDesk.SignedOut ? qsTr("Sign in…") : now === MachinesDesk.Failed ? qsTr("Try again") : now === MachinesDesk.Empty && desk.joining.whyNotCode === "" ? qsTr("Add a machine…") : ""
+    onTriggered: now === MachinesDesk.SignedOut ? desk.askToSignIn() : now === MachinesDesk.Failed ? desk.refresh() : desk.addMachine()
 }

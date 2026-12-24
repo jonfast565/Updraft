@@ -336,7 +336,7 @@ public:
         REQUIRE(run(UPDRAFTD_EXE, {"enrol", "--config", config, "--code", code}) == 1);
         REQUIRE(Text::contains(said, "--server"));
         // where the machine keeps its key is its own file's business
-        REQUIRE(Fs::writeFileAtomic(config, Json().set("scope", "user").set("state_dir", dir + "/m/state").set("machine_id", "one").set("ipc_name", dir + "/m/s").dump(), Fs::Access::Private));
+        REQUIRE(Fs::writeFileAtomic(config, Json().set("scope", "user").set("state_dir", dir + "/m/state").set("machine_id", "one").set("report", Json().set("commands", true).set("live", true).set("identify", false)).set("ipc_name", dir + "/m/s").dump(), Fs::Access::Private));
         const auto enrol = [&](const std::string &c) { return run(UPDRAFTD_EXE, {"enrol", "--config", config, "--server", b.s->base() + "/", "--root", b.rootFile, "--code", c}); };
         REQUIRE(enrol("ABCDE-FGHIJ") == 1);
         REQUIRE_MESSAGE(enrol(code) == 0, said);

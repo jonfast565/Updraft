@@ -198,7 +198,7 @@ public:
         o = r.ctl({"results", packages, "--group"});
         UPDRAFT_COMPARE(o.code, 4);
         REQUIRE_MESSAGE(Text::contains(o.out, "OS packages: install htop"), o.out);
-        REQUIRE_MESSAGE(Text::contains(o.out, "1 machine: Refused (packages-off)"), o.out);
+        REQUIRE_MESSAGE(Text::contains(o.out, "1 machine: Refused (system packages are off there)"), o.out);
         const auto log = [&](int n, const std::string &state) {
             r.report(Json().set("type", "install_log").set("machine", Rig::id(n)).set("log", install).set("product", "acme").set("version", "2.0.0").set("kind", "update")
                          .set("state", state).set("bytes", 5).set("truncated", false));

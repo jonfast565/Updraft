@@ -30,6 +30,7 @@ public:
     static constexpr std::size_t kMaxKey = 80;
     static constexpr std::size_t kMaxText = 120;         // or a longer text
     static base::Json collect(const AgentConfig &config, const Inputs &in);
+    static void addName(const AgentConfig &config, base::Json *report);   // the label and the host name, with report.identify
     static double freeGigabytes(const std::string &dir);   // one decimal; -1 when unknown
 
 private:

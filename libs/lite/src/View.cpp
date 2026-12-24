@@ -192,6 +192,7 @@ View View::of(const Engine *engine, const std::string &error, const std::string 
     v.paused = engine && engine->paused();
     if (v.paused) v.status = {std::max(v.status.tone, Tone::Warning), "Paused. " + v.status.text};
     if (checked.empty()) v.status = error.empty() ? Badge{Tone::Neutral, "Not checked yet"} : Badge{Tone::Danger, "Check failed"};
+    if (engine && engine->nothingYet() && !v.paused) v.status = {Tone::Neutral, "Nothing published yet"};
     if (!engine) return v;
     for (const SoftwareStatus &s : engine->software()) {
         v.packages.push_back(package(s));

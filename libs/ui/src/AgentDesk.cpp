@@ -51,7 +51,7 @@ QString AgentDesk::offTitle() const
 QString AgentDesk::offText() const
 {
     if (managed()) return tr("They install by themselves.");
-    return online() ? tr("Products show here once the update policy was read.") : tr("Start the Updraft service (updraftd). This window connects by itself.");
+    return m_agent->status().value(u"nothingPublished").toBool() ? tr("Your fleet has published no updates yet.") : online() ? tr("Products show here once the update policy was read.") : tr("Start the Updraft service (updraftd). This window connects by itself.");
 }
 
 QString AgentDesk::off() const
@@ -110,6 +110,7 @@ std::pair<QString, Tone> AgentDesk::summary() const
     }
     if (m_updates.ready() > 0) return {tr("Updates ready"), Tone::Accent};
     if (!m_agent->status().contains(u"lastCheck")) return {tr("Not checked yet"), Tone::Neutral};
+    if (m_agent->status().value(u"nothingPublished").toBool()) return {tr("Nothing published yet"), Tone::Neutral};
     return {tr("Nothing to install"), Tone::Success};
 }
 

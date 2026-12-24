@@ -137,7 +137,7 @@ updraftctl fleet init --old --server http://192.0.2.10:8081 --code CODE --produc
 Put `config.jsn` beside the program. At its next check the client joins, and takes the code out of the file. The port also hands out the updates.
 
 - **It is not TLS, but nobody can read or change it:** each request is encrypted for the server and signed by the machine ([how](central-control.md#machines)). An onlooker sees that this computer talks to the server, and when.
-- It reports at each check: what is installed, what is ready, how installs ended, and with `"telemetry": true` a few facts (system version, free disk space, which client).
+- It reports at each check: what is installed, what is ready, how installs ended, and with `"telemetry": true` a few facts (system version, free disk space, which client). With `"identify": true` it sends its name too.
 - Settings that the console sends count from the next check. Settings these clients don't know show there as **Not possible there**; `"locks": ["external_installers"]` keeps some as this file says. If the server can't be reached with new ones, the old ones come back.
 - A client that reads its updates from a folder, a CD or over gopher can report too, if `report.url` names a server it can reach.
 - It acts only while it runs: at its start and at each check.

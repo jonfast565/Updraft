@@ -12,7 +12,7 @@ T.ApplicationWindow {
     property bool menus: Qt.platform.os !== "osx"      // in the window
     title: (desk.source.modified ? qsTr("%1 (edited) – Script editor") : qsTr("%1 – Script editor")).arg(desk.source.title)
     width: 1240
-    height: 860
+    height: Math.max(minimumHeight, Math.min(860, Screen.desktopAvailableHeight - 40))
     minimumWidth: 900
     minimumHeight: 560
     color: Theme.page

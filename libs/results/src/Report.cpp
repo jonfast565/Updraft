@@ -1,4 +1,5 @@
 #include "updraft/results/Report.h"
+#include "updraft/results/RefusalWords.h"
 
 #include "updraft/base/Text.h"
 #include "updraft/base/Version.h"
@@ -70,7 +71,7 @@ std::string Row::textName(Text t) { for (const TextName &x : kTexts) if (x.text 
 std::string Row::stateText() const
 {
     if (state == State::Failed && exitCode && *exitCode != 0 && !timedOut) return "Failed (exit code " + std::to_string(*exitCode) + ")";
-    return reason.empty() ? stateLabel(state) : stateLabel(state) + " (" + reason + ")";
+    return reason.empty() ? stateLabel(state) : stateLabel(state) + " (" + (state == State::Refused ? RefusalWords::of(reason) : reason) + ")";
 }
 
 std::string Row::textNote() const

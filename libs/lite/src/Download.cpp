@@ -129,7 +129,7 @@ bool Download::startGopher(const Address &file, std::string *why)
     if (n < 0 || (n == 0 && m_waiting.empty())) { *why = "no answer"; return false; }
     m_ended = n == 0;
     if (!m_ended || !gopherError(m_waiting)) return true;
-    *why = "it does not have that file";
+    *why = std::string(kMissing);
     return false;
 }
 
@@ -146,7 +146,7 @@ std::optional<std::int64_t> Download::length(std::string_view head, std::string 
     const std::string status = Text::trimmed(lines[0]);
     if (status.size() < 12 || status.compare(0, 7, "HTTP/1.") != 0 || status[8] != ' ') return fail("not an answer this client understands");
     const std::string code = status.substr(9, 3);
-    if (code == "404") return fail("it does not have that file");
+    if (code == "404") return fail(std::string(kMissing));
     if (code == "407") return fail("the proxy asks for a name and password: set proxy to http://name:password@server:port in config.jsn");
     if (code[0] == '3') return fail("it sends the client elsewhere (" + code + "): put the final address in source.url");
     if (code != "200" || (status.size() > 12 && status[12] != ' ')) return fail("it answered " + code);

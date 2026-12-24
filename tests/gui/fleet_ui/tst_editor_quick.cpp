@@ -679,7 +679,7 @@ public:
             e->source()->openText("osascript", "return 1\n", {});
             go("return 1\n");
             finished();
-            UPDRAFT_COMPARE(e->board()->report().rows[0].stateText(), std::string("Refused (interpreter)"));
+            UPDRAFT_COMPARE(e->board()->report().rows[0].stateText(), std::string("Refused (this language is off there)"));
         }
         e->source()->openText("sh", "echo no\n", {});        // stop at the question: nothing is sent
         before = desk->lastCommand();

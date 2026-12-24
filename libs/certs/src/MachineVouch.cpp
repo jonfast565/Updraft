@@ -50,6 +50,7 @@ std::optional<MachineVouch> MachineVouch::parse(std::string_view text, std::stri
 
 std::string MachineVouch::problem(const Trust &trust, const std::vector<Certificate> &roots) const
 {
+    if (roots.empty()) return "this computer has no root certificate yet";
     const bool issued = std::any_of(roots.begin(), roots.end(), [this](const Certificate &r) { return r.kind() == Certificate::Kind::Root && m_certificate.issuedBy(r); });
     if (!issued || m_certificate.kind() != Certificate::Kind::Person) return "whoever vouched is nobody of this fleet";
     if (m_made < m_certificate.from() || m_made >= m_certificate.until()) return "it was vouched for with a certificate that had ended";

@@ -1,6 +1,8 @@
 #include "updraft/fleet_ui/ConsoleDesk.h"
 #include "updraft/fleet_ui/Publishing.h"
 #include "updraft/fleet_ui/RolloutView.h"
+#include "updraft/keys/KeyRing.h"
+#include "updraft/keys/KnownFleet.h"
 
 namespace updraft::fleet_ui {
 
@@ -103,6 +105,29 @@ void ConsoleDesk::showEnding()
 
 bool ConsoleDesk::admin() const { return person() && !session()->ended() && session()->session()->may("admin"); }
 
+QVariantList ConsoleDesk::firstSteps() const
+{
+    if (!configured() || m_overview.total() > 0 || !m_joining.whyNotCode().isEmpty()) return {};
+    const auto step = [](const char *key, const QString &text, bool done) { return QVariantMap{{QStringLiteral("key"), QLatin1String(key)}, {QStringLiteral("text"), text}, {QStringLiteral("done"), done}}; };
+    return {step("fleet", tr("Choose the fleet's root certificate"), keys::KnownFleet::shared().root().has_value()),
+            step("keys", tr("Choose your signing key"), keys::KeyRing::shared().signer().has_value()), step("machine", tr("Add a machine"), false)};
+}
+
+void ConsoleDesk::takeStep(const QString &key) { key == u"machine" ? addMachine() : openSettings(key); }
+
+void ConsoleDesk::openSettings(const QString &section)
+{
+    m_settings.choose(section);
+    setPlace(Settings);
+}
+
+void ConsoleDesk::addMachine()
+{
+    setPlace(Machines);
+    setMachinesView(JoiningMachines);
+    m_joining.newCode();
+}
+
 void ConsoleDesk::setPlace(int place)
 {
     if (place == m_place || place < 0 || place >= PlaceCount || (place == Accounts && !admin())) return;
@@ -114,6 +139,7 @@ void ConsoleDesk::setPlace(int place)
     m_settings.setShown(place == Settings);
     tellShown();
     emit placeChanged();
+    emit changed();
 }
 
 // Both are kept up to date on the whole page: the switch says how much waits there.
@@ -186,8 +212,10 @@ void ConsoleDesk::onConnection(bool ok, const QString &problem)
 
 void ConsoleDesk::onSession()
 {
-    if (session()->ended()) say({tr("Your session has ended. Sign in again to go on."), Tone::Warning, About::Session});
-    else if (m_message.about == About::Session) say({});
+    const bool ended = session()->ended(), back = m_wasEnded && !ended;
+    m_wasEnded = ended;
+    if (ended) say({tr("Your session has ended. Sign in again to go on."), Tone::Warning, About::Session});
+    else if (back || m_message.about == About::Session) say({});   // also what failed for want of a session
     if (m_place == Accounts && !admin()) setPlace(Overview);
     showEnding();
     emit changed();

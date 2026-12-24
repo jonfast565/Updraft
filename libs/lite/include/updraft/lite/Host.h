@@ -63,7 +63,7 @@ public:
     virtual bool replacesRunning() const { return true; }     // a file can be replaced while its program runs (not on Windows 95 to Me)
     virtual Paths paths() const = 0;
     virtual std::string platform() const = 0;                 // as in a manifest: "windows9x-x86"
-    virtual std::string machineName() const = 0;              // only ever used hashed
+    virtual std::string machineName() const = 0;              // hashed, unless report.identify is on
     virtual std::string systemVersion() const { return {}; }  // "Windows 4.0.950": told only with report.telemetry
     virtual base::TimePoint now() const { return base::Time::now(); }
     virtual std::int64_t uptimeSeconds() const = 0;           // since the system started

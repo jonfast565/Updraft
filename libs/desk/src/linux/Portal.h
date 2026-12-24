@@ -16,7 +16,7 @@ namespace updraft::desk {
 // skip that dialog; a restore token is only what the portal itself gave out for that purpose.
 class Portal {
 public:
-    enum class Outcome { Ok, Refused, Failed };   // Refused: the person said no in the portal's dialog
+    enum class Outcome { Ok, Refused, NoControl, Failed };   // Refused: the person said no in the portal's dialog; NoControl: only yes to being seen
 
     explicit Portal(std::unique_ptr<Bus> bus);
     ~Portal();

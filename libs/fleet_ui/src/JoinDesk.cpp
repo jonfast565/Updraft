@@ -121,7 +121,7 @@ QString JoinDesk::day(const std::string &iso) { return QLocale().toString(QDateT
 
 QString JoinDesk::otherKey(const Machine &m) { return m.asked.empty() ? QString() : QStringLiteral("Another key asked to join as this machine on %1").arg(day(m.asked)); }
 
-QString JoinDesk::command(const QString &code) const { return QStringLiteral("updraftd enrol --server %1 --root ROOT.pem --code %2").arg(server().toString(QUrl::StripTrailingSlash), code); }
+QString JoinDesk::command(const QString &code) const { return QStringLiteral("updraftd enrol --server %1 --root root.pem --code %2").arg(server().toString(QUrl::StripTrailingSlash), code); }
 
 QByteArray JoinDesk::settingsFile(const QString &code, bool old) const
 {

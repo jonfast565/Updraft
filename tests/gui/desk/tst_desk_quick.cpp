@@ -17,6 +17,7 @@
 #include "updraft/ui/DeskController.h"
 #include "updraft/ui/QuitSignals.h"
 #include "updraft/ui/TrayController.h"
+#include "updraft/ui/WindowPlatform.h"
 
 #include "Operators.h"
 #include "Test.h"
@@ -558,6 +559,19 @@ public:
         UPDRAFT_COMPARE(int(count(true)), 2);
         UPDRAFT_COMPARE(int(count(false)), 2);
 
+        // A mouse that rests here is not sent again with every picture: the person there needs theirs, to press End.
+        QTest::mouseMove(w.get(), {120, 90});
+        QuickLook::settle();
+        sent.clear();
+        for (int i = 1; i < 5; ++i) {
+            pane.setPicture(TestDesktop::pattern(400, 300, 0, i));
+            QuickLook::settle();
+            pane.move(QPointF(120, 90));
+        }
+        REQUIRE(sent.empty());
+        pane.move(QPointF(121, 90));
+        REQUIRE((sent.size() == 1 && sent[0].kind == desk::InputEvent::Kind::Move));
+
         pane.setPicture(TestDesktop::pattern(1600, 1200, 0, 0));
         UPDRAFT_COMPARE(v->width(), 400.0);
         pane.setFit(false);
@@ -570,6 +584,14 @@ public:
     {
         const ui::DeskConsent c({QStringLiteral("Alex from IT"), true, true, 5, {}, 0, 0, true, false});
         REQUIRE(c.details().startsWith("Asked by Alex from IT. This computer checked their signature."));
+        // Wayland: the desktop's own question has a switch of its own for control, which is off
+        REQUIRE(ui::DeskConsent({QStringLiteral("Alex"), true, true, 5, {}, 0, 0, true, true}).details().contains("Allow Remote Interaction"));
+        REQUIRE(!ui::DeskConsent({QStringLiteral("Alex"), true, false, 5, {}, 0, 0, true, true}).details().contains("Allow Remote Interaction"));
+        using ui::WindowPlatform;   // the banner stays in front only as an X11 window
+        UPDRAFT_COMPARE(WindowPlatform::of("wayland-0", ":0", ""), QByteArray("xcb;wayland"));
+        UPDRAFT_COMPARE(WindowPlatform::of("wayland-0", "", ""), QByteArray());
+        UPDRAFT_COMPARE(WindowPlatform::of("wayland-0", ":0", "wayland"), QByteArray());
+        UPDRAFT_COMPARE(WindowPlatform::of("", ":0", ""), QByteArray());
         const ui::DeskConsent own({QStringLiteral("Alex from IT"), false, true, 5, {}, 0, 0, true, false});
         REQUIRE(own.details().startsWith("Asked by a program running under your account, which gives the name “Alex from IT”."));
     }

@@ -46,6 +46,7 @@ public:
     QString company() const { return QString::fromStdString(m_options.ssoName); }
     bool companyOnly() const { return m_options.ssoOnly; }
     bool forgets() const { return !m_store->persistent(); }
+    static QUrl address(const QString &typed);
     QStringList servers() const;
     QString server() const { return m_server; }
     QString user() const { return m_user; }

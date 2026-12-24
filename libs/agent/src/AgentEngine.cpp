@@ -521,6 +521,7 @@ void AgentEngine::checkNow()
 {
     if (m_checking || !m_started || m_selfUpdate->holding()) return;
     m_checking = true;
+    m_nothingYet = false;
     m_lastCheckError.clear();
     emitEvent("checkStarted", base::Json::Object{});
     fetchTrust([this] { fetchCatalogue([this] { fetchPolicy(); }); });
@@ -562,7 +563,7 @@ void AgentEngine::fetchPolicy()
 
 void AgentEngine::finishCheck()
 {
-    maybeQueueTrust();   // a check that failed says so too: a machine past help must not look like one that has moved on
+    maybeQueueState();   // after a check that failed, too: a fleet with nothing published yet still sees its machines
     flushReports();   // anything queued while the server was unreachable
     m_checking = false;
     m_lastCheck = base::Time::now();
@@ -603,8 +604,22 @@ std::string AgentEngine::policyRefusal(const Policy &policy) const
     return {};
 }
 
+// The fleet's own server says that it has no policy, and this machine never had one: a new fleet, not a fault. One that was there and is
+// gone is a fault, and so is an address elsewhere, which may be mistyped.
+bool AgentEngine::awaitsFirstPolicy(const base::Error &e) const
+{
+    const std::string &report = m_config.report.url;
+    const std::string server = report.substr(0, report.rfind("/v1/report") + 1);
+    return e.kind == base::Error::Kind::NotFound && !m_db.currentPolicySerial() && report.ends_with("/v1/report") && m_config.source.url.starts_with(server);
+}
+
 void AgentEngine::onPolicyFetched(base::Result<FetchedFile> doc)
 {
+    if (!doc.ok() && awaitsFirstPolicy(doc.error())) {
+        m_nothingYet = true;
+        finishCheck();
+        return;
+    }
     if (!doc.ok()) {
         m_lastCheckError = doc.error().message;
         log("warn", {}, "policy check failed: " + m_lastCheckError);
@@ -1793,6 +1808,7 @@ void AgentEngine::maybeQueueState()
         for (const std::string &g : m_config.hostGroups) groups.push(g);
         r.set("host_groups", std::move(groups));
     }
+    TelemetryCollector::addName(m_config, &r);
     const std::string sig = base::Crypto::sha256Hex(r.dump());
     const base::TimePoint now = base::Time::now();
     const auto last = StoredValues::time(m_db.setting("state.report.ts"));
@@ -2828,6 +2844,7 @@ base::Json AgentEngine::status() const
     if (const auto policy = Policy::fromJson(m_db.currentPolicyJson()); policy && policy->expires) o.set("policyExpires", StoredValues::timeText(*policy->expires));
     if (m_lastCheck) o.set("lastCheck", StoredValues::timeText(*m_lastCheck));
     if (!m_lastCheckError.empty()) o.set("lastCheckError", m_lastCheckError);
+    if (m_nothingYet) o.set("nothingPublished", true);
     if (const std::string d = deferralReason(); !d.empty()) o.set("deferred", d);
     o.set("maintenanceWindow", m_config.maintenanceWindow.enabled);
     o.set("source", m_source->describe());   // never the credentials

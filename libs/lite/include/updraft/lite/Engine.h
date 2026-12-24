@@ -77,6 +77,7 @@ public:
     bool hasOrders() const { return m_commands && m_commands->waiting(); }
     void obey();
     const std::string &fleetTrouble() const { return m_fleetTrouble; }
+    bool nothingYet() const { return m_nothingYet; }   // the last check found a fleet that has published nothing so far
     bool hasFleet() const { return m_config.report.server.has_value(); }
 
     // A person's choices, kept until they change them.
@@ -217,6 +218,9 @@ private:
     std::unique_ptr<Membership> m_membership;    // null without a fleet server
     std::unique_ptr<Commands> m_commands;        // likewise
     std::string m_fleetTrouble;
+    bool m_nothingYet = false;
+    bool awaitsFirstPolicy(const std::string &why) const;
+    static std::string reportedName(const std::string &name, Charset::Name charset);
     bool m_automatic = false;                    // nobody asked for what runs now
     bool m_takesOver = false, m_handedOver = false;
 };

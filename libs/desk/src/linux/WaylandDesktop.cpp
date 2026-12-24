@@ -33,12 +33,14 @@ public:
     Permissions permissions() override { return m_facts.permissions(); }
     SessionState sessionState() override { return m_session.state(); }
 
+    std::string refusal() const override { return m_refusal; }
     // The desktop's own dialog comes up here, unless it gave a token that lets it be skipped.
     bool open(Scope scope, std::string *err) override
     {
         close();
         const Permissions p = m_facts.permissions();
         const std::string &no = scope == Scope::Control ? p.control : p.view;
+        m_refusal = "no-permission";
         if (!no.empty()) { *err = no; return false; }
         auto bus = Bus::open({}, err);
         if (!bus) return false;
@@ -52,6 +54,7 @@ public:
         m_tokens.save(scope, {});   // single use; and one that is refused must not be offered again
         Portal::Outcome o = portal->start(scope, m_facts, token, &grant, err);
         if (o == Portal::Outcome::Failed && !token.empty() && !m_interrupted) o = portal->start(scope, m_facts, {}, &grant, err);
+        m_refusal = o == Portal::Outcome::Refused ? "declined" : o == Portal::Outcome::NoControl ? "no-interaction" : "capture";
         if (o != Portal::Outcome::Ok) { close(); return false; }
         m_tokens.save(scope, grant.restoreToken);
         portal->onClosed([this] { ended("portal-closed"); });
@@ -283,6 +286,7 @@ private:
     std::unique_ptr<EisInput> m_eis;
 #endif
 
+    std::string m_refusal = "no-permission";   // of the last open(), whose thread reads it
     const PortalFacts m_facts;
     TokenStore m_tokens;
     LinuxSession m_session;

@@ -128,10 +128,15 @@ Json TelemetryCollector::collect(const AgentConfig &config, const Inputs &in)
         for (const std::string &g : config.hostGroups) groups.push(g);
         o.set("host_groups", groups);
     }
-    if (!config.report.identify) return o;
-    if (!config.report.label.empty()) o.set("label", Text::leftUtf16(config.report.label, 60));
-    o.set("hostname", Text::leftUtf16(base::Platform::hostName(), 100));
+    addName(config, &o);
     return o;
+}
+
+void TelemetryCollector::addName(const AgentConfig &config, Json *report)
+{
+    if (!config.report.identify) return;
+    if (!config.report.label.empty()) report->set("label", Text::leftUtf16(config.report.label, 60));
+    report->set("hostname", Text::leftUtf16(base::Platform::hostName(), 100));
 }
 
 } // namespace updraft::agent

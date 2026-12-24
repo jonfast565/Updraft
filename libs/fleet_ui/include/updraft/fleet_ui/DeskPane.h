@@ -75,6 +75,7 @@ private:
     bool m_control = false, m_fit = true;
     int m_display = 0;
     QPoint m_wheel;                                  // parts of a notch not sent yet
+    QPointF m_pointer{-1, -1};                       // where it was last
     QSet<int> m_keys, m_buttons;                     // down on the other machine because of us
 };
 

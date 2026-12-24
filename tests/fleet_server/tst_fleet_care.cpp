@@ -503,6 +503,7 @@ public:
                 s.report(wakeReport(m, "office", {"a4:83:e7:01:02:03"}, false), 0);
                 std::string why;
                 REQUIRE(ExceptionStore(*s.db).save({"disk", m, "x", "2026-12-24", "alice", "2026-12-21T12:00:00Z"}, &why));
+                s.report(Json().set("type", "state").set("machine", m).set("platform", "macos-arm64").set("agent", "1.0.0").set("hostname", "mac").set("products", Json(Json::Array{})), 0);
                 s.report(Json().set("type", "trust").set("machine", m).set("root", std::string(64, 'a')).set("serial", 0), 0);
                 REQUIRE(s.db->execute("INSERT INTO machine_about(machine, tags, note, changed, changed_by) VALUES (?,?,?,?,?)", {m, "lab", "note", "2026-12-21T12:00:00Z", "alice"}));
                 REQUIRE(s.db->execute("INSERT INTO enrolled_machines(machine, key, before_key, access, code, check_value, chain, vouch, certificate, enrolled, asked, ledger) VALUES (?,'','','open','','','','','','','','')", {m}));
@@ -514,7 +515,7 @@ public:
             const ForgottenMachines forgotten(*s.db);
             REQUIRE(forgotten.forget(Store::kMachine, s.now));
             REQUIRE(forgotten.forget(Store::kMachine, s.now));   // twice does no harm
-            for (const char *table : {"machine_telemetry", "telemetry_history", "machine_state", "machine_trust", "machine_wake", "machine_about", "rule_exceptions", "enrolled_machines", "assignment_machines", "software_declined"}) {
+            for (const char *table : {"machine_telemetry", "telemetry_history", "machine_state", "machine_names", "machine_trust", "machine_wake", "machine_about", "rule_exceptions", "enrolled_machines", "assignment_machines", "software_declined"}) {
                 const std::string of = std::string("SELECT COUNT(*) FROM ") + table + " WHERE machine = ?";
                 REQUIRE_MESSAGE(s.count(of.c_str(), {Store::kMachine}) == 0, table);
                 REQUIRE_MESSAGE(s.count(of.c_str(), {Store::kOther}) > 0, table);
@@ -593,7 +594,8 @@ public:
         REQUIRE_MESSAGE(c, why);
         UPDRAFT_COMPARE(c->report.url, std::string("https://fleet.example.org/v1/report"));
         REQUIRE((c->products.size() == 1 && c->hostGroups == std::vector<std::string>{"lab"} && c->rootCertificate == fleet.root.front().der()));
-        REQUIRE(!(c->report.commands || c->report.telemetry || c->report.identify || c->report.posture || c->report.live || c->report.installLogs));
+        REQUIRE(c->report.identify);   // the one thing that is on: who it is
+        REQUIRE(!(c->report.commands || c->report.telemetry || c->report.posture || c->report.live || c->report.installLogs));
         REQUIRE(!(c->scripts.enabled || c->downloads.enabled || c->collect.enabled || c->osUpdates.enabled));
         REQUIRE(!(c->vms.enabled || c->desktop.enabled || c->terminal.enabled || c->restart.enabled || c->netboot.enabled || c->wakeSend || c->nearby.serve));
         UPDRAFT_COMPARE(init({"--policy-repo", "acme/other", "--root", root, "--product", "app=acme/app"}), 1);   // never over one that is there

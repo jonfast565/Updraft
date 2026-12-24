@@ -18,6 +18,7 @@ public:
     static constexpr std::size_t kMaxHead = 16 * 1024;
 
     static constexpr int kMostHops = 5;
+    static constexpr std::string_view kMissing = "it does not have that file";
 
     // Asks for `file` (http:, https: or gopher:), and follows a server that says it is elsewhere. Null with *why when the server cannot be reached or does not have it.
     // With `body`, it is sent there first (HTTP only), and nowhere else.

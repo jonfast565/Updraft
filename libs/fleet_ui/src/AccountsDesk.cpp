@@ -309,8 +309,8 @@ QString AccountsDesk::company() const
 void AccountsDesk::showPolicy()
 {
     static const QList<QPair<QString, QString>> rules{{kShared, tr("Accept the shared admin token (nobody can tell who used it)")},
-        {kCompanyOnly, tr("Company sign-in only, except admins with a password and a second factor")}, {kFactor + u"viewer", tr("Viewers need a second factor")},
-        {kFactor + u"operator", tr("Operators need a second factor")}, {kFactor + u"admin", tr("Admins need a second factor")}};
+        {kCompanyOnly, tr("Company sign-in only, except admins with a password and a second factor")}, {kFactor + QStringLiteral("viewer"), tr("Viewers need a second factor")},
+        {kFactor + QStringLiteral("operator"), tr("Operators need a second factor")}, {kFactor + QStringLiteral("admin"), tr("Admins need a second factor")}};
     const QJsonObject o = m_settings.value(u"sso").toObject();
     QList<QVariantMap> rows, facts;
     for (const auto &[key, text] : rules) {

@@ -1,11 +1,10 @@
 #include "updraft/fleet_ui/SecondSignature.h"
 #include "updraft/keys/KeyRing.h"
+#include "updraft/results/RefusalWords.h"
 #include "updraft/sealed_script/ScriptSealer.h"
 #include "updraft/fleet_ui/SentCommand.h"
 #include "updraft/keys/SigningKey.h"
 #include "updraft/qt_convert/QtJson.h"
-
-#include <QHash>
 
 #include <algorithm>
 
@@ -29,12 +28,7 @@ QString SignerText::of(const QJsonObject &result, const Trust &trust)
 
 QString SignerText::refusal(const QString &code)
 {
-    static const QHash<QString, QString> words{
-        {"unknown-key", "signed by a key the machine does not trust"}, {"bad-signature", "a signature is not genuine"},
-        {"not-allowed", "that account may not sign this"}, {"cosign-missing", "second signature missing"}, {"serial-ahead", "serial too far ahead"},
-        {"certificate-ended", "the signer's certificate has ended"}, {"clock-wrong", "the machine's clock is wrong"}, {"no-trust-file", "the machine has no trust file yet"},
-        {"clear-text", "it was not encrypted"}, {"sealed-key", "the machine can't open it"}, {"script", "its agent is too old for this script"}};
-    return words.value(code, code);
+    return QString::fromStdString(results::RefusalWords::of(code.toStdString()));
 }
 
 QString SignerText::describe(const fleet::Command &c)

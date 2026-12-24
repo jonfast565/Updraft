@@ -79,7 +79,7 @@ Behaviour changes that may affect existing setups:
 - **Trust boundary.** Commands are Ed25519-signed by a person on their own machine. For them the fleet server is an untrusted relay: compromised, it can drop, delay or reorder commands but cannot forge one. A server with a signing account can also sign the policy; see the next section.
 - **What an agent checks, in order:** envelope size, the signature over the exact payload bytes (base64 carries them unchanged, nothing is re-serialized), then parsing, expiry, issue time (at most 5 minutes in the future), a strictly increasing serial and the target (machine id or host group). The serial is stored before the command runs, so a crash cannot replay it.
 - **Blast radius.** A command only calls the engine's public operations (`checkNow`, pause/resume, `install`, `rollback`), so signed manifests, the recall list, downgrade rules, health checks and automatic rollback still apply. A fast push does not outlive the signed policy: the next check returns the machine to the policy's target. Durable changes go through `policy promote/rollout`.
-- **Off by default.** `report.commands`, `report.telemetry`, `report.posture` and `report.identify` are all false unless set. Telemetry facts are scalars only (no paths, users, addresses). The host name and label are sent only with `identify`.
+- **Off by default.** `report.commands`, `report.telemetry`, `report.posture` and `report.identify` are all false unless set. Telemetry facts are scalars only (no paths, users, addresses). The host name and label are sent only with `identify`, which is written as on when a machine joins a fleet.
 - **Open points.** The signing key can be kept in the system's secret store ([signing-keys.md](signing-keys.md)); what that costs is below. A leaked key can do what its account may until it is revoked or its certificate ends: give each person only what they need. Command `expires` should stay short (default in the console: 1 hour). The server's admin token is a bearer secret over HTTP unless `--tls` is used.
 
 ## The server's signing account (design review, not an audit of the code)
@@ -736,7 +736,7 @@ Accepted, or open:
   whoever that is now, and the question says so.
 - **Reading an envelope needs the operator role** and is recorded, because a script's text is in it. Encrypted scripts can't be repeated.
 - **The admin token** is checked with the server before it is saved, and goes to the secret store only.
-- **`fleet init`** turns nothing optional on and never writes over a file. **`fleet doctor`** only reads what the server has; it names the owner's setting but cannot change it.
+- **`fleet init`** turns nothing optional on but the machine's name in its reports, and never writes over a file. **`fleet doctor`** only reads what the server has; it names the owner's setting but cannot change it.
 
 ## Checked and fine
 - Policies and manifests are signature-checked before they are parsed, and an unverified policy is never used as a fallback. Older serials, and changes made under the same serial, are rejected.
