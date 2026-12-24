@@ -1,4 +1,5 @@
 #pragma once
+#include "RootText.h"
 #include "TextOps.h"
 #include "Utility.h"
 #include <cstdint>
@@ -43,7 +44,7 @@ const std::string kPolicy = R"({"serial":3,"format":2,"products":{"acme":{"chann
  "schedules":{"host-group:lab":{"days":["sat"],"at":"03:00","duration_minutes":90}}}},
  "packages":{"vm-tools":{"channels":{"stable":"latest","lts":"2:12.5.0-1~deb13u1"},"pins":{"host-group:lab":"12.4.0-1"},
  "platform_overrides":{"linux-arm64":{"stable":"2:12.5.0-1"}}}}})";
-const std::string kConfig = R"({"scope":"user","policy_repo":"a/b","public_key":"AAAA","github_api":"https://api.github.com","products":[{"name":"p","repo":"o/r","health_check":["x"]},{"name":"vm","package":{"name":"open-vm-tools"}}],
+const std::string kConfig = R"({"scope":"user","policy_repo":"a/b","root_certificate":")" UPDRAFT_TEST_ROOT R"(","github_api":"https://api.github.com","products":[{"name":"p","repo":"o/r","health_check":["x"]},{"name":"vm","package":{"name":"open-vm-tools"}}],
  "os_packages":{"enabled":true,"allow":["open-vm-tools","htop"],"remove":false,"timeout_minutes":20},"guest_tools":{"auto":true},"report":{"url":"https://fleet.example.com/v1/report","telemetry":true,"posture":true,"commands":true,"wake":{"network":"office-2"}},
  "maintenance_window":{"start":"01:00","end":"02:00","days":["mon"]},"install_schedule":{"days":["sun"],"at":"04:00"},"proxy":"http://p:1","max_bytes_per_sec":1000,
  "nearby":{"serve":{"enabled":true,"bind":"10.0.0.5","port":8071},"from":["http://10.0.0.6:8071"]},"wake":{"send":true},

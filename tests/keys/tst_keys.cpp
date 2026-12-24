@@ -1,5 +1,6 @@
 // The signing keys saved on an operator's computer: which one signs, what a refusing or damaged store does, and
 // `updraftctl key`. Never the real Keychain: the store is in memory, and says it lasts.
+#include "RootText.h"
 #include "Files.h"
 #include "KeyCommand.h"
 #include "Test.h"
@@ -136,7 +137,7 @@ public:
             REQUIRE((!t.ring()->add(t.b, &t.why) && !t.ring()->signingKey().ok()));
             UPDRAFT_COMPARE(*Fs::readFile(t.file, 65536), good.substr(0, cut));
         }
-        for (const char *bad : {R"({"keys":[{}]})", R"({"keys":[{"public_key":"AAAA","state":"active"}]})", R"({"keys":{}})", "[]"}) {
+        for (const char *bad : {R"({"keys":[{}]})", R"({"keys":[{"root_certificate":")" UPDRAFT_TEST_ROOT R"(","state":"active"}]})", R"({"keys":{}})", "[]"}) {
             REQUIRE(Fs::writeFileAtomic(t.file, bad));
             std::string problem;
             REQUIRE((t.ring()->all(&problem).empty() && !problem.empty()));

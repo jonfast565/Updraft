@@ -6,6 +6,7 @@
 #include "../support/StaticHost.h"
 #include "../support/TestUtil.h"
 #include "updraft/agent/AgentService.h"
+#include "updraft/agent/ReportFacts.h"
 #ifndef UPDRAFT_GUI_TEST_NETWORK   // a GUI suite includes tests/gui/support/GuiTestNetwork.h first
 #include "../support/TestNetwork.h"
 #endif
@@ -70,7 +71,8 @@ public:
     }
     static ::updraft::test::TestFleet makeFleet(const ::updraft::test::Operator &p)
     {
-        auto f = ::updraft::test::Operators::fleet({&p});
+        // from before the days the suites set their clocks to, until long after today
+        auto f = ::updraft::test::Operators::fleet({&p}, {}, ::updraft::base::Time::parseIso("2026-12-01T00:00:00Z").value(), 3000 * ::updraft::test::TestFleet::kDay);
         for (const char *right : {Right::kRelease, Right::kPolicy}) f.account(p.id()).may.push_back(right);
         return f;
     }
@@ -224,6 +226,17 @@ SectionEnd
         return c;
     }
 
+    // What a machine with this config is called in reports.
+    static std::string machineHash(const AgentConfig &c)
+    {
+        return ReportFacts::machineHash(::updraft::base::Crypto::toBase64(Trust::rootKeyIn(c.rootCertificate)), c.machineId);
+    }
+    // The last serial of the fixture's publisher that the machine accepted, 0 = none yet.
+    std::int64_t lastSerial(StateDb &db) const
+    {
+        const auto o = ::updraft::base::Json::parse(db.setting("command.serials"));
+        return o ? (*o)[publisher.id()].asInt(0) : 0;
+    }
     std::string installed(StateDb &db) const { return db.product("acme-app").value_or(ProductRecord{}).installedVersion; }
     std::string instDir() const { return root + "/home/acme"; }
 };

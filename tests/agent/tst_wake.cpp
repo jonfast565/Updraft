@@ -1,5 +1,6 @@
 // report.live: the line an agent keeps open so that it hears of a command at once. What it does with a wake against a
 // scripted server, the fleet server's side with plain polls, then both together on each transport (tst_live has the line).
+#include "RootText.h"
 #include "AgentFixture.h"
 #include "../support/Fetch.h"
 #include "../support/FleetServerTest.h"
@@ -77,7 +78,7 @@ struct Server {
         o.adminToken = "admin";
         return o;
     }()};
-    base::Crypto::KeyPair key = base::Crypto::generateKeyPair();
+    test::Operator key = test::Operator::everything();
 
     Server()
     {
@@ -99,7 +100,7 @@ struct Server {
         f.wait_for(milliseconds(300));
         return f;
     }
-    static Json asks(const std::string &machine, std::int64_t after = 0) { return Json().set("machine", machine).set("after", after).set("topics", Json().set("commands", "")); }
+    static Json asks(const std::string &machine, const Json &after = Json(Json::Object{})) { return Json().set("machine", machine).set("after", after).set("topics", Json().set("commands", "")); }
     static fleet::Command command(std::int64_t serial, const std::string &machine)
     {
         fleet::Command c;
@@ -111,14 +112,14 @@ struct Server {
         c.machines = {machine};
         return c;
     }
-    std::string push(const fleet::Command &c, const std::string &secret) const
+    std::string push(const fleet::Command &c, const test::Operator &by) const
     {
-        const std::string e = fleet::CommandSigner::sign(c, std::string_view(secret));
+        const std::string e = test::Operators::sign(c, by);
         const auto a = test::Fetch::run("POST", url() + "/admin/commands", "admin", e);
         REQUIRE_MESSAGE(a.status == 200, a.body);
         return e;
     }
-    std::string push(const fleet::Command &c) const { return push(c, key.secretKey); }
+    std::string push(const fleet::Command &c) const { return push(c, key); }
 };
 
 bool ready(std::future<test::Fetch::Answer> &f, int ms) { return f.wait_for(milliseconds(ms)) == std::future_status::ready; }
@@ -135,7 +136,7 @@ public:
         UPDRAFT_COMPARE(WakeLine::urlFor("https://f.example.com/r"), std::string());
         const auto config = [](const std::string &report) {
             std::string why;
-            const auto c = AgentConfig::fromJson(R"({"policy_repo":"a/b","public_key":"k","report":{)" + report + "}}", &why);
+            const auto c = AgentConfig::fromJson(R"({"policy_repo":"a/b","root_certificate":")" UPDRAFT_TEST_ROOT R"(","report":{)" + report + "}}", &why);
             return c ? std::string(c->report.live ? "live" : "off") : why;
         };
         UPDRAFT_COMPARE(config(R"("url":"https://f.example.com/v1/report","commands":true)"), std::string("off"));
@@ -148,7 +149,7 @@ public:
     {
         const auto read = [](const std::string &live) {
             std::string why;
-            const auto c = AgentConfig::fromJson(R"({"policy_repo":"a/b","public_key":"k","report":{"url":"https://f.example.com/v1/report","commands":true,"live":)" + live + "}}", &why);
+            const auto c = AgentConfig::fromJson(R"({"policy_repo":"a/b","root_certificate":")" UPDRAFT_TEST_ROOT R"(","report":{"url":"https://f.example.com/v1/report","commands":true,"live":)" + live + "}}", &why);
             return c ? std::to_string(c->report.live) + std::to_string(c->report.liveTransports.size()) : why;
         };
         UPDRAFT_COMPARE(read("true"), std::string("13"));
@@ -227,7 +228,7 @@ public:
         REQUIRE(!base::Text::contains(a.body, "cmd-6"));           // it says nothing about the command
         auto late = s.wait(Server::asks(kMachine));                // queued before it asked
         REQUIRE((ready(late, 3000) && saysWake(late.get())));
-        auto seen = s.wait(Server::asks(kMachine, 6), 1000);
+        auto seen = s.wait(Server::asks(kMachine, Json().set(s.key.id(), 6)), 1000);
         REQUIRE(!ready(seen, 300));
         UPDRAFT_COMPARE(seen.get().status, 0);                     // held until the client gave up
     }
@@ -300,15 +301,15 @@ public:
         cfg.report.state = false;
         cfg.report.commands = cfg.report.live = true;
         cfg.report.liveTransports = {live::Transport(transport)};
-        const std::string me = base::Crypto::sha256Hex(cfg.publicKey + '|' + cfg.machineId).substr(0, 32);
+        const std::string me = agenttest::Fixture::machineHash(cfg);
         TestEngine e(cfg);
         REQUIRE_MESSAGE(e.start(&why), why);
         REQUIRE(runUntilIdle(e));
         test::Wait::wait(500);
         for (int serial = 5; serial < 8; ++serial) {
             const auto began = std::chrono::steady_clock::now();
-            s.push(Server::command(serial, me), f.keys.secretKey);
-            UPDRAFT_TRY_COMPARE(e.db().setting("command.serial"), std::to_string(serial), 4000);
+            s.push(Server::command(serial, me), f.publisher);
+            UPDRAFT_TRY_COMPARE(f.lastSerial(e.db()), std::int64_t(serial), 4000);
             REQUIRE(std::chrono::steady_clock::now() - began < std::chrono::seconds(3));
         }
     }

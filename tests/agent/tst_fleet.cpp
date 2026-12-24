@@ -90,10 +90,20 @@ FleetServer::Options serverOptions(std::uint16_t port = 0)
     return ::updraft::test::JsonOps::object();
 }
 
+// updraftctl knows the root and the accounts of this fixture's fleet
+void knows(::updraft::test::Process &p, const Fixture *of)
+{
+    if (!of) return;
+    ::updraft::base::Environment env = ::updraft::base::Environment::system();
+    of->fleet.tell(of->root, &env);
+    p.setProcessEnvironment(env);
+}
+
 // runs updraftctl while this process keeps serving (the server lives in-process)
-std::pair<int, std::string> ctl(const std::vector<std::string> &args)
+std::pair<int, std::string> ctl(const std::vector<std::string> &args, const Fixture *of = nullptr)
 {
     ::updraft::test::Process p;
+    knows(p, of);
     p.start(UPDRAFTCTL_EXE, args);
     if (!p.waitForStarted(5000)) return {-1, {}};
     ::updraft::test::DeadlineTimer limit(60000);
@@ -102,9 +112,10 @@ std::pair<int, std::string> ctl(const std::vector<std::string> &args)
 }
 
 // The same, with `tick` called while it runs (a stand-in for the agent that answers).
-std::pair<int, std::string> ctlWith(const std::vector<std::string> &args, const std::function<void()> &tick)
+std::pair<int, std::string> ctlWith(const std::vector<std::string> &args, const Fixture &of, const std::function<void()> &tick)
 {
     ::updraft::test::Process p;
+    knows(p, &of);
     p.start(UPDRAFTCTL_EXE, args);
     if (!p.waitForStarted(5000)) return {-1, {}};
     ::updraft::test::DeadlineTimer limit(60000);
@@ -118,7 +129,7 @@ std::pair<int, std::string> ctlWith(const std::vector<std::string> &args, const 
 // A command for the fixture's one machine (its hashed id, as the agent computes it)
 std::string machineHashOf(const AgentConfig &cfg)
 {
-    return std::string(::updraft::base::Crypto::toHex(::updraft::base::Crypto::sha256(cfg.publicKey + '|' + cfg.machineId)).substr(0, 32));
+    return std::string(agenttest::Fixture::machineHash(cfg));
 }
 
 updraft::fleet::Command installCommand(std::int64_t serial, const std::string &version, const std::string &machine, const std::string &id = {})
@@ -134,11 +145,6 @@ updraft::fleet::Command installCommand(std::int64_t serial, const std::string &v
     c.overrideWindow = true;
     c.machines = {machine};
     return c;
-}
-
-std::string signQ(const updraft::fleet::Command &c, const std::string &key)
-{
-    return std::string(updraft::fleet::CommandSigner::sign(c, std::string_view(key)));
 }
 
 
@@ -205,7 +211,7 @@ struct CommandRig {
     {
         c.serial = ++serial;
         c.id = "cmd-" + std::to_string(c.serial);
-        const auto r = request("POST", base->resolved(::updraft::test::Url("/admin/commands")), "admin", signQ(c, f.keys.secretKey));
+        const auto r = request("POST", base->resolved(::updraft::test::Url("/admin/commands")), "admin", f.sign(c));
         return r.status == 200 ? c.id : std::string();
     }
     std::string job(updraft::fleet::JobControl::Op op, const std::string &target) { return send(jobCommand(0, me, op, target)); }
@@ -271,21 +277,21 @@ public:
         REQUIRE_MESSAGE(db, err.c_str());
         CommandQueue q(*db);
         REQUIRE(q.createTables(&err));
-        const auto keys = ::updraft::base::Crypto::generateKeyPair();
+        const auto somebody = ::updraft::test::Operator::everything();
         auto c = installCommand(7, "2.0.0", "00112233aabbccdd");
         c.hostGroups = {"lab"};
         const auto now = updraft::base::Time::parseIso("2026-03-29T01:30:00.250Z").value();
         c.issued = now;
         c.expires = now + std::chrono::hours(1);
         std::string id;
-        UPDRAFT_COMPARE(q.enqueue(signQ(c, keys.secretKey), now, &id), std::string());
+        UPDRAFT_COMPARE(q.enqueue(::updraft::test::Operators::sign(c, somebody), now, &id), std::string());
         const auto row = db->queryRow("SELECT received, expires, targets FROM commands");
         UPDRAFT_COMPARE(row->text(0), std::string("2026-03-29T01:30:00Z"));
         UPDRAFT_COMPARE(row->text(1), std::string("2026-03-29T02:30:00Z"));
         UPDRAFT_COMPARE(row->text(2), std::string(R"({"all":false,"host_groups":["lab"],"machines":["00112233aabbccdd"]})"));
-        UPDRAFT_COMPARE(q.deliverable("00112233aabbccdd", {}, 0, now).size(), std::size_t(1));
-        UPDRAFT_COMPARE(q.deliverable("00112233aabbccdd", {}, 0, c.expires).size(), std::size_t(0));
-        UPDRAFT_COMPARE(q.deliverable("ffffffffffffffff", {"lab"}, 0, now).size(), std::size_t(1));
+        UPDRAFT_COMPARE(q.deliverable("00112233aabbccdd", {}, {}, now).size(), std::size_t(1));
+        UPDRAFT_COMPARE(q.deliverable("00112233aabbccdd", {}, {}, c.expires).size(), std::size_t(0));
+        UPDRAFT_COMPARE(q.deliverable("ffffffffffffffff", {"lab"}, {}, now).size(), std::size_t(1));
     }
 
     // The std machine store writes the telemetry row the Qt one did (facts sorted, compact) and keeps its limits.
@@ -782,9 +788,9 @@ public:
         FleetServer s(o);
         std::string err;
         REQUIRE_MESSAGE(FleetServerTest::start(s, &err), err);
-        const auto keys = ::updraft::base::Crypto::generateKeyPair();
+        const auto somebody = ::updraft::test::Operator::everything();
         const ::updraft::test::Url base(::updraft::base::Text::qtArg(std::string("http://127.0.0.1:%1"), std::to_string(s.port())));
-        const auto post = [&](const fleet::Command &c) { return request("POST", base.resolved(::updraft::test::Url("/admin/commands")), "admin", signQ(c, keys.secretKey)).status; };
+        const auto post = [&](const fleet::Command &c) { return request("POST", base.resolved(::updraft::test::Url("/admin/commands")), "admin", ::updraft::test::Operators::sign(c, somebody)).status; };
         const auto make = [&](int minutes) {
             fleet::DesktopGrant g;
             g.session = fleet::DesktopGrant::newSession();
@@ -844,23 +850,23 @@ public:
         UPDRAFT_COMPARE(post(R"({"payload":"e30=","signature":"x"})").status, 400);
 
         // not for this machine, forged (wrong key), expired: the server relays what it can route; the agent refuses all three
-        const auto other = ::updraft::base::Crypto::generateKeyPair();
+        const auto other = ::updraft::test::Operator::everything();
         auto expired = installCommand(3, "3.0.0", me);
         expired.issued = updraft::base::Time::now() - std::chrono::hours(48);
         expired.expires = expired.issued + std::chrono::minutes(1);
-        UPDRAFT_COMPARE(post(signQ(installCommand(1, "3.0.0", "0000000000000000"), f.keys.secretKey)).status, 200);
-        UPDRAFT_COMPARE(post(signQ(installCommand(2, "3.0.0", me), other.secretKey)).status, 200);
-        UPDRAFT_COMPARE(post(signQ(expired, f.keys.secretKey)).status, 400);   // the relay drops an already expired one
+        UPDRAFT_COMPARE(post(f.sign(installCommand(1, "3.0.0", "0000000000000000"))).status, 200);
+        UPDRAFT_COMPARE(post(::updraft::test::Operators::sign(installCommand(2, "3.0.0", me), other)).status, 200);
+        UPDRAFT_COMPARE(post(f.sign(expired)).status, 400);   // the relay drops an already expired one
         REQUIRE(runUntilIdle(e));
         UPDRAFT_COMPARE(f.installed(e.db()), std::string("1.0.0"));
-        UPDRAFT_COMPARE(e.db().settingNumber("command.serial"), std::int64_t(0));   // none of those counted
+        UPDRAFT_COMPARE(f.lastSerial(e.db()), std::int64_t(0));   // none of those counted
 
         // the genuine one installs, and its result reaches the server
-        UPDRAFT_COMPARE(post(signQ(installCommand(10, "2.0.0", me), f.keys.secretKey)).status, 200);
+        UPDRAFT_COMPARE(post(f.sign(installCommand(10, "2.0.0", me))).status, 200);
         REQUIRE(runUntilIdle(e));
         UPDRAFT_TRY_COMPARE(f.installed(e.db()), std::string("2.0.0"), 30000);
         UPDRAFT_TRY(!e.busy(), 30000);
-        UPDRAFT_COMPARE(e.db().settingNumber("command.serial"), std::int64_t(10));
+        UPDRAFT_COMPARE(f.lastSerial(e.db()), std::int64_t(10));
         ::updraft::base::Json cmds = request("GET", base.resolved(::updraft::test::Url("/admin/commands")), "admin").body;
         UPDRAFT_TRY((cmds = request("GET", base.resolved(::updraft::test::Url("/admin/commands")), "admin").body, [&] {
             for (const ::updraft::base::Json &v : cmds["commands"])
@@ -869,10 +875,10 @@ public:
         }()), 10000);
 
         // replay: the same serial again, and an older one, are ignored even though they are validly signed
-        UPDRAFT_COMPARE(post(signQ(installCommand(10, "3.0.0", me, "cmd-replay"), f.keys.secretKey)).status, 400);   // duplicate serial at the relay
-        UPDRAFT_COMPARE(post(signQ(installCommand(5, "3.0.0", me), f.keys.secretKey)).status, 200);
+        UPDRAFT_COMPARE(post(f.sign(installCommand(10, "3.0.0", me, "cmd-replay"))).status, 400);   // duplicate serial at the relay
+        UPDRAFT_COMPARE(post(f.sign(installCommand(5, "3.0.0", me))).status, 200);
         REQUIRE(runUntilIdle(e));
-        UPDRAFT_COMPARE(e.db().settingNumber("command.serial"), std::int64_t(10));   // serial 5 never ran
+        UPDRAFT_COMPARE(f.lastSerial(e.db()), std::int64_t(10));   // serial 5 never ran
         for (const ::updraft::base::Json &h : e.history(50)) REQUIRE(h["version"].asString() != "3.0.0");
         // a fast push does not outlive the signed policy: the next check puts the machine back to what the policy says
         UPDRAFT_COMPARE(f.installed(e.db()), std::string("1.0.0"));
@@ -1060,8 +1066,8 @@ public:
         TestEngine e(cfg);
         REQUIRE_MESSAGE(e.start(&engineErr), engineErr.c_str());
         REQUIRE(runUntilIdle(e));
-        REQUIRE(e.db().setSetting("command.serial", "12x"));
-        UPDRAFT_COMPARE(request("POST", base.resolved(::updraft::test::Url("/admin/commands")), "admin", signQ(installCommand(10, "2.0.0", machineHashOf(cfg)), f.keys.secretKey)).status, 200);
+        REQUIRE(e.db().setSetting("command.serials", "12x"));
+        UPDRAFT_COMPARE(request("POST", base.resolved(::updraft::test::Url("/admin/commands")), "admin", f.sign(installCommand(10, "2.0.0", machineHashOf(cfg)))).status, 200);
         e.checkNow();
         REQUIRE(runUntilIdle(e));
         UPDRAFT_TRY([&] {
@@ -1069,7 +1075,7 @@ public:
             return false;
         }(), 15000);
         UPDRAFT_COMPARE(f.installed(e.db()), std::string("1.0.0"));
-        UPDRAFT_COMPARE(e.db().setting("command.serial"), std::string("12x"));
+        UPDRAFT_COMPARE(e.db().setting("command.serials"), std::string("12x"));
     }
 
     void commandsAreIgnoredWhenTheAgentDidNotOptIn()
@@ -1086,7 +1092,7 @@ public:
         cfg.report.url = ::updraft::base::Text::qtArg(std::string("http://127.0.0.1:%1/v1/report"), std::to_string(s.port()));
         cfg.report.token = "agents";
         const ::updraft::test::Url base(::updraft::base::Text::qtArg(std::string("http://127.0.0.1:%1"), std::to_string(s.port())));
-        UPDRAFT_COMPARE(request("POST", base.resolved(::updraft::test::Url("/admin/commands")), "admin", signQ(installCommand(1, "2.0.0", machineHashOf(cfg)), f.keys.secretKey)).status, 200);
+        UPDRAFT_COMPARE(request("POST", base.resolved(::updraft::test::Url("/admin/commands")), "admin", f.sign(installCommand(1, "2.0.0", machineHashOf(cfg)))).status, 200);
         TestEngine e(cfg);   // report.commands is off
         REQUIRE_MESSAGE(e.start(&engineErr), engineErr.c_str());
         REQUIRE(runUntilIdle(e));
@@ -1119,7 +1125,7 @@ public:
         std::string err;
         REQUIRE(FleetServerTest::start(s, &err));
         const std::string base = "http://127.0.0.1:" + std::to_string(s.port());
-        const auto run = [&](std::vector<std::string> a, const std::vector<std::string> &more) { a.insert(a.end(), more.begin(), more.end()); return ctl(a); };
+        const auto run = [&](std::vector<std::string> a, const std::vector<std::string> &more) { a.insert(a.end(), more.begin(), more.end()); return ctl(a, &f); };
         const std::vector<std::string> push{"fleet", "push", "--server", base, "--token", "admin", "--key", f.root + "/pub.key", "--all", "--action", "packages"};
         const std::vector<std::string> create{"fleet", "rollout", "create", "--server", base, "--token", "admin", "--dir", f.root + "/plans"};
         const std::vector<std::pair<std::vector<std::string>, std::string>> ways = {
@@ -1165,22 +1171,22 @@ public:
         const std::vector<std::string> revert{"--machine", host, "--action", "vm", "--op", "revert", "--vm", "lab01", "--snapshot", "before-2"};
         const auto with = [](std::vector<std::string> a, const std::vector<std::string> &b) { a.insert(a.end(), b.begin(), b.end()); return a; };
 
-        auto r = ctl(push(revert));   // no terminal to ask at: a no
+        auto r = ctl(push(revert), &f);   // no terminal to ask at: a no
         UPDRAFT_COMPARE(r.first, 2);
         has(r, "Everything that happened in lab01 since the snapshot before-2 was taken is lost for good");
         has(r, "not confirmed: nothing was signed or sent");
-        UPDRAFT_COMPARE(ctl(push(with(revert, {"--confirm", "before-3"}))).first, 2);
-        UPDRAFT_COMPARE(ctl(push(with(revert, {"--dry-run"}))).first, 2);   // a printed command can be sent too
+        UPDRAFT_COMPARE(ctl(push(with(revert, {"--confirm", "before-3"})), &f).first, 2);
+        UPDRAFT_COMPARE(ctl(push(with(revert, {"--dry-run"})), &f).first, 2);   // a printed command can be sent too
         const std::string file = f.root + "/revert.json";
         writeFile(file, R"({"vms":[{"op":"revert","name":"lab01","snapshot":"before-2"}]})");
-        UPDRAFT_COMPARE(ctl(push({"--machine", host, "--action", "vm", "--vms", file})).first, 2);
-        has(ctl(push({"--machine", host, "--action", "vm", "--op", "snapshot", "--vm", "lab01"})), "--snapshot NAME goes with");
-        has(ctl(push({"--machine", host, "--action", "vm", "--op", "snapshot", "--vm", "lab01", "--snapshot", "A b"})), ".snapshot must be");
-        has(ctl(push({"--all", "--action", "install", "--product", "app", "--version", "2.0.0", "--snapshot-first", "s1", "--snapshot-vm", "lab01"})), "--vm-host ID");
-        has(ctl(push({"--machine", host, "--action", "check-now", "--snapshot-first", "s1", "--snapshot-vm", "lab01"})), "changes something");
-        has(ctl(push({"--machine", host, "--action", "install", "--product", "app", "--version", "x", "--snapshot-first", "s1", "--snapshot-vm", "lab01"})), "Enter a version");
+        UPDRAFT_COMPARE(ctl(push({"--machine", host, "--action", "vm", "--vms", file}), &f).first, 2);
+        has(ctl(push({"--machine", host, "--action", "vm", "--op", "snapshot", "--vm", "lab01"}), &f), "--snapshot NAME goes with");
+        has(ctl(push({"--machine", host, "--action", "vm", "--op", "snapshot", "--vm", "lab01", "--snapshot", "A b"}), &f), ".snapshot must be");
+        has(ctl(push({"--all", "--action", "install", "--product", "app", "--version", "2.0.0", "--snapshot-first", "s1", "--snapshot-vm", "lab01"}), &f), "--vm-host ID");
+        has(ctl(push({"--machine", host, "--action", "check-now", "--snapshot-first", "s1", "--snapshot-vm", "lab01"}), &f), "changes something");
+        has(ctl(push({"--machine", host, "--action", "install", "--product", "app", "--version", "x", "--snapshot-first", "s1", "--snapshot-vm", "lab01"}), &f), "Enter a version");
         UPDRAFT_COMPARE(queued().size(), std::size_t(0));
-        r = ctl(push(with(revert, {"--confirm", "before-2"})));
+        r = ctl(push(with(revert, {"--confirm", "before-2"})), &f);
         REQUIRE_MESSAGE(r.first == 0, r.second.c_str());
         UPDRAFT_COMPARE(queued()[std::size_t(0)]["subject"].asString(), std::string("revert lab01 to before-2"));
         const auto until = ::updraft::base::Time::parseIso(queued()[std::size_t(0)]["expires"].asString());
@@ -1204,14 +1210,14 @@ public:
         const std::string guest(32, 'b');
         const std::vector<std::string> install{"--machine", guest, "--action", "install", "--product", "app", "--version", "2.0.0", "--snapshot-first", "s1", "--snapshot-vm", "lab01", "--vm-host", host};
         answers = {{"vm", R"("outcome":"refused","code":"snapshots-unsupported","final":true)"}, {"install", R"("outcome":"applied","code":"","final":true)"}};
-        r = ctlWith(push(install), agent);
+        r = ctlWith(push(install), f, agent);
         UPDRAFT_COMPARE(r.first, 1);
         has(r, "the push was not sent");
         has(r, "snapshots work on VMware Fusion and libvirt only");
         UPDRAFT_COMPARE(order, (std::vector<std::string>{"vm"}));
         order.clear();
         answers = {{"vm", R"("outcome":"applied","code":"","final":true)"}, {"install", R"("outcome":"failed","code":"health","final":true)"}};
-        r = ctlWith(push(install), agent);
+        r = ctlWith(push(install), f, agent);
         UPDRAFT_COMPARE(r.first, 1);
         UPDRAFT_COMPARE(order, (std::vector<std::string>{"vm", "install"}));
         has(r, "the push did not succeed. Next step, to go back to the snapshot:");
@@ -1219,13 +1225,13 @@ public:
         REQUIRE(!::updraft::base::Text::contains(r.second, "--token"));   // the token is not printed
         // accepted, and a result nobody has: neither is called a failure
         answers["install"] = R"("outcome":"applied","code":"","final":true)";
-        r = ctlWith(push(install), agent);
+        r = ctlWith(push(install), f, agent);
         UPDRAFT_COMPARE(r.first, 0);
         has(r, "if it turns out badly, go back");
         std::vector<std::string> everyone = install;
         everyone.erase(everyone.begin(), everyone.begin() + 2);
         everyone.push_back("--all");
-        r = ctlWith(push(everyone), agent);
+        r = ctlWith(push(everyone), f, agent);
         UPDRAFT_COMPARE(r.first, 0);
         has(r, "the result of the push is not known yet: look at it first");
         agent();   // that one is not waited for, so it may still be open here
@@ -1239,7 +1245,7 @@ public:
                         R"(","product":"app","version":"2.0.0","kind":"install","state":"held","bytes":0,"truncated":false}]})");
         };
         UPDRAFT_COMPARE(order.size(), std::size_t(6));
-        r = ctlWith(push(install), held);
+        r = ctlWith(push(install), f, held);
         UPDRAFT_COMPARE(r.first, 1);
         has(r, "is not known: updraftctl fleet output --command");
         REQUIRE_MESSAGE(!::updraft::base::Text::contains(r.second, "did not succeed"), r.second.c_str());
@@ -1276,9 +1282,9 @@ public:
         REQUIRE(f.init());
         REQUIRE(writeFile(f.root + "/pub.key", ::updraft::base::Crypto::toBase64(f.keys.secretKey)));
         const std::string policy = f.root + "/channels.json";
-        r = ctl({"policy", "promote", "acme-app", "2.0.0", "--file", policy, "--rollout", "10", "--key", f.root + "/pub.key"});
+        r = ctl({"policy", "promote", "acme-app", "2.0.0", "--file", policy, "--rollout", "10", "--key", f.root + "/pub.key"}, &f);
         REQUIRE_MESSAGE(r.first == 0, (r.second).c_str());
-        r = ctl({"policy", "rollout", "acme-app", "50", "--file", policy, "--key", f.root + "/pub.key", "--fleet-server", base, "--fleet-token", "admin"});
+        r = ctl({"policy", "rollout", "acme-app", "50", "--file", policy, "--key", f.root + "/pub.key", "--fleet-server", base, "--fleet-token", "admin"}, &f);
         REQUIRE_MESSAGE(r.first == 0, (r.second).c_str());
         REQUIRE_MESSAGE((::updraft::base::Text::contains(r.second, "warning: acme-app newest 2.0.0") && ::updraft::base::Text::contains(r.second, "20%")), (r.second).c_str());
         REQUIRE((::updraft::base::Text::contains(readAll(policy), "\"rollout_pct\": 50") || ::updraft::base::Text::contains(readAll(policy), "\"rollout_pct\":50")));

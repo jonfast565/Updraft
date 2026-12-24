@@ -419,6 +419,7 @@ private:
     std::deque<Spec> m_queue;
     std::unique_ptr<Job> m_job;
     std::map<std::string, std::string> m_failedTarget;   // product -> version that failed automatically (not retried until a manual action)
+    std::map<std::string, std::int64_t> m_unvouched;      // product -> the trust file that did not vouch for it: tried again with another one
     std::map<std::string, Resolution> m_lastResolution;
     bool m_paused = false;
     std::thread m_scriptThread;              // the running run-script command, joined before the next and with the engine

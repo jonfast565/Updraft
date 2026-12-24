@@ -76,7 +76,7 @@ private:
 
 std::string machineHash(const AgentConfig &cfg)
 {
-    return base::Crypto::toHex(base::Crypto::sha256(cfg.publicKey + '|' + cfg.machineId)).substr(0, 32);
+    return agenttest::Fixture::machineHash(cfg);
 }
 
 fleet::Command scriptCommand(std::int64_t serial, const std::string &machine, const std::string &interpreter, const std::string &body)
@@ -165,7 +165,7 @@ public:
         cfg.scripts.interpreters = {"sh", kOs == "windows" ? "zsh" : "cmd"};
         const std::string me = machineHash(cfg), mark = f.root + "/ran";
         const auto offer = [&](std::int64_t serial, const std::string &interpreter) {
-            relay.offer(fleet::CommandSigner::sign(scriptCommand(serial, me, interpreter, "touch '" + mark + "'\n"), f.keys.secretKey));
+            relay.offer(f.sign(scriptCommand(serial, me, interpreter, "touch '" + mark + "'\n")));
         };
         // "lua" is to this agent what perl is to one from before it: correctly signed, and a language it has never heard of
         offer(11, "lua");
@@ -202,10 +202,9 @@ public:
     // An unknown language does not use up its serial, so the same command still counts once the agent is updated.
     void anUnknownLanguageIsRefusedWhole()
     {
-        const auto keys = base::Crypto::generateKeyPair();
-        const fleet::CommandContext ctx{"abcdef0123456789", {}, base::Time::now(), 0};
-        const auto v = fleet::CommandVerifier::verify(fleet::CommandSigner::sign(scriptCommand(5, ctx.machineId, "lua", "x"), keys.secretKey),
-                                                      base::Crypto::toBase64(keys.publicKey), ctx);
+        const auto somebody = test::Operator::everything();
+        const fleet::CommandContext ctx{"abcdef0123456789", {}, base::Time::now(), {}, {}};
+        const auto v = fleet::CommandVerifier::verify(test::Operators::sign(scriptCommand(5, ctx.machineId, "lua", "x"), somebody), test::Operators::trust({&somebody}), ctx);
         REQUIRE(!v.command);
         REQUIRE(!v.notForThisMachine);
         UPDRAFT_COMPARE(v.error, std::string("unknown script interpreter"));

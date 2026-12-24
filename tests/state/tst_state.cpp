@@ -113,18 +113,18 @@ public:
         UPDRAFT_COMPARE(db.typicalJobSeconds("other"), -1.0);
     }
 
-    void policySerialIsMonotonic()
+    // Which policy may follow which is AcceptedSerials' business: this keeps what it was given.
+    void theLastPolicyIsKept()
     {
         ::updraft::test::TempDir dir;
         StateDb db;
         REQUIRE(db.open(path(dir)));
         REQUIRE(!db.currentPolicySerial());
-        UPDRAFT_COMPARE(db.storePolicy(10, "{\"serial\":10}"), StateDb::PolicyStore::Stored);
-        UPDRAFT_COMPARE(db.storePolicy(10, "{\"serial\":10}"), StateDb::PolicyStore::Unchanged);
-        UPDRAFT_COMPARE(db.storePolicy(10, "{\"serial\":10,\"x\":1}"), StateDb::PolicyStore::RejectedConflict);
-        UPDRAFT_COMPARE(db.storePolicy(9, "{\"serial\":9}"), StateDb::PolicyStore::RejectedOlder);
+        REQUIRE(db.storePolicy(10, "{\"serial\":10}"));
+        REQUIRE(db.storePolicy(10, "{\"serial\":10}"));
         UPDRAFT_COMPARE(*db.currentPolicySerial(), std::int64_t(10));
-        UPDRAFT_COMPARE(db.storePolicy(11, "{\"serial\":11}"), StateDb::PolicyStore::Stored);
+        REQUIRE(db.storePolicy(11, "{\"serial\":11}"));
+        UPDRAFT_COMPARE(*db.currentPolicySerial(), std::int64_t(11));
         UPDRAFT_COMPARE(db.currentPolicyJson(), std::string("{\"serial\":11}"));
     }
 
@@ -215,9 +215,9 @@ public:
         StateDb db;
         REQUIRE(db.open(path(dir)));
         const std::string body("{\"serial\":1}\r\n\xff\x00tail", 20);
-        UPDRAFT_COMPARE(db.storePolicy(1, body, "W/\"e\""), StateDb::PolicyStore::Stored);
+        REQUIRE(db.storePolicy(1, body, "W/\"e\""));
         UPDRAFT_COMPARE(db.currentPolicyJson(), body);
-        UPDRAFT_COMPARE(db.storePolicy(1, body), StateDb::PolicyStore::Unchanged);
+        REQUIRE(db.storePolicy(1, body));
     }
 
     void journalAndInstallLogKeepOrder()
@@ -269,7 +269,7 @@ UPDRAFT_CASE(TstState, reopenIsNoop)
 UPDRAFT_CASE(TstState, upgradeFromOlderSchema)
 UPDRAFT_CASE(TstState, rejectsNewerSchema)
 UPDRAFT_CASE(TstState, jobTimesAndTypicalDuration)
-UPDRAFT_CASE(TstState, policySerialIsMonotonic)
+UPDRAFT_CASE(TstState, theLastPolicyIsKept)
 UPDRAFT_CASE(TstState, productsAndEvents)
 UPDRAFT_CASE(TstState, readsTimesInEveryStoredForm)
 UPDRAFT_CASE(TstState, settingsReadAsStoredText)

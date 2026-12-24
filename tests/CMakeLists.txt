@@ -167,11 +167,11 @@ updraft_add_test(tst_rulelang SOURCES fleet/tst_rulelang.cpp LIBS Updraft::fleet
 target_compile_definitions(tst_rulelang PRIVATE RULE_DOC_PATH="${PROJECT_SOURCE_DIR}/docs/rule-language.md"
   EXAMPLE_RULES_PATH="${PROJECT_SOURCE_DIR}/examples/rules/security.rules")
 updraft_add_test(tst_results SOURCES results/tst_results.cpp LIBS Updraft::results)
-updraft_add_test(tst_results_cli SOURCES results/tst_results_cli.cpp LIBS Updraft::fleet Updraft::io_curl updraft_fleetserver)
+updraft_add_test(tst_results_cli SOURCES results/tst_results_cli.cpp LIBS Updraft::fleet Updraft::io_curl updraft_fleetserver updraft_testsupport)
 target_compile_definitions(tst_results_cli PRIVATE UPDRAFTCTL_EXE="$<TARGET_FILE:updraftctl>")
 add_dependencies(tst_results_cli updraftctl)
 updraft_add_test(tst_rollout SOURCES rollout/tst_rollout.cpp LIBS Updraft::rollout)
-updraft_add_test(tst_rollout_flow SOURCES rollout/tst_rollout_flow.cpp LIBS Updraft::publish Updraft::rollout Updraft::io_curl updraft_fleetserver)
+updraft_add_test(tst_rollout_flow SOURCES rollout/tst_rollout_flow.cpp LIBS Updraft::publish Updraft::rollout Updraft::io_curl updraft_fleetserver updraft_testsupport)
 target_compile_definitions(tst_rollout_flow PRIVATE UPDRAFTCTL_EXE="$<TARGET_FILE:updraftctl>")
 add_dependencies(tst_rollout_flow updraftctl)
 updraft_add_test(tst_macro SOURCES fleet/tst_macro.cpp LIBS Updraft::fleet updraft_testsupport)
@@ -336,6 +336,7 @@ updraft_add_test(tst_wake_lan SOURCES agent/tst_wake_lan.cpp LIBS Updraft::io_cu
 updraft_add_test(tst_cosign SOURCES agent/tst_cosign.cpp LIBS Updraft::io_curl Updraft::agent Updraft::publish Updraft::package Updraft::uds_lang updraft_fleetserver updraft_testsupport)
 target_compile_definitions(tst_cosign PRIVATE UPDRAFTCTL_EXE="$<TARGET_FILE:updraftctl>")
 add_dependencies(tst_cosign updraftctl)
+updraft_add_test(tst_trust_file SOURCES agent/tst_trust_file.cpp LIBS Updraft::io_curl Updraft::agent Updraft::publish Updraft::package Updraft::uds_lang updraft_fleetserver updraft_testsupport)
 updraft_add_test(tst_script_languages SOURCES agent/tst_script_languages.cpp LIBS Updraft::io_curl Updraft::agent Updraft::package Updraft::uds_lang updraft_testsupport)
 updraft_add_test(tst_linux_packaging SOURCES setup/tst_linux_packaging.cpp ${CMAKE_SOURCE_DIR}/apps/updraftctl/NativePackaging.cpp ${CMAKE_SOURCE_DIR}/apps/updraftctl/PackageScript.cpp
                  LIBS Updraft::package Updraft::uds_lang Updraft::uds_runtime Updraft::agent)
@@ -356,7 +357,7 @@ target_include_directories(tst_fuzz_packager PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}
 updraft_add_test(tst_fuzz_sealed SOURCES fuzz/tst_fuzz_sealed.cpp LIBS Updraft::sealed_script Updraft::fleet)
 updraft_add_test(tst_fuzz_scripts SOURCES fuzz/tst_fuzz_scripts.cpp LIBS Updraft::fleet Updraft::results)
 updraft_add_test(tst_fuzz SOURCES fuzz/tst_fuzz.cpp LIBS Updraft::agent Updraft::httpserver Updraft::tls_openssl Updraft::rollout Updraft::fleet Updraft::model Updraft::package Updraft::uds_lang Updraft::setup
-          OpenSSL::SSL OpenSSL::Crypto Updraft::accounts Updraft::bundle Updraft::osv)
+          OpenSSL::SSL OpenSSL::Crypto Updraft::accounts Updraft::bundle Updraft::osv Updraft::certs)
 target_compile_definitions(tst_fuzz PRIVATE UDS_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/uds")
 updraft_add_test(tst_fuzz_keys SOURCES fuzz/tst_fuzz_keys.cpp LIBS Updraft::keys)
 updraft_add_test(tst_fuzz_cosign SOURCES fuzz/tst_fuzz_cosign.cpp LIBS Updraft::fleet Updraft::certs)

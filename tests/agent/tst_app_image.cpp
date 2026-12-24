@@ -296,7 +296,7 @@ private:
             + "\",\"asset\":\"demo.dmg\",\"size\":" + std::to_string(bytes.size()) + ",\"sha256\":\"" + ::updraft::base::Crypto::sha256Hex(bytes) + "\",\"installer\":{\"type\":\"dmg\"}}]}";
         f.pkgAssetId[version] = f.gh.addAsset("acme", "app", tag, "demo.dmg", bytes);
         f.gh.addAsset("acme", "app", tag, "manifest.json", manifest);
-        f.gh.addAsset("acme", "app", tag, "manifest.json.sig", std::string(SignedDocument::sign(std::string_view(manifest), std::string_view(f.keys.secretKey))));
+        f.gh.addAsset("acme", "app", tag, "manifest.json.sig", std::string(Signatures::file(DocumentKind::Release, std::string_view(manifest), std::string_view(f.keys.secretKey))));
     }
 
     static std::string programOf(const std::string &app)

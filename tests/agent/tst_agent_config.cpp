@@ -1,6 +1,7 @@
 // The agent config parser against a corpus: every field it produces (or the error) for each input, compared with the
 // results the Qt parser gave before the std port (data/agent_config.golden). Set UPDRAFT_WRITE_GOLDEN=<path> to
 // write the current results instead of comparing.
+#include "RootText.h"
 #include "updraft/agent/AgentConfig.h"
 #include "updraft/base/AppPaths.h"
 #include "updraft/base/Platform.h"
@@ -47,7 +48,7 @@ std::string dump(const AgentConfig &c)
     o << "scope=" << (c.scope == Scope::User ? "user" : "system") << "\n";
     o << "stateDir=" << Def(S(c.stateDir), base::AppPaths::stateDir(c.scope)) << "\n";
     o << "policyRepo=" << c.policyRepo.toString() << " path=" << S(c.policyPath) << " ref=" << S(c.policyRef) << "\n";
-    o << "publicKey=" << S(c.publicKey) << " machineId=" << Def(S(c.machineId), base::Platform::machineId()) << "\n";
+    o << "root=" << (c.rootCertificate.empty() ? "none" : "given") << " machineId=" << Def(S(c.machineId), base::Platform::machineId()) << "\n";
     o << "hostGroups=" << L(c.hostGroups) << " platform=" << Def(S(c.platform), base::Platform::currentPlatformId()) << "\n";
     o << "source=" << S(c.source.kind) << " " << S(c.source.url) << " auth=" << S(c.source.authorization) << "\n";
     o << "report=" << S(c.report.url) << " token=" << S(c.report.token) << " state=" << B(c.report.state) << " telemetry=" << B(c.report.telemetry)
@@ -72,7 +73,7 @@ const std::vector<std::pair<const char *, std::string>> &corpus()
     // The base keys a case sets itself are left out of the base (the Qt parser read the last of two the same).
     const auto c = [](const std::string &extra) {
         std::string b;
-        const std::vector<std::string> base = {R"("policy_repo":"acme/policy")", R"("public_key":"KEY")", R"("machine_id":"m1")",
+        const std::vector<std::string> base = {R"("policy_repo":"acme/policy")", R"("root_certificate":")" UPDRAFT_TEST_ROOT R"(")", R"("machine_id":"m1")",
                                                R"("platform":"linux-x64")", R"("state_dir":"/s")", R"("ipc_name":"ipc")"};
         for (const std::string &kv : base) {
             const std::string key = kv.substr(0, kv.find(':') + 1);
@@ -82,16 +83,16 @@ const std::vector<std::pair<const char *, std::string>> &corpus()
     };
     static const std::vector<std::pair<const char *, std::string>> cases = {
         {"minimal", c("")},
-        {"defaults", R"({"policy_repo":"acme/policy","public_key":"KEY"})"},
-        {"userScope", R"({"scope":"user","policy_repo":"acme/policy","public_key":"KEY"})"},
+        {"defaults", R"({"policy_repo":"acme/policy","root_certificate":")" UPDRAFT_TEST_ROOT R"("})"},
+        {"userScope", R"({"scope":"user","policy_repo":"acme/policy","root_certificate":")" UPDRAFT_TEST_ROOT R"("})"},
         {"badScope", c(R"("scope":"other")")},
         {"scopeNotString", c(R"("scope":3)")},
         {"notJson", "{"},
         {"rootArray", "[1,2]"},
         {"empty", ""},
         {"noKey", R"({"policy_repo":"acme/policy"})"},
-        {"keyNotString", c(R"("public_key":5)")},
-        {"badRepo", R"({"policy_repo":"acme","public_key":"KEY"})"},
+        {"keyNotString", c(R"("root_certificate":5)")},
+        {"badRepo", R"({"policy_repo":"acme","root_certificate":")" UPDRAFT_TEST_ROOT R"("})"},
         {"emptyStateDir", c(R"("state_dir":"")")},
         {"stateDirNumber", c(R"("state_dir":5)")},
         {"numbers", c(R"("keep_packages":0,"undo_window_hours":-3,"check_interval_minutes":0,"jitter_percent":90)")},
@@ -132,7 +133,7 @@ const std::vector<std::pair<const char *, std::string>> &corpus()
         {"sourceBadKind", c(R"("source":{"kind":"ftp"})")},
         {"sourceGithub", c(R"("source":{"kind":"github","url":"https://ignored.example.com"})")},
         {"sourceNotObject", c(R"("source":"https://x")")},
-        {"sourceHttpsNoRepo", R"({"public_key":"KEY","source":{"kind":"https","url":"https://u.example.com"},"products":[{"name":"app"}]})"},
+        {"sourceHttpsNoRepo", R"({"root_certificate":")" UPDRAFT_TEST_ROOT R"(","source":{"kind":"https","url":"https://u.example.com"},"products":[{"name":"app"}]})"},
         {"report", c(R"("report":{"url":"https://fleet.example.com/r","token":"tok","state":false,"telemetry":true,"identify":true,"commands":true,"label":"Desk 1"})")},
         {"reportLocal", c(R"("report":{"url":"http://127.0.0.1:9000/r"})")},
         {"reportHttp", c(R"("report":{"url":"http://fleet.example.com/r"})")},
@@ -160,7 +161,7 @@ const std::vector<std::pair<const char *, std::string>> &corpus()
         {"productNotObject", c(R"("products":["app"])")},
         {"productBadMode", c(R"("products":[{"name":"app","repo":"acme/app","install_mode":"x"}])")},
         {"productBadSchedule", c(R"("products":[{"name":"app","repo":"acme/app","install_schedule":{"days":["xyz"]}}])")},
-        {"productStaticBadName", R"({"public_key":"KEY","source":{"kind":"https","url":"https://u.example.com"},"products":[{"name":"a/b"}]})"},
+        {"productStaticBadName", R"({"root_certificate":")" UPDRAFT_TEST_ROOT R"(","source":{"kind":"https","url":"https://u.example.com"},"products":[{"name":"a/b"}]})"},
         {"productHealthTimeoutFraction", c(R"("products":[{"name":"app","repo":"acme/app","health_check_timeout_ms":1.5}])")},
         {"externalTrailingNewline", c(R"("external_installers":{"products":["acme\n"],"hosts":["x.example.com\n"]})")},
         {"duplicateKey", c(R"("keep_packages":2,"keep_packages":5)")},
@@ -195,7 +196,7 @@ const std::map<std::string, std::string> &stricter()
 {
     static const std::map<std::string, std::string> m = {
         // duplicate keys are an error, not "the last one wins"
-        {"duplicateKey", "ERROR: config is not valid JSON: duplicate key at byte 158\n"},
+        {"duplicateKey", "ERROR: config is not valid JSON: duplicate key at byte 549\n"},
         // the JSON error text is base::Json's
         {"empty", "ERROR: config is not valid JSON: unexpected end of input at byte 0\n"},
         {"notJson", "ERROR: config is not valid JSON: expected a string key at byte 1\n"},
@@ -234,7 +235,7 @@ public:
     {
         const auto posture = [](const std::string &extra) {
             std::string why;
-            const auto cfg = AgentConfig::fromJson(R"({"policy_repo":"a/b","public_key":"k","report":{"url":"https://f.example.com")" + extra + "}}", &why);
+            const auto cfg = AgentConfig::fromJson(R"({"policy_repo":"a/b","root_certificate":")" UPDRAFT_TEST_ROOT R"(","report":{"url":"https://f.example.com")" + extra + "}}", &why);
             REQUIRE_MESSAGE(cfg, why.c_str());
             return cfg->report.posture;
         };
@@ -267,7 +268,7 @@ public:
     {
         const auto hosts = [](const std::string &list) {
             std::string err;
-            const auto c = AgentConfig::fromJson(R"({"policy_repo":"acme/policy","public_key":"KEY","machine_id":"m1","platform":"linux-x64",)"
+            const auto c = AgentConfig::fromJson(R"({"policy_repo":"acme/policy","root_certificate":")" UPDRAFT_TEST_ROOT R"(","machine_id":"m1","platform":"linux-x64",)"
                                                  R"("state_dir":"/s","ipc_name":"ipc","external_installers":{"hosts":)" + list + "}}", &err);
             return c ? L(c->externalInstallers.hosts) : "ERROR: " + err;
         };
@@ -277,38 +278,11 @@ public:
         UPDRAFT_COMPARE(hosts("[\"b\u00fccher.de/x\"]"), refused);
     }
 
-    // command_keys and require_cosign fail closed: present and wrong never means "the publisher key alone".
-    void commandKeysFailClosed()
-    {
-        const auto read = [](const std::string &extra, std::string *err) {
-            return AgentConfig::fromJson(R"({"policy_repo":"acme/policy","public_key":"KEY","machine_id":"m1","platform":"linux-x64")" + extra + "}", err);
-        };
-        std::string err;
-        const auto none = read("", &err);
-        REQUIRE((none && none->commandKeys.empty()));
-        const std::string a(43, 'A'), b = std::string(42, 'A') + "E";   // 32 zero bytes, and another key
-        const std::string two = R"([{"key":")" + a + R"(=","label":"Alex","actions":["run-script"]},{"key":")" + b + R"(=","actions":["run-script","job"]}])";
-        const auto c = read(R"(,"require_cosign":["run-script"],"command_keys":)" + two, &err);
-        REQUIRE_MESSAGE(c, err);
-        UPDRAFT_COMPARE(c->commandKeys.keys().size(), std::size_t(2));
-        REQUIRE(c->commandKeys.needsCosign(fleet::CommandAction::RunScript));
-        const std::vector<std::pair<std::string, std::string>> bad = {
-            {R"(,"command_keys":{})", "must be a list"}, {R"(,"command_keys":null)", "must be a list"}, {R"(,"command_keys":[])", "is empty"},
-            {R"(,"command_keys":"KEY")", "must be a list"}, {R"(,"require_cosign":["run-script"])", "needs two keys"},
-            {R"(,"require_cosign":"run-script","command_keys":)" + two, "must be a list"}, {R"(,"require_cosign":["job"],"command_keys":)" + two, "job needs two keys"},
-            {R"(,"require_cosign":["reboot"],"command_keys":)" + two, "unknown action"},
-        };
-        for (const auto &[extra, expect] : bad) {
-            REQUIRE_MESSAGE(!read(extra, &err), extra);
-            REQUIRE_MESSAGE(err.find(expect) != std::string::npos, err);
-        }
-    }
-
     // os_packages is off until the owner turns it on; the allow list holds names or "*", removal needs its own yes.
     void osPackagesGate()
     {
         const auto read = [](const std::string &extra, std::string *err) {
-            return AgentConfig::fromJson(R"({"policy_repo":"acme/policy","public_key":"KEY","machine_id":"m1","platform":"linux-x64",)"
+            return AgentConfig::fromJson(R"({"policy_repo":"acme/policy","root_certificate":")" UPDRAFT_TEST_ROOT R"(","machine_id":"m1","platform":"linux-x64",)"
                                          R"("state_dir":"/s","ipc_name":"ipc")" + extra + "}", err);
         };
         std::string err;
@@ -369,5 +343,4 @@ public:
 UPDRAFT_CASE(TstAgentConfig, postureIsItsOwnOptIn)
 UPDRAFT_CASE(TstAgentConfig, matchesTheGolden)
 UPDRAFT_CASE(TstAgentConfig, externalHostsInternational)
-UPDRAFT_CASE(TstAgentConfig, commandKeysFailClosed)
 UPDRAFT_CASE(TstAgentConfig, osPackagesGate)

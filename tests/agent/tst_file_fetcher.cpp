@@ -1,4 +1,5 @@
 // FileFetcher: a signed fetch into the owner's downloads folder, against a local static host.
+#include "RootText.h"
 #include "updraft/agent/AgentConfig.h"
 #include "updraft/agent/CommandExecutor.h"
 #include "updraft/agent/FetchQueue.h"
@@ -342,7 +343,7 @@ public:
     {
         const auto cfg = [](const std::string &downloads) {
             std::string err;
-            const auto c = AgentConfig::fromJson(R"({"policy_repo":"acme/policy","public_key":"KEY","state_dir":"/var/lib/updraft")" +
+            const auto c = AgentConfig::fromJson(R"({"policy_repo":"acme/policy","root_certificate":")" UPDRAFT_TEST_ROOT R"(","state_dir":"/var/lib/updraft")" +
                                                      (downloads.empty() ? std::string() : ",\"downloads\":" + downloads) + "}", &err);
             return c ? std::optional(c->downloads) : std::nullopt;
         };

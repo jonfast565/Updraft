@@ -1,5 +1,6 @@
 // Restarts asked for by a signed command: the owner's settings, the warning, putting it off, and the proof that the machine
 // started again. Every restart here is a counter: no test restarts the machine it runs on.
+#include "RootText.h"
 #include "AgentFixture.h"
 #include "updraft/agent/CommandExecutor.h"
 #include "updraft/agent/RestartEndpoint.h"
@@ -61,6 +62,7 @@ fleet::Command command(const std::string &id = "cmd-1")
 {
     fleet::Command c;
     c.id = id;
+    c.account = "alex";
     c.serial = 5;
     c.action = fleet::CommandAction::Restart;
     c.allMachines = true;
@@ -253,7 +255,7 @@ public:
     void theOwnersSettings()
     {
         const auto parse = [](const std::string &extra, std::string *err) {
-            return AgentConfig::fromJson(R"({"policy_repo":"a/b","public_key":"K","machine_id":"m","platform":"linux-x64","state_dir":"/s","ipc_name":"i")" + extra + "}", err);
+            return AgentConfig::fromJson(R"({"policy_repo":"a/b","root_certificate":")" UPDRAFT_TEST_ROOT R"(","machine_id":"m","platform":"linux-x64","state_dir":"/s","ipc_name":"i")" + extra + "}", err);
         };
         std::string err;
         REQUIRE_MESSAGE(parse("", &err), err);

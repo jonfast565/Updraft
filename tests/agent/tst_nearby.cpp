@@ -1,5 +1,6 @@
 // Packages from a machine nearby: what the owner may configure, what the sharing machine gives out, and that a peer that
 // lies, stalls or sends somewhere else never changes or stops an update.
+#include "RootText.h"
 #include "AgentFixture.h"
 
 #include "ContainerOps.h"
@@ -121,7 +122,7 @@ public:
             REQUIRE_MESSAGE(why.find("nearby") != std::string::npos, why.c_str());
         }
         // a mistake in it refuses the whole config
-        REQUIRE(!AgentConfig::fromJson(R"({"public_key":"k","policy_repo":"a/p","products":[],"nearby":{"from":["nope"]}})", &why));
+        REQUIRE(!AgentConfig::fromJson(R"({"root_certificate":")" UPDRAFT_TEST_ROOT R"(","policy_repo":"a/p","products":[],"nearby":{"from":["nope"]}})", &why));
     }
 
     void onlyOneMachineAtTheSiteDownloads()

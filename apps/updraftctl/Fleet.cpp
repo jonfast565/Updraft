@@ -297,9 +297,9 @@ public:
                                         m_p.value("accept-license"));
         };
         const auto build = [&](std::int64_t last) {
-            auto b = sealed ? sealed->seal(buildClear(last)) : buildClear(last);
-            if (b.command) b.command->account = account;
-            return b;
+            auto b = buildClear(last);
+            if (b.command) b.command->account = account;   // before it is sealed: what is sealed is checked whole
+            return sealed ? sealed->seal(std::move(b)) : b;
         };
         const auto waiting = cosign ? m_admin.call("GET", "/admin/pending", {}, &why) : std::nullopt;   // their serials are taken too
         std::int64_t last = std::max(highestSerial(*existing, account), waiting ? Cosign::highestWaitingSerial(*waiting, account) : 0);

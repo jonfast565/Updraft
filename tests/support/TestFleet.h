@@ -1,6 +1,8 @@
 #pragma once
 #include "Test.h"
 #include "updraft/base/Crypto.h"
+#include "updraft/base/Fs.h"
+#include "updraft/base/Process.h"
 #include "updraft/base/Time.h"
 #include "updraft/certs/Issuer.h"
 #include "updraft/model/Trust.h"
@@ -27,6 +29,7 @@ public:
         root.push_back(*c);
     }
 
+    std::chrono::hours lasts = 90 * kDay;   // how long the certificates made from here on are good for
     // Returns the secret key of the new account.
     std::string person(const std::string &id, std::vector<std::string> may, const std::string &label = {}) { return add(id, Account::Kind::Person, std::move(may), label); }
     std::string service(const std::string &id, std::vector<std::string> may, const std::string &label = {}) { return add(id, Account::Kind::Service, std::move(may), label); }
@@ -40,7 +43,7 @@ public:
         a.kind = kind;
         a.may = std::move(may);
         file.accounts.push_back(std::move(a));
-        certify(id, 90 * kDay, pair);
+        certify(id, lasts, pair);
     }
     // One more certificate for an account, with a key of its own.
     std::string certify(const std::string &id, std::chrono::hours days = 90 * kDay, const KeyPair &pair = base::Crypto::generateKeyPair())
@@ -68,6 +71,15 @@ public:
 
     std::string json() const { return file.dump(); }
     std::string sig() const { return Signatures::file(DocumentKind::Trust, json(), rootPair.secretKey); }
+    // The two files updraftctl goes by, in `folder`, and the variables that name them.
+    void tell(const std::string &folder, base::Environment *env) const
+    {
+        base::Fs::makeDirs(folder);
+        const std::pair<const char *, std::string> files[] = {{"root.pem", root.front().pem()}, {"trust.json", json()}, {"trust.json.sig", sig()}};
+        for (const auto &[name, text] : files) REQUIRE(base::Fs::writeFileAtomic(folder + "/" + name, text));
+        env->insert("UPDRAFT_ROOT", folder + "/root.pem");
+        env->insert("UPDRAFT_TRUST", folder + "/trust.json");
+    }
     // What a machine of this fleet trusts once it has the file.
     Trust trust() const
     {

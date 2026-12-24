@@ -773,6 +773,11 @@ bool AgentEngine::scheduleTarget(const ProductConfig &pc, const Resolution &res,
     const std::string &name = pc.name;
     const std::string kind = jobKind(res);
     const std::string v = res.target ? res.target->toString() : std::string();
+    // refused for its signature alone: another trust file may vouch for it
+    if (const auto it = m_unvouched.find(name); it != m_unvouched.end() && it->second != m_trust->trust().serial()) {
+        m_unvouched.erase(it);
+        m_failedTarget.erase(name);
+    }
     if (kind.empty() || Lookup::value(m_failedTarget, name) == v) return false;   // failed before: wait for a manual action or a new target
     std::string err;
     if (pc.self || kind == "rollback")   // the agent's own package and moves off a recalled version are never held, only deferred
@@ -1046,7 +1051,8 @@ void AgentEngine::acceptManifest(Job &j, const std::string &bytes, const std::st
         j.trustAsked = true;
         return fetchTrust([this, id = j.id, bytes, sig] { if (m_job && m_job->id == id) acceptManifest(*m_job, bytes, sig); });
     }
-    if (!bad.empty()) { failJob("verify", "manifest signature: " + bad); return; }
+    j.unvouched = !bad.empty();
+    if (j.unvouched) { failJob("verify", "manifest signature: " + bad); return; }
     std::string perr;
     const auto m = Manifest::fromJson(bytes, &perr);
     if (!m) { failJob("verify", "manifest invalid: " + perr); return; }
@@ -1543,6 +1549,8 @@ void AgentEngine::finishJob(bool ok, const std::string &stdState, const std::str
         rec.state = "idle";
         m_db.upsertProduct(rec);
         if (j.spec.automatic) m_failedTarget[j.spec.product] = j.spec.version;
+        if (j.unvouched) m_unvouched[j.spec.product] = m_trust->trust().serial();
+        else m_unvouched.erase(j.spec.product);
     }
     const double seconds = j.clock.elapsedMs() / 1000.0;
     queueReport(j, stdState, stdError);
@@ -1574,8 +1582,8 @@ void AgentEngine::failJob(const std::string &phase, const std::string &error)
 // ---------------------------------------------------------------- fleet reports
 
 // One record per finished job. Only what a fleet view needs: no user names, paths, host names or IP addresses, and
-// no error text (it can contain paths), only the phase that failed. The machine is a hash of the publisher key and the
-// machine id, so two publishers cannot match up their machines.
+// no error text (it can contain paths), only the phase that failed. The machine is a hash of the root's key and the
+// machine id, so two fleets cannot match up their machines.
 void AgentEngine::queueReport(const Job &j, const std::string &outcome, const std::string &error)
 {
     if (m_config.report.url.empty()) return;

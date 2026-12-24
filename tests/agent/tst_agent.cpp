@@ -1,6 +1,7 @@
 // M4 exit criteria: publish v1 -> v2 on a fake GitHub, the agent upgrades; recall in the policy -> it downgrades to
 // v1 from its package cache; plus the failure modes that matter (bad signatures, replayed policy, corrupt
 // packages, failing health checks, crashes mid-install) and the IPC surface.
+#include "RootText.h"
 #include "../support/FakeGitHub.h"
 #include "../support/TestUtil.h"
 #include "updraft/agent/AgentService.h"
@@ -9,7 +10,7 @@
 #include "../support/TestLoop.h"
 
 #include "updraft/agent/ServiceUnit.h"
-#include "updraft/model/SignedDocument.h"
+#include "updraft/model/Signatures.h"
 #include "updraft/package/Package.h"
 #include "updraft/uds/Compiler.h"
 #include "updraft/uds/StateJournalSink.h"
@@ -60,16 +61,16 @@ std::string plistValue(const std::string &plist, const std::string &key)
 
 namespace {
 std::string cfgNoKey() { return R"({"policy_repo":"a/b"})"; }
-std::string cfgInsecureApi() { return R"({"policy_repo":"a/b","public_key":"k","github_api":"http://evil.example"})"; }
-std::string cfgGood() { return R"({"scope":"user","policy_repo":"a/b","public_key":"k","products":[{"name":"p","repo":"o/r","health_check":["x","y"]}]})"; }
-std::string cfgBadProduct() { return R"({"policy_repo":"a/b","public_key":"k","products":[{"name":"p"}]})"; }
+std::string cfgInsecureApi() { return R"({"policy_repo":"a/b","root_certificate":")" UPDRAFT_TEST_ROOT R"(","github_api":"http://evil.example"})"; }
+std::string cfgGood() { return R"({"scope":"user","policy_repo":"a/b","root_certificate":")" UPDRAFT_TEST_ROOT R"(","products":[{"name":"p","repo":"o/r","health_check":["x","y"]}]})"; }
+std::string cfgBadProduct() { return R"({"policy_repo":"a/b","root_certificate":")" UPDRAFT_TEST_ROOT R"(","products":[{"name":"p"}]})"; }
 
 std::string kRaw0() { return R"({"start":"02:00","end":"05:00"})"; }
 std::string kRaw1() { return R"({"start":"22:00","end":"04:00","days":["sat"]})"; }
 std::string kRaw2() { return R"({"start":"25:00","end":"x"})"; }
 std::string kRaw3() { return R"({"start":"01:00","end":"02:00","days":["funday"]})"; }
-std::string kRaw4() { return R"({"policy_repo":"a/b","public_key":"k","proxy":"http://p:1","max_bytes_per_sec":524288,"defer_on_metered":false,"maintenance_window":{"start":"01:00","end":"02:00"}})"; }
-std::string kRaw5() { return R"({"policy_repo":"a/b","public_key":"k","proxy":"gopher://p"})"; }
+std::string kRaw4() { return R"({"policy_repo":"a/b","root_certificate":")" UPDRAFT_TEST_ROOT R"(","proxy":"http://p:1","max_bytes_per_sec":524288,"defer_on_metered":false,"maintenance_window":{"start":"01:00","end":"02:00"}})"; }
+std::string kRaw5() { return R"({"policy_repo":"a/b","root_certificate":")" UPDRAFT_TEST_ROOT R"(","proxy":"gopher://p"})"; }
 
 } // namespace
 
@@ -1521,9 +1522,9 @@ public:
         f.setPolicy(5, "1.0.0");
         REQUIRE(runUntilIdle(e));
         UPDRAFT_COMPARE(f.installed(e.db()), std::string("1.0.0"));
-        REQUIRE(!AgentConfig::fromJson(R"({"policy_repo":"a/b","public_key":"k","min_policy_serial":-1})", &err));
-        REQUIRE(!AgentConfig::fromJson(R"({"policy_repo":"a/b","public_key":"k","min_policy_serial":"5"})", &err));
-        UPDRAFT_COMPARE(AgentConfig::fromJson(R"({"policy_repo":"a/b","public_key":"k","min_policy_serial":7})", &err)->minPolicySerial, std::int64_t(7));
+        REQUIRE(!AgentConfig::fromJson(R"({"policy_repo":"a/b","root_certificate":")" UPDRAFT_TEST_ROOT R"(","min_policy_serial":-1})", &err));
+        REQUIRE(!AgentConfig::fromJson(R"({"policy_repo":"a/b","root_certificate":")" UPDRAFT_TEST_ROOT R"(","min_policy_serial":"5"})", &err));
+        UPDRAFT_COMPARE(AgentConfig::fromJson(R"({"policy_repo":"a/b","root_certificate":")" UPDRAFT_TEST_ROOT R"(","min_policy_serial":7})", &err)->minPolicySerial, std::int64_t(7));
     }
 
     void configParsingIsStrict()
@@ -1531,20 +1532,20 @@ public:
         std::string err;
         REQUIRE(!AgentConfig::fromJson("{", &err));
         REQUIRE(!AgentConfig::fromJson(cfgNoKey(), &err));   // no public key: never run unsigned
-        REQUIRE(base::Text::contains(err, "public_key"));
+        REQUIRE(base::Text::contains(err, "root_certificate"));
         REQUIRE(!AgentConfig::fromJson(cfgInsecureApi(), &err));
         const auto ok = AgentConfig::fromJson(cfgGood(), &err);
         REQUIRE_MESSAGE(ok, err.c_str());
         UPDRAFT_COMPARE(ok->products.at(0).healthCheck, (std::vector<std::string>{"x", "y"}));
         REQUIRE(!AgentConfig::fromJson(cfgBadProduct(), &err));
         UPDRAFT_COMPARE(ok->installMode, std::string("auto"));
-        const auto ask = AgentConfig::fromJson(R"({"policy_repo":"a/b","public_key":"k","install_mode":"ask","products":[{"name":"p","repo":"o/r","install_mode":"download-only"}]})", &err);
+        const auto ask = AgentConfig::fromJson(R"({"policy_repo":"a/b","root_certificate":")" UPDRAFT_TEST_ROOT R"(","install_mode":"ask","products":[{"name":"p","repo":"o/r","install_mode":"download-only"}]})", &err);
         REQUIRE_MESSAGE(ask, err.c_str());
         UPDRAFT_COMPARE(ask->installMode, std::string("ask"));
         UPDRAFT_COMPARE(ask->products.at(0).installMode, std::string("download-only"));
-        REQUIRE(!AgentConfig::fromJson(R"({"policy_repo":"a/b","public_key":"k","install_mode":"sometimes"})", &err));
+        REQUIRE(!AgentConfig::fromJson(R"({"policy_repo":"a/b","root_certificate":")" UPDRAFT_TEST_ROOT R"(","install_mode":"sometimes"})", &err));
         REQUIRE(base::Text::contains(err, "install_mode"));
-        REQUIRE(!AgentConfig::fromJson(R"({"policy_repo":"a/b","public_key":"k","products":[{"name":"p","repo":"o/r","install_mode":"later"}]})", &err));
+        REQUIRE(!AgentConfig::fromJson(R"({"policy_repo":"a/b","root_certificate":")" UPDRAFT_TEST_ROOT R"(","products":[{"name":"p","repo":"o/r","install_mode":"later"}]})", &err));
     }
 };
 

@@ -9,6 +9,7 @@
 #include "updraft/ipc/ServerCheck.h"
 
 #include "Files.h"
+#include "Operators.h"
 #include "Test.h"
 #include "TestUtil.h"
 
@@ -24,7 +25,7 @@ using fleet::DesktopGrant;
 namespace {
 
 struct Rig {
-    base::Crypto::KeyPair keys = base::Crypto::generateKeyPair();
+    test::Operator alex{"Alex from IT", {"desktop"}};
     base::TimePoint now = base::Time::now();
     std::string machine = std::string(32, 'a');
     fleet::Command command;
@@ -40,12 +41,14 @@ struct Rig {
         const auto built = fleet::CommandBuilder::buildDesktop(g, "Jon", machine, now, 0, 15);
         REQUIRE_MESSAGE(built.command, built.error);
         command = *built.command;
+        command.account = alex.id();
     }
-    std::string publicKey() const { return base::Crypto::toBase64(keys.publicKey); }
+    // The accounts as an agent passes them on
+    static Json accounts(const std::vector<const test::Operator *> &who) { return *Json::parse(test::Operators::fleet(who).json()); }
     Json offer() const
     {
         Json o;
-        return o.set("id", command.id).set("stage", "offered").set("command", fleet::CommandSigner::sign(command, keys.secretKey)).set("public_key", publicKey())
+        return o.set("id", command.id).set("stage", "offered").set("command", test::Operators::sign(command, alex)).set("trust", accounts({&alex}))
             .set("machine", machine).set("ask", false).set("minutes", 480).set("fps", 60).set("macros", true).set("config", "/etc/updraft/agent.json");
     }
 };
@@ -72,8 +75,8 @@ public:
         std::string why;
         const auto refused = [&](const Json &o, bool system = true) { why.clear(); return !DeskOffer::read(o, system, r.now, &why) && !why.empty(); };
         REQUIRE(refused(Json(r.offer()).set("command", "")));                 // the reviewer's proof: loose fields and no command
-        const auto other = base::Crypto::generateKeyPair();
-        REQUIRE(refused(Json(r.offer()).set("public_key", base::Crypto::toBase64(other.publicKey))));
+        const auto other = test::Operator::everything();
+        REQUIRE(refused(Json(r.offer()).set("trust", Rig::accounts({&other}))));
         REQUIRE(refused(Json(r.offer()).set("machine", std::string(32, 'b'))));
         REQUIRE(refused(Json(r.offer()).set("id", "cmd-other")));
         // words beside the command change nothing
@@ -86,26 +89,22 @@ public:
         REQUIRE(refused(r.offer()));                                          // expired
     }
 
-    // With a list of operators' keys, its rules hold here too, and the owner's label is the name that is shown.
-    void theOwnersNamesComeFromTheKeys()
+    // What the account may do holds here too, and its label is the name that is shown.
+    void theNameComesFromTheAccount()
     {
         const Rig r;
         std::string why;
-        const auto list = [&](const std::string &actions) {
-            return *Json::parse(R"({"command_keys":[{"key":")" + r.publicKey() + R"(","label":"Alex from IT","actions":[)" + actions + "]}]}");
-        };
-        const Json sent = r.offer().set("operators", list(R"("desktop")"));
-        const auto system = DeskOffer::read(sent, true, r.now, &why);
+        const auto system = DeskOffer::read(r.offer(), true, r.now, &why);
         REQUIRE_MESSAGE(system, why);
         UPDRAFT_COMPARE(system->signer, std::string("Alex from IT"));
-        const auto mine = DeskOffer::read(sent, false, r.now, &why);
+        const auto mine = DeskOffer::read(r.offer(), false, r.now, &why);
         REQUIRE_MESSAGE(mine, why);
-        UPDRAFT_COMPARE(mine->signer, std::string());   // any program could have written that list
+        UPDRAFT_COMPARE(mine->signer, std::string());   // any program could have written that account
         const auto refused = [&](const Json &o) { why.clear(); return !DeskOffer::read(o, true, r.now, &why) && !why.empty(); };
-        REQUIRE(refused(r.offer().set("operators", list(R"("run-script")"))));      // listed, but not for this
-        REQUIRE(refused(r.offer().set("operators", Json().set("command_keys", 1))));   // a broken list is not the one key
-        REQUIRE(refused(r.offer().set("operators", Json(Json::Object{}))));
-        UPDRAFT_COMPARE(DeskOffer::read(r.offer(), true, r.now, &why)->signer, std::string());   // one key: nobody's name is claimed
+        test::Operator scripts = r.alex;
+        scripts.actions = {"run-script"};
+        REQUIRE(refused(r.offer().set("trust", Rig::accounts({&scripts}))));       // the same key, but not for this
+        for (const Json &broken : {Json(1), Json(Json::Object{}), Json()}) REQUIRE(refused(r.offer().set("trust", broken)));
     }
 
     // Root alone is not the machine-wide agent: launchd serves the sockets of a user's own jobs as root.
@@ -128,5 +127,5 @@ public:
 
 UPDRAFT_CASE(TstDeskTrust, onlyTheSystemCanSayNotToAsk)
 UPDRAFT_CASE(TstDeskTrust, onlyTheSignedCommandCounts)
-UPDRAFT_CASE(TstDeskTrust, theOwnersNamesComeFromTheKeys)
+UPDRAFT_CASE(TstDeskTrust, theNameComesFromTheAccount)
 UPDRAFT_CASE(TstDeskTrust, rootUnderAnotherNameIsNotTheSystem)

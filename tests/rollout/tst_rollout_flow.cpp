@@ -8,13 +8,13 @@
 #include "updraft/base/Text.h"
 #include "updraft/fleet/CommandSigner.h"
 #include "updraft/model/Policy.h"
-#include "updraft/model/SignedDocument.h"
 #include "updraft/publish/PlanStore.h"
 #include "updraft/publish/PolicyEditor.h"
 #include "updraft/publish/RingSigner.h"
 
 #include "ChildProcess.h"
 #include "Fetch.h"
+#include "Operators.h"
 #include "Test.h"
 
 #include <algorithm>
@@ -27,10 +27,19 @@ using Outcome = Answer::Outcome;
 
 namespace {
 
-// A publisher: a key pair and a signed policy with acme-app 2.0.0 everywhere.
+// A publisher: an account that may do what a rollout needs, and a signed policy with acme-app 2.0.0 everywhere.
 struct Publisher {
-    base::Crypto::KeyPair keys = base::Crypto::generateKeyPair();
-    std::string publicKey() const { return base::Crypto::toBase64(keys.publicKey); }
+    test::Operator pat = test::Operator::everything("Pat");
+    base::Crypto::KeyPair &keys = pat.pair;
+    test::TestFleet fleet = fleetOf(pat);
+    Trust trust = fleet.trust();
+    static test::TestFleet fleetOf(const test::Operator &p, const std::vector<std::string> &cosign = {})
+    {
+        const test::Operator other = test::Operator::everything("Sam");
+        auto f = test::Operators::fleet({&p, &other}, cosign);
+        f.account(p.id()).may.push_back(Right::kPolicy);
+        return f;
+    }
     PolicyFile policy(const std::string &version = "2.0.0", int pct = 100, const std::vector<std::pair<std::string, std::string>> &pins = {}) const
     {
         PolicyEditor e = PolicyEditor::empty();
@@ -40,7 +49,7 @@ struct Publisher {
         REQUIRE(s);
         return {s->json, s->signature};
     }
-    RingSigner::Request request(const std::string &reason = {}) const { return {keys.secretKey, reason, 0, base::Time::now()}; }
+    RingSigner::Request request(const std::string &reason = {}) const { return {keys.secretKey, reason, 0, base::Time::now(), trust}; }
 };
 
 // Enough healthy answers, long enough ago, for the newest ring.
@@ -75,7 +84,7 @@ public:
     {
         for (int i = 0; i < count; ++i) {
             const std::string raw = "raw-" + std::to_string(m_machines.size());
-            m_machines.push_back({raw, base::Crypto::sha256Hex(m_pub.publicKey() + "|" + raw).substr(0, 32), "2.0.0", groups, 0});
+            m_machines.push_back({raw, base::Crypto::sha256Hex(raw).substr(0, 32), "2.0.0", groups, {}});
             state(m_machines.back());
         }
     }
@@ -83,7 +92,7 @@ public:
     int pollPolicy(const std::string &file, const std::string &outcome = "succeeded")
     {
         const std::string json = *base::Fs::readFile(file, 1 << 20), sig = *base::Fs::readFile(file + ".sig", 4096);
-        REQUIRE(SignedDocument::verify(json, sig, m_pub.publicKey()).empty());
+        REQUIRE(m_pub.trust.verifyPolicy(json, sig, "0", base::Time::now()).empty());
         const auto policy = Policy::fromJson(json);
         int installed = 0;
         for (Machine &m : m_machines) {
@@ -108,11 +117,13 @@ public:
     {
         std::vector<std::string> ran;
         for (Machine &m : m_machines) {
-            const Json reply = post(Json().set("reports", Json::Array{}).set("machine", m.hash).set("after", m.serial));
+            Json after = Json::Object{};
+            for (const auto &[account, serial] : m.serials) after.set(account, serial);
+            const Json reply = post(Json().set("reports", Json::Array{}).set("machine", m.hash).set("after", std::move(after)));
             for (const Json &envelope : reply["commands"].array()) {
-                const auto v = fleet::CommandVerifier::verify(envelope.dump(), m_pub.publicKey(), {m.hash, m.groups, base::Time::now(), m.serial});
+                const auto v = fleet::CommandVerifier::verify(envelope.dump(), m_pub.trust, {m.hash, m.groups, base::Time::now(), m.serials, {}});
                 REQUIRE_MESSAGE(v.command, v.error.c_str());
-                m.serial = v.command->serial;
+                m.serials[v.command->account] = v.command->serial;
                 UPDRAFT_COMPARE(v.command->script.body, std::string("echo hi\n"));
                 ran.push_back(m.hash);
                 report(Json().set("type", "command_result").set("machine", m.hash).set("command", v.command->id).set("outcome", outcome).set("code", outcome == "applied" ? "" : "exit")
@@ -133,13 +144,16 @@ public:
         args.insert(args.begin(), {"fleet", "rollout"});
         args.insert(args.end(), {"--dir", dir, "--token", "admin"});
         test::Process p;
+        base::Environment env = base::Environment::system();
+        m_pub.fleet.tell(dir.substr(0, dir.rfind('/')), &env);
+        p.setProcessEnvironment(env);
         p.start(UPDRAFTCTL_EXE, args);
         REQUIRE(p.waitForFinished(60000));
         return {p.exitCode(), std::string(p.readAllStandardOutput() + p.readAllStandardError())};
     }
 
 private:
-    struct Machine { std::string raw, hash, version; std::vector<std::string> groups; std::int64_t serial; };
+    struct Machine { std::string raw, hash, version; std::vector<std::string> groups; fleet::Serials serials; };
     Json post(const Json &body) const
     {
         const auto a = test::Fetch::run("POST", url() + "/v1/report", "", body.dump());
@@ -180,7 +194,7 @@ public:
         RingResult r = RingSigner::sign(p, passed(p), inv, file, pub.request());
         REQUIRE_MESSAGE(r.ok(), r.error.c_str());
         REQUIRE(r.envelopes.empty());
-        REQUIRE(SignedDocument::verify(r.policy->json, r.policy->signature, pub.publicKey()).empty());
+        REQUIRE(pub.trust.verifyPolicy(r.policy->json, r.policy->signature, "0", base::Time::now()).empty());
         Policy now = parsed(*r.policy);
         UPDRAFT_COMPARE(stable(now).rolloutPct, 0);   // the group only: nobody by percentage yet
         UPDRAFT_COMPARE(stable(now).version.toString(), std::string("2.1.0"));
@@ -243,10 +257,10 @@ public:
             REQUIRE(!r.policy);
             return r.error;
         };
-        REQUIRE(why(p, pub.policy(), other).find("isn't signed with this key") != std::string::npos);
+        REQUIRE(why(p, pub.policy(), other).find("isn't signed by anybody who may") != std::string::npos);
         PolicyFile edited = pub.policy();
         edited.json += " ";
-        REQUIRE(why(p, edited, pub).find("isn't signed with this key") != std::string::npos);
+        REQUIRE(why(p, edited, pub).find("isn't signed by anybody who may") != std::string::npos);
         // both of these would move machines outside the ring at once
         REQUIRE(why(p, pub.policy("2.2.0"), pub).find("newer") != std::string::npos);
         REQUIRE(why(p, pub.policy("2.0.5", 10), pub).find("still at 10%") != std::string::npos);
@@ -255,7 +269,7 @@ public:
         const RingResult one = RingSigner::sign(p, passed(p), inv, pub.policy(), pub.request());
         REQUIRE(one.ok());
         std::string bad;
-        const auto recalled = RingSigner::recall(*one.policy, one.plan, pub.keys.secretKey, &bad);
+        const auto recalled = RingSigner::recall(*one.policy, one.plan, pub.keys.secretKey, pub.trust, &bad);
         REQUIRE_MESSAGE(recalled, bad.c_str());
         UPDRAFT_COMPARE(stable(parsed(*recalled)).version.toString(), std::string("2.0.0"));
         REQUIRE(why(one.plan, *recalled, pub).find("recalled") != std::string::npos);
@@ -280,13 +294,13 @@ public:
         REQUIRE(parsed(*one.policy).resolve(c).action == Resolution::Action::Upgrade);
         c.installed = base::Version(2, 1, 0);
         std::string why;
-        const auto back = RingSigner::recall(*one.policy, one.plan, pub.keys.secretKey, &why);
+        const auto back = RingSigner::recall(*one.policy, one.plan, pub.keys.secretKey, pub.trust, &why);
         REQUIRE_MESSAGE(back, why.c_str());
         const Resolution r = parsed(*back).resolve(c);
         REQUIRE_MESSAGE(r.action == Resolution::Action::Downgrade, r.reason.c_str());
         UPDRAFT_COMPARE(r.target->toString(), std::string("2.0.0"));
-        REQUIRE(!RingSigner::recall(*one.policy, one.plan, base::Crypto::generateKeyPair().secretKey, &why));
-        REQUIRE(!RingSigner::recall(*one.policy, Make::script(), pub.keys.secretKey, &why));
+        REQUIRE(!RingSigner::recall(*one.policy, one.plan, base::Crypto::generateKeyPair().secretKey, pub.trust, &why));
+        REQUIRE(!RingSigner::recall(*one.policy, Make::script(), pub.keys.secretKey, pub.trust, &why));
     }
 
     // A pin reaches every channel and platform, but the last ring only its own channel: such machines would go back.
@@ -318,14 +332,14 @@ public:
         Plan p = Make::script({Make::ring(50), Make::ring(100)});
         const Inventory inv = Make::fleet(1000);
         RingSigner::Request req = pub.request();
-        req.lastSerial = 5'000'000'000;
+        req.lastSerial = std::chrono::duration_cast<std::chrono::seconds>(req.localNow.time_since_epoch()).count() + 100;   // somebody was faster
         const RingResult one = RingSigner::sign(p, passed(p), inv, std::nullopt, req);
         REQUIRE_MESSAGE(one.ok(), one.error.c_str());
         REQUIRE(one.envelopes.size() >= 2);   // about 500 machines, 200 to a command
         std::int64_t serial = req.lastSerial;
         for (std::size_t i = 0; i < one.envelopes.size(); ++i) {
             const Send &s = one.plan.signedRings[0].sends[i];
-            const auto v = fleet::CommandVerifier::verify(one.envelopes[i], pub.publicKey(), {s.machines[0], {}, base::Time::now(), serial});
+            const auto v = fleet::CommandVerifier::verify(one.envelopes[i], pub.trust, {s.machines[0], {}, base::Time::now(), {{pub.pat.id(), serial}}, {}});
             REQUIRE_MESSAGE(v.command, v.error.c_str());
             UPDRAFT_COMPARE(v.command->id, s.command);
             UPDRAFT_COMPARE(v.command->machines, s.machines);
@@ -341,29 +355,25 @@ public:
         UPDRAFT_COMPARE(all.size(), std::size_t(1000));
     }
 
-    // With the operators' key list, a ring that machines would refuse is not signed.
-    void commandRingsRespectTheOperatorsKeys()
+    // A ring that machines would refuse is not signed.
+    void commandRingsRespectTheAccounts()
     {
-        const Publisher pub;
-        const auto other = base::Crypto::generateKeyPair();
+        Publisher pub;
         const Plan p = Make::script({Make::ring(50), Make::ring(100)});
         const Inventory inv = Make::fleet(20);
-        const auto with = [&](const std::string &mine, const std::string &cosign) {
-            const auto doc = base::Json::parse(R"({"command_keys":[{"key":")" + pub.publicKey() + R"(","label":"Alex","actions":[)" + mine + R"(]},{"key":")" +
-                                               base::Crypto::toBase64(other.publicKey) + R"(","label":"Sam","actions":["run-script"]}],"require_cosign":[)" + cosign + "]}");
-            std::string why;
-            const auto keys = fleet::CommandKeys::read(*doc, &why);
-            REQUIRE_MESSAGE(keys, why.c_str());
-            RingSigner::Request r = pub.request();
-            r.operators = *keys;
-            return RingSigner::sign(p, passed(p), inv, std::nullopt, r);
+        const auto with = [&](std::vector<std::string> actions, const std::vector<std::string> &cosign) {
+            pub.pat.actions = std::move(actions);
+            pub.trust = Publisher::fleetOf(pub.pat, cosign).trust();
+            return RingSigner::sign(p, passed(p), inv, std::nullopt, pub.request());
         };
-        REQUIRE(with(R"("run-script")", "").ok());
-        const RingResult two = with(R"("run-script")", R"("run-script")");
+        REQUIRE(with({"run-script"}, {}).ok());
+        const RingResult two = with({"run-script"}, {"run-script"});
         REQUIRE(!two.ok());
         REQUIRE_MESSAGE(two.error.find("two signatures") != std::string::npos, two.error.c_str());
         REQUIRE(two.envelopes.empty());
-        REQUIRE(with(R"("check-now")", "").error.find("may not sign run-script") != std::string::npos);
+        const RingResult other = with({"check-now"}, {});
+        REQUIRE(!other.ok());
+        REQUIRE(other.envelopes.empty());
     }
 
     void savedPlansSurviveAndCannotOverwriteEachOther()
@@ -595,7 +605,7 @@ UPDRAFT_CASE(TstRolloutFlow, aPolicySomebodyElseChangedIsLeftAlone)
 UPDRAFT_CASE(TstRolloutFlow, aRecallBringsThePinnedMachinesBackToo)
 UPDRAFT_CASE(TstRolloutFlow, groupsThatWouldLoseTheVersionAgainAreRefused)
 UPDRAFT_CASE(TstRolloutFlow, commandRingsNameTheMachinesInBatches)
-UPDRAFT_CASE(TstRolloutFlow, commandRingsRespectTheOperatorsKeys)
+UPDRAFT_CASE(TstRolloutFlow, commandRingsRespectTheAccounts)
 UPDRAFT_CASE(TstRolloutFlow, savedPlansSurviveAndCannotOverwriteEachOther)
 UPDRAFT_CASE(TstRolloutFlow, aVersionGoesOutRingByRingHaltsAndGoesOnWithAReason)
 UPDRAFT_CASE(TstRolloutFlow, aHaltedVersionIsTakenBackFromEveryRing)

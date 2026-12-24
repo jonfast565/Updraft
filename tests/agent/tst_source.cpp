@@ -1,5 +1,6 @@
 // The agent against a static host (an HTTPS folder or bucket) and a file: mirror instead of GitHub: the same signed
 // policy and manifests, the same verification, a different place for the bytes.
+#include "RootText.h"
 #include "AgentFixture.h"
 #include "FleetServer.h"
 
@@ -24,16 +25,16 @@ using namespace agenttest;
 using updraft::test::StaticHost;
 
 namespace {
-const std::string kJson0 = R"({"public_key":"k","source":{"kind":"https","url":"https://cdn.example/acme/","authorization":"Bearer t"},"products":[{"name":"acme-app"}]})";
-const std::string kJson1 = R"({"public_key":"k","source":{"kind":"https","url":"file:///srv/mirror/"},"products":[{"name":"acme-app"}]})";
-const std::string kJson2 = R"({"public_key":"k","source":{"kind":"https","url":"http://cdn.example/"},"products":[]})";
-const std::string kJson3 = R"({"public_key":"k","source":{"kind":"https","url":"https://cdn.example/?sig=x"},"products":[]})";
-const std::string kJson4 = R"({"public_key":"k","source":{"kind":"ftp","url":"https://x/"}})";
-const std::string kJson5 = R"({"public_key":"k","source":{"kind":"https","url":"https://x/"},"products":[{"name":"a/b"}]})";
-const std::string kJson6 = R"({"public_key":"k","products":[]})";
-const std::string kJson8 = R"({"public_key":"k","source":{"kind":"https","url":"https://user:pw@cdn.example/"},"products":[]})";
-const std::string kJson9 = R"({"public_key":"k","policy_repo":"a/p","products":[],"report":{"url":"https://agent:pw@fleet.example/v1/report"}})";
-const std::string kJson10 = R"({"public_key":"k","policy_repo":"a/p","products":[],"report":{"url":"https://fleet.example/v1/report","token":"t"}})";
+const std::string kJson0 = R"({"root_certificate":")" UPDRAFT_TEST_ROOT R"(","source":{"kind":"https","url":"https://cdn.example/acme/","authorization":"Bearer t"},"products":[{"name":"acme-app"}]})";
+const std::string kJson1 = R"({"root_certificate":")" UPDRAFT_TEST_ROOT R"(","source":{"kind":"https","url":"file:///srv/mirror/"},"products":[{"name":"acme-app"}]})";
+const std::string kJson2 = R"({"root_certificate":")" UPDRAFT_TEST_ROOT R"(","source":{"kind":"https","url":"http://cdn.example/"},"products":[]})";
+const std::string kJson3 = R"({"root_certificate":")" UPDRAFT_TEST_ROOT R"(","source":{"kind":"https","url":"https://cdn.example/?sig=x"},"products":[]})";
+const std::string kJson4 = R"({"root_certificate":")" UPDRAFT_TEST_ROOT R"(","source":{"kind":"ftp","url":"https://x/"}})";
+const std::string kJson5 = R"({"root_certificate":")" UPDRAFT_TEST_ROOT R"(","source":{"kind":"https","url":"https://x/"},"products":[{"name":"a/b"}]})";
+const std::string kJson6 = R"({"root_certificate":")" UPDRAFT_TEST_ROOT R"(","products":[]})";
+const std::string kJson8 = R"({"root_certificate":")" UPDRAFT_TEST_ROOT R"(","source":{"kind":"https","url":"https://user:pw@cdn.example/"},"products":[]})";
+const std::string kJson9 = R"({"root_certificate":")" UPDRAFT_TEST_ROOT R"(","policy_repo":"a/p","products":[],"report":{"url":"https://agent:pw@fleet.example/v1/report"}})";
+const std::string kJson10 = R"({"root_certificate":")" UPDRAFT_TEST_ROOT R"(","policy_repo":"a/p","products":[],"report":{"url":"https://fleet.example/v1/report","token":"t"}})";
 const std::string kJson7 = R"({"tag":"v1.0.0","assets":[{"name":"../../../channels.json","size":1},{"name":"manifest.json","size":1}]})";
 } // namespace
 
@@ -143,7 +144,7 @@ public:
         // nothing changed: the policy comes back as 304
         const int before = host.requests().size();
         REQUIRE(runUntilIdle(e));
-        UPDRAFT_COMPARE(host.requests().size(), before + 1);
+        UPDRAFT_COMPARE(host.requests().size(), before + 2);   // the trust file and the policy
         REQUIRE(!::updraft::test::MapOps::value(host.requests().back().headers, "if-none-match").empty());
 
         f.setPolicy(2, "2.0.0");
@@ -159,7 +160,7 @@ public:
         REQUIRE(e.status()["lastCheckError"].asString().empty());
 
         // a server hiccup fails one check; the next one works
-        host.failNext = 1;
+        host.failNext = 2;   // the trust file, which it can do without for once, and the policy
         f.setPolicy(4, "2.0.0");
         REQUIRE(runUntilIdle(e));
         REQUIRE_MESSAGE(::updraft::base::Text::contains(e.status()["lastCheckError"].asString(), "503"), (e.status()["lastCheckError"].asString()).c_str());
@@ -277,8 +278,12 @@ public:
         REQUIRE_MESSAGE(!v1.pkg.empty(), (why).c_str());
         REQUIRE(writeFile(f.root + "/pub.key", ::updraft::base::Crypto::toBase64(f.keys.secretKey)));
         const std::string www = f.root + "/www";
-        const auto ctl = [](const std::vector<std::string> &args) {
+        for (const char *name : {"/trust.json", "/trust.json.sig"}) REQUIRE(writeFile(www + name, name[11] ? f.fleet.sig() : f.fleet.json()));
+        const auto ctl = [&](const std::vector<std::string> &args) {
             ::updraft::test::Process p;
+            ::updraft::base::Environment env = ::updraft::base::Environment::system();
+            f.fleet.tell(f.root, &env);
+            p.setProcessEnvironment(env);
             p.start(UPDRAFTCTL_EXE, args);
             p.waitForFinished(60000);
             return std::pair{p.exitCode(), std::string(p.readAllStandardOutput() + p.readAllStandardError())};

@@ -4,6 +4,7 @@
 #include "../agent/AgentFixture.h"
 #include "../support/FakeGitHub.h"
 #include "HttpSync.h"
+#include "SignedWith.h"
 
 #include <fstream>
 #include <atomic>
@@ -155,7 +156,7 @@ public:
         UPDRAFT_COMPARE(pinned->installer->license->name, std::string("LGPL-3.0"));
         ::updraft::test::File sig(dir.filePath("out/manifest.json.sig"));
         REQUIRE(sig.open(::updraft::test::File::ReadOnly));
-        REQUIRE_MESSAGE(std::string(SignedDocument::verify(std::string_view(json), std::string_view(sig.readAll()), std::string_view(::updraft::base::Crypto::toBase64(kp.publicKey)))).empty(), "the manifest must be signed");
+        REQUIRE_MESSAGE(::updraft::test::SignedWith::key(kp.publicKey, DocumentKind::Release, json, std::string(sig.readAll())), "the manifest must be signed");
 
         // a plain-http address is refused where the manifest is built, so it can never be published
         r = runCtl({"release", "create", "--key", dir.filePath("k.key"), "--product", "vendor-tool", "--version", "2.0.0", "--external", dir.filePath("d.json"), "--out-dir", dir.filePath("out2")}, env);
@@ -212,7 +213,7 @@ public:
         const auto s = ed.finish(std::string_view(kp.secretKey), nullptr);
         REQUIRE(s);
         UPDRAFT_COMPARE(s->serial, 2);
-        REQUIRE_MESSAGE(std::string(SignedDocument::verify(s->json, s->signature, std::string_view(::updraft::base::Crypto::toBase64(kp.publicKey)))).empty(), "signature must verify");
+        REQUIRE_MESSAGE(::updraft::test::SignedWith::key(kp.publicKey, DocumentKind::Policy, s->json, s->signature), "signature must verify");
         const Policy pol = parsePolicy(s->json);
         const auto &c = pol.products.at("app").channels.at("stable");
         UPDRAFT_COMPARE(c.version.toString(), std::string("1.1.0"));
@@ -370,7 +371,7 @@ public:
         in.upgradeFrom = ">=0.9.0";
         const auto ok = ManifestBuilder::build(in, std::string_view(f.keys.secretKey));
         REQUIRE_MESSAGE(ok, (ok ? "" : ok.error().message.c_str()));
-        REQUIRE(std::string(SignedDocument::verify(ok->json, ok->signature, std::string_view(::updraft::base::Crypto::toBase64(f.keys.publicKey)))).empty());
+        REQUIRE(::updraft::test::SignedWith::key(f.keys.publicKey, DocumentKind::Release, ok->json, ok->signature));
         const auto m = parseM(ok->json, &why);
         REQUIRE_MESSAGE(m, (why).c_str());
         UPDRAFT_COMPARE(m->artifacts.size(), 2);
@@ -416,6 +417,12 @@ public:
         UPDRAFT_COMPARE(::updraft::test::FileInfo(keyPrefix + ".key").permissions() & (::updraft::test::File::ReadGroup | ::updraft::test::File::ReadOther | ::updraft::test::File::WriteGroup | ::updraft::test::File::WriteOther), ::updraft::test::File::Permissions());
 #endif
         UPDRAFT_COMPARE(runCtl({"keygen", "--out", keyPrefix}, env).code, 1);
+        // what that key signs counts because of its account, and nothing else does
+        const std::string made = ::updraft::base::Crypto::fromBase64(::updraft::base::Text::trimmed(readAll(keyPrefix + ".key")), 64).value_or("");
+        f.fleet.file.accounts.clear();
+        f.fleet.enter("cli", Account::Kind::Person, {Right::kRelease, Right::kPolicy}, "Pat", {made.substr(32), made});
+        f.publishTrust();
+        f.fleet.tell(f.root, &env);
 
         // release create: wrong token is a clear failure and uploads nothing
         ::updraft::base::Environment bad = env;
@@ -441,9 +448,7 @@ public:
 
         auto promote = [&](const std::vector<std::string> &a) { return runCtl(::updraft::test::ListOps::concat(::updraft::test::ListOps::concat(::updraft::test::ListOps::concat(std::vector<std::string>{"policy"}, a), std::vector<std::string>{"--repo", "acme/policy", "--key", keyPrefix + ".key", "--push"}), common), env); };
 
-        // the agent trusts only the CLI-generated public key
         AgentConfig cfg = f.config();
-        cfg.publicKey = pub;
         cfg.github.token = "s3cret";
         TestEngine e(cfg);
         std::string err;
@@ -476,11 +481,11 @@ public:
         UPDRAFT_COMPARE(parsePolicy(f.gh.fileData("acme", "policy", "channels.json")).serial, std::int64_t(4));   // promote, promote, rollout, recall
         REQUIRE(writeFile(f.root + "/pol/channels.json", f.gh.fileData("acme", "policy", "channels.json")));
         REQUIRE(writeFile(f.root + "/pol/channels.json.sig", f.gh.fileData("acme", "policy", "channels.json.sig")));
-        const auto ver = runCtl({"verify", f.root + "/pol/channels.json", "--pubkey", pub}, env);
+        const auto ver = runCtl({"verify", f.root + "/pol/channels.json"}, env);
         REQUIRE_MESSAGE((ver.code == 0 && ::updraft::base::Text::contains(ver.out, "serial 4")), (ver.out + ver.err).c_str());
         // a tampered document does not verify
         REQUIRE(writeFile(f.root + "/pol/channels.json", f.gh.fileData("acme", "policy", "channels.json") + " "));
-        UPDRAFT_COMPARE(runCtl({"verify", f.root + "/pol/channels.json", "--pubkey", pub}, env).code, 1);
+        UPDRAFT_COMPARE(runCtl({"verify", f.root + "/pol/channels.json"}, env).code, 1);
 
         // local (offline) mode: edit a file, then `show`
         const std::string local = f.root + "/local/channels.json";
@@ -507,7 +512,12 @@ public:
         const std::vector<std::string> common = {"--api", f.gh.baseUrl().toString()};
         const std::string keyPrefix = f.root + "/signing";
         UPDRAFT_COMPARE(runCtl({"keygen", "--out", keyPrefix}, env).code, 0);
-        const std::string pub = ::updraft::base::Text::trimmed(std::string(readAll(keyPrefix + ".pub")));
+        // what that key signs counts because of its account, and nothing else does
+        const std::string made = ::updraft::base::Crypto::fromBase64(::updraft::base::Text::trimmed(readAll(keyPrefix + ".key")), 64).value_or("");
+        f.fleet.file.accounts.clear();
+        f.fleet.enter("cli", Account::Kind::Person, {Right::kRelease, Right::kPolicy}, "Pat", {made.substr(32), made});
+        f.publishTrust();
+        f.fleet.tell(f.root, &env);
 
         const auto d = runCtl({"delta", v1.path, v2.path, "-o", f.root + "/d.udelta", "--level", "5"}, env);
         REQUIRE_MESSAGE(d.code == 0, (d.err).c_str());
@@ -522,7 +532,6 @@ public:
         REQUIRE((std::find(f.gh.assetNames("acme", "app", "v2.0.0").begin(), f.gh.assetNames("acme", "app", "v2.0.0").end(), "d.udelta") != f.gh.assetNames("acme", "app", "v2.0.0").end()));
 
         AgentConfig cfg = f.config();
-        cfg.publicKey = pub;
         cfg.github.token = "t0k";
         TestEngine e(cfg);
         std::string err;
@@ -552,7 +561,10 @@ public:
         const auto v1 = f.makePackage("1.0.0", {{"app.txt", "one"}, {"big.bin", big}}, &why);
         const auto v2 = f.makePackage("2.0.0", {{"app.txt", "two"}, {"big.bin", big}}, &why);
         REQUIRE_MESSAGE((!v0.pkg.empty() && !v1.pkg.empty() && !v2.pkg.empty()), why.c_str());
-        const ::updraft::base::Environment env = ::updraft::base::Environment::system();
+        ::updraft::base::Environment env = ::updraft::base::Environment::system();
+        f.fleet.tell(f.root, &env);
+        f.staticRoot = f.root + "/www";
+        f.publishTrust();
         REQUIRE(writeFile(f.root + "/pub.key", ::updraft::base::Crypto::toBase64(f.keys.secretKey)));
         const std::string www = f.root + "/www";
         const auto release = [&](std::vector<std::string> more) {

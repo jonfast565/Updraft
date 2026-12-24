@@ -47,7 +47,7 @@ public:
     void desktopCommandsParseWholeOrNot()
     {
         test::Random rng(0xDE5D);
-        const std::string seed = R"({"v":1,"id":"cmd-1","serial":5,"issued":"2026-12-01T10:00:00Z","expires":"2026-12-02T10:00:00Z","action":"desktop","operator":"Jon",
+        const std::string seed = R"({"v":1,"id":"cmd-1","serial":5,"issued":"2026-12-01T10:00:00Z","expires":"2026-12-02T10:00:00Z","action":"desktop","account":"alex","operator":"Jon",
             "desktop":{"session":"0123456789abcdef0123456789abcdef","scope":"control","minutes":30,"key":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAE=","relay":"wss://f.example:8445"},
             "machines":["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"]})";
         std::string why;

@@ -35,9 +35,10 @@ struct Operator {
 
 class Operators {
 public:
-    static TestFleet fleet(const std::vector<const Operator *> &people, const std::vector<std::string> &cosign = {}, base::TimePoint now = base::Time::now())
+    static TestFleet fleet(const std::vector<const Operator *> &people, const std::vector<std::string> &cosign = {}, base::TimePoint now = base::Time::now(), std::chrono::hours lasts = 90 * TestFleet::kDay)
     {
         TestFleet f(now);
+        f.lasts = lasts;
         for (const Operator *p : people) f.enter(p->id(), Account::Kind::Person, p->rights(), p->label, p->pair);
         f.file.cosign = cosign;
         return f;

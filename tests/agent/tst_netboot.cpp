@@ -1,5 +1,6 @@
 // The boot server role: its config checks, the files it writes (dnsmasq, iPXE, answer files), and the server itself
 // on 127.0.0.1 without dnsmasq: one-shot installs, file checks, expiry, replacement and resuming after a restart.
+#include "RootText.h"
 #include "updraft/agent/AgentConfig.h"
 #include "updraft/agent/BootDisk.h"
 #include "updraft/agent/BootFiles.h"
@@ -207,7 +208,7 @@ public:
         REQUIRE_MESSAGE(read(R"({"enabled":true,"dhcp":"none","interface":")" + std::string(kLoopback) + R"(","address":"127.0.0.1","serve_as":"10.0.2.2"})", &why), why);
         UPDRAFT_COMPARE(Ipv4::text(*Ipv4::parse("10.20.0.255")), std::string("10.20.0.255"));
         for (const char *badIp : {"10.20.0", "10.20.0.1.2", "010.1.1.1", "1.1.1.256", "1..1.1", " 1.1.1.1"}) REQUIRE(!Ipv4::parse(badIp));
-        const std::string agent = R"({"scope":"system","public_key":"x","source":{"kind":"https","url":"https://u.example.com"},"netboot":)";
+        const std::string agent = R"({"scope":"system","root_certificate":")" UPDRAFT_TEST_ROOT R"(","source":{"kind":"https","url":"https://u.example.com"},"netboot":)";
         std::string err;
         auto cfg = AgentConfig::fromJson(agent + R"({"enabled":true,"interface":"x"}})", &err);
         REQUIRE(!cfg);
@@ -537,7 +538,7 @@ public:
         const std::string pkg = "!<arch>\n" + std::string(50000, 'd');
         base::Fs::writeFileAtomic(rig.downloads.filePath("updraft-agent.deb"), pkg);
         NetbootConfig c = lab();
-        c.agentConfig = *base::Json::parse(R"({"public_key":"PUB","report":{"url":"http://fleet:8457/v1/report","token":"T"}})");
+        c.agentConfig = *base::Json::parse(R"({"root_certificate":")" UPDRAFT_TEST_ROOT R"(","report":{"url":"http://fleet:8457/v1/report","token":"T"}})");
         BootServer &s = rig.make(c);
         REQUIRE(s.start().empty());
         fleet::Netboot n = rig.two();
@@ -616,7 +617,7 @@ public:
     void windowsMsiAgentInstallsThroughMsiexec()
     {
         NetbootConfig c = lab();
-        c.agentConfig = *base::Json::parse(R"({"public_key":"PUB"})");
+        c.agentConfig = *base::Json::parse(R"({"root_certificate":")" UPDRAFT_TEST_ROOT R"("})");
         BootProfile p;
         p.kind = BootProfile::Kind::Windows;
         p.agent = fleet::FileRef{"UpdraftAgent-0.1.0-windows-arm64.msi", std::string(64, 'a')};
@@ -638,7 +639,7 @@ public:
         for (const auto &[name, bytes] : files) base::Fs::writeFileAtomic(rig.downloads.filePath(name), bytes);
         const auto ref = [&](const std::string &name) { return fleet::FileRef{name, sha(files[name])}; };
         NetbootConfig c = lab();
-        c.agentConfig = *base::Json::parse(R"({"public_key":"PUB","state_dir":"/var/lib/updraft","report":{"url":"https://fleet/v1/report","token":"T"}})");
+        c.agentConfig = *base::Json::parse(R"({"root_certificate":")" UPDRAFT_TEST_ROOT R"(","state_dir":"/var/lib/updraft","report":{"url":"https://fleet/v1/report","token":"T"}})");
         BootProfile p;
         p.mac = "52:54:00:00:00:09";
         p.hostname = "win01";

@@ -279,7 +279,7 @@ public:
         const std::string m = externalManifest("1.0.0", s, {}, "setup.sh");
         f.gh.addAsset("acme", "app", "v1.0.0", "setup.sh", updraft::test::readAll(s.path));
         f.gh.addAsset("acme", "app", "v1.0.0", "manifest.json", m);
-        f.gh.addAsset("acme", "app", "v1.0.0", "manifest.json.sig", std::string(SignedDocument::sign(std::string_view(m), std::string_view(f.keys.secretKey))));
+        f.gh.addAsset("acme", "app", "v1.0.0", "manifest.json.sig", std::string(Signatures::file(DocumentKind::Release, std::string_view(m), std::string_view(f.keys.secretKey))));
         f.setPolicy(1, "1.0.0");
 
         AgentConfig c = f.config();
@@ -320,7 +320,7 @@ public:
         const std::string url = vendor.baseUrl().toString() + "vendor.sh";
         const std::string m = externalManifest("1.0.0", s, url, {});
         f.gh.addAsset("acme", "app", "v1.0.0", "manifest.json", m);
-        f.gh.addAsset("acme", "app", "v1.0.0", "manifest.json.sig", std::string(SignedDocument::sign(std::string_view(m), std::string_view(f.keys.secretKey))));
+        f.gh.addAsset("acme", "app", "v1.0.0", "manifest.json.sig", std::string(Signatures::file(DocumentKind::Release, std::string_view(m), std::string_view(f.keys.secretKey))));
         f.setPolicy(1, "1.0.0");
 
         AgentConfig c = f.config();
@@ -357,7 +357,7 @@ public:
         const std::string m = ::updraft::base::Json(o).dump();
         f.gh.addAsset("acme", "app", "v1.0.0", "setup.sh", updraft::test::readAll(s.path));
         f.gh.addAsset("acme", "app", "v1.0.0", "manifest.json", m);
-        f.gh.addAsset("acme", "app", "v1.0.0", "manifest.json.sig", std::string(SignedDocument::sign(std::string_view(m), std::string_view(f.keys.secretKey))));
+        f.gh.addAsset("acme", "app", "v1.0.0", "manifest.json.sig", std::string(Signatures::file(DocumentKind::Release, std::string_view(m), std::string_view(f.keys.secretKey))));
         f.setPolicy(1, "1.0.0");
         AgentConfig c = f.config();
         c.externalInstallers = {true, {"acme-app"}, {}, {}};
@@ -403,7 +403,7 @@ public:
         const std::string m = ::updraft::base::Json(o).dump();
         f.gh.addAsset("acme", "app", "v1.0.0", "setup.sh", updraft::test::readAll(s.path));
         f.gh.addAsset("acme", "app", "v1.0.0", "manifest.json", m);
-        f.gh.addAsset("acme", "app", "v1.0.0", "manifest.json.sig", std::string(SignedDocument::sign(std::string_view(m), std::string_view(f.keys.secretKey))));
+        f.gh.addAsset("acme", "app", "v1.0.0", "manifest.json.sig", std::string(Signatures::file(DocumentKind::Release, std::string_view(m), std::string_view(f.keys.secretKey))));
         f.setPolicy(1, "1.0.0");
         AgentConfig c = f.config();
         c.externalInstallers = {true, {"acme-app"}, {}, {}};
@@ -458,7 +458,7 @@ public:
             const std::string m = ::updraft::base::Json(o).dump();
             f.gh.addAsset("acme", "app", "v" + v, "setup-" + v + ".sh", updraft::test::readAll(s.path));
             f.gh.addAsset("acme", "app", "v" + v, "manifest.json", m);
-            f.gh.addAsset("acme", "app", "v" + v, "manifest.json.sig", std::string(SignedDocument::sign(std::string_view(m), std::string_view(f.keys.secretKey))));
+            f.gh.addAsset("acme", "app", "v" + v, "manifest.json.sig", std::string(Signatures::file(DocumentKind::Release, std::string_view(m), std::string_view(f.keys.secretKey))));
         }
         AgentConfig c = f.config();
         c.externalInstallers = {true, {"acme-app"}, {}, {}};
@@ -487,7 +487,7 @@ public:
             const std::string m = externalManifest(v, s, {}, "setup-" + v + ".sh");
             f.gh.addAsset("acme", "app", "v" + v, "setup-" + v + ".sh", updraft::test::readAll(s.path));
             f.gh.addAsset("acme", "app", "v" + v, "manifest.json", m);
-            f.gh.addAsset("acme", "app", "v" + v, "manifest.json.sig", std::string(SignedDocument::sign(std::string_view(m), std::string_view(f.keys.secretKey))));
+            f.gh.addAsset("acme", "app", "v" + v, "manifest.json.sig", std::string(Signatures::file(DocumentKind::Release, std::string_view(m), std::string_view(f.keys.secretKey))));
         }
         AgentConfig c = f.config();
         c.externalInstallers = {true, {"acme-app"}, {}, {}};
@@ -522,7 +522,7 @@ public:
             const std::string m = ::updraft::base::Json(o).dump();
             f.gh.addAsset("acme", "app", "v" + v, "setup-" + v + ".sh", updraft::test::readAll(s.path));
             f.gh.addAsset("acme", "app", "v" + v, "manifest.json", m);
-            f.gh.addAsset("acme", "app", "v" + v, "manifest.json.sig", std::string(SignedDocument::sign(std::string_view(m), std::string_view(f.keys.secretKey))));
+            f.gh.addAsset("acme", "app", "v" + v, "manifest.json.sig", std::string(Signatures::file(DocumentKind::Release, std::string_view(m), std::string_view(f.keys.secretKey))));
         }
         AgentConfig c = f.config();
         c.externalInstallers = {true, {"acme-app"}, {}, {}};
@@ -550,7 +550,7 @@ public:
         const std::string m = externalManifest("1.0.0", s, {}, "setup.sh");
         f.gh.addAsset("acme", "app", "v1.0.0", "setup.sh", updraft::test::readAll(s.path));
         f.gh.addAsset("acme", "app", "v1.0.0", "manifest.json", m);
-        f.gh.addAsset("acme", "app", "v1.0.0", "manifest.json.sig", std::string(SignedDocument::sign(std::string_view(m), std::string_view(f.keys.secretKey))));
+        f.gh.addAsset("acme", "app", "v1.0.0", "manifest.json.sig", std::string(Signatures::file(DocumentKind::Release, std::string_view(m), std::string_view(f.keys.secretKey))));
         f.setPolicy(1, "1.0.0");
         AgentConfig c = f.config();
         c.externalInstallers = {true, {"acme-app"}, {}, {}};

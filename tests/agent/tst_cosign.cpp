@@ -1,10 +1,9 @@
-// Operators' keys and second signatures end to end: a real agent against a real in-process fleet server, and against a
+// Accounts and second signatures end to end: a real agent against a real in-process fleet server, and against a
 // server that lies. Whether a command ran is read from a file its script writes, never from what anyone reports.
 #include "AgentFixture.h"
 #include "../support/FleetServerTest.h"
 #include "ChildProcess.h"
 #include "Fetch.h"
-#include "KeyLine.h"
 #include "Operators.h"
 #include "TestHttpServer.h"
 
@@ -45,32 +44,44 @@ struct Shell {
 };
 
 
-// The people, an agent whose owner lists them, and a file that grows by a line each time a script runs.
+// The people of a fleet that wants two of them for scripts, one of its machines, and a file that grows by a line each time a script runs.
 struct Machine {
     Operator alex{"Alex from IT", {"run-script", "install", "pause", "resume"}}, sam{"Sam", {"run-script", "install"}}, kim{"Kim", {"check-now"}},
         lee{"Lee", {"run-script"}}, stranger{"", {"run-script"}};
+    std::vector<const Operator *> people{&alex, &sam, &kim, &lee};
+    std::vector<std::string> cosign{"run-script"};
     Fixture f;
     AgentConfig cfg;
     std::string me, log;
     std::unique_ptr<TestEngine> engine;
 
-    bool init(const std::string &serverUrl)
+    // The next trust file says what `people` and `cosign` are now. The machine finds it at its update source.
+    void publishTrust()
+    {
+        auto &file = f.fleet.file;
+        std::erase_if(file.accounts, [&](const Account &a) { return a.id != f.publisher.id(); });
+        f.fleet.account(f.publisher.id()).may = {Right::kRelease, Right::kPolicy};   // publishes, and commands nothing
+        for (const Operator *o : people) f.fleet.enter(o->id(), Account::Kind::Person, o->rights(), o->label, o->pair);
+        file.cosign = cosign;
+        ++file.serial;
+        f.publishTrust();
+    }
+    bool prepare()
     {
         std::string why;
         if (!f.init()) return false;
+        publishTrust();
         f.publish("1.0.0", f.makePackage("1.0.0", {{"app.txt", "one"}}, &why));
         f.setPolicy(1, "1.0.0");
         cfg = f.config();
-        cfg.report.url = serverUrl + "/v1/report";
         cfg.report.token = "agents";
         cfg.report.state = false;
         cfg.report.commands = true;
         cfg.scripts.enabled = true;
         cfg.scripts.interpreters = {Shell::kName};
-        cfg.commandKeys = Operators::keys({&alex, &sam, &kim, &lee}, {"run-script"});
-        me = base::Crypto::sha256Hex(cfg.publicKey + '|' + cfg.machineId).substr(0, 32);
+        me = Fixture::machineHash(cfg);
         log = f.root + "/ran.txt";
-        return !cfg.commandKeys.empty();
+        return true;
     }
     void start()
     {
@@ -94,35 +105,48 @@ struct Machine {
 };
 
 struct Honest : Machine {
-    FleetServer server{[] {
+    std::unique_ptr<FleetServer> server;
+
+    // The server checks what it takes in against the same trust file, unless the machines are ahead of it.
+    bool init(bool knowsTrust = true)
+    {
+        if (!prepare()) return false;
         FleetServer::Options o;
         o.http.maxRequest = 256 * 1024;
         o.reportToken = "agents";
         o.adminToken = "admin";
         o.keepBodies = true;
-        return o;
-    }()};
-
-    bool init()
-    {
+        o.updates.folder = f.root + "/updates";
+        o.rootFile = f.root + "/fleet-root.pem";
+        if (!writeFile(o.rootFile, f.fleet.root.front().pem()) || !base::Fs::makeDirs(o.updates.folder)) return false;
+        if (knowsTrust) tellServer();
+        server = std::make_unique<FleetServer>(o);
         std::string err;
-        return FleetServerTest::start(server, &err) && Machine::init(url());
+        if (!FleetServerTest::start(*server, &err)) return false;
+        cfg.report.url = url() + "/v1/report";
+        return true;
     }
-    std::string url() const { return "http://127.0.0.1:" + std::to_string(server.port()); }
+    void tellServer() const
+    {
+        REQUIRE(writeFile(f.root + "/updates/trust.json", f.fleet.json()));
+        REQUIRE(writeFile(f.root + "/updates/trust.json.sig", f.fleet.sig()));
+    }
+    std::string url() const { return "http://127.0.0.1:" + std::to_string(server->port()); }
     Answer call(const std::string &method, const std::string &path, const std::string &body = {}) const
     {
         const auto a = test::Fetch::run(method, url() + path, "admin", body);
         return {a.status, Json::parse(a.body).value_or(Json())};
     }
-    static std::string first(const Command &c, const Operator &by)
+    static std::string first(Command c, const Operator &by)
     {
-        return Json().set("envelope", *Json::parse(fleet::CommandSigner::signFirst(c, by.pair.secretKey))).set("public_key", by.publicBase64()).dump();
+        c.account = by.id();
+        return Json().set("envelope", *Json::parse(fleet::CommandSigner::signFirst(c, by.pair.secretKey))).dump();
     }
     Answer pushFirst(const Command &c, const Operator &by) const { return call("POST", "/admin/pending", first(c, by)); }
     // The second person, through the review they would see.
     Answer cosign(const std::string &id, const Operator &by) const
     {
-        for (const auto &r : fleet::CommandReview::openAll(call("GET", "/admin/pending").body, cfg.commandKeys, nullptr))
+        for (const auto &r : fleet::CommandReview::openAll(call("GET", "/admin/pending").body, f.fleet.trust(), base::Time::now(), nullptr))
             if (r.command().id == id) return call("POST", "/admin/pending/" + id + "/cosign", r.approve(by.pair.secretKey, base::Time::now()).body);
         return {};
     }
@@ -133,16 +157,26 @@ struct Honest : Machine {
 // Answers every report with whatever the test says, whatever the agent has already taken or refused.
 struct Liar : Machine {
     std::string commands = "[]";   // under server.mutex()
-    std::string keys;              // a keys.json that goes with them
+    Json trust;                    // a trust file that goes with them
     std::vector<std::string> bodies;
     test::TestHttpServer server{[this](const auto &c, const auto &r) {
         bodies.push_back(r.body);
-        const std::string body = R"({"ok":true,"commands":)" + commands + (keys.empty() ? "" : ",\"keys\":" + Json(keys).dump()) + "}";
+        const std::string body = R"({"ok":true,"commands":)" + commands + (trust.isNull() ? "" : ",\"trust\":" + trust.dump()) + "}";
         c->write(test::TestHttpServer::statusLine(200) + "Content-Type: application/json\r\nContent-Length: " + std::to_string(body.size()) + "\r\nConnection: close\r\n\r\n" + body);
         c->close();
     }};
 
-    bool init() { return server.start() && Machine::init("http://127.0.0.1:" + std::to_string(server.port())); }
+    bool init()
+    {
+        if (!server.start() || !prepare()) return false;
+        cfg.report.url = "http://127.0.0.1:" + std::to_string(server.port()) + "/v1/report";
+        return true;
+    }
+    void handOver()   // what the fleet is now, without the update source
+    {
+        std::lock_guard lock(server.mutex());
+        trust = Json().set("file", f.fleet.json()).set("signature", f.fleet.sig());
+    }
     void send(const std::vector<std::string> &envelopes)
     {
         std::lock_guard lock(server.mutex());
@@ -161,9 +195,13 @@ struct Liar : Machine {
 };
 
 // Runs updraftctl while the servers in this process keep serving.
-std::pair<int, std::string> ctl(const std::vector<std::string> &args)
+std::pair<int, std::string> ctl(const std::vector<std::string> &args, const Machine &of, const test::TestFleet *known)
 {
     test::Process p;
+    base::Environment env = base::Environment::system();
+    if (known) known->tell(of.f.root + "/cli", &env);   // whose fleet it is
+    else env.insert("UPDRAFT_ROOT", of.f.root + "/none.pem");
+    p.setProcessEnvironment(env);
 #ifdef _WIN32
     p.start(UPDRAFTCTL_EXE, args);
 #else   // nothing to read, whatever runs the suite: a question gets no answer
@@ -202,50 +240,46 @@ public:
         UPDRAFT_COMPARE(r["signers"][0].asString(), m.alex.fingerprint());
         UPDRAFT_COMPARE(r["signers"][1].asString(), m.sam.fingerprint());
         UPDRAFT_COMPARE(m.call("GET", "/admin/jobs").body["jobs"][0]["signers"].size(), std::size_t(2));
-        const std::string sent = FleetServerTest::bodies(m.server);
+        const std::string sent = FleetServerTest::bodies(*m.server);
         REQUIRE(!base::Text::contains(sent, "Alex from IT"));       // names stay on the machine
-        REQUIRE(!base::Text::contains(sent, m.alex.publicBase64()));
+        REQUIRE(!base::Text::contains(sent, base::Crypto::toBase64(m.alex.pair.publicKey)));
         m.poll(600);
         m.start();
         m.poll(600);
         UPDRAFT_COMPARE(m.ran(), std::string("both\n"));   // once, also across a restart
     }
 
-    // Alex has a new key. keys.json comes in the same answer as the command that needs it, and the two keys are still one person.
+    // Alex has a new key. The trust file comes in the same answer as the command that needs it, and the two keys are still one person.
     void aNewKeySignsInPlaceOfTheOld()
     {
         Liar m;
         REQUIRE(m.init());
-        test::KeyLine line(2);
-        line.keys[0] = m.alex.pair;
-        line.chain = KeyChain(line.pub(0));
-        line.add(0, 1);
-        Operator next("", {});
-        next.pair = line.keys[1];
         m.start();
-        const std::string alone = Operators::envelope(m.script(9, "alone"), {&m.alex, &next});
-        const std::string both = Operators::envelope(m.script(10, "both"), {&next, &m.sam});
-        m.send({alone, both});
+        const Operator next = Operator::everything();   // the new key; the account stays
+        const auto by = [&](std::int64_t serial, const std::string &word, const std::vector<const Operator *> &who) {
+            Command c = m.script(serial, word);
+            c.account = m.alex.id();
+            return Operators::envelope(c, who);
+        };
+        m.send({by(9, "alone", {&m.alex, &next}), by(10, "both", {&next, &m.sam})});
         m.poll(600);
         UPDRAFT_COMPARE(m.ran(), std::string());   // nobody has said whose key that is
         m.start();                                 // refusals are remembered until then
-        {
-            std::lock_guard lock(m.server.mutex());
-            m.keys = line.file();
-        }
+        m.f.fleet.certify(m.alex.id(), 90 * test::TestFleet::kDay, next.pair);
+        ++m.f.fleet.file.serial;
+        m.handOver();
         REQUIRE(m.until([&] { return !m.ran().empty(); }));
         m.poll(300);
         UPDRAFT_COMPARE(m.ran(), std::string("both\n"));
 
-        line.retire(1, 0);
-        {
-            std::lock_guard lock(m.server.mutex());
-            m.keys = line.file();
-        }
-        m.send({Operators::envelope(m.script(11, "old"), {&m.alex, &m.sam})});
+        auto &certificates = m.f.fleet.account(m.alex.id()).certificates;
+        certificates.erase(certificates.begin());
+        ++m.f.fleet.file.serial;
+        m.handOver();
+        m.send({by(11, "old", {&m.alex, &m.sam})});
         m.poll(800);
         UPDRAFT_COMPARE(m.ran(), std::string("both\n"));
-        m.send({Operators::envelope(m.script(12, "new"), {&next, &m.sam})});
+        m.send({by(12, "new", {&next, &m.sam})});
         REQUIRE(m.until([&] { return m.ran() == "both\nnew\n"; }));
     }
 
@@ -275,7 +309,7 @@ public:
         Command pause = m.script(11, "");
         pause.action = CommandAction::Pause;
         pause.script = {};
-        REQUIRE(m.call("POST", "/admin/commands", fleet::CommandSigner::sign(pause, m.alex.pair.secretKey)).status == 200);
+        REQUIRE(m.call("POST", "/admin/commands", Operators::sign(pause, m.alex)).status == 200);
         REQUIRE(m.until([&] { return m.result("cmd-11")["outcome"].asString() == "applied"; }));
         REQUIRE(m.cosign("cmd-10", m.sam).status == 200);
         REQUIRE(m.until([&] { return m.ran() == "waited\n"; }));
@@ -284,24 +318,24 @@ public:
         resume.action = CommandAction::Resume;
         resume.serial = 9;
         resume.id = "cmd-9";
-        REQUIRE(m.call("POST", "/admin/commands", fleet::CommandSigner::sign(resume, m.alex.pair.secretKey)).status == 200);
+        REQUIRE(m.call("POST", "/admin/commands", Operators::sign(resume, m.alex)).status == 200);
         m.poll(600);
         REQUIRE(m.result("cmd-9").isNull());
         // a serial that is waiting is taken for both kinds, so nothing is in the way when the second signature comes
         REQUIRE(m.pushFirst(m.script(20, "x"), m.alex).status == 200);
         pause.serial = 20;
-        REQUIRE(m.call("POST", "/admin/commands", fleet::CommandSigner::sign(pause, m.alex.pair.secretKey)).status == 400);
+        REQUIRE(m.call("POST", "/admin/commands", Operators::sign(pause, m.alex)).status == 400);
     }
 
-    // Among commands two people sign, the newer retires the older on the same machine: never out of order.
+    // Among commands of one account that two people sign, the newer retires the older on the same machine: never out of order.
     void approvingOutOfOrderNeverRunsTheOlderOne()
     {
         Honest m;
         REQUIRE(m.init());
         m.start();
         REQUIRE(m.pushFirst(m.script(10, "older"), m.alex).status == 200);
-        REQUIRE(m.pushFirst(m.script(12, "newer"), m.sam).status == 200);
-        REQUIRE(m.cosign("cmd-12", m.alex).status == 200);
+        REQUIRE(m.pushFirst(m.script(12, "newer"), m.alex).status == 200);
+        REQUIRE(m.cosign("cmd-12", m.sam).status == 200);
         REQUIRE(m.until([&] { return m.ran() == "newer\n"; }));
         REQUIRE(m.cosign("cmd-10", m.lee).status == 200);
         m.poll(800);
@@ -315,7 +349,7 @@ public:
         const Command c = m.script(10, "x");
         const std::string good = Honest::first(c, m.alex);
         const Json body = *Json::parse(good);
-        REQUIRE(m.call("POST", "/admin/pending", Json(body).set("public_key", m.sam.publicBase64()).dump()).status == 400);
+        for (const Operator *no : {&m.stranger, &m.kim}) REQUIRE(m.pushFirst(c, *no).status == 400);   // no account, and not for this
         REQUIRE(m.call("POST", "/admin/pending", Json(body).set("envelope", *Json::parse(Operators::envelope(c, {&m.alex, &m.sam}))).dump()).status == 400);
         REQUIRE(m.call("POST", "/admin/pending", Json(body).set("envelope", *Json::parse(Operators::envelopeOf(fleet::CommandCodec::encode(c), {&m.alex}))).dump()).status == 400);
         REQUIRE(m.call("POST", "/admin/pending", "junk").status == 400);
@@ -329,13 +363,14 @@ public:
         const std::string at = "/admin/pending/cmd-10/cosign";
         const auto second = [&](const Operator &by, const std::string &payload) {
             const auto s = fleet::CommandSigner::signPayload(payload, by.pair.secretKey);
-            return Json().set("key", s->key).set("public_key", by.publicBase64()).set("signature", base::Crypto::toBase64(s->signature));
+            return Json().set("key", s->key).set("signature", base::Crypto::toBase64(s->signature));
         };
         const std::string payload = fleet::CommandEnvelope::parse(envelope)->payload;
         REQUIRE(m.call("POST", at, second(m.alex, payload).dump()).status == 400);                                         // the same key again
         REQUIRE(m.call("POST", at, second(m.sam, payload + " ").dump()).status == 400);                                    // other bytes
         REQUIRE(m.call("POST", at, second(m.sam, payload).set("key", m.lee.fingerprint()).dump()).status == 400);          // under another name
         REQUIRE(m.call("POST", at, second(m.alex, payload).set("key", m.sam.fingerprint()).dump()).status == 400);
+        for (const Operator *no : {&m.stranger, &m.kim}) REQUIRE(m.call("POST", at, second(*no, payload).dump()).status == 400);
         REQUIRE(m.call("POST", at, "{}").status == 400);
         REQUIRE(m.call("GET", at).status == 405);
         REQUIRE(test::Fetch::run("GET", m.url() + "/admin/pending", "agents").status == 401);
@@ -365,7 +400,7 @@ public:
         Command c = m.script(10, "late");
         c.expires = base::Time::now() + std::chrono::milliseconds(2500);
         REQUIRE(m.pushFirst(c, m.alex).status == 200);
-        const auto review = fleet::CommandReview::openAll(m.call("GET", "/admin/pending").body, m.cfg.commandKeys, nullptr);
+        const auto review = fleet::CommandReview::openAll(m.call("GET", "/admin/pending").body, m.f.fleet.trust(), base::Time::now(), nullptr);
         REQUIRE(review.size() == 1);
         const std::string body = review[0].approve(m.sam.pair.secretKey, base::Time::now()).body;   // signed in time, sent late
         REQUIRE(!body.empty());
@@ -387,23 +422,21 @@ public:
     void refusalsReachTheHistoryOnce()
     {
         Honest m;
-        REQUIRE(m.init());
+        REQUIRE(m.init(false));   // a server without the trust file passes on what it can't check
         m.start();
-        const auto push = [&](const Command &c, const std::string &secret) { return m.call("POST", "/admin/commands", fleet::CommandSigner::sign(c, secret)).status; };
-        REQUIRE(push(m.script(10, "a"), m.f.keys.secretKey) == 200);   // the publisher key is not in the list
-        REQUIRE(push(m.script(11, "b"), m.alex.pair.secretKey) == 200);
-        Command install = m.script(12, "");
-        install.action = CommandAction::CheckNow;
-        install.script = {};
-        REQUIRE(push(install, m.alex.pair.secretKey) == 200);
-        install.id = "cmd-13";
-        install.serial = 9'000'000'000'000;
-        REQUIRE(push(install, m.kim.pair.secretKey) == 200);
-        REQUIRE(m.pushFirst(m.script(14, "c"), m.stranger).status == 200);
-        const auto review = fleet::CommandReview::openAll(m.call("GET", "/admin/pending").body, Operators::keys({&m.stranger, &m.sam}), nullptr);
-        REQUIRE(m.call("POST", "/admin/pending/cmd-14/cosign", review[0].approve(m.sam.pair.secretKey, base::Time::now()).body).status == 200);
-        const std::vector<std::pair<std::string, std::string>> expected{{"cmd-10", "unknown-key"}, {"cmd-11", "cosign-missing"}, {"cmd-12", "key-not-allowed"},
-                                                                        {"cmd-13", "serial-ahead"}, {"cmd-14", "unknown-key"}};
+        const auto push = [&](const Command &c, const Operator &by) { return m.call("POST", "/admin/commands", Operators::sign(c, by)).status; };
+        REQUIRE(push(m.script(10, "a"), m.stranger) == 200);
+        REQUIRE(push(m.script(11, "b"), m.alex) == 200);
+        Command check = m.script(12, "");
+        check.action = CommandAction::CheckNow;
+        check.script = {};
+        REQUIRE(push(check, m.alex) == 200);
+        check.id = "cmd-13";
+        check.serial = 9'000'000'000'000;
+        REQUIRE(push(check, m.kim) == 200);
+        REQUIRE(push(m.script(14, "c"), m.f.publisher) == 200);   // it may publish, and nothing else
+        const std::vector<std::pair<std::string, std::string>> expected{{"cmd-10", "unknown-key"}, {"cmd-11", "cosign-missing"}, {"cmd-12", "not-allowed"},
+                                                                        {"cmd-13", "serial-ahead"}, {"cmd-14", "not-allowed"}};
         for (const auto &[id, code] : expected) {
             CAPTURE(id);
             REQUIRE(m.until([&] { return !m.result(id).isNull(); }));
@@ -411,15 +444,16 @@ public:
             UPDRAFT_COMPARE(m.result(id)["code"].asString(), code);
         }
         UPDRAFT_COMPARE(m.result("cmd-11")["signers"][0].asString(), m.alex.fingerprint());
-        UPDRAFT_COMPARE(m.result("cmd-14")["signers"].size(), std::size_t(2));   // the keys it names
+        UPDRAFT_COMPARE(m.result("cmd-10")["signers"][0].asString(), m.stranger.fingerprint());   // the key it names
         UPDRAFT_COMPARE(m.ran(), std::string());
-        m.server.clearReceivedBodies();
+        m.server->clearReceivedBodies();
         test::Wait::wait(800);   // nobody polls: nothing should be going back and forth
-        CHECK(FleetServerTest::count(m.server) <= 3);
+        CHECK(FleetServerTest::count(*m.server) <= 3);
         m.poll(500);
-        REQUIRE(!base::Text::contains(FleetServerTest::bodies(m.server), "\"outcome\":\"refused\""));
-        REQUIRE(base::Text::contains(FleetServerTest::bodies(m.server), "\"refused\":["));
+        REQUIRE(!base::Text::contains(FleetServerTest::bodies(*m.server), "\"outcome\":\"refused\""));
+        REQUIRE(base::Text::contains(FleetServerTest::bodies(*m.server), "\"refused\":["));
         // refused commands do not use up serials: a good one below them still runs
+        m.tellServer();
         REQUIRE(m.pushFirst(m.script(9, "ok"), m.alex).status == 200);
         REQUIRE(m.cosign("cmd-9", m.sam).status == 200);
         REQUIRE(m.until([&] { return m.ran() == "ok\n"; }));
@@ -432,6 +466,8 @@ public:
         REQUIRE(m.init());
         m.start();
         const Command c = m.script(10, "good");
+        Command inTheNameOfLee = c;
+        inTheNameOfLee.account = m.lee.id();
         const std::string good = Operators::envelope(c, {&m.alex, &m.sam});
         const auto edit = [&](const std::function<void(fleet::CommandEnvelope &)> &change) {
             auto e = *fleet::CommandEnvelope::parse(good);
@@ -454,8 +490,10 @@ public:
             Operators::envelope(c, {&m.alex, &m.kim}),                                            // a key not allowed this action
             Operators::envelope(c, {&m.alex, &m.stranger}),
             Operators::envelope(c, {&m.stranger}),
-            fleet::CommandSigner::sign(c, m.alex.pair.secretKey),                                 // made for one
-            fleet::CommandSigner::sign(c, m.f.keys.secretKey),                                    // the publisher key
+            edit([&](auto &e) { e.payload.replace(e.payload.find(m.alex.id()), m.alex.id().size(), m.lee.id()); }),   // in another's name
+            Operators::envelope(inTheNameOfLee, {&m.alex, &m.sam}),
+            Operators::sign(c, m.alex),                                 // made for one
+            m.f.sign(c),                                                                          // the publisher
             Operators::envelopeOf(fleet::CommandCodec::encode(c), {&m.alex, &m.sam}),
             R"({"payload":"","signatures":[]})", "{}", "[]", "null", "7",
         };
@@ -481,51 +519,40 @@ public:
         UPDRAFT_COMPARE(m.ran(), std::string("good\n"));
     }
 
-    void anOldSingleCommandIsNotReplayed()
+    void whatOnePersonSignedDoesNotComeBack()
     {
         Liar m;
+        m.cosign = {};
         REQUIRE(m.init());
-        m.cfg.commandKeys = {};   // the single publisher key, as before
         m.start();
-        const std::string old = fleet::CommandSigner::sign(m.script(10, "old"), m.f.keys.secretKey);
+        const std::string old = Operators::sign(m.script(10, "old"), m.alex);
         m.send({old});
         REQUIRE(m.until([&] { return m.ran() == "old\n"; }));
-        REQUIRE(!base::Text::contains(m.all(), "after_cosigned"));   // and the same requests as before
-        REQUIRE(!base::Text::contains(m.all(), "signers"));
-        // the owner turns the list on (with the publisher key in it): the old command stays used, and the script needs two now
-        Operator publisher{"Release desk", {"run-script"}};
-        publisher.pair = m.f.keys;
-        m.cfg.commandKeys = Operators::keys({&publisher, &m.alex});
+        // now two people are wanted: the old command stays used, and one signature is not enough for a new one
+        m.cosign = {"run-script"};
+        m.publishTrust();
         m.start();
+        REQUIRE(runUntilIdle(*m.engine));
+        m.send({old, Operators::sign(m.script(11, "one"), m.alex)});
         m.poll(700);
         UPDRAFT_COMPARE(m.ran(), std::string("old\n"));
-        m.send({fleet::CommandSigner::sign(m.script(11, "listed"), m.f.keys.secretKey)});
-        REQUIRE(m.until([&] { return m.ran() == "old\nlisted\n"; }));
+        m.send({Operators::envelope(m.script(12, "two"), {&m.alex, &m.sam})});
+        REQUIRE(m.until([&] { return m.ran() == "old\ntwo\n"; }));
     }
 
-    void aMachineWithOneKeyRefusesCommandsMadeForTwo()
+    // The first person asked for a second one: that holds also where the fleet would be content with one.
+    void aCommandMadeForTwoNeedsBothEverywhere()
     {
         Liar m;
+        m.cosign = {};
         REQUIRE(m.init());
-        m.cfg.commandKeys = {};
-        m.alex.pair = m.f.keys;   // the first signer even holds the publisher key
         m.start();
-        const std::string both = Operators::envelope(m.script(10, "no"), {&m.alex, &m.sam});
-        m.send({both, Operators::stripped(both, 0), Operators::envelope(m.script(10, "no"), {&m.alex})});
+        const std::string both = Operators::envelope(m.script(10, "both"), {&m.alex, &m.sam});
+        m.send({Operators::stripped(both, 0), Operators::stripped(both, 1), Operators::envelope(m.script(10, "no"), {&m.alex})});
         m.poll(800);
         UPDRAFT_COMPARE(m.ran(), std::string());
-        // an honest server does not send it one at all
-        Honest h;
-        REQUIRE(h.init());
-        h.start();
-        const fleet::CommandKeys list = h.cfg.commandKeys;
-        h.cfg.commandKeys = {};
-        h.start();
-        h.cfg.commandKeys = list;
-        REQUIRE(h.pushFirst(h.script(10, "no"), h.alex).status == 200);
-        REQUIRE(h.cosign("cmd-10", h.sam).status == 200);
-        h.poll(600);
-        REQUIRE((h.ran().empty() && h.result("cmd-10").isNull()));
+        m.send({both});
+        REQUIRE(m.until([&] { return m.ran() == "both\n"; }));
     }
 
     // A server that answers every request with the same or ever new junk gets a bounded number of answers.
@@ -555,34 +582,37 @@ public:
         const auto file = [&](const std::string &name, const std::string &text) { writeFile(m.f.root + "/" + name, text); return m.f.root + "/" + name; };
         const std::string alex = file("alex.key", base::Crypto::toBase64(m.alex.pair.secretKey)), sam = file("sam.key", base::Crypto::toBase64(m.sam.pair.secretKey)),
                           kim = file("kim.key", base::Crypto::toBase64(m.kim.pair.secretKey)), stranger = file("x.key", base::Crypto::toBase64(m.stranger.pair.secretKey)),
-                          keys = file("keys.json", Operators::config({&m.alex, &m.sam, &m.kim, &m.lee}, {"run-script"}).dump()),
                           script = file("script", Shell::append("cli", m.log) + "# \u202e\n");
-        const auto fleet = [&](std::vector<std::string> args) {
+        const auto fleetAs = [&](std::vector<std::string> args, const test::TestFleet *known) {
             args.insert(args.begin(), "fleet");
             args.insert(args.end(), {"--server", m.url(), "--token", "admin"});
-            return ctl(args);
+            return ctl(args, m, known);
         };
+        const auto fleet = [&](std::vector<std::string> args) { return fleetAs(std::move(args), &m.f.fleet); };
         const auto has = [](const std::string &text, const std::string &part) { return base::Text::contains(text, part); };
-        const std::vector<std::string> push{"push", "--action", "run-script", "--interpreter", Shell::kName, "--script", script, "--machine", m.me, "--keys", keys};
+        const std::vector<std::string> push{"push", "--action", "run-script", "--interpreter", Shell::kName, "--script", script, "--machine", m.me};
         const auto with = [&](std::vector<std::string> extra) { auto a = push; a.insert(a.end(), extra.begin(), extra.end()); return fleet(a); };
         const auto one = with({"--key", alex});
         REQUIRE_MESSAGE((one.first == 2 && has(one.second, "needs two signatures")), one.second);
         REQUIRE(has(with({"--key", kim, "--cosign"}).second, "Kim may not sign run-script"));
-        REQUIRE(has(with({"--key", stranger, "--cosign"}).second, "not in the keys file"));
+        REQUIRE(has(with({"--key", stranger, "--cosign"}).second, "belongs to no account"));
         const auto left = with({"--key", alex, "--cosign"});
         REQUIRE_MESSAGE((left.first == 0 && has(left.second, "waiting for a second signature: cmd-")), left.second);
         const std::string id = left.second.substr(left.second.find("cmd-"), 20);
-        const auto list = fleet({"pending", "--keys", keys});
+        const auto list = fleet({"pending"});
         REQUIRE_MESSAGE((list.first == 0 && has(list.second, id) && has(list.second, "signed first by Alex from IT")), list.second);
-        const auto blind = fleet({"pending"});
+        auto without = m.f.fleet;   // somebody whose trust file does not have Alex
+        std::erase_if(without.file.accounts, [&](const Account &a) { return a.id == m.alex.id(); });
+        const auto blind = fleetAs({"pending"}, &without);
         REQUIRE_MESSAGE(has(blind.second, "signed first by unknown key " + m.alex.fingerprint().substr(0, 16)), blind.second);
-        REQUIRE(has(fleet({"cosign", id, "--key", sam, "--yes"}).second, "needs --keys"));
-        REQUIRE(has(fleet({"cosign", id, "--key", alex, "--keys", keys, "--yes"}).second, "signed it first"));
-        REQUIRE(has(fleet({"cosign", "cmd-nope", "--key", sam, "--keys", keys, "--yes"}).second, "is waiting"));
-        const auto unsure = fleet({"cosign", id, "--key", sam, "--keys", keys});   // nobody answers the question
+        REQUIRE(fleetAs({"cosign", id, "--key", sam, "--yes"}, &without).first != 0);   // what can't be checked is not signed
+        REQUIRE(has(fleetAs({"cosign", id, "--key", sam, "--yes"}, nullptr).second, "root certificate"));
+        REQUIRE(has(fleet({"cosign", id, "--key", alex, "--yes"}).second, "signed it first"));
+        REQUIRE(has(fleet({"cosign", "cmd-nope", "--key", sam, "--yes"}).second, "is waiting"));
+        const auto unsure = fleet({"cosign", id, "--key", sam});   // nobody answers the question
         REQUIRE_MESSAGE((unsure.first == 1 && has(unsure.second, "not signed")), unsure.second);
         UPDRAFT_COMPARE(m.waiting(), std::size_t(1));
-        const auto done = fleet({"cosign", id, "--key", sam, "--keys", keys, "--yes"});
+        const auto done = fleet({"cosign", id, "--key", sam, "--yes"});
         REQUIRE_MESSAGE(done.first == 0, done.second);
         REQUIRE_MESSAGE((has(done.second, "  | " + Shell::append("cli", m.log).substr(0, 24)) && has(done.second, "<U+202E>") && has(done.second, "Targets: Machine " + m.me)), done.second);
         REQUIRE(m.until([&] { return m.ran() == "cli\n"; }));
@@ -599,18 +629,24 @@ public:
         Honest m;
         REQUIRE(m.init());
         m.alex.actions.push_back("check-now");
-        m.cfg.commandKeys = Operators::keys({&m.alex, &m.sam, &m.kim}, {"run-script"});
+        m.publishTrust();
+        m.tellServer();
         m.start();
         Command huge = m.script(9'000'000'000'000, "");
         huge.action = CommandAction::CheckNow;
         huge.script = {};
-        REQUIRE(m.call("POST", "/admin/commands", fleet::CommandSigner::sign(huge, m.stranger.pair.secretKey)).status == 200);
+        REQUIRE(m.call("POST", "/admin/commands", Operators::sign(huge, m.kim)).status == 200);
         REQUIRE(m.pushFirst(m.script(9'000'000'000'001, "x"), m.alex).status == 400);   // the waiting list does not take one at all
+        // the highest one machines do accept uses up Kim's own numbers only
+        huge.serial = fleet::CommandVerifier::highestAllowedSerial(base::Time::now()) - 60;
+        huge.id = "cmd-high";
+        REQUIRE(m.call("POST", "/admin/commands", Operators::sign(huge, m.kim)).status == 200);
+        REQUIRE(m.until([&] { return m.result("cmd-high")["outcome"].asString() == "applied"; }));
         const auto file = [&](const std::string &name, const std::string &text) { writeFile(m.f.root + "/" + name, text); return m.f.root + "/" + name; };
         const std::string alex = file("alex.key", base::Crypto::toBase64(m.alex.pair.secretKey)), sam = file("sam.key", base::Crypto::toBase64(m.sam.pair.secretKey)),
-                          keys = file("keys.json", Operators::config({&m.alex, &m.sam, &m.kim}, {"run-script"}).dump()), script = file("script", Shell::append("after", m.log));
-        const std::vector<std::string> at{"--server", m.url(), "--token", "admin", "--keys", keys};
-        const auto fleet = [&](std::vector<std::string> args) { args.insert(args.begin(), "fleet"); args.insert(args.end(), at.begin(), at.end()); return ctl(args); };
+                          script = file("script", Shell::append("after", m.log));
+        const std::vector<std::string> at{"--server", m.url(), "--token", "admin"};
+        const auto fleet = [&](std::vector<std::string> args) { args.insert(args.begin(), "fleet"); args.insert(args.end(), at.begin(), at.end()); return ctl(args, m, &m.f.fleet); };
         const auto idIn = [](const std::string &text) { const auto i = text.find("cmd-"); return i == std::string::npos ? text : text.substr(i, 20); };
         const auto one = fleet({"push", "--action", "check-now", "--all", "--key", alex});
         REQUIRE_MESSAGE(one.first == 0, one.second);
@@ -641,14 +677,15 @@ public:
         Command c = Operators::script(1, "00112233aabbccdd");
         c.action = CommandAction::CheckNow;
         c.script = {};
-        const fleet::CommandContext ctx{"00112233aabbccdd", {}, base::Time::now(), 0, 0};
-        const auto both = fleet::CommandVerifier::verify(Operators::envelope(c, {&lee, &kim}), Operators::keys({&kim, &lee}), ctx);
+        const fleet::CommandContext ctx{"00112233aabbccdd", {}, base::Time::now(), {}, {}};
+        const Trust trust = Operators::trust({&kim, &lee});
+        const auto both = fleet::CommandVerifier::verify(Operators::envelope(c, {&lee, &kim}), trust, ctx);
         UPDRAFT_COMPARE(CommandExecutor(target).run(both).outcome, std::string("applied"));
-        const auto single = fleet::CommandVerifier::verify(fleet::CommandSigner::sign(c, kim.pair.secretKey), kim.publicBase64(), ctx);
+        const auto single = fleet::CommandVerifier::verify(Operators::sign(c, kim), trust, ctx);
         UPDRAFT_COMPARE(CommandExecutor(target).run(single).outcome, std::string("applied"));
-        const auto refused = fleet::CommandVerifier::verify(Operators::envelope(c, {&kim}), Operators::keys({&kim, &lee}), ctx);
+        const auto refused = fleet::CommandVerifier::verify(Operators::envelope(c, {&kim}), trust, ctx);
         UPDRAFT_COMPARE(CommandExecutor(target).run(refused).code, std::string("unverified"));
-        REQUIRE((target.seen == std::vector<std::string>{"check-now for Kim and key " + lee.fingerprint().substr(0, 16), "check-now for an administrator of this fleet"}));
+        REQUIRE((target.seen == std::vector<std::string>{"check-now for Kim and " + lee.id(), "check-now for Kim"}));
     }
 
     // Damaged state lets nothing in, for either kind.
@@ -659,7 +696,7 @@ public:
         m.start();   // makes the database
         const std::string path = m.cfg.stateDir + "/updraft.db";
         m.engine.reset();
-        for (const char *setting : {"command.serial", "command.serial.cosigned"}) {
+        for (const char *setting : {"command.serials", "command.serials.cosigned"}) {
             {
                 StateDb db;
                 REQUIRE(db.open(path));
@@ -687,8 +724,8 @@ UPDRAFT_CASE(TstCosign, decliningTakesItOffTheList)
 UPDRAFT_CASE(TstCosign, expiryDuringTheWaitEndsIt)
 UPDRAFT_CASE(TstCosign, refusalsReachTheHistoryOnce)
 UPDRAFT_CASE(TstCosign, aLyingServerCannotMakeAnythingRun)
-UPDRAFT_CASE(TstCosign, anOldSingleCommandIsNotReplayed)
-UPDRAFT_CASE(TstCosign, aMachineWithOneKeyRefusesCommandsMadeForTwo)
+UPDRAFT_CASE(TstCosign, whatOnePersonSignedDoesNotComeBack)
+UPDRAFT_CASE(TstCosign, aCommandMadeForTwoNeedsBothEverywhere)
 UPDRAFT_CASE(TstCosign, refusalsNeverBecomeALoop)
 UPDRAFT_CASE(TstCosign, theCommandLineSignsFirstShowsAndSignsSecond)
 UPDRAFT_CASE(TstCosign, aHugeSerialOnTheServerDoesNotJamLaterPushes)

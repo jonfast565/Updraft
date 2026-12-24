@@ -1,5 +1,6 @@
 // Wake-on-LAN: the packet's exact bytes as they arrive on a UDP socket, what an agent reports about itself, and a signed
 // wake command from the fleet server to the wire.
+#include "RootText.h"
 #include "AgentFixture.h"
 #include "FleetServer.h"
 
@@ -101,7 +102,7 @@ struct Fleet {
         cfg.report.url = url() + "/v1/report";
         cfg.report.token = "agents";
         cfg.report.commands = true;
-        me = base::Crypto::sha256Hex(cfg.publicKey + '|' + cfg.machineId).substr(0, 32);
+        me = agenttest::Fixture::machineHash(cfg);
     }
     void start(const WakeSender::Destinations &to)
     {
@@ -121,7 +122,7 @@ struct Fleet {
         auto built = fleet::CommandBuilder::buildWake({{kMac, kOther}}, t, base::Time::now(), serial);
         REQUIRE_MESSAGE(built.command, built.error);
         built.command->id = id;
-        const auto a = test::Fetch::run("POST", url() + "/admin/commands", "admin", fleet::CommandSigner::sign(*built.command, f.keys.secretKey));
+        const auto a = test::Fetch::run("POST", url() + "/admin/commands", "admin", f.sign(*built.command));
         REQUIRE_MESSAGE(a.status == 200, a.body);
     }
     Json result(const std::string &id) const { return get("/admin/commands/" + id + "/machines")["machines"][0]; }
@@ -186,7 +187,7 @@ public:
     void theOwnerTurnsItOn()
     {
         const auto read = [](const std::string &more, std::string *why) {
-            return AgentConfig::fromJson(R"({"public_key":"k","policy_repo":"a/p","products":[],"report":{"url":"https://x.example/v1/report","commands":true)" + more + "}", why);
+            return AgentConfig::fromJson(R"({"root_certificate":")" UPDRAFT_TEST_ROOT R"(","policy_repo":"a/p","products":[],"report":{"url":"https://x.example/v1/report","commands":true)" + more + "}", why);
         };
         std::string why;
         const auto c = read(R"(,"wake":{"network":"office-2"}},"wake":{"send":true})", &why);
@@ -202,7 +203,7 @@ public:
             REQUIRE_MESSAGE(!read(bad, &why), bad);
             REQUIRE_MESSAGE(why.find("wake") != std::string::npos, bad << " " << why);
         }
-        REQUIRE(!AgentConfig::fromJson(R"({"public_key":"k","policy_repo":"a/p","products":[],"report":{"url":"https://x.example/v1/report","wake":{"network":"a"}},"wake":{"send":true}})", &why));
+        REQUIRE(!AgentConfig::fromJson(R"({"root_certificate":")" UPDRAFT_TEST_ROOT R"(","policy_repo":"a/p","products":[],"report":{"url":"https://x.example/v1/report","wake":{"network":"a"}},"wake":{"send":true}})", &why));
         REQUIRE_MESSAGE(why.find("report.commands") != std::string::npos, why);   // without commands it could never be asked
     }
 

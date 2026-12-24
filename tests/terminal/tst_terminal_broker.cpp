@@ -1,5 +1,6 @@
 // The agent's side of a terminal command: what the owner's settings refuse, a whole session through a relay, and what the
 // history says of it.
+#include "RootText.h"
 #include "updraft/agent/TerminalBroker.h"
 #include "updraft/fleet/CommandBuilder.h"
 
@@ -19,18 +20,20 @@ using fleet::CommandAction;
 
 namespace {
 
+const fleet::SignedBy kJon{{{"jon", "Jon", std::string(64, '0')}}};
+
 struct AgentRig : Rig {
     std::map<std::string, std::string> results;
     std::string history, notices;
     AgentConfig::Terminal config{true, 60, {}};
-    fleet::CommandKeys keys;
+    bool twoPeople = false;
     std::string reportUrl = "http://127.0.0.1:1/v1/report";
     std::unique_ptr<TerminalBroker> broker;
 
     AgentRig() { config.shell = Shells::forAgent(home.path()); }
     void make(bool canJoin = true)
     {
-        TerminalBroker::Options o{config, reportUrl, "report", machineId, home.filePath("desk.key"), keys};
+        TerminalBroker::Options o{config, reportUrl, "report", machineId, home.filePath("desk.key"), [this] { return twoPeople; }};
         if (canJoin) o.connect = [this](const std::string &, const std::string &, const std::string &ticket) {
             REQUIRE(ticket == fleet::RelayTicket::agent("report", session));
             return link(true);
@@ -50,9 +53,11 @@ struct AgentRig : Rig {
         g.relay = relay->scheme() + "://127.0.0.1:" + std::to_string(relay->port());
         const auto built = fleet::CommandBuilder::buildTerminal(g, "Jon", machineId, base::Time::now(), 0, 10);
         REQUIRE_MESSAGE(built.command, built.error);
-        return *built.command;
+        fleet::Command c = *built.command;
+        c.account = "jon";
+        return c;
     }
-    std::string answer() { make(); return broker->start(command(), {}); }
+    std::string answer(const fleet::SignedBy &by = {}) { make(); return broker->start(command(), by); }
 };
 
 } // namespace
@@ -73,35 +78,22 @@ public:
         AgentRig alone;
         alone.make(false);
         UPDRAFT_COMPARE(alone.broker->start(alone.command(), {}), std::string("unsupported"));
-        REQUIRE_MESSAGE(Text::contains(off.history, "\"Jon\" (name not verified) asked for one: refused (terminal-off)"), off.history);
+        REQUIRE_MESSAGE(Text::contains(off.history, "an unknown signer asked for one: refused (terminal-off)"), off.history);
     }
 
     // A shell for one person would get around what the owner wants two people for.
     void notWhereAnythingNeedsTwoPeople()
     {
-        const auto key = [] { return base::Crypto::toBase64(base::Crypto::generateKeyPair().publicKey); };
-        const auto entry = [&](const char *name) { return Json().set("key", key()).set("label", name).set("actions", Json(Json::Array{}).push("run-script").push("install").push("terminal")); };
-        Json config;
-        config.set("command_keys", Json(Json::Array{}).push(entry("Alex")).push(entry("Sam")));
-        std::string why;
-        for (const char *action : {"run-script", "install"}) {
-            config.set("require_cosign", Json(Json::Array{}).push(action));
-            const auto keys = fleet::CommandKeys::read(config, &why);
-            REQUIRE_MESSAGE(keys, why);
-            AgentRig r;
-            r.keys = *keys;
-            UPDRAFT_COMPARE(r.answer(), std::string("cosign"));
-        }
-        config.set("require_cosign", Json(Json::Array{}).push("terminal"));
-        REQUIRE(!fleet::CommandKeys::read(config, &why));
-        REQUIRE_MESSAGE(Text::contains(why, "terminal can't wait"), why);
+        AgentRig r;
+        r.twoPeople = true;
+        UPDRAFT_COMPARE(r.answer(), std::string("cosign"));
     }
 
     void aSessionFromCommandToHistory()
     {
         AgentRig r;
-        UPDRAFT_COMPARE(r.answer(), std::string());
-        UPDRAFT_COMPARE(r.broker->start(r.command(), {}), std::string("busy"));
+        UPDRAFT_COMPARE(r.answer(kJon), std::string());
+        UPDRAFT_COMPARE(r.broker->start(r.command(), kJon), std::string("busy"));
         r.viewer.pinnedKey.clear();
         r.startViewer();
         REQUIRE(r.waitFor([&] { return r.answered; }));
@@ -117,7 +109,7 @@ public:
         UPDRAFT_COMPARE(r.results.begin()->second, std::string("applied/"));
         REQUIRE_MESSAGE(Text::contains(r.history, "opened one"), r.history);
         REQUIRE_MESSAGE(Text::contains(r.history, "the shell ended with code 0"), r.history);
-        UPDRAFT_COMPARE(r.notices, std::string("\"Jon\" (name not verified) opened a terminal on this computer\nThe terminal of \"Jon\" (name not verified) has ended\n"));
+        UPDRAFT_COMPARE(r.notices, std::string("Jon opened a terminal on this computer\nThe terminal of Jon has ended\n"));
         REQUIRE(!Text::contains(r.history, "secretword"));   // how much, never what
     }
 
@@ -146,7 +138,7 @@ public:
     void settingsAreRead()
     {
         const auto read = [](const std::string &t, std::string *why) {
-            return AgentConfig::fromJson(R"({"policy_repo":"a/b","public_key":")" + base::Crypto::toBase64(base::Crypto::generateKeyPair().publicKey) + R"(","products":[],"terminal":)" + t + "}", why);
+            return AgentConfig::fromJson(R"({"policy_repo":"a/b","root_certificate":")" UPDRAFT_TEST_ROOT R"(","products":[],"terminal":)" + t + "}", why);
         };
         std::string why;
         const auto none = read("{}", &why);

@@ -1,5 +1,6 @@
 // Encrypted scripts: who can read what, what a hostile fleet server can and cannot do, and the whole way from updraftctl over
 // the server to the agent and back.
+#include "RootText.h"
 #include "../agent/AgentFixture.h"
 #include "../support/Fetch.h"
 #include "../support/FleetServerTest.h"
@@ -54,6 +55,7 @@ struct Lab {
     {
         fleet::Command c;
         c.id = "cmd-1";
+        c.account = "alex";
         c.serial = 7;
         c.action = fleet::CommandAction::RunScript;
         c.allMachines = true;
@@ -315,7 +317,7 @@ public:
     void theOwnersSetting()
     {
         const auto parse = [](const std::string &scripts, std::string *why) {
-            return AgentConfig::fromJson(R"({"scope":"user","policy_repo":"a/b","public_key":")" + Crypto::toBase64(std::string(32, 'k')) + R"(","products":[{"name":"p","repo":"o/r"}],"scripts":)" + scripts + "}", why);
+            return AgentConfig::fromJson(R"({"scope":"user","policy_repo":"a/b","root_certificate":")" UPDRAFT_TEST_ROOT R"(","products":[{"name":"p","repo":"o/r"}],"scripts":)" + scripts + "}", why);
         };
         std::string why;
         const auto mode = [&](const std::string &scripts) { const auto c = parse(scripts, &why); REQUIRE_MESSAGE(c, why); return c->scripts.encryption; };
@@ -356,12 +358,13 @@ public:
         cfg.scripts.enabled = true;
         cfg.scripts.interpreters = {shell};
         cfg.scripts.encryption = Encryption::Required;
-        const std::string me = Crypto::toHex(Crypto::sha256(cfg.publicKey + '|' + cfg.machineId)).substr(0, 32);
+        const std::string me = agenttest::Fixture::machineHash(cfg);
         const auto ctl = [&](std::vector<std::string> a, bool key = true) {
             test::Process p;
             base::Environment env = base::Environment::system();
             env.insert("UPDRAFT_MACHINE_KEYS", f.root + "/known/machine-keys.json");   // not the person's own
             env.remove("UPDRAFT_SIGNING_KEY");
+            f.fleet.tell(f.root, &env);
             p.setProcessEnvironment(env);
             a.insert(a.begin(), "fleet");
             if (a[1] != "machine-keys") for (const char *x : {"--server", base.c_str(), "--token", "admin"}) a.push_back(x);

@@ -1,6 +1,7 @@
 // A planned restart as the person at the machine sees it: a real agent with a made-up restart, its socket, the
 // notification, the menu item and the window. Nothing here can restart the machine.
 // UPDRAFT_SCREENSHOTS=<dir> saves the window in light and dark mode.
+#include "RootText.h"
 #include "../support/GuiTestNetwork.h"
 #include "../support/Snap.h"
 
@@ -56,7 +57,7 @@ public:
     {
         test::TempDir dir;
         std::string err;
-        auto c = agent::AgentConfig::fromJson(R"({"scope":"user","policy_repo":"a/b","github_api":"http://127.0.0.1:1","machine_id":"m1","platform":"macos-arm64","public_key":"K","state_dir":")" +
+        auto c = agent::AgentConfig::fromJson(R"({"scope":"user","policy_repo":"a/b","github_api":"http://127.0.0.1:1","machine_id":"m1","platform":"macos-arm64","root_certificate":")" UPDRAFT_TEST_ROOT R"(","state_dir":")" +
                                                   dir.filePath("state") + R"(","ipc_name":")" + dir.filePath("a") + R"(","restart":{"enabled":true,"defer_hours":3}})", &err);
         REQUIRE_MESSAGE(c, err);
         c->startupDelayMs = 1000000;

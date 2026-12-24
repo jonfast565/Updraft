@@ -10,6 +10,7 @@
 #include "ChildProcess.h"
 #include "Fetch.h"
 #include "Files.h"
+#include "Operators.h"
 #include "Test.h"
 
 #include <memory>
@@ -25,14 +26,16 @@ struct Output { int code; std::string out, err; };
 class Rig {
 public:
     test::TempDir dir;
-    base::Crypto::KeyPair keys = base::Crypto::generateKeyPair();
+    test::Operator pat = test::Operator::everything("Pat");
+    base::Environment env = base::Environment::system();
     std::unique_ptr<FleetServer> server;
     std::uint16_t port = 0;
     std::int64_t serial = 0;
 
     Rig()
     {
-        REQUIRE(base::Fs::writeFileAtomic(key(), base::Crypto::toBase64(keys.secretKey)));
+        REQUIRE(base::Fs::writeFileAtomic(key(), base::Crypto::toBase64(pat.pair.secretKey)));
+        test::Operators::fleet({&pat}).tell(dir.path(), &env);
         start();
     }
     std::string key() const { return dir.path() + "/key"; }
@@ -78,7 +81,7 @@ public:
         c.script.body = "echo hi\n";
         c.packages.op = fleet::Packages::Op::Install;
         c.packages.packages = {{"htop", ""}};
-        const auto a = test::Fetch::run("POST", url() + "/admin/commands", "admin", fleet::CommandSigner::sign(c, keys.secretKey));
+        const auto a = test::Fetch::run("POST", url() + "/admin/commands", "admin", test::Operators::sign(c, pat));
         REQUIRE_MESSAGE(a.status == 200, a.body);
         return c.id;
     }
@@ -104,6 +107,7 @@ public:
     Output ctl(std::vector<std::string> a) const
     {
         test::Process p;
+        p.setProcessEnvironment(env);
         p.start(UPDRAFTCTL_EXE, args(std::move(a)));
         REQUIRE(p.waitForFinished(60000));
         return {p.exitCode(), Text::replaceAll(std::string(p.readAllStandardOutput()), "\r\n", "\n"), std::string(p.readAllStandardError())};
@@ -214,6 +218,7 @@ public:
         const std::string script = r.dir.path() + "/fix";
         REQUIRE(base::Fs::writeFileAtomic(script, "#!/bin/bash\necho fixed\n"));
         test::Process p;
+        p.setProcessEnvironment(r.env);
         p.start(UPDRAFTCTL_EXE, r.args({"push", "--action", "run-script", "--script", script, "--all", "--key", r.key(), "--wait", "--group-output"}));
         std::string cmd;
         const bool sent = test::Wait::waitFor([&] { cmd = r.onlyCommand(); return !cmd.empty(); }, 20000);
@@ -247,8 +252,8 @@ public:
         };
         const auto script = [&](const Output &o) {
             REQUIRE_MESSAGE(o.code == 0, o.err);
-            const fleet::CommandContext ctx{"abcdef0123456789", {}, base::Time::now(), 0};
-            const auto v = fleet::CommandVerifier::verify(Text::trimmed(o.out), base::Crypto::toBase64(r.keys.publicKey), ctx);
+            const fleet::CommandContext ctx{"abcdef0123456789", {}, base::Time::now(), {}, {}};
+            const auto v = fleet::CommandVerifier::verify(Text::trimmed(o.out), test::Operators::trust({&r.pat}), ctx);
             REQUIRE_MESSAGE(v.command, v.error);
             return v.command->script;
         };

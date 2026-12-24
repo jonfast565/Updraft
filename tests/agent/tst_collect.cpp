@@ -1,5 +1,6 @@
 // Files sent back for a signed collect command: only the owner's listed ones, never through a link, readable by nobody but
 // the one who signed, and all the way from the agent over the relay to updraftctl.
+#include "RootText.h"
 #include "AgentFixture.h"
 #include "FleetServer.h"
 #include "../support/Fetch.h"
@@ -174,6 +175,7 @@ public:
         Folder f;
         fleet::Command c;
         c.id = "cmd-1";
+        c.account = "alex";
         c.serial = 5;
         c.action = fleet::CommandAction::Collect;
         c.allMachines = true;
@@ -302,7 +304,7 @@ public:
     void theOwnersSettings()
     {
         const auto parse = [](const std::string &collect, std::string *why) {
-            return AgentConfig::fromJson(R"({"scope":"user","policy_repo":"a/b","public_key":")" + Crypto::toBase64(std::string(32, 'k')) + R"(","products":[{"name":"p","repo":"o/r"}],"collect":)" + collect + "}", why);
+            return AgentConfig::fromJson(R"({"scope":"user","policy_repo":"a/b","root_certificate":")" UPDRAFT_TEST_ROOT R"(","products":[{"name":"p","repo":"o/r"}],"collect":)" + collect + "}", why);
         };
         std::string why;
         const auto good = parse(R"({"enabled":true,"max_kib":512,"entries":{"web":["/var/log/nginx/*.log"]}})", &why);
@@ -338,9 +340,12 @@ public:
         cfg.report.token = "agents";
         cfg.report.commands = true;
         cfg.collect = {true, {{"app", {f.root + "/*.log"}}}, 2048};
-        const std::string me = Crypto::toHex(Crypto::sha256(cfg.publicKey + '|' + cfg.machineId)).substr(0, 32);
+        const std::string me = agenttest::Fixture::machineHash(cfg);
         const auto ctl = [&](std::vector<std::string> a) {
             test::Process p;
+            base::Environment env = base::Environment::system();
+            f.fleet.tell(f.root, &env);
+            p.setProcessEnvironment(env);
             a.insert(a.begin(), "fleet");
             for (const char *x : {"--server", base.c_str(), "--token", "admin", "--key", keyFile.c_str()}) a.push_back(x);
             p.start(UPDRAFTCTL_EXE, a);

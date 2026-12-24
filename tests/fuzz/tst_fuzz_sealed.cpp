@@ -30,7 +30,7 @@ public:
     {
         ::updraft::test::Random rng(0x5EA1);
         fleet::Command c;
-        c.id = "c1"; c.serial = 5; c.action = fleet::CommandAction::RunScript;
+        c.id = "c1"; c.account = "alex"; c.serial = 5; c.action = fleet::CommandAction::RunScript;
         c.issued = base::Time::now();
         c.expires = c.issued + std::chrono::hours(1);
         c.script.interpreter = "sh";

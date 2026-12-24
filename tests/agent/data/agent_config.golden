@@ -2,7 +2,7 @@
 scope=system
 stateDir=/s
 policyRepo=acme/policy path=channels.json ref=main
-publicKey=KEY machineId=m1
+root=given machineId=m1
 hostGroups=[] platform=linux-x64
 source=github  auth=
 report= token= state=true telemetry=false identify=false commands=false label=
@@ -16,7 +16,7 @@ swap= restart=[] stop=[] pid=0
 scope=system
 stateDir=<default>
 policyRepo=acme/policy path=channels.json ref=main
-publicKey=KEY machineId=<default>
+root=given machineId=<default>
 hostGroups=[] platform=<default>
 source=github  auth=
 report= token= state=true telemetry=false identify=false commands=false label=
@@ -30,7 +30,7 @@ swap= restart=[] stop=[] pid=0
 scope=user
 stateDir=<default>
 policyRepo=acme/policy path=channels.json ref=main
-publicKey=KEY machineId=<default>
+root=given machineId=<default>
 hostGroups=[] platform=<default>
 source=github  auth=
 report= token= state=true telemetry=false identify=false commands=false label=
@@ -46,7 +46,7 @@ ERROR: scope must be 'system' or 'user'
 scope=system
 stateDir=/s
 policyRepo=acme/policy path=channels.json ref=main
-publicKey=KEY machineId=m1
+root=given machineId=m1
 hostGroups=[] platform=linux-x64
 source=github  auth=
 report= token= state=true telemetry=false identify=false commands=false label=
@@ -63,16 +63,16 @@ ERROR: policy_repo must be 'owner/repo'
 == empty
 ERROR: config is not valid JSON: illegal value
 == noKey
-ERROR: public_key (base64 Ed25519) is required: updates are never accepted unsigned
+ERROR: root_certificate must be the fleet's root certificate: it is not a certificate
 == keyNotString
-ERROR: public_key (base64 Ed25519) is required: updates are never accepted unsigned
+ERROR: root_certificate must be the fleet's root certificate: it is not a certificate
 == badRepo
 ERROR: policy_repo must be 'owner/repo'
 == emptyStateDir
 scope=system
 stateDir=
 policyRepo=acme/policy path=channels.json ref=main
-publicKey=KEY machineId=m1
+root=given machineId=m1
 hostGroups=[] platform=linux-x64
 source=github  auth=
 report= token= state=true telemetry=false identify=false commands=false label=
@@ -86,7 +86,7 @@ swap= restart=[] stop=[] pid=0
 scope=system
 stateDir=<default>
 policyRepo=acme/policy path=channels.json ref=main
-publicKey=KEY machineId=m1
+root=given machineId=m1
 hostGroups=[] platform=linux-x64
 source=github  auth=
 report= token= state=true telemetry=false identify=false commands=false label=
@@ -100,7 +100,7 @@ swap= restart=[] stop=[] pid=0
 scope=system
 stateDir=/s
 policyRepo=acme/policy path=channels.json ref=main
-publicKey=KEY machineId=m1
+root=given machineId=m1
 hostGroups=[] platform=linux-x64
 source=github  auth=
 report= token= state=true telemetry=false identify=false commands=false label=
@@ -114,7 +114,7 @@ swap= restart=[] stop=[] pid=0
 scope=system
 stateDir=/s
 policyRepo=acme/policy path=channels.json ref=main
-publicKey=KEY machineId=m1
+root=given machineId=m1
 hostGroups=[] platform=linux-x64
 source=github  auth=
 report= token= state=true telemetry=false identify=false commands=false label=
@@ -128,7 +128,7 @@ swap= restart=[] stop=[] pid=0
 scope=system
 stateDir=/s
 policyRepo=acme/policy path=channels.json ref=main
-publicKey=KEY machineId=m1
+root=given machineId=m1
 hostGroups=[] platform=linux-x64
 source=github  auth=
 report= token= state=true telemetry=false identify=false commands=false label=
@@ -142,7 +142,7 @@ swap= restart=[] stop=[] pid=0
 scope=system
 stateDir=/s
 policyRepo=acme/policy path=channels.json ref=main
-publicKey=KEY machineId=m1
+root=given machineId=m1
 hostGroups=[] platform=linux-x64
 source=github  auth=
 report= token= state=true telemetry=false identify=false commands=false label=
@@ -156,7 +156,7 @@ swap= restart=[] stop=[] pid=0
 scope=system
 stateDir=/s
 policyRepo=acme/policy path=channels.json ref=main
-publicKey=KEY machineId=m1
+root=given machineId=m1
 hostGroups=[] platform=linux-x64
 source=github  auth=
 report= token= state=true telemetry=false identify=false commands=false label=
@@ -170,7 +170,7 @@ swap= restart=[] stop=[] pid=0
 scope=system
 stateDir=/s
 policyRepo=acme/policy path=channels.json ref=main
-publicKey=KEY machineId=m1
+root=given machineId=m1
 hostGroups=[] platform=linux-x64
 source=github  auth=
 report= token= state=true telemetry=false identify=false commands=false label=
@@ -184,7 +184,7 @@ swap= restart=[] stop=[] pid=0
 scope=system
 stateDir=/s
 policyRepo=acme/policy path=channels.json ref=main
-publicKey=KEY machineId=m1
+root=given machineId=m1
 hostGroups=[] platform=linux-x64
 source=github  auth=
 report= token= state=true telemetry=false identify=false commands=false label=
@@ -198,7 +198,7 @@ swap= restart=[] stop=[] pid=0
 scope=system
 stateDir=/s
 policyRepo=acme/policy path=channels.json ref=main
-publicKey=KEY machineId=m1
+root=given machineId=m1
 hostGroups=[] platform=linux-x64
 source=github  auth=
 report= token= state=true telemetry=false identify=false commands=false label=
@@ -212,7 +212,7 @@ swap= restart=[] stop=[] pid=0
 scope=system
 stateDir=/s
 policyRepo=acme/policy path=channels.json ref=main
-publicKey=KEY machineId=m1
+root=given machineId=m1
 hostGroups=[a|b||] platform=linux-x64
 source=github  auth=
 report= token= state=true telemetry=false identify=false commands=false label=
@@ -226,7 +226,7 @@ swap= restart=[] stop=[] pid=0
 scope=system
 stateDir=/s
 policyRepo=acme/policy path=channels.json ref=main
-publicKey=KEY machineId=m1
+root=given machineId=m1
 hostGroups=[] platform=linux-x64
 source=github  auth=
 report= token= state=true telemetry=false identify=false commands=false label=
@@ -240,7 +240,7 @@ swap= restart=[] stop=[] pid=0
 scope=system
 stateDir=/s
 policyRepo=acme/policy path=channels.json ref=main
-publicKey=KEY machineId=m1
+root=given machineId=m1
 hostGroups=[] platform=linux-x64
 source=github  auth=
 report= token= state=true telemetry=false identify=false commands=false label=
@@ -256,7 +256,7 @@ ERROR: install_mode must be auto, ask or download-only
 scope=system
 stateDir=/s
 policyRepo=acme/policy path=channels.json ref=main
-publicKey=KEY machineId=m1
+root=given machineId=m1
 hostGroups=[] platform=linux-x64
 source=github  auth=
 report= token= state=true telemetry=false identify=false commands=false label=
@@ -270,7 +270,7 @@ swap= restart=[] stop=[] pid=0
 scope=system
 stateDir=/s
 policyRepo=acme/policy path=channels.json ref=main
-publicKey=KEY machineId=m1
+root=given machineId=m1
 hostGroups=[] platform=linux-x64
 source=github  auth=
 report= token= state=true telemetry=false identify=false commands=false label=
@@ -286,7 +286,7 @@ ERROR: maintenance_window needs start and end as HH:mm
 scope=system
 stateDir=/s
 policyRepo=acme/policy path=channels.json ref=main
-publicKey=KEY machineId=m1
+root=given machineId=m1
 hostGroups=[] platform=linux-x64
 source=github  auth=
 report= token= state=true telemetry=false identify=false commands=false label=
@@ -302,7 +302,7 @@ ERROR: install_schedule: a weekly schedule needs "at" as HH:mm
 scope=system
 stateDir=/s
 policyRepo=acme/policy path=channels.json ref=main
-publicKey=KEY machineId=m1
+root=given machineId=m1
 hostGroups=[] platform=linux-x64
 source=github  auth=
 report= token= state=true telemetry=false identify=false commands=false label=
@@ -316,7 +316,7 @@ swap= restart=[] stop=[] pid=0
 scope=system
 stateDir=/s
 policyRepo=acme/policy path=channels.json ref=main
-publicKey=KEY machineId=m1
+root=given machineId=m1
 hostGroups=[] platform=linux-x64
 source=github  auth=
 report= token= state=true telemetry=false identify=false commands=false label=
@@ -332,7 +332,7 @@ ERROR: unsupported proxy scheme 'ftp' (use http, https or socks5)
 scope=system
 stateDir=/s
 policyRepo=acme/policy path=channels.json ref=main
-publicKey=KEY machineId=m1
+root=given machineId=m1
 hostGroups=[] platform=linux-x64
 source=github  auth=
 report= token= state=true telemetry=false identify=false commands=false label=
@@ -346,7 +346,7 @@ swap= restart=[] stop=[] pid=0
 scope=system
 stateDir=/s
 policyRepo=acme/policy path=channels.json ref=main
-publicKey=KEY machineId=m1
+root=given machineId=m1
 hostGroups=[] platform=linux-x64
 source=github  auth=
 report= token= state=true telemetry=false identify=false commands=false label=
@@ -364,7 +364,7 @@ ERROR: github_api must be an https URL
 scope=system
 stateDir=/s
 policyRepo=acme/policy path=channels.json ref=main
-publicKey=KEY machineId=m1
+root=given machineId=m1
 hostGroups=[] platform=linux-x64
 source=github  auth=
 report= token= state=true telemetry=false identify=false commands=false label=
@@ -378,7 +378,7 @@ swap=/x/updraft-swap restart=[launchctl|kickstart] stop=[a|] pid=0
 scope=system
 stateDir=/s
 policyRepo=acme/policy path=channels.json ref=main
-publicKey=KEY machineId=m1
+root=given machineId=m1
 hostGroups=[] platform=linux-x64
 source=https https://updates.example.com/base/ auth=Bearer x
 report= token= state=true telemetry=false identify=false commands=false label=
@@ -392,7 +392,7 @@ swap= restart=[] stop=[] pid=0
 scope=system
 stateDir=/s
 policyRepo=acme/policy path=channels.json ref=main
-publicKey=KEY machineId=m1
+root=given machineId=m1
 hostGroups=[] platform=linux-x64
 source=https file:///srv/mirror auth=
 report= token= state=true telemetry=false identify=false commands=false label=
@@ -406,7 +406,7 @@ swap= restart=[] stop=[] pid=0
 scope=system
 stateDir=/s
 policyRepo=acme/policy path=channels.json ref=main
-publicKey=KEY machineId=m1
+root=given machineId=m1
 hostGroups=[] platform=linux-x64
 source=https http://localhost:8080/x auth=
 report= token= state=true telemetry=false identify=false commands=false label=
@@ -436,7 +436,7 @@ ERROR: source.kind must be 'github' or 'https'
 scope=system
 stateDir=/s
 policyRepo=acme/policy path=channels.json ref=main
-publicKey=KEY machineId=m1
+root=given machineId=m1
 hostGroups=[] platform=linux-x64
 source=github  auth=
 report= token= state=true telemetry=false identify=false commands=false label=
@@ -450,7 +450,7 @@ swap= restart=[] stop=[] pid=0
 scope=system
 stateDir=/s
 policyRepo=acme/policy path=channels.json ref=main
-publicKey=KEY machineId=m1
+root=given machineId=m1
 hostGroups=[] platform=linux-x64
 source=github  auth=
 report= token= state=true telemetry=false identify=false commands=false label=
@@ -464,7 +464,7 @@ swap= restart=[] stop=[] pid=0
 scope=system
 stateDir=<default>
 policyRepo=/ path=channels.json ref=main
-publicKey=KEY machineId=<default>
+root=given machineId=<default>
 hostGroups=[] platform=<default>
 source=https https://u.example.com auth=
 report= token= state=true telemetry=false identify=false commands=false label=
@@ -479,7 +479,7 @@ product app repo=/ channel=stable dir= tag=v health=[] healthMs=60000 mode= sche
 scope=system
 stateDir=/s
 policyRepo=acme/policy path=channels.json ref=main
-publicKey=KEY machineId=m1
+root=given machineId=m1
 hostGroups=[] platform=linux-x64
 source=github  auth=
 report=https://fleet.example.com/r token=tok state=false telemetry=true identify=true commands=true label=Desk 1
@@ -493,7 +493,7 @@ swap= restart=[] stop=[] pid=0
 scope=system
 stateDir=/s
 policyRepo=acme/policy path=channels.json ref=main
-publicKey=KEY machineId=m1
+root=given machineId=m1
 hostGroups=[] platform=linux-x64
 source=github  auth=
 report=http://127.0.0.1:9000/r token= state=true telemetry=false identify=false commands=false label=
@@ -513,7 +513,7 @@ ERROR: report.url must be an https URL
 scope=system
 stateDir=/s
 policyRepo=acme/policy path=channels.json ref=main
-publicKey=KEY machineId=m1
+root=given machineId=m1
 hostGroups=[] platform=linux-x64
 source=github  auth=
 report=https://fleet.example.com/r?x=1 token= state=true telemetry=false identify=false commands=false label=
@@ -529,7 +529,7 @@ ERROR: report.label must be one line of at most 60 characters
 scope=system
 stateDir=/s
 policyRepo=acme/policy path=channels.json ref=main
-publicKey=KEY machineId=m1
+root=given machineId=m1
 hostGroups=[] platform=linux-x64
 source=github  auth=
 report=https://f.example.com token= state=true telemetry=false identify=false commands=false label=012345678901234567890123456789012345678901234567890123456789
@@ -543,7 +543,7 @@ swap= restart=[] stop=[] pid=0
 scope=system
 stateDir=/s
 policyRepo=acme/policy path=channels.json ref=main
-publicKey=KEY machineId=m1
+root=given machineId=m1
 hostGroups=[] platform=linux-x64
 source=github  auth=
 report=https://f.example.com token= state=true telemetry=false identify=false commands=false label=0123456789012345678901234567890123456789012345678901234567😀
@@ -561,7 +561,7 @@ ERROR: report.token must be a single line
 scope=system
 stateDir=/s
 policyRepo=acme/policy path=channels.json ref=main
-publicKey=KEY machineId=m1
+root=given machineId=m1
 hostGroups=[] platform=linux-x64
 source=github  auth=
 report=https://f.example.com token= state=true telemetry=false identify=false commands=false label=
@@ -575,7 +575,7 @@ swap= restart=[] stop=[] pid=0
 scope=system
 stateDir=/s
 policyRepo=acme/policy path=channels.json ref=main
-publicKey=KEY machineId=m1
+root=given machineId=m1
 hostGroups=[] platform=linux-x64
 source=github  auth=
 report= token= state=true telemetry=false identify=false commands=false label=
@@ -597,7 +597,7 @@ ERROR: external_installers.licenses must be licence names
 scope=system
 stateDir=/s
 policyRepo=acme/policy path=channels.json ref=main
-publicKey=KEY machineId=m1
+root=given machineId=m1
 hostGroups=[] platform=linux-x64
 source=github  auth=
 report= token= state=true telemetry=false identify=false commands=false label=
@@ -613,7 +613,7 @@ ERROR: external_installers.products must be product names
 scope=system
 stateDir=/s
 policyRepo=acme/policy path=channels.json ref=main
-publicKey=KEY machineId=m1
+root=given machineId=m1
 hostGroups=[] platform=linux-x64
 source=github  auth=
 report= token= state=true telemetry=false identify=false commands=false label=
@@ -628,7 +628,7 @@ product app repo=acme/app channel=beta dir=/opt/app tag= health=[/bin/true|x] he
 scope=system
 stateDir=/s
 policyRepo=acme/policy path=channels.json ref=main
-publicKey=KEY machineId=m1
+root=given machineId=m1
 hostGroups=[] platform=linux-x64
 source=github  auth=
 report= token= state=true telemetry=false identify=false commands=false label=
@@ -643,7 +643,7 @@ product app repo=acme/app channel=stable dir= tag=v health=[] healthMs=60000 mod
 scope=system
 stateDir=/s
 policyRepo=acme/policy path=channels.json ref=main
-publicKey=KEY machineId=m1
+root=given machineId=m1
 hostGroups=[] platform=linux-x64
 source=github  auth=
 report= token= state=true telemetry=false identify=false commands=false label=
@@ -670,7 +670,7 @@ ERROR: product name 'a/b' cannot be used in an update server path
 scope=system
 stateDir=/s
 policyRepo=acme/policy path=channels.json ref=main
-publicKey=KEY machineId=m1
+root=given machineId=m1
 hostGroups=[] platform=linux-x64
 source=github  auth=
 report= token= state=true telemetry=false identify=false commands=false label=
@@ -685,7 +685,7 @@ product app repo=acme/app channel=stable dir= tag=v health=[] healthMs=60000 mod
 scope=system
 stateDir=/s
 policyRepo=acme/policy path=channels.json ref=main
-publicKey=KEY machineId=m1
+root=given machineId=m1
 hostGroups=[] platform=linux-x64
 source=github  auth=
 report= token= state=true telemetry=false identify=false commands=false label=
@@ -701,7 +701,7 @@ swap= restart=[] stop=[] pid=0
 scope=system
 stateDir=/s
 policyRepo=acme/policy path=channels.json ref=main
-publicKey=KEY machineId=m1
+root=given machineId=m1
 hostGroups=[] platform=linux-x64
 source=github  auth=
 report= token= state=true telemetry=false identify=false commands=false label=
@@ -717,7 +717,7 @@ ERROR: report.label must be one line of at most 60 characters
 scope=system
 stateDir=/s
 policyRepo=acme/policy path=channels.json ref=main
-publicKey=KEY machineId=m1
+root=given machineId=m1
 hostGroups=[] platform=linux-x64
 source=https https://u.example.com/a%20b auth=
 report= token= state=true telemetry=false identify=false commands=false label=
@@ -731,7 +731,7 @@ swap= restart=[] stop=[] pid=0
 scope=system
 stateDir=/s
 policyRepo=acme/policy path=channels.json ref=main
-publicKey=KEY machineId=m1
+root=given machineId=m1
 hostGroups=[] platform=linux-x64
 source=https https://u.example.com:443/a auth=
 report= token= state=true telemetry=false identify=false commands=false label=
@@ -745,7 +745,7 @@ swap= restart=[] stop=[] pid=0
 scope=system
 stateDir=/s
 policyRepo=acme/policy path=channels.json ref=main
-publicKey=KEY machineId=m1
+root=given machineId=m1
 hostGroups=[] platform=linux-x64
 source=github  auth=
 report= token= state=true telemetry=false identify=false commands=false label=
@@ -759,7 +759,7 @@ swap= restart=[] stop=[] pid=0
 scope=system
 stateDir=/s
 policyRepo=acme/policy path=channels.json ref=main
-publicKey=KEY machineId=m1
+root=given machineId=m1
 hostGroups=[] platform=linux-x64
 source=github  auth=
 report= token= state=true telemetry=false identify=false commands=false label=
@@ -773,7 +773,7 @@ swap= restart=[] stop=[] pid=0
 scope=system
 stateDir=/s
 policyRepo=acme/policy path=p/c.json ref=release
-publicKey=KEY machineId=m1
+root=given machineId=m1
 hostGroups=[] platform=linux-x64
 source=github  auth=
 report= token= state=true telemetry=false identify=false commands=false label=

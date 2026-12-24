@@ -51,6 +51,7 @@
 #include "updraft/uds/Program.h"
 #include "../support/TestUtil.h"
 
+#include "Operators.h"
 #include "Test.h"
 
 using namespace updraft;
@@ -316,14 +317,15 @@ public:
     void fleetCommandsAndRulesParseOrRejectCleanly()
     {
         ::updraft::test::Random rng(0xF1EE7);
-        const auto kp = ::updraft::base::Crypto::generateKeyPair();
+        const auto somebody = ::updraft::test::Operator::everything();
         fleet::Command c;
+        c.account = somebody.id();
         c.id = "c1"; c.serial = 3; c.action = fleet::CommandAction::Install; c.product = "acme"; c.version = "1.2.3";
         c.issued = base::Time::now() - std::chrono::seconds(10); c.expires = c.issued + std::chrono::hours(1); c.allMachines = true;
-        const std::string envelope = std::string(fleet::CommandSigner::sign(c, std::string_view(kp.secretKey)));
-        const std::string pub = ::updraft::base::Crypto::toBase64(kp.publicKey);
-        const fleet::CommandContext ctx{"abcdef0123456789", {}, base::Time::now(), 0};
-        const auto verify = [&](const std::string &env) { return fleet::CommandVerifier::verify(std::string_view(env), std::string_view(pub), ctx); };
+        const std::string envelope = ::updraft::test::Operators::sign(c, somebody);
+        const Trust trust = ::updraft::test::Operators::trust({&somebody});
+        const fleet::CommandContext ctx{"abcdef0123456789", {}, base::Time::now(), {}, {}};
+        const auto verify = [&](const std::string &env) { return fleet::CommandVerifier::verify(std::string_view(env), trust, ctx); };
         const std::string encoded = std::string(fleet::CommandCodec::encode(c));
         REQUIRE(verify(envelope).command);   // the seed is valid
         const std::string rule = R"({"id":"r","title":"t","fact":"agent.version","op":"version_ge","value":"1.0.0","host_group":"lab","fix":{"interpreter":"sh","script":"echo hi"}})";
@@ -421,6 +423,7 @@ public:
     {
         ::updraft::test::Random rng(0x5C21);
         fleet::Command c;
+        c.account = "alex";
         c.id = "c2"; c.serial = 4; c.action = fleet::CommandAction::RunScript; c.allMachines = true;
         c.issued = base::Time::now() - std::chrono::seconds(10); c.expires = c.issued + std::chrono::hours(1);
         c.script.interpreter = "bash";
@@ -440,6 +443,7 @@ public:
     {
         ::updraft::test::Random rng(0xF37C);
         fleet::Command c;
+        c.account = "alex";
         c.id = "c3"; c.serial = 5; c.action = fleet::CommandAction::Fetch; c.hostGroups = {"lab"};
         c.issued = base::Time::now() - std::chrono::seconds(10); c.expires = c.issued + std::chrono::hours(1);
         c.fetch = {"debian-12.7.0-amd64-netinst.iso", "https://cdimage.example.org/debian-cd/12.7.0/amd64/iso-cd/debian-12.7.0-amd64-netinst.iso",
@@ -525,6 +529,7 @@ public:
     {
         ::updraft::test::Random rng(0x3A4E);
         fleet::Command c;
+        c.account = "alex";
         c.id = "w9"; c.serial = 5; c.action = fleet::CommandAction::Wake; c.machines = {"0123456789abcdef"};
         c.issued = base::Time::now() - std::chrono::seconds(10); c.expires = c.issued + std::chrono::hours(1);
         c.wake.macs = {"a4:83:e7:01:02:03", "00:1b:63:aa:bb:cc"};
@@ -549,6 +554,7 @@ public:
     {
         ::updraft::test::Random rng(0xC011);
         fleet::Command c;
+        c.account = "alex";
         c.id = "c9"; c.serial = 5; c.action = fleet::CommandAction::Collect; c.allMachines = true;
         c.issued = base::Time::now() - std::chrono::seconds(10); c.expires = c.issued + std::chrono::hours(1);
         c.collect = {{"web", "system-log"}, std::string(32, 'k'), {"lab01", "lab02"}};
@@ -623,6 +629,7 @@ public:
     {
         ::updraft::test::Random rng(0x7E55);
         fleet::Command c;
+        c.account = "alex";
         c.id = "c6"; c.serial = 8; c.action = fleet::CommandAction::Vm; c.allMachines = true;
         c.issued = base::Time::now() - std::chrono::seconds(10); c.expires = c.issued + std::chrono::hours(1);
         fleet::VmEntry e;
@@ -693,6 +700,7 @@ public:
     {
         ::updraft::test::Random rng(0x10B5);
         fleet::Command c;
+        c.account = "alex";
         c.id = "c9"; c.serial = 11; c.action = fleet::CommandAction::Job; c.allMachines = true;
         c.issued = base::Time::now() - std::chrono::seconds(10); c.expires = c.issued + std::chrono::hours(1);
         c.job = {fleet::JobControl::Op::Pause, "cmd-0123456789abcdef"};
@@ -716,6 +724,7 @@ public:
     {
         ::updraft::test::Random rng(0x9AC6);
         fleet::Command c;
+        c.account = "alex";
         c.id = "c5"; c.serial = 7; c.action = fleet::CommandAction::Packages; c.allMachines = true;
         c.issued = base::Time::now() - std::chrono::seconds(10); c.expires = c.issued + std::chrono::hours(1);
         c.packages = {fleet::Packages::Op::Install, {{"open-vm-tools", "2:12.5.0-1~deb13u1"}, {"htop", ""}, {"Git.Git", "2.47.0"}}};
@@ -743,6 +752,7 @@ public:
     {
         ::updraft::test::Random rng(0xB007);
         fleet::Command c;
+        c.account = "alex";
         c.id = "c4"; c.serial = 6; c.action = fleet::CommandAction::Netboot; c.allMachines = true;
         c.issued = base::Time::now() - std::chrono::seconds(10); c.expires = c.issued + std::chrono::hours(1);
         fleet::BootProfile b;

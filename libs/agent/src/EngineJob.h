@@ -25,6 +25,7 @@ struct AgentEngine::Job {
     std::string pkgPath;
     int downloadId = 0;
     bool trustAsked = false;      // its manifest's signature failed once, and a newer trust file was looked for
+    bool unvouched = false;    // nobody in the trust file signed its release
     bool nearby = false;          // set while a machine nearby is asked for the package
     std::string deltaPath;        // set while a delta (not the full package) is being downloaded
     std::string phase = "resolve";

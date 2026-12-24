@@ -108,7 +108,7 @@ private:
         const auto action = fleet::CommandCodec::actionFromName(o["action"].asString());
         if (!action || !CommandChange::allowed(*action)) return fail("change: a staged command must be run-script or packages");
         Json wire;
-        wire.set("v", 1).set("id", "plan").set("serial", 1).set("issued", "2026-01-01T00:00:00Z").set("expires", "2026-01-02T00:00:00Z")
+        wire.set("v", 1).set("id", "plan").set("account", "plan").set("serial", 1).set("issued", "2026-01-01T00:00:00Z").set("expires", "2026-01-02T00:00:00Z")
             .set("all", true).set("action", o["action"]);
         for (const char *key : {"script", "packages"})
             if (o.contains(key)) wire.set(key, o[key]);

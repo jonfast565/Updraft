@@ -3,7 +3,6 @@
 #include "updraft/github/GitHubClient.h"
 #include "updraft/io_curl/CurlHttpClient.h"
 #include "updraft/model/Manifest.h"
-#include "updraft/model/SignedDocument.h"
 #include "updraft/state/StateDb.h"
 #include "updraft/transfer/DownloadManager.h"
 #include "../support/TestDownloads.h"
@@ -11,6 +10,7 @@
 #include "../support/TestLoop.h"
 #include "../support/TestUtil.h"
 
+#include "SignedWith.h"
 #include "Test.h"
 #include "ContainerOps.h"
 #include "Files.h"
@@ -47,7 +47,7 @@ public:
 })"), {platform, assetName}), std::to_string(pkg.size())), ::updraft::base::Crypto::sha256Hex(pkg));
         gh.addAsset("acme", "app", "v1.4.2", assetName, pkg);
         gh.addAsset("acme", "app", "v1.4.2", "manifest.json", manifest);
-        gh.addAsset("acme", "app", "v1.4.2", "manifest.json.sig", std::string(SignedDocument::sign(std::string_view(manifest), std::string_view(keys.secretKey))));
+        gh.addAsset("acme", "app", "v1.4.2", "manifest.json.sig", Signatures::file(DocumentKind::Release, manifest, keys.secretKey));
 
         // --- agent side ---
         GitHubConfig cfg;
@@ -68,9 +68,9 @@ public:
         REQUIRE((mBytes && mBytes->ok() && sBytes && sBytes->ok()));
 
         // Wrong key must be rejected before parsing.
-        const auto otherKey = ::updraft::test::TextOps::toBase64(::updraft::base::Crypto::generateKeyPair().publicKey);
-        REQUIRE(!std::string(SignedDocument::verify(std::string_view(**mBytes), std::string_view(**sBytes), std::string_view(otherKey))).empty());
-        UPDRAFT_COMPARE(std::string(SignedDocument::verify(std::string_view(**mBytes), std::string_view(**sBytes), std::string_view(::updraft::test::TextOps::toBase64(keys.publicKey)))), std::string());
+        REQUIRE(!SignedWith::key(::updraft::base::Crypto::generateKeyPair().publicKey, DocumentKind::Release, **mBytes, **sBytes));
+        REQUIRE(!SignedWith::key(keys.publicKey, DocumentKind::Policy, **mBytes, **sBytes));   // nor as another kind of document
+        REQUIRE(SignedWith::key(keys.publicKey, DocumentKind::Release, **mBytes, **sBytes));
 
         std::string err;
         const auto m = Manifest::fromJson(std::string_view(**mBytes), &err);

@@ -1,5 +1,6 @@
 // The agent's half of screen sharing: the owner's settings, the tray app's part, who may be that tray app, and what
 // the history says. No screen is involved.
+#include "RootText.h"
 #include "updraft/agent/AgentConfig.h"
 #include "updraft/agent/CommandExecutor.h"
 #include "updraft/agent/DeskBroker.h"
@@ -123,7 +124,7 @@ public:
         UPDRAFT_COMPARE(r.broker->start(r.session()), std::string());
         UPDRAFT_COMPARE(r.broker->start(r.session()), std::string("busy"));
         // every refusal is in the history and waits for the tray app's notification
-        REQUIRE(r.all().find("\"Jon\" (name not verified) asked to see and control this screen: refused (locked)") != std::string::npos);
+        REQUIRE(r.all().find("an unknown signer asked to see and control this screen: refused (locked)") != std::string::npos);
         REQUIRE(r.hello()["notices"].size() > 0);
         UPDRAFT_COMPARE(r.hello()["notices"].size(), std::size_t(0));
     }
@@ -235,7 +236,7 @@ public:
     void configAndExecutor()
     {
         const auto parse = [](const std::string &desktop, std::string *err) {
-            return AgentConfig::fromJson(R"({"policy_repo":"a/b","public_key":"K","machine_id":"m","platform":"macos-arm64","state_dir":"/s","ipc_name":"i")" + desktop + "}", err);
+            return AgentConfig::fromJson(R"({"policy_repo":"a/b","root_certificate":")" UPDRAFT_TEST_ROOT R"(","machine_id":"m","platform":"macos-arm64","state_dir":"/s","ipc_name":"i")" + desktop + "}", err);
         };
         std::string err;
         const auto off = parse("", &err);

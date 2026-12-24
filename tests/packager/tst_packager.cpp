@@ -13,7 +13,7 @@
 #include "updraft/base/Process.h"
 #include "updraft/base/Text.h"
 #include "updraft/github/StaticLayout.h"
-#include "updraft/model/SignedDocument.h"
+#include "SignedWith.h"
 #include "updraft/packager/FileName.h"
 #include "updraft/packager/Packager.h"
 #include "updraft/packager/Recognizer.h"
@@ -283,7 +283,7 @@ public:
         made = Packager().release(msi, m, updates, key);
         REQUIRE_MESSAGE(made.ok(), made.error);
         const std::string json = readAll(made.folder + "/manifest.json");
-        REQUIRE(SignedDocument::verify(json, readAll(made.folder + "/manifest.json.sig"), base::Crypto::toBase64(b.keys.publicKey)).empty());
+        REQUIRE(test::SignedWith::key(b.keys.publicKey, DocumentKind::Release, json, readAll(made.folder + "/manifest.json.sig")));
         const auto both = Manifest::fromJson(json, &b.why);
         REQUIRE_MESSAGE(both, b.why);
         UPDRAFT_COMPARE(both->notesMarkdown, std::string("First."));

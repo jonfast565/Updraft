@@ -1,5 +1,6 @@
 // Virtual machines: the signed vm payload, the owner's gate, the record of the agent's own VMs, and the exact
 // arguments Fusion's and UTM's tools get. Nothing here runs a hypervisor: a fake host records what it is asked.
+#include "RootText.h"
 #include "updraft/agent/CommandExecutor.h"
 #include "updraft/agent/VmHost.h"
 #include "updraft/agent/VmRunner.h"
@@ -240,6 +241,7 @@ public:
         }
         fleet::Command c;
         c.id = "cmd-vm";
+        c.account = "alex";
         c.serial = 4;
         c.action = fleet::CommandAction::Vm;
         c.allMachines = true;
@@ -744,7 +746,7 @@ public:
         UPDRAFT_COMPARE(ex.run(c).code, std::string("started"));
         UPDRAFT_TRY(rig.results.contains("c-x"), 20000);
         std::string err;
-        const auto cfg = AgentConfig::fromJson(R"({"policy_repo":"a/b","public_key":"K","machine_id":"m","platform":"macos-arm64","state_dir":"/s","ipc_name":"i",)"
+        const auto cfg = AgentConfig::fromJson(R"({"policy_repo":"a/b","root_certificate":")" UPDRAFT_TEST_ROOT R"(","machine_id":"m","platform":"macos-arm64","state_dir":"/s","ipc_name":"i",)"
                                                R"("vms":{"enabled":true,"hypervisors":["fusion","utm"],"templates":{"debian-base":"/v/b.vmx"},)"
                                                R"("networks":{"lab":{"fusion":"vmnet1","utm":"bridged:en0"}},"max_vms":4,"max_snapshots":5}})", &err);
         REQUIRE_MESSAGE(cfg, err);
@@ -776,7 +778,7 @@ public:
             {R"({"templates":{"Bad Name":"/v.vmx"}})", "vms.templates"},
         };
         for (const auto &[vms, expect] : bad) {
-            REQUIRE_MESSAGE(!AgentConfig::fromJson(R"({"policy_repo":"a/b","public_key":"K","machine_id":"m","platform":"macos-arm64","state_dir":"/s","ipc_name":"i","vms":)" + vms + "}", &err), vms);
+            REQUIRE_MESSAGE(!AgentConfig::fromJson(R"({"policy_repo":"a/b","root_certificate":")" UPDRAFT_TEST_ROOT R"(","machine_id":"m","platform":"macos-arm64","state_dir":"/s","ipc_name":"i","vms":)" + vms + "}", &err), vms);
             REQUIRE_MESSAGE(err.find(expect) != std::string::npos, err);
         }
     }

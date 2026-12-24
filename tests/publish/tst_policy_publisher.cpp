@@ -3,6 +3,7 @@
 #include "FakeGitHub.h"
 #include "Files.h"
 #include "Test.h"
+#include "TestFleet.h"
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Text.h"
@@ -22,11 +23,18 @@ struct Bench {
     test::TempDir dir;
     test::FakeGitHub gh;
     Crypto::KeyPair keys = Crypto::generateKeyPair();
-    std::string pub = Crypto::toBase64(keys.publicKey);
+    Trust pub;   // whose signatures the machines accept
     Destination folder, github;
 
+    static Trust with(const Crypto::KeyPair &k)
+    {
+        test::TestFleet f;
+        f.enter("pat", Account::Kind::Person, {Right::kPolicy}, "Pat", k);
+        return f.trust();
+    }
     Bench()
     {
+        pub = with(keys);
         REQUIRE(gh.start());
         gh.requiredToken = "t0ken";
         folder.kind = Destination::Kind::Folder;
@@ -71,8 +79,8 @@ public:
             REQUIRE(Text::contains(p.publish(one, b.pub).why, "newer than yours"));
             UPDRAFT_COMPARE(p.current()->json, rival.json);
             const auto stranger = Crypto::generateKeyPair();
-            REQUIRE(Text::contains(p.publish(three, Crypto::toBase64(stranger.publicKey)).why, "not signed with your key"));
-            REQUIRE(Text::contains(p.publish({three.json + " ", three.signature}, b.pub).why, "not signed with your key"));
+            REQUIRE(Text::contains(p.publish(three, Bench::with(stranger)).why, "Machines would refuse this policy"));
+            REQUIRE(Text::contains(p.publish({three.json + " ", three.signature}, b.pub).why, "Machines would refuse this policy"));
         }
     }
 
