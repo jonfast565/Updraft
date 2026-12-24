@@ -16,6 +16,7 @@ public:
     lite::Paths paths() const override { return lite::Paths(lite::Paths::Style::Classic); }
     std::string platform() const override { return "macos9-ppc"; }
     lite::Computer *computer() override { return &m_computer; }
+    std::string program() const override { return s_program; }
     std::string machineName() const override;
     base::TimePoint now() const override;
     std::int64_t uptimeSeconds() const override;
@@ -43,6 +44,7 @@ public:
     void working(const std::string &what) override { if (onWorking) onWorking(what); }
     std::function<void(const std::string &)> onWorking;   // the window shows it; "" = still the same
 
+    static std::string programPath();     // where the application was when it opened
     static std::string programFolder();   // where the application is
     static void useLocalTime();           // makes localtime() this Mac's; call it once, first
 
@@ -51,6 +53,7 @@ private:
     static std::uint64_t microseconds();
     static void gather(lite::RandomPool &random);
 
+    static inline std::string s_program = programPath();
     lite::Tls m_tls{*this, programFolder()};
     Mac9Computer m_computer;
 };

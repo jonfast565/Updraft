@@ -16,6 +16,8 @@ public:
     lite::Paths paths() const override { return lite::Paths(lite::Paths::Style::Windows); }
     std::string platform() const override { return UPDRAFT_PLATFORM; }
     lite::Computer *computer() override { return &m_computer; }
+    std::string program() const override { return programFolder() + "\\" UPDRAFT_CLIENT; }
+    bool replacesRunning() const override;
     std::string machineName() const override;
     std::int64_t uptimeSeconds() const override;
     bool makeFolder(const std::string &path) override;

@@ -58,6 +58,9 @@ public:
     bool offerAgain(const std::string &product, std::string *why);
     bool later(const std::string &product, const std::string &when, std::string *why);   // "window", or a time like 2026-12-20 02:00
     bool setChannel(const std::string &product, const std::string &channel, std::string *why);   // needs a check
+    void takesOver() { m_takesOver = true; }      // before open(): this client runs beside the one it is to replace
+    bool takeOver(const std::string &product, std::string *why);
+    static const base::Version &version();        // of this client
     bool rollBack(const std::string &product, std::string *why, bool byItself = false);   // to the version before, and skips the one it leaves
     bool reinstall(const std::string &product, std::string *why);
     static std::optional<base::TimePoint> laterTime(const std::string &text, base::TimePoint now, std::string *why);
@@ -110,6 +113,11 @@ private:
     bool unhealthy(const Product &product, const Offer &offer, const std::string &ill, std::string *why);
     bool goBack(const Product &product, const Offer &older, bool chosen, std::string *why);   // chosen: by a person
     bool setUp(const Product &product, const Offer &offer, const std::string &file, std::string *why);   // an Updraft package
+    std::string own(const std::string &folder) const;   // this client's program there
+    std::string proof(const std::string &program, const base::Version &version) const;   // "" when it runs and is that version
+    bool handOver(const Product &product, const Offer &offer, const std::string &file, std::string *why);   // the new client replaces this one, once this one has ended
+    bool finished(const Product &product, const Offer &offer, bool restart, const std::string &failed, std::string *why);
+    void settleSelf(const Product &product);
     void settle();                                                                // an install that was cut off
     std::string uninstallRefusal(const Product &product, const Offer &current, const Offer &older) const;
     std::string uninstall(const Offer &current) const;
@@ -129,6 +137,7 @@ private:
     TrustedKeys m_keys;
     std::optional<Policy> m_policy;               // as last checked
     std::map<std::string, Offer> m_offers;
+    bool m_takesOver = false, m_handedOver = false;
 };
 
 } // namespace updraft::lite

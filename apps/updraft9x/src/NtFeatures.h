@@ -29,6 +29,10 @@
 #define UPDRAFT_NT_BALLOONS UPDRAFT_NT
 #endif
 
+// How the client finds the window, to close it before it is replaced.
+#define UPDRAFT_WINDOW_CLASS "UpdraftWindow"
+#define UPDRAFT_WINDOW_EXIT 120   // IDM_EXIT
+
 #if UPDRAFT_NT
 #define UPDRAFT_CLIENT "updraftnt.exe"
 #define UPDRAFT_SYSTEMS "Windows NT 4 to 7"

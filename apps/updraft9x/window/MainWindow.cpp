@@ -14,7 +14,8 @@ using lite::View;
 
 namespace {
 
-constexpr const char *kClass = "UpdraftWindow";
+constexpr const char *kClass = UPDRAFT_WINDOW_CLASS;
+static_assert(IDM_EXIT == UPDRAFT_WINDOW_EXIT);
 constexpr UINT kTimer = 1, kTimerStep = 150, kHourly = 2, kHour = 60 * 60 * 1000, kTrayMessage = WM_APP + 1;
 constexpr struct { int id; Contents::Action action; } kActions[] = {
     {IDM_CHECK, Contents::Action::Check}, {IDM_UPDATE, Contents::Action::UpdateAll}, {IDM_INSTALL, Contents::Action::Install},

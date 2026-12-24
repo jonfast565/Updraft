@@ -30,6 +30,7 @@ public:
         std::string previous;   // the version before
         std::string work;       // a private folder, as the system writes it
         int seconds = 3600;     // the most a program it starts may take
+        std::string into = {};           // goes before the script's own InstallDir
         std::string applications = {};   // the owner's folder for applications, "" = the system's
     };
     Script(Ground &ground, Journal &journal, const PackageFile &package, Run run);
@@ -104,6 +105,7 @@ private:
     Journal &m_journal;
     const PackageFile &m_package;
     const uds::Program &m_program;
+    std::string m_into;
     std::string m_work;
     int m_seconds;
     std::map<std::string, std::string> m_vars;

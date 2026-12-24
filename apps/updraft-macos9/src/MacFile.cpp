@@ -110,6 +110,16 @@ bool MacFile::rename(const std::string &from, const std::string &to)   // within
     return spec(from, &s) == noErr && FSpRename(&s, name) == noErr && FlushVol(nullptr, s.vRefNum) == noErr;
 }
 
+bool MacFile::carry(const std::string &from, const std::string &to)
+{
+    const std::string there = from.substr(0, from.rfind(':') + 1) + to.substr(to.rfind(':') + 1);   // still in its folder, with its new name
+    FSSpec file, folder;
+    if (!rename(from, there)) return false;
+    if (spec(there, &file) == noErr && spec(to.substr(0, to.rfind(':')), &folder) == noErr && FSpCatMove(&file, &folder) == noErr) return FlushVol(nullptr, file.vRefNum) == noErr;
+    rename(there, from);
+    return false;
+}
+
 std::string MacFile::pathOf(FSSpec s)
 {
     std::string path = text(s.name);

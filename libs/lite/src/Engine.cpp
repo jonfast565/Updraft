@@ -19,7 +19,10 @@ using base::Version;
 
 namespace {
 
-const Version kVersion(0, 1, 0);   // what a manifest's min_agent is compared with
+#ifndef UPDRAFT_LITE_VERSION
+#define UPDRAFT_LITE_VERSION "0.1.0"
+#endif
+const Version kVersion = *Version::parse(UPDRAFT_LITE_VERSION);   // what a manifest's min_agent is compared with
 
 class Words {
 public:
@@ -103,12 +106,29 @@ bool Engine::open(std::string *why)
     return nameMachine(why);
 }
 
+const Version &Engine::version() { return kVersion; }
+
+// What is installed of this client is what runs, whatever was meant to be there by now.
+void Engine::settleSelf(const Product &product)
+{
+    ProductState &p = m_state.products[product.name];
+    std::string why;
+    const bool missed = p.last.result == Attempt::Result::Started || (p.last.result == Attempt::Result::Installed && p.last.version != kVersion);
+    if (p.installed == kVersion && !missed) return;
+    p.installed = kVersion;
+    if (missed && p.last.version != kVersion) remember(product, Attempt::Result::Failed, p.last.version, "The new version did not take its place", &why);
+    else remember(product, Attempt::Result::Installed, kVersion, {}, &why);
+}
+
 // The computer stopped while a package was being installed: it is as it was before, and a person decides what is next.
 void Engine::settle()
 {
     std::string trouble, why;
-    if (!Setup(m_host, m_folder).recover(&trouble)) return;
+    const bool cutOff = Setup(m_host, m_folder).recover(&trouble);
+    for (const Product &p : m_config.products)
+        if (p.self && !m_takesOver && !cutOff) settleSelf(p);
     for (const Product &p : m_config.products) {
+        if (!cutOff) return;
         const Attempt last = m_state.products[p.name].last;
         if (last.result == Attempt::Result::Started) remember(p, Attempt::Result::Failed, last.version, trouble.empty() ? "Interrupted, and put back as it was" : "Interrupted. " + trouble, &why);
     }
@@ -254,6 +274,7 @@ std::string Engine::refusal(const Manifest &m, const Product &product, bool *set
     if (m.minAgent && *m.minAgent > kVersion) return "Needs Updraft " + m.minAgent->toString();
     const Artifact *a = m.artifactFor(m_host.platform());
     if (!a) return "Not made for this system (" + m_host.platform() + ")";
+    if (product.self && (a->external() || m_host.program().empty())) return a->external() ? "Updraft itself must come as an Updraft package" : "This client cannot replace itself";
     if (!product.healthCheck.empty() && !m_host.tellsHowItEnded(product.healthCheck[0])) return "This system cannot run the health check in the settings";
     if (!a->external()) {
         if (!m_host.computer()) return "Updraft packages cannot be installed on this system";
@@ -571,6 +592,7 @@ std::string Engine::fetch(const Product &product, const Offer &offer, std::strin
     if (!m_host.makeFolder(work)) return "Cannot create " + work;
     // a short name of our own: COMMAND.COM cannot start a long one
     *file = paths.join(work, "package" + Paths::extension(fileName(offer.artifact)));
+    if (m_takesOver && Files::matches(m_host, *file, offer.artifact.size, offer.artifact.sha256)) return {};   // the client before fetched it
     m_host.remove(*file);
     m_host.working((m_config.updates.kind() == Address::Kind::Folder ? "Copying " : "Downloading ") + product.name + " " + offer.version->toString());
     std::string why;
@@ -635,6 +657,7 @@ bool Engine::execute(const Product &product, const Offer &offer, const std::stri
 
 bool Engine::setUp(const Product &product, const Offer &offer, const std::string &file, std::string *why)
 {
+    if (product.self && !m_takesOver && !m_host.replacesRunning()) return handOver(product, offer, file, why);
     const auto before = m_state.products[product.name].installed;
     const int way = before ? Version::compare(*offer.version, *before) : 0;
     if (!remember(product, Attempt::Result::Started, *offer.version, {}, why)) return false;   // no record, no run
@@ -643,14 +666,22 @@ bool Engine::setUp(const Product &product, const Offer &offer, const std::string
     bool restart = offer.artifact.requiresReboot;
     std::string failed, unsaved;
     if (!Files::matches(m_host, file, offer.artifact.size, offer.artifact.sha256)) failed = "The file changed on this computer before it could be opened";
-    else failed = setup.install(file, {product.name, offer.version->toString(), before ? before->toString() : "", !before ? "install" : way > 0 ? "upgrade" : way < 0 ? "downgrade" : "repair", m_config.applications}, &restart);
+    else failed = setup.install(file, {product.name, offer.version->toString(), before ? before->toString() : "", !before ? "install" : way > 0 ? "upgrade" : way < 0 ? "downgrade" : "repair", m_config.applications, 3600, product.self ? m_folder : std::string()}, &restart);
     m_host.remove(file);
+    if (failed.empty() && product.self)
+        if (failed = proof(own(m_folder), *offer.version); !failed.empty()) setup.putBack();
     if (const std::string ill = failed.empty() && !restart ? health(product) : std::string(); !ill.empty()) {
         const std::string left = setup.putBack();
         failed = "Health check failed (" + ill + ")" + (!left.empty() ? ". " + left : before ? ", back to " + before->toString() : ", and removed again");
     }
     if (failed.empty())
         if (failed = setup.keep(); !failed.empty()) setup.putBack();
+    return finished(product, offer, restart, failed, why);
+}
+
+bool Engine::finished(const Product &product, const Offer &offer, bool restart, const std::string &failed, std::string *why)
+{
+    std::string unsaved;
     if (!failed.empty()) {
         *why = remember(product, Attempt::Result::Failed, *offer.version, failed, &unsaved) ? failed : unsaved;
         return false;
@@ -658,6 +689,62 @@ bool Engine::setUp(const Product &product, const Offer &offer, const std::string
     if (restart) m_state.products[product.name].restartAsked = m_host.now();
     m_offers[product.name] = {Offer::Kind::Current, {}, {}, {}};
     return remember(product, Attempt::Result::Installed, *offer.version, {}, why);
+}
+
+std::string Engine::own(const std::string &folder) const { return m_host.paths().join(folder, m_host.paths().name(m_host.program())); }
+
+std::string Engine::proof(const std::string &program, const Version &version) const
+{
+    if (!m_host.tellsHowItEnded(program)) return {};   // Mac OS 9: it shows when it opens
+    RunRequest r;
+    r.file = program;
+    r.folder = m_host.paths().join(m_folder, "work");
+    r.args = {"is-version", version.toString()};
+    r.timeoutSeconds = 60;
+    const RunResult result = m_host.runInstalled(r);
+    return result.end == RunResult::End::Exited && result.exitCode == 0 ? std::string() : "The new version does not run on this computer";
+}
+
+// Windows 95 lets nobody replace a program that runs. So the new client is put beside this one, shows that it runs, and does the
+// rest once this one has ended: Cli's take-over.
+bool Engine::handOver(const Product &product, const Offer &offer, const std::string &file, std::string *why)
+{
+    const std::string next = m_host.paths().join(m_folder, "next");
+    if (!remember(product, Attempt::Result::Started, *offer.version, {}, why)) return false;
+    m_host.working("Installing " + product.name + " " + offer.version->toString());
+    Setup setup(m_host, m_folder);
+    bool restart = false;
+    std::string failed;
+    if (!Files::matches(m_host, file, offer.artifact.size, offer.artifact.sha256)) failed = "The file changed on this computer before it could be opened";
+    else failed = setup.install(file, {product.name, offer.version->toString(), {}, "install", m_config.applications, 3600, next, true}, &restart);
+    if (failed.empty())
+        if (failed = proof(own(next), *offer.version); !failed.empty()) setup.putBack();
+    if (failed.empty()) failed = setup.keep();
+    if (!failed.empty()) {
+        m_host.remove(file);
+        return finished(product, offer, false, failed, why);
+    }
+    RunRequest r;
+    r.file = own(next);
+    r.folder = next;
+    r.args = {"take-over", product.name};
+    r.attended = true;   // it waits for this one's end, not the other way round
+    if (const RunResult started = m_host.runInstalled(r); started.end == RunResult::End::NotStarted) return finished(product, offer, false, started.error, why);
+    m_handedOver = true;
+    m_offers[product.name] = {Offer::Kind::Current, {}, {}, {}};
+    return true;
+}
+
+bool Engine::takeOver(const std::string &name, std::string *why)
+{
+    if (!known(name, why)) return false;
+    const Product &product = *m_config.product(name);
+    const Offer me = exactly(product, kVersion);
+    if (!product.self || me.kind != Offer::Kind::Ready) {
+        *why = product.self ? me.reason : name + " is not Updraft itself";
+        return product.self && finished(product, {me.kind, kVersion, {}, {}}, false, me.reason, why);
+    }
+    return run(product, me, why);
 }
 
 // The new version is there, but does not work: back to the one before, where that is possible.
@@ -736,6 +823,7 @@ void Engine::describe(ProductStatus &s, const Product &product, const ProductSta
         s.advice = std::move(advice);
     };
     const bool same = !offer.version || p.last.version == *offer.version;   // an older version's trouble is over once a newer one is offered
+    if (product.self && m_handedOver) return say(K::Restart, "Restart", "Updraft starts again as " + p.last.version.toString());
     if (same && p.last.result == R::Started) return say(K::Failed, "Interrupted", "Interrupted: " + p.last.version.toString() + " may be half installed", "Install it again.");
     if (s.skipped) return say(K::Skipped, "Skipped", "Skipped until there is a version after " + s.available);
     if (offer.kind == Offer::Kind::Waiting) return say(K::Waiting, "Waiting", offer.reason);
@@ -750,6 +838,7 @@ void Engine::describe(ProductStatus &s, const Product &product, const ProductSta
         const std::string manual = offer.back ? "The publisher goes back to " + s.available : "Ready to install";
         return say(K::Ready, byItself && g.reason != "approval" ? "Scheduled" : "Ready", byItself ? "Installs by itself after " + when(*g.until) : manual);
     }
+    if (product.self && p.installed && *p.installed != kVersion) return say(K::Restart, "Restart", "Open Updraft again to finish", "Quit Updraft and open it again.");
     if (offer.kind == Offer::Kind::Current && p.installed) return say(K::Current, "Up to date", "Up to date");
     if (offer.kind == Offer::Kind::Current) return say(K::Unknown, "No update", "Nothing to install: " + offer.reason);
     say(K::Unknown, "Not checked", "Not checked");

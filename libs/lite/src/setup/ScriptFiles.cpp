@@ -44,14 +44,16 @@ std::string Script::put(const std::vector<Place> &files)
         else { undo.push_back(Journal::removeFile(p.to)); fresh.insert(p.to); }
     }
     if (!m_journal.record(std::move(undo), &why)) return why;
+    const std::string own = m_ground.script(m_ground.host.program());
     for (const Place &p : files) {
+        std::string sha;
+        const bool ready = Text::equalsIgnoreCase(p.to, own) && m_ground.copy(p.from, m_journal.fresh(), p.payload, &sha);   // whole, before this client's own file goes
         if (!m_ground.makeFolder(Ground::folderOf(p.to))) return "cannot create the folder " + Ground::folderOf(p.to);
         if (const auto b = backups.find(p.to); b != backups.end()) {
             if (!m_ground.move(p.to, b->second)) return p.to + " is in use: close it and try again";
             backups.erase(b);
         } else if (m_ground.there(p.to) && !m_ground.remove(p.to)) return "cannot replace " + p.to;
-        std::string sha;
-        if (!m_ground.copy(p.from, p.to, p.payload, &sha)) return "cannot write " + p.to + " (is the disk full?)";
+        if (!(ready && m_ground.move(m_journal.fresh(), p.to)) && !m_ground.copy(p.from, p.to, p.payload, &sha)) return "cannot write " + p.to + " (is the disk full?)";
         if (!sha.empty() && !p.sha256.empty() && sha != p.sha256) return p.to + " was not written as it should be";
         if (p.mode >= 0 && !m_ground.computer.setMode(m_ground.native(p.to), p.mode)) return "cannot change the permissions of " + p.to;
         note("file", p.to, p.payload ? (sha.empty() ? m_ground.sha256(p.to) : sha) : std::string());

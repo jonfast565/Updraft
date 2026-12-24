@@ -1,6 +1,7 @@
 # Functions updraft9x and its window use, each found in Windows 95's own DLLs (check_imports.py --dlls writes this file).
 COMCTL32.DLL InitCommonControls
 KERNEL32.DLL CloseHandle
+KERNEL32.DLL CompareFileTime
 KERNEL32.DLL CreateDirectoryA
 KERNEL32.DLL CreateEventA
 KERNEL32.DLL CreateMutexA
@@ -51,6 +52,7 @@ KERNEL32.DLL LoadLibraryA
 KERNEL32.DLL LoadLibraryW
 KERNEL32.DLL LocalFree
 KERNEL32.DLL MultiByteToWideChar
+KERNEL32.DLL OpenProcess
 KERNEL32.DLL QueryPerformanceCounter
 KERNEL32.DLL RemoveDirectoryA
 KERNEL32.DLL ResumeThread
@@ -68,6 +70,7 @@ KERNEL32.DLL VirtualQuery
 KERNEL32.DLL VirtualUnlock
 KERNEL32.DLL WaitForSingleObject
 KERNEL32.DLL WideCharToMultiByte
+KERNEL32.DLL lstrcmpiA
 MSVCRT.DLL __getmainargs
 MSVCRT.DLL __p___initenv
 MSVCRT.DLL __p___mb_cur_max
@@ -177,6 +180,7 @@ USER32.DLL GetSubMenu
 USER32.DLL GetSystemMetrics
 USER32.DLL GetWindowLongA
 USER32.DLL GetWindowRect
+USER32.DLL GetWindowThreadProcessId
 USER32.DLL InvalidateRect
 USER32.DLL IsDialogMessageA
 USER32.DLL IsWindowVisible

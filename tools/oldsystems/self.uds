@@ -1,0 +1,22 @@
+; An old client's own package (make-self-package.sh). $INSTDIR is always the folder the client is in.
+Product "${PRODUCT}"
+Name "Updraft"
+Version "${VERSION}"
+InstallDir "$APPDIR/Updraft"
+!ifdef MACOSX
+RequestExecutionLevel user
+!else
+RequestExecutionLevel admin
+!endif
+Section "Client" CLIENT /required
+  SetOutPath "$INSTDIR"
+  File /r "client/*"
+!ifdef MACOSX
+  Chmod "$INSTDIR/updraft-client" 0755
+!ifdef WINDOW
+  SetOutPath "$APPDIR"
+  File /r "window/*"
+  Chmod "$APPDIR/Updraft.app/Contents/MacOS/Updraft" 0755
+!endif
+!endif
+SectionEnd

@@ -92,6 +92,32 @@ std::string NtService::remove()
     return s->erase(service) ? std::string() : failure("Cannot remove the service");
 }
 
+// Started by the service that ends, so it is waited for.
+std::string NtService::restart()
+{
+    const Services *s = Services::get();
+    if (!s) return "This Windows has no services";
+    const Handle manager(*s, s->manager(nullptr, nullptr, SC_MANAGER_CONNECT));
+    if (!manager) return failure("Cannot reach Windows' services");
+    const Handle service(*s, s->open(manager, kName, SERVICE_START));
+    if (!service) return failure("Cannot open the service");
+    for (int i = 0; i < 60; ++i, Sleep(1000)) {
+        if (s->start(service, 0, nullptr)) return {};
+        if (GetLastError() != ERROR_SERVICE_ALREADY_RUNNING) break;
+    }
+    return failure("The service did not start again");
+}
+
+FILETIME NtService::stamp()
+{
+    char path[MAX_PATH] = {};
+    GetModuleFileNameA(nullptr, path, sizeof path - 1);
+    WIN32_FIND_DATAA found = {};
+    const HANDLE h = FindFirstFileA(path, &found);
+    if (h != INVALID_HANDLE_VALUE) FindClose(h);
+    return found.ftLastWriteTime;
+}
+
 std::string NtService::serve(Work work)
 {
     const Services *s = Services::get();
@@ -112,6 +138,19 @@ void NtService::report(DWORD state)
     Services::get()->report(s_status, &s);
 }
 
+void NtService::goOnAsNew()
+{
+    char path[MAX_PATH] = {};
+    GetModuleFileNameA(nullptr, path, sizeof path - 1);
+    std::string line = "\"" + std::string(path) + "\" service-restart";
+    STARTUPINFOA how = {};
+    how.cb = sizeof how;
+    PROCESS_INFORMATION made = {};
+    if (!CreateProcessA(path, line.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, nullptr, &how, &made)) return;
+    CloseHandle(made.hThread);
+    CloseHandle(made.hProcess);
+}
+
 // On another thread than the work: it only leaves a note. An installer that runs is not cut off; Windows waits, or ends us, and the
 // next start finds the install interrupted.
 void WINAPI NtService::control(DWORD what)
@@ -127,7 +166,10 @@ void WINAPI NtService::main(DWORD, char **)
     s_status = Services::get()->listen(kName, &NtService::control);
     if (!s_status || !s_stop) return;
     report(SERVICE_RUNNING);
-    do s_work(); while (WaitForSingleObject(s_stop, kHour) == WAIT_TIMEOUT);
+    const FILETIME mine = stamp();
+    const auto replaced = [&mine] { const FILETIME now = stamp(); return CompareFileTime(&now, &mine) != 0; };
+    do s_work(); while (!replaced() && WaitForSingleObject(s_stop, kHour) == WAIT_TIMEOUT);
+    if (replaced()) goOnAsNew();
     report(SERVICE_STOPPED);
 }
 

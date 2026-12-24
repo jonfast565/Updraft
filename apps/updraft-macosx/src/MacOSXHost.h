@@ -21,6 +21,7 @@ public:
     std::string platform() const override { return "macosx-x86"; }   // 32 and 64 bit
 #endif
     lite::Computer *computer() override { return &m_computer; }
+    std::string program() const override { return programFolder() + "/updraft-client"; }
     std::string machineName() const override;
     std::int64_t uptimeSeconds() const override;
     bool makeFolder(const std::string &path) override;

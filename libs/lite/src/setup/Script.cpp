@@ -45,6 +45,7 @@ Script::Script(Ground &ground, Journal &journal, const PackageFile &package, Run
 void Script::setUp(Run run)
 {
     for (const char *n : {"LASTERROR", "INSTDIR", "OUTDIR", "ACTIVATION", "TEMP", "HOME", "PROGRAMFILES", "PROGRAMFILES64", "APPDATA", "LOCALAPPDATA", "DESKTOP", "SMPROGRAMS", "PROGRAMDATA", "APPDIR"}) set(n, {});
+    m_into = run.into.empty() ? std::string() : m_ground.script(run.into);
     auto places = m_ground.computer.places(m_program.execLevel == "admin");
     if (!run.applications.empty())
         for (const char *n : {"APPDIR", "PROGRAMFILES", "PROGRAMFILES64"}) places[n] = Charset::fromUtf8(run.applications, m_ground.host.charset());
@@ -160,7 +161,7 @@ std::string Script::space(const uds::RequirementIR &r)
 {
     std::int64_t need = 0;
     std::string why;
-    const std::string dir = path(expand(r.dir, &why).value_or("$INSTDIR"));
+    const std::string dir = m_into.empty() ? path(expand(r.dir, &why).value_or("$INSTDIR")) : m_into;
     const std::int64_t have = m_ground.computer.freeBytes(m_ground.native(dir));
     if (r.args.empty() || !Text::toInt64(r.args[0], &need) || have < 0 || have >= need) return {};   // unknown: the copy itself will say
     return "It needs " + Text::bytesSi(need) + " free, and there is " + Text::bytesSi(have);
@@ -182,7 +183,7 @@ bool Script::run(std::string *why)
     const auto dir = expand(m_program.installDir, &m_why);
     if (!dir) return fail();
     if (dir->empty()) { m_why = "Its script names no folder to install into"; return fail(); }
-    set("INSTDIR", Ground::clean(*dir));
+    set("INSTDIR", m_into.empty() ? Ground::clean(*dir) : m_into);
     set("OUTDIR", var("INSTDIR"));
     m_folderVars.push_back("INSTDIR");
     for (const auto &r : m_program.requirements)

@@ -181,12 +181,14 @@ private:
 
     bool product(const Json &o)
     {
-        if (!known(o, "products", {"name", "channel", "tag_prefix", "install_mode", "install_schedule", "health_check", "health_check_timeout_ms"})) return false;
+        if (!known(o, "products", {"name", "channel", "tag_prefix", "install_mode", "install_schedule", "health_check", "health_check_timeout_ms", "self"})) return false;
         Product p;
         p.automatic = m_automatic;
         if (!text(o["name"], "a product's name", 80, &p.name)) return false;
         if (!Paths::validName(p.name)) return fail("every product needs a name that can be a folder name");
         if (m_c.product(p.name)) return fail(p.name + " is listed twice");
+        if (!flag(o["self"], p.name + ": self", &p.self)) return false;
+        if (p.self && std::any_of(m_c.products.begin(), m_c.products.end(), [](const Product &q) { return q.self; })) return fail("only one product can be Updraft itself");
         if (!text(o["channel"], p.name + ": channel", 80, &p.channel) || !mode(o["install_mode"], p.name + ": install_mode", &p.automatic)) return false;
         if (!schedule(o, p.name + ": install_schedule", &p.schedule) || !health(o, &p)) return false;
         const Json &prefix = o["tag_prefix"];

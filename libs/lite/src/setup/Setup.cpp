@@ -100,11 +100,12 @@ std::string Setup::carryOut(const std::string &file, const Order &order, bool *r
     if (package.product != order.product || package.version != order.version) return "The package holds " + package.product + " " + package.version;
     if (package.platform != d->ground.host.platform()) return "The package was made for " + package.platform;
     const std::string work = d->folder + "/work";
-    Script script(d->ground, d->journal, package, {order.mode, order.previous, d->ground.native(work), order.seconds, order.applications});
+    Script script(d->ground, d->journal, package, {order.mode, order.previous, d->ground.native(work), order.seconds, order.into, order.applications});
     if (const std::string why = script.refusal(); !why.empty()) return why;
     std::string why;
     if (!script.run(&why)) return why;
 
+    if (order.rehearsal) return {};
     const std::string log = InstallLog::path(d->folder, order.product);
     std::set<Installed> now = script.installed();
     const Leftovers old(d->ground, InstallLog::read(d->ground, log), &now);

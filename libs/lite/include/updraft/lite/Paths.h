@@ -16,6 +16,7 @@ public:
     Style style() const { return m_style; }
 
     std::string join(std::string_view folder, std::string_view name) const;
+    std::string name(std::string_view path) const { return std::string(path.substr(path.rfind(separator()) + 1)); }   // the last part
 
     // The folder a file: URL names: file:///D:/updates, file://server/share (Windows), file:///Macintosh%20HD/Updates
     // (Classic). nullopt with *why when it names none.

@@ -20,6 +20,8 @@ int main(int argc, char **argv)
 {
     constexpr int kBusy = 3;
     lite::NoRandom::install();
+    const std::vector<std::string> words(argv + 1, argv + argc);
+    if (int code = 0; lite::Cli::answersVersion(words, &code)) return code;
     umask(022);   // everyone may read what the window shows
     macosx::MacOSXHost host;
     const std::string folder = macosx::MacOSXHost::programFolder();
@@ -33,7 +35,7 @@ int main(int argc, char **argv)
         return lock < 0 ? int(lite::Cli::Failed) : kBusy;
     }
     lite::Cli cli(host, folder);
-    const int code = cli.run(std::vector<std::string>(argv + 1, argv + argc));
+    const int code = cli.run(words);
     std::fputs(cli.output().c_str(), stdout);
     std::string why;
     if (code == lite::Cli::Usage || lite::Files::write(host, folder + "/status.ini", cli.view().ini(), &why)) return code;

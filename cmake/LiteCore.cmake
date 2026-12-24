@@ -88,8 +88,10 @@ endforeach()
 # What Updraft packages are read with: the parts of those libraries that need no std::filesystem.
 list(APPEND _core "${UPDRAFT_ROOT}/libs/package/src/Tar.cpp" "${UPDRAFT_ROOT}/libs/package/src/Gunzip.cpp" "${UPDRAFT_ROOT}/libs/package/src/EntryPath.cpp"
      "${UPDRAFT_ROOT}/libs/uds_lang/src/Program.cpp" "${UPDRAFT_ROOT}/libs/uds_lang/src/Strings.cpp" "${UPDRAFT_ROOT}/libs/uds_runtime/src/TextEdit.cpp")
+set(UPDRAFT_CLIENT_VERSION "${PROJECT_VERSION}" CACHE STRING "The version the client says it is: what a package that replaces it must have")
 add_library(updraft_lite_core STATIC ${_core} "${UPDRAFT_ROOT}/libs/lite/cross/NoRandom.cpp" "${UPDRAFT_ROOT}/libs/lite/cross/Tls.cpp")
 target_compile_features(updraft_lite_core PUBLIC cxx_std_20)
+target_compile_definitions(updraft_lite_core PRIVATE UPDRAFT_LITE_VERSION="${UPDRAFT_CLIENT_VERSION}")
 target_include_directories(updraft_lite_core PUBLIC "${UPDRAFT_ROOT}/libs/base/include" "${UPDRAFT_ROOT}/libs/model/include"
   "${UPDRAFT_ROOT}/libs/lite/include"
   "${UPDRAFT_ROOT}/libs/package/include" "${UPDRAFT_ROOT}/libs/uds_lang/include" "${UPDRAFT_ROOT}/libs/uds_runtime/include" "${UPDRAFT_ROOT}/libs/lite/cross" "${_gen}")

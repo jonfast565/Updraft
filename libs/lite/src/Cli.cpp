@@ -33,6 +33,7 @@ const Cli::Verb *Cli::find(const std::vector<std::string> &args)
         {"later", 3, Order::After, [](Engine &e, const Args &a, std::string *why) { return e.later(a[1], a[2], why); }},
         {"channel", 3, Order::After, [](Engine &e, const Args &a, std::string *why) { return e.setChannel(a[1], a[2], why); }},
         {"rollback", 2, Order::After, [](Engine &e, const Args &a, std::string *why) { return e.rollBack(a[1], why); }},
+        {"take-over", 2, Order::After, [](Engine &e, const Args &a, std::string *why) { return e.takeOver(a[1], why); }},
         {"reinstall", 2, Order::After, [](Engine &e, const Args &a, std::string *why) { return e.reinstall(a[1], why); }},
     };
     for (const Verb &v : kVerbs)
@@ -48,7 +49,7 @@ int Cli::run(const std::vector<std::string> &args)
     const bool status = args.size() == 1 && args[0] == "status";
     const Verb *verb = find(args);
     if (!verb && !status) return fail(kUsage, Usage);
-    if (!open()) return Failed;
+    if (!open(args[0] == "take-over")) return Failed;
     if (status) return Ok;
     const std::string about = args.size() > 1 ? args[1] + ": " : std::string();
     std::string why;
@@ -60,7 +61,14 @@ int Cli::run(const std::vector<std::string> &args)
     return Ok;
 }
 
-bool Cli::open()
+bool Cli::answersVersion(const std::vector<std::string> &args, int *code)
+{
+    if (args.size() != 2 || args[0] != "is-version") return false;
+    *code = args[1] == Engine::version().toString() ? int(Ok) : int(Failed);
+    return true;
+}
+
+bool Cli::open(bool takesOver)
 {
     std::string why;
     const Paths paths = m_host.paths();
@@ -68,6 +76,7 @@ bool Cli::open()
     auto config = bytes ? Config::fromJson(*bytes, paths, &why, m_host.speaksHttps()) : std::nullopt;
     if (!config) { m_error = why; return false; }
     m_engine.emplace(m_host, std::move(*config), m_folder);
+    if (takesOver) m_engine->takesOver();
     if (m_engine->open(&m_error)) return true;
     m_engine.reset();
     return false;

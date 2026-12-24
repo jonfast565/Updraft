@@ -17,7 +17,7 @@ add_application(Updraft CREATOR "UpDr" FILES
   src/ListPane.cpp src/ListPane.h src/NotesPane.cpp src/NotesPane.h src/ScrollBar.cpp src/ScrollBar.h src/Platinum.h src/MacApplication.cpp src/MacApplication.h src/MacArchive.cpp src/MacArchive.h src/MacScript.cpp src/MacScript.h
   src/MacTcp.cpp src/MacTcp.h src/InternetSettings.cpp src/InternetSettings.h src/SharedLibrary.h src/Question.cpp src/Question.h src/updraft.r src/icons.r)
 target_link_libraries(Updraft PRIVATE updraft_lite_core AppearanceLib)
-target_compile_definitions(Updraft PRIVATE UPDRAFT_VERSION="${PROJECT_VERSION}")
+target_compile_definitions(Updraft PRIVATE UPDRAFT_VERSION="${UPDRAFT_CLIENT_VERSION}")
 target_compile_options(Updraft PRIVATE -Wall -Wno-multichar -ffunction-sections -fdata-sections)
 add_custom_command(TARGET Updraft POST_BUILD VERBATIM
   COMMAND Python3::Interpreter "${UPDRAFT_ROOT}/tools/oldsystems/check_no_keys.py" ${CMAKE_NM} $<TARGET_FILE:Updraft>

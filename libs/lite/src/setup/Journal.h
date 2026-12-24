@@ -15,6 +15,7 @@ public:
 
     bool begin(std::string *why);                               // an empty journal; an old one must have been settled before
     bool record(base::Json::Array undo, std::string *why);      // undone in reverse
+    std::string fresh() const { return m_folder + "/fresh"; }   // a file of the new version, before it takes its place
     std::string backup();                                       // a new path for something that is taken away
     std::string putBack();                                      // "" or what could not be put back
     bool keep(std::string *why);                                // from here on nothing goes back

@@ -6,6 +6,8 @@
 # Three machines run side by side: one for the quick cases, one for the installer that never ends and the vendor's own, and one
 # for the window, which leaves pictures of itself in build/win95-test/run/window/result. With QEMU=1 a fourth one gets its
 # updates from updraft-fleet-server, over HTTP and gopher.
+# With build/win9x-next, a client built with -DUPDRAFT_CLIENT_VERSION=0.2.0, one more machine replaces its client and window while
+# both run.
 # Needs build/win9x, build/mac-debug (or CTL=<updraftctl>), dosbox-x and mtools; CONF as in run-on-windows95.sh.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
@@ -111,6 +113,22 @@ for v in 1 2 3 4; do
 done > "$OUT/package/GO.BAT"
 printf 'dir "C:\\WINDOWS\\Start Menu\\Programs" > MENU.TXT\r\ndir APP\\undo > UNDO.TXT\r\n' >> "$OUT/package/GO.BAT"
 
+# the client replaces itself, and the window beside the clock that runs meanwhile
+NEXT="$ROOT/build/win9x-next"; SELF=
+if [ -f "$NEXT/updraft9x.exe" ]; then
+  CTL="$CTL" "$ROOT/tools/oldsystems/make-self-package.sh" windows9x-x86 "$NEXT" 0.2.0 "$OUT/files/self.upkg" client >/dev/null
+  "$CTL" release create "$OUT/files/self.upkg" --key "$KEY" --to "dir:$OUT/self/UPDATES" >/dev/null
+  "$CTL" policy promote client 0.2.0 --file "$OUT/self/UPDATES/channels.json" --key "$KEY" >/dev/null
+  settings self client
+  sed -i '' 's|{"name":"client"}|{"name":"client","self":true}|' "$OUT/self/APP/config.jsn"
+  cp "$ROOT/build/win9x/Updraft.exe" "$OUT/self/APP/UPDRAFT.EXE"; cp "$ROOT/build/win9x/drive.exe" "$OUT/self/DRIVE.EXE"
+  {
+    printf 'APP\\UPDRAFT.EXE\r\nDRIVE.EXE wait:9000 > D1.TXT\r\ncd APP\r\nUPDRAFT9X.EXE status > ..\\BEFORE.TXT\r\nUPDRAFT9X.EXE install client > ..\\INSTALL.TXT\r\n'
+    printf '..\\DRIVE.EXE wait:30000 shot:..\\AFTER.BMP > ..\\D2.TXT\r\nUPDRAFT9X.EXE status > ..\\AFTER.TXT\r\ncd ..\r\ncopy APP\\UPDRAFT.EXE WINDOW.BIN\r\ncopy APP\\UPDRAFT9X.EXE CLIENT.BIN\r\n'
+  } > "$OUT/self/GO.BAT"
+  SELF=1
+fi
+
 SERVER=
 stop_server() { [ -z "$SERVER" ] || kill "$SERVER" 2>/dev/null || true; }
 trap stop_server EXIT
@@ -142,7 +160,8 @@ fi
 "$ROOT/tools/win9x/run-on-windows95.sh" "$IMAGE" "$OUT/quick" 240 & A=$!
 "$ROOT/tools/win9x/run-on-windows95.sh" "$IMAGE" "$OUT/slow" 400 & B=$!
 "$ROOT/tools/win9x/run-on-windows95.sh" "$IMAGE" "$OUT/package" 240 & E=$!
-failed=0; wait $A || failed=1; wait $B || failed=1; wait $C || failed=1; wait $E || failed=1
+[ -z "$SELF" ] || { "$ROOT/tools/win9x/run-on-windows95.sh" "$IMAGE" "$OUT/self" 240 & F=$!; }
+failed=0; wait $A || failed=1; wait $B || failed=1; wait $C || failed=1; wait $E || failed=1; [ -z "$SELF" ] || wait $F || failed=1
 [ -z "$SERVER" ] || wait $D || failed=1
 
 expect() {   # machine file text
@@ -184,6 +203,13 @@ expect package I2.TXT 'package  2.0.0'; expect package F2/settings.ini 'from=upg
 expect package I3.TXT 'it cannot go on'
 diff -r -x proof.txt "$P/F2" "$P/F3" >/dev/null && cmp -s "$P/R2.TXT" "$P/R3.TXT" && echo "ok    a failed version leaves everything as it was" || { echo "FAIL  the failed version left something"; failed=1; }
 expect package I4.TXT 'package  1.0.0'; expect package F4/settings.ini 'from=downgrade 2.0.0'; expect package R4.TXT '"Version"="1.0.0"'
+if [ -n "$SELF" ]; then
+  expect self BEFORE.TXT 'client  0.1.0'; expect self INSTALL.TXT 'Updraft starts again as 0.2.0'; expect self AFTER.TXT 'client  0.2.0  Up to date'
+  same() { cmp -s "$OUT/self/result/$1" "$2" && echo "ok    $3" || { echo "FAIL  $3"; failed=1; }; }
+  same CLIENT.BIN "$NEXT/updraft9x.exe" 'the new client is in place'; same WINDOW.BIN "$NEXT/Updraft.exe" 'the new window is in place'
+else
+  echo "not tested: a client that replaces itself (build/win9x-next)"
+fi
 expect slow STATUS.TXT 'endless  -  Failed: Not finished after 1 min'
 if [ -n "$SERVER" ]; then
   for at in HTTP GOPHER; do

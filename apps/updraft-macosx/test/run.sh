@@ -99,6 +99,19 @@ promote 1.0.0   # the publisher goes back
 "$OUT/package/client/updraft-client" install package > "$OUT/package4.txt" 2>&1 || true
 cat "$PACKAGE/settings.ini" "$PACKAGE/proof.txt" "$PACKAGE/program.txt" "$PACKAGE/only in one.txt" > "$OUT/packaged4.txt" 2>&1 || true
 
+# the client replaces itself; NEXT is a build with -DUPDRAFT_CLIENT_VERSION=0.2.0
+NEXT=${NEXT:-$ROOT/build/macosx-next}
+if [ -f "$NEXT/updraft-client" ]; then
+  CTL="$CTL" "$ROOT/tools/oldsystems/make-self-package.sh" macosx-x86 "$NEXT" 0.2.0 "$OUT/files/self.upkg" client >/dev/null
+  "$CTL" release create "$OUT/files/self.upkg" --key "$KEY" --to "dir:$OUT/self/updates" >/dev/null
+  "$CTL" policy promote client 0.2.0 --file "$OUT/self/updates/channels.json" --key "$KEY" >/dev/null
+  settings self client
+  mkdir "$OUT/Own"; sed -i '' "s|$OUT/Applications|$OUT/Own|; s|{\"name\":\"client\"}|{\"name\":\"client\",\"self\":true}|" "$OUT/self/client/config.jsn"
+  "$OUT/self/client/updraft-client" status > "$OUT/self1.txt" 2>&1 || true
+  "$OUT/self/client/updraft-client" install client > "$OUT/self2.txt" 2>&1 || true
+  "$OUT/self/client/updraft-client" status > "$OUT/self3.txt" 2>&1 || true
+fi
+
 # https with an authority only this client's own list knows, so the system refuses and the client's own TLS answers
 mkdir -p "$OUT/tls/www"; cp -R "$OUT/quick/updates" "$OUT/tls/www/updates"
 openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 30 -subj "/CN=Test authority" -keyout "$OUT/tls/ca.pem" -out "$OUT/tls/ca.crt" 2>/dev/null
@@ -164,6 +177,12 @@ expect package3.txt 'it cannot go on'
 cmp -s "$OUT/packaged2.txt" <(sed "s/^3.0.0$/2.0.0/" "$OUT/packaged3.txt") &&   # what a started program writes is its own
   echo "ok    a failed version leaves everything as it was" || { echo "FAIL  the failed version left something"; failed=1; }
 expect package4.txt 'package  1.0.0'; expect packaged4.txt 'from=downgrade 2.0.0'; expect packaged4.txt 'version 1'
+if [ -f "$NEXT/updraft-client" ]; then
+  expect self1.txt 'client  0.1.0'; expect self2.txt 'client  0.2.0  Open Updraft again to finish'; expect self3.txt 'client  0.2.0'
+  cmp -s "$NEXT/updraft-client" "$OUT/self/client/updraft-client" && [ -x "$OUT/Own/Updraft.app/Contents/MacOS/Updraft" ] && echo "ok    the new client and window are in place" || { echo "FAIL  the client did not replace itself"; failed=1; }
+else
+  echo "not tested: a client that replaces itself (build/macosx-next)"
+fi
 expect nobody.txt '127.0.0.1: no connection on port 1'
 if kill -0 "$(cat "$OUT/child.pid")" 2>/dev/null; then echo "FAIL  what the endless script started still runs"; failed=1; else echo "ok    nothing of the endless script is left"; fi
 if [ "$(wc -l < "$OUT/shell.txt")" -gt 8 ]; then echo "FAIL  the script saw more than its own environment"; cat "$OUT/shell.txt"; failed=1; else echo "ok    a clean environment"; fi

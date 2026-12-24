@@ -14,6 +14,7 @@
 namespace updraft::lite {
 
 struct UPDRAFT_LITE_EXPORT Product {
+    bool self = false;                 // this client itself
     std::string name;
     std::string channel = "stable";
     std::string tagPrefix = "v";       // release folder = tagPrefix + version

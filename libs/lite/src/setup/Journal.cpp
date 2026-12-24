@@ -45,7 +45,11 @@ bool Journal::record(Json::Array undo, std::string *why)
     return true;
 }
 
-std::string Journal::backup() { return path("b", m_backups++); }
+std::string Journal::backup()
+{
+    while (m_ground.there(path("b", m_backups))) ++m_backups;   // an earlier one can still be in use: a program replaced while it ran
+    return path("b", m_backups++);
+}
 
 Json Journal::value(const std::string &key, const std::string &name, const std::optional<RegValue> &before)
 {

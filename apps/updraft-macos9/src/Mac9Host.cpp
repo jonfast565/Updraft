@@ -54,7 +54,11 @@ std::int64_t Mac9Host::uptimeSeconds() const { return TickCount() / 60; }
 
 bool Mac9Host::makeFolder(const std::string &path) { return MacFile::makeFolder(path); }
 bool Mac9Host::remove(const std::string &path) { return MacFile::remove(path); }
-bool Mac9Host::rename(const std::string &from, const std::string &to) { return MacFile::rename(from, to); }
+// Another folder is left to the caller, who copies; but nobody can delete the application that runs, only move it.
+bool Mac9Host::rename(const std::string &from, const std::string &to)
+{
+    return from == s_program ? MacFile::carry(from, to) : MacFile::rename(from, to);
+}
 
 std::unique_ptr<lite::Stream> Mac9Host::open(const std::string &path, bool write)
 {
@@ -107,7 +111,9 @@ std::unique_ptr<lite::Stream> Mac9Host::secured(std::unique_ptr<lite::Stream> pl
     return m_tls.over(std::move(plain), server, why);
 }
 
-std::string Mac9Host::programFolder()
+std::string Mac9Host::programFolder() { return s_program.substr(0, s_program.rfind(':')); }
+
+std::string Mac9Host::programPath()
 {
     ProcessSerialNumber self = {0, kCurrentProcess};
     FSSpec spec = {};
@@ -115,8 +121,7 @@ std::string Mac9Host::programFolder()
     info.processInfoLength = sizeof info;
     info.processAppSpec = &spec;
     if (GetProcessInformation(&self, &info) != noErr) return {};
-    const std::string path = MacFile::pathOf(spec);
-    return path.substr(0, path.rfind(':'));
+    return MacFile::pathOf(spec);
 }
 
 std::string Mac9Host::refusal(const InstallerSpec &spec, const std::string &extension) const

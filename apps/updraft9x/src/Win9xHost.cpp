@@ -78,6 +78,9 @@ std::string Win9xHost::programFolder()
     return s.substr(0, s.rfind('\\'));
 }
 
+// NT lets a program that runs be renamed out of the way.
+bool Win9xHost::replacesRunning() const { return NtSystem::version() > 0; }
+
 std::int64_t Win9xHost::uptimeSeconds() const { return GetTickCount() / 1000; }
 
 bool Win9xHost::commit(std::FILE *file) { return _commit(_fileno(file)) == 0; }

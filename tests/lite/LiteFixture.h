@@ -46,6 +46,10 @@ public:
     }
 
     lite::Computer *computer() override { return ground; }
+    std::string program() const override { return client; }
+    bool replacesRunning() const override { return replacesOpen; }
+    std::string client = "/opt/updraft/client";
+    bool replacesOpen = true;
     lite::Computer *ground = nullptr;       // null: no Updraft packages
 
     // What a system may or may not have.

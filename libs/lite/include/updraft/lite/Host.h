@@ -53,6 +53,8 @@ class UPDRAFT_LITE_EXPORT Host {
 public:
     virtual ~Host() = default;
     virtual Computer *computer() { return nullptr; }          // null where Updraft packages cannot be installed
+    virtual std::string program() const { return {}; }        // this client's own file, "" = not known
+    virtual bool replacesRunning() const { return true; }     // a file can be replaced while its program runs (not on Windows 95 to Me)
     virtual Paths paths() const = 0;
     virtual std::string platform() const = 0;                 // as in a manifest: "windows9x-x86"
     virtual std::string machineName() const = 0;              // only ever used hashed

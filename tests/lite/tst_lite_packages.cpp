@@ -304,6 +304,83 @@ public:
         REQUIRE(finished == 1);
     }
 
+    // ---------- the client itself: these tests run as version 0.1.0 ----------
+
+    struct Itself : Computer {
+        Itself()
+        {
+            m.client = file();
+            UpdateFolder::put(file(), "old");
+            settings.set("products", Json(Json::Array{Json().set("name", "fix").set("self", true)}));
+        }
+        std::string file(const std::string &folder = {}) const { return u.state() + folder + "/client"; }
+        std::string has(const std::string &folder = {}) const { return Fs::readFile(file(folder), 100).value_or("-"); }
+        void publish(const std::string &version) { offer(version, kSelf, {{"client", "new"}}); }
+    };
+    static constexpr const char *kSelf = "Section \"S\" S /required\n  SetOutPath \"$INSTDIR\"\n  File /r \"*\"\nSectionEnd\n";
+
+    void replacesItself()
+    {
+        Itself c;
+        c.publish("0.2.0");
+        REQUIRE(c.run({"check"}));
+        UPDRAFT_COMPARE(c.fix().installed, std::string("0.1.0"));   // what runs is what is installed
+        REQUIRE_MESSAGE(c.run({"install", "fix"}), c.why);
+        UPDRAFT_COMPARE(c.has(), std::string("new"));
+        REQUIRE((c.m.installedRuns.back().args == std::vector<std::string>{"is-version", "0.2.0"}));
+        UPDRAFT_COMPARE(c.m.installedRuns.back().file, c.file());
+        UPDRAFT_COMPARE(c.fix().installed, std::string("0.2.0"));
+        REQUIRE_MESSAGE(contains(c.fix().text, "open it again"), c.fix().text);
+        REQUIRE(c.run({"status"}));                                 // still 0.1.0: it did not work out, and is not hidden
+        UPDRAFT_COMPARE(c.fix().installed, std::string("0.1.0"));
+    }
+
+    void aNewClientThatDoesNotRunIsPutBack()
+    {
+        Itself c;
+        c.publish("0.2.0");
+        c.m.installedResult = {End::NotStarted, -1, "bad program"};
+        REQUIRE(!c.run({"install", "fix"}));
+        REQUIRE_MESSAGE(contains(c.why, "does not run on this computer"), c.why);
+        UPDRAFT_COMPARE(c.has(), std::string("old"));
+        UPDRAFT_COMPARE(c.fix().installed, std::string("0.1.0"));
+    }
+
+    // Windows 95: the new one is set up beside the old one, and takes over when that has ended.
+    void handsOverWhereItCannotBeReplaced()
+    {
+        Itself c;
+        c.m.replacesOpen = false;
+        c.publish("0.2.0");
+        REQUIRE_MESSAGE(c.run({"install", "fix"}), c.why);
+        UPDRAFT_COMPARE(c.has() + c.has("/next"), std::string("oldnew"));
+        const auto &runs = c.m.installedRuns;
+        REQUIRE((runs.size() == 2 && runs[0].file == c.file("/next") && runs[1].file == c.file("/next") && runs[1].attended));
+        REQUIRE((runs[1].args == std::vector<std::string>{"take-over", "fix"}));
+        c.publish("0.1.0");   // the one that takes over is this one
+        REQUIRE_MESSAGE(c.run({"take-over", "fix"}), c.why);
+        UPDRAFT_COMPARE(c.has(), std::string("new"));
+        UPDRAFT_COMPARE(c.fix().installed, std::string("0.1.0"));
+        REQUIRE(c.run({"status"}));
+        REQUIRE(!contains(c.fix().state.text, "Failed"));
+    }
+
+    void aTakeOverThatNeverCame()
+    {
+        Itself c;
+        c.m.replacesOpen = false;
+        c.publish("0.2.0");
+        REQUIRE(c.run({"install", "fix"}));
+        REQUIRE(c.run({"check"}));
+        UPDRAFT_COMPARE(c.has(), std::string("old"));
+        UPDRAFT_COMPARE(c.fix().installed, std::string("0.1.0"));
+        UPDRAFT_COMPARE(c.fix().state.text, std::string("Failed"));
+        c.settings.set("install_mode", "auto");
+        const auto before = c.m.installedRuns.size();
+        REQUIRE(c.run({"check"}));
+        UPDRAFT_COMPARE(c.m.installedRuns.size(), before);   // not at every check
+    }
+
     void whatItCannotDoIsRefusedFirst()
     {
         const auto refused = [](const std::string &body, const std::map<std::string, std::string> &payload = {{"a.txt", "a"}}) {
@@ -372,3 +449,7 @@ UPDRAFT_CASE(TstLitePackages, aFailedHealthCheckPutsEverythingBack)
 UPDRAFT_CASE(TstLitePackages, cutOffAnywhere)
 UPDRAFT_CASE(TstLitePackages, whatItCannotDoIsRefusedFirst)
 UPDRAFT_CASE(TstLitePackages, controlFlowAndText)
+UPDRAFT_CASE(TstLitePackages, replacesItself)
+UPDRAFT_CASE(TstLitePackages, aNewClientThatDoesNotRunIsPutBack)
+UPDRAFT_CASE(TstLitePackages, handsOverWhereItCannotBeReplaced)
+UPDRAFT_CASE(TstLitePackages, aTakeOverThatNeverCame)

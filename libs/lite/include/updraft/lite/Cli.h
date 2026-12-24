@@ -20,6 +20,8 @@ public:
     // `folder` holds config.jsn (the owner's settings) and the client's own files.
     Cli(Host &host, std::string folder) : m_host(host), m_folder(std::move(folder)) {}
     int run(const std::vector<std::string> &args);
+    // "is-version 1.2.0": the client before asks this one whether it runs. Answered first of all, as that client is still at work.
+    static bool answersVersion(const std::vector<std::string> &args, int *code);
 
     std::vector<ProductStatus> products() const { return m_engine ? m_engine->status() : std::vector<ProductStatus>(); }
     const std::string &error() const { return m_error; }
@@ -31,7 +33,7 @@ private:
     enum class Order { First, After };
     struct Verb { const char *name; std::size_t words; Order order; bool (*act)(Engine &, const std::vector<std::string> &, std::string *); };
     static const Verb *find(const std::vector<std::string> &args);
-    bool open();
+    bool open(bool takesOver);
     bool check();
     int fail(std::string why, int code = Failed) { m_error = std::move(why); return code; }
     static std::string oneLine(const std::string &s);
