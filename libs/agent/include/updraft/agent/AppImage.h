@@ -16,6 +16,15 @@ public:
     AppImage(const InstallerSpec &spec, std::string image, const ExternalInstaller::Host &host);
     ExternalResult install();
 
+    // Takes an application out of the applications folder, into `area` (private, on the same disk): gone() then deletes it, and until then
+    // back() undoes it. Nothing else than what was installed goes: the identifier has to be the same.
+    struct Placed {
+        std::string application, identifier, area;
+        ExternalResult away() const;                 // ok when it is not there any more, or never was
+        bool back() const;
+        void gone() const;
+    };
+
     // The bundle identifier of an application; "" when it has none that can be read.
     static std::string identifier(const std::string &app);
 

@@ -18,6 +18,7 @@ struct UPDRAFT_AGENT_EXPORT ExternalResult {
     bool uninstalled = false;   // an earlier version was removed before this one ran
     int exitCode = -1;
     std::string error;
+    std::string application, identifier;   // disk images: where the application is now, and its bundle identifier
     std::string inUse;          // the application that has to be closed first; nothing was changed ("" = none)
 };
 

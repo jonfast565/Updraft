@@ -235,9 +235,9 @@ updraftctl pkg Acme.app -o Acme.pkg --set EDITION=pro --sign "Developer ID Insta
 Agent config keys: `scope`, `policy_repo` (+`policy_path`, `policy_ref`), `root_certificate` (required), `min_policy_serial` (older policies are refused, also on a fresh machine), `products[]`
 (`name`, `repo`, `channel`, `install_dir`, `tag_prefix`, `health_check[]`), `check_interval_minutes`, `keep_packages`, `undo_window_hours`,
 `maintenance_window` (`start`, `end`, `days`), `defer_on_metered`, `max_bytes_per_sec`, `proxy`, `github_api`, `github_token`,
-`install_mode` (and per product), `install_schedule` (and per product), `source`, `enrol_code`, `locks`, `report` (`url`, `state`, `telemetry`, `posture`, `identify`, `label`, `commands`, `live`, `install_logs`, `wake`), `wake` (`send`; see [docs/wake.md](docs/wake.md)),
+`install_mode` (and per product), `install_schedule` (and per product), `source`, `enrol_code`, `locks`, `report` (`url`, `state`, `telemetry`, `posture`, `identify`, `label`, `commands`, `live`, `install_logs`, `wake`, `software`, `requests`), `portal` (`enabled`; see [docs/software-portal.md](docs/software-portal.md)), `external_installers` (`enabled`), `wake` (`send`; see [docs/wake.md](docs/wake.md)),
 `scripts` (`enabled`, `interpreters`, `max_output_kib`), `downloads` (`enabled`, `dir`, `hosts`, `max_gib`), `netboot` (see [docs/netboot.md](docs/netboot.md)), `nearby` (`serve`, `from`; see [docs/nearby.md](docs/nearby.md)),
-`os_packages` (`enabled`, `manager`, `allow`, `remove`, `upgrade`, `timeout_minutes`), `os_updates` (`enabled`, `timeout_minutes`, `hold`, `max_hold_days`) and `guest_tools` (`auto`) (see [docs/packages.md](docs/packages.md)),
+`os_packages` (`enabled`, `manager`, `remove`, `upgrade`, `timeout_minutes`), `os_updates` (`enabled`, `timeout_minutes`, `hold`, `max_hold_days`) and `guest_tools` (`auto`) (see [docs/packages.md](docs/packages.md)),
 `vms` (`enabled`, `hypervisors`, `dir`, `templates`, `networks`, `max_vms`, `max_memory_mib`, `max_disk_gib`, `max_cpus`, `max_snapshots`, `max_snapshot_gib`, `pictures`, `vmcli`, `vmrun`, `virsh`, `qemu_img`, `powershell`, `tart`, `vboxmanage`, `proxmox`; see
 [docs/vms.md](docs/vms.md)), `desktop` (`enabled`, `control`, `macros`, `ask`, `max_minutes`, `max_fps`; see
 [docs/desktop.md](docs/desktop.md)), `terminal` (`enabled`, `max_minutes`, `shell`; see [docs/terminal.md](docs/terminal.md)). A product with `"package": {"name": "open-vm-tools"}` in place of `repo` is a package product.
@@ -335,7 +335,7 @@ memory (`memory.used_gb`, `memory.total_gb`) and the used and total space of the
 (`disk.used_gb`, `disk.total_gb`), the OS name and kernel version, the hypervisor the machine runs
 under (`machine.hypervisor`: vmware, qemu, apple, hyperv, virtualbox, none or unknown) and whether its guest tools run
 (`machine.guest_tools`: running, absent or unknown). With `os_packages` on it adds `os.package_manager` and
-`package.<name>.version` for each package the owner allows by name, or `package.<name>.state` (`absent` or `unknown`) when there is no
+`package.<name>.version` for each system package the fleet's catalogue allows, or `package.<name>.state` (`absent` or `unknown`) when there is no
 version. Rules can check these against [known vulnerabilities](docs/vulnerabilities.md). With `vms` on it adds `vms.count` and, for up to 16
 VMs that signed commands made there, `vm.<name>`: what the agent last did to it (`created`, `started`, `stopped`,
 `suspended`, `resumed`, `reverted`, or `unknown`), never the hypervisor's id or the VM's path. For the same VMs `vmsnaps.<name>`
@@ -502,8 +502,8 @@ share of the ISO's contents named in the owner's `netboot.windows` (`wimboot_arm
 
 **OS packages (`packages`).** A signed `packages` command installs, updates or removes OS packages through the machine's
 package manager (apt, dnf, yum, zypper, brew, winget): `{"op": "install", "packages": [{"name": "htop", "version": "3.3.0-4"}]}`.
-The owner allows it with `"os_packages": {"enabled": true, "allow": ["htop", "open-vm-tools"]}` (or `"*"`; removing needs
-`"remove": true`, and `{"op": "upgrade"}`, every waiting update, needs `"upgrade": true`; with names it updates those where they are installed).
+What may be named is what a person let in with a grant ([docs/software-portal.md](docs/software-portal.md)); the owner can turn it off with `"os_packages": {"enabled": false}` or `"remove": false`
+(`{"op": "upgrade"}`, every waiting update, goes past the grants and needs `"upgrade": true`; with names it updates those where they are installed).
 `{"op": "system-update"}` installs the operating system's own updates (Windows Update, macOS' `softwareupdate`, or the Linux package manager) and needs
 `"os_updates": {"enabled": true}`; it never restarts the machine. On Windows it can name KB numbers to install now, and `hold-updates` and
 `release-updates` hold updates back until a day and let them go (`"os_updates": {"hold": true}`). The result is what the package manager says is installed afterwards, not what the tool printed. Refusals
@@ -749,7 +749,7 @@ It is the package a netboot profile's `agent` names for Debian and Ubuntu machin
 
 ## Vendor installers
 An artifact can be a vendor's MSI, setup `.exe`, `.pkg`, Qt Installer Framework installer or a `.dmg` with an application, hosted with the release or pinned to the vendor's
-https URL. Off by default; enable per machine with `external_installers: {enabled, products, hosts, licenses}`. See
+https URL. Each needs a grant that a person signed, naming its hosts and licences; a machine's owner can turn them off with `external_installers.enabled`. See
 [docs/external-installers.md](docs/external-installers.md).
 
 ## Security

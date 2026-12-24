@@ -57,19 +57,25 @@ std::string downloadName(const std::string &url)
 // The engine as fleet commands see it.
 class EngineCommands : public CommandTarget {
 public:
-    EngineCommands(AgentEngine &e, const std::string &envelope) : m_e(e), m_envelope(envelope) {}
+    EngineCommands(AgentEngine &e, std::string envelope, bool mayWait = true) : m_e(e), m_envelope(std::move(envelope)), m_mayWait(mayWait) {}
     void checkNow() override { m_e.checkNow(); }
     void setPaused(bool paused) override { m_e.setPaused(paused); }
     std::string deferralReason() const override { return m_e.deferralReason(); }
     std::vector<std::string> productNames() const override
     {
-        std::vector<std::string> n;
-        for (const ProductConfig &p : m_e.config().products) n.push_back(p.name);
-        return n;
+        return m_e.productNames();
     }
     void acceptLicense(const std::string &product, const std::string &licence) override { m_e.acceptLicense(product, licence); }
     bool install(const std::string &product, const std::string &version) override { return asCommand([&](std::string *e) { return m_e.install(product, version, e); }); }
     bool rollback(const std::string &product, const std::string &version) override { return asCommand([&](std::string *e) { return m_e.rollback(product, version, e); }); }
+    std::string offerRefusal(const std::string &product) const override { return m_e.offerRefusal(product); }
+    bool installLater(const fleet::Command &c) override { return m_mayWait && m_e.installLater(c); }
+    JobAnswer uninstall(const fleet::Command &c) override
+    {
+        JobAnswer a;
+        asCommand([&](std::string *) { a.refusal = m_e.uninstall(c.product, c.id, &a.pending); return a.refusal.empty(); });
+        return a;
+    }
     void beginSigned(const fleet::SignedBy &by) override { m_e.setCommandSignedBy(by); }
     void beginCommand(const std::string &id) override { m_id = id; }
     std::string scriptRefusal(const fleet::Script &s) const override { return m_e.scriptRefusal(s); }
@@ -106,7 +112,8 @@ private:
         return ok;
     }
     AgentEngine &m_e;
-    const std::string &m_envelope;   // the signed command as it came
+    std::string m_envelope;   // the signed command as it came
+    bool m_mayWait;           // whether an install may wait for a newer catalogue
     std::string m_id;
 };
 
@@ -201,6 +208,8 @@ AgentEngine::AgentEngine(AgentConfig config, AgentIo io)
       m_relay(std::move(io.relay))
 {
     m_trust = std::make_unique<TrustKeeper>(m_db, m_config, [this](const std::string &level, const std::string &m) { log(level, {}, m); });
+    m_catalogue = std::make_unique<Catalogue>(m_db, *m_trust, [this](const std::string &level, const std::string &m) { log(level, {}, m); });
+    m_chosen = std::make_unique<Chosen>(m_db);
     m_intake = std::make_unique<CommandIntake>(m_db, m_config, *m_trust);
     m_identity = std::make_unique<MachineIdentity>(m_config.stateDir);
     m_joining = std::make_unique<Joining>(*m_identity, std::make_unique<io::ScopedHttpClient>(m_sharedHttp), m_config.report.url, m_config.github.userAgent);
@@ -280,7 +289,8 @@ AgentEngine::~AgentEngine()
 const ProductConfig *AgentEngine::productConfig(const std::string &name) const
 {
     for (const ProductConfig &p : m_config.products) if (p.name == name) return &p;
-    return nullptr;
+    const Chosen::Entry *e = m_chosen->find(name);
+    return e && e->product.package.empty() ? &e->product : nullptr;
 }
 
 std::string AgentEngine::cachePath(const std::string &product, const std::string &version) const
@@ -323,7 +333,9 @@ bool AgentEngine::start(std::string *err)
     m_trust->load();   // before anything that needs the machine's id
     if (!m_identity->belongsTo(machineHash())) log("error", {}, "this machine's key was made for another machine id: it has to join the fleet again (updraftd enrol)");
     if (!m_policySerials.restore(m_db.readSetting("policy.accepted").value_or("unreadable"))) { if (err) *err = "the record of accepted policies is damaged"; return false; }
+    if (!m_catalogue->load(&why) || !m_chosen->load(&why)) { if (err) *err = why; return false; }
     recoverInterrupted();
+    dropUnfinishedChoices();
     m_secrecy = std::make_unique<ScriptSecrecy>(*m_identity, machineHash());
     m_started = true;
     for (const ProductConfig &p : m_config.products) {
@@ -418,6 +430,7 @@ ProductRecord AgentEngine::productRecord(const std::string &name) const
 base::Json AgentEngine::vendorRecordFor(const Job &j)
 {
     base::Json r;
+    if (!j.application.empty()) r.set("application", j.application).set("identifier", j.identifier);
     r.set("version", j.spec.version).set("installer", j.artifact.installer->toJson()).set("sha256", j.artifact.sha256)
         .set("size", double(j.artifact.size)).set("file", j.pkgPath);
     return r;
@@ -475,6 +488,13 @@ void AgentEngine::scheduleNext()
 void AgentEngine::recoverInterrupted()
 {
     for (const JobRecord &j : m_db.jobsInState("running")) {
+        if (j.kind == "uninstall") {
+            const bool gone = !m_db.product(j.product);   // it was final, and only the job's last line is missing
+            const Removal::Result r = gone ? Removal::Result{true, false, {}, {}} : Removal::recover(m_db, j, m_config.stateDir);
+            m_db.updateJob(j.id, gone ? "succeeded" : r.rolledBack ? "rolledback" : "failed", "recovered", 0, r.error);
+            log(gone ? "info" : "warn", j.product, gone ? "it was removed" : "removing it was " + r.error);
+            continue;
+        }
         const std::string backup = uds::Journal::backupDirFor(m_config.stateDir, j.id);
         const uds::RollbackReport rep = uds::recoverJob(&m_db, j.id, backup);
         m_db.updateJob(j.id, rep.ok ? "rolledback" : "failed", "recovered", 0,
@@ -500,7 +520,7 @@ void AgentEngine::checkNow()
     m_checking = true;
     m_lastCheckError.clear();
     emitEvent("checkStarted", base::Json::Object{});
-    fetchTrust([this] { fetchPolicy(); });
+    fetchTrust([this] { fetchCatalogue([this] { fetchPolicy(); }); });
 }
 
 // Before the policy, and on its own: a policy that did not change says nothing about who may sign the next one. Goes on whatever comes of
@@ -543,6 +563,7 @@ void AgentEngine::finishCheck()
     flushReports();   // anything queued while the server was unreachable
     m_checking = false;
     m_lastCheck = base::Time::now();
+    settleLateInstalls();
     emitEvent("stateChanged", status());
     pump();
     if (!busy()) notifyIdle();
@@ -708,7 +729,7 @@ void AgentEngine::armDueTimer()
     m_dueTimer.stop();
     if (!m_started) return;
     std::optional<base::TimePoint> next;
-    for (const ProductConfig &pc : m_config.products) {
+    for (const ProductConfig &pc : allProducts()) {
         const auto at = pending(pc.name).time("installAt");
         if (at && (!next || *at < *next)) next = at;
     }
@@ -724,8 +745,9 @@ void AgentEngine::watchOpenApps()
 {
     const auto waiting = [this](const ProductConfig &pc) { return pending(pc.name).reason() == "in-use"; };
     const auto closed = [&](const ProductConfig &pc) { return waiting(pc) && !OpenPrograms::under(pending(pc.name).text("app")); };
-    if (!busy() && !downloadsBlocked() && std::ranges::any_of(m_config.products, closed)) reevaluate();
-    if (std::ranges::any_of(m_config.products, waiting)) m_openTimer.start(m_openAppInterval);
+    const std::vector<ProductConfig> all = allProducts();
+    if (!busy() && !downloadsBlocked() && std::ranges::any_of(all, closed)) reevaluate();
+    if (std::ranges::any_of(all, waiting)) m_openTimer.start(m_openAppInterval);
 }
 
 void AgentEngine::reevaluate()
@@ -741,7 +763,14 @@ void AgentEngine::applyPolicy(const Policy &policy)
     if (!deferral.empty() && deferral != "paused" && deferral != m_lastDeferral) log("info", {}, "automatic installs deferred: " + deferral);
     m_lastDeferral = deferral;
     const bool blocked = downloadsBlocked();
-    for (const ProductConfig &pc : m_config.products) {
+    for (const ProductConfig &pc : allProducts()) {
+        if (removing(pc.name)) continue;
+        if (!managed(pc.name) && !m_catalogue->grant(pc.name, m_now())) {   // it stays as it is, and gets nothing new
+            m_lastResolution.erase(pc.name);
+            m_targetInfo.erase(pc.name);
+            releaseUnwanted(pc.name, {});
+            continue;
+        }
         const ResolveContext ctx = resolveContext(pc);
         const Resolution res = policy.resolve(ctx);
         m_lastResolution[pc.name] = res;
@@ -753,6 +782,7 @@ void AgentEngine::applyPolicy(const Policy &policy)
         if (!pc.self) scheduleFetchAhead(pc, PolicyTarget::fetchAhead(policy, ctx, res, Lookup::value(m_failedTarget, pc.name)), blocked, enqueued, wanted);
         releaseUnwanted(pc.name, wanted);
     }
+    if (m_packageProducts) m_packageProducts->setProducts(systemProducts());
     if (m_packageProducts)
         m_packageProducts->apply(policy, [this](const ProductConfig &pc) { return resolveContext(pc); }, {deferral, m_now(), m_config.checkIntervalMinutes});
     armDueTimer();
@@ -875,10 +905,10 @@ void AgentEngine::releaseUnwanted(const std::string &product, const std::set<std
 
 bool AgentEngine::enqueue(const Spec &spec, std::string *err)
 {
-    if (!productConfig(spec.product)) { if (err) *err = "unknown product '" + spec.product + "'"; return false; }
+    if (spec.kind != "uninstall" && !productConfig(spec.product)) { if (err) *err = "unknown product '" + spec.product + "'"; return false; }
     if (!Version::parse(spec.version)) { if (err) *err = "'" + spec.version + "' is not a valid version"; return false; }
-    if (m_job && m_job->spec.product == spec.product && m_job->spec.version == spec.version) return true;   // already running
-    for (const Spec &q : std::as_const(m_queue)) if (q.product == spec.product && q.version == spec.version) return true;
+    const auto same = [&](const Spec &s) { return s.product == spec.product && s.version == spec.version && (s.kind == "uninstall") == (spec.kind == "uninstall"); };
+    if ((m_job && same(m_job->spec)) || std::ranges::any_of(m_queue, same)) return true;   // already under way
     m_queue.push_back(spec);
     if (m_queue.back().logId.empty()) m_queue.back().logId = m_commandLogId;
     pump();
@@ -891,6 +921,11 @@ bool AgentEngine::install(const std::string &product, const std::string &version
     const auto target = Version::parse(version);
     if (!target) { if (err) *err = "'" + version + "' is not a valid version"; return false; }
     if (const std::string why = refusedByPolicy(product, *target); !why.empty()) { if (err) *err = why; return false; }
+    if (removing(product)) { if (err) *err = product + " is being removed"; return false; }
+    if (const std::string why = productConfig(product) ? std::string() : choose(product, m_commandLogId.empty() ? Chosen::By::Person : Chosen::By::Fleet); !why.empty()) {
+        if (err) *err = why == "no-product" ? "unknown product '" + product + "'" : product + " cannot be installed: " + why;
+        return false;
+    }
     m_failedTarget.erase(product);   // an explicit request overrides the failure back-off
     m_db.setSetting("self.bad." + product, {});
     std::string kind = "install";
@@ -989,15 +1024,18 @@ void AgentEngine::pump()
     m_job->id = m_db.createJob(m_job->spec.product, m_job->spec.kind, m_job->from, m_job->spec.version);
     m_job->clock.restart();
     m_job->clock.seedTotalSeconds(m_db.typicalJobSeconds(m_job->spec.product));
-    log("info", m_job->spec.product, m_job->spec.kind + " " + (m_job->from.empty() ? std::string("(none)") : m_job->from) + " -> " + m_job->spec.version
+    const bool removal = m_job->spec.kind == "uninstall";
+    if (removal) log("info", m_job->spec.product, "removing " + m_job->spec.version);
+    else log("info", m_job->spec.product, m_job->spec.kind + " " + (m_job->from.empty() ? std::string("(none)") : m_job->from) + " -> " + m_job->spec.version
         + " started" + (m_job->spec.automatic ? " (policy)" : " (manual)"));
     ProductRecord r = rec.value_or(ProductRecord{});
     r.name = m_job->spec.product;
-    r.state = "updating";
+    r.state = removal ? "removing" : "updating";
     m_db.upsertProduct(r);
     beginInstallLog(*m_job);
     emitEvent("stateChanged", status());
-    phaseResolve(*m_job);
+    if (removal) phaseRemove(*m_job);
+    else phaseResolve(*m_job);
 }
 
 // report.install_logs: the job's log goes to the fleet server as it is written. Off by default: it can name paths.
@@ -1101,9 +1139,8 @@ void AgentEngine::acceptManifest(Job &j, const std::string &bytes, const std::st
     const Artifact *art = m->artifactFor(m_config.platform);
     if (!art) { failJob("verify", "no artifact for " + m_config.platform); return; }
     if (const std::string why = versionRefusal(j, *m); !why.empty()) { failJob("verify", why); return; }
-    if (art->external()) {
-        if (const std::string refusal = externalRefusal(*art, j.spec.product); !refusal.empty()) { failJob("verify", refusal); return; }
-    }
+    if (const std::string why = grantRefusal(j, *art); !why.empty()) { failJob("verify", why); return; }
+    if (const auto g = art->external() ? m_catalogue->grant(j.spec.product, m_now()) : std::nullopt; g && g->vendor) j.hosts = g->vendor->hosts;
     if (art->url.empty() && !j.release.asset(art->asset)) { failJob("resolve", "release is missing asset " + art->asset); return; }
     j.manifest = *m;
     j.artifact = *art;
@@ -1199,7 +1236,7 @@ void AgentEngine::downloadFull(Job &j)
         dr.request.url = j.artifact.url;
         dr.request.setHeader("User-Agent", "updraft-agent");
         dr.request.timeoutMs = 30000;
-        dr.allowedHosts = m_config.externalInstallers.hosts;
+        dr.allowedHosts = j.hosts;
     }
     dr.destPath = j.pkgPath;
     dr.expectedSize = j.artifact.size;
@@ -1355,7 +1392,7 @@ uds::RunResult AgentEngine::runInstall(const InstallWork &w)
     };
     r = session.install(&host);
     // for good only once the job says so: the result comes after this
-    if (r.ok) postToJob(w.id, [dir = session.installDir()](Job &j) { j.installedIn = dir; });
+    if (r.ok) postToJob(w.id, [dir = session.installDir(), program = session.recordedProgram()](Job &j) { j.installedIn = dir; j.program = program; });
     return r;
 }
 
@@ -1383,22 +1420,24 @@ std::string AgentEngine::vendorRollbackRefusal(const std::string &product) const
     return {};
 }
 
-// Why this machine may not run a vendor installer for `product` ("" = it may). The machine's own config decides: a signed
+// Why this machine may not run a vendor installer for `product` ("" = it may). A person signed that in the package's grant: a release's
 // manifest alone never makes the agent run a vendor's code.
 std::string AgentEngine::externalRefusal(const Artifact &art, const std::string &product) const
 {
-    const auto &ext = m_config.externalInstallers;
-    if (!ext.enabled) return product + " is a vendor installer, and vendor installers are off on this machine (config: external_installers.enabled)";
-    if (!Has::item(ext.products, product)) return product + " may not use a vendor installer on this machine (add it to external_installers.products)";
+    if (!m_config.externalInstallers.enabled) return product + " is a vendor installer, and vendor installers are off on this machine (config: external_installers.enabled)";
+    std::string why;
+    const auto grant = m_catalogue->grant(product, m_now(), &why);
+    if (!grant) return product + " is a vendor installer, which needs a grant in the catalogue: " + why;
+    if (!grant->vendor) return product + " may not use a vendor installer: its grant does not say so";
     if (productConfig(product)->self) return "the updater cannot update itself with a vendor installer";
     const auto &lic = art.installer->license;
-    if (lic && !Has::item(ext.licenses, lic->name) && !Lookup::value(m_acceptedLicenses, product).contains(lic->name))
-        return product + " needs the licence \"" + lic->name + "\" (" + lic->textUrl + "), which is not in external_installers.licenses";
+    if (lic && !Has::item(grant->vendor->licenses, lic->name) && !Lookup::value(m_acceptedLicenses, product).contains(lic->name))
+        return product + " needs the licence \"" + lic->name + "\" (" + lic->textUrl + "), which its grant does not accept";
     if (art.url.empty()) return {};
     // ASCII on both sides: the manifest's URL is ASCII, and the hosts list keeps an international name as "xn--..."
     const auto url = base::Url::parse(art.url);
     const std::string host = url ? url->host() : std::string();
-    if (!Has::item(ext.hosts, host)) return product + " downloads from " + host + ", which is not in external_installers.hosts";
+    if (!Has::item(grant->vendor->hosts, host)) return product + " downloads from " + host + ", which its grant does not name";
     return {};
 }
 
@@ -1438,6 +1477,7 @@ void AgentEngine::phaseExternal(Job &j)
         if (er.ok && !ExternalInstaller::staysCached(spec)) base::Fs::remove(file);
         m_scheduler->post([this, id, r, er] {
             if (!er.inUse.empty()) { onApplicationOpen(id, er); return; }
+            if (m_job && m_job->id == id) { m_job->application = er.application; m_job->identifier = er.identifier; }
             if (er.uninstalled) forgetVendorInstall(m_job ? m_job->spec.product : std::string());
             if (er.rebootRequired && m_job && m_job->id == id) log("warn", m_job->spec.product, "the installer asks for a restart (exit code " + std::to_string(er.exitCode) + ")");
             onInstallDone(id, r);
@@ -1517,6 +1557,7 @@ void AgentEngine::onInstallDone(int jobId, const uds::RunResult &r)
         m_selfUpdate->removeStaleFiles(j.spec.product, oldLog, r.installLog);
         m_db.clearInstallLog(j.spec.product, j.from);
     }
+    if (!oldLog.empty() && !j.artifact.external()) InstallLogs::replace(m_db, j.spec.product, j.spec.version, InstallLogs::withEarlier(oldLog, r.installLog));
     ProductRecord rec = productRecord(j.spec.product);
     if (j.from != j.spec.version) rec.previousVersion = j.from;
     rec.installedVersion = j.spec.version;
@@ -1528,6 +1569,7 @@ void AgentEngine::onInstallDone(int jobId, const uds::RunResult &r)
     m_db.setSetting("undo.allowed." + j.spec.product, undo ? "1" : "0");
     m_db.setSetting("delivery." + j.spec.product, j.artifact.external() ? "vendor" : "");
     m_db.setSetting("dir." + j.spec.product, j.installedIn);
+    m_db.setSetting(Removal::scriptKey(j.spec.product), j.program);
     m_db.setSetting("external." + j.spec.product, j.artifact.external() ? vendorRecordFor(j).dump() : std::string());
     for (const std::string &w : r.warnings) log("warn", j.spec.product, w);
     phaseHealthCheck(j);
@@ -1597,6 +1639,7 @@ void AgentEngine::finishJob(bool ok, const std::string &stdState, const std::str
         if (j.unvouched) m_unvouched[j.spec.product] = m_trust->trust().serial();
         else m_unvouched.erase(j.spec.product);
     }
+    const std::string product = j.spec.product;
     const double seconds = j.clock.elapsedMs() / 1000.0;
     queueReport(j, stdState, stdError);
     const std::string took = base::ProgressText::duration(seconds);
@@ -1608,6 +1651,8 @@ void AgentEngine::finishJob(bool ok, const std::string &stdState, const std::str
     j.joinWorker();
     const bool again = ok && j.spec.automatic && j.spec.kind != "rollback" && j.spec.prestage.empty();
     jobGone();
+    if (!ok) forgetFailedChoice(product);
+    softwareChanged();
     emitEvent("stateChanged", status());
     // A successful install may free this machine to fetch what was announced for later (the next version, the target
     // it was outside the rollout for). Only an automatic install looks again: a manual one or a rollback is the user's
@@ -1677,6 +1722,7 @@ void AgentEngine::maybeQueueTelemetry()
     in.cpuPercent = base::SystemStats::cpuPercent(m_cpuAtLastReport, cpu);
     m_cpuAtLastReport = cpu;
     in.machineHash = machineHash();
+    for (const auto &[name, id] : m_catalogue->systemNames(systemManager(), m_now())) in.packages.push_back(name);
     in.agentVersion = kAgentVersion.toString();
     if (m_vms) in.vms = m_vms->owned();
     base::Json r = TelemetryCollector::collect(m_config, in);
@@ -1723,9 +1769,10 @@ void AgentEngine::maybeQueueState()
     maybeQueueTrust();
     maybeQueueWake();
     maybeQueueTelemetry();
+    maybeQueueSoftware();
     if (m_config.report.url.empty() || !m_config.report.state) return;
     base::Json products = base::Json::Array{};
-    for (const ProductConfig &pc : m_config.products) products.push(stateOf(pc));
+    for (const ProductConfig &pc : allProducts()) products.push(stateOf(pc));
     base::Json r;
     r.set("type", "state").set("machine", machineHash()).set("platform", m_config.platform)
         .set("agent", kAgentVersion.toString()).set("products", std::move(products));
@@ -1936,6 +1983,8 @@ void AgentEngine::startPackageRunner()
     o.config = m_config.osPackages;
     o.updates = m_config.osUpdates;
     o.holds = holds;
+    o.dirs = m_packageDirs;
+    o.granted = [this](const std::string &name) { return m_catalogue->systemNames(systemManager(), m_now()).contains(name); };
     o.root = PackageRunner::isRoot();
     o.maxOutput = std::size_t(m_config.scripts.maxOutputKib) * 1024;
     PackageRunner::Host host;
@@ -1944,16 +1993,17 @@ void AgentEngine::startPackageRunner()
     host.save = [this](const std::string &state) { m_db.setSetting("packages.queue", state); };
     host.saveHolds = [this](const std::string &state) { m_db.setSetting("updates.holds", state); };
     host.log = [this](const std::string &level, const std::string &message) { log(level, {}, message); };
+    host.changed = [this](const fleet::Packages &p, const PackageJob::Result &r) { systemChanged(p, r); };
     m_packages = std::make_unique<PackageRunner>(*m_scheduler, std::move(o), std::move(host));
     if (!saved.empty()) m_packages->resume(saved);
     m_packages->upkeep(base::Time::now());
     installGuestTools();
-    if (m_config.packageProducts.empty()) return;
     PackageProducts::Host ph;
     ph.log = [this](const std::string &level, const std::string &product, const std::string &message) { log(level, product, message); };
     ph.setting = [this](const std::string &key) { return m_db.setting(key); };
     ph.setSetting = [this](const std::string &key, const std::string &value) { m_db.setSetting(key, value); };
-    m_packageProducts = std::make_unique<PackageProducts>(*m_packages, m_config.packageProducts, std::vector<std::string>{}, std::move(ph));
+    ph.installed = [this](const std::string &product, const std::string &version) { return systemInstalled(product, version); };
+    m_packageProducts = std::make_unique<PackageProducts>(*m_packages, systemProducts(), m_packageDirs, std::move(ph));
 }
 
 void AgentEngine::reportPackages(const std::string &commandId, const PackageJob::Result &result)
@@ -1968,7 +2018,7 @@ void AgentEngine::reportPackages(const std::string &commandId, const PackageJob:
 }
 
 // guest_tools.auto: in a VM whose tools are not running, the tools for its hypervisor are installed once per start,
-// through the owner's os_packages like any other package (never past its allow list).
+// like any other package. The setting is the owner's yes: they need no grant.
 void AgentEngine::installGuestTools()
 {
     if (!m_config.guestTools.autoInstall || !m_packages) return;
@@ -1978,12 +2028,14 @@ void AgentEngine::installGuestTools()
     fleet::Packages p;
     for (const std::string &name : fleet::GuestTools::packages(*hv)) p.packages.push_back({name, {}});
     if (p.packages.empty()) return;
-    if (const std::string why = m_packages->refusal(p); !why.empty()) {
+    PackageRunner::Extras own;
+    own.ownYes = true;
+    if (const std::string why = m_packages->refusal(p, true); !why.empty()) {
         log("warn", {}, "guest tools for " + f.hypervisor + " are not running and cannot be installed: " + why);
         return;
     }
     log("info", {}, "guest tools for " + f.hypervisor + " are not running: installing them");
-    m_packages->submit("guest tools", p, {}, [this, hv = f.hypervisor](const PackageJob::Result &r) {
+    m_packages->submit("guest tools", p, own, [this, hv = f.hypervisor](const PackageJob::Result &r) {
         log(r.outcome == "applied" ? "info" : "warn", {}, "guest tools for " + hv + ": " + r.outcome + (r.detail.empty() ? "" : " (" + r.detail + ")"));
     });
 }
@@ -2311,6 +2363,24 @@ void AgentEngine::handleCommands(const base::Json &envelopes)
                 " signed by " + v.signedBy.describe() + ": " + result.outcome);
         setCommandSignedBy({});
         queueCommandResult(v.command->id, result.outcome, result.code, v.signedBy);
+        m_scheduler->post([this] { flushReports(); });
+    }
+}
+
+// Signed installs of something this machine did not know when they came.
+void AgentEngine::settleLateInstalls()
+{
+    std::vector<LateInstall> now, later;
+    for (LateInstall &l : m_late) (std::exchange(l.nextCheck, false) ? later : now).push_back(std::move(l));
+    m_late = std::move(later);
+    if (!m_late.empty()) m_scheduler->post([this] { checkNow(); });
+    for (const LateInstall &l : now) {
+        EngineCommands target(*this, {}, false);
+        CommandExecutor::Result r{"refused", "expired"};
+        if (base::Time::now() < l.command.expires) r = CommandExecutor(target).run(fleet::VerifiedCommand{.command = l.command, .signedBy = l.by});
+        setCommandSignedBy({});
+        log("info", l.command.product, "command " + l.command.id + " (install), after a look at the catalogue: " + r.outcome + (r.code.empty() ? "" : " (" + r.code + ")"));
+        queueCommandResult(l.command.id, r.outcome, r.code, l.by);
         m_scheduler->post([this] { flushReports(); });
     }
 }
@@ -2682,7 +2752,7 @@ void AgentEngine::pruneCache(const std::string &product)
 base::Json AgentEngine::products() const
 {
     base::Json a = base::Json::Array{};
-    for (const ProductConfig &pc : m_config.products) a.push(productJson(pc));
+    for (const ProductConfig &pc : allProducts()) a.push(productJson(pc));
     return a;
 }
 

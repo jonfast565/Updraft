@@ -16,6 +16,7 @@ namespace updraft::lite {
 
 struct UPDRAFT_LITE_EXPORT Product {
     bool self = false;                 // this client itself
+    bool chosen = false;               // from the catalogue (State::chosen), not from the settings
     std::string name;
     std::string channel = "stable";
     std::string tagPrefix = "v";       // release folder = tagPrefix + version
@@ -38,14 +39,13 @@ struct UPDRAFT_LITE_EXPORT Config {
     std::vector<std::string> hostGroups;
     std::string applications;          // Macs: where applications from archives go, "" = the system's own folder
     std::vector<Product> products;
+    bool automatic = false;            // install_mode for all that have none of their own
     InstallSchedule schedule;          // when what installs by itself may
     MaintenanceWindow window;
     std::optional<Proxy> proxy;        // instead of the system's
 
-    struct ExternalInstallers {        // off until the owner names the products
-        bool enabled = false;
-        std::vector<std::string> products, licenses, hosts;   // hosts: vendors' servers, https only
-    } external;
+    struct ExternalInstallers { bool enabled = true; } external;   // vendors' installers: which ones is said by the catalogue's grants
+    struct Portal { bool enabled = true; } portal;                 // people here may install, remove and ask for software of the catalogue
 
     // Its fleet server, when it has one that old clients can reach (updraft-fleet-server --old-clients-port): http://server:port
     struct Report {
@@ -53,6 +53,8 @@ struct UPDRAFT_LITE_EXPORT Config {
         bool state = true;             // what is installed here and how installs ended
         bool telemetry = false;        // the system's version and how long it runs
         bool commands = false;         // takes signed commands from the server's answers
+        bool software = false;         // what was chosen from the catalogue
+        bool requests = false;         // what somebody here asks for
     } report;
     struct Scripts {                   // of signed commands: off until they are turned on and their languages named
         bool enabled = false;
@@ -69,7 +71,7 @@ struct UPDRAFT_LITE_EXPORT Config {
     std::string own;                   // the file as it is; "" = the fleet decides nothing here
 
     // The settings of the fleet that this client can follow (SettingsSchema's names); the others are said to be ignored.
-    static const std::vector<std::string_view> &followed(bool secure);   // secure: it can speak https
+    static const std::vector<std::string_view> &followed();
 
     const Product *product(std::string_view name) const;
     static std::optional<Config> fromJson(std::string_view json, const Paths &paths, std::string *error, bool secure = false);

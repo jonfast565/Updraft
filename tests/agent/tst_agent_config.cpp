@@ -53,8 +53,7 @@ std::string dump(const AgentConfig &c)
     o << "source=" << S(c.source.kind) << " " << S(c.source.url) << " auth=" << S(c.source.authorization) << "\n";
     o << "report=" << S(c.report.url) << " state=" << B(c.report.state) << " telemetry=" << B(c.report.telemetry)
       << " identify=" << B(c.report.identify) << " commands=" << B(c.report.commands) << " label=" << S(c.report.label) << "\n";
-    o << "external=" << B(c.externalInstallers.enabled) << " " << L(c.externalInstallers.products) << " " << L(c.externalInstallers.hosts) << " "
-      << L(c.externalInstallers.licenses) << "\n";
+    o << "external=" << B(c.externalInstallers.enabled) << " packages=" << B(c.osPackages.enabled) << " " << B(c.osPackages.remove) << " portal=" << B(c.portal.enabled) << "\n";
     o << "keep=" << c.keepPackages << " undo=" << c.undoWindowHours << " interval=" << c.checkIntervalMinutes << " jitter=" << c.jitterPercent
       << " startup=" << c.startupDelayMs << " metered=" << B(c.deferOnMetered) << " maxBps=" << c.maxBytesPerSec << "\n";
     o << "window=" << W(c.maintenanceWindow) << " schedule=" << Sch(c.installSchedule) << " mode=" << S(c.installMode) << "\n";
@@ -145,13 +144,7 @@ const std::vector<std::pair<const char *, std::string>> &corpus()
         {"reportLabelEmoji", c(R"("report":{"url":"https://f.example.com","label":"0123456789012345678901234567890123456789012345678901234567😀"})")},
         {"reportLabelNewline", c(R"("report":{"url":"https://f.example.com","label":"a\nb"})")},
         {"reportBoolsAsNumbers", c(R"("report":{"url":"https://f.example.com","state":0,"telemetry":1})")},
-        {"external", c(R"("external_installers":{"enabled":true,"products":["acme-app","b.c_d"],"hosts":["Downloads.Example.COM"],"licenses":["EULA 2"]})")},
-        {"externalBadProduct", c(R"("external_installers":{"products":["a b"]})")},
-        {"externalBadHost", c(R"("external_installers":{"hosts":["https://x"]})")},
-        {"externalEmptyLicence", c(R"("external_installers":{"licenses":[""]})")},
-        {"externalLongLicence", c(R"("external_installers":{"licenses":[")" + std::string(121, 'x') + R"("]})")},
-        {"externalLicence120", c(R"("external_installers":{"licenses":[")" + std::string(120, 'x') + R"("]})")},
-        {"externalProductNumber", c(R"("external_installers":{"products":[5]})")},
+        {"software", c(R"("external_installers":{"enabled":false},"os_packages":{"remove":false},"portal":{"enabled":false})")},
         {"products", c(R"("products":[{"name":"app","repo":"acme/app","channel":"beta","install_dir":"/opt/app","tag_prefix":"","health_check":["/bin/true","x"],"health_check_timeout_ms":5000,"install_mode":"download-only","install_schedule":{"at":"04:00"},"self":true,"self_confirm_ms":100,"self_swap_timeout_ms":200}])")},
         {"productDefaults", c(R"("products":[{"name":"app","repo":"acme/app"}])")},
         {"productSelfTimeouts", c(R"("products":[{"name":"app","repo":"acme/app","self_confirm_ms":0,"self_swap_timeout_ms":99999999}])")},
@@ -162,7 +155,6 @@ const std::vector<std::pair<const char *, std::string>> &corpus()
         {"productBadSchedule", c(R"("products":[{"name":"app","repo":"acme/app","install_schedule":{"days":["xyz"]}}])")},
         {"productStaticBadName", R"({"root_certificate":")" UPDRAFT_TEST_ROOT R"(","source":{"kind":"https","url":"https://u.example.com"},"products":[{"name":"a/b"}]})"},
         {"productHealthTimeoutFraction", c(R"("products":[{"name":"app","repo":"acme/app","health_check_timeout_ms":1.5}])")},
-        {"externalTrailingNewline", c(R"("external_installers":{"products":["acme\n"],"hosts":["x.example.com\n"]})")},
         {"duplicateKey", c(R"("keep_packages":2,"keep_packages":5)")},
         {"labelEmoji61", c(R"("report":{"url":"https://f.example.com","label":"01234567890123456789012345678901234567890123456789012345678😀"})")},
         {"urlSpace", c(R"("source":{"kind":"https","url":"https://u.example.com/a b"})")},
@@ -188,23 +180,6 @@ std::string result(const std::string &json)
         c = C::fromJson(json, &err);
     }
     return c ? dump(*c) : "ERROR: " + err + "\n";
-}
-
-// Where the std parser deliberately differs from the Qt one: the result it gives instead.
-const std::map<std::string, std::string> &stricter()
-{
-    static const std::map<std::string, std::string> m = {
-        // duplicate keys are an error, not "the last one wins"
-        {"duplicateKey", "ERROR: config is not valid JSON: duplicate key at byte 549\n"},
-        // the JSON error text is base::Json's
-        {"empty", "ERROR: config is not valid JSON: unexpected end of input at byte 0\n"},
-        {"notJson", "ERROR: config is not valid JSON: expected a string key at byte 1\n"},
-        // a name or host with a trailing newline is not a name ($ in the old pattern matched before a final newline)
-        {"externalTrailingNewline", "ERROR: external_installers.products must be product names\n"},
-        // a URL with a space is refused, not percent-encoded
-        {"urlSpace", "ERROR: source.url must be an https URL (or file:/// for a local mirror), without ?query or #fragment\n"},
-    };
-    return m;
 }
 
 std::string all()
@@ -257,27 +232,12 @@ public:
         UPDRAFT_COMPARE(got.size(), want.size());
         std::string diff;
         for (const auto &[name, text] : want) {
-            const std::string expected = stricter().count(name) ? stricter().at(name) : text;
-            if (!got.count(name) || got.at(name) != expected) diff += "== " + name + "\nwant:\n" + expected + "got:\n" + (got.count(name) ? got.at(name) : "(missing)\n");
+            if (!got.count(name) || got.at(name) != text) diff += "== " + name + "\nwant:\n" + text + "got:\n" + (got.count(name) ? got.at(name) : "(missing)\n");
         }
         REQUIRE_MESSAGE(diff.empty(), diff.c_str());
     }
-    // A host written in Unicode is kept in the ASCII form a URL carries; look-alikes and broken names are refused.
-    void externalHostsInternational()
-    {
-        const auto hosts = [](const std::string &list) {
-            std::string err;
-            const auto c = AgentConfig::fromJson(R"({"policy_repo":"acme/policy","root_certificate":")" UPDRAFT_TEST_ROOT R"(","machine_id":"m1","platform":"linux-x64",)"
-                                                 R"("state_dir":"/s","ipc_name":"ipc","external_installers":{"hosts":)" + list + "}}", &err);
-            return c ? L(c->externalInstallers.hosts) : "ERROR: " + err;
-        };
-        UPDRAFT_COMPARE(hosts("[\"B\u00dccher.de\",\"xn--bcher-kva.example\",\"Download.Qt.io\"]"), std::string("[xn--bcher-kva.de|xn--bcher-kva.example|download.qt.io]"));
-        const std::string refused = "ERROR: external_installers.hosts must be host names (no scheme, port or path)";
-        UPDRAFT_COMPARE(hosts("[\"a\u200bb.example\"]"), refused);   // zero-width space: a look-alike of ab.example
-        UPDRAFT_COMPARE(hosts("[\"b\u00fccher.de/x\"]"), refused);
-    }
 
-    // os_packages is off until the owner turns it on; the allow list holds names or "*", removal needs its own yes.
+    // Packages with a grant may be installed and removed unless the owner says no; upgrading everything goes past the grants and needs a yes.
     void osPackagesGate()
     {
         const auto read = [](const std::string &extra, std::string *err) {
@@ -287,38 +247,31 @@ public:
         std::string err;
         auto c = read("", &err);
         REQUIRE(c);
-        REQUIRE(!c->osPackages.enabled);
-        REQUIRE(!c->osPackages.allows("htop"));
+        REQUIRE((c->osPackages.enabled && c->osPackages.remove && !c->osPackages.upgrade && c->externalInstallers.enabled && c->portal.enabled));
+        REQUIRE((!c->report.software && !c->report.requests));
         REQUIRE(!c->guestTools.autoInstall);
-        c = read(R"(,"os_packages":{"enabled":true,"allow":["htop","open-vm-tools"],"timeout_minutes":5},"guest_tools":{"auto":true})", &err);
+        c = read(R"(,"os_packages":{"remove":false,"timeout_minutes":5},"guest_tools":{"auto":true})", &err);
         REQUIRE_MESSAGE(c, err);
-        REQUIRE(c->osPackages.allows("htop"));
-        REQUIRE(!c->osPackages.allows("curl"));
         REQUIRE(!c->osPackages.remove);
-        REQUIRE(!c->osPackages.upgrade);   // "*" is not a yes to upgrading everything
         REQUIRE(read(R"(,"os_packages":{"enabled":true,"upgrade":true})", &err)->osPackages.upgrade);
         REQUIRE(!c->osUpdates.enabled);     // package updates are no yes to the system's own
         const auto up = read(R"(,"os_updates":{"enabled":true,"timeout_minutes":30})", &err);
         REQUIRE_MESSAGE(up, err);
-        REQUIRE((up->osUpdates.enabled && up->osUpdates.timeoutMinutes == 30 && !up->osPackages.enabled));
+        REQUIRE((up->osUpdates.enabled && up->osUpdates.timeoutMinutes == 30));
         UPDRAFT_COMPARE(c->osPackages.manager, std::string("auto"));
         UPDRAFT_COMPARE(c->osPackages.timeoutMinutes, 5);
         REQUIRE(c->guestTools.autoInstall);
-        c = read(R"(,"os_packages":{"enabled":true,"allow":["*"]})", &err);
-        REQUIRE(c->osPackages.allows("anything"));
         const std::vector<std::pair<std::string, std::string>> bad = {
             {R"(,"os_updates":{"timeout_minutes":0})", "os_updates.timeout_minutes must be"},
             {R"(,"os_packages":{"manager":"pacman"})", "os_packages.manager must be"},
-            {R"(,"os_packages":{"allow":["-o"]})", "os_packages.allow must list package names"},
-            {R"(,"os_packages":{"allow":["a b"]})", "os_packages.allow must list package names"},
             {R"(,"os_packages":{"timeout_minutes":0})", "os_packages.timeout_minutes must be 1 to 1440"},
         };
         for (const auto &[extra, expect] : bad) {
             REQUIRE_MESSAGE(!read(extra, &err), extra);
             REQUIRE_MESSAGE(err.find(expect) != std::string::npos, err);
         }
-        // a package product: kept apart from the release products, and only for a package the owner allows
-        const std::string gateOn = R"(,"os_packages":{"enabled":true,"allow":["open-vm-tools"]})";
+        // a package product: kept apart from the release products, and only while the owner has packages on
+        const std::string gateOn = R"(,"os_packages":{"enabled":true})";
         c = read(gateOn + R"(,"products":[{"name":"vm-tools","package":{"name":"open-vm-tools"},"health_check":["/usr/bin/vmware-toolbox-cmd","-v"]}])", &err);
         REQUIRE_MESSAGE(c, err);
         REQUIRE(c->products.empty());
@@ -326,8 +279,7 @@ public:
         UPDRAFT_COMPARE(c->packageProducts[0].package, std::string("open-vm-tools"));
         UPDRAFT_COMPARE(c->packageProducts[0].healthCheck.size(), std::size_t(2));
         const std::vector<std::pair<std::string, std::string>> badProducts = {
-            {R"(,"products":[{"name":"t","package":{"name":"open-vm-tools"}}])", "os_packages must be on and allow open-vm-tools"},
-            {gateOn + R"(,"products":[{"name":"t","package":{"name":"curl"}}])", "os_packages must be on and allow curl"},
+            {R"(,"os_packages":{"enabled":false},"products":[{"name":"t","package":{"name":"open-vm-tools"}}])", "os_packages is off"},
             {gateOn + R"(,"products":[{"name":"t","package":{"name":"-x"}}])", "package.name must be a package name"},
             {gateOn + R"(,"products":[{"name":"t","repo":"a/b","package":{"name":"open-vm-tools"}}])", "has no repo"},
             {gateOn + R"(,"products":[{"name":"t","package":{"name":"open-vm-tools"}},{"name":"t","repo":"a/b"}])", "cannot share a name"},
@@ -341,5 +293,4 @@ public:
 
 UPDRAFT_CASE(TstAgentConfig, postureIsItsOwnOptIn)
 UPDRAFT_CASE(TstAgentConfig, matchesTheGolden)
-UPDRAFT_CASE(TstAgentConfig, externalHostsInternational)
 UPDRAFT_CASE(TstAgentConfig, osPackagesGate)

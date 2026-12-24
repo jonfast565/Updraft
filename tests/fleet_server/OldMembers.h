@@ -3,6 +3,7 @@
 #include "Operators.h"
 #include "SealedScripts.h"
 #include "SigningBench.h"
+#include "TestCatalogue.h"
 
 #include "../lite/LiteFixture.h"
 #include "../lite/SocketStream.h"
@@ -25,6 +26,7 @@ using lite::Cli;
 
 struct OldBench : SigningBench {
     std::string sam = fleet.person("sam", {"enrol", "protected-settings"});
+    std::string gwen = fleet.person("gwen", {"grant", "software"});
     OldBench()
     {
         oldClientsPort = 0;
@@ -32,7 +34,26 @@ struct OldBench : SigningBench {
         admit();
         publishFleet();
         REQUIRE(change(promote("1.0.0")).status == 200);
+        offer("app", TestCatalogue::vendor());
     }
+    // The catalogue, as a person who may do so signs it; each change is published at once.
+    TestCatalogue software;
+    void offer(const std::string &id, Grant g, const std::function<void(Catalog::Package &)> &with = {})
+    {
+        software.offer(id, std::move(g), gwen, justNow(), with);
+        publishCatalogue();
+    }
+    void withdraw(const std::string &id)
+    {
+        software.drop(id);
+        publishCatalogue();
+    }
+    void publishCatalogue()
+    {
+        const auto [text, sig] = software.next(gwen, justNow());
+        REQUIRE((Fs::writeFileAtomic(updates + "/catalog.json", text) && Fs::writeFileAtomic(updates + "/catalog.json.sig", sig)));
+    }
+    static base::TimePoint justNow() { return std::chrono::floor<std::chrono::seconds>(Time::now()) - std::chrono::minutes(1); }
     std::string url() { return "http://127.0.0.1:" + std::to_string(s->server().oldClientsPort()); }
     std::string code()
     {

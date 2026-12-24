@@ -25,7 +25,7 @@ All are X.509 with Ed25519 keys, so `openssl x509 -text` reads them and `openssl
    "may": ["command:run-script", "command:terminal", "release"], "certificates": [{"...": "..."}]}],
  "require_cosign": ["run-script"],
  "revoked": ["sam"],
- "kept": {"release": ["<sha256 of a manifest>"]}}
+ "kept": {"release": ["<sha256 of a manifest>"], "grant": ["<sha256 of a grant>"]}}
 ```
 
 - **Every member is required except `label`, `require_cosign`, `revoked` and `kept`.** An unknown member is an error.
@@ -33,7 +33,7 @@ All are X.509 with Ed25519 keys, so `openssl x509 -text` reads them and `openssl
 - `may`: a list of rights (below). A right this program does not know is kept and grants nothing, so a newer file still reaches an older agent. Its shape is checked.
 - `machines`: `"all"`, or machine ids. Never groups or categories: a server could change those and widen its own reach.
 - `revoked`: ids that may not be used again. An account that is not listed is not trusted, so this list takes nothing away; it keeps an old command serial from meaning somebody else.
-- `kept`: hashes of release manifests that stay good although the certificate that signed them is gone. Never for commands, policies or settings.
+- `kept`: hashes of release manifests and of grants that stay good although the certificate that signed them is gone. Never for commands, policies or settings.
 - A machine takes a file only with a **higher serial**. The same serial with other bytes is refused.
 
 Refused as a whole: a key listed twice, the root's own key as an account's, a third certificate, two labels that look the same, a service account with rights outside its kind.
@@ -45,10 +45,10 @@ Not refused, only warned about where files are made: an action in `require_cosig
 |---|---|---|---|
 | `policy` | signing `channels.json` | fleet server | yes |
 | `settings` | [everyday settings](#settings) of machines | fleet server | yes |
-| `software` | granted software (a later phase) | fleet server | yes |
+| `software` | signing the [software catalogue](software-portal.md) | fleet server | yes |
 | `release` | signing release manifests | build system | yes |
 | `enrol`, `protected-settings` | vouching for machines, settings that could run code | no | yes |
-| `grant` | letting software in (a later phase) | no | yes |
+| `grant` | [letting software in](software-portal.md#grants) | no | yes |
 | `activation` | licence answers for setup programs (phase 4) | activation server | no |
 | `command:<action>` | signing that command | no | yes |
 
@@ -123,8 +123,8 @@ and laid over its `agent.json`.
 
 | | Signed by | Examples |
 |---|---|---|
-| Everyday | the fleet server, for an admin signed in with a second factor | schedule, install mode, groups, what is reported, whether scripts or terminals are allowed at all |
-| Protected | a person with the right `protected-settings` | anything that names a program, a path, a host or where software comes from: `products`, `source.*`, `terminal.shell`, `external_installers.*`, `os_packages.allow` |
+| Everyday | the fleet server, for an admin signed in with a second factor | schedule, install mode, groups, what is reported, whether scripts, terminals or vendors' installers are allowed at all |
+| Protected | a person with the right `protected-settings` | anything that names a program, a path, a host or where software comes from: `products`, `source.*`, `terminal.shell` |
 | Only in the machine's own file | nobody | `root_certificate`, `locks`, `report.url`, `machine_id`, `state_dir`, `scope`, proxy, tokens, `netboot`, programs for VMs |
 
 `SettingsSchema` in `libs/model` is the only list; a test looks at each entry. Switching scripts on does not run any: each script still needs a person's key.
@@ -178,6 +178,7 @@ one click: the relay in between can't put a key of its own into somebody's name.
 - A certificate that has just ended can still prove a renewal, as long as the trust file lists it. One that was dropped can't.
 - The old certificate ends by itself. It counts until then, so nobody has to wait for machines that are off; the next renewal clears it away.
 - Whoever has a new key signs with it from the moment the trust file they know lists it. A machine gets the trust file with the same answer that brings it the command, and reads it first.
+- **Grants** outlive their signer the same way as releases: those in the published catalogue are listed.
 - **Releases** outlive their signer: at each renewal, manifests in the update folder that count now are listed under `kept`. Their signatures are checked where the root is, not where the folder is.
   Releases on GitHub are not looked through: run `updraftctl release create` again for those still in use, with the new certificate.
 - The new trust file is handed to the server (`POST /admin/trust {"base", "file", "signature", "roots"?}`), which takes it only if the root signed it, it is newer, and `base` names the files it was made from.

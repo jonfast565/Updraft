@@ -5,7 +5,7 @@ An agent can install, update and remove the machine's own OS packages, through i
 - a signed `packages` command, run once;
 - a **package product**, whose version the signed policy decides, like any other product.
 
-Both are off until the machine's owner turns `os_packages` on and lists the packages it may touch. The operating system's own
+Both touch only packages that a person let in with a [grant](software-portal.md#grants) (`updraftctl catalog grant NAME --system apt=NAME`), and the machine's owner can turn them off. The operating system's own
 updates are a third thing, with a yes of their own (`os_updates`, [below](#the-operating-systems-own-updates)).
 
 | To push | Linux | macOS | Windows |
@@ -22,8 +22,7 @@ updates are a third thing, with a yes of their own (`os_updates`, [below](#the-o
 "os_packages": {
   "enabled": true,
   "manager": "auto",
-  "allow": ["open-vm-tools", "htop"],
-  "remove": false,
+  "remove": true,
   "upgrade": false,
   "timeout_minutes": 30
 },
@@ -32,14 +31,13 @@ updates are a third thing, with a yes of their own (`os_updates`, [below](#the-o
 ```
 
 - `manager`: `auto` (the first found of apt, dnf, zypper, yum, brew, winget) or one of them.
-- `allow`: package names, or `"*"` for any. A command never widens it.
-- `remove`: removing needs its own yes.
-- `upgrade`: so does installing every waiting update, which goes past `allow`: it touches whatever is installed. Updating
-  named packages needs only their names on `allow`.
+- `enabled` and `remove` are on unless the settings say otherwise; nothing happens without a grant for the package.
+- `upgrade`: installing every waiting update needs its own yes, because it goes past the grants: it touches whatever is installed. Updating
+  named packages needs only their grants.
 - `os_updates.enabled`: the operating system's own updates. Nothing in `os_packages` turns it on.
 - `os_updates.hold`: on Windows, a command may hold updates back, for at most `max_hold_days` (1 to 365). It does not need `enabled`.
 - `guest_tools.auto`: an agent in a VM whose guest tools are not running installs the ones for its hypervisor
-  (`open-vm-tools`, or `qemu-guest-agent` and `spice-vdagent`) at start. They must be on `allow`; there is no bypass.
+  (`open-vm-tools`, or `qemu-guest-agent` and `spice-vdagent`) at start. This switch is the yes for them; they need no grant.
 
 apt, dnf, yum and zypper run as root, so they need the system agent (`needs-system` otherwise). Their tools are taken
 only from `/usr/bin`, `/bin`, `/usr/sbin` and `/sbin`, which is also their whole `PATH`. Homebrew never runs as root

@@ -243,7 +243,7 @@ public:
         const Maker make(f.root);
         for (const std::string v : {"1.0.0", "2.0.0"}) release(f, v, make.demo(v));
         AgentConfig c = f.config();
-        c.externalInstallers = {true, {"acme-app"}, {}, {}};
+        f.allowVendor();
         TestEngine e(c);
         e.setOpenAppInterval(std::chrono::milliseconds(200));
         { std::string err; REQUIRE_MESSAGE(e.start(&err), err.c_str()); }

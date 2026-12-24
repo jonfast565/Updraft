@@ -21,6 +21,9 @@ struct AgentEngine::Job {
     Manifest manifest;
     Artifact artifact;
     std::string installedIn;   // where its setup put it; "" for a vendor installer
+    std::string program;       // how to remove it, for the day it goes
+    std::string application, identifier;   // what a disk image brought
+    std::vector<std::string> hosts;   // a pinned download may come from these
     std::string openApp;       // the application that has to be closed before this can be installed
     std::string pkgPath;
     int downloadId = 0;

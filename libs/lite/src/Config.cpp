@@ -27,7 +27,7 @@ public:
 
     std::optional<Config> read(std::string *error)
     {
-        static constexpr bool (Reader::*kSteps[])() = {&Reader::keys, &Reader::source, &Reader::policy, &Reader::external, &Reader::fleet, &Reader::scripts, &Reader::collect, &Reader::times, &Reader::proxy, &Reader::products};
+        static constexpr bool (Reader::*kSteps[])() = {&Reader::keys, &Reader::source, &Reader::policy, &Reader::software, &Reader::fleet, &Reader::scripts, &Reader::collect, &Reader::times, &Reader::proxy, &Reader::products};
         for (const auto step : kSteps) {
             if ((this->*step)()) continue;
             *error = m_error;
@@ -85,7 +85,7 @@ private:
     bool keys()
     {
         return known(m_o, "config", {"root_certificate", "source", "policy_path", "min_policy_serial", "machine_id", "host_groups", "install_mode",
-                                     "applications", "external_installers", "products", "install_schedule", "maintenance_window", "proxy", "report", "scripts", "collect", "enrol_code", "locks"})
+                                     "applications", "external_installers", "portal", "products", "install_schedule", "maintenance_window", "proxy", "report", "scripts", "collect", "enrol_code", "locks"})
                && applications();
     }
 
@@ -124,21 +124,14 @@ private:
             m_c.minPolicySerial = *least;
         }
         return text(m_o["machine_id"], "machine_id", 200, &m_c.machineId) && texts(m_o["host_groups"], "host_groups", &m_c.hostGroups)
-               && mode(m_o["install_mode"], "install_mode", &m_automatic);
+               && mode(m_o["install_mode"], "install_mode", &m_c.automatic);
     }
 
-    bool external()
+    // Both are only a switch: what may be installed is said by the signed catalogue.
+    bool software() { return enabled("external_installers", &m_c.external.enabled) && enabled("portal", &m_c.portal.enabled); }
+    bool enabled(const char *name, bool *out)
     {
-        if (!m_o.contains("external_installers")) return true;
-        const Json &e = m_o["external_installers"];
-        return known(e, "external_installers", {"enabled", "products", "licenses", "hosts"}) && flag(e["enabled"], "external_installers.enabled", &m_c.external.enabled)
-               && texts(e["products"], "external_installers.products", &m_c.external.products)
-               && texts(e["licenses"], "external_installers.licenses", &m_c.external.licenses) && hosts(e["hosts"]);
-    }
-    bool hosts(const Json &v)
-    {
-        if (!v.isNull() && !m_secure) return fail("external_installers.hosts: vendors' servers need https, which this client cannot do");
-        return texts(v, "external_installers.hosts", &m_c.external.hosts);
+        return !m_o.contains(name) || (known(m_o[name], name, {"enabled"}) && flag(m_o[name]["enabled"], std::string(name) + ".enabled", out));
     }
 
     bool times()
@@ -180,7 +173,6 @@ private:
         return true;
     }
 
-    // The products may come from the fleet, so a computer that has just joined needs none of its own.
     bool fleet()
     {
         std::string why;
@@ -188,7 +180,8 @@ private:
         if (!why.empty()) return fail(why);
         const Json &r = m_o["report"];
         if (r.isNull()) return m_o["enrol_code"].isNull() || fail("enrol_code is for a fleet server: name it in report.url");
-        if (!known(r, "report", {"url", "state", "telemetry", "commands"}) || !flag(r["commands"], "report.commands", &m_c.report.commands) || !flag(r["state"], "report.state", &m_c.report.state) || !flag(r["telemetry"], "report.telemetry", &m_c.report.telemetry)) return false;
+        if (!known(r, "report", {"url", "state", "telemetry", "commands", "software", "requests"}) || !flag(r["software"], "report.software", &m_c.report.software) || !flag(r["requests"], "report.requests", &m_c.report.requests)
+            || !flag(r["commands"], "report.commands", &m_c.report.commands) || !flag(r["state"], "report.state", &m_c.report.state) || !flag(r["telemetry"], "report.telemetry", &m_c.report.telemetry)) return false;
         if (r["url"].isNull()) return true;
         const auto server = Address::parse(r["url"].asString(), m_paths, &why);
         if (!server || server->kind() != Address::Kind::Http || !server->path().empty()) return fail("report.url must be the server's address for old clients, such as http://192.0.2.10:8446");
@@ -234,11 +227,13 @@ private:
         return true;       // on without a list allows nothing: the list is a person's to sign and may come later
     }
 
+    // They may come from the fleet, or from the catalogue when somebody chooses them.
     bool products()
     {
         const Json &list = m_o["products"];
-        if (list.isNull() && m_c.report.server) return true;
-        if (!list.isArray() || (list.size() == 0 && !m_c.report.server) || list.size() > 200) return fail("products must be a list of 1 to 200 products");
+        const bool fromElsewhere = m_c.report.server || m_c.portal.enabled;
+        if (list.isNull() && fromElsewhere) return true;
+        if (!list.isArray() || (list.size() == 0 && !fromElsewhere) || list.size() > 200) return fail("products must be a list of 1 to 200 products");
         return std::all_of(list.array().begin(), list.array().end(), [this](const Json &p) { return product(p); });
     }
 
@@ -246,7 +241,7 @@ private:
     {
         if (!known(o, "products", {"name", "channel", "tag_prefix", "install_mode", "install_schedule", "health_check", "health_check_timeout_ms", "self"})) return false;
         Product p;
-        p.automatic = m_automatic;
+        p.automatic = m_c.automatic;
         if (!text(o["name"], "a product's name", 80, &p.name)) return false;
         if (!Paths::validName(p.name)) return fail("every product needs a name that can be a folder name");
         if (m_c.product(p.name)) return fail(p.name + " is listed twice");
@@ -265,19 +260,18 @@ private:
     const Json &m_o;
     const Paths &m_paths;
     Config m_c;
-    bool m_secure, m_automatic = false;
+    bool m_secure;
     std::string m_error;
 };
 
 } // namespace
 
-const std::vector<std::string_view> &Config::followed(bool secure)
+const std::vector<std::string_view> &Config::followed()
 {
-    static const std::vector<std::string_view> plain = {"host_groups", "install_mode", "install_schedule", "maintenance_window", "report.state", "report.telemetry", "products", "source.url",
-                                                        "external_installers.enabled", "external_installers.products", "external_installers.licenses",
+    static const std::vector<std::string_view> all = {"host_groups", "install_mode", "install_schedule", "maintenance_window", "report.state", "report.telemetry", "products", "source.url",
+                                                        "external_installers.enabled", "portal.enabled", "report.software", "report.requests",
                                                         "report.commands", "scripts.enabled", "scripts.interpreters", "scripts.max_output_kib", "collect.enabled", "collect.max_kib", "collect.entries"};
-    static const std::vector<std::string_view> all = [] { auto v = plain; v.push_back("external_installers.hosts"); return v; }();
-    return secure ? all : plain;
+    return all;
 }
 
 const Product *Config::product(std::string_view name) const

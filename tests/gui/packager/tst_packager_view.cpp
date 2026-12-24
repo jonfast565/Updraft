@@ -131,11 +131,11 @@ public:
         b.open(b.put("install-thing.exe", ProgramSamples::windows(0x14c, 2, {"Thing", "3.0", ""})));
         const auto *f = b.view->form();
         REQUIRE((f->attended()->isVisible() && f->attended()->isChecked() && f->arguments()->isVisible() && f->way()->isVisible() && !f->folder()->isVisible()));
-        REQUIRE(b.view->notes()->text().contains("external_installers"));
+        REQUIRE(b.view->notes()->text().contains("grant"));
         b.snap("packager-old-3-installer");
         f->way()->setCurrentIndex(1);   // or it is only a program after all
         REQUIRE((!f->attended()->isVisible() && f->folder()->isVisible()));
-        REQUIRE(!b.view->notes()->text().contains("external_installers"));
+        REQUIRE(!b.view->notes()->text().contains("grant"));
         f->way()->setCurrentIndex(0);
         f->system()->setCurrentIndex(f->system()->findData("windows9x-x86"));   // its client always shows installers
         REQUIRE(!f->attended()->isVisible());

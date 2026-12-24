@@ -20,7 +20,7 @@ Repeat with new records from time to time: the rules know only what the files sa
 rules on the server, and fix scripts, stay as they are. Update the fleet server first; an older one refuses these rules.
 
 ## Packages
-- **The agent must report the package.** Its owner turns on `os_packages` and lists the package by name in `allow`. Otherwise the
+- **The agent must report the package.** It reports those the catalogue has a [grant](software-portal.md#grants) for, unless `os_packages` is off there. Otherwise the
   result is *Unknown*.
 - **Debian and Ubuntu records name the source package,** and the agent reports the installed one. Write both, `openssl=libssl3t64`.
   A name no record uses is an error, as it would look like a clean result.

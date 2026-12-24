@@ -221,7 +221,7 @@ BuiltCommand CommandBuilder::finish(Command c, const CommandTarget &target, base
 bool CommandBuilder::repeatable(CommandAction a)
 {
     using A = CommandAction;
-    static const std::vector<A> fine{A::Install, A::Rollback, A::CheckNow, A::Pause, A::Resume, A::RunScript, A::Fetch, A::Packages, A::Vm, A::Restart};
+    static const std::vector<A> fine{A::Install, A::Rollback, A::CheckNow, A::Pause, A::Resume, A::RunScript, A::Fetch, A::Packages, A::Vm, A::Restart, A::Uninstall};
     return std::find(fine.begin(), fine.end(), a) != fine.end();
 }
 

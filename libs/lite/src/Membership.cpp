@@ -171,7 +171,7 @@ std::string Membership::talk(const Json &about, Commands &commands, bool take, b
     const auto body = [&] {
         const SettingsKeeper keeper = SettingsKeeper::parse(m_state.settings);
         Json seen = keeper.seen(m_config.locks), not_here = Json::Array{};
-        for (const std::string &path : CentralSettings::ignored(keeper, m_host.speaksHttps())) not_here.push(path);
+        for (const std::string &path : CentralSettings::ignored(keeper)) not_here.push(path);
         if (not_here.size() > 0) seen.set("ignored", std::move(not_here));
         Json all = Json().set("machine", m_machine).set("host_groups", groups).set("commands", false).set("settings_seen", std::move(seen)).set("reports", reports);
         if (take) commands.describe(&all);

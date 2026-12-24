@@ -572,13 +572,51 @@ public:
         const std::string good = R"({"type":"state","machine":"0123456789abcdef","products":[{"product":"a","installed":"1.0.0","ready":"2.0.0","ready_reason":"scheduled","install_at":"2026-12-19T03:00:00Z"}]})";
         UPDRAFT_COMPARE(post(good), 1);
         UPDRAFT_COMPARE(post(R"({"type":"state","machine":"zz","products":[{"product":"a"}]})"), 0);                                                          // bad machine
-        UPDRAFT_COMPARE(post(R"({"type":"state","machine":"0123456789abcdef","products":[]})"), 0);                                                            // empty
+        UPDRAFT_COMPARE(post(R"({"type":"state","machine":"0123456789abcdef","products":[]})"), 1);                                                            // its last one was removed
+        UPDRAFT_COMPARE(post(R"({"type":"state","machine":"0123456789abcdef"})"), 0);
+        const ::updraft::test::Url admin(::updraft::base::Text::qtArg(std::string("http://127.0.0.1:%1/admin/"), std::to_string(s.port())));
+        const auto machines = request("GET", admin.resolved(::updraft::test::Url("machines")), "admin", {}).body["machines"];
+        UPDRAFT_COMPARE(machines.size(), std::size_t(1));   // still there, with nothing on it
+        UPDRAFT_COMPARE(machines[0]["products"].size(), std::size_t(0));
+        UPDRAFT_COMPARE(request("GET", admin.resolved(::updraft::test::Url("fleet")), "admin", {}).body["products"].size(), std::size_t(0));
         UPDRAFT_COMPARE(post(R"({"type":"state","machine":"0123456789abcdef","products":[{"product":"a","ready":"2.0.0","ready_reason":"whenever"}]})"), 0);  // bad reason
         UPDRAFT_COMPARE(post(R"({"type":"state","machine":"0123456789abcdef","products":[{"product":"a","ready":"x","ready_reason":"window"}]})"), 0);         // bad version
         UPDRAFT_COMPARE(post(R"({"type":"state","machine":"0123456789abcdef","host_groups":["has space"],"products":[{"product":"a"}]})"), 0);                // bad group
         UPDRAFT_COMPARE(post(R"({"type":"state","machine":"0123456789abcdef","products":[{"product":"a","ready":"2.0.0","ready_reason":"window","install_at":"later"}]})"), 0);
         UPDRAFT_COMPARE(post(R"({"type":"state","machine":"0123456789abcdef","products":[{"product":"a","installed":"1.0.0","delivery":"vendor","ready":"2.0.0","ready_reason":"attended"}]})"), 1);
         UPDRAFT_COMPARE(post(R"({"type":"state","machine":"0123456789abcdef","products":[{"product":"a","delivery":"smuggled"}]})"), 0);
+    }
+
+    // What was chosen from the catalogue, and what people ask for.
+    void softwareReports()
+    {
+        FleetServer s(serverOptions());
+        std::string err;
+        REQUIRE(FleetServerTest::start(s, &err));
+        const ::updraft::test::Url root(::updraft::base::Text::qtArg(std::string("http://127.0.0.1:%1/"), std::to_string(s.port())));
+        const auto post = [&](const std::string &rest) {
+            return int(request("POST", root.resolved(::updraft::test::Url("v1/report")), {}, R"({"reports":[{"machine":"0123456789abcdef",)" + rest + "}]}").body["accepted"].asInt());
+        };
+        const auto get = [&](const char *what) { return request("GET", root.resolved(::updraft::test::Url(std::string("admin/") + what)), "admin", {}).body; };
+        CHECK_EQ(post(R"("type":"state","products":[])"), 1);
+        CHECK_EQ(post(R"("type":"software","catalog":7,"manager":"brew","packages":[{"id":"cow","kind":"system","version":"1.0","by":"person","path":"/x"}])"), 1);
+        const auto mine = get("machines")["machines"][0]["software"];
+        CHECK_EQ(mine["catalog"].asInt(), 7);
+        CHECK_EQ(mine["packages"][0].dump(), R"({"by":"person","id":"cow","kind":"system","version":"1.0"})");   // nothing it was not asked for
+        for (const char *bad : {R"("type":"software","catalog":7,"manager":"pip","packages":[])", R"("type":"software","manager":"","packages":[])", R"("type":"software","catalog":7,"manager":""})",
+                                R"("type":"software","catalog":7,"manager":"","packages":[{"id":"../x","kind":"release","version":"1","by":"person"}])",
+                                R"("type":"software","catalog":7,"manager":"","packages":[{"id":"a","kind":"release","version":"1","by":"pat"}])",
+                                R"("type":"software","catalog":7,"manager":"","packages":[{"id":"a","kind":"release","version":"1","by":"fleet"},{"id":"a","kind":"release","version":"1","by":"fleet"}])"})
+            CHECK_MESSAGE(post(bad) == 0, bad);
+        CHECK_EQ(post(R"("type":"software_request","package":"cad","note":"for the drawings")"), 1);
+        CHECK_EQ(post(R"("type":"software_request","package":"cad","note":"please")"), 1);
+        CHECK_EQ(post(R"("type":"software_request","package":"a b")"), 0);
+        CHECK_EQ(post(R"("type":"software_request","package":"x","note":")" + std::string(301, 'n') + "\""), 0);
+        const auto asked = get("software-requests")["requests"];
+        REQUIRE_EQ(asked.size(), 1);
+        CHECK_EQ(asked[0]["note"].asString(), "please");
+        for (int i = 0; i < 60; ++i) post(R"("type":"software_request","package":"p)" + std::to_string(i) + "\"");
+        CHECK_EQ(get("software-requests")["requests"].size(), 50);
     }
 
     // Offline: reports wait in the state database, oldest first, at most 100; nothing is queued when reporting is off.
@@ -1052,6 +1090,45 @@ public:
 
     // A last serial the agent cannot read is not "no commands yet": a validly signed command must still not run, or an
     // old one could replay.
+    // A signed install names a package this machine has not heard of yet: it looks first, then decides. Removing it again is a command, too.
+    void aSignedInstallRightAfterPublishing()
+    {
+        CommandRig r;
+        REQUIRE(r.init());
+        r.cfg.products.clear();
+        TestEngine e(r.cfg);
+        std::string err;
+        REQUIRE_MESSAGE(e.start(&err), err);
+        REQUIRE(runUntilIdle(e));
+        r.f.offer("acme-app", Fixture::release(), [](auto &p) { p.approval = true; });   // signed by somebody who may: that is the approval
+        auto c = signedFor(0, r.me, updraft::fleet::CommandAction::Install);
+        c.product = "acme-app";
+        c.version = "1.0.0";
+        const std::string in = r.send(c);
+        REQUIRE(!in.empty());
+        REQUIRE(r.until(e, [&] { return r.f.installed(e.db()) == "1.0.0" && !e.busy(); }));
+        REQUIRE(e.chosen().find("acme-app"));
+        CHECK(e.chosen().find("acme-app")->by == Chosen::By::Fleet);
+        REQUIRE(r.until(e, [&] { return r.result(in)["outcome"].asString() == "applied"; }));
+
+        c.product = "never-heard";
+        const std::string unknown = r.send(c);
+        REQUIRE(r.until(e, [&] { return r.result(unknown)["outcome"].asString() == "refused"; }));
+        CHECK_EQ(r.result(unknown)["code"].asString(), "no-product");
+
+        c.action = updraft::fleet::CommandAction::Uninstall;
+        c.product = "acme-app";
+        c.version.clear();
+        const std::string out = r.send(c);
+        REQUIRE(!out.empty());
+        REQUIRE(r.until(e, [&] { return !e.db().product("acme-app") && !e.busy(); }));
+        CHECK(!::updraft::test::FileInfo::exists(r.f.instDir()));
+        REQUIRE(r.until(e, [&] { return !r.result(out).isNull(); }));
+        const std::string again = r.send(c);
+        REQUIRE(r.until(e, [&] { return r.result(again)["outcome"].asString() == "refused"; }));
+        CHECK_EQ(r.result(again)["code"].asString(), "not-installed");
+    }
+
     void anUnreadableSerialRefusesCommands()
     {
         FleetServer s(serverOptions());
@@ -1309,12 +1386,14 @@ UPDRAFT_CASE(TstFleet, summaryCountsVersionsFailuresAndQuietMachines)
 UPDRAFT_CASE(TstFleet, agentReportsEveryJob)
 UPDRAFT_CASE(TstFleet, machineStateReachesTheFleetView)
 UPDRAFT_CASE(TstFleet, theServerRejectsMalformedSnapshots)
+UPDRAFT_CASE(TstFleet, softwareReports)
 UPDRAFT_CASE(TstFleet, reportsWaitWhileTheServerIsDown)
 UPDRAFT_CASE(TstFleet, consoleApiStoresTelemetryAndEvaluatesRules)
 UPDRAFT_CASE(TstFleet, agentSendsTelemetryOnlyWhenOptedIn)
 UPDRAFT_CASE(TstFleet, agentSendsPostureOnlyWhenOptedIn)
 UPDRAFT_CASE(TstFleet, desktopCommandsHoldAPlaceOnlyOnceQueued)
 UPDRAFT_CASE(TstFleet, signedCommandsReachTheAgentAndOnlyValidOnesRun)
+UPDRAFT_CASE(TstFleet, aSignedInstallRightAfterPublishing)
 UPDRAFT_CASE(TstFleet, anUnreadableSerialRefusesCommands)
 UPDRAFT_CASE(TstFleet, commandsAreIgnoredWhenTheAgentDidNotOptIn)
 UPDRAFT_CASE(TstFleet, nothingIsQueuedWhenReportingIsOff)

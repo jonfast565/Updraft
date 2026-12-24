@@ -22,6 +22,7 @@ public:
         double cpuPercent = -1;       // busy share since the previous report, 0..100; -1 when not measured yet
         std::vector<OwnedVm> vms;     // the VMs signed commands made here (while the owner's vms is on)
         base::Json posture = {};         // PostureRunner's facts, sent only with report.posture
+        std::vector<std::string> packages = {};   // the system packages the catalogue has a grant for
     };
     static constexpr std::size_t kMaxVmFacts = 16;
     static constexpr std::size_t kMaxSnapshotFacts = 12;
@@ -34,7 +35,7 @@ public:
 private:
     static base::Json facts(const AgentConfig &config, const Inputs &in);
     static void loadFacts(const AgentConfig &config, const Inputs &in, base::Json *f);
-    static void packageFacts(const AgentConfig &config, base::Json *f);
+    static void packageFacts(const AgentConfig &config, const Inputs &in, base::Json *f);
     static void vmFacts(const Inputs &in, base::Json *f);
     static void snapshotFacts(const AgentConfig &config, const Inputs &in, base::Json *f);
     static std::string listNames(const AgentConfig &config);

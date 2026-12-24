@@ -4,6 +4,7 @@
 #include "updraft/certs/RenewalRound.h"
 #include "updraft/certs/TrustEditor.h"
 #include "updraft/model/Catalog.h"
+#include "updraft/model/SoftwareOffer.h"
 
 #include <functional>
 
@@ -178,6 +179,48 @@ public:
         CHECK_EQ(Catalog::beside("channels.json"), "catalog.json");
     }
 
+    // One reason for each thing that stands in the way, the most lasting one first.
+    void whatAMachineIsOffered()
+    {
+        Catalog::Package p;
+        p.id = "app";
+        const auto facts = [&] { SoftwareOffer::Facts f; f.package = &p; f.grant = Grant{}; f.platform = "linux-amd64"; f.target.clear(); f.requests = true; return f; };
+        const auto install = [&](const std::function<void(SoftwareOffer::Facts &)> &change) { auto f = facts(); change(f); return SoftwareOffer(f).install(); };
+        CHECK_EQ(install([](auto &) {}), "");
+        CHECK_EQ(install([](auto &f) { f.portal = false; f.working = true; }), "off");
+        CHECK_EQ(install([](auto &f) { f.working = f.managed = true; }), "working");
+        CHECK_EQ(install([](auto &f) { f.managed = true; }), "managed");
+        CHECK_EQ(install([](auto &f) { f.package = nullptr; }), "not-offered");
+        CHECK_EQ(install([](auto &f) { f.grant.reset(); }), "not-allowed");
+        CHECK_EQ(install([](auto &f) { f.installed = "1.0"; }), "installed");
+        CHECK_EQ(install([](auto &f) { f.installed = "1.0"; f.newer = true; }), "");
+        CHECK_EQ(install([](auto &f) { f.target = "not-yet"; f.paused = true; }), "not-yet");
+        CHECK_EQ(install([](auto &f) { f.paused = true; }), "paused");
+        CHECK_EQ(install([](auto &f) { f.grant->vendor.emplace(); f.vendors = false; }), "vendor-off");
+        p.approval = true;
+        CHECK_EQ(install([](auto &) {}), "approval");
+        CHECK_EQ(install([](auto &f) { f.chosen = true; }), "");
+        CHECK_EQ(SoftwareOffer(facts()).request(), "");
+        CHECK_EQ(SoftwareOffer(facts()).state(), "available");
+        p.listed = p.removable = false;
+        CHECK_EQ(install([](auto &) {}), "not-offered");
+
+        auto f = facts();
+        CHECK_EQ(SoftwareOffer(f).remove(true), "not-installed");
+        f.installed = "1.0";
+        CHECK_EQ(SoftwareOffer(f).remove(true), "not-offered");         // nobody here chose it
+        f.chosen = true;
+        CHECK_EQ(SoftwareOffer(f).remove(true), "not-removable");
+        CHECK_EQ(SoftwareOffer(f).remove(false), "");                   // the fleet may
+        f.removal = "by-hand";
+        CHECK_EQ(SoftwareOffer(f).remove(false), "by-hand");
+        f.managed = true;
+        CHECK_EQ(SoftwareOffer(f).remove(false), "managed");
+        for (const char *why : {"off", "working", "managed", "not-offered", "not-allowed", "installed", "not-installed", "other-platform", "policy", "no-version", "not-yet", "paused", "vendor-off",
+                                "packages-off", "approval", "not-removable", "by-hand", "not-needed", "asked", "note"})
+            CHECK_NE(SoftwareOffer::text(why), why);
+    }
+
     // A withdrawn grant stays withdrawn, also when somebody shows the older one again.
     void anOlderGrantDoesNotComeBack()
     {
@@ -205,4 +248,5 @@ UPDRAFT_CASE(TstCatalog, aPersonForSomeMachines)
 UPDRAFT_CASE(TstCatalog, aGrantOutlivesItsCertificate)
 UPDRAFT_CASE(TstCatalog, whatIsRefusedAsAWhole)
 UPDRAFT_CASE(TstCatalog, whoItIsFor)
+UPDRAFT_CASE(TstCatalog, whatAMachineIsOffered)
 UPDRAFT_CASE(TstCatalog, anOlderGrantDoesNotComeBack)

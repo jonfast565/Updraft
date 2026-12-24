@@ -119,7 +119,7 @@ public:
         Bench b;
         b.open(b.installer());
         REQUIRE((b.sees("attended") && b.sees("arguments") && b.sees("way") && !b.sees("folder")));
-        REQUIRE(b.text("noticed").contains("external_installers"));
+        REQUIRE(b.text("noticed").contains("grant"));
         b.look("packager-3-installer");
         QuickLook::item(b.w, "way")->forceActiveFocus();
         b.key(Qt::Key_Down);   // or it is only a program after all

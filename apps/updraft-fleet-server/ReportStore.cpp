@@ -1,5 +1,6 @@
 #include "ReportStore.h"
 #include "ForgottenMachines.h"
+#include "SoftwareStore.h"
 #include "WakeStore.h"
 
 #include "FleetFields.h"
@@ -99,6 +100,8 @@ bool ReportStore::storeOne(const Json &o, const std::string &now) const
     if (type == "telemetry") return m_machines.storeTelemetry(o, now);
     if (type == "trust") return m_machines.storeTrust(o, now);
     if (type == "machine_wake") return WakeStore(m_db).store(o, now);
+    if (type == "software") return SoftwareStore(m_db).store(o, now);
+    if (type == "software_request") return SoftwareStore(m_db).storeRequest(o, now);
     return storeReport(o, now);
 }
 
@@ -116,12 +119,13 @@ bool ReportStore::storeReport(const Json &o, const std::string &now) const
                          std::int64_t(o["automatic"].asBool()), outcome, field("error_code", 20), std::int64_t(o["rollback"].asBool()), field("ts", 40)});
 }
 
-// A state snapshot replaces everything known about that machine's products. Returns whether it was valid.
+// A state snapshot replaces everything known about that machine's products. Returns whether it was valid. A machine without any keeps one row
+// with no product: its last one may just have been removed, and it is still there.
 bool ReportStore::storeState(const Json &o, const std::string &now) const
 {
     const std::string &machine = o["machine"].asString();
     const Json::Array &products = o["products"].array();
-    if (!FleetFields::machineId(machine) || products.empty() || products.size() > 50) return false;
+    if (!FleetFields::machineId(machine) || !o["products"].isArray() || products.size() > SoftwareStore::kMaxPackages) return false;
     std::vector<std::string> groups;
     for (const Json &g : o["host_groups"].array()) {
         if (!FleetFields::name(g.asString(), 40)) return false;
@@ -134,6 +138,7 @@ bool ReportStore::storeState(const Json &o, const std::string &now) const
         if (!r) return false;
         rows.push_back(*r);
     }
+    if (rows.empty()) rows.emplace_back();
     m_db.execute("DELETE FROM machine_state WHERE machine = ?", {machine});
     const std::string platform = FleetFields::left(o["platform"].asString(), 40), agent = FleetFields::left(o["agent"].asString(), 40),
                       joined = Text::join(groups, ",");

@@ -61,6 +61,7 @@ private:
         std::vector<std::string> groups;
         int intervalMinutes = kDefaultIntervalMinutes;
         Json trust;                // which trust file it has, null when it never said: unknown, not "none"
+        Json software;             // what was chosen from the catalogue, null when it never said
         Facts facts;               // reported facts plus the ones derived from the snapshot
         MachineAbout::Entry about;
         Json products{Json::Array{}};   // [{product, installed, channel, install_mode, ready?, delivery?}]
@@ -68,6 +69,7 @@ private:
     std::vector<Row> loadRows() const;
     void addTelemetry(std::map<std::string, Row> &rows) const;
     void addTrust(std::map<std::string, Row> &rows) const;
+    void addSoftware(std::map<std::string, Row> &rows) const;
     void addAbout(std::map<std::string, Row> &rows) const;
     void addSnapshots(std::map<std::string, Row> &rows) const;
     std::vector<updraft::fleet::ComplianceRule> loadRules() const;

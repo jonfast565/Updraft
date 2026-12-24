@@ -37,12 +37,14 @@ private:
     bool openAndTalk();            // to the fleet server, and again with the settings it had
     bool check();
     int fail(std::string why, int code = Failed) { m_error = std::move(why); return code; }
+    std::string softwareList() const;
     static std::string oneLine(const std::string &s);
 
     Host &m_host;
     std::string m_folder;
     std::optional<Engine> m_engine;
     std::string m_error;
+    bool m_listsSoftware = false;  // output() is the catalogue
     std::string m_checked;         // when this run read the policy; "" = it did not
 };
 

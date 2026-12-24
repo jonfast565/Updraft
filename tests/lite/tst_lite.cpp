@@ -58,6 +58,9 @@ public:
         { Session s(m, u); REQUIRE((!s.check() && contains(s.why, "does not trust"))); }
         const auto dropOldest = [](TestFleet &f) { auto &c = f.account(UpdateFolder::kPublisher).certificates; c.erase(c.begin()); };
         u.trust([&](TestFleet &f) { f.certify(UpdateFolder::kPublisher, 90 * TestFleet::kDay, next); dropOldest(f); });
+        u.publishCatalogue();
+        { Session s(m, u); REQUIRE((s.check() && !s.install() && contains(s.why, "does not trust"))); }   // the grant is from the old key
+        u.trust([&](TestFleet &f) { f.file.keptGrants.push_back(base::Crypto::sha256Hex(u.software.catalog.packages.at(0).grant)); });
         { Session s(m, u); REQUIRE_MESSAGE(s.install(), s.why); UPDRAFT_COMPARE(s.status().installed, std::string("2.0.0")); UPDRAFT_COMPARE(s.engine.machineId(), id); }
 
         // it is remembered, and what is not from the root changes nothing
@@ -159,7 +162,7 @@ public:
         FakeMachine m;
         u.policy(1);
         u.release("1.0.0");
-        u.trust([&](TestFleet &f) { pat(f).may = {Right::kPolicy}; });
+        u.trust([&](TestFleet &f) { pat(f).may = {Right::kPolicy, Right::kSoftware, Right::kGrant}; });
         REQUIRE(contains(refusedAs(m, u, u.settings()), "needs the right"));
         std::string why;
         const std::string manifest = *lite::Files::read(m, u.releaseFolder("1.0.0") + "/manifest.json", 100000, &why);
@@ -427,19 +430,20 @@ public:
         u.policy(1);
         u.release("1.0.0");
         Json off = u.settings();
-        off.erase("external_installers");
+        off.set("external_installers", Json().set("enabled", false));
         REQUIRE(contains(refusedAs(m, u, off), "external_installers.enabled"));
-        Json other = u.settings();
-        other.set("external_installers", Json().set("enabled", true).set("products", Json(Json::Array{"other"})));
-        REQUIRE(contains(refusedAs(m, u, other), "external_installers.products"));
+        u.offer("fix");
+        REQUIRE(contains(refusedAs(m, u, u.settings()), "does not allow a vendor's installer"));
+        u.withdraw("fix");
+        REQUIRE(contains(refusedAs(m, u, u.settings()), "not in the software catalogue"));
+        u.allowVendor();
 
         u.release("1.0.0", "FIX.BAT", [](Json &a, Json &) {
             a.set("installer", Json().set("type", "custom").set("license", Json().set("name", "ACME").set("text_url", "https://acme.example/l").set("sha256", std::string(64, 'a'))));
         });
-        REQUIRE(contains(refusedAs(m, u, u.settings()), "Licence not accepted in the settings: ACME"));
-        Json agreed = u.settings();
-        agreed.set("external_installers", Json().set("enabled", true).set("products", Json(Json::Array{"fix"})).set("licenses", Json(Json::Array{"ACME"})));
-        Session s(m, u, agreed);
+        REQUIRE(contains(refusedAs(m, u, u.settings()), "does not accept the licence ACME"));
+        u.allowVendor({}, {"ACME"});
+        Session s(m, u, u.settings());
         REQUIRE_MESSAGE(s.install(), s.why);
     }
 
@@ -538,7 +542,7 @@ public:
         REQUIRE(contains(refused("install_schedule", Json().set("at", "3 o'clock")), "install_schedule"));
         REQUIRE(contains(refused("proxy", "socks5://proxy:1080"), "SOCKS"));
         REQUIRE(contains(refused("proxy", "proxy"), "http://server:port"));
-        REQUIRE(contains(refused("external_installers", Json().set("hosts", Json(Json::Array{"acme.example"}))), "need https"));
+        REQUIRE(contains(refused("external_installers", Json().set("products", Json(Json::Array{"fix"}))), "does not support \"products\""));
         REQUIRE(contains(refused("install_mode", "download-only"), "install_mode"));
         REQUIRE(contains(refused("applications", "Applications"), "full path"));
         REQUIRE(contains(refused("applications", "/Applications/../etc"), "full path"));
@@ -553,7 +557,6 @@ public:
         REQUIRE(contains(refused("products", Json(Json::Array{Json().set("name", "a/b")})), "folder name"));
         REQUIRE(contains(refused("products", Json(Json::Array{Json().set("name", "a"), Json().set("name", "a")})), "twice"));
         REQUIRE(contains(refused("products", Json(Json::Array{Json().set("name", "a").set("health_check", Json(Json::Array{"check"}))})), "full path"));
-        REQUIRE(contains(refused("products", Json(Json::Array{})), "products"));
 
         Json windows = u.settings();   // a setting for Macs only
         windows.set("applications", "C:\\Programs").set("source", Json().set("url", "file:///D:/updates"));
@@ -648,7 +651,7 @@ public:
         shows(K::Current, "Up to date", "Everything is up to date", false);
 
         Json off = u.settings();
-        off.set("external_installers", Json().set("enabled", false).set("products", Json(Json::Array{})));
+        off.set("external_installers", Json().set("enabled", false));
         u.policy(2, UpdateFolder::channel("1.1.0"));
         u.release("1.1.0");
         Session blocked(m, u, off);

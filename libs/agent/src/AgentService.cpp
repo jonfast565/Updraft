@@ -27,6 +27,7 @@ AgentService::AgentService(AgentConfig config, ServiceIo io)
       m_server(io.reactor, [this](const std::string &m, const Json &p) { return handle(m, p); })
 {
     m_engine.addEventListener([this](const std::string &name, const Json &params) {
+        if (m_portal) m_portal->engineEvent(name, params);
         if (name == "restartChanged" && m_restart) m_restart->announce();
         if (name != "deskChanged") return m_server.broadcast(name, params);
         if (m_desk) m_desk->announce();
@@ -63,6 +64,7 @@ bool AgentService::start(std::string *err)
     if (!m_server.listen(m_engine.config().ipcName, m_engine.config().scope == Scope::System, err)) return false;
     if (m_engine.deskBroker()) openDesk();
     if (m_engine.restarts()) openRestart();
+    if (m_engine.config().portal.enabled) openPortal();
     return true;
 }
 
@@ -73,6 +75,14 @@ void AgentService::openRestart()
     std::string why;
     if (restart->listen(m_engine.config().ipcName, &why)) m_restart = std::move(restart);
     else m_engine.note("error", "the tray app cannot show or put off a restart: " + why);
+}
+
+void AgentService::openPortal()
+{
+    auto portal = std::make_unique<PortalEndpoint>(m_reactor, m_engine);
+    std::string why;
+    if (portal->listen(m_engine.config().ipcName, &why)) m_portal = std::move(portal);
+    else m_engine.note("error", "nobody can choose software on this machine: " + why);
 }
 
 // Screen sharing is not worth an agent that does not start: without its socket the rest goes on, and it is tried again.
@@ -124,6 +134,11 @@ const std::map<std::string, AgentService::Method> &AgentService::methods()
         {"launchInstaller", [](AgentService &s, const Json &p) {
             std::string e;
             return done(s.m_engine.launchInstaller(arg(p, "product"), arg(p, "version"), &e), e);
+        }},
+        {"uninstall", [](AgentService &s, const Json &p) {
+            bool pending = false;
+            const std::string why = s.m_engine.uninstall(arg(p, "product"), {}, &pending);
+            return why.empty() && pending ? Reply::ok(Json().set("pending", true)) : done(why.empty(), why);
         }},
         {"skip", [](AgentService &s, const Json &p) {
             std::string e;

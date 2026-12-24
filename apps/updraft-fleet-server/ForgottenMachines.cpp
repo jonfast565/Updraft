@@ -11,7 +11,7 @@ bool ForgottenMachines::forget(const std::string &machine, updraft::base::TimePo
 {
     updraft::db::Transaction tx(m_db);
     if (!tx.started()) return false;
-    for (const char *table : {"machine_telemetry", "telemetry_history", "machine_state", "machine_trust", "machine_wake", "machine_about", "enrolled_machines", "settings_files", "settings_seen", "rule_exceptions"})
+    for (const char *table : {"machine_telemetry", "telemetry_history", "machine_state", "machine_trust", "machine_wake", "machine_software", "software_requests", "machine_about", "enrolled_machines", "settings_files", "settings_seen", "rule_exceptions"})
         if (!m_db.execute(std::string("DELETE FROM ") + table + " WHERE machine = ?", {machine})) return false;
     if (!m_db.execute("INSERT INTO forgotten_machines(machine, forgotten) VALUES (?,?) ON CONFLICT(machine) DO UPDATE SET forgotten = excluded.forgotten", {machine, Time::toIso(now)})) return false;
     return tx.commit();

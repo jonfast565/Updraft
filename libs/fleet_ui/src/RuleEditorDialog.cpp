@@ -172,7 +172,7 @@ QWidget *RuleEditorDialog::buildFix()
     auto *top = new QHBoxLayout;
     top->addWidget(m_fixLanguage);
     top->addWidget(new ui_style::InfoBubble(QStringLiteral("the fix"), QStringLiteral("Run fix… on the Compliance page opens this for the machines that fail the rule: a script, or an operation on their "
-        "packages, which each owner has to allow (os_packages, os_updates). It never runs by itself: you read it and sign it each time. The server stores it "
+        "packages, which need a grant in the catalogue (system updates: os_updates). It never runs by itself: you read it and sign it each time. The server stores it "
         "as plain text, so keep passwords out of it.")));
     top->addStretch(1);
     l->addLayout(top);

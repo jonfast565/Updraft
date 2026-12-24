@@ -69,6 +69,7 @@ const std::vector<Endpoint> &EndpointTable::all()
         {"GET", "/admin/exceptions", Access::Viewer},
         {"PUT", "/admin/exceptions/*/*", Access::Operator},
         {"DELETE", "/admin/exceptions/*/*", Access::Operator},
+        {"GET", "/admin/software-requests", Access::Operator},   // with what people wrote
         {"GET", "/admin/wake", Access::Operator},   // hardware addresses
         {"GET", "/admin/rollout", Access::Viewer},
         // the server's record, commands waiting for a second signature, and screen sharing

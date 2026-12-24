@@ -13,6 +13,7 @@
 #include "updraft/agent/ServiceUnit.h"
 #include "updraft/github/ReleaseSource.h"
 #include "updraft/ipc/ServerCheck.h"
+#include "updraft/model/Catalog.h"
 #include "updraft/model/Signatures.h"
 #include "updraft/package/Delta.h"
 #include "updraft/package/Package.h"
@@ -21,6 +22,7 @@
 
 #include "Operators.h"
 #include "Test.h"
+#include "TestCatalogue.h"
 #include "Files.h"
 #include "JsonOps.h"
 #include "TextOps.h"
@@ -73,7 +75,7 @@ public:
     {
         // from before the days the suites set their clocks to, until long after today
         auto f = ::updraft::test::Operators::fleet({&p}, {}, ::updraft::base::Time::parseIso("2026-12-01T00:00:00Z").value(), 3000 * ::updraft::test::TestFleet::kDay);
-        for (const char *right : {Right::kRelease, Right::kPolicy}) f.account(p.id()).may.push_back(right);
+        for (const char *right : {Right::kRelease, Right::kPolicy, Right::kSoftware, Right::kGrant}) f.account(p.id()).may.push_back(right);
         return f;
     }
     // Puts the trust file where the machines look, as `fleet` says now.
@@ -87,6 +89,34 @@ public:
         writeFile(staticRoot + "/trust.json.sig", fleet.sig());
     }
     std::string sign(updraft::fleet::Command c) const { return ::updraft::test::Operators::sign(std::move(c), publisher); }
+
+    // ---- the catalogue; each change is published at once ----
+    test::TestCatalogue software;
+    Catalog &catalog = software.catalog;
+    // Offers a package, or changes it: `change` gets the entry before it is signed. The number of its grant rises each time.
+    void offer(const std::string &id, Grant g = {}, const std::function<void(Catalog::Package &)> &change = {})
+    {
+        software.offer(id, std::move(g), keys.secretKey, fleet.start, change);
+        publishCatalog();
+    }
+    static Grant release(const std::string &repo = "acme/app") { return test::TestCatalogue::release(repo); }
+    static Grant system(std::map<std::string, std::string> names) { return test::TestCatalogue::system(std::move(names)); }
+    // The grant that lets the vendor's installer of a product run.
+    void allowVendor(std::vector<std::string> hosts = {}, std::vector<std::string> licenses = {}, const std::string &id = "acme-app")
+    {
+        offer(id, test::TestCatalogue::vendor(std::move(hosts), std::move(licenses), "acme/app"));
+    }
+    void withdraw(const std::string &id)
+    {
+        software.drop(id);
+        publishCatalog();
+    }
+    void publishCatalog()
+    {
+        const auto [text, sig] = software.next(keys.secretKey, fleet.start);
+        gh.setFile("acme", "policy", Catalog::kName, text);
+        gh.setFile("acme", "policy", std::string(Catalog::kName) + ".sig", sig);
+    }
 
     static std::string host() { return ::updraft::base::Platform::currentPlatformId(); }
 

@@ -25,6 +25,7 @@ publish() {   # product file [external-add options]
   "$CTL" external add "$file" --platform $PLATFORM --type custom "$@" -o "$OUT/spec/$product.json" >/dev/null
   "$CTL" release create --key "$KEY" --product "$product" --version "${VERSION:-1.0.0}" --external "$OUT/spec/$product.json" --notes-file "$OUT/spec/notes.md" --to "dir:$OUT/Updates" >/dev/null
   "$CTL" policy promote "$product" "${VERSION:-1.0.0}" --file "$OUT/Updates/channels.json" --key "$KEY" >/dev/null
+  allow "$OUT/Updates" "$product"
 }
 script() { cat > "$OUT/spec/$1.applescript"; echo "$OUT/spec/$1.applescript"; }
 
@@ -94,7 +95,7 @@ fi
 products=(back installer unattended script finder error5 error3 nonsense endless tampered)
 {
   printf '{"root_certificate":"%s","source":{"url":"%s"},' "$CERT" "${URL:-file:///Updraft/Updates}"
-  printf '"external_installers":{"enabled":true,"products":["automatic","well","ill"'; printf ',"%s"' "${archives[@]}" "${products[@]}"; printf ']},"applications":"Updraft:Applications",\n"products":['
+  printf '"applications":"Updraft:Applications",\n"products":['
   printf '{"name":"%s","install_mode":"auto"},' "${archives[@]}"; printf '{"name":"%s"},' "${products[@]}"; printf '{"name":"automatic","install_mode":"auto"},%s,{"name":"notallowed"}]}\n' "$more"
 } > "$OUT/config.jsn"
 

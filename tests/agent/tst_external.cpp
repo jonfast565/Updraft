@@ -268,7 +268,7 @@ public:
         UPDRAFT_COMPARE(lines, ExternalInstaller::cleanEnvironment("macos").entries());
     }
 
-    void anAgentRefusesUntilTheOwnerOptsIn()
+    void anAgentRunsNoneWithoutAGrant()
     {
 #ifdef _WIN32
         UPDRAFT_SKIP("shell-script installers");
@@ -283,21 +283,29 @@ public:
         f.setPolicy(1, "1.0.0");
 
         AgentConfig c = f.config();
-        {   // default: off
+        {   // nobody let it in
             TestEngine e(c);
             { std::string err; REQUIRE_MESSAGE(e.start(&err), err.c_str()); }
             REQUIRE(runUntilIdle(e));
             REQUIRE(f.installed(e.db()).empty());
             REQUIRE(!::updraft::test::File::exists(f.root + "/ran"));
         }
-        {   // enabled but the product is not named
-            c.externalInstallers.enabled = true;
+        f.offer("acme-app", Fixture::release());
+        {   // let in, but not with a vendor's installer
             TestEngine e(c);
             { std::string err; REQUIRE_MESSAGE(e.start(&err), err.c_str()); }
             REQUIRE(runUntilIdle(e));
             REQUIRE(!::updraft::test::File::exists(f.root + "/ran"));
         }
-        c.externalInstallers.products = {"acme-app"};
+        f.allowVendor();
+        c.externalInstallers.enabled = false;
+        {   // this machine's owner has turned them all off
+            TestEngine e(c);
+            { std::string err; REQUIRE_MESSAGE(e.start(&err), err.c_str()); }
+            REQUIRE(runUntilIdle(e));
+            REQUIRE(!::updraft::test::File::exists(f.root + "/ran"));
+        }
+        c.externalInstallers.enabled = true;
         TestEngine e(c);
         { std::string err; REQUIRE_MESSAGE(e.start(&err), err.c_str()); }
         REQUIRE(runUntilIdle(e));
@@ -324,14 +332,14 @@ public:
         f.setPolicy(1, "1.0.0");
 
         AgentConfig c = f.config();
-        c.externalInstallers = {true, {"acme-app"}, {}, {}};
+        f.allowVendor();
         {   // the host is not allowed
             TestEngine e(c);
             { std::string err; REQUIRE_MESSAGE(e.start(&err), err.c_str()); }
             REQUIRE(runUntilIdle(e));
             REQUIRE(vendor.requests().empty());
         }
-        c.externalInstallers.hosts = {"127.0.0.1"};
+        f.allowVendor({"127.0.0.1"});
         TestEngine e(c);
         { std::string err; REQUIRE_MESSAGE(e.start(&err), err.c_str()); }
         REQUIRE(runUntilIdle(e));
@@ -340,7 +348,7 @@ public:
         for (const auto &r : vendor.requests()) REQUIRE_MESSAGE(!r.headers.contains("authorization"), "the update source's credentials must never reach the vendor");
     }
 
-    void aLicenceMustBeAcceptedByTheOwner()
+    void aLicenceMustBeAcceptedInTheGrant()
     {
 #ifdef _WIN32
         UPDRAFT_SKIP("shell-script installers");
@@ -360,7 +368,7 @@ public:
         f.gh.addAsset("acme", "app", "v1.0.0", "manifest.json.sig", std::string(Signatures::file(DocumentKind::Release, std::string_view(m), std::string_view(f.keys.secretKey))));
         f.setPolicy(1, "1.0.0");
         AgentConfig c = f.config();
-        c.externalInstallers = {true, {"acme-app"}, {}, {}};
+        f.allowVendor();
         {
             TestEngine e(c);
             { std::string err; REQUIRE_MESSAGE(e.start(&err), err.c_str()); }
@@ -379,7 +387,7 @@ public:
             UPDRAFT_TRY(::updraft::test::File::exists(f.root + "/ran"), 5000);
             ::updraft::test::File::remove(f.root + "/ran");
         }
-        c.externalInstallers.licenses = {"LGPL-3.0"};
+        f.allowVendor({}, {"LGPL-3.0"});
         c.stateDir = (f.root + "/state2");   // a machine that has not installed it yet
         TestEngine e(c);
         { std::string err; REQUIRE_MESSAGE(e.start(&err), err.c_str()); }
@@ -406,7 +414,7 @@ public:
         f.gh.addAsset("acme", "app", "v1.0.0", "manifest.json.sig", std::string(Signatures::file(DocumentKind::Release, std::string_view(m), std::string_view(f.keys.secretKey))));
         f.setPolicy(1, "1.0.0");
         AgentConfig c = f.config();
-        c.externalInstallers = {true, {"acme-app"}, {}, {}};
+        f.allowVendor();
         TestEngine e(c);
         { std::string err; REQUIRE_MESSAGE(e.start(&err), err.c_str()); }
         EventSpy ev(e);
@@ -461,7 +469,7 @@ public:
             f.gh.addAsset("acme", "app", "v" + v, "manifest.json.sig", std::string(Signatures::file(DocumentKind::Release, std::string_view(m), std::string_view(f.keys.secretKey))));
         }
         AgentConfig c = f.config();
-        c.externalInstallers = {true, {"acme-app"}, {}, {}};
+        f.allowVendor();
         TestEngine e(c);
         { std::string err; REQUIRE_MESSAGE(e.start(&err), err.c_str()); }
         f.setPolicy(1, "1.0.0");
@@ -490,7 +498,7 @@ public:
             f.gh.addAsset("acme", "app", "v" + v, "manifest.json.sig", std::string(Signatures::file(DocumentKind::Release, std::string_view(m), std::string_view(f.keys.secretKey))));
         }
         AgentConfig c = f.config();
-        c.externalInstallers = {true, {"acme-app"}, {}, {}};
+        f.allowVendor();
         TestEngine e(c);
         { std::string err; REQUIRE_MESSAGE(e.start(&err), err.c_str()); }
         f.setPolicy(1, "1.0.0");
@@ -525,7 +533,7 @@ public:
             f.gh.addAsset("acme", "app", "v" + v, "manifest.json.sig", std::string(Signatures::file(DocumentKind::Release, std::string_view(m), std::string_view(f.keys.secretKey))));
         }
         AgentConfig c = f.config();
-        c.externalInstallers = {true, {"acme-app"}, {}, {}};
+        f.allowVendor();
         TestEngine e(c);
         { std::string err; REQUIRE_MESSAGE(e.start(&err), err.c_str()); }
         f.setPolicy(1, "1.0.0");
@@ -553,7 +561,7 @@ public:
         f.gh.addAsset("acme", "app", "v1.0.0", "manifest.json.sig", std::string(Signatures::file(DocumentKind::Release, std::string_view(m), std::string_view(f.keys.secretKey))));
         f.setPolicy(1, "1.0.0");
         AgentConfig c = f.config();
-        c.externalInstallers = {true, {"acme-app"}, {}, {}};
+        f.allowVendor();
         TestEngine e(c);
         { std::string err; REQUIRE_MESSAGE(e.start(&err), err.c_str()); }
         REQUIRE(runUntilIdle(e));
@@ -570,9 +578,9 @@ UPDRAFT_CASE(TstExternal, aCachedPackageIsRunUnderItsOwnName)
 UPDRAFT_CASE(TstExternal, anUncheckableSignerIsARefusal)
 UPDRAFT_CASE(TstExternal, environmentIsScrubbed)
 UPDRAFT_CASE(TstExternal, theInstallerSeesOnlyTheCleanEnvironment)
-UPDRAFT_CASE(TstExternal, anAgentRefusesUntilTheOwnerOptsIn)
+UPDRAFT_CASE(TstExternal, anAgentRunsNoneWithoutAGrant)
 UPDRAFT_CASE(TstExternal, aPinnedDownloadStaysOnItsHostAndSendsNoCredentials)
-UPDRAFT_CASE(TstExternal, aLicenceMustBeAcceptedByTheOwner)
+UPDRAFT_CASE(TstExternal, aLicenceMustBeAcceptedInTheGrant)
 UPDRAFT_CASE(TstExternal, anAttendedInstallerIsHeldUntilTheUserStartsIt)
 UPDRAFT_CASE(TstExternal, aSystemAgentNeverStartsAWindow)
 UPDRAFT_CASE(TstExternal, aVendorInstallRollsBackByUninstallingThenReinstalling)

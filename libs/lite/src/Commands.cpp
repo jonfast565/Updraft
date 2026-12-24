@@ -119,6 +119,7 @@ Commands::Outcome Commands::obey(Waiting &w, const Updates &updates, Json *resul
     case CommandAction::Resume: return updates.pause(w.command.action == CommandAction::Pause) ? Outcome{"applied", ""} : Outcome{"failed", "state"};
     case CommandAction::Install: return updates.install(w.command);
     case CommandAction::Rollback: return updates.rollBack(w.command);
+    case CommandAction::Uninstall: return updates.uninstall(w.command);
     case CommandAction::RunScript: return script(w, result);
     case CommandAction::Collect: return collect(w);
     default: return {"refused", kOldSystem};

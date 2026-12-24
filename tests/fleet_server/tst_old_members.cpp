@@ -44,7 +44,7 @@ class TstOldMembers {
             const std::string manifest = Json().set("product", "app").set("version", "1.0.0").set("artifacts", Json(Json::Array{artifact})).dump();
             REQUIRE(Fs::makeDirs(at));
             REQUIRE((Fs::writeFileAtomic(at + "/" + asset, installer) && Fs::writeFileAtomic(at + "/manifest.json", manifest) && Fs::writeFileAtomic(at + "/manifest.json.sig", Signatures::file(DocumentKind::Release, manifest, b.alex))));
-            b.set(json(R"({"install_mode":"auto","host_groups":["old"],"products":[{"name":"app"}],"external_installers.enabled":true,"external_installers.products":["app"],"scripts.enabled":true,"scripts.interpreters":["cmd","osascript"],"collect.enabled":true})"));
+            b.set(json(R"({"install_mode":"auto","host_groups":["old"],"products":[{"name":"app"}],"scripts.enabled":true,"scripts.interpreters":["cmd","osascript"],"collect.enabled":true})"));
             b.set(Json().set("collect.entries", Json().set("logs", Json(Json::Array{log}))));
             config = Json().set("root_certificate", Crypto::toBase64(b.fleet.root.front().der())).set("source", Json().set("url", server + "/updates"))
                          .set("report", Json().set("url", server).set("telemetry", true).set("commands", true)).set("enrol_code", b.code()).set("locks", Json(Json::Array{"host_groups"})).set("proxy", "none").dump();
@@ -118,7 +118,7 @@ public:
         UPDRAFT_COMPARE(b.settings(id)["seen"]["locks"][0].asString(), std::string("install_mode"));
 
         // Everyday ones from the server and the products from a person: read at once, in the same run.
-        b.set(json(R"({"install_mode":"auto","host_groups":["old"],"terminal.enabled":true,"products":[{"name":"app","repo":"o/r","channel":"stable"}],"external_installers.enabled":true,"external_installers.products":["app"]})"));
+        b.set(json(R"({"install_mode":"auto","host_groups":["old"],"terminal.enabled":true,"products":[{"name":"app","repo":"o/r","channel":"stable"}],"external_installers.enabled":true,"portal.enabled":true})"));
         REQUIRE(pc.run() == Cli::Ok);
         b.sign();
         REQUIRE_MESSAGE(pc.run() == Cli::Ok, pc.error);
@@ -146,7 +146,7 @@ public:
         const std::string manifest = Json().set("product", "app").set("version", "1.0.0").set("artifacts", Json(Json::Array{artifact})).dump();
         REQUIRE(Fs::makeDirs(at));
         REQUIRE((Fs::writeFileAtomic(at + "/APP.BAT", bytes) && Fs::writeFileAtomic(at + "/manifest.json", manifest) && Fs::writeFileAtomic(at + "/manifest.json.sig", Signatures::file(DocumentKind::Release, manifest, b.alex))));
-        OldPc pc(b, "OLDPC", b.code(), json(R"({"products":[{"name":"app"}],"external_installers":{"enabled":true,"products":["app"]}})"));
+        OldPc pc(b, "OLDPC", b.code(), json(R"({"products":[{"name":"app"}]})"));
         REQUIRE_MESSAGE(pc.run() == Cli::Ok, pc.error);
         const auto app = [&] { return b.s->call("GET", "/admin/fleet?product=app", b.admin).body["products"][0]; };
         REQUIRE_MESSAGE(Text::contains(app()["ready"].dump(), "approval"), app().dump());

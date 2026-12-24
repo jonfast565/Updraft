@@ -19,6 +19,7 @@ namespace {
 constexpr std::pair<Attempt::Result, std::string_view> kResults[] = {
     {Attempt::Result::None, "none"},           {Attempt::Result::Started, "started"}, {Attempt::Result::Opened, "opened"},
     {Attempt::Result::Installed, "installed"}, {Attempt::Result::Failed, "failed"},
+    {Attempt::Result::Removed, "removed"},
 };
 
 class ProductReader {
@@ -27,6 +28,8 @@ public:
     {
         ProductState p;
         if (!o.isObject() || !version(o["installed"], &p.installed) || !time(o["restart_asked"], &p.restartAsked) || !choices(o, &p)) return std::nullopt;
+        p.installer = o["installer"].asString();
+        p.removing = o["removing"].asBool(false);
         if (!o.contains("last")) return p;
         const auto last = attempt(o["last"]);
         if (!last) return std::nullopt;
@@ -47,6 +50,8 @@ public:
         if (p.installed) o.set("installed", p.installed->toString());
         if (p.restartAsked) o.set("restart_asked", base::Time::toIso(*p.restartAsked));
         writeChoices(p, &o);
+        if (!p.installer.empty()) o.set("installer", p.installer);
+        if (p.removing) o.set("removing", true);
         if (p.last.result == Attempt::Result::None) return o;
         o.set("last", write(p.last));
         return o;
@@ -135,6 +140,39 @@ public:
     }
 };
 
+class SoftwareReader {
+public:
+    static void write(const State &s, Json *o)
+    {
+        if (const std::string c = s.catalogues.toJson(); !c.empty()) o->set("catalogues", *Json::parse(c));
+        if (const std::string g = s.grants.toJson(); !g.empty()) o->set("grants", *Json::parse(g));
+        Json good = Json::Array{}, chosen = Json::Object{}, asked = Json::Object{};
+        for (const std::string &hash : s.checked.good) good.push(hash);
+        for (const auto &[id, c] : s.chosen) chosen.set(id, Json().set("fleet", c.fleet).set("since", base::Time::toIso(c.since)));
+        for (const auto &[id, at] : s.asked) asked.set(id, base::Time::toIso(at));
+        if (s.checked.since) o->set("checked", Json().set("trust", s.checked.trust).set("since", base::Time::toIso(*s.checked.since)).set("good", std::move(good)));
+        if (!s.chosen.empty()) o->set("chosen", std::move(chosen));
+        if (!s.asked.empty()) o->set("asked", std::move(asked));
+    }
+    // What was accepted has to be right: starting empty would let an old catalogue or a withdrawn grant back in. The rest can be found out again.
+    static bool read(const Json &o, State *s)
+    {
+        if (o.contains("catalogues") && !s->catalogues.restore(o["catalogues"].dump())) return false;
+        if (o.contains("grants") && !s->grants.restore(o["grants"].dump())) return false;
+        for (const auto &[id, c] : o["chosen"].object()) {
+            const auto since = base::Time::parseIso(c["since"].asString());
+            if (!Grant::validId(id) || !since) return false;
+            s->chosen[id] = {c["fleet"].asBool(false), *since};
+        }
+        for (const auto &[id, at] : o["asked"].object())
+            if (const auto t = base::Time::parseIso(at.asString()); t && Grant::validId(id)) s->asked[id] = *t;
+        s->checked.since = base::Time::parseIso(o["checked"]["since"].asString());
+        s->checked.trust = o["checked"]["trust"].integer().value_or(-1);
+        for (const Json &hash : o["checked"]["good"].array()) s->checked.good.insert(hash.asString());
+        return true;
+    }
+};
+
 } // namespace
 
 std::string Attempt::name(Result r)
@@ -174,6 +212,7 @@ std::string State::toJson() const
     if (!machine.empty()) o.set("machine", machine);
     if (!trust.empty()) o.set("trust", Json::parse(trust).value_or(Json()));
     if (const std::string p = policies.toJson(); !p.empty()) o.set("policies", *Json::parse(p));
+    SoftwareReader::write(*this, &o);
     if (!member.machine.empty()) o.set("member", MemberReader::write(member));
     if (!settings.empty()) o.set("settings", settings);
     if (!commands.last.empty() || !commands.used.empty() || !commands.usedCosigned.empty()) o.set("commands", CommandsReader::write(commands));
@@ -199,6 +238,7 @@ std::optional<State> State::fromJson(std::string_view json, std::string *error)
         if (!p) return fail("the record of " + name + " is damaged");
         s.products[name] = *p;
     }
+    if (!SoftwareReader::read(*doc, &s)) return fail("the record of the catalogue is damaged");
     if (doc->contains("trust")) s.trust = (*doc)["trust"].dump();   // Trust checks it, signature and all
     if (!(*doc)["paused"].isNull() && !(*doc)["paused"].isBool()) return fail("the record of the pause is damaged");
     s.paused = (*doc)["paused"].asBool(false);

@@ -592,7 +592,7 @@ public:
         UPDRAFT_COMPARE(c->report.url, std::string("https://fleet.example.org/v1/report"));
         REQUIRE((c->products.size() == 1 && c->hostGroups == std::vector<std::string>{"lab"} && c->rootCertificate == fleet.root.front().der()));
         REQUIRE(!(c->report.commands || c->report.telemetry || c->report.identify || c->report.posture || c->report.live || c->report.installLogs));
-        REQUIRE(!(c->externalInstallers.enabled || c->scripts.enabled || c->downloads.enabled || c->collect.enabled || c->osPackages.enabled || c->osUpdates.enabled));
+        REQUIRE(!(c->scripts.enabled || c->downloads.enabled || c->collect.enabled || c->osUpdates.enabled));
         REQUIRE(!(c->vms.enabled || c->desktop.enabled || c->terminal.enabled || c->restart.enabled || c->netboot.enabled || c->wakeSend || c->nearby.serve));
         UPDRAFT_COMPARE(init({"--policy-repo", "acme/other", "--root", root, "--product", "app=acme/app"}), 1);   // never over one that is there
         UPDRAFT_COMPARE(base::Fs::readFile(file, 1 << 20).value(), text);

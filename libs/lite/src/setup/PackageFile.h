@@ -24,6 +24,7 @@ public:
 
     std::string product, version, platform;
     std::optional<uds::Program> program;
+    std::string removal;                 // the script that takes it away again, as text
     std::map<std::string, Item> items;   // by the path in the package
 
 private:

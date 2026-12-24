@@ -55,6 +55,7 @@ const std::vector<Rights::Entry> &Rights::table()
         {A::Restart,     true,   false,   false},
         {A::Collect,     true,   false,   false},
         {A::Wake,        true,   false,   false},
+        {A::Uninstall,   true,   false,   false},
     };
     return kTable;
 }

@@ -237,7 +237,7 @@ public:
     {
         using namespace updraft::fleet;
         const auto action = CommandCodec::actionFromName(m_p.value("action"));
-        if (!action) { std::cerr << "error: --action must be install, rollback, check-now, pause, resume, run-script, fetch, netboot, packages, vm, job, macro, restart, collect or wake\n"; return kUsage; }
+        if (!action) { std::cerr << "error: --action must be install, rollback, uninstall, check-now, pause, resume, run-script, fetch, netboot, packages, vm, job, macro, restart, collect or wake\n"; return kUsage; }
         if (const std::string bad = ResultsCommand::badOptions(m_p); !bad.empty()) { std::cerr << "error: " << bad << "\n"; return kUsage; }
         Script script;
         if (*action == CommandAction::RunScript && !readScript(&script)) return kUsage;
@@ -929,7 +929,7 @@ const char *const kUsageText =
     "       updraftctl fleet tag ... (--machine ID ... | --where CONDITION | --tag TAG ...) [--add TAG ...] [--remove TAG ...]\n"
     "       updraftctl fleet note ... --machine ID --text TEXT\n"
     "       updraftctl fleet rules check FILE [--json] | reference | put FILE --server URL --token T | from-osv PATH ...   (compliance rules)\n"
-    "       updraftctl fleet push --server URL --token T --key FILE --action install|rollback|check-now|pause|resume [--product P --version V]\n"
+    "       updraftctl fleet push --server URL --token T --key FILE --action install|rollback|uninstall|check-now|pause|resume [--product P --version V]\n"
     "                             (--all | --group G ... | --machine ID ... | --tag TAG ... | --where CONDITION) [--valid-for MIN] [--override-window] [--accept-license NAME] [--dry-run]\n"
     "       updraftctl fleet push ... --action run-script --script FILE [--interpreter NAME] [--arg A ...] [--timeout-min N] [--check NAME:KIND:VALUE ...]\n"
     "                             (only the machines and whoever signs can read it; --leave-out: without machines nobody vouched for)\n"
@@ -977,7 +977,7 @@ CommandLine options()
         .add({"json", "", "Print the server's JSON", ""})
         .add({"csv", "", "machines, compliance: print CSV", ""})
         .add({"fail-on-noncompliant", "", "compliance: exit 1 when any machine fails a rule", ""})
-        .add({"action", "name", "push: install, rollback, check-now, pause, resume, run-script, fetch, netboot, packages, vm, job, macro, restart, collect or wake", ""})
+        .add({"action", "name", "push: install, rollback, uninstall, check-now, pause, resume, run-script, fetch, netboot, packages, vm, job, macro, restart, collect or wake", ""})
         .add({"version", "x.y.z", "push install: version to install", ""})
         .add({"all", "", "push: every machine", ""})
         .add({"group", "group", "push: machines in this host group (repeatable)", "", {}, true})

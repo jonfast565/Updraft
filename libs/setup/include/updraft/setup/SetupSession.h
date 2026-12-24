@@ -53,6 +53,9 @@ public:
     // Told how far load() is (0..1) and what it is doing; load() can take a while for a large package.
     void setLoadProgress(std::function<void(double fraction, const std::string &stage)> f) { m_loadProgress = std::move(f); }
     bool loadInstalled(const std::string &installDir, std::string *err);   // uninstall mode: read the record
+    // The same from a record its caller keeps: the program text that recordedProgram() gave after the install, and the log.
+    bool loadRecorded(const std::string &installDir, const std::string &programText, InstallLog log, std::string *err);
+    std::string recordedProgram() const { return uninstallProgram().dump(); }
     // Modify / Repair an installation: reads its record (what was installed, with which sections and answers) and
     // loads the package: options().package if given, else the copy the record keeps (scripts whose
     // AddUninstallEntry has /modify keep one). install() then changes the sections (modify) or runs the
@@ -115,6 +118,8 @@ public:
 
     uds::RunResult install(uds::Host *host);
     uds::RunResult uninstall(uds::Host *host);
+    // After uninstall() with setCommitOnSuccess(false), once its caller has made it final: the parts that can't be taken back.
+    void finishUninstall(uds::Host *host, uds::RunResult *r);
 
 private:
     std::string workFile(const std::string &name) const { return m_work.isValid() ? m_work.path() + "/" + name : std::string(); }
@@ -123,6 +128,7 @@ private:
     uds::RunOptions runOptions(uds::Host *host) const;
     uds::RunResult checkBeforeInstall(uds::Host *host, LoggingHost *logging);
     void writeRecord(const uds::RunOptions &o, uds::RunResult &r);
+    const uds::Program &uninstallProgram() const;   // the script that removes it: its own, else the installing one
     void deactivateSeat(uds::Host *host, uds::RunResult *r);
 
     SetupOptions m_options;

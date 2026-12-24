@@ -7,6 +7,7 @@
 
 #include "Files.h"
 #include "Test.h"
+#include "TestCatalogue.h"
 #include "TestFleet.h"
 
 #include <chrono>
@@ -119,8 +120,9 @@ public:
     static constexpr const char *kPublisher = "pat";
     UpdateFolder() : fleet(*base::Time::parseIso("2026-12-01T00:00:00Z")), m_keys(base::Crypto::generateKeyPair())
     {
-        fleet.enter(kPublisher, Account::Kind::Person, {Right::kRelease, Right::kPolicy}, "Pat", m_keys);
+        fleet.enter(kPublisher, Account::Kind::Person, {Right::kRelease, Right::kPolicy, Right::kSoftware, Right::kGrant}, "Pat", m_keys);
         publishTrust();
+        allowVendor();
     }
     TestFleet fleet;   // whose folder it is; the machine is given its root
     void publishTrust() const
@@ -149,7 +151,7 @@ public:
     void sign(DocumentKind kind, const std::string &path, const std::string &bytes) const
     {
         put(path, bytes);
-        put(path + ".sig", Signatures::file(kind, bytes, m_secret.empty() ? m_keys.secretKey : m_secret));
+        put(path + ".sig", Signatures::file(kind, bytes, secret()));
     }
     // `product` is the policy's entry for "fix"; {"channels":{"stable":"1.0.0"}} when empty
     void policy(int serial, base::Json product = {}, base::Json extra = {}) const
@@ -179,10 +181,29 @@ public:
     {
         base::Json c;
         c.set("root_certificate", base::Crypto::toBase64(fleet.root.front().der())).set("source", base::Json().set("url", "file://" + root()));
-        c.set("external_installers", base::Json().set("enabled", true).set("products", base::Json(base::Json::Array{"fix"})));
         c.set("products", base::Json(base::Json::Array{base::Json().set("name", "fix")}));
         return c;
     }
+    // The catalogue; each change is published at once. "fix" is in it from the start, and may be a vendor's installer.
+    test::TestCatalogue software;
+    void offer(const std::string &id, Grant g = TestCatalogue::release(), const std::function<void(Catalog::Package &)> &change = {})
+    {
+        software.offer(id, std::move(g), secret(), fleet.start, change);
+        publishCatalogue();
+    }
+    void allowVendor(std::vector<std::string> hosts = {}, std::vector<std::string> licenses = {}) { offer("fix", TestCatalogue::vendor(std::move(hosts), std::move(licenses))); }
+    void withdraw(const std::string &id)
+    {
+        software.drop(id);
+        publishCatalogue();
+    }
+    void publishCatalogue()
+    {
+        const auto [text, sig] = software.next(secret(), fleet.start);
+        put(root() + "/catalog.json", text);
+        put(root() + "/catalog.json.sig", sig);
+    }
+
     // What signs from now on; settings() goes on naming the same root.
     void signWith(const std::string &secret) { m_secret = secret; }
     const base::Crypto::KeyPair &keys() const { return m_keys; }
@@ -195,6 +216,8 @@ public:
     }
 
 private:
+    const std::string &secret() const { return m_secret.empty() ? m_keys.secretKey : m_secret; }
+
     TempDir m_dir;
     base::Crypto::KeyPair m_keys;
     std::string m_secret;

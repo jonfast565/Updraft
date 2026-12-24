@@ -54,9 +54,9 @@ private:
         if (++m_count > kMaxEntries) return fail("The package has too many files");
         if (const std::string why = pkg::Package::validateEntryPath(e.path); !why.empty()) return fail("Unsafe path in the package: " + why);
         if ((m_count == 1) != (e.path == "package.json")) return fail("package.json must come first");
-        m_text = e.path == "package.json" ? &m_info : e.path == "install.udsc" ? &m_script : nullptr;
+        m_text = e.path == "package.json" ? &m_info : e.path == "install.udsc" ? &m_script : e.path == "uninstall.udsc" ? &m_out.removal : nullptr;
         if (m_text) return e.size <= kMaxScript || fail(e.path + " is too large");
-        if (e.path == "payload" || e.path == "uninstall.udsc") return true;
+        if (e.path == "payload") return true;
         if (e.path.rfind("payload/", 0) != 0) return fail("Unexpected file in the package: " + e.path);
         return payload(e.path.substr(8), e);
     }
@@ -97,6 +97,7 @@ private:
         m_out.platform = (*info)["platform"].asString();
         std::string why;
         m_out.program = uds::Program::parse(m_script, &why);
+        if (m_out.removal.empty()) m_out.removal = m_script;   // it holds the un.* functions, too
         return m_out.program ? std::string() : "The package's script: " + why;
     }
 

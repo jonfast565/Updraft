@@ -29,6 +29,7 @@ publish() {   # machine product file [external-add options]
   "$CTL" external add "$file" --platform windows9x-x86 --type custom "$@" -o "$OUT/files/$product.json" >/dev/null
   "$CTL" release create --key "$KEY" --product "$product" --version "$version" --external "$OUT/files/$product.json" --notes-file "$OUT/files/notes.md" --to "dir:$to" >/dev/null
   "$CTL" policy promote "$product" "$version" --file "$to/channels.json" --key "$KEY" >/dev/null
+  allow "$to" "$product"
   publish_trust "$to"
 }
 script() { printf '%b' "$2" > "$OUT/files/$1"; echo "$OUT/files/$1"; }
@@ -37,8 +38,8 @@ settings() {   # machine products...; URL and APP for other than the folder on i
   local at="$OUT/$1/${APP:-APP}" names; shift
   mkdir -p "$at"
   names=$(printf '{"name":"%s"},' "$@")
-  printf '{"root_certificate":"%s",%s"source":{"url":"%s"},"external_installers":{"enabled":true,"products":[%s"none"]},"products":[%s{"name":"notallowed"}]}\n' \
-    "$CERT" "$PROXY" "${URL:-file:///C:/UPDRAFT/UPDATES}" "$(printf '"%s",' "$@")" "$names" > "$at/config.jsn"
+  printf '{"root_certificate":"%s",%s"source":{"url":"%s"},"products":[%s{"name":"notallowed"}]}\n' \
+    "$CERT" "$PROXY" "${URL:-file:///C:/UPDRAFT/UPDATES}" "$names" > "$at/config.jsn"
   cp "$BUILD/updraft9x.exe" "$at/UPDRAFT9X.EXE"; cp "$BUILD/updraft3.exe" "$at/UPDRAFT3.EXE"
 }
 
@@ -103,9 +104,10 @@ cp "$BUILD/Updraft.exe" "$OUT/window/APP/UPDRAFT.EXE"; cp "$BUILD/drive.exe" "$O
 # an Updraft package: installed, upgraded, and put back when the third version fails
 mkdir "$OUT/package"
 CTL="$CTL" "$ROOT/tools/oldsystems/make-test-package.sh" windows9x-x86 "$KEY" "$OUT/package/UPDATES" "$OUT/files/package"
-publish_trust "$OUT/package/UPDATES"
+publish_trust "$OUT/package/UPDATES"; allow "$OUT/package/UPDATES" package ""
 settings package package
-sed -i '' 's|"enabled":true|"enabled":false|' "$OUT/package/APP/config.jsn"   # that is for vendors' installers only
+sed -i '' 's|"products"|"external_installers":{"enabled":false},"products"|' "$OUT/package/APP/config.jsn"   # that is for vendors' installers only
+sed 's|"products":.*|"products":[]}|' "$OUT/package/APP/config.jsn" > "$OUT/package/PORTAL.JSN"             # nothing named: only what somebody chooses
 for v in 1 2 3; do
   "$CTL" policy promote package $v.0.0 --file "$OUT/package/UPDATES/channels.json" --key "$KEY" >/dev/null
   mkdir "$OUT/package/P$v"; cp "$OUT"/package/UPDATES/channels.json* "$OUT/package/P$v"
@@ -116,7 +118,14 @@ for v in 1 2 3 4; do
   printf 'copy P%s\\*.* UPDATES\r\ncd APP\r\nUPDRAFT9X.EXE install package > ..\\I%s.TXT\r\ncd ..\r\nxcopy "C:\\Program Files\\Updraft Test\\*.*" F%s\\ /s /e\r\n' $v $v $v
   printf 'REGEDIT /E R%s.TXT "HKEY_LOCAL_MACHINE\\Software\\Updraft Test"\r\nREGEDIT /E U%s.TXT "HKEY_LOCAL_MACHINE\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\updrafttest"\r\n' $v $v
 done > "$OUT/package/GO.BAT"
-printf 'dir "C:\\WINDOWS\\Start Menu\\Programs" > MENU.TXT\r\ndir APP\\undo > UNDO.TXT\r\n' >> "$OUT/package/GO.BAT"
+{
+  printf 'dir "C:\\WINDOWS\\Start Menu\\Programs" > MENU.TXT\r\ndir APP\\undo > UNDO.TXT\r\n'
+  # removed again, and chosen from the catalogue
+  printf 'cd APP\r\nUPDRAFT9X.EXE remove package > ..\\NO.TXT\r\ncopy ..\\PORTAL.JSN config.jsn\r\nUPDRAFT9X.EXE remove package > ..\\GONE.TXT\r\nUPDRAFT9X.EXE software > ..\\OFFER.TXT\r\n'
+  printf 'UPDRAFT9X.EXE get package > ..\\GET.TXT\r\nUPDRAFT9X.EXE software > ..\\OFFER2.TXT\r\nUPDRAFT9X.EXE remove package > ..\\GONE2.TXT\r\ncd ..\r\n'
+  # last: Windows does not wait for REGEDIT, which would see what comes after it
+  printf 'dir "C:\\Program Files" > LEFT.TXT\r\ndir "C:\\WINDOWS\\Start Menu\\Programs" > MENU2.TXT\r\nREGEDIT /E R5.TXT "HKEY_LOCAL_MACHINE\\Software"\r\n'
+} >> "$OUT/package/GO.BAT"
 
 # the client replaces itself, and the window beside the clock that runs meanwhile
 NEXT="$ROOT/build/win9x-next"; SELF=
@@ -183,7 +192,7 @@ expect() {   # machine file text
   if grep -qF -- "$3" "$OUT/$1/result/$2"* 2>/dev/null; then echo "ok    $3"; else echo "FAIL  $1/$2 has no: $3"; failed=1; fi
 }
 expect quick CHECK.TXT 'good  - -> 1.0.0  Ready to install'
-expect quick CHECK.TXT 'Not allowed in the settings'
+expect quick CHECK.TXT 'Not allowed for this computer'
 expect quick 'GOOD ONE.TXT' 'installed by testsetup, 2 arguments'
 expect quick SCRIPT.TXT 'one two'
 expect quick BUSY.TXT 'already running'
@@ -217,6 +226,10 @@ expect package I2.TXT 'package  2.0.0'; expect package F2/settings.ini 'from=upg
 [ -f "$P/F1/only in one.txt" ] && [ ! -e "$P/F2/only in one.txt" ] && echo "ok    the old version's file is gone" || { echo "FAIL  the old version's file"; failed=1; }
 expect package I3.TXT 'it cannot go on'
 diff -r -x proof.txt "$P/F2" "$P/F3" >/dev/null && cmp -s "$P/R2.TXT" "$P/R3.TXT" && echo "ok    a failed version leaves everything as it was" || { echo "FAIL  the failed version left something"; failed=1; }
+expect package NO.TXT 'settings manage it'; expect package OFFER.TXT 'package  1.0.0  available'; expect package OFFER2.TXT 'package  1.0.0  installed'
+for left in 'LEFT.TXT Updraft Test' 'MENU2.TXT Updraft Test' 'R5.TXT Updraft Test' 'R5.TXT Uninstall.updrafttest'; do
+  if [ ! -s "$P/${left%% *}" ] || grep -qi "${left#* }" "$P/${left%% *}"; then echo "FAIL  after its removal: $left"; failed=1; else echo "ok    nothing left in ${left%% *}"; fi
+done
 expect package I4.TXT 'package  1.0.0'; expect package F4/settings.ini 'from=downgrade 2.0.0'; expect package R4.TXT '"Version"="1.0.0"'
 if [ -n "$SELF" ]; then
   expect self BEFORE.TXT 'client  0.1.0'; expect self INSTALL.TXT 'Updraft starts again as 0.2.0'; expect self AFTER.TXT 'client  0.2.0'

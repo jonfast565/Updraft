@@ -20,6 +20,7 @@ publish() {   # client product file [external-add options]; scripts are recognis
   "$CTL" external add "$file" --platform macosx-x86 "$@" -o "$OUT/files/$product.json" >/dev/null
   "$CTL" release create --key "$KEY" --product "$product" --version "${VERSION:-1.0.0}" --external "$OUT/files/$product.json" --to "dir:$to" >/dev/null
   "$CTL" policy promote "$product" "${VERSION:-1.0.0}" --file "$to/channels.json" --key "$KEY" >/dev/null
+  allow "$to" "$product"
   publish_trust "$to"
 }
 script() { cat > "$OUT/files/$1"; echo "$OUT/files/$1"; }
@@ -27,8 +28,8 @@ settings() {   # client products...
   local at="$OUT/$1/client" names; shift
   mkdir -p "$at"; cp "$CLIENT" "$at/updraft-client"
   names=$(printf '{"name":"%s"},' "$@")
-  printf '{"root_certificate":"%s","source":{"url":"%s"},"applications":"%s/Applications","external_installers":{"enabled":true,"products":[%s"none"]},"products":[%s{"name":"notallowed"}]}\n' \
-    "$CERT" "${URL:-file://$(dirname "$at" | sed 's/ /%20/g')/updates}" "$OUT" "$(printf '"%s",' "$@")" "$names" > "$at/config.jsn"
+  printf '{"root_certificate":"%s","source":{"url":"%s"},"applications":"%s/Applications","products":[%s{"name":"notallowed"}]}\n' \
+    "$CERT" "${URL:-file://$(dirname "$at" | sed 's/ /%20/g')/updates}" "$OUT" "$names" > "$at/config.jsn"
 }
 
 publish quick shell "$(script shell.sh <<S
@@ -86,7 +87,7 @@ settings apps $APPS
 
 # an Updraft package: installed, upgraded, and put back when the third version fails
 CTL="$CTL" "$ROOT/tools/oldsystems/make-test-package.sh" macosx-x86 "$KEY" "$OUT/package/updates" "$OUT/files/package"
-publish_trust "$OUT/package/updates"
+publish_trust "$OUT/package/updates"; allow "$OUT/package/updates" package ""
 promote() { "$CTL" policy promote package "$1" --file "$OUT/package/updates/channels.json" --key "$KEY" >/dev/null; }
 settings package package
 mkdir "$OUT/Packages"; sed -i '' "s|$OUT/Applications|$OUT/Packages|" "$OUT/package/client/config.jsn"
@@ -99,6 +100,11 @@ done
 promote 1.0.0   # the publisher goes back
 "$OUT/package/client/updraft-client" install package > "$OUT/package4.txt" 2>&1 || true
 cat "$PACKAGE/settings.ini" "$PACKAGE/proof.txt" "$PACKAGE/program.txt" "$PACKAGE/only in one.txt" > "$OUT/packaged4.txt" 2>&1 || true
+# removed again, and chosen from the catalogue
+portal() { "$OUT/package/client/updraft-client" "$@" 2>&1 || true; }
+{ portal remove package; sed -i '' 's|"products":.*|"products":[]}|' "$OUT/package/client/config.jsn"; portal remove package; portal software; } > "$OUT/removed.txt"
+ls "$OUT/Packages" > "$OUT/left.txt"
+{ portal get package; portal software; } > "$OUT/chosen.txt"
 
 # the client replaces itself; NEXT is a build with -DUPDRAFT_CLIENT_VERSION=0.2.0
 NEXT=${NEXT:-$ROOT/build/macosx-next}
@@ -184,7 +190,7 @@ expect shell.txt 'HOME=/var/root'
 expect apple.txt "it's \"one\" argument"
 for line in 'shell  1.0.0' 'code3  1.0.0' 'code5  - -> 1.0.0  Failed: Ended with code 5' 'killed  - -> 1.0.0  Failed: Stopped by signal 9' 'apple  1.0.0' \
             'appleerror  - -> 1.0.0  Failed: Ended with code 1' 'nonsense  - -> 1.0.0  Failed: Ended with code 1' 'is not the file the publisher signed' \
-            'program  - -> 1.0.0  Only packages' 'notallowed  - -> 1.0.0  Not allowed in the settings'; do expect quick.txt "$line"; done
+            'program  - -> 1.0.0  Only packages' 'notallowed  - -> 1.0.0  Not allowed for this computer'; do expect quick.txt "$line"; done
 expect slow.txt 'endless  - -> 1.0.0  Failed: Not finished after 1 min'
 expect busy.txt 'already running'
 expect busy.code 3
@@ -196,6 +202,8 @@ if grep -q 'only in one' "$OUT/packaged2.txt"; then echo "FAIL  the old version'
 expect package3.txt 'it cannot go on'
 cmp -s "$OUT/packaged2.txt" <(sed "s/^3.0.0$/2.0.0/" "$OUT/packaged3.txt") &&   # what a started program writes is its own
   echo "ok    a failed version leaves everything as it was" || { echo "FAIL  the failed version left something"; failed=1; }
+expect removed.txt 'settings manage it'; expect removed.txt 'package  1.0.0  available'; expect chosen.txt 'package  1.0.0  installed'
+if [ -s "$OUT/left.txt" ]; then echo "FAIL  the removal left something"; cat "$OUT/left.txt"; failed=1; else echo "ok    nothing is left of a removed package"; fi
 expect package4.txt 'package  1.0.0'; expect packaged4.txt 'from=downgrade 2.0.0'; expect packaged4.txt 'version 1'
 if [ -f "$NEXT/updraft-client" ]; then
   expect self1.txt 'client  0.1.0'; expect self2.txt 'client  0.2.0  Open Updraft again to finish'; expect self3.txt 'client  0.2.0'

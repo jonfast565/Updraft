@@ -17,7 +17,7 @@ public:
     struct Order {
         std::string product, version;
         std::string previous;                     // what is installed now, "" = nothing
-        std::string mode;                         // install | upgrade | downgrade | repair
+        std::string mode;                         // install | upgrade | downgrade | repair | uninstall
         std::string applications = {};            // the owner's folder for them, "" = the system's
         int seconds = 3600;
         std::string into = {};                    // the folder it goes into, whatever its script says
@@ -26,6 +26,9 @@ public:
     };
     // "" or why not; then nothing is changed. `file`: the verified package. Until keep() it can still be put back.
     std::string install(const std::string &file, const Order &order, bool *restart);
+    // Takes away what an install left here, all of it or nothing: "" or why not. Until keep() it can still be put back.
+    std::string remove(const Order &order, bool *restart);
+    bool has(const std::string &product) const;   // something is installed, and it is known how it goes away
     std::string keep();
     std::string putBack();
 
@@ -35,6 +38,7 @@ public:
 private:
     struct Parts;
     std::string carryOut(const std::string &file, const Order &order, bool *restart);
+    std::string takeAway(const Order &order, bool *restart);
     std::unique_ptr<Parts> d;
 };
 

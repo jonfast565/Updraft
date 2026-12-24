@@ -22,7 +22,7 @@ Json RolloutResults::version(const std::string &product, const std::string &vers
 {
     Json out = header(now);   // before the rows: a report that arrives in between is seen again, not missed
     const auto rows = m_db.query("SELECT id, machine, outcome, COALESCE(error_code, ''), COALESCE(kind, ''), received, version FROM reports "
-                                 "WHERE product = ? AND id > ? AND (version = ? OR from_version = ?) ORDER BY id", {product, after, version, version});
+                                 "WHERE product = ? AND id > ? AND COALESCE(kind, '') <> 'uninstall' AND (version = ? OR from_version = ?) ORDER BY id", {product, after, version, version});
     std::map<std::string, Json> latest;
     for (const Row &q : rows ? *rows : Rows{}) {
         const bool back = q.text(4) == "rollback" && q.text(6) != version;

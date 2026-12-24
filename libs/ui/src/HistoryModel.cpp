@@ -40,7 +40,7 @@ HistoryModel::Entry HistoryModel::install(const QJsonObject &j, const QJsonArray
     if (WorkWords::held(WorkWords::forJob(work, j.value(u"job").toInt(-1)))) { e.result = tr("Paused"); e.tone = Tone::Warning; }
     if (WorkWords::stopped(j)) { e.result = tr("Stopped"); e.tone = Tone::Neutral; }
     const QString way = from.isEmpty() ? version : tr("%1 to %2").arg(from, version);
-    e.title = kind == u"update" ? tr("Update %1 %2").arg(product, way) : kind == u"rollback" ? tr("Roll back %1 %2").arg(product, way) : tr("Install %1 %2").arg(product, way);
+    e.title = kind == u"update" ? tr("Update %1 %2").arg(product, way) : kind == u"rollback" ? tr("Roll back %1 %2").arg(product, way) : kind == u"uninstall" ? tr("Remove %1").arg(product) : tr("Install %1 %2").arg(product, way);
     if (const double s = j.value(u"seconds").toDouble(-1); s >= 0) e.took = QString::fromStdString(base::ProgressText::duration(s));
     e.install = true;
     e.fetched = state == u"awaiting-approval" || state == u"ready";

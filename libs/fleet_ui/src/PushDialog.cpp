@@ -313,8 +313,8 @@ void PushDialog::packagesOpChanged()
 {
     using Op = fleet::Packages::Op;
     static const QMap<Op, QString> about{
-        {Op::Install, QStringLiteral("Ticked names are ones machines report. Add any other, or name=version for one version. Needs os_packages on the machine, with these names allowed.")},
-        {Op::Remove, QStringLiteral("Needs os_packages on the machine, with these names and removing allowed.")},
+        {Op::Install, QStringLiteral("Ticked names are ones machines report. Add any other, or name=version for one version. Only packages with a grant in the catalogue.")},
+        {Op::Remove, QStringLiteral("Only packages with a grant in the catalogue.")},
         {Op::Upgrade, QStringLiteral("Updates the chosen packages where they are installed. With none chosen, installs every waiting update, which needs os_packages.upgrade.")},
         {Op::SystemUpdate, QStringLiteral("Uses Windows Update, macOS' softwareupdate or the Linux package manager. Needs os_updates on the machine, and never restarts it. "
                                           "Updates of macOS itself need somebody at the Mac.\n\nChosen KB numbers are installed now even while they are held back (Windows only).")},
@@ -711,7 +711,7 @@ QString PushDialog::takenBy(CommandAction a)
         {CommandAction::RunScript, QStringLiteral("Only machines whose owner turned scripts on run it. The output comes back here.")},
         {CommandAction::Fetch, QStringLiteral("Only machines whose owner turned downloads on and listed that host take it. The file is checked against its SHA-256; progress comes back here.")},
         {CommandAction::Netboot, QStringLiteral("Only a boot server whose owner turned netboot on takes it. Each machine installs once, then boots its local disk; the command is applied when every installer has called back.")},
-        {CommandAction::Packages, QStringLiteral("Only machines whose owner allows this take it (os_packages, or os_updates for the operating system). The result says what is installed, or still waiting, afterwards.")},
+        {CommandAction::Packages, QStringLiteral("Machines take packages with a grant in the catalogue, and system updates where os_updates is on. The result says what is installed, or still waiting, afterwards.")},
         {CommandAction::Vm, QStringLiteral("Only a VM host whose owner turned vms on takes it. It touches only the VMs it created itself.")},
         {CommandAction::Collect, QStringLiteral("Only machines whose owner turned collect on and listed these names take it. Only whoever signs can open the files: the fleet "
                                                 "server cannot read them, and you need that key to save them.")},

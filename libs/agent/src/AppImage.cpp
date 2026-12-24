@@ -38,6 +38,9 @@ ExternalResult AppImage::failed(std::string why)
 #ifndef __APPLE__
 
 ExternalResult AppImage::install() { return failed("disk images are installed on macos only"); }
+ExternalResult AppImage::Placed::away() const { return failed("disk images are installed on macos only"); }
+bool AppImage::Placed::back() const { return false; }
+void AppImage::Placed::gone() const {}
 
 #else
 
@@ -108,6 +111,8 @@ ExternalResult AppImage::place()
     if (std::rename(m_staged.c_str(), to.c_str()) != 0) return failed("cannot write to " + m_host.apps.folder + ": " + std::strerror(errno));
     say(m_name + " is in " + m_host.apps.folder);
     ExternalResult r;
+    r.application = to;
+    r.identifier = identifier(to);
     r.ok = true;
     return r;
 }
@@ -127,6 +132,8 @@ ExternalResult AppImage::exchange(const std::string &to)
     putAside(m_staged);
     say(m_name + " was replaced in " + m_host.apps.folder);
     r = {};
+    r.application = to;
+    r.identifier = identifier(to);
     r.ok = true;
     return r;
 }
@@ -139,6 +146,40 @@ void AppImage::putAside(const std::string &old) const
     if (Fs::removeTree(kept) && Fs::makeDirs(kept) && std::rename(old.c_str(), (kept + "/" + m_name).c_str()) == 0) say("The one before is kept in " + kept);
     else say("The one before could not be kept");
 }
+
+namespace {
+std::string nameOf(const std::string &path) { return path.substr(path.find_last_of('/') + 1); }
+}
+
+ExternalResult AppImage::Placed::away() const
+{
+    ExternalResult r;
+    std::string why;
+    std::error_code ec;
+    if (!base::TrustedPath::makePrivateDir(area, 0700, &why)) return failed("unsafe folder: " + why);
+    const std::string kept = area + "/removed", there = kept + "/" + nameOf(application);
+    if (!Fs::existsAny(application)) { r.ok = true; return r; }
+    if (identifier.empty() || fs::is_symlink(Fs::path(application), ec) || AppImage::identifier(application) != identifier)
+        return failed(nameOf(application) + " is not the application that was installed: remove it by hand");
+    r.inUse = application;
+    r.error = nameOf(application) + " is open; close it and try again";
+    if (OpenPrograms::under(application)) return r;
+    if (!Fs::removeTree(kept) || !Fs::makeDirs(kept)) return failed("cannot clear " + kept);
+    if (std::rename(application.c_str(), there.c_str()) != 0) return failed("cannot remove " + application + ": " + std::strerror(errno));
+    if (OpenPrograms::under(there) && back()) return r;   // opened at the last moment: as it was
+    r = {};
+    r.ok = true;
+    return r;
+}
+
+// Never over something that has taken its place since.
+bool AppImage::Placed::back() const
+{
+    const std::string there = area + "/removed/" + nameOf(application);
+    return Fs::existsAny(there) && !Fs::existsAny(application) && std::rename(there.c_str(), application.c_str()) == 0;
+}
+
+void AppImage::Placed::gone() const { Fs::removeTree(area + "/removed"); }
 
 base::Process::Options AppImage::limits() const
 {

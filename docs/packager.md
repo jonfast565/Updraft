@@ -37,8 +37,8 @@ links that lead out of it. An `.upkg` can't hold links, so a folder with links i
 
 - **Versions** have three numbers. Others are cut or filled up, and the packager says so. One it found only in the file's name is marked "From its name".
 - **An application nobody signed** is given a signature without a certificate, because Apple silicon starts nothing without one. The original stays as it is.
-- **Vendor installers and `.dmg` files** are installed only where the machine's owner allows the product in `external_installers`
-  ([external-installers.md](external-installers.md)); the page says so. An `.upkg` needs no such entry.
+- **Vendor installers and `.dmg` files** are installed only with a grant for the product in the catalogue
+  ([external-installers.md](external-installers.md#who-allows-it)); the page says so. An `.upkg` of a product the machine's settings name needs none.
 - **On a Mac** the vendor's Team ID goes into the release, so agents check it too. On Windows and Linux the packager can't check a signature and names no signer.
 
 ## Files

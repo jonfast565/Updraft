@@ -3,6 +3,7 @@
 #include "FleetFields.h"
 #include "ForgottenMachines.h"
 #include "MachineAbout.h"
+#include "SoftwareStore.h"
 #include "WakeStore.h"
 
 #include "updraft/accounts/EndpointTable.h"
@@ -22,6 +23,7 @@ bool FleetCare::handle(const ResponderPtr &s, const Request &r, const std::strin
         {"DELETE", "/admin/machines/*", &FleetCare::forget},
         {"POST", "/admin/tags", &FleetCare::tags},
         {"GET", "/admin/wake", &FleetCare::wake},
+        {"GET", "/admin/software-requests", &FleetCare::softwareRequests},
         {"GET", "/admin/compliance/history", &FleetCare::history},
         {"GET", "/admin/exceptions", &FleetCare::exceptions},
         {"PUT", "/admin/exceptions/*/*", &FleetCare::except},
@@ -92,6 +94,8 @@ void FleetCare::wake(const ResponderPtr &s, const Request &r, const std::string 
     if (ids.empty() || ids[0].empty() || ids.size() > MachineAbout::kMaxMachines) return refuse(s, r, 400, "expected ?machines=<id>,<id>");
     answer(s, WakeStore(m_db).plan(ids, m_machines.machines(Time::now())["machines"]));
 }
+
+void FleetCare::softwareRequests(const ResponderPtr &s, const Request &, const std::string &) const { answer(s, Json().set("requests", SoftwareStore(m_db).requests())); }
 
 void FleetCare::exceptions(const ResponderPtr &s, const Request &, const std::string &) const
 {

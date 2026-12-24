@@ -38,6 +38,7 @@ public:
     // The socket of the agent's desktop sharing, beside its main one (`name` as given to connect()).
     static std::string deskName(const std::string &name) { return name + "-desk"; }
     static std::string restartName(const std::string &name) { return name + "-restart"; }   // where a restart is put off
+    static std::string portalName(const std::string &name) { return name + "-portal"; }     // where software is chosen
     static std::string socketPath(const std::string &name);   // POSIX: where `name` lives
 
     class Channel;   // the platform connection (src/Client.cpp)

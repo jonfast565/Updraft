@@ -337,7 +337,7 @@ How it works: [central-control.md](central-control.md#machines).
   revocation list (lab and private CAs) is accepted, where Schannel would otherwise refuse every connection.
 - **winget agreements.** A winget install accepts the package's and the source's agreements, because it runs unattended,
   and installs machine-wide (`--scope machine`), because the agent runs as SYSTEM.
-  The owner's `os_packages.allow` is that consent; with `"*"` it covers any package in winget's sources.
+  The grant that a person signed for the package is that consent.
 - **Private files and folders on Windows, now compiled and tested on Windows arm64.**
   - `TrustedPath::restrictToOwner` gives a protected ACL with only SYSTEM, Administrators and the current user, and
     `TrustedPath::isPrivate` checks for exactly that. They back `Fs::Access::Private`, `ScratchDir` and
@@ -388,14 +388,13 @@ How it works: [central-control.md](central-control.md#machines).
   every hold has a last day within `max_hold_days`, the agent lifts it by itself, and `os.updates_held` and `os.updates_on_hold` show it to compliance
   rules. A key could hold again before the end: give `command:packages` to few people, or ask for two. KB numbers and
   dates are checked by the parser and reach the fixed script as environment variables. The agent undoes only values it wrote.
-- **Named updates never install.** A package that is not on the machine stays off it, so `allow` still says what may appear there.
+- **Named updates never install.** A package that is not on the machine stays off it.
 - **A fix is a suggestion.** A fleet server can change a rule's fix, packages included, but it only fills in the push dialog. A person
-  reads and signs it, and the owner's lists apply as to any push.
+  reads and signs it, and the grants and the owner's switches apply as to any push.
 - **Change from the tray** opens the setup beside the app, on the folder and package the agent recorded, as the person at the screen; it asks for
   administrator rights itself.
-- **What a key can do.** A leaked key with that right can install, upgrade or downgrade, as root, only the packages the owner's
-  `os_packages.allow` names. With `"*"` that is anything in the machine's repositories. Removing needs the owner's
-  `remove: true`, and upgrading everything `upgrade: true`; that takes only what the machine's own repositories offer. It cannot add repositories or keys, or name a file: names and versions are plain words (no leading `-`,
+- **What a key can do.** A leaked key with that right can install, upgrade or downgrade, as root, only the packages that
+  have a grant; letting in another one needs the right `grant`. Removing stops with `remove: false`, and upgrading everything `upgrade: true`; that takes only what the machine's own repositories offer. It cannot add repositories or keys, or name a file: names and versions are plain words (no leading `-`,
   no trailing `-`, which apt would read as "remove"). Each is a separate argument, never run through a shell, from `/`
   as the working folder.
 - **Planted tools.** apt, dnf, yum, zypper, rpm and dpkg are taken only from the root-owned system folders, which are
@@ -627,8 +626,11 @@ How it works: [central-control.md](central-control.md#machines).
 ## Vendor installers (design review, not an audit of the code)
 - **Widened trust.** The agent can now run a vendor's code as its own user. The signed manifest names the file by SHA-256 and size, so a hostile
   relay or host cannot swap it, but a leaked key with that right can now make agents run an arbitrary installer, not just a `.upkg`.
-- **Gates (fail closed).** `external_installers.enabled` is false by default; the product, every download host (including redirects) and any named
-  licence must be listed in the machine's own config. A manifest alone never makes an agent run an installer.
+- **Gates (fail closed).** A grant, signed by a person with the right `grant`, must allow the vendor's installer for this product and name every download host (including redirects) and any
+  licence. A manifest alone never makes an agent run an installer. `external_installers.enabled` is on by default since grants exist; an owner can turn it off and lock it.
+- **What this moved.** The consent used to be in each machine's own file and is now central. A stolen key with the right `grant` lets software in on every machine without such a lock, together with one that may release and one for the policy.
+  A stolen server can't: it signs the catalogue, not the grants, and an older grant than one seen is refused. It can hide software, change texts, and offer what is granted.
+- **The portal's socket** ("Get software") is open to ordinary users of a machine-wide agent. It takes package ids and a note, nothing else; versions, files and permissions come from signed documents, and each user may hold only a few connections.
 - **Execution.** Re-hash before launch, argv array without a shell, scrubbed environment, private working dir, timeout, 1 MiB output tail. A
   declared signer that cannot be verified (Linux) refuses the install. On Windows `WinVerifyTrust` checks the embedded signature and the whole chain's
   revocation, and the certificate's name must be exactly the manifest's; if revocation cannot be checked, it refuses. Pinned downloads never carry the update source's `Authorization`.
@@ -643,7 +645,7 @@ How it works: [central-control.md](central-control.md#machines).
   the file the publisher meant, not that it is safe.
 
 ## The clients for old systems (design review, not an audit of the code)
-- **Same rules, less protection.** Signatures over the raw bytes, a serial that never goes back, the `external_installers` gate and a second look at the
+- **Same rules, less protection.** Signatures over the raw bytes, a serial that never goes back, the grants and a second look at the
   file's hash right before it runs are the agent's own code. The systems below are not supported by their makers: an attacker who is already on one needs no help from Updraft.
 - **Who may change the settings.** On Mac OS X root refuses to work unless only root can change the folder, the settings and the client. On Windows 2000 to 7 an administrator refuses
   in the same way. Windows 3.1 to Me and System 6 to Mac OS 9 have no permissions, and on Windows NT 3.x and 4 nothing is checked: anyone at the computer decides what runs.

@@ -22,6 +22,12 @@ public:
     virtual void acceptLicense(const std::string &product, const std::string &licence) = 0;
     virtual bool install(const std::string &product, const std::string &version) = 0;
     virtual bool rollback(const std::string &product, const std::string &version) = 0;
+    // A product this machine does not have: "" when the catalogue lets it in (an install then chooses it), else no-product, not-allowed or
+    // system-package. installLater() looks at the update source first and then runs the install again.
+    virtual std::string offerRefusal(const std::string &) const { return "no-product"; }
+    virtual bool installLater(const fleet::Command &) { return false; }
+    // uninstall: refusal "" when it is under way; pending: its result follows.
+    virtual JobAnswer uninstall(const fleet::Command &) { return {"no-product"}; }
     // run-script: "" when it may start now, else the refusal code; startScript runs it in the background.
     virtual std::string scriptRefusal(const fleet::Script &) const { return "scripts-off"; }
     virtual bool startScript(const fleet::Command &) { return false; }
@@ -73,6 +79,7 @@ public:
 private:
     Result runInstall(const fleet::Command &c);
     Result runRollback(const fleet::Command &c);
+    Result runUninstall(const fleet::Command &c);
     Result runScript(const fleet::Command &c);
     Result runFetch(const fleet::Command &c);
     Result runNetboot(const fleet::Command &c);

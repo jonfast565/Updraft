@@ -299,12 +299,17 @@ bool SetupSession::readRecord(const std::string &dir, std::string *programText, 
 
 bool SetupSession::loadInstalled(const std::string &dir, std::string *err)
 {
-    std::string programText, logText, perr;
-    if (!readRecord(dir, &programText, &logText, err)) return false;
-    const auto program = Program::parse(programText, &perr);
-    if (!program) { *err = "installation record is invalid: " + perr; return false; }
+    std::string programText, logText;
+    return readRecord(dir, &programText, &logText, err) && loadRecorded(dir, programText, RecordFile::logFromText(logText), err);
+}
+
+bool SetupSession::loadRecorded(const std::string &dir, const std::string &programText, InstallLog log, std::string *err)
+{
+    std::string why;
+    const auto program = Program::parse(programText, &why);
+    if (!program) { *err = "installation record is invalid: " + why; return false; }
     m_program = *program;
-    m_installedLog = RecordFile::logFromText(logText);
+    m_installedLog = std::move(log);
     m_installedDir = Fs::cleanPath(dir);
     return true;
 }
@@ -637,6 +642,12 @@ RunResult SetupSession::install(Host *host)
     return r;
 }
 
+const Program &SetupSession::uninstallProgram() const
+{
+    const Program &u = m_uninstallProgram;
+    return u.name.empty() && u.sections.empty() && u.functions.empty() ? m_program : u;
+}
+
 // The installation record, so `--uninstall DIR` works later. A failure here is reported, not fatal: the product is
 // installed, only automatic uninstall is unavailable.
 void SetupSession::writeRecord(const RunOptions &o, RunResult &r)
@@ -644,7 +655,6 @@ void SetupSession::writeRecord(const RunOptions &o, RunResult &r)
     std::string err;
     const std::string dir = Interpreter::defaultInstallDir(m_program, o, &err);
     const std::string rec = RecordFile::join(dir, kRecordDir);
-    const Program &uninstallProg = m_uninstallProgram.name.empty() && m_uninstallProgram.sections.empty() && m_uninstallProgram.functions.empty() ? m_program : m_uninstallProgram;
     // With a journal the record is part of the run: an uncommitted install (updraft-swap) that is rolled back later must
     // get the previous record back too.
     int recordSeq = 0;
@@ -663,7 +673,7 @@ void SetupSession::writeRecord(const RunOptions &o, RunResult &r)
         }
         recordSeq = journal->begin("InstallRecord", {rec}, undo);
     }
-    if (!Fs::makeDirs(rec) || !RecordFile::writeAtomic(rec + "/program.udsc", uninstallProg.dump())
+    if (!Fs::makeDirs(rec) || !RecordFile::writeAtomic(rec + "/program.udsc", recordedProgram())
         || !RecordFile::writeAtomic(rec + "/install-log.json", InstallLogEntry::toJson(r.installLog).dump()))
         r.warnings.push_back("could not write the installation record in " + rec + "; --uninstall will not work");
     // What Modify / Repair need later: the sections and the answers (never the license key).
@@ -741,19 +751,22 @@ RunResult SetupSession::uninstall(Host *host)
     RunOptions o = runOptions(host);
     o.instDir = m_installedDir;
     RunResult r = Interpreter::uninstall(m_program, m_installedLog, o);
-    if (r.ok && !m_options.dryRun) deactivateSeat(host, &r);
+    if (r.ok && !m_options.dryRun && m_commitOnSuccess) finishUninstall(host, &r);
     if (logging) logging->finished(r, true);
-    if (r.ok && !m_options.dryRun) {
-        std::error_code ec;
-        fs::remove_all(Fs::path(RecordFile::join(m_installedDir, kRecordDir)), ec);   // our own record only
-        fs::remove(Fs::path(m_installedDir), ec);                                    // only if now empty
-        const bool later = Fs::existsAny(m_installedDir) && uds::Files::onlyParkedFiles(m_installedDir);
-        if (later) uds::Files::deleteAtReboot(m_installedDir);
-        // the runtime saw our record in the folder and reported it as left in place
-        if (later || !Fs::existsAny(m_installedDir))
-            std::erase_if(r.warnings, [&](const std::string &w) { return w.starts_with("left " + Fs::cleanPath(m_installedDir) + " in place"); });
-    }
     return r;
+}
+
+void SetupSession::finishUninstall(Host *host, RunResult *r)
+{
+    deactivateSeat(host, r);
+    std::error_code ec;
+    fs::remove_all(Fs::path(RecordFile::join(m_installedDir, kRecordDir)), ec);   // our own record only
+    fs::remove(Fs::path(m_installedDir), ec);                                    // only if now empty
+    const bool later = Fs::existsAny(m_installedDir) && uds::Files::onlyParkedFiles(m_installedDir);
+    if (later) uds::Files::deleteAtReboot(m_installedDir);
+    // the runtime saw our record in the folder and reported it as left in place
+    if (later || !Fs::existsAny(m_installedDir))
+        std::erase_if(r->warnings, [&](const std::string &w) { return w.starts_with("left " + Fs::cleanPath(m_installedDir) + " in place"); });
 }
 
 std::string SetupSession::language() const { return m_options.language.empty() ? base::Platform::localeName() : m_options.language; }

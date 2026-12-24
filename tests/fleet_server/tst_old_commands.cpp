@@ -34,7 +34,7 @@ class TstOldCommands {
         }
         static Json with(Json more)
         {
-            Json o = json(R"({"scripts":{"enabled":true,"interpreters":["cmd","bash"]},"products":[{"name":"app"}],"external_installers":{"enabled":true,"products":["app"]}})");
+            Json o = json(R"({"scripts":{"enabled":true,"interpreters":["cmd","bash"]},"products":[{"name":"app"}]})");
             for (const auto &[key, value] : more.object()) o.set(key, value);
             return o;
         }
@@ -178,6 +178,62 @@ public:
         newer.version = "3.0.0";
         UPDRAFT_COMPARE(b.after(newer), std::string("failed install"));                              // the policy names none such
         UPDRAFT_COMPARE(b.pc.m.runs.size(), std::size_t(1));
+    }
+
+    // From the catalogue: nothing in this computer's settings names it, and its next check takes it away again.
+    void installsAndRemovesFromTheCatalogue()
+    {
+        Bench b(Json().set("products", Json(Json::Array{})));
+        b.set(json(R"({"report.software":true})"));
+        b.release(json(R"({"type":"custom","root":"/opt/app","uninstall":{"program":"{root}/remove"}})"));
+        UPDRAFT_COMPARE(b.after(b.about(CommandAction::Uninstall)), std::string("refused not-installed"));
+        b.withdraw("app");
+        UPDRAFT_COMPARE(b.after(b.about(CommandAction::Install, "1.0.0")), std::string("refused no-product"));
+        const std::string id = b.send(b.about(CommandAction::Install, "1.0.0"));
+        b.offer("app", test::TestCatalogue::vendor());                                              // published just before the computer asks
+        b.pc.run();
+        UPDRAFT_COMPARE(b.result(id), std::string("applied"));
+        UPDRAFT_COMPARE(b.installed(), std::string("1.0.0"));
+        b.pc.run();
+        const auto app = [&] { return b.s->call("GET", "/admin/fleet?product=app", b.admin).body["products"][0]; };
+        REQUIRE_MESSAGE(Text::contains(app()["versions"].dump(), "1.0.0"), app().dump());
+
+        b.pc.m.installedResult.exitCode = 3;
+        UPDRAFT_COMPARE(b.after(b.about(CommandAction::Uninstall)), std::string("failed uninstall"));
+        UPDRAFT_COMPARE(b.installed(), std::string("1.0.0"));
+        b.pc.m.installedResult.exitCode = 0;
+        UPDRAFT_COMPARE(b.after(b.about(CommandAction::Uninstall)), std::string("applied"));
+        b.pc.run();
+        REQUIRE(b.pc.view.software.empty());
+        REQUIRE_MESSAGE(!Text::contains(app()["versions"].dump(), "1.0.0"), app().dump());           // the fleet knows it is gone
+
+        b.offer("tool", test::TestCatalogue::system({{"apt", "tool"}}));
+        Command tool = b.about(CommandAction::Install, "1.0.0");
+        tool.product = "tool";
+        UPDRAFT_COMPARE(b.after(tool), std::string("refused system-package"));
+        b.offer("app", [] { Grant g; g.kind = Grant::Kind::Withdrawn; return g; }());
+        UPDRAFT_COMPARE(b.after(b.about(CommandAction::Install, "1.0.0")), std::string("refused not-allowed"));
+    }
+
+    void asksTheFleetForSoftware()
+    {
+        Bench b(Json().set("products", Json(Json::Array{})));
+        b.release();
+        b.offer("app", test::TestCatalogue::vendor(), [](Catalog::Package &p) { p.approval = true; });
+        const auto requests = [&] { return b.s->call("GET", "/admin/software-requests", b.admin).body["requests"]; };
+        REQUIRE(b.pc.run({"ask", "app"}) != Cli::Ok);                                                // the owner did not allow it to be sent
+        b.set(json(R"({"report.requests":true})"));
+        b.pc.run();
+        REQUIRE(b.pc.run({"ask", "app", std::string(301, 'x')}) != Cli::Ok);
+        REQUIRE_MESSAGE(b.pc.run({"ask", "app", "For the lab, please"}) == Cli::Ok, b.pc.error);
+        b.pc.run();
+        UPDRAFT_COMPARE(requests().size(), std::size_t(1));
+        UPDRAFT_COMPARE(requests()[0]["package"].asString() + ": " + requests()[0]["note"].asString(), std::string("app: For the lab, please"));
+        UPDRAFT_COMPARE(requests()[0]["machine"].asString(), b.machine);
+        REQUIRE(b.pc.run({"ask", "app"}) != Cli::Ok);                                                // it was, today
+        REQUIRE(b.pc.run({"get", "app"}) != Cli::Ok);
+        UPDRAFT_COMPARE(b.after(b.about(CommandAction::Install, "1.0.0")), std::string("applied"));  // a signed install is the answer
+        UPDRAFT_COMPARE(b.installed(), std::string("1.0.0"));
     }
 
     void pausesGoesBackAndTellsWhoComesAfterIt()
@@ -330,6 +386,8 @@ UPDRAFT_CASE(TstOldCommands, runsAScriptNobodyOnTheWayCanRead)
 UPDRAFT_CASE(TstOldCommands, tellsHowAScriptEnded)
 UPDRAFT_CASE(TstOldCommands, refusesWhatItMayNotOrCannot)
 UPDRAFT_CASE(TstOldCommands, installsWhatSomebodySignedFor)
+UPDRAFT_CASE(TstOldCommands, installsAndRemovesFromTheCatalogue)
+UPDRAFT_CASE(TstOldCommands, asksTheFleetForSoftware)
 UPDRAFT_CASE(TstOldCommands, pausesGoesBackAndTellsWhoComesAfterIt)
 UPDRAFT_CASE(TstOldCommands, sendsFilesOnlyTheSignerCanOpen)
 UPDRAFT_CASE(TstOldCommands, neverSendsItsOwnFiles)

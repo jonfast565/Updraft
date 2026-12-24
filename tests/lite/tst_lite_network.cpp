@@ -161,7 +161,7 @@ public:
             s.m.onRun = [&](const lite::RunRequest &r) { std::string why; seen = *lite::Files::read(s.m, r.file, 1000, &why); };
             UPDRAFT_COMPARE(s.install(), std::string());
             UPDRAFT_COMPARE(seen, std::string("@echo off\r\nrem 1.0.0\r\n"));
-            UPDRAFT_COMPARE(s.server.asked.size(), std::size_t(7));   // three documents, their signatures, and the file
+            UPDRAFT_COMPARE(s.server.asked.size(), std::size_t(9));   // four documents, their signatures, and the file
         }
     }
 
@@ -300,8 +300,8 @@ public:
             if (!e.check(&why)) return why;
             return e.install("fix", &why) ? std::string() : why;
         };
-        REQUIRE(contains(install(), "external_installers.hosts"));   // the owner names a vendor's servers, too
-        c.set("external_installers", Json().set("enabled", true).set("products", Json(Json::Array{"fix"})).set("hosts", Json(Json::Array{"acme.example"})));
+        REQUIRE(contains(install(), "does not name the server acme.example"));   // the grant names a vendor's servers, too
+        u.allowVendor({"acme.example"});
         c.set("proxy", "http://gate:8080");
         UPDRAFT_COMPARE(install(), std::string());
         UPDRAFT_COMPARE(m.fetched.back(), std::string("gate:8080 https://acme.example/dl/fix.bat"));
@@ -380,7 +380,7 @@ public:
         sending(s, "https://cdn.example/updates/channels.json");
         UPDRAFT_COMPARE(read(s, kFile, {"server", "cdn.example"}), std::string());
         sending(s, "https://cdn.example/updates/channels.json");
-        REQUIRE(contains(read(s, kFile, {"server"}), "do not allow cdn.example"));
+        REQUIRE(contains(read(s, kFile, {"server"}), "does not allow cdn.example"));
         for (const char *bad : {"http://server/updates/channels.json", "ftp://server/x", "https://[::1]/x", "https://a:b@server/x", "https://server:0/x"}) {
             sending(s, bad);
             const std::string why = read(s, kFile);

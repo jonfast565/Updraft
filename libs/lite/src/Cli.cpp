@@ -6,7 +6,7 @@ namespace updraft::lite {
 
 namespace {
 constexpr const char *kUsage = "Usage: check | status | install PRODUCT | install-all | pause | resume | skip PRODUCT | unskip PRODUCT | "
-                                 "later PRODUCT window|2026-12-20T02:00 | channel PRODUCT NAME | rollback PRODUCT | reinstall PRODUCT";
+                                 "later PRODUCT window|2026-12-20T02:00 | channel PRODUCT NAME | rollback PRODUCT | reinstall PRODUCT | software | get PACKAGE | remove PACKAGE | ask PACKAGE [NOTE]";
 }
 
 const char *Cli::explain(int code)
@@ -34,10 +34,15 @@ const Cli::Verb *Cli::find(const std::vector<std::string> &args)
         {"channel", 3, Order::After, [](Engine &e, const Args &a, std::string *why) { return e.setChannel(a[1], a[2], why); }},
         {"rollback", 2, Order::After, [](Engine &e, const Args &a, std::string *why) { return e.rollBack(a[1], why); }},
         {"take-over", 2, Order::After, [](Engine &e, const Args &a, std::string *why) { return e.takeOver(a[1], why); }},
+        {"software", 1, Order::After, [](Engine &, const Args &, std::string *) { return true; }},
+        {"get", 2, Order::After, [](Engine &e, const Args &a, std::string *why) { return e.get(a[1], why); }},
+        {"remove", 2, Order::After, [](Engine &e, const Args &a, std::string *why) { return e.remove(a[1], why); }},
+        {"ask", 2, Order::After, [](Engine &e, const Args &a, std::string *why) { return e.ask(a[1], {}, why); }},
+        {"ask", 3, Order::After, [](Engine &e, const Args &a, std::string *why) { return e.ask(a[1], a[2], why); }},
         {"reinstall", 2, Order::After, [](Engine &e, const Args &a, std::string *why) { return e.reinstall(a[1], why); }},
     };
     for (const Verb &v : kVerbs)
-        if (!args.empty() && args[0] == v.name) return args.size() == v.words ? &v : nullptr;
+        if (args.size() == v.words && args[0] == v.name) return &v;
     return nullptr;
 }
 
@@ -46,6 +51,7 @@ int Cli::run(const std::vector<std::string> &args)
     m_error.clear();
     m_checked.clear();
     m_engine.reset();
+    m_listsSoftware = args.size() == 1 && args[0] == "software";
     const bool status = args.size() == 1 && args[0] == "status";
     const Verb *verb = find(args);
     if (!verb && !status) return fail(kUsage, Usage);
@@ -114,12 +120,24 @@ std::string Cli::output() const
 {
     std::string out = m_error.empty() ? std::string() : oneLine(m_error) + "\n";
     if (!m_engine) return out;
+    if (m_listsSoftware) return out + softwareList();
     for (const ProductStatus &s : m_engine->status()) {
         out += s.name + "  " + (s.installed.empty() ? "-" : s.installed);
         if (!s.available.empty()) out += " -> " + s.available;
         out += "  " + oneLine(s.message) + (s.restart && s.message != "Restart to finish" ? " (restart needed)" : "") + "\n";
     }
     return out + "Machine: " + m_engine->machineId() + "\n";
+}
+
+std::string Cli::softwareList() const
+{
+    std::string out;
+    for (const SoftwareStatus &s : m_engine->software()) {
+        out += s.id + "  " + (s.installed.empty() ? s.version.empty() ? "-" : s.version : s.installed) + "  " + s.state + "  " + oneLine(s.name);
+        if (s.state == "unavailable") out += ": " + SoftwareOffer::text(s.install);
+        out += "\n";
+    }
+    return out.empty() ? "The catalogue has no software for this computer.\n" : out;
 }
 
 } // namespace updraft::lite

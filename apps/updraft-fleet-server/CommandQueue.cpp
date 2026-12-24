@@ -317,7 +317,7 @@ std::optional<Json> CommandQueue::output(const std::string &id, const std::strin
 bool CommandQueue::storeInstallLog(const Json &o, const std::string &now) const
 {
     static const std::vector<std::string> states = {"running", "paused", "succeeded", "failed", "rolledback", "held", "handed-off"},
-                                          kinds = {"install", "update", "rollback"};
+                                          kinds = {"install", "update", "rollback", "uninstall"};
     const std::string &machine = o["machine"].asString(), &log = o["log"].asString(), &product = o["product"].asString(),
                       &version = o["version"].asString(), &kind = o["kind"].asString(), &state = o["state"].asString();
     const auto nameChar = [](char ch) { return std::isalnum(static_cast<unsigned char>(ch)) || ch == '.' || ch == '_' || ch == '-' || ch == '+'; };

@@ -123,8 +123,8 @@ const QList<PackagesForm::Choice> &PackagesForm::choices()
 {
     using Op = fleet::Packages::Op;
     static const QList<Choice> all{
-        {Op::Install, QT_TR_NOOP("Install software"), QT_TR_NOOP("Type name=version for one version. Needs os_packages on the machine, with these names allowed.")},
-        {Op::Remove, QT_TR_NOOP("Remove software"), QT_TR_NOOP("Needs os_packages on the machine, with these names and removing allowed.")},
+        {Op::Install, QT_TR_NOOP("Install software"), QT_TR_NOOP("Type name=version for one version. Only packages with a grant in the catalogue.")},
+        {Op::Remove, QT_TR_NOOP("Remove software"), QT_TR_NOOP("Only packages with a grant in the catalogue.")},
         {Op::Upgrade, QT_TR_NOOP("Update software"), QT_TR_NOOP("Updates these packages where they are installed. With none chosen, installs every waiting update, which needs os_packages.upgrade.")},
         {Op::SystemUpdate, QT_TR_NOOP("Update the operating system"), QT_TR_NOOP("Uses Windows Update, macOS' softwareupdate or the Linux package manager. Needs os_updates on the machine, and never restarts it. "
                                                                                   "Updates of macOS itself need somebody at the Mac. Chosen KB numbers are installed now even while they are held back.")},
@@ -226,7 +226,7 @@ QString PackagesForm::sentence() const { return QString::fromStdString(fleet::Pa
 
 QString PackagesForm::takenBy() const
 {
-    return tr("Only machines whose owner allows this take it (os_packages, or os_updates for the operating system). The result says what is installed, or still waiting, afterwards.");
+    return tr("Machines take packages with a grant in the catalogue, and system updates where os_updates is on. The result says what is installed, or still waiting, afterwards.");
 }
 
 QStringList PackagesForm::cautions() const

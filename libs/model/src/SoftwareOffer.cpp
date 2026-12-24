@@ -1,0 +1,79 @@
+#include "updraft/model/SoftwareOffer.h"
+
+#include <map>
+
+namespace updraft {
+
+std::string SoftwareOffer::install() const
+{
+    const Catalog::Package *p = m.package;
+    if (!m.portal) return "off";
+    if (m.working) return "working";
+    if (m.managed) return "managed";
+    if (!p || (!m.chosen && (!p->listed || !p->isFor(m.groups)))) return "not-offered";
+    if (!m.grant) return "not-allowed";
+    if (!m.installed.empty() && !m.newer) return "installed";
+    if (!p->runsOn(m.platform)) return "other-platform";
+    if (!m.target.empty()) return m.target;
+    if (m.paused) return "paused";
+    if (m.grant->vendor && !m.vendors) return "vendor-off";
+    if (!m.system.empty()) return m.system;
+    return p->approval && !m.chosen ? "approval" : "";
+}
+
+std::string SoftwareOffer::remove(bool person) const
+{
+    const Catalog::Package *p = m.package;
+    if (person && !m.portal) return "off";
+    if (m.managed) return "managed";
+    if (m.installed.empty()) return "not-installed";
+    if (m.working) return "working";
+    if (person && !m.chosen && !(p && p->listed)) return "not-offered";
+    if (person && p && !p->removable) return "not-removable";
+    return m.removal;
+}
+
+std::string SoftwareOffer::request() const
+{
+    if (install() != "approval") return "not-needed";
+    return !m.requests ? "off" : m.asked ? "asked" : "";
+}
+
+std::string SoftwareOffer::state() const
+{
+    const std::string why = install();
+    if (why == "working") return "working";
+    if (m.waiting) return "waiting";
+    if (!m.installed.empty()) return !m.grant && !m.managed ? "withdrawn" : m.newer ? "update" : "installed";
+    return why.empty() || why == "approval" ? "available" : "unavailable";
+}
+
+std::string SoftwareOffer::text(std::string_view why)
+{
+    static const std::map<std::string_view, const char *> all = {
+        {"off", "This is turned off on this computer."},
+        {"working", "Updraft is at work on it."},
+        {"managed", "This computer's settings manage it."},
+        {"not-offered", "It is not offered to this computer."},
+        {"not-allowed", "Nobody has allowed it for this computer."},
+        {"installed", "It is installed."},
+        {"not-installed", "It is not installed."},
+        {"other-platform", "It is not made for this system."},
+        {"policy", "The list of versions could not be read."},
+        {"no-version", "There is no version for this computer yet."},
+        {"not-yet", "It can be installed later."},
+        {"paused", "Updates are paused."},
+        {"vendor-off", "Vendors' installers are turned off on this computer."},
+        {"packages-off", "System packages are turned off on this computer."},
+        {"approval", "It has to be asked for."},
+        {"not-removable", "It may not be removed."},
+        {"by-hand", "It can only be removed by hand."},
+        {"not-needed", "It does not have to be asked for."},
+        {"asked", "It was asked for already."},
+        {"note", "The note is too long, or has characters that can't be used."},
+    };
+    const auto it = all.find(why);
+    return it == all.end() ? std::string(why) : it->second;
+}
+
+} // namespace updraft

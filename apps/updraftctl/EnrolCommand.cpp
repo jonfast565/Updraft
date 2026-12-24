@@ -150,13 +150,13 @@ std::string EnrolCommand::serverUrl() const
 void EnrolCommand::report(Json *o) const
 {
     if (!m_p.isSet("server")) return;
-    Json r = Json().set("url", serverUrl() + "/v1/report").set("commands", false).set("telemetry", false).set("identify", false).set("posture", false).set("live", false).set("install_logs", false);
+    Json r = Json().set("url", serverUrl() + "/v1/report").set("commands", false).set("telemetry", false).set("identify", false).set("posture", false).set("live", false).set("install_logs", false).set("software", false).set("requests", false);
     o->set("report", r);
 }
 
 void EnrolCommand::switchedOff(Json *o)
 {
-    for (const char *what : {"external_installers", "scripts", "downloads", "collect", "os_packages", "os_updates", "vms", "desktop", "terminal", "restart", "netboot"})
+    for (const char *what : {"scripts", "downloads", "collect", "os_updates", "vms", "desktop", "terminal", "restart", "netboot"})
         o->set(what, Json().set("enabled", false));
     o->set("wake", Json().set("send", false));
 }

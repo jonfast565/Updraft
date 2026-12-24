@@ -15,7 +15,7 @@ using namespace updraft;
 
 namespace {
 const std::string kSettings = R"({"root_certificate":")" UPDRAFT_TEST_ROOT R"(","source":{"kind":"https","url":"file:///D:/updates"},"policy_path":"channels.json",
- "min_policy_serial":3,"machine_id":"m1","host_groups":["lab"],"install_mode":"ask","external_installers":{"enabled":true,"products":["fix"],"licenses":["ACME"]},
+ "min_policy_serial":3,"machine_id":"m1","host_groups":["lab"],"install_mode":"ask","external_installers":{"enabled":true},"portal":{"enabled":false},
  "products":[{"name":"fix","channel":"beta","tag_prefix":"v","install_mode":"auto","health_check":["C:\\A\\a.exe","/q"],"health_check_timeout_ms":5000}],
  "install_schedule":{"at":"03:00","duration_minutes":60,"days":["sat"]},"maintenance_window":{"start":"22:00","end":"04:00"},"proxy":"http://a:b@gate:8080"})";
 const std::string kRecord = R"({"format":1,"policies":{"format":1,"last":"pat","accounts":{"pat":{"serial":7,"sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}}},

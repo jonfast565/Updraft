@@ -17,7 +17,7 @@
 
 namespace updraft::fleet {
 
-enum class CommandAction { CheckNow, Pause, Resume, Install, Rollback, RunScript, Fetch, Netboot, Packages, Vm, Job, Desktop, Macro, Terminal, Restart, Collect, Wake };
+enum class CommandAction { CheckNow, Pause, Resume, Install, Rollback, RunScript, Fetch, Netboot, Packages, Vm, Job, Desktop, Macro, Terminal, Restart, Collect, Wake, Uninstall };
 
 // A named assertion the agent checks after a script exits. It reports whether each one held; the console decides.
 struct UPDRAFT_FLEET_EXPORT ScriptCheck {
@@ -83,7 +83,7 @@ struct UPDRAFT_FLEET_EXPORT Command {
     base::TimePoint issued{};              // UTC, whole seconds on the wire
     base::TimePoint expires{};             // an agent that sees it later ignores it
     CommandAction action = CommandAction::CheckNow;
-    std::string product;                   // Install / Rollback
+    std::string product;                   // Install / Rollback / Uninstall
     std::string version;                   // Install: semantic version
     std::string acceptLicense;             // Install: the licence name the publisher accepts on these machines' behalf (vendor installers)
     bool overrideWindow = false;           // Install: ignore the maintenance window (never the health check)

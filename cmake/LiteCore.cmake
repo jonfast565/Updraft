@@ -75,7 +75,7 @@ set(_core "")
 foreach(_f IN ITEMS Json Version Text TextCodec Time LocalTime Url Redirect Crypto)
   list(APPEND _core "${UPDRAFT_ROOT}/libs/base/src/${_f}.cpp")
 endforeach()
-foreach(_f IN ITEMS AcceptedSerials Catalog EnrolCode InstallGate InstallSchedule MachineKey MachineSettings Manifest Policy Rollout RootChain SealedLetter SealedOutput SealedPost SettingsSchema Signatures SignerLabel Trust TrustFile)
+foreach(_f IN ITEMS AcceptedSerials Catalog EnrolCode InstallGate InstallSchedule MachineKey MachineSettings Manifest Policy Rollout RootChain SealedLetter SealedOutput SealedPost SettingsSchema Signatures SignerLabel SoftwareOffer Trust TrustFile)
   list(APPEND _core "${UPDRAFT_ROOT}/libs/model/src/${_f}.cpp")
 endforeach()
 # How commands are read and checked: the agent's own code.
@@ -83,11 +83,11 @@ foreach(_f IN ITEMS Collect Command CommandEnvelope CommandSigner DesktopGrant K
   list(APPEND _core "${UPDRAFT_ROOT}/libs/fleet/src/${_f}.cpp")
 endforeach()
 list(APPEND _core "${UPDRAFT_ROOT}/libs/bundle/src/BundlePack.cpp")
-foreach(_f IN ITEMS Paths Address Proxy RandomPool Download Host Files Config State Commands Collector Membership CentralSettings Release Engine Cli MacBinary Charset View Contents Progress
+foreach(_f IN ITEMS Paths Address Proxy RandomPool Download Host Files Config State Commands Collector Membership CentralSettings Release Catalogue Engine EngineSoftware Cli MacBinary Charset View Contents Progress
         Payload StuffIt stuffit/Archive stuffit/Fork stuffit/PrefixCode stuffit/OldMethods stuffit/Method13 stuffit/Arsenic)
   list(APPEND _core "${UPDRAFT_ROOT}/libs/lite/src/${_f}.cpp")
 endforeach()
-foreach(_f IN ITEMS Computer setup/Setup setup/Ground setup/Journal setup/PackageFile setup/Script setup/ScriptFiles setup/ScriptSystem)
+foreach(_f IN ITEMS Computer setup/Setup setup/Ground setup/Journal setup/PackageFile setup/Script setup/ScriptFiles setup/ScriptSystem setup/ScriptRemoval)
   list(APPEND _core "${UPDRAFT_ROOT}/libs/lite/src/${_f}.cpp")
 endforeach()
 # What Updraft packages are read with: the parts of those libraries that need no std::filesystem.

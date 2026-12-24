@@ -86,10 +86,12 @@ std::string Script::store(const std::string &path, const std::string &bytes)
     std::string why;
     if (!m_ground.write(half, bytes, &why)) return why;
     const bool before = m_ground.there(path);
+    const Installed file{"file", path, {}};
+    const bool own = !before || m_installed.count(file);   // else it was there before: not this package's to remove
     const int mode = before ? m_ground.computer.mode(m_ground.native(path)) : -1;
     why = put({{half, path, mode, false, {}}});
     m_ground.remove(half);
-    if (before) m_installed.erase({"file", path, {}});   // it was there before: not this package's to remove
+    if (!own) m_installed.erase(file);
     return why;
 }
 

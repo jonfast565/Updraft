@@ -143,7 +143,7 @@ QString PackagerDesk::notes() const
     for (const std::string &n : m_recipe.finding().notes) lines << qs(n);
     const Recipe &r = m_recipe.recipe();
     const bool vendor = r.way == Recipe::Way::Installer || r.way == Recipe::Way::Image;
-    if (vendor && !r.product.empty()) lines << tr("Machines install it only where external_installers allows “%1”.").arg(qs(r.product));
+    if (vendor && !r.product.empty()) lines << tr("Machines install it only with a grant for “%1” in the catalogue.").arg(qs(r.product));
     return lines.join(u'\n');
 }
 

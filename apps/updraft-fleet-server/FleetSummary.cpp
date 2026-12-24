@@ -47,6 +47,10 @@ void FleetSummary::addReport(Product &p, const updraft::db::Row &q)
     const bool failed = outcome == "failed" || outcome == "rolledback";
     if (failed) p.failures[{version, q.text(6)}]++;
     if (q.integer(7)) p.rollbacks++;
+    if (kind == "uninstall") {   // `m` ends here: that machine no longer has the product
+        if (outcome == "succeeded") p.machines.erase(q.text(1));
+        return;
+    }
     if (kind == "rollback" || outcome == "awaiting-approval") return;
     auto &a = p.attempts[version];
     a.first++;
@@ -57,7 +61,7 @@ void FleetSummary::addReport(Product &p, const updraft::db::Row &q)
 void FleetSummary::addSnapshots(Products &products, const Filter &f) const
 {
     const updraft::db::Params filter = f.product.empty() ? updraft::db::Params{} : updraft::db::Params{f.product};
-    const auto rows = m_db.query(f.product.empty() ? "SELECT product, machine, installed, channel, ready, ready_reason, install_at, received FROM machine_state"
+    const auto rows = m_db.query(f.product.empty() ? "SELECT product, machine, installed, channel, ready, ready_reason, install_at, received FROM machine_state WHERE product <> ''"
                                                    : "SELECT product, machine, installed, channel, ready, ready_reason, install_at, received FROM machine_state WHERE product = ?", filter);
     for (const updraft::db::Row &q : rows.value_or(updraft::db::Rows{})) {
         Product &p = products[q.text(0)];

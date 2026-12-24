@@ -1,0 +1,47 @@
+#pragma once
+#include "updraft/model/Catalog.h"
+#include "updraft/model/Export.h"
+
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace updraft {
+
+// What somebody at a machine may do with one package of the catalogue. The one set of rules for the agent and the clients for old systems:
+// each says what it found out, and gets one word for why something can't be done, "" when it can.
+class UPDRAFT_MODEL_EXPORT SoftwareOffer {
+public:
+    struct Facts {
+        bool portal = true;                            // portal.enabled
+        bool working = false;                          // something is being done with it
+        bool managed = false;                          // the settings name it: not a person's to choose
+        bool chosen = false;                           // somebody chose it here, or a signed command did
+        bool waiting = false;                          // a version waits to be installed
+        const Catalog::Package *package = nullptr;     // null: the catalogue doesn't have it
+        std::optional<Grant> grant;                    // the one that counts here
+        std::string platform;
+        std::vector<std::string> groups;               // host groups of this machine
+        std::string installed;                         // the version, "" = it isn't
+        std::string target = "no-version";             // why the policy has no version to install now, "" = it has
+        bool newer = false;                            // ...and that version is newer than the installed one
+        bool paused = false, vendors = true;           // updates are paused; external_installers.enabled
+        std::string system;                            // why the package manager can't install it
+        std::string removal;                           // why this machine can't take it off
+        bool requests = false, asked = false;          // requests are sent; one was, lately
+    };
+    explicit SoftwareOffer(Facts facts) : m(std::move(facts)) {}
+
+    std::string install() const;                       // off, working, managed, not-offered, not-allowed, installed, other-platform, ..., approval
+    std::string remove(bool person) const;             // person: asked for here; else by a signed command
+    std::string request() const;
+    std::string state() const;                         // available | installed | update | working | waiting | unavailable | withdrawn
+
+    static std::string text(std::string_view why);     // the word as a sentence, for a person
+
+private:
+    Facts m;
+};
+
+} // namespace updraft

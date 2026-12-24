@@ -9,6 +9,7 @@
 #include "updraft/base/Json.h"
 #include "updraft/base/Text.h"
 
+#include "FakeApt.h"
 #include "Files.h"
 #include "Test.h"
 #include "TestLoop.h"
@@ -31,51 +32,9 @@ using namespace updraft::agent;
 using fleet::PackageRef;
 using fleet::Packages;
 using Kind = PackageManager::Kind;
+using test::FakeApt;
 
 namespace {
-
-// A folder of fake tools. `mode` (a file) makes apt-get succeed, fail, report a lock, or succeed without installing.
-class FakeApt {
-public:
-    FakeApt()
-    {
-        const std::string d = m_dir.path();
-        tool("apt-get", "echo \"$@\" >> " + d + "/log\n"
-                        "mode=$(cat " + d + "/mode 2>/dev/null)\n"
-                        "[ \"$mode\" = lock ] && { echo 'E: Could not get lock /var/lib/dpkg/lock-frontend' >&2; exit 100; }\n"
-                        "[ \"$mode\" = fail ] && { echo 'E: Unable to locate package' >&2; exit 100; }\n"
-                        "[ \"$mode\" = sleep ] && sleep 5\n"
-                        "case \"$*\" in *--with-new-pkgs*install*) echo 'E: --with-new-pkgs is not understood' >&2; exit 100;; esac\n"   // as the real one
-                        "op=; for a; do\n"
-                        "  case $a in dist-upgrade) [ \"$mode\" = odd ] && { echo what; exit 0; }; n=$(cat " + d + "/waiting 2>/dev/null || echo 0)\n"
-                        "    echo \"0 upgraded, 0 newly installed, 0 to remove and $n not upgraded.\"; exit 0;; esac\n"
-                        "  case $a in install|remove|update) op=$a; continue;; -*|*::*) continue;; esac\n"
-                        "  [ -z \"$op\" ] && continue\n"
-                        "  name=${a%%=*}; ver=${a#*=}; [ \"$ver\" = \"$a\" ] && ver=9.9-1\n"
-                        "  [ \"$mode\" = noop ] && continue\n"
-                        "  [ $op = install ] && [ -f " + d + "/gone.$ver ] && { echo \"E: Version '$ver' for '$name' was not found\" >&2; exit 100; }\n"
-                        "  if [ $op = install ]; then echo \"$ver\" > " + d + "/state.$name; echo \"Setting up $name ($ver)\"; fi\n"
-                        "  if [ $op = remove ]; then rm -f " + d + "/state.$name; echo \"Removing $name\"; fi\n"
-                        "done\n");
-        tool("dpkg-query", "for a; do name=$a; done\n"
-                           "[ -f " + d + "/state.$name ] || { echo \"dpkg-query: no packages found matching $name\" >&2; exit 1; }\n"
-                           "printf 'install ok installed|%s' \"$(cat " + d + "/state.$name)\"\n");
-        tool("dpkg", "expr \"$2\" \\< \"$4\" > /dev/null\n");
-    }
-    void tool(const std::string &name, const std::string &body) const
-    {
-        const std::string path = m_dir.filePath(name);
-        base::Fs::writeFileAtomic(path, "#!/bin/sh\n" + body);
-        std::filesystem::permissions(base::Fs::path(path), std::filesystem::perms::owner_all);
-    }
-    void set(const std::string &file, const std::string &text) const { base::Fs::writeFileAtomic(m_dir.filePath(file), text); }
-    std::string log() const { return base::Fs::readFile(m_dir.filePath("log"), 1 << 20).value_or(""); }
-    std::vector<std::string> dirs() const { return {m_dir.path()}; }
-    std::string path(const std::string &name) const { return m_dir.filePath(name); }
-
-private:
-    test::TempDir m_dir;
-};
 
 Packages install(std::vector<PackageRef> refs) { return {Packages::Op::Install, std::move(refs)}; }
 
@@ -97,12 +56,16 @@ JobRun runJob(const FakeApt &apt, const Packages &p, int timeoutMs = 20000)
     return r;
 }
 
-AgentConfig::OsPackages gate(std::vector<std::string> allow, bool remove = false)
+struct Gate : AgentConfig::OsPackages {
+    std::vector<std::string> granted;
+};
+
+Gate gate(std::vector<std::string> granted, bool remove = false)
 {
-    AgentConfig::OsPackages g;
+    Gate g;
     g.enabled = true;
     g.manager = "apt";
-    g.allow = std::move(allow);
+    g.granted = std::move(granted);
     g.remove = remove;
     return g;
 }
@@ -113,9 +76,10 @@ struct Rig {
     std::map<std::string, std::string> output;
     std::string saved;
     std::unique_ptr<PackageRunner> runner;
-    explicit Rig(AgentConfig::OsPackages config, bool root = true)
+    explicit Rig(Gate config, bool root = true)
     {
         PackageRunner::Options o;
+        o.granted = [names = config.granted](const std::string &name) { return std::find(names.begin(), names.end(), name) != names.end() || std::find(names.begin(), names.end(), "*") != names.end(); };
         o.config = std::move(config);
         o.root = root;
         o.dirs = apt.dirs();
@@ -680,7 +644,7 @@ public:
             UPDRAFT_COMPARE(refusal(os, true, false), std::string("needs-system"));
             UPDRAFT_COMPARE(refusal(os, true, true), std::string());
         }
-        AgentConfig::OsPackages named = gate({"htop"});   // a name on the owner's list needs no yes to updating everything
+        Gate named = gate({"htop"});   // a name with a grant needs no yes to updating everything
         UPDRAFT_COMPARE(Rig(named).runner->refusal({Packages::Op::Upgrade, {{"htop", ""}}}), std::string());
         UPDRAFT_COMPARE(Rig(named).runner->refusal({Packages::Op::Upgrade, {{"curl", ""}}}), std::string("not-allowed"));
     }
@@ -737,7 +701,7 @@ public:
 #ifdef _WIN32
         UPDRAFT_SKIP("the fake apt-get and dpkg are shell scripts, and apt, dnf, zypper and brew do not run on Windows");
 #endif
-        AgentConfig::OsPackages off = gate({"*"});
+        Gate off = gate({"*"});
         off.enabled = false;
         UPDRAFT_COMPARE(Rig(off).runner->refusal(install({{"htop", ""}})), std::string("packages-off"));
         Rig rig(gate({"htop", "open-vm-tools"}));
@@ -747,20 +711,21 @@ public:
         UPDRAFT_COMPARE(Rig(gate({"htop"}, true)).runner->refusal({Packages::Op::Remove, {{"htop", ""}}}), std::string());
         UPDRAFT_COMPARE(Rig(gate({"*"})).runner->refusal(install({{"curl", ""}})), std::string());
         UPDRAFT_COMPARE(Rig(gate({"*"}, true)).runner->refusal({Packages::Op::Upgrade, {}}), std::string("upgrade-off"));
-        AgentConfig::OsPackages up = gate({});
+        Gate up = gate({});
         up.upgrade = true;
         UPDRAFT_COMPARE(Rig(up).runner->refusal({Packages::Op::Upgrade, {}}), std::string());
         UPDRAFT_COMPARE(Rig(up).runner->refusal(install({{"curl", ""}})), std::string("not-allowed"));
         UPDRAFT_COMPARE(Rig(gate({"htop"}), false).runner->refusal(install({{"htop", ""}})), std::string("needs-system"));
-        AgentConfig::OsPackages dnf = gate({"htop"});
+        Gate dnf = gate({"htop"});
         dnf.manager = "dnf";
         UPDRAFT_COMPARE(Rig(dnf).runner->refusal(install({{"htop", ""}})), std::string("no-manager"));
         Rig brew(gate({"cowsay"}), true);
         brew.apt.tool("brew", "exit 0\n");
-        AgentConfig::OsPackages b = gate({"cowsay"});
+        Gate b = gate({"cowsay"});
         b.manager = "brew";
         PackageRunner::Options o;
         o.config = b;
+        o.granted = [](const std::string &name) { return name == "cowsay"; };
         o.root = true;
         o.dirs = brew.apt.dirs();
         UPDRAFT_COMPARE(PackageRunner(test::TestLoop::loop(), o, {}).refusal(install({{"cowsay", ""}})), std::string("needs-user"));

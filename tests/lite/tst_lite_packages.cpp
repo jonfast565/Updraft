@@ -320,6 +320,86 @@ public:
         REQUIRE(finished == 1);
     }
 
+    // ---------- removing ----------
+
+    static constexpr const char *kRemoval = R"(
+Function un.onUninstall
+  Delete "$INSTDIR/left.txt"
+  DeleteRegKey HKLM "Software\Mine"
+FunctionEnd
+)";
+    // Chosen from the catalogue: what the settings name can't be removed.
+    static void choose(Computer &c, const std::string &more = {})
+    {
+        c.settings.erase("products");
+        c.offer("1.0.0", kFirst + ("Section \"More\" MORE /required\n  WriteINIStr \"$INSTDIR/fix.ini\" \"a\" \"more\" \"1\"\nSectionEnd\n" + more), {{"fix.exe", "one"}, {"help/index.txt", "help"}, {"old.dll", "old"}});
+        UpdateFolder::put(c.root() + "/programs/Other/keep.txt", "keep");
+        c.c.values.write("HKLM\\Software\\Other", "v", {1, "x"});
+    }
+
+    void removesAllOfIt()
+    {
+        Computer c;
+        choose(c, kRemoval);
+        const auto before = c.all();
+        REQUIRE_MESSAGE(c.run({"get", "fix"}), c.why);
+        UpdateFolder::put(c.root() + "/programs/Fix/left.txt", "made while it ran");
+        c.c.values.write("HKLM\\Software\\Mine", "v", {1, "x"});
+        REQUIRE_MESSAGE(c.run({"remove", "fix"}), c.why);
+        UPDRAFT_COMPARE(c.text("fix.exe"), std::string("-"));
+        for (const auto &[what, is] : c.all()) if (!before.count(what)) REQUIRE_MESSAGE((is == "/" || is == "key"), what);   // folders others may use
+        for (const auto &[what, is] : before) REQUIRE_MESSAGE(c.all().count(what), what);
+        REQUIRE((!Fs::existsAny(c.root() + "/programs/Fix") && !Fs::existsAny(c.root() + "/menu/Fix.lnk")));
+        REQUIRE(c.view.software.empty());
+        REQUIRE_MESSAGE(c.run({"get", "fix"}), c.why);                    // and again from the start
+        UPDRAFT_COMPARE(c.text("fix.exe"), std::string("one"));
+    }
+
+    void aPersonsFilesStay()
+    {
+        Computer c;
+        choose(c);
+        REQUIRE_MESSAGE(c.run({"get", "fix"}), c.why);
+        UpdateFolder::put(c.root() + "/programs/Fix/letter.txt", "Dear");
+        REQUIRE_MESSAGE(c.run({"remove", "fix"}), c.why);
+        UPDRAFT_COMPARE(c.text("letter.txt") + c.text("fix.exe"), std::string("Dear-"));
+    }
+
+    void aRemovalThatFailsChangesNothing()
+    {
+        Computer c;
+        choose(c, "Function un.onUninstall\n  Delete \"$INSTDIR/old.dll\"\n  Abort \"still open\"\nFunctionEnd\n");
+        REQUIRE_MESSAGE(c.run({"get", "fix"}), c.why);
+        const auto before = c.all();
+        REQUIRE((!c.run({"remove", "fix"}) && contains(c.why, "still open")));
+        REQUIRE((c.all() == before));
+        UPDRAFT_COMPARE(c.fix().installed, std::string("1.0.0"));
+    }
+
+    // The power goes off at every change: all of it is there, or none, and what is said about it is true.
+    void aRemovalCutOffAnywhere()
+    {
+        int finished = 0;
+        for (int at = 0; finished == 0 && at < 1000; ++at) {
+            Computer c;
+            choose(c, kRemoval);
+            REQUIRE(c.run({"get", "fix"}));
+            const auto before = c.all();
+            c.c.changesLeft = at;
+            try { c.run({"remove", "fix"}); ++finished; } catch (const PowerCut &) {}
+            c.c.changesLeft = finished ? -1 : 1;
+            try { c.run({"status"}); } catch (const PowerCut &) {}
+            c.c.changesLeft = -1;
+            REQUIRE_MESSAGE(c.run({"status"}), c.why);
+            const bool there = c.all() == before, gone = c.text("fix.exe") == "-" && !Fs::existsAny(c.root() + "/menu/Fix.lnk") && !c.c.values.exists("HKLM\\Software\\Fix");
+            REQUIRE_MESSAGE(there != gone, ("cut off at " + std::to_string(at)));
+            REQUIRE_MESSAGE(c.view.software.empty() == gone, ("said wrongly, cut off at " + std::to_string(at)));
+            if (there) REQUIRE_MESSAGE(c.run({"remove", "fix"}), (std::to_string(at) + ": " + c.why));
+            REQUIRE_MESSAGE(c.run({"get", "fix"}), (std::to_string(at) + ": " + c.why));
+        }
+        REQUIRE(finished == 1);
+    }
+
     // Whatever is damaged: the package is refused and nothing of it is left, or it is installed as it was made.
     void damagedPackages()
     {
@@ -591,3 +671,7 @@ UPDRAFT_CASE(TstLitePackages, theBarInAFile)
 UPDRAFT_CASE(TstLitePackages, aWindowReadsTheBar)
 UPDRAFT_CASE(TstLitePackages, aSecondBarForAll)
 UPDRAFT_CASE(TstLitePackages, damagedPackages)
+UPDRAFT_CASE(TstLitePackages, removesAllOfIt)
+UPDRAFT_CASE(TstLitePackages, aPersonsFilesStay)
+UPDRAFT_CASE(TstLitePackages, aRemovalThatFailsChangesNothing)
+UPDRAFT_CASE(TstLitePackages, aRemovalCutOffAnywhere)

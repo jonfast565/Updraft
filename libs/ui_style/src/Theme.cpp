@@ -135,7 +135,7 @@ Tone toneForStatus(const QString &text)
     for (const char *w : {"fail", "error"}) if (t.contains(QLatin1String(w))) return Tone::Danger;
     for (const char *w : {"rolled back", "recall", "stopped", "paused", "warn", "cancel"}) if (t.contains(QLatin1String(w))) return Tone::Warning;
     for (const char *w : {"succeeded", "success", "up to date", "installed", "complete"}) if (t.contains(QLatin1String(w))) return Tone::Success;
-    for (const char *w : {"available", "running", "working", "updating", "install", "download", "checking", "looking", "health", "%"})
+    for (const char *w : {"available", "running", "working", "updating", "install", "removing", "download", "checking", "looking", "health", "%"})
         if (t.contains(QLatin1String(w))) return Tone::Accent;
     return Tone::Neutral;
 }

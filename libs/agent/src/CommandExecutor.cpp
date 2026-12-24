@@ -26,6 +26,7 @@ CommandExecutor::Result CommandExecutor::run(const fleet::Command &c)
     case CommandAction::Restart: return runRestart(c);
     case CommandAction::Collect: return runCollect(c);
     case CommandAction::Wake: return runWake(c);
+    case CommandAction::Uninstall: return runUninstall(c);
     }
     return {"refused", "unknown"};
 }
@@ -40,7 +41,12 @@ CommandExecutor::Result CommandExecutor::run(const fleet::VerifiedCommand &v)
 CommandExecutor::Result CommandExecutor::runInstall(const fleet::Command &c)
 {
     const std::vector<std::string> names = m_target.productNames();
-    if (std::find(names.begin(), names.end(), c.product) == names.end()) return {"refused", "no-product"};
+    if (std::find(names.begin(), names.end(), c.product) == names.end()) {
+        const std::string why = m_target.offerRefusal(c.product);
+        // it may have been published a moment ago
+        if (!why.empty() && why != "system-package" && m_target.installLater(c)) return {"applied", "started"};
+        if (!why.empty()) return {"refused", why};
+    }
     // A manual install never waits for the window; unless the operator said to override it, a held machine refuses instead.
     if (!c.overrideWindow && !m_target.deferralReason().empty()) return {"refused", "held"};
     if (!c.acceptLicense.empty()) m_target.acceptLicense(c.product, c.acceptLicense);
@@ -52,6 +58,13 @@ CommandExecutor::Result CommandExecutor::runRollback(const fleet::Command &c)
 {
     if (!m_target.rollback(c.product, c.version)) return {"failed", "rollback"};
     return applied();
+}
+
+CommandExecutor::Result CommandExecutor::runUninstall(const fleet::Command &c)
+{
+    const CommandTarget::JobAnswer a = m_target.uninstall(c);
+    if (!a.refusal.empty()) return {"refused", a.refusal};
+    return {"applied", a.pending ? "started" : ""};
 }
 
 // The first result says the script started; the final one, with exit code and checks, replaces it when the script ends.

@@ -6,7 +6,7 @@ is no screen, because the agent itself runs the shell.
 
 **Know what this is.** The shell has all the rights of the agent. On a machine-wide agent that is **root**, or **SYSTEM** on
 Windows. Whoever may open it can do anything to the machine, so it is a setting of its own: neither `scripts` nor `desktop` turns
-it on, and it is not limited by `os_packages`, `downloads` or any other allowance.
+it on, and it is not limited by the software catalogue, `os_packages`, `downloads` or any other allowance.
 
 ## Turning it on
 

@@ -146,7 +146,7 @@ Argv PackageManager::install(Kind k, const std::vector<fleet::PackageRef> &refs,
     case Kind::Zypper: return withRefs(downgrade ? Argv{"zypper", "-n", "install", "--oldpackage"} : Argv{"zypper", "-n", "install"}, k, refs);
     case Kind::Brew: return withRefs({"brew", "install"}, k, refs);
     case Kind::Winget: {
-        // the owner's allow list is the consent: unattended winget must accept the package and source agreements.
+        // the grant is the consent: unattended winget must accept the package and source agreements.
         // Machine-wide, for every user: the agent runs as SYSTEM, whose own profile no one logs on to. The community
         // source only: an id the Microsoft Store also lists is otherwise refused as ambiguous.
         Argv a = {"winget", "install", "--exact", "--silent", "--disable-interactivity", "--accept-package-agreements",

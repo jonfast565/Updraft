@@ -144,7 +144,7 @@ public:
         // nothing changed: the policy comes back as 304
         const int before = host.requests().size();
         REQUIRE(runUntilIdle(e));
-        UPDRAFT_COMPARE(host.requests().size(), before + 2);   // the trust file and the policy
+        UPDRAFT_COMPARE(host.requests().size(), before + 3);   // the trust file, the policy and the catalogue
         REQUIRE(!::updraft::test::MapOps::value(host.requests().back().headers, "if-none-match").empty());
 
         f.setPolicy(2, "2.0.0");
@@ -160,7 +160,7 @@ public:
         REQUIRE(e.status()["lastCheckError"].asString().empty());
 
         // a server hiccup fails one check; the next one works
-        host.failNext = 2;   // the trust file, which it can do without for once, and the policy
+        host.failNext = 3;   // the trust file and the catalogue, which it can do without for once, and the policy
         f.setPolicy(4, "2.0.0");
         REQUIRE(runUntilIdle(e));
         REQUIRE_MESSAGE(::updraft::base::Text::contains(e.status()["lastCheckError"].asString(), "503"), (e.status()["lastCheckError"].asString()).c_str());

@@ -163,6 +163,8 @@ private:
         if (r.live && !r.commands) return fail("report.live needs report.commands");
         if (r.live && WakeLine::urlFor(r.url).empty()) return fail("report.live needs a report.url that ends in /v1/report");
         r.installLogs = Value::flag(ro["install_logs"], false);
+        r.software = Value::flag(ro["software"], false);
+        r.requests = Value::flag(ro["requests"], false);
         if (ro.contains("wake")) {
             r.wakeNetwork = ro["wake"]["network"].asString();
             if (!fleet::Wake::validNetwork(r.wakeNetwork)) return fail("report.wake.network must be a name of 1 to 40 letters, digits, . _ or -");
@@ -174,24 +176,8 @@ private:
 
     bool external()
     {
-        if (!m_o.contains("external_installers")) return true;
-        const Json &eo = m_o["external_installers"];
-        AgentConfig::ExternalInstallers &e = m_c.externalInstallers;
-        e.enabled = Value::flag(eo["enabled"], false);
-        for (const std::string &p : Value::strings(eo["products"])) {
-            if (!Value::name(p, 80, "._-")) return fail("external_installers.products must be product names");
-            e.products.push_back(p);
-        }
-        for (const std::string &l : Value::strings(eo["licenses"])) {
-            if (l.empty() || Text::utf16Length(l) > 120) return fail("external_installers.licenses must be licence names");
-            e.licenses.push_back(l);
-        }
-        for (const std::string &h : Value::strings(eo["hosts"])) {
-            // an international name is kept in its ASCII ("xn--") form, the form a URL and every redirect hop carry
-            const auto ascii = Idn::toAscii(h);
-            if (!ascii || !Value::name(*ascii, 253, ".-")) return fail("external_installers.hosts must be host names (no scheme, port or path)");
-            e.hosts.push_back(*ascii);
-        }
+        m_c.externalInstallers.enabled = Value::flag(m_o["external_installers"]["enabled"], true);
+        m_c.portal.enabled = Value::flag(m_o["portal"]["enabled"], true);
         return true;
     }
 
@@ -268,17 +254,13 @@ private:
         m_c.guestTools.autoInstall = Value::flag(m_o["guest_tools"]["auto"], false);
         if (!m_o.contains("os_packages")) return true;
         const Json &o = m_o["os_packages"];
-        p.enabled = Value::flag(o["enabled"], false);
+        p.enabled = Value::flag(o["enabled"], true);
         p.manager = Value::str(o["manager"], p.manager);
-        p.remove = Value::flag(o["remove"], false);
+        p.remove = Value::flag(o["remove"], true);
         p.upgrade = Value::flag(o["upgrade"], false);
         static const std::vector<std::string> managers = {"auto", "apt", "dnf", "yum", "zypper", "brew", "winget"};
         if (std::find(managers.begin(), managers.end(), p.manager) == managers.end())
             return fail("os_packages.manager must be auto, apt, dnf, yum, zypper, brew or winget");
-        for (const std::string &n : Value::strings(o["allow"])) {
-            if (n != "*" && !fleet::Packages::validName(n)) return fail("os_packages.allow must list package names (or \"*\")");
-            p.allow.push_back(n);
-        }
         const int minutes = Value::whole(o["timeout_minutes"], p.timeoutMinutes);
         if (minutes < 1 || minutes > 24 * 60) return fail("os_packages.timeout_minutes must be 1 to 1440");
         p.timeoutMinutes = minutes;
@@ -578,7 +560,7 @@ private:
         if (pc.name.empty() || !StaticLayout::validSegment(pc.name)) return fail("every product needs a plain name");
         if (p.contains("repo") || p.contains("self")) return fail(pc.name + ": a package product has no repo and cannot be the agent itself");
         if (!fleet::Packages::validName(pc.package)) return fail(pc.name + ": package.name must be a package name");
-        if (!m_c.osPackages.allows(pc.package)) return fail(pc.name + ": os_packages must be on and allow " + pc.package);
+        if (!m_c.osPackages.enabled) return fail(pc.name + ": os_packages is off");
         pc.channel = Value::str(p["channel"], pc.channel);
         pc.healthCheck = Value::strings(p["health_check"]);
         pc.healthCheckTimeoutMs = Value::whole(p["health_check_timeout_ms"], pc.healthCheckTimeoutMs);
@@ -602,11 +584,6 @@ private:
 } // namespace
 
 // Anything but an object reads as an empty one (and then fails for what is missing).
-bool AgentConfig::OsPackages::allows(const std::string &name) const
-{
-    return enabled && std::any_of(allow.begin(), allow.end(), [&](const std::string &a) { return a == "*" || a == name; });
-}
-
 std::optional<AgentConfig> AgentConfig::fromJson(std::string_view json, std::string *error)
 {
     std::string why;

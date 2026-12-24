@@ -89,7 +89,7 @@ std::vector<std::pair<std::string, std::string>> Engine::facts() const
         const SettingsKeeper keeper = SettingsKeeper::parse(m_state.settings);
         const auto sent = SettingsSchema::in(keeper.over(base::Json(base::Json::Object{})));
         const auto set = std::count_if(sent.begin(), sent.end(), [this](const auto *e) { return !SettingsSchema::locked(e->path, m_config.locks); });
-        const std::size_t not_here = CentralSettings::ignored(keeper, m_host.speaksHttps()).size();
+        const std::size_t not_here = CentralSettings::ignored(keeper).size();
         out.push_back({"Fleet server", m_config.report.server->text() + (m_fleetTrouble.empty() ? me.joined() ? "" : ", not joined" : ": " + m_fleetTrouble)});
         if (me.joined()) out.push_back({"Key of this computer", KeyFingerprint::of(std::string_view(me.key).substr(32))});
         const std::string more = std::string(m_config.scripts.enabled ? ", scripts" : "") + (m_config.collect.enabled ? ", files" : "");
@@ -99,7 +99,9 @@ std::vector<std::pair<std::string, std::string>> Engine::facts() const
     }
     out.push_back({"Updates", m_state.paused ? "paused" : "on"});
     if (const auto proxy = m_config.updates.web() ? m_host.proxyFor(m_config.updates.server()) : std::nullopt) out.push_back({"Proxy", proxy->text()});
-    out.push_back({"Installers", m_config.external.enabled ? "allowed for " + std::to_string(m_config.external.products.size()) + " products" : "off"});
+    const Catalog *c = m_catalogue ? m_catalogue->current() : nullptr;
+    out.push_back({"Software catalogue", !m_catalogueTrouble.empty() ? m_catalogueTrouble : c ? std::to_string(c->serial) + ", " + std::to_string(c->packages.size()) + " packages" : "none yet"});
+    out.push_back({"Vendors' installers", m_config.external.enabled ? "as the catalogue allows" : "off"});
     if (!m_config.locks.empty()) out.push_back({"Locked here", Text::join(m_config.locks, ", ")});
     if (!m_config.hostGroups.empty()) out.push_back({"Groups", Text::join(m_config.hostGroups, ", ")});
     return out;
@@ -120,8 +122,12 @@ bool Engine::open(std::string *why)
         if (const auto it = m_state.products.find(p.name); it != m_state.products.end() && !it->second.channel.empty()) p.channel = it->second.channel;
     m_host.useProxy(m_config.proxy);
     if (!nameMachine(why)) return false;
+    m_catalogue = std::make_unique<Catalogue>(m_host, m_config, m_state, m_trust, scopeId(), m_folder, [this](std::string *w) { return m_file.save(m_state, w); });
+    m_catalogue->load();
+    for (const auto &[id, choice] : State::Chosen(m_state.chosen)) enlist(id);
     if (hasFleet()) joinFleet();
     settle();                      // what it finds is for the fleet, too
+    if (!m_takesOver) dropFailedChoices();
     if (m_commands && !m_takesOver) m_commands->interrupted(kVersion.toString());
     return true;
 }
@@ -150,22 +156,38 @@ void Engine::obey()
     if (!hasOrders()) return;
     std::string why;
     m_commands->run({[this, &why] { return check(&why); }, [this, &why](bool paused) { return pause(paused, &why); },
-                     [this](const fleet::Command &c) { return ordered(c); }, [this](const fleet::Command &c) { return orderedBack(c); }});
+                     [this](const fleet::Command &c) { return ordered(c); }, [this](const fleet::Command &c) { return orderedBack(c); },
+                     [this](const fleet::Command &c) { return orderedAway(c); }});
 }
 
 // As a person here would, but for what the command says itself: the licence, and whether it may come at any time.
 Commands::Outcome Engine::ordered(const fleet::Command &c)
 {
     using Outcome = Commands::Outcome;
-    const Product *product = m_config.product(c.product);
-    if (!product) return {"refused", "no-product"};
-    if (!c.overrideWindow && (m_state.paused || !m_config.window.contains(m_host.now()))) return {"refused", "held"};
     std::string why;
-    if (!c.acceptLicense.empty() && !Words::has(m_config.external.licenses, c.acceptLicense)) {
-        m_config.external.licenses.push_back(c.acceptLicense);   // for this run
+    const bool chosen = !managed(c.product);
+    if (chosen && !m_catalogue->grant(c.product) && !check(&why)) return {"failed", "check"};   // it may just have been published
+    if (chosen && !m_catalogue->find(c.product)) return {"refused", "no-product"};
+    const auto grant = chosen ? m_catalogue->grant(c.product) : std::nullopt;
+    if (chosen && !grant) return {"refused", "not-allowed"};
+    if (chosen && grant->kind != Grant::Kind::Release) return {"refused", "system-package"};
+    if (!c.overrideWindow && (m_state.paused || !m_config.window.contains(m_host.now()))) return {"refused", "held"};
+    if (!c.acceptLicense.empty()) {
+        m_accepted[c.product] = c.acceptLicense;
         m_offers.clear();
     }
-    if (m_offers.empty() && !check(&why)) return {"failed", "check"};
+    if (chosen && !choose(c.product, true, &why)) return {"failed", "state"};
+    const Outcome end = installOrdered(c);
+    dropFailedChoices();
+    return end;
+}
+
+Commands::Outcome Engine::installOrdered(const fleet::Command &c)
+{
+    using Outcome = Commands::Outcome;
+    std::string why;
+    if ((m_offers.empty() || !m_offers.count(c.product)) && !check(&why)) return {"failed", "check"};
+    const Product *product = m_config.product(c.product);
     const Offer offer = m_offers[c.product];
     if (offer.kind == Offer::Kind::Current) {
         const auto &installed = m_state.products[c.product].installed;
@@ -217,7 +239,8 @@ base::Json Engine::about() const
             o.set("ready", offer->second.version->toString()).set("ready_reason", waits ? "scheduled" : offer->second.attended() ? "attended" : readyReason(p, offer->second));
         products.push(std::move(o));
     }
-    if (m_config.report.state && products.size() > 0)
+    if (m_config.report.software) all.push(softwareReport());
+    if (m_config.report.state)
         all.push(Json().set("type", "state").set("machine", machine).set("platform", platform()).set("agent", kVersion.toString()).set("products", std::move(products)).set("host_groups", groups));
     if (m_config.report.telemetry) {
         Json facts = Json().set("agent.version", kVersion.toString()).set("agent.old_system", true);
@@ -258,6 +281,10 @@ void Engine::settle()
 {
     std::string trouble, why;
     const bool cutOff = Setup(m_host, m_folder).recover(&trouble);
+    std::vector<Product> leaving;                                      // what the settings no longer name can be among them
+    for (const auto &[name, p] : m_state.products)
+        if (p.removing) { leaving.push_back({}); leaving.back().name = name; }
+    for (const Product &p : leaving) settleRemoval(p, trouble);
     for (const Product &p : m_config.products)
         if (p.self && !m_takesOver && !cutOff) settleSelf(p);
     for (const Product &p : m_config.products) {
@@ -283,6 +310,7 @@ bool Engine::check(std::string *why)
     *why = acceptPolicy(*policy, base::Crypto::sha256Hex(file->bytes), signer);
     if (!why->empty()) return false;
     m_policy = std::move(policy);
+    m_catalogueTrouble = m_catalogue->fetch();
     for (const Product &p : m_config.products) m_offers[p.name] = offerFor(*m_policy, p);
     noteOffers();
     return true;
@@ -403,7 +431,7 @@ Engine::Offer Engine::exactly(const Product &product, const Version &version, bo
     const auto manifest = this->manifest(product, version);
     if (!manifest) return refused(manifest.error().message);
     bool settings = false;
-    if (const std::string why = refusal(*manifest, product, &settings); !why.empty()) {
+    if (const std::string why = refusal(*manifest, product, &settings, leaving); !why.empty()) {
         Offer no = refused(why);
         no.settings = settings;
         return no;
@@ -414,7 +442,8 @@ Engine::Offer Engine::exactly(const Product &product, const Version &version, bo
     return offer;
 }
 
-std::string Engine::refusal(const Manifest &m, const Product &product, bool *settings) const
+// `leaving`: whatever became of its grant, it may go.
+std::string Engine::refusal(const Manifest &m, const Product &product, bool *settings, bool leaving) const
 {
     if (m.minAgent && *m.minAgent > kVersion) return "Needs Updraft " + m.minAgent->toString();
     const Artifact *a = m.artifactFor(m_host.platform());
@@ -423,7 +452,8 @@ std::string Engine::refusal(const Manifest &m, const Product &product, bool *set
     if (!product.healthCheck.empty() && !m_host.tellsHowItEnded(product.healthCheck[0])) return "This system cannot run the health check in the settings";
     if (!a->external()) {
         if (!m_host.computer()) return "Updraft packages cannot be installed on this system";
-        return a->url.empty() && Paths::validName(a->asset) ? std::string() : "The file's name cannot be used here";
+        if (!a->url.empty() || !Paths::validName(a->asset)) return "The file's name cannot be used here";
+        return leaving ? std::string() : grantRefusal(*a, product, settings);
     }
     Address vendor;
     if (const std::string why = a->url.empty() ? std::string() : vendorAddress(*a, &vendor); !why.empty()) return why;
@@ -432,9 +462,7 @@ std::string Engine::refusal(const Manifest &m, const Product &product, bool *set
     if (a->installer->signer && !m_host.checksSigner(*a->installer->signer, Paths::extension(name))) return "The vendor's signature cannot be checked here";
     const std::string system = m_host.refusal(*a->installer, Paths::extension(name));
     if (!system.empty()) return system;
-    const std::string owner = ownerRefusal(*a->installer, product);
-    *settings = !owner.empty();
-    return owner;
+    return leaving ? std::string() : grantRefusal(*a, product, settings);
 }
 
 std::string Engine::fileName(const Artifact &a) { return a.url.empty() ? a.asset : a.url.substr(a.url.rfind('/') + 1); }
@@ -446,19 +474,7 @@ std::string Engine::vendorAddress(const Artifact &a, Address *from) const
     std::string why;
     const auto address = Address::parse(a.url, m_host.paths(), &why, true);
     if (!address || address->kind() != Address::Kind::Https) return "The vendor's web address cannot be used here";
-    if (!Words::has(m_config.external.hosts, address->server())) return "Not allowed in the settings (external_installers.hosts): " + address->server();
     *from = *address;
-    from->stayOn(m_config.external.hosts);
-    return {};
-}
-
-// The machine's own settings decide: a signed manifest alone never makes it run a vendor's code.
-std::string Engine::ownerRefusal(const InstallerSpec &spec, const Product &product) const
-{
-    const auto &ext = m_config.external;
-    if (!ext.enabled) return "Installers are off in the settings (external_installers.enabled)";
-    if (!Words::has(ext.products, product.name)) return "Not allowed in the settings (external_installers.products)";
-    if (spec.license && !Words::has(ext.licenses, spec.license->name)) return "Licence not accepted in the settings: " + spec.license->name;
     return {};
 }
 
@@ -646,27 +662,28 @@ std::string Engine::uninstallRefusal(const Product &product, const Offer &curren
     const Artifact &a = current.artifact;
     if (!a.external() && !older.artifact.external()) return {};   // a package clears away what the other one left
     if (m_host.replaces(Paths::extension(fileName(a)))) return {};
-    const std::string by = ": remove " + product.name + " " + current.version->toString() + " by hand, then install the older version";
-    if (!a.external() || !a.installer->uninstall || a.installer->uninstall->program.empty()) return "The publisher names no way to uninstall it" + by;
-    const std::string program = Text::replaceAll(a.installer->uninstall->program, "{root}", a.installer->root);
-    if (!m_host.tellsHowItEnded(program)) return "This system cannot tell how an uninstaller ended" + by;
-    return m_host.paths().absolute(program) ? std::string() : "Its uninstaller has no full path" + by;
+    const std::string why = a.external() ? uninstallerRefusal(*a.installer) : "The publisher names no way to uninstall it";
+    return why.empty() ? why : why + ": remove " + product.name + " " + current.version->toString() + " by hand, then install the older version";
 }
 
-// "" = it is gone, or the older one takes its place.
-std::string Engine::uninstall(const Offer &current) const
+std::string Engine::uninstallerRefusal(const InstallerSpec &spec) const
 {
-    if (!current.artifact.external()) return {};
-    const InstallerSpec &spec = *current.artifact.installer;
-    if (m_host.replaces(Paths::extension(fileName(current.artifact)))) return {};
+    if (!spec.uninstall || spec.uninstall->program.empty()) return "The publisher names no way to uninstall it";
+    const std::string program = Text::replaceAll(spec.uninstall->program, "{root}", spec.root);
+    if (!m_host.tellsHowItEnded(program)) return "This system cannot tell how an uninstaller ended";
+    if (!m_host.paths().absolute(program)) return "Its uninstaller has no full path";
+    return Text::join(spec.uninstall->args, " ").find("{file}") == std::string::npos ? "" : "Its uninstaller needs the installer, which is not kept here";
+}
+
+std::string Engine::runUninstaller(const InstallerSpec &spec, const Version &version) const
+{
     RunRequest r;
     r.file = Text::replaceAll(spec.uninstall->program, "{root}", spec.root);
     r.folder = m_host.paths().join(m_folder, "work");
     r.args = spec.uninstall->args;
     for (std::string &a : r.args) a = Text::replaceAll(a, "{root}", spec.root);
     r.timeoutSeconds = spec.timeoutMinutes * 60;
-    if (Text::join(r.args, " ").find("{file}") != std::string::npos) return "Its uninstaller needs the installer, which is not kept here";
-    m_host.working("Removing " + current.version->toString());
+    m_host.working("Removing " + version.toString());
     const RunResult result = m_host.runInstalled(r);
     if (result.end == RunResult::End::Exited && (Words::has(spec.successCodes, result.exitCode) || Words::has(spec.rebootCodes, result.exitCode))) return {};
     if (result.end == RunResult::End::Exited) return "Its uninstaller ended with code " + std::to_string(result.exitCode);
@@ -697,7 +714,8 @@ bool Engine::goBack(const Product &product, const Offer &older, bool chosen, std
     *why = uninstallRefusal(product, current, older);
     if (why->empty()) *why = fetch(product, older, &file);
     if (!why->empty()) return false;
-    if (*why = uninstall(current); !why->empty()) {
+    const bool vendor = current.artifact.external() && !m_host.replaces(Paths::extension(fileName(current.artifact)));   // else the older one takes its place
+    if (*why = vendor ? runUninstaller(*current.artifact.installer, leaving) : std::string(); !why->empty()) {
         std::string unsaved;
         remember(product, Attempt::Result::Failed, chosen ? leaving : *older.version, "Could not be rolled back: " + *why, &unsaved);
         return false;
@@ -709,6 +727,7 @@ bool Engine::goBack(const Product &product, const Offer &older, bool chosen, std
     if (older.artifact.external()) {   // the newer one is gone; a package takes its place in one step
         p.previous.reset();
         p.installed.reset();
+        p.installer.clear();
     }
     if (!save(std::move(next), why)) return false;
     Product plain = product;
@@ -773,6 +792,11 @@ std::string Engine::fetch(const Product &product, const Offer &offer, std::strin
     Address from;
     if (offer.artifact.url.empty()) from = Release::folder(m_config, product, *offer.version).under(offer.artifact.asset);
     else if (why = vendorAddress(offer.artifact, &from); !why.empty()) return why;
+    if (!offer.artifact.url.empty()) {
+        const auto g = m_catalogue->grant(product.name, &why);
+        if (!g || !g->vendor || g->vendor->hosts.empty()) return "Not allowed for this computer: " + why;
+        from.stayOn(g->vendor->hosts);
+    }
     return Files::copyChecked(m_host, from, *file, offer.artifact.size, offer.artifact.sha256, &why) ? std::string() : why;
 }
 
@@ -821,6 +845,7 @@ bool Engine::execute(const Product &product, const Offer &offer, const std::stri
     bool restart = offer.artifact.requiresReboot;
     const Attempt end = judge(spec, result, &restart);
     if (result.end == RunResult::End::Exited || result.end == RunResult::End::NotStarted) m_host.remove(file);   // else it may still be in use
+    if (end.result == Attempt::Result::Installed) m_state.products[product.name].installer = spec.toJson().dump();
     if (end.result == Attempt::Result::Installed && restart) m_state.products[product.name].restartAsked = m_host.now();
     if (end.result == Attempt::Result::Installed && !restart)   // after a restart it could only be wrong now
         if (const std::string ill = health(product); !ill.empty()) return unhealthy(product, offer, ill, why);
@@ -866,6 +891,7 @@ bool Engine::finished(const Product &product, const Offer &offer, bool restart, 
         return false;
     }
     if (restart) m_state.products[product.name].restartAsked = m_host.now();
+    m_state.products[product.name].installer.clear();
     m_offers[product.name] = {Offer::Kind::Current, {}, {}, {}};
     return remember(product, Attempt::Result::Installed, *offer.version, {}, why);
 }

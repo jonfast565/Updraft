@@ -124,7 +124,7 @@ public:
     std::optional<JobRecord> job(int id) const;
     std::vector<JobRecord> jobsInState(const std::string &state) const;
     std::vector<JobRecord> recentJobs(int limit = 50) const;           // newest first
-    // How long installing this product usually takes: the median of its last few successful jobs, or -1.
+    // How long installing (not removing) this product usually takes: the median of its last few successful jobs, or -1.
     double typicalJobSeconds(const std::string &product) const;
     // When `version` of `product` last finished installing successfully (any job kind); empty if never.
     std::optional<base::TimePoint> lastInstalled(const std::string &product, const std::string &version) const;
@@ -138,6 +138,10 @@ public:
     bool replaceInstallLog(const std::string &product, const std::string &version, const std::vector<InstallLogRow> &entries);
     std::vector<InstallLogRow> installLog(const std::string &product, const std::string &version) const; // insertion order
     bool clearInstallLog(const std::string &product, const std::string &version);
+
+    // What removal job `jobId` did is final, all of it or nothing: the job succeeded and can't be rolled back any more, and `product` is forgotten
+    // with its install logs and the settings called "<name>.<product>".
+    bool removeProduct(int jobId, const std::string &product, const std::vector<std::string> &settings);
 
     // events
     bool addEvent(const std::string &level, const std::string &product, const std::string &message);

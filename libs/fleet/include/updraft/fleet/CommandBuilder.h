@@ -22,7 +22,7 @@ struct BuiltCommand {
 // `updraftctl fleet push` make the same commands.
 class UPDRAFT_FLEET_EXPORT CommandBuilder {
 public:
-    static bool needsProduct(CommandAction a) { return a == CommandAction::Install || a == CommandAction::Rollback; }
+    static bool needsProduct(CommandAction a) { return a == CommandAction::Install || a == CommandAction::Rollback || a == CommandAction::Uninstall; }
     // A macro acts on whatever is in front when it arrives, and the server decides when that is: so not much later.
     static constexpr int kMacroMinutes = 15;
     // `lastSerial`: the highest serial already queued. The new one is above it and never behind the clock.

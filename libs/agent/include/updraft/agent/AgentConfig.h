@@ -38,7 +38,7 @@ struct UPDRAFT_AGENT_EXPORT ProductConfig {
     InstallSchedule installSchedule;
     bool self = false;
     // A package product: an OS package (os_packages) the signed policy's "packages" section versions, in place of a
-    // repository's releases. Only name, channel, health_check and install_schedule apply to it.
+    // repository's releases. Only name, channel, health_check and install_schedule apply to it. The catalogue has to grant it.
     std::string package;
     int selfConfirmMs = 30000;
     int selfSwapTimeoutMs = 180000;
@@ -77,15 +77,19 @@ struct UPDRAFT_AGENT_EXPORT AgentConfig {
         bool installLogs = false; // stream each install's log (installer output, the agent's lines about it) to the server; it may name paths
         std::string wakeNetwork;  // report this machine's hardware addresses, and that it is on this network, so that it can be woken; "" = off
         std::string label;        // admin-chosen display name, sent only with identify
+        bool software = false;    // which packages of the catalogue were chosen here, and which catalogue this machine has
+        bool requests = false;    // people here may ask for a package: its id, their note and the hashed machine, never who
     } report;
-    // Vendor installers (MSI, setup .exe, .pkg, Qt's installer...) run as this agent's user, often root or SYSTEM, so they are
-    // off until the machine's owner turns them on and says which products may use them and where pinned downloads may come from.
+    // Vendor installers (MSI, setup .exe, .pkg, Qt's installer...) run as this agent's user, often root or SYSTEM. Which products may use
+    // one, from which hosts and with which licences is said by each package's grant (model/Catalog.h), signed by a person; without one
+    // none runs. This is the machine's own no to all of them.
     struct ExternalInstallers {
-        bool enabled = false;
-        std::vector<std::string> products;   // product names allowed to use a vendor installer
-        std::vector<std::string> hosts;      // host names a pinned download (and every redirect) may use (lower case)
-        std::vector<std::string> licenses;   // licence names the owner has accepted; an installer whose manifest names another one is refused
+        bool enabled = true;
     } externalInstallers;
+    // "Get software": the catalogue's packages, for whoever sits at this machine to choose from.
+    struct Portal {
+        bool enabled = true;
+    } portal;
     // Scripts sent in signed run-script commands. They run arbitrary code as this agent's user, so they are off until the
     // machine's owner turns them on and names the interpreters; their output goes to the fleet server, which may hold host data.
     struct Scripts {
@@ -103,16 +107,14 @@ struct UPDRAFT_AGENT_EXPORT AgentConfig {
     } downloads;
     NetbootConfig netboot;                              // the boot server role (NetbootConfig.h): off by default
     NearbyConfig nearby;                                // packages from and for the machines nearby: off by default
-    // OS packages (apt, dnf, zypper, brew, winget) that signed packages commands and package products may install, as
-    // this agent's user (root for the system package managers). Off until the owner turns it on and lists the names.
-    struct UPDRAFT_AGENT_EXPORT OsPackages {   // exported itself: MSVC does not export a nested type with its class
-        bool enabled = false;
+    // OS packages (apt, dnf, zypper, brew, winget), installed as this agent's user (root for the system package managers). Only those
+    // the catalogue has a grant for.
+    struct OsPackages {
+        bool enabled = true;
         std::string manager = "auto";            // auto | apt | dnf | yum | zypper | brew | winget
-        std::vector<std::string> allow;          // package names, or "*" for any; a command never widens it
-        bool remove = false;                     // removing needs its own yes
-        bool upgrade = false;                    // so does upgrading everything, which goes past `allow`
+        bool remove = true;
+        bool upgrade = false;                    // upgrading everything needs its own yes: it goes past the grants
         int timeoutMinutes = 30;
-        bool allows(const std::string &name) const;
     } osPackages;
     // The operating system's own updates (macOS' softwareupdate, Windows Update, a Linux package manager's upgrade), when a
     // signed command asks for them. It never restarts the machine; that is `restart`.
@@ -122,8 +124,8 @@ struct UPDRAFT_AGENT_EXPORT AgentConfig {
         bool hold = false;       // commands may keep Windows updates away: its own yes, it leaves the machine without fixes
         int maxHoldDays = 35;    // the longest one hold may last
     } osUpdates;
-    // The hypervisor's guest tools: with auto on, an agent in a VM whose tools are absent installs them through
-    // os_packages (which must allow them).
+    // The hypervisor's guest tools: with auto on, an agent in a VM whose tools are absent installs them. That is the owner's yes to these
+    // few packages: they need no grant.
     struct GuestTools {
         bool autoInstall = false;
     } guestTools;

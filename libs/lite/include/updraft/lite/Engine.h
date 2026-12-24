@@ -1,6 +1,7 @@
 #pragma once
 #include "updraft/base/Result.h"
 #include "updraft/lite/Export.h"
+#include "updraft/lite/Catalogue.h"
 #include "updraft/lite/Commands.h"
 #include "updraft/lite/Config.h"
 #include "updraft/lite/Host.h"
@@ -9,6 +10,7 @@
 #include "updraft/model/InstallGate.h"
 #include "updraft/model/Manifest.h"
 #include "updraft/model/Policy.h"
+#include "updraft/model/SoftwareOffer.h"
 #include "updraft/model/Trust.h"
 
 #include <map>
@@ -39,6 +41,14 @@ struct UPDRAFT_LITE_EXPORT ProductStatus {
     bool skipped = false;
     bool attended = false;       // it asks questions: not one for "install all"
     bool restart = false;        // the computer has to restart to finish
+};
+
+// One package of the catalogue, ready to show. Why something can't be done with it is a word of SoftwareOffer, "" = it can.
+struct UPDRAFT_LITE_EXPORT SoftwareStatus {
+    std::string id, name, summary, publisher, category;
+    std::string installed, version;   // version: the one the policy has for this computer, "" = none
+    std::string state;                // SoftwareOffer::state
+    std::string install, remove, request;
 };
 
 // Check, verify, copy, run, remember: one step after the other, on the caller's thread. Only one engine may use a state
@@ -78,6 +88,12 @@ public:
     bool reinstall(const std::string &product, std::string *why);
     static std::optional<base::TimePoint> laterTime(const std::string &text, base::TimePoint now, std::string *why);
 
+    // What the catalogue offers here, and what was chosen from it. Needs a check.
+    std::vector<SoftwareStatus> software() const;
+    bool get(const std::string &id, std::string *why);             // chosen from now on, and kept up to date
+    bool remove(const std::string &id, std::string *why);
+    bool ask(const std::string &id, const std::string &note, std::string *why);   // of whoever looks after the fleet
+
     std::vector<ProductStatus> status() const;
     std::string machineId() const;
     std::string platform() const { return m_host.platform(); }
@@ -108,7 +124,28 @@ private:
 
     void joinFleet();
     Commands::Outcome ordered(const fleet::Command &command);   // an install somebody signed for; "" = the new client will know
+    Commands::Outcome installOrdered(const fleet::Command &command);
     Commands::Outcome orderedBack(const fleet::Command &command);
+    Commands::Outcome orderedAway(const fleet::Command &command);
+
+    // The catalogue's part (EngineSoftware.cpp)
+    bool managed(const std::string &id) const;    // the settings name it
+    void enlist(const std::string &id);           // a chosen one is a product like any other
+    void delist(const std::string &id);
+    bool choose(const std::string &id, bool fleet, std::string *why);
+    void dropFailedChoices();
+    std::string grantRefusal(const Artifact &artifact, const Product &product, bool *settings) const;
+    SoftwareOffer::Facts offerFacts(const std::string &id, std::string *version) const;
+    std::string targetOf(const std::string &id, const Grant &grant, std::string *version) const;   // "" or why there is none to install now
+    SoftwareStatus softwareOf(const std::string &id) const;
+    std::string removalRefusal(const std::string &id, const ProductState &p) const;
+    static std::optional<InstallerSpec> installerOf(const ProductState &p);
+    bool takeAway(const std::string &id, std::string *why);
+    bool removed(const Product &product, std::string *why);
+    bool notRemoved(const Product &product, const std::string &message, std::string *why);
+    void settleRemoval(const Product &product, const std::string &trouble);
+    void tellRemoval(const Product &product, const base::Version &version, bool ok, State *next) const;
+    base::Json softwareReport() const;
     std::string readyReason(const Product &product, const Offer &offer) const;
     base::Result<Manifest> manifest(const Product &product, const base::Version &version) const;   // when its signature counts here
     base::Json about() const;                    // this computer, for its fleet server
@@ -120,10 +157,9 @@ private:
     Offer backTo(const Product &product, const base::Version &version) const;    // the publisher wants an older one
     Offer exactly(const Product &product, const base::Version &version, bool leaving = false) const;   // this very version, whatever the policy offers
     void noteOffers();                           // since when each is on offer
-    std::string refusal(const Manifest &manifest, const Product &product, bool *settings) const;
+    std::string refusal(const Manifest &manifest, const Product &product, bool *settings, bool leaving = false) const;
     static std::string fileName(const Artifact &artifact);
     std::string vendorAddress(const Artifact &artifact, Address *from) const;
-    std::string ownerRefusal(const InstallerSpec &spec, const Product &product) const;
     std::optional<base::TimePoint> notBefore(const Policy &policy, const Product &product, const base::Version &target) const;
 
     InstallGate::Result gate(const Product &product, const Offer &offer) const;   // when it may install by itself
@@ -143,7 +179,8 @@ private:
     void settleSelf(const Product &product);
     void settle();                                                                // an install that was cut off
     std::string uninstallRefusal(const Product &product, const Offer &current, const Offer &older) const;
-    std::string uninstall(const Offer &current) const;
+    std::string uninstallerRefusal(const InstallerSpec &spec) const;                        // "" = this system can run it, and tell how it ended
+    std::string runUninstaller(const InstallerSpec &spec, const base::Version &version) const;   // "" = it is gone
     bool known(const std::string &product, std::string *why) const;               // it is in the settings, and was checked
     bool save(State next, std::string *why);                                      // nothing changes unless it is on the disk
     std::string fetch(const Product &product, const Offer &offer, std::string *file) const;   // "" = a verified private copy is at *file
@@ -161,6 +198,9 @@ private:
     std::optional<Policy> m_policy;               // as last checked
     std::map<std::string, Offer> m_offers;
     Step m_step;                   // which of how many packages
+    std::unique_ptr<Catalogue> m_catalogue;      // from open() on
+    std::string m_catalogueTrouble;
+    std::map<std::string, std::string> m_accepted;   // product -> the licence a signed command accepted, for this run
     std::unique_ptr<Membership> m_membership;    // null without a fleet server
     std::unique_ptr<Commands> m_commands;        // likewise
     std::string m_fleetTrouble;

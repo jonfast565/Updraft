@@ -193,10 +193,10 @@ public:
         AgentConfig cfg;
         cfg.stateDir = dir.path();
         cfg.osPackages.enabled = true;
-        cfg.osPackages.allow = {"updraft-no-such-package", "*", std::string(90, 'x')};
-        const base::Json facts = TelemetryCollector::collect(cfg, {})["facts"];
+        TelemetryCollector::Inputs in;
+        in.packages = {"updraft-no-such-package", std::string(90, 'x')};
+        const base::Json facts = TelemetryCollector::collect(cfg, in)["facts"];
         REQUIRE(!facts.contains("package.updraft-no-such-package.version"));
-        REQUIRE(!facts.contains("package.*.state"));
         for (const auto &[key, v] : facts.object()) REQUIRE_MESSAGE(key.size() <= TelemetryCollector::kMaxKey, key);
         const std::string manager = facts["os.package_manager"].asString(), state = facts["package.updraft-no-such-package.state"].asString();
         if (manager == "none") REQUIRE(state.empty());

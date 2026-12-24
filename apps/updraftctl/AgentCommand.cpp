@@ -23,7 +23,7 @@ namespace {
 
 constexpr int kOk = 0, kFail = 1, kUsage = 2;
 constexpr const char *kUsageText =
-    "usage: updraftctl agent status|products|check|pause|resume|history [N]|jobs [N]|install PRODUCT VERSION [--wait]|rollback PRODUCT [VERSION] [--wait]|cancel JOB|work|stop|pause-work|resume-work JOB-OR-COMMAND-ID|approve PRODUCT [VERSION] [--tonight|--at TIME]|launch PRODUCT [VERSION]|skip PRODUCT [VERSION]|postpone-restart MINUTES\n";
+    "usage: updraftctl agent status|products|check|pause|resume|history [N]|jobs [N]|install PRODUCT VERSION [--wait]|rollback PRODUCT [VERSION] [--wait]|uninstall PRODUCT [--wait]|cancel JOB|work|stop|pause-work|resume-work JOB-OR-COMMAND-ID|approve PRODUCT [VERSION] [--tonight|--at TIME]|launch PRODUCT [VERSION]|skip PRODUCT [VERSION]|postpone-restart MINUTES\n";
 
 // A whole decimal number, else 0 (as QString::toInt).
 int toInt(const std::string &s)
@@ -103,6 +103,7 @@ private:
                  return r;
              }},
             {"rollback", product("rollback")},
+            {"uninstall", product("uninstall")},
             {"cancel", [](const std::vector<std::string> &pos, const auto &) -> std::optional<Request> {
                  if (pos.size() != 2) return std::nullopt;
                  Request r{"cancel"};
@@ -236,7 +237,7 @@ int AgentCommand::run(const std::vector<std::string> &args)
     p.add({"user", "", "talk to the per-user agent (default: system agent, falling back to user)", ""})
         .add({"socket", "name", "explicit IPC socket name/path", ""})
         .add({"json", "", "print raw JSON", ""})
-        .add({"wait", "", "install/rollback: follow the job with a progress bar until it ends (exit 1 if it fails)", ""})
+        .add({"wait", "", "install/rollback/uninstall: follow the job with a progress bar until it ends (exit 1 if it fails)", ""})
         .add({"tonight", "", "approve: install in the next maintenance window instead of now", ""})
         .add({"at", "time", "approve: install at this date and time (local time), e.g. \"2026-12-20 02:00\"", ""})
         .positionals(0, 64, "SUBCOMMAND [ARGS]");
@@ -261,13 +262,13 @@ int AgentCommand::run(const std::vector<std::string> &args)
     if (!connected) { std::cerr << "error: cannot reach an updraftd agent (tried " << base::Text::join(candidates, ", ") << ")\n"; return kFail; }
 
     // --wait: listen before asking, so not even the first progress event of the job is missed
-    const bool wait = p.isSet("wait") && (sub == "install" || sub == "rollback");
+    const bool wait = p.isSet("wait") && (sub == "install" || sub == "rollback" || sub == "uninstall");
     base::ConsoleProgress bar(wait ? base::ConsoleProgress::autoMode() : base::ConsoleProgress::Mode::Off);
     JobFollower follower(req->params, bar);
     if (wait) client.onEvent([&](const std::string &name, const Json &e) { follower.onEvent(name, e); });
     const ipc::Reply reply = client.call(req->method, req->params, 15000);
     if (reply.failed()) { std::cerr << "error: " << reply.error << "\n"; return kFail; }
-    if (wait) {
+    if (wait && !reply.result["pending"].asBool()) {   // a system package has no job to follow
         if (!follower.done() && client.wait([&] { return follower.done(); }) == ipc::Client::Wait::Closed) follower.lost();
         return follower.report();
     }

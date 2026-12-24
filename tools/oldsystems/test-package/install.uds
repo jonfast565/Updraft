@@ -37,3 +37,7 @@ Section "Files" FILES /required
   Abort "it cannot go on"
 !endif
 SectionEnd
+; what the started program wrote is its own, so an uninstall has to name it
+Function un.onUninstall
+  Delete "$INSTDIR/proof.txt"
+FunctionEnd

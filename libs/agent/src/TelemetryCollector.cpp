@@ -33,7 +33,7 @@ Json TelemetryCollector::facts(const AgentConfig &config, const Inputs &in)
     loadFacts(config, in, &f);
     const GuestProbe::Facts guest = GuestProbe::probe();
     f.set("machine.hypervisor", guest.hypervisor).set("machine.guest_tools", guest.guestTools);
-    packageFacts(config, &f);
+    packageFacts(config, in, &f);
     if (config.collect.enabled) f.set("collect.lists", listNames(config));
     if (config.vms.enabled) vmFacts(in, &f);
     if (config.vms.enabled) snapshotFacts(config, in, &f);
@@ -52,16 +52,15 @@ void TelemetryCollector::loadFacts(const AgentConfig &config, const Inputs &in, 
     if (disk.valid()) f->set("disk.used_gb", SystemStats::gigabytes(disk.usedBytes)).set("disk.total_gb", SystemStats::gigabytes(disk.totalBytes));
 }
 
-// The package manager in use and the installed version of each package the owner allows by name (never all of them,
-// for "*"), or why there is none. Only while os_packages is on.
-void TelemetryCollector::packageFacts(const AgentConfig &config, Json *f)
+// The package manager in use and the installed version of each package the catalogue has a grant for, or why there is none. Nothing about
+// any other. Only while os_packages is on.
+void TelemetryCollector::packageFacts(const AgentConfig &config, const Inputs &in, Json *f)
 {
     if (!config.osPackages.enabled) return;
     const auto kind = PackageManager::detect(config.osPackages.manager);
     f->set("os.package_manager", kind ? PackageManager::name(*kind) : "none");
     if (!kind) return;
-    for (const std::string &name : config.osPackages.allow) {
-        if (name == "*") continue;
+    for (const std::string &name : in.packages) {
         const std::string key = "package." + name;
         if (f->size() >= kServerMaxFacts || key.size() + 8 > kMaxKey) continue;   // one fact too many and the server refuses them all
         const auto v = PackageJob::installed(*kind, name, {});

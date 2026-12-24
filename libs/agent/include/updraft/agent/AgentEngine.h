@@ -33,7 +33,11 @@
 #include "updraft/agent/TrustKeeper.h"
 #include "updraft/agent/Joining.h"
 #include "updraft/agent/CentralSettings.h"
+#include "updraft/agent/Catalogue.h"
+#include "updraft/agent/Chosen.h"
+#include "updraft/agent/Removal.h"
 #include "updraft/model/AcceptedSerials.h"
+#include "updraft/model/SoftwareOffer.h"
 #include "updraft/agent/PackageProducts.h"
 #include "updraft/agent/PackageRunner.h"
 #include "updraft/agent/PostureRunner.h"
@@ -89,7 +93,7 @@ public:
     // approve() ("now": install at once; "window": at the next maintenance window) or skip() (never this version).
     bool approve(const std::string &product, const std::string &version, const std::string &when, std::string *err);
     // Attended vendor installers: start the held, verified installer in the user's session (per-user agent only).
-    // A signed command accepted this licence for `product` (until the agent restarts); it adds to external_installers.licenses.
+    // A signed command accepted this licence for `product` (until the agent restarts); it adds to those of the grant.
     void acceptLicense(const std::string &product, const std::string &licence);
     // run-script commands: why one may not start now ("" = it may: scripts-off | interpreter | busy), then start it on its own
     // thread. Its output is reported as it arrives and its result when it ends.
@@ -105,6 +109,30 @@ public:
     bool startNetboot(const fleet::Command &command);
     const NearbyServer *nearbyServer() const { return m_nearbyServer.get(); }
     const BootServer *bootServer() const { return m_bootServer.get(); }
+    // The software portal (Software.cpp): what the catalogue offers this machine, and what a person at it may do with each package. Every
+    // "why not" is a short code; "" = it may be done now.
+    struct Offer {
+        std::string id;
+        std::string state;                 // available | installed | update | working | waiting | unavailable | withdrawn
+        bool system = false;               // a package of the operating system's package manager
+        std::string installed, version;    // what is here, and what would be
+        std::string install, remove, request;
+    };
+    base::Json portal(std::size_t offset) const;                           // the packages from there on, as many as fit one answer
+    base::Json portalPackage(const std::string &id) const;                 // everything about one; empty when it is not shown here
+    std::string portalInstall(const std::string &id);
+    std::string portalRemove(const std::string &id);
+    std::string portalRequest(const std::string &id, const std::string &note);
+    // An install of something the catalogue lets in is a choice of it. "" = it does; no-product, not-allowed or system-package.
+    std::string offerRefusal(const std::string &product) const;
+    bool installLater(const fleet::Command &command);                      // after the next look at the catalogue, which may be newer
+    std::vector<std::string> productNames() const;
+    // Takes a product off this machine: "" when it is under way, else why not. `command`: the signed one that asked, whose result then
+    // follows for a system package (*later).
+    std::string uninstall(const std::string &product, const std::string &command, bool *later);
+    const Catalogue &catalogue() const { return *m_catalogue; }
+    const Chosen &chosen() const { return *m_chosen; }
+    void setPackageTools(std::vector<std::string> dirs) { m_packageDirs = std::move(dirs); }   // before start(); tests
     std::string packagesRefusal(const fleet::Packages &packages) const;
     bool startPackages(const fleet::Command &command);
     bool packagesWait(const std::string &commandId) const { return m_packages && m_packages->waits(commandId); }
@@ -192,7 +220,7 @@ private:
     struct Spec {
         std::string product;
         std::string version;
-        std::string kind;    // install | update | rollback
+        std::string kind;    // install | update | rollback | uninstall
         bool automatic = false;
         bool approved = false;      // ask mode: the user approved it (or the policy's grace period ran out)
         int forceAfterHours = -1;   // from the policy's channel: how long it may wait for approval
@@ -246,7 +274,42 @@ private:
     void expirePauses();
     static std::string leaseKey(const WorkRef &w) { return w.job ? "job:" + std::to_string(w.job) : w.command; }
 
+    // agent.json's, else one chosen from the catalogue: allProducts() has copies, because a choice can go while they are looked through.
     const ProductConfig *productConfig(const std::string &name) const;
+    std::vector<ProductConfig> allProducts() const;
+    bool managed(const std::string &name) const;       // named in agent.json
+    struct Here {                                      // looked up once for all packages
+        std::optional<Policy> policy;                  // none: nothing new may be installed now
+        std::string manager;                           // the system's package manager, "" = none is used
+    };
+    Here here() const;
+    Offer offerOf(const std::string &id, const Here &h) const;
+    std::string targetOf(const Catalog::Package &p, const Grant &g, const Here &h, std::string *version) const;
+    SoftwareOffer::Facts removalFacts(const std::string &id) const;   // as much of them as removing it asks for
+    std::string removeRefusal(const std::string &id, bool person) const { return SoftwareOffer(removalFacts(id)).remove(person); }
+    std::string systemRefusal(const Grant &g) const;
+    bool askedLately(const std::string &id) const;
+    std::vector<std::string> shownPackages(const Here &h) const;
+    base::Json summaryOf(const std::string &id, const Here &h) const;
+    std::string installedOf(const std::string &id) const;
+    std::string systemManager() const;
+    std::string choose(const std::string &product, Chosen::By by);
+    std::string installSystem(const Chosen::Entry &e, const PackageTarget &target);
+    void removeSystem(const std::string &product, const std::string &command);
+    bool systemInstalled(const std::string &product, const std::string &version);
+    void systemChanged(const fleet::Packages &p, const PackageJob::Result &r);
+    void dropUnfinishedChoices();
+    void forgetFailedChoice(const std::string &product);
+    void refreshChoices();
+    std::vector<ProductConfig> systemProducts() const;
+    void softwareChanged();
+    void maybeQueueSoftware();
+    void fetchCatalogue(std::function<void()> then);
+    void settleLateInstalls();
+    std::string grantRefusal(const Job &j, const Artifact &art) const;
+    void phaseRemove(Job &j);
+    void finishRemoval(const Removal::Result &r);
+    bool removing(const std::string &product) const;
     std::string cachePath(const std::string &product, const std::string &version) const;
     PackageCache packageCache() const;
     std::string dbPath() const { return m_config.stateDir + "/updraft.db"; }
@@ -467,6 +530,16 @@ private:
     PostureRunner::Collect m_postureCollect;     // empty: the machine's own
     std::unique_ptr<PostureRunner> m_posture;    // while report.posture is on
     std::unique_ptr<TrustKeeper> m_trust;      // whose signatures count
+    std::unique_ptr<Catalogue> m_catalogue;    // what the fleet offers, and which of it is let in
+    std::unique_ptr<Chosen> m_chosen;          // what of it was chosen for this machine
+    std::map<std::string, std::string> m_systemVersions;   // product -> what the package manager said last
+    std::vector<std::string> m_packageDirs;
+    struct LateInstall {
+        fleet::Command command;
+        fleet::SignedBy by;
+        bool nextCheck = false;                // it came during a check, which may have looked too early
+    };
+    std::vector<LateInstall> m_late;           // signed installs of something not known here yet; a restart loses them, and they are sent again
     AcceptedSerials m_policySerials{Right::kPolicy};
     std::unique_ptr<CommandIntake> m_intake;   // checks fleet commands before anything else sees them
     fleet::SignedBy m_commandSignedBy;

@@ -33,7 +33,7 @@ QJsonArray WorkWords::pieces(const QJsonArray &work, const QJsonObject &progress
 QString WorkWords::phaseName(const QString &phase)
 {
     static const std::map<QString, const char *> names{{QStringLiteral("resolve"), "Looking up the release"}, {QStringLiteral("download"), "Downloading"},
-                                                       {QStringLiteral("preflight"), "Checking disk space"}, {QStringLiteral("install"), "Installing"},
+                                                       {QStringLiteral("preflight"), "Checking disk space"}, {QStringLiteral("install"), "Installing"}, {QStringLiteral("remove"), "Removing"},
                                                        {QStringLiteral("health"), "Checking that it works"}};
     const auto it = names.find(phase);
     return it == names.end() ? phase : tr(it->second);
@@ -79,7 +79,7 @@ QString WorkWords::describe(const QJsonObject &w)
     const QString kind = w.value(u"kind").toString();
     if (kind == u"script") return tr("Script from the fleet");
     if (kind == u"fetch") return tr("Download from the fleet");
-    static const std::map<QString, const char *> actions{{QStringLiteral("install"), "Install"}, {QStringLiteral("update"), "Update"}, {QStringLiteral("rollback"), "Roll back"}};
+    static const std::map<QString, const char *> actions{{QStringLiteral("install"), "Install"}, {QStringLiteral("update"), "Update"}, {QStringLiteral("rollback"), "Roll back"}, {QStringLiteral("uninstall"), "Remove"}};
     const auto it = actions.find(w.value(u"action").toString());
     return QStringLiteral("%1 %2 %3").arg(it == actions.end() ? tr("Install") : tr(it->second), w.value(u"product").toString(), w.value(u"version").toString()).trimmed();
 }

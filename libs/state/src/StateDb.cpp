@@ -310,7 +310,7 @@ std::vector<JobRecord> StateDb::recentJobs(int limit) const
 double StateDb::typicalJobSeconds(const std::string &product) const
 {
     std::vector<double> s;
-    if (const auto rows = select(std::string(kJobCols) + " WHERE product = ? AND state = 'succeeded' ORDER BY id DESC LIMIT 5", {product}))
+    if (const auto rows = select(std::string(kJobCols) + " WHERE product = ? AND state = 'succeeded' AND kind <> 'uninstall' ORDER BY id DESC LIMIT 5", {product}))
         for (const db::Row &r : *rows)
             if (const double d = Rec::job(r).seconds(); d >= 0) s.push_back(d);
     if (s.empty()) return -1;
@@ -372,5 +372,19 @@ std::vector<InstallLogRow> StateDb::installLog(const std::string &product, const
 }
 
 bool StateDb::clearInstallLog(const std::string &product, const std::string &version) { return replaceInstallLog(product, version, {}); }
+
+bool StateDb::removeProduct(int jobId, const std::string &product, const std::vector<std::string> &settings)
+{
+    if (!m_db) return false;
+    db::Transaction tx(*m_db);
+    if (!tx.started()) { m_error = m_db->lastError(); return false; }
+    if (!updateJob(jobId, "succeeded", "done", 1) || !clearJournal(jobId)) return false;
+    if (!run("DELETE FROM products WHERE name = ?", {product}) || !run("DELETE FROM install_log WHERE product = ?", {product})) return false;
+    for (const std::string &name : settings)
+        if (!run("DELETE FROM settings WHERE key = ?", {name + "." + product})) return false;
+    if (tx.commit()) return true;
+    m_error = m_db->lastError();
+    return false;
+}
 
 } // namespace updraft

@@ -44,14 +44,17 @@ Nothing on the image is started. The agent copies the one application on it into
 
 For your own software an `.upkg` stays the better choice: smaller updates, a journal, and rollback of everything it did.
 
-## Agent config (all off by default)
-```json
-"external_installers": { "enabled": true, "products": ["qt"], "hosts": ["download.qt.io"], "licenses": ["LGPL-3.0"] }
+## Who allows it
+A person with the right `grant`, once for each product; there are no lists on the machines ([software-portal.md](software-portal.md#grants)):
+
 ```
-- `products`: only these product names may use a vendor installer.
-- `hosts`: a pinned download, and every redirect hop, must stay on these hosts. The update source's `Authorization` is never sent to them. A name may be written in Unicode (`bücher.de`); it is kept and compared in its ASCII form (`xn--bcher-kva.de`), and a
+updraftctl catalog --server URL grant qt --vendor-installer --vendor-host download.qt.io --license LGPL-3.0
+```
+- Without `--vendor-installer` only an Updraft package of that product installs.
+- `--vendor-host`: a pinned download, and every redirect hop, must stay on these hosts. The update source's `Authorization` is never sent to them. A name may be written in Unicode (`bücher.de`); it is kept and compared in its ASCII form (`xn--bcher-kva.de`), and a
   name that is not valid under IDNA 2008 (for example one with a zero-width character) is refused.
-- `licenses`: an installer naming a licence the owner has not listed is refused (the error shows the licence text URL).
+- `--license`: an installer naming a licence the grant does not list is refused (the error shows the licence text URL).
+- A machine's owner can turn all of them off: `"external_installers": {"enabled": false}`, and lock it.
 
 ## What the agent does
 1. The signed manifest's SHA-256 and size are the root of trust; the file is verified after download and **again immediately before launch**.
@@ -87,7 +90,7 @@ Credentials (a Qt Account) are typed by you into the vendor's installer, never p
 
 ## Licences from the console
 `updraftctl fleet push install ... --accept-license LGPL-3.0` (and the "Licence you accept" field in the Push wizard) puts the licence name into
-the signed command. Agents with `external_installers.enabled` and the product listed then accept that licence for that product until they
+the signed command. Agents with a grant for the product's vendor installer then accept that licence for that product until they
 restart. The publisher is accepting on behalf of the fleet: only do it for licences you may accept.
 
 ## In the console

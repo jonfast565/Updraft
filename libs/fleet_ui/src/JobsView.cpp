@@ -155,7 +155,7 @@ QString JobsView::describe(const QJsonObject &job)
     QJsonObject c = job;   // the rollouts list names the subject by action
     c.insert(QStringLiteral("file"), subject);
     c.insert(QStringLiteral("hosts"), subject);
-    c.insert(QStringLiteral("product"), action == u"install" || action == u"rollback" ? subject : QString());
+    c.insert(QStringLiteral("product"), action == u"install" || action == u"rollback" || action == u"uninstall" ? subject : QString());
     return RolloutsPage::describe(c);
 }
 

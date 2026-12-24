@@ -9,6 +9,7 @@ const std::vector<PushKind> &PushKind::all()
         {"packages", "OS packages job", Text::Output, GroupBy::Output},
         {"install", "install", Text::InstallLog, GroupBy::Outcome},
         {"rollback", "rollback", Text::InstallLog, GroupBy::Outcome},
+        {"uninstall", "removal", Text::InstallLog, GroupBy::Outcome},
         {"fetch", "download", Text::Output, GroupBy::Outcome},
         {"vm", "VM job", Text::Output, GroupBy::Outcome},
         {"netboot", "network boot", Text::Output, GroupBy::Outcome},

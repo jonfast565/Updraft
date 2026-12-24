@@ -51,7 +51,7 @@ std::string PackageRunner::systemUpdateRefusal(const fleet::Packages &p) const
     return m_waiting.size() >= kMaxWaiting ? "busy" : "";
 }
 
-std::string PackageRunner::refusal(const fleet::Packages &p) const
+std::string PackageRunner::refusal(const fleet::Packages &p, bool ownYes) const
 {
     if (fleet::Packages::takesKbs(p.op)) return systemUpdateRefusal(p);
     const AgentConfig::OsPackages &c = m_opt.config;
@@ -60,12 +60,12 @@ std::string PackageRunner::refusal(const fleet::Packages &p) const
     if (PackageManager::needsRoot(*m_kind) && !m_opt.root) return "needs-system";
     if (PackageManager::refusesRoot(*m_kind) && m_opt.root) return "needs-user";
     for (const fleet::PackageRef &r : p.packages) {
-        if (!c.allows(r.name)) return "not-allowed";
+        if (!ownYes && (!m_opt.granted || !m_opt.granted(r.name))) return "not-allowed";
         if (!r.version.empty() && !PackageManager::takesVersions(*m_kind)) return "version";
     }
     if (p.op == fleet::Packages::Op::Remove && !c.remove) return "remove-off";
     const bool upgrade = p.op == fleet::Packages::Op::Upgrade;
-    if (upgrade && p.packages.empty() && !c.upgrade) return "upgrade-off";   // named ones are on the owner's list already
+    if (upgrade && p.packages.empty() && !c.upgrade) return "upgrade-off";   // named ones have a grant
     if (*m_kind == Kind::Winget && !upgrade && p.packages.size() > 1) return "one-at-a-time";
     return m_waiting.size() >= kMaxWaiting ? "busy" : "";
 }
@@ -83,7 +83,7 @@ bool PackageRunner::start(const std::string &id, const fleet::Packages &packages
 
 bool PackageRunner::submit(const std::string &label, const fleet::Packages &packages, Extras extras, Done done)
 {
-    if (!refusal(packages).empty()) return false;
+    if (!refusal(packages, extras.ownYes).empty()) return false;
     m_waiting.push_back({label, packages, std::move(extras), std::move(done)});
     runNext();
     return true;
@@ -162,12 +162,14 @@ void PackageRunner::runNext()
 void PackageRunner::onDone(const std::string &id, const PackageJob::Result &r)
 {
     const Done done = m_running ? m_running->done : Done();
+    const fleet::Packages packages = m_running ? m_running->packages : fleet::Packages();
     if (m_running) endHolds(*m_running, r.outcome == "applied");
     m_running.reset();
     save();
     if (done) done(r);
     else {
         if (m_host.log) m_host.log(r.outcome == "applied" ? "info" : "warn", "command " + id + " (packages): " + r.outcome + (r.code.empty() ? "" : " (" + r.code + ")"));
+        if (m_host.changed) m_host.changed(packages, r);
         if (m_host.result) m_host.result(id, r);
     }
     runNext();

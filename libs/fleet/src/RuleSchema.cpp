@@ -46,7 +46,7 @@ const std::vector<ObjectDef> &RuleSchema::objects()
           {"total", FieldType::Size, "memory.total_gb", "GB", "Installed memory"}}},
         {"cpu", "Processor load", false,
          {{"percent", FieldType::Number, "cpu.percent", {}, "Busy share of the time since the agent's previous telemetry report, 0 to 100"}}},
-        {"package", "An OS package the owner's os_packages allows by name, written package.<name>.<field>", true,
+        {"package", "An OS package the catalogue has a grant for, written package.<name>.<field>", true,
          {{"version", FieldType::Package, "package.%1.version", {}, "Installed version as the package manager writes it; missing when not installed"},
           {"state", FieldType::Choice, "package.%1.state", {}, "Whether it is installed", true, kInstalled}}},
         {"product", "A product managed by the agent, written product.<name>.<field>", true,

@@ -7,10 +7,10 @@ updraft_add_library(lite
           src/Config.cpp include/updraft/lite/Config.h src/State.cpp include/updraft/lite/State.h
           src/Commands.cpp include/updraft/lite/Commands.h src/Collector.cpp include/updraft/lite/Collector.h
           src/Membership.cpp include/updraft/lite/Membership.h src/CentralSettings.cpp include/updraft/lite/CentralSettings.h
-          src/Release.cpp include/updraft/lite/Release.h src/Engine.cpp include/updraft/lite/Engine.h
+          src/Release.cpp include/updraft/lite/Release.h src/Catalogue.cpp include/updraft/lite/Catalogue.h src/Engine.cpp src/EngineSoftware.cpp include/updraft/lite/Engine.h
           src/Computer.cpp include/updraft/lite/Computer.h include/updraft/lite/Setup.h src/setup/Setup.cpp src/setup/Ground.cpp src/setup/Ground.h
           src/setup/Journal.cpp src/setup/Journal.h src/setup/PackageFile.cpp src/setup/PackageFile.h src/setup/Script.cpp src/setup/Script.h
-          src/setup/ScriptFiles.cpp src/setup/ScriptSystem.cpp
+          src/setup/ScriptFiles.cpp src/setup/ScriptSystem.cpp src/setup/ScriptRemoval.cpp
           src/Charset.cpp include/updraft/lite/Charset.h src/View.cpp include/updraft/lite/View.h
           src/Progress.cpp include/updraft/lite/Progress.h
           src/Contents.cpp include/updraft/lite/Contents.h

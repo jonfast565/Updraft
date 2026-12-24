@@ -64,10 +64,10 @@ public:
         b.open(b.installer());
         auto *r = b.recipe;
         REQUIRE((r->takesAttended() && r->attended() && r->takesArguments() && r->ways().size() == 2 && !r->takesFolder()));
-        REQUIRE(b.desk.notes().contains("external_installers"));
+        REQUIRE(b.desk.notes().contains("grant"));
         r->setWay(1);   // or it is only a program after all
         REQUIRE((!r->takesAttended() && r->takesFolder()));
-        REQUIRE(!b.desk.notes().contains("external_installers"));
+        REQUIRE(!b.desk.notes().contains("grant"));
         r->setWay(0);
         r->setSystem("windows9x-x86");   // its client always shows installers
         REQUIRE((!r->takesAttended() && !r->recipe().attended));

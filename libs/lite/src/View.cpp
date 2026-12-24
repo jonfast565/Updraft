@@ -137,7 +137,7 @@ View::Event View::event(const State::Past &h)
 {
     using R = Attempt::Result;
     const Attempt &a = h.attempt;
-    const Badge result = a.result == R::Installed ? Badge{Tone::Success, "Succeeded"} : a.result == R::Failed ? Badge{Tone::Danger, "Failed"} : Badge{Tone::Warning, "Opened"};
+    const Badge result = a.result == R::Installed ? Badge{Tone::Success, "Succeeded"} : a.result == R::Failed ? Badge{Tone::Danger, "Failed"} : a.result == R::Removed ? Badge{Tone::Success, "Removed"} : Badge{Tone::Warning, "Opened"};
     return {Engine::when(a.at), h.product, a.version.toString(), result, a.message};
 }
 

@@ -2,6 +2,7 @@
 
 #include "updraft/base/Text.h"
 #include "updraft/lite/Files.h"
+#include "updraft/model/Catalog.h"
 #include "updraft/model/RootChain.h"
 #include "updraft/model/Signatures.h"
 #include "updraft/model/TrustFile.h"
@@ -46,6 +47,18 @@ std::string Release::roots(Host &host, const Config &config)
 }
 
 base::Result<Release::Signed> Release::policy(Host &host, const Config &config) { return read(host, inUpdates(config, config.policyPath), kMaxPolicy); }
+
+base::Result<Release::Signed> Release::catalogue(Host &host, const Config &config, const Signed &known)
+{
+    const Address file = inUpdates(config, Catalog::beside(config.policyPath));
+    std::string why;
+    const auto signature = Files::read(host, file.beside(".sig"), Signatures::kMaxBytes, &why);
+    if (!signature) return Error{Kind::NotFound, why};
+    if (!known.bytes.empty() && *signature == known.signature) return known;
+    auto bytes = Files::read(host, file, Catalog::kMaxBytes, &why);
+    if (!bytes) return Error{Kind::Io, why};
+    return Signed{std::move(*bytes), *signature};
+}
 
 Address Release::folder(const Config &config, const Product &product, const base::Version &version)
 {

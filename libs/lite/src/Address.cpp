@@ -70,7 +70,7 @@ std::optional<Address> Address::redirected(std::string_view location, std::strin
     const auto url = Url::parse(hop.target);
     if (!url || hop.target.size() > kLongest || !plainServer(url->host()) || !url->userInfo().empty() || url->port() == 0) return fail("that address cannot be used here");
     if (!m_servers.empty() && std::find(m_servers.begin(), m_servers.end(), url->host()) == m_servers.end())
-        return fail("the settings do not allow " + url->host() + " (external_installers.hosts)");
+        return fail("its grant does not allow " + url->host());
     Address a = *this;
     a.m_kind = url->scheme() == "https" ? Kind::Https : Kind::Http;
     a.m_server = url->host();

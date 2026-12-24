@@ -49,7 +49,7 @@ JobControls::Allowed JobControls::of(const QJsonObject &job)
         return Allowed{false, false, false, QStringLiteral("A package manager is never cut off part-way, only while it waits.")};
     };
     static const QHash<QString, Rule> rules{
-        {"run-script", all}, {"fetch", all}, {"install", all}, {"rollback", all}, {"packages", waiting},
+        {"run-script", all}, {"fetch", all}, {"install", all}, {"rollback", all}, {"uninstall", all}, {"packages", waiting},
         {"restart", [](const QJsonObject &) { return Allowed{true, false, false, {}}; }},
         {"collect", [](const QJsonObject &) { return Allowed{true, false, false, {}}; }},
         {"vm", [](const QJsonObject &) { return Allowed{false, false, false, QStringLiteral("A VM command is never cut off part-way; use the machine's VM controls.")}; }},

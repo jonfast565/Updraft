@@ -1,6 +1,6 @@
 #pragma once
 // Signed packages commands, one at a time on a worker thread, the rest waiting in order (saved, so a restart keeps
-// them). It also takes the agent's own guest-tools installs. Everything it may touch is the owner's os_packages.
+// them). It also takes the agent's own guest-tools installs. It touches only packages that Options::granted says yes to.
 
 #include "updraft/agent/AgentConfig.h"
 #include "updraft/agent/Export.h"
@@ -29,8 +29,11 @@ public:
         std::function<void(const std::string &stateJson)> save;
         std::function<void(const std::string &holdsJson)> saveHolds;
         std::function<void(const std::string &level, const std::string &message)> log;
+        // A signed command has installed, updated or removed these; the agent's own work says so to `done`.
+        std::function<void(const fleet::Packages &, const PackageJob::Result &)> changed;
     };
     struct Options {
+        std::function<bool(const std::string &name)> granted;   // whether a package may be touched at all; empty: none may
         AgentConfig::OsPackages config;
         AgentConfig::OsUpdates updates;
         OsUpdates::Os os = OsUpdates::here();
@@ -47,12 +50,14 @@ public:
     // "" or why not: packages-off, no-manager, needs-system, needs-user, not-allowed, remove-off, upgrade-off,
     // os-updates-off, version, busy; for Windows' updates also windows-only, hold-off, hold-ended, hold-too-long,
     // updates-held (all are held back: release them, or name the ones to install).
-    std::string refusal(const fleet::Packages &packages) const;
+    // `ownYes`: the owner's settings allow these packages themselves, no grant is asked for.
+    std::string refusal(const fleet::Packages &packages, bool ownYes = false) const;
     // Runs it now or after the ones before it; false when refused.
     bool start(const std::string &id, const fleet::Packages &packages);
     // The agent's own work (a package product, guest tools) in the same line: never saved, `done` gets the result.
     struct Extras {
         bool refreshFirst = false, downgrade = false;
+        bool ownYes = false;             // the owner's settings allow these packages themselves: no grant is asked for
         std::vector<std::string> healthCheck;
         int healthCheckTimeoutMs = 60000;
     };

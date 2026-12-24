@@ -34,7 +34,7 @@ These numbers come from how the programs are built, not from such computers.
 
 | | |
 |---|---|
-| Updates from | a signed folder on a disk, a CD or a file server, or over HTTPS, HTTP and gopher; files named by address from vendors' servers the owner lists |
+| Updates from | a signed folder on a disk, a CD or a file server, or over HTTPS, HTTP and gopher; files named by address from vendors' servers that the product's grant names |
 | When | at once, in a `maintenance_window`, on an `install_schedule`, or at a time a person picks; paused, skipped, put off |
 | What | newer and older versions (when the publisher goes back), rolling back, installing again, their own replacement |
 | How sure | signature over the raw bytes before parsing; serial never goes back; expiry, pins, recalls and staged rollouts; size and SHA-256 on a private copy; the vendor's `signer`; a `health_check` afterwards |
@@ -152,7 +152,8 @@ It gets them with the answer to a report, so **at its next check**, and only whi
 | Command | |
 |---|---|
 | `check-now`, `pause`, `resume` | as the agent. Paused, it installs nothing by itself and refuses an install (`held`) |
-| `install`, `rollback` | for the products in its settings; an install outside the maintenance window needs `--override-window` |
+| `install`, `rollback` | for the products in its settings, and `install` for any release in the [catalogue](#software-from-the-catalogue); an install outside the maintenance window needs `--override-window` |
+| `uninstall` | what was chosen from the catalogue, or sent |
 | `run-script` | `.bat` and `.cmd` on Windows, AppleScript on Macs, `sh`, `bash` and `zsh` on Mac OS X. `scripts.enabled` and `scripts.interpreters` have to allow it |
 | `collect` | the files that `collect.entries` names |
 | everything else | refused with `old-system`: a live session needs fresh random keys at both ends, and there is nothing here to run VMs, network boot or OS packages with |
@@ -165,6 +166,18 @@ It gets them with the answer to a report, so **at its next check**, and only whi
 - An install of the client itself is reported by the client that comes after it.
 - **Tried** on Windows 95 and Mac OS 9.2 in emulators and on this Mac with the Mac OS X client. Not tried on Windows 3.1, on NT or on a 68K Mac.
 
+## Software from the catalogue
+
+The clients read the fleet's [catalogue](software-portal.md) and offer what it has for their system. So far from a command line (Windows, Mac OS X) and by signed commands; the window comes later.
+
+- `software` lists it, `get PACKAGE` installs and keeps up to date, `remove PACKAGE` takes it away, `ask PACKAGE [NOTE]` asks the fleet for one that needs approval.
+- **Removing an Updraft package** runs the script's `un.onInit`, `un.onUninstall` and `un.onUninstSuccess` and takes away what the install left: files, shortcuts, registry values, and folders that are empty then. All of it or nothing, also when the computer stops in between.
+  What a started program wrote is not known: the script has to name it.
+- **Removing a vendor's program** needs an `uninstall` in its manifest, and a system that can tell how it ended. An application from a `.sit` or `.dmg` is removed by hand.
+- System packages are refused (`system-package`).
+- The first check of a new catalogue takes a slow Mac some seconds, for the signature of each grant; after that only new ones are checked.
+- **Tried** on Windows 95 in an emulator and on this Mac with the Mac OS X client: installing from the catalogue, removing. Not tried on real old hardware or on NT.
+
 ## Settings
 
 `config.jsn` beside the program (Mac OS X: `/Library/Application Support/Updraft`), with the agent's key names. An unknown or unsupported key is an error.
@@ -173,7 +186,6 @@ It gets them with the answer to a report, so **at its next check**, and only whi
 {
   "root_certificate": "<the fleet's root certificate: base64, in one line>",
   "source": {"url": "file:///D:/updates"},
-  "external_installers": {"enabled": true, "products": ["fix", "setup"]},
   "products": [{"name": "fix", "install_mode": "auto"}, {"name": "setup"}]
 }
 ```
@@ -187,7 +199,8 @@ It gets them with the answer to a report, so **at its next check**, and only whi
 - `install_schedule`, for all or in a product, and `maintenance_window`: as the agent's (README). They hold back what installs by itself.
 - `health_check`, in a product: a program and its arguments, or a script, that has to end with 0; `health_check_timeout_ms` (60 seconds if not given). When it fails, a package is put back; a vendor's installer cannot be, so it only counts as failed.
 - `self`, in a product: this client.
-- `external_installers`: `enabled`, `products`, `licenses`, and `hosts`, the vendors' servers a manifest may name (HTTPS only).
+- `external_installers.enabled` and `portal.enabled`: on. Vendors' installers, the servers they may come from (HTTPS only) and their licences are allowed by [grants](software-portal.md#grants), not here.
+- `products` may be left out: then the client only offers what the catalogue has. `report.software`, `report.requests`: as the agent's.
 - `proxy`: `http://[user:password@]server:port`, or `none`. Without it the system's own setting counts: Internet Options on Windows, the Internet control panel on Mac OS 9, Network on Mac OS X. A proxy sees plain HTTP and can hold it back, but not change an update.
   Take `none` when the proxy is one that rewrites pages for old browsers.
 - `applications` (Macs only): a full path to use instead of the system's Applications folder. It must be on the client's disk.
@@ -222,7 +235,7 @@ shows that work goes on. The lower one is there when several packages are instal
 
 Windows' and Mac OS X's controls name themselves to screen readers; this is not tried with one.
 
-- **Verbs**, on Windows and Mac OS X: `check`, `status`, `install PRODUCT`, `install-all`, `pause`, `resume`, `skip PRODUCT`, `unskip PRODUCT`, `later PRODUCT window|2026-12-20T02:00`, `channel PRODUCT NAME`, `rollback PRODUCT`, `reinstall PRODUCT`.
+- **Verbs**, on Windows and Mac OS X: `check`, `status`, `install PRODUCT`, `install-all`, `pause`, `resume`, `skip PRODUCT`, `unskip PRODUCT`, `later PRODUCT window|2026-12-20T02:00`, `channel PRODUCT NAME`, `rollback PRODUCT`, `reinstall PRODUCT`, `software`, `get PACKAGE`, `remove PACKAGE`, `ask PACKAGE [NOTE]`.
 - **Windows**: put the program, its window and `roots.pem` in one folder, on NT and later one that only administrators can change, such as `C:\Program Files\Updraft`. The window stays beside the clock as an icon when it is closed, and says there when an update is ready.
 - **Windows 95 to Me**: for a check at every start, put a shortcut to `updraft9x.exe check` in StartUp.
 - **Windows 3.1**: put `Updraft.exe`, `updraft3.exe` and `roots.pem` in a folder with a short name, and `Updraft.exe` in the StartUp group. The commands have no screen to write to there: use the window.
@@ -254,7 +267,6 @@ Windows' and Mac OS X's controls name themselves to screen readers; this is not 
 - Put an installed program into a group of the Program Manager, on Windows 3.1 and NT 3.x.
 - Use the proxy of Internet Config on a 68K Mac: name it in `proxy`.
 - Write to the event log on NT, or sit in the menu bar on Mac OS X.
-- Run a package's own uninstall script.
 - TLS 1.3.
 
 **Also worth knowing:**

@@ -38,6 +38,8 @@ public:
 
     std::string refusal() const;       // "" or what in it this system cannot do; asked before anything is changed
     bool run(std::string *why);
+    bool takeAway(const std::string &dir, const std::set<Installed> &items, std::string *why);   // instead of run()
+    std::string folder() const { return var("INSTDIR"); }
     bool restart() const { return var("REBOOT_REQUIRED") == "1"; }
     const std::set<Installed> &installed() const { return m_installed; }
     bool remove(const std::vector<std::string> &paths, std::string *why);    // files and links, into the journal
@@ -90,6 +92,7 @@ private:
     bool isFolder(const std::string &p) const { return m_ground.kind(p) == Ground::Kind::Folder; }
 
     std::string writeValue(const std::string &key, const std::string &name, const RegValue &value);
+    bool removeValue(const std::string &key, const std::string &name, std::string *why);
     std::string start(const Call &c, bool wait, int *code);
     static std::vector<std::string> words(const std::string &command);
 

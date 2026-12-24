@@ -16,8 +16,9 @@ namespace {
 class InstallLog {
 public:
     static std::string path(const std::string &folder, const std::string &product) { return folder + "/inst/" + base::Crypto::sha256Hex(product).substr(0, 8) + ".jsn"; }
+    static std::string script(const std::string &folder, const std::string &product) { return folder + "/inst/" + base::Crypto::sha256Hex(product).substr(0, 8) + ".uds"; }
 
-    static std::set<Installed> read(const Ground &ground, const std::string &path)
+    static std::set<Installed> read(const Ground &ground, const std::string &path, std::string *into = nullptr)
     {
         std::set<Installed> out;
         std::string why;
@@ -25,14 +26,15 @@ public:
         const auto doc = text ? Json::parse(*text) : std::nullopt;
         if (doc)
             for (const Json &i : (*doc)["items"].array()) out.insert({i[0].asString(), i[1].asString(), i[2].asString()});
+        if (doc && into) *into = (*doc)["folder"].asString();
         return out;
     }
 
-    static std::string text(const Setup::Order &order, const std::set<Installed> &items)
+    static std::string text(const Setup::Order &order, const std::string &into, const std::set<Installed> &items)
     {
         Json::Array all;
         for (const Installed &i : items) all.push_back(Json(Json::Array{i.kind, i.target, i.meta}));
-        return Json().set("format", 1).set("product", order.product).set("version", order.version).set("items", Json(std::move(all))).dump();
+        return Json().set("format", 1).set("product", order.product).set("version", order.version).set("folder", into).set("items", Json(std::move(all))).dump();
     }
 };
 
@@ -111,7 +113,42 @@ std::string Setup::carryOut(const std::string &file, const Order &order, bool *r
     const Leftovers old(d->ground, InstallLog::read(d->ground, log), &now);
     if (!script.remove(old.files, &why) || !script.removeFolders(old.folders, &why)) return why;
     *restart = *restart || script.restart();
-    return script.store(log, InstallLog::text(order, now));
+    if (why = script.store(log, InstallLog::text(order, script.folder(), now)); !why.empty()) return why;
+    return script.store(InstallLog::script(d->folder, order.product), package.removal);
+}
+
+bool Setup::has(const std::string &product) const
+{
+    return d && d->ground.there(InstallLog::path(d->folder, product)) && d->ground.there(InstallLog::script(d->folder, product));
+}
+
+std::string Setup::remove(const Order &order, bool *restart)
+{
+    if (!d) return "Updraft packages cannot be installed on this system";
+    std::string why;
+    if (recover(&why); !why.empty()) return why;
+    if (!has(order.product)) return "There is no record of what it left here";
+    if (!d->journal.begin(&why)) return why;
+    why = takeAway(order, restart);
+    if (why.empty()) return {};
+    const std::string left = d->journal.putBack();
+    return left.empty() ? why : why + ". " + left;
+}
+
+std::string Setup::takeAway(const Order &order, bool *restart)
+{
+    const std::string log = InstallLog::path(d->folder, order.product), text = InstallLog::script(d->folder, order.product);
+    std::string into, why;
+    const std::set<Installed> items = InstallLog::read(d->ground, log, &into);
+    const auto program = d->ground.read(text, &why);
+    PackageFile package;
+    if (program) package.program = uds::Program::parse(*program, &why);
+    if (!package.program) return "Its record cannot be read: " + why;
+    if (items.empty() || into.empty()) return "Its record cannot be read";
+    Script script(d->ground, d->journal, package, {"uninstall", order.version, d->ground.native(d->folder + "/work"), order.seconds, {}, order.applications});
+    if (!script.takeAway(into, items, &why) || !script.remove({log, text}, &why)) return why;
+    *restart = *restart || script.restart();
+    return {};
 }
 
 std::string Setup::keep()

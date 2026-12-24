@@ -211,6 +211,7 @@ std::string AgentEngine::installSafety(const Job &j) const
 {
     if (j.phase == "health") return "not-stoppable";
     const ProductConfig *pc = productConfig(j.spec.product);
+    if (j.spec.kind == "uninstall") return vendorRecord(j.spec.product).size() > 0 ? "not-stoppable" : "";
     const bool started = j.phase != "resolve" && j.phase != "download";
     if (started && (j.artifact.external() || (pc && pc->self))) return "not-stoppable";
     return {};

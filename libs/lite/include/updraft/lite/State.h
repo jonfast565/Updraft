@@ -5,10 +5,12 @@
 #include "updraft/base/Version.h"
 #include "updraft/fleet/CommandSigner.h"
 #include "updraft/model/AcceptedSerials.h"
+#include "updraft/model/Catalog.h"
 
 #include <cstdint>
 #include <map>
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -19,7 +21,7 @@ namespace updraft::lite {
 struct UPDRAFT_LITE_EXPORT Attempt {
     // Started is written before anything runs: found again later, it means the machine stopped halfway.
     // Opened: a person had to finish it, or this system cannot tell how it ended; never counted as installed.
-    enum class Result { None, Started, Opened, Installed, Failed };
+    enum class Result { None, Started, Opened, Installed, Failed, Removed };
     Result result = Result::None;
     base::Version version;
     base::TimePoint at{};
@@ -45,6 +47,8 @@ struct UPDRAFT_LITE_EXPORT ProductState {
     std::string channel;                           // chosen here, "" = the settings'
     Attempt last;
     std::optional<base::TimePoint> restartAsked;   // a restart after this moment settles it
+    std::string installer;                         // a vendor's: its part of the manifest, which says how it goes away again; "" = an Updraft package
+    bool removing = false;                         // written before anything is taken away
 };
 
 // What must survive: which policy was accepted (an older one is never accepted again), and what was installed.
@@ -53,6 +57,14 @@ struct UPDRAFT_LITE_EXPORT State {
 
     AcceptedSerials policies{Right::kPolicy};   // which were accepted here, for each account that signed one
     std::map<std::string, ProductState> products;
+    AcceptedSerials catalogues{Right::kSoftware};
+    GrantNumbers grants;                // what a withdrawn grant may not come back from
+    // Grants whose signatures were good, by a hash of both: looking at one takes an old computer seconds. For one trust file, and not for ever.
+    struct Checked { std::int64_t trust = -1; std::optional<base::TimePoint> since; std::set<std::string> good; } checked;
+    struct Choice { bool fleet = false; base::TimePoint since{}; };   // fleet: by a signed command, not by a person here
+    using Chosen = std::map<std::string, Choice>;
+    Chosen chosen;                             // software of the catalogue this computer has, or is about to
+    std::map<std::string, base::TimePoint> asked;                     // what somebody here asked for
     bool paused = false;                // nothing installs by itself
     std::string machine;                // an ID made here, for a computer without a name
     std::string trust;                  // Trust::toJson(), "" while there is no trust file

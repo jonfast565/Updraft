@@ -3,7 +3,7 @@
 add_library(updraft_fleetserver STATIC FleetServer.cpp FleetServer.h MachineStore.cpp MachineStore.h CommandQueue.cpp CommandQueue.h ReportStore.cpp ReportStore.h FleetFields.cpp FleetFields.h FleetSummary.cpp FleetSummary.h ServerConfig.cpp ServerConfig.h DeskRelay.cpp DeskRelay.h UpdateFolder.cpp UpdateFolder.h FleetTrust.cpp FleetTrust.h ServerSigner.cpp ServerSigner.h TrustDesk.cpp TrustDesk.h SettingsDesk.cpp SettingsDesk.h ProofLedger.cpp ProofLedger.h MachineRegister.cpp OldClients.h OldClients.cpp MachineRegister.h RolloutResults.cpp RolloutResults.h
   RetentionPolicy.h Retention.cpp Retention.h RemovedData.cpp RemovedData.h AuditLog.cpp AuditLog.h AuditExport.cpp AuditExport.h
   Webhook.cpp Webhook.h SystemLog.cpp SystemLog.h Housekeeper.cpp Housekeeper.h HousekeepingOptions.cpp HousekeepingOptions.h
-  FleetCare.cpp FleetCare.h MachineAbout.cpp MachineAbout.h WakeStore.cpp WakeStore.h ExceptionStore.cpp ExceptionStore.h ComplianceHistory.cpp ComplianceHistory.h ForgottenMachines.cpp ForgottenMachines.h FleetMetrics.cpp FleetMetrics.h
+  FleetCare.cpp FleetCare.h MachineAbout.cpp MachineAbout.h WakeStore.cpp WakeStore.h SoftwareStore.cpp SoftwareStore.h ExceptionStore.cpp ExceptionStore.h ComplianceHistory.cpp ComplianceHistory.h ForgottenMachines.cpp ForgottenMachines.h FleetMetrics.cpp FleetMetrics.h
           PendingCommands.cpp PendingCommands.h LiveChannel.cpp LiveChannel.h
   AccountsApi.cpp AccountsApi.h UserCommand.cpp UserCommand.h EventLog.h)
 target_compile_definitions(updraft_fleetserver PRIVATE UPDRAFT_SERVER_VERSION="${PROJECT_VERSION}")

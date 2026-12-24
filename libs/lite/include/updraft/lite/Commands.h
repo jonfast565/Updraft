@@ -23,7 +23,7 @@ public:
     struct Updates {                                                        // the engine's part
         std::function<bool()> check;
         std::function<bool(bool)> pause;
-        std::function<Outcome(const fleet::Command &)> install, rollBack;   // outcome "": known after the next start, code = the client's version by then
+        std::function<Outcome(const fleet::Command &)> install, rollBack, uninstall;   // outcome "": known after the next start, code = the client's version by then
     };
 
     Commands(Host &host, const Config &config, State &state, const Trust &trust, std::string machine, std::string folder, Save save)

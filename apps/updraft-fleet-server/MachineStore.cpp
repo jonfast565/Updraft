@@ -1,5 +1,6 @@
 #include "MachineStore.h"
 #include "ComplianceHistory.h"
+#include "SoftwareStore.h"
 #include "WakeStore.h"
 #include "FleetFields.h"
 
@@ -59,7 +60,7 @@ bool MachineStore::createTables(std::string *err) const
             id $ID, machine TEXT NOT NULL, metric TEXT NOT NULL, ts TEXT NOT NULL, value $REAL NOT NULL))") &&
         m_db.execute("CREATE INDEX IF NOT EXISTS idx_history ON telemetry_history(machine, metric, id)") &&
         m_db.execute("CREATE TABLE IF NOT EXISTS rules (id TEXT PRIMARY KEY, position INTEGER NOT NULL, json TEXT NOT NULL)") &&
-        MachineAbout(m_db).createTables() && WakeStore(m_db).createTables() && ExceptionStore(m_db).createTables() && ComplianceHistory(m_db).createTables();
+        MachineAbout(m_db).createTables() && WakeStore(m_db).createTables() && SoftwareStore(m_db).createTables() && ExceptionStore(m_db).createTables() && ComplianceHistory(m_db).createTables();
     if (!ok && err) *err = m_db.lastError();
     return ok;
 }
@@ -101,6 +102,12 @@ void MachineStore::addTrust(std::map<std::string, Row> &rows) const
     const auto trust = m_db.query("SELECT machine, keys FROM machine_trust");
     for (const updraft::db::Row &q : trust ? *trust : updraft::db::Rows{})
         if (const auto row = rows.find(q.text(0)); row != rows.end()) row->second.trust = Json::parse(q.text(1)).value_or(Json());
+}
+
+void MachineStore::addSoftware(std::map<std::string, Row> &rows) const
+{
+    for (auto &[id, software] : SoftwareStore(m_db).all())
+        if (const auto row = rows.find(id); row != rows.end()) row->second.software = std::move(software);
 }
 
 // Tags become facts here, after everything a machine reported, so that conditions and rules can ask for them.
@@ -161,6 +168,7 @@ void MachineStore::addSnapshots(std::map<std::string, Row> &rows) const
         if (r.agent.empty()) r.agent = s.text(3);
         if (r.groups.empty() && !s.text(4).empty()) r.groups = Text::split(s.text(4), ',');
         const std::string p = s.text(5), ready = s.text(9), delivery = s.text(10);
+        if (p.empty()) continue;   // it has none
         Json po;
         po.set("channel", s.text(7));
         if (!delivery.empty()) po.set("delivery", delivery);
@@ -179,6 +187,7 @@ std::vector<MachineStore::Row> MachineStore::loadRows() const
     addTelemetry(rows);
     addSnapshots(rows);
     addTrust(rows);
+    addSoftware(rows);
     addAbout(rows);
     std::vector<Row> out;
     for (auto &[id, r] : rows) {
@@ -232,6 +241,7 @@ Json MachineStore::toJson(const Row &r, TimePoint now, const std::vector<Complia
     if (!r.hostname.empty()) o.set("hostname", r.hostname);
     o.set("id", r.id).set("interval_minutes", r.intervalMinutes);
     if (!r.trust.isNull()) o.set("trust", r.trust);
+    if (!r.software.isNull()) o.set("software", r.software);
     if (!r.label.empty()) o.set("label", r.label);
     o.set("last_seen", r.lastSeen).set("platform", r.platform).set("presence", PresenceClassifier::label(presence)).set("products", r.products);
     if (!r.about.empty()) o.set("tags", Json::Array(r.about.tags.begin(), r.about.tags.end())).set("note", r.about.note).set("about_by", r.about.by).set("about_at", r.about.at);

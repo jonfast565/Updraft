@@ -212,7 +212,7 @@ void PackagerView::showNotes()
     for (const std::string &n : m_form->finding().notes) lines << qs(n);
     const Recipe r = m_form->recipe();
     const bool vendor = r.way == Recipe::Way::Installer || r.way == Recipe::Way::Image;
-    if (vendor && !r.product.empty()) lines << QStringLiteral("Machines install it only where external_installers allows “%1”.").arg(qs(r.product));
+    if (vendor && !r.product.empty()) lines << QStringLiteral("Machines install it only with a grant for “%1” in the catalogue.").arg(qs(r.product));
     m_notes->setText(lines.join(u'\n'));
     m_notes->setVisible(!lines.isEmpty());
     ui_style::Callout::apply(m_notes, Tone::Neutral);

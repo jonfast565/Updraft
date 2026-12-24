@@ -11,7 +11,7 @@ namespace updraft::lite {
 using base::Json;
 
 namespace {
-bool followed(std::string_view path, bool secure) { const auto &all = Config::followed(secure); return std::find(all.begin(), all.end(), path) != all.end(); }
+bool followed(std::string_view path) { const auto &all = Config::followed(); return std::find(all.begin(), all.end(), path) != all.end(); }
 
 // A fleet names its products once for all its machines; the agent's own fields mean nothing here.
 Json plainProducts(const Json &list)
@@ -26,25 +26,25 @@ Json plainProducts(const Json &list)
 }
 }
 
-Json CentralSettings::merged(const Json &own, const SettingsKeeper &keeper, bool secure)
+Json CentralSettings::merged(const Json &own, const SettingsKeeper &keeper)
 {
     const Json fleet = keeper.over(Json(Json::Object{}));
     Json all = keeper.over(own);
-    for (const auto *e : SettingsSchema::in(fleet)) if (!followed(e->path, secure)) SettingsSchema::set(&all, e->path, SettingsSchema::at(own, e->path));
+    for (const auto *e : SettingsSchema::in(fleet)) if (!followed(e->path)) SettingsSchema::set(&all, e->path, SettingsSchema::at(own, e->path));
     if (!fleet["products"].isNull() && all["products"] == fleet["products"]) all.set("products", plainProducts(fleet["products"]));
     return all;
 }
 
-std::vector<std::string> CentralSettings::ignored(const SettingsKeeper &keeper, bool secure)
+std::vector<std::string> CentralSettings::ignored(const SettingsKeeper &keeper)
 {
     std::vector<std::string> out;
-    for (const auto *e : SettingsSchema::in(keeper.over(Json(Json::Object{})))) if (!followed(e->path, secure)) out.push_back(e->path);
+    for (const auto *e : SettingsSchema::in(keeper.over(Json(Json::Object{})))) if (!followed(e->path)) out.push_back(e->path);
     return out;
 }
 
 std::optional<Config> CentralSettings::with(const std::string &own, const SettingsKeeper &keeper, const Paths &paths, bool secure, std::string *why)
 {
-    auto c = Config::fromJson(merged(Json::parse(own).value_or(Json()), keeper, secure).dump(), paths, why, secure);
+    auto c = Config::fromJson(merged(Json::parse(own).value_or(Json()), keeper).dump(), paths, why, secure);
     if (c) c->own = own;
     return c;
 }
