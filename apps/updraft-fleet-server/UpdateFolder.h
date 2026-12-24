@@ -40,7 +40,7 @@ public:
     // The file at "/updates/...", nullopt for anything that is not an update's: policies and their signatures, and what lies in
     // releases/<product>/<tag>/. Never a key, a hidden file, or one outside the folder.
     std::optional<std::string> find(std::string_view place) const;
-    // The folder's trust file and its signature, {"file", "signature"}, for an agent that last saw the pair with this SHA-256; null when
+    // The folder's trust file, its signature and the chain of roots, {"file", "signature"[, "roots"]}, for an agent that last saw Trust::seenAs(); null when
     // there is nothing new. Agents check it.
     updraft::base::Json trustAfter(std::string_view seen) const;
 

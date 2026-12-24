@@ -1,5 +1,8 @@
 #include "updraft/certs/TrustEditor.h"
 
+#include "updraft/base/Crypto.h"
+#include "updraft/model/Signatures.h"
+
 #include <algorithm>
 
 namespace updraft::certs {
@@ -78,6 +81,32 @@ std::string TrustEditor::renew(const Request &request, Issuer::Validity v)
     return change(std::move(next));
 }
 
+std::string TrustEditor::renew(const Renewal &renewal, Issuer::Validity v)
+{
+    const AccountCertificate *by = renewal.provenBy(m_file);
+    if (!by) return "nothing proves that the request is " + renewal.account() + "'s own";
+    const TrustFile before = m_file;
+    const std::string present = by->fingerprint();
+    Account *a = find(renewal.account());
+    if (a->certificates.size() > 1) std::erase_if(a->certificates, [&](const AccountCertificate &c) { return c.fingerprint() != present; });
+    const std::string bad = renew(renewal.request(), v);
+    if (!bad.empty()) m_file = before;
+    return bad;
+}
+
+std::string TrustEditor::replace(const std::string &id, const Request &request, Issuer::Validity v)
+{
+    const Account *there = find(id);
+    if (!there) return "there is no account " + id;
+    if (request.name() == id) return "ask for the new certificate under another id: the old one ends for good";
+    const Account a = *there;
+    const TrustFile before = m_file;
+    std::string bad = revoke(id);
+    if (bad.empty()) bad = add(request, {a.kind, a.label, a.may, a.machines}, v);
+    if (!bad.empty()) m_file = before;
+    return bad;
+}
+
 std::string TrustEditor::drop(const std::string &id, const std::string &fingerprint)
 {
     Account *a = find(id);
@@ -119,6 +148,47 @@ std::string TrustEditor::keepRelease(const std::string &sha256)
     TrustFile next = m_file;
     next.keptReleases.push_back(sha256);
     return change(std::move(next));
+}
+
+bool TrustEditor::signedBy(const std::string &id, const Manifest &m) const
+{
+    const Account *a = m_file.find(id);
+    const auto signatures = a && a->allows(Right::kRelease) ? Signatures::parse(m.signature, nullptr) : std::nullopt;
+    if (!signatures) return false;
+    return std::any_of(signatures->list.begin(), signatures->list.end(), [&](const Signature &s) {
+        return std::any_of(a->certificates.begin(), a->certificates.end(), [&](const AccountCertificate &c) { return s.verify(DocumentKind::Release, m.json, c.key); });
+    });
+}
+
+int TrustEditor::keepReleasesOf(const std::string &id, const std::vector<Manifest> &releases)
+{
+    const std::size_t before = m_file.keptReleases.size();
+    for (const Manifest &m : releases) if (signedBy(id, m) && !keepRelease(base::Crypto::sha256Hex(m.json)).empty()) break;
+    return int(m_file.keptReleases.size() - before);
+}
+
+int TrustEditor::forgetReleasesOf(const std::string &id, const std::vector<Manifest> &releases)
+{
+    int gone = 0;
+    for (const Manifest &m : releases) if (signedBy(id, m)) gone += int(std::erase(m_file.keptReleases, base::Crypto::sha256Hex(m.json)));
+    return gone;
+}
+
+std::string TrustEditor::changeRoot(Issuer next, RootChain *chain)
+{
+    TrustFile f = m_file;
+    std::string why;
+    for (Account &a : f.accounts)
+        for (AccountCertificate &c : a.certificates) {
+            const auto old = Certificate::parse(c.x509, &why);
+            const auto made = old ? next.reissue(*old, &why) : std::nullopt;
+            if (!made) return a.id + ": " + why;
+            c = made->forTrustFile();
+        }
+    if (why = m_root.handOver(next, chain); !why.empty()) return why;
+    m_file = std::move(f);
+    m_root = std::move(next);
+    return {};
 }
 
 std::optional<TrustEditor::Signed> TrustEditor::finish(base::TimePoint now, std::string *why)

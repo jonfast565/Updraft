@@ -4,6 +4,7 @@
 #include "updraft/base/Text.h"
 #include "updraft/base/Url.h"
 #include "updraft/base/Time.h"
+#include "updraft/model/RootChain.h"
 #include "updraft/model/TrustFile.h"
 #include "updraft/publish/GitHubPublisher.h"
 
@@ -171,20 +172,50 @@ PolicyPublisher::Outcome PolicyPublisher::publish(const PolicyFile &policy, cons
     return {readBack(m_to.path, policy)};
 }
 
-base::Result<PolicyFile> PolicyPublisher::trustFile() const { return read(TrustFile::beside(m_to.path)); }
-
-std::string PolicyPublisher::publishTrust(const Trust &trust, const std::string &message) const
+base::Result<std::string> PolicyPublisher::readOne(const std::string &path) const
 {
-    if (!trust.file()) return "There is no trust file yet.";
-    const auto there = trustFile();
+    if (m_to.kind == Kind::GitHub) {
+        const auto bytes = github(m_to, m_token).readFile(repoOf(m_to), path, m_to.branch);
+        return bytes ? base::Result<std::string>(bytes->value_or(std::string())) : base::Result<std::string>(bytes.error());
+    }
+    const std::string file = m_to.folder + "/" + path;
+    if (!Fs::existsAny(file)) return std::string();
+    std::string why;
+    const auto bytes = Fs::readFile(file, RootChain::kMaxBytes, &why);
+    return bytes ? base::Result<std::string>(*bytes) : base::Result<std::string>(base::Error{base::Error::Kind::Io, why});
+}
+
+std::string PolicyPublisher::writeOne(const std::string &path, const std::string &bytes, const std::string &message) const
+{
+    std::string why;
+    if (m_to.kind == Kind::Folder) return Fs::writeFileAtomic(m_to.folder + "/" + path, bytes, Fs::Access::KeepOrShared, &why) ? std::string() : why;
+    const auto r = github(m_to, m_token).putFile(repoOf(m_to), path, m_to.branch, bytes, message);
+    return r ? std::string() : r.error().message;
+}
+
+base::Result<TrustFiles> PolicyPublisher::trustFiles() const
+{
+    const auto pair = read(TrustFile::beside(m_to.path));
+    if (!pair) return pair.error();
+    const auto roots = readOne(RootChain::beside(m_to.path));
+    if (!roots) return roots.error();
+    return TrustFiles{pair->json, pair->signature, *roots};
+}
+
+std::string PolicyPublisher::publishTrust(const TrustFiles &next, const TrustFiles &madeFrom, const std::string &message) const
+{
+    const auto there = trustFiles();
     if (!there) return there.error().message;
-    const PolicyFile ours{trust.json(), trust.signature()};
-    if (there->json == ours.json && there->signature == ours.signature) return {};
-    if (const std::int64_t theirs = serial(*there); !there->json.empty() && theirs >= trust.serial())
-        return "Somebody else published trust file " + std::to_string(theirs) + (theirs == trust.serial() ? ", another one than yours" : ", newer than yours (" + std::to_string(trust.serial()) + ")") + ". Get that one first.";
+    if (*there == next) return {};
+    // Stopped half way before, some files are the new ones already: that is still what this was made from.
+    const auto ours = [&](std::string TrustFiles::*file) { return (*there).*file == madeFrom.*file || (*there).*file == next.*file; };
+    if (!ours(&TrustFiles::json) || !ours(&TrustFiles::signature) || !ours(&TrustFiles::roots)) return "Somebody else changed the trust file meanwhile. Get that one first.";
+    const std::string about = message.empty() ? "trust: serial " + std::to_string(serial({next.json, {}})) : message;
+    if (there->roots != next.roots)
+        if (const std::string why = writeOne(RootChain::beside(m_to.path), next.roots, about); !why.empty()) return why;
     const std::string path = TrustFile::beside(m_to.path);
-    if (const std::string why = write(path, ours, message.empty() ? "trust: serial " + std::to_string(trust.serial()) : message); !why.empty()) return why;
-    return readBack(path, ours);
+    if (const std::string why = write(path, {next.json, next.signature}, about); !why.empty()) return why;
+    return readBack(path, {next.json, next.signature});
 }
 
 std::string PolicyPublisher::bringUpToDate(const std::string &file, bool *changed) const

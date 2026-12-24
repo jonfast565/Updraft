@@ -82,9 +82,9 @@ void Publishing::next()
 void Publishing::lookAtTrust()
 {
     run([this](const PolicyPublisher &p, const std::string &) {
-        const auto there = p.trustFile();
+        const auto there = p.trustFiles();
         std::string why;
-        const bool newer = there && !there->json.empty() && keys::KnownFleet::shared().take(there->json, there->signature, &why) == Trust::Taken::Changed;
+        const bool newer = there && !there->json.empty() && keys::KnownFleet::shared().take(there->json, there->signature, &why, there->roots) == Trust::Taken::Changed;
         return std::function<void()>([this, newer] { if (newer) emit trustSeen(); });
     });
 }

@@ -127,7 +127,8 @@ std::string Engine::followTrust()
     if (!file) return m_trust.file() ? std::string() : file.error().message;   // the one known goes on being good
     Trust next = m_trust;
     std::string why;
-    const auto taken = next.take(file->bytes, file->signature, &why);
+    const std::string roots = m_trust.rootSigned(file->bytes, file->signature) ? std::string() : Release::roots(m_host, m_config);
+    const auto taken = next.take(file->bytes, file->signature, &why, roots);
     if (taken == Trust::Taken::Refused) return why;
     if (taken == Trust::Taken::Same) return {};
     State state = m_state;

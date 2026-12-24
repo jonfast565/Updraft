@@ -83,9 +83,31 @@ std::optional<Certificate> Issuer::issue(const Request &request, const Wanted &w
         if (why) *why = "this certificate can't issue one of that kind";
         return std::nullopt;
     }
+    return certify(request.name(), request.key(), w, why);
+}
+
+std::optional<Certificate> Issuer::certify(const std::string &name, const std::string &key, const Wanted &w, std::string *why) const
+{
     const auto *p = reinterpret_cast<const unsigned char *>(m_certificate.der().data());
     const Handles::Cert issuer(d2i_X509(nullptr, &p, long(m_certificate.der().size())));
-    return make({request.name(), request.key(), w.kind, w.server && w.kind == Kind::Service, w.validity}, issuer.get(), Ossl::secretKey(m_secret).get(), why);
+    return make({name, key, w.kind, w.server && w.kind == Kind::Service, w.validity}, issuer.get(), Ossl::secretKey(m_secret).get(), why);
+}
+
+std::optional<Certificate> Issuer::reissue(const Certificate &before, std::string *why) const
+{
+    if (m_certificate.kind() == Kind::Root && (before.kind() == Kind::Service || before.kind() == Kind::Person))
+        return certify(before.name(), before.key(), {before.kind(), {before.from(), before.until()}, before.canIssue()}, why);
+    if (why) *why = "only a root takes over the accounts of another";
+    return std::nullopt;
+}
+
+std::string Issuer::handOver(const Issuer &next, RootChain *chain) const
+{
+    if (m_certificate.kind() != Kind::Root || next.m_certificate.kind() != Kind::Root) return "both have to be root certificates";
+    const auto &steps = chain->steps();
+    if (!steps.empty() && steps.back().certificate == next.m_certificate.der() && steps.back().signedBy(m_certificate.key())) return {};
+    if (!steps.empty() && steps.back().key != m_certificate.key()) return "roots.json leads to another root than this one";
+    return chain->add(m_secret, next.m_certificate.der(), next.m_secret);
 }
 
 std::string Issuer::signTrust(std::string_view json) const

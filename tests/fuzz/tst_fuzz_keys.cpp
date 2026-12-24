@@ -1,6 +1,7 @@
 // Mutation fuzzing of the trust file, its record, certificate requests and key backups: anyone on the way may change them.
 #include "Test.h"
 #include "TestFleet.h"
+#include "updraft/certs/Renewal.h"
 #include "updraft/base/Fs.h"
 #include "updraft/keys/KeyBackup.h"
 #include "updraft/keys/SigningKey.h"
@@ -90,6 +91,29 @@ public:
         REQUIRE(read < kTextIters);
     }
 
+    // No damaged chain leads to a root that did not sign it, and no damaged renewal proves anything about another key.
+    void aMangledChainAndRenewal()
+    {
+        test::Random rng(0x2007);
+        test::TestFleet f;
+        const std::string alex = f.person("alex", {"release"});
+        const Trust before = f.trust();
+        f.changeRoot();
+        ++f.file.serial;
+        const auto next = base::Crypto::generateKeyPair();
+        const std::string roots = f.roots(), renewal = certs::Renewal::make("alex", next.secretKey, alex);
+        for (int i = 0; i < kTextIters / 2; ++i) {
+            std::string why;
+            Trust t = before;
+            if (t.take(f.json(), f.sig(), &why, mutate(rng, roots)) == Trust::Taken::Changed) REQUIRE(t.root() == f.root.back().key());
+            else REQUIRE((t.root() == before.root() && !why.empty()));
+            why.clear();
+            const auto r = certs::Renewal::parse(mutate(rng, renewal), &why);
+            if (!r) REQUIRE(!why.empty());
+            else if (r->provenBy(f.file)) REQUIRE(r->request().key() == next.publicKey);
+        }
+    }
+
     // A backup opens to the keys that were put in, or not at all.
     void aMangledBackup()
     {
@@ -118,4 +142,5 @@ UPDRAFT_CASE(TstFuzzKeys, aMangledTrustFile)
 UPDRAFT_CASE(TstFuzzKeys, aMangledRecordTrustsNoStranger)
 UPDRAFT_CASE(TstFuzzKeys, aMangledBackup)
 UPDRAFT_CASE(TstFuzzKeys, aMangledRequest)
+UPDRAFT_CASE(TstFuzzKeys, aMangledChainAndRenewal)
 UPDRAFT_CASE(TstFuzzKeys, aMangledCertificate)

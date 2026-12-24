@@ -44,6 +44,7 @@ private:
 
     QtFleetClient *m_client;
     Trust m_trust;
+    std::string m_seen;   // Trust::seenAs() of what the server sent last
     QTableWidget *m_table;
     QPushButton *m_choose;
     QLabel *m_status, *m_note;

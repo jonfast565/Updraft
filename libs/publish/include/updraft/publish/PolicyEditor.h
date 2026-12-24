@@ -48,6 +48,7 @@ public:
 
     // Human-readable notes from the last mutation (e.g. "pin machine:x still targets the recalled version").
     const std::vector<std::string> &warnings() const { return m_warnings; }
+    void clearWarnings() { m_warnings.clear(); }
     std::int64_t serial() const { return m_root["serial"].asInt(); }
 
     struct Signed { std::string json; std::string signature; std::int64_t serial = 0; std::string expires; };

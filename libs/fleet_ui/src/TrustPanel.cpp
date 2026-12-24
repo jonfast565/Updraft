@@ -1,5 +1,4 @@
 #include "updraft/fleet_ui/TrustPanel.h"
-#include "updraft/base/Crypto.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Text.h"
 #include "updraft/fleet/Signers.h"
@@ -136,12 +135,14 @@ void TrustPanel::refresh()
 void TrustPanel::ask()
 {
     if (!KnownFleet::shared().root()) return;
-    const std::string seen = m_trust.file() ? base::Crypto::sha256Hex(m_trust.json() + '\n' + m_trust.signature()) : std::string();
+    const std::string seen = !m_seen.empty() ? m_seen : m_trust.file() ? Trust::seenAs(m_trust.json(), m_trust.signature(), {}) : std::string();
     m_client->poll(QStringLiteral("/admin/trust?seen=%1").arg(QString::fromStdString(seen)), [this](int status, const QJsonObject &body) {
         const QJsonObject t = body.value(u"trust").toObject();
         if (status != 200 || t.isEmpty()) return;
         std::string why;
-        const auto taken = KnownFleet::shared().take(t.value(u"file").toString().toStdString(), t.value(u"signature").toString().toStdString(), &why);
+        const std::string file = t.value(u"file").toString().toStdString(), sig = t.value(u"signature").toString().toStdString(), roots = t.value(u"roots").toString().toStdString();
+        const auto taken = KnownFleet::shared().take(file, sig, &why, roots);
+        m_seen = Trust::seenAs(file, sig, roots);
         say(taken == Trust::Taken::Refused ? QStringLiteral("The server's trust file is refused: %1.").arg(QString::fromStdString(why)) : QString());
         refresh();
     });
@@ -161,6 +162,7 @@ void TrustPanel::choose()
         && !confirm(QStringLiteral("Change the fleet?"), QStringLiteral("Accounts of the fleet “%1” count no longer on this computer.").arg(QString::fromStdString(before->name())), QStringLiteral("Change"))) return;
     if (!fleet.setRoot(*root, &why)) return say(QString::fromStdString(why));
     say({});
+    m_seen.clear();
     refresh();
     show();
     ask();

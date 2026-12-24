@@ -81,6 +81,7 @@ public:
     {
         gh.setFile("acme", "policy", "trust.json", fleet.json());
         gh.setFile("acme", "policy", "trust.json.sig", fleet.sig());
+        if (!fleet.roots().empty()) gh.setFile("acme", "policy", "roots.json", fleet.roots());
         if (staticRoot.empty()) return;
         writeFile(staticRoot + "/trust.json", fleet.json());
         writeFile(staticRoot + "/trust.json.sig", fleet.sig());

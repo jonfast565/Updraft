@@ -1,6 +1,7 @@
 #pragma once
 #include "updraft/certs/Certificate.h"
 #include "updraft/certs/Request.h"
+#include "updraft/model/RootChain.h"
 
 namespace updraft::certs {
 
@@ -15,10 +16,15 @@ public:
     // nullopt (and *why) when the key is not that certificate's.
     static std::optional<Issuer> with(Certificate certificate, std::string secretKey, std::string *why);
     std::optional<Certificate> issue(const Request &request, const Wanted &wanted, std::string *why) const;
+    // The same certificate from this root: name, key, purpose and dates stay. For an account that a root before this one vouched for.
+    std::optional<Certificate> reissue(const Certificate &before, std::string *why) const;
+    // From this root to the next, at the end of the chain; "" also when that step is there already.
+    std::string handOver(const Issuer &next, RootChain *chain) const;
     const Certificate &certificate() const { return m_certificate; }
     std::string signTrust(std::string_view json) const;   // the .sig file of a trust file; "" unless this is a root
 
 private:
+    std::optional<Certificate> certify(const std::string &name, const std::string &key, const Wanted &wanted, std::string *why) const;
     Issuer(Certificate c, std::string secret) : m_certificate(std::move(c)), m_secret(std::move(secret)) {}
     Certificate m_certificate;
     std::string m_secret;

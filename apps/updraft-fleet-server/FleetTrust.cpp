@@ -2,6 +2,7 @@
 
 #include "updraft/base/Fs.h"
 #include "updraft/certs/Certificate.h"
+#include "updraft/model/RootChain.h"
 
 using updraft::Trust;
 using updraft::TrustFile;
@@ -20,7 +21,7 @@ bool FleetTrust::start(const Options &o, std::string *err)
     const auto root = pem ? Certificate::parseRoot(*pem, &why) : std::nullopt;
     if (!root) { *err = "--root " + o.rootFile + " is not a root certificate: " + why; return false; }
     m_file = o.trustFile;
-    m_trust = Trust(root->key(), Certificate::checkedBy(*root));
+    m_trust = Certificate::trustIn(*root);
     now();
     return true;
 }
@@ -30,7 +31,9 @@ const Trust &FleetTrust::now()
     if (!hasRoot() || m_file.empty()) return m_trust;
     const auto json = Fs::readFile(m_file, TrustFile::kMaxBytes), sig = Fs::readFile(m_file + ".sig", updraft::Signatures::kMaxBytes);
     m_problem.clear();
-    if (json && sig) m_trust.take(*json, *sig, &m_problem);
+    if (!json || !sig) return m_trust;
+    const auto roots = m_trust.rootSigned(*json, *sig) ? std::nullopt : Fs::readFile(updraft::RootChain::beside(m_file), updraft::RootChain::kMaxBytes);
+    m_trust.take(*json, *sig, &m_problem, roots.value_or(std::string()));
     return m_trust;
 }
 

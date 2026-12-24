@@ -69,6 +69,7 @@ public:
     {
         put(root() + "/trust.json", fleet.json());
         put(root() + "/trust.json.sig", fleet.sig());
+        if (!fleet.roots().empty()) put(root() + "/roots.json", fleet.roots());
     }
     // The next trust file: what `change` makes of it.
     void trust(const std::function<void(TestFleet &)> &change)

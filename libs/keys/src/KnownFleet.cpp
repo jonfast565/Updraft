@@ -17,7 +17,6 @@ std::unique_ptr<KnownFleet> &current()
     static std::unique_ptr<KnownFleet> fleet = std::make_unique<KnownFleet>(std::string());
     return fleet;
 }
-Trust trusting(const Certificate &root) { return Trust(root.key(), Certificate::checkedBy(root)); }
 } // namespace
 
 KnownFleet::KnownFleet(std::string file) : m_file(std::move(file)) { load(); }
@@ -35,7 +34,7 @@ void KnownFleet::load()
     const auto o = bytes ? Json::parse(*bytes) : std::nullopt;
     auto root = o ? Certificate::parseRootText((*o)["root_certificate"].asString(), &why) : std::nullopt;
     if (!root) { m_problem = "The fleet's root certificate can't be read (" + why + "): " + m_file; return; }
-    m_trust = trusting(*root);
+    m_trust = Certificate::trustIn(*root);
     m_trust.restore((*o)["trust"].asString());
     if (!m_trust.problem().empty()) { m_problem = m_trust.problem() + ": " + m_file; m_trust = {}; return; }
     m_root = std::move(root);
@@ -60,14 +59,14 @@ std::string KnownFleet::problem() const
 std::optional<Certificate> KnownFleet::root() const
 {
     const std::lock_guard lock(m_mutex);
-    return m_root;
+    return m_root && !m_trust.movedTo().empty() ? Certificate::parse(m_trust.movedTo(), nullptr) : m_root;
 }
 
 bool KnownFleet::setRoot(const Certificate &root, std::string *why)
 {
     const std::lock_guard lock(m_mutex);
-    if (m_root && m_root->der() == root.der()) return true;
-    Trust fresh = trusting(root);
+    if (m_root && (m_root->der() == root.der() || m_trust.movedTo() == root.der())) return true;
+    Trust fresh = Certificate::trustIn(root);
     if (!save(root, fresh, why)) return false;
     m_root = root;
     m_trust = std::move(fresh);
@@ -81,12 +80,12 @@ Trust KnownFleet::trust() const
     return m_trust;
 }
 
-Trust::Taken KnownFleet::take(std::string_view json, std::string_view sig, std::string *why)
+Trust::Taken KnownFleet::take(std::string_view json, std::string_view sig, std::string *why, std::string_view roots)
 {
     const std::lock_guard lock(m_mutex);
     if (!m_root) { if (why) *why = m_problem.empty() ? "This computer doesn't know the fleet's root certificate." : m_problem; return Trust::Taken::Refused; }
     Trust next = m_trust;
-    const auto taken = next.take(json, sig, why);
+    const auto taken = next.take(json, sig, why, roots);
     if (taken != Trust::Taken::Changed) return taken;
     if (!save(*m_root, next, why)) return Trust::Taken::Refused;
     m_trust = std::move(next);

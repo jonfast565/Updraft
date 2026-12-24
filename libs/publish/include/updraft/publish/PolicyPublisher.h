@@ -25,6 +25,13 @@ struct UPDRAFT_PUBLISH_EXPORT Destination {
     static std::optional<Destination> fromJson(const base::Json &o);
 };
 
+// Who may sign, as it is published: trust.json, its signature, and roots.json ("" while the fleet has its first root).
+struct UPDRAFT_PUBLISH_EXPORT TrustFiles {
+    std::string json, signature, roots;
+    std::string seenAs() const { return json.empty() ? std::string() : Trust::seenAs(json, signature, roots); }
+    friend bool operator==(const TrustFiles &, const TrustFiles &) = default;
+};
+
 // Puts a signed policy where the machines look, and makes sure that it is there. It holds no signing key: what it is given
 // is signed already. Blocks, so not for a window's thread.
 class UPDRAFT_PUBLISH_EXPORT PolicyPublisher {
@@ -44,16 +51,19 @@ public:
     // Makes `file`, a copy that only follows what is published, say what is published. An older or missing one is replaced.
     std::string bringUpToDate(const std::string &file, bool *changed) const;
 
-    // The trust file beside the policy and its signature; empty strings when there is none. Nothing of it is checked here.
-    base::Result<PolicyFile> trustFile() const;
-    // Replaces it, if the one there is older. `trust` has taken it, so it is signed by the root. "" once it is there, read back.
-    std::string publishTrust(const Trust &trust, const std::string &message) const;
+    // The trust file beside the policy; empty strings when there is none. Nothing of it is checked here.
+    base::Result<TrustFiles> trustFiles() const;
+    // Replaces it, if what is there is what `next` was made from: a newer number alone could take a revocation back. `next` is signed by the
+    // root, which the caller has checked. The chain of roots goes first. "" once all is there, read back; also when it was there already.
+    std::string publishTrust(const TrustFiles &next, const TrustFiles &madeFrom, const std::string &message = {}) const;
 
     static std::int64_t serial(const PolicyFile &p);    // 0 when there is none
 
 private:
     static std::string compare(const PolicyFile &there, const PolicyFile &ours);
     base::Result<PolicyFile> read(const std::string &path) const;
+    base::Result<std::string> readOne(const std::string &path) const;   // "" when it is not there
+    std::string writeOne(const std::string &path, const std::string &bytes, const std::string &message) const;
     std::string write(const std::string &path, const PolicyFile &p, const std::string &message) const;
     std::string readBack(const std::string &path, const PolicyFile &p) const;
 

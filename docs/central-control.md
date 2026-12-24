@@ -85,6 +85,45 @@ If today is before `issued`, or before a certificate's `from`, the clock is wron
 
 A fleet server's certificate can issue machine certificates and nothing else: an account's certificate that is not issued directly by the root is refused, or a server could make itself a person.
 
+## The server's signer
+
+`signer: {"account": "server-berlin", "keys": "<folder>"}` in the fleet server's settings (or `--sign-as`, `--sign-keys`). It needs `updates` and `root`. The server makes its private key itself, in a file
+only its own account can read. It signs nothing until the trust file lists its certificate.
+
+- The server never signs a document somebody hands it. It is asked for **changes** (`POST /admin/policy {"base": "<sha256 of the policy they were made for>", "changes": [...]}`), makes them itself
+  with the same code `updraftctl policy` uses, numbers, signs and publishes the result in one step. A `base` that is no longer published is refused: look again.
+- Only a signed-in admin **with a second factor** can cause a signature: a password account with a code, or a company sign-in whose token proves one. The shared admin token never can.
+- Every signature is in the server's record with who asked and what changed. A limit per person and one for the whole server.
+- After its key was renewed the server signs the policy again by itself, without changing it, as soon as the trust file lists the new certificate: but only a policy that still counted when it did.
+- People only: the server's account has no rights. Then `/admin/policy` answers so, and consoles sign as in phase 1.
+
+## Renewing certificates
+
+Every renewal makes a new private key. Certificates last 90 days, and a request is prepared from 30 days before the end.
+
+A renewal travels as `{"format": 1, "request": "<PKCS #10, PEM>", "signatures": [...]}`: the request, **signed with the key the account has now** (kind `request`). That is what lets a list of them be granted with
+one click: the relay in between can't put a key of its own into somebody's name. A request without that proof (a new account, a lost key) is granted one at a time, after comparing the key's fingerprint.
+
+- Consoles and servers prepare their own renewal and leave it with the fleet server (`GET|POST /admin/requests`), or it is carried as a file.
+- **Renew all** reads them, checks each proof against the trust file, takes the root once, and makes one new trust file. Rights and scope stay as they are.
+- The old certificate ends by itself. It counts until then, so nobody has to wait for machines that are off; the next renewal clears it away.
+- Whoever has a new key signs with it from the moment the trust file they know lists it.
+- **Releases** outlive their signer: at each renewal, manifests in the update folder that count now are listed under `kept`. Their signatures are checked where the root is, not where the folder is.
+- **Replace now**, for a stolen key: the account gets the new certificate and loses the others at once, and nothing that only they signed is kept.
+- The new trust file is handed to the server (`POST /admin/trust`), which takes it only if the root signed it and it is newer, or is put beside the policy by hand.
+
 ## Changing the root
 
-`roots.json`, beside the trust file, is a chain: each step names the old and the new root and is signed by both. It has to be checked before the trust file, so it cannot be inside it. It comes with rotation (phase 2); until then a machine knows the root it was set up with and no other.
+`roots.json`, beside the trust file, is a chain of steps:
+
+```json
+{"format": 1, "steps": [{"step": "<base64 of {\"format\": 1, \"from\": \"<sha256 of the old root's key>\", \"certificate\": \"<base64 DER of the new root>\"}>", "signatures": [{"...": "..."}, {"...": "..."}]}]}
+```
+
+- Each step is signed by the old root **and** the new one (kind `root`).
+- A machine whose trust file is not signed by the root it knows looks for steps that lead from its root onwards, at most 32, never back to one it had. It moves to the new root **only together with** a newer trust
+  file signed by that root: the chain alone changes nothing.
+- The new root issues new certificates for the keys the accounts have. So nobody has to make a new key because the root changed.
+- A machine's id stays: it was made from the root it was set up with, which stays in its settings.
+- Every change is kept in the chain, so a machine that was off for several can follow. A machine set up with the new root needs none of them.
+- For a **stolen** root this is no help: whoever has it can sign a step too. Machines then have to be set up again.

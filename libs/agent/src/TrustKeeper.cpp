@@ -15,7 +15,7 @@ constexpr const char *kFile = "trust.file", *kSeen = "trust.seen", *kEtag = "tru
 Trust rooted(const AgentConfig &c)
 {
     const auto root = certs::Certificate::parse(c.rootCertificate, nullptr);
-    return root ? Trust(root->key(), certs::Certificate::checkedBy(*root)) : Trust();
+    return root ? certs::Certificate::trustIn(*root) : Trust();
 }
 }
 
@@ -31,7 +31,7 @@ void TrustKeeper::load()
     m_log("error", m_trust.problem() + ": nothing new is accepted until this machine is installed again");
 }
 
-std::string TrustKeeper::machineHash() const { return ReportFacts::machineHash(Crypto::toBase64(m_trust.root()), m_config.machineId); }
+std::string TrustKeeper::machineHash() const { return ReportFacts::machineHash(Crypto::toBase64(m_trust.home()), m_config.machineId); }
 
 std::string TrustKeeper::etag() const { return m_db.setting(kEtag); }
 void TrustKeeper::setEtag(const std::string &etag) { m_db.setSetting(kEtag, etag); }
@@ -53,16 +53,18 @@ Json TrustKeeper::trustFor(const fleet::SignedBy &by) const
     return Json::parse(some.dump()).value_or(Json());
 }
 
-bool TrustKeeper::take(const std::string &json, const std::string &sigFile)
+bool TrustKeeper::take(const std::string &json, const std::string &sigFile, const std::string &roots)
 {
-    const std::string hash = Crypto::sha256Hex(json + '\n' + sigFile);
+    const std::string hash = Trust::seenAs(json, sigFile, roots);
     if (hash == seen()) return true;
     Trust next = m_trust;
     std::string why;
-    const auto result = next.take(json, sigFile, &why);
+    const auto result = next.take(json, sigFile, &why, roots);
     if (result == Trust::Taken::Changed) {
         if (!m_db.setSetting(kFile, next.toJson())) { m_log("error", "the new trust file could not be saved, so it is not used: " + m_db.lastError()); return false; }
+        const bool moved = next.root() != m_trust.root();
         m_trust = std::move(next);
+        if (moved) m_log("info", "the fleet has a new root: " + KeyFingerprint::of(m_trust.root()));
         m_log("info", "trust file " + std::to_string(m_trust.serial()) + " accepted: " + std::to_string(m_trust.file()->accounts.size()) + " accounts");
     }
     if (result == Trust::Taken::Refused) m_log("error", "a trust file is ignored: " + why);

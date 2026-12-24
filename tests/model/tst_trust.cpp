@@ -177,6 +177,45 @@ public:
         const std::vector<Signature> both{*Signature::make(DocumentKind::Command, "c", old), *Signature::make(DocumentKind::Command, "c", next)};
         CHECK_EQ(t.signersOf(DocumentKind::Command, "c", both, base::Time::now()).signers.size(), 1u);
     }
+
+    void followsItsRoots()
+    {
+        TestFleet f;
+        f.person("alex", {"release"});
+        const Trust first = f.trust();
+        std::string why, older, olderSig;
+        for (int i = 0; i < 2; ++i) { f.changeRoot(); ++f.file.serial; if (!i) { older = f.json(); olderSig = f.sig(); } }
+        const auto taken = [&](Trust t, const std::string &roots) { return t.take(f.json(), f.sig(), &why, roots); };
+        Trust t = first;
+        REQUIRE(t.take(f.json(), f.sig(), &why, f.roots()) == Trust::Taken::Changed);
+        CHECK((t.root() == f.root.back().key() && t.home() == f.root.front().key() && t.serial() == 3));
+        // it is still so after a restart, and what is older is not believed again
+        Trust again = certs::Certificate::trustIn(f.root.front());
+        again.restore(t.toJson());
+        CHECK((again.problem().empty() && again.root() == t.root() && again.serial() == 3));
+        CHECK(again.take(older, olderSig, &why, f.roots()) == Trust::Taken::Refused);
+        CHECK(again.root() == t.root());
+        // no step without both signatures, no fork, and no way back
+        const auto edited = [&](auto change) { auto o = *base::Json::parse(f.roots()); auto steps = o["steps"].array(); change(steps); return base::Json().set("format", 1).set("steps", base::Json(steps)).dump(); };
+        CHECK(taken(first, {}) == Trust::Taken::Refused);
+        CHECK(taken(first, edited([](auto &s) { s.erase(s.begin()); })) == Trust::Taken::Refused);
+        CHECK(taken(first, edited([](auto &s) { auto one = s[0]["signatures"].array(); one.erase(one.begin()); s[0].set("signatures", base::Json(one)); })) == Trust::Taken::Refused);
+        CHECK(taken(first, edited([](auto &s) { auto one = s[0]["signatures"].array(); one.pop_back(); s[0].set("signatures", base::Json(one)); })) == Trust::Taken::Refused);
+        CHECK(taken(first, edited([](auto &s) { s.push_back(s[0]); })) == Trust::Taken::Refused);
+        // the chain alone moves nobody: a trust file of the root it knows is taken as ever
+        TestFleet other;
+        CHECK(taken(other.trust(), f.roots()) == Trust::Taken::Refused);
+        // one that was set up with a root in the middle follows from there
+        Trust middle = certs::Certificate::trustIn(f.root[1]);
+        CHECK(middle.take(f.json(), f.sig(), &why, f.roots()) == Trust::Taken::Changed);
+        // a small client reads the key alone
+        Trust small(f.root.front().key());
+        CHECK(small.take(f.json(), f.sig(), &why, f.roots()) == Trust::Taken::Changed);
+        Trust kept(f.root.front().key());
+        kept.restore(small.toJson());
+        CHECK(kept.root() == f.root.back().key());
+    }
+
 };
 
 UPDRAFT_CASE(TstTrust, rightsDecide)
@@ -188,3 +227,4 @@ UPDRAFT_CASE(TstTrust, whatIsRefusedAsAWhole)
 UPDRAFT_CASE(TstTrust, whatIsOnlyWarnedAbout)
 UPDRAFT_CASE(TstTrust, certificatesMustMatch)
 UPDRAFT_CASE(TstTrust, twoCertificatesAreOneSigner)
+UPDRAFT_CASE(TstTrust, followsItsRoots)

@@ -19,6 +19,7 @@ public:
     using Check = std::function<std::string(const Signed &)>;   // "" or why it does not count
 
     static base::Result<Signed> trust(Host &host, const Config &config);
+    static std::string roots(Host &host, const Config &config);   // roots.json, "" when there is none
     static base::Result<Signed> policy(Host &host, const Config &config);
     // The manifest, only when `check` accepts its raw bytes and it is for this product and version: the folder's name proves nothing.
     static base::Result<Manifest> manifest(Host &host, const Config &config, const Product &product, const base::Version &version, const Check &check);

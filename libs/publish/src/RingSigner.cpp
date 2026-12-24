@@ -12,6 +12,7 @@
 
 namespace updraft::publish {
 
+using base::Json;
 using rollout::Inventory;
 using rollout::Judge;
 using rollout::Members;
@@ -159,12 +160,13 @@ RingProposal RingSigner::propose(const Plan &p, const Observation &o, const Inve
 }
 
 // The document must already carry a good signature, and the next one has to be: a file that somebody else changed is never signed over.
-std::string RingSigner::mayEdit(const PolicyFile &f, std::string_view secretKey, const Trust &trust)
+std::string RingSigner::mayEdit(const PolicyFile &f, std::string_view secretKey, const Trust &trust, bool byServer)
 {
     const std::string mine = fleet::CommandSigner::publicKeyOf(secretKey);
-    if (mine.empty()) return "That isn't a signing key.";
     const base::TimePoint now = base::Time::now();
-    if (const std::string bad = trust.signingProblem(Right::kPolicy, mine, now); !bad.empty()) return "Machines would refuse a policy signed with this key: " + bad + ".";
+    if (mine.empty() && !byServer) return "That isn't a signing key.";
+    const std::string no = byServer ? std::string() : trust.signingProblem(Right::kPolicy, mine, now);
+    if (!no.empty()) return "Machines would refuse a policy signed with this key: " + no + ".";
     // Whoever signed it last may have gone since; then the publisher signs it once again on purpose (updraftctl policy resign).
     const std::string bad = trust.vouched(DocumentKind::Policy, Right::kPolicy, f.json, f.signature, now);
     return bad.empty() ? bad : "The policy file isn't signed by anybody who may (" + bad + "), so it was left alone.";
@@ -174,25 +176,44 @@ bool RingSigner::signPolicy(int ring, const PolicyFile &policy, const Inventory 
 {
     const Plan &p = out->plan;
     const rollout::VersionChange &v = *p.version;
-    if (out->error = mayEdit(policy, r.secretKey, r.trust); !out->error.empty()) return false;
+    if (out->error = mayEdit(policy, r.secretKey, r.trust, r.byServer); !out->error.empty()) return false;
     if (out->error = policyProblem(p, ring, policy.json, inv); !out->error.empty()) return false;
     const auto before = Policy::fromJson(policy.json);
     const PolicyView now(*before, v);
-    auto editor = PolicyEditor::parse(policy.json);
     const int percent = p.percentThrough(ring);
-    std::string bad = now.targets() ? editor->setRollout(v.product, v.channel, percent) : editor->promote(v.product, v.channel, v.version, percent);
+    const Json channel = Json().set("product", v.product).set("channel", v.channel).set("rollout", percent);
+    PolicyChanges changes;
+    changes.add(now.targets() ? Json(channel).set("do", "rollout") : Json(channel).set("do", "promote").set("version", v.version));
     // Host groups are pinned until the last ring, which reaches everyone; a pin left behind would hold back the next version.
     const bool last = p.rings[std::size_t(ring)].target.everyone();
     for (const std::string &g : p.groupsThrough(ring)) {
-        const std::string key = "host-group:" + g;
-        if (bad.empty() && !last) bad = editor->pin(v.product, key, v.version);
-        else if (bad.empty() && now.pin(g)) bad = editor->unpin(v.product, key);
+        const Json pin = Json().set("product", v.product).set("who", "host-group:" + g);
+        if (!last) changes.add(Json(pin).set("do", "pin").set("version", v.version));
+        else if (now.pin(g)) changes.add(Json(pin).set("do", "unpin"));
     }
-    const auto done = bad.empty() ? editor->finish(r.secretKey, &bad) : std::nullopt;
-    if (!done) { out->error = bad; return false; }
-    out->policy = PolicyFile{done->json, done->signature};
-    out->plan.signedRings.back().policySerial = done->serial;
+    out->changes = changes;
+    const auto done = apply(policy, changes, r.byServer ? std::string_view() : r.secretKey, &out->error, nullptr);
+    if (!out->error.empty()) return false;
+    out->policy = done;
     return true;
+}
+
+// Without a key the changes are only tried out: the server makes them itself.
+std::optional<PolicyFile> RingSigner::apply(const PolicyFile &policy, const PolicyChanges &changes, std::string_view secretKey, std::string *why, std::vector<std::string> *warnings)
+{
+    auto editor = PolicyEditor::parse(policy.json);
+    if (!editor) { *why = editor.error().message; return std::nullopt; }
+    if (*why = changes.apply(&*editor, warnings); !why->empty() || secretKey.empty()) return std::nullopt;
+    const auto done = editor->finish(secretKey, why);
+    return done ? std::optional(PolicyFile{done->json, done->signature}) : std::nullopt;
+}
+
+void RingSigner::completed(RingResult *r, const PolicyFile &policy)
+{
+    r->policy = policy;
+    rollout::SignedRing &ring = r->plan.signedRings.back();
+    ring.policySerial = Json::parse(policy.json).value_or(Json())["serial"].asInt();
+    r->plan.note(ring.at, "Signed " + r->plan.ringName(int(r->plan.signedRings.size()) - 1) + ", policy serial " + std::to_string(ring.policySerial) + ".");
 }
 
 bool RingSigner::signCommands(const std::vector<std::string> &machines, const Request &r, RingResult *out)
@@ -246,8 +267,8 @@ RingResult RingSigner::sign(const Plan &p, const Observation &o, const Inventory
     if (!ok) return out;
     out.plan.halt.reset();
     if (overriding) out.plan.note(o.now, "Override while " + v.phaseName() + ": " + reason + " [" + v.reason + "]");
-    out.plan.note(o.now, "Signed " + p.ringName(v.next) + (out.policy ? ", policy serial " + std::to_string(out.plan.signedRings.back().policySerial)
-                                                          : ", " + std::to_string(out.envelopes.size()) + " command(s)") + ".");
+    if (out.policy) completed(&out, PolicyFile(*out.policy));
+    if (p.command) out.plan.note(o.now, "Signed " + p.ringName(v.next) + ", " + std::to_string(out.envelopes.size()) + " command(s).");
     return out;
 }
 
@@ -262,23 +283,26 @@ bool RingSigner::carries(const PolicyFile &policy, const Plan &p)
     return percent == 100 || std::all_of(groups.begin(), groups.end(), [&](const std::string &g) { return view.pin(g) && !view.pinnedElsewhere(g); });
 }
 
+PolicyChanges RingSigner::recallOf(const PolicyFile &current, const Plan &p)
+{
+    PolicyChanges out;
+    const auto policy = p.version ? Policy::fromJson(current.json) : std::nullopt;
+    if (!policy) return out;
+    const rollout::VersionChange &v = *p.version;
+    const PolicyView now(*policy, v);
+    for (const std::string &g : p.groupsThrough(int(p.rings.size()) - 1))
+        if (now.pin(g) && !now.pinnedElsewhere(g)) out.add(Json().set("do", "unpin").set("product", v.product).set("who", "host-group:" + g));
+    return out.add(Json().set("do", "recall").set("product", v.product).set("version", v.version));
+}
+
 std::optional<PolicyFile> RingSigner::recall(const PolicyFile &current, const Plan &p, std::string_view secretKey, const Trust &trust, std::string *why,
                                              std::vector<std::string> *warnings)
 {
     if (!p.version) { *why = "a command can't be recalled"; return std::nullopt; }
-    if (*why = mayEdit(current, secretKey, trust); !why->empty()) return std::nullopt;
-    auto editor = PolicyEditor::parse(current.json);
-    const auto policy = Policy::fromJson(current.json, why);
-    if (!editor || !policy) return std::nullopt;
-    const rollout::VersionChange &v = *p.version;
-    const PolicyView now(*policy, v);
-    for (const std::string &g : p.groupsThrough(int(p.rings.size()) - 1))
-        if (now.pin(g) && !now.pinnedElsewhere(g) && why->empty()) *why = editor->unpin(v.product, "host-group:" + g);
-    if (why->empty()) *why = editor->recall(v.product, v.version);
-    if (!why->empty()) return std::nullopt;
-    if (warnings) *warnings = editor->warnings();
-    const auto done = editor->finish(secretKey, why);
-    return done ? std::optional<PolicyFile>(PolicyFile{done->json, done->signature}) : std::nullopt;
+    if (*why = mayEdit(current, secretKey, trust, false); !why->empty()) return std::nullopt;
+    const PolicyChanges changes = recallOf(current, p);
+    if (changes.empty()) { *why = "the policy file is not valid"; return std::nullopt; }
+    return apply(current, changes, secretKey, why, warnings);
 }
 
 } // namespace updraft::publish

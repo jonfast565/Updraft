@@ -54,7 +54,7 @@ public:
     certs::Certificate certificate(const Account &a, const KeyPair &pair, certs::Issuer::Validity v) const
     {
         std::string why;
-        const auto issuer = certs::Issuer::with(root.front(), rootPair.secretKey, &why);
+        const auto issuer = certs::Issuer::with(root.back(), rootPair.secretKey, &why);
         const auto request = certs::Request::parse(certs::Request::make(a.id, pair.secretKey), &why);
         REQUIRE_MESSAGE((issuer && request), why);
         const bool service = a.kind == Account::Kind::Service;
@@ -68,6 +68,27 @@ public:
         FAIL("no account " << id);
         return file.accounts.front();
     }
+
+    // The next root: the old one hands over, and the accounts get their certificates from the new one. Raise the serial to publish it.
+    void changeRoot()
+    {
+        std::string why;
+        const auto next = base::Crypto::generateKeyPair();
+        const auto c = certs::Issuer::makeRoot("Test fleet " + std::to_string(root.size() + 1), next.secretKey, {start, start + 3650 * kDay}, &why);
+        REQUIRE_MESSAGE(c, why);
+        const auto from = certs::Issuer::with(root.back(), rootPair.secretKey, &why), to = certs::Issuer::with(*c, next.secretKey, &why);
+        why = from->handOver(*to, &chain);
+        REQUIRE_MESSAGE(why.empty(), why);
+        for (Account &a : file.accounts)
+            for (AccountCertificate &listed : a.certificates) {
+                const auto again = to->reissue(*certs::Certificate::parse(listed.x509, &why), &why);
+                REQUIRE_MESSAGE(again, why);
+                listed = again->forTrustFile();
+            }
+        root.push_back(*c);
+        rootPair = next;
+    }
+    std::string roots() const { return chain.steps().empty() ? std::string() : chain.dump(); }
 
     std::string json() const { return file.dump(); }
     std::string sig() const { return Signatures::file(DocumentKind::Trust, json(), rootPair.secretKey); }
@@ -83,16 +104,17 @@ public:
     // What a machine of this fleet trusts once it has the file.
     Trust trust() const
     {
-        Trust t(root.front().key(), certs::Certificate::checkedBy(root.front()));
+        Trust t = certs::Certificate::trustIn(root.front());
         std::string why;
-        const auto taken = t.take(json(), sig(), &why);
+        const auto taken = t.take(json(), sig(), &why, roots());
         REQUIRE_MESSAGE(taken == Trust::Taken::Changed, why);
         return t;
     }
 
     base::TimePoint start;             // a little before now: everything is valid from here on
     KeyPair rootPair;
-    std::vector<certs::Certificate> root;   // one
+    std::vector<certs::Certificate> root;   // the one machines are set up with, then those that followed
+    RootChain chain;
     TrustFile file;
 
 private:

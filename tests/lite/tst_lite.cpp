@@ -109,6 +109,31 @@ public:
         REQUIRE(contains(refusedAs(n, other, other.settings()), "does not trust"));
     }
 
+    // A new root, twice, while this computer was off: it follows, remembers it, and its id stays.
+    void followsTheRootsOfItsFleet()
+    {
+        UpdateFolder u;
+        FakeMachine m;
+        u.policy(1);
+        u.release("1.0.0");
+        REQUIRE(Session(m, u).check());
+        for (int i = 0; i < 2; ++i) u.trust([](test::TestFleet &f) { f.changeRoot(); });
+        u.policy(2);
+        { Session s(m, u); REQUIRE_MESSAGE(s.check(), s.why); }
+        base::Fs::remove(u.root() + "/roots.json");   // not needed again
+        Session s(m, u);
+        REQUIRE_MESSAGE(s.install(), s.why);
+        // without the chain nobody moves
+        UpdateFolder other;
+        FakeMachine n;
+        other.policy(1);
+        REQUIRE(Session(n, other).check());
+        other.trust([](test::TestFleet &f) { f.changeRoot(); f.chain = {}; });
+        other.policy(2);
+        Session t(n, other);
+        REQUIRE(t.check());   // the accounts have the keys they had, and the file it knows still lists them
+    }
+
     // Rights, dates and the machines an account is for hold here as they do for the agent.
     void anAccountIsHeldToItsRights()
     {
@@ -833,6 +858,7 @@ public:
 
 UPDRAFT_CASE(TstLite, followsTheTrustFile)
 UPDRAFT_CASE(TstLite, nothingCountsWithoutATrustFile)
+UPDRAFT_CASE(TstLite, followsTheRootsOfItsFleet)
 UPDRAFT_CASE(TstLite, anAccountIsHeldToItsRights)
 UPDRAFT_CASE(TstLite, installsOnceAndRemembers)
 UPDRAFT_CASE(TstLite, anyOtherExitCodeIsAFailure)

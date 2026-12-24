@@ -19,6 +19,7 @@
 #include "updraft/package/PackageSignature.h"
 #include "updraft/publish/GitHubPublisher.h"
 #include "updraft/publish/ManifestBuilder.h"
+#include "updraft/publish/PolicyChanges.h"
 #include "updraft/publish/PolicyEditor.h"
 #include "updraft/publish/PolicyPublisher.h"
 #include "updraft/publish/ReleaseFolder.h"
@@ -283,13 +284,17 @@ public:
         warnFromFleet();
         const auto handler = handlers().find(m_action);
         if (handler == handlers().end()) return usage("unknown policy action '" + m_action + "'");
-        if (const std::string msg = handler->second(*this, *editor); !msg.empty()) return fail(msg);
-        for (const std::string &w : editor->warnings()) std::cerr << "warning: " << w << "\n";
+        PolicyChanges changes;
+        std::vector<std::string> warnings;
+        if (why = handler->second(*this, &changes); why.empty()) why = changes.apply(&*editor, &warnings);
+        if (!why.empty()) return fail(why);
+        for (const std::string &w : warnings) std::cerr << "warning: " << w << "\n";
         return save(*editor);
     }
 
 private:
-    using Handler = std::function<std::string(PolicyEdit &, publish::PolicyEditor &)>;
+    using PolicyChanges = publish::PolicyChanges;
+    using Handler = std::function<std::string(const PolicyEdit &, PolicyChanges *)>;
 
     base::Result<std::string> current() const
     {
@@ -347,24 +352,23 @@ private:
     }
     int number(const char *option) const { return std::atoi(m_p.value(option).c_str()); }
 
-    std::string promote(publish::PolicyEditor &e)
+    static std::string add(PolicyChanges *c, const std::string &missing, base::Json change) { if (missing.empty()) c->add(std::move(change)); return missing; }
+    base::Json change(const char *name) const { return base::Json().set("do", name).set("product", m_args.empty() ? std::string() : m_args[0]); }
+    std::string arg(std::size_t n) const { return n < m_args.size() ? m_args[n] : std::string(); }
+
+    std::string promote(PolicyChanges *c) const
     {
-        if (std::string m = need(2); !m.empty()) return m;
-        std::string msg = e.promote(m_args[0], m_channel, m_args[1], m_p.isSet("rollout") ? number("rollout") : 100);
-        if (!msg.empty() || !(m_p.isSet("install-at") || m_p.isSet("predownload") || m_p.isSet("force-after"))) return msg;
-        publish::PolicyEditor::ChannelOptions o;
-        if (m_p.isSet("install-at")) o.installAt = m_p.value("install-at");
-        if (m_p.isSet("predownload")) o.predownload = m_p.value("predownload") != "off";
-        if (m_p.isSet("force-after")) o.forceAfterHours = number("force-after");
-        const std::vector<std::string> promoteWarnings = e.warnings();
-        msg = e.setChannelOptions(m_args[0], m_channel, o);
-        if (msg.empty()) for (const std::string &w : promoteWarnings) std::cerr << "warning: " << w << "\n";
-        return msg;
+        base::Json p = change("promote").set("channel", m_channel).set("version", arg(1)), o = change("options").set("channel", m_channel);
+        if (m_p.isSet("rollout")) p.set("rollout", number("rollout"));
+        if (m_p.isSet("install-at")) o.set("install_at", m_p.value("install-at"));
+        if (m_p.isSet("predownload")) o.set("predownload", m_p.value("predownload") != "off");
+        if (m_p.isSet("force-after")) o.set("force_after_hours", number("force-after"));
+        const std::string missing = add(c, need(2), p);
+        return missing.empty() && o.size() > 3 ? add(c, {}, o) : missing;
     }
 
-    std::string schedule(publish::PolicyEditor &e)
+    std::string schedule(PolicyChanges *c) const
     {
-        if (std::string m = needOption(1, "group"); !m.empty()) return m;
         base::Json s = base::Json::Object();
         if (m_p.isSet("install-at")) s.set("install_at", m_p.value("install-at"));
         if (m_p.isSet("at")) s.set("at", m_p.value("at"));
@@ -375,47 +379,36 @@ private:
             s.set("days", std::move(d));
         }
         if (m_p.isSet("duration")) s.set("duration_minutes", number("duration"));
-        return e.setSchedule(m_args[0], m_p.value("group"), s);
+        return add(c, needOption(1, "group"), change("schedule").set("group", m_p.value("group")).set("schedule", s));
+    }
+
+    std::string expire(PolicyChanges *c) const
+    {
+        std::int64_t days = 0;
+        const bool good = arg(0) == "never" || (base::Text::toInt64(arg(0), &days) && days >= 1 && days <= publish::PolicyEditor::kMaxValidDays);
+        if (std::string m = need(1); !m.empty()) return m;
+        if (!good) return "expire takes a number of days, 1 to " + std::to_string(publish::PolicyEditor::kMaxValidDays) + ", or never";
+        return add(c, {}, base::Json().set("do", "expire").set("days", days));
     }
 
     static const std::map<std::string, Handler> &handlers()
     {
-        using E = publish::PolicyEditor;
+        using C = PolicyChanges;
         static const std::map<std::string, Handler> kHandlers{
-            {"promote", [](PolicyEdit &x, E &e) { return x.promote(e); }},
-            {"schedule", [](PolicyEdit &x, E &e) { return x.schedule(e); }},
-            {"next", [](PolicyEdit &x, E &e) {
-                 if (std::string m = x.need(2); !m.empty()) return m;
-                 E::ChannelOptions o;
-                 o.next = x.m_args[1] == "-" ? std::string() : x.m_args[1];
-                 return e.setChannelOptions(x.m_args[0], x.m_channel, o);
-             }},
-            {"clear-schedule", [](PolicyEdit &x, E &e) {
-                 const std::string m = x.needOption(1, "group");
-                 return m.empty() ? e.clearSchedule(x.m_args[0], x.m_p.value("group")) : m;
-             }},
-            {"rollout", [](PolicyEdit &x, E &e) { const std::string m = x.need(2); return m.empty() ? e.setRollout(x.m_args[0], x.m_channel, std::atoi(x.m_args[1].c_str())) : m; }},
-            {"recall", [](PolicyEdit &x, E &e) { const std::string m = x.need(2); return m.empty() ? e.recall(x.m_args[0], x.m_args[1], x.m_p.value("to")) : m; }},
-            {"unrecall", [](PolicyEdit &x, E &e) { const std::string m = x.need(2); return m.empty() ? e.unrecall(x.m_args[0], x.m_args[1]) : m; }},
-            {"pin", [](PolicyEdit &x, E &e) { const std::string m = x.need(3); return m.empty() ? e.pin(x.m_args[0], x.m_args[1], x.m_args[2]) : m; }},
-            {"unpin", [](PolicyEdit &x, E &e) { const std::string m = x.need(2); return m.empty() ? e.unpin(x.m_args[0], x.m_args[1]) : m; }},
-            {"override", [](PolicyEdit &x, E &e) {
-                 const std::string m = x.needOption(2, "platform");
-                 return m.empty() ? e.setPlatformOverride(x.m_args[0], x.m_p.value("platform"), x.m_channel, x.m_args[1]) : m;
-             }},
-            {"expire", [](PolicyEdit &x, E &e) {
-                 if (std::string m = x.need(1); !m.empty()) return m;
-                 std::int64_t days = 0;
-                 if (x.m_args[0] != "never" && (!base::Text::toInt64(x.m_args[0], &days) || days < 1 || days > E::kMaxValidDays))
-                     return "expire takes a number of days, 1 to " + std::to_string(E::kMaxValidDays) + ", or never";
-                 return e.setValidity(int(days));
-             }},
-            {"resign", [](PolicyEdit &x, E &) { return x.m_there ? std::string() : std::string("there is no policy to sign"); }},
-            {"renew", [](PolicyEdit &, E &e) { return e.expires() ? std::string() : std::string("this policy does not expire: set it with `policy expire DAYS`"); }},
-            {"clear-override", [](PolicyEdit &x, E &e) {
-                 const std::string m = x.needOption(1, "platform");
-                 return m.empty() ? e.clearPlatformOverride(x.m_args[0], x.m_p.value("platform"), x.m_channel) : m;
-             }},
+            {"promote", [](const PolicyEdit &x, C *c) { return x.promote(c); }},
+            {"schedule", [](const PolicyEdit &x, C *c) { return x.schedule(c); }},
+            {"expire", [](const PolicyEdit &x, C *c) { return x.expire(c); }},
+            {"next", [](const PolicyEdit &x, C *c) { return add(c, x.need(2), x.change("options").set("channel", x.m_channel).set("next", x.arg(1) == "-" ? std::string() : x.arg(1))); }},
+            {"clear-schedule", [](const PolicyEdit &x, C *c) { return add(c, x.needOption(1, "group"), x.change("clear-schedule").set("group", x.m_p.value("group"))); }},
+            {"rollout", [](const PolicyEdit &x, C *c) { return add(c, x.need(2), x.change("rollout").set("channel", x.m_channel).set("rollout", std::atoi(x.arg(1).c_str()))); }},
+            {"recall", [](const PolicyEdit &x, C *c) { return add(c, x.need(2), x.change("recall").set("version", x.arg(1)).set("to", x.m_p.value("to"))); }},
+            {"unrecall", [](const PolicyEdit &x, C *c) { return add(c, x.need(2), x.change("unrecall").set("version", x.arg(1))); }},
+            {"pin", [](const PolicyEdit &x, C *c) { return add(c, x.need(3), x.change("pin").set("who", x.arg(1)).set("version", x.arg(2))); }},
+            {"unpin", [](const PolicyEdit &x, C *c) { return add(c, x.need(2), x.change("unpin").set("who", x.arg(1))); }},
+            {"override", [](const PolicyEdit &x, C *c) { return add(c, x.needOption(2, "platform"), x.change("override").set("platform", x.m_p.value("platform")).set("channel", x.m_channel).set("version", x.arg(1))); }},
+            {"clear-override", [](const PolicyEdit &x, C *c) { return add(c, x.needOption(1, "platform"), x.change("clear-override").set("platform", x.m_p.value("platform")).set("channel", x.m_channel)); }},
+            {"resign", [](const PolicyEdit &x, C *c) { return add(c, x.m_there ? "" : "there is no policy to sign", base::Json().set("do", "resign")); }},
+            {"renew", [](const PolicyEdit &, C *c) { return add(c, {}, base::Json().set("do", "renew")); }},
         };
         return kHandlers;
     }

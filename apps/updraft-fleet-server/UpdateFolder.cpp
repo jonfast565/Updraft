@@ -3,8 +3,9 @@
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Text.h"
+#include "updraft/model/RootChain.h"
 #include "updraft/model/Signatures.h"
-#include "updraft/model/TrustFile.h"
+#include "updraft/model/Trust.h"
 
 #include <algorithm>
 #include <filesystem>
@@ -88,6 +89,8 @@ updraft::base::Json UpdateFolder::trustAfter(std::string_view seen) const
         return file ? Fs::readFile(*file, most) : std::nullopt;
     };
     const auto json = read(updraft::TrustFile::kName, updraft::TrustFile::kMaxBytes), sig = read(updraft::TrustFile::kName + std::string(".sig"), updraft::Signatures::kMaxBytes);
-    if (!json || !sig || updraft::base::Crypto::sha256Hex(*json + '\n' + *sig) == seen) return {};
-    return updraft::base::Json().set("file", *json).set("signature", *sig);
+    const std::string roots = read(updraft::RootChain::kName, updraft::RootChain::kMaxBytes).value_or(std::string());
+    if (!json || !sig || updraft::Trust::seenAs(*json, *sig, roots) == seen) return {};
+    updraft::base::Json out = updraft::base::Json().set("file", *json).set("signature", *sig);
+    return roots.empty() ? out : out.set("roots", roots);
 }

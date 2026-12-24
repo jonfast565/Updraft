@@ -18,9 +18,12 @@ class UPDRAFT_MODEL_EXPORT Trust {
 public:
     // Whether a certificate is what the trust file says of it: "" or why not. Given by libs/certs; the small clients have none.
     using CertificateCheck = std::function<std::string(const Account &, const AccountCertificate &)>;
+    // The same for another root, from its certificate (DER); an empty one when that is not a root certificate. Without it, only its key is read.
+    using CheckUnder = std::function<CertificateCheck(std::string_view rootCertificate)>;
 
     Trust() = default;                                      // no root: trusts nothing
-    explicit Trust(std::string rootKey, CertificateCheck check = {}) : m_root(std::move(rootKey)), m_check(std::move(check)) {}
+    explicit Trust(std::string rootKey, CertificateCheck check = {}, CheckUnder under = {})
+        : m_home(std::move(rootKey)), m_root(m_home), m_homeCheck(check), m_check(std::move(check)), m_under(std::move(under)) {}
 
     // A file that somebody already checked and is believed about it: the tray app gets its own from the agent.
     static Trust given(TrustFile file) { Trust t; t.m_file = std::move(file); return t; }
@@ -33,7 +36,9 @@ public:
     void restore(std::string_view saved);
     std::string toJson() const;                             // what to keep; "" while there is no trust file
     const std::string &problem() const { return m_problem; }
-    const std::string &root() const { return m_root; }      // 32 raw bytes, or ""
+    const std::string &root() const { return m_root; }      // the root followed now, 32 raw bytes, or ""
+    const std::string &home() const { return m_home; }      // the one this was set up with: what a machine's id is made from
+    const std::string &movedTo() const { return m_moved; }  // the certificate (DER) of the root followed now, "" = still that one
     const std::optional<TrustFile> &file() const { return m_file; }
     std::int64_t serial() const { return m_file ? m_file->serial : 0; }
     const std::string &json() const { return m_json; }      // the file as it was signed, and its signature: to pass on
@@ -41,7 +46,11 @@ public:
 
     enum class Taken { Same, Changed, Refused };
     // Takes over a trust file, from wherever it came: signed by the root, and newer than the one known. An older one changes nothing.
-    Taken take(std::string_view json, std::string_view sigFile, std::string *why);
+    // `roots`: the text of roots.json, needed when the fleet has another root by now. The new root and its file are taken over together.
+    Taken take(std::string_view json, std::string_view sigFile, std::string *why, std::string_view roots = {});
+    bool rootSigned(std::string_view json, std::string_view sigFile) const;   // false: roots.json may explain it
+    // What names these files when asking for newer ones.
+    static std::string seenAs(std::string_view json, std::string_view sigFile, std::string_view roots);
 
     // Who signed something, established here: never from anything typed into the document.
     struct UPDRAFT_MODEL_EXPORT Verdict {
@@ -67,10 +76,13 @@ public:
 
 private:
     std::optional<TrustFile> read(std::string_view json, std::string_view sigFile, std::string *why) const;
+    bool goTo(std::string_view certificate);                // another root; nothing is known under it yet
+    bool follow(std::string_view json, std::string_view sigFile, std::string_view roots, std::string *why);
     Verdict nobody(const std::vector<Signature> &signatures, bool bad, base::TimePoint now) const;
 
-    std::string m_root, m_problem, m_json, m_sig;
-    CertificateCheck m_check;
+    std::string m_home, m_root, m_moved, m_problem, m_json, m_sig;
+    CertificateCheck m_homeCheck, m_check;
+    CheckUnder m_under;
     std::optional<TrustFile> m_file;
 };
 

@@ -144,4 +144,12 @@ Trust::CertificateCheck Certificate::checkedBy(const Certificate &root)
     return [root](const Account &a, const AccountCertificate &c) { return mismatch(root, a, c); };
 }
 
+Trust Certificate::trustIn(const Certificate &root)
+{
+    return Trust(root.key(), checkedBy(root), [](std::string_view der) {
+        const auto next = asRoot(parse(der, nullptr), nullptr);
+        return next ? checkedBy(*next) : Trust::CertificateCheck();
+    });
+}
+
 } // namespace updraft::certs

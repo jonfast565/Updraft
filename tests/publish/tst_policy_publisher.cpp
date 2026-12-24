@@ -8,6 +8,8 @@
 #include "updraft/base/Fs.h"
 #include "updraft/base/Text.h"
 #include "updraft/publish/PolicyEditor.h"
+#include "TestFleet.h"
+#include "updraft/publish/PolicyChanges.h"
 #include "updraft/publish/PolicyPublisher.h"
 
 using namespace updraft;
@@ -136,9 +138,79 @@ public:
         REQUIRE(bad(b.github, [](Destination &d) { d.api = "http://ghe.example/api/v3"; }));   // the token would go in clear
         REQUIRE(!Destination::fromJson(base::Json().set("kind", "ftp")));
     }
+
+    // Two edits of an old copy have the higher number, and would bring back whoever was revoked in between.
+    void aRevocationIsNotTakenBack()
+    {
+        test::TempDir dir;
+        publish::Destination to;
+        to.kind = publish::Destination::Kind::Folder;
+        to.folder = dir.path();
+        const PolicyPublisher p(to, {});
+        test::TestFleet f;
+        f.person("alex", {"release"});
+        f.person("eve", {"release"});
+        const auto files = [&] { return publish::TrustFiles{f.json(), f.sig(), f.roots()}; };
+        const auto first = files();
+        UPDRAFT_COMPARE(p.publishTrust(first, {}), std::string());
+        const auto with = f.file.accounts;
+        f.file.accounts.pop_back();
+        f.file.serial = 2;
+        const auto revoked = files();
+        UPDRAFT_COMPARE(p.publishTrust(revoked, first), std::string());
+        UPDRAFT_COMPARE(p.publishTrust(revoked, first), std::string());   // again: it is there
+        f.file.accounts = with;
+        f.file.serial = 9;
+        REQUIRE(Text::contains(p.publishTrust(files(), first), "Somebody else changed the trust file"));
+        REQUIRE(p.trustFiles()->json == revoked.json);
+        // a new root, stopped after each of its files: the same again goes on from there
+        f.file.accounts.pop_back();
+        f.file.serial = 3;
+        f.changeRoot();
+        const auto next = files();
+        const std::pair<const char *, const std::string *> order[] = {{"roots.json", &next.roots}, {"trust.json", &next.json}, {"trust.json.sig", &next.signature}};
+        for (const auto &[name, bytes] : order) {
+            REQUIRE(base::Fs::writeFileAtomic(dir.path() + "/" + name, *bytes));
+            const auto now = p.trustFiles();
+            Trust machine = certs::Certificate::trustIn(f.root.front());
+            std::string why;
+            machine.take(revoked.json, revoked.signature, &why);
+            machine.take(now->json, now->signature, &why, now->roots);
+            const bool all = *now == next;
+            REQUIRE((machine.serial() == (all ? 3 : 2) && machine.root() == f.root[all ? 1 : 0].key()));    // nobody moves half way
+            UPDRAFT_COMPARE(p.publishTrust(next, revoked), std::string());
+            REQUIRE(*p.trustFiles() == next);
+            // back to where it was stopped
+            for (const auto &[file, old] : {std::pair{"roots.json", &revoked.roots}, std::pair{"trust.json", &revoked.json}, std::pair{"trust.json.sig", &revoked.signature}})
+                REQUIRE((*old == "" ? base::Fs::remove(dir.path() + "/" + file) : base::Fs::writeFileAtomic(dir.path() + "/" + file, *old)));
+            for (const auto &[file, done] : order) { REQUIRE(base::Fs::writeFileAtomic(dir.path() + "/" + file, *done)); if (std::string(file) == name) break; }
+        }
+    }
+
+    void changesAreMadeAsAWholeOrNotAtAll()
+    {
+        using publish::PolicyChanges;
+        std::string why;
+        const auto read = [&](const char *json) { return PolicyChanges::parse(*base::Json::parse(json), &why); };
+        const auto two = read(R"([{"do":"promote","product":"app","channel":"stable","version":"2.0.0","rollout":5},{"do":"pin","product":"app","who":"host-group:it","version":"2.0.0"}])");
+        REQUIRE_MESSAGE(two, why);
+        UPDRAFT_COMPARE(two->describe(), std::string("promote app 2.0.0 (channel stable, rollout 5); pin app host-group:it 2.0.0"));
+        auto e = publish::PolicyEditor::empty();
+        UPDRAFT_COMPARE(two->apply(&e), std::string());
+        const std::string secret = base::Crypto::generateKeyPair().secretKey, before = e.finish(secret, &why)->json;
+        const auto half = read(R"([{"do":"rollout","product":"app","channel":"stable","rollout":50},{"do":"rollout","product":"nothing","channel":"stable","rollout":50}])");
+        REQUIRE(!half->apply(&e).empty());
+        UPDRAFT_COMPARE((*base::Json::parse(e.finish(secret, &why)->json))["products"].dump(), (*base::Json::parse(before))["products"].dump());
+        for (const char *bad : {"[]", "{}", "[1]", R"([{"do":"sign","text":"x"}])", R"([{"do":"unpin","product":"app"}])", R"([{"do":"unpin","product":"app","who":5}])",
+                                R"([{"do":"unpin","product":"app","who":"host-group:it","serial":9}])", R"([{"do":"expire","days":1.5}])"})
+            REQUIRE_MESSAGE((!read(bad) && !why.empty()), bad);
+    }
+
 };
 
 UPDRAFT_CASE(TstPolicyPublisher, itIsThereAndNobodysChangeIsTakenBack)
+UPDRAFT_CASE(TstPolicyPublisher, aRevocationIsNotTakenBack)
+UPDRAFT_CASE(TstPolicyPublisher, changesAreMadeAsAWholeOrNotAtAll)
 UPDRAFT_CASE(TstPolicyPublisher, aCopyFollowsWhatIsPublished)
 UPDRAFT_CASE(TstPolicyPublisher, whyItIsNotThere)
 UPDRAFT_CASE(TstPolicyPublisher, aDestinationReadsBackOrIsRefused)

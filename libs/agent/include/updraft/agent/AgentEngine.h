@@ -353,6 +353,7 @@ private:
     bool postureReady(base::TimePoint now);   // false while it is being collected; the report waits for it
     // Looks for a newer trust file at the update source, then goes on, whatever came of it.
     void fetchTrust(std::function<void()> then);
+    void takeTrust(const FetchedFile &file, const std::string &sig, std::function<void()> then);
     std::optional<Policy> storedPolicy() const;
     void fetchPolicy();
     void maybeQueueTrust();

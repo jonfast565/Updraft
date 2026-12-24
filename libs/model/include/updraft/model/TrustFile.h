@@ -31,6 +31,8 @@ struct UPDRAFT_MODEL_EXPORT AccountCertificate {
     std::string x509;                // DER
     std::string fingerprint() const;
     bool valid(base::TimePoint now) const { return from <= now && now < until; }
+    // A request for the next one is prepared this long before the end; from the second on, a person is told more plainly.
+    static constexpr std::chrono::hours kLasts{90 * 24}, kRenewBefore{30 * 24}, kUrgent{7 * 24};
 };
 
 // One signer of a fleet: a person, or a service such as a fleet server. Rights and scope belong to it, not to its certificates.
@@ -48,6 +50,7 @@ struct UPDRAFT_MODEL_EXPORT Account {
     bool allows(std::string_view right) const;
     bool covers(std::string_view machineId) const;
     std::string name() const { return label.empty() ? id : label; }
+    base::TimePoint until() const;                  // the end of its last certificate
     static bool validId(std::string_view id);
     static std::string kindName(Kind k) { return k == Kind::Service ? "service" : "person"; }
 };

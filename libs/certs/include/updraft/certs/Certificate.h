@@ -38,6 +38,8 @@ public:
     AccountCertificate forTrustFile() const { return {m_key, m_from, m_until, m_der}; }
     // For model::Trust: each certificate in a trust file was issued by this root itself, for that account, kind, key and time.
     static Trust::CertificateCheck checkedBy(const Certificate &root);
+    // Trust in this root and in those that follow it; nothing is known under it yet.
+    static Trust trustIn(const Certificate &root);
 
 private:
     Certificate() = default;

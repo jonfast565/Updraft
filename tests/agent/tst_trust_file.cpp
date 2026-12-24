@@ -350,7 +350,7 @@ public:
         TrustKeeper k(db, m.cfg, [](const std::string &, const std::string &) {});
         k.load();
         REQUIRE(k.trustFor({}).isNull());
-        REQUIRE(k.take(m.f.fleet.json(), m.f.fleet.sig()));
+        REQUIRE(k.take(m.f.fleet.json(), m.f.fleet.sig(), {}));
         const Json given = k.trustFor({{fleet::Signer::of(k.trust(), m.f.publisher.fingerprint())}});
         std::string why;
         const auto accounts = TrustFile::parse(given.dump(), &why);
@@ -370,7 +370,7 @@ public:
         const auto quiet = [](const std::string &, const std::string &) {};
         TrustKeeper first(db, m.cfg, quiet);
         first.load();
-        REQUIRE(first.take(m.f.fleet.json(), m.f.fleet.sig()));
+        REQUIRE(first.take(m.f.fleet.json(), m.f.fleet.sig(), {}));
         first.setEtag("\"e\"");
         const TestFleet other = Fixture::makeFleet(m.later[0]);
         AgentConfig changed = m.cfg;
@@ -378,9 +378,54 @@ public:
         TrustKeeper second(db, changed, quiet);
         second.load();
         REQUIRE((!second.trust().file() && second.seen().empty() && second.etag().empty()));
-        REQUIRE(second.take(other.json(), other.sig()));
+        REQUIRE(second.take(other.json(), other.sig(), {}));
         REQUIRE(second.trust().file()->find(m.later[0].id()));
     }
+
+    // Off while the fleet changed its root twice, then restarted: it follows, keeps its id, and goes on from there.
+    void offForTwoRootChanges()
+    {
+        Machine m;
+        REQUIRE(m.init());
+        m.f.publish("1.0.0", m.packages["1.0.0"]);
+        m.f.setPolicy(1, "1.0.0");
+        m.start();
+        m.check();
+        const std::string id = m.engine->machineId();
+        m.engine.reset();
+        for (int i = 0; i < 2; ++i) { m.f.fleet.changeRoot(); m.publishNext(); }
+        m.f.publish("2.0.0", m.packages["2.0.0"]);
+        m.f.setPolicy(2, "2.0.0");
+        m.start();
+        m.check();
+        UPDRAFT_COMPARE(m.installed(), std::string("2.0.0"));
+        m.start();                       // what it learnt is still there
+        REQUIRE((m.engine->trust().root() == m.f.fleet.root.back().key() && m.engine->machineId() == id));
+        m.f.setPolicy(3, "1.0.0");
+        m.check();
+        UPDRAFT_COMPARE(m.policy(), std::int64_t(3));
+    }
+
+    // The trust file is there before the chain is: refused, but looked at again.
+    void theChainComesLate()
+    {
+        Machine m;
+        REQUIRE(m.init());
+        m.f.setPolicy(1, "1.0.0");
+        m.start();
+        m.check();
+        m.f.fleet.changeRoot();
+        const RootChain chain = m.f.fleet.chain;
+        m.f.fleet.chain = {};
+        m.publishNext();
+        m.check();
+        REQUIRE((m.trusts() == 1 && m.engine->trust().root() == m.f.fleet.root.front().key()));
+        m.f.fleet.chain = chain;
+        m.f.publishTrust();
+        m.check();
+        REQUIRE((m.trusts() == 2 && m.engine->trust().root() == m.f.fleet.root.back().key()));
+    }
+
 };
 
 UPDRAFT_CASE(TstTrustFile, anAccountsKeyIsReplaced)
@@ -395,3 +440,5 @@ UPDRAFT_CASE(TstTrustFile, aReleaseNobodyVouchesFor)
 UPDRAFT_CASE(TstTrustFile, anAccountThatIsGoneBlocksNobody)
 UPDRAFT_CASE(TstTrustFile, whatTheTrayAppIsGiven)
 UPDRAFT_CASE(TstTrustFile, anotherRootInTheSettings)
+UPDRAFT_CASE(TstTrustFile, offForTwoRootChanges)
+UPDRAFT_CASE(TstTrustFile, theChainComesLate)

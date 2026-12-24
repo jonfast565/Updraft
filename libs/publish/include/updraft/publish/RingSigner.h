@@ -1,6 +1,7 @@
 #pragma once
 #include "updraft/fleet/Signers.h"
 #include "updraft/publish/Export.h"
+#include "updraft/publish/PolicyChanges.h"
 #include "updraft/rollout/Judge.h"
 
 #include <cstdint>
@@ -28,6 +29,7 @@ struct UPDRAFT_PUBLISH_EXPORT RingProposal {
 struct UPDRAFT_PUBLISH_EXPORT RingResult {
     rollout::Plan plan;                  // with the ring recorded; save it before sending the commands
     std::optional<PolicyFile> policy;    // version plans
+    std::optional<PolicyChanges> changes;   // version plans: what makes that policy of the one before
     std::vector<std::string> envelopes;  // command plans, in the order of the ring's sends; none when it adds nobody
     std::string error;                   // why nothing was signed ("" = signed)
     bool ok() const { return error.empty(); }
@@ -47,22 +49,26 @@ public:
         std::int64_t lastSerial = 0;              // the highest command serial the server has
         base::TimePoint localNow{};               // this computer's clock, for a command's dates
         const Trust &trust;                       // what machines would refuse is not signed
+        bool byServer = false;                    // version plans: no key here; `changes` goes to the server, and completed() takes its answer
     };
     static constexpr std::size_t kMachinesPerCommand = 200;   // what fits a command next to its other fields
 
     static RingProposal propose(const rollout::Plan &p, const rollout::Observation &o, const rollout::Inventory &inv, const std::optional<PolicyFile> &policy);
     static RingResult sign(const rollout::Plan &p, const rollout::Observation &o, const rollout::Inventory &inv, const std::optional<PolicyFile> &policy,
                            const Request &r);
+    static void completed(RingResult *r, const PolicyFile &policy);
     // Whether `policy` carries the newest signed ring of a version plan, so somebody built on it.
     static bool carries(const PolicyFile &policy, const rollout::Plan &p);
     // The lasting way back for a version: its recall, as `updraftctl policy recall` makes it, and in the same edit the
     // plan's host-group pins come out. Agents don't move a machine whose own pin names a recalled version.
     static std::optional<PolicyFile> recall(const PolicyFile &current, const rollout::Plan &p, std::string_view secretKey, const Trust &trust, std::string *why,
                                             std::vector<std::string> *warnings = nullptr);
+    static PolicyChanges recallOf(const PolicyFile &current, const rollout::Plan &p);   // the same as changes; none when the file is not valid
 
 private:
     static std::string policyProblem(const rollout::Plan &p, int ring, const std::string &json, const rollout::Inventory &inv);
-    static std::string mayEdit(const PolicyFile &f, std::string_view secretKey, const Trust &trust);
+    static std::string mayEdit(const PolicyFile &f, std::string_view secretKey, const Trust &trust, bool byServer);
+    static std::optional<PolicyFile> apply(const PolicyFile &policy, const PolicyChanges &changes, std::string_view secretKey, std::string *why, std::vector<std::string> *warnings);
     static bool signPolicy(int ring, const PolicyFile &policy, const rollout::Inventory &inv, const Request &r, RingResult *out);
     static bool signCommands(const std::vector<std::string> &machines, const Request &r, RingResult *out);
 };

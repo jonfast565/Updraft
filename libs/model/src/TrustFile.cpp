@@ -251,6 +251,13 @@ std::vector<std::string> TrustFile::warnings(base::TimePoint now) const
     return out;
 }
 
+base::TimePoint Account::until() const
+{
+    base::TimePoint last{};
+    for (const AccountCertificate &c : certificates) last = std::max(last, c.until);
+    return last;
+}
+
 std::string TrustFile::beside(const std::string &policyPath)
 {
     const std::size_t slash = policyPath.rfind('/');

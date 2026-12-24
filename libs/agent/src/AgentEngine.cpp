@@ -15,6 +15,7 @@
 #include "updraft/agent/InstallLogs.h"
 #include "updraft/agent/StoredValues.h"
 #include "updraft/base/Crypto.h"
+#include "updraft/model/RootChain.h"
 #include "updraft/sealed_script/SealedOutput.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Text.h"
@@ -501,11 +502,22 @@ void AgentEngine::fetchTrust(std::function<void()> then)
         if (!f) log("warn", {}, "no trust file from the update source: " + f.error().message);
         if (!f || f->notModified) return then();
         m_source->fetchPolicyFile(path + ".sig", {}, [this, file = *f, then](base::Result<FetchedFile> sig) {
-            if (!sig) log("warn", {}, "no signature of the trust file: " + sig.error().message);
-            else if (m_trust->take(file.bytes, sig->bytes) && m_trust->report()["problem"].isNull()) m_trust->setEtag(file.etag);
+            if (sig) return takeTrust(file, sig->bytes, then);
+            log("warn", {}, "no signature of the trust file: " + sig.error().message);
             then();
         });
     });
+}
+
+// roots.json is only asked for when the trust file is of a root this machine does not know.
+void AgentEngine::takeTrust(const FetchedFile &file, const std::string &sig, std::function<void()> then)
+{
+    const auto taken = [this, file, sig, then](const std::string &roots) {
+        if (m_trust->take(file.bytes, sig, roots) && m_trust->report()["problem"].isNull()) m_trust->setEtag(file.etag);
+        then();
+    };
+    if (m_trust->trust().rootSigned(file.bytes, sig)) return taken({});
+    m_source->fetchPolicyFile(RootChain::beside(m_config.policyPath), {}, [taken](base::Result<FetchedFile> roots) { taken(roots ? roots->bytes : std::string()); });
 }
 
 void AgentEngine::fetchPolicy()
@@ -2296,9 +2308,9 @@ std::unique_ptr<ReportOutbox> AgentEngine::makeOutbox()
 {
     ReportOutbox::Hooks hooks;
     hooks.commandFields = [this] { return commandFields(); };
-    hooks.onTrust = [this](const std::string &json, const std::string &sigFile) {
+    hooks.onTrust = [this](const std::string &json, const std::string &sigFile, const std::string &roots) {
         const std::int64_t before = m_trust->trust().serial();
-        m_trust->take(json, sigFile);
+        m_trust->take(json, sigFile, roots);
         if (m_trust->trust().serial() != before) maybeQueueTrust();   // only then: what is queued here goes out at once
     };
     hooks.onCommands = [this](const base::Json &commands) {

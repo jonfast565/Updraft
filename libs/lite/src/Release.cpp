@@ -2,6 +2,7 @@
 
 #include "updraft/base/Text.h"
 #include "updraft/lite/Files.h"
+#include "updraft/model/RootChain.h"
 #include "updraft/model/Signatures.h"
 #include "updraft/model/TrustFile.h"
 
@@ -36,6 +37,12 @@ Address Release::inUpdates(const Config &config, const std::string &path)
 base::Result<Release::Signed> Release::trust(Host &host, const Config &config)
 {
     return read(host, inUpdates(config, TrustFile::beside(config.policyPath)), TrustFile::kMaxBytes);
+}
+
+std::string Release::roots(Host &host, const Config &config)
+{
+    std::string why;
+    return Files::read(host, inUpdates(config, RootChain::beside(config.policyPath)), RootChain::kMaxBytes, &why).value_or(std::string());
 }
 
 base::Result<Release::Signed> Release::policy(Host &host, const Config &config) { return read(host, inUpdates(config, config.policyPath), kMaxPolicy); }

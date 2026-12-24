@@ -179,7 +179,7 @@ public:
         std::string why;
         REQUIRE_MESSAGE(mine.take((*first)["trust"]["file"].asString(), (*first)["trust"]["signature"].asString(), &why) == updraft::Trust::Taken::Changed, why);
 
-        const std::string seen = updraft::base::Crypto::sha256Hex(f.u.fleet.json() + '\n' + f.u.fleet.sig());
+        const std::string seen = updraft::Trust::seenAs(f.u.fleet.json(), f.u.fleet.sig(), {});
         REQUIRE((*Json::parse(body(trust(seen))))["trust"].isNull());
         f.u.trust([](updraft::test::TestFleet &t) { t.file.cosign = {"run-script"}; });
         UPDRAFT_COMPARE((*Json::parse(body(trust(seen))))["trust"]["file"].asString(), f.u.fleet.json());   // without a restart

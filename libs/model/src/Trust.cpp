@@ -1,6 +1,7 @@
 #include "updraft/model/Trust.h"
 
 #include "updraft/base/Crypto.h"
+#include "updraft/model/RootChain.h"
 
 #include <algorithm>
 
@@ -14,10 +15,8 @@ std::optional<TrustFile> Trust::read(std::string_view json, std::string_view sig
     const auto fail = [why](std::string text) { *why = std::move(text); return std::nullopt; };
     if (m_root.size() != Crypto::kPublicKeyBytes) return fail("this machine has no root certificate");
     if (json.size() > TrustFile::kMaxBytes) return fail("trust.json is too big");
-    const auto signatures = Signatures::parse(sigFile, why);
-    if (!signatures) return std::nullopt;
-    const auto byRoot = [&](const Signature &s) { return s.verify(DocumentKind::Trust, json, m_root); };
-    if (std::none_of(signatures->list.begin(), signatures->list.end(), byRoot)) return fail("trust.json is not signed by this machine's root");
+    if (!Signatures::parse(sigFile, why)) return std::nullopt;
+    if (!rootSigned(json, sigFile)) return fail("trust.json is not signed by this machine's root");
     std::string bad;
     auto f = TrustFile::parse(json, &bad);
     if (!f) return fail("trust.json is not valid: " + bad);
@@ -26,6 +25,46 @@ std::optional<TrustFile> Trust::read(std::string_view json, std::string_view sig
         for (const AccountCertificate &c : a.certificates)
             if (m_check && !(bad = m_check(a, c)).empty()) return fail("trust.json is not valid: " + a.id + "'s certificate: " + bad);
     return f;
+}
+
+bool Trust::rootSigned(std::string_view json, std::string_view sigFile) const
+{
+    const auto signatures = Signatures::parse(sigFile, nullptr);
+    return signatures && std::any_of(signatures->list.begin(), signatures->list.end(), [&](const Signature &s) { return s.verify(DocumentKind::Trust, json, m_root); });
+}
+
+std::string Trust::seenAs(std::string_view json, std::string_view sigFile, std::string_view roots)
+{
+    std::string all(json);
+    for (const std::string_view more : {sigFile, roots}) (all += '\n') += more;
+    return Crypto::sha256Hex(all);
+}
+
+bool Trust::goTo(std::string_view certificate)
+{
+    const std::string key = rootKeyIn(certificate);
+    const CertificateCheck check = m_under ? m_under(certificate) : m_check;
+    if (key.empty() || (m_under && !check)) return false;
+    m_root = key;
+    m_moved = key == m_home ? std::string_view() : certificate;
+    m_check = check;
+    return true;
+}
+
+// To the root that signed this trust file, when the chain leads there. One that leads anywhere else is no reason to move.
+bool Trust::follow(std::string_view json, std::string_view sigFile, std::string_view roots, std::string *why)
+{
+    const auto chain = RootChain::parse(roots, why);
+    if (!chain) return false;
+    for (const RootChain::Step *s : chain->after(m_root)) {
+        Trust there = *this;
+        if (!there.goTo(s->certificate)) { *why = "roots.json names a root that is not one"; return false; }
+        if (!there.rootSigned(json, sigFile)) continue;
+        *this = std::move(there);
+        return true;
+    }
+    *why = "trust.json is not signed by this machine's root, nor by one that followed it";
+    return false;
 }
 
 std::string Trust::rootKeyIn(std::string_view der)
@@ -40,10 +79,15 @@ std::string Trust::rootKeyIn(std::string_view der)
 void Trust::restore(std::string_view saved)
 {
     m_file.reset();
-    m_json = m_sig = m_problem = {};
+    m_json = m_sig = m_problem = m_moved = {};
+    m_root = m_home;
+    m_check = m_homeCheck;
     if (saved.empty()) return;
     const auto o = Json::parse(saved);
-    if (o && (*o)["format"].integer() == 1 && KeyFingerprint::valid((*o)["root"].asString()) && (*o)["root"].asString() != KeyFingerprint::of(m_root)) return;
+    if (o && (*o)["format"].integer() == 1 && KeyFingerprint::valid((*o)["root"].asString()) && (*o)["root"].asString() != KeyFingerprint::of(m_home)) return;
+    const bool moved = o && o->contains("moved_to");
+    const auto to = moved ? Crypto::fromBase64Up((*o)["moved_to"].asString(), RootChain::kMaxCertificate) : std::nullopt;
+    if (moved && (!to || !goTo(*to))) { m_problem = "the record of trusted accounts is damaged"; return; }
     const auto json = o ? Crypto::fromBase64Up((*o)["trust"].asString(), TrustFile::kMaxBytes) : std::nullopt;
     std::string why;
     m_file = json ? read(*json, (*o)["signature"].asString(), &why) : std::nullopt;
@@ -55,15 +99,24 @@ void Trust::restore(std::string_view saved)
 std::string Trust::toJson() const
 {
     if (!m_file) return {};
-    return Json().set("format", 1).set("root", KeyFingerprint::of(m_root)).set("trust", Crypto::toBase64(m_json)).set("signature", m_sig).dump();
+    Json o = Json().set("format", 1).set("root", KeyFingerprint::of(m_home)).set("trust", Crypto::toBase64(m_json)).set("signature", m_sig);
+    if (!m_moved.empty()) o.set("moved_to", Crypto::toBase64(m_moved));
+    return o.dump();
 }
 
-Trust::Taken Trust::take(std::string_view json, std::string_view sigFile, std::string *why)
+Trust::Taken Trust::take(std::string_view json, std::string_view sigFile, std::string *why, std::string_view roots)
 {
     why->clear();
     const auto refuse = [why](std::string text) { *why = std::move(text); return Taken::Refused; };
     if (!m_problem.empty()) return refuse(m_problem);
     if (m_file && json == m_json) return Taken::Same;
+    if (!roots.empty() && !rootSigned(json, sigFile)) {
+        Trust there = *this;
+        if (!there.follow(json, sigFile, roots, why)) return Taken::Refused;
+        const Taken taken = there.take(json, sigFile, why);
+        if (taken == Taken::Changed) *this = std::move(there);
+        return taken;
+    }
     auto next = read(json, sigFile, why);
     if (!next) return Taken::Refused;
     if (m_file && next->serial < m_file->serial) return Taken::Same;   // an old one, still on some server: no reason to complain

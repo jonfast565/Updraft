@@ -1,5 +1,6 @@
 #pragma once
 #include "updraft/certs/Issuer.h"
+#include "updraft/certs/Renewal.h"
 
 #include <optional>
 #include <string>
@@ -24,12 +25,25 @@ public:
     std::string add(const Request &request, const Entry &who, Issuer::Validity v);
     // The second certificate of an account that is there; rights and scope stay as they are.
     std::string renew(const Request &request, Issuer::Validity v);
+    // The same for one that proves itself (Renewal::provenBy). The certificate it proves itself with stays; an older one is cleared away.
+    std::string renew(const Renewal &renewal, Issuer::Validity v);
+    // For a key that was stolen: the account is revoked, and `request`, which has another id, gets its rights, scope and label. A new id,
+    // because whoever had the key may have used up the old one's serials.
+    std::string replace(const std::string &id, const Request &request, Issuer::Validity v);
     // Ends a certificate that has been replaced. The last one is not dropped: that is what revoking an account is for.
     std::string drop(const std::string &id, const std::string &fingerprint);
     std::string revoke(const std::string &id);   // off the list at once, and the id is never used again
     std::string allow(const std::string &id, std::vector<std::string> may);
     std::string twoPeople(std::vector<std::string> actions);
-    std::string keepRelease(const std::string &sha256);   // a manifest that stays good whoever signed it
+    // A manifest that stays good after the certificate that signed it has ended.
+    std::string keepRelease(const std::string &sha256);
+    struct Manifest { std::string json, signature; };
+    // Those that `id` signed with a certificate listed now, ended ones too: how many are new. Before its certificates change.
+    int keepReleasesOf(const std::string &id, const std::vector<Manifest> &releases);
+    // Takes them back, for a key that turned out to be stolen: how many.
+    int forgetReleasesOf(const std::string &id, const std::vector<Manifest> &releases);
+    // Another root from here on. The accounts keep their keys, and their certificates are made anew with the same dates.
+    std::string changeRoot(Issuer next, RootChain *chain);
 
     const TrustFile &file() const { return m_file; }
     struct Signed { std::string json, signature; };
@@ -39,6 +53,7 @@ private:
     explicit TrustEditor(Issuer root) : m_root(std::move(root)) {}
     Account *find(const std::string &id);
     std::string certify(Account *a, const Request &request, Issuer::Validity v);
+    bool signedBy(const std::string &id, const Manifest &m) const;
     std::string change(TrustFile next);          // taken over when it is one that agents would take
 
     Issuer m_root;

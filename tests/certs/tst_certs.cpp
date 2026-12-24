@@ -5,6 +5,7 @@
 #include "updraft/base/Fs.h"
 #include "updraft/base/Process.h"
 #include "updraft/base/Text.h"
+#include "updraft/certs/TrustEditor.h"
 
 using namespace updraft;
 using base::Crypto;
@@ -102,9 +103,126 @@ public:
 
 private:
     static int run(const std::vector<std::string> &args) { return base::Process::run(OPENSSL_EXE, args).exitCode; }
+
+public:
+    using State = certs::Renewal::State;
+    static certs::Renewal renewal(const std::string &id, const std::string &secret, const std::string &present)
+    {
+        std::string why;
+        const auto r = certs::Renewal::parse(certs::Renewal::make(id, secret, present), &why);
+        REQUIRE_MESSAGE(r, why);
+        return *r;
+    }
+    static certs::TrustEditor editor(const TestFleet &f)
+    {
+        std::string why;
+        auto e = certs::TrustEditor::open(*Issuer::with(f.root.back(), f.rootPair.secretKey, &why), f.json(), f.sig(), &why);
+        REQUIRE_MESSAGE(e, why);
+        return *e;
+    }
+    static std::string fresh() { return Crypto::generateKeyPair().secretKey; }
+
+    void aRenewalProvesWhoAsks()
+    {
+        TestFleet f;
+        const std::string alex = f.person("alex", {"release"}), sam = f.person("sam", {"release"}), next = fresh();
+        const auto sort = [&](std::vector<certs::Renewal> all) { return certs::Renewal::states(all, f.file); };
+        CHECK(sort({renewal("alex", next, alex)}) == std::vector{State::Ready});
+        CHECK(sort({renewal("alex", next, sam)}) == std::vector{State::NoProof});        // somebody else of the fleet
+        CHECK(sort({renewal("alex", next, {})}) == std::vector{State::NoProof});         // a stolen server can write that much
+        CHECK(sort({renewal("kim", next, alex)}) == std::vector{State::NewAccount});
+        CHECK(sort({renewal("alex", sam, alex)}) == std::vector{State::Rival});          // the key of another account
+        CHECK(sort({renewal("alex", next, alex), renewal("alex", fresh(), alex)}) == std::vector{State::Rival, State::Rival});
+        CHECK(sort({renewal("alex", next, alex), renewal("alex", next, alex)}) == std::vector{State::Ready, State::Ready});   // asked twice
+        // the proof is for this key, not for any
+        auto a = base::Json::parse(certs::Renewal::make("alex", next, alex)), b = base::Json::parse(certs::Renewal::make("alex", fresh(), {}));
+        std::string why;
+        const auto mixed = certs::Renewal::parse(b->set("signatures", (*a)["signatures"]).dump(), &why);
+        REQUIRE(mixed);
+        CHECK(sort({*mixed}) == std::vector{State::NoProof});
+        // a request as an openssl user makes it is read too
+        CHECK((certs::Renewal::parse(Request::make("kim", next), &why) && !certs::Renewal::parse("{}", &why)));
+    }
+
+    void renewingClearsAwayWhatIsNotInUse()
+    {
+        TestFleet f;
+        const Issuer::Validity v{f.start, f.start + 90 * TestFleet::kDay};
+        const std::string first = f.person("alex", {"release"}), second = fresh(), third = fresh();
+        auto e = editor(f);
+        CHECK_EQ(e.renew(renewal("alex", second, first), v), "");
+        CHECK_EQ(e.file().find("alex")->certificates.size(), 2u);
+        CHECK_EQ(e.renew(renewal("alex", third, second), v), "");            // the second is in use by now, so the first is not
+        CHECK_EQ(e.file().find("alex")->certificates.size(), 2u);
+        CHECK_EQ(e.file().holder(KeyFingerprint::of(first.substr(32))), nullptr);
+        CHECK_EQ(e.renew(renewal("alex", fresh(), first), v), "nothing proves that the request is alex's own");   // dropped
+        // renewed too late: one that has ended still says whose the request is, and is cleared away then
+        TestFleet late(base::Time::now() - 200 * TestFleet::kDay);
+        const std::string old = late.person("alex", {"release"}), now = fresh();
+        auto l = editor(late);
+        const auto today = base::Time::now();
+        CHECK_EQ(l.renew(renewal("alex", now, old), {today, today + 90 * TestFleet::kDay}), "");
+        CHECK_EQ(l.file().find("alex")->certificates.size(), 1u);
+    }
+
+    void aStolenKeyEndsWithItsAccount()
+    {
+        TestFleet f;
+        const Issuer::Validity v{f.start, f.start + 90 * TestFleet::kDay};
+        const std::string alex = f.person("alex", {"release", "command:run-script"}, "Alex from IT"), next = fresh();
+        f.account("alex").allMachines = false;
+        f.account("alex").machines = {"aabbccdd"};
+        std::string why;
+        auto e = editor(f);
+        const certs::TrustEditor::Manifest kept{"m", Signatures::file(DocumentKind::Release, "m", alex)}, other{"n", Signatures::file(DocumentKind::Release, "n", fresh())};
+        CHECK_EQ(e.keepReleasesOf("alex", {kept, other, kept}), 1);
+        CHECK_EQ(e.forgetReleasesOf("alex", {kept, other}), 1);
+        CHECK_EQ(e.replace("alex", *Request::parse(Request::make("alex", next), &why), v), "ask for the new certificate under another id: the old one ends for good");
+        REQUIRE(e.file().find("alex"));
+        CHECK_EQ(e.replace("alex", *Request::parse(Request::make("alex-2", next), &why), v), "");
+        const Account *a = e.file().find("alex-2");
+        REQUIRE((a && !e.file().find("alex")));
+        CHECK((a->label == "Alex from IT" && a->may == f.account("alex").may && a->machines == f.account("alex").machines && !a->allMachines && a->certificates.size() == 1));
+        CHECK(e.finish(base::Time::now(), &why));
+    }
+
+    void anotherRootTakesOver()
+    {
+        TestFleet f;
+        f.person("alex", {"release"});
+        f.service("server", {"policy"});
+        auto e = editor(f);
+        std::string why;
+        const auto pair = Crypto::generateKeyPair();
+        const auto root = Issuer::makeRoot("Next", pair.secretKey, {f.start, f.start + 3650 * TestFleet::kDay}, &why);
+        RootChain chain;
+        CHECK_EQ(e.changeRoot(*Issuer::with(*root, pair.secretKey, &why), &chain), "");
+        const auto s = e.finish(base::Time::now(), &why);
+        REQUIRE_MESSAGE(s, why);
+        Trust machine = f.trust();
+        CHECK(machine.take(s->json, s->signature, &why) == Trust::Taken::Refused);                 // not without the chain
+        CHECK(machine.take(s->json, s->signature, &why, chain.dump()) == Trust::Taken::Changed);
+        CHECK(machine.root() == pair.publicKey);
+        for (const char *id : {"alex", "server"}) {
+            const auto &before = f.account(id).certificates[0], &after = machine.file()->find(id)->certificates[0];
+            CHECK((before.key == after.key && before.from == after.from && before.until == after.until && before.x509 != after.x509));
+        }
+        CHECK(Certificate::parse(machine.file()->find("server")->certificates[0].x509, &why)->canIssue());
+        // stopped after the chain was written: the same step is found again; another root in its place is not
+        auto again = editor(f), rival = editor(f);
+        CHECK_EQ(again.changeRoot(*Issuer::with(*root, pair.secretKey, &why), &chain), "");
+        CHECK_EQ(chain.steps().size(), 1u);
+        const auto third = Crypto::generateKeyPair();
+        CHECK_EQ(rival.changeRoot(*Issuer::with(*Issuer::makeRoot("Other", third.secretKey, {f.start, f.start + TestFleet::kDay}, &why), third.secretKey, &why), &chain), "roots.json leads to another root than this one");
+    }
+
 };
 
 UPDRAFT_CASE(TstCerts, aRequestProvesItsKey)
 UPDRAFT_CASE(TstCerts, whoMayIssueWhat)
 UPDRAFT_CASE(TstCerts, theOpensslToolAgrees)
 UPDRAFT_CASE(TstCerts, manglingFindsNoOther)
+UPDRAFT_CASE(TstCerts, aRenewalProvesWhoAsks)
+UPDRAFT_CASE(TstCerts, renewingClearsAwayWhatIsNotInUse)
+UPDRAFT_CASE(TstCerts, aStolenKeyEndsWithItsAccount)
+UPDRAFT_CASE(TstCerts, anotherRootTakesOver)
