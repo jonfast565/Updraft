@@ -3,6 +3,7 @@
 #include "updraft/packager/Program.h"
 #include "updraft/mac_apps/CodeSign.h"
 #include "updraft/model/Manifest.h"
+#include "updraft/pictures/Picture.h"
 
 #include <memory>
 #include <optional>
@@ -37,6 +38,7 @@ struct UPDRAFT_PACKAGER_EXPORT Finding {
     std::vector<std::string> quiet;   // the arguments that keep a Custom one from asking, where its maker is known
     std::optional<mac_apps::CodeSign::Signer> signer;   // checked, on a Mac
     std::optional<Program> program;
+    std::optional<pictures::Picture> picture;   // what it shows itself with, for the software catalogue
     std::vector<std::string> platforms;   // it can be made for, the likeliest first
     std::vector<std::string> starters;    // Folder: what is at its top that can be started, the likeliest first
     std::vector<std::string> notes;       // what whoever packages it should know

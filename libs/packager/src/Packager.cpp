@@ -98,26 +98,53 @@ Packager::Made Packager::build(const Finding &found, const Recipe &recipe, const
     return m;
 }
 
+// The file and what its release says, ready to be signed.
+std::string Packager::makeIn(const std::string &folder, const Finding &found, const Recipe &recipe, const std::string &notes, publish::ManifestInput *in, std::string *file) const
+{
+    *file = folder + "/" + fileName(found, recipe);
+    if (std::string why = make(found, recipe, *file); !why.empty()) return why;
+    in->product = recipe.product;
+    in->version = recipe.version;
+    in->notesMarkdown = notes;
+    if (recipe.way == Way::Installer || recipe.way == Way::Image) in->externals.push_back(described(found, recipe, *file));
+    else in->packages.push_back(*file);
+    return {};
+}
+
 Packager::Made Packager::release(const Finding &found, const Recipe &recipe, const std::string &updates, const std::string &key, const std::string &notes) const
 {
     if (const auto p = recipe.problem(found)) return failed(p->text);
     if (std::string why = folderProblem(updates); !why.empty()) return failed(why);
     const base::ScratchDir work;
-    const std::string file = work.path() + "/" + fileName(found, recipe);
-    std::string why = make(found, recipe, file);
-    if (!why.empty()) return failed(why);
-    step("Signing");
     publish::ManifestInput in;
-    in.product = recipe.product;
-    in.version = recipe.version;
-    in.notesMarkdown = notes;
-    if (recipe.way == Way::Installer || recipe.way == Way::Image) in.externals.push_back(described(found, recipe, file));
-    else in.packages.push_back(file);
+    std::string file;
+    if (std::string why = makeIn(work.path(), found, recipe, notes, &in, &file); !why.empty()) return failed(why);
+    step("Signing");
     const auto folder = publish::ReleaseFolder::add(updates, in, key);
     if (!folder) return failed(folder.error().message);
     Made m;
     m.folder = *folder;
     m.files = {*folder + "/" + fileName(found, recipe), *folder + "/manifest.json"};
+    return m;
+}
+
+Packager::Made Packager::toServer(const Finding &found, const Recipe &recipe, const publish::ServerPublisher::Place &to, const std::string &key, const std::string &notes) const
+{
+    if (const auto p = recipe.problem(found)) return failed(p->text);
+    if (std::string why = publish::ServerPublisher::problem(to); !why.empty()) return failed(why);
+    const base::ScratchDir work;
+    publish::ManifestInput in;
+    std::string file;
+    if (std::string why = makeIn(work.path(), found, recipe, notes, &in, &file); !why.empty()) return failed(why);
+    step("Signing");
+    auto built = publish::ManifestBuilder::build(in, key);
+    if (!built) return failed(built.error().message);
+    step("Uploading");
+    const auto progress = [this](std::int64_t sent, std::int64_t all) { if (m_host.part && all > 0) m_host.part(double(sent) / double(all)); };
+    const auto r = publish::ServerPublisher(to, {progress, m_host.cancelled}).release(std::move(*built), {file}, key);
+    if (!r) return failed(r.error().message);
+    Made m;
+    m.files = {fileName(found, recipe)};
     return m;
 }
 

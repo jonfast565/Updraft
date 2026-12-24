@@ -70,7 +70,7 @@ std::string StaticLayout::indexJson(const std::string &tag, const std::vector<st
 }
 
 bool StaticLayout::writeRelease(const std::string &root, const std::string &product, const std::string &tag,
-                                const std::map<std::string, std::string> &files, std::string *error)
+                                const std::map<std::string, std::string> &files, std::string *error, Take take)
 {
     const auto fail = [&](const std::string &m) { if (error) *error = m; return false; };
     if (!validSegment(product) || !validSegment(tag)) return fail("'" + product + "' / '" + tag + "' cannot be used as folder names");
@@ -88,8 +88,8 @@ bool StaticLayout::writeRelease(const std::string &root, const std::string &prod
         if (!validSegment(name) || name == "index.json") return fail("'" + name + "' cannot be an asset name");
         const auto dest = base::Fs::path(dir + "/" + name), tmp = base::Fs::path(dir + "/" + name + ".tmp");
         std::filesystem::remove(tmp, ec);
-        if (!std::filesystem::copy_file(base::Fs::path(source), tmp, ec)) return fail("cannot copy " + source + " to " + dir);
-        std::filesystem::rename(tmp, dest, ec);
+        if (take == Take::Copy && !std::filesystem::copy_file(base::Fs::path(source), tmp, ec)) return fail("cannot copy " + source + " to " + dir);
+        std::filesystem::rename(take == Take::Copy ? tmp : base::Fs::path(source), dest, ec);
         if (ec) return fail("cannot write " + dir + "/" + name);
         listed[name] = std::int64_t(std::filesystem::file_size(dest, ec));
     }

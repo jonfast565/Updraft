@@ -14,6 +14,7 @@
 #include "MachineStore.h"
 #include "PendingCommands.h"
 #include "ReportStore.h"
+#include "Repository.h"
 #include "Retention.h"
 #include "LiveChannel.h"
 #include "ServerSigner.h"
@@ -79,6 +80,7 @@ public:
         updraft::live::Hub::Options live;   // the live channel of agents and consoles
         DeskRelay::Options desk;   // the relay for screen sharing; off by default
         UpdateFolder::Options updates;   // the update folder, handed out to agents; off by default
+        Repository::Options repository;  // ...and filled over the network; the same
         int oldClientsPort = -1;         // for systems without TLS (OldClients.h), at updates.bind; -1 = none, 0 = any free port
         AccountsApi::Options accounts;   // adminToken and https are filled in by start()
         bool keepBodies = false;   // tests: keep every accepted POST body (receivedBodies())
@@ -127,6 +129,7 @@ private:
     bool handleEnrolment(const ResponderPtr &s, const Request &r, const Caller &caller);
     void handleAdmitted(const ResponderPtr &s, const Request &r, const Caller &caller);
     bool handleSigning(const updraft::http::ResponderPtr &s, const updraft::http::Request &r, const Caller &caller);
+    bool handleRepository(const ResponderPtr &s, const Request &r);
     bool handleSettings(const updraft::http::ResponderPtr &s, const updraft::http::Request &r, const Caller &caller);
     void handleDeskTicket(const ResponderPtr &s, const Request &r, const Caller &caller);
     bool startAccounts(std::string *err);
@@ -158,6 +161,7 @@ private:
     FleetTrust m_trust;
     std::unique_ptr<ServerSigner> m_signer;
     std::unique_ptr<TrustDesk> m_trustDesk;
+    std::unique_ptr<Repository> m_repository;
     std::unique_ptr<MachineRegister> m_register;
     std::unique_ptr<SettingsDesk> m_settings;
     DeskRelay m_desk;

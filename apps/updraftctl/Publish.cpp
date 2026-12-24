@@ -26,6 +26,7 @@
 #include "updraft/publish/PolicyEditor.h"
 #include "updraft/publish/PolicyPublisher.h"
 #include "updraft/publish/ReleaseFolder.h"
+#include "updraft/publish/ServerPublisher.h"
 #include "updraft/keys/SigningKey.h"
 
 #include <cstdlib>
@@ -167,10 +168,27 @@ public:
         return kOk;
     }
 
-    int toStaticHost() const
+    // A version that is there for other systems gets these too, so the key signs once more.
+    int toServer(const std::string &server, const std::string &key) const
+    {
+        publish::ServerPublisher::Host host;
+        host.progress = [last = std::int64_t(-1)](std::int64_t sent, std::int64_t all) mutable {
+            const std::int64_t tenth = all > 0 ? sent * 10 / all : 10;
+            if (tenth != last) std::cout << "sent " << tenth * 10 << "% of " << base::Text::bytesIec(double(all)) << "\n" << std::flush;
+            last = tenth;
+        };
+        const auto r = publish::ServerPublisher({server, FleetCommand::tokenFor(server, m_p.value("fleet-token"))}, host).release(m_built, m_files, key, m_tag);
+        if (!r) return fail(r.error().message);
+        std::cout << "released " << r->product << " " << r->version << " to " << server << "\n"
+                  << "next: updraftctl policy promote " << r->product << " " << r->version << " --server " << server << " --channel stable ...\n";
+        return kOk;
+    }
+
+    int toStaticHost(const std::string &key) const
     {
         const std::string to = m_p.value("to");
-        if (to.rfind("dir:", 0) != 0 || to.size() <= 4) return usage("--to expects dir:PATH");
+        if (to.starts_with("server:") && to.size() > 7) return toServer(to.substr(7), key);
+        if (to.rfind("dir:", 0) != 0 || to.size() <= 4) return usage("--to expects dir:PATH or server:URL");
         const std::string root = to.substr(4);
         std::string why;
         if (!publish::ReleaseFolder::write(root, m_tag, m_built, m_files, &why)) return fail(why);
@@ -225,7 +243,8 @@ CommandLine releaseOptions()
         .add({"delta-from", "file", "OLD.upkg: build the upgrade shortcut from this older package and attach it (repeatable)", "", {}, true})
         .add({"delta-last", "n", "The same for the last N releases in the --to folder", ""})
         .add({"out-dir", "dir", "Instead of uploading, write manifest.json(+.sig) here", ""})
-        .add({"to", "target", "Publish to a static host folder instead of GitHub: dir:PATH (then copy PATH to your HTTPS server or bucket)", ""})
+        .add({"to", "target", "Publish to a static host folder instead of GitHub: dir:PATH (then copy PATH to your HTTPS server or bucket), or to a fleet server: server:URL", ""})
+        .add({"fleet-token", "token", "Token for --to server:URL (default: your sign-in)", ""})
         .positionals(1, 64, "create PKG...");
     TrustOption::add(&p);
     return p;
@@ -522,7 +541,7 @@ int releaseSigner(const CommandLine &p, const std::string &key)
 int PublishCommands::release(const std::vector<std::string> &args)
 {
     if (args.empty() || args[0] != "create") {
-        std::cerr << "usage: updraftctl release create (--repo O/R | --to dir:PATH) [--tag vX.Y.Z] --key FILE PKG.upkg...\n";
+        std::cerr << "usage: updraftctl release create (--repo O/R | --to dir:PATH | --to server:URL) [--tag vX.Y.Z] --key FILE PKG.upkg...\n";
         return kUsage;
     }
     CommandLine p = releaseOptions();
@@ -570,7 +589,7 @@ int PublishCommands::release(const std::vector<std::string> &args)
     for (const auto &d : in.deltas) files.push_back(d.second);
     const ReleaseUpload release(p, std::move(*built), std::move(files));
     if (p.isSet("out-dir")) return release.toFolder();
-    if (p.isSet("to")) return release.toStaticHost();
+    if (p.isSet("to")) return release.toStaticHost(*key);
     return release.toGitHub(in.notesMarkdown);
 }
 

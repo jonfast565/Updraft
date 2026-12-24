@@ -85,6 +85,8 @@ bool FleetServer::start(std::string *err)
     }
     m_signer = std::make_unique<ServerSigner>(m_trust, *m_audit, m_opt.accounts.clock);
     if (!m_signer->start(m_opt.signer, m_opt.updates.folder, Time::now(), err)) return false;
+    m_repository = std::make_unique<Repository>(m_trust, *m_audit);
+    m_repository->start(m_opt.repository, m_opt.updates.folder, m_opt.http.maxRequest);
     m_trustDesk = std::make_unique<TrustDesk>(*m_db, m_trust, *m_signer, *m_audit, m_opt.updates.folder);
     if (!m_trustDesk->createTables()) { *err = "the database refused a table"; return false; }
     m_register = std::make_unique<MachineRegister>(*m_db, *m_signer, *m_audit);
@@ -106,6 +108,7 @@ bool FleetServer::start(std::string *err)
         recheckDesktops();
         m_care->tick(Time::now());
         m_signer->tick(Time::now());
+        m_repository->tick(Time::now());
     });
     m_housekeeper->start();
     return true;
@@ -167,7 +170,8 @@ void FleetServer::handle(const ResponderPtr &s, const Request &r)
     const bool goesOn = m_accounts->admit(s, r);   // nothing under /admin/ is reached another way
     if (goesOn) handleAdmitted(s, r, caller);
     m_audit->setActor({});
-    if (r.method != "GET" && r.path != "/admin/live") m_live->changed({"record"});
+    const bool part = r.method == "PUT" && r.path.starts_with("/admin/uploads/");   // one of thousands
+    if (r.method != "GET" && !part && r.path != "/admin/live") m_live->changed({"record"});
     if (goesOn || r.method == "GET") return;
     recheckDesktops();   // a session ended, or an account changed
     m_live->recheck();
@@ -178,7 +182,7 @@ void FleetServer::handleAdmitted(const ResponderPtr &s, const Request &r, const 
     if (r.path == "/admin/live") return m_live->serveConsole(s, r, caller.account.id, caller.session.id);
     if (r.path == "/admin/audit") return handleAudit(s, r);
     if (r.path == "/admin/desk/ticket") return handleDeskTicket(s, r, caller);
-    if (handleEnrolment(s, r, caller) || m_care->handle(s, r, caller.label()) || handleSigning(s, r, caller) || handleSettings(s, r, caller)) return;
+    if (handleEnrolment(s, r, caller) || m_care->handle(s, r, caller.label()) || handleSigning(s, r, caller) || handleSettings(s, r, caller) || handleRepository(s, r)) return;
     if (r.path.rfind("/admin/", 0) == 0 && r.path != "/admin/fleet" && handleAdmin(s, r)) return;
     if (r.path == "/admin/fleet") return handleFleet(s, r);
     s->sendJson(404, message(false, "not found"));
@@ -263,10 +267,21 @@ bool FleetServer::handleSigning(const ResponderPtr &s, const Request &r, const C
     std::optional<ServerSigner::Answer> a;
     if (r.path == "/admin/signer") a = r.method == "GET" ? ServerSigner::Answer{200, Json().set("signer", m_signer->state(now)).set("ok", true)} : m_signer->replace(body["replace"].asString(), now);
     else if (r.path == "/admin/policy") a = m_signer->changePolicy(body, caller.label(), now);
-    else if (r.path == "/admin/catalog") a = m_signer->changeCatalog(body, caller.label(), now);
+    else if (r.path == "/admin/catalog") {
+        const std::string missing = m_repository->missingIcon(body["changes"]);
+        a = missing.empty() ? m_signer->changeCatalog(body, caller.label(), now) : ServerSigner::Answer{400, message(false, missing)};
+    }
     else if (r.path == "/admin/requests") a = r.method == "GET" ? m_trustDesk->round() : m_trustDesk->ask(body, caller.label(), now);
     else if (r.path.starts_with(one)) a = m_trustDesk->withdraw(r.path.substr(one.size()), now);
     else if (r.path == "/admin/trust" && r.method == "POST") a = m_trustDesk->publish(body, now);
+    if (a) s->sendJson(a->status, a->body, {{"Cache-Control", "no-store"}});
+    return a.has_value();
+}
+
+// Releases and icons (Repository.h).
+bool FleetServer::handleRepository(const ResponderPtr &s, const Request &r)
+{
+    const auto a = m_repository->handle(r.method, r.path, r.query.value("at"), r.body, Time::now());
     if (a) s->sendJson(a->status, a->body, {{"Cache-Control", "no-store"}});
     return a.has_value();
 }

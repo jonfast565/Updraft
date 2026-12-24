@@ -94,6 +94,8 @@ const std::map<std::string, Setter> &setters()
          }},
         {"desk_url", [](const Json &v, const std::string &, FleetServer::Options *o) { return text(v, &o->desk.url); }},
         {"updates", [](const Json &v, const std::string &d, FleetServer::Options *o) { return path(v, d, &o->updates.folder); }},
+        {"updates_upload", [](const Json &v, const std::string &, FleetServer::Options *o) { o->repository.on = v.asBool(); return v.isBool(); }},
+        {"updates_limit", [](const Json &v, const std::string &, FleetServer::Options *o) { return v.integer() && Repository::Options::limitFrom(std::to_string(*v.integer()), &o->repository); }},
         {"root", [](const Json &v, const std::string &d, FleetServer::Options *o) { return path(v, d, &o->rootFile); }},
         {"updates_port", [](const Json &v, const std::string &, FleetServer::Options *o) { return port(v, &o->updates.httpPort); }},
         {"gopher_port", [](const Json &v, const std::string &, FleetServer::Options *o) { return port(v, &o->updates.gopherPort); }},

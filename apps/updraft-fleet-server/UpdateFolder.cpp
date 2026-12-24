@@ -2,6 +2,7 @@
 
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Fs.h"
+#include "updraft/model/SoftwareIcon.h"
 #include "updraft/base/Text.h"
 #include "updraft/model/RootChain.h"
 #include "updraft/model/Signatures.h"
@@ -57,23 +58,32 @@ bool UpdateFolder::serve(const updraft::http::ResponderPtr &s, const updraft::ht
     return true;
 }
 
+bool UpdateFolder::plainName(std::string_view name)
+{
+    const bool safe = std::none_of(name.begin(), name.end(), [](unsigned char c) { return c < 0x20 || c == 0x7f || c == '\\' || c == ':' || c == '/'; });
+    return safe && !name.empty() && name.front() != '.' && name.back() != '.' && name.back() != ' ';   // Windows would leave out the last
+}
+
+bool UpdateFolder::isAsset(std::string_view name)
+{
+    const std::string low = Text::lower(std::string(name));
+    return plainName(name) && !low.ends_with(".key") && !low.ends_with(".pem") && !low.ends_with(".tmp");
+}
+
 bool UpdateFolder::isUpdate(const std::vector<std::string> &parts)
 {
-    const auto ends = [&](std::string_view with) { return Text::lower(parts.back()).ends_with(with); };
-    if (ends(".key") || ends(".pem") || ends(".tmp")) return false;
+    if (!isAsset(parts.back())) return false;
     if (parts[0] == "releases") return parts.size() == 4;
-    return ends(".json") || ends(".json.sig");
+    if (parts[0] == updraft::SoftwareIcon::kFolder) return parts.size() == 2 && updraft::SoftwareIcon::isPlace(parts[1]);
+    const std::string low = Text::lower(parts.back());
+    return low.ends_with(".json") || low.ends_with(".json.sig");
 }
 
 std::optional<std::string> UpdateFolder::find(std::string_view place) const
 {
     if (!on() || place.substr(0, kPlace.size()) != kPlace || place.size() > 1024) return std::nullopt;
     const std::vector<std::string> parts = Text::split(place.substr(kPlace.size()), '/');
-    const bool plain = std::all_of(parts.begin(), parts.end(), [](const std::string &p) {
-        const bool safe = std::none_of(p.begin(), p.end(), [](unsigned char c) { return c < 0x20 || c == 0x7f || c == '\\' || c == ':'; });
-        return safe && !p.empty() && p.front() != '.' && p.back() != '.' && p.back() != ' ';   // Windows would leave out the last
-    });
-    if (!plain || !isUpdate(parts)) return std::nullopt;
+    if (!std::all_of(parts.begin(), parts.end(), [](const std::string &p) { return plainName(p); }) || !isUpdate(parts)) return std::nullopt;
     std::error_code ec;
     const auto root = Fs::path(m_root), file = std::filesystem::canonical(root / Fs::path(std::string(place.substr(kPlace.size()))), ec);
     if (ec || !std::filesystem::is_regular_file(file, ec)) return std::nullopt;

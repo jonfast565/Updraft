@@ -4,6 +4,7 @@
 #include "updraft/model/Trust.h"
 #include "updraft/publish/Export.h"
 #include "updraft/publish/RingSigner.h"
+#include "updraft/publish/ServerPublisher.h"
 
 #include <optional>
 #include <string>
@@ -53,6 +54,9 @@ public:
     // The same for the catalogue beside the policy (Catalog.h).
     base::Result<PolicyFile> catalog() const;
     Outcome publishCatalog(const PolicyFile &catalog, const Trust &trust, const std::string &message = {}) const;
+    // The two files of a package's icon (model/SoftwareIcon.h), before the catalogue names them. Lies there under its SHA-256, so it never
+    // changes and needs no signature. For a fleet server the token is an admin's.
+    base::Result<ServerPublisher::Icon> publishIcon(const std::string &png, const std::string &plain, const std::string &message = {}) const;
     // Makes `file`, a copy that only follows what is published, say what is published. An older or missing one is replaced.
     std::string bringUpToDate(const std::string &file, bool *changed) const;
 

@@ -46,6 +46,8 @@ public:
             .add({"desk-port", "port", "The same on a port of its own (0 = any free port).", ""})
             .add({"desk-url", "url", "The relay's public wss:// address, when a proxy stands in front of it.", ""})
             .add({"updates", "folder", "Hand out this signed update folder to agents at /updates/, without a token (off by default).", ""})
+            .add({"updates-upload", "", "Take signed releases and pictures for that folder over the network (needs --root; off by default).", ""})
+            .add({"updates-limit", "GiB", "How large the folder may get that way (default 100).", ""})
             .add({"root", "file", "The fleet's root certificate (PEM), so this server checks signatures too; needed for commands two people sign.", ""})
             .add({"sign-as", "account", "Sign everyday work for admins, as this account of the trust file (with --sign-keys, --updates and --root).", ""})
             .add({"sign-keys", "folder", "Where this server keeps the key it makes for that: a folder nobody else can read.", ""})
@@ -82,7 +84,7 @@ public:
             const bool any = o->oldClientsPort >= 0 || o->updates.httpPort >= 0 || o->updates.gopherPort >= 0 || c.isSet("updates-port") || c.isSet("gopher-port");
             if (!any) { *err = "--updates-bind needs --updates-port, --gopher-port or --old-clients-port"; return false; }
         }
-        return updates(c, &o->updates, err) && HousekeepingOptions::read(c, o, err);
+        return updates(c, &o->updates, err) && uploads(c, o, err) && HousekeepingOptions::read(c, o, err);
     }
 
     static bool updates(const CommandLine &c, UpdateFolder::Options *o, std::string *err)
@@ -92,6 +94,14 @@ public:
         for (const auto &[name, field] : {std::pair{"updates-port", &o->httpPort}, std::pair{"gopher-port", &o->gopherPort}})
             if (c.isSet(name) && !readPort(c.value(name), field)) { *err = std::string("invalid --") + name; return false; }
         *err = UpdateFolder::Options::problem(*o);
+        return err->empty();
+    }
+
+    static bool uploads(const CommandLine &c, FleetServer::Options *o, std::string *err)
+    {
+        if (c.isSet("updates-upload")) o->repository.on = true;
+        if (c.isSet("updates-limit") && !Repository::Options::limitFrom(c.value("updates-limit"), &o->repository)) { *err = "invalid --updates-limit"; return false; }
+        *err = Repository::Options::problem(o->repository, o->updates.folder, o->rootFile);
         return err->empty();
     }
 

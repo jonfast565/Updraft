@@ -7,6 +7,7 @@
 #include "updraft/base/Text.h"
 #include "updraft/mac_apps/AppBundle.h"
 #include "updraft/mac_apps/DiskImage.h"
+#include "updraft/packager/AppPicture.h"
 #include "updraft/mac_apps/Tool.h"
 #include "updraft/package/Package.h"
 #include "updraft/packager/FileName.h"
@@ -180,6 +181,7 @@ Finding Recognizer::installer(const std::string &path, Type type)
         return f;
     }
     f.program = Program::read(path);
+    f.picture = AppPicture::of(path);
     if (f.program) { f.name = f.program->name; f.version = f.program->version; f.company = f.program->company; }
     const bool arm = f.program && f.program->runsOn("arm64");
     f.platforms = arm ? std::vector<std::string>{"windows-arm64"} : std::vector<std::string>{"windows-x64", "windows-arm64"};
@@ -211,6 +213,7 @@ std::optional<Finding> Recognizer::program(const std::string &path)
     if (p->os == "macos" && p->runsOn("ppc")) f.platforms.push_back("macosx-ppc");
     if (f.platforms.empty()) return std::nullopt;
     if (p->os == "macos") f.signer = CodeSign::signer(path);
+    f.picture = AppPicture::of(path);
     f.program = std::move(p);
     return f;
 }
@@ -280,6 +283,7 @@ void Recognizer::describeApplication(Finding *f, const std::string &app)
     f->name = about->name.empty() ? Fs::utf8(Fs::path(app).stem()) : about->name;
     f->version = about->version;
     f->program = about->program.empty() ? std::nullopt : Program::read(about->program);
+    f->picture = AppPicture::of(app);
     const auto runsOn = [f](const char *arch) { return f->program && f->program->runsOn(arch); };
     if (!f->program || runsOn("arm64") || runsOn("x64")) f->platforms.push_back("macos-arm64");
     if (runsOn("x64")) f->platforms.push_back("macos-x64");

@@ -2,6 +2,7 @@
 #include "updraft/packager/Export.h"
 #include "updraft/packager/Recipe.h"
 #include "updraft/publish/ManifestBuilder.h"
+#include "updraft/publish/ServerPublisher.h"
 
 #include <functional>
 #include <optional>
@@ -32,6 +33,9 @@ public:
     // Signs with `key`, an Ed25519 secret key (keys::SigningKey); nothing of it is kept.
     Made release(const Finding &found, const Recipe &recipe, const std::string &updates, const std::string &key, const std::string &notes = {}) const;
 
+    // The same into the update folder of a fleet server. Stopped or cancelled, the next try goes on where it was. `folder` stays "".
+    Made toServer(const Finding &found, const Recipe &recipe, const publish::ServerPublisher::Place &to, const std::string &key, const std::string &notes = {}) const;
+
     // Why nothing can be saved in `folder`, "" when it can. It need not be there yet.
     static std::string folderProblem(const std::string &folder);
 
@@ -39,6 +43,7 @@ public:
 
 private:
     std::string make(const Finding &found, const Recipe &recipe, const std::string &file) const;   // "" or why not
+    std::string makeIn(const std::string &folder, const Finding &found, const Recipe &recipe, const std::string &notes, publish::ManifestInput *in, std::string *file) const;   // the same
     std::string makePackage(const Finding &found, const Recipe &recipe, const std::string &file) const;
     std::string makeImage(const Finding &found, const Recipe &recipe, const std::string &file) const;
     static publish::ExternalInput described(const Finding &found, const Recipe &recipe, const std::string &file);

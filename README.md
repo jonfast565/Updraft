@@ -75,7 +75,8 @@ still untested (see "Not verified" below).
 | `libs/sealed` | the end-to-end encrypted channel between a console and a machine, shared by screen sharing and terminals |
 | `libs/terminal`, `libs/terminal_screen` | a shell on a machine (std C++; [docs/terminal.md](docs/terminal.md)): pseudo-terminals on POSIX and Windows (ConPTY) and the two ends of a session, linked by the agent / what the console makes of its output, on libvterm behind a strict filter |
 | `libs/desk`, `libs/desk_net`, `libs/desk_relay` | screen sharing, control and macros (std C++; [docs/desktop.md](docs/desktop.md)): the `Desktop` interface with its macOS, Windows, X11 and Wayland backends, codecs, sessions and macro player / both ends' connection to the relay (WebSocket, server-sent events or long polling) / the fleet server's relay |
-| `libs/publish` | manifest builder, policy editor (promote / rollout / recall / pin), GitHub write client |
+| `libs/publish` | manifest builder, policy editor (promote / rollout / recall / pin), GitHub write client, uploads to a fleet server |
+| `libs/pictures` | pictures without Qt (libpng): reads PNG, `.icns` and `.ico`, makes the two files of a catalogue icon |
 | `libs/packager` | what a file of any kind is, and the package made of it (std C++): recogniser, recipe, `.upkg` / `.dmg` / signed release |
 | `libs/packager_ui`, `apps/updraft-packager` | the packager: its Qt Quick window, also a pane for the fleet console, the widget page the console still shows, and the app around it |
 | `libs/ide_ui`, `apps/updraft-ide` | the script IDE (its Qt Quick window, also opened by the fleet console) and the app around it |
@@ -138,14 +139,14 @@ publish ← model, package, github
 | DRY | one run skeleton for install/uninstall, shared record types (`uds/InstallLog.h`, `uds/Journal.h`), shared test helpers (`tests/support/TestUtil.h`) |
 
 ## Build (macOS, local)
-Requires Qt 6.8+ (with Qt Quick) for the desktop apps (preset expects `~/Qt/6.11.0/macos`), CMake ≥ 3.21, Ninja, and `brew install libsodium zstd openssl@3 pugixml utf8proc pcre2 libidn2 boost doctest libvterm` (libvterm only for the fleet console; `libvterm-dev` on Debian) (libcurl comes with the macOS SDK).
+Requires Qt 6.8+ (with Qt Quick) for the desktop apps (preset expects `~/Qt/6.11.0/macos`), CMake ≥ 3.21, Ninja, and `brew install libsodium zstd openssl@3 pugixml utf8proc pcre2 libidn2 libpng boost doctest libvterm` (libvterm only for the fleet console; `libvterm-dev` on Debian) (libcurl comes with the macOS SDK).
 ```bash
 cmake --preset mac-debug && cmake --build --preset mac-debug && ctest --preset mac-debug
 ```
 Without Qt (or with `-DCMAKE_DISABLE_FIND_PACKAGE_Qt6=ON`) the configure builds the backend only: the daemon, `updraftctl`,
 the servers, the swap helper, the static setup stub and the std test suites. The GUI, the Qt adapters (`io_qt`,
 `qt_convert`, `db_qt`, `httpserver_qt`) and the suites in `tests/gui` and `tests/parity` are left out.
-CI (`.github/workflows/ci.yml`) uses `install-qt-action` for Qt and vcpkg for libsodium, zstd, sqlite3, OpenSSL 3, curl, pugixml (XML and property lists, linked statically), utf8proc (Unicode case mapping), PCRE2 (script field patterns), libidn2 (international host names), libvterm (the console's terminal, from the overlay port in `cmake/ports`) and Boost.Beast (HTTP request parsing, header-only) (`ci` preset).
+CI (`.github/workflows/ci.yml`) uses `install-qt-action` for Qt and vcpkg for libsodium, zstd, sqlite3, OpenSSL 3, curl, pugixml (XML and property lists, linked statically), utf8proc (Unicode case mapping), PCRE2 (script field patterns), libidn2 (international host names), libpng (icons of the software catalogue), libvterm (the console's terminal, from the overlay port in `cmake/ports`) and Boost.Beast (HTTP request parsing, header-only) (`ci` preset).
 
 ## Key rules
 - Signatures are detached Ed25519 over the **raw bytes** of `manifest.json` / `channels.json`; verify before parsing.
@@ -194,7 +195,7 @@ updraftctl agent approve P [V] [--tonight | --at "2026-12-20 02:00"] | skip P [V
 updraftctl agent work | stop | pause-work | resume-work JOB-OR-COMMAND-ID   # what is under way, and stopping or pausing it
 
 # without GitHub: publish into a folder, copy it to any static host (or use it as a file:// mirror)
-updraftctl release create --to dir:/srv/updates dist/app-1.4.2-*.upkg
+updraftctl release create --to dir:/srv/updates dist/app-1.4.2-*.upkg      # or --to server:https://fleet.example.com
 updraftctl policy promote acme-app 1.4.2 --file /srv/updates/channels.json
 
 # a new machine's config, with everything optional off; its owner turns on what they want. Never written over one that is there
@@ -206,6 +207,8 @@ updraft-fleet-server --port 8444 --data fleet.sqlite --admin-token ADMIN [--tls 
 # the fleet server links no Qt; SIGINT / SIGTERM stop it cleanly
 # hand out a signed update folder to agents at /updates/, for old systems also over plain HTTP and gopher (docs/old-systems.md):
 #   --updates /srv/updates [--updates-port 8080 --gopher-port 70 --updates-bind 192.0.2.10]
+# take signed releases and pictures for that folder over the network (docs/software-portal.md#sending-releases-to-the-fleet-server):
+#   --updates /srv/updates --root root.pem --updates-upload [--updates-limit 100]
 # let it sign versions and rollouts for admins signed in with a second factor (docs/central-control.md): it makes its key and asks for a certificate
 #   --updates /srv/updates --root root.pem --sign-as server-berlin --sign-keys /var/lib/updraft/signer
 # machines join with a code and prove themselves with a key of their own; most settings then come from the console (docs/central-control.md#machines)
@@ -805,7 +808,7 @@ Two flags, both off by default:
 - **The `.exe`** is `installer/<product>.uds.in`, packaged and wrapped around `updraft-setup-static`, which needs no Qt. It has no wizard: run it as Administrator with `/S` (`/D=path` to choose the folder). Double-clicked, it says so in a message box. Its Add/Remove Programs entry runs the same stub with `--uninstall … /S`, which removes what the install log recorded.
 - **The `.msi`** is `installer/<product>.wxs`, built with WiX 7 (`dotnet tool install --global wix --version 7.*`, then `wix eula accept wix7` once; WiX 7's licence asks for a maintenance fee from projects earning US$10,000 a year or more). It suits Group Policy and Intune: `msiexec /i UpdraftAgent-….msi /qn CONFIG=C:\path\agent.json` starts the agent from that config when the machine has none; `ADDLOCAL=ALL` also starts the tray app at logon. A newer `.msi` replaces an older one; uninstall with `msiexec /x` or Add/Remove Programs.
 - **Uninstalling** either kind keeps `%ProgramData%\Updraft` (the agent's config and state) and `%ProgramData%\Updraft Fleet Server` (the fleet's data); the console's settings live in each user's profile.
-- **The fleet server's service** writes `server.json` on its first start (`--config FILE` makes one when missing): `bind` 127.0.0.1, port 8444, `fleet.sqlite` beside it, and a fresh `admin_token`, readable only by Administrators and the service. To serve agents on other machines, set `bind`, `tls` and `tls_key` there and open the port in the firewall. Keys: `bind`, `port`, `data`, `db_url`, `admin_token`, `tls`, `tls_key`, `updates`, `updates_port`, `gopher_port`, `updates_bind`, `old_clients_port`, `root`, `signer`, `sso` ([company sign-in](docs/accounts.md#company-sign-in-single-sign-on)); options on the command line win over the file. Make the first account as Administrator: `updraft-fleet-server user add NAME --role admin --config "%ProgramData%\Updraft Fleet Server\server.json"`.
+- **The fleet server's service** writes `server.json` on its first start (`--config FILE` makes one when missing): `bind` 127.0.0.1, port 8444, `fleet.sqlite` beside it, and a fresh `admin_token`, readable only by Administrators and the service. To serve agents on other machines, set `bind`, `tls` and `tls_key` there and open the port in the firewall. Keys: `bind`, `port`, `data`, `db_url`, `admin_token`, `tls`, `tls_key`, `updates`, `updates_upload`, `updates_limit` (GiB), `updates_port`, `gopher_port`, `updates_bind`, `old_clients_port`, `root`, `signer`, `sso` ([company sign-in](docs/accounts.md#company-sign-in-single-sign-on)); options on the command line win over the file. Make the first account as Administrator: `updraft-fleet-server user add NAME --role admin --config "%ProgramData%\Updraft Fleet Server\server.json"`.
 - Network-booted Windows machines can take the agent as the `.msi` too: name it as the profile's `agent` ([docs/windows.md](docs/windows.md)).
 - Signing: `-DUPDRAFT_SIGN_COMMAND=...` signs the `.exe` files and the `.msi` files.
 

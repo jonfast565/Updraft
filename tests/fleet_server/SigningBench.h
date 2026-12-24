@@ -23,6 +23,8 @@ struct SigningBench {
     std::string alex = fleet.person("alex", {"release", "policy"});
     std::string signAs = "server-berlin";
     int oldClientsPort = -1;   // for open()
+    Repository::Options repository;
+    std::size_t maxRequest = 0;   // 0 = as it is
     std::unique_ptr<AccountsServer> s;
 
     SigningBench()
@@ -53,6 +55,8 @@ struct SigningBench {
         s->options().rootFile = rootFile;
         s->options().signer = {signAs, keys};
         s->options().oldClientsPort = oldClientsPort;
+        s->options().repository = repository;
+        if (maxRequest) s->options().http.maxRequest = maxRequest;
         s->start();
     }
     AccountsServer::Answer post(const std::string &path, const base::Json &body) { return s->call("POST", path, admin, body); }

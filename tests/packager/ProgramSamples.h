@@ -21,6 +21,27 @@ public:
             resources += n32(depth == 0 ? 16 : depth == 1 ? 1 : 1033) + n32((depth < 2 ? 0x80000000u : 0u) | std::uint32_t((depth + 1) * 24));
         }
         resources += n32(kAddress + 88) + n32(std::uint32_t(info.size())) + n32(0) + n32(0) + info;
+        return program(machine, shows, resources) + std::string(more);
+    }
+
+    // One with a picture of its own: number 7, named in a group.
+    static std::string withIcon(const std::string &picture, std::uint8_t side, std::uint16_t bits)
+    {
+        const std::string group = n16(0) + n16(1) + n16(1) + std::string{char(side), char(side), 0, 0} + n16(1) + n16(bits) + n32(std::uint32_t(picture.size())) + n16(7);
+        const auto folder = [](std::vector<std::pair<std::uint32_t, std::uint32_t>> entries) {
+            std::string s = std::string(12, '\0') + n16(0) + n16(std::uint16_t(entries.size()));
+            for (const auto &[id, to] : entries) s += n32(id) + n32(to);
+            return s;
+        };
+        constexpr std::uint32_t kFolder = 0x80000000u;
+        std::string r = folder({{3, kFolder | 32}, {14, kFolder | 80}}) + folder({{7, kFolder | 56}}) + folder({{1033, 128}}) + folder({{1, kFolder | 104}}) + folder({{1033, 144}});
+        r += n32(kAddress + 160) + n32(std::uint32_t(picture.size())) + std::string(8, '\0');
+        r += n32(kAddress + 160 + std::uint32_t(picture.size())) + n32(std::uint32_t(group.size())) + std::string(8, '\0');
+        return program(0x8664, 2, r + picture + group);
+    }
+
+    static std::string program(std::uint16_t machine, std::uint16_t shows, const std::string &resources)
+    {
         const bool wide = machine != 0x14c;
         std::string optional = n16(wide ? 0x20b : 0x10b) + std::string(66, '\0') + n16(shows) + std::string(wide ? 38 : 22, '\0') + n32(16);
         for (int i = 0; i < 16; ++i) optional += i == 2 ? n32(kAddress) + n32(std::uint32_t(resources.size())) : std::string(8, '\0');
@@ -28,7 +49,7 @@ public:
         f += n16(machine) + n16(1) + std::string(12, '\0') + n16(std::uint16_t(optional.size())) + n16(0x0102) + optional;
         f += std::string(".rsrc\0\0\0", 8) + n32(std::uint32_t(resources.size())) + n32(kAddress) + n32(std::uint32_t(resources.size())) + n32(kPlace) + std::string(16, '\0');
         f.resize(kPlace, '\0');
-        return f + resources + std::string(more);
+        return f + resources;
     }
 
     static std::string linux(std::uint16_t machine, bool program, bool appImage = false)

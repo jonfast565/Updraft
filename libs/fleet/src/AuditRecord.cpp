@@ -141,6 +141,7 @@ std::string excepted(const AuditEntry &e)
 }
 
 std::string policy(const AuditEntry &e) { return "serial " + std::to_string(e.detail["serial"].asInt()) + ": " + e.detail["changes"].asString(); }
+std::string release(const AuditEntry &e) { return e.subject + (e.detail.contains("files") ? ", " + count(e.detail["files"].asInt(), "new file") : ""); }
 std::string listed(const AuditEntry &e) { return count(e.detail["accounts"].asInt(), "account"); }
 std::string key(const AuditEntry &e) { return "key " + e.detail["key"].asString().substr(0, 16); }
 
@@ -186,6 +187,7 @@ constexpr EventText kEvents[] = {
     {"account-changed", "Account changed", account},     {"settings-changed", "Server settings changed", account},
     {"tags-changed", "Tags or note changed", tagged},
     {"policy-signed", "Policy signed by this server", policy}, {"signing-refused", "Not signed", reason},
+    {"release-uploaded", "Release uploaded", release}, {"release-removed", "Release removed", release}, {"icon-uploaded", "Picture uploaded", release},
     {"trust-published", "Trust file published", listed}, {"certificate-asked", "Certificate asked for", key},
     {"request-removed", "Request for a certificate removed", key}, {"signer-renewed", "This server has a new key", key},
     {"signer-replaced", "New key for this server made", key},

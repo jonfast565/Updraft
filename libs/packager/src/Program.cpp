@@ -48,7 +48,7 @@ std::optional<Program> Program::windows(std::string_view file)
     const auto sections = b.u16(coff + 2), optionalSize = b.u16(coff + 16), kind = b.u16(coff + 18), shows = b.u16(optional + 68);
     const std::string arch = archOf(archs, b.u16(coff));
     if (arch.empty() || !sections || !optionalSize || !kind || !shows || (*kind & kLibrary)) return std::nullopt;
-    const WindowsVersion v = WindowsVersion::read(file, optional, optional + *optionalSize, *sections);
+    const WindowsVersion v = WindowsVersion::read(WindowsResources(file, optional, optional + *optionalSize, *sections));
     return Program{"windows", {arch}, *shows == kWindowed, v.name, v.version, v.company};
 }
 

@@ -43,10 +43,14 @@ std::optional<AppBundle> AppBundle::read(const std::string &app)
     b.version = textOf(info, CFSTR("CFBundleShortVersionString"));
     if (b.version.empty()) b.version = textOf(info, kCFBundleVersionKey);
     const std::string program = textOf(info, kCFBundleExecutableKey);
+    std::string icon = textOf(info, CFSTR("CFBundleIconFile"));
     CFRelease(info);
     if (b.identifier.empty()) return std::nullopt;
     const std::string path = app + "/Contents/MacOS/" + program;
     if (!program.empty() && program.find('/') == std::string::npos && base::Fs::existsAny(path)) b.program = path;
+    if (!icon.empty() && !icon.ends_with(".icns")) icon += ".icns";
+    const std::string picture = app + "/Contents/Resources/" + icon;
+    if (!icon.empty() && icon.find('/') == std::string::npos && base::Fs::existsAny(picture)) b.picture = picture;
     return b;
 }
 

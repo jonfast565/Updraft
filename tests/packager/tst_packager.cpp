@@ -293,15 +293,21 @@ public:
         UPDRAFT_COMPARE(windows->installer->rebootCodes, std::vector<int>{3010});
         UPDRAFT_COMPARE(base::Crypto::sha256Hex(readAll(made.folder + "/" + windows->asset)), windows->sha256);
 
-        // the same again, another publisher, and a file changed behind the signature's back
+        // the same again, a changed one, another publisher, and a file changed behind the signature's back
         made = Packager().release(msi, m, updates, key);
+        REQUIRE_MESSAGE(made.ok(), made.error);
+        UPDRAFT_COMPARE(readAll(made.folder + "/manifest.json"), json);
+        const Finding changed = b.look(b.put("Tidy-1.0.msi", "\xD0\xCF\x11\xE0\xA1\xB1\x1A\xE1" + std::string(700, 'n')));
+        made = Packager().release(changed, m, updates, key);
         REQUIRE_MESSAGE(Text::contains(made.error, "Give it a new version"), made.error);
         UPDRAFT_COMPARE(readAll(updates + "/" + StaticLayout::releaseDir("tidy", "v1.0.0") + "/manifest.json"), json);
         r.platform = "linux-arm64";
         const std::string other = base::Crypto::generateKeyPair().secretKey;
         REQUIRE(Text::contains(Packager().release(script, r, updates, other).error, "another key"));
         writeFile(updates + "/" + StaticLayout::releaseDir("tidy", "v1.0.0") + "/" + windows->asset, "changed");
-        REQUIRE(Text::contains(Packager().release(script, r, updates, key).error, "not what was signed"));
+        made = Packager().release(script, r, updates, key);   // what is signed again is what was signed, not what lies there
+        REQUIRE_MESSAGE(made.ok(), made.error);
+        UPDRAFT_COMPARE(Manifest::fromJson(readAll(made.folder + "/manifest.json"))->artifactFor("windows-x64")->sha256, windows->sha256);
         REQUIRE(!Packager().release(script, r, updates, "nonsense").ok());
     }
 

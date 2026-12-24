@@ -28,9 +28,6 @@ public:
     using Wanted = std::function<bool(const std::string &json, const std::string &signature)>;
     static std::vector<SignedManifest> manifests(const std::string &root, const Wanted &wanted, Room room, std::int64_t *leftOut);
 
-private:
-    static std::string takeUp(const std::string &folder, std::string_view secretKey, ManifestInput *in);   // "" or why not
-    static std::string takeUpArtifact(const std::string &folder, const Artifact &a, ManifestInput *in);
 };
 
 } // namespace updraft::publish

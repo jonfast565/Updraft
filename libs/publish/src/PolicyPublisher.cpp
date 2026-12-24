@@ -1,5 +1,6 @@
 #include "updraft/publish/PolicyPublisher.h"
 
+#include "updraft/base/Crypto.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Text.h"
 #include "updraft/base/Url.h"
@@ -8,6 +9,7 @@
 #include "updraft/io_curl/CurlHttpClient.h"
 #include "updraft/model/Catalog.h"
 #include "updraft/model/RootChain.h"
+#include "updraft/model/SoftwareIcon.h"
 #include "updraft/model/TrustFile.h"
 #include "updraft/publish/GitHubPublisher.h"
 
@@ -194,6 +196,26 @@ base::Result<PolicyFile> PolicyPublisher::catalog() const { return read(Catalog:
 PolicyPublisher::Outcome PolicyPublisher::publishCatalog(const PolicyFile &catalog, const Trust &trust, const std::string &message) const
 {
     return put(DocumentKind::Catalog, Catalog::beside(m_to.path), catalog, trust, message);
+}
+
+base::Result<ServerPublisher::Icon> PolicyPublisher::publishIcon(const std::string &png, const std::string &plain, const std::string &message) const
+{
+    const auto refused = [](const std::string &why) { return base::Error{base::Error::Kind::Io, why}; };
+    if (const std::string bad = m_to.problem(); !bad.empty()) return refused(bad);
+    for (const bool raw : {false, true})
+        if (const std::string bad = SoftwareIcon::problem(raw ? plain : png, raw); !bad.empty()) return refused("The picture can't be used: " + bad + ".");
+    if (m_to.kind == Kind::Server) return ServerPublisher({m_to.server, m_token}).icon(png, plain);
+    const ServerPublisher::Icon made{base::Crypto::sha256Hex(png), base::Crypto::sha256Hex(plain)};
+    const std::string catalog = Catalog::beside(m_to.path), folder = catalog.substr(0, catalog.size() - std::string_view(Catalog::kName).size());
+    if (std::string why; m_to.kind == Kind::Folder && !Fs::makeDirs(m_to.folder + "/" + folder + SoftwareIcon::kFolder, &why)) return refused(why);
+    for (const bool raw : {false, true}) {
+        const std::string path = folder + SoftwareIcon::place(raw ? made.plain : made.png, raw);
+        const auto there = readOne(path);
+        if (!there) return there.error();
+        if (*there == (raw ? plain : png)) continue;
+        if (const std::string why = writeOne(path, raw ? plain : png, message.empty() ? "a picture for the catalogue" : message); !why.empty()) return refused(why);
+    }
+    return made;
 }
 
 // Handed out to every machine, so no token goes along.

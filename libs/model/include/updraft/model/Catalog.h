@@ -59,7 +59,8 @@ public:
         std::vector<std::string> packages;
     };
     struct UPDRAFT_MODEL_EXPORT Package {
-        std::string id, name, summary, description, publisher, homepage, category, icon;   // icon: the SHA-256 of its picture
+        std::string id, name, summary, description, publisher, homepage, category;
+        std::string icon, iconPlain;                  // the SHA-256 of its picture, twice (SoftwareIcon)
         std::vector<std::string> tags, platforms;     // platforms: none = wherever there is a release
         std::vector<std::string> audience;            // host groups it is for, none = everyone
         bool listed = true;                           // people see it; else it is only pushed

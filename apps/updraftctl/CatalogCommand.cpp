@@ -10,6 +10,8 @@
 #include "updraft/keys/KeyRing.h"
 #include "updraft/keys/SigningKey.h"
 #include "updraft/model/Policy.h"
+#include "updraft/packager/AppPicture.h"
+#include "updraft/pictures/IconFiles.h"
 #include "updraft/publish/CatalogChanges.h"
 #include "updraft/publish/PolicyPublisher.h"
 
@@ -46,6 +48,7 @@ public:
     int run()
     {
         if (const std::string bad = place(); !bad.empty()) return usage(bad);
+        if (m_p.isSet("picture") && m_action != "set" && m_action != "grant") return usage("--picture goes with grant and set");
         const publish::PolicyPublisher there(m_to, m_token);
         const auto current = there.catalog();
         if (!current) return fail(current.error().message);
@@ -59,6 +62,7 @@ public:
                 return fail("the current catalogue does not verify: " + bad + ". If its signer was revoked or replaced, look through it and sign it once more: updraftctl catalog resign");
         const auto handler = handlers().find(m_action);
         if (handler == handlers().end()) return usage("unknown catalog action '" + m_action + "'");
+        if (why = picture(there); !why.empty()) return fail(why);
         CatalogChanges changes;
         if (why = handler->second(*this, *editor, &changes); why.empty()) why = changes.apply(&*editor, *m_trust, base::Time::now());
         if (!why.empty()) return fail(why);
@@ -81,6 +85,7 @@ private:
         m_to.branch = m_p.value("branch");
         m_to.api = m_p.value("api");
         m_to.kind = m_p.isSet("server") ? Destination::Kind::Server : m_p.isSet("folder") ? Destination::Kind::Folder : Destination::Kind::GitHub;
+        if (m_to.kind == Destination::Kind::Server) m_token = FleetCommand::tokenFor(m_to.server, m_p.value("fleet-token"));
         if (m_to.kind != Destination::Kind::GitHub) return m_to.problem();
         const char *env = std::getenv("GITHUB_TOKEN");
         m_token = m_p.isSet("token") ? m_p.value("token") : env && *env ? std::string(env) : keys::KeyRing::shared().githubToken(m_to.api);
@@ -154,11 +159,27 @@ private:
 
     // ---- what is said about it ----
 
+    // Made from a picture, a Mac application or a Windows program, and put beside the catalogue before that names it.
+    std::string picture(const publish::PolicyPublisher &there)
+    {
+        const std::string from = m_p.value("picture");
+        if (from.empty()) return {};
+        std::string why;
+        const auto found = packager::AppPicture::of(from, &why);
+        if (!found) return from + ": " + why;
+        const auto files = pictures::IconFiles::of(*found);
+        const auto put = there.publishIcon(files.png, files.plain, m_p.value("message"));
+        if (!put) return put.error().message;
+        m_icon = *put;
+        return {};
+    }
+
     // Only what was given; an empty text takes it away.
     Json fields() const
     {
         Json o = Json::Object{};
         for (const auto &[option, field] : kTexts) if (m_p.isSet(option)) o.set(field, m_p.value(option).empty() ? Json() : Json(m_p.value(option)));
+        if (m_p.isSet("picture")) o.set("icon", m_icon.png.empty() ? Json() : Json(m_icon.png)).set("icon_plain", m_icon.plain.empty() ? Json() : Json(m_icon.plain));
         for (const auto &[option, field] : kLists) if (m_p.isSet(option)) o.set(field, list(m_p.value(option)));
         for (const auto &[option, field] : kFlags) if (m_p.isSet(option)) o.set(field, m_p.value(option) == "on" ? Json(true) : m_p.value(option) == "off" ? Json(false) : Json(m_p.value(option)));
         return o;
@@ -240,6 +261,7 @@ private:
     std::vector<std::string> m_args;
     std::string m_action, m_token;
     Destination m_to;
+    publish::ServerPublisher::Icon m_icon;
     std::optional<Trust> m_trust;
 };
 
@@ -261,6 +283,7 @@ CommandLine options()
         .add({"name", "text", "What people see; an empty text takes it away. The same for the options that follow", ""})
         .add({"summary", "text", "One line; also for a collection", ""}).add({"description", "text", "More about it", ""})
         .add({"publisher", "text", "Who makes it", ""}).add({"homepage", "url", "Its web page", ""}).add({"category", "id", "The category it is in", ""})
+        .add({"picture", "file", "Its icon: a PNG, .icns or .ico, or taken from a Mac application or Windows program", ""})
         .add({"tags", "a,b", "Words to find it by", ""}).add({"platforms", "a,b", "Only for these, e.g. windows-x64", ""}).add({"audience", "a,b", "Only for these host groups", ""})
         .add({"listed", "on|off", "People see it (default: on)", ""}).add({"approval", "on|off", "People have to ask for it (default: off)", ""}).add({"removable", "on|off", "People may remove it (default: on)", ""})
         .add({"parent", "id", "category: it belongs under this one", ""})

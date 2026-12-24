@@ -14,7 +14,7 @@
 // on ports of their own. Off unless --updates names the folder.
 //
 // Anyone who can reach it may read it, without a token. What protects an update is the publisher's signature, which every agent
-// checks. Nothing is written, listed or run here.
+// checks. Nothing is written, listed or run here; what fills the folder is Repository.
 class UpdateFolder {
 public:
     struct Options {
@@ -38,11 +38,14 @@ public:
     std::uint16_t gopherPort() const { return m_gopher ? m_gopher->port() : 0; }
 
     // The file at "/updates/...", nullopt for anything that is not an update's: policies and their signatures, and what lies in
-    // releases/<product>/<tag>/. Never a key, a hidden file, or one outside the folder.
+    // releases/<product>/<tag>/, and the icons of the catalogue. Never a key, a hidden file, or one outside the folder.
     std::optional<std::string> find(std::string_view place) const;
     // The folder's trust file, its signature and the chain of roots, {"file", "signature"[, "roots"]}, for an agent that last saw Trust::seenAs(); null when
     // there is nothing new. Agents check it.
     updraft::base::Json trustAfter(std::string_view seen) const;
+
+    static bool plainName(std::string_view name);   // of a file or folder that can be handed out: visible, and the same on every system
+    static bool isAsset(std::string_view name);     // one that may lie in a release
 
 private:
     static bool isUpdate(const std::vector<std::string> &parts);

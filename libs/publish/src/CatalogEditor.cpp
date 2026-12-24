@@ -72,6 +72,7 @@ std::string CatalogEditor::describe(const std::string &package, const Json &fiel
     Json all = *Json::parse(m_catalog.dump());
     Json::Array packages = all["packages"].array();
     Json &one = packages[std::size_t(it - m_catalog.packages.begin())];
+    if (fields.contains("icon") && !fields.contains("icon_plain")) one.erase("icon_plain");   // it shows the old picture
     for (const auto &[name, value] : fields.object()) {
         if (value.isNull()) one.erase(name);
         else one.set(name, value);

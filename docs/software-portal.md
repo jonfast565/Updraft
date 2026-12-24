@@ -43,6 +43,34 @@ updraftctl catalog --server URL show
 - `--listed off`: nobody sees it, but it can be sent. `--approval on`: people ask for it. `--removable off`: people can't remove it; a signed `uninstall` can.
 - **Withdrawn**, or gone from the catalogue: what is installed stays, gets no updates, and can still be removed.
 
+### Pictures
+
+`updraftctl catalog set fix --picture FILE` takes a PNG, `.icns` or `.ico`, or the picture of a Mac application (on a Mac) or a Windows program. It makes two files from it and puts them beside the catalogue,
+which names their SHA-256; that is why they need no signature of their own.
+
+| File | For | Is |
+|---|---|---|
+| `icons/<icon>.png` | current systems | a square PNG, 16 to 512 pixels, at most 256 KiB |
+| `icons/<icon_plain>.raw` | old systems, which read no PNG | 5120 bytes: 32×32 pixels, then 16×16, each red, green, blue, opacity; no header |
+
+A machine checks size and hash before it draws one, and shows a plain icon otherwise.
+
+## Sending releases to the fleet server
+
+Start it with `--updates DIR --root root.pem --updates-upload`. Then, from any computer:
+
+```
+updraftctl release create --to server:https://fleet.example.com dist/fix-1.4.2-*.upkg
+```
+
+- **Who may:** operators, admins and the shared token (for a build system). It only gets in when it is signed by an account with the right `release`; the server checks that before it takes a byte. Pictures, and removing a release, need a person's admin account.
+- **Stopped half way?** Run it again: it goes on where it was, also after a restart of the server. Nothing is handed out before everything is there and has the signed SHA-256. What nobody goes on with is removed after a week.
+- **What is published never changes.** A version can get more systems, from the same signer; anything else needs a new version.
+- **Room:** at most 100 GiB (`--updates-limit GiB`), and 2 GiB of the disk stay free.
+- **Removing:** `DELETE /admin/releases/<product>/<tag>`, once `channels.json` no longer names that version. `GET /admin/releases` lists them all, with who signed each.
+
+The folder is handed out **without a sign-in**: nothing secret belongs into packages, notes or descriptions.
+
 ## On a machine
 
 Whoever sits there may install, remove and ask; no administrator's password, because only granted software can be chosen. The machine-wide agent offers that on a socket of its own, which can do nothing else.

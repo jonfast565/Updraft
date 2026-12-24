@@ -214,15 +214,17 @@ private:
         p.id = o["id"].asString();
         if (!Grant::validId(p.id)) return no("a package's id is not valid");
         const std::string &what = p.id;
-        if (!only(o, what, {"id", "name", "summary", "description", "publisher", "homepage", "category", "tags", "icon", "platforms", "audience", "listed", "approval", "removable", "grant"})) return false;
+        if (!only(o, what, {"id", "name", "summary", "description", "publisher", "homepage", "category", "tags", "icon", "icon_plain", "platforms", "audience", "listed", "approval", "removable", "grant"})) return false;
         if (!name(o, what, &p.name) || !text(o, "summary", what, 200, false, &p.summary) || !text(o, "description", what, 8000, true, &p.description)
             || !text(o, "publisher", what, 100, false, &p.publisher)) return false;
         p.homepage = o["homepage"].asString();
         if (o.contains("homepage") && !validPage(p.homepage)) return no(what + ": homepage must be a web address");
         p.category = o["category"].asString();
         p.icon = o["icon"].asString();
+        p.iconPlain = o["icon_plain"].asString();
         if (o.contains("category") && !Catalog::validWord(p.category)) return no(what + ": category is not valid");
         if (o.contains("icon") && !KeyFingerprint::valid(p.icon)) return no(what + ": icon must be a SHA-256");
+        if (o.contains("icon_plain") && (p.icon.empty() || !KeyFingerprint::valid(p.iconPlain))) return no(what + ": icon_plain must be a SHA-256, beside icon");
         if (!list(o, "tags", what, Catalog::kMaxTags, Catalog::validWord, &p.tags) || !list(o, "platforms", what, 32, validPlatform, &p.platforms)
             || !list(o, "audience", what, Catalog::kMaxAudience, Catalog::validWord, &p.audience)) return false;
         if (!flag(o, "listed", what, &p.listed) || !flag(o, "approval", what, &p.approval) || !flag(o, "removable", what, &p.removable) || !granted(o["grant"], &p)) return false;
@@ -391,7 +393,7 @@ std::string Catalog::dump() const
     if (all.size() > 0) o.set("collections", std::exchange(all, Json::Array{}));
     for (const Package &p : packages) {
         Json one = Json().set("id", p.id).set("name", p.name);
-        for (const auto &[key, value] : {std::pair{"summary", &p.summary}, {"description", &p.description}, {"publisher", &p.publisher}, {"homepage", &p.homepage}, {"category", &p.category}, {"icon", &p.icon}})
+        for (const auto &[key, value] : {std::pair{"summary", &p.summary}, {"description", &p.description}, {"publisher", &p.publisher}, {"homepage", &p.homepage}, {"category", &p.category}, {"icon", &p.icon}, {"icon_plain", &p.iconPlain}})
             put(&one, key, *value);
         for (const auto &[key, value] : {std::pair{"tags", &p.tags}, {"platforms", &p.platforms}, {"audience", &p.audience}}) put(&one, key, *value);
         if (!p.listed) one.set("listed", false);

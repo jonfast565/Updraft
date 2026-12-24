@@ -40,6 +40,13 @@ const std::vector<Endpoint> &EndpointTable::all()
         {"POST", "/admin/policy", Access::Signing},
         {"POST", "/admin/catalog", Access::Signing},
         {"POST", "/admin/trust", Access::Signing},
+        // the repository: what counts of a release is who signed it, so a build system may bring one
+        {"GET", "/admin/releases", Access::Viewer},
+        {"DELETE", "/admin/releases/*/*", Access::Admin},
+        {"POST", "/admin/uploads", Access::Operator},
+        {"PUT", "/admin/uploads/*/*", Access::Operator},
+        {"DELETE", "/admin/uploads/*", Access::Operator},
+        {"POST", "/admin/icons", Access::Admin},
         {"GET", "/admin/machine-settings", Access::Operator},
         {"PUT", "/admin/machine-settings", Access::Signing},
         {"GET", "/admin/machine-settings/machines/*", Access::Operator},

@@ -10,6 +10,7 @@ namespace updraft::mac_apps {
 struct UPDRAFT_MAC_APPS_EXPORT AppBundle {
     std::string identifier, name, version;
     std::string program;   // the path of its executable; "" when it names none
+    std::string picture;   // of its icon file (.icns); the same
 
     // Read afresh each time. Nothing when it has no Info.plist or no identifier, and on any other system than macOS.
     static std::optional<AppBundle> read(const std::string &app);

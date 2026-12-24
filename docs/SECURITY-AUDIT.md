@@ -658,6 +658,11 @@ How it works: [central-control.md](central-control.md#machines).
 - **The fleet server's update folder** (`--updates`, off by default) is read without a token, as any mirror of it would be. `UpdateFolder::find` is the one door for all ports: allowed are policies and files of
   releases, by names without `..`, separators, colons or a leading dot, whose real path is inside the folder; never `.key` or `.pem` (`tst_update_folder`, with random requests). Each old-style port serves nothing else.
   Gopher connections are limited in number (128, 16 per address) and time.
+- **Uploads into that folder** (`--updates-upload`, off by default; `Repository`) begin with a manifest whose signature must count for the right `release`. Only the files it names are taken, each up to its signed size, into a hidden
+  folder; they are moved into place when their SHA-256 is right, the manifest last. Names go through the same check as what is handed out. A published release can only get more systems, never other files, whoever signs it. Operators and the
+  shared token may upload, because the signature decides; removing a release and uploading pictures need a person's admin account. The folder's size, the disk's free space and the number of waiting uploads are limited (`tst_repository`).
+- **Pictures** come from programs and files nobody checked (`libs/pictures`, `packager::AppPicture`), on the computer of whoever publishes. Sizes are checked before anything is decoded; PNGs are read by libpng; `.ico`, `.icns` and program resources by bounded readers
+  with mutation tests (`tst_pictures`). Machines take only a PNG whose frame is small enough and whose hash is in the signed catalogue. Old systems get a bitmap of one fixed size, with nothing in it to parse.
 - **The clock** decides whether a policy has expired. Whoever can set it back can keep an old policy alive, but not one with a lower serial.
 - **One key, not made by chance.** These systems have no random source fit for keys. The machine's key is worked out from the secret half of its code, and later ones from the one before and randomness that the server sends, encrypted. The build fails if any other
   key-making code gets in (`check_no_keys.py`).
