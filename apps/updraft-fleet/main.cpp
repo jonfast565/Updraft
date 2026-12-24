@@ -2,11 +2,12 @@
 #include "updraft/quick_style/Graphics.h"
 #include "updraft/quick_style/Theme.h"
 #include "updraft/fleet_ui/QtFleetClient.h"
-#include "updraft/fleet_ui/Choices.h"
-#include "updraft/fleet_ui/ConsoleWindow.h"
+#include "updraft/fleet_ui/FleetEvents.h"
 #include "updraft/fleet_ui/FleetTray.h"
 #include "updraft/fleet_ui/FleetWindow.h"
+#include "updraft/fleet_ui/Publishing.h"
 #include "updraft/fleet_ui/Recent.h"
+#include "updraft/fleet_ui/RolloutPlans.h"
 #include "updraft/secret_store/SecretStore.h"
 #include "updraft/ui_style/Notifier.h"
 #include "updraft/ui_style/TraySink.h"
@@ -19,7 +20,7 @@
 
 using namespace updraft;
 
-// The tray, and notifications through it, for either window. Without a tray (some Linux desktops) the window just behaves normally.
+// The tray, and notifications through it. Without a tray (some Linux desktops) the window just behaves normally.
 class Presence {
 public:
     explicit Presence(QSettings *settings) : m_sink(m_tray.tray()), m_notifier(&m_sink, settings)
@@ -34,11 +35,11 @@ public:
         if (tray) m_tray.show();
     }
     notify::Notifier *notifier() { return &m_notifier; }
-    // `from` raises notifications; `window` is what a click opens.
-    template <class From, class Window> void serve(From *from, Window *window, fleet_ui::ConsoleCore *core)
+    // The core raises notifications; `window` is what a click opens.
+    void serve(fleet_ui::ConsoleCore *core, fleet_ui::FleetWindow *window)
     {
-        QObject::connect(from, &From::notificationRaised, &m_notifier, [this](const notify::Notification &n) { m_notifier.notify(n); });
-        QObject::connect(&m_notifier, &notify::Notifier::clicked, window, &Window::handleAction);
+        QObject::connect(core, &fleet_ui::ConsoleCore::notificationRaised, &m_notifier, [this](const notify::Notification &n) { m_notifier.notify(n); });
+        QObject::connect(&m_notifier, &notify::Notifier::clicked, window, &fleet_ui::FleetWindow::handleAction);
         m_tray.serve(core, [window](const QString &action) { window->handleAction(action); });
     }
 
@@ -48,8 +49,8 @@ private:
     notify::Notifier m_notifier;
 };
 
-// The new window on the console's core.
-class QuickConsole {
+// The window on the console's core.
+class Console {
 public:
     static int run(QApplication &app, QSettings &settings, const QUrl &url, const QString &token, secret_store::SecretStore *store)
     {
@@ -73,7 +74,7 @@ public:
         window.setIdeSettings(&settings);
         window.restoreView(settings);
         Presence presence(&settings);
-        presence.serve(&core, &window, &core);
+        presence.serve(&core, &window);
         window.desk()->settings()->setNotifier(presence.notifier());
         QObject::connect(&window, &fleet_ui::FleetWindow::quitRequested, &app, &QApplication::quit);
         QObject::connect(&app, &QApplication::aboutToQuit, &window, [&] { window.saveView(settings); });
@@ -94,8 +95,7 @@ int main(int argc, char **argv)
     QCommandLineParser p;
     p.addHelpOption();
     p.addOptions({{"server", "Fleet server address (otherwise the one used last time)", "url"},
-                  {"token", "The shared admin token (otherwise the sign-in from last time)", "token"},
-                  {"quick", "Open the new window (not all pages are in it yet)"}});
+                  {"token", "The shared admin token (otherwise the sign-in from last time)", "token"}});
     p.process(app);
 
     QSettings settings;
@@ -107,30 +107,5 @@ int main(int argc, char **argv)
     const auto store = secret_store::SecretStore::system();
     fleet_ui::SessionController::moveOutOfSettings(settings, *store);
     const QString token = p.isSet("token") ? p.value("token") : fleet_ui::SessionController::leftInSettings(settings, url);
-
-    if (p.isSet("quick")) return QuickConsole::run(app, settings, url, token, store.get());
-
-    fleet_ui::QtFleetClient client;
-    fleet_ui::ConsoleWindow window(&client);
-    window.session()->setStore(store.get());
-    QObject::connect(&window, &fleet_ui::ConsoleWindow::serverChosen, [&](const QUrl &u) { fleet_ui::SessionController::rememberServer(settings, u, client.token()); });
-    QObject::connect(window.session(), &fleet_ui::SessionController::forgotten, [&settings] { settings.remove("token"); });
-
-    window.packager()->setSettings(&settings);
-    window.setIdeSettings(&settings);
-    window.publishing()->setSettings(&settings);
-    window.restoreView(settings);
-    QObject::connect(&app, &QApplication::aboutToQuit, &window, [&] { window.saveView(settings); });
-
-    Presence presence(&settings);
-    window.setNotifier(presence.notifier());
-    presence.serve(&window, &window, window.core());
-    window.setRolloutPlans(QString::fromStdString(publish::PlanStore::defaultDir()));
-    window.setScriptDrafts(QFileInfo(QString::fromStdString(publish::PlanStore::defaultDir())).path() + "/scripts");
-
-    window.settings()->setServer(url);
-    window.show();
-    if (!url.isEmpty() && !token.isEmpty()) window.connectWithToken(url, token.toUtf8());
-    else if (url.isEmpty() || !window.session()->resume(url)) window.session()->askToSignIn(url);
-    return app.exec();
+    return Console::run(app, settings, url, token, store.get());
 }
