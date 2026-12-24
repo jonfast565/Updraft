@@ -27,6 +27,13 @@ const std::vector<Endpoint> &EndpointTable::all()
         // the fleet, read: nothing here holds a script's text or output
         {"GET", "/admin/fleet", Access::Viewer},
         {"GET", "/admin/trust", Access::Viewer},
+        {"GET", "/admin/signer", Access::Viewer},
+        {"GET", "/admin/requests", Access::Admin},
+        {"POST", "/admin/requests", Access::Operator},   // one's own, to be granted by whoever has the root
+        {"DELETE", "/admin/requests/*", Access::Admin},
+        {"POST", "/admin/signer", Access::Signing},
+        {"POST", "/admin/policy", Access::Signing},
+        {"POST", "/admin/trust", Access::Signing},
         {"GET", "/admin/machines", Access::Viewer},
         {"GET", "/admin/machines/*", Access::Viewer},
         {"GET", "/admin/machines/*/installs", Access::Viewer},

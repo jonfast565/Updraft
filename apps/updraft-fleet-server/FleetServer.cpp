@@ -82,6 +82,10 @@ bool FleetServer::start(std::string *err)
         m_audit->setSink([this](const updraft::fleet::AuditEntry &e) { m_export->offer(e); });
         m_export->start();
     }
+    m_signer = std::make_unique<ServerSigner>(m_trust, *m_audit, m_opt.accounts.clock);
+    if (!m_signer->start(m_opt.signer, m_opt.updates.folder, Time::now(), err)) return false;
+    m_trustDesk = std::make_unique<TrustDesk>(*m_db, m_trust, *m_signer, *m_audit, m_opt.updates.folder);
+    if (!m_trustDesk->createTables()) { *err = "the database refused a table"; return false; }
     m_live = std::make_unique<LiveChannel>(m_opt.live, LiveChannel::Access{m_lock, *m_commands, [this](const std::string &account, const std::string &session) {
         return m_accounts->stillAllowed(updraft::accounts::Role::Viewer, account, session);
     }});
@@ -93,6 +97,7 @@ bool FleetServer::start(std::string *err)
         if (m_stopping) return;   // what follows may be gone already
         recheckDesktops();
         m_care->tick(Time::now());
+        m_signer->tick(Time::now());
     });
     m_housekeeper->start();
     return true;
@@ -166,7 +171,7 @@ void FleetServer::handleAdmitted(const ResponderPtr &s, const Request &r, const 
     if (r.path == "/admin/live") return m_live->serveConsole(s, r, caller.account.id, caller.session.id);
     if (r.path == "/admin/audit") return handleAudit(s, r);
     if (r.path == "/admin/desk/ticket") return handleDeskTicket(s, r, caller);
-    if (m_care->handle(s, r, caller.label())) return;
+    if (m_care->handle(s, r, caller.label()) || handleSigning(s, r, caller)) return;
     if (r.path.rfind("/admin/", 0) == 0 && r.path != "/admin/fleet" && handleAdmin(s, r)) return;
     if (r.path == "/admin/fleet") return handleFleet(s, r);
     s->sendJson(404, message(false, "not found"));
@@ -200,6 +205,22 @@ bool FleetServer::startAccounts(std::string *err)
 void FleetServer::recheckDesktops()
 {
     if (!m_stopping && m_accounts) m_desk.recheck([this](const DeskRelay::Holder &h) { return m_accounts->stillAllowed(updraft::accounts::Role::Operator, h.account, h.session); });
+}
+
+// What the server signs, and who may (ServerSigner.h, TrustDesk.h). Who may ask was decided at the door.
+bool FleetServer::handleSigning(const ResponderPtr &s, const Request &r, const Caller &caller)
+{
+    static const std::string one = "/admin/requests/";
+    const auto body = r.method == "POST" ? HttpServer::parseObject(r.body).value_or(Json()) : Json();
+    const auto now = Time::now();
+    std::optional<ServerSigner::Answer> a;
+    if (r.path == "/admin/signer") a = r.method == "GET" ? ServerSigner::Answer{200, Json().set("signer", m_signer->state(now)).set("ok", true)} : m_signer->replace(body["replace"].asString(), now);
+    else if (r.path == "/admin/policy") a = m_signer->changePolicy(body, caller.label(), now);
+    else if (r.path == "/admin/requests") a = r.method == "GET" ? m_trustDesk->round() : m_trustDesk->ask(body, caller.label(), now);
+    else if (r.path.starts_with(one)) a = m_trustDesk->withdraw(r.path.substr(one.size()), now);
+    else if (r.path == "/admin/trust" && r.method == "POST") a = m_trustDesk->publish(body, now);
+    if (a) s->sendJson(a->status, a->body, {{"Cache-Control", "no-store"}});
+    return a.has_value();
 }
 
 // POST /admin/desk/ticket {"session"} -> {"ticket"}: only to the one whose command asked for that session.

@@ -1,0 +1,70 @@
+#include "updraft/certs/RenewalRound.h"
+
+namespace updraft::certs {
+
+using base::Json;
+
+std::optional<RenewalRound> RenewalRound::parse(const Json &o, std::string *why)
+{
+    const auto fail = [why](const char *text) { if (why) *why = text; return std::nullopt; };
+    const Json &t = o["trust"], &requests = o["requests"], &releases = o["releases"];
+    if (!o.isObject() || o["format"].integer() != 1 || !t.isObject() || !requests.isArray() || !releases.isArray()) return fail("it holds no requests for certificates");
+    if (requests.size() > kMaxRequests || releases.size() > kMaxReleases) return fail("it holds too much");
+    RenewalRound r;
+    r.json = t["file"].asString();
+    r.signature = t["signature"].asString();
+    r.roots = t["roots"].asString();
+    r.leftOut = o["left_out"].asInt();
+    for (const Json &one : requests.array())
+        if (auto renewal = Renewal::parse(one.asString(), nullptr)) {
+            r.requests.push_back(std::move(*renewal));
+            r.texts.push_back(one.asString());
+        }
+    for (const Json &one : releases.array()) r.releases.push_back({one["file"].asString(), one["signature"].asString()});
+    return r;
+}
+
+Json RenewalRound::toJson() const
+{
+    Json trust = Json().set("file", json).set("signature", signature), asked = Json::Array{}, signedOnes = Json::Array{};
+    if (!roots.empty()) trust.set("roots", roots);
+    for (const std::string &t : texts) asked.push(t);
+    for (const TrustEditor::Manifest &m : releases) signedOnes.push(Json().set("file", m.json).set("signature", m.signature));
+    return Json().set("format", 1).set("trust", std::move(trust)).set("requests", std::move(asked)).set("releases", std::move(signedOnes)).set("left_out", leftOut);
+}
+
+std::optional<TrustEditor> RenewalRound::edit(Issuer root, const Trust &known, std::string *why) const
+{
+    const auto fail = [why](std::string text) { *why = std::move(text); return std::nullopt; };
+    Trust now = known;
+    if (json.empty() && now.file()) return fail("there is no trust file there, but this computer knows one");
+    if (!json.empty() && now.take(json, signature, why, roots) == Trust::Taken::Refused) return std::nullopt;
+    if (!json.empty() && now.json() != json) return fail("the trust file there is older than the one this computer knows (" + std::to_string(now.serial()) + "). Find out why before you change it");
+    if (now.file() && now.root() != root.certificate().key()) return fail("that is not the fleet's present root");
+    return TrustEditor::open(std::move(root), json, signature, why);
+}
+
+RenewalRound::Done RenewalRound::renewAll(TrustEditor *editor, Issuer::Validity v) const
+{
+    Done done;
+    const auto states = Renewal::states(requests, editor->file());
+    for (std::size_t i = 0; i < requests.size(); ++i) {
+        const Renewal &r = requests[i];
+        if (states[i] != Renewal::State::Ready || editor->file().holder(r.fingerprint())) continue;
+        TrustEditor next = *editor;
+        const int kept = next.keepReleasesOf(r.account(), releases);
+        if (std::string bad = next.renew(r, v); !bad.empty()) { done.refused.push_back(r.account() + ": " + bad); continue; }
+        *editor = std::move(next);
+        done.renewed.push_back(r.account());
+        done.kept += kept;
+    }
+    return done;
+}
+
+Json RenewalRound::answer(const TrustEditor::Signed &next, const std::string &rootsNow) const
+{
+    Json o = Json().set("base", seenAs()).set("file", next.json).set("signature", next.signature);
+    return rootsNow.empty() ? o : o.set("roots", rootsNow);
+}
+
+} // namespace updraft::certs

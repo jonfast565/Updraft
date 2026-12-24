@@ -38,6 +38,7 @@ public:
     // A manifest that stays good after the certificate that signed it has ended.
     std::string keepRelease(const std::string &sha256);
     struct Manifest { std::string json, signature; };
+    static bool signedBy(const Account &a, const Manifest &m);   // with a certificate listed now, and allowed to
     // Those that `id` signed with a certificate listed now, ended ones too: how many are new. Before its certificates change.
     int keepReleasesOf(const std::string &id, const std::vector<Manifest> &releases);
     // Takes them back, for a key that turned out to be stolen: how many.
@@ -53,7 +54,6 @@ private:
     explicit TrustEditor(Issuer root) : m_root(std::move(root)) {}
     Account *find(const std::string &id);
     std::string certify(Account *a, const Request &request, Issuer::Validity v);
-    bool signedBy(const std::string &id, const Manifest &m) const;
     std::string change(TrustFile next);          // taken over when it is one that agents would take
 
     Issuer m_root;

@@ -1,0 +1,62 @@
+#pragma once
+#include "AuditLog.h"
+#include "FleetTrust.h"
+#include "updraft/accounts/RateLimiter.h"
+#include "updraft/base/Json.h"
+#include "updraft/keys/KeyRing.h"
+#include "updraft/publish/PolicyPublisher.h"
+
+#include <memory>
+#include <optional>
+#include <string>
+#include <vector>
+
+// The fleet server's own account: a service account with a key made here, which never leaves. It signs everyday work for admins who are
+// signed in with a second factor (accounts::Access::Signing), and only what it has put together itself: nobody can hand it a document.
+//
+//   GET  /admin/signer                        -> {"signer": null | {account, fingerprint, until?, may, problem, next?}}
+//   POST /admin/signer {"replace": "<new id>"}  the key was stolen: a new one, to be granted under a new id in place of the old account
+//   POST /admin/policy {"base", "changes"}    base: the SHA-256 of the policy they were made for, "" when there is none
+//                                             -> {"serial", "file", "signature", "warnings"}
+//
+// Everything is worked out from the keys here and the published files, so it can be stopped at any point. Used under the server's lock.
+class ServerSigner {
+public:
+    using Json = updraft::base::Json;
+    using TimePoint = updraft::base::TimePoint;
+    struct Options {
+        std::string account;   // what to ask for the first time; later the trust file says whose key this is
+        std::string keys;      // a folder only this server's account can read
+        bool on() const { return !account.empty() || !keys.empty(); }
+        // "" when these go together with the rest: never a folder that is handed out.
+        static std::string problem(const Options &o, const std::string &updates, const std::string &rootFile);
+    };
+    struct Answer { int status; Json body; };
+
+    ServerSigner(FleetTrust &trust, AuditLog &audit, updraft::accounts::RateLimiter::Clock clock = {}) : m_trust(trust), m_audit(audit), m_limits(std::move(clock)) {}
+    bool start(const Options &o, const std::string &updates, TimePoint now, std::string *err);
+    bool on() const { return m_ring != nullptr; }
+
+    // Takes the next step that is due: a request before the certificate ends, the new key once it is listed, the policy signed again with it.
+    void tick(TimePoint now);
+    std::string waiting() const;   // the request (certs::Renewal) of the key that waits for its certificate, "" = none does
+    Json state(TimePoint now) const;
+    Answer replace(const std::string &newId, TimePoint now);
+    Answer changePolicy(const Json &body, const std::string &who, TimePoint now);
+
+private:
+    struct Names { std::string askedAs, account, next; };   // the option's value, the id the active key is asked for, and the next one's
+    Names names() const;
+    bool keep(const Names &n) const;
+    const updraft::Account *listed(const std::string &publicKey) const;
+    bool prepare(const std::string &id, std::string *why);
+    void signAgain(TimePoint now);
+    updraft::publish::PolicyPublisher folder() const;
+    Answer refuse(int status, const std::string &why, TimePoint now);
+
+    FleetTrust &m_trust;
+    AuditLog &m_audit;
+    updraft::accounts::RateLimiter m_limits;
+    std::string m_folder, m_updates, m_problem;
+    std::unique_ptr<updraft::keys::KeyRing> m_ring;   // null = this server signs nothing
+};

@@ -325,7 +325,7 @@ public:
                 const bool may = e.access < Access::Viewer || int(r) >= int(e.access) - int(Access::Viewer);
                 REQUIRE_MESSAGE(reach(token) == may, (name + " as " + accounts::Roles::name(r)).c_str());
             }
-            const bool own = e.access == Access::OwnAccount || e.access == Access::OwnAccountFull || e.access == Access::Admin || name == "DELETE /admin/session";
+            const bool own = e.access == Access::OwnAccount || e.access == Access::OwnAccountFull || e.access >= Access::Admin || name == "DELETE /admin/session";
             REQUIRE_MESSAGE(reach("shared") == !own, (name + " with the shared token").c_str());
         }
         const std::string admin = s.token("admin");

@@ -78,6 +78,7 @@ public:
     updraft::accounts::AccountStore &store() { return m_store; }
 
 private:
+    bool twiceProven(const Caller &c) const;
     std::string owedBy(const updraft::accounts::Account &a) const;   // what a password sign-in must do first: "password", "two-factor" or nothing
     using Json = updraft::base::Json;
     using Account = updraft::accounts::Account;

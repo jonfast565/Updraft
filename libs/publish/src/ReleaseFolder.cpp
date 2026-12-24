@@ -7,6 +7,7 @@
 #include "updraft/package/Package.h"
 
 #include <algorithm>
+#include <filesystem>
 #include <map>
 
 namespace updraft::publish {
@@ -31,6 +32,26 @@ bool ReleaseFolder::write(const std::string &root, const std::string &tag, const
                     && StaticLayout::writeRelease(root, built.product, tag, {{"manifest.json", manifest}, {"manifest.json.sig", signature}}, why);
     Fs::removeTree(tmp);
     return ok;
+}
+
+std::vector<ReleaseFolder::SignedManifest> ReleaseFolder::manifests(const std::string &root, const Wanted &wanted, Room room, std::int64_t *leftOut)
+{
+    std::vector<std::string> files;
+    std::error_code ec;
+    using Walk = std::filesystem::directory_iterator;
+    for (const auto &product : Walk(Fs::path(root + "/releases"), ec))
+        for (const auto &release : Walk(product.path(), ec)) files.push_back(Fs::utf8(release.path()) + "/manifest.json");
+    std::sort(files.begin(), files.end());
+    std::vector<SignedManifest> out;
+    std::size_t bytes = 0;
+    for (const std::string &file : files) {
+        auto json = Fs::readFile(file, kLargestManifest), signature = Fs::readFile(file + ".sig", Signatures::kMaxBytes);
+        if (!json || !signature || !wanted(*json, *signature)) continue;
+        bytes += json->size() + signature->size();
+        if (out.size() < room.count && bytes <= room.bytes) out.push_back({std::move(*json), std::move(*signature)});
+        else ++*leftOut;
+    }
+    return out;
 }
 
 base::Result<std::string> ReleaseFolder::add(const std::string &root, ManifestInput in, std::string_view secretKey)

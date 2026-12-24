@@ -3,6 +3,8 @@
 #include "updraft/publish/Export.h"
 #include "updraft/publish/ManifestBuilder.h"
 
+#include <cstdint>
+#include <functional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -19,6 +21,12 @@ public:
     // signed with the same key, for other systems only, it now covers all of them. A system it has already is refused: agents that
     // have the version would never see the change. The folder of the release, relative to nothing.
     static base::Result<std::string> add(const std::string &root, ManifestInput in, std::string_view secretKey);
+
+    // The manifests in the folder that `wanted` takes, as many as there is room for; `leftOut` counts the others it takes.
+    struct SignedManifest { std::string json, signature; };
+    struct Room { std::size_t count, bytes; };
+    using Wanted = std::function<bool(const std::string &json, const std::string &signature)>;
+    static std::vector<SignedManifest> manifests(const std::string &root, const Wanted &wanted, Room room, std::int64_t *leftOut);
 
 private:
     static std::string takeUp(const std::string &folder, std::string_view secretKey, ManifestInput *in);   // "" or why not

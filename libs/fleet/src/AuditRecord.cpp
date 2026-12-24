@@ -140,6 +140,10 @@ std::string excepted(const AuditEntry &e)
     return "machine " + e.detail["machine"].asString().substr(0, 12) + (until.empty() ? "" : ", until " + until) + (reason(e).empty() ? "" : ": " + reason(e));
 }
 
+std::string policy(const AuditEntry &e) { return "serial " + std::to_string(e.detail["serial"].asInt()) + ": " + e.detail["changes"].asString(); }
+std::string listed(const AuditEntry &e) { return count(e.detail["accounts"].asInt(), "account"); }
+std::string key(const AuditEntry &e) { return "key " + e.detail["key"].asString().substr(0, 16); }
+
 struct EventText {
     const char *event, *title;
     std::string (*details)(const AuditEntry &);
@@ -158,6 +162,10 @@ constexpr EventText kEvents[] = {
     {"session-ended", "Session ended", account},         {"account-created", "Account made", account},
     {"account-changed", "Account changed", account},     {"settings-changed", "Server settings changed", account},
     {"tags-changed", "Tags or note changed", tagged},
+    {"policy-signed", "Policy signed by this server", policy}, {"signing-refused", "Not signed", reason},
+    {"trust-published", "Trust file published", listed}, {"certificate-asked", "Certificate asked for", key},
+    {"request-removed", "Request for a certificate removed", key}, {"signer-renewed", "This server has a new key", key},
+    {"signer-replaced", "New key for this server made", key},
     {"machine-forgotten", "Machine forgotten", reason},
     {"exception-made", "Exception from a rule made", excepted}, {"exception-ended", "Exception from a rule ended", excepted},
 };

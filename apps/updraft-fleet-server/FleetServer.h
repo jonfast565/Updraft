@@ -13,6 +13,8 @@
 #include "ReportStore.h"
 #include "Retention.h"
 #include "LiveChannel.h"
+#include "ServerSigner.h"
+#include "TrustDesk.h"
 #include "UpdateFolder.h"
 #include "updraft/httpserver/HttpServer.h"
 
@@ -45,6 +47,7 @@
 //   What the sweep removed (Retention.h) is said so: "removed" or "output_removed" {at, reason, days|cap_bytes} in place of
 //                       the text, "kept_days" on lists that only go back that far (reports_kept_days on /admin/fleet).
 //   Commands waiting for a second signature (PendingCommands.h): GET|POST /admin/pending, POST /admin/pending/<id>/cosign|decline
+//   This server's own signatures: ServerSigner.h. Requests for certificates and the trust file: TrustDesk.h
 //   GET  /admin/desk    -> {"enabled", "scheme", "port", "url"?}: where the desktop relay is (DeskRelay.h, --desk or --desk-port)
 //   GET  /updates/...   -> a file of the signed update folder (UpdateFolder.h, --updates); no token
 //   GET  /health
@@ -57,6 +60,7 @@ class FleetServer {
 public:
     struct Options {
         updraft::http::HttpServer::Options http;
+        ServerSigner::Options signer;   // off: this server signs nothing
         std::string dataFile;      // "" = in memory (ignored when dbUrl is set)
         std::string dbUrl;         // "sqlite:///path" or "postgres://..."; "" = use dataFile
         std::string reportToken;   // "" = anyone who can reach the server may report
@@ -109,6 +113,7 @@ private:
     void handleAudit(const ResponderPtr &s, const Request &r);
     void noteReportRefusal(const Request &r);
     void handleAdmitted(const ResponderPtr &s, const Request &r, const Caller &caller);
+    bool handleSigning(const updraft::http::ResponderPtr &s, const updraft::http::Request &r, const Caller &caller);
     void handleDeskTicket(const ResponderPtr &s, const Request &r, const Caller &caller);
     bool startAccounts(std::string *err);
     void recheckDesktops();
@@ -137,6 +142,8 @@ private:
     std::unique_ptr<Housekeeper> m_housekeeper;
     UpdateFolder m_updates;
     FleetTrust m_trust;
+    std::unique_ptr<ServerSigner> m_signer;
+    std::unique_ptr<TrustDesk> m_trustDesk;
     DeskRelay m_desk;
     std::unique_ptr<AccountsApi> m_accounts;
     std::unique_ptr<LiveChannel> m_live;

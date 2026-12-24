@@ -48,6 +48,8 @@ public:
             .add({"desk-url", "url", "The relay's public wss:// address, when a proxy stands in front of it.", ""})
             .add({"updates", "folder", "Hand out this signed update folder to agents at /updates/, without a token (off by default).", ""})
             .add({"root", "file", "The fleet's root certificate (PEM), so this server checks signatures too; needed for commands two people sign.", ""})
+            .add({"sign-as", "account", "Sign everyday work for admins, as this account of the trust file (with --sign-keys, --updates and --root).", ""})
+            .add({"sign-keys", "folder", "Where this server keeps the key it makes for that: a folder nobody else can read.", ""})
             .add({"updates-port", "port", "The same over plain HTTP on a port of its own, for old systems (0 = any free port).", ""})
             .add({"gopher-port", "port", "The same over gopher, usually 70 (0 = any free port).", ""})
             .add({"updates-bind", "address", "Address for these two ports (default: that of --bind).", ""})
@@ -67,7 +69,7 @@ public:
         if (c.isSet("port") && !port(c.value("port"), o, err)) return false;
         const std::pair<const char *, std::string *> overrides[] = {
             {"bind", &o->http.bindAddress}, {"tls", &o->http.tlsCert}, {"tls-key", &o->http.tlsKey}, {"data", &o->dataFile},
-            {"db-url", &o->dbUrl}, {"report-token", &o->reportToken}, {"admin-token", &o->adminToken}, {"root", &o->rootFile}};
+            {"db-url", &o->dbUrl}, {"report-token", &o->reportToken}, {"admin-token", &o->adminToken}, {"root", &o->rootFile}, {"sign-as", &o->signer.account}, {"sign-keys", &o->signer.keys}};
         for (const auto &[name, field] : overrides)
             if (c.isSet(name)) *field = c.value(name);
         if (o->http.tlsCert.empty() != o->http.tlsKey.empty()) { *err = "--tls and --tls-key go together"; return false; }

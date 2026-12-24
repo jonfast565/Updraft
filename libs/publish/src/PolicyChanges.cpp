@@ -109,6 +109,8 @@ std::string PolicyChanges::apply(PolicyEditor *editor, std::vector<std::string> 
     return {};
 }
 
+bool PolicyChanges::only(std::string_view what) const { return m_list.size() == 1 && m_list[0]["do"].asString() == what; }
+
 std::string PolicyChanges::describe() const
 {
     std::vector<std::string> all;

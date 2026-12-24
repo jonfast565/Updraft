@@ -127,6 +127,12 @@ bool ServerConfig::parse(const std::string &text, const std::string &dir, FleetS
             if (!sso(value, &parsed, &err)) return fail(why, err);
             continue;
         }
+        if (key == "signer") {
+            const bool known = value.isObject() && value.size() == 2 && value["account"].isString() && path(value["keys"], dir, &parsed.signer.keys);
+            if (!known) return fail(why, "'signer' takes {\"account\", \"keys\"}");
+            parsed.signer.account = value["account"].asString();
+            continue;
+        }
         const auto s = setters().find(key);
         if (s == setters().end()) {
             if (key.find('-') != std::string::npos || !HousekeepingOptions::known(updraft::base::Text::replaceAll(key, "_", "-"))) return fail(why, "unknown key '" + key + "'");

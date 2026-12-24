@@ -88,6 +88,22 @@ class TstSso {
     };
 
 public:
+    // What makes the server sign needs a second factor in this very sign-in: the provider's word, never a code the account could have been asked for.
+    void signingNeedsTheProvidersWord()
+    {
+        Company c([](SsoConfig &s) { s.groupRoles = {{"staff", Role::Admin}}; });
+        const auto tries = [&](const std::string &token) { return c.s.call("POST", "/admin/policy", token).status; };
+        const std::string proven = c.signIn().body["token"].asString();
+        UPDRAFT_COMPARE(c.s.call("GET", "/admin/accounts", proven).status, 200);
+        UPDRAFT_COMPARE(tries(proven), 409);   // it may ask; this server has no signer
+        c.idp.bendClaims = [](Json &j) { j.set("amr", *Json::parse(R"(["pwd"])")); };
+        const std::string once = c.signIn().body["token"].asString();
+        UPDRAFT_COMPARE(c.s.call("GET", "/admin/accounts", once).status, 200);
+        UPDRAFT_COMPARE(tries(once), 403);
+        c.s.server().exclusively([&] { REQUIRE(c.s.server().accounts().store().db().execute("UPDATE auth_accounts SET totp_secret = 'x', totp_confirmed = 1")); });
+        UPDRAFT_COMPARE(tries(once), 403);
+    }
+
     void signsSomeoneInByIssuerAndSubject()
     {
         Company c;
@@ -728,6 +744,7 @@ public:
 };
 
 UPDRAFT_CASE(TstSso, signsSomeoneInByIssuerAndSubject)
+UPDRAFT_CASE(TstSso, signingNeedsTheProvidersWord)
 UPDRAFT_CASE(TstSso, anEcKeyWorksToo)
 UPDRAFT_CASE(TstSso, aClientSecretGoesToTheProviderOnly)
 UPDRAFT_CASE(TstSso, badTokensAreRefusedOneByOne)
