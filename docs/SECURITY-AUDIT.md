@@ -157,6 +157,8 @@ How it works: [central-control.md](central-control.md#machines).
 - **Copies.** A copied disk is noticed once both have reported. Until then the copy is that machine.
 - **Privacy.** With `report.url` set an agent now asks its server at each check, so the server sees when it is on. It sends the numbers of its settings, its locks and the names of settings it can't use. The key and its fingerprint are new identifiers for the machine,
   known to this server only.
+- **Open: names are the server's word.** A vouch covers a machine's id and key, not its name. A stolen server can swap the names of two vouched machines before a console's first session with either, so somebody works on the wrong one of your own machines without being asked.
+  It gains no access itself, and a console that knew the machine under another name asks to compare. The same goes for names when choosing who gets a script. The name is to become part of the vouch.
 - **Open points.** Reports, updates and settings don't need vouching; scripts do, and a session asks for a comparison without it. The machine's key is a file that only the agent's account can read; root on that machine can copy it.
 
 ## Scripts and install logs (design review, not an audit of the code)
