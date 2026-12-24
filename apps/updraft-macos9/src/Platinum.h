@@ -1,4 +1,5 @@
 #pragma once
+#include <Dialogs.h>
 #include <Events.h>
 #include <Windows.h>
 
@@ -26,9 +27,11 @@ enum : short { kStopAlert = 0, kNoteAlert = 1, kCautionAlert = 2 };
 #pragma pack(push, 2)   // as 68K Macs lay it out
 struct AlertButtons { Boolean movable, help; UniversalProcPtr filter; const unsigned char *yes, *no, *other; short standard, cancel; unsigned short position; };
 #pragma pack(pop)
+static_assert(sizeof(AlertButtons) == 24);
 
 extern "C" {
 pascal long RegisterAppearanceClient();
+pascal OSErr GetDialogItemAsControl(DialogPtr dialog, short item, ControlHandle *control);
 pascal long SetThemeWindowBackground(WindowPtr window, short brush, Boolean update);
 pascal long DrawThemeListBoxFrame(const Rect *box, unsigned long state);
 pascal long DrawThemeButton(const Rect *box, unsigned short kind, const ButtonLook *look, const ButtonLook *before, UniversalProcPtr erase,

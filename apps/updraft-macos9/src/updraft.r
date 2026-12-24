@@ -92,3 +92,6 @@ resource 'SIZE' (-1) {
 	10 * 1024 * 1024,
 	6 * 1024 * 1024
 };
+
+// The dialog above in the look of the system: its background and its text and button controls.
+data 'dlgx' (129) { $"0000 0000 000B" };

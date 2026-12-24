@@ -15,10 +15,10 @@ using lite::View;
 namespace {
 
 constexpr short kWindow = 128;
-constexpr Rect kTabsAt = {12, 12, 372, 588}, kListAt = {50, 28, 194, 572}, kLongListAt = {50, 28, 356, 572}, kGroupAt = {204, 28, 360, 572};
-constexpr Rect kIconAt = {230, 42, 262, 74}, kTextAt = {230, 88, 274, 452}, kNotesAt = {278, 88, 352, 558}, kInstallAt = {230, 462, 250, 558};
-constexpr Rect kStatusAt = {380, 14, 394, 370}, kPlaceAt = {396, 14, 410, 370}, kProgressAt = {397, 14, 409, 214}, kAllAt = {411, 14, 423, 214};
-constexpr Rect kCheckAt = {388, 382, 408, 478}, kUpdateAt = {388, 490, 408, 586};
+constexpr Rect kTabsAt = {12, 12, 356, 588}, kListAt = {50, 28, 194, 572}, kLongListAt = {50, 28, 340, 572}, kGroupAt = {204, 28, 344, 572};
+constexpr Rect kIconAt = {230, 42, 262, 74}, kTextAt = {230, 88, 274, 452}, kNotesAt = {278, 88, 336, 558}, kInstallAt = {230, 462, 250, 558};
+constexpr Rect kStatusAt = {366, 14, 380, 366}, kPlaceAt = {382, 14, 396, 366}, kProgressAt = {384, 14, 396, 366}, kAllAt = {400, 14, 412, 366};
+constexpr Rect kCheckAt = {376, 382, 396, 478}, kUpdateAt = {376, 490, 396, 586};
 
 short iconOf(View::Tone tone)   // the system's own: 0 stop, 1 note, 2 caution
 {

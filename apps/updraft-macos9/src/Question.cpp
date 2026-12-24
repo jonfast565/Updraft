@@ -24,7 +24,6 @@ public:
         SelectDialogItemText(m_dialog, kLine, 0, 32767);
         SetDialogDefaultItem(m_dialog, kYes);
         SetDialogCancelItem(m_dialog, kCancel);
-        platinum::SetThemeWindowBackground(m_dialog, platinum::kDialogBackground, false);
         ShowWindow(m_dialog);
     }
     ~LineDialog() { DisposeDialog(m_dialog); }
@@ -51,13 +50,11 @@ public:
     }
 
 private:
-    Handle item(short number) const
+    Handle item(short number) const   // every item is a control: 'dlgx' 129
     {
-        short kind = 0;
-        Handle h = nullptr;
-        Rect box;
-        GetDialogItem(m_dialog, number, &kind, &h, &box);
-        return h;
+        ControlHandle control = nullptr;
+        platinum::GetDialogItemAsControl(m_dialog, number, &control);
+        return Handle(control);
     }
     void set(short number, const std::string &s) const
     {
@@ -69,6 +66,18 @@ private:
     std::string m_said;
 };
 
+class EscapeKey {
+public:
+    static constexpr short kCancel = 2;
+    static pascal Boolean filter(DialogPtr, EventRecord *e, short *item)
+    {
+        constexpr char kEscape = 0x1b;
+        if ((e->what != keyDown && e->what != autoKey) || char(e->message & charCodeMask) != kEscape) return false;
+        *item = kCancel;
+        return true;
+    }
+};
+
 } // namespace
 
 bool Question::confirm(const lite::Contents::Question &question)
@@ -78,7 +87,9 @@ bool Question::confirm(const lite::Contents::Question &question)
     MacFile::pstring(question.text, text);
     MacFile::pstring(question.button, yes);
     MacFile::pstring("Cancel", no);
-    const platinum::AlertButtons buttons = {false, false, nullptr, yes, no, nullptr, 2, 2, 0};   // Return cancels
+    // Return cancels. The system refuses one button for both keys (paramErr), so Escape is ours.
+    static const ModalFilterUPP escapes = NewModalFilterUPP(&EscapeKey::filter);
+    const platinum::AlertButtons buttons = {false, false, UniversalProcPtr(escapes), yes, no, nullptr, EscapeKey::kCancel, 0, 0};
     short hit = 0;
     return platinum::StandardAlert(platinum::kCautionAlert, title, text, &buttons, &hit) == noErr && hit == 1;
 }
