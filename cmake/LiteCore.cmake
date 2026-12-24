@@ -1,5 +1,5 @@
 # updraft_lite_core: everything the small client shares with Updraft (libs/lite, libs/model and part of libs/base), with
-# libsodium and utf8proc, as one static library for an old system's cross-compiler. Included by the clients' own small
+# libsodium, utf8proc, Mbed TLS and zlib, as one static library for an old system's cross-compiler. Included by the clients' own small
 # projects (apps/updraft9x, apps/updraft-macos9, apps/updraft-macosx); the main build does not use it.
 include_guard(GLOBAL)
 include(FetchContent)
