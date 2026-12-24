@@ -1,4 +1,5 @@
 #include "Publish.h"
+#include "TrustOption.h"
 #include "External.h"
 #include "Fleet.h"
 
@@ -13,7 +14,6 @@
 #include "updraft/io_curl/CurlHttpClient.h"
 #include "updraft/model/Manifest.h"
 #include "updraft/model/Policy.h"
-#include "updraft/model/SignedDocument.h"
 #include "updraft/package/Delta.h"
 #include "updraft/publish/AutoDelta.h"
 #include "updraft/package/PackageSignature.h"
@@ -71,14 +71,6 @@ bool write(const std::string &path, std::string_view data, std::string *why)
     return Fs::writeFileAtomic(path, data, Fs::Access::KeepOrShared, why);
 }
 
-// A public key given as base64 text or as a file holding it.
-std::string publicKey(const std::string &given)
-{
-    if (exists(given))
-        if (const auto f = read(given)) return *f;
-    return given;
-}
-
 const Option kKey{"key", "file", "Ed25519 secret key file (or UPDRAFT_SIGNING_KEY, or the saved one: updraftctl key)", ""};
 const Option kToken{"token", "token", "GitHub token (default: $GITHUB_TOKEN, then the one saved with `updraftctl key github`; never put it on a shared command line)", ""};
 const Option kApi{"api", "url", "GitHub API base URL (GitHub Enterprise: https://host/api/v3)", ""};
@@ -95,7 +87,7 @@ bool parse(CommandLine &p, const std::vector<std::string> &args, int *code)
 
 std::optional<std::string> secretKey(const CommandLine &p)
 {
-    const auto r = keys::SigningKey::find(p.value("key"), keys::Role::Releases);
+    const auto r = keys::SigningKey::find(p.value("key"));
     if (!r.ok()) { std::cerr << "error: " << r.error << "\n"; return std::nullopt; }
     return r.key;
 }
@@ -231,6 +223,7 @@ CommandLine releaseOptions()
         .add({"out-dir", "dir", "Instead of uploading, write manifest.json(+.sig) here", ""})
         .add({"to", "target", "Publish to a static host folder instead of GitHub: dir:PATH (then copy PATH to your HTTPS server or bucket)", ""})
         .positionals(1, 64, "create PKG...");
+    TrustOption::add(&p);
     return p;
 }
 
@@ -277,12 +270,16 @@ public:
         if (m_remote && !m_p.isSet("repo")) return usage("give --file FILE (local) or --repo owner/repo");
         const auto cur = current();
         if (!cur) return fail(cur.error().message);
-        if (m_p.isSet("pubkey") && !cur->empty())
-            if (const std::string bad = SignedDocument::verify(*cur, signature(), publicKey(m_p.value("pubkey"))); !bad.empty())
-                return fail("the current policy does not verify: " + bad);
+        m_there = !cur->empty();
         auto editor = publish::PolicyEditor::parse(*cur);
         if (!editor) return fail(editor.error().message);
         if (m_action == "show") { std::cout << (cur->empty() ? std::string("(no policy yet)\n") : *cur); return kOk; }
+        std::string why;
+        if (m_trust = TrustOption::find(m_p, published(), &why); !m_trust) return fail(why);
+        // What somebody changed without a signature that counts is never signed over; `resign` is for a signer who has gone since.
+        if (!cur->empty() && m_action != "resign")
+            if (const std::string bad = m_trust->vouched(DocumentKind::Policy, Right::kPolicy, *cur, signature(), base::Time::now()); !bad.empty())
+                return fail("the current policy does not verify: " + bad + ". If its signer was revoked or replaced, look through it and sign it once more: updraftctl policy resign");
         warnFromFleet();
         const auto handler = handlers().find(m_action);
         if (handler == handlers().end()) return usage("unknown policy action '" + m_action + "'");
@@ -306,6 +303,17 @@ private:
         const auto b = read(file);
         if (!b) return base::Error{base::Error::Kind::Io, "cannot read " + file};
         return *b;
+    }
+
+    TrustOption::Fetch published() const
+    {
+        if (!m_remote) return TrustOption::beside(m_p.value("file"));
+        return [this](std::string *why) -> std::optional<TrustOption::Files> {
+            const std::string path = TrustFile::beside(m_path);
+            const auto json = GitHub(m_p).fetch(path, m_ref), sig = json ? GitHub(m_p).fetch(path + ".sig", m_ref) : json;
+            if (!sig) { *why = sig.error().message; return std::nullopt; }
+            return TrustOption::Files{json->bytes, sig->bytes};
+        };
     }
 
     std::string signature() const
@@ -402,6 +410,7 @@ private:
                      return "expire takes a number of days, 1 to " + std::to_string(E::kMaxValidDays) + ", or never";
                  return e.setValidity(int(days));
              }},
+            {"resign", [](PolicyEdit &x, E &) { return x.m_there ? std::string() : std::string("there is no policy to sign"); }},
             {"renew", [](PolicyEdit &, E &e) { return e.expires() ? std::string() : std::string("this policy does not expire: set it with `policy expire DAYS`"); }},
             {"clear-override", [](PolicyEdit &x, E &e) {
                  const std::string m = x.needOption(1, "platform");
@@ -417,7 +426,8 @@ private:
     {
         const auto key = secretKey(m_p);
         if (!key) return kUsage;
-        std::string why;
+        std::string why = m_trust->signingProblem(Right::kPolicy, keys::SigningKey::publicKeyOf(*key), base::Time::now());
+        if (!why.empty()) return fail("machines would refuse a policy signed with this key: " + why);
         const auto s = editor.finish(*key, &why);
         if (!s) return fail(why);
         if (!m_remote) {
@@ -429,8 +439,7 @@ private:
         if (!m_p.isSet("push")) { std::cout << s->json << "\n# not pushed: add --push to publish serial " << s->serial << "\n"; return kOk; }
         const GitHub gh(m_p);
         const std::string commit = m_p.isSet("message") ? m_p.value("message") : "policy: " + m_action + " (serial " + std::to_string(s->serial) + ")";
-        const std::string pub = base::Crypto::toBase64(keys::SigningKey::publicKeyOf(*key));
-        if (const std::string bad = gh.policies(m_path, m_ref).publish({s->json, s->signature}, pub, commit).why; !bad.empty()) return fail(bad + "\nre-run to try again");
+        if (const std::string bad = gh.policies(m_path, m_ref).publish({s->json, s->signature}, *m_trust, commit).why; !bad.empty()) return fail(bad + "\nre-run to try again");
         std::cout << "policy serial " << s->serial << " pushed to " << gh.repo().toString() << until(*s) << "\n";
         return kOk;
     }
@@ -438,6 +447,8 @@ private:
     const CommandLine &m_p;
     bool m_remote;
     std::string m_path, m_channel, m_ref, m_action;
+    std::optional<Trust> m_trust;
+    bool m_there = false;
     std::vector<std::string> m_args;
 };
 
@@ -448,7 +459,6 @@ CommandLine policyOptions()
         .add({"path", "path", "Policy path in the repo", ""})
         .add({"ref", "branch", "Branch", ""})
         .add({"push", "", "Write the signed policy back to --repo (contents API)", ""})
-        .add({"pubkey", "key", "Verify the existing policy's signature with this public key (base64 or file) before editing", ""})
         .add({"channel", "name", "Channel (default: stable)", ""})
         .add({"rollout", "pct", "Rollout percent 0..100", ""})
         .add({"to", "version", "Fallback version for `recall`", ""})
@@ -464,8 +474,25 @@ CommandLine policyOptions()
         .add({"fleet-server", "url", "promote/rollout: check the fleet server first and warn when the newest version fails too often", ""})
         .add({"fleet-token", "token", "Admin token for --fleet-server (or UPDRAFT_FLEET_TOKEN, or your sign-in)", ""})
         .add({"max-failure-rate", "rate", "With --fleet-server: the failure rate that triggers the warning (default 0.05)", ""})
-        .positionals(1, 6, "show|promote|rollout|recall|unrecall|pin|unpin|override|clear-override|next|schedule|clear-schedule PRODUCT [VERSION|KEY]... | expire DAYS|never | renew");
+        .positionals(1, 6, "show|promote|rollout|recall|unrecall|pin|unpin|override|clear-override|next|schedule|clear-schedule PRODUCT [VERSION|KEY]... | expire DAYS|never | renew | resign");
+    TrustOption::add(&p);
     return p;
+}
+
+} // namespace
+
+namespace {
+
+// Whether machines would take a release signed with this key. A build system that knows no root can still sign: the machines decide.
+int releaseSigner(const CommandLine &p, const std::string &key)
+{
+    if (!TrustOption::given(p)) { std::cerr << "note: not checked whether this key may sign releases (--root FILE does that)\n"; return kOk; }
+    std::string why;
+    const std::string to = p.value("to"), folder = to.starts_with("dir:") ? to.substr(4) : std::string();
+    const auto trust = TrustOption::find(p, folder.empty() ? TrustOption::Fetch() : TrustOption::beside(folder + "/channels.json"), &why);
+    if (!trust) return fail(why);
+    why = trust->signingProblem(Right::kRelease, keys::SigningKey::publicKeyOf(key), base::Time::now());
+    return why.empty() ? kOk : fail("machines would refuse a release signed with this key: " + why);
 }
 
 } // namespace
@@ -485,8 +512,8 @@ int PublishCommands::keygen(const std::vector<std::string> &args)
     std::string why;
     if (!Fs::writeFileAtomic(prefix + ".key", base::Crypto::toBase64(kp.secretKey) + "\n", Fs::Access::Private, &why) || !write(prefix + ".pub", pub + "\n", &why))
         return fail(why);
-    std::cout << "public key (put this in the agent config as \"public_key\"):\n" << pub << "\n"
-              << "secret key written to " << prefix << ".key — keep it offline/in a secret store; anyone holding it can push software to every machine.\n";
+    std::cout << "public key (for installers that check packages; a person or a service gets a certificate: updraftctl cert request):\n" << pub << "\n"
+              << "secret key written to " << prefix << ".key — keep it in a secret store.\n";
     return kOk;
 }
 
@@ -501,6 +528,7 @@ int PublishCommands::release(const std::vector<std::string> &args)
     if (!parse(p, args, &code)) return code;
     const auto key = secretKey(p);
     if (!key) return kUsage;
+    if (const int bad = releaseSigner(p, *key); bad != kOk) return bad;
     const std::vector<std::string> pos(p.positional().begin() + 1, p.positional().end());
     if (pos.empty() && !p.isSet("external")) return usage("give at least one package or --external SPEC.json");
 
@@ -591,31 +619,71 @@ int PublishCommands::policy(const std::vector<std::string> &args)
     return PolicyEdit(p).run();
 }
 
+namespace {
+
+// What a signed file is, by what is in it, and whether its content makes sense. "" or why not.
+struct SignedFile {
+    DocumentKind kind;
+    const char *right;
+    std::function<std::string(const std::string &, std::string *said)> read;
+};
+
+std::string readManifest(const std::string &text, std::string *said)
+{
+    std::string why;
+    const auto m = Manifest::fromJson(text, &why);
+    if (m) *said = "manifest for " + m->product + " " + m->version.toString() + ", " + std::to_string(m->artifacts.size()) + " artifact(s), signature valid";
+    return m ? std::string() : why;
+}
+
+std::string readPolicy(const std::string &text, std::string *said)
+{
+    std::string why;
+    const auto p = Policy::fromJson(text, &why);
+    if (!p) return why;
+    *said = "policy serial " + std::to_string(p->serial) + ", " + std::to_string(p->products.size()) + " product(s), signature valid";
+    if (!p->expires) return {};
+    if (p->expired(base::Time::now())) return "it EXPIRED at " + base::Time::toIso(*p->expires);
+    *said += ", valid until " + base::Time::toIso(*p->expires);
+    return {};
+}
+
+std::optional<SignedFile> kindOf(const std::string &text)
+{
+    const base::Json o = base::Json::parse(text).value_or(base::Json());
+    if (o.contains("artifacts")) return SignedFile{DocumentKind::Release, Right::kRelease, readManifest};
+    if (o.contains("products")) return SignedFile{DocumentKind::Policy, Right::kPolicy, readPolicy};
+    return std::nullopt;
+}
+
+} // namespace
+
 int PublishCommands::verify(const std::vector<std::string> &args)
 {
-    CommandLine p("updraftctl verify", "Check a signed manifest or policy");
-    p.add({"sig", "file", "Signature file (default: FILE.sig)", ""}).add({"pubkey", "key", "Public key (base64 text or a file)", ""}).positionals(1, 1, "FILE");
+    CommandLine p("updraftctl verify", "Check a signed manifest, policy or trust file as a machine does");
+    p.add({"sig", "file", "Signature file (default: FILE.sig)", ""}).positionals(1, 1, "FILE");
+    TrustOption::add(&p);
     int code = kOk;
     if (!parse(p, args, &code)) return code;
-    if (!p.isSet("pubkey")) return usage("--pubkey required");
     const std::string path = p.positional()[0];
     const auto doc = read(path);
     if (!doc) return fail("cannot read " + path);
     const std::string sig = read(p.isSet("sig") ? p.value("sig") : path + ".sig").value_or(std::string());
-    if (const std::string bad = SignedDocument::verify(*doc, sig, publicKey(p.value("pubkey"))); !bad.empty()) { std::cerr << "FAILED: " << bad << "\n"; return kFail; }
-    const base::Json o = base::Json::parse(*doc).value_or(base::Json());
-    if (o.contains("artifacts")) {
-        std::string why;
-        const auto m = Manifest::fromJson(*doc, &why);
-        if (!m) { std::cerr << "signature OK, but the manifest is invalid: " << why << "\n"; return kFail; }
-        std::cout << "OK: manifest for " << m->product << " " << m->version.toString() << ", " << m->artifacts.size() << " artifact(s), signature valid\n";
-    } else if (o.contains("products")) {
-        std::string why;
-        const auto pol = Policy::fromJson(*doc, &why);
-        if (!pol) { std::cerr << "signature OK, but the policy is invalid: " << why << "\n"; return kFail; }
-        std::cout << "OK: policy serial " << pol->serial << ", " << pol->products.size() << " product(s), signature valid"
-                  << (pol->expires ? (pol->expired(base::Time::now()) ? ", EXPIRED at " : ", valid until ") + base::Time::toIso(*pol->expires) : std::string()) << "\n";
-        if (pol->expired(base::Time::now())) return kFail;
-    } else std::cout << "OK: signature valid (document type not recognised)\n";
+    const auto failed = [](const std::string &why) { std::cerr << "FAILED: " << why << "\n"; return kFail; };
+    std::string why, said;
+    if (base::Json::parse(*doc).value_or(base::Json()).contains("accounts")) {
+        const auto t = TrustOption::find(p, [&](std::string *) { return std::optional(TrustOption::Files{*doc, sig}); }, &why);
+        if (!t) return failed(why);
+        if (t->json() != *doc) return failed("a newer trust file is known here: serial " + std::to_string(t->serial()));
+        std::cout << "OK: trust file serial " << t->serial() << ", " << t->file()->accounts.size() << " account(s), signed by the root\n";
+        return kOk;
+    }
+    const auto kind = kindOf(*doc);
+    if (!kind) return failed("it is neither a manifest nor a policy nor a trust file");
+    const auto trust = TrustOption::find(p, TrustOption::beside(path), &why);
+    if (!trust) return fail(why);
+    if (const std::string bad = trust->vouched(kind->kind, kind->right, *doc, sig, base::Time::now()); !bad.empty()) return failed(bad);
+    if (why = kind->read(*doc, &said); !why.empty()) return failed("the signature is good, but " + why);
+    std::cout << "OK: " << said << "\n";
     return kOk;
 }

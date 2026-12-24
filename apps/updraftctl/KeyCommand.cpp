@@ -5,6 +5,7 @@
 #include "updraft/base/Json.h"
 #include "updraft/base/SecretPrompt.h"
 #include "updraft/fleet/Signers.h"
+#include "updraft/keys/KeyBackup.h"
 #include "updraft/keys/SigningKey.h"
 
 #include <iostream>
@@ -14,20 +15,19 @@ using updraft::base::Crypto;
 using updraft::base::Json;
 using updraft::fleet::KeyFingerprint;
 using updraft::keys::KeyRing;
-using updraft::keys::Role;
 using updraft::keys::SavedKey;
 using updraft::keys::SigningKey;
 
 namespace {
 constexpr int kOk = 0, kFail = 1, kUsage = 2;
 constexpr std::size_t kShortestId = 8;
-const char *const kUsageText = "usage: updraftctl key import FILE [--for commands|releases]   save a signing key on this computer; the file stays as it is\n"
+const char *const kUsageText = "usage: updraftctl key import FILE                            save your signing key on this computer; the file stays as it is\n"
                                "       updraftctl key show [--json]                          which are saved (never the key itself)\n"
                                "       updraftctl key remove FINGERPRINT --yes               forget one\n"
                                "       updraftctl key github [--api URL] [--forget]          save the GitHub token that publishing uses; it is asked for\n"
-                               "       updraftctl key rotation setup|status|run|now|go-on|off  replace the key every 90 days (key rotation --help)\n"
+                               "       updraftctl key backup FILE                            all of them in one file that only a recovery code opens\n"
                                "       updraftctl key restore FILE                           take keys back from a backup\n"
-                               "A key saved for commands signs releases too, unless another is saved for those.\n";
+                               "Make a key and ask for its certificate: updraftctl cert request ID\n";
 }
 
 int KeyCommand::run(const std::vector<std::string> &args) { return run(args, {KeyRing::shared(), std::cout, std::cerr, updraft::base::SecretPrompt::read}); }
@@ -35,13 +35,14 @@ int KeyCommand::run(const std::vector<std::string> &args) { return run(args, {Ke
 int KeyCommand::run(const std::vector<std::string> &args, const World &w)
 {
     updraft::base::CommandLine p("updraftctl key", "The signing keys saved on this computer");
-    p.add({"for", "role", "import: commands or releases", "commands"}).add({"json", "", "show: machine-readable output", ""}).add({"yes", "", "remove: I have another copy, or do not need it", ""}).add({"api", "url", "github: GitHub Enterprise's API address", "https://api.github.com"}).add({"forget", "", "github: remove the saved token", ""}).positionals(1, 2, "import|show|remove|github [FILE|FINGERPRINT]");
+    p.add({"json", "", "show: machine-readable output", ""}).add({"yes", "", "remove: I have another copy, or do not need it", ""}).add({"api", "url", "github: GitHub Enterprise's API address", "https://api.github.com"}).add({"forget", "", "github: remove the saved token", ""}).positionals(1, 2, "import|show|remove|backup|restore|github [FILE|FINGERPRINT]");
     std::string why;
     if (!p.parse(args, &why)) { w.err << "error: " << why << "\n" << kUsageText; return kUsage; }
     if (p.helpRequested()) { w.out << kUsageText; return kOk; }
     const std::string verb = p.positional()[0], what = p.positional().size() > 1 ? p.positional()[1] : std::string();
-    const auto role = KeyRing::role(p.value("for"));
-    if (verb == "import" && !what.empty() && role) return import(what, *role, w);
+    if (verb == "import" && !what.empty()) return import(what, w);
+    if (verb == "backup" && !what.empty()) return backup(what, w);
+    if (verb == "restore" && !what.empty()) return restore(what, w);
     if (verb == "show" && what.empty()) return show(p.isSet("json"), w);
     if (verb == "github" && what.empty()) return github(p.value("api"), p.isSet("forget"), w);
     if (verb == "remove" && !what.empty()) return remove(what, p.isSet("yes"), w);
@@ -49,15 +50,42 @@ int KeyCommand::run(const std::vector<std::string> &args, const World &w)
     return kUsage;
 }
 
-int KeyCommand::import(const std::string &file, Role role, const World &w)
+int KeyCommand::import(const std::string &file, const World &w)
 {
     if (!w.ring.lasting()) { w.err << "error: this computer has no secret store, so the key would be gone when this command ends\n"; return kFail; }
     const auto key = SigningKey::load(updraft::keys::KeyRef::file(file));
     if (!key.ok()) { w.err << "error: " << key.error << "\n"; return kFail; }
     std::string why;
-    if (!w.ring.add(key.key, role, &why)) { w.err << "error: " << why << "\n"; return kFail; }
-    w.out << "saved for " << KeyRing::name(role) << " in " << w.ring.where() << ": " << KeyFingerprint::of(SigningKey::publicKeyOf(key.key)) << "\n"
-          << "the file is unchanged. Keep a copy of it somewhere safe and offline: without the key nobody can update your machines.\n";
+    if (!w.ring.add(key.key, &why)) { w.err << "error: " << why << "\n"; return kFail; }
+    w.out << "saved in " << w.ring.where() << ": " << KeyFingerprint::of(SigningKey::publicKeyOf(key.key)) << "\n"
+          << "the file is unchanged. Move it somewhere safe and offline, or delete it: a new key needs only a new certificate.\n";
+    return kOk;
+}
+
+int KeyCommand::backup(const std::string &file, const World &w)
+{
+    using updraft::keys::RecoveryCode;
+    if (w.ring.all().empty()) { w.err << "error: no signing key is saved on this computer\n"; return kFail; }
+    std::string why;
+    const std::string code = RecoveryCode::make();
+    w.err << "Your recovery code. Write it down; it is not shown again:\n\n    " << code << "\n\n";
+    const auto typed = w.ask("Type it again", &why);
+    if (!typed) { w.err << "error: " << why << "\n"; return kFail; }
+    if (RecoveryCode::read(*typed) != code) { w.err << "error: that is not the code; nothing was written\n"; return kFail; }
+    if (why = updraft::keys::KeyBackup::write(w.ring, RecoveryCode::publicKey(code), file); !why.empty()) { w.err << "error: " << why << "\n"; return kFail; }
+    w.out << "wrote " << file << "; only the recovery code opens it\n";
+    return kOk;
+}
+
+int KeyCommand::restore(const std::string &file, const World &w)
+{
+    if (!w.ring.lasting()) { w.err << "error: this computer has no secret store\n"; return kFail; }
+    std::string why;
+    const auto code = w.ask("Recovery code", &why);
+    const auto entries = code ? updraft::keys::KeyBackup::open(file, *code, &why) : std::nullopt;
+    const auto added = entries ? w.ring.restore(*entries, &why) : std::nullopt;
+    if (!added) { w.err << "error: " << why << "\n"; return kFail; }
+    w.out << "restored " << *added << " key(s)\n";
     return kOk;
 }
 
@@ -84,8 +112,8 @@ int KeyCommand::show(bool json, const World &w)
     Json list = Json::Array{};
     for (const SavedKey &k : keys) {
         const std::string fingerprint = KeyFingerprint::of(k.publicKey), state = KeyRing::name(k.state);
-        list.push(Json().set("fingerprint", fingerprint).set("role", KeyRing::name(k.role)).set("state", state).set("added", k.added).set("public_key", Crypto::toBase64(k.publicKey)));
-        if (!json) w.out << fingerprint << "  " << KeyRing::name(k.role) << "  " << state << "  since " << k.added.substr(0, 10) << "\n";
+        list.push(Json().set("fingerprint", fingerprint).set("state", state).set("added", k.added).set("public_key", Crypto::toBase64(k.publicKey)));
+        if (!json) w.out << fingerprint << "  " << state << "  since " << k.added.substr(0, 10) << "\n";
     }
     Json github = Json::Array{};
     for (const std::string &api : w.ring.githubApis()) {
@@ -105,7 +133,7 @@ int KeyCommand::remove(const std::string &id, bool sure, const World &w)
         if (id.size() >= kShortestId && KeyFingerprint::of(k.publicKey).starts_with(id)) found.insert(k.publicKey);
     if (!problem.empty()) { w.err << "error: " << problem << "\n"; return kFail; }
     if (found.size() != 1) { w.err << "error: " << (found.empty() ? "no saved key has that fingerprint" : "more than one saved key starts like that") << "\n"; return kFail; }
-    if (!sure) { w.err << "error: this cannot be undone. If it is the only copy, nobody can update your machines or open what was sealed to it. Add --yes\n"; return kUsage; }
+    if (!sure) { w.err << "error: this cannot be undone. If it is the only copy, nobody can open what was sealed to it. Add --yes\n"; return kUsage; }
     if (!w.ring.remove(*found.begin(), &problem)) { w.err << "error: " << problem << "\n"; return kFail; }
     w.out << "removed\n";
     return kOk;

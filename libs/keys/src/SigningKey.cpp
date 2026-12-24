@@ -37,7 +37,7 @@ SigningKey SigningKey::parse(std::string_view base64)
 SigningKey SigningKey::load(const KeyRef &which)
 {
     if (which.isSaved()) {
-        auto l = KeyRing::shared().signingKey(which.role());
+        auto l = KeyRing::shared().signingKey();
         return {std::move(l.key), std::move(l.error)};
     }
     if (which.none()) {
@@ -56,15 +56,15 @@ bool SigningKey::available(const std::string &file)
     return !file.empty() || !fromEnvironment().empty() || !KeyRing::shared().all().empty();
 }
 
-SigningKey SigningKey::find(const std::string &file, Role role)
+SigningKey SigningKey::find(const std::string &file)
 {
     if (!file.empty()) return load(KeyRef::file(file));
     if (!fromEnvironment().empty()) return load({});
     std::string damaged;
     KeyRing::shared().all(&damaged);
     if (!damaged.empty()) return {{}, damaged};
-    if (!KeyRing::shared().signer(role)) return {{}, "Choose a signing key: --key FILE, UPDRAFT_SIGNING_KEY, or save one with: updraftctl key import FILE"};
-    SigningKey k = load(KeyRef::saved(role));
+    if (!KeyRing::shared().signer()) return {{}, "Choose a signing key: --key FILE, UPDRAFT_SIGNING_KEY, or save one with: updraftctl key import FILE"};
+    SigningKey k = load(KeyRef::saved());
     if (!k.ok()) k.error += " Or give it with --key FILE.";
     return k;
 }
@@ -72,7 +72,7 @@ SigningKey SigningKey::find(const std::string &file, Role role)
 std::vector<std::string> SigningKey::opening(const std::string &file, std::string *why)
 {
     if (file.empty() && fromEnvironment().empty() && !KeyRing::shared().all(why).empty()) return KeyRing::shared().openingKeys(why);
-    SigningKey k = find(file, Role::Commands);
+    SigningKey k = find(file);
     if (!k.ok()) { *why = k.error; return {}; }
     return {std::move(k.key)};
 }

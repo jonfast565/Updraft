@@ -170,6 +170,11 @@ bool Right::wellFormed(std::string_view r)
     return colon == std::string_view::npos ? isWord(r) : isWord(r.substr(0, colon)) && isWord(r.substr(colon + 1));
 }
 
+bool Right::known(std::string_view r)
+{
+    return has(kPeopleOnly, r) || std::any_of(kServices.begin(), kServices.end(), [&](const auto &g) { return has(g, r); });
+}
+
 std::string Right::serviceProblem(const std::vector<std::string> &rights)
 {
     const std::vector<std::string_view> *mine = nullptr;

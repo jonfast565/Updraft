@@ -4,7 +4,7 @@
 #include "FleetProfile.h"
 #include "updraft/base/Time.h"
 #include "updraft/fleet/Signers.h"
-#include "updraft/keys/KeyRing.h"
+#include "updraft/keys/KnownFleet.h"
 
 #include <algorithm>
 #include <iostream>
@@ -63,7 +63,7 @@ int DoctorCommand::look()
     m_id = ids->front();
     std::cout << (m_machine["label"].asString().empty() ? m_id : m_machine["label"].asString() + " (" + m_id + ")") << ", agent " << m_machine["agent"].asString() << ", " << m_machine["platform"].asString() << "\n";
     presence();
-    keys();
+    trust();
     commands();
     if (m_problems == 0) std::cout << "Nothing wrong from here.\n";
     return m_problems == 0 ? kOk : kFail;
@@ -94,17 +94,20 @@ void DoctorCommand::presence()
     wrong(last + "; " + every, "It is off, asleep or without a network, or its agent has stopped. On the machine: updraftctl agent status. To wake it: updraftctl fleet wake");
 }
 
-void DoctorCommand::keys()
+void DoctorCommand::trust()
 {
     const Json &t = m_machine["trust"];
-    if (!t.isObject()) return fine("has not said which signing keys it trusts (an older agent, or report.state is off)");
-    if (t["problem"].asString() == "damaged") return wrong("its record of signing keys is damaged", "Install the agent again.");
-    if (t["problem"].asString() == "refused") return wrong("it refused the published signing keys", "Is keys.json next to the policy the one you published? See docs/key-chain.md.");
-    const auto saved = updraft::keys::KeyRing::shared().signer(updraft::keys::Role::Commands);
-    if (!saved) return fine("trusts " + std::to_string(t["publisher"].size()) + " publisher key(s); none is saved here to compare with");
-    const std::string mine = KeyFingerprint::of(saved->publicKey);
-    if (has(t["publisher"], mine) || has(t["commands"], mine)) return fine("trusts the signing key saved here");
-    wrong("does not trust the signing key saved here (" + KeyFingerprint::shortForm(mine) + ")", "Commands signed with it are refused. Its owner sets public_key or command_keys in agent.json.");
+    if (!t.isObject()) return fine("has not said which trust file it has (report.state is off)");
+    const auto &fleet = updraft::keys::KnownFleet::shared();
+    const auto root = fleet.root();
+    if (root && t["root"].asString() != KeyFingerprint::of(root->key()))
+        return wrong("it was set up with another root certificate", "It belongs to another fleet, or its root_certificate in agent.json is wrong. Nothing you sign counts there.");
+    if (t["problem"].asString() == "damaged") return wrong("its trust file is damaged", "Install the agent again.");
+    if (t["problem"].asString() == "refused") return wrong("it refused the published trust file", "Is trust.json beside the policy signed by your root, with a higher serial than before? updraftctl verify trust.json");
+    const std::int64_t has = t["serial"].asInt(), newest = fleet.trust().serial();
+    if (has == 0) return wrong("it has no trust file yet, so it does nothing it is told", "Publish trust.json and trust.json.sig beside channels.json.");
+    if (has < newest) return wrong("it has trust file " + std::to_string(has) + ", the newest is " + std::to_string(newest), "It takes the new one at its next check, if it can reach it.");
+    fine("has trust file " + std::to_string(has));
 }
 
 bool DoctorCommand::isFor(const Json &targets) const

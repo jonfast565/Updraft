@@ -14,7 +14,7 @@ private:
     explicit EnrolCommand(updraft::base::CommandLine p) : m_p(std::move(p)) {}
     int write() const;
     bool where(updraft::base::Json *o, std::string *why) const;
-    bool publicKey(updraft::base::Json *o, std::string *why) const;
+    bool rootCertificate(updraft::base::Json *o, std::string *why) const;
     bool products(updraft::base::Json *o, std::string *why) const;
     bool report(updraft::base::Json *o, std::string *why) const;
     static void switchedOff(updraft::base::Json *o);

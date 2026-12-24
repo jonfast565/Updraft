@@ -255,11 +255,11 @@ BuiltCommand CommandBuilder::cosigned(BuiltCommand built)
     return CommandCodec::decode(wireOf(*built.command), &why) ? built : refuse(why);
 }
 
-std::int64_t CommandBuilder::highestSerial(const base::Json &commands, std::int64_t ceiling)
+std::int64_t CommandBuilder::highestSerial(const base::Json &commands, std::string_view account, std::int64_t ceiling)
 {
     std::int64_t best = 0;
     for (const base::Json &v : commands.array())
-        if (const std::int64_t serial = v["serial"].asInt(0); serial <= ceiling) best = std::max(best, serial);
+        if (const std::int64_t serial = v["serial"].asInt(0); v["account"].asString() == account && serial <= ceiling) best = std::max(best, serial);
     return best;
 }
 

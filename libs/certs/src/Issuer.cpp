@@ -88,4 +88,9 @@ std::optional<Certificate> Issuer::issue(const Request &request, const Wanted &w
     return make({request.name(), request.key(), w.kind, w.server && w.kind == Kind::Service, w.validity}, issuer.get(), Ossl::secretKey(m_secret).get(), why);
 }
 
+std::string Issuer::signTrust(std::string_view json) const
+{
+    return m_certificate.kind() == Kind::Root ? Signatures::file(DocumentKind::Trust, json, m_secret) : std::string();
+}
+
 } // namespace updraft::certs

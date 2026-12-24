@@ -438,12 +438,12 @@ Json CommandQueue::countsOf(const std::string &id) const
 Json CommandQueue::list(TimePoint now) const
 {
     Json out{Json::Array{}};
-    const auto rows = m_db.query("SELECT id, serial, received, expires, action, product, version, targets, COALESCE(cosigned, 0) FROM commands ORDER BY serial DESC LIMIT 100");
+    const auto rows = m_db.query("SELECT id, serial, received, expires, action, product, version, targets, COALESCE(cosigned, 0), account FROM commands ORDER BY serial DESC LIMIT 100");
     for (const updraft::db::Row &q : rows ? *rows : updraft::db::Rows{}) {
         const auto expires = Time::parseIso(q.text(3));
         Json o = countsOf(q.text(0));
         if (q.integer(8) != 0) o.set("cosigned", true);
-        o.set("id", q.text(0)).set("serial", q.integer(1)).set("received", q.text(2)).set("expires", q.text(3))
+        o.set("id", q.text(0)).set("account", q.text(9)).set("serial", q.integer(1)).set("received", q.text(2)).set("expires", q.text(3))
             .set("expired", expires && *expires <= now).set("action", q.text(4)).set("product", q.text(5)).set("version", q.text(6))
             .set("targets", Json::parse(q.text(7)).value_or(Json{}));
         if (q.text(4) == "fetch") o.set("file", q.text(5)).set("product", "");   // a fetch keeps its file name in the product column

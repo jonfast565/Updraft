@@ -1,11 +1,9 @@
 #include "Cosign.h"
 
-#include "updraft/base/Crypto.h"
 #include "updraft/base/Text.h"
 #include "updraft/keys/SigningKey.h"
 
 #include <algorithm>
-#include <cstdlib>
 #include <iostream>
 
 using updraft::base::Json;
@@ -16,32 +14,19 @@ using namespace updraft::fleet;
 namespace {
 constexpr int kOk = 0, kFail = 1, kUsage = 2;
 int fail(const std::string &why) { std::cerr << "error: " << why << "\n"; return kFail; }
-const std::string kTooOld = " (a fleet server from before second signatures cannot hold a command for one)";
 }
 
-CommandKeys Cosign::keys(const std::string &file, std::string *error)
+std::string Cosign::pushProblem(const updraft::Trust &trust, CommandAction action, const std::string &secretKey, bool cosign)
 {
-    const char *env = std::getenv("UPDRAFT_COMMAND_KEYS");
-    const std::string path = !file.empty() ? file : env ? env : "";
-    error->clear();
-    if (path.empty()) return {};
-    std::string why;
-    auto k = CommandKeys::load(path, &why);
-    if (!k) *error = "--keys: " + path + ": " + why;
-    return k.value_or(CommandKeys{});
-}
-
-std::string Cosign::pushProblem(const CommandKeys &keys, CommandAction action, const std::string &secretKey, bool cosign)
-{
-    if (keys.empty()) return {};
-    const std::string why = keys.signingProblem(action, KeyFingerprint::of(CommandSigner::publicKeyOf(secretKey)), cosign);
+    const std::string why = Rights::signingProblem(trust, action, KeyFingerprint::of(CommandSigner::publicKeyOf(secretKey)), cosign);
     return why.ends_with("needs two signatures.") ? why + " Add --cosign to leave it waiting for the second person." : why;
 }
 
-std::int64_t Cosign::highestWaitingSerial(const Json &answer)
+std::int64_t Cosign::highestWaitingSerial(const Json &answer, const std::string &account)
 {
     std::int64_t best = 0;
-    for (const CommandReview &r : CommandReview::openAll(answer, {}, nullptr)) best = std::max(best, r.command().serial);
+    for (const CommandReview &r : CommandReview::openAll(answer, {}, Time::now(), nullptr))
+        if (r.command().account == account) best = std::max(best, r.command().serial);
     return best;
 }
 
@@ -50,25 +35,22 @@ int Cosign::pushFirst(const Call &call, const Command &c, const std::string &sec
     const std::string envelope = CommandSigner::signFirst(c, secretKey);
     if (envelope.empty()) return fail("could not sign the command with that key");
     if (dryRun) { std::cout << envelope << "\n"; return kOk; }
-    Json body;
-    body.set("envelope", Json::parse(envelope).value_or(Json())).set("public_key", updraft::base::Crypto::toBase64(CommandSigner::publicKeyOf(secretKey)));
+    const Json body = Json().set("envelope", Json::parse(envelope).value_or(Json()));
     std::string why;
     const auto sent = call("POST", "/admin/pending", body.dump(), &why);
-    if (!sent) return fail(why + (Text::contains(why, "404") ? kTooOld : ""));
+    if (!sent) return fail(why);
     std::cout << "waiting for a second signature: " << c.id << " (serial " << c.serial << "), until " << Time::toIso(c.expires) << "\n"
-              << "no machine gets it before another person has run: updraftctl fleet cosign " << c.id << " --key THEIR_KEY --keys KEYS_FILE\n";
+              << "no machine gets it before another person has run: updraftctl fleet cosign " << c.id << "\n";
     return kOk;
 }
 
 std::optional<std::vector<CommandReview>> Cosign::waiting(std::string *error, Json *raw) const
 {
-    const CommandKeys known = keys(m_opt.keysFile, error);
-    if (!error->empty()) return std::nullopt;
     const auto answer = m_call("GET", "/admin/pending", {}, error);
-    if (!answer) { if (Text::contains(*error, "404")) *error += kTooOld; return std::nullopt; }
+    if (!answer) return std::nullopt;
     if (raw) *raw = *answer;
     int unreadable = 0;
-    auto list = CommandReview::openAll(*answer, known, &unreadable);
+    auto list = CommandReview::openAll(*answer, m_opt.trust, Time::now(), &unreadable);
     if (unreadable > 0) std::cerr << "warning: " << unreadable << " waiting command(s) this version cannot read were left out\n";
     return list;
 }
@@ -112,11 +94,7 @@ int Cosign::cosign() const
 {
     if (m_opt.id.empty()) { std::cerr << "error: cosign needs the command's id (updraftctl fleet pending)\n"; return kUsage; }
     std::string why;
-    if (keys(m_opt.keysFile, &why).empty()) {
-        std::cerr << "error: " << (why.empty() ? "cosign needs --keys FILE (or UPDRAFT_COMMAND_KEYS): the operators' public keys, to check who signed first" : why) << "\n";
-        return kUsage;
-    }
-    const auto key = updraft::keys::SigningKey::find(m_opt.keyFile, updraft::keys::Role::Commands);
+    const auto key = updraft::keys::SigningKey::find(m_opt.keyFile);
     if (!key.ok()) { std::cerr << "error: " << key.error << "\n"; return kUsage; }
     const auto list = waiting(&why);
     if (!list) return fail(why);

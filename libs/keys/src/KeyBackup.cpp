@@ -76,7 +76,7 @@ std::string RecoveryCode::publicKey(const std::string &code)
 std::string KeyBackup::contents(const std::vector<SavedKey> &keys)
 {
     std::vector<std::string> lines;
-    for (const SavedKey &k : keys) lines.push_back(Crypto::toBase64(k.publicKey) + " " + KeyRing::name(k.role) + " " + KeyRing::name(k.state) + "\n");
+    for (const SavedKey &k : keys) lines.push_back(Crypto::toBase64(k.publicKey) + " " + KeyRing::name(k.state) + "\n");
     std::sort(lines.begin(), lines.end());
     std::string all;
     for (const std::string &l : lines) all += l;
@@ -101,7 +101,7 @@ std::string KeyBackup::write(KeyRing &ring, const std::string &recoveryKey, cons
     for (const SavedKey &k : keys) {
         const auto secret = ring.secretOf(k.publicKey);
         if (!secret.ok()) return "The backup was not written. " + secret.error;
-        list.push(Json().set("key", Crypto::toBase64(secret.key)).set("role", KeyRing::name(k.role)).set("state", KeyRing::name(k.state)).set("added", k.added));
+        list.push(Json().set("key", Crypto::toBase64(secret.key)).set("state", KeyRing::name(k.state)).set("added", k.added));
     }
     std::string plain = Json().set("keys", std::move(list)).dump();
     const std::string sealed = SealedBox::seal(*to, plain);
@@ -132,11 +132,10 @@ std::optional<std::vector<KeyRing::Entry>> KeyBackup::open(const std::string &fi
     std::vector<KeyRing::Entry> out;
     for (const Json &j : (*list)["keys"].array()) {
         const auto key = SigningKey::parse(j["key"].asString());
-        const auto role = KeyRing::role(j["role"].asString());
         const std::string &state = j["state"].asString();
-        if (!key.ok() || !role || (state != "active" && state != "retired" && state != "next")) return fail("The backup is damaged.");
+        if (!key.ok() || (state != "active" && state != "retired" && state != "next")) return fail("The backup is damaged.");
         const State s = state == "active" ? State::Active : state == "next" ? State::Next : State::Retired;
-        out.push_back({{SigningKey::publicKeyOf(key.key), *role, s, j["added"].asString()}, key.key});
+        out.push_back({{SigningKey::publicKeyOf(key.key), s, j["added"].asString()}, key.key});
     }
     return out;
 }

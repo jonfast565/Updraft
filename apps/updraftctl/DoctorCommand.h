@@ -15,7 +15,7 @@ private:
     explicit DoctorCommand(updraft::base::CommandLine p) : m_p(std::move(p)) {}
     int look();
     void presence();
-    void keys();
+    void trust();
     void commands();
     void answer(const updraft::base::Json &command);
     void fine(const std::string &text);

@@ -1,10 +1,10 @@
 // updraftctl — publisher/developer CLI for the Updraft installer scripts (UDS).
 //   compile | lint | package | inspect | run | uninstall
 #include "AgentCommand.h"
+#include "CertCommand.h"
 #include "External.h"
 #include "Fleet.h"
 #include "KeyCommand.h"
-#include "RotationCommand.h"
 #include "NativePackaging.h"
 #include "Publish.h"
 #include "SfxCommand.h"
@@ -18,6 +18,7 @@
 #include "updraft/base/Process.h"
 #include "updraft/base/Progress.h"
 #include "updraft/base/Text.h"
+#include "updraft/keys/KnownFleet.h"
 #include "updraft/package/Package.h"
 #include "updraft/uds/Compiler.h"
 #include "updraft/uds/Interpreter.h"
@@ -51,7 +52,8 @@ void usage()
              "  lint      SCRIPT [-D NAME=VALUE]...                                            check for all three platforms\n"
              "  package   SCRIPT -o OUT.upkg --payload DIR [-p PLATFORM] [--uninstall SCRIPT] [-D ...] [--level N]\n"
              "  keygen    --out PREFIX                                                                   new Ed25519 signing keypair\n"
-             "  key       import FILE [--for commands|releases] | show | remove FINGERPRINT | github       the signing keys saved on this computer; then no --key is needed\n"
+             "  cert      root NAME | request ID | issue ID.csr --may ... | renew | revoke | show FILE    certificates, accounts and the trust file\n"
+             "  key       import FILE | show | remove FINGERPRINT | backup FILE | restore FILE | github   your signing key on this computer; then no --key is needed\n"
              "  delta     OLD.upkg NEW.upkg -o X.udelta                                                  binary delta between two packages (attach with release --delta)\n"
              "  external  add FILE|--url URL --platform ID -o SPEC.json                                    describe a vendor installer (Qt, an MSI...) to publish with release --external\n"
              "  release   create (--repo O/R | --to dir:PATH) --key K PKG...                               sign a manifest and publish a release (GitHub, or a folder for any static host)\n"
@@ -597,7 +599,7 @@ const std::map<std::string, Command, std::less<>> &commands()
 #endif
         {"agent", AgentCommand::run}, {"fleet", FleetCommand::run}, {"external", ExternalCommand::run},
         {"keygen", PublishCommands::keygen}, {"delta", PublishCommands::delta}, {"sign-package", PublishCommands::signPackage},
-        {"key", [](const std::vector<std::string> &args) { return RotationCommand::handles(args) ? RotationCommand::run(args) : KeyCommand::run(args); }}, {"release", PublishCommands::release}, {"policy", PublishCommands::policy}, {"verify", PublishCommands::verify},
+        {"key", [](const std::vector<std::string> &args) { return KeyCommand::run(args); }}, {"cert", [](const std::vector<std::string> &args) { return CertCommand::run(args); }}, {"release", PublishCommands::release}, {"policy", PublishCommands::policy}, {"verify", PublishCommands::verify},
     };
     return table;
 }
@@ -609,6 +611,7 @@ int main(int argc, char **argv)
     const std::vector<std::string> args = base::Process::arguments(argc, argv);
     if (args.empty() || args[0] == "-h" || args[0] == "--help" || args[0] == "help") { usage(); return args.empty() ? kUsage : kOk; }
     keys::KeyRing::useSystem();
+    keys::KnownFleet::useSystem();
     const std::string &cmd = args[0];
     if (cmd == "version" || cmd == "--version") { std::cout << "updraftctl (UDS format " << uds::Program::kFormat << ")\n"; return kOk; }
     const auto it = commands().find(cmd);

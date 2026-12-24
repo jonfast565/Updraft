@@ -119,7 +119,7 @@ public:
         UPDRAFT_COMPARE(back->desktop.viewerKey, built.command->desktop.viewerKey);
         REQUIRE(back->desktop.scope == DesktopGrant::Scope::Control);
 
-        Command wide = *built.command;
+        Command wide = signedBy;
         wide.machines.push_back(std::string(64, 'b'));
         REQUIRE(!CommandCodec::decode(CommandCodec::encode(wide), &why));
         UPDRAFT_COMPARE(why, std::string("desktop needs exactly one machine"));

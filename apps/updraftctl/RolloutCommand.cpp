@@ -1,9 +1,9 @@
 #include "RolloutCommand.h"
-#include "Cosign.h"
 #include "Fleet.h"
 #include "FleetProfile.h"
 #include "PackagesOption.h"
 #include "ScriptOption.h"
+#include "TrustOption.h"
 
 #include "updraft/base/CommandLine.h"
 #include "updraft/base/Fs.h"
@@ -117,11 +117,13 @@ public:
         auto p = plan(&why);
         if (!p) return fail(why);
         if (!p->version) return fail("a command can't be recalled");
-        const auto key = keys::SigningKey::find(m_p.value("key"), keys::Role::Releases);
+        const auto key = keys::SigningKey::find(m_p.value("key"));
         if (!key.ok()) return usage(key.error);
+        const auto trust = trustFor(*p, &why);
+        if (!trust) return fail(why);
         const auto policy = publish::PolicyFile::read(p->version->policyFile, &why);
         std::vector<std::string> warnings;
-        const auto done = policy ? publish::RingSigner::recall(*policy, *p, key.key, &why, &warnings) : std::nullopt;
+        const auto done = policy ? publish::RingSigner::recall(*policy, *p, key.key, *trust, &why, &warnings) : std::nullopt;
         if (!done || !done->write(p->version->policyFile, &why)) return fail(why);
         for (const std::string &w : warnings) std::cerr << "note: " << w << "\n";
         p->note(base::Time::now(), "Recalled " + p->version->product + " " + p->version->version + " in the policy.");
@@ -226,17 +228,24 @@ private:
         return seen.has_value();
     }
 
+    // Beside the policy the plan edits, or what the plan's server hands out.
+    std::optional<Trust> trustFor(const Plan &p, std::string *why) const
+    {
+        const bool local = p.version && base::Fs::existsAny(TrustFile::beside(p.version->policyFile));
+        return TrustOption::find(m_p, local ? TrustOption::beside(p.version->policyFile) : TrustOption::fromServer(p.server), why);
+    }
+
     int signRing(const Plan &p, const std::optional<publish::PolicyFile> &policy)
     {
-        const auto key = keys::SigningKey::find(m_p.value("key"), p.version ? keys::Role::Releases : keys::Role::Commands);
+        const auto key = keys::SigningKey::find(m_p.value("key"));
         if (!key.ok()) return usage(key.error);
         std::string why;
         const auto commands = p.command ? FleetCommand::call(p.server, FleetCommand::tokenFor(p.server, m_token), "GET", "/admin/commands", {}, &why) : std::optional<Json>(Json());
         if (!commands) return fail(why);
-        const auto keys = Cosign::keys(m_p.value("keys"), &why);
-        if (!why.empty()) return usage(why);
-        const std::int64_t ceiling = keys.empty() ? INT64_MAX : fleet::CommandVerifier::highestAllowedSerial(base::Time::now());
-        publish::RingSigner::Request r{key.key, m_p.value("override"), fleet::CommandBuilder::highestSerial((*commands)["commands"], ceiling), base::Time::now(), keys};
+        const auto trust = trustFor(p, &why);
+        if (!trust) return fail(why);
+        const std::int64_t ceiling = fleet::CommandVerifier::highestAllowedSerial(base::Time::now());
+        publish::RingSigner::Request r{key.key, m_p.value("override"), fleet::CommandBuilder::highestSerial((*commands)["commands"], TrustOption::accountOf(*trust, key.key), ceiling), base::Time::now(), *trust};
         publish::RingResult done = publish::RingSigner::sign(p, m_seen, m_inventory, policy, r);
         if (!done.ok()) return fail(done.error);
         if (done.policy && !done.policy->write(p.version->policyFile, &why)) return fail(why);
@@ -347,11 +356,11 @@ CommandLine options()
         .add({"valid-for", "minutes", "How long each ring's command stays valid (default 1440)", ""})
         .add({"ring", "ring", "A ring, in order (repeatable; default 5%, 25%, everyone)", "", {}, true})
         .add({"key", "file", "advance, recall: Ed25519 secret key file (or UPDRAFT_SIGNING_KEY, or the saved one: updraftctl key)", ""})
-        .add({"keys", "file", "advance: the operators' public keys, so nothing is signed that machines would refuse (or UPDRAFT_COMMAND_KEYS)", ""})
         .add({"override", "reason", "advance: go on although the plan says no; the reason is recorded", ""})
         .add({"dry-run", "", "advance: say what would be signed, and stop", ""})
         .add({"json", "", "show: print JSON", ""})
         .positionals(1, 2, "create|edit|list|show|advance|recall|delete [ID]");
+    TrustOption::add(&p);
     PackagesOption::add(&p);
     return p;
 }

@@ -15,7 +15,7 @@ public:
     struct Options {
         std::string id;         // the command (cosign, decline)
         std::string keyFile;    // the signing key (cosign)
-        std::string keysFile;   // the operators' public keys: command_keys and require_cosign ("" = $UPDRAFT_COMMAND_KEYS)
+        updraft::Trust trust;   // who may sign what
         bool yes = false;       // do not ask
         bool json = false;
     };
@@ -25,13 +25,11 @@ public:
     int cosign() const;
     int decline() const;
 
-    // The keys file, when one is named; an empty list (and "" in *error) when none is.
-    static updraft::fleet::CommandKeys keys(const std::string &file, std::string *error);
-    // Why this push cannot work as asked, going by the keys file ("" = it can, or there is no file to tell).
-    static std::string pushProblem(const updraft::fleet::CommandKeys &keys, updraft::fleet::CommandAction action, const std::string &secretKey, bool cosign);
+    // Why machines would not take this push ("" = they would).
+    static std::string pushProblem(const updraft::Trust &trust, updraft::fleet::CommandAction action, const std::string &secretKey, bool cosign);
     // Signs `c` first and leaves it waiting on the server.
     static int pushFirst(const Call &call, const updraft::fleet::Command &c, const std::string &secretKey, bool dryRun);
-    static std::int64_t highestWaitingSerial(const updraft::base::Json &answer);   // of GET /admin/pending
+    static std::int64_t highestWaitingSerial(const updraft::base::Json &answer, const std::string &account);   // in GET /admin/pending
 
 private:
     std::optional<std::vector<updraft::fleet::CommandReview>> waiting(std::string *error, updraft::base::Json *raw = nullptr) const;

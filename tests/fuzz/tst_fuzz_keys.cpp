@@ -1,34 +1,40 @@
-// Mutation fuzzing of keys.json, which anyone on the way may change: a machine learns the true keys from it, or nothing.
-#include "KeyLine.h"
+// Mutation fuzzing of the trust file, its record, certificate requests and key backups: anyone on the way may change them.
 #include "Test.h"
+#include "TestFleet.h"
 #include "updraft/base/Fs.h"
 #include "updraft/keys/KeyBackup.h"
 #include "updraft/keys/SigningKey.h"
-#include "updraft/model/TrustedKeys.h"
-#include "updraft/rotation/RotationRecord.h"
 
 #include "FuzzSupport.h"
 
 using namespace updraft;
-using test::KeyLine;
 
 class TstFuzzKeys {
 public:
-    void aMangledFileAddsNoKey()
+    // What the root signs is read only after its signature; the reader still has to stand anything, and take only what it would write.
+    void aMangledTrustFile()
     {
         test::Random rng(0x6E75);
-        KeyLine k(3);
-        k.add(0, 1);
-        k.retire(1, 0, {std::string(64, 'a')});
-        k.add(1, 2);
-        const std::string good = k.file();
-        const std::vector<std::string> states[] = {{k.pub(0)}, {k.pub(0), k.pub(1)}, {k.pub(1)}, {k.pub(1), k.pub(2)}};   // the only ones there ever were
+        test::TestFleet f;
+        f.person("alex", {"release", "command:run-script"}, "Alex from IT");
+        f.person("sam", {"command:run-script"});
+        f.service("server", {"policy", "software"});
+        f.file.cosign = {"run-script"};
+        f.file.revoked = {"eve"};
+        f.file.keptReleases = {std::string(64, 'a')};
+        const std::string good = f.json(), sig = f.sig();
+        const Trust before = f.trust();
         int refused = 0;
         for (int i = 0; i < kTextIters; ++i) {
-            TrustedKeys t(k.text(0), {}, {});
+            const std::string bad = mutate(rng, good);
             std::string why;
-            if (t.adopt(mutate(rng, good), &why) == TrustedKeys::Adopted::Refused) { ++refused; REQUIRE(!why.empty()); }
-            REQUIRE(std::find(std::begin(states), std::end(states), t.publisher()) != std::end(states));
+            const auto read = TrustFile::parse(bad, &why);
+            if (!read) { ++refused; REQUIRE(!why.empty()); }
+            else REQUIRE(read->problem().empty());
+            Trust t = before;
+            REQUIRE((bad == good || t.take(bad, sig, &why) == Trust::Taken::Refused));
+            REQUIRE(t.json() == good);
+            REQUIRE((sig == mutate(rng, sig) || t.file()->accounts.size() == 3));
         }
         REQUIRE(refused > kTextIters / 2);
     }
@@ -36,16 +42,28 @@ public:
     void aMangledRecordTrustsNoStranger()
     {
         test::Random rng(0x5E7);
-        KeyLine k(2);
-        k.add(0, 1);
-        k.retire(1, 0);
-        TrustedKeys t(k.text(0), {}, {});
-        std::string why;
-        REQUIRE(t.adopt(k.file(), &why) == TrustedKeys::Adopted::Changed);
-        const std::string saved = t.toJson();
+        test::TestFleet f;
+        f.person("alex", {"release"});
+        const Trust t = f.trust();
+        const std::string saved = t.toJson(), key = f.file.accounts[0].certificates[0].key;
         for (int i = 0; i < kTextIters; ++i) {
-            const TrustedKeys m(k.text(0), {}, mutate(rng, saved));
-            for (const std::string &key : m.publisher()) REQUIRE((key == k.pub(0) || key == k.pub(1)));
+            Trust m(f.root.front().key(), certs::Certificate::checkedBy(f.root.front()));
+            m.restore(mutate(rng, saved));
+            if (!m.file()) continue;
+            REQUIRE((m.file()->accounts.size() == 1 && m.file()->accounts[0].certificates[0].key == key));
+        }
+    }
+
+    void aMangledRequest()
+    {
+        test::Random rng(0x207);
+        const auto pair = base::Crypto::generateKeyPair();
+        const std::string good = certs::Request::make("alex", pair.secretKey);
+        for (int i = 0; i < kTextIters; ++i) {
+            std::string why;
+            const auto r = certs::Request::parse(mutate(rng, good), &why);
+            if (!r) REQUIRE(!why.empty());
+            else REQUIRE((r->name() == "alex" && r->key() == pair.publicKey));   // signed with its own key: another name or key breaks that
         }
     }
 
@@ -58,7 +76,7 @@ public:
         const std::string file = dir.path() + "/backup", code = keys::RecoveryCode::make();
         const auto pair = base::Crypto::generateKeyPair();
         keys::KeyRing ring(std::make_shared<secret_store::MemoryStore>(), {});
-        REQUIRE(ring.add(pair.secretKey, keys::Role::Commands, &why));
+        REQUIRE(ring.add(pair.secretKey, &why));
         REQUIRE(keys::KeyBackup::write(ring, keys::RecoveryCode::publicKey(code), file).empty());
         const std::string good = *base::Fs::readFile(file, 1 << 20);
         for (int i = 0; i < 300; ++i) {
@@ -71,30 +89,9 @@ public:
         for (int i = 0; i < kTextIters; ++i)
             if (const auto read = keys::RecoveryCode::read(mutate(rng, code))) REQUIRE(keys::RecoveryCode::read(*read) == read);
     }
-
-    void aMangledRecordOfARotation()
-    {
-        test::Random rng(0x207);
-        rotation::RotationRecord r;
-        r.on = true;
-        r.server = "https://fleet.example.com";
-        r.recovery = keys::RecoveryCode::publicKey(keys::RecoveryCode::make());
-        r.backup = "/safe/keys";
-        r.repos = {"acme/app"};
-        r.excused = {"silent"};
-        r.introduced = "2026-12-23T10:00:00Z";
-        const std::string good = r.dump();
-        REQUIRE(rotation::RotationRecord::parse(good, nullptr)->dump() == good);
-        for (int i = 0; i < kTextIters; ++i) {
-            std::string why;
-            const auto got = rotation::RotationRecord::parse(mutate(rng, good), &why);
-            if (!got) REQUIRE(!why.empty());
-            else REQUIRE((got->serial >= 0 && rotation::RotationRecord::parse(got->dump(), &why)));
-        }
-    }
 };
 
-UPDRAFT_CASE(TstFuzzKeys, aMangledFileAddsNoKey)
+UPDRAFT_CASE(TstFuzzKeys, aMangledTrustFile)
 UPDRAFT_CASE(TstFuzzKeys, aMangledRecordTrustsNoStranger)
 UPDRAFT_CASE(TstFuzzKeys, aMangledBackup)
-UPDRAFT_CASE(TstFuzzKeys, aMangledRecordOfARotation)
+UPDRAFT_CASE(TstFuzzKeys, aMangledRequest)

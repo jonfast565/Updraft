@@ -17,6 +17,7 @@ public:
     static constexpr const char *kPolicy = "policy", *kSoftware = "software", *kSettings = "settings", *kRelease = "release", *kGrant = "grant",
                                 *kEnrol = "enrol", *kProtectedSettings = "protected-settings", *kActivation = "activation";
     static bool wellFormed(std::string_view right);   // one this version does not know may be too
+    static bool known(std::string_view right);        // one of those above; commands are fleet::Rights' to know
     static std::string forCommand(std::string_view action) { return "command:" + std::string(action); }
     // Why an account of that kind can't hold these rights together; "" = it can. Rights unknown here are left alone: they grant nothing.
     static std::string serviceProblem(const std::vector<std::string> &rights);

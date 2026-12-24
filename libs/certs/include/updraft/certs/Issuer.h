@@ -16,6 +16,7 @@ public:
     static std::optional<Issuer> with(Certificate certificate, std::string secretKey, std::string *why);
     std::optional<Certificate> issue(const Request &request, const Wanted &wanted, std::string *why) const;
     const Certificate &certificate() const { return m_certificate; }
+    std::string signTrust(std::string_view json) const;   // the .sig file of a trust file; "" unless this is a root
 
 private:
     Issuer(Certificate c, std::string secret) : m_certificate(std::move(c)), m_secret(std::move(secret)) {}

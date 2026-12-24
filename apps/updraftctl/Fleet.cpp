@@ -4,7 +4,9 @@
 #include "Fleet.h"
 #include "FleetProfile.h"
 #include "BundleCommand.h"
+#include "CertCommand.h"
 #include "Cosign.h"
+#include "TrustOption.h"
 #include "HttpSync.h"
 #include "ResultsCommand.h"
 #include "RolloutCommand.h"
@@ -258,15 +260,16 @@ public:
         const bool guarded = SnapshotFirst::wanted(m_p);
         const auto first = guarded ? SnapshotFirst::from(m_p, *action) : std::nullopt;
         if ((guarded && !first) || !Confirmation::given(vms, m_p.values("confirm"))) return kUsage;
-        const auto key = updraft::keys::SigningKey::find(m_p.value("key"), updraft::keys::Role::Commands);
+        const auto key = updraft::keys::SigningKey::find(m_p.value("key"));
         if (!key.ok()) { std::cerr << "error: " << key.error << "\n"; return kUsage; }
         std::string why;
         const bool cosign = m_p.isSet("cosign");
-        const CommandKeys keys = Cosign::keys(m_p.value("keys"), &why);
-        if (why.empty()) why = Cosign::pushProblem(keys, *action, key.key, cosign);
+        const auto trust = TrustOption::find(m_p, TrustOption::fromServer(m_p.value("server")), &why);
+        const std::string account = trust ? TrustOption::accountOf(*trust, key.key) : std::string();
+        if (trust) why = Cosign::pushProblem(*trust, *action, key.key, cosign);
         // the snapshot is waited for here, which a second person's review could make take hours
         if (why.empty() && guarded && cosign) why = "--snapshot-first can't be used with --cosign: push the snapshot on its own, then this command";
-        if (why.empty() && guarded) why = Cosign::pushProblem(keys, CommandAction::Vm, key.key, false);
+        if (why.empty() && guarded) why = Cosign::pushProblem(*trust, CommandAction::Vm, key.key, false);
         const bool encrypt = m_p.isSet("encrypt");
         if (why.empty() && encrypt && *action != CommandAction::RunScript) why = "--encrypt is for --action run-script";
         if (why.empty() && encrypt && cosign) why = "--encrypt can't be used with --cosign: the second person could not read the script";
@@ -293,12 +296,16 @@ public:
                 : CommandBuilder::build(*action, m_p.value("product"), m_p.value("version"), target, m_p.isSet("override-window"), now, last, minutes,
                                         m_p.value("accept-license"));
         };
-        const auto build = [&](std::int64_t last) { return sealed ? sealed->seal(buildClear(last)) : buildClear(last); };
+        const auto build = [&](std::int64_t last) {
+            auto b = sealed ? sealed->seal(buildClear(last)) : buildClear(last);
+            if (b.command) b.command->account = account;
+            return b;
+        };
         const auto waiting = cosign ? m_admin.call("GET", "/admin/pending", {}, &why) : std::nullopt;   // their serials are taken too
-        std::int64_t last = std::max(highestSerial(*existing, keys), waiting ? Cosign::highestWaitingSerial(*waiting) : 0);
+        std::int64_t last = std::max(highestSerial(*existing, account), waiting ? Cosign::highestWaitingSerial(*waiting, account) : 0);
         auto built = build(last);
         if (built.command && first) {   // the push is known to be good before the snapshot is asked for
-            if (const int rc = snapshotFirst(*first, key.key, keys, &last); rc != kOk) return rc;
+            if (const int rc = snapshotFirst(*first, key.key, account, &last); rc != kOk) return rc;
             built = build(last);
         }
         if (!built.command) { std::cerr << "error: " << built.error << "\n"; return kUsage; }
@@ -439,8 +446,8 @@ public:
     {
         return BundleCommand::save(m_p, [this](const std::string &path, std::string *why) { return FleetCommand::call(m_p.value("server"), FleetCommand::tokenFor(m_p.value("server"), m_p.value("token")), "GET", path, {}, why); });
     }
-    int pending() const { return cosigner().pending(); }
-    int cosign() const { return cosigner().cosign(); }
+    int pending() const { return withTrust(&Cosign::pending); }
+    int cosign() const { return withTrust(&Cosign::cosign); }
     int decline() const { return cosigner().decline(); }
 
     int status() const
@@ -492,11 +499,12 @@ private:
 
     // The snapshot command signed, sent and waited for. Anything but kOk means the push must not go out. *last becomes the
     // highest serial the server holds then.
-    int snapshotFirst(const SnapshotFirst &s, const std::string &key, const updraft::fleet::CommandKeys &keys, std::int64_t *last) const
+    int snapshotFirst(const SnapshotFirst &s, const std::string &key, const std::string &account, std::int64_t *last) const
     {
         using namespace updraft::fleet;
-        const auto built = s.build(*last, kGuardedMinutes);
+        auto built = s.build(*last, kGuardedMinutes);
         if (!built.command) { std::cerr << "error: " << built.error << "\n"; return kUsage; }
+        built.command->account = account;
         const std::string envelope = CommandSigner::sign(*built.command, key);
         if (envelope.empty()) return fail("could not sign the command with that key");
         *last = built.command->serial;
@@ -511,7 +519,7 @@ private:
         if (rc != kOk) return fail("no confirmed snapshot; the push was not sent");
         const auto now = m_admin.call("GET", "/admin/commands", {}, &why);
         if (!now) return fail(why + "; the snapshot was taken, the push was not sent");
-        *last = std::max(*last, highestSerial(*now, keys));
+        *last = std::max(*last, highestSerial(*now, account));
         return kOk;
     }
 
@@ -559,21 +567,28 @@ private:
         return gone.has_value();
     }
 
-    // What new commands count on from. With a list of operators' keys, serials machines would refuse as too far ahead are skipped.
-    static std::int64_t highestSerial(const Json &commands, const updraft::fleet::CommandKeys &keys)
+    // What this account's next command counts on from.
+    static std::int64_t highestSerial(const Json &commands, const std::string &account)
     {
         using namespace updraft::fleet;
-        return CommandBuilder::highestSerial(commands["commands"], keys.empty() ? INT64_MAX : CommandVerifier::highestAllowedSerial(updraft::base::Time::now()));
+        return CommandBuilder::highestSerial(commands["commands"], account, CommandVerifier::highestAllowedSerial(updraft::base::Time::now()));
     }
 
     Cosign::Call admin() const
     {
         return [this](const std::string &method, const std::string &path, const std::string &body, std::string *error) { return m_admin.call(method, path, body, error); };
     }
-    Cosign cosigner() const
+    // Declining needs no trust file: it signs nothing.
+    int withTrust(int (Cosign::*verb)() const) const
+    {
+        std::string why;
+        const auto trust = TrustOption::find(m_p, TrustOption::fromServer(m_p.value("server")), &why);
+        return trust ? (cosigner(*trust).*verb)() : fail(why);
+    }
+    Cosign cosigner(updraft::Trust trust = {}) const
     {
         const auto &words = m_p.positional();
-        return Cosign(admin(), {words.size() > 1 ? words[1] : std::string(), m_p.value("key"), m_p.value("keys"), m_p.isSet("yes"), m_p.isSet("json")});
+        return Cosign(admin(), {words.size() > 1 ? words[1] : std::string(), m_p.value("key"), std::move(trust), m_p.isSet("yes"), m_p.isSet("json")});
     }
     int pushFirst(const updraft::fleet::BuiltCommand &built, const std::string &secretKey) const
     {
@@ -929,9 +944,10 @@ const char *const kUsageText =
     "                             (revert loses everything in the VM since the snapshot, and asks first)\n"
     "       updraftctl fleet push ... --snapshot-first NAME --snapshot-vm VM ... [--vm-host ID]   (a snapshot before any push that changes something)\n"
     "       updraftctl fleet push ... --action job --op stop|pause|resume --job COMMAND_ID   (the work an earlier command started)\n"
-    "       updraftctl fleet push ... --cosign [--keys FILE]                  (leave it waiting for a second person's signature)\n"
-    "       updraftctl fleet pending --server URL --token T [--keys FILE] [--json]\n"
-    "       updraftctl fleet cosign ID --server URL --token T --key FILE --keys FILE [--yes]   (shows all of it, then signs the same bytes)\n"
+    "       updraftctl fleet push ... --cosign                                 (leave it waiting for a second person's signature)\n"
+    "       updraftctl fleet trust [ROOT.pem] [--server URL]                  (the root certificate this computer goes by, and who may do what)\n"
+    "       updraftctl fleet pending --server URL --token T [--json]\n"
+    "       updraftctl fleet cosign ID --server URL --token T --key FILE [--yes]   (shows all of it, then signs the same bytes)\n"
     "       updraftctl fleet decline ID --server URL --token T [--yes]\n"
     "       updraftctl fleet push ... --action macro --macro FILE --operator NAME     (play mouse and keyboard steps; the person there is asked)\n"
     "       updraftctl fleet macro check FILE                               (is this macro valid? nothing is sent)\n"
@@ -1002,9 +1018,9 @@ CommandLine options()
         .add({"after", "n", "audit: entries after this number, all of them unless --limit is given (default: the newest 100)", ""})
         .add({"limit", "n", "audit: at most this many entries (1 to 500)", ""})
         .add({"cosign", "", "push: leave the command waiting until a second person has signed it", ""})
-        .add({"keys", "file", "push, pending, cosign: the operators' public keys (command_keys and require_cosign, JSON; or UPDRAFT_COMMAND_KEYS)", ""})
         .add({"yes", "", "cosign, decline: do not ask", ""})
         .positionals(1, 2, "status|machines|compliance|push|pending|cosign|decline|output|installs|audit");
+    TrustOption::add(&p);
     PackagesOption::add(&p, "push packages: ");
     ResultsCommand::addOptions(&p, "push: ");
     return p;
@@ -1111,6 +1127,7 @@ int FleetCommand::run(const std::vector<std::string> &args)
 {
     if (!args.empty() && LoginCommand::owns(args[0])) return LoginCommand::run(args);
     if (!args.empty() && CareCommand::owns(args[0])) return CareCommand::run(args);
+    if (!args.empty() && args[0] == "trust") return CertCommand::trust({args.begin() + 1, args.end()}, {std::cout, std::cerr});
     if (!args.empty() && args[0] == "init") return EnrolCommand::run({args.begin() + 1, args.end()});
     if (!args.empty() && args[0] == "doctor") return DoctorCommand::run({args.begin() + 1, args.end()});
     if (!args.empty() && args[0] == "wake") return WakeCommand::run({args.begin() + 1, args.end()});

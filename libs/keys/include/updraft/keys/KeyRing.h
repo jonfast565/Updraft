@@ -12,13 +12,11 @@
 
 namespace updraft::keys {
 
-enum class Role { Commands, Releases };    // what a key signs: commands to machines; policies, manifests and packages
 enum class State { Active, Retired, Next };   // retired: signs nothing any more, but still opens what was sealed to it; next: signs nothing yet
 
-// What is known of a saved key without asking the system for its secret.
+// One of this person's keys. What it may sign is in the trust file, under their account. What is known without asking the system for its secret.
 struct UPDRAFT_KEYS_EXPORT SavedKey {
     std::string publicKey;   // 32 raw bytes
-    Role role = Role::Commands;
     State state = State::Active;
     std::string added;       // RFC 3339, UTC
 };
@@ -43,23 +41,23 @@ public:
     std::string where() const { return m_store->describe(); }
 
     std::vector<SavedKey> all(std::string *problem = nullptr) const;   // problem: the file is damaged
-    std::optional<SavedKey> signer(Role role) const;   // the active one; for releases the commands key when there is no other
+    std::optional<SavedKey> signer() const;   // the active one
 
     struct Loaded {
         std::string key, error;   // 64 raw bytes, or why not in one sentence
         bool refused = false;     // the store would not hand it out
         bool ok() const { return !key.empty(); }
     };
-    Loaded signingKey(Role role);   // one that could not be had is not asked for again before askAgain()
-    std::string problem(Role role) const;   // why the last signingKey() gave none; "" when it did, or was not asked
+    Loaded signingKey();   // one that could not be had is not asked for again before askAgain()
+    std::string problem() const;   // why the last signingKey() gave none; "" when it did, or was not asked
     std::vector<std::string> openingKeys(std::string *problem = nullptr);   // every saved key, the retired ones too: for reading, never for signing
     void askAgain();                                          // after a refusal, when the user tries once more
 
-    // Saves `key` for `role`. The one it takes the place of is retired.
-    bool add(const std::string &key, Role role, std::string *why);
-    bool remove(const std::string &publicKey, std::string *why);   // for every role
-    // The second slot, while machines get to know a key: saved, but signer() goes on giving the one before. One at a time.
-    bool addNext(const std::string &key, Role role, std::string *why);
+    // Saves `key` as the one that signs. The one it takes the place of is retired.
+    bool add(const std::string &key, std::string *why);
+    bool remove(const std::string &publicKey, std::string *why);
+    // The second slot, while a key waits for its certificate: saved, but signer() goes on giving the one before. One at a time.
+    bool addNext(const std::string &key, std::string *why);
     std::optional<SavedKey> next() const;
     bool activateNext(std::string *why);                      // it signs from now on, and the one before is retired
     Loaded secretOf(const std::string &publicKey);            // of any saved key, whatever its state
@@ -75,9 +73,7 @@ public:
     bool removeGithubToken(const std::string &api, std::string *why);
     std::vector<std::string> githubApis() const;
 
-    static const char *name(Role role);
     static const char *name(State state);
-    static std::optional<Role> role(std::string_view name);
 
 private:
     struct Index { std::vector<SavedKey> keys; std::vector<std::string> github; };

@@ -507,7 +507,8 @@ public:
         std::string err;
         const auto db = db::Database::open("sqlite://" + o.dataFile, &err);
         REQUIRE(db);
-        const auto entries = all(AuditLog(*db, {}));
+        FleetTrust nobody;
+        const auto entries = all(AuditLog(*db, nobody));
         UPDRAFT_COMPARE(countOf(entries, "request-refused"), 2);
         UPDRAFT_COMPARE(countOf(entries, "export-failed"), 1);   // counted once a minute, and when the server stops
         REQUIRE(entries.back().detail["dropped"].asInt() >= 1);

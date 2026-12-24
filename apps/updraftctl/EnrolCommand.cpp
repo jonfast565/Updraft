@@ -1,15 +1,13 @@
 #include "EnrolCommand.h"
 
 #include "updraft/agent/AgentConfig.h"
-#include "updraft/base/Crypto.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Text.h"
-#include "updraft/keys/KeyRing.h"
+#include "updraft/keys/KnownFleet.h"
 
 #include <iostream>
 
 using updraft::base::CommandLine;
-using updraft::base::Crypto;
 using updraft::base::Fs;
 using updraft::base::Json;
 using updraft::base::Text;
@@ -18,7 +16,7 @@ namespace {
 constexpr int kOk = 0, kFail = 1, kUsage = 2;
 
 const char *const kText =
-    "usage: updraftctl fleet init (--policy-repo OWNER/REPO | --source URL) --product NAME[=OWNER/REPO] ... [--public-key BASE64]\n"
+    "usage: updraftctl fleet init (--policy-repo OWNER/REPO | --source URL) --product NAME[=OWNER/REPO] ... [--root ROOT.pem]\n"
     "                             [--server URL [--report-token-file FILE]] [--group NAME ...] [-o agent.json]\n"
     "       Writes a config for updraftd. What a machine's owner decides (commands, scripts, telemetry, ...) is in it, switched off.\n";
 
@@ -28,7 +26,7 @@ CommandLine options()
     p.add({"policy-repo", "owner/repo", "The GitHub repository with the signed policy", ""})
         .add({"source", "url", "Instead of GitHub: the https address (or file:///) of the update folder", ""})
         .add({"product", "name[=owner/repo]", "A product to keep up to date, and its repository on GitHub (repeatable)", "", {}, true})
-        .add({"public-key", "base64", "The publisher's public key (default: that of the saved signing key)", ""})
+        .add({"root", "file", "The fleet's root certificate (default: the one of `updraftctl fleet trust`)", ""})
         .add({"server", "url", "The fleet server to report to", ""})
         .add({"report-token-file", "file", "A file with the server's report token", ""})
         .add({"group", "name", "A host group (repeatable)", "", {}, true})
@@ -52,7 +50,7 @@ int EnrolCommand::write() const
 {
     std::string why;
     Json o;
-    if (!where(&o, &why) || !publicKey(&o, &why) || !products(&o, &why) || !report(&o, &why)) return bad(why);
+    if (!where(&o, &why) || !rootCertificate(&o, &why) || !products(&o, &why) || !report(&o, &why)) return bad(why);
     Json groups = Json::Array{};
     for (const std::string &g : m_p.values("group")) groups.push(g);
     o.set("host_groups", groups);
@@ -74,14 +72,17 @@ bool EnrolCommand::where(Json *o, std::string *why) const
     return true;
 }
 
-bool EnrolCommand::publicKey(Json *o, std::string *why) const
+bool EnrolCommand::rootCertificate(Json *o, std::string *why) const
 {
-    std::string key = Text::trimmed(m_p.value("public-key"));
-    if (key.empty())
-        if (const auto saved = updraft::keys::KeyRing::shared().signer(updraft::keys::Role::Releases)) key = Crypto::toBase64(saved->publicKey);
-    if (key.empty()) { *why = "no signing key is saved here: give the publisher's with --public-key"; return false; }
-    if (!Crypto::fromBase64(key, 32)) { *why = "--public-key must be an Ed25519 public key, base64 (updraftctl key show)"; return false; }
-    o->set("public_key", key);
+    using updraft::certs::Certificate;
+    auto root = updraft::keys::KnownFleet::shared().root();
+    if (m_p.isSet("root")) {
+        const auto pem = Fs::readFile(m_p.value("root"), Certificate::kMaxPem, why);
+        root = pem ? Certificate::parseRoot(*pem, why) : std::nullopt;
+        if (!root) return false;
+    }
+    if (!root) { *why = "this computer does not know your fleet's root certificate: give it with --root ROOT.pem"; return false; }
+    o->set("root_certificate", root->text());
     return true;
 }
 

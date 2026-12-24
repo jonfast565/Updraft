@@ -1,0 +1,28 @@
+#pragma once
+#include "updraft/base/CommandLine.h"
+#include "updraft/model/Trust.h"
+
+#include <functional>
+#include <optional>
+#include <string>
+
+// Whose signatures count, for a command that signs or checks something. The root is the one a person chose for this computer
+// (`updraftctl fleet trust ROOT.pem`) or --root FILE; it never comes from a server. The trust file is found where the machines find theirs.
+class TrustOption {
+public:
+    struct Files { std::string json, signature; };
+    using Fetch = std::function<std::optional<Files>(std::string *why)>;   // nullopt: there is none to be had
+
+    static void add(updraft::base::CommandLine *p);                        // --root and --trust
+    static std::optional<updraft::Trust> find(const updraft::base::CommandLine &p, const Fetch &fetch, std::string *why);
+    static bool given(const updraft::base::CommandLine &p);                // whether find() has a root to start from
+    static Fetch fromServer(const std::string &server);                    // its update folder, which anybody may read
+    static Fetch beside(const std::string &policyFile);                    // trust.json next to a policy on this computer
+
+    // The account a key belongs to, "" when the trust file knows no such key.
+    static std::string accountOf(const updraft::Trust &trust, const std::string &secretKey);
+
+private:
+    static std::string rootFile(const updraft::base::CommandLine &p);
+    static std::optional<Files> read(const std::string &file, std::string *why);
+};

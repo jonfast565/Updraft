@@ -99,6 +99,17 @@ struct AgeingApi {
     }
 };
 
+// Somebody who may sign every command, as options for updraftctl.
+std::vector<std::string> signedBySomebody(const std::string &folder, std::vector<std::string> args)
+{
+    const auto me = test::Operator::everything();
+    const auto fleet = test::Operators::fleet({&me});
+    const std::pair<std::string, std::string> files[] = {{"key", base::Crypto::toBase64(me.pair.secretKey)}, {"root.pem", fleet.root.front().pem()}, {"trust.json", fleet.json()}, {"trust.json.sig", fleet.sig()}};
+    for (const auto &[name, text] : files) REQUIRE(base::Fs::writeFileAtomic(folder + "/" + name, text));
+    args.insert(args.end(), {"--key", folder + "/key", "--root", folder + "/root.pem", "--trust", folder + "/trust.json"});
+    return args;
+}
+
 } // namespace
 
 class TstFleetCare {
@@ -161,13 +172,8 @@ public:
         REQUIRE_MESSAGE(Text::contains(bad.err, "column "), bad.err.c_str());
 
         test::TempDir dir;
-        const std::string key = dir.filePath("key");
-        {
-            test::File f(key);
-            REQUIRE(f.open(test::File::WriteOnly));
-            f.write(base::Crypto::toBase64(base::Crypto::generateKeyPair().secretKey));
-        }
-        const std::vector<std::string> push{"push", "--key", key, "--action", "check-now", "--where"};
+        auto push = signedBySomebody(dir.path(), {"push", "--action", "check-now"});
+        push.push_back("--where");
         const auto with = [&](std::initializer_list<std::string> more) { auto a = push; a.insert(a.end(), more); return api.ctl(a); };
         const auto none = with({"disk.free < 1 GB"});
         UPDRAFT_COMPARE(none.code, 1);
@@ -305,20 +311,18 @@ public:
         w.api.report(wakeReport(Store::kMachine, "office", {"a4:83:e7:01:02:03"}, false));
         w.api.report(wakeReport(Store::kOther, "office", {}, true));
         w.lastSeenDaysAgo(Store::kMachine, 30);
-        const std::string key = w.dir.filePath("key");
-        REQUIRE(base::Fs::writeFileAtomic(key, base::Crypto::toBase64(base::Crypto::generateKeyPair().secretKey)));
-        const auto dry = w.api.ctl({"wake", Store::kMachine, "--key", key, "--dry-run"});
+        const auto dry = w.api.ctl(signedBySomebody(w.dir.path(), {"wake", Store::kMachine, "--dry-run"}));
         REQUIRE_MESSAGE(dry.code == 0, dry.err.c_str());
         const std::string payload = base::Crypto::fromBase64Up(Json::parse(dry.out).value_or(Json())["payload"].asString(), 65536).value_or("");
         REQUIRE_MESSAGE((Text::contains(payload, Store::kOther) && Text::contains(payload, "a4:83:e7:01:02:03") && !Text::contains(payload, Store::kMachine)), payload.c_str());
 
-        const auto sent = w.api.ctl({"wake", Store::kMachine, "--key", key});
+        const auto sent = w.api.ctl(signedBySomebody(w.dir.path(), {"wake", Store::kMachine}));
         REQUIRE_MESSAGE(sent.code == 0, sent.err.c_str());
         const std::string listed = w.api.call("GET", "/admin/commands").body, audit = w.api.call("GET", "/admin/audit?after=0&limit=500").body;
         REQUIRE_MESSAGE(Text::contains(listed, "1 address"), listed.c_str());
         REQUIRE((!Text::contains(listed, "a4:83:e7") && !Text::contains(audit, "a4:83:e7")));   // viewers read the first, the second is kept long
 
-        const auto awake = w.api.ctl({"wake", Store::kOther, "--key", key});
+        const auto awake = w.api.ctl(signedBySomebody(w.dir.path(), {"wake", Store::kOther}));
         UPDRAFT_COMPARE(awake.code, 1);
         REQUIRE_MESSAGE(Text::contains(awake.err, "Always on is online"), awake.err.c_str());
         UPDRAFT_COMPARE(w.api.call("GET", "/admin/wake").status, 400);
@@ -561,7 +565,9 @@ public:
     void initWritesAConfigWithEverythingOff()
     {
         test::TempDir d;
-        const std::string file = d.path() + "/agent.json", key = base::Crypto::toBase64(base::Crypto::generateKeyPair().publicKey);
+        const std::string file = d.path() + "/agent.json", root = d.path() + "/root.pem";
+        const test::TestFleet fleet;
+        REQUIRE(base::Fs::writeFileAtomic(root, fleet.root.front().pem()));
         const auto init = [&](std::vector<std::string> args) {
             args.insert(args.begin(), {"fleet", "init", "-o", file});
             test::Process p;
@@ -569,22 +575,22 @@ public:
             REQUIRE(p.waitForFinished(60000));
             return p.exitCode();
         };
-        UPDRAFT_COMPARE(init({"--policy-repo", "acme/policy", "--public-key", key}), 2);                               // no product
-        UPDRAFT_COMPARE(init({"--policy-repo", "acme/policy", "--public-key", "short", "--product", "app=acme/app"}), 2);
-        UPDRAFT_COMPARE(init({"--policy-repo", "acme/policy", "--public-key", key, "--product", "app"}), 2);           // GitHub needs its repository
-        UPDRAFT_COMPARE(init({"--source", "http://example.org/x", "--public-key", key, "--product", "app"}), 2);       // not https
+        UPDRAFT_COMPARE(init({"--policy-repo", "acme/policy", "--root", root}), 2);                               // no product
+        UPDRAFT_COMPARE(init({"--policy-repo", "acme/policy", "--root", file + ".nothing", "--product", "app=acme/app"}), 2);
+        UPDRAFT_COMPARE(init({"--policy-repo", "acme/policy", "--root", root, "--product", "app"}), 2);           // GitHub needs its repository
+        UPDRAFT_COMPARE(init({"--source", "http://example.org/x", "--root", root, "--product", "app"}), 2);       // not https
         REQUIRE(!base::Fs::existsAny(file));
-        UPDRAFT_COMPARE(init({"--policy-repo", "acme/policy", "--public-key", key, "--product", "app=acme/app", "--server", "https://fleet.example.org/", "--group", "lab"}), 0);
+        UPDRAFT_COMPARE(init({"--policy-repo", "acme/policy", "--root", root, "--product", "app=acme/app", "--server", "https://fleet.example.org/", "--group", "lab"}), 0);
         const std::string text = base::Fs::readFile(file, 1 << 20).value();
         std::string why;
         const auto c = agent::AgentConfig::fromJson(text, &why);
         REQUIRE_MESSAGE(c, why);
         UPDRAFT_COMPARE(c->report.url, std::string("https://fleet.example.org/v1/report"));
-        REQUIRE((c->products.size() == 1 && c->hostGroups == std::vector<std::string>{"lab"} && c->publicKey == key));
+        REQUIRE((c->products.size() == 1 && c->hostGroups == std::vector<std::string>{"lab"} && c->rootCertificate == fleet.root.front().der()));
         REQUIRE(!(c->report.commands || c->report.telemetry || c->report.identify || c->report.posture || c->report.live || c->report.installLogs));
         REQUIRE(!(c->externalInstallers.enabled || c->scripts.enabled || c->downloads.enabled || c->collect.enabled || c->osPackages.enabled || c->osUpdates.enabled));
         REQUIRE(!(c->vms.enabled || c->desktop.enabled || c->terminal.enabled || c->restart.enabled || c->netboot.enabled || c->wakeSend || c->nearby.serve));
-        UPDRAFT_COMPARE(init({"--policy-repo", "acme/other", "--public-key", key, "--product", "app=acme/app"}), 1);   // never over one that is there
+        UPDRAFT_COMPARE(init({"--policy-repo", "acme/other", "--root", root, "--product", "app=acme/app"}), 1);   // never over one that is there
         UPDRAFT_COMPARE(base::Fs::readFile(file, 1 << 20).value(), text);
     }
 
@@ -592,7 +598,7 @@ public:
     {
         Api api;
         const std::string id = "abcdef0123456789";
-        const test::Operator me("", {});
+        const test::Operator me = test::Operator::everything();
         const auto push = [&](fleet::CommandAction action, std::int64_t serial) {
             fleet::CommandTarget t;
             t.machines = {id};
@@ -623,7 +629,7 @@ public:
         // what was sent is given back as it was signed, and that is on the record
         const auto e = Json::parse(api.call("GET", "/admin/commands/" + script.id + "/envelope").body).value_or(Json());
         std::string why;
-        REQUIRE_MESSAGE(fleet::SentCommand::read(e["envelope"].dump(), script.id, {key.publicKey}, &why), why);
+        REQUIRE_MESSAGE(fleet::SentCommand::read(e["envelope"].dump(), script.id, test::Operators::trust({&me}), base::Time::now(), &why), why);
         REQUIRE(Text::contains(api.call("GET", "/admin/audit?after=0&limit=500").body, "envelope-read"));
         UPDRAFT_COMPARE(api.call("GET", "/admin/commands/cmd-nope/envelope").status, 404);
         UPDRAFT_COMPARE(api.call("GET", "/admin/commands/" + script.id + "/envelope", {}, "wrong").status, 401);
@@ -720,9 +726,7 @@ public:
         const auto listed = api.ctl({"machines", "--tag", "lab"});
         REQUIRE_MESSAGE((Text::contains(listed.out, "Low") && Text::contains(listed.out, "#lab") && !Text::contains(listed.out, "Roomy")), listed.out.c_str());
         test::TempDir dir;
-        const std::string key = dir.filePath("key");
-        REQUIRE(base::Fs::writeFileAtomic(key, base::Crypto::toBase64(base::Crypto::generateKeyPair().secretKey)));
-        const auto dry = api.ctl({"push", "--key", key, "--action", "check-now", "--tag", "lab", "--dry-run"});
+        const auto dry = api.ctl(signedBySomebody(dir.path(), {"push", "--action", "check-now", "--tag", "lab", "--dry-run"}));
         REQUIRE_MESSAGE(dry.code == 0, dry.err.c_str());
         const std::string payload = base::Crypto::fromBase64Up(Json::parse(dry.out).value_or(Json())["payload"].asString(), 65536).value_or("");
         REQUIRE_MESSAGE((Text::contains(payload, Store::kMachine) && !Text::contains(payload, "lab")), payload.c_str());   // names, never the tag

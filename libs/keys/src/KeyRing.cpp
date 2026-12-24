@@ -44,15 +44,7 @@ void KeyRing::useSystem()
     use(std::make_unique<KeyRing>(std::move(store), file));
 }
 
-const char *KeyRing::name(Role role) { return role == Role::Commands ? "commands" : "releases"; }
-
 const char *KeyRing::name(State state) { return state == State::Active ? "active" : state == State::Retired ? "retired" : "next"; }
-
-std::optional<Role> KeyRing::role(std::string_view name)
-{
-    for (const Role r : {Role::Commands, Role::Releases}) if (name == KeyRing::name(r)) return r;
-    return std::nullopt;
-}
 
 std::string KeyRing::entry(const std::string &publicKey) { return "signing key " + Crypto::toBase64(publicKey); }
 
@@ -76,10 +68,9 @@ std::optional<KeyRing::Index> KeyRing::readIndex(std::string *why) const
     Index index;
     for (const Json &j : (*o)["keys"].array()) {
         const auto pub = Crypto::fromBase64(j["public_key"].asString(), Crypto::kPublicKeyBytes);
-        const auto role = KeyRing::role(j["role"].asString());
         const std::string &state = j["state"].asString();
-        if (!pub || !role || (state != "active" && state != "retired" && state != "next")) return bad("an entry is damaged");
-        index.keys.push_back({*pub, *role, state == "active" ? State::Active : state == "next" ? State::Next : State::Retired, j["added"].asString()});
+        if (!pub || (state != "active" && state != "retired" && state != "next")) return bad("an entry is damaged");
+        index.keys.push_back({*pub, state == "active" ? State::Active : state == "next" ? State::Next : State::Retired, j["added"].asString()});
     }
     for (const Json &api : (*o)["github"].array()) index.github.push_back(api.asString());
     return index;
@@ -90,7 +81,7 @@ bool KeyRing::writeIndex(const Index &index, std::string *why)
     Json list = Json::Array{}, github = Json::Array{};
     for (const std::string &api : index.github) github.push(api);
     for (const SavedKey &k : index.keys)
-        list.push(Json().set("public_key", Crypto::toBase64(k.publicKey)).set("role", name(k.role)).set("state", name(k.state)).set("added", k.added));
+        list.push(Json().set("public_key", Crypto::toBase64(k.publicKey)).set("state", name(k.state)).set("added", k.added));
     const std::string text = Json().set("keys", std::move(list)).set("github", std::move(github)).dump(2) + "\n";
     if (m_file.empty()) { m_text = text; return true; }
     std::string reason;
@@ -105,15 +96,10 @@ std::vector<SavedKey> KeyRing::all(std::string *problem) const
     return readIndex(problem).value_or(Index()).keys;
 }
 
-std::optional<SavedKey> KeyRing::signer(Role role) const
+std::optional<SavedKey> KeyRing::signer() const
 {
-    std::optional<SavedKey> commands;
-    for (const SavedKey &k : all()) {
-        if (k.state != State::Active) continue;
-        if (k.role == role) return k;
-        if (k.role == Role::Commands) commands = k;
-    }
-    return commands;   // never the other way round: a releases key was not given to send commands with
+    for (const SavedKey &k : all()) if (k.state == State::Active) return k;
+    return std::nullopt;
 }
 
 // ---- the secrets -----------------------------------------------------------------------------------------------------
@@ -133,12 +119,12 @@ KeyRing::Loaded KeyRing::load(const SavedKey &k)
     return {key.key, {}};
 }
 
-KeyRing::Loaded KeyRing::signingKey(Role role)
+KeyRing::Loaded KeyRing::signingKey()
 {
     const std::lock_guard lock(m_mutex);
     std::string why;
     if (!readIndex(&why)) return {{}, why};
-    const auto k = signer(role);
+    const auto k = signer();
     return k ? load(*k) : Loaded{{}, "No signing key is saved on this computer."};
 }
 
@@ -154,10 +140,10 @@ std::vector<std::string> KeyRing::openingKeys(std::string *problem)
     return out;
 }
 
-std::string KeyRing::problem(Role role) const
+std::string KeyRing::problem() const
 {
     const std::lock_guard lock(m_mutex);
-    const auto k = signer(role);
+    const auto k = signer();
     const auto it = k ? m_failed.find(k->publicKey) : m_failed.end();
     return it == m_failed.end() ? std::string() : it->second.error;
 }
@@ -172,7 +158,7 @@ void KeyRing::askAgain()
 
 // The secret goes in before the list names it, so a crash in between leaves at worst a secret that nothing uses. It goes out
 // before the list drops it: what is no longer listed is really gone.
-bool KeyRing::add(const std::string &key, Role role, std::string *why)
+bool KeyRing::add(const std::string &key, std::string *why)
 {
     const std::lock_guard lock(m_mutex);
     const std::string pub = SigningKey::publicKeyOf(key);
@@ -183,12 +169,12 @@ bool KeyRing::add(const std::string &key, Role role, std::string *why)
     if (!store(key, why)) return false;
     std::string added = base::Time::toIso(base::Time::now());
     std::erase_if(keys, [&](const SavedKey &k) {
-        if (k.publicKey != pub || k.role != role) return false;
+        if (k.publicKey != pub) return false;
         added = k.added;   // saved again: as old as it was
         return true;
     });
-    for (SavedKey &k : keys) if (k.role == role) k.state = State::Retired;
-    keys.push_back({pub, role, State::Active, added});
+    for (SavedKey &k : keys) if (k.state == State::Active) k.state = State::Retired;
+    keys.push_back({pub, State::Active, added});
     if (!writeIndex(*index, why)) return false;
     m_failed.erase(pub);
     m_loaded[pub] = key;
@@ -210,7 +196,7 @@ std::optional<SavedKey> KeyRing::next() const
     return std::nullopt;
 }
 
-bool KeyRing::addNext(const std::string &key, Role role, std::string *why)
+bool KeyRing::addNext(const std::string &key, std::string *why)
 {
     const std::lock_guard lock(m_mutex);
     const std::string pub = SigningKey::publicKeyOf(key);
@@ -219,7 +205,7 @@ bool KeyRing::addNext(const std::string &key, Role role, std::string *why)
     if (pub.empty()) { *why = "That isn't an Ed25519 secret key."; return false; }
     if (std::any_of(index->keys.begin(), index->keys.end(), [&](const SavedKey &k) { return k.publicKey == pub || k.state == State::Next; })) { *why = "There is a next key already."; return false; }
     if (!store(key, why)) return false;
-    index->keys.push_back({pub, role, State::Next, base::Time::toIso(base::Time::now())});
+    index->keys.push_back({pub, State::Next, base::Time::toIso(base::Time::now())});
     if (!writeIndex(*index, why)) return false;
     m_loaded[pub] = key;
     return true;
@@ -232,17 +218,8 @@ bool KeyRing::activateNext(std::string *why)
     if (!index) return false;
     const auto next = std::find_if(index->keys.begin(), index->keys.end(), [](const SavedKey &k) { return k.state == State::Next; });
     if (next == index->keys.end()) { *why = "There is no next key."; return false; }
-    const SavedKey now = *next;
-    std::string before;
-    for (const SavedKey &k : index->keys) if (k.role == now.role && k.state == State::Active) before = k.publicKey;
-    std::vector<SavedKey> more;   // the key before may be saved for the other role too: both go on together
-    for (SavedKey &k : index->keys) {
-        if (k.state != State::Active || k.publicKey != before) continue;
-        k.state = State::Retired;
-        if (k.role != now.role) more.push_back({now.publicKey, k.role, State::Active, now.added});
-    }
-    for (SavedKey &k : index->keys) if (k.state == State::Next) k.state = State::Active;
-    index->keys.insert(index->keys.end(), more.begin(), more.end());
+    for (SavedKey &k : index->keys) if (k.state == State::Active) k.state = State::Retired;
+    next->state = State::Active;
     return writeIndex(*index, why);
 }
 
@@ -261,10 +238,10 @@ std::optional<int> KeyRing::restore(const std::vector<Entry> &entries, std::stri
     int added = 0;
     for (const Entry &e : entries) {
         const auto &keys = index->keys;
-        if (std::any_of(keys.begin(), keys.end(), [&](const SavedKey &k) { return k.publicKey == e.about.publicKey && k.role == e.about.role; })) continue;
+        if (std::any_of(keys.begin(), keys.end(), [&](const SavedKey &k) { return k.publicKey == e.about.publicKey; })) continue;
         if (!store(e.key, why)) return std::nullopt;
         SavedKey k = e.about;
-        const bool taken = std::any_of(keys.begin(), keys.end(), [&](const SavedKey &o) { return o.state == k.state && (o.role == k.role || k.state == State::Next); });
+        const bool taken = std::any_of(keys.begin(), keys.end(), [&](const SavedKey &o) { return o.state == k.state; });
         if (k.state != State::Retired && taken) k.state = State::Retired;
         index->keys.push_back(k);
         m_failed.erase(k.publicKey);
