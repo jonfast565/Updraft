@@ -1,4 +1,4 @@
-# The suites that use Qt, included from tests/CMakeLists.txt when Qt is found: tests/gui (widgets, Qt adapters) and
+# The suites that use Qt, included from tests/CMakeLists.txt when Qt is found: tests/gui (windows, Qt adapters) and
 # tests/parity (std code checked against the Qt code it replaced).
 # For doctest suites that still need Qt while they move off it: a QCoreApplication and waits that run its events.
 add_library(updraft_doctest_qtmain STATIC gui/support/QtMain.cpp)

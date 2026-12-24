@@ -64,12 +64,9 @@ struct Bench : PackagerBench {
     {
         for (int i = 0; i < 40 && focused() != name; ++i) key(Qt::Key_Tab);
         UPDRAFT_COMPARE(focused(), name);
-        const QQuickItem *at = w->activeFocusItem();   // and it is in sight, once the page has scrolled to it
-        const auto inSight = [&] {
-            const QRectF where = at->mapRectToScene(QRectF(0, 0, at->width(), at->height()));
-            return where.top() >= 0 && where.bottom() <= w->height();
-        };
-        UPDRAFT_TRY(inSight(), 5000);
+        const QQuickItem *at = w->activeFocusItem();   // and it is in sight
+        const QRectF where = at->mapRectToScene(QRectF(0, 0, at->width(), at->height()));
+        REQUIRE_MESSAGE((where.top() >= 0 && where.bottom() <= w->height()), qPrintable(name));
     }
     QString message() const { return sees("message") ? text("messageText") : QString(); }
     // The usual size, and the smallest.

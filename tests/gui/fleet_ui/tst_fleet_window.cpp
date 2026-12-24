@@ -27,7 +27,7 @@ namespace {
 
 const QString kLow = "0123456789abcdef", kRoomy = "fedcba9876543210", kSilent = "1234123412341234";
 
-// A server with three machines and three people, and the new window looking at it.
+// A server with three machines and three people, and the window looking at it.
 struct World {
     QTemporaryDir dir;
     AccountsServer s{dir.filePath("fleet.sqlite").toStdString()};
@@ -785,6 +785,19 @@ public:
         }
     }
 
+    void whatWasSeenStaysWhenTheServerIsGone()
+    {
+        World world;
+        world.enter("oscar");
+        world.desk()->setPlace(ConsoleDesk::Machines);
+        world.s.stop();
+        world.client.refresh();
+        UPDRAFT_TRY_COMPARE(QuickLook::text(world.w(), "connection"), QString("Offline"), 10000);
+        UPDRAFT_COMPARE(world.machines()->list()->count(), 3);
+        UPDRAFT_COMPARE(world.machines()->state(), int(MachinesDesk::Shown));
+        world.look("console-19-offline");
+    }
+
     void theViewComesBack()
     {
         QTemporaryDir dir;
@@ -834,4 +847,5 @@ UPDRAFT_CASE(TstFleetWindow, virtualMachinesAreFilledIn)
 UPDRAFT_CASE(TstFleetWindow, aVirtualMachineIsStoppedByKeyboardAlone)
 UPDRAFT_CASE(TstFleetWindow, anEndedSessionAsksAgain)
 UPDRAFT_CASE(TstFleetWindow, aSmallWindowCutsNothingOff)
+UPDRAFT_CASE(TstFleetWindow, whatWasSeenStaysWhenTheServerIsGone)
 UPDRAFT_CASE(TstFleetWindow, theViewComesBack)

@@ -79,7 +79,7 @@ class UPDRAFT_FLEET_UI_EXPORT RecordForm : public SendForm {
     Q_PROPERTY(bool undoable READ undoable NOTIFY changed FINAL)
 public:
     using Pick = std::function<QString()>;                                           // asks for a file; "" for none
-    explicit RecordForm(const QString &what, QObject *parent = nullptr);             // of the files, in the dialogs
+    explicit RecordForm(const QString &what, QObject *parent = nullptr);             // "Virtual machines": names the files
     void setPicks(Pick open, Pick save) { m_open = std::move(open); m_save = std::move(save); }
 
     bool wide() const override { return true; }

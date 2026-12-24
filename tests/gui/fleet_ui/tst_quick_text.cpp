@@ -1,5 +1,4 @@
-// The terminal and the script editor as parts of a Qt Quick window: the same keys, clipboard, history and pictures as their
-// widgets have in tst_terminal_ui and tst_script_editor.
+// The terminal and the script editor as parts of a window: keys, clipboard, history and pictures.
 #include "../support/QuickLook.h"
 #include "updraft/code_edit/ScriptDocument.h"
 #include "updraft/fleet_ui/TerminalItem.h"

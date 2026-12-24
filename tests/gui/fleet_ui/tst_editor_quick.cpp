@@ -264,7 +264,7 @@ public:
         ScriptEditorDesk *e = opened(w);
         QQuickWindow *in = window(w);
         w.look(in, "editor-0-empty");
-        e->source()->openText("bash", kClean, "From Script history (cmd-1a2b). Signed by this console: this is the text it signed.");
+        e->source()->openText("bash", kClean, "From the Scripts page (cmd-1a2b). Signed by this console: this is the text it signed.");
         REQUIRE(e->target()->target().isEmpty());            // nobody to start with
         UPDRAFT_COMPARE(e->whyNotRun(), QString("Choose who it is for."));
         REQUIRE(!QuickLook::enabled(in, "run"));

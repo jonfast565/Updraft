@@ -1,5 +1,5 @@
-// The combined results in their Qt Quick window: the same reading of a push as tst_results_view has, and every way there from
-// the new console. UPDRAFT_SCREENSHOTS=<dir> saves the views in light and dark mode.
+// The combined results in their window: how a command's answers are read, and every way there from
+// the console. UPDRAFT_SCREENSHOTS=<dir> saves the views in light and dark mode.
 #include "FakeFleet.h"
 #include "ScriptWorld.h"
 #include "updraft/quick_style/Engine.h"

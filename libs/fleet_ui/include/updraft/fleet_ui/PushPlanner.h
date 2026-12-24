@@ -13,7 +13,7 @@ namespace updraft::fleet_ui {
 using PushTarget = fleet::CommandTarget;
 using BuiltCommand = fleet::BuiltCommand;
 
-// What a push would do, worked out from what the console already knows. Pure: no widgets, no network.
+// What a command would do, worked out from what the console already knows. Pure: no windows, no network.
 struct PushPlan {
     struct Skip { QString id, name, reason; };
     QStringList receive;      // online or stale: will get it at their next report

@@ -7,6 +7,7 @@
 #include "Operators.h"
 #include "SealedScripts.h"
 #include "Test.h"
+#include "TestHttpServer.h"
 #include "ThisComputer.h"
 #include "Vouching.h"
 #include "updraft/base/Fs.h"
@@ -341,6 +342,25 @@ public:
     }
 
     // ---- several at once ----
+
+    void aServerThatIgnoresTheConditionIsNotBelieved()
+    {
+        test::TestHttpServer old([](const auto &c, const test::TestHttpServer::Request &) {   // every machine, whatever was asked
+            const std::string body = R"({"machines":[{"id":"0123456789abcdef"},{"id":"fedcba9876543210"}]})";
+            c->write("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: " + std::to_string(body.size()) + "\r\nConnection: close\r\n\r\n" + body);
+            c->close();
+        });
+        REQUIRE(old.start());
+        QtFleetClient client;
+        ConsoleCore core(&client);
+        UPDRAFT_COMPARE(client.setServer(QUrl(QStringLiteral("http://127.0.0.1:%1").arg(old.port())), "any"), QString());
+        QString problem;
+        QStringList found{"none yet"};
+        core.findMachines("disk.free < 10 GB", [&](const QString &why, const QStringList &ids, int) { problem = why; found = ids; });
+        UPDRAFT_TRY(!problem.isEmpty(), 10000);
+        REQUIRE_MESSAGE(problem.contains("too old"), qPrintable(problem));
+        REQUIRE(found.isEmpty());
+    }
 
     void severalVmsAndJobsAreOneQuestion()
     {
@@ -797,6 +817,7 @@ UPDRAFT_CASE(TstConsoleCore, withoutAKeyOrWhenItIsRefusedItIsAsked)
 UPDRAFT_CASE(TstConsoleCore, aPickedKeyIsRememberedOnlyWhenAccepted)
 UPDRAFT_CASE(TstConsoleCore, aSecondClickIsNotASecondCommand)
 UPDRAFT_CASE(TstConsoleCore, anotherAccountsNumbersDoNotCount)
+UPDRAFT_CASE(TstConsoleCore, aServerThatIgnoresTheConditionIsNotBelieved)
 UPDRAFT_CASE(TstConsoleCore, severalVmsAndJobsAreOneQuestion)
 UPDRAFT_CASE(TstConsoleCore, oneMachineIsWokenAtOnceAndTwoAreAskedAbout)
 UPDRAFT_CASE(TstConsoleCore, aCommandGoesOutAgain)

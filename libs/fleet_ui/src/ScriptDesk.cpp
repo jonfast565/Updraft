@@ -25,7 +25,7 @@ void ScriptDesk::openText(const Text &text, const QStringList &machines)
 
 QString ScriptDesk::originOf(const QString &command, ScriptOrigin::Source source)
 {
-    const QString origin = QStringLiteral("From Script history (%1). %2").arg(command, ScriptOrigin::text(source));
+    const QString origin = QStringLiteral("From the Scripts page (%1). %2").arg(command, ScriptOrigin::text(source));
     return source == ScriptOrigin::Source::Server ? origin + QStringLiteral(" Its arguments and checks are the server's copy too: read them before you run it.") : origin;
 }
 
