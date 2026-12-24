@@ -127,6 +127,14 @@ public:
         QQuickWindow *w = world.w();
         UPDRAFT_COMPARE(QuickLook::text(w, "connection"), QString("Not connected"));
         world.look("console-0-signed-out");
+        QSet<QString> words;                                 // each page says what is to be seen there
+        for (const int place : {ConsoleDesk::Overview, ConsoleDesk::Machines, ConsoleDesk::Software, ConsoleDesk::Rollouts, ConsoleDesk::Scripts, ConsoleDesk::Compliance}) {
+            world.desk()->setPlace(place);
+            words << world.desk()->signInWords();
+        }
+        UPDRAFT_COMPARE(int(words.size()), 6);
+        world.look("console-0-signed-out-rules");
+        world.desk()->setPlace(ConsoleDesk::Overview);
         world.signIn("alice", "not this");
         UPDRAFT_TRY(QuickLook::item(w, "signInProblem"), 10000);   // it stays, and says why
         world.look("console-1-sign-in");
@@ -796,6 +804,14 @@ public:
         UPDRAFT_COMPARE(world.machines()->sortColumn(), int(MachinesDesk::Compliance));
         REQUIRE(world.machines()->descending());
         for (const QString &key : kept.allKeys()) REQUIRE_MESSAGE(!key.contains("token"), qPrintable(key));
+        // what a click on a notification opens
+        world.made->handleAction("page:rollouts");
+        UPDRAFT_COMPARE(world.desk()->place(), int(ConsoleDesk::Rollouts));
+        world.made->handleAction("page:nonsense");
+        UPDRAFT_COMPARE(world.desk()->place(), int(ConsoleDesk::Rollouts));
+        world.made->handleAction("attention");
+        UPDRAFT_COMPARE(world.desk()->place(), int(ConsoleDesk::Machines));
+        UPDRAFT_COMPARE(world.machines()->status(), QString(MachinesDesk::kAttention));
     }
 };
 

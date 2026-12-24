@@ -54,6 +54,7 @@ class UPDRAFT_FLEET_UI_EXPORT ConsoleDesk : public QObject {
     Q_PROPERTY(updraft::fleet_ui::RunReview *review READ review CONSTANT FINAL)    // the one before a script is signed
     Q_PROPERTY(bool inEditor READ inEditor NOTIFY inEditorChanged FINAL)           // the script editor is used: it asks the questions
     Q_PROPERTY(int place READ place WRITE setPlace NOTIFY placeChanged FINAL)
+    Q_PROPERTY(QString signInWords READ signInWords NOTIFY placeChanged FINAL)     // on a page that has nothing to show yet
     Q_PROPERTY(bool admin READ admin NOTIFY changed FINAL)               // a person who is one: Accounts is there
     Q_PROPERTY(bool configured READ configured NOTIFY changed FINAL)     // it has a server and someone to ask as
     Q_PROPERTY(bool person READ person NOTIFY changed FINAL)
@@ -109,6 +110,7 @@ public:
     bool admin() const;
     bool configured() const { return m_core->client()->configured() && !session()->ended(); }
     bool person() const { return session()->person(); }
+    QString signInWords() const;
     QString account() const { return session()->label(); }
     QString server() const { return m_core->client()->server().host(); }
     QString connection() const { return status().first; }

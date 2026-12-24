@@ -106,7 +106,7 @@ public:
         w.assignTo({"machine:" + World::id(0), "machine:" + World::id(1)}, false);
         AssignDesk *d = w.assigned();
         UPDRAFT_TRY_COMPARE(d->rows()->count(), 2, 10000);
-        UPDRAFT_COMPARE(w.said(0), QString("Can't tell"));
+        UPDRAFT_COMPARE(w.said(0), QString("Unknown"));
         REQUIRE(!d->untold().isEmpty());
         w.has(0, R"([{"id":"atlas","kind":"release","version":"2.1.0","by":"fleet"}])");
         w.has(1, "[]");

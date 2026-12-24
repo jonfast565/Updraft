@@ -112,7 +112,7 @@ QString CatalogStore::versionOf(const std::string &package) const
 
 QString CatalogStore::whyNot() const
 {
-    if (state() == Nowhere) return tr("Choose in Settings where signed files are published.");
+    if (state() == Nowhere) return tr("Choose where signed files go in Settings, Publishing.");
     if (state() != Ready) return tr("The catalogue is not loaded.");
     if (m_busy) return tr("Another change is being saved.");
     return byServer() ? m_core->sorting()->whyNotSign() : m_core->session()->session() && !m_core->session()->gate()->may("operator") ? m_core->session()->gate()->why("operator") : QString();

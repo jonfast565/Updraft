@@ -272,7 +272,7 @@ void AssignDesk::showRows()
     for (const QJsonValue &v : m_detail[u"rows"].toArray()) {
         const QString state = v[u"state"].toString(), why = v[u"why"].toString(), id = v[u"machine"].toString(), package = v[u"package"].toString();
         const bool has = state == u"has", unknown = state == u"unknown", bad = why == u"failed";
-        const QString said = has ? tr("Installed") : unknown ? tr("Can't tell") : why.isEmpty() ? tr("On its way") : q(SoftwareOffer::text(why.toStdString()));
+        const QString said = has ? tr("Installed") : unknown ? tr("Unknown") : why.isEmpty() ? tr("On its way") : q(SoftwareOffer::text(why.toStdString()));
         const QVariantMap row{{"key", id + u'|' + package}, {"machine", machineName(id)}, {"software", packageName(package)}, {"said", said}, {"tone", int(has ? Tone::Success : bad ? Tone::Danger : !unknown && !why.isEmpty() ? Tone::Warning : Tone::Neutral)}};
         if (matches(m_rowSearch, row["machine"].toString() + u' ' + row["software"].toString() + u' ' + said + u' ' + id)) all << std::pair(has ? 3 : unknown ? 2 : why.isEmpty() ? 1 : 0, row);
     }

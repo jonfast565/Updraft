@@ -19,7 +19,6 @@ public:
     struct Value { QStringList tags; bool none = false; bool operator==(const Value &) const = default; };   // of one category: it has one of these, or none of them
     void setValues(QList<Value> all);            // every one has to hold
     void setMatches(std::optional<QSet<QString>> ids);   // only these machines; nullopt = any
-    QStringList activeFilters() const;           // "Status: Stale", "Group: lab": what the page shows as chips
 
 protected:
     bool filterAcceptsRow(int row, const QModelIndex &parent) const override;

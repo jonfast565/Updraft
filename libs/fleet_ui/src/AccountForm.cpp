@@ -20,7 +20,7 @@ const QStringList &AccountForm::roleNames()
     return names;
 }
 
-QStringList AccountForm::roles() { return {tr("Viewer: sees machines and compliance"), tr("Operator: also scripts, output, pushes, rules"), tr("Admin: also accounts and settings")}; }
+QStringList AccountForm::roles() { return {tr("Viewer: sees machines and compliance"), tr("Operator: also scripts, output, commands, rules"), tr("Admin: also accounts and settings")}; }
 
 // Easy to read out: no letters that look like another one.
 QString AccountForm::freshPassword()

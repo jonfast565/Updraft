@@ -111,9 +111,9 @@ Item {
         listName: "catalogue"
         emptyTitle: side.desk.catalog.emptyTitle
         emptyText: side.desk.catalog.emptyText
-        emptyAction: side.desk.catalog.whyNot === "" ? qsTr("Offer…") : ""
+        emptyAction: side.desk.catalog.emptyAction
         failedText: side.desk.catalog.problem
-        onEmptyTriggered: side.desk.catalog.offer()
+        onEmptyTriggered: side.desk.catalog.startEmpty()
         onRetried: side.desk.catalog.retry()
     }
     Shelf {

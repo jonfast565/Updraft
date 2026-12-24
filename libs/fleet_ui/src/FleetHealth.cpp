@@ -29,7 +29,7 @@ QList<FleetHealth::Attention> FleetHealth::attention(const QJsonArray &machines,
         if (presence == u"Offline") { a.severity = 4; a.reason = QStringLiteral("Offline, last seen %1").arg(since.toLower()); }
         else if (presence == u"Stale") { a.severity = 3; a.reason = QStringLiteral("No report since %1").arg(since.toLower()); }
         else if (c.value(u"fail").toInt() > 0) { a.severity = 2; a.reason = QStringLiteral("%1 compliance rule(s) failing").arg(c.value(u"fail").toInt()); }
-        else if (c.value(u"unknown").toInt() > 0) { a.severity = 1; a.reason = QStringLiteral("%1 rule(s) can't be checked yet").arg(c.value(u"unknown").toInt()); }
+        else if (c.value(u"unknown").toInt() > 0) { a.severity = 1; a.reason = QStringLiteral("%1 compliance rule(s) unknown").arg(c.value(u"unknown").toInt()); }
         if (a.severity > 0) out << a;
     }
     std::stable_sort(out.begin(), out.end(), [](const Attention &a, const Attention &b) { return a.severity > b.severity; });

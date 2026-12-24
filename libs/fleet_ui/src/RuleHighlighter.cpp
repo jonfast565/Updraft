@@ -120,14 +120,7 @@ void RuleHighlighter::analyze()
     m_stale = false;
     const QString text = document()->toPlainText();
     m_spans = classify(text);
-    if (!m_conditionOnly) m_errors = fleet::RuleLanguage::parse(text.toStdString()).errors;
-    else m_errors = text.trimmed().isEmpty() ? std::vector<fleet::Diagnostic>() : fleet::RuleLanguage::parseCondition(text.toStdString()).errors;
-}
-
-void RuleHighlighter::setConditionOnly()
-{
-    m_conditionOnly = true;
-    m_stale = true;
+    m_errors = fleet::RuleLanguage::parse(text.toStdString()).errors;
 }
 
 const std::vector<fleet::Diagnostic> &RuleHighlighter::diagnostics()

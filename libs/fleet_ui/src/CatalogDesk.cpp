@@ -124,7 +124,15 @@ QString CatalogDesk::whyNotSend() const
 }
 
 QString CatalogDesk::emptyTitle() const { return m_store->state() == CatalogStore::Nowhere ? tr("Nowhere to publish") : tr("Nothing is offered yet"); }
-QString CatalogDesk::emptyText() const { return m_store->state() == CatalogStore::Nowhere ? tr("Choose in Settings where signed files are published.") : tr("What you offer here, people can install themselves."); }
+QString CatalogDesk::emptyText() const { return m_store->state() == CatalogStore::Nowhere ? tr("Choose where signed files go in Settings, Publishing.") : tr("What you offer here, people can install themselves."); }
+
+QString CatalogDesk::emptyAction() const { return m_store->state() == CatalogStore::Nowhere ? tr("Open Publishing") : whyNot().isEmpty() ? tr("Offer…") : QString(); }
+
+void CatalogDesk::startEmpty()
+{
+    if (m_store->state() == CatalogStore::Nowhere) emit publishingWanted();
+    else offer();
+}
 
 // ---- doing something
 

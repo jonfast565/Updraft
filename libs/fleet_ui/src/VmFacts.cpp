@@ -10,8 +10,6 @@
 namespace updraft::fleet_ui {
 
 // A name nobody has to think of: snap-20270131-0930.
-QString VmFacts::suggestedSnapshot() { return QDateTime::currentDateTime().toString(QStringLiteral("'snap-'yyyyMMdd'-'HHmm")); }
-
 // "<time> <bytes> <with|without>", each "?" when not known; anything else reads as not known.
 QList<VmFacts::Snapshot> VmFacts::snapshotsOf(const QJsonObject &facts, const QString &vm)
 {

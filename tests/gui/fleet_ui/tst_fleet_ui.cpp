@@ -117,7 +117,6 @@ public:
         UPDRAFT_COMPARE(f.rowCount(), 1);
         f.setGroup("lab");
         UPDRAFT_COMPARE(f.rowCount(), 0);
-        UPDRAFT_COMPARE(f.activeFilters(), (QStringList{"Status: Stale", "Group: lab"}));
         f.setPresence({});
         f.setGroup("office");
         UPDRAFT_COMPARE(f.rowCount(), 1);
@@ -223,8 +222,6 @@ public:
         REQUIRE(SentCommand::tripped(cmd(5, 2, 0)));           // 2 of 7
         REQUIRE(!SentCommand::tripped(cmd(9, 1, 0)));
         REQUIRE(!SentCommand::tripped(cmd(0, 0, 40)));         // refusals alone are not a failing update
-        UPDRAFT_COMPARE(SentCommand::statusText(cmd(1, 0, 0, true)), QString("Expired"));
-        UPDRAFT_COMPARE(SentCommand::statusText(cmd(5, 2, 0)), QString("High failure rate"));
     }
 
     // What a table says instead of showing a value it doesn't know, in the console's own words whatever a server hands on.

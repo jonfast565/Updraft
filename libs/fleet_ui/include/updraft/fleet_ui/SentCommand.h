@@ -15,7 +15,6 @@ public:
     // failed / (applied + failed); refusals (signature, window, held) are shown but are not the update failing.
     static double failureRate(const QJsonObject &command, int *answers = nullptr);
     static bool tripped(const QJsonObject &command);
-    static QString statusText(const QJsonObject &command);
     static QString describe(const QJsonObject &command);   // "Install acme-app 2.1.0"
 };
 

@@ -41,12 +41,4 @@ QString SentCommand::describe(const QJsonObject &c)
     return action == u"pause" ? QStringLiteral("Pause") : QStringLiteral("Resume");
 }
 
-QString SentCommand::statusText(const QJsonObject &c)
-{
-    if (tripped(c)) return QStringLiteral("High failure rate");
-    if (c.value(u"running").toInt() > 0) return QStringLiteral("Running on %1").arg(c.value(u"running").toInt());
-    if (c.value(u"expired").toBool()) return QStringLiteral("Expired");
-    return QStringLiteral("In progress");
-}
-
 } // namespace updraft::fleet_ui

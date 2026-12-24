@@ -335,6 +335,12 @@ QString MachinesDesk::whyNotForget() const
 
 void MachinesDesk::send() { if (chosen() > 0 && m_core->operatorOrSay()) m_core->openPush(fleet::CommandAction::Install, {}, m_list.chosen()); }
 void MachinesDesk::runScript() { if (chosen() > 0 && m_core->operatorOrSay()) m_core->scriptDesk()->open(m_list.chosen()); }
+QString MachinesDesk::wakeText() const
+{
+    const int n = asleep();
+    return (n == 0 || n == chosen() ? tr("Wake") : tr("Wake %1 of %2").arg(n).arg(chosen())) + (n > 1 ? QStringLiteral("…") : QString());
+}
+
 void MachinesDesk::wake() { if (asleep() > 0) m_core->askHowToWake(sleepers()); }
 void MachinesDesk::editAbout() { if (chosen() > 0 && m_core->operatorOrSay()) m_about.begin(m_list.chosen()); }
 void MachinesDesk::terminal() { if (!m_detail.machine().isEmpty()) m_core->openTerminal(m_detail.machine(), m_detail.name()); }

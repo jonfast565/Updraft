@@ -29,6 +29,7 @@ class UPDRAFT_FLEET_UI_EXPORT CatalogDesk : public QObject {
     Q_PROPERTY(QString notice READ notice NOTIFY changed FINAL)                 // machines don't take this catalogue, and why
     Q_PROPERTY(QString emptyTitle READ emptyTitle NOTIFY changed FINAL)
     Q_PROPERTY(QString emptyText READ emptyText NOTIFY changed FINAL)
+    Q_PROPERTY(QString emptyAction READ emptyAction NOTIFY changed FINAL)
     Q_PROPERTY(QString problem READ problem NOTIFY changed FINAL)
 public:
     explicit CatalogDesk(ConsoleCore *core, QObject *parent = nullptr);
@@ -57,9 +58,11 @@ public:
     QString notice() const { return m_store->doubt(); }
     QString emptyTitle() const;
     QString emptyText() const;
+    QString emptyAction() const;
     QString problem() const { return m_store->problem(); }
 
     Q_INVOKABLE void offer(const QString &product = {});                        // a new package; with its id when that is known
+    Q_INVOKABLE void startEmpty();                                              // what emptyAction says
     Q_INVOKABLE void edit() { m_form.begin(chosen(), true); }
     Q_INVOKABLE void withdraw();
     Q_INVOKABLE void remove();
@@ -69,6 +72,7 @@ public:
     Q_INVOKABLE void close() { m_shelf.select({}); }
 
 signals:
+    void publishingWanted();                        // where signed files go is chosen in Settings
     void changed();
 
 private:

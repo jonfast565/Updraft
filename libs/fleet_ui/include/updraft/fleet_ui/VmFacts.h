@@ -28,7 +28,6 @@ public:
     static QList<Vm> vmsOf(const QJsonObject &facts);
     static Allowed allowed(const QString &lastOp);
     static QString lastOpText(const QString &lastOp);
-    static QString suggestedSnapshot();              // a name nobody has to think of: "snap-20270131-0930"
 };
 
 } // namespace updraft::fleet_ui

@@ -23,15 +23,6 @@ void MachineFilterModel::setValues(QList<Value> all)
 }
 void MachineFilterModel::setMatches(std::optional<QSet<QString>> ids) { m_matches = std::move(ids); invalidate(); }
 
-QStringList MachineFilterModel::activeFilters() const
-{
-    QStringList out;
-    if (!m_presence.isEmpty()) out << QStringLiteral("Status: %1").arg(m_presence);
-    if (!m_group.isEmpty()) out << QStringLiteral("Group: %1").arg(m_group);
-    if (!m_tag.isEmpty()) out << QStringLiteral("Tag: %1").arg(m_tag);
-    return out;
-}
-
 bool MachineFilterModel::filterAcceptsRow(int row, const QModelIndex &parent) const
 {
     const QAbstractItemModel *m = sourceModel();

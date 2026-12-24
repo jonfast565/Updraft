@@ -246,6 +246,8 @@ public:
         d.core.openPush(CommandAction::CheckNow, {}, {kId});
         d.core.openTerminal(kId, "Lab host");
         d.core.openDesktop(kId, "Lab host");
+        d.core.session()->askToSignIn();
+        d.core.session()->showAccount();
         d.core.scriptDesk()->offer({test::Operators::script(1, kId.toStdString()).script, {false, {}, {kId.toStdString()}}, 60, {}});
         test::Wait::wait(200);
         UPDRAFT_COMPARE(d.sent(), 0);
