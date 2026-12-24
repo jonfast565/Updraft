@@ -17,7 +17,7 @@ T.ApplicationWindow {
     menuBar: Qt.platform.os === "osx" ? bar.createObject(win) as T.MenuBar : null
     readonly property bool onMachines: desk.place === ConsoleDesk.Machines
     readonly property bool onRollouts: desk.place === ConsoleDesk.Rollouts
-    readonly property bool ported: desk.place === ConsoleDesk.Overview || onMachines || onRollouts
+    readonly property bool ported: desk.place === ConsoleDesk.Overview || onMachines || onRollouts || desk.place === ConsoleDesk.Activity
     function find(): void {
         desk.place = ConsoleDesk.Machines;
         table.find();
@@ -63,7 +63,8 @@ T.ApplicationWindow {
             StagedPane { anchors.fill: parent; visible: win.onRollouts && space.listShown && win.desk.rollouts.view === RolloutsDesk.Staged; desk: win.desk.rollouts.staged }
             CommandPane { anchors.fill: parent; visible: win.onRollouts && space.listShown && win.desk.rollouts.view === RolloutsDesk.Commands; desk: win.desk.rollouts.commands }
             WaitingPane { anchors.fill: parent; visible: win.onRollouts && space.listShown && win.desk.rollouts.view === RolloutsDesk.Waiting; desk: win.desk.rollouts.commands }
-            FleetState { anchors.fill: parent; visible: win.ported && !space.listShown && (win.onMachines || !win.desk.configured); desk: win.desk }
+            ActivityPane { anchors.fill: parent; visible: win.desk.place === ConsoleDesk.Activity; desk: win.desk.activity }
+            FleetState { anchors.fill: parent; visible: win.ported && !space.listShown && (win.onMachines || !win.desk.configured && win.desk.place !== ConsoleDesk.Activity); desk: win.desk }
             UEmpty {
                 anchors.fill: parent
                 visible: !win.ported
