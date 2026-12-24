@@ -11,7 +11,9 @@
 #include "updraft/accounts/SsoConfig.h"
 #include "updraft/base/Secret.h"
 #include "updraft/base/TextCodec.h"
+#include "updraft/agent/BootFiles.h"
 #include "updraft/agent/FetchQueue.h"
+#include "updraft/agent/ProxmoxHost.h"
 #include "updraft/agent/VirtualBoxHost.h"
 #include "updraft/agent/VmRunner.h"
 #include "updraft/agent/AgentConfig.h"
@@ -686,6 +688,16 @@ public:
             }
             (void)agent::VirtualBoxHost::foreignDisk(info, "/v/lab01");
         }
+        const std::string answered = R"({"data":{"status":"stopped","lock":"suspended","smbios1":"uuid=0c0c0c0c-1111-2222-3333-444444444444","net0":"virtio=BC:24:11:00:00:01,bridge=vmbr0"},"message":"m","errors":{"a":"b"}})";
+        for (int i = 0; i < kTextIters; ++i) {
+            const auto reply = agent::ProxmoxApi::read("x", {i % 2 ? 200 : 500, mutate(rng, answered), {}});
+            REQUIRE((i % 2 || !reply.ok()));
+            (void)agent::ProxmoxHost::powerFrom(reply.data);
+            const std::string uuid = agent::ProxmoxHost::uuidFrom(reply.data["smbios1"].asString()), mac = agent::ProxmoxHost::macFrom(reply.data["net0"].asString());
+            REQUIRE((uuid.empty() || agent::ProxmoxHost::idFrom(agent::ProxmoxHost::idText(105, uuid))));
+            REQUIRE((mac.empty() || fleet::Vms::validMac("proxmox", mac)));
+            (void)agent::ProxmoxHost::idFrom(mutate(rng, "105/0c0c0c0c-1111-2222-3333-444444444444"));
+        }
     }
 
     // A mangled job command still names one op and one command id the codec allows, or is refused.
@@ -755,7 +767,11 @@ public:
         w.bcd = {"bcd", std::string(64, '4')}; w.bootSdi = {"boot.sdi", std::string(64, '5')}; w.bootWim = {"boot.wim", std::string(64, '6')};
         w.drivers = {{"netkvm.inf", std::string(64, '7')}, {"netkvm.sys", std::string(64, '8')}}; w.tools = {"tools.zip", std::string(64, '9')};
         w.config = "<unattend><DiskID>{{disk}}</DiskID></unattend>";
-        c.netboot.profiles = {b, w};
+        fleet::BootProfile x = b;
+        x.mac = "52:54:00:12:34:58"; x.hostname = "pve01"; x.kind = fleet::BootProfile::Kind::Proxmox;
+        x.iso = {"pve.iso", std::string(64, 'a')}; x.agent = {"updraft-agent.deb", std::string(64, 'b')};
+        x.config = "[global]\nfqdn = \"{{hostname}}.lan\"\n[first-boot]\nurl = \"{{first_boot_url}}\"\n";
+        c.netboot.profiles = {b, w, x};
         const std::string encoded = std::string(fleet::CommandCodec::encode(c));
         REQUIRE(fleet::CommandCodec::decode(std::string_view(encoded)));
         for (int i = 0; i < kTextIters; ++i) {
@@ -772,11 +788,25 @@ public:
                     REQUIRE(fleet::Fetch::validName(p.kernel.name));
                     REQUIRE(fleet::Fetch::validName(p.initrd.name));
                 }
+                if (p.proxmox()) {
+                    REQUIRE(fleet::Fetch::validName(p.iso.name));
+                    REQUIRE((p.agent.empty() || p.agent.name.ends_with(".deb")));
+                }
                 for (const fleet::FileRef &f : p.drivers) REQUIRE(fleet::Netboot::driverFile(f.name));   // each goes into a WinPE command line
                 REQUIRE(p.drivers.size() <= fleet::Netboot::kMaxDrivers);
             }
             REQUIRE(fleet::CommandCodec::decode(std::string_view(fleet::CommandCodec::encode(*d))));
         }
+    }
+
+    // What Proxmox's installer posts comes from anyone who can reach a boot server: only real MACs come out.
+    void proxmoxRequestsGiveOnlyMacs()
+    {
+        ::updraft::test::Random rng(0x9B0C);
+        const std::string seed = R"({"product":{"product":"pve"},"network_interfaces":[{"link":"eno1","mac":"52:54:00:12:34:58"},{"link":"eno2","mac":"AA:BB:CC:DD:EE:FF"}]})";
+        REQUIRE(agent::BootFiles::proxmoxMacs(seed) == std::vector<std::string>{"52:54:00:12:34:58", "aa:bb:cc:dd:ee:ff"});
+        for (int i = 0; i < kTextIters; ++i)
+            for (const std::string &mac : agent::BootFiles::proxmoxMacs(mutate(rng, seed))) REQUIRE(fleet::Netboot::validMac(mac));
     }
 
     // Range headers come from anyone who can reach a boot server: whatever is accepted stays inside the file.
@@ -1027,6 +1057,7 @@ UPDRAFT_CASE(TstFuzz, wakeCommandsParseOrRejectCleanly)
 UPDRAFT_CASE(TstFuzz, collectCommandsAndArchivesParseOrRejectCleanly)
 UPDRAFT_CASE(TstFuzz, vulnerabilityRecordsParseOrRejectCleanly)
 UPDRAFT_CASE(TstFuzz, netbootCommandsParseOrRejectCleanly)
+UPDRAFT_CASE(TstFuzz, proxmoxRequestsGiveOnlyMacs)
 UPDRAFT_CASE(TstFuzz, packagesCommandsParseOrRejectCleanly)
 UPDRAFT_CASE(TstFuzz, vmCommandsParseOrRejectCleanly)
 UPDRAFT_CASE(TstFuzz, packagePoliciesKeepPlainVersions)

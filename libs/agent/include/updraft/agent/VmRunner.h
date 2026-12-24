@@ -58,7 +58,7 @@ public:
     std::string refusal(const fleet::Vms &vms) const;
     bool start(const std::string &id, const fleet::Vms &vms);
     // What a VM's screen shows: "" and a job to run on any thread ("" and the image, or why not), or a refusal: vms-off,
-    // pictures-off, not-ours, hypervisor-off, pictures-unsupported.
+    // pictures-off, not-ours, needs-user, hypervisor-off, pictures-unsupported.
     using Picture = std::function<std::string(std::string *image)>;
     std::string picture(const std::string &name, Picture *out) const;
     static std::string pictureType(std::string_view image);   // png, ppm; "" for anything else
@@ -77,6 +77,8 @@ private:
         std::string outcome, code, detail;
     };
     static std::string pictureOf(VmHost &host, const std::string &id, std::string *image);
+    // Hypervisors on this machine run as a user, so only the per-user agent drives them.
+    bool mayDrive(const std::string &hypervisor) const;
     static std::string archOf(const fleet::VmEntry &e);
     std::string createRefusal(const fleet::VmEntry &e, int *creates) const;
     std::string ownedRefusal(const fleet::VmEntry &e) const;

@@ -226,7 +226,7 @@ Agent config keys: `scope`, `policy_repo` (+`policy_path`, `policy_ref`), `publi
 `install_mode` (and per product), `install_schedule` (and per product), `source`, `report` (`url`, `token`, `state`, `telemetry`, `posture`, `identify`, `label`, `commands`, `live`, `install_logs`, `wake`), `wake` (`send`; see [docs/wake.md](docs/wake.md)),
 `scripts` (`enabled`, `interpreters`, `max_output_kib`), `downloads` (`enabled`, `dir`, `hosts`, `max_gib`), `netboot` (see [docs/netboot.md](docs/netboot.md)), `nearby` (`serve`, `from`; see [docs/nearby.md](docs/nearby.md)),
 `os_packages` (`enabled`, `manager`, `allow`, `remove`, `upgrade`, `timeout_minutes`), `os_updates` (`enabled`, `timeout_minutes`, `hold`, `max_hold_days`) and `guest_tools` (`auto`) (see [docs/packages.md](docs/packages.md)),
-`vms` (`enabled`, `hypervisors`, `dir`, `templates`, `networks`, `max_vms`, `max_memory_mib`, `max_disk_gib`, `max_cpus`, `max_snapshots`, `max_snapshot_gib`, `pictures`, `vmcli`, `vmrun`, `virsh`, `qemu_img`, `powershell`, `tart`, `vboxmanage`; see
+`vms` (`enabled`, `hypervisors`, `dir`, `templates`, `networks`, `max_vms`, `max_memory_mib`, `max_disk_gib`, `max_cpus`, `max_snapshots`, `max_snapshot_gib`, `pictures`, `vmcli`, `vmrun`, `virsh`, `qemu_img`, `powershell`, `tart`, `vboxmanage`, `proxmox`; see
 [docs/vms.md](docs/vms.md)), `desktop` (`enabled`, `control`, `macros`, `ask`, `max_minutes`, `max_fps`; see
 [docs/desktop.md](docs/desktop.md)), `terminal` (`enabled`, `max_minutes`, `shell`; see [docs/terminal.md](docs/terminal.md)), `command_keys` (`key`, `label`, `actions`) and `require_cosign` (see [docs/operator-keys.md](docs/operator-keys.md)). A product with `"package": {"name": "open-vm-tools"}` in place of `repo` is a package product.
 Automatic installs honour the maintenance window / metered / pause state; manual installs and rollbacks never wait.
@@ -487,7 +487,8 @@ with its config (`{{agent_install}}`, from the owner's `netboot.agent_config`), 
 Windows 11 installs the same way (`"kind": "windows"`): iPXE starts WinPE through wimboot, and Setup runs from an SMB
 share of the ISO's contents named in the owner's `netboot.windows` (`wimboot_arm64`, `wimboot_amd64`, `share`,
 `share_port`, `share_user`, `share_password`). A profile it cannot serve is refused with `windows-source`. See
-[docs/windows.md](docs/windows.md).
+[docs/windows.md](docs/windows.md). Proxmox VE does too (`"kind": "proxmox"`), and its agent can then make VMs there. With
+`"dhcp": "proxy"` the boot server works beside a router that keeps handing out the addresses.
 
 **OS packages (`packages`).** A signed `packages` command installs, updates or removes OS packages through the machine's
 package manager (apt, dnf, yum, zypper, brew, winget): `{"op": "install", "packages": [{"name": "htop", "version": "3.3.0-4"}]}`.
@@ -512,9 +513,9 @@ key, so the fleet server cannot read them; it sees the entry names, the number o
 agent reports the names of the lists (`collect.lists`). It can also bring a picture of what a VM's screen shows, when the owner set
 `"vms": {"pictures": true}`. See [docs/collect.md](docs/collect.md).
 
-**Virtual machines (`vm`).** An agent with VMware Fusion, UTM, Tart, libvirt, Hyper-V or VirtualBox can create, start, stop, suspend, resume and delete VMs from a signed
+**Virtual machines (`vm`).** An agent with VMware Fusion, UTM, Tart, libvirt, Hyper-V, VirtualBox or a Proxmox VE server can create, start, stop, suspend, resume and delete VMs from a signed
 `vm` command, with an iPXE boot disk that chains to its own boot server, so a new VM installs itself over the network.
-Everything it may use is the owner's, in `"vms"` (user scope only, off by default): the hypervisors, templates, networks and
+Everything it may use is the owner's, in `"vms"` (off by default; the system agent only drives Proxmox VE): the hypervisors, templates, networks and
 limits. It only ever starts, stops or deletes VMs it created. Refusals are `vms-off`, `needs-user`, `hypervisor-off`,
 `template`, `network`, `limit`, `exists`, `not-ours`, `boot` and `busy`; failures are `tool`, `automation` (macOS did not
 allow the agent to control UTM) and `mac` (the hypervisor gave the VM another MAC). On Fusion and libvirt the same command takes a snapshot, goes back to one (**everything since is lost**; the
@@ -611,7 +612,7 @@ updraftctl fleet push ... --action run-script --script provision.sh [--interpret
                           [--check "nginx:program:/usr/bin/pgrep nginx"] [--check done:output-contains:READY]
 updraftctl fleet push ... --action fetch --url https://mirror.example.com/os.iso (--sha256 HEX --size BYTES | --from-file os.iso) [--name F]
 updraftctl fleet push ... --action netboot --profiles profiles.json   # the boot server's profiles; {"profiles": []} clears them
-updraftctl fleet netboot example --kind debian|ubuntu|rhel|windows --dir DIR [--arch arm64] [--hypervisor vmware|qemu]
+updraftctl fleet netboot example --kind debian|ubuntu|rhel|windows|proxmox --dir DIR [--arch arm64] [--hypervisor vmware|qemu]
 updraftctl fleet netboot windows-files ISO-OR-FOLDER --dir DIR [--name PREFIX]   # WinPE's bcd, boot.sdi, boot.wim and their pins
 updraftctl fleet push ... --action packages (--install NAME[=VERSION] ... | --remove NAME ... | --refresh)
 updraftctl fleet push ... --action vm --vms vms.json                  # create, start, stop, suspend, resume or delete VMs on a VM host
@@ -729,6 +730,12 @@ Removing a deb/rpm runs `updraft-setup --uninstall` (deb `prerm remove`, not on 
 has no uninstall hook. Versions map `1.2.0-beta.1` → `1.2.0~beta.1`. `--agent-config` copies a fleet enrolment file to
 `/etc/updraft/agent.json` (0600) only when none exists. Once the agent updates the product, `dpkg -l` / `rpm -q` / `pkgutil`
 still show the version that was packaged.
+
+**The agent's own Linux package.** On Debian or Ubuntu, `cmake --build BUILD --target updraft_agent_deb` writes
+`updraft-agent_<version>_<arch>.deb` with `updraftd`, `updraftctl` and the self-update helper (no Qt, no window; everything in
+`/usr/lib/updraft/agent`). Build it on the oldest release it is for. It needs `dpkg-dev` and `file` there. It starts the service once there is an
+`/etc/updraft/agent.json`, which it never replaces; removing the package keeps that and `/var/lib/updraft`, purging deletes both.
+It is the package a netboot profile's `agent` names for Debian and Ubuntu machines. There is no `.rpm` of it yet.
 
 ## Vendor installers
 An artifact can be a vendor's MSI, setup `.exe`, `.pkg`, Qt Installer Framework installer or a `.dmg` with an application, hosted with the release or pinned to the vendor's

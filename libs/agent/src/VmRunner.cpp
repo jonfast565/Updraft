@@ -3,6 +3,7 @@
 #include "updraft/agent/BootDisk.h"
 #include "updraft/agent/HyperVHost.h"
 #include "updraft/agent/LibvirtHost.h"
+#include "updraft/agent/ProxmoxHost.h"
 #include "updraft/agent/TartHost.h"
 #include "updraft/agent/VirtualBoxHost.h"
 #include "updraft/base/Crypto.h"
@@ -32,6 +33,7 @@ VmRunner::VmRunner(io::Scheduler &scheduler, Options options, Host host, const s
     m_opt.hosts["tart"] = std::make_shared<TartHost>(c.tart, tartHome, VmHost::processExec(5 * 60 * 1000, {}, false, TartHost::variables(tartHome)), TartHost::processLaunch(tartHome));
     m_opt.hosts["virtualbox"] = std::make_shared<VirtualBoxHost>(c.vboxmanage.empty() ? VirtualBoxHost::defaultTool() : c.vboxmanage,
                                                                  VmHost::processExec(5 * 60 * 1000, {}, true), VmHost::processExec(VmHost::kSnapshotTimeoutMs, {}, true));
+    m_opt.hosts["proxmox"] = std::make_shared<ProxmoxHost>(c.proxmox, ProxmoxApi::overHttps(c.proxmox), quitting);
 }
 
 VmRunner::~VmRunner()
@@ -84,9 +86,12 @@ std::string VmRunner::nativeArch() { return base::Platform::currentArch() == bas
 // A template does not say; it runs here, so it is taken to be the host's own.
 std::string VmRunner::archOf(const fleet::VmEntry &e) { return e.spec ? e.spec->arch : nativeArch(); }
 
+bool VmRunner::mayDrive(const std::string &hypervisor) const { return m_opt.userScope || fleet::Vms::overNetwork(hypervisor); }
+
 std::string VmRunner::createRefusal(const fleet::VmEntry &e, int *creates) const
 {
     const AgentConfig::Vms &c = m_opt.config;
+    if (!mayDrive(e.hypervisor)) return "needs-user";
     if (std::find(c.hypervisors.begin(), c.hypervisors.end(), e.hypervisor) == c.hypervisors.end()) return "hypervisor-off";
     if (!e.templateName.empty() && !c.templates.contains(e.templateName)) return "template";
     const auto net = c.networks.find(e.network);
@@ -104,6 +109,7 @@ std::string VmRunner::ownedRefusal(const fleet::VmEntry &e) const
 {
     const OwnedVm *vm = find(e.name);
     if (!vm) return "not-ours";
+    if (!mayDrive(vm->hypervisor)) return "needs-user";
     if (!fleet::Vms::usesSnapshot(e.op)) return {};
     const auto &on = m_opt.config.hypervisors;
     const VmHost *host = hostFor(vm->hypervisor);
@@ -115,7 +121,6 @@ std::string VmRunner::ownedRefusal(const fleet::VmEntry &e) const
 std::string VmRunner::refusal(const fleet::Vms &vms) const
 {
     if (!m_opt.config.enabled) return "vms-off";
-    if (!m_opt.userScope) return "needs-user";
     int creates = 0;
     for (const fleet::VmEntry &e : vms.vms) {
         const std::string why = e.op == Op::Create ? createRefusal(e, &creates) : ownedRefusal(e);
@@ -130,6 +135,7 @@ std::string VmRunner::picture(const std::string &name, Picture *out) const
     if (!m_opt.config.pictures) return "pictures-off";
     const OwnedVm *vm = find(name);
     if (!vm) return "not-ours";
+    if (!mayDrive(vm->hypervisor)) return "needs-user";
     const auto it = m_opt.hosts.find(vm->hypervisor);
     const auto &on = m_opt.config.hypervisors;
     if (it == m_opt.hosts.end() || std::find(on.begin(), on.end(), vm->hypervisor) == on.end()) return "hypervisor-off";

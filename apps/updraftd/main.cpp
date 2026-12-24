@@ -1,6 +1,9 @@
 // updraftd — the Updraft update agent (headless; standard C++, no Qt).
 //   updraftd --config FILE [--foreground | --daemonize [--pidfile F]]
 //   updraftd install-service|uninstall-service --config FILE [--user|--system]
+//   updraftd proxmox-setup --bridge NAME ...
+#include "ProxmoxSetupCommand.h"
+
 #include "updraft/agent/AgentService.h"
 #include "updraft/agent/ServiceUnit.h"
 #include "updraft/agent/StatePrep.h"
@@ -62,7 +65,7 @@ private:
 base::CommandLine Daemon::commandLine()
 {
     base::CommandLine c("updraftd", "Updraft update agent");
-    c.positionals(0, 1, "[install-service | uninstall-service | prepare-state | desk-fingerprint]");
+    c.positionals(0, 1, "[install-service | uninstall-service | prepare-state | desk-fingerprint | proxmox-setup]");
     c.add({"config", "file", "Agent configuration (JSON)"})
         .add({"foreground", "", "Run in the foreground (default; for launchd/systemd/dev)"})
         .add({"daemonize", "", "Detach from the terminal (POSIX; for systems without a service manager)"})
@@ -77,6 +80,8 @@ base::CommandLine Daemon::commandLine()
 
 int Daemon::main(int argc, char **argv)
 {
+    const std::vector<std::string> args = base::Process::arguments(argc, argv);
+    if (!args.empty() && args[0] == "proxmox-setup") return ProxmoxSetupCommand::run({args.begin() + 1, args.end()});
     base::CommandLine c = commandLine();
     std::string why;
     if (!c.parse(argc, argv, &why)) { std::cerr << "error: " << why << " (see --help)\n"; return 3; }

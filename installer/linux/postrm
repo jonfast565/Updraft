@@ -1,0 +1,5 @@
+#!/bin/sh
+set -e
+if [ -d /run/systemd/system ]; then systemctl daemon-reload || true; fi
+# Removing keeps the config and what the agent knows about its installations and VMs; purging does not.
+if [ "$1" = purge ]; then rm -rf /etc/updraft /var/lib/updraft /var/lib/updraft-netboot; fi

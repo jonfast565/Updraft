@@ -32,7 +32,8 @@ bool validToken(std::string_view t)
 // The answer file names of each installer kind.
 struct KindFiles { BootProfile::Kind kind; const char *config; const char *extra; };
 const KindFiles kFiles[] = {{BootProfile::Kind::Ubuntu, "user-data", "meta-data"}, {BootProfile::Kind::Debian, "preseed.cfg", nullptr},
-                            {BootProfile::Kind::Rhel, "ks.cfg", nullptr}, {BootProfile::Kind::Windows, "autounattend.xml", nullptr}};
+                            {BootProfile::Kind::Rhel, "ks.cfg", nullptr}, {BootProfile::Kind::Windows, "autounattend.xml", nullptr},
+                            {BootProfile::Kind::Proxmox, "answer.toml", "first-boot"}};
 
 std::string xmlEscape(const std::string &text)
 {
@@ -96,6 +97,14 @@ bool NetbootPlan::installs(int index, base::TimePoint now) const
     return steps[std::size_t(index)] != Step::Done && steps[std::size_t(index)] != Step::TimedOut;
 }
 
+// Windows and Proxmox restart from their own disk before they are done.
+bool NetbootPlan::bootsInstaller(int index, base::TimePoint now) const
+{
+    if (!installs(index, now)) return false;
+    const BootProfile &p = netboot.profiles[std::size_t(index)];
+    return !(p.windows() || p.proxmox()) || int(steps[std::size_t(index)]) < int(Step::Config);
+}
+
 bool NetbootPlan::finished() const
 {
     return std::all_of(steps.begin(), steps.end(), [](Step s) { return s == Step::Done; });
@@ -148,27 +157,47 @@ std::optional<NetbootPlan> NetbootPlan::fromJson(const Json &o)
     return p;
 }
 
-std::string BootFiles::dnsmasqConfig(const NetbootConfig &c, const Paths &p)
+// Beside the network's own DHCP server: only answers to PXE clients, about where to boot from. A proxy names the first
+// file as a PXE service, by the client's architecture; iPXE takes the plain boot file.
+std::string BootFiles::proxyConfig(const NetbootConfig &c)
 {
-    std::string dns;
+    const std::uint32_t mask = Ipv4::parse(c.netmask).value_or(0);
+    std::string out = "dhcp-range=" + Ipv4::text(Ipv4::parse(c.address).value_or(0) & mask) + ",proxy," + c.netmask + "\n";
+    const auto service = [&](const char *arch, const char *file) { out += std::string("pxe-service=tag:!ipxe,") + arch + ",Updraft," + file + "\n"; };
+    if (!c.ipxeBios.empty()) service("x86PC", "undionly.kpxe");
+    out += "pxe-service=tag:ipxe,x86PC,Updraft," + baseUrl(c) + "/pxe.ipxe\n";   // on BIOS a proxy sends iPXE no plain boot file
+    for (const char *arch : {"BC_EFI", "X86-64_EFI"})
+        if (!c.ipxeEfi.empty()) service(arch, "ipxe.efi");
+    if (!c.ipxeArm64.empty()) service("ARM64_EFI", "ipxe-arm64.efi");
+    return out;
+}
+
+std::string BootFiles::addressConfig(const NetbootConfig &c, const Paths &p)
+{
+    std::string dns, out;
     for (const std::string &d : c.dns) dns += (dns.empty() ? "" : ",") + d;
-    const std::string boot = baseUrl(c) + "/boot.ipxe";
-    std::string out = "# written by updraftd for the boot server role; changes here are replaced\n";
-    out += "port=0\n";   // no DNS service
-    out += "interface=" + c.interfaceName + "\nbind-interfaces\n";
     out += "dhcp-range=" + c.rangeFirst + ',' + c.rangeLast + ',' + c.netmask + ',' + std::to_string(c.leaseMinutes) + "m\n";
     out += "dhcp-option=option:router," + c.router + "\ndhcp-option=option:dns-server," + dns + "\n";
     out += "dhcp-authoritative\n";
-    out += "dhcp-leasefile=" + p.leaseFile + "\npid-file=" + p.pidFile + "\n";
+    out += "dhcp-leasefile=" + p.leaseFile + "\n";
     out += "dhcp-hostsfile=" + p.hostsFile + "\n";
-    out += "enable-tftp\ntftp-root=" + p.tftpRoot + "\n";
     out += "dhcp-match=set:efi64,option:client-arch,7\ndhcp-match=set:efi64,option:client-arch,9\n";
     out += "dhcp-match=set:arm64,option:client-arch,11\n";
-    out += "dhcp-userclass=set:ipxe,iPXE\n";
     if (!c.ipxeBios.empty()) out += "dhcp-boot=tag:!ipxe,tag:!efi64,tag:!arm64,undionly.kpxe\n";
     if (!c.ipxeEfi.empty()) out += "dhcp-boot=tag:!ipxe,tag:efi64,ipxe.efi\n";
     if (!c.ipxeArm64.empty()) out += "dhcp-boot=tag:!ipxe,tag:arm64,ipxe-arm64.efi\n";
-    out += "dhcp-boot=tag:ipxe," + boot + "\n";
+    return out;
+}
+
+std::string BootFiles::dnsmasqConfig(const NetbootConfig &c, const Paths &p)
+{
+    std::string out = "# written by updraftd for the boot server role; changes here are replaced\n";
+    out += "port=0\n";   // no DNS service
+    out += "interface=" + c.interfaceName + "\nbind-interfaces\n";
+    out += "pid-file=" + p.pidFile + "\nenable-tftp\ntftp-root=" + p.tftpRoot + "\n";
+    out += "dhcp-userclass=set:ipxe,iPXE\n";
+    out += c.dhcp == NetbootConfig::Dhcp::Proxy ? proxyConfig(c) : addressConfig(c, p);
+    out += "dhcp-boot=tag:ipxe," + baseUrl(c) + "/pxe.ipxe\n";
     out += "log-facility=-\n";
     return out;
 }
@@ -187,6 +216,12 @@ std::string BootFiles::chainScript(const NetbootConfig &c)
     return "#!ipxe\nchain " + baseUrl(c) + "/boot/${netX/mac:hexhyp}.ipxe\n";
 }
 
+// UEFI goes on to its next boot entry only when this one fails; success brings up its boot menu.
+std::string BootFiles::networkScript(const NetbootConfig &c)
+{
+    return "#!ipxe\nchain " + baseUrl(c) + "/boot/${netX/mac:hexhyp}.ipxe ||\nexit 1\n";
+}
+
 std::string BootFiles::localBootScript()
 {
     return "#!ipxe\necho Updraft: nothing to install here; booting the local disk\n"
@@ -196,14 +231,14 @@ std::string BootFiles::localBootScript()
 std::string BootFiles::bootScript(const NetbootConfig &c, const NetbootPlan *plan, std::string_view mac, base::TimePoint now)
 {
     const int i = plan ? plan->indexOfMac(mac) : -1;
-    if (!plan || !plan->installs(i, now)) return localBootScript();
+    if (!plan || !plan->bootsInstaller(i, now)) return localBootScript();
     const BootProfile &p = plan->netboot.profiles[std::size_t(i)];
-    if (p.windows() && int(plan->steps[std::size_t(i)]) >= int(NetbootPlan::Step::Config)) return localBootScript();
     if (p.windows()) return windowsBootScript(c, p, plan->tokens[std::size_t(i)]);
     const std::string base = baseUrl(c);
     return "#!ipxe\necho Updraft: installing " + p.hostname + " (" + fleet::Netboot::kindName(p.kind) + ")\n" +
            "kernel " + base + "/f/" + p.kernel.name + " initrd=" + p.initrd.name + ' ' + kernelArgs(c, p, plan->tokens[std::size_t(i)]) + '\n' +
-           "initrd " + base + "/f/" + p.initrd.name + "\nboot\n";
+           "initrd " + base + "/f/" + p.initrd.name + "\n" +
+           (p.proxmox() ? "initrd " + base + "/f/" + p.iso.name + " proxmox.iso\n" : std::string()) + "boot\n";
 }
 
 std::string BootFiles::kernelArgs(const NetbootConfig &c, const BootProfile &p, const std::string &token)
@@ -214,6 +249,7 @@ std::string BootFiles::kernelArgs(const NetbootConfig &c, const BootProfile &p, 
     case BootProfile::Kind::Ubuntu: args = "ip=dhcp url=" + base + "/f/" + p.iso.name + " cloud-config-url=/dev/null autoinstall ds=nocloud-net;s=" + config; break;
     case BootProfile::Kind::Debian: args = "auto=true priority=critical url=" + config + "preseed.cfg hostname=" + p.hostname + " domain="; break;
     case BootProfile::Kind::Rhel: args = "ip=dhcp inst.ks=" + config + "ks.cfg"; break;
+    case BootProfile::Kind::Proxmox: args = "ramdisk_size=16777216 rw quiet splash=silent proxmox-start-auto-installer"; break;
     case BootProfile::Kind::Windows: return {};
     }
     return p.cmdline.empty() ? args : args + ' ' + p.cmdline;
@@ -292,15 +328,40 @@ std::optional<std::string> BootFiles::answerFile(const NetbootConfig &c, const B
     if (p.windows() && name == "updraft.cmd") return winpeScript(c, p);
     if (p.windows() && name == "winpeshl.ini") return winpeShell();
     const KindFiles &files = filesOf(p.kind);
+    if (p.proxmox() && name == "first-boot") return proxmoxFirstBoot(c, p, token);
     if (files.extra && name == files.extra) return "instance-id: updraft-" + token.substr(0, 8) + "\nlocal-hostname: " + p.hostname + '\n';
     if (name != files.config) return std::nullopt;
     std::string out = p.config;
     const std::pair<const char *, std::string> values[] = {
         {"{{hostname}}", p.hostname}, {"{{mac}}", p.mac}, {"{{server}}", baseUrl(c)}, {"{{done_url}}", baseUrl(c) + "/done/" + token},
+        {"{{first_boot_url}}", baseUrl(c) + "/c/" + token + "/first-boot"},
         {"{{guest_tools}}", p.windows() ? windowsGuestTools(c, p)
                             : p.guestTools ? base::Text::join(fleet::GuestTools::packages(p.hypervisor), " ") : std::string()},
         {"{{agent_install}}", agentInstall(c, p, token)}};
     for (const auto &[key, value] : values) out = base::Text::replaceAll(out, key, p.windows() ? xmlEscape(value) : value);
+    return out;
+}
+
+// What a new Proxmox VE server runs at its first start. It says it is done only when every step worked. apt-get update
+// fails without a subscription, for Proxmox's own packages; Debian's lists are there then all the same.
+std::string BootFiles::proxmoxFirstBoot(const NetbootConfig &c, const BootProfile &p, const std::string &token)
+{
+    std::string out = "#!/bin/sh\nset -e\nexport DEBIAN_FRONTEND=noninteractive\n";
+    if (!p.agent.empty() && c.agentConfig.isObject())
+        out += "apt-get update || true\n" + agentInstall(c, p, token) + "\n"
+               "STORAGE=local-lvm\nif pvesm status --storage local-zfs >/dev/null 2>&1; then STORAGE=local-zfs; fi\n"
+               "updraftd proxmox-setup --bridge vmbr0 --storage \"$STORAGE\"\nsystemctl restart updraftd\n";
+    return out + "curl -fsS -X POST " + baseUrl(c) + "/done/" + token + "\n";
+}
+
+// The installer posts what the machine is made of; its network cards say which profile it is.
+std::vector<std::string> BootFiles::proxmoxMacs(std::string_view body)
+{
+    std::vector<std::string> out;
+    const auto o = Json::parse(body);
+    if (!o || !(*o)["network_interfaces"].isArray()) return out;
+    for (const Json &n : (*o)["network_interfaces"].array())
+        if (const std::string mac = base::Text::lower(n["mac"].asString()); fleet::Netboot::validMac(mac)) out.push_back(mac);
     return out;
 }
 
@@ -328,7 +389,7 @@ std::string BootFiles::agentInstall(const NetbootConfig &c, const BootProfile &p
     const std::string ext = p.agent.name.ends_with(".rpm") ? "rpm" : "deb";
     const std::string pkg = "/tmp/updraft-agent." + ext;
     return "curl -fsS -o /tmp/updraft-agent.json " + at + "agent.json && install -D -m 600 /tmp/updraft-agent.json /etc/updraft/agent.json"
-           " && curl -fsS -o " + pkg + ' ' + at + "agent." + ext + " && " + (ext == "rpm" ? "dnf -y install " : "apt-get install -y -q ") + pkg;
+           " && rm -f /tmp/updraft-agent.json && curl -fsS -o " + pkg + ' ' + at + "agent." + ext + " && " + (ext == "rpm" ? "dnf -y install " : "apt-get install -y -q ") + pkg;
 }
 
 // The owner's template with this machine's label: its host name.

@@ -5,6 +5,8 @@ updraft_add_library(agent
           src/VmSnapshots.cpp include/updraft/agent/VmSnapshots.h
           src/Authenticode.h src/Authenticode.cpp src/AppImage.cpp include/updraft/agent/AppImage.h src/OpenPrograms.cpp include/updraft/agent/OpenPrograms.h src/OsUpdates.cpp src/UpdateHolds.cpp src/VmFolder.cpp include/updraft/agent/VmFolder.h src/LibvirtHost.cpp src/LibvirtSnapshots.cpp include/updraft/agent/LibvirtHost.h src/HyperVHost.cpp include/updraft/agent/HyperVHost.h
           src/TartHost.cpp include/updraft/agent/TartHost.h src/VirtualBoxHost.cpp include/updraft/agent/VirtualBoxHost.h
+          src/ProxmoxApi.cpp include/updraft/agent/ProxmoxApi.h src/ProxmoxHost.cpp include/updraft/agent/ProxmoxHost.h
+          src/ProxmoxSetup.cpp include/updraft/agent/ProxmoxSetup.h
           src/BundleRunner.cpp include/updraft/agent/BundleRunner.h
           src/ScriptSecrecy.cpp include/updraft/agent/ScriptSecrecy.h
           src/NearbyConfig.cpp include/updraft/agent/NearbyConfig.h src/NearbyServer.cpp include/updraft/agent/NearbyServer.h
@@ -16,7 +18,7 @@ updraft_add_library(agent
           src/TerminalBroker.cpp include/updraft/agent/TerminalBroker.h
   PUBLIC_LIBS Updraft::fleet Updraft::sealed Updraft::model Updraft::state Updraft::github Updraft::transfer Updraft::uds_runtime
               Updraft::uds_persist Updraft::setup Updraft::swap Updraft::ipc Updraft::io Updraft::httpserver Updraft::live Updraft::terminal Updraft::mac_apps
-  PRIVATE_LIBS Updraft::pugixml Updraft::bundle Updraft::sealed_script)
+  PRIVATE_LIBS Updraft::io_curl Updraft::pugixml Updraft::bundle Updraft::sealed_script)
 if(WIN32)
   target_link_libraries(updraft_agent PRIVATE ole32 oleaut32 wbemuuid advapi32 wintrust crypt32 iphlpapi ws2_32)   # PostureWindows.cpp: COM, WMI, the registry; Authenticode.cpp
 elseif(APPLE)
