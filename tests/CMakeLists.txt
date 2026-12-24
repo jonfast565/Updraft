@@ -75,6 +75,7 @@ updraft_add_test(tst_command_output SOURCES fleet_server/tst_command_output.cpp 
 updraft_add_test(tst_update_folder SOURCES fleet_server/tst_update_folder.cpp lite/LiteFixture.h LIBS updraft_fleetserver updraft_testsupport Updraft::lite Updraft::model Updraft::gopher_server)
 updraft_add_test(tst_machine_register SOURCES fleet_server/tst_machine_register.cpp LIBS updraft_fleetserver updraft_testsupport Updraft::agent Updraft::io_curl Updraft::certs)
 updraft_add_test(tst_old_members SOURCES fleet_server/tst_old_members.cpp lite/LiteFixture.h lite/SocketStream.h LIBS updraft_fleetserver updraft_testsupport Updraft::lite Updraft::keys Updraft::certs)
+target_compile_definitions(tst_old_members PRIVATE UPDRAFT_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 updraft_add_test(tst_server_signer SOURCES fleet_server/tst_server_signer.cpp LIBS updraft_fleetserver updraft_testsupport Updraft::io_curl Updraft::certs)
 updraft_add_test(tst_machine_settings SOURCES fleet_server/tst_machine_settings.cpp LIBS updraft_fleetserver updraft_testsupport Updraft::agent Updraft::io_curl Updraft::certs)
 target_compile_definitions(tst_machine_settings PRIVATE UPDRAFTD_EXE="$<TARGET_FILE:updraftd>" UPDRAFTCTL_EXE="$<TARGET_FILE:updraftctl>")

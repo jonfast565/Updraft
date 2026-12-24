@@ -81,7 +81,7 @@ Put `config.jsn` beside the program. At its next check the client joins, and tak
 - A client that reads its updates from a folder, a CD or over gopher can report too, if `report.url` names a server it can reach.
 - It acts only while it runs: at its start and at each check.
 - A copy of the disk is noticed once both have reported, a computer set back from a backup goes on by itself.
-- **Not tried yet on a real or emulated Windows 95 or Mac OS 9**, only in the tests and on a new Mac.
+- Tried on Windows 95 and Mac OS 9.2 in emulators: joining, reporting, settings from the server and from a person, and installing what they name.
 
 ## Settings
 
@@ -161,5 +161,7 @@ it the linker puts some variables on top of others: the first build quit on its 
 - `apps/updraft-macos9/test/make-disk.sh DISK`: a disk with the client and test updates; `tools/oldsystems/mac9.py` operates an emulated Mac. `URL=` makes the client get them from a server; QEMU's `sungem` network card works with 9.2. The Mac starts from an install CD, read-only:
   `qemu-system-ppc -M mac99,via=pmu-adb -m 512 -display none -drive file=CD.toast,format=raw,media=cdrom,readonly=on -drive file=DISK,format=raw,media=disk -boot d -monitor unix:MON,server,nowait`.
   After about 50 seconds the keyboard opens the client: `mac9.py MON key:meta_l-w type:Updraft key:meta_l-o wait:2 type:Client key:meta_l-o wait:2 type:Updraft key:meta_l-o wait:20 shot:FILE.png`.
+- `tst_old_members`: joining, reports and settings against the real fleet server. With `UPDRAFT_WINDOWS95=IMAGE`, or `UPDRAFT_MACOS9_CD=CD.toast UPDRAFT_MACOS9_DISK=DISK HFS=<Retro68's toolchain/bin>`, its cases `aRealWindows95` and
+  `aRealMacOs9` run the real programs in QEMU, each in about 3 minutes (`tools/win9x/run-on-windows95.sh`, `tools/oldsystems/run-on-macos9.sh`). Without them those two do nothing.
 - `apps/updraft-macosx/test/run.sh`: the client on this Mac, native or the Intel build under Rosetta, without administrator rights, from a folder and from the fleet server. `setup.sh` and installing a package are not tested.
   `snap` (built with it) draws the window into a picture and can press "Update Now"; the controls look as on this Mac, not as on the old system, and the open tab's name is missing.

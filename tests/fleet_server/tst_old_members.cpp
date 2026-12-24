@@ -3,6 +3,7 @@
 
 #include "../lite/LiteFixture.h"
 #include "../lite/SocketStream.h"
+#include "updraft/base/Process.h"
 #include "updraft/base/Text.h"
 #include "updraft/certs/MachineVouch.h"
 #include "updraft/keys/KeyRing.h"
@@ -13,7 +14,9 @@
 #include "updraft/secret_store/SecretStore.h"
 
 #include <algorithm>
+#include <cstdlib>
 #include <filesystem>
+#include <future>
 
 using namespace updraft;
 using accounts::Role;
@@ -106,6 +109,51 @@ class TstOldMembers {
     };
     static Json json(const char *text) { return *Json::parse(text); }
 
+    // An old system in an emulator. The fleet sets what it installs; for the products it needs a person, once the machine is known.
+    struct Live {
+        Bench b;
+        std::string folder = b.dir.path() + "/vm", root = UPDRAFT_SOURCE_DIR, platform, config;
+        Live(const std::string &platformName, const std::string &asset, const std::string &script) : platform(platformName)
+        {
+            const std::string at = b.updates + "/releases/app/v1.0.0", server = "http://10.0.2.100";
+            const Json artifact = Json().set("platform", platform).set("asset", asset).set("size", std::int64_t(script.size())).set("sha256", Crypto::sha256Hex(script)).set("installer", Json().set("type", "custom"));
+            const std::string manifest = Json().set("product", "app").set("version", "1.0.0").set("artifacts", Json(Json::Array{artifact})).dump();
+            REQUIRE(Fs::makeDirs(at));
+            REQUIRE((Fs::writeFileAtomic(at + "/" + asset, script) && Fs::writeFileAtomic(at + "/manifest.json", manifest) && Fs::writeFileAtomic(at + "/manifest.json.sig", Signatures::file(DocumentKind::Release, manifest, b.alex))));
+            b.set(json(R"({"install_mode":"auto","host_groups":["old"],"products":[{"name":"app"}],"external_installers.enabled":true,"external_installers.products":["app"]})"));
+            config = Json().set("root_certificate", Crypto::toBase64(b.fleet.root.front().der())).set("source", Json().set("url", server + "/updates"))
+                         .set("report", Json().set("url", server).set("telemetry", true)).set("enrol_code", b.code()).set("locks", Json(Json::Array{"host_groups"})).dump();
+        }
+        void run(std::vector<std::string> command)
+        {
+            command.insert(command.begin(), "SERVE=80:" + std::to_string(b.s->server().oldClientsPort()));
+            auto vm = std::async(std::launch::async, [&] {
+                base::Process::Options o;
+                o.timeoutMs = 400000;
+                o.captureStderr = true;
+                return base::Process::run("/usr/bin/env", command, o);
+            });
+            const auto waits = [&] { return b.s->call("GET", "/admin/machine-settings/waiting", b.admin).body["files"].size() > 0; };
+            while (vm.wait_for(std::chrono::milliseconds(200)) != std::future_status::ready && !waits()) {}
+            const bool joined = waits();
+            if (joined) b.sign();
+            const auto r = vm.get();
+            REQUIRE_MESSAGE(joined, (r.output + r.errorOutput));
+        }
+        std::string file(const std::string &name) const { return Fs::readFile(folder + "/result/" + name, 1 << 20).value_or("(no " + name + ")"); }
+        void look(const std::string &configFile, const std::string &proof)
+        {
+            const auto m = b.machine();
+            CHECK(m.standing == Standing::Fits);
+            CHECK((Text::contains(file(configFile), "root_certificate") && !Text::contains(file(configFile), "enrol_code")));
+            CHECK_MESSAGE(Text::contains(file(proof), "installed"), file(proof));
+            const Json seen = b.settings(m.machine)["seen"];
+            CHECK_MESSAGE((seen["everyday"].asInt() > 0 && seen["protected"].asInt() > 0 && !seen["trial"].asBool() && seen["locks"].size() == 1), seen.dump());
+            const std::string known = b.s->call("GET", "/admin/machines/" + m.machine, b.admin).body.dump();
+            CHECK_MESSAGE((Text::contains(known, platform) && Text::contains(known, "\"installed\":\"1.0.0\"")), known);
+        }
+    };
+
 public:
     void joinsReportsAndTakesSettings()
     {
@@ -170,6 +218,35 @@ public:
         UPDRAFT_COMPARE(app()["outcomes"]["succeeded"].asInt(), std::int64_t(1));
         UPDRAFT_COMPARE(pc.state()["unsent"].size(), std::size_t(0));
         REQUIRE(Text::contains(app()["versions"].dump(), "1.0.0"));
+    }
+
+    // The real programs on the real systems, in emulators that reach this server and nothing else. Images are only read.
+    // UPDRAFT_WINDOWS95=<disk image> build/mac-debug/tests/tst_old_members -tc='*aRealWindows95*'
+    void aRealWindows95()
+    {
+        const char *image = std::getenv("UPDRAFT_WINDOWS95");
+        if (!image) return;
+        Live l("windows9x-x86", "APP.BAT", "@echo off\r\necho installed > C:\\UPDRAFT\\PROOF.TXT\r\n");
+        REQUIRE((Fs::makeDirs(l.folder + "/APP") && Fs::writeFileAtomic(l.folder + "/APP/config.jsn", l.config)));
+        std::filesystem::copy_file(l.root + "/build/win9x/updraft9x.exe", l.folder + "/APP/UPDRAFT9X.EXE");
+        std::string go = "cd APP\r\n";
+        for (int i = 0; i < 12; ++i) go += "UPDRAFT9X.EXE check > ..\\CHECK.TXT\r\n";
+        REQUIRE(Fs::writeFileAtomic(l.folder + "/GO.BAT", go + "UPDRAFT9X.EXE status > ..\\STATUS.TXT\r\ncopy config.jsn ..\\CONFIG.JSN\r\n"));
+        l.run({"QEMU=1", l.root + "/tools/win9x/run-on-windows95.sh", image, l.folder, "300"});
+        l.look("CONFIG.JSN", "PROOF.TXT");
+        CHECK(Text::contains(l.file("STATUS.TXT"), "app  1.0.0"));
+    }
+
+    // UPDRAFT_MACOS9_CD=<install CD> UPDRAFT_MACOS9_DISK=<initialised disk>, and HFS as in run-on-macos9.sh. UPDRAFT_RESULTS=<folder> keeps the pictures.
+    void aRealMacOs9()
+    {
+        const char *cd = std::getenv("UPDRAFT_MACOS9_CD"), *disk = std::getenv("UPDRAFT_MACOS9_DISK");
+        if (!cd || !disk) return;
+        Live l("macos9-ppc", "app.applescript", "set f to open for access file \"Updraft:Proof\" with write permission\nwrite \"installed\" to f\nclose access f\n");
+        REQUIRE((Fs::makeDirs(l.folder) && Fs::writeFileAtomic(l.folder + "/config.jsn", l.config)));
+        l.run({l.root + "/tools/oldsystems/run-on-macos9.sh", cd, disk, l.folder, "6"});
+        if (const char *keep = std::getenv("UPDRAFT_RESULTS")) std::filesystem::copy(l.folder + "/result", keep, std::filesystem::copy_options::recursive | std::filesystem::copy_options::overwrite_existing);
+        l.look("config.jsn", "Proof");
     }
 
     void theListenerLearnsNothing()
@@ -386,6 +463,8 @@ public:
 
 UPDRAFT_CASE(TstOldMembers, joinsReportsAndTakesSettings)
 UPDRAFT_CASE(TstOldMembers, tellsHowAnInstallEnded)
+UPDRAFT_CASE(TstOldMembers, aRealWindows95)
+UPDRAFT_CASE(TstOldMembers, aRealMacOs9)
 UPDRAFT_CASE(TstOldMembers, theListenerLearnsNothing)
 UPDRAFT_CASE(TstOldMembers, talksOnlyToTheFleetsServer)
 UPDRAFT_CASE(TstOldMembers, renewsItsKeyWithoutRandomNumbers)
