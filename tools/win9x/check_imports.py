@@ -5,6 +5,8 @@
   check_imports.py --dlls DIR [--dlls DIR] PROGRAM...  against real system DLLs (a function must be in every DIR that has the
                                                        DLL), then rewrites windows95-imports.txt with what the programs use
 
+A function that came after NT 3.1 is refused as well, by the list below: there are no DLLs of Windows 3.1 or NT 3.x here to ask.
+
 A missing one stops the program with a message before main() runs, so this is worth checking on every build.
 """
 import argparse
@@ -12,6 +14,12 @@ import pathlib
 import struct
 import sys
 
+# From Microsoft's documentation of each: "Windows NT 3.5 or later", "3.51", "4.0", "Windows 95".
+AFTER_NT31 = set("""GetSystemTimeAsFileTime GetVersionExA GetShortPathNameA IsDBCSLeadByteEx GetDiskFreeSpaceExA CompareStringA GetProcessHeap HeapReAlloc
+  InterlockedCompareExchange InitializeCriticalSectionAndSpinCount TryEnterCriticalSection GetFileAttributesExA GetLongPathNameA GetNumberFormatA IsDebuggerPresent
+  SwitchToThread SignalObjectAndWait InitCommonControls InitCommonControlsEx Shell_NotifyIconA SHGetFileInfoA ShellExecuteExA CheckMenuRadioItem
+  SetMenuDefaultItem MessageBoxIndirectA GetMenuItemInfoA SetMenuItemInfoA InsertMenuItemA TrackPopupMenuEx RegisterClassExA CreateIconIndirect LoadImageA
+  DrawFrameControl DrawEdge GetSysColorBrush SetScrollInfo GetScrollInfo GetMonitorInfoA AnimateWindow SystemParametersInfoForDpi""".split())
 LIST = pathlib.Path(__file__).with_name("windows95-imports.txt")
 
 
@@ -83,8 +91,9 @@ def main():
     else:
         known = {tuple(line.split()) for line in LIST.read_text().splitlines() if line and not line.startswith("#")}
     bad = [f"{path}: {dll} has no {name}" for path, p in used.items() for dll, name in sorted(p.imports() - known)]
-    bad += [f"{path}: needs Windows {p.subsystem[0]}.{p.subsystem[1]}" for path, p in used.items() if p.subsystem > (4, 0)]
-    print("\n".join(bad) if bad else f"every import is in Windows 95 ({len(known)} functions known)")
+    bad += [f"{path}: {name} came after NT 3.1: look it up while running" for path, p in used.items() for _, name in sorted(p.imports()) if name in AFTER_NT31]
+    bad += [f"{path}: needs Windows {p.subsystem[0]}.{p.subsystem[1]}" for path, p in used.items() if p.subsystem > (3, 10)]
+    print("\n".join(bad) if bad else f"every import is in Windows 95, and none came after NT 3.1 ({len(known)} functions known)")
     if args.dlls and not bad:
         head = "# Functions updraft9x and its window use, each found in Windows 95's own DLLs (check_imports.py --dlls writes this file).\n"
         LIST.write_text(head + "".join(f"{d} {n}\n" for d, n in sorted(known)))

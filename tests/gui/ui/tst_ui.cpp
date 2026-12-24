@@ -1,59 +1,85 @@
-// GUI end-to-end (offscreen): a real AgentService + fake GitHub drive the actual MainWindow through the actual
-// AgentClient: offline banner -> connect -> products -> update with live progress -> rollback via the picker.
+// The agent's window end to end (offscreen): a real AgentService and a fake GitHub drive it through the actual client,
+// and what a person would click is clicked: nothing running, connect, install with progress, history, roll back, pause.
 #include "../support/GuiTestNetwork.h"
 #include "../../agent/AgentFixture.h"
+#include "../support/QuickLook.h"
+#include "updraft/ipc/Server.h"
 #include "updraft/qt_convert/QtJson.h"
 #include "updraft/qt_convert/QtTime.h"
-#include "../support/Snap.h"
-#include "updraft/ui/MainWindow.h"
-#include "updraft/ui/TrayController.h"
+#include "updraft/quick_style/Engine.h"
+#include "updraft/quick_style/ReleaseNotes.h"
+#include "updraft/ui/AgentWindow.h"
+#include "updraft/ui/AppLife.h"
+#include "updraft/ui/Moments.h"
+#include "updraft/ui/Setup.h"
 #include "updraft/ui/SingleInstance.h"
+#include "updraft/ui/TrayController.h"
+#include "updraft/ui/WorkWords.h"
 
-#include <QLabel>
-#include <QPushButton>
-#include <QTabBar>
-#include <QTabWidget>
-#include <QProcess>
-#include <QDeadlineTimer>
 #include <QAction>
-#include <QRegularExpression>
-#include <QTextBrowser>
-#include <QProgressBar>
-#include <QSignalSpy>
+#include <QDeadlineTimer>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QProcess>
+#include <QRegularExpression>
+#include <QSettings>
+#include <QSignalSpy>
+#include <QTemporaryDir>
 #include "Test.h"
 #include <QTest>
 
+#include <cmath>
+
 using namespace updraft;
-
-// The running install's job number, as the window's client last heard it.
-struct WorkPanelTest {
-    static int job(const ui::QtAgentClient &agent)
-    {
-        for (const auto &w : agent.work()) if (w.toObject().value("job").toInt(-1) > 0) return w.toObject().value("job").toInt();
-        return -1;
-    }
-};
-
-QPalette darkPalette()
-{
-    QPalette p;
-    p.setColor(QPalette::Window, QColor(0x1e, 0x1e, 0x1e));
-    p.setColor(QPalette::WindowText, QColor(0xef, 0xef, 0xef));
-    p.setColor(QPalette::Base, QColor(0x19, 0x19, 0x19));
-    p.setColor(QPalette::AlternateBase, QColor(0x22, 0x22, 0x22));
-    p.setColor(QPalette::Text, QColor(0xef, 0xef, 0xef));
-    p.setColor(QPalette::Button, QColor(0x2a, 0x2a, 0x2a));
-    p.setColor(QPalette::ButtonText, QColor(0xef, 0xef, 0xef));
-    p.setColor(QPalette::Highlight, QColor(0x33, 0x8c, 0xed));
-    p.setColor(QPalette::PlaceholderText, QColor(0x9c, 0x9c, 0x9c));
-    return p;
-}
+using updraft::test::QuickLook;
 
 class TstUi : public QObject {
 public:
-    void theAgentTabSaysHowLongThePolicyIsValid()
+    // The window with its tray, on an agent that need not be there yet.
+    struct Desk {
+        explicit Desk(const std::string &socket) : agent({QString::fromStdString(socket)}), settings(m_dir.filePath("tray.ini"), QSettings::IniFormat),
+                                                   tray(&agent, &settings), win(&agent, tray.notifier()), desk(win.desk()), page(desk->page()), updates(desk->updates()), w(win.window())
+        {
+            agent.setRetryMs(50);
+            win.show();
+        }
+        QString text(const char *name) const { return QuickLook::text(w, name); }
+        bool shown(const char *name) const { return QuickLook::item(w, name); }
+        bool enabled(const char *name) const { return QuickLook::enabled(w, name); }
+        bool click(const char *name) const { return QuickLook::click(w, name); }
+        // A menu item of the "more" menu, clicked.
+        bool more(const char *name) const
+        {
+            if (!click("more")) return false;
+            test::Wait::wait(50);
+            return click(name);
+        }
+        // A button of the sheet that is open: yes or no.
+        bool answer(bool yes) const
+        {
+            test::Wait::wait(300);
+            const bool ok = click(yes ? "yes" : "no");
+            test::Wait::wait(300);
+            return ok;
+        }
+        QString line(int row = 0) const { return updates->data(updates->index(row), ui::UpdatesModel::LineRole).toString(); }
+        QString version() const { return page->from(); }
+
+    private:
+        QTemporaryDir m_dir;
+
+    public:
+        ui::QtAgentClient agent;
+        QSettings settings;
+        ui::TrayController tray;
+        ui::AgentWindow win;
+        ui::AgentDesk *desk;
+        ui::ProductPage *page;
+        ui::UpdatesModel *updates;
+        QQuickWindow *w;
+    };
+
+    void aboutSaysHowLongThePolicyIsValid()
     {
         Fixture f;
         std::string why, err;
@@ -62,33 +88,30 @@ public:
         f.topExtra = "\"expires\":\"" + base::Time::toIso(base::Time::now() + std::chrono::hours(24 * 30)) + "\",";
         f.setPolicy(7, "1.0.0");
         const AgentConfig cfg = f.config();
-        agentclientTestService = std::make_unique<TestService>(cfg);
-        REQUIRE_MESSAGE(agentclientTestService->start(&err), err);
-        ui::QtAgentClient agent({QString::fromStdString(cfg.ipcName)});
-        ui::MainWindow win(&agent);
-        win.resize(900, 640);
-        win.show();
-        agent.start();
-        UPDRAFT_TRY(agent.connected(), 5000);
-        agent.checkNow();
-        const auto validity = [&win] {
-            for (QLabel *l : win.findChildren<QLabel *>()) if (l->text().startsWith("7, valid until ")) return l;
-            return static_cast<QLabel *>(nullptr);
+        TestService service(cfg);
+        REQUIRE_MESSAGE(service.start(&err), err);
+        Desk d(cfg.ipcName);
+        d.agent.start();
+        UPDRAFT_TRY(d.agent.connected(), 5000);
+        REQUIRE(d.click("place2"));   // open while the check runs: it follows
+        d.agent.checkNow();
+        const auto policy = [&d] {
+            for (const QVariant &v : d.desk->facts()) if (v.toMap().value("label") == "Update policy") return v.toMap().value("value").toString();
+            return QString();
         };
-        UPDRAFT_TRY(validity() != nullptr, 20000);
-        QTabWidget *tabs = win.findChild<QTabWidget *>();
-        REQUIRE(!tabs->tabBar()->drawBase());   // a grey band in the macOS style, which offscreen pictures do not show
-        for (int i = 0; i < tabs->count(); ++i) if (tabs->widget(i)->isAncestorOf(validity())) tabs->setCurrentIndex(i);
-        REQUIRE(validity()->isVisible());
-        REQUIRE(validity()->width() >= validity()->sizeHint().width());   // no text cut off
-        updraft::test::snap(&win, "9-policy-validity");
-        const QPalette before = qApp->palette();
-        qApp->setPalette(darkPalette());
-        updraft::test::Wait::wait(60);
-        updraft::test::snap(&win, "9-policy-validity-dark");
-        qApp->setPalette(before);
-        UPDRAFT_TRY(!agentclientTestService->engine().busy(), 30000);
-        agentclientTestService.reset();
+        UPDRAFT_TRY(policy().startsWith("7, valid until "), 20000);
+        UPDRAFT_COMPARE(QuickLook::unnamed(d.w), QString());
+        QuickLook::snapBoth(d.w, "9-this-computer");
+        // notifications are set here, and the tray's own item leads here
+        REQUIRE(!d.desk->muted());
+        REQUIRE(d.click("mute"));
+        REQUIRE((d.desk->muted() && d.tray.notifier()->muted() && !d.enabled("notify:restart")));
+        REQUIRE(d.click("mute"));
+        REQUIRE((!d.desk->muted() && d.enabled("notify:restart")));
+        d.desk->setPlace(ui::AgentDesk::Updates);
+        d.win.showNotifications();
+        UPDRAFT_COMPARE(d.desk->place(), int(ui::AgentDesk::Computer));
+        UPDRAFT_TRY(!service.engine().busy(), 30000);
     }
 
     void iconsAreDistinctPerState()
@@ -133,127 +156,142 @@ public:
         f.publish("2.0.0", v2);
         f.setPolicy(1, "1.0.0");
         const AgentConfig cfg = f.config();
+        Desk d(cfg.ipcName);
+        d.agent.start();
 
-        ui::QtAgentClient agent({QString::fromStdString(cfg.ipcName)});
-        agent.setRetryMs(50);
-        ui::MainWindow win(&agent);
-        ui::TrayController tray(&agent);
-        win.show();
-        agent.start();
+        // 1. no agent yet: the window says so, and nothing can be asked of it
+        REQUIRE(d.shown("nothing"));
+        UPDRAFT_COMPARE(d.text("state"), QStringLiteral("Updater not running"));
+        REQUIRE((!d.enabled("check") && !d.enabled("pause") && !d.shown("install")));
+        REQUIRE((!d.tray.checkAction()->isEnabled() && !d.tray.pauseAction()->isEnabled()));
+        QuickLook::snapBoth(d.w, "1-not-running");
+        UPDRAFT_COMPARE(d.tray.statusAction()->text(), QStringLiteral("Updraft — update agent not running"));
 
-        // 1. no agent yet: banner says so, actions are disabled
-        REQUIRE(win.banner()->isVisible());
-        REQUIRE(win.banner()->text().contains("not running"));
-        updraft::test::snap(&win, "1-agent-not-running");
-        UPDRAFT_COMPARE(tray.statusAction()->text(), QStringLiteral("Updraft — update agent not running"));
-
-        // 2. the agent comes up: the client reconnects on its own
-        agentclientTestService = std::make_unique<TestService>(cfg);
+        // 2. the agent comes up: the client connects on its own
+        auto service = std::make_unique<TestService>(cfg);
         std::string err;
-        REQUIRE_MESSAGE(agentclientTestService->start(&err), err.c_str());
-        UPDRAFT_TRY(agent.connected(), 5000);
-        UPDRAFT_TRY_COMPARE(win.productsTable()->rowCount(), 1, 5000);
-        UPDRAFT_COMPARE(win.productsTable()->item(0, 0)->text(), QStringLiteral("acme-app"));
-        REQUIRE(!win.banner()->isVisible());
-        updraft::test::snap(&win, "2-agent-connected");
+        REQUIRE_MESSAGE(service->start(&err), err.c_str());
+        UPDRAFT_TRY(d.agent.connected(), 5000);
+        UPDRAFT_TRY_COMPARE(d.updates->rowCount(), 1, 5000);
+        test::Wait::wait(50);
+        UPDRAFT_COMPARE(d.text("name"), QStringLiteral("acme-app"));
+        UPDRAFT_COMPARE(d.text("state"), QStringLiteral("Not checked yet"));   // nothing is known: not "up to date"
+        UPDRAFT_COMPARE(d.text("badge"), QStringLiteral("Not checked yet"));
+        REQUIRE(!d.shown("install"));
+        REQUIRE(d.page->rollBackHeld().contains("acme-app is not installed."));
+        QuickLook::snapBoth(d.w, "2-connected");
 
-        // 3. Check now -> installs 1.0.0, showing live progress
-        QStringList labels;
-        double maxBar = 0;
-        connect(&agent, &ui::QtAgentClient::progressChanged, this, [&] {
-            if (win.progressBar()->isVisible()) { labels << win.progressLabel()->text(); maxBar = std::max<double>(maxBar, win.progressBar()->value()); }
-        });
-        QPushButton *check = nullptr;
-        for (auto *b : win.findChildren<QPushButton *>()) if (b->text() == u"Check now") check = b;
-        REQUIRE(check);
-        UPDRAFT_TRY(check->isEnabled(), 2000);
-        QSignalSpy done(&agent, &ui::QtAgentClient::jobFinished);
-        QTest::mouseClick(check, Qt::LeftButton);
+        // 3. Check for updates installs 1.0.0, showing how far it is
+        double most = 0;
+        bool working = false;
+        connect(&d.agent, &ui::QtAgentClient::progressChanged, this, [&] { working |= d.page->working(); most = std::max(most, d.page->progress()); });
+        QSignalSpy done(&d.agent, &ui::QtAgentClient::jobFinished);
+        UPDRAFT_TRY(d.enabled("check"), 2000);
+        REQUIRE(d.click("check"));
         UPDRAFT_TRY_COMPARE(done.size(), 1, 30000);
         REQUIRE(done.first().first().toJsonObject().value("ok").toBool());
-        UPDRAFT_TRY_COMPARE(win.productsTable()->item(0, 1)->text(), QStringLiteral("1.0.0"), 5000);
-        REQUIRE_MESSAGE(!labels.isEmpty(), "progress events must reach the window");
-        REQUIRE_MESSAGE(labels.join("\n").contains("acme-app"), qPrintable(labels.join("\n")));
-        REQUIRE(maxBar > 0);
-        updraft::test::snap(&win, "3-installed-1.0.0");
-        UPDRAFT_TRY(!win.progressBar()->isVisible(), 3000);
-        UPDRAFT_TRY(win.historyTable()->rowCount() > 0, 3000);
+        UPDRAFT_TRY_COMPARE(d.version(), QStringLiteral("1.0.0"), 5000);
+        REQUIRE((working && most > 0));
+        UPDRAFT_TRY_COMPARE(d.text("badge"), QStringLiteral("Up to date"), 5000);
+        REQUIRE((!d.shown("install") && d.text("info").contains("Nothing newer is offered on the stable channel.")));
+        UPDRAFT_TRY(!d.shown("line"), 3000);
 
-        // 4. publish 2.0.0 in the policy: the table shows the update, then Update now applies it. While it installs,
-        //    the product's row has a bar, the phase bar says what it is doing, the time line runs, the tray has a ring.
-        bool sawInstall = false, rowBar = false, phaseBar = false, timeLine = false, trayTime = false, snapped = false;
-        bool sawPrepare = false, sawOps = false, prepareFirst = false;
-        connect(&agent, &ui::QtAgentClient::progressChanged, this, [&] {
-            const QJsonObject p = agent.progress();
+        // 4. 2.0.0 is in the policy: the next check applies it. While it installs, the row and the page say how far it is.
+        bool row = false, line = false, trayTime = false, prepared = false, steps = false, prepareFirst = false, snapped = false;
+        connect(&d.agent, &ui::QtAgentClient::progressChanged, this, [&] {
+            const QJsonObject p = d.agent.progress();
             if (p.value("phase").toString() != u"install" || p.value("version").toString() != u"2.0.0") return;
-            sawInstall = true;
-            if (p.contains("stage")) { sawPrepare = true; prepareFirst |= !sawOps; }   // copying/checking/unpacking the package
-            if (p.contains("opIndex")) sawOps = true;
-            if (!snapped && p.value("phaseProgress").toDouble() >= 0.3) { snapped = true; updraft::test::snap(&win, "4a-updating", false); }
-            auto *b = qobject_cast<QProgressBar *>(win.productsTable()->cellWidget(0, 5));
-            rowBar |= b && b->isVisibleTo(&win) && b->text().startsWith("Installing");
-            phaseBar |= win.phaseBar()->isVisibleTo(&win) && win.phaseBar()->text().startsWith("Installing");
-            timeLine |= win.timeLabel()->text().contains("elapsed");
-            trayTime |= tray.timeAction()->text().contains("elapsed");
+            if (p.contains("stage")) { prepared = true; prepareFirst |= !steps; }   // copying, checking, unpacking the package
+            steps |= p.contains("opIndex");
+            row |= d.line() == "Installing" && d.updates->data(d.updates->index(0), ui::UpdatesModel::VersionRole).toString().endsWith('%');
+            line |= d.page->line().startsWith("Installing");
+            REQUIRE((!d.page->open() && !d.page->rollBackHeld().isEmpty()));   // not twice
+            trayTime |= d.tray.timeAction()->text().contains("elapsed");
+            if (!snapped && p.value("phaseProgress").toDouble() >= 0.3) { snapped = true; QuickLook::settle(); REQUIRE((d.shown("line") && d.shown("stop") && !d.shown("more"))); }
         });
         f.setPolicy(2, "2.0.0");
-        QTest::mouseClick(check, Qt::LeftButton);
+        REQUIRE(d.click("check"));
         UPDRAFT_TRY_COMPARE(done.size(), 2, 30000);
-        UPDRAFT_TRY_COMPARE(win.productsTable()->item(0, 1)->text(), QStringLiteral("2.0.0"), 5000);
+        UPDRAFT_TRY_COMPARE(d.version(), QStringLiteral("2.0.0"), 5000);
         UPDRAFT_COMPARE(readAll(f.instDir() + "/bin/app.txt"), std::string("two"));
-        UPDRAFT_TRY(!win.productsTable()->item(0, 6)->text().contains("Update available"), 3000);   // not for what is installed
-        REQUIRE((sawInstall && rowBar && phaseBar && timeLine && trayTime));
-        REQUIRE_MESSAGE((sawPrepare && prepareFirst), "preparing the package shows progress before the script runs");
-        REQUIRE_MESSAGE(!win.productsTable()->cellWidget(0, 5), "the row bar goes away when the job is done");
-        REQUIRE(!win.phaseBar()->isVisibleTo(&win));
-        updraft::test::snap(&win, "4-updated-2.0.0");
-        // the Activity tab lists both jobs with how long they took, newest first
-        UPDRAFT_TRY_COMPARE(win.jobsTable()->rowCount(), 2, 3000);
-        for (int r = 0; r < 2; ++r) {
-            UPDRAFT_COMPARE(win.jobsTable()->item(r, 4)->text(), QStringLiteral("Succeeded"));
-            REQUIRE_MESSAGE(QRegularExpression("^\\d+:\\d\\d$").match(win.jobsTable()->item(r, 5)->text()).hasMatch(), qPrintable(win.jobsTable()->item(r, 5)->text()));
-            UPDRAFT_COMPARE(qobject_cast<QProgressBar *>(win.jobsTable()->cellWidget(r, 6))->value(), 1000);
-        }
-        REQUIRE(win.jobsTable()->item(0, 3)->text().contains("2.0.0"));
-        if (auto *tabs = win.findChild<QTabWidget *>()) {
-            tabs->setCurrentIndex(2);
-            updraft::test::snap(&win, "4b-activity");
-            tabs->setCurrentIndex(0);
-        }
-        REQUIRE(win.historyTable()->rowCount() > 0);
-        bool durationInHistory = false;
-        for (int r = 0; r < win.historyTable()->rowCount(); ++r) durationInHistory |= win.historyTable()->item(r, 3)->text().contains(QRegularExpression("succeeded in \\d+:\\d\\d"));
-        REQUIRE(durationInHistory);
+        UPDRAFT_TRY_COMPARE(d.text("badge"), QStringLiteral("Up to date"), 3000);
+        UPDRAFT_COMPARE(d.page->to(), QString());   // what is installed is not on offer
+        REQUIRE((row && line && trayTime));
+        REQUIRE_MESSAGE((prepared && prepareFirst), "preparing the package shows progress before the script runs");
+        UPDRAFT_TRY(d.shown("steps") && !d.shown("log"), 3000);   // the steps are there for who asks
+        REQUIRE(d.click("steps"));
+        test::Wait::wait(50);
+        REQUIRE(!d.text("log").isEmpty());
+        QuickLook::snapBoth(d.w, "4-updated-steps");
+        // History lists both installs, newest first, and what the agent noted
+        REQUIRE(d.click("place1"));
+        ui::HistoryModel *history = d.desk->history();
+        UPDRAFT_TRY_COMPARE(history->rowCount(), 2, 3000);
+        UPDRAFT_COMPARE(history->title(), QStringLiteral("Update acme-app 1.0.0 to 2.0.0"));
+        UPDRAFT_COMPARE(history->result(), QStringLiteral("Succeeded"));
+        REQUIRE_MESSAGE(QRegularExpression(", took \\d+:\\d\\d$").match(history->about()).hasMatch(), qPrintable(history->about()));
+        history->setShow(ui::HistoryModel::All);
+        REQUIRE(history->rowCount() > 2);
+        history->select(history->data(history->index(history->rowCount() - 1), ui::HistoryModel::KeyRole).toString());
+        test::Wait::wait(50);
+        REQUIRE(!d.text("entryTitle").isEmpty());
+        UPDRAFT_COMPARE(QuickLook::unnamed(d.w), QString());
+        QuickLook::snapBoth(d.w, "5-history");
+        REQUIRE(d.click("place0"));
 
-        // 5. Roll back… offers the previous version and installs it
-        win.productsTable()->selectRow(0);
-        QString offered;
-        win.pickVersion = [&](const QString &, const QString &, const QStringList &items, const QString &cur) { offered = items.value(0); return cur; };
-        QPushButton *rb = nullptr;
-        for (auto *b : win.findChildren<QPushButton *>()) if (b->text().startsWith("Roll back")) rb = b;
-        REQUIRE(rb);
-        UPDRAFT_TRY(rb->isEnabled(), 2000);
-        QTest::mouseClick(rb, Qt::LeftButton);
-        UPDRAFT_COMPARE(offered, QStringLiteral("1.0.0"));
+        // 5. Roll back… says what to, asks, and installs it
+        test::Wait::wait(50);
+        REQUIRE(d.more("rollBack"));
+        UPDRAFT_COMPARE(d.page->question() + '/' + d.page->verb(), QStringLiteral("Roll acme-app back to 1.0.0?/Roll back"));
+        test::Wait::wait(300);
+        QuickLook::snapBoth(d.w, "6-ask-roll-back");
+        REQUIRE(d.answer(false));
+        REQUIRE((d.page->rollBackHeld().isEmpty() && done.size() == 2));   // answered with no: nothing was sent
+        REQUIRE(d.more("rollBack"));
+        REQUIRE(d.answer(true));
         UPDRAFT_TRY_COMPARE(done.size(), 3, 30000);
-        UPDRAFT_TRY_COMPARE(win.productsTable()->item(0, 1)->text(), QStringLiteral("1.0.0"), 5000);
+        UPDRAFT_TRY_COMPARE(d.version(), QStringLiteral("1.0.0"), 5000);
         UPDRAFT_COMPARE(readAll(f.instDir() + "/bin/app.txt"), std::string("one"));
-        updraft::test::snap(&win, "5-rolled-back-1.0.0");
+        UPDRAFT_TRY_COMPARE(d.text("badge"), QStringLiteral("Update available"), 5000);
+        UPDRAFT_TRY((d.shown("install") && d.enabled("install")), 3000);
+        REQUIRE(!d.page->rollBackHeld().isEmpty());   // the version before it is the newer one
+        QuickLook::snapBoth(d.w, "7-rolled-back");
+        UPDRAFT_COMPARE(d.tray.readyActions().size(), 1);   // the tray leads to it
+        UPDRAFT_COMPARE(d.tray.readyActions().first()->text(), QStringLiteral("acme-app 2.0.0 is ready…"));
+        QSignalSpy asked(&d.tray, &ui::TrayController::productRequested);
+        d.tray.readyActions().first()->trigger();
+        UPDRAFT_COMPARE(asked.size(), 1);
+        d.desk->setPlace(ui::AgentDesk::History);
+        d.win.showProduct(asked.at(0).at(0).toString());
+        UPDRAFT_COMPARE(d.desk->place(), int(ui::AgentDesk::Updates));
+        UPDRAFT_COMPARE(d.updates->current(), ui::UpdatesModel::productKey("acme-app"));
+        UPDRAFT_COMPARE(d.page->name(), QStringLiteral("acme-app"));
 
-        // 6. pause toggles through to the agent
-        QPushButton *pause = nullptr;
-        for (auto *b : win.findChildren<QPushButton *>()) if (b->text().contains("updates")) pause = b;
-        REQUIRE(pause);
-        QTest::mouseClick(pause, Qt::LeftButton);
-        UPDRAFT_TRY(agentclientTestService->engine().paused(), 3000);
-        UPDRAFT_TRY_COMPARE(pause->text(), QStringLiteral("Resume updates"), 3000);
-        UPDRAFT_TRY(tray.statusAction()->text().contains("paused"), 3000);
+        // 6. pause goes through to the agent; the tray's mark follows the setting, also while the last check failed
+        REQUIRE(d.click("pause"));
+        UPDRAFT_TRY(service->engine().paused(), 3000);
+        UPDRAFT_TRY_COMPARE(d.text("pause"), QStringLiteral("Resume updates"), 3000);
+        UPDRAFT_TRY(d.tray.statusAction()->text().contains("paused") && d.tray.pauseAction()->isChecked(), 3000);
 
-        // 7. the agent goes away: banner returns, tray says offline, nothing crashes
-        agentclientTestService.reset();
-        UPDRAFT_TRY(!agent.connected(), 5000);
-        UPDRAFT_TRY(win.banner()->isVisible(), 2000);
-        REQUIRE(tray.statusAction()->text().contains("not running"));
+        // a refusal is a sentence, the next refresh leaves it on show, and it can be put away
+        emit d.agent.requestFailed("setChannel", "channel is required");
+        d.agent.refresh();
+        test::Wait::wait(200);
+        UPDRAFT_COMPARE(d.desk->message(), QStringLiteral("The channel was not changed: channel is required"));
+        REQUIRE(d.shown("message"));
+        QuickLook::snapBoth(d.w, "8-message");
+        d.desk->dismiss();
+        test::Wait::wait(50);
+        REQUIRE(!d.shown("message"));
+
+        // 7. the agent goes away: what it said is no longer known, and nothing crashes
+        service.reset();
+        UPDRAFT_TRY(!d.agent.connected(), 5000);
+        UPDRAFT_TRY_COMPARE(d.updates->rowCount(), 0, 2000);
+        test::Wait::wait(50);
+        REQUIRE(d.shown("nothing"));
+        REQUIRE(d.tray.maintenanceMenu()->isEmpty());
+        REQUIRE(d.tray.statusAction()->text().contains("not running"));
     }
 
     // Repair for what is installed; Change only when its setup kept a package of that very version.
@@ -277,7 +315,7 @@ public:
         const QString asked = QString::fromStdString(f.root + "/asked"), setup = QString::fromStdString(f.root + "/fake-setup");
         REQUIRE(writeFile(setup.toStdString(), "#!/bin/sh\necho \"$@\" > '" + asked.toStdString() + ".tmp' && mv '" + asked.toStdString() + ".tmp' '" + asked.toStdString() + "'\n"));
         QFile::setPermissions(setup, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
-        tray.setSetupProgram(setup);
+        ui::Setup::use(setup);
         QSignalSpy done(&agent, &ui::QtAgentClient::jobFinished);
         agent.start();
         UPDRAFT_TRY(agent.connected() && !agent.products().isEmpty(), 5000);
@@ -308,6 +346,7 @@ public:
         agent.refresh();
         UPDRAFT_TRY(product() && product()->actions().size() == 1, 5000);
         UPDRAFT_COMPARE(product()->actions().at(0)->text(), QStringLiteral("Repair"));
+        ui::Setup::use({});
     }
 
     void ctlWaitFollowsTheJobAndListsJobs()
@@ -320,8 +359,8 @@ public:
         f.publish("1.0.0", v1);
         f.setPolicy(1, "1.0.0");
         const AgentConfig cfg = f.config();              // the agent only checks when asked: just the install below
-        agentclientTestService = std::make_unique<TestService>(cfg);
-        { std::string e; REQUIRE_MESSAGE(agentclientTestService->start(&e), e.c_str()); }
+        TestService service(cfg);
+        { std::string e; REQUIRE_MESSAGE(service.start(&e), e.c_str()); }
 
         // the agent's fake GitHub lives in this process: run updraftctl without blocking the event loop
         const auto ctl = [&](const QStringList &args, QString *outText, QString *errText) {
@@ -351,7 +390,6 @@ public:
         // a failing job: --wait says why and exits 1
         REQUIRE(ctl({"install", "acme-app", "9.9.9", "--wait"}, &o, &e) != 0);
         REQUIRE_MESSAGE(e.contains("error: resolve:"), qPrintable(e));             // the job ran and failed (not a refused call)
-        agentclientTestService.reset();
     }
 
     // install_mode "ask": the window shows what is new from the release notes; Install now goes through IPC
@@ -359,93 +397,118 @@ public:
     {
         Fixture f;
         REQUIRE(f.init());
-        std::string why;
+        std::string why, err;
         const auto v1 = f.makePackage("1.0.0", {{"app.txt", "one"}}, &why);
         const auto v2 = f.makePackage("2.0.0", {{"app.txt", "two"}}, &why);
         f.publish("1.0.0", v1);
-        f.notes = "## Acme 2.0\n\n- **Offline mode**: keep working without a network\n- Sync is twice as fast\n- Fixed a crash when a project name had an emoji\n\n"
-                  "![tracking](https://example.com/pixel.png)\n\n[Full changelog](https://example.com/changes) · [run me](file:///etc/passwd)";
+        f.notes = "## Acme 2.0\n\n- **Offline mode**: keep working without a network\n- Sync is twice as fast\n\n"
+                  "![tracking](https://example.com/pixel.png)\n\n[Full changelog](https://example.com/changes)";
         f.publish("2.0.0", v2);
         f.setPolicy(1, "1.0.0");
         AgentConfig cfg = f.config();
         cfg.installMode = "ask";
         cfg.maintenanceWindow = *MaintenanceWindow::fromJson(QtJson::fromQt(QJsonObject{{"start", "02:00"}, {"end", "05:00"}}), nullptr);
-        agentclientTestService = std::make_unique<TestService>(cfg);
-        { std::string e; REQUIRE_MESSAGE(agentclientTestService->start(&e), e.c_str()); }
-        agentclientTestService->engine().setClock([] { return updraft::QtTime::toStd(QDateTime(QDate(2026, 12, 16), QTime(12, 0))); });   // outside the window
-        std::string err;
-        REQUIRE(agentclientTestService->engine().install("acme-app", "1.0.0", &err));   // the first version, by hand
-        UPDRAFT_TRY(!agentclientTestService->engine().busy(), 30000);
+        TestService service(cfg);
+        REQUIRE_MESSAGE(service.start(&err), err.c_str());
+        AgentEngine &engine = service.engine();
+        engine.setClock([] { return updraft::QtTime::toStd(QDateTime(QDate(2026, 12, 16), QTime(12, 0))); });   // outside the window
+        REQUIRE(engine.install("acme-app", "1.0.0", &err));   // the first version, by hand
+        UPDRAFT_TRY(!engine.busy(), 30000);
 
-        ui::QtAgentClient agent({QString::fromStdString(cfg.ipcName)});
-        agent.setRetryMs(50);
-        ui::MainWindow win(&agent);
-        QList<QUrl> opened;
-        win.openLink = [&](const QUrl &u) { opened << u; };
-        ui::TrayController tray(&agent);
-        QSignalSpy approval(&agent, &ui::QtAgentClient::approvalNeeded);
-        win.resize(900, 640);
-        win.show();
-        agent.start();
-        UPDRAFT_TRY(agent.connected(), 5000);
-        REQUIRE(!win.whatsNewCard()->isVisible());
-
+        Desk d(cfg.ipcName);
+        QSignalSpy approval(&d.agent, &ui::QtAgentClient::approvalNeeded);
+        d.agent.start();
+        UPDRAFT_TRY(d.agent.connected(), 5000);
+        REQUIRE(!d.page->asks());
         f.setPolicy(2, "2.0.0");
-        agent.checkNow();
+        d.agent.checkNow();
         UPDRAFT_TRY_COMPARE(approval.size(), 1, 30000);
-        UPDRAFT_TRY(win.whatsNewCard()->isVisible(), 5000);
+        UPDRAFT_TRY(d.shown("notes") && d.enabled("install"), 5000);
         UPDRAFT_COMPARE(readAll(f.instDir() + "/bin/app.txt"), std::string("one"));   // nothing installed yet
-        REQUIRE(win.notesView()->toPlainText().contains("Offline mode"));
-        REQUIRE(win.tonightButton()->isVisible());
-        UPDRAFT_TRY_COMPARE(win.productsTable()->item(0, 6)->text(), QStringLiteral("Ready to install"), 5000);
-        // only web links are followed; remote images are not fetched (the view has no network access)
-        win.notesView()->anchorClicked(QUrl("file:///etc/passwd"));
-        win.notesView()->anchorClicked(QUrl("https://example.com/changes"));
-        UPDRAFT_COMPARE(opened, QList<QUrl>{QUrl("https://example.com/changes")});
+        REQUIRE(d.text("notes").contains("Offline mode"));
+        REQUIRE(d.page->offersWindow());   // there is a maintenance window
+        UPDRAFT_TRY_COMPARE(d.line(), QStringLiteral("Ready to install"), 5000);
         UPDRAFT_COMPARE(f.gh.requestsMatching("pixel.png").size(), 0);
-        updraft::test::snap(&win, "6-whats-new");
+        UPDRAFT_COMPARE(QuickLook::unnamed(d.w), QString());
+        QuickLook::snapBoth(d.w, "10-whats-new");
 
         // an application that is open keeps its update waiting; the window names it
-        const PendingRelease asked = PendingRelease::load(agentclientTestService->engine().db(), "acme-app");
+        const PendingRelease asked = PendingRelease::load(engine.db(), "acme-app");
         PendingRelease open = asked;
         open.set("reason", "in-use").set("app", "/Applications/Acme Notes.app");
-        PendingRelease::save(agentclientTestService->engine().db(), "acme-app", open);
-        agentclientTestService->engine().setPaused(true);   // tells the window, and keeps the agent from looking for itself
-        UPDRAFT_TRY_COMPARE(win.productsTable()->item(0, 6)->text(), QStringLiteral("Close Acme Notes"), 5000);
-        REQUIRE((win.installNowButton()->isEnabled() && !win.installAtButton()->isVisible() && !win.tonightButton()->isVisible()));
-        updraft::test::snap(&win, "6-close-to-install");
-        PendingRelease::save(agentclientTestService->engine().db(), "acme-app", asked);
-        agentclientTestService->engine().setPaused(false);
-        UPDRAFT_TRY_COMPARE(win.productsTable()->item(0, 6)->text(), QStringLiteral("Ready to install"), 5000);
+        PendingRelease::save(engine.db(), "acme-app", open);
+        engine.setPaused(true);   // tells the window, and keeps the agent from looking for itself
+        UPDRAFT_TRY_COMPARE(d.line(), QStringLiteral("Close Acme Notes"), 5000);
+        test::Wait::wait(50);
+        REQUIRE((d.enabled("install") && !d.shown("later")));
+        PendingRelease::save(engine.db(), "acme-app", asked);
+        engine.setPaused(false);
+        UPDRAFT_TRY_COMPARE(d.line(), QStringLiteral("Ready to install"), 5000);
 
-        // "Install at…": the user picks a time; the update waits for it and says so
-        REQUIRE(win.installAtButton()->isEnabled());
-        // two days from the real clock (always after the agent's pinned one), at 02:00 so the row reads "Installs <day> 02:00"
-        const QDateTime chosen(QDateTime::currentDateTime().date().addDays(2), QTime(2, 0));
-        win.pickTime = [chosen](const QString &, const QDateTime &) { return chosen; };
-        QTest::mouseClick(win.installAtButton(), Qt::LeftButton);
-        UPDRAFT_TRY(win.productsTable()->item(0, 6)->text().startsWith("Installs "), 5000);
-        REQUIRE_MESSAGE(win.productsTable()->item(0, 6)->text().contains(QLocale().toString(chosen, "ddd HH:mm")), qPrintable(win.productsTable()->item(0, 6)->text()));
+        // Later, "Pick a time…": what is typed is checked, and the update waits for it and says so
+        test::Wait::wait(50);
+        REQUIRE(d.click("later"));
+        test::Wait::wait(200);
+        REQUIRE(d.shown("inWindow"));
+        QuickLook::snapBoth(d.w, "11-later-menu");
+        REQUIRE(d.click("atTime"));
+        test::Wait::wait(300);
+        REQUIRE(d.enabled("yes"));
+        QQuickItem *day = QuickLook::item(d.w, "day"), *time = QuickLook::item(d.w, "time");
+        REQUIRE((day && time));
+        time->setProperty("text", "25:00");
+        REQUIRE(!d.enabled("yes"));
+        QuickLook::snapBoth(d.w, "12-pick-a-time");
+        day->setProperty("currentIndex", 0);
+        time->setProperty("text", "0:00");
+        REQUIRE(!d.enabled("yes"));       // it is past
+        // two days from the real clock (always after the agent's pinned one), at 02:00
+        const QDateTime chosen(QDate::currentDate().addDays(2), QTime(2, 0));
+        day->setProperty("currentIndex", 2);
+        time->setProperty("text", "2:00");
+        bool held = false;
+        const auto watch = connect(d.page, &ui::ProductPage::changed, this, [&] { held |= !d.page->open(); });
+        REQUIRE(d.click("yes"));
+        disconnect(watch);
+        REQUIRE(held);                    // until the agent answers
+        UPDRAFT_TRY(d.line().startsWith("Installs "), 5000);
+        REQUIRE_MESSAGE((d.line().contains(QLocale().toString(chosen, "ddd")) && d.line().contains(QLocale().toString(chosen.time(), QLocale::ShortFormat))), qPrintable(d.line()));
         UPDRAFT_COMPARE(readAll(f.instDir() + "/bin/app.txt"), std::string("one"));
-        REQUIRE((win.installNowButton()->isEnabled() && win.installAtButton()->isEnabled()));   // it can still be sped up or moved
-        updraft::test::snap(&win, "7-install-at");
+        test::Wait::wait(300);
+        REQUIRE((d.enabled("install") && d.enabled("later")));   // it can still be sped up or moved
+        QuickLook::snapBoth(d.w, "13-waits");
 
-        QSignalSpy done(&agent, &ui::QtAgentClient::jobFinished);
-        QTest::mouseClick(win.installNowButton(), Qt::LeftButton);
+        QSignalSpy done(&d.agent, &ui::QtAgentClient::jobFinished);
+        REQUIRE(d.click("install"));
         UPDRAFT_TRY(!done.isEmpty() && done.last().first().toJsonObject().value("state").toString() == "succeeded", 30000);
         UPDRAFT_COMPARE(readAll(f.instDir() + "/bin/app.txt"), std::string("two"));
-        UPDRAFT_TRY(!win.whatsNewCard()->isVisible(), 5000);
-        agentclientTestService.reset();
+        UPDRAFT_TRY(!d.page->asks(), 5000);
     }
 
-    // Work under way: the window offers only what the agent says it would do, sends it, and shows the answer, a
-    // refusal included. Paused from the progress card, the update holds; resumed and stopped from the Activity
-    // tab, it rolls back.
+    // Release notes come from outside: no HTML, no pictures, and only web and mail links are followed.
+    void releaseNotesAreOnlyText()
+    {
+        using quick_style::ReleaseNotes;
+        const QString html = ReleaseNotes::html("Hi <img src='https://x/a.png'> <script>x</script> ![pic](https://x/b.png) ![ref][r]\n\n[r]: https://x/c.png\n\n**bold**", Qt::blue);
+        REQUIRE(!html.contains("<img", Qt::CaseInsensitive));
+        REQUIRE(!html.contains("<script", Qt::CaseInsensitive));
+        REQUIRE((html.contains("bold") && html.contains("pic")));
+        QList<QUrl> opened;
+        const auto before = std::exchange(ReleaseNotes::opener(), [&opened](const QUrl &u) { opened << u; });
+        for (const char *u : {"file:///etc/passwd", "javascript:alert(1)", "smb://host/x", "changes.html", "https://example.com/changes"}) ReleaseNotes::open(QUrl(u));
+        ReleaseNotes::opener() = before;
+        UPDRAFT_COMPARE(opened, QList<QUrl>{QUrl("https://example.com/changes")});
+        for (const char *u : {"https://example.com/a.qml", "file:///tmp/a.png", "http://127.0.0.1/a"}) REQUIRE(!quick_style::Engine::compiledIn(QUrl(u)));
+        REQUIRE(quick_style::Engine::compiledIn(QUrl("qrc:/qt/qml/Updraft/Style/UText.qml")));
+    }
+
+    // Work under way: the window offers only what the agent says it would do, sends it, and shows the answer, a refusal
+    // included. Paused, the update holds; resumed and stopped, it rolls back.
     void windowStopsPausesAndResumesWorkUnderWay()
     {
         Fixture f;
         REQUIRE(f.init());
-        std::string why;
+        std::string why, err;
         const auto v1 = f.makePackage("1.0.0", {{"app.txt", "one"}}, &why);
         f.sectionExtra = "  Sleep 300\n  Sleep 300\n  Sleep 300\n  Sleep 300\n  Sleep 300\n  Sleep 300\n  Sleep 300\n  Sleep 300\n";
         const auto v2 = f.makePackage("2.0.0", {{"app.txt", "two"}, {"new.txt", "added in v2"}}, &why);
@@ -454,103 +517,313 @@ public:
         f.publish("2.0.0", v2);
         f.setPolicy(1, "1.0.0");
         const AgentConfig cfg = f.config();
-        agentclientTestService = std::make_unique<TestService>(cfg);
-        { std::string e; REQUIRE_MESSAGE(agentclientTestService->start(&e), e.c_str()); }
-        AgentEngine &engine = agentclientTestService->engine();
-        std::string err;
+        TestService service(cfg);
+        REQUIRE_MESSAGE(service.start(&err), err.c_str());
+        AgentEngine &engine = service.engine();
         REQUIRE(engine.install("acme-app", "1.0.0", &err));
         UPDRAFT_TRY(!engine.busy(), 30000);
+        Desk d(cfg.ipcName);
+        d.agent.start();
+        UPDRAFT_TRY(d.agent.connected() && d.updates->rowCount() == 1, 5000);
+        REQUIRE(!d.page->working());   // nothing under way
 
-        ui::QtAgentClient agent({QString::fromStdString(cfg.ipcName)});
-        agent.setRetryMs(50);
-        ui::MainWindow win(&agent);
-        win.resize(900, 640);
-        win.show();
-        agent.start();
-        UPDRAFT_TRY(agent.connected(), 5000);
-        ui::WorkPanel *panel = win.workPanel();
-        REQUIRE(!panel->isVisibleTo(&win));   // nothing under way
-        for (auto *b : {panel->stopButton(), panel->pauseButton(), panel->resumeButton(), win.pauseWorkButton(), win.resumeWorkButton()})
-            REQUIRE_MESSAGE(!b->accessibleName().isEmpty(), qPrintable(b->text()));
-        REQUIRE(!panel->table()->accessibleName().isEmpty());
-
-        QSignalSpy done(&agent, &ui::QtAgentClient::jobFinished);
+        QSignalSpy done(&d.agent, &ui::QtAgentClient::jobFinished);
         REQUIRE(engine.install("acme-app", "2.0.0", &err));
-        UPDRAFT_TRY(agent.progress().value("phase").toString() == "install" && win.pauseWorkButton()->isEnabled(), 20000);   // a download can be paused too, but has nothing to roll back
-        UPDRAFT_TRY_COMPARE(panel->table()->rowCount(), 1, 5000);
-        REQUIRE(panel->table()->item(0, 0)->text().contains("acme-app 2.0.0"));
-        UPDRAFT_COMPARE(panel->table()->item(0, 2)->text(), QStringLiteral("This machine"));
-        REQUIRE((panel->stopButton()->isEnabled() && panel->pauseButton()->isEnabled() && !panel->resumeButton()->isEnabled()));
-        REQUIRE(win.cancelButton()->isEnabled());   // Cancel follows the agent's `can` too
-
-        QTest::mouseClick(win.pauseWorkButton(), Qt::LeftButton);
-        UPDRAFT_TRY(win.banner()->isVisible() && win.banner()->text().startsWith("Paus"), 5000);   // "Pausing…", or already "Paused."
-        UPDRAFT_TRY(panel->table()->item(0, 1) && panel->table()->item(0, 1)->text() == "Paused", 10000);
-        UPDRAFT_TRY(win.resumeWorkButton()->isVisibleTo(&win) && win.resumeWorkButton()->isEnabled(), 5000);
-        REQUIRE(!win.pauseWorkButton()->isVisibleTo(&win));
-        REQUIRE((panel->resumeButton()->isEnabled() && !panel->pauseButton()->isEnabled() && panel->stopButton()->isEnabled()));
-        UPDRAFT_TRY_COMPARE(win.banner()->text(), QStringLiteral("Paused."), 5000);   // once it really holds
-        UPDRAFT_TRY(win.timeLabel()->text().startsWith("Paused"), 3000);
-        UPDRAFT_TRY(win.jobsTable()->item(0, 4)->text() == "Paused", 3000);   // the history agrees
-        updraft::test::Wait::wait(800);
+        UPDRAFT_TRY(d.agent.progress().value("phase").toString() == "install" && d.enabled("hold"), 20000);   // a download can be paused too, but has nothing to roll back
+        UPDRAFT_COMPARE(d.page->to(), QStringLiteral("2.0.0"));
+        REQUIRE((d.enabled("stop") && !d.shown("resume")));
+        UPDRAFT_COMPARE(QuickLook::unnamed(d.w), QString());
+        QQuickItem *work = QuickLook::item(d.w, "work");
+        work->setProperty("still", 1e9);   // the second half of a double click on "Install now" does nothing
+        REQUIRE((d.click("hold") && d.click("stop")));
+        test::Wait::wait(300);
+        REQUIRE((d.enabled("hold") && !d.shown("resume") && !d.shown("yes")));
+        work->setProperty("still", 0);
+        REQUIRE(d.click("hold"));
+        UPDRAFT_TRY(d.enabled("resume"), 10000);
+        REQUIRE((!d.shown("hold") && d.enabled("stop")));
+        UPDRAFT_TRY(d.desk->message().isEmpty(), 5000);   // "Pausing" went once it holds: the page says so
+        UPDRAFT_TRY(d.text("line").startsWith("Paused"), 3000);
+        UPDRAFT_COMPARE(d.text("state"), QStringLiteral("Install paused"));   // not "Installing"
+        UPDRAFT_COMPARE(d.line(), QStringLiteral("Paused"));
+        UPDRAFT_TRY(d.desk->history()->result() == "Paused", 3000);           // the history agrees
+        test::Wait::wait(800);
         UPDRAFT_COMPARE(done.size(), 0);   // it holds
-        updraft::test::snap(&win, "agent-work-paused-software-light");
-        auto *tabs = win.findChild<QTabWidget *>();
-        tabs->setCurrentIndex(2);
-        updraft::test::snap(&win, "agent-work-paused-activity-light");
-        const QPalette light = qApp->palette();
-        qApp->setPalette(darkPalette());
-        updraft::test::snap(&win, "agent-work-paused-activity-dark");
-        tabs->setCurrentIndex(0);
-        updraft::test::snap(&win, "agent-work-paused-software-dark");
-        qApp->setPalette(light);
-        tabs->setCurrentIndex(2);
+        QuickLook::snapBoth(d.w, "14-paused");
 
         // a refusal is shown as the agent's answer, in words
-        const int job = WorkPanelTest::job(agent);
-        agent.controlWork("pause", job);
-        UPDRAFT_TRY(win.banner()->text().contains("did not pause it: it is already paused"), 5000);
-        UPDRAFT_COMPARE(panel->note()->text(), win.banner()->text());
+        d.agent.controlWork("pause", d.updates->work().value("job").toInt());
+        UPDRAFT_TRY(d.desk->message().contains("did not pause it: it is already paused"), 5000);
 
-        QTest::mouseClick(panel->resumeButton(), Qt::LeftButton);
-        UPDRAFT_TRY(panel->table()->item(0, 1) && panel->table()->item(0, 1)->text().startsWith("Running"), 10000);
-        UPDRAFT_TRY(panel->stopButton()->isEnabled(), 5000);
-        QTest::mouseClick(panel->stopButton(), Qt::LeftButton);
-        UPDRAFT_TRY(win.banner()->text().startsWith("Stopping"), 5000);
+        // Stop… asks first and says what becomes of the changes
+        REQUIRE(d.click("stop"));
+        UPDRAFT_COMPARE(d.page->question() + ' ' + d.page->consequence(), QStringLiteral("Stop \"Update acme-app 2.0.0\"? What it has changed so far is rolled back."));
+        REQUIRE(d.answer(false));
+        UPDRAFT_COMPARE(done.size(), 0);
+        REQUIRE(d.click("resume"));
+        UPDRAFT_TRY(d.text("line").startsWith("Installing") && d.enabled("stop"), 10000);
+        REQUIRE(d.click("stop"));
+        REQUIRE(d.answer(true));
         UPDRAFT_TRY_COMPARE(done.size(), 1, 30000);
         const QJsonObject over = done.first().first().toJsonObject();
         REQUIRE_MESSAGE(over.value("state").toString() == "rolledback", QJsonDocument(over).toJson().toStdString());
         UPDRAFT_COMPARE(readAll(f.instDir() + "/bin/app.txt"), std::string("one"));
-        UPDRAFT_TRY(!panel->isVisibleTo(&win), 5000);
-        UPDRAFT_TRY(!win.banner()->isVisible(), 5000);   // nothing under way: the answer goes with it
-        agentclientTestService.reset();
+        UPDRAFT_TRY(!d.page->working(), 5000);
+        UPDRAFT_TRY(!d.desk->message().startsWith("Stopping"), 5000);   // nothing under way: the answer goes with it
     }
 
     void workWordsFollowTheAgentsAnswer()
     {
-        using ui::WorkPanel;
-        for (const char *e : {"cancelled", "download: cancelled", "resolve: cancelled"}) REQUIRE(WorkPanel::stopped(QJsonObject{{"state", "failed"}, {"error", e}}));
-        for (const char *e : {"", "download: HTTP 404", "install: cancelled by the vendor"}) REQUIRE(!WorkPanel::stopped(QJsonObject{{"error", e}}));
+        using ui::WorkWords;
+        for (const char *e : {"cancelled", "download: cancelled", "resolve: cancelled"}) REQUIRE(WorkWords::stopped(QJsonObject{{"state", "failed"}, {"error", e}}));
+        for (const char *e : {"", "download: HTTP 404", "install: cancelled by the vendor"}) REQUIRE(!WorkWords::stopped(QJsonObject{{"error", e}}));
         const QJsonObject running{{"job", 4}, {"kind", "install"}, {"action", "update"}, {"product", "acme-app"}, {"version", "2.0.0"},
                                   {"state", "running"}, {"phase", "install"}, {"can", QJsonArray{"stop", "pause"}}};
-        REQUIRE(WorkPanel::allows(running, "pause"));
-        REQUIRE(!WorkPanel::allows(running, "resume"));
-        REQUIRE(!WorkPanel::allows({}, "stop"));
-        UPDRAFT_COMPARE(WorkPanel::describe(running), QStringLiteral("Update acme-app 2.0.0"));
-        UPDRAFT_COMPARE(WorkPanel::describe(QJsonObject{{"kind", "script"}}), QStringLiteral("Script from the fleet"));
-        UPDRAFT_COMPARE(WorkPanel::stateText(running), QStringLiteral("Running · install"));
-        UPDRAFT_COMPARE(WorkPanel::forJob(QJsonArray{QJsonObject{{"command", "cmd-1"}}, running}, 4), running);
-        REQUIRE(WorkPanel::forJob(QJsonArray{running}, -1).isEmpty());
-        REQUIRE(WorkPanel::answerText("stop", "not-stoppable", false).contains("cannot be cut short"));
-        UPDRAFT_COMPARE(WorkPanel::answerText("stop", "weird-new-code", false), QStringLiteral("The agent did not stop it: weird-new-code."));
-        REQUIRE(WorkPanel::answerText("stop", {}, true).startsWith("Stopping"));
-        UPDRAFT_COMPARE(WorkPanel::answerText("pause", {}, false), QStringLiteral("Paused."));
+        REQUIRE(WorkWords::allows(running, "pause"));
+        REQUIRE(!WorkWords::allows(running, "resume"));
+        REQUIRE(!WorkWords::allows({}, "stop"));
+        UPDRAFT_COMPARE(WorkWords::describe(running), QStringLiteral("Update acme-app 2.0.0"));
+        UPDRAFT_COMPARE(WorkWords::describe(QJsonObject{{"kind", "script"}}), QStringLiteral("Script from the fleet"));
+        UPDRAFT_COMPARE(WorkWords::stateText(running), QStringLiteral("Running, Installing"));
+        UPDRAFT_COMPARE(WorkWords::forJob(QJsonArray{QJsonObject{{"command", "cmd-1"}}, running}, 4), running);
+        REQUIRE(WorkWords::forJob(QJsonArray{running}, -1).isEmpty());
+        // the running install is one of the pieces before the agent's list has it, and only once
+        const QJsonObject progress{{"job", 4}, {"kind", "update"}, {"product", "acme-app"}, {"version", "2.0.0"}, {"phase", "install"}, {"progress", 0.4},
+                                   {"opIndex", 1}, {"opCount", 5}, {"remaining", 41.0}};
+        UPDRAFT_COMPARE(WorkWords::pieces({}, progress).size(), 1);
+        UPDRAFT_COMPARE(WorkWords::describe(WorkWords::pieces({}, progress).first().toObject()), QStringLiteral("Update acme-app 2.0.0"));
+        UPDRAFT_COMPARE(WorkWords::pieces(QJsonArray{running}, progress).size(), 1);
+        UPDRAFT_COMPARE(WorkWords::progressLine(progress), QStringLiteral("Installing, step 2 of 5, about 0:41 left"));
+        REQUIRE((WorkWords::overall(progress) < 0 && WorkWords::overallLine(progress).isEmpty()));   // the only one
+        QJsonObject second = progress;
+        second.insert("number", 2);
+        second.insert("of", 5);
+        UPDRAFT_COMPARE(qRound(100 * WorkWords::overall(second)), 28);
+        UPDRAFT_COMPARE(WorkWords::overallLine(second), QStringLiteral("All packages: 2 of 5"));
+        second.insert("number", 6);
+        REQUIRE(WorkWords::overall(second) < 0);
+        REQUIRE(WorkWords::stopConsequence(running).contains("rolled back"));
+        REQUIRE(WorkWords::stopConsequence(QJsonObject{{"kind", "script"}, {"state", "running"}}).contains("stays as it is"));
+        REQUIRE(WorkWords::answerText("stop", "not-stoppable", false).contains("cannot be cut short"));
+        UPDRAFT_COMPARE(WorkWords::answerText("stop", "weird-new-code", false), QStringLiteral("The agent did not stop it: weird-new-code."));
+        REQUIRE(WorkWords::answerText("stop", {}, true).startsWith("Stopping"));
+        UPDRAFT_COMPARE(WorkWords::answerText("pause", {}, false), QStringLiteral("Paused."));
     }
 
-private:
-    std::unique_ptr<AgentService> agentclientTestService;
+    // What the window says about a product: "Up to date" only when the agent compared the versions, and never a button
+    // for what the agent would refuse.
+    void productWords()
+    {
+        using ui::ProductView;
+        const auto view = [](std::initializer_list<std::pair<QString, QJsonValue>> more) {
+            QJsonObject o{{"name", "acme"}, {"installed", "2.0.0"}, {"previous", "1.0.0"}, {"channel", "stable"}};
+            for (const auto &[k, v] : more) o.insert(k, v);
+            return ProductView(o);
+        };
+        UPDRAFT_COMPARE(view({}).status().text, QStringLiteral("Not checked yet"));
+        UPDRAFT_COMPARE(view({{"action", "none"}, {"target", "2.0.0"}}).status().text, QStringLiteral("Up to date"));
+        const ProductView lost = view({{"action", "none"}, {"reason", "channel 'stable' not defined"}});
+        UPDRAFT_COMPARE(lost.status().text, QStringLiteral("Nothing offered"));
+        REQUIRE((lost.status().tone == ui_style::Tone::Warning && lost.updateHeld().contains("no channel \"stable\"")));
+        UPDRAFT_COMPARE(view({{"action", "none"}, {"reason", "outside staged rollout (bucket 60 >= 25%)"}}).status().text, QStringLiteral("Not its turn yet"));
+        UPDRAFT_COMPARE(view({{"action", "blocked"}, {"reason", "x; target recalled"}}).status().text, QStringLiteral("Recalled"));
 
-public:
+        const ProductView newer = view({{"action", "upgrade"}, {"target", "3.0.0"}});
+        REQUIRE((newer.updateHeld().isEmpty() && newer.available() == "3.0.0"));
+        UPDRAFT_COMPARE(view({{"action", "upgrade"}, {"target", "3.0.0"}, {"skipped", "3.0.0"}}).status().text, QStringLiteral("Skipped 3.0.0"));
+        UPDRAFT_COMPARE(view({{"action", "upgrade"}, {"target", "3.1.0"}, {"skipped", "3.0.0"}}).status().text, QStringLiteral("Update available"));
+        REQUIRE(!view({{"action", "downgrade"}, {"target", "1.0.0"}}).updateHeld().isEmpty());
+
+        const QJsonObject waits{{"version", "3.0.0"}, {"reason", "approval"}}, early{{"version", "3.0.0"}, {"reason", "rollout"}};
+        REQUIRE((view({{"pending", waits}}).asks() && view({{"pending", waits}}).status().text == "Ready to install"));
+        REQUIRE((!view({{"pending", early}, {"action", "none"}, {"target", "2.0.0"}}).asks()));   // fetched ahead: not this machine's yet
+
+        REQUIRE(view({}).rollBackHeld().isEmpty());
+        REQUIRE(!view({{"previous", ""}}).rollBackHeld().isEmpty());
+        REQUIRE(!view({{"previous", "2.1.0"}}).rollBackHeld().isEmpty());   // the agent takes only an older one
+        REQUIRE(!view({{"installed", ""}}).rollBackHeld().isEmpty());
+        REQUIRE((!ProductView().rollBackHeld().isEmpty() && !ProductView().updateHeld().isEmpty()));
+    }
+
+    // What's new and the buttons belong to the selected product, also when another one waits for an answer, and a question
+    // stays about the product it was asked for.
+    void thePageBelongsToTheSelectedProduct()
+    {
+        const std::string name = "updraft-tst-ui-" + std::to_string(QCoreApplication::applicationPid());
+        const base::Json products = *base::Json::parse(R"({"products":[
+            {"name":"alpha","installed":"1.0.0","channel":"stable","action":"upgrade","target":"1.1.0"},
+            {"name":"beta","installed":"1.0.0","channel":"stable","action":"upgrade","target":"2.0.0","pending":{"version":"2.0.0","reason":"approval","notes":"New in beta"}}]})");
+        std::vector<std::string> calls;
+        io::QtReactor reactor;
+        ipc::Server server(reactor, [&](const std::string &m, const base::Json &p) {
+            if (m == "status") return ipc::Reply::ok(*base::Json::parse(R"({"state":"idle","lastCheck":"2026-12-20T10:00:00Z"})"));
+            if (m == "listProducts") return ipc::Reply::ok(products);
+            if (m == "skip" || m == "install" || m == "setChannel") calls.push_back(m + " " + p["product"].asString() + " " + p["version"].asString() + p["channel"].asString());
+            return ipc::Reply::ok();
+        });
+        std::string err;
+        REQUIRE_MESSAGE(server.listen(name, false, &err), err);
+        Desk d(name);
+        d.agent.start();
+        UPDRAFT_TRY(d.updates->rowCount() == 2, 5000);
+        test::Wait::wait(50);
+        UPDRAFT_COMPARE(d.text("name"), QStringLiteral("beta"));   // it starts at the one that waits
+        REQUIRE(d.shown("notes"));
+        // by keyboard alone: into the list with Tab, where it shows, and to the other row
+        QQuickItem *rows = QuickLook::item(d.w, "products");
+        REQUIRE((rows->hasActiveFocus() && !rows->property("keyed").toBool()));
+        QTest::keyClick(d.w, Qt::Key_Tab);
+        test::Wait::wait(50);
+        REQUIRE(!rows->hasActiveFocus());
+        QTest::keyClick(d.w, Qt::Key_Tab, Qt::ShiftModifier);
+        test::Wait::wait(50);
+        REQUIRE((rows->hasActiveFocus() && rows->property("keyed").toBool()));
+        QTest::keyClick(d.w, Qt::Key_Down);
+        test::Wait::wait(50);
+        UPDRAFT_COMPARE(d.text("name"), QStringLiteral("alpha"));
+        REQUIRE((!d.shown("notes") && d.enabled("install")));
+        d.agent.refresh();
+        test::Wait::wait(200);
+        UPDRAFT_COMPARE(d.page->name(), QStringLiteral("alpha"));   // a refresh keeps the selection
+
+        // the channel is checked while it is filled in
+        REQUIRE(d.more("channel"));
+        test::Wait::wait(300);
+        REQUIRE(!d.enabled("yes"));                                 // it is that one already
+        QQuickItem *list = QuickLook::item(d.w, "channelList");
+        REQUIRE(list);
+        list->setProperty("currentIndex", 2);                       // another one
+        test::Wait::wait(50);
+        REQUIRE((d.shown("channelName") && !d.enabled("yes")));
+        QuickLook::item(d.w, "channelName")->setProperty("text", "stable");
+        REQUIRE(!d.enabled("yes"));
+        QuickLook::snapBoth(d.w, "15-channel");
+        UPDRAFT_COMPARE(QuickLook::unnamed(d.w), QString());
+        QuickLook::item(d.w, "channelName")->setProperty("text", " nightly ");
+        d.updates->select(ui::UpdatesModel::productKey("beta"));    // the question stays alpha's
+        REQUIRE(d.answer(true));
+        UPDRAFT_TRY(calls.size() == 1, 5000);
+        UPDRAFT_COMPARE(calls[0], std::string("setChannel alpha nightly"));
+
+        d.agent.refresh();
+        UPDRAFT_TRY(d.enabled("skip"), 5000);
+        REQUIRE(d.click("skip"));
+        UPDRAFT_COMPARE(d.page->question(), QStringLiteral("Skip beta 2.0.0?"));
+        REQUIRE(d.answer(false));
+        REQUIRE(d.click("skip"));
+        test::Wait::wait(300);
+        QTest::keyClick(d.w, Qt::Key_Escape);                       // Esc is no, too
+        test::Wait::wait(300);
+        REQUIRE(d.click("skip"));
+        REQUIRE(d.answer(true));
+        UPDRAFT_TRY(calls.size() == 2, 5000);
+        test::Wait::wait(100);
+        UPDRAFT_COMPARE(calls.size(), std::size_t(2));              // once
+        UPDRAFT_COMPARE(calls[1], std::string("skip beta 2.0.0"));
+    }
+
+    // Every text can be read on what it stands on, in light and dark.
+    void coloursCanBeRead()
+    {
+        const auto light = [](const QColor &c) {
+            const auto part = [](double v) { return v <= 0.04045 ? v / 12.92 : std::pow((v + 0.055) / 1.055, 2.4); };
+            return 0.2126 * part(c.redF()) + 0.7152 * part(c.greenF()) + 0.0722 * part(c.blueF());
+        };
+        const auto ratio = [&](const QColor &a, const QColor &b) {
+            const double x = light(a), y = light(b);
+            return (std::max(x, y) + 0.05) / (std::min(x, y) + 0.05);
+        };
+        quick_style::Theme *t = quick_style::Theme::instance();
+        for (const bool dark : {true, false}) {
+            t->force(dark);
+            for (const QColor &under : {t->page(), t->panel(), t->ground(), t->raised(), t->selected()}) {
+                for (const QColor &c : {t->ink(), t->muted(), t->accent()}) REQUIRE_MESSAGE(ratio(c, under) >= 4.5, qPrintable(c.name() + " on " + under.name()));
+                for (int i = 1; i < t->tones().size(); ++i)
+                    if (under != t->ground()) REQUIRE_MESSAGE(ratio(t->tones()[i], under) >= 4.5, qPrintable(t->tones()[i].name() + " on " + under.name()));
+                if (under != t->selected()) REQUIRE_MESSAGE(ratio(t->edge(), under) >= 3, qPrintable("edge on " + under.name()));
+            }
+            for (int i = 1; i < t->tones().size(); ++i) REQUIRE_MESSAGE(ratio(t->tones()[i], t->tints()[i]) >= 4.5, qPrintable(t->tones()[i].name()));
+            for (const QColor &h : t->hues()) REQUIRE_MESSAGE(ratio(h, t->page()) >= 4.5, qPrintable(h.name()));
+            REQUIRE((ratio(t->onAccent(), t->accent()) >= 4.5 && ratio(t->page(), t->tones()[5]) >= 4.5));
+        }
+        REQUIRE((ratio(Qt::white, QColor("#b42318")) >= 4.5 && ratio(QColor("#7a1a12"), Qt::white) >= 4.5));   // the sharing banner
+        t->force({});
+    }
+
+    // Nothing is cut off or unreachable at the smallest size, where the sidebar shows only its icons.
+    void theSmallestWindowHasEverything()
+    {
+        Desk d("updraft-none-small");
+        d.w->resize(d.w->minimumSize());
+        test::Wait::wait(100);
+        UPDRAFT_COMPARE(QuickLook::unnamed(d.w), QString());
+        for (const char *place : {"place1", "place2", "place0"}) REQUIRE(d.click(place));
+        QuickLook::snapBoth(d.w, "16-smallest");
+    }
+
+    void historyPutsInstallsAndNotesTogether()
+    {
+        using ui::HistoryModel;
+        const QJsonArray jobs{QJsonObject{{"job", 2}, {"product", "acme"}, {"kind", "update"}, {"from", "1.0.0"}, {"version", "2.0.0"}, {"state", "rolledback"},
+                                          {"error", "health check failed"}, {"started", "2026-12-20T10:00:00.000Z"}, {"seconds", 65.0}},
+                              QJsonObject{{"job", 1}, {"product", "acme"}, {"kind", "install"}, {"version", "1.0.0"}, {"state", "succeeded"}, {"started", "2026-12-18T10:00:00.000Z"}},
+                              QJsonObject{{"job", 3}, {"product", "acme"}, {"kind", "update"}, {"version", "2.0.0"}, {"state", "failed"}, {"error", "cancelled"}, {"started", "2026-12-17T10:00:00.000Z"}}};
+        const QJsonArray events{QJsonObject{{"ts", "2026-12-19T10:00:00Z"}, {"level", "warn"}, {"message", "no network"}},
+                                QJsonObject{{"ts", "2026-12-16T10:00:00Z"}, {"level", "info"}, {"message", "started"}}};
+        const auto all = HistoryModel::merged(jobs, events, {}, HistoryModel::All);
+        QStringList order;
+        for (const auto &e : all) order << e.result;
+        UPDRAFT_COMPARE(order, QStringList({"Rolled back", "Warning", "Succeeded", "Stopped", "Note"}));
+        UPDRAFT_COMPARE(all[0].title, QStringLiteral("Update acme 1.0.0 to 2.0.0"));
+        REQUIRE((all[0].text.contains("health check failed") && all[0].took == "1:05"));
+        UPDRAFT_COMPARE(HistoryModel::merged(jobs, events, {}, HistoryModel::Installs).size(), 3);
+        const QJsonArray waits{QJsonObject{{"job", 9}, {"product", "acme-app"}, {"version", "2.0.0"}, {"kind", "install"}, {"state", "awaiting-approval"}, {"started", "2026-12-20T10:00:00"}}};
+        REQUIRE(HistoryModel::merged(waits, {}, {}, HistoryModel::Installs).isEmpty());   // nothing was installed
+        UPDRAFT_COMPARE(HistoryModel::merged(waits, {}, {}, HistoryModel::All).value(0).result, QStringLiteral("Downloaded, waiting for approval"));
+        UPDRAFT_COMPARE(HistoryModel::merged(jobs, events, {}, HistoryModel::Problems).size(), 2);   // stopped by somebody is none
+        const QJsonArray held{QJsonObject{{"job", 1}, {"state", "paused"}}};
+        UPDRAFT_COMPARE(HistoryModel::install(jobs[1].toObject(), held).result, QStringLiteral("Paused"));
+    }
+
+    void timesAreChecked()
+    {
+        using ui::Moments;
+        const QDateTime now(QDate(2026, 12, 23), QTime(14, 0));
+        UPDRAFT_COMPARE(Moments::problem(now.addSecs(60), now), QString());
+        REQUIRE(!Moments::problem(now, now).isEmpty());
+        REQUIRE(!Moments::problem({}, now).isEmpty());
+        UPDRAFT_COMPARE(Moments::time(" 7:05 "), QTime(7, 5));
+        for (const char *t : {"", "25:00", "noon", "12:60"}) REQUIRE(!Moments::time(t).isValid());
+        UPDRAFT_COMPARE(Moments::daysAhead(QDate::currentDate()).size(), Moments::kDays);
+        UPDRAFT_COMPARE(Moments::daysAhead(QDate::currentDate()).first(), QStringLiteral("Today"));
+    }
+
+    // Without a tray icon the app ends with its window, but not under an install or a shared screen.
+    void theAppEndsWithItsWindowWhenThereIsNoTray()
+    {
+        bool reachable = true, needed = true;
+        ui::AppLife life({[&] { return reachable; }, [&] { return needed; }}, 20);
+        QSignalSpy quit(&life, &ui::AppLife::quit);
+        QQuickWindow window;
+        window.show();
+        life.check();
+        reachable = needed = false;
+        updraft::test::Wait::wait(100);
+        UPDRAFT_COMPARE(quit.size(), 0);   // its window is open
+        reachable = true;
+        window.hide();
+        updraft::test::Wait::wait(100);
+        UPDRAFT_COMPARE(quit.size(), 0);   // in the tray, or that may still come
+        reachable = false;
+        needed = true;
+        updraft::test::Wait::wait(100);
+        UPDRAFT_COMPARE(quit.size(), 0);
+        needed = false;
+        UPDRAFT_TRY(quit.size() == 1, 2000);
+        updraft::test::Wait::wait(100);
+        UPDRAFT_COMPARE(quit.size(), 1);
+    }
+
     // A second tray app asks the first to show its window instead of adding a tray icon of its own.
     void aSecondInstanceAsksTheFirstToShow()
     {
@@ -571,6 +844,14 @@ UPDRAFT_CASE(TstUi, windowDrivesTheAgentEndToEnd)
 UPDRAFT_CASE(TstUi, theTrayChangesAndRepairs)
 UPDRAFT_CASE(TstUi, ctlWaitFollowsTheJobAndListsJobs)
 UPDRAFT_CASE(TstUi, whatsNewAsksBeforeInstalling)
+UPDRAFT_CASE(TstUi, releaseNotesAreOnlyText)
 UPDRAFT_CASE(TstUi, windowStopsPausesAndResumesWorkUnderWay)
 UPDRAFT_CASE(TstUi, workWordsFollowTheAgentsAnswer)
-UPDRAFT_CASE(TstUi, theAgentTabSaysHowLongThePolicyIsValid)
+UPDRAFT_CASE(TstUi, aboutSaysHowLongThePolicyIsValid)
+UPDRAFT_CASE(TstUi, productWords)
+UPDRAFT_CASE(TstUi, thePageBelongsToTheSelectedProduct)
+UPDRAFT_CASE(TstUi, coloursCanBeRead)
+UPDRAFT_CASE(TstUi, theSmallestWindowHasEverything)
+UPDRAFT_CASE(TstUi, historyPutsInstallsAndNotesTogether)
+UPDRAFT_CASE(TstUi, timesAreChecked)
+UPDRAFT_CASE(TstUi, theAppEndsWithItsWindowWhenThereIsNoTray)

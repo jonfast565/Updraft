@@ -1,5 +1,7 @@
 #include "MacTcp.h"
 
+#include "MacSystem.h"
+#include "Mixed.h"
 #include "updraft/lite/Address.h"
 
 #include <algorithm>
@@ -9,7 +11,6 @@
 #include <Devices.h>
 #include <Files.h>
 #include <Memory.h>
-#include <MixedMode.h>
 #include <Resources.h>
 
 namespace updraft::macos9 {
@@ -23,22 +24,21 @@ public:
     Resolver()
     {
         if (!load(kControlPanelFolderType, 'ztcp') && !load(kSystemFolderType, 'mtcp') && !load(kControlPanelFolderType, 'mtcp')) return;
-        m_open = CallUniversalProc(code(), kOpen, 1L, nullptr) == noErr;
+        m_open = short(call(kOpen, 1L, 0L)) == noErr;
     }
     ~Resolver()
     {
-        if (m_open) CallUniversalProc(code(), kClose, 2L);   // gives up what is still being looked up
+        if (m_open) call(kClose, 2L);   // gives up what is still being looked up
         if (m_code) DisposeHandle(m_code);
     }
     Resolver(const Resolver &) = delete;
 
     std::optional<std::uint32_t> find(const std::string &name, int patience, const MacTcp::Idle &idle)
     {
-        const std::unique_ptr<RoutineDescriptor, void (*)(UniversalProcPtr)> done(NewRoutineDescriptor(reinterpret_cast<ProcPtr>(&found), kFound, GetCurrentArchitecture()),
-                                                                                [](UniversalProcPtr p) { DisposeRoutineDescriptor(p); });
+        static const UniversalProcPtr done = Mixed::routine(&found, kFound);
         if (!m_open || !done) return std::nullopt;
         std::string text = name;
-        const long now = CallUniversalProc(code(), kFind, 3L, text.data(), &m_answer, done.get(), &m_answered);
+        const long now = call(kFind, 3L, text.data(), &m_answer, done, &m_answered);
         const auto limit = TickCount() + patience * 60;
         while (short(now) == cacheFault && !m_answered && TickCount() < limit) idle();
         const bool ok = short(now) == noErr || (short(now) == cacheFault && m_answered && m_answer.result == noErr);
@@ -50,6 +50,16 @@ private:
     struct Answer { long result; char name[255]; unsigned long addresses[4]; };
 #pragma pack(pop)
     static_assert(sizeof(Answer) == 276);
+
+    // The code is a 68K C function whose arguments are all four bytes.
+    template <typename... Args> long call([[maybe_unused]] unsigned long kind, Args... args)
+    {
+#ifdef __m68k__
+        return reinterpret_cast<long (*)(Args...)>(*m_code)(args...);
+#else
+        return CallUniversalProc(reinterpret_cast<UniversalProcPtr>(*m_code), kind, args...);
+#endif
+    }
 
     // What Mixed Mode must know of each call: two bits for every parameter of four bytes, from bit 6 on
     enum : unsigned long {
@@ -65,10 +75,9 @@ private:
     // The first file of this kind that has the code. The code stays when the file is closed.
     bool load(OSType folder, OSType creator)
     {
-        constexpr short kSystemDisk = -32768;
         short volume;
         long directory;
-        if (FindFolder(kSystemDisk, folder, false, &volume, &directory) != noErr) return false;
+        if (!MacSystem::folder(folder, &volume, &directory)) return false;
         Str255 name;
         for (short i = 1; i < 2000; ++i) {
             CInfoPBRec p;
@@ -91,13 +100,13 @@ private:
         m_code = Get1IndResource('dnrp', 1);
         if (m_code) {
             DetachResource(m_code);
-            HLockHi(m_code);
+            MoveHHi(m_code);
+            HLock(m_code);
         }
         CloseResFile(file);
         UseResFile(before);
         return m_code != nullptr;
     }
-    UniversalProcPtr code() const { return reinterpret_cast<UniversalProcPtr>(*m_code); }
 
     Handle m_code = nullptr;
     bool m_open = false;

@@ -55,12 +55,60 @@ public:
         return out;
     }
 
+    lite::Computer *computer() override { return ground; }
+    std::string program() const override { return client; }
+    bool replacesRunning() const override { return replacesOpen; }
+    std::string client = "/opt/updraft/client";
+    bool replacesOpen = true;
+    lite::Computer *ground = nullptr;       // null: no Updraft packages
+
+    // What a system may or may not have.
+    bool tellsEnds = true, replacesAll = false, https = false, ownHttps = false, signers = false;
+    std::string signer = "ACME";
+    lite::ProxySettings system;
+    lite::RunResult installedResult{lite::RunResult::End::Exited, 0, {}};
+    std::vector<lite::RunRequest> installedRuns;
+    std::vector<std::string> fetched;
+    std::function<std::unique_ptr<lite::Stream>(const lite::Address &)> onFetch;
+    std::string elsewhere;                  // what the system's own fetch reports with its refusal
+    std::vector<std::string> securedFor;    // the servers whose certificate was asked for
+    std::string distrusted;
+
+    bool tellsHowItEnded(const std::string &) const override { return tellsEnds; }
+    bool replaces(const std::string &) const override { return replacesAll; }
+    bool secure() const override { return https; }
+    bool securesItself() const override { return ownHttps; }
+    std::unique_ptr<lite::Stream> secured(std::unique_ptr<lite::Stream> plain, const std::string &server, std::string *why) override
+    {
+        securedFor.push_back(server);
+        if (server != distrusted) return plain;
+        *why = "its certificate is for another server";
+        return nullptr;
+    }
+    std::vector<std::pair<std::string, int>> bar;   // what a window would show
+    void working(const std::string &what) override { if (!what.empty()) bar.push_back({what, -1}); }
+    void step(const lite::Step &step) override { steps.push_back(step); }
+    void progress(int percent) override { bar.push_back({bar.empty() ? "" : bar.back().first, percent}); }
+    bool checksSigner(const InstallerSpec::Signer &, const std::string &) const override { return signers; }
+    std::string signerProblem(const std::string &, const InstallerSpec::Signer &by) override { return by.subject == signer ? "" : "It is signed by " + signer; }
+    lite::ProxySettings proxies() const override { return system; }
+    lite::RunResult runInstalled(const lite::RunRequest &r) override { installedRuns.push_back(r); return installedResult; }
+    std::unique_ptr<lite::Stream> fetch(const lite::Address &file, const std::optional<lite::Proxy> &proxy, Answer *answer, std::string *why) override
+    {
+        fetched.push_back((proxy ? proxy->text() + " " : "") + file.text());
+        answer->length = -1;
+        auto s = onFetch ? onFetch(file) : nullptr;
+        if (!s) { *why = "it does not have that file"; answer->elsewhere = elsewhere; }
+        return s;
+    }
+
     base::TimePoint time = *base::Time::parseIso("2026-12-22T12:00:00Z");
     std::int64_t uptime = 3600;
     bool diskFull = false;
     lite::RunResult result{lite::RunResult::End::Exited, 0, {}};
     std::function<void(const lite::RunRequest &)> onRun;
     std::vector<lite::RunRequest> runs;
+    std::vector<lite::Step> steps;                    // which of how many packages
 
 protected:
     bool commit(std::FILE *) override { return !diskFull; }

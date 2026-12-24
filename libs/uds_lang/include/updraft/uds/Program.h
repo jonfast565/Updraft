@@ -79,8 +79,8 @@ struct UPDRAFT_UDS_LANG_EXPORT ActivationIR {
 // `Requires KIND ...`: checked before the first op; an unmet one stops the install (or, for a runtime with /installer,
 // runs that installer first).
 struct UPDRAFT_UDS_LANG_EXPORT RequirementIR {
-    std::string kind;               // os | diskspace | runtime | command | check
-    std::vector<std::string> args;  // os: "windows>=10.0.19041"... (any of); diskspace: bytes; runtime: name [version];
+    std::string kind;               // os | diskspace | memory | runtime | command | check
+    std::vector<std::string> args;  // os: "windows>=10.0.19041"... (any of); diskspace, memory: bytes; runtime: name [version];
                                     // command: name [version]; check: function name
     std::string dir;                // diskspace /dir (script text, expanded at run time; default $INSTDIR)
     std::string installer;          // runtime /installer: payload-relative path
@@ -96,7 +96,8 @@ struct UPDRAFT_UDS_LANG_EXPORT Program {
     //   1: everything up to wizard branding, LangString and custom pages (cosmetic when ignored)
     //   2: Requires (prerequisites) and Activation (licensing)
     //   3: $APPDIR
-    static constexpr int kFormat = 3;
+    //   4: Requires memory
+    static constexpr int kFormat = 4;
     int requiredFormat() const;
     int minFormat = 1;       // raised by the compiler for features the runtime must know; kept when a program is read back
 
@@ -130,7 +131,10 @@ struct UPDRAFT_UDS_LANG_EXPORT Program {
     static std::optional<Program> fromJson(const base::Json &o, std::string *err = nullptr);
     static std::optional<Program> parse(std::string_view udsc, std::string *err = nullptr);
 
-    std::string os() const { return target.substr(0, target.find('-')); }   // "macos" of "macos-arm64"
+    std::string os() const { return family(target); }   // "macos" of "macos-arm64" and "macosx-ppc"
+    // windows, macos or linux: what a script's ${IsWindows} means. Old systems belong to the one they were before.
+    static std::string family(std::string_view platform);
+    static bool forOldSystem(std::string_view platform);   // one of those with a client of their own
     int functionIndex(std::string_view name) const;   // case-insensitive (Unicode simple folding), -1 if absent
     int instructionCount() const;
 };

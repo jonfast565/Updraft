@@ -71,6 +71,7 @@ View::Tone View::toneOf(ProductStatus::Kind kind)
     case K::Restart:
     case K::Blocked: return Tone::Warning;
     case K::Failed: return Tone::Danger;
+    case K::Skipped:
     case K::Unknown: break;
     }
     return Tone::Neutral;
@@ -115,11 +116,13 @@ View::Software View::about(const ProductStatus &s)
     using K = ProductStatus::Kind;
     const std::string what = s.name + (s.available.empty() ? "" : " " + s.available);
     const auto titled = [&](const std::string &title, const std::string &text) {
-        return Software{s.name, s.installed, s.available, s.channel, {toneOf(s.kind), s.state}, title, text, plain(s.notes), s.canInstall};
+        return Software{s.name, s.installed, s.available, s.channel, {toneOf(s.kind), s.state}, title, text, plain(s.notes), s.canInstall, s.canLater, s.canWindow, s.canReinstall, s.skipped, s.previous};
     };
     const std::string advice = s.advice.empty() ? std::string() : " " + s.advice;
     switch (s.kind) {
-    case K::Ready: return titled(what + " is ready to install", s.installed.empty() ? "Not installed yet." : "Replaces " + s.installed + ".");
+    case K::Ready: return titled(what + " is ready to install", (s.installed.empty() ? "Not installed yet." : "Replaces " + s.installed + ".")
+                                                                  + (s.message == "Ready to install" ? "" : " " + sentence(s.message)));
+    case K::Skipped: return titled(what + " is skipped", sentence(s.message));
     case K::Current: return titled(s.name + " is up to date", "Version " + s.installed + " is installed.");
     case K::Restart: return titled("Restart to finish " + s.name, s.advice);
     case K::Blocked: return titled(what + " cannot be installed", sentence(s.message) + advice);
@@ -150,10 +153,12 @@ View View::of(const Engine *engine, const std::string &error, const std::string 
         v.software.push_back(about(s));
         v.software.back().text = shown(v.software.back().text);
         v.software.back().notes = shown(v.software.back().notes);
-        v.canUpdate = v.canUpdate || (s.canInstall && !s.attended);
+        v.canUpdate = v.canUpdate || (s.canInstall && !s.attended && !s.skipped);
         const Tone tone = toneOf(s.kind);
         if (tone != Tone::Neutral && s.kind != ProductStatus::Kind::Current) v.status.tone = std::max(v.status.tone == Tone::Success ? Tone::Accent : v.status.tone, tone);
     }
+    v.paused = engine && engine->paused();
+    if (v.paused) v.status = {std::max(v.status.tone, Tone::Warning), "Paused. " + v.status.text};
     if (checked.empty()) v.status = error.empty() ? Badge{Tone::Neutral, "Not checked yet"} : Badge{Tone::Danger, "Check failed"};
     if (!engine) return v;
     for (const State::Past &h : engine->history()) v.history.insert(v.history.begin(), event(h));
@@ -171,6 +176,7 @@ std::string View::ini() const   // View::fromIni reads it
     out.badge("Status", status);
     out.value("Error", error);
     out.value("CanUpdate", canUpdate);
+    out.value("Paused", paused);
     int n = 0;
     for (const Software &s : software) {
         out.section("Software" + std::to_string(++n));
@@ -183,6 +189,11 @@ std::string View::ini() const   // View::fromIni reads it
         out.value("Text", oneLine(s.text));
         out.value("Notes", Text::replaceAll(s.notes, "\n", std::string(kBreak)));
         out.value("CanInstall", s.canInstall);
+        out.value("CanLater", s.canLater);
+        out.value("CanWindow", s.canWindow);
+        out.value("CanReinstall", s.canReinstall);
+        out.value("Skipped", s.skipped);
+        out.value("Previous", s.previous);
     }
     n = 0;
     for (const Event &e : history) {
@@ -210,10 +221,12 @@ View View::fromIni(std::string_view text)
     v.status = in.badge("Updraft", "Status");
     v.error = in.text("Updraft", "Error");
     v.canUpdate = in.flag("Updraft", "CanUpdate");
+    v.paused = in.flag("Updraft", "Paused");
     const auto section = [&in](const char *kind, std::size_t n) { const std::string s = kind + std::to_string(n + 1); return in.has(s) ? s : std::string(); };
     for (std::string s; !(s = section("Software", v.software.size())).empty();)
         v.software.push_back({in.text(s, "Name"), in.text(s, "Installed"), in.text(s, "Target"), in.text(s, "Channel"), in.badge(s, "State"), in.text(s, "Title"),
-                              in.text(s, "Text"), Text::replaceAll(in.text(s, "Notes"), kBreak, "\n"), in.flag(s, "CanInstall")});
+                              in.text(s, "Text"), Text::replaceAll(in.text(s, "Notes"), kBreak, "\n"), in.flag(s, "CanInstall"),
+                              in.flag(s, "CanLater"), in.flag(s, "CanWindow"), in.flag(s, "CanReinstall"), in.flag(s, "Skipped"), in.text(s, "Previous")});
     for (std::string s; !(s = section("History", v.history.size())).empty();)
         v.history.push_back({in.text(s, "When"), in.text(s, "Product"), in.text(s, "Version"), in.badge(s, "Result"), in.text(s, "Note")});
     for (std::string s; !(s = section("Fact", v.facts.size())).empty();) v.facts.push_back({in.text(s, "Name"), in.text(s, "Value")});

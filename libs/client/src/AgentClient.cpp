@@ -48,6 +48,7 @@ std::string TrayText::working(const Json &p)
 {
     std::string t = "Updraft — " + p["kind"].asString() + " " + p["product"].asString() + " " + p["version"].asString() + " ("
                     + std::to_string(int(p["progress"].asNumber() * 100)) + "%)";
+    if (p["of"].asInt() > 1) t += " · " + std::to_string(p["number"].asInt()) + " of " + std::to_string(p["of"].asInt());
     const bool download = p["phase"].asString() == "download";
     if (download && p.contains("rate")) t += " · " + base::Text::bytesIec(p["rate"].asNumber()) + "/s";
     const double left = p["remaining"].asNumber(-1);
@@ -164,12 +165,15 @@ void AgentClient::lost()
     m_status = Json::Object();
     m_progress = Json::Object();
     m_work = Json::Array();
+    m_products = Json::Array();   // what it said is no longer known to be so
+    m_jobs = Json::Array();
+    m_history = Json::Array();
     m_retry.start(m_retryEvery);
     const std::weak_ptr<bool> alive = m_alive;
     if (m_listener.connectionChanged) m_listener.connectionChanged(false);
-    if (!alive.expired()) fire(m_listener.statusChanged);
-    if (!alive.expired()) fire(m_listener.progressChanged);
-    if (!alive.expired()) fire(m_listener.workChanged);
+    for (const auto changed : {&Listener::statusChanged, &Listener::progressChanged, &Listener::workChanged,
+                               &Listener::productsChanged, &Listener::jobsChanged, &Listener::historyChanged})
+        if (!alive.expired()) fire(m_listener.*changed);
 }
 
 void AgentClient::send(const std::string &method, const Json &params)
@@ -202,14 +206,16 @@ void AgentClient::refresh()
 
 void AgentClient::loadHistory(int limit)
 {
+    if (limit > 0) m_historyLimit = limit;
     Json p = Json::Object();
-    fetch("history", p.set("limit", limit), "events", &AgentClient::m_history, &Listener::historyChanged);
+    fetch("history", p.set("limit", m_historyLimit), "events", &AgentClient::m_history, &Listener::historyChanged);
 }
 
 void AgentClient::loadJobs(int limit)
 {
+    if (limit > 0) m_jobsLimit = limit;
     Json p = Json::Object();
-    fetch("jobs", p.set("limit", limit), "jobs", &AgentClient::m_jobs, &Listener::jobsChanged);
+    fetch("jobs", p.set("limit", m_jobsLimit), "jobs", &AgentClient::m_jobs, &Listener::jobsChanged);
 }
 
 void AgentClient::loadWork()

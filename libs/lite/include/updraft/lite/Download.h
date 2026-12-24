@@ -17,8 +17,10 @@ class UPDRAFT_LITE_EXPORT Download : public Stream {
 public:
     static constexpr std::size_t kMaxHead = 16 * 1024;
 
-    // Asks for `file` (http: or gopher:). Null with *why when the server cannot be reached or does not have it.
-    // With `body`, it is sent there first (HTTP only).
+    static constexpr int kMostHops = 5;
+
+    // Asks for `file` (http:, https: or gopher:), and follows a server that says it is elsewhere. Null with *why when the server cannot be reached or does not have it.
+    // With `body`, it is sent there first (HTTP only), and nowhere else.
     static std::unique_ptr<Stream> open(Host &host, const Address &file, std::string *why, const std::string *body = nullptr);
 
     // The answer's length from an HTTP head without its last empty line; -1 when the server did not say. nullopt with *why for
@@ -33,7 +35,13 @@ public:
 
 private:
     Download(Host &host, std::unique_ptr<Stream> server) : m_host(host), m_server(std::move(server)), m_started(host.uptimeSeconds()) {}
-    bool startHttp(const Address &file, const std::string *body, std::string *why);
+    // One server's answer. `elsewhere`: where it sends the client instead.
+    static std::unique_ptr<Stream> ask(Host &host, const Address &file, const std::string *body, std::string *elsewhere, std::string *why);
+    static std::unique_ptr<Stream> fetched(Host &host, const Address &file, std::string *elsewhere, std::string *why);
+    static std::unique_ptr<Stream> connected(Host &host, const Address &file, std::string *why);
+    static bool tunnel(Host &host, Stream &proxy, const Address &file, const Proxy &p, std::string *why);
+    static std::string locationOf(std::string_view head);
+    bool startHttp(const Address &file, const std::optional<Proxy> &proxy, const std::string *body, std::string *elsewhere, std::string *why);
     bool startGopher(const Address &file, std::string *why);
     std::ptrdiff_t receive();                   // the next bytes into m_waiting; as Stream::read
     bool tooSlow() const;

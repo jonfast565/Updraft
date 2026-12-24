@@ -1,0 +1,95 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+import QtQml.Models
+import QtQuick.Templates as T
+import Updraft.Style
+
+// The machine that is chosen; or, with several, how many and what can be done with all of them.
+Item {
+    id: pane
+    required property MachinesDesk desk
+    readonly property MachineDetail one: desk.detail
+    readonly property bool single: desk.chosen === 1
+    signal menuAsked(Item from, real x, real y)
+    Column {
+        id: head
+        x: Theme.pad
+        y: 9
+        width: parent.width - 2 * x
+        spacing: 6
+        Item {
+            width: parent.width
+            height: called.height
+            UText { id: called; objectName: "machineName"; width: parent.width - 30; text: pane.desk.chosenText + (pane.single ? "" : qsTr(" chosen")); font.pixelSize: Theme.title; font.weight: Font.Bold; Accessible.role: Accessible.Heading; Accessible.name: text }
+            UIconButton { objectName: "closeDetail"; anchors { right: parent.right; rightMargin: -8; verticalCenter: parent.verticalCenter } text: qsTr("Close"); glyph: UIcon.Cancel; onClicked: pane.desk.list.clear() }
+        }
+        Flow {
+            width: parent.width
+            spacing: 8
+            visible: pane.single
+            UBadge { objectName: "machineStatus"; text: pane.one.status; tone: pane.one.statusTone }
+            UText { visible: text !== ""; height: 18; verticalAlignment: Text.AlignVCenter; text: pane.one.lastSeen; font.pixelSize: Theme.small; color: Theme.muted }
+            UText { visible: text !== ""; height: 18; verticalAlignment: Text.AlignVCenter; text: pane.one.about; font.pixelSize: Theme.small; color: Theme.muted }
+        }
+        Flow {
+            width: parent.width
+            spacing: 12
+            visible: !pane.single
+            Repeater { model: pane.desk.chosenBy; UBadge { required property var modelData; text: qsTr("%1 %2").arg(modelData.machines).arg(modelData.status); tone: modelData.tone } }
+        }
+        Flow {
+            id: buttons
+            width: parent.width
+            spacing: 6
+            UButton { objectName: "send"; kind: "main"; text: qsTr("Send…"); enabled: pane.desk.whyNot === ""; why: pane.desk.whyNot; onClicked: pane.desk.send() }
+            UButton { objectName: "runScript"; text: qsTr("Run script…"); enabled: pane.desk.whyNot === ""; why: pane.desk.whyNot; onClicked: pane.desk.runScript() }
+            UButton { objectName: "terminal"; visible: pane.single; text: qsTr("Terminal…"); onClicked: pane.desk.terminal() }
+            UButton { id: results; objectName: "results"; text: qsTr("Results"); menu: true; onClicked: past.popup(results, 0, results.height + 2) }
+            UButton { id: more; objectName: "more"; leftPadding: 5; glyph: UIcon.More; Accessible.name: qsTr("More actions"); onClicked: pane.menuAsked(more, 0, more.height + 2) }
+        }
+        UText { objectName: "whyNot"; width: parent.width; visible: text !== ""; text: pane.desk.whyNot; font.pixelSize: Theme.small; color: Theme.muted }
+    }
+    UMenu {
+        id: past
+        property var all: []
+        onAboutToShow: all = pane.desk.results()
+        UMenuItem { text: qsTr("None yet"); enabled: false; visible: past.all.length === 0; height: visible ? implicitHeight : 0 }
+        Instantiator {
+            model: past.all
+            delegate: UMenuItem { required property var modelData; text: modelData.text; onTriggered: pane.desk.showResults(modelData.command) }
+            onObjectAdded: (at, item) => past.insertItem(at + 1, item as UMenuItem)
+            onObjectRemoved: (at, item) => past.removeItem(item as UMenuItem)
+        }
+    }
+    Rectangle { anchors { top: head.bottom; topMargin: 9 } visible: !pane.single; width: parent.width; height: 1; color: Theme.line }
+    UChoice {
+        id: tabs
+        objectName: "tabs"
+        visible: pane.single
+        anchors { top: head.bottom; topMargin: 6 }
+        width: parent.width
+        name: qsTr("About this machine")
+        options: [qsTr("Summary"), qsTr("Software"), pane.one.failing > 0 ? qsTr("Compliance (%1)").arg(pane.one.failing) : qsTr("Compliance"), ...(pane.one.vms.total > 0 ? [qsTr("Virtual machines")] : [])]
+        current: pane.one.tab
+        onPicked: at => pane.one.tab = at
+    }
+    Flickable {
+        id: page
+        visible: pane.single
+        anchors { left: parent.left; right: parent.right; top: tabs.bottom; bottom: parent.bottom }
+        clip: true
+        contentHeight: shown.implicitHeight + 12
+        boundsBehavior: Flickable.StopAtBounds
+        T.ScrollBar.vertical: UScroll {}
+        Loader {
+            id: shown
+            width: page.width
+            sourceComponent: [summary, software, compliance, virtuals][pane.one.tab]
+            onSourceComponentChanged: page.contentY = 0
+        }
+    }
+    Component { id: summary; MachineSummary { one: pane.one } }
+    Component { id: software; MachineSoftware { one: pane.one } }
+    Component { id: compliance; MachineCompliance { one: pane.one } }
+    Component { id: virtuals; MachineVmsView { vms: pane.one.vms; why: pane.desk.whyNot } }
+}

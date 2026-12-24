@@ -333,6 +333,7 @@ public:
         REQUIRE((m && m->artifactFor("windows9x-x86")->installer->type == InstallerSpec::Type::Custom));
         const Finding sit = b.look(b.put("Old Game 1.0.sit", "SIT!" + std::string(100, 'x')));
         UPDRAFT_COMPARE(sit.platforms.front(), std::string("macos9-ppc"));
+        REQUIRE(std::ranges::find(sit.platforms, "macos9-m68k") != sit.platforms.end());
     }
 
 #ifdef __APPLE__

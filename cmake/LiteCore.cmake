@@ -1,5 +1,5 @@
 # updraft_lite_core: everything the small client shares with Updraft (libs/lite, libs/model and part of libs/base), with
-# libsodium and utf8proc, as one static library for an old system's cross-compiler. Included by the clients' own small
+# libsodium, utf8proc, Mbed TLS and zlib, as one static library for an old system's cross-compiler. Included by the clients' own small
 # projects (apps/updraft9x, apps/updraft-macos9, apps/updraft-macosx); the main build does not use it.
 include_guard(GLOBAL)
 include(FetchContent)
@@ -18,6 +18,8 @@ updraft_old_source(sodium libsodium-1.0.22.tar.gz adbdd8f16149e81ac6078a03aca6fc
                    https://download.libsodium.org/libsodium/releases/libsodium-1.0.22.tar.gz)
 updraft_old_source(utf8proc utf8proc-2.12.0.tar.gz f564011d38b2888d583d510b08e69ffa15aa117155db1b9b49ef1dfe1fa25111
                    https://github.com/JuliaStrings/utf8proc/archive/refs/tags/v2.12.0.tar.gz)
+updraft_old_source(mbedtls mbedtls-3.6.8.tar.bz2 bc54b818e87f49c0b3281dd85d24adaede0e63b4e822e3fbd49c005a38b9595b
+                   https://github.com/Mbed-TLS/mbedtls/releases/download/mbedtls-3.6.8/mbedtls-3.6.8.tar.bz2)
 
 set(_gen "${CMAKE_CURRENT_BINARY_DIR}/lite-include")
 
@@ -39,43 +41,76 @@ add_library(lite_utf8proc STATIC "${utf8proc_SOURCE_DIR}/utf8proc.c")
 target_include_directories(lite_utf8proc PUBLIC "${utf8proc_SOURCE_DIR}")
 target_compile_definitions(lite_utf8proc PUBLIC UTF8PROC_STATIC)
 
+# https for systems without it, or with one too old (libs/lite/cross/Tls.h). Only what mbedtls_lite.h asks for is compiled in.
+file(GLOB _mbedtls_files "${mbedtls_SOURCE_DIR}/library/*.c")
+list(FILTER _mbedtls_files EXCLUDE REGEX "/(psa_|net_sockets|entropy|timing|ssl_tls13|padlock|aesni|aesce)[^/]*$")
+add_library(lite_mbedtls STATIC ${_mbedtls_files})
+target_include_directories(lite_mbedtls PUBLIC "${mbedtls_SOURCE_DIR}/include" PRIVATE "${mbedtls_SOURCE_DIR}/library")
+target_include_directories(lite_mbedtls PUBLIC "${UPDRAFT_ROOT}/libs/lite/cross")
+target_compile_definitions(lite_mbedtls PUBLIC "MBEDTLS_CONFIG_FILE=\"mbedtls_lite.h\"")
+
+# The authorities whose certificates that https accepts: a file beside each client, which can be replaced when it is old.
+find_file(UPDRAFT_ROOTS NAMES cert.pem ca-certificates.crt PATHS /opt/homebrew/etc/ca-certificates /usr/local/etc/ca-certificates /etc/ssl/certs /etc/ssl NO_CMAKE_FIND_ROOT_PATH NO_DEFAULT_PATH
+          DOC "PEM file of the authorities the old clients trust for https (Mozilla's list)")
+if(NOT UPDRAFT_ROOTS)
+  message(FATAL_ERROR "Name a PEM file of certificate authorities with -DUPDRAFT_ROOTS=...")
+endif()
+function(updraft_old_roots target folder)
+  add_custom_command(TARGET ${target} POST_BUILD VERBATIM COMMAND ${CMAKE_COMMAND} -E copy_if_different "${UPDRAFT_ROOTS}" "${folder}/roots.pem")
+endfunction()
+
 # The export headers the main build generates; nothing is exported here.
-foreach(_lib IN ITEMS base model fleet package bundle lite)
+foreach(_lib IN ITEMS base model fleet package bundle lite uds_lang uds_runtime)
   string(TOUPPER ${_lib} _upper)
   file(WRITE "${_gen}/updraft/${_lib}/Export.h.in" "#pragma once\n#define UPDRAFT_${_upper}_EXPORT\n#define UPDRAFT_${_upper}_NO_EXPORT\n")
   configure_file("${_gen}/updraft/${_lib}/Export.h.in" "${_gen}/updraft/${_lib}/Export.h" COPYONLY)
 endforeach()
 
+add_library(lite_zlib STATIC "${UPDRAFT_ROOT}/libs/lite/cross/zlib/adler32.c" "${UPDRAFT_ROOT}/libs/lite/cross/zlib/crc32.c" "${UPDRAFT_ROOT}/libs/lite/cross/zlib/inffast.c"
+  "${UPDRAFT_ROOT}/libs/lite/cross/zlib/inflate.c" "${UPDRAFT_ROOT}/libs/lite/cross/zlib/inftrees.c" "${UPDRAFT_ROOT}/libs/lite/cross/zlib/zutil.c")
+target_include_directories(lite_zlib PUBLIC "${UPDRAFT_ROOT}/libs/lite/cross/zlib")
+target_compile_definitions(lite_zlib PUBLIC Z_SOLO)   # no memory functions or files of its own
+
 set(_core "")
-foreach(_f IN ITEMS Json Version Text TextCodec Time LocalTime Url Crypto)
+foreach(_f IN ITEMS Json Version Text TextCodec Time LocalTime Url Redirect Crypto)
   list(APPEND _core "${UPDRAFT_ROOT}/libs/base/src/${_f}.cpp")
 endforeach()
-foreach(_f IN ITEMS AcceptedSerials EnrolCode InstallSchedule MachineKey MachineSettings Manifest Policy Rollout RootChain SealedLetter SealedOutput SealedPost SettingsSchema Signatures SignerLabel Trust TrustFile)
+foreach(_f IN ITEMS AcceptedSerials EnrolCode InstallGate InstallSchedule MachineKey MachineSettings Manifest Policy Rollout RootChain SealedLetter SealedOutput SealedPost SettingsSchema Signatures SignerLabel Trust TrustFile)
   list(APPEND _core "${UPDRAFT_ROOT}/libs/model/src/${_f}.cpp")
 endforeach()
 # How commands are read and checked: the agent's own code.
 foreach(_f IN ITEMS Collect Command CommandEnvelope CommandSigner DesktopGrant Keys Macro Netboot Packages ScriptLanguages SealedScript Signers Vms Wake)
   list(APPEND _core "${UPDRAFT_ROOT}/libs/fleet/src/${_f}.cpp")
 endforeach()
-list(APPEND _core "${UPDRAFT_ROOT}/libs/package/src/Tar.cpp" "${UPDRAFT_ROOT}/libs/bundle/src/BundlePack.cpp")
-foreach(_f IN ITEMS Paths Address Download Host Files Config State Commands Collector Membership CentralSettings Release Engine Cli MacBinary Charset View Contents
+list(APPEND _core "${UPDRAFT_ROOT}/libs/bundle/src/BundlePack.cpp")
+foreach(_f IN ITEMS Paths Address Proxy RandomPool Download Host Files Config State Commands Collector Membership CentralSettings Release Engine Cli MacBinary Charset View Contents Progress
         Payload StuffIt stuffit/Archive stuffit/Fork stuffit/PrefixCode stuffit/OldMethods stuffit/Method13 stuffit/Arsenic)
   list(APPEND _core "${UPDRAFT_ROOT}/libs/lite/src/${_f}.cpp")
 endforeach()
-add_library(updraft_lite_core STATIC ${_core} "${UPDRAFT_ROOT}/libs/lite/cross/NoRandom.cpp")
+foreach(_f IN ITEMS Computer setup/Setup setup/Ground setup/Journal setup/PackageFile setup/Script setup/ScriptFiles setup/ScriptSystem)
+  list(APPEND _core "${UPDRAFT_ROOT}/libs/lite/src/${_f}.cpp")
+endforeach()
+# What Updraft packages are read with: the parts of those libraries that need no std::filesystem.
+list(APPEND _core "${UPDRAFT_ROOT}/libs/package/src/Tar.cpp" "${UPDRAFT_ROOT}/libs/package/src/Gunzip.cpp" "${UPDRAFT_ROOT}/libs/package/src/EntryPath.cpp"
+     "${UPDRAFT_ROOT}/libs/uds_lang/src/Program.cpp" "${UPDRAFT_ROOT}/libs/uds_lang/src/Strings.cpp" "${UPDRAFT_ROOT}/libs/uds_runtime/src/TextEdit.cpp")
+set(UPDRAFT_CLIENT_VERSION "${PROJECT_VERSION}" CACHE STRING "The version the client says it is: what a package that replaces it must have")
+add_library(updraft_lite_core STATIC ${_core} "${UPDRAFT_ROOT}/libs/lite/cross/NoRandom.cpp" "${UPDRAFT_ROOT}/libs/lite/cross/Tls.cpp"
+  "${UPDRAFT_ROOT}/libs/lite/cross/Cms.cpp" "${UPDRAFT_ROOT}/libs/lite/cross/Authorities.cpp" "${UPDRAFT_ROOT}/libs/lite/cross/Authenticode.cpp")
 target_compile_features(updraft_lite_core PUBLIC cxx_std_20)
+target_compile_definitions(updraft_lite_core PRIVATE UPDRAFT_LITE_VERSION="${UPDRAFT_CLIENT_VERSION}")
 target_include_directories(updraft_lite_core PUBLIC "${UPDRAFT_ROOT}/libs/base/include" "${UPDRAFT_ROOT}/libs/model/include"
-  "${UPDRAFT_ROOT}/libs/fleet/include" "${UPDRAFT_ROOT}/libs/package/include" "${UPDRAFT_ROOT}/libs/bundle/include"
-  "${UPDRAFT_ROOT}/libs/lite/include" "${UPDRAFT_ROOT}/libs/lite/cross" "${_gen}")
-target_link_libraries(updraft_lite_core PUBLIC lite_sodium lite_utf8proc)
+  "${UPDRAFT_ROOT}/libs/lite/include"
+  "${UPDRAFT_ROOT}/libs/fleet/include" "${UPDRAFT_ROOT}/libs/bundle/include" "${UPDRAFT_ROOT}/libs/package/include" "${UPDRAFT_ROOT}/libs/uds_lang/include" "${UPDRAFT_ROOT}/libs/uds_runtime/include" "${UPDRAFT_ROOT}/libs/lite/cross" "${_gen}")
+target_link_libraries(updraft_lite_core PUBLIC lite_sodium lite_utf8proc lite_mbedtls lite_zlib)
 if(CMAKE_CXX_COMPILER_ID STREQUAL "AppleClang")
   target_compile_definitions(updraft_lite_core PRIVATE UPDRAFT_OLD_CHARCONV)   # the system's own C++ library, which may be old
 endif()
-foreach(_t IN ITEMS lite_sodium lite_utf8proc updraft_lite_core)
+foreach(_t IN ITEMS lite_sodium lite_utf8proc lite_mbedtls lite_zlib updraft_lite_core)
   target_compile_options(${_t} PRIVATE -ffunction-sections -fdata-sections)
 endforeach()
 target_link_options(updraft_lite_core INTERFACE $<IF:$<STREQUAL:${CMAKE_SYSTEM_NAME},Darwin>,-Wl$<COMMA>-dead_strip,-Wl$<COMMA>-gc-sections>)
 # In a Windows program an unwind table counts as a use of its function, so nothing with one is ever dropped. Without them
 # the functions that make keys go (tools/oldsystems/check_no_keys.py); nothing here throws through this code and catches it.
 target_compile_options(lite_sodium PRIVATE -fno-asynchronous-unwind-tables -fno-unwind-tables)
+target_compile_options(lite_mbedtls PRIVATE -fno-asynchronous-unwind-tables -fno-unwind-tables)
 set_source_files_properties("${UPDRAFT_ROOT}/libs/base/src/Crypto.cpp" PROPERTIES COMPILE_OPTIONS "-fno-exceptions;-fno-asynchronous-unwind-tables;-fno-unwind-tables")

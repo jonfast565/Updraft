@@ -1,4 +1,5 @@
 #pragma once
+#include "updraft/fleet_ui/DialogHost.h"
 #include "updraft/fleet_ui/ResultsView.h"
 #include "updraft/ui_style/Notifier.h"
 
@@ -14,7 +15,7 @@ class UPDRAFT_FLEET_UI_EXPORT ResultsDesk : public QObject {
 public:
     using PlanOf = std::function<std::optional<rollout::Plan>(const QString &id)>;
 
-    ResultsDesk(QtFleetClient *client, QWidget *window, QObject *parent = nullptr);
+    ResultsDesk(QtFleetClient *client, DialogHost *host, QObject *parent = nullptr);
     void setPlans(PlanOf plans) { m_plans = std::move(plans); }
     // In a window: of these commands, for these machines of theirs only (empty = all of them).
     ResultsWindow *open(const QStringList &commands, const QStringList &machines = {});
@@ -40,7 +41,7 @@ private:
     void count(const QString &command);
 
     QtFleetClient *m_client;
-    QWidget *m_window;
+    DialogHost *m_host;
     PlanOf m_plans;
     QPointer<ResultsWindow> m_open;
     bool m_seenOnce = false;

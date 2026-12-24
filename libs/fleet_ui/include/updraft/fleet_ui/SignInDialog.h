@@ -1,7 +1,7 @@
 #pragma once
-#include "updraft/fleet_client/SignIn.h"
 #include "updraft/fleet_ui/Export.h"
 #include "updraft/fleet_ui/QtFleetClient.h"
+#include "updraft/fleet_ui/SignInModel.h"
 
 #include <QComboBox>
 #include <QDialog>
@@ -58,29 +58,15 @@ private:
     QWidget *codeStep();
     QWidget *browserStep();
     QWidget *tokenStep();
-    void askForToken();
-    void tryToken();
-    bool useServer();
-    void lookAtServer();
-    void showOptions(const fleet_client::SignIn::Options &o);
-    void trySignIn();
-    void tryCode();
-    void tryCompany();
-    void answered(const fleet_client::SignIn::Answer &a);
-    void go(Step s);
-    void showProblem(const QString &text);
-    void setBusy(bool busy);
+    void describe();
+    void go(int step);
 
-    secret_store::SecretStore *m_store;
-    std::function<bool(const QUrl &)> m_browser;
-    std::unique_ptr<fleet_client::SignIn> m_signing;
-    fleet_client::SignIn::Options m_options;
+    SignInModel *m_model;
     QStackedWidget *m_steps;
     QComboBox *m_servers;     // the ones used before; its edit is m_server
     QLineEdit *m_server, *m_user, *m_password, *m_code, *m_token;
     QPushButton *m_signIn, *m_codeOk, *m_company, *m_stopWaiting, *m_useToken, *m_connect;
     QLabel *m_reason, *m_problem, *m_or, *m_waiting, *m_storeNote;
-    std::string m_challenge;
 };
 
 } // namespace updraft::fleet_ui

@@ -2,6 +2,7 @@
 
 #include "updraft/base/Crypto.h"
 #include "updraft/lite/Download.h"
+#include "updraft/lite/Progress.h"
 
 #include <functional>
 #include <memory>
@@ -99,8 +100,12 @@ bool Files::copyChecked(Host &host, const Address &from, const std::string &to, 
     const auto out = host.open(to, true);
     if (!out) { *why = "cannot write " + to; return false; }
     Measure measure(size);
+    Progress progress(host, size);
     bool wrote = true;
-    const auto end = Blocks::each(*in, [&](std::string_view b) { return measure.add(b) && (wrote = out->write(b.data(), b.size())); });
+    const auto end = Blocks::each(*in, [&](std::string_view b) {
+        progress.add(std::int64_t(b.size()));
+        return measure.add(b) && (wrote = out->write(b.data(), b.size()));
+    });
     wrote = out->finish() && wrote;
     if (wrote && end == Blocks::End::All && measure.is(sha256)) return true;
     host.remove(to);
@@ -110,7 +115,7 @@ bool Files::copyChecked(Host &host, const Address &from, const std::string &to, 
 
 bool Files::matches(Host &host, const std::string &path, std::int64_t size, const std::string &sha256)
 {
-    const auto in = host.open(path, false);
+    const auto in = Progress::counted(host, host.open(path, false), size);
     Measure measure(size);
     return in && Blocks::each(*in, [&](std::string_view b) { return measure.add(b); }) == Blocks::End::All && measure.is(sha256);
 }

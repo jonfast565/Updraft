@@ -66,14 +66,18 @@ void Commands::take(const Json &envelopes)
     }
 }
 
-void Commands::interrupted()
+void Commands::interrupted(const std::string &version)
 {
     // The computer went off with a script on its disk, in clear.
     const std::string work = m_host.paths().join(m_folder, "work");
     for (const Host::Listed &f : m_host.list(work))
         if (base::Text::lower(f.name).starts_with("script.") || base::Text::lower(f.name) == "output.txt") m_host.remove(m_host.paths().join(work, f.name));
-    for (const std::string &id : std::exchange(m_state.commands.open, {}))
-        m_state.report(Json().set("type", "command_result").set("machine", m_machine).set("command", id).set("outcome", "failed").set("code", "interrupted").set("final", true).dump());
+    State::Commands &mine = m_state.commands;
+    for (const std::string &id : std::exchange(mine.open, {})) {
+        const bool itself = id == mine.replacing, there = itself && version == mine.replacingWith;
+        m_state.report(Json().set("type", "command_result").set("machine", m_machine).set("command", id).set("outcome", there ? "applied" : "failed").set("code", there ? "" : itself ? "install" : "interrupted").set("final", true).dump());
+    }
+    mine.replacing.clear();
 }
 
 void Commands::run(const Updates &updates)
@@ -82,6 +86,13 @@ void Commands::run(const Updates &updates)
         m_seq = 0;
         Json result;
         const Outcome o = obey(w, updates, &result);
+        if (o.outcome.empty()) {                  // this client is being replaced: the next one tells
+            m_state.commands.replacing = w.command.id;
+            m_state.commands.replacingWith = o.code;
+            std::string why;
+            m_save(&why);
+            continue;
+        }
         finish(w, o, std::move(result));
     }
 }
@@ -104,7 +115,10 @@ Commands::Outcome Commands::obey(Waiting &w, const Updates &updates, Json *resul
     if (const std::string why = open(&w.command); !why.empty()) return {"refused", why};
     switch (w.command.action) {
     case CommandAction::CheckNow: return updates.check() ? Outcome{"applied", ""} : Outcome{"failed", "check"};
+    case CommandAction::Pause:
+    case CommandAction::Resume: return updates.pause(w.command.action == CommandAction::Pause) ? Outcome{"applied", ""} : Outcome{"failed", "state"};
     case CommandAction::Install: return updates.install(w.command);
+    case CommandAction::Rollback: return updates.rollBack(w.command);
     case CommandAction::RunScript: return script(w, result);
     case CommandAction::Collect: return collect(w);
     default: return {"refused", kOldSystem};
@@ -159,7 +173,7 @@ Commands::Outcome Commands::script(const Waiting &w, Json *result)
     m_host.remove(file);
     if (m_host.makeFolder(work) && Files::writePrivate(m_host, said, {}, &why) && Files::writePrivate(m_host, file, bytes, &why)
         && Files::matches(m_host, file, std::int64_t(bytes.size()), Crypto::sha256Hex(bytes)))
-        r = m_host.run({file, work, InstallerSpec::Type::Custom, s.args, s.timeoutSec, false, {}, said});
+        r = m_host.run({file, work, InstallerSpec::Type::Custom, s.args, s.timeoutSec, std::int64_t(bytes.size()), false, {}, said});
 
     std::int64_t count = 0;
     std::string text = printed(said, &count);

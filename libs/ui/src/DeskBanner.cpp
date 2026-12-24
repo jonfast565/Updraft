@@ -1,128 +1,99 @@
 #include "updraft/ui/DeskBanner.h"
 
 #include "updraft/ui/StayOnTop.h"
-#include "updraft/ui_style/Theme.h"
 
-#include <QCloseEvent>
+#include <QCursor>
 #include <QGuiApplication>
-#include <QHBoxLayout>
-#include <QMouseEvent>
-#include <QScreen>
 
 #include <algorithm>
 
 namespace updraft::ui {
 
-DeskBanner::DeskBanner(QScreen *screen)
-    : QWidget(nullptr, Qt::Tool | Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint | Qt::WindowDoesNotAcceptFocus), m_text(new QLabel),
-      m_code(new QLabel), m_time(new QLabel), m_end(new QPushButton(tr("End"))), m_continue(new QPushButton(tr("Continue"))),
-      m_screen(screen ? screen : QGuiApplication::primaryScreen())
+DeskBanner::DeskBanner(QScreen *screen) : Notice(nullptr), m_screen(screen ? screen : QGuiApplication::primaryScreen())
 {
-    setObjectName(QStringLiteral("deskBanner"));
-    setWindowTitle(tr("Screen sharing"));
-    setAttribute(Qt::WA_ShowWithoutActivating);
-    setAttribute(Qt::WA_MacAlwaysShowToolWindow);   // also while another app is in front
-    setAttribute(Qt::WA_StyledBackground);
-    // One look in light and dark: it must be told apart from every window under it.
-    setStyleSheet(QStringLiteral("#deskBanner { background: #b42318; border-radius: 10px; }"
-                                 "QLabel { color: white; } QLabel#code { font-weight: 600; }"
-                                 "QPushButton { background: white; color: #7a1a12; border: none; border-radius: 6px; padding: 5px 14px; font-weight: 600; }"
-                                 "QPushButton:hover { background: #ffe9e6; }"));
-    m_code->setObjectName(QStringLiteral("code"));
-    m_text->setTextFormat(Qt::PlainText);
-    m_end->setAccessibleName(tr("End"));
-    m_continue->setAccessibleName(tr("Continue the macro"));
-    m_continue->hide();
-    m_code->hide();
-    auto *l = new QHBoxLayout(this);
-    l->setContentsMargins(16, 8, 10, 8);
-    l->setSpacing(14);
-    l->addWidget(m_text, 1);
-    l->addWidget(m_code);
-    l->addWidget(m_time);
-    l->addWidget(m_continue);
-    l->addWidget(m_end);
-    connect(m_end, &QPushButton::clicked, this, &DeskBanner::endRequested);
-    connect(m_continue, &QPushButton::clicked, this, &DeskBanner::continueRequested);
+    make("DeskBannerView", "banner");
+    window()->setProperty("_q_macAlwaysShowToolWindow", true);   // also while another app is in front
+    connect(window(), &QWindow::widthChanged, this, &DeskBanner::place);
     connect(&m_timer, &QTimer::timeout, this, &DeskBanner::keepVisible);
 }
 
 void DeskBanner::say(const QString &text)
 {
-    m_text->setText(text);
-    m_text->setAccessibleName(text);
-    adjustSize();
+    m_text = text;
+    emit changed();
 }
 
 void DeskBanner::setCode(const QString &code)
 {
-    m_code->setText(tr("Code %1 %2").arg(code.left(3), code.mid(3)));
-    m_code->setToolTip(tr("The person connecting sees the same code. If it differs, press End."));
-    m_code->setVisible(!code.isEmpty());
-    adjustSize();
+    m_code = code;
+    emit changed();
 }
 
 void DeskBanner::setLive(bool live)
 {
+    m_since.invalidate();
     if (live) m_since.start();
-    else m_since.invalidate();
-    m_time->setText(live ? QStringLiteral("0:00") : QString());
+    emit changed();
 }
 
 void DeskBanner::setPaused(bool paused)
 {
-    m_continue->setVisible(paused);
-    adjustSize();
+    m_paused = paused;
+    emit changed();
+}
+
+QString DeskBanner::clock() const
+{
+    if (!m_since.isValid()) return {};
+    const qint64 s = m_since.elapsed() / 1000;
+    return QStringLiteral("%1:%2").arg(s / 60).arg(s % 60, 2, 10, QLatin1Char('0'));
+}
+
+int DeskBanner::room() const { return m_screen ? std::max(200, m_screen->availableGeometry().width() - 420) : 600; }
+
+// In the middle of the top of its screen, until somebody moves it.
+void DeskBanner::place()
+{
+    if (!m_screen || m_moved) return;
+    const QRect r = m_screen->availableGeometry();
+    window()->setPosition(r.center().x() - window()->width() / 2, r.top() + 8);
 }
 
 void DeskBanner::present()
 {
-    adjustSize();
-    if (m_screen) {
-        setScreen(m_screen);
-        const QRect r = m_screen->availableGeometry();
-        move(r.center().x() - width() / 2, r.top() + 8);
-    }
-    StayOnTop::everywhere(this);
+    if (m_screen) window()->setScreen(m_screen);
+    place();
+    StayOnTop::everywhere(window());
     show();
-    raise();
     m_timer.start(1000);
 }
 
 void DeskBanner::dismiss()
 {
     m_timer.stop();
-    hide();
+    window()->hide();
 }
 
 // Some window managers let other windows on top, or hide it with the app: once a second it comes back.
 void DeskBanner::keepVisible()
 {
-    if (m_since.isValid()) {
-        const qint64 s = m_since.elapsed() / 1000;
-        m_time->setText(QStringLiteral("%1:%2").arg(s / 60).arg(s % 60, 2, 10, QLatin1Char('0')));
-    }
-    if (!isVisible() || isMinimized()) showNormal();
-    if (!StayOnTop::isEverywhere(this)) StayOnTop::everywhere(this);   // Qt sets the window up anew when it is shown again
-    raise();
+    emit changed();   // the clock
+    if (!isVisible() || window()->windowStates().testFlag(Qt::WindowMinimized)) window()->showNormal();
+    if (!StayOnTop::isEverywhere(window())) StayOnTop::everywhere(window());   // Qt sets the window up anew when it is shown again
+    window()->raise();
 }
 
-void DeskBanner::closeEvent(QCloseEvent *e)
-{
-    e->ignore();
-    emit endRequested();
-}
+void DeskBanner::grab() { m_grab = QCursor::pos() - window()->position(); }
 
-// It can be moved off what it covers, but not off the screen.
-void DeskBanner::mousePressEvent(QMouseEvent *e) { m_grab = e->globalPosition().toPoint() - pos(); }
-
-void DeskBanner::mouseMoveEvent(QMouseEvent *e)
+void DeskBanner::drag()
 {
-    const QPoint to = e->globalPosition().toPoint() - m_grab;
-    const QScreen *s = QGuiApplication::screenAt(e->globalPosition().toPoint());
+    const QPoint to = QCursor::pos() - m_grab;
+    const QScreen *s = QGuiApplication::screenAt(QCursor::pos());
     if (!s) return;
+    m_moved = true;
     const QRect r = s->availableGeometry();
-    move(std::clamp(to.x(), r.left(), std::max(r.left(), r.right() - width())), std::clamp(to.y(), r.top(), std::max(r.top(), r.bottom() - height())));
+    window()->setPosition(std::clamp(to.x(), r.left(), std::max(r.left(), r.right() - window()->width())),
+                          std::clamp(to.y(), r.top(), std::max(r.top(), r.bottom() - window()->height())));
 }
 
 } // namespace updraft::ui

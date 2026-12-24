@@ -14,7 +14,7 @@
 #include "updraft/fleet/CommandSigner.h"
 #include "updraft/agent/ReportFacts.h"
 #include "updraft/agent/HoldRule.h"
-#include "updraft/agent/InstallGate.h"
+#include "updraft/model/InstallGate.h"
 #include "updraft/agent/PolicyTarget.h"
 
 #include "../support/Fetch.h"
@@ -238,7 +238,7 @@ public:
     // The std helpers give what the Qt code they replaced gave.
     void installGateOrder()
     {
-        using updraft::agent::InstallGate;
+        using updraft::InstallGate;
         using namespace std::chrono;
         const updraft::base::TimePoint now = updraft::base::TimePoint(hours(500000));
         updraft::MaintenanceWindow closed;
@@ -370,11 +370,11 @@ public:
         const updraft::base::TimePoint now = updraft::base::TimePoint(hours(500000));
         updraft::agent::PolicyTarget t;
         REQUIRE(t.nextAllowed(now) == now);
-        updraft::agent::InstallGate::Inputs in;
+        updraft::InstallGate::Inputs in;
         in.now = now;
         in.automatic = true;
         in.publisherNext = t.nextAllowed(now);
-        UPDRAFT_COMPARE(updraft::agent::InstallGate::decide(in).reason, std::string());
+        UPDRAFT_COMPARE(updraft::InstallGate::decide(in).reason, std::string());
         updraft::InstallSchedule s;
         s.notBefore = now + hours(3);
         t.publisher.push_back(s);

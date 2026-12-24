@@ -4,6 +4,7 @@
 #include "updraft/base/Json.h"
 #include "updraft/base/Text.h"
 #include "updraft/package/Tar.h"
+#include "updraft/package/Gzip.h"
 #include "updraft/package/Zstd.h"
 
 #include <algorithm>
@@ -88,8 +89,11 @@ Result<std::vector<Item>> collectPayload(const std::string &payloadDir)
 // Streams tar entries through zstd into `out`.
 class Builder {
 public:
-    Builder(std::FILE *out, int level)
-        : m_z(level), m_tar([this](const char *d, std::int64_t n) { return m_z.write(std::string_view(d, size_t(n)), m_sink); })
+    Builder(std::FILE *out, const BuildOptions &o)
+        : m_z(o.compressionLevel), m_gz(o.compressionLevel), m_gzip(o.compression == BuildOptions::Compression::Gzip), m_tar([this](const char *d, std::int64_t n) {
+              const std::string_view part(d, size_t(n));
+              return m_gzip ? m_gz.write(part, m_sink) : m_z.write(part, m_sink);
+          })
     {
         m_sink = [this, out](std::string_view b) { return m_ok = m_ok && std::fwrite(b.data(), 1, b.size(), out) == b.size(); };
     }
@@ -111,7 +115,7 @@ public:
         return add(d);
     }
     std::optional<Error> file(const std::string &name, const Item &it);
-    bool finish() { return m_tar.finish() && m_z.finish(m_sink) && m_ok; }
+    bool finish() { return m_tar.finish() && (m_gzip ? m_gz.finish(m_sink) : m_z.finish(m_sink)) && m_ok; }
 
 private:
     std::optional<Error> add(const TarEntry &e)
@@ -122,6 +126,8 @@ private:
     }
 
     ZstdCompressor m_z;
+    GzipCompressor m_gz;
+    bool m_gzip;
     ZstdCompressor::Sink m_sink;
     TarWriter m_tar;
     bool m_ok = true;
@@ -310,6 +316,8 @@ std::optional<Error> Scanner::pump(std::ifstream &in, const std::string &path, c
                    },
                    [this] { return onEntryEnd(); }});
     ZstdDecompressor z;
+    GzipDecompressor gz;
+    std::optional<bool> gzip;   // told by the first bytes
     std::string chunk(kChunk, '\0');
     const std::int64_t hardCap = m_lim.maxTotalBytes + std::int64_t(m_lim.maxEntries) * 1024 + (1 << 20);   // data + headers/padding
     std::int64_t produced = 0;
@@ -318,16 +326,19 @@ std::optional<Error> Scanner::pump(std::ifstream &in, const std::string &path, c
         const std::int64_t n = in.gcount();
         if (in.bad()) return ioErr("read error on " + path);
         m_inPos += n;
-        const auto zerr = z.feed(std::string_view(chunk.data(), size_t(n)), [&](std::string_view part) {
+        const std::string_view bytes(chunk.data(), size_t(n));
+        if (!gzip) gzip = GzipDecompressor::is(bytes);
+        const auto unpacked = [&](std::string_view part) {
             produced += std::int64_t(part.size());
             if (produced > hardCap) return fail("package expands beyond the allowed size (decompression bomb?)");
             const auto te = tar.feed(part.data(), std::int64_t(part.size()));
             return te ? fail(te->message) : true;
-        });
+        };
+        const auto zerr = *gzip ? gz.feed(bytes, unpacked) : z.feed(bytes, unpacked);
         if (!m_failure.empty()) return parseErr(m_failure);
         if (zerr) return zerr;
     }
-    if (z.midFrame() || !z.finished()) return parseErr("package is truncated");
+    if (gzip.value_or(false) ? !gz.finished() : z.midFrame() || !z.finished()) return parseErr("package is truncated");
     if (auto te = tar.finish()) return te;
     return std::nullopt;
 }
@@ -374,26 +385,6 @@ void cleanUp(const std::string &destDir, bool preExisting)
 
 } // namespace
 
-std::string Package::validateEntryPath(std::string_view p)
-{
-    if (p.empty()) return "empty path";
-    if (base::Text::utf16Length(p) > 1024) return "path is too long";
-    if (p.front() == '/') return "absolute path";
-    if (p.find('\\') != std::string_view::npos) return "backslash in path";
-    if (p.size() >= 2 && p[1] == ':') return "drive-letter path";
-    for (const char c : p)
-        if (static_cast<unsigned char>(c) < 0x20 || c == 0x7f) return "control character in path";
-    for (std::size_t start = 0;;) {
-        const std::size_t end = std::min(p.find('/', start), p.size());
-        const std::string_view part = p.substr(start, end - start);
-        if (part.empty()) return "empty path component";
-        if (part == "." || part == "..") return "'" + std::string(part) + "' path component";
-        if (part.find(':') != std::string_view::npos) return "':' in path component";
-        if (end == p.size()) return {};
-        start = end + 1;
-    }
-}
-
 Result<bool> Package::build(const std::string &outPath, const PackageInfo &info, std::string_view installScript,
                             std::string_view uninstallScript, const std::string &payloadDir, const BuildOptions &opt)
 {
@@ -407,7 +398,7 @@ Result<bool> Package::build(const std::string &outPath, const PackageInfo &info,
     if (!out) return ioErr("cannot write " + outPath);
     std::optional<Error> err;
     {
-        Builder b(out.get(), opt.compressionLevel);
+        Builder b(out.get(), opt);
         err = writeArchive(b, info, installScript, uninstallScript, *items);
         if (!err && !b.finish()) err = ioErr("cannot write " + outPath);
     }

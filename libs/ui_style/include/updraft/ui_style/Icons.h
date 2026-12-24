@@ -32,6 +32,12 @@ enum class Glyph {
     Overview,   // four tiles
     Rollout,    // rings widening
     Settings,   // sliders
+    More,       // three dots
+    Down,       // chevron
+    Search,
+    Copy,
+    Tick,       // a check by itself
+    Person,
 };
 
 // An icon that takes its colour from the application palette when it is painted (WindowText; PlaceholderText when
@@ -51,6 +57,9 @@ UPDRAFT_UI_STYLE_EXPORT QIcon fleetIcon();
 // The packager's mark: an amber tile, the arrow leaving an open box.
 UPDRAFT_UI_STYLE_EXPORT QPixmap packagerMark(int px, qreal dpr = 1.0);
 UPDRAFT_UI_STYLE_EXPORT QIcon packagerIcon();
+// The script IDE's mark: a violet tile, the arrow between angle brackets.
+UPDRAFT_UI_STYLE_EXPORT QPixmap ideMark(int px, qreal dpr = 1.0);
+UPDRAFT_UI_STYLE_EXPORT QIcon ideIcon();
 
 // Neutral, product-agnostic art for the setup wizard, which installs other publishers' software and so carries no
 // Updraft branding: a package on a slate tile, or on `base` when the publisher gave a colour.

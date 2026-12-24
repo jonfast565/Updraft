@@ -242,7 +242,8 @@ Var /GLOBAL B
         auto fn = [](const std::string &body) { return "Function f\n" + body + "\nFunctionEnd\n"; };
         ::updraft::test::Rows::newRow("bad version") << static_cast<std::string>("Version \"1.0\"\n") << static_cast<std::string>("not a valid semantic version");
         ::updraft::test::Rows::newRow("mac bundle id") << static_cast<std::string>("MacBundleId \"acme\"\n") << static_cast<std::string>("MacBundleId must be reverse DNS");
-        ::updraft::test::Rows::newRow("requires kind") << static_cast<std::string>("Requires memory 4GB\n") << static_cast<std::string>("unknown kind 'memory'");
+        ::updraft::test::Rows::newRow("requires kind") << static_cast<std::string>("Requires gpu 4GB\n") << static_cast<std::string>("unknown kind 'gpu'");
+        ::updraft::test::Rows::newRow("requires memory") << static_cast<std::string>("Requires memory lots\n") << static_cast<std::string>("Requires memory takes one size");
         ::updraft::test::Rows::newRow("requires os") << static_cast<std::string>("Requires os \"amiga\"\n") << static_cast<std::string>("Requires os takes");
         ::updraft::test::Rows::newRow("requires size") << static_cast<std::string>("Requires diskspace lots\n") << static_cast<std::string>("one size such as 500MB");
         ::updraft::test::Rows::newRow("requires runtime unknown") << static_cast<std::string>("Requires runtime java \"17\"\n") << static_cast<std::string>("unknown runtime; give /detect");
@@ -329,6 +330,21 @@ Var /GLOBAL B
         const std::string sfx = "Function f\nChmod.macos \"x\" 0755\nFunctionEnd\n";
         REQUIRE(compile(sfx, "windows-x64").ok());
         UPDRAFT_COMPARE(compile(sfx, "macos-x64").program->functions[0].code.size(), 1);
+    }
+
+    void oldSystemsAreTargets()
+    {
+        const std::string s = "Function f\n${If} ${IsWindows}\nDetailPrint \"win\"\n${ElseIf} ${IsMacOS}\nDetailPrint \"mac\"\n${EndIf}\nFunctionEnd\n";
+        const std::map<std::string, std::string> systems{{"windows9x-x86", "win"}, {"windowsnt-x86", "win"}, {"macosx-ppc", "mac"}, {"macosx-x86", "mac"}, {"macos9-ppc", "mac"}, {"macos9-m68k", "mac"}};
+        for (const auto &[system, word] : systems) {
+            const auto target = Target::parse(system);
+            REQUIRE_MESSAGE(target, system);
+            const auto r = compile(s, system);
+            REQUIRE_MESSAGE(r.ok(), system << ": " << messages(r));
+            const auto &code = r.program->functions[0].code;
+            REQUIRE_MESSAGE((code.size() == 1 && code[0].args.size() == 1 && code[0].args[0] == word), system);
+        }
+        for (const char *none : {"windows9x-arm64", "macos9-x86", "windows95-x86", "macosx-", "macos9"}) REQUIRE_MESSAGE(!Target::parse(none), none);
     }
 
     void constantFoldingRemovesDeadBranches()
@@ -617,6 +633,9 @@ FunctionEnd
         std::string err;
         REQUIRE_MESSAGE(Program::fromJson(j, &err), err.c_str());
         updraft::base::Json future = j;
+        const auto memory = compile("Product \"p\"\nVersion \"1.0.0\"\nRequires memory 4GB\nSection \"s\"\nDetailPrint \"x\"\nSectionEnd\n");
+        REQUIRE_MESSAGE(memory.ok(), (messages(memory)).c_str());
+        UPDRAFT_COMPARE(memory.program->toJson()["format"].asInt(), std::int64_t(4));   // an older setup would not know what to check
         future.set("format", Program::kFormat + 1);
         REQUIRE(!Program::fromJson(future, &err));
         REQUIRE(err.find("unsupported script format") != std::string::npos);
@@ -650,3 +669,4 @@ UPDRAFT_CASE(TstUdsCompile, lintCoversAllPlatforms)
 UPDRAFT_CASE(TstUdsCompile, activationUrlsAreReadStrictly)
 UPDRAFT_CASE(TstUdsCompile, irRoundTripsThroughJson)
 UPDRAFT_CASE(TstUdsCompile, formatIsRaisedOnlyForFeaturesThatMustNotBeSkipped)
+UPDRAFT_CASE(TstUdsCompile, oldSystemsAreTargets)

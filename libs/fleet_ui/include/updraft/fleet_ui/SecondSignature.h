@@ -1,5 +1,6 @@
 #pragma once
 #include "updraft/fleet/CommandReview.h"
+#include "updraft/fleet_ui/DialogHost.h"
 #include "updraft/fleet_ui/Export.h"
 #include "updraft/packager_ui/KeyField.h"
 #include "updraft/fleet_ui/QtFleetClient.h"
@@ -90,7 +91,7 @@ private:
     QByteArray m_approval;
 };
 
-// Keeps the panel up to date with the server and carries a decision back to it.
+// The commands that wait on the server for a second person, and the way a decision goes back to it.
 class UPDRAFT_FLEET_UI_EXPORT PendingWatcher : public QObject {
     Q_OBJECT
 public:
@@ -101,26 +102,29 @@ public:
     };
     using Prompt = std::function<Outcome(const fleet::CommandReview &review, const std::vector<std::string> &older, const QString &keyFile)>;
 
-    PendingWatcher(QtFleetClient *client, PendingPanel *panel, QObject *parent = nullptr);
+    PendingWatcher(QtFleetClient *client, const DialogHost *host, QObject *parent = nullptr);
     void setTrust(const Trust &trust);
     const Trust &trust() const { return m_trust; }
     void setPrompt(Prompt prompt) { m_prompt = std::move(prompt); }   // tests answer in place of the dialog
     void refresh();
+    void review(const QString &id);
+    const std::vector<fleet::CommandReview> &waiting() const { return m_waiting; }
+    int unreadable() const { return m_unreadable; }   // more that this version can't read
     qint64 highestSerial(const std::string &account) const;   // among its commands that wait: their serials are taken
 
 signals:
+    void changed();
     void notice(const QString &text, updraft::ui_style::Tone tone);
 
 private:
-    void show();
-    void review(const QString &id);
+    void open();
     void post(const QString &path, const QByteArray &body, const QString &done);
 
     QtFleetClient *m_client;
-    PendingPanel *m_panel;
     Trust m_trust;
     base::Json m_answer;   // the server's last answer, read again when the trust file changes
     std::vector<fleet::CommandReview> m_waiting;
+    int m_unreadable = 0;
     Prompt m_prompt;
     QString m_keyFile;
 };

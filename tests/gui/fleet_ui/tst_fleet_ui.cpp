@@ -1,5 +1,6 @@
 // The fleet console (offscreen): models and pure helpers, then the real window against a real in-process fleet server.
 // UPDRAFT_SCREENSHOTS=<dir> also saves the pages in light and dark mode.
+#include "Look.h"
 #include "../support/Snap.h"
 #include "updraft/ui_style/InfoBubble.h"
 #include "updraft/base/Fs.h"
@@ -18,9 +19,10 @@
 #include "updraft/fleet_ui/ConsoleWindow.h"
 #include "updraft/fleet_ui/TerminalWindow.h"
 #include "updraft/fleet_ui/FleetTray.h"
+#include "updraft/ui_style/TrayMenu.h"
 #include "updraft/fleet_ui/RemovedText.h"
 #include "updraft/fleet_ui/RuleTextEdit.h"
-#include "updraft/fleet_ui/ScriptHighlighter.h"
+#include "updraft/code_edit/ScriptHighlighter.h"
 #include "updraft/fleet_ui/SecurityPanel.h"
 #include "updraft/fleet_ui/TelemetryPanel.h"
 #include "updraft/ui/DockPolicy.h"
@@ -59,6 +61,8 @@
 #include "Vouching.h"
 
 using namespace updraft;
+using updraft::code_edit::ScriptSpan;
+using updraft::code_edit::ScriptToken;
 using namespace updraft::fleet_ui;
 
 namespace {
@@ -73,33 +77,6 @@ QJsonObject machine(const QString &id, const QString &label, const QString &pres
             {"products", QJsonArray{QJsonObject{{"product", "acme-app"}, {"installed", "2.0.0"}}}},
             {"compliance", QJsonObject{{"pass", pass}, {"fail", fail}, {"unknown", unknown}, {"rate", pass + fail + unknown ? double(pass) / (pass + fail + unknown) : -1.0}}}};
 }
-
-// WCAG contrast, and the contrast of text as it is drawn: the frame's background beside the text against the
-// text's most distinct pixel.
-struct Contrast {
-    static double luminance(const QColor &c)
-    {
-        const auto lin = [](double v) { return v <= 0.03928 ? v / 12.92 : std::pow((v + 0.055) / 1.055, 2.4); };
-        return 0.2126 * lin(c.redF()) + 0.7152 * lin(c.greenF()) + 0.0722 * lin(c.blueF());
-    }
-    static double ratio(const QColor &a, const QColor &b)
-    {
-        const double x = luminance(a), y = luminance(b);
-        return (std::max(x, y) + 0.05) / (std::min(x, y) + 0.05);
-    }
-    static double rendered(QWidget *frame, QLabel *text)
-    {
-        QWidget *top = frame->window();   // the window, so the frame's translucent tint is drawn over what is behind it
-        const QImage img = top->grab(QRect(frame->mapTo(top, QPoint(0, 0)), frame->size())).toImage();
-        const qreal dpr = img.devicePixelRatio();
-        const QColor bg = img.pixelColor(int((frame->width() - 6) * dpr), int(frame->height() / 2 * dpr));
-        const QRect r(text->mapTo(frame, QPoint(0, 0)) * dpr, text->size() * dpr);
-        double best = 1.0;
-        for (int y = r.top(); y <= r.bottom(); ++y)
-            for (int x = r.left(); x <= r.right(); ++x) best = std::max(best, ratio(img.pixelColor(x, y), bg));
-        return best;
-    }
-};
 
 QPalette darkPalette()
 {
@@ -242,7 +219,7 @@ public:
         REQUIRE(w.bannerFrame()->isHidden());
         w.showPage(ConsoleWindow::OverviewIdx);
         w.show();
-        REQUIRE((w.findChild<EmptyState *>() != nullptr));
+        REQUIRE((w.findChild<ui_style::EmptyState *>() != nullptr));
         updraft::test::snap(&w, "fleet-0-not-connected");
         // plain http to another host is refused before anything is sent
         w.connectWithToken(QUrl("http://example.com"), "secret");
@@ -1894,11 +1871,11 @@ public:
         UPDRAFT_COMPARE(VmPanel::vmsOf(O{{"vm.lab01", "suspended"}, {"vms.count", 1}, {"cpu.percent", 3}}).size(), qsizetype(1));
         UPDRAFT_COMPARE(ScriptOutputView::outcomeText(O{{"outcome", "applied"}, {"code", "paused"}}), QString("Paused"));
         UPDRAFT_COMPARE(InstallLogView::stateText("paused"), QString("Paused"));
-        const auto built = ConsoleWindow::jobCommand(fleet::JobControl::Op::Pause, "cmd-1", {"0123456789abcdef"}, 5);
+        const auto built = ConsoleCore::jobCommand(fleet::JobControl::Op::Pause, "cmd-1", {"0123456789abcdef"}, 5);
         REQUIRE(built.command);
         UPDRAFT_COMPARE(built.command->machines, (std::vector<std::string>{"0123456789abcdef"}));
         REQUIRE(built.command->serial > 5);
-        REQUIRE(!ConsoleWindow::vmCommand(fleet::VmEntry::Op::Create, {"lab01"}, "0123456789abcdef", 0).command);
+        REQUIRE(!ConsoleCore::vmCommand(fleet::VmEntry::Op::Create, {"lab01"}, "0123456789abcdef", 0).command);
     }
 
     // The snapshot facts as the panel reads them: what is not known is said, and odd values are never shown as facts.
@@ -2212,6 +2189,23 @@ public:
         REQUIRE(!QDir(dir.filePath("out")).entryList({"acme-tidy-1.2.0-*.upkg"}).isEmpty());
     }
 
+    // The IDE opens from the packager's page in a window of its own, one of them, and keeps its text while it is closed.
+    void theIdeOpensFromThePackagerPage()
+    {
+        fleet_ui::QtFleetClient client;
+        ConsoleWindow w(&client);
+        w.show();
+        w.handleAction("page:packager");
+        REQUIRE(w.ideButton()->isVisible());
+        w.ideButton()->click();
+        ide_ui::IdeWindow *ide = w.openIde();
+        REQUIRE((ide->isVisible() && ide->isWindow()));
+        ide->hide();
+        w.handleAction("open:ide");
+        REQUIRE(ide->isVisible());
+        UPDRAFT_COMPARE(w.openIde(), ide);
+    }
+
     void everyControlHasAnAccessibleNameAndTonesHaveContrast()
     {
         fleet_ui::QtFleetClient client;
@@ -2270,7 +2264,7 @@ public:
         const auto check = [&](const char *when, ui_style::Tone tone) {
             settle();
             REQUIRE_MESSAGE(w.bannerFrame()->isVisible(), qPrintable(QStringLiteral("tone %1 %2: banner hidden").arg(int(tone)).arg(when)));
-            const double r = Contrast::rendered(w.bannerFrame(), w.banner());
+            const double r = updraft::test::Contrast::rendered(w.bannerFrame(), w.banner());
             REQUIRE_MESSAGE(r >= 4.5, qPrintable(QStringLiteral("banner tone %1 %2: text %3:1").arg(int(tone)).arg(when).arg(r)));
         };
         const ui_style::Tone tones[] = {ui_style::Tone::Neutral, ui_style::Tone::Accent, ui_style::Tone::Success, ui_style::Tone::Warning, ui_style::Tone::Danger};
@@ -2371,6 +2365,33 @@ public:
         tray.setStatus(true, true, 0);
         REQUIRE(!tray.attentionAction()->isEnabled());
         for (QAction *a : tray.menu()->actions()) if (!a->isSeparator()) REQUIRE(!a->text().isEmpty());
+        REQUIRE((tray.sendAction()->isEnabled() && !tray.signInAction()->isVisible()));
+        QSignalSpy pages(&tray, &FleetTray::pageRequested);
+        for (QAction *a : tray.menu()->actions()) if (a->text() == u"Machines") a->trigger();
+        UPDRAFT_COMPARE(pages.size(), 1);
+        UPDRAFT_COMPARE(pages.at(0).at(0).toString(), QString("page:machines"));
+        ::updraft::test::snap(tray.menu(), "fleet-tray-menu");
+        tray.setStatus(false, false, 0);
+        REQUIRE((!tray.sendAction()->isEnabled() && tray.signInAction()->isVisible() && !tray.attentionAction()->isVisible()));
+    }
+
+    // A click opens the menu, not the window as well: on a Mac that got in the way of the menu.
+    void aClickOnTheTrayOpensItsMenu()
+    {
+        using ui_style::TrayMenu;
+        using A = TrayMenu::Answer;
+        for (const auto r : {QSystemTrayIcon::Trigger, QSystemTrayIcon::DoubleClick, QSystemTrayIcon::Context}) UPDRAFT_COMPARE(int(TrayMenu::answer(r, "cocoa")), int(A::Nothing));   // it does it by itself
+        for (const char *system : {"windows", "xcb"}) {
+            UPDRAFT_COMPARE(int(TrayMenu::answer(QSystemTrayIcon::Trigger, system)), int(A::Menu));
+            UPDRAFT_COMPARE(int(TrayMenu::answer(QSystemTrayIcon::Context, system)), int(A::Nothing));
+        }
+        UPDRAFT_COMPARE(int(TrayMenu::answer(QSystemTrayIcon::Trigger, "wayland")), int(A::Window));
+        FleetTray tray;
+        QSignalSpy opened(&tray, &FleetTray::openRequested);
+        emit tray.tray()->activated(QSystemTrayIcon::Trigger);
+        UPDRAFT_COMPARE(opened.size(), 0);
+        UPDRAFT_COMPARE(tray.menu()->isVisible(), QGuiApplication::platformName() != u"cocoa");
+        tray.menu()->close();
     }
 
     void theWindowAnnouncesOnlyWhatChangesAfterTheBaseline()
@@ -2645,11 +2666,13 @@ UPDRAFT_CASE(TstFleetUi, serverRecordShowsWhatTheServerSaysAdminsDid)
 UPDRAFT_CASE(TstFleetUi, removedDataReadsAsRemoved)
 UPDRAFT_CASE(TstFleetUi, keyboardJumpsBetweenSectionsAndTheActivityLogRecords)
 UPDRAFT_CASE(TstFleetUi, thePackagerIsASection)
+UPDRAFT_CASE(TstFleetUi, theIdeOpensFromThePackagerPage)
 UPDRAFT_CASE(TstFleetUi, everyControlHasAnAccessibleNameAndTonesHaveContrast)
 UPDRAFT_CASE(TstFleetUi, bannerTextStaysReadableInEveryToneAndAcrossThemeSwitches)
 UPDRAFT_CASE(TstFleetUi, fleetMarkIsDistinctFromTheAgentMarkAtEverySize)
 UPDRAFT_CASE(TstFleetUi, eventsComeOnlyFromChangesBetweenPolls)
 UPDRAFT_CASE(TstFleetUi, trayStatesAndTheirWords)
+UPDRAFT_CASE(TstFleetUi, aClickOnTheTrayOpensItsMenu)
 UPDRAFT_CASE(TstFleetUi, theWindowAnnouncesOnlyWhatChangesAfterTheBaseline)
 UPDRAFT_CASE(TstFleetUi, agentTrayHasItsOwnCategoriesAndPreferencesThatStick)
 UPDRAFT_CASE(TstFleetUi, ruleTextIsHighlightedFromTheSchemaAndErrorsAreMarked)

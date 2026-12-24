@@ -1,5 +1,7 @@
 #include "NotesPane.h"
 
+#include "MacSystem.h"
+
 #include <Quickdraw.h>
 
 namespace updraft::macos9 {
@@ -15,6 +17,7 @@ class WhitePaper {
 public:
     explicit WhitePaper(WindowPtr window, bool active) : m_window(window), m_active(active)
     {
+        if (!MacSystem::color()) return;
         RGBColor white = kWhite;
         GetBackColor(&m_before);
         BackPat(&qd.white);
@@ -22,6 +25,7 @@ public:
     }
     ~WhitePaper()
     {
+        if (!MacSystem::color()) return;
         RGBBackColor(&m_before);
         SetThemeWindowBackground(m_window, m_active ? kDialogBackground : kInactiveDialogBackground, false);
     }
@@ -65,7 +69,7 @@ void NotesPane::draw(bool active) const
     DrawThemeListBoxFrame(&paper, active ? kActive : kInactive);
     const WhitePaper white(m_window, active);
     RGBColor black = {0, 0, 0};
-    RGBForeColor(&black);
+    if (MacSystem::color()) RGBForeColor(&black);
     EraseRect(&paper);
     TEUpdate(&m_inside, m_text);
 }

@@ -1,6 +1,9 @@
 #include "updraft/fleet_ui/FleetTray.h"
+#include "updraft/fleet_ui/ConsoleCore.h"
 #include "updraft/ui_style/Icons.h"
+#include "updraft/ui_style/TrayMenu.h"
 
+#include <QApplication>
 #include <QPainter>
 #include <QPixmap>
 
@@ -9,24 +12,31 @@ namespace updraft::fleet_ui {
 FleetTray::FleetTray(QObject *parent) : QObject(parent)
 {
     using ui_style::Glyph;
-    auto *open = m_menu.addAction(ui_style::icon(Glyph::Window), tr("Open Updraft Fleet…"));
-    auto *refresh = m_menu.addAction(ui_style::icon(Glyph::Refresh), tr("Refresh now"));
+    m_status = m_menu.addAction(QString());
+    m_status->setEnabled(false);
     m_menu.addSeparator();
+    connect(m_menu.addAction(ui_style::icon(Glyph::Window), tr("Open Updraft Fleet")), &QAction::triggered, this, &FleetTray::openRequested);
+    m_signIn = m_menu.addAction(ui_style::icon(Glyph::Person), tr("Sign in…"));
     m_attention = m_menu.addAction(ui_style::icon(Glyph::Alert), tr("Nothing needs attention"));
-    m_attention->setEnabled(false);
+    m_menu.addSeparator();
+    static constexpr struct { Glyph glyph; const char *text, *page; } places[] = {
+        {Glyph::Computer, QT_TR_NOOP("Machines"), "page:machines"}, {Glyph::Rollout, QT_TR_NOOP("Rollouts"), "page:rollouts"},
+        {Glyph::Details, QT_TR_NOOP("Scripts"), "page:scripts"}, {Glyph::Shield, QT_TR_NOOP("Compliance"), "page:compliance"}};
+    for (const auto &p : places)
+        connect(m_menu.addAction(ui_style::icon(p.glyph), tr(p.text)), &QAction::triggered, this, [this, page = QString::fromLatin1(p.page)] { emit pageRequested(page); });
+    m_menu.addSeparator();
+    m_send = m_menu.addAction(ui_style::icon(Glyph::Update), tr("Send…"));
+    m_refresh = m_menu.addAction(ui_style::icon(Glyph::Refresh), tr("Refresh"));
     m_mute = m_menu.addAction(tr("Mute notifications"));
     m_mute->setCheckable(true);
     m_menu.addSeparator();
-    auto *quit = m_menu.addAction(ui_style::icon(Glyph::Power), tr("Quit"));
-    connect(open, &QAction::triggered, this, &FleetTray::openRequested);
-    connect(refresh, &QAction::triggered, this, &FleetTray::refreshRequested);
+    connect(m_menu.addAction(ui_style::icon(Glyph::Power), tr("Quit Updraft Fleet")), &QAction::triggered, this, &FleetTray::quitRequested);
+    connect(m_signIn, &QAction::triggered, this, &FleetTray::signInRequested);
     connect(m_attention, &QAction::triggered, this, &FleetTray::attentionRequested);
+    connect(m_send, &QAction::triggered, this, &FleetTray::sendRequested);
+    connect(m_refresh, &QAction::triggered, this, &FleetTray::refreshRequested);
     connect(m_mute, &QAction::toggled, this, &FleetTray::muteToggled);
-    connect(quit, &QAction::triggered, this, &FleetTray::quitRequested);
-    connect(&m_tray, &QSystemTrayIcon::activated, this, [this](QSystemTrayIcon::ActivationReason r) {
-        if (r == QSystemTrayIcon::Trigger || r == QSystemTrayIcon::DoubleClick) emit openRequested();
-    });
-    m_tray.setContextMenu(&m_menu);
+    ui_style::TrayMenu::attach(&m_tray, &m_menu, [this] { emit openRequested(); });
     setStatus(false, false, 0);
 }
 
@@ -48,8 +58,8 @@ QString FleetTray::tooltipFor(State s, int attention)
     return tr("Updraft Fleet: all machines healthy");
 }
 
-// A disc with the up arrow; a bang for attention, a cross when the server can't be reached, a dash when not set up.
-// `monochrome` cuts the glyph out of the disc so macOS can draw it as a template image.
+// A square with the up arrow; a bang for attention, a cross when the server can't be reached, a dash when not set up.
+// `monochrome` cuts the glyph out of it so macOS can draw it as a template image.
 QIcon FleetTray::iconFor(State s, bool monochrome)
 {
     QPixmap pm(64, 64);
@@ -60,9 +70,9 @@ QIcon FleetTray::iconFor(State s, bool monochrome)
                                                         : QColor("#64748b");
     p.setBrush(base);
     p.setPen(Qt::NoPen);
-    p.drawEllipse(6, 6, 52, 52);
+    p.drawRect(6, 6, 52, 52);
     if (monochrome) p.setCompositionMode(QPainter::CompositionMode_Clear);
-    p.setPen(QPen(Qt::white, 6, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+    p.setPen(QPen(Qt::white, 6, Qt::SolidLine, Qt::SquareCap, Qt::MiterJoin));
     p.setBrush(Qt::NoBrush);
     switch (s) {
     case State::Healthy: p.drawLine(32, 44, 32, 20); p.drawLine(22, 29, 32, 19); p.drawLine(42, 29, 32, 19); break;
@@ -76,6 +86,23 @@ QIcon FleetTray::iconFor(State s, bool monochrome)
     return icon;
 }
 
+void FleetTray::serve(ConsoleCore *core, std::function<void(const QString &)> go)
+{
+    connect(core, &ConsoleCore::statusChanged, this, &FleetTray::setStatus);
+    connect(this, &FleetTray::openRequested, core, [go] { go(QStringLiteral("open")); });
+    connect(this, &FleetTray::attentionRequested, core, [go] { go(QStringLiteral("attention")); });
+    connect(this, &FleetTray::pageRequested, core, go);
+    connect(this, &FleetTray::refreshRequested, core->client(), &QtFleetClient::refresh);
+    connect(this, &FleetTray::signInRequested, core, [core, go] {
+        go(QStringLiteral("open"));
+        if (!QApplication::activeModalWidget()) core->session()->askToSignIn();   // the menu works while a dialog is open
+    });
+    connect(this, &FleetTray::sendRequested, core, [core, go] {
+        go(QStringLiteral("open"));
+        if (!QApplication::activeModalWidget()) core->openPush(fleet::CommandAction::Install, {});
+    });
+}
+
 void FleetTray::setStatus(bool configured, bool connected, int attention)
 {
     m_state = stateFor(configured, connected, attention);
@@ -87,7 +114,12 @@ void FleetTray::setStatus(bool configured, bool connected, int attention)
     m_tray.setIcon(iconFor(m_state, mono));
     m_tray.setToolTip(tooltipFor(m_state, attention));
     m_attention->setText(attention > 0 ? tr("%n machine(s) need attention", nullptr, attention) : tr("Nothing needs attention"));
-    m_attention->setEnabled(attention > 0);
+    m_attention->setEnabled(m_state == State::Attention);
+    m_attention->setVisible(connected);
+    m_status->setText(tooltipFor(m_state, attention));
+    m_signIn->setVisible(!configured);
+    m_send->setEnabled(connected);
+    m_refresh->setEnabled(configured);
 }
 
 } // namespace updraft::fleet_ui

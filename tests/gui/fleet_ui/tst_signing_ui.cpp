@@ -159,7 +159,7 @@ struct Bench {
         panel().grant(r, d);
         UPDRAFT_TRY(panel().services()->rowCount() == 1, 10000);
     }
-    const TrustFile &known() { return *w->trustPanel()->trust().file(); }
+    const TrustFile &known() { return *w->core()->fleetTrust()->trust().file(); }
     publish::PolicyFile policy() const { return publish::PolicyFile::read(updates + "/channels.json", nullptr).value_or(publish::PolicyFile{}); }
 };
 } // namespace

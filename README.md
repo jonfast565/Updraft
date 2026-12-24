@@ -11,12 +11,13 @@ is the control plane for pushing, staging and recalling versions.
 | `updraftd` / `updraft` | the update agent (daemon) and its tray / menu-bar app |
 | `updraft-fleet` | the fleet console: machines, telemetry, compliance, and signed software pushes ([docs/fleet-console.md](docs/fleet-console.md)) |
 | `updraft-packager` | makes packages and signed releases out of any file: installer, `.dmg`, app, archive, script or folder ([docs/packager.md](docs/packager.md)); also a page of the fleet console |
+| `updraft-ide` | writes installer scripts and designs their pages, with a preview and a build ([docs/ide.md](docs/ide.md)); also a window of the fleet console |
 | `updraft-fleet-server` | collects agent reports, relays commands that people sign (it cannot forge one) and, with an account of its own, signs versions and rollouts for signed-in admins |
 | `updraftctl` | the publisher's CLI: build packages, sign and edit policy, `fleet machines|compliance|push` |
 
 ## Build and test
 
-Qt 6.5+ and CMake with Ninja; presets live in `CMakePresets.json` (`mac-debug` expects Qt under `~/Qt/6.11.0/macos`).
+Qt 6.8+ and CMake with Ninja; presets live in `CMakePresets.json` (`mac-debug` expects Qt under `~/Qt/6.11.0/macos`).
 
 ```
 cmake --preset mac-debug
@@ -63,7 +64,7 @@ still untested (see "Not verified" below).
 | `libs/setup` / `libs/setup_ui` | install/uninstall session (Core only) / QWizard front-end (Widgets) |
 | `libs/ipc` | the JSON-lines RPC protocol (1 MiB line cap), the server the agent runs on `io::Reactor` (broadcast events, peer credentials) the blocking client `updraftctl agent` uses and `AsyncClient`, the non-blocking client the agent window uses (std C++) |
 | `libs/agent` | agent engine (policy poll → resolve → download → install → health check), `AgentService` (engine + IPC), config, service-unit generators, schedule/proxy parsing |
-| `libs/client` / `libs/ui` | the reconnecting agent client and the tray's texts (std C++, on `io::Reactor`) / Widgets main window, tray controller and `QtAgentClient`, the client's signals and QJson for them |
+| `libs/client` / `libs/ui` | the reconnecting agent client and the tray's texts (std C++, on `io::Reactor`) / the Qt Quick window (QML module `Updraft.Agent`, on the controls of `libs/quick_style`), tray controller and `QtAgentClient`, the client's signals and QJson for them |
 | `libs/ui_style` | shared GUI look: QPainter-drawn line icons and brand mark (no Qt Svg), wizard artwork, palette-aware style sheet, status-badge delegate |
 | `libs/httpserver` | small HTTP/1.1 server in std C++ on Boost.Asio and Beast: requests (size limits, stricter rules on top of Beast's parser, constant-time bearer check), event streams and WebSockets on one port. One thread serves the connections, another runs the handlers; shared by the activation and fleet servers; `libs/httpserver_qt` adapts Qt's `QTcpServer`/`QSslServer` as an alternative transport |
 | `libs/gopher_server` | hands out files over gopher for computers too old for HTTPS, on Boost.Asio; `updraft-fleet-server` serves the update folder with it |
@@ -77,6 +78,8 @@ still untested (see "Not verified" below).
 | `libs/publish` | manifest builder, policy editor (promote / rollout / recall / pin), GitHub write client |
 | `libs/packager` | what a file of any kind is, and the package made of it (std C++): recogniser, recipe, `.upkg` / `.dmg` / signed release |
 | `libs/packager_ui`, `apps/updraft-packager` | the packager's screen (one widget, also a page of the fleet console) and the app around it |
+| `libs/ide_ui`, `apps/updraft-ide` | the script IDE (one window, also opened by the fleet console) and the app around it |
+| `libs/code_edit` | the text editor for scripts: highlighting, completion, problems, find and replace; the script editor, the rules and the IDE share it |
 | `libs/mac_apps` | Mac applications, disk images and code signatures, through the system's own tools (std C++; agent and packager share it) |
 | `apps/updraftctl` | CLI: `compile`, `lint`, `package`, `inspect`, `run`, `uninstall`, `sfx`, `cert …`, `release create`, `policy …`, `verify`, `agent …` |
 | `apps/updraftd` | the daemon, on `io::EventLoop` and libcurl (links no Qt); `install-service` / `uninstall-service` write a launchd plist or systemd unit, or on Windows register the `UpdraftAgent` service (and the tray app, when it sits beside the agent) |
@@ -84,7 +87,7 @@ still untested (see "Not verified" below).
 | `apps/updraft` | tray / menu-bar app + main window |
 | `libs/fleet` (rules) | compliance rules as JSON or as the typed [rule language](docs/rule-language.md): schema, strict parser, completion |
 | `libs/notify` | desktop notifications decided in one place (`notify::Gate`, standard C++): categories, mute, de-duplication, a rate cap, grouping; the Qt `Notifier` (in `ui_style`) wraps it; delivered by `ui_style::TraySink` (system tray: native on macOS and Windows, D-Bus on Linux) |
-| `libs/lite`, `apps/updraft9x`, `apps/updraft-macos9`, `apps/updraft-macosx` | small clients for [old systems](docs/old-systems.md): Windows 95 to 7, Mac OS 9, Mac OS X on PowerPC and Intel. They read a signed update folder (also over HTTP and gopher) and run installers and scripts, on Macs also install applications from `.sit` and `.dmg`, each with a window of its system's own controls; no Qt |
+| `libs/lite`, `apps/updraft9x`, `apps/updraft-macos9`, `apps/updraft-macosx` | small clients for [old systems](docs/old-systems.md): Windows 3.1 to Me, NT 3.1 to 8.1, System 6 to Mac OS 9 (68K and PowerPC), Mac OS X on PowerPC and Intel. They read a signed update folder (also over HTTPS, HTTP and gopher), install Updraft packages and run installers and scripts, on Macs also install applications from `.sit` and `.dmg`, each with a window of its system's own controls; no Qt |
 | `apps/updraft-icongen` | build-time helper: renders the brand mark into `Updraft.icns` (macOS bundle icon); `--preview <png>` draws every glyph |
 | `apps/updraft-setup` | installer runtime (wizard or `/S` silent), also the SFX stub and the uninstaller |
 | `apps/updraft-activation-server` | license activation server for installers that use `Activation` (signed answers, seats, expiry, revocation; admin and fault-injection API for tests; links no Qt) |
@@ -120,7 +123,7 @@ core ← model, state, github, transfer, package, uds_lang
 uds_lang ← uds_runtime          (runtime never links state)
 uds_runtime + state ← uds_persist
 setup ← runtime/lang/package/core;  setup_ui ← setup + Widgets;  ipc ← Network
-agent ← github, transfer, model, state, setup, uds_persist, ipc;  client ← ipc;  ui ← client + Widgets
+agent ← github, transfer, model, state, setup, uds_persist, ipc;  client ← ipc;  ui ← client + quick_style (Qt Quick) + Widgets (the tray)
 publish ← model, package, github
 ```
 
@@ -135,7 +138,7 @@ publish ← model, package, github
 | DRY | one run skeleton for install/uninstall, shared record types (`uds/InstallLog.h`, `uds/Journal.h`), shared test helpers (`tests/support/TestUtil.h`) |
 
 ## Build (macOS, local)
-Requires Qt 6.5+ for the desktop apps (preset expects `~/Qt/6.11.0/macos`), CMake ≥ 3.21, Ninja, and `brew install libsodium zstd openssl@3 pugixml utf8proc pcre2 libidn2 boost doctest libvterm` (libvterm only for the fleet console; `libvterm-dev` on Debian) (libcurl comes with the macOS SDK).
+Requires Qt 6.8+ (with Qt Quick) for the desktop apps (preset expects `~/Qt/6.11.0/macos`), CMake ≥ 3.21, Ninja, and `brew install libsodium zstd openssl@3 pugixml utf8proc pcre2 libidn2 boost doctest libvterm` (libvterm only for the fleet console; `libvterm-dev` on Debian) (libcurl comes with the macOS SDK).
 ```bash
 cmake --preset mac-debug && cmake --build --preset mac-debug && ctest --preset mac-debug
 ```
@@ -247,8 +250,8 @@ expensive (cellular, a phone's hotspot) or constrained (Low Data Mode); on Windo
 from the Network List Manager; on Linux (untested) NetworkManager's Metered property, read over D-Bus when the build
 found libsystemd. When the system cannot tell, the connection counts as not metered.
 
-**Proxy.** `proxy` (`http://[user:password@]host:port` or `socks5://…`) sends every request through that proxy. Without
-it the agent follows the operating system, asking for each request (`io::SystemProxy`): on macOS the network
+**Proxy.** `proxy` (`http://[user:password@]host:port` or `socks5://…`) sends every request through that proxy, and
+`none` sends them straight there. Without it the agent follows the operating system, asking for each request (`io::SystemProxy`): on macOS the network
 preferences (the exceptions list and "Exclude simple hostnames", a PAC script if one is set, else the HTTP / HTTPS /
 SOCKS proxies); on Windows (untested) the user's Internet settings, or for a service the machine's WinHTTP default, with
 WPAD and PAC; on Linux the `http_proxy`, `https_proxy`, `all_proxy` and `no_proxy` variables. localhost and loopback
@@ -685,7 +688,8 @@ it uses the median of the product's last five successful jobs, and it drops that
   - a progress bar in the product's row;
   - an **Activity** tab listing every install, update and rollback with its start time, result, duration and how far it
     got.
-- **Tray:** the icon becomes a progress ring while a job runs. The tooltip and menu show the percentage and time left.
+- **Colors:** *View ▸ Colors…* sets the main color and the gray, for light and for dark mode; the agent and the fleet console share them. One that would be hard to read is made darker or lighter.
+- **Tray:** any click opens the menu, for the agent and the fleet console alike; on Wayland a left click opens the window (`ui_style::TrayMenu`). The icon becomes a progress ring while a job runs. The tooltip and menu show the percentage and time left.
 - **Command line:**
   - `updraft-setup /S`, `updraftctl run` and `updraftctl uninstall` draw a bar on stderr when it is a terminal.
   - `updraftctl agent install|rollback … --wait` follows the agent's job with a bar, prints how long it took, and exits 1
@@ -841,7 +845,7 @@ Two flags, both off by default:
 - Built and tested on macOS only, but only against sandboxes/fakes where they touch the OS: agent self-update (restart + rollback), custom wizard pages, locked-file / delete-on-reboot, firewall / scheduled-task ops, delta updates, `LangString` and wizard translations, `--sign-cmd`. The real `netsh`/`schtasks`/`ufw`/`launchctl` calls, `MoveFileEx`, and Authenticode/`codesign`/notarization with real certificates have never run. The PE-signed trailer lookup was tested with synthetic PE headers, not a real signed `.exe`.
 - The `de/fr/es` translations were machine-written and need a native-speaker review.
 - **macOS single-file installers cannot be signed or notarized as they are.** Checked here with an ad-hoc signature: `codesign` refuses a Mach-O with a package appended ("main executable failed strict validation"), and `updraftctl sfx --sign-cmd` correctly reports the failure instead of shipping the file. For macOS, ship a `.pkg`/`.dmg` or an app bundle that carries the package in `Resources`. The PE (Windows) path is the one `--sign-cmd` is designed for, and it has only been tested with synthetic PE headers.
-- Packages built with `LangString`, custom pages or wizard branding (`WizardIcon`/`WizardImage`/`WizardColor`) keep script format 1, so an older setup shows them without those parts. Scripts with `Requires` or `Activation` are format 2 and an older setup refuses them (tested by reading a format-3 program). This includes `Activation` packages built before the gate existed: a setup from before it refuses new activation packages. Agent configs and manifests have no version number: an older agent ignores `install_mode`, `source` and `report`.
+- Packages built with `LangString`, custom pages or wizard branding (`WizardIcon`/`WizardImage`/`WizardColor`) keep script format 1, so an older setup shows them without those parts. Scripts with `Requires` or `Activation` are format 2 (`Requires memory` 4) and an older setup refuses them (tested by reading a format-3 program). This includes `Activation` packages built before the gate existed: a setup from before it refuses new activation packages. Agent configs and manifests have no version number: an older agent ignores `install_mode`, `source` and `report`.
 - **Prerequisites** are tested against the sandbox's `prereqs.json`. The real detectors (registry for `vcredist-*`,
   `dotnet --list-runtimes`, free disk space through `QStorageInfo`, `/detect` commands) ran only on this Mac where they
   apply (disk space, commands); the Windows registry path and a real bundled runtime installer have never run.

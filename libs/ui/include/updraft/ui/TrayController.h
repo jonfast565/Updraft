@@ -24,28 +24,35 @@ public:
     explicit TrayController(QtAgentClient *agent, QSettings *settings = nullptr, QObject *parent = nullptr);
     static QList<notify::NotificationCategory> notificationCategories();
     notify::Notifier *notifier() { return &m_notifier; }
-    void showNotificationSettings();
     static bool trayAvailable() { return QSystemTrayIcon::isSystemTrayAvailable(); }
     void show() { m_tray.show(); }
     // Shows the tray icon now, or once the desktop's tray appears: an app started at logon can run before the taskbar
     // (Windows first-logon commands, the Run key). true when it is shown now; the caller then needs no window fallback.
     bool showWhenAvailable();
+    bool reachable() const { return m_tray.isVisible() || m_trayWait.isActive(); }   // the icon is there, or may still appear
+    void insertUnderStatus(QAction *a);
+    QAction *checkAction() const { return m_check; }
+    QAction *pauseAction() const { return m_pause; }
     QSystemTrayIcon &tray() { return m_tray; }
     QMenu &menu() { return m_menu; }
+    const QList<QAction *> &readyActions() const { return m_ready; }
     QAction *statusAction() const { return m_status; }
     QAction *timeAction() const { return m_time; }
     QMenu *maintenanceMenu() const { return m_maintain; }   // Change… and Repair, for each installed product
-    void setSetupProgram(const QString &path) { m_setup = path; updateMaintenance(); }   // instead of the one beside this app
 
 signals:
     void openWindowRequested();
+    void productRequested(const QString &product);
+    void historyRequested();
+    void computerRequested();
+    void notificationSettingsRequested();
     void quitRequested();
 
 private:
     void update();
     void updateMaintenance();
-    void change(const QString &setup, const QString &dir, const QString &product);
-    static QString setupProgram();   // "" when it is not installed
+    void updateReady();
+    void change(const QString &dir, const QString &product);
     void connectNotifications();
     void announce(const QString &category, const QString &key, const QString &title, const QString &body, notify::Severity sev);
 
@@ -55,9 +62,11 @@ private:
     ui_style::TraySink m_sink;
     notify::Notifier m_notifier;
     QMenu m_menu;
-    QAction *m_status, *m_time, *m_pause;
+    QAction *m_status, *m_time, *m_pause, *m_check;
     QMenu *m_maintain;
-    QString m_setup;
+    QAction *m_readyEnd;       // those above it are one for each update that is ready
+    QList<QAction *> m_ready;
+    static constexpr int kReady = 5;
     int m_wasConnected = -1;   // -1 not yet known; connection events only on a change after the first answer
     QTimer m_tick;   // elapsed time / time left keep moving between progress events
     QTimer m_trayWait;

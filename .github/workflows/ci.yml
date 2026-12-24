@@ -20,7 +20,7 @@ jobs:
         uses: jurplel/install-qt-action@v4
         with:
           version: '6.8.*'
-          modules: 'qthttpserver qtwebsockets'
+          modules: 'qthttpserver qtwebsockets'   # Qt Quick is part of the base install
           cache: true
 
       - name: Set up MSVC

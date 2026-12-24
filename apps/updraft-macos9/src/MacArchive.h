@@ -18,6 +18,7 @@ struct MacFolder {
     OSErr item(const std::string &name, FSSpec *out) const;           // fnfErr when there is none of that name
     bool enter(const std::string &name, MacFolder *out) const;        // false when it is not a folder in this one
     bool at(short index, FSSpec *out, CInfoPBRec *about) const;       // the index-th thing in it, from 1
+    std::string path() const;                                         // "Macintosh HD:Folder"; "" when it is gone
     bool empty() const;                                               // deletes all that is in it
     static bool isFolder(const CInfoPBRec &about) { return about.hFileInfo.ioFlAttrib & 0x10; }
 };
@@ -30,7 +31,7 @@ public:
 
 private:
     static constexpr OSType kApplication = 'APPL';
-    static std::string unpack(lite::Host &host, const std::string &file, const MacFolder &to, const std::function<void()> &tick);
+    static std::string unpack(lite::Host &host, const lite::RunRequest &request, const MacFolder &to, const std::function<void()> &tick);
     static std::string applications(const std::string &wanted, const MacFolder &area, MacFolder *out);
     static std::vector<lite::Payload::Item> list(const MacFolder &folder);
     static std::string place(const std::string &name, const MacFolder &from, const MacFolder &to);

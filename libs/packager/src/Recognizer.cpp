@@ -127,7 +127,7 @@ std::optional<Finding> Recognizer::file(const std::string &path, int depth, std:
     if (ending == ".sit") {
         Finding f = named(Kind::OldArchive, "StuffIt archive", path);
         f.type = Type::Custom;
-        f.platforms = {"macos9-ppc", "macosx-ppc", "macosx-x86"};
+        f.platforms = {"macos9-ppc", "macos9-m68k", "macosx-ppc", "macosx-x86"};
         return f;
     }
     if (auto f = byEnding(path, ending)) return f;
@@ -145,7 +145,7 @@ std::optional<Finding> Recognizer::byEnding(const std::string &path, const std::
     static const std::map<std::string, Known> table = {
         {".sh", {Kind::Script, "Shell script", {"macos", "linux"}, {"macosx-x86", "macosx-ppc"}}},
         {".command", {Kind::Script, "Shell script", {"macos"}, {}}},
-        {".applescript", {Kind::Script, "AppleScript", {"macos"}, {"macosx-x86", "macosx-ppc", "macos9-ppc"}}},
+        {".applescript", {Kind::Script, "AppleScript", {"macos"}, {"macosx-x86", "macosx-ppc", "macos9-ppc", "macos9-m68k"}}},
         {".bat", {Kind::Script, "Batch file", {"windows"}, {"windows9x-x86"}}},
         {".cmd", {Kind::Script, "Batch file", {"windows"}, {}}},
         {".ps1", {Kind::Script, "PowerShell script", {"windows"}, {}}},

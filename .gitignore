@@ -10,6 +10,8 @@ compile_commands.json
 *.icns
 *.iconset/
 *.ico
+!apps/updraft9x/window/updraft.ico
+!apps/updraft-macosx/window/Updraft.icns
 
 # Editors and tools
 .cache/

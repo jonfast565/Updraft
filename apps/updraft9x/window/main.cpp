@@ -1,4 +1,10 @@
-// Updraft.exe: the window for Windows 95 to 7. updraft9x.exe beside it does the work.
+// Updraft.exe: the window. updraft9x.exe or updraftnt.exe beside it does the work. "Updraft.exe /tray", as from the StartUp folder,
+// shows only the icon beside the clock.
 #include "MainWindow.h"
 
-int WINAPI WinMain(HINSTANCE program, HINSTANCE, LPSTR, int show) { return updraft::win9x::MainWindow::run(program, show); }
+#include <string_view>
+
+int WINAPI WinMain(HINSTANCE program, HINSTANCE, LPSTR line, int show)
+{
+    return updraft::win9x::MainWindow::run(program, show, std::string_view(line).find("/tray") != std::string_view::npos);
+}

@@ -9,8 +9,8 @@
 	<key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
 	<key>CFBundleName</key><string>Updraft</string>
 	<key>CFBundlePackageType</key><string>APPL</string>
-	<key>CFBundleShortVersionString</key><string>@PROJECT_VERSION@</string>
-	<key>CFBundleVersion</key><string>@PROJECT_VERSION@</string>
+	<key>CFBundleShortVersionString</key><string>@UPDRAFT_CLIENT_VERSION@</string>
+	<key>CFBundleVersion</key><string>@UPDRAFT_CLIENT_VERSION@</string>
 	<key>LSMinimumSystemVersion</key><string>10.4</string>
 	<key>NSHighResolutionCapable</key><true/>
 	<key>NSPrincipalClass</key><string>NSApplication</string>

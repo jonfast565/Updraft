@@ -10,8 +10,8 @@
 
 namespace updraft::lite {
 
-// What the small clients' windows show, worded like the Qt agent's (libs/ui/MainWindow): a status, and the tabs Software,
-// History and Agent. Made here once; Contents says what goes where.
+// What the small clients' windows show, worded like the Qt agent's (libs/ui): a status, and the tabs Updates,
+// History and This computer. Made here once; Contents says what goes where.
 struct UPDRAFT_LITE_EXPORT View {
     enum class Tone { Neutral, Accent, Success, Warning, Danger };   // as ui_style::Theme's
     struct Badge { Tone tone = Tone::Neutral; std::string text; };
@@ -20,16 +20,19 @@ struct UPDRAFT_LITE_EXPORT View {
         Badge state;
         std::string title, text, notes;   // about it, when it is selected
         bool canInstall = false;
+        bool canLater = false, canWindow = false, canReinstall = false, skipped = false;
+        std::string previous;     // to roll back to; "" = nothing
     };
     struct Event { std::string when, product, version; Badge result; std::string note; };
 
     std::string subtitle;     // "macos9-ppc, last checked 20:45"
     Badge status;             // all products in a few words
     std::string error;        // why nothing could be checked; "" = all is well
+    bool paused = false;      // nothing installs by itself
     bool canUpdate = false;   // "Update now" has something to do
     std::vector<Software> software;
     std::vector<Event> history;                               // newest first
-    std::vector<std::pair<std::string, std::string>> facts;   // the Agent tab
+    std::vector<std::pair<std::string, std::string>> facts;   // the tab This computer
 
     // `engine` is null when the settings or the records could not be read.
     static View of(const Engine *engine, const std::string &error, const std::string &checked, Charset::Name charset);

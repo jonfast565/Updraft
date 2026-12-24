@@ -14,9 +14,10 @@ namespace updraft::uds {
 
 struct UPDRAFT_UDS_LANG_EXPORT Target {
     std::string os;    // windows | macos | linux
-    std::string arch;  // x64 | arm64 | x86
+    std::string arch;  // x64 | arm64 | x86 | ppc
+    std::string system = {};   // an old one: windows9x | windowsnt | macosx | macos9; "" = os itself
     static std::optional<Target> parse(std::string_view platformId); // "macos-arm64"
-    std::string id() const { return os + '-' + arch; }
+    std::string id() const { return (system.empty() ? os : system) + '-' + arch; }
 };
 
 struct UPDRAFT_UDS_LANG_EXPORT CompileOptions {

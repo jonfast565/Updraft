@@ -147,6 +147,39 @@ public:
 #endif
     }
 
+    // What the clients for old systems read. Its own checksum finds a changed byte, and an end that is missing is missed.
+    void gzipIsReadToo()
+    {
+        const std::string src = dir("gz-src"), out = dir("gz.upkg");
+        writeFile(src + "/a.txt", std::string(50000, 'a') + "end");
+        writeFile(src + "/b/c.bin", "small");
+        BuildOptions o;
+        o.compression = BuildOptions::Compression::Gzip;
+        const auto b = Package::build(out, {1, "acme", "1.2.3", "windows9x-x86"}, "INSTALL-IR", {}, src, o);
+        REQUIRE_MESSAGE(b.ok(), (b.ok() ? "" : b.error().message));
+        const std::string good = readAll(out);
+        REQUIRE(good.starts_with("\x1f\x8b"));
+        const auto r = Package::extract(out, dir("gz-out"));
+        REQUIRE_MESSAGE(r.ok(), (r.ok() ? "" : r.error().message));
+        UPDRAFT_COMPARE(readAll(r->payloadDir + "/a.txt"), std::string(50000, 'a') + "end");
+        UPDRAFT_COMPARE(readAll(r->payloadDir + "/b/c.bin"), std::string("small"));
+
+        const auto refused = [&](const std::string &name, const std::string &bytes) {
+            writeFile(dir(name + ".upkg"), bytes);
+            const bool no = !Package::extract(dir(name + ".upkg"), dir(name + "-out")).ok();
+            return no && !::updraft::test::FileInfo::exists(dir(name + "-out"));
+        };
+        for (std::size_t cut : {std::size_t(1), std::size_t(2), std::size_t(12), good.size() / 2, good.size() - 9, good.size() - 1})
+            REQUIRE_MESSAGE(refused("gz-cut" + std::to_string(cut), good.substr(0, cut)), cut);
+        for (std::size_t at : {std::size_t(20), good.size() / 2, good.size() - 6, good.size() - 2}) {
+            std::string bad = good;
+            bad[at] = char(bad[at] ^ 0x5a);
+            REQUIRE_MESSAGE(refused("gz-flip" + std::to_string(at), bad), at);
+        }
+        REQUIRE(refused("gz-two", good + good));
+        REQUIRE(refused("gz-more", good + "junk"));
+    }
+
     void buildIsDeterministic()
     {
         const std::string src = dir("det");
@@ -486,3 +519,4 @@ UPDRAFT_CASE(TstPackage, inspectDoesNotWrite)
 UPDRAFT_CASE(TstPackage, deltaRebuildsTheTargetExactlyAndIsSmall)
 UPDRAFT_CASE(TstPackage, deltaRefusesTheWrongBaseAndCorruption)
 UPDRAFT_CASE(TstPackage, pathValidatorTable)
+UPDRAFT_CASE(TstPackage, gzipIsReadToo)

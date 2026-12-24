@@ -1,6 +1,6 @@
 #include "updraft/ui/RestartController.h"
 
-#include "updraft/ui/MainWindow.h"
+#include "updraft/ui/Moments.h"
 #include "updraft/ui_style/Icons.h"
 
 namespace updraft::ui {
@@ -36,7 +36,7 @@ void RestartController::onPlan(client::RestartClient *from, const std::optional<
     const bool moved = !m_plan || m_plan->at != plan->at;
     m_from = from;
     m_plan = plan;
-    const QString when = MainWindow::friendlyAt(at(*plan));
+    const QString when = Moments::ahead(at(*plan));
     m_action.setText(tr("Restarts %1…").arg(when));
     m_action.setVisible(true);
     if (m_notice) m_notice->setPlan(*plan);
@@ -54,7 +54,7 @@ void RestartController::forget()
     m_plan.reset();
     m_from = nullptr;
     m_action.setVisible(false);
-    delete m_notice;
+    drop();
 }
 
 void RestartController::open()
@@ -62,11 +62,19 @@ void RestartController::open()
     if (!m_plan) return;
     if (!m_notice) {
         m_notice = new RestartNotice(*m_plan);
-        m_notice->setAttribute(Qt::WA_DeleteOnClose);
+        connect(m_notice, &RestartNotice::closed, this, &RestartController::drop);
         connect(m_notice, &RestartNotice::postponeRequested, this, &RestartController::postpone);
     }
     m_notice->show();
-    m_notice->raise();
+}
+
+// Not at once: it may be its own button that closes it.
+void RestartController::drop()
+{
+    if (!m_notice) return;
+    m_notice->window()->hide();
+    m_notice->deleteLater();
+    m_notice = nullptr;
 }
 
 void RestartController::postpone(int minutes)
@@ -74,7 +82,7 @@ void RestartController::postpone(int minutes)
     if (!m_from) return;
     m_from->postpone(minutes, [this](const std::string &error) {
         if (!m_notice) return;
-        if (error.empty()) return m_notice->accept();
+        if (error.empty()) return drop();
         m_notice->setProblem(error == "limit" ? tr("It can't be put off any longer. Save your work.") : tr("It could not be put off (%1). Save your work.").arg(QString::fromStdString(error)));
     });
 }

@@ -4,7 +4,7 @@
 #include "updraft/base/Text.h"
 #include "updraft/fleet/ScriptLanguages.h"
 #include "updraft/fleet_ui/MachinesModel.h"
-#include "updraft/fleet_ui/ScriptText.h"
+#include "updraft/code_edit/ScriptText.h"
 #include "updraft/ui_style/InfoBubble.h"
 #include "updraft/ui_style/Theme.h"
 
@@ -20,6 +20,7 @@
 
 namespace updraft::fleet_ui {
 
+using code_edit::ScriptText;
 using fleet::ScriptLanguages;
 
 namespace {

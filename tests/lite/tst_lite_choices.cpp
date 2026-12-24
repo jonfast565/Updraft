@@ -1,0 +1,379 @@
+// What a person or the settings decide on an old computer, as on a new one: pausing, skipping, installing later, channels, going
+// back, installing again, schedules and health checks.
+#include "updraft/base/LocalTime.h"
+#include "updraft/lite/Cli.h"
+#include "updraft/lite/Contents.h"
+
+#include "LiteFixture.h"
+
+using namespace updraft;
+using base::Json;
+using lite::Contents;
+using lite::Engine;
+using test::FakeMachine;
+using test::UpdateFolder;
+using Action = Contents::Action;
+using End = lite::RunResult::End;
+using std::chrono::hours;
+
+class TstLiteChoices {
+    // One old computer. Every verb is a new start of the program, as in real life.
+    struct Computer {
+        Computer() { u.policy(1); u.release("1.0.0"); settings = u.settings(); }
+        bool run(const std::vector<std::string> &args)
+        {
+            u.put(u.state() + "/config.jsn", settings.dump());
+            lite::Cli c(m, u.state());
+            const int code = c.run(args);
+            REQUIRE(code != lite::Cli::Usage);
+            view = lite::View::fromIni(c.view().ini());
+            why = c.error();
+            return code == lite::Cli::Ok;
+        }
+        void offer(const std::string &version, const std::function<void(Json &, Json &)> &change = {})
+        {
+            u.release(version, "FIX.BAT", change);
+            u.policy(++serial, UpdateFolder::channel(version));
+        }
+        void automatic() { settings.set("install_mode", "auto"); }
+        const lite::View::Software &fix() const { return view.software.at(0); }
+        std::size_t runs() const { return m.runs.size(); }
+        std::string local(base::TimePoint t) const { return Engine::when(t); }
+
+        UpdateFolder u;
+        FakeMachine m;
+        Json settings;
+        lite::View view;
+        std::string why;
+        int serial = 1;
+    };
+    static bool contains(const std::string &s, std::string_view part) { return s.find(part) != std::string::npos; }
+    static void removable(Json &a, Json &)
+    {
+        a.set("installer", Json().set("type", "custom").set("root", "C:\\ACME").set("uninstall", Json().set("program", "/opt/acme/remove").set("args", Json(Json::Array{"/dir={root}"}))));
+    }
+
+public:
+    void pausedInstallsNothingByItself()
+    {
+        Computer c;
+        c.automatic();
+        REQUIRE(c.run({"pause"}));
+        REQUIRE((c.view.paused && contains(c.view.status.text, "Paused")));
+        REQUIRE(c.run({"check"}));
+        UPDRAFT_COMPARE(c.runs(), std::size_t(0));
+        REQUIRE(c.run({"install", "fix"}));   // a person still may
+        c.offer("1.1.0");
+        REQUIRE(c.run({"check"}));
+        UPDRAFT_COMPARE(c.runs(), std::size_t(1));
+        REQUIRE(c.run({"resume"}));
+        REQUIRE(!c.view.paused);
+        UPDRAFT_COMPARE(c.runs(), std::size_t(2));
+    }
+
+    void aSkippedVersionIsNotOffered()
+    {
+        Computer c;
+        c.automatic();
+        c.settings.set("maintenance_window", Json().set("start", "00:00").set("end", "00:00"));
+        REQUIRE(c.run({"pause"}));
+        REQUIRE(c.run({"skip", "fix"}));
+        REQUIRE(c.run({"resume"}));
+        REQUIRE((c.fix().skipped && !c.view.canUpdate));
+        UPDRAFT_COMPARE(c.fix().state.text, std::string("Skipped"));
+        REQUIRE(c.run({"install-all"}));
+        UPDRAFT_COMPARE(c.runs(), std::size_t(0));
+        c.offer("1.1.0");   // a newer one is offered again
+        REQUIRE(c.run({"check"}));
+        UPDRAFT_COMPARE(c.fix().installed, std::string("1.1.0"));
+        REQUIRE(!c.run({"skip", "fix"}));
+        REQUIRE(contains(c.why, "nothing to skip"));
+
+        Computer d;
+        REQUIRE(d.run({"skip", "fix"}));
+        REQUIRE(d.run({"unskip", "fix"}));
+        UPDRAFT_COMPARE(d.fix().state.text, std::string("Ready"));
+    }
+
+    void installsAtTheChosenTime()
+    {
+        Computer c;   // "ask": choosing a time is the yes
+        const std::string at = c.local(c.m.time + hours(5));
+        REQUIRE(!c.run({"later", "fix", "window"}));
+        REQUIRE(contains(c.why, "maintenance_window"));
+        REQUIRE(c.run({"later", "fix", at}));
+        UPDRAFT_COMPARE(c.fix().state.text, std::string("Scheduled"));
+        REQUIRE(contains(c.fix().text, at));
+        c.m.time += hours(4);
+        REQUIRE(c.run({"check"}));
+        UPDRAFT_COMPARE(c.runs(), std::size_t(0));
+        c.m.time += hours(2);
+        REQUIRE(c.run({"check"}));
+        UPDRAFT_COMPARE(c.runs(), std::size_t(1));
+        UPDRAFT_COMPARE(c.fix().installed, std::string("1.0.0"));
+
+        std::string why;
+        for (const char *bad : {"", "tomorrow", "2026-13-01 02:00", "2026-12-20 02:00", "2036-12-20 02:00", "2026-12-23"}) REQUIRE_MESSAGE(!Engine::laterTime(bad, c.m.time, &why), bad);
+        c.offer("1.1.0", [](Json &a, Json &) { a.set("installer", Json().set("type", "custom").set("attended", true)); });
+        REQUIRE(!c.run({"later", "fix", c.local(c.m.time + hours(5))}));
+        REQUIRE(contains(c.why, "asks questions"));
+    }
+
+    // The settings' window holds back what installs by itself, never what a person starts.
+    void waitsForTheWindow()
+    {
+        Computer c;
+        c.automatic();
+        const auto now = base::LocalTime::fromUtc(c.m.time);
+        const auto clock = [&](int plus) { char t[8]; std::snprintf(t, sizeof t, "%02d:00", (now.hour + plus) % 24); return std::string(t); };
+        c.settings.set("maintenance_window", Json().set("start", clock(3)).set("end", clock(5)));
+        REQUIRE(c.run({"check"}));
+        UPDRAFT_COMPARE(c.runs(), std::size_t(0));
+        UPDRAFT_COMPARE(c.fix().state.text, std::string("Scheduled"));
+        REQUIRE((c.fix().canInstall && c.fix().canWindow));
+        c.m.time += hours(4);
+        REQUIRE(c.run({"check"}));
+        UPDRAFT_COMPARE(c.runs(), std::size_t(1));
+
+        Computer d;   // a product's own schedule instead; "later … window" means the next time it allows
+        d.settings.set("products", Json(Json::Array{Json().set("name", "fix").set("install_schedule", Json().set("at", clock(3)).set("duration_minutes", 60))}));
+        REQUIRE(d.run({"later", "fix", "window"}));
+        d.m.time += hours(1);
+        REQUIRE(d.run({"check"}));
+        UPDRAFT_COMPARE(d.runs(), std::size_t(0));
+        d.m.time += hours(2);
+        REQUIRE(d.run({"check"}));
+        UPDRAFT_COMPARE(d.runs(), std::size_t(1));
+    }
+
+    void thePublisherForcesAfterAWhile()
+    {
+        Computer c;
+        const Json stable = Json().set("version", "1.0.0").set("force_after_hours", 24);
+        c.u.policy(++c.serial, Json().set("channels", Json().set("stable", stable)));
+        REQUIRE(c.run({"check"}));
+        c.m.time += hours(23);
+        REQUIRE(c.run({"check"}));
+        UPDRAFT_COMPARE(c.runs(), std::size_t(0));
+        c.m.time += hours(2);
+        REQUIRE(c.run({"check"}));
+        UPDRAFT_COMPARE(c.runs(), std::size_t(1));
+    }
+
+    void changesTheChannel()
+    {
+        Computer c;
+        c.u.release("2.0.0");
+        c.u.policy(++c.serial, Json().set("channels", Json().set("stable", Json().set("version", "1.0.0")).set("beta", Json().set("version", "2.0.0"))));
+        REQUIRE(!c.run({"channel", "fix", "nightly"}));
+        REQUIRE(contains(c.why, "no channel \"nightly\""));
+        REQUIRE(c.run({"channel", "fix", "beta"}));
+        UPDRAFT_COMPARE(c.fix().target, std::string("2.0.0"));
+        REQUIRE(c.run({"check"}));   // it is remembered
+        UPDRAFT_COMPARE(c.fix().channel, std::string("beta"));
+    }
+
+    void goesBackToTheVersionBefore()
+    {
+        Computer c;
+        REQUIRE(c.run({"install", "fix"}));
+        REQUIRE(c.fix().previous.empty());
+        c.offer("2.0.0", &TstLiteChoices::removable);
+        REQUIRE(c.run({"install", "fix"}));
+        UPDRAFT_COMPARE(c.fix().previous, std::string("1.0.0"));
+        c.m.installedResult = {End::Exited, 7, {}};
+        REQUIRE(!c.run({"rollback", "fix"}));   // its uninstaller failed: 2.0.0 is still there
+        REQUIRE(contains(c.why, "ended with code 7"));
+        UPDRAFT_COMPARE(c.fix().installed, std::string("2.0.0"));
+        c.m.installedResult = {End::Exited, 0, {}};
+        REQUIRE_MESSAGE(c.run({"rollback", "fix"}), c.why);
+        UPDRAFT_COMPARE(c.m.installedRuns.back().file, std::string("/opt/acme/remove"));
+        REQUIRE((c.m.installedRuns.back().args == std::vector<std::string>{"/dir=C:\\ACME"}));
+        UPDRAFT_COMPARE(c.fix().installed, std::string("1.0.0"));
+        REQUIRE((c.fix().skipped && c.fix().previous.empty()));
+        c.automatic();
+        const std::size_t before = c.runs();
+        REQUIRE(c.run({"check"}));   // and does not come back by itself
+        UPDRAFT_COMPARE(c.runs(), before);
+    }
+
+    // Nobody has to do anything by hand when the publisher takes a version back, even a recalled one.
+    void thePublisherTakesAVersionBack()
+    {
+        Computer c;
+        REQUIRE(c.run({"install", "fix"}));
+        c.offer("2.0.0", &TstLiteChoices::removable);
+        REQUIRE(c.run({"install", "fix"}));
+        c.u.policy(++c.serial, UpdateFolder::channel("1.0.0").set("recalled", Json(Json::Array{"2.0.0"})));
+        REQUIRE(c.run({"check"}));
+        REQUIRE(contains(c.fix().state.text, "Ready"));
+        c.automatic();
+        REQUIRE_MESSAGE(c.run({"check"}), c.why);
+        UPDRAFT_COMPARE(c.m.installedRuns.size(), std::size_t(1));   // the uninstaller of 2.0.0
+        UPDRAFT_COMPARE(c.fix().installed, std::string("1.0.0"));
+        REQUIRE(!c.fix().skipped);                                   // it was not a person's decision
+        c.u.policy(++c.serial, UpdateFolder::channel("2.0.0"));
+        REQUIRE(c.run({"check"}));
+        UPDRAFT_COMPARE(c.fix().installed, std::string("2.0.0"));    // and it may come again
+    }
+
+    // A version that changes data one way says so, and then a person cannot go back; the publisher still can.
+    void aVersionThatCannotBeUndone()
+    {
+        Computer c;
+        REQUIRE(c.run({"install", "fix"}));
+        c.offer("2.0.0", [](Json &a, Json &m) { removable(a, m); m.set("undo_allowed", false); });
+        REQUIRE(c.run({"install", "fix"}));
+        REQUIRE(!c.run({"rollback", "fix"}));
+        REQUIRE(contains(c.why, "does not allow going back from 2.0.0"));
+        UPDRAFT_COMPARE(c.m.installedRuns.size(), std::size_t(0));
+        c.u.release("1.0.0", "FIX.BAT", [](Json &, Json &m) { m.set("downgrade_allowed", true); });
+        REQUIRE_MESSAGE(c.run({"rollback", "fix"}), c.why);
+    }
+
+    // An uninstaller that fails is not run again at every check.
+    void aFailedWayBackWaitsForAPerson()
+    {
+        Computer c;
+        REQUIRE(c.run({"install", "fix"}));
+        c.offer("2.0.0", &TstLiteChoices::removable);
+        REQUIRE(c.run({"install", "fix"}));
+        c.automatic();
+        c.m.installedResult = {End::Exited, 7, {}};
+        c.u.policy(++c.serial);
+        c.run({"check"});
+        c.run({"check"});
+        UPDRAFT_COMPARE(c.m.installedRuns.size(), std::size_t(1));
+        UPDRAFT_COMPARE(c.fix().installed, std::string("2.0.0"));
+        UPDRAFT_COMPARE(c.fix().state.text, std::string("Failed"));
+    }
+
+    void whyItCannotGoBack()
+    {
+        Computer c;
+        REQUIRE(c.run({"install", "fix"}));
+        c.offer("2.0.0");
+        REQUIRE(c.run({"install", "fix"}));
+        const std::size_t before = c.runs();
+        REQUIRE(!c.run({"rollback", "fix"}));
+        REQUIRE(contains(c.why, "names no way to uninstall it"));
+        c.u.policy(++c.serial, UpdateFolder::channel("2.0.0").set("recalled", Json(Json::Array{"1.0.0"})));
+        REQUIRE(!c.run({"rollback", "fix"}));
+        REQUIRE(contains(c.why, "recalled"));
+        UPDRAFT_COMPARE(c.runs(), before);
+        UPDRAFT_COMPARE(c.fix().installed, std::string("2.0.0"));
+        c.u.policy(++c.serial, UpdateFolder::channel("2.0.0"));
+        c.u.put(c.u.releaseFolder("1.0.0") + "/FIX.BAT", "changed");
+        c.m.replacesAll = true;   // an application that is simply replaced needs no uninstaller
+        REQUIRE(!c.run({"rollback", "fix"}));
+        REQUIRE(contains(c.why, "not the file the publisher signed"));
+        c.u.release("1.0.0");
+        REQUIRE_MESSAGE(c.run({"rollback", "fix"}), c.why);
+        UPDRAFT_COMPARE(c.fix().installed, std::string("1.0.0"));
+    }
+
+    void installsAgain()
+    {
+        Computer c;
+        REQUIRE(!c.run({"reinstall", "fix"}));
+        REQUIRE(c.run({"install", "fix"}));
+        c.offer("2.0.0");
+        REQUIRE_MESSAGE(c.run({"reinstall", "fix"}), c.why);
+        UPDRAFT_COMPARE(c.runs(), std::size_t(2));
+        UPDRAFT_COMPARE(c.fix().installed, std::string("1.0.0"));
+        REQUIRE(c.fix().canInstall);   // 2.0.0 is still on offer
+    }
+
+    void aFailedHealthCheckGoesBack()
+    {
+        Computer c;
+        const auto checked = [&](bool with) {
+            Json p = Json().set("name", "fix");
+            if (with) p.set("health_check", Json(Json::Array{"/opt/acme/ok", "-q"})).set("health_check_timeout_ms", 5000);
+            c.settings.set("products", Json(Json::Array{p}));
+        };
+        checked(true);
+        REQUIRE(c.run({"install", "fix"}));
+        UPDRAFT_COMPARE(c.m.installedRuns.back().timeoutSeconds, 5);
+        c.m.replacesAll = true;
+        c.m.installedResult = {End::Exited, 3, {}};
+        c.offer("2.0.0");
+        REQUIRE(!c.run({"install", "fix"}));
+        REQUIRE(contains(c.why, "Health check failed (code 3), back to 1.0.0"));
+        UPDRAFT_COMPARE(c.fix().installed, std::string("1.0.0"));
+        c.m.replacesAll = false;
+        c.offer("3.0.0");
+        REQUIRE(!c.run({"install", "fix"}));   // no way back: it says so, and what is there now
+        REQUIRE(contains(c.why, "names no way to uninstall it"));
+        UPDRAFT_COMPARE(c.fix().installed, std::string("3.0.0"));
+        UPDRAFT_COMPARE(c.fix().state.text, std::string("Failed"));
+        c.m.tellsEnds = false;   // Mac OS 9
+        c.offer("4.0.0");
+        REQUIRE(!c.run({"install", "fix"}));
+        REQUIRE(contains(c.why, "cannot run the health check"));
+    }
+
+    void checksWhoSignedIt()
+    {
+        Computer c;
+        const auto by = [](const char *name) { return [name](Json &a, Json &) { a.set("installer", Json().set("type", "custom").set("signer", Json().set("subject", name))); }; };
+        c.m.signers = true;
+        c.offer("1.1.0", by("Somebody"));
+        REQUIRE(!c.run({"install", "fix"}));
+        REQUIRE(contains(c.why, "signed by ACME"));
+        UPDRAFT_COMPARE(c.runs(), std::size_t(0));
+        c.offer("1.2.0", by("ACME"));
+        REQUIRE_MESSAGE(c.run({"install", "fix"}), c.why);
+    }
+
+    void whatTheMenusOffer()
+    {
+        Computer c;
+        Contents w;
+        const auto look = [&] { w.show(c.view); };
+        REQUIRE(c.run({"check"}));
+        look();
+        REQUIRE((w.can(Action::Pause) && !w.can(Action::Resume) && w.can(Action::AtTime) && !w.can(Action::NextWindow) && w.can(Action::Skip) && !w.can(Action::OfferAgain)));
+        REQUIRE((!w.can(Action::RollBack) && !w.can(Action::Reinstall)));
+        REQUIRE((w.task(Action::AtTime, "2026-12-24 02:00").arguments == std::vector<std::string>{"later", "fix", "2026-12-24T02:00"}));
+        REQUIRE((w.question(Action::Channel, c.m.time)->line && w.question(Action::Channel, c.m.time)->answer == "stable"));
+        REQUIRE(!w.question(Action::Install, c.m.time));
+        REQUIRE(Contents::problem(Action::AtTime, w.question(Action::AtTime, c.m.time)->answer, c.m.time).empty());
+        REQUIRE(!Contents::problem(Action::AtTime, "soon", c.m.time).empty());
+        REQUIRE(!Contents::problem(Action::Channel, "a b", c.m.time).empty());
+        REQUIRE(Contents::problem(Action::Channel, "beta", c.m.time).empty());
+
+        REQUIRE(c.run({"install", "fix"}));
+        c.offer("2.0.0");
+        c.m.result = {End::Exited, 9, {}};
+        REQUIRE(!c.run({"install", "fix"}));
+        c.m.result = {End::Exited, 0, {}};
+        REQUIRE(c.run({"install", "fix"}));
+        look();
+        REQUIRE((w.can(Action::RollBack) && w.can(Action::Reinstall) && !w.can(Action::Skip)));
+        REQUIRE(contains(w.question(Action::RollBack, c.m.time)->text, "from fix 2.0.0 to 1.0.0"));
+        UPDRAFT_COMPARE(w.rows(Contents::Tab::History).size(), std::size_t(3));
+        w.filter(Contents::Filter::Problems);
+        UPDRAFT_COMPARE(w.rows(Contents::Tab::History).size(), std::size_t(1));
+        REQUIRE(contains(w.copied(0), "fix 2.0.0  Failed  Ended with code 9"));
+        REQUIRE(w.copied(1).empty());
+        w.filter(Contents::Filter::Installs);
+        UPDRAFT_COMPARE(w.rows(Contents::Tab::History).size(), std::size_t(2));
+    }
+};
+
+UPDRAFT_CASE(TstLiteChoices, pausedInstallsNothingByItself)
+UPDRAFT_CASE(TstLiteChoices, aSkippedVersionIsNotOffered)
+UPDRAFT_CASE(TstLiteChoices, installsAtTheChosenTime)
+UPDRAFT_CASE(TstLiteChoices, waitsForTheWindow)
+UPDRAFT_CASE(TstLiteChoices, thePublisherForcesAfterAWhile)
+UPDRAFT_CASE(TstLiteChoices, changesTheChannel)
+UPDRAFT_CASE(TstLiteChoices, goesBackToTheVersionBefore)
+UPDRAFT_CASE(TstLiteChoices, thePublisherTakesAVersionBack)
+UPDRAFT_CASE(TstLiteChoices, aFailedWayBackWaitsForAPerson)
+UPDRAFT_CASE(TstLiteChoices, aVersionThatCannotBeUndone)
+UPDRAFT_CASE(TstLiteChoices, whyItCannotGoBack)
+UPDRAFT_CASE(TstLiteChoices, installsAgain)
+UPDRAFT_CASE(TstLiteChoices, aFailedHealthCheckGoesBack)
+UPDRAFT_CASE(TstLiteChoices, checksWhoSignedIt)
+UPDRAFT_CASE(TstLiteChoices, whatTheMenusOffer)

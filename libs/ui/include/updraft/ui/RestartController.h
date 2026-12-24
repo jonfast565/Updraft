@@ -32,6 +32,7 @@ private:
     void onPlan(client::RestartClient *from, const std::optional<client::RestartPlan> &plan);
     void forget();
     void open();
+    void drop();
     void postpone(int minutes);
     static QDateTime at(const client::RestartPlan &p);
 

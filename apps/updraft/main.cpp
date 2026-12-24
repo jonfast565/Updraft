@@ -1,12 +1,15 @@
 // updraft — tray / menu-bar app and main window. Talks to a running updraftd; with --embedded-agent it hosts the
 // agent engine in-process (single-user machines, development).
+#include "updraft/quick_style/Theme.h"
 #include "updraft/agent/AgentService.h"
 #include "updraft/base/AppPaths.h"
 #include "updraft/io/Metered.h"
 #include "updraft/io/QtNetwork.h"
 #include "updraft/io/QtReactor.h"
+#include "updraft/quick_style/Graphics.h"
+#include "updraft/ui/AgentWindow.h"
+#include "updraft/ui/AppLife.h"
 #include "updraft/ui/DeskController.h"
-#include "updraft/ui/MainWindow.h"
 #include "updraft/ui/QuitSignals.h"
 #include "updraft/ui/SingleInstance.h"
 #include "updraft/ui/RestartController.h"
@@ -22,6 +25,7 @@ using namespace updraft;
 
 int main(int argc, char **argv)
 {
+    const quick_style::Graphics graphics(argc, argv, {"--show"});   // before everything it would have to wait for
     QApplication app(argc, argv);
     QApplication::setApplicationName("Updraft");
     QApplication::setWindowIcon(ui_style::brandIcon());   // dialogs and the window fallback (Linux, Windows taskbar)
@@ -64,16 +68,25 @@ int main(int argc, char **argv)
         candidates = {QString::fromStdString(cfg->ipcName)};
     }
 
+    quick_style::Theme::instance()->keepIn(quick_style::Theme::sharedSettings());
     ui::QtAgentClient agentClient(candidates);
-    ui::MainWindow window(&agentClient);
     ui::TrayController tray(&agentClient);
+    ui::AgentWindow window(&agentClient, tray.notifier());
     ui::DeskController::Options deskOptions;
     ui::DeskController desk(candidates, tray.notifier(), deskOptions);   // screen sharing, when an agent's owner turned it on
     ui::RestartController restarts(candidates, tray.notifier());
-    tray.menu().insertAction(tray.menu().actions().value(2), restarts.menuAction());   // under the status
-    QObject::connect(&tray, &ui::TrayController::openWindowRequested, &window, [&] { window.show(); window.raise(); window.activateWindow(); });
-    QObject::connect(&instance, &ui::SingleInstance::showRequested, &window, [&] { window.show(); window.raise(); window.activateWindow(); });
+    tray.insertUnderStatus(restarts.menuAction());
+    QObject::connect(&tray, &ui::TrayController::openWindowRequested, &window, &ui::AgentWindow::show);
+    QObject::connect(&tray, &ui::TrayController::productRequested, &window, &ui::AgentWindow::showProduct);
+    QObject::connect(&tray, &ui::TrayController::historyRequested, &window, [&window] { window.showPlace(ui::AgentDesk::History); });
+    QObject::connect(&tray, &ui::TrayController::computerRequested, &window, [&window] { window.showPlace(ui::AgentDesk::Computer); });
+    QObject::connect(&instance, &ui::SingleInstance::showRequested, &window, &ui::AgentWindow::show);
     QObject::connect(&tray, &ui::TrayController::quitRequested, &app, &QApplication::quit);
+    QObject::connect(&tray, &ui::TrayController::notificationSettingsRequested, &window, &ui::AgentWindow::showNotifications);
+    QObject::connect(&window, &ui::AgentWindow::quitRequested, &app, &QApplication::quit);
+    ui::AppLife life({[&tray] { return tray.reachable(); }, [&desk, &embedded] { return desk.running() || (embedded && embedded->engine().busy()); }});
+    QObject::connect(&window, &ui::AgentWindow::closed, &life, &ui::AppLife::check);
+    QObject::connect(&life, &ui::AppLife::quit, &app, &QApplication::quit);
     ui::QuitSignals quitSignals;   // a kill lets go of the keyboard and mouse first
     QObject::connect(&quitSignals, &ui::QuitSignals::quitRequested, &app, &QApplication::quit);
     agentClient.start();

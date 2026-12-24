@@ -2,7 +2,6 @@
 #include "updraft/base/Fs.h"
 #include "updraft/base/Text.h"
 #include "updraft/fleet/Signers.h"
-#include "updraft/keys/KeyRing.h"
 #include "updraft/qt_convert/QtTime.h"
 #include "updraft/ui_style/InfoBubble.h"
 #include "updraft/ui_style/Theme.h"
@@ -19,15 +18,14 @@
 namespace updraft::fleet_ui {
 
 using certs::Certificate;
-using keys::KeyRing;
 using keys::KnownFleet;
 
 namespace {
 enum Col { Name, Kind, May, Until, ColCount };
 }
 
-TrustPanel::TrustPanel(QtFleetClient *client, QWidget *parent)
-    : QWidget(parent), m_client(client), m_table(new QTableWidget(0, ColCount)), m_choose(new QPushButton(QStringLiteral("Choose root certificate…"))), m_status(new QLabel), m_note(new QLabel)
+TrustPanel::TrustPanel(FleetTrust *fleet, QWidget *parent)
+    : QWidget(parent), m_fleet(fleet), m_table(new QTableWidget(0, ColCount)), m_choose(new QPushButton(QStringLiteral("Choose root certificate…"))), m_status(new QLabel), m_note(new QLabel)
 {
     chooseFile = [this] { return QFileDialog::getOpenFileName(this, QStringLiteral("Root certificate"), {}, QStringLiteral("Certificates (*.pem *.crt *.cer)")); };
     confirm = [this](const QString &title, const QString &question, const QString &yes) {
@@ -65,9 +63,9 @@ TrustPanel::TrustPanel(QtFleetClient *client, QWidget *parent)
     l->addLayout(row);
     l->addWidget(m_note);
     connect(m_choose, &QPushButton::clicked, this, &TrustPanel::choose);
-    connect(client, &QtFleetClient::commandsChanged, this, &TrustPanel::ask);
-    m_trust = KnownFleet::shared().trust();
-    say(QString::fromStdString(KnownFleet::shared().problem()));
+    connect(m_fleet, &FleetTrust::changed, this, &TrustPanel::show);
+    connect(m_fleet, &FleetTrust::problemChanged, this, [this] { say(m_fleet->problem()); });
+    say(m_fleet->problem());
     show();
 }
 
@@ -102,7 +100,7 @@ void TrustPanel::fitTable()
 void TrustPanel::show()
 {
     const auto root = KnownFleet::shared().root();
-    const TrustFile *f = m_trust.file() ? &*m_trust.file() : nullptr;
+    const TrustFile *f = trust().file() ? &*trust().file() : nullptr;
     m_status->setText(!root ? QStringLiteral("No root certificate yet, so nothing can be signed.")
                       : !f  ? QStringLiteral("%1. The server has no trust file yet.").arg(QString::fromStdString(root->name()))
                             : QStringLiteral("%1, trust file %2").arg(QString::fromStdString(root->name())).arg(f->serial));
@@ -121,33 +119,6 @@ void TrustPanel::show()
     fitTable();
 }
 
-void TrustPanel::refresh()
-{
-    const Trust now = KnownFleet::shared().trust();
-    const bool same = now.root() == m_trust.root() && now.json() == m_trust.json();
-    m_trust = now;
-    if (same) return;
-    show();
-    switchToNewKey();
-    emit changed();
-}
-
-void TrustPanel::ask()
-{
-    if (!KnownFleet::shared().root()) return;
-    const std::string seen = !m_seen.empty() ? m_seen : m_trust.file() ? Trust::seenAs(m_trust.json(), m_trust.signature(), {}) : std::string();
-    m_client->poll(QStringLiteral("/admin/trust?seen=%1").arg(QString::fromStdString(seen)), [this](int status, const QJsonObject &body) {
-        const QJsonObject t = body.value(u"trust").toObject();
-        if (status != 200 || t.isEmpty()) return;
-        std::string why;
-        const std::string file = t.value(u"file").toString().toStdString(), sig = t.value(u"signature").toString().toStdString(), roots = t.value(u"roots").toString().toStdString();
-        const auto taken = KnownFleet::shared().take(file, sig, &why, roots);
-        m_seen = Trust::seenAs(file, sig, roots);
-        say(taken == Trust::Taken::Refused ? QStringLiteral("The server's trust file is refused: %1.").arg(QString::fromStdString(why)) : QString());
-        refresh();
-    });
-}
-
 void TrustPanel::choose()
 {
     const QString file = chooseFile();
@@ -156,23 +127,10 @@ void TrustPanel::choose()
     const auto pem = base::Fs::readFile(file.toStdString(), Certificate::kMaxPem, &why);
     const auto root = pem ? Certificate::parseRoot(*pem, &why) : std::nullopt;
     if (!root) return say(QString::fromStdString(why));
-    KnownFleet &fleet = KnownFleet::shared();
-    const auto before = fleet.root();
+    const auto before = KnownFleet::shared().root();
     if (before && before->der() != root->der()
         && !confirm(QStringLiteral("Change the fleet?"), QStringLiteral("Accounts of the fleet “%1” count no longer on this computer.").arg(QString::fromStdString(before->name())), QStringLiteral("Change"))) return;
-    if (!fleet.setRoot(*root, &why)) return say(QString::fromStdString(why));
-    say({});
-    m_seen.clear();
-    refresh();
-    show();
-    ask();
-}
-
-void TrustPanel::switchToNewKey()
-{
-    std::string why;
-    if (KnownFleet::shared().switchToNewKey(KeyRing::shared(), &why)) emit keySwitched();
-    else if (!why.empty()) say(QString::fromStdString(why));
+    if (m_fleet->setRoot(*root)) show();
 }
 
 } // namespace updraft::fleet_ui

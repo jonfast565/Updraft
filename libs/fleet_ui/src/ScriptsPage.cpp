@@ -9,7 +9,7 @@ namespace updraft::fleet_ui {
 
 ScriptsPage::ScriptsPage(QWidget *parent)
     : QWidget(parent), m_view(new JobsView), m_machine(new QComboBox), m_summary(new QLabel), m_new(new QPushButton(QStringLiteral("New script…"))),
-      m_empty(new EmptyState(ui_style::Glyph::Details, QStringLiteral("No scripts or jobs yet"),
+      m_empty(new ui_style::EmptyState(ui_style::Glyph::Details, QStringLiteral("No scripts or jobs yet"),
                              QStringLiteral("What you send, and what each machine reported."))),
       m_stack(new QStackedLayout)
 {

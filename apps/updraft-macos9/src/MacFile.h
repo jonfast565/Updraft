@@ -21,12 +21,16 @@ public:
     static bool makeFolder(const std::string &path);
     static bool remove(const std::string &path);
     static bool rename(const std::string &from, const std::string &to);
+    static bool carry(const std::string &from, const std::string &to);     // to another folder of the same disk, also while it is open
     static std::int64_t dataSize(const FSSpec &spec);          // -1 when it is not a file
     static std::vector<lite::Host::Listed> list(const std::string &folder);
     static std::string pathOf(FSSpec spec);                    // "Macintosh HD:Folder:Name"
 
     static void pstring(const std::string &s, Str255 out);      // cut at 255
     static std::string text(ConstStr255Param s) { return std::string(reinterpret_cast<const char *>(s) + 1, s[0]); }
+
+private:
+    static bool folderId(const std::string &path, long *id);
 };
 
 } // namespace updraft::macos9

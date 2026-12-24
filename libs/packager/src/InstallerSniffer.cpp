@@ -40,7 +40,7 @@ std::optional<Type> InstallerSniffer::ofDiskImage(const std::string &file, const
 std::optional<Type> InstallerSniffer::ofOldArchive(const std::string &platform, std::string *why)
 {
     if (platform.starts_with("macosx-") || platform.starts_with("macos9-")) return Type::Custom;
-    *why = ".sit files can be published for macos9-ppc, macosx-ppc and macosx-x86 only";
+    *why = ".sit files can be published for macos9-ppc, macos9-m68k, macosx-ppc and macosx-x86 only";
     return std::nullopt;
 }
 

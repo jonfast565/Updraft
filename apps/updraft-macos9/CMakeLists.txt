@@ -1,7 +1,8 @@
-# Updraft for Mac OS 9 (PowerPC): one windowed application (docs/old-systems.md). A project of its own, because it needs its
+# Updraft for System 6 to Mac OS 9: one windowed application, built once for PowerPC and once for 68K (docs/old-systems.md). A project of its own, because it needs its
 # own compiler, Retro68:
 #   cmake -S apps/updraft-macos9 -B build/macos9 -DCMAKE_TOOLCHAIN_FILE=<Retro68>/powerpc-apple-macos/cmake/retroppc.toolchain.cmake
 #   cmake --build build/macos9
+#   cmake -S apps/updraft-macos9 -B build/macos68k -DCMAKE_TOOLCHAIN_FILE=<Retro68>/m68k-apple-macos/cmake/retro68.toolchain.cmake
 cmake_minimum_required(VERSION 3.24)
 project(UpdraftMacOS9 VERSION 0.1.0 LANGUAGES C CXX)
 if(NOT CMAKE_BUILD_TYPE)
@@ -11,17 +12,30 @@ endif()
 add_compile_options($<$<COMPILE_LANGUAGE:CXX>:-fno-declone-ctor-dtor>)
 include("${CMAKE_CURRENT_LIST_DIR}/../../cmake/LiteCore.cmake")
 
+option(UPDRAFT_APPEARANCE "The look of Mac OS 8 and 9 where it is there (PowerPC)" ON)
+option(UPDRAFT_TEST_SYSTEM6 "For tests: do on a newer Mac what is done on System 6" OFF)
+set(_resources src/updraft.r)
+set(_platform macos9-ppc)
+set(_symbols "$<TARGET_FILE:Updraft>")
+if(NOT CMAKE_SYSTEM_NAME STREQUAL "RetroPPC")
+  set(UPDRAFT_APPEARANCE OFF)
+  set(_resources src/updraft68k.r)
+  set(_platform macos9-m68k)
+  set(_symbols "$<TARGET_FILE:Updraft>.gdb")
+endif()
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 add_application(Updraft CREATOR "UpDr" FILES
-  src/main.cpp src/MainWindow.cpp src/MainWindow.h src/Mac9Host.cpp src/Mac9Host.h src/MacFile.cpp src/MacFile.h
-  src/ListPane.cpp src/ListPane.h src/NotesPane.cpp src/NotesPane.h src/ScrollBar.cpp src/ScrollBar.h src/Platinum.h src/MacApplication.cpp src/MacApplication.h src/MacArchive.cpp src/MacArchive.h src/MacScript.cpp src/MacScript.h
-  src/MacTcp.cpp src/MacTcp.h src/updraft.r src/icons.r)
-target_link_libraries(Updraft PRIVATE updraft_lite_core AppearanceLib)
-target_compile_definitions(Updraft PRIVATE UPDRAFT_VERSION="${PROJECT_VERSION}")
+  src/main.cpp src/MainWindow.cpp src/MainWindow.h src/Mac9Host.cpp src/Mac9Host.h src/Mac9Computer.cpp src/Mac9Computer.h src/MacFile.cpp src/MacFile.h
+  src/ListPane.cpp src/ListPane.h src/NotesPane.cpp src/NotesPane.h src/ScrollBar.cpp src/ScrollBar.h src/Platinum.cpp src/Platinum.h src/Classic.cpp src/Classic.h src/MacSystem.cpp src/MacSystem.h src/Mixed.h src/MacApplication.cpp src/MacApplication.h src/MacArchive.cpp src/MacArchive.h src/MacScript.cpp src/MacScript.h
+  src/MacTcp.cpp src/MacTcp.h src/InternetSettings.cpp src/InternetSettings.h src/SharedLibrary.h src/Question.cpp src/Question.h ${_resources} src/icons.r)
+target_link_libraries(Updraft PRIVATE updraft_lite_core)
+target_compile_definitions(Updraft PRIVATE UPDRAFT_VERSION="${UPDRAFT_CLIENT_VERSION}" UPDRAFT_PLATFORM="${_platform}"
+  UPDRAFT_APPEARANCE=$<BOOL:${UPDRAFT_APPEARANCE}> $<$<BOOL:${UPDRAFT_TEST_SYSTEM6}>:UPDRAFT_TEST_SYSTEM6>)
 target_compile_options(Updraft PRIVATE -Wall -Wno-multichar -ffunction-sections -fdata-sections)
 add_custom_command(TARGET Updraft POST_BUILD VERBATIM
-  COMMAND Python3::Interpreter "${UPDRAFT_ROOT}/tools/oldsystems/check_no_keys.py" ${CMAKE_NM} $<TARGET_FILE:Updraft>
-  COMMAND Python3::Interpreter "${UPDRAFT_ROOT}/tools/oldsystems/check_storage.py" ${CMAKE_NM} $<TARGET_FILE:Updraft>)
+  COMMAND Python3::Interpreter "${UPDRAFT_ROOT}/tools/oldsystems/check_no_keys.py" ${CMAKE_NM} "${_symbols}"
+  COMMAND Python3::Interpreter "${UPDRAFT_ROOT}/tools/oldsystems/check_storage.py" ${CMAKE_NM} "${_symbols}")
+updraft_old_roots(Updraft "${CMAKE_CURRENT_BINARY_DIR}")
 # The Finder only looks for an application's icon when its file says it has one.
 add_custom_command(TARGET Updraft_APPL POST_BUILD VERBATIM
   COMMAND Python3::Interpreter "${UPDRAFT_ROOT}/tools/oldsystems/set_bundle_flag.py" "${CMAKE_CURRENT_BINARY_DIR}/Updraft.bin")

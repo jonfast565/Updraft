@@ -1,0 +1,18 @@
+import QtQuick
+import Updraft.Style
+
+// Whoever types elsewhere when this comes up must not say yes by it: Return and Escape always mean Deny, and Deny has the
+// keyboard.
+UNotice {
+    id: view
+    required property DeskConsent notice
+    title: notice.title
+    glyph: UIcon.Computer
+    headline: notice.question
+    words: notice.details
+    foot: notice.countdown
+    onClosing: notice.deny()
+    Shortcut { sequences: ["Escape", "Return", "Enter"]; onActivated: view.notice.deny() }
+    UButton { objectName: "deny"; kind: "main"; text: qsTr("Deny"); focus: true; onClicked: view.notice.deny() }
+    UButton { objectName: "allow"; text: qsTr("Allow"); onClicked: view.notice.allow() }
+}

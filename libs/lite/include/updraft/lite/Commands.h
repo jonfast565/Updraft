@@ -22,13 +22,14 @@ public:
     struct Outcome { std::string outcome, code; };                          // applied, refused or failed, and the agent's code for why
     struct Updates {                                                        // the engine's part
         std::function<bool()> check;
-        std::function<Outcome(const fleet::Command &)> install;
+        std::function<bool(bool)> pause;
+        std::function<Outcome(const fleet::Command &)> install, rollBack;   // outcome "": known after the next start, code = the client's version by then
     };
 
     Commands(Host &host, const Config &config, State &state, const Trust &trust, std::string machine, std::string folder, Save save)
         : m_host(host), m_config(config), m_state(state), m_trust(trust), m_machine(std::move(machine)), m_folder(std::move(folder)), m_save(std::move(save)) {}
 
-    void interrupted();                                                     // after a start: what was not finished before is reported so
+    void interrupted(const std::string &version);                           // after a start of this version: what was not finished before is reported so
     void describe(base::Json *report) const;                                // what the server has to know to send the right ones
     void take(const base::Json &envelopes);                                 // each is remembered before it runs, so none runs twice
     bool waiting() const { return !m_waiting.empty(); }

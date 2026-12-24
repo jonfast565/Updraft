@@ -9,7 +9,7 @@
 
 namespace updraft::lite {
 
-// What a person can ask for: check, install PRODUCT, install-all, status. The Windows 9x and Mac OS X clients take them from
+// What a person can ask for (kUsage in Cli.cpp). The Windows and Mac OS X clients take them from
 // the command line, the Mac OS 9 client from its window. Every run reads the settings and the records again.
 class UPDRAFT_LITE_EXPORT Cli {
 public:
@@ -20,6 +20,8 @@ public:
     // `folder` holds config.jsn (the owner's settings) and the client's own files.
     Cli(Host &host, std::string folder) : m_host(host), m_folder(std::move(folder)) {}
     int run(const std::vector<std::string> &args);
+    // "is-version 1.2.0": the client before asks this one whether it runs. Answered first of all, as that client is still at work.
+    static bool answersVersion(const std::vector<std::string> &args, int *code);
 
     std::vector<ProductStatus> products() const { return m_engine ? m_engine->status() : std::vector<ProductStatus>(); }
     const std::string &error() const { return m_error; }
@@ -27,7 +29,11 @@ public:
     std::string output() const;    // for a person
 
 private:
-    bool open(bool starting);
+    // First: before the check, which shows what became of it. After: it needs to know what is on offer.
+    enum class Order { First, After };
+    struct Verb { const char *name; std::size_t words; Order order; bool (*act)(Engine &, const std::vector<std::string> &, std::string *); };
+    static const Verb *find(const std::vector<std::string> &args);
+    bool open(bool starting, bool takesOver = false);
     bool openAndTalk();            // to the fleet server, and again with the settings it had
     bool check();
     int fail(std::string why, int code = Failed) { m_error = std::move(why); return code; }

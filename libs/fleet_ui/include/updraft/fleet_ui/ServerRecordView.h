@@ -1,7 +1,7 @@
 #pragma once
 #include "updraft/fleet/AuditRecord.h"
 #include "updraft/fleet_ui/LiveTimer.h"
-#include "updraft/fleet_ui/EmptyState.h"
+#include "updraft/ui_style/EmptyState.h"
 #include "updraft/fleet_ui/Export.h"
 #include "updraft/fleet_ui/QtFleetClient.h"
 
@@ -37,7 +37,7 @@ private:
     void addRow(const fleet::AuditEntry &e);
     QLabel *m_source, *m_note;
     QTableWidget *m_table;
-    EmptyState *m_empty;
+    ui_style::EmptyState *m_empty;
     QStackedLayout *m_stack;
     QString m_problem;
 };

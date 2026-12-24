@@ -1,18 +1,22 @@
 #pragma once
+#include "NtFeatures.h"
+
 #include <string>
 #include <windows.h>
-
-// What Windows NT, 2000 and later have and 95 does not. One program runs on all of them, so none of this may be imported: it is
-// looked up while the program runs. Built with UPDRAFT_NT_FEATURES=0, the program does everywhere what it does on 95.
-#ifndef UPDRAFT_NT_FEATURES
-#define UPDRAFT_NT_FEATURES 1
-#endif
 
 namespace updraft::win9x {
 
 class NtSystem {
 public:
-    static int version();                     // 0 = Windows 95 to Me, else 4 (NT), 5 (2000, XP), 6 (Vista, 7)
+    static int version();                     // 0 = Windows 3.1 to Me, else 3 or 4 (NT), 5 (2000, XP), 6 (Vista to 8.1)
+    static bool shell95();                    // the desktop of Windows 95, with shortcuts; Windows and NT 3.x have the Program Manager
+    static bool win31();                      // Windows 3.1 with Win32s
+    static const char *client();              // the client's file name
+    static std::string systemVersion();       // "4.0.950"
+    static bool ended(HANDLE process, DWORD patience);   // waits so many milliseconds for it
+    static void yield();                      // Windows 3.1 runs other programs only when this one lets it
+    static std::string shortPath(const std::string &path);   // the 8.3 path of something that exists; "" = none
+    static std::string wrongProgram();        // "" = this is the client for this Windows, else which one is
     static std::string systemFile(const char *name);   // in the system folder; "" = not there
     static const char *lockName();            // one client at a time on the computer, not only in one person's session
     // Files have owners there, and an administrator runs what the settings say: "" when nobody else can change this file or
@@ -21,8 +25,9 @@ public:
     // A new file that only administrators, the system and this person can read, for the key of this computer; INVALID_HANDLE_VALUE where that is not possible.
     static HANDLE createPrivate(const std::string &path);
 
-private:
     static bool administrator();
+
+private:
     static bool trusted(void *sid);
 };
 

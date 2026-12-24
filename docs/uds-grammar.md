@@ -1,7 +1,7 @@
 # UDS — the Updraft installer script language (M2 subset)
 
 NSIS-inspired, line oriented. A script is **compiled per target platform**
-(`updraftctl package --platform macos-arm64`): `${IsWindows}`, `${Arch}`, `.windows`-style
+(`updraftctl package --platform macos-arm64`; the [old systems](old-systems.md) are `windows9x-x86`, `windowsnt-x86`, `macosx-ppc`, `macosx-x86`, `macos9-ppc` and `macos9-m68k`): `${IsWindows}`, `${Arch}`, `.windows`-style
 suffixes and `File` globs are resolved at compile time, so dead branches vanish from the IR and
 a macOS package never contains registry ops. `updraftctl lint` compiles for all three OSes.
 
@@ -64,6 +64,7 @@ payload is at hand (`updraftctl compile/package`) a missing file is a compile er
 ```
 Requires os "windows>=10.0.19041" "macos>=12" "linux"       ; any one of them
 Requires diskspace 500MB [/dir "$INSTDIR"]                    ; B, KB, MB, GB, TB
+Requires memory 4GB                                           ; 1 GB is 1,000,000,000 bytes, so a computer sold with 4 GB passes
 Requires runtime vcredist-x64 "14.38" /installer "prereq/vc_redist.x64.exe" /args "/install /quiet /norestart"
 Requires runtime dotnet "8.0"                                 ; also dotnet-desktop, aspnetcore, vcredist-x86/-arm64
 Requires runtime "acme-engine" "2.1" /detect "acme-engine --version" [/installer ... /args ...]
@@ -85,7 +86,7 @@ reports it instead of pretending to remove it; exit code 3010 or 1641 sets `$REB
 `/installer`, a missing runtime is an unmet requirement.
 
 **Sandbox.** In `updraftctl run --sandbox` nothing real is probed: `<sandbox>/sys/prereqs.json` describes the machine
-(`{"os":{"version":"14.2"}, "free_bytes":…, "runtimes":{"dotnet":"8.0.3"}, "commands":{"python3":"Python 3.11.2"},
+(`{"os":{"version":"14.2"}, "free_bytes":…, "memory_bytes":…, "runtimes":{"dotnet":"8.0.3"}, "commands":{"python3":"Python 3.11.2"},
 "installer_exit":{"vc_redist.x64.exe":3010}}`), and installers are only logged (`[sandbox] would run …`).
 
 ## Structure
@@ -295,7 +296,7 @@ All locations are rooted at the sandbox context so tests never touch the real sy
 - **Format versions.** Scripts that use `Requires` or `Activation` compile to format 2. A setup or agent that only reads
   format 1 refuses such a package ("unsupported script format 2") instead of installing it without its prerequisites or
   its license check. Scripts that use `$APPDIR` are format 3: an older runtime would otherwise fail with "undefined variable"
-  half way through a run instead of saying up front that it is too old. Everything else stays format 1.
+  half way through a run instead of saying up front that it is too old. `Requires memory` is format 4. Everything else stays format 1.
 - **Sections.** `/o` sections are off unless selected; `/required` sections are always on. `Quit` stops the script and keeps what
   was installed; `.onInstSuccess` is skipped.
 - **Dry run** (`--dry-run`) prints mutating ops instead of running them; reads and variable ops still run.

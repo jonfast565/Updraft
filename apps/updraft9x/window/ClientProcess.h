@@ -4,7 +4,7 @@
 
 namespace updraft::win9x {
 
-// updraft9x.exe, started without a window of its own. It does the work, so this program stays responsive.
+// The client (updraft9x.exe or updraftnt.exe), started without a window of its own. It does the work, so this program stays responsive.
 class ClientProcess {
 public:
     explicit ClientProcess(std::string folder) : m_folder(std::move(folder)) {}

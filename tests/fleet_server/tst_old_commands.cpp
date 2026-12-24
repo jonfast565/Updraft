@@ -44,11 +44,13 @@ class TstOldCommands {
             pc.m.result.exitCode = exitCode;
             pc.m.onRun = [text](const lite::RunRequest &r) { REQUIRE(Fs::writeFileAtomic(r.output, text)); };
         }
-        void release(const Json &installer = Json().set("type", "custom"))
+        Command about(CommandAction action, const std::string &version = {}) { Command c = command(action); c.product = "app"; c.version = version; return c; }
+        std::string installed() const { return pc.view.software.at(0).installed; }
+        void release(const Json &installer = Json().set("type", "custom"), const std::string &version = "1.0.0")
         {
-            const std::string bytes = "@echo off\r\n", at = updates + "/releases/app/v1.0.0";
+            const std::string bytes = "@echo off\r\n", at = updates + "/releases/app/v" + version;
             const Json artifact = Json().set("platform", "windows9x-x86").set("asset", "APP.BAT").set("size", std::int64_t(bytes.size())).set("sha256", Crypto::sha256Hex(bytes)).set("installer", installer);
-            const std::string manifest = Json().set("product", "app").set("version", "1.0.0").set("artifacts", Json(Json::Array{artifact})).dump();
+            const std::string manifest = Json().set("product", "app").set("version", version).set("artifacts", Json(Json::Array{artifact})).dump();
             REQUIRE(Fs::makeDirs(at));
             REQUIRE((Fs::writeFileAtomic(at + "/APP.BAT", bytes) && Fs::writeFileAtomic(at + "/manifest.json", manifest) && Fs::writeFileAtomic(at + "/manifest.json.sig", Signatures::file(DocumentKind::Release, manifest, alex))));
         }
@@ -125,7 +127,7 @@ public:
         Bench b;
         UPDRAFT_COMPARE(b.after(b.script("echo 1", "bash")), std::string("refused no-bash"));       // allowed, but not on Windows
         UPDRAFT_COMPARE(b.after(b.script("echo 1", "python3")), std::string("refused interpreter"));
-        UPDRAFT_COMPARE(b.after(b.command(CommandAction::Pause)), std::string("refused old-system"));
+        UPDRAFT_COMPARE(b.after(b.command(CommandAction::Restart)), std::string("refused old-system"));
         UPDRAFT_COMPARE(b.after(b.command(CommandAction::CheckNow)), std::string("applied"));
         Command collect = b.command(CommandAction::Collect);
         collect.collect.names = {"logs"};
@@ -176,6 +178,33 @@ public:
         newer.version = "3.0.0";
         UPDRAFT_COMPARE(b.after(newer), std::string("failed install"));                              // the policy names none such
         UPDRAFT_COMPARE(b.pc.m.runs.size(), std::size_t(1));
+    }
+
+    void pausesGoesBackAndTellsWhoComesAfterIt()
+    {
+        Bench b(json(R"({"install_mode":"auto"})"));
+        UPDRAFT_COMPARE(b.after(b.command(CommandAction::Pause)), std::string("applied"));
+        b.release();
+        UPDRAFT_COMPARE(b.pc.fact("Updates"), std::string("paused"));
+        b.pc.run();
+        REQUIRE(b.installed().empty());
+        UPDRAFT_COMPARE(b.after(b.about(CommandAction::Install, "1.0.0")), std::string("refused held"));   // as the agent does
+        UPDRAFT_COMPARE(b.after(b.command(CommandAction::Resume)), std::string("applied"));
+        b.pc.run();
+        UPDRAFT_COMPARE(b.installed(), std::string("1.0.0"));
+        UPDRAFT_COMPARE(b.after(b.about(CommandAction::Rollback)), std::string("failed rollback"));        // there is nothing before it
+
+        // A client can't say of itself that it was replaced: the next one does, by its version.
+        const auto replacedBy = [&](const std::string &version) {
+            const std::string id = b.send(b.command(CommandAction::Restart));
+            Json all = b.pc.state(), commands = all["commands"];
+            commands.set("open", Json(Json::Array{id})).set("replacing", id).set("replacing_with", version).set("used", Json().set("kim", b.serial));
+            REQUIRE(Fs::writeFileAtomic(b.pc.folder + "/state.jsn", all.set("commands", commands).dump()));
+            b.pc.run();
+            return b.result(id);
+        };
+        UPDRAFT_COMPARE(replacedBy(lite::Engine::version().toString()), std::string("applied"));
+        UPDRAFT_COMPARE(replacedBy("99.0.0"), std::string("failed install"));
     }
 
     void sendsFilesOnlyTheSignerCanOpen()
@@ -301,6 +330,7 @@ UPDRAFT_CASE(TstOldCommands, runsAScriptNobodyOnTheWayCanRead)
 UPDRAFT_CASE(TstOldCommands, tellsHowAScriptEnded)
 UPDRAFT_CASE(TstOldCommands, refusesWhatItMayNotOrCannot)
 UPDRAFT_CASE(TstOldCommands, installsWhatSomebodySignedFor)
+UPDRAFT_CASE(TstOldCommands, pausesGoesBackAndTellsWhoComesAfterIt)
 UPDRAFT_CASE(TstOldCommands, sendsFilesOnlyTheSignerCanOpen)
 UPDRAFT_CASE(TstOldCommands, neverSendsItsOwnFiles)
 UPDRAFT_CASE(TstOldCommands, neverRunsOneTwice)

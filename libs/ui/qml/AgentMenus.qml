@@ -1,0 +1,23 @@
+import QtQuick
+import QtQuick.Templates as T
+
+// The menu bar of a Mac. Elsewhere the same is in the window.
+T.MenuBar {
+    id: menus
+    required property AgentDesk desk
+    signal quitAsked
+    signal colorsAsked
+    T.Menu {
+        title: qsTr("Updates")
+        T.MenuItem { text: qsTr("Check for updates"); enabled: menus.desk.online && !menus.desk.checking; onTriggered: menus.desk.check() }
+        T.MenuItem { text: menus.desk.paused ? qsTr("Resume updates") : qsTr("Pause updates"); enabled: menus.desk.online; onTriggered: menus.desk.togglePause() }
+        T.MenuItem { text: qsTr("Quit Updraft"); onTriggered: menus.quitAsked() }
+    }
+    T.Menu {
+        title: qsTr("View")
+        T.MenuItem { text: qsTr("Updates"); onTriggered: menus.desk.place = AgentDesk.Updates }
+        T.MenuItem { text: qsTr("History"); onTriggered: menus.desk.place = AgentDesk.History }
+        T.MenuItem { text: qsTr("This computer"); onTriggered: menus.desk.place = AgentDesk.Computer }
+        T.MenuItem { text: qsTr("Colors…"); onTriggered: menus.colorsAsked() }
+    }
+}

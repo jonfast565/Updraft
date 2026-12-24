@@ -18,6 +18,7 @@
     "pugixml",
     "sqlite3",
     "utf8proc",
+    "zlib",
     "zstd"
   ],
   "features": {

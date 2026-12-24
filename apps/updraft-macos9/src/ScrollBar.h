@@ -22,7 +22,8 @@ public:
     void click(Point at, short modifiers);
 
 private:
-    static pascal void pressed(ControlHandle bar, short part);
+    static pascal void pressed(ControlHandle bar, short part) { follow(bar, part); }   // whole here: the 68K compiler fails otherwise
+    static void follow(ControlHandle bar, short part);
     ControlHandle m_bar;
     int m_shown = 1, m_drawn = 0;                // how much fits, and what was last shown
     std::function<void()> m_moved;

@@ -3,6 +3,7 @@
 #include "MacApplication.h"
 #include "MacArchive.h"
 #include "MacFile.h"
+#include "MacSystem.h"
 #include "MacScript.h"
 #include "MacTcp.h"
 #include "updraft/lite/Files.h"
@@ -18,7 +19,14 @@
 
 // Not in Retro68's own headers; from Inside Macintosh.
 struct MapLocation { long latitude, longitude, gmtDelta; };
+struct UnsignedWide { unsigned long hi, lo; };
+#ifdef __m68k__
+extern "C" pascal void ReadLocation(MapLocation *where) M68K_INLINE(0x205F, 0x203C, 0x000C, 0x00E4, 0xA051);
+extern "C" pascal void Microseconds(UnsignedWide *sinceStart) M68K_INLINE(0xA193, 0x225F, 0x22C8, 0x2280);
+#else
 extern "C" pascal void ReadLocation(MapLocation *where);
+extern "C" pascal void Microseconds(UnsignedWide *sinceStart);
+#endif
 
 namespace updraft::macos9 {
 
@@ -60,7 +68,11 @@ std::int64_t Mac9Host::uptimeSeconds() const { return TickCount() / 60; }
 
 bool Mac9Host::makeFolder(const std::string &path) { return MacFile::makeFolder(path); }
 bool Mac9Host::remove(const std::string &path) { return MacFile::remove(path); }
-bool Mac9Host::rename(const std::string &from, const std::string &to) { return MacFile::rename(from, to); }
+// Another folder is left to the caller, who copies; but nobody can delete the application that runs, only move it.
+bool Mac9Host::rename(const std::string &from, const std::string &to)
+{
+    return from == s_program ? MacFile::carry(from, to) : MacFile::rename(from, to);
+}
 
 std::vector<lite::Host::Listed> Mac9Host::list(const std::string &folder) { return MacFile::list(folder); }
 
@@ -74,7 +86,7 @@ std::unique_ptr<lite::Stream> Mac9Host::open(const std::string &path, bool write
 {
     FSSpec spec;
     const OSErr e = MacFile::spec(path, &spec);
-    if (e == fnfErr && write && FSpCreate(&spec, MacFile::kCreator, 'TEXT', 0) != noErr) return nullptr;
+    if (e == fnfErr && write && Hfs::create(spec, MacFile::kCreator, 'TEXT') != noErr) return nullptr;
     if (e != noErr && !(e == fnfErr && write)) return nullptr;
     return MacFile::open(spec, MacFile::Fork::Data, write);
 }
@@ -84,26 +96,64 @@ std::unique_ptr<lite::Stream> Mac9Host::connect(const std::string &server, int p
     return MacTcp::connect(server, port, kPatience, [this] { working({}); }, why);
 }
 
-std::string Mac9Host::programFolder()
+std::uint64_t Mac9Host::microseconds()
 {
-    ProcessSerialNumber self = {0, kCurrentProcess};
-    FSSpec spec = {};
-    ProcessInfoRec info = {};
-    info.processInfoLength = sizeof info;
-    info.processAppSpec = &spec;
-    if (GetProcessInformation(&self, &info) != noErr) return {};
-    const std::string path = MacFile::pathOf(spec);
-    return path.substr(0, path.rfind(':'));
+    if (MacSystem::before7()) return std::uint64_t(TickCount()) * 1000000 / 60;
+    UnsignedWide t = {};
+    Microseconds(&t);
+    return std::uint64_t(t.hi) << 32 | t.lo;
+}
+
+void Mac9Host::happened(const void *event, std::size_t size)
+{
+    m_tls.random().add(event, size);
+    m_tls.random().number(microseconds());
+}
+
+void Mac9Host::gather(lite::RandomPool &random)
+{
+    Point mouse = {};
+    ProcessSerialNumber self = {};
+    unsigned long now = 0;
+    GetMouse(&mouse);
+    if (!MacSystem::before7()) GetCurrentProcess(&self);
+    GetDateTime(&now);
+    random.number(mouse);
+    random.number(self);
+    random.number(now);
+    random.number(TickCount());
+    random.number(FreeMem());
+    random.number(MacSystem::before7() ? 0 : TempFreeMem());
+    random.number(microseconds());
+}
+
+std::unique_ptr<lite::Stream> Mac9Host::secured(std::unique_ptr<lite::Stream> plain, const std::string &server, std::string *why)
+{
+    m_tls.gather = &Mac9Host::gather;
+    m_tls.clock = &Mac9Host::microseconds;
+    return m_tls.over(std::move(plain), server, why);
+}
+
+std::string Mac9Host::programFolder() { return s_program.substr(0, s_program.rfind(':')); }
+
+std::string Mac9Host::programPath()
+{
+    Str255 name = {};   // the file the program's own resources are in
+    FCBPBRec pb = {};
+    pb.ioNamePtr = name;
+    pb.ioRefNum = CurResFile();
+    if (PBGetFCBInfoSync(&pb) != noErr) return {};
+    return MacFolder{pb.ioFCBVRefNum, pb.ioFCBParID}.path() + ":" + MacFile::text(name);
 }
 
 std::string Mac9Host::refusal(const InstallerSpec &spec, const std::string &extension) const
 {
     if (spec.type != InstallerSpec::Type::Custom) return "Only applications and AppleScripts can be installed here";
-    if (!spec.args.empty()) return "Mac OS 9 cannot pass arguments to an installer";
+    if (!spec.args.empty()) return "Mac OS cannot pass arguments to an installer";
     if (extension == ".applescript") return {};
     if (extension == ".sit") return spec.attended ? "An application from an archive (.sit) is installed without questions" : std::string();
     if (extension != ".bin") return "Only applications (.sit, or .bin as MacBinary) and AppleScripts (.applescript) can be installed here";
-    return spec.attended ? std::string() : "Mac OS 9 cannot tell how an application ended: publish it as attended";
+    return spec.attended ? std::string() : "Mac OS cannot tell how an application ended: publish it as attended";
 }
 
 lite::RunResult Mac9Host::run(const lite::RunRequest &request)
@@ -114,6 +164,17 @@ lite::RunResult Mac9Host::run(const lite::RunRequest &request)
     lite::RunResult failed;
     const auto source = lite::Files::read(*this, request.file, MacScript::kMaxBytes, &failed.error);
     return source ? MacScript::run(*source, request.timeoutSeconds, [this] { working({}); }) : failed;
+}
+
+lite::RunResult Mac9Host::runInstalled(const lite::RunRequest &request)
+{
+    using End = lite::RunResult::End;
+    if (!request.args.empty()) return {End::NotStarted, -1, "Mac OS cannot pass arguments"};
+    FSSpec spec;
+    if (MacFile::spec(request.file, &spec) != noErr) return {End::NotStarted, -1, request.file + " is not on this Mac"};
+    if (tellsHowItEnded(request.file)) return run(request);
+    const lite::RunResult r = MacApplication::start(spec);
+    return r.end == End::Unknown ? lite::RunResult{r.end, -1, "Mac OS cannot tell how an application ended"} : r;
 }
 
 } // namespace updraft::macos9

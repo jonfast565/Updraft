@@ -1,4 +1,7 @@
 #pragma once
+#include "InternetSettings.h"
+#include "Mac9Computer.h"
+#include "Tls.h"
 #include "updraft/lite/Host.h"
 
 #include <functional>
@@ -11,7 +14,9 @@ namespace updraft::macos9 {
 class Mac9Host : public lite::Host {
 public:
     lite::Paths paths() const override { return lite::Paths(lite::Paths::Style::Classic); }
-    std::string platform() const override { return "macos9-ppc"; }
+    std::string platform() const override { return UPDRAFT_PLATFORM; }
+    lite::Computer *computer() override { return &m_computer; }
+    std::string program() const override { return s_program; }
     std::string machineName() const override;
     base::TimePoint now() const override;
     std::int64_t uptimeSeconds() const override;
@@ -25,16 +30,39 @@ public:
     std::unique_ptr<lite::Stream> connect(const std::string &server, int port, std::string *why) override;
     std::string refusal(const InstallerSpec &spec, const std::string &extension) const override;
     lite::RunResult run(const lite::RunRequest &request) override;
+    // An AppleScript says how it ended; an application never does.
+    lite::RunResult runInstalled(const lite::RunRequest &request) override;
+    bool tellsHowItEnded(const std::string &file) const override { return lite::Paths::extension(file) == ".applescript"; }
+
+    // Mac OS 9 has no https and no random numbers: both are this client's own. What a person does with mouse and keys, and when, helps.
+    bool securesItself() const override { return true; }
+    std::unique_ptr<lite::Stream> secured(std::unique_ptr<lite::Stream> plain, const std::string &server, std::string *why) override;
+    void happened(const void *event, std::size_t size);
+
+    lite::ProxySettings proxies() const override { return InternetSettings::proxies(); }
+    // An archive's application takes the place of the one before. MacBinary installers never say how they ended.
+    bool replaces(const std::string &extension) const override { return extension == ".sit"; }
 
     lite::Charset::Name charset() const override { return lite::Charset::Name::MacRoman; }
+    void step(const lite::Step &step) override { if (onStep) onStep(step); }
+    void progress(int percent) override { if (onProgress) onProgress(percent); }
     void working(const std::string &what) override { if (onWorking) onWorking(what); }
     std::function<void(const std::string &)> onWorking;   // the window shows it; "" = still the same
+    std::function<void(int)> onProgress;
+    std::function<void(const lite::Step &)> onStep;
 
+    static std::string programPath();     // where the application was when it opened
     static std::string programFolder();   // where the application is
     static void useLocalTime();           // makes localtime() this Mac's; call it once, first
 
 private:
     static long secondsFromGmt();         // this Mac's clock minus GMT
+    static std::uint64_t microseconds();
+    static void gather(lite::RandomPool &random);
+
+    static inline std::string s_program = programPath();
+    lite::Tls m_tls{*this, programFolder()};
+    Mac9Computer m_computer;
 };
 
 } // namespace updraft::macos9

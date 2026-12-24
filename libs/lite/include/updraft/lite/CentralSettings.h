@@ -17,13 +17,13 @@ public:
     // What to run with. The computer's own file has to be good by itself. `starting`: counted while new settings are on trial.
     static std::optional<Config> load(Host &host, const std::string &folder, bool starting, std::string *why);
     // Whether these would work with the computer's own file; nullopt and why not.
-    static std::optional<Config> with(const std::string &own, const SettingsKeeper &keeper, const Paths &paths, std::string *why);
+    static std::optional<Config> with(const std::string &own, const SettingsKeeper &keeper, const Paths &paths, bool secure, std::string *why);
     // Names of settings the fleet made that mean nothing here.
-    static std::vector<std::string> ignored(const SettingsKeeper &keeper);
+    static std::vector<std::string> ignored(const SettingsKeeper &keeper, bool secure);
     static std::string fileOf(Host &host, const std::string &folder) { return host.paths().join(folder, "config.jsn"); }
 
 private:
-    static base::Json merged(const base::Json &own, const SettingsKeeper &keeper);
+    static base::Json merged(const base::Json &own, const SettingsKeeper &keeper, bool secure);
 };
 
 } // namespace updraft::lite

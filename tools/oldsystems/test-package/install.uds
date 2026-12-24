@@ -1,0 +1,39 @@
+; The package the tests of the old clients install: version 2 lacks a file of version 1, version 3 fails halfway.
+!ifndef PRODUCT
+!define PRODUCT package
+!endif
+Product "${PRODUCT}"
+Name "Package"
+Version "${VERSION}"
+InstallDir "$APPDIR/Updraft Test"
+!ifdef MACOSX
+RequestExecutionLevel user
+!else
+RequestExecutionLevel admin
+!endif
+Section "Files" FILES /required
+  SetOutPath "$INSTDIR"
+  File /r "*"
+  FileWrite "$INSTDIR/settings.ini" "[a]$\r$\n"
+  WriteINIStr "$INSTDIR/settings.ini" "a" "from" "$INSTALL_MODE $PREV_VERSION"
+!ifdef WINDOWS
+  WriteRegStr HKLM "Software\Updraft Test" "Version" "$VERSION"
+  WriteRegDWORD HKLM "Software\Updraft Test" "Number" 7
+  CreateShortcut "$SMPROGRAMS/Updraft Test" "$INSTDIR/proof.bat" "one"
+  CreateShortcut "$SMPROGRAMS/Updraft Test Notes" "C:/WINDOWS/NOTEPAD.EXE" "$\"$INSTDIR/settings.ini$\""
+  AddUninstallEntry updrafttest "Updraft Test" "$VERSION" "Updraft tests" "$INSTDIR/proof.bat" /machine
+  ExecWait "$\"$INSTDIR/proof.bat$\" $VERSION"
+!endif
+!ifdef MACOSX
+  Chmod "$INSTDIR/proof.sh" 0755
+  Symlink "proof.sh" "$INSTDIR/link"
+  ExecWait "$\"$INSTDIR/proof.sh$\" $VERSION"
+!endif
+!ifdef MACOS9
+  CreateShortcut "$APPDIR/Updraft Test alias" "$INSTDIR/Demo"
+  ExecWait "$\"$INSTDIR/proof.applescript$\""
+!endif
+!ifdef FAILS
+  Abort "it cannot go on"
+!endif
+SectionEnd

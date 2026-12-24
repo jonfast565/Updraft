@@ -1,5 +1,6 @@
 #pragma once
 #include "ClientProcess.h"
+#include "Tray.h"
 #include "updraft/lite/Contents.h"
 
 #include <string>
@@ -9,10 +10,11 @@
 
 namespace updraft::win9x {
 
-// The one window: a dialog of Windows' own controls (window.rc), filled from lite::Contents, and updraft9x.exe doing the work.
+// The one window: a dialog of Windows' own controls (window.rc), filled from lite::Contents, and the client doing the work. Closed, it
+// goes on as an icon beside the clock and checks every hour; where Windows has no such icon, closing ends it.
 class MainWindow {
 public:
-    static int run(HINSTANCE program, int show);
+    static int run(HINSTANCE program, int show, bool inTray);   // inTray: only the icon
 
 private:
     using Action = lite::Contents::Action;
@@ -24,16 +26,23 @@ private:
     bool handle(UINT message, WPARAM w, LPARAM l);
     void setUp();
     void command(int id);
+    void perform(Action action);          // asks first where it has to
+    void open();
+    void close();
+    void trayMenu();
+    void copy();
+    void showFilter(lite::Contents::Filter filter);
     bool notified(const NMHDR &what);
 
     void openTab(int tab);
     void addColumns();
     void addRows();
     void showDetail();        // about the selected product
+    void showProgress();
     void showState();         // the status bar, the progress bar and which buttons rest
     void reload();            // status.ini
 
-    void start(Action action);
+    void start(Action action, const std::string &answer = {});
     void watch();             // the client's end
     void about() const;
     void say(const std::string &what, UINT icon) const { MessageBoxA(m_window, what.c_str(), "Updraft", MB_OK | icon); }
@@ -46,8 +55,12 @@ private:
     HWND m_window = nullptr;
     HINSTANCE m_program = nullptr;
     ClientProcess m_client;
+    Tray m_tray;
+    HMENU m_trayMenu = nullptr;
+    UINT m_taskbar = 0;                  // the message of a taskbar that started again
+    int m_ready = 0;                     // updates that were ready at the last look
     lite::Contents m_contents;
-    Tab m_tab = Tab::Software;
+    Tab m_tab = Tab::Updates;
     bool m_filling = false;              // the list changes because the program fills it
     bool m_quiet = false;                // nobody asked for this check
 };

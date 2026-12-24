@@ -8,6 +8,7 @@
 # QEMU=1 runs it in QEMU (qemu-system-i386) instead, with a picture of the screen in FOLDER/result/screen.png at the end.
 # SERVE="80:8445 70:7070", with QEMU=1: 10.0.2.100 answers there on port 80 with this Mac's port 8445, and so on. The machine
 # reaches nothing else.
+# KEYS="60:ret 70:ret", with QEMU=1: presses Return after so many seconds, as to sign in.
 # CONF=<dosbox-x configuration> gives the copy the hardware that Windows was set up on; DISK2=<image> becomes drive D:.
 set -euo pipefail
 [ $# -ge 2 ] || { sed -n 2,12p "$0"; exit 2; }
@@ -52,6 +53,7 @@ fi
 PID=$!
 
 SECONDS=0
+if [ -n "${QEMU:-}" ]; then for k in ${KEYS:-}; do (sleep "${k%%:*}"; printf 'sendkey %s\n' "${k##*:}" | nc -U -w 1 "$WORK/mon" >/dev/null || true) & done; fi
 until mdir -b -i "$C" ::/UPDRAFT/DONE.TXT >/dev/null 2>&1; do
   kill -0 "$PID" 2>/dev/null || { echo "error: the emulator stopped" >&2; tail -20 "$WORK/dosbox.log" >&2; PID=; exit 1; }
   [ "$SECONDS" -lt "$LIMIT" ] || { echo "error: no result after $LIMIT s" >&2; break; }

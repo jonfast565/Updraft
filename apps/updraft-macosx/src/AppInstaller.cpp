@@ -1,5 +1,7 @@
 #include "AppInstaller.h"
 
+#include "CodeSign.h"
+
 #include "SitWriter.h"
 #include "Tree.h"
 #include "updraft/lite/Payload.h"
@@ -13,8 +15,8 @@ namespace updraft::macosx {
 
 using lite::RunResult;
 
-AppInstaller::AppInstaller(const lite::RunRequest &request)
-    : m_request(request), m_area(request.folder + "/unpacked"), m_image(request.folder + "/image"), m_replaced(request.folder + "/replaced"),
+AppInstaller::AppInstaller(MacOSXHost &host, const lite::RunRequest &request)
+    : m_host(host), m_request(request), m_area(request.folder + "/unpacked"), m_image(request.folder + "/image"), m_replaced(request.folder + "/replaced"),
       m_applications(request.applications.empty() ? "/Applications" : request.applications) {}
 
 RunResult AppInstaller::install()
@@ -27,8 +29,7 @@ RunResult AppInstaller::install()
 
 RunResult AppInstaller::fromArchive()
 {
-    MacOSXHost host;
-    const auto archive = host.open(m_request.file, false);
+    const auto archive = lite::Progress::counted(m_host, m_host.open(m_request.file, false), m_request.size);
     if (!archive) return failed("Cannot open " + m_request.file);
     SitWriter writer(m_area);
     const std::string why = lite::StuffIt::unpack(*archive, writer, {});
@@ -52,13 +53,32 @@ RunResult AppInstaller::choose(const std::string &folder, bool copied)
     const lite::Payload::Item *item = lite::Payload::pick(items, &why);
     if (!item) return failed(why);
     const std::string from = folder + "/" + item->name;
+    if (item->kind == lite::Payload::Kind::Package && !(why = signedBy(*item, from)).empty()) return failed(why);
     if (item->kind == lite::Payload::Kind::Package) return start(MacOSXHost::packageLine(from));
     if (!copied) {
         const RunResult copy = start({"/usr/bin/ditto", "--rsrc", from, m_area + "/" + item->name});
         if (!well(copy)) return copy.end == RunResult::End::Exited ? failed("Cannot copy " + item->name + " (is the disk full?)") : copy;
     }
-    why = place(item->name);
+    why = signedBy(*item, m_area + "/" + item->name);
+    if (why.empty()) why = place(item->name);
     return why.empty() ? RunResult{RunResult::End::Exited, 0, {}} : failed(why);
+}
+
+std::string AppInstaller::signedBy(const lite::Payload::Item &item, const std::string &path) const
+{
+    if (!m_request.signer) return {};
+    const std::string &team = m_request.signer->teamId;
+    if (item.kind == lite::Payload::Kind::Package) return CodeSign::readsPackages() ? CodeSign::package(path, team) : "The vendor's signature cannot be checked here";
+    const std::vector<lite::Payload::Item> inside = Tree::list(path);
+    const bool folder = lite::Paths::extension(item.name) != ".app";
+    if (!folder) return CodeSign::application(path, team);
+    std::string found;
+    for (const lite::Payload::Item &i : inside) {
+        if (lite::Paths::extension(i.name) != ".app") continue;
+        if (const std::string why = CodeSign::application(path + "/" + i.name, team); !why.empty()) return why;
+        found = i.name;
+    }
+    return found.empty() ? "There is no application in " + item.name + " whose signature could be checked" : std::string();
 }
 
 std::string AppInstaller::place(const std::string &name) const

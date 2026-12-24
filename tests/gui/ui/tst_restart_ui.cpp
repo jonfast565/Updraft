@@ -3,7 +3,7 @@
 // UPDRAFT_SCREENSHOTS=<dir> saves the window in light and dark mode.
 #include "RootText.h"
 #include "../support/GuiTestNetwork.h"
-#include "../support/Snap.h"
+#include "../support/QuickLook.h"
 
 #include "updraft/agent/AgentService.h"
 #include "updraft/ui/RestartController.h"
@@ -12,11 +12,11 @@
 #include "Test.h"
 #include "TestUtil.h"
 
-#include <QAbstractButton>
 #include <QApplication>
 
 using namespace updraft;
 using client::RestartPlan;
+using updraft::test::QuickLook;
 
 namespace {
 
@@ -25,29 +25,6 @@ public:
     void show(const notify::Notification &n) override { bodies << n.body; }
     QStringList bodies;
 };
-
-QPalette darkPalette()
-{
-    QPalette p;
-    for (const auto &[role, c] : std::initializer_list<std::pair<QPalette::ColorRole, QColor>>{
-             {QPalette::Window, {0x1e, 0x1e, 0x1e}}, {QPalette::WindowText, {0xef, 0xef, 0xef}}, {QPalette::Base, {0x19, 0x19, 0x19}},
-             {QPalette::Text, {0xef, 0xef, 0xef}}, {QPalette::Button, {0x2a, 0x2a, 0x2a}}, {QPalette::ButtonText, {0xef, 0xef, 0xef}},
-             {QPalette::AlternateBase, {0x24, 0x24, 0x24}}, {QPalette::Highlight, {0x33, 0x8c, 0xed}}})
-        p.setColor(role, c);
-    return p;
-}
-
-void snapBoth(QWidget *w, const QString &name)
-{
-    const QPalette before = qApp->palette();
-    test::Wait::wait(60);
-    test::snap(w, name, false);
-    qApp->setPalette(darkPalette());
-    test::Wait::wait(60);
-    test::snap(w, name + "-dark", false);
-    qApp->setPalette(before);
-    test::Wait::wait(60);
-}
 
 } // namespace
 
@@ -83,15 +60,20 @@ public:
         UPDRAFT_COMPARE(service.engine().startRestart(cmd), std::string());
         UPDRAFT_TRY(restarts.notice() != nullptr, 5000);   // any time is allowed, so the last warning comes at once
         ui::RestartNotice *n = restarts.notice();
-        REQUIRE(n->headline()->text().startsWith("This computer restarts "));
-        REQUIRE(n->details()->text().contains("Save your work."));
-        REQUIRE((n->hourButton()->isVisibleTo(n) && n->latestButton()->isVisibleTo(n)));
+        REQUIRE(n->headline().startsWith("This computer restarts "));
+        REQUIRE(n->details().contains("Save your work."));
+        REQUIRE((n->canHour() && n->canLatest()));
         REQUIRE(restarts.menuAction()->isVisible());
-        for (const QAbstractButton *b : n->findChildren<QAbstractButton *>()) REQUIRE(!b->accessibleName().isEmpty());
-        for (const QPushButton *b : {n->hourButton(), n->latestButton(), n->closeButton()}) REQUIRE(b->width() >= b->sizeHint().width());   // no text cut off
-        snapBoth(n, "restart-1-warning");
+        QuickLook::settle();
+        UPDRAFT_COMPARE(QuickLook::unnamed(n->window()), QString());
+        for (const char *b : {"hour", "latest", "close"}) {   // no text cut off
+            const QQuickItem *i = QuickLook::item(n->window(), b);
+            REQUIRE(i);
+            REQUIRE(i->width() >= i->implicitWidth());
+        }
+        QuickLook::snapBoth(n->window(), "restart-1-warning");
 
-        n->hourButton()->click();
+        REQUIRE(QuickLook::click(n->window(), "hour"));
         UPDRAFT_TRY(restarts.notice() == nullptr, 5000);
         UPDRAFT_COMPARE(service.engine().status()["restart"]["phase"].asString(), std::string("planned"));
         UPDRAFT_TRY(sink.bodies.size() == 1, 5000);        // told once when it is now
@@ -99,12 +81,13 @@ public:
         UPDRAFT_COMPARE(sink.bodies.size(), 1);
         restarts.menuAction()->trigger();
         REQUIRE(restarts.notice() != nullptr);
-        restarts.notice()->latestButton()->click();
+        test::Wait::wait(50);
+        REQUIRE(QuickLook::click(restarts.notice()->window(), "latest"));
         UPDRAFT_TRY(!service.engine().status()["restart"]["postpone"].asBool(true), 5000);
         UPDRAFT_TRY(restarts.notice() == nullptr, 5000);
         restarts.menuAction()->trigger();
-        REQUIRE(!restarts.notice()->latestButton()->isVisibleTo(restarts.notice()));
-        REQUIRE(restarts.notice()->details()->text().contains("can't be put off"));
+        REQUIRE(!QuickLook::item(restarts.notice()->window(), "latest"));
+        REQUIRE(restarts.notice()->details().contains("can't be put off"));
 
         REQUIRE(service.engine().restarts()->cancel("cmd-1"));
         UPDRAFT_TRY(!restarts.menuAction()->isVisible(), 5000);
@@ -121,15 +104,15 @@ public:
         p.postpone = true;
         ui::RestartNotice n(p);
         n.show();
-        REQUIRE(n.details()->text().contains("<b>Alex</b>"));   // as text
-        REQUIRE(!n.hourButton()->isVisibleTo(&n));              // an hour is past the limit
-        REQUIRE(n.latestButton()->isVisibleTo(&n));
+        REQUIRE(n.details().contains("<b>Alex</b>"));   // as text
+        REQUIRE(!QuickLook::item(n.window(), "hour"));              // an hour is past the limit
+        REQUIRE(QuickLook::item(n.window(), "latest"));
         p.postpone = false;
         n.setPlan(p);
-        snapBoth(&n, "restart-2-final");
+        QuickLook::snapBoth(n.window(), "restart-2-final");
         p.phase = RestartPlan::Phase::Restarting;
         n.setPlan(p);
-        REQUIRE(n.headline()->text().contains("is restarting"));
+        REQUIRE(n.headline().contains("is restarting"));
 
         REQUIRE(!RestartPlan::read({}));
         REQUIRE(!RestartPlan::read(base::Json().set("at", "soon")));

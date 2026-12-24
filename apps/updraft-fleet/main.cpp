@@ -1,8 +1,10 @@
 // updraft-fleet: the fleet console. Talks to updraft-fleet-server's admin API.
+#include "updraft/quick_style/Theme.h"
 #include "updraft/fleet_ui/QtFleetClient.h"
 #include "updraft/fleet_ui/Choices.h"
 #include "updraft/fleet_ui/ConsoleWindow.h"
 #include "updraft/fleet_ui/FleetTray.h"
+#include "updraft/fleet_ui/FleetWindow.h"
 #include "updraft/secret_store/SecretStore.h"
 #include "updraft/ui_style/Notifier.h"
 #include "updraft/ui_style/TraySink.h"
@@ -15,6 +17,59 @@
 
 using namespace updraft;
 
+// The tray, and notifications through it, for either window. Without a tray (some Linux desktops) the window just behaves normally.
+class Presence {
+public:
+    explicit Presence(QSettings *settings) : m_sink(m_tray.tray()), m_notifier(&m_sink, settings)
+    {
+        const bool tray = fleet_ui::FleetTray::available();
+        QApplication::setQuitOnLastWindowClosed(!tray);
+        for (const auto &c : fleet_ui::FleetEvents::categories()) m_notifier.addCategory(c);
+        m_tray.muteAction()->setChecked(m_notifier.muted());
+        QObject::connect(&m_notifier, &notify::Notifier::changed, &m_tray, [this] { m_tray.muteAction()->setChecked(m_notifier.muted()); });
+        QObject::connect(&m_tray, &fleet_ui::FleetTray::muteToggled, &m_notifier, &notify::Notifier::setMuted);
+        QObject::connect(&m_tray, &fleet_ui::FleetTray::quitRequested, qApp, &QApplication::quit);
+        if (tray) m_tray.show();
+    }
+    notify::Notifier *notifier() { return &m_notifier; }
+    // `from` raises notifications; `window` is what a click opens.
+    template <class From, class Window> void serve(From *from, Window *window, fleet_ui::ConsoleCore *core)
+    {
+        QObject::connect(from, &From::notificationRaised, &m_notifier, [this](const notify::Notification &n) { m_notifier.notify(n); });
+        QObject::connect(&m_notifier, &notify::Notifier::clicked, window, &Window::handleAction);
+        m_tray.serve(core, [window](const QString &action) { window->handleAction(action); });
+    }
+
+private:
+    fleet_ui::FleetTray m_tray;
+    ui_style::TraySink m_sink;
+    notify::Notifier m_notifier;
+};
+
+// The new window on the console's core.
+class QuickConsole {
+public:
+    static int run(QApplication &app, QSettings &settings, const QUrl &url, const QString &token, secret_store::SecretStore *store)
+    {
+        fleet_ui::QtFleetClient client;
+        fleet_ui::ConsoleCore core(&client);
+        core.session()->setStore(store);
+        QObject::connect(&core, &fleet_ui::ConsoleCore::serverChosen, &core, [&](const QUrl &u) { fleet_ui::SessionController::rememberServer(settings, u, client.token()); });
+        QObject::connect(core.session(), &fleet_ui::SessionController::forgotten, &core, [&settings] { settings.remove("token"); });
+        core.scriptDesk()->setDraftsDir(QFileInfo(QString::fromStdString(publish::PlanStore::defaultDir())).path() + "/scripts");
+        fleet_ui::FleetWindow window(&core);
+        window.restoreView(settings);
+        Presence presence(&settings);
+        presence.serve(&core, &window, &core);
+        QObject::connect(&window, &fleet_ui::FleetWindow::quitRequested, &app, &QApplication::quit);
+        QObject::connect(&app, &QApplication::aboutToQuit, &window, [&] { window.saveView(settings); });
+        window.show();
+        if (!url.isEmpty() && !token.isEmpty()) core.connectWithToken(url, token.toUtf8());
+        else if (url.isEmpty() || !core.session()->resume(url)) core.session()->askToSignIn(url);
+        return app.exec();
+    }
+};
+
 int main(int argc, char **argv)
 {
     QApplication app(argc, argv);
@@ -24,10 +79,12 @@ int main(int argc, char **argv)
     QCommandLineParser p;
     p.addHelpOption();
     p.addOptions({{"server", "Fleet server address (otherwise the one used last time)", "url"},
-                  {"token", "The shared admin token (otherwise the sign-in from last time)", "token"}});
+                  {"token", "The shared admin token (otherwise the sign-in from last time)", "token"},
+                  {"quick", "Open the new window (not all pages are in it yet)"}});
     p.process(app);
 
     QSettings settings;
+    quick_style::Theme::instance()->keepIn(quick_style::Theme::sharedSettings());
     keys::KeyRing::useSystem();
     keys::KnownFleet::useSystem();
     fleet_ui::Recent::setSettings(&settings);
@@ -36,6 +93,8 @@ int main(int argc, char **argv)
     fleet_ui::SessionController::moveOutOfSettings(settings, *store);
     const QString token = p.isSet("token") ? p.value("token") : fleet_ui::SessionController::leftInSettings(settings, url);
 
+    if (p.isSet("quick")) return QuickConsole::run(app, settings, url, token, store.get());
+
     fleet_ui::QtFleetClient client;
     fleet_ui::ConsoleWindow window(&client);
     window.session()->setStore(store.get());
@@ -43,31 +102,16 @@ int main(int argc, char **argv)
     QObject::connect(window.session(), &fleet_ui::SessionController::forgotten, [&settings] { settings.remove("token"); });
 
     window.packager()->setSettings(&settings);
+    window.setIdeSettings(&settings);
     window.publishing()->setSettings(&settings);
     window.restoreView(settings);
     QObject::connect(&app, &QApplication::aboutToQuit, &window, [&] { window.saveView(settings); });
 
-    // Tray, and notifications through it. Without a tray (some Linux desktops) the window just behaves normally.
-    const bool tray = fleet_ui::FleetTray::available();
-    QApplication::setQuitOnLastWindowClosed(!tray);
-    fleet_ui::FleetTray fleetTray;
-    ui_style::TraySink sink(fleetTray.tray());
-    notify::Notifier notifier(&sink, &settings);
-    for (const auto &c : fleet_ui::FleetEvents::categories()) notifier.addCategory(c);
-    window.setNotifier(&notifier);
+    Presence presence(&settings);
+    window.setNotifier(presence.notifier());
+    presence.serve(&window, &window, window.core());
     window.setRolloutPlans(QString::fromStdString(publish::PlanStore::defaultDir()));
     window.setScriptDrafts(QFileInfo(QString::fromStdString(publish::PlanStore::defaultDir())).path() + "/scripts");
-    fleetTray.muteAction()->setChecked(notifier.muted());
-    QObject::connect(&notifier, &notify::Notifier::changed, [&] { fleetTray.muteAction()->setChecked(notifier.muted()); });
-    QObject::connect(&fleetTray, &fleet_ui::FleetTray::muteToggled, &notifier, &notify::Notifier::setMuted);
-    QObject::connect(&window, &fleet_ui::ConsoleWindow::notificationRaised, [&](const notify::Notification &n) { notifier.notify(n); });
-    QObject::connect(&notifier, &notify::Notifier::clicked, &window, &fleet_ui::ConsoleWindow::handleAction);
-    QObject::connect(&window, &fleet_ui::ConsoleWindow::statusChanged, &fleetTray, &fleet_ui::FleetTray::setStatus);
-    QObject::connect(&fleetTray, &fleet_ui::FleetTray::openRequested, [&] { window.handleAction("page:overview"); });
-    QObject::connect(&fleetTray, &fleet_ui::FleetTray::attentionRequested, [&] { window.handleAction("page:overview"); });
-    QObject::connect(&fleetTray, &fleet_ui::FleetTray::refreshRequested, &client, &fleet_ui::QtFleetClient::refresh);
-    QObject::connect(&fleetTray, &fleet_ui::FleetTray::quitRequested, &app, &QApplication::quit);
-    if (tray) fleetTray.show();
 
     window.settings()->setServer(url);
     window.show();

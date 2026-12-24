@@ -1,0 +1,167 @@
+#include "updraft/fleet_ui/SignInModel.h"
+#include "updraft/fleet_client/Session.h"
+#include "updraft/fleet_ui/Choices.h"
+
+namespace updraft::fleet_ui {
+
+using fleet_client::SavedSession;
+using fleet_client::SignIn;
+using Kind = SignIn::Answer::Kind;
+
+SignInModel::SignInModel(QtFleetClient *client, secret_store::SecretStore *store, Open browser, QObject *parent)
+    : QObject(parent), m_client(client), m_store(store), m_browser(std::move(browser)), m_signing(client->newSignIn()) {}
+
+SignInModel::~SignInModel() = default;
+
+void SignInModel::begin(const QUrl &server, const QString &user, const QString &reason, secret_store::SecretStore *store, Open browser)
+{
+    close();
+    m_store = store;
+    m_browser = std::move(browser);
+    m_server = server.toString();
+    m_user = user;
+    m_reason = reason;
+    offer({});
+    go(Form);
+    emit wanted();
+    lookAt(m_server);
+}
+
+QStringList SignInModel::servers() const { return Recent::list(QStringLiteral("servers")); }
+
+void SignInModel::close()
+{
+    ++m_round;
+    m_signing->cancel();
+    m_challenge.clear();
+    m_problem.clear();
+    setBusy(false);
+}
+
+void SignInModel::say(const QString &problem)
+{
+    m_problem = problem;
+    emit changed();
+}
+
+void SignInModel::setBusy(bool busy)
+{
+    m_busy = busy;
+    if (busy) m_problem.clear();
+    emit changed();
+}
+
+void SignInModel::go(Step s)
+{
+    m_step = s;
+    say({});
+    emit stepChanged();
+}
+
+void SignInModel::back()
+{
+    m_signing->cancel();
+    go(Form);
+}
+
+bool SignInModel::use(const QString &server)
+{
+    if (server.trimmed().isEmpty()) return say(tr("Enter the server's address.")), false;
+    const std::string why = m_signing->setServer(QUrl::fromUserInput(server.trimmed()).toEncoded().toStdString());
+    if (!why.empty()) say(QString::fromStdString(why));
+    return why.empty();
+}
+
+void SignInModel::lookAt(const QString &server)
+{
+    if (m_busy) return;
+    say({});
+    if (server.trimmed().isEmpty() || !use(server)) return offer({});
+    m_signing->options([this, asked = m_signing->server(), round = m_round](const SignIn::Options &o) {
+        if (round == m_round && asked == m_signing->server()) offer(o);
+    });
+}
+
+void SignInModel::offer(const SignIn::Options &o)
+{
+    m_options = o;
+    if (o.reached && !o.accounts) m_problem = tr("This server has no accounts yet (it is older). Use its admin token.");
+    emit changed();
+}
+
+std::function<void(const SignInModel::Answer &)> SignInModel::mine(void (SignInModel::*then)(const Answer &))
+{
+    return [this, then, round = m_round](const Answer &a) { if (round == m_round) (this->*then)(a); };
+}
+
+void SignInModel::withPassword(const QString &server, const QString &user, const QString &password)
+{
+    if (m_busy || !use(server)) return;
+    if (user.trimmed().isEmpty() || password.isEmpty()) return say(tr("Enter your user name and password."));
+    setBusy(true);
+    const std::string who = user.trimmed().toStdString();
+    m_signing->password(who, password.toStdString(), SavedSession::device(*m_store, m_signing->server(), who), mine(&SignInModel::answered));
+}
+
+void SignInModel::withCode(const QString &code)
+{
+    if (m_busy) return;
+    if (code.trimmed().isEmpty()) return say(tr("Enter a code."));
+    setBusy(true);
+    m_signing->code(m_challenge, code.trimmed().toStdString(), mine(&SignInModel::answered));
+}
+
+void SignInModel::withCompany(const QString &server)
+{
+    if (m_busy || !use(server)) return;
+    go(Browser);
+    m_signing->sso(m_options, [this](const std::string &url) { return m_browser(QUrl::fromEncoded(QByteArray::fromStdString(url), QUrl::StrictMode)); },
+                   mine(&SignInModel::answered));
+}
+
+void SignInModel::askForToken(const QString &server)
+{
+    if (!m_busy && use(server)) go(Token);
+}
+
+void SignInModel::withToken(const QString &server, const QString &token)
+{
+    if (m_busy || !use(server)) return;
+    const std::string typed = token.trimmed().toStdString();
+    const std::string used = typed.empty() ? SavedSession::sharedToken(*m_store, m_signing->server()).value_or(std::string()) : typed;
+    if (used.empty()) return say(tr("Enter the admin token."));
+    setBusy(true);
+    m_signing->sharedToken(used, mine(&SignInModel::tokenAnswered));
+}
+
+void SignInModel::tokenAnswered(const Answer &a)
+{
+    setBusy(false);
+    if (a.kind != Kind::SignedIn) return say(QString::fromStdString(a.message));
+    const QUrl server(QString::fromStdString(m_signing->server()));
+    const QByteArray token = QByteArray::fromStdString(a.session.token);
+    close();
+    emit finished();
+    emit tokenAccepted(server, token);
+}
+
+void SignInModel::answered(const Answer &a)
+{
+    setBusy(false);
+    if (a.kind == Kind::CodeNeeded) {
+        m_challenge = a.challenge;
+        return go(Code);
+    }
+    if (a.kind == Kind::Failed) {
+        if (m_step == Browser || a.restart) go(Form);
+        return say(QString::fromStdString(a.message));
+    }
+    SavedSession::keepDevice(*m_store, m_signing->server(), a.session.user, a.device);
+    const QUrl server(QString::fromStdString(m_signing->server()));
+    const fleet_client::Session session = a.session;   // `a` is the caller's, and closing may end it
+    close();
+    emit finished();
+    emit signedIn(server, session);
+}
+
+} // namespace updraft::fleet_ui

@@ -1,0 +1,107 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+import QtQuick.Templates as T
+import Updraft.Style
+
+Item {
+    id: pane
+    required property ConsoleDesk desk
+    readonly property OverviewModel facts: desk.overview
+    readonly property bool wide: width >= 720
+    component Figure: T.AbstractButton {
+        id: figure
+        property string figures
+        property int tone: 1
+        width: pane.width / 4
+        height: 56
+        focusPolicy: Qt.StrongFocus
+        hoverEnabled: true
+        Keys.onReturnPressed: event => { if (!event.isAutoRepeat) click(); }
+        Keys.onEnterPressed: event => { if (!event.isAutoRepeat) click(); }
+        Accessible.role: Accessible.Button
+        Accessible.name: qsTr("%1: %2").arg(text).arg(figures)
+        contentItem: Item {
+            Column {
+                x: Theme.pad
+                width: parent.width - 2 * x
+                anchors.verticalCenter: parent.verticalCenter
+                UText { text: figure.figures; font.pixelSize: Theme.display; font.weight: Font.DemiBold; color: figure.tone > 1 ? Theme.tones[figure.tone] : Theme.ink; wrapMode: Text.NoWrap }
+                UText { width: parent.width; text: figure.text; font.pixelSize: Theme.small; color: Theme.muted; elide: Text.ElideRight; wrapMode: Text.NoWrap }
+            }
+        }
+        background: Rectangle {
+            color: figure.hovered ? Theme.hover : "transparent"
+            Rectangle { anchors.right: parent.right; width: 1; height: parent.height; color: Theme.line }
+            UFocus { anchors.margins: 0; shown: figure.visualFocus }
+        }
+    }
+    Row {
+        id: tiles
+        Figure { objectName: "online"; text: qsTr("Online"); figures: qsTr("%1 of %2").arg(pane.facts.online).arg(pane.facts.total); onClicked: pane.desk.showMachines("Online") }
+        Figure { objectName: "needing"; text: qsTr("Need attention"); figures: pane.facts.needing; tone: pane.facts.needing > 0 ? 4 : 1; onClicked: pane.desk.showMachines("Attention") }
+        Figure { objectName: "compliant"; text: qsTr("Compliant"); figures: qsTr("%1 of %2").arg(pane.facts.compliant).arg(pane.facts.total); onClicked: pane.desk.place = ConsoleDesk.Compliance }
+        Figure { objectName: "waiting"; text: qsTr("Commands waiting"); figures: pane.facts.waiting; onClicked: pane.desk.place = ConsoleDesk.Rollouts }
+    }
+    Rectangle { id: rule; anchors.top: tiles.bottom; width: parent.width; height: 1; color: Theme.line }
+    Item {
+        id: attention
+        anchors { left: parent.left; top: rule.bottom; bottom: pane.wide ? parent.bottom : undefined }
+        width: pane.wide ? Math.round(parent.width / 2) : parent.width
+        height: Math.round((parent.height - rule.y) / 2)
+        GroupHeading { id: heading; text: qsTr("Needs attention") }
+        UList {
+            objectName: "attention"
+            anchors { left: parent.left; right: parent.right; top: heading.bottom; bottom: parent.bottom }
+            name: qsTr("Needs attention")
+            model: pane.facts.attention
+            onPicked: key => { if (keyed) chosen = key; else pane.desk.openMachine(key); }
+            Keys.onReturnPressed: if (chosen !== "") pane.desk.openMachine(chosen)
+            delegate: UListRow {
+                required property string name
+                required property string reason
+                required tone
+                text: name
+                line: reason
+                selected: key === (ListView.view as UList)?.chosen && ring
+            }
+        }
+        UText { x: Theme.pad; anchors.top: heading.bottom; anchors.topMargin: 4; visible: pane.facts.needing === 0; text: pane.facts.total > 0 ? qsTr("Nothing needs you.") : qsTr("No machines yet."); color: Theme.muted }
+    }
+    Rectangle { x: pane.wide ? attention.width : 0; y: pane.wide ? rule.y : attention.y + attention.height; width: pane.wide ? 1 : parent.width; height: pane.wide ? parent.height - y : 1; color: Theme.line }
+    Flickable {
+        id: versions
+        anchors { left: pane.wide ? attention.right : parent.left; leftMargin: pane.wide ? 1 : 0; right: parent.right; top: pane.wide ? rule.bottom : attention.bottom; topMargin: pane.wide ? 0 : 1; bottom: parent.bottom }
+        clip: true
+        contentHeight: more.height + 12
+        boundsBehavior: Flickable.StopAtBounds
+        T.ScrollBar.vertical: UScroll {}
+        Column {
+            id: more
+            width: versions.width
+            GroupHeading { text: qsTr("Versions") }
+            UText { x: Theme.pad; visible: pane.facts.versions.count === 0; text: qsTr("No software reported yet."); color: Theme.muted }
+            Repeater {
+                model: pane.facts.versions
+                VersionsRow { width: more.width }
+            }
+            GroupHeading { visible: passed.visible; text: qsTr("Checks passed") }
+            Chart {
+                id: passed
+                visible: points.length > 1
+                x: Theme.pad
+                width: parent.width - 2 * x
+                height: 72
+                points: pane.facts.days
+                name: qsTr("Checks passed")
+                unit: "%"
+                high: 100
+                color: Theme.accent
+                floor: Theme.line
+                Accessible.role: Accessible.Graphic
+                Accessible.name: summary
+                HoverHandler { id: at }
+                UTip { shown: at.hovered; text: passed.textAt(at.point.position.x) }
+            }
+        }
+    }
+}

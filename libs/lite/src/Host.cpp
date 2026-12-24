@@ -40,4 +40,23 @@ std::unique_ptr<Stream> Host::connect(const std::string &, int, std::string *why
     return nullptr;
 }
 
+std::unique_ptr<Stream> Host::fetch(const Address &, const std::optional<Proxy> &, Answer *, std::string *why)
+{
+    *why = "this client cannot fetch that";
+    return nullptr;
+}
+
+std::unique_ptr<Stream> Host::secured(std::unique_ptr<Stream>, const std::string &, std::string *why)
+{
+    *why = "this client has no https";
+    return nullptr;
+}
+
+std::optional<Proxy> Host::proxyFor(const std::string &server) const
+{
+    if (ProxySettings::loopback(server)) return std::nullopt;
+    if (m_proxy && m_proxy->none()) return std::nullopt;
+    return m_proxy ? m_proxy : proxies().forServer(server);
+}
+
 } // namespace updraft::lite

@@ -1,0 +1,511 @@
+// The console's Qt Quick window (offscreen), against a real in-process fleet server with accounts: used as a person would,
+// with clicks and keys. UPDRAFT_SCREENSHOTS=<dir> saves it in light and dark mode.
+#include "../../accounts/AccountsServer.h"
+#include "../support/QuickLook.h"
+#include "updraft/base/Time.h"
+#include "updraft/db/Database.h"
+#include "updraft/fleet_ui/FleetTray.h"
+#include "updraft/fleet_ui/FleetWindow.h"
+#include "updraft/ui_style/Icons.h"
+#include "updraft/fleet_ui/PushDialog.h"
+#include "updraft/secret_store/SecretStore.h"
+
+#include <QApplication>
+#include <QFile>
+#include <QTemporaryDir>
+#include <QTimer>
+#include "QtTestUtil.h"
+
+using namespace updraft;
+using namespace updraft::fleet_ui;
+using accounts::Role;
+using test::AccountsServer;
+using test::QuickLook;
+
+namespace {
+
+const QString kLow = "0123456789abcdef", kRoomy = "fedcba9876543210", kSilent = "1234123412341234";
+
+// A server with three machines and three people, and the new window looking at it.
+struct World {
+    QTemporaryDir dir;
+    AccountsServer s{dir.filePath("fleet.sqlite").toStdString()};
+    QtFleetClient client;
+    secret_store::MemoryStore store;
+    ConsoleCore core{&client};
+    std::unique_ptr<FleetWindow> made;
+
+    World()
+    {
+        s.start();
+        s.add("alice", Role::Admin);
+        s.add("oscar", Role::Operator);
+        s.add("vera", Role::Viewer);
+        report(kLow, "Build Mac", R"({"disk.free_gb":4,"disk.total_gb":500,"disk.used_gb":496,"cpu.percent":12.5,"memory.total_gb":32,"memory.used_gb":11.4,"os.version":"macOS 27.2","disk.encrypted":true})");
+        report(kRoomy, "Front desk", R"({"disk.free_gb":400,"os.version":"macOS 27.1"})");
+        report(kSilent, "Lobby", R"({"cpu.percent":3})");
+        core.session()->setStore(&store);
+        core.session()->setBrowser([](const QUrl &) { return false; });
+        made = std::make_unique<FleetWindow>(&core);
+        made->show();
+        UPDRAFT_TRY(w()->isActive(), 5000);
+    }
+    QQuickWindow *w() const { return made->window(); }
+    ConsoleDesk *desk() const { return made->desk(); }
+    MachinesDesk *machines() const { return desk()->machines(); }
+    QUrl url() const { return QUrl(QString::fromStdString(s.base())); }
+    void raw(const std::string &report) const { UPDRAFT_COMPARE(test::Fetch::run("POST", s.base() + "/v1/report", "", R"({"reports":[)" + report + "]}").status, 200); }
+    void report(const QString &id, const std::string &label, const std::string &facts) const
+    {
+        raw(R"({"type":"telemetry","machine":")" + id.toStdString() + R"(","platform":"macos-arm64","agent":"1.2.0","label":")" + label + R"(","host_groups":["lab"],"facts":)" + facts + "}");
+    }
+    void lastSeenDaysAgo(const QString &machine, int days) const
+    {
+        std::string err;
+        const auto db = db::Database::open("sqlite://" + dir.filePath("fleet.sqlite").toStdString(), &err);
+        REQUIRE_MESSAGE(db, err);
+        REQUIRE(db->execute("UPDATE machine_telemetry SET received = ? WHERE machine = ?", {base::Time::toIso(base::Time::now() - std::chrono::days(days)), machine.toStdString()}));
+    }
+    void type(const QString &field, const QString &text) const
+    {
+        QQuickItem *f = QuickLook::item(w(), field);
+        REQUIRE_MESSAGE(f, qPrintable(field));
+        f->forceActiveFocus();
+        QTest::keyClick(w(), Qt::Key_A, Qt::ControlModifier);
+        for (const QChar c : text) QTest::keyClick(w(), c.toLatin1());
+        QuickLook::settle();
+    }
+    void signIn(const QString &user, const QString &password = AccountsServer::kPassword) const
+    {
+        core.session()->askToSignIn(url());
+        UPDRAFT_TRY(QuickLook::item(w(), "password"), 5000);
+        type("user", user);
+        type("password", password);
+        REQUIRE(QuickLook::click(w(), "yes"));
+    }
+    void enter(const QString &user) const
+    {
+        signIn(user);
+        UPDRAFT_TRY_COMPARE(machines()->total(), 3, 10000);
+        UPDRAFT_TRY(!QuickLook::item(w(), "password"), 5000);
+    }
+    void clickRow(const QString &id, Qt::KeyboardModifiers with = {}) const
+    {
+        UPDRAFT_TRY_MESSAGE(QuickLook::item(w(), "tick-" + id), qPrintable(id), 5000);   // rows come with the next frame
+        QQuickItem *tick = QuickLook::item(w(), "tick-" + id);
+        test::Wait::wait(60);
+        QTest::mouseClick(w(), Qt::LeftButton, with, tick->mapToScene(QPointF(60, tick->height() / 2)).toPoint());
+        QuickLook::settle();
+    }
+    void look(const QString &name) const
+    {
+        test::Wait::wait(60);
+        UPDRAFT_COMPARE(QuickLook::unnamed(w()), QString());
+        QuickLook::snapBoth(w(), name);
+    }
+};
+
+} // namespace
+
+class TstFleetWindow : public QObject {
+public:
+    void signingInAndOut()
+    {
+        World world;
+        QQuickWindow *w = world.w();
+        UPDRAFT_COMPARE(QuickLook::text(w, "connection"), QString("Not connected"));
+        world.look("console-0-signed-out");
+        world.signIn("alice", "not this");
+        UPDRAFT_TRY(QuickLook::item(w, "signInProblem"), 10000);   // it stays, and says why
+        world.look("console-1-sign-in");
+        REQUIRE(!world.client.connected());
+        world.type("password", AccountsServer::kPassword);
+        QTest::keyClick(w, Qt::Key_Return);
+        UPDRAFT_TRY_COMPARE(world.machines()->total(), 3, 10000);
+        UPDRAFT_TRY_COMPARE(QuickLook::text(w, "connection"), QString("Connected"), 5000);
+        REQUIRE(world.desk()->account().startsWith("alice"));
+        REQUIRE(QuickLook::item(w, "place8"));   // Accounts, for an admin
+
+        world.machines()->list()->choose(kLow);
+        world.desk()->signOut();
+        UPDRAFT_TRY_COMPARE(world.machines()->total(), 0, 5000);   // nothing of it stays
+        UPDRAFT_COMPARE(world.machines()->chosen(), 0);
+        UPDRAFT_COMPARE(world.machines()->detail()->machine(), QString());
+        UPDRAFT_COMPARE(world.desk()->overview()->total(), 0);
+        REQUIRE(!QuickLook::item(w, "place8"));
+    }
+
+    void theOverviewLeadsToTheMachines()
+    {
+        World world;
+        world.enter("alice");
+        QQuickWindow *w = world.w();
+        UPDRAFT_TRY_COMPARE(world.desk()->overview()->total(), 3, 5000);
+        world.lastSeenDaysAgo(kSilent, 30);
+        world.client.refresh();
+        UPDRAFT_TRY_COMPARE(world.desk()->overview()->online(), 2, 10000);
+        UPDRAFT_COMPARE(world.desk()->overview()->needing(), 1);
+        world.look("console-2-overview");
+        REQUIRE(QuickLook::click(w, "online"));
+        UPDRAFT_COMPARE(world.desk()->place(), int(ConsoleDesk::Machines));
+        UPDRAFT_COMPARE(world.machines()->list()->count(), 2);
+        REQUIRE(QuickLook::item(w, "chip-status"));   // it says that it is filtered
+
+        world.desk()->setPlace(ConsoleDesk::Overview);
+        REQUIRE(QuickLook::click(w, "needing"));
+        UPDRAFT_COMPARE(world.machines()->list()->count(), 1);
+        // A machine opened from the list of those is shown although a filter hides it.
+        world.machines()->setSearch("Build");
+        UPDRAFT_COMPARE(world.machines()->list()->count(), 0);
+        REQUIRE(QuickLook::item(w, "noMatch"));
+        world.look("console-3-no-match");
+        world.desk()->openMachine(kSilent);
+        UPDRAFT_COMPARE(world.machines()->list()->chosen(), QStringList{kSilent});
+        UPDRAFT_COMPARE(world.machines()->search(), QString());
+    }
+
+    void severalAreChosenAndStayChosen()
+    {
+        World world;
+        world.enter("oscar");
+        QQuickWindow *w = world.w();
+        world.desk()->setPlace(ConsoleDesk::Machines);
+        QuickLook::settle();
+        world.look("console-4-machines");
+        world.clickRow(kLow);
+        UPDRAFT_COMPARE(world.machines()->list()->chosen(), QStringList{kLow});
+        UPDRAFT_COMPARE(QuickLook::text(w, "machineName"), QString("Build Mac"));
+        UPDRAFT_TRY(world.machines()->detail()->known(), 5000);
+        world.look("console-5-machine");
+        world.clickRow(kSilent, Qt::ShiftModifier);
+        UPDRAFT_COMPARE(world.machines()->chosen(), 3);
+        world.clickRow(kRoomy, Qt::ControlModifier);
+        UPDRAFT_COMPARE(world.machines()->list()->chosen(), (QStringList{kLow, kSilent}));
+        UPDRAFT_COMPARE(world.machines()->detail()->machine(), QString());   // nobody's details with two
+        REQUIRE(!QuickLook::item(w, "terminal"));
+        REQUIRE(!QuickLook::item(w, "tabs"));
+        world.look("console-6-several");
+
+        // a refresh changes what is shown, not what is chosen, nor where the keyboard is
+        QQuickItem *list = QuickLook::item(w, "machines");
+        REQUIRE(list->hasActiveFocus());
+        world.report(kRoomy, "Front desk", R"({"disk.free_gb":2})");
+        world.client.refresh();
+        UPDRAFT_TRY(world.client.updated().isValid(), 5000);
+        test::Wait::wait(300);
+        UPDRAFT_COMPARE(world.machines()->list()->chosen(), (QStringList{kLow, kSilent}));
+        REQUIRE(list->hasActiveFocus());
+
+        // what a filter hides is no longer chosen
+        world.machines()->setSearch("Lobby");
+        UPDRAFT_COMPARE(world.machines()->list()->chosen(), QStringList{kSilent});
+        world.machines()->clearFilters();
+        UPDRAFT_COMPARE(world.machines()->list()->chosen(), QStringList{kSilent});
+    }
+
+    void theKeyboardAlone()
+    {
+        World world;
+        world.enter("oscar");
+        QQuickWindow *w = world.w();
+        QTest::keyClick(w, Qt::Key_2, Qt::ControlModifier);
+        UPDRAFT_COMPARE(world.desk()->place(), int(ConsoleDesk::Machines));
+        QTest::keyClick(w, Qt::Key_F, Qt::ControlModifier);
+        REQUIRE(QuickLook::item(w, "search")->hasActiveFocus());
+        QTest::keyClick(w, Qt::Key_Down);   // from the search into the list
+        QTest::keyClick(w, Qt::Key_Down);
+        UPDRAFT_COMPARE(world.machines()->list()->chosen(), QStringList{kLow});
+        QTest::keyClick(w, Qt::Key_Down, Qt::ShiftModifier);
+        UPDRAFT_COMPARE(world.machines()->list()->chosen(), (QStringList{kLow, kRoomy}));
+        QTest::keyClick(w, Qt::Key_A, Qt::ControlModifier);
+        UPDRAFT_COMPARE(world.machines()->chosen(), 3);
+        QTest::keyClick(w, Qt::Key_Escape);
+        UPDRAFT_COMPARE(world.machines()->chosen(), 0);
+        world.machines()->sortBy(MachinesDesk::Name);
+        QTest::keyClick(w, Qt::Key_Home);
+        UPDRAFT_COMPARE(world.machines()->list()->chosen(), QStringList{kSilent});   // downwards now: Lobby first
+    }
+
+    void aConditionListsOnlyWhatItHoldsFor()
+    {
+        World world;
+        world.enter("oscar");
+        world.desk()->setPlace(ConsoleDesk::Machines);
+        QuickLook::settle();
+        REQUIRE(QuickLook::click(world.w(), "all"));
+        UPDRAFT_COMPARE(world.machines()->chosen(), 3);
+        REQUIRE(QuickLook::click(world.w(), "all"));
+        UPDRAFT_COMPARE(world.machines()->chosen(), 0);
+        REQUIRE(QuickLook::click(world.w(), "all"));
+        REQUIRE(QuickLook::click(world.w(), "filters"));
+        UPDRAFT_TRY(QuickLook::item(world.w(), "condition"), 5000);
+        world.type("condition", "disk.free < 10 GB");
+        UPDRAFT_COMPARE(world.machines()->list()->count(), 3);   // still typing
+        QTest::keyClick(world.w(), Qt::Key_Return);
+        UPDRAFT_TRY_COMPARE(world.machines()->found(), QString("Holds for 1 machine, unknown for 1"), 10000);
+        UPDRAFT_COMPARE(world.machines()->list()->count(), 1);
+        UPDRAFT_COMPARE(world.machines()->chosen(), 0);   // nothing was listed until the server had answered
+        world.machines()->list()->choose(kLow);
+        world.look("console-7-condition");
+        world.machines()->find("disk.free < 10", true);
+        REQUIRE(world.machines()->wrong());
+        UPDRAFT_COMPARE(world.machines()->chosen(), 0);
+        UPDRAFT_COMPARE(world.machines()->state(), int(MachinesDesk::NoMatch));
+        REQUIRE(QuickLook::click(world.w(), "filters"));
+        world.look("console-8-condition-wrong");
+        world.machines()->clearFilters();
+        UPDRAFT_COMPARE(world.machines()->list()->count(), 3);
+    }
+
+    void aViewerSeesWhatIsOffAndWhy()
+    {
+        World world;
+        world.enter("vera");
+        world.desk()->setPlace(ConsoleDesk::Machines);
+        QuickLook::settle();
+        world.clickRow(kLow);
+        for (const char *button : {"send", "runScript"}) {
+            REQUIRE(QuickLook::item(world.w(), button));
+            REQUIRE(!QuickLook::enabled(world.w(), button));
+        }
+        REQUIRE(!world.machines()->whyNot().isEmpty());
+        UPDRAFT_COMPARE(QuickLook::text(world.w(), "whyNot"), world.machines()->whyNot());
+        REQUIRE(QuickLook::enabled(world.w(), "results"));
+        world.look("console-9-viewer");
+        world.machines()->send();   // and asked for anyway, nothing opens
+        world.machines()->editAbout();
+        REQUIRE(!QApplication::activeModalWidget());
+        REQUIRE(!QuickLook::item(world.w(), "newTag"));
+    }
+
+    void tagsAndANote()
+    {
+        World world;
+        world.enter("oscar");
+        world.desk()->setPlace(ConsoleDesk::Machines);
+        QuickLook::settle();
+        world.clickRow(kLow);
+        world.machines()->editAbout();
+        UPDRAFT_TRY(QuickLook::item(world.w(), "newTag"), 5000);
+        REQUIRE(!QuickLook::enabled(world.w(), "yes"));   // nothing is different yet
+        world.type("newTag", "a/b");
+        REQUIRE(!QuickLook::enabled(world.w(), "yes"));
+        world.type("newTag", "VIP");
+        QTest::keyClick(world.w(), Qt::Key_Return);
+        REQUIRE(QuickLook::item(world.w(), "tag-vip"));
+        REQUIRE(!QuickLook::item(world.w(), "tag-vip")->property("gone").toBool());
+        UPDRAFT_COMPARE(QuickLook::item(world.w(), "tag-vip")->property("glyph").toInt(), int(ui_style::Glyph::Cancel));
+        world.type("note", "Under the stairs");
+        world.look("console-10-tags");
+        REQUIRE(QuickLook::click(world.w(), "yes"));
+        UPDRAFT_TRY_COMPARE(world.machines()->detail()->tags(), QStringList{"vip"}, 10000);
+        UPDRAFT_COMPARE(world.machines()->detail()->note(), QString("Under the stairs"));
+
+        world.machines()->list()->chooseAll();
+        world.machines()->editAbout();
+        UPDRAFT_TRY(QuickLook::item(world.w(), "tag-vip"), 5000);
+        UPDRAFT_COMPARE(QuickLook::text(world.w(), "tag-vip"), QString("vip (1 of 3)"));
+        REQUIRE(!QuickLook::item(world.w(), "note"));
+        REQUIRE(QuickLook::click(world.w(), "tag-vip"));   // away from all of them
+        world.look("console-11-tags-several");
+        REQUIRE(QuickLook::click(world.w(), "yes"));
+        UPDRAFT_TRY_COMPARE(world.machines()->tags(), QStringList(), 10000);
+        world.machines()->list()->choose(kLow);
+        UPDRAFT_COMPARE(world.machines()->detail()->note(), QString("Under the stairs"));
+    }
+
+    void onlyWhatIsGoneIsForgotten()
+    {
+        World world;
+        world.enter("alice");
+        world.desk()->setPlace(ConsoleDesk::Machines);
+        world.lastSeenDaysAgo(kLow, 60);
+        world.client.refresh();
+        UPDRAFT_TRY_COMPARE(world.desk()->overview()->online(), 2, 10000);
+        world.machines()->list()->chooseAll();
+        REQUIRE(!world.machines()->whyNotForget().isEmpty());   // two are online
+        world.machines()->askToForget();
+        REQUIRE(!QuickLook::item(world.w(), "yes"));
+        world.machines()->list()->choose(kLow);
+        UPDRAFT_COMPARE(world.machines()->whyNotForget(), QString());
+        world.machines()->askToForget();
+        UPDRAFT_TRY(QuickLook::item(world.w(), "yes"), 5000);
+        world.look("console-12-forget");
+        world.machines()->list()->choose(kRoomy);   // what was asked about counts, not what is chosen by then
+        REQUIRE(QuickLook::click(world.w(), "yes"));
+        UPDRAFT_TRY_COMPARE(world.machines()->total(), 2, 10000);
+        UPDRAFT_COMPARE(world.machines()->list()->rowOf(kLow), -1);
+    }
+
+    void installsAndVirtualMachines()
+    {
+        World world;
+        const auto id = kLow.toStdString();
+        world.report(kLow, "Build Mac", R"({"vms.count":2,"vm.lab01":"started","vm.lab02":"suspended","vmsnaps.lab01":"1","vmsnap.lab01.clean":"2026-12-01T10:00:00Z 100 without"})");
+        world.raw(R"({"type":"install_log","machine":")" + id + R"(","log":"job-00000000000000b2","product":"acme-app","version":"2.1.0","kind":"update","state":"running"})");
+        const auto print = [&](int seq, const char *stream, const char *data) {
+            world.raw(R"({"type":"command_output","machine":")" + id + R"(","command":"job-00000000000000b2","seq":)" + std::to_string(seq) + R"(,"stream":")" + stream + R"(","data":")" + data + R"("})");
+        };
+        print(1, "out", R"(<b>downloading</b> acme-app\n)");
+        world.enter("oscar");
+        world.desk()->setPlace(ConsoleDesk::Machines);
+        QuickLook::settle();
+        world.clickRow(kLow);
+        MachineDetail *one = world.machines()->detail();
+        UPDRAFT_TRY_COMPARE(one->vms()->total(), 2, 10000);
+        one->setTab(MachineDetail::Software);
+        const auto log = [&] { return QuickLook::item(world.w(), "installLog") ? QuickLook::item(world.w(), "installLog")->property("text").toString() : QString(); };
+        UPDRAFT_TRY_COMPARE(log(), QString("<b>downloading</b> acme-app\n"), 10000);   // text, never markup
+        print(2, "err", R"(asks for a restart\n)");
+        UPDRAFT_TRY(log().endsWith("asks for a restart\n"), 10000);
+        world.look("console-13-installs");
+
+        one->setTab(MachineDetail::Vms);
+        QuickLook::settle();
+        const auto act = [&](fleet::VmEntry::Op op) { return QuickLook::item(world.w(), "vmAct" + QString::number(int(op))); };
+        REQUIRE(!act(fleet::VmEntry::Op::Stop)->isEnabled());   // none is ticked
+        REQUIRE(QuickLook::click(world.w(), "vm-lab01"));
+        UPDRAFT_COMPARE(one->vms()->one(), QString("lab01"));
+        REQUIRE(QuickLook::item(world.w(), "snapshot-clean"));
+        world.look("console-14-vms");
+        REQUIRE(QuickLook::click(world.w(), "newSnapshot"));
+        UPDRAFT_TRY(QuickLook::item(world.w(), "snapshotName"), 5000);
+        REQUIRE(QuickLook::enabled(world.w(), "yes"));
+        world.type("snapshotName", "clean");
+        REQUIRE(!QuickLook::enabled(world.w(), "yes"));   // there is one
+        REQUIRE(QuickLook::click(world.w(), "no"));
+        one->vms()->toggle("lab02");
+        QuickLook::settle();
+        UPDRAFT_COMPARE(act(fleet::VmEntry::Op::Stop)->property("text").toString(), QString("Stop 1 of 2…"));
+        REQUIRE(!QuickLook::item(world.w(), "newSnapshot"));
+
+        // another machine starts empty, and without that tab
+        world.clickRow(kRoomy);
+        UPDRAFT_COMPARE(one->tab(), int(MachineDetail::Summary));
+        UPDRAFT_COMPARE(one->vms()->rows()->count(), 0);
+        REQUIRE(one->vms()->one().isEmpty());
+    }
+
+    // The dialogs that are not new yet open in front of this window, about the machines chosen in it.
+    void sendingStartsWithTheMachinesChosen()
+    {
+        World world;
+        world.enter("oscar");
+        world.desk()->setPlace(ConsoleDesk::Machines);
+        QuickLook::settle();
+        world.clickRow(kLow);
+        world.clickRow(kRoomy, Qt::ControlModifier);
+        bool seen = false, modal = false, owned = false;
+        QTimer::singleShot(400, [&] {
+            auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+            seen = qobject_cast<PushDialog *>(dialog) != nullptr;
+            modal = dialog && dialog->isModal();
+            owned = dialog && dialog->windowHandle() && dialog->windowHandle()->transientParent() == world.w();
+            if (dialog) dialog->reject();
+        });
+        REQUIRE(QuickLook::click(world.w(), "send"));
+        UPDRAFT_TRY(seen, 5000);
+        REQUIRE(modal);
+        REQUIRE(owned);
+    }
+
+    void anEndedSessionAsksAgain()
+    {
+        World world;
+        world.enter("oscar");
+        world.desk()->setPlace(ConsoleDesk::Machines);
+        world.machines()->list()->choose(kLow);
+        FleetTray tray;
+        QStringList went;
+        tray.serve(&world.core, [&](const QString &where) { went << where; });
+        world.client.refresh();
+        UPDRAFT_TRY(tray.sendAction()->isEnabled() && !tray.signInAction()->isVisible(), 10000);
+        int dialogs = 0;   // Send… opens one dialog, and no second while it is there
+        QTimer::singleShot(300, qApp, [&] {
+            dialogs = int(QApplication::activeModalWidget() != nullptr);
+            tray.sendAction()->trigger();
+            if (QWidget *w = QApplication::activeModalWidget()) w->close();
+            dialogs += int(QApplication::activeModalWidget() != nullptr);
+        });
+        tray.sendAction()->trigger();
+        UPDRAFT_COMPARE(dialogs, 1);
+        UPDRAFT_COMPARE(went, (QStringList{"open", "open"}));
+        world.s.clock += 60 * 60 * 24 * 30;
+        world.client.refresh();
+        UPDRAFT_TRY(world.core.session()->ended(), 10000);
+        REQUIRE((tray.signInAction()->isVisible() && !tray.sendAction()->isEnabled()));
+        UPDRAFT_COMPARE(world.machines()->total(), 3);   // what was there stays
+        UPDRAFT_COMPARE(world.desk()->connection(), QString("Not connected"));
+        UPDRAFT_COMPARE(world.desk()->messageAction(), QString("Sign in"));
+        UPDRAFT_TRY(QuickLook::item(world.w(), "password"), 5000);   // it asks by itself
+        world.look("console-15-ended");
+        UPDRAFT_COMPARE(QuickLook::text(world.w(), "user"), QString("oscar"));
+        world.type("password", AccountsServer::kPassword);
+        QTest::keyClick(world.w(), Qt::Key_Return);
+        UPDRAFT_TRY_COMPARE(world.desk()->connection(), QString("Connected"), 10000);
+        UPDRAFT_COMPARE(world.desk()->message(), QString());
+        UPDRAFT_COMPARE(world.machines()->list()->chosen(), QStringList{kLow});
+    }
+
+    void aSmallWindowCutsNothingOff()
+    {
+        World world;
+        world.enter("alice");
+        world.w()->resize(world.w()->minimumSize());
+        test::Wait::wait(100);
+        world.look("console-16-smallest-overview");
+        world.desk()->setPlace(ConsoleDesk::Settings);
+        QuickLook::settle();
+        REQUIRE(QuickLook::click(world.w(), "emptyAction"));
+        UPDRAFT_TRY(QuickLook::item(world.w(), "hex3"), 5000);
+        world.look("console-18-smallest-colors");
+        REQUIRE(QuickLook::click(world.w(), "no"));
+        UPDRAFT_TRY(!QuickLook::item(world.w(), "hex3"), 5000);
+        world.desk()->setPlace(ConsoleDesk::Machines);
+        QuickLook::settle();
+        world.clickRow(kLow);
+        UPDRAFT_TRY(world.machines()->detail()->known(), 5000);
+        world.look("console-17-smallest-machine");
+        for (const char *name : {"send", "runScript", "terminal", "results", "more", "search", "filters", "export", "closeDetail"}) {
+            const QQuickItem *i = QuickLook::item(world.w(), name);
+            REQUIRE_MESSAGE(i, name);
+            const QRectF at = i->mapRectToScene(QRectF(0, 0, i->width(), i->height()));
+            REQUIRE_MESSAGE((at.width() > 20 && QRectF(QPointF(), world.w()->size()).contains(at)), name);
+        }
+    }
+
+    void theViewComesBack()
+    {
+        QTemporaryDir dir;
+        QSettings kept(dir.filePath("view.ini"), QSettings::IniFormat);
+        World world;
+        world.enter("oscar");
+        world.desk()->showMachines("Online");
+        world.machines()->sortBy(MachinesDesk::Compliance);
+        world.machines()->sortBy(MachinesDesk::Compliance);
+        world.made->saveView(kept);
+        world.machines()->clearFilters();
+        world.machines()->sortBy(MachinesDesk::Name);
+        world.desk()->setPlace(ConsoleDesk::Overview);
+        world.made->restoreView(kept);
+        UPDRAFT_COMPARE(world.desk()->place(), int(ConsoleDesk::Machines));
+        UPDRAFT_COMPARE(world.machines()->status(), QString("Online"));
+        UPDRAFT_COMPARE(world.machines()->sortColumn(), int(MachinesDesk::Compliance));
+        REQUIRE(world.machines()->descending());
+        for (const QString &key : kept.allKeys()) REQUIRE_MESSAGE(!key.contains("token"), qPrintable(key));
+    }
+};
+
+UPDRAFT_CASE(TstFleetWindow, signingInAndOut)
+UPDRAFT_CASE(TstFleetWindow, theOverviewLeadsToTheMachines)
+UPDRAFT_CASE(TstFleetWindow, severalAreChosenAndStayChosen)
+UPDRAFT_CASE(TstFleetWindow, theKeyboardAlone)
+UPDRAFT_CASE(TstFleetWindow, aConditionListsOnlyWhatItHoldsFor)
+UPDRAFT_CASE(TstFleetWindow, aViewerSeesWhatIsOffAndWhy)
+UPDRAFT_CASE(TstFleetWindow, tagsAndANote)
+UPDRAFT_CASE(TstFleetWindow, onlyWhatIsGoneIsForgotten)
+UPDRAFT_CASE(TstFleetWindow, installsAndVirtualMachines)
+UPDRAFT_CASE(TstFleetWindow, sendingStartsWithTheMachinesChosen)
+UPDRAFT_CASE(TstFleetWindow, anEndedSessionAsksAgain)
+UPDRAFT_CASE(TstFleetWindow, aSmallWindowCutsNothingOff)
+UPDRAFT_CASE(TstFleetWindow, theViewComesBack)

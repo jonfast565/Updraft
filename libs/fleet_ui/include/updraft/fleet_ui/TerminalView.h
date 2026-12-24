@@ -1,13 +1,7 @@
 #pragma once
-#include "updraft/fleet_ui/Export.h"
-#include "updraft/terminal_screen/Screen.h"
+#include "updraft/fleet_ui/TerminalPane.h"
 
 #include <QAbstractScrollArea>
-#include <QElapsedTimer>
-#include <QFont>
-#include <QTimer>
-
-#include <optional>
 
 namespace updraft::fleet_ui {
 
@@ -18,21 +12,21 @@ class UPDRAFT_FLEET_UI_EXPORT TerminalView : public QAbstractScrollArea {
     Q_OBJECT
 public:
     explicit TerminalView(QWidget *parent = nullptr);
-    void reset();                                    // an empty terminal
-    void setText(const QString &text);               // shown instead of the terminal; "" = the terminal
+    void reset() { m_pane.reset(); }
+    void setText(const QString &text) { m_pane.setText(text); }
     void setActive(bool on);                         // whether what is typed goes anywhere
-    void write(const std::string &output);
-    void paste(const QString &text);                 // as if typed
-    QString selectedText() const;
-    void selectAll();
-    void copy() const;
-    QSize grid() const;                              // columns and rows that fit
-    QString screenText() const;                      // what is on the screen now
-    const terminal_screen::Screen &screen() const { return *m_screen; }
-    bool capturing() const { return m_active && hasFocus(); }
-    QSize sizeHint() const override;
-    static QString copyKeys();                       // the combinations, as shown
-    static QString pasteKeys();
+    void write(const std::string &output) { m_pane.write(output); }
+    void paste(const QString &text) { m_pane.paste(text); }
+    QString selectedText() const { return m_pane.selectedText(); }
+    void selectAll() { m_pane.selectAll(); }
+    void copy() const { m_pane.copy(); }
+    QSize grid() const { return m_pane.grid(); }
+    QString screenText() const { return m_pane.screenText(); }
+    const terminal_screen::Screen &screen() const { return m_pane.screen(); }
+    bool capturing() const { return m_pane.active() && hasFocus(); }
+    QSize sizeHint() const override { return m_pane.sizeFor(100, 32).toSize(); }
+    static QString copyKeys() { return TerminalPane::copyKeys(); }
+    static QString pasteKeys() { return TerminalPane::pasteKeys(); }
 
 signals:
     void typed(const QByteArray &bytes);
@@ -46,46 +40,21 @@ protected:
     bool viewportEvent(QEvent *e) override;
     void paintEvent(QPaintEvent *e) override;
     void resizeEvent(QResizeEvent *e) override;
-    void mousePressEvent(QMouseEvent *e) override;
-    void mouseReleaseEvent(QMouseEvent *e) override;
-    void mouseMoveEvent(QMouseEvent *e) override;
-    void mouseDoubleClickEvent(QMouseEvent *e) override;
-    void wheelEvent(QWheelEvent *e) override;
+    void mousePressEvent(QMouseEvent *e) override { m_pane.press(*e); }
+    void mouseReleaseEvent(QMouseEvent *e) override { m_pane.release(*e); }
+    void mouseMoveEvent(QMouseEvent *e) override { m_pane.move(*e); }
+    void mouseDoubleClickEvent(QMouseEvent *e) override { m_pane.doubleClick(*e); }
+    void wheelEvent(QWheelEvent *e) override { m_pane.wheel(*e); e->accept(); }
     void focusInEvent(QFocusEvent *e) override;
     void focusOutEvent(QFocusEvent *e) override;
     void inputMethodEvent(QInputMethodEvent *e) override;
     QVariant inputMethodQuery(Qt::InputMethodQuery q) const override;
-    bool focusNextPrevChild(bool) override { return !m_active; }   // Tab goes to the other machine too
+    bool focusNextPrevChild(bool) override { return !m_pane.active(); }   // Tab goes to the other machine too
+    void scrollContentsBy(int, int) override {}      // the pane draws anew itself
 
 private:
-    struct Place { std::int64_t line = 0; int col = 0; auto operator<=>(const Place &) const = default; };
-
-    bool ours(const QKeyEvent &e) const;             // a key for this window: copy, paste, scroll, give the keyboard back
-    void doOurs(const QKeyEvent &e);
-    void key(const QKeyEvent &e);
-    void send(const std::string &bytes);
-    void showOutput();
-    void scrollContentsBy(int dx, int dy) override;
     void updateScroll();
-    void drawLine(QPainter &p, std::int64_t line, qreal y) const;
-    void drawCursor(QPainter &p) const;
-    Place placeAt(QPointF at) const;
-    bool selected(std::int64_t line, int col) const;
-    bool reportsMouse(const QMouseEvent &e) const;
-    void report(const QPointF &at, int button, bool down, Qt::KeyboardModifiers m);
-
-    std::unique_ptr<terminal_screen::Screen> m_screen;
-    QString m_text;
-    QFont m_font;
-    QSizeF m_cell;
-    qreal m_ascent = 0;
-    bool m_active = false, m_selecting = false;
-    std::optional<Place> m_from, m_to;               // the selection, both ends inside
-    QPoint m_wheel;
-    QString m_title;
-    QTimer m_repaint;                                // much output at once: one picture for all of it
-    bool m_writing = false;
-    QElapsedTimer m_pictured;                        // since output was last drawn
+    TerminalPane m_pane;
 };
 
 } // namespace updraft::fleet_ui

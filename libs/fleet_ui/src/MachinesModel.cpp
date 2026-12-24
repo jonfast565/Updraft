@@ -14,6 +14,35 @@ void MachinesModel::setMachines(const QJsonArray &machines)
     endResetModel();
 }
 
+void MachinesModel::update(const QJsonArray &machines)
+{
+    QHash<QString, QJsonObject> now;
+    for (const QJsonValue &m : machines) now.insert(m.toObject().value(u"id").toString(), m.toObject());
+    for (int i = int(m_rows.size()) - 1; i >= 0; --i) {
+        const QJsonObject was = m_rows[i].toObject(), is = now.take(was.value(u"id").toString());
+        if (is.isEmpty()) {
+            beginRemoveRows({}, i, i);
+            m_rows.removeAt(i);
+            endRemoveRows();
+        } else if (is != was) {
+            m_rows[i] = is;
+            emit dataChanged(index(i, 0), index(i, ColumnCount - 1));
+        }
+    }
+    if (!now.isEmpty()) {
+        beginInsertRows({}, int(m_rows.size()), int(m_rows.size() + now.size()) - 1);
+        for (const QJsonValue &m : machines) if (now.remove(m.toObject().value(u"id").toString())) m_rows.append(m);
+        endInsertRows();
+    }
+    if (!m_rows.isEmpty()) emit dataChanged(index(0, 0), index(int(m_rows.size()) - 1, 0), {LastSeenText});   // "3 min ago" ages by itself
+}
+
+QHash<int, QByteArray> MachinesModel::roleNames() const
+{
+    return {{IdRole, "key"}, {NameText, "name"}, {PresenceRole, "status"}, {StatusTone, "statusTone"}, {GroupsText, "groups"}, {TagsText, "tags"},
+            {SoftwareText, "software"}, {LastSeenText, "lastSeen"}, {ComplianceText, "compliance"}, {ComplianceTone, "complianceTone"}};
+}
+
 int MachinesModel::rowOfId(const QString &id) const
 {
     for (int i = 0; i < m_rows.size(); ++i)
@@ -107,6 +136,14 @@ QVariant MachinesModel::data(const QModelIndex &index, int role) const
     case GroupsRole: return m.value(u"host_groups").toVariant();
     case TagsRole: return m.value(u"tags").toVariant();
     case NoteRole: return m.value(u"note").toString();
+    case NameText: return display(m, Name);
+    case StatusTone: return int(presenceTone(m.value(u"presence").toString()));
+    case GroupsText: return display(m, Groups);
+    case TagsText: return display(m, Tags);
+    case SoftwareText: return softwareText(m);
+    case LastSeenText: return display(m, LastSeen);
+    case ComplianceText: return complianceText(m);
+    case ComplianceTone: return int(complianceTone(m));
     case SortRole:
         if (index.column() == LastSeen) return m.value(u"last_seen").toString();
         if (index.column() == Compliance) return m.value(u"compliance").toObject().value(u"rate").toDouble(-1);

@@ -59,8 +59,10 @@ public:
         m_client.approve(product.toStdString(), version.toStdString(), when.toStdString());
     }
     void skip(const QString &product, const QString &version) { m_client.skip(product.toStdString(), version.toStdString()); }
-    void loadHistory(int limit = 200) { m_client.loadHistory(limit); }
-    void loadJobs(int limit = 50) { m_client.loadJobs(limit); }
+    void loadHistory(int limit = 0) { m_client.loadHistory(limit); }
+    void loadJobs(int limit = 0) { m_client.loadJobs(limit); }
+    int historyLimit() const { return m_client.historyLimit(); }
+    int jobsLimit() const { return m_client.jobsLimit(); }
 
 signals:
     void connectionChanged(bool connected);

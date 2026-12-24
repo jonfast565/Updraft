@@ -1,4 +1,8 @@
 #pragma once
+#include "MacOSXComputer.h"
+#include "SystemWeb.h"
+#include "Tls.h"
+#include "updraft/lite/Progress.h"
 #include "updraft/lite/Host.h"
 
 #include <memory>
@@ -17,6 +21,13 @@ public:
 #else
     std::string platform() const override { return "macosx-x86"; }   // 32 and 64 bit
 #endif
+    bool checksSigner(const InstallerSpec::Signer &signer, const std::string &extension) const override;
+    std::string signerProblem(const std::string &file, const InstallerSpec::Signer &signer) override;
+    void working(const std::string &what) override { m_progress.working(what); }
+    void step(const lite::Step &step) override { m_progress.step(step); }
+    void progress(int percent) override { m_progress.progress(percent); }
+    lite::Computer *computer() override { return &m_computer; }
+    std::string program() const override { return programFolder() + "/updraft-client"; }
     std::string machineName() const override;
     std::int64_t uptimeSeconds() const override;
     bool makeFolder(const std::string &path) override;
@@ -29,6 +40,18 @@ public:
     std::unique_ptr<lite::Stream> connect(const std::string &server, int port, std::string *why) override;
     std::string refusal(const InstallerSpec &spec, const std::string &extension) const override;
     lite::RunResult run(const lite::RunRequest &request) override;
+    lite::RunResult runInstalled(const lite::RunRequest &request) override;
+    bool tellsHowItEnded(const std::string &) const override { return true; }
+    bool replaces(const std::string &extension) const override;
+    lite::ProxySettings proxies() const override;
+    bool secure() const override { return true; }
+    std::unique_ptr<lite::Stream> fetch(const lite::Address &file, const std::optional<lite::Proxy> &own, Answer *answer, std::string *why) override
+    {
+        return SystemWeb::fetch(file, own, kPatience, answer, why);
+    }
+    // Up to 10.8 the system speaks TLS 1.0 only, which today's servers refuse.
+    bool securesItself() const override { return true; }
+    std::unique_ptr<lite::Stream> secured(std::unique_ptr<lite::Stream> plain, const std::string &server, std::string *why) override;
     lite::Charset::Name charset() const override { return lite::Charset::Name::MacRoman; }
 
     // Runs a program of this Mac to its end or to the time limit, in a clean environment and without input.
@@ -46,6 +69,10 @@ private:
     static std::vector<std::string> commandLine(const lite::RunRequest &request);
     [[noreturn]] static void become(char *const *argv, const char *folder, int output);
     static lite::RunResult wait(int child, int seconds);
+
+    lite::ProgressFile m_progress{*this, programFolder() + "/progress.ini"};
+    lite::Tls m_tls{*this, programFolder()};
+    MacOSXComputer m_computer;
 };
 
 } // namespace updraft::macosx

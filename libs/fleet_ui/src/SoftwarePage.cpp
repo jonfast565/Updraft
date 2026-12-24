@@ -1,6 +1,6 @@
 #include "updraft/fleet_ui/SoftwarePage.h"
 #include "updraft/ui_style/Layouts.h"
-#include "updraft/fleet_ui/EmptyState.h"
+#include "updraft/ui_style/EmptyState.h"
 #include "updraft/ui_style/Theme.h"
 
 #include <QJsonObject>
@@ -65,7 +65,7 @@ void SoftwarePage::setMachines(const QJsonArray &machines)
     m_cards = 0;
     const auto products = summarize(machines);
     if (products.isEmpty()) {
-        m_body->addWidget(new EmptyState(ui_style::Glyph::Package, QStringLiteral("No software reported yet"),
+        m_body->addWidget(new ui_style::EmptyState(ui_style::Glyph::Package, QStringLiteral("No software reported yet"),
                                          QStringLiteral("Agents have not reported any products.")));
         return;
     }

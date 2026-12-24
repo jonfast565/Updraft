@@ -458,7 +458,7 @@ public:
         u.release("1.0.0", "CON.BAT", {});
         REQUIRE(contains(refusedAs(u), "name cannot be used"));
         u.release("1.0.0", "FIX.BAT", [](Json &a, Json &) { a.erase("installer"); });
-        REQUIRE(contains(refusedAs(u), "not Updraft packages"));
+        REQUIRE(contains(refusedAs(u), "Updraft packages cannot be installed"));
         u.release("1.0.0", "FIX.BAT", [](Json &a, Json &) { a.set("platform", "windows-x64"); });
         REQUIRE(contains(refusedAs(u), "Not made for this system"));
         u.release("1.0.0", "FIX.BAT", [](Json &, Json &mf) { mf.set("min_agent", "9.0.0"); });
@@ -478,7 +478,7 @@ public:
         u.policy(2);
         Session s(m, u);
         REQUIRE(!s.install());
-        REQUIRE(contains(s.why, "going back is not supported"));
+        REQUIRE(contains(s.why, "goes back to 1.0.0. The publisher names no way to uninstall it"));
         u.policy(3, UpdateFolder::channel("3.0.0"));
         u.release("3.0.0", "FIX.BAT", [](Json &, Json &mf) { mf.set("upgrade_from", ">=2.5.0"); });
         Session t(m, u);
@@ -533,8 +533,12 @@ public:
         REQUIRE(contains(refused("report", Json().set("live", true)), "does not support \"live\""));
         REQUIRE(contains(refused("enrol_code", "ABCDE"), "report.url"));
         REQUIRE(contains(refused("locks", Json(Json::Array{"no such thing"})), "no such thing"));
-        REQUIRE(contains(refused("maintenance_window", Json::Object{}), "does not support"));
         REQUIRE(contains(refused("root_certificate", "AAAA"), "root_certificate"));
+        REQUIRE(contains(refused("maintenance_window", Json().set("start", "25:00").set("end", "05:00")), "maintenance_window"));
+        REQUIRE(contains(refused("install_schedule", Json().set("at", "3 o'clock")), "install_schedule"));
+        REQUIRE(contains(refused("proxy", "socks5://proxy:1080"), "SOCKS"));
+        REQUIRE(contains(refused("proxy", "proxy"), "http://server:port"));
+        REQUIRE(contains(refused("external_installers", Json().set("hosts", Json(Json::Array{"acme.example"}))), "need https"));
         REQUIRE(contains(refused("install_mode", "download-only"), "install_mode"));
         REQUIRE(contains(refused("applications", "Applications"), "full path"));
         REQUIRE(contains(refused("applications", "/Applications/../etc"), "full path"));
@@ -548,7 +552,7 @@ public:
         REQUIRE(contains(refused("external_installers", Json().set("enabled", "yes")), "true or false"));
         REQUIRE(contains(refused("products", Json(Json::Array{Json().set("name", "a/b")})), "folder name"));
         REQUIRE(contains(refused("products", Json(Json::Array{Json().set("name", "a"), Json().set("name", "a")})), "twice"));
-        REQUIRE(contains(refused("products", Json(Json::Array{Json().set("name", "a").set("health_check", Json::Array{})})), "health_check"));
+        REQUIRE(contains(refused("products", Json(Json::Array{Json().set("name", "a").set("health_check", Json(Json::Array{"check"}))})), "full path"));
         REQUIRE(contains(refused("products", Json(Json::Array{})), "products"));
 
         Json windows = u.settings();   // a setting for Macs only
@@ -725,8 +729,8 @@ public:
         lite::View v;
         v.status = {lite::View::Tone::Warning, "1 update ready, 1 needs attention"};
         v.canUpdate = true;
-        v.software = {{"fonts", "", "1.2.0", "stable", {lite::View::Tone::Accent, "Ready"}, "fonts 1.2.0 is ready to install", "Not installed yet.", "New", true},
-                      {"office", "1.0", "", "beta", {lite::View::Tone::Warning, "Blocked"}, "office cannot be installed", "Not allowed.", "", false}};
+        v.software = {{"fonts", "", "1.2.0", "stable", {lite::View::Tone::Accent, "Ready"}, "fonts 1.2.0 is ready to install", "Not installed yet.", "New", true, true, false, false, false, ""},
+                      {"office", "1.0", "", "beta", {lite::View::Tone::Warning, "Blocked"}, "office cannot be installed", "Not allowed.", "", false, false, false, true, false, "0.9"}};
         v.history = {{"2026-12-22 20:44", "fonts", "1.1.0", {lite::View::Tone::Danger, "Failed"}, "Ended with code 5"}};
         v.facts = {{"Updraft", "0.1.0"}};
         c.show(v);
@@ -738,12 +742,12 @@ public:
             REQUIRE(!c.rows(Tab(i)).empty());
             for (const Contents::Row &row : c.rows(Tab(i))) UPDRAFT_COMPARE(row.size(), columns.size());
         }
-        REQUIRE((c.rows(Tab::Software)[0] == Contents::Row{"fonts", "-", "1.2.0", "stable", "Ready"}));
+        REQUIRE((c.rows(Tab::Updates)[0] == Contents::Row{"fonts", "-", "1.2.0", "stable", "Ready"}));
         REQUIRE((c.task(Action::Install).arguments == std::vector<std::string>{"install", "fonts"}));
         REQUIRE(c.can(Action::Install));
         c.busy("Checking");
         UPDRAFT_COMPARE(c.status(), std::string("Checking..."));
-        for (const Action a : {Action::Check, Action::UpdateAll, Action::Install}) REQUIRE(!c.can(a));
+        for (int a = 0; a <= int(Action::RollBack); ++a) REQUIRE(!c.can(Action(a)));
         c.busy("");
         c.select(99);
         UPDRAFT_COMPARE(c.selected(), std::string("office"));

@@ -1,0 +1,52 @@
+import QtQuick
+import QtQuick.Templates as T
+
+// Asks one thing over the window. `verb` names what the button does; Cancel has the keyboard when it cannot be undone.
+T.Dialog {
+    id: sheet
+    property string verb
+    property string words
+    property bool danger: false
+    property bool ready: true
+    property bool stays: false       // the button only says `submitted`: an answer has to come first
+    property bool backs: false       // instead of Cancel: one step back
+    property string link             // another way, at the left
+    property Item first              // what gets the keyboard
+    signal submitted
+    signal back
+    signal linked
+    default property alias fields: slot.data
+    anchors.centerIn: T.Overlay.overlay
+    popupType: T.Popup.Item
+    modal: true
+    dim: true
+    focus: true
+    padding: 16
+    width: Math.min(420, (T.Overlay.overlay?.width ?? 460) - 40)
+    implicitHeight: body.implicitHeight + 2 * padding
+    closePolicy: T.Popup.CloseOnEscape
+    onOpened: (first && !danger ? first : danger || slot.children.length === 0 ? (danger ? no : yes) : slot.children[0]).forceActiveFocus(Qt.TabFocusReason)
+    T.Overlay.modal: Rectangle { color: Theme.dark ? "#99060b16" : "#6614233b" }
+    enter: Transition { NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Theme.quick } }
+    background: Rectangle { color: Theme.raised; border.width: 1; border.color: Theme.line }
+    contentItem: Column {
+        id: body
+        spacing: 8
+        UText { width: parent.width; text: sheet.title; font.pixelSize: Theme.title; font.weight: Font.DemiBold }
+        UText { width: parent.width; visible: text !== ""; text: sheet.words; color: Theme.muted }
+        Column { id: slot; width: parent.width; spacing: 8 }
+        Item { width: 1; height: 2 }
+        Item {
+            width: parent.width
+            height: answers.height
+            UButton { objectName: "link"; visible: sheet.link !== ""; x: -7; kind: "quiet"; text: sheet.link; onClicked: sheet.linked() }
+            Row {
+                id: answers
+                anchors.right: parent.right
+                spacing: 8
+                UButton { id: no; objectName: "no"; text: sheet.backs ? qsTr("Back") : qsTr("Cancel"); onClicked: sheet.backs ? sheet.back() : sheet.reject() }
+                UButton { id: yes; objectName: "yes"; visible: text !== ""; kind: sheet.danger ? "danger" : "main"; text: sheet.verb; enabled: sheet.ready; onClicked: sheet.stays ? sheet.submitted() : sheet.accept() }
+            }
+        }
+    }
+}

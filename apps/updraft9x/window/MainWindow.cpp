@@ -1,6 +1,11 @@
 #include "MainWindow.h"
 
+#include "AskDialog.h"
+#include "Look.h"
+#include "NtSystem.h"
+#include "SystemDll.h"
 #include "resource.h"
+#include "updraft/base/Time.h"
 #include "updraft/base/Text.h"
 #include "updraft/lite/Cli.h"
 
@@ -11,10 +16,13 @@ using lite::View;
 
 namespace {
 
-constexpr const char *kClass = "UpdraftWindow";
-constexpr UINT kTimer = 1, kTimerStep = 150;
+constexpr const char *kClass = UPDRAFT_WINDOW_CLASS;
+static_assert(IDM_EXIT == UPDRAFT_WINDOW_EXIT);
+constexpr UINT kTimer = 1, kTimerStep = 150, kHourly = 2, kHour = 60 * 60 * 1000, kTrayMessage = WM_APP + 1;
 constexpr struct { int id; Contents::Action action; } kActions[] = {
-    {IDM_CHECK, Contents::Action::Check}, {IDM_UPDATE, Contents::Action::UpdateAll}, {IDM_INSTALL, Contents::Action::Install}};
+    {IDM_CHECK, Contents::Action::Check}, {IDM_UPDATE, Contents::Action::UpdateAll}, {IDM_INSTALL, Contents::Action::Install},
+    {IDM_WINDOW, Contents::Action::NextWindow}, {IDM_LATER, Contents::Action::AtTime}, {IDM_SKIP, Contents::Action::Skip}, {IDM_UNSKIP, Contents::Action::OfferAgain},
+    {IDM_CHANNEL, Contents::Action::Channel}, {IDM_AGAIN, Contents::Action::Reinstall}, {IDM_BACK, Contents::Action::RollBack}};
 
 std::string programFolder()
 {
@@ -32,16 +40,22 @@ LPCSTR iconOf(View::Tone tone)
 
 } // namespace
 
-int MainWindow::run(HINSTANCE program, int show)
+int MainWindow::run(HINSTANCE program, int show, bool inTray)
 {
+    if (const std::string why = NtSystem::wrongProgram(); !why.empty()) return MessageBoxA(nullptr, why.c_str(), "Updraft", MB_OK | MB_ICONERROR), 1;
     if (const HWND open = FindWindowA(kClass, nullptr)) {   // one is enough: bring it forward
+        if (inTray) return 0;
         ShowWindow(open, SW_RESTORE);
         SetForegroundWindow(open);
         return 0;
     }
+    const auto controls = SystemDll::find<decltype(::InitCommonControls)>("comctl32.dll", "InitCommonControls");   // from NT 3.51 and Win32s 1.3 on
+    if (!controls) return MessageBoxA(nullptr, (std::string("The window needs COMCTL32.DLL. Without it, ") + NtSystem::client() + " does the work.").c_str(), "Updraft", MB_OK | MB_ICONSTOP), 1;
+    controls();
     MainWindow w(programFolder());
     if (!w.create(program)) return 1;
-    ShowWindow(w.m_window, show);
+    if (!inTray || !w.m_tray.there()) ShowWindow(w.m_window, show);
+    SetTimer(w.m_window, kHourly, kHour, nullptr);
     w.m_quiet = true;
     w.start(Action::Check);
     const HACCEL keys = LoadAcceleratorsA(program, MAKEINTRESOURCEA(IDA_KEYS));
@@ -56,7 +70,6 @@ int MainWindow::run(HINSTANCE program, int show)
 
 bool MainWindow::create(HINSTANCE program)
 {
-    InitCommonControls();
     WNDCLASSA c = {};
     c.lpfnWndProc = DefDlgProcA;
     c.cbWndExtra = DLGWINDOWEXTRA;
@@ -75,18 +88,29 @@ INT_PTR CALLBACK MainWindow::received(HWND window, UINT message, WPARAM w, LPARA
         SetWindowLongA(window, GWL_USERDATA, l);
     }
     auto *self = reinterpret_cast<MainWindow *>(GetWindowLongA(window, GWL_USERDATA));
+    if (Look::colors(message)) return INT_PTR(Look::paper(HDC(w)));
     return self && self->handle(message, w, l);
 }
 
 bool MainWindow::handle(UINT message, WPARAM w, LPARAM l)
 {
+    if (m_taskbar && message == m_taskbar) return m_tray.add(m_window, kTrayMessage, LoadIconA(m_program, MAKEINTRESOURCEA(IDI_UPDRAFT))), true;
     switch (message) {
     case WM_INITDIALOG: setUp(); return false;   // the focus is on the list already
     case WM_COMMAND: command(LOWORD(w)); return true;
     case WM_NOTIFY: return notified(*reinterpret_cast<const NMHDR *>(l));
-    case WM_TIMER: watch(); return true;
-    case WM_CLOSE: DestroyWindow(m_window); return true;
-    case WM_DESTROY: PostQuitMessage(0); return true;
+    case WM_TIMER:
+        if (w == kTimer) return watch(), true;
+        if (m_contents.isBusy()) return true;
+        m_quiet = true;
+        start(Action::Check);
+        return true;
+    case kTrayMessage:
+        if (l == WM_LBUTTONUP) open();
+        if (l == WM_RBUTTONUP) trayMenu();
+        return true;
+    case WM_CLOSE: close(); return true;
+    case WM_DESTROY: m_tray.remove(); PostQuitMessage(0); return true;
     default: return false;
     }
 }
@@ -101,6 +125,8 @@ RECT MainWindow::place(int id) const
 
 void MainWindow::setUp()
 {
+    Look::sink(item(IDC_LIST));
+    Look::sink(item(IDC_NOTES));
     RECT inside;
     GetClientRect(m_window, &inside);
     int parts[] = {inside.right * 11 / 20, -1};
@@ -112,25 +138,81 @@ void MainWindow::setUp()
         tab.pszText = const_cast<char *>(Contents::name(Tab(i)));
         send(IDC_TABS, TCM_INSERTITEMA, WPARAM(i), reinterpret_cast<LPARAM>(&tab));
     }
+    m_trayMenu = GetSubMenu(LoadMenuA(m_program, MAKEINTRESOURCEA(IDR_TRAY)), 0);
+    if (const auto mark = SystemDll::find<decltype(::SetMenuDefaultItem)>("user32.dll", "SetMenuDefaultItem")) mark(m_trayMenu, IDM_OPEN, FALSE);
+    m_taskbar = RegisterWindowMessageA("TaskbarCreated");
+    m_tray.add(m_window, kTrayMessage, LoadIconA(m_program, MAKEINTRESOURCEA(IDI_UPDRAFT)));
     addColumns();
+    showFilter(Contents::Filter::Everything);
     reload();
     SetFocus(item(IDC_LIST));
+}
+
+void MainWindow::open()
+{
+    ShowWindow(m_window, SW_RESTORE);
+    SetForegroundWindow(m_window);
+}
+
+void MainWindow::close()
+{
+    if (m_tray.there()) ShowWindow(m_window, SW_HIDE);
+    else DestroyWindow(m_window);
+}
+
+void MainWindow::trayMenu()
+{
+    POINT at;
+    GetCursorPos(&at);
+    SetForegroundWindow(m_window);   // else the menu stays when the person clicks elsewhere
+    TrackPopupMenu(m_trayMenu, TPM_RIGHTBUTTON, at.x, at.y, 0, m_window, nullptr);
+    PostMessageA(m_window, WM_NULL, 0, 0);
+}
+
+void MainWindow::showFilter(Contents::Filter filter)
+{
+    m_contents.filter(filter);
+    const auto mark = SystemDll::find<decltype(::CheckMenuRadioItem)>("user32.dll", "CheckMenuRadioItem");
+    if (mark) mark(GetMenu(m_window), IDM_ALL, IDM_PROBLEMS, IDM_ALL + UINT(filter), MF_BYCOMMAND);
+    for (UINT id = IDM_ALL; !mark && id <= IDM_PROBLEMS; ++id) CheckMenuItem(GetMenu(m_window), id, id == IDM_ALL + UINT(filter) ? MF_CHECKED : MF_UNCHECKED);
+    if (m_tab == Tab::History) addRows();
+}
+
+// The chosen entry of the history, or what is marked in the release notes.
+void MainWindow::copy()
+{
+    if (GetFocus() == item(IDC_NOTES)) { send(IDC_NOTES, WM_COPY); return; }
+    const std::string text = m_tab == Tab::History ? m_contents.copied(int(send(IDC_LIST, LVM_GETNEXTITEM, WPARAM(-1), LVNI_SELECTED))) : std::string();
+    const HGLOBAL block = text.empty() ? nullptr : GlobalAlloc(GMEM_MOVEABLE, text.size() + 1);
+    if (!block) return;
+    text.copy(static_cast<char *>(GlobalLock(block)), text.size());
+    static_cast<char *>(GlobalLock(block))[text.size()] = 0;
+    GlobalUnlock(block);
+    GlobalUnlock(block);
+    const bool given = OpenClipboard(m_window) && EmptyClipboard() && SetClipboardData(CF_TEXT, block);
+    CloseClipboard();
+    if (!given) GlobalFree(block);
 }
 
 void MainWindow::command(int id)
 {
     for (const auto &a : kActions)
-        if (a.id == id) return start(a.action);
+        if (a.id == id) return perform(a.action);
+    if (id == IDM_PAUSE) return perform(m_contents.isPaused() ? Action::Resume : Action::Pause);
+    if (id >= IDM_ALL && id <= IDM_PROBLEMS) return showFilter(Contents::Filter(id - IDM_ALL));
+    if (id == IDM_COPY) return copy();
+    if (id == IDM_OPEN) return open();
+    if (id == IDM_EXIT) DestroyWindow(m_window);
     if (id == IDM_NEXT_TAB) openTab((int(m_tab) + 1) % Contents::kTabs);
     if (id == IDM_LAST_TAB) openTab((int(m_tab) + Contents::kTabs - 1) % Contents::kTabs);
     if (id == IDM_ABOUT) about();
-    if (id == IDCANCEL) DestroyWindow(m_window);   // Close, Exit and Escape
+    if (id == IDCANCEL) close();   // Close and Escape
 }
 
 bool MainWindow::notified(const NMHDR &what)
 {
     if (what.idFrom == IDC_TABS && what.code == TCN_SELCHANGE) openTab(int(send(IDC_TABS, TCM_GETCURSEL)));
-    if (what.idFrom != IDC_LIST || m_filling || m_tab != Tab::Software) return false;
+    if (what.idFrom != IDC_LIST || m_filling || m_tab != Tab::Updates) return false;
     const auto &row = reinterpret_cast<const NMLISTVIEW &>(what);
     if (what.code == LVN_ITEMCHANGED && (row.uNewState & LVIS_SELECTED)) {
         m_contents.select(row.iItem);
@@ -146,13 +228,13 @@ void MainWindow::openTab(int tab)
     m_tab = Tab(tab);
     send(IDC_TABS, TCM_SETCURSEL, WPARAM(tab));
     const RECT list = place(IDC_LIST), detail = place(IDC_DETAIL);
-    const int gap = 6, bottom = m_tab == Tab::Software ? detail.top - gap : detail.bottom;
+    const int gap = 6, bottom = m_tab == Tab::Updates ? detail.top - gap : detail.bottom;
     m_filling = true;
     MoveWindow(item(IDC_LIST), list.left, list.top, list.right - list.left, bottom - list.top, TRUE);
     addColumns();
     m_filling = false;
     addRows();
-    for (const int id : {IDC_DETAIL, IDC_TONE, IDC_TEXT, IDM_INSTALL}) show(id, m_tab == Tab::Software);
+    for (const int id : {IDC_DETAIL, IDC_TONE, IDC_TEXT, IDM_INSTALL}) show(id, m_tab == Tab::Updates);
     showDetail();
 }
 
@@ -192,7 +274,7 @@ void MainWindow::addRows()
     }
     LVITEMA chosen = {};
     chosen.state = chosen.stateMask = LVIS_SELECTED | LVIS_FOCUSED;
-    const int row = m_tab == Tab::Software ? m_contents.row() : 0;
+    const int row = m_tab == Tab::Updates ? m_contents.row() : 0;
     if (row < n) send(IDC_LIST, LVM_SETITEMSTATE, WPARAM(row), reinterpret_cast<LPARAM>(&chosen));
     if (row < n) send(IDC_LIST, LVM_ENSUREVISIBLE, WPARAM(row), FALSE);
     send(IDC_LIST, WM_SETREDRAW, TRUE);
@@ -207,7 +289,7 @@ void MainWindow::showDetail()
     SetDlgItemTextA(m_window, IDC_TEXT, detail.text.c_str());
     SetDlgItemTextA(m_window, IDC_NOTES, base::Text::replaceAll(detail.notes, "\n", "\r\n").c_str());
     send(IDC_TONE, STM_SETICON, reinterpret_cast<WPARAM>(LoadIconA(nullptr, iconOf(detail.tone))));
-    show(IDC_NOTES, m_tab == Tab::Software && !detail.notes.empty());
+    show(IDC_NOTES, m_tab == Tab::Updates && !detail.notes.empty());
 }
 
 void MainWindow::showState()
@@ -216,11 +298,18 @@ void MainWindow::showState()
     send(IDC_STATUS, SB_SETTEXTA, 0, reinterpret_cast<LPARAM>(status.c_str()));
     send(IDC_STATUS, SB_SETTEXTA, 1, reinterpret_cast<LPARAM>(place.c_str()));
     show(IDC_PROGRESS, m_contents.isBusy());
+    show(IDC_PROGRESS_ALL, m_contents.isBusy() && m_contents.bars().several());
+    m_tray.say(status);
+    for (const HMENU menu : {GetMenu(m_window), m_trayMenu}) {
+        CheckMenuItem(menu, IDM_PAUSE, m_contents.isPaused() ? MF_CHECKED : MF_UNCHECKED);
+        EnableMenuItem(menu, IDM_PAUSE, m_contents.isBusy() ? MF_GRAYED : MF_ENABLED);
+        for (const auto &a : kActions) EnableMenuItem(menu, UINT(a.id), m_contents.can(a.action) ? MF_ENABLED : MF_GRAYED);
+    }
     for (const auto &a : kActions) {
+        if (!item(a.id)) continue;   // only in the menu
         const bool can = m_contents.can(a.action);
         if (!can && GetFocus() == item(a.id)) SendMessageA(m_window, WM_NEXTDLGCTL, WPARAM(item(IDC_LIST)), TRUE);   // a resting button would swallow every key
         EnableWindow(item(a.id), can);
-        EnableMenuItem(GetMenu(m_window), UINT(a.id), can ? MF_ENABLED : MF_GRAYED);
     }
 }
 
@@ -232,12 +321,20 @@ void MainWindow::reload()
     showState();
 }
 
-void MainWindow::start(Action action)
+void MainWindow::perform(Action action)
 {
     if (!m_contents.can(action)) return;
-    const Contents::Task task = m_contents.task(action);
+    std::string answer;
+    const auto question = m_contents.question(action, base::Time::now());
+    if (!question || AskDialog::ask(m_window, m_program, action, *question, &answer)) start(action, answer);
+}
+
+void MainWindow::start(Action action, const std::string &answer)
+{
+    if (!m_contents.can(action)) return;   // something may have started while the question was open
+    const Contents::Task task = m_contents.task(action, answer);
     std::string arguments, why;
-    for (const std::string &a : task.arguments) arguments += (arguments.empty() ? "" : " ") + a;   // a name has no spaces or quotes
+    for (const std::string &a : task.arguments) arguments += (arguments.empty() ? "" : " ") + a;   // a name or an answer has no spaces or quotes
     if (!m_client.start(arguments, &why)) return say(why, MB_ICONERROR);
     m_contents.busy(task.saying);
     send(IDC_PROGRESS, PBM_SETPOS);
@@ -245,17 +342,34 @@ void MainWindow::start(Action action)
     SetTimer(m_window, kTimer, kTimerStep, nullptr);
 }
 
+void MainWindow::showProgress()
+{
+    if (m_contents.readProgress(m_client.file("progress.ini"))) {
+        const std::string status = m_contents.status();
+        send(IDC_STATUS, SB_SETTEXTA, 0, reinterpret_cast<LPARAM>(status.c_str()));
+        m_tray.say(status);
+    }
+    const lite::Bars &bars = m_contents.bars();
+    if (bars.percent() >= 0) send(IDC_PROGRESS, PBM_SETPOS, WPARAM(bars.percent()));
+    else send(IDC_PROGRESS, PBM_STEPIT);   // starts again at the end: how long it takes is not known
+    send(IDC_PROGRESS_ALL, PBM_SETPOS, WPARAM(bars.all()));
+    show(IDC_PROGRESS_ALL, m_contents.isBusy() && bars.several());
+}
+
 void MainWindow::watch()
 {
     unsigned long code = 0;
-    send(IDC_PROGRESS, PBM_STEPIT);   // starts again at the end: how long it takes is not known
-    if (!m_client.ended(&code)) return;
+    if (!m_client.ended(&code)) return showProgress();
     KillTimer(m_window, kTimer);
     m_contents.busy("");
     reload();
     const std::string why = lite::Cli::explain(int(code));
-    if (!why.empty() && !(m_quiet && code == lite::Cli::NoAccess)) say(why, MB_ICONINFORMATION);
+    const bool expected = m_quiet && (code == lite::Cli::NoAccess || code == lite::Cli::Busy || !IsWindowVisible(m_window));
+    if (!why.empty() && !expected) say(why, MB_ICONINFORMATION);
     m_quiet = false;
+    const int ready = m_contents.ready();
+    if (ready > m_ready && !IsWindowVisible(m_window)) m_tray.balloon(ready == 1 ? "An update is ready" : std::to_string(ready) + " updates are ready");
+    m_ready = ready;
 }
 
 void MainWindow::about() const
@@ -265,10 +379,11 @@ void MainWindow::about() const
     box.hwndOwner = m_window;
     box.hInstance = m_program;
     box.lpszCaption = "About Updraft";
-    box.lpszText = "Updraft " UPDRAFT_VERSION "\nfor Windows 95 to 7";
+    box.lpszText = "Updraft " UPDRAFT_VERSION "\nfor " UPDRAFT_SYSTEMS;
     box.dwStyle = MB_OK | MB_USERICON;
     box.lpszIcon = MAKEINTRESOURCEA(IDI_UPDRAFT);
-    MessageBoxIndirectA(&box);
+    if (const auto show = SystemDll::find<decltype(::MessageBoxIndirectA)>("user32.dll", "MessageBoxIndirectA")) show(&box);
+    else MessageBoxA(m_window, box.lpszText, box.lpszCaption, MB_OK | MB_ICONINFORMATION);
 }
 
 } // namespace updraft::win9x

@@ -11,6 +11,7 @@
 #include "updraft/uds/Lexer.h"
 #include "updraft/uds/OpTable.h"
 #include "updraft/uds/Preprocessor.h"
+#include "updraft/uds/ScriptWords.h"
 #include "updraft/uds/Strings.h"
 
 #include <algorithm>
@@ -51,35 +52,14 @@ Words tokenize(const std::string &line, std::string *error = nullptr)
     return out;
 }
 
-// Names the runtime provides, the read-only ones, the callbacks and the page types.
+// What a name may look like, and which are taken.
 class Names {
 public:
-    static bool builtin(const std::string &u)
-    {
-        static const std::set<std::string> s = {"INSTDIR", "OUTDIR", "TEMP", "HOME", "PROGRAMFILES", "PROGRAMFILES64", "APPDATA",
-                                                "LOCALAPPDATA", "DESKTOP", "SMPROGRAMS", "PROGRAMDATA", "APPDIR", "ACTIVATION", "EXEDIR", "PREV_VERSION",
-                                                "INSTALL_MODE", "NAME", "VERSION", "PRODUCT", "LASTERROR"};
-        return s.count(u) > 0;
-    }
-    static bool readOnly(const std::string &u)
-    {
-        static const std::set<std::string> s = {"PREV_VERSION", "INSTALL_MODE", "NAME", "VERSION", "PRODUCT", "EXEDIR"};
-        return s.count(u) > 0;
-    }
+    static bool builtin(const std::string &u) { return T::has(ScriptWords::builtinVariables(), u); }
+    static bool readOnly(const std::string &u) { return T::has(ScriptWords::readOnlyVariables(), u); }
     static bool isRegister(const std::string &u)   // $0..$9, $R0..$R9
     {
         return (u.size() == 1 && T::asciiDigit(u[0])) || (u.size() == 2 && u[0] == 'R' && T::asciiDigit(u[1]));
-    }
-    static const std::vector<std::string> &callbacks()
-    {
-        static const std::vector<std::string> v = {".onInit", ".onInstSuccess", ".onInstFailed", ".onUpgrade", ".onDowngrade", ".onModifySuccess",
-                                                   "un.onInit", "un.onUninstall", "un.onUninstSuccess"};
-        return v;
-    }
-    static const std::vector<std::string> &pages()
-    {
-        static const std::vector<std::string> v = {"welcome", "license", "directory", "components", "instfiles", "finish", "custom"};
-        return v;
     }
     // [A-Z_][A-Z0-9_]*: a variable or LangString name once upper-cased
     static bool upperIdent(const std::string &u)
@@ -316,6 +296,7 @@ private:
     void finish()
     {
         if (usesAppDir) prog.minFormat = std::max(prog.minFormat, 3);
+        for (const RequirementIR &r : prog.requirements) if (r.kind == "memory") prog.minFormat = std::max(prog.minFormat, 4);
         if (inCustomPage) {
             diags.push_back(make(lines.empty() ? 0 : lines.back().file, lines.empty() ? 0 : lines.back().line, 1, Diagnostic::Severity::Error,
                                  T::fmt("Page custom '%1' without PageEnd", {curPage.id})));
@@ -345,12 +326,13 @@ private:
     // ---------- Requires ----------
     // Requires os "windows>=10.0.19041" ["macos>=12"]...       any of them
     // Requires diskspace 500MB [/dir "$INSTDIR"]
+    // Requires memory 4GB
     // Requires runtime NAME ["version"] [/installer "payload/path"] [/args "..."] [/detect "cmd"]
     // Requires command "name[>=version]" [/detect "cmd"]
     // Requires check Function                                 read-only, like a page's /validate
     void requiresDirective(const Line &l, const Words &t)
     {
-        if (t.size() < 3) { err(l, "expected: Requires os|diskspace|runtime|command|check ..."); return; }
+        if (t.size() < 3) { err(l, "expected: Requires os|diskspace|memory|runtime|command|check ..."); return; }
         RequirementIR r;
         r.kind = T::lower(t[1].text);
         r.file = l.file;
@@ -360,12 +342,12 @@ private:
         for (const std::string &p : pos)
             if (Strings::hasVariables(p)) { err(l, "Requires values must be literal"); return; }
         using Handler = bool (Compiler::*)(const Line &, const Words &, const std::vector<std::string> &, RequirementIR *);
-        static const std::map<std::string, Handler> kinds = {{"os", &Compiler::requiresOs}, {"diskspace", &Compiler::requiresDiskSpace},
+        static const std::map<std::string, Handler> kinds = {{"os", &Compiler::requiresOs}, {"diskspace", &Compiler::requiresDiskSpace}, {"memory", &Compiler::requiresMemory},
                                                              {"runtime", &Compiler::requiresRuntime}, {"command", &Compiler::requiresCommand},
                                                              {"check", &Compiler::requiresCheck}};
         const auto h = kinds.find(r.kind);
         if (h == kinds.end()) {
-            err(l, t[1], T::fmt("Requires: unknown kind '%1' (os, diskspace, runtime, command, check)", {t[1].text}));
+            err(l, t[1], T::fmt("Requires: unknown kind '%1' (os, diskspace, memory, runtime, command, check)", {t[1].text}));
             return;
         }
         if ((this->*h->second)(l, t, pos, &r)) prog.requirements.push_back(r);
@@ -398,8 +380,15 @@ private:
     }
     bool requiresDiskSpace(const Line &l, const Words &, const std::vector<std::string> &pos, RequirementIR *r)
     {
+        if (!requiredBytes(l, pos, r)) return false;
+        if (r->dir.empty()) r->dir = "$INSTDIR";
+        return true;
+    }
+    bool requiresMemory(const Line &l, const Words &, const std::vector<std::string> &pos, RequirementIR *r) { return requiredBytes(l, pos, r); }
+    bool requiredBytes(const Line &l, const std::vector<std::string> &pos, RequirementIR *r)
+    {
         if (pos.size() != 1 || !Patterns::matches("(?i)(\\d+(?:\\.\\d+)?)\\s*(B|KB|MB|GB|TB)?", pos[0])) {
-            err(l, "Requires diskspace takes one size such as 500MB");
+            err(l, T::fmt("Requires %1 takes one size such as 500MB", {r->kind}));
             return false;
         }
         const std::string &s = pos[0];
@@ -410,7 +399,6 @@ private:
         const double mult = unit == "TB" ? 1e12 : unit == "GB" ? 1e9 : unit == "MB" ? 1e6 : unit == "KB" ? 1e3 : 1;
         const double bytes = std::strtod(number.c_str(), nullptr) * mult;   // saturates, as the conversion did on arm64
         r->args = {T::num(bytes >= 9223372036854775808.0 ? std::numeric_limits<std::int64_t>::max() : std::int64_t(bytes))};
-        if (r->dir.empty()) r->dir = "$INSTDIR";
         return true;
     }
     bool requiresRuntime(const Line &l, const Words &, const std::vector<std::string> &pos, RequirementIR *r)
@@ -833,7 +821,7 @@ private:
         if (inCustomPage) { err(l, "Page inside a custom page (missing PageEnd?)"); return; }
         if (t.size() < 2) { err(l, "Page needs a type"); return; }
         const std::string type = T::lower(t[1].text);
-        if (!T::has(Names::pages(), type)) { err(l, t[1], T::fmt("unknown page type '%1'", {t[1].text})); return; }
+        if (!T::has(ScriptWords::pageTypes(), type)) { err(l, t[1], T::fmt("unknown page type '%1'", {t[1].text})); return; }
         if (type == "custom") { beginCustomPage(l, t, suffixOs); return; }
         if (otherOs(suffixOs)) return;
         PageIR p;
@@ -885,7 +873,7 @@ private:
         if (!fieldFlags(l, t, &f, &pos)) return;
         if (pos.size() < 3 || pos.size() > 4) { err(l, "expected: Field <text|check|dir|combo|radio> VAR \"label\" [\"default\"] [flags]"); return; }
         f.kind = T::lower(pos[0].text);
-        if (!T::has({"text", "check", "dir", "combo", "radio"}, f.kind)) { err(l, pos[0], T::fmt("unknown field kind '%1'", {pos[0].text})); return; }
+        if (!T::has(ScriptWords::fieldKinds(), f.kind)) { err(l, pos[0], T::fmt("unknown field kind '%1'", {pos[0].text})); return; }
         f.var = T::upper(pos[1].text);
         if (!varSet.count(f.var)) { err(l, pos[1], T::fmt("field variable '%1' must be declared with Var", {pos[1].text})); return; }
         for (const FieldIR &o : curPage.fields)
@@ -965,7 +953,7 @@ private:
         const std::string &n = t[1].text;
         if (!Names::ascii(n, false, "_.", "_.")) err(l, t[1], T::fmt("invalid function name '%1'", {n}));
         const bool undo = n.size() >= 3 && (n[0] | 0x20) == 'u' && (n[1] | 0x20) == 'n' && n[2] == '.';   // "un." in any case
-        if ((n.starts_with('.') || undo) && !T::hasIgnoreCase(Names::callbacks(), n)) {
+        if ((n.starts_with('.') || undo) && !T::hasIgnoreCase(ScriptWords::callbacks(), n)) {
             // un.<section id>: runs when Modify removes that section (checked in finish(), sections may come later)
             if (undo && n.size() > 3) sectionUndoFns.push_back({n, l.file, l.line, t[1].col + l.colOffset});
             else err(l, t[1], T::fmt("unknown callback '%1'", {n}));
@@ -1403,6 +1391,8 @@ std::optional<Target> Target::parse(std::string_view id)
     const std::size_t dash = id.find('-');
     if (dash == std::string_view::npos || id.find('-', dash + 1) != std::string_view::npos) return std::nullopt;
     const std::string_view os = id.substr(0, dash), arch = id.substr(dash + 1);
+    static constexpr std::string_view kOld[] = {"windows9x-x86", "windowsnt-x86", "macosx-x86", "macosx-ppc", "macos9-ppc", "macos9-m68k"};
+    if (std::find(std::begin(kOld), std::end(kOld), id) != std::end(kOld)) return Target{Program::family(id), std::string(arch), std::string(os)};
     if (os != "windows" && os != "macos" && os != "linux") return std::nullopt;
     if (arch != "x64" && arch != "arm64" && arch != "x86") return std::nullopt;
     return Target{std::string(os), std::string(arch)};

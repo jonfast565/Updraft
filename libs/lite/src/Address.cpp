@@ -1,5 +1,6 @@
 #include "updraft/lite/Address.h"
 
+#include "updraft/base/Redirect.h"
 #include "updraft/base/Text.h"
 #include "updraft/base/Url.h"
 
@@ -28,14 +29,14 @@ std::optional<std::uint32_t> Address::ipv4(std::string_view server)
     return all;
 }
 
-std::optional<Address> Address::parse(std::string_view text, const Paths &paths, std::string *why)
+std::optional<Address> Address::parse(std::string_view text, const Paths &paths, std::string *why, bool secure)
 {
     const auto fail = [why](const char *m) { *why = m; return std::nullopt; };
     const auto url = Url::parse(text);
     if (!url) return fail("source.url must be a file:, http: or gopher: address, such as file:///D:/updates");
     Address a(paths);
-    if (url->scheme() == "https") return fail("source.url cannot be https: here. Use http: or gopher:, the signatures protect the updates");
-    if (url->scheme() != "http" && url->scheme() != "gopher") {
+    if (url->scheme() == "https" && !secure) return fail("source.url cannot be https: here. Use http: or gopher:, the signatures protect the updates");
+    if (url->scheme() != "http" && url->scheme() != "https" && url->scheme() != "gopher") {
         const auto folder = paths.fromFileUrl(text, why);
         if (!folder) return std::nullopt;
         a.m_path = *folder;
@@ -44,8 +45,8 @@ std::optional<Address> Address::parse(std::string_view text, const Paths &paths,
     if (url->hasQuery() || url->hasFragment() || !url->userInfo().empty()) return fail("source.url may only have a server, a port and a folder");
     if (!plainServer(url->host()) || url->port() == 0) return fail("source.url needs the server's name or IPv4 address");
     a.m_server = url->host();
-    a.m_kind = url->scheme() == "http" ? Kind::Http : Kind::Gopher;
-    a.m_port = url->port() > 0 ? url->port() : a.m_kind == Kind::Http ? 80 : 70;
+    a.m_kind = url->scheme() == "http" ? Kind::Http : url->scheme() == "https" ? Kind::Https : Kind::Gopher;
+    a.m_port = url->port() > 0 ? url->port() : a.usualPort();
 
     std::string path = url->path();
     if (Url::removeDotSegments(path) != path) return fail("source.url must not have . or .. in it");
@@ -60,12 +61,31 @@ std::optional<Address> Address::parse(std::string_view text, const Paths &paths,
     return a;
 }
 
+std::optional<Address> Address::redirected(std::string_view location, std::string *why) const
+{
+    constexpr std::size_t kLongest = 4096;   // some servers put a signature into it
+    const auto fail = [why](std::string m) { *why = std::move(m); return std::nullopt; };
+    const auto hop = base::Redirect::check(text(), text(), location.substr(0, kLongest + 1));
+    if (!hop.allowed) return fail(hop.reason);
+    const auto url = Url::parse(hop.target);
+    if (!url || hop.target.size() > kLongest || !plainServer(url->host()) || !url->userInfo().empty() || url->port() == 0) return fail("that address cannot be used here");
+    if (!m_servers.empty() && std::find(m_servers.begin(), m_servers.end(), url->host()) == m_servers.end())
+        return fail("the settings do not allow " + url->host() + " (external_installers.hosts)");
+    Address a = *this;
+    a.m_kind = url->scheme() == "https" ? Kind::Https : Kind::Http;
+    a.m_server = url->host();
+    a.m_port = url->port() > 0 ? url->port() : a.usualPort();
+    a.m_path = url->path() + (url->hasQuery() ? "?" + url->query() : std::string());
+    if (std::any_of(a.m_path.begin(), a.m_path.end(), [](unsigned char c) { return c <= 0x20 || c >= 0x7f; })) return fail("that address cannot be used here");
+    return a;
+}
+
 Address Address::under(std::string_view name) const
 {
     Address a = *this;
     a.m_file = true;
     if (m_kind == Kind::Folder) a.m_path = m_paths.join(m_path, name);
-    else a.m_path += "/" + (m_kind == Kind::Http ? Url::percentEncode(name) : std::string(name));
+    else a.m_path += "/" + (web() ? Url::percentEncode(name) : std::string(name));
     return a;
 }
 
@@ -79,9 +99,9 @@ Address Address::beside(std::string_view ending) const
 std::string Address::text() const
 {
     if (m_kind == Kind::Folder) return m_path;
-    const bool http = m_kind == Kind::Http;
-    const std::string port = m_port == (http ? 80 : 70) ? std::string() : ":" + std::to_string(m_port);
-    return (http ? "http://" : "gopher://") + m_server + port + (http ? "" : m_file ? "/9" : "/1") + m_path;   // 9: a file, 1: a folder
+    const std::string port = m_port == usualPort() ? std::string() : ":" + std::to_string(m_port);
+    if (web()) return (m_kind == Kind::Http ? "http://" : "https://") + m_server + port + m_path;
+    return "gopher://" + m_server + port + (m_file ? "/9" : "/1") + m_path;   // 9: a file, 1: a folder
 }
 
 } // namespace updraft::lite

@@ -16,9 +16,10 @@ using namespace updraft;
 namespace {
 const std::string kSettings = R"({"root_certificate":")" UPDRAFT_TEST_ROOT R"(","source":{"kind":"https","url":"file:///D:/updates"},"policy_path":"channels.json",
  "min_policy_serial":3,"machine_id":"m1","host_groups":["lab"],"install_mode":"ask","external_installers":{"enabled":true,"products":["fix"],"licenses":["ACME"]},
- "products":[{"name":"fix","channel":"beta","tag_prefix":"v","install_mode":"auto"}]})";
+ "products":[{"name":"fix","channel":"beta","tag_prefix":"v","install_mode":"auto","health_check":["C:\\A\\a.exe","/q"],"health_check_timeout_ms":5000}],
+ "install_schedule":{"at":"03:00","duration_minutes":60,"days":["sat"]},"maintenance_window":{"start":"22:00","end":"04:00"},"proxy":"http://a:b@gate:8080"})";
 const std::string kRecord = R"({"format":1,"policies":{"format":1,"last":"pat","accounts":{"pat":{"serial":7,"sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}}},
- "products":{"fix":{"installed":"1.0.0","restart_asked":"2026-12-20T10:00:00Z","last":{"result":"failed","version":"1.1.0","at":"2026-12-21T10:00:00Z","message":"Ended with code 1"}}}})";
+ "products":{"fix":{"installed":"1.0.0","previous":"0.9.0","skipped":"1.2.0","offered":"1.2.0","since":"2026-12-20T10:00:00Z","channel":"beta","later":{"version":"1.2.0","at":"2026-12-24T10:00:00Z"},"restart_asked":"2026-12-20T10:00:00Z","last":{"result":"failed","version":"1.1.0","at":"2026-12-21T10:00:00Z","message":"Ended with code 1"}}}})";
 }
 
 class TstFuzzLite {

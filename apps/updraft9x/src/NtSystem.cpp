@@ -1,5 +1,7 @@
 #include "NtSystem.h"
 
+#include "SystemDll.h"
+
 #include <accctrl.h>
 #include <cstdio>
 #include <memory>
@@ -8,12 +10,7 @@ namespace updraft::win9x {
 
 namespace {
 
-// A function of a system DLL that is loaded already; null where Windows does not have it.
-template <typename F> F *find(const char *dll, const char *name)
-{
-    const HMODULE module = LoadLibraryA(dll);   // stays loaded
-    return module ? reinterpret_cast<F *>(reinterpret_cast<void *>(GetProcAddress(module, name))) : nullptr;
-}
+template <typename F> F *find(const char *dll, const char *name) { return SystemDll::find<F>(dll, name); }
 
 using CreateSid = BOOL WINAPI(PSID_IDENTIFIER_AUTHORITY, BYTE, DWORD, DWORD, DWORD, DWORD, DWORD, DWORD, DWORD, DWORD, PSID *);
 using IsMember = BOOL WINAPI(HANDLE, PSID, BOOL *);
@@ -60,19 +57,83 @@ std::string thisUser()
 
 int NtSystem::version()
 {
-#if UPDRAFT_NT_FEATURES
     const DWORD v = GetVersion();
     return v & 0x80000000 ? 0 : int(v & 0xff);
-#else
-    return 0;
+}
+
+bool NtSystem::win31()
+{
+#ifdef UPDRAFT_TEST_WIN31   // to try on Windows 95 what is done for 3.1
+    return true;
 #endif
+    const DWORD v = GetVersion();
+    return UPDRAFT_WINDOWS31 && (v & 0x80000000) && (v & 0xff) < 4;
+}
+
+bool NtSystem::shell95() { return !win31() && (GetVersion() & 0xff) >= 4; }
+
+const char *NtSystem::client() { return win31() ? UPDRAFT_CLIENT31 : UPDRAFT_CLIENT; }
+
+std::string NtSystem::systemVersion()
+{
+    OSVERSIONINFOA v = {};
+    v.dwOSVersionInfoSize = sizeof v;
+    const auto read = find<decltype(::GetVersionExA)>(kKernel, "GetVersionExA");   // from NT 3.5 and Win32s on
+    const DWORD old = GetVersion();
+    if (!read || !read(&v)) return std::to_string(old & 0xff) + "." + std::to_string(old >> 8 & 0xff) + ".0";
+    return std::to_string(v.dwMajorVersion) + "." + std::to_string(v.dwMinorVersion) + "." + std::to_string(v.dwBuildNumber & 0xffff);   // 95 keeps the version there again
+}
+
+void NtSystem::yield()
+{
+    if (!win31()) return;
+    MSG m;
+    while (PeekMessageA(&m, nullptr, 0, 0, PM_REMOVE)) DispatchMessageA(&m);
+}
+
+bool NtSystem::ended(HANDLE process, DWORD patience)
+{
+    if (!win31()) return WaitForSingleObject(process, patience) == WAIT_OBJECT_0;
+    for (const DWORD start = GetTickCount();; yield()) {   // Win32s does not wait
+        DWORD code = 0;
+        if (!GetExitCodeProcess(process, &code) || code != STILL_ACTIVE) return true;
+        if (GetTickCount() - start >= patience) return false;
+    }
+}
+
+// Windows 3.1 and NT 3.1 have no such call, or one that only fails: 3.1's names are all short.
+std::string NtSystem::shortPath(const std::string &path)
+{
+    const auto shorten = find<decltype(::GetShortPathNameA)>(kKernel, "GetShortPathNameA");
+    char out[MAX_PATH];
+    const DWORD n = shorten ? shorten(path.c_str(), out, sizeof out) : 0;
+    if (n > 0 && n < sizeof out) return std::string(out, n);
+    const bool asItIs = !shorten || win31();
+    return asItIs && GetFileAttributesA(path.c_str()) != INVALID_FILE_ATTRIBUTES ? path : std::string();
+}
+
+std::string NtSystem::wrongProgram()
+{
+    if ((version() > 0) == bool(UPDRAFT_NT)) return {};
+    return std::string("This is Updraft for " UPDRAFT_SYSTEMS ". This Windows needs ") + (UPDRAFT_NT ? "updraft9x.exe" : "updraftnt.exe");
+}
+
+HMODULE SystemDll::load(const char *dll)
+{
+    const std::string path = NtSystem::systemFile(dll);
+    return path.empty() ? nullptr : LoadLibraryA(path.c_str());
 }
 
 std::string NtSystem::systemFile(const char *name)
 {
     char folder[MAX_PATH];
-    const std::string path = std::string(folder, GetSystemDirectoryA(folder, sizeof folder)) + "\\" + name;
-    return GetFileAttributesA(path.c_str()) == INVALID_FILE_ATTRIBUTES ? std::string() : path;
+    const std::string system(folder, GetSystemDirectoryA(folder, sizeof folder));
+    for (const char *in : {"\\", "\\WIN32S\\"}) {   // Win32s has a folder of its own
+        const std::string path = system + in + name;
+        if (GetFileAttributesA(path.c_str()) != INVALID_FILE_ATTRIBUTES) return path;
+        if (!win31()) break;
+    }
+    return {};
 }
 
 const char *NtSystem::lockName() { return version() >= 5 ? "Global\\UpdraftClient" : "UpdraftClient"; }
@@ -116,7 +177,7 @@ HANDLE NtSystem::createPrivate(const std::string &path)
 
 std::string NtSystem::distrust(const std::string &path)
 {
-    if (version() < 5 || !administrator()) return {};
+    if (!UPDRAFT_NT_PERMISSIONS || version() < 5 || !administrator()) return {};
     DWORD disk = 0;
     if (GetVolumeInformationA(path.substr(0, 3).c_str(), nullptr, 0, nullptr, nullptr, &disk, nullptr, 0) && !(disk & FS_PERSISTENT_ACLS)) return {};
     const auto security = find<Security>(kAdvapi, "GetNamedSecurityInfoA");
@@ -145,7 +206,7 @@ std::string NtSystem::distrust(const std::string &path)
 
 NtJob::NtJob()
 {
-    const auto make = NtSystem::version() >= 5 ? find<MakeJob>(kKernel, "CreateJobObjectA") : nullptr;
+    const auto make = UPDRAFT_NT_JOBS && NtSystem::version() >= 5 ? find<MakeJob>(kKernel, "CreateJobObjectA") : nullptr;
     if (make) m_job = make(nullptr, nullptr);
 }
 

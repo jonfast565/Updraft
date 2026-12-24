@@ -6,33 +6,40 @@
 # Three machines run side by side: one for the quick cases, one for the installer that never ends and the vendor's own, and one
 # for the window, which leaves pictures of itself in build/win95-test/run/window/result. With QEMU=1 a fourth one gets its
 # updates from updraft-fleet-server, over HTTP and gopher.
+# With build/win9x-next, a client built with -DUPDRAFT_CLIENT_VERSION=0.2.0, one more machine replaces its client and window while
+# both run.
+# BUILD=win31-test RUN=run31 tries build/win31-test, a client built with -DUPDRAFT_TEST_WIN31=ON, in a folder of its own: it does on
+# Windows 95 what it would do on 3.1.
 # Needs build/win9x, build/mac-debug (or CTL=<updraftctl>), dosbox-x and mtools; CONF as in run-on-windows95.sh.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
 IMAGE=${1:?which disk image?}; shift
 CTL="${CTL:-$ROOT/build/mac-debug/apps/updraftctl/updraftctl}"
-OUT="$ROOT/build/win95-test/run"
+BUILD="$ROOT/build/${BUILD:-win9x}"
+OUT="$ROOT/build/win95-test/${RUN:-run}"
+SHORTCUTS=1; case $BUILD in *win31*) SHORTCUTS=;; esac   # 3.1 has none
 rm -rf "$OUT"; mkdir -p "$OUT/quick/APP" "$OUT/slow/APP" "$OUT/window/APP" "$OUT/files"
-SETUP="$ROOT/build/win9x/testsetup.exe"
+SETUP="$BUILD/testsetup.exe"
 . "$ROOT/tools/oldsystems/test-fleet.sh"; make_fleet "$OUT/fleet"
 
 printf '# Good 1.0\n\n- Works **without** a network\n- Starts twice as fast\n- No longer stops when a name has an accent: \xc3\xa9, \xc3\xbc\n- Smaller\n- More languages\n' > "$OUT/files/notes.md"
 
 publish() {   # machine product file [external-add options]
-  local to="$OUT/$1/UPDATES" product=$2 file=$3; shift 3
+  local to="$OUT/$1/UPDATES" product=$2 file=$3 version=${VERSION:-1.0.0}; shift 3
   "$CTL" external add "$file" --platform windows9x-x86 --type custom "$@" -o "$OUT/files/$product.json" >/dev/null
-  "$CTL" release create --key "$KEY" --product "$product" --version 1.0.0 --external "$OUT/files/$product.json" --notes-file "$OUT/files/notes.md" --to "dir:$to" >/dev/null
-  "$CTL" policy promote "$product" 1.0.0 --file "$to/channels.json" --key "$KEY" >/dev/null
+  "$CTL" release create --key "$KEY" --product "$product" --version "$version" --external "$OUT/files/$product.json" --notes-file "$OUT/files/notes.md" --to "dir:$to" >/dev/null
+  "$CTL" policy promote "$product" "$version" --file "$to/channels.json" --key "$KEY" >/dev/null
   publish_trust "$to"
 }
 script() { printf '%b' "$2" > "$OUT/files/$1"; echo "$OUT/files/$1"; }
+PROXY=   # of the network machine: whatever Windows has set there must not count
 settings() {   # machine products...; URL and APP for other than the folder on its disk
   local at="$OUT/$1/${APP:-APP}" names; shift
   mkdir -p "$at"
   names=$(printf '{"name":"%s"},' "$@")
-  printf '{"root_certificate":"%s","source":{"url":"%s"},"external_installers":{"enabled":true,"products":[%s"none"]},"products":[%s{"name":"notallowed"}]}\n' \
-    "$CERT" "${URL:-file:///C:/UPDRAFT/UPDATES}" "$(printf '"%s",' "$@")" "$names" > "$at/config.jsn"
-  cp "$ROOT/build/win9x/updraft9x.exe" "$at/UPDRAFT9X.EXE"
+  printf '{"root_certificate":"%s",%s"source":{"url":"%s"},"external_installers":{"enabled":true,"products":[%s"none"]},"products":[%s{"name":"notallowed"}]}\n' \
+    "$CERT" "$PROXY" "${URL:-file:///C:/UPDRAFT/UPDATES}" "$(printf '"%s",' "$@")" "$names" > "$at/config.jsn"
+  cp "$BUILD/updraft9x.exe" "$at/UPDRAFT9X.EXE"; cp "$BUILD/updraft3.exe" "$at/UPDRAFT3.EXE"
 }
 
 publish quick good "$SETUP" --arg '/FILE=C:\UPDRAFT\GOOD ONE.TXT' --arg 'say "hi"'
@@ -47,14 +54,22 @@ publish quick exits "$(script EXITS.BAT '@echo off\r\nexit\r\n')"
 publish quick halfway "$(script HALFWAY.BAT '@echo off\r\ncopy C:\\UPDRAFT\\APP\\state.jsn C:\\UPDRAFT\\HALF.JSN\r\nC:\\UPDRAFT\\APP\\UPDRAFT9X.EXE status > C:\\UPDRAFT\\BUSY.TXT\r\n')"
 publish quick tampered "$SETUP"
 publish quick notallowed "$SETUP"
-settings quick good restart bad script code3 badscript exits halfway tampered
+publish quick ill "$SETUP"
+publish quick back "$SETUP"
+mkdir "$OUT/quick/NOW" "$OUT/quick/NEWER"; cp "$OUT"/quick/UPDATES/channels.json* "$OUT/quick/NOW"
+VERSION=2.0.0 publish quick back "$SETUP" --uninstall-program 'C:\UPDRAFT\TESTEXE.EXE' --uninstall-arg '/FILE=C:\UPDRAFT\REMOVED.TXT'
+cp "$OUT"/quick/UPDATES/channels.json* "$OUT/quick/NEWER"; cp "$OUT"/quick/NOW/channels.json* "$OUT/quick/UPDATES"
+settings quick good restart bad script code3 badscript exits halfway tampered ill back
+sed -i '' 's|{"name":"ill"}|{"name":"ill","health_check":["C:\\\\UPDRAFT\\\\TESTEXE.EXE","/CODE=4"]}|' "$OUT/quick/APP/config.jsn"
 cp "$SETUP" "$OUT/quick/TESTEXE.EXE"
 printf 'X' | dd of="$OUT/quick/UPDATES/releases/tampered/v1.0.0/$(basename "$SETUP")" bs=1 seek=500 conv=notrunc 2>/dev/null
 mkdir "$OUT/quick/OLDER"; cp "$OUT/files/older.json" "$OUT/quick/OLDER/channels.json"; cp "$OUT/files/older.json.sig" "$OUT/quick/OLDER/channels.json.sig"
 {
   printf 'cd APP\r\nUPDRAFT9X.EXE check > ..\\CHECK.TXT\r\n'
-  for p in good restart bad script code3 badscript exits halfway tampered notallowed; do printf 'UPDRAFT9X.EXE install %s > ..\\I_%s.TXT\r\n' $p "$(echo "$p" | cut -c1-6)"; done
+  for p in good restart bad script code3 badscript exits halfway tampered notallowed ill back; do printf 'UPDRAFT9X.EXE install %s > ..\\I_%s.TXT\r\n' $p "$(echo "$p" | cut -c1-6)"; done
   printf 'UPDRAFT9X.EXE status > ..\\STATUS.TXT\r\ncopy status.ini ..\\STATUS.INI\r\ncopy state.jsn ..\\STATE.JSN\r\n'
+  printf 'copy ..\\NEWER\\*.* ..\\UPDATES\r\nUPDRAFT9X.EXE install back > ..\\I_BACK2.TXT\r\nUPDRAFT9X.EXE rollback back > ..\\BACK.TXT\r\n'
+  printf 'UPDRAFT9X.EXE pause > ..\\PAUSE.TXT\r\nUPDRAFT9X.EXE skip bad > ..\\SKIP.TXT\r\nUPDRAFT9X.EXE later bad 2020-01-01T02:00 > ..\\LATER.TXT\r\ncopy status.ini ..\\PAUSED.INI\r\n'
   printf 'copy ..\\OLDER\\*.* ..\\UPDATES\r\nUPDRAFT9X.EXE check > ..\\OLDER.TXT\r\n'
   printf 'copy ..\\HALF.JSN state.jsn\r\nUPDRAFT9X.EXE status > ..\\HALF.TXT\r\n'
 } > "$OUT/quick/GO.BAT"
@@ -75,16 +90,53 @@ publish window script "$OUT/files/SCRIPT.BAT" --arg one --arg two
 publish window long "$SETUP" --arg /SLEEP=4
 publish window notallowed "$SETUP"
 settings window good bad script long
-cp "$ROOT/build/win9x/Updraft.exe" "$OUT/window/APP/UPDRAFT.EXE"; cp "$ROOT/build/win9x/drive.exe" "$OUT/window/DRIVE.EXE"
+cp "$BUILD/Updraft.exe" "$OUT/window/APP/UPDRAFT.EXE"; cp "$BUILD/drive.exe" "$OUT/window/DRIVE.EXE"
 {
   printf 'APP\\UPDRAFT.EXE\r\n'
   # opens and checks; installs the first; installs the rest with "Update Now", Enter's button; looks at the failed one, History and Agent
   printf 'DRIVE.EXE wait:9000 shot:1OPEN.BMP press:104 wait:9000 shot:2GOOD.BMP key:13,201 wait:1500 shot:3BUSY.BMP press:101 wait:20000 key:40,201 shot:4BAD.BMP > DRIVE1.TXT\r\n'
-  printf 'DRIVE.EXE key:39,207 shot:5HIST.BMP key:39,207 shot:6AGENT.BMP key:39,207 shot:7AGAIN.BMP close > DRIVE2.TXT\r\ncopy APP\\status.ini STATUS.INI\r\n'
+  printf 'DRIVE.EXE key:39,207 shot:5HIST.BMP key:39,207 shot:6AGENT.BMP key:39,207 shot:7AGAIN.BMP > DRIVE2.TXT\r\ncopy APP\\status.ini STATUS.INI\r\n'
+  # pauses; asks when to install the failed one, and does not take "soon"; skips it; then ends
+  printf 'DRIVE.EXE menu:107 wait:6000 menu:109 wait:1000 ask:soon shot:8ASK.BMP no menu:110 wait:6000 shot:9SKIP.BMP menu:120 > DRIVE3.TXT\r\ncopy APP\\status.ini SKIPPED.INI\r\n'
 } > "$OUT/window/GO.BAT"
 
+# an Updraft package: installed, upgraded, and put back when the third version fails
+mkdir "$OUT/package"
+CTL="$CTL" "$ROOT/tools/oldsystems/make-test-package.sh" windows9x-x86 "$KEY" "$OUT/package/UPDATES" "$OUT/files/package"
+publish_trust "$OUT/package/UPDATES"
+settings package package
+sed -i '' 's|"enabled":true|"enabled":false|' "$OUT/package/APP/config.jsn"   # that is for vendors' installers only
+for v in 1 2 3; do
+  "$CTL" policy promote package $v.0.0 --file "$OUT/package/UPDATES/channels.json" --key "$KEY" >/dev/null
+  mkdir "$OUT/package/P$v"; cp "$OUT"/package/UPDATES/channels.json* "$OUT/package/P$v"
+done
+"$CTL" policy promote package 1.0.0 --file "$OUT/package/UPDATES/channels.json" --key "$KEY" >/dev/null
+mkdir "$OUT/package/P4"; cp "$OUT"/package/UPDATES/channels.json* "$OUT/package/P4"
+for v in 1 2 3 4; do
+  printf 'copy P%s\\*.* UPDATES\r\ncd APP\r\nUPDRAFT9X.EXE install package > ..\\I%s.TXT\r\ncd ..\r\nxcopy "C:\\Program Files\\Updraft Test\\*.*" F%s\\ /s /e\r\n' $v $v $v
+  printf 'REGEDIT /E R%s.TXT "HKEY_LOCAL_MACHINE\\Software\\Updraft Test"\r\nREGEDIT /E U%s.TXT "HKEY_LOCAL_MACHINE\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\updrafttest"\r\n' $v $v
+done > "$OUT/package/GO.BAT"
+printf 'dir "C:\\WINDOWS\\Start Menu\\Programs" > MENU.TXT\r\ndir APP\\undo > UNDO.TXT\r\n' >> "$OUT/package/GO.BAT"
+
+# the client replaces itself, and the window beside the clock that runs meanwhile
+NEXT="$ROOT/build/win9x-next"; SELF=
+if [ -f "$NEXT/updraft9x.exe" ] && [ "$BUILD" = "$ROOT/build/win9x" ]; then
+  CTL="$CTL" "$ROOT/tools/oldsystems/make-self-package.sh" windows9x-x86 "$NEXT" 0.2.0 "$OUT/files/self.upkg" client >/dev/null
+  "$CTL" release create "$OUT/files/self.upkg" --key "$KEY" --to "dir:$OUT/self/UPDATES" >/dev/null
+  "$CTL" policy promote client 0.2.0 --file "$OUT/self/UPDATES/channels.json" --key "$KEY" >/dev/null
+  publish_trust "$OUT/self/UPDATES"
+  settings self client
+  sed -i '' 's|{"name":"client"}|{"name":"client","self":true}|' "$OUT/self/APP/config.jsn"
+  cp "$BUILD/Updraft.exe" "$OUT/self/APP/UPDRAFT.EXE"; cp "$BUILD/drive.exe" "$OUT/self/DRIVE.EXE"
+  {
+    printf 'APP\\UPDRAFT.EXE\r\nDRIVE.EXE wait:9000 > D1.TXT\r\ncd APP\r\nUPDRAFT9X.EXE status > ..\\BEFORE.TXT\r\nUPDRAFT9X.EXE install client > ..\\INSTALL.TXT\r\n'
+    printf '..\\DRIVE.EXE wait:30000 shot:..\\AFTER.BMP > ..\\D2.TXT\r\nUPDRAFT9X.EXE status > ..\\AFTER.TXT\r\ncd ..\r\ncopy APP\\UPDRAFT.EXE WINDOW.BIN\r\ncopy APP\\UPDRAFT9X.EXE CLIENT.BIN\r\n'
+  } > "$OUT/self/GO.BAT"
+  SELF=1
+fi
+
 SERVER=
-stop_server() { [ -z "$SERVER" ] || kill "$SERVER" 2>/dev/null || true; }
+stop_server() { [ -z "$SERVER" ] || kill $SERVER 2>/dev/null || true; }
 trap stop_server EXIT
 if [ -n "${QEMU:-}" ]; then
   publish server good "$SETUP" --arg '/FILE=C:\UPDRAFT\GOOD ONE.TXT'
@@ -94,9 +146,18 @@ if [ -n "${QEMU:-}" ]; then
   "${FLEET:-$ROOT/build/mac-debug/apps/updraft-fleet-server/updraft-fleet-server}" --port 0 --updates "$OUT/server/UPDATES" --updates-port 0 --gopher-port 0 >"$OUT/server/log.txt" 2>&1 & SERVER=$!
   for _ in 1 2 3 4 5 6 7 8 9 10; do grep -qs gopher "$OUT/server/log.txt" && break; sleep 0.5; done
   port() { sed -n "s|^updates on $1://127.0.0.1:\\([0-9]*\\)/.*|\\1|p" "$OUT/server/log.txt" | tail -1; }
+  PROXY='"proxy":"none",'
   URL=http://10.0.2.100/updates APP=HTTP settings network good script tampered
   URL=gopher://updates.test/1/updates APP=GOPHER settings network good script tampered
   URL=http://10.0.2.100:81/updates APP=NOBODY settings network good
+  # a vendor's signature, from an authority of our own that answers on port 82
+  python3 "$ROOT/apps/updraft-macosx/test/signer.py" --sign "$SETUP" "$OUT/signer" 10.0.2.100:82
+  LISTS=$((20000 + $$ % 20000)); (cd "$OUT/signer/www" && exec python3 -m http.server $LISTS --bind 127.0.0.1 >/dev/null 2>&1) & SERVER="$SERVER $!"
+  publish network signed "$OUT/signer/signed.exe" --signer-subject 'ACME, Inc.' --arg '/FILE=C:\UPDRAFT\SIGNED.TXT'
+  publish network other "$OUT/signer/signed.exe" --signer-subject 'Another, Inc.'
+  publish network unsigned "$SETUP" --signer-subject 'ACME, Inc.'
+  APP=SIGNER settings network signed other unsigned
+  cp "$OUT/signer/lists/signers.pem" "$BUILD/roots.pem" "$OUT/network/SIGNER/"
   printf '127.0.0.1 localhost\r\n10.0.2.100 updates.test\r\n' > "$OUT/network/HOSTS"
   {
     printf 'copy HOSTS C:\\WINDOWS\\HOSTS\r\n'
@@ -105,14 +166,17 @@ if [ -n "${QEMU:-}" ]; then
       for p in good script tampered; do printf 'UPDRAFT9X.EXE install %s > I_%s.TXT\r\n' $p "$(echo $p | cut -c1-6)"; done
       printf 'UPDRAFT9X.EXE status > ..\\S_%s.TXT\r\ncopy I_tamper.TXT ..\\T_%s.TXT\r\ncopy "..\\GOOD ONE.TXT" ..\\G_%s.TXT\r\ndel "..\\GOOD ONE.TXT"\r\ncd ..\r\n' $at $at $at
     done
-    printf 'cd NOBODY\r\nUPDRAFT9X.EXE check > ..\\C_NOBODY.TXT\r\ncd ..\r\n'
+    printf 'cd NOBODY\r\nUPDRAFT9X.EXE check > ..\\C_NOBODY.TXT\r\ncd ..\r\ncd SIGNER\r\n'
+    for p in signed other unsigned; do printf 'UPDRAFT9X.EXE install %s > ..\\V_%s.TXT\r\n' $p $p; done; printf 'cd ..\r\n'
   } > "$OUT/network/GO.BAT"
-  SERVE="80:$(port http) 70:$(port gopher)" "$ROOT/tools/win9x/run-on-windows95.sh" "$IMAGE" "$OUT/network" 240 & D=$!
+  SERVE="80:$(port http) 70:$(port gopher) 82:$LISTS" "$ROOT/tools/win9x/run-on-windows95.sh" "$IMAGE" "$OUT/network" 240 & D=$!
 fi
 "$ROOT/tools/win9x/run-on-windows95.sh" "$IMAGE" "$OUT/window" 240 & C=$!
 "$ROOT/tools/win9x/run-on-windows95.sh" "$IMAGE" "$OUT/quick" 240 & A=$!
 "$ROOT/tools/win9x/run-on-windows95.sh" "$IMAGE" "$OUT/slow" 400 & B=$!
-failed=0; wait $A || failed=1; wait $B || failed=1; wait $C || failed=1
+"$ROOT/tools/win9x/run-on-windows95.sh" "$IMAGE" "$OUT/package" 240 & E=$!
+[ -z "$SELF" ] || { "$ROOT/tools/win9x/run-on-windows95.sh" "$IMAGE" "$OUT/self" 240 & F=$!; }
+failed=0; wait $A || failed=1; wait $B || failed=1; wait $C || failed=1; wait $E || failed=1; [ -z "$SELF" ] || wait $F || failed=1
 [ -z "$SERVER" ] || wait $D || failed=1
 
 expect() {   # machine file text
@@ -129,6 +193,13 @@ for line in 'good  1.0.0' 'restart  1.0.0  Restart to finish' 'bad  -  Failed: E
             'badscript  -  Failed: Ended with code 199' 'exits  -  Failed: The script did not reach its end' 'halfway  -  Failed: Ended with code 3' 'tampered  -  Not checked'; do
   expect quick STATUS.TXT "$line"
 done
+expect quick STATUS.TXT 'Health check failed (code 4)'
+expect quick STATUS.TXT 'back  1.0.0'
+expect quick BACK.TXT 'back  1.0.0'
+expect quick REMOVED.TXT 'installed by testsetup, 1 arguments'
+expect quick PAUSED.INI 'Paused=1'
+expect quick SKIP.TXT 'Skipped'
+expect quick LATER.TXT 'That time has passed'
 expect quick I_tamper.TXT 'is not the file the publisher signed'
 expect window 'GOOD ONE.TXT' 'installed by testsetup'
 expect window DRIVE2.TXT 'driven'
@@ -136,6 +207,24 @@ expect window DRIVE1.TXT 'press:101 rests'   # while it works
 for line in 'Status=4' 'Title=good is up to date' 'Title=bad 1.0.0 failed' 'Title=script is up to date' 'Title=long is up to date' 'Title=notallowed 1.0.0 cannot be installed'; do
   expect window STATUS.INI "$line"
 done
+expect window DRIVE3.TXT 'driven'
+expect window SKIPPED.INI 'Paused=1'
+expect window SKIPPED.INI 'Title=bad 1.0.0 is skipped'
+P="$OUT/package/result"
+expect package I1.TXT 'package  1.0.0'; expect package F1/settings.ini 'from=install'; expect package F1/proof.txt '1.0.0'; expect package R1.TXT '"Version"="1.0.0"'; expect package R1.TXT '"Number"=dword:00000007'
+expect package U1.TXT 'Updraft Test'; [ -z "$SHORTCUTS" ] || { expect package MENU.TXT 'Updraft Test.pif'; expect package MENU.TXT 'Updraft Test Notes.lnk'; }
+expect package I2.TXT 'package  2.0.0'; expect package F2/settings.ini 'from=upgrade 1.0.0'; expect package F2/program.txt 'version 2'; expect package R2.TXT '"Version"="2.0.0"'
+[ -f "$P/F1/only in one.txt" ] && [ ! -e "$P/F2/only in one.txt" ] && echo "ok    the old version's file is gone" || { echo "FAIL  the old version's file"; failed=1; }
+expect package I3.TXT 'it cannot go on'
+diff -r -x proof.txt "$P/F2" "$P/F3" >/dev/null && cmp -s "$P/R2.TXT" "$P/R3.TXT" && echo "ok    a failed version leaves everything as it was" || { echo "FAIL  the failed version left something"; failed=1; }
+expect package I4.TXT 'package  1.0.0'; expect package F4/settings.ini 'from=downgrade 2.0.0'; expect package R4.TXT '"Version"="1.0.0"'
+if [ -n "$SELF" ]; then
+  expect self BEFORE.TXT 'client  0.1.0'; expect self INSTALL.TXT 'Updraft starts again as 0.2.0'; expect self AFTER.TXT 'client  0.2.0'
+  same() { cmp -s "$OUT/self/result/$1" "$2" && echo "ok    $3" || { echo "FAIL  $3"; failed=1; }; }
+  same CLIENT.BIN "$NEXT/updraft9x.exe" 'the new client is in place'; same WINDOW.BIN "$NEXT/Updraft.exe" 'the new window is in place'
+else
+  echo "not tested: a client that replaces itself (build/win9x-next)"
+fi
 expect slow STATUS.TXT 'endless  -  Failed: Not finished after 1 min'
 if [ -n "$SERVER" ]; then
   for at in HTTP GOPHER; do
@@ -146,6 +235,8 @@ if [ -n "$SERVER" ]; then
     expect network T_$at.TXT 'is not the file the publisher signed'
   done
   expect network C_NOBODY.TXT 'Cannot reach 10.0.2.100: nobody answers on port 81'
+  expect network V_signed.TXT 'signed  1.0.0  Up to date'; expect network SIGNED.TXT 'installed by testsetup'
+  expect network V_other.TXT 'It is signed by ACME, Inc., not by Another, Inc.'; expect network V_unsigned.TXT 'The installer is not signed'
 else
   echo "not tested: updates over HTTP and gopher (QEMU=1)"
 fi

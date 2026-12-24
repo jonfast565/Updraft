@@ -1,0 +1,37 @@
+import QtQuick
+import QtQuick.Templates as T
+
+// The menu bar of a Mac. Elsewhere the same is in the window.
+T.MenuBar {
+    id: menus
+    required property ConsoleDesk desk
+    readonly property MachinesDesk machines: desk.machines
+    readonly property bool some: machines.chosen > 0
+    readonly property bool may: some && machines.whyNot === ""
+    signal quitAsked
+    signal findAsked
+    signal colorsAsked
+    T.Menu {
+        title: qsTr("File")
+        T.MenuItem { text: qsTr("Sign in…"); onTriggered: menus.desk.askToSignIn() }
+        T.MenuItem { text: qsTr("My account…"); enabled: menus.desk.person; onTriggered: menus.desk.showAccount() }
+        T.MenuItem { text: qsTr("Sign out"); enabled: menus.desk.configured; onTriggered: menus.desk.signOut() }
+        T.MenuItem { text: qsTr("Quit Updraft Fleet"); onTriggered: menus.quitAsked() }
+    }
+    T.Menu {
+        title: qsTr("View")
+        T.MenuItem { text: qsTr("Overview"); onTriggered: menus.desk.place = ConsoleDesk.Overview }
+        T.MenuItem { text: qsTr("Machines"); onTriggered: menus.desk.place = ConsoleDesk.Machines }
+        T.MenuItem { text: qsTr("Find a machine"); onTriggered: menus.findAsked() }
+        T.MenuItem { text: qsTr("Refresh"); enabled: menus.desk.configured; onTriggered: menus.desk.refresh() }
+        T.MenuItem { text: qsTr("Colors…"); onTriggered: menus.colorsAsked() }
+    }
+    T.Menu {
+        title: qsTr("Machines")
+        T.MenuItem { text: qsTr("Send…"); enabled: menus.may; onTriggered: menus.machines.send() }
+        T.MenuItem { text: qsTr("Run script…"); enabled: menus.may; onTriggered: menus.machines.runScript() }
+        T.MenuItem { text: qsTr("Tags…"); enabled: menus.may; onTriggered: menus.machines.editAbout() }
+        T.MenuItem { text: qsTr("Forget…"); enabled: menus.some && menus.machines.whyNotForget === ""; onTriggered: menus.machines.askToForget() }
+        T.MenuItem { text: qsTr("Export the list…"); enabled: menus.machines.list.count > 0; onTriggered: menus.machines.exportCsv() }
+    }
+}

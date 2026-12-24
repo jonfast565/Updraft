@@ -1,0 +1,23 @@
+import QtQuick
+import Updraft.Style
+
+// What can be done with the machines chosen: the ⋯ of their pane, and a right click.
+UMenu {
+    id: menu
+    required property MachinesDesk desk
+    readonly property bool one: desk.chosen === 1
+    objectName: "actions"
+    UMenuItem { objectName: "menuSend"; text: qsTr("Send…"); enabled: menu.desk.whyNot === ""; why: menu.desk.whyNot; onTriggered: menu.desk.send() }
+    UMenuItem { objectName: "menuScript"; text: qsTr("Run script…"); enabled: menu.desk.whyNot === ""; why: menu.desk.whyNot; onTriggered: menu.desk.runScript() }
+    UMenuItem { objectName: "menuTerminal"; text: qsTr("Terminal…"); enabled: menu.one; why: qsTr("For one machine at a time."); onTriggered: menu.desk.terminal() }
+    UMenuItem { objectName: "menuDesktop"; text: qsTr("Desktop…"); enabled: menu.one; why: qsTr("For one machine at a time."); onTriggered: menu.desk.desktop() }
+    UMenuItem {
+        objectName: "menuWake"
+        text: menu.one || menu.desk.asleep === menu.desk.chosen ? qsTr("Wake…") : qsTr("Wake %1 of %2…").arg(menu.desk.asleep).arg(menu.desk.chosen)
+        enabled: menu.desk.whyNot === "" && menu.desk.asleep > 0
+        why: menu.desk.whyNot !== "" ? menu.desk.whyNot : qsTr("Online already.")
+        onTriggered: menu.desk.wake()
+    }
+    UMenuItem { objectName: "menuTags"; text: menu.one ? qsTr("Tags and note…") : qsTr("Tags…"); enabled: menu.desk.whyNot === ""; why: menu.desk.whyNot; onTriggered: menu.desk.editAbout() }
+    UMenuItem { objectName: "menuForget"; text: qsTr("Forget…"); enabled: menu.desk.whyNotForget === ""; why: menu.desk.whyNotForget; onTriggered: menu.desk.askToForget() }
+}

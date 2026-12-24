@@ -19,9 +19,9 @@ using Kind = Destination::Kind;
 namespace { const QString kSetting = QStringLiteral("publish/policy"); }
 
 Publishing::Publishing(QObject *parent)
-    : QObject(parent), m_copies(QString::fromStdString(base::AppPaths::userDataHome()) + QStringLiteral("/updraft-fleet/policies")), m_job(new packager_ui::BackgroundJob(this))
+    : QObject(parent), m_copies(QString::fromStdString(base::AppPaths::userDataHome()) + QStringLiteral("/updraft-fleet/policies")), m_job(new ui_style::BackgroundJob(this))
 {
-    connect(m_job, &packager_ui::BackgroundJob::finished, this, &Publishing::next);
+    connect(m_job, &ui_style::BackgroundJob::finished, this, &Publishing::next);
 }
 
 void Publishing::setSettings(QSettings *settings)

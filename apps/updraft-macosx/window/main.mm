@@ -2,6 +2,8 @@
 //   Updraft -folder PATH     another folder than /Library/Application Support/Updraft (for the tests)
 #include "Controller.h"
 
+using Action = updraft::lite::Contents::Action;
+
 @interface MainMenu : NSObject
 + (void)build:(id)target;
 @end
@@ -16,10 +18,35 @@
     return menu;
 }
 
++ (void)item:(NSString *)title in:(NSMenu *)menu does:(SEL)what tag:(int)tag key:(NSString *)key for:(id)target
+{
+    NSMenuItem *item = [menu addItemWithTitle:title action:what keyEquivalent:key];
+    [item setTarget:target];
+    [item setTag:tag];
+}
+
++ (void)fill:(NSMenu *)menu with:(id)target
+{
+    const struct { NSString *title; Action action; NSString *key; BOOL last; } items[] = {
+        {@"Install Now", Action::Install, @"i", NO},
+        {@"Install in the Next Window", Action::NextWindow, @"", NO},
+        {@"Install Later...", Action::AtTime, @"", YES},
+        {@"Skip This Version", Action::Skip, @"", NO},
+        {@"Offer It Again", Action::OfferAgain, @"", NO},
+        {@"Channel...", Action::Channel, @"", YES},
+        {@"Install Again", Action::Reinstall, @"", NO},
+        {@"Roll Back...", Action::RollBack, @"", NO},
+    };
+    for (const auto &i : items) {
+        [self item:i.title in:menu does:@selector(perform:) tag:int(i.action) key:i.key for:target];
+        if (i.last) [menu addItem:[NSMenuItem separatorItem]];
+    }
+}
+
 + (void)build:(id)target
 {
     NSMenu *bar = [[[NSMenu alloc] initWithTitle:@""] autorelease];
-    NSMenu *program = [self add:@"Updraft" to:bar], *file = [self add:@"File" to:bar], *edit = [self add:@"Edit" to:bar], *window = [self add:@"Window" to:bar];
+    NSMenu *program = [self add:@"Updraft" to:bar], *file = [self add:@"File" to:bar], *edit = [self add:@"Edit" to:bar], *product = [self add:@"Product" to:bar], *history = [self add:@"History" to:bar], *window = [self add:@"Window" to:bar];
     [[program addItemWithTitle:@"About Updraft" action:@selector(about:) keyEquivalent:@""] setTarget:target];
     [program addItem:[NSMenuItem separatorItem]];
     [program addItemWithTitle:@"Hide Updraft" action:@selector(hide:) keyEquivalent:@"h"];
@@ -28,12 +55,16 @@
     [program addItem:[NSMenuItem separatorItem]];
     [program addItemWithTitle:@"Quit Updraft" action:@selector(terminate:) keyEquivalent:@"q"];
     [[file addItemWithTitle:@"Check Now" action:@selector(check:) keyEquivalent:@"k"] setTarget:target];
-    [[file addItemWithTitle:@"Install Now" action:@selector(install:) keyEquivalent:@"i"] setTarget:target];
     [[file addItemWithTitle:@"Update Now" action:@selector(updateAll:) keyEquivalent:@"u"] setTarget:target];
+    [[file addItemWithTitle:@"Pause Updates" action:@selector(pause:) keyEquivalent:@""] setTarget:target];
     [file addItem:[NSMenuItem separatorItem]];
     [file addItemWithTitle:@"Close" action:@selector(performClose:) keyEquivalent:@"w"];
     [edit addItemWithTitle:@"Copy" action:@selector(copy:) keyEquivalent:@"c"];   // from the release notes
     [edit addItemWithTitle:@"Select All" action:@selector(selectAll:) keyEquivalent:@"a"];
+    [self fill:product with:target];
+    [self item:@"Everything" in:history does:@selector(filter:) tag:0 key:@"" for:target];
+    [self item:@"Installs" in:history does:@selector(filter:) tag:1 key:@"" for:target];
+    [self item:@"Problems" in:history does:@selector(filter:) tag:2 key:@"" for:target];
     [window addItemWithTitle:@"Minimize" action:@selector(performMiniaturize:) keyEquivalent:@"m"];
     [NSApp setWindowsMenu:window];
     // Until 10.5 the program's own menu has to be named; a nib file does it unseen.

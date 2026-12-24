@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Builds the cross-compiler for Windows 95/98 programs (docs/old-systems.md) under build/win9x-toolchain.
+# Builds the cross-compiler for programs that run from Windows 3.1 and NT 3.1 on (docs/old-systems.md) under build/windows-toolchain.
 #
 # Homebrew's and the distributions' MinGW cannot be used: their C++ library needs the universal C runtime and calls that
-# Windows 95 does not have. This one targets msvcrt.dll and an i486, and has threads off: libstdc++'s own locks need
+# Windows 95 does not have. This one targets CRTDLL.DLL, which all of them have, and a 386, and has threads off: libstdc++'s own locks need
 # TryEnterCriticalSection, which Windows 95 lacks, and updraft9x is single-threaded.
 #
 # Usage: tools/win9x/build-toolchain.sh [binutils|headers|gcc|crt|libs]...     (no stage named: all, in order)
@@ -10,7 +10,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-WORK="${WIN9X_TOOLCHAIN_DIR:-$ROOT/build/win9x-toolchain}"
+WORK="${WIN9X_TOOLCHAIN_DIR:-$ROOT/build/windows-toolchain}"
 PREFIX="$WORK/prefix"
 TARGET=i686-w64-mingw32
 JOBS="${JOBS:-$(( $(getconf _NPROCESSORS_ONLN) * 5 / 8 ))}"
@@ -65,7 +65,7 @@ stage_binutils() {
   step binutils-install make -C "$b" install MAKEINFO=true
 }
 
-MINGW_OPTIONS=(--host=$TARGET --prefix="$PREFIX/$TARGET" --with-default-msvcrt=msvcrt-os --with-default-win32-winnt=0x0400)
+MINGW_OPTIONS=(--host=$TARGET --prefix="$PREFIX/$TARGET" --with-default-msvcrt=crtdll --with-default-win32-winnt=0x0400)
 
 stage_headers() {
   fetch mingw-w64-v13.0.0.tar.bz2
@@ -79,7 +79,7 @@ stage_gcc() {
   fetch gcc-13.1.0.tar.xz
   local b="$WORK/obj/gcc"
   step gcc-configure configure "$b" "$WORK/src/gcc-13.1.0" --prefix="$PREFIX" --target=$TARGET --with-sysroot="$PREFIX" \
-    --with-arch=i486 --with-tune=i486 --enable-languages=c,c++ --disable-threads --disable-shared --disable-multilib --disable-nls \
+    --with-arch=i386 --with-tune=i486 --enable-languages=c,c++ --disable-threads --disable-shared --disable-multilib --disable-nls \
     --disable-sjlj-exceptions --with-dwarf2 --disable-lto --disable-plugin --disable-libssp --disable-libquadmath --disable-libgomp \
     --disable-libatomic --disable-libstdcxx-pch --disable-libstdcxx-filesystem-ts --with-libstdcxx-zoneinfo=no --with-system-zlib \
     --with-gmp="$GMP_PREFIX" --with-mpfr="$GMP_PREFIX" --with-mpc="$GMP_PREFIX" --without-isl --without-zstd
@@ -93,6 +93,9 @@ stage_crt() {
   step crt-configure configure "$b" "$WORK/src/mingw-w64-v13.0.0/mingw-w64-crt" "${MINGW_OPTIONS[@]}" --enable-lib32 --disable-lib64
   step crt-make make -C "$b" -j"$JOBS"
   step crt-install make -C "$b" install
+  local lib="$PREFIX/$TARGET/lib"
+  $TARGET-gcc -O2 -c "$ROOT/tools/win9x/sync386.c" -o "$b/sync386.o"
+  $TARGET-ar r "$lib/libmingw32.a" "$b/sync386.o"
 }
 
 stage_libs() {

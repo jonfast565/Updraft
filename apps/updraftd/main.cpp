@@ -189,7 +189,7 @@ bool Daemon::serve(io::EventLoop &loop, const std::string &configPath, bool firs
     if (!cfg) { std::cerr << "error: " << why << "\n"; return false; }
     io::CurlHttpClient http(loop);
     if (const auto px = AgentService::proxyFor(*cfg)) http.setProxy(*px);
-    else http.setProxyResolver(&io::SystemProxy::forUrl);
+    else if (!cfg->noProxy) http.setProxyResolver(&io::SystemProxy::forUrl);
     AgentService svc(*cfg, {loop, http, &io::Metered::now, Daemon::relayFor(*cfg)});
     if (!svc.start(&why)) { std::cerr << "error: " << why << "\n"; return false; }
     std::cerr << "updraftd: " << (first ? "listening on " : "started again with new settings on ") << cfg->ipcName << ", " << cfg->products.size() << " product(s)" << std::endl;

@@ -61,6 +61,7 @@ For your own software an `.upkg` stays the better choice: smaller updates, a jou
    certificate authority), and signed by exactly `--signer-subject`: the common name or the whole subject
    `(Get-AuthenticodeSignature FILE).SignerCertificate.Subject` prints. A Team ID alone is refused there, a subject alone on macOS.
    On Linux a declared signer cannot be checked, so the installer is **refused**, not run unchecked.
+   The clients for old systems check it in their own ways ([old-systems.md](old-systems.md#who-signed-an-installer)).
 3. It starts without a shell, with a scrubbed environment (no `DYLD_*`/`LD_PRELOAD`, fixed `PATH`), a private working directory, the manifest's
    timeout and cancel support. Exit codes: `success_codes` succeed, `reboot_codes` succeed and log a restart warning, anything else fails with the
    output's tail.

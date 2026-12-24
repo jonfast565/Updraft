@@ -123,7 +123,7 @@ bool Membership::settings(const Json &answer)
         const auto f = SettingsFile::open(one["file"].asString(), one["signature"].asString(), m_trust, m_machine, m_host.now(), &why);
         SettingsKeeper with = keeper;
         if (!f || !with.offer(*f)) continue;               // whose they are is unknown, or there is nothing new
-        if (!CentralSettings::with(m_config.own, with, m_host.paths(), &why)) { keeper.refuse(*f, why); continue; }
+        if (!CentralSettings::with(m_config.own, with, m_host.paths(), m_host.speaksHttps(), &why)) { keeper.refuse(*f, why); continue; }
         keeper = std::move(with);
         news = true;
     }
@@ -171,7 +171,7 @@ std::string Membership::talk(const Json &about, Commands &commands, bool take, b
     const auto body = [&] {
         const SettingsKeeper keeper = SettingsKeeper::parse(m_state.settings);
         Json seen = keeper.seen(m_config.locks), not_here = Json::Array{};
-        for (const std::string &path : CentralSettings::ignored(keeper)) not_here.push(path);
+        for (const std::string &path : CentralSettings::ignored(keeper, m_host.speaksHttps())) not_here.push(path);
         if (not_here.size() > 0) seen.set("ignored", std::move(not_here));
         Json all = Json().set("machine", m_machine).set("host_groups", groups).set("commands", false).set("settings_seen", std::move(seen)).set("reports", reports);
         if (take) commands.describe(&all);

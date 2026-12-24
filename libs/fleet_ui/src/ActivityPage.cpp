@@ -1,5 +1,5 @@
 #include "updraft/fleet_ui/ActivityPage.h"
-#include "updraft/fleet_ui/EmptyState.h"
+#include "updraft/ui_style/EmptyState.h"
 
 #include <QTabBar>
 #include <QVBoxLayout>
@@ -11,7 +11,7 @@ ActivityPage::ActivityPage(QWidget *parent) : QWidget(parent), m_list(new QListW
     m_list->setAccessibleName(QStringLiteral("Activity in this session"));
     m_list->setSelectionMode(QAbstractItemView::NoSelection);
     m_list->setFrameShape(QFrame::NoFrame);
-    m_stack->addWidget(new EmptyState(ui_style::Glyph::Activity, QStringLiteral("Nothing yet"),
+    m_stack->addWidget(new ui_style::EmptyState(ui_style::Glyph::Activity, QStringLiteral("Nothing yet"),
                                       QStringLiteral("What you do in this session is listed here.")));
     m_stack->addWidget(m_list);
     auto *session = new QWidget;

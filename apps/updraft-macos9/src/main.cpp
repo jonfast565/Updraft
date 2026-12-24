@@ -1,8 +1,9 @@
-// Updraft for Mac OS 9: the window and the engine in one application, because Mac OS 9 has no command line. Settings, records
+// Updraft for System 6 to Mac OS 9: the window and the engine in one application, because there is no command line. Settings, records
 // and private copies are in the application's folder. It checks when it opens; in the Startup Items folder that is once a day
 // or so, and what the settings call automatic is installed then.
 #include "Mac9Host.h"
 #include "MacFile.h"
+#include "MacSystem.h"
 #include "MainWindow.h"
 #include "NoRandom.h"
 
@@ -39,12 +40,14 @@ public:
         SetMenuBar(GetNewMBar(kMenuBar));
         AppendResMenu(GetMenuHandle(kAppleMenu), 'DRVR');
         DrawMenuBar();
-        AEInstallEventHandler(kCoreEventClass, kAEQuitApplication, NewAEEventHandlerUPP(&Application::quitAsked), 0, false);
+        if (!macos9::MacSystem::before7()) AEInstallEventHandler(kCoreEventClass, kAEQuitApplication, NewAEEventHandlerUPP(&Application::quitAsked), 0, false);
     }
 
-    Application(macos9::Mac9Host &host, lite::Cli &cli) : m_window(cli)
+    Application(macos9::Mac9Host &host, lite::Cli &cli) : m_window(cli, [&host] { return host.now(); }), m_host(host)
     {
         host.onWorking = [this](const std::string &what) { m_window.working(what); };
+        host.onProgress = [this](int percent) { m_window.progress(percent); };
+        host.onStep = [this](const lite::Step &step) { m_window.step(step); };
     }
 
     void run()
@@ -57,8 +60,11 @@ public:
 
 private:
     using Action = macos9::MainWindow::Action;
-    enum { kMenuBar = 128, kAppleMenu = 128, kFileMenu = 129, kQuitItem = 5 };
-    static constexpr struct { short item; Action action; } kItems[] = {{1, Action::Check}, {2, Action::Install}, {3, Action::UpdateAll}};
+    enum { kMenuBar = 128, kAppleMenu = 128, kFileMenu = 129, kProductMenu = 130, kHistoryMenu = 131, kPauseItem = 3, kQuitItem = 5, kFilters = 3, kCopyItem = 5 };
+    static constexpr struct { short menu, item; Action action; } kItems[] = {
+        {kFileMenu, 1, Action::Check}, {kFileMenu, 2, Action::UpdateAll}, {kProductMenu, 1, Action::Install}, {kProductMenu, 2, Action::NextWindow},
+        {kProductMenu, 3, Action::AtTime}, {kProductMenu, 5, Action::Skip}, {kProductMenu, 6, Action::OfferAgain}, {kProductMenu, 7, Action::Channel},
+        {kProductMenu, 9, Action::Reinstall}, {kProductMenu, 10, Action::RollBack}};
 
     // The C library would quit without a word.
     [[noreturn]] static void giveUp()
@@ -83,7 +89,9 @@ private:
 
     void pump(EventRecord &e, long sleep)
     {
-        if (WaitNextEvent(everyEvent, &e, sleep, nullptr)) handle(e);
+        if (!WaitNextEvent(everyEvent, &e, sleep, nullptr)) return;
+        m_host.happened(&e, sizeof e);
+        handle(e);
     }
 
     void handle(EventRecord &e)
@@ -128,8 +136,11 @@ private:
 
     void restItems() const
     {
-        const MenuHandle file = GetMenuHandle(kFileMenu);
-        for (const auto &i : kItems) m_window.can(i.action) ? EnableItem(file, i.item) : DisableItem(file, i.item);
+        const auto rest = [](MenuHandle menu, short item, bool can) { can ? EnableItem(menu, item) : DisableItem(menu, item); };
+        for (const auto &i : kItems) rest(GetMenuHandle(i.menu), i.item, m_window.can(i.action));
+        CheckItem(GetMenuHandle(kFileMenu), kPauseItem, m_window.contents().isPaused());
+        for (short i = 1; i <= kFilters; ++i) CheckItem(GetMenuHandle(kHistoryMenu), i, int(m_window.contents().filter()) == i - 1);
+        rest(GetMenuHandle(kHistoryMenu), kCopyItem, m_window.canCopy());
     }
 
     void menu(long choice)
@@ -140,10 +151,13 @@ private:
         else if (menu == kFileMenu && item == kQuitItem) s_quit = true;
         HiliteMenu(0);
         for (const auto &i : kItems)
-            if (menu == kFileMenu && item == i.item) m_window.act(i.action);
+            if (menu == i.menu && item == i.item) return m_window.act(i.action);
+        if (menu == kFileMenu && item == kPauseItem) m_window.act(m_window.contents().isPaused() ? Action::Resume : Action::Pause);
+        if (menu == kHistoryMenu && item == kCopyItem) m_window.copy();
+        if (menu == kHistoryMenu && item >= 1 && item <= kFilters) m_window.filter(lite::Contents::Filter(item - 1));
     }
 
-    void about() { say("Updraft " UPDRAFT_VERSION, "for Mac OS 9", macos9::platinum::kNoteAlert); }
+    void about() { say("Updraft " UPDRAFT_VERSION, "for System 6 to Mac OS 9", macos9::platinum::kNoteAlert); }
 
     static void openDeskAccessory(short item)
     {
@@ -153,6 +167,7 @@ private:
     }
 
     macos9::MainWindow m_window;
+    macos9::Mac9Host &m_host;
     static inline bool s_quit = false;
 };
 

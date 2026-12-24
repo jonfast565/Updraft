@@ -1,0 +1,76 @@
+#pragma once
+#include "updraft/fleet_ui/MachineInstalls.h"
+#include "updraft/fleet_ui/MachineVms.h"
+#include "updraft/fleet_ui/MachinesModel.h"
+
+namespace updraft::fleet_ui {
+
+// Everything the console says about the one machine that is chosen. Another machine starts empty: nothing of the last one
+// is shown under its name, and an answer that comes late is dropped.
+class UPDRAFT_FLEET_UI_EXPORT MachineDetail : public QObject {
+    Q_OBJECT
+    QML_ELEMENT
+    QML_UNCREATABLE("made by MachinesDesk")
+    Q_PROPERTY(QString machine READ machine NOTIFY changed FINAL)         // its id, "" = none
+    Q_PROPERTY(QString name READ name NOTIFY changed FINAL)
+    Q_PROPERTY(QString about READ about NOTIFY changed FINAL)             // "macos-arm64, agent 1.2.0, lab"
+    Q_PROPERTY(QString status READ status NOTIFY changed FINAL)
+    Q_PROPERTY(int statusTone READ statusTone NOTIFY changed FINAL)
+    Q_PROPERTY(QString lastSeen READ lastSeen NOTIFY changed FINAL)
+    Q_PROPERTY(QStringList tags READ tags NOTIFY changed FINAL)
+    Q_PROPERTY(QString note READ note NOTIFY changed FINAL)
+    Q_PROPERTY(bool known READ known NOTIFY changed FINAL)                // the server has answered about it
+    Q_PROPERTY(QVariantList load READ load NOTIFY changed FINAL)          // [{name, now, points, unit, high, share}]
+    Q_PROPERTY(bool secured READ secured NOTIFY changed FINAL)            // it reports its settings
+    Q_PROPERTY(updraft::fleet_ui::RowsModel *security READ security CONSTANT FINAL)   // name, value
+    Q_PROPERTY(updraft::fleet_ui::RowsModel *software READ software CONSTANT FINAL)   // name, version
+    Q_PROPERTY(updraft::fleet_ui::RowsModel *findings READ findings CONSTANT FINAL)   // rule, result, tone, evidence
+    Q_PROPERTY(int failing READ failing NOTIFY changed FINAL)
+    Q_PROPERTY(updraft::fleet_ui::MachineInstalls *installs READ installs CONSTANT FINAL)
+    Q_PROPERTY(updraft::fleet_ui::MachineVms *vms READ vms CONSTANT FINAL)
+    Q_PROPERTY(int tab READ tab WRITE setTab NOTIFY changed FINAL)
+public:
+    enum Tab { Summary, Software, Compliance, Vms };
+    Q_ENUM(Tab)
+    MachineDetail(ConsoleCore *core, QObject *parent = nullptr);
+    void show(const QJsonObject &listed);                                 // as the list has it; asks for the rest. {} = none
+    void ask();
+
+    QString machine() const { return m_listed.value(u"id").toString(); }
+    QString name() const;
+    QString about() const;
+    QString status() const { return m_listed.value(u"presence").toString(); }
+    int statusTone() const { return int(MachinesModel::presenceTone(status())); }
+    QString lastSeen() const;
+    QStringList tags() const { return m_listed.value(u"tags").toVariant().toStringList(); }
+    QString note() const { return m_listed.value(u"note").toString(); }
+    bool known() const { return !m_detail.isEmpty(); }
+    QVariantList load() const;
+    bool secured() const { return m_security.count() > 0; }
+    RowsModel *security() { return &m_security; }
+    RowsModel *software() { return &m_software; }
+    RowsModel *findings() { return &m_findings; }
+    int failing() const;
+    MachineInstalls *installs() { return &m_installs; }
+    MachineVms *vms() { return &m_vms; }
+    int tab() const { return m_tab; }
+    void setTab(int tab);
+
+signals:
+    void changed();
+
+private:
+    void took(const QJsonObject &detail);
+    void put();
+    void watch();
+    QJsonObject facts() const { return m_detail.value(u"facts").toObject(); }
+    ConsoleCore *m_core;
+    QJsonObject m_listed, m_detail;
+    QHash<QString, QVariantList> m_history;                               // by metric
+    RowsModel m_security, m_software, m_findings;
+    MachineInstalls m_installs;
+    MachineVms m_vms;
+    int m_tab = Summary;
+};
+
+} // namespace updraft::fleet_ui

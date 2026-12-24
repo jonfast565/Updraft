@@ -35,6 +35,7 @@
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
+#include <set>
 #include <string>
 #include <vector>
 #ifndef _WIN32
@@ -120,6 +121,40 @@ std::string lastFailure(AgentEngine &a)
 
 class TstAgent {
 public:
+    void installsInARowAreCounted()
+    {
+        Fixture f;
+        REQUIRE(f.init());
+        std::string why;
+        for (const std::string version : {"1.0.0", "2.0.0"}) {
+            const auto package = f.makePackage(version, {{"app.txt", version}}, &why);
+            REQUIRE_MESSAGE(!package.pkg.empty(), why.c_str());
+            f.publish(version, package);
+        }
+        TestEngine e(f.config());
+        REQUIRE_MESSAGE(e.start(&why), why.c_str());
+        EventSpy events(e);
+        const auto counted = [&] {
+            std::set<std::pair<std::int64_t, std::int64_t>> all;
+            for (const auto &event : events)
+                if (event.name == "jobProgress") all.insert({event.params["number"].integer().value_or(0), event.params["of"].integer().value_or(0)});
+            events.clear();
+            return all;
+        };
+        f.setPolicy(1, "1.0.0");
+        REQUIRE(runUntilIdle(e));
+        UPDRAFT_COMPARE(counted().size(), 1);                       // a single one is not counted
+        REQUIRE_MESSAGE(e.install("acme-app", "2.0.0", &why), why.c_str());
+        REQUIRE_MESSAGE(e.install("acme-app", "1.0.0", &why), why.c_str());
+        REQUIRE(runUntilIdle(e));
+        const auto two = counted();
+        REQUIRE((two.contains({1, 2}) && two.contains({2, 2})));
+        for (const auto &[number, of] : two) REQUIRE_MESSAGE((of == 2 || (of == 0 && number == 0)), number);
+        REQUIRE_MESSAGE(e.install("acme-app", "2.0.0", &why), why.c_str());
+        REQUIRE(runUntilIdle(e));
+        REQUIRE((counted() == std::set<std::pair<std::int64_t, std::int64_t>>{{0, 0}}));   // the count starts again
+    }
+
     void upgradeThenRecallDowngradesFromCache()
     {
         Fixture f;
@@ -1455,6 +1490,8 @@ public:
         UPDRAFT_COMPARE(cfg->maxBytesPerSec, std::int64_t(524288));
         REQUIRE((!cfg->deferOnMetered && cfg->proxy && cfg->maintenanceWindow.enabled));
         REQUIRE(!AgentConfig::fromJson(kRaw5(), &err));
+        const auto direct = AgentConfig::fromJson(R"({"policy_repo":"a/b","root_certificate":")" UPDRAFT_TEST_ROOT R"(","proxy":"none"})", &err);
+        REQUIRE((direct && direct->noProxy && !direct->proxy && !cfg->noProxy));
     }
 
     // An expired policy starts nothing new, keeps what is installed and what was recalled, and a newer one takes over.
@@ -1599,3 +1636,4 @@ UPDRAFT_CASE(TstAgent, windowAndProxyParsing)
 UPDRAFT_CASE(TstAgent, configParsingIsStrict)
 UPDRAFT_CASE(TstAgent, anExpiredPolicyStartsNothingNew)
 UPDRAFT_CASE(TstAgent, aFreshMachineRefusesAnOldPolicy)
+UPDRAFT_CASE(TstAgent, installsInARowAreCounted)

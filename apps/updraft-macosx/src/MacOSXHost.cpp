@@ -1,6 +1,7 @@
 #include "MacOSXHost.h"
 
 #include "AppInstaller.h"
+#include "CodeSign.h"
 #include "Tcp.h"
 
 #include <cerrno>
@@ -122,6 +123,17 @@ std::string MacOSXHost::systemVersion() const
 
 std::unique_ptr<lite::Stream> MacOSXHost::connect(const std::string &server, int port, std::string *why) { return Tcp::connect(server, port, kPatience, why); }
 
+std::unique_ptr<lite::Stream> MacOSXHost::secured(std::unique_ptr<lite::Stream> plain, const std::string &server, std::string *why)
+{
+    m_tls.gather = [](lite::RandomPool &random) {
+        char bytes[32];
+        const int f = ::open("/dev/urandom", O_RDONLY);
+        if (f >= 0 && ::read(f, bytes, sizeof bytes) == long(sizeof bytes)) random.trust(bytes, sizeof bytes);
+        if (f >= 0) ::close(f);
+    };
+    return m_tls.over(std::move(plain), server, why);
+}
+
 std::string MacOSXHost::programFolder()
 {
     char path[PATH_MAX], real[PATH_MAX];
@@ -154,6 +166,17 @@ std::string MacOSXHost::refusal(const InstallerSpec &spec, const std::string &ex
     return !script && !spec.args.empty() ? "Only scripts take arguments here" : std::string();
 }
 
+bool MacOSXHost::checksSigner(const InstallerSpec::Signer &signer, const std::string &extension) const
+{
+    return CodeSign::isTeam(signer.teamId) && (extension == ".pkg" ? CodeSign::readsPackages() : AppInstaller::takes(extension) && CodeSign::readsApplications());
+}
+
+// What is in an archive is checked by AppInstaller, after it is unpacked and before it is put in place.
+std::string MacOSXHost::signerProblem(const std::string &file, const InstallerSpec::Signer &signer)
+{
+    return lite::Paths::extension(file) == ".pkg" ? CodeSign::package(file, signer.teamId) : std::string();
+}
+
 std::vector<std::string> MacOSXHost::commandLine(const RunRequest &request)
 {
     const std::string extension = lite::Paths::extension(request.file);
@@ -183,8 +206,46 @@ void MacOSXHost::become(char *const *argv, const char *folder, int output)
 
 RunResult MacOSXHost::run(const RunRequest &request)
 {
-    if (AppInstaller::takes(lite::Paths::extension(request.file))) return AppInstaller(request).install();
+    if (AppInstaller::takes(lite::Paths::extension(request.file))) return AppInstaller(*this, request).install();
     return execute(commandLine(request), request.folder, request.timeoutSeconds, request.output);
+}
+
+RunResult MacOSXHost::runInstalled(const RunRequest &request)
+{
+    std::vector<std::string> line{request.file};
+    line.insert(line.end(), request.args.begin(), request.args.end());
+    if (!request.attended) return execute(line, request.start(), request.timeoutSeconds);
+    if (access(request.file.c_str(), X_OK) != 0) return {RunResult::End::NotStarted, -1, request.file + " is not on this Mac"};
+    line.insert(line.begin(), {"/bin/sh", "-c", "\"$0\" \"$@\" &"});   // goes on without us
+    const RunResult r = execute(line, request.start(), request.timeoutSeconds);
+    return r.end == RunResult::End::Exited && r.exitCode == 0 ? RunResult{RunResult::End::Unknown, -1, {}} : r;
+}
+
+bool MacOSXHost::replaces(const std::string &extension) const { return AppInstaller::takes(extension); }
+
+// Only to say which one it is: SystemWeb hands the whole of these settings to the system.
+lite::ProxySettings MacOSXHost::proxies() const
+{
+    lite::ProxySettings found;
+    const CFDictionaryRef all = SCDynamicStoreCopyProxies(nullptr);
+    if (!all) return found;
+    const auto number = [all](CFStringRef key) {
+        int n = 0;
+        const void *v = CFDictionaryGetValue(all, key);
+        return v && CFGetTypeID(v) == CFNumberGetTypeID() && CFNumberGetValue(static_cast<CFNumberRef>(v), kCFNumberIntType, &n) ? n : 0;
+    };
+    const auto text = [](const void *v) {
+        char s[256] = {};
+        return v && CFGetTypeID(v) == CFStringGetTypeID() && CFStringGetCString(static_cast<CFStringRef>(v), s, sizeof s, kCFStringEncodingUTF8) ? std::string(s) : std::string();
+    };
+    const std::string server = text(CFDictionaryGetValue(all, kSCPropNetProxiesHTTPProxy));
+    if (number(kSCPropNetProxiesHTTPEnable) && !server.empty()) found = lite::ProxySettings::fromWindows(server + ":" + std::to_string(number(kSCPropNetProxiesHTTPPort)), "");
+    const void *list = CFDictionaryGetValue(all, kSCPropNetProxiesExceptionsList);
+    const CFArrayRef exceptions = list && CFGetTypeID(list) == CFArrayGetTypeID() ? static_cast<CFArrayRef>(list) : nullptr;
+    for (CFIndex i = 0; exceptions && i < CFArrayGetCount(exceptions); ++i) found.exceptions.push_back(text(CFArrayGetValueAtIndex(exceptions, i)));
+    found.simpleNames = number(kSCPropNetProxiesExcludeSimpleHostnames) != 0;
+    CFRelease(all);
+    return found;
 }
 
 RunResult MacOSXHost::execute(std::vector<std::string> line, const std::string &folder, int timeoutSeconds, const std::string &output)

@@ -484,7 +484,8 @@ private:
     bool network()
     {
         std::string why;
-        if (m_o.contains("proxy")) {
+        m_c.noProxy = Value::str(m_o["proxy"]) == "none";
+        if (m_o.contains("proxy") && !m_c.noProxy) {
             const auto px = ProxySpec::parse(Value::str(m_o["proxy"]), &why);
             if (!px) return fail(why);
             m_c.proxy = px;

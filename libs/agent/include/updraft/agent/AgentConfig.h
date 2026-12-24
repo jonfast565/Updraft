@@ -207,6 +207,7 @@ struct UPDRAFT_AGENT_EXPORT AgentConfig {
     bool deferOnMetered = true;                         // no automatic downloads on metered connections
     std::int64_t maxBytesPerSec = 0;                          // download bandwidth cap, 0 = unlimited
     std::optional<ProxySpec> proxy;                     // explicit proxy; default: the system proxy configuration
+    bool noProxy = false;                        // "none": straight there, whatever the system says
     std::string ipcName;                                // default: paths::ipcSocketName(scope)
     uds::SystemContext system = uds::SystemContext::host();   // sandboxed in tests
     bool allowForeignTarget = false;                    // tests only

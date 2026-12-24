@@ -1,5 +1,5 @@
 #include "updraft/fleet_ui/CompliancePage.h"
-#include "updraft/fleet_ui/EmptyState.h"
+#include "updraft/ui_style/EmptyState.h"
 #include "updraft/ui_style/Theme.h"
 
 #include <QHBoxLayout>
@@ -49,7 +49,7 @@ CompliancePage::CompliancePage(QWidget *parent)
     m_edit->setEnabled(false);
     m_delete->setEnabled(false);
 
-    auto *empty = new EmptyState(ui_style::Glyph::Shield, QStringLiteral("No compliance rules yet"),
+    auto *empty = new ui_style::EmptyState(ui_style::Glyph::Shield, QStringLiteral("No compliance rules yet"),
                                  QStringLiteral("Such as \"at least 10 GB free\"."), QStringLiteral("Add a rule…"));
     connect(empty->button(), &QPushButton::clicked, this, &CompliancePage::addRequested);
 

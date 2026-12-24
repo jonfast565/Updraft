@@ -298,13 +298,12 @@ void ReviewDialog::approve()
 
 // ---- the server -----------------------------------------------------------------------------------------------------
 
-PendingWatcher::PendingWatcher(QtFleetClient *client, PendingPanel *panel, QObject *parent) : QObject(parent), m_client(client), m_panel(panel)
+PendingWatcher::PendingWatcher(QtFleetClient *client, const DialogHost *host, QObject *parent) : QObject(parent), m_client(client)
 {
     connect(client, &QtFleetClient::commandsChanged, this, &PendingWatcher::refresh);
-    connect(panel, &PendingPanel::reviewRequested, this, &PendingWatcher::review);
-    m_prompt = [this](const CommandReview &r, const std::vector<std::string> &older, const QString &keyFile) {
-        ReviewDialog dlg(r, older, keyFile, m_panel->window());
-        dlg.exec();
+    m_prompt = [host](const CommandReview &r, const std::vector<std::string> &older, const QString &keyFile) {
+        ReviewDialog dlg(r, older, keyFile, host->parent());
+        host->exec(dlg);
         return Outcome{dlg.decision(), dlg.approval(), QString::fromStdString(dlg.key().path())};
     };
 }
@@ -312,7 +311,7 @@ PendingWatcher::PendingWatcher(QtFleetClient *client, PendingPanel *panel, QObje
 void PendingWatcher::setTrust(const Trust &trust)
 {
     m_trust = trust;
-    show();
+    open();
 }
 
 void PendingWatcher::refresh()
@@ -320,15 +319,15 @@ void PendingWatcher::refresh()
     m_client->poll(QStringLiteral("/admin/pending"), [this](int status, const QJsonObject &body) {
         if (status != 200) return;
         m_answer = QtJson::fromQt(body);
-        show();
+        open();
     });
 }
 
-void PendingWatcher::show()
+void PendingWatcher::open()
 {
-    int unreadable = 0;
-    m_waiting = CommandReview::openAll(m_answer, m_trust, base::Time::now(), &unreadable);
-    m_panel->setWaiting(m_waiting, unreadable, m_trust.file().has_value());
+    m_unreadable = 0;
+    m_waiting = CommandReview::openAll(m_answer, m_trust, base::Time::now(), &m_unreadable);
+    emit changed();
 }
 
 qint64 PendingWatcher::highestSerial(const std::string &account) const

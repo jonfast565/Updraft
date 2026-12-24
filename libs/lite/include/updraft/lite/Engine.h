@@ -1,10 +1,12 @@
 #pragma once
+#include "updraft/base/Result.h"
 #include "updraft/lite/Export.h"
 #include "updraft/lite/Commands.h"
 #include "updraft/lite/Config.h"
 #include "updraft/lite/Host.h"
 #include "updraft/lite/Membership.h"
 #include "updraft/lite/State.h"
+#include "updraft/model/InstallGate.h"
 #include "updraft/model/Manifest.h"
 #include "updraft/model/Policy.h"
 #include "updraft/model/Trust.h"
@@ -19,7 +21,7 @@ namespace updraft::lite {
 
 // One product, ready to show.
 struct UPDRAFT_LITE_EXPORT ProductStatus {
-    enum class Kind { Unknown, Current, Ready, Waiting, Restart, Blocked, Failed };   // which icon
+    enum class Kind { Unknown, Current, Ready, Waiting, Restart, Blocked, Failed, Skipped };   // which icon
     std::string name;
     std::string installed;       // "" = nothing recorded
     std::string available;       // "" = nothing newer known
@@ -29,7 +31,12 @@ struct UPDRAFT_LITE_EXPORT ProductStatus {
     std::string advice;          // what a person can do about it; "" when there is nothing to do
     std::string notes;           // the publisher's words about the version on offer
     std::string channel;
+    std::string previous;        // the older version a person can go back to; "" = there is none
     bool canInstall = false;     // a person may start it now
+    bool canLater = false;       // or choose when
+    bool canWindow = false;      // the settings have a schedule to wait for
+    bool canReinstall = false;
+    bool skipped = false;
     bool attended = false;       // it asks questions: not one for "install all"
     bool restart = false;        // the computer has to restart to finish
 };
@@ -43,7 +50,11 @@ public:
     bool open(std::string *why);                                   // read the state; before anything else
     bool check(std::string *why);                                  // read the policy and what it offers; runs nothing
     bool install(const std::string &product, std::string *why);    // a person asked for it; needs a check
-    void installAutomatic();                                       // what install_mode "auto" covers, once per version
+    // What may install by itself now: install_mode "auto", what a person chose to install later, and what the publisher forces
+    // after a while. Each version once, and nothing while updates are paused.
+    void installAutomatic();
+    void installAll();                                             // a person asked for everything that needs no answers
+
     // Its fleet server hears what is new here, and may have settings: true = there are new ones, so everything has to be read again. What went
     // wrong is for fleetTrouble(); updates go on without it.
     bool talk(bool takeCommands = true);
@@ -52,7 +63,20 @@ public:
     void obey();
     const std::string &fleetTrouble() const { return m_fleetTrouble; }
     bool hasFleet() const { return m_config.report.server.has_value(); }
-    void installAll();                                             // a person asked for everything that needs no answers
+
+    // A person's choices, kept until they change them.
+    bool pause(bool paused, std::string *why);
+    bool paused() const { return m_state.paused; }
+    bool skip(const std::string &product, std::string *why);       // the version on offer
+    bool offerAgain(const std::string &product, std::string *why);
+    bool later(const std::string &product, const std::string &when, std::string *why);   // "window", or a time like 2026-12-20 02:00
+    bool setChannel(const std::string &product, const std::string &channel, std::string *why);   // needs a check
+    void takesOver() { m_takesOver = true; }      // before open(): this client runs beside the one it is to replace
+    bool takeOver(const std::string &product, std::string *why);
+    static const base::Version &version();        // of this client
+    bool rollBack(const std::string &product, std::string *why, bool byItself = false);   // to the version before, and skips the one it leaves
+    bool reinstall(const std::string &product, std::string *why);
+    static std::optional<base::TimePoint> laterTime(const std::string &text, base::TimePoint now, std::string *why);
 
     std::vector<ProductStatus> status() const;
     std::string machineId() const;
@@ -73,25 +97,60 @@ private:
         Artifact artifact = {};  // Ready only
         std::string notes = {};
         bool settings = false;   // Refused by the machine's own settings
+        std::optional<base::TimePoint> until = {};   // Waiting: the publisher's time
+        std::optional<base::TimePoint> floor = {};   // the publisher's date, passed or not
+        int forceAfterHours = -1;
+        bool back = false;       // Ready: the publisher goes back to an older version
+        bool undoable = true;    // a person may go back from it to the version before
+        bool olderToo = false;   // a person may install it over a newer one, whatever that one says
+        bool attended() const { return artifact.installer && artifact.installer->attended; }
     };
 
-    Commands::Outcome ordered(const fleet::Command &command);   // an install somebody signed for
+    void joinFleet();
+    Commands::Outcome ordered(const fleet::Command &command);   // an install somebody signed for; "" = the new client will know
+    Commands::Outcome orderedBack(const fleet::Command &command);
+    std::string readyReason(const Product &product, const Offer &offer) const;
+    base::Result<Manifest> manifest(const Product &product, const base::Version &version) const;   // when its signature counts here
     base::Json about() const;                    // this computer, for its fleet server
     void tellEnd(const Product &product, const Attempt &attempt, const std::string &from);
     std::string followTrust();                   // a newer trust.json, when there is one: "" or why it was not used
     std::string scopeId() const;                 // what the trust file calls this machine: the agent's hash
     std::string acceptPolicy(const Policy &policy, const std::string &sha256, const std::string &signer);   // "" = accepted and remembered
     Offer offerFor(const Policy &policy, const Product &product) const;
+    Offer backTo(const Product &product, const base::Version &version) const;    // the publisher wants an older one
+    Offer exactly(const Product &product, const base::Version &version, bool leaving = false) const;   // this very version, whatever the policy offers
+    void noteOffers();                           // since when each is on offer
     std::string refusal(const Manifest &manifest, const Product &product, bool *settings) const;
+    static std::string fileName(const Artifact &artifact);
+    std::string vendorAddress(const Artifact &artifact, Address *from) const;
     std::string ownerRefusal(const InstallerSpec &spec, const Product &product) const;
     std::optional<base::TimePoint> notBefore(const Policy &policy, const Product &product, const base::Version &target) const;
 
+    InstallGate::Result gate(const Product &product, const Offer &offer) const;   // when it may install by itself
+    bool due(const Product &product) const;
+    void installThese(const std::vector<const Product *> &all);
+    void say(const std::string &what, const Product &product, const Offer &offer) const;   // to the window
     bool run(const Product &product, const Offer &offer, std::string *why);
+    bool execute(const Product &product, const Offer &offer, const std::string &file, std::string *why);
+    std::string health(const Product &product) const;                             // "" = healthy, or not asked for
+    bool unhealthy(const Product &product, const Offer &offer, const std::string &ill, std::string *why);
+    bool goBack(const Product &product, const Offer &older, bool chosen, std::string *why);   // chosen: by a person
+    bool setUp(const Product &product, const Offer &offer, const std::string &file, std::string *why);   // an Updraft package
+    std::string own(const std::string &folder) const;   // this client's program there
+    std::string proof(const std::string &program, const base::Version &version) const;   // "" when it runs and is that version
+    bool handOver(const Product &product, const Offer &offer, const std::string &file, std::string *why);   // the new client replaces this one, once this one has ended
+    bool finished(const Product &product, const Offer &offer, bool restart, const std::string &failed, std::string *why);
+    void settleSelf(const Product &product);
+    void settle();                                                                // an install that was cut off
+    std::string uninstallRefusal(const Product &product, const Offer &current, const Offer &older) const;
+    std::string uninstall(const Offer &current) const;
+    bool known(const std::string &product, std::string *why) const;               // it is in the settings, and was checked
+    bool save(State next, std::string *why);                                      // nothing changes unless it is on the disk
     std::string fetch(const Product &product, const Offer &offer, std::string *file) const;   // "" = a verified private copy is at *file
     Attempt judge(const InstallerSpec &spec, const RunResult &result, bool *restart) const;
     bool remember(const Product &product, Attempt::Result result, const base::Version &version, const std::string &message, std::string *why);
     ProductStatus statusOf(const Product &product) const;
-    static void describe(ProductStatus &s, const ProductState &p, const Offer &offer);
+    void describe(ProductStatus &s, const Product &product, const ProductState &p, const Offer &offer) const;
 
     Host &m_host;
     Config m_config;
@@ -99,11 +158,14 @@ private:
     StateFile m_file;
     State m_state;
     Trust m_trust;
+    std::optional<Policy> m_policy;               // as last checked
     std::map<std::string, Offer> m_offers;
+    Step m_step;                   // which of how many packages
     std::unique_ptr<Membership> m_membership;    // null without a fleet server
     std::unique_ptr<Commands> m_commands;        // likewise
     std::string m_fleetTrouble;
     bool m_automatic = false;                    // nobody asked for what runs now
+    bool m_takesOver = false, m_handedOver = false;
 };
 
 } // namespace updraft::lite

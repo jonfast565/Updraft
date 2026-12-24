@@ -1,7 +1,12 @@
 #include "Win9xHost.h"
 
 #include "BatchWrapper.h"
+#include "Authenticode.h"
+#include "NtSigner.h"
 #include "NtSystem.h"
+#include "NtWeb.h"
+#include "SystemProxy.h"
+#include "SystemRandom.h"
 #include "Winsock.h"
 #include "updraft/lite/Files.h"
 
@@ -25,9 +30,7 @@ public:
     // The 8.3 path of something that exists: COMMAND.COM cannot start a long one.
     static std::string shortPath(const std::string &path)
     {
-        char out[MAX_PATH];
-        const DWORD n = GetShortPathNameA(path.c_str(), out, sizeof out);
-        return n > 0 && n < sizeof out ? std::string(out, n) : std::string();
+        return NtSystem::shortPath(path);
     }
     static bool ascii(const std::string &s) { return std::all_of(s.begin(), s.end(), [](char c) { return c >= 0x20 && c < 0x7f; }); }
 
@@ -74,6 +77,9 @@ std::string Win9xHost::programFolder()
     const std::string s(path, n);
     return s.substr(0, s.rfind('\\'));
 }
+
+// NT lets a program that runs be renamed out of the way.
+bool Win9xHost::replacesRunning() const { return NtSystem::version() > 0; }
 
 std::int64_t Win9xHost::uptimeSeconds() const { return GetTickCount() / 1000; }
 
@@ -148,7 +154,7 @@ std::unique_ptr<lite::Stream> Win9xHost::connect(const std::string &server, int 
 std::string Win9xHost::refusal(const InstallerSpec &spec, const std::string &extension) const
 {
     using Type = InstallerSpec::Type;
-    const bool nt = NtSystem::version() > 0;
+    const bool nt = UPDRAFT_NT_SCRIPTS;
     const bool script = spec.type == Type::Custom && (extension == ".bat" || (nt && extension == ".cmd"));
     const bool program = extension == ".exe" && (spec.type == Type::Custom || spec.type == Type::Nsis || spec.type == Type::Inno);
     const bool package = extension == ".msi" && spec.type == Type::Msi;
@@ -161,7 +167,7 @@ std::string Win9xHost::refusal(const InstallerSpec &spec, const std::string &ext
 
 std::string Win9xHost::distrust(const std::string &folder)
 {
-    for (const char *file : {"", "\\config.jsn", "\\updraft9x.exe"})
+    for (const char *file : {"", "\\config.jsn", "\\" UPDRAFT_CLIENT})
         if (const std::string why = NtSystem::distrust(folder + file); !why.empty()) return why;
     return {};
 }
@@ -176,7 +182,7 @@ Win9xHost::Ended Win9xHost::start(std::string line, const RunRequest &request, b
     si.wShowWindow = minimized ? SW_SHOWMINNOACTIVE : SW_SHOWNORMAL;
     const NtJob job;
     const UINT mode = SetErrorMode(0);   // a started program gets the usual error messages, not this one's silence
-    e.started = CreateProcessA(nullptr, line.data(), nullptr, nullptr, FALSE, CREATE_NEW_CONSOLE | (job ? CREATE_SUSPENDED : 0), nullptr, request.folder.c_str(), &si, &pi) != 0;
+    e.started = CreateProcessA(nullptr, line.data(), nullptr, nullptr, FALSE, CREATE_NEW_CONSOLE | (job ? CREATE_SUSPENDED : 0), nullptr, request.start().c_str(), &si, &pi) != 0;
     if (!e.started) e.error = GetLastError() == ERROR_ELEVATION_REQUIRED ? "It needs an administrator" : Win::error("Could not be started");
     SetErrorMode(mode);
     if (!e.started) return e;
@@ -184,7 +190,7 @@ Win9xHost::Ended Win9xHost::start(std::string line, const RunRequest &request, b
     if (job) ResumeThread(pi.hThread);
     CloseHandle(pi.hThread);
     if (!request.attended) {
-        e.inTime = WaitForSingleObject(pi.hProcess, DWORD(request.timeoutSeconds) * 1000) == WAIT_OBJECT_0;
+        e.inTime = NtSystem::ended(pi.hProcess, DWORD(request.timeoutSeconds) * 1000);
         // Windows 95 has no way to stop what the program itself started
         if (!e.inTime && whole) job.end();
         else if (!e.inTime) TerminateProcess(pi.hProcess, 1);
@@ -198,7 +204,44 @@ RunResult Win9xHost::run(const RunRequest &request)
 {
     const std::string extension = lite::Paths::extension(request.file);
     if (extension != ".bat" && extension != ".cmd") return runProgram(request);
-    return NtSystem::version() > 0 ? runCommandScript(request) : runScript(request);
+    return UPDRAFT_NT_SCRIPTS ? runCommandScript(request) : runScript(request);
+}
+
+RunResult Win9xHost::runInstalled(const RunRequest &request)
+{
+    if (GetFileAttributesA(request.file.c_str()) == INVALID_FILE_ATTRIBUTES) return {RunResult::End::NotStarted, -1, request.file + " is not on this computer"};
+    const std::string extension = lite::Paths::extension(request.file);
+    if (extension == ".bat" || extension == ".cmd")
+        if (std::string why = BatchWrapper::refusal(request.args); !why.empty()) return {RunResult::End::NotStarted, -1, std::move(why)};
+    const RunResult r = run(request);
+    return r.end == RunResult::End::Unknown ? RunResult{r.end, -1, "Windows cannot tell how it ended"} : r;
+}
+
+lite::ProxySettings Win9xHost::proxies() const { return SystemProxy::read(); }
+bool Win9xHost::secure() const { return NtWeb::there(); }
+// Windows before Vista does not know the signatures of today, so programs are checked here.
+bool Win9xHost::checksSigner(const InstallerSpec::Signer &signer, const std::string &extension) const
+{
+    return !signer.subject.empty() && (extension == ".exe" || NtSigner::there());
+}
+
+std::string Win9xHost::signerProblem(const std::string &file, const InstallerSpec::Signer &signer)
+{
+    constexpr int kVista = 6;
+    const bool ours = lite::Paths::extension(file) == ".exe" && !(NtSigner::there() && NtSystem::version() >= kVista);
+    return ours ? lite::Authenticode(*this, programFolder()).problem(file, signer.subject) : NtSigner::problem(file, signer.subject);
+}
+
+std::unique_ptr<lite::Stream> Win9xHost::fetch(const lite::Address &file, const std::optional<lite::Proxy> &proxy, Answer *answer, std::string *why)
+{
+    return NtWeb::fetch(file, proxy, kPatience, answer, why);
+}
+
+std::unique_ptr<lite::Stream> Win9xHost::secured(std::unique_ptr<lite::Stream> plain, const std::string &server, std::string *why)
+{
+    m_tls.gather = &SystemRandom::gather;
+    m_tls.clock = &SystemRandom::clock;
+    return m_tls.over(std::move(plain), server, why);
 }
 
 RunResult Win9xHost::judge(const Ended &e, const RunRequest &request, bool trusted)
@@ -228,6 +271,16 @@ RunResult Win9xHost::runCommandScript(const RunRequest &request)
     return judge(start(line + "\"", request, !request.attended), request, true);
 }
 
+std::string Win9xHost::commandCom()
+{
+    char path[MAX_PATH];
+    if (NtSystem::win31()) {   // DOS says where it is
+        const DWORD n = GetEnvironmentVariableA("COMSPEC", path, sizeof path);
+        return n > 0 && n < sizeof path ? std::string(path, n) : "C:\\COMMAND.COM";
+    }
+    return std::string(path, GetWindowsDirectoryA(path, sizeof path)) + "\\COMMAND.COM";
+}
+
 RunResult Win9xHost::runScript(const RunRequest &request)
 {
     const auto failed = [](std::string why) { return RunResult{RunResult::End::NotStarted, -1, std::move(why)}; };
@@ -241,11 +294,9 @@ RunResult Win9xHost::runScript(const RunRequest &request)
     std::remove(result.c_str());
     if (Files::exists(host, result) || !Files::write(host, wrapper, text, &why)) return failed(why.empty() ? "Cannot remove " + result : why);
 
-    char windows[MAX_PATH];
-    windows[GetWindowsDirectoryA(windows, sizeof windows)] = 0;
-    const std::string commandCom = std::string(windows) + "\\COMMAND.COM", outer = folder + "\\OUTER.BAT";
-    if (!request.output.empty() && !Files::write(host, outer, BatchWrapper::printingTo(commandCom, wrapper, Win::shortPath(request.output)), &why)) return failed(why);
-    const Ended e = start(commandCom + " /E:4096 /C " + (request.output.empty() ? wrapper : outer), request, !request.attended);
+    const std::string outer = folder + "\\OUTER.BAT";
+    if (!request.output.empty() && !Files::write(host, outer, BatchWrapper::printingTo(commandCom(), wrapper, Win::shortPath(request.output)), &why)) return failed(why);
+    const Ended e = start(commandCom() + " /E:4096 /C " + (request.output.empty() ? wrapper : outer), request, !request.attended);
     if (!e.started) return failed(e.error);
     if (request.attended) return {RunResult::End::Unknown, -1, {}};
     if (!e.inTime) return {RunResult::End::TimedOut, -1, {}};

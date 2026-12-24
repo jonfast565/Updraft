@@ -1,7 +1,9 @@
 #pragma once
 #include "updraft/lite/Charset.h"
 #include "updraft/lite/Export.h"
+#include "updraft/lite/Address.h"
 #include "updraft/lite/Paths.h"
+#include "updraft/lite/Proxy.h"
 #include "updraft/base/Time.h"
 #include "updraft/model/Manifest.h"
 
@@ -9,6 +11,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -20,9 +23,13 @@ struct UPDRAFT_LITE_EXPORT RunRequest {
     InstallerSpec::Type type = InstallerSpec::Type::Custom;
     std::vector<std::string> args;
     int timeoutSeconds = 3600;
+    std::int64_t size = 0;             // of the file, 0 = not said
     bool attended = false;             // start it and return: its window is the point
     std::string applications;          // where an application from an archive goes, "" = the system's own folder
     std::string output = {};           // a script's: the file, already there, that gets what it prints; "" = nowhere
+    std::optional<InstallerSpec::Signer> signer = {};   // of the application in an archive, which signerProblem cannot see
+    std::string startIn = {};          // the folder a program starts in, "" = `folder`
+    const std::string &start() const { return startIn.empty() ? folder : startIn; }
 };
 
 struct UPDRAFT_LITE_EXPORT RunResult {
@@ -33,6 +40,8 @@ struct UPDRAFT_LITE_EXPORT RunResult {
     std::string error;                 // why it did not start
 };
 
+class Computer;
+
 // An open file, or a connection to a server.
 class UPDRAFT_LITE_EXPORT Stream {
 public:
@@ -42,10 +51,16 @@ public:
     virtual bool finish() = 0;                                      // close; true when all that was written is on the disk
 };
 
+// Where the work of the moment stands in all of it: the second of five packages, of which it is the part from 45 to 55 percent.
+struct UPDRAFT_LITE_EXPORT Step { int number = 1, of = 1, from = 0, to = 100; };
+
 // What the engine needs from the system it runs on.
 class UPDRAFT_LITE_EXPORT Host {
 public:
     virtual ~Host() = default;
+    virtual Computer *computer() { return nullptr; }          // null where Updraft packages cannot be installed
+    virtual std::string program() const { return {}; }        // this client's own file, "" = not known
+    virtual bool replacesRunning() const { return true; }     // a file can be replaced while its program runs (not on Windows 95 to Me)
     virtual Paths paths() const = 0;
     virtual std::string platform() const = 0;                 // as in a manifest: "windows9x-x86"
     virtual std::string machineName() const = 0;              // only ever used hashed
@@ -69,17 +84,48 @@ public:
     // seconds. Null with *why when there is none.
     static constexpr int kPatience = 30;
     virtual std::unique_ptr<Stream> connect(const std::string &server, int port, std::string *why);
+    // The proxy the system's own programs use.
+    virtual ProxySettings proxies() const { return {}; }
+    // A system that fetches web addresses itself, proxies and all, and speaks https. Where it cannot, lite::Download does, over connect().
+    virtual bool secure() const { return false; }
+    struct Answer {
+        std::int64_t length = -1;      // -1: not said
+        std::string elsewhere;         // null was returned, and this is where the server says the file is
+    };
+    // What it answered with 200. `proxy`: the owner's own, else the system's.
+    virtual std::unique_ptr<Stream> fetch(const Address &file, const std::optional<Proxy> &proxy, Answer *answer, std::string *why);
+    // This client's own https over a plain connection (libs/lite/cross/Tls.h): for a system without any, or whose own is too old for the server.
+    virtual bool securesItself() const { return false; }
+    virtual std::unique_ptr<Stream> secured(std::unique_ptr<Stream> plain, const std::string &server, std::string *why);
+    bool speaksHttps() const { return secure() || securesItself(); }
     // "" when this system can run a file with this extension (".exe") as `spec` asks, else why not.
     virtual std::string refusal(const InstallerSpec &spec, const std::string &extension) const = 0;
     virtual RunResult run(const RunRequest &request) = 0;
+    // A program that is on this computer already: a health check, an uninstaller. `file` is its full path.
+    virtual RunResult runInstalled(const RunRequest &) { return {RunResult::End::NotStarted, -1, "This system cannot tell how a program ended"}; }
+    virtual bool tellsHowItEnded(const std::string &) const { return false; }   // runInstalled works here for that file
+    // An application put in place of the one before: going back to an older one needs no uninstaller.
+    virtual bool replaces(const std::string &) const { return false; }   // by extension
+    // Who signed a file: "" = this signer did, and the signature is good. Unknown is never good.
+    virtual bool checksSigner(const InstallerSpec::Signer &, const std::string &) const { return false; }   // in a file with this extension
+    virtual std::string signerProblem(const std::string &, const InstallerSpec::Signer &) { return "The vendor's signature cannot be checked here"; }
     virtual Charset::Name charset() const { return Charset::Name::Ascii; }   // of the text its window draws
     virtual std::string printed(const std::string &output) const { return Charset::toUtf8(output, charset()); }   // what a script printed, as UTF-8
-    virtual void working(const std::string &) {}              // "Installing Fonts 2.0": for a window that can say so
+    virtual void working(const std::string &) {}              // "Installing Fonts 2.0": for a window that can say so; "" = still at it
+    virtual void step(const Step &) {}                       // of the work named next
+    virtual void progress(int) {}                            // of that, how much of 100 is done; until it is said, nobody knows
+
+    void useProxy(std::optional<Proxy> proxy) { m_proxy = std::move(proxy); }   // the owner's own
+    const std::optional<Proxy> &ownProxy() const { return m_proxy; }
+    std::optional<Proxy> proxyFor(const std::string &server) const;             // nullopt = straight there
 
 protected:
     virtual bool commit(std::FILE *) { return true; }         // the C library's file reaches the disk itself, not only the system's cache
     class CStream;
     std::unique_ptr<Stream> streamOf(std::FILE *file);           // of one that was opened to read
+
+private:
+    std::optional<Proxy> m_proxy;
 };
 
 } // namespace updraft::lite

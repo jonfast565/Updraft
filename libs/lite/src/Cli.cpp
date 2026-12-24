@@ -5,7 +5,8 @@
 namespace updraft::lite {
 
 namespace {
-constexpr const char *kUsage = "Usage: check | install PRODUCT | install-all | status";
+constexpr const char *kUsage = "Usage: check | status | install PRODUCT | install-all | pause | resume | skip PRODUCT | unskip PRODUCT | "
+                                 "later PRODUCT window|2026-12-20T02:00 | channel PRODUCT NAME | rollback PRODUCT | reinstall PRODUCT";
 }
 
 const char *Cli::explain(int code)
@@ -18,23 +19,48 @@ const char *Cli::explain(int code)
     }
 }
 
+const Cli::Verb *Cli::find(const std::vector<std::string> &args)
+{
+    using Args = std::vector<std::string>;
+    static constexpr Verb kVerbs[] = {
+        {"check", 1, Order::After, [](Engine &e, const Args &, std::string *) { e.installAutomatic(); return true; }},
+        {"install", 2, Order::After, [](Engine &e, const Args &a, std::string *why) { return e.install(a[1], why); }},
+        {"install-all", 1, Order::After, [](Engine &e, const Args &, std::string *) { e.installAll(); return true; }},
+        {"pause", 1, Order::First, [](Engine &e, const Args &, std::string *why) { return e.pause(true, why); }},
+        {"resume", 1, Order::First, [](Engine &e, const Args &, std::string *why) { return e.pause(false, why); }},
+        {"skip", 2, Order::After, [](Engine &e, const Args &a, std::string *why) { return e.skip(a[1], why); }},
+        {"unskip", 2, Order::First, [](Engine &e, const Args &a, std::string *why) { return e.offerAgain(a[1], why); }},
+        {"later", 3, Order::After, [](Engine &e, const Args &a, std::string *why) { return e.later(a[1], a[2], why); }},
+        {"channel", 3, Order::After, [](Engine &e, const Args &a, std::string *why) { return e.setChannel(a[1], a[2], why); }},
+        {"rollback", 2, Order::After, [](Engine &e, const Args &a, std::string *why) { return e.rollBack(a[1], why); }},
+        {"take-over", 2, Order::After, [](Engine &e, const Args &a, std::string *why) { return e.takeOver(a[1], why); }},
+        {"reinstall", 2, Order::After, [](Engine &e, const Args &a, std::string *why) { return e.reinstall(a[1], why); }},
+    };
+    for (const Verb &v : kVerbs)
+        if (!args.empty() && args[0] == v.name) return args.size() == v.words ? &v : nullptr;
+    return nullptr;
+}
+
 int Cli::run(const std::vector<std::string> &args)
 {
     m_error.clear();
     m_checked.clear();
     m_engine.reset();
-    const std::string verb = args.empty() ? std::string() : args[0];
-    const bool named = verb == "install";
-    if ((verb != "check" && verb != "status" && verb != "install-all" && !named) || args.size() != (named ? 2u : 1u)) return fail(kUsage, Usage);
-    if (verb == "status") return open(false) ? Ok : Failed;
-    if (!openAndTalk()) return Failed;
+    const bool status = args.size() == 1 && args[0] == "status";
+    const Verb *verb = find(args);
+    if (!verb && !status) return fail(kUsage, Usage);
+    if (status) return open(false) ? Ok : Failed;
+    const bool takesOver = args[0] == "take-over";                // beside the client it replaces, whose turn it still is
+    if (takesOver ? !open(false, true) : !openAndTalk()) return Failed;
+    const std::string about = args.size() > 1 ? args[1] + ": " : std::string();
+    std::string why;
+    if (verb->order == Order::First && !verb->act(*m_engine, args, &why)) return fail(about + why);
     m_host.working("Checking");
     int code = Ok;
-    std::string why;
     if (!check()) code = Failed;
-    else if (named) code = m_engine->install(args[1], &why) ? int(Ok) : fail(args[1] + ": " + why);
-    else if (verb == "install-all") m_engine->installAll();
-    else m_engine->installAutomatic();
+    else if (verb->order == Order::After) code = verb->act(*m_engine, args, &why) ? int(Ok) : fail(about + why);
+    else m_engine->installAutomatic();   // nothing, while paused
+    if (takesOver) return code;
     // How it went, and signed commands; settings that come now are for the next time.
     int rounds = 3;
     do {
@@ -44,12 +70,20 @@ int Cli::run(const std::vector<std::string> &args)
     return code;
 }
 
-bool Cli::open(bool starting)
+bool Cli::answersVersion(const std::vector<std::string> &args, int *code)
+{
+    if (args.size() != 2 || args[0] != "is-version") return false;
+    *code = args[1] == Engine::version().toString() ? int(Ok) : int(Failed);
+    return true;
+}
+
+bool Cli::open(bool starting, bool takesOver)
 {
     m_engine.reset();
     auto config = CentralSettings::load(m_host, m_folder, starting, &m_error);
     if (!config) return false;
     m_engine.emplace(m_host, std::move(*config), m_folder);
+    if (takesOver) m_engine->takesOver();
     if (m_engine->open(&m_error)) return true;
     m_engine.reset();
     return false;

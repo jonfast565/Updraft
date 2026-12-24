@@ -1,12 +1,12 @@
-# Windows 95 and 98, with the compiler tools/win9x/build-toolchain.sh makes.
+# Windows 3.1 to 8.1, with the compiler tools/win9x/build-toolchain.sh makes.
 set(CMAKE_SYSTEM_NAME Windows)
 set(CMAKE_SYSTEM_VERSION 4.0)
-set(CMAKE_SYSTEM_PROCESSOR i486)
+set(CMAKE_SYSTEM_PROCESSOR i386)
 get_filename_component(_root "${CMAKE_CURRENT_LIST_DIR}/../.." ABSOLUTE)
 if(DEFINED ENV{WIN9X_TOOLCHAIN_DIR})
   set(_tools "$ENV{WIN9X_TOOLCHAIN_DIR}/prefix")
 else()
-  set(_tools "${_root}/build/win9x-toolchain/prefix")
+  set(_tools "${_root}/build/windows-toolchain/prefix")
 endif()
 set(CMAKE_C_COMPILER "${_tools}/bin/i686-w64-mingw32-gcc")
 set(CMAKE_CXX_COMPILER "${_tools}/bin/i686-w64-mingw32-g++")
@@ -15,7 +15,7 @@ set(CMAKE_FIND_ROOT_PATH "${_tools}/i686-w64-mingw32")
 set(CMAKE_FIND_ROOT_PATH_MODE_PROGRAM NEVER)
 set(CMAKE_FIND_ROOT_PATH_MODE_LIBRARY ONLY)
 set(CMAKE_FIND_ROOT_PATH_MODE_INCLUDE ONLY)
-# 32-bit time: the 64-bit calls are not in Windows 95's MSVCRT.DLL.
+# 32-bit time: CRTDLL.DLL has no other.
 set(CMAKE_C_FLAGS_INIT "-D_USE_32BIT_TIME_T")
 set(CMAKE_CXX_FLAGS_INIT "-D_USE_32BIT_TIME_T -DUPDRAFT_WIN9X")
-set(CMAKE_EXE_LINKER_FLAGS_INIT "-static -Wl,--major-subsystem-version=4,--minor-subsystem-version=0,--major-os-version=4,--minor-os-version=0")
+set(CMAKE_EXE_LINKER_FLAGS_INIT "-static -Wl,--major-subsystem-version=3,--minor-subsystem-version=10,--major-os-version=3,--minor-os-version=10")

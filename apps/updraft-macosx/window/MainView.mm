@@ -76,7 +76,7 @@ using Tab = updraft::lite::Contents::Tab;
     [table setIntercellSpacing:NSMakeSize(3, 2)];
     [table setUsesAlternatingRowBackgroundColors:YES];
     [table setAllowsColumnReordering:NO];
-    [table setAllowsEmptySelection:tab != int(Tab::Software)];
+    [table setAllowsEmptySelection:tab != int(Tab::Updates)];
     [table setDataSource:(id)self];
     [table setDelegate:(id)self];
     [table accessibilitySetOverrideValue:[MainView string:Contents::name(Tab(tab))] forAttribute:NSAccessibilityDescriptionAttribute];
@@ -112,9 +112,9 @@ using Tab = updraft::lite::Contents::Tab;
         NSView *view = [[[NSView alloc] initWithFrame:NSMakeRect(0, 0, all.size.width, all.size.height)] autorelease];
         [item setLabel:[MainView string:Contents::name(Tab(i))]];
         [item setView:view];
-        const CGFloat bottom = i == int(Tab::Software) ? detail + 2 * gap : gap;
+        const CGFloat bottom = i == int(Tab::Updates) ? detail + 2 * gap : gap;
         [self addTable:i frame:NSMakeRect(gap, bottom, width, all.size.height - bottom - gap) in:view];
-        if (i == int(Tab::Software)) [self addDetail:NSMakeRect(gap, gap, width, detail) in:view];
+        if (i == int(Tab::Updates)) [self addDetail:NSMakeRect(gap, gap, width, detail) in:view];
         [m_tabs addTabViewItem:item];
     }
 }
@@ -132,6 +132,16 @@ using Tab = updraft::lite::Contents::Tab;
     [m_place setTextColor:[NSColor darkGrayColor]];
 }
 
+- (NSProgressIndicator *)bar:(NSRect)frame named:(NSString *)name
+{
+    NSProgressIndicator *bar = [[[NSProgressIndicator alloc] initWithFrame:frame] autorelease];
+    [bar setControlSize:NSSmallControlSize];
+    [bar setHidden:YES];
+    [bar accessibilitySetOverrideValue:name forAttribute:NSAccessibilityDescriptionAttribute];
+    [self addSubview:bar];
+    return bar;
+}
+
 - (id)initWithController:(Controller *)controller
 {
     self = [super initWithFrame:NSMakeRect(0, 0, 600, 476)];
@@ -140,12 +150,9 @@ using Tab = updraft::lite::Contents::Tab;
     [self addHeader];
     [self addTabs];
     m_status = [self label:NSMakeRect(17, 25, 315, 17) small:YES in:self];
-    m_progress = [[[NSProgressIndicator alloc] initWithFrame:NSMakeRect(18, 9, 220, 14)] autorelease];
-    [m_progress setControlSize:NSSmallControlSize];
-    [m_progress setIndeterminate:YES];
-    [m_progress setDisplayedWhenStopped:NO];
-    [m_progress accessibilitySetOverrideValue:@"Working" forAttribute:NSAccessibilityDescriptionAttribute];
-    [self addSubview:m_progress];
+    m_progress = [self bar:NSMakeRect(18, 9, 220, 14) named:@"This package"];
+    m_all = [self bar:NSMakeRect(18, 9, 220, 14) named:@"All packages"];
+    [m_all setIndeterminate:NO];
     m_check = [self button:@"Check Now" action:@selector(check:) frame:NSMakeRect(340, 16, 120, 32) in:self];
     m_update = [self button:@"Update Now" action:@selector(updateAll:) frame:NSMakeRect(466, 16, 120, 32) in:self];
     return self;
@@ -162,7 +169,8 @@ using Tab = updraft::lite::Contents::Tab;
 }
 
 - (NSTabView *)tabs { return m_tabs; }
-- (NSView *)firstControl { return m_tables[int(Tab::Software)]; }
+- (int)historyRow { return [m_tabs indexOfTabViewItem:[m_tabs selectedTabViewItem]] == int(Tab::History) ? int([m_tables[int(Tab::History)] selectedRow]) : -1; }
+- (NSView *)firstControl { return m_tables[int(Tab::Updates)]; }
 - (NSButton *)defaultButton { return m_update; }
 
 // MARK: filling them
@@ -183,15 +191,30 @@ using Tab = updraft::lite::Contents::Tab;
     [[m_notes enclosingScrollView] setHidden:detail.notes.empty()];
 }
 
+- (void)showProgress
+{
+    const Contents *contents = [m_controller contents];
+    const updraft::lite::Bars &bars = contents->bars();
+    const bool busy = contents->isBusy(), two = busy && bars.several();
+    [m_status setStringValue:[MainView string:contents->status()]];
+    [m_status setFrameOrigin:NSMakePoint(17, two ? 39 : 25)];
+    [m_progress setFrameOrigin:NSMakePoint(18, two ? 24 : 9)];
+    [m_progress setHidden:!busy];
+    [m_progress setIndeterminate:bars.percent() < 0];
+    [m_progress setDoubleValue:bars.percent()];
+    busy && bars.percent() < 0 ? [m_progress startAnimation:nil] : [m_progress stopAnimation:nil];
+    [m_all setHidden:!two];
+    [m_all setDoubleValue:bars.all()];
+}
+
 - (void)showState
 {
     const Contents *contents = [m_controller contents];
-    [m_status setStringValue:[MainView string:contents->status()]];
+    [self showProgress];
     [m_place setStringValue:[MainView string:contents->place()]];
     [m_install setEnabled:contents->can(Action::Install)];
     [m_check setEnabled:contents->can(Action::Check)];
     [m_update setEnabled:contents->can(Action::UpdateAll)];
-    contents->isBusy() ? [m_progress startAnimation:nil] : [m_progress stopAnimation:nil];
 }
 
 - (void)showAll
@@ -232,7 +255,7 @@ using Tab = updraft::lite::Contents::Tab;
 - (void)tableViewSelectionDidChange:(NSNotification *)note
 {
     NSTableView *table = [note object];
-    if (table != m_tables[int(Tab::Software)] || [table selectedRow] < 0) return;
+    if (table != m_tables[int(Tab::Updates)] || [table selectedRow] < 0) return;
     [m_controller contents]->select(int([table selectedRow]));
     [self showDetail];
     [self showState];
