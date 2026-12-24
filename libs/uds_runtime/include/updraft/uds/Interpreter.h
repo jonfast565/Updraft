@@ -37,6 +37,7 @@ public:
     virtual void trace(const TraceEvent &) {}
     virtual void detail(const std::string &) {}                                         // DetailPrint and op notes
     virtual void progress(int /*opIndex*/, int /*opCount*/, const std::string & /*detail*/) {}
+    virtual void prerequisite(const std::string & /*what*/) {}                          // its bundled installer runs next, before the first op
     // Progress inside the current op (the last progress() call), for ops that copy many or large files: `done` of
     // `total` bytes, now at `item`. At most every 100 ms, plus once at the end of the op.
     virtual void stepProgress(std::int64_t /*done*/, std::int64_t /*total*/, const std::string & /*item*/) {}
