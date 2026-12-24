@@ -481,6 +481,12 @@ See the README's table of what each kind of work supports on each platform.
 - *Value* is what that line sets. For a single machine, *On the machine* says what it gets and from where, or **Locked there** and **Not possible there**. Below: *In force*, *On their way*, *Being tried*, *Waiting for a signature* or *Not kept* with the reason.
 - *Signed by* **Server**: done when you save, for an admin signed in with a second factor. **Person**: it could run a program or change where software comes from, so somebody with the right `protected-settings` has to read and sign it (**Sign for … machines…**).
 
+In the Qt Quick window (`--quick`) both are behind the switch on **Machines**, which counts what waits for a person: machines to vouch for, and machines whose settings wait for a signature.
+
+- *Vouch for … with your code…* shows the names first, and signs those that stay ticked. *Vouch for … changed names…* lists the machines whose name is not the one vouched for; there none is ticked.
+- **Settings** on a machine is in its **⋯** menu; *For…* opens a category, a group or a machine that nothing is set for yet. Every setting is a form, a product or a VM network too, and is checked as it is typed.
+- The settings of a machine show where each value comes from. A small figure marks those that a person signs.
+
 How it works: [central-control.md](central-control.md#machines).
 
 ## Looking after machines

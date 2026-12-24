@@ -31,7 +31,7 @@ Item {
             UButton { objectName: "groupDown"; visible: pane.desk.ordered; kind: "quiet"; text: qsTr("Move down"); enabled: pane.desk.canDown; onClicked: pane.desk.move(1) }
             UInfo { visible: pane.desk.ordered; about: qsTr("the order"); words: qsTr("When two groups set the same setting for a machine, the lower one counts.") }
         }
-        UText { objectName: "whyNotChange"; width: parent.width; visible: text !== ""; text: pane.desk.whyNotChange; color: Theme.muted; font.pixelSize: Theme.small }
+        UText { objectName: "whyNotChange"; width: parent.width; visible: text !== ""; text: pane.desk.whyNotChange !== "" ? pane.desk.whyNotChange : pane.desk.whyNotClear; color: Theme.muted; font.pixelSize: Theme.small }
         ToneNote { objectName: "settingsNote"; width: parent.width; text: pane.desk.note; tone: 4 }
         Row {
             width: parent.width

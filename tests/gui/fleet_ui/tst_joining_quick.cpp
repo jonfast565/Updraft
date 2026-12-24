@@ -405,7 +405,9 @@ public:
         b.report(kLobby, "Lobby", Json().set("everyday", file["serial"]).set("protected", 0).set("locks", Json(Json::Array{"terminal"})).set("ignored", Json(Json::Array{"check_interval_minutes"})));
         b.desk()->openMachine(q(kLobby));
         UPDRAFT_COMPARE(b.desk()->machinesView(), int(ConsoleDesk::AllMachines));
-        b.desk()->openMachineSettings();
+        b.click("more");
+        UPDRAFT_TRY(b.shown("menuSettings"), 5000);
+        b.click("menuSettings");
         UPDRAFT_COMPARE(b.settings()->place(), "machine:" + q(kLobby));
         UPDRAFT_TRY(b.text("settingsStanding") == "In force", 10000);
         UPDRAFT_COMPARE(b.setting("terminal.enabled", "note"), QString("Locked there"));
@@ -430,7 +432,7 @@ public:
         b.click("clearSetting");
         b.click("yes");
         UPDRAFT_TRY(b.setting("terminal.enabled", "from") == "Group kiosks", 10000);
-        UPDRAFT_COMPARE(b.settings()->whyNotClear(), QString("It is not set here."));
+        UPDRAFT_TRY_COMPARE(b.text("whyNotChange"), QString("It is not set here."), 5000);
 
         // A category counts more than all machines, and less than a group.
         const auto sorted = b.s->call("PUT", "/admin/machine-categories", b.admin, Json().set("categories", *Json::parse(R"([{"id":"site","name":"Site","values":[{"id":"berlin","name":"Berlin"}]}])")).set("revision", b.s->call("GET", "/admin/machine-categories", b.admin).body["revision"]));
