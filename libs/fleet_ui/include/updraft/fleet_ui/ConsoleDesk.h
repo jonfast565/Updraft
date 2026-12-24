@@ -101,6 +101,7 @@ public:
     Q_INVOKABLE void askToSignIn() { session()->askToSignIn(); }
     Q_INVOKABLE void signOut() { session()->signOut(); }
     Q_INVOKABLE void send() { m_core->openPush(fleet::CommandAction::Install, {}); }   // for nobody yet
+    Q_INVOKABLE void openIde() { emit ideWanted(); }
     Q_INVOKABLE void showAccount() { session()->showAccount(); }
     Q_INVOKABLE void openMachine(const QString &id);
     Q_INVOKABLE void newRollout();
@@ -115,6 +116,7 @@ public:
 
 signals:
     void changed();
+    void ideWanted();
     void placeChanged();
     void messageChanged();
     void inEditorChanged();

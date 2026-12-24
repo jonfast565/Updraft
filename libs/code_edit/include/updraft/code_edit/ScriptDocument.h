@@ -1,21 +1,20 @@
 #pragma once
 #include "updraft/code_edit/ScriptEditing.h"
 #include "updraft/code_edit/ScriptHighlighter.h"
-#include "updraft/fleet_ui/Export.h"
+#include "updraft/code_edit/Export.h"
 
 #include <QQuickItem>
 #include <QQuickPaintedItem>
 #include <QTextDocument>
 #include <QtQml/qqmlregistration.h>
 
-namespace updraft::fleet_ui {
+#include <memory>
 
-using code_edit::ScriptEditing;
-using code_edit::ScriptHighlighter;
+namespace updraft::code_edit {
 
 // The script in a Qt Quick text area: colours, keys, completion, brackets, find and replace. The area draws the text; what
 // editing means is ScriptEditing's.
-class UPDRAFT_FLEET_UI_EXPORT ScriptDocument : public QObject {
+class UPDRAFT_CODE_EDIT_EXPORT ScriptDocument : public QObject {
     Q_OBJECT
     QML_ELEMENT
     Q_PROPERTY(QQuickItem *area READ area WRITE setArea NOTIFY areaChanged FINAL)
@@ -26,7 +25,8 @@ class UPDRAFT_FLEET_UI_EXPORT ScriptDocument : public QObject {
     Q_PROPERTY(int bracket READ bracket NOTIFY moved FINAL)            // the one beside the cursor and its other half; -1
     Q_PROPERTY(int partner READ partner NOTIFY moved FINAL)
     Q_PROPERTY(QStringList words READ words NOTIFY wordsChanged FINAL) // completions on offer
-    Q_PROPERTY(int choice READ choice WRITE setChoice NOTIFY wordsChanged FINAL)
+    Q_PROPERTY(int choice READ choice WRITE setChoice NOTIFY wordsChanged FINAL)        // -1: none picked yet
+    Q_PROPERTY(bool suggests READ suggests WRITE setSuggests NOTIFY suggestsChanged FINAL)
 public:
     explicit ScriptDocument(QObject *parent = nullptr) : QObject(parent) {}
     QQuickItem *area() const { return m_area; }
@@ -47,8 +47,24 @@ public:
     void setChoice(int i);
     QTextCursor cursor() const;
     void setCursor(const QTextCursor &c);
-    Q_INVOKABLE void setText(const QString &text);                               // a new script: nothing to undo
+    Q_INVOKABLE void setText(const QString &text);                     // a new script: nothing to undo
+    void setLanguage(std::shared_ptr<const code_edit::CodeLanguage> language);   // instead of an interpreter
+    // Offers words while typing, too. None is picked then, so that Return is a new line: Tab takes the first, the arrow keys pick.
+    bool suggests() const { return m_suggests; }
+    void setSuggests(bool on);
 
+    // Problems to underline, each with what to say about it. Editing keeps them where they are until the next call.
+    struct Problem {
+        int line = 1, column = 0;                                      // from 1; column 0: the whole line
+        QString text;
+        bool error = true;
+    };
+    struct Mark { QTextCursor where; QString text; bool error; };
+    void setProblems(const QList<Problem> &problems);
+    const QList<Mark> &marks() const { return m_marks; }
+
+    Q_INVOKABLE QString problemAt(int position) const;                 // "" without one
+    Q_INVOKABLE QString chosen() const;                                // what is selected, when it is in one line
     Q_INVOKABLE bool key(int key, int modifiers);                      // whether it was one of ours
     Q_INVOKABLE void toggleComment();
     Q_INVOKABLE void goToLine(int line);
@@ -66,6 +82,8 @@ signals:
     void linesChanged();
     void moved();
     void wordsChanged();
+    void suggestsChanged();
+    void problemsChanged();
     void leave(bool forward);                                          // F6: on to the next part of the window
 
 private slots:
@@ -74,7 +92,13 @@ private slots:
 private:
     bool choosing(int key);
     code_edit::CodeLanguage::Completions completions() const;
-    void offer(const QStringList &words);
+    void offer(const QStringList &words, bool pickFirst = true);
+    bool startsWord() const;
+    void suggest();                                                    // after the second letter of a word, or a sign that starts something
+    std::shared_ptr<const code_edit::CodeLanguage> m_language;
+    QList<Mark> m_marks;
+    bool m_suggests = false, m_pickFirst = true;
+    int m_typedAt = -1;                                                // where a letter is being typed
     QQuickItem *m_area = nullptr;
     QTextDocument *m_doc = nullptr;
     ScriptHighlighter *m_highlighter = nullptr;
@@ -87,14 +111,15 @@ private:
 };
 
 // The numbers beside it, for the lines that are in sight.
-class UPDRAFT_FLEET_UI_EXPORT LineNumbers : public QQuickPaintedItem {
+class UPDRAFT_CODE_EDIT_EXPORT LineNumbers : public QQuickPaintedItem {
     Q_OBJECT
     QML_ELEMENT
-    Q_PROPERTY(updraft::fleet_ui::ScriptDocument *script READ script WRITE setScript NOTIFY changed FINAL)
+    Q_PROPERTY(updraft::code_edit::ScriptDocument *script READ script WRITE setScript NOTIFY changed FINAL)
     Q_PROPERTY(double offset MEMBER m_offset NOTIFY changed FINAL)     // how far the text is scrolled
     Q_PROPERTY(QFont font MEMBER m_font NOTIFY changed FINAL)
     Q_PROPERTY(QColor color MEMBER m_color NOTIFY changed FINAL)
     Q_PROPERTY(QColor strong MEMBER m_strong NOTIFY changed FINAL)     // of the cursor's line
+    Q_PROPERTY(QColor wrong MEMBER m_wrong NOTIFY changed FINAL)       // the bar at a line with a problem
 public:
     explicit LineNumbers(QQuickItem *parent = nullptr);
     ScriptDocument *script() const { return m_script; }
@@ -107,7 +132,28 @@ private:
     ScriptDocument *m_script = nullptr;
     double m_offset = 0;
     QFont m_font;
-    QColor m_color, m_strong;
+    QColor m_color, m_strong, m_wrong;
 };
 
-} // namespace updraft::fleet_ui
+// Waves under what is wrong, over the text.
+class UPDRAFT_CODE_EDIT_EXPORT ProblemMarks : public QQuickPaintedItem {
+    Q_OBJECT
+    QML_ELEMENT
+    Q_PROPERTY(updraft::code_edit::ScriptDocument *script READ script WRITE setScript NOTIFY changed FINAL)
+    Q_PROPERTY(QPointF offset MEMBER m_offset NOTIFY changed FINAL)    // how far the text is scrolled
+    Q_PROPERTY(QColor error MEMBER m_error NOTIFY changed FINAL)
+    Q_PROPERTY(QColor warning MEMBER m_warning NOTIFY changed FINAL)
+public:
+    explicit ProblemMarks(QQuickItem *parent = nullptr);
+    ScriptDocument *script() const { return m_script; }
+    void setScript(ScriptDocument *s);
+    void paint(QPainter *p) override;
+signals:
+    void changed();
+private:
+    ScriptDocument *m_script = nullptr;
+    QPointF m_offset;
+    QColor m_error, m_warning;
+};
+
+} // namespace updraft::code_edit

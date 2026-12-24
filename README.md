@@ -78,8 +78,8 @@ still untested (see "Not verified" below).
 | `libs/publish` | manifest builder, policy editor (promote / rollout / recall / pin), GitHub write client |
 | `libs/packager` | what a file of any kind is, and the package made of it (std C++): recogniser, recipe, `.upkg` / `.dmg` / signed release |
 | `libs/packager_ui`, `apps/updraft-packager` | the packager: its Qt Quick window, also a pane for the fleet console, the widget page the console still shows, and the app around it |
-| `libs/ide_ui`, `apps/updraft-ide` | the script IDE (one window, also opened by the fleet console) and the app around it |
-| `libs/code_edit` | the text editor for scripts: highlighting, completion, problems, find and replace; the script editor, the rules and the IDE share it |
+| `libs/ide_ui`, `apps/updraft-ide` | the script IDE (its Qt Quick window, also opened by the fleet console) and the app around it |
+| `libs/code_edit` | the text editor for scripts, for Qt Quick (`Updraft.Code`) and as a widget: highlighting, completion, problems, find and replace; the script editor, the rules and the IDE share it |
 | `libs/mac_apps` | Mac applications, disk images and code signatures, through the system's own tools (std C++; agent and packager share it) |
 | `apps/updraftctl` | CLI: `compile`, `lint`, `package`, `inspect`, `run`, `uninstall`, `sfx`, `keygen`, `release create`, `policy …`, `verify`, `agent …` |
 | `apps/updraftd` | the daemon, on `io::EventLoop` and libcurl (links no Qt); `install-service` / `uninstall-service` write a launchd plist or systemd unit, or on Windows register the `UpdraftAgent` service (and the tray app, when it sits beside the agent) |

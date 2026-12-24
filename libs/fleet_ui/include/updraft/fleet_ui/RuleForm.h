@@ -2,7 +2,7 @@
 #include "updraft/fleet/ComplianceRule.h"
 #include "updraft/fleet/RuleSchema.h"
 #include "updraft/fleet_ui/PickModel.h"
-#include "updraft/fleet_ui/ScriptDocument.h"
+#include "updraft/code_edit/ScriptDocument.h"
 #include "updraft/code_edit/ScriptText.h"
 
 #include <QJsonArray>
@@ -104,8 +104,8 @@ public:
     QString whyNot() const;
     std::optional<QJsonObject> rule(QString *why) const;
 
-    Q_INVOKABLE void showFix(updraft::fleet_ui::ScriptDocument *in) const;       // puts the script there
-    Q_INVOKABLE void readFix(updraft::fleet_ui::ScriptDocument *from);           // it was edited there
+    Q_INVOKABLE void showFix(updraft::code_edit::ScriptDocument *in) const;       // puts the script there
+    Q_INVOKABLE void readFix(updraft::code_edit::ScriptDocument *from);           // it was edited there
     Q_INVOKABLE void save();
     Q_INVOKABLE void close() { m_save = {}; }
 

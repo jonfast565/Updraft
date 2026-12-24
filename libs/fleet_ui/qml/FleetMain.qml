@@ -41,7 +41,7 @@ T.ApplicationWindow {
         id: space
         anchors.fill: parent
         narrowBelow: 960
-        listShown: win.onMachines ? win.desk.machines.total > 0 : (win.onRollouts || win.onScripts || win.onSoftware || win.onCompliance) && win.desk.configured
+        listShown: win.onMachines ? win.desk.machines.total > 0 : win.onSoftware || (win.onRollouts || win.onScripts || win.onCompliance) && win.desk.configured
         listFills: win.onMachines
         detailShown: !win.onMachines || !listShown || win.desk.machines.chosen > 0
         sidebar: FleetSidebar { anchors.fill: parent; desk: win.desk; narrow: space.narrow }
@@ -54,7 +54,7 @@ T.ApplicationWindow {
                 onMenuAsked: (from, x, y) => actions.popup(from, x, y)
             },
             RolloutList { anchors { fill: parent; topMargin: message.visible ? message.height : 0 } visible: win.onRollouts; desk: win.desk.rollouts },
-            SoftwareList { anchors { fill: parent; topMargin: message.visible ? message.height : 0 } visible: win.onSoftware; desk: win.desk.software; adding: win.desk.adding; onAddAsked: on => win.desk.adding = on },
+            SoftwareList { anchors { fill: parent; topMargin: message.visible ? message.height : 0 } visible: win.onSoftware; desk: win.desk.software; adding: win.desk.adding; onAddAsked: on => win.desk.adding = on; onIdeAsked: win.desk.openIde() },
             RuleList { anchors { fill: parent; topMargin: message.visible ? message.height : 0 } visible: win.onCompliance; desk: win.desk.compliance },
             ScriptsList { anchors { fill: parent; topMargin: message.visible ? message.height : 0 } visible: win.onScripts; desk: win.desk.scripts }
         ]
@@ -73,7 +73,7 @@ T.ApplicationWindow {
             ScriptsPane { anchors.fill: parent; visible: win.onScripts && space.listShown; desk: win.desk.scripts }
             ActivityPane { anchors.fill: parent; visible: win.desk.place === ConsoleDesk.Activity; desk: win.desk.activity }
             RulePane { anchors.fill: parent; visible: win.onCompliance && space.listShown; desk: win.desk.compliance }
-            SoftwarePane { anchors.fill: parent; visible: win.onSoftware && space.listShown && !win.desk.adding; desk: win.desk.software }
+            SoftwarePane { anchors.fill: parent; visible: win.onSoftware && win.desk.configured && !win.desk.adding; desk: win.desk.software }
             Item {
                 anchors.fill: parent
                 visible: win.desk.adding
@@ -82,7 +82,7 @@ T.ApplicationWindow {
                 Rectangle { y: Theme.header; width: parent.width; height: 1; color: Theme.line }
                 PackagerPane { anchors { fill: parent; topMargin: Theme.header + 1 } desk: win.desk.packager }
             }
-            FleetState { anchors.fill: parent; visible: win.ported && !win.desk.adding && !space.listShown && (win.onMachines || !win.desk.configured && win.desk.place !== ConsoleDesk.Activity); desk: win.desk }
+            FleetState { anchors.fill: parent; visible: win.ported && !win.desk.adding && (!space.listShown || win.onSoftware && !win.desk.configured) && (win.onMachines || !win.desk.configured && win.desk.place !== ConsoleDesk.Activity); desk: win.desk }
             UEmpty {
                 anchors.fill: parent
                 visible: !win.ported

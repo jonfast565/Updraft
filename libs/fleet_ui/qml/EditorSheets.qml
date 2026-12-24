@@ -1,5 +1,6 @@
 import QtQuick
 import Updraft.Style
+import Updraft.Code
 
 // The script editor's own questions: what happens to unsaved text, and which line to go to.
 Item {

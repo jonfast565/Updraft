@@ -38,13 +38,13 @@ ScriptSource::ScriptSource(const QString &draftsDir, QObject *parent) : QObject(
     connect(&m_draftSoon, &QTimer::timeout, this, &ScriptSource::keepDraft);
 }
 
-void ScriptSource::attach(ScriptDocument *document)
+void ScriptSource::attach(code_edit::ScriptDocument *document)
 {
     if (m_document || !document || !document->document()) return;
     m_document = document;
     connect(document->document(), &QTextDocument::contentsChanged, this, &ScriptSource::onEdited);
     connect(document->document(), &QTextDocument::modificationChanged, this, &ScriptSource::changed);
-    connect(document, &ScriptDocument::moved, this, &ScriptSource::moved);
+    connect(document, &code_edit::ScriptDocument::moved, this, &ScriptSource::moved);
     newScript(m_interpreter);
     recover();
 }

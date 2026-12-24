@@ -3,6 +3,7 @@
 #include "updraft/uds/Compiler.h"
 #include "updraft/uds/Interpreter.h"
 
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -19,6 +20,7 @@ public:
     struct Made {
         std::string error;                          // "" when it worked
         std::vector<uds::Diagnostic> diagnostics;
+        bool there = false;                         // the file exists, and nobody said to replace it
         bool ok() const { return error.empty(); }
     };
 
@@ -28,7 +30,16 @@ public:
     };
 
     static std::vector<uds::Diagnostic> check(const Script &s);   // on every system, without looking at the payload
-    static Made package(const Script &s, const std::string &platform, const std::string &file);
+    // Who waits for a build, asked from its thread.
+    struct Host {
+        std::function<bool(std::int64_t done, std::int64_t total)> progress;   // false stops it; nothing is left then
+        std::function<bool()> commit;               // the last moment to stop: false when it was
+        bool replace = false;
+    };
+    // The file appears when it is whole.
+    static Made package(const Script &s, const std::string &platform, const std::string &file, const Host &host);
+    // What its file is called: "form-1.0.0-macos-arm64.upkg"; "" when the script has problems on that system.
+    static std::string fileName(const Script &s, const std::string &platform);
     // For this computer, without the files, the requirements and the activation: enough to walk through the wizard. Only the
     // licence text and the wizard's pictures are taken from the payload.
     static Made preview(const Script &s, const std::string &file);
@@ -36,7 +47,7 @@ public:
 
 private:
     static uds::CompileOptions options(const Script &s, const std::string &platform);
-    static Made write(const uds::Program &p, const std::string &payload, const std::string &file);
+    static Made write(const uds::Program &p, const std::string &payload, const std::string &file, const Host &host);
     static void copyShown(const uds::Program &p, const std::string &from, const std::string &to);
 };
 

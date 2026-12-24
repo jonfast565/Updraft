@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Templates as T
 import Updraft.Style
+import Updraft.Code
 
 // The text of a script to read: colored for its language, never to be changed here.
 Rectangle {

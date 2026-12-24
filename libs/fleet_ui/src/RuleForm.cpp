@@ -412,12 +412,12 @@ QString RuleForm::fixHint() const
     return op && fixTakesNames() && !fleet::Packages::needsNames(*op) && m_packages.count() == 0 ? tr("None chosen: every update that waits.") : QString();
 }
 
-void RuleForm::showFix(ScriptDocument *in) const
+void RuleForm::showFix(code_edit::ScriptDocument *in) const
 {
     if (in && in->document()) in->setText(ScriptText::load(m_script, m_eol).text);
 }
 
-void RuleForm::readFix(ScriptDocument *from)
+void RuleForm::readFix(code_edit::ScriptDocument *from)
 {
     if (!from || !from->document() || fixKept()) return;
     const QByteArray now = ScriptText::bytes(*from->document(), m_eol);

@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Templates as T
+import Updraft.Code
 
 // What the script editor's menus do, once for the menu bar of a Mac and the menus in the window elsewhere.
 Item {

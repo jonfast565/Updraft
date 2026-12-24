@@ -21,6 +21,8 @@ T.Button {
         color: control.enabled && (control.down || control.hovered) ? Theme.hover : "transparent"
         UFocus { shown: control.visualFocus }
     }
-    HoverHandler { id: over }
-    UTip { shown: over.hovered && !control.down; text: control.enabled || control.why === "" ? control.text : control.why }
+    property bool used: false   // pressed since the pointer came: its name would lie over the menu it opens
+    onPressed: used = true
+    HoverHandler { id: over; onHoveredChanged: if (!hovered) control.used = false }
+    UTip { shown: over.hovered && !control.used; text: control.enabled || control.why === "" ? control.text : control.why }
 }

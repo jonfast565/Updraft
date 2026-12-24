@@ -1,7 +1,7 @@
 #pragma once
 #include "updraft/code_edit/ScriptText.h"
 #include "updraft/fleet/ScriptLint.h"
-#include "updraft/fleet_ui/ScriptDocument.h"
+#include "updraft/code_edit/ScriptDocument.h"
 #include "updraft/fleet_ui/ScriptDrafts.h"
 #include "updraft/ui_style/Theme.h"
 
@@ -38,8 +38,8 @@ public:
     using AskPath = std::function<QString(const QString &now)>;            // "" = cancelled
 
     explicit ScriptSource(const QString &draftsDir, QObject *parent = nullptr);
-    Q_INVOKABLE void attach(updraft::fleet_ui::ScriptDocument *document);  // the text area's; once, before anything else
-    ScriptDocument *document() const { return m_document; }
+    Q_INVOKABLE void attach(updraft::code_edit::ScriptDocument *document);  // the text area's; once, before anything else
+    code_edit::ScriptDocument *document() const { return m_document; }
     ScriptDrafts &drafts() { return m_drafts; }
     void setAskOpen(AskPath ask) { m_askOpen = std::move(ask); }
     void setAskSave(AskPath ask) { m_askSave = std::move(ask); }
@@ -102,7 +102,7 @@ private:
     void tell(const QString &problem);
     static Eol usualEol(const QString &interpreter);
     ScriptDrafts m_drafts;
-    QPointer<ScriptDocument> m_document;
+    QPointer<code_edit::ScriptDocument> m_document;
     QString m_interpreter = QStringLiteral("bash"), m_path, m_origin;
     Eol m_eol = Eol::Lf;
     int m_indent = 0;

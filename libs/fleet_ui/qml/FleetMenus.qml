@@ -37,6 +37,7 @@ T.MenuBar {
         T.MenuItem { text: qsTr("New staged rollout…"); enabled: menus.machines.whyNot === "" && menus.desk.configured; onTriggered: menus.desk.newRollout() }
         T.MenuItem { text: qsTr("Add software…"); onTriggered: menus.desk.adding = true }
         T.MenuItem { text: qsTr("Add rule…"); enabled: menus.machines.whyNot === "" && menus.desk.configured; onTriggered: { menus.desk.place = ConsoleDesk.Compliance; menus.desk.compliance.add(); } }
+        T.MenuItem { text: qsTr("Script IDE"); onTriggered: menus.desk.openIde() }
     }
     T.Menu {
         title: qsTr("Machines")

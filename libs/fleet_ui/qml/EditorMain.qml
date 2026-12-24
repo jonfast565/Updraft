@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Templates as T
 import Updraft.Style
+import Updraft.Code
 
 // The script editor: the text, who to run it on, and what came of it.
 T.ApplicationWindow {

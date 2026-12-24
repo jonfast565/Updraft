@@ -340,13 +340,8 @@ QWidget *ConsoleWindow::packagerPage()
 
 ide_ui::IdeWindow *ConsoleWindow::openIde()
 {
-    if (!m_ide) {
-        m_ide = std::make_unique<ide_ui::IdeWindow>(m_ideSettings);
-        m_ide->setWindowIcon(ui_style::ideIcon());
-    }
+    if (!m_ide) m_ide = std::make_unique<ide_ui::IdeWindow>(m_ideSettings);
     m_ide->show();
-    m_ide->raise();
-    m_ide->activateWindow();
     return m_ide.get();
 }
 

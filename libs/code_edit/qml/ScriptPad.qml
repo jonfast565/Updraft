@@ -28,6 +28,7 @@ FocusScope {
         font: words.font
         color: Theme.muted
         strong: Theme.ink
+        wrong: Theme.tones[5]
         Accessible.ignored: true
     }
     Flickable {
@@ -73,6 +74,27 @@ FocusScope {
                 }
             }
         }
+    }
+    ProblemMarks {
+        anchors.fill: view
+        clip: true
+        script: doc
+        offset: Qt.point(view.contentX - words.leftPadding, view.contentY - words.topPadding)
+        error: Theme.tones[5]
+        warning: Theme.tones[4]
+    }
+    HoverHandler {
+        id: over
+        readonly property point at: { view.contentY; return pad.mapToItem(words, point.position.x, point.position.y); }
+        readonly property int place: hovered ? words.positionAt(at.x, at.y) : -1
+        readonly property bool near: place >= 0 && Math.abs(words.positionToRectangle(place).x - at.x) < 16
+    }
+    UTip {
+        objectName: "problemTip"
+        shown: over.near && text !== "" && doc.words.length === 0
+        text: { doc.line; return over.place < 0 ? "" : doc.problemAt(over.place); }
+        x: over.point.position.x
+        y: over.point.position.y + 18
     }
     WheelHandler {
         acceptedModifiers: Qt.ControlModifier

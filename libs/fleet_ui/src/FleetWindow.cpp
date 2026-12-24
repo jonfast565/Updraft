@@ -14,10 +14,18 @@ FleetWindow::FleetWindow(ConsoleCore *core, QObject *parent)
 {
     m_window->setIcon(ui_style::fleetIcon());
     core->host()->setWindow(m_window.get());
+    connect(&m_desk, &ConsoleDesk::ideWanted, this, &FleetWindow::openIde);
     connect(core->session(), &SessionController::forgotten, &m_results, &ResultsWindows::closeAll);
     connect(m_window.get(), &QWindow::activeChanged, this, [this] { if (m_window->isActive()) m_desk.setInEditor(false); });
     connect(m_desk.plan(), &PlanForm::asked, this, [this] { if (m_desk.inEditor()) show(); });   // a script to be staged: the plan is made here
     connect(m_window.get(), SIGNAL(quitAsked()), this, SIGNAL(quitRequested()));   // declared in the QML
+}
+
+ide_ui::IdeWindow *FleetWindow::openIde()
+{
+    if (!m_ide) m_ide = std::make_unique<ide_ui::IdeWindow>(m_ideSettings);
+    m_ide->show();
+    return m_ide.get();
 }
 
 FleetWindow::~FleetWindow() = default;

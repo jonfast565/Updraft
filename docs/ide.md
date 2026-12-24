@@ -1,29 +1,41 @@
 # Script IDE
 
 Write an installer and design its pages. It is an app, `updraft-ide [SCRIPT.uds]`, and a window of the [fleet console](fleet-console.md)
-(**Packager** > **Script IDE**). Both are the same window (`libs/ide_ui`).
+(**Packager** > **Script IDE**; in its Qt Quick window the **Fleet** menu of a Mac). Both are the same window (`libs/ide_ui`).
 
 ![The IDE](screenshots/ide-form-light.png)
 
-On the left is the script ([uds-grammar.md](uds-grammar.md)), on the right its custom pages as they stand in the wizard and what the computer has to
-have, below what is wrong with it. **The `.uds`
-file is all there is**: no project file, and what you do in the form is written into the script.
+The sidebar has the parts of the installer: the script ([uds-grammar.md](uds-grammar.md)), what it requires, and its custom pages. The part you pick
+fills the middle; what is wrong is listed below it. **The `.uds` file is all there is**: no project file, and what you do in a form is written into the
+script. **Edit as form** goes from a line of the script to its form, **Show in script** back to the line.
+
+What you type into a form is judged with every letter, by the script's own compiler, and the problem stands at the field. It goes into the script when
+you leave the field; something wrong never does, and Escape takes it back.
 
 ## The script
 - **Completion** comes up as you type, or with Ctrl+Space: commands, their flags after `/`, variables after `$`, page and field types. Tab takes the
   first word, the arrow keys pick another; Return stays a new line.
 - **Problems** are looked for shortly after you stop typing, for Windows, macOS and Linux at once. Click one to go there. Whether the files a script
   names exist is only seen by a build.
-- Find and replace, go to line, comment out and zoom are in the menus.
+- Find and replace, go to line and comment out are in the menu **⋯** (on a Mac also in the menu bar): Ctrl+F, Ctrl+Alt+F, Ctrl+L, Ctrl+/. Ctrl and the
+  wheel, plus or minus zoom.
+- **Open** lists the last eight scripts. Unsaved changes are asked about before another script is opened and before the window closes.
 
 ## Wizard pages
-Pick a page or add one, then add fields. The page is drawn in a picture of the wizard: click its title or a field in there to change it (the arrow
-keys go from one field to the next). The wizard's own buttons are only part of the picture.
+Pick a page or add one, then add fields. The page is drawn as the wizard will show it, by the wizard's own views; it is only a picture, so nothing in it
+can be filled in. Pick a field there and change it at the right.
+
+| In the picture | does |
+|---|---|
+| click, or Up and Down | picks a field |
+| drag, or Alt+Up and Alt+Down | moves it |
+| double click, or Return | goes to its properties |
+| Delete | removes it |
 
 | Field | The variable holds |
 |---|---|
 | Text | what was typed; **Pattern** is a regular expression it has to match |
-| Checkbox | `1` or `0`; other fields below it can be shown **only if** it is ticked |
+| Checkbox | `1` or `0`; other fields below it can be shown only if it is ticked (**Shown**) |
 | Folder | a path |
 | Dropdown, Choice | the chosen one |
 
@@ -51,7 +63,7 @@ answered may end differently than for real.
 
 ## Build
 Choose the folder with the files (`File "bin"` is `bin` in it; a folder `payload` beside the script is suggested), the system and where to save. The result
-is an `.upkg`:
+is an `.upkg`. The window shows how far it is, **Stop** ends it and leaves nothing behind, and a file that is there already is only replaced when you say so.
 
 - `updraftctl run FILE.upkg --sandbox DIR` tries it without touching the system;
 - drop it on the [packager](packager.md) for a signed release.
