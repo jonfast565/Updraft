@@ -74,6 +74,8 @@ updraft_add_test(tst_fleet_server_bin SOURCES fleet_server/tst_fleet_server_bin.
 updraft_add_test(tst_command_output SOURCES fleet_server/tst_command_output.cpp LIBS updraft_fleetserver Updraft::certs)
 updraft_add_test(tst_update_folder SOURCES fleet_server/tst_update_folder.cpp lite/LiteFixture.h LIBS updraft_fleetserver updraft_testsupport Updraft::lite Updraft::model Updraft::gopher_server)
 updraft_add_test(tst_server_signer SOURCES fleet_server/tst_server_signer.cpp LIBS updraft_fleetserver updraft_testsupport Updraft::io_curl Updraft::certs)
+target_compile_definitions(tst_server_signer PRIVATE UPDRAFTCTL_EXE="$<TARGET_FILE:updraftctl>")
+add_dependencies(tst_server_signer updraftctl)
 updraft_add_test(tst_server_config SOURCES fleet_server/tst_server_config.cpp LIBS updraft_fleetserver)
 foreach(suite IN ITEMS tst_retention tst_audit tst_fleet_care)
   updraft_add_test(${suite} SOURCES fleet_server/${suite}.cpp fleet_server/StoreFixture.h LIBS updraft_fleetserver updraft_testsupport)

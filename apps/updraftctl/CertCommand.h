@@ -1,14 +1,15 @@
 #pragma once
 #include "updraft/base/CommandLine.h"
-#include "updraft/certs/TrustEditor.h"
+#include "TrustPlace.h"
+#include "updraft/certs/RenewalRound.h"
 
 #include <iosfwd>
 #include <optional>
 #include <string>
 #include <vector>
 
-// updraftctl cert root|request|issue|renew|drop|revoke|allow|two-people|show: the certificates of a fleet and its trust file. Everything
-// but `request` and `show` is done where the root's private key is.
+// updraftctl cert ...: the certificates of a fleet and its trust file (kText has the list). What changes the trust file is done where the
+// root's private key is.
 class CertCommand {
 public:
     struct World { std::ostream &out, &err; };
@@ -17,11 +18,17 @@ public:
     static int trust(const std::vector<std::string> &args, const World &world);   // updraftctl fleet trust [ROOT.pem] [--server URL]
 
 private:
-    CertCommand(const updraft::base::CommandLine &p, const World &w) : m_p(p), m_w(w) {}
+    CertCommand(const updraft::base::CommandLine &p, const World &w) : m_p(p), m_w(w), m_place(p) {}
     int root() const;
     int request() const;
     int issue() const;
+    int status() const;
     int renew() const;
+    int renewOne() const;
+    int replace() const;
+    int changeRoot() const;
+    int mode() const;
+    int publish() const;
     int drop() const;
     int revoke() const;
     int allow() const;
@@ -32,13 +39,16 @@ private:
     int fail(const std::string &why) const;
     int bad(const std::string &why) const;
     std::vector<std::string> rights(std::string *why) const;
-    std::optional<updraft::certs::Request> readRequest(std::string *why) const;
+    std::optional<updraft::certs::Renewal> readRequest(std::string *why) const;
     std::optional<updraft::certs::Issuer::Validity> validity(int days, std::string *why) const;
     std::optional<std::string> ownKey(std::string *why) const;
-    std::optional<updraft::certs::TrustEditor> editor(std::string *why) const;
-    int save(updraft::certs::TrustEditor &e, const std::string &said) const;
+    std::optional<updraft::certs::Issuer> issuer(const std::string &certificate, const std::string &key, std::string *why) const;
+    std::optional<updraft::certs::TrustEditor> editor(std::string *why) const;   // of m_from
+    int save(updraft::certs::TrustEditor &e, const std::string &said, const std::string &roots = {}) const;   // roots: "" = as they were
     static void print(const updraft::TrustFile &f, std::ostream &out);
 
     const updraft::base::CommandLine &m_p;
     const World &m_w;
+    TrustPlace m_place;
+    mutable updraft::certs::RenewalRound m_from;   // what editor() found
 };

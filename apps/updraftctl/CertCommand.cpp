@@ -5,6 +5,7 @@
 #include "updraft/base/Fs.h"
 #include "updraft/base/Text.h"
 #include "updraft/fleet/Signers.h"
+#include "updraft/fleet/SigningMode.h"
 #include "updraft/keys/KeyRing.h"
 #include "updraft/keys/KnownFleet.h"
 #include "updraft/keys/SigningKey.h"
@@ -21,7 +22,7 @@ using base::Text;
 using base::Time;
 using certs::Certificate;
 using certs::Issuer;
-using certs::Request;
+using certs::Renewal;
 using certs::TrustEditor;
 using keys::KeyRing;
 using keys::KnownFleet;
@@ -33,30 +34,39 @@ constexpr std::chrono::hours kEarly{24};   // for clocks that are behind: old co
 constexpr int kOk = 0, kFail = 1, kUsage = 2, kDays = 90, kRootDays = 3650;
 const char *const kText =
     "usage: updraftctl cert root NAME [--out root.pem] [--key-out root.key]        the fleet's root; its key belongs offline, with a copy\n"
-    "       updraftctl cert request ID [--out ID.csr] [--key-out FILE]             make a key of your own and ask for its certificate\n"
+    "       updraftctl cert request ID [--server URL | --out ID.csr] [--key-out FILE]   make a key of your own and ask for its certificate\n"
+    "       updraftctl cert status [--out round.json]                              who may sign, until when, and which requests wait\n"
     "       updraftctl cert issue ID.csr --may RIGHT,... [--label TEXT] [--service] [--machine ID]...\n"
-    "       updraftctl cert renew ID.csr                                           the second certificate of an account\n"
-    "       updraftctl cert drop ID FINGERPRINT                                    end the one it replaces\n"
+    "       updraftctl cert renew [ID.csr]                                         every request that proves itself, or this one\n"
+    "       updraftctl cert replace ID NEW.csr                                     its key was stolen: another account in its place, at once\n"
+    "       updraftctl cert drop ID FINGERPRINT                                    end a certificate that was replaced\n"
     "       updraftctl cert revoke ID                                              end an account at once, for good\n"
     "       updraftctl cert allow ID --may RIGHT,...                               change what an account may do\n"
+    "       updraftctl cert mode central|two-people|people                         how much needs a person, as a starting point\n"
     "       updraftctl cert two-people [ACTION,...]                                commands that need two people; none: no command does\n"
+    "       updraftctl cert change-root --new-root FILE --new-root-key FILE        another root; machines follow by themselves\n"
+    "       updraftctl cert publish FILE --server URL                              what came back from the computer with the root\n"
     "       updraftctl cert show FILE                                              a certificate, a request or a trust file\n"
-    "Those that change the trust file take --root root.pem --root-key root.key --trust trust.json, and write it with its signature.\n"
-    "Publish both files beside channels.json. RIGHT is policy, release, command:run-script, ... or commands for every command.\n";
+    "Those that change the trust file take --root root.pem --root-key root.key, and one of --server URL, --trust trust.json, --round FILE --out FILE.\n"
+    "Where a request is asked for, its key's fingerprint does too, if the request waits on the server.\n"
+    "RIGHT is policy, release, command:run-script, ... or commands for every command.\n";
 
 CommandLine options()
 {
     CommandLine p("updraftctl cert", "Certificates, accounts and the trust file");
     TrustOption::add(&p);
+    TrustPlace::add(&p);
     p.add({"root-key", "file", "The root's private key", ""})
-        .add({"out", "file", "root, request: where to write it", "", {"o"}})
+        .add({"new-root", "file", "change-root: the certificate that takes over (updraftctl cert root makes one)", ""})
+        .add({"new-root-key", "file", "change-root: its private key", ""})
+        .add({"out", "file", "root, request, status, --round: where to write it", "", {"o"}})
         .add({"key-out", "file", "root, request: where to write the private key (request: default is this computer's key store)", ""})
         .add({"may", "rights", "issue, allow: what the account may do, with commas between", ""})
         .add({"label", "text", "issue: what to call it, for people", ""})
         .add({"service", "", "issue: a service, such as a build system, not a person", ""})
         .add({"machine", "id", "issue: only this machine (repeatable; default: every machine)", "", {}, true})
         .add({"days", "n", "root, issue, renew: how long it lasts (default: 3650 for the root, else 90)", ""})
-        .positionals(1, 3, "root|request|issue|renew|drop|revoke|allow|two-people|show [...]");
+        .positionals(1, 3, "root|request|status|issue|renew|replace|drop|revoke|allow|mode|two-people|change-root|publish|show [...]");
     return p;
 }
 
@@ -78,7 +88,8 @@ int CertCommand::run(const std::vector<std::string> &args, const World &w)
     using Verb = int (CertCommand::*)() const;
     static const std::map<std::string, Verb> kVerbs{{"root", &CertCommand::root}, {"request", &CertCommand::request}, {"issue", &CertCommand::issue}, {"renew", &CertCommand::renew},
                                                     {"drop", &CertCommand::drop}, {"revoke", &CertCommand::revoke}, {"allow", &CertCommand::allow}, {"two-people", &CertCommand::twoPeople},
-                                                    {"show", &CertCommand::show}};
+                                                    {"show", &CertCommand::show}, {"status", &CertCommand::status}, {"replace", &CertCommand::replace},
+                                                    {"mode", &CertCommand::mode}, {"change-root", &CertCommand::changeRoot}, {"publish", &CertCommand::publish}};
     const auto verb = kVerbs.find(p.positional()[0]);
     if (verb == kVerbs.end()) { w.err << kText; return kUsage; }
     return (CertCommand(p, w).*verb->second)();
@@ -139,9 +150,18 @@ int CertCommand::request() const
     std::string why;
     const auto key = ownKey(&why);
     if (!key) return fail(why);
-    const std::string pem = Request::make(id, *key);
-    if (pem.empty() || !Fs::writeFileAtomic(out, pem, Fs::Access::KeepOrShared, &why)) return fail(why.empty() ? "the request could not be made" : why);
-    m_w.out << "wrote " << out << " for key " << KeyFingerprint::shortForm(KeyFingerprint::of(SigningKey::publicKeyOf(*key))) << ". It holds no secret: give it to whoever has the root\n"
+    // Signed with the key this account has now, if there is one: that lets it be granted with many others.
+    const auto present = m_p.isSet("key-out") ? std::nullopt : KeyRing::shared().signer();
+    const auto mine = present ? KnownFleet::shared().holder(present->publicKey) : std::nullopt;
+    const std::string proof = mine && mine->id == id ? KeyRing::shared().secretOf(present->publicKey).key : std::string();
+    const std::string text = Renewal::make(id, *key, proof);
+    if (text.empty()) return fail("the request could not be made");
+    const bool leaves = m_place.onServer();
+    if (leaves && !(why = m_place.leave(text)).empty()) return fail(why);
+    if ((!leaves || m_p.isSet("out")) && !Fs::writeFileAtomic(out, text, Fs::Access::KeepOrShared, &why)) return fail(why);
+    const std::string fingerprint = KeyFingerprint::of(SigningKey::publicKeyOf(*key));
+    m_w.out << (leaves ? "left a request with " + m_p.value("server") : "wrote " + out) << " for key " << KeyFingerprint::shortForm(fingerprint) << ". It holds no secret" << (leaves ? "\n" : ": give it to whoever has the root\n")
+            << (proof.empty() ? "whoever has the root compares the key with you first: " + fingerprint + "\n" : "")
             << "the private key is in " << (m_p.isSet("key-out") ? m_p.value("key-out") : KeyRing::shared().where()) << "\n";
     return kOk;
 }
@@ -167,39 +187,61 @@ std::vector<std::string> CertCommand::rights(std::string *why) const
     return out;
 }
 
-std::optional<Request> CertCommand::readRequest(std::string *why) const
+// A file, or the fingerprint of one that waits at the place this works with.
+std::optional<Renewal> CertCommand::readRequest(std::string *why) const
 {
-    if (word(1).empty()) { *why = "name the request file"; return std::nullopt; }
-    const auto pem = Fs::readFile(word(1), Certificate::kMaxPem, why);
-    return pem ? Request::parse(*pem, why) : std::nullopt;
+    const std::string what = word(m_p.positional()[0] == "replace" ? 2 : 1);
+    if (what.empty()) { *why = "name the request: its file, or its key's fingerprint"; return std::nullopt; }
+    if (Fs::existsAny(what)) {
+        const auto text = Fs::readFile(what, Renewal::kMaxBytes, why);
+        return text ? Renewal::parse(*text, why) : std::nullopt;
+    }
+    const auto r = what.size() >= 16 && !m_p.isSet("trust") ? m_place.read(why) : std::nullopt;
+    if (r) for (const Renewal &one : r->requests) if (one.fingerprint().starts_with(what)) return one;
+    if (why->empty()) *why = "there is no request " + what;
+    return std::nullopt;
+}
+
+std::optional<Issuer> CertCommand::issuer(const std::string &certificate, const std::string &keyFile, std::string *why) const
+{
+    const auto pem = Fs::readFile(certificate, Certificate::kMaxPem, why);
+    auto root = pem ? Certificate::parseRoot(*pem, why) : std::nullopt;
+    if (!root) return std::nullopt;
+    auto key = SigningKey::load(keys::KeyRef::file(keyFile));
+    if (!key.ok()) { *why = key.error; return std::nullopt; }
+    return Issuer::with(std::move(*root), std::move(key.key), why);
 }
 
 std::optional<TrustEditor> CertCommand::editor(std::string *why) const
 {
-    for (const char *need : {"root", "root-key", "trust"}) if (!m_p.isSet(need)) { *why = std::string("this needs --") + need + " FILE"; return std::nullopt; }
-    const auto pem = Fs::readFile(m_p.value("root"), Certificate::kMaxPem, why);
-    auto root = pem ? Certificate::parseRoot(*pem, why) : std::nullopt;
-    if (!root) return std::nullopt;
-    auto key = SigningKey::load(keys::KeyRef::file(m_p.value("root-key")));
-    if (!key.ok()) { *why = key.error; return std::nullopt; }
-    auto issuer = Issuer::with(std::move(*root), std::move(key.key), why);
-    if (!issuer) return std::nullopt;
-    const std::string file = m_p.value("trust");
-    if (!Fs::existsAny(file)) return TrustEditor::open(std::move(*issuer), {}, {}, why);
-    const auto json = Fs::readFile(file, TrustFile::kMaxBytes, why), sig = json ? Fs::readFile(file + ".sig", Signatures::kMaxBytes, why) : std::nullopt;
-    auto e = sig ? TrustEditor::open(std::move(*issuer), *json, *sig, why) : std::nullopt;
-    if (!e) *why = file + ": " + *why;
+    for (const char *need : {"root", "root-key"}) if (!m_p.isSet(need)) { *why = std::string("this needs --") + need + " FILE"; return std::nullopt; }
+    auto root = issuer(m_p.value("root"), m_p.value("root-key"), why);
+    auto from = root ? m_place.read(why) : std::nullopt;
+    if (!from) return std::nullopt;
+    m_from = std::move(*from);
+    // What this computer has seen is the measure, if it is this fleet it knows: an older file may leave out that somebody was revoked.
+    const Trust given = Certificate::trustIn(root->certificate());
+    const std::string &key = given.root();
+    Trust seen = KnownFleet::shared().trust();
+    Trust after = seen;
+    if (!m_from.json.empty()) after.take(m_from.json, m_from.signature, why, m_from.roots);
+    why->clear();
+    const bool ours = !seen.root().empty() && (seen.root() == key || seen.home() == key || after.root() == key);
+    auto e = m_from.edit(std::move(*root), ours ? seen : given, why);
+    if (!e && m_p.isSet("trust") && !m_place.onServer() && !m_p.isSet("round")) *why = m_p.value("trust") + ": " + *why;
     return e;
 }
 
-int CertCommand::save(TrustEditor &e, const std::string &said) const
+int CertCommand::save(TrustEditor &e, const std::string &said, const std::string &roots) const
 {
-    std::string why;
+    std::string why, next;
     const auto s = e.finish(Time::now(), &why);
-    const std::string file = m_p.value("trust");
-    if (!s || !Fs::writeFileAtomic(file, s->json, Fs::Access::KeepOrShared, &why) || !Fs::writeFileAtomic(file + ".sig", s->signature, Fs::Access::KeepOrShared, &why)) return fail(why);
+    if (!s) return fail(why);
+    const std::string &chain = roots.empty() ? m_from.roots : roots;
+    if (why = m_place.write(m_from, *s, chain, &next); !why.empty()) return fail(why);
+    KnownFleet::shared().take(s->json, s->signature, &why, chain);   // the newest this computer knows of from now on
     for (const std::string &w : e.file().warnings(Time::now())) m_w.err << "warning: " << w << "\n";
-    m_w.out << said << "\n" << "wrote " << file << " (+ .sig), serial " << e.file().serial << ". Publish both beside channels.json; until then nothing changes for the machines\n";
+    m_w.out << said << "\ntrust file " << e.file().serial << ": " << next << "\n";
     return kOk;
 }
 
@@ -213,11 +255,11 @@ int CertCommand::issue() const
     auto e = editor(&why);
     if (!e) return fail(why);
     const TrustEditor::Entry who{m_p.isSet("service") ? Account::Kind::Service : Account::Kind::Person, m_p.value("label"), may, m_p.values("machine")};
-    if (why = e->add(*request, who, *v); !why.empty()) return fail(why);
-    return save(*e, "issued a certificate to " + request->name() + ", until " + day(v->until));
+    if (why = e->add(request->request(), who, *v); !why.empty()) return fail(why);
+    return save(*e, "issued a certificate to " + request->account() + ", until " + day(v->until));
 }
 
-int CertCommand::renew() const
+int CertCommand::renewOne() const
 {
     std::string why;
     const auto request = readRequest(&why);
@@ -225,8 +267,107 @@ int CertCommand::renew() const
     if (!request || !v) return bad(why);
     auto e = editor(&why);
     if (!e) return fail(why);
-    if (why = e->renew(*request, *v); !why.empty()) return fail(why);
-    return save(*e, request->name() + " has a new certificate, until " + day(v->until) + ". The one before counts until you drop it or it ends");
+    const int kept = e->keepReleasesOf(request->account(), m_from.releases);
+    // Naming it is what a person does after comparing the fingerprint; with a proof it would not have been necessary.
+    if (why = request->provenBy(e->file()) ? e->renew(*request, *v) : e->renew(request->request(), *v); !why.empty()) return fail(why);
+    return save(*e, request->account() + " has a new certificate, until " + day(v->until) + ". The one before counts until it ends or you drop it" + (kept ? "; " + std::to_string(kept) + " release(s) stay good after that" : ""));
+}
+
+int CertCommand::renew() const
+{
+    if (!word(1).empty()) return renewOne();
+    std::string why;
+    const auto v = validity(kDays, &why);
+    if (!v) return bad(why);
+    auto e = editor(&why);
+    if (!e) return fail(why);
+    const auto done = m_from.renewAll(&*e, *v);
+    for (const std::string &r : done.refused) m_w.err << "not renewed: " << r << "\n";
+    if (m_from.leftOut > 0) m_w.err << "warning: " << m_from.leftOut << " release(s) were too many to look at: sign them again before the old certificates end\n";
+    if (done.renewed.empty()) { m_w.out << "no request can be renewed without a look (updraftctl cert status)\n"; return done.refused.empty() ? kOk : kFail; }
+    return save(*e, "renewed until " + day(v->until) + ": " + Text::join(done.renewed, ", ") + (done.kept ? "; " + std::to_string(done.kept) + " release(s) stay good" : ""));
+}
+
+int CertCommand::replace() const
+{
+    std::string why;
+    const auto request = readRequest(&why);
+    const auto v = validity(kDays, &why);
+    if (!request || !v) return bad(why);
+    auto e = editor(&why);
+    if (!e) return fail(why);
+    const int gone = e->forgetReleasesOf(word(1), m_from.releases);
+    if (why = e->replace(word(1), request->request(), *v); !why.empty()) return fail(why);
+    return save(*e, word(1) + " is revoked, and " + request->account() + " has its rights, until " + day(v->until) + ". What " + word(1) + " signed counts no longer: look through what is still in use and sign it once more"
+                        + (gone ? " (" + std::to_string(gone) + " release(s) had outlived a certificate; those too)" : ""));
+}
+
+int CertCommand::changeRoot() const
+{
+    std::string why;
+    for (const char *need : {"new-root", "new-root-key"}) if (!m_p.isSet(need)) return bad(std::string("this needs --") + need + " FILE");
+    auto e = editor(&why);
+    if (!e) return fail(why);
+    auto next = issuer(m_p.value("new-root"), m_p.value("new-root-key"), &why);
+    if (!next) return fail(why);
+    RootChain chain;
+    if (!m_from.roots.empty()) {
+        auto have = RootChain::parse(m_from.roots, &why);
+        if (!have) return fail("roots.json: " + why);
+        chain = std::move(*have);
+    }
+    const std::string name = next->certificate().name();
+    if (why = e->changeRoot(std::move(*next), &chain); !why.empty()) return fail(why);
+    return save(*e, "the root is now " + name + ". Machines follow it by themselves. Set up new ones with its certificate, and keep the old key: a machine that still knows only the old root believes whoever has it", chain.dump());
+}
+
+int CertCommand::mode() const
+{
+    std::string why;
+    const auto to = fleet::SigningMode::parse(word(1));
+    if (!to) return bad("mode takes central, two-people or people");
+    auto e = editor(&why);
+    if (!e) return fail(why);
+    const auto change = fleet::SigningMode::change(*to, e->file());
+    for (const auto &[id, may] : change.may) {
+        if (why = e->allow(id, may); !why.empty()) return fail(why);
+        m_w.out << id << " may now: " << (may.empty() ? "nothing" : Text::join(may, ", ")) << "\n";
+    }
+    if (why = e->twoPeople(change.cosign); !why.empty()) return fail(why);
+    return save(*e, "mode " + word(1) + (change.cosign.empty() ? "" : ". Two people have to sign: " + Text::join(change.cosign, ", ")));
+}
+
+int CertCommand::publish() const
+{
+    std::string why;
+    if (word(1).empty() || !m_place.onServer()) return bad("publish needs a file and --server URL");
+    const auto text = Fs::readFile(word(1), certs::RenewalRound::kMaxBytes, &why);
+    const auto o = text ? base::Json::parse(*text, &why) : std::nullopt;
+    if (!o) return fail(why);
+    if (why = m_place.send(*o); !why.empty()) return fail(why);
+    m_w.out << "published on " << m_p.value("server") << "\n";
+    return kOk;
+}
+
+int CertCommand::status() const
+{
+    std::string why;
+    const auto r = m_place.read(&why);
+    if (!r) return fail(why);
+    if (m_p.isSet("out")) {
+        if (!Fs::writeFileAtomic(m_p.value("out"), r->toJson().dump() + "\n", Fs::Access::KeepOrShared, &why)) return fail(why);
+        m_w.out << "wrote " << m_p.value("out") << ". It holds no secret. Where the root is: updraftctl cert renew --round " << m_p.value("out") << " --out answer.json --root root.pem --root-key root.key\n";
+        return kOk;
+    }
+    const auto file = TrustFile::parse(r->json, &why);
+    if (!r->json.empty() && !file) return fail("the trust file there can't be read: " + why);
+    if (file) print(*file, m_w.out);
+    else m_w.out << "no trust file yet\n";
+    static const std::map<Renewal::State, std::string> kSay{{Renewal::State::Ready, "proven, `cert renew` takes it"}, {Renewal::State::Granted, "granted"}, {Renewal::State::NewAccount, "a new account: compare the key, then `cert issue`"},
+                                                            {Renewal::State::NoProof, "NOT proven: compare the key, then `cert renew` with it"}, {Renewal::State::Rival, "ANOTHER KEY is asked for in the same name: find out whose it is"}};
+    const auto states = Renewal::states(r->requests, file.value_or(TrustFile()));
+    for (std::size_t i = 0; i < states.size(); ++i) m_w.out << "  waits: " << r->requests[i].account() << ", key " << r->requests[i].fingerprint() << "\n    " << kSay.at(states[i]) << "\n";
+    return kOk;
 }
 
 int CertCommand::drop() const
@@ -306,8 +447,8 @@ int CertCommand::show() const
         m_w.out << "(its signature was not checked: updraftctl verify " << word(1) << ")\n";
         return kOk;
     }
-    if (const auto r = Request::parse(*text, nullptr)) {
-        m_w.out << "request of " << r->name() << " for key " << KeyFingerprint::of(r->key()) << "\n";
+    if (const auto r = Renewal::parse(*text, nullptr)) {
+        m_w.out << "request of " << r->account() << " for key " << r->fingerprint() << (r->hasProof() ? ", signed with a key it has" : "") << "\n";
         return kOk;
     }
     const auto c = Certificate::parsePem(*text, &why);

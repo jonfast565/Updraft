@@ -3,6 +3,7 @@
 #include "TestFleet.h"
 #include "Files.h"
 #include "updraft/base/Fs.h"
+#include "updraft/base/Process.h"
 #include "updraft/base/Text.h"
 #include "updraft/base/TrustedPath.h"
 #include "updraft/certs/RenewalRound.h"
@@ -359,6 +360,74 @@ public:
         UPDRAFT_COMPARE(b.machineSays(), std::string());
     }
 
+    // The same from the command line: beside the server, and with the root on a computer of its own.
+    void fromTheCommandLine()
+    {
+        Bench b;
+        const auto at = [&](const std::string &name) { return b.dir.path() + "/" + name; };
+        REQUIRE(Fs::writeFileAtomic(at("root.key"), Crypto::toBase64(b.fleet.rootPair.secretKey), Fs::Access::Private, nullptr));
+        std::string said;
+        const auto run = [&](std::vector<std::string> args) {
+            const auto r = base::Process::run(UPDRAFTCTL_EXE, args);
+            said = r.output + r.errorOutput;
+            return r.exitCode;
+        };
+        const std::vector<std::string> server{"--server", b.s->base(), "--token", b.admin}, root{"--root", b.rootFile, "--root-key", at("root.key")};
+        const auto cert = [&](std::vector<std::string> args, const std::vector<std::vector<std::string>> &more) {
+            args.insert(args.begin(), "cert");
+            for (const auto &m : more) args.insert(args.end(), m.begin(), m.end());
+            return run(args);
+        };
+        const auto policy = [&](std::vector<std::string> args, const std::string &token) {
+            args.insert(args.begin(), "policy");
+            args.insert(args.end(), {"--server", b.s->base() + "/", "--fleet-token", token});
+            return run(args);
+        };
+        REQUIRE_MESSAGE(cert({"status"}, {server}) == 0, said);
+        const std::string key = b.round().requests[0].fingerprint();
+        REQUIRE((Text::contains(said, "waits: server-berlin") && Text::contains(said, key) && Text::contains(said, "new account")));
+        CHECK_EQ(cert({"renew"}, {server, root}), 0);
+        CHECK(Text::contains(said, "without a look"));
+        REQUIRE_MESSAGE(cert({"issue", key.substr(0, 16), "--service", "--may", "policy,settings,software", "--days", "20"}, {server, root}) == 0, said);
+        REQUIRE_MESSAGE(policy({"promote", "app", "1.0.0", "--rollout", "5"}, b.admin) == 0, said);
+        CHECK(Text::contains(said, "signed and published by"));
+        CHECK_EQ(b.machineSays(), std::string());
+        CHECK_EQ(policy({"promote", "app", "1.0.1"}, "shared"), 1);
+        CHECK_EQ(policy({"rollout", "nope", "50"}, b.admin), 1);
+
+        // Its certificate ends soon, so it has asked again. Carried away, granted, and carried back.
+        b.open();
+        const std::vector<std::string> again{"--server", b.s->base(), "--token", b.admin}, carried{"--round", at("round.json"), "--out", at("answer.json")};
+        REQUIRE_MESSAGE(cert({"status", "--out", at("round.json")}, {again}) == 0, said);
+        const std::string before = b.signer()["fingerprint"].asString();
+        CHECK_EQ(cert({"renew", "--round", at("round.json")}, {root}), 1);   // nowhere to put it
+        REQUIRE_MESSAGE(cert({"renew"}, {carried, root}) == 0, said);
+        CHECK(Text::contains(said, "renewed until"));
+        CHECK_EQ(b.signer()["fingerprint"].asString(), before);
+        REQUIRE_MESSAGE(cert({"publish", at("answer.json")}, {again}) == 0, said);
+        CHECK(b.signer()["fingerprint"].asString() != before);
+        CHECK_EQ(cert({"publish", at("answer.json")}, {again}), 0);          // again: it is there
+        CHECK_EQ(b.machineSays(), std::string());
+
+        // People only, and back
+        REQUIRE_MESSAGE(cert({"mode", "people"}, {again, root}) == 0, said);
+        CHECK(Text::contains(said, "server-berlin may now: nothing"));
+        CHECK_EQ(b.change(Bench::promote("2.0.0")).status, 409);
+        REQUIRE_MESSAGE(cert({"mode", "two-people"}, {again, root}) == 0, said);
+        CHECK((Text::contains(said, "run-script") && Text::contains(said, "warning: ")));   // nobody there could sign one yet
+        REQUIRE_MESSAGE(cert({"mode", "central"}, {again, root}) == 0, said);
+
+        // Another root. The machines were told nothing.
+        REQUIRE(run({"cert", "root", "Second root", "--out", at("new.pem"), "--key-out", at("new.key")}) == 0);
+        REQUIRE_MESSAGE(cert({"change-root", "--new-root", at("new.pem"), "--new-root-key", at("new.key")}, {again, root}) == 0, said);
+        CHECK_EQ(b.machineSays(), std::string());                   // the server has its right back, so what it signed counts
+        CHECK_EQ(b.change(Bench::promote("2.0.0")).status, 200);
+        CHECK_EQ(b.machineSays(), std::string());
+        CHECK_EQ(cert({"revoke", "alex"}, {again, root}), 1);       // the old root decides nothing any more
+        CHECK_EQ(cert({"revoke", "alex", "--root", at("new.pem"), "--root-key", at("new.key")}, {again}), 0);
+        CHECK_EQ(run({"verify", b.updates + "/channels.json", "--root", b.rootFile}), 0);
+    }
+
     void keepsItsKeyToItself()
     {
         test::TempDir dir;
@@ -402,4 +471,5 @@ UPDRAFT_CASE(TstServerSigner, aPersonsRequestTravelsThroughTheServer)
 UPDRAFT_CASE(TstServerSigner, aStaleTrustFileIsNotTaken)
 UPDRAFT_CASE(TstServerSigner, aStolenKeyIsReplaced)
 UPDRAFT_CASE(TstServerSigner, followsAnotherRoot)
+UPDRAFT_CASE(TstServerSigner, fromTheCommandLine)
 UPDRAFT_CASE(TstServerSigner, keepsItsKeyToItself)

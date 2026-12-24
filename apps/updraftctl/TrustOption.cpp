@@ -7,6 +7,7 @@
 #include "updraft/keys/KeyRing.h"
 #include "updraft/keys/KnownFleet.h"
 #include "updraft/keys/SigningKey.h"
+#include "updraft/model/RootChain.h"
 
 #include <cstdlib>
 #include <iostream>
@@ -39,7 +40,7 @@ std::optional<TrustOption::Files> TrustOption::read(const std::string &file, std
 {
     const auto json = Fs::readFile(file, TrustFile::kMaxBytes, why), sig = json ? Fs::readFile(file + ".sig", Signatures::kMaxBytes, why) : std::nullopt;
     if (!sig) return std::nullopt;
-    return Files{*json, *sig};
+    return Files{*json, *sig, Fs::readFile(RootChain::beside(file), RootChain::kMaxBytes).value_or(std::string())};
 }
 
 TrustOption::Fetch TrustOption::beside(const std::string &policyFile)
@@ -53,12 +54,14 @@ TrustOption::Fetch TrustOption::fromServer(const std::string &server)
         std::string base = server;
         while (base.ends_with('/')) base.pop_back();
         Files out;
-        for (const auto &[suffix, into] : {std::pair{"", &out.json}, std::pair{".sig", &out.signature}}) {
+        const std::string name = TrustFile::kName;
+        for (const auto &[file, into] : {std::pair{name, &out.json}, std::pair{name + ".sig", &out.signature}, std::pair{RootChain::beside(name), &out.roots}}) {
             io::HttpRequest req;
             req.method = "GET";
-            req.url = base + "/updates/" + TrustFile::kName + suffix;   // no token: it is there for every machine
+            req.url = base + "/updates/" + file;   // no token: it is there for every machine
             req.timeoutMs = 30000;
             const HttpSync::Reply r = HttpSync::run(std::move(req));
+            if (r.status == 404 && into == &out.roots) continue;   // it never had another root
             if (r.status != 200 || !r.error.empty()) { *why = "the fleet server hands out no trust file"; return std::nullopt; }
             *into = r.body;
         }
@@ -83,7 +86,7 @@ std::optional<Trust> TrustOption::find(const CommandLine &p, const Fetch &fetch,
     std::string missing, refused;
     const auto found = !trustAt.empty() ? read(trustAt, &missing) : fetch ? fetch(&missing) : std::nullopt;
     if (!trustAt.empty() && !found) { *why = "the trust file " + trustAt + ": " + missing; return std::nullopt; }
-    const bool bad = found && fleet.take(found->json, found->signature, &refused) == Trust::Taken::Refused;
+    const bool bad = found && fleet.take(found->json, found->signature, &refused, found->roots) == Trust::Taken::Refused;
     if (bad && (!trustAt.empty() || !fleet.trust().file())) { *why = "the trust file is refused: " + refused; return std::nullopt; }
     if (bad) std::cerr << "warning: the published trust file is refused, the one known here is used: " << refused << "\n";
     Trust trust = fleet.trust();

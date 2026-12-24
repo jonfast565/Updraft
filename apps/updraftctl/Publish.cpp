@@ -2,6 +2,7 @@
 #include "TrustOption.h"
 #include "External.h"
 #include "Fleet.h"
+#include "HttpSync.h"
 
 #include "updraft/base/CommandLine.h"
 #include "updraft/base/Crypto.h"
@@ -14,6 +15,7 @@
 #include "updraft/io_curl/CurlHttpClient.h"
 #include "updraft/model/Manifest.h"
 #include "updraft/model/Policy.h"
+#include "updraft/model/RootChain.h"
 #include "updraft/package/Delta.h"
 #include "updraft/publish/AutoDelta.h"
 #include "updraft/package/PackageSignature.h"
@@ -262,13 +264,13 @@ int buildDeltas(const CommandLine &p, const std::string &dir, publish::ManifestI
 class PolicyEdit {
 public:
     explicit PolicyEdit(const CommandLine &p)
-        : m_p(p), m_remote(!p.isSet("file")), m_path(p.isSet("path") ? p.value("path") : "channels.json"),
+        : m_p(p), m_byServer(p.isSet("server")), m_remote(!p.isSet("file")), m_path(p.isSet("path") ? p.value("path") : "channels.json"),
           m_channel(p.isSet("channel") ? p.value("channel") : "stable"), m_ref(p.isSet("ref") ? p.value("ref") : "main"),
           m_action(p.positional()[0]), m_args(p.positional().begin() + 1, p.positional().end()) {}
 
     int run()
     {
-        if (m_remote && !m_p.isSet("repo")) return usage("give --file FILE (local) or --repo owner/repo");
+        if (int(m_byServer) + int(m_p.isSet("file")) + int(m_p.isSet("repo")) != 1) return usage("give one of --server URL (it signs), --file FILE (local) or --repo owner/repo");
         const auto cur = current();
         if (!cur) return fail(cur.error().message);
         m_there = !cur->empty();
@@ -276,9 +278,9 @@ public:
         if (!editor) return fail(editor.error().message);
         if (m_action == "show") { std::cout << (cur->empty() ? std::string("(no policy yet)\n") : *cur); return kOk; }
         std::string why;
-        if (m_trust = TrustOption::find(m_p, published(), &why); !m_trust) return fail(why);
+        if (!m_byServer && !(m_trust = TrustOption::find(m_p, published(), &why))) return fail(why);   // the server looks for itself
         // What somebody changed without a signature that counts is never signed over; `resign` is for a signer who has gone since.
-        if (!cur->empty() && m_action != "resign")
+        if (!m_byServer && !cur->empty() && m_action != "resign")
             if (const std::string bad = m_trust->vouched(DocumentKind::Policy, Right::kPolicy, *cur, signature(), base::Time::now()); !bad.empty())
                 return fail("the current policy does not verify: " + bad + ". If its signer was revoked or replaced, look through it and sign it once more: updraftctl policy resign");
         warnFromFleet();
@@ -289,7 +291,7 @@ public:
         if (why = handler->second(*this, &changes); why.empty()) why = changes.apply(&*editor, &warnings);
         if (!why.empty()) return fail(why);
         for (const std::string &w : warnings) std::cerr << "warning: " << w << "\n";
-        return save(*editor);
+        return m_byServer ? ask(*cur, changes) : save(*editor);
     }
 
 private:
@@ -298,6 +300,18 @@ private:
 
     base::Result<std::string> current() const
     {
+        if (m_byServer) {
+            std::string server = m_p.value("server");
+            while (server.ends_with('/')) server.pop_back();
+            io::HttpRequest req;
+            req.method = "GET";
+            req.url = server + "/updates/channels.json";
+            req.timeoutMs = 30000;
+            const HttpSync::Reply r = HttpSync::run(std::move(req));
+            if (r.status == 404) return std::string();
+            if (r.status != 200 || !r.error.empty()) return base::Error{base::Error::Kind::Io, "the fleet server hands out no policy" + (r.error.empty() ? std::string() : ": " + r.error)};
+            return r.body;
+        }
         if (m_remote) {
             const auto res = GitHub(m_p).fetch(m_path, m_ref);
             if (!res) return res.error().kind == base::Error::Kind::NotFound ? base::Result<std::string>(std::string()) : base::Result<std::string>(res.error());
@@ -317,7 +331,8 @@ private:
             const std::string path = TrustFile::beside(m_path);
             const auto json = GitHub(m_p).fetch(path, m_ref), sig = json ? GitHub(m_p).fetch(path + ".sig", m_ref) : json;
             if (!sig) { *why = sig.error().message; return std::nullopt; }
-            return TrustOption::Files{json->bytes, sig->bytes};
+            const auto roots = GitHub(m_p).fetch(RootChain::beside(m_path), m_ref);
+            return TrustOption::Files{json->bytes, sig->bytes, roots ? roots->bytes : std::string()};
         };
     }
 
@@ -415,6 +430,18 @@ private:
 
     static std::string until(const publish::PolicyEditor::Signed &s) { return s.expires.empty() ? std::string() : ", valid until " + s.expires; }
 
+    // The server signs what it makes of these changes itself, if whoever is signed in may ask for it.
+    int ask(const std::string &madeFor, const PolicyChanges &changes) const
+    {
+        std::string why;
+        const std::string server = m_p.value("server");
+        const base::Json body = base::Json().set("base", madeFor.empty() ? std::string() : base::Crypto::sha256Hex(madeFor)).set("changes", changes.toJson());
+        const auto r = FleetCommand::call(server, FleetCommand::tokenFor(server, m_p.value("fleet-token")), "POST", "/admin/policy", body.dump(), &why);
+        if (!r) return fail(why);
+        std::cout << "policy serial " << (*r)["serial"].asInt() << " signed and published by " << server << "\n";
+        return kOk;
+    }
+
     int save(publish::PolicyEditor &editor) const
     {
         const auto key = secretKey(m_p);
@@ -438,7 +465,7 @@ private:
     }
 
     const CommandLine &m_p;
-    bool m_remote;
+    bool m_byServer, m_remote;
     std::string m_path, m_channel, m_ref, m_action;
     std::optional<Trust> m_trust;
     bool m_there = false;
@@ -449,6 +476,7 @@ CommandLine policyOptions()
 {
     CommandLine p("updraftctl policy", "Edit, sign and publish channels.json");
     p.add({"file", "file", "Local policy file (default mode; writes FILE and FILE.sig)", ""}).add(kRepo).add(kKey).add(kToken).add(kApi)
+        .add({"server", "url", "The policy this fleet server hands out: it signs and publishes, for an admin signed in with a second factor (--fleet-token, or updraftctl fleet login)", ""})
         .add({"path", "path", "Policy path in the repo", ""})
         .add({"ref", "branch", "Branch", ""})
         .add({"push", "", "Write the signed policy back to --repo (contents API)", ""})
@@ -465,7 +493,7 @@ CommandLine policyOptions()
         .add({"at", "time", "schedule: weekly slot start HH:mm", ""})
         .add({"duration", "min", "schedule: weekly slot length in minutes (default 120)", ""})
         .add({"fleet-server", "url", "promote/rollout: check the fleet server first and warn when the newest version fails too often", ""})
-        .add({"fleet-token", "token", "Admin token for --fleet-server (or UPDRAFT_FLEET_TOKEN, or your sign-in)", ""})
+        .add({"fleet-token", "token", "Token for --server and --fleet-server (or UPDRAFT_FLEET_TOKEN, or your sign-in)", ""})
         .add({"max-failure-rate", "rate", "With --fleet-server: the failure rate that triggers the warning (default 0.05)", ""})
         .positionals(1, 6, "show|promote|rollout|recall|unrecall|pin|unpin|override|clear-override|next|schedule|clear-schedule PRODUCT [VERSION|KEY]... | expire DAYS|never | renew | resign");
     TrustOption::add(&p);
@@ -665,7 +693,7 @@ int PublishCommands::verify(const std::vector<std::string> &args)
     const auto failed = [](const std::string &why) { std::cerr << "FAILED: " << why << "\n"; return kFail; };
     std::string why, said;
     if (base::Json::parse(*doc).value_or(base::Json()).contains("accounts")) {
-        const auto t = TrustOption::find(p, [&](std::string *) { return std::optional(TrustOption::Files{*doc, sig}); }, &why);
+        const auto t = TrustOption::find(p, [&](std::string *) { return std::optional(TrustOption::Files{*doc, sig, base::Fs::readFile(RootChain::beside(path), RootChain::kMaxBytes).value_or(std::string())}); }, &why);
         if (!t) return failed(why);
         if (t->json() != *doc) return failed("a newer trust file is known here: serial " + std::to_string(t->serial()));
         std::cout << "OK: trust file serial " << t->serial() << ", " << t->file()->accounts.size() << " account(s), signed by the root\n";

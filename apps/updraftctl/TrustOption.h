@@ -10,7 +10,7 @@
 // (`updraftctl fleet trust ROOT.pem`) or --root FILE; it never comes from a server. The trust file is found where the machines find theirs.
 class TrustOption {
 public:
-    struct Files { std::string json, signature; };
+    struct Files { std::string json, signature, roots; };   // roots: roots.json, "" when there is none
     using Fetch = std::function<std::optional<Files>(std::string *why)>;   // nullopt: there is none to be had
 
     static void add(updraft::base::CommandLine *p);                        // --root and --trust
