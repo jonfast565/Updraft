@@ -4,6 +4,7 @@
 #include "updraft/db/Database.h"
 #include "updraft/fleet/Command.h"
 #include "updraft/fleet/CommandEnvelope.h"
+#include "updraft/fleet/CommandSigner.h"
 
 #include <cstdint>
 #include <optional>
@@ -12,17 +13,16 @@
 #include <string_view>
 #include <vector>
 
-// The server's side of signed commands. It is a relay: it cannot sign, and it does not (cannot) check signatures,
-// because it holds no publisher key. It only checks that an envelope is well formed, still valid and addressed to
-// someone, so it can route it; agents verify the signature themselves.
+// The server's side of signed commands. It cannot sign them. It checks that an envelope is well formed, still valid and
+// addressed to someone, so it can route it; agents verify the signatures themselves.
 //
 //   POST /admin/commands   a CommandSigner envelope   -> {"ok":true,"id":...}
 //   GET  /admin/commands                              -> {"commands":[{id, serial, action, product, version, expires,
 //                                                         applied, refused, failed, running, open}]}   open: took it, more to come
-//   POST /v1/report  {"reports":[...], "machine":hex, "host_groups":[...], "after":N, "after_cosigned"?:N, "refused"?:[sha256, ...]}
-//                                                     -> {"commands":[envelope, ...]}  (serial > after, not expired, addressed to it)
-//                                                     commands two people signed (PendingCommands.h) count their serials apart and go
-//                                                     only to an agent that sends after_cosigned; refused names envelopes it will not take
+//   POST /v1/report  {"reports":[...], "machine":hex, "host_groups":[...], "after":{account:N}, "after_cosigned":{account:N}, "refused"?:[sha256, ...]}
+//                                                     -> {"commands":[envelope, ...]}  (serial > after of its account, not expired, addressed to it)
+//                                                     commands two people signed (PendingCommands.h) count their serials apart;
+//                                                     refused names envelopes it will not take
 //   GET  /admin/commands/<id>/machines                -> {"machines":[{machine, outcome, code, final, exit_code, checks, started, ...}],
 //                                                         action, subject, version, sent, expires, expired, targets}
 //   GET  /admin/commands/<id>/output?machine=hex&after=N
@@ -44,7 +44,7 @@
 //                                                         what the agents reported for every signed command except check-now/pause/resume
 //   GET  /admin/commands/<id>/script                  -> {"command", "action", "sent", "source":"server", "verified":false,
 //                                                         "script":{interpreter, body, args, timeout_sec, checks[]} | null, "body_sha256"}
-//                                                         the body of the stored envelope; the server holds no key, so it is its copy, not a verified one
+//                                                         the body of the stored envelope: the server's copy, which the reader checks
 //   GET  /admin/commands/<id>/envelope                -> {"command", "envelope": as it was signed}: for signing it again; the reader checks it
 class CommandQueue {
 public:
@@ -59,20 +59,17 @@ public:
     // The steps enqueue and PendingCommands share: room for one more, an id or serial in use, and a complete envelope
     // into the queue (empty on success, otherwise the reason).
     bool acceptsMore() const;
-    bool taken(const std::string &id, std::int64_t serial) const;
+    bool taken(const updraft::fleet::Command &c) const;
     std::string store(const updraft::fleet::CommandEnvelope &envelope, updraft::base::TimePoint now) const;
     // What an agent says it has already taken or refused, from its report.
     struct Seen {
-        std::int64_t after = 0;                      // the highest serial it accepted
-        std::optional<std::int64_t> afterCosigned;   // the same for two signatures; absent = it takes none of those
-        std::set<std::string> refused;               // SHA-256 of envelopes it has refused
+        updraft::fleet::Serials after, afterCosigned;   // the highest serial it accepted of each account; apart for two signatures
+        std::set<std::string> refused;                  // SHA-256 of envelopes it has refused
         static Seen of(const updraft::base::Json &report);
     };
     // A JSON array of the envelopes addressed to this machine.
     updraft::base::Json deliverable(const std::string &machine, const std::vector<std::string> &groups, const Seen &seen,
                                     updraft::base::TimePoint now) const;
-    updraft::base::Json deliverable(const std::string &machine, const std::vector<std::string> &groups, std::int64_t after,
-                                    updraft::base::TimePoint now) const { return deliverable(machine, groups, Seen{after, {}, {}}, now); }
     static constexpr std::size_t kMaxChunk = 20 * 1024;               // a chunk's text (the agent sends at most 16 KiB)
     static constexpr std::int64_t kMaxOutput = 4 * 1024 * 1024;        // per command and machine; later chunks are dropped
     static constexpr int kMaxChunksPerPage = 200;
@@ -92,7 +89,7 @@ public:
     std::optional<updraft::base::Json> envelope(const std::string &id) const;
     std::optional<updraft::base::Json> script(const std::string &id) const;   // nullopt when there is no such command
 
-    // The command in an envelope, its signature not checked (the server holds no key); nullopt and *why when malformed.
+    // The command in an envelope, its signatures not checked; nullopt and *why when malformed.
     static std::optional<updraft::fleet::Command> open(std::string_view envelope, std::string *why);
     std::string commandOf(const updraft::base::Json &result) const;   // its id, or the one with its payload_sha256
     static updraft::db::Value signersOf(const updraft::base::Json &result);

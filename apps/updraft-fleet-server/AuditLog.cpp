@@ -69,42 +69,20 @@ Json AuditLog::shortList(const std::vector<std::string> &names)
     return out;
 }
 
-// The key that made this signature, when the owner told the server its public half; "" when unknown. The signature is
-// checked for this name only: the server passes on commands signed with any key, and agents decide.
-std::string AuditLog::fingerprint(const std::string &payload, const std::string &signatureBase64) const
-{
-    const auto signature = Crypto::fromBase64(signatureBase64, Crypto::kSignatureBytes);
-    if (!signature) return {};
-    for (const std::string &k : m_keys)
-        if (const auto key = Crypto::fromBase64(k, Crypto::kPublicKeyBytes); key && Crypto::verify(payload, *signature, *key)) return Crypto::sha256Hex(*key);
-    return {};
-}
-
-bool AuditLog::validKey(const std::string &base64) { return Crypto::fromBase64(base64, Crypto::kPublicKeyBytes).has_value(); }
-
-// The keys named in a command for two people. PendingCommands checked each signature against the key sent with it.
-static Json signerKeys(const Json &signatures, const std::string &secondKey)
-{
-    Json keys = Json::Array{};
-    for (const Json &one : signatures.array())
-        if (updraft::fleet::KeyFingerprint::valid(one["key"].asString())) keys.push(one["key"].asString());
-    if (updraft::fleet::KeyFingerprint::valid(secondKey)) keys.push(secondKey);
-    return keys;
-}
-
 void AuditLog::command(const std::string &event, std::string_view envelope, const std::string &secondKey, TimePoint now)
 {
-    const Json doc = Json::parse(envelope).value_or(Json());
-    const std::string payload = Crypto::fromBase64Up(doc["payload"].asString(), CommandCodec::kMaxPayloadBytes).value_or(std::string());
-    const auto c = CommandCodec::decode(payload);
+    const auto env = updraft::fleet::CommandEnvelope::parse(envelope);
+    const auto c = env ? CommandCodec::decode(env->payload) : std::nullopt;
     if (!c) return;   // the queue took it, so it decodes
     Json targets, detail;
     targets.set("all", c->allMachines).set("host_groups", shortList(c->hostGroups)).set("machines", shortList(c->machines))
         .set("machine_count", std::int64_t(c->machines.size())).set("group_count", std::int64_t(c->hostGroups.size()));
     detail.set("action", CommandCodec::actionName(c->action)).set("serial", c->serial).set("expires", Time::toIso(c->expires))
         .set("targets", std::move(targets));
-    if (!doc.contains("signatures")) detail.set("key", fingerprint(payload, doc["signature"].asString()));
-    else detail.set("keys", signerKeys(doc["signatures"], secondKey));
+    Json keys = Json::Array{};
+    for (const updraft::Signature &one : env->signatures) keys.push(one.key);
+    if (updraft::KeyFingerprint::valid(secondKey)) keys.push(secondKey);   // PendingCommands checked it
+    detail.set("account", c->account).set("keys", std::move(keys)).set("verified", m_trust.signersOf(*env, now).ok());
     if (!c->product.empty()) detail.set("product", AuditEntry::clean(c->product, 100));
     if (!c->version.empty()) detail.set("version", AuditEntry::clean(c->version, 64));
     add(event, "ok", c->id, byWhom(std::move(detail)), now);

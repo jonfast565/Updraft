@@ -6,7 +6,6 @@
 #include "updraft/fleet/CommandBuilder.h"
 #include "updraft/fleet/CommandSigner.h"
 #include "updraft/model/Policy.h"
-#include "updraft/model/SignedDocument.h"
 #include "updraft/publish/PolicyEditor.h"
 
 #include <algorithm>
@@ -159,20 +158,23 @@ RingProposal RingSigner::propose(const Plan &p, const Observation &o, const Inve
     return out;
 }
 
-// The document must already carry this key's signature: a file somebody else changed is never signed over.
-std::string RingSigner::signedByKey(const PolicyFile &f, std::string_view secretKey)
+// The document must already carry a good signature, and the next one has to be: a file that somebody else changed is never signed over.
+std::string RingSigner::mayEdit(const PolicyFile &f, std::string_view secretKey, const Trust &trust)
 {
-    if (secretKey.size() != base::Crypto::kSecretKeyBytes) return "That isn't a signing key.";
-    const std::string publicKey = base::Crypto::toBase64(secretKey.substr(base::Crypto::kSecretKeyBytes - base::Crypto::kPublicKeyBytes));
-    const std::string bad = SignedDocument::verify(f.json, f.signature, publicKey);
-    return bad.empty() ? bad : "The policy file isn't signed with this key (" + bad + "), so it was left alone.";
+    const std::string mine = fleet::CommandSigner::publicKeyOf(secretKey);
+    if (mine.empty()) return "That isn't a signing key.";
+    const base::TimePoint now = base::Time::now();
+    if (const std::string bad = trust.signingProblem(Right::kPolicy, mine, now); !bad.empty()) return "Machines would refuse a policy signed with this key: " + bad + ".";
+    // Whoever signed it last may have gone since; then the publisher signs it once again on purpose (updraftctl policy resign).
+    const std::string bad = trust.vouched(DocumentKind::Policy, Right::kPolicy, f.json, f.signature, now);
+    return bad.empty() ? bad : "The policy file isn't signed by anybody who may (" + bad + "), so it was left alone.";
 }
 
 bool RingSigner::signPolicy(int ring, const PolicyFile &policy, const Inventory &inv, const Request &r, RingResult *out)
 {
     const Plan &p = out->plan;
     const rollout::VersionChange &v = *p.version;
-    if (out->error = signedByKey(policy, r.secretKey); !out->error.empty()) return false;
+    if (out->error = mayEdit(policy, r.secretKey, r.trust); !out->error.empty()) return false;
     if (out->error = policyProblem(p, ring, policy.json, inv); !out->error.empty()) return false;
     const auto before = Policy::fromJson(policy.json);
     const PolicyView now(*before, v);
@@ -197,20 +199,20 @@ bool RingSigner::signCommands(const std::vector<std::string> &machines, const Re
 {
     using fleet::CommandBuilder;
     const rollout::CommandChange &c = *out->plan.command;
-    if (!r.operators.empty() && r.operators.needsCosign(c.command.action)) {
+    if (fleet::Rights::needsTwo(r.trust, c.command.action)) {
         out->error = "This needs two signatures, and a staged rollout can't wait for a second one yet. Push it to each group with a second signature instead.";
         return false;
     }
-    if (!r.operators.empty())
-        out->error = r.operators.signingProblem(c.command.action, fleet::KeyFingerprint::of(fleet::CommandSigner::publicKeyOf(r.secretKey)), false);
-    if (!out->error.empty()) return false;
+    const std::string key = fleet::KeyFingerprint::of(fleet::CommandSigner::publicKeyOf(r.secretKey)), account = fleet::Signer::of(r.trust, key).account;
+    if (out->error = fleet::Rights::signingProblem(r.trust, c.command.action, key, false); !out->error.empty()) return false;
     std::int64_t serial = r.lastSerial;
     for (std::size_t from = 0; from < machines.size(); from += kMachinesPerCommand) {
         fleet::CommandTarget target;
         target.machines.assign(machines.begin() + std::ptrdiff_t(from), machines.begin() + std::ptrdiff_t(std::min(machines.size(), from + kMachinesPerCommand)));
-        const auto built = c.command.action == fleet::CommandAction::RunScript
+        auto built = c.command.action == fleet::CommandAction::RunScript
                                ? CommandBuilder::buildScript(c.command.script, target, r.localNow, serial, c.validForMinutes)
                                : CommandBuilder::buildPackages(c.command.packages, target, r.localNow, serial, c.validForMinutes);
+        if (built.command) built.command->account = account;
         const std::string envelope = built.command ? fleet::CommandSigner::sign(*built.command, r.secretKey) : std::string();
         if (envelope.empty()) { out->error = built.command ? "Couldn't sign the command with that key." : built.error; return false; }
         serial = built.command->serial;
@@ -260,11 +262,11 @@ bool RingSigner::carries(const PolicyFile &policy, const Plan &p)
     return percent == 100 || std::all_of(groups.begin(), groups.end(), [&](const std::string &g) { return view.pin(g) && !view.pinnedElsewhere(g); });
 }
 
-std::optional<PolicyFile> RingSigner::recall(const PolicyFile &current, const Plan &p, std::string_view secretKey, std::string *why,
+std::optional<PolicyFile> RingSigner::recall(const PolicyFile &current, const Plan &p, std::string_view secretKey, const Trust &trust, std::string *why,
                                              std::vector<std::string> *warnings)
 {
     if (!p.version) { *why = "a command can't be recalled"; return std::nullopt; }
-    if (*why = signedByKey(current, secretKey); !why->empty()) return std::nullopt;
+    if (*why = mayEdit(current, secretKey, trust); !why->empty()) return std::nullopt;
     auto editor = PolicyEditor::parse(current.json);
     const auto policy = Policy::fromJson(current.json, why);
     if (!editor || !policy) return std::nullopt;

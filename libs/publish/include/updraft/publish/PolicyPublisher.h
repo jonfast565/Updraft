@@ -1,6 +1,7 @@
 #pragma once
 #include "updraft/base/Json.h"
 #include "updraft/base/Result.h"
+#include "updraft/model/Trust.h"
 #include "updraft/publish/Export.h"
 #include "updraft/publish/RingSigner.h"
 
@@ -39,21 +40,22 @@ public:
         bool taken = false;    // somebody else's newer or rival policy is there, and stays: this one can never be published
         PolicyFile there;      // taken: theirs
     };
-    Outcome publish(const PolicyFile &policy, const std::string &publicKey, const std::string &message = {}) const;   // message: of the commit
+    Outcome publish(const PolicyFile &policy, const Trust &trust, const std::string &message = {}) const;   // message: of the commit
     // Makes `file`, a copy that only follows what is published, say what is published. An older or missing one is replaced.
     std::string bringUpToDate(const std::string &file, bool *changed) const;
 
-    // The file that says which signing key follows which (model/KeyChain.h), beside the policy; "" when there is none.
-    base::Result<std::string> keyFile() const;
-    // Replaces it, if it still is `before`. "" once it is there, read back.
-    std::string publishKeyFile(const std::string &before, const std::string &after, const std::string &message) const;
+    // The trust file beside the policy and its signature; empty strings when there is none. Nothing of it is checked here.
+    base::Result<PolicyFile> trustFile() const;
+    // Replaces it, if the one there is older. `trust` has taken it, so it is signed by the root. "" once it is there, read back.
+    std::string publishTrust(const Trust &trust, const std::string &message) const;
 
     static std::int64_t serial(const PolicyFile &p);    // 0 when there is none
 
 private:
     static std::string compare(const PolicyFile &there, const PolicyFile &ours);
-    std::string file() const { return m_to.folder + "/" + m_to.path; }
-    std::string write(const PolicyFile &p, const std::string &message) const;
+    base::Result<PolicyFile> read(const std::string &path) const;
+    std::string write(const std::string &path, const PolicyFile &p, const std::string &message) const;
+    std::string readBack(const std::string &path, const PolicyFile &p) const;
 
     Destination m_to;
     std::string m_token;

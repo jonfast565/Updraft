@@ -10,21 +10,27 @@ using updraft::base::Time;
 using updraft::base::TimePoint;
 using updraft::fleet::CommandCodec;
 using updraft::fleet::CommandEnvelope;
-using updraft::fleet::CommandSignature;
 using updraft::fleet::KeyFingerprint;
 
 bool PendingCommands::createTables(std::string *err) const
 {
-    const bool ok = m_db.execute("CREATE TABLE IF NOT EXISTS pending_commands (id TEXT PRIMARY KEY, serial INTEGER NOT NULL UNIQUE, "
-                                 "received TEXT NOT NULL, expires TEXT NOT NULL, envelope TEXT NOT NULL)");
+    const bool ok = m_db.execute("CREATE TABLE IF NOT EXISTS pending_commands (id TEXT PRIMARY KEY, serial INTEGER NOT NULL, account TEXT NOT NULL, "
+                                 "received TEXT NOT NULL, expires TEXT NOT NULL, envelope TEXT NOT NULL, UNIQUE(account, serial))");
     if (!ok && err) *err = m_db.lastError();
     return ok;
 }
 
-bool PendingCommands::genuine(const std::string &payload, const CommandSignature &s, const std::string &publicKeyBase64)
+// Why no machine would count these signatures, "" when they are good. Everyone who signed has to be known here.
+std::string PendingCommands::refusal(const CommandEnvelope &e, const updraft::fleet::Command &c, TimePoint now) const
 {
-    const auto key = Crypto::fromBase64(publicKeyBase64, Crypto::kPublicKeyBytes);
-    return key && KeyFingerprint::of(*key) == s.key && Crypto::verify(payload, s.signature, *key);
+    if (!m_trust.hasRoot()) return "this server can't check signatures: start it with --root and the fleet's root certificate";
+    const auto v = m_trust.signersOf(e, now);
+    if (!v.ok()) return v.error;
+    const bool own = std::any_of(v.signers.begin(), v.signers.end(), [&](const updraft::Account *a) { return a->id == c.account; });
+    if (!own) return "the command names another account than the one that signed it";
+    for (const updraft::Account *a : v.signers)
+        if (!updraft::fleet::Rights::may(*a, c.action)) return a->name() + " may not sign this";
+    return {};
 }
 
 void PendingCommands::dropExpired(TimePoint now) const { m_db.execute("DELETE FROM pending_commands WHERE expires <= ?", {Time::toIso(now)}); }
@@ -33,8 +39,7 @@ std::string PendingCommands::add(const Json &body, TimePoint now, std::string *i
 {
     const std::string text = body["envelope"].dump();
     const auto env = CommandEnvelope::parse(text);
-    if (!env || !env->cosigned || env->signatures.size() != 1) return "expected a command envelope with its first signature";
-    if (!genuine(env->payload, env->signatures.front(), body["public_key"].asString())) return "the signature is not that public key's";
+    if (!env || env->signatures.size() != 1) return "expected a command envelope with its first signature";
     std::string why;
     const auto c = CommandCodec::decode(env->payload, &why);
     if (!c) return why;
@@ -42,14 +47,15 @@ std::string PendingCommands::add(const Json &body, TimePoint now, std::string *i
     if (c->sessionGrant()) return "a " + updraft::fleet::CommandCodec::actionName(c->action) + " session can't wait for a second signature";   // nor would it get a place at the relay
     if (c->expires <= now) return "command already expired";
     if (c->serial > updraft::fleet::CommandVerifier::highestAllowedSerial(now)) return "the command's serial is too far ahead of the clock: every machine would refuse it";
+    if (why = refusal(*env, *c, now); !why.empty()) return why;
     dropExpired(now);
     const auto count = m_db.queryRow("SELECT COUNT(*) FROM pending_commands");
     if (count && count->integer(0) >= kMaxWaiting) return "too many commands are waiting; approve or decline some";
     if (!m_queue.acceptsMore()) return "too many stored commands; wait for some to expire";
     // Its serial and id are taken in the queue too, so nothing can be in the way when the second signature comes.
-    if (m_queue.taken(c->id, c->serial)) return "a command with this id or serial already exists";
-    if (!m_db.execute("INSERT INTO pending_commands(id, serial, received, expires, envelope) VALUES (?,?,?,?,?)",
-                      {c->id, std::int64_t(c->serial), Time::toIso(now), Time::toIso(c->expires), env->dump()}))
+    if (m_queue.taken(*c)) return "a command with this id or serial already exists";
+    if (!m_db.execute("INSERT INTO pending_commands(id, serial, received, expires, envelope, account) VALUES (?,?,?,?,?,?)",
+                      {c->id, std::int64_t(c->serial), Time::toIso(now), Time::toIso(c->expires), env->dump(), c->account}))
         return "a command with this id or serial already exists";
     *id = c->id;
     return {};
@@ -69,11 +75,14 @@ std::string PendingCommands::cosign(const std::string &id, const Json &body, Tim
     auto env = row ? CommandEnvelope::parse(row->text(0)) : std::nullopt;
     if (!env) return "no such command is waiting (it may have expired, or been approved or declined)";
     const auto raw = Crypto::fromBase64(body["signature"].asString(), Crypto::kSignatureBytes);
-    const CommandSignature second{body["key"].asString(), raw.value_or(std::string())};
+    const updraft::Signature second{body["key"].asString(), raw.value_or(std::string())};
     if (second.key == env->signatures.front().key) return "that key signed it first; a different one must sign it second";
-    if (!genuine(env->payload, second, body["public_key"].asString())) return "the signature is not that public key's, or not for this command";
     env->signatures.push_back(second);
-    if (std::string why = m_queue.store(*env, now); !why.empty()) return why;
+    std::string why;
+    const auto c = CommandCodec::decode(env->payload, &why);
+    if (!c) return why;
+    if (why = refusal(*env, *c, now); !why.empty()) return why;
+    if (why = m_queue.store(*env, now); !why.empty()) return why;
     if (!m_db.execute("DELETE FROM pending_commands WHERE id = ?", {id}) || !tx.commit()) return "the server could not store it";
     return {};
 }

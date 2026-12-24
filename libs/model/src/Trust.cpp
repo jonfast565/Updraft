@@ -125,4 +125,26 @@ std::string Trust::verify(DocumentKind kind, std::string_view right, std::string
     return a.name() + (a.allows(right) ? " may not sign for this machine" : " may not sign this: it needs the right '" + std::string(right) + "'");
 }
 
+std::string Trust::vouched(DocumentKind kind, std::string_view right, std::string_view document, std::string_view sigFile, base::TimePoint now) const
+{
+    std::string why;
+    const auto signatures = Signatures::parse(sigFile, &why);
+    if (!signatures) return why;
+    const Verdict v = signersOf(kind, document, signatures->list, now);
+    if (!v.ok()) return v.error;
+    const bool able = std::any_of(v.signers.begin(), v.signers.end(), [&](const Account *a) { return a->allows(right); });
+    return able ? std::string() : v.signers.front()->name() + " may not sign this: it needs the right '" + std::string(right) + "'";
+}
+
+std::string Trust::signingProblem(std::string_view right, std::string_view publicKey, base::TimePoint now) const
+{
+    if (!m_file) return "there is no trust file yet";
+    const std::string key = KeyFingerprint::of(publicKey);
+    const Account *a = m_file->holder(key);
+    if (!a) return "this key belongs to no account in the trust file";
+    if (!a->allows(right)) return a->name() + " may not sign this: it needs the right '" + std::string(right) + "'";
+    const bool valid = std::any_of(a->certificates.begin(), a->certificates.end(), [&](const AccountCertificate &c) { return c.fingerprint() == key && c.valid(now); });
+    return valid ? std::string() : a->name() + "'s certificate has ended or is not valid yet";
+}
+
 } // namespace updraft

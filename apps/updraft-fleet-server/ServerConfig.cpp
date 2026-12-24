@@ -43,17 +43,12 @@ bool port(const Json &v, int *out)
 }
 
 // Ageing out and the server's record: the command line's names with _ for -, their limits included. A number may be written
-// as one, publisher_key may be a list, and the secret's file is beside the config.
+// as one, and the secret's file is beside the config.
 bool housekeeping(const std::string &key, const Json &v, const std::string &dir, FleetServer::Options *o, std::string *why)
 {
     if (key == "syslog") {
         if (!v.isBool()) { *why = "must be true or false"; return false; }
         o->auditExport.syslog = v.asBool();
-        return true;
-    }
-    if (key == "publisher_key" && v.isArray()) {
-        for (const Json &one : v.array())
-            if (one.isArray() || !housekeeping(key, one, dir, o, why)) { if (why->empty()) *why = "must be a list of keys"; return false; }
         return true;
     }
     std::string value;
@@ -99,6 +94,7 @@ const std::map<std::string, Setter> &setters()
          }},
         {"desk_url", [](const Json &v, const std::string &, FleetServer::Options *o) { return text(v, &o->desk.url); }},
         {"updates", [](const Json &v, const std::string &d, FleetServer::Options *o) { return path(v, d, &o->updates.folder); }},
+        {"root", [](const Json &v, const std::string &d, FleetServer::Options *o) { return path(v, d, &o->rootFile); }},
         {"updates_port", [](const Json &v, const std::string &, FleetServer::Options *o) { return port(v, &o->updates.httpPort); }},
         {"gopher_port", [](const Json &v, const std::string &, FleetServer::Options *o) { return port(v, &o->updates.gopherPort); }},
         {"updates_bind", [](const Json &v, const std::string &, FleetServer::Options *o) { return text(v, &o->updates.bind); }},

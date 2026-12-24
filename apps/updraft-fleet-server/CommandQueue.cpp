@@ -18,7 +18,7 @@ using updraft::fleet::KeyFingerprint;
 using updraft::fleet::Packages;
 using updraft::fleet::Vms;
 
-// The server cannot verify signatures (it holds no publisher key): it only checks the shape, so it can index and route.
+// Only the shape, so it can be indexed and routed.
 std::optional<Command> CommandQueue::open(std::string_view envelope, std::string *why)
 {
     const auto env = CommandEnvelope::parse(envelope);
@@ -60,8 +60,9 @@ bool CommandQueue::createTables(std::string *err) const
     const bool ok =
         m_db.execute(R"(CREATE TABLE IF NOT EXISTS commands (
             id TEXT PRIMARY KEY, serial INTEGER NOT NULL, received TEXT NOT NULL, expires TEXT NOT NULL, action TEXT NOT NULL,
-            product TEXT, version TEXT, envelope TEXT NOT NULL, targets TEXT NOT NULL))") &&
-        m_db.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_commands_serial ON commands(serial)") &&
+            product TEXT, version TEXT, envelope TEXT NOT NULL, targets TEXT NOT NULL, account TEXT NOT NULL, cosigned INTEGER NOT NULL,
+            payload_sha256 TEXT NOT NULL))") &&
+        m_db.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_commands_account_serial ON commands(account, cosigned, serial)") &&
         m_db.execute(R"(CREATE TABLE IF NOT EXISTS command_results (
             command TEXT NOT NULL, machine TEXT NOT NULL, received TEXT NOT NULL, outcome TEXT NOT NULL, code TEXT,
             PRIMARY KEY (command, machine)))") &&
@@ -74,7 +75,6 @@ bool CommandQueue::createTables(std::string *err) const
     // run-script results, on databases from before them; each fails harmlessly when the column exists
     for (const char *col : {"final INTEGER", "exit_code INTEGER", "timed_out INTEGER", "bytes INTEGER", "truncated INTEGER", "checks TEXT", "signers TEXT", "started TEXT"})
         m_db.execute(std::string("ALTER TABLE command_results ADD COLUMN ") + col);
-    for (const char *col : {"cosigned INTEGER", "payload_sha256 TEXT"}) m_db.execute(std::string("ALTER TABLE commands ADD COLUMN ") + col);
     if (!ok && err) *err = m_db.lastError();
     return ok;
 }
@@ -85,9 +85,9 @@ bool CommandQueue::acceptsMore() const
     return !count || count->integer(0) < kMaxStored;
 }
 
-bool CommandQueue::taken(const std::string &id, std::int64_t serial) const
+bool CommandQueue::taken(const Command &c) const
 {
-    return m_db.queryRow("SELECT id FROM commands WHERE id = ? OR serial = ?", {id, serial}).has_value();
+    return m_db.queryRow("SELECT id FROM commands WHERE id = ? OR (account = ? AND cosigned = ? AND serial = ?)", {c.id, c.account, std::int64_t(c.cosign), c.serial}).has_value();
 }
 
 std::string CommandQueue::enqueue(std::string_view envelope, TimePoint now, std::string *id) const
@@ -98,8 +98,7 @@ std::string CommandQueue::enqueue(std::string_view envelope, TimePoint now, std:
     if (c->cosign) return "this command needs two signatures: send it to /admin/pending";
     if (c->expires <= now) return "command already expired";
     if (!acceptsMore()) return "too many stored commands; wait for some to expire";
-    // a command waiting for its second signature keeps its serial
-    if (m_db.queryRow("SELECT id FROM pending_commands WHERE id = ? OR serial = ?", {c->id, std::int64_t(c->serial)})) return "a command with this id or serial already exists";
+    if (m_db.queryRow("SELECT id FROM pending_commands WHERE id = ?", {c->id})) return "a command with this id already exists";
     why = store(*CommandEnvelope::parse(envelope), now);
     if (why.empty()) *id = c->id;
     return why;
@@ -110,22 +109,23 @@ std::string CommandQueue::store(const CommandEnvelope &env, TimePoint now) const
     std::string why;
     const auto c = CommandCodec::decode(env.payload, &why);
     if (!c) return why;
-    if (c->cosign != env.cosigned || env.distinctKeys() < (c->cosign ? 2 : 1)) return "the command does not carry the signatures it needs";
+    if (c->cosign ? env.signatures.size() < 2 : env.signatures.size() != 1) return "the command does not carry the signatures it needs";
     Json::Array machines(c->machines.begin(), c->machines.end()), groups(c->hostGroups.begin(), c->hostGroups.end());
     Json targets;   // keys in the order the Qt server wrote them (sorted), so stored rows stay byte-identical
     targets.set("all", c->allMachines).set("host_groups", std::move(groups)).set("machines", std::move(machines));
-    const bool stored = m_db.execute("INSERT INTO commands(id, serial, received, expires, action, product, version, envelope, targets, cosigned, payload_sha256) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+    const bool stored = m_db.execute("INSERT INTO commands(id, serial, received, expires, action, product, version, envelope, targets, cosigned, payload_sha256, account) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
                                      {c->id, std::int64_t(c->serial), Time::toIso(now), Time::toIso(c->expires),
                                       CommandCodec::actionName(c->action), subject(*c), c->version,
-                                      env.dump(), targets.dump(), std::int64_t(c->cosign), updraft::base::Crypto::sha256Hex(env.payload)});
+                                      env.dump(), targets.dump(), std::int64_t(c->cosign), updraft::base::Crypto::sha256Hex(env.payload), c->account});
     return stored ? std::string() : "a command with this id or serial already exists";
 }
 
 CommandQueue::Seen CommandQueue::Seen::of(const Json &report)
 {
     Seen s;
-    s.after = std::int64_t(report["after"].asNumber(0));
-    if (const auto n = report["after_cosigned"].integer()) s.afterCosigned = *n;
+    for (const auto &[name, into] : {std::pair{"after", &s.after}, std::pair{"after_cosigned", &s.afterCosigned}})
+        for (const auto &[account, serial] : report[name].object())
+            if (into->size() < updraft::TrustFile::kMaxAccounts) (*into)[account] = serial.asInt();
     for (const Json &h : report["refused"].array()) if (s.refused.size() < 100) s.refused.insert(h.asString());
     return s;
 }
@@ -133,11 +133,13 @@ CommandQueue::Seen CommandQueue::Seen::of(const Json &report)
 Json CommandQueue::deliverable(const std::string &machine, const std::vector<std::string> &groups, const Seen &seen, TimePoint now) const
 {
     Json out{Json::Array{}};
-    const auto rows = m_db.query("SELECT envelope FROM commands WHERE expires > ? AND ((COALESCE(cosigned, 0) = 0 AND serial > ?) OR (cosigned = 1 AND ? = 1 AND serial > ?)) ORDER BY serial",
-                                 {Time::toIso(now), seen.after, std::int64_t(seen.afterCosigned.has_value()), seen.afterCosigned.value_or(0)});
+    const auto rows = m_db.query("SELECT envelope, account, cosigned, serial FROM commands WHERE expires > ? ORDER BY serial", {Time::toIso(now)});
     if (!rows) return out;
     for (const updraft::db::Row &row : *rows) {
         if (out.size() >= std::size_t(kMaxPerDelivery)) break;
+        const updraft::fleet::Serials &used = row.integer(2) ? seen.afterCosigned : seen.after;
+        const auto last = used.find(row.text(1));
+        if (last != used.end() && row.integer(3) <= last->second) continue;
         std::string why;
         const auto c = open(row.text(0), &why);
         if (!c || !c->targets(machine, groups)) continue;
@@ -214,7 +216,7 @@ updraft::db::Value CommandQueue::signersOf(const Json &o)
 {
     std::vector<std::string> keys;
     for (const Json &k : o["signers"].array())
-        if (KeyFingerprint::valid(k.asString()) && keys.size() < CommandEnvelope::kMaxSignatures) keys.push_back(k.asString());
+        if (KeyFingerprint::valid(k.asString()) && keys.size() < updraft::Signatures::kMax) keys.push_back(k.asString());
     return keys.empty() ? updraft::db::Value() : updraft::db::Value(updraft::base::Text::join(keys, ","));
 }
 

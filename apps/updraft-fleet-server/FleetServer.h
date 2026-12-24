@@ -63,7 +63,7 @@ public:
         std::string adminToken;    // "" = no admin API
         std::string metricsToken;  // opens /metrics and nothing else; "" = no /metrics
         RetentionPolicy retention;                // nothing set = everything is kept
-        std::vector<std::string> publisherKeys;   // public keys, to name the signing key in the record
+        std::string rootFile;                     // the fleet's root certificate (PEM), to check signatures here too; "" = only pass on
         AuditExport::Options auditExport;
         updraft::live::Hub::Options live;   // the live channel of agents and consoles
         DeskRelay::Options desk;   // the relay for screen sharing; off by default
@@ -136,6 +136,7 @@ private:
     std::unique_ptr<AuditExport> m_export;        // null = the record is not exported
     std::unique_ptr<Housekeeper> m_housekeeper;
     UpdateFolder m_updates;
+    FleetTrust m_trust;
     DeskRelay m_desk;
     std::unique_ptr<AccountsApi> m_accounts;
     std::unique_ptr<LiveChannel> m_live;

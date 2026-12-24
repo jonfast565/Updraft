@@ -3,8 +3,8 @@
 #include "updraft/base/Fs.h"
 #include "updraft/base/Text.h"
 #include "updraft/base/Url.h"
-#include "updraft/model/KeyChain.h"
-#include "updraft/model/SignedDocument.h"
+#include "updraft/base/Time.h"
+#include "updraft/model/TrustFile.h"
 #include "updraft/publish/GitHubPublisher.h"
 
 #include <chrono>
@@ -92,22 +92,25 @@ std::int64_t PolicyPublisher::serial(const PolicyFile &p)
     return o ? (*o)["serial"].asInt() : 0;
 }
 
-base::Result<PolicyFile> PolicyPublisher::current() const
+base::Result<PolicyFile> PolicyPublisher::current() const { return read(m_to.path); }
+
+base::Result<PolicyFile> PolicyPublisher::read(const std::string &path) const
 {
     if (const std::string bad = m_to.problem(); !bad.empty()) return base::Error{base::Error::Kind::Io, bad};
     if (m_to.kind == Kind::Folder) {
         std::error_code ec;
         if (!std::filesystem::is_directory(Fs::path(m_to.folder), ec)) return base::Error{base::Error::Kind::Io, "The folder is not there: " + m_to.folder};
-        if (!Fs::existsAny(file())) return PolicyFile{};
+        const std::string file = m_to.folder + "/" + path;
+        if (!Fs::existsAny(file)) return PolicyFile{};
         std::string why;
-        const auto p = PolicyFile::read(file(), &why);
+        const auto p = PolicyFile::read(file, &why);
         return p ? base::Result<PolicyFile>(*p) : base::Result<PolicyFile>(base::Error{base::Error::Kind::Io, why});
     }
     const GitHubPublisher gh = github(m_to, m_token);
-    const auto json = gh.readFile(repoOf(m_to), m_to.path, m_to.branch);
+    const auto json = gh.readFile(repoOf(m_to), path, m_to.branch);
     if (!json) return json.error();
     if (!*json) return PolicyFile{};
-    const auto signature = gh.readFile(repoOf(m_to), m_to.path + ".sig", m_to.branch);
+    const auto signature = gh.readFile(repoOf(m_to), path + ".sig", m_to.branch);
     if (!signature) return signature.error();
     return PolicyFile{**json, signature->value_or(std::string())};
 }
@@ -134,70 +137,54 @@ std::string PolicyPublisher::check(const PolicyFile &local) const
 
 // The document first, its signature second. In between machines see a pair that does not match, refuse it and keep the policy
 // they have.
-std::string PolicyPublisher::write(const PolicyFile &p, const std::string &message) const
+std::string PolicyPublisher::write(const std::string &path, const PolicyFile &p, const std::string &message) const
 {
     if (m_to.kind == Kind::Folder) {
         std::string why;
-        return p.write(file(), &why) ? std::string() : why;
+        return p.write(m_to.folder + "/" + path, &why) ? std::string() : why;
     }
     GitHubPublisher gh = github(m_to, m_token);
-    const std::string commit = message.empty() ? "policy: serial " + std::to_string(serial(p)) : message;
-    for (const auto &[path, bytes] : {std::pair{m_to.path, &p.json}, std::pair{m_to.path + ".sig", &p.signature}})
-        if (const auto r = gh.putFile(repoOf(m_to), path, m_to.branch, *bytes, commit); !r) return r.error().message;
+    for (const auto &[name, bytes] : {std::pair{path, &p.json}, std::pair{path + ".sig", &p.signature}})
+        if (const auto r = gh.putFile(repoOf(m_to), name, m_to.branch, *bytes, message); !r) return r.error().message;
     return {};
 }
 
-PolicyPublisher::Outcome PolicyPublisher::publish(const PolicyFile &policy, const std::string &publicKey, const std::string &message) const
+std::string PolicyPublisher::readBack(const std::string &path, const PolicyFile &p) const
 {
-    if (const std::string bad = SignedDocument::verify(policy.json, policy.signature, publicKey); !bad.empty()) return {"The policy is not signed with your key: " + bad};
+    for (int again = 0;; ++again) {
+        const auto now = read(path);
+        if (now && now->json == p.json && now->signature == p.signature) return {};
+        // GitHub may hand out the old bytes for a moment after a write.
+        if (again >= kReadAgain || m_to.kind != Kind::GitHub) return now ? "What is there now is not what was written." : "It was written, but could not be read back: " + now.error().message;
+        std::this_thread::sleep_for(std::chrono::seconds(1));
+    }
+}
+
+PolicyPublisher::Outcome PolicyPublisher::publish(const PolicyFile &policy, const Trust &trust, const std::string &message) const
+{
+    if (const std::string bad = trust.vouched(DocumentKind::Policy, Right::kPolicy, policy.json, policy.signature, base::Time::now()); !bad.empty()) return {"Machines would refuse this policy: " + bad};
     const auto there = current();
     if (!there) return {there.error().message};
     if (const std::string why = compare(*there, policy); !why.empty()) return {why, true, *there};
     if (there->json != policy.json || there->signature != policy.signature)
-        if (const std::string why = write(policy, message); !why.empty()) return {why};
-    auto after = current();
-    // GitHub may hand out the old bytes for a moment after a write.
-    for (int again = 0; again < kReadAgain && m_to.kind == Kind::GitHub && after && after->json + after->signature != policy.json + policy.signature; ++again) {
-        std::this_thread::sleep_for(std::chrono::seconds(1));
-        after = current();
-    }
-    if (!after) return {"It was written, but could not be read back: " + after.error().message};
-    return after->json == policy.json && after->signature == policy.signature ? Outcome{} : Outcome{"What is there now is not what was written."};
+        if (const std::string why = write(m_to.path, policy, message.empty() ? "policy: serial " + std::to_string(serial(policy)) : message); !why.empty()) return {why};
+    return {readBack(m_to.path, policy)};
 }
 
-base::Result<std::string> PolicyPublisher::keyFile() const
-{
-    if (const std::string bad = m_to.problem(); !bad.empty()) return base::Error{base::Error::Kind::Io, bad};
-    const std::string path = KeyFile::beside(m_to.path);
-    if (m_to.kind == Kind::GitHub) {
-        const auto f = github(m_to, m_token).readFile(repoOf(m_to), path, m_to.branch);
-        return f ? base::Result<std::string>(f->value_or(std::string())) : base::Result<std::string>(f.error());
-    }
-    const std::string at = m_to.folder + "/" + path;
-    if (!Fs::existsAny(at)) return std::string();
-    std::string why;
-    auto bytes = Fs::readFile(at, KeyFile::kMaxBytes, &why);
-    return bytes ? base::Result<std::string>(std::move(*bytes)) : base::Result<std::string>(base::Error{base::Error::Kind::Io, why});
-}
+base::Result<PolicyFile> PolicyPublisher::trustFile() const { return read(TrustFile::beside(m_to.path)); }
 
-std::string PolicyPublisher::publishKeyFile(const std::string &before, const std::string &after, const std::string &message) const
+std::string PolicyPublisher::publishTrust(const Trust &trust, const std::string &message) const
 {
-    if (after.size() > KeyFile::kMaxBytes) return "The record of keys has become too large for machines to read.";
-    const auto there = keyFile();
+    if (!trust.file()) return "There is no trust file yet.";
+    const auto there = trustFile();
     if (!there) return there.error().message;
-    if (*there == after) return {};
-    if (*there != before) return "Somebody else changed the published keys just now.";
-    const std::string path = KeyFile::beside(m_to.path);
-    std::string why;
-    if (m_to.kind == Kind::Folder && !Fs::writeFileAtomic(m_to.folder + "/" + path, after, Fs::Access::KeepOrShared, &why)) return why;
-    if (m_to.kind == Kind::GitHub)
-        if (const auto r = github(m_to, m_token).putFile(repoOf(m_to), path, m_to.branch, after, message); !r) return r.error().message;
-    for (int again = 0;; ++again) {   // GitHub may hand out the old bytes for a moment
-        const auto now = keyFile();
-        if (now && *now == after) return {};
-        if (again >= kReadAgain || m_to.kind != Kind::GitHub) return now ? "The published keys are not what was written." : now.error().message;
-        std::this_thread::sleep_for(std::chrono::seconds(1));
-    }
+    const PolicyFile ours{trust.json(), trust.signature()};
+    if (there->json == ours.json && there->signature == ours.signature) return {};
+    if (const std::int64_t theirs = serial(*there); !there->json.empty() && theirs >= trust.serial())
+        return "Somebody else published trust file " + std::to_string(theirs) + (theirs == trust.serial() ? ", another one than yours" : ", newer than yours (" + std::to_string(trust.serial()) + ")") + ". Get that one first.";
+    const std::string path = TrustFile::beside(m_to.path);
+    if (const std::string why = write(path, ours, message.empty() ? "trust: serial " + std::to_string(trust.serial()) : message); !why.empty()) return why;
+    return readBack(path, ours);
 }
 
 std::string PolicyPublisher::bringUpToDate(const std::string &file, bool *changed) const

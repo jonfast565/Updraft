@@ -3,7 +3,8 @@
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Text.h"
-#include "updraft/model/KeyChain.h"
+#include "updraft/model/Signatures.h"
+#include "updraft/model/TrustFile.h"
 
 #include <algorithm>
 #include <filesystem>
@@ -80,10 +81,13 @@ std::optional<std::string> UpdateFolder::find(std::string_view place) const
     return Fs::utf8(file);
 }
 
-std::optional<std::string> UpdateFolder::keysAfter(std::string_view seen) const
+updraft::base::Json UpdateFolder::trustAfter(std::string_view seen) const
 {
-    const auto file = find(std::string(kPlace) + updraft::KeyFile::kName);
-    auto bytes = file ? Fs::readFile(*file, updraft::KeyFile::kMaxBytes) : std::nullopt;
-    if (!bytes || updraft::base::Crypto::sha256Hex(*bytes) == seen || !updraft::KeyFile::parse(*bytes, nullptr)) return std::nullopt;
-    return bytes;
+    const auto read = [this](const std::string &name, std::int64_t most) {
+        const auto file = find(std::string(kPlace) + name);
+        return file ? Fs::readFile(*file, most) : std::nullopt;
+    };
+    const auto json = read(updraft::TrustFile::kName, updraft::TrustFile::kMaxBytes), sig = read(updraft::TrustFile::kName + std::string(".sig"), updraft::Signatures::kMaxBytes);
+    if (!json || !sig || updraft::base::Crypto::sha256Hex(*json + '\n' + *sig) == seen) return {};
+    return updraft::base::Json().set("file", *json).set("signature", *sig);
 }

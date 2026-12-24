@@ -1,0 +1,28 @@
+#pragma once
+#include "updraft/base/Time.h"
+#include "updraft/fleet/CommandEnvelope.h"
+#include "updraft/model/Trust.h"
+
+#include <string>
+
+// What this server knows of who may sign: the fleet's root certificate (--root) and the trust file in its update folder. With both it
+// turns away commands no machine would take, and can tell whether a second signature is genuine. Agents never rely on that: each checks
+// for itself.
+class FleetTrust {
+public:
+    struct Options {
+        std::string rootFile;    // PEM; "" = this server only passes on
+        std::string trustFile;   // trust.json, its signature beside it
+    };
+    bool start(const Options &o, std::string *err);
+    bool hasRoot() const { return !m_trust.root().empty(); }
+    const updraft::Trust &now();   // reads the file again: somebody may have published a newer one
+
+    // Whose signatures these are; its error when nobody counts, or one of them is not genuine.
+    updraft::Trust::Verdict signersOf(const updraft::fleet::CommandEnvelope &e, updraft::base::TimePoint now);
+    const std::string &problem() const { return m_problem; }   // why the file in the folder is not used, "" = it is, or there is none
+
+private:
+    std::string m_file, m_problem;
+    updraft::Trust m_trust;
+};

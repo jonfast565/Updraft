@@ -1,4 +1,5 @@
 #pragma once
+#include "updraft/base/Json.h"
 #include "updraft/gopher_server/GopherServer.h"
 #include "updraft/httpserver/HttpServer.h"
 
@@ -39,9 +40,9 @@ public:
     // The file at "/updates/...", nullopt for anything that is not an update's: policies and their signatures, and what lies in
     // releases/<product>/<tag>/. Never a key, a hidden file, or one outside the folder.
     std::optional<std::string> find(std::string_view place) const;
-    // The folder's keys.json (model/KeyChain.h) for an agent that last saw the one with this SHA-256; nullopt when there is nothing
-    // new. It is not checked here: agents trust only what their own keys lead to.
-    std::optional<std::string> keysAfter(std::string_view seen) const;
+    // The folder's trust file and its signature, {"file", "signature"}, for an agent that last saw the pair with this SHA-256; null when
+    // there is nothing new. Agents check it.
+    updraft::base::Json trustAfter(std::string_view seen) const;
 
 private:
     static bool isUpdate(const std::vector<std::string> &parts);

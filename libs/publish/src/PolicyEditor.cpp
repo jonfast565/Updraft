@@ -4,7 +4,7 @@
 #include "updraft/base/Version.h"
 #include "updraft/model/InstallSchedule.h"
 #include "updraft/model/Policy.h"
-#include "updraft/model/SignedDocument.h"
+#include "updraft/model/Signatures.h"
 
 #include <regex>
 
@@ -325,7 +325,7 @@ std::optional<PolicyEditor::Signed> PolicyEditor::finish(std::string_view secret
         if (error) *error = "the edited policy is invalid (nothing written): " + why;
         return std::nullopt;
     }
-    s.signature = SignedDocument::sign(s.json, secretKey);
+    s.signature = Signatures::file(DocumentKind::Policy, s.json, secretKey);
     if (s.signature.empty()) {
         if (error) *error = "signing failed: is the key a valid 64-byte Ed25519 secret key?";
         return std::nullopt;

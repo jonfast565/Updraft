@@ -5,7 +5,7 @@
 #include "updraft/base/Text.h"
 #include "updraft/base/Time.h"
 #include "updraft/base/Version.h"
-#include "updraft/model/SignedDocument.h"
+#include "updraft/model/Signatures.h"
 #include "updraft/package/Delta.h"
 #include "updraft/package/Package.h"
 
@@ -143,7 +143,7 @@ base::Result<BuiltManifest> ManifestBuilder::build(const ManifestInput &in, std:
     b.m_out.json = b.document().dump(4) + "\n";
     std::string why;
     if (!Manifest::fromJson(b.m_out.json, &why)) return base::Error{Kind::Parse, "the manifest would be rejected by agents: " + why};
-    b.m_out.signature = SignedDocument::sign(b.m_out.json, secretKey);
+    b.m_out.signature = Signatures::file(DocumentKind::Release, b.m_out.json, secretKey);
     if (b.m_out.signature.empty()) return base::Error{Kind::Signature, "signing failed: is the key a valid 64-byte Ed25519 secret key?"};
     return std::move(b.m_out);
 }

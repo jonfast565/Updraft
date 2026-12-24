@@ -36,8 +36,8 @@ public:
     bool storeTelemetry(const Json &entry, const std::string &now) const;
     // {"type":"machine_key", machine, key:{identity, box, signature}}: public keys, passed on as they are (scripts.encryption).
     bool storeKey(const Json &entry, const std::string &now) const;
-    // {"type":"trusted_keys", machine, sequence, publisher, commands[, policy, problem]}: fingerprints of the signing keys it trusts now,
-    // and the serial of the last policy it accepted.
+    // {"type":"trust", machine, root, serial[, policy, problem]}: the root it was set up with (fingerprint), the serial of its trust file (0 =
+    // it has none), and that of the last policy it accepted.
     bool storeTrust(const Json &entry, const std::string &now) const;
 
     std::set<std::string> known() const;                                            // the ids of machines()
@@ -63,7 +63,7 @@ private:
         std::vector<std::string> groups;
         int intervalMinutes = kDefaultIntervalMinutes;
         Json key;                  // its public keys, null when it sent none
-        Json trust;                // the signing keys it trusts, null when it never said: unknown, not "none"
+        Json trust;                // which trust file it has, null when it never said: unknown, not "none"
         Facts facts;               // reported facts plus the ones derived from the snapshot
         MachineAbout::Entry about;
         Json products{Json::Array{}};   // [{product, installed, channel, install_mode, ready?, delivery?}]

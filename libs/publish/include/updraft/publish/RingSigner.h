@@ -46,7 +46,7 @@ public:
         std::string overrideReason;               // "" = only sign when the plan allows it
         std::int64_t lastSerial = 0;              // the highest command serial the server has
         base::TimePoint localNow{};               // this computer's clock, for a command's dates
-        fleet::CommandKeys operators = {};        // the operators' keys, when there is a list: what machines would refuse is not signed
+        const Trust &trust;                       // what machines would refuse is not signed
     };
     static constexpr std::size_t kMachinesPerCommand = 200;   // what fits a command next to its other fields
 
@@ -57,12 +57,12 @@ public:
     static bool carries(const PolicyFile &policy, const rollout::Plan &p);
     // The lasting way back for a version: its recall, as `updraftctl policy recall` makes it, and in the same edit the
     // plan's host-group pins come out. Agents don't move a machine whose own pin names a recalled version.
-    static std::optional<PolicyFile> recall(const PolicyFile &current, const rollout::Plan &p, std::string_view secretKey, std::string *why,
+    static std::optional<PolicyFile> recall(const PolicyFile &current, const rollout::Plan &p, std::string_view secretKey, const Trust &trust, std::string *why,
                                             std::vector<std::string> *warnings = nullptr);
 
 private:
     static std::string policyProblem(const rollout::Plan &p, int ring, const std::string &json, const rollout::Inventory &inv);
-    static std::string signedByKey(const PolicyFile &f, std::string_view secretKey);
+    static std::string mayEdit(const PolicyFile &f, std::string_view secretKey, const Trust &trust);
     static bool signPolicy(int ring, const PolicyFile &policy, const rollout::Inventory &inv, const Request &r, RingResult *out);
     static bool signCommands(const std::vector<std::string> &machines, const Request &r, RingResult *out);
 };

@@ -3,7 +3,7 @@
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Fs.h"
 #include "updraft/github/StaticLayout.h"
-#include "updraft/model/SignedDocument.h"
+#include "updraft/model/Signatures.h"
 #include "updraft/package/Package.h"
 
 #include <algorithm>
@@ -55,7 +55,8 @@ std::string ReleaseFolder::takeUp(const std::string &folder, std::string_view se
     const auto json = Fs::readFile(folder + "/manifest.json", kLargestManifest), signature = Fs::readFile(folder + "/manifest.json.sig", 4096);
     const std::string what = in->product + " " + in->version;
     if (!json || !signature || secretKey.size() != 64) return what + " is in the folder already and cannot be read";
-    if (!SignedDocument::verify(*json, *signature, base::Crypto::toBase64(secretKey.substr(32))).empty()) return what + " is in the folder already, signed with another key";
+    // the very key: a release is one account's, and nobody signs over what somebody else made
+    if (*signature != Signatures::file(DocumentKind::Release, *json, secretKey)) return what + " is in the folder already, signed with another key";
     std::string why;
     const auto m = Manifest::fromJson(*json, &why);
     if (!m) return what + " is in the folder already and cannot be read: " + why;

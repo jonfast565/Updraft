@@ -74,6 +74,8 @@ bool FleetServer::start(std::string *err)
         if (err) *err = why;
         return false;
     }
+    const std::string trustFile = m_opt.updates.folder.empty() ? std::string() : m_opt.updates.folder + '/' + updraft::TrustFile::kName;
+    if (!m_trust.start({m_opt.rootFile, trustFile}, err)) return false;
     if (!openStores(err)) return false;
     if (m_opt.auditExport.on()) {
         m_export = std::make_unique<AuditExport>(m_opt.auditExport);
@@ -106,11 +108,11 @@ bool FleetServer::openStores(std::string *err)
         for (const char *part : {"", "-wal", "-shm"}) updraft::base::TrustedPath::restrictToOwner(file + part, nullptr);
     m_machines = std::make_unique<MachineStore>(*m_db);
     m_commands = std::make_unique<CommandQueue>(*m_db);
-    m_pending = std::make_unique<PendingCommands>(*m_db, *m_commands);
+    m_pending = std::make_unique<PendingCommands>(*m_db, *m_commands, m_trust);
     m_reports = std::make_unique<ReportStore>(*m_db, *m_machines, *m_commands);
     m_removed = std::make_unique<RemovedData>(*m_db, m_opt.retention);
     m_retention = std::make_unique<Retention>(*m_db, m_opt.retention);
-    m_audit = std::make_unique<AuditLog>(*m_db, m_opt.publisherKeys);
+    m_audit = std::make_unique<AuditLog>(*m_db, m_trust);
     m_care = std::make_unique<FleetCare>(*m_db, *m_machines, *m_audit, [this](std::initializer_list<std::string> topics) { m_live->changed(topics); });
     m_opt.desk.offers = m_opt.live.offers;   // one list for everything that stays connected
     if (!m_desk.start(m_opt.desk, m_opt.http, m_opt.reportToken, err)) return false;
@@ -258,8 +260,8 @@ void FleetServer::handleReport(const ResponderPtr &s, const Request &r)
         for (const Json &g : (*o)["host_groups"].array()) groups.push_back(g.asString());
         answer.set("commands", m_commands->deliverable(machine, groups, CommandQueue::Seen::of(*o), Time::now()));
     }
-    if ((*o)["keys_seen"].isString())   // an agent that knows them says which file it saw last
-        if (auto keys = m_updates.keysAfter((*o)["keys_seen"].asString())) answer.set("keys", std::move(*keys));
+    if ((*o)["trust_seen"].isString())
+        if (Json trust = m_updates.trustAfter((*o)["trust_seen"].asString()); !trust.isNull()) answer.set("trust", std::move(trust));
     s->sendJson(200, answer.set("ok", true));
     m_live->reported(*o);
 }
@@ -485,7 +487,8 @@ bool FleetServer::handleCommands(const ResponderPtr &s, const Request &r)
     // The relay must have room before a machine can be told to come to it, and gives a place only to a queued command.
     // Requests are handled one at a time, so nothing comes between.
     const auto c = CommandQueue::open(r.body, &why);
-    if (c) why = m_desk.refusal(*c, now);
+    if (c && m_trust.now().file()) why = m_trust.signersOf(*updraft::fleet::CommandEnvelope::parse(r.body), now).error;   // no machine would take it
+    if (c && why.empty()) why = m_desk.refusal(*c, now);
     if (why.empty()) why = m_commands->enqueue(r.body, now, &id);
     if (why.empty()) m_desk.admit(*c, holder);
     if (!why.empty()) { m_audit->commandRefused(why, now); s->sendJson(400, message(false, why)); return true; }

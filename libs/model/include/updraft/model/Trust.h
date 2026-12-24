@@ -36,6 +36,8 @@ public:
     const std::string &root() const { return m_root; }      // 32 raw bytes, or ""
     const std::optional<TrustFile> &file() const { return m_file; }
     std::int64_t serial() const { return m_file ? m_file->serial : 0; }
+    const std::string &json() const { return m_json; }      // the file as it was signed, and its signature: to pass on
+    const std::string &signature() const { return m_sig; }
 
     enum class Taken { Same, Changed, Refused };
     // Takes over a trust file, from wherever it came: signed by the root, and newer than the one known. An older one changes nothing.
@@ -57,6 +59,11 @@ public:
     { return verify(DocumentKind::Policy, Right::kPolicy, document, sigFile, machineId, now, signer); }
     std::string verifyRelease(std::string_view document, std::string_view sigFile, std::string_view machineId, base::TimePoint now) const
     { return verify(DocumentKind::Release, Right::kRelease, document, sigFile, machineId, now); }
+
+    // For whoever publishes: the same without asking for which machines. A machine never uses this.
+    std::string vouched(DocumentKind kind, std::string_view right, std::string_view document, std::string_view sigFile, base::TimePoint now) const;
+    // Why a document signed now with this key would count nowhere, "" = it would. `publicKey`: 32 raw bytes.
+    std::string signingProblem(std::string_view right, std::string_view publicKey, base::TimePoint now) const;
 
 private:
     std::optional<TrustFile> read(std::string_view json, std::string_view sigFile, std::string *why) const;

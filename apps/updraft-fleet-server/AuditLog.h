@@ -1,4 +1,5 @@
 #pragma once
+#include "FleetTrust.h"
 #include "updraft/accounts/AccountEvent.h"
 #include "updraft/base/Json.h"
 #include "updraft/base/Time.h"
@@ -33,8 +34,8 @@ public:
     static constexpr std::size_t kMaxReadsRemembered = 1000;
     static constexpr std::size_t kMaxNames = 20;                           // machines, groups or rules named in one entry
 
-    // publisherKeys: base64 Ed25519 public keys, only to name the key a command was signed with.
-    AuditLog(updraft::db::Database &db, std::vector<std::string> publisherKeys) : m_db(db), m_keys(std::move(publisherKeys)) {}
+    // `trust`: to say whether a command's signatures were checked here.
+    AuditLog(updraft::db::Database &db, FleetTrust &trust) : m_db(db), m_trust(trust) {}
 
     bool createTables(std::string *err) const;
     void setSink(Sink sink) { m_sink = std::move(sink); }   // called with every entry but export failures
@@ -59,20 +60,18 @@ public:
 
     // The part of a path that names what was asked: never the ids or anything else a stranger put there.
     static std::string routeOf(const std::string &path);
-    static bool validKey(const std::string &base64);
 
 private:
     void add(const std::string &event, const std::string &outcome, const std::string &subject, Json detail, TimePoint now);
     struct Window { TimePoint start{}; int listed = 0; std::int64_t unlisted = 0; };
     void refused(Refusal group, const std::string &event, Json detail, TimePoint now);
     void close(Refusal group, TimePoint now);
-    std::string fingerprint(const std::string &payload, const std::string &signatureBase64) const;
     Json byWhom(Json detail) const;
     static Json reasonOf(const std::string &reason);
     static Json shortList(const std::vector<std::string> &names);
 
     updraft::db::Database &m_db;
-    std::vector<std::string> m_keys;
+    FleetTrust &m_trust;
     Sink m_sink;
     std::string m_actor;
     std::map<std::string, TimePoint> m_reads;   // what was read -> when its entry was written

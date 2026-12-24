@@ -97,13 +97,10 @@ bool MachineStore::storeKey(const Json &o, const std::string &now) const
 bool MachineStore::storeTrust(const Json &o, const std::string &now) const
 {
     const std::string &machine = o["machine"].asString(), &problem = o["problem"].asString();
-    const auto sequence = o["sequence"].integer();
-    const auto fingerprints = [](const Json &list, std::size_t most) {
-        return list.isArray() && list.size() <= most && std::all_of(list.array().begin(), list.array().end(), [](const Json &f) { return updraft::fleet::KeyFingerprint::valid(f.asString()); });
-    };
-    if (!FleetFields::machineId(machine) || !sequence || *sequence < 0 || !fingerprints(o["publisher"], 2) || !fingerprints(o["commands"], 128)) return false;
+    const auto serial = o["serial"].integer();
+    if (!FleetFields::machineId(machine) || !serial || *serial < 0 || !updraft::KeyFingerprint::valid(o["root"].asString())) return false;
     if (!problem.empty() && problem != "refused" && problem != "damaged") return false;
-    Json t = Json().set("sequence", *sequence).set("publisher", o["publisher"]).set("commands", o["commands"]).set("received", now);
+    Json t = Json().set("root", o["root"]).set("serial", *serial).set("received", now);
     if (!problem.empty()) t.set("problem", problem);
     if (const auto policy = o["policy"].integer(); policy && *policy >= 0) t.set("policy", *policy);
     return m_db.execute("INSERT INTO machine_trust(machine, received, keys) VALUES (?,?,?) ON CONFLICT(machine) DO UPDATE SET received = excluded.received, keys = excluded.keys", {machine, now, t.dump()});

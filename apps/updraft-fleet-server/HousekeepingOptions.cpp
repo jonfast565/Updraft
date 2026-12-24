@@ -42,7 +42,6 @@ void HousekeepingOptions::add(CommandLine &c)
         c.add({d.name, "days", std::string("Remove ") + d.what + " after this many days (0 = keep forever, the default; try " + std::to_string(d.recommended) +
                                    (d.least > 1 ? "; at least " + std::to_string(d.least) + ", and longer than any staged rollout" : "") + ").", ""});
     c.add({kCap, "MiB", "Keep at most this much script output and install log text, oldest removed first (0 = no limit, the default; try " + std::to_string(kRecommendedCap) + ").", ""})
-        .add({"publisher-key", "key", "The publisher's public key (base64), so the server's record can name the key a command was signed with (repeatable).", "", {}, true})
         .add({"webhook", "url", "Post each entry of the server's record to this https URL, signed (needs a secret).", ""})
         .add({"webhook-secret-file", "file", "The secret webhook posts are signed with (or UPDRAFT_WEBHOOK_SECRET); never on the command line.", ""})
         .add({"metrics-token-file", "file", "Answer GET /metrics (Prometheus, totals only) to whoever sends the token in this file; at least 16 characters.", ""})
@@ -67,11 +66,6 @@ bool HousekeepingOptions::set(const std::string &name, const std::string &value,
         o->retention.outputCapBytes = n * 1024 * 1024;
         return true;
     }
-    if (name == "publisher-key") {
-        if (!AuditLog::validKey(value)) { *err = "--publisher-key must be a base64 Ed25519 public key"; return false; }
-        o->publisherKeys.push_back(value);
-        return true;
-    }
     if (name == "webhook") { o->auditExport.webhookUrl = value; return true; }
     if (name == "webhook-secret-file") return readSecret(name, value, &o->auditExport.webhookSecret, err);
     if (name == "metrics-token-file") return readSecret(name, value, &o->metricsToken, err) && (!o->metricsToken.empty() || (*err = "--metrics-token-file: it is empty", false));
@@ -83,7 +77,7 @@ bool HousekeepingOptions::known(const std::string &name)
 {
     for (const Days &d : kDays)
         if (name == d.name) return true;
-    return name == kCap || name == "publisher-key" || name == "webhook" || name == "webhook-secret-file" || name == "metrics-token-file" || name == "syslog";
+    return name == kCap || name == "webhook" || name == "webhook-secret-file" || name == "metrics-token-file" || name == "syslog";
 }
 
 bool HousekeepingOptions::readSecret(const std::string &option, const std::string &path, std::string *out, std::string *err)
@@ -101,8 +95,6 @@ bool HousekeepingOptions::read(const CommandLine &c, FleetServer::Options *o, st
     for (const Days &d : kDays) names.push_back(d.name);
     for (const std::string &name : names)
         if (c.isSet(name) && !set(name, c.value(name), o, err)) return false;
-    for (const std::string &key : c.values("publisher-key"))
-        if (!set("publisher-key", key, o, err)) return false;
     if (c.isSet("syslog")) o->auditExport.syslog = true;
     if (const char *secret = std::getenv("UPDRAFT_WEBHOOK_SECRET"); secret && o->auditExport.webhookSecret.empty()) o->auditExport.webhookSecret = Text::trimmed(secret);
     return true;

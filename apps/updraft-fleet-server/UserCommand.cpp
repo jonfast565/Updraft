@@ -67,7 +67,8 @@ int UserCommand::run(const std::vector<std::string> &args)
     AccountStore store(*db);
     if (!store.createTables(&why)) { std::cerr << "error: " << why << "\n"; return 1; }
     // the server's record is in the same database: what is changed here belongs in it too
-    AuditLog audit(*db, {});
+    FleetTrust trust;   // no command is recorded here
+    AuditLog audit(*db, trust);
     const bool recorded = audit.createTables(&why);
     Admin admin(store, [&](const updraft::accounts::AccountEvent &e) {
         EventLog::write(e);
