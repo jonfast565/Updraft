@@ -34,8 +34,8 @@ public:
 
     // The answer of /admin/enrolment, checked with what this computer knows.
     std::vector<certs::EnrolledMachine> read(const Json &list);
-    // For /admin/machines/<id>/vouch. nullopt and why when this person can't.
-    std::optional<Json> vouch(const certs::EnrolledMachine &m, TimePoint now, std::string *why);
+    // For /admin/machines/<id>/vouch: that this is its key, and `name` what it is called (MachineName::reported). nullopt and why when this person can't.
+    std::optional<Json> vouch(const certs::EnrolledMachine &m, const std::string &name, TimePoint now, std::string *why);
 
     // The answer of /admin/machine-settings/waiting: what would be signed. Show it to the person first: the server could have put anything in it.
     struct Waiting { SettingsFile file; std::string text; Json before; };

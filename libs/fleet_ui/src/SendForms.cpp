@@ -79,6 +79,7 @@ QString ActionForm::sentence() const
     switch (action()) {
     case CommandAction::Install: return tr("Install %1 %2").arg(m_product, m_version);
     case CommandAction::Rollback: return tr("Roll %1 back to its previous version").arg(m_product);
+    case CommandAction::Uninstall: return tr("Remove %1").arg(m_product);
     case CommandAction::Pause: return tr("Pause updates");
     case CommandAction::Resume: return tr("Resume updates");
     case CommandAction::Restart: return tr("Restart");
@@ -89,20 +90,29 @@ QString ActionForm::sentence() const
 QString ActionForm::takenBy() const
 {
     if (action() == CommandAction::Install) return tr("An install whose health check fails is rolled back.");
+    if (action() == CommandAction::Uninstall)
+        return tr("Its own uninstaller removes it. A machine refuses when it has no way to do that by itself. Software that is assigned as required comes back.");
     if (action() != CommandAction::Restart) return {};
     return tr("Only machines whose owner turned restart on take it. The owner's settings say when it may happen and how long the person at the machine can put it off; "
               "they are warned first. The command is applied once the machine has started again.");
 }
 
 QStringList ActionForm::cautions() const { return takesVersion() && m_anyTime ? QStringList{tr("Installs outside the maintenance window too.")} : QStringList(); }
-QStringList ActionForm::losses() const { return action() == CommandAction::Restart ? QStringList{tr("Unsaved work on these machines can be lost.")} : QStringList(); }
+QStringList ActionForm::losses() const
+{
+    if (action() == CommandAction::Restart) return {tr("Unsaved work on these machines can be lost.")};
+    if (action() == CommandAction::Uninstall && !m_product.isEmpty()) return {tr("%1 is removed from these machines, with whatever its uninstaller deletes.").arg(m_product)};
+    return {};
+}
 
 QString ActionForm::refusal(const QJsonObject &machine) const
 {
     if (!takesProduct()) return {};
     for (const QJsonValue &v : machine.value(u"products").toArray()) {
         if (v[u"product"].toString() != m_product) continue;
-        const auto want = QtVersion::parse(m_version), have = QtVersion::parse(v[u"installed"].toString());
+        const QString installed = v[u"installed"].toString();
+        if (action() == CommandAction::Uninstall && installed.isEmpty()) return tr("Not installed");
+        const auto want = QtVersion::parse(m_version), have = QtVersion::parse(installed);
         return takesVersion() && want && have && *want == *have ? tr("Already on %1").arg(m_version) : QString();
     }
     return tr("Doesn't run %1").arg(m_product);

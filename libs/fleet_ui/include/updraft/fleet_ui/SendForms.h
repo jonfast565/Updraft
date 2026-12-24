@@ -5,7 +5,7 @@
 
 namespace updraft::fleet_ui {
 
-// Install, roll back, check, pause, resume and restart: a product and a version at most.
+// Install, roll back, remove, check, pause, resume and restart: a product and a version at most.
 class UPDRAFT_FLEET_UI_EXPORT ActionForm : public SendForm {
     Q_OBJECT
     QML_ELEMENT

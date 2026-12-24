@@ -156,7 +156,7 @@ public:
         window.reset();
         tray.reset();
     }
-    std::string vouch() { return test::Vouching::by(me.fleet, me.who, *server, machine.toStdString()); }
+    std::string vouch(const std::string &name = "Studio Mac") { return test::Vouching::by(me.fleet, me.who, *server, machine.toStdString(), name); }
     // What a console that checks for itself makes of the machine now.
     certs::EnrolledMachine::Standing standing()
     {
@@ -401,17 +401,22 @@ public:
     void aMachineUnderAnotherNameIsComparedAgain()
     {
         Rig r(kAll);
-        r.settings.setValue("desk/names/" + r.machine, QStringLiteral("Lobby screen"));
+        r.vouch({});                                                 // before it had a name
         r.ask(true);
         r.consent(true);
         UPDRAFT_TRY(r.window->live(), 15000);
         REQUIRE((r.window->verifyBar()->isVisible() && !r.window->verified()));
-        REQUIRE_MESSAGE(r.window->verifyText()->text().startsWith("This machine was called “Lobby screen”"), qPrintable(r.window->verifyText()->text()));
+        REQUIRE_MESSAGE(r.window->verifyText()->text().startsWith("Nobody has vouched for the name of this machine."), qPrintable(r.window->verifyText()->text()));
         QTest::keyClick(r.window->view(), Qt::Key_A);
         test::Wait::wait(200);
         REQUIRE(r.screen.injected().empty());
         r.window->matchButton()->click();
-        UPDRAFT_COMPARE(r.settings.value("desk/names/" + r.machine).toString(), QString("Studio Mac"));
+        r.window->endButton()->click();
+        UPDRAFT_TRY(r.tray->banner() == nullptr && !r.window->live(), 5000);
+        r.ask(true);
+        r.consent(true);
+        UPDRAFT_TRY(r.window->live(), 15000);
+        REQUIRE((!r.window->verifyBar()->isVisible() && r.window->verified()));
     }
 
     void aCheckedNameIsShownAsOne()

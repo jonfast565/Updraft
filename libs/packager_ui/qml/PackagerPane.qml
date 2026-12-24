@@ -34,6 +34,8 @@ FocusScope {
                 else if (top + it.height > contentY + height - 12) contentY = Math.min(Math.max(0, contentHeight - height), top + it.height + 12 - height);
             }
             Connections { target: pane.Window.window; function onActiveFocusItemChanged(): void { flick.reveal(); } }
+            onContentHeightChanged: Qt.callLater(reveal)   // a field above it came or went
+            onHeightChanged: Qt.callLater(reveal)
             PackagerForm { id: form; width: flick.width; enabled: pane.desk.stage === PackagerDesk.Filling; desk: pane.desk }
         }
     }

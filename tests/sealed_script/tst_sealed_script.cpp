@@ -52,6 +52,7 @@ struct Machine {
         e.access = "open";
         e.standing = s;
         if (e.believed()) e.keys = {key.publicKey};
+        if (s == Standing::Vouched) e.name = "pc-" + id;
         return e;
     }
 };
@@ -226,10 +227,27 @@ public:
         REQUIRE((r.ready.size() == 1 && r.ready[0].id == l.a.id));
         t = {};
         t.machines = {l.b.id, "0123456789abcdef"};
-        r = Recipients::of(machines, t, l.enrolled());
+        r = Recipients::of(machines, t, {l.a.joined(), l.b.joined()});
         UPDRAFT_COMPARE(r.out, std::vector<std::string>{"Machine 01234567"});
         UPDRAFT_COMPARE(r.problem(), std::string("Not in the fleet: Machine 01234567."));
         UPDRAFT_COMPARE(r.problem(true), std::string());
+
+        // The server swaps the names of two machines somebody vouched for: whoever chose one by its name would get the other.
+        const auto both = std::vector{l.a.joined(), l.b.joined()};
+        Json swapped = Json::Array{};
+        swapped.push(l.a.entry({"web"}).set("label", "pc-" + l.b.id));
+        swapped.push(l.b.entry().set("label", "pc-" + l.a.id));
+        t = {};
+        t.machines = {l.a.id};
+        REQUIRE(Recipients::of(machines, t, both).problem().empty());
+        r = Recipients::of(swapped, t, both);
+        UPDRAFT_COMPARE(r.problem(), std::string("Nobody has vouched for the name of: pc-bbbb000011112222."));
+        REQUIRE((r.ready.empty() && r.left() == 1 && !r.problem(true).empty()));
+        REQUIRE(Recipients::of(swapped, l.all(), both).ready.size() == 2);                       // nobody chose by name
+        t.machines = {l.b.id};
+        UPDRAFT_COMPARE(Recipients::of(machines, t, l.enrolled()).renamed.size(), std::size_t(1));   // joined with one's own code: that is its key, not its name
+        swapped = Json::Array{Json().set("id", l.b.id)};
+        REQUIRE(Recipients::of(swapped, t, both).ready.size() == 1);                             // it tells no name: it goes by its id
 
         // joined, and not heard of yet
         r = Recipients::of(Json(Json::Array{}), l.all(), l.enrolled());

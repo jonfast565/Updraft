@@ -109,7 +109,7 @@ struct Bench : test::SigningBench {
     Json report(const std::string &id, const Json &seen = {}, const std::string &label = {})
     {
         Json all = Json::Array{}, groups = Json(Json::Array{"kiosks"});
-        all.push(Json().set("type", "telemetry").set("machine", id).set("platform", "linux-x86_64").set("agent", "1.0.0").set("facts", label.empty() ? Json().set("agent.version", "1.0.0") : Json().set("agent.label", label)).set("host_groups", groups));
+        all.push(Json().set("type", "telemetry").set("machine", id).set("platform", "linux-x86_64").set("agent", "1.0.0").set("label", label).set("facts", Json().set("agent.version", "1.0.0")).set("host_groups", groups));
         const std::string body = Json().set("machine", id).set("host_groups", groups).set("settings_seen", seen.isNull() ? Json(Json::Object{}) : seen).set("reports", all).dump();
         MachineProof p;
         p.machine = id;
@@ -175,12 +175,32 @@ public:
         b.client.refresh();
         b.w->findChild<JoinDesk *>()->load();
         UPDRAFT_TRY(b.joining().machines()->rowCount() == 2, 10000);
+        UPDRAFT_TRY(b.w->findChild<JoinDesk *>()->nameOf(QString::fromStdString(kLobby)) == "Lobby", 10000);
         UPDRAFT_COMPARE(Bench::stateOf(b.joining().machines(), QString::fromStdString(kLobby)), QString("Joined with your code"));
         REQUIRE(b.joining().vouchAllButton()->isVisible());
         look(b.w.get(), "joining");
         b.joining().vouchAllButton()->click();
         UPDRAFT_TRY(Bench::stateOf(b.joining().machines(), QString::fromStdString(kHall)) == "Vouched for by Sam", 10000);
         REQUIRE(!b.joining().vouchAllButton()->isVisible());
+
+        // Under another name: anybody could have swapped it, so a person says that it is right.
+        const QString lobby = QString::fromStdString(kLobby);
+        UPDRAFT_COMPARE(Bench::stateOf(b.joining().machines(), lobby), QString("Vouched for by Sam"));
+        b.report(kLobby, {}, "Hall 2");
+        b.client.refresh();
+        UPDRAFT_TRY(Bench::stateOf(b.joining().machines(), lobby) == "Vouched for as “Lobby”", 10000);
+        REQUIRE(!b.joining().vouchAllButton()->isVisible());         // not with one click
+        look(b.w.get(), "joining-name");
+        Bench::select(b.joining().machines(), lobby);
+        REQUIRE(b.joining().vouchButton()->isEnabled());
+        QString question;
+        b.joining().askYes = [&](const QString &, const QString &text, const QString &) { question = text; return false; };
+        b.joining().vouchButton()->click();
+        REQUIRE_MESSAGE(question.startsWith("“Hall 2”, until now “Lobby”"), qPrintable(question));
+        UPDRAFT_COMPARE(Bench::stateOf(b.joining().machines(), lobby), QString("Vouched for as “Lobby”"));
+        b.joining().askYes = [&](const QString &, const QString &, const QString &) { return true; };
+        b.joining().vouchButton()->click();
+        UPDRAFT_TRY(Bench::stateOf(b.joining().machines(), lobby) == "Vouched for by Sam", 10000);
 
         // Shut out, let in, and joining again: asked first, and "no" changes nothing.
         const QString id = QString::fromStdString(kHall);

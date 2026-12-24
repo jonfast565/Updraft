@@ -25,8 +25,8 @@ namespace updraft::fleet_ui {
 
 using ui_style::Tone;
 SessionWindow::SessionWindow(fleet::CommandAction action, QtFleetClient *client, const QString &machine, const QString &machineName, QSettings *settings, QWidget *parent)
-    : QWidget(parent, Qt::Window), m_client(client), m_machine(machine), m_name(QString::fromStdString(fleet::SignerLabel::revealed(machineName.simplified().toStdString()))),
-      m_poll(client), m_action(action), m_settings(settings ? settings : &m_ownSettings), m_pages(new QStackedWidget), m_peer(client, m_settings, m_machine, m_name)
+    : QWidget(parent, Qt::Window), m_client(client), m_machine(machine), m_name(SessionPeer::shown(machine, machineName)),
+      m_poll(client), m_action(action), m_settings(settings ? settings : &m_ownSettings), m_pages(new QStackedWidget), m_peer(client, m_machine, m_name)
 {
     setStyleSheet(ui_style::styleSheet(palette()));
     auto *root = new QVBoxLayout(this);
@@ -153,7 +153,7 @@ void SessionWindow::onAnswered(const std::string &key, const std::string &code, 
     }
     m_verified = known;
     m_verify->setVisible(!known);
-    if (known) return m_peer.recognised();
+    if (known) return;
     m_verifyText->setText(tr("%1 Something else could be posing as %2, so nothing you type is sent yet.").arg(m_peer.doubt(), m_name) + QLatin1Char('\n') +
                           howToCompare(QString::fromStdString(code), SessionPeer::print(key)));
 }

@@ -290,6 +290,44 @@ public:
         REQUIRE((b.tone() == int(Tone::Danger) && !b.desk.canRollOut()));
     }
 
+    // The packager on its own: it is told which server, and keeps the address but never the token.
+    void aFleetServerIsNamedAndItsTokenForgotten()
+    {
+        Bench b;
+        b.open(b.script());
+        auto *o = b.output;
+        o->setRelease(true);
+        o->setPlace(OutputModel::FleetServer);
+        o->key()->use(b.keyFile());
+        REQUIRE((o->onServer() && !o->inFolder() && !o->onGitHub() && !o->consoles()));
+        REQUIRE((b.desk.whyNot().contains("address") && o->serverProblem().isEmpty()));
+        for (const char *bad : {"ftp://fleet.example.com", "http://fleet.example.com", "https://me:pw@fleet.example.com"}) {
+            o->setServer(bad);
+            REQUIRE_MESSAGE(!o->serverProblem().isEmpty(), bad);
+        }
+        o->setServer("https://fleet.example.com/");
+        UPDRAFT_COMPARE(o->serverProblem(), QString());
+        REQUIRE(b.desk.whyNot().contains("token"));
+        o->setSession("made-up-token");
+        o->setServer("fleet.example.com/");
+        UPDRAFT_COMPARE(o->serverPlace().server, std::string("https://fleet.example.com"));
+        o->setServer("https://fleet.example.com/");
+        UPDRAFT_COMPARE(b.desk.whyNot(), QString());
+        UPDRAFT_COMPARE(o->serverPlace().server, std::string("https://fleet.example.com"));
+        UPDRAFT_COMPARE(b.desk.verb(), QString("Make release…"));
+        b.desk.make();   // asks, and nothing is sent before the answer
+        REQUIRE((!b.desk.busy() && b.desk.questionVerb() == "Publish" && b.desk.questionWords().contains("fleet.example.com")));
+        b.desk.answer(false);
+        REQUIRE(!b.desk.busy());
+        o->remember(b.settings);
+        b.settings.sync();
+        const QByteArray kept = readAll(b.settings.fileName());
+        REQUIRE((kept.contains("fleet.example.com") && !kept.contains("made-up-token")));
+        OutputModel next;
+        next.restore(b.settings);
+        REQUIRE((next.onServer() && next.server() == "https://fleet.example.com/" && next.session().isEmpty()));
+    }
+
     void whatCannotBePackagedSaysWhy()
     {
         Bench b;
@@ -418,6 +456,7 @@ UPDRAFT_CASE(TstPackagerDesk, correctionsAreRememberedForTheSameThing)
 UPDRAFT_CASE(TstPackagerDesk, aReleaseIsSignedWithAKeyThatIsNotKept)
 UPDRAFT_CASE(TstPackagerDesk, aKeyIsKeptWhenThatIsTicked)
 UPDRAFT_CASE(TstPackagerDesk, aReleaseGoesToGitHub)
+UPDRAFT_CASE(TstPackagerDesk, aFleetServerIsNamedAndItsTokenForgotten)
 UPDRAFT_CASE(TstPackagerDesk, whatCannotBePackagedSaysWhy)
 UPDRAFT_CASE(TstPackagerDesk, startingOverClearsWhatsNew)
 UPDRAFT_CASE(TstPackagerDesk, aFolderIsDropped)

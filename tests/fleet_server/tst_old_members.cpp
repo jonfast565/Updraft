@@ -350,7 +350,7 @@ public:
         OldPc pc(b, "OLDPC", b.code());
         REQUIRE(pc.run() == Cli::Ok);
         const auto first = b.machine();
-        const std::string sams = certs::MachineVouch::make(first.machine, first.key, *certs::Certificate::parse(b.fleet.account("sam").certificates.front().x509, nullptr), b.sam, Time::now());
+        const std::string sams = certs::MachineVouch::make(first.machine, first.key, "", *certs::Certificate::parse(b.fleet.account("sam").certificates.front().x509, nullptr), b.sam, Time::now());
         REQUIRE(b.post("/admin/machines/" + first.machine + "/vouch", Json().set("vouch", sams)).status == 200);
         // the server's certificate would have ended for this computer's clock, so only its own key is old
         Json s = pc.state();

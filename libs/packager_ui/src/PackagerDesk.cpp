@@ -147,7 +147,7 @@ QString PackagerDesk::notes() const
     return lines.join(u'\n');
 }
 
-QString PackagerDesk::verb() const { return !m_output.release() ? tr("Make package") : m_output.onGitHub() ? tr("Make release…") : tr("Make release"); }
+QString PackagerDesk::verb() const { return !m_output.release() ? tr("Make package") : !m_output.inFolder() ? tr("Make release…") : tr("Make release"); }
 
 QString PackagerDesk::whyNot() const
 {
@@ -183,9 +183,10 @@ void PackagerDesk::make()
 {
     if (m_stage != Filling || !whyNot().isEmpty()) return;
     const Recipe &r = m_recipe.recipe();
-    if (!m_output.onGitHub()) return start(false);
-    ask({tr("Publish %1 %2?").arg(qs(r.name), qs(r.version)),
-         tr("It goes to GitHub %1, for %2. Whoever can see the repository can download it.").arg(m_output.repo(), qs(Platforms::title(r.platform))), tr("Publish")});
+    if (m_output.inFolder()) return start(false);
+    const QString title = tr("Publish %1 %2?").arg(qs(r.name), qs(r.version)), system = qs(Platforms::title(r.platform));
+    if (m_output.onServer()) return ask({title, tr("It goes to %1, for %2. Machines install it once a policy names this version.").arg(m_output.server(), system), tr("Publish")});
+    ask({title, tr("It goes to GitHub %1, for %2. Whoever can see the repository can download it.").arg(m_output.repo(), system), tr("Publish")});
 }
 
 // Everything the work needs, taken here: the system may ask the person for the key. Nothing, and it says why, without one.
@@ -196,6 +197,8 @@ std::optional<Maker::Order> PackagerDesk::order(bool replace)
     o.recipe = m_recipe.recipe();
     o.release = m_output.release();
     o.github = m_output.onGitHub();
+    o.server = m_output.onServer();
+    if (o.server) o.at = m_output.serverPlace();
     o.replace = replace;
     o.folder = m_output.folder().trimmed().toStdString();
     o.notes = m_output.notes().trimmed().toStdString();
@@ -287,7 +290,7 @@ void PackagerDesk::finish(const Maker::Order &o, const Packager::Made &m)
     if (!m.ok()) return say(qs(m.error), Tone::Danger);
     rememberCorrections();
     const QString where = qs(m.folder);
-    const QString how = o.release ? tr("%1 %2 for %3 is signed and %4.").arg(qs(o.recipe.name), qs(o.recipe.version), qs(Platforms::title(o.recipe.platform)), o.github ? tr("on GitHub") : tr("in the update folder"))
+    const QString how = o.release ? tr("%1 %2 for %3 is signed and %4.").arg(qs(o.recipe.name), qs(o.recipe.version), qs(Platforms::title(o.recipe.platform)), o.github ? tr("on GitHub") : o.server ? tr("on the fleet server") : tr("in the update folder"))
                                   : tr("%1 is ready.").arg(QFileInfo(qs(m.files.front())).fileName());
     say(m_unsaved.isEmpty() ? how : how + u' ' + m_unsaved, m_unsaved.isEmpty() ? Tone::Success : Tone::Warning);
     m_made = {where.isEmpty() ? QUrl() : o.github ? QUrl(where) : QUrl::fromLocalFile(where), qs(o.recipe.product), qs(o.recipe.version), o.release};

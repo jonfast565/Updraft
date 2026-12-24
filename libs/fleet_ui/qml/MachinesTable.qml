@@ -8,6 +8,8 @@ Item {
     id: view
     required property MachinesDesk desk
     signal menuAsked(Item from, real x, real y)
+    property real switchRoom: 0    // for the switch of the page, under the name
+    property bool some: true       // there are machines: without one only the name is there
     function find(): void {
         search.forceActiveFocus(Qt.ShortcutFocusReason);
         search.selectAll();
@@ -38,7 +40,7 @@ Item {
             id: many
             objectName: "many"
             anchors { left: heading.right; leftMargin: 8; baseline: heading.baseline }
-            visible: view.width > 480
+            visible: view.width > 480 && view.some
             text: view.desk.list.count === view.desk.total ? view.desk.total : qsTr("%1 of %2").arg(view.desk.list.count).arg(view.desk.total)
             color: Theme.muted
             wrapMode: Text.NoWrap
@@ -46,6 +48,7 @@ Item {
         UField {
             id: search
             objectName: "search"
+            visible: view.some
             anchors { left: many.visible ? many.right : heading.right; leftMargin: 14; right: tools.left; rightMargin: 6; verticalCenter: parent.verticalCenter }
             placeholderText: qsTr("Search")
             text: view.desk.search
@@ -56,6 +59,7 @@ Item {
         }
         Row {
             id: tools
+            visible: view.some
             anchors { right: parent.right; rightMargin: 6; verticalCenter: parent.verticalCenter }
             spacing: 2
             UButton { id: filter; objectName: "filters"; text: qsTr("Filters"); menu: true; onClicked: filters.open() }
@@ -67,6 +71,8 @@ Item {
         id: chips
         x: Theme.pad
         anchors.top: header.bottom
+        anchors.topMargin: view.switchRoom
+        visible: view.some
         width: parent.width - 2 * x
         height: inForce.count > 0 ? implicitHeight + 6 : 0
         spacing: 4
@@ -80,6 +86,7 @@ Item {
     Item {
         id: titles
         anchors.top: chips.bottom
+        visible: view.some
         width: parent.width
         height: 24
         UTick {
@@ -122,6 +129,7 @@ Item {
     ListView {
         id: list
         objectName: "machines"
+        visible: view.some
         property bool keyed: false
         anchors { left: parent.left; right: parent.right; top: titles.bottom; bottom: parent.bottom }
         clip: true

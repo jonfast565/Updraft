@@ -6,12 +6,18 @@ namespace updraft::fleet_ui {
 using ui_style::Tone;
 
 ConsoleDesk::ConsoleDesk(ConsoleCore *core, QObject *parent)
-    : QObject(parent), m_core(core), m_signIn(core->client(), core->session()->store(), core->session()->browser()), m_machines(core), m_sending(core), m_rollouts(core), m_activity(core),
-      m_software(core), m_compliance(core), m_scripts(core), m_accounts(core), m_me(core), m_certificates(core->client(), m_accounts.signers()->work()), m_review(core), m_sessions(core)
+    : QObject(parent), m_core(core), m_signIn(core->client(), core->session()->store(), core->session()->browser()), m_machines(core), m_joining(core), m_machineSettings(core), m_sending(core), m_rollouts(core), m_activity(core),
+      m_software(core), m_compliance(core), m_scripts(core), m_accounts(core), m_me(core), m_certificates(core->client(), m_accounts.signers()->work()), m_settings(core), m_review(core), m_sessions(core)
 {
     using C = QtFleetClient;
     using S = SessionController;
     C *client = core->client();
+    m_packager.output()->setConsole([this] {
+        const RoleGate *gate = session()->gate();
+        const QString why = !configured() ? tr("Sign in to the fleet server first.") : gate->may("operator") ? QString() : gate->why("operator");
+        return packager_ui::OutputModel::Console{{m_core->client()->server().toString(QUrl::StripTrailingSlash).toStdString(), m_core->client()->token()}, why};
+    });
+    connect(session(), &SessionController::changed, m_packager.output(), &packager_ui::OutputModel::refresh);
     session()->setAsk([this](const QUrl &server, const QString &reason) { m_signIn.begin(server, QString::fromStdString(session()->lastUser()), reason, session()->store(), session()->browser()); });
     core->setAskToSend([this](fleet::CommandAction action, const QString &product, const QString &version, const fleet::Packages *packages, const PushTarget &target) {
         m_sending.begin({action, product, version, packages ? std::optional(*packages) : std::nullopt, target});
@@ -22,12 +28,15 @@ ConsoleDesk::ConsoleDesk(ConsoleCore *core, QObject *parent)
     });
     core->setOpenSession([this](fleet::CommandAction kind, const QString &machine, const QString &name) { m_sessions.open(kind, machine, name); });
     m_compliance.setAsk([this](const SureQuestion &question, std::function<void()> yes) { m_sure.ask(question, std::move(yes)); });
+    m_settings.setAsk([this](const SureQuestion &question, std::function<void()> yes) { m_sure.ask(question, std::move(yes)); });
     m_software.setAsk([this](const SureQuestion &question, std::function<void()> yes) { m_sure.ask(question, std::move(yes)); });
     m_accounts.setAsk([this](const SureQuestion &question, std::function<void()> yes) { m_sure.ask(question, std::move(yes)); });
     session()->setAskAccount([this] { m_me.begin(); });
     session()->setAskOwed([this](const std::string &owes) { m_me.settle(owes); });
-    connect(m_software.sorting(), &SortingDesk::machinesWanted, this, [this](const QString &category, const QString &tag) { m_machines.clearFilters(); m_machines.setValue(category, tag); setPlace(Machines); });
-    connect(m_software.sorting(), &SortingDesk::smartGroupWanted, this, [this](const QString &id) { m_machines.clearFilters(); m_machines.setSmartGroup(id); setPlace(Machines); });
+    m_joining.setAsk([this](const SureQuestion &question, std::function<void()> yes) { m_sure.ask(question, std::move(yes)); });
+    m_machineSettings.setAsk([this](const SureQuestion &question, std::function<void()> yes) { m_sure.ask(question, std::move(yes)); });
+    connect(m_software.sorting(), &SortingDesk::machinesWanted, this, [this](const QString &category, const QString &tag) { setMachinesView(AllMachines); m_machines.clearFilters(); m_machines.setValue(category, tag); setPlace(Machines); });
+    connect(m_software.sorting(), &SortingDesk::smartGroupWanted, this, [this](const QString &id) { setMachinesView(AllMachines); m_machines.clearFilters(); m_machines.setSmartGroup(id); setPlace(Machines); });
     connect(m_software.assigned(), &AssignDesk::machineWanted, this, &ConsoleDesk::openMachine);
     core->scriptDesk()->setAskRun([this](const ScriptDesk::Question &question, RunReview::Answer answer) { m_review.ask(question, std::move(answer)); });
     connect(session(), &S::forgotten, &m_review, &RunReview::cancel);
@@ -38,6 +47,8 @@ ConsoleDesk::ConsoleDesk(ConsoleCore *core, QObject *parent)
     connect(session(), &S::changed, this, &ConsoleDesk::onSession);
     connect(session(), &S::forgotten, this, [this] {
         m_machines.empty();
+        m_joining.empty();
+        m_machineSettings.empty();
         m_overview.put({}, {}, {});
         m_overview.putDays({});
         m_activity.empty();
@@ -97,7 +108,32 @@ void ConsoleDesk::setPlace(int place)
     m_scripts.setShown(place == Scripts);
     m_rollouts.setShown(place == Rollouts);
     m_accounts.setShown(place == Accounts);
+    m_settings.setShown(place == Settings);
+    tellShown();
     emit placeChanged();
+}
+
+// Both are kept up to date on the whole page: the switch says how much waits there.
+void ConsoleDesk::tellShown()
+{
+    m_joining.setShown(m_place == Machines);
+    m_machineSettings.setShown(m_place == Machines);
+}
+
+void ConsoleDesk::setMachinesView(int view)
+{
+    if (view == m_machinesView || view < AllMachines || view > SettingsOfMachines) return;
+    m_machinesView = view;
+    emit placeChanged();
+}
+
+void ConsoleDesk::openMachineSettings()
+{
+    const QStringList chosen = m_machines.list()->chosen();
+    if (chosen.size() != 1) return;
+    m_machineSettings.open({QStringLiteral("machine"), chosen.first()});
+    setMachinesView(SettingsOfMachines);
+    setPlace(Machines);
 }
 
 // Goes to the Software page to open it; closing it stays there. What was filled in is kept.
@@ -158,6 +194,7 @@ void ConsoleDesk::setPublishing(Publishing *publishing)
 {
     m_publishing = publishing;
     m_software.catalog()->store()->setPublishing(publishing);
+    m_settings.setPublishing(publishing);
 }
 
 void ConsoleDesk::setRolloutPlans(RolloutPlans *plans)
@@ -217,12 +254,14 @@ void ConsoleDesk::showPastScripts()
 
 void ConsoleDesk::openMachine(const QString &id)
 {
+    setMachinesView(AllMachines);
     m_machines.open(id);
     setPlace(Machines);
 }
 
 void ConsoleDesk::showMachines(const QString &status)
 {
+    setMachinesView(AllMachines);
     m_machines.showOnly(status);
     setPlace(Machines);
 }
@@ -239,6 +278,7 @@ void ConsoleDesk::handleAction(const QString &action)
 void ConsoleDesk::saveView(QSettings &to) const
 {
     to.setValue("console/place", m_place);
+    to.setValue("machines/view", m_machinesView);
     to.setValue("user", QString::fromStdString(session()->lastUser()));
     m_machines.saveView(to);
     m_software.saveView(to);
@@ -248,6 +288,7 @@ void ConsoleDesk::restoreView(const QSettings &from)
 {
     session()->setLastUser(from.value("user").toString().toStdString());
     m_machines.restoreView(from);
+    setMachinesView(from.value("machines/view").toInt());
     m_software.restoreView(from);
     setPlace(from.value("console/place").toInt());   // not Accounts: nobody is signed in yet
 }

@@ -7,6 +7,7 @@
 #include "updraft/base/Time.h"
 #include "updraft/keys/SigningKey.h"
 #include "updraft/secret_store/SecretStore.h"
+#include "updraft/model/MachineName.h"
 #include "updraft/model/TrustFile.h"
 
 #include <cstdlib>
@@ -19,6 +20,7 @@ using updraft::base::CommandLine;
 using updraft::base::Json;
 using updraft::base::Text;
 using updraft::base::Time;
+using updraft::MachineName;
 using updraft::certs::EnrolledMachine;
 using updraft::keys::KeyRing;
 using updraft::keys::KnownFleet;
@@ -31,7 +33,8 @@ constexpr int kOk = 0, kFail = 1, kUsage = 2;
 const char *const kText =
     "usage: updraftctl fleet enrol-code [--uses N] [--days N] [--label TEXT] [--machine ID] [--old]    a code that machines join with, shown once\n"
     "       updraftctl fleet enrolled                               the machines that joined, and who vouched for them\n"
-    "       updraftctl fleet vouch [ID ...] [--fingerprint HEX]     sign that these keys are those machines'; without ID: all that joined with your codes\n"
+    "       updraftctl fleet vouch [ID ...] [--fingerprint HEX]     sign that these keys and names are those machines'; without ID: all that joined with your codes\n"
+    "       updraftctl fleet vouch ID --name NAME                   it was vouched for under another name, and this one is right\n"
     "       updraftctl fleet shut-out|let-in|join-again ID ...      join-again: it needs a new code\n"
     "       updraftctl fleet settings [ID]                          what the fleet decides, or what one machine gets and why\n"
     "       updraftctl fleet settings set (--all | --category role.kiosk | --group NAME | --machine ID) NAME=VALUE ...    NAME= leaves it to the machine again\n"
@@ -53,6 +56,7 @@ CommandLine options()
         .add({"fingerprint", "hex", "vouch: the one the machine itself shows (updraftd fingerprint), when it joined with somebody else's code", ""})
         .add({"all", "", "settings set: for all machines", ""})
         .add({"category", "category.value", "settings set: for the machines with this value", ""})
+        .add({"name", "name", "vouch: what the machine is called now, when it was vouched for under another name", ""})
         .add({"group", "name", "settings set: for the machines of this host group", ""})
         .add({"yes", "", "settings sign: don't ask", ""})
         .positionals(1, 200, "enrol-code|enrolled|vouch|shut-out|let-in|join-again|settings ...");
@@ -67,6 +71,20 @@ std::string standing(const EnrolledMachine &m)
     if (m.standing == S::Vouched) return "vouched for by " + m.byName;
     if (m.standing == S::Broken) return "NOT the key " + m.byName + " vouched for";
     return m.standing == S::Fits ? "joined with your code: vouch" : "nobody vouched yet" + (m.note.empty() ? "" : " (" + m.note + ")");
+}
+
+std::string nameOf(const EnrolledMachine &m, const std::map<std::string, std::string> &called)
+{
+    const auto it = called.find(m.machine);
+    return it == called.end() ? std::string() : it->second;
+}
+
+std::string nameNote(const EnrolledMachine &m, const std::map<std::string, std::string> &called)
+{
+    const std::string name = nameOf(m, called);
+    if (name.empty()) return {};
+    if (m.standing != EnrolledMachine::Standing::Vouched || m.called(name)) return "  " + name;
+    return m.name.empty() ? "; its name \"" + name + "\" is not vouched for" : " as \"" + m.name + "\", now called \"" + name + "\"";
 }
 } // namespace
 
@@ -137,15 +155,25 @@ int MachinesCommand::code()
     return kOk;
 }
 
+std::optional<std::map<std::string, std::string>> MachinesCommand::names(std::string *why) const
+{
+    const auto r = call("GET", "/admin/machines", {}, why);
+    if (!r) return std::nullopt;
+    std::map<std::string, std::string> all;
+    for (const Json &m : (*r)["machines"].array()) all[m["id"].asString()] = MachineName::reported(m);
+    return all;
+}
+
 int MachinesCommand::list()
 {
     std::string why;
     if (!withKey(&why)) return fail(why);
     const auto r = call("GET", "/admin/enrolment", {}, &why);
-    if (!r) return fail(why);
+    const auto called = r ? names(&why) : std::nullopt;
+    if (!called) return fail(why);
     for (const Json &c : (*r)["codes"].array())
         if (!c["ended"].asBool()) std::cout << "code " << c["hash"].asString().substr(0, 12) << "  " << c["used"].asInt() << " of " << c["uses"].asInt() << " used, until " << c["until"].asString() << "  " << c["label"].asString() << "\n";
-    for (const EnrolledMachine &m : m_desk->read(*r)) std::cout << m.machine << "  " << standing(m) << (m.asked.empty() ? "" : "; another key asked to join as this machine on " + m.asked) << "\n";
+    for (const EnrolledMachine &m : m_desk->read(*r)) std::cout << m.machine << "  " << standing(m) << nameNote(m, *called) << (m.asked.empty() ? "" : "; another key asked to join as this machine on " + m.asked) << "\n";
     return kOk;
 }
 
@@ -155,21 +183,30 @@ int MachinesCommand::vouch()
     const std::vector<std::string> named(m_p.positional().begin() + 1, m_p.positional().end());
     if (!withKey(&why)) return fail(why);
     const auto r = call("GET", "/admin/enrolment", {}, &why);
-    if (!r) return fail(why);
-    if (m_p.isSet("fingerprint") && named.size() != 1) return bad("--fingerprint goes with one machine");
+    const auto called = r ? names(&why) : std::nullopt;
+    if (!called) return fail(why);
+    if ((m_p.isSet("fingerprint") || m_p.isSet("name")) && named.size() != 1) return bad("--fingerprint and --name go with one machine");
     int done = 0, left = 0;
     for (const EnrolledMachine &m : m_desk->read(*r)) {
         const bool meant = named.empty() || std::any_of(named.begin(), named.end(), [&](const std::string &n) { return n.size() >= 6 && m.machine.starts_with(n); });
-        if (!meant || m.standing == EnrolledMachine::Standing::Vouched || m.access != "open") continue;
-        const bool sure = m.standing == EnrolledMachine::Standing::Fits || (m_p.isSet("fingerprint") && m_p.value("fingerprint") == KeyFingerprint::of(m.key));
+        const std::string name = nameOf(m, *called);
+        const bool renamed = m.standing == EnrolledMachine::Standing::Vouched && !m.called(name);
+        if (!meant || (m.standing == EnrolledMachine::Standing::Vouched && !renamed) || m.access != "open") continue;
+        if (m_p.isSet("name") && m_p.value("name") != name) return fail(m.machine + " is not called that: \"" + name + "\"");
+        if (renamed && !m_p.isSet("name")) {
+            ++left;
+            if (!named.empty()) std::cerr << m.machine << nameNote(m, *called) << ". If that is right, vouch for it with --name \"" << name << "\"\n";
+            continue;
+        }
+        const bool sure = renamed || m.standing == EnrolledMachine::Standing::Fits || (m_p.isSet("fingerprint") && m_p.value("fingerprint") == KeyFingerprint::of(m.key));
         if (!sure) {
             ++left;
             if (!named.empty()) std::cerr << m.machine << ": it did not join with a code of yours. Compare its fingerprint (updraftd fingerprint) and give it with --fingerprint\n";
             continue;
         }
-        const auto body = m_desk->vouch(m, Time::now(), &why);
+        const auto body = m_desk->vouch(m, name, Time::now(), &why);
         if (!body || !call("POST", "/admin/machines/" + m.machine + "/vouch", *body, &why)) return fail(why);
-        std::cout << "vouched for " << m.machine << "\n";
+        std::cout << "vouched for " << m.machine << (name.empty() ? "" : "  " + name) << "\n";
         ++done;
     }
     if (!done) std::cout << (left ? "nothing to vouch for with your codes; others are waiting\n" : "nothing to vouch for\n");

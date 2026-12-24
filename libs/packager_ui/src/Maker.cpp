@@ -16,6 +16,7 @@ Packager::Made Maker::run(const Order &o) const
 {
     const Packager p(m_host.work);
     if (!o.release) return p.build(o.found, o.recipe, o.folder, o.replace);
+    if (o.server) return p.toServer(o.found, o.recipe, o.at, o.key, o.notes);   // stopped half way, the next try goes on from there
     if (!o.github) return p.release(o.found, o.recipe, o.folder, o.key, o.notes);
     const base::ScratchDir work;
     auto m = p.release(o.found, o.recipe, work.path(), o.key, o.notes);

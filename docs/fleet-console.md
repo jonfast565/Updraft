@@ -54,7 +54,7 @@ a rule change or a push was refused because of that, it asks whether to send it 
 | Compliance | Rules with pass / fail / can't-tell counts, the failing machines with evidence, rule editor |
 | Activity | **This session**: what happened in this console since it started (connections, pushes, rule changes). **Server record**: what the server says every admin did |
 | Packager | Drop a file of any kind; get a package or a signed release ([packager.md](packager.md)). Works on your computer, without a server. **Script IDE** opens the [IDE](ide.md), in the Qt Quick window from the **Fleet** menu |
-| Settings | The server and signing in to another, notifications; the fleet's root certificate and accounts, and [your saved signing keys](signing-keys.md) |
+| Settings | The server and signing in to another, where signed policies are [published](#publishing), notifications, colors; the fleet's root certificate and accounts, and [your saved signing keys](signing-keys.md) |
 | Accounts | Admins only. **Signing in**: people, their roles and sessions, second factors, the shared token, company sign-in ([accounts.md](accounts.md)). **Signing**: whose signature counts, requests that wait, **Renew all**, replacing a key ([central-control.md](central-control.md)) |
 
 ![Machines](screenshots/fleet-2-machines-light.png) ![Software](screenshots/fleet-5-software.png)
@@ -472,6 +472,7 @@ See the README's table of what each kind of work supports on each platform.
 `config.jsn` for a [client on an old system](old-systems.md#joining-a-fleet).
 
 - A machine that joined with **your** code can be vouched for with one click: the console checks that its key belongs to that code. For any other, type the fingerprint that the machine itself shows (`updraftd fingerprint`).
+- Vouching covers the machine's **name**. When it changes, the state says so, and **Vouch…** shows the old and the new name before it signs.
 - **Shut out** takes effect at once, **Let in** undoes it. **Let join again…** is for a machine that was set up anew or copied; it needs a new code.
 - Making codes needs the role operator and your own key on this computer. Vouching needs the right `enrol`, shutting out the role admin.
 
@@ -479,6 +480,12 @@ See the README's table of what each kind of work supports on each platform.
 
 - *Value* is what that line sets. For a single machine, *On the machine* says what it gets and from where, or **Locked there** and **Not possible there**. Below: *In force*, *On their way*, *Being tried*, *Waiting for a signature* or *Not kept* with the reason.
 - *Signed by* **Server**: done when you save, for an admin signed in with a second factor. **Person**: it could run a program or change where software comes from, so somebody with the right `protected-settings` has to read and sign it (**Sign for … machines…**).
+
+In the Qt Quick window (`--quick`) both are behind the switch on **Machines**, which counts what waits for a person: machines to vouch for, and machines whose settings wait for a signature.
+
+- *Vouch for … with your code…* shows the names first, and signs those that stay ticked. *Vouch for … changed names…* lists the machines whose name is not the one vouched for; there none is ticked.
+- **Settings** on a machine is in its **⋯** menu; *For…* opens a category, a group or a machine that nothing is set for yet. Every setting is a form, a product or a VM network too, and is checked as it is typed.
+- The settings of a machine show where each value comes from. A small figure marks those that a person signs.
 
 How it works: [central-control.md](central-control.md#machines).
 

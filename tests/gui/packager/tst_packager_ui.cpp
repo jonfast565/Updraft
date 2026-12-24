@@ -366,6 +366,29 @@ public:
         UPDRAFT_COMPARE(b.focused(), QString("chooseFile"));
     }
 
+    // The form grows above the field that has the keyboard: it stays in sight, although nobody moved to another one.
+    void theFieldStaysInSightWhenTheFormGrows()
+    {
+        Bench b;
+        b.w->resize(b.w->minimumSize());
+        b.open(b.installer());
+        b.desk->output()->setRelease(true);
+        QuickLook::settle();
+        QQuickItem *notes = QuickLook::item(b.w, "notes");
+        REQUIRE(notes);
+        notes->forceActiveFocus();
+        const auto inSight = [&] {
+            const QRectF where = notes->mapRectToScene(QRectF(0, 0, notes->width(), notes->height()));
+            return where.top() >= 0 && where.bottom() <= QuickLook::item(b.w, "make")->mapToScene(QPointF()).y();   // above the bar with the button
+        };
+        UPDRAFT_TRY(inSight(), 5000);
+        b.desk->output()->setPlace(packager_ui::OutputModel::FleetServer);
+        UPDRAFT_TRY(QuickLook::item(b.w, "session"), 5000);
+        QuickLook::settle();   // the fields below move only with the next frame
+        UPDRAFT_TRY(inSight(), 5000);
+        b.look("packager-server");
+    }
+
     void everyControlHasAName()
     {
         Bench b;
@@ -412,5 +435,6 @@ UPDRAFT_CASE(TstPackagerUi, whatWasPutRightIsSaid)
 UPDRAFT_CASE(TstPackagerUi, makingShowsHowFarItIs)
 UPDRAFT_CASE(TstPackagerUi, aFileOnTheIconIsOpened)
 UPDRAFT_CASE(TstPackagerUi, theKeyboardAlone)
+UPDRAFT_CASE(TstPackagerUi, theFieldStaysInSightWhenTheFormGrows)
 UPDRAFT_CASE(TstPackagerUi, everyControlHasAName)
 UPDRAFT_CASE(TstPackagerUi, thePaneStandsAlone)

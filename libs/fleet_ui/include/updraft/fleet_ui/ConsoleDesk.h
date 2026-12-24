@@ -5,6 +5,8 @@
 #include "updraft/fleet_ui/ComplianceDesk.h"
 #include "updraft/fleet_ui/ConsoleCore.h"
 #include "updraft/fleet_ui/FilesDesk.h"
+#include "updraft/fleet_ui/JoiningDesk.h"
+#include "updraft/fleet_ui/MachineSettingsDesk.h"
 #include "updraft/fleet_ui/MachinesDesk.h"
 #include "updraft/fleet_ui/MyAccountDesk.h"
 #include "updraft/fleet_ui/OverviewModel.h"
@@ -14,6 +16,7 @@
 #include "updraft/fleet_ui/ScriptsDesk.h"
 #include "updraft/fleet_ui/SendDesk.h"
 #include "updraft/fleet_ui/SessionWindows.h"
+#include "updraft/fleet_ui/SettingsDesk.h"
 #include "updraft/fleet_ui/SignDesk.h"
 #include "updraft/fleet_ui/SignInModel.h"
 #include "updraft/fleet_ui/SoftwareDesk.h"
@@ -30,6 +33,9 @@ class UPDRAFT_FLEET_UI_EXPORT ConsoleDesk : public QObject {
     Q_PROPERTY(updraft::fleet_ui::SignInModel *signIn READ signIn CONSTANT FINAL)
     Q_PROPERTY(updraft::fleet_ui::OverviewModel *overview READ overview CONSTANT FINAL)
     Q_PROPERTY(updraft::fleet_ui::MachinesDesk *machines READ machines CONSTANT FINAL)
+    Q_PROPERTY(updraft::fleet_ui::JoiningDesk *joining READ joining CONSTANT FINAL)
+    Q_PROPERTY(updraft::fleet_ui::MachineSettingsDesk *machineSettings READ machineSettings CONSTANT FINAL)
+    Q_PROPERTY(int machinesView READ machinesView WRITE setMachinesView NOTIFY placeChanged FINAL)   // of the Machines page
     Q_PROPERTY(updraft::fleet_ui::SendDesk *sending READ sending CONSTANT FINAL)
     Q_PROPERTY(updraft::fleet_ui::RolloutsDesk *rollouts READ rollouts CONSTANT FINAL)
     Q_PROPERTY(updraft::fleet_ui::ActivityDesk *activity READ activity CONSTANT FINAL)
@@ -40,6 +46,7 @@ class UPDRAFT_FLEET_UI_EXPORT ConsoleDesk : public QObject {
     Q_PROPERTY(updraft::packager_ui::PackagerDesk *packager READ packager CONSTANT FINAL)
     Q_PROPERTY(bool adding READ adding WRITE setAdding NOTIFY placeChanged FINAL)   // the packager is open on the Software page
     Q_PROPERTY(updraft::fleet_ui::ScriptsDesk *scripts READ scripts CONSTANT FINAL)
+    Q_PROPERTY(updraft::fleet_ui::SettingsDesk *settings READ settings CONSTANT FINAL)
     Q_PROPERTY(updraft::fleet_ui::FilesDesk *files READ files CONSTANT FINAL)      // what a machine sent back
     Q_PROPERTY(updraft::fleet_ui::PlanForm *plan READ plan CONSTANT FINAL)
     Q_PROPERTY(updraft::fleet_ui::SignDesk *signing READ signing CONSTANT FINAL)   // the one question before a key signs
@@ -62,12 +69,18 @@ class UPDRAFT_FLEET_UI_EXPORT ConsoleDesk : public QObject {
 public:
     enum Place { Overview, Machines, Software, Rollouts, Scripts, Compliance, Activity, Settings, Accounts, PlaceCount };
     Q_ENUM(Place)
+    enum MachinesView { AllMachines, JoiningMachines, SettingsOfMachines };
+    Q_ENUM(MachinesView)
     explicit ConsoleDesk(ConsoleCore *core, QObject *parent = nullptr);
 
     ConsoleCore *core() const { return m_core; }
     SignInModel *signIn() { return &m_signIn; }
     OverviewModel *overview() { return &m_overview; }
     MachinesDesk *machines() { return &m_machines; }
+    JoiningDesk *joining() { return &m_joining; }
+    MachineSettingsDesk *machineSettings() { return &m_machineSettings; }
+    int machinesView() const { return m_machinesView; }
+    void setMachinesView(int view);
     SendDesk *sending() { return &m_sending; }
     RolloutsDesk *rollouts() { return &m_rollouts; }
     ActivityDesk *activity() { return &m_activity; }
@@ -85,10 +98,11 @@ public:
     SessionWindows *sessions() { return &m_sessions; }                  // terminals and screens, in windows of their own
     ScriptsDesk *scripts() { return &m_scripts; }
     FilesDesk *files() { return &m_files; }
+    SettingsDesk *settings() { return &m_settings; }
     RunReview *review() { return &m_review; }
     bool inEditor() const { return m_inEditor; }
     void setInEditor(bool on);
-    void setPublishing(Publishing *publishing);   // where the catalogue is
+    void setPublishing(Publishing *publishing);                          // where the catalogue and the policy are, and what Settings changes
     void setRolloutPlans(RolloutPlans *plans);                           // they ask in this window from now on
     int place() const { return m_place; }
     void setPlace(int place);
@@ -113,6 +127,7 @@ public:
     Q_INVOKABLE void openIde() { emit ideWanted(); }
     Q_INVOKABLE void showAccount() { session()->showAccount(); }
     Q_INVOKABLE void openMachine(const QString &id);
+    Q_INVOKABLE void openMachineSettings();                              // of the machine that is chosen
     Q_INVOKABLE void newRollout();
     Q_INVOKABLE QVariantList sharedResults();                            // {command, title}: pushes that were for every machine chosen, newest first
     Q_INVOKABLE void showShared(const QString &command);                 // its results on the machines chosen
@@ -138,12 +153,15 @@ private:
     SessionController *session() const { return m_core->session(); }
     std::pair<QString, ui_style::Tone> status() const;
     void say(const Message &m);
+    void tellShown();
     void onConnection(bool ok, const QString &problem);
     void onSession();
     ConsoleCore *m_core;
     SignInModel m_signIn;
     OverviewModel m_overview;
     MachinesDesk m_machines;
+    JoiningDesk m_joining;
+    MachineSettingsDesk m_machineSettings;
     SendDesk m_sending;
     RolloutsDesk m_rollouts;
     ActivityDesk m_activity;
@@ -156,6 +174,7 @@ private:
     MyAccountDesk m_me;
     CertificateKeeper m_certificates;
     QPointer<Publishing> m_publishing;
+    SettingsDesk m_settings;
     PlanForm m_plan;
     SignDesk m_signing;
     SureDesk m_sure;
@@ -163,7 +182,7 @@ private:
     bool m_inEditor = false;
     SessionWindows m_sessions;
     QTimer m_clock;
-    int m_place = Overview;
+    int m_place = Overview, m_machinesView = AllMachines;
     bool m_adding = false;
     Message m_message;
 };

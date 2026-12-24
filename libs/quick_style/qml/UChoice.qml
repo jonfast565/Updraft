@@ -8,6 +8,7 @@ Item {
     property var options: []
     property int current: 0
     property string name
+    property string part: "choice"   // what its choices are found by, where two of these are on screen
     signal picked(int index)
     implicitWidth: row.implicitWidth
     implicitHeight: Theme.control
@@ -22,7 +23,7 @@ Item {
                 id: option
                 required property int index
                 required property string modelData
-                objectName: "choice" + index
+                objectName: choice.part + index
                 text: modelData
                 implicitWidth: words.implicitWidth + 16
                 implicitHeight: Theme.control

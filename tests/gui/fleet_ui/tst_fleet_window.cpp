@@ -729,8 +729,9 @@ public:
         test::Wait::wait(100);
         world.look("console-16-smallest-overview");
         world.desk()->setPlace(ConsoleDesk::Settings);
+        world.desk()->settings()->choose("colors");
         QuickLook::settle();
-        REQUIRE(QuickLook::click(world.w(), "emptyAction"));
+        REQUIRE(QuickLook::click(world.w(), "colorsOpen"));
         UPDRAFT_TRY(QuickLook::item(world.w(), "hex3"), 5000);
         world.look("console-18-smallest-colors");
         REQUIRE(QuickLook::click(world.w(), "no"));
