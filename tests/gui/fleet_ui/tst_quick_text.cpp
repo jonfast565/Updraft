@@ -1,7 +1,7 @@
 // The terminal and the script editor as parts of a Qt Quick window: the same keys, clipboard, history and pictures as their
 // widgets have in tst_terminal_ui and tst_script_editor.
 #include "../support/QuickLook.h"
-#include "updraft/fleet_ui/ScriptDocument.h"
+#include "updraft/code_edit/ScriptDocument.h"
 #include "updraft/fleet_ui/TerminalItem.h"
 
 #include <QClipboard>
@@ -12,7 +12,7 @@
 #include <QTextBlock>
 
 using namespace updraft;
-using fleet_ui::ScriptDocument;
+using code_edit::ScriptDocument;
 using fleet_ui::TerminalItem;
 using test::QuickLook;
 
@@ -46,7 +46,7 @@ struct Terminal {
 };
 
 struct Editor {
-    std::unique_ptr<QQuickWindow> window = QuickLook::stage("Updraft.Fleet", "ScriptPad", {720, 420});
+    std::unique_ptr<QQuickWindow> window = QuickLook::stage("Updraft.Code", "ScriptPad", {720, 420});
     QQuickItem *area = QuickLook::item(window.get(), "script");
     ScriptDocument *doc = window->contentItem()->findChild<ScriptDocument *>();
     explicit Editor(const QString &interpreter, const QString &text = {})

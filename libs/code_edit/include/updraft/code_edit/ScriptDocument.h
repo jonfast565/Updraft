@@ -1,21 +1,18 @@
 #pragma once
 #include "updraft/code_edit/ScriptEditing.h"
 #include "updraft/code_edit/ScriptHighlighter.h"
-#include "updraft/fleet_ui/Export.h"
+#include "updraft/code_edit/Export.h"
 
 #include <QQuickItem>
 #include <QQuickPaintedItem>
 #include <QTextDocument>
 #include <QtQml/qqmlregistration.h>
 
-namespace updraft::fleet_ui {
-
-using code_edit::ScriptEditing;
-using code_edit::ScriptHighlighter;
+namespace updraft::code_edit {
 
 // The script in a Qt Quick text area: colours, keys, completion, brackets, find and replace. The area draws the text; what
 // editing means is ScriptEditing's.
-class UPDRAFT_FLEET_UI_EXPORT ScriptDocument : public QObject {
+class UPDRAFT_CODE_EDIT_EXPORT ScriptDocument : public QObject {
     Q_OBJECT
     QML_ELEMENT
     Q_PROPERTY(QQuickItem *area READ area WRITE setArea NOTIFY areaChanged FINAL)
@@ -87,10 +84,10 @@ private:
 };
 
 // The numbers beside it, for the lines that are in sight.
-class UPDRAFT_FLEET_UI_EXPORT LineNumbers : public QQuickPaintedItem {
+class UPDRAFT_CODE_EDIT_EXPORT LineNumbers : public QQuickPaintedItem {
     Q_OBJECT
     QML_ELEMENT
-    Q_PROPERTY(updraft::fleet_ui::ScriptDocument *script READ script WRITE setScript NOTIFY changed FINAL)
+    Q_PROPERTY(updraft::code_edit::ScriptDocument *script READ script WRITE setScript NOTIFY changed FINAL)
     Q_PROPERTY(double offset MEMBER m_offset NOTIFY changed FINAL)     // how far the text is scrolled
     Q_PROPERTY(QFont font MEMBER m_font NOTIFY changed FINAL)
     Q_PROPERTY(QColor color MEMBER m_color NOTIFY changed FINAL)
@@ -110,4 +107,4 @@ private:
     QColor m_color, m_strong;
 };
 
-} // namespace updraft::fleet_ui
+} // namespace updraft::code_edit

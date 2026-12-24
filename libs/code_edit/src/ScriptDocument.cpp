@@ -1,4 +1,4 @@
-#include "updraft/fleet_ui/ScriptDocument.h"
+#include "updraft/code_edit/ScriptDocument.h"
 
 #include <QAbstractTextDocumentLayout>
 #include <QFontMetricsF>
@@ -8,7 +8,7 @@
 
 #include <algorithm>
 
-namespace updraft::fleet_ui {
+namespace updraft::code_edit {
 
 void ScriptDocument::setArea(QQuickItem *area)
 {
@@ -226,4 +226,4 @@ void LineNumbers::paint(QPainter *p)
     }
 }
 
-} // namespace updraft::fleet_ui
+} // namespace updraft::code_edit
