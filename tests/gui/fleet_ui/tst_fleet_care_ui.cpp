@@ -409,6 +409,21 @@ public:
         snapBoth(world.w.get(), "wake-2-sent");
         const auto sent = world.call("GET", "/admin/commands").body;
         REQUIRE_MESSAGE(sent.find("\"wake\"") != std::string::npos, sent);
+
+        // on two networks: one question, one command for each
+        const QString den = "00000000000000d1";
+        UPDRAFT_COMPARE(world.call("POST", "/v1/report", R"({"reports":[{"type":"telemetry","machine":"00000000000000d1","platform":"macos-arm64","agent":"1.2.0","label":"Den","facts":{}}]})").status, 200);
+        UPDRAFT_COMPARE(world.call("POST", "/v1/report", R"({"reports":[{"type":"machine_wake","machine":"00000000000000d1","network":"home","macs":["a4:83:e7:01:02:04"],"send":false}]})").status, 200);
+        UPDRAFT_COMPARE(world.call("POST", "/v1/report", R"({"reports":[{"type":"machine_wake","machine":")" + kRoomy.toStdString() + R"(","network":"home","macs":[],"send":true}]})").status, 200);
+        world.lastSeenDaysAgo(den, 30);
+        world.client.refresh();
+        UPDRAFT_TRY(world.client.machines().size() == 4, 10000);
+        asked.clear();
+        const auto before = world.client.commands().size();
+        world.w->core()->askHowToWake({kSilent, den});
+        UPDRAFT_TRY(world.client.commands().size() == before + 2, 10000);
+        UPDRAFT_COMPARE(asked.size(), 1);
+        REQUIRE((asked[0].contains("Wake Lobby through Build Mac.") && asked[0].contains("Wake Den through")));
     }
 
     void severalMachinesGetTagsAddedAndRemoved()

@@ -5,7 +5,7 @@ namespace updraft::fleet_ui {
 using ui_style::Tone;
 
 ConsoleDesk::ConsoleDesk(ConsoleCore *core, QObject *parent)
-    : QObject(parent), m_core(core), m_signIn(core->client(), core->session()->store(), core->session()->browser()), m_machines(core), m_sending(core)
+    : QObject(parent), m_core(core), m_signIn(core->client(), core->session()->store(), core->session()->browser()), m_machines(core), m_sending(core), m_rollouts(core)
 {
     using C = QtFleetClient;
     using S = SessionController;
@@ -14,6 +14,7 @@ ConsoleDesk::ConsoleDesk(ConsoleCore *core, QObject *parent)
     core->setAskToSend([this](fleet::CommandAction action, const QString &product, const QString &version, const fleet::Packages *packages, const PushTarget &target) {
         m_sending.begin({action, product, version, packages ? std::optional(*packages) : std::nullopt, target});
     });
+    core->setAskToSign([this](const SignQuestion &question, SignQuestion::Answer answer) { m_signing.ask(question, std::move(answer)); });
     connect(&m_signIn, &SignInModel::signedIn, session(), &S::signedIn);
     connect(&m_signIn, &SignInModel::tokenAccepted, this, [this](const QUrl &server, const QByteArray &token) {
         if (const QString why = m_core->connectWithToken(server, token); !why.isEmpty()) say({why, Tone::Danger, About::Work});
@@ -88,6 +89,28 @@ void ConsoleDesk::onSession()
     else if (m_message.about == About::Session) say({});
     if (m_place == Accounts && !admin()) setPlace(Overview);
     emit changed();
+}
+
+void ConsoleDesk::setRolloutPlans(RolloutPlans *plans)
+{
+    plans->setAsk({[this](const rollout::Inventory &inv, const rollout::Plan &draft, PlanForm::Save save) { m_plan.ask(inv, draft, std::move(save)); },
+                   [this](const SignQuestion &question, SignQuestion::Answer answer) { m_signing.ask(question, std::move(answer)); },
+                   [this](const SureQuestion &question, std::function<void()> yes) { m_sure.ask(question, std::move(yes)); }});
+    connect(plans, &RolloutPlans::notice, m_core, &ConsoleCore::showNotice);
+    connect(plans, &RolloutPlans::notificationRaised, m_core, &ConsoleCore::notificationRaised);
+    m_core->setStage([plans = QPointer(plans)](const rollout::Plan &plan, std::function<void()> saved) { if (plans) plans->askCreateFrom(plan, std::move(saved)); });
+    m_core->resultsDesk()->setPlans([plans = QPointer(plans)](const QString &id) -> std::optional<rollout::Plan> {
+        const RolloutView *v = plans ? plans->view(id) : nullptr;
+        return v ? std::optional(v->plan) : std::nullopt;
+    });
+    m_rollouts.staged()->setPlans(plans);
+}
+
+void ConsoleDesk::newRollout()
+{
+    m_rollouts.setView(RolloutsDesk::Staged);
+    setPlace(Rollouts);
+    m_rollouts.staged()->create();
 }
 
 void ConsoleDesk::openMachine(const QString &id)

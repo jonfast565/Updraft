@@ -126,7 +126,7 @@ private:
     void wake(const fleet::WakePlan &plan);
     void sendAtOnce(const fleet::Command &command, const QString &summary, PushController::Done done);
     void sendSigned(const BuiltCommand &built, const keys::KeyRef &key, PushController::Done done);
-    void sendInTurn(std::vector<fleet::Command> commands, const keys::KeyRef &key);   // each after the one before, so that serials arrive in order
+    void sendInTurn(std::vector<fleet::Command> commands, const keys::KeyRef &key, PushController::Done done = {});   // each after the one before, so that serials arrive in order; `done` once all are sent
     static QString refusal(int status, const QJsonObject &answer);
     template <class W> W *openSession(QHash<QString, QPointer<W>> &windows, const QString &machine, const QString &name);
 

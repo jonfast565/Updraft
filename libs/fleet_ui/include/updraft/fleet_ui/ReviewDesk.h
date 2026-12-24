@@ -1,0 +1,62 @@
+#pragma once
+#include "updraft/fleet_ui/ConsoleCore.h"
+#include "updraft/fleet_ui/RowsModel.h"
+#include "updraft/packager_ui/KeyModel.h"
+
+#include <QVariantList>
+
+namespace updraft::fleet_ui {
+
+// The second person's decision about one command: all of it, who signed it first, and approve or decline. What is shown
+// is what is signed, whatever the server lists meanwhile.
+class UPDRAFT_FLEET_UI_EXPORT ReviewDesk : public QObject {
+    Q_OBJECT
+    QML_ELEMENT
+    QML_UNCREATABLE("made by RolloutsDesk")
+    Q_PROPERTY(QString title READ title NOTIFY asked FINAL)
+    Q_PROPERTY(QString first READ first NOTIFY asked FINAL)
+    Q_PROPERTY(bool genuine READ genuine NOTIFY asked FINAL)
+    Q_PROPERTY(QString note READ note NOTIFY asked FINAL)
+    Q_PROPERTY(updraft::fleet_ui::RowsModel *facts READ facts CONSTANT FINAL)   // name, value
+    Q_PROPERTY(QVariantList texts READ texts NOTIFY asked FINAL)                // [{name, text}], in full
+    Q_PROPERTY(updraft::packager_ui::KeyModel *key READ key CONSTANT FINAL)
+    Q_PROPERTY(QString whyNot READ whyNot NOTIFY changed FINAL)                 // approve; "" when it can be
+    Q_PROPERTY(QString whyNotDecline READ whyNotDecline NOTIFY changed FINAL)
+    Q_PROPERTY(QString problem READ problem NOTIFY changed FINAL)
+public:
+    explicit ReviewDesk(ConsoleCore *core, QObject *parent = nullptr);
+    void ask(const fleet::CommandReview &review, const std::vector<std::string> &older);
+
+    static void facts(const fleet::CommandReview &review, RowsModel *into, bool withTexts = true);   // withTexts: also those that only say a text is shown below
+    QString title() const;
+    QString first() const;
+    bool genuine() const { return m_trouble.isEmpty(); }
+    QString note() const;
+    RowsModel *facts() { return &m_facts; }
+    QVariantList texts() const;
+    packager_ui::KeyModel *key() { return &m_key; }
+    QString whyNot() const;
+    QString whyNotDecline() const;
+    QString problem() const { return m_problem; }
+
+    Q_INVOKABLE void approve();
+    Q_INVOKABLE void decline();   // for good: the window has asked
+    Q_INVOKABLE void close() { m_open = false; }
+
+signals:
+    void changed();
+    void asked();
+    void finished();
+
+private:
+    void decide(const PendingWatcher::Outcome &o);
+    ConsoleCore *m_core;
+    std::optional<fleet::CommandReview> m_review;
+    std::size_t m_older = 0;
+    QString m_trouble, m_problem;   // m_trouble: why nobody should sign it
+    RowsModel m_facts;
+    packager_ui::KeyModel m_key;
+    bool m_open = false;
+};
+
+} // namespace updraft::fleet_ui

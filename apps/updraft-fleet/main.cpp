@@ -59,7 +59,14 @@ public:
         core.keysFile()->setFile(settings.value("command_keys_file").toString());
         core.scriptDesk()->setDraftsDir(QFileInfo(QString::fromStdString(publish::PlanStore::defaultDir())).path() + "/scripts");
         core.privateScripts()->setKnownFile(QString::fromStdString(sealed_script::KnownMachines::defaultFile()));
+        fleet_ui::Publishing publishing;
+        publishing.setSettings(&settings);
+        fleet_ui::RolloutPlans plans(&client, QString::fromStdString(publish::PlanStore::defaultDir()));
+        plans.setPublishing(&publishing);
+        plans.setKeys(core.keysFile()->keys());
+        QObject::connect(core.keysFile(), &fleet_ui::KeysFile::changed, &plans, [&] { plans.setKeys(core.keysFile()->keys()); });
         fleet_ui::FleetWindow window(&core);
+        window.desk()->setRolloutPlans(&plans);
         window.restoreView(settings);
         Presence presence(&settings);
         presence.serve(&core, &window, &core);

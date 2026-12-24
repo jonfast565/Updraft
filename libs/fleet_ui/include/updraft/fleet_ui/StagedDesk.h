@@ -1,0 +1,84 @@
+#pragma once
+#include "updraft/fleet_ui/ConsoleCore.h"
+#include "updraft/fleet_ui/RolloutPlans.h"
+#include "updraft/fleet_ui/RowsModel.h"
+
+namespace updraft::fleet_ui {
+
+// The staged rollouts: the chosen one's rings with their counts, and what can be done now. It shows what rollout::Judge
+// says and asks; RolloutPlans signs and saves.
+class UPDRAFT_FLEET_UI_EXPORT StagedDesk : public QObject {
+    Q_OBJECT
+    QML_ELEMENT
+    QML_UNCREATABLE("made by RolloutsDesk")
+    Q_PROPERTY(updraft::fleet_ui::RowsModel *list READ list CONSTANT FINAL)      // text, line, tone
+    Q_PROPERTY(updraft::fleet_ui::RowsModel *rings READ rings CONSTANT FINAL)    // name, stands, tone, healthy, failed, refused, waiting, soak, guard
+    Q_PROPERTY(QString chosen READ chosen WRITE choose NOTIFY changed FINAL)
+    Q_PROPERTY(QString name READ name NOTIFY changed FINAL)
+    Q_PROPERTY(QString change READ change NOTIFY changed FINAL)                  // "" when the name says it
+    Q_PROPERTY(QString phase READ phase NOTIFY changed FINAL)
+    Q_PROPERTY(int tone READ tone NOTIFY changed FINAL)
+    Q_PROPERTY(QString reason READ reason NOTIFY changed FINAL)
+    Q_PROPERTY(QStringList notes READ notes NOTIFY changed FINAL)
+    Q_PROPERTY(QString refused READ refused NOTIFY changed FINAL)                // files that can't be trusted
+    Q_PROPERTY(QString sign READ sign NOTIFY changed FINAL)                      // what the button says, "" for no button
+    Q_PROPERTY(bool overrides READ overrides NOTIFY changed FINAL)
+    Q_PROPERTY(QString whyNotSign READ whyNotSign NOTIFY changed FINAL)
+    Q_PROPERTY(QString whyNot READ whyNot NOTIFY changed FINAL)                  // the role doesn't allow changes
+    Q_PROPERTY(bool mayEdit READ mayEdit NOTIFY changed FINAL)
+    Q_PROPERTY(bool mayPublish READ mayPublish NOTIFY changed FINAL)
+    Q_PROPERTY(QString recall READ recall NOTIFY changed FINAL)                  // the menu's words, "" when there is nothing to recall
+    Q_PROPERTY(QString rollBack READ rollBack NOTIFY changed FINAL)
+public:
+    explicit StagedDesk(ConsoleCore *core, QObject *parent = nullptr);
+    void setPlans(RolloutPlans *plans);
+    RolloutPlans *plans() const { return m_plans; }
+    // Who a roll back is for first: the machines that report the version, or the groups that got it.
+    static PushTarget received(const rollout::Plan &p, const rollout::Inventory &inv);
+
+    RowsModel *list() { return &m_list; }
+    RowsModel *rings() { return &m_rings; }
+    QString chosen() const { return m_chosen; }
+    void choose(const QString &id);
+    QString name() const;
+    QString change() const;
+    QString phase() const;
+    int tone() const;
+    QString reason() const;
+    QStringList notes() const;
+    QString refused() const;
+    QString sign() const;
+    bool overrides() const;
+    QString whyNotSign() const;
+    QString whyNot() const;
+    bool mayEdit() const;
+    bool mayPublish() const;
+    QString recall() const;
+    QString rollBack() const;
+
+    Q_INVOKABLE void create();
+    Q_INVOKABLE void askToSign();
+    Q_INVOKABLE void edit();
+    Q_INVOKABLE void remove();
+    Q_INVOKABLE void publishAgain();
+    Q_INVOKABLE void askToRecall();
+    Q_INVOKABLE void askToRollBack();
+    Q_INVOKABLE void showResults();
+
+signals:
+    void changed();
+
+private:
+    const RolloutView *view() const;
+    std::optional<rollout::Verdict> verdict() const;
+    bool halted() const;
+    void refresh();
+    void putRings();
+    void withRole(void (RolloutPlans::*what)(const QString &));
+    ConsoleCore *m_core;
+    RolloutPlans *m_plans = nullptr;
+    RowsModel m_list, m_rings;
+    QString m_chosen;
+};
+
+} // namespace updraft::fleet_ui

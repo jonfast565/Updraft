@@ -109,6 +109,7 @@ public:
     std::vector<std::string> commandIds() const;
     void confirm(const std::string &command);                 // the server has it
     void note(base::TimePoint at, std::string text);          // appends to events, dropping the oldest past kMaxEvents
+    std::string ringProblem(int ring) const;   // of that one, "" when it makes sense after those before it
     std::string problem() const;        // "" when the rings and the change make sense, else why not
 };
 

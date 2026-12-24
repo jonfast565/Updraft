@@ -1,0 +1,94 @@
+#include "updraft/fleet_ui/ReviewDesk.h"
+
+namespace updraft::fleet_ui {
+
+using fleet::CommandReview;
+
+ReviewDesk::ReviewDesk(ConsoleCore *core, QObject *parent) : QObject(parent), m_core(core), m_facts({"name", "value"}), m_key(keys::Role::Commands)
+{
+    core->pending()->setAsk([this](const CommandReview &review, const std::vector<std::string> &older) { ask(review, older); });
+    connect(&m_key, &packager_ui::KeyModel::changed, this, [this] { m_problem.clear(); emit changed(); });
+    connect(core->session(), &SessionController::changed, this, &ReviewDesk::changed);
+}
+
+void ReviewDesk::facts(const CommandReview &review, RowsModel *into, bool withTexts)
+{
+    QList<QVariantMap> rows;
+    const auto texts = review.texts();
+    const auto below = [&texts](const std::string &name) { return std::any_of(texts.begin(), texts.end(), [&](const CommandReview::Fact &t) { return t.name == name; }); };
+    for (const CommandReview::Fact &f : review.facts()) {
+        if (!withTexts && below(f.name)) continue;
+        rows << QVariantMap{{"key", QString::number(rows.size())}, {"name", QString::fromStdString(f.name)}, {"value", QString::fromStdString(f.value)}};
+    }
+    into->put(rows);
+}
+
+void ReviewDesk::ask(const CommandReview &review, const std::vector<std::string> &older)
+{
+    if (m_open) return emit asked();   // what is being read stays
+    m_review = review;
+    m_older = older.size();
+    m_trouble = QString::fromStdString(review.problem(base::Time::now()));
+    m_problem.clear();
+    facts(review, &m_facts);
+    m_key.begin();
+    m_open = true;
+    emit changed();
+    emit asked();
+}
+
+QString ReviewDesk::title() const { return m_review ? SignerText::describe(m_review->command()) : QString(); }
+
+QString ReviewDesk::first() const
+{
+    if (!m_review) return {};
+    const QString who = QString::fromStdString(m_review->firstText());
+    return genuine() ? tr("Signed first by %1. The signature is genuine.").arg(who) : tr("Signed first by %1. %2").arg(who, m_trouble);
+}
+
+QString ReviewDesk::note() const
+{
+    return m_older == 0 ? QString() : tr("Approve the oldest first: some of the same machines refuse the older commands (%1) once this one has run.").arg(m_older);
+}
+
+QVariantList ReviewDesk::texts() const
+{
+    QVariantList out;
+    if (m_review)
+        for (const CommandReview::Fact &t : m_review->texts())
+            out << QVariantMap{{"name", t.name == "script.body" ? tr("Script") : QString::fromStdString(t.name)}, {"text", QString::fromStdString(t.value)}};
+    return out;
+}
+
+QString ReviewDesk::whyNotDecline() const { return m_core->session()->gate()->may("operator") ? QString() : m_core->session()->gate()->why("operator"); }
+
+QString ReviewDesk::whyNot() const
+{
+    if (!genuine()) return tr("Nobody should sign this one.");
+    if (const QString role = whyNotDecline(); !role.isEmpty()) return role;
+    return m_key.ready() ? QString() : tr("Choose your signing key.");
+}
+
+void ReviewDesk::approve()
+{
+    if (!m_open || !whyNot().isEmpty()) return;
+    const auto key = keys::SigningKey::load(m_key.key());
+    const CommandReview::Approval a = key.ok() ? m_review->approve(key.key, base::Time::now()) : CommandReview::Approval{{}, key.error};
+    m_problem = a.body.empty() ? QString::fromStdString(a.error) : m_key.accepted();
+    if (!m_problem.isEmpty()) return emit changed();
+    decide({ReviewDialog::Decision::Approve, QByteArray::fromStdString(a.body), {}});
+}
+
+void ReviewDesk::decline()
+{
+    if (m_open && whyNotDecline().isEmpty()) decide({ReviewDialog::Decision::Decline, {}, {}});
+}
+
+void ReviewDesk::decide(const PendingWatcher::Outcome &o)
+{
+    m_open = false;
+    emit finished();
+    m_core->pending()->decide(QString::fromStdString(m_review->command().id), o);
+}
+
+} // namespace updraft::fleet_ui

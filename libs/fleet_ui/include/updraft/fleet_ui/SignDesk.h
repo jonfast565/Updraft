@@ -1,0 +1,86 @@
+#pragma once
+#include "updraft/fleet_ui/Export.h"
+#include "updraft/fleet_ui/SignQuestion.h"
+#include "updraft/packager_ui/KeyModel.h"
+
+#include <QObject>
+
+namespace updraft::fleet_ui {
+
+// The one question before a key signs something that is ready: what it is, what is lost by it, and which key. The answer
+// goes to whoever asked, once.
+class UPDRAFT_FLEET_UI_EXPORT SignDesk : public QObject {
+    Q_OBJECT
+    QML_ELEMENT
+    QML_UNCREATABLE("made by ConsoleDesk")
+    Q_PROPERTY(QString title READ title NOTIFY changed FINAL)
+    Q_PROPERTY(QString summary READ summary NOTIFY changed FINAL)
+    Q_PROPERTY(QString warning READ warning NOTIFY changed FINAL)
+    Q_PROPERTY(QString verb READ verb NOTIFY changed FINAL)
+    Q_PROPERTY(bool lossy READ lossy NOTIFY changed FINAL)
+    Q_PROPERTY(bool needReason READ needReason NOTIFY changed FINAL)
+    Q_PROPERTY(bool understood READ understood WRITE setUnderstood NOTIFY changed FINAL)
+    Q_PROPERTY(QString reason READ reason WRITE setReason NOTIFY changed FINAL)
+    Q_PROPERTY(updraft::packager_ui::KeyModel *key READ key CONSTANT FINAL)
+    Q_PROPERTY(QString whyNot READ whyNot NOTIFY changed FINAL)
+    Q_PROPERTY(QString problem READ problem NOTIFY changed FINAL)
+public:
+    explicit SignDesk(QObject *parent = nullptr);
+    void ask(const SignQuestion &question, SignQuestion::Answer answer);   // while one is open, another is not asked: nothing is signed for it
+
+    QString title() const { return m_question.title; }
+    QString summary() const { return m_question.summary; }
+    QString warning() const { return m_question.warning; }
+    QString verb() const { return m_question.verb; }
+    bool lossy() const { return m_question.lossy; }
+    bool needReason() const { return m_question.needReason; }
+    bool understood() const { return m_understood; }
+    void setUnderstood(bool on);
+    QString reason() const { return m_reason; }
+    void setReason(const QString &r);
+    packager_ui::KeyModel *key() { return &m_key; }
+    QString whyNot() const;
+    QString problem() const { return m_problem; }
+
+    Q_INVOKABLE void sign();
+    Q_INVOKABLE void close();   // without signing
+
+signals:
+    void changed();
+    void asked();
+    void finished();
+
+private:
+    SignQuestion m_question;
+    SignQuestion::Answer m_answer;
+    packager_ui::KeyModel m_key;
+    bool m_understood = false;
+    QString m_reason, m_problem;
+};
+
+// Yes or no before something is given up.
+class UPDRAFT_FLEET_UI_EXPORT SureDesk : public QObject {
+    Q_OBJECT
+    QML_ELEMENT
+    QML_UNCREATABLE("made by ConsoleDesk")
+    Q_PROPERTY(QString title READ title NOTIFY asked FINAL)
+    Q_PROPERTY(QString words READ words NOTIFY asked FINAL)
+    Q_PROPERTY(QString verb READ verb NOTIFY asked FINAL)
+public:
+    using QObject::QObject;
+    void ask(const SureQuestion &question, std::function<void()> yes);
+    QString title() const { return m_question.title; }
+    QString words() const { return m_question.words; }
+    QString verb() const { return m_question.verb; }
+    Q_INVOKABLE void yes();
+    Q_INVOKABLE void close() { m_yes = {}; }
+
+signals:
+    void asked();
+
+private:
+    SureQuestion m_question;
+    std::function<void()> m_yes;
+};
+
+} // namespace updraft::fleet_ui
