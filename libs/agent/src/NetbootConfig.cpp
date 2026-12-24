@@ -1,4 +1,5 @@
 #include "updraft/agent/NetbootConfig.h"
+#include "updraft/certs/Certificate.h"
 #include "updraft/base/Fs.h"
 #include "updraft/fleet/Command.h"
 
@@ -105,8 +106,8 @@ private:
     {
         const Json &a = m_o["agent_config"];
         if (a.isNull()) return true;
-        if (!a.isObject() || !a["public_key"].isString() || a["public_key"].asString().empty())
-            return reject(m_why, "netboot.agent_config must be an agent config object with its public_key");
+        if (!a.isObject() || !certs::Certificate::parseRootText(a["root_certificate"].asString(), nullptr))
+            return reject(m_why, "netboot.agent_config must be an agent config object with its root_certificate");
         m_c->agentConfig = a;
         return true;
     }

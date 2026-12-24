@@ -3,7 +3,7 @@
 #include "updraft/agent/Export.h"
 #include "updraft/agent/ScriptRunner.h"
 #include "updraft/fleet/Command.h"
-#include "updraft/fleet/CommandKeys.h"
+#include "updraft/fleet/Signers.h"
 #include "updraft/io/Scheduler.h"
 #include "updraft/sealed/Link.h"
 #include "updraft/terminal/HostSession.h"
@@ -27,7 +27,7 @@ public:
         std::string reportUrl, reportToken;   // the relay must be on the fleet server's host
         std::string machineId;                // hashed, as reports carry it
         std::string keyFile;                  // the machine's key (fleet::MachineKey)
-        fleet::CommandKeys commandKeys = {};
+        std::function<bool()> twoPeople = [] { return false; };   // whether the trust file wants two people for anything
         RelayConnector connect = {};
         terminal::HostSession::Options session = {};   // tests: shorter limits
     };

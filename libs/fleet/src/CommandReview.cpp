@@ -45,16 +45,16 @@ public:
 // Shown on their own lines, in words.
 bool isHeader(const std::string &path)
 {
-    static const std::vector<std::string> names = {"v", "id", "serial", "issued", "expires", "action", "all"};
+    static const std::vector<std::string> names = {"v", "id", "account", "serial", "issued", "expires", "action", "all"};
     return std::find(names.begin(), names.end(), path) != names.end() || path.starts_with("machines[") || path.starts_with("host_groups[");
 }
 
 } // namespace
 
-std::optional<CommandReview> CommandReview::open(std::string_view envelope, const CommandKeys &keys, std::string *why)
+std::optional<CommandReview> CommandReview::open(std::string_view envelope, const Trust &trust, base::TimePoint now, std::string *why)
 {
     const auto env = CommandEnvelope::parse(envelope);
-    if (!env || !env->cosigned || env->signatures.size() != 1) { reject(why, "not a command waiting for a second signature"); return std::nullopt; }
+    if (!env || env->signatures.size() != 1) { reject(why, "not a command waiting for a second signature"); return std::nullopt; }
     const auto c = CommandCodec::decode(env->payload, why);
     if (!c) return std::nullopt;
     if (!c->cosign) { reject(why, "the command is not made for two signatures"); return std::nullopt; }
@@ -62,20 +62,21 @@ std::optional<CommandReview> CommandReview::open(std::string_view envelope, cons
     r.m_payload = env->payload;
     r.m_json = Json::parse(env->payload).value_or(Json());
     r.m_command = *c;
-    r.m_keys = keys;
-    const CommandSignature &sig = env->signatures.front();
-    r.m_signer = keys.signer(sig.key);
-    const CommandKey *k = keys.find(sig.key);
-    r.m_first = !k ? First::UnknownKey : Crypto::verify(env->payload, sig.signature, k->publicKey) ? First::Verified : First::BadSignature;
+    r.m_trust = trust;
+    r.m_signer = Signer::of(trust, env->signatures.front().key);
+    const Trust::Verdict who = trust.signersOf(DocumentKind::Command, env->payload, env->signatures, now);
+    const bool own = who.ok() && who.signers.front()->id == c->account;
+    r.m_first = own ? First::Verified : who.ok() || who.code == "bad-signature" ? First::BadSignature : First::Unknown;
+    r.m_doubt = who.error;
     return r;
 }
 
-std::vector<CommandReview> CommandReview::openAll(const Json &answer, const CommandKeys &keys, int *unreadable)
+std::vector<CommandReview> CommandReview::openAll(const Json &answer, const Trust &trust, base::TimePoint now, int *unreadable)
 {
     std::vector<CommandReview> out;
     if (unreadable) *unreadable = 0;
     for (const Json &e : answer["pending"].array()) {
-        auto r = open(e["envelope"].dump(), keys, nullptr);
+        auto r = open(e["envelope"].dump(), trust, now, nullptr);
         if (r) out.push_back(std::move(*r));
         else if (unreadable) ++*unreadable;
     }
@@ -85,10 +86,9 @@ std::vector<CommandReview> CommandReview::openAll(const Json &answer, const Comm
 
 std::string CommandReview::firstText() const
 {
-    const std::string shortKey = KeyFingerprint::shortForm(m_signer.fingerprint);
     switch (m_first) {
     case First::Verified: return m_signer.name();
-    case First::UnknownKey: return "unknown key " + shortKey;
+    case First::Unknown: return m_signer.name() + ": " + m_doubt;
     case First::BadSignature: break;
     }
     return "bad signature (it claims " + m_signer.name() + ")";
@@ -130,9 +130,8 @@ std::string CommandReview::problem(base::TimePoint now) const
 {
     if (now >= m_command.expires) return "It has expired: push it again.";
     if (m_first == First::BadSignature) return "The first signature is not genuine: decline it.";
-    if (m_first == First::UnknownKey) return "It is signed by an unknown key. Add that person's key to your keys file to check it, or decline it.";
-    const std::string action = CommandCodec::actionName(m_command.action);
-    if (!m_keys.find(m_signer.fingerprint)->allows(m_command.action)) return m_signer.name() + " may not sign " + action + ": machines would refuse it.";
+    if (m_first == First::Unknown) return "Nobody in the trust file vouches for it (" + m_doubt + "): decline it.";
+    if (!Rights::may(*m_trust.file()->find(m_command.account), m_command.action)) return m_signer.name() + " may not sign " + CommandCodec::actionName(m_command.action) + ": machines would refuse it.";
     // the codec reads past fields it does not know; the first signer could hide something from the second that way
     if (CommandCodec::encode(m_command) != m_payload) return "The signed bytes hold something this version cannot show. Update this program, or decline it.";
     return {};
@@ -143,13 +142,11 @@ CommandReview::Approval CommandReview::approve(std::string_view secretKey, base:
     if (std::string why = problem(now); !why.empty()) return {{}, std::move(why)};
     const auto sig = CommandSigner::signPayload(m_payload, secretKey);
     if (!sig) return {{}, "Couldn't sign the command with that key."};
-    if (sig->key == m_signer.fingerprint) return {{}, "That key signed it first. A different person must sign it second."};
-    const CommandKey *mine = m_keys.find(sig->key);
-    if (!mine) return {{}, "Your key is not in the keys file: machines would refuse it."};
-    if (!mine->allows(m_command.action)) return {{}, mine->signerName() + " may not sign " + CommandCodec::actionName(m_command.action) + ": machines would refuse it."};
-    Json o;
-    o.set("key", sig->key).set("public_key", Crypto::toBase64(CommandSigner::publicKeyOf(secretKey))).set("signature", Crypto::toBase64(sig->signature));
-    return {o.dump(), {}};
+    const Account *mine = m_trust.file()->holder(sig->key);
+    if (!mine) return {{}, "Your key belongs to no account in the trust file: machines would refuse it."};
+    if (mine->id == m_command.account) return {{}, "You signed it first. A different person must sign it second."};
+    if (!Rights::may(*mine, m_command.action)) return {{}, mine->name() + " may not sign " + CommandCodec::actionName(m_command.action) + ": machines would refuse it."};
+    return {Json().set("key", sig->key).set("signature", Crypto::toBase64(sig->signature)).dump(), {}};
 }
 
 // Only two lists of named machines can be told apart from here; which machines are in a group is the agents' to know.
@@ -164,7 +161,7 @@ std::vector<std::string> CommandReview::overtakes(const std::vector<CommandRevie
 {
     std::vector<std::string> ids;
     for (const CommandReview &o : waiting)
-        if (o.m_command.serial < m_command.serial && mayOverlap(o.m_command, m_command)) ids.push_back(o.m_command.id);
+        if (o.m_command.account == m_command.account && o.m_command.serial < m_command.serial && mayOverlap(o.m_command, m_command)) ids.push_back(o.m_command.id);
     return ids;
 }
 

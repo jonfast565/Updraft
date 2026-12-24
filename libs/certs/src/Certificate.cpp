@@ -1,6 +1,7 @@
 #include "updraft/certs/Certificate.h"
 
 #include "Ossl.h"
+#include "updraft/base/Crypto.h"
 
 #include <memory>
 
@@ -95,7 +96,19 @@ std::optional<Certificate> Certificate::parsePem(std::string_view pem, std::stri
 
 std::optional<Certificate> Certificate::parseRoot(std::string_view pem, std::string *why)
 {
-    auto c = parsePem(pem, why);
+    return asRoot(parsePem(pem, why), why);
+}
+
+std::optional<Certificate> Certificate::parseRootText(std::string_view base64, std::string *why)
+{
+    const auto der = base::Crypto::fromBase64Up(base64, kMaxDer);
+    return asRoot(parse(der.value_or(std::string()), why), why);
+}
+
+std::string Certificate::text() const { return base::Crypto::toBase64(m_der); }
+
+std::optional<Certificate> Certificate::asRoot(std::optional<Certificate> c, std::string *why)
+{
     if (!c) return std::nullopt;
     if (c->m_kind == Kind::Root && c->issuedBy(*c)) return c;
     if (why) *why = "it is not a root certificate";

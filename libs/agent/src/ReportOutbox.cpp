@@ -79,7 +79,8 @@ void ReportOutbox::take(int status, const std::string &answer, const std::vector
         m_store->drop(ids);
         if (m_settings.commands && m_hooks.onCommands) {
             const auto doc = base::Json::parse(answer);
-            if (doc && m_hooks.onKeys && (*doc)["keys"].isString()) m_hooks.onKeys((*doc)["keys"].asString());   // first: a command may need them
+            const base::Json trust = doc ? (*doc)["trust"] : base::Json();
+            if (m_hooks.onTrust && trust.isObject()) m_hooks.onTrust(trust["file"].asString(), trust["signature"].asString());   // first: a command may need it
             m_hooks.onCommands(doc ? (*doc)["commands"] : base::Json());
         }
         if (m_store->count() > 0) flush();

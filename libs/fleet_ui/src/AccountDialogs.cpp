@@ -1,7 +1,7 @@
 #include "updraft/fleet_ui/AccountDialogs.h"
 #include <QFileDialog>
 #include "updraft/keys/SigningKey.h"
-#include "updraft/fleet/CommandKeys.h"
+#include "updraft/fleet/Signers.h"
 #include "updraft/fleet/CommandSigner.h"
 #include "updraft/ui_style/InfoBubble.h"
 #include "updraft/fleet_ui/DialogParts.h"

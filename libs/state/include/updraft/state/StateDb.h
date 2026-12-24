@@ -102,10 +102,8 @@ public:
     // The setting as a whole decimal number: 0 when absent, empty or anything else.
     std::int64_t settingNumber(const std::string &key) const;
 
-    // policy (monotonic serial)
-    enum class PolicyStore { Stored, Unchanged, RejectedOlder, RejectedConflict, Error };
-    // `json` is stored and returned byte for byte: its signature is checked over those bytes.
-    PolicyStore storePolicy(std::int64_t serial, const std::string &json, const std::string &etag = {});
+    // The policy in use. Which serial may follow which is AcceptedSerials' to say.
+    bool storePolicy(std::int64_t serial, const std::string &json, const std::string &etag = {});
     std::optional<std::int64_t> currentPolicySerial() const;
     std::string currentPolicyJson() const;
 

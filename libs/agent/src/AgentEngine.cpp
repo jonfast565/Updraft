@@ -25,7 +25,6 @@
 #include "updraft/base/Url.h"
 
 #include "updraft/base/Progress.h"
-#include "updraft/model/SignedDocument.h"
 #include "updraft/package/Delta.h"
 #include "updraft/agent/ExternalInstaller.h"
 #include "updraft/agent/OpenPrograms.h"
@@ -198,8 +197,8 @@ AgentEngine::AgentEngine(AgentConfig config, AgentIo io)
       m_metered(std::move(io.metered)),
       m_relay(std::move(io.relay))
 {
-    m_keys = std::make_unique<KeyKeeper>(m_db, m_config, [this](const std::string &level, const std::string &m) { log(level, {}, m); });
-    m_intake = std::make_unique<CommandIntake>(m_db, m_config, *m_keys);
+    m_trust = std::make_unique<TrustKeeper>(m_db, m_config, [this](const std::string &level, const std::string &m) { log(level, {}, m); });
+    m_intake = std::make_unique<CommandIntake>(m_db, m_config, *m_trust);
     m_outbox = makeOutbox();
     {
         auto o = m_downloads.options();
@@ -313,7 +312,8 @@ bool AgentEngine::start(std::string *err)
         r.installDir = p.installDir;
         m_db.upsertProduct(r);
     }
-    m_keys->load();   // before anything that needs the machine's id
+    m_trust->load();   // before anything that needs the machine's id
+    if (!m_policySerials.restore(m_db.readSetting("policy.accepted").value_or("unreadable"))) { if (err) *err = "the record of accepted policies is damaged"; return false; }
     recoverInterrupted();
     startSecrecy();
     m_started = true;
@@ -489,30 +489,28 @@ void AgentEngine::checkNow()
     m_checking = true;
     m_lastCheckError.clear();
     emitEvent("checkStarted", base::Json::Object{});
-    m_keysAsked = false;
-    for (const ProductConfig &p : m_config.products)
-        if (p.self) m_keys->ranAs(m_db.product(p.name).value_or(ProductRecord{}).installedVersion);   // no swap is going on: this program is that version
-    askKeys(false, [this] { fetchPolicy(); });
+    fetchTrust([this] { fetchPolicy(); });
 }
 
-// Before the policy, and on its own: a policy that did not change says nothing about a new key.
-void AgentEngine::askKeys(bool urgent, std::function<void()> then)
+// Before the policy, and on its own: a policy that did not change says nothing about who may sign the next one. Goes on whatever comes of
+// it: without a trust file nothing is accepted, and with an older one the machine works on.
+void AgentEngine::fetchTrust(std::function<void()> then)
 {
-    const std::string path = KeyFile::beside(m_config.policyPath);
-    m_keysAsked = m_keysAsked || urgent;   // whatever comes of it: a signature that fails again is final
-    if (path == m_config.policyPath || !m_keys->due(base::Time::now(), urgent)) return then();
-    m_keysAsked = true;
-    m_source->fetchPolicyFile(path, m_keys->etag(), [this, then = std::move(then)](base::Result<FetchedFile> f) {
-        if (f && !f->notModified && m_keys->take(f->bytes)) m_keys->setEtag(f->etag);
-        if (!f && f.error().kind == base::Error::Kind::NotFound) m_keys->absent(base::Time::now());   // most publishers have none
-        else if (!f) log("info", {}, "could not look for new signing keys: " + f.error().message);
-        then();
+    const std::string path = TrustFile::beside(m_config.policyPath);
+    m_source->fetchPolicyFile(path, m_trust->etag(), [this, path, then = std::move(then)](base::Result<FetchedFile> f) {
+        if (!f) log("warn", {}, "no trust file from the update source: " + f.error().message);
+        if (!f || f->notModified) return then();
+        m_source->fetchPolicyFile(path + ".sig", {}, [this, file = *f, then](base::Result<FetchedFile> sig) {
+            if (!sig) log("warn", {}, "no signature of the trust file: " + sig.error().message);
+            else if (m_trust->take(file.bytes, sig->bytes) && m_trust->report()["problem"].isNull()) m_trust->setEtag(file.etag);
+            then();
+        });
     });
 }
 
 void AgentEngine::fetchPolicy()
 {
-    const std::string etag = m_db.currentPolicyJson().empty() ? std::string() : m_db.setting("policy.etag");
+    const std::string etag = storedPolicy() ? m_db.setting("policy.etag") : std::string();
     m_source->fetchPolicyFile(m_config.policyPath, etag, [this](base::Result<FetchedFile> doc) { onPolicyFetched(std::move(doc)); });
 }
 
@@ -534,9 +532,15 @@ void AgentEngine::failCheck(const std::string &level, const std::string &message
     finishCheck();
 }
 
+// The last one accepted, as long as whoever signed it may still sign one.
+std::optional<Policy> AgentEngine::storedPolicy() const
+{
+    return m_policySerials.lastCounts(m_trust->trust(), machineHash()) ? Policy::fromJson(m_db.currentPolicyJson()) : std::nullopt;
+}
+
 void AgentEngine::useStoredPolicy()
 {
-    if (const auto stored = Policy::fromJson(m_db.currentPolicyJson())) {
+    if (const auto stored = storedPolicy()) {
         if (const std::string why = policyRefusal(*stored); !why.empty()) { failCheck("error", why); return; }
         applyPolicy(*stored);
     }
@@ -571,53 +575,50 @@ void AgentEngine::onPolicyFetched(base::Result<FetchedFile> doc)
 // The signature is checked over the raw bytes before they are parsed; a policy that fails never replaces the last good one.
 void AgentEngine::acceptPolicy(const std::string &bytes, const std::string &sig, const std::string &etag)
 {
-    const std::string bad = m_keys->keys().verify(bytes, sig);
-    if (!bad.empty() && !m_keysAsked) return askKeys(true, [this, bytes, sig, etag] { acceptPolicy(bytes, sig, etag); });
+    std::string signer;
+    const std::string bad = m_trust->trust().verifyPolicy(bytes, sig, machineHash(), m_now(), &signer);
     if (!bad.empty()) { failCheck("error", "policy rejected: " + bad); return; }
     std::string perr;
     const auto policy = Policy::fromJson(bytes, &perr);
     if (!policy) { failCheck("error", "policy is invalid: " + perr); return; }
     if (const std::string why = policyRefusal(*policy); !why.empty()) {
-        const auto stored = Policy::fromJson(m_db.currentPolicyJson());
+        const auto stored = storedPolicy();
         if (!stored || !policyRefusal(*stored).empty()) { failCheck("error", why); return; }
         m_lastCheckError = why;
         log("error", {}, why);
         useStoredPolicy();
         return;
     }
-    storeAndApply(*policy, bytes, etag);
+    storeAndApply(*policy, bytes, etag, signer);
 }
 
-void AgentEngine::storeAndApply(const Policy &policy, const std::string &bytes, const std::string &etag)
+void AgentEngine::storeAndApply(const Policy &policy, const std::string &bytes, const std::string &etag, const std::string &signer)
 {
     const auto rejected = [this](const std::string &why) {
         m_lastCheckError = why;
         log("error", {}, why);
         useStoredPolicy();
     };
-    switch (m_db.storePolicy(policy.serial, bytes, etag)) {
-    case StateDb::PolicyStore::Stored:
-        m_db.setSetting("policy.etag", etag);
-        log("info", {}, "policy serial " + std::to_string(policy.serial) + " accepted");
-        emitEvent("policyUpdated", base::Json().set("serial", double(policy.serial)));
-        applyPolicy(policy);
-        finishCheck();
-        return;
-    case StateDb::PolicyStore::Unchanged:
-        m_db.setSetting("policy.etag", etag);
-        applyPolicy(policy);
-        finishCheck();
-        return;
-    case StateDb::PolicyStore::RejectedOlder:
-        rejected("policy serial " + std::to_string(policy.serial) + " is older than the one already applied: ignored (rollback attack?)");
-        return;
-    case StateDb::PolicyStore::RejectedConflict:
-        rejected("policy serial " + std::to_string(policy.serial) + " changed content without a new serial: ignored");
-        return;
-    default:
+    using Verdict = AcceptedSerials::Verdict;
+    const std::string hash = base::Crypto::sha256Hex(bytes), name = "policy serial " + std::to_string(policy.serial);
+    const Verdict v = m_policySerials.judge(policy.serial, hash, m_trust->trust(), machineHash());
+    if (v == Verdict::Older) return rejected(name + " is older than the one already applied: ignored (rollback attack?)");
+    if (v == Verdict::Conflict) return rejected(name + " changed content without a new serial: ignored");
+    const bool changed = m_db.currentPolicyJson() != bytes;
+    m_policySerials.accept(signer, policy.serial, hash);
+    // the serial first: stopped in between, the same policy is stored at the next check
+    if (!m_db.setSetting("policy.accepted", m_policySerials.toJson()) || (changed && !m_db.storePolicy(policy.serial, bytes, etag))) {
         m_lastCheckError = "cannot store the policy: " + m_db.lastError();
         finishCheck();
+        return;
     }
+    m_db.setSetting("policy.etag", etag);
+    if (changed) {
+        log("info", {}, name + " accepted, signed by " + signer);
+        emitEvent("policyUpdated", base::Json().set("serial", double(policy.serial)));
+    }
+    applyPolicy(policy);
+    finishCheck();
 }
 
 std::string AgentEngine::deferralReason() const
@@ -707,7 +708,7 @@ void AgentEngine::watchOpenApps()
 void AgentEngine::reevaluate()
 {
     if (!m_started || m_checking || m_selfUpdate->holding()) return;
-    const auto stored = Policy::fromJson(m_db.currentPolicyJson());
+    const auto stored = storedPolicy();
     if (stored && policyRefusal(*stored).empty()) applyPolicy(*stored);
 }
 
@@ -899,7 +900,7 @@ bool AgentEngine::rollback(const std::string &product, const std::string &versio
 // Manual installs and rollbacks may go anywhere except to a version the (signature-checked, stored) policy recalled.
 std::string AgentEngine::refusedByPolicy(const std::string &product, const Version &v) const
 {
-    const auto policy = Policy::fromJson(m_db.currentPolicyJson());
+    const auto policy = Policy::fromJson(m_db.currentPolicyJson());   // also one whose signer has gone since: a recall only ever forbids
     if (!policy) return {};
     const ProductPolicy *pp = policy->product(product);
     if (pp && pp->isRecalled(v)) return product + " " + v.toString() + " was recalled by the policy";
@@ -1040,10 +1041,10 @@ void AgentEngine::onRelease(Job &j, base::Result<Release> rel)
 // The signature is checked over the raw bytes before the manifest is parsed; then the manifest must describe this job.
 void AgentEngine::acceptManifest(Job &j, const std::string &bytes, const std::string &sig)
 {
-    const std::string bad = m_keys->keys().verifyManifest(bytes, sig);
-    if (!bad.empty() && !j.keysAsked) {
-        j.keysAsked = true;
-        return askKeys(true, [this, id = j.id, bytes, sig] { if (m_job && m_job->id == id) acceptManifest(*m_job, bytes, sig); });
+    const std::string bad = m_trust->trust().verifyRelease(bytes, sig, machineHash(), m_now());
+    if (!bad.empty() && !j.trustAsked) {   // whoever signed it may be newer than the file known here
+        j.trustAsked = true;
+        return fetchTrust([this, id = j.id, bytes, sig] { if (m_job && m_job->id == id) acceptManifest(*m_job, bytes, sig); });
     }
     if (!bad.empty()) { failJob("verify", "manifest signature: " + bad); return; }
     std::string perr;
@@ -1074,8 +1075,6 @@ std::string AgentEngine::versionRefusal(const Job &j, const Manifest &m)
     const auto cur = Version::parse(j.from);
     if (!cur) return {};
     const ProductConfig *pc = productConfig(j.spec.product);
-    if (pc && pc->self && j.target < *cur)
-        if (const std::string why = m_keys->downgradeRefusal(j.target); !why.empty()) return why;
     if (*cur < j.target && !m.upgradeFrom.contains(*cur))
         return j.spec.version + " cannot be installed over " + j.from + " (upgrade_from " + m.upgradeFrom.toString() + ")";
     // A manual downgrade needs the target release's consent. Downgrades the signed policy decided (recall -> previous,
@@ -1598,7 +1597,7 @@ void AgentEngine::queueReport(const Job &j, const std::string &outcome, const st
 // groups are the admin's own labels for rings and are what lets a fleet view roll machines up.
 std::string AgentEngine::machineHash() const
 {
-    return m_keys->machineHash();
+    return m_trust->machineHash();
 }
 
 bool AgentEngine::postureReady(base::TimePoint now)
@@ -1673,12 +1672,12 @@ void AgentEngine::maybeQueueWake()
     queueRecord(r);
 }
 
-// Which signing keys this machine trusts, when that changed and once a day: the publisher retires an old key only when all machines are past it.
+// Which trust file this machine has, when that changed and once a day: an old certificate is dropped only when all machines are past it.
 void AgentEngine::maybeQueueTrust()
 {
     if (m_config.report.url.empty() || !m_config.report.state) return;
-    base::Json r = m_keys->report().set("type", "trusted_keys").set("machine", machineHash());
-    if (const auto serial = m_db.currentPolicySerial()) r.set("policy", *serial);   // the last it accepted: with which key it is signed is no secret
+    base::Json r = m_trust->report().set("type", "trust").set("machine", machineHash());
+    if (const auto serial = m_db.currentPolicySerial()) r.set("policy", *serial);   // the last it accepted
     const std::string sig = base::Crypto::sha256Hex(m_config.report.url + r.dump());
     const base::TimePoint now = base::Time::now();
     const auto last = StoredValues::time(m_db.setting("trust.report.ts"));
@@ -1734,7 +1733,7 @@ void AgentEngine::queueCommandResult(const std::string &commandId, const std::st
 {
     base::Json r;
     r.set("type", "command_result").set("machine", machineHash()).set("command", commandId).set("outcome", outcome).set("code", code);
-    if (by.listed) {   // fingerprints only: the names are the owner's, and each console has its own
+    if (!by.signers.empty()) {   // fingerprints only: each console has the trust file with the names
         base::Json keys = base::Json::Array{};
         for (const fleet::Signer &s : by.signers) keys.push(s.fingerprint);
         r.set("signers", std::move(keys));
@@ -2027,7 +2026,7 @@ void AgentEngine::startDeskBroker()
     DeskBroker::Options o{m_config.desktop, m_config.report.url, m_config.report.token, machineHash(), m_config.stateDir + "/desk.key",
                           m_config.hostGroups};
     DeskBroker::Host host;
-    host.trust = [this](const fleet::SignedBy &by) { return m_keys->trustFor(by); };
+    host.trust = [this](const fleet::SignedBy &by) { return m_trust->trustFor(by); };
     host.chunk = [this](const std::string &id, const ScriptChunk &c) { onScriptChunk(id, c); };
     host.result = [this](const std::string &id, const std::string &outcome, const std::string &code) { reportSession(id, outcome, code); };
     host.log = [this](const std::string &level, const std::string &message) { log(level, {}, message); };
@@ -2049,7 +2048,7 @@ void AgentEngine::startTerminalBroker()
 {
     if (!m_config.terminal.enabled) return;
     TerminalBroker::Options o{m_config.terminal, m_config.report.url, m_config.report.token, machineHash(), m_config.stateDir + "/desk.key",
-                              m_config.commandKeys, m_relay};
+                              [this] { return m_trust->trust().file() && !m_trust->trust().file()->cosign.empty(); }, m_relay};
     TerminalBroker::Host host;
     host.chunk = [this](const std::string &id, const ScriptChunk &c) { onScriptChunk(id, c); };
     host.result = [this](const std::string &id, const std::string &outcome, const std::string &code) { reportSession(id, outcome, code); };
@@ -2277,7 +2276,7 @@ void AgentEngine::handleCommands(const base::Json &envelopes)
         const auto result = CommandExecutor(target).run(v);
         log("info", v.command->product,
             "command " + v.command->id + " (" + fleet::CommandCodec::actionName(v.command->action) + ")" +
-                (v.signedBy.listed ? " signed by " + v.signedBy.describe() : std::string()) + ": " + result.outcome);
+                " signed by " + v.signedBy.describe() + ": " + result.outcome);
         setCommandSignedBy({});
         queueCommandResult(v.command->id, result.outcome, result.code, v.signedBy);
         m_scheduler->post([this] { flushReports(); });
@@ -2289,10 +2288,10 @@ std::unique_ptr<ReportOutbox> AgentEngine::makeOutbox()
 {
     ReportOutbox::Hooks hooks;
     hooks.commandFields = [this] { return commandFields(); };
-    hooks.onKeys = [this](const std::string &keys) {
-        const std::int64_t before = m_keys->keys().sequence();
-        m_keys->take(keys);
-        if (m_keys->keys().sequence() != before) maybeQueueTrust();   // only then: what is queued here goes out at once
+    hooks.onTrust = [this](const std::string &json, const std::string &sigFile) {
+        const std::int64_t before = m_trust->trust().serial();
+        m_trust->take(json, sigFile);
+        if (m_trust->trust().serial() != before) maybeQueueTrust();   // only then: what is queued here goes out at once
     };
     hooks.onCommands = [this](const base::Json &commands) {
         if (commands.isArray()) handleCommands(commands);
@@ -2327,7 +2326,7 @@ base::Json::Object AgentEngine::commandFields() const
     for (const std::string &g : m_config.hostGroups) groups.push(g);
     o["host_groups"] = std::move(groups);
     m_intake->describe(o);
-    o["keys_seen"] = m_keys->seen();
+    o["trust_seen"] = m_trust->seen();
     return o;
 }
 

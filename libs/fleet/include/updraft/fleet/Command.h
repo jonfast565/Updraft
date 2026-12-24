@@ -79,7 +79,8 @@ struct UPDRAFT_FLEET_EXPORT JobControl {
 struct UPDRAFT_FLEET_EXPORT Command {
     bool cosign = false;                   // two people must sign it: "v":2 on the wire, so the signed bytes say so and older agents refuse it
     std::string id;                        // unique, for the audit log and idempotence
-    std::int64_t serial = 0;               // strictly increasing, counted apart for cosign; agents refuse a serial they have already seen
+    std::string account;                   // who asks for it (model::Account): one of the signatures has to be theirs
+    std::int64_t serial = 0;               // strictly increasing for that account, counted apart for cosign; agents refuse one they have already seen
     base::TimePoint issued{};              // UTC, whole seconds on the wire
     base::TimePoint expires{};             // an agent that sees it later ignores it
     CommandAction action = CommandAction::CheckNow;

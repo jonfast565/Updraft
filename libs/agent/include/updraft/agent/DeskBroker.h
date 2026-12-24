@@ -3,7 +3,7 @@
 #include "updraft/agent/Export.h"
 #include "updraft/agent/ScriptRunner.h"
 #include "updraft/fleet/Command.h"
-#include "updraft/fleet/CommandKeys.h"
+#include "updraft/fleet/Signers.h"
 #include "updraft/io/Scheduler.h"
 #include "updraft/io/Timer.h"
 #include "updraft/ipc/Protocol.h"
@@ -38,7 +38,7 @@ public:
         std::function<void(const std::string &id, const ScriptChunk &)> chunk;      // one line of output: how it went
         std::function<void(const std::string &level, const std::string &message)> log;   // the machine's history
         std::function<void()> changed;                                              // the tray app should ask again
-        // What the tray app checks the command with once more: "public_key", or "operators" when the owner lists them.
+        // What the tray app checks the command with once more: the accounts that signed it, as a trust file.
         std::function<base::Json(const fleet::SignedBy &by)> trust = [](const fleet::SignedBy &) { return base::Json(base::Json::Object{}); };
         std::function<Clock::time_point()> clock = [] { return Clock::now(); };
         std::function<base::TimePoint()> now = [] { return base::Time::now(); };

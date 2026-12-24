@@ -52,10 +52,7 @@ std::string DeskBroker::Offer::what() const
     return command.desktop.scope == fleet::DesktopGrant::Scope::Control ? "see and control this screen" : "see this screen";
 }
 
-std::string DeskBroker::Offer::who() const
-{
-    return by.listed ? by.describe() : "\"" + command.operatorName + "\" (name not verified)";
-}
+std::string DeskBroker::Offer::who() const { return by.describe(); }
 
 DeskBroker::DeskBroker(io::Scheduler &scheduler, Options options, Host host)
     : m_opt(std::move(options)), m_host(std::move(host)), m_timer(scheduler)

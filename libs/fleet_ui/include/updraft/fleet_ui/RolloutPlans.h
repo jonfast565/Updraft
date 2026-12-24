@@ -3,7 +3,7 @@
 #include "updraft/fleet_ui/Publishing.h"
 #include "updraft/fleet_ui/QtFleetClient.h"
 #include "updraft/fleet_ui/RolloutPlansPanel.h"
-#include "updraft/fleet/CommandKeys.h"
+#include "updraft/fleet/Signers.h"
 #include "updraft/publish/PlanStore.h"
 #include "updraft/publish/RingSigner.h"
 #include "updraft/ui_style/Notifier.h"

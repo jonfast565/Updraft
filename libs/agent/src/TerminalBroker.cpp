@@ -48,7 +48,7 @@ TerminalBroker::~TerminalBroker()
 
 std::string TerminalBroker::start(const fleet::Command &c, const fleet::SignedBy &by)
 {
-    const std::string who = by.listed ? by.describe() : "\"" + c.operatorName + "\" (name not verified)";
+    const std::string who = by.describe();
     std::string why = refusal(c);
     if (why.empty()) why = open(c);
     if (!why.empty()) {
@@ -64,8 +64,8 @@ std::string TerminalBroker::start(const fleet::Command &c, const fleet::SignedBy
 std::string TerminalBroker::refusal(const fleet::Command &c) const
 {
     if (!m_opt.config.enabled) return "terminal-off";
-    // One person with a shell can do anything the owner wants two people for, and change that rule too.
-    if (!m_opt.commandKeys.cosigned().empty()) return "cosign";
+    // One person with a shell can do anything the fleet wants two people for.
+    if (m_opt.twoPeople()) return "cosign";
     const auto relay = base::Url::parse(c.terminal.relay), server = base::Url::parse(m_opt.reportUrl);
     if (!relay || !server || server->host().empty() || relay->host() != server->host()) return "relay-host";
     if (m_session) return "busy";

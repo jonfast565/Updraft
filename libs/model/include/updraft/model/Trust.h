@@ -22,6 +22,12 @@ public:
     Trust() = default;                                      // no root: trusts nothing
     explicit Trust(std::string rootKey, CertificateCheck check = {}) : m_root(std::move(rootKey)), m_check(std::move(check)) {}
 
+    // A file that somebody already checked and is believed about it: the tray app gets its own from the agent.
+    static Trust given(TrustFile file) { Trust t; t.m_file = std::move(file); return t; }
+    // The key in a root certificate (DER), for clients without X.509: its only Ed25519 key. "" when there is none. It is the owner who
+    // chose that certificate; nothing about it is checked here.
+    static std::string rootKeyIn(std::string_view certificate);
+
     // What toJson() gave last time, "" = nothing yet. A record that can't be read trusts nothing, rather than a file that may have been
     // replaced since: see problem(). One made under another root is left behind: the owner starts afresh.
     void restore(std::string_view saved);
@@ -44,10 +50,11 @@ public:
     };
     Verdict signersOf(DocumentKind kind, std::string_view document, const std::vector<Signature> &signatures, base::TimePoint now) const;
     // "" when an account with this right over this machine signed the document. `sigFile`: the text of the .sig file.
-    // A release the root vouches for by its hash needs no signature any more.
-    std::string verify(DocumentKind kind, std::string_view right, std::string_view document, std::string_view sigFile, std::string_view machineId, base::TimePoint now) const;
-    std::string verifyPolicy(std::string_view document, std::string_view sigFile, std::string_view machineId, base::TimePoint now) const
-    { return verify(DocumentKind::Policy, Right::kPolicy, document, sigFile, machineId, now); }
+    // `signer`: that account's id. A release the root vouches for by its hash needs no signature any more.
+    std::string verify(DocumentKind kind, std::string_view right, std::string_view document, std::string_view sigFile, std::string_view machineId, base::TimePoint now,
+                       std::string *signer = nullptr) const;
+    std::string verifyPolicy(std::string_view document, std::string_view sigFile, std::string_view machineId, base::TimePoint now, std::string *signer = nullptr) const
+    { return verify(DocumentKind::Policy, Right::kPolicy, document, sigFile, machineId, now, signer); }
     std::string verifyRelease(std::string_view document, std::string_view sigFile, std::string_view machineId, base::TimePoint now) const
     { return verify(DocumentKind::Release, Right::kRelease, document, sigFile, machineId, now); }
 

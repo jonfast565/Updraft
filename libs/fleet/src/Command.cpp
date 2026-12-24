@@ -5,6 +5,7 @@
 #include "updraft/base/Url.h"
 #include "updraft/base/Version.h"
 #include "updraft/fleet/ScriptLanguages.h"
+#include "updraft/model/TrustFile.h"
 
 #include <algorithm>
 #include <cctype>
@@ -369,6 +370,8 @@ bool readHeader(const Json &o, Command *c, std::string *why)
     c->cosign = v == 2;
     c->id = o["id"].asString();
     if (!CommandCodec::validId(c->id)) return reject(why, "invalid command id");
+    c->account = o["account"].asString();
+    if (!Account::validId(c->account)) return reject(why, "invalid account");
     const auto serial = o["serial"].integer();
     if (!serial || *serial < 1 || *serial > (std::int64_t(1) << 53)) return reject(why, "invalid serial");
     c->serial = *serial;
@@ -456,7 +459,7 @@ std::optional<CommandAction> CommandCodec::actionFromName(std::string_view name)
 std::string CommandCodec::encode(const Command &c)
 {
     Json o;
-    o.set("v", c.cosign ? 2 : 1).set("id", c.id).set("serial", c.serial).set("issued", base::Time::toIso(c.issued)).set("expires", base::Time::toIso(c.expires))
+    o.set("v", c.cosign ? 2 : 1).set("id", c.id).set("account", c.account).set("serial", c.serial).set("issued", base::Time::toIso(c.issued)).set("expires", base::Time::toIso(c.expires))
         .set("action", actionName(c.action));
     if (!c.product.empty()) o.set("product", c.product);
     if (!c.version.empty()) o.set("version", c.version);

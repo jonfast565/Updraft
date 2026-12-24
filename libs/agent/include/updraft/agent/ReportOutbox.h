@@ -33,7 +33,7 @@ public:
     struct Hooks {
         std::function<base::Json::Object()> commandFields;   // machine, host groups, last serial
         std::function<void(const base::Json &)> onCommands;  // the answer's "commands" array
-        std::function<void(const std::string &)> onKeys;    // the answer's "keys": a keys.json this machine has not seen
+        std::function<void(const std::string &json, const std::string &sigFile)> onTrust;   // the answer's "trust": a trust file this machine has not seen
         std::function<void(const std::string &)> warn;
         std::function<void(bool taken)> settled;            // an exchange is over and no other one follows it
     };

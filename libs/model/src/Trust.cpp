@@ -28,6 +28,15 @@ std::optional<TrustFile> Trust::read(std::string_view json, std::string_view sig
     return f;
 }
 
+std::string Trust::rootKeyIn(std::string_view der)
+{
+    // SubjectPublicKeyInfo { AlgorithmIdentifier { 1.3.101.112 }, BIT STRING of 32 bytes }: always these twelve bytes, then the key
+    static constexpr std::string_view kHead("\x30\x2A\x30\x05\x06\x03\x2B\x65\x70\x03\x21\x00", 12);
+    const std::size_t at = der.find(kHead);
+    if (at == std::string_view::npos || der.find(kHead, at + 1) != std::string_view::npos || der.size() - at < kHead.size() + Crypto::kPublicKeyBytes) return {};
+    return std::string(der.substr(at + kHead.size(), Crypto::kPublicKeyBytes));
+}
+
 void Trust::restore(std::string_view saved)
 {
     m_file.reset();
@@ -98,7 +107,8 @@ Trust::Verdict Trust::signersOf(DocumentKind kind, std::string_view document, co
     return v.signers.empty() ? nobody(signatures, bad, now) : v;
 }
 
-std::string Trust::verify(DocumentKind kind, std::string_view right, std::string_view document, std::string_view sigFile, std::string_view machineId, base::TimePoint now) const
+std::string Trust::verify(DocumentKind kind, std::string_view right, std::string_view document, std::string_view sigFile, std::string_view machineId, base::TimePoint now,
+                          std::string *signer) const
 {
     if (kind == DocumentKind::Release && m_problem.empty() && m_file && m_file->keepsRelease(Crypto::sha256Hex(document))) return {};
     std::string why;
@@ -107,7 +117,10 @@ std::string Trust::verify(DocumentKind kind, std::string_view right, std::string
     const Verdict v = signersOf(kind, document, signatures->list, now);
     if (!v.ok()) return v.error;
     for (const Account *a : v.signers)
-        if (a->allows(right) && a->covers(machineId)) return {};
+        if (a->allows(right) && a->covers(machineId)) {
+            if (signer) *signer = a->id;
+            return {};
+        }
     const Account &a = *v.signers.front();
     return a.name() + (a.allows(right) ? " may not sign for this machine" : " may not sign this: it needs the right '" + std::string(right) + "'");
 }

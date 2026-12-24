@@ -156,18 +156,13 @@ std::string StateDb::currentPolicyJson() const
     return std::string(reinterpret_cast<const char *>(b.data()), b.size());
 }
 
-StateDb::PolicyStore StateDb::storePolicy(std::int64_t serial, const std::string &json, const std::string &etag)
+bool StateDb::storePolicy(std::int64_t serial, const std::string &json, const std::string &etag)
 {
-    if (const auto cur = currentPolicySerial()) {
-        if (serial < *cur) return PolicyStore::RejectedOlder;
-        if (serial == *cur) return currentPolicyJson() == json ? PolicyStore::Unchanged : PolicyStore::RejectedConflict;
-    }
     const db::Blob body(json.begin(), json.end());
-    const bool ok = run("INSERT INTO policy(id, serial, json, etag, fetched_at) VALUES (1, ?, ?, ?, ?) "
+    return run("INSERT INTO policy(id, serial, json, etag, fetched_at) VALUES (1, ?, ?, ?, ?) "
                         "ON CONFLICT(id) DO UPDATE SET serial = excluded.serial, json = excluded.json, "
                         "etag = excluded.etag, fetched_at = excluded.fetched_at",
                         {num(serial), body, etag, now()});
-    return ok ? PolicyStore::Stored : PolicyStore::Error;
 }
 
 bool StateDb::upsertProduct(const ProductRecord &p)

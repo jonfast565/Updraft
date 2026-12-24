@@ -8,38 +8,45 @@
 namespace updraft::agent {
 
 namespace {
-constexpr const char *kSerial = "command.serial";                     // the highest accepted, one signature
-constexpr const char *kCosignedSerial = "command.serial.cosigned";    // the highest accepted, two signatures
-}
+// {"<account>": the highest serial accepted}, one signature and two
+constexpr const char *kSerials = "command.serials", *kCosignedSerials = "command.serials.cosigned";
 
-std::optional<std::int64_t> CommandIntake::serial(const char *setting) const { return StoredValues::serial(m_db.setting(setting)); }
-
-bool CommandIntake::readable() const { return serial(kSerial) && serial(kCosignedSerial); }
-
-// With a list, only the list counts, even when every key in it was retired. Without one, whichever valid key of the publisher signed.
-fleet::VerifiedCommand CommandIntake::verify(const std::string &envelope, const fleet::CommandContext &ctx) const
+base::Json jsonOf(const fleet::Serials &serials)
 {
-    if (!m_config.commandKeys.empty()) return fleet::CommandVerifier::verify(envelope, m_keys.commandKeys(), ctx);
-    const auto keys = m_keys.keys().publisher();
-    const auto env = fleet::CommandEnvelope::parse(envelope);
-    fleet::VerifiedCommand v;
-    v.error = m_keys.keys().problem();
-    if (keys.empty()) return v;
-    const auto signer = std::find_if(keys.begin(), keys.end(), [&](const std::string &k) {
-        return env && !env->signatures.empty() && base::Crypto::verify(env->payload, env->signatures.front().signature, k);
-    });
-    return fleet::CommandVerifier::verify(envelope, base::Crypto::toBase64(signer == keys.end() ? keys.front() : *signer), ctx);
+    base::Json o{base::Json::Object{}};
+    for (const auto &[account, serial] : serials) o.set(account, serial);
+    return o;
 }
+}
+
+std::optional<fleet::Serials> CommandIntake::serials(const char *setting) const
+{
+    const auto text = m_db.readSetting(setting);
+    if (!text) return std::nullopt;
+    fleet::Serials out;
+    if (text->empty()) return out;
+    const auto o = base::Json::parse(*text);
+    if (!o || !o->isObject()) return std::nullopt;
+    for (const auto &[account, serial] : o->object()) {
+        if (!serial.integer() || *serial.integer() < 1) return std::nullopt;
+        out[account] = *serial.integer();
+    }
+    return out;
+}
+
+bool CommandIntake::readable() const { return serials(kSerials) && serials(kCosignedSerials); }
 
 fleet::VerifiedCommand CommandIntake::take(const std::string &envelope, base::TimePoint now)
 {
-    const auto single = serial(kSerial), cosigned = serial(kCosignedSerial);
+    auto single = serials(kSerials), cosigned = serials(kCosignedSerials);
     fleet::VerifiedCommand v;
-    v.error = "the last command serial in the state database is unreadable";
+    v.error = "the last command serials in the state database are unreadable";
     if (!single || !cosigned) return v;
-    const fleet::CommandContext ctx{m_keys.machineHash(), m_config.hostGroups, now, *single, *cosigned};
-    v = verify(envelope, ctx);
-    if (!v.command || m_db.setSetting(v.command->cosign ? kCosignedSerial : kSerial, std::to_string(v.command->serial))) return v;
+    v = fleet::CommandVerifier::verify(envelope, m_trust.trust(), {m_trust.machineHash(), m_config.hostGroups, now, *single, *cosigned});
+    if (!v.command) return v;
+    fleet::Serials &used = v.command->cosign ? *cosigned : *single;
+    used[v.command->account] = v.command->serial;
+    if (m_db.setSetting(v.command->cosign ? kCosignedSerials : kSerials, jsonOf(used).dump())) return v;
     v = {};
     v.error = "its serial could not be recorded, so it could run twice";
     return v;
@@ -62,8 +69,8 @@ std::optional<base::Json> CommandIntake::refusal(const fleet::VerifiedCommand &v
 {
     if (v.command || v.code.empty() || !remember(envelope, now)) return std::nullopt;
     base::Json r;
-    r.set("type", "command_result").set("machine", m_keys.machineHash()).set("outcome", "refused").set("code", v.code).set("final", true);
-    // An id is believed only from a payload a listed key vouches for; otherwise the server can match the bytes itself.
+    r.set("type", "command_result").set("machine", m_trust.machineHash()).set("outcome", "refused").set("code", v.code).set("final", true);
+    // An id is believed only from a payload an account vouches for; otherwise the server can match the bytes itself.
     const auto env = fleet::CommandEnvelope::parse(envelope);
     if (!v.refusedId.empty()) r.set("command", v.refusedId);
     else if (env) r.set("payload_sha256", base::Crypto::sha256Hex(env->payload));
@@ -76,9 +83,8 @@ std::optional<base::Json> CommandIntake::refusal(const fleet::VerifiedCommand &v
 void CommandIntake::describe(base::Json::Object &fields) const
 {
     // unreadable: take() refuses whatever comes back until the setting is repaired
-    fields["after"] = serial(kSerial).value_or(0);
-    if (m_config.commandKeys.empty()) return;   // no list to check two signatures against: the server need not send such commands
-    fields["after_cosigned"] = serial(kCosignedSerial).value_or(0);
+    fields["after"] = jsonOf(serials(kSerials).value_or(fleet::Serials{}));
+    fields["after_cosigned"] = jsonOf(serials(kCosignedSerials).value_or(fleet::Serials{}));
     if (m_refused.empty()) return;
     base::Json refused = base::Json::Array{};
     for (const auto &[hash, when] : m_refused) refused.push(hash);

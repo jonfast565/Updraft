@@ -1,7 +1,7 @@
 #pragma once
 #include "updraft/agent/AgentConfig.h"
-#include "updraft/agent/KeyKeeper.h"
 #include "updraft/agent/Export.h"
+#include "updraft/agent/TrustKeeper.h"
 #include "updraft/fleet/CommandSigner.h"
 #include "updraft/state/StateDb.h"
 
@@ -12,14 +12,13 @@
 
 namespace updraft::agent {
 
-// The door signed commands come in by: checks each envelope against the owner's keys (command_keys, or the publisher
-// key when there are none) and the serials already used, records the serial of one it lets in, and says once which
-// refusals the operators should hear about. The serials live in the state database.
+// The door signed commands come in by: checks each envelope against the trust file and the serials each account already used, records
+// the serial of one it lets in, and says once which refusals the operators should hear about. The serials live in the state database.
 class UPDRAFT_AGENT_EXPORT CommandIntake {
 public:
     static constexpr std::size_t kMaxRefusals = 32;
 
-    CommandIntake(StateDb &db, const AgentConfig &config, const KeyKeeper &keys) : m_db(db), m_config(config), m_keys(keys) {}
+    CommandIntake(StateDb &db, const AgentConfig &config, const TrustKeeper &trust) : m_db(db), m_config(config), m_trust(trust) {}
 
     // False when a serial in the database cannot be read: nothing may come in, or an old command could run again.
     bool readable() const;
@@ -33,13 +32,12 @@ public:
     void describe(base::Json::Object &fields) const;
 
 private:
-    fleet::VerifiedCommand verify(const std::string &envelope, const fleet::CommandContext &ctx) const;
     bool remember(const std::string &envelope, base::TimePoint now);
-    std::optional<std::int64_t> serial(const char *setting) const;
+    std::optional<fleet::Serials> serials(const char *setting) const;
 
     StateDb &m_db;
     const AgentConfig &m_config;
-    const KeyKeeper &m_keys;
+    const TrustKeeper &m_trust;
     std::deque<std::pair<std::string, base::TimePoint>> m_refused;   // SHA-256 of the envelope, when
 };
 

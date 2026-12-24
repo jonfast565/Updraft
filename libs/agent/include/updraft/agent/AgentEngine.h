@@ -30,7 +30,8 @@
 #include "updraft/agent/NearbyFetch.h"
 #include "updraft/agent/NearbyServer.h"
 #include "updraft/agent/CommandIntake.h"
-#include "updraft/agent/KeyKeeper.h"
+#include "updraft/agent/TrustKeeper.h"
+#include "updraft/model/AcceptedSerials.h"
 #include "updraft/agent/PackageProducts.h"
 #include "updraft/agent/PackageRunner.h"
 #include "updraft/agent/PostureRunner.h"
@@ -129,7 +130,7 @@ public:
     // While set, an install or rollback queued streams its log under this fleet command's id (report.install_logs).
     // Who signed the fleet command being started, while it is being started: what a prompt or notice names.
     std::string machineHash() const;                                        // what reports call this machine
-    const TrustedKeys &trustedKeys() const { return m_keys->keys(); }
+    const Trust &trust() const { return m_trust->trust(); }
     const fleet::SignedBy &commandSignedBy() const { return m_commandSignedBy; }
     void setCommandSignedBy(const fleet::SignedBy &by) { m_commandSignedBy = by; }
     void setCommandLogId(const std::string &id) { m_commandLogId = id; }
@@ -256,7 +257,7 @@ private:
     void useStoredPolicy();
     void onPolicyFetched(base::Result<FetchedFile> doc);
     void acceptPolicy(const std::string &bytes, const std::string &sig, const std::string &etag);
-    void storeAndApply(const Policy &policy, const std::string &bytes, const std::string &etag);
+    void storeAndApply(const Policy &policy, const std::string &bytes, const std::string &etag, const std::string &signer);
     ResolveContext resolveContext(const ProductConfig &pc) const;
     bool hasJobFor(const std::string &product) const;
     static std::string jobKind(const Resolution &res);   // install, update, rollback or "" for the policy's answer
@@ -350,12 +351,13 @@ private:
     void maybeQueueWake();
     void maybeQueueTelemetry();   // report.telemetry, report.posture: scalar facts for the console, at most once per check interval
     bool postureReady(base::TimePoint now);   // false while it is being collected; the report waits for it
-    // Looks for a newer keys.json at the update source, then goes on, whatever came of it.
-    void askKeys(bool urgent, std::function<void()> then);
+    // Looks for a newer trust file at the update source, then goes on, whatever came of it.
+    void fetchTrust(std::function<void()> then);
+    std::optional<Policy> storedPolicy() const;
     void fetchPolicy();
     void maybeQueueTrust();
     base::Json stateOf(const ProductConfig &pc) const;
-    // report.commands: envelopes from the server's reply; each is verified (operators' or publisher key, expiry, serial, target) before it runs
+    // report.commands: envelopes from the server's reply; each is verified (accounts and rights, expiry, serial, target) before it runs
     void handleCommands(const base::Json &envelopes);
     base::Json::Object commandFields() const;       // what this machine tells the server so it knows which commands to send
     void startWakeLine();
@@ -441,7 +443,8 @@ private:
     std::unique_ptr<VmRunner> m_vms;            // virtual machines, while the owner's vms is on
     PostureRunner::Collect m_postureCollect;     // empty: the machine's own
     std::unique_ptr<PostureRunner> m_posture;    // while report.posture is on
-    std::unique_ptr<KeyKeeper> m_keys;         // which signatures count
+    std::unique_ptr<TrustKeeper> m_trust;      // whose signatures count
+    AcceptedSerials m_policySerials{Right::kPolicy};
     std::unique_ptr<CommandIntake> m_intake;   // checks fleet commands before anything else sees them
     fleet::SignedBy m_commandSignedBy;
     std::unique_ptr<TerminalBroker> m_terminal;
@@ -462,7 +465,6 @@ private:
     std::map<int, std::function<void()>> m_idleListeners;
     int m_nextListener = 1;
     bool m_checking = false;
-    bool m_keysAsked = false;   // in this check
     bool m_started = false;
     std::optional<base::TimePoint> m_lastCheck;
     std::string m_lastCheckError;

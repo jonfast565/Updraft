@@ -1,4 +1,5 @@
 #pragma once
+#include "updraft/base/Json.h"
 #include "updraft/model/Export.h"
 
 #include <optional>
@@ -39,6 +40,9 @@ public:
 
     static std::optional<Signatures> parse(std::string_view sigFile, std::string *why);
     std::string dump() const;
+    // The list alone, as a command's envelope has it.
+    static std::optional<Signatures> read(const base::Json &list, std::string *why);
+    base::Json toJson() const;
     // Publisher side: the .sig file of one signer; "" when `secretKey` is not a whole Ed25519 key.
     static std::string file(DocumentKind kind, std::string_view document, std::string_view secretKey);
 

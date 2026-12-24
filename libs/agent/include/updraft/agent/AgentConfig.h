@@ -5,7 +5,6 @@
 #include "updraft/agent/Export.h"
 #include "updraft/agent/Schedule.h"
 #include "updraft/base/AppPaths.h"
-#include "updraft/fleet/CommandKeys.h"
 #include "updraft/github/GitHubClient.h"
 #include "updraft/uds/SystemContext.h"
 
@@ -52,11 +51,7 @@ struct UPDRAFT_AGENT_EXPORT AgentConfig {
     std::string policyPath = "channels.json";
     std::int64_t minPolicySerial = 0;     // older policies are refused, also on a machine that never had one
     std::string policyRef = "main";
-    std::string publicKey;                              // base64 Ed25519 publisher key (trust anchor)
-    // Who may sign fleet commands (command_keys: each operator's public key, label and actions) and which actions need two
-    // of them (require_cosign). Set, it replaces publicKey for commands; publicKey still signs policies and manifests.
-    // Only this file sets it: no command can.
-    fleet::CommandKeys commandKeys;
+    std::string rootCertificate;                        // DER; the one thing a machine is set up to trust. Only this file sets it.
     std::string machineId;                              // default: core machineId()
     std::vector<std::string> hostGroups;
     std::vector<ProductConfig> products;

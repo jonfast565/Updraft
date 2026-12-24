@@ -3,7 +3,7 @@
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Secret.h"
-#include "updraft/fleet/CommandKeys.h"
+#include "updraft/fleet/Signers.h"
 #include "updraft/keys/KeyBackup.h"
 #include "updraft/keys/SigningKey.h"
 #include "updraft/model/Manifest.h"

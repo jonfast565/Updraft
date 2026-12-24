@@ -14,6 +14,7 @@
 #include "updraft/base/Platform.h"
 #include "updraft/base/Text.h"
 #include "updraft/base/Url.h"
+#include "updraft/certs/Certificate.h"
 #include "updraft/fleet/Command.h"
 #include "updraft/github/ReleaseSource.h"
 
@@ -80,7 +81,7 @@ public:
     std::optional<AgentConfig> read(std::string *error)
     {
         static const std::vector<bool (ConfigReader::*)()> steps = {&ConfigReader::scope, &ConfigReader::source, &ConfigReader::report,
-            &ConfigReader::external, &ConfigReader::scripts, &ConfigReader::downloads, &ConfigReader::collect, &ConfigReader::wake, &ConfigReader::osPackages, &ConfigReader::osUpdates, &ConfigReader::vms, &ConfigReader::desktop, &ConfigReader::terminal, &ConfigReader::netboot, &ConfigReader::nearby, &ConfigReader::policy, &ConfigReader::commandKeys, &ConfigReader::tuning, &ConfigReader::schedules, &ConfigReader::restart, &ConfigReader::network,
+            &ConfigReader::external, &ConfigReader::scripts, &ConfigReader::downloads, &ConfigReader::collect, &ConfigReader::wake, &ConfigReader::osPackages, &ConfigReader::osUpdates, &ConfigReader::vms, &ConfigReader::desktop, &ConfigReader::terminal, &ConfigReader::netboot, &ConfigReader::nearby, &ConfigReader::policy, &ConfigReader::tuning, &ConfigReader::schedules, &ConfigReader::restart, &ConfigReader::network,
             &ConfigReader::selfUpdate, &ConfigReader::products};
         for (const auto step : steps) {
             if ((this->*step)()) continue;
@@ -439,21 +440,14 @@ private:
             if (!least || *least < 0) return fail("min_policy_serial must be a whole number, 0 or more");
             m_c.minPolicySerial = *least;
         }
-        m_c.publicKey = Value::str(m_o["public_key"]);
-        if (m_c.publicKey.empty()) return fail("public_key (base64 Ed25519) is required: updates are never accepted unsigned");
+        if (TrustFile::beside(m_c.policyPath) == m_c.policyPath) return fail("policy_path can't be the trust file");
+        std::string why;
+        const auto root = certs::Certificate::parseRootText(Value::str(m_o["root_certificate"]), &why);
+        if (!root) return fail("root_certificate must be the fleet's root certificate: " + why);
+        m_c.rootCertificate = root->der();
         m_c.machineId = Value::str(m_o["machine_id"], base::Platform::machineId());
         m_c.hostGroups = Value::strings(m_o["host_groups"]);
         m_c.platform = Value::str(m_o["platform"], base::Platform::currentPlatformId());
-        return true;
-    }
-
-    // A mistake here must never leave the machine trusting the publisher key alone: any fault rejects the config.
-    bool commandKeys()
-    {
-        std::string why;
-        const auto keys = fleet::CommandKeys::read(m_o, &why);
-        if (!keys) return fail(why);
-        m_c.commandKeys = *keys;
         return true;
     }
 

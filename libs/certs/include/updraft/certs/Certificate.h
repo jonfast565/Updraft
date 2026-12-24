@@ -20,6 +20,9 @@ public:
     static std::optional<Certificate> parse(std::string_view der, std::string *why);
     static std::optional<Certificate> parsePem(std::string_view pem, std::string *why);
     static std::optional<Certificate> parseRoot(std::string_view pem, std::string *why);   // and it is a root that signed itself
+    // The same from a config file's root_certificate: what stands between the BEGIN and END lines of the PEM file, on one line.
+    static std::optional<Certificate> parseRootText(std::string_view base64, std::string *why);
+    std::string text() const;                                // for that setting
 
     const std::string &der() const { return m_der; }
     std::string pem() const;
@@ -38,6 +41,7 @@ public:
 
 private:
     Certificate() = default;
+    static std::optional<Certificate> asRoot(std::optional<Certificate> c, std::string *why);
     static std::string mismatch(const Certificate &root, const Account &a, const AccountCertificate &listed);
 
     std::string m_der, m_name, m_key;
