@@ -15,6 +15,7 @@ class UPDRAFT_FLEET_UI_EXPORT OverviewModel : public QObject {
     Q_PROPERTY(int total READ total NOTIFY changed FINAL)
     Q_PROPERTY(int online READ online NOTIFY changed FINAL)
     Q_PROPERTY(int compliant READ compliant NOTIFY changed FINAL)
+    Q_PROPERTY(QString compliance READ compliance NOTIFY changed FINAL)   // that figure; without a rule there is nothing to comply with
     Q_PROPERTY(int needing READ needing NOTIFY changed FINAL)
     Q_PROPERTY(int waiting READ waiting NOTIFY changed FINAL)             // commands that some machine has not answered
     Q_PROPERTY(updraft::fleet_ui::RowsModel *attention READ attention CONSTANT FINAL)   // name, reason, tone
@@ -32,6 +33,7 @@ public:
     int total() const { return m_total; }
     int online() const { return m_online; }
     int compliant() const { return m_compliant; }
+    QString compliance() const { return m_total > 0 && !m_judged ? tr("No rules") : tr("%1 of %2").arg(m_compliant).arg(m_total); }
     int needing() const { return m_attention.count(); }
     int waiting() const { return m_waiting; }
     RowsModel *attention() { return &m_attention; }
@@ -44,6 +46,7 @@ signals:
 private:
     static QVariantList parts(const QJsonArray &versions);                // newest first
     int m_total = 0, m_online = 0, m_compliant = 0, m_waiting = 0;
+    bool m_judged = false;                                                // some machine has a verdict
     RowsModel m_attention, m_versions;
     QString m_warnings;
     bool m_urgent = false;

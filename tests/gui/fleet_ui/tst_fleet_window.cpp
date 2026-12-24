@@ -205,6 +205,10 @@ public:
         world.client.refresh();
         UPDRAFT_TRY_COMPARE(world.desk()->overview()->online(), 2, 10000);
         UPDRAFT_COMPARE(world.desk()->overview()->needing(), 1);
+        UPDRAFT_COMPARE(world.desk()->overview()->compliance(), QString("No rules"));
+        OverviewModel judged;
+        judged.put({QJsonObject{{"id", "a"}, {"compliance", QJsonObject{{"rate", 0}, {"fail", 1}}}}, QJsonObject{{"id", "b"}}}, {}, {});
+        UPDRAFT_COMPARE(judged.compliance(), QString("0 of 2"));
         world.look("console-2-overview");
         REQUIRE(QuickLook::click(w, "online"));
         UPDRAFT_COMPARE(world.desk()->place(), int(ConsoleDesk::Machines));

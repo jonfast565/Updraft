@@ -39,7 +39,7 @@ Item {
         id: tiles
         Figure { objectName: "online"; text: qsTr("Online"); figures: qsTr("%1 of %2").arg(pane.facts.online).arg(pane.facts.total); onClicked: pane.desk.showMachines("Online") }
         Figure { objectName: "needing"; text: qsTr("Need attention"); figures: pane.facts.needing; tone: pane.facts.needing > 0 ? 4 : 1; onClicked: pane.desk.showMachines("Attention") }
-        Figure { objectName: "compliant"; text: qsTr("Compliant"); figures: qsTr("%1 of %2").arg(pane.facts.compliant).arg(pane.facts.total); onClicked: pane.desk.place = ConsoleDesk.Compliance }
+        Figure { objectName: "compliant"; text: qsTr("Compliant"); figures: pane.facts.compliance; onClicked: pane.desk.place = ConsoleDesk.Compliance }
         Figure { objectName: "waiting"; text: qsTr("Commands waiting"); figures: pane.facts.waiting; onClicked: pane.desk.place = ConsoleDesk.Rollouts }
     }
     Item {

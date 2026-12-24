@@ -19,6 +19,7 @@ void OverviewModel::put(const QJsonArray &machines, const QJsonObject &fleet, co
     m_total = int(machines.size());
     m_online = int(std::count_if(machines.begin(), machines.end(), [](const QJsonValue &m) { return m.toObject().value(u"presence").toString() == u"Online"; }));
     m_compliant = OverviewPage::compliantMachines(machines);
+    m_judged = std::any_of(machines.begin(), machines.end(), [](const QJsonValue &m) { return m.toObject().value(u"compliance").toObject().value(u"rate").toDouble(-1) >= 0; });
     m_waiting = int(std::count_if(commands.begin(), commands.end(), [&](const QJsonValue &c) { return !ResultsDesk::looksComplete(c.toObject(), ResultsDesk::targeted(c.toObject(), machines)); }));
     QList<QVariantMap> attention, versions;
     for (const auto &a : OverviewPage::attention(machines, QDateTime::currentDateTimeUtc(), m_total))

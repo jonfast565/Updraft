@@ -58,3 +58,14 @@ execute_process(COMMAND "${QMLLINT}" -W 0 -I "${QML}" ${built} RESULT_VARIABLE c
 if(NOT code EQUAL 0)
   message(SEND_ERROR "qmllint:\n${out}")
 endif()
+
+# A window has to open without a graphics card too: main() of every desktop app starts with quick_style::Graphics.
+file(GLOB mains ${SRC}/apps/*/main.cpp)
+foreach(main ${mains})
+  file(READ ${main} text)
+  string(FIND "${text}" "QApplication app(argc" app)
+  string(FIND "${text}" "quick_style::Graphics graphics(argc, argv" graphics)
+  if(app GREATER -1 AND (graphics EQUAL -1 OR graphics GREATER app))
+    message(FATAL_ERROR "${main}: main() must make a quick_style::Graphics before the QApplication")
+  endif()
+endforeach()

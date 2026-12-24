@@ -1,4 +1,5 @@
 // updraft-fleet: the fleet console. Talks to updraft-fleet-server's admin API.
+#include "updraft/quick_style/Graphics.h"
 #include "updraft/quick_style/Theme.h"
 #include "updraft/fleet_ui/QtFleetClient.h"
 #include "updraft/fleet_ui/Choices.h"
@@ -84,6 +85,7 @@ public:
 
 int main(int argc, char **argv)
 {
+    const quick_style::Graphics graphics(argc, argv);   // before everything it would have to wait for
     QApplication app(argc, argv);
     QApplication::setApplicationName("Updraft Fleet");
     QApplication::setOrganizationName("Updraft");
