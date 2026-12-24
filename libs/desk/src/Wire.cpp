@@ -85,7 +85,7 @@ class Decode {
 public:
     static Codec codec(Reader &r)
     {
-        const int c = r.u8(2);
+        const int c = r.u8(int(Codec::RunTiles));
         r.check(c >= 1);
         return Codec(c);
     }

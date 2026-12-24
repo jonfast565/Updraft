@@ -1,7 +1,7 @@
 # Seeing and controlling a desktop: the one Desktop interface with its backends, the picture codecs, the encrypted
 # session and the macro player. Standard C++20; each platform's own code is in src/mac, src/win and src/linux. The
 # network is libs/desk_net's.
-set(_sources src/Types.cpp src/Pixels.cpp src/KeyMap.cpp src/Codec.cpp src/Tiles.cpp src/Wire.cpp src/Pacer.cpp src/MacroPlayer.cpp
+set(_sources src/Types.cpp src/Pixels.cpp src/KeyMap.cpp src/Codec.cpp src/Tiles.cpp src/RunTiles.cpp src/RunTilesDecoder.cpp src/Wire.cpp src/Pacer.cpp src/MacroPlayer.cpp
              src/MacroRecorder.cpp src/TestDesktop.cpp src/HostSession.cpp src/ViewerSession.cpp)
 set(_libs Updraft::zstd)
 set(_defines)

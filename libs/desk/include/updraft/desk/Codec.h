@@ -10,7 +10,8 @@
 
 namespace updraft::desk {
 
-enum class Codec : std::uint8_t { Tiles = 1, H264 = 2 };
+// RunTiles: what the clients for old systems send (libs/lite); agents never offer it.
+enum class Codec : std::uint8_t { Tiles = 1, H264 = 2, RunTiles = 3 };
 
 struct Packet {
     Codec codec = Codec::Tiles;
@@ -47,7 +48,7 @@ public:
     static std::vector<Codec> decoders();
     static std::unique_ptr<Encoder> encoder(Codec c);   // null when not offered
     static std::unique_ptr<Decoder> decoder(Codec c);
-    static std::string name(Codec c) { return c == Codec::H264 ? "H.264" : "Tiles"; }
+    static std::string name(Codec c) { return c == Codec::H264 ? "H.264" : c == Codec::RunTiles ? "Simple tiles" : "Tiles"; }
     static bool validSize(int w, int h) { return w > 0 && h > 0 && w <= kMaxSide && h <= kMaxSide && std::int64_t(w) * h <= 64'000'000; }
 
 private:
