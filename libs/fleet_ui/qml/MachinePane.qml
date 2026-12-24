@@ -43,7 +43,7 @@ Item {
             spacing: 6
             UButton { objectName: "send"; kind: "main"; text: qsTr("Send…"); enabled: pane.desk.whyNot === ""; why: pane.desk.whyNot; onClicked: pane.desk.send() }
             UButton { objectName: "runScript"; text: qsTr("Run script…"); enabled: pane.desk.whyNot === ""; why: pane.desk.whyNot; onClicked: pane.desk.runScript() }
-            UButton { objectName: "terminal"; visible: pane.single; text: qsTr("Terminal…"); onClicked: pane.desk.terminal() }
+            UButton { objectName: "terminal"; visible: pane.single; text: qsTr("Terminal…"); enabled: pane.desk.whyNot === ""; why: pane.desk.whyNot; onClicked: pane.desk.terminal() }
             UButton { id: results; objectName: "results"; text: qsTr("Results"); menu: true; onClicked: past.popup(results, 0, results.height + 2) }
             UButton { id: more; objectName: "more"; leftPadding: 5; glyph: UIcon.More; Accessible.name: qsTr("More actions"); onClicked: pane.menuAsked(more, 0, more.height + 2) }
         }

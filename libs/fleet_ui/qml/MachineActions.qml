@@ -14,8 +14,8 @@ UMenu {
     UMenuItem { objectName: "menuScript"; text: qsTr("Run script…"); enabled: menu.desk.whyNot === ""; why: menu.desk.whyNot; onTriggered: menu.desk.runScript() }
     UMenuItem { objectName: "menuPastScripts"; text: qsTr("Past scripts"); enabled: menu.one; why: qsTr("For one machine at a time."); onTriggered: menu.pastScriptsAsked() }
     UMenuItem { objectName: "menuResults"; text: qsTr("Results…"); onTriggered: menu.resultsAsked() }
-    UMenuItem { objectName: "menuTerminal"; text: qsTr("Terminal…"); enabled: menu.one; why: qsTr("For one machine at a time."); onTriggered: menu.desk.terminal() }
-    UMenuItem { objectName: "menuDesktop"; text: qsTr("Desktop…"); enabled: menu.one; why: qsTr("For one machine at a time."); onTriggered: menu.desk.desktop() }
+    UMenuItem { objectName: "menuTerminal"; text: qsTr("Terminal…"); enabled: menu.one && menu.desk.whyNot === ""; why: menu.one ? menu.desk.whyNot : qsTr("For one machine at a time."); onTriggered: menu.desk.terminal() }
+    UMenuItem { objectName: "menuDesktop"; text: qsTr("Desktop…"); enabled: menu.one && menu.desk.whyNot === ""; why: menu.one ? menu.desk.whyNot : qsTr("For one machine at a time."); onTriggered: menu.desk.desktop() }
     UMenuItem {
         objectName: "menuWake"
         text: menu.desk.wakeText
