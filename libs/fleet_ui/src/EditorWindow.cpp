@@ -6,16 +6,16 @@ namespace updraft::fleet_ui {
 
 EditorWindow::EditorWindow(ConsoleDesk *console, QObject *parent) : QObject(parent), m_console(console)
 {
-    m_console->core()->scriptDesk()->setSeat([this](bool make) { return make ? desk() : m_desk.get(); });
-    connect(m_console->core()->session(), &SessionController::forgotten, this, [this] { if (m_desk) m_desk->forget(); });
+    m_console->core()->scriptDesk()->setEditor([this] { return tabs(); });
+    connect(m_console->core()->session(), &SessionController::forgotten, this, [this] { if (m_tabs) m_tabs->forget(); });
 }
 
-EditorWindow::~EditorWindow() { m_console->core()->scriptDesk()->setSeat({}); }
+EditorWindow::~EditorWindow() { m_console->core()->scriptDesk()->setEditor({}); }
 
-ScriptEditorDesk *EditorWindow::desk()
+EditorTabs *EditorWindow::tabs()
 {
     make();
-    return m_desk.get();
+    return m_tabs.get();
 }
 
 QQuickWindow *EditorWindow::window()
@@ -26,11 +26,12 @@ QQuickWindow *EditorWindow::window()
 
 void EditorWindow::make()
 {
-    if (m_desk) return;
-    m_desk = std::make_unique<ScriptEditorDesk>(m_console->core(), m_console->core()->scriptDesk()->draftsDir());
-    m_window = quick_style::Engine::shared().window("Updraft.Fleet", "EditorMain", {{QStringLiteral("desk"), QVariant::fromValue(m_desk.get())}, {QStringLiteral("fleet"), QVariant::fromValue(m_console)}});
+    if (m_tabs) return;
+    m_tabs = std::make_unique<EditorTabs>(m_console->core(), m_console->core()->scriptDesk()->draftsDir());
+    m_window = quick_style::Engine::shared().window("Updraft.Fleet", "EditorMain", {{QStringLiteral("docs"), QVariant::fromValue(m_tabs.get())}, {QStringLiteral("fleet"), QVariant::fromValue(m_console)}});
     m_window->setIcon(ui_style::fleetIcon());
-    connect(m_desk.get(), &ScriptEditorDesk::shown, this, &EditorWindow::show);
+    m_tabs->recover();
+    connect(m_tabs.get(), &EditorTabs::shown, this, &EditorWindow::show);
     // the console's questions are asked in the window that is used
     connect(m_window.get(), &QWindow::activeChanged, this, [this] { if (m_window->isActive()) m_console->setInEditor(true); });
     connect(m_window.get(), &QWindow::visibleChanged, this, [this](bool on) { if (!on) m_console->setInEditor(false); });

@@ -1,6 +1,6 @@
 # Script IDE
 
-Write an installer and design its pages. It is an app, `updraft-ide [SCRIPT.uds]`, and a window of the [fleet console](fleet-console.md)
+Write an installer and design its pages. It is an app, `updraft-ide [SCRIPT.uds...]`, and a window of the [fleet console](fleet-console.md)
 (**Software**, **Script IDE**; on a Mac also in the **Fleet** menu). Both are the same window (`libs/ide_ui`).
 
 ![The IDE](screenshots/ide-02-form-light.png)
@@ -19,7 +19,9 @@ you leave the field; something wrong never does, and Escape takes it back.
   names exist is only seen by a build.
 - Find and replace, go to line and comment out are in the menu **⋯** (on a Mac also in the menu bar): Ctrl+F, Ctrl+Alt+F, Ctrl+L, Ctrl+/. Ctrl and the
   wheel, plus or minus zoom.
-- **Open** lists the last eight scripts. Unsaved changes are asked about before another script is opened and before the window closes.
+- **Open** lists the last eight scripts. Each script opens in a tab with its own forms, problems, undo and build; Ctrl+N makes a new one, Ctrl+W closes
+  it, Ctrl+Tab goes to the next (on a Mac ⌃Tab, the others with ⌘). A square on the tab marks unsaved changes, which are asked about before the tab or
+  the window closes.
 
 ## Wizard pages
 Pick a page or add one, then add fields. The page is drawn as the wizard will show it, by the wizard's own views; it is only a picture, so nothing in it

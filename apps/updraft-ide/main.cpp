@@ -20,7 +20,7 @@ int main(int argc, char **argv)
     QApplication::setWindowIcon(ui_style::ideIcon());
     QCommandLineParser p;
     p.addHelpOption();
-    p.addPositionalArgument("script", "Script to open", "[script.uds]");
+    p.addPositionalArgument("script", "Scripts to open", "[script.uds...]");
     p.process(app);
 
     quick_style::Theme::instance()->keepIn(quick_style::Theme::sharedSettings());
@@ -30,6 +30,6 @@ int main(int argc, char **argv)
     // Quitting is closing the window: unsaved changes are asked about.
     QObject::connect(&window, &ide_ui::IdeWindow::quitRequested, window.window(), &QWindow::close);
     window.show();
-    if (const QStringList files = p.positionalArguments(); !files.isEmpty()) window.desk()->open(QFileInfo(files.first()).absoluteFilePath());
+    for (const QString &file : p.positionalArguments()) window.tabs()->open(QFileInfo(file).absoluteFilePath());
     return app.exec();
 }

@@ -3,9 +3,10 @@ import QtQuick
 import QtQuick.Templates as T
 import Updraft.Style
 
-// Which script it is, and what is done with it.
+// Where the script is, and what is done with it. Its name is on its tab.
 Item {
     id: head
+    required property IdeTabs docs
     required property IdeDesk desk
     readonly property bool writing: desk.place === IdeDesk.Script
     signal findAsked(bool replace)
@@ -13,18 +14,9 @@ Item {
     signal commentAsked
     signal completeAsked
     signal colorsAsked
-    height: Math.max(Theme.header, 44)
+    height: Theme.header
     Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.line }
-    Column {
-        anchors { left: parent.left; leftMargin: Theme.pad; right: actions.left; rightMargin: 12; verticalCenter: parent.verticalCenter }
-        Row {
-            width: parent.width
-            spacing: 8
-            UText { id: file; objectName: "file"; width: Math.min(implicitWidth, parent.width - (edited.visible ? edited.width + 8 : 0)); text: head.desk.name; font.weight: Font.DemiBold; elide: Text.ElideMiddle; wrapMode: Text.NoWrap; Accessible.role: Accessible.Heading; Accessible.name: text }
-            UBadge { id: edited; objectName: "edited"; visible: head.desk.modified; tone: 4; text: qsTr("Edited") }
-        }
-        UText { width: parent.width; text: head.desk.folder; color: Theme.muted; font.pixelSize: Theme.small; elide: Text.ElideMiddle; wrapMode: Text.NoWrap }
-    }
+    UText { objectName: "folder"; anchors { left: parent.left; leftMargin: Theme.pad; right: actions.left; rightMargin: 12; verticalCenter: parent.verticalCenter } text: head.desk.folder; color: Theme.muted; font.pixelSize: Theme.small; elide: Text.ElideMiddle; wrapMode: Text.NoWrap }
     Row {
         id: actions
         anchors { right: parent.right; rightMargin: Theme.pad; verticalCenter: parent.verticalCenter }
@@ -32,20 +24,20 @@ Item {
         UButton {
             id: opener
             objectName: "open"
-            text: head.desk.recent.length > 0 ? qsTr("Open") : qsTr("Open…")
-            menu: head.desk.recent.length > 0
-            onClicked: menu ? files.popup(opener, 0, opener.height + 4) : head.desk.chooseFile()
+            text: head.docs.recent.length > 0 ? qsTr("Open") : qsTr("Open…")
+            menu: head.docs.recent.length > 0
+            onClicked: menu ? files.popup(opener, 0, opener.height + 4) : head.docs.chooseFile()
             UMenu {
                 id: files
-                UMenuItem { objectName: "chooseFile"; text: qsTr("Open…"); onTriggered: head.desk.chooseFile() }
+                UMenuItem { objectName: "chooseFile"; text: qsTr("Open…"); onTriggered: head.docs.chooseFile() }
                 Instantiator {
-                    model: head.desk.recent
+                    model: head.docs.recent
                     onObjectAdded: (index, object) => files.insertItem(index + 1, object as T.MenuItem)
                     onObjectRemoved: (index, object) => files.removeItem(object as T.MenuItem)
                     UMenuItem {
                         required property string modelData
                         text: modelData.split(/[\/\\]/).slice(-2).join("/")
-                        onTriggered: head.desk.open(modelData)
+                        onTriggered: head.docs.open(modelData)
                     }
                 }
             }
@@ -62,7 +54,7 @@ Item {
             onClicked: rest.popup(more, more.width - rest.width, more.height + 4)
             UMenu {
                 id: rest
-                UMenuItem { objectName: "new"; text: qsTr("New"); onTriggered: head.desk.newScript() }
+                UMenuItem { objectName: "new"; text: qsTr("New"); onTriggered: head.docs.startNew() }
                 UMenuItem { text: qsTr("Save as…"); onTriggered: head.desk.saveAs() }
                 UMenuItem { text: qsTr("Undo"); onTriggered: head.desk.undo() }
                 UMenuItem { text: qsTr("Redo"); onTriggered: head.desk.redo() }

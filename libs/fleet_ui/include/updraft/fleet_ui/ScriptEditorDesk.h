@@ -9,12 +9,12 @@
 
 namespace updraft::fleet_ui {
 
-// The Qt Quick script editor without its window: the script, who to run it on, what can be said about it and what came of
-// it. It signs and sends nothing itself, it only asks ScriptDesk.
+// One tab of the script editor without its window: the script, who to run it on, what can be said about it and what came
+// of it. It signs and sends nothing itself, it only asks ScriptDesk.
 class UPDRAFT_FLEET_UI_EXPORT ScriptEditorDesk : public QObject, public ScriptDesk::Seat {
     Q_OBJECT
     QML_ELEMENT
-    QML_UNCREATABLE("made by EditorWindow")
+    QML_UNCREATABLE("made by EditorTabs")
     Q_PROPERTY(updraft::fleet_ui::ScriptSource *source READ source CONSTANT FINAL)
     Q_PROPERTY(updraft::fleet_ui::TargetModel *target READ target CONSTANT FINAL)
     Q_PROPERTY(int selection READ selection NOTIFY changed FINAL)                    // machines chosen in the console
@@ -56,13 +56,14 @@ public:
     ScriptEditorDesk(ConsoleCore *core, const QString &draftsDir, QObject *parent = nullptr);
 
     // ScriptDesk::Seat
-    void show(const QStringList &machines) override;
-    void openText(const ScriptDesk::Text &text, const QStringList &machines) override;
     std::optional<ScriptRunRequest> request(QString *why) const override;
     void say(const QString &text, ui_style::Tone tone) override;
     void sent(const QString &command, const QString &where) override;
 
+    void choose(const QStringList &machines);            // who it is for, when any are named
+
     ScriptSource *source() { return &m_source; }
+    const ScriptSource *source() const { return &m_source; }
     TargetModel *target() { return &m_target; }
     int selection() const { return int(m_selection.size()); }
     QString reach() const;
@@ -98,7 +99,7 @@ public:
 
     QString whyNotRun() const;
     QString again() const { return m_again; }
-    bool againAsks() const { return desk()->againAsks(); }
+    bool againAsks() const { return desk()->againAsks(*this); }
     QString whyNotAgain() const;
     bool canStage() const { return desk()->canStage(); }
     QString whyNotStage() const;
@@ -118,7 +119,6 @@ public:
 signals:
     void changed();
     void saidChanged();
-    void shown();                                                                    // in front, please
 
 private:
     ScriptDesk *desk() const;

@@ -15,8 +15,8 @@ updraft-fleet --server https://fleet.example.com                        # then s
 
 Plain `http` is accepted only for `localhost`. The server address is kept in the app's settings, the sign-in in the system's
 secret store (macOS Keychain, Windows Credential Manager, Secret Service on Linux), or in memory where there is none.
-The older way, one shared admin token, still works: **Use the admin token** in the sign-in sheet; see [accounts.md](accounts.md). Agents must opt in to what they share (`report.telemetry`, `report.identify`,
-`report.commands`; all off by default), see the README's "Fleet reports".
+The older way, one shared admin token, still works: **Use the admin token** in the sign-in sheet; see [accounts.md](accounts.md). Agents must opt in to what they share (`report.telemetry`,
+`report.commands`; off by default). A machine added with a code sends its name (`report.identify`), others do so only when it is turned on; see the README's "Fleet reports".
 
 The window, the page, the filters and sorting of Machines, and the name you signed in with are as you left them. While a filter
 hides machines, the page says how many of how many are shown, and each filter has its own button that clears it.
@@ -335,6 +335,9 @@ editor** on a past script opens the editor: write or open a script, press **Run�
 
 ![Script editor](screenshots/editor-1-script-light.png) ![The confirmation](screenshots/run-0-review-light.png)
 
+- **Tabs:** every open script has one, with its own machines, limits, output and results. **Stop…** and **Run again** are about what that tab ran.
+  **New** (⌘N) and **Open…** make a tab, ⌘W closes it, ⌃Tab goes to the next (elsewhere Ctrl+Tab). A script from the console opens beside the others,
+  for nobody until you choose. A square on the tab marks unsaved changes, which are asked about before the tab or the window closes.
 - **Editing:** line numbers, matching brackets, find and replace (⌘F, ⌥⌘F), go to line (⌘L), indent and unindent (Tab, ⇧Tab, ⌘] and
   ⌘[), comment out (⌘/), word completion (⌃Space), zoom (⌘+, ⌘−, ⌘0), tabs or spaces. F6 leaves the text for the next control.
   **New from template** has a few short scripts per language.
@@ -356,7 +359,7 @@ editor** on a past script opens the editor: write or open a script, press **Run�
   machine where it already ran in this session. **Stage as rollout…** makes a [staged rollout](#staged-rollouts) of it.
 - **While it runs:** live output per machine, **Stop…** and **Stop everywhere…** (each its own signature), and the combined results.
 - **Files:** recent files and the draft of unsaved text are in `updraft-fleet/scripts` in the data folder, readable only by you. After a
-  crash the editor opens with the draft. A draft goes away when the text is saved or discarded.
+  crash the editor opens every draft in a tab. A draft goes away when the text is saved or discarded.
 
 **Scripts are always encrypted**, for the machines they go to and whoever signs them. A machine gets one only once somebody [vouched](central-control.md#machines) for it; the
 confirmation names the others and offers to leave them out. See [encrypted-scripts.md](encrypted-scripts.md).

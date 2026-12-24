@@ -7,13 +7,14 @@ Item {
     id: sheets
     required property ScriptEditorDesk desk
     required property ScriptPad pad
+    required property string title                     // of its tab
     readonly property ScriptSource source: desk.source
     function askLine(): void { line.text = String(pad.script.line); going.open(); }
     USheet {
         id: unsaved
         objectName: "unsavedSheet"
         title: qsTr("Save the changes?")
-        words: qsTr("%1 has changes that are not saved.").arg(sheets.source.title)
+        words: qsTr("%1 has changes that are not saved.").arg(sheets.title)
         verb: sheets.source.title === qsTr("Untitled") ? qsTr("Save…") : qsTr("Save")
         link: qsTr("Don't save")
         onAccepted: sheets.source.answer(ScriptSource.Save)

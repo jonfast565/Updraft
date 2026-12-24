@@ -5,7 +5,7 @@
 #include "Test.h"
 
 #include "updraft/base/Platform.h"
-#include "updraft/ide_ui/IdeDesk.h"
+#include "updraft/ide_ui/IdeTabs.h"
 #include "updraft/ide_ui/UdsLanguage.h"
 #include "updraft/setup/SetupSession.h"
 
@@ -20,6 +20,7 @@ using namespace updraft;
 using ide_ui::FieldForm;
 using ide_ui::FileAsk;
 using ide_ui::IdeDesk;
+using ide_ui::IdeTabs;
 using ide_ui::UdsLanguage;
 using Kind = code_edit::ScriptToken;
 using test::kForm;
@@ -38,8 +39,7 @@ struct Bench {
     {
         d.setAsk([this](FileAsk::For, const QString &, const QString &) { ++dialogs; return chosen; });
         REQUIRE(writeFile(path(), QByteArray(script)));
-        d.open(path());
-        UPDRAFT_COMPARE(d.message(), QString());
+        UPDRAFT_COMPARE(d.load(path()), QString());
         UPDRAFT_COMPARE(d.name(), QString("form.uds"));
     }
     QString path(const char *name = "form.uds") const { return dir.filePath(QLatin1String(name)); }
@@ -83,7 +83,7 @@ public:
         IdeDesk d;
         UPDRAFT_COMPARE(d.count(), QString("No problems"));
         REQUIRE((!d.modified() && d.problems().isEmpty() && d.path().isEmpty()));
-        UPDRAFT_COMPARE(d.title(), QString("Untitled – Updraft IDE"));
+        UPDRAFT_COMPARE(d.name(), QString("Untitled"));
         UPDRAFT_COMPARE(d.pages()->page(), -1);
         UPDRAFT_COMPARE(int(d.place()), int(IdeDesk::Script));
     }
@@ -407,7 +407,7 @@ public:
         REQUIRE(readAll(file) != first);
         UPDRAFT_COMPARE(QDir(b.path("out")).entryList(QDir::Files).size(), 1);
         IdeDesk later(&b.settings);                              // what was chosen is remembered
-        later.open(b.path());
+        UPDRAFT_COMPARE(later.load(b.path()), QString());
         later.askBuild();
         UPDRAFT_COMPARE(later.form()->folder(), b.path("out"));
     }
@@ -466,7 +466,7 @@ public:
     void unsavedTextIsAskedAbout()
     {
         Bench b;
-        QSignalSpy asked(&b.d, &IdeDesk::unsavedAsked), close(&b.d, &IdeDesk::closeWanted);
+        QSignalSpy asked(&b.d, &IdeDesk::unsavedAsked), close(&b.d, &IdeDesk::freed);
         REQUIRE(b.d.mayClose());
         UPDRAFT_COMPARE(asked.count(), 0);
         const auto edit = [&] { b.d.pages()->pick(0); b.label("Edited " + QString::number(asked.count())); };
@@ -486,26 +486,97 @@ public:
         UPDRAFT_COMPARE(close.count(), 2);
         REQUIRE((b.d.mayClose() && b.text().contains("Edited 0") && !b.text().contains("Edited 2")));
 
-        edit();                                                  // another file, a new one, and one that is not there
-        b.d.open(b.path("gone.uds"));
-        UPDRAFT_COMPARE(b.d.name(), QString("form.uds"));
-        b.d.answerUnsaved(IdeDesk::Discard);
-        REQUIRE((b.d.message().startsWith("Can't open gone.uds") && b.d.modified()));
-        b.d.newScript();
-        b.d.answerUnsaved(IdeDesk::Cancel);
-        UPDRAFT_COMPARE(b.d.name(), QString("form.uds"));
-        b.d.newScript();
-        b.d.answerUnsaved(IdeDesk::Discard);
-        UPDRAFT_COMPARE(b.d.name(), QString("Untitled"));
+        b.d.pages()->pick(0);
+        b.label("Kept");
+        REQUIRE(b.d.load(b.path("gone.uds")).startsWith("Can't open gone.uds"));
+        REQUIRE((b.d.modified() && b.d.name() == "form.uds"));   // as it was
 
-        b.d.addPage();                                           // without a file the answer Save asks for one
-        b.d.newScript();
-        b.d.answerUnsaved(IdeDesk::Save);
-        REQUIRE((b.dialogs == 1 && b.d.modified()));             // no file was chosen, so nothing goes
-        b.chosen = b.path("new.uds");
-        b.d.newScript();
-        b.d.answerUnsaved(IdeDesk::Save);
-        REQUIRE((!b.d.modified() && readAll(b.path("new.uds")).contains("Page custom")));
+        IdeDesk fresh;                                           // without a file the answer Save asks for one
+        int dialogs = 0;
+        QString chosen;
+        fresh.setAsk([&](FileAsk::For, const QString &, const QString &) { ++dialogs; return chosen; });
+        fresh.addPage();
+        REQUIRE(!fresh.mayClose());
+        fresh.answerUnsaved(IdeDesk::Save);
+        REQUIRE((dialogs == 1 && fresh.modified()));             // no file was chosen, so nothing goes
+        chosen = b.path("new.uds");
+        REQUIRE(!fresh.mayClose());
+        fresh.answerUnsaved(IdeDesk::Save);
+        REQUIRE((!fresh.modified() && readAll(b.path("new.uds")).contains("Page custom")));
+    }
+
+    // Every script has its tab, and what is unsaved in one is no business of the others.
+    void severalScriptsAreOpen()
+    {
+        Bench b;
+        IdeTabs t(&b.settings);
+        QStringList picks;
+        t.setAsk([&](FileAsk::For, const QString &, const QString &) { return picks.isEmpty() ? QString() : picks.takeFirst(); });
+        const auto title = [&t](int i) { return t.index(i).data(IdeTabs::Title).toString(); };
+        const auto edit = [](IdeDesk *d) { d->text()->setText("Product \"x\"\n"); d->text()->setModified(true); };
+        REQUIRE((t.rowCount() == 1 && title(0) == "Untitled"));
+        t.startNew();
+        REQUIRE((title(1) == "Untitled 2" && t.frontTitle() == "Untitled 2"));
+        t.open(b.path());                                        // nothing was in it: it goes there
+        REQUIRE((t.rowCount() == 2 && t.current() == 1 && title(1) == "form.uds" && title(0) == "Untitled"));
+        REQUIRE(QDir(b.dir.path()).mkpath("other"));
+        REQUIRE(writeFile(b.path("other/form.uds"), "Product \"other\"\n"));
+        t.open(b.path("other/form.uds"));
+        REQUIRE((t.rowCount() == 3 && title(2) == "form.uds (other)" && title(1).startsWith("form.uds (")));
+        t.open(b.path("other/../form.uds"));                     // it is open already
+        REQUIRE((t.rowCount() == 3 && t.current() == 1));
+        t.step(-2);
+        UPDRAFT_COMPARE(t.current(), 2);
+        t.step(1);
+        UPDRAFT_COMPARE(t.current(), 0);
+
+        IdeDesk *form = t.at(1);
+        t.choose(1);
+        t.open(b.path("gone.uds"));                              // no tab for a file that isn't there
+        REQUIRE((t.rowCount() == 3 && t.desk() == form && form->message().startsWith("Can't open gone.uds")));
+        picks << b.path("other/form.uds");
+        REQUIRE((!form->saveAs() && form->message().contains("open in another tab")));
+        REQUIRE(readAll(b.path("other/form.uds")).contains("other"));
+
+        QSignalSpy leaving(&t, &IdeTabs::leaving), close(&t, &IdeTabs::closeNow);
+        edit(form);
+        REQUIRE(t.index(1).data(IdeTabs::Edited).toBool());
+        REQUIRE(!t.index(2).data(IdeTabs::Edited).toBool());
+        t.choose(0);
+        t.close(1);                                              // asked where its text is seen
+        REQUIRE((t.current() == 1 && t.rowCount() == 3));
+        form->answerUnsaved(IdeDesk::Cancel);
+        REQUIRE((t.rowCount() == 3 && form->modified()));
+        t.close(2);                                              // saved: without a question
+        REQUIRE((t.rowCount() == 2 && leaving.count() == 1 && t.desk() == form));
+        t.close(1);
+        form->answerUnsaved(IdeDesk::Discard);
+        REQUIRE((t.rowCount() == 1 && leaving.count() == 2 && t.current() == 0 && close.isEmpty()));
+        REQUIRE(!readAll(b.path()).contains("\"x\""));
+
+        t.open(b.path());                                        // the window: one question after the other
+        t.open(b.path("other/form.uds"));
+        t.startNew();
+        REQUIRE(t.rowCount() == 3);
+        IdeDesk *one = t.at(0), *two = t.at(1);
+        edit(one);
+        edit(two);
+        REQUIRE((!t.mayClose() && t.desk() == one));
+        one->answerUnsaved(IdeDesk::Save);
+        REQUIRE((close.isEmpty() && t.desk() == two));
+        two->answerUnsaved(IdeDesk::Cancel);
+        REQUIRE((close.isEmpty() && t.rowCount() == 3 && two->modified()));
+        t.close(1);                                              // not taken for an answer to the window
+        two->answerUnsaved(IdeDesk::Save);
+        REQUIRE((close.isEmpty() && t.rowCount() == 2));
+        edit(one);
+        REQUIRE(!t.mayClose());
+        one->answerUnsaved(IdeDesk::Discard);
+        UPDRAFT_COMPARE(close.count(), 1);
+        REQUIRE((t.rowCount() == 1 && title(0) == "form.uds"));  // the empty one is not kept
+        t.close(0);
+        UPDRAFT_COMPARE(close.count(), 2);                       // the last one takes the window with it
+        UPDRAFT_COMPARE(t.rowCount(), 1);
     }
 
     void lineEndingsStay()
@@ -520,18 +591,20 @@ public:
     void recentFilesAreOffered()
     {
         Bench b;
+        IdeTabs t(&b.settings);
         for (int i = 0; i < 10; ++i) {
             const QString p = b.dir.filePath(QString::number(i) + ".uds");
             REQUIRE(writeFile(p, "Product a\n"));
-            b.d.open(p);
+            t.open(p);
         }
-        UPDRAFT_COMPARE(b.d.recent().size(), 8);
-        REQUIRE(b.d.recent().first().endsWith("/9.uds"));
-        b.d.open(b.path("5.uds"));
-        UPDRAFT_COMPARE(b.d.recent().size(), 8);
-        REQUIRE(b.d.recent().first().endsWith("/5.uds"));
-        IdeDesk later(&b.settings);
-        UPDRAFT_COMPARE(later.recent(), b.d.recent());
+        UPDRAFT_COMPARE(t.rowCount(), 10);
+        UPDRAFT_COMPARE(t.recent().size(), 8);
+        REQUIRE(t.recent().first().endsWith("/9.uds"));
+        t.open(b.path("5.uds"));
+        UPDRAFT_COMPARE(t.recent().size(), 8);
+        REQUIRE(t.recent().first().endsWith("/5.uds"));
+        IdeTabs later(&b.settings);
+        UPDRAFT_COMPARE(later.recent(), t.recent());
         REQUIRE(QFile::remove(b.path("9.uds")));
         later.open(b.path("9.uds"));
         REQUIRE(!later.recent().contains(b.path("9.uds")));      // it is gone
@@ -541,7 +614,7 @@ public:
     {
         for (const char *name : {"integrated-app/integrated.uds", "hello-app/hello.uds"}) {
             IdeDesk d;
-            d.open(QStringLiteral(UPDRAFT_EXAMPLES_DIR "/") + name);
+            UPDRAFT_COMPARE(d.load(QStringLiteral(UPDRAFT_EXAMPLES_DIR "/") + QLatin1String(name)), QString());
             REQUIRE_MESSAGE(!d.count().contains("problem ") , qPrintable(d.count()));
             REQUIRE((!d.modified() && !d.path().isEmpty()));
             if (d.pages()->page() < 0) d.addPage();
@@ -571,6 +644,7 @@ UPDRAFT_CASE(TstIdeDesk, aBuildMakesAPackageThatInstalls)
 UPDRAFT_CASE(TstIdeDesk, whatABuildNeedsIsJudgedWhileItIsTyped)
 UPDRAFT_CASE(TstIdeDesk, aBuildCanBeStopped)
 UPDRAFT_CASE(TstIdeDesk, unsavedTextIsAskedAbout)
+UPDRAFT_CASE(TstIdeDesk, severalScriptsAreOpen)
 UPDRAFT_CASE(TstIdeDesk, lineEndingsStay)
 UPDRAFT_CASE(TstIdeDesk, recentFilesAreOffered)
 UPDRAFT_CASE(TstIdeDesk, theExamplesOpen)

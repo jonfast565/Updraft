@@ -46,7 +46,7 @@ Item {
             title: qsTr("New from template")
             Instantiator {
                 model: bar.source.templates
-                UMenuItem { required property int index; required property string modelData; text: modelData; onTriggered: bar.source.startFrom(index) }
+                UMenuItem { required property int index; required property string modelData; text: modelData; onTriggered: bar.acts.docs.startFrom(index) }
                 onObjectAdded: (index, object) => starts.insertItem(index, object as Item)
                 onObjectRemoved: (index, object) => starts.removeItem(object as Item)
             }
@@ -54,10 +54,10 @@ Item {
         UMenu {
             id: lately
             title: qsTr("Open recent")
-            enabled: bar.source.recent.length > 0
+            enabled: bar.acts.docs.recent.length > 0
             Instantiator {
-                model: bar.source.recent
-                UMenuItem { required property var modelData; text: qsTr("%1 – %2").arg(modelData.name).arg(modelData.folder); onTriggered: bar.source.openRecent(modelData.path) }
+                model: bar.acts.docs.recent
+                UMenuItem { required property var modelData; text: qsTr("%1 – %2").arg(modelData.name).arg(modelData.folder); onTriggered: bar.acts.docs.openRecent(modelData.path) }
                 onObjectAdded: (index, object) => lately.insertItem(index, object as Item)
                 onObjectRemoved: (index, object) => lately.removeItem(object as Item)
             }

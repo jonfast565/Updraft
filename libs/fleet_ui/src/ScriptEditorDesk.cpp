@@ -29,7 +29,7 @@ ScriptEditorDesk::ScriptEditorDesk(ConsoleCore *core, const QString &draftsDir, 
     connect(&m_source, &ScriptSource::said, this, &ScriptEditorDesk::say);
     connect(&m_target, &TargetModel::changed, this, &ScriptEditorDesk::work);
     connect(&m_checks, &ChecksModel::changed, this, &ScriptEditorDesk::work);
-    connect(&m_live, &CommandOutput::changed, this, [this] { desk()->ranOn(m_live.results()); emit changed(); });
+    connect(&m_live, &CommandOutput::changed, this, [this] { ScriptDesk::ranOn(*this, m_live.results()); emit changed(); });
     connect(&m_board, &ResultsBoard::keyWanted, core->client(), &QtFleetClient::keyWanted);
     connect(core->client(), &QtFleetClient::keysChanged, &m_board, [this](bool given) { if (given) m_board.keysCame(); });
     connect(core->client(), &QtFleetClient::machinesChanged, this, &ScriptEditorDesk::look);
@@ -49,23 +49,11 @@ void ScriptEditorDesk::look()
 
 // ---- what ScriptDesk asks for ---------------------------------------------------------------------------------------
 
-void ScriptEditorDesk::show(const QStringList &machines)
+void ScriptEditorDesk::choose(const QStringList &machines)
 {
     look();
     m_core->privateScripts()->refresh();   // somebody may have vouched for a machine since
     if (!machines.isEmpty()) m_target.choose({false, {}, QtText::toStd(machines)});
-    emit shown();
-}
-
-void ScriptEditorDesk::openText(const ScriptDesk::Text &text, const QStringList &machines)
-{
-    emit shown();   // the question about unsaved text is asked there
-    m_source.whenFree([this, text, machines] {
-        if (const QString why = m_source.openText(text.interpreter, text.body, text.origin); !why.isEmpty()) return say(why, Tone::Danger);
-        setLimits(text.limits);   // not the arguments and checks of the script before
-        dismiss();
-        show(machines);
-    });
 }
 
 std::optional<ScriptRunRequest> ScriptEditorDesk::request(QString *why) const
@@ -274,7 +262,7 @@ QString ScriptEditorDesk::whyNotRun() const
     return m_target.target().isEmpty() ? tr("Choose who it is for.") : QString();
 }
 
-QString ScriptEditorDesk::whyNotAgain() const { return m_again.isEmpty() ? tr("Nothing has run from this editor yet.") : whyNotSend(); }
+QString ScriptEditorDesk::whyNotAgain() const { return m_again.isEmpty() ? tr("It has not run from here yet.") : whyNotSend(); }
 QString ScriptEditorDesk::whyNotStage() const { return whyNotSend(); }
 
 bool ScriptEditorDesk::running(const QJsonObject &result)
@@ -298,10 +286,10 @@ QString ScriptEditorDesk::whyNotStopAll() const
     return tr("It is not running anywhere.");
 }
 
-void ScriptEditorDesk::run() { if (work(); whyNotRun().isEmpty()) desk()->run(false); }
-void ScriptEditorDesk::runAgain() { if (work(); whyNotAgain().isEmpty()) desk()->run(true); }
-void ScriptEditorDesk::stage() { if (work(); whyNotStage().isEmpty()) desk()->stageThis(); }
-void ScriptEditorDesk::stop() { if (whyNotStop().isEmpty()) desk()->stop(false, m_live.chosen()); }
-void ScriptEditorDesk::stopAll() { if (whyNotStopAll().isEmpty()) desk()->stop(true, {}); }
+void ScriptEditorDesk::run() { if (work(); whyNotRun().isEmpty()) desk()->run(*this, false); }
+void ScriptEditorDesk::runAgain() { if (work(); whyNotAgain().isEmpty()) desk()->run(*this, true); }
+void ScriptEditorDesk::stage() { if (work(); whyNotStage().isEmpty()) desk()->stageThis(*this); }
+void ScriptEditorDesk::stop() { if (whyNotStop().isEmpty()) desk()->stop(*this, false, m_live.chosen()); }
+void ScriptEditorDesk::stopAll() { if (whyNotStopAll().isEmpty()) desk()->stop(*this, true, {}); }
 
 } // namespace updraft::fleet_ui

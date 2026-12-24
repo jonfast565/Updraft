@@ -38,6 +38,7 @@ enum class Glyph {
     Copy,
     Tick,       // a check by itself
     Person,
+    Add,        // +
 };
 
 // An icon that takes its colour from the application palette when it is painted (WindowText; PlaceholderText when

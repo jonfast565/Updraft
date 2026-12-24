@@ -5,12 +5,12 @@ import Updraft.Code
 // What the script editor's menus do, once for the menu bar of a Mac and the menus in the window elsewhere.
 Item {
     id: acts
-    required property ScriptEditorDesk desk
+    required property EditorTabs docs
+    readonly property ScriptEditorDesk desk: docs.desk
     required property ScriptPad pad
     signal findAsked(bool replaces)
     signal nextAsked(bool backwards)
     signal lineAsked
-    signal closeAsked
     readonly property ScriptSource source: desk.source
     property alias fresh: aFresh
     property alias load: aLoad
@@ -34,11 +34,11 @@ Item {
     property alias start: aStart
     property alias again: aAgain
     property alias check: aCheck
-    T.Action { id: aFresh; text: qsTr("New"); shortcut: StandardKey.New; onTriggered: acts.source.startNew() }
-    T.Action { id: aLoad; text: qsTr("Open…"); shortcut: StandardKey.Open; onTriggered: acts.source.open() }
+    T.Action { id: aFresh; text: qsTr("New"); shortcut: StandardKey.New; onTriggered: acts.docs.startNew() }
+    T.Action { id: aLoad; text: qsTr("Open…"); shortcut: StandardKey.Open; onTriggered: acts.docs.open() }
     T.Action { id: aSave; text: acts.source.title === qsTr("Untitled") ? qsTr("Save…") : qsTr("Save"); shortcut: StandardKey.Save; onTriggered: acts.source.save() }
     T.Action { id: aSaveAs; text: qsTr("Save as…"); shortcut: "Ctrl+Shift+S"; onTriggered: acts.source.saveAs() }
-    T.Action { id: aShut; text: qsTr("Close"); shortcut: StandardKey.Close; onTriggered: acts.closeAsked() }
+    T.Action { id: aShut; text: qsTr("Close tab"); shortcut: "Ctrl+W"; onTriggered: acts.docs.close(acts.docs.current) }
     T.Action { id: aUndo; text: qsTr("Undo"); onTriggered: acts.pad.area.undo() }
     T.Action { id: aRedo; text: qsTr("Redo"); onTriggered: acts.pad.area.redo() }
     T.Action { id: aFind; text: qsTr("Find"); shortcut: StandardKey.Find; onTriggered: acts.findAsked(false) }

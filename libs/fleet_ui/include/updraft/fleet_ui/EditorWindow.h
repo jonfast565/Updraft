@@ -1,6 +1,6 @@
 #pragma once
 #include "updraft/fleet_ui/ConsoleDesk.h"
-#include "updraft/fleet_ui/ScriptEditorDesk.h"
+#include "updraft/fleet_ui/EditorTabs.h"
 
 #include <QQuickWindow>
 
@@ -15,15 +15,16 @@ class UPDRAFT_FLEET_UI_EXPORT EditorWindow : public QObject {
 public:
     explicit EditorWindow(ConsoleDesk *console, QObject *parent = nullptr);
     ~EditorWindow() override;
-    ScriptEditorDesk *desk();                           // makes the window
+    EditorTabs *tabs();                                 // makes the window
+    ScriptEditorDesk *desk() { return tabs()->desk(); } // of the script in front
     QQuickWindow *window();
-    bool made() const { return bool(m_desk); }
+    bool made() const { return bool(m_tabs); }
 
 private:
     void make();
     void show();
     ConsoleDesk *m_console;
-    std::unique_ptr<ScriptEditorDesk> m_desk;           // before the window, which reads it
+    std::unique_ptr<EditorTabs> m_tabs;                 // before the window, which reads it
     std::unique_ptr<QQuickWindow> m_window;
 };
 

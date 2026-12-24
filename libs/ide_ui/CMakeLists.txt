@@ -1,6 +1,6 @@
 # The installer script IDE: script, wizard pages and requirements as forms, problems, preview and build. Models and QML (module
 # Updraft.Ide), shown by updraft-ide and by the fleet console in a window of its own.
-set(_classes BuildForm FieldForm FileAsk IdeDesk IdeText IdeWindow NeedRow NeedsForm PagesDesk ScriptBuild UdsLanguage)
+set(_classes BuildForm FieldForm FileAsk IdeDesk IdeTabs IdeText IdeWindow NeedRow NeedsForm PagesDesk ScriptBuild UdsLanguage)
 set(_sources)
 foreach(class IN LISTS _classes)
   list(APPEND _sources include/updraft/ide_ui/${class}.h src/${class}.cpp)

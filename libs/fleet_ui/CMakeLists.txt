@@ -96,6 +96,7 @@ updraft_add_library(fleet_ui
           include/updraft/fleet_ui/ScriptDesk.h src/ScriptDesk.cpp
           include/updraft/fleet_ui/ScriptDrafts.h src/ScriptDrafts.cpp
           include/updraft/fleet_ui/ScriptEditorDesk.h src/ScriptEditorDesk.cpp
+          include/updraft/fleet_ui/EditorTabs.h src/EditorTabs.cpp
           include/updraft/fleet_ui/ScriptRun.h src/ScriptRun.cpp
           include/updraft/fleet_ui/ScriptSource.h src/ScriptSource.cpp
           include/updraft/fleet_ui/ScriptsDesk.h src/ScriptsDesk.cpp

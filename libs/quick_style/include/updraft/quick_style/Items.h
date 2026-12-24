@@ -21,7 +21,7 @@ public:
         Play = int(G::Play), Cancel = int(G::Cancel), Check = int(G::Check), Alert = int(G::Alert), Info = int(G::Info), Package = int(G::Package),
         Folder = int(G::Folder), Shield = int(G::Shield), Clock = int(G::Clock), Activity = int(G::Activity), Window = int(G::Window), Power = int(G::Power),
         Details = int(G::Details), Computer = int(G::Computer), Overview = int(G::Overview), Rollout = int(G::Rollout), Settings = int(G::Settings),
-        More = int(G::More), Down = int(G::Down), Search = int(G::Search), Copy = int(G::Copy), Tick = int(G::Tick), Person = int(G::Person)
+        More = int(G::More), Down = int(G::Down), Search = int(G::Search), Copy = int(G::Copy), Tick = int(G::Tick), Person = int(G::Person), Add = int(G::Add)
     };
     Q_ENUM(Name)
     explicit IconItem(QQuickItem *parent = nullptr);

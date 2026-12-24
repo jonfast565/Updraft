@@ -17,12 +17,12 @@ class QSettings;
 
 namespace updraft::ide_ui {
 
-// Writing an installer, without a window: the script and its file, what is wrong with it, its forms, a preview and a build.
+// One installer being written, without a window: the script and its file, what is wrong with it, its forms, a preview and a build.
 // The script is the only source; the forms read and change its text.
 class UPDRAFT_IDE_UI_EXPORT IdeDesk : public QObject {
     Q_OBJECT
     QML_ELEMENT
-    QML_UNCREATABLE("made by IdeWindow")
+    QML_UNCREATABLE("made by IdeTabs")
     Q_PROPERTY(updraft::ide_ui::PagesDesk *pages READ pages CONSTANT FINAL)
     Q_PROPERTY(updraft::ide_ui::NeedsForm *needs READ needs CONSTANT FINAL)
     Q_PROPERTY(updraft::ide_ui::BuildForm *form READ form CONSTANT FINAL)
@@ -30,9 +30,7 @@ class UPDRAFT_IDE_UI_EXPORT IdeDesk : public QObject {
     Q_PROPERTY(QString path READ path NOTIFY fileChanged FINAL)                  // "": not saved yet
     Q_PROPERTY(QString name READ name NOTIFY fileChanged FINAL)                  // "installer.uds"
     Q_PROPERTY(QString folder READ folder NOTIFY fileChanged FINAL)
-    Q_PROPERTY(QString title READ title NOTIFY fileChanged FINAL)                // of the window
     Q_PROPERTY(bool modified READ modified NOTIFY fileChanged FINAL)
-    Q_PROPERTY(QStringList recent READ recent NOTIFY fileChanged FINAL)          // files, the newest first
     Q_PROPERTY(QVariantList problems READ problems NOTIFY checked FINAL)         // {text, tone, line}; line 0: in another file
     Q_PROPERTY(QString count READ count NOTIFY checked FINAL)                    // "2 problems, 1 warning"
     Q_PROPERTY(int countTone READ countTone NOTIFY checked FINAL)
@@ -52,22 +50,20 @@ public:
     explicit IdeDesk(QSettings *settings = nullptr, QObject *parent = nullptr);  // `settings` has to outlive it
     ~IdeDesk() override;
     void setAsk(FileAsk::Ask ask) { m_ask = ask; m_form.setAsk(std::move(ask)); }   // tests answer for the person
+    void setTaken(std::function<bool(const QString &path)> taken) { m_taken = std::move(taken); }   // another tab has that file
     void setShow(std::function<void(const QUrl &)> show) { m_show = std::move(show); }
 
     // ---- the file
-    Q_INVOKABLE void newScript();                        // these ask about unsaved changes first
-    Q_INVOKABLE void chooseFile();
-    Q_INVOKABLE void open(const QString &path);
+    QString load(const QString &path);                   // in place of what is here; "" when opened, else why not
+    void tell(const QString &problem) { say(problem, ui_style::Tone::Danger); }
     Q_INVOKABLE bool save();
     Q_INVOKABLE bool saveAs();
-    Q_INVOKABLE bool mayClose();                         // false: it asks, and closeWanted() follows if it may
+    Q_INVOKABLE bool mayClose();                         // false: it asks, and freed() follows if it may
     Q_INVOKABLE void answerUnsaved(int answer);
     QString path() const { return m_path; }
     QString name() const;
     QString folder() const;
-    QString title() const;
     bool modified() const { return m_text.modified(); }
-    QStringList recent() const { return m_recent; }
 
     // ---- the text
     Q_INVOKABLE void attach(updraft::code_edit::ScriptDocument *editor);
@@ -117,7 +113,8 @@ signals:
     void messageChanged();
     void progressChanged();
     void unsavedAsked();
-    void closeWanted();
+    void freed();                                        // the changes are saved or given up
+    void fileUsed(const QString &path);                  // opened or saved
     void scriptWanted();                                 // the editor gets the keyboard
     void buildAsked();                                   // the form is filled
     void replaceAsked(const QString &file);
@@ -127,10 +124,7 @@ signals:
 
 private:
     struct Preview;
-    using Then = std::function<void()>;
-    void settled(Then then);                             // once unsaved changes are saved or given up
     bool saveTo(const QString &path);
-    QString load(const QString &path);                   // "" when opened, else why not
     void start();                                        // from the template
     void setContent(const code_edit::ScriptText::Loaded &loaded, const QString &path);
     void commit();                                       // what is typed in a form and was not left yet
@@ -139,31 +133,29 @@ private:
     QString judge(const uds::FormSource::Change &change) const;   // what the compiler would have against it, too
     void showDiagnostics(const std::vector<uds::Diagnostic> &found);
     void say(const QString &text, ui_style::Tone tone = ui_style::Tone::Neutral, const QString &madeIn = {});
-    void tell(double progress);
+    void setProgress(double progress);
     void finish(const ScriptBuild::Made &made, const QString &file);
     ScriptBuild::Script script() const;
     QString payload() const;                             // chosen for this script before, or a folder "payload" beside it
     void remember(const QString &payload);
-    void rememberFile();
 
     QSettings *m_settings;
     FileAsk::Ask m_ask;
     std::function<void(const QUrl &)> m_show;
+    std::function<bool(const QString &)> m_taken;
     IdeText m_text;
     PagesDesk m_pages;
     NeedsForm m_needs;
     BuildForm m_form;
     Place m_place = Script;
     QString m_path, m_payload, m_count, m_message, m_madeIn;
-    QStringList m_recent;
     code_edit::ScriptText::Eol m_eol = code_edit::ScriptText::Eol::Lf;
-    bool m_bom = false, m_leaving = false, m_stoppable = false, m_ended = false;
+    bool m_bom = false, m_asking = false, m_stoppable = false, m_ended = false;
     int m_countTone = 0;
     double m_progress = -1;
     ui_style::Tone m_tone = ui_style::Tone::Neutral;
     QVariantList m_problems;
     std::set<std::string> m_errors;                      // what is wrong already is not a change's fault
-    Then m_then;
     QTimer m_soon;
     std::unique_ptr<Preview> m_preview;
     ui_style::BackgroundJob m_job;                       // last: its thread uses the rest

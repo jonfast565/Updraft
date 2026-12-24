@@ -15,7 +15,7 @@ T.MenuBar {
             title: qsTr("New from template")
             Instantiator {
                 model: menus.source.templates
-                T.MenuItem { required property int index; required property string modelData; text: modelData; onTriggered: menus.source.startFrom(index) }
+                T.MenuItem { required property int index; required property string modelData; text: modelData; onTriggered: menus.acts.docs.startFrom(index) }
                 onObjectAdded: (index, object) => starts.insertItem(index, object as Item)
                 onObjectRemoved: (index, object) => starts.removeItem(object as Item)
             }
@@ -24,10 +24,10 @@ T.MenuBar {
         T.Menu {
             id: lately
             title: qsTr("Open recent")
-            enabled: menus.source.recent.length > 0
+            enabled: menus.acts.docs.recent.length > 0
             Instantiator {
-                model: menus.source.recent
-                T.MenuItem { required property var modelData; text: qsTr("%1 – %2").arg(modelData.name).arg(modelData.folder); onTriggered: menus.source.openRecent(modelData.path) }
+                model: menus.acts.docs.recent
+                T.MenuItem { required property var modelData; text: qsTr("%1 – %2").arg(modelData.name).arg(modelData.folder); onTriggered: menus.acts.docs.openRecent(modelData.path) }
                 onObjectAdded: (index, object) => lately.insertItem(index, object as Item)
                 onObjectRemoved: (index, object) => lately.removeItem(object as Item)
             }

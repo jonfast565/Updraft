@@ -1,5 +1,5 @@
 #pragma once
-#include "updraft/ide_ui/IdeDesk.h"
+#include "updraft/ide_ui/IdeTabs.h"
 
 #include <QQuickWindow>
 
@@ -14,7 +14,8 @@ public:
     explicit IdeWindow(QSettings *settings = nullptr, QObject *parent = nullptr);   // `settings` has to outlive it
     ~IdeWindow() override;
     void takeFiles();                                     // the ones the system gives the app; in the IDE's own app only
-    IdeDesk *desk() { return &m_desk; }
+    IdeTabs *tabs() { return &m_tabs; }
+    IdeDesk *desk() { return m_tabs.desk(); }              // of the script in front
     QQuickWindow *window() const { return m_window.get(); }
     setup_ui::SetupWindow *preview() const { return m_preview.get(); }   // null without one
     void show();                                          // and in front of the others
@@ -26,10 +27,11 @@ protected:
     bool eventFilter(QObject *watched, QEvent *e) override;
 
 private:
-    void showPreview();
-    IdeDesk m_desk;                                       // before the windows, which read it
+    void showPreview(IdeDesk *desk);
+    IdeTabs m_tabs;                                       // before the windows, which read it
     std::unique_ptr<QQuickWindow> m_window;
     std::unique_ptr<setup_ui::SetupWindow> m_preview;
+    IdeDesk *m_previewed = nullptr;                       // whose session it shows
 };
 
 } // namespace updraft::ide_ui

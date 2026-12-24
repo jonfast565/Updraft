@@ -4,7 +4,8 @@ import QtQuick.Templates as T
 // The menu bar of a Mac. Elsewhere the same is behind the header's last button.
 T.MenuBar {
     id: menus
-    required property IdeDesk desk
+    required property IdeTabs docs
+    readonly property IdeDesk desk: docs.desk
     readonly property bool writing: desk.place === IdeDesk.Script
     signal findAsked(bool replace)
     signal lineAsked
@@ -13,15 +14,14 @@ T.MenuBar {
     signal colorsAsked
     signal nextAsked(bool forward)
     signal zoomAsked(int by)
-    signal closeAsked
     signal quitAsked
     T.Menu {
         title: qsTr("File")
-        T.MenuItem { text: qsTr("New"); onTriggered: menus.desk.newScript() }
-        T.MenuItem { text: qsTr("Open…"); onTriggered: menus.desk.chooseFile() }
+        T.MenuItem { text: qsTr("New"); onTriggered: menus.docs.startNew() }
+        T.MenuItem { text: qsTr("Open…"); onTriggered: menus.docs.chooseFile() }
         T.MenuItem { text: qsTr("Save"); onTriggered: menus.desk.save() }
         T.MenuItem { text: qsTr("Save as…"); onTriggered: menus.desk.saveAs() }
-        T.MenuItem { text: qsTr("Close"); onTriggered: menus.closeAsked() }
+        T.MenuItem { text: qsTr("Close tab"); onTriggered: menus.docs.close(menus.docs.current) }
         T.MenuItem { text: qsTr("Quit Updraft IDE"); onTriggered: menus.quitAsked() }
     }
     T.Menu {

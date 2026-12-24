@@ -8,6 +8,8 @@
 
 #include <QPointer>
 
+#include <memory>
+
 namespace updraft::fleet_ui {
 
 // Runs what the script editor asks for: confirm once, build the command, hand it to the console's one way of signing and
@@ -43,22 +45,37 @@ public:
         QString origin;
         fleet::Script limits;                      // its arguments, checks and time limit
     };
-    // The editor's window.
+    // One open script. What it ran last is its own: Stop and Run again never reach what another one ran.
     class Seat {
     public:
+        Seat() = default;
+        Seat(const Seat &) = delete;
+        Seat &operator=(const Seat &) = delete;
         virtual ~Seat() = default;
-        virtual void show(const QStringList &machines) = 0;                               // in front; for these machines, if any are named
-        virtual void openText(const Text &text, const QStringList &machines) = 0;         // asks first when unsaved text would go
         virtual std::optional<ScriptRunRequest> request(QString *why) const = 0;          // nullopt and *why when it can't be sent
         virtual void say(const QString &text, ui_style::Tone tone) = 0;
         virtual void sent(const QString &command, const QString &where) = 0;              // "web01", "12 machines"
+    private:
+        friend class ScriptDesk;
+        ScriptRuns m_runs;
+        std::optional<PushTarget> m_target;
+        QString m_command;
+        bool m_leaveOut = false;                                                          // as it was sent, for running it again
+        std::shared_ptr<Seat> m_self{this, [](Seat *) {}};                                // owns nothing: for who has to know whether it is still open
+    };
+    // The editor's window, with its open scripts.
+    class Editor {
+    public:
+        virtual ~Editor() = default;
+        virtual void show(const QStringList &machines) = 0;                               // in front; for these machines, if any are named
+        virtual void openText(const Text &text, const QStringList &machines) = 0;         // beside what is open
     };
 
     ScriptDesk(QtFleetClient *client, Console console, const QString &draftsDir, QObject *parent = nullptr);
     void setDraftsDir(const QString &dir) { m_draftsDir = dir; }   // before the editor is first opened
     QString draftsDir() const { return m_draftsDir; }
     void setAskRun(AskRun ask) { m_askRun = std::move(ask); }
-    void setSeat(std::function<Seat *(bool make)> seat) { m_seat = std::move(seat); }   // null: there is none yet, and `make` was false
+    void setEditor(std::function<Editor *()> editor) { m_editor = std::move(editor); }   // makes it when it is first wanted
     void open(const QStringList &machines = {});   // the editor, with these machines chosen
     void openText(const Text &text, const QStringList &machines = {});
     static QString originOf(const QString &command, ScriptOrigin::Source source);   // of one from the history
@@ -68,36 +85,33 @@ public:
     QString lastCommand() const { return m_command; }
 
     // What the editor's buttons do.
-    void run(bool again);
-    void stageThis();
-    void stop(bool everywhere, const QString &machine);
-    void ranOn(const QJsonArray &machines) { m_runs.results(m_command, machines); }   // as GET /admin/commands/<id>/machines has them
+    void run(Seat &seat, bool again);
+    void stageThis(Seat &seat);
+    void stop(const Seat &seat, bool everywhere, const QString &machine);
+    static void ranOn(Seat &seat, const QJsonArray &machines) { seat.m_runs.results(seat.m_command, machines); }   // as GET /admin/commands/<id>/machines has them
     QStringList selectedMachines() const { return m_console.selectedMachines ? m_console.selectedMachines() : QStringList(); }
-    bool againAsks() const;                        // whether run(true) would, as the script is now
+    bool againAsks(const Seat &seat) const;        // whether run(true) would, as the script is now
     bool canStage() const { return bool(m_console.stage); }
 
 private:
-    Seat *seat(bool make = true) const { return m_seat ? m_seat(make) : nullptr; }
-    bool atOnce(const ScriptRunRequest &r) const { return m_runs.mayRunAgain(r) && !m_console.lastKey().none(); }
-    std::optional<ScriptRunRequest> request(QString *why);
-    void say(const QString &text, ui_style::Tone tone);
-    void ask(const ScriptRunRequest &r);
-    void answered(const ScriptRunRequest &r, const Confirmation &c);
-    void send(const ScriptRunRequest &r, const keys::KeyRef &key, bool leaveOut);
-    void sent(const ScriptRunRequest &r, const QString &command);
-    void stage(const ScriptRunRequest &r);
+    using From = std::weak_ptr<Seat>;              // the open script a run is from: none for one that is not in the editor
+    bool atOnce(const Seat &seat, const ScriptRunRequest &r) const { return seat.m_runs.mayRunAgain(r) && !m_console.lastKey().none(); }
+    void say(const From &from, const QString &text, ui_style::Tone tone);
+    void ask(const From &from, const ScriptRunRequest &r);
+    void answered(const From &from, const ScriptRunRequest &r, const Confirmation &c);
+    void send(const From &from, const ScriptRunRequest &r, const keys::KeyRef &key, bool leaveOut);
+    void sent(const From &from, const ScriptRunRequest &r, const QString &command, bool leaveOut);
+    void stage(const From &from, const ScriptRunRequest &r);
     qint64 nextFloor() const;
 
     QtFleetClient *m_client;
     Console m_console;
     QString m_draftsDir;
     AskRun m_askRun;
-    std::function<Seat *(bool make)> m_seat;
-    ScriptRuns m_runs;
-    std::optional<PushTarget> m_lastTarget;
-    QString m_command;       // the last one sent from here
+    std::function<Editor *()> m_editor;
+    QString m_command;       // the last one sent, from whichever script
     qint64 m_serial = 0;     // its serial: the next is above it even before the server's list says so
-    bool m_sending = false, m_leaveOut = false;   // m_leaveOut: as the last one was sent, for running it again
+    bool m_sending = false;
 };
 
 } // namespace updraft::fleet_ui

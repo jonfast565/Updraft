@@ -192,6 +192,10 @@ Shape shapeFor(Glyph g)
     case Glyph::Tick:
         poly(p, {{5, 12.5}, {10, 17.5}, {19, 7.5}});
         break;
+    case Glyph::Add:
+        poly(p, {{12, 5.5}, {12, 18.5}});
+        poly(p, {{5.5, 12}, {18.5, 12}});
+        break;
     case Glyph::Person:
         circle(p, 12, 8, 4);
         poly(p, {{4.5, 20}, {4.5, 16}, {19.5, 16}, {19.5, 20}});

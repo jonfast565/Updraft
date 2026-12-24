@@ -9,6 +9,8 @@
 #include "updraft/ide_ui/IdeWindow.h"
 #include "updraft/setup_ui/SetupWindow.h"
 
+#include <QCursor>
+#include <QGuiApplication>
 #include <QDir>
 #include <QFileInfo>
 #include <QSettings>
@@ -39,11 +41,13 @@ struct Bench {
 
     explicit Bench(const char *script = kForm)
     {
-        d.setAsk([this](FileAsk::For, const QString &, const QString &) { return chosen; });
+        ide.tabs()->setAsk([this](FileAsk::For, const QString &, const QString &) { return chosen; });
         REQUIRE(writeFile(dir.filePath("form.uds"), QByteArray(script)));
-        d.open(dir.filePath("form.uds"));
+        ide.tabs()->open(dir.filePath("form.uds"));
         ide.show();
         UPDRAFT_TRY(w->isActive(), 5000);
+        if (QGuiApplication::platformName() == "offscreen") QCursor::setPos(w->mapToGlobal(QPoint(500, 300)));
+        QTest::mouseMove(w, {500, 300});                       // off the first tab, whose tip would be in the pictures
     }
     QString text() { return d.text()->text(); }
     void key(int k, Qt::KeyboardModifiers m = {}) const { QTest::keyClick(w, Qt::Key(k), m); QuickLook::settle(); }
@@ -56,13 +60,6 @@ struct Bench {
     void page() { d.showPage(0); QuickLook::settle(); }
     void toEnd(int line) { d.goToLine(line); key(Qt::Key_End); }
     QPoint middle(const char *name) const { const QQuickItem *i = item(name); return i->mapToScene(QPointF(i->width() / 2, i->height() / 2)).toPoint(); }
-    void discard() const                                     // when it asks
-    {
-        if (!d.modified()) return;
-        UPDRAFT_TRY(item("link"), 3000);
-        click("link");
-        UPDRAFT_TRY(!item("link"), 3000);
-    }
     void snap(const char *name, bool small = false) const
     {
         QuickLook::snapBoth(w, QLatin1String(name));
@@ -406,7 +403,7 @@ public:
         b.key(Qt::Key_Escape);
         UPDRAFT_TRY(!b.item("yes"), 3000);
         REQUIRE((b.w->isVisible() && b.d.modified()));
-        REQUIRE(b.item("edited"));
+        REQUIRE(b.item("unsaved0"));
         b.w->close();
         UPDRAFT_TRY(b.item("yes"), 3000);
         b.click("yes");
@@ -420,6 +417,64 @@ public:
         b.click("link");
         UPDRAFT_TRY(!b.w->isVisible(), 3000);
         REQUIRE((b.text().contains("\"Edited\"") && !b.d.modified()));
+    }
+
+    void everyScriptHasItsTab()
+    {
+        Bench b;
+        REQUIRE(writeFile(b.dir.filePath("second.uds"), "Product \"second\"\nName \"Second\"\n"));
+        b.toEnd(1);
+        b.type(" ; mine");
+        REQUIRE(b.item("unsaved0"));
+        b.chosen = b.dir.filePath("second.uds");
+        b.key(Qt::Key_O, Qt::ControlModifier);
+        UPDRAFT_TRY(b.item("tab1"), 3000);
+        REQUIRE((b.has("script") && b.ide.desk()->name() == "second.uds" && b.w->title().startsWith("second.uds")));
+        b.key(Qt::Key_End);
+        b.type(" ; other");
+        REQUIRE((b.ide.desk()->text()->text().startsWith("Product \"second\" ; other") && !b.text().contains("other")));
+        b.click("newTab");
+        REQUIRE((b.ide.tabs()->rowCount() == 3 && b.has("script")));
+        b.key(Qt::Key_N, Qt::ControlModifier);
+        UPDRAFT_COMPARE(b.w->title(), QString::fromUtf8("Untitled 2 – Updraft IDE"));   // as its tab says
+        b.key(Qt::Key_W, Qt::ControlModifier);
+        b.snap("ide-16-tabs", true);
+        UPDRAFT_COMPARE(QuickLook::unnamed(b.w), QString());
+        b.click("tab0");                                         // as it was left: its line, and what can be undone
+        REQUIRE((b.ide.desk() == &b.d && b.has("script")));
+        UPDRAFT_COMPARE(QuickLook::text(b.w, "position").section(',', 0, 0), QString("Line 1"));
+        b.key(Qt::Key_Z, Qt::ControlModifier);
+        REQUIRE((!b.text().contains("; mine") && b.ide.tabs()->at(1)->text()->text().contains("; other")));
+        b.page();                                                // each has its own place, too
+#ifdef Q_OS_MACOS
+        b.key(Qt::Key_Tab, Qt::MetaModifier);
+        UPDRAFT_COMPARE(b.ide.tabs()->current(), 1);
+        b.key(Qt::Key_Backtab, Qt::MetaModifier | Qt::ShiftModifier);
+        UPDRAFT_COMPARE(b.ide.tabs()->current(), 0);
+#else
+        b.key(Qt::Key_Tab, Qt::ControlModifier);
+        UPDRAFT_COMPARE(b.ide.tabs()->current(), 1);
+        b.key(Qt::Key_Backtab, Qt::ControlModifier | Qt::ShiftModifier);
+        UPDRAFT_COMPARE(b.ide.tabs()->current(), 0);
+#endif
+        REQUIRE(b.has("canvas"));
+        b.click("tab1");
+        REQUIRE(b.has("script"));
+        b.key(Qt::Key_W, Qt::ControlModifier);                   // it has changes
+        UPDRAFT_TRY(b.item("link"), 3000);
+        b.snap("ide-16-tab-unsaved");
+        b.click("link");
+        UPDRAFT_TRY(b.ide.tabs()->rowCount() == 2, 3000);
+        REQUIRE(b.w->isVisible());
+        b.click("closeTab1");                                    // nothing in it
+        UPDRAFT_COMPARE(b.ide.tabs()->rowCount(), 1);
+        for (int i = 0; i < 12; ++i) b.ide.tabs()->startNew();   // more than fit
+        test::Wait::wait(80);
+        b.snap("ide-16-tabs-many", true);
+        const QQuickItem *last = b.item("tab12");
+        REQUIRE((last && last->mapToScene(QPointF(last->width(), 0)).x() <= b.w->width()));
+        b.w->close();
+        UPDRAFT_TRY(!b.w->isVisible(), 3000);
     }
 
     void everyControlHasAName()
@@ -442,15 +497,14 @@ public:
             test::Wait::wait(60);
             UPDRAFT_COMPARE(QuickLook::unnamed(b.w), QString());
         }
-        b.d.newScript();
-        b.discard();
-        b.d.addPage();
+        b.ide.tabs()->startNew();
+        b.ide.desk()->addPage();
+        QuickLook::settle();
         b.click("removePage");
         REQUIRE(b.item("emptyAction"));
         b.snap("ide-14-no-page");
         for (const char *name : {"integrated-app/integrated.uds", "hello-app/hello.uds"}) {
-            b.d.open(QStringLiteral(UPDRAFT_EXAMPLES_DIR "/") + QLatin1String(name));
-            b.discard();
+            b.ide.tabs()->open(QStringLiteral(UPDRAFT_EXAMPLES_DIR "/") + QLatin1String(name));
             test::Wait::wait(60);
             b.snap(qPrintable(QStringLiteral("ide-15-") + QString(name).section('/', 0, 0)));
         }
@@ -470,4 +524,5 @@ UPDRAFT_CASE(TstIdeUi, requirementsAreFilledIn)
 UPDRAFT_CASE(TstIdeUi, thePreviewInstallsNothing)
 UPDRAFT_CASE(TstIdeUi, aPackageIsBuilt)
 UPDRAFT_CASE(TstIdeUi, closingAsksAboutUnsavedText)
+UPDRAFT_CASE(TstIdeUi, everyScriptHasItsTab)
 UPDRAFT_CASE(TstIdeUi, everyControlHasAName)

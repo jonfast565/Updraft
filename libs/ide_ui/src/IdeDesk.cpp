@@ -20,7 +20,6 @@ using ui_style::Tone;
 namespace {
 
 QString q(const std::string &s) { return QString::fromStdString(s); }
-constexpr int kRecent = 8;
 
 constexpr auto kTemplate = R"(; What it is
 Product "my-app"
@@ -72,7 +71,6 @@ IdeDesk::IdeDesk(QSettings *settings, QObject *parent)
         say(tr("Stopped. Nothing was made."));
         emit built({});
     });
-    if (m_settings) m_recent = m_settings->value(QStringLiteral("ide/recent")).toStringList().mid(0, kRecent);
     start();
 }
 
@@ -82,7 +80,6 @@ IdeDesk::~IdeDesk() = default;
 
 QString IdeDesk::name() const { return m_path.isEmpty() ? tr("Untitled") : QFileInfo(m_path).fileName(); }
 QString IdeDesk::folder() const { return m_path.isEmpty() ? tr("Not saved yet") : QDir::toNativeSeparators(QFileInfo(m_path).path()); }
-QString IdeDesk::title() const { return (modified() ? tr("%1 (edited)").arg(name()) : name()) + tr(" – Updraft IDE"); }
 
 void IdeDesk::setContent(const ScriptText::Loaded &loaded, const QString &path)
 {
@@ -113,43 +110,8 @@ QString IdeDesk::load(const QString &path)
     const auto loaded = ScriptText::load(f.read(ScriptText::kMaxOpen + 1), ScriptText::Eol::Lf);
     if (!loaded.error.isEmpty()) return tr("%1 can't be edited here. %2").arg(QFileInfo(path).fileName(), loaded.error);
     setContent(loaded, QFileInfo(path).absoluteFilePath());
-    rememberFile();
+    emit fileUsed(m_path);
     return {};
-}
-
-void IdeDesk::rememberFile()
-{
-    m_recent.removeAll(m_path);
-    m_recent.prepend(m_path);
-    m_recent = m_recent.mid(0, kRecent);
-    if (m_settings) m_settings->setValue(QStringLiteral("ide/recent"), m_recent);
-    emit fileChanged();
-}
-
-void IdeDesk::newScript()
-{
-    settled([this] { start(); emit scriptWanted(); });
-}
-
-void IdeDesk::chooseFile()
-{
-    settled([this] {
-        const QString path = m_ask(FileAsk::For::Open, tr("Open script"), QFileInfo(m_path).path());
-        if (path.isEmpty()) return;
-        if (const QString why = load(path); !why.isEmpty()) say(why, Tone::Danger);
-    });
-}
-
-void IdeDesk::open(const QString &path)
-{
-    settled([this, path] {
-        const QString why = load(path);
-        if (why.isEmpty()) return;
-        say(why, Tone::Danger);
-        if (QFileInfo::exists(path) || !m_recent.removeAll(path)) return;   // one that is gone is not offered again
-        if (m_settings) m_settings->setValue(QStringLiteral("ide/recent"), m_recent);
-        emit fileChanged();
-    });
 }
 
 bool IdeDesk::save()
@@ -167,6 +129,7 @@ bool IdeDesk::saveAs()
 
 bool IdeDesk::saveTo(const QString &path)
 {
+    if (m_taken && m_taken(path)) { say(tr("%1 is open in another tab.").arg(QFileInfo(path).fileName()), Tone::Danger); return false; }
     QSaveFile f(path);
     const QByteArray bytes = (m_bom ? QByteArray("\xEF\xBB\xBF") : QByteArray()) + ScriptText::bytes(m_text.document(), m_eol);
     if (!f.open(QIODevice::WriteOnly) || f.write(bytes) != bytes.size() || !f.commit()) {
@@ -177,35 +140,25 @@ bool IdeDesk::saveTo(const QString &path)
     if (!m_payload.isEmpty()) remember(m_payload);
     m_text.setModified(false);
     if (m_tone == Tone::Danger || m_tone == Tone::Warning) say({});   // it was about what is saved now
-    rememberFile();
+    emit fileUsed(m_path);
+    emit fileChanged();
     check();   // an !include may be beside it now
     return true;
 }
 
-void IdeDesk::settled(Then then)
-{
-    commit();
-    if (!modified()) return then();
-    m_then = std::move(then);
-    emit unsavedAsked();
-}
-
+// What was given up is not shown again when the window comes back.
 void IdeDesk::answerUnsaved(int answer)
 {
-    const Then then = std::exchange(m_then, {});
-    if (!then || answer == Cancel || (answer == Save && !save())) return;
-    then();
+    if (!std::exchange(m_asking, false) || answer == Cancel || (answer == Save && !save())) return;
+    if (modified() && (m_path.isEmpty() || !load(m_path).isEmpty())) start();
+    emit freed();
 }
 
-// What was given up is not shown again when the window comes back.
 bool IdeDesk::mayClose()
 {
     commit();
     if (!modified()) return true;
-    m_then = [this] {
-        if (modified() && (m_path.isEmpty() || !load(m_path).isEmpty())) start();
-        emit closeWanted();
-    };
+    m_asking = true;
     emit unsavedAsked();
     return false;
 }
@@ -437,7 +390,7 @@ void IdeDesk::build(bool replace)
         host.commit = [this] { return m_job.commit(); };
         host.progress = [this, &percent](std::int64_t done, std::int64_t total) {
             const int now = total > 0 ? int(100 * done / total) : 0;
-            if (now != percent) QMetaObject::invokeMethod(this, [this, now] { tell(now / 100.0); }, Qt::QueuedConnection);
+            if (now != percent) QMetaObject::invokeMethod(this, [this, now] { setProgress(now / 100.0); }, Qt::QueuedConnection);
             percent = now;
             return !m_job.cancelled();
         };
@@ -447,7 +400,7 @@ void IdeDesk::build(bool replace)
     emit progressChanged();
 }
 
-void IdeDesk::tell(double progress)
+void IdeDesk::setProgress(double progress)
 {
     m_progress = progress;
     emit progressChanged();
