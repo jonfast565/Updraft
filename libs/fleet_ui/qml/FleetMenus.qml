@@ -26,6 +26,7 @@ T.MenuBar {
         T.MenuItem { text: qsTr("Rollouts"); onTriggered: menus.desk.place = ConsoleDesk.Rollouts }
         T.MenuItem { text: qsTr("Compliance"); onTriggered: menus.desk.place = ConsoleDesk.Compliance }
         T.MenuItem { text: qsTr("Scripts"); onTriggered: menus.desk.place = ConsoleDesk.Scripts }
+        T.MenuItem { text: qsTr("Settings"); onTriggered: menus.desk.place = ConsoleDesk.Settings }
         T.MenuItem { text: qsTr("Find a machine"); onTriggered: menus.findAsked() }
         T.MenuItem { text: qsTr("Refresh"); enabled: menus.desk.configured; onTriggered: menus.desk.refresh() }
         T.MenuItem { text: qsTr("Colors…"); onTriggered: menus.colorsAsked() }

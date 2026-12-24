@@ -54,7 +54,7 @@ a rule change or a push was refused because of that, it asks whether to send it 
 | Compliance | Rules with pass / fail / can't-tell counts, the failing machines with evidence, rule editor |
 | Activity | **This session**: what happened in this console since it started (connections, pushes, rule changes). **Server record**: what the server says every admin did |
 | Packager | Drop a file of any kind; get a package or a signed release ([packager.md](packager.md)). Works on your computer, without a server. **Script IDE** opens the [IDE](ide.md), in the Qt Quick window from the **Fleet** menu |
-| Settings | The server and signing in to another, notifications; the fleet's root certificate and accounts, and [your saved signing keys](signing-keys.md) |
+| Settings | The server and signing in to another, where signed policies are [published](#publishing), notifications, colors; the fleet's root certificate and accounts, and [your saved signing keys](signing-keys.md) |
 | Accounts | Admins only. **Signing in**: people, their roles and sessions, second factors, the shared token, company sign-in ([accounts.md](accounts.md)). **Signing**: whose signature counts, requests that wait, **Renew all**, replacing a key ([central-control.md](central-control.md)) |
 
 ![Machines](screenshots/fleet-2-machines-light.png) ![Software](screenshots/fleet-5-software.png)

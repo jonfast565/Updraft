@@ -11,6 +11,7 @@
 #include "updraft/fleet_ui/ScriptsDesk.h"
 #include "updraft/fleet_ui/SendDesk.h"
 #include "updraft/fleet_ui/SessionWindows.h"
+#include "updraft/fleet_ui/SettingsDesk.h"
 #include "updraft/fleet_ui/SignDesk.h"
 #include "updraft/fleet_ui/SignInModel.h"
 #include "updraft/fleet_ui/SoftwareDesk.h"
@@ -35,6 +36,7 @@ class UPDRAFT_FLEET_UI_EXPORT ConsoleDesk : public QObject {
     Q_PROPERTY(updraft::packager_ui::PackagerDesk *packager READ packager CONSTANT FINAL)
     Q_PROPERTY(bool adding READ adding WRITE setAdding NOTIFY placeChanged FINAL)   // the packager is open on the Software page
     Q_PROPERTY(updraft::fleet_ui::ScriptsDesk *scripts READ scripts CONSTANT FINAL)
+    Q_PROPERTY(updraft::fleet_ui::SettingsDesk *settings READ settings CONSTANT FINAL)
     Q_PROPERTY(updraft::fleet_ui::FilesDesk *files READ files CONSTANT FINAL)      // what a machine sent back
     Q_PROPERTY(updraft::fleet_ui::PlanForm *plan READ plan CONSTANT FINAL)
     Q_PROPERTY(updraft::fleet_ui::SignDesk *signing READ signing CONSTANT FINAL)   // the one question before a key signs
@@ -77,10 +79,15 @@ public:
     SessionWindows *sessions() { return &m_sessions; }                  // terminals and screens, in windows of their own
     ScriptsDesk *scripts() { return &m_scripts; }
     FilesDesk *files() { return &m_files; }
+    SettingsDesk *settings() { return &m_settings; }
     RunReview *review() { return &m_review; }
     bool inEditor() const { return m_inEditor; }
     void setInEditor(bool on);
-    void setPublishing(Publishing *publishing) { m_software.catalog()->store()->setPublishing(publishing); }   // where the catalogue is
+    void setPublishing(Publishing *publishing)                           // where the catalogue is, and what Settings changes
+    {
+        m_software.catalog()->store()->setPublishing(publishing);
+        m_settings.setPublishing(publishing);
+    }
     void setRolloutPlans(RolloutPlans *plans);                           // they ask in this window from now on
     int place() const { return m_place; }
     void setPlace(int place);
@@ -142,6 +149,7 @@ private:
     packager_ui::PackagerDesk m_packager;
     ScriptsDesk m_scripts;
     FilesDesk m_files;
+    SettingsDesk m_settings;
     PlanForm m_plan;
     SignDesk m_signing;
     SureDesk m_sure;
