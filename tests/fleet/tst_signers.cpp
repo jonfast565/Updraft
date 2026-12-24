@@ -4,6 +4,7 @@
 #include "updraft/fleet/CommandBuilder.h"
 #include "updraft/fleet/CommandReview.h"
 #include "updraft/fleet/Signers.h"
+#include "updraft/fleet/SigningMode.h"
 
 #include "Operators.h"
 #include "Test.h"
@@ -57,6 +58,36 @@ public:
                 if (name == own) REQUIRE((e->person && !e->service));
         }
         REQUIRE(Rights::table().size() >= 17);
+    }
+
+    // How much needs a person: what changes, and that going back and forth leaves nothing behind.
+    void aModeIsAStartingPointForRights()
+    {
+        using fleet::SigningMode;
+        test::TestFleet f;
+        f.person("alex", {"command:desktop", "command:run-script", "command:terminal", "release"});
+        f.service("berlin", {"policy", "settings", "software"});
+        f.service("builds", {"release"});
+        const auto to = [&](SigningMode::Kind k) {
+            const auto c = SigningMode::change(k, f.file);
+            for (const auto &[id, may] : c.may) f.account(id).may = may;
+            f.file.cosign = c.cosign;
+            UPDRAFT_COMPARE(f.file.problem(), std::string());                       // one that agents would take
+            const auto again = SigningMode::change(k, f.file);
+            REQUIRE((again.may.empty() && again.cosign == f.file.cosign));
+        };
+        to(SigningMode::Kind::Central);
+        REQUIRE((f.account("alex").allows("command:terminal") && f.file.cosign.empty()));
+        to(SigningMode::Kind::TwoPeople);
+        REQUIRE((f.file.needsTwo("run-script") && f.file.needsTwo("macro") && !f.file.needsTwo("install")));
+        REQUIRE((!f.account("alex").allows("command:terminal") && !f.account("alex").allows("command:desktop") && f.account("alex").allows("release")));
+        to(SigningMode::Kind::People);
+        REQUIRE((f.account("berlin").may.empty() && f.account("builds").allows("release") && f.file.cosign.empty()));
+        to(SigningMode::Kind::Central);
+        UPDRAFT_COMPARE(f.account("berlin").may, (std::vector<std::string>{"policy", "settings", "software"}));
+        REQUIRE(!f.account("alex").allows("command:terminal"));                     // what was taken away is not given back by itself
+        for (const auto k : {SigningMode::Kind::Central, SigningMode::Kind::TwoPeople, SigningMode::Kind::People}) REQUIRE(SigningMode::parse(SigningMode::name(k)) == k);
+        REQUIRE(!SigningMode::parse("everybody"));
     }
 
     void aRightIsForOneAction()
@@ -359,6 +390,7 @@ public:
 
 UPDRAFT_CASE(TstSigners, everyActionHasARight)
 UPDRAFT_CASE(TstSigners, aRightIsForOneAction)
+UPDRAFT_CASE(TstSigners, aModeIsAStartingPointForRights)
 UPDRAFT_CASE(TstSigners, oneAccountIsNeverTwoPeople)
 UPDRAFT_CASE(TstSigners, kindAndScopeCount)
 UPDRAFT_CASE(TstSigners, labelsMustBeWhatTheyLookLike)

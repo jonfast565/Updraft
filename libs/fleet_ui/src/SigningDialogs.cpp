@@ -41,7 +41,6 @@ RootKeyDialog::RootKeyDialog(const Text &text, QWidget *parent)
 {
     setWindowTitle(text.title);
     setMinimumWidth(520);
-    if (!parentWidget()) setStyleSheet(ui_style::styleSheet(palette()));   // else the window's
     auto *row = FileField::row(m_key, QStringLiteral("root-key"), QStringLiteral("Root key file"));
     row->setContentsMargins(0, 0, 0, 0);
     m_chooser->setLayout(row);

@@ -33,8 +33,9 @@ The button at the top right says who is signed in and with which role. Its menu 
 recovery codes, sessions, the fingerprint of your signing key) and **Sign out**.
 
 Signing in decides what you may do on the fleet server: viewers look, operators also read scripts and output, push and edit rules,
-admins also manage accounts. What your role can't do is disabled and says why. It does not give anyone power over a machine:
-a push still needs your own signing key, and machines check that signature, not who you are.
+admins also manage accounts. What your role can't do is disabled and says why. A push still needs your own signing key, and machines check
+that signature, not who you are. When the server has a [signing account](central-control.md#the-servers-signer), an admin signed in with a second factor
+needs no key for versions, rollouts and recalls: the review then says *Signed by: The fleet server, for you*.
 
 When a session ends, the pages keep what they show and the console asks you to sign in again. Nothing is sent twice by itself: if
 a rule change or a push was refused because of that, it asks whether to send it now.
@@ -54,7 +55,7 @@ a rule change or a push was refused because of that, it asks whether to send it 
 | Activity | **This session**: what happened in this console since it started (connections, pushes, rule changes). **Server record**: what the server says every admin did |
 | Packager | Drop a file of any kind; get a package or a signed release ([packager.md](packager.md)). Works on your computer, without a server |
 | Settings | The server and signing in to another, notifications; the fleet's root certificate and accounts, and [your saved signing keys](signing-keys.md) |
-| Accounts | Admins only: people, their roles and sessions, second factors, the shared token, company sign-in ([accounts.md](accounts.md)) |
+| Accounts | Admins only. **Signing in**: people, their roles and sessions, second factors, the shared token, company sign-in ([accounts.md](accounts.md)). **Signing**: whose signature counts, requests that wait, **Renew all**, replacing a key ([central-control.md](central-control.md)) |
 
 ![Machines](screenshots/fleet-2-machines-light.png) ![Software](screenshots/fleet-5-software.png)
 ![Rollouts](screenshots/fleet-6-rollouts.png) ![Compliance](screenshots/fleet-8-compliance.png)
@@ -67,8 +68,8 @@ chosen machines, with a live count of who would receive it and who is skipped an
 ![Review and sign](screenshots/fleet-4-push-review.png)
 
 The command is **signed on your machine** with your own Ed25519 key: the first time
-you choose its file, and with **Remember on this computer** ticked that is the last time ([signing keys](signing-keys.md)). The server only relays it and cannot forge one; agents verify the signature with their
-configured public key, then expiry, a strictly increasing serial and the target, and run it through the normal engine, so
+you choose its file, and with **Remember on this computer** ticked that is the last time ([signing keys](signing-keys.md)). The server only relays it and cannot forge one; agents verify the signature, that its account may do
+this, then expiry, a strictly increasing serial and the target, and run it through the normal engine, so
 health checks, automatic rollback and the recall list still apply. A fast push does not outlive the signed policy: the next
 check returns a machine to the policy's target, so make a change durable with `updraftctl policy promote/rollout`.
 
@@ -627,7 +628,7 @@ The second view of the **Activity** page lists what the server wrote down, newes
 script texts, output and install logs that were read, requests refused for their token, and what a sweep removed. It covers every console
 and `updraftctl`, not only this one, and survives a restart. It is asked for only while the view is on screen (every 10 seconds).
 
-It is **the server's own record**, and the line at the top says so: the console cannot verify it, the server is only a relay, and
+It is **the server's own record**, and the line at the top says so: the console cannot verify it, and
 whoever runs it can change or lose entries. It names who acted by their account, or *shared admin token* when that was used. *Not checked here*
 means the server was not started with the fleet's root certificate (`--root`); agents check every signature
 themselves either way. The view holds the newest 500 entries; `updraftctl fleet audit --after N` reads older ones, and the server can also

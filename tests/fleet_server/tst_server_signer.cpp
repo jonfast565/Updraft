@@ -314,6 +314,9 @@ public:
         UPDRAFT_COMPARE(b.post("/admin/signer", Json().set("replace", "server-berlin-2")).status, 200);
         b.open();
         REQUIRE((b.round().requests.size() == 1 && !b.round().requests[0].hasProof()));
+        const std::string said = ServerSigner::toCompare(b.round().texts[0]);
+        REQUIRE((Text::contains(said, "server-berlin-2") && Text::contains(said, b.round().requests[0].fingerprint())));
+        REQUIRE(ServerSigner::toCompare("").empty());
         const auto done = b.atTheRoot([](const RenewalRound &r, TrustEditor &e) {
             REQUIRE(r.renewAll(&e, Bench::days(90)).renewed.empty());   // nobody proves it: one at a time
             UPDRAFT_COMPARE(e.replace("server-berlin", r.requests[0].request(), Bench::days(90)), std::string());

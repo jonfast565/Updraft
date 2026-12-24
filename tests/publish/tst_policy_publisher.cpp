@@ -2,6 +2,7 @@
 // else's change is ever taken back.
 #include "FakeGitHub.h"
 #include "Files.h"
+#include "StaticHost.h"
 #include "Test.h"
 #include "TestFleet.h"
 #include "updraft/base/Crypto.h"
@@ -187,6 +188,34 @@ public:
         }
     }
 
+    // A fleet server is read like any other place, and written by nobody: it signs what it publishes.
+    void theFleetServerPublishesByItself()
+    {
+        Bench b;
+        test::StaticHost host(b.dir.path());
+        REQUIRE(host.start());
+        REQUIRE(base::Fs::makeDirs(b.dir.path() + "/updates"));
+        Destination to;
+        to.kind = Destination::Kind::Server;
+        REQUIRE(!to.problem().empty());
+        to.server = Text::trimmed(host.baseUrl().toString());
+        while (to.server.ends_with('/')) to.server.pop_back();
+        UPDRAFT_COMPARE(to.problem(), std::string());
+        REQUIRE(Destination::fromJson(to.toJson())->kind == Destination::Kind::Server);
+        REQUIRE(Destination::fromJson(to.toJson())->server.empty());        // which one follows from where one is signed in
+        const PolicyPublisher p(to, {});
+        REQUIRE((p.current() && p.current()->json.empty()));                // none yet
+        const PolicyFile one = b.next({}, "1.0.0");
+        REQUIRE(base::Fs::writeFileAtomic(b.dir.path() + "/updates/channels.json", one.json));
+        REQUIRE(base::Fs::writeFileAtomic(b.dir.path() + "/updates/channels.json.sig", one.signature));
+        UPDRAFT_COMPARE(p.current()->json, one.json);
+        UPDRAFT_COMPARE(p.current()->signature, one.signature);
+        REQUIRE(Text::contains(p.publish(b.next(one, "2.0.0"), b.pub).why, "signs and publishes by itself"));
+        UPDRAFT_COMPARE(p.current()->json, one.json);
+        host.failNext = 1;
+        REQUIRE(!p.current());                                             // unreachable is not "none"
+    }
+
     void changesAreMadeAsAWholeOrNotAtAll()
     {
         using publish::PolicyChanges;
@@ -210,6 +239,7 @@ public:
 
 UPDRAFT_CASE(TstPolicyPublisher, itIsThereAndNobodysChangeIsTakenBack)
 UPDRAFT_CASE(TstPolicyPublisher, aRevocationIsNotTakenBack)
+UPDRAFT_CASE(TstPolicyPublisher, theFleetServerPublishesByItself)
 UPDRAFT_CASE(TstPolicyPublisher, changesAreMadeAsAWholeOrNotAtAll)
 UPDRAFT_CASE(TstPolicyPublisher, aCopyFollowsWhatIsPublished)
 UPDRAFT_CASE(TstPolicyPublisher, whyItIsNotThere)

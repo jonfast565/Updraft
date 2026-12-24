@@ -76,16 +76,29 @@ Behaviour changes that may affect existing setups:
 | O13 | Info (functional) | **Op flags (`/args`, `/desc`, `/workdir`, ...) are never `$`-expanded** (`libs/uds_runtime/src/Machine.h:179`). A `$VAR` in a flag stays literal. | Document it, or expand flags. **Do not expand them without fix 5's quoting**, because that would let user values into `/args`. |
 
 ## Fleet console: signed commands and telemetry (design review, not an audit of the code)
-- **Trust boundary.** The fleet server is an untrusted relay. Commands are Ed25519-signed by the publisher on the operator's own machine, the way `updraftctl` signs policies. The server holds no key, so a compromised server can drop, delay or reorder commands but cannot forge one.
+- **Trust boundary.** Commands are Ed25519-signed by a person on their own machine. For them the fleet server is an untrusted relay: compromised, it can drop, delay or reorder commands but cannot forge one. A server with a signing account can also sign the policy; see the next section.
 - **What an agent checks, in order:** envelope size, the signature over the exact payload bytes (base64 carries them unchanged, nothing is re-serialized), then parsing, expiry, issue time (at most 5 minutes in the future), a strictly increasing serial and the target (machine id or host group). The serial is stored before the command runs, so a crash cannot replay it.
 - **Blast radius.** A command only calls the engine's public operations (`checkNow`, pause/resume, `install`, `rollback`), so signed manifests, the recall list, downgrade rules, health checks and automatic rollback still apply. A fast push does not outlive the signed policy: the next check returns the machine to the policy's target. Durable changes go through `policy promote/rollout`.
 - **Off by default.** `report.commands`, `report.telemetry`, `report.posture` and `report.identify` are all false unless set. Telemetry facts are scalars only (no paths, users, addresses). The host name and label are sent only with `identify`.
 - **Open points.** The signing key can be kept in the system's secret store ([signing-keys.md](signing-keys.md)); what that costs is below. A leaked key can do what its account may until it is revoked or its certificate ends: give each person only what they need. Command `expires` should stay short (default in the console: 1 hour). The server's admin and report tokens are bearer secrets over HTTP unless `--tls` is used.
 
+## The server's signing account (design review, not an audit of the code)
+What this gave up, on purpose: a server with a signing account is no longer only a relay. The formats are in [central-control.md](central-control.md).
+
+- **What a stolen server can do**, until its account is revoked: move machines to other versions that were *already released*, older ones too, and recall or hold them back. It can also keep the news of its revocation from machines that get the trust file only from it. So its certificate ends by itself, after 90 days unless it was issued for longer.
+- **What it cannot do:** run a script, open a terminal or a desktop, sign a release or a command, change who is trusted, renew its own certificate, or act on machines outside its scope. The agent refuses these whatever the trust file says, because the kind of account decides (`fleet::Rights`; `tst_server_signer::aStolenServerCanDoNoMore`, `tst_signers::everyActionHasARight`).
+- **Who can make it sign.** A session of an admin that was itself opened with a second factor. Never the shared token. The server takes changes, not documents, makes them itself and records who asked. A limit per person and one for all.
+- **A stolen admin session** can therefore change versions and rollouts. It leaves entries in the record, which the same server keeps.
+- **Requests for certificates** travel through the server unbelieved. *Renew all* grants only those signed with a key the trust file lists; two for one account block each other. A new account is granted after a person compared its fingerprint: a server that shows a false one is caught only by that, so the server prints its own at start, where its owner reads it.
+- **The trust file comes back** through `POST /admin/trust`, which takes only what the root signed, with a higher serial, made from the files that are there.
+- **The root kept in a computer's key store** (off by default) ends the offline root: whatever runs in that account can issue anything. It is not in key backups.
+- **Changing the root** helps against an old root, not a stolen one. A machine that has not heard of the change still believes the old root.
+- **The key file.** Only the server's account may read its folder, and the server does not start otherwise. The key is not encrypted there; whoever is that account, or root, has it.
+
 ## Staged rollouts (design review, not an audit of the code)
-- **The trust model is unchanged.** Each ring is an ordinary signed policy edit or signed commands. One signature covers one ring: nothing is signed ahead, and there is no unattended mode: a saved key does not sign a ring without a person's click on that ring. The server gained one read-only view (`GET /admin/rollout`, admin token) of outcomes it already stored; it keeps no plan and cannot advance one.
+- **Who signs.** Each ring is an ordinary signed policy edit or signed commands. One signature covers one ring: nothing is signed ahead, and there is no unattended mode: neither a saved key nor the server signs a ring without a person's click on that ring. The server gained one read-only view (`GET /admin/rollout`, admin token) of outcomes it already stored; it keeps no plan and cannot advance one.
 - **The gate is in the signer** (`publish::RingSigner`), not in a button: it asks the state machine again with results fetched for this signature, and refuses a halted, waiting or soaking plan unless a reason is given. The reason, what it overrode and the failures it accepted are recorded in the plan.
-- **What a hostile relay can do.** It reports the outcomes a ring is judged by, and the time. It can make a bad ring look healthy, hide failures or stall a rollout. It still cannot sign, so the most it gains is a publisher who signs the next ring on false figures. A stolen report token can do the same with made-up machines. Keep soak times long enough to notice by other means, and look at the canaries yourself.
+- **What a hostile relay can do.** It reports the outcomes a ring is judged by, and the time. It can make a bad ring look healthy, hide failures or stall a rollout. Without a signing account it cannot sign, so the most it gains is a publisher who signs the next ring on false figures. A stolen report token can do the same with made-up machines. Keep soak times long enough to notice by other means, and look at the canaries yourself.
 - **Editing the policy.** The policy file must verify with the signing key before it is edited, so a file somebody tampered with is never signed over. Edits that would move machines outside the ring at once (a lower version, or another version still part-way) are refused.
 - **Commands are recorded before they are sent**, so a crash cannot run a script twice. A command the server still doesn't know after 10 minutes is taken as never sent; a relay that hides a command it did receive could cause a second run on those machines.
 - **The plan is not signed.** Plans are 0600 files in the user's folder. Whoever can edit them can remove a halt or change a script before it is signed, as they could replace the console itself. The signing dialog says what a ring changes, but does not show a script's text. A script in a plan is stored in clear.
@@ -153,7 +166,7 @@ agents never see who is signed in. Removing a person is two steps: the sign-in e
   system agent): scripts that need fewer rights must drop them themselves.
 
 ## The server's record and its export (design review, not an audit of the code)
-- **What it is worth.** The record is the word of an untrusted relay: whoever runs the server, or can write its database, can
+- **What it is worth.** The record is the server's own word: whoever runs the server, or can write its database, can
   add, change or drop entries, and it is not signed or chained. It helps an owner who trusts their server to see what an admin token was used for. The
   console and `updraftctl` label it so. Sending it to a webhook or syslog on another machine keeps a copy the server cannot take back.
 - **Who acted** is the account, or "shared admin token", as the server saw it; the caller's address is not recorded. The key that signed a command is named only
@@ -624,7 +637,7 @@ agents never see who is signed in. Removing a person is two steps: the sign-in e
 ## Fleet server accounts and sign-in (design review, not an audit of the code)
 
 Accounts replace the admin token everyone shared ([accounts.md](accounts.md)). They decide who may use the fleet server's admin
-API and nothing else: the server is still an untrusted relay, and no agent sees an account, a role or a session.
+API, and with a second factor who may have the server sign (above). No agent sees an account, a role or a session.
 
 - **One door.** `AccountsApi::admit` checks every `/admin/` request against one table before a handler runs; what is not in the table is
   refused (`tst_accounts_api::everyEndpointAgainstEveryRole`, `everyPathInTheSourcesIsInTheTable`).

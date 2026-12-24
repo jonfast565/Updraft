@@ -38,7 +38,7 @@ QString CertificateKeeper::Due::text(TimePoint now) const
     const auto left = std::chrono::ceil<std::chrono::days>(until - now).count();
     const QString when = ended(now) ? QStringLiteral("has ended") : left == 1 ? QStringLiteral("ends within a day") : QStringLiteral("ends in %1 days").arg(left);
     if (kind == Kind::Root) return QStringLiteral("The root certificate %1.").arg(when);
-    if (kind == Kind::Policy) return QStringLiteral("The policy %1, with the certificate of %2. Sign it again.").arg(when, what);
+    if (kind == Kind::Policy) return QStringLiteral("The policy %1, with the certificate of %2. Sign it again: updraftctl policy resign.").arg(when, what);
     return QStringLiteral("The certificate of %1 %2.").arg(what, when);
 }
 

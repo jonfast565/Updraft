@@ -42,8 +42,8 @@ struct Caller {
 //   GET  /admin/accounts/<id>/sessions, DELETE /admin/accounts/<id>/sessions/<id>, GET|PUT /admin/settings
 //
 // A session is {"token", "device"?, "user", "role", "owes", "renew_in", ...}; the token goes in "Authorization: Bearer".
-// Signing in decides who may use this API. It gives nobody power over a machine: agents run commands signed with the
-// publisher's key and never see an account, a role or a session.
+// Signing in decides who may use this API. Agents go by signatures and never see an account, a role or a session;
+// what a sign-in can cause is a signature by the server's own account, and only with a second factor (ServerSigner).
 //
 // Not thread-safe: everything runs inside the server's lock (Exclusive), the workers' last steps too.
 class AccountsApi {

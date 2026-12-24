@@ -15,7 +15,7 @@ Everything newer runs the agent: Windows 10 and 11, Macs with Apple silicon, Lin
 ## What they do
 
 - Read a signed update folder from a disk, a CD, a file server, or over HTTP or gopher: `trust.json`, `channels.json`, `manifest.json` and their signatures. **No TLS, no reports, no commands from the console.**
-- Go by the fleet's [trust file](central-control.md), checked with the agent's own code (`libs/model/Trust`): who may sign what, until when, for which machines, and who is revoked. They read no X.509 and use the plain keys and dates that the file repeats, under the root's signature. They can't report which file they have, so the console doesn't show it.
+- Go by the fleet's [trust file](central-control.md), checked with the agent's own code (`libs/model/Trust`): who may sign what, until when, for which machines, and who is revoked. They read no X.509 and use the plain keys and dates that the file repeats, under the root's signature. They can't report which file they have, so the console doesn't show it. They follow a change of the root (`roots.json`) like the agent.
 - Check the signature over the raw bytes before parsing; the policy serial never goes back; expiry, pins, recalls and staged rollouts count.
 - Run what the machine's owner allowed by name in `external_installers`, after checking size and SHA-256 on a private copy.
 - Remember what happened. An unknown end is never "installed", and an install the computer did not survive shows as interrupted.

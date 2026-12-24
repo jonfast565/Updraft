@@ -5,6 +5,7 @@
 #include "Fetch.h"
 
 #include "updraft/agent/TrustKeeper.h"
+#include "updraft/fleet/CommandSigner.h"
 
 #include <functional>
 #include <map>
@@ -240,11 +241,29 @@ public:
         s.has(m.f.fleet);
         m.cfg.report.url = s.url() + "/v1/report";
         m.cfg.report.commands = m.cfg.report.state = true;
+        // Signed with the new key alone, and waiting there already: the answer that brings it brings the trust file too, which is read first.
+        fleet::Command c;
+        c.id = "cmd-renewed";
+        c.serial = 1;
+        c.action = fleet::CommandAction::Pause;
+        c.issued = base::Time::now() - std::chrono::seconds(30);
+        c.expires = c.issued + std::chrono::hours(1);
+        c.allMachines = true;
+        c.account = m.f.publisher.id();
+        const auto sent = test::Fetch::run("POST", s.url() + "/admin/commands", "admin", fleet::CommandSigner::sign(c, m.later[0].pair.secretKey));
+        REQUIRE_MESSAGE(sent.status == 200, sent.body);
         m.start();
         const std::string id = m.engine->machineHash();
         m.check();
         const std::int64_t serial = m.f.fleet.file.serial;
         REQUIRE(test::Wait::waitFor([&] { return s.trustOf(id)["serial"].integer() == serial; }, 15000));
+        Json progress;
+        const auto done = [&] {
+            progress = Json::parse(test::Fetch::run("GET", s.url() + "/admin/commands", "admin", {}).body).value_or(Json())["commands"][0];
+            return progress["applied"].integer() == 1 || progress["refused"].integer() == 1;
+        };
+        REQUIRE_MESSAGE(test::Wait::waitFor(done, 15000), progress.dump());
+        REQUIRE_MESSAGE((progress["applied"].integer() == 1 && progress["refused"].integer() == 0), progress.dump());
         const Json t = s.trustOf(id);
         UPDRAFT_COMPARE(t["root"].asString(), KeyFingerprint::of(m.f.fleet.rootPair.publicKey));
         REQUIRE(!base::Text::contains(t.dump(), m.f.publisher.id()));   // a number and a fingerprint, no names

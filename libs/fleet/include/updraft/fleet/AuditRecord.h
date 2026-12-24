@@ -11,7 +11,7 @@
 namespace updraft::fleet {
 
 // One entry of the fleet server's record of admin actions. The server writes them; updraftctl and the console read them
-// as untrusted text: the server is only a relay, so its record can be wrong.
+// as untrusted text: whoever runs the server can change its record.
 struct UPDRAFT_FLEET_EXPORT AuditEntry {
     static constexpr std::size_t kMaxDetailBytes = 8 * 1024;
     std::int64_t id = 0;         // increasing; a gap is something the server removed or lost

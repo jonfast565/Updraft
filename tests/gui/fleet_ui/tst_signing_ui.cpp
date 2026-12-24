@@ -278,7 +278,7 @@ public:
         Bench b;
         std::string why;
         {
-            RootKeyDialog d({"Renew certificates", "90 more days for: alex.", {}, "Renew"});
+            RootKeyDialog d({"Renew certificates", "90 more days for: alex.", {}, "Renew"}, b.w.get());
             REQUIRE((!d.okButton()->isEnabled() && !d.keepBox()->isChecked()));
             d.keyEdit()->setText(QString::fromStdString(b.dir.filePath("nothing").toStdString()));
             d.okButton()->click();
@@ -305,7 +305,7 @@ public:
         UPDRAFT_TRY((b.w->certificates()->look(Time::now()), KeyRing::shared().signer()->publicKey != before), 15000);
         REQUIRE(b.asked.empty());
         REQUIRE(!b.known().find("server-berlin"));                             // a new account still takes a person
-        RootKeyDialog again({"Renew certificates", "", {}, "Renew"});
+        RootKeyDialog again({"Renew certificates", "", {}, "Renew"}, b.w.get());
         REQUIRE(again.okButton()->isEnabled());
         again.forgetButton()->click();
         REQUIRE((!KeyRing::shared().hasRootKey(b.fleet.rootPair.publicKey) && !again.okButton()->isEnabled()));
@@ -411,7 +411,7 @@ public:
         QStringList texts;
         for (const Due &d : due) texts << d.text(later);
         REQUIRE_MESSAGE(texts.contains("The certificate of Berlin ends in 5 days."), qPrintable(texts.join('|')));
-        REQUIRE_MESSAGE(texts.contains("The policy ends in 5 days, with the certificate of Alex. Sign it again."), qPrintable(texts.join('|')));
+        REQUIRE_MESSAGE(texts.contains("The policy ends in 5 days, with the certificate of Alex. Sign it again: updraftctl policy resign."), qPrintable(texts.join('|')));
         REQUIRE(due.first().urgent(later));
         REQUIRE(due.first().text(now + 100 * day).contains("has ended"));
         // renewed: only the policy is left, which was signed with the old key

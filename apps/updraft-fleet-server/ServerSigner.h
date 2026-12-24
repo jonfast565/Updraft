@@ -39,6 +39,8 @@ public:
 
     // Takes the next step that is due: a request before the certificate ends, the new key once it is listed, the policy signed again with it.
     void tick(TimePoint now);
+    // What to compare before granting a key without a proof: said here, on the server itself, because what a console shows came over the network.
+    static std::string toCompare(const std::string &request);
     std::string waiting() const;   // the request (certs::Renewal) of the key that waits for its certificate, "" = none does
     Json state(TimePoint now) const;
     Answer replace(const std::string &newId, TimePoint now);

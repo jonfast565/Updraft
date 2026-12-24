@@ -14,6 +14,8 @@ updraftctl cert issue alex.csr --may policy,release,commands --label "Alex from 
 - Publish `trust.json` and `trust.json.sig` beside `channels.json`. **Without them a machine does nothing it is told.**
 - Machines get `root.pem` and nothing else: `updraftctl fleet init --root root.pem` puts it into `agent.json` as `root_certificate`. The fleet server takes it as `--root root.pem`.
 - Tell each console which fleet it works for: **Settings, Fleet, Choose root certificate…**, or `updraftctl fleet trust root.pem`. Take the file from a person, never from the server. The accounts then come from the server by themselves.
+- **To let the fleet server sign versions and rollouts**, start it with `--updates DIR --root root.pem --sign-as server-berlin --sign-keys DIR2`. It makes a key, leaves a request and prints the key's fingerprint when it starts. Compare that with the one shown, then grant it in the console (**Accounts, Signing, Grant…**) or with
+  `updraftctl cert issue FINGERPRINT --service --may policy,settings,software --server URL …`. Then nobody needs a key for those; an admin signed in with a second factor is enough.
 - A build system is a service: `cert issue build.csr --service --may release`. Give it its key in `UPDRAFT_SIGNING_KEY`.
 
 Rights are `policy`, `release`, and one for each command, such as `command:run-script`; `commands` stands for all of today's. An action added later is nobody's until somebody grants it. `--machine ID` limits an account to some machines.
@@ -23,14 +25,22 @@ Rights are `policy`, `release`, and one for each command, such as `command:run-s
 ```
 updraftctl cert show trust.json            # who may do what, and until when
 updraftctl cert allow alex --may ...       # change it
-updraftctl cert renew alex.csr             # a second certificate, before the first one ends (90 days)
+updraftctl cert status --server URL        # and which requests wait there
+updraftctl cert renew --server URL         # all that prove themselves: about four times a year
+updraftctl cert renew alex.csr             # one, from a file
 updraftctl cert drop alex FINGERPRINT      # end the first, once everything is signed with the second
 updraftctl cert revoke sam                 # end an account at once, for good
+updraftctl cert replace alex new.csr       # its key was stolen: another account in its place
+updraftctl cert mode two-people            # how much needs a person
 ```
 
-All of them take `--root`, `--root-key` and `--trust`, and write a file with a higher serial. A machine takes it at its next check. An account has one certificate, or two while it is being renewed.
+Those that change something take `--root`, `--root-key`, and `--server URL` or `--trust FILE`, and make a file with a higher serial. A machine takes it at its next check. An account has one certificate, or two while it is being renewed.
 
-A certificate that has ended signs nothing more; what is installed stays and machines go on running. What it signed and is still in use has to be signed once more by then: the policy with `updraftctl policy resign`, a release by running its `release create` again. The same goes after `cert drop` and `cert revoke`.
+**In the console** this is **Accounts, Signing**: who waits, people, services, and **Renew all**. Your own renewal is prepared 30 days before the end and left with the server by itself, when you are signed in as an operator or an admin. Limits to single machines are set with `--machine` only, and the root is changed in the terminal only.
+
+![Who may sign](screenshots/signing-1-waiting-light.png)
+
+A certificate that has ended signs nothing more; what is installed stays and machines go on running. The server signs its policy again by itself. A policy a person signed needs `updraftctl policy resign` by then. Releases in the server's update folder stay good at each renewal; others need `release create` again. After `cert drop` and `cert revoke` the policy has to be signed again too.
 
 ## Keeping the key on your computer
 
@@ -115,7 +125,8 @@ A result says who signed, by fingerprint; the console puts the names from the tr
 
 ## When a key is lost or stolen
 
-- **Lost or stolen:** make a new one with `cert request`, then `cert renew` and `cert drop` the old one, and publish at once. The last certificate of an account can't be dropped; `cert revoke` ends the whole account, and its id can't be used again.
+- **Lost:** make a new one with `cert request`, then `cert renew alex.csr` and `cert drop` the old one. It has no proof, so compare the fingerprint. The last certificate of an account can't be dropped.
+- **Stolen:** make a new one under another id, then `cert replace alex new.csr`, and publish at once. The old id can't be used again.
 - **Stolen, as well:** machines that can't reach the update source go on believing it until they can, or until its certificate ends. So decline what waits, change the admin token if it was on the same computer, and look through the results for that key's fingerprint.
 - **The root's key lost:** nothing new can be trusted once the present certificates end. Keep the copy.
-- **The root's key stolen:** whoever has it can issue anything. Machines have to be set up again with a new root; changing the root by itself comes with a later phase.
+- **The root's key stolen:** whoever has it can issue anything. Machines have to be set up again with a new root. `cert change-root` is for a root that is getting old, not for a stolen one: whoever has it could sign the change too.

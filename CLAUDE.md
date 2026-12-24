@@ -44,8 +44,10 @@ telemetry and compliance and pushes signed commands through `updraft-fleet-serve
 - Reports are privacy-preserving by default (hashed machine id; no host/user names, IPs, paths). New data is opt-in per agent
   config (`report.telemetry`, `report.identify`, `report.commands`) and documented in the README.
   One exception, decided by the owner: `trust` (which root and which trust file a machine has) goes with `report.state`, because a revoked account is gone only once every machine has the new file.
-- The fleet server is an untrusted relay. Commands are signed locally with a person's own key; agents verify signature, account and right,
+- Commands are signed locally with a person's own key, and for them the fleet server is an untrusted relay; agents verify signature, account and right,
   expiry, strictly increasing serial (per account) and target. A fast push never outlives the signed policy.
+- A fleet server may have a service account (`ServerSigner`): it signs `policy`, `settings` and `software` and nothing else, only what it made itself from requested changes, and only for an admin
+  whose session had a second factor (`accounts::Access::Signing`), never for the shared token. A new endpoint that leads to a signature uses that access. Never widen a service account's rights in `fleet::Rights`.
 - Vendor installers run only when the machine owner enables `external_installers` and names product, hosts and licences; never relax a gate because a manifest asks.
 - Never commit keys, tokens or `.vm/` material. `.gitignore` covers `*.key`, `*.pem`, `.env`, `*.sqlite`.
 

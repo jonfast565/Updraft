@@ -14,7 +14,7 @@
 namespace updraft::fleet_ui {
 
 // The fleet server's own record of admin actions (GET /admin/audit), newest first, with a line saying whose word it is:
-// the server is only a relay, so this can be wrong. Its text is shown as plain text only.
+// whoever runs the server can change it, so this can be wrong. Its text is shown as plain text only.
 class UPDRAFT_FLEET_UI_EXPORT ServerRecordView : public QWidget {
     Q_OBJECT
 public:

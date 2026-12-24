@@ -266,6 +266,39 @@ public:
         REQUIRE(keys::RecoveryCode::make() != code);
     }
 
+    // Kept only when a person says so, and never mixed up with the keys that sign everyday things.
+    void theRootsKeyIsApart()
+    {
+        Bench t;
+        const std::string root = Crypto::generateKeyPair().secretKey, pub = Bench::pub(root);
+        const auto r = t.ring();
+        REQUIRE((r->add(t.a, &t.why) && !r->hasRootKey(pub)));
+        REQUIRE_MESSAGE(r->saveRootKey(root, &t.why), t.why);
+        const auto again = t.ring();
+        t.store->reads = 0;
+        REQUIRE((again->hasRootKey(pub) && !again->hasRootKey(Bench::pub(t.b))));
+        UPDRAFT_COMPARE(t.store->reads, 0);
+        UPDRAFT_COMPARE(again->rootKey(pub).key, root);
+        REQUIRE(!again->rootKey(Bench::pub(t.b)).ok());
+        REQUIRE((again->all().size() == 1 && again->signer()->publicKey == Bench::pub(t.a) && again->openingKeys() == std::vector<std::string>{t.a}));
+
+        const std::string code = keys::RecoveryCode::make(), file = t.dir.filePath("backup");
+        UPDRAFT_COMPARE(keys::KeyBackup::write(*again, keys::RecoveryCode::publicKey(code), file), std::string());
+        const auto entries = keys::KeyBackup::open(file, code, &t.why);
+        REQUIRE((entries && entries->size() == 1));
+
+        t.store->stuck = true;
+        REQUIRE(!t.ring()->removeRootKey(&t.why));      // still there, and said so
+        REQUIRE(t.ring()->hasRootKey(pub));
+        t.store->stuck = false;
+        REQUIRE_MESSAGE(t.ring()->removeRootKey(&t.why), t.why);
+        REQUIRE((!t.ring()->hasRootKey(pub) && !t.ring()->rootKey(pub).ok()));
+        UPDRAFT_COMPARE(t.ring()->signingKey().key, t.a);
+        t.store->full = true;
+        REQUIRE(!t.ring()->saveRootKey(root, &t.why));
+        REQUIRE(!t.ring()->hasRootKey(pub));
+    }
+
     void theBackup()
     {
         Bench t;
@@ -307,4 +340,5 @@ UPDRAFT_CASE(TstKeys, theCommandLine)
 UPDRAFT_CASE(TstKeys, aBackupFromTheCommandLine)
 UPDRAFT_CASE(TstKeys, theNextKey)
 UPDRAFT_CASE(TstKeys, theRecoveryCode)
+UPDRAFT_CASE(TstKeys, theRootsKeyIsApart)
 UPDRAFT_CASE(TstKeys, theBackup)

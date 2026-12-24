@@ -11,7 +11,7 @@ is the control plane for pushing, staging and recalling versions.
 | `updraftd` / `updraft` | the update agent (daemon) and its tray / menu-bar app |
 | `updraft-fleet` | the fleet console: machines, telemetry, compliance, and signed software pushes ([docs/fleet-console.md](docs/fleet-console.md)) |
 | `updraft-packager` | makes packages and signed releases out of any file: installer, `.dmg`, app, archive, script or folder ([docs/packager.md](docs/packager.md)); also a page of the fleet console |
-| `updraft-fleet-server` | collects agent reports and relays signed commands (an untrusted relay: it cannot forge a command) |
+| `updraft-fleet-server` | collects agent reports, relays commands that people sign (it cannot forge one) and, with an account of its own, signs versions and rollouts for signed-in admins |
 | `updraftctl` | the publisher's CLI: build packages, sign and edit policy, `fleet machines|compliance|push` |
 
 ## Build and test
@@ -93,7 +93,7 @@ still untested (see "Not verified" below).
 | `libs/results` | what a push came to on every machine together: outcomes, groups of equal output, a table of values, text/CSV/JSON (std C++; the console and `updraftctl` share it) |
 | `apps/updraft-fleet-server` | collects agents' job reports, snapshots and telemetry (SQLite); answers `updraftctl fleet status` and the fleet console API |
 | `libs/fleet_client` | async client for the fleet server's admin API on `io::HttpClient` (https, or http on localhost only; polls, caches, reports connection problems; std C++) |
-| `libs/accounts` | who may use the fleet server's admin API: accounts, roles and the endpoint table, sessions, limits, sign-in by password (Argon2id, TOTP) or through an OpenID Connect provider (std C++). It gives nobody power over a machine; see [docs/accounts.md](docs/accounts.md) |
+| `libs/accounts` | who may use the fleet server's admin API: accounts, roles and the endpoint table, sessions, limits, sign-in by password (Argon2id, TOTP) or through an OpenID Connect provider (std C++). See [docs/accounts.md](docs/accounts.md) |
 | `libs/certs` | X.509 certificates with Ed25519 keys: makes the root, issues and checks the others, edits the trust file (std C++, OpenSSL) |
 | `libs/keys` | the signing key saved on a person's computer and the fleet it works for (root certificate, trust file); the one place that finds a key: a file, `UPDRAFT_SIGNING_KEY` or the saved one (std C++) |
 | `libs/secret_store` | keeps the console's and `updraftctl`'s session and signing keys in the macOS Keychain, the Windows Credential Manager or the Linux Secret Service (std C++; only macOS has been compiled) |
@@ -203,6 +203,10 @@ updraft-fleet-server --port 8444 --data fleet.sqlite --report-token AGENTS --adm
 # the fleet server links no Qt; SIGINT / SIGTERM stop it cleanly
 # hand out a signed update folder to agents at /updates/, for old systems also over plain HTTP and gopher (docs/old-systems.md):
 #   --updates /srv/updates [--updates-port 8080 --gopher-port 70 --updates-bind 192.0.2.10]
+# let it sign versions and rollouts for admins signed in with a second factor (docs/central-control.md): it makes its key and asks for a certificate
+#   --updates /srv/updates --root root.pem --sign-as server-berlin --sign-keys /var/lib/updraft/signer
+updraftctl cert status --server https://fleet.example.com                                    # who may sign, until when, what waits
+updraftctl cert renew  --server https://fleet.example.com --root root.pem --root-key root.key   # every waiting renewal, about four times a year
 # each person signs in with an account of their own (docs/accounts.md); the first one is made on the server's machine:
 updraft-fleet-server user add alice --role admin --data fleet.sqlite
 updraftctl fleet login --server https://fleet.example.com --user alice      # then the fleet commands need no --token; --sso for a company login
@@ -402,7 +406,7 @@ install logs read (once per 10 minutes for the same one), requests refused (10 a
 admin requests; then a count) and
 what each sweep removed. No tokens, script text, output or addresses go in. Each entry names the account that acted (`by`), or "shared admin token"; sign-ins, failed ones (10 a minute, then a count) and account changes are in it too. Read it with
 `GET /admin/audit?after=N&limit=M` (admin token; at most 500 entries, oldest first; without `after` the newest ones; `next`, `more`,
-`first`), `updraftctl fleet audit` or the console's Activity page. It is the server's word: the server is only a relay, and whoever runs it can change it.
+`first`), `updraftctl fleet audit` or the console's Activity page. It is the server's word: whoever runs it can change it.
 **Sending the record on.** Off by default. `--webhook URL` posts each entry as JSON to an https address (http only to this machine), with
 `X-Updraft-Signature: sha256=<hex>`, the HMAC-SHA256 of the exact body. The secret (16 bytes or more) comes from
 `--webhook-secret-file FILE` or `UPDRAFT_WEBHOOK_SECRET`, never the command line. No answer, 408, 429 and 5xx are tried 12 times with growing

@@ -45,7 +45,7 @@ ServerRecordView::ServerRecordView(QWidget *parent)
     m_stack->addWidget(m_table);
     auto *l = new QVBoxLayout(this);
     l->setContentsMargins(0, 8, 0, 0);
-    l->addLayout(ui_style::InfoBubble::beside(m_source, QStringLiteral("this record"), QStringLiteral("The server is only a relay, so entries can be wrong or missing.")));
+    l->addLayout(ui_style::InfoBubble::beside(m_source, QStringLiteral("this record"), QStringLiteral("Whoever runs the server can change it, so entries can be wrong or missing.")));
     l->addWidget(host, 1);
     l->addWidget(m_note);
     reset();

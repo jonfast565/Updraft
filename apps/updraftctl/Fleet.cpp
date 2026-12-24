@@ -476,7 +476,7 @@ public:
         for (const char *name : {"after", "limit"})
             if (m_p.isSet(name)) q[name] = m_p.value(name);
         if (!updraft::fleet::AuditQuery::parse(m_p.value("after"), m_p.value("limit"), &why)) { std::cerr << "error: --" << why << "\n"; return kUsage; }
-        std::cerr << "The server's own record. It can be wrong or incomplete: the server is only a relay.\n";
+        std::cerr << "The server's own record. Whoever runs the server can change it, so it can be wrong or incomplete.\n";
         for (bool first = true;; first = false) {
             const auto answer = m_admin.call("GET", "/admin/audit", {}, &why, q);
             if (!answer) return fail(why);

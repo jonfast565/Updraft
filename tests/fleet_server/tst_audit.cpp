@@ -388,7 +388,7 @@ public:
         const auto [code, out, note] = ctl({});
         UPDRAFT_COMPARE(code, 0);
         REQUIRE_MESSAGE(Text::contains(out, "Command sent cmd-1: run-script to 1 machine, serial 1"), out.c_str());
-        REQUIRE(Text::contains(note, "It can be wrong"));
+        REQUIRE(Text::contains(note, "it can be wrong"));
         const auto [code2, out2, note2] = ctl({"--after", "2", "--limit", "1", "--json"});
         UPDRAFT_COMPARE(code2, 0);
         UPDRAFT_COMPARE(Json::parse(out2).value_or(Json())["entries"][0]["id"].asInt(), std::int64_t(3));

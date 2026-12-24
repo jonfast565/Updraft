@@ -9,6 +9,7 @@
 #include "updraft/secret_store/FileStore.h"
 
 #include <algorithm>
+#include <iostream>
 
 using updraft::Account;
 using updraft::AccountCertificate;
@@ -71,7 +72,15 @@ bool ServerSigner::start(const Options &o, const std::string &updates, TimePoint
     n.askedAs = o.account;
     if (!keep(n)) { *err = "can't write to " + m_folder; return false; }
     tick(now);
+    std::cerr << toCompare(waiting());
     return true;
+}
+
+std::string ServerSigner::toCompare(const std::string &request)
+{
+    const auto r = Renewal::parse(request, nullptr);
+    if (!r || r->hasProof()) return {};
+    return "note: " + r->account() + " waits for its certificate. Whoever grants it compares this fingerprint: " + r->fingerprint() + "\n";
 }
 
 ServerSigner::Names ServerSigner::names() const
@@ -196,6 +205,7 @@ ServerSigner::Answer ServerSigner::replace(const std::string &newId, TimePoint n
     std::string why;
     if (!prepare(newId, &why)) return {500, Json().set("message", why)};
     m_audit.changed("signer-replaced", newId, Json().set("key", KeyFingerprint::of(m_ring->next()->publicKey)), now);
+    std::cerr << toCompare(waiting());
     return {200, Json().set("signer", state(now)).set("ok", true)};
 }
 

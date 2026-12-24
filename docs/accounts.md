@@ -5,9 +5,12 @@ everybody shares. People sign in with a password and an authenticator code, or t
 (OpenID Connect).
 
 **What signing in does and does not do.** It decides who may use the fleet server's admin API: who sees machines, reads a
-script's output, edits rules, relays a command. It gives nobody power over a machine. Agents run only commands signed by
-an account of the fleet's [trust file](central-control.md), and never see who is signed in here, a role or a session. Someone
-who takes over an admin account can read what the server holds and relay commands that were already signed; they cannot sign one.
+script's output, edits rules, relays a command. Agents do only what an account of the fleet's [trust file](central-control.md)
+signed, and never see who is signed in here, a role or a session.
+
+**One thing an admin's sign-in can do on machines:** when the server has a [signing account of its own](central-control.md#the-servers-signer), an admin
+**whose sign-in had a second factor** can have it change versions, rollouts and recalls. Someone who takes over such a session can move machines between
+versions that were already released. They can't run a script, open a terminal, add software or change who is trusted: those need a person's key. A server without such an account signs nothing.
 
 ## The first account
 
@@ -43,7 +46,7 @@ updraft-fleet-server user sso-only off --config server.json          # the compa
 |---|---|
 | viewer | see machines, their facts, compliance, rules, versions, and which commands ran with which result |
 | operator | also read script text, script output and install logs, relay signed commands, edit compliance rules, read the audit log (which names accounts, sign-ins and role changes) |
-| admin | also manage accounts, sessions and the sign-in settings |
+| admin | also manage accounts, sessions and the sign-in settings, and see requests for certificates. With a second factor: have the server sign, and hand it a new trust file |
 
 One table lists every endpoint and who may call it (`libs/accounts/src/EndpointTable.cpp`). The server asks it before any
 handler runs and refuses what is not listed. The console disables what a role can't do and says why; the server refuses it
@@ -81,7 +84,7 @@ until they stop, only computers that signed in before still get in. Limit sign-i
 
 ## The shared admin token
 
-`--admin-token` keeps working, so an upgrade breaks nothing. Whoever uses it shows as "shared admin token" wherever an action
+`--admin-token` also works, for a server without accounts. It can never cause a signature by the server. Whoever uses it shows as "shared admin token" wherever an action
 is attributed, and the server recommends accounts when it starts. It can do everything an operator can; accounts and
 settings need a person's admin account, so a leaked token cannot make itself a lasting one. Turn it off on the Accounts page or with
 `updraft-fleet-server user shared-token off`. The server refuses that while there is no enabled admin with a password. The
