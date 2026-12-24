@@ -241,7 +241,7 @@ void PackagerView::start(bool replace)
     publish::GitHubPublisher::Config to;
     to.apiBase = m_api;
     if (github) to.token = keys::KeyRing::shared().githubToken(m_api);
-    const Maker::Order order{found, recipe, release, github, replace, folder, key.key, notes, m_output->repo().toStdString(), to};
+    const Maker::Order order{found, recipe, release, github, false, replace, folder, key.key, notes, m_output->repo().toStdString(), to, {}};
     m_job->start([this, order] {
         const Maker maker({{[this](const std::string &s) { m_job->say(qs(s)); }, [this] { return m_job->cancelled(); }, {}}, [this] { return m_job->commit(); }});
         return std::function<void()>([this, m = maker.run(order), release = order.release] { finish(m, release); });

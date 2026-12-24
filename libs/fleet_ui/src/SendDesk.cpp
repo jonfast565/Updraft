@@ -24,6 +24,7 @@ SendDesk::SendDesk(ConsoleCore *core, QObject *parent) : QObject(parent), m_core
     auto *plain = new ActionForm(this);
     const char *updates = QT_TR_NOOP("Updates"), *machine = QT_TR_NOOP("Machine"), *provisioning = QT_TR_NOOP("Provisioning");
     addForm(plain, {{CommandAction::Install, plain, updates, QT_TR_NOOP("Install a version")}, {CommandAction::Rollback, plain, updates, QT_TR_NOOP("Roll back")},
+                    {CommandAction::Uninstall, plain, updates, QT_TR_NOOP("Remove a product")},
                     {CommandAction::CheckNow, plain, updates, QT_TR_NOOP("Check for updates")}, {CommandAction::Pause, plain, updates, QT_TR_NOOP("Pause updates")},
                     {CommandAction::Resume, plain, updates, QT_TR_NOOP("Resume updates")}, {CommandAction::Restart, plain, machine, QT_TR_NOOP("Restart")}});
     auto *packages = new PackagesForm(this);

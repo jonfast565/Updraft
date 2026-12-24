@@ -11,6 +11,12 @@ ConsoleDesk::ConsoleDesk(ConsoleCore *core, QObject *parent)
     using C = QtFleetClient;
     using S = SessionController;
     C *client = core->client();
+    m_packager.output()->setConsole([this] {
+        const RoleGate *gate = session()->gate();
+        const QString why = !configured() ? tr("Sign in to the fleet server first.") : gate->may("operator") ? QString() : gate->why("operator");
+        return packager_ui::OutputModel::Console{{m_core->client()->server().toString(QUrl::StripTrailingSlash).toStdString(), m_core->client()->token()}, why};
+    });
+    connect(session(), &SessionController::changed, m_packager.output(), &packager_ui::OutputModel::refresh);
     session()->setAsk([this](const QUrl &server, const QString &reason) { m_signIn.begin(server, QString::fromStdString(session()->lastUser()), reason, session()->store(), session()->browser()); });
     core->setAskToSend([this](fleet::CommandAction action, const QString &product, const QString &version, const fleet::Packages *packages, const PushTarget &target) {
         m_sending.begin({action, product, version, packages ? std::optional(*packages) : std::nullopt, target});

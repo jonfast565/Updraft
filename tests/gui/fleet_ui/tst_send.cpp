@@ -28,7 +28,7 @@ namespace {
 const QString kLab = "0123456789abcdef", kLobby = "fedcba9876543210";
 
 struct World {
-    Operator alex{"Alex", {"install", "restart", "packages", "check-now"}}, sam{"Sam", {"install"}};
+    Operator alex{"Alex", {"install", "restart", "packages", "check-now", "uninstall"}}, sam{"Sam", {"install"}};
     test::ThisComputer here;   // knows no fleet yet
     test::TestFleet fleet;
     QTemporaryDir dir;
@@ -77,6 +77,12 @@ struct World {
     QString key(const Operator &o) const { return file(QString::fromStdString(o.label) + ".key", QByteArray::fromStdString(base::Crypto::toBase64(o.pair.secretKey))); }
     int count(const char *path, const char *list) const { return int((*base::Json::parse(test::Fetch::run("GET", base().toStdString() + path, "admin").body))[list].array().size()); }
     int sent() const { return count("/admin/commands", "commands"); }
+    bool nothingInstalled(const QString &machine) const
+    {
+        for (const QJsonValue &m : client.machines())
+            if (m[u"id"].toString() == machine) return m[u"products"][0][u"installed"].toString().isEmpty();
+        return false;
+    }
     void install(const QString &version, const PushTarget &t = {}) { desk.begin({CommandAction::Install, "acme-app", version, std::nullopt, t}); }
     static PushTarget only(const QString &id) { return {false, {}, {id.toStdString()}}; }
 };
@@ -160,6 +166,31 @@ public:
         REQUIRE(!w.desk.understood());
         w.desk.setAction("check-now");
         REQUIRE(w.desk.losses().isEmpty());
+    }
+
+    void aProductIsRemovedOnlyWhenThatIsAgreedTo()
+    {
+        World w;
+        w.report(kLobby, "macos-arm64", "Lobby", "", "{}");   // it knows the product, and has it no more
+        w.client.refresh();
+        UPDRAFT_TRY(w.nothingInstalled(kLobby), 10000);
+        w.desk.begin({CommandAction::Uninstall, "acme-app", {}, std::nullopt, {false, {}, {kLab.toStdString(), kLobby.toStdString()}}});
+        UPDRAFT_COMPARE(w.desk.sentence(), QString("Remove acme-app"));
+        REQUIRE((w.desk.formOf<ActionForm>()->takesProduct() && !w.desk.formOf<ActionForm>()->takesVersion()));
+        const QVariantList not_ = w.desk.refusals();
+        REQUIRE(not_.size() == 1);
+        UPDRAFT_COMPARE(not_[0].toMap()["machine"].toString() + ": " + not_[0].toMap()["why"].toString(), QString("Lobby: Not installed"));
+        w.desk.next();
+        w.desk.key()->use(w.key(w.alex));
+        REQUIRE((w.desk.losses().size() == 1 && w.desk.losses()[0].contains("acme-app") && w.desk.whyNot().contains("lost")));
+        w.desk.setUnderstood(true);
+        w.desk.formOf<ActionForm>()->setProduct("other");   // agreed to for the other one
+        REQUIRE(!w.desk.understood());
+        w.desk.formOf<ActionForm>()->setProduct("acme-app");
+        w.desk.setUnderstood(true);
+        w.desk.next();
+        UPDRAFT_TRY(w.client.commands().size() == 1, 10000);
+        UPDRAFT_COMPARE(w.client.commands()[0].toObject().value("action").toString(), QString("uninstall"));
     }
 
     void aWideReachIsCounted()
@@ -284,6 +315,7 @@ public:
 UPDRAFT_CASE(TstSend, eachStepSaysWhatItNeeds)
 UPDRAFT_CASE(TstSend, itIsSignedAndArrives)
 UPDRAFT_CASE(TstSend, whatIsLostHasToBeAgreedTo)
+UPDRAFT_CASE(TstSend, aProductIsRemovedOnlyWhenThatIsAgreedTo)
 UPDRAFT_CASE(TstSend, aWideReachIsCounted)
 UPDRAFT_CASE(TstSend, twoSignaturesCanNotBeLeftOut)
 UPDRAFT_CASE(TstSend, theChoiceNeverGrowsByItself)

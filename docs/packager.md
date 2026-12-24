@@ -10,7 +10,7 @@ Drop a file or folder; get something agents install. It is a page of the [fleet 
    Of several files dropped at once only the first is taken, and it says so.
 2. **Look it over.** What is wrong is said at its field; the line beside the button names what is still missing.
    For an application you packaged before, your corrections (name, ID, arguments, who clicks) are filled in again and named above the form; **Use the suggestion** drops them.
-3. **Make package** saves a file in a folder. With **Signed release** it goes, signed, into an update folder or to GitHub instead.
+3. **Make package** saves a file in a folder. With **Signed release** it goes, signed, into an update folder, to GitHub or to a fleet server instead.
    The line beside the button says where it goes. A file that is there already is replaced only when you say so. While it works you see how far it is, and **Cancel** leaves nothing behind.
    **Start over** clears the form, **What's new** too.
 
@@ -55,6 +55,9 @@ there already is never replaced: give it a new version.
 **Release to GitHub** asks before it publishes, then makes a release `v<version>` in the repository you name, with the manifest last. It asks once for a token with write access and keeps it in
 the system's secret store. A version that is there already is refused, so one release on GitHub holds one system; use an update folder or `updraftctl release create`
 for several. **Cancel** works until the upload starts. If an upload fails half way, delete that release on GitHub and try again.
+
+**Release to a fleet server** asks first, too, then sends it to the update folder of a server that keeps one ([software-portal.md](software-portal.md)). In the console it is the server you are signed in to,
+and you need the role operator; your key needs the right `release`. The packager on its own asks for the address and a token, and forgets the token when it closes. **Cancel** works at any time: the next try goes on where it stopped.
 
 **No machine installs it yet.** A signed policy has to name the version first: `updraftctl policy promote`
 or a staged rollout. In the console, **Start rollout…** opens one with the product and version filled in.
