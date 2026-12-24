@@ -30,7 +30,7 @@ Item {
                 text: modelData.name
                 glyph: modelData.glyph
                 narrow: side.narrow
-                count: modelData.place === ConsoleDesk.Machines ? side.desk.overview.needing : 0
+                count: modelData.place === ConsoleDesk.Machines ? side.desk.overview.needing : modelData.place === ConsoleDesk.Rollouts ? side.desk.rollouts.commands.waiting.count : 0
                 checked: side.desk.place === modelData.place
                 onClicked: side.desk.place = modelData.place
             }

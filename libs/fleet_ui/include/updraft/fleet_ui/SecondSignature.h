@@ -53,6 +53,12 @@ private:
     QPushButton *m_review;
 };
 
+// The script of a waiting command is encrypted for whoever may sign it: it is read with that person's key, before they decide.
+class UPDRAFT_FLEET_UI_EXPORT ReviewKey {
+public:
+    static QString read(fleet::CommandReview *review, const keys::KeyRef &key);   // why not, or ""; nothing to do when it was read or holds no script
+};
+
 // The second person's decision: all of the command, who signed it first, and Approve or Decline.
 class UPDRAFT_FLEET_UI_EXPORT ReviewDialog : public QDialog {
     Q_OBJECT

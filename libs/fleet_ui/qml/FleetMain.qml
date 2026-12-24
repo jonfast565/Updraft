@@ -16,7 +16,8 @@ T.ApplicationWindow {
     font.pixelSize: Theme.body
     menuBar: Qt.platform.os === "osx" ? bar.createObject(win) as T.MenuBar : null
     readonly property bool onMachines: desk.place === ConsoleDesk.Machines
-    readonly property bool ported: desk.place === ConsoleDesk.Overview || onMachines
+    readonly property bool onRollouts: desk.place === ConsoleDesk.Rollouts
+    readonly property bool ported: desk.place === ConsoleDesk.Overview || onMachines || onRollouts
     function find(): void {
         desk.place = ConsoleDesk.Machines;
         table.find();
@@ -36,25 +37,32 @@ T.ApplicationWindow {
         id: space
         anchors.fill: parent
         narrowBelow: 960
-        listShown: win.onMachines && win.desk.machines.total > 0
-        listFills: true
-        detailShown: !listShown || win.desk.machines.chosen > 0
+        listShown: win.onMachines && win.desk.machines.total > 0 || win.onRollouts && win.desk.configured
+        listFills: win.onMachines
+        detailShown: !win.onMachines || !listShown || win.desk.machines.chosen > 0
         sidebar: FleetSidebar { anchors.fill: parent; desk: win.desk; narrow: space.narrow }
-        list: MachinesTable {
-            id: table
-            anchors { fill: parent; topMargin: message.visible && !space.detailShown ? message.height : 0 }
-            desk: win.desk.machines
-            onMenuAsked: (from, x, y) => actions.popup(from, x, y)
-        }
+        list: [
+            MachinesTable {
+                id: table
+                anchors { fill: parent; topMargin: message.visible && !space.detailShown ? message.height : 0 }
+                visible: win.onMachines
+                desk: win.desk.machines
+                onMenuAsked: (from, x, y) => actions.popup(from, x, y)
+            },
+            RolloutList { anchors { fill: parent; topMargin: message.visible ? message.height : 0 } visible: win.onRollouts; desk: win.desk.rollouts }
+        ]
         detail: Item {
             anchors { fill: parent; topMargin: message.visible ? message.height : 0 }
             OverviewPane { anchors.fill: parent; visible: win.desk.place === ConsoleDesk.Overview && win.desk.configured; desk: win.desk }
             MachinePane {
                 anchors.fill: parent
-                visible: space.listShown
+                visible: win.onMachines && space.listShown
                 desk: win.desk.machines
                 onMenuAsked: (from, x, y) => actions.popup(from, x, y)
             }
+            StagedPane { anchors.fill: parent; visible: win.onRollouts && space.listShown && win.desk.rollouts.view === RolloutsDesk.Staged; desk: win.desk.rollouts.staged }
+            CommandPane { anchors.fill: parent; visible: win.onRollouts && space.listShown && win.desk.rollouts.view === RolloutsDesk.Commands; desk: win.desk.rollouts.commands }
+            WaitingPane { anchors.fill: parent; visible: win.onRollouts && space.listShown && win.desk.rollouts.view === RolloutsDesk.Waiting; desk: win.desk.rollouts.commands }
             FleetState { anchors.fill: parent; visible: win.ported && !space.listShown && (win.onMachines || !win.desk.configured); desk: win.desk }
             UEmpty {
                 anchors.fill: parent
@@ -82,6 +90,10 @@ T.ApplicationWindow {
     MachineActions { id: actions; desk: win.desk.machines }
     MachineSheets { desk: win.desk.machines }
     SendSheet { desk: win.desk.sending }
+    PlanSheet { form: win.desk.plan }
+    ReviewSheet { desk: win.desk.rollouts.review }
+    SureSheet { desk: win.desk.sure }
+    SignSheet { desk: win.desk.signing }
     UColors { id: colors }
     SignInSheet { model: win.desk.signIn }
 }

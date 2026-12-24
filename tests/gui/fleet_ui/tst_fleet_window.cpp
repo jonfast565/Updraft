@@ -134,6 +134,22 @@ public:
         REQUIRE(!QuickLook::item(w, "place8"));
     }
 
+    void aViewerLooksAtRolloutsOnly()
+    {
+        World world;
+        world.enter("vera");
+        world.desk()->setPlace(ConsoleDesk::Rollouts);
+        UPDRAFT_TRY(QuickLook::item(world.w(), "newRollout"), 5000);
+        REQUIRE(!QuickLook::enabled(world.w(), "newRollout"));
+        REQUIRE(!world.desk()->rollouts()->staged()->whyNot().isEmpty());
+        REQUIRE(!world.desk()->rollouts()->commands()->whyNot().isEmpty());
+        REQUIRE(!world.desk()->rollouts()->review()->whyNotDecline().isEmpty());
+        REQUIRE(!QuickLook::item(world.w(), "emptyAction"));   // nothing is offered that would be refused
+        world.enter("oscar");
+        UPDRAFT_TRY(QuickLook::enabled(world.w(), "newRollout"), 5000);
+        UPDRAFT_COMPARE(world.desk()->rollouts()->commands()->whyNot(), QString());
+    }
+
     void theOverviewLeadsToTheMachines()
     {
         World world;
@@ -525,6 +541,7 @@ public:
 };
 
 UPDRAFT_CASE(TstFleetWindow, signingInAndOut)
+UPDRAFT_CASE(TstFleetWindow, aViewerLooksAtRolloutsOnly)
 UPDRAFT_CASE(TstFleetWindow, theOverviewLeadsToTheMachines)
 UPDRAFT_CASE(TstFleetWindow, severalAreChosenAndStayChosen)
 UPDRAFT_CASE(TstFleetWindow, theKeyboardAlone)

@@ -11,6 +11,7 @@
 #include "updraft/fleet_ui/ScriptDesk.h"
 #include "updraft/fleet_ui/SecondSignature.h"
 #include "updraft/fleet_ui/SessionController.h"
+#include "updraft/fleet_ui/ServerAccount.h"
 #include "updraft/fleet_ui/SignQuestion.h"
 #include "updraft/fleet_ui/TerminalWindow.h"
 
@@ -19,6 +20,9 @@
 #include <QSet>
 
 namespace updraft::fleet_ui {
+
+class Publishing;
+class RolloutPlans;
 
 // The console without its window: who is signed in, whose signatures count, what waits for a second signature, and every request
 // that changes something. This is the one place the console signs and sends from, whichever window asks for it. A window
@@ -69,6 +73,10 @@ public:
     // `then` runs once there is a key, and not at all when nothing is to be signed.
     void askWhichKey(fleet::CommandAction action, const QString &summary, const QString &warning, std::function<void(const keys::KeyRef &)> then);
     bool needsTwo(fleet::CommandAction action) const { return fleet::Rights::needsTwo(m_trust->trust(), action); }   // two people sign this
+    ServerAccount *serverAccount() const { return m_serverAccount; }
+    // Keeps them up to date: where policies go when this server signs, who may sign, and who can read a staged script.
+    void follow(Publishing *publishing);
+    void follow(RolloutPlans *plans);
     void setAskToSign(SignQuestion::Ask ask) { m_askToSign = std::move(ask); }   // a window's own sheet, instead of the dialog
     // Work that harms nothing and is undone with a click (start or resume a VM, take a snapshot, pause a job, wake, a VM
     // picture) for one machine: with a saved key it is sent without a question. Whatever is not listed is asked about.
@@ -132,7 +140,7 @@ private:
     void wake(const fleet::WakePlan &plan);
     void sendAtOnce(const fleet::Command &command, const QString &summary, PushController::Done done);
     void sendSigned(const BuiltCommand &built, const keys::KeyRef &key, PushController::Done done);
-    void sendInTurn(std::vector<fleet::Command> commands, const keys::KeyRef &key);   // each after the one before, so that serials arrive in order
+    void sendInTurn(std::vector<fleet::Command> commands, const keys::KeyRef &key, PushController::Done done = {});   // each after the one before, so that serials arrive in order; `done` once all are sent
     static QString refusal(int status, const QJsonObject &answer);
     template <class W> W *openSession(QHash<QString, QPointer<W>> &windows, const QString &machine, const QString &name);
 
@@ -141,6 +149,7 @@ private:
     void tellStatus();
     SessionController *m_session;
     FleetTrust *m_trust;
+    ServerAccount *m_serverAccount;
     JoinDesk *m_joinDesk;
     PendingWatcher *m_pending;
     PrivateScripts *m_private;

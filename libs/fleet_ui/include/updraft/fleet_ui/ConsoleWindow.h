@@ -147,8 +147,6 @@ private:
     void connectJoining();
     void offerSettingsPlaces();
     void connectCertificates();
-    void askWhetherItSigns();
-    void choosePlace();
     void trustChanged();
     void editRule(const QString &id);   // empty id = a new rule
     QWidget *placeholder(ui_style::Glyph glyph, const QString &title, const QString &text);
@@ -180,7 +178,6 @@ private:
     QWidget *packagerPage();
     SessionController *m_session;
     AccountButton *m_accountButton;
-    QString m_serverAccount;   // the fleet server's own, "" when it signs nothing
     SigningDesk *m_signingDesk;
     CertificateKeeper *m_certificates;
     AccountsPage *m_accounts;

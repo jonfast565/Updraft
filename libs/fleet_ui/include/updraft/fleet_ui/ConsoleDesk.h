@@ -2,7 +2,10 @@
 #include "updraft/fleet_ui/ConsoleCore.h"
 #include "updraft/fleet_ui/MachinesDesk.h"
 #include "updraft/fleet_ui/OverviewModel.h"
+#include "updraft/fleet_ui/PlanForm.h"
+#include "updraft/fleet_ui/RolloutsDesk.h"
 #include "updraft/fleet_ui/SendDesk.h"
+#include "updraft/fleet_ui/SignDesk.h"
 #include "updraft/fleet_ui/SignInModel.h"
 
 namespace updraft::fleet_ui {
@@ -17,6 +20,10 @@ class UPDRAFT_FLEET_UI_EXPORT ConsoleDesk : public QObject {
     Q_PROPERTY(updraft::fleet_ui::OverviewModel *overview READ overview CONSTANT FINAL)
     Q_PROPERTY(updraft::fleet_ui::MachinesDesk *machines READ machines CONSTANT FINAL)
     Q_PROPERTY(updraft::fleet_ui::SendDesk *sending READ sending CONSTANT FINAL)
+    Q_PROPERTY(updraft::fleet_ui::RolloutsDesk *rollouts READ rollouts CONSTANT FINAL)
+    Q_PROPERTY(updraft::fleet_ui::PlanForm *plan READ plan CONSTANT FINAL)
+    Q_PROPERTY(updraft::fleet_ui::SignDesk *signing READ signing CONSTANT FINAL)   // the one question before a key signs
+    Q_PROPERTY(updraft::fleet_ui::SureDesk *sure READ sure CONSTANT FINAL)
     Q_PROPERTY(int place READ place WRITE setPlace NOTIFY placeChanged FINAL)
     Q_PROPERTY(bool admin READ admin NOTIFY changed FINAL)               // a person who is one: Accounts is there
     Q_PROPERTY(bool configured READ configured NOTIFY changed FINAL)     // it has a server and someone to ask as
@@ -40,6 +47,11 @@ public:
     OverviewModel *overview() { return &m_overview; }
     MachinesDesk *machines() { return &m_machines; }
     SendDesk *sending() { return &m_sending; }
+    RolloutsDesk *rollouts() { return &m_rollouts; }
+    PlanForm *plan() { return &m_plan; }
+    SignDesk *signing() { return &m_signing; }
+    SureDesk *sure() { return &m_sure; }
+    void setRolloutPlans(RolloutPlans *plans);                           // they ask in this window from now on
     int place() const { return m_place; }
     void setPlace(int place);
     bool admin() const;
@@ -62,6 +74,7 @@ public:
     Q_INVOKABLE void send() { m_core->openPush(fleet::CommandAction::Install, {}); }   // for nobody yet
     Q_INVOKABLE void showAccount() { session()->showAccount(); }
     Q_INVOKABLE void openMachine(const QString &id);
+    Q_INVOKABLE void newRollout();
     Q_INVOKABLE void showMachines(const QString &status);                // "" = all
 
     void handleAction(const QString &action);                            // "page:machines", "attention", "results:<command>"
@@ -86,6 +99,10 @@ private:
     OverviewModel m_overview;
     MachinesDesk m_machines;
     SendDesk m_sending;
+    RolloutsDesk m_rollouts;
+    PlanForm m_plan;
+    SignDesk m_signing;
+    SureDesk m_sure;
     QTimer m_clock;
     int m_place = Overview;
     Message m_message;

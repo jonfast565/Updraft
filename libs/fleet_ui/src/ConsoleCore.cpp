@@ -7,7 +7,9 @@
 #include "updraft/fleet_ui/DialogParts.h"
 #include "updraft/fleet_ui/MachinesModel.h"
 #include "updraft/fleet_ui/OverviewPage.h"
+#include "updraft/fleet_ui/Publishing.h"
 #include "updraft/fleet_ui/PushDialog.h"
+#include "updraft/fleet_ui/RolloutPlans.h"
 #include "updraft/fleet_ui/TelemetryPanel.h"
 #include "updraft/fleet_ui/WorkControls.h"
 #include "updraft/keys/SigningKey.h"
@@ -23,7 +25,7 @@ namespace updraft::fleet_ui {
 using ui_style::Tone;
 
 ConsoleCore::ConsoleCore(QtFleetClient *client, QObject *parent)
-    : QObject(parent), m_client(client), m_session(new SessionController(client, &m_host, this)), m_trust(new FleetTrust(client, this)), m_joinDesk(new JoinDesk(client, this)),
+    : QObject(parent), m_client(client), m_session(new SessionController(client, &m_host, this)), m_trust(new FleetTrust(client, this)), m_serverAccount(new ServerAccount(client, m_trust, this)), m_joinDesk(new JoinDesk(client, this)),
       m_pending(new PendingWatcher(client, &m_host, this)), m_private(new PrivateScripts(client, this))
 {
     using C = QtFleetClient;
@@ -60,6 +62,22 @@ void ConsoleCore::trustChanged()
     m_pending->setTrust(m_trust->trust());
     m_private->setTrust(m_trust->trust());
     if (m_client->connected() && m_session->gate()->may("operator")) m_joinDesk->load();   // whose word counts for a machine's key
+}
+
+void ConsoleCore::follow(Publishing *publishing)
+{
+    const auto choose = [this, publishing] { publishing->setServer(m_client->server().toString(), m_serverAccount->signs()); };
+    connect(m_serverAccount, &ServerAccount::changed, publishing, choose);
+    connect(publishing, &Publishing::trustSeen, m_trust, &FleetTrust::refresh);
+    choose();
+}
+
+void ConsoleCore::follow(RolloutPlans *plans)
+{
+    plans->setPrivate(m_private);
+    const auto trust = [this, plans] { plans->setTrust(m_trust->trust()); };
+    connect(m_trust, &FleetTrust::changed, plans, trust);
+    trust();
 }
 
 bool ConsoleCore::operatorOrSay()
@@ -405,14 +423,15 @@ void ConsoleCore::controlJobs(fleet::JobControl::Op op, const QList<QJsonObject>
                 [this, commands = std::move(commands)](const keys::KeyRef &key) { sendInTurn(commands, key); });
 }
 
-void ConsoleCore::sendInTurn(std::vector<fleet::Command> commands, const keys::KeyRef &key)
+void ConsoleCore::sendInTurn(std::vector<fleet::Command> commands, const keys::KeyRef &key, PushController::Done done)
 {
     if (commands.empty()) return;
     const fleet::Command first = commands.front();
     commands.erase(commands.begin());
     m_lastSent = std::max<qint64>(m_lastSent, commands.empty() ? 0 : commands.back().serial);   // theirs are taken
-    sendCommand(first, key, [this, rest = std::move(commands), key](bool ok, const QString &message) {
-        if (ok) return sendInTurn(rest, key);
+    sendCommand(first, key, [this, rest = std::move(commands), key, done = std::move(done)](bool ok, const QString &message) {
+        if (ok && rest.empty() && done) return done(ok, message);
+        if (ok) return sendInTurn(rest, key, done);
         if (!rest.empty()) showNotice(QStringLiteral("%1 %2 more were not sent.").arg(message).arg(rest.size()), Tone::Danger);
     });
 }
@@ -553,25 +572,37 @@ void ConsoleCore::askHowToWake(const QStringList &ids)
     });
 }
 
-// One signed command for each network. Nothing answers a wake packet, so what follows is waiting for the machine to report.
+// One signed command for each network, and one question for all of them. Nothing answers a wake packet, so what follows is
+// waiting for the machines to report.
 void ConsoleCore::wake(const fleet::WakePlan &plan)
 {
-    QStringList missing;
+    QStringList lines, missing, everyone;
     for (const auto &m : plan.missing) missing << QString::fromStdString(m.name + " " + m.why + ".");
     if (plan.sends.empty()) return showNotice(missing.join(u' '), Tone::Warning);
     qint64 last = lastSerial();
     std::size_t woken = 0;   // a wake command names the machine that sends, not those it wakes
-    for (const auto &s : plan.sends) woken += s.machines.size();
+    std::vector<fleet::Command> commands;
     for (const auto &s : plan.sends) {
+        woken += s.machines.size();
         QStringList names;
         for (const std::string &id : s.machines) names << MachinesModel::displayName(machineById(QString::fromStdString(id)));
         fleet::CommandTarget t;
         t.machines = {s.sender};
-        const BuiltCommand built = fleet::CommandBuilder::buildWake(s.wake, t, base::Time::now(), last);
-        if (built.command) last = built.command->serial;
-        requestControl(built, (QStringList{QStringLiteral("Wake %1 through %2.").arg(names.join(QStringLiteral(", ")), QString::fromStdString(s.senderName))} + missing).join(u' '), {},
-                       [this, names](bool ok, const QString &message) { if (ok) showNotice(QStringLiteral("%1 Waiting for %2 to report.").arg(message, names.join(QStringLiteral(", "))), Tone::Success); }, woken > 1);
+        BuiltCommand built = fleet::CommandBuilder::buildWake(s.wake, t, base::Time::now(), last);
+        if (built.command && plan.sends.size() > 1 && needsTwo(fleet::CommandAction::Wake)) built = fleet::CommandBuilder::cosigned(built);
+        if (!built.command) return showNotice(QString::fromStdString(built.error), Tone::Danger);
+        last = built.command->serial;
+        commands.push_back(*built.command);
+        lines << QStringLiteral("Wake %1 through %2.").arg(names.join(QStringLiteral(", ")), QString::fromStdString(s.senderName));
+        everyone << names;
     }
+    everyone.removeDuplicates();   // one with two network cards
+    const PushController::Done done = [this, everyone](bool ok, const QString &message) {
+        if (ok) showNotice(QStringLiteral("%1 Waiting for %2 to report.").arg(message, everyone.join(QStringLiteral(", "))), Tone::Success);
+    };
+    if (commands.size() == 1) return requestControl({commands.front(), {}}, (lines + missing).join(u' '), {}, done, woken > 1);
+    if (woken == 1 && sendsAtOnce(commands.front())) return sendInTurn(std::move(commands), keys::KeyRef::saved(), done);
+    askWhichKey(fleet::CommandAction::Wake, (lines + missing).join(u'\n'), {}, [this, commands = std::move(commands), done](const keys::KeyRef &key) { sendInTurn(commands, key, done); });
 }
 
 void ConsoleCore::runFix(const QString &rule, const QStringList &machines)

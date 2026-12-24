@@ -285,7 +285,7 @@ void ConsoleWindow::connectKeys()
     m_publishing = new Publishing(this);
     m_publishingPanel = new PublishingPanel(m_publishing);
     m_settings->addSection(QStringLiteral("Publishing"), m_publishingPanel);
-    connect(m_publishing, &Publishing::trustSeen, m_core->fleetTrust(), &FleetTrust::refresh);
+    m_core->follow(m_publishing);
     connect(m_signingDesk, &SigningDesk::trustTaken, m_core->fleetTrust(), &FleetTrust::refresh);
     connectCertificates();
     connectJoining();
@@ -297,7 +297,7 @@ void ConsoleWindow::connectKeys()
     trustChanged();
 }
 
-// Certificates that end, and whether this fleet server signs for people: then rollouts go through it.
+// Certificates that end.
 void ConsoleWindow::connectCertificates()
 {
     m_certificates->setAdmin([this] { return m_session->gate()->may("admin"); });
@@ -311,35 +311,15 @@ void ConsoleWindow::connectCertificates()
         for (const auto &d : m_certificates->due()) texts << d.text(now);
         m_overview->setWarnings(texts, !m_certificates->due().isEmpty() && m_certificates->due().first().urgent(now));
     });
-    connect(m_client, &QtFleetClient::connectionChanged, this, [this](bool ok) { if (ok) askWhetherItSigns(); });
-    connect(m_signingDesk, &SigningDesk::changed, this, [this] { m_serverAccount = m_signingDesk->signer().value(u"account").toString(); choosePlace(); });
-}
-
-void ConsoleWindow::askWhetherItSigns()
-{
-    m_client->request("GET", QStringLiteral("/admin/signer"), {}, [this, self = QPointer(this)](int status, const QJsonObject &body) {
-        if (!self || status != 200) return;
-        m_serverAccount = body.value(u"signer").toObject().value(u"account").toString();
-        choosePlace();
-    });
-}
-
-// One whose certificate is on its way counts as well; one that was told to sign nothing does not.
-void ConsoleWindow::choosePlace()
-{
-    const auto &file = m_core->fleetTrust()->trust().file();
-    const Account *a = file ? file->find(m_serverAccount.toStdString()) : nullptr;
-    m_publishing->setServer(m_client->server().toString(), !m_serverAccount.isEmpty() && (!a || a->allows(Right::kPolicy)));
+    connect(m_signingDesk, &SigningDesk::changed, this, [this] { m_core->serverAccount()->set(m_signingDesk->signer().value(u"account").toString()); });
 }
 
 void ConsoleWindow::trustChanged()
 {
     m_certificates->look(base::Time::now());
-    choosePlace();
     const Trust &trust = m_core->fleetTrust()->trust();
     m_scripts->view()->setTrust(trust);
     m_rollouts->scriptView()->setTrust(trust);
-    if (m_plans) m_plans->setTrust(trust);
 }
 
 // Who is signed in: the controls a role can't use, the Accounts page for admins, and signing in again when it ends.
@@ -452,8 +432,7 @@ void ConsoleWindow::setNotifier(notify::Notifier *notifier)
 void ConsoleWindow::setRolloutPlans(const QString &dir)
 {
     m_plans = new RolloutPlans(m_client, dir, this);
-    m_plans->setPrivate(m_core->privateScripts());
-    m_plans->setTrust(m_core->fleetTrust()->trust());
+    m_core->follow(m_plans);
     m_plans->setPublishing(m_publishing);
     m_packager->offerRollouts();
     connect(m_packager, &packager_ui::PackagerView::rolloutRequested, this, [this](const QString &product, const QString &version) {

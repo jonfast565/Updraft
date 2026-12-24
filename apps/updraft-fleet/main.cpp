@@ -57,7 +57,14 @@ public:
         QObject::connect(&core, &fleet_ui::ConsoleCore::serverChosen, &core, [&](const QUrl &u) { fleet_ui::SessionController::rememberServer(settings, u, client.token()); });
         QObject::connect(core.session(), &fleet_ui::SessionController::forgotten, &core, [&settings] { settings.remove("token"); });
         core.scriptDesk()->setDraftsDir(QFileInfo(QString::fromStdString(publish::PlanStore::defaultDir())).path() + "/scripts");
+        fleet_ui::Publishing publishing;
+        publishing.setSettings(&settings);
+        fleet_ui::RolloutPlans plans(&client, QString::fromStdString(publish::PlanStore::defaultDir()));
+        plans.setPublishing(&publishing);
+        core.follow(&publishing);
+        core.follow(&plans);
         fleet_ui::FleetWindow window(&core);
+        window.desk()->setRolloutPlans(&plans);
         window.restoreView(settings);
         Presence presence(&settings);
         presence.serve(&core, &window, &core);

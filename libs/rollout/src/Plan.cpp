@@ -28,18 +28,22 @@ public:
         if (p.version.has_value() == p.command.has_value()) return "a plan changes one thing: a version or a command";
         return p.version ? version(*p.version) : command(*p.command);
     }
+    // One ring among the others: what the earlier ones already took is what it is measured against.
+    static std::string ringAt(const std::vector<Ring> &rings, std::size_t at)
+    {
+        int widest = 0;
+        std::set<std::string> groups;
+        for (std::size_t i = 0; i < at; ++i) (void)ring(rings[i], &widest, &groups);
+        const std::string why = ring(rings[at], &widest, &groups);
+        return why.empty() && widest == 100 && at + 1 < rings.size() ? "everyone can only be the last ring" : why;
+    }
     static std::string rings(const Plan &p)
     {
         if (p.rings.empty() || p.rings.size() > std::size_t(Plan::kMaxRings)) return "a plan needs 1 to 10 rings";
-        int widest = 0;
-        std::set<std::string> groups;
-        for (std::size_t i = 0; i < p.rings.size(); ++i) {
-            const std::string at = "ring " + std::to_string(i + 1) + ": ";
-            if (const std::string why = ring(p.rings[i], &widest, &groups); !why.empty()) return at + why;
-            if (widest == 100 && i + 1 < p.rings.size()) return at + "everyone can only be the last ring";
-        }
+        for (std::size_t i = 0; i < p.rings.size(); ++i)
+            if (const std::string why = ringAt(p.rings, i); !why.empty()) return "ring " + std::to_string(i + 1) + ": " + why;
         // pins for host groups are taken out by the last ring, so it has to reach everyone
-        if (p.version && widest != 100) return "the last ring of a version rollout must be everyone (100%)";
+        if (p.version && p.percentThrough(int(p.rings.size()) - 1) != 100) return "the last ring of a version rollout must be everyone (100%)";
         return {};
     }
 
@@ -160,6 +164,8 @@ void Plan::note(base::TimePoint at, std::string text)
     events.push_back({at, std::move(text)});
     if (events.size() > std::size_t(kMaxEvents)) events.erase(events.begin());
 }
+
+std::string Plan::ringProblem(int ring) const { return ring >= 0 && ring < int(rings.size()) ? Check::ringAt(rings, std::size_t(ring)) : std::string(); }
 
 std::string Plan::problem() const
 {

@@ -222,26 +222,35 @@ ReviewDialog::ReviewDialog(const CommandReview &review, const std::vector<std::s
     resize(720, m_texts->count() > 0 ? 720 : 520);
 }
 
-// The script is encrypted for whoever may sign it, so it is shown once this person's key is here. Keys from before a renewal open it too.
+// Keys from before a renewal open it too.
+QString ReviewKey::read(CommandReview *review, const keys::KeyRef &key)
+{
+    if (!review->scriptUnread()) return {};
+    if (key.none()) return QStringLiteral("Choose your key to read the script.");
+    std::string why;
+    std::vector<std::string> mine;
+    if (key.isSaved()) mine = keys::KeyRing::shared().openingKeys(&why);
+    else if (const auto one = keys::SigningKey::load(key); one.ok()) mine = {one.key};
+    else why = one.error;
+    if (mine.empty()) return QString::fromStdString(why);
+    for (const std::string &secret : mine) {
+        const auto script = sealed_script::ScriptSealer::open(review->command(), secret, &why);
+        if (!script) continue;
+        review->setScript(*script);
+        return {};
+    }
+    return QStringLiteral("Your key can't open the script: %1.").arg(QString::fromStdString(why));
+}
+
 void ReviewDialog::openScript()
 {
     if (!m_review.scriptUnread()) return;
-    std::string why = "Choose your key to read the script.";
-    std::vector<std::string> mine;
-    if (key().isSaved()) mine = keys::KeyRing::shared().openingKeys(&why);
-    else if (const auto one = keys::SigningKey::load(key()); one.ok()) mine = {one.key};
-    for (const std::string &secret : mine) {
-        const auto script = sealed_script::ScriptSealer::open(m_review.command(), secret, &why);
-        if (!script) continue;
-        m_review.setScript(*script);
-        m_facts->setRowCount(0);
-        m_texts->clear();
-        fillFacts();
-        fillTexts();
-        why.clear();
-        break;
-    }
-    refuse(why.empty() ? QString() : mine.empty() ? QString::fromStdString(why) : QStringLiteral("Your key can't open the script: %1.").arg(QString::fromStdString(why)));
+    refuse(ReviewKey::read(&m_review, key()));
+    if (m_review.scriptUnread()) return;
+    m_facts->setRowCount(0);
+    m_texts->clear();
+    fillFacts();
+    fillTexts();
 }
 
 void ReviewDialog::refuse(const QString &why)
