@@ -21,7 +21,8 @@ T.ApplicationWindow {
     readonly property bool onSoftware: desk.place === ConsoleDesk.Software
     readonly property bool onScripts: desk.place === ConsoleDesk.Scripts
     readonly property bool onCompliance: desk.place === ConsoleDesk.Compliance
-    readonly property bool ported: desk.place !== ConsoleDesk.Settings && desk.place !== ConsoleDesk.Accounts
+    readonly property bool onSettings: desk.place === ConsoleDesk.Settings
+    readonly property bool ported: desk.place !== ConsoleDesk.Accounts
     readonly property bool shelves: onSoftware && desk.configured && !desk.adding && (desk.software.view === SoftwareDesk.Catalogue || desk.software.view === SoftwareDesk.Installed)   // it takes the room
     function find(): void {
         if (win.shelves) return software.find();
@@ -43,7 +44,7 @@ T.ApplicationWindow {
         id: space
         anchors.fill: parent
         narrowBelow: 960
-        listShown: win.onMachines ? win.desk.machines.total > 0 : win.onSoftware || (win.onRollouts || win.onScripts || win.onCompliance) && win.desk.configured
+        listShown: win.onMachines ? win.desk.machines.total > 0 : win.onSettings || win.onSoftware || (win.onRollouts || win.onScripts || win.onCompliance) && win.desk.configured
         listFills: win.onMachines || win.shelves
         detailShown: win.shelves ? win.desk.software.detail : !win.onMachines || !listShown || win.desk.machines.chosen > 0
         sidebar: FleetSidebar { anchors.fill: parent; desk: win.desk; narrow: space.narrow }
@@ -57,6 +58,7 @@ T.ApplicationWindow {
             },
             RolloutList { anchors { fill: parent; topMargin: message.visible ? message.height : 0 } visible: win.onRollouts; desk: win.desk.rollouts },
             SoftwareList { id: software; anchors { fill: parent; topMargin: message.visible ? message.height : 0 } visible: win.onSoftware; desk: win.desk.software; configured: win.desk.configured; adding: win.desk.adding; onAddAsked: on => win.desk.adding = on; onIdeAsked: win.desk.openIde() },
+            SettingsList { anchors { fill: parent; topMargin: message.visible ? message.height : 0 } visible: win.onSettings; desk: win.desk.settings },
             RuleList { anchors { fill: parent; topMargin: message.visible ? message.height : 0 } visible: win.onCompliance; desk: win.desk.compliance },
             ScriptsList { anchors { fill: parent; topMargin: message.visible ? message.height : 0 } visible: win.onScripts; desk: win.desk.scripts }
         ]
@@ -74,6 +76,7 @@ T.ApplicationWindow {
             WaitingPane { anchors.fill: parent; visible: win.onRollouts && space.listShown && win.desk.rollouts.view === RolloutsDesk.Waiting; desk: win.desk.rollouts.commands }
             ScriptsPane { anchors.fill: parent; visible: win.onScripts && space.listShown; desk: win.desk.scripts }
             ActivityPane { anchors.fill: parent; visible: win.desk.place === ConsoleDesk.Activity; desk: win.desk.activity }
+            SettingsPane { anchors.fill: parent; visible: win.onSettings; desk: win.desk; onColorsAsked: colors.open() }
             RulePane { anchors.fill: parent; visible: win.onCompliance && space.listShown; desk: win.desk.compliance }
             CatalogPane { anchors.fill: parent; visible: win.shelves && win.desk.software.view === SoftwareDesk.Catalogue; desk: win.desk.software.catalog; assigning: win.desk.software.assigned }
             SortingPane { anchors.fill: parent; visible: win.onSoftware && win.desk.configured && !win.desk.adding && win.desk.software.view === SoftwareDesk.Categories; desk: win.desk.software.sorting }
@@ -93,8 +96,6 @@ T.ApplicationWindow {
                 visible: !win.ported
                 glyph: UIcon.Window
                 objectName: "elsewhere"
-                action: win.desk.place === ConsoleDesk.Settings ? qsTr("Colors…") : ""
-                onTriggered: colors.open()
                 title: qsTr("Still in the old window")
                 text: qsTr("Start the console without --quick for this page.")
             }

@@ -6,7 +6,7 @@ using ui_style::Tone;
 
 ConsoleDesk::ConsoleDesk(ConsoleCore *core, QObject *parent)
     : QObject(parent), m_core(core), m_signIn(core->client(), core->session()->store(), core->session()->browser()), m_machines(core), m_sending(core), m_rollouts(core), m_activity(core),
-      m_software(core), m_compliance(core), m_scripts(core), m_review(core), m_sessions(core)
+      m_software(core), m_compliance(core), m_scripts(core), m_settings(core), m_review(core), m_sessions(core)
 {
     using C = QtFleetClient;
     using S = SessionController;
@@ -21,6 +21,7 @@ ConsoleDesk::ConsoleDesk(ConsoleCore *core, QObject *parent)
     });
     core->setOpenSession([this](fleet::CommandAction kind, const QString &machine, const QString &name) { m_sessions.open(kind, machine, name); });
     m_compliance.setAsk([this](const SureQuestion &question, std::function<void()> yes) { m_sure.ask(question, std::move(yes)); });
+    m_settings.setAsk([this](const SureQuestion &question, std::function<void()> yes) { m_sure.ask(question, std::move(yes)); });
     m_software.setAsk([this](const SureQuestion &question, std::function<void()> yes) { m_sure.ask(question, std::move(yes)); });
     connect(m_software.sorting(), &SortingDesk::machinesWanted, this, [this](const QString &category, const QString &tag) { m_machines.clearFilters(); m_machines.setValue(category, tag); setPlace(Machines); });
     connect(m_software.sorting(), &SortingDesk::smartGroupWanted, this, [this](const QString &id) { m_machines.clearFilters(); m_machines.setSmartGroup(id); setPlace(Machines); });
@@ -65,6 +66,7 @@ void ConsoleDesk::setPlace(int place)
     m_activity.setShown(place == Activity);
     m_scripts.setShown(place == Scripts);
     m_rollouts.setShown(place == Rollouts);
+    m_settings.setShown(place == Settings);
     emit placeChanged();
 }
 

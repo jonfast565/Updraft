@@ -72,6 +72,7 @@ public:
         window.restoreView(settings);
         Presence presence(&settings);
         presence.serve(&core, &window, &core);
+        window.desk()->settings()->setNotifier(presence.notifier());
         QObject::connect(&window, &fleet_ui::FleetWindow::quitRequested, &app, &QApplication::quit);
         QObject::connect(&app, &QApplication::aboutToQuit, &window, [&] { window.saveView(settings); });
         window.show();
