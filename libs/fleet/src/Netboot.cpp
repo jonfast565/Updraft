@@ -103,7 +103,7 @@ public:
     {
         need(Netboot::validMac(m_p.mac), "mac", "must be lower-case aa:bb:cc:dd:ee:ff");
         if (Netboot::validMac(m_p.mac)) need(unicast(m_p.mac), "mac", "must be a network card's own (unicast) address");
-        need(Netboot::validHostname(m_p.hostname), "hostname", "must be one lower-case DNS label");
+        need(Netboot::validHostname(m_p.hostname), "hostname", "must be one lower-case DNS label: letters, digits and -");
         for (const auto &slot : Netboot::files(m_p.kind)) file(slot);
         if (m_p.windows()) drivers();
         else need(Netboot::validCmdline(m_p.cmdline), "cmdline", "must be plain printable text without quotes, $, ;, |, &, # or backslashes, 512 characters at most");

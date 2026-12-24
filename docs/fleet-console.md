@@ -223,8 +223,10 @@ signed hash before it takes its name. Its progress shows on the Rollouts page li
 
 ![Download a file](screenshots/fleet-10-push-fetch.png)
 
-**Network boot** takes a profiles file (start one with `updraftctl fleet netboot example`) and sends it to a boot server,
-a machine whose owner turned `netboot` on. The wizard shows the host names it lists. On the Rollouts page the command
+**Network boot** sends boot profiles to a boot server, a machine whose owner turned `netboot` on. In the new window (`--quick`) they
+are a form: a list of machines, and for each its MAC, name, system, files and answer file, checked as you type. **Open…** and
+**Save as…** exchange the file with `updraftctl`, and **Clear all profiles** is a separate choice that has to be agreed to. The old
+window's wizard still takes a file (start one with `updraftctl fleet netboot example`) and shows the host names it lists. On the Rollouts page the command
 reads "Network boot web01, web02", and its output follows each machine from network boot to the installer's call back.
 See [netboot.md](netboot.md).
 
@@ -245,8 +247,10 @@ the person there is warned and can put it off. It is applied once the machine ha
 **Save files…**; it takes the key that signed the command. It can also picture the screens of VMs, as **Picture** does for one VM on the Machines page;
 **Show pictures** then opens them. See [collect.md](collect.md).
 
-**Create virtual machines** takes a VM list (start one with `updraftctl fleet vm example`) for a VM host, a Mac whose
-owner turned `vms` on. It reads "VMs: create lab01" on the Rollouts page, with one output line
+**Virtual machines** creates, starts, stops, suspends, resumes and deletes VMs on a VM host, a machine whose owner turned `vms` on,
+and takes, goes back to and deletes their snapshots. In the new window (`--quick`) the list is a form that shows only the fields each
+operation takes. What loses something has to be agreed to, and is then valid for an hour unless you choose otherwise. The old window's
+**Create virtual machines** still takes a file (start one with `updraftctl fleet vm example`). It reads "VMs: create lab01" on the Rollouts page, with one output line
 per VM. See [vms.md](vms.md).
 
 ![Create virtual machines](screenshots/fleet-13-push-vms.png)

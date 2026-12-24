@@ -1,5 +1,4 @@
 #include "updraft/fleet_ui/SendForms.h"
-#include "updraft/base/Crypto.h"
 #include "updraft/base/Url.h"
 #include "updraft/base/Version.h"
 #include "updraft/qt_convert/QtText.h"
@@ -7,9 +6,6 @@
 #include "updraft/qt_convert/QtVersion.h"
 #include "updraft/sealed/SealedBox.h"
 
-#include <QFile>
-#include <QFileDialog>
-#include <QFileInfo>
 #include <QLocale>
 
 namespace updraft::fleet_ui {
@@ -254,17 +250,18 @@ BuiltCommand PackagesForm::build(const Order &o) const { return PushPlanner::bui
 
 // ---- a download ----
 
-FetchForm::FetchForm(QObject *parent) : SendForm(parent), m_pick([] { return QFileDialog::getOpenFileName(nullptr, tr("Local copy of the file")); })
+FetchForm::FetchForm(QObject *parent) : SendForm(parent)
 {
-    connect(&m_job, &ui_style::BackgroundJob::finished, this, [this] {
-        if (m_job.cancelled()) m_note.clear();
+    connect(&m_copy, &LocalCopy::progressed, this, &FetchForm::progressChanged);
+    connect(&m_copy, &LocalCopy::changed, this, [this] {
+        if (m_copy.stopped()) m_note.clear();
         emit changed();
     });
 }
 
 void FetchForm::begin()
 {
-    m_job.cancel();
+    m_copy.stop();
     for (QString *f : {&m_address, &m_name, &m_sha, &m_size, &m_note}) f->clear();
     emit changed();
 }
@@ -308,8 +305,7 @@ QString FetchForm::nameProblem() const
 
 QString FetchForm::shaProblem() const
 {
-    const bool hex = std::all_of(m_sha.begin(), m_sha.end(), [](QChar c) { return (c >= u'0' && c <= u'9') || (c >= u'a' && c <= u'f'); });
-    return m_sha.isEmpty() || (hex && m_sha.size() == 64) ? QString() : hex ? tr("64 digits, this has %1.").arg(m_sha.size()) : tr("Only the digits 0-9 and a-f.");
+    return LocalCopy::shaProblem(m_sha);
 }
 
 QString FetchForm::sizeProblem() const
@@ -343,46 +339,18 @@ BuiltCommand FetchForm::build(const Order &o) const { return PushPlanner::buildF
 
 void FetchForm::chooseCopy()
 {
-    if (const QString path = m_pick(); !path.isEmpty()) readCopy(path);
+    if (const QString path = m_copy.pick(); !path.isEmpty()) readCopy(path);
 }
 
-FetchForm::Identity FetchForm::hash(const std::string &path, qint64 total)
+void FetchForm::took(const LocalCopy::Identity &i)
 {
-    QFile f(QString::fromStdString(path));
-    if (!f.open(QIODevice::ReadOnly)) return {};
-    base::Sha256 sum;
-    Identity out;
-    while (!f.atEnd() && !m_job.cancelled()) {
-        const QByteArray part = f.read(1 << 22);
-        if (part.isEmpty()) return {};
-        sum.add({part.constData(), std::size_t(part.size())});
-        out.size += part.size();
-        QMetaObject::invokeMethod(this, [this, done = double(out.size) / double(std::max<qint64>(total, 1))] { m_progress = done; emit progressChanged(); }, Qt::QueuedConnection);
-    }
-    out.sha = base::Crypto::toHex(sum.finish());
-    out.ok = f.error() == QFile::NoError;
-    return out;
-}
-
-void FetchForm::took(const Identity &i)
-{
-    m_note = i.ok ? tr("Taken from the local copy.") : tr("That file could not be read.");
+    m_note = i.ok ? tr("Taken from the local copy.") : LocalCopy::unreadable();
     if (!i.ok) return;
-    m_sha = QString::fromStdString(i.sha);
+    m_sha = i.sha;
     m_size = QString::number(i.size);
 }
 
-void FetchForm::readCopy(const QString &path)
-{
-    const QFileInfo file(path);
-    m_progress = 0;
-    m_job.start([this, path = path.toStdString(), total = file.size()]() -> std::function<void()> {
-        const Identity i = hash(path, total);
-        return [this, i] { took(i); };
-    });
-    emit progressChanged();
-    emit changed();
-}
+void FetchForm::readCopy(const QString &path) { m_copy.read(path, [this](const LocalCopy::Identity &i) { took(i); }); }
 
 // ---- files and pictures ----
 
