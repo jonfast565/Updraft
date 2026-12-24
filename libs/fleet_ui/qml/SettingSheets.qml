@@ -19,7 +19,7 @@ Item {
         stays: true
         verb: qsTr("Save")
         ready: sheets.form.whyNot === ""
-        why: sheets.form.whyNot
+        why: sheets.form.problem === "" ? sheets.form.whyNot : ""
         first: ({ [SettingForm.Text]: typed, [SettingForm.Options]: choices.count > 0 ? choices.itemAt(0) : null })[sheets.form.kind] ?? null
         onSubmitted: sheets.form.save()
         onClosed: sheets.form.close()
