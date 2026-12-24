@@ -1,5 +1,6 @@
 // The fleet console (offscreen): models and pure helpers, then the real window against a real in-process fleet server.
 // UPDRAFT_SCREENSHOTS=<dir> also saves the pages in light and dark mode.
+#include "Look.h"
 #include "../support/Snap.h"
 #include "updraft/ui_style/InfoBubble.h"
 #include "updraft/base/Fs.h"
@@ -70,33 +71,6 @@ QJsonObject machine(const QString &id, const QString &label, const QString &pres
             {"products", QJsonArray{QJsonObject{{"product", "acme-app"}, {"installed", "2.0.0"}}}},
             {"compliance", QJsonObject{{"pass", pass}, {"fail", fail}, {"unknown", unknown}, {"rate", pass + fail + unknown ? double(pass) / (pass + fail + unknown) : -1.0}}}};
 }
-
-// WCAG contrast, and the contrast of text as it is drawn: the frame's background beside the text against the
-// text's most distinct pixel.
-struct Contrast {
-    static double luminance(const QColor &c)
-    {
-        const auto lin = [](double v) { return v <= 0.03928 ? v / 12.92 : std::pow((v + 0.055) / 1.055, 2.4); };
-        return 0.2126 * lin(c.redF()) + 0.7152 * lin(c.greenF()) + 0.0722 * lin(c.blueF());
-    }
-    static double ratio(const QColor &a, const QColor &b)
-    {
-        const double x = luminance(a), y = luminance(b);
-        return (std::max(x, y) + 0.05) / (std::min(x, y) + 0.05);
-    }
-    static double rendered(QWidget *frame, QLabel *text)
-    {
-        QWidget *top = frame->window();   // the window, so the frame's translucent tint is drawn over what is behind it
-        const QImage img = top->grab(QRect(frame->mapTo(top, QPoint(0, 0)), frame->size())).toImage();
-        const qreal dpr = img.devicePixelRatio();
-        const QColor bg = img.pixelColor(int((frame->width() - 6) * dpr), int(frame->height() / 2 * dpr));
-        const QRect r(text->mapTo(frame, QPoint(0, 0)) * dpr, text->size() * dpr);
-        double best = 1.0;
-        for (int y = r.top(); y <= r.bottom(); ++y)
-            for (int x = r.left(); x <= r.right(); ++x) best = std::max(best, ratio(img.pixelColor(x, y), bg));
-        return best;
-    }
-};
 
 QPalette darkPalette()
 {
@@ -238,7 +212,7 @@ public:
         REQUIRE(w.bannerFrame()->isHidden());
         w.showPage(ConsoleWindow::OverviewIdx);
         w.show();
-        REQUIRE((w.findChild<EmptyState *>() != nullptr));
+        REQUIRE((w.findChild<ui_style::EmptyState *>() != nullptr));
         updraft::test::snap(&w, "fleet-0-not-connected");
         // plain http to another host is refused before anything is sent
         w.connectWithToken(QUrl("http://example.com"), "secret");
@@ -2233,7 +2207,7 @@ public:
         const auto check = [&](const char *when, ui_style::Tone tone) {
             settle();
             REQUIRE_MESSAGE(w.bannerFrame()->isVisible(), qPrintable(QStringLiteral("tone %1 %2: banner hidden").arg(int(tone)).arg(when)));
-            const double r = Contrast::rendered(w.bannerFrame(), w.banner());
+            const double r = updraft::test::Contrast::rendered(w.bannerFrame(), w.banner());
             REQUIRE_MESSAGE(r >= 4.5, qPrintable(QStringLiteral("banner tone %1 %2: text %3:1").arg(int(tone)).arg(when).arg(r)));
         };
         const ui_style::Tone tones[] = {ui_style::Tone::Neutral, ui_style::Tone::Accent, ui_style::Tone::Success, ui_style::Tone::Warning, ui_style::Tone::Danger};

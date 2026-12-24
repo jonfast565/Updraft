@@ -1,5 +1,5 @@
 #pragma once
-#include "updraft/fleet_ui/EmptyState.h"
+#include "updraft/ui_style/EmptyState.h"
 #include "updraft/fleet_ui/InstallLogView.h"
 #include "updraft/fleet_ui/MachineFilterModel.h"
 #include "updraft/fleet_ui/MachinesModel.h"
@@ -112,7 +112,7 @@ private:
     QTableView *m_table;
     MachinesModel *m_model;
     MachineFilterModel *m_proxy;
-    EmptyState *m_empty;
+    ui_style::EmptyState *m_empty;
     QStackedLayout *m_stack;
     QLabel *m_title, *m_meta, *m_selection;
     QTableWidget *m_findings;

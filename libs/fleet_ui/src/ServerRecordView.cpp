@@ -23,7 +23,7 @@ QString resultText(const std::string &outcome)
 
 ServerRecordView::ServerRecordView(QWidget *parent)
     : QWidget(parent), m_source(new QLabel(QStringLiteral("The server's own record, which this console cannot verify."))),
-      m_note(new QLabel), m_table(new QTableWidget(0, ColCount)), m_empty(new EmptyState(ui_style::Glyph::Activity, {}, {})), m_stack(new QStackedLayout)
+      m_note(new QLabel), m_table(new QTableWidget(0, ColCount)), m_empty(new ui_style::EmptyState(ui_style::Glyph::Activity, {}, {})), m_stack(new QStackedLayout)
 {
     m_source->setWordWrap(true);
     m_source->setAccessibleName(QStringLiteral("Where this record comes from"));

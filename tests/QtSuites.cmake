@@ -93,6 +93,7 @@ updraft_add_test(tst_stored_values_qt QT QT_APP SOURCES parity/agent/tst_stored_
 updraft_add_test(tst_source_qt QT QT_APP SOURCES parity/agent/tst_source_qt.cpp LIBS Updraft::agent Updraft::package Updraft::uds_lang Updraft::io_qt updraft_testsupport)
 target_compile_definitions(tst_source_qt PRIVATE UPDRAFTCTL_EXE="$<TARGET_FILE:updraftctl>")
 add_dependencies(tst_source_qt updraftctl)
+updraft_add_qt_test(tst_ui_style SOURCES gui/ui_style/tst_ui_style.cpp LIBS Updraft::ui_style Qt6::Widgets)
 updraft_add_qt_test(tst_notify SOURCES gui/notify/tst_notify.cpp LIBS Updraft::ui_style)
 updraft_add_test(tst_fleet_qt QT QT_APP SOURCES parity/agent/tst_fleet_qt.cpp LIBS Updraft::agent Updraft::db_qt Updraft::package Updraft::uds_lang updraft_fleetserver updraft_testsupport)
 target_compile_definitions(tst_fleet_qt PRIVATE UPDRAFTCTL_EXE="$<TARGET_FILE:updraftctl>" CMAKE_COMMAND_PATH="${CMAKE_COMMAND}")

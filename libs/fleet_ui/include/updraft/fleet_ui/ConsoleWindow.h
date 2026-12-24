@@ -6,7 +6,7 @@
 #include "updraft/fleet_ui/AccountsPage.h"
 #include "updraft/fleet_ui/QtFleetClient.h"
 #include "updraft/fleet_ui/SessionController.h"
-#include "updraft/fleet_ui/EmptyState.h"
+#include "updraft/ui_style/EmptyState.h"
 #include "updraft/fleet_ui/FleetEvents.h"
 #include "updraft/ui_style/Notifier.h"
 #include "updraft/fleet_ui/DesktopWindow.h"
@@ -208,7 +208,7 @@ private:
     bool sendsAtOnce(const fleet::Command &c);   // a saved key that can be had, and nothing to ask
     ui_style::Tone m_bannerTone = ui_style::Tone::Danger;
     bool m_bannerIsConnection = false;   // the banner shows a connection problem (it goes when the server answers)
-    EmptyState *m_notConnected;
+    ui_style::EmptyState *m_notConnected;
     QLabel *m_banner, *m_pill, *m_server;
     QFrame *m_bannerFrame, *m_pillFrame;
     int m_pillTone = 0;

@@ -20,10 +20,10 @@ UPDRAFT_UI_STYLE_EXPORT QColor mutedText(const QPalette &p);
 UPDRAFT_UI_STYLE_EXPORT QColor hairline(const QPalette &p);   // borders and separators
 UPDRAFT_UI_STYLE_EXPORT QString css(const QColor &c);         // rgba(r,g,b,a) for style sheets
 
-// Style sheet shared by the main window and the wizard. It covers cards (objectName "card"), call-outs
-// ("callout"), push buttons (objectName "primary" for the accent one), flat tool buttons, tables, progress bars
-// and muted labels (property muted=true). It is built from the palette: re-apply it on QEvent::PaletteChange.
-// `accent` replaces the default blue (the setup wizard uses the publisher's WizardColor).
+// Style sheet shared by every window, for what the platform has no control for: cards (objectName "card"), tables, muted
+// labels (property muted=true), headings and flat tool buttons. Buttons, fields, tabs and progress bars stay native: a rule
+// for them here would switch the platform's drawing off. Built from the palette: re-apply it on QEvent::PaletteChange.
+// `accent` is the setup wizard's publisher colour, the one case where the main button is not the platform's.
 UPDRAFT_UI_STYLE_EXPORT QString styleSheet(const QPalette &p, const QColor &accent = QColor());
 // A call-out (banner) in a tone: tinted background, tone-coloured border.
 UPDRAFT_UI_STYLE_EXPORT QString calloutStyle(Tone t, const QPalette &p);

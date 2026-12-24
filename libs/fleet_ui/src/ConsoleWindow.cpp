@@ -39,7 +39,7 @@ using ui_style::Tone;
 ConsoleWindow::ConsoleWindow(QtFleetClient *client, QWidget *parent)
     : QMainWindow(parent), m_client(client), m_sidebar(new QListWidget), m_pages(new QStackedWidget), m_overviewHost(new QStackedWidget),
       m_overview(new OverviewPage), m_machines(new MachinesPage), m_settings(new SettingsPage), m_software(new SoftwarePage), m_rollouts(new RolloutsPage), m_scripts(new ScriptsPage), m_keysFile(new KeysFileEdit), m_compliance(new CompliancePage), m_activity(new ActivityPage), m_packager(new packager_ui::PackagerView), m_session(new SessionController(client, this)), m_accounts(new AccountsPage(client)), m_signInAgain(new QPushButton(QStringLiteral("Sign in"))),
-      m_notConnected(new EmptyState(Glyph::Computer, QStringLiteral("Connect to a fleet server"),
+      m_notConnected(new ui_style::EmptyState(Glyph::Computer, QStringLiteral("Connect to a fleet server"),
                                     QStringLiteral("Sign in to see your machines."), QStringLiteral("Sign in…"))),
       m_banner(new QLabel), m_pill(new QLabel), m_server(new QLabel), m_bannerFrame(new QFrame), m_pillFrame(new QFrame), m_refresh(new QToolButton)
 {
@@ -132,7 +132,7 @@ ConsoleWindow::ConsoleWindow(QtFleetClient *client, QWidget *parent)
 
 QWidget *ConsoleWindow::placeholder(Glyph glyph, const QString &title, const QString &text)
 {
-    return new EmptyState(glyph, title, text);
+    return new ui_style::EmptyState(glyph, title, text);
 }
 
 void ConsoleWindow::buildSidebar()

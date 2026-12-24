@@ -1,5 +1,5 @@
 #pragma once
-#include "updraft/fleet_ui/EmptyState.h"
+#include "updraft/ui_style/EmptyState.h"
 #include "updraft/fleet_ui/Export.h"
 #include "updraft/fleet_ui/JobsView.h"
 
@@ -24,7 +24,7 @@ public:
 
     JobsView *view() const { return m_view; }
     QComboBox *machineFilter() const { return m_machine; }
-    EmptyState *empty() const { return m_empty; }
+    ui_style::EmptyState *empty() const { return m_empty; }
     QLabel *summary() const { return m_summary; }
     QPushButton *newButton() const { return m_new; }
 
@@ -38,7 +38,7 @@ private:
     QComboBox *m_machine;
     QLabel *m_summary;
     QPushButton *m_new;
-    EmptyState *m_empty;
+    ui_style::EmptyState *m_empty;
     QStackedLayout *m_stack;
 };
 

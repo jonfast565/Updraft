@@ -42,84 +42,54 @@ QString css(const QColor &c)
     return QStringLiteral("rgba(%1,%2,%3,%4)").arg(c.red()).arg(c.green()).arg(c.blue()).arg(QString::number(c.alphaF(), 'f', 3));
 }
 
-namespace {
-QColor alpha(QColor c, qreal a) { c.setAlphaF(float(a)); return c; }
+static QColor alpha(QColor c, qreal a) { c.setAlphaF(float(a)); return c; }
+
+// A publisher's own colour on the setup wizard's main button and progress; everything else keeps the platform's controls.
+static QString accentStyle(const QColor &accent, bool dark)
+{
+    const QString onAccent = accent.lightnessF() > 0.68 ? QStringLiteral("#111827") : QStringLiteral("white");
+    return QStringLiteral(R"(
+QPushButton#primary { background: @A@; border: 1px solid @A@; border-radius: 6px; padding: 4px 14px; min-height: 18px; color: @ON@; font-weight: 600; }
+QPushButton#primary:hover { background: @HOVER@; border-color: @HOVER@; }
+QPushButton#primary:disabled { background: @OFF@; border-color: transparent; }
+QProgressBar { background: rgba(128,128,128,0.25); border: none; border-radius: 4px; min-height: 8px; max-height: 8px; }
+QProgressBar::chunk { border-radius: 4px; background: @A@; }
+)").replace(QStringLiteral("@A@"), css(accent)).replace(QStringLiteral("@ON@"), onAccent)
+        .replace(QStringLiteral("@HOVER@"), css(dark ? accent.lighter(115) : accent.darker(115))).replace(QStringLiteral("@OFF@"), css(alpha(accent, 0.35)));
 }
 
-QString styleSheet(const QPalette &p, const QColor &customAccent)
+QString styleSheet(const QPalette &p, const QColor &accent)
 {
     const bool d = isDark(p);
-    const QColor window = p.color(QPalette::Window), text = p.color(QPalette::WindowText);
-    const QColor white(255, 255, 255), black(0, 0, 0);
-    const QColor card = d ? mix(window, white, 0.035) : mix(window, white, 0.75);
-    const QColor tableBase = d ? mix(window, black, 0.18) : white;
-    const QColor altBase = d ? mix(tableBase, white, 0.025) : QColor(0xf7, 0xf8, 0xfa);
-    const QColor btn = d ? mix(window, white, 0.09) : white;
-    const QColor btnHover = d ? mix(window, white, 0.15) : QColor(0xf3, 0xf4, 0xf6);
-    const QColor btnPressed = d ? mix(window, white, 0.05) : QColor(0xe5, 0xe7, 0xeb);
-    const QColor btnBorder = d ? QColor(255, 255, 255, 30) : QColor(0, 0, 0, 40);
-    const QColor accent = customAccent.isValid() ? customAccent : QColor(0x25, 0x63, 0xeb);
-    const QColor accentHover = customAccent.isValid() ? (d ? accent.lighter(115) : accent.darker(115))
-                                                      : (d ? QColor(0x3b, 0x82, 0xf6) : QColor(0x1d, 0x4e, 0xd8));
-    // text on the accent: white, or near-black when the publisher picked a light colour
-    const QString onAccent = accent.lightnessF() > 0.68 ? QStringLiteral("#111827") : QStringLiteral("white");
-    // progress: the default blue→indigo, or the accent shading into a darker tone of itself
-    const QString chunk = customAccent.isValid() ? QStringLiteral("qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 %1, stop:1 %2)").arg(accent.name(), accent.darker(125).name())
-                                                 : QStringLiteral("qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #3b82f6, stop:1 #6366f1)");
-    const QColor muted = mutedText(p), line = hairline(p);
-    const QColor track = d ? QColor(255, 255, 255, 26) : QColor(0, 0, 0, 20);
-    const QColor disabledText = alpha(text, 0.35);
-
+    const QColor window = p.color(QPalette::Window), text = p.color(QPalette::WindowText), white(255, 255, 255);
+    const QColor base = d ? mix(window, Qt::black, 0.18) : white;
+    const QList<std::pair<QString, QColor>> colours{
+        {QStringLiteral("@CARD@"), d ? mix(window, white, 0.035) : mix(window, white, 0.75)}, {QStringLiteral("@LINE@"), hairline(p)},
+        {QStringLiteral("@MUTED@"), mutedText(p)}, {QStringLiteral("@TEXT@"), text}, {QStringLiteral("@BASE@"), base},
+        {QStringLiteral("@ALT@"), d ? mix(base, white, 0.025) : QColor(0xf7, 0xf8, 0xfa)}, {QStringLiteral("@HOVER@"), alpha(text, 0.08)},
+        {QStringLiteral("@SELECTED@"), alpha(p.color(QPalette::Highlight), d ? 0.38 : 0.18)}};
     QString s = QStringLiteral(R"(
-QFrame#card { background: %1; border: 1px solid %2; border-radius: 10px; }
+QFrame#card { background: @CARD@; border: 1px solid @LINE@; border-radius: 8px; }
 QFrame#card QLabel { background: transparent; }
-QLabel[muted="true"] { color: %3; }
+QLabel[muted="true"] { color: @MUTED@; }
 QLabel#title { font-size: 18px; font-weight: 600; }
 QLabel#sectionTitle { font-size: 14px; font-weight: 600; }
 
-QPushButton { background: %4; color: %5; border: 1px solid %6; border-radius: 6px; padding: 5px 14px; min-height: 18px; }
-QPushButton:hover { background: %7; }
-QPushButton:pressed { background: %8; }
-QPushButton:checked { background: %9; border-color: %10; }
-QPushButton:disabled { color: %11; background: %12; border-color: %2; }
-QPushButton#primary { background: %10; border-color: %10; color: @ONACCENT@; font-weight: 600; }
-QPushButton#primary:hover { background: %13; border-color: %13; }
-QPushButton#primary:disabled { background: %14; border-color: transparent; color: rgba(255,255,255,0.6); }
-QToolButton#flat { border: none; border-radius: 5px; padding: 3px 8px; color: %3; background: transparent; }
-QToolButton#flat:hover, QToolButton#flat:checked { color: %5; background: %15; }
+QToolButton#flat { border: none; border-radius: 5px; padding: 3px 8px; color: @MUTED@; background: transparent; }
+QToolButton#flat:hover, QToolButton#flat:checked { color: @TEXT@; background: @HOVER@; }
 
-QTableView { background: %16; alternate-background-color: %17; border: 1px solid %2; border-radius: 10px;
-             gridline-color: transparent; selection-background-color: %9; selection-color: %5; outline: 0; }
+QTableView { background: @BASE@; alternate-background-color: @ALT@; border: 1px solid @LINE@; border-radius: 6px;
+             gridline-color: transparent; selection-background-color: @SELECTED@; selection-color: @TEXT@; outline: 0; }
 QTableView::item { padding: 0 8px; border: none; }
-QTableView::item:selected { background: %9; color: %5; }
+QTableView::item:selected { background: @SELECTED@; color: @TEXT@; }
 QHeaderView { background: transparent; }
-QHeaderView::section { background: %16; color: %3; border: none; border-bottom: 1px solid %2; padding: 7px 8px;
-                       font-weight: 600; }
-QHeaderView::section:first { border-top-left-radius: 10px; }
-QTableCornerButton::section { background: %16; border: none; }
+QHeaderView::section { background: transparent; color: @MUTED@; border: none; border-bottom: 1px solid @LINE@; padding: 6px 8px; font-weight: 600; }
+QTableCornerButton::section { background: transparent; border: none; }
 
-QProgressBar { background: %18; border: none; border-radius: 4px; min-height: 8px; max-height: 8px; text-align: center; color: %5; }
-QProgressBar::chunk { border-radius: 4px; background: @CHUNK@; }
-QProgressBar#cellBar { min-height: 0; max-height: 200px; margin: 9px 8px; border-radius: 9px; font-size: 11px; }
-QProgressBar#cellBar::chunk { border-radius: 9px; }
-
-QPlainTextEdit#log { background: %17; border: 1px solid %2; border-radius: 8px; padding: 4px; color: %3; }
-QLineEdit, QPlainTextEdit#field { background: %16; border: 1px solid %6; border-radius: 6px; padding: 5px 8px; selection-background-color: %10; }
-QLineEdit:focus, QPlainTextEdit#field:focus { border: 1px solid %10; }
-QListWidget { background: %16; border: 1px solid %2; border-radius: 8px; padding: 4px; }
-QListWidget::item { padding: 5px 4px; }
-
-QTabWidget::pane { border: none; top: -1px; }
-QTabBar::tab { background: transparent; color: %3; border: none; border-bottom: 2px solid transparent;
-               padding: 8px 14px; margin-right: 2px; }
-QTabBar::tab:hover { color: %5; }
-QTabBar::tab:selected { color: %5; border-bottom: 2px solid %10; }
+QPlainTextEdit#log { background: @ALT@; border: 1px solid @LINE@; border-radius: 6px; padding: 4px; color: @MUTED@; }
 )");
-    s.replace(QStringLiteral("@ONACCENT@"), onAccent).replace(QStringLiteral("@CHUNK@"), chunk);
-    return s.arg(css(card), css(line), css(muted), css(btn), css(text), css(btnBorder), css(btnHover), css(btnPressed),
-                 css(alpha(accent, d ? 0.22 : 0.12)))
-        .arg(css(accent), css(disabledText), css(d ? mix(window, white, 0.04) : QColor(0xf9, 0xfa, 0xfb)), css(accentHover),
-             css(alpha(accent, 0.35)), css(alpha(text, 0.08)), css(tableBase), css(altBase), css(track));
+    for (const auto &[name, colour] : colours) s.replace(name, css(colour));
+    return accent.isValid() ? s + accentStyle(accent, d) : s;
 }
 
 QString calloutStyle(Tone t, const QPalette &p)

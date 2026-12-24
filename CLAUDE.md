@@ -39,6 +39,14 @@ telemetry and compliance and pushes signed commands through `updraft-fleet-serve
 - Parsers validate everything and reject the whole input with a reason. Verify a signature over the raw bytes before parsing them.
 - Unknown is never Pass: agents report facts, not verdicts.
 
+## User interface rules
+- **Nobody writes JSON or other structured text by hand.** Every structured input is a form with the right control per field; files are only
+  imported and exported by the form. Scripts and compliance rules are languages and keep their editors.
+- **Every field is checked as it is edited**, by the validator the parser uses, and shows its problem at the field, not on submit.
+- Standard controls stay native (no style sheet on buttons, fields, tabs); own drawing only where the platform has no control.
+- Nothing wide or lossy on one click: no target is preselected, and an action says how many machines it reaches.
+- A disabled control says why beside it. A label ends in "…" exactly when a click asks something first. State is never colour alone.
+
 ## Privacy and security rules
 - Reports are privacy-preserving by default (hashed machine id; no host/user names, IPs, paths). New data is opt-in per agent
   config (`report.telemetry`, `report.identify`, `report.commands`) and documented in the README.

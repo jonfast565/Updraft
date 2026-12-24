@@ -1,13 +1,15 @@
-#include "updraft/fleet_ui/EmptyState.h"
+#include "updraft/ui_style/EmptyState.h"
+#include "updraft/ui_style/Metrics.h"
+#include "updraft/ui_style/Parts.h"
 #include "updraft/ui_style/Theme.h"
 
 #include <QEvent>
 #include <QPainter>
 #include <QVBoxLayout>
 
-namespace updraft::fleet_ui {
+namespace updraft::ui_style {
 
-EmptyState::EmptyState(ui_style::Glyph glyph, const QString &title, const QString &text, const QString &action, QWidget *parent)
+EmptyState::EmptyState(Glyph glyph, const QString &title, const QString &text, const QString &action, QWidget *parent)
     : QWidget(parent), m_glyph(glyph), m_icon(new QLabel), m_title(new QLabel(title)), m_text(new QLabel(text))
 {
     auto *l = new QVBoxLayout(this);
@@ -27,7 +29,7 @@ EmptyState::EmptyState(ui_style::Glyph glyph, const QString &title, const QStrin
     l->addWidget(m_text);
     if (!action.isEmpty()) {
         m_button = new QPushButton(action);
-        m_button->setObjectName(QStringLiteral("primary"));
+        Buttons::primary(m_button);
         l->addSpacing(6);
         l->addWidget(m_button, 0, Qt::AlignHCenter);
     }
@@ -43,7 +45,7 @@ void EmptyState::setTexts(const QString &title, const QString &text)
 void EmptyState::refreshIcon()
 {
     const QPalette &p = palette();
-    const QColor disc = ui_style::mix(p.color(QPalette::Window), p.color(QPalette::WindowText), 0.12);
+    const QColor disc = mix(p.color(QPalette::Window), p.color(QPalette::WindowText), 0.12);
     QPixmap pm(60, 60);
     pm.fill(Qt::transparent);
     QPainter painter(&pm);
@@ -51,7 +53,7 @@ void EmptyState::refreshIcon()
     painter.setBrush(disc);
     painter.setPen(Qt::NoPen);
     painter.drawEllipse(pm.rect());
-    painter.drawPixmap(16, 16, ui_style::glyphPixmap(m_glyph, 28, ui_style::mutedText(p)));
+    painter.drawPixmap(16, 16, glyphPixmap(m_glyph, 28, mutedText(p)));
     m_icon->setPixmap(pm);
 }
 
@@ -61,4 +63,22 @@ void EmptyState::changeEvent(QEvent *e)
     if (e->type() == QEvent::PaletteChange) refreshIcon();
 }
 
-} // namespace updraft::fleet_ui
+ListStates::ListStates(QWidget *list, EmptyState *empty, QWidget *parent)
+    : QStackedWidget(parent), m_empty(empty), m_loading(new EmptyState(Glyph::Clock, tr("Loading…"), {})),
+      m_noMatch(new EmptyState(Glyph::Info, tr("No matches"), {}, tr("Clear filters"))),
+      m_failed(new EmptyState(Glyph::Alert, tr("Could not load this"), {}, tr("Try again")))
+{
+    for (QWidget *w : std::initializer_list<QWidget *>{list, m_loading, m_empty, m_noMatch, m_failed}) addWidget(w);   // in the order of State
+    connect(m_noMatch->button(), &QPushButton::clicked, this, &ListStates::clearFilters);
+    connect(m_failed->button(), &QPushButton::clicked, this, &ListStates::tryAgain);
+    setCurrentIndex(int(m_state));
+}
+
+void ListStates::setState(State s, const QString &why)
+{
+    m_state = s;
+    if (s == State::Failed) m_failed->setTexts(tr("Could not load this"), why);
+    setCurrentIndex(int(s));
+}
+
+} // namespace updraft::ui_style

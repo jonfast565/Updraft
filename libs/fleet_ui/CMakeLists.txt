@@ -1,7 +1,7 @@
 # The fleet console: models, pages and the main window. Widgets on top of the std FleetClient (QtFleetClient bridges
 # it to signals) and the shared look.
 updraft_add_library(fleet_ui
-  SOURCES include/updraft/fleet_ui/PushAgain.h src/PushAgain.cpp include/updraft/fleet_ui/MachinePicker.h src/MachinePicker.cpp include/updraft/fleet_ui/Choices.h src/Choices.cpp include/updraft/fleet_ui/MachineAboutDialog.h src/MachineAboutDialog.cpp include/updraft/fleet_ui/ExceptionDialog.h src/ExceptionDialog.cpp include/updraft/fleet_ui/MachinesModel.h include/updraft/fleet_ui/MachineFilterModel.h include/updraft/fleet_ui/EmptyState.h
+  SOURCES include/updraft/fleet_ui/PushAgain.h src/PushAgain.cpp include/updraft/fleet_ui/MachinePicker.h src/MachinePicker.cpp include/updraft/fleet_ui/Choices.h src/Choices.cpp include/updraft/fleet_ui/MachineAboutDialog.h src/MachineAboutDialog.cpp include/updraft/fleet_ui/ExceptionDialog.h src/ExceptionDialog.cpp include/updraft/fleet_ui/MachinesModel.h include/updraft/fleet_ui/MachineFilterModel.h
           include/updraft/fleet_ui/StatTile.h include/updraft/fleet_ui/VersionBar.h include/updraft/fleet_ui/OverviewPage.h
           include/updraft/fleet_ui/MachinesPage.h include/updraft/fleet_ui/SettingsPage.h include/updraft/fleet_ui/ConsoleWindow.h
           include/updraft/fleet_ui/PushPlanner.h include/updraft/fleet_ui/PushController.h include/updraft/fleet_ui/PushDialog.h
@@ -9,7 +9,7 @@ updraft_add_library(fleet_ui
           include/updraft/fleet_ui/QtFleetClient.h
           include/updraft/fleet_ui/ScriptHighlighter.h include/updraft/fleet_ui/Sparkline.h include/updraft/fleet_ui/DiskPie.h include/updraft/fleet_ui/TelemetryPanel.h
           include/updraft/fleet_ui/JobsView.h include/updraft/fleet_ui/ScriptsPage.h include/updraft/fleet_ui/WorkControls.h include/updraft/fleet_ui/SecondSignature.h
-          src/MachinesModel.cpp src/MachineFilterModel.cpp src/EmptyState.cpp src/StatTile.cpp src/VersionBar.cpp
+          src/MachinesModel.cpp src/MachineFilterModel.cpp src/StatTile.cpp src/VersionBar.cpp
           src/OverviewPage.cpp src/MachinesPage.cpp src/SettingsPage.cpp src/ConsoleWindow.cpp
           src/PushPlanner.cpp src/PushController.cpp src/PushDialog.cpp src/SoftwarePage.cpp src/RolloutsPage.cpp src/CompliancePage.cpp src/RuleEditorDialog.cpp src/ActivityPage.cpp src/FleetEvents.cpp src/RuleTextEdit.cpp src/FleetTray.cpp src/ScriptOutputView.cpp src/OutputPane.cpp src/InstallLogView.cpp src/QtFleetClient.cpp
           src/ScriptHighlighter.cpp src/Sparkline.cpp src/DiskPie.cpp src/TelemetryPanel.cpp src/JobsView.cpp src/ScriptsPage.cpp src/WorkControls.cpp src/SecondSignature.cpp
