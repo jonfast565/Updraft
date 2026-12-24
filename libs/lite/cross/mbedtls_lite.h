@@ -44,6 +44,7 @@
 #define MBEDTLS_PK_PARSE_C
 #define MBEDTLS_X509_USE_C
 #define MBEDTLS_X509_CRT_PARSE_C
+#define MBEDTLS_X509_CRL_PARSE_C      /* Authenticode.h */
 #define MBEDTLS_X509_RSASSA_PSS_SUPPORT
 
 #define MBEDTLS_SSL_TLS_C

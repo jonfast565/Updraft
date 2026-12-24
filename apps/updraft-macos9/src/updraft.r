@@ -22,7 +22,7 @@ resource 'MBAR' (128) { { 128, 129, 130, 131 }; };
 resource 'MENU' (128) {
 	128, textMenuProc, 0x7FFFFFFD, enabled, apple,
 	{
-		"About Updraft…", noIcon, noKey, noMark, plain;
+		"About Updraft\$C9", noIcon, noKey, noMark, plain;
 		"-", noIcon, noKey, noMark, plain;
 	}
 };
@@ -43,14 +43,14 @@ resource 'MENU' (130) {
 	{
 		"Install Now", noIcon, "I", noMark, plain;
 		"Install in the Next Window", noIcon, noKey, noMark, plain;
-		"Install Later…", noIcon, noKey, noMark, plain;
+		"Install Later\$C9", noIcon, noKey, noMark, plain;
 		"-", noIcon, noKey, noMark, plain;
 		"Skip This Version", noIcon, noKey, noMark, plain;
 		"Offer It Again", noIcon, noKey, noMark, plain;
-		"Channel…", noIcon, noKey, noMark, plain;
+		"Channel\$C9", noIcon, noKey, noMark, plain;
 		"-", noIcon, noKey, noMark, plain;
 		"Install Again", noIcon, noKey, noMark, plain;
-		"Roll Back…", noIcon, noKey, noMark, plain;
+		"Roll Back\$C9", noIcon, noKey, noMark, plain;
 	}
 };
 

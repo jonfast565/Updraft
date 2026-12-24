@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Publishes the test package for the old clients (test-package/install.uds) as versions 1.0.0, 2.0.0 and 3.0.0, which fails.
 #   CTL=<updraftctl> tools/oldsystems/make-test-package.sh PLATFORM KEY UPDATES WORK [FILE]...
-# FILEs go into the package too. No version is promoted.
+# FILEs go into the package too. PRODUCT= names it otherwise than "package". No version is promoted.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 PLATFORM=$1 KEY=$2 UPDATES=$3 WORK=$4; shift 4
@@ -17,6 +17,6 @@ for v in 1 2 3; do
   esac
   for f in "$@"; do cp "$f" "$at/"; done
   fails=(); [ $v != 3 ] || fails=(-D FAILS=1)
-  "$CTL" package "$HERE/test-package/install.uds" -p "$PLATFORM" --payload "$at" -D "VERSION=$v.0.0" -D "$system=1" ${fails[@]+"${fails[@]}"} -o "$WORK/package-$v.upkg" >/dev/null
+  "$CTL" package "$HERE/test-package/install.uds" -p "$PLATFORM" --payload "$at" -D "VERSION=$v.0.0" -D "$system=1" -D "PRODUCT=${PRODUCT:-package}" ${fails[@]+"${fails[@]}"} -o "$WORK/package-$v.upkg" >/dev/null
   "$CTL" release create "$WORK/package-$v.upkg" --key "$KEY" --to "dir:$UPDATES" >/dev/null
 done

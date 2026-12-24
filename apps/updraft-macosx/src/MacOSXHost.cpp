@@ -1,6 +1,7 @@
 #include "MacOSXHost.h"
 
 #include "AppInstaller.h"
+#include "CodeSign.h"
 #include "Tcp.h"
 
 #include <cerrno>
@@ -110,6 +111,17 @@ std::string MacOSXHost::refusal(const InstallerSpec &spec, const std::string &ex
     if (!package && !script && !holdsOne) return "Only packages (.pkg), applications (.dmg, .sit) and scripts (.sh, .applescript) can be installed here";
     if (spec.attended) return "Installers that ask questions cannot run here";
     return !script && !spec.args.empty() ? "Only scripts take arguments here" : std::string();
+}
+
+bool MacOSXHost::checksSigner(const InstallerSpec::Signer &signer, const std::string &extension) const
+{
+    return CodeSign::isTeam(signer.teamId) && (extension == ".pkg" ? CodeSign::readsPackages() : AppInstaller::takes(extension) && CodeSign::readsApplications());
+}
+
+// What is in an archive is checked by AppInstaller, after it is unpacked and before it is put in place.
+std::string MacOSXHost::signerProblem(const std::string &file, const InstallerSpec::Signer &signer)
+{
+    return lite::Paths::extension(file) == ".pkg" ? CodeSign::package(file, signer.teamId) : std::string();
 }
 
 std::vector<std::string> MacOSXHost::commandLine(const RunRequest &request)

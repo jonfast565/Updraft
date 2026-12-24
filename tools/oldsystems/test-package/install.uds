@@ -1,5 +1,8 @@
 ; The package the tests of the old clients install: version 2 lacks a file of version 1, version 3 fails halfway.
-Product "package"
+!ifndef PRODUCT
+!define PRODUCT package
+!endif
+Product "${PRODUCT}"
 Name "Package"
 Version "${VERSION}"
 InstallDir "$APPDIR/Updraft Test"
@@ -27,7 +30,7 @@ Section "Files" FILES /required
   ExecWait "$\"$INSTDIR/proof.sh$\" $VERSION"
 !endif
 !ifdef MACOS9
-  CreateShortcut "$DESKTOP/Updraft Test" "$INSTDIR/Demo"
+  CreateShortcut "$APPDIR/Updraft Test alias" "$INSTDIR/Demo"
   ExecWait "$\"$INSTDIR/proof.applescript$\""
 !endif
 !ifdef FAILS

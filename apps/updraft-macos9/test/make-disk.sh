@@ -67,11 +67,31 @@ for a in "${archives[@]}"; do publish "$a" "$S/$a.sit"; done
 publish back "$S/classic.sit"; VERSION=2.0.0 publish back "$S/classic.sit"
 printf '{"format":1,"products":{"back":{"installed":"2.0.0","previous":"1.0.0"}}}' > "$OUT/state.jsn"
 
+# Updraft packages, installed when the client opens: one that works and one that fails after it replaced the other's files
+cp "$ROOT/build/macos9/TestSetup.bin" "$S/Demo.bin"
+CTL="$CTL" PRODUCT=package "$ROOT/tools/oldsystems/make-test-package.sh" macos9-ppc "$KEY" "$OUT/Updates" "$S/package" "$S/Demo.bin"
+CTL="$CTL" PRODUCT=halfway "$ROOT/tools/oldsystems/make-test-package.sh" macos9-ppc "$KEY" "$OUT/Updates" "$S/halfway" "$S/Demo.bin"
+promote() { "$CTL" policy promote "$1" "$2" --file "$OUT/Updates/channels.json" --key "$KEY" >/dev/null; }
+promote package 1.0.0; promote halfway 3.0.0
+# health checks: scripts that end well and with an error
+echo 'return 0' > "$OUT/well.applescript"; echo 'error number 4' > "$OUT/ill.applescript"
+publish well "$S/automatic.applescript"; publish ill "$S/automatic.applescript"
+more='{"name":"package","install_mode":"auto"},{"name":"halfway","install_mode":"auto"}'
+for h in well ill; do more+=',{"name":"'$h'","install_mode":"auto","health_check":["Updraft:Client:'$h'.applescript"]}'; done
+# the client itself; NEXT is a build with -DUPDRAFT_CLIENT_VERSION=0.2.0
+NEXT=${NEXT:-$ROOT/build/macos9-next}
+if [ -f "$NEXT/Updraft.bin" ]; then
+  CTL="$CTL" "$ROOT/tools/oldsystems/make-self-package.sh" macos9-ppc "$NEXT" 0.2.0 "$S/self.upkg" client >/dev/null
+  "$CTL" release create "$S/self.upkg" --key "$KEY" --to "dir:$OUT/Updates" >/dev/null
+  promote client 0.2.0
+  more+=',{"name":"client","self":true,"install_mode":"auto"}'
+fi
+
 products=(back installer unattended script finder error5 error3 nonsense endless tampered)
 {
   printf '{"public_key":"%s","source":{"url":"%s"},' "$PUB" "${URL:-file:///Updraft/Updates}"
-  printf '"external_installers":{"enabled":true,"products":["automatic"'; printf ',"%s"' "${archives[@]}" "${products[@]}"; printf ']},"applications":"Updraft:Applications",\n"products":['
-  printf '{"name":"%s","install_mode":"auto"},' "${archives[@]}"; printf '{"name":"%s"},' "${products[@]}"; printf '{"name":"automatic","install_mode":"auto"},{"name":"notallowed"}]}\n'
+  printf '"external_installers":{"enabled":true,"products":["automatic","well","ill"'; printf ',"%s"' "${archives[@]}" "${products[@]}"; printf ']},"applications":"Updraft:Applications",\n"products":['
+  printf '{"name":"%s","install_mode":"auto"},' "${archives[@]}"; printf '{"name":"%s"},' "${products[@]}"; printf '{"name":"automatic","install_mode":"auto"},%s,{"name":"notallowed"}]}\n' "$more"
 } > "$OUT/config.jsn"
 
 hformat -l Updraft "$DISK" 1 >/dev/null
@@ -82,6 +102,8 @@ old ":Applications:Suite 2.0:Suite" SUIT; old ":Applications:Suite 2.0:My settin
 hcopy -m "$ROOT/build/macos9/Updraft.bin" :Client:
 hcopy -r "$OUT/config.jsn" :Client:config.jsn
 hcopy -r "$OUT/state.jsn" :Client:state.jsn
+hcopy -r "$ROOT/build/macos9/roots.pem" :Client:roots.pem
+for h in well ill; do hcopy -r "$OUT/$h.applescript" ":Client:$h.applescript"; done
 (cd "$OUT/Updates" && find . -mindepth 1 -type d | sort | while read -r d; do hmkdir ":Updates$(echo "${d#.}" | tr / :)"; done
   find . -type f | while read -r f; do hcopy -r "$f" ":Updates$(echo "${f#.}" | tr / :)"; done)
 hls -l :Client

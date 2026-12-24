@@ -9,8 +9,9 @@ endif()
 include("${CMAKE_CURRENT_LIST_DIR}/../../cmake/LiteCore.cmake")
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 
-add_executable(updraft-client src/main.cpp src/OldLibrary.cpp src/MacOSXHost.cpp src/MacOSXHost.h src/MacOSXComputer.cpp src/MacOSXComputer.h src/Tcp.cpp src/Tcp.h src/AppInstaller.cpp
-               src/AppInstaller.h src/SystemWeb.cpp src/SystemWeb.h src/SitWriter.cpp src/SitWriter.h src/Tree.cpp src/Tree.h)
+set(_client src/OldLibrary.cpp src/MacOSXHost.cpp src/MacOSXHost.h src/MacOSXComputer.cpp src/MacOSXComputer.h src/Tcp.cpp src/Tcp.h src/AppInstaller.cpp
+               src/AppInstaller.h src/SystemWeb.cpp src/SystemWeb.h src/SitWriter.cpp src/SitWriter.h src/Tree.cpp src/Tree.h src/CodeSign.cpp src/CodeSign.h)
+add_executable(updraft-client src/main.cpp ${_client})
 target_link_libraries(updraft-client PRIVATE updraft_lite_core "-framework SystemConfiguration" "-framework CoreServices" "-framework CoreFoundation")
 target_compile_options(updraft-client PRIVATE -Wall -Wextra -Wno-deprecated-declarations)   # the calls of 10.4 are old by now
 add_custom_command(TARGET updraft-client POST_BUILD VERBATIM
@@ -26,6 +27,9 @@ target_link_libraries(Updraft PRIVATE updraft_lite_core "-framework Cocoa")
 target_compile_options(Updraft PRIVATE -Wall -Wextra -Wno-deprecated-declarations)
 
 if(NOT CMAKE_CROSSCOMPILING)
+  add_executable(signer test/signer.cpp ${_client})   # the check of Windows programs that the client for Windows 95 has, for test/signer.py
+  target_link_libraries(signer PRIVATE updraft_lite_core "-framework SystemConfiguration" "-framework CoreServices" "-framework CoreFoundation")
+  target_compile_options(signer PRIVATE -Wno-deprecated-declarations)
   list(REMOVE_ITEM _window window/main.mm)
   add_executable(snap MACOSX_BUNDLE test/snap.mm ${_window} window/Updraft.icns)   # draws the window into a picture
   target_link_libraries(snap PRIVATE updraft_lite_core "-framework Cocoa")

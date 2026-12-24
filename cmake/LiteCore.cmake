@@ -89,7 +89,8 @@ endforeach()
 list(APPEND _core "${UPDRAFT_ROOT}/libs/package/src/Tar.cpp" "${UPDRAFT_ROOT}/libs/package/src/Gunzip.cpp" "${UPDRAFT_ROOT}/libs/package/src/EntryPath.cpp"
      "${UPDRAFT_ROOT}/libs/uds_lang/src/Program.cpp" "${UPDRAFT_ROOT}/libs/uds_lang/src/Strings.cpp" "${UPDRAFT_ROOT}/libs/uds_runtime/src/TextEdit.cpp")
 set(UPDRAFT_CLIENT_VERSION "${PROJECT_VERSION}" CACHE STRING "The version the client says it is: what a package that replaces it must have")
-add_library(updraft_lite_core STATIC ${_core} "${UPDRAFT_ROOT}/libs/lite/cross/NoRandom.cpp" "${UPDRAFT_ROOT}/libs/lite/cross/Tls.cpp")
+add_library(updraft_lite_core STATIC ${_core} "${UPDRAFT_ROOT}/libs/lite/cross/NoRandom.cpp" "${UPDRAFT_ROOT}/libs/lite/cross/Tls.cpp"
+  "${UPDRAFT_ROOT}/libs/lite/cross/Cms.cpp" "${UPDRAFT_ROOT}/libs/lite/cross/Authorities.cpp" "${UPDRAFT_ROOT}/libs/lite/cross/Authenticode.cpp")
 target_compile_features(updraft_lite_core PUBLIC cxx_std_20)
 target_compile_definitions(updraft_lite_core PRIVATE UPDRAFT_LITE_VERSION="${UPDRAFT_CLIENT_VERSION}")
 target_include_directories(updraft_lite_core PUBLIC "${UPDRAFT_ROOT}/libs/base/include" "${UPDRAFT_ROOT}/libs/model/include"

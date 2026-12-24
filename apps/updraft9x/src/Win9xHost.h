@@ -33,8 +33,8 @@ public:
     // 95 to NT 4 have no https of their own, and XP's is too old for today's servers.
     bool securesItself() const override { return true; }
     std::unique_ptr<lite::Stream> secured(std::unique_ptr<lite::Stream> plain, const std::string &server, std::string *why) override;
-    bool checksSigners() const override;
-    std::string signerProblem(const std::string &file, const std::string &subject) const override;
+    bool checksSigner(const InstallerSpec::Signer &signer, const std::string &extension) const override;
+    std::string signerProblem(const std::string &file, const InstallerSpec::Signer &signer) override;
 
     static std::string programFolder();   // where updraft9x.exe is
     // An administrator runs what the settings say: "" when nobody else can change them, else why not.

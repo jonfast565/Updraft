@@ -112,6 +112,24 @@ if [ -f "$NEXT/updraft-client" ]; then
   "$OUT/self/client/updraft-client" status > "$OUT/self3.txt" 2>&1 || true
 fi
 
+# who signed it: with SIGNED="/an/application.app" that a vendor signed, and its TEAM, also a good one
+publish vendor unsigned "$OUT/files/image.dmg" --signer-team ABCDE12345
+publish vendor package "$OUT/files/package.dmg" --signer-team ABCDE12345
+vendor=(unsigned package)
+if [ -n "${SIGNED:-}" ]; then
+  mkdir "$SAMPLES/signed"; ditto "$SIGNED" "$SAMPLES/signed/$(basename "$SIGNED")"; image signed
+  cp -R "$SAMPLES/signed" "$SAMPLES/changed"; echo more >> "$(find "$SAMPLES/changed" -name Info.plist | head -1)"; image changed
+  publish vendor signed "$OUT/files/signed.dmg" --signer-team "$TEAM"
+  publish vendor stranger "$OUT/files/signed.dmg" --signer-team ABCDE12345
+  publish vendor changed "$OUT/files/changed.dmg" --signer-team "$TEAM"
+  vendor+=(signed stranger changed)
+fi
+settings vendor "${vendor[@]}"
+mkdir "$OUT/Vendors"; sed -i '' "s|$OUT/Applications|$OUT/Vendors|" "$OUT/vendor/client/config.jsn"
+"$OUT/vendor/client/updraft-client" install-all > "$OUT/vendor.txt" 2>&1 || true
+rm -rf "$OUT/signer"
+if [ -x "$(dirname "$CLIENT")/signer" ]; then python3 "$ROOT/apps/updraft-macosx/test/signer.py" "$(dirname "$CLIENT")/signer" "$OUT/signer" > "$OUT/signer.txt" 2>&1 & fi
+
 # https with an authority only this client's own list knows, so the system refuses and the client's own TLS answers
 mkdir -p "$OUT/tls/www"; cp -R "$OUT/quick/updates" "$OUT/tls/www/updates"
 openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 30 -subj "/CN=Test authority" -keyout "$OUT/tls/ca.pem" -out "$OUT/tls/ca.crt" 2>/dev/null
@@ -182,6 +200,16 @@ if [ -f "$NEXT/updraft-client" ]; then
   cmp -s "$NEXT/updraft-client" "$OUT/self/client/updraft-client" && [ -x "$OUT/Own/Updraft.app/Contents/MacOS/Updraft" ] && echo "ok    the new client and window are in place" || { echo "FAIL  the client did not replace itself"; failed=1; }
 else
   echo "not tested: a client that replaces itself (build/macosx-next)"
+fi
+for line in 'unsigned  - -> 1.0.0  Failed: It is not validly signed' 'package  - -> 1.0.0  Failed: It is not validly signed'; do expect vendor.txt "$line"; done
+if [ -n "${SIGNED:-}" ]; then
+  for line in 'signed  1.0.0' 'stranger  - -> 1.0.0  Failed: It is not signed by team ABCDE12345' 'changed  - -> 1.0.0  Failed: It is not validly signed, or it was changed'; do expect vendor.txt "$line"; done
+else
+  echo "not tested: a vendor's good signature (SIGNED=, TEAM=)"
+fi
+if [ -f "$OUT/signer.txt" ]; then
+  for _ in $(seq 60); do grep -q 'nobody answers' "$OUT/signer.txt" && break; sleep 1; done
+  cat "$OUT/signer.txt"; if grep -q FAIL "$OUT/signer.txt" || ! grep -q 'ok *nobody answers' "$OUT/signer.txt"; then echo "FAIL  who signed a Windows program"; failed=1; fi
 fi
 expect nobody.txt '127.0.0.1: no connection on port 1'
 if kill -0 "$(cat "$OUT/child.pid")" 2>/dev/null; then echo "FAIL  what the endless script started still runs"; failed=1; else echo "ok    nothing of the endless script is left"; fi

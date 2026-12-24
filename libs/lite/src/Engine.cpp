@@ -284,7 +284,7 @@ std::string Engine::refusal(const Manifest &m, const Product &product, bool *set
     if (const std::string why = a->url.empty() ? std::string() : vendorAddress(*a, &vendor); !why.empty()) return why;
     const std::string name = fileName(*a);
     if (!Paths::validName(name)) return "The file's name cannot be used here";
-    if (a->installer->signer && !m_host.checksSigners()) return "The vendor's signature cannot be checked here";
+    if (a->installer->signer && !m_host.checksSigner(*a->installer->signer, Paths::extension(name))) return "The vendor's signature cannot be checked here";
     const std::string system = m_host.refusal(*a->installer, Paths::extension(name));
     if (!system.empty()) return system;
     const std::string owner = ownerRefusal(*a->installer, product);
@@ -639,8 +639,8 @@ bool Engine::execute(const Product &product, const Offer &offer, const std::stri
     RunResult result;
     if (!Files::matches(m_host, file, offer.artifact.size, offer.artifact.sha256))   // once more, right before it runs
         result.error = "The file changed on this computer before it could run";
-    else if (result.error = spec.signer ? m_host.signerProblem(file, spec.signer->subject) : std::string(); result.error.empty())
-        result = m_host.run({file, m_host.paths().join(m_folder, "work"), spec.type, Arguments::of(spec, file), spec.timeoutMinutes * 60, spec.attended, m_config.applications});
+    else if (result.error = spec.signer ? m_host.signerProblem(file, *spec.signer) : std::string(); result.error.empty())
+        result = m_host.run({file, m_host.paths().join(m_folder, "work"), spec.type, Arguments::of(spec, file), spec.timeoutMinutes * 60, spec.attended, m_config.applications, spec.signer});
 
     bool restart = offer.artifact.requiresReboot;
     const Attempt end = judge(spec, result, &restart);

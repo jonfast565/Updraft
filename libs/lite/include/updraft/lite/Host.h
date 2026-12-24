@@ -25,6 +25,7 @@ struct UPDRAFT_LITE_EXPORT RunRequest {
     int timeoutSeconds = 3600;
     bool attended = false;             // start it and return: its window is the point
     std::string applications;          // where an application from an archive goes, "" = the system's own folder
+    std::optional<InstallerSpec::Signer> signer = {};   // of the application in an archive, which signerProblem cannot see
     std::string startIn = {};          // the folder a program starts in, "" = `folder`
     const std::string &start() const { return startIn.empty() ? folder : startIn; }
 };
@@ -91,9 +92,9 @@ public:
     virtual bool tellsHowItEnded(const std::string &) const { return false; }   // runInstalled works here for that file
     // An application put in place of the one before: going back to an older one needs no uninstaller.
     virtual bool replaces(const std::string &) const { return false; }   // by extension
-    // Who signed a file: "" = `subject` did, and the signature is good. Unknown is never good.
-    virtual bool checksSigners() const { return false; }
-    virtual std::string signerProblem(const std::string &, const std::string &) const { return "The vendor's signature cannot be checked here"; }
+    // Who signed a file: "" = this signer did, and the signature is good. Unknown is never good.
+    virtual bool checksSigner(const InstallerSpec::Signer &, const std::string &) const { return false; }   // in a file with this extension
+    virtual std::string signerProblem(const std::string &, const InstallerSpec::Signer &) { return "The vendor's signature cannot be checked here"; }
     virtual Charset::Name charset() const { return Charset::Name::Ascii; }   // of the text its window draws
     virtual void working(const std::string &) {}              // "Installing Fonts 2.0": for a window that can say so
 

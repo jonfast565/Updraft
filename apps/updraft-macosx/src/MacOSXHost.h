@@ -20,6 +20,8 @@ public:
 #else
     std::string platform() const override { return "macosx-x86"; }   // 32 and 64 bit
 #endif
+    bool checksSigner(const InstallerSpec::Signer &signer, const std::string &extension) const override;
+    std::string signerProblem(const std::string &file, const InstallerSpec::Signer &signer) override;
     lite::Computer *computer() override { return &m_computer; }
     std::string program() const override { return programFolder() + "/updraft-client"; }
     std::string machineName() const override;

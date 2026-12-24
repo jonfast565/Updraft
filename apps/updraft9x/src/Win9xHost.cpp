@@ -1,6 +1,7 @@
 #include "Win9xHost.h"
 
 #include "BatchWrapper.h"
+#include "Authenticode.h"
 #include "NtSigner.h"
 #include "NtSystem.h"
 #include "NtWeb.h"
@@ -164,8 +165,18 @@ RunResult Win9xHost::runInstalled(const RunRequest &request)
 
 lite::ProxySettings Win9xHost::proxies() const { return SystemProxy::read(); }
 bool Win9xHost::secure() const { return NtWeb::there(); }
-bool Win9xHost::checksSigners() const { return NtSigner::there(); }
-std::string Win9xHost::signerProblem(const std::string &file, const std::string &subject) const { return NtSigner::problem(file, subject); }
+// Windows before Vista does not know the signatures of today, so programs are checked here.
+bool Win9xHost::checksSigner(const InstallerSpec::Signer &signer, const std::string &extension) const
+{
+    return !signer.subject.empty() && (extension == ".exe" || NtSigner::there());
+}
+
+std::string Win9xHost::signerProblem(const std::string &file, const InstallerSpec::Signer &signer)
+{
+    constexpr int kVista = 6;
+    const bool ours = lite::Paths::extension(file) == ".exe" && !(NtSigner::there() && NtSystem::version() >= kVista);
+    return ours ? lite::Authenticode(*this, programFolder()).problem(file, signer.subject) : NtSigner::problem(file, signer.subject);
+}
 
 std::unique_ptr<lite::Stream> Win9xHost::fetch(const lite::Address &file, const std::optional<lite::Proxy> &proxy, Answer *answer, std::string *why)
 {

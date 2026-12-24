@@ -75,8 +75,8 @@ public:
         *why = "its certificate is for another server";
         return nullptr;
     }
-    bool checksSigners() const override { return signers; }
-    std::string signerProblem(const std::string &, const std::string &subject) const override { return subject == signer ? "" : "It is signed by " + signer; }
+    bool checksSigner(const InstallerSpec::Signer &, const std::string &) const override { return signers; }
+    std::string signerProblem(const std::string &, const InstallerSpec::Signer &by) override { return by.subject == signer ? "" : "It is signed by " + signer; }
     lite::ProxySettings proxies() const override { return system; }
     lite::RunResult runInstalled(const lite::RunRequest &r) override { installedRuns.push_back(r); return installedResult; }
     std::unique_ptr<lite::Stream> fetch(const lite::Address &file, const std::optional<lite::Proxy> &proxy, Answer *answer, std::string *why) override

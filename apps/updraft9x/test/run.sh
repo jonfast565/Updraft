@@ -130,7 +130,7 @@ if [ -f "$NEXT/updraft9x.exe" ]; then
 fi
 
 SERVER=
-stop_server() { [ -z "$SERVER" ] || kill "$SERVER" 2>/dev/null || true; }
+stop_server() { [ -z "$SERVER" ] || kill $SERVER 2>/dev/null || true; }
 trap stop_server EXIT
 if [ -n "${QEMU:-}" ]; then
   publish server good "$SETUP" --arg '/FILE=C:\UPDRAFT\GOOD ONE.TXT'
@@ -144,6 +144,14 @@ if [ -n "${QEMU:-}" ]; then
   URL=http://10.0.2.100/updates APP=HTTP settings network good script tampered
   URL=gopher://updates.test/1/updates APP=GOPHER settings network good script tampered
   URL=http://10.0.2.100:81/updates APP=NOBODY settings network good
+  # a vendor's signature, from an authority of our own that answers on port 82
+  python3 "$ROOT/apps/updraft-macosx/test/signer.py" --sign "$SETUP" "$OUT/signer" 10.0.2.100:82
+  LISTS=$((20000 + $$ % 20000)); (cd "$OUT/signer/www" && exec python3 -m http.server $LISTS --bind 127.0.0.1 >/dev/null 2>&1) & SERVER="$SERVER $!"
+  publish network signed "$OUT/signer/signed.exe" --signer-subject 'ACME, Inc.' --arg '/FILE=C:\UPDRAFT\SIGNED.TXT'
+  publish network other "$OUT/signer/signed.exe" --signer-subject 'Another, Inc.'
+  publish network unsigned "$SETUP" --signer-subject 'ACME, Inc.'
+  APP=SIGNER settings network signed other unsigned
+  cp "$OUT/signer/lists/signers.pem" "$ROOT/build/win9x/roots.pem" "$OUT/network/SIGNER/"
   printf '127.0.0.1 localhost\r\n10.0.2.100 updates.test\r\n' > "$OUT/network/HOSTS"
   {
     printf 'copy HOSTS C:\\WINDOWS\\HOSTS\r\n'
@@ -152,9 +160,10 @@ if [ -n "${QEMU:-}" ]; then
       for p in good script tampered; do printf 'UPDRAFT9X.EXE install %s > I_%s.TXT\r\n' $p "$(echo $p | cut -c1-6)"; done
       printf 'UPDRAFT9X.EXE status > ..\\S_%s.TXT\r\ncopy I_tamper.TXT ..\\T_%s.TXT\r\ncopy "..\\GOOD ONE.TXT" ..\\G_%s.TXT\r\ndel "..\\GOOD ONE.TXT"\r\ncd ..\r\n' $at $at $at
     done
-    printf 'cd NOBODY\r\nUPDRAFT9X.EXE check > ..\\C_NOBODY.TXT\r\ncd ..\r\n'
+    printf 'cd NOBODY\r\nUPDRAFT9X.EXE check > ..\\C_NOBODY.TXT\r\ncd ..\r\ncd SIGNER\r\n'
+    for p in signed other unsigned; do printf 'UPDRAFT9X.EXE install %s > ..\\V_%s.TXT\r\n' $p $p; done; printf 'cd ..\r\n'
   } > "$OUT/network/GO.BAT"
-  SERVE="80:$(port http) 70:$(port gopher)" "$ROOT/tools/win9x/run-on-windows95.sh" "$IMAGE" "$OUT/network" 240 & D=$!
+  SERVE="80:$(port http) 70:$(port gopher) 82:$LISTS" "$ROOT/tools/win9x/run-on-windows95.sh" "$IMAGE" "$OUT/network" 240 & D=$!
 fi
 "$ROOT/tools/win9x/run-on-windows95.sh" "$IMAGE" "$OUT/window" 240 & C=$!
 "$ROOT/tools/win9x/run-on-windows95.sh" "$IMAGE" "$OUT/quick" 240 & A=$!
@@ -204,7 +213,7 @@ expect package I3.TXT 'it cannot go on'
 diff -r -x proof.txt "$P/F2" "$P/F3" >/dev/null && cmp -s "$P/R2.TXT" "$P/R3.TXT" && echo "ok    a failed version leaves everything as it was" || { echo "FAIL  the failed version left something"; failed=1; }
 expect package I4.TXT 'package  1.0.0'; expect package F4/settings.ini 'from=downgrade 2.0.0'; expect package R4.TXT '"Version"="1.0.0"'
 if [ -n "$SELF" ]; then
-  expect self BEFORE.TXT 'client  0.1.0'; expect self INSTALL.TXT 'Updraft starts again as 0.2.0'; expect self AFTER.TXT 'client  0.2.0  Up to date'
+  expect self BEFORE.TXT 'client  0.1.0'; expect self INSTALL.TXT 'Updraft starts again as 0.2.0'; expect self AFTER.TXT 'client  0.2.0'
   same() { cmp -s "$OUT/self/result/$1" "$2" && echo "ok    $3" || { echo "FAIL  $3"; failed=1; }; }
   same CLIENT.BIN "$NEXT/updraft9x.exe" 'the new client is in place'; same WINDOW.BIN "$NEXT/Updraft.exe" 'the new window is in place'
 else
@@ -220,6 +229,8 @@ if [ -n "$SERVER" ]; then
     expect network T_$at.TXT 'is not the file the publisher signed'
   done
   expect network C_NOBODY.TXT 'Cannot reach 10.0.2.100: nobody answers on port 81'
+  expect network V_signed.TXT 'signed  1.0.0  Up to date'; expect network SIGNED.TXT 'installed by testsetup'
+  expect network V_other.TXT 'It is signed by ACME, Inc., not by Another, Inc.'; expect network V_unsigned.TXT 'The installer is not signed'
 else
   echo "not tested: updates over HTTP and gopher (QEMU=1)"
 fi

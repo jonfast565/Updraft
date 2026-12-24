@@ -1,5 +1,6 @@
 #pragma once
 #include "MacOSXHost.h"
+#include "updraft/lite/Payload.h"
 
 #include <string>
 #include <vector>
@@ -20,6 +21,7 @@ private:
     // Installs the right one of what is in `folder`, `copied` when it is ours to move.
     lite::RunResult choose(const std::string &folder, bool copied);
     std::string place(const std::string &name) const;   // from m_area into the Applications folder; "" or why not
+    std::string signedBy(const lite::Payload::Item &item, const std::string &path) const;   // "" when nobody is asked for, or it is right
     bool leaveImage() const;
     lite::RunResult start(const std::vector<std::string> &line) const { return MacOSXHost::execute(line, m_request.folder, m_request.timeoutSeconds); }
     static lite::RunResult failed(std::string why) { return {lite::RunResult::End::NotStarted, -1, std::move(why)}; }
