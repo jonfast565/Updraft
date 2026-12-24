@@ -1834,11 +1834,11 @@ public:
         UPDRAFT_COMPARE(VmPanel::vmsOf(O{{"vm.lab01", "suspended"}, {"vms.count", 1}, {"cpu.percent", 3}}).size(), qsizetype(1));
         UPDRAFT_COMPARE(ScriptOutputView::outcomeText(O{{"outcome", "applied"}, {"code", "paused"}}), QString("Paused"));
         UPDRAFT_COMPARE(InstallLogView::stateText("paused"), QString("Paused"));
-        const auto built = ConsoleWindow::jobCommand(fleet::JobControl::Op::Pause, "cmd-1", {"0123456789abcdef"}, 5);
+        const auto built = ConsoleCore::jobCommand(fleet::JobControl::Op::Pause, "cmd-1", {"0123456789abcdef"}, 5);
         REQUIRE(built.command);
         UPDRAFT_COMPARE(built.command->machines, (std::vector<std::string>{"0123456789abcdef"}));
         REQUIRE(built.command->serial > 5);
-        REQUIRE(!ConsoleWindow::vmCommand(fleet::VmEntry::Op::Create, {"lab01"}, "0123456789abcdef", 0).command);
+        REQUIRE(!ConsoleCore::vmCommand(fleet::VmEntry::Op::Create, {"lab01"}, "0123456789abcdef", 0).command);
     }
 
     // The snapshot facts as the panel reads them: what is not known is said, and odd values are never shown as facts.

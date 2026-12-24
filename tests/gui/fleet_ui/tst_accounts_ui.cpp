@@ -141,7 +141,7 @@ public:
         const std::string secret = c.s.enrol(c.s.token("alice"));
         c.s.clock += 30;
         Console x;
-        UPDRAFT_COMPARE(x.w.session()->button()->text(), QString("Not signed in"));
+        UPDRAFT_COMPARE(x.w.accountButton()->text(), QString("Not signed in"));
         REQUIRE(x.w.sidebar()->item(ConsoleWindow::AccountsIdx)->isHidden());
         x.w.session()->askToSignIn(QUrl("http://fleet.example.com"));
         x.dialog()->userEdit()->setText("alice");
@@ -166,7 +166,7 @@ public:
         QTest::keyClick(x.dialog()->codeEdit(), Qt::Key_Return);
         UPDRAFT_TRY(x.client.connected(), 5000);
         UPDRAFT_TRY(!x.dialog(), 2000);
-        UPDRAFT_COMPARE(x.w.session()->button()->text(), QString("alice · operator"));
+        UPDRAFT_COMPARE(x.w.accountButton()->text(), QString("alice · operator"));
         UPDRAFT_COMPARE(x.w.currentPage(), ConsoleWindow::OverviewIdx);
         // kept for next time, and signing out forgets it
         const std::string kept = fleet_client::SavedSession::token(x.store, c.s.base()).value();
@@ -177,7 +177,7 @@ public:
             w.session()->setStore(&x.store);
             REQUIRE(w.session()->resume(c.url()));
             UPDRAFT_TRY(w.session()->session().has_value(), 5000);
-            UPDRAFT_COMPARE(w.session()->button()->text(), QString("alice · operator"));
+            UPDRAFT_COMPARE(w.accountButton()->text(), QString("alice · operator"));
         }
         x.w.session()->signOut();
         UPDRAFT_TRY(x.dialog(), 5000);
@@ -211,7 +211,7 @@ public:
         UPDRAFT_TRY(x.dialog()->companyButton()->isVisible(), 5000);
         x.dialog()->companyButton()->click();
         UPDRAFT_TRY(x.client.connected(), 10000);
-        UPDRAFT_COMPARE(x.w.session()->button()->text(), QString("pat@example.com · viewer"));
+        UPDRAFT_COMPARE(x.w.accountButton()->text(), QString("pat@example.com · viewer"));
         x.w.session()->signOut();
         UPDRAFT_TRY(x.opened.size() == 2, 5000);
         UPDRAFT_COMPARE(x.opened[1].path(), QString("/logout"));   // the company's own sign-out page
@@ -271,7 +271,7 @@ public:
         UPDRAFT_COMPARE(x.w.machines()->model()->rowCount(), 1);
         UPDRAFT_COMPARE(x.w.currentPage(), ConsoleWindow::MachinesIdx);
         REQUIRE(x.w.bannerButton()->isVisible());
-        UPDRAFT_COMPARE(x.w.session()->button()->text(), QString("Not signed in"));
+        UPDRAFT_COMPARE(x.w.accountButton()->text(), QString("Not signed in"));
         look(&x.w, "fleet-25-session-ended");
         look(x.dialog(), "fleet-26-sign-in-again");
         x.dialog()->reject();   // later, from the banner
@@ -506,12 +506,12 @@ public:
         UPDRAFT_TRY(x.dialog()->problem()->isVisible(), 5000);
         UPDRAFT_COMPARE(x.dialog()->problem()->text(), QString("The server refused the admin token."));
         look(x.dialog(), "fleet-34-sign-in-token");
-        UPDRAFT_COMPARE(x.w.session()->button()->text(), QString("alice · viewer"));   // nothing changed yet
+        UPDRAFT_COMPARE(x.w.accountButton()->text(), QString("alice · viewer"));   // nothing changed yet
         x.dialog()->reject();
         UPDRAFT_TRY(!x.dialog(), 2000);
         withToken("shared");
         UPDRAFT_TRY(x.w.session()->session() && x.w.session()->session()->shared, 5000);
-        UPDRAFT_COMPARE(x.w.session()->button()->text(), QString("Shared admin token"));
+        UPDRAFT_COMPARE(x.w.accountButton()->text(), QString("Shared admin token"));
         REQUIRE(x.w.sidebar()->item(ConsoleWindow::AccountsIdx)->isHidden());
         REQUIRE(!text(s).contains("shared"));
         x.w.showPage(ConsoleWindow::SettingsIdx);

@@ -7,14 +7,15 @@
 
 namespace updraft::fleet_ui {
 
-ResultsDesk::ResultsDesk(QtFleetClient *client, QWidget *window, QObject *parent) : QObject(parent), m_client(client), m_window(window)
+ResultsDesk::ResultsDesk(QtFleetClient *client, DialogHost *host, QObject *parent) : QObject(parent), m_client(client), m_host(host)
 {
     connect(m_client, &QtFleetClient::commandsChanged, this, &ResultsDesk::lookForComplete);
 }
 
 ResultsWindow *ResultsDesk::make()
 {
-    m_open = new ResultsWindow(m_client, m_window);
+    m_open = new ResultsWindow(m_client, m_host->parent());
+    m_host->keep(m_open);
     m_open->show();
     m_open->raise();
     return m_open;

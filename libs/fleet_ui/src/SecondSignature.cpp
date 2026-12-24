@@ -73,7 +73,19 @@ QString SignerText::note(const fleet::CommandKeys &keys)
 
 // ---- the keys file --------------------------------------------------------------------------------------------------
 
-KeysFileEdit::KeysFileEdit(QWidget *parent) : QWidget(parent), m_file(new QLineEdit), m_status(new QLabel)
+KeysFile::KeysFile(QObject *parent) : QObject(parent), m_note(SignerText::note({})) {}
+
+void KeysFile::setFile(const QString &file)
+{
+    m_file = file.trimmed();
+    std::string why;
+    const auto keys = m_file.isEmpty() ? fleet::CommandKeys{} : fleet::CommandKeys::load(m_file.toStdString(), &why);
+    m_keys = keys.value_or(fleet::CommandKeys{});
+    m_note = keys ? SignerText::note(m_keys) : QStringLiteral("Not used: %1.").arg(QString::fromStdString(why));
+    emit changed(m_file);
+}
+
+KeysFileEdit::KeysFileEdit(KeysFile *keys, QWidget *parent) : QWidget(parent), m_keys(keys), m_file(new QLineEdit), m_status(new QLabel)
 {
     m_status->setWordWrap(true);
     m_status->setTextFormat(Qt::PlainText);
@@ -84,24 +96,13 @@ KeysFileEdit::KeysFileEdit(QWidget *parent) : QWidget(parent), m_file(new QLineE
     l->setContentsMargins(0, 0, 0, 0);
     l->addLayout(row);
     l->addWidget(m_status);
-    connect(m_file, &QLineEdit::editingFinished, this, &KeysFileEdit::load);
-    m_status->setText(SignerText::note(m_keys));
-}
-
-void KeysFileEdit::setFile(const QString &file)
-{
-    m_file->setText(file);
-    load();
-}
-
-void KeysFileEdit::load()
-{
-    const QString file = m_file->text().trimmed();
-    std::string why;
-    auto keys = file.isEmpty() ? fleet::CommandKeys{} : fleet::CommandKeys::load(file.toStdString(), &why);
-    m_keys = keys.value_or(fleet::CommandKeys{});
-    m_status->setText(keys ? SignerText::note(m_keys) : QStringLiteral("Not used: %1.").arg(QString::fromStdString(why)));
-    emit changed(file);
+    const auto show = [this] {
+        m_file->setText(m_keys->file());
+        m_status->setText(m_keys->note());
+    };
+    connect(m_file, &QLineEdit::editingFinished, this, [this] { m_keys->setFile(m_file->text()); });
+    connect(m_keys, &KeysFile::changed, this, show);
+    show();
 }
 
 // ---- the list -------------------------------------------------------------------------------------------------------
@@ -308,13 +309,12 @@ void ReviewDialog::approve()
 
 // ---- the server -----------------------------------------------------------------------------------------------------
 
-PendingWatcher::PendingWatcher(QtFleetClient *client, PendingPanel *panel, QObject *parent) : QObject(parent), m_client(client), m_panel(panel)
+PendingWatcher::PendingWatcher(QtFleetClient *client, const DialogHost *host, QObject *parent) : QObject(parent), m_client(client)
 {
     connect(client, &QtFleetClient::commandsChanged, this, &PendingWatcher::refresh);
-    connect(panel, &PendingPanel::reviewRequested, this, &PendingWatcher::review);
-    m_prompt = [this](const CommandReview &r, const std::vector<std::string> &older, const QString &keyFile) {
-        ReviewDialog dlg(r, older, keyFile, m_panel->window());
-        dlg.exec();
+    m_prompt = [host](const CommandReview &r, const std::vector<std::string> &older, const QString &keyFile) {
+        ReviewDialog dlg(r, older, keyFile, host->parent());
+        host->exec(dlg);
         return Outcome{dlg.decision(), dlg.approval(), QString::fromStdString(dlg.key().path())};
     };
 }
@@ -322,7 +322,7 @@ PendingWatcher::PendingWatcher(QtFleetClient *client, PendingPanel *panel, QObje
 void PendingWatcher::setKeys(const fleet::CommandKeys &keys)
 {
     m_keys = keys;
-    show();
+    open();
 }
 
 void PendingWatcher::refresh()
@@ -330,15 +330,15 @@ void PendingWatcher::refresh()
     m_client->poll(QStringLiteral("/admin/pending"), [this](int status, const QJsonObject &body) {
         if (status != 200 && status != 404) return;   // 404: a server from before second signatures, where nothing waits
         m_answer = status == 200 ? QtJson::fromQt(body) : base::Json();
-        show();
+        open();
     });
 }
 
-void PendingWatcher::show()
+void PendingWatcher::open()
 {
-    int unreadable = 0;
-    m_waiting = CommandReview::openAll(m_answer, m_keys, &unreadable);
-    m_panel->setWaiting(m_waiting, unreadable, !m_keys.empty());
+    m_unreadable = 0;
+    m_waiting = CommandReview::openAll(m_answer, m_keys, &m_unreadable);
+    emit changed();
 }
 
 qint64 PendingWatcher::highestSerial() const

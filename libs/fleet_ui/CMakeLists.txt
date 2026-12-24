@@ -3,7 +3,7 @@
 updraft_add_library(fleet_ui
   SOURCES include/updraft/fleet_ui/PushAgain.h src/PushAgain.cpp include/updraft/fleet_ui/MachinePicker.h src/MachinePicker.cpp include/updraft/fleet_ui/Choices.h src/Choices.cpp include/updraft/fleet_ui/MachineAboutDialog.h src/MachineAboutDialog.cpp include/updraft/fleet_ui/ExceptionDialog.h src/ExceptionDialog.cpp include/updraft/fleet_ui/MachinesModel.h include/updraft/fleet_ui/MachineFilterModel.h
           include/updraft/fleet_ui/StatTile.h include/updraft/fleet_ui/VersionBar.h include/updraft/fleet_ui/OverviewPage.h
-          include/updraft/fleet_ui/MachinesPage.h include/updraft/fleet_ui/SettingsPage.h include/updraft/fleet_ui/ConsoleWindow.h
+          include/updraft/fleet_ui/MachinesPage.h include/updraft/fleet_ui/SettingsPage.h include/updraft/fleet_ui/ConsoleWindow.h include/updraft/fleet_ui/ConsoleCore.h src/ConsoleCore.cpp include/updraft/fleet_ui/DialogHost.h src/DialogHost.cpp
           include/updraft/fleet_ui/PushPlanner.h include/updraft/fleet_ui/PushController.h include/updraft/fleet_ui/PushDialog.h
           include/updraft/fleet_ui/SoftwarePage.h include/updraft/fleet_ui/RolloutsPage.h include/updraft/fleet_ui/CompliancePage.h include/updraft/fleet_ui/RuleEditorDialog.h include/updraft/fleet_ui/ActivityPage.h include/updraft/fleet_ui/FleetEvents.h include/updraft/fleet_ui/RuleTextEdit.h include/updraft/fleet_ui/FleetTray.h include/updraft/fleet_ui/ScriptOutputView.h include/updraft/fleet_ui/OutputPane.h include/updraft/fleet_ui/InstallLogView.h
           include/updraft/fleet_ui/QtFleetClient.h

@@ -1,5 +1,6 @@
 #pragma once
 #include "updraft/fleet/CommandReview.h"
+#include "updraft/fleet_ui/DialogHost.h"
 #include "updraft/fleet_ui/Export.h"
 #include "updraft/packager_ui/KeyField.h"
 #include "updraft/fleet_ui/QtFleetClient.h"
@@ -28,24 +29,38 @@ public:
     static QString note(const fleet::CommandKeys &keys);      // the keys file in a sentence
 };
 
-// Settings: the file with the operators' public keys (command_keys and require_cosign, as in the agents' config).
-class UPDRAFT_FLEET_UI_EXPORT KeysFileEdit : public QWidget {
+// The operators' public keys (command_keys and require_cosign, as in the agents' config), read from a file. It names who
+// signed and says which actions need two signatures, so everything that sends asks this one.
+class UPDRAFT_FLEET_UI_EXPORT KeysFile : public QObject {
     Q_OBJECT
 public:
-    explicit KeysFileEdit(QWidget *parent = nullptr);
+    explicit KeysFile(QObject *parent = nullptr);
     void setFile(const QString &file);
+    const QString &file() const { return m_file; }
     const fleet::CommandKeys &keys() const { return m_keys; }   // empty without a (good) file
-    QLineEdit *edit() const { return m_file; }
-    QLabel *status() const { return m_status; }
+    const QString &note() const { return m_note; }              // what it holds, or why it is not used
 
 signals:
     void changed(const QString &file);
 
 private:
-    void load();
+    QString m_file, m_note;
+    fleet::CommandKeys m_keys;
+};
+
+// Settings: which file that is.
+class UPDRAFT_FLEET_UI_EXPORT KeysFileEdit : public QWidget {
+    Q_OBJECT
+public:
+    explicit KeysFileEdit(KeysFile *keys, QWidget *parent = nullptr);
+    const fleet::CommandKeys &keys() const { return m_keys->keys(); }
+    QLineEdit *edit() const { return m_file; }
+    QLabel *status() const { return m_status; }
+
+private:
+    KeysFile *m_keys;
     QLineEdit *m_file;
     QLabel *m_status;
-    fleet::CommandKeys m_keys;
 };
 
 // The commands waiting for a second person, each read from the bytes its first signer signed. Hidden while there are none.
@@ -109,7 +124,7 @@ private:
     QByteArray m_approval;
 };
 
-// Keeps the panel up to date with the server and carries a decision back to it.
+// The commands that wait on the server for a second person, and the way a decision goes back to it.
 class UPDRAFT_FLEET_UI_EXPORT PendingWatcher : public QObject {
     Q_OBJECT
 public:
@@ -120,26 +135,29 @@ public:
     };
     using Prompt = std::function<Outcome(const fleet::CommandReview &review, const std::vector<std::string> &older, const QString &keyFile)>;
 
-    PendingWatcher(QtFleetClient *client, PendingPanel *panel, QObject *parent = nullptr);
+    PendingWatcher(QtFleetClient *client, const DialogHost *host, QObject *parent = nullptr);
     void setKeys(const fleet::CommandKeys &keys);
     const fleet::CommandKeys &keys() const { return m_keys; }
     void setPrompt(Prompt prompt) { m_prompt = std::move(prompt); }   // tests answer in place of the dialog
     void refresh();
+    void review(const QString &id);
+    const std::vector<fleet::CommandReview> &waiting() const { return m_waiting; }
+    int unreadable() const { return m_unreadable; }   // more that this version can't read
     qint64 highestSerial() const;   // among those waiting: their serials are taken
 
 signals:
+    void changed();
     void notice(const QString &text, updraft::ui_style::Tone tone);
 
 private:
-    void show();
-    void review(const QString &id);
+    void open();
     void post(const QString &path, const QByteArray &body, const QString &done);
 
     QtFleetClient *m_client;
-    PendingPanel *m_panel;
     fleet::CommandKeys m_keys;
     base::Json m_answer;   // the server's last answer, read again when the keys change
     std::vector<fleet::CommandReview> m_waiting;
+    int m_unreadable = 0;
     Prompt m_prompt;
     QString m_keyFile;
 };

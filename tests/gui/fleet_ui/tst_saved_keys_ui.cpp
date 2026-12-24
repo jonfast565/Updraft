@@ -108,7 +108,7 @@ struct World {
         e.op = op;
         e.name = name.toStdString();
         e.snapshot = snapshot.toStdString();
-        w->requestControl(ConsoleWindow::vmCommand(op, {name}, kId, next(), snapshot), ConsoleWindow::vmSummary(e, "Lab host"), QString::fromStdString(fleet::Vms::warning(e)));
+        w->requestControl(ConsoleCore::vmCommand(op, {name}, kId, next(), snapshot), ConsoleCore::vmSummary(e, "Lab host"), QString::fromStdString(fleet::Vms::warning(e)));
     }
 };
 
@@ -135,7 +135,7 @@ public:
         goes([&] { d.vm(VmOp::Suspend, "lab02"); });
         goes([&] { d.vm(VmOp::Snapshot, "lab02", "before-3"); });
         for (const auto op : {fleet::JobControl::Op::Pause, fleet::JobControl::Op::Resume})
-            goes([&] { d.w->requestControl(ConsoleWindow::jobCommand(op, "cmd-1a2b3c4d5e6f7a8b", {kId}, d.next()), "Pause it."); });
+            goes([&] { d.w->requestControl(ConsoleCore::jobCommand(op, "cmd-1a2b3c4d5e6f7a8b", {kId}, d.next()), "Pause it."); });
         goes([&] { d.w->requestPicture(kId, "lab02"); });   // last: it counts its own serial
         UPDRAFT_COMPARE(ring.store->reads, 0);   // held since it was saved
     }
@@ -149,14 +149,14 @@ public:
         d.vm(VmOp::Delete, "lab02");
         d.vm(VmOp::Revert, "lab02", "x1");
         d.vm(VmOp::DeleteSnapshot, "lab02", "x1");
-        d.w->requestControl(ConsoleWindow::jobCommand(fleet::JobControl::Op::Stop, "cmd-1a2b3c4d5e6f7a8b", {kId}, 0), "Stop it.");
+        d.w->requestControl(ConsoleCore::jobCommand(fleet::JobControl::Op::Stop, "cmd-1a2b3c4d5e6f7a8b", {kId}, 0), "Stop it.");
         UPDRAFT_COMPARE(int(d.asked.size()), 5);
-        d.w->requestControl(ConsoleWindow::vmCommand(VmOp::Start, {"lab01"}, kId, 0), "Start it.", "Something to know.");   // a warning
+        d.w->requestControl(ConsoleCore::vmCommand(VmOp::Start, {"lab01"}, kId, 0), "Start it.", "Something to know.");   // a warning
         UPDRAFT_COMPARE(int(d.asked.size()), 6);
 
         // more than one machine, everyone, and a script are never harmless
-        fleet::Command c = *ConsoleWindow::vmCommand(VmOp::Start, {"lab01"}, kId, 0).command;
-        REQUIRE(ConsoleWindow::harmless(c));
+        fleet::Command c = *ConsoleCore::vmCommand(VmOp::Start, {"lab01"}, kId, 0).command;
+        REQUIRE(ConsoleCore::harmless(c));
         auto two = c;
         two.machines.push_back("fedcba9876543210");
         auto group = c;
@@ -165,7 +165,7 @@ public:
         all.allMachines = true;
         auto script = c;
         script.action = fleet::CommandAction::RunScript;
-        for (const auto &x : {two, group, all, script}) REQUIRE(!ConsoleWindow::harmless(x));
+        for (const auto &x : {two, group, all, script}) REQUIRE(!ConsoleCore::harmless(x));
 
         // two signatures needed: a person has to see that
         const auto other = Crypto::generateKeyPair();
