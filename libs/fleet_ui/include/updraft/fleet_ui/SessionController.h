@@ -6,6 +6,7 @@
 #include "updraft/fleet_ui/QtFleetClient.h"
 #include "updraft/fleet_ui/RoleGate.h"
 #include "updraft/fleet_ui/SignInDialog.h"
+#include "updraft/fleet_ui/SignQuestion.h"
 #include "updraft/secret_store/SecretStore.h"
 
 #include <QPointer>
@@ -39,6 +40,10 @@ public:
     // The same for My account, and for what somebody owes before going on ("password", "two-factor"). Without them there are the dialogs.
     void setAskAccount(std::function<void()> show) { m_askAccount = std::move(show); }
     void setAskOwed(std::function<void(const std::string &owes)> ask) { m_askOwed = std::move(ask); }
+    // How a person is asked whether to do now what the ended session refused. Without it nothing is sent.
+    void setAskUnsent(SureQuestion::Ask ask) { m_askUnsent = std::move(ask); }
+    // Whether something half filled in is open: then an ended session does not put its own question over it.
+    void setBusy(std::function<bool()> busy) { m_busy = std::move(busy); }
     void identify();                                  // asks the server again who this is
     secret_store::SecretStore *store() const { return m_store; }
     const std::function<bool(const QUrl &)> &browser() const { return m_browser; }
@@ -95,6 +100,8 @@ private:
     RoleGate *m_gate;
     Ask m_ask;
     std::function<void()> m_askAccount;
+    SureQuestion::Ask m_askUnsent;
+    std::function<bool()> m_busy;
     std::function<void(const std::string &)> m_askOwed;
     QPointer<SignInDialog> m_dialog;
     QPointer<AccountDialog> m_account;

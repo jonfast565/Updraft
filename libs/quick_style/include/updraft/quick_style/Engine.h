@@ -20,6 +20,7 @@ public:
     std::unique_ptr<QQuickWindow> window(const char *module, const char *type, const QVariantMap &properties = {});
     static Engine &shared();                     // one for all windows of the application, and gone with it
     static bool compiledIn(const QUrl &url);
+    static bool asking();                        // a sheet is open in one of our windows, maybe half filled in
 
 private:
     class Guard;

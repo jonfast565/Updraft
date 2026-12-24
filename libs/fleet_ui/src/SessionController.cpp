@@ -243,7 +243,7 @@ void SessionController::onEnded(const QString &why)
     m_ended = true;
     SavedSession::forget(*m_store, m_client->server().toEncoded().toStdString());
     emit changed();
-    if (!QApplication::activeModalWidget()) askToSignIn({}, why);   // never over something half filled in: the banner stays
+    if (!QApplication::activeModalWidget() && !(m_busy && m_busy())) askToSignIn({}, why);   // never over something half filled in: the banner stays
 }
 
 void SessionController::rememberUnsent(const QString &what, std::function<void()> again) { m_unsent = Unsent{what, m_lastUser, std::move(again)}; }
@@ -253,6 +253,7 @@ void SessionController::offerUnsent()
     if (!m_unsent || !m_session || !m_session->owes.empty()) return;
     const Unsent u = *std::exchange(m_unsent, std::nullopt);
     if (u.user != m_session->user) return;   // someone else signed in: it was not theirs
+    if (m_askUnsent) return m_askUnsent({QStringLiteral("Not done yet"), QStringLiteral("%1 was not sent, because your session had ended. Send it now?").arg(u.what), QStringLiteral("Send")}, u.again);
     auto *box = new QMessageBox(QMessageBox::Question, QStringLiteral("Not done yet"), QStringLiteral("%1 was not sent, because your session had ended. Send it now?").arg(u.what),
                                 QMessageBox::Yes | QMessageBox::No, m_host->parent());
     box->setAttribute(Qt::WA_DeleteOnClose);

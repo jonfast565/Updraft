@@ -2,13 +2,15 @@
 
 #include "updraft/quick_style/Graphics.h"
 
-#include <QCoreApplication>
+#include <QGuiApplication>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QPointer>
 #include <QQmlAbstractUrlInterceptor>
 #include <QQmlComponent>
 #include <QQmlNetworkAccessManagerFactory>
+
+#include <algorithm>
 
 namespace updraft::quick_style {
 
@@ -38,6 +40,16 @@ public:
 };
 
 bool Engine::compiledIn(const QUrl &url) { return url.isEmpty() || url.isRelative() || url.scheme() == u"qrc" || url.scheme() == u"image"; }
+
+bool Engine::asking()
+{
+    const auto open = [](const QObject *o) { return o->inherits("QQuickDialog") && o->property("visible").toBool(); };
+    const auto windows = QGuiApplication::topLevelWindows();
+    return std::any_of(windows.begin(), windows.end(), [&open](const QWindow *w) {
+        const auto parts = w->findChildren<QObject *>();
+        return std::any_of(parts.begin(), parts.end(), open);
+    });
+}
 
 Engine::Engine(QObject *parent) : QQmlEngine(parent), m_guard(new Guard)
 {

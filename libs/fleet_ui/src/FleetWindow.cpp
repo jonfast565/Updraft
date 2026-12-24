@@ -14,6 +14,7 @@ FleetWindow::FleetWindow(ConsoleCore *core, QObject *parent)
 {
     m_window->setIcon(ui_style::fleetIcon());
     core->host()->setWindow(m_window.get());
+    core->session()->setBusy(&quick_style::Engine::asking);
     connect(&m_desk, &ConsoleDesk::ideWanted, this, &FleetWindow::openIde);
     connect(core->session(), &SessionController::forgotten, &m_results, &ResultsWindows::closeAll);
     connect(m_window.get(), &QWindow::activeChanged, this, [this] { if (m_window->isActive()) m_desk.setInEditor(false); });

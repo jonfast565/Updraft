@@ -32,6 +32,7 @@ ConsoleDesk::ConsoleDesk(ConsoleCore *core, QObject *parent)
     m_settings.setAsk([this](const SureQuestion &question, std::function<void()> yes) { m_sure.ask(question, std::move(yes)); });
     m_software.setAsk([this](const SureQuestion &question, std::function<void()> yes) { m_sure.ask(question, std::move(yes)); });
     m_accounts.setAsk([this](const SureQuestion &question, std::function<void()> yes) { m_sure.ask(question, std::move(yes)); });
+    session()->setAskUnsent([this](const SureQuestion &question, std::function<void()> yes) { m_sure.ask(question, std::move(yes)); });
     session()->setAskAccount([this] { m_me.begin(); });
     session()->setAskOwed([this](const std::string &owes) { m_me.settle(owes); });
     m_joining.setAsk([this](const SureQuestion &question, std::function<void()> yes) { m_sure.ask(question, std::move(yes)); });
