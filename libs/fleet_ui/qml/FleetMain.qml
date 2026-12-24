@@ -19,7 +19,7 @@ T.ApplicationWindow {
     readonly property bool onMachines: desk.place === ConsoleDesk.Machines
     readonly property bool onTable: onMachines && desk.machinesView === ConsoleDesk.AllMachines
     readonly property bool onJoining: onMachines && desk.configured && desk.machinesView === ConsoleDesk.JoiningMachines
-    readonly property bool onSettings: onMachines && desk.configured && desk.machinesView === ConsoleDesk.SettingsOfMachines
+    readonly property bool onMachineSettings: onMachines && desk.configured && desk.machinesView === ConsoleDesk.SettingsOfMachines
     readonly property bool onRollouts: desk.place === ConsoleDesk.Rollouts
     readonly property bool onSoftware: desk.place === ConsoleDesk.Software
     readonly property bool onScripts: desk.place === ConsoleDesk.Scripts
@@ -29,7 +29,7 @@ T.ApplicationWindow {
     function find(): void {
         if (win.shelves) return software.find();
         if (win.onJoining) return joining.find();
-        if (win.onSettings) return settings.find();
+        if (win.onMachineSettings) return machineSettings.find();
         desk.place = ConsoleDesk.Machines;
         desk.machinesView = ConsoleDesk.AllMachines;
         table.find();
@@ -51,14 +51,14 @@ T.ApplicationWindow {
         narrowBelow: 960
         listShown: win.onMachines ? win.desk.machines.total > 0 || win.desk.configured : win.onSoftware || (win.onRollouts || win.onScripts || win.onCompliance) && win.desk.configured
         listFills: win.onTable || !win.desk.configured && win.onMachines || win.shelves
-        detailShown: win.shelves ? win.desk.software.detail : !win.onMachines || !listShown || win.onJoining || win.onSettings || win.desk.machines.chosen > 0
+        detailShown: win.shelves ? win.desk.software.detail : !win.onMachines || !listShown || win.onJoining || win.onMachineSettings || win.desk.machines.chosen > 0
         sidebar: FleetSidebar { anchors.fill: parent; desk: win.desk; narrow: space.narrow }
         list: [
             MachinesViews { z: 1; y: Theme.header + (message.visible ? message.height : 0); width: parent?.width ?? 0; visible: win.onMachines && win.desk.configured; desk: win.desk },
             MachinesTable {
                 id: table
                 anchors { fill: parent; topMargin: message.visible ? message.height : 0 }
-                visible: win.onMachines && !win.onJoining && !win.onSettings
+                visible: win.onMachines && !win.onJoining && !win.onMachineSettings
                 switchRoom: win.desk.configured ? Theme.control + 6 : 0
                 some: win.desk.machines.total > 0
                 desk: win.desk.machines
@@ -66,7 +66,7 @@ T.ApplicationWindow {
             },
             FleetState { anchors { fill: parent; topMargin: Theme.header + Theme.control } visible: table.visible && !table.some; desk: win.desk },
             JoiningList { id: joining; anchors { fill: parent; topMargin: message.visible ? message.height : 0 } visible: win.onJoining; desk: win.desk.joining },
-            SettingPlaces { anchors { fill: parent; topMargin: message.visible ? message.height : 0 } visible: win.onSettings; desk: win.desk.machineSettings },
+            SettingPlaces { anchors { fill: parent; topMargin: message.visible ? message.height : 0 } visible: win.onMachineSettings; desk: win.desk.machineSettings },
             RolloutList { anchors { fill: parent; topMargin: message.visible ? message.height : 0 } visible: win.onRollouts; desk: win.desk.rollouts },
             SoftwareList { id: software; anchors { fill: parent; topMargin: message.visible ? message.height : 0 } visible: win.onSoftware; desk: win.desk.software; configured: win.desk.configured; adding: win.desk.adding; onAddAsked: on => win.desk.adding = on; onIdeAsked: win.desk.openIde() },
             RuleList { anchors { fill: parent; topMargin: message.visible ? message.height : 0 } visible: win.onCompliance; desk: win.desk.compliance },
@@ -77,12 +77,12 @@ T.ApplicationWindow {
             OverviewPane { anchors.fill: parent; visible: win.desk.place === ConsoleDesk.Overview && win.desk.configured; desk: win.desk }
             MachinePane {
                 anchors.fill: parent
-                visible: win.onMachines && space.listShown && !win.onJoining && !win.onSettings
+                visible: win.onMachines && space.listShown && !win.onJoining && !win.onMachineSettings
                 desk: win.desk.machines
                 onMenuAsked: (from, x, y) => actions.popup(from, x, y)
             }
             JoiningPane { anchors.fill: parent; visible: win.onJoining; desk: win.desk.joining }
-            MachineSettingsPane { id: settings; anchors.fill: parent; visible: win.onSettings; desk: win.desk.machineSettings }
+            MachineSettingsPane { id: machineSettings; anchors.fill: parent; visible: win.onMachineSettings; desk: win.desk.machineSettings }
             StagedPane { anchors.fill: parent; visible: win.onRollouts && space.listShown && win.desk.rollouts.view === RolloutsDesk.Staged; desk: win.desk.rollouts.staged }
             CommandPane { anchors.fill: parent; visible: win.onRollouts && space.listShown && win.desk.rollouts.view === RolloutsDesk.Commands; desk: win.desk.rollouts.commands }
             WaitingPane { anchors.fill: parent; visible: win.onRollouts && space.listShown && win.desk.rollouts.view === RolloutsDesk.Waiting; desk: win.desk.rollouts.commands }
