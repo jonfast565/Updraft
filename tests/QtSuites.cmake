@@ -71,6 +71,8 @@ if(TARGET Qt6::Widgets)
   updraft_add_qt_test(tst_fleet_window SOURCES gui/fleet_ui/tst_fleet_window.cpp LIBS Updraft::fleet_ui updraft_fleetserver Qt6::Widgets Qt6::Quick)
   updraft_add_qt_test(tst_rollouts_quick SOURCES gui/fleet_ui/tst_rollouts_quick.cpp LIBS Updraft::fleet_ui updraft_fleetserver updraft_testsupport Qt6::Widgets Qt6::Quick)
   updraft_add_qt_test(tst_scripts_quick SOURCES gui/fleet_ui/tst_scripts_quick.cpp LIBS Updraft::fleet_ui Updraft::bundle Updraft::sealed updraft_fleetserver updraft_testsupport Qt6::Widgets Qt6::Quick)
+  updraft_add_qt_test(tst_editor_quick SOURCES gui/fleet_ui/tst_editor_quick.cpp LIBS Updraft::fleet_ui Updraft::agent Updraft::package Updraft::uds_lang updraft_fleetserver updraft_testsupport
+                      Updraft::io_curl Updraft::io_qt Qt6::Widgets Qt6::Quick)
   updraft_add_qt_test(tst_results_quick SOURCES gui/fleet_ui/tst_results_quick.cpp LIBS Updraft::fleet_ui updraft_fleetserver updraft_testsupport Qt6::Widgets Qt6::Quick)
   target_include_directories(tst_results_quick PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/results)
   updraft_add_qt_test(tst_send SOURCES gui/fleet_ui/tst_send.cpp LIBS Updraft::fleet_ui updraft_fleetserver updraft_testsupport Qt6::Widgets Qt6::Quick)

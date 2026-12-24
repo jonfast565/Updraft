@@ -98,8 +98,9 @@ T.ApplicationWindow {
     PlanSheet { form: win.desk.plan }
     ReviewSheet { desk: win.desk.rollouts.review }
     FilesSheet { desk: win.desk.files }
-    SureSheet { desk: win.desk.sure }
-    SignSheet { desk: win.desk.signing }
+    RunSheet { desk: win.desk.review; here: !win.desk.inEditor }
+    SureSheet { desk: win.desk.sure; here: !win.desk.inEditor }
+    SignSheet { desk: win.desk.signing; here: !win.desk.inEditor }
     UColors { id: colors }
     SignInSheet { model: win.desk.signIn }
 }

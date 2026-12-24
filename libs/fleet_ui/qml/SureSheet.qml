@@ -4,6 +4,7 @@ import Updraft.Style
 USheet {
     id: sheet
     required property SureDesk desk
+    property bool here: true   // the window it is in is the one that is used
     objectName: "sureSheet"
     title: desk.title
     words: desk.words
@@ -11,5 +12,5 @@ USheet {
     danger: true
     onAccepted: desk.yes()
     onRejected: desk.close()
-    Connections { target: sheet.desk; function onAsked(): void { sheet.open(); } }
+    Connections { target: sheet.desk; function onAsked(): void { if (sheet.here) sheet.open(); } }
 }

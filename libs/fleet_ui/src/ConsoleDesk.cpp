@@ -5,7 +5,7 @@ namespace updraft::fleet_ui {
 using ui_style::Tone;
 
 ConsoleDesk::ConsoleDesk(ConsoleCore *core, QObject *parent)
-    : QObject(parent), m_core(core), m_signIn(core->client(), core->session()->store(), core->session()->browser()), m_machines(core), m_sending(core), m_rollouts(core), m_activity(core), m_scripts(core)
+    : QObject(parent), m_core(core), m_signIn(core->client(), core->session()->store(), core->session()->browser()), m_machines(core), m_sending(core), m_rollouts(core), m_activity(core), m_scripts(core), m_review(core)
 {
     using C = QtFleetClient;
     using S = SessionController;
@@ -15,6 +15,8 @@ ConsoleDesk::ConsoleDesk(ConsoleCore *core, QObject *parent)
         m_sending.begin({action, product, version, packages ? std::optional(*packages) : std::nullopt, target});
     });
     core->setAskToSign([this](const SignQuestion &question, SignQuestion::Answer answer) { m_signing.ask(question, std::move(answer)); });
+    core->scriptDesk()->setAskRun([this](const ScriptDesk::Question &question, RunReview::Answer answer) { m_review.ask(question, std::move(answer)); });
+    connect(session(), &S::forgotten, &m_review, &RunReview::cancel);
     connect(&m_signIn, &SignInModel::signedIn, session(), &S::signedIn);
     connect(&m_signIn, &SignInModel::tokenAccepted, this, [this](const QUrl &server, const QByteArray &token) {
         if (const QString why = m_core->connectWithToken(server, token); !why.isEmpty()) say({why, Tone::Danger, About::Work});
@@ -111,6 +113,13 @@ void ConsoleDesk::setRolloutPlans(RolloutPlans *plans)
         return v ? std::optional(v->plan) : std::nullopt;
     });
     m_rollouts.staged()->setPlans(plans);
+}
+
+void ConsoleDesk::setInEditor(bool on)
+{
+    if (on == m_inEditor) return;
+    m_inEditor = on;
+    emit inEditorChanged();
 }
 
 void ConsoleDesk::newRollout()

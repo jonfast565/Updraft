@@ -6,6 +6,7 @@ import Updraft.Style
 USheet {
     id: sheet
     required property SignDesk desk
+    property bool here: true   // the window it is in is the one that is used
     objectName: "signSheet"
     title: desk.title
     width: 480
@@ -19,7 +20,7 @@ USheet {
     onClosed: desk.close()
     Connections {
         target: sheet.desk
-        function onAsked(): void { sheet.open(); }
+        function onAsked(): void { if (sheet.here) sheet.open(); }
         function onFinished(): void { sheet.close(); }
     }
     UText { objectName: "signSummary"; width: parent.width; text: sheet.desk.summary }
