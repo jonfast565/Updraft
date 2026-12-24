@@ -43,6 +43,11 @@ public:
     // Makes `file`, a copy that only follows what is published, say what is published. An older or missing one is replaced.
     std::string bringUpToDate(const std::string &file, bool *changed) const;
 
+    // The file that says which signing key follows which (model/KeyChain.h), beside the policy; "" when there is none.
+    base::Result<std::string> keyFile() const;
+    // Replaces it, if it still is `before`. "" once it is there, read back.
+    std::string publishKeyFile(const std::string &before, const std::string &after, const std::string &message) const;
+
     static std::int64_t serial(const PolicyFile &p);    // 0 when there is none
 
 private:

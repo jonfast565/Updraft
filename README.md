@@ -95,6 +95,7 @@ still untested (see "Not verified" below).
 | `libs/fleet_client` | async client for the fleet server's admin API on `io::HttpClient` (https, or http on localhost only; polls, caches, reports connection problems; std C++) |
 | `libs/accounts` | who may use the fleet server's admin API: accounts, roles and the endpoint table, sessions, limits, sign-in by password (Argon2id, TOTP) or through an OpenID Connect provider (std C++). It gives nobody power over a machine; see [docs/accounts.md](docs/accounts.md) |
 | `libs/keys` | the signing keys saved on a publisher's computer, by what they sign; the one place that finds a key: a file, `UPDRAFT_SIGNING_KEY` or a saved one (std C++) |
+| `libs/rotation` | replaces that key every 90 days, with two in use until the machines have switched (std C++) |
 | `libs/secret_store` | keeps the console's and `updraftctl`'s session and signing keys in the macOS Keychain, the Windows Credential Manager or the Linux Secret Service (std C++; only macOS has been compiled) |
 | `libs/fleet_ui` | the fleet console's Qt Widgets pages: Overview, Machines (filter, inspector, compliance findings), Settings; `QtFleetClient` gives them the client's signals and QJson |
 | `apps/updraft-fleet` | the fleet console (`--server URL`, then sign in) |; Software and Rollouts pages, and a Push wizard (what → who with a live count → review and sign) that signs commands locally with the publisher key
@@ -299,7 +300,7 @@ platform, agent version, product, from/to version, channel, kind, automatic or n
 error *code* (`resolve`, `download`, `verify`, `preflight`, `install`, `health`, `cancelled`). No paths, user or host names,
 IP addresses or error messages. Unless `"report": {"state": false}`, the agent also sends a **snapshot** of the machine
 when it changes (and at least daily): per product what is installed, what is downloaded and waiting (`ready`, `ready_reason`,
-`install_at`), the install mode, whether a product was installed by a vendor's own installer (`delivery: "vendor"`, a flag the console shows on the Software page), and the admin's host-group labels. With it goes which signing keys the machine trusts (`trusted_keys`: fingerprints, the number of [key changes](docs/key-chain.md) it has followed, and `refused` or `damaged` when something was wrong with them), so that the publisher knows when an old key can go. The server keeps the latest snapshot per machine and
+`install_at`), the install mode, whether a product was installed by a vendor's own installer (`delivery: "vendor"`, a flag the console shows on the Software page), and the admin's host-group labels. With it goes which signing keys the machine trusts (`trusted_keys`: fingerprints, the number of [key changes](docs/key-chain.md) it has followed, the serial of the last policy it accepted, and `refused` or `damaged` when something was wrong with them), so that the publisher knows when an old key can go. The server keeps the latest snapshot per machine and
 `fleet status` shows "downloaded: 2.0.0 ×412 (scheduled)" and "installs at: … ×412" per product. Reports wait in the state database while the server is unreachable (at most 100, oldest
 dropped first) and go out oldest first, 20 per request, at the next check; `status` shows `reportsQueued`. A `400`/`413`
 answer drops the batch (it would never succeed); any other failure keeps it. `updraft-fleet-server` stores them in
@@ -580,7 +581,7 @@ id, so its log also shows under that command. `GET /admin/machines/<id>/installs
 
 **Fleet console and CLI.** `updraft-fleet` (Qt Widgets) shows Overview, Machines, Software, Rollouts and Compliance, edits
 compliance rules in a form, and pushes commands through a three-step wizard (what, who with a live count, review and
-sign). The signing key can be [kept on your computer](docs/signing-keys.md), so it is chosen once. A [script editor](docs/fleet-console.md#script-editor) writes, signs and runs a script in one step, and
+sign). The signing key can be [kept on your computer](docs/signing-keys.md), so it is chosen once, and [replaced every 90 days](docs/signing-keys.md#a-new-key-every-90-days). A [script editor](docs/fleet-console.md#script-editor) writes, signs and runs a script in one step, and
 [results](docs/fleet-console.md#results) puts what a push came to on every machine together. The same operations exist for scripts:
 
 ```

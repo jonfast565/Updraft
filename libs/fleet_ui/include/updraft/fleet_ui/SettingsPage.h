@@ -5,6 +5,7 @@
 #include <QLineEdit>
 #include <QPushButton>
 #include <QUrl>
+#include <QVBoxLayout>
 #include <QWidget>
 
 namespace updraft::fleet_ui {
@@ -31,6 +32,7 @@ private:
     QLineEdit *m_url, *m_token;
     QPushButton *m_connect, *m_signIn;
     QLabel *m_result;
+    QVBoxLayout *m_sections;
 };
 
 } // namespace updraft::fleet_ui

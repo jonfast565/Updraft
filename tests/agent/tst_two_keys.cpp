@@ -5,6 +5,8 @@
 #include "Fetch.h"
 
 #include "updraft/agent/KeyKeeper.h"
+#include "updraft/keys/KeyBackup.h"
+#include "updraft/rotation/KeyRotation.h"
 
 #include <functional>
 #include <memory>
@@ -189,6 +191,87 @@ public:
         UPDRAFT_COMPARE(m.engine->machineHash(), id);
     }
 
+    // The whole of it with nothing pretended but GitHub: three agents, one of them switched off, their fleet server, and the console's side.
+    void aRotationOfARealFleet()
+    {
+        Machine m;
+        REQUIRE(m.init());
+        m.f.gh.requiredToken = "t0k";
+        FleetServer::Options o;
+        o.adminToken = "admin";
+        FleetServer server(o);
+        std::string err;
+        REQUIRE_MESSAGE(FleetServerTest::start(server, &err), err);
+        const std::string url = "http://127.0.0.1:" + std::to_string(server.port());
+        m.cfg.report.url = url + "/v1/report";
+        m.f.publish("1.0.0", m.packages["1.0.0"]);
+        m.f.setPolicy(1, "1.0.0");
+        std::vector<std::unique_ptr<TestEngine>> agents;
+        std::vector<AgentConfig> configs;
+        for (int i = 0; i < 3; ++i) {
+            AgentConfig c = m.cfg;
+            c.machineId = "machine-" + std::to_string(i);
+            c.stateDir = m.f.root + "/state-" + std::to_string(i);
+            for (ProductConfig &p : c.products) p.installDir = m.f.root + "/installed-" + std::to_string(i);
+            configs.push_back(c);
+            agents.push_back(std::make_unique<TestEngine>(c));
+            REQUIRE_MESSAGE(agents.back()->start(&err), err);
+            REQUIRE(runUntilIdle(*agents.back()));
+        }
+        const auto machines = [&] { return rotation::KeyRotation::Fleet{url, Json::parse(test::Fetch::run("GET", url + "/admin/machines", "admin", {}).body).value_or(Json())["machines"]}; };
+        REQUIRE(test::Wait::waitFor([&] { return machines().machines.size() == 3; }, 15000));
+
+        struct Store final : secret_store::MemoryStore { bool persistent() const override { return true; } };
+        keys::KeyRing ring(std::make_shared<Store>(), m.f.root + "/ring.json");
+        REQUIRE_MESSAGE(ring.add(m.line.secret(0), keys::Role::Commands, &err), err);
+        rotation::KeyRotation r({ring, m.f.root + "/rotation.json", "t0k"});
+        rotation::KeyRotation::Setup s;
+        s.server = url;
+        s.destination.kind = publish::Destination::Kind::GitHub;
+        s.destination.repo = "acme/policy";
+        s.destination.api = m.f.gh.baseUrl().toString();
+        s.repos = {"acme/app"};
+        s.recoveryKey = keys::RecoveryCode::publicKey(keys::RecoveryCode::make());
+        s.backup = m.f.root + "/keys.backup";
+        err = r.setUp(s);
+        REQUIRE_MESSAGE(err.empty(), err);
+        REQUIRE(r.startNow().empty());
+
+        // until only the one that is off holds it up
+        const auto until = [&](rotation::Stage stage, std::size_t holdups) {
+            return test::Wait::waitFor([&] {
+                for (auto &a : agents) if (a) { a->db().setSetting("trust.absent", {}); if (!runUntilIdle(*a)) return false; }
+                const rotation::Status now = r.advance(machines());
+                INFO(now.problem);
+                REQUIRE(now.problem.empty());
+                return now.stage == stage && now.holdups.size() == holdups;
+            }, 30000);
+        };
+        agents[2].reset();
+        REQUIRE(until(rotation::Stage::Introducing, 1));
+        UPDRAFT_COMPARE(ring.signer(keys::Role::Commands)->publicKey, m.line.pub(0));
+        agents[2] = std::make_unique<TestEngine>(configs[2]);
+        REQUIRE_MESSAGE(agents[2]->start(&err), err);
+        REQUIRE(until(rotation::Stage::Idle, 0));
+        const std::string now = ring.signer(keys::Role::Commands)->publicKey;
+        REQUIRE(now != m.line.pub(0));
+        for (auto &a : agents) {
+            a->db().setSetting("trust.absent", {});
+            REQUIRE(runUntilIdle(*a));
+            REQUIRE(a->trustedKeys().publisher() == std::vector<std::string>{now});
+        }
+
+        // a new machine with the old key in its settings still gets the old release
+        AgentConfig fresh = configs[0];
+        fresh.machineId = "machine-9";
+        fresh.stateDir = m.f.root + "/state-9";
+        for (ProductConfig &p : fresh.products) p.installDir = m.f.root + "/installed-9";
+        TestEngine late(fresh);
+        REQUIRE_MESSAGE(late.start(&err), err);
+        REQUIRE(runUntilIdle(late));
+        UPDRAFT_COMPARE(m.f.installed(late.db()), std::string("1.0.0"));
+    }
+
     // What is wrong with a machine's keys reaches the server, though every check fails, and also after a restart.
     void troubleIsReported()
     {
@@ -322,6 +405,7 @@ UPDRAFT_CASE(TstTwoKeys, aWholeRotation)
 UPDRAFT_CASE(TstTwoKeys, aMachineThatWasOff)
 UPDRAFT_CASE(TstTwoKeys, whatItDoesNotFollow)
 UPDRAFT_CASE(TstTwoKeys, theFleetServerHandsItOver)
+UPDRAFT_CASE(TstTwoKeys, aRotationOfARealFleet)
 UPDRAFT_CASE(TstTwoKeys, troubleIsReported)
 UPDRAFT_CASE(TstTwoKeys, aPolicyCalledKeys)
 UPDRAFT_CASE(TstTwoKeys, anUpdaterThatKnowsNoChains)

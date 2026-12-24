@@ -8,6 +8,7 @@
 #include "updraft/base/Json.h"
 #include "updraft/base/Text.h"
 #include "updraft/fleet/CommandKeys.h"
+#include "updraft/keys/KeyBackup.h"
 #include "updraft/keys/SigningKey.h"
 
 #include <algorithm>
@@ -218,6 +219,64 @@ public:
         typed = "two\r\nlines";
         UPDRAFT_COMPARE(run({"github"}), 1);
     }
+
+    void theNextKey()
+    {
+        Bench t;
+        auto r = t.ring();
+        REQUIRE(!r->activateNext(&t.why));
+        REQUIRE((r->add(t.a, Role::Commands, &t.why) && r->addNext(t.b, Role::Commands, &t.why)));
+        REQUIRE(!r->addNext(Crypto::generateKeyPair().secretKey, Role::Commands, &t.why));   // two at most
+        r = t.ring();
+        REQUIRE((r->signer(Role::Commands)->publicKey == Bench::pub(t.a) && r->next()->publicKey == Bench::pub(t.b)));
+        REQUIRE(r->activateNext(&t.why));
+        REQUIRE((r->signer(Role::Commands)->publicKey == Bench::pub(t.b) && !r->next()));
+        UPDRAFT_COMPARE(r->secretOf(Bench::pub(t.a)).key, t.a);
+        UPDRAFT_COMPARE(r->openingKeys().size(), std::size_t(2));
+    }
+
+    void theRecoveryCode()
+    {
+        const std::string code = keys::RecoveryCode::make();
+        UPDRAFT_COMPARE(code.size(), std::size_t(44));
+        std::string typed;
+        for (const char c : code) typed += c == '-' ? ' ' : c == '0' ? 'o' : c == '1' ? 'l' : char(std::tolower(c));
+        UPDRAFT_COMPARE(keys::RecoveryCode::read(typed).value_or(""), code);
+        UPDRAFT_COMPARE(keys::RecoveryCode::publicKey(typed), keys::RecoveryCode::publicKey(code));
+        std::string wrong = code;
+        wrong[0] = wrong[0] == 'A' ? 'B' : 'A';
+        REQUIRE((!keys::RecoveryCode::read(wrong) && !keys::RecoveryCode::read("") && keys::RecoveryCode::publicKey(wrong).empty()));
+        REQUIRE(keys::RecoveryCode::make() != code);
+    }
+
+    void theBackup()
+    {
+        Bench t;
+        const auto r = t.ring();
+        const std::string code = keys::RecoveryCode::make(), to = keys::RecoveryCode::publicKey(code), file = t.dir.filePath("backup");
+        REQUIRE((r->add(t.a, Role::Commands, &t.why) && r->addNext(t.b, Role::Commands, &t.why)));
+        UPDRAFT_COMPARE(keys::KeyBackup::write(*r, to, file), std::string());
+        REQUIRE(keys::KeyBackup::covers(*r, to, file));
+        const std::string text = *Fs::readFile(file, 1 << 20);
+        for (const std::string &k : {t.a, t.b}) REQUIRE(!Text::contains(text, Crypto::toBase64(k)));
+        REQUIRE(!Text::contains(text, code));
+        REQUIRE(r->activateNext(&t.why));
+        REQUIRE(!keys::KeyBackup::covers(*r, to, file));   // out of date
+        REQUIRE((!keys::KeyBackup::open(file, keys::RecoveryCode::make(), &t.why) && Text::contains(t.why, "another backup")));
+
+        const auto entries = keys::KeyBackup::open(file, code, &t.why);
+        REQUIRE(entries);
+        KeyRing other(std::make_shared<Store>(), t.dir.filePath("other.json"));
+        const std::string own = Crypto::generateKeyPair().secretKey;
+        REQUIRE(other.add(own, Role::Commands, &t.why));
+        UPDRAFT_COMPARE(other.restore(*entries, &t.why).value_or(-1), 2);
+        UPDRAFT_COMPARE(other.signer(Role::Commands)->publicKey, Bench::pub(own));   // what is in use here stays in use
+        UPDRAFT_COMPARE(other.openingKeys().size(), std::size_t(3));
+        UPDRAFT_COMPARE(other.restore(*entries, &t.why).value_or(-1), 0);
+        t.store->refuse = true;
+        REQUIRE(!keys::KeyBackup::write(*t.ring(), to, file).empty());
+        REQUIRE(*Fs::readFile(file, 1 << 20) == text);   // the good one stays
+    }
 };
 
 UPDRAFT_CASE(TstKeys, whichKeySigns)
@@ -228,3 +287,6 @@ UPDRAFT_CASE(TstKeys, whatIsDamagedIsSaidAndNotWrittenOver)
 UPDRAFT_CASE(TstKeys, whatIsNotSavedChangesNothing)
 UPDRAFT_CASE(TstKeys, theOrderOfLooking)
 UPDRAFT_CASE(TstKeys, theCommandLine)
+UPDRAFT_CASE(TstKeys, theNextKey)
+UPDRAFT_CASE(TstKeys, theRecoveryCode)
+UPDRAFT_CASE(TstKeys, theBackup)

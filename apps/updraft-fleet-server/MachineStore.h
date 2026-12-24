@@ -36,7 +36,8 @@ public:
     bool storeTelemetry(const Json &entry, const std::string &now) const;
     // {"type":"machine_key", machine, key:{identity, box, signature}}: public keys, passed on as they are (scripts.encryption).
     bool storeKey(const Json &entry, const std::string &now) const;
-    // {"type":"trusted_keys", machine, sequence, publisher, commands[, problem]}: fingerprints of the signing keys it trusts now.
+    // {"type":"trusted_keys", machine, sequence, publisher, commands[, policy, problem]}: fingerprints of the signing keys it trusts now,
+    // and the serial of the last policy it accepted.
     bool storeTrust(const Json &entry, const std::string &now) const;
 
     std::set<std::string> known() const;                                            // the ids of machines()

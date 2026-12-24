@@ -50,6 +50,7 @@ SavedKeysPanel::SavedKeysPanel(QWidget *parent)
     m_table->verticalHeader()->hide();
     m_table->setShowGrid(false);
     m_table->setMinimumHeight(110);
+    m_table->setMaximumHeight(170);
     m_table->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
     m_table->horizontalHeader()->setSectionResizeMode(Fingerprint, QHeaderView::Stretch);
     m_role->setAccessibleName(QStringLiteral("What the new key signs"));
@@ -101,7 +102,7 @@ void SavedKeysPanel::refresh()
         const SavedKey &k = saved[std::size_t(r)];
         const std::string fingerprint = fleet::KeyFingerprint::of(k.publicKey);
         const QString texts[] = {k.role == Role::Commands ? QStringLiteral("Commands") : QStringLiteral("Releases"), QString::fromStdString(fleet::KeyFingerprint::shortForm(fingerprint)),
-                                 k.state == State::Active ? QStringLiteral("In use") : QStringLiteral("Retired"), age(k.added)};
+                                 k.state == State::Active ? QStringLiteral("In use") : k.state == State::Next ? QStringLiteral("Next") : QStringLiteral("Retired"), age(k.added)};
         for (int c = 0; c < ColCount; ++c) m_table->setItem(r, c, new QTableWidgetItem(texts[c]));
         m_table->item(r, Fingerprint)->setToolTip(QString::fromStdString(fingerprint));
         m_table->item(r, For)->setData(kPublicKey, QByteArray::fromStdString(k.publicKey));
@@ -109,7 +110,7 @@ void SavedKeysPanel::refresh()
     m_table->clearSelection();
     m_remove->setEnabled(false);
     m_table->setVisible(!saved.empty());
-    m_add->setEnabled(lasting && problem.empty());
+    m_add->setEnabled(lasting && problem.empty() && !KeyRing::shared().next());   // not in the middle of a change of keys
     m_role->setEnabled(m_add->isEnabled());
     say(!problem.empty() ? QString::fromStdString(problem) : lasting ? QString() : QStringLiteral("This computer has no secret store, so no key can be saved."));
 }

@@ -1,7 +1,7 @@
 # One signing key after another
 
 A machine is installed with one public key (`public_key`). `keys.json`, beside the policy, says which key follows it, so that a
-publisher can change keys without touching the machines. Two keys are valid at once while the machines catch up, never more.
+publisher can [change keys](signing-keys.md#a-new-key-every-90-days) without touching the machines. Two keys are valid at once while the machines catch up, never more.
 
 ## What a machine does
 

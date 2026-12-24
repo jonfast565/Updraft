@@ -1,5 +1,6 @@
 # The one home of the signing keys on an operator's computer: the secrets in the system's store, what is public about them
 # in a small file. Standard C++20 only.
 updraft_add_library(keys
-  SOURCES include/updraft/keys/KeyRing.h src/KeyRing.cpp include/updraft/keys/SigningKey.h src/SigningKey.cpp
-  PUBLIC_LIBS Updraft::base Updraft::secret_store)
+  SOURCES include/updraft/keys/KeyRing.h src/KeyRing.cpp include/updraft/keys/SigningKey.h src/SigningKey.cpp include/updraft/keys/KeyBackup.h src/KeyBackup.cpp
+  PUBLIC_LIBS Updraft::base Updraft::secret_store
+  PRIVATE_LIBS Updraft::sealed)

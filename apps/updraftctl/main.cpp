@@ -4,6 +4,7 @@
 #include "External.h"
 #include "Fleet.h"
 #include "KeyCommand.h"
+#include "RotationCommand.h"
 #include "NativePackaging.h"
 #include "Publish.h"
 #include "SfxCommand.h"
@@ -596,7 +597,7 @@ const std::map<std::string, Command, std::less<>> &commands()
 #endif
         {"agent", AgentCommand::run}, {"fleet", FleetCommand::run}, {"external", ExternalCommand::run},
         {"keygen", PublishCommands::keygen}, {"delta", PublishCommands::delta}, {"sign-package", PublishCommands::signPackage},
-        {"key", [](const std::vector<std::string> &args) { return KeyCommand::run(args); }}, {"release", PublishCommands::release}, {"policy", PublishCommands::policy}, {"verify", PublishCommands::verify},
+        {"key", [](const std::vector<std::string> &args) { return RotationCommand::handles(args) ? RotationCommand::run(args) : KeyCommand::run(args); }}, {"release", PublishCommands::release}, {"policy", PublishCommands::policy}, {"verify", PublishCommands::verify},
     };
     return table;
 }

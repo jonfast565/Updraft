@@ -328,7 +328,8 @@ updraft_add_test(tst_wake_lan SOURCES agent/tst_wake_lan.cpp LIBS Updraft::io_cu
 updraft_add_test(tst_cosign SOURCES agent/tst_cosign.cpp LIBS Updraft::io_curl Updraft::agent Updraft::publish Updraft::package Updraft::uds_lang updraft_fleetserver updraft_testsupport)
 target_compile_definitions(tst_cosign PRIVATE UPDRAFTCTL_EXE="$<TARGET_FILE:updraftctl>")
 add_dependencies(tst_cosign updraftctl)
-updraft_add_test(tst_two_keys SOURCES agent/tst_two_keys.cpp LIBS Updraft::io_curl Updraft::agent Updraft::publish Updraft::package Updraft::uds_lang updraft_fleetserver updraft_testsupport)
+updraft_add_test(tst_rotation SOURCES rotation/tst_rotation.cpp LIBS Updraft::rotation Updraft::fleet updraft_testsupport)
+updraft_add_test(tst_two_keys SOURCES agent/tst_two_keys.cpp LIBS Updraft::rotation Updraft::io_curl Updraft::agent Updraft::publish Updraft::package Updraft::uds_lang updraft_fleetserver updraft_testsupport)
 updraft_add_test(tst_script_languages SOURCES agent/tst_script_languages.cpp LIBS Updraft::io_curl Updraft::agent Updraft::package Updraft::uds_lang updraft_testsupport)
 updraft_add_test(tst_linux_packaging SOURCES setup/tst_linux_packaging.cpp ${CMAKE_SOURCE_DIR}/apps/updraftctl/NativePackaging.cpp ${CMAKE_SOURCE_DIR}/apps/updraftctl/PackageScript.cpp
                  LIBS Updraft::package Updraft::uds_lang Updraft::uds_runtime)
@@ -351,7 +352,7 @@ updraft_add_test(tst_fuzz_scripts SOURCES fuzz/tst_fuzz_scripts.cpp LIBS Updraft
 updraft_add_test(tst_fuzz SOURCES fuzz/tst_fuzz.cpp LIBS Updraft::agent Updraft::httpserver Updraft::tls_openssl Updraft::rollout Updraft::fleet Updraft::model Updraft::package Updraft::uds_lang Updraft::setup
           OpenSSL::SSL OpenSSL::Crypto Updraft::accounts Updraft::bundle Updraft::osv)
 target_compile_definitions(tst_fuzz PRIVATE UDS_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/uds")
-updraft_add_test(tst_fuzz_keys SOURCES fuzz/tst_fuzz_keys.cpp LIBS Updraft::model Updraft::publish updraft_testsupport)
+updraft_add_test(tst_fuzz_keys SOURCES fuzz/tst_fuzz_keys.cpp LIBS Updraft::rotation Updraft::model Updraft::publish updraft_testsupport)
 updraft_add_test(tst_fuzz_cosign SOURCES fuzz/tst_fuzz_cosign.cpp LIBS Updraft::agent Updraft::fleet)
 updraft_add_test(tst_installer SOURCES installer/tst_installer.cpp LIBS Updraft::uds_lang Updraft::uds_runtime)
 target_compile_definitions(tst_installer PRIVATE INSTALLER_TEMPLATE="${PROJECT_SOURCE_DIR}/installer/updraft.uds.in"

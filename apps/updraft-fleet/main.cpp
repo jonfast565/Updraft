@@ -43,6 +43,7 @@ int main(int argc, char **argv)
 
     window.packager()->setSettings(&settings);
     window.publishing()->setSettings(&settings);
+    window.rotation()->setRecord(QString::fromStdString(rotation::RotationRecord::systemFile()));
     window.restoreView(settings);
     QObject::connect(&app, &QApplication::aboutToQuit, &window, [&] { window.saveView(settings); });
     window.setKeysFile(settings.value("command_keys_file").toString());

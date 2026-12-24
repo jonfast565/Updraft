@@ -80,7 +80,7 @@ Behaviour changes that may affect existing setups:
 - **What an agent checks, in order:** envelope size, the signature over the exact payload bytes (base64 carries them unchanged, nothing is re-serialized), then parsing, expiry, issue time (at most 5 minutes in the future), a strictly increasing serial and the target (machine id or host group). The serial is stored before the command runs, so a crash cannot replay it.
 - **Blast radius.** A command only calls the engine's public operations (`checkNow`, pause/resume, `install`, `rollback`), so signed manifests, the recall list, downgrade rules, health checks and automatic rollback still apply. A fast push does not outlive the signed policy: the next check returns the machine to the policy's target. Durable changes go through `policy promote/rollout`.
 - **Off by default.** `report.commands`, `report.telemetry`, `report.posture` and `report.identify` are all false unless set. Telemetry facts are scalars only (no paths, users, addresses). The host name and label are sent only with `identify`.
-- **Open points.** The signing key can be kept in the system's secret store ([signing-keys.md](signing-keys.md)); what that costs is below. A leaked publisher key is a fleet-wide remote-install capability, as it already is for policies: keep it offline, and rotate by shipping a new `public_key`. Command `expires` should stay short (default in the console: 1 hour). The server's admin and report tokens are bearer secrets over HTTP unless `--tls` is used.
+- **Open points.** The signing key can be kept in the system's secret store ([signing-keys.md](signing-keys.md)); what that costs is below. A leaked publisher key is a fleet-wide remote-install capability, as it already is for policies: keep it offline, and [change it regularly](signing-keys.md#a-new-key-every-90-days). Command `expires` should stay short (default in the console: 1 hour). The server's admin and report tokens are bearer secrets over HTTP unless `--tls` is used.
 
 ## Staged rollouts (design review, not an audit of the code)
 - **The trust model is unchanged.** Each ring is an ordinary signed policy edit or signed commands. One signature covers one ring: nothing is signed ahead, and there is no unattended mode: a saved key does not sign a ring without a person's click on that ring. The server gained one read-only view (`GET /admin/rollout`, admin token) of outcomes it already stored; it keeps no plan and cannot advance one.
@@ -217,6 +217,22 @@ person is two steps: the account ends at once, the key when it is gone from the 
 - **The report** carries fingerprints of public keys. It shows the server which operators' keys a machine accepts, though no names. It goes with
   `report.state`, which is on unless the owner turns it off.
 - **The fleet server believes what machines report,** and a false report could hurry the retirement of a key. It can't make a machine trust one.
+
+## Changing the signing key (design review, not an audit of the code)
+
+[How it goes](signing-keys.md#a-new-key-every-90-days). `KeyRotation` runs on the publisher's computer.
+
+- **Who can hurry it.** The fleet server says which machines are ready, and it could lie. The worst that follows is that the old key
+  is retired early: machines that were off still follow `keys.json` from the key they know. It can't add a key. Only the server
+  named at setup counts, and no answer, an empty list or an old statement is never "ready".
+- **What is signed again.** The published policy is signed with the new key only if one of the two keys signed it. Releases are listed as good
+  only if the old key's signature on them is right.
+- **One story.** A step is saved here before it is published, so a lost or replaced `keys.json` is put back, never told another way.
+  A rival step stops everything and is reported.
+- **The backup** is sealed (X25519) to a key made from a code of 160 random bits. The public half is in `key-rotation.json`, which is
+  enough to write the next backup and not to open one. Whoever has the file *and* the code has all keys.
+- **What it is worth.** A copy of an old key that leaks later signs nothing for machines that have followed. A machine that has not, or
+  is new and has the old key in its settings, still believes it.
 
 ## Script editor and results (design review, not an audit of the code)
 - **One place signs.** The editor hands a command to `ConsoleWindow::sendCommand`, the way every other push goes. It names a key

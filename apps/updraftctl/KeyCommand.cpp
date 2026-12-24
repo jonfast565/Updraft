@@ -17,7 +17,6 @@ using updraft::keys::KeyRing;
 using updraft::keys::Role;
 using updraft::keys::SavedKey;
 using updraft::keys::SigningKey;
-using updraft::keys::State;
 
 namespace {
 constexpr int kOk = 0, kFail = 1, kUsage = 2;
@@ -26,6 +25,8 @@ const char *const kUsageText = "usage: updraftctl key import FILE [--for command
                                "       updraftctl key show [--json]                          which are saved (never the key itself)\n"
                                "       updraftctl key remove FINGERPRINT --yes               forget one\n"
                                "       updraftctl key github [--api URL] [--forget]          save the GitHub token that publishing uses; it is asked for\n"
+                               "       updraftctl key rotation setup|status|run|now|go-on|off  replace the key every 90 days (key rotation --help)\n"
+                               "       updraftctl key restore FILE                           take keys back from a backup\n"
                                "A key saved for commands signs releases too, unless another is saved for those.\n";
 }
 
@@ -69,7 +70,7 @@ int KeyCommand::github(const std::string &api, bool forget, const World &w)
         return kOk;
     }
     if (!w.ring.lasting()) { w.err << "error: this computer has no secret store; set GITHUB_TOKEN instead\n"; return kFail; }
-    const auto token = w.ask("GitHub token for " + api + ": ", &why);
+    const auto token = w.ask("GitHub token for " + api, &why);
     if (!token || !w.ring.saveGithubToken(api, *token, &why)) { w.err << "error: " << why << "\n"; return kFail; }
     w.out << "saved in " << w.ring.where() << " for " << api << "\n";
     return kOk;
@@ -82,7 +83,7 @@ int KeyCommand::show(bool json, const World &w)
     if (!problem.empty()) { w.err << "error: " << problem << "\n"; return kFail; }
     Json list = Json::Array{};
     for (const SavedKey &k : keys) {
-        const std::string fingerprint = KeyFingerprint::of(k.publicKey), state = k.state == State::Active ? "active" : "retired";
+        const std::string fingerprint = KeyFingerprint::of(k.publicKey), state = KeyRing::name(k.state);
         list.push(Json().set("fingerprint", fingerprint).set("role", KeyRing::name(k.role)).set("state", state).set("added", k.added).set("public_key", Crypto::toBase64(k.publicKey)));
         if (!json) w.out << fingerprint << "  " << KeyRing::name(k.role) << "  " << state << "  since " << k.added.substr(0, 10) << "\n";
     }

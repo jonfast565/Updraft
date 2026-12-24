@@ -1,6 +1,7 @@
 #pragma once
 #include "updraft/fleet/WakePlan.h"
 #include "updraft/fleet_ui/Publishing.h"
+#include "updraft/fleet_ui/RotationPanel.h"
 #include "updraft/fleet_ui/SavedKeysPanel.h"
 #include "updraft/fleet_ui/AccountsPage.h"
 #include "updraft/fleet_ui/QtFleetClient.h"
@@ -101,6 +102,8 @@ public:
     Publishing *publishing() const { return m_publishing; }
     PublishingPanel *publishingPanel() const { return m_publishingPanel; }
     SavedKeysPanel *savedKeys() const { return m_savedKeys; }
+    RotationController *rotation() const { return m_rotation; }
+    RotationPanel *rotationPanel() const { return m_rotationPanel; }
     PendingWatcher *pendingWatcher() const { return m_pendingWatcher; }
     DesktopWindow *openDesktop(const QString &machine, const QString &name);   // one window a machine
     TerminalWindow *openTerminal(const QString &machine, const QString &name);
@@ -169,6 +172,8 @@ private:
     SignedScripts m_signedScripts;   // the run-script texts this console signed (it can vouch for those)
     KeysFileEdit *m_keysFile;
     SavedKeysPanel *m_savedKeys = nullptr;
+    RotationController *m_rotation = nullptr;
+    RotationPanel *m_rotationPanel = nullptr;
     Publishing *m_publishing = nullptr;
     PublishingPanel *m_publishingPanel = nullptr;
     PendingWatcher *m_pendingWatcher = nullptr;

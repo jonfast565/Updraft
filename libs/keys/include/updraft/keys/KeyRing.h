@@ -13,7 +13,7 @@
 namespace updraft::keys {
 
 enum class Role { Commands, Releases };    // what a key signs: commands to machines; policies, manifests and packages
-enum class State { Active, Retired };      // a retired key signs nothing any more, but still opens what was sealed to it
+enum class State { Active, Retired, Next };   // retired: signs nothing any more, but still opens what was sealed to it; next: signs nothing yet
 
 // What is known of a saved key without asking the system for its secret.
 struct UPDRAFT_KEYS_EXPORT SavedKey {
@@ -58,6 +58,15 @@ public:
     // Saves `key` for `role`. The one it takes the place of is retired.
     bool add(const std::string &key, Role role, std::string *why);
     bool remove(const std::string &publicKey, std::string *why);   // for every role
+    // The second slot, while machines get to know a key: saved, but signer() goes on giving the one before. One at a time.
+    bool addNext(const std::string &key, Role role, std::string *why);
+    std::optional<SavedKey> next() const;
+    bool activateNext(std::string *why);                      // it signs from now on, and the one before is retired
+    Loaded secretOf(const std::string &publicKey);            // of any saved key, whatever its state
+
+    struct Entry { SavedKey about; std::string key; };
+    // Takes keys back from a backup. What is here already stays as it is, and a key in use stays in use: how many were new.
+    std::optional<int> restore(const std::vector<Entry> &entries, std::string *why);
 
     // The GitHub token used to publish, one for each API address; "" when none is saved. It signs nothing.
     bool hasGithubToken(const std::string &api) const;           // without asking the system for it
@@ -67,6 +76,7 @@ public:
     std::vector<std::string> githubApis() const;
 
     static const char *name(Role role);
+    static const char *name(State state);
     static std::optional<Role> role(std::string_view name);
 
 private:
@@ -74,6 +84,7 @@ private:
     std::optional<Index> readIndex(std::string *why) const;
     bool writeIndex(const Index &index, std::string *why);
     Loaded load(const SavedKey &k);
+    bool store(const std::string &key, std::string *why);
     static std::string entry(const std::string &publicKey);
     static std::string githubEntry(const std::string &api) { return "github token " + api; }
 

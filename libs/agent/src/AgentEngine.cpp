@@ -1677,7 +1677,8 @@ void AgentEngine::maybeQueueWake()
 void AgentEngine::maybeQueueTrust()
 {
     if (m_config.report.url.empty() || !m_config.report.state) return;
-    const base::Json r = m_keys->report().set("type", "trusted_keys").set("machine", machineHash());
+    base::Json r = m_keys->report().set("type", "trusted_keys").set("machine", machineHash());
+    if (const auto serial = m_db.currentPolicySerial()) r.set("policy", *serial);   // the last it accepted: with which key it is signed is no secret
     const std::string sig = base::Crypto::sha256Hex(m_config.report.url + r.dump());
     const base::TimePoint now = base::Time::now();
     const auto last = StoredValues::time(m_db.setting("trust.report.ts"));

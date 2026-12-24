@@ -4,6 +4,7 @@
 #include "updraft/ui_style/Theme.h"
 
 #include <QFormLayout>
+#include <QScrollArea>
 #include <QVBoxLayout>
 
 namespace updraft::fleet_ui {
@@ -27,10 +28,22 @@ SettingsPage::SettingsPage(QWidget *parent)
     form->addRow(QStringLiteral("Admin token"), ui_style::InfoBubble::beside(m_token, QStringLiteral("the admin token"), QStringLiteral("Only for servers without accounts. Left empty, the one last used with this server."), true));
     form->addRow(QString(), m_connect);
     form->addRow(QString(), m_result);
+    auto *all = new QWidget;
+    m_sections = new QVBoxLayout(all);
+    m_sections->setContentsMargins(0, 0, 0, 0);
+    m_sections->addWidget(card);
+    m_sections->addStretch(1);
+    auto *scroll = new QScrollArea;   // more than fits a small screen
+    scroll->setWidgetResizable(true);
+    scroll->setFrameShape(QFrame::NoFrame);
+    scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    scroll->setAccessibleName(QStringLiteral("Settings"));
+    scroll->viewport()->setAutoFillBackground(false);
+    scroll->setWidget(all);
+    all->setAutoFillBackground(false);   // setWidget turns it on
     auto *root = new QVBoxLayout(this);
     root->setContentsMargins(0, 0, 0, 0);
-    root->addWidget(card);
-    root->addStretch(1);
+    root->addWidget(scroll);
     connect(m_connect, &QPushButton::clicked, this, [this] { emit connectRequested(QUrl::fromUserInput(m_url->text().trimmed()), m_token->text().toUtf8()); });
     connect(m_signIn, &QPushButton::clicked, this, [this] { emit signInRequested(QUrl::fromUserInput(m_url->text().trimmed())); });
     connect(m_url, &QLineEdit::returnPressed, m_signIn, &QPushButton::click);
@@ -46,8 +59,7 @@ void SettingsPage::addSection(const QString &title, QWidget *content)
     auto *t = new QLabel(QStringLiteral("<b>%1</b>").arg(title.toHtmlEscaped()));
     l->addWidget(t);
     l->addWidget(content);
-    auto *root = static_cast<QVBoxLayout *>(layout());
-    root->insertWidget(root->count() - 1, card);   // before the trailing stretch
+    m_sections->insertWidget(m_sections->count() - 1, card);   // before the trailing stretch
 }
 
 void SettingsPage::setServer(const QUrl &url, const QString &token)

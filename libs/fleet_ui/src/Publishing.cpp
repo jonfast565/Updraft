@@ -48,9 +48,14 @@ QString Publishing::workingCopy() const
 
 // ---- the work ----------------------------------------------------------------------------------------------------------
 
-PolicyPublisher Publishing::publisher() const   // on the window's thread: the system may ask the person about the token
+std::string Publishing::token() const   // on the window's thread: the system may ask the person about it
 {
-    return {m_to, m_to.kind == Kind::GitHub ? keys::KeyRing::shared().githubToken(m_to.api) : std::string()};
+    return m_to.kind == Kind::GitHub ? keys::KeyRing::shared().githubToken(m_to.api) : std::string();
+}
+
+void Publishing::alone(std::function<std::function<void()>(const std::string &)> work)
+{
+    run([work = std::move(work)](const PolicyPublisher &, const std::string &token) { return work(token); });
 }
 
 void Publishing::run(Work work)
@@ -61,7 +66,7 @@ void Publishing::run(Work work)
 
 void Publishing::run(std::function<std::string(const PolicyPublisher &)> work, Then then)
 {
-    run([work = std::move(work), then = std::move(then)](const PolicyPublisher &p) {
+    run([work = std::move(work), then = std::move(then)](const PolicyPublisher &p, const std::string &) {
         return std::function<void()>([then, why = QString::fromStdString(work(p))] { then(why); });
     });
 }
@@ -69,7 +74,7 @@ void Publishing::run(std::function<std::string(const PolicyPublisher &)> work, T
 void Publishing::next()
 {
     if (m_waiting.isEmpty() || m_job->running()) return;
-    m_job->start([work = m_waiting.takeFirst(), to = publisher()] { return work(to); });
+    m_job->start([work = m_waiting.takeFirst(), to = m_to, token = token()] { return work(PolicyPublisher(to, token), token); });
 }
 
 void Publishing::prepare(const QString &file, Then then)
@@ -92,7 +97,7 @@ void Publishing::bringUpToDate(Then then)
 
 void Publishing::publish(const PolicyFile &policy, const std::string &publicKey, std::function<void(const Outcome &)> then)
 {
-    run([policy, publicKey, then = std::move(then)](const PolicyPublisher &p) {
+    run([policy, publicKey, then = std::move(then)](const PolicyPublisher &p, const std::string &) {
         return std::function<void()>([then, out = p.publish(policy, publicKey)] { then(out); });
     });
 }

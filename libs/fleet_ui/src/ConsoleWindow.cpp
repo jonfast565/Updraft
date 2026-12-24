@@ -250,7 +250,15 @@ void ConsoleWindow::connectKeys()
     connect(m_savedKeys, &SavedKeysPanel::changed, this, [this] { m_private->savedKeysChanged(); });
     m_publishing = new Publishing(this);
     m_publishingPanel = new PublishingPanel(m_publishing);
+    m_rotation = new RotationController(m_client, m_publishing, this);
+    m_rotationPanel = new RotationPanel(m_rotation);
+    m_settings->addSection(QStringLiteral("Changing the signing key"), m_rotationPanel);
     m_settings->addSection(QStringLiteral("Publishing"), m_publishingPanel);
+    const auto others = [this] { m_savedKeys->refresh(); m_private->savedKeysChanged(); };
+    connect(m_rotation, &RotationController::notice, this, &ConsoleWindow::showNotice);
+    connect(m_rotation, &RotationController::keysChanged, this, others);
+    connect(m_rotationPanel, &RotationPanel::restored, this, others);
+    connect(m_rotationPanel, &RotationPanel::forgetRequested, this, &ConsoleWindow::forget);
     m_settings->addSection(QStringLiteral("Operators' keys"), m_keysFile);
     m_pendingWatcher = new PendingWatcher(m_client, m_rollouts->pending(), this);
     connect(m_pendingWatcher, &PendingWatcher::notice, this, &ConsoleWindow::showNotice);

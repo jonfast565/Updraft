@@ -13,9 +13,11 @@
 #include "updraft/fleet_ui/ConsoleWindow.h"
 #include "updraft/fleet_ui/PushPlanner.h"
 #include "updraft/keys/SigningKey.h"
+#include "updraft/model/SignedDocument.h"
 
 #include <QApplication>
 #include <QDialog>
+#include <QDir>
 #include <QFile>
 #include <QTemporaryDir>
 #include <QTimer>
@@ -333,6 +335,105 @@ public:
         REQUIRE(!KeyRing::shared().signer(Role::Commands));   // the retired one does not step in
     }
 
+    // From Settings, with a machine that says which keys it knows: set up, started, held up, gone on with, finished, restored.
+    void changingTheKey()
+    {
+        Ring ring;
+        ring.save();
+        World d;
+        const QString site = ring.dir.filePath("site"), safe = ring.dir.filePath("safe");
+        REQUIRE((QDir().mkpath(site) && QDir().mkpath(safe)));
+        const std::string policy = R"({"serial":1,"products":{}})";
+        REQUIRE((publish::PolicyFile{policy, SignedDocument::sign(policy, ring.key)}.write((site + "/channels.json").toStdString(), nullptr)));
+        RotationPanel *p = d.w->rotationPanel();
+        RotationController *r = d.w->rotation();
+        r->setRecord(ring.dir.filePath("rotation.json"));
+        d.w->showPage(ConsoleWindow::SettingsIdx);
+        REQUIRE((!p->setupButton()->isEnabled() && p->status()->text().startsWith("Off.")));   // nowhere to publish yet
+        publish::Destination to;
+        to.kind = publish::Destination::Kind::Folder;
+        to.folder = site.toStdString();
+        d.w->publishing()->setDestination(to);
+        REQUIRE(p->setupButton()->isEnabled());
+
+        RotationSetupDialog s(r->record(), d.client.server().toString(), to, d.w.get());
+        s.show();
+        const auto refused = [&](const char *why) { s.okButton()->click(); return s.isVisible() && s.problem()->text().contains(why); };
+        REQUIRE(refused("not the code"));
+        const QString code = s.codeShown()->text();
+        s.codeTyped()->setText(code.toLower());
+        REQUIRE(refused("folder"));
+        s.backupEdit()->setPath(safe);
+        s.reposEdit()->setText("acme");
+        REQUIRE(refused("owner/name"));
+        s.reposEdit()->clear();
+        REQUIRE(refused("never report"));
+        REQUIRE(!s.setup());
+        snapBoth(&s, "key-change-setup");
+        s.silentBox()->setCurrentIndex(1);
+        s.okButton()->click();
+        REQUIRE(s.setup());
+        QString why = "?";
+        r->setUp(*s.setup(), [&](const QString &w) { why = w; });
+        UPDRAFT_TRY(r->status().stage == rotation::Stage::Idle, 10000);
+        UPDRAFT_COMPARE(why, QString());
+        REQUIRE((p->table()->isHidden() && p->status()->text().contains("90 days")));
+
+        QStringList asked;
+        p->confirm = [&](const QString &title, const QString &question, const QString &) { asked << title + question; return true; };
+        p->startButton()->click();
+        UPDRAFT_TRY(r->status().stage == rotation::Stage::Introducing && !r->status().holdups.empty(), 10000);
+        UPDRAFT_COMPARE(p->table()->rowCount(), 1);
+        UPDRAFT_COMPARE(p->table()->item(0, 0)->text(), QString("Lab host"));
+        UPDRAFT_COMPARE(d.w->savedKeys()->table()->rowCount(), 2);
+        UPDRAFT_COMPARE(d.w->savedKeys()->table()->item(1, 2)->text(), QString("Next"));
+        REQUIRE(!d.w->savedKeys()->addButton()->isEnabled());
+        REQUIRE((p->startButton()->isHidden() && !p->forgetButton()->isEnabled()));
+        p->table()->selectRow(0);
+        REQUIRE(p->forgetButton()->isEnabled());
+        QStringList forgotten;
+        QObject::connect(p, &RotationPanel::forgetRequested, p, [&](const QStringList &ids) { forgotten = ids; });
+        d.w->showNotice({}, ui_style::Tone::Neutral);
+        p->forgetButton()->click();
+        UPDRAFT_COMPARE(forgotten, QStringList{kId});
+        REQUIRE(d.w->banner()->text().contains("Sign in as an admin"));
+        snapBoth(p->parentWidget(), "key-change-waits");
+        snapBoth(d.w.get(), "key-change-settings");
+
+        // the machine learns it: then the new key signs, without anybody asked
+        const std::string next = KeyRing::shared().next()->publicKey;
+        const auto says = [&](int policySerial) {
+            const std::string f = "[\"" + fleet::KeyFingerprint::of(next) + "\"]";
+            UPDRAFT_COMPARE(d.call("POST", "/v1/report", R"({"reports":[{"type":"trusted_keys","machine":")" + kId.toStdString() + R"(","sequence":1,"publisher":)" + f + R"(,"commands":)" + f + R"(,"policy":)" + std::to_string(policySerial) + "}]}").status, 200);
+            const auto before = d.client.machines();
+            d.client.refresh();
+            UPDRAFT_TRY(d.client.machines() != before, 10000);
+            r->advance();
+        };
+        says(1);
+        UPDRAFT_TRY(r->status().stage == rotation::Stage::Confirming, 10000);
+        UPDRAFT_COMPARE(KeyRing::shared().signer(Role::Commands)->publicKey, next);
+        REQUIRE(p->table()->item(0, 1)->text().contains("policy"));
+        p->table()->clearSelection();
+        p->goOnButton()->click();   // a person decides the rest
+        UPDRAFT_TRY(r->status().stage == rotation::Stage::Idle, 10000);
+        REQUIRE((asked.size() == 2 && asked[1].contains("Lab host") && asked[1].contains("can't be undone")));
+        REQUIRE((p->table()->isHidden() && !p->copyButton()->isHidden() && p->status()->text().contains("New installers")));
+        REQUIRE(d.w->activity()->count() >= 4);
+        snapBoth(p->parentWidget(), "key-change-done");
+
+        // another computer, with the backup and the paper
+        KeyRing::use(std::make_unique<KeyRing>(std::make_shared<Store>(), ring.dir.filePath("other.json").toStdString()));
+        p->chooseBackup = [&] { return safe + "/updraft-signing-keys.backup"; };
+        p->askCode = [] { return QString("1234"); };
+        p->restoreButton()->click();
+        REQUIRE(KeyRing::shared().all().empty());
+        p->askCode = [&] { return code; };
+        p->restoreButton()->click();
+        UPDRAFT_COMPARE(KeyRing::shared().all().size(), std::size_t(2));
+        UPDRAFT_COMPARE(KeyRing::shared().signer(Role::Commands)->publicKey, next);
+    }
+
 private:
     static void snapBoth(QWidget *w, const char *name)
     {
@@ -354,3 +455,4 @@ UPDRAFT_CASE(TstSavedKeysUi, aSecondClickIsNotASecondCommand)
 UPDRAFT_CASE(TstSavedKeysUi, withoutAKeyOrWhenItIsRefusedThereIsADialog)
 UPDRAFT_CASE(TstSavedKeysUi, aPickedKeyIsRememberedOnlyWhenAccepted)
 UPDRAFT_CASE(TstSavedKeysUi, settingsListAddAndRemove)
+UPDRAFT_CASE(TstSavedKeysUi, changingTheKey)

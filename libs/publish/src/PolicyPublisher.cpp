@@ -3,6 +3,7 @@
 #include "updraft/base/Fs.h"
 #include "updraft/base/Text.h"
 #include "updraft/base/Url.h"
+#include "updraft/model/KeyChain.h"
 #include "updraft/model/SignedDocument.h"
 #include "updraft/publish/GitHubPublisher.h"
 
@@ -162,6 +163,41 @@ PolicyPublisher::Outcome PolicyPublisher::publish(const PolicyFile &policy, cons
     }
     if (!after) return {"It was written, but could not be read back: " + after.error().message};
     return after->json == policy.json && after->signature == policy.signature ? Outcome{} : Outcome{"What is there now is not what was written."};
+}
+
+base::Result<std::string> PolicyPublisher::keyFile() const
+{
+    if (const std::string bad = m_to.problem(); !bad.empty()) return base::Error{base::Error::Kind::Io, bad};
+    const std::string path = KeyFile::beside(m_to.path);
+    if (m_to.kind == Kind::GitHub) {
+        const auto f = github(m_to, m_token).readFile(repoOf(m_to), path, m_to.branch);
+        return f ? base::Result<std::string>(f->value_or(std::string())) : base::Result<std::string>(f.error());
+    }
+    const std::string at = m_to.folder + "/" + path;
+    if (!Fs::existsAny(at)) return std::string();
+    std::string why;
+    auto bytes = Fs::readFile(at, KeyFile::kMaxBytes, &why);
+    return bytes ? base::Result<std::string>(std::move(*bytes)) : base::Result<std::string>(base::Error{base::Error::Kind::Io, why});
+}
+
+std::string PolicyPublisher::publishKeyFile(const std::string &before, const std::string &after, const std::string &message) const
+{
+    if (after.size() > KeyFile::kMaxBytes) return "The record of keys has become too large for machines to read.";
+    const auto there = keyFile();
+    if (!there) return there.error().message;
+    if (*there == after) return {};
+    if (*there != before) return "Somebody else changed the published keys just now.";
+    const std::string path = KeyFile::beside(m_to.path);
+    std::string why;
+    if (m_to.kind == Kind::Folder && !Fs::writeFileAtomic(m_to.folder + "/" + path, after, Fs::Access::KeepOrShared, &why)) return why;
+    if (m_to.kind == Kind::GitHub)
+        if (const auto r = github(m_to, m_token).putFile(repoOf(m_to), path, m_to.branch, after, message); !r) return r.error().message;
+    for (int again = 0;; ++again) {   // GitHub may hand out the old bytes for a moment
+        const auto now = keyFile();
+        if (now && *now == after) return {};
+        if (again >= kReadAgain || m_to.kind != Kind::GitHub) return now ? "The published keys are not what was written." : now.error().message;
+        std::this_thread::sleep_for(std::chrono::seconds(1));
+    }
 }
 
 std::string PolicyPublisher::bringUpToDate(const std::string &file, bool *changed) const

@@ -105,6 +105,7 @@ bool MachineStore::storeTrust(const Json &o, const std::string &now) const
     if (!problem.empty() && problem != "refused" && problem != "damaged") return false;
     Json t = Json().set("sequence", *sequence).set("publisher", o["publisher"]).set("commands", o["commands"]).set("received", now);
     if (!problem.empty()) t.set("problem", problem);
+    if (const auto policy = o["policy"].integer(); policy && *policy >= 0) t.set("policy", *policy);
     return m_db.execute("INSERT INTO machine_trust(machine, received, keys) VALUES (?,?,?) ON CONFLICT(machine) DO UPDATE SET received = excluded.received, keys = excluded.keys", {machine, now, t.dump()});
 }
 

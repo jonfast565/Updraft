@@ -44,6 +44,44 @@ updraftctl key remove FINGERPRINT --yes
 Saving another key for the same purpose retires the first: it signs nothing more, but still opens files and output that were
 encrypted for it. Machines must trust the new key before you do this: [how one key follows another](key-chain.md).
 
+## A new key every 90 days
+
+In **Settings, Changing the signing key, Set up…** (publishing has to be set up first). You are asked once for:
+
+- **A recovery code**, which you write down. It opens the backup of your keys, and it is saved nowhere.
+- **A folder for the backup**: one encrypted file, written again before each new key is used.
+- **The GitHub repositories your releases are in.** Releases in the update folder are found without this.
+- **Whether any machines never report**, such as [old systems](old-systems.md).
+
+From then on it happens while the console is open:
+
+1. A new key is made and backed up, and the machines are told about it. The old key still signs.
+2. When every known machine trusts the new key, the published policy is signed with it, and so is everything after that.
+3. When every machine has taken that policy, the old key is retired. Releases it signed stay installable.
+
+Settings lists each machine that holds this up, and why. **Nothing goes on because time went by.** Bring the machine back, or use
+**Forget machine…** or **Go on without them…**. A machine that never learns the new key has to be installed again. If there are
+machines that never report, the old key is retired only when you say so.
+
+- **Update every agent first.** One that can't follow a [change of keys](key-chain.md) holds it up.
+- **One computer changes the keys.** On the others, save the new key when they say that theirs is retired: `updraftctl key import`, or
+  **Restore a backup…**. The same goes for the key in a CI system.
+- Put the new public key into new installers, `agent.json` and netboot files (**Copy the public key**).
+- A separate key for *commands* is not changed. It is in the list of whoever owns the machines.
+- It is no help against a **stolen** key: see [when a key is lost or stolen](operator-keys.md#when-a-key-is-lost-or-stolen).
+
+Without a console, run it from a timer, once a day:
+
+```
+updraftctl key rotation setup --server URL --to dir:PATH|github:OWNER/REPO --backup FILE --silent-machines yes|no [--repo OWNER/NAME]...
+updraftctl key rotation run                 # 0: nothing to wait for, 3: waits for machines, 1: a problem
+updraftctl key rotation status | now | off
+updraftctl key rotation go-on --skip ID...
+updraftctl key restore FILE                 # asks for the recovery code
+```
+
+If this computer is lost: restore the backup on another one, then set this up there again. It goes on where it was.
+
 ## The GitHub token
 
 Publishing to GitHub needs a token. It is saved beside the keys, one for each GitHub address, and signs nothing:

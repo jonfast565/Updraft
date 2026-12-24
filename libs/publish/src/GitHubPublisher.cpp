@@ -70,6 +70,41 @@ base::Error GitHubPublisher::httpError(const Reply &r, const std::string &what)
     return base::Error{r.status == 404 ? Kind::NotFound : Kind::Http, what + ": HTTP " + std::to_string(r.status) + " " + msg + hint, r.status};
 }
 
+// The agent's own client, because downloads are redirected to storage that must not see the token.
+base::Result<std::string> GitHubPublisher::asset(const ReleaseAsset &a) const
+{
+    io::EventLoop loop;
+    io::CurlHttpClient http(loop);
+    GitHubClient client(apiConfig(), http);
+    base::Result<std::string> out = base::Error{Kind::Network, "no answer"};
+    client.fetchAsset(a, [&](base::Result<std::string> r) { out = std::move(r); loop.stop(); });
+    loop.run();
+    return out;
+}
+
+base::Result<std::vector<GitHubPublisher::Manifest>> GitHubPublisher::manifests(const Repo &repo) const
+{
+    constexpr int kPage = 100, kMaxPages = 50;
+    std::vector<Manifest> out;
+    for (int page = 1; page <= kMaxPages; ++page) {
+        const Reply r = send("GET", api(repoPath(repo) + "/releases?per_page=" + std::to_string(kPage) + "&page=" + std::to_string(page)), {}, {});
+        const auto list = r.status == 200 ? Json::parse(r.body) : std::nullopt;
+        if (!list || !list->isArray()) return httpError(r, "releases of " + repo.owner + "/" + repo.name);
+        for (const Json &j : list->array()) {
+            const auto release = GitHubClient::parseRelease(j);
+            const ReleaseAsset *m = release && !release->draft ? release->asset("manifest.json") : nullptr;
+            const ReleaseAsset *s = m ? release->asset("manifest.json.sig") : nullptr;
+            if (!s) continue;
+            const auto manifest = asset(*m), signature = asset(*s);
+            if (!manifest) return manifest.error();
+            if (!signature) return signature.error();
+            out.push_back({release->tag, *manifest, *signature});
+        }
+        if (list->size() < std::size_t(kPage)) return out;
+    }
+    return base::Error{Kind::Http, repo.owner + "/" + repo.name + " has too many releases"};
+}
+
 base::Result<GitHubPublisher::CreatedRelease> GitHubPublisher::createRelease(const Repo &repo, const std::string &tag, const std::string &title,
                                                                              const std::string &notes, bool prerelease)
 {
