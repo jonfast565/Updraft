@@ -21,6 +21,8 @@ SettingsPage::SettingsPage(QWidget *parent)
     card->setObjectName(QStringLiteral("card"));
     auto *form = new QFormLayout(card);
     form->setContentsMargins(16, 14, 16, 14);
+    form->setFieldGrowthPolicy(QFormLayout::ExpandingFieldsGrow);   // a Mac would centre the row
+    form->setFormAlignment(Qt::AlignLeft | Qt::AlignTop);
     auto *line = new QHBoxLayout;
     line->addWidget(m_server, 1);
     line->addWidget(m_signIn);

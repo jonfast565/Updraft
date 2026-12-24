@@ -50,6 +50,9 @@ signals:
 protected:
     void done(int result) override;
 
+protected:
+    void showEvent(QShowEvent *e) override;
+
 private:
     QWidget *formStep();
     QWidget *codeStep();

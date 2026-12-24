@@ -44,8 +44,16 @@ SignInDialog::SignInDialog(QtFleetClient *client, secret_store::SecretStore *sto
     l->addWidget(m_problem);
     l->addWidget(m_storeNote);
     l->addStretch(1);
-    resize(420, sizeHint().height());
     showOptions({});
+}
+
+// Only now does the style sheet count, which makes the fields taller.
+void SignInDialog::showEvent(QShowEvent *e)
+{
+    QDialog::showEvent(e);
+    for (QWidget *w : findChildren<QWidget *>()) w->ensurePolished();
+    layout()->invalidate();
+    resize(420, std::max(layout()->totalMinimumHeightForWidth(420), layout()->totalHeightForWidth(420)));
 }
 
 SignInDialog::~SignInDialog() = default;
