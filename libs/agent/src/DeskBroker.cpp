@@ -210,7 +210,7 @@ Reply DeskBroker::sign(const Json &p)
     Json r;
     return Reply::ok(r.set("machine", m_opt.machineId).set("machine_key", base::Crypto::toBase64(key.publicKey()))
         .set("signature", base::Crypto::toBase64(key.sign(fleet::MachineKey::transcript(g.session, g.viewerKey, *hostKey, m_opt.machineId))))
-        .set("ticket", fleet::RelayTicket::agent(m_opt.reportToken, g.session)));
+        .set("ticket", m_opt.ticket(g.session)));
 }
 
 Reply DeskBroker::started(const Json &p)

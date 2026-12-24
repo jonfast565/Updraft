@@ -13,11 +13,11 @@ nothing else, so an agent for an old system needs no more than HTTP requests and
 Clients try them from left to right. The two ends don't have to match: a machine on long polling works with a console on a WebSocket.
 
 ## The live channel
-One line per agent (`POST` or upgrade of `/v1/live`, with the report token) and one per console (`/admin/live`, with its sign-in).
-It carries **hints and no data**: names of topics with a version each. Whoever hears one asks the ordinary
+One line per agent (`POST` or upgrade of `/v1/live`, signed with the machine's key) and one per console (`/admin/live`, with its sign-in).
+It carries **hints and no data**: names of topics with a version each (for an agent `commands` and `settings`). Whoever hears one asks the ordinary
 endpoints, whose answers are checked as always. Signed commands travel only in the reply to a report.
 
-- Client: `{"topics": {"commands": "<version it was told last>"}, "transports": ["websocket", "sse", "poll"]}`. An agent adds its machine id and the serials it has seen.
+- Client: `{"topics": {"commands": "<version it was told last>"}, "transports": ["websocket", "sse", "poll"]}`. An agent adds the serials it has seen.
 - Server: `{"topics": {"commands": "<version now>"}, "offers": ["websocket", "sse", "poll"], "after_ms": 40}`, with what differs from what the client named.
 
 Nothing has to be kept or repeated for a client that was away. A lost hint costs time: consoles also ask once a minute, agents report as scheduled.

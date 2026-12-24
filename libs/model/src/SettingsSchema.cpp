@@ -1,0 +1,211 @@
+#include "updraft/model/SettingsSchema.h"
+
+#include "updraft/base/Text.h"
+
+#include <algorithm>
+#include <functional>
+
+namespace updraft {
+
+using base::Json;
+using base::Text;
+
+namespace {
+constexpr std::size_t kMostTexts = 256, kLongestText = 260, kLargestObject = 64 * 1024;
+bool under(std::string_view path, std::string_view group) { return path.size() > group.size() && path.starts_with(group) && path[group.size()] == '.'; }
+}
+
+const std::vector<SettingsSchema::Entry> &SettingsSchema::entries()
+{
+    constexpr auto E = Part::Everyday, P = Part::Protected;
+    using T = Type;
+    static const std::vector<Entry> all = {
+        {"host_groups", E, T::Texts},
+        // when and how updates are installed
+        {"install_mode", E, T::Choice, 0, 0, {"auto", "ask", "download-only"}},
+        {"check_interval_minutes", E, T::Number, 5, 7 * 24 * 60},
+        {"jitter_percent", E, T::Number, 0, 50},
+        {"defer_on_metered", E, T::Flag},
+        {"max_bytes_per_sec", E, T::Number, 0, std::int64_t(1) << 40},
+        {"keep_packages", E, T::Number, 1, 100},
+        {"undo_window_hours", E, T::Number, 0, 10000},
+        {"maintenance_window", E, T::Object},
+        {"install_schedule", E, T::Object},
+        // what a machine tells about itself
+        {"report.state", E, T::Flag},
+        {"report.telemetry", E, T::Flag},
+        {"report.posture", E, T::Flag},
+        {"report.identify", E, T::Flag},
+        {"report.label", E, T::Text, 0, 60},
+        {"report.commands", E, T::Flag},
+        {"report.live", E, T::Flag},
+        {"report.install_logs", E, T::Flag},
+        {"report.wake.network", E, T::Text, 0, 40},
+        // what signed commands may do; each still needs a person's signature
+        {"scripts.enabled", E, T::Flag},
+        {"scripts.interpreters", E, T::Texts},
+        {"scripts.max_output_kib", E, T::Number, 1, 4096},
+        {"scripts.encryption", E, T::Choice, 0, 0, {"off", "on", "required"}},
+        {"terminal.enabled", E, T::Flag},
+        {"terminal.max_minutes", E, T::Number, 1, 480},
+        {"desktop.enabled", E, T::Flag},
+        {"desktop.control", E, T::Flag},
+        {"desktop.macros", E, T::Flag},
+        {"desktop.ask", E, T::Flag},
+        {"desktop.max_minutes", E, T::Number, 1, 480},
+        {"desktop.max_fps", E, T::Number, 1, 60},
+        {"restart.enabled", E, T::Flag},
+        {"restart.defer_hours", E, T::Number, 0, 168},
+        {"restart.warn_minutes", E, T::Number, 1, 120},
+        {"restart.window", E, T::Object},
+        {"wake.send", E, T::Flag},
+        {"os_updates.enabled", E, T::Flag},
+        {"os_updates.timeout_minutes", E, T::Number, 1, 1440},
+        {"os_updates.hold", E, T::Flag},
+        {"os_updates.max_hold_days", E, T::Number, 1, 365},
+        {"downloads.enabled", E, T::Flag},
+        {"downloads.max_gib", E, T::Number, 1, 64},
+        {"collect.enabled", E, T::Flag},
+        {"collect.max_kib", E, T::Number, 16, 2900},
+        {"vms.enabled", E, T::Flag},
+        {"vms.max_vms", E, T::Number, 1, 64},
+        {"vms.max_memory_mib", E, T::Number, 512, 1 << 20},
+        {"vms.max_disk_gib", E, T::Number, 4, 1 << 16},
+        {"vms.max_cpus", E, T::Number, 1, 256},
+        {"vms.max_snapshots", E, T::Number, 0, 16},
+        {"vms.max_snapshot_gib", E, T::Number, 1, 1 << 16},
+        {"vms.pictures", E, T::Flag},
+        // where software comes from, and which may run
+        {"products", P, T::Object},
+        {"source.kind", P, T::Choice, 0, 0, {"github", "https"}},
+        {"source.url", P, T::Text, 0, 2000},
+        {"policy_repo", P, T::Text, 0, 200},
+        {"policy_ref", P, T::Text, 0, 200},
+        {"external_installers.enabled", P, T::Flag},
+        {"external_installers.products", P, T::Texts},
+        {"external_installers.hosts", P, T::Texts},
+        {"external_installers.licenses", P, T::Texts},
+        {"os_packages.enabled", P, T::Flag},
+        {"os_packages.manager", P, T::Choice, 0, 0, {"auto", "apt", "dnf", "yum", "zypper", "brew", "winget"}},
+        {"os_packages.allow", P, T::Texts},
+        {"os_packages.remove", P, T::Flag},
+        {"os_packages.upgrade", P, T::Flag},
+        {"os_packages.timeout_minutes", P, T::Number, 1, 1440},
+        {"guest_tools.auto", P, T::Flag},
+        {"nearby", P, T::Object},
+        // programs and paths
+        {"downloads.hosts", P, T::Texts},
+        {"downloads.dir", P, T::Text, 0, 1000},
+        {"collect.entries", P, T::Object},
+        {"terminal.shell", P, T::Text, 0, 1000},
+        {"vms.hypervisors", P, T::Texts},
+        {"vms.dir", P, T::Text, 0, 1000},
+        {"vms.templates", P, T::Object},
+        {"vms.networks", P, T::Object},
+    };
+    return all;
+}
+
+const SettingsSchema::Entry *SettingsSchema::find(std::string_view path)
+{
+    const auto &all = entries();
+    const auto it = std::find_if(all.begin(), all.end(), [&](const Entry &e) { return path == e.path; });
+    return it == all.end() ? nullptr : &*it;
+}
+
+const char *SettingsSchema::partName(Part part) { return part == Part::Everyday ? "everyday" : "protected"; }
+
+std::string SettingsSchema::valueProblem(const Entry &e, const Json &v)
+{
+    const std::string name = e.path;
+    const auto word = [](const Json &one, std::int64_t most) { return one.isString() && Text::utf16Length(one.asString()) <= std::size_t(most) && one.asString().find_first_of("\r\n") == std::string::npos; };
+    const auto listed = [&e](const Json &one) { return std::find(e.choices.begin(), e.choices.end(), one.asString()) != e.choices.end(); };
+    switch (e.type) {
+    case Type::Flag: return v.isBool() ? "" : name + " must be true or false";
+    case Type::Number: {
+        const auto n = v.integer();
+        return n && *n >= e.least && *n <= e.most ? "" : name + " must be a whole number from " + std::to_string(e.least) + " to " + std::to_string(e.most);
+    }
+    case Type::Choice: return v.isString() && listed(v) ? "" : name + " must be " + Text::join(e.choices, " or ");
+    case Type::Text: return word(v, e.most) ? "" : name + " must be one line of at most " + std::to_string(e.most) + " characters";
+    case Type::Texts: {
+        const bool ok = v.isArray() && v.size() <= kMostTexts && std::all_of(v.array().begin(), v.array().end(), [&](const Json &one) { return word(one, kLongestText) && !one.asString().empty(); });
+        return ok ? "" : name + " must be a list of words";
+    }
+    case Type::Object: return (v.isObject() || v.isArray()) && v.dump().size() <= kLargestObject ? "" : name + " must be a list or an object";
+    }
+    return name + " can't be set";
+}
+
+namespace {
+// Walks `settings` down to the entries of the table. `each` is called with every value that has a name in it; the first path without one ends it.
+std::string walk(const Json &settings, const std::string &before, const std::function<std::string(const SettingsSchema::Entry &, const Json &)> &each)
+{
+    for (const auto &[key, value] : settings.object()) {
+        const std::string path = before.empty() ? key : before + "." + key;
+        std::string why;
+        if (const auto *e = SettingsSchema::find(path)) why = each(*e, value);
+        else if (value.isObject() && value.size() > 0 && std::any_of(SettingsSchema::entries().begin(), SettingsSchema::entries().end(), [&](const auto &one) { return under(one.path, path); })) why = walk(value, path, each);
+        else why = "'" + path + "' can't be set for a machine from here";
+        if (!why.empty()) return why;
+    }
+    return {};
+}
+}
+
+std::string SettingsSchema::problem(const Json &settings, Part part)
+{
+    if (!settings.isObject()) return "settings must be an object";
+    return walk(settings, {}, [part](const Entry &e, const Json &v) {
+        if (e.part != part) return std::string("'") + e.path + (part == Part::Everyday ? "' needs a person's signature" : "' belongs to the everyday settings");
+        return valueProblem(e, v);
+    });
+}
+
+std::vector<const SettingsSchema::Entry *> SettingsSchema::in(const Json &settings)
+{
+    std::vector<const Entry *> found;
+    for (const Entry &e : entries()) if (!at(settings, e.path).isNull()) found.push_back(&e);
+    return found;
+}
+
+Json SettingsSchema::at(const Json &settings, std::string_view path)
+{
+    const auto dot = path.find('.');
+    const Json &here = settings[std::string(path.substr(0, dot))];
+    return dot == std::string_view::npos ? here : at(here, path.substr(dot + 1));
+}
+
+void SettingsSchema::set(Json *settings, std::string_view path, Json value)
+{
+    const auto dot = path.find('.');
+    const std::string key(path.substr(0, dot));
+    Json::Object o = settings->object();
+    if (dot != std::string_view::npos) {
+        Json inner = o.contains(key) && o[key].isObject() ? o[key] : Json(Json::Object{});
+        set(&inner, path.substr(dot + 1), std::move(value));
+        value = inner.size() > 0 ? std::move(inner) : Json();
+    }
+    if (value.isNull()) o.erase(key);
+    else o[key] = std::move(value);
+    *settings = Json(std::move(o));
+}
+
+Json SettingsSchema::overlay(const Json &beneath, const Json &over, const std::vector<std::string> &locks)
+{
+    Json out = beneath.isObject() ? beneath : Json(Json::Object{});
+    for (const Entry *e : in(over)) if (!locked(e->path, locks)) set(&out, e->path, at(over, e->path));
+    return out;
+}
+
+bool SettingsSchema::validLock(std::string_view lock)
+{
+    return lock == "*" || std::any_of(entries().begin(), entries().end(), [&](const Entry &e) { return lock == e.path || under(e.path, lock); });
+}
+
+bool SettingsSchema::locked(std::string_view path, const std::vector<std::string> &locks)
+{
+    return std::any_of(locks.begin(), locks.end(), [&](const std::string &l) { return l == "*" || l == path || under(path, l); });
+}
+
+} // namespace updraft

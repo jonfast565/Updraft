@@ -3,6 +3,7 @@
 #include "FleetServer.h"
 
 #include "../lite/LiteFixture.h"
+#include "../lite/SocketStream.h"
 #include "ServerConfig.h"
 #include "Sockets.h"
 #include "Utility.h"
@@ -26,32 +27,7 @@ using Published = updraft::test::UpdateFolder;   // the signed folder, not the c
 namespace lite = updraft::lite;
 
 class TstUpdateFolder {
-    // A connection of the client, on a real socket.
-    class Connection : public lite::Stream {
-    public:
-        bool open(const std::string &server, int port)
-        {
-            m_s.connectToHost(server, std::uint16_t(port));
-            return m_s.waitForConnected(5000);
-        }
-        std::ptrdiff_t read(char *to, std::size_t max) override
-        {
-            if (m_have.empty()) {
-                if (!m_s.waitForReadyRead(5000)) return 0;
-                m_have = m_s.readAll();
-            }
-            const std::size_t n = std::min(max, m_have.size());
-            m_have.copy(to, n);
-            m_have.erase(0, n);
-            return std::ptrdiff_t(n);
-        }
-        bool write(const char *from, std::size_t count) override { m_s.write(std::string(from, count)); return true; }
-        bool finish() override { return true; }
-
-    private:
-        TcpSocket m_s;
-        std::string m_have;
-    };
+    using Connection = updraft::test::SocketStream;
 
     struct Fleet {
         Fleet()

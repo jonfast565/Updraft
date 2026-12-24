@@ -54,7 +54,7 @@ class TstRelayLink {
 
         explicit Lab(RelayServer::Options o = {})
         {
-            o.reportToken = "report";
+            o.agentKey = "report";
             o.viewerKey = "viewer";
             relay = std::make_unique<RelayServer>(o);
             std::string why;

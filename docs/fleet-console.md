@@ -8,7 +8,7 @@ admin API and shows what the fleet looks like, whether it is compliant, and lets
 ## Running it
 
 ```
-updraft-fleet-server --port 8444 --data fleet.sqlite --report-token AGENTS
+updraft-fleet-server --port 8444 --data fleet.sqlite
 updraft-fleet-server user add alice --role admin --data fleet.sqlite    # the first account, once the server has run
 updraft-fleet --server https://fleet.example.com                        # then sign in; it is remembered
 ```
@@ -47,7 +47,7 @@ a rule change or a push was refused because of that, it asks whether to send it 
 | Section | What it is for |
 |---|---|
 | Overview | Online / needs attention / compliant / pending commands, how each product's versions are spread, who needs a person |
-| Machines | Searchable (⌘F) and filterable table; select one for its load charts (CPU and memory sparklines, a disk pie), compliance findings and evidence, its recent installs with their logs, **Script history** and **Desktop…** |
+| Machines | Searchable (⌘F) and filterable table; select one for its load charts (CPU and memory sparklines, a disk pie), compliance findings and evidence, its recent installs with their logs, **Script history** and **Desktop…**. Two more tabs: [**Joining** and **Settings**](#machines-that-join-and-their-settings) |
 | Software | Per product: version spread and how many machines are behind; **Push update…** |
 | Rollouts | Commands **waiting for a second signature**; **Results…** for each push and each staged rollout; **staged rollouts** ring by ring, then every command sent, with applied / refused / failed / running counts; flags a high failure rate; **Push again…**, **Retry failed…** and **Roll back…**; a script's output and an install's log per machine |
 | Scripts | Every script and job the console's signed commands ran, across the fleet or for one machine: when, which machine, the interpreter, state, exit code and checks; select one for its script text (coloured for its language) and its output; **New script…** and **Open in editor** open the [script editor](#script-editor) |
@@ -421,6 +421,24 @@ updraftctl fleet push ... --machine ID --action vm --op revert --vm lab01 --snap
 
 See the README's table of what each kind of work supports on each platform.
 
+## Machines that join, and their settings
+
+![Joining](screenshots/fleet-60-joining-light.png) ![Settings](screenshots/fleet-61-machine-settings-light.png)
+
+**Machines, Joining.** *New code…* makes a code for one or more machines. It is shown once, with the command for the machine, or *Save settings file…* writes an `agent.json` with the code in it. **Old system** makes a
+`config.jsn` for Windows 95 to 7, Mac OS 9 and old Mac OS X.
+
+- A machine that joined with **your** code can be vouched for with one click: the console checks that its key belongs to that code. For any other, type the fingerprint that the machine itself shows (`updraftd fingerprint`).
+- **Shut out** takes effect at once, **Let in** undoes it. **Let join again…** is for a machine that was set up anew or copied; it needs a new code.
+- Making codes needs the role operator and your own key on this computer. Vouching needs the right `enrol`, shutting out the role admin.
+
+**Machines, Settings.** On the left for whom: all machines, a group, or one machine (*Add*, or **Settings** on the machine itself). A later line wins over an earlier one; *Up* and *Down* change the order of the groups.
+
+- *Value* is what that line sets. For a single machine, *On the machine* says what it gets and from where, or **Locked there** and **Not possible there**. Below: *In force*, *On their way*, *Being tried*, *Waiting for a signature* or *Not kept* with the reason.
+- *Signed by* **Server**: done when you save, for an admin signed in with a second factor. **Person**: it could run a program or change where software comes from, so somebody with the right `protected-settings` has to read and sign it (**Sign for … machines…**).
+
+How it works: [central-control.md](central-control.md#machines).
+
 ## Looking after machines
 
 ### Finding machines by a condition
@@ -474,8 +492,8 @@ keys, wake addresses, tags, note and exceptions. It can't be undone, so it needs
 command results stay, because staged rollouts are judged from them, and so do **script output, install logs** and the server's record; the `--keep-…-days` limits remove
 those. The machine no longer counts in the version summary.
 
-Nothing is sent to the machine. If its agent reports again it is back, without its tags, note and exceptions, and with everything else within a day. To keep one away,
-stop its agent. From the command line, signed in as an admin: `updraftctl fleet forget ID`.
+Nothing is sent to the machine. Its key counts for nothing any more: to come back it has to join with a new code, and then starts without its tags, note and exceptions. From the
+command line, signed in as an admin: `updraftctl fleet forget ID`.
 
 ## Compliance
 

@@ -6,6 +6,7 @@
 #include "../support/Snap.h"
 
 #include "FleetServer.h"
+#include "TestMachines.h"
 #include "updraft/agent/AgentService.h"
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Fs.h"
@@ -94,21 +95,21 @@ public:
         keyFile = QString::fromStdString(dir.filePath("publisher.key"));
         REQUIRE(base::Fs::writeFileAtomic(keyFile.toStdString(), base::Crypto::toBase64(me.who.pair.secretKey), base::Fs::Access::Private));
         FleetServer::Options o;
-        o.reportToken = "report-token";
         o.adminToken = "admin-token";
         if (relay) o.desk.port = 0;
         me.serve(dir.filePath("updates"), &o);
         server = std::make_unique<FleetServer>(o);
         std::string err;
-        REQUIRE_MESSAGE(server->start(&err), err);
+        REQUIRE_MESSAGE(server->start(&err), err); updraft::test::TestMachines::of(*server);
         const std::string url = "http://127.0.0.1:" + std::to_string(server->port());
 
         const std::string config = R"({"scope":"user","policy_repo":"a/b","github_api":"http://127.0.0.1:1","machine_id":"m1","platform":"macos-arm64","root_certificate":")" +
             me.rootText() + R"(","state_dir":")" + dir.filePath("state") + R"(","ipc_name":")" + dir.filePath("a") +
-            R"(","report":{"url":")" + url + R"(/v1/report","token":"report-token","commands":true},"desktop":)" + desktopSettings + "}";
+            R"(","report":{"url":")" + url + R"(/v1/report","commands":true},"desktop":)" + desktopSettings + "}";
         auto c = agent::AgentConfig::fromJson(config, &err);
         REQUIRE_MESSAGE(c, err);
         c->startupDelayMs = 1000000;
+        updraft::test::TestMachines::letIn(*server, c->stateDir);
         c->allowForeignTarget = true;
         net = std::make_unique<test::TestNetwork>(*c);
         agent = std::make_unique<agent::AgentService>(*c, agent::ServiceIo{net->reactor(), net->http(), {}});
@@ -487,7 +488,7 @@ public:
     void aFakeAgentGetsNothingWithoutThePerson()
     {
         desk_relay::RelayServer::Options ro;
-        ro.reportToken = "x";
+        ro.agentKey = "x";
         ro.viewerKey = "y";
         desk_relay::RelayServer relay(ro);
         std::string why;

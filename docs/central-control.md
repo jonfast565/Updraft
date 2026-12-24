@@ -7,7 +7,7 @@ Who may tell a machine what to do. A machine is set up with one thing, the fleet
 | Root | offline, with a backup | itself | issuing the next two, signing the trust file; nothing else |
 | Service account (fleet server, build system) | on that server | root | narrow rights, without a person at the key |
 | Personal account | on that person's computer | root | what needs a person: scripts, terminals, new software |
-| Machine (from phase 3) | on that machine | its fleet server | saying which machine it is; never a signature for others |
+| Machine | on that machine | its fleet server | saying which machine it is; never a signature for others |
 
 All are X.509 with Ed25519 keys, so `openssl x509 -text` reads them and `openssl verify` checks them.
 
@@ -44,9 +44,11 @@ Not refused, only warned about where files are made: an action in `require_cosig
 | Right | Allows | Service account | Person |
 |---|---|---|---|
 | `policy` | signing `channels.json` | fleet server | yes |
-| `software`, `settings` | granted software, machine settings (later phases) | fleet server | yes |
+| `settings` | [everyday settings](#settings) of machines | fleet server | yes |
+| `software` | granted software (a later phase) | fleet server | yes |
 | `release` | signing release manifests | build system | yes |
-| `grant`, `enrol`, `protected-settings` | letting software in, vouching for machines, settings that run code (later phases) | no | yes |
+| `enrol`, `protected-settings` | vouching for machines, settings that could run code | no | yes |
+| `grant` | letting software in (a later phase) | no | yes |
 | `activation` | licence answers for setup programs (phase 4) | activation server | no |
 | `command:<action>` | signing that command | no | yes |
 
@@ -60,7 +62,7 @@ One form for files and commands. A `.sig` file:
 {"format": 1, "signatures": [{"key": "<sha256 of the public key, hex>", "signature": "<base64, 64 bytes>"}]}
 ```
 
-What is signed is `updraft-<kind>-v1`, a line feed, and then the raw bytes. Kinds: `trust`, `root`, `policy`, `release`, `command`, `request`. So a document signed as one kind can never be offered as another, although one key signs several.
+What is signed is `updraft-<kind>-v1`, a line feed, and then the raw bytes. Kinds: `trust`, `root`, `policy`, `release`, `command`, `request`, `machine`, `proof`, `vouch`, `settings`. So a document signed as one kind can never be offered as another, although one key signs several.
 
 A command travels as `{"payload": "<base64>", "signatures": [...]}` with one to four signatures. Its payload names the signer's `account`. The signature is checked first, over the raw bytes; then the payload is parsed, and `account` has to be one that signed.
 
@@ -75,7 +77,7 @@ If today is before `issued`, or before a certificate's `from`, the clock is wron
 
 ## X.509 profile
 
-| | Root | Service | Person | Machine (phase 3) |
+| | Root | Service | Person | Machine |
 |---|---|---|---|---|
 | Subject CN | the fleet's name | account id | account id | machine id |
 | Basic constraints | CA | CA, path length 0, for a fleet server; else not CA | not CA | not CA |
@@ -84,6 +86,56 @@ If today is before `issued`, or before a certificate's `from`, the clock is wron
 `<base>` is `2.25.164267968751687244820210641082084361560`: an identifier made from a random UUID (ITU-T X.667), which needs no registration.
 
 A fleet server's certificate can issue machine certificates and nothing else: an account's certificate that is not issued directly by the root is refused, or a server could make itself a person.
+
+## Machines
+
+Every machine has a key of its own. It makes the key itself, keeps it in its state folder, and signs each request to the fleet server with it. There is no token that all machines share.
+
+**Joining.** An admin or operator makes a code, for one machine or several, with an end date. On the machine: `updraftd enrol --code CODE`, or `enrol_code` in its config, which is used once and then forgotten.
+
+- A code has two halves of 128 bits. The machine sends the first; the server knows only its hash. **The second never goes to the server.** The machine makes a check value with it over its new key, and only the person who made the code can
+  verify that: the secret half is worked out from that person's own key, so nothing has to be kept.
+- So a console can tell whether the key the server shows is really the machine's. It then **vouches**: a statement *this key is that machine's*, signed with the person's key (right `enrol`), which every other console can check.
+  Without the code, compare the fingerprint that `updraftd fingerprint` shows on the machine.
+- A machine that nobody has vouched for works: it reports, and gets updates and settings. It is only not proven to be the one it says.
+- A known machine can't join a second time unless an admin allows it (**Let join again…**), so a code doesn't let anybody take a machine's place.
+
+**Every request** has `Authorization: Updraft-Machine …`: a signature (kind `proof`) over method, path, the body's hash, a name of this server, a number for this start of the agent, and a counter. So it counts once, here, and for this body only.
+A machine can report only about itself and is told only what is for it.
+
+- **A copied disk.** Two machines with one key take turns with their start numbers. That is noticed, and both have to join again.
+- **A machine set back to a snapshot** has a counter that was used before. The server tells it where to go on.
+- **Shut out** counts from the next request on.
+
+**Renewing.** After 60 days the machine makes a new key by itself, signed by the old one too, so what was vouched for goes on being vouched for. A server with a signing account also gives each machine an X.509 certificate, for 90 days at most;
+who a machine is goes by the key.
+
+**Old systems** have no random numbers fit for a key: theirs is worked out from the code's secret half. They have no TLS, so requests travel in a sealed envelope, `POST /v1/old` on a port of its own: `{"format": 1, "from": "<machine's key>", "to": "<server's key>",
+"box": "…"}`, encrypted with a key that only the two can work out. The answer comes back the same way and brings the randomness for the next request and for a new key. `GET /v1/old` tells the server's key, which the client looks up in the trust file.
+Whoever gets hold of **one** of the two private keys can read what was recorded before.
+
+On the command line: `updraftctl fleet enrol-code`, `enrolled`, `vouch`, `shut-out`, `let-in`, `join-again`. On the server: `POST /v1/enrol`, `POST /v1/renew`, `GET /admin/enrolment`, `/admin/enrolment/codes`, `POST /admin/machines/<id>/vouch` and `/access`.
+
+## Settings
+
+The console decides, a machine's owner can say no. What the fleet sets for all machines, for a group and for one machine is put together in this order; the later one wins, setting by setting. The result is signed **for that one machine**, with a rising number,
+and laid over its `agent.json`.
+
+| | Signed by | Examples |
+|---|---|---|
+| Everyday | the fleet server, for an admin signed in with a second factor | schedule, install mode, groups, what is reported, whether scripts or terminals are allowed at all |
+| Protected | a person with the right `protected-settings` | anything that names a program, a path, a host or where software comes from: `products`, `source.*`, `terminal.shell`, `external_installers.*`, `os_packages.allow` |
+| Only in the machine's own file | nobody | `root_certificate`, `locks`, `report.url`, `machine_id`, `state_dir`, `scope`, proxy, tokens, `netboot`, programs for VMs |
+
+`SettingsSchema` in `libs/model` is the only list; a test looks at each entry. Switching scripts on does not run any: each script still needs a person's key.
+
+- **`locks`** in `agent.json` keep single settings or groups of them as that file says: `["scripts", "terminal.shell"]`, or `["*"]`. The console shows them as locked.
+- **On trial.** An agent restarts itself with new settings when nothing is running. If it then doesn't reach its server, after three starts or half an hour, it goes back to the ones before and says so.
+  The same ones are tried twice at most.
+- What a machine can't use (a setting it doesn't know, a value its own file doesn't fit) is left out or refused as a whole, and the console shows which and why.
+- Without a signing account on the server, or in the mode `people`, a person signs the everyday ones too.
+
+`updraftctl fleet settings`, `settings set`, `settings order`, `settings sign`; on the server `GET|PUT /admin/machine-settings`, `/machines/<id>`, `/waiting` and `POST …/signed`.
 
 ## How much needs a person
 

@@ -8,6 +8,8 @@
 #include "updraft/bundle/OwnFile.h"
 #include "updraft/fleet/Collect.h"
 #include "updraft/fleet/Wake.h"
+#include "updraft/model/EnrolCode.h"
+#include "updraft/model/MachineSettings.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Idn.h"
 #include "updraft/base/Json.h"
@@ -100,6 +102,9 @@ private:
         const std::string s = Value::str(m_o["scope"], "system");
         if (s != "system" && s != "user") return fail("scope must be 'system' or 'user'");
         m_c.scope = s == "user" ? Scope::User : Scope::System;
+        std::string bad;
+        SettingsKeeper::locksOf(m_o, &bad);
+        if (!bad.empty()) return fail(bad);
         m_c.stateDir = Value::str(m_o["state_dir"], base::AppPaths::stateDir(m_c.scope));
         return true;
     }
@@ -144,7 +149,7 @@ private:
         if (!m_o.contains("report")) return true;
         const Json &ro = m_o["report"];
         const auto u = base::Url::parse(Value::str(ro["url"]));
-        if (u && !u->userInfo().empty()) return fail("report.url must not contain a user name or password; use report.token");
+        if (u && !u->userInfo().empty()) return fail("report.url must not contain a user name or password");
         if (!u || !(u->scheme() == "https" || Urls::loopbackHttp(*u))) return fail("report.url must be an https URL");
         AgentConfig::Report &r = m_c.report;
         r.url = u->toString();
@@ -163,8 +168,6 @@ private:
         }
         r.label = Value::str(ro["label"]);
         if (Text::utf16Length(r.label) > 60 || r.label.find('\n') != std::string::npos) return fail("report.label must be one line of at most 60 characters");
-        r.token = Value::str(ro["token"]);
-        if (!Value::oneLine(r.token)) return fail("report.token must be a single line");
         return true;
     }
 
@@ -445,6 +448,8 @@ private:
         const auto root = certs::Certificate::parseRootText(Value::str(m_o["root_certificate"]), &why);
         if (!root) return fail("root_certificate must be the fleet's root certificate: " + why);
         m_c.rootCertificate = root->der();
+        m_c.enrolCode = Value::str(m_o["enrol_code"]);
+        if (!m_c.enrolCode.empty() && !EnrolCode::parse(m_c.enrolCode, &why)) return fail("enrol_code: " + why);
         m_c.machineId = Value::str(m_o["machine_id"], base::Platform::machineId());
         m_c.hostGroups = Value::strings(m_o["host_groups"]);
         m_c.platform = Value::str(m_o["platform"], base::Platform::currentPlatformId());

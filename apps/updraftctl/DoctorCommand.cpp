@@ -57,7 +57,7 @@ int DoctorCommand::look()
     if (!m_machine.isObject()) {
         std::cout << (ids ? "The server has never heard from it.\n" : why + "\n")
                   << "  On the machine: is updraftd running (updraftctl agent status), and is report.url in its agent.json this server's address, ending in /v1/report?\n"
-                  << "  A server started with --report-token needs the same one in report.token.\n";
+                  << "  It must have joined that server with a code: updraftd enrol.\n";
         return kFail;
     }
     m_id = ids->front();

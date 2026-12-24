@@ -14,7 +14,7 @@ namespace updraft::agent {
 
 // The fleet-report outbox: records wait in a store until the report server takes them. One upload at a time, at most
 // 20 records each; a 2xx drops them, 400/413 drops them with a warning (the server will never take them), anything
-// else keeps them for the next try. The request never follows a redirect, so the token goes to url only.
+// else keeps them for the next try. Each request is signed by the machine, so nothing is sent before it has joined.
 class UPDRAFT_AGENT_EXPORT ReportOutbox {
 public:
     // Where records wait (the agent's state db); each record is one JSON object, as text.
@@ -27,11 +27,14 @@ public:
         virtual int count() const = 0;
     };
     struct Settings {
-        std::string url, token, userAgent;
-        bool commands = false;                          // ask the server for fleet commands in the same exchange
+        std::string url, userAgent;
+        bool commands = false;                          // take fleet commands from the same exchange
     };
     struct Hooks {
-        std::function<base::Json::Object()> commandFields;   // machine, host groups, last serial
+        std::function<std::string(const std::string &method, const std::string &url, const std::string &body)> authorization;   // "": it has not joined
+        std::function<bool(const base::Json &answer)> refused;   // 401, 403 or 409 and why; true = send the same once more, now
+        std::function<void(const base::Json &answer)> taken;     // the whole answer, before the commands in it
+        std::function<base::Json::Object()> fields;     // what goes with the reports: machine, host groups, last serial
         std::function<void(const base::Json &)> onCommands;  // the answer's "commands" array
         std::function<void(const std::string &json, const std::string &sigFile, const std::string &roots)> onTrust;   // the answer's "trust": a trust file this machine has not seen
         std::function<void(const std::string &)> warn;
@@ -59,7 +62,7 @@ private:
     std::unique_ptr<io::HttpClient> m_http;
     Settings m_settings;
     Hooks m_hooks;
-    bool m_inFlight = false, m_again = false;
+    bool m_inFlight = false, m_again = false, m_retried = false;
 };
 
 } // namespace updraft::agent

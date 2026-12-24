@@ -65,7 +65,6 @@ public:
         const std::string known = k.path("known.json");
         FleetServer::Options o;
         o.adminToken = "admin";
-        o.reportToken = "agents";
         o.http.maxRequest = 256 * 1024;
         FleetServer server(o);
         QString err;
@@ -75,7 +74,7 @@ public:
             Json list = Json::Array{};
             list.push(Json().set("type", "telemetry").set("machine", id).set("facts", Json().set("os.name", "Linux")));
             if (key) list.push(Json().set("type", "machine_key").set("machine", id).set("key", MachineCard::of(*key, id).toJson()));
-            const auto r = test::Fetch::run("POST", url.toStdString() + "/v1/report", "agents", Json().set("reports", list).dump());
+            const auto r = test::Fetch::run("POST", url.toStdString() + "/v1/report", "", Json().set("reports", list).dump());
             REQUIRE_MESSAGE(r.status == 200, r.body);
         };
         report(kA, &k.a);
@@ -200,7 +199,6 @@ public:
     {
         FleetServer::Options o;
         o.http.maxRequest = 4 * 1024 * 1024;
-        o.reportToken = "agents";
         o.adminToken = "admin";
         o.keepBodies = true;
         FleetServer server(o);
@@ -215,7 +213,7 @@ public:
         f.setPolicy(1, "1.0.0");
         AgentConfig cfg = f.config();
         cfg.report.url = url.toStdString() + "/v1/report";
-        cfg.report.token = "agents";
+        ::updraft::test::TestMachines::letIn(server, cfg.stateDir);
         cfg.report.telemetry = true;
         cfg.report.commands = true;
         cfg.scripts.enabled = true;

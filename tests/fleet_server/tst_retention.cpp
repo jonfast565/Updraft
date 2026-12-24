@@ -5,6 +5,7 @@
 #include "Fetch.h"
 #include "Files.h"
 #include "FleetServer.h"
+#include "TestMachines.h"
 #include "HousekeepingOptions.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Text.h"
@@ -374,7 +375,7 @@ public:
         std::string err;
         {
             FleetServer server(o);
-            REQUIRE_MESSAGE(server.start(&err), err.c_str());
+            REQUIRE_MESSAGE(server.start(&err), err.c_str()); updraft::test::TestMachines::of(server);
             const std::string base = "http://127.0.0.1:" + std::to_string(server.port()), m = "\"machine\":\"" + Store::kMachine + "\"";
             const auto get = [&](const std::string &p) { return Json::parse(test::Fetch::run("GET", base + p, "admin").body).value_or(Json()); };
             UPDRAFT_TRY(base::Text::contains(test::Fetch::run("GET", base + "/admin/audit", "admin").body, "\"sweep\""), 10000);
@@ -501,7 +502,7 @@ public:
         o.retention = limits(30, 60, 60);
         FleetServer server(o);
         std::string err;
-        REQUIRE_MESSAGE(server.start(&err), err.c_str());
+        REQUIRE_MESSAGE(server.start(&err), err.c_str()); updraft::test::TestMachines::of(server);
         const std::string base = "http://127.0.0.1:" + std::to_string(server.port());
         const auto get = [&](const std::string &p, int status = 200) {
             const auto a = test::Fetch::run("GET", base + p, "admin");

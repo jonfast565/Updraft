@@ -1,0 +1,112 @@
+#pragma once
+// Machines for suites that run the fleet server in process: each one joins with a code and signs what it sends, as a real agent does.
+#include "FleetServer.h"
+#include "Fetch.h"
+#include "Test.h"
+#include "updraft/base/Crypto.h"
+#include "updraft/base/Fs.h"
+#include "updraft/base/Time.h"
+#include "updraft/base/Url.h"
+#include "updraft/model/EnrolCode.h"
+#include "updraft/model/MachineKey.h"
+
+#include <algorithm>
+#include <map>
+#include <mutex>
+#include <string>
+
+namespace updraft::test {
+
+class TestMachines {
+public:
+    // From here on, what Fetch sends to this server's /v1/ without a token (or with the admin token, which many helpers
+    // send with everything) is signed by the machine that its body names.
+    static void of(FleetServer &s)
+    {
+        const std::lock_guard l(lock());
+        servers()[s.port()] = &s;
+        Fetch::sign = &authorization;
+    }
+
+    // The Authorization header for one request; the machine joins first if it has to.
+    static std::string authorization(const std::string &method, const std::string &url, const std::string &body, const std::string &given = {})
+    {
+        const std::lock_guard l(lock());
+        const auto u = base::Url::parse(url);
+        const auto it = u ? servers().find(std::uint16_t(u->port())) : servers().end();
+        if (it == servers().end()) return {};
+        if (!given.empty() && given != "Bearer " + it->second->m_opt.adminToken) return {};
+        const std::string machine = named(body);
+        One &one = machines()[{it->second->m_register->realm(), machine}];
+        if (one.key.empty() || gone(*it->second, machine)) one.key = join(*it->second, machine);
+        MachineProof p;
+        p.machine = machine;
+        p.run = "00000000000000aa";
+        const auto now = std::chrono::duration_cast<std::chrono::milliseconds>(base::Time::now().time_since_epoch()).count();
+        p.counter = one.counter = std::max<std::int64_t>(one.counter + 1, now);
+        return p.header({method, u->path(), body}, it->second->m_register->realm(), one.key);
+    }
+
+    static MachineRegister &registerOf(FleetServer &s) { return *s.m_register; }   // inside exclusively(), once it runs
+
+    // Leaves a code where an agent with this state folder looks for one.
+    static void letIn(FleetServer &s, const std::string &stateDir)
+    {
+        const EnrolCode c = code(s);
+        std::string why;
+        REQUIRE_MESSAGE(base::Fs::makeDirs(stateDir), stateDir);
+        REQUIRE_MESSAGE(base::Fs::writeFileAtomic(stateDir + "/enrol.code", c.text(), base::Fs::Access::Private, &why), why);
+    }
+
+    // What the server makes of a report of this machine, whoever has its key; for a machine that a real agent runs as well.
+    static base::Json report(FleetServer &s, const std::string &machine, const base::Json &sent)
+    {
+        base::Json answer;
+        s.exclusively([&] { answer = s.takeReports(machine, sent); });
+        s.m_live->reported(sent);
+        return answer;
+    }
+
+private:
+    struct One { std::string key; std::int64_t counter = 0; };
+    static std::mutex &lock() { static std::mutex m; return m; }
+    static std::map<std::uint16_t, FleetServer *> &servers() { static std::map<std::uint16_t, FleetServer *> s; return s; }
+    static std::map<std::pair<std::string, std::string>, One> &machines() { static std::map<std::pair<std::string, std::string>, One> m; return m; }
+
+    static std::string named(const std::string &body)
+    {
+        const auto o = base::Json::parse(body).value_or(base::Json());
+        for (const std::string &m : {o["machine"].asString(), o["reports"][0]["machine"].asString()}) if (MachineKey::validId(m)) return m;
+        return std::string(32, 'e');
+    }
+    static EnrolCode newCode() { return *EnrolCode::from(base::Crypto::randomBytes(EnrolCode::kHalf), base::Crypto::generateKeyPair().secretKey); }
+    static EnrolCode code(FleetServer &s)
+    {
+        const EnrolCode c = newCode();
+        const auto now = base::Time::now();
+        s.exclusively([&] {
+            const auto a = s.m_register->addCode(base::Json().set("hash", c.hash()).set("uses", 1).set("until", base::Time::toIso(now + std::chrono::hours(24))), "test", now);
+            REQUIRE_MESSAGE(a.status == 200, a.body.dump());
+        });
+        return c;
+    }
+    static bool gone(FleetServer &s, const std::string &machine)   // forgotten, so it has to join again
+    {
+        bool here = false;
+        s.exclusively([&] { here = s.m_db->queryRow("SELECT machine FROM enrolled_machines WHERE machine = ?", {machine}).has_value(); });
+        return !here;
+    }
+    static std::string join(FleetServer &s, const std::string &machine)
+    {
+        const EnrolCode c = code(s);
+        const auto pair = base::Crypto::generateKeyPair();
+        s.exclusively([&] {
+            const auto a = s.m_register->enrol(base::Json().set("code", base::Crypto::toBase64(c.open())).set("statement", MachineKey::make(machine, pair.secretKey))
+                                                   .set("check", EnrolCode::check(c.secret(), machine, pair.publicKey)), base::Time::now());
+            REQUIRE_MESSAGE(a.status == 200, a.body.dump());
+        });
+        return pair.secretKey;
+    }
+};
+
+} // namespace updraft::test

@@ -1,6 +1,7 @@
 // Accounts and second signatures end to end: a real agent against a real in-process fleet server, and against a
 // server that lies. Whether a command ran is read from a file its script writes, never from what anyone reports.
 #include "AgentFixture.h"
+#include "JoinedElsewhere.h"
 #include "../support/FleetServerTest.h"
 #include "ChildProcess.h"
 #include "Fetch.h"
@@ -74,7 +75,6 @@ struct Machine {
         f.publish("1.0.0", f.makePackage("1.0.0", {{"app.txt", "one"}}, &why));
         f.setPolicy(1, "1.0.0");
         cfg = f.config();
-        cfg.report.token = "agents";
         cfg.report.state = false;
         cfg.report.commands = true;
         cfg.scripts.enabled = true;
@@ -113,7 +113,6 @@ struct Honest : Machine {
         if (!prepare()) return false;
         FleetServer::Options o;
         o.http.maxRequest = 256 * 1024;
-        o.reportToken = "agents";
         o.adminToken = "admin";
         o.keepBodies = true;
         o.updates.folder = f.root + "/updates";
@@ -124,6 +123,7 @@ struct Honest : Machine {
         std::string err;
         if (!FleetServerTest::start(*server, &err)) return false;
         cfg.report.url = url() + "/v1/report";
+        ::updraft::test::TestMachines::letIn(*server, cfg.stateDir);
         return true;
     }
     void tellServer() const
@@ -170,6 +170,7 @@ struct Liar : Machine {
     {
         if (!server.start() || !prepare()) return false;
         cfg.report.url = "http://127.0.0.1:" + std::to_string(server.port()) + "/v1/report";
+        test::JoinedElsewhere(cfg.stateDir, me);
         return true;
     }
     void handOver()   // what the fleet is now, without the update source

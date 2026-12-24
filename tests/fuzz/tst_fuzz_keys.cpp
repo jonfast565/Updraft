@@ -1,6 +1,11 @@
 // Mutation fuzzing of the trust file, its record, certificate requests and key backups: anyone on the way may change them.
 #include "Test.h"
 #include "TestFleet.h"
+#include "updraft/certs/MachineVouch.h"
+#include "updraft/model/EnrolCode.h"
+#include "updraft/model/MachineKey.h"
+#include "updraft/model/MachineSettings.h"
+#include "updraft/model/SealedPost.h"
 #include "updraft/certs/RenewalRound.h"
 #include "updraft/publish/PolicyChanges.h"
 #include "updraft/base/Fs.h"
@@ -174,7 +179,71 @@ public:
         }
     }
 
+    // Whatever a machine sends or is given, damaged: nothing counts that was not signed as it stands.
+    void aMangledMachine()
+    {
+        test::Random rng(0x3003);
+        test::TestFleet f;
+        const std::string alex = f.person("alex", {"enrol", "protected-settings"}), id(32, 'a'), other = base::Crypto::generateKeyPair().publicKey, realm(32, 'd');
+        const Trust trust = f.trust();
+        const auto pair = base::Crypto::generateKeyPair();
+        const auto now = base::Time::now();
+        const auto code = *EnrolCode::from(base::Crypto::randomBytes(EnrolCode::kHalf), alex);
+        const std::string statement = MachineKey::make(id, pair.secretKey);
+        const MachineProof::Request request{"POST", "/v1/report", "{}"};
+        MachineProof proof;
+        proof.machine = id;
+        proof.run = "00000000000000aa";
+        proof.counter = 7;
+        const std::string header = proof.header(request, realm, pair.secretKey);
+        const auto mine = certs::Certificate::parse(f.account("alex").certificates.front().x509, nullptr);
+        const std::string vouch = certs::MachineVouch::make(id, pair.publicKey, *mine, alex, now);
+        const std::string file = SettingsFile{SettingsSchema::Part::Protected, 3, id, now, *base::Json::parse(R"({"terminal":{"shell":"/bin/sh"}})")}.dump(), sig = Signatures::file(DocumentKind::Settings, file, alex);
+        SettingsKeeper keeper;
+        std::string why;
+        REQUIRE(SettingsFile::open(file, sig, trust, id, now, &why));
+        REQUIRE(keeper.offer(*SettingsFile::parse(file, &why)));
+        const std::string kept = keeper.dump();
+        for (int i = 0; i < kTextIters; ++i) {
+            if (const auto c = EnrolCode::parse(mutate(rng, code.text()), &why)) REQUIRE((c->hash() == code.hash() && c->secret() == code.secret()));   // a slip is noticed
+            if (const auto k = MachineKey::parse(mutate(rng, statement), &why)) REQUIRE((k->machine() == id && k->key() == pair.publicKey));
+            if (const auto p = MachineProof::parse(mutate(rng, header)); p && p->by(pair.publicKey, request, realm)) REQUIRE((p->machine == id && p->run == proof.run && p->counter == 7));
+            if (const auto v = certs::MachineVouch::parse(mutate(rng, vouch), &why); v && v->problem(trust, f.root).empty()) REQUIRE((v->machine() == id && v->key() == pair.publicKey));
+            const std::string changed = mutate(rng, file);
+            if (const auto s = SettingsFile::parse(changed, &why)) REQUIRE(SettingsSchema::problem(s->settings, s->part).empty());
+            if (SettingsFile::open(changed, sig, trust, id, now, &why)) REQUIRE(changed == file);
+            if (const auto s = SettingsFile::open(file, mutate(rng, sig), trust, id, now, &why)) REQUIRE(s->serial == 3);
+            const auto k = SettingsKeeper::parse(mutate(rng, kept));
+            for (const auto &[key, value] : k.over(base::Json(base::Json::Object{})).object()) REQUIRE((key == "terminal" && value.isObject()));
+        }
+        REQUIRE(!EnrolCode::checks(EnrolCode::check(code.secret(), id, pair.publicKey), code.secret(), id, other));
+    }
+
     // A backup opens to the keys that were put in, or not at all.
+    void aMangledSealedPost()
+    {
+        test::Random rng(0x3E3E);
+        const auto pc = base::Crypto::generateKeyPair(), server = base::Crypto::generateKeyPair();
+        const SealedPost::Request ask{"/v1/report", "Updraft-Machine x", "{\"reports\":[]}"};
+        const auto sent = SealedPost::seal(ask, pc.secretKey, server.publicKey);
+        REQUIRE(sent);
+        std::string why, key;
+        const auto shared = base::Crypto::agree(server.secretKey, pc.publicKey);
+        const auto good = SealedPost::parse(sent->text, &why);
+        REQUIRE((good && SealedPost::open(*good, shared, &key)->body == ask.body && key == sent->answerKey));
+        const std::string answer = SealedPost::answer({200, base::Json().set("ok", true), std::string(32, 'r'), "00000000000000aa"}, key);
+        REQUIRE(SealedPost::openAnswer(answer, sent->answerKey, &why));
+        for (int i = 0; i < kTextIters; ++i) {
+            if (const auto e = SealedPost::parse(mutate(rng, sent->text), &why)) {
+                const auto r = SealedPost::open(*e, base::Crypto::agree(server.secretKey, e->from), &key);
+                if (r) REQUIRE((e->from == pc.publicKey && r->path == ask.path && r->authorization == ask.authorization && r->body == ask.body));
+            }
+            if (const auto a = SealedPost::openAnswer(mutate(rng, answer), sent->answerKey, &why)) REQUIRE((a->status == 200 && a->random == std::string(32, 'r') && a->body["ok"].asBool()));
+        }
+        REQUIRE((!SealedPost::openAnswer(answer, std::string(32, 'k'), &why) && !SealedPost::openAnswer(sent->text, sent->answerKey, &why)));
+        REQUIRE((!SealedPost::seal(ask, pc.secretKey, std::string(32, '\0')) && !SealedPost::seal(ask, "short", server.publicKey)));   // keys nobody can agree with
+    }
+
     void aMangledBackup()
     {
         test::Random rng(0xBAC);
@@ -200,6 +269,8 @@ public:
 
 UPDRAFT_CASE(TstFuzzKeys, aMangledTrustFile)
 UPDRAFT_CASE(TstFuzzKeys, aMangledRecordTrustsNoStranger)
+UPDRAFT_CASE(TstFuzzKeys, aMangledMachine)
+UPDRAFT_CASE(TstFuzzKeys, aMangledSealedPost)
 UPDRAFT_CASE(TstFuzzKeys, aMangledBackup)
 UPDRAFT_CASE(TstFuzzKeys, aMangledRoundRenewsNobodyElse)
 UPDRAFT_CASE(TstFuzzKeys, aMangledListOfChanges)

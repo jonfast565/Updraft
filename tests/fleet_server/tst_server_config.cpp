@@ -23,7 +23,7 @@ public:
     {
         FleetServer::Options o;
         std::string why;
-        const std::string text = R"({"bind":"0.0.0.0","port":9443,"data":"fleet.sqlite","db_url":"","report_token":"R",)"
+        const std::string text = R"({"bind":"0.0.0.0","port":9443,"data":"fleet.sqlite","db_url":"",)"
                                  R"("admin_token":"A","tls":"/etc/c.pem","tls_key":"k.pem"})";
         REQUIRE_MESSAGE(ServerConfig::parse(text, "/srv/fleet", &o, &why), why.c_str());
         UPDRAFT_COMPARE(o.http.bindAddress, std::string("0.0.0.0"));
@@ -31,7 +31,6 @@ public:
         UPDRAFT_COMPARE(o.dataFile, std::string("/srv/fleet/fleet.sqlite"));
         UPDRAFT_COMPARE(o.http.tlsCert, std::string("/etc/c.pem"));
         UPDRAFT_COMPARE(o.http.tlsKey, std::string("/srv/fleet/k.pem"));
-        UPDRAFT_COMPARE(o.reportToken, std::string("R"));
         UPDRAFT_COMPARE(o.adminToken, std::string("A"));
     }
 
@@ -82,7 +81,6 @@ public:
             {R"({"port":"8444"})", "'port'"},
             {R"({"port":70000})", "'port'"},
             {R"({"port":1.5})", "'port'"},
-            {R"({"report_token":5})", "'report_token'"},
             {R"({"tls":"c.pem"})", "tls and tls_key go together"},
         };
         for (const auto &[text, reason] : bad) {
@@ -104,8 +102,7 @@ public:
         FleetServer::Options o;
         REQUIRE_MESSAGE(ServerConfig::load(file, &o, &why), why.c_str());
         UPDRAFT_COMPARE(o.http.bindAddress, std::string("127.0.0.1"));   // nothing reachable from the network yet
-        UPDRAFT_COMPARE(o.reportToken.size(), std::size_t(64));
-        REQUIRE(o.reportToken != o.adminToken);
+        UPDRAFT_COMPARE(o.adminToken.size(), std::size_t(64));
         UPDRAFT_COMPARE(o.dataFile, Fs::cleanPath(Fs::absolutePath(dir) + "/fleet.sqlite"));
 
         const auto before = Fs::readFile(file, 1 << 16);

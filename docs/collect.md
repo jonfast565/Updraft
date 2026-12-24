@@ -18,7 +18,7 @@ entries of a list the machine's owner wrote; it can never name a path.
 - `entries`: a name (lower-case letters, digits, `-`, `_`) and 1 to 32 absolute paths. `*` and `?` work in the file name only.
 - `max_kib` (16 to 2900): the most one command sends, compressed. Longer files are cut to their newest part.
 
-Don't list files that hold secrets, such as the agent's own config with its report token.
+Don't list files that hold secrets, such as a password file or a private key.
 
 ```
 updraftctl fleet push --server URL --token T --key publisher.key --action collect --entry nginx --machine ID

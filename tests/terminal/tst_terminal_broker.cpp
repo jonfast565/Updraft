@@ -33,7 +33,7 @@ struct AgentRig : Rig {
     AgentRig() { config.shell = Shells::forAgent(home.path()); }
     void make(bool canJoin = true)
     {
-        TerminalBroker::Options o{config, reportUrl, "report", machineId, home.filePath("desk.key"), [this] { return twoPeople; }};
+        TerminalBroker::Options o{config, reportUrl, machineId, home.filePath("desk.key"), [](const std::string &s) { return fleet::RelayTicket::agent("report", s); }, [this] { return twoPeople; }};
         if (canJoin) o.connect = [this](const std::string &, const std::string &, const std::string &ticket) {
             REQUIRE(ticket == fleet::RelayTicket::agent("report", session));
             return link(true);

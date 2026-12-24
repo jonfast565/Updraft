@@ -1,6 +1,7 @@
 #include "NtSystem.h"
 
 #include <accctrl.h>
+#include <cstdio>
 #include <memory>
 
 namespace updraft::win9x {
@@ -20,6 +21,8 @@ using SidText = BOOL WINAPI(PSID, char **);
 using OpenToken = BOOL WINAPI(HANDLE, DWORD, HANDLE *);
 using TokenInfo = BOOL WINAPI(HANDLE, TOKEN_INFORMATION_CLASS, void *, DWORD, DWORD *);
 using Security = DWORD WINAPI(char *, SE_OBJECT_TYPE, SECURITY_INFORMATION, PSID *, PSID *, PACL *, PACL *, PSECURITY_DESCRIPTOR *);
+using CreateFileAt = HANDLE WINAPI(const char *, DWORD, DWORD, SECURITY_ATTRIBUTES *, DWORD, DWORD, HANDLE);
+using Describe = BOOL WINAPI(const char *, DWORD, PSECURITY_DESCRIPTOR *, ULONG *);
 using GetAceAt = BOOL WINAPI(PACL, DWORD, void **);
 using MakeJob = HANDLE WINAPI(SECURITY_ATTRIBUTES *, const char *);
 using AssignJob = BOOL WINAPI(HANDLE, HANDLE);
@@ -94,6 +97,21 @@ bool NtSystem::trusted(void *sid)
     for (const char *known : {"S-1-5-18", "S-1-5-32-544", "S-1-5-32-547", "S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464"})
         if (who == known) return true;
     return !who.empty() && who == me;
+}
+
+// "P": nothing from the folder is added, so only administrators, SYSTEM and whoever runs this get in.
+HANDLE NtSystem::createPrivate(const std::string &path)
+{
+    const auto describe = version() >= 5 ? find<Describe>(kAdvapi, "ConvertStringSecurityDescriptorToSecurityDescriptorA") : nullptr;
+    const auto create = find<CreateFileAt>(kKernel, "CreateFileA");
+    const std::string me = describe ? thisUser() : std::string();
+    const std::string rights = "D:P(A;;FA;;;BA)(A;;FA;;;SY)(A;;FA;;;" + me + ")";
+    LocalFreer free;
+    SECURITY_ATTRIBUTES who = {sizeof who, nullptr, FALSE};
+    if (!describe || !create || me.empty() || !describe(rights.c_str(), 1, &who.lpSecurityDescriptor, nullptr)) return INVALID_HANDLE_VALUE;
+    free.p = who.lpSecurityDescriptor;
+    std::remove(path.c_str());   // one that is there would keep its own permissions
+    return create(path.c_str(), GENERIC_WRITE, 0, &who, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
 }
 
 std::string NtSystem::distrust(const std::string &path)

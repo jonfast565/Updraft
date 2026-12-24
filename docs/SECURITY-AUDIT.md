@@ -80,7 +80,7 @@ Behaviour changes that may affect existing setups:
 - **What an agent checks, in order:** envelope size, the signature over the exact payload bytes (base64 carries them unchanged, nothing is re-serialized), then parsing, expiry, issue time (at most 5 minutes in the future), a strictly increasing serial and the target (machine id or host group). The serial is stored before the command runs, so a crash cannot replay it.
 - **Blast radius.** A command only calls the engine's public operations (`checkNow`, pause/resume, `install`, `rollback`), so signed manifests, the recall list, downgrade rules, health checks and automatic rollback still apply. A fast push does not outlive the signed policy: the next check returns the machine to the policy's target. Durable changes go through `policy promote/rollout`.
 - **Off by default.** `report.commands`, `report.telemetry`, `report.posture` and `report.identify` are all false unless set. Telemetry facts are scalars only (no paths, users, addresses). The host name and label are sent only with `identify`.
-- **Open points.** The signing key can be kept in the system's secret store ([signing-keys.md](signing-keys.md)); what that costs is below. A leaked key can do what its account may until it is revoked or its certificate ends: give each person only what they need. Command `expires` should stay short (default in the console: 1 hour). The server's admin and report tokens are bearer secrets over HTTP unless `--tls` is used.
+- **Open points.** The signing key can be kept in the system's secret store ([signing-keys.md](signing-keys.md)); what that costs is below. A leaked key can do what its account may until it is revoked or its certificate ends: give each person only what they need. Command `expires` should stay short (default in the console: 1 hour). The server's admin token is a bearer secret over HTTP unless `--tls` is used.
 
 ## The server's signing account (design review, not an audit of the code)
 What this gave up, on purpose: a server with a signing account is no longer only a relay. The formats are in [central-control.md](central-control.md).
@@ -98,7 +98,7 @@ What this gave up, on purpose: a server with a signing account is no longer only
 ## Staged rollouts (design review, not an audit of the code)
 - **Who signs.** Each ring is an ordinary signed policy edit or signed commands. One signature covers one ring: nothing is signed ahead, and there is no unattended mode: neither a saved key nor the server signs a ring without a person's click on that ring. The server gained one read-only view (`GET /admin/rollout`, admin token) of outcomes it already stored; it keeps no plan and cannot advance one.
 - **The gate is in the signer** (`publish::RingSigner`), not in a button: it asks the state machine again with results fetched for this signature, and refuses a halted, waiting or soaking plan unless a reason is given. The reason, what it overrode and the failures it accepted are recorded in the plan.
-- **What a hostile relay can do.** It reports the outcomes a ring is judged by, and the time. It can make a bad ring look healthy, hide failures or stall a rollout. Without a signing account it cannot sign, so the most it gains is a publisher who signs the next ring on false figures. A stolen report token can do the same with made-up machines. Keep soak times long enough to notice by other means, and look at the canaries yourself.
+- **What a hostile relay can do.** It reports the outcomes a ring is judged by, and the time. It can make a bad ring look healthy, hide failures or stall a rollout. Without a signing account it cannot sign, so the most it gains is a publisher who signs the next ring on false figures. A stolen code that is still good lets made-up machines join and do the same, as many as it is for. Keep soak times long enough to notice by other means, and look at the canaries yourself.
 - **Editing the policy.** The policy file must verify with the signing key before it is edited, so a file somebody tampered with is never signed over. Edits that would move machines outside the ring at once (a lower version, or another version still part-way) are refused.
 - **Commands are recorded before they are sent**, so a crash cannot run a script twice. A command the server still doesn't know after 10 minutes is taken as never sent; a relay that hides a command it did receive could cause a second run on those machines.
 - **The plan is not signed.** Plans are 0600 files in the user's folder. Whoever can edit them can remove a halt or change a script before it is signed, as they could replace the console itself. The signing dialog says what a ring changes, but does not show a script's text. A script in a plan is stored in clear.
@@ -142,6 +142,22 @@ code on every machine. How it works is in [central-control.md](central-control.m
 Accounts and company sign-in are built ([accounts.md](accounts.md)). It is not the account in the trust file: signing in gives no right to sign, and
 agents never see who is signed in. Removing a person is two steps: the sign-in ends at once, the right to sign with `updraftctl cert revoke`.
 
+## Machines and their settings (design review, not an audit of the code)
+How it works: [central-control.md](central-control.md#machines).
+
+- **A stolen machine** can speak for itself and no further: it can't report as another, read another's settings or commands, use what it recorded a second time or on another server, renew another's key, or sign anything that a machine
+  takes (`tst_machine_register`, `tst_machine_settings::aStolenMachineGetsNoFurther`). Shut it out. Its reports can lie about itself.
+- **A stolen server** can let machines of its own in, but not pass them off as yours: the second half of a code never goes to it, and it can't vouch. That helps only where somebody looks: a machine that is *not vouched for* works all the same.
+  With its signing account it can change everyday settings: switch scripts or terminals on (each still needs a person's key), lower what is reported, or stop updates. It can't name a program, a path, a host or a source, and can't undo a lock.
+- **A stolen code** lets as many machines in as are left on it, until it ends or is removed. They get the settings and see which updates there are. A code for one machine that was used up by a stranger shows, because the real one can't join.
+- **The person's key makes the codes' secret halves.** Whoever steals it could have vouched anyway. Old keys on that computer still work for codes made with them.
+- **Settings are signed for one machine and numbered,** so they can't be used on another or put back to older ones. They are checked as strictly as `agent.json`, and what the fleet may never set is not in the table that both sides read.
+- **Settings that lock everybody out** go back by themselves, unless the server can still be reached with them. `report.url`, the proxy and the root are not among them.
+- **Copies.** A copied disk is noticed once both have reported. Until then the copy is that machine.
+- **Privacy.** With `report.url` set an agent now asks its server at each check, so the server sees when it is on. It sends the numbers of its settings, its locks and the names of settings it can't use. The key and its fingerprint are new identifiers for the machine,
+  known to this server only.
+- **Open points.** Vouching is not required for anything yet: remote sessions and scripts still use keys of their own until the next phase. The machine's key is a file that only the agent's account can read; root on that machine can copy it.
+
 ## Scripts and install logs (design review, not an audit of the code)
 - **Widened trust.** `run-script` lets a signed command run arbitrary code as the agent's user. The body is inside the signed payload, so
   the relay cannot alter it, but a leaked key with that right becomes remote code execution on every machine that enabled scripts.
@@ -155,11 +171,11 @@ agents never see who is signed in. Removing a person is two steps: the sign-in e
 - **Ageing out.** The owner can limit how long output is stored and how much of it (`--keep-output-days`, `--max-output-mib`). Both are off until
   set, so an upgrade deletes nothing; the server names the options at start. Removed rows are overwritten in the SQLite file
   (`secure_delete`); its write-ahead log until the next checkpoint, backups and PostgreSQL's dead rows until autovacuum still hold them.
-  The size limit removes the oldest finished output first, whoever sent it: anyone with the report token can push other machines' output out by
+  The size limit removes the oldest finished output first, whoever sent it: any machine that joined can push other machines' output out by
   sending a lot. Output of a job that never reported its end goes by age only, once its command has expired.
 - **Encrypted scripts** ([encrypted-scripts.md](encrypted-scripts.md)), for owners who set `scripts.encryption`. The server then holds only ciphertext of
   script and output. The machine signs each piece for its place, so the server can hold pieces back (which is noticed) but not change, reorder or
-  invent them. The first key seen for a machine is taken on trust: whoever runs the server, or holds the report token, can offer a key
+  invent them. The first key seen for a machine is taken on trust: whoever runs the server can offer a key
   of their own for a machine nobody has met. Fingerprints can be compared, and a later change is refused. Outcomes, exit codes and check names stay visible.
   There is no forward secrecy: a leaked signing or machine key opens what was sealed to it before.
 - **Open points.** Without that, the server stores scripts and output unencrypted. A script runs as the agent's user (root for a
@@ -173,7 +189,7 @@ agents never see who is signed in. Removing a person is two steps: the sign-in e
   and marks it as checked when the server was started with `--root` and the signature counts. Without it, the server passes on commands signed with any key.
 - **What stays out.** Tokens, script text, output, rule contents, request paths and addresses. Refused requests name a fixed route, never
   text the caller chose. Reasons and names are cut to size and stripped of control characters; the readers refuse a page that has any.
-- **Flooding.** Anyone who can reach the server can cause refusals: 10 a minute are listed, the rest counted, separately for wrong report tokens, wrong admin
+- **Flooding.** Anyone who can reach the server can cause refusals: 10 a minute are listed, the rest counted, separately for machines that could not prove themselves, wrong admin
   tokens and refused admin requests, so a stranger cannot crowd out what happens to an admin. Reads of the same thing are
   listed once per 10 minutes. An admin token can still fill the record with pushes (at most 500 stored commands) and rule changes.
 - **Webhook.** https only (http to this machine, never through a proxy), no redirects, no user name in the address, HMAC-SHA256 over the exact body. A receiver must check the
@@ -258,7 +274,7 @@ agents never see who is signed in. Removing a person is two steps: the sign-in e
 - **A machine can't tag itself.** A `tag.` fact in a report is dropped.
 - **An exception can't become permanent or a pass.** It needs a reason and an end within a year, changes only a failure, is counted apart, and ends when the rule's test changes.
 - **Forgetting deletes for good**, so it needs a person's admin account, never the shared token, and is in the server's record with that person's name.
-  It does not lock a machine out: whoever has the report token can report under any machine id, as before.
+  The machine has to join again with a new code before it can report.
 - **Notes and reasons** are free text that viewers can read. The record says that they changed, not what they say. CSV files are readable only by their owner.
 
 ## Wake-on-LAN (design review, not an audit of the code)
@@ -421,8 +437,8 @@ agents never see who is signed in. Removing a person is two steps: the sign-in e
 - **Nothing is fetched for a template.** Tart would pull an unknown name from a registry; only a local VM is cloned.
 - **UTM's Automation permission** is the owner's to give, in macOS's own prompt. A refusal is reported as `automation`.
 - **In the clear on the lab network.** The agent config that netboot serves to a new machine (`agent.json`, with the
-  report token) goes over plain HTTP like the answer files, under the profile's random token. Use a report token that
-  is only for lab machines.
+  code it joins with, if you put one in) goes over plain HTTP like the answer files, under the profile's random token. Use a code for
+  that many machines and few days: whoever reads it on the lab network can join in a machine's place, which shows as a code used up too early.
 - **Open points.** A clone of a VM that already ran the agent keeps its machine id; the docs say to install the agent on
   first boot instead.
 
@@ -522,11 +538,10 @@ agents never see who is signed in. Removing a person is two steps: the sign-in e
   `ViewerSession` enforces it, not only the window. The key is kept with the name the operator knew the machine by, because the
   name comes from the fleet server: under another name it is compared again. The digits come from the shared secret: a relay cannot learn the
   machine's, nor try keys until its own match. An operator who presses *They match* without comparing gives this up.
-- **Tokens.** The relay's sockets carry a ticket for one side of one session (an HMAC of the report or admin token), never the
-  tokens. So the tray app of an ordinary user does not get the fleet's report token either. The relay only knows sessions
+- **Tokens.** The relay's sockets carry a ticket for one side of one session (made from a secret of the server), never a key or
+  token. So the tray app of an ordinary user gets nothing but that one ticket. The relay only knows sessions
   whose signed command the server queued, takes one socket for each side, and has limits on sessions, connections, message
-  size and queued bytes. Every agent shares the report token, so another agent could take a machine's place at the relay; the
-  console then refuses its signature, and the session fails.
+  size and queued bytes. Only the machine that the command names gets the ticket, with the answer to a report it signed.
 - **Where the agent may be sent.** The relay's address is signed, and must be on the host of the owner's own `report.url`.
 - **Local socket.** `<ipc_name>-desk` exists only while `desktop.enabled` is on. On a machine-wide agent every local user can
   reach it, and is hung up on at once unless they are the user at the machine's own screen (from the console device, logind's seat
@@ -546,7 +561,7 @@ agents never see who is signed in. Removing a person is two steps: the sign-in e
   refuses commands that expire more than a day ahead.
 - **Open points.** If the Updraft app crashes or is killed by force, a key it held for the operator can stay down on Windows and X11. On X11 a release the
   server refuses is not tried again. The ordinary agent socket has no limit on connections (the desktop one has).
-  The fleet server can hold back a pushed macro until it expires (15 minutes by default). A macro's text is signed but not encrypted, so the fleet server and any holder of the report token can read it,
+  The fleet server can hold back a pushed macro until it expires (15 minutes by default). A macro's text is signed but not encrypted, so the fleet server can read it,
   as with scripts. On Wayland the person's own input cannot pause a macro. Where the portal takes typed text by its own calls
   (no libei), a character the layout lacks is left out by the desktop without an error. The real capture and input backends have
   not been tried on real machines, nor has the relay been tried under load.
@@ -586,9 +601,9 @@ agents never see who is signed in. Removing a person is two steps: the sign-in e
 - **Hints only.** `/v1/live` and `/admin/live` say which topics changed and carry no command or data, so a hostile server gains one thing: it can
   make an agent report sooner. The agent limits how often a hint may do that and waits longer after hints that led to nothing.
 - **What the server learns.** An open line shows when a machine is on. `report.live` is off by default and needs `report.commands`.
-- **Who may listen.** An agent needs the report token, a console a sign-in; tokens go in headers. The console's topics tell a viewer that something
+- **Who may listen.** An agent signs with its machine's key, a console needs a sign-in; both go in headers. The console's topics tell a viewer that something
   changed, not what. The line ends with the sign-in or the account, and does not count as use of it.
-- **Any holder of the report token can listen for any machine id,** as it can ask for that machine's commands today. It then sees that something is waiting.
+- **A machine hears only of itself.** Which machine it is comes from the signature, not from what it says.
 - **Limits.** 5000 lines at most, and at most half of the process's file descriptors; one unread message per line; 32 KiB per message from a client.
 - **The relay without a WebSocket.** The same tickets on every request, one client per side (another gets 409), 1 MiB per request, 4 MiB waiting per
   side. The link id only tells one client's attempts apart and is no secret: without the ticket it is worth nothing. Messages stay sealed end to end, and the ends notice one that is
@@ -627,7 +642,10 @@ agents never see who is signed in. Removing a person is two steps: the sign-in e
   releases, by names without `..`, separators, colons or a leading dot, whose real path is inside the folder; never `.key` or `.pem` (`tst_update_folder`, with random requests). Each old-style port serves nothing else.
   Gopher connections are limited in number (128, 16 per address) and time.
 - **The clock** decides whether a policy has expired. Whoever can set it back can keep an old policy alive, but not one with a lower serial.
-- **No keys.** These systems have no random source fit for keys, so the programs hold only public ones and the build fails if key-making code gets in.
+- **One key, not made by chance.** These systems have no random source fit for keys. The machine's key is worked out from the secret half of its code, and later ones from the one before and randomness that the server sends, encrypted. The build fails if any other
+  key-making code gets in (`check_no_keys.py`).
+- **Reports over plain HTTP** are encrypted and signed (`SealedPost`). An onlooker sees which key talks to the server, when, and how much. There is no forward secrecy: whoever gets hold of the machine's or the server's private key can read what was recorded.
+- **Anyone at the computer can copy that key** on Windows 95 to Me and Mac OS 9, which have no file permissions. It speaks for that one machine. On Windows 2000 to 7 and Mac OS X only administrators, the system and the account that made it can read it. The same goes for `config.jsn` as long as the code is in it.
 - **Archives and disk images.** They are opened only after signature, size and SHA-256 were checked. The StuffIt reader is our own code (`libs/lite/src/stuffit`): it takes sizes, names and offsets as untrusted,
   allows no path separators, `..` or links, writes only new files below one empty folder, stops at 20,000 entries or 2 GB, and is fuzzed (`tst_fuzz_lite`, also run with memory checks). A disk image is opened by the
   system's `hdiutil`, read-only and hidden, and so by the system's own file system code. What is installed belongs to root, nobody else may write to it, and set-user-ID bits are taken off. Something else under

@@ -34,7 +34,7 @@ public:
     // `lock` is the server's; it is taken only to count anew. `agents`: how many machines have a live line.
     FleetMetrics(std::string token, std::mutex &lock, updraft::db::Database &db, const MachineStore &machines, std::function<std::size_t()> agents);
     // Why a token cannot be used, "" when it can.
-    static std::string problem(const std::string &token, const std::string &reportToken, const std::string &adminToken);
+    static std::string problem(const std::string &token, const std::string &adminToken);
 
     bool allowed(const updraft::http::Request &r) const { return updraft::http::HttpServer::bearerMatches(r, m_token); }
     void serve(const updraft::http::ResponderPtr &s, const updraft::http::Request &r);

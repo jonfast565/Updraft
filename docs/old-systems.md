@@ -14,12 +14,13 @@ Everything newer runs the agent: Windows 10 and 11, Macs with Apple silicon, Lin
 
 ## What they do
 
-- Read a signed update folder from a disk, a CD, a file server, or over HTTP or gopher: `trust.json`, `channels.json`, `manifest.json` and their signatures. **No TLS, no reports, no commands from the console.**
-- Go by the fleet's [trust file](central-control.md), checked with the agent's own code (`libs/model/Trust`): who may sign what, until when, for which machines, and who is revoked. They read no X.509 and use the plain keys and dates that the file repeats, under the root's signature. They can't report which file they have, so the console doesn't show it. They follow a change of the root (`roots.json`) like the agent.
+- Read a signed update folder from a disk, a CD, a file server, or over HTTP or gopher: `trust.json`, `channels.json`, `manifest.json` and their signatures. **No TLS, and no commands from the console yet.**
+- Go by the fleet's [trust file](central-control.md), checked with the agent's own code (`libs/model/Trust`): who may sign what, until when, for which machines, and who is revoked. They read no X.509 and use the plain keys and dates that the file repeats, under the root's signature. They follow a change of the root (`roots.json`) like the agent.
 - Check the signature over the raw bytes before parsing; the policy serial never goes back; expiry, pins, recalls and staged rollouts count.
 - Run what the machine's owner allowed by name in `external_installers`, after checking size and SHA-256 on a private copy.
 - Remember what happened. An unknown end is never "installed", and an install the computer did not survive shows as interrupted.
-- Never make a key: these systems have no random source fit for one. The build fails if key-making code gets in.
+- [Join the fleet](#joining-a-fleet) when they can reach the server over HTTP: they report what is installed, and take settings from the console.
+- Never make a key by chance: these systems have no random source fit for one. Theirs is worked out from the code they join with. The build fails if other key-making code gets in.
 
 ## Publishing
 
@@ -64,6 +65,24 @@ The client checks the file as any other, unpacks or opens it in its own folder, 
   An archive does not say which files may be started; on Mac OS X the client goes by their first bytes.
 - `.dmg`: Mac OS X only, opened by the system without showing it. An image that asks to agree to a licence is refused, because nobody is there to agree.
 
+## Joining a fleet
+
+```
+updraft-fleet-server ... --updates /srv/updates --root root.pem --sign-as server-berlin --sign-keys /var/lib/updraft/signer --old-clients-port 8081 --updates-bind 192.0.2.10
+updraftctl fleet enrol-code --old                                                                        # one code for each computer
+updraftctl fleet init --old --server http://192.0.2.10:8081 --code CODE --product fix -o config.jsn      # or the console: Machines, Joining, New code…, Old system
+```
+
+Put `config.jsn` beside the program. At its next check the client joins, and takes the code out of the file. The port also hands out the updates.
+
+- **It is not TLS, but nobody can read or change it:** each request is encrypted for the server and signed by the machine ([how](central-control.md#machines)). An onlooker sees that this computer talks to the server, and when.
+- It reports at each check: what is installed, what is ready, how installs ended, and with `"telemetry": true` a few facts (system version, free disk space, which client).
+- Settings that the console sends count from the next check. Settings these clients don't know show there as **Not possible there**; `"locks": ["external_installers"]` keeps some as this file says. If the server can't be reached with new ones, the old ones come back.
+- A client that reads its updates from a folder, a CD or over gopher can report too, if `report.url` names a server it can reach.
+- It acts only while it runs: at its start and at each check.
+- A copy of the disk is noticed once both have reported, a computer set back from a backup goes on by itself.
+- **Not tried yet on a real or emulated Windows 95 or Mac OS 9**, only in the tests and on a new Mac.
+
 ## Settings
 
 `config.jsn` beside the program (Mac OS X: `/Library/Application Support/Updraft`), with the agent's key names. An unknown or unsupported key is an error.
@@ -80,6 +99,7 @@ The client checks the file as any other, unpacks or opens it in its own folder, 
 - `root_certificate`: `updraftctl fleet init --root root.pem` writes it in this form. These clients read only the key in it.
 - `source.url`: `file:///D:/updates` or `file://server/share/updates` on Windows, `file:///Macintosh%20HD/Updates` on Mac OS 9 (the disk's name first), `file:///Volumes/Updates` on Mac OS X.
   On all of them also `http://server:8080/updates` and `gopher://server/1/updates` (the 1 is gopher's sign for a folder), with a name or an IPv4 address. `https:` is refused with the reason.
+- `report`: `url` (`http://server:8081`), `state` (on) and `telemetry` (off). `enrol_code`: used once. `locks`: settings that the fleet can't change here.
 - `install_mode`: `ask` (the default) waits for a person, `auto` installs at the next check, once per version.
 - `applications` (Macs only): a full path to use instead of the system's Applications folder. It must be on the client's disk.
 - Also: `policy_path`, `min_policy_serial`, `machine_id`, `host_groups`, and per product `channel`.
@@ -105,7 +125,7 @@ Windows' and Mac OS X's controls name themselves to screen readers; this is not 
 
 - Not supported: `install_schedule`, `maintenance_window`, `health_check`, downgrades, rollback, `.upkg` packages, pinned vendor URLs, a `signer` requirement, updating themselves.
 - **The computer's clock decides** whether a policy or a certificate has ended. An old computer with an empty clock battery refuses everything until it is set, and says so. A wrong time zone does no harm: certificates start a day early.
-- **Windows 95 to Me and Mac OS 9 have no file permissions.** Anyone at the computer can change the settings and records; signatures protect against bad updates, not against that person.
+- **Windows 95 to Me and Mac OS 9 have no file permissions.** Anyone at the computer can change the settings and records, and copy the key this machine reports with; signatures protect against bad updates, not against that person.
 - On Windows 2000 to 7 an administrator gets "Others can change ..." and nothing runs if anyone but administrators may change the folder, the settings or the program, or owns them.
   On XP a new file belongs to the person who made it: give the folder to the Administrators group if several administrators, or a scheduled task, use it. On NT 4 this is not checked.
 - No proxy is used, whatever the system's browser has set. Windows 95 needs TCP/IP installed; Mac OS 9 a network set up in the TCP/IP control panel. After a broken connection a download starts from the beginning at the next try.

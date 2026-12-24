@@ -28,10 +28,11 @@ public:
 
     struct Options {
         AgentConfig::Desktop config;
-        std::string reportUrl, reportToken;   // the relay must be on the fleet server's host
+        std::string reportUrl;                // the relay must be on the fleet server's host
         std::string machineId;                // hashed, as reports carry it
         std::string keyFile;                  // the machine's key (fleet::MachineKey)
         std::vector<std::string> hostGroups;
+        std::function<std::string(const std::string &session)> ticket;   // for the relay: it came with the command
     };
     struct Host {
         std::function<void(const std::string &id, const std::string &outcome, const std::string &code)> result;   // final

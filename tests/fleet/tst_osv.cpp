@@ -266,7 +266,6 @@ public:
         UPDRAFT_COMPARE(std::get<0>(ctl({"from-osv", data, "--package", "openssl"})), 2);
 
         FleetServer::Options so;
-        so.reportToken = "agents";
         so.adminToken = "admin";
         FleetServer server(so);
         std::string err;
@@ -292,7 +291,7 @@ public:
         reports.push(Json().set("type", "telemetry").set("machine", "0123456789abcdef").set("facts", facts));
         const std::string report = Json().set("machine", "0123456789abcdef").set("reports", reports).dump();
         INFO(report);
-        UPDRAFT_COMPARE(test::Fetch::run("POST", base + "/v1/report", "agents", report).status, 200);
+        UPDRAFT_COMPARE(test::Fetch::run("POST", base + "/v1/report", "", report).status, 200);
         const Json c = *Json::parse(api("GET", "/admin/compliance", {}).body);
         INFO(c.dump());
         UPDRAFT_COMPARE(c["rules"][1]["fail"].asInt(), std::int64_t(1));

@@ -19,7 +19,7 @@ WakeLine::WakeLine(io::Scheduler &scheduler, std::unique_ptr<io::HttpClient> htt
              [this] {
                  live::Line::Options o;
                  o.url = m_settings.url;
-                 o.token = m_settings.token;
+                 o.authorization = m_settings.authorization;
                  o.userAgent = m_settings.userAgent;
                  o.transports = m_settings.transports;
                  o.retry = m_settings.retry;
@@ -28,7 +28,7 @@ WakeLine::WakeLine(io::Scheduler &scheduler, std::unique_ptr<io::HttpClient> htt
              }(),
              {m_hooks.fields, [this](const live::Topics &, milliseconds after) { told(after); }, {}, {}, m_hooks.allowed})
 {
-    m_line.watch({"commands"});
+    m_line.watch({"commands", "settings"});
     m_timer.setCallback([this] {
         m_waking = true;
         m_before = seen();

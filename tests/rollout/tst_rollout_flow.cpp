@@ -3,6 +3,7 @@
 #include "RolloutFixture.h"
 
 #include "FleetServer.h"
+#include "TestMachines.h"
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Text.h"
@@ -76,7 +77,7 @@ public:
         o.adminToken = "admin";
         m_server = std::make_unique<FleetServer>(o);
         std::string why;
-        REQUIRE_MESSAGE(m_server->start(&why), why.c_str());
+        REQUIRE_MESSAGE(m_server->start(&why), why.c_str()); updraft::test::TestMachines::of(*m_server);
     }
     std::string url() const { return "http://127.0.0.1:" + std::to_string(m_server->port()); }
 

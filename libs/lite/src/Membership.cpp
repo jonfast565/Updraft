@@ -1,0 +1,188 @@
+#include "updraft/lite/Membership.h"
+
+#include "updraft/base/Crypto.h"
+#include "updraft/base/Text.h"
+#include "updraft/lite/CentralSettings.h"
+#include "updraft/lite/Download.h"
+#include "updraft/lite/Files.h"
+#include "updraft/model/EnrolCode.h"
+#include "updraft/model/MachineKey.h"
+
+#include <algorithm>
+#include <chrono>
+#include <utility>
+
+namespace updraft::lite {
+
+using base::Crypto;
+using base::Json;
+
+namespace {
+constexpr std::size_t kMaxHello = 4096;
+Address place(const Config &c) { return c.report.server->under("v1").under("old"); }
+}
+
+// Which key it has is only its own word: the trust file says whether that is one of the fleet's servers.
+std::string Membership::findServer()
+{
+    if (!m_server.empty()) return {};
+    std::string why;
+    const auto hello = Files::read(m_host, place(m_config), kMaxHello, &why);
+    if (!hello) return why;
+    const auto key = Crypto::fromBase64(Json::parse(*hello).value_or(Json())["key"].asString(), Crypto::kPublicKeyBytes);
+    why = key ? m_trust.serverProblem(*key, m_machine, m_host.now()) : "not a fleet server";
+    if (why.empty()) m_server = *key;
+    return why.empty() ? why : m_config.report.server->text() + ": " + why;
+}
+
+std::string Membership::authorization(const std::string &path, const std::string &body)
+{
+    State::Member &me = m_state.member;
+    if (path == "/v1/enrol") return {};
+    const auto now = std::chrono::duration_cast<std::chrono::milliseconds>(m_host.now().time_since_epoch()).count();
+    MachineProof p;
+    p.machine = me.machine;
+    p.run = me.run;
+    p.counter = me.counter = std::max<std::int64_t>(me.counter + 1, now);
+    return p.header({"POST", path, body}, me.realm, me.key);
+}
+
+std::string Membership::ask(const std::string &path, const Json &body, SealedPost::Answer *out)
+{
+    const State::Member &me = m_state.member;
+    const std::string text = body.dump(), proof = authorization(path, text);
+    const auto sent = SealedPost::seal({path, proof, text}, path == "/v1/enrol" ? me.next : me.key, m_server);
+    if (!sent) return "the server's key cannot be used";
+    std::string why;
+    const auto in = Download::open(m_host, place(m_config), &why, &sent->text);
+    const auto answer = in ? Files::read(*in, m_config.report.server->text(), SealedPost::kMaxBytes, &why) : std::nullopt;
+    if (!answer) return why;
+    auto a = SealedPost::openAnswer(*answer, sent->answerKey, &why);
+    if (!a) return why;
+    *out = std::move(*a);
+    if (!out->run.empty()) m_state.member.run = out->run;
+    return save();      // before the next request: a run that was used and forgotten looks like a copy of this computer
+}
+
+std::string Membership::join()
+{
+    std::string why;
+    const auto code = EnrolCode::parse(m_config.enrolCode, &why);
+    if (!code) return why;
+    State::Member &me = m_state.member;
+    const State::Member before = me;
+    me.machine = m_machine;
+    me.next = code->keyFor(m_machine).secretKey;           // the same again when the answer got lost
+    SealedPost::Answer a;
+    why = ask("/v1/enrol", Json().set("code", Crypto::toBase64(code->open())).set("statement", MachineKey::make(m_machine, me.next)).set("check", EnrolCode::check(code->secret(), m_machine, me.next.substr(32))), &a);
+    if (why.empty() && a.status != 200) why = a.body["message"].asString().empty() ? "the server refused" : a.body["message"].asString();
+    if (!why.empty()) { me = before; return why; }
+    me.realm = a.body["realm"].asString();
+    me.key = std::exchange(me.next, {});
+    me.code = code->hash();
+    me.run = Crypto::toHex(Crypto::hmacSha256("updraft first run", me.key)).substr(0, 16);
+    me.made = m_host.now();
+    m_state.toldAt.reset();                                // this server knows nothing of it yet
+    return save();
+}
+
+std::string Membership::renew(const std::string &random)
+{
+    State::Member &me = m_state.member;
+    if (me.next.empty()) {
+        if (random.empty() || m_host.now() < me.made + kRenewAfter) return {};
+        me.next = Crypto::keyPairFrom(Crypto::hmacSha256("updraft next machine key " + random, me.key.substr(0, 32))).secretKey;
+        if (const std::string why = save(); !why.empty()) return why;   // it is known here before anybody hears of it
+    }
+    SealedPost::Answer a;
+    const std::string why = ask("/v1/renew", Json().set("statement", MachineKey::make(me.machine, me.next, me.key)), &a);
+    if (!why.empty()) return why;
+    if (a.status != 200) return "the server did not take the new key: " + a.body["message"].asString();
+    me.key = std::exchange(me.next, {});
+    me.made = m_host.now();
+    return save();
+}
+
+std::string Membership::say(const Json &body, SealedPost::Answer *out)
+{
+    std::string why = ask("/v1/report", body, out);
+    if (!why.empty() || out->status != 409 || !out->body["next"].integer()) return why;
+    m_state.member.counter = std::max(m_state.member.counter, *out->body["next"].integer() - 1);   // the clock went back
+    return ask("/v1/report", body, out);
+}
+
+bool Membership::take(const Json &answer)
+{
+    if (m_config.own.empty()) return false;
+    SettingsKeeper keeper = SettingsKeeper::parse(m_state.settings);
+    const std::string before = keeper.dump();
+    keeper.reached();
+    bool news = false;
+    for (const Json &one : answer["settings"].array()) {
+        std::string why;
+        const auto f = SettingsFile::open(one["file"].asString(), one["signature"].asString(), m_trust, m_machine, m_host.now(), &why);
+        SettingsKeeper with = keeper;
+        if (!f || !with.offer(*f)) continue;               // whose they are is unknown, or there is nothing new
+        if (!CentralSettings::with(m_config.own, with, m_host.paths(), &why)) { keeper.refuse(*f, why); continue; }
+        keeper = std::move(with);
+        news = true;
+    }
+    if (keeper.dump() != before) m_state.settings = keeper.dump();
+    return news;
+}
+
+std::string Membership::talk(const Json &about, bool *newSettings)
+{
+    *newSettings = false;
+    if (!m_config.report.server) return {};
+    std::string why = findServer();
+    if (!why.empty()) return why;
+    State::Member &me = m_state.member;
+    const auto code = m_config.enrolCode.empty() ? std::nullopt : EnrolCode::parse(m_config.enrolCode, &why);
+    if (code && (!me.joined() || me.machine != m_machine || me.code != code->hash()))
+        if (why = join(); !why.empty()) return "This computer could not join: " + why;
+    if (!me.joined() || me.machine != m_machine) return "This computer has not joined the fleet: it needs an enrolment code";
+
+    const std::string now = Crypto::sha256Hex(about.dump());
+    const bool tell = now != m_state.told || !m_state.toldAt || m_host.now() - *m_state.toldAt >= std::chrono::hours(24) || m_host.now() < *m_state.toldAt;
+    Json reports = Json::Array{}, groups = Json::Array{};
+    for (const Json &r : about.array()) if (tell) reports.push(r);
+    for (const std::string &r : m_state.unsent) if (auto o = Json::parse(r)) reports.push(std::move(*o));
+    for (const std::string &g : m_config.hostGroups) groups.push(g);
+    const auto body = [&] {
+        const SettingsKeeper keeper = SettingsKeeper::parse(m_state.settings);
+        Json seen = keeper.seen(m_config.locks), not_here = Json::Array{};
+        for (const std::string &path : CentralSettings::ignored(keeper)) not_here.push(path);
+        if (not_here.size() > 0) seen.set("ignored", std::move(not_here));
+        return Json().set("machine", m_machine).set("host_groups", groups).set("commands", false).set("settings_seen", std::move(seen)).set("reports", reports);
+    };
+    SealedPost::Answer a;
+    if (why = say(body(), &a); !why.empty()) return why;
+    if (a.status != 200) return save(), "The fleet server refused: " + a.body["message"].asString();
+    m_state.unsent.clear();
+    if (tell) { m_state.told = now; m_state.toldAt = m_host.now(); }
+    const std::string seen = m_state.settings;
+    *newSettings = take(a.body);
+    if (why = save(); !why.empty()) { *newSettings = false; return why; }
+    // That settings were refused, or work, is told at once, not at the next check.
+    if (!*newSettings && m_state.settings != seen) { reports = Json::Array{}; SealedPost::Answer more; say(body(), &more); }
+    return renew(a.random);
+}
+
+// Written beside it first, so a computer that stops on the way still has the settings (CentralSettings::load).
+std::string Membership::dropCode(Host &host, const std::string &folder)
+{
+    std::string why;
+    const std::string file = CentralSettings::fileOf(host, folder), next = host.paths().join(folder, "config.new");
+    const auto text = Files::read(host, file, Config::kMaxBytes, &why);
+    const auto o = text ? Json::parse(*text, &why) : std::nullopt;
+    if (!o || !o->contains("enrol_code")) return why;
+    Json::Object rest = o->object();
+    rest.erase("enrol_code");
+    host.remove(next);
+    if (!Files::writePrivate(host, next, Json(std::move(rest)).dump(2) + "\n", &why)) return why;
+    if (host.remove(file) && host.rename(next, file)) return {};
+    return "cannot write " + file;
+}
+
+} // namespace updraft::lite

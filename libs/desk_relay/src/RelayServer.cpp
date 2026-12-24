@@ -80,7 +80,7 @@ struct Relay::Impl : std::enable_shared_from_this<Relay::Impl> {
 
 bool Relay::Impl::admits(const RelayPath &p, const http::Request &r) const
 {
-    return http::HttpServer::bearerMatches(r, p.agent ? fleet::RelayTicket::agent(opt.reportToken, p.session) : fleet::RelayTicket::viewer(opt.viewerKey, p.session));
+    return http::HttpServer::bearerMatches(r, p.agent ? fleet::RelayTicket::agent(opt.agentKey, p.session) : fleet::RelayTicket::viewer(opt.viewerKey, p.session));
 }
 
 // One viewer and one machine, never a second. The same client again takes its own place: its attempt before this one failed.
@@ -331,7 +331,7 @@ std::size_t Relay::sessions() const
 
 bool RelayServer::start(std::string *err)
 {
-    if (m_opt.reportToken.empty() || m_opt.viewerKey.empty()) { *err = "the desktop relay needs a report token"; return false; }
+    if (m_opt.agentKey.empty() || m_opt.viewerKey.empty()) { *err = "the relay needs a key for each side"; return false; }
     http::HttpServer::Options o;
     o.bindAddress = m_opt.bindAddress;
     o.port = m_opt.port;

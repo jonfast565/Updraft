@@ -17,6 +17,7 @@ FleetServer::FleetServer(Options o) : m_opt(std::move(o)) {}
 FleetServer::~FleetServer()
 {
     m_http.reset();
+    if (m_old) m_old->stop();
     m_updates.stop();
     {
         const std::lock_guard lock(m_lock);
@@ -70,7 +71,7 @@ bool FleetServer::start(std::string *err)
         if (err) *err = why;
         return false;
     }
-    if (const std::string why = FleetMetrics::problem(m_opt.metricsToken, m_opt.reportToken, m_opt.adminToken); !why.empty()) {
+    if (const std::string why = FleetMetrics::problem(m_opt.metricsToken, m_opt.adminToken); !why.empty()) {
         if (err) *err = why;
         return false;
     }
@@ -86,11 +87,18 @@ bool FleetServer::start(std::string *err)
     if (!m_signer->start(m_opt.signer, m_opt.updates.folder, Time::now(), err)) return false;
     m_trustDesk = std::make_unique<TrustDesk>(*m_db, m_trust, *m_signer, *m_audit, m_opt.updates.folder);
     if (!m_trustDesk->createTables()) { *err = "the database refused a table"; return false; }
+    m_register = std::make_unique<MachineRegister>(*m_db, *m_signer, *m_audit);
+    if (!m_register->open(err)) return false;
+    m_settings = std::make_unique<SettingsDesk>(*m_db, m_trust, *m_signer, *m_audit);
+    if (!SettingsDesk::createTables(*m_db)) { *err = "the database refused a table"; return false; }
     m_live = std::make_unique<LiveChannel>(m_opt.live, LiveChannel::Access{m_lock, *m_commands, [this](const std::string &account, const std::string &session) {
         return m_accounts->stillAllowed(updraft::accounts::Role::Viewer, account, session);
-    }});
+    }, [this](const std::string &machine) { return m_register->isOpen(machine); },
+       [this](const std::string &machine, const std::vector<std::string> &groups, const Json &seen) { return m_settings->waitsFor(machine, groups, seen, Time::now()); }});
     if (!m_opt.metricsToken.empty()) m_metrics = std::make_unique<FleetMetrics>(m_opt.metricsToken, m_lock, *m_db, *m_machines, [this] { return m_live->agents(); });
     if (!m_updates.start(m_opt.updates, m_opt.http, err)) return false;
+    m_old = std::make_unique<OldClients>(m_lock, *m_signer, *m_register, m_updates, [this](const Request &r) { return answerMachine(r); });
+    if (!m_old->start(m_opt.updates.bind.empty() ? m_opt.http.bindAddress : m_opt.updates.bind, m_opt.oldClientsPort, err)) return false;
     m_http = std::make_unique<HttpServer>(m_opt.http, [this](const ResponderPtr &s, const Request &r) { handle(s, r); });
     if (!m_http->start(err)) return false;
     m_housekeeper = std::make_unique<Housekeeper>(m_lock, *m_retention, *m_audit, m_export.get(), [this] {
@@ -120,7 +128,7 @@ bool FleetServer::openStores(std::string *err)
     m_audit = std::make_unique<AuditLog>(*m_db, m_trust);
     m_care = std::make_unique<FleetCare>(*m_db, *m_machines, *m_audit, [this](std::initializer_list<std::string> topics) { m_live->changed(topics); });
     m_opt.desk.offers = m_opt.live.offers;   // one list for everything that stays connected
-    if (!m_desk.start(m_opt.desk, m_opt.http, m_opt.reportToken, err)) return false;
+    if (!m_desk.start(m_opt.desk, m_opt.http, err)) return false;
     const bool ok = m_reports->createTables(err) && m_machines->createTables(err) && m_commands->createTables(err) && m_pending->createTables(err) && m_audit->createTables(err) && m_retention->createTables(err);
     return ok && startAccounts(err);
 }
@@ -148,8 +156,7 @@ void FleetServer::handle(const ResponderPtr &s, const Request &r)
     if (m_desk.serve(s, r) || m_updates.serve(s, r)) return;
     if (r.path == "/metrics" && m_metrics && m_metrics->allowed(r)) return m_metrics->serve(s, r);   // takes the lock only to count
     std::lock_guard lock(m_lock);
-    if (r.path == "/v1/report") { noteReportRefusal(r); return handleReport(s, r); }
-    if (r.path == "/v1/live") { noteReportRefusal(r); return handleLive(s, r); }
+    if (r.path.starts_with("/v1/") && handleMachine(s, r)) return;
     if (r.path == "/metrics" && m_metrics) {
         m_audit->requestRefused(AuditLog::Refusal::AdminToken, r.path, "wrong or missing metrics token", Time::now());
         return s->sendJson(401, message(false, "metrics token required"));
@@ -171,16 +178,56 @@ void FleetServer::handleAdmitted(const ResponderPtr &s, const Request &r, const 
     if (r.path == "/admin/live") return m_live->serveConsole(s, r, caller.account.id, caller.session.id);
     if (r.path == "/admin/audit") return handleAudit(s, r);
     if (r.path == "/admin/desk/ticket") return handleDeskTicket(s, r, caller);
-    if (m_care->handle(s, r, caller.label()) || handleSigning(s, r, caller)) return;
+    if (handleEnrolment(s, r, caller) || m_care->handle(s, r, caller.label()) || handleSigning(s, r, caller) || handleSettings(s, r, caller)) return;
     if (r.path.rfind("/admin/", 0) == 0 && r.path != "/admin/fleet" && handleAdmin(s, r)) return;
     if (r.path == "/admin/fleet") return handleFleet(s, r);
     s->sendJson(404, message(false, "not found"));
 }
 
-void FleetServer::noteReportRefusal(const Request &r)
+// Everything a machine sends but its first request is signed with its key: what it may do depends on who it is.
+bool FleetServer::handleMachine(const ResponderPtr &s, const Request &r)
 {
-    if (m_opt.reportToken.empty() || HttpServer::bearerMatches(r, m_opt.reportToken)) return;
-    m_audit->requestRefused(AuditLog::Refusal::ReportToken, r.path, "wrong or missing report token", Time::now());
+    const bool mine = r.path == "/v1/report" || r.path == "/v1/live" || r.path == "/v1/renew";
+    if (!mine && r.path != "/v1/enrol") return false;
+    if (r.method != "POST" && r.path != "/v1/live") { s->sendJson(405, message(false, "use POST")); return true; }
+    const auto answer = [&s](const ServerSigner::Answer &a) { s->sendJson(a.status, a.body, {{"Cache-Control", "no-store"}}); return true; };
+    if (r.path != "/v1/live") return answer(answerMachine(r));
+    const auto who = m_register->admit(r, Time::now());
+    if (who.machine.empty()) return answer(who.answer);
+    handleLive(s, r, who.machine);
+    return true;
+}
+
+ServerSigner::Answer FleetServer::answerMachine(const Request &r)
+{
+    const auto now = Time::now();
+    const auto body = [&r] { return HttpServer::parseObject(r.body).value_or(Json()); };
+    if (r.path == "/v1/enrol") return m_register->enrol(body(), now);
+    const auto who = m_register->admit(r, now);
+    if (who.machine.empty()) return who.answer;
+    return r.path == "/v1/renew" ? m_register->renew(who.machine, body(), now) : takeReport(r, who.machine);
+}
+
+// Who may join, and which key each machine has (MachineRegister.h).
+bool FleetServer::handleEnrolment(const ResponderPtr &s, const Request &r, const Caller &caller)
+{
+    static const std::string codes = "/admin/enrolment/codes", machines = "/admin/machines/";
+    const auto body = r.method == "POST" ? HttpServer::parseObject(r.body).value_or(Json()) : Json();
+    const auto now = Time::now();
+    std::optional<ServerSigner::Answer> a;
+    if (r.path == "/admin/enrolment") {
+        a = m_register->list(now);
+        if (oldClientsPort()) a->body.set("old_port", std::int64_t(oldClientsPort()));   // where a console sends old systems
+    } else if (r.path == codes) a = m_register->addCode(body, caller.label(), now);
+    else if (r.path.starts_with(codes + '/')) a = m_register->removeCode(r.path.substr(codes.size() + 1), now);
+    else if (r.method == "POST" && r.path.starts_with(machines)) {
+        const std::string rest = r.path.substr(machines.size()), machine = rest.substr(0, rest.find('/')), what = rest.substr(std::min(rest.size(), machine.size() + 1));
+        if (what == "vouch") a = m_register->vouch(machine, body, now);
+        if (what == "access") a = m_register->access(machine, body, now);
+        if (what == "access") m_live->machineChanged();
+    }
+    if (a) s->sendJson(a->status, a->body, {{"Cache-Control", "no-store"}});
+    return a.has_value();
 }
 
 bool FleetServer::startAccounts(std::string *err)
@@ -223,6 +270,23 @@ bool FleetServer::handleSigning(const ResponderPtr &s, const Request &r, const C
     return a.has_value();
 }
 
+// What the machines are set to (SettingsDesk.h).
+bool FleetServer::handleSettings(const ResponderPtr &s, const Request &r, const Caller &caller)
+{
+    static const std::string all = "/admin/machine-settings", one = all + "/machines/";
+    if (r.path != all && !r.path.starts_with(all + '/')) return false;
+    const auto body = r.method == "GET" ? Json() : HttpServer::parseObject(r.body).value_or(Json());
+    const auto now = Time::now();
+    ServerSigner::Answer a{404, message(false, "not found")};
+    if (r.path == all) a = r.method == "GET" ? m_settings->list(now) : m_settings->change(body, caller.label(), now);
+    else if (r.path == all + "/waiting") a = m_settings->waiting(now);
+    else if (r.path == all + "/signed") a = m_settings->takeSigned(body, caller.label(), now);
+    else if (r.path.starts_with(one)) a = m_settings->machine(r.path.substr(one.size()));
+    if (r.method != "GET" && a.status == 200) m_live->settingsChanged();
+    s->sendJson(a.status, a.body, {{"Cache-Control", "no-store"}});
+    return true;
+}
+
 // POST /admin/desk/ticket {"session"} -> {"ticket"}: only to the one whose command asked for that session.
 void FleetServer::handleDeskTicket(const ResponderPtr &s, const Request &r, const Caller &caller)
 {
@@ -247,11 +311,7 @@ void FleetServer::handleAudit(const ResponderPtr &s, const Request &r)
 }
 
 // Agents say so in their config (report.live). What a hello says is checked like the same fields of a report.
-void FleetServer::handleLive(const ResponderPtr &s, const Request &r)
-{
-    if (!m_opt.reportToken.empty() && !HttpServer::bearerMatches(r, m_opt.reportToken)) return s->sendJson(401, message(false, "report token required"));
-    m_live->serveAgent(s, r);
-}
+void FleetServer::handleLive(const ResponderPtr &s, const Request &r, const std::string &machine) { m_live->serveAgent(s, r, machine); }
 
 void FleetServer::wake(std::string_view envelope)
 {
@@ -259,32 +319,48 @@ void FleetServer::wake(std::string_view envelope)
     if (const auto c = CommandQueue::open(envelope, &why)) m_live->queued(*c);
 }
 
-void FleetServer::handleReport(const ResponderPtr &s, const Request &r)
+ServerSigner::Answer FleetServer::takeReport(const Request &r, const std::string &machine)
 {
-    if (r.method != "POST") return s->sendJson(405, message(false, "use POST"));
-    if (!m_opt.reportToken.empty() && !HttpServer::bearerMatches(r, m_opt.reportToken)) return s->sendJson(401, message(false, "report token required"));
     const auto o = HttpServer::parseObject(r.body);
-    if (!o || !(*o)["reports"].isArray()) return s->sendJson(400, message(false, "expected {\"reports\":[...]}"));
-    const Json &reports = (*o)["reports"];
-    if (reports.size() > 100) return s->sendJson(413, message(false, "at most 100 reports per request"));
+    if (!o || !(*o)["reports"].isArray()) return {400, message(false, "expected {\"reports\":[...]}")};
+    if ((*o)["reports"].size() > 100) return {413, message(false, "at most 100 reports per request")};
     if (m_opt.keepBodies) {
         std::lock_guard lock(m_bodiesLock);
         m_bodies.push_back(r.body);
     }
-    Json answer;
+    Json answer = takeReports(machine, *o).set("ok", true);
+    m_live->reported(*o);
+    return {200, std::move(answer)};
+}
+
+// A machine speaks for itself only: what it says about another one is left out, like anything malformed.
+Json FleetServer::takeReports(const std::string &machine, const Json &sent)
+{
+    Json answer, reports = Json::Array{};
+    for (const Json &one : sent["reports"].array()) if (one["machine"].asString() == machine) reports.push(one);
     int late = 0;   // about something the sweep removed: accepted, so the agent stops sending it, and not stored
     const Json current = m_removed->withoutLate(reports, &late);
     answer.set("accepted", m_reports->store(current, Time::now()) + late);
-    const std::string &machine = (*o)["machine"].asString();
-    if (!machine.empty()) {
+    if (sent["machine"].asString() == machine) {
         std::vector<std::string> groups;
-        for (const Json &g : (*o)["host_groups"].array()) groups.push_back(g.asString());
-        answer.set("commands", m_commands->deliverable(machine, groups, CommandQueue::Seen::of(*o), Time::now()));
+        if (!MachineStore::validGroups(sent["host_groups"], &groups)) groups.clear();
+        if (sent["settings_seen"].isObject())
+            if (Json settings = m_settings->forMachine(machine, groups, sent["settings_seen"], Time::now()); !settings.isNull()) answer.set("settings", std::move(settings));
+        const Json commands = sent["commands"].isBool() && !sent["commands"].asBool() ? Json(Json::Array{}) : m_commands->deliverable(machine, groups, CommandQueue::Seen::of(sent), Time::now());
+        Json tickets = Json::Object{};
+        for (const Json &envelope : commands.array()) {
+            std::string why;
+            const auto c = CommandQueue::open(envelope.dump(), &why);
+            const auto *grant = c ? c->sessionGrant() : nullptr;
+            if (const std::string t = grant ? m_desk.machineTicket(grant->session) : std::string(); !t.empty()) tickets.set(grant->session, t);
+        }
+        answer.set("commands", commands);
+        if (tickets.size() > 0) answer.set("tickets", std::move(tickets));
     }
-    if ((*o)["trust_seen"].isString())
-        if (Json trust = m_updates.trustAfter((*o)["trust_seen"].asString()); !trust.isNull()) answer.set("trust", std::move(trust));
-    s->sendJson(200, answer.set("ok", true));
-    m_live->reported(*o);
+    if (sent["trust_seen"].isString())
+        if (Json trust = m_updates.trustAfter(sent["trust_seen"].asString()); !trust.isNull()) answer.set("trust", std::move(trust));
+    if (const std::string fresh = m_register->freshCertificate(machine, Time::now()); !fresh.empty()) answer.set("certificate", fresh);
+    return answer;
 }
 
 // stale_days as QString::toInt read it (surrounding spaces allowed, a sign allowed); 7 when it is not a number.

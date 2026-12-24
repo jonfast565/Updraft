@@ -5,7 +5,7 @@
 #include <string>
 #include <vector>
 
-// updraftctl fleet init: writes an agent.json an agent accepts, with everything a machine's owner decides switched off.
+// updraftctl fleet init: writes an agent.json an agent accepts (--old: a config.jsn for the clients of old systems), with everything a machine's owner decides switched off.
 class EnrolCommand {
 public:
     static int run(const std::vector<std::string> &args);   // the arguments after "init"
@@ -13,10 +13,15 @@ public:
 private:
     explicit EnrolCommand(updraft::base::CommandLine p) : m_p(std::move(p)) {}
     int write() const;
+    bool forOld(updraft::base::Json *o, std::string *why) const;   // a config.jsn for Windows 95 to 7, Mac OS 9 or old Mac OS X
+    bool forAgent(updraft::base::Json *o, std::string *why) const;
+    int save(const std::string &text, const std::string &file) const;
     bool where(updraft::base::Json *o, std::string *why) const;
     bool rootCertificate(updraft::base::Json *o, std::string *why) const;
-    bool products(updraft::base::Json *o, std::string *why) const;
-    bool report(updraft::base::Json *o, std::string *why) const;
+    void products(updraft::base::Json *o) const;
+    updraft::base::Json groups() const;
+    std::string serverUrl() const;   // without /v1/report
+    void report(updraft::base::Json *o) const;
     static void switchedOff(updraft::base::Json *o);
     static int bad(const std::string &why);
 

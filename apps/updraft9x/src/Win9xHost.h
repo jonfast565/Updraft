@@ -15,6 +15,8 @@ public:
     std::string machineName() const override;
     std::int64_t uptimeSeconds() const override;
     bool makeFolder(const std::string &path) override;
+    std::unique_ptr<lite::Stream> openPrivate(const std::string &path) override;   // for administrators, from Windows 2000 on
+    std::string systemVersion() const override;
     std::unique_ptr<lite::Stream> connect(const std::string &server, int port, std::string *why) override;
     std::string refusal(const InstallerSpec &spec, const std::string &extension) const override;
     lite::Charset::Name charset() const override { return lite::Charset::Name::Windows1252; }

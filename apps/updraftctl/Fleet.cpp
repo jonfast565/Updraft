@@ -1,4 +1,5 @@
 #include "CareCommand.h"
+#include "MachinesCommand.h"
 #include "DoctorCommand.h"
 #include "EnrolCommand.h"
 #include "Fleet.h"
@@ -1127,6 +1128,7 @@ int FleetCommand::run(const std::vector<std::string> &args)
 {
     if (!args.empty() && LoginCommand::owns(args[0])) return LoginCommand::run(args);
     if (!args.empty() && CareCommand::owns(args[0])) return CareCommand::run(args);
+    if (!args.empty() && MachinesCommand::owns(args[0])) return MachinesCommand::run(args);
     if (!args.empty() && args[0] == "trust") return CertCommand::trust({args.begin() + 1, args.end()}, {std::cout, std::cerr});
     if (!args.empty() && args[0] == "init") return EnrolCommand::run({args.begin() + 1, args.end()});
     if (!args.empty() && args[0] == "doctor") return DoctorCommand::run({args.begin() + 1, args.end()});

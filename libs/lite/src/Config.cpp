@@ -3,6 +3,8 @@
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Json.h"
 #include "updraft/base/Text.h"
+#include "updraft/model/EnrolCode.h"
+#include "updraft/model/MachineSettings.h"
 #include "updraft/model/Trust.h"
 
 #include <algorithm>
@@ -23,7 +25,7 @@ public:
 
     std::optional<Config> read(std::string *error)
     {
-        static constexpr bool (Reader::*kSteps[])() = {&Reader::keys, &Reader::source, &Reader::policy, &Reader::external, &Reader::products};
+        static constexpr bool (Reader::*kSteps[])() = {&Reader::keys, &Reader::source, &Reader::policy, &Reader::external, &Reader::fleet, &Reader::products};
         for (const auto step : kSteps) {
             if ((this->*step)()) continue;
             *error = m_error;
@@ -81,7 +83,7 @@ private:
     bool keys()
     {
         return known(m_o, "config", {"root_certificate", "source", "policy_path", "min_policy_serial", "machine_id", "host_groups", "install_mode",
-                                     "applications", "external_installers", "products"})
+                                     "applications", "external_installers", "products", "report", "enrol_code", "locks"})
                && applications();
     }
 
@@ -132,10 +134,28 @@ private:
                && texts(e["licenses"], "external_installers.licenses", &m_c.external.licenses);
     }
 
+    // The products may come from the fleet, so a computer that has just joined needs none of its own.
+    bool fleet()
+    {
+        std::string why;
+        m_c.locks = SettingsKeeper::locksOf(m_o, &why);
+        if (!why.empty()) return fail(why);
+        const Json &r = m_o["report"];
+        if (r.isNull()) return m_o["enrol_code"].isNull() || fail("enrol_code is for a fleet server: name it in report.url");
+        if (!known(r, "report", {"url", "state", "telemetry"}) || !flag(r["state"], "report.state", &m_c.report.state) || !flag(r["telemetry"], "report.telemetry", &m_c.report.telemetry)) return false;
+        if (r["url"].isNull()) return true;
+        const auto server = Address::parse(r["url"].asString(), m_paths, &why);
+        if (!server || server->kind() != Address::Kind::Http || !server->path().empty()) return fail("report.url must be the server's address for old clients, such as http://192.0.2.10:8446");
+        m_c.report.server = *server;
+        if (!text(m_o["enrol_code"], "enrol_code", 200, &m_c.enrolCode)) return false;
+        return m_c.enrolCode.empty() || EnrolCode::parse(m_c.enrolCode, &why) || fail("enrol_code: " + why);
+    }
+
     bool products()
     {
         const Json &list = m_o["products"];
-        if (!list.isArray() || list.size() == 0 || list.size() > 200) return fail("products must be a list of 1 to 200 products");
+        if (list.isNull() && m_c.report.server) return true;
+        if (!list.isArray() || (list.size() == 0 && !m_c.report.server) || list.size() > 200) return fail("products must be a list of 1 to 200 products");
         return std::all_of(list.array().begin(), list.array().end(), [this](const Json &p) { return product(p); });
     }
 
@@ -164,6 +184,13 @@ private:
 };
 
 } // namespace
+
+const std::vector<std::string_view> &Config::followed()
+{
+    static const std::vector<std::string_view> all = {"host_groups", "install_mode", "report.state", "report.telemetry", "products", "source.url",
+                                                      "external_installers.enabled", "external_installers.products", "external_installers.licenses"};
+    return all;
+}
 
 const Product *Config::product(std::string_view name) const
 {

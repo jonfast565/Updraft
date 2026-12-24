@@ -86,7 +86,7 @@ std::string readOf(const AuditEntry &e)
 std::string refusedRequest(const AuditEntry &e) { return e.detail["route"].asString() + ": " + reason(e); }
 std::string refusedMore(const AuditEntry &e)
 {
-    static const std::pair<const char *, const char *> groups[] = {{"report token", " with a wrong report token"}, {"admin token", " with a wrong admin token"}, {"admin", " from an admin"}, {"sign-in", ": failed sign-ins"}};
+    static const std::pair<const char *, const char *> groups[] = {{"machine", " from machines that could not prove themselves"}, {"admin token", " with a wrong admin token"}, {"admin", " from an admin"}, {"sign-in", ": failed sign-ins"}};
     std::string s = count(e.detail["count"].asInt(), "more refused request");
     for (const auto &[name, text] : groups)
         if (e.detail["group"].asString() == name) s += text;
@@ -144,6 +144,29 @@ std::string policy(const AuditEntry &e) { return "serial " + std::to_string(e.de
 std::string listed(const AuditEntry &e) { return count(e.detail["accounts"].asInt(), "account"); }
 std::string key(const AuditEntry &e) { return "key " + e.detail["key"].asString().substr(0, 16); }
 
+// About one machine, whose id is the entry's subject.
+std::string machineOf(const AuditEntry &e)
+{
+    std::vector<std::string> parts{"machine " + e.subject.substr(0, 12)};
+    for (const char *k : {"code", "access", "account", "reason"}) if (const std::string &v = e.detail[k].asString(); !v.empty()) parts.push_back(v);
+    return Text::join(parts, ", ");
+}
+
+std::string codeOf(const AuditEntry &e)
+{
+    const Json &d = e.detail;
+    return "code " + e.subject + (d.contains("uses") ? ", " + count(d["uses"].asInt(), "machine") + ", until " + d["until"].asString() : "");
+}
+
+std::string settingsOf(const AuditEntry &e)
+{
+    if (e.detail.contains("order")) return "order of the groups: " + names(e.detail["order"]);
+    const std::string &name = e.detail["name"].asString();
+    return (e.subject == "fleet" ? "all machines" : e.subject + " " + name.substr(0, 40)) + ": " + names(e.detail["settings"]);
+}
+
+std::string signedFor(const AuditEntry &e) { return count(e.detail["machines"].asInt(), "machine"); }
+
 struct EventText {
     const char *event, *title;
     std::string (*details)(const AuditEntry &);
@@ -167,6 +190,11 @@ constexpr EventText kEvents[] = {
     {"request-removed", "Request for a certificate removed", key}, {"signer-renewed", "This server has a new key", key},
     {"signer-replaced", "New key for this server made", key},
     {"machine-forgotten", "Machine forgotten", reason},
+    {"machine-enrolled", "Machine joined", machineOf},   {"machine-renewed", "Machine has a new key", machineOf},
+    {"machine-copied", "Two machines with one key", machineOf}, {"machine-vouched", "Machine vouched for", machineOf},
+    {"machine-access", "Machine's access changed", machineOf},
+    {"enrol-code-made", "Enrolment code made", codeOf},  {"enrol-code-removed", "Enrolment code removed", codeOf},
+    {"machine-settings-changed", "Machine settings changed", settingsOf}, {"machine-settings-signed", "Machine settings signed", signedFor},
     {"exception-made", "Exception from a rule made", excepted}, {"exception-ended", "Exception from a rule ended", excepted},
 };
 

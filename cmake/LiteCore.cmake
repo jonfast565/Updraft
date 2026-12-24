@@ -47,13 +47,13 @@ foreach(_lib IN ITEMS base model lite)
 endforeach()
 
 set(_core "")
-foreach(_f IN ITEMS Json Version Text Time LocalTime Url Crypto)
+foreach(_f IN ITEMS Json Version Text TextCodec Time LocalTime Url Crypto)
   list(APPEND _core "${UPDRAFT_ROOT}/libs/base/src/${_f}.cpp")
 endforeach()
-foreach(_f IN ITEMS AcceptedSerials InstallSchedule Manifest Policy Rollout RootChain Signatures SignerLabel Trust TrustFile)
+foreach(_f IN ITEMS AcceptedSerials EnrolCode InstallSchedule MachineKey MachineSettings Manifest Policy Rollout RootChain SealedPost SettingsSchema Signatures SignerLabel Trust TrustFile)
   list(APPEND _core "${UPDRAFT_ROOT}/libs/model/src/${_f}.cpp")
 endforeach()
-foreach(_f IN ITEMS Paths Address Download Host Files Config State Release Engine Cli MacBinary Charset View Contents
+foreach(_f IN ITEMS Paths Address Download Host Files Config State Membership CentralSettings Release Engine Cli MacBinary Charset View Contents
         Payload StuffIt stuffit/Archive stuffit/Fork stuffit/PrefixCode stuffit/OldMethods stuffit/Method13 stuffit/Arsenic)
   list(APPEND _core "${UPDRAFT_ROOT}/libs/lite/src/${_f}.cpp")
 endforeach()

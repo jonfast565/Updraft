@@ -1,0 +1,113 @@
+#include "updraft/agent/MachineIdentity.h"
+
+#include "updraft/base/Crypto.h"
+#include "updraft/base/Fs.h"
+#include "updraft/base/Url.h"
+#include "updraft/certs/Certificate.h"
+
+#include <chrono>
+
+namespace updraft::agent {
+
+using base::Crypto;
+using base::Fs;
+using base::Json;
+using base::Time;
+
+namespace {
+constexpr std::size_t kMaxFile = 32 * 1024, kMaxCertificate = 8192;
+
+std::string secretOf(const Json &v) { return Crypto::fromBase64(v.asString(), Crypto::kSecretKeyBytes).value_or(""); }
+bool fail(std::string *why, const std::string &text) { if (why) *why = text; return false; }
+}
+
+bool MachineIdentity::load(std::string *why)
+{
+    if (m_run.empty()) m_run = Crypto::toHex(Crypto::randomBytes(8));
+    const std::string file = m_dir + kFile;
+    if (!Fs::existsAny(file)) { m_key.clear(); return true; }
+    const auto text = Fs::readFile(file, kMaxFile, why);
+    if (!text) return false;
+    const Json o = Json::parse(*text).value_or(Json());
+    if (o["format"].integer() != 1) return fail(why, file + " is damaged: this machine has to join the fleet again");
+    m_machine = o["machine"].asString();
+    m_realm = o["realm"].asString();
+    m_key = secretOf(o["key"]);
+    m_next = secretOf(o["next"]);
+    m_certificate = Crypto::fromBase64Up(o["certificate"].asString(), kMaxCertificate).value_or("");
+    m_made = Time::parseIso(o["made"].asString()).value_or(base::TimePoint{});
+    return true;
+}
+
+bool MachineIdentity::belongsTo(const std::string &machine)
+{
+    if (!joined() || m_machine == machine) return true;
+    m_key.clear();
+    m_next.clear();
+    return false;
+}
+
+bool MachineIdentity::save(std::string *why) const
+{
+    Json o = Json().set("format", 1).set("machine", m_machine).set("realm", m_realm).set("made", Time::toIso(m_made)).set("certificate", Crypto::toBase64(m_certificate));
+    if (!m_key.empty()) o.set("key", Crypto::toBase64(m_key));
+    if (!m_next.empty()) o.set("next", Crypto::toBase64(m_next));
+    return Fs::writeFileAtomic(m_dir + kFile, o.dump(1) + "\n", Fs::Access::Private, why);
+}
+
+std::string MachineIdentity::authorization(const std::string &method, const std::string &url, const std::string &body)
+{
+    const auto u = base::Url::parse(url);
+    if (!joined() || !u) return {};
+    MachineProof p;
+    p.machine = m_machine;
+    p.run = m_run;
+    const auto now = std::chrono::duration_cast<std::chrono::milliseconds>(Time::now().time_since_epoch()).count();
+    p.counter = m_counter = std::max<std::int64_t>(m_counter + 1, now);
+    return p.header({method, u->path(), body}, m_realm, m_key);
+}
+
+std::optional<Json> MachineIdentity::join(const EnrolCode &code, const std::string &machine, std::string *why)
+{
+    if (m_next.empty() || m_machine != machine) m_next = Crypto::generateKeyPair().secretKey;
+    m_machine = machine;
+    if (!save(why)) return std::nullopt;
+    return Json().set("code", Crypto::toBase64(code.open())).set("statement", MachineKey::make(machine, m_next)).set("check", EnrolCode::check(code.secret(), machine, m_next.substr(32)));
+}
+
+bool MachineIdentity::accepted(const Json &answer, const std::string &machine, std::string *why)
+{
+    const std::string &realm = answer["realm"].asString();
+    if (realm.empty() || m_next.empty() || machine != m_machine) return fail(why, "the server's answer makes no sense");
+    m_realm = realm;
+    return renewed(answer, why);
+}
+
+std::optional<Json> MachineIdentity::renewal(base::TimePoint now, std::string *why)
+{
+    if (!joined() || (m_next.empty() && now < m_made + kRenewAfter)) return std::nullopt;
+    if (m_next.empty()) m_next = Crypto::generateKeyPair().secretKey;
+    if (!save(why)) return std::nullopt;
+    return Json().set("statement", MachineKey::make(m_machine, m_next, m_key));
+}
+
+bool MachineIdentity::renewed(const Json &answer, std::string *why)
+{
+    if (m_next.empty()) return fail(why, "no key was asked for");
+    m_key = std::exchange(m_next, {});
+    m_made = Time::now();
+    m_certificate = Crypto::fromBase64Up(answer["certificate"].asString(), kMaxCertificate).value_or("");
+    return save(why);
+}
+
+// Only one for the key it has. Whether the server may issue it is for whoever this machine shows it to.
+bool MachineIdentity::keepCertificate(const std::string &base64, std::string *why)
+{
+    const auto der = Crypto::fromBase64Up(base64, kMaxCertificate);
+    const auto c = der ? certs::Certificate::parse(*der, why) : std::nullopt;
+    if (!c || c->kind() != certs::Certificate::Kind::Machine || c->key() != key() || c->name() != m_machine) return fail(why, "the server sent a certificate that is not this machine's");
+    m_certificate = *der;
+    return save(why);
+}
+
+} // namespace updraft::agent

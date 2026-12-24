@@ -87,6 +87,21 @@ bool Win9xHost::makeFolder(const std::string &path)
     return CreateDirectoryA(path.c_str(), nullptr) != 0;
 }
 
+std::unique_ptr<lite::Stream> Win9xHost::openPrivate(const std::string &path)
+{
+    const HANDLE made = NtSystem::createPrivate(path);
+    if (made != INVALID_HANDLE_VALUE) CloseHandle(made);   // written through the usual way: opening it to write keeps its permissions
+    return open(path, true);
+}
+
+std::string Win9xHost::systemVersion() const
+{
+    const DWORD v = GetVersion();
+    const bool nt = !(v & 0x80000000);
+    const std::string number = std::to_string(v & 0xff) + "." + std::to_string(v >> 8 & 0xff);
+    return nt ? number + "." + std::to_string(v >> 16) : number;
+}
+
 std::unique_ptr<lite::Stream> Win9xHost::connect(const std::string &server, int port, std::string *why) { return Winsock::connect(server, port, kPatience, why); }
 
 std::string Win9xHost::refusal(const InstallerSpec &spec, const std::string &extension) const

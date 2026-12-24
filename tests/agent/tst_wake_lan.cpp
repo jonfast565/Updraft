@@ -82,7 +82,6 @@ private:
 struct Fleet {
     FleetServer server{[] {
         FleetServer::Options o;
-        o.reportToken = "agents";
         o.adminToken = "admin";
         return o;
     }()};
@@ -100,7 +99,7 @@ struct Fleet {
         f.setPolicy(1, "1.0.0");
         cfg = f.config();
         cfg.report.url = url() + "/v1/report";
-        cfg.report.token = "agents";
+        ::updraft::test::TestMachines::letIn(server, cfg.stateDir);
         cfg.report.commands = true;
         me = agenttest::Fixture::machineHash(cfg);
     }

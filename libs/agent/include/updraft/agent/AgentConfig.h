@@ -67,7 +67,6 @@ struct UPDRAFT_AGENT_EXPORT AgentConfig {
     // channel, outcome, error code) is POSTed to <url>. Queued while offline (at most 100, oldest dropped first).
     struct Report {
         std::string url;          // https (or http://localhost for tests), normalized; "" = no reports
-        std::string token;        // sent as "Authorization: Bearer <token>"; a secret, never logged
         bool state = true;        // also send a snapshot of this machine (installed, downloaded and waiting, install time) when it changes
         bool telemetry = false;   // also send scalar facts (agent version/uptime, free disk, OS) for the fleet console's compliance rules
         bool posture = false;     // also send the machine's protection settings (disk encryption, firewall, ...); they show an attacker where to aim
@@ -194,6 +193,7 @@ struct UPDRAFT_AGENT_EXPORT AgentConfig {
         std::map<std::string, std::vector<std::string>> entries;   // name -> absolute paths, * and ? in the file name
         int maxKib = 2048;                                         // compressed; longer logs are cut to their newest part
     } collect;
+    std::string enrolCode;                              // joins the fleet with it when it has not yet, then takes it out of the file
     std::string platform;                               // default: current platform id
     int keepPackages = 3;                               // package cache size (offline rollback)
     // Going back to the version installed just before needs no downgrade_allowed on it while the current version was
@@ -220,6 +220,7 @@ struct UPDRAFT_AGENT_EXPORT AgentConfig {
     std::int64_t selfAgentPid = 0;                            // tests: the pid the helper waits for (0 = this process, -1 = none)
 
     std::string file;                                   // where it was read from, set by the host; "" = not from a file
+    std::string own;                                    // agent.json itself, before the fleet's settings (CentralSettings); "" = not from a file
 
     static std::optional<AgentConfig> fromJson(std::string_view json, std::string *error = nullptr);
 };

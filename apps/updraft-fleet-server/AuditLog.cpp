@@ -139,7 +139,7 @@ void AuditLog::requestRefused(Refusal group, const std::string &path, const std:
 std::string AuditLog::routeOf(const std::string &path)
 {
     static const std::vector<std::string> routes = {"/v1/report", "/metrics", "/admin/fleet", "/admin/machines", "/admin/rules", "/admin/compliance",
-                                                    "/admin/jobs", "/admin/commands", "/admin/audit", "/admin/rollout", "/admin/pending", "/admin/trust", "/admin/policy", "/admin/requests", "/admin/signer", "/admin/desk", "/admin/session", "/admin/accounts", "/admin/settings", "/admin/sign-in", "/admin/tags", "/admin/wake", "/admin/exceptions"};
+                                                    "/admin/jobs", "/admin/commands", "/admin/audit", "/admin/rollout", "/admin/pending", "/admin/trust", "/admin/enrolment", "/admin/machine-settings", "/admin/policy", "/admin/requests", "/admin/signer", "/admin/desk", "/admin/session", "/admin/accounts", "/admin/settings", "/admin/sign-in", "/admin/tags", "/admin/wake", "/admin/exceptions"};
     for (const std::string &r : routes)
         if (path == r || path.rfind(r + "/", 0) == 0) return r;
     return path.rfind("/admin/", 0) == 0 ? "/admin/..." : "other";
@@ -158,7 +158,7 @@ void AuditLog::refused(Refusal group, const std::string &event, Json detail, Tim
 
 void AuditLog::flush(TimePoint now, bool closing)
 {
-    for (const Refusal group : {Refusal::ReportToken, Refusal::AdminToken, Refusal::Admin, Refusal::SignIn}) {
+    for (const Refusal group : {Refusal::Machine, Refusal::AdminToken, Refusal::Admin, Refusal::SignIn}) {
         const Window &w = m_windows[group];
         if (closing || now < w.start || now - w.start >= kRefusalWindow) close(group, now);
     }
@@ -166,7 +166,7 @@ void AuditLog::flush(TimePoint now, bool closing)
 
 void AuditLog::close(Refusal group, TimePoint now)
 {
-    static const std::map<Refusal, const char *> names = {{Refusal::ReportToken, "report token"}, {Refusal::AdminToken, "admin token"}, {Refusal::Admin, "admin"}, {Refusal::SignIn, "sign-in"}};
+    static const std::map<Refusal, const char *> names = {{Refusal::Machine, "machine"}, {Refusal::AdminToken, "admin token"}, {Refusal::Admin, "admin"}, {Refusal::SignIn, "sign-in"}};
     const std::int64_t unlisted = std::exchange(m_windows[group], Window{}).unlisted;
     if (unlisted > 0) add("requests-refused", "refused", {}, Json().set("count", unlisted).set("group", names.at(group)), now);
 }

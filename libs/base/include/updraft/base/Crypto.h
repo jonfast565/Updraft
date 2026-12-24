@@ -24,6 +24,7 @@ public:
 
     static bool init();   // idempotent; every function below calls it
     static KeyPair generateKeyPair();
+    static KeyPair keyPairFrom(std::string_view seed);   // always the same one for 32 secret bytes; empty for another length
     static std::string sign(std::string_view message, std::string_view secretKey);   // 64 bytes, empty on error
     static bool verify(std::string_view message, std::string_view signature, std::string_view publicKey);
 
@@ -38,6 +39,11 @@ public:
     static std::string sha256(std::string_view data);      // raw 32 bytes
     static std::string sha256Hex(std::string_view data);   // lower-case hex
     static std::string hmacSha256(std::string_view data, std::string_view key);   // raw 32 bytes; a key of any length
+    // For systems without random numbers (model::SealedPost). agree(): 32 bytes that only the owners of these two Ed25519 keys can work out, ""
+    // when one is not usable. lock(): only that key opens it, and nobody can change it; the nonce comes from the message, which must differ each time.
+    static std::string agree(std::string_view mySecretKey, std::string_view theirPublicKey);
+    static std::string lock(std::string_view message, std::string_view key);
+    static std::optional<std::string> unlock(std::string_view box, std::string_view key);
     static std::string toHex(std::string_view raw);
 };
 

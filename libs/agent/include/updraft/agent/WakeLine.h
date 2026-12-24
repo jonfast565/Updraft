@@ -21,7 +21,8 @@ class UPDRAFT_AGENT_EXPORT WakeLine {
 public:
     using Clock = std::chrono::steady_clock;
     struct Settings {
-        std::string url, token, userAgent;
+        std::string url, userAgent;
+        std::function<std::string(const std::string &method, const std::string &url, const std::string &body)> authorization;   // signs each request
         std::vector<live::Transport> transports = live::Transports::all();
         std::chrono::milliseconds retry = std::chrono::seconds(5);       // after a failure, doubled up to longestRetry
         std::chrono::milliseconds longestRetry = std::chrono::minutes(15);

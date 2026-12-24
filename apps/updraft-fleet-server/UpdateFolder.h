@@ -19,7 +19,7 @@ class UpdateFolder {
 public:
     struct Options {
         std::string folder;      // "" = off
-        std::string bind;        // for the two ports below; "" = the server's own address
+        std::string bind;        // for the two ports below and the old clients' (OldClients.h); "" = the server's own address
         int httpPort = -1;       // plain HTTP; -1 = none, 0 = any free port
         int gopherPort = -1;     // the same
         static std::string problem(const Options &o);   // "" when they go together

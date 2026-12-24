@@ -10,10 +10,10 @@ it on, and it is not limited by `os_packages`, `downloads` or any other allowanc
 
 ## Turning it on
 
-**On the machine**, in the agent's config (nothing sent to the agent can change these):
+**On the machine**, in the agent's config, or for many machines from the [console's settings](central-control.md#settings) (`shell` needs a person's signature). To keep it off whatever the fleet says, add `"locks": ["terminal"]`:
 
 ```json
-"report": {"url": "https://fleet.example.com:8444/v1/report", "token": "...", "commands": true},
+"report": {"url": "https://fleet.example.com:8444/v1/report", "commands": true},
 "terminal": {"enabled": true, "max_minutes": 60}
 ```
 

@@ -20,7 +20,6 @@ class TstAccountsJoined {
     static void withRelay(AccountsServer &s)
     {
         s.options().desk.port = 0;
-        s.options().reportToken = "agents";
         s.start();
     }
     // Asks for a session as `token`; the session's id.

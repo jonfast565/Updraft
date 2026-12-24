@@ -18,6 +18,8 @@ public:
     // Files have owners there, and an administrator runs what the settings say: "" when nobody else can change this file or
     // folder, else why not. Also "" for anyone but an administrator, and on a disk without permissions.
     static std::string distrust(const std::string &path);
+    // A new file that only administrators, the system and this person can read, for the key of this computer; INVALID_HANDLE_VALUE where that is not possible.
+    static HANDLE createPrivate(const std::string &path);
 
 private:
     static bool administrator();

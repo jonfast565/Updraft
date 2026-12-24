@@ -342,7 +342,6 @@ public:
         f.publish("1.0.0", f.makePackage("1.0.0", {{"app.txt", "one"}}, &why));
         f.setPolicy(1, "1.0.0");
         FleetServer::Options so;
-        so.reportToken = "agents";
         so.adminToken = "admin";
         so.keepBodies = true;
         so.http.maxRequest = 4 * 1024 * 1024;
@@ -353,7 +352,7 @@ public:
         REQUIRE(writeFile(keyFile, Crypto::toBase64(f.keys.secretKey)));
         AgentConfig cfg = f.config();
         cfg.report.url = base + "/v1/report";
-        cfg.report.token = "agents";
+        ::updraft::test::TestMachines::letIn(server, cfg.stateDir);
         cfg.report.commands = true;
         cfg.scripts.enabled = true;
         cfg.scripts.interpreters = {shell};

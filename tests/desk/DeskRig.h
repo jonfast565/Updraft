@@ -55,7 +55,7 @@ public:
     bool startRelay(RelayServer::Options o = {}, std::string *err = nullptr)
     {
         std::string why;
-        o.reportToken = "report";
+        o.agentKey = "report";
         o.viewerKey = "admin";
         relay = std::make_unique<RelayServer>(o);
         const bool ok = relay->start(err ? err : &why);

@@ -9,7 +9,7 @@ whole time, and the fleet server passes on only sealed messages.
 **On the machine**, in the agent's config (nothing sent to the agent can change these):
 
 ```json
-"report": {"url": "https://fleet.example.com:8444/v1/report", "token": "...", "commands": true},
+"report": {"url": "https://fleet.example.com:8444/v1/report", "commands": true},
 "desktop": {"enabled": true, "control": true, "macros": false, "ask": true, "max_minutes": 60, "max_fps": 60}
 ```
 
@@ -47,13 +47,13 @@ a signed app with the hardened runtime.
 **On the fleet server**, the relay, on the server's own port:
 
 ```
-updraft-fleet-server --port 8444 --report-token AGENTS --admin-token ADMIN --tls cert.pem --tls-key key.pem --desk
+updraft-fleet-server --port 8444 --admin-token ADMIN --tls cert.pem --tls-key key.pem --desk
 ```
 
 The same relay carries [terminals](terminal.md). `--desk-port 8445` gives it a port of its own, as well or instead (`"desk": true` in the server's config is `--desk`).
 Where no WebSocket gets through it works over server-sent events or long polling, with fewer pictures: see [live.md](live.md).
 
-It uses the main server's address and certificate and needs a report token. The console's side joins with a pass that the server
+It uses the main server's address and certificate. The machine's side has to be a machine that [joined](central-control.md#machines). The console's side joins with a pass that the server
 gives only to whoever asked for the session; it ends with their sign-in, account or role. Without TLS it only listens on the machine itself.
 When a proxy ends TLS in front of it, `--desk-url wss://fleet.example.com/desk` says what consoles and agents should
 connect to; its host must still be the host of the agents' `report.url`.

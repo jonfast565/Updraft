@@ -9,6 +9,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace updraft::keys {
 
@@ -25,6 +26,7 @@ public:
 
     std::string problem() const;             // the file can't be read, and why; then nobody is known
     std::optional<certs::Certificate> root() const;   // the one that counts now: the chosen one, or one that followed it
+    std::vector<certs::Certificate> roots() const;    // every one since the chosen one: what somebody signed under an older one can still be checked
     // Another root than before starts afresh: accounts of the old fleet count no longer.
     bool setRoot(const certs::Certificate &root, std::string *why);
     Trust trust() const;                     // without a root it trusts nothing
@@ -37,11 +39,12 @@ public:
 
 private:
     void load();
-    bool save(const certs::Certificate &root, const Trust &trust, std::string *why) const;
+    bool save(const certs::Certificate &root, const std::vector<certs::Certificate> &later, const Trust &trust, std::string *why) const;
 
     mutable std::mutex m_mutex;
     std::string m_file, m_problem;
     std::optional<certs::Certificate> m_root;
+    std::vector<certs::Certificate> m_later;   // the roots that followed it
     Trust m_trust;
 };
 

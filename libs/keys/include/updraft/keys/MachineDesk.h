@@ -1,0 +1,55 @@
+#pragma once
+#include "updraft/base/Json.h"
+#include "updraft/base/Time.h"
+#include "updraft/certs/MachineVouch.h"
+#include "updraft/keys/Export.h"
+#include "updraft/keys/KeyRing.h"
+#include "updraft/keys/KnownFleet.h"
+#include "updraft/model/MachineSettings.h"
+
+#include <optional>
+#include <string>
+#include <vector>
+
+namespace updraft::keys {
+
+// What a person's own key does about machines: codes they join with, vouching for them, and settings a server may not sign. The keys stay here;
+// what comes out is what the fleet server is sent (MachineRegister.h, SettingsDesk.h). For the console and updraftctl alike.
+class UPDRAFT_KEYS_EXPORT MachineDesk {
+public:
+    using Json = base::Json;
+    using TimePoint = base::TimePoint;
+    MachineDesk(KeyRing &ring, const KnownFleet &fleet) : m_ring(ring), m_fleet(fleet) {}
+
+    struct CodeFor {
+        int uses = 1, days = 7;
+        std::string label, machine;      // machine: only for this one, "" = whoever has it
+        bool old = false;                // for an old system, whose key is made from the code
+    };
+    struct Code { std::string text; Json body; };        // the text is shown once and kept nowhere; the body goes to /admin/enrolment/codes
+    std::optional<Code> newCode(const CodeFor &what, TimePoint now, std::string *why);
+
+    // The least an agent.json needs to join by itself; for an old system its config.jsn, with the server's address for those (http, --old-clients-port).
+    static Json settingsFile(const certs::Certificate &root, const std::string &server, const std::string &code, bool old);
+
+    // The answer of /admin/enrolment, checked with what this computer knows.
+    std::vector<certs::EnrolledMachine> read(const Json &list);
+    // For /admin/machines/<id>/vouch. nullopt and why when this person can't.
+    std::optional<Json> vouch(const certs::EnrolledMachine &m, TimePoint now, std::string *why);
+
+    // The answer of /admin/machine-settings/waiting: what would be signed. Show it to the person first: the server could have put anything in it.
+    struct Waiting { SettingsFile file; std::string text; Json before; };
+    static std::optional<std::vector<Waiting>> waiting(const Json &answer, std::string *why);
+    // Each value that would change, and for how many machines: "terminal.shell: /bin/sh (3 machines)".
+    static std::vector<std::string> describe(const std::vector<Waiting> &all);
+    std::optional<Json> sign(const std::vector<Waiting> &all, TimePoint now, std::string *why);   // for /admin/machine-settings/signed
+
+private:
+    struct Me { std::string secret; certs::Certificate certificate; };
+    std::optional<Me> me(std::string_view right, TimePoint now, std::string *why);   // may I, and with what
+
+    KeyRing &m_ring;
+    const KnownFleet &m_fleet;
+};
+
+} // namespace updraft::keys

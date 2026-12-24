@@ -554,7 +554,7 @@ public:
         REQUIRE_MESSAGE(err.find("without TLS") != std::string::npos, err);
         RelayServer::Options none;
         REQUIRE(!RelayServer(none).start(&err));
-        REQUIRE(err.find("token") != std::string::npos);
+        REQUIRE(err.find("key") != std::string::npos);
     }
 
     void overTls()

@@ -42,6 +42,21 @@ struct UPDRAFT_LITE_EXPORT State {
     std::map<std::string, ProductState> products;
     std::string machine;                // an ID made here, for a computer without a name
     std::string trust;                  // Trust::toJson(), "" while there is no trust file
+    // This computer in its fleet (Membership). The secret keys are why the file is private.
+    struct Member {
+        std::string machine, realm, key, next;   // the keys as Crypto::KeyPair::secretKey, "" = none
+        std::string code;                        // the hash of the enrolment code that was used
+        base::TimePoint made{};                  // when the key was made
+        std::int64_t counter = 0;
+        std::string run;                         // of the next request: the server's last answer said it
+        bool joined() const { return !key.empty(); }
+    } member;
+    std::string settings;               // SettingsKeeper::dump(), "" = none came
+    std::vector<std::string> unsent;    // reports about installs, oldest first
+    static constexpr std::size_t kMaxUnsent = 50;
+    std::string told;                   // a hash of what the server knows of this computer...
+    std::optional<base::TimePoint> toldAt;   // ...and since when
+    void report(std::string record);
     struct Past { std::string product; Attempt attempt; };
     static constexpr std::size_t kMaxHistory = 50;
     std::vector<Past> history;          // what ended, oldest first; the oldest go when there are more

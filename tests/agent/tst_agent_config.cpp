@@ -51,7 +51,7 @@ std::string dump(const AgentConfig &c)
     o << "root=" << (c.rootCertificate.empty() ? "none" : "given") << " machineId=" << Def(S(c.machineId), base::Platform::machineId()) << "\n";
     o << "hostGroups=" << L(c.hostGroups) << " platform=" << Def(S(c.platform), base::Platform::currentPlatformId()) << "\n";
     o << "source=" << S(c.source.kind) << " " << S(c.source.url) << " auth=" << S(c.source.authorization) << "\n";
-    o << "report=" << S(c.report.url) << " token=" << S(c.report.token) << " state=" << B(c.report.state) << " telemetry=" << B(c.report.telemetry)
+    o << "report=" << S(c.report.url) << " state=" << B(c.report.state) << " telemetry=" << B(c.report.telemetry)
       << " identify=" << B(c.report.identify) << " commands=" << B(c.report.commands) << " label=" << S(c.report.label) << "\n";
     o << "external=" << B(c.externalInstallers.enabled) << " " << L(c.externalInstallers.products) << " " << L(c.externalInstallers.hosts) << " "
       << L(c.externalInstallers.licenses) << "\n";
@@ -144,7 +144,6 @@ const std::vector<std::pair<const char *, std::string>> &corpus()
         {"reportLabel60", c(R"("report":{"url":"https://f.example.com","label":"012345678901234567890123456789012345678901234567890123456789"})")},
         {"reportLabelEmoji", c(R"("report":{"url":"https://f.example.com","label":"0123456789012345678901234567890123456789012345678901234567😀"})")},
         {"reportLabelNewline", c(R"("report":{"url":"https://f.example.com","label":"a\nb"})")},
-        {"reportTokenNewline", c(R"("report":{"url":"https://f.example.com","token":"a\rb"})")},
         {"reportBoolsAsNumbers", c(R"("report":{"url":"https://f.example.com","state":0,"telemetry":1})")},
         {"external", c(R"("external_installers":{"enabled":true,"products":["acme-app","b.c_d"],"hosts":["Downloads.Example.COM"],"licenses":["EULA 2"]})")},
         {"externalBadProduct", c(R"("external_installers":{"products":["a b"]})")},

@@ -34,7 +34,7 @@ struct Rig {
 
     explicit Rig(AgentConfig::Desktop config = {true, true, true, true, 60, 60})
     {
-        DeskBroker::Options o{config, "https://fleet.example.com/", "report-token", std::string(64, 'a'), dir.filePath("desk.key")};
+        DeskBroker::Options o{config, "https://fleet.example.com/", std::string(64, 'a'), dir.filePath("desk.key"), {}, [](const std::string &session) { return "pass-" + session; }};
         DeskBroker::Host h;
         h.result = [this](const std::string &id, const std::string &outcome, const std::string &code) { results[id] = {outcome, code}; };
         h.chunk = [this](const std::string &, const ScriptChunk &c) { output += c.data; };
@@ -152,8 +152,7 @@ public:
         const std::string transcript = fleet::MachineKey::transcript(std::string(32, '1'), std::string(32, 'v'), hostKey, std::string(64, 'a'));
         REQUIRE(base::Crypto::verify(transcript, *base::Crypto::fromBase64(signedReply.result["signature"].asString(), 64),
                                      *base::Crypto::fromBase64(signedReply.result["machine_key"].asString(), 32)));
-        UPDRAFT_COMPARE(signedReply.result["ticket"].asString(), fleet::RelayTicket::agent("report-token", std::string(32, '1')));
-        REQUIRE(signedReply.result.dump().find("report-token") == std::string::npos);   // the fleet's token stays with the agent
+        UPDRAFT_COMPARE(signedReply.result["ticket"].asString(), "pass-" + std::string(32, '1'));
 
         REQUIRE(!r.call("deskStarted", Json::Object()).failed());
         REQUIRE(!r.call("deskEnded", Json().set("reason", "ended-here").set("seconds", 61).set("characters", 12).set("keys", 1)).failed());

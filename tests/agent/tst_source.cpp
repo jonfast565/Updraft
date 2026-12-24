@@ -34,7 +34,7 @@ const std::string kJson5 = R"({"root_certificate":")" UPDRAFT_TEST_ROOT R"(","so
 const std::string kJson6 = R"({"root_certificate":")" UPDRAFT_TEST_ROOT R"(","products":[]})";
 const std::string kJson8 = R"({"root_certificate":")" UPDRAFT_TEST_ROOT R"(","source":{"kind":"https","url":"https://user:pw@cdn.example/"},"products":[]})";
 const std::string kJson9 = R"({"root_certificate":")" UPDRAFT_TEST_ROOT R"(","policy_repo":"a/p","products":[],"report":{"url":"https://agent:pw@fleet.example/v1/report"}})";
-const std::string kJson10 = R"({"root_certificate":")" UPDRAFT_TEST_ROOT R"(","policy_repo":"a/p","products":[],"report":{"url":"https://fleet.example/v1/report","token":"t"}})";
+const std::string kJson10 = R"({"root_certificate":")" UPDRAFT_TEST_ROOT R"(","policy_repo":"a/p","products":[],"report":{"url":"https://fleet.example/v1/report"}})";
 const std::string kJson7 = R"({"tag":"v1.0.0","assets":[{"name":"../../../channels.json","size":1},{"name":"manifest.json","size":1}]})";
 } // namespace
 
@@ -110,7 +110,7 @@ public:
         REQUIRE(!AgentConfig::fromJson(kJson8, &err));
         REQUIRE_MESSAGE(base::Text::contains(err, "authorization"), err.c_str());
         REQUIRE(!AgentConfig::fromJson(kJson9, &err));
-        REQUIRE_MESSAGE(base::Text::contains(err, "report.token"), err.c_str());
+        REQUIRE_MESSAGE(base::Text::contains(err, "report.url"), err.c_str());
         REQUIRE_MESSAGE(AgentConfig::fromJson(kJson10, &err), err.c_str());
     }
 

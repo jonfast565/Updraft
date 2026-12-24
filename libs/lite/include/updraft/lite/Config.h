@@ -37,6 +37,19 @@ struct UPDRAFT_LITE_EXPORT Config {
         std::vector<std::string> products, licenses;
     } external;
 
+    // Its fleet server, when it has one that old clients can reach (updraft-fleet-server --old-clients-port): http://server:port
+    struct Report {
+        std::optional<Address> server;
+        bool state = true;             // what is installed here and how installs ended
+        bool telemetry = false;        // the system's version and how long it runs
+    } report;
+    std::string enrolCode;             // joins the fleet with it, then takes it out of the file
+    std::vector<std::string> locks;    // settings the fleet can't change here
+    std::string own;                   // the file as it is; "" = the fleet decides nothing here
+
+    // The settings of the fleet that this client can follow (SettingsSchema's names); the others are said to be ignored.
+    static const std::vector<std::string_view> &followed();
+
     const Product *product(std::string_view name) const;
     static std::optional<Config> fromJson(std::string_view json, const Paths &paths, std::string *error);
 };

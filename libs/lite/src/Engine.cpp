@@ -3,6 +3,7 @@
 #include "updraft/base/Crypto.h"
 #include "updraft/base/LocalTime.h"
 #include "updraft/base/Text.h"
+#include "updraft/lite/CentralSettings.h"
 #include "updraft/lite/Files.h"
 #include "updraft/lite/Release.h"
 
@@ -80,6 +81,17 @@ std::vector<std::pair<std::string, std::string>> Engine::facts() const
     out.push_back({"Policy serial", m_state.policies.lastSerial() < 0 ? "none yet" : std::to_string(m_state.policies.lastSerial())});
     out.push_back({"Installers", m_config.external.enabled ? "allowed for " + std::to_string(m_config.external.products.size()) + " products" : "off"});
     out.push_back({"Trust file", m_trust.file() ? std::to_string(m_trust.serial()) : "none yet"});
+    if (hasFleet()) {
+        const State::Member &me = m_state.member;
+        const SettingsKeeper keeper = SettingsKeeper::parse(m_state.settings);
+        const auto sent = SettingsSchema::in(keeper.over(base::Json(base::Json::Object{})));
+        const auto set = std::count_if(sent.begin(), sent.end(), [this](const auto *e) { return !SettingsSchema::locked(e->path, m_config.locks); });
+        const std::size_t not_here = CentralSettings::ignored(keeper).size();
+        out.push_back({"Fleet server", m_config.report.server->text() + (m_fleetTrouble.empty() ? me.joined() ? "" : ", not joined" : ": " + m_fleetTrouble)});
+        if (me.joined()) out.push_back({"Key of this computer", KeyFingerprint::of(std::string_view(me.key).substr(32))});
+        out.push_back({"Settings by the fleet", std::to_string(set) + (not_here ? ", " + std::to_string(not_here) + " of them not possible here" : "")});
+    }
+    if (!m_config.locks.empty()) out.push_back({"Locked here", Text::join(m_config.locks, ", ")});
     if (!m_config.hostGroups.empty()) out.push_back({"Groups", Text::join(m_config.hostGroups, ", ")});
     return out;
 }
@@ -95,7 +107,64 @@ bool Engine::open(std::string *why)
     const base::TimePoint started = m_host.now() - std::chrono::seconds(m_host.uptimeSeconds());
     for (auto &[name, p] : m_state.products)
         if (p.restartAsked && started > *p.restartAsked) p.restartAsked.reset();
-    return nameMachine(why);
+    if (!nameMachine(why)) return false;
+    if (hasFleet()) m_membership = std::make_unique<Membership>(m_host, m_config, m_state, m_trust, scopeId(), [this](std::string *w) { return m_file.save(m_state, w); });
+    return true;
+}
+
+bool Engine::talk()
+{
+    if (!m_membership) return false;
+    m_host.working("Asking the fleet server");
+    const std::string trust = followTrust();       // it says which server is the fleet's
+    bool news = false;
+    m_fleetTrouble = m_membership->talk(about(), &news);
+    if (!m_fleetTrouble.empty() && !trust.empty()) m_fleetTrouble += " (" + trust + ")";
+    if (!m_config.enrolCode.empty() && m_state.member.joined()) Membership::dropCode(m_host, m_folder);   // others could read it; used twice it does no harm
+    return news;
+}
+
+// No names of people, files or computers: as the agent's reports.
+base::Json Engine::about() const
+{
+    using base::Json;
+    Json all = Json::Array{}, products = Json::Array{}, groups = Json::Array{};
+    const std::string machine = scopeId();
+    for (const std::string &g : m_config.hostGroups) groups.push(g);
+    if (m_config.report.state) {
+        Json trust = Json().set("type", "trust").set("machine", machine).set("root", KeyFingerprint::of(m_trust.root())).set("serial", m_trust.serial());
+        if (m_state.policies.lastSerial() >= 0) trust.set("policy", m_state.policies.lastSerial());
+        all.push(std::move(trust));
+    }
+    for (const Product &p : m_config.products) {
+        const auto it = m_state.products.find(p.name);
+        Json o = Json().set("product", p.name).set("channel", p.channel).set("install_mode", p.automatic ? "auto" : "ask").set("delivery", "vendor");
+        o.set("installed", it != m_state.products.end() && it->second.installed ? it->second.installed->toString() : std::string());
+        const auto offer = m_offers.find(p.name);
+        const bool waits = offer != m_offers.end() && offer->second.kind == Offer::Kind::Waiting;
+        if (offer != m_offers.end() && (waits || offer->second.kind == Offer::Kind::Ready))
+            o.set("ready", offer->second.version->toString()).set("ready_reason", waits ? "scheduled" : offer->second.artifact.installer->attended ? "attended" : "approval");
+        products.push(std::move(o));
+    }
+    if (m_config.report.state && products.size() > 0)
+        all.push(Json().set("type", "state").set("machine", machine).set("platform", platform()).set("agent", kVersion.toString()).set("products", std::move(products)).set("host_groups", groups));
+    if (m_config.report.telemetry) {
+        Json facts = Json().set("agent.version", kVersion.toString()).set("agent.old_system", true);
+        if (const std::string v = m_host.systemVersion(); !v.empty()) facts.set("os.version", v);
+        all.push(Json().set("type", "telemetry").set("machine", machine).set("platform", platform()).set("agent", kVersion.toString()).set("check_interval_minutes", 24 * 60).set("facts", std::move(facts)).set("host_groups", groups));
+    }
+    return all;
+}
+
+void Engine::tellEnd(const Product &product, const Attempt &a, const std::string &from)
+{
+    if (!m_membership || !m_config.report.state || (a.result != Attempt::Result::Installed && a.result != Attempt::Result::Failed)) return;
+    const bool ok = a.result == Attempt::Result::Installed;
+    base::Json r = base::Json().set("machine", scopeId()).set("platform", platform()).set("agent", kVersion.toString()).set("product", product.name).set("from", from);
+    r.set("version", a.version.toString()).set("channel", product.channel).set("kind", from.empty() ? "install" : "update").set("automatic", m_automatic);
+    r.set("outcome", ok ? "succeeded" : "failed").set("rollback", false).set("ts", base::Time::toIso(a.at));
+    if (!ok) r.set("error_code", "install");
+    m_state.report(r.dump());
 }
 
 bool Engine::check(std::string *why)
@@ -239,6 +308,7 @@ bool Engine::install(const std::string &name, std::string *why)
 // A version that was tried before, however it ended, waits for a person; so does an installer that asks questions.
 void Engine::installAutomatic()
 {
+    m_automatic = true;
     for (const Product &p : m_config.products) {
         const Offer offer = m_offers[p.name];
         if (!p.automatic || offer.kind != Offer::Kind::Ready || offer.artifact.installer->attended) continue;
@@ -247,6 +317,7 @@ void Engine::installAutomatic()
         std::string why;   // kept in the state, where status() reads it
         run(p, offer, &why);
     }
+    m_automatic = false;
 }
 
 void Engine::installAll()
@@ -261,9 +332,11 @@ void Engine::installAll()
 bool Engine::remember(const Product &product, Attempt::Result result, const Version &version, const std::string &message, std::string *why)
 {
     ProductState &p = m_state.products[product.name];
+    const std::string from = p.installed ? p.installed->toString() : std::string();
     p.last = {result, version, m_host.now(), Charset::toUtf8(message, m_host.charset())};   // it may be the system's own words
     if (result == Attempt::Result::Installed) p.installed = version;
     if (result != Attempt::Result::Started) m_state.ended(product.name, p.last);
+    tellEnd(product, p.last, from);
     return m_file.save(m_state, why);
 }
 

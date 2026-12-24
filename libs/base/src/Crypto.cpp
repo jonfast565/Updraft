@@ -25,6 +25,15 @@ Crypto::KeyPair Crypto::generateKeyPair()
     return kp;
 }
 
+Crypto::KeyPair Crypto::keyPairFrom(std::string_view seed)
+{
+    init();
+    if (seed.size() != crypto_sign_SEEDBYTES) return {};
+    KeyPair kp{std::string(crypto_sign_PUBLICKEYBYTES, '\0'), std::string(crypto_sign_SECRETKEYBYTES, '\0')};
+    crypto_sign_seed_keypair(u(kp.publicKey), u(kp.secretKey), u(seed));
+    return kp;
+}
+
 std::string Crypto::sign(std::string_view message, std::string_view secretKey)
 {
     if (!init() || secretKey.size() != crypto_sign_SECRETKEYBYTES) return {};
@@ -108,6 +117,35 @@ std::string Crypto::hmacSha256(std::string_view data, std::string_view key)
     crypto_auth_hmacsha256_final(&st, u(h));
     sodium_memzero(&st, sizeof st);
     return h;
+}
+
+std::string Crypto::agree(std::string_view mine, std::string_view theirs)
+{
+    init();
+    unsigned char me[crypto_scalarmult_SCALARBYTES], other[crypto_scalarmult_BYTES];
+    std::string shared(crypto_box_BEFORENMBYTES, '\0');
+    const bool ok = mine.size() == crypto_sign_SECRETKEYBYTES && theirs.size() == crypto_sign_PUBLICKEYBYTES && crypto_sign_ed25519_pk_to_curve25519(other, u(theirs)) == 0
+                    && crypto_sign_ed25519_sk_to_curve25519(me, u(mine)) == 0 && crypto_box_beforenm(u(shared), other, me) == 0;
+    sodium_memzero(me, sizeof me);
+    return ok ? shared : std::string();
+}
+
+std::string Crypto::lock(std::string_view message, std::string_view key)
+{
+    if (!init() || key.size() != crypto_secretbox_KEYBYTES) return {};
+    std::string box = hmacSha256(message, hmacSha256("nonce", key)).substr(0, crypto_secretbox_NONCEBYTES);
+    box.resize(crypto_secretbox_NONCEBYTES + crypto_secretbox_MACBYTES + message.size());
+    crypto_secretbox_easy(u(box) + crypto_secretbox_NONCEBYTES, u(message), message.size(), u(std::string_view(box)), u(key));
+    return box;
+}
+
+std::optional<std::string> Crypto::unlock(std::string_view box, std::string_view key)
+{
+    constexpr std::size_t kMore = crypto_secretbox_NONCEBYTES + crypto_secretbox_MACBYTES;
+    if (!init() || key.size() != crypto_secretbox_KEYBYTES || box.size() < kMore) return std::nullopt;
+    std::string message(box.size() - kMore, '\0');
+    if (crypto_secretbox_open_easy(u(message), u(box.substr(crypto_secretbox_NONCEBYTES)), box.size() - crypto_secretbox_NONCEBYTES, u(box), u(key)) != 0) return std::nullopt;
+    return message;
 }
 
 std::string Crypto::toHex(std::string_view raw)

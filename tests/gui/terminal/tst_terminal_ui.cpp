@@ -5,6 +5,7 @@
 #include "../support/Snap.h"
 
 #include "FleetServer.h"
+#include "TestMachines.h"
 #include "updraft/agent/AgentService.h"
 #include "updraft/base/Crypto.h"
 #include "updraft/fleet_ui/ConsoleWindow.h"
@@ -49,22 +50,22 @@ public:
         const std::string keyFile = dir.filePath("publisher.key");
         REQUIRE(base::Fs::writeFileAtomic(keyFile, base::Crypto::toBase64(me.who.pair.secretKey), base::Fs::Access::Private));
         FleetServer::Options o;
-        o.reportToken = "report-token";
         o.adminToken = "admin-token";
         o.desk.on = true;
         me.serve(dir.filePath("updates"), &o);
         server = std::make_unique<FleetServer>(o);
         std::string err;
-        REQUIRE_MESSAGE(server->start(&err), err);
+        REQUIRE_MESSAGE(server->start(&err), err); updraft::test::TestMachines::of(*server);
         const std::string url = "http://127.0.0.1:" + std::to_string(server->port());
         base::Json config;
         config.set("scope", "user").set("policy_repo", "a/b").set("github_api", "http://127.0.0.1:1").set("machine_id", "m1").set("platform", "macos-arm64");
         config.set("root_certificate", me.rootText()).set("state_dir", dir.filePath("state")).set("ipc_name", dir.filePath("a"));
-        config.set("report", base::Json().set("url", url + "/v1/report").set("token", "report-token").set("commands", true));
+        config.set("report", base::Json().set("url", url + "/v1/report").set("commands", true));
         config.set("terminal", base::Json().set("enabled", allowed).set("shell", Shells::forAgent(home.path())));
         auto c = agent::AgentConfig::fromJson(config.dump(), &err);
         REQUIRE_MESSAGE(c, err);
         c->startupDelayMs = 1000000;
+        updraft::test::TestMachines::letIn(*server, c->stateDir);
         c->allowForeignTarget = true;
         net = std::make_unique<test::TestNetwork>(*c);
         agent = std::make_unique<agent::AgentService>(*c, agent::ServiceIo{net->reactor(), net->http(), {}, [](const std::string &relay, const std::string &session, const std::string &ticket) {

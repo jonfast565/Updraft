@@ -530,7 +530,7 @@ public:
     }
 
     // A VM's install brings its guest tools and the Updraft agent: the agent and its config (which holds the fleet's
-    // report token) are served under the profile's own token only.
+    // code to join with) are served under the profile's own token only.
     void guestToolsAndTheAgentComeWithTheInstall()
     {
         Rig rig;
@@ -538,7 +538,7 @@ public:
         const std::string pkg = "!<arch>\n" + std::string(50000, 'd');
         base::Fs::writeFileAtomic(rig.downloads.filePath("updraft-agent.deb"), pkg);
         NetbootConfig c = lab();
-        c.agentConfig = *base::Json::parse(R"({"root_certificate":")" UPDRAFT_TEST_ROOT R"(","report":{"url":"http://fleet:8457/v1/report","token":"T"}})");
+        c.agentConfig = *base::Json::parse(R"({"root_certificate":")" UPDRAFT_TEST_ROOT R"(","report":{"url":"http://fleet:8457/v1/report"}})");
         BootServer &s = rig.make(c);
         REQUIRE(s.start().empty());
         fleet::Netboot n = rig.two();
@@ -561,7 +561,7 @@ public:
         const auto config = base::Json::parse(body(get(port, base + "agent.json")));
         REQUIRE(config);
         UPDRAFT_COMPARE((*config)["label"].asString(), std::string("web01"));
-        UPDRAFT_COMPARE((*config)["report"]["token"].asString(), std::string("T"));
+        UPDRAFT_COMPARE((*config)["report"]["url"].asString(), std::string("http://fleet:8457/v1/report"));
         UPDRAFT_COMPARE(body(get(port, base + "agent.deb")), pkg);
         UPDRAFT_COMPARE(status(get(port, base + "agent.rpm")), 404);
         UPDRAFT_COMPARE(status(get(port, "/c/" + std::string(32, '0') + "/agent.json")), 404);
@@ -639,7 +639,7 @@ public:
         for (const auto &[name, bytes] : files) base::Fs::writeFileAtomic(rig.downloads.filePath(name), bytes);
         const auto ref = [&](const std::string &name) { return fleet::FileRef{name, sha(files[name])}; };
         NetbootConfig c = lab();
-        c.agentConfig = *base::Json::parse(R"({"root_certificate":")" UPDRAFT_TEST_ROOT R"(","state_dir":"/var/lib/updraft","report":{"url":"https://fleet/v1/report","token":"T"}})");
+        c.agentConfig = *base::Json::parse(R"({"root_certificate":")" UPDRAFT_TEST_ROOT R"(","state_dir":"/var/lib/updraft","report":{"url":"https://fleet/v1/report"}})");
         BootProfile p;
         p.mac = "52:54:00:00:00:09";
         p.hostname = "win01";

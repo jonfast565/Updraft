@@ -9,22 +9,24 @@ namespace updraft::lite {
 
 using base::Text;
 
-std::unique_ptr<Stream> Download::open(Host &host, const Address &file, std::string *why)
+std::unique_ptr<Stream> Download::open(Host &host, const Address &file, std::string *why, const std::string *body)
 {
     std::string reason;
     auto server = host.connect(file.server(), file.port(), &reason);
     if (!server) { *why = "Cannot reach " + file.server() + (reason.empty() ? "" : ": " + reason); return nullptr; }
     std::unique_ptr<Download> d(new Download(host, std::move(server)));
-    if (file.kind() == Address::Kind::Http ? d->startHttp(file, &reason) : d->startGopher(file, &reason)) return d;
+    if (file.kind() == Address::Kind::Http ? d->startHttp(file, body, &reason) : d->startGopher(file, &reason)) return d;
     *why = file.server() + ": " + reason + " (" + file.path() + ")";
     return nullptr;
 }
 
 // HTTP/1.0: the answer comes in one piece, and the connection ends with it.
-bool Download::startHttp(const Address &file, std::string *why)
+bool Download::startHttp(const Address &file, const std::string *body, std::string *why)
 {
     const std::string host = file.server() + (file.port() == 80 ? "" : ":" + std::to_string(file.port()));
-    const std::string ask = "GET " + (file.path().empty() ? "/" : file.path()) + " HTTP/1.0\r\nHost: " + host + "\r\nUser-Agent: Updraft\r\nConnection: close\r\n\r\n";
+    const std::string about = body ? "Content-Type: application/json\r\nContent-Length: " + std::to_string(body->size()) + "\r\n" : std::string();
+    const std::string ask = (body ? "POST " : "GET ") + (file.path().empty() ? "/" : file.path()) + " HTTP/1.0\r\nHost: " + host + "\r\nUser-Agent: Updraft\r\nConnection: close\r\n" + about + "\r\n"
+                            + (body ? *body : std::string());
     if (!m_server->write(ask.data(), ask.size())) { *why = "the connection broke off"; return false; }
     std::size_t end;
     while ((end = m_waiting.find("\r\n\r\n")) == std::string::npos) {

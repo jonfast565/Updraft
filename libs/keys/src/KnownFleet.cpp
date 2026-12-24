@@ -1,8 +1,10 @@
 #include "updraft/keys/KnownFleet.h"
 
+
 #include "updraft/base/AppPaths.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Json.h"
+#include "updraft/model/RootChain.h"
 
 namespace updraft::keys {
 
@@ -37,13 +39,17 @@ void KnownFleet::load()
     m_trust = Certificate::trustIn(*root);
     m_trust.restore((*o)["trust"].asString());
     if (!m_trust.problem().empty()) { m_problem = m_trust.problem() + ": " + m_file; m_trust = {}; return; }
+    for (const Json &one : (*o)["later_roots"].array())
+        if (auto c = Certificate::parseRootText(one.asString(), nullptr)) m_later.push_back(std::move(*c));
     m_root = std::move(root);
 }
 
-bool KnownFleet::save(const Certificate &root, const Trust &trust, std::string *why) const
+bool KnownFleet::save(const Certificate &root, const std::vector<Certificate> &later, const Trust &trust, std::string *why) const
 {
     if (m_file.empty()) return true;
-    const std::string text = Json().set("root_certificate", root.text()).set("trust", trust.toJson()).dump(2) + "\n";
+    Json list = Json::Array{};
+    for (const Certificate &c : later) list.push(c.text());
+    const std::string text = Json().set("root_certificate", root.text()).set("later_roots", list).set("trust", trust.toJson()).dump(2) + "\n";
     std::string reason;
     if (Fs::makeDirs(Fs::utf8(Fs::path(m_file).parent_path()), &reason) && Fs::writeFileAtomic(m_file, text, Fs::Access::Private, &reason)) return true;
     if (why) *why = "What is known of the fleet can't be saved: " + reason;
@@ -62,12 +68,21 @@ std::optional<Certificate> KnownFleet::root() const
     return m_root && !m_trust.movedTo().empty() ? Certificate::parse(m_trust.movedTo(), nullptr) : m_root;
 }
 
+std::vector<Certificate> KnownFleet::roots() const
+{
+    const std::lock_guard lock(m_mutex);
+    std::vector<Certificate> all = m_later;
+    if (m_root) all.insert(all.begin(), *m_root);
+    return all;
+}
+
 bool KnownFleet::setRoot(const Certificate &root, std::string *why)
 {
     const std::lock_guard lock(m_mutex);
     if (m_root && (m_root->der() == root.der() || m_trust.movedTo() == root.der())) return true;
     Trust fresh = Certificate::trustIn(root);
-    if (!save(root, fresh, why)) return false;
+    if (!save(root, {}, fresh, why)) return false;
+    m_later.clear();
     m_root = root;
     m_trust = std::move(fresh);
     m_problem.clear();
@@ -87,7 +102,15 @@ Trust::Taken KnownFleet::take(std::string_view json, std::string_view sig, std::
     Trust next = m_trust;
     const auto taken = next.take(json, sig, why, roots);
     if (taken != Trust::Taken::Changed) return taken;
-    if (!save(*m_root, next, why)) return Trust::Taken::Refused;
+    std::vector<Certificate> later = m_later;
+    if (next.movedTo() != m_trust.movedTo())
+        if (const auto chain = RootChain::parse(roots, nullptr)) {
+            later.clear();
+            for (const RootChain::Step *s : chain->after(m_root->key()))   // up to the one it moved to, whose signatures were checked just now
+                if (auto c = Certificate::parse(s->certificate, nullptr)) later.push_back(std::move(*c));
+        }
+    if (!save(*m_root, later, next, why)) return Trust::Taken::Refused;
+    m_later = std::move(later);
     m_trust = std::move(next);
     return taken;
 }

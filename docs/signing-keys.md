@@ -112,7 +112,6 @@ On the server: `GET|POST /admin/pending`, `POST /admin/pending/<id>/cosign`, `PO
 
 | Code | Meaning |
 |---|---|
-| `no-trust-file` | it has no trust file yet: publish one beside `channels.json` |
 | `unknown-key` | signed by a key of no account |
 | `certificate-ended` | the signer's certificate has ended, or was dropped |
 | `clock-wrong` | the machine's date is before the trust file or the certificate was made |

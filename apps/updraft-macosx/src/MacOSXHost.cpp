@@ -67,6 +67,29 @@ bool MacOSXHost::makeFolder(const std::string &path)
     return mkdir(path.c_str(), 0755) == 0;
 }
 
+std::unique_ptr<lite::Stream> MacOSXHost::openPrivate(const std::string &path)
+{
+    unlink(path.c_str());   // one that is there would keep its own permissions
+    const int made = ::open(path.c_str(), O_WRONLY | O_CREAT | O_EXCL, 0600);
+    if (made < 0) return nullptr;
+    close(made);
+    return open(path, true);
+}
+
+std::string MacOSXHost::systemVersion() const
+{
+    std::FILE *file = std::fopen("/System/Library/CoreServices/SystemVersion.plist", "rb");
+    char text[4096] = {};
+    if (!file) return {};
+    std::fread(text, 1, sizeof text - 1, file);
+    std::fclose(file);
+    const char *at = std::strstr(text, "<key>ProductVersion</key>");
+    at = at ? std::strstr(at, "<string>") : nullptr;
+    if (!at) return {};
+    at += std::strlen("<string>");
+    return std::string(at, std::strspn(at, "0123456789."));
+}
+
 std::unique_ptr<lite::Stream> MacOSXHost::connect(const std::string &server, int port, std::string *why) { return Tcp::connect(server, port, kPatience, why); }
 
 std::string MacOSXHost::programFolder()

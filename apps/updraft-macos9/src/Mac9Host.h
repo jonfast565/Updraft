@@ -15,6 +15,7 @@ public:
     std::string machineName() const override;
     base::TimePoint now() const override;
     std::int64_t uptimeSeconds() const override;
+    std::string systemVersion() const override;
     bool makeFolder(const std::string &path) override;
     std::unique_ptr<lite::Stream> open(const std::string &path, bool write) override;
     bool remove(const std::string &path) override;

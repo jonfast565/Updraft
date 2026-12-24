@@ -17,20 +17,19 @@ using updraft::http::HttpServer;
 
 std::string UpdateFolder::Options::problem(const Options &o)
 {
-    if (o.folder.empty() && (o.httpPort >= 0 || o.gopherPort >= 0 || !o.bind.empty())) return "updates-port, gopher-port and updates-bind need updates, the folder to hand out";
-    if (!o.bind.empty() && o.httpPort < 0 && o.gopherPort < 0) return "updates-bind needs updates-port or gopher-port";
+    if (o.folder.empty() && (o.httpPort >= 0 || o.gopherPort >= 0)) return "updates-port and gopher-port need updates, the folder to hand out";
     return {};
 }
 
 bool UpdateFolder::start(const Options &o, const HttpServer::Options &http, std::string *err)
 {
     if (const std::string why = Options::problem(o); !why.empty()) { *err = why; return false; }
+    m_bind = o.bind.empty() ? http.bindAddress : o.bind;
     if (o.folder.empty()) return true;
     std::error_code ec;
     const auto root = std::filesystem::canonical(Fs::path(o.folder), ec);
     if (ec || !std::filesystem::is_directory(root, ec)) { *err = "there is no update folder " + o.folder; return false; }
     m_root = Fs::utf8(root);
-    m_bind = o.bind.empty() ? http.bindAddress : o.bind;
     if (o.httpPort >= 0) {
         HttpServer::Options plain;
         plain.bindAddress = m_bind;

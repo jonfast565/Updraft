@@ -86,6 +86,14 @@ std::optional<Certificate> Issuer::issue(const Request &request, const Wanted &w
     return certify(request.name(), request.key(), w, why);
 }
 
+std::optional<Certificate> Issuer::issueMachine(const std::string &machine, const std::string &key, Validity v, std::string *why) const
+{
+    v.until = std::min(v.until, m_certificate.until());
+    if (m_certificate.kind() == Kind::Service && v.from < v.until) return certify(machine, key, {Kind::Machine, v}, why);
+    if (why) *why = "only a fleet server's certificate, while it lasts, issues those of machines";
+    return std::nullopt;
+}
+
 std::optional<Certificate> Issuer::certify(const std::string &name, const std::string &key, const Wanted &w, std::string *why) const
 {
     const auto *p = reinterpret_cast<const unsigned char *>(m_certificate.der().data());

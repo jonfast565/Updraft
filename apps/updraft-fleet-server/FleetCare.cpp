@@ -73,7 +73,8 @@ void FleetCare::forget(const ResponderPtr &s, const Request &r, const std::strin
     const std::string id = machineIn(r.path);
     const auto now = Time::now();
     const Json m = m_machines.machine(id, now);
-    if (m.isNull()) return refuse(s, r, 404, "unknown machine");
+    const bool joined = m_db.queryRow("SELECT machine FROM enrolled_machines WHERE machine = ?", {id}).has_value();   // it may never have reported
+    if (m.isNull() && !joined) return refuse(s, r, 404, "unknown machine");
     const std::string &presence = m["presence"].asString();
     if (presence == "Online" || presence == "Stale") return refuse(s, r, 409, "only a machine that is offline can be forgotten");
     const auto exceptions = ExceptionStore(m_db).all();

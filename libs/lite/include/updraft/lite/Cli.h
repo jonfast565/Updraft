@@ -27,7 +27,8 @@ public:
     std::string output() const;    // for a person
 
 private:
-    bool open();
+    bool open(bool starting);
+    bool openAndTalk();            // to the fleet server, and again with the settings it had
     bool check();
     int fail(std::string why, int code = Failed) { m_error = std::move(why); return code; }
     static std::string oneLine(const std::string &s);

@@ -3,6 +3,8 @@
 // age: every store takes the time it is given, so nothing here sleeps.
 #include "AuditLog.h"
 #include "CommandQueue.h"
+#include "MachineRegister.h"
+#include "SettingsDesk.h"
 #include "MachineStore.h"
 #include "ReportStore.h"
 #include "Retention.h"
@@ -66,6 +68,8 @@ struct Store {
         REQUIRE(machines->createTables(&err));
         REQUIRE(queue->createTables(&err));
         REQUIRE(audit->createTables(&err));
+        REQUIRE(MachineRegister::createTables(*db));
+        REQUIRE(SettingsDesk::createTables(*db));
         limit(policy);
     }
     void limit(const RetentionPolicy &policy)

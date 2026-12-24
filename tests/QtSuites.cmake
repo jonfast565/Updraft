@@ -76,6 +76,7 @@ if(TARGET Qt6::Widgets)
   set_tests_properties(tst_desk_ui_two_screens PROPERTIES ENVIRONMENT
     "QT_QPA_PLATFORM=offscreen:configfile=${CMAKE_CURRENT_SOURCE_DIR}/gui/desk/two-screens.json;UPDRAFT_TEST_SCREENS=2")
   endif()
+  updraft_add_qt_test(tst_joining_ui SOURCES gui/fleet_ui/tst_joining_ui.cpp LIBS Updraft::fleet_ui Updraft::lite Updraft::io_curl updraft_fleetserver updraft_testsupport OpenSSL::Crypto Qt6::Widgets)
   updraft_add_qt_test(tst_signing_ui SOURCES gui/fleet_ui/tst_signing_ui.cpp LIBS Updraft::fleet_ui Updraft::io_curl updraft_fleetserver updraft_testsupport OpenSSL::Crypto Qt6::Widgets)
   updraft_add_qt_test(tst_accounts_ui SOURCES gui/fleet_ui/tst_accounts_ui.cpp LIBS Updraft::fleet_ui Updraft::io_curl updraft_fleetserver OpenSSL::Crypto Qt6::Widgets)
   updraft_add_qt_test(tst_setup_wizard SOURCES gui/setup/tst_setup_wizard.cpp LIBS Updraft::setup_ui Updraft::package Updraft::uds_lang Updraft::qt_convert Qt6::Widgets)

@@ -29,7 +29,7 @@ struct UPDRAFT_DESK_RELAY_EXPORT RelayPath {
 class UPDRAFT_DESK_RELAY_EXPORT Relay {
 public:
     struct Options {
-        std::string reportToken, viewerKey;        // both must be set: each side's tickets are made from one of them
+        std::string agentKey, viewerKey;           // both must be set: each side's tickets are made from one of them
         std::size_t maxSessions = 32;
         std::size_t maxMessage = 512 * 1024;
         std::size_t maxQueued = 4 * 1024 * 1024;   // waiting for one side; past it the other is not read

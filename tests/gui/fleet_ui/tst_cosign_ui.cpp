@@ -289,7 +289,7 @@ public:
             for (const std::string &s : signers) list.push(s);
             r.set("type", "command_result").set("machine", machine).set("command", c.id).set("outcome", outcome).set("code", code).set("final", true).set("signers", std::move(list));
             reports.push(std::move(r));
-            return d.call("POST", "/v1/report", QByteArray::fromStdString(base::Json().set("reports", std::move(reports)).dump())).first == 200;
+            return test::Fetch::run("POST", "http://127.0.0.1:" + std::to_string(d.server.port()) + "/v1/report", "", base::Json().set("reports", std::move(reports)).dump()).status == 200;
         };
         REQUIRE(report(kMachine, "applied", "", {d.alex.fingerprint(), d.sam.fingerprint()}));
         REQUIRE(report("aaaaaaaaaaaaaaaa", "refused", "cosign-missing", {d.alex.fingerprint()}));

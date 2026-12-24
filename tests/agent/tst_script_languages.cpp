@@ -2,6 +2,7 @@
 // bytes are compared with the signed ones), the refusals that name a missing interpreter, and an agent that meets a
 // language it does not know.
 #include "AgentFixture.h"
+#include "JoinedElsewhere.h"
 #include "updraft/agent/ScriptRunner.h"
 #include "updraft/fleet/CommandSigner.h"
 #include "updraft/fleet/ScriptLanguages.h"
@@ -159,11 +160,11 @@ public:
         f.setPolicy(1, "1.0.0");
         AgentConfig cfg = f.config();
         cfg.report.url = relay.url();
-        cfg.report.token = "agents";
         cfg.report.commands = true;
         cfg.scripts.enabled = true;
         cfg.scripts.interpreters = {"sh", kOs == "windows" ? "zsh" : "cmd"};
         const std::string me = machineHash(cfg), mark = f.root + "/ran";
+        ::updraft::test::JoinedElsewhere(cfg.stateDir, me);
         const auto offer = [&](std::int64_t serial, const std::string &interpreter) {
             relay.offer(f.sign(scriptCommand(serial, me, interpreter, "touch '" + mark + "'\n")));
         };

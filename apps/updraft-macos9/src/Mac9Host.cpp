@@ -29,6 +29,14 @@ std::string Mac9Host::machineName() const   // as in the File Sharing control pa
     return name ? MacFile::text(*name) : std::string();
 }
 
+std::string Mac9Host::systemVersion() const   // 0x0922 is 9.2.2
+{
+    long v = 0;
+    if (Gestalt(gestaltSystemVersion, &v) != noErr) return {};
+    const auto digit = [v](int shift) { return std::to_string(v >> shift & 0xf); };
+    return (v >> 12 & 0xf ? digit(12) : std::string()) + digit(8) + "." + digit(4) + "." + digit(0);
+}
+
 long Mac9Host::secondsFromGmt()
 {
     MapLocation where = {};

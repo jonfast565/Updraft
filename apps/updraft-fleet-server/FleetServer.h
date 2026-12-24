@@ -5,6 +5,9 @@
 #include "CommandQueue.h"
 #include "DeskRelay.h"
 #include "FleetCare.h"
+#include "MachineRegister.h"
+#include "OldClients.h"
+#include "SettingsDesk.h"
 #include "FleetMetrics.h"
 #include "FleetSummary.h"
 #include "Housekeeper.h"
@@ -25,15 +28,17 @@
 #include <string>
 #include <vector>
 
+namespace updraft::test { class TestMachines; }
+
 // Collects fleet reports from agents and summarises them for admins.
 //
 //   POST /v1/report     {"reports":[{machine, platform, agent, product, from, version, channel, kind, automatic,
-//                        outcome, error_code?, rollback, ts}, ...]}    (Authorization: Bearer <report token>, if set)
+//                        outcome, error_code?, rollback, ts}, ...]}    signed by that machine (model::MachineProof); what is about another one is left out
 //                       -> {"ok":true,"accepted":N}. At most 100 reports per request; malformed ones are skipped.
 //                       A {"type":"state", machine, platform, agent, host_groups?, products:[{product, installed, channel,
 //                       install_mode, ready?, ready_reason?, install_at?}]} entry is a snapshot of one machine: it replaces
 //                       that machine's previous one (what is installed now, and what is downloaded and waiting for when).
-//   GET|POST /v1/live   the live channel (libs/live), with the report token: a WebSocket, a stream of events or a held poll
+//   GET|POST /v1/live   the live channel (libs/live), signed by the machine: a WebSocket, a stream of events or a held poll
 //                       on which an agent hears that a command waits for it (LiveChannel.h). /admin/live is the console's.
 //   GET  /admin/fleet?product=P&channel=C&stale_days=N                  (Authorization: Bearer <admin token>)
 //                       -> {"products":[{product, machines, versions[], outcomes{}, failures[], rollbacks, stale[], newest{},
@@ -43,6 +48,9 @@
 //   Tags, notes and the rest of looking after machines: FleetCare.h.
 //   Signed commands (relay only, see CommandQueue.h): POST|GET /admin/commands; /v1/report may carry machine, host_groups and
 //                       after, and then answers with the commands addressed to that machine.
+//                       It may also bring "tickets" for the relay, a newer "trust" file and the machine's "certificate".
+//   POST /v1/enrol, /v1/renew: joining the fleet, and a machine's next key (MachineRegister.h)
+//   GET|POST /v1/old: the same three for old systems, sealed, on a port of its own (OldClients.h)
 //   GET  /admin/audit?after=N&limit=M                                  the server's own record (see AuditLog.h)
 //   What the sweep removed (Retention.h) is said so: "removed" or "output_removed" {at, reason, days|cap_bytes} in place of
 //                       the text, "kept_days" on lists that only go back that far (reports_kept_days on /admin/fleet).
@@ -63,7 +71,6 @@ public:
         ServerSigner::Options signer;   // off: this server signs nothing
         std::string dataFile;      // "" = in memory (ignored when dbUrl is set)
         std::string dbUrl;         // "sqlite:///path" or "postgres://..."; "" = use dataFile
-        std::string reportToken;   // "" = anyone who can reach the server may report
         std::string adminToken;    // "" = no admin API
         std::string metricsToken;  // opens /metrics and nothing else; "" = no /metrics
         RetentionPolicy retention;                // nothing set = everything is kept
@@ -72,6 +79,7 @@ public:
         updraft::live::Hub::Options live;   // the live channel of agents and consoles
         DeskRelay::Options desk;   // the relay for screen sharing; off by default
         UpdateFolder::Options updates;   // the update folder, handed out to agents; off by default
+        int oldClientsPort = -1;         // for systems without TLS (OldClients.h), at updates.bind; -1 = none, 0 = any free port
         AccountsApi::Options accounts;   // adminToken and https are filled in by start()
         bool keepBodies = false;   // tests: keep every accepted POST body (receivedBodies())
     };
@@ -85,6 +93,7 @@ public:
     std::uint16_t port() const { return m_http ? m_http->port() : 0; }
     const DeskRelay &desk() const { return m_desk; }
     const UpdateFolder &updates() const { return m_updates; }
+    std::uint16_t oldClientsPort() const { return m_old ? m_old->port() : 0; }
     std::string scheme() const { return m_http ? m_http->scheme() : "http"; }
     std::vector<std::string> receivedBodies() const;
     void clearReceivedBodies();
@@ -97,9 +106,13 @@ private:
     using ResponderPtr = updraft::http::ResponderPtr;
     using Request = updraft::http::Request;
     static Json message(bool ok, const std::string &text);
+    friend class updraft::test::TestMachines;
+    Json takeReports(const std::string &machine, const Json &sent);   // of a machine that proved who it is; the answer
     void handle(const ResponderPtr &s, const Request &r);
-    void handleReport(const ResponderPtr &s, const Request &r);
-    void handleLive(const ResponderPtr &s, const Request &r);
+    bool handleMachine(const ResponderPtr &s, const Request &r);
+    ServerSigner::Answer answerMachine(const Request &r);   // joining, renewing and reports, however they came
+    ServerSigner::Answer takeReport(const Request &r, const std::string &machine);
+    void handleLive(const ResponderPtr &s, const Request &r, const std::string &machine);
     void wake(std::string_view envelope);   // tells the agents a command was queued
     void handleFleet(const ResponderPtr &s, const Request &r);
     bool handleAdmin(const ResponderPtr &s, const Request &r);
@@ -111,9 +124,10 @@ private:
     bool handlePending(const ResponderPtr &s, const Request &r);
     bool handleCommands(const ResponderPtr &s, const Request &r);
     void handleAudit(const ResponderPtr &s, const Request &r);
-    void noteReportRefusal(const Request &r);
+    bool handleEnrolment(const ResponderPtr &s, const Request &r, const Caller &caller);
     void handleAdmitted(const ResponderPtr &s, const Request &r, const Caller &caller);
     bool handleSigning(const updraft::http::ResponderPtr &s, const updraft::http::Request &r, const Caller &caller);
+    bool handleSettings(const updraft::http::ResponderPtr &s, const updraft::http::Request &r, const Caller &caller);
     void handleDeskTicket(const ResponderPtr &s, const Request &r, const Caller &caller);
     bool startAccounts(std::string *err);
     void recheckDesktops();
@@ -144,8 +158,11 @@ private:
     FleetTrust m_trust;
     std::unique_ptr<ServerSigner> m_signer;
     std::unique_ptr<TrustDesk> m_trustDesk;
+    std::unique_ptr<MachineRegister> m_register;
+    std::unique_ptr<SettingsDesk> m_settings;
     DeskRelay m_desk;
     std::unique_ptr<AccountsApi> m_accounts;
     std::unique_ptr<LiveChannel> m_live;
+    std::unique_ptr<OldClients> m_old;
     std::unique_ptr<updraft::http::HttpServer> m_http;
 };

@@ -133,6 +133,11 @@ MachinesPage::MachinesPage(QWidget *parent)
     m_about->setAccessibleName(QStringLiteral("Tags and note"));
     m_about->hide();
     il->addWidget(m_about);
+    m_standing->setProperty("muted", true);
+    m_standing->setTextFormat(Qt::PlainText);
+    m_standing->setAccessibleName(QStringLiteral("Its key"));
+    m_standing->hide();
+    il->addWidget(m_standing);
     il->addWidget(m_telemetry);
     il->addWidget(m_security);
     m_scripts->setAccessibleName(QStringLiteral("Show this machine's script history"));
@@ -145,6 +150,10 @@ MachinesPage::MachinesPage(QWidget *parent)
     machineActions->addWidget(m_scripts);
     machineActions->addWidget(m_desktop);
     machineActions->addWidget(m_terminal);
+    m_settingsButton->setAccessibleName(QStringLiteral("The fleet's settings for this machine"));
+    m_settingsButton->setEnabled(false);
+    machineActions->addWidget(m_settingsButton);
+    connect(m_settingsButton, &QPushButton::clicked, this, [this] { emit settingsRequested(m_current); });
     machineActions->addStretch(1);
     il->addLayout(machineActions);
     il->addWidget(m_vms);
@@ -268,8 +277,21 @@ void MachinesPage::clearInspector()
     m_findings->setRowCount(0);
     m_installLogs->setInstalls({});
     m_installLogs->clearLog();
-    for (QPushButton *b : {m_scripts, m_desktop, m_terminal}) b->setEnabled(false);
+    for (QPushButton *b : {m_scripts, m_desktop, m_terminal, m_settingsButton}) b->setEnabled(false);
+    showStanding();
     emit selectionChanged({});   // whoever follows the machine stops
+}
+
+void MachinesPage::setStandings(QHash<QString, QString> standings)
+{
+    m_standings = std::move(standings);
+    showStanding();
+}
+
+void MachinesPage::showStanding()
+{
+    m_standing->setText(m_standings.value(m_current));
+    m_standing->setVisible(!m_standing->text().isEmpty());
 }
 
 bool MachinesPage::allOffline() const
@@ -399,6 +421,8 @@ void MachinesPage::onSelection()
     m_scripts->setEnabled(true);
     m_desktop->setEnabled(true);
     m_terminal->setEnabled(true);
+    m_settingsButton->setEnabled(true);
+    showStanding();
     const int row = m_model->rowOfId(m_current);
     m_title->setText(MachinesModel::displayName(m_model->machineAt(row)));
     showAbout(m_model->machineAt(row));

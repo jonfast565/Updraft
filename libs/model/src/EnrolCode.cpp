@@ -1,0 +1,62 @@
+#include "updraft/model/EnrolCode.h"
+
+#include "updraft/base/TextCodec.h"
+
+namespace updraft {
+
+using base::Base32;
+using base::Crypto;
+
+namespace {
+constexpr std::size_t kSum = 3, kGroup = 5;
+
+std::string labelled(std::string_view what, std::string_view data) { return "updraft-" + std::string(what) + "-v1\n" + std::string(data); }
+std::string sum(const std::string &halves) { return Crypto::sha256(labelled("enrol-typed", halves)).substr(0, kSum); }
+std::string about(std::string_view machine, std::string_view publicKey) { return std::string(machine) + '\n' + std::string(publicKey); }
+}
+
+std::string EnrolCode::hashOf(std::string_view open) { return Crypto::sha256Hex(labelled("enrol-open", open)); }
+
+std::string EnrolCode::secretFor(std::string_view hash, std::string_view makersKey)
+{
+    return makersKey.size() == Crypto::kSecretKeyBytes ? Crypto::hmacSha256(labelled("enrol-secret", hash), makersKey).substr(0, kHalf) : std::string();
+}
+
+std::optional<EnrolCode> EnrolCode::from(std::string open, std::string_view makersKey)
+{
+    std::string secret = secretFor(hashOf(open), makersKey);
+    if (open.size() != kHalf || secret.empty()) return std::nullopt;
+    return EnrolCode(std::move(open), std::move(secret));
+}
+
+std::string EnrolCode::text() const
+{
+    const std::string halves = m_open + m_secret, letters = Base32::encode(halves + sum(halves));
+    std::string out;
+    for (std::size_t i = 0; i < letters.size(); i += kGroup) out += (i ? "-" : "") + letters.substr(i, kGroup);
+    return out;
+}
+
+std::optional<EnrolCode> EnrolCode::parse(std::string_view text, std::string *why)
+{
+    const auto raw = text.size() <= 200 ? Base32::decode(text) : std::nullopt;
+    const bool whole = raw && raw->size() == 2 * kHalf + kSum;
+    if (whole && raw->substr(2 * kHalf) == sum(raw->substr(0, 2 * kHalf))) return EnrolCode(raw->substr(0, kHalf), raw->substr(kHalf, kHalf));
+    if (why) *why = whole ? "the enrolment code has a typing mistake" : "that is not an enrolment code";
+    return std::nullopt;
+}
+
+std::string EnrolCode::check(std::string_view secret, std::string_view machine, std::string_view publicKey)
+{
+    return Crypto::toHex(Crypto::hmacSha256(labelled("enrol-check", about(machine, publicKey)), secret));
+}
+
+bool EnrolCode::checks(std::string_view value, std::string_view secret, std::string_view machine, std::string_view publicKey)
+{
+    // Compared through a hash of both: how long it takes says nothing about where they differ.
+    return secret.size() == kHalf && Crypto::sha256(value) == Crypto::sha256(check(secret, machine, publicKey));
+}
+
+Crypto::KeyPair EnrolCode::keyFor(std::string_view machine) const { return Crypto::keyPairFrom(Crypto::hmacSha256(labelled("enrol-key", machine), m_secret)); }
+
+} // namespace updraft

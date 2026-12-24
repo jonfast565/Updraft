@@ -2,8 +2,10 @@
 #include "AuditLog.h"
 #include "FleetTrust.h"
 #include "updraft/accounts/RateLimiter.h"
+#include "updraft/certs/Issuer.h"
 #include "updraft/base/Json.h"
 #include "updraft/keys/KeyRing.h"
+#include "updraft/model/MachineSettings.h"
 #include "updraft/publish/PolicyPublisher.h"
 
 #include <memory>
@@ -44,12 +46,24 @@ public:
     std::string waiting() const;   // the request (certs::Renewal) of the key that waits for its certificate, "" = none does
     Json state(TimePoint now) const;
     Answer replace(const std::string &newId, TimePoint now);
+    // Certificates of machines, which say whose key it is and give no right. nullopt while this server has no certificate itself.
+    std::optional<updraft::certs::Certificate> certifyMachine(const std::string &machine, const std::string &key, updraft::certs::Issuer::Validity v, TimePoint now) const;
+    std::optional<TimePoint> machinesUntil(TimePoint now) const;                 // how long one can last
+    bool issued(const updraft::certs::Certificate &c, TimePoint now) const;      // with the certificate this server has now
+    // For systems without TLS, which seal what they send for this server's key: its key now, "" without a certificate; and what it shares with a
+    // machine's key, "" when `mine` is not one of its own.
+    std::string presentKey(TimePoint now) const;
+    std::string agree(const std::string &mine, const std::string &theirs) const;
     Answer changePolicy(const Json &body, const std::string &who, TimePoint now);
+    // Settings for one machine, which SettingsDesk put together. nullopt when that needs a person's key instead.
+    std::optional<std::string> signSettings(const updraft::SettingsFile &f, TimePoint now) const;
+    std::string settingsProblem(updraft::SettingsSchema::Part part, const std::string &machine, TimePoint now) const;   // "" = this server may
 
 private:
     struct Names { std::string askedAs, account, next; };   // the option's value, the id the active key is asked for, and the next one's
     Names names() const;
     bool keep(const Names &n) const;
+    std::optional<updraft::certs::Certificate> own(TimePoint now) const;
     const updraft::Account *listed(const std::string &publicKey) const;
     bool prepare(const std::string &id, std::string *why);
     void signAgain(TimePoint now);

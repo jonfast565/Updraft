@@ -1,6 +1,6 @@
 // updraft-fleet-server: collects the agents' fleet reports and answers `updraftctl fleet status`. Links no Qt.
 //
-//   updraft-fleet-server --port 8444 --data fleet.sqlite --report-token AGENTS --admin-token ADMIN [--tls cert.pem --tls-key key.pem]
+//   updraft-fleet-server --port 8444 --data fleet.sqlite --admin-token ADMIN [--tls cert.pem --tls-key key.pem]
 //                        [--keep-output-days 30 ... --webhook URL --webhook-secret-file FILE] (HousekeepingOptions.h)
 //   updraft-fleet-server --config server.json [--service]
 //   updraft-fleet-server user add|list|enable|disable|reset-password|reset-2fa ...   (accounts, see UserCommand.h)
@@ -35,13 +35,12 @@ public:
     static CommandLine commandLine()
     {
         CommandLine c("updraft-fleet-server", "Fleet report server for Updraft agents");
-        c.add({"config", "file", "Settings file (JSON: bind, port, data, db_url, report_token, admin_token, tls, tls_key, updates, sso); made with fresh tokens when missing.", ""})
+        c.add({"config", "file", "Settings file (JSON: bind, port, data, db_url, admin_token, tls, tls_key, updates, sso); made with fresh tokens when missing.", ""})
             .add({"service", "", "Run under the Windows Service Control Manager."})
             .add({"db-url", "url", "Database url: sqlite:///path/file.db or postgres://user:pw@host/db (overrides --data).", ""})
             .add({"bind", "address", "Address to listen on (default 127.0.0.1).", "127.0.0.1"})
             .add({"port", "port", "Port (0 = any free port).", "8444"})
             .add({"data", "file", "SQLite file for the reports (default: in memory).", ""})
-            .add({"report-token", "token", "Agents must send this bearer token (agent config report.token).", ""})
             .add({"admin-token", "token", "The shared admin token (accounts are better: updraft-fleet-server user add).", ""})
             .add({"desk", "", "Also relay screen-sharing sessions and terminals, on the same port (off by default).", ""})
             .add({"desk-port", "port", "The same on a port of its own (0 = any free port).", ""})
@@ -52,7 +51,8 @@ public:
             .add({"sign-keys", "folder", "Where this server keeps the key it makes for that: a folder nobody else can read.", ""})
             .add({"updates-port", "port", "The same over plain HTTP on a port of its own, for old systems (0 = any free port).", ""})
             .add({"gopher-port", "port", "The same over gopher, usually 70 (0 = any free port).", ""})
-            .add({"updates-bind", "address", "Address for these two ports (default: that of --bind).", ""})
+            .add({"old-clients-port", "port", "Lets Windows 95 to 7, Mac OS 9 and old Mac OS X join and report, sealed, and get updates: plain HTTP on a port of its own (with --sign-as).", ""})
+            .add({"updates-bind", "address", "Address for these three ports (default: that of --bind).", ""})
             .add({"tls", "cert", "Serve HTTPS with this PEM certificate (and --tls-key).", ""})
             .add({"tls-key", "key", "PEM private key for --tls.", ""});
         HousekeepingOptions::add(c);
@@ -69,7 +69,7 @@ public:
         if (c.isSet("port") && !port(c.value("port"), o, err)) return false;
         const std::pair<const char *, std::string *> overrides[] = {
             {"bind", &o->http.bindAddress}, {"tls", &o->http.tlsCert}, {"tls-key", &o->http.tlsKey}, {"data", &o->dataFile},
-            {"db-url", &o->dbUrl}, {"report-token", &o->reportToken}, {"admin-token", &o->adminToken}, {"root", &o->rootFile}, {"sign-as", &o->signer.account}, {"sign-keys", &o->signer.keys}};
+            {"db-url", &o->dbUrl}, {"admin-token", &o->adminToken}, {"root", &o->rootFile}, {"sign-as", &o->signer.account}, {"sign-keys", &o->signer.keys}};
         for (const auto &[name, field] : overrides)
             if (c.isSet(name)) *field = c.value(name);
         if (o->http.tlsCert.empty() != o->http.tlsKey.empty()) { *err = "--tls and --tls-key go together"; return false; }
@@ -77,6 +77,11 @@ public:
         if (c.isSet("desk-port") && !readPort(c.value("desk-port"), &o->desk.port)) { *err = "invalid --desk-port"; return false; }
         if (c.isSet("desk-url")) o->desk.url = c.value("desk-url");
         if (!o->desk.url.empty() && !o->desk.on && o->desk.port < 0) { *err = "--desk-url needs --desk"; return false; }
+        if (c.isSet("old-clients-port") && !readPort(c.value("old-clients-port"), &o->oldClientsPort)) { *err = "invalid --old-clients-port"; return false; }
+        if (!o->updates.bind.empty() || c.isSet("updates-bind")) {
+            const bool any = o->oldClientsPort >= 0 || o->updates.httpPort >= 0 || o->updates.gopherPort >= 0 || c.isSet("updates-port") || c.isSet("gopher-port");
+            if (!any) { *err = "--updates-bind needs --updates-port, --gopher-port or --old-clients-port"; return false; }
+        }
         return updates(c, &o->updates, err) && HousekeepingOptions::read(c, o, err);
     }
 
@@ -105,9 +110,13 @@ public:
         if (u.gopherPort()) std::cout << "updates on gopher://" << u.bind() << ':' << u.gopherPort() << "/1/updates" << std::endl;
     }
 
+    static void sayWhereOldClientsGo(const FleetServer &server)
+    {
+        if (server.oldClientsPort()) std::cout << "old clients on http://" << server.updates().bind() << ':' << server.oldClientsPort() << std::endl;
+    }
+
     static void notes(const FleetServer::Options &o, FleetServer &server)
     {
-        if (o.reportToken.empty()) std::cerr << "note: anyone who can reach this server may send reports (--report-token)\n";
         bool admins = false, shared = false;
         server.exclusively([&] {
             for (const auto &a : server.accounts().store().all()) admins = admins || a.localAdmin();
@@ -168,6 +177,7 @@ int main(int argc, char **argv)
     std::cout << "listening on " << server.scheme() << "://" << o.http.bindAddress << ':' << server.port() << std::endl;
     if (server.desk().on()) std::cout << "desktop relay on " << server.desk().scheme() << "://" << o.http.bindAddress << ':' << (server.desk().ownPort() ? server.desk().ownPort() : server.port()) << std::endl;
     FleetServerMain::sayWhereUpdatesAre(o, server);
+    FleetServerMain::sayWhereOldClientsGo(server);
     FleetServerMain::notes(o, server);
     std::cerr << HousekeepingOptions::note(o.retention);
     if (!c.isSet("service")) {

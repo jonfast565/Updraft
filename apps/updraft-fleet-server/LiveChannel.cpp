@@ -50,14 +50,14 @@ LiveChannel::LiveChannel(Hub::Options options, Access access)
     : m_access(std::move(access)), m_run(Crypto::toHex(Crypto::randomBytes(4))),
       m_hub(std::move(options), {[this](const Hub::Who &who, const Hello &h) {
           const std::lock_guard l(m_access.lock);
-          return who.kind == "agent" ? agentNow(h) : consoleNow(who, h);
+          return who.kind == "agent" ? agentNow(who, h) : consoleNow(who, h);
       }})
 {
 }
 
-void LiveChannel::serveAgent(const updraft::http::ResponderPtr &s, const updraft::http::Request &r)
+void LiveChannel::serveAgent(const updraft::http::ResponderPtr &s, const updraft::http::Request &r, const std::string &machine)
 {
-    m_hub.serve(s, r, {"agent", {}, {}, std::chrono::milliseconds(0), std::chrono::milliseconds(20)});
+    m_hub.serve(s, r, {"agent", machine, {}, std::chrono::milliseconds(0), std::chrono::milliseconds(20)});
 }
 
 void LiveChannel::serveConsole(const updraft::http::ResponderPtr &s, const updraft::http::Request &r, const std::string &account, const std::string &session)
@@ -66,14 +66,16 @@ void LiveChannel::serveConsole(const updraft::http::ResponderPtr &s, const updra
 }
 
 // The version is what waits for it, so a command it cannot take is told once.
-std::optional<Hub::Now> LiveChannel::agentNow(const Hello &h) const
+std::optional<Hub::Now> LiveChannel::agentNow(const Hub::Who &who, const Hello &h) const
 {
     const Agent a = Agent::of(h.fields);
-    if (a.machine.empty()) return std::nullopt;
+    if (a.machine.empty() || a.machine != who.id || !m_access.isOpen(a.machine)) return std::nullopt;   // it speaks for itself only
     Hub::Now n;
     n.key = a.machine;
     const Json waiting = m_access.queue.deliverable(a.machine, a.groups, CommandQueue::Seen::of(h.fields), updraft::base::Time::now());
     if (waiting.size() > 0) n.topics["commands"] = Crypto::sha256Hex(waiting.dump()).substr(0, 16);
+    if (h.fields["settings_seen"].isObject())
+        if (const std::string news = m_access.settings(a.machine, a.groups, h.fields["settings_seen"]); !news.empty()) n.topics["settings"] = news;
     return n;
 }
 
@@ -124,7 +126,7 @@ void LiveChannel::reported(const Json &report)
     const std::string &machine = report["machine"].asString();
     if (!FleetFields::machineId(machine)) return;
     Json fields = Json::Object{};
-    for (const char *f : {"machine", "host_groups", "after", "after_cosigned", "refused"}) if (!report[f].isNull()) fields.set(f, report[f]);
+    for (const char *f : {"machine", "host_groups", "after", "after_cosigned", "refused", "settings_seen"}) if (!report[f].isNull()) fields.set(f, report[f]);
     m_hub.update("agent", machine, fields);
 }
 

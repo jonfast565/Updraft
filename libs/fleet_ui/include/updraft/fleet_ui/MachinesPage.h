@@ -73,6 +73,10 @@ public:
     QComboBox *groupFilter() const { return m_group; }
     QPushButton *clearFiltersButton() const { return m_clear; }   // there only while a filter hides machines
     QLabel *aboutLabel() const { return m_about; }
+    // What is known of each machine's key, by its id ("Vouched for by alex").
+    void setStandings(QHash<QString, QString> standings);
+    QLabel *standingLabel() const { return m_standing; }
+    QPushButton *settingsButton() const { return m_settingsButton; }
     RuleTextEdit *conditionEdit() const { return m_condition; }
     QLabel *matchesLabel() const { return m_matches; }
 
@@ -89,6 +93,7 @@ signals:
     void terminalRequested(const QString &id, const QString &name);
     void runScriptRequested(const QStringList &ids);   // the selected machines, into the script editor
     void resultsRequested(const QStringList &ids);     // of a push the selected machines share
+    void settingsRequested(const QString &id);  // the fleet's settings for that machine
     void scriptsRequested(const QString &id);   // the "Script history" button: that machine's jobs
     void vmPictureRequested(const QString &machine, const QString &vm);
     void vmOpRequested(const QString &machine, fleet::VmEntry::Op op, const QStringList &vms, const QString &snapshot);
@@ -99,6 +104,7 @@ private:
     void rebuildFilters();
     static void refill(QComboBox *box, const QString &all, QSet<QString> values);   // keeps the choice while it is still there
     void showAbout(const QJsonObject &machine);
+    void showStanding();
     void onSelection();
     void showSelection();
     QStringList asleep() const;   // of the selected ones, those that are not online
@@ -126,7 +132,9 @@ private:
     QPushButton *m_forget = new QPushButton(QStringLiteral("Forget…"));
     QPushButton *m_export = new QPushButton(QStringLiteral("Export…"));
     QPushButton *m_clear = new QPushButton;
-    QLabel *m_about = new QLabel;
+    QLabel *m_about = new QLabel, *m_standing = new QLabel;
+    QHash<QString, QString> m_standings;
+    QPushButton *m_settingsButton = new QPushButton(QStringLiteral("Settings"));
     VmPanel *m_vms;
     RuleTextEdit *m_condition = new RuleTextEdit;
     QLabel *m_matches = new QLabel;

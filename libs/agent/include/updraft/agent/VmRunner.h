@@ -63,6 +63,7 @@ public:
     std::string picture(const std::string &name, Picture *out) const;
     static std::string pictureType(std::string_view image);   // png, ppm; "" for anything else
     static constexpr std::int64_t kMaxPicture = 32 * 1024 * 1024;
+    bool idle() const { return !m_running; }
     bool runs(const std::string &id) const { return m_running && m_runningId == id; }
     // A command that was running when the agent stopped ends as failed (interrupted): the VMs it made are kept.
     void resume(const std::string &runningId);

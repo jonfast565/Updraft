@@ -421,7 +421,7 @@ void BootServer::serveConfig(const ResponderPtr &r, const Request &q, const std:
     r->send(200, *body, {{"Content-Type", "text/plain; charset=utf-8"}});
 }
 
-// The profile's agent and its config, only under its own token: the config holds the fleet's report token.
+// The profile's agent and its config, only under its own token: the config may hold a code that machines join with.
 void BootServer::serveAgent(const ResponderPtr &r, const Request &q, int i, const std::string &name)
 {
     const fleet::BootProfile &p = m_plan->netboot.profiles[std::size_t(i)];

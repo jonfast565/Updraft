@@ -236,7 +236,7 @@ P2b's WebSocket rung. Build A first; it is part of the same path.
 
 ### 6. End-to-end encrypted script bodies and output (M)
 - **Value:** the relay, its database and backups no longer hold scripts, output, logs or (later) screenshots in clear text.
-- **Gap:** "commands are signed, not encrypted", and any report-token holder can fetch other machines' script bodies
+- **Gap:** "commands are signed, not encrypted", and the server can read script bodies
   ([plan-live.md](plan-live.md)). The server stores output unencrypted ([SECURITY-AUDIT.md](SECURITY-AUDIT.md)).
 - **Design:** seal output to the console's X25519 key (libsodium sealed boxes), named in the signed command. Script bodies
   are sealed to the target machines' keys, which needs plan-live P9's per-machine device key.

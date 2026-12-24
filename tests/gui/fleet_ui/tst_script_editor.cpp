@@ -484,7 +484,6 @@ public:
         FleetServer::Options o;
         o.http.port = 0;
         o.http.maxRequest = 256 * 1024;
-        o.reportToken = "agents";
         o.adminToken = "admin";
         FleetServer server(o);
         QString err;
@@ -499,7 +498,7 @@ public:
         f.setPolicy(1, "1.0.0");
         AgentConfig cfg = f.config();
         cfg.report.url = url.toStdString() + "/v1/report";
-        cfg.report.token = "agents";
+        ::updraft::test::TestMachines::letIn(server, cfg.stateDir);
         cfg.report.telemetry = true;
         cfg.report.commands = true;
         cfg.scripts.enabled = true;

@@ -15,7 +15,8 @@ namespace {
 struct KindName { DocumentKind kind; const char *name; };
 constexpr KindName kKinds[] = {{DocumentKind::Trust, "trust"}, {DocumentKind::Root, "root"}, {DocumentKind::Policy, "policy"},
                                {DocumentKind::Release, "release"}, {DocumentKind::Command, "command"},
-                               {DocumentKind::Request, "request"}};
+                               {DocumentKind::Request, "request"}, {DocumentKind::Machine, "machine"}, {DocumentKind::Proof, "proof"},
+                               {DocumentKind::Vouch, "vouch"}, {DocumentKind::Settings, "settings"}};
 
 std::string signedBytes(DocumentKind kind, std::string_view document)
 {

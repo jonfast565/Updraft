@@ -1,6 +1,6 @@
 #include "updraft/lite/Cli.h"
 
-#include "updraft/lite/Files.h"
+#include "updraft/lite/CentralSettings.h"
 
 namespace updraft::lite {
 
@@ -26,30 +26,34 @@ int Cli::run(const std::vector<std::string> &args)
     const std::string verb = args.empty() ? std::string() : args[0];
     const bool named = verb == "install";
     if ((verb != "check" && verb != "status" && verb != "install-all" && !named) || args.size() != (named ? 2u : 1u)) return fail(kUsage, Usage);
-    if (!open()) return Failed;
-    if (verb == "status") return Ok;
+    if (verb == "status") return open(false) ? Ok : Failed;
+    if (!openAndTalk()) return Failed;
     m_host.working("Checking");
-    if (!check()) return Failed;
-    if (named) {
-        std::string why;
-        return m_engine->install(args[1], &why) ? int(Ok) : fail(args[1] + ": " + why);
-    }
-    if (verb == "install-all") m_engine->installAll();
+    int code = Ok;
+    std::string why;
+    if (!check()) code = Failed;
+    else if (named) code = m_engine->install(args[1], &why) ? int(Ok) : fail(args[1] + ": " + why);
+    else if (verb == "install-all") m_engine->installAll();
     else m_engine->installAutomatic();
-    return Ok;
+    m_engine->talk();              // how it went; settings that come now are for the next time
+    return code;
 }
 
-bool Cli::open()
+bool Cli::open(bool starting)
 {
-    std::string why;
-    const Paths paths = m_host.paths();
-    const auto bytes = Files::read(m_host, paths.join(m_folder, "config.jsn"), Config::kMaxBytes, &why);
-    auto config = bytes ? Config::fromJson(*bytes, paths, &why) : std::nullopt;
-    if (!config) { m_error = why; return false; }
+    m_engine.reset();
+    auto config = CentralSettings::load(m_host, m_folder, starting, &m_error);
+    if (!config) return false;
     m_engine.emplace(m_host, std::move(*config), m_folder);
     if (m_engine->open(&m_error)) return true;
     m_engine.reset();
     return false;
+}
+
+bool Cli::openAndTalk()
+{
+    if (!open(true)) return false;
+    return !m_engine->talk() || open(true);
 }
 
 bool Cli::check()

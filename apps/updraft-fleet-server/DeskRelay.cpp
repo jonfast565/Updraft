@@ -6,14 +6,13 @@ using updraft::desk_relay::Relay;
 using updraft::desk_relay::RelayServer;
 using updraft::fleet::Command;
 
-bool DeskRelay::start(const Options &o, const updraft::http::HttpServer::Options &http, const std::string &reportToken, std::string *err)
+bool DeskRelay::start(const Options &o, const updraft::http::HttpServer::Options &http, std::string *err)
 {
     if (!o.on && o.port < 0) return true;
     if (!o.url.empty() && !updraft::fleet::DesktopGrant::validRelay(o.url)) { *err = "--desk-url must be a wss address"; return false; }
-    if (reportToken.empty()) { *err = "the desktop relay needs a report token"; return false; }
     if (!Relay::mayListen(http, err)) return false;
     RelayServer::Options r;
-    r.reportToken = reportToken;
+    m_agentKey = r.agentKey = updraft::base::Crypto::randomBytes(32);
     r.offers = o.offers;
     m_viewerKey = r.viewerKey = updraft::base::Crypto::randomBytes(32);
     m_relay = std::make_unique<Relay>(r);
@@ -60,6 +59,11 @@ std::string DeskRelay::ticket(const std::string &session, const Holder &who) con
 {
     const auto it = m_holders.find(session);
     return m_relay && it != m_holders.end() && it->second == who && m_relay->has(session) ? updraft::fleet::RelayTicket::viewer(m_viewerKey, session) : std::string();
+}
+
+std::string DeskRelay::machineTicket(const std::string &session) const
+{
+    return m_relay && m_relay->has(session) ? updraft::fleet::RelayTicket::agent(m_agentKey, session) : std::string();
 }
 
 void DeskRelay::recheck(const std::function<bool(const Holder &)> &stillAllowed)

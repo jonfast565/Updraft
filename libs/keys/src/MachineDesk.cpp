@@ -1,0 +1,113 @@
+#include "updraft/keys/MachineDesk.h"
+
+#include "updraft/base/Crypto.h"
+#include "updraft/base/Text.h"
+#include "updraft/model/EnrolCode.h"
+
+#include <algorithm>
+#include <map>
+
+namespace updraft::keys {
+
+using base::Crypto;
+using base::Json;
+using base::Text;
+using base::Time;
+using certs::Certificate;
+using certs::EnrolledMachine;
+using certs::MachineVouch;
+
+std::optional<MachineDesk::Me> MachineDesk::me(std::string_view right, TimePoint now, std::string *why)
+{
+    const auto active = m_ring.signer();
+    if (!active) { *why = "there is no personal key on this computer"; return std::nullopt; }
+    if (*why = m_fleet.trust().signingProblem(right, active->publicKey, now); !why->empty()) return std::nullopt;
+    const auto account = m_fleet.holder(active->publicKey);
+    const auto key = m_ring.signingKey();
+    if (!account || !key.ok()) { *why = key.ok() ? "this key has no account" : key.error; return std::nullopt; }
+    for (const AccountCertificate &c : account->certificates)
+        if (c.key == active->publicKey)
+            if (auto mine = Certificate::parse(c.x509, why)) return Me{key.key, std::move(*mine)};
+    if (why->empty()) *why = "this key has no certificate";
+    return std::nullopt;
+}
+
+std::optional<MachineDesk::Code> MachineDesk::newCode(const CodeFor &what, TimePoint now, std::string *why)
+{
+    // Without the right the machines would join, and nobody could be sure of them by this code.
+    const auto mine = me(Right::kEnrol, now, why);
+    const auto code = mine ? EnrolCode::from(Crypto::randomBytes(EnrolCode::kHalf), mine->secret) : std::nullopt;
+    if (!code) return std::nullopt;
+    Json body = Json().set("hash", code->hash()).set("label", what.label).set("uses", what.uses).set("until", Time::toIso(now + std::chrono::hours(24) * what.days));
+    if (!what.machine.empty()) body.set("machine", what.machine);
+    if (what.old) body.set("old", true);
+    return Code{code->text(), std::move(body)};
+}
+
+Json MachineDesk::settingsFile(const Certificate &root, const std::string &server, const std::string &code, bool old)
+{
+    Json source = old ? Json().set("url", server + "/updates") : Json().set("kind", "https").set("url", server + "/updates/");
+    Json o = Json().set("root_certificate", root.text()).set("source", std::move(source)).set("report", Json().set("url", old ? server : server + "/v1/report")).set("products", Json(Json::Array{}));
+    if (!code.empty()) o.set("enrol_code", code);
+    return o;
+}
+
+std::vector<EnrolledMachine> MachineDesk::read(const Json &list)
+{
+    const auto keys = m_ring.openingKeys();      // old ones too: a code made before one's key was renewed
+    const Trust trust = m_fleet.trust();
+    const auto roots = m_fleet.roots();
+    std::vector<EnrolledMachine> all;
+    for (const Json &one : list["machines"].array())
+        if (auto m = EnrolledMachine::read(one, trust, roots, keys)) all.push_back(std::move(*m));
+    return all;
+}
+
+std::optional<Json> MachineDesk::vouch(const EnrolledMachine &m, TimePoint now, std::string *why)
+{
+    const auto mine = me(Right::kEnrol, now, why);
+    const std::string text = mine ? MachineVouch::make(m.machine, m.key, mine->certificate, mine->secret, now) : std::string();
+    return text.empty() ? std::nullopt : std::optional(Json().set("vouch", text));
+}
+
+std::optional<std::vector<MachineDesk::Waiting>> MachineDesk::waiting(const Json &answer, std::string *why)
+{
+    std::vector<Waiting> all;
+    for (const Json &one : answer["files"].array()) {
+        const std::string &text = one["file"].asString();
+        auto f = SettingsFile::parse(text, why);
+        if (!f) return std::nullopt;
+        all.push_back({std::move(*f), text, one["before"]});
+    }
+    return all;
+}
+
+std::vector<std::string> MachineDesk::describe(const std::vector<Waiting> &all)
+{
+    std::map<std::string, int> changes;
+    for (const Waiting &w : all)
+        for (const auto &e : SettingsSchema::entries()) {
+            if (e.part != w.file.part) continue;
+            const Json &now = SettingsSchema::at(w.file.settings, e.path);   // `before` is only the server's word, so what stays is told too
+            if (!now.isNull()) ++changes[std::string(e.path) + ": " + now.dump()];
+            else if (!SettingsSchema::at(w.before, e.path).isNull()) ++changes[std::string(e.path) + ": back to the machine's own"];
+        }
+    std::vector<std::string> lines;
+    for (const auto &[what, n] : changes) lines.push_back(what + " (" + std::to_string(n) + (n == 1 ? " machine)" : " machines)"));
+    return lines;
+}
+
+std::optional<Json> MachineDesk::sign(const std::vector<Waiting> &all, TimePoint now, std::string *why)
+{
+    Json files = Json::Array{};
+    for (const auto part : {SettingsSchema::Part::Everyday, SettingsSchema::Part::Protected}) {
+        if (std::none_of(all.begin(), all.end(), [&](const Waiting &w) { return w.file.part == part; })) continue;
+        const auto mine = me(SettingsFile::rightFor(part), now, why);
+        if (!mine) return std::nullopt;
+        for (const Waiting &w : all)
+            if (w.file.part == part) files.push(Json().set("file", w.text).set("signature", Signatures::file(DocumentKind::Settings, w.text, mine->secret)));
+    }
+    return Json().set("files", std::move(files));
+}
+
+} // namespace updraft::keys

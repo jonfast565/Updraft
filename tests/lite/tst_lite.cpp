@@ -528,7 +528,11 @@ public:
             REQUIRE(!Config::fromJson(c.dump(), Paths(Paths::Style::Posix), &why));
             return why;
         };
-        REQUIRE(contains(refused("report", Json::Object{}), "does not support \"report\""));
+        REQUIRE(contains(refused("report", Json().set("url", "https://fleet.example")), "report.url"));
+        REQUIRE(contains(refused("report", Json().set("url", "http://fleet.example/updates")), "report.url"));
+        REQUIRE(contains(refused("report", Json().set("commands", true)), "does not support \"commands\""));
+        REQUIRE(contains(refused("enrol_code", "ABCDE"), "report.url"));
+        REQUIRE(contains(refused("locks", Json(Json::Array{"no such thing"})), "no such thing"));
         REQUIRE(contains(refused("maintenance_window", Json::Object{}), "does not support"));
         REQUIRE(contains(refused("root_certificate", "AAAA"), "root_certificate"));
         REQUIRE(contains(refused("install_mode", "download-only"), "install_mode"));

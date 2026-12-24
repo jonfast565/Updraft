@@ -209,12 +209,73 @@ ServerSigner::Answer ServerSigner::replace(const std::string &newId, TimePoint n
     return {200, Json().set("signer", state(now)).set("ok", true)};
 }
 
+// ---- certificates of machines --------------------------------------------------------------------------------------------
+
+std::optional<updraft::certs::Certificate> ServerSigner::own(TimePoint now) const
+{
+    const auto active = on() ? m_ring->signer() : std::nullopt;
+    const Account *me = active ? listed(active->publicKey) : nullptr;
+    if (!me) return std::nullopt;
+    for (const AccountCertificate &c : me->certificates)
+        if (c.key == active->publicKey && c.from <= now && now < c.until) return updraft::certs::Certificate::parse(c.x509, nullptr);
+    return std::nullopt;
+}
+
+std::optional<updraft::certs::Certificate> ServerSigner::certifyMachine(const std::string &machine, const std::string &key, updraft::certs::Issuer::Validity v, TimePoint now) const
+{
+    const auto mine = own(now);
+    const auto issuer = mine ? updraft::certs::Issuer::with(*mine, m_ring->secretOf(m_ring->signer()->publicKey).key, nullptr) : std::nullopt;
+    return issuer ? issuer->issueMachine(machine, key, v, nullptr) : std::nullopt;
+}
+
+std::optional<ServerSigner::TimePoint> ServerSigner::machinesUntil(TimePoint now) const
+{
+    const auto mine = own(now);
+    return mine ? std::optional(mine->until()) : std::nullopt;
+}
+
+bool ServerSigner::issued(const updraft::certs::Certificate &c, TimePoint now) const
+{
+    const auto mine = own(now);
+    return mine && c.issuedBy(*mine);
+}
+
 // ---- signing for people --------------------------------------------------------------------------------------------------
 
 ServerSigner::Answer ServerSigner::refuse(int status, const std::string &why, TimePoint now)
 {
     m_audit.signingRefused(why, now);
     return {status, Json().set("message", why).set("ok", false)};
+}
+
+std::string ServerSigner::settingsProblem(updraft::SettingsSchema::Part part, const std::string &machine, TimePoint now) const
+{
+    const auto active = on() ? m_ring->signer() : std::nullopt;
+    const Account *me = active ? listed(active->publicKey) : nullptr;
+    if (!me) return "this server's key has no certificate";
+    if (!me->covers(machine)) return "this server may not decide for that machine";
+    return m_trust.now().signingProblem(updraft::SettingsFile::rightFor(part), active->publicKey, now);
+}
+
+std::optional<std::string> ServerSigner::signSettings(const updraft::SettingsFile &f, TimePoint now) const
+{
+    if (!settingsProblem(f.part, f.machine, now).empty()) return std::nullopt;
+    const auto key = m_ring->signingKey();
+    return key.ok() ? std::optional(updraft::Signatures::file(DocumentKind::Settings, f.dump(), key.key)) : std::nullopt;
+}
+
+std::string ServerSigner::presentKey(TimePoint now) const
+{
+    const auto c = own(now);
+    return c ? c->key() : std::string();
+}
+
+std::string ServerSigner::agree(const std::string &mine, const std::string &theirs) const
+{
+    if (!on()) return {};
+    for (const std::string &secret : m_ring->openingKeys())
+        if (secret.substr(32) == mine) return updraft::base::Crypto::agree(secret, theirs);
+    return {};
 }
 
 ServerSigner::Answer ServerSigner::changePolicy(const Json &body, const std::string &who, TimePoint now)

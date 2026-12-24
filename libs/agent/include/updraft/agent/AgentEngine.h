@@ -31,6 +31,8 @@
 #include "updraft/agent/NearbyServer.h"
 #include "updraft/agent/CommandIntake.h"
 #include "updraft/agent/TrustKeeper.h"
+#include "updraft/agent/Joining.h"
+#include "updraft/agent/CentralSettings.h"
 #include "updraft/model/AcceptedSerials.h"
 #include "updraft/agent/PackageProducts.h"
 #include "updraft/agent/PackageRunner.h"
@@ -158,6 +160,7 @@ public:
     // Injection points (tests; also lets a host feed in its own notion of "metered").
     void setClock(std::function<base::TimePoint()> now) { m_now = std::move(now); }
     // How often to look whether an application that keeps its update waiting was closed.
+    void setSettingsInterval(std::chrono::milliseconds ms) { m_settingsEvery = ms; }
     void setOpenAppInterval(std::chrono::milliseconds ms) { m_openAppInterval = ms; }
     // How often a paused piece of work checks whether its pause has run out (with setClock, tests need not wait 30 s).
     void setPauseCheckEvery(std::chrono::milliseconds every) { m_pauseCheckEvery = every; }
@@ -342,6 +345,12 @@ private:
     void watchOpenApps();
     void queueReport(const Job &j, const std::string &outcome, const std::string &error);
     void flushReports();
+    void joinFleet();
+    bool serverRefused(const base::Json &answer);
+    void serverAnswered(const base::Json &answer);
+    void settingsRound();                    // tries the server again while settings are on trial, and goes back when it stays away
+    void reloadWhenIdle();                   // "reloadPending": the host starts the agent anew with its new settings
+    std::string ticketFor(const std::string &session) const;
     void queueRecord(const base::Json &r);   // into the outbox, then a flush on the next turn of the loop
     std::unique_ptr<ReportOutbox> makeOutbox();
     // What this machine has and what it is about to do, for the fleet view (sent when it changes, and at least daily)
@@ -410,6 +419,16 @@ private:
     std::unique_ptr<ReleaseSource> m_source;   // GitHub (through m_client) or a static host
     DownloadManager m_downloads;
     mutable StateDb m_db;
+    std::unique_ptr<MachineIdentity> m_identity;   // this machine's key, which signs what it sends; before the outbox and the wake line
+    std::unique_ptr<Joining> m_joining;
+    std::unique_ptr<CentralSettings> m_settings;   // what the fleet decided for this machine
+    io::Timer m_settingsTimer;                   // new settings are on trial, or wait for the agent to be idle
+    std::chrono::milliseconds m_settingsEvery{5 * 60 * 1000};
+    int m_settingsRounds = 0;
+    bool m_reloadWanted = false;
+    std::map<std::string, std::string> m_tickets;  // session -> its pass for the relay
+    std::chrono::steady_clock::time_point m_joinNotBefore{};   // after a code that did not work
+    std::string m_serverRefusal;                   // why the server turned the last request down, said once
     std::unique_ptr<ReportOutbox> m_outbox;     // fleet reports, on the same network manager
     io::Timer m_timer;
     std::unique_ptr<SelfUpdate> m_selfUpdate;   // after the db and scheduler it uses

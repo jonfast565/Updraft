@@ -1,0 +1,39 @@
+#pragma once
+#include "updraft/base/Json.h"
+#include "updraft/model/Export.h"
+
+#include <optional>
+#include <string>
+#include <string_view>
+
+namespace updraft {
+
+// A request and its answer for systems without TLS and without random numbers (Windows 95 to 7, Mac OS 9, old Mac OS X), over plain HTTP. Both
+// ends know each other's Ed25519 key: the machine has the server's from the trust file, the server has the machine's from its joining, or takes
+// it from the request that joins. Only these two can read it or have written it.
+//
+//   POST /v1/old {"format": 1, "from": "<machine's key>", "to": "<server's key>", "box": "..."}   -> {"format": 1, "box": "..."}
+//
+// The nonce is made from the message, so no random numbers are needed: only the same message twice looks the same, and a request holds a
+// counter that never does (MachineProof). The answer's key is made for that one request, so an old answer opens nowhere.
+// Who has one of the two private keys can read what was recorded before: there is no key for each conversation.
+class UPDRAFT_MODEL_EXPORT SealedPost {
+public:
+    static constexpr const char *kPath = "/v1/old";
+    static constexpr std::size_t kMaxBytes = 768 * 1024;
+
+    struct Request { std::string path, authorization, body; };       // as over HTTPS: "/v1/report", the MachineProof, JSON
+    struct Sent { std::string text, answerKey; };
+    static std::optional<Sent> seal(const Request &r, std::string_view mySecret, std::string_view theirKey);
+    // `random`: new random bytes from the server, for the machine's next key. `run`: MachineProof::run of its next request, "" = as before.
+    struct Answer { int status = 0; base::Json body; std::string random, run; };
+    static std::optional<Answer> openAnswer(std::string_view text, std::string_view answerKey, std::string *why);
+
+    // The server's side. `shared`: Crypto::agree() of its secret key with `from`.
+    struct Envelope { std::string from, to, box; };
+    static std::optional<Envelope> parse(std::string_view text, std::string *why);
+    static std::optional<Request> open(const Envelope &e, std::string_view shared, std::string *answerKey);
+    static std::string answer(const Answer &a, std::string_view answerKey);
+};
+
+} // namespace updraft

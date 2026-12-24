@@ -7,6 +7,7 @@
 #include "Fetch.h"
 #include "Files.h"
 #include "FleetServer.h"
+#include "TestMachines.h"
 #include "HousekeepingOptions.h"
 #include "Utility.h"
 #include "TestHttpServer.h"
@@ -197,7 +198,7 @@ public:
     {
         for (const std::string &url : Store::urls()) {
             Store s(url);
-            for (int i = 0; i < 500; ++i) s.audit->requestRefused(AuditLog::Refusal::ReportToken, "/v1/report", "wrong or missing report token", s.now);
+            for (int i = 0; i < 500; ++i) s.audit->requestRefused(AuditLog::Refusal::Machine, "/v1/report", "wrong key", s.now);
             s.audit->requestRefused(AuditLog::Refusal::AdminToken, "/admin/rules", "wrong or missing admin token", s.now);
             s.audit->commandRefused("command already expired", s.now);
             const auto e = all(*s.audit);
@@ -205,7 +206,7 @@ public:
             UPDRAFT_COMPARE(e.back().event, std::string("command-refused"));
             UPDRAFT_COMPARE(e[e.size() - 2].detail["route"].asString(), std::string("/admin/rules"));
             s.audit->flush(s.now, true);
-            UPDRAFT_COMPARE(all(*s.audit).back().detail["group"].asString(), std::string("report token"));
+            UPDRAFT_COMPARE(all(*s.audit).back().detail["group"].asString(), std::string("machine"));
         }
     }
 
@@ -300,7 +301,7 @@ public:
         folder.addTo(&o);
         FleetServer server(o);
         std::string err;
-        REQUIRE_MESSAGE(server.start(&err), err.c_str());
+        REQUIRE_MESSAGE(server.start(&err), err.c_str()); updraft::test::TestMachines::of(server);
         const std::string base = "http://127.0.0.1:" + std::to_string(server.port());
         const auto call = [&](const std::string &path, const Json &body) { return test::Fetch::run("POST", base + path, "ADMIN-TOKEN", body.dump()).status; };
         const auto waiting = [&](const Operator &by, const std::string &id, int serial) {
@@ -342,10 +343,9 @@ public:
     {
         FleetServer::Options o;
         o.adminToken = "ADMIN-TOKEN";
-        o.reportToken = "REPORT-TOKEN";
         FleetServer server(o);
         std::string err;
-        REQUIRE_MESSAGE(server.start(&err), err.c_str());
+        REQUIRE_MESSAGE(server.start(&err), err.c_str()); updraft::test::TestMachines::of(server);
         const std::string base = "http://127.0.0.1:" + std::to_string(server.port());
         const auto call = [&](const std::string &method, const std::string &path, const std::string &body = {}, const std::string &token = "ADMIN-TOKEN") {
             return test::Fetch::run(method, base + path, token, body).status;
@@ -357,14 +357,13 @@ public:
         UPDRAFT_COMPARE(call("PUT", "/admin/rules", R"({"rules":[{"id":"r1","title":"t","fact":"os.version","op":"present"}]})"), 200);
         UPDRAFT_COMPARE(call("PUT", "/admin/rules", R"({"rules":[{"id":"r1"}]})"), 400);
         const std::string chunk = R"({"reports":[{"type":"command_output","machine":"00112233aabbccdd","command":"cmd-1","seq":1,"stream":"out","data":"PRINTED-TEXT"}]})";
-        UPDRAFT_COMPARE(call("POST", "/v1/report", chunk, "REPORT-TOKEN"), 200);
+        UPDRAFT_COMPARE(call("POST", "/v1/report", chunk, {}), 200);
         for (int i = 0; i < 3; ++i) UPDRAFT_COMPARE(call("GET", "/admin/commands/cmd-1/output?machine=00112233aabbccdd&after=" + std::to_string(i)), 200);
         UPDRAFT_COMPARE(call("GET", "/admin/commands/cmd-1/script"), 200);
         UPDRAFT_COMPARE(call("GET", "/admin/commands/unknown/script"), 404);
         UPDRAFT_COMPARE(call("GET", "/admin/machines", {}, "WRONG-TOKEN"), 401);
         UPDRAFT_COMPARE(call("POST", "/v1/report", chunk, "WRONG-TOKEN"), 401);
         UPDRAFT_COMPARE(call("GET", "/admin/audit", {}, "WRONG-TOKEN"), 401);
-        UPDRAFT_COMPARE(call("GET", "/admin/audit", {}, "REPORT-TOKEN"), 401);
         UPDRAFT_COMPARE(call("DELETE", "/admin/audit"), 405);   // it cannot be changed from outside
         UPDRAFT_COMPARE(call("GET", "/admin/audit?limit=0"), 400);
         UPDRAFT_COMPARE(call("GET", "/admin/audit?after=x"), 400);
@@ -374,7 +373,7 @@ public:
         const auto page = AuditPage::fromJson(Json::parse(answer.body).value_or(Json()), &why);
         REQUIRE_MESSAGE(page, why.c_str());
         const std::vector<std::pair<std::string, int>> expected = {{"command-pushed", 1}, {"command-refused", 1}, {"rules-changed", 1}, {"rules-refused", 1},
-                                                                   {"output-read", 1},    {"script-read", 1},     {"request-refused", 4}};
+                                                                   {"output-read", 1},    {"script-read", 1},     {"request-refused", 3}};
         for (const auto &[event, n] : expected) REQUIRE_MESSAGE(countOf(page->entries, event) == n, (event + " " + answer.body).c_str());
         for (const char *secret : {"TOKEN", "SCRIPT-BODY", "PRINTED-TEXT", "127.0.0.1"}) REQUIRE_MESSAGE(!Text::contains(answer.body, secret), secret);
 
@@ -477,7 +476,7 @@ public:
         o.auditExport.webhook.timeout = std::chrono::seconds(30);
         FleetServer server(o);
         std::string err;
-        REQUIRE_MESSAGE(server.start(&err), err.c_str());
+        REQUIRE_MESSAGE(server.start(&err), err.c_str()); updraft::test::TestMachines::of(server);
         const std::string url = "http://127.0.0.1:" + std::to_string(server.port()) + "/admin/machines";
         UPDRAFT_COMPARE(test::Fetch::run("GET", url, "nope").status, 401);
         UPDRAFT_TRY(r.got().size() == 1, 10000);   // now the exporter waits for an answer that will not come
@@ -499,7 +498,7 @@ public:
         {
             FleetServer server(o);
             std::string err;
-            REQUIRE_MESSAGE(server.start(&err), err.c_str());
+            REQUIRE_MESSAGE(server.start(&err), err.c_str()); updraft::test::TestMachines::of(server);
             const std::string url = "http://127.0.0.1:" + std::to_string(server.port()) + "/admin/machines";
             for (int i = 0; i < 2; ++i) UPDRAFT_COMPARE(test::Fetch::run("GET", url, "nope").status, 401);
             UPDRAFT_TRY(r.got().size() == 2, 10000);   // the second is sent once the first was given up

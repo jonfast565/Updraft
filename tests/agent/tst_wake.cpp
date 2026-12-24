@@ -53,7 +53,7 @@ struct Agent {
 
     Agent()
     {
-        WakeLine::Settings s{"http://127.0.0.1/v1/live", "tok", "test", {live::Transport::Poll}};
+        WakeLine::Settings s{"http://127.0.0.1/v1/live", "test", [](const std::string &m, const std::string &u, const std::string &b) { return m + " " + u + " " + std::to_string(b.size()); }, {live::Transport::Poll}};
         s.retry = milliseconds(40);
         s.longestRetry = milliseconds(400);
         line = std::make_unique<WakeLine>(loop, std::unique_ptr<io::HttpClient>(http), s, WakeLine::Hooks{
@@ -74,7 +74,6 @@ struct Server {
     FleetServer server{[] {
         FleetServer::Options o;
         o.http.maxRequest = 256 * 1024;
-        o.reportToken = "agents";
         o.adminToken = "admin";
         return o;
     }()};
@@ -94,7 +93,6 @@ struct Server {
             r.method = "POST";
             r.url = url() + "/v1/live";
             r.body = text;
-            r.setHeader("Authorization", "Bearer agents");
             return test::Fetch::run(std::move(r), ms);
         });
         f.wait_for(milliseconds(300));
@@ -164,7 +162,7 @@ public:
         Agent a;
         a.line->start();
         UPDRAFT_COMPARE(a.asked(), std::size_t(1));
-        UPDRAFT_COMPARE(a.http->asked[0].header("Authorization"), std::string("Bearer tok"));
+        UPDRAFT_COMPARE(a.http->asked[0].header("Authorization"), "POST http://127.0.0.1/v1/live " + std::to_string(a.http->asked[0].body.size()));   // made for this request
         a.line->reported(true);                       // an ordinary report meanwhile changes nothing
         a.tell();
         a.run(30);
@@ -250,11 +248,12 @@ public:
         Server s;
         const auto post = [&](const std::string &token, const std::string &body) { return test::Fetch::run("POST", s.url() + "/v1/live", token, body).status; };
         UPDRAFT_COMPARE(post("nope", Server::asks(kMachine).dump()), 401);
-        UPDRAFT_COMPARE(post("", Server::asks(kMachine).dump()), 401);
-        UPDRAFT_COMPARE(post("agents", "junk"), 400);
-        UPDRAFT_COMPARE(post("agents", R"({"topics":7})"), 400);
-        UPDRAFT_COMPARE(post("agents", R"({"machine":"../etc"})"), 200);   // told that its line is over
-        UPDRAFT_COMPARE(test::Fetch::run("GET", s.url() + "/v1/live", "agents").status, 426);
+        // a line is for the machine that signed for it
+        UPDRAFT_COMPARE(post("Updraft-Machine junk", Server::asks(kMachine).dump()), 401);
+        UPDRAFT_COMPARE(post("", "junk"), 400);
+        UPDRAFT_COMPARE(post("", R"({"topics":7})"), 400);
+        UPDRAFT_COMPARE(post("", R"({"machine":"../etc"})"), 200);   // told that its line is over
+        UPDRAFT_COMPARE(test::Fetch::run("GET", s.url() + "/v1/live", "").status, 426);
     }
 
     void oneMachineHasOnePlace()
@@ -297,7 +296,7 @@ public:
         AgentConfig cfg = f.config();
         cfg.checkIntervalMinutes = 240;
         cfg.report.url = s.url() + "/v1/report";
-        cfg.report.token = "agents";
+        ::updraft::test::TestMachines::letIn(s.server, cfg.stateDir);
         cfg.report.state = false;
         cfg.report.commands = cfg.report.live = true;
         cfg.report.liveTransports = {live::Transport(transport)};

@@ -99,6 +99,7 @@ void Line::openSocket()
     o.bearer = m_opt.token;
     o.userAgent = m_opt.userAgent;
     o.headers = m_opt.headers;
+    if (m_opt.authorization) o.headers.emplace_back("Authorization", m_opt.authorization("GET", m_opt.url, {}));
     o.caFile = m_opt.caFile;
     o.maxMessage = News::kMaxBytes;
     o.idle = std::chrono::duration_cast<std::chrono::seconds>(std::max<Ms>(m_opt.quiet, std::chrono::seconds(2)));
@@ -127,6 +128,7 @@ void Line::openRequest()
     if (!m_opt.token.empty()) r.setHeader("Authorization", "Bearer " + m_opt.token);
     r.timeoutMs = int(m_opt.quiet.count());
     r.body = hello();
+    if (m_opt.authorization) r.setHeader("Authorization", m_opt.authorization(r.method, r.url, r.body));
     io::HttpClient::Handlers h;
     const std::weak_ptr<Attempt> attempt = m_attempt;
     const auto current = [this, attempt] { const auto a = attempt.lock(); return a && a == m_attempt ? a : nullptr; };

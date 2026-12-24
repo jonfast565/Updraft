@@ -1,6 +1,8 @@
 #include "updraft/lite/State.h"
 
+#include "updraft/base/Crypto.h"
 #include "updraft/base/Json.h"
+#include "updraft/model/MachineKey.h"
 #include "updraft/lite/Files.h"
 
 #include <algorithm>
@@ -68,6 +70,25 @@ private:
     }
 };
 
+// A damaged one is none: the computer joins again, and its updates go on.
+class MemberReader {
+public:
+    static Json write(const State::Member &m)
+    {
+        Json o = Json().set("machine", m.machine).set("realm", m.realm).set("code", m.code).set("made", base::Time::toIso(m.made)).set("counter", m.counter).set("run", m.run);
+        if (!m.key.empty()) o.set("key", base::Crypto::toBase64(m.key));
+        if (!m.next.empty()) o.set("next", base::Crypto::toBase64(m.next));
+        return o;
+    }
+    static State::Member read(const Json &o)
+    {
+        const auto secret = [&o](const char *name) { return base::Crypto::fromBase64(o[name].asString(), base::Crypto::kSecretKeyBytes).value_or(""); };
+        const auto made = base::Time::parseIso(o["made"].asString());
+        if (!made || !MachineKey::validId(o["machine"].asString()) || !o["counter"].integer()) return {};
+        return {o["machine"].asString(), o["realm"].asString(), secret("key"), secret("next"), o["code"].asString(), *made, *o["counter"].integer(), o["run"].asString()};
+    }
+};
+
 } // namespace
 
 std::string Attempt::name(Result r)
@@ -80,6 +101,12 @@ std::optional<Attempt::Result> Attempt::fromName(std::string_view name)
 {
     const auto it = std::find_if(std::begin(kResults), std::end(kResults), [name](const auto &e) { return e.second == name; });
     return it == std::end(kResults) ? std::nullopt : std::optional<Result>(it->first);
+}
+
+void State::report(std::string record)
+{
+    unsent.push_back(std::move(record));
+    if (unsent.size() > kMaxUnsent) unsent.erase(unsent.begin());
 }
 
 void State::ended(const std::string &product, const Attempt &attempt)
@@ -100,6 +127,12 @@ std::string State::toJson() const
     if (!machine.empty()) o.set("machine", machine);
     if (!trust.empty()) o.set("trust", Json::parse(trust).value_or(Json()));
     if (const std::string p = policies.toJson(); !p.empty()) o.set("policies", *Json::parse(p));
+    if (!member.machine.empty()) o.set("member", MemberReader::write(member));
+    if (!settings.empty()) o.set("settings", settings);
+    Json waiting = Json::Array{};
+    for (const std::string &r : unsent) waiting.push(r);
+    if (!unsent.empty()) o.set("unsent", std::move(waiting));
+    if (toldAt) o.set("told", Json().set("what", told).set("at", base::Time::toIso(*toldAt)));
     return o.dump(2) + "\n";
 }
 
@@ -121,6 +154,11 @@ std::optional<State> State::fromJson(std::string_view json, std::string *error)
     if (doc->contains("trust")) s.trust = (*doc)["trust"].dump();   // Trust checks it, signature and all
     s.machine = (*doc)["machine"].asString();
     if (s.machine.size() > 64) return fail("the machine ID is too long");
+    s.member = MemberReader::read((*doc)["member"]);
+    s.settings = (*doc)["settings"].asString();
+    for (const Json &r : (*doc)["unsent"].array()) if (s.unsent.size() < kMaxUnsent && r.isString()) s.unsent.push_back(r.asString());
+    s.toldAt = base::Time::parseIso((*doc)["told"]["at"].asString());
+    if (s.toldAt) s.told = (*doc)["told"]["what"].asString();
     for (const Json &h : (*doc)["history"].array()) {   // only to look at: a damaged line is left out
         const auto a = ProductReader::attempt(h);
         if (a && h["product"].isString() && s.history.size() < kMaxHistory) s.history.push_back({h["product"].asString(), *a});
@@ -155,7 +193,8 @@ bool StateFile::save(const State &state, std::string *why) const
     const std::string current = path("state.jsn"), next = path("state.new"), backup = path("state.bak");
     const std::string json = state.toJson();
     if (!State::fromJson(json, why)) return false;   // what could not be read again never replaces what can
-    if (!Files::write(m_host, next, json, why)) return false;
+    m_host.remove(next);             // one from before may be open to others
+    if (!Files::writePrivate(m_host, next, json, why)) return false;
     if (Files::exists(m_host, current)) {
         m_host.remove(backup);
         if (!m_host.rename(current, backup)) { *why = "cannot write " + backup; return false; }

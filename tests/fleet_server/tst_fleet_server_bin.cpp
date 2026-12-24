@@ -28,7 +28,7 @@ public:
     void servesAndStopsOnSigterm()
     {
         ::updraft::test::Process p;
-        p.start(std::string(FLEET_SERVER_BIN), {"--port", "0", "--admin-token", "ADMIN", "--report-token=AGENTS"});
+        p.start(std::string(FLEET_SERVER_BIN), {"--port", "0", "--admin-token", "ADMIN"});
         REQUIRE(p.waitForStarted());
         UPDRAFT_TRY(p.canReadLine(), 10000);
         const std::string line = ::updraft::base::Text::trimmed(p.readLine());
@@ -87,7 +87,7 @@ public:
             return std::uint16_t(::updraft::test::TextOps::toUInt(::updraft::test::TextOps::mid(line, static_cast<std::int64_t>(line.rfind(':')) + 1)));
         };
         ::updraft::test::Process p;
-        p.start(std::string(FLEET_SERVER_BIN), {"--port", "0", "--admin-token", "ADMIN", "--report-token", "AGENTS", "--desk"});
+        p.start(std::string(FLEET_SERVER_BIN), {"--port", "0", "--admin-token=ADMIN", "--desk"});
         REQUIRE(p.waitForStarted());
         UPDRAFT_TRY(p.canReadLine(), 10000);
         const std::uint16_t port = portOf(::updraft::base::Text::trimmed(p.readLine()));
@@ -99,11 +99,6 @@ public:
         REQUIRE(get(portOf(relay), "/v1/desk/" + std::string(32, 'a') + "/viewer").starts_with("HTTP/1.1 400"));
         p.kill();
         REQUIRE(p.waitForFinished(10000));
-
-        ::updraft::test::Process noTokens;   // the relay's tickets are made from the tokens
-        noTokens.start(std::string(FLEET_SERVER_BIN), {"--port", "0", "--desk"});
-        REQUIRE(noTokens.waitForFinished(10000));
-        UPDRAFT_COMPARE(noTokens.exitCode(), 1);
     }
 
     void saysWhereUpdatesAre()
@@ -143,7 +138,7 @@ public:
         help.start(std::string(FLEET_SERVER_BIN), {"--help"});
         REQUIRE(help.waitForFinished(10000));
         UPDRAFT_COMPARE(help.exitCode(), 0);
-        REQUIRE(::updraft::base::Text::contains(help.readAllStandardOutput(), "--report-token <token>"));
+        REQUIRE(::updraft::base::Text::contains(help.readAllStandardOutput(), "--admin-token <token>"));
     }
 };
 

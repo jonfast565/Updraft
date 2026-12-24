@@ -1,4 +1,5 @@
 #include "updraft/agent/AgentEngine.h"
+#include "updraft/agent/Enrolment.h"
 #include "EngineJob.h"
 #include "updraft/agent/GuestProbe.h"
 #include "updraft/base/Fs.h"
@@ -192,6 +193,7 @@ AgentEngine::AgentEngine(AgentConfig config, AgentIo io)
       m_timer(*m_scheduler),
       m_selfUpdate(std::make_unique<SelfUpdate>(m_config, m_db, *m_scheduler, static_cast<SelfUpdate::Host &>(*this))),
       m_dueTimer(*m_scheduler),
+      m_settingsTimer(*m_scheduler),
       m_openTimer(*m_scheduler),
       m_pauseTimer(*m_scheduler),
       m_logTimer(*m_scheduler),
@@ -200,6 +202,10 @@ AgentEngine::AgentEngine(AgentConfig config, AgentIo io)
 {
     m_trust = std::make_unique<TrustKeeper>(m_db, m_config, [this](const std::string &level, const std::string &m) { log(level, {}, m); });
     m_intake = std::make_unique<CommandIntake>(m_db, m_config, *m_trust);
+    m_identity = std::make_unique<MachineIdentity>(m_config.stateDir);
+    m_joining = std::make_unique<Joining>(*m_identity, std::make_unique<io::ScopedHttpClient>(m_sharedHttp), m_config.report.url, m_config.github.userAgent);
+    m_settings = std::make_unique<CentralSettings>(m_config, [this](const std::string &level, const std::string &m) { log(level, {}, m); });
+    m_settingsTimer.setCallback([this] { settingsRound(); });
     m_outbox = makeOutbox();
     {
         auto o = m_downloads.options();
@@ -313,7 +319,9 @@ bool AgentEngine::start(std::string *err)
         r.installDir = p.installDir;
         m_db.upsertProduct(r);
     }
+    if (!m_identity->load(&why)) log("error", {}, why);   // it goes on without its server, and says so
     m_trust->load();   // before anything that needs the machine's id
+    if (!m_identity->belongsTo(machineHash())) log("error", {}, "this machine's key was made for another machine id: it has to join the fleet again (updraftd enrol)");
     if (!m_policySerials.restore(m_db.readSetting("policy.accepted").value_or("unreadable"))) { if (err) *err = "the record of accepted policies is damaged"; return false; }
     recoverInterrupted();
     startSecrecy();
@@ -333,10 +341,12 @@ bool AgentEngine::start(std::string *err)
     startRestartKeeper();
     startBundleRunner();
     if (m_config.wakeSend) m_wakeSender = std::make_unique<WakeSender>(*m_scheduler, m_wakeTo);
+    joinFleet();
     startWakeLine();
     m_timer.start(std::chrono::milliseconds(m_config.startupDelayMs));
     armDueTimer();   // something may have been waiting for a time when the agent last stopped
     m_openTimer.start(m_openAppInterval);
+    if (m_settings->onTrial()) m_settingsTimer.start(m_settingsEvery);
     return true;
 }
 
@@ -2043,8 +2053,8 @@ std::string AgentEngine::startDesk(const fleet::Command &command, const std::str
 void AgentEngine::startDeskBroker()
 {
     if (!m_config.desktop.enabled) return;
-    DeskBroker::Options o{m_config.desktop, m_config.report.url, m_config.report.token, machineHash(), m_config.stateDir + "/desk.key",
-                          m_config.hostGroups};
+    DeskBroker::Options o{m_config.desktop, m_config.report.url, machineHash(), m_config.stateDir + "/desk.key", m_config.hostGroups,
+                          [this](const std::string &session) { return ticketFor(session); }};
     DeskBroker::Host host;
     host.trust = [this](const fleet::SignedBy &by) { return m_trust->trustFor(by); };
     host.chunk = [this](const std::string &id, const ScriptChunk &c) { onScriptChunk(id, c); };
@@ -2067,7 +2077,8 @@ std::string AgentEngine::startTerminal(const fleet::Command &command) { return m
 void AgentEngine::startTerminalBroker()
 {
     if (!m_config.terminal.enabled) return;
-    TerminalBroker::Options o{m_config.terminal, m_config.report.url, m_config.report.token, machineHash(), m_config.stateDir + "/desk.key",
+    TerminalBroker::Options o{m_config.terminal, m_config.report.url, machineHash(), m_config.stateDir + "/desk.key",
+                              [this](const std::string &session) { return ticketFor(session); },
                               [this] { return m_trust->trust().file() && !m_trust->trust().file()->cosign.empty(); }, m_relay};
     TerminalBroker::Host host;
     host.chunk = [this](const std::string &id, const ScriptChunk &c) { onScriptChunk(id, c); };
@@ -2090,6 +2101,7 @@ std::string AgentEngine::workInTheWay() const
     if (m_job) return "an install";
     if (m_packages && !m_packages->idle()) return "the package manager";
     if (m_bundles && !m_bundles->idle()) return "a file collection";
+    if (m_vms && !m_vms->idle()) return "work on a virtual machine";
     return m_scriptRunning ? "a script" : "";
 }
 
@@ -2276,6 +2288,8 @@ void AgentEngine::handleCommands(const base::Json &envelopes)
         log("error", {}, "ignored " + std::to_string(envelopes.size()) + " command(s): the last command serial in the state database is unreadable");
         return;
     }
+    // Nobody's signature can count yet. They are not refused: the server hands them out again once the trust file is here.
+    if (!m_trust->trust().file() && m_trust->trust().problem().empty()) return;
     for (std::size_t i = 0; i < envelopes.size(); ++i) {
         const std::string bytes = envelopes[i].dump();
         auto v = m_intake->take(bytes, base::Time::now());
@@ -2307,7 +2321,10 @@ void AgentEngine::handleCommands(const base::Json &envelopes)
 std::unique_ptr<ReportOutbox> AgentEngine::makeOutbox()
 {
     ReportOutbox::Hooks hooks;
-    hooks.commandFields = [this] { return commandFields(); };
+    hooks.authorization = [this](const std::string &m, const std::string &u, const std::string &b) { return m_identity->authorization(m, u, b); };
+    hooks.refused = [this](const base::Json &answer) { return serverRefused(answer); };
+    hooks.taken = [this](const base::Json &answer) { serverAnswered(answer); };
+    hooks.fields = [this] { return commandFields(); };
     hooks.onTrust = [this](const std::string &json, const std::string &sigFile, const std::string &roots) {
         const std::int64_t before = m_trust->trust().serial();
         m_trust->take(json, sigFile, roots);
@@ -2318,23 +2335,107 @@ std::unique_ptr<ReportOutbox> AgentEngine::makeOutbox()
     };
     hooks.warn = [this](const std::string &m) { log("warn", {}, m); };
     hooks.settled = [this](bool taken) { if (m_wake) m_wake->reported(taken); };
-    ReportOutbox::Settings s{m_config.report.url, m_config.report.token,
-                             m_config.github.userAgent, m_config.report.commands};
+    ReportOutbox::Settings s{m_config.report.url, m_config.github.userAgent, m_config.report.commands};
     if (m_config.report.url.empty()) s.url.clear();
     return std::make_unique<ReportOutbox>(std::make_unique<StateDbReportStore>(m_db), std::make_unique<io::ScopedHttpClient>(m_sharedHttp),
                                           std::move(s), std::move(hooks));
 }
 
+// Why the server does not take this machine's requests. Whether to try once more.
+bool AgentEngine::serverRefused(const base::Json &answer)
+{
+    const std::string &code = answer["code"].asString();
+    if (const auto next = answer["next"].integer(); code == "behind" && next) {   // this machine was set back to an earlier state
+        m_identity->goOnFrom(*next);
+        return true;
+    }
+    if (std::exchange(m_serverRefusal, code) != code) log("error", {}, "the fleet server refuses this machine: " + answer["message"].asString());
+    return false;
+}
+
+// New settings are given half an hour to reach the server. Without it nobody could put them right from there.
+void AgentEngine::settingsRound()
+{
+    constexpr int kRounds = 6;
+    if (m_reloadWanted) return reloadWhenIdle();
+    if (!m_settings->onTrial()) return;
+    m_reloadWanted = ++m_settingsRounds >= kRounds && m_settings->giveUp();
+    if (m_reloadWanted) return reloadWhenIdle();
+    flushReports();
+    m_settingsTimer.start(m_settingsEvery);
+}
+
+void AgentEngine::reloadWhenIdle()
+{
+    const bool inUse = (m_desk && m_desk->active()) || (m_terminal && m_terminal->active());
+    if (busy() || inUse || !workInTheWay().empty()) return m_settingsTimer.start(std::min(m_settingsEvery, std::chrono::milliseconds(15000)));
+    m_reloadWanted = false;
+    log("info", {}, "the agent starts again with new settings");
+    emitEvent("reloadPending", base::Json::Object{});
+}
+
+void AgentEngine::serverAnswered(const base::Json &answer)
+{
+    m_serverRefusal.clear();
+    const std::string told = m_settings->seen().dump();
+    m_settings->reached();
+    if (m_settings->take(answer["settings"], m_trust->trust(), machineHash(), base::Time::now())) {
+        if (!std::exchange(m_reloadWanted, true)) m_scheduler->post([this] { reloadWhenIdle(); });
+    } else if (m_settings->seen().dump() != told) {
+        m_scheduler->post([this] { flushReports(); });   // they stay, or were refused: the console should not wait hours to hear it
+    }
+    std::string why;
+    if (answer["certificate"].isString() && !m_identity->keepCertificate(answer["certificate"].asString(), &why)) log("warn", {}, why);
+    if (m_tickets.size() > 64) m_tickets.clear();
+    for (const auto &[session, ticket] : answer["tickets"].object()) m_tickets[session] = ticket.asString();
+    m_joining->renewIfDue(base::Time::now(), [this](const Joining::Result &r) {
+        log(r.ok ? "info" : "warn", {}, r.ok ? "this machine has a new key" : "this machine could not renew its key: " + r.message);
+    });
+}
+
+std::string AgentEngine::ticketFor(const std::string &session) const
+{
+    const auto it = m_tickets.find(session);
+    return it == m_tickets.end() ? std::string() : it->second;
+}
+
+// Into the fleet with the code an installer left, or because someone ran `updraftd enrol` meanwhile.
+void AgentEngine::joinFleet()
+{
+    if (m_config.report.url.empty() || m_identity->joined() || m_joining->busy() || std::chrono::steady_clock::now() < m_joinNotBefore) return;
+    std::string why;
+    if (!m_identity->load(&why)) return log("error", {}, why);
+    const std::string file = m_config.stateDir + MachineIdentity::kCodeFile;
+    const bool inFile = base::Fs::existsAny(file);
+    if (m_identity->joined() || (!inFile && m_config.enrolCode.empty())) return;
+    const auto code = inFile ? base::Fs::readFile(file, 256, &why) : std::optional(m_config.enrolCode);
+    if (!code) return log("error", {}, why);
+    m_joining->join(*code, machineHash(), [this, file](const Joining::Result &r) {
+        if (!r.ok) {
+            m_joinNotBefore = std::chrono::steady_clock::now() + std::chrono::minutes(5);
+            return log("warn", {}, "this machine could not join the fleet: " + r.message);
+        }
+        base::Fs::remove(file);
+        log("info", {}, "this machine has joined the fleet");
+        const std::string left = m_config.enrolCode.empty() || m_config.file.empty() ? std::string() : Enrolment::dropCode(m_config.file);
+        if (!left.empty()) log("warn", {}, "the enrolment code is still in " + m_config.file + ": " + left);
+        m_config.enrolCode.clear();
+        startWakeLine();
+        flushReports();
+    });
+}
+
 // With report.live: the server says at once when a command waits, and the usual report fetches it.
 void AgentEngine::startWakeLine()
 {
-    if (!m_config.report.live) return;
+    if (!m_config.report.live || !m_identity->joined() || m_wake) return;
     WakeLine::Hooks hooks;
     hooks.fields = [this] { return commandFields(); };
     hooks.allowed = [this] { return !(m_config.deferOnMetered && m_metered && m_metered()); };
     hooks.wake = [this] { m_outbox->flushFresh(); };
     m_wake = std::make_unique<WakeLine>(*m_scheduler, std::make_unique<io::ScopedHttpClient>(m_sharedHttp),
-                                        WakeLine::Settings{WakeLine::urlFor(m_config.report.url), m_config.report.token, m_config.github.userAgent, m_config.report.liveTransports}, std::move(hooks));
+                                        WakeLine::Settings{WakeLine::urlFor(m_config.report.url), m_config.github.userAgent,
+                                                           [this](const std::string &m, const std::string &u, const std::string &b) { return m_identity->authorization(m, u, b); }, m_config.report.liveTransports}, std::move(hooks));
     m_wake->start();
 }
 
@@ -2347,6 +2448,7 @@ base::Json::Object AgentEngine::commandFields() const
     o["host_groups"] = std::move(groups);
     m_intake->describe(o);
     o["trust_seen"] = m_trust->seen();
+    if (m_settings->on()) o["settings_seen"] = m_settings->seen();
     return o;
 }
 
@@ -2356,7 +2458,11 @@ void AgentEngine::queueRecord(const base::Json &r)
     m_scheduler->post([this] { flushReports(); });
 }
 
-void AgentEngine::flushReports() { m_outbox->flush(); }
+void AgentEngine::flushReports()
+{
+    joinFleet();
+    m_outbox->flush();
+}
 
 // ---------------------------------------------------------------- ask before installing
 

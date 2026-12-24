@@ -5,7 +5,7 @@ policyRepo=acme/policy path=channels.json ref=main
 root=given machineId=m1
 hostGroups=[] platform=linux-x64
 source=github  auth=
-report= token= state=true telemetry=false identify=false commands=false label=
+report= state=true telemetry=false identify=false commands=false label=
 external=false [] [] []
 keep=3 undo=72 interval=240 jitter=10 startup=3000 metered=true maxBps=0
 window=off schedule=-,off mode=auto
@@ -19,7 +19,7 @@ policyRepo=acme/policy path=channels.json ref=main
 root=given machineId=<default>
 hostGroups=[] platform=<default>
 source=github  auth=
-report= token= state=true telemetry=false identify=false commands=false label=
+report= state=true telemetry=false identify=false commands=false label=
 external=false [] [] []
 keep=3 undo=72 interval=240 jitter=10 startup=3000 metered=true maxBps=0
 window=off schedule=-,off mode=auto
@@ -33,7 +33,7 @@ policyRepo=acme/policy path=channels.json ref=main
 root=given machineId=<default>
 hostGroups=[] platform=<default>
 source=github  auth=
-report= token= state=true telemetry=false identify=false commands=false label=
+report= state=true telemetry=false identify=false commands=false label=
 external=false [] [] []
 keep=3 undo=72 interval=240 jitter=10 startup=3000 metered=true maxBps=0
 window=off schedule=-,off mode=auto
@@ -49,7 +49,7 @@ policyRepo=acme/policy path=channels.json ref=main
 root=given machineId=m1
 hostGroups=[] platform=linux-x64
 source=github  auth=
-report= token= state=true telemetry=false identify=false commands=false label=
+report= state=true telemetry=false identify=false commands=false label=
 external=false [] [] []
 keep=3 undo=72 interval=240 jitter=10 startup=3000 metered=true maxBps=0
 window=off schedule=-,off mode=auto
@@ -75,7 +75,7 @@ policyRepo=acme/policy path=channels.json ref=main
 root=given machineId=m1
 hostGroups=[] platform=linux-x64
 source=github  auth=
-report= token= state=true telemetry=false identify=false commands=false label=
+report= state=true telemetry=false identify=false commands=false label=
 external=false [] [] []
 keep=3 undo=72 interval=240 jitter=10 startup=3000 metered=true maxBps=0
 window=off schedule=-,off mode=auto
@@ -89,7 +89,7 @@ policyRepo=acme/policy path=channels.json ref=main
 root=given machineId=m1
 hostGroups=[] platform=linux-x64
 source=github  auth=
-report= token= state=true telemetry=false identify=false commands=false label=
+report= state=true telemetry=false identify=false commands=false label=
 external=false [] [] []
 keep=3 undo=72 interval=240 jitter=10 startup=3000 metered=true maxBps=0
 window=off schedule=-,off mode=auto
@@ -103,7 +103,7 @@ policyRepo=acme/policy path=channels.json ref=main
 root=given machineId=m1
 hostGroups=[] platform=linux-x64
 source=github  auth=
-report= token= state=true telemetry=false identify=false commands=false label=
+report= state=true telemetry=false identify=false commands=false label=
 external=false [] [] []
 keep=1 undo=0 interval=1 jitter=50 startup=3000 metered=true maxBps=0
 window=off schedule=-,off mode=auto
@@ -117,7 +117,7 @@ policyRepo=acme/policy path=channels.json ref=main
 root=given machineId=m1
 hostGroups=[] platform=linux-x64
 source=github  auth=
-report= token= state=true telemetry=false identify=false commands=false label=
+report= state=true telemetry=false identify=false commands=false label=
 external=false [] [] []
 keep=3 undo=72 interval=240 jitter=10 startup=3000 metered=true maxBps=0
 window=off schedule=-,off mode=auto
@@ -131,7 +131,7 @@ policyRepo=acme/policy path=channels.json ref=main
 root=given machineId=m1
 hostGroups=[] platform=linux-x64
 source=github  auth=
-report= token= state=true telemetry=false identify=false commands=false label=
+report= state=true telemetry=false identify=false commands=false label=
 external=false [] [] []
 keep=7 undo=72 interval=240 jitter=0 startup=3000 metered=true maxBps=0
 window=off schedule=-,off mode=auto
@@ -145,7 +145,7 @@ policyRepo=acme/policy path=channels.json ref=main
 root=given machineId=m1
 hostGroups=[] platform=linux-x64
 source=github  auth=
-report= token= state=true telemetry=false identify=false commands=false label=
+report= state=true telemetry=false identify=false commands=false label=
 external=false [] [] []
 keep=3 undo=72 interval=240 jitter=10 startup=3000 metered=true maxBps=1048576
 window=off schedule=-,off mode=auto
@@ -159,7 +159,7 @@ policyRepo=acme/policy path=channels.json ref=main
 root=given machineId=m1
 hostGroups=[] platform=linux-x64
 source=github  auth=
-report= token= state=true telemetry=false identify=false commands=false label=
+report= state=true telemetry=false identify=false commands=false label=
 external=false [] [] []
 keep=3 undo=72 interval=240 jitter=10 startup=3000 metered=true maxBps=0
 window=off schedule=-,off mode=auto
@@ -173,7 +173,7 @@ policyRepo=acme/policy path=channels.json ref=main
 root=given machineId=m1
 hostGroups=[] platform=linux-x64
 source=github  auth=
-report= token= state=true telemetry=false identify=false commands=false label=
+report= state=true telemetry=false identify=false commands=false label=
 external=false [] [] []
 keep=3 undo=72 interval=240 jitter=10 startup=3000 metered=true maxBps=0
 window=off schedule=-,off mode=auto
@@ -187,7 +187,7 @@ policyRepo=acme/policy path=channels.json ref=main
 root=given machineId=m1
 hostGroups=[] platform=linux-x64
 source=github  auth=
-report= token= state=true telemetry=false identify=false commands=false label=
+report= state=true telemetry=false identify=false commands=false label=
 external=false [] [] []
 keep=3 undo=72 interval=240 jitter=10 startup=3000 metered=false maxBps=0
 window=off schedule=-,off mode=auto
@@ -201,7 +201,7 @@ policyRepo=acme/policy path=channels.json ref=main
 root=given machineId=m1
 hostGroups=[] platform=linux-x64
 source=github  auth=
-report= token= state=true telemetry=false identify=false commands=false label=
+report= state=true telemetry=false identify=false commands=false label=
 external=false [] [] []
 keep=3 undo=72 interval=240 jitter=10 startup=3000 metered=true maxBps=0
 window=off schedule=-,off mode=auto
@@ -215,7 +215,7 @@ policyRepo=acme/policy path=channels.json ref=main
 root=given machineId=m1
 hostGroups=[a|b||] platform=linux-x64
 source=github  auth=
-report= token= state=true telemetry=false identify=false commands=false label=
+report= state=true telemetry=false identify=false commands=false label=
 external=false [] [] []
 keep=3 undo=72 interval=240 jitter=10 startup=3000 metered=true maxBps=0
 window=off schedule=-,off mode=auto
@@ -229,7 +229,7 @@ policyRepo=acme/policy path=channels.json ref=main
 root=given machineId=m1
 hostGroups=[] platform=linux-x64
 source=github  auth=
-report= token= state=true telemetry=false identify=false commands=false label=
+report= state=true telemetry=false identify=false commands=false label=
 external=false [] [] []
 keep=3 undo=72 interval=240 jitter=10 startup=3000 metered=true maxBps=0
 window=off schedule=-,off mode=auto
@@ -243,7 +243,7 @@ policyRepo=acme/policy path=channels.json ref=main
 root=given machineId=m1
 hostGroups=[] platform=linux-x64
 source=github  auth=
-report= token= state=true telemetry=false identify=false commands=false label=
+report= state=true telemetry=false identify=false commands=false label=
 external=false [] [] []
 keep=3 undo=72 interval=240 jitter=10 startup=3000 metered=true maxBps=0
 window=off schedule=-,off mode=ask
@@ -259,7 +259,7 @@ policyRepo=acme/policy path=channels.json ref=main
 root=given machineId=m1
 hostGroups=[] platform=linux-x64
 source=github  auth=
-report= token= state=true telemetry=false identify=false commands=false label=
+report= state=true telemetry=false identify=false commands=false label=
 external=false [] [] []
 keep=3 undo=72 interval=240 jitter=10 startup=3000 metered=true maxBps=0
 window=off schedule=-,off mode=auto
@@ -273,7 +273,7 @@ policyRepo=acme/policy path=channels.json ref=main
 root=given machineId=m1
 hostGroups=[] platform=linux-x64
 source=github  auth=
-report= token= state=true telemetry=false identify=false commands=false label=
+report= state=true telemetry=false identify=false commands=false label=
 external=false [] [] []
 keep=3 undo=72 interval=240 jitter=10 startup=3000 metered=true maxBps=0
 window=120-300/17 schedule=-,off mode=auto
@@ -289,7 +289,7 @@ policyRepo=acme/policy path=channels.json ref=main
 root=given machineId=m1
 hostGroups=[] platform=linux-x64
 source=github  auth=
-report= token= state=true telemetry=false identify=false commands=false label=
+report= state=true telemetry=false identify=false commands=false label=
 external=false [] [] []
 keep=3 undo=72 interval=240 jitter=10 startup=3000 metered=true maxBps=0
 window=off schedule=-,180-240/6 mode=auto
@@ -305,7 +305,7 @@ policyRepo=acme/policy path=channels.json ref=main
 root=given machineId=m1
 hostGroups=[] platform=linux-x64
 source=github  auth=
-report= token= state=true telemetry=false identify=false commands=false label=
+report= state=true telemetry=false identify=false commands=false label=
 external=false [] [] []
 keep=3 undo=72 interval=240 jitter=10 startup=3000 metered=true maxBps=0
 window=off schedule=-,off mode=auto
@@ -319,7 +319,7 @@ policyRepo=acme/policy path=channels.json ref=main
 root=given machineId=m1
 hostGroups=[] platform=linux-x64
 source=github  auth=
-report= token= state=true telemetry=false identify=false commands=false label=
+report= state=true telemetry=false identify=false commands=false label=
 external=false [] [] []
 keep=3 undo=72 interval=240 jitter=10 startup=3000 metered=true maxBps=0
 window=off schedule=-,off mode=auto
@@ -335,7 +335,7 @@ policyRepo=acme/policy path=channels.json ref=main
 root=given machineId=m1
 hostGroups=[] platform=linux-x64
 source=github  auth=
-report= token= state=true telemetry=false identify=false commands=false label=
+report= state=true telemetry=false identify=false commands=false label=
 external=false [] [] []
 keep=3 undo=72 interval=240 jitter=10 startup=3000 metered=true maxBps=0
 window=off schedule=-,off mode=auto
@@ -349,7 +349,7 @@ policyRepo=acme/policy path=channels.json ref=main
 root=given machineId=m1
 hostGroups=[] platform=linux-x64
 source=github  auth=
-report= token= state=true telemetry=false identify=false commands=false label=
+report= state=true telemetry=false identify=false commands=false label=
 external=false [] [] []
 keep=3 undo=72 interval=240 jitter=10 startup=3000 metered=true maxBps=0
 window=off schedule=-,off mode=auto
@@ -367,7 +367,7 @@ policyRepo=acme/policy path=channels.json ref=main
 root=given machineId=m1
 hostGroups=[] platform=linux-x64
 source=github  auth=
-report= token= state=true telemetry=false identify=false commands=false label=
+report= state=true telemetry=false identify=false commands=false label=
 external=false [] [] []
 keep=3 undo=72 interval=240 jitter=10 startup=3000 metered=true maxBps=0
 window=off schedule=-,off mode=auto
@@ -381,7 +381,7 @@ policyRepo=acme/policy path=channels.json ref=main
 root=given machineId=m1
 hostGroups=[] platform=linux-x64
 source=https https://updates.example.com/base/ auth=Bearer x
-report= token= state=true telemetry=false identify=false commands=false label=
+report= state=true telemetry=false identify=false commands=false label=
 external=false [] [] []
 keep=3 undo=72 interval=240 jitter=10 startup=3000 metered=true maxBps=0
 window=off schedule=-,off mode=auto
@@ -395,7 +395,7 @@ policyRepo=acme/policy path=channels.json ref=main
 root=given machineId=m1
 hostGroups=[] platform=linux-x64
 source=https file:///srv/mirror auth=
-report= token= state=true telemetry=false identify=false commands=false label=
+report= state=true telemetry=false identify=false commands=false label=
 external=false [] [] []
 keep=3 undo=72 interval=240 jitter=10 startup=3000 metered=true maxBps=0
 window=off schedule=-,off mode=auto
@@ -409,7 +409,7 @@ policyRepo=acme/policy path=channels.json ref=main
 root=given machineId=m1
 hostGroups=[] platform=linux-x64
 source=https http://localhost:8080/x auth=
-report= token= state=true telemetry=false identify=false commands=false label=
+report= state=true telemetry=false identify=false commands=false label=
 external=false [] [] []
 keep=3 undo=72 interval=240 jitter=10 startup=3000 metered=true maxBps=0
 window=off schedule=-,off mode=auto
@@ -439,7 +439,7 @@ policyRepo=acme/policy path=channels.json ref=main
 root=given machineId=m1
 hostGroups=[] platform=linux-x64
 source=github  auth=
-report= token= state=true telemetry=false identify=false commands=false label=
+report= state=true telemetry=false identify=false commands=false label=
 external=false [] [] []
 keep=3 undo=72 interval=240 jitter=10 startup=3000 metered=true maxBps=0
 window=off schedule=-,off mode=auto
@@ -453,7 +453,7 @@ policyRepo=acme/policy path=channels.json ref=main
 root=given machineId=m1
 hostGroups=[] platform=linux-x64
 source=github  auth=
-report= token= state=true telemetry=false identify=false commands=false label=
+report= state=true telemetry=false identify=false commands=false label=
 external=false [] [] []
 keep=3 undo=72 interval=240 jitter=10 startup=3000 metered=true maxBps=0
 window=off schedule=-,off mode=auto
@@ -467,7 +467,7 @@ policyRepo=/ path=channels.json ref=main
 root=given machineId=<default>
 hostGroups=[] platform=<default>
 source=https https://u.example.com auth=
-report= token= state=true telemetry=false identify=false commands=false label=
+report= state=true telemetry=false identify=false commands=false label=
 external=false [] [] []
 keep=3 undo=72 interval=240 jitter=10 startup=3000 metered=true maxBps=0
 window=off schedule=-,off mode=auto
@@ -482,7 +482,7 @@ policyRepo=acme/policy path=channels.json ref=main
 root=given machineId=m1
 hostGroups=[] platform=linux-x64
 source=github  auth=
-report=https://fleet.example.com/r token=tok state=false telemetry=true identify=true commands=true label=Desk 1
+report=https://fleet.example.com/r state=false telemetry=true identify=true commands=true label=Desk 1
 external=false [] [] []
 keep=3 undo=72 interval=240 jitter=10 startup=3000 metered=true maxBps=0
 window=off schedule=-,off mode=auto
@@ -496,7 +496,7 @@ policyRepo=acme/policy path=channels.json ref=main
 root=given machineId=m1
 hostGroups=[] platform=linux-x64
 source=github  auth=
-report=http://127.0.0.1:9000/r token= state=true telemetry=false identify=false commands=false label=
+report=http://127.0.0.1:9000/r state=true telemetry=false identify=false commands=false label=
 external=false [] [] []
 keep=3 undo=72 interval=240 jitter=10 startup=3000 metered=true maxBps=0
 window=off schedule=-,off mode=auto
@@ -506,7 +506,7 @@ swap= restart=[] stop=[] pid=0
 == reportHttp
 ERROR: report.url must be an https URL
 == reportUserinfo
-ERROR: report.url must not contain a user name or password; use report.token
+ERROR: report.url must not contain a user name or password
 == reportEmpty
 ERROR: report.url must be an https URL
 == reportQuery
@@ -516,7 +516,7 @@ policyRepo=acme/policy path=channels.json ref=main
 root=given machineId=m1
 hostGroups=[] platform=linux-x64
 source=github  auth=
-report=https://fleet.example.com/r?x=1 token= state=true telemetry=false identify=false commands=false label=
+report=https://fleet.example.com/r?x=1 state=true telemetry=false identify=false commands=false label=
 external=false [] [] []
 keep=3 undo=72 interval=240 jitter=10 startup=3000 metered=true maxBps=0
 window=off schedule=-,off mode=auto
@@ -532,7 +532,7 @@ policyRepo=acme/policy path=channels.json ref=main
 root=given machineId=m1
 hostGroups=[] platform=linux-x64
 source=github  auth=
-report=https://f.example.com token= state=true telemetry=false identify=false commands=false label=012345678901234567890123456789012345678901234567890123456789
+report=https://f.example.com state=true telemetry=false identify=false commands=false label=012345678901234567890123456789012345678901234567890123456789
 external=false [] [] []
 keep=3 undo=72 interval=240 jitter=10 startup=3000 metered=true maxBps=0
 window=off schedule=-,off mode=auto
@@ -546,7 +546,7 @@ policyRepo=acme/policy path=channels.json ref=main
 root=given machineId=m1
 hostGroups=[] platform=linux-x64
 source=github  auth=
-report=https://f.example.com token= state=true telemetry=false identify=false commands=false label=0123456789012345678901234567890123456789012345678901234567😀
+report=https://f.example.com state=true telemetry=false identify=false commands=false label=0123456789012345678901234567890123456789012345678901234567😀
 external=false [] [] []
 keep=3 undo=72 interval=240 jitter=10 startup=3000 metered=true maxBps=0
 window=off schedule=-,off mode=auto
@@ -555,8 +555,6 @@ ipc=ipc github=https://api.github.com token=
 swap= restart=[] stop=[] pid=0
 == reportLabelNewline
 ERROR: report.label must be one line of at most 60 characters
-== reportTokenNewline
-ERROR: report.token must be a single line
 == reportBoolsAsNumbers
 scope=system
 stateDir=/s
@@ -564,7 +562,7 @@ policyRepo=acme/policy path=channels.json ref=main
 root=given machineId=m1
 hostGroups=[] platform=linux-x64
 source=github  auth=
-report=https://f.example.com token= state=true telemetry=false identify=false commands=false label=
+report=https://f.example.com state=true telemetry=false identify=false commands=false label=
 external=false [] [] []
 keep=3 undo=72 interval=240 jitter=10 startup=3000 metered=true maxBps=0
 window=off schedule=-,off mode=auto
@@ -578,7 +576,7 @@ policyRepo=acme/policy path=channels.json ref=main
 root=given machineId=m1
 hostGroups=[] platform=linux-x64
 source=github  auth=
-report= token= state=true telemetry=false identify=false commands=false label=
+report= state=true telemetry=false identify=false commands=false label=
 external=true [acme-app|b.c_d] [downloads.example.com] [EULA 2]
 keep=3 undo=72 interval=240 jitter=10 startup=3000 metered=true maxBps=0
 window=off schedule=-,off mode=auto
@@ -600,7 +598,7 @@ policyRepo=acme/policy path=channels.json ref=main
 root=given machineId=m1
 hostGroups=[] platform=linux-x64
 source=github  auth=
-report= token= state=true telemetry=false identify=false commands=false label=
+report= state=true telemetry=false identify=false commands=false label=
 external=false [] [] [xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx]
 keep=3 undo=72 interval=240 jitter=10 startup=3000 metered=true maxBps=0
 window=off schedule=-,off mode=auto
@@ -616,7 +614,7 @@ policyRepo=acme/policy path=channels.json ref=main
 root=given machineId=m1
 hostGroups=[] platform=linux-x64
 source=github  auth=
-report= token= state=true telemetry=false identify=false commands=false label=
+report= state=true telemetry=false identify=false commands=false label=
 external=false [] [] []
 keep=3 undo=72 interval=240 jitter=10 startup=3000 metered=true maxBps=0
 window=off schedule=-,off mode=auto
@@ -631,7 +629,7 @@ policyRepo=acme/policy path=channels.json ref=main
 root=given machineId=m1
 hostGroups=[] platform=linux-x64
 source=github  auth=
-report= token= state=true telemetry=false identify=false commands=false label=
+report= state=true telemetry=false identify=false commands=false label=
 external=false [] [] []
 keep=3 undo=72 interval=240 jitter=10 startup=3000 metered=true maxBps=0
 window=off schedule=-,off mode=auto
@@ -646,7 +644,7 @@ policyRepo=acme/policy path=channels.json ref=main
 root=given machineId=m1
 hostGroups=[] platform=linux-x64
 source=github  auth=
-report= token= state=true telemetry=false identify=false commands=false label=
+report= state=true telemetry=false identify=false commands=false label=
 external=false [] [] []
 keep=3 undo=72 interval=240 jitter=10 startup=3000 metered=true maxBps=0
 window=off schedule=-,off mode=auto
@@ -673,7 +671,7 @@ policyRepo=acme/policy path=channels.json ref=main
 root=given machineId=m1
 hostGroups=[] platform=linux-x64
 source=github  auth=
-report= token= state=true telemetry=false identify=false commands=false label=
+report= state=true telemetry=false identify=false commands=false label=
 external=false [] [] []
 keep=3 undo=72 interval=240 jitter=10 startup=3000 metered=true maxBps=0
 window=off schedule=-,off mode=auto
@@ -688,7 +686,7 @@ policyRepo=acme/policy path=channels.json ref=main
 root=given machineId=m1
 hostGroups=[] platform=linux-x64
 source=github  auth=
-report= token= state=true telemetry=false identify=false commands=false label=
+report= state=true telemetry=false identify=false commands=false label=
 external=false [acme
 ] [x.example.com
 ] []
@@ -704,7 +702,7 @@ policyRepo=acme/policy path=channels.json ref=main
 root=given machineId=m1
 hostGroups=[] platform=linux-x64
 source=github  auth=
-report= token= state=true telemetry=false identify=false commands=false label=
+report= state=true telemetry=false identify=false commands=false label=
 external=false [] [] []
 keep=5 undo=72 interval=240 jitter=10 startup=3000 metered=true maxBps=0
 window=off schedule=-,off mode=auto
@@ -720,7 +718,7 @@ policyRepo=acme/policy path=channels.json ref=main
 root=given machineId=m1
 hostGroups=[] platform=linux-x64
 source=https https://u.example.com/a%20b auth=
-report= token= state=true telemetry=false identify=false commands=false label=
+report= state=true telemetry=false identify=false commands=false label=
 external=false [] [] []
 keep=3 undo=72 interval=240 jitter=10 startup=3000 metered=true maxBps=0
 window=off schedule=-,off mode=auto
@@ -734,7 +732,7 @@ policyRepo=acme/policy path=channels.json ref=main
 root=given machineId=m1
 hostGroups=[] platform=linux-x64
 source=https https://u.example.com:443/a auth=
-report= token= state=true telemetry=false identify=false commands=false label=
+report= state=true telemetry=false identify=false commands=false label=
 external=false [] [] []
 keep=3 undo=72 interval=240 jitter=10 startup=3000 metered=true maxBps=0
 window=off schedule=-,off mode=auto
@@ -748,7 +746,7 @@ policyRepo=acme/policy path=channels.json ref=main
 root=given machineId=m1
 hostGroups=[] platform=linux-x64
 source=github  auth=
-report= token= state=true telemetry=false identify=false commands=false label=
+report= state=true telemetry=false identify=false commands=false label=
 external=false [] [] []
 keep=3 undo=72 interval=240 jitter=10 startup=3000 metered=true maxBps=0
 window=off schedule=-,off mode=auto
@@ -762,7 +760,7 @@ policyRepo=acme/policy path=channels.json ref=main
 root=given machineId=m1
 hostGroups=[] platform=linux-x64
 source=github  auth=
-report= token= state=true telemetry=false identify=false commands=false label=
+report= state=true telemetry=false identify=false commands=false label=
 external=false [] [] []
 keep=3 undo=72 interval=240 jitter=10 startup=3000 metered=true maxBps=0
 window=off schedule=-,off mode=auto
@@ -776,7 +774,7 @@ policyRepo=acme/policy path=p/c.json ref=release
 root=given machineId=m1
 hostGroups=[] platform=linux-x64
 source=github  auth=
-report= token= state=true telemetry=false identify=false commands=false label=
+report= state=true telemetry=false identify=false commands=false label=
 external=false [] [] []
 keep=3 undo=72 interval=240 jitter=10 startup=3000 metered=true maxBps=0
 window=off schedule=-,off mode=auto

@@ -97,10 +97,10 @@ const std::map<std::string, Setter> &setters()
         {"root", [](const Json &v, const std::string &d, FleetServer::Options *o) { return path(v, d, &o->rootFile); }},
         {"updates_port", [](const Json &v, const std::string &, FleetServer::Options *o) { return port(v, &o->updates.httpPort); }},
         {"gopher_port", [](const Json &v, const std::string &, FleetServer::Options *o) { return port(v, &o->updates.gopherPort); }},
+        {"old_clients_port", [](const Json &v, const std::string &, FleetServer::Options *o) { return port(v, &o->oldClientsPort); }},
         {"updates_bind", [](const Json &v, const std::string &, FleetServer::Options *o) { return text(v, &o->updates.bind); }},
         {"data", [](const Json &v, const std::string &d, FleetServer::Options *o) { return path(v, d, &o->dataFile); }},
         {"db_url", [](const Json &v, const std::string &, FleetServer::Options *o) { return text(v, &o->dbUrl); }},
-        {"report_token", [](const Json &v, const std::string &, FleetServer::Options *o) { return text(v, &o->reportToken); }},
         {"admin_token", [](const Json &v, const std::string &, FleetServer::Options *o) { return text(v, &o->adminToken); }},
         {"tls", [](const Json &v, const std::string &d, FleetServer::Options *o) { return path(v, d, &o->http.tlsCert); }},
         {"tls_key", [](const Json &v, const std::string &d, FleetServer::Options *o) { return path(v, d, &o->http.tlsKey); }},
@@ -170,7 +170,7 @@ bool ServerConfig::createIfMissing(const std::string &file, std::string *why)
     if (Fs::existsAny(file)) return true;
     Json c;
     c.set("bind", "127.0.0.1").set("port", 8444).set("data", "fleet.sqlite");
-    c.set("report_token", freshToken()).set("admin_token", freshToken());
+    c.set("admin_token", freshToken());
     if (!Fs::writeFileAtomic(file, c.dump(2) + "\n", &err)) return fail(why, "cannot write " + file + ": " + err);
     if (!updraft::base::TrustedPath::restrictToOwner(file, &err)) return fail(why, err);
     return true;

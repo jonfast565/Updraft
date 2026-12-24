@@ -25,7 +25,7 @@ FROM="$HERE/$(part "$VERSION")"
 # Everything here decides what root runs, so only root may change it.
 mkdir -p "$TO"
 chown root:wheel "$TO"; chmod 755 "$TO"
-[ ! -f "$1" ] || install -o root -g wheel -m 644 "$1" "$TO/config.jsn"
+[ ! -f "$1" ] || install -o root -g wheel -m 600 "$1" "$TO/config.jsn"   # it may hold an enrolment code
 install -o root -g wheel -m 755 "$FROM/updraft-client" "$TO/updraft-client"
 install -o root -g wheel -m 644 "$HERE/com.updraft.client.plist" "$JOB"
 rm -rf /Applications/Updraft.app

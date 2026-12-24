@@ -3,6 +3,7 @@
 #include "StoreFixture.h"
 #include "../accounts/AccountsServer.h"
 #include "FleetServer.h"
+#include "TestMachines.h"
 #include "ComplianceHistory.h"
 #include "FleetCare.h"
 #include "FleetMetrics.h"
@@ -26,6 +27,7 @@
 #include "updraft/fleet/MachineTags.h"
 #include "updraft/fleet/RuleLanguage.h"
 #include "updraft/fleet/WakePlan.h"
+#include "updraft/model/EnrolCode.h"
 
 #include <thread>
 
@@ -51,7 +53,7 @@ struct Api {
         o.adminToken = "ADMIN-TOKEN";
         server = std::make_unique<FleetServer>(o);
         std::string err;
-        REQUIRE_MESSAGE(server->start(&err), err.c_str());
+        REQUIRE_MESSAGE(server->start(&err), err.c_str()); updraft::test::TestMachines::of(*server);
         base = "http://127.0.0.1:" + std::to_string(server->port());
     }
     test::Fetch::Answer call(const std::string &method, const std::string &path, const std::string &body = {}, const std::string &token = "ADMIN-TOKEN") const
@@ -503,13 +505,14 @@ public:
                 REQUIRE(s.db->execute("INSERT INTO machine_keys(machine, received, card) VALUES (?,?,?)", {m, "2026-12-21T12:00:00Z", "{}"}));
                 s.report(Json().set("type", "trust").set("machine", m).set("root", std::string(64, 'a')).set("serial", 0), 0);
                 REQUIRE(s.db->execute("INSERT INTO machine_about(machine, tags, note, changed, changed_by) VALUES (?,?,?,?,?)", {m, "lab", "note", "2026-12-21T12:00:00Z", "alice"}));
+                REQUIRE(s.db->execute("INSERT INTO enrolled_machines(machine, key, before_key, access, code, check_value, chain, vouch, certificate, enrolled, asked, ledger) VALUES (?,'','','open','','','','','','','','')", {m}));
             }
             const auto counted = [&] { return FleetSummary(*s.db).build({}, s.now)["products"][0]["machines"].asInt(); };
             UPDRAFT_COMPARE(counted(), std::int64_t(2));
             const ForgottenMachines forgotten(*s.db);
             REQUIRE(forgotten.forget(Store::kMachine, s.now));
             REQUIRE(forgotten.forget(Store::kMachine, s.now));   // twice does no harm
-            for (const char *table : {"machine_telemetry", "telemetry_history", "machine_state", "machine_keys", "machine_trust", "machine_wake", "machine_about", "rule_exceptions"}) {
+            for (const char *table : {"machine_telemetry", "telemetry_history", "machine_state", "machine_keys", "machine_trust", "machine_wake", "machine_about", "rule_exceptions", "enrolled_machines"}) {
                 const std::string of = std::string("SELECT COUNT(*) FROM ") + table + " WHERE machine = ?";
                 REQUIRE_MESSAGE(s.count(of.c_str(), {Store::kMachine}) == 0, table);
                 REQUIRE_MESSAGE(s.count(of.c_str(), {Store::kOther}) > 0, table);
@@ -575,7 +578,8 @@ public:
             REQUIRE(p.waitForFinished(60000));
             return p.exitCode();
         };
-        UPDRAFT_COMPARE(init({"--policy-repo", "acme/policy", "--root", root}), 2);                               // no product
+        UPDRAFT_COMPARE(init({"--root", root}), 2);                                                              // no place for updates
+        UPDRAFT_COMPARE(init({"--policy-repo", "acme/policy", "--root", root, "--code", "ABC"}), 2);               // no server
         UPDRAFT_COMPARE(init({"--policy-repo", "acme/policy", "--root", file + ".nothing", "--product", "app=acme/app"}), 2);
         UPDRAFT_COMPARE(init({"--policy-repo", "acme/policy", "--root", root, "--product", "app"}), 2);           // GitHub needs its repository
         UPDRAFT_COMPARE(init({"--source", "http://example.org/x", "--root", root, "--product", "app"}), 2);       // not https
@@ -592,6 +596,21 @@ public:
         REQUIRE(!(c->vms.enabled || c->desktop.enabled || c->terminal.enabled || c->restart.enabled || c->netboot.enabled || c->wakeSend || c->nearby.serve));
         UPDRAFT_COMPARE(init({"--policy-repo", "acme/other", "--root", root, "--product", "app=acme/app"}), 1);   // never over one that is there
         UPDRAFT_COMPARE(base::Fs::readFile(file, 1 << 20).value(), text);
+
+        // The least: a server and a code. The fleet's settings bring the rest.
+        const std::string code = EnrolCode::from(base::Crypto::randomBytes(EnrolCode::kHalf), base::Crypto::generateKeyPair().secretKey)->text();
+        REQUIRE(base::Fs::remove(file));
+        UPDRAFT_COMPARE(init({"--root", root, "--server", "https://fleet.example.org", "--code", "no code"}), 2);
+        UPDRAFT_COMPARE(init({"--root", root, "--server", "https://fleet.example.org", "--code", code}), 0);
+        const auto least = agent::AgentConfig::fromJson(base::Fs::readFile(file, 1 << 20).value(), &why);
+        REQUIRE_MESSAGE(least, why);
+        REQUIRE((least->products.empty() && least->enrolCode == code));
+
+        REQUIRE(base::Fs::remove(file));
+        UPDRAFT_COMPARE(init({"--old", "--root", root, "--server", "https://fleet.example.org", "--code", code}), 2);   // no TLS there
+        UPDRAFT_COMPARE(init({"--old", "--root", root, "--server", "http://192.0.2.7:8446", "--code", code}), 0);
+        const base::Json old = *base::Json::parse(base::Fs::readFile(file, 1 << 20).value());
+        UPDRAFT_COMPARE(old["source"]["url"].asString() + " " + old["report"]["url"].asString(), std::string("http://192.0.2.7:8446/updates http://192.0.2.7:8446"));
     }
 
     void doctorSaysWhyAMachineDoesNotAnswer()
@@ -646,8 +665,8 @@ public:
     void metricsHoldTotalsAndNothingAboutAMachine()
     {
         const std::string token = "0123456789abcdef-metrics";
-        const Api api([&] { FleetServer::Options o; o.metricsToken = token; o.reportToken = "REPORT-TOKEN"; return o; }());
-        const auto report = [&](const Json &e) { REQUIRE(api.call("POST", "/v1/report", Json().set("reports", Json::Array{e}).dump(), "REPORT-TOKEN").status == 200); };
+        const Api api([&] { FleetServer::Options o; o.metricsToken = token; return o; }());
+        const auto report = [&](const Json &e) { REQUIRE(api.call("POST", "/v1/report", Json().set("reports", Json::Array{e}).dump(), {}).status == 200); };
         report(telemetry(Store::kMachine, "SECRET-NAME", Json().set("disk.free_gb", 4)).set("host_groups", Json::Array{"secret-group"}));
         report(telemetry(Store::kOther, "Roomy", Json().set("disk.free_gb", 400)));
         report(Json().set("type", "state").set("machine", Store::kMachine).set("platform", "macos-arm64").set("agent", "1.2.0")
@@ -670,7 +689,7 @@ public:
         UPDRAFT_COMPARE(api.call("GET", "/metrics", {}, token).body, a.body);
 
         // one token for one thing
-        for (const std::string &other : {std::string(), std::string("ADMIN-TOKEN"), std::string("REPORT-TOKEN")}) UPDRAFT_COMPARE(api.call("GET", "/metrics", {}, other).status, 401);
+        for (const std::string &other : {std::string(), std::string("ADMIN-TOKEN")}) UPDRAFT_COMPARE(api.call("GET", "/metrics", {}, other).status, 401);
         UPDRAFT_COMPARE(api.call("GET", "/admin/machines", {}, token).status, 401);
         UPDRAFT_COMPARE(api.call("POST", "/v1/report", R"({"reports":[]})", token).status, 401);
         UPDRAFT_COMPARE(api.call("POST", "/metrics", "{}", token).status, 405);

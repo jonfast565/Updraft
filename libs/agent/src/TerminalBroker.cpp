@@ -93,7 +93,7 @@ std::string TerminalBroker::open(const fleet::Command &c)
     e.ended = [this, turn](const HostSession::Summary &s) { later(turn, [this, s] { onEnded(s); }); };
     m_session = std::make_unique<HostSession>(std::move(o), std::move(e));
     const std::string t = MachineKey::transcript(g.session, g.viewerKey, m_session->publicKey(), m_opt.machineId, MachineKey::Use::Terminal);
-    m_session->start({key.publicKey(), key.sign(t)}, m_opt.connect(g.relay, g.session, fleet::RelayTicket::agent(m_opt.reportToken, g.session)));
+    m_session->start({key.publicKey(), key.sign(t)}, m_opt.connect(g.relay, g.session, m_opt.ticket(g.session)));
     return {};
 }
 

@@ -189,6 +189,19 @@ std::string Trust::vouched(DocumentKind kind, std::string_view right, std::strin
     return able ? std::string() : v.signers.front()->name() + " may not sign this: it needs the right '" + std::string(right) + "'";
 }
 
+std::string Trust::serverProblem(std::string_view publicKey, std::string_view machineId, base::TimePoint now) const
+{
+    if (!m_file) return "there is no trust file yet";
+    const std::string key = KeyFingerprint::of(publicKey);
+    const Account *a = m_file->holder(key);
+    static const std::vector<std::string> most = {Right::kPolicy, Right::kSettings, Right::kSoftware};
+    const bool server = a && a->kind == Account::Kind::Service && std::all_of(a->may.begin(), a->may.end(), [](const std::string &r) { return std::find(most.begin(), most.end(), r) != most.end(); });
+    if (!server) return "that server is not in the trust file";
+    if (!a->covers(machineId)) return a->name() + " is not for this machine";
+    const bool valid = std::any_of(a->certificates.begin(), a->certificates.end(), [&](const AccountCertificate &c) { return c.fingerprint() == key && c.valid(now); });
+    return valid ? std::string() : a->name() + "'s certificate has ended or is not valid yet";
+}
+
 std::string Trust::signingProblem(std::string_view right, std::string_view publicKey, base::TimePoint now) const
 {
     if (!m_file) return "there is no trust file yet";

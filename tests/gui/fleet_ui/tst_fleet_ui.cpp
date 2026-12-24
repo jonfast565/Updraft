@@ -119,6 +119,7 @@ bool post(QNetworkAccessManager &nam, const QUrl &url, const QByteArray &body, c
     QNetworkRequest r(url);
     r.setHeader(QNetworkRequest::ContentTypeHeader, QByteArray("application/json"));
     r.setRawHeader("Authorization", "Bearer admin");
+    if (url.path().startsWith("/v1/")) r.setRawHeader("Authorization", QByteArray::fromStdString(updraft::test::TestMachines::authorization("POST", url.toString().toStdString(), body.toStdString())));
     QNetworkReply *rep = nam.sendCustomRequest(r, method, body);
     QEventLoop loop;
     QObject::connect(rep, &QNetworkReply::finished, &loop, &QEventLoop::quit);
@@ -272,8 +273,8 @@ public:
         };
         REQUIRE(post(nam, base.resolved(QUrl("/v1/report")), telemetry("0123456789abcdef", "Build Mac", 40, "\"lab\"")));
         REQUIRE(post(nam, base.resolved(QUrl("/v1/report")), telemetry("fedcba9876543210", "Front desk", 3, "\"office\"")));
-        REQUIRE(post(nam, base.resolved(QUrl("/v1/report")), R"({"reports":[{"type":"state","machine":"0123456789abcdef","products":[{"product":"acme-app","installed":"2.1.0","channel":"stable","install_mode":"auto"}]},
-            {"type":"state","machine":"fedcba9876543210","products":[{"product":"acme-app","installed":"2.0.1","channel":"stable","install_mode":"auto"}]}]})"));
+        REQUIRE(post(nam, base.resolved(QUrl("/v1/report")), R"({"reports":[{"type":"state","machine":"0123456789abcdef","products":[{"product":"acme-app","installed":"2.1.0","channel":"stable","install_mode":"auto"}]}]})"));
+        REQUIRE(post(nam, base.resolved(QUrl("/v1/report")), R"({"reports":[{"type":"state","machine":"fedcba9876543210","products":[{"product":"acme-app","installed":"2.0.1","channel":"stable","install_mode":"auto"}]}]})"));
 
         fleet_ui::QtFleetClient client;
         ConsoleWindow w(&client);
@@ -592,7 +593,9 @@ public:
         // what the machine would receive counts under this fleet's trust file, and only there
         QNetworkRequest r(base.resolved(QUrl("/v1/report")));
         r.setHeader(QNetworkRequest::ContentTypeHeader, QByteArray("application/json"));
-        QNetworkReply *rep = nam.post(r, QStringLiteral(R"({"reports":[],"machine":"%1","host_groups":["lab"],"after":0})").arg(machineId).toUtf8());
+        const QByteArray asks = QStringLiteral(R"({"reports":[],"machine":"%1","host_groups":["lab"],"after":0})").arg(machineId).toUtf8();
+        r.setRawHeader("Authorization", QByteArray::fromStdString(updraft::test::TestMachines::authorization("POST", r.url().toString().toStdString(), asks.toStdString())));
+        QNetworkReply *rep = nam.post(r, asks);
         QEventLoop loop;
         QObject::connect(rep, &QNetworkReply::finished, &loop, &QEventLoop::quit);
         loop.exec();

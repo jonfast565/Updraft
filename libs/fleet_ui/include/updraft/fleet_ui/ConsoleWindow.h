@@ -4,6 +4,8 @@
 #include "updraft/fleet_ui/TrustPanel.h"
 #include "updraft/fleet_ui/SavedKeysPanel.h"
 #include "updraft/fleet_ui/AccountsPage.h"
+#include "updraft/fleet_ui/FleetSettingsPanel.h"
+#include "updraft/fleet_ui/JoiningPanel.h"
 #include "updraft/fleet_ui/QtFleetClient.h"
 #include "updraft/fleet_ui/SessionController.h"
 #include "updraft/fleet_ui/EmptyState.h"
@@ -65,6 +67,9 @@ public:
     SigningDesk *signingDesk() const { return m_signingDesk; }
     CertificateKeeper *certificates() const { return m_certificates; }
     AccountsPage *accounts() const { return m_accounts; }
+    QTabWidget *machineTabs() const { return m_machineTabs; }      // the machines, joining, their settings
+    JoiningPanel *joining() const { return m_joining; }
+    FleetSettingsPanel *machineSettings() const { return m_machineSettings; }
     packager_ui::PackagerView *packager() const { return m_packager; }   // works on this computer, without a server
     SessionController *session() const { return m_session; }   // who is signed in
     void saveCsv(const QString &path, const std::string &csv);   // readable only by its owner
@@ -134,6 +139,8 @@ private:
     void chooseSharedResults(const QStringList &machines);
     void connectClient();
     void connectSession();
+    void connectJoining();
+    void offerSettingsPlaces();
     void applyStyle();
     void onConnection(bool ok, const QString &problem);
     void describeLine();
@@ -202,6 +209,10 @@ private:
     SigningDesk *m_signingDesk;
     CertificateKeeper *m_certificates;
     AccountsPage *m_accounts;
+    JoinDesk *m_joinDesk;
+    JoiningPanel *m_joining;
+    FleetSettingsPanel *m_machineSettings;
+    QTabWidget *m_machineTabs = new QTabWidget;
     QPushButton *m_signInAgain;
     int m_lastConnected = -1;   // -1 unknown, 0 down, 1 up: the activity log notes changes only
     QJsonArray m_rules;

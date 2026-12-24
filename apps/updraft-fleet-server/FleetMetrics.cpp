@@ -40,11 +40,11 @@ FleetMetrics::FleetMetrics(std::string token, std::mutex &lock, updraft::db::Dat
 {
 }
 
-std::string FleetMetrics::problem(const std::string &token, const std::string &reportToken, const std::string &adminToken)
+std::string FleetMetrics::problem(const std::string &token, const std::string &adminToken)
 {
     if (token.empty()) return {};
     if (token.size() < kMinToken) return "the metrics token must have at least " + std::to_string(kMinToken) + " characters";
-    if (token == reportToken || token == adminToken) return "the metrics token must differ from the report and admin tokens";
+    if (token == adminToken) return "the metrics token must differ from the admin token";
     return {};
 }
 

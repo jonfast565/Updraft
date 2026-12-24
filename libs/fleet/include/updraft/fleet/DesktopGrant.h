@@ -43,12 +43,11 @@ struct UPDRAFT_FLEET_EXPORT TerminalGrant : SessionGrant {
     static base::Json toJson(const TerminalGrant &g) { return commonJson(g); }
 };
 
-// The bearer token of one side of one session. The machine's is made from the report token, the console's from a key only
-// the server has, which gives it out on request. So no fleet-wide token is sent on the relay's socket, nor given to the
-// tray app of an ordinary user.
+// The bearer token of one side of one session. Both are made from keys only the server has: the machine gets its
+// one with the answer to a report it signed, the console on request. So the tray app of an ordinary user gets nothing but that.
 class UPDRAFT_FLEET_EXPORT RelayTicket {
 public:
-    static std::string agent(std::string_view reportToken, std::string_view session) { return make(reportToken, "agent", session); }
+    static std::string agent(std::string_view key, std::string_view session) { return make(key, "agent", session); }
     static std::string viewer(std::string_view viewerKey, std::string_view session) { return make(viewerKey, "viewer", session); }
 
 private:

@@ -38,7 +38,8 @@ using ui_style::Tone;
 
 ConsoleWindow::ConsoleWindow(QtFleetClient *client, QWidget *parent)
     : QMainWindow(parent), m_client(client), m_sidebar(new QListWidget), m_pages(new QStackedWidget), m_overviewHost(new QStackedWidget),
-      m_overview(new OverviewPage), m_machines(new MachinesPage), m_settings(new SettingsPage), m_software(new SoftwarePage), m_rollouts(new RolloutsPage), m_scripts(new ScriptsPage), m_trustPanel(new TrustPanel(client)), m_compliance(new CompliancePage), m_activity(new ActivityPage), m_packager(new packager_ui::PackagerView), m_session(new SessionController(client, this)), m_signingDesk(new SigningDesk(client, this)), m_certificates(new CertificateKeeper(client, m_signingDesk, this)), m_accounts(new AccountsPage(client, m_signingDesk)), m_signInAgain(new QPushButton(QStringLiteral("Sign in"))),
+      m_overview(new OverviewPage), m_machines(new MachinesPage), m_settings(new SettingsPage), m_software(new SoftwarePage), m_rollouts(new RolloutsPage), m_scripts(new ScriptsPage), m_trustPanel(new TrustPanel(client)), m_compliance(new CompliancePage), m_activity(new ActivityPage), m_packager(new packager_ui::PackagerView), m_session(new SessionController(client, this)), m_signingDesk(new SigningDesk(client, this)), m_certificates(new CertificateKeeper(client, m_signingDesk, this)), m_accounts(new AccountsPage(client, m_signingDesk)), m_joinDesk(new JoinDesk(client, this)), m_joining(new JoiningPanel(m_joinDesk)),
+      m_machineSettings(new FleetSettingsPanel(new FleetSettings(client, this), [this](const QString &id) { return m_joinDesk->nameOf(id); })), m_signInAgain(new QPushButton(QStringLiteral("Sign in"))),
       m_notConnected(new EmptyState(Glyph::Computer, QStringLiteral("Connect to a fleet server"),
                                     QStringLiteral("Sign in to see your machines."), QStringLiteral("Sign in…"))),
       m_banner(new QLabel), m_pill(new QLabel), m_server(new QLabel), m_bannerFrame(new QFrame), m_pillFrame(new QFrame), m_refresh(new QToolButton)
@@ -91,7 +92,11 @@ ConsoleWindow::ConsoleWindow(QtFleetClient *client, QWidget *parent)
     m_overviewHost->addWidget(m_notConnected);
     m_overviewHost->addWidget(m_overview);
     m_pages->addWidget(m_overviewHost);
-    m_pages->addWidget(m_machines);
+    m_machineTabs->addTab(m_machines, QStringLiteral("Machines"));
+    m_machineTabs->addTab(m_joining, QStringLiteral("Joining"));
+    m_machineTabs->addTab(m_machineSettings, QStringLiteral("Settings"));
+    m_machineTabs->setDocumentMode(true);
+    m_pages->addWidget(m_machineTabs);
     m_pages->addWidget(m_software);
     m_pages->addWidget(m_rollouts);
     m_pages->addWidget(m_scripts);
@@ -166,7 +171,41 @@ void ConsoleWindow::saveView(QSettings &to) const
     m_machines->saveView(to);
 }
 
-void ConsoleWindow::showPage(Page page) { m_sidebar->setCurrentRow(int(page)); }
+void ConsoleWindow::showPage(Page page)
+{
+    if (page == MachinesIdx) m_machineTabs->setCurrentWidget(m_machines);
+    m_sidebar->setCurrentRow(int(page));
+}
+
+// Which machines joined, and what the fleet sets on them: two more tabs beside the machines.
+void ConsoleWindow::connectJoining()
+{
+    connect(m_joinDesk, &JoinDesk::changed, this, [this] {
+        QHash<QString, QString> standings;
+        for (const auto &m : m_joinDesk->machines()) standings.insert(QString::fromStdString(m.machine), JoinDesk::standing(m));
+        m_machines->setStandings(std::move(standings));
+        offerSettingsPlaces();
+    });
+    connect(m_client, &QtFleetClient::machinesChanged, this, &ConsoleWindow::offerSettingsPlaces);
+    connect(m_client, &QtFleetClient::connectionChanged, this, [this](bool ok) { if (ok && m_session->gate()->may("operator")) m_joinDesk->load(); });
+    connect(m_machines, &MachinesPage::settingsRequested, this, [this](const QString &id) {
+        m_machineTabs->setCurrentWidget(m_machineSettings);
+        m_machineSettings->open({QStringLiteral("machine"), id});
+    });
+}
+
+void ConsoleWindow::offerSettingsPlaces()
+{
+    QStringList groups, machines;
+    for (const QJsonValue &v : m_client->machines()) {
+        const QJsonObject m = v.toObject();
+        machines << m.value(u"machine").toString();
+        for (const QJsonValue &g : m.value(u"host_groups").toArray()) groups << g.toString();
+    }
+    for (const auto &m : m_joinDesk->machines()) machines << QString::fromStdString(m.machine);
+    for (QStringList *l : {&groups, &machines}) { l->removeDuplicates(); l->sort(); }
+    m_machineSettings->offer(groups, machines);
+}
 
 void ConsoleWindow::connectClient()
 {
@@ -251,6 +290,7 @@ void ConsoleWindow::connectKeys()
     connect(m_publishing, &Publishing::trustSeen, m_trustPanel, &TrustPanel::refresh);
     connect(m_signingDesk, &SigningDesk::trustTaken, m_trustPanel, &TrustPanel::refresh);
     connectCertificates();
+    connectJoining();
     m_pendingWatcher = new PendingWatcher(m_client, m_rollouts->pending(), this);
     connect(m_pendingWatcher, &PendingWatcher::notice, this, &ConsoleWindow::showNotice);
     connect(m_trustPanel, &TrustPanel::changed, this, &ConsoleWindow::trustChanged);
@@ -331,6 +371,10 @@ void ConsoleWindow::connectSession()
     using S = SessionController;
     RoleGate *gate = m_session->gate();
     gate->cover(m_software, "operator");
+    for (QPushButton *b : {m_joining->shutButton(), m_joining->againButton(), m_machineSettings->changeButton(), m_machineSettings->clearButton(), m_machineSettings->upButton(), m_machineSettings->downButton()}) gate->add(b, "admin");
+    gate->cover(m_joining, "operator");
+    gate->cover(m_machineSettings, "operator");
+    gate->add(m_machines->settingsButton(), "operator");
     gate->cover(m_rollouts, "operator");
     gate->cover(m_compliance, "operator", {m_compliance->copyButton(), m_compliance->exportButton()});
     const auto refresh = [this] {
@@ -865,7 +909,7 @@ void ConsoleWindow::forget(const QStringList &machines)
     for (const QString &id : machines) names << MachinesModel::displayName(machineById(id));
     const QString what = names.size() == 1 ? names.first() : QStringLiteral("%1 machines").arg(names.size());
     QMessageBox box(QMessageBox::Warning, QStringLiteral("Forget %1").arg(what),
-                    QStringLiteral("Forget %1? What it reported about itself, its tags, note and exceptions are deleted for good. Results, script output and install logs stay.\n\nA machine comes back if its agent reports again.").arg(what), QMessageBox::Cancel, this);
+                    QStringLiteral("Forget %1? What it reported about itself, its tags, note and exceptions are deleted for good. Results, script output and install logs stay.\n\nTo come back it has to join the fleet again.").arg(what), QMessageBox::Cancel, this);
     box.setTextFormat(Qt::PlainText);
     box.setDetailedText(names.size() > 1 ? names.join(u'\n') : QString());
     const auto *yes = box.addButton(QStringLiteral("Forget"), QMessageBox::DestructiveRole);

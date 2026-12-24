@@ -16,6 +16,8 @@ public:
     // nullopt (and *why) when the key is not that certificate's.
     static std::optional<Issuer> with(Certificate certificate, std::string secretKey, std::string *why);
     std::optional<Certificate> issue(const Request &request, const Wanted &wanted, std::string *why) const;
+    // For a machine, by a fleet server; not beyond the issuer's own end.
+    std::optional<Certificate> issueMachine(const std::string &machine, const std::string &key, Validity v, std::string *why) const;
     // The same certificate from this root: name, key, purpose and dates stay. For an account that a root before this one vouched for.
     std::optional<Certificate> reissue(const Certificate &before, std::string *why) const;
     // From this root to the next, at the end of the chain; "" also when that step is there already.

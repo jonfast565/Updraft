@@ -26,7 +26,7 @@ public:
         friend bool operator==(const Holder &, const Holder &) = default;
     };
     // `http`: the main server's address and TLS files, which the relay shares.
-    bool start(const Options &o, const updraft::http::HttpServer::Options &http, const std::string &reportToken, std::string *err);
+    bool start(const Options &o, const updraft::http::HttpServer::Options &http, std::string *err);
     void stop() { m_door.reset(); m_relay.reset(); }
     // A request to the server's own port that is for the relay; false when it is not, or the relay is not there.
     bool serve(const updraft::http::ResponderPtr &s, const updraft::http::Request &r);
@@ -42,11 +42,13 @@ public:
     // The bearer token for the viewer's side, "" unless `who` asked for that session. It is made from a key of this
     // server's run, never from the shared admin token or a sign-in.
     std::string ticket(const std::string &session, const Holder &who) const;
+    // The machine's side: handed to it with the signed command that names it, "" when that session is not waiting.
+    std::string machineTicket(const std::string &session) const;
     void recheck(const std::function<bool(const Holder &)> &stillAllowed);   // ends the sessions of those who are not
     updraft::base::Json describe(std::uint16_t serverPort) const;   // {"enabled", "scheme", "port", "url"?}
 
 private:
-    std::string m_url, m_viewerKey;
+    std::string m_url, m_viewerKey, m_agentKey;
     std::map<std::string, Holder> m_holders;   // by session
     bool m_shared = false, m_tls = false;
     std::unique_ptr<updraft::desk_relay::Relay> m_relay;

@@ -71,6 +71,9 @@ public:
 
     // For whoever publishes: the same without asking for which machines. A machine never uses this.
     std::string vouched(DocumentKind kind, std::string_view right, std::string_view document, std::string_view sigFile, base::TimePoint now) const;
+    // Whether this is the key of one of the fleet's servers, for a machine that is about to tell it something: a service account that holds no
+    // right a server may not have, for this machine, with a certificate that is valid now. "" or why not.
+    std::string serverProblem(std::string_view publicKey, std::string_view machineId, base::TimePoint now) const;
     // Why a document signed now with this key would count nowhere, "" = it would. `publicKey`: 32 raw bytes.
     std::string signingProblem(std::string_view right, std::string_view publicKey, base::TimePoint now) const;
 

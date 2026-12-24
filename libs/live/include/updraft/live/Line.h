@@ -28,6 +28,7 @@ public:
     struct Options {
         std::string url;                                // http(s)://.../live, for all three
         std::string token, userAgent = "Updraft";
+        std::function<std::string(const std::string &method, const std::string &url, const std::string &body)> authorization;   // in place of `token`: made anew for each request
         std::vector<std::pair<std::string, std::string>> headers;
         std::vector<Transport> transports = Transports::all();   // what this client may use, best first
         std::string caFile;                             // tests

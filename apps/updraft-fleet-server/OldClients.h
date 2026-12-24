@@ -1,0 +1,40 @@
+#pragma once
+#include "MachineRegister.h"
+#include "ServerSigner.h"
+#include "UpdateFolder.h"
+#include "updraft/httpserver/HttpServer.h"
+
+#include <functional>
+#include <memory>
+#include <mutex>
+#include <string>
+
+// The way in for systems that cannot do TLS (docs/old-systems.md), over plain HTTP on a port of its own: the same requests as /v1/enrol,
+// /v1/report and /v1/renew, sealed between the machine's key and this server's (model::SealedPost). The update folder is there too, if there is one.
+//
+//   GET  /v1/old  -> {"key"}      this server's key; the client asks its trust file whether that is one of the fleet's servers
+//   POST /v1/old  sealed request  -> sealed answer, always 200; an error outside of it only says that nothing could be opened
+class OldClients {
+public:
+    using Answer = ServerSigner::Answer;
+    using Handler = std::function<Answer(const updraft::http::Request &)>;   // under the lock
+    static constexpr const char *kNeedsSigner = "old-clients-port needs sign-as and sign-keys: the machines seal what they send for this server's key";
+
+    OldClients(std::mutex &lock, ServerSigner &signer, MachineRegister &machines, const UpdateFolder &updates, Handler handle)
+        : m_lock(lock), m_signer(signer), m_machines(machines), m_updates(updates), m_handle(std::move(handle)) {}
+    bool start(const std::string &bind, int port, std::string *err);
+    void stop() { m_http.reset(); }
+    std::uint16_t port() const { return m_http ? m_http->port() : 0; }       // 0 = off
+
+private:
+    using Json = updraft::base::Json;
+    void serve(const updraft::http::ResponderPtr &s, const updraft::http::Request &r);
+    void post(const updraft::http::ResponderPtr &s, const updraft::http::Request &r);
+
+    std::mutex &m_lock;
+    ServerSigner &m_signer;
+    MachineRegister &m_machines;
+    const UpdateFolder &m_updates;
+    Handler m_handle;
+    std::unique_ptr<updraft::http::HttpServer> m_http;
+};

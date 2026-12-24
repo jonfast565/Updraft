@@ -1,0 +1,54 @@
+#pragma once
+#include "updraft/base/Json.h"
+#include "updraft/lite/Config.h"
+#include "updraft/lite/Export.h"
+#include "updraft/lite/Host.h"
+#include "updraft/lite/State.h"
+#include "updraft/model/SealedPost.h"
+#include "updraft/model/Trust.h"
+
+#include <functional>
+#include <optional>
+#include <string>
+
+namespace updraft::lite {
+
+// This computer as a member of its fleet: joining with a code, reports, the settings the fleet made for it, and its next key. All of it goes
+// through SealedPost to the server's port for old clients. The key is worked out, never made from random numbers of this computer:
+// the first one from the code's secret half, the next ones from the one before and random bytes of the server.
+class UPDRAFT_LITE_EXPORT Membership {
+public:
+    using Json = base::Json;
+    using Save = std::function<bool(std::string *why)>;
+    static constexpr std::chrono::hours kRenewAfter{60 * 24};
+
+    // `machine`: what the fleet calls this computer.
+    Membership(Host &host, const Config &config, State &state, const Trust &trust, std::string machine, Save save)
+        : m_host(host), m_config(config), m_state(state), m_trust(trust), m_machine(std::move(machine)), m_save(std::move(save)) {}
+
+    // Says what is new here and takes what the fleet decided. "" or why it did not work; `newSettings`: some came that have to be read.
+    // `about`: records about this computer as it is now, sent when they changed and once a day.
+    std::string talk(const Json &about, bool *newSettings);
+
+    static std::string dropCode(Host &host, const std::string &folder);   // takes the code out of config.jsn: "" or why not
+
+private:
+    std::string findServer();
+    std::string ask(const std::string &path, const Json &body, SealedPost::Answer *out);
+    std::string join();
+    std::string renew(const std::string &random);
+    std::string say(const Json &body, SealedPost::Answer *out);     // a report; once more when this computer's counter was behind
+    bool take(const Json &answer);                                  // settings; true = there are new ones
+    std::string authorization(const std::string &path, const std::string &body);
+    std::string save() const { std::string why; m_save(&why); return why; }
+
+    Host &m_host;
+    const Config &m_config;
+    State &m_state;
+    const Trust &m_trust;
+    std::string m_machine;
+    Save m_save;
+    std::string m_server;              // its key
+};
+
+} // namespace updraft::lite

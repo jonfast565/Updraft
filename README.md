@@ -198,13 +198,19 @@ updraftctl policy promote acme-app 1.4.2 --file /srv/updates/channels.json
 updraftctl fleet init --policy-repo acme/policy --root root.pem --product acme-app=acme/acme-app --server https://fleet.example.com -o agent.json
 
 # fleet: what the agents report, and a warning before widening a rollout that is failing
-updraft-fleet-server --port 8444 --data fleet.sqlite --report-token AGENTS --admin-token ADMIN [--tls cert.pem --tls-key key.pem]
+updraft-fleet-server --port 8444 --data fleet.sqlite --admin-token ADMIN [--tls cert.pem --tls-key key.pem]
 # --tls: a PEM certificate chain and a PEM key (RSA or EC), served with OpenSSL 3 (TLS 1.2 and 1.3)
 # the fleet server links no Qt; SIGINT / SIGTERM stop it cleanly
 # hand out a signed update folder to agents at /updates/, for old systems also over plain HTTP and gopher (docs/old-systems.md):
 #   --updates /srv/updates [--updates-port 8080 --gopher-port 70 --updates-bind 192.0.2.10]
 # let it sign versions and rollouts for admins signed in with a second factor (docs/central-control.md): it makes its key and asks for a certificate
 #   --updates /srv/updates --root root.pem --sign-as server-berlin --sign-keys /var/lib/updraft/signer
+# machines join with a code and prove themselves with a key of their own; most settings then come from the console (docs/central-control.md#machines)
+updraftctl fleet enrol-code --server https://fleet.example.com --uses 20 --label "Office laptops"   # shown once
+updraftd enrol --config /etc/updraft/agent.json --code CODE [--server URL --root ROOT.pem]          # on the machine
+updraftctl fleet enrolled | vouch | shut-out ID | join-again ID --server https://fleet.example.com
+updraftctl fleet settings set --group kiosks terminal.enabled=false install_mode=auto --server https://fleet.example.com
+#   --old-clients-port 8081 on the server lets Windows 95 to 7, Mac OS 9 and old Mac OS X join too (docs/old-systems.md)
 updraftctl cert status --server https://fleet.example.com                                    # who may sign, until when, what waits
 updraftctl cert renew  --server https://fleet.example.com --root root.pem --root-key root.key   # every waiting renewal, about four times a year
 # each person signs in with an account of their own (docs/accounts.md); the first one is made on the server's machine:
@@ -226,12 +232,13 @@ updraftctl pkg Acme.app -o Acme.pkg --set EDITION=pro --sign "Developer ID Insta
 Agent config keys: `scope`, `policy_repo` (+`policy_path`, `policy_ref`), `root_certificate` (required), `min_policy_serial` (older policies are refused, also on a fresh machine), `products[]`
 (`name`, `repo`, `channel`, `install_dir`, `tag_prefix`, `health_check[]`), `check_interval_minutes`, `keep_packages`, `undo_window_hours`,
 `maintenance_window` (`start`, `end`, `days`), `defer_on_metered`, `max_bytes_per_sec`, `proxy`, `github_api`, `github_token`,
-`install_mode` (and per product), `install_schedule` (and per product), `source`, `report` (`url`, `token`, `state`, `telemetry`, `posture`, `identify`, `label`, `commands`, `live`, `install_logs`, `wake`), `wake` (`send`; see [docs/wake.md](docs/wake.md)),
+`install_mode` (and per product), `install_schedule` (and per product), `source`, `enrol_code`, `locks`, `report` (`url`, `state`, `telemetry`, `posture`, `identify`, `label`, `commands`, `live`, `install_logs`, `wake`), `wake` (`send`; see [docs/wake.md](docs/wake.md)),
 `scripts` (`enabled`, `interpreters`, `max_output_kib`), `downloads` (`enabled`, `dir`, `hosts`, `max_gib`), `netboot` (see [docs/netboot.md](docs/netboot.md)), `nearby` (`serve`, `from`; see [docs/nearby.md](docs/nearby.md)),
 `os_packages` (`enabled`, `manager`, `allow`, `remove`, `upgrade`, `timeout_minutes`), `os_updates` (`enabled`, `timeout_minutes`, `hold`, `max_hold_days`) and `guest_tools` (`auto`) (see [docs/packages.md](docs/packages.md)),
 `vms` (`enabled`, `hypervisors`, `dir`, `templates`, `networks`, `max_vms`, `max_memory_mib`, `max_disk_gib`, `max_cpus`, `max_snapshots`, `max_snapshot_gib`, `pictures`, `vmcli`, `vmrun`, `virsh`, `qemu_img`, `powershell`, `tart`, `vboxmanage`; see
 [docs/vms.md](docs/vms.md)), `desktop` (`enabled`, `control`, `macros`, `ask`, `max_minutes`, `max_fps`; see
 [docs/desktop.md](docs/desktop.md)), `terminal` (`enabled`, `max_minutes`, `shell`; see [docs/terminal.md](docs/terminal.md)). A product with `"package": {"name": "open-vm-tools"}` in place of `repo` is a package product.
+A machine that has joined a fleet gets most of these from the console. `locks` names those that stay as this file says, singly or by group (`"locks": ["scripts", "terminal.shell"]`, `"*"` for all).
 Automatic installs honour the maintenance window / metered / pause state; manual installs and rollbacks never wait.
 
 **Metered connections.** With `defer_on_metered` (default on) automatic downloads and installs wait while the
@@ -302,8 +309,9 @@ redirect elsewhere. Only that one header is supported: no S3 SigV4 or pre-signed
 token-gated HTTPS front instead). `updraftctl release create --to dir:PATH` writes the layout (packages and deltas first,
 the manifest last) and prints the next steps.
 
-**Fleet reports.** Off by default. `"report": {"url": "https://fleet.example.com/v1/report", "token": "…"}` makes the agent
-`POST` a small report after every job that ends (succeeded, failed, rolled back, cancelled, held for approval):
+**Fleet reports.** Off by default. With `"report": {"url": "https://fleet.example.com/v1/report"}` and a code (`updraftd enrol`, or `enrol_code` in the config, which is used once) the machine
+joins that server: it makes a key of its own, and signs everything it sends with it. At each check it then asks the server whether there is something for it, and says with which settings it runs:
+their numbers, which ones could not be used and why, and its `locks` (`settings_seen`). The agent also `POST`s a small report after every job that ends (succeeded, failed, rolled back, cancelled, held for approval):
 a machine id hashed with the root certificate's key (not the machine id itself, and not comparable across fleets),
 platform, agent version, product, from/to version, channel, kind, automatic or not, outcome, rollback flag, time and an
 error *code* (`resolve`, `download`, `verify`, `preflight`, `install`, `health`, `cancelled`). No paths, user or host names,
@@ -402,7 +410,7 @@ shrink it once, stop the server and run `sqlite3 fleet.sqlite "PRAGMA auto_vacuu
 space as the file). On PostgreSQL autovacuum does this. Backups keep what was in them.
 **The server's record.** `updraft-fleet-server` writes down what admins ask of it: commands taken (id, action, product, targets, serial, and the
 account and the SHA-256 of the key; checked when the server has the root certificate, `--root root.pem`) or refused, rule changes, script texts, output and
-install logs read (once per 10 minutes for the same one), requests refused (10 a minute of each kind: wrong report token, wrong admin token, refused
+install logs read (once per 10 minutes for the same one), requests refused (10 a minute of each kind: a machine that could not prove itself, wrong admin token, refused
 admin requests; then a count) and
 what each sweep removed. No tokens, script text, output or addresses go in. Each entry names the account that acted (`by`), or "shared admin token"; sign-ins, failed ones (10 a minute, then a count) and account changes are in it too. Read it with
 `GET /admin/audit?after=N&limit=M` (admin token; at most 500 entries, oldest first; without `after` the newest ones; `next`, `more`,
@@ -787,7 +795,7 @@ Two flags, both off by default:
 - **The `.exe`** is `installer/<product>.uds.in`, packaged and wrapped around `updraft-setup-static`, which needs no Qt. It has no wizard: run it as Administrator with `/S` (`/D=path` to choose the folder). Double-clicked, it says so in a message box. Its Add/Remove Programs entry runs the same stub with `--uninstall … /S`, which removes what the install log recorded.
 - **The `.msi`** is `installer/<product>.wxs`, built with WiX 7 (`dotnet tool install --global wix --version 7.*`, then `wix eula accept wix7` once; WiX 7's licence asks for a maintenance fee from projects earning US$10,000 a year or more). It suits Group Policy and Intune: `msiexec /i UpdraftAgent-….msi /qn CONFIG=C:\path\agent.json` starts the agent from that config when the machine has none; `ADDLOCAL=ALL` also starts the tray app at logon. A newer `.msi` replaces an older one; uninstall with `msiexec /x` or Add/Remove Programs.
 - **Uninstalling** either kind keeps `%ProgramData%\Updraft` (the agent's config and state) and `%ProgramData%\Updraft Fleet Server` (the fleet's data); the console's settings live in each user's profile.
-- **The fleet server's service** writes `server.json` on its first start (`--config FILE` makes one when missing): `bind` 127.0.0.1, port 8444, `fleet.sqlite` beside it, and fresh `report_token` and `admin_token`, readable only by Administrators and the service. To serve agents on other machines, set `bind`, `tls` and `tls_key` there and open the port in the firewall. Keys: `bind`, `port`, `data`, `db_url`, `report_token`, `admin_token`, `tls`, `tls_key`, `updates`, `updates_port`, `gopher_port`, `updates_bind`, `sso` ([company sign-in](docs/accounts.md#company-sign-in-single-sign-on)); options on the command line win over the file. Make the first account as Administrator: `updraft-fleet-server user add NAME --role admin --config "%ProgramData%\Updraft Fleet Server\server.json"`.
+- **The fleet server's service** writes `server.json` on its first start (`--config FILE` makes one when missing): `bind` 127.0.0.1, port 8444, `fleet.sqlite` beside it, and a fresh `admin_token`, readable only by Administrators and the service. To serve agents on other machines, set `bind`, `tls` and `tls_key` there and open the port in the firewall. Keys: `bind`, `port`, `data`, `db_url`, `admin_token`, `tls`, `tls_key`, `updates`, `updates_port`, `gopher_port`, `updates_bind`, `old_clients_port`, `root`, `signer`, `sso` ([company sign-in](docs/accounts.md#company-sign-in-single-sign-on)); options on the command line win over the file. Make the first account as Administrator: `updraft-fleet-server user add NAME --role admin --config "%ProgramData%\Updraft Fleet Server\server.json"`.
 - Network-booted Windows machines can take the agent as the `.msi` too: name it as the profile's `agent` ([docs/windows.md](docs/windows.md)).
 - Signing: `-DUPDRAFT_SIGN_COMMAND=...` signs the `.exe` files and the `.msi` files.
 

@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
 """check_no_keys.py NM PROGRAM: fails when a program for an old system could make a key or a random number for one.
 
-Those systems have no random source fit for keys, so the clients only check signatures (libs/lite/cross/NoRandom.h). The
-linker drops what is not used; this proves it, from the program's symbols before they are stripped.
+Those systems have no random source fit for keys (libs/lite/cross/NoRandom.h). A computer's own key is worked out from the enrolment
+code and the server's random bytes (lite::Membership), which takes the one function in WORKS_ONE_OUT. The linker
+drops what is not used; this proves it, from the program's symbols before they are stripped.
 """
 import re
 import subprocess
 import sys
 
+WORKS_ONE_OUT = re.compile(r"^(\.text\$)?[._]*crypto_sign(_ed25519)?_seed_keypair$")   # the same seed, the same key
 MAKES_KEYS = re.compile(r"crypto_\w*keypair|crypto_\w*keygen|crypto_box_seal|generateKeyPair|11randomBytes|randombytes_(sysrandom|internal)")
 
 
@@ -19,8 +21,8 @@ def main():
     if not any("crypto_sign" in n and "verify" in n for n in names):
         print(f"{program}: has no symbols to check (is it stripped already?)")
         return 1
-    bad = sorted({n for n in names if MAKES_KEYS.search(n)})
-    print("\n".join(f"{program}: contains {n}" for n in bad) if bad else "nothing in it makes a key")
+    bad = sorted({n for n in names if MAKES_KEYS.search(n) and not WORKS_ONE_OUT.match(n)})
+    print("\n".join(f"{program}: contains {n}" for n in bad) if bad else "nothing in it makes a random key")
     return 1 if bad else 0
 
 

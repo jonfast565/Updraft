@@ -1,7 +1,10 @@
 // updraftd — the Updraft update agent (headless; standard C++, no Qt).
 //   updraftd --config FILE [--foreground | --daemonize [--pidfile F]]
 //   updraftd install-service|uninstall-service --config FILE [--user|--system]
+//   updraftd enrol --config FILE --code CODE [--server URL --root ROOT.pem]
 #include "updraft/agent/AgentService.h"
+#include "updraft/agent/CentralSettings.h"
+#include "updraft/agent/Enrolment.h"
 #include "updraft/agent/ServiceUnit.h"
 #include "updraft/agent/StatePrep.h"
 #include "updraft/base/CommandLine.h"
@@ -12,11 +15,13 @@
 #include "updraft/desk_net/RelayLink.h"
 #include "updraft/io/EventLoop.h"
 #include "updraft/io/Metered.h"
+#include "updraft/io/Scoped.h"
 #include "updraft/io/SystemProxy.h"
 #include "updraft/io_curl/CurlHttpClient.h"
 
 #include <chrono>
 #include <csignal>
+#include <functional>
 #include <iostream>
 #if defined(UPDRAFT_WINDOWS_SUPPORT) && defined(_WIN32)
 #include "ServiceWin.h"
@@ -40,15 +45,19 @@ public:
 
 private:
     static constexpr int kRestartCode = 75;   // self-update: the service manager starts the new binary
+    static constexpr int kReload = -1;        // new settings: this process starts the agent again
     static constexpr std::size_t kMaxConfigBytes = 1 << 20;
 
     static base::CommandLine commandLine();
     static int command(const base::CommandLine &c, const std::string &name);
     static int prepareState(const base::CommandLine &c);
     static int deskFingerprint(const std::string &configPath);
+    static int enrol(const base::CommandLine &c, Scope scope);
+    static int fingerprint(const std::string &configPath);
     static updraft::agent::RelayConnector relayFor(const updraft::agent::AgentConfig &c);
     static int runService(const std::string &configPath, bool underScm);
-    static int runLoop(io::EventLoop &loop, const int &code, bool underScm);
+    static bool serve(io::EventLoop &loop, const std::string &configPath, bool first, int *code);
+    static int runLoop(io::EventLoop &loop, const std::function<int()> &serve, bool underScm);
     static int installService(const std::string &configPath, Scope scope, bool remove);
     static std::string serviceText(const ServiceSpec &s);
     static void watchSignals(io::EventLoop &loop);
@@ -62,7 +71,7 @@ private:
 base::CommandLine Daemon::commandLine()
 {
     base::CommandLine c("updraftd", "Updraft update agent");
-    c.positionals(0, 1, "[install-service | uninstall-service | prepare-state | desk-fingerprint]");
+    c.positionals(0, 1, "[install-service | uninstall-service | enrol | fingerprint | prepare-state | desk-fingerprint]");
     c.add({"config", "file", "Agent configuration (JSON)"})
         .add({"foreground", "", "Run in the foreground (default; for launchd/systemd/dev)"})
         .add({"daemonize", "", "Detach from the terminal (POSIX; for systems without a service manager)"})
@@ -71,6 +80,9 @@ base::CommandLine Daemon::commandLine()
         .add({"system", "", "Machine-wide scope (default)"})
         .add({"service", "", "Run under the Windows Service Control Manager"})
         .add({"state-dir", "dir", "prepare-state: the directory holding the agent's config and state"})
+        .add({"code", "code", "enrol: what an admin made with updraftctl fleet enrol-code or in the console"})
+        .add({"server", "url", "enrol: the fleet server, when the config has none yet"})
+        .add({"root", "file", "enrol: the fleet's root certificate (PEM), when the config has none yet"})
         .add({"sample", "file", "prepare-state: config to start from when there is none"});
     return c;
 }
@@ -98,6 +110,8 @@ int Daemon::command(const base::CommandLine &c, const std::string &name)
     if (name == "install-service") return installService(c.value("config"), scope, false);
     if (name == "uninstall-service") return installService(c.value("config"), scope, true);
     if (name == "prepare-state") return prepareState(c);
+    if (name == "enrol") return enrol(c, scope);
+    if (name == "fingerprint") return fingerprint(c.value("config"));
     if (name == "desk-fingerprint") return deskFingerprint(c.value("config"));
     std::cerr << "error: unknown command '" << name << "'\n";
     return 3;
@@ -115,6 +129,38 @@ int Daemon::deskFingerprint(const std::string &configPath)
     fleet::MachineKey key;
     if (!key.load(cfg->stateDir + "/desk.key", &why)) { std::cerr << "error: " << why << " (run this as the agent's user)\n"; return 1; }
     std::cout << fleet::MachineKey::fingerprint(key.publicKey()) << "\n";
+    return 0;
+}
+
+int Daemon::enrol(const base::CommandLine &c, Scope scope)
+{
+    if (!c.isSet("code")) { std::cerr << "error: enrol needs --code\n"; return 3; }
+    std::string why;
+    const auto cfg = Enrolment::prepare({c.value("config"), c.value("server"), c.value("root"), c.value("code"), scope}, &why);
+    if (!cfg) { std::cerr << "error: " << why << "\n"; return 1; }
+    io::EventLoop loop;
+    io::CurlHttpClient http(loop);
+    if (const auto px = AgentService::proxyFor(*cfg)) http.setProxy(*px);
+    else http.setProxyResolver(&io::SystemProxy::forUrl);
+    bool done = false;
+    loop.post([&] {
+        Enrolment::join(*cfg, c.value("code"), std::make_unique<io::ScopedHttpClient>(http), [&](const std::string &w) { why = w; done = true; loop.stop(); });
+    });
+    loop.run();
+    if (!done || !why.empty()) { std::cerr << "error: " << why << "\n"; return 1; }
+    std::cout << "This machine has joined " << cfg->report.url << "\nIts key: " << Enrolment::fingerprint(*cfg, &why) << "\n";
+    std::cerr << "If the agent runs already, start it again.\n";
+    return 0;
+}
+
+// For whoever vouches for this machine without having made its code. Run it as the agent's user.
+int Daemon::fingerprint(const std::string &configPath)
+{
+    std::string why;
+    const auto cfg = CentralSettings::load(configPath, &why, [](const std::string &, const std::string &) {}, false);
+    const std::string print = cfg ? Enrolment::fingerprint(*cfg, &why) : std::string();
+    if (print.empty()) { std::cerr << "error: " << why << "\n"; return 1; }
+    std::cout << print << "\n";
     return 0;
 }
 
@@ -142,27 +188,39 @@ int Daemon::runService(const std::string &configPath, bool underScm)
     // trusts: refuse one that another user could have written.
     std::string why;
     if (!base::TrustedPath::isTrusted(configPath, &why)) { std::cerr << "error: unsafe config file: " << why << "\n"; return 1; }
-    const auto text = base::Fs::readFile(configPath, kMaxConfigBytes, &why);
-    if (!text) { std::cerr << "error: cannot read " << configPath << ": " << why << "\n"; return 1; }
-    auto cfg = AgentConfig::fromJson(*text, &why);
-    if (!cfg) { std::cerr << "error: " << configPath << ": " << why << "\n"; return 1; }
-    cfg->file = base::Fs::absolutePath(configPath);
-
     io::EventLoop loop;
+    watchSignals(loop);
+    return runLoop(loop, [&loop, &configPath] {
+        int code = kReload;
+        for (bool first = true; code == kReload; first = false)
+            if (!serve(loop, configPath, first, &code)) return 1;
+        return code;
+    }, underScm);
+}
+
+// One life of the agent: until the process is told to end, or the fleet changed its settings (kReload).
+bool Daemon::serve(io::EventLoop &loop, const std::string &configPath, bool first, int *code)
+{
+    std::string why;
+    const auto cfg = CentralSettings::load(configPath, &why, [](const std::string &, const std::string &m) { std::cerr << "updraftd: " << m << "\n"; });
+    if (!cfg) { std::cerr << "error: " << why << "\n"; return false; }
     io::CurlHttpClient http(loop);
     if (const auto px = AgentService::proxyFor(*cfg)) http.setProxy(*px);
     else http.setProxyResolver(&io::SystemProxy::forUrl);
     AgentService svc(*cfg, {loop, http, &io::Metered::now, Daemon::relayFor(*cfg)});
-    if (!svc.start(&why)) { std::cerr << "error: " << why << "\n"; return 1; }
-    std::cerr << "updraftd: listening on " << cfg->ipcName << ", " << cfg->products.size() << " product(s)" << std::endl;
-
-    int code = 0;
-    svc.engine().addEventListener([&loop, &code](const std::string &name, const base::Json &) {
-        if (name != "restartPending") return;
-        loop.after(std::chrono::seconds(1), [&loop, &code] { code = kRestartCode; loop.stop(); });
+    if (!svc.start(&why)) { std::cerr << "error: " << why << "\n"; return false; }
+    std::cerr << "updraftd: " << (first ? "listening on " : "started again with new settings on ") << cfg->ipcName << ", " << cfg->products.size() << " product(s)" << std::endl;
+    *code = 0;
+    svc.engine().addEventListener([&loop, code](const std::string &name, const base::Json &) {
+        const bool reload = name == "reloadPending";
+        if (!reload && name != "restartPending") return;
+        loop.after(std::chrono::seconds(1), [&loop, code, reload] {
+            if (*code != kRestartCode) *code = reload ? kReload : kRestartCode;
+            loop.stop();
+        });
     });
-    watchSignals(loop);
-    return runLoop(loop, code, underScm);
+    loop.run();
+    return true;
 }
 
 // Terminals take the ways to the server that the owner's config names for the live channel, and its proxy.
@@ -174,21 +232,21 @@ updraft::agent::RelayConnector Daemon::relayFor(const AgentConfig &c)
     };
 }
 
-int Daemon::runLoop(io::EventLoop &loop, const int &code, bool underScm)
+int Daemon::runLoop(io::EventLoop &loop, const std::function<int()> &serve, bool underScm)
 {
 #ifdef UPDRAFTD_SCM
     if (underScm) {
         std::string why;
         if (!ServiceWin::begin([&loop] { loop.stop(); }, &why)) { std::cerr << "error: " << why << "\n"; return 1; }
-        loop.run();
+        const int code = serve();
         ServiceWin::end(code);
         return code;
     }
 #else
     (void)underScm;
 #endif
-    loop.run();
-    return code;
+    (void)loop;
+    return serve();
 }
 
 // SIGINT / SIGTERM end the loop: the handler only writes a byte (async-signal-safe), the loop reads it.

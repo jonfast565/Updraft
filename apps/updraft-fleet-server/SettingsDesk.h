@@ -1,0 +1,69 @@
+#pragma once
+#include "AuditLog.h"
+#include "FleetTrust.h"
+#include "ServerSigner.h"
+#include "updraft/base/Json.h"
+#include "updraft/db/Database.h"
+#include "updraft/model/MachineSettings.h"
+
+#include <optional>
+#include <string>
+#include <vector>
+
+// The settings of the fleet's machines, in layers: all of them, then each group in the order the admin gave them, then the single machine. What
+// comes later wins, setting by setting. This works out what each machine should have and signs it for that machine alone (model/MachineSettings.h).
+//
+//   GET  /admin/machine-settings                 -> {"layers": [{"scope": "fleet" | "group" | "machine", "name", "settings", "by", "at"}], "waiting": n}
+//   PUT  /admin/machine-settings {"scope", "name", "set": {"scripts.enabled": true, "report.label": null}}     null: this layer says nothing about it
+//   PUT  /admin/machine-settings {"order": ["<group>", ...]}
+//   GET  /admin/machine-settings/machines/<id>   -> {"settings": {"<path>": {"value", "from"}}, "groups", "files": {"<part>": {"serial", "current"}}, "seen"}
+//   GET  /admin/machine-settings/waiting         -> {"files": [{"file", "before"}]}      what this server may not sign: a person's key has to
+//   POST /admin/machine-settings/signed {"files": [{"file", "signature"}]}
+//
+// Only an admin with a second factor changes a layer (accounts::Access::Signing); that change is what everything signed later comes from, also
+// for machines that join afterwards. Used under the server's lock.
+class SettingsDesk {
+public:
+    using Json = updraft::base::Json;
+    using TimePoint = updraft::base::TimePoint;
+    using Answer = ServerSigner::Answer;
+    using Part = updraft::SettingsSchema::Part;
+    static constexpr std::size_t kMostLayers = 5000, kMostSigned = 1000;
+
+    SettingsDesk(updraft::db::Database &db, FleetTrust &trust, ServerSigner &signer, AuditLog &audit) : m_db(db), m_trust(trust), m_signer(signer), m_audit(audit) {}
+    static bool createTables(updraft::db::Database &db);
+
+    // For the answer to a machine's report: [{"file", "signature"}], null = it has what it should have.
+    Json forMachine(const std::string &machine, const std::vector<std::string> &groups, const Json &seen, TimePoint now);
+    // The same question without signing anything: changes when there is something new for it, "" = there isn't.
+    std::string waitsFor(const std::string &machine, const std::vector<std::string> &groups, const Json &seen, TimePoint now) const;
+
+    Answer list(TimePoint now) const;
+    Answer change(const Json &body, const std::string &who, TimePoint now);
+    Answer machine(const std::string &machine) const;
+    Answer waiting(TimePoint now) const;
+    Answer takeSigned(const Json &body, const std::string &who, TimePoint now);
+
+private:
+    struct Layer { std::string scope, name; Json settings; std::string by, at; std::int64_t place = 0; };
+    struct File { std::int64_t serial = 0; std::string text, signature; Json settings = Json::Object{}; };
+    struct Known { std::string machine; std::vector<std::string> groups; Json seen; };
+    enum class Due { Nothing, Send, Sign };
+
+    std::vector<Layer> layers() const;                       // in the order they apply
+    static std::vector<const Layer *> of(const std::vector<Layer> &all, const std::string &machine, const std::vector<std::string> &groups);
+    Json wanted(const std::vector<Layer> &all, const std::string &machine, const std::vector<std::string> &groups, Part part) const;
+    std::optional<File> file(const std::string &machine, Part part) const;
+    bool save(const std::string &machine, Part part, const File &f) const;
+    bool counts(const std::string &machine, Part part, const File &f, TimePoint now) const;
+    Due due(const std::string &machine, Part part, const Json &wanted, const std::optional<File> &held, const Json &seen, TimePoint now) const;
+    static updraft::SettingsFile fresh(const std::string &machine, Part part, const Json &settings, const std::optional<File> &held, TimePoint now);
+    std::vector<Known> machines() const;
+    std::optional<Known> known(const std::string &machine) const;
+    Answer reorder(const Json &order, TimePoint now);
+
+    updraft::db::Database &m_db;
+    FleetTrust &m_trust;
+    ServerSigner &m_signer;
+    AuditLog &m_audit;
+};

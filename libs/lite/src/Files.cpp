@@ -79,14 +79,18 @@ std::optional<std::string> Files::read(Stream &in, const std::string &name, std:
     return std::nullopt;
 }
 
-bool Files::write(Host &host, const std::string &path, std::string_view bytes, std::string *why)
+namespace {
+bool put(std::unique_ptr<Stream> out, const std::string &path, std::string_view bytes, std::string *why)
 {
-    const auto out = host.open(path, true);
     const bool wrote = out && out->write(bytes.data(), bytes.size());
     if (out && out->finish() && wrote) return true;
     *why = "cannot write " + path;
     return false;
 }
+} // namespace
+
+bool Files::write(Host &host, const std::string &path, std::string_view bytes, std::string *why) { return put(host.open(path, true), path, bytes, why); }
+bool Files::writePrivate(Host &host, const std::string &path, std::string_view bytes, std::string *why) { return put(host.openPrivate(path), path, bytes, why); }
 
 bool Files::copyChecked(Host &host, const Address &from, const std::string &to, std::int64_t size, const std::string &sha256, std::string *why)
 {

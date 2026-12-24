@@ -1,0 +1,311 @@
+#include "MachinesCommand.h"
+#include "Fleet.h"
+#include "FleetProfile.h"
+#include "TrustOption.h"
+
+#include "updraft/base/Text.h"
+#include "updraft/base/Time.h"
+#include "updraft/keys/SigningKey.h"
+#include "updraft/secret_store/SecretStore.h"
+#include "updraft/model/TrustFile.h"
+
+#include <cstdlib>
+#include <algorithm>
+#include <iostream>
+
+using updraft::KeyFingerprint;
+using updraft::SettingsSchema;
+using updraft::base::CommandLine;
+using updraft::base::Json;
+using updraft::base::Text;
+using updraft::base::Time;
+using updraft::certs::EnrolledMachine;
+using updraft::keys::KeyRing;
+using updraft::keys::KnownFleet;
+using updraft::keys::MachineDesk;
+using updraft::keys::SigningKey;
+
+namespace {
+constexpr int kOk = 0, kFail = 1, kUsage = 2;
+
+const char *const kText =
+    "usage: updraftctl fleet enrol-code [--uses N] [--days N] [--label TEXT] [--machine ID] [--old]    a code that machines join with, shown once\n"
+    "       updraftctl fleet enrolled                               the machines that joined, and who vouched for them\n"
+    "       updraftctl fleet vouch [ID ...] [--fingerprint HEX]     sign that these keys are those machines'; without ID: all that joined with your codes\n"
+    "       updraftctl fleet shut-out|let-in|join-again ID ...      join-again: it needs a new code\n"
+    "       updraftctl fleet settings [ID]                          what the fleet decides, or what one machine gets and why\n"
+    "       updraftctl fleet settings set (--all | --group NAME | --machine ID) NAME=VALUE ...    NAME= leaves it to the machine again\n"
+    "       updraftctl fleet settings order GROUP ...               the later group wins\n"
+    "       updraftctl fleet settings sign [--yes]                  with your own key: what the server may not sign\n"
+    "       each with --server URL and your sign-in (fleet login) or --token T\n";
+
+CommandLine options()
+{
+    CommandLine p("updraftctl fleet", "Machines that join, and their settings");
+    p.add({"server", "url", "Fleet server base URL", ""})
+        .add({"token", "token", "Admin token (or UPDRAFT_FLEET_TOKEN; without one, your sign-in from fleet login)", ""})
+        .add({"key", "file", "Your personal key (or UPDRAFT_SIGNING_KEY; default: the one saved on this computer)", ""})
+        .add({"uses", "n", "enrol-code: for how many machines", "1"})
+        .add({"days", "n", "enrol-code: how long it can be used, at most 365", "7"})
+        .add({"label", "text", "enrol-code: what it is for", ""})
+        .add({"machine", "id", "enrol-code, settings set: only this machine", ""})
+        .add({"old", "", "enrol-code: for Windows 95 to 7, Mac OS 9 or an old Mac OS X", ""})
+        .add({"fingerprint", "hex", "vouch: the one the machine itself shows (updraftd fingerprint), when it joined with somebody else's code", ""})
+        .add({"all", "", "settings set: for all machines", ""})
+        .add({"group", "name", "settings set: for the machines of this host group", ""})
+        .add({"yes", "", "settings sign: don't ask", ""})
+        .positionals(1, 200, "enrol-code|enrolled|vouch|shut-out|let-in|join-again|settings ...");
+    TrustOption::add(&p);
+    return p;
+}
+
+std::string standing(const EnrolledMachine &m)
+{
+    using S = EnrolledMachine::Standing;
+    if (m.access != "open") return m.access == "copied" ? "two machines have this key: both must join again" : m.access == "again" ? "may join again" : "shut out";
+    if (m.standing == S::Vouched) return "vouched for by " + m.by;
+    if (m.standing == S::Broken) return "NOT the key " + m.by + " vouched for";
+    return m.standing == S::Fits ? "joined with your code: vouch" : "nobody vouched yet" + (m.note.empty() ? "" : " (" + m.note + ")");
+}
+} // namespace
+
+bool MachinesCommand::withKey(std::string *why)
+{
+    m_fleet = TrustOption::fleet(m_p, TrustOption::fromServer(m_p.value("server")), why);
+    if (!m_fleet) return false;
+    m_ring = std::shared_ptr<KeyRing>(std::shared_ptr<void>(), &KeyRing::shared());
+    if (m_p.isSet("key") || std::getenv("UPDRAFT_SIGNING_KEY")) {
+        const auto given = SigningKey::find(m_p.value("key"));
+        if (!given.ok()) { *why = given.error; return false; }
+        m_ring = std::make_shared<KeyRing>(std::make_shared<updraft::secret_store::MemoryStore>(), std::string());
+        if (!m_ring->add(given.key, why)) return false;
+    }
+    m_desk = std::make_unique<MachineDesk>(*m_ring, *m_fleet);
+    return true;
+}
+
+bool MachinesCommand::owns(const std::string &v)
+{
+    return v == "enrol-code" || v == "enrolled" || v == "vouch" || v == "shut-out" || v == "let-in" || v == "join-again" || v == "settings";
+}
+
+int MachinesCommand::bad(const std::string &why) { std::cerr << "error: " << why << "\n" << kText; return kUsage; }
+int MachinesCommand::fail(const std::string &why) { std::cerr << "error: " << why << "\n"; return kFail; }
+
+int MachinesCommand::run(const std::vector<std::string> &args)
+{
+    CommandLine p = options();
+    std::string why;
+    if (!p.parse(args, &why)) return bad(why);
+    if (p.helpRequested()) { std::cout << kText << "\n" << p.helpText(); return kOk; }
+    FleetProfile::fill(&p);
+    if (!p.isSet("server")) return bad("--server is needed");
+    MachinesCommand c(p);
+    const std::string verb = p.positional()[0];
+    if (verb == "enrol-code") return c.code();
+    if (verb == "enrolled") return c.list();
+    if (verb == "vouch") return c.vouch();
+    if (verb == "settings") return c.settings();
+    return c.access(verb == "shut-out" ? "shut" : verb == "let-in" ? "open" : "again");
+}
+
+std::optional<Json> MachinesCommand::call(const std::string &method, const std::string &path, const Json &body, std::string *why) const
+{
+    const std::string server = m_p.value("server");
+    return FleetCommand::call(server, FleetCommand::tokenFor(server, m_p.value("token")), method, path, body.isNull() ? std::string() : body.dump(), why);
+}
+
+int MachinesCommand::code()
+{
+    MachineDesk::CodeFor what{0, 0, m_p.value("label"), m_p.value("machine"), m_p.isSet("old")};
+    std::int64_t uses = 0, days = 0;
+    if (!Text::toInt64(m_p.value("uses"), &uses) || !Text::toInt64(m_p.value("days"), &days) || uses < 1 || uses > 10000 || days < 1 || days > 365) return bad("--uses is 1 to 10000, --days 1 to 365");
+    what.uses = int(uses);
+    what.days = int(days);
+    std::string why;
+    if (!withKey(&why)) return fail(why);
+    const auto c = m_desk->newCode(what, Time::now(), &why);
+    if (!c) return fail(why);
+    if (!call("POST", "/admin/enrolment/codes", c->body, &why)) return fail(why);
+    std::cerr << "for " << uses << (uses == 1 ? " machine" : " machines") << ", until " << c->body["until"].asString() << "; it is not shown again:\n";
+    std::cout << c->text << "\n";
+    return kOk;
+}
+
+int MachinesCommand::list()
+{
+    std::string why;
+    if (!withKey(&why)) return fail(why);
+    const auto r = call("GET", "/admin/enrolment", {}, &why);
+    if (!r) return fail(why);
+    for (const Json &c : (*r)["codes"].array())
+        if (!c["ended"].asBool()) std::cout << "code " << c["hash"].asString().substr(0, 12) << "  " << c["used"].asInt() << " of " << c["uses"].asInt() << " used, until " << c["until"].asString() << "  " << c["label"].asString() << "\n";
+    for (const EnrolledMachine &m : m_desk->read(*r)) std::cout << m.machine << "  " << standing(m) << (m.asked.empty() ? "" : "; another key asked to join as this machine on " + m.asked) << "\n";
+    return kOk;
+}
+
+int MachinesCommand::vouch()
+{
+    std::string why;
+    const std::vector<std::string> named(m_p.positional().begin() + 1, m_p.positional().end());
+    if (!withKey(&why)) return fail(why);
+    const auto r = call("GET", "/admin/enrolment", {}, &why);
+    if (!r) return fail(why);
+    if (m_p.isSet("fingerprint") && named.size() != 1) return bad("--fingerprint goes with one machine");
+    int done = 0, left = 0;
+    for (const EnrolledMachine &m : m_desk->read(*r)) {
+        const bool meant = named.empty() || std::any_of(named.begin(), named.end(), [&](const std::string &n) { return n.size() >= 6 && m.machine.starts_with(n); });
+        if (!meant || m.standing == EnrolledMachine::Standing::Vouched || m.access != "open") continue;
+        const bool sure = m.standing == EnrolledMachine::Standing::Fits || (m_p.isSet("fingerprint") && m_p.value("fingerprint") == KeyFingerprint::of(m.key));
+        if (!sure) {
+            ++left;
+            if (!named.empty()) std::cerr << m.machine << ": it did not join with a code of yours. Compare its fingerprint (updraftd fingerprint) and give it with --fingerprint\n";
+            continue;
+        }
+        const auto body = m_desk->vouch(m, Time::now(), &why);
+        if (!body || !call("POST", "/admin/machines/" + m.machine + "/vouch", *body, &why)) return fail(why);
+        std::cout << "vouched for " << m.machine << "\n";
+        ++done;
+    }
+    if (!done) std::cout << (left ? "nothing to vouch for with your codes; others are waiting\n" : "nothing to vouch for\n");
+    return named.empty() || done ? kOk : kFail;
+}
+
+int MachinesCommand::access(const char *what)
+{
+    const std::vector<std::string> given(m_p.positional().begin() + 1, m_p.positional().end());
+    if (given.empty()) return bad("name the machines");
+    std::string why;
+    const auto r = call("GET", "/admin/enrolment", {}, &why);   // a machine may have joined and never reported
+    if (!r) return fail(why);
+    for (const std::string &g : given) {
+        std::vector<std::string> found;
+        for (const Json &m : (*r)["machines"].array()) if (g.size() >= 6 && m["machine"].asString().starts_with(g)) found.push_back(m["machine"].asString());
+        if (found.size() != 1) return fail(found.empty() ? "no machine is \"" + g + "\" (updraftctl fleet enrolled lists them)" : "\"" + g + "\" could be several machines");
+        if (!call("POST", "/admin/machines/" + found[0] + "/access", Json().set("access", what), &why)) return fail(why);
+        std::cout << found[0] << (std::string(what) == "shut" ? " is shut out\n" : std::string(what) == "open" ? " is let in\n" : " may join again, with a new code\n");
+    }
+    return kOk;
+}
+
+// ---- settings -------------------------------------------------------------------------------------------------------------------
+
+int MachinesCommand::settings()
+{
+    const std::vector<std::string> rest(m_p.positional().begin() + 1, m_p.positional().end());
+    if (rest.empty()) return showSettings();
+    const std::vector<std::string> more(rest.begin() + 1, rest.end());
+    if (rest[0] == "set") return setSettings(more);
+    if (rest[0] == "order") return order(more);
+    if (rest[0] == "sign" && more.empty()) return signSettings();
+    return more.empty() ? showMachine(rest[0]) : bad("unexpected " + more[0]);
+}
+
+int MachinesCommand::showSettings()
+{
+    std::string why;
+    const auto r = call("GET", "/admin/machine-settings", {}, &why);
+    if (!r) return fail(why);
+    if ((*r)["layers"].size() == 0) std::cout << "every machine goes by its own agent.json\n";
+    for (const Json &l : (*r)["layers"].array()) {
+        std::cout << (l["scope"].asString() == "fleet" ? "all machines" : l["scope"].asString() + " " + l["name"].asString()) << "   (" << l["by"].asString() << ", " << l["at"].asString() << ")\n";
+        for (const auto *e : SettingsSchema::in(l["settings"])) std::cout << "  " << e->path << " = " << SettingsSchema::at(l["settings"], e->path).dump() << "\n";
+    }
+    if (const auto n = (*r)["waiting"].asInt()) std::cout << n << " waiting for a person's signature: updraftctl fleet settings sign\n";
+    return kOk;
+}
+
+int MachinesCommand::showMachine(const std::string &given)
+{
+    std::string why;
+    const std::string server = m_p.value("server");
+    const auto ids = FleetCommand::machineIds(server, FleetCommand::tokenFor(server, m_p.value("token")), {given}, &why);
+    const auto r = ids ? call("GET", "/admin/machine-settings/machines/" + ids->front(), {}, &why) : std::nullopt;
+    if (!r) return fail(why);
+    const Json &seen = (*r)["seen"];
+    std::vector<std::string> locks;
+    for (const Json &l : seen["locks"].array()) locks.push_back(l.asString());
+    for (const auto &[path, v] : (*r)["settings"].object())
+        std::cout << path << " = " << v["value"].dump() << "   from " << v["from"].asString() << (SettingsSchema::locked(path, locks) ? "   LOCKED on the machine\n" : "\n");
+    for (const char *part : {"everyday", "protected"}) {
+        const Json &f = (*r)["files"][part], &no = seen["refused"][part];
+        if (no.isObject()) std::cout << part << ": the machine did not keep them: " << no["why"].asString() << "\n";
+        else if (f.isObject() && !f["current"].asBool()) std::cout << part << ": the newest wait to be signed\n";
+        else if (f.isObject()) std::cout << part << ": " << (seen[part] == f["serial"] ? seen["trial"].asBool() ? "being tried\n" : "in force\n" : "on their way\n");
+    }
+    return kOk;
+}
+
+std::optional<Json> MachinesCommand::valueOf(const std::string &path, const std::string &text, std::string *why)
+{
+    const auto *e = SettingsSchema::find(path);
+    if (!e) { *why = "there is no setting '" + path + "'"; return std::nullopt; }
+    using T = SettingsSchema::Type;
+    Json v;
+    if (e->type == T::Text || e->type == T::Choice) v = text;
+    else if (e->type == T::Texts && !text.starts_with('[')) {
+        v = Json::Array{};
+        for (const std::string &one : Text::split(text, ',')) if (!one.empty()) v.push(one);
+    } else v = Json::parse(text).value_or(Json());
+    *why = SettingsSchema::valueProblem(*e, v);
+    return why->empty() ? std::optional(v) : std::nullopt;
+}
+
+int MachinesCommand::setSettings(const std::vector<std::string> &pairs)
+{
+    if (int(m_p.isSet("all")) + int(m_p.isSet("group")) + int(m_p.isSet("machine")) != 1) return bad("say for whom: --all, --group NAME or --machine ID");
+    if (pairs.empty()) return bad("name at least one setting: NAME=VALUE");
+    std::string why, name = m_p.value("group");
+    Json what = Json::Object{};
+    for (const std::string &pair : pairs) {
+        const auto eq = pair.find('=');
+        if (eq == std::string::npos) return bad("\"" + pair + "\" is not NAME=VALUE");
+        const std::string path = pair.substr(0, eq), text = pair.substr(eq + 1);
+        if (!SettingsSchema::find(path)) return bad("there is no setting '" + path + "'");
+        const auto v = text.empty() ? std::optional(Json()) : valueOf(path, text, &why);
+        if (!v) return bad(why);
+        what.set(path, *v);
+    }
+    if (m_p.isSet("machine")) {
+        const std::string server = m_p.value("server");
+        const auto ids = FleetCommand::machineIds(server, FleetCommand::tokenFor(server, m_p.value("token")), {m_p.value("machine")}, &why);
+        if (!ids) return fail(why);
+        name = ids->front();
+    }
+    const char *scope = m_p.isSet("all") ? "fleet" : m_p.isSet("group") ? "group" : "machine";
+    const auto r = call("PUT", "/admin/machine-settings", Json().set("scope", scope).set("name", name).set("set", what), &why);
+    if (!r) return fail(why);
+    std::cout << "saved; machines get it with their next report\n";
+    if (const auto n = (*r)["waiting"].asInt()) std::cout << n << " waiting for a person's signature: updraftctl fleet settings sign\n";
+    return kOk;
+}
+
+int MachinesCommand::order(const std::vector<std::string> &groups)
+{
+    std::string why;
+    if (!call("PUT", "/admin/machine-settings", Json().set("order", Json(Json::Array(groups.begin(), groups.end()))), &why)) return fail(why);
+    std::cout << "saved\n";
+    return kOk;
+}
+
+int MachinesCommand::signSettings()
+{
+    std::string why;
+    const std::string server = m_p.value("server");
+    const auto r = FleetCommand::callRaw(server, FleetCommand::tokenFor(server, m_p.value("token")), "GET", "/admin/machine-settings/waiting", {}, &why);   // signed as it is
+    const auto all = r ? MachineDesk::waiting(*r, &why) : std::nullopt;
+    if (!all) return fail(why);
+    if (all->empty()) { std::cout << "nothing waits\n"; return kOk; }
+    std::cout << "You would sign:\n";
+    for (const std::string &line : MachineDesk::describe(*all)) std::cout << "  " << line << "\n";
+    if (!m_p.isSet("yes")) {
+        std::cout << "Sign? [y/N] " << std::flush;
+        std::string answer;
+        if (!std::getline(std::cin, answer) || (answer != "y" && answer != "yes")) return fail("not signed");
+    }
+    if (!withKey(&why)) return fail(why);
+    const auto body = m_desk->sign(*all, Time::now(), &why);
+    if (!body || !call("POST", "/admin/machine-settings/signed", *body, &why)) return fail(why);
+    std::cout << "signed for " << all->size() << (all->size() == 1 ? " machine\n" : " machines\n");
+    return kOk;
+}

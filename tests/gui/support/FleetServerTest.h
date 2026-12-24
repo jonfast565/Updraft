@@ -1,6 +1,6 @@
 #pragma once
 // The Qt helper the Qt suites (fleet console, fleet parity) use; the std suites have their own in tests/support.
-#include "FleetServer.h"
+#include "TestMachines.h"
 
 #include <QByteArray>
 #include <QString>
@@ -13,6 +13,7 @@ public:
         std::string why;
         const bool ok = s.start(&why);
         *err = QString::fromStdString(why);
+        if (ok) updraft::test::TestMachines::of(s);
         return ok;
     }
     static QByteArray bodies(const FleetServer &s)   // every kept POST body, one per line

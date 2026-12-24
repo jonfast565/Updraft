@@ -88,7 +88,7 @@ until they stop, only computers that signed in before still get in. Limit sign-i
 is attributed, and the server recommends accounts when it starts. It can do everything an operator can; accounts and
 settings need a person's admin account, so a leaked token cannot make itself a lasting one. Turn it off on the Accounts page or with
 `updraft-fleet-server user shared-token off`. The server refuses that while there is no enabled admin with a password. The
-agents' report token is a different thing and does not change.
+machines are not concerned: each signs with a key of its own ([central-control.md](central-control.md#machines)).
 
 ## On the command line
 

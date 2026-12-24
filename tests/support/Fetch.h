@@ -17,8 +17,13 @@ public:
         std::string body;
     };
 
+    // Signs what goes to a fleet server's /v1/ (TestMachines). A plain pointer: suites without machines link nothing for it.
+    inline static std::string (*sign)(const std::string &method, const std::string &url, const std::string &body, const std::string &given) = nullptr;
+
     static Answer run(io::HttpRequest request, int timeoutMs = 15000)
     {
+        if (sign && request.url.find("/v1/") != std::string::npos)
+            if (const std::string a = sign(request.method, request.url, request.body, request.header("Authorization")); !a.empty()) request.setHeader("Authorization", a);
         io::EventLoop loop;
         io::CurlHttpClient http(loop);
         Answer a;

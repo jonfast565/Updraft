@@ -2,6 +2,7 @@
 // The fleet server with accounts, for the suites: in process on an ephemeral loopback port, the cheapest password hashes,
 // and a clock the suite moves. Every name and password in here is made up for the tests.
 #include "FleetServer.h"
+#include "TestMachines.h"
 #include "Fetch.h"
 #include "Test.h"
 #include "updraft/accounts/AccountRules.h"
@@ -52,7 +53,7 @@ public:
         }
         m_server = std::make_unique<FleetServer>(m_options);
         std::string why;
-        REQUIRE_MESSAGE(m_server->start(&why), why.c_str());
+        REQUIRE_MESSAGE(m_server->start(&why), why.c_str()); updraft::test::TestMachines::of(*m_server);
     }
     void stop() { m_server.reset(); }
     FleetServer &server() { return *m_server; }

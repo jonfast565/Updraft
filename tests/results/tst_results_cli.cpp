@@ -1,6 +1,7 @@
 // updraftctl against a fleet server in this process: `fleet results` and `push --wait` with their exit codes, the wait across
 // a server restart, and the language and exact bytes of a pushed script.
 #include "FleetServer.h"
+#include "TestMachines.h"
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Text.h"
@@ -47,7 +48,7 @@ public:
         o.dataFile = dir.path() + "/fleet.sqlite";
         server = std::make_unique<FleetServer>(o);
         std::string why;
-        REQUIRE_MESSAGE(server->start(&why), why);
+        REQUIRE_MESSAGE(server->start(&why), why); updraft::test::TestMachines::of(*server);
         port = server->port();
     }
     std::string url() const { return "http://127.0.0.1:" + std::to_string(port); }

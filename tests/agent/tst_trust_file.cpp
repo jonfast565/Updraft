@@ -254,9 +254,11 @@ public:
         REQUIRE_MESSAGE(sent.status == 200, sent.body);
         m.start();
         const std::string id = m.engine->machineHash();
+        m.check();   // what it has to say waits until it has joined
+        ::updraft::test::TestMachines::letIn(*s.server, m.cfg.stateDir);
         m.check();
         const std::int64_t serial = m.f.fleet.file.serial;
-        REQUIRE(test::Wait::waitFor([&] { return s.trustOf(id)["serial"].integer() == serial; }, 15000));
+        REQUIRE_MESSAGE(test::Wait::waitFor([&] { return s.trustOf(id)["serial"].integer() == serial; }, 15000), m.engine->history(50).dump());
         Json progress;
         const auto done = [&] {
             progress = Json::parse(test::Fetch::run("GET", s.url() + "/admin/commands", "admin", {}).body).value_or(Json())["commands"][0];
@@ -279,6 +281,7 @@ public:
         REQUIRE(m.init());
         const Server s;
         m.cfg.report.url = s.url() + "/v1/report";
+        ::updraft::test::TestMachines::letIn(*s.server, m.cfg.stateDir);
         m.f.publish("1.0.0", m.packages["1.0.0"]);
         m.f.setPolicy(1, "1.0.0");
         m.start();

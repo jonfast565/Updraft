@@ -79,7 +79,7 @@ bool writeFile(const std::string &path, const std::string &d, bool exec = false)
 }
 
 // a stand-in for updraft-setup that records how it was called
-const std::string kAgentJson2 = R"({"report":{"url":"https://fleet.example/v1/report","token":"t"}})";
+const std::string kAgentJson2 = R"({"report":{"url":"https://fleet.example/v1/report"}})";
 const std::string kFakeSetup = "#!/bin/sh\necho \"$@\" >> \"$UPDRAFT_PKG_ROOT/calls.log\"\n";
 
 int runSh(const std::string &script, const std::vector<std::string> &args, const std::string &root, std::string *output = nullptr)

@@ -1,6 +1,5 @@
 // The fleet server's own account: whom it signs for, what it never signs, and that its key is renewed and replaced without losing its place.
-#include "../accounts/AccountsServer.h"
-#include "TestFleet.h"
+#include "SigningBench.h"
 #include "Files.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Process.h"
@@ -33,90 +32,7 @@ using test::TestFleet;
 class TstServerSigner {
     static constexpr std::chrono::hours kDay{24};
 
-    // A server that hands out a folder, and the fleet whose root is somewhere else.
-    struct Bench {
-        test::TempDir dir;
-        std::string updates = dir.path() + "/updates", keys = dir.path() + "/signer", rootFile = dir.path() + "/root.pem", tokens = dir.path() + "/fleet.sqlite", admin;
-        TestFleet fleet;
-        std::string alex = fleet.person("alex", {"release", "policy"});
-        std::string signAs = "server-berlin";
-        std::unique_ptr<AccountsServer> s;
-
-        Bench()
-        {
-            REQUIRE(Fs::makeDirs(updates));
-            REQUIRE(Fs::writeFileAtomic(rootFile, fleet.root.front().pem()));
-            REQUIRE(Fs::writeFileAtomic(updates + "/trust.json", fleet.json()));
-            REQUIRE(Fs::writeFileAtomic(updates + "/trust.json.sig", fleet.sig()));
-            open();
-            s->add("ada", Role::Admin);
-            admin = s->token("ada");
-            s->enrol(admin);
-        }
-        void open()   // again: it starts from what is on the disk
-        {
-            s = std::make_unique<AccountsServer>(tokens);
-            s->options().updates.folder = updates;
-            s->options().rootFile = rootFile;
-            s->options().signer = {signAs, keys};
-            s->start();
-        }
-        AccountsServer::Answer post(const std::string &path, const Json &body) { return s->call("POST", path, admin, body); }
-        Json signer() { return s->call("GET", "/admin/signer", admin).body["signer"]; }
-        RenewalRound round()
-        {
-            std::string why;
-            const auto a = s->call("GET", "/admin/requests", admin);
-            auto r = RenewalRound::parse(a.body, &why);
-            REQUIRE_MESSAGE(r, (why + a.text));
-            return *r;
-        }
-        Issuer root() const
-        {
-            std::string why;
-            return *Issuer::with(fleet.root.back(), fleet.rootPair.secretKey, &why);
-        }
-        static Issuer::Validity days(int n) { const auto from = std::chrono::floor<std::chrono::seconds>(Time::now()) - std::chrono::minutes(5); return {from, from + n * kDay}; }
-        // Where the root is: what waits is looked at, changed by `f`, and goes back.
-        AccountsServer::Answer atTheRoot(const std::function<void(const RenewalRound &, TrustEditor &)> &f)
-        {
-            const RenewalRound r = round();
-            std::string why;
-            auto e = r.edit(root(), certs::Certificate::trustIn(fleet.root.front()), &why);
-            REQUIRE_MESSAGE(e, why);
-            f(r, *e);
-            const auto next = e->finish(Time::now(), &why);
-            REQUIRE_MESSAGE(next, why);
-            return post("/admin/trust", r.answer(*next, r.roots));
-        }
-        void admit(int lasts = 90)
-        {
-            const auto a = atTheRoot([&](const RenewalRound &r, TrustEditor &e) {
-                REQUIRE(r.requests.size() == 1);
-                UPDRAFT_COMPARE(e.add(r.requests[0].request(), {Account::Kind::Service, "Berlin", {"policy", "settings", "software"}, {}}, days(lasts)), std::string());
-            });
-            REQUIRE_MESSAGE(a.status == 200, a.text);
-        }
-        PolicyFile policy() const { return {Fs::readFile(updates + "/channels.json", 1 << 20).value_or(""), Fs::readFile(updates + "/channels.json.sig", 1 << 20).value_or("")}; }
-        std::string base() const { const auto p = policy(); return p.json.empty() ? std::string() : Crypto::sha256Hex(p.json); }
-        static Json promote(const std::string &version) { return Json(Json::Array{Json().set("do", "promote").set("product", "app").set("channel", "stable").set("version", version)}); }
-        AccountsServer::Answer change(const Json &changes) { return post("/admin/policy", Json().set("base", base()).set("changes", changes)); }
-        // What a machine set up with the first root makes of the published policy.
-        std::string machineSays() const
-        {
-            Trust t = certs::Certificate::trustIn(fleet.root.front());
-            std::string why;
-            const auto roots = Fs::readFile(updates + "/roots.json", 1 << 20);
-            t.take(*Fs::readFile(updates + "/trust.json", 1 << 20), *Fs::readFile(updates + "/trust.json.sig", 1 << 20), &why, roots.value_or(""));
-            const auto p = policy();
-            return t.verifyPolicy(p.json, p.signature, std::string(32, 'a'), Time::now());
-        }
-        bool recorded(const std::string &event, const std::string &part)
-        {
-            const Json entries = s->call("GET", "/admin/audit?limit=200", admin).body["entries"];
-            return std::any_of(entries.array().begin(), entries.array().end(), [&](const Json &e) { return e["event"].asString() == event && Text::contains(e.dump(), part); });
-        }
-    };
+    using Bench = test::SigningBench;
 
 public:
     void signsForAnAdminWithASecondFactorAndNobodyElse()
@@ -250,6 +166,37 @@ public:
         const std::string settled = b.policy().json;
         b.open();
         UPDRAFT_COMPARE(b.policy().json, settled);   // once is enough
+    }
+
+    // Machines get certificates from the server's own, and new ones when that one is renewed.
+    void machinesGetCertificates()
+    {
+        Bench b;
+        const std::string id(32, 'c');
+        const auto entry = [&] {
+            test::TestMachines::authorization("POST", b.s->base() + "/v1/report", Json().set("machine", id).dump());   // it joins
+            return Json(b.s->call("GET", "/admin/enrolment", b.admin).body["machines"][0]);
+        };
+        const auto certificate = [](const Json &m) { return certs::Certificate::parse(*Crypto::fromBase64Up(m["certificate"].asString(), 8192), nullptr); };
+        const auto report = [&] { return test::TestMachines::report(b.s->server(), id, Json().set("machine", id).set("reports", Json::Array{}))["certificate"].asString(); };
+        UPDRAFT_COMPARE(entry()["certificate"].asString(), std::string());      // this server has none itself, and lets machines in all the same
+        REQUIRE(report().empty());
+        b.admit(20);
+        REQUIRE(!report().empty());
+        REQUIRE(report().empty());                                              // once
+        const auto first = certificate(entry());
+        REQUIRE((first && first->kind() == certs::Certificate::Kind::Machine && first->name() == id));
+        UPDRAFT_COMPARE(Crypto::toBase64(first->key()), entry()["key"].asString());
+        REQUIRE(first->until() <= Time::now() + 20 * kDay);                     // never longer than the server's
+        // It says who the machine is and signs nothing: no account has that key, and nobody can put it in the trust file.
+        REQUIRE(!b.now().signingProblem(Right::kSettings, first->key(), Time::now()).empty());
+
+        b.open();                                                               // its own ends soon, so it asked for the next one
+        const auto a = b.atTheRoot([&](const RenewalRound &r, TrustEditor &e) { UPDRAFT_COMPARE(r.renewAll(&e, Bench::days(90)).renewed.size(), std::size_t(1)); });
+        REQUIRE_MESSAGE(a.status == 200, a.text);
+        REQUIRE(!report().empty());
+        const auto second = certificate(entry());
+        REQUIRE((second && second->key() == first->key() && second->until() > Time::now() + 80 * kDay));
     }
 
     void aPersonsRequestTravelsThroughTheServer()
@@ -470,6 +417,7 @@ UPDRAFT_CASE(TstServerSigner, signsForAnAdminWithASecondFactorAndNobodyElse)
 UPDRAFT_CASE(TstServerSigner, signsOnlyWhatItMadeItself)
 UPDRAFT_CASE(TstServerSigner, aStolenServerCanDoNoMore)
 UPDRAFT_CASE(TstServerSigner, renewsItsKeyAndSignsThePolicyAgain)
+UPDRAFT_CASE(TstServerSigner, machinesGetCertificates)
 UPDRAFT_CASE(TstServerSigner, aPersonsRequestTravelsThroughTheServer)
 UPDRAFT_CASE(TstServerSigner, aStaleTrustFileIsNotTaken)
 UPDRAFT_CASE(TstServerSigner, aStolenKeyIsReplaced)

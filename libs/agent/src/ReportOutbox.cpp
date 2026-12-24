@@ -25,13 +25,14 @@ io::HttpRequest ReportOutbox::request(base::Json::Array reports) const
     req.url = m_settings.url;
     req.setHeader("Content-Type", "application/json");
     req.setHeader("User-Agent", m_settings.userAgent);
-    if (!m_settings.token.empty()) req.setHeader("Authorization", "Bearer " + m_settings.token);
     req.timeoutMs = kTimeoutMs;
     base::Json body = base::Json::Object{};
     body.set("reports", std::move(reports));
-    if (m_settings.commands && m_hooks.commandFields)
-        for (const auto &[key, value] : m_hooks.commandFields()) body.set(key, value);
+    if (m_hooks.fields)
+        for (const auto &[key, value] : m_hooks.fields()) body.set(key, value);
+    if (!m_settings.commands) body.set("commands", false);
     req.body = body.dump();
+    if (m_hooks.authorization) req.setHeader("Authorization", m_hooks.authorization(req.method, req.url, req.body));
     return req;
 }
 
@@ -39,7 +40,6 @@ void ReportOutbox::flush()
 {
     if (!enabled() || m_inFlight) return;
     const auto batch = m_store->oldest(kBatch);
-    if (batch.empty() && !m_settings.commands) return;
     base::Json::Array reports;
     std::vector<std::int64_t> ids;
     for (const auto &[id, text] : batch) {
@@ -47,6 +47,8 @@ void ReportOutbox::flush()
         const auto record = base::Json::parse(text);
         reports.push_back(record && record->isObject() ? *record : base::Json(base::Json::Object{}));
     }
+    io::HttpRequest req = request(std::move(reports));
+    if (m_hooks.authorization && req.header("Authorization").empty()) return;
     m_inFlight = true;
     // A 2xx status means the server took the reports, even if the answer is then cut short: keep that rule, or the
     // same reports would be sent twice.
@@ -55,7 +57,7 @@ void ReportOutbox::flush()
     h.onResponse = [reply](const io::HttpResponse &r) { reply->first = r.status; return true; };
     h.onData = [reply](std::string_view chunk) { reply->second.append(chunk); return true; };
     h.onDone = [this, reply, ids](const base::Error *) { onReply(reply->first, reply->second, ids); };
-    m_http->send(request(std::move(reports)), std::move(h));
+    m_http->send(std::move(req), std::move(h));
 }
 
 void ReportOutbox::flushFresh()
@@ -76,13 +78,13 @@ void ReportOutbox::onReply(int status, const std::string &answer, const std::vec
 void ReportOutbox::take(int status, const std::string &answer, const std::vector<std::int64_t> &ids)
 {
     if (status >= 200 && status < 300) {
+        m_retried = false;
         m_store->drop(ids);
-        if (m_settings.commands && m_hooks.onCommands) {
-            const auto doc = base::Json::parse(answer);
-            const base::Json trust = doc ? (*doc)["trust"] : base::Json();
-            if (m_hooks.onTrust && trust.isObject()) m_hooks.onTrust(trust["file"].asString(), trust["signature"].asString(), trust["roots"].asString());   // first: a command may need it
-            m_hooks.onCommands(doc ? (*doc)["commands"] : base::Json());
-        }
+        const base::Json doc = base::Json::parse(answer).value_or(base::Json());
+        const base::Json &trust = doc["trust"];
+        if (m_hooks.onTrust && trust.isObject()) m_hooks.onTrust(trust["file"].asString(), trust["signature"].asString(), trust["roots"].asString());   // first: the rest may need it
+        if (m_hooks.taken) m_hooks.taken(doc);
+        if (m_settings.commands && m_hooks.onCommands) m_hooks.onCommands(doc["commands"]);
         if (m_store->count() > 0) flush();
         return;
     }
@@ -91,7 +93,9 @@ void ReportOutbox::take(int status, const std::string &answer, const std::vector
         if (m_hooks.warn)
             m_hooks.warn("report server refused " + std::to_string(ids.size()) + " report(s) (HTTP " + std::to_string(status) + ")");
     }
-    // otherwise (offline, 401, 5xx): keep them for the next check
+    const bool refused = status == 401 || status == 403 || status == 409;
+    if (refused && m_hooks.refused && m_hooks.refused(base::Json::parse(answer).value_or(base::Json())) && !std::exchange(m_retried, true)) return flush();
+    // otherwise (offline, refused, 5xx): keep them for the next check
 }
 
 } // namespace updraft::agent

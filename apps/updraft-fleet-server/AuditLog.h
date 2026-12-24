@@ -27,7 +27,7 @@ public:
     using Sink = std::function<void(const updraft::fleet::AuditEntry &)>;
     // What a refusal is about. Each group has its own limit, so strangers and misconfigured agents cannot crowd out what
     // happens to a real admin.
-    enum class Refusal { ReportToken, AdminToken, Admin, SignIn };
+    enum class Refusal { Machine, AdminToken, Admin, SignIn };
     static constexpr int kRefusalsPerWindow = 10;                          // listed one by one, per group; the rest are counted
     static constexpr std::chrono::seconds kRefusalWindow{60};
     static constexpr std::chrono::minutes kReadWindow{10};                 // the console polls output: one entry per window

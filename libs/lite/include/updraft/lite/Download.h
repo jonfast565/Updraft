@@ -18,7 +18,8 @@ public:
     static constexpr std::size_t kMaxHead = 16 * 1024;
 
     // Asks for `file` (http: or gopher:). Null with *why when the server cannot be reached or does not have it.
-    static std::unique_ptr<Stream> open(Host &host, const Address &file, std::string *why);
+    // With `body`, it is sent there first (HTTP only).
+    static std::unique_ptr<Stream> open(Host &host, const Address &file, std::string *why, const std::string *body = nullptr);
 
     // The answer's length from an HTTP head without its last empty line; -1 when the server did not say. nullopt with *why for
     // anything but a plain 200.
@@ -32,7 +33,7 @@ public:
 
 private:
     Download(Host &host, std::unique_ptr<Stream> server) : m_host(host), m_server(std::move(server)), m_started(host.uptimeSeconds()) {}
-    bool startHttp(const Address &file, std::string *why);
+    bool startHttp(const Address &file, const std::string *body, std::string *why);
     bool startGopher(const Address &file, std::string *why);
     std::ptrdiff_t receive();                   // the next bytes into m_waiting; as Stream::read
     bool tooSlow() const;

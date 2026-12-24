@@ -20,7 +20,7 @@ public:
 };
 
 // What a signed document is. It is part of what is signed, so one kind can never be offered as another.
-enum class DocumentKind { Trust, Root, Policy, Release, Command, Request };
+enum class DocumentKind { Trust, Root, Policy, Release, Command, Request, Machine, Proof, Vouch, Settings };
 
 struct UPDRAFT_MODEL_EXPORT Signature {
     std::string key;         // KeyFingerprint of the key it names; a hint for looking the key up, proven by verifying

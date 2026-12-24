@@ -77,7 +77,6 @@ FleetServer::Options serverOptions(std::uint16_t port = 0)
     FleetServer::Options o;
     o.http.port = port;
     o.http.maxRequest = 256 * 1024;
-    o.reportToken = "agents";
     o.adminToken = "admin";
     o.keepBodies = true;
     return o;
@@ -199,7 +198,7 @@ struct CommandRig {
         f.setPolicy(1, "1.0.0");
         cfg = f.config();
         cfg.report.url = "http://127.0.0.1:" + std::to_string(server.port()) + "/v1/report";
-        cfg.report.token = "agents";
+        ::updraft::test::TestMachines::letIn(server, cfg.stateDir);
         cfg.report.state = false;
         cfg.report.commands = true;
         me = machineHashOf(cfg);
@@ -404,16 +403,16 @@ public:
         REQUIRE_MESSAGE(FleetServerTest::start(s, &err), (err).c_str());
         const ::updraft::test::Url base(::updraft::base::Text::qtArg(std::string("http://127.0.0.1:%1"), std::to_string(s.port())));
         const std::string batch = "{\"reports\":[" + kGoodReport + "," + kBadMachine + "," + kBadOutcome + "]}";
-        UPDRAFT_COMPARE(request("POST", base.resolved(::updraft::test::Url("/v1/report")), {}, batch).status, 401);
+        UPDRAFT_COMPARE(request("POST", base.resolved(::updraft::test::Url("/v1/report")), "none", batch).status, 401);
         UPDRAFT_COMPARE(request("POST", base.resolved(::updraft::test::Url("/v1/report")), "wrong", batch).status, 401);
-        UPDRAFT_COMPARE(request("POST", base.resolved(::updraft::test::Url("/v1/report")), "agents", "not json").status, 400);
+        UPDRAFT_COMPARE(request("POST", base.resolved(::updraft::test::Url("/v1/report")), {}, "not json").status, 400);
         std::string many = "{\"reports\":[";
         for (int i = 0; i < 101; ++i) many += (i ? "," : "") + kGoodReport;
-        UPDRAFT_COMPARE(request("POST", base.resolved(::updraft::test::Url("/v1/report")), "agents", many + "]}").status, 413);
-        const Http ok = request("POST", base.resolved(::updraft::test::Url("/v1/report")), "agents", batch);
+        UPDRAFT_COMPARE(request("POST", base.resolved(::updraft::test::Url("/v1/report")), {}, many + "]}").status, 413);
+        const Http ok = request("POST", base.resolved(::updraft::test::Url("/v1/report")), {}, batch);
         UPDRAFT_COMPARE(ok.status, 200);
         UPDRAFT_COMPARE(int(ok.body["accepted"].asInt()), 1);   // the malformed ones are skipped
-        UPDRAFT_COMPARE(request("GET", base.resolved(::updraft::test::Url("/admin/fleet")), "agents").status, 401);   // the report token is not an admin token
+        UPDRAFT_COMPARE(request("GET", base.resolved(::updraft::test::Url("/admin/fleet")), "agents").status, 401);
         const Http sum = request("GET", base.resolved(::updraft::test::Url("/admin/fleet?product=acme-app")), "admin");
         UPDRAFT_COMPARE(sum.status, 200);
         UPDRAFT_COMPARE(int(productSummary(sum.body)["machines"].asInt()), 1);
@@ -434,7 +433,7 @@ public:
             rep("aaaaaaaa", "1.0.0", "2.0.0", "succeeded"), rep("bbbbbbbb", "1.0.0", "2.0.0", "failed", "health"),
             rep("bbbbbbbb", "2.0.0", "1.0.0", "succeeded", "", "rollback"), rep("cccccccc", "1.0.0", "2.0.0", "succeeded", "", "update", "beta"),
         };
-        REQUIRE(int(request("POST", base.resolved(::updraft::test::Url("/v1/report")), "agents", "{\"reports\":[" + ::updraft::base::Text::join(reports, std::string(1, ',')) + "]}").body["accepted"].asInt()) == 7);
+        for (const std::string &one : reports) REQUIRE(request("POST", base.resolved(::updraft::test::Url("/v1/report")), {}, "{\"reports\":[" + one + "]}").body["accepted"].asInt() == 1);
         const ::updraft::base::Json p = productSummary(request("GET", base.resolved(::updraft::test::Url("/admin/fleet?stale_days=7")), "admin").body);
         UPDRAFT_COMPARE(int(p["machines"].asInt()), 3);
         UPDRAFT_COMPARE(p["versions"], (::updraft::test::JsonOps::array({::updraft::test::JsonOps::object({{"version", "1.0.0"}, {"machines", 1}}), ::updraft::test::JsonOps::object({{"version", "2.0.0"}, {"machines", 2}})})));
@@ -465,7 +464,7 @@ public:
         f.publish("2.0.0", v2);
         AgentConfig cfg = f.config({CMAKE_COMMAND_PATH, "-E", "true"});
         cfg.report.url = ::updraft::base::Text::qtArg(std::string("http://127.0.0.1:%1/v1/report"), std::to_string(s.port()));
-        cfg.report.token = "agents";
+        ::updraft::test::TestMachines::letIn(s, cfg.stateDir);
         cfg.report.state = false;   // these tests are about job reports
         {
             TestEngine a(cfg);
@@ -511,7 +510,7 @@ public:
         f.setPolicy(1, "1.0.0");
         AgentConfig cfg = f.config();
         cfg.report.url = ::updraft::base::Text::qtArg(std::string("http://127.0.0.1:%1/v1/report"), std::to_string(s.port()));
-        cfg.report.token = "agents";
+        ::updraft::test::TestMachines::letIn(s, cfg.stateDir);
         cfg.hostGroups = {"lab"};
         TestEngine e(cfg);
         REQUIRE_MESSAGE(e.start(&engineErr), engineErr.c_str());
@@ -564,7 +563,7 @@ public:
         std::string err;
         REQUIRE(FleetServerTest::start(s, &err));
         const ::updraft::test::Url url(::updraft::base::Text::qtArg(std::string("http://127.0.0.1:%1/v1/report"), std::to_string(s.port())));
-        auto post = [&](const std::string &state) { return int(request("POST", url, "agents", "{\"reports\":[" + state + "]}").body["accepted"].asInt()); };
+        auto post = [&](const std::string &state) { return int(request("POST", url, {}, "{\"reports\":[" + state + "]}").body["accepted"].asInt()); };
         const std::string good = R"({"type":"state","machine":"0123456789abcdef","products":[{"product":"a","installed":"1.0.0","ready":"2.0.0","ready_reason":"scheduled","install_at":"2026-12-19T03:00:00Z"}]})";
         UPDRAFT_COMPARE(post(good), 1);
         UPDRAFT_COMPARE(post(R"({"type":"state","machine":"zz","products":[{"product":"a"}]})"), 0);                                                          // bad machine
@@ -594,7 +593,6 @@ public:
         f.setPolicy(1, "1.0.0");
         AgentConfig cfg = f.config();
         cfg.report.url = ::updraft::base::Text::qtArg(std::string("http://127.0.0.1:%1/v1/report"), std::to_string(port));
-        cfg.report.token = "agents";
         cfg.report.state = false;   // these tests are about job reports
         TestEngine e(cfg);
         REQUIRE_MESSAGE(e.start(&engineErr), engineErr.c_str());
@@ -607,6 +605,7 @@ public:
 
         FleetServer s(serverOptions(port));
         REQUIRE_MESSAGE(FleetServerTest::start(s, &err), (err).c_str());
+        ::updraft::test::TestMachines::letIn(s, cfg.stateDir);
         REQUIRE(runUntilIdle(e));   // the next check sends what waited
         UPDRAFT_TRY_COMPARE(e.db().pendingReportCount(), 0, 10000);
         UPDRAFT_COMPARE(FleetServerTest::count(s), 1);
@@ -635,7 +634,7 @@ public:
                                                      body, "application/x-www-form-urlencoded");
             return Http{a.status, ::updraft::test::JsonOps::parse(a.body)};
         };
-        auto report = [&](const std::string &entry) { return int(request("POST", base.resolved(::updraft::test::Url("/v1/report")), "agents", "{\"reports\":[" + entry + "]}").body["accepted"].asInt()); };
+        auto report = [&](const std::string &entry) { return int(request("POST", base.resolved(::updraft::test::Url("/v1/report")), {}, "{\"reports\":[" + entry + "]}").body["accepted"].asInt()); };
 
         UPDRAFT_COMPARE(get("/admin/machines", "wrong").status, 401);
         UPDRAFT_COMPARE(get("/admin/rules", "").status, 401);
@@ -705,7 +704,7 @@ public:
         f.setPolicy(1, "1.0.0");
         AgentConfig cfg = f.config();
         cfg.report.url = ::updraft::base::Text::qtArg(std::string("http://127.0.0.1:%1/v1/report"), std::to_string(s.port()));
-        cfg.report.token = "agents";
+        ::updraft::test::TestMachines::letIn(s, cfg.stateDir);
         cfg.report.label = "Front desk";
         {   // off by default: no telemetry entry
             TestEngine e(cfg);
@@ -731,6 +730,7 @@ public:
         cfg.report.identify = true;
         cfg.stateDir = (f.root + "/state2");   // a fresh agent, so the once-per-interval throttle does not hold it back
         ::updraft::test::Dir().mkpath(cfg.stateDir);
+        REQUIRE(writeFile(cfg.stateDir + "/machine.json", ::updraft::test::readAll(f.config().stateDir + "/machine.json")));   // the same machine
         TestEngine e(cfg);
         REQUIRE_MESSAGE(e.start(&engineErr), engineErr.c_str());
         REQUIRE(runUntilIdle(e));
@@ -755,7 +755,7 @@ public:
                 cfg.stateDir = f.root + "/posture" + std::to_string(int(telemetry)) + std::to_string(int(posture));   // fresh: not held back by the last one
                 ::updraft::test::Dir().mkpath(cfg.stateDir);
                 cfg.report.url = "http://127.0.0.1:" + std::to_string(s.port()) + "/v1/report";
-                cfg.report.token = "agents";
+                ::updraft::test::TestMachines::letIn(s, cfg.stateDir);
                 cfg.report.telemetry = telemetry;
                 cfg.report.posture = posture;
                 std::atomic<int> collected{0};
@@ -833,7 +833,7 @@ public:
         f.setPolicy(1, "1.0.0");
         AgentConfig cfg = f.config();
         cfg.report.url = ::updraft::base::Text::qtArg(std::string("http://127.0.0.1:%1/v1/report"), std::to_string(s.port()));
-        cfg.report.token = "agents";
+        ::updraft::test::TestMachines::letIn(s, cfg.stateDir);
         cfg.report.state = false;
         cfg.report.commands = true;
         const ::updraft::test::Url base(::updraft::base::Text::qtArg(std::string("http://127.0.0.1:%1"), std::to_string(s.port())));
@@ -1059,7 +1059,7 @@ public:
         f.setPolicy(1, "1.0.0");
         AgentConfig cfg = f.config();
         cfg.report.url = ::updraft::base::Text::qtArg(std::string("http://127.0.0.1:%1/v1/report"), std::to_string(s.port()));
-        cfg.report.token = "agents";
+        ::updraft::test::TestMachines::letIn(s, cfg.stateDir);
         cfg.report.state = false;
         cfg.report.commands = true;
         const ::updraft::test::Url base(::updraft::base::Text::qtArg(std::string("http://127.0.0.1:%1"), std::to_string(s.port())));
@@ -1090,7 +1090,7 @@ public:
         f.setPolicy(1, "1.0.0");
         AgentConfig cfg = f.config();
         cfg.report.url = ::updraft::base::Text::qtArg(std::string("http://127.0.0.1:%1/v1/report"), std::to_string(s.port()));
-        cfg.report.token = "agents";
+        ::updraft::test::TestMachines::letIn(s, cfg.stateDir);
         const ::updraft::test::Url base(::updraft::base::Text::qtArg(std::string("http://127.0.0.1:%1"), std::to_string(s.port())));
         UPDRAFT_COMPARE(request("POST", base.resolved(::updraft::test::Url("/admin/commands")), "admin", f.sign(installCommand(1, "2.0.0", machineHashOf(cfg)))).status, 200);
         TestEngine e(cfg);   // report.commands is off
@@ -1203,7 +1203,7 @@ public:
                 if (!answers.contains(action) || !seen.insert(id).second) continue;
                 order.push_back(action);
                 const std::string target = c["targets"]["machines"][std::size_t(0)].asString();
-                request("POST", ::updraft::test::Url(base + "/v1/report"), "agents",
+                request("POST", ::updraft::test::Url(base + "/v1/report"), {},
                         R"({"reports":[{"type":"command_result","machine":")" + target + R"(","command":")" + id + R"(",)" + answers[action] + "}]}");
             }
         };
@@ -1240,7 +1240,7 @@ public:
             agent();
             const auto list = queued();
             if (order.size() < 8 || list[std::size_t(0)]["action"].asString() != "install") return;
-            request("POST", ::updraft::test::Url(base + "/v1/report"), "agents",
+            request("POST", ::updraft::test::Url(base + "/v1/report"), {},
                     R"({"reports":[{"type":"install_log","machine":")" + guest + R"(","log":")" + list[std::size_t(0)]["id"].asString() +
                         R"(","product":"app","version":"2.0.0","kind":"install","state":"held","bytes":0,"truncated":false}]})");
         };
@@ -1261,12 +1261,11 @@ public:
         std::string err;
         REQUIRE(FleetServerTest::start(s, &err));
         const std::string base = ::updraft::base::Text::qtArg(std::string("http://127.0.0.1:%1"), std::to_string(s.port()));
-        std::string batch = "{\"reports\":[";
         for (int i = 0; i < 10; ++i) {
             const bool fails = i < 2;
-            batch += (i ? "," : "") + ::updraft::test::TextOps::args(std::string(R"({"machine":"%1","product":"acme-app","from":"1.0.0","version":"2.0.0","channel":"stable","kind":"update","outcome":"%2","error_code":"%3","rollback":false})"), {::updraft::test::TextOps::formatNumber(0x10000000 + i, 0, 16), fails ? "failed" : "succeeded", fails ? "download" : ""});
+            const std::string one = ::updraft::test::TextOps::args(std::string(R"({"machine":"%1","product":"acme-app","from":"1.0.0","version":"2.0.0","channel":"stable","kind":"update","outcome":"%2","error_code":"%3","rollback":false})"), {::updraft::test::TextOps::formatNumber(0x10000000 + i, 0, 16), fails ? "failed" : "succeeded", fails ? "download" : ""});
+            UPDRAFT_COMPARE(request("POST", ::updraft::test::Url(base + "/v1/report"), {}, "{\"reports\":[" + one + "]}").body["accepted"].asInt(), std::int64_t(1));
         }
-        UPDRAFT_COMPARE(int(request("POST", ::updraft::test::Url(base + "/v1/report"), "agents", batch + "]}").body["accepted"].asInt()), 10);
 
         auto r = ctl({"fleet", "status", "--server", base, "--token", "admin"});
         REQUIRE_MESSAGE(r.first == 0, (r.second).c_str());

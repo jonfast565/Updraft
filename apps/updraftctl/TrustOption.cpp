@@ -69,33 +69,39 @@ TrustOption::Fetch TrustOption::fromServer(const std::string &server)
     };
 }
 
-std::optional<Trust> TrustOption::find(const CommandLine &p, const Fetch &fetch, std::string *why)
+std::shared_ptr<KnownFleet> TrustOption::fleet(const CommandLine &p, const Fetch &fetch, std::string *why)
 {
     const std::string rootAt = rootFile(p), trustAt = p.isSet("trust") ? p.value("trust") : env("UPDRAFT_TRUST");
-    KnownFleet once{std::string()};
+    const auto once = std::make_shared<KnownFleet>(std::string());
     if (!rootAt.empty()) {
         const auto pem = Fs::readFile(rootAt, certs::Certificate::kMaxPem, why);
         const auto root = pem ? certs::Certificate::parseRoot(*pem, why) : std::nullopt;
-        if (!root) { *why = "the root certificate " + rootAt + ": " + *why; return std::nullopt; }
-        once.setRoot(*root, why);
+        if (!root) { *why = "the root certificate " + rootAt + ": " + *why; return nullptr; }
+        once->setRoot(*root, why);
     }
-    KnownFleet &fleet = rootAt.empty() ? KnownFleet::shared() : once;
-    if (const std::string bad = fleet.problem(); !bad.empty()) { *why = bad; return std::nullopt; }
-    if (!fleet.root()) { *why = "this computer does not know your fleet's root certificate. Say which once: updraftctl fleet trust ROOT.pem, or give --root FILE"; return std::nullopt; }
+    const std::shared_ptr<KnownFleet> known = rootAt.empty() ? std::shared_ptr<KnownFleet>(std::shared_ptr<void>(), &KnownFleet::shared()) : once;
+    KnownFleet &fleet = *known;
+    if (const std::string bad = fleet.problem(); !bad.empty()) { *why = bad; return nullptr; }
+    if (!fleet.root()) { *why = "this computer does not know your fleet's root certificate. Say which once: updraftctl fleet trust ROOT.pem, or give --root FILE"; return nullptr; }
 
     std::string missing, refused;
     const auto found = !trustAt.empty() ? read(trustAt, &missing) : fetch ? fetch(&missing) : std::nullopt;
-    if (!trustAt.empty() && !found) { *why = "the trust file " + trustAt + ": " + missing; return std::nullopt; }
+    if (!trustAt.empty() && !found) { *why = "the trust file " + trustAt + ": " + missing; return nullptr; }
     const bool bad = found && fleet.take(found->json, found->signature, &refused, found->roots) == Trust::Taken::Refused;
-    if (bad && (!trustAt.empty() || !fleet.trust().file())) { *why = "the trust file is refused: " + refused; return std::nullopt; }
+    if (bad && (!trustAt.empty() || !fleet.trust().file())) { *why = "the trust file is refused: " + refused; return nullptr; }
     if (bad) std::cerr << "warning: the published trust file is refused, the one known here is used: " << refused << "\n";
-    Trust trust = fleet.trust();
-    if (!trust.file()) { *why = "there is no trust file (" + (missing.empty() ? std::string("give --trust FILE") : missing) + ")"; return std::nullopt; }
-    if (!rootAt.empty()) return trust;
+    if (!fleet.trust().file()) { *why = "there is no trust file (" + (missing.empty() ? std::string("give --trust FILE") : missing) + ")"; return nullptr; }
+    if (!rootAt.empty()) return known;
     std::string trouble;
     if (fleet.switchToNewKey(keys::KeyRing::shared(), &trouble)) std::cerr << "note: your new key has its certificate and signs from now on\n";
     else if (!trouble.empty()) std::cerr << "warning: " << trouble << "\n";
-    return trust;
+    return known;
+}
+
+std::optional<Trust> TrustOption::find(const CommandLine &p, const Fetch &fetch, std::string *why)
+{
+    const auto known = TrustOption::fleet(p, fetch, why);
+    return known ? std::optional(known->trust()) : std::nullopt;
 }
 
 std::string TrustOption::accountOf(const Trust &trust, const std::string &secretKey)

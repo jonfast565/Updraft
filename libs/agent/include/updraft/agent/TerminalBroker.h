@@ -24,9 +24,10 @@ class UPDRAFT_AGENT_EXPORT TerminalBroker {
 public:
     struct Options {
         AgentConfig::Terminal config;
-        std::string reportUrl, reportToken;   // the relay must be on the fleet server's host
+        std::string reportUrl;                // the relay must be on the fleet server's host
         std::string machineId;                // hashed, as reports carry it
         std::string keyFile;                  // the machine's key (fleet::MachineKey)
+        std::function<std::string(const std::string &session)> ticket = {};   // for the relay: it came with the command
         std::function<bool()> twoPeople = [] { return false; };   // whether the trust file wants two people for anything
         RelayConnector connect = {};
         terminal::HostSession::Options session = {};   // tests: shorter limits

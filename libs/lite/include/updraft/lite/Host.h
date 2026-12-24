@@ -48,11 +48,14 @@ public:
     virtual Paths paths() const = 0;
     virtual std::string platform() const = 0;                 // as in a manifest: "windows9x-x86"
     virtual std::string machineName() const = 0;              // only ever used hashed
+    virtual std::string systemVersion() const { return {}; }  // "Windows 4.0.950": told only with report.telemetry
     virtual base::TimePoint now() const { return base::Time::now(); }
     virtual std::int64_t uptimeSeconds() const = 0;           // since the system started
     virtual bool makeFolder(const std::string &path) = 0;     // true when it is there afterwards
     // Files are the C library's, unless the system's own is not up to it (Mac OS 9).
     virtual std::unique_ptr<Stream> open(const std::string &path, bool write);   // null when it cannot be opened; writing starts empty
+    // The same for writing what only this client may read, where the system can do that: its key and the enrolment code.
+    virtual std::unique_ptr<Stream> openPrivate(const std::string &path) { return open(path, true); }
     virtual bool remove(const std::string &path) { return std::remove(path.c_str()) == 0; }
     virtual bool rename(const std::string &from, const std::string &to) { return std::rename(from.c_str(), to.c_str()) == 0; }   // `to` does not exist
     // A plain connection to a server, given by name or IPv4 address. Whoever waits for the other end waits at most kPatience

@@ -28,12 +28,22 @@ const std::vector<Endpoint> &EndpointTable::all()
         {"GET", "/admin/fleet", Access::Viewer},
         {"GET", "/admin/trust", Access::Viewer},
         {"GET", "/admin/signer", Access::Viewer},
+        {"GET", "/admin/enrolment", Access::Operator},
+        {"POST", "/admin/enrolment/codes", Access::Operator},
+        {"DELETE", "/admin/enrolment/codes/*", Access::Operator},
+        {"POST", "/admin/machines/*/vouch", Access::Operator},   // consoles check whose signature it is
+        {"POST", "/admin/machines/*/access", Access::Admin},
         {"GET", "/admin/requests", Access::Admin},
         {"POST", "/admin/requests", Access::Operator},   // one's own, to be granted by whoever has the root
         {"DELETE", "/admin/requests/*", Access::Admin},
         {"POST", "/admin/signer", Access::Signing},
         {"POST", "/admin/policy", Access::Signing},
         {"POST", "/admin/trust", Access::Signing},
+        {"GET", "/admin/machine-settings", Access::Operator},
+        {"PUT", "/admin/machine-settings", Access::Signing},
+        {"GET", "/admin/machine-settings/machines/*", Access::Operator},
+        {"GET", "/admin/machine-settings/waiting", Access::Operator},
+        {"POST", "/admin/machine-settings/signed", Access::Operator},   // machines check whose signature it is
         {"GET", "/admin/machines", Access::Viewer},
         {"GET", "/admin/machines/*", Access::Viewer},
         {"GET", "/admin/machines/*/installs", Access::Viewer},

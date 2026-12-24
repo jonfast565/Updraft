@@ -91,7 +91,9 @@ struct World {
         list.push(std::move(entry));
         QNetworkRequest r(url().resolved(QUrl("/v1/report")));
         r.setHeader(QNetworkRequest::ContentTypeHeader, QByteArray("application/json"));
-        QNetworkReply *rep = nam.post(r, QByteArray::fromStdString(Json().set("reports", std::move(list)).dump()));
+        const std::string body = Json().set("reports", std::move(list)).dump();
+        r.setRawHeader("Authorization", QByteArray::fromStdString(updraft::test::TestMachines::authorization("POST", r.url().toString().toStdString(), body)));
+        QNetworkReply *rep = nam.post(r, QByteArray::fromStdString(body));
         QEventLoop loop;
         QObject::connect(rep, &QNetworkReply::finished, &loop, &QEventLoop::quit);
         loop.exec();
