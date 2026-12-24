@@ -22,6 +22,8 @@ public:
         CHECK_EQ(t.verifyRelease("m", signedBy(server, DocumentKind::Release, "m"), "aa", now), "server may not sign this: it needs the right 'release'");
         // the root signs trust files and nothing else
         CHECK_EQ(t.verifyPolicy("p", signedBy(f.rootPair.secretKey, DocumentKind::Policy, "p"), "aa", now), "signed by a key this machine does not trust");
+        CHECK_EQ(t.verifyRelease("m", signedBy(f.rootPair.secretKey, DocumentKind::Release, "m"), "aa", now), "signed by a key this machine does not trust");
+        CHECK_EQ(t.signersOf(DocumentKind::Command, "c", {*Signature::make(DocumentKind::Command, "c", f.rootPair.secretKey)}, now).error, "signed by a key this machine does not trust");
         // one kind is never taken for another, though the same key may sign both
         f.account("alex").may = {"policy", "release"};
         f.file.serial = 2;

@@ -499,7 +499,7 @@ public:
             relay.allow(session, base::Time::now() + std::chrono::minutes(5));
             const auto keys = desk::Handshake::KeyPair::make();
             const auto machineKey = base::Crypto::generateKeyPair();
-            const test::Operator nobody = test::Operator::everything("Nobody");
+            const test::Operator liar = test::Operator::everything("Alex from IT");   // a fleet it made up, with the real admin's name in it
             fleet::DesktopGrant g{{session, 480, keys.publicKey, url}, fleet::DesktopGrant::Scope::Control};
             const auto built = fleet::CommandBuilder::buildDesktop(g, "Nobody", std::string(32, 'a'), base::Time::now(), 0, 15);
             REQUIRE_MESSAGE(built.command, built.error);
@@ -514,7 +514,7 @@ public:
                     o.set("id", id).set("operator", "Nobody").set("minutes", 480).set("ask", false).set("fps", 60).set("macros", true).set("stage", "offered")
                         .set("kind", "session").set("scope", "control").set("session", session).set("viewer_key", base::Crypto::toBase64(keys.publicKey))
                         .set("relay", url).set("machine", std::string(32, 'a')).set("config", "/etc/updraft/agent.json");
-                    if (withCommand) o.set("command", test::Operators::sign(*built.command, nobody)).set("trust", *base::Json::parse(test::Operators::fleet({&nobody}).json()));
+                    if (withCommand) o.set("command", test::Operators::sign(*built.command, liar)).set("trust", *base::Json::parse(test::Operators::fleet({&liar}).json()));
                     r.set("offer", o);
                 }
                 if (m == "deskSign") {
@@ -540,7 +540,11 @@ public:
             test::Wait::wait(700);
             REQUIRE(tray.banner() == nullptr);
             REQUIRE((d && !d->isOpen() && !d->capturing() && d->injected().empty()));
-            if (withCommand) REQUIRE(tray.consent()->details()->text().contains("cannot be verified"));
+            if (withCommand) {
+                const QString said = tray.consent()->details()->text();
+                REQUIRE_MESSAGE((said.startsWith("Asked by a program running under your account") && said.contains("cannot be verified")), qPrintable(said));
+                REQUIRE((!said.contains("checked their signature") && !said.contains("Alex from IT")));
+            }
             else REQUIRE(tray.consent() == nullptr);
         }
     }

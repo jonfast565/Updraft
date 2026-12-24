@@ -67,6 +67,29 @@ public:
         }
     }
 
+    // Whatever is done to a certificate: it is not the root's any more, unless it is still the same one. Trust files hold them, so they come from outside.
+    void aMangledCertificate()
+    {
+        test::Random rng(0x509);
+        test::TestFleet f;
+        f.person("alex", {"release"});
+        const certs::Certificate &root = f.root.front();
+        const std::string good = f.file.accounts[0].certificates[0].x509, pem = root.pem();
+        std::string why;
+        REQUIRE(certs::Certificate::parse(good, &why));
+        int read = 0;
+        for (int i = 0; i < kTextIters; ++i) {
+            why.clear();
+            const std::string bad = mutate(rng, good);
+            const auto c = certs::Certificate::parse(bad, &why);
+            if (!c) REQUIRE(!why.empty());
+            else if (bad != good) { ++read; REQUIRE(!c->issuedBy(root)); }
+            const auto r = certs::Certificate::parseRoot(mutate(rng, pem), &why);
+            if (r) REQUIRE(r->key() == root.key());
+        }
+        REQUIRE(read < kTextIters);
+    }
+
     // A backup opens to the keys that were put in, or not at all.
     void aMangledBackup()
     {
@@ -95,3 +118,4 @@ UPDRAFT_CASE(TstFuzzKeys, aMangledTrustFile)
 UPDRAFT_CASE(TstFuzzKeys, aMangledRecordTrustsNoStranger)
 UPDRAFT_CASE(TstFuzzKeys, aMangledBackup)
 UPDRAFT_CASE(TstFuzzKeys, aMangledRequest)
+UPDRAFT_CASE(TstFuzzKeys, aMangledCertificate)

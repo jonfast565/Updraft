@@ -30,7 +30,7 @@ updraftctl cert revoke sam                 # end an account at once, for good
 
 All of them take `--root`, `--root-key` and `--trust`, and write a file with a higher serial. A machine takes it at its next check. An account has one certificate, or two while it is being renewed.
 
-A certificate that has ended signs nothing more; what is installed stays and machines go on running. What it signed and is still in use, policy and releases, has to be signed once more by then.
+A certificate that has ended signs nothing more; what is installed stays and machines go on running. What it signed and is still in use has to be signed once more by then: the policy with `updraftctl policy resign`, a release by running its `release create` again. The same goes after `cert drop` and `cert revoke`.
 
 ## Keeping the key on your computer
 
@@ -115,7 +115,7 @@ A result says who signed, by fingerprint; the console puts the names from the tr
 
 ## When a key is lost or stolen
 
-- **Lost:** make a new one with `cert request`, then `cert renew` and `cert drop` the lost one.
-- **Stolen:** `cert drop` (or `cert revoke`) and publish at once. Machines that can't reach the update source go on believing it until they can, or until its certificate ends. Decline what waits, change the admin token if it was on the same computer, and look through the results for that key's fingerprint.
+- **Lost or stolen:** make a new one with `cert request`, then `cert renew` and `cert drop` the old one, and publish at once. The last certificate of an account can't be dropped; `cert revoke` ends the whole account, and its id can't be used again.
+- **Stolen, as well:** machines that can't reach the update source go on believing it until they can, or until its certificate ends. So decline what waits, change the admin token if it was on the same computer, and look through the results for that key's fingerprint.
 - **The root's key lost:** nothing new can be trusted once the present certificates end. Keep the copy.
 - **The root's key stolen:** whoever has it can issue anything. Machines have to be set up again with a new root; changing the root by itself comes with a later phase.
