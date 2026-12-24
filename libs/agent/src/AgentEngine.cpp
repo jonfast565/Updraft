@@ -210,6 +210,9 @@ AgentEngine::AgentEngine(AgentConfig config, AgentIo io)
     m_trust = std::make_unique<TrustKeeper>(m_db, m_config, [this](const std::string &level, const std::string &m) { log(level, {}, m); });
     m_catalogue = std::make_unique<Catalogue>(m_db, *m_trust, [this](const std::string &level, const std::string &m) { log(level, {}, m); });
     m_chosen = std::make_unique<Chosen>(m_db);
+    m_icons = std::make_unique<SoftwareIcons>(
+        m_config.stateDir + "/icons", Catalog::beside(m_config.policyPath), [this](const std::string &path, ReleaseSource::Done<FetchedFile> done) { m_source->fetchPolicyFile(path, {}, std::move(done)); },
+        [this](const std::string &icon, bool ok) { emitEvent("softwareIcon", base::Json().set("icon", icon).set("ok", ok)); });
     m_intake = std::make_unique<CommandIntake>(m_db, m_config, *m_trust);
     m_identity = std::make_unique<MachineIdentity>(m_config.stateDir);
     m_joining = std::make_unique<Joining>(*m_identity, std::make_unique<io::ScopedHttpClient>(m_sharedHttp), m_config.report.url, m_config.github.userAgent);
@@ -1640,6 +1643,7 @@ void AgentEngine::finishJob(bool ok, const std::string &stdState, const std::str
         else m_unvouched.erase(j.spec.product);
     }
     const std::string product = j.spec.product;
+    const bool uninstall = j.spec.kind == "uninstall";
     const double seconds = j.clock.elapsedMs() / 1000.0;
     queueReport(j, stdState, stdError);
     const std::string took = base::ProgressText::duration(seconds);
@@ -1652,6 +1656,8 @@ void AgentEngine::finishJob(bool ok, const std::string &stdState, const std::str
     const bool again = ok && j.spec.automatic && j.spec.kind != "rollback" && j.spec.prestage.empty();
     jobGone();
     if (!ok) forgetFailedChoice(product);
+    if (ok) m_softwareFailed.erase(product);
+    else if (stdState == "failed" || stdState == "rolledback") softwareFailed(product, uninstall ? "remove" : "install");
     softwareChanged();
     emitEvent("stateChanged", status());
     // A successful install may free this machine to fetch what was announced for later (the next version, the target

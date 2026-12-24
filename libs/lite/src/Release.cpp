@@ -5,6 +5,7 @@
 #include "updraft/model/Catalog.h"
 #include "updraft/model/RootChain.h"
 #include "updraft/model/Signatures.h"
+#include "updraft/model/SoftwareIcon.h"
 #include "updraft/model/TrustFile.h"
 
 #include <utility>
@@ -58,6 +59,13 @@ base::Result<Release::Signed> Release::catalogue(Host &host, const Config &confi
     auto bytes = Files::read(host, file, Catalog::kMaxBytes, &why);
     if (!bytes) return Error{Kind::Io, why};
     return Signed{std::move(*bytes), *signature};
+}
+
+std::string Release::icon(Host &host, const Config &config, const std::string &hash)
+{
+    const std::string beside = Catalog::beside(config.policyPath);
+    std::string why;
+    return Files::read(host, inUpdates(config, beside.substr(0, beside.rfind('/') + 1) + SoftwareIcon::place(hash, true)), SoftwareIcon::kPlainBytes, &why).value_or(std::string());
 }
 
 Address Release::folder(const Config &config, const Product &product, const base::Version &version)

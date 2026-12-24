@@ -24,6 +24,7 @@ AgentWindow::AgentWindow(QtAgentClient *agent, notify::Notifier *notifier, QObje
 
 void AgentWindow::show()
 {
+    if (m_desk.managed() && m_desk.software()->offered() && m_desk.place() == AgentDesk::Updates && !m_window->isVisible()) m_desk.setPlace(AgentDesk::Software);
     m_window->show();
     m_window->raise();
     m_window->requestActivate();

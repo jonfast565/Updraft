@@ -27,6 +27,18 @@
 #define IDM_COPY 118
 #define IDM_OPEN 119
 #define IDM_EXIT 120
+#define IDM_GET 121
+#define IDM_ASK 122
+#define IDM_REMOVE 123
+#define IDM_FIND 124
+#define IDM_ICONS 125
+#define IDM_AS_LIST 126
+#define IDM_BY_NAME 127        // to IDM_BY_STATE: in the order of lite::Shelf::Column
+#define IDM_BY_VERSION 128
+#define IDM_BY_CATEGORY 129
+#define IDM_BY_PUBLISHER 130
+#define IDM_BY_STATE 131
+#define IDM_SHOW_ALL 132
 
 #define IDC_LIST 201
 #define IDC_DETAIL 202
@@ -40,3 +52,14 @@
 #define IDC_QUESTION 209
 #define IDC_ANSWER 210
 #define IDC_PROBLEM 211
+#define IDC_SHELF 214
+#define IDC_SEEK 215
+#define IDC_SEEK_LABEL 216
+#define IDC_ICONS 218
+#define IDC_AS_LIST 219
+#define IDC_ABOUT 220
+#define IDC_PACKAGE 221
+#define IDC_FIRST 222
+#define IDC_FILTER 223          // and the next two: in the order of lite::Shelf::By
+#define IDC_FILTER_STATE 224
+#define IDC_FILTER_PUBLISHER 225

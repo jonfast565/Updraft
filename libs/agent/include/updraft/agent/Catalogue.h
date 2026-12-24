@@ -8,6 +8,7 @@
 
 #include <map>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -28,6 +29,7 @@ public:
     const Catalog *current() const;
     const Catalog::Package *find(std::string_view package) const;
     std::int64_t serial() const;                      // -1 without one
+    std::set<std::string> icons() const;              // the pictures its packages have, by SHA-256
 
     // What lets this package in, when somebody still does; else nothing, and *why.
     std::optional<Grant> grant(const std::string &package, base::TimePoint now, std::string *why = nullptr) const;

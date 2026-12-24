@@ -19,18 +19,19 @@ Item {
         anchors { left: parent.left; right: parent.right; top: brand.bottom; topMargin: 8 }
         spacing: 0
         Repeater {
-            model: [{ name: qsTr("Updates"), glyph: UIcon.Update }, { name: qsTr("History"), glyph: UIcon.Clock }, { name: qsTr("This computer"), glyph: UIcon.Computer }]
+            model: [{ place: AgentDesk.Updates, name: qsTr("Updates"), glyph: UIcon.Update }, { place: AgentDesk.Software, name: qsTr("Get software"), glyph: UIcon.Overview },
+                    { place: AgentDesk.History, name: qsTr("History"), glyph: UIcon.Clock }, { place: AgentDesk.Computer, name: qsTr("This computer"), glyph: UIcon.Computer }]
             NavItem {
-                required property int index
                 required property var modelData
-                objectName: "place" + index
+                objectName: "place" + modelData.place
+                visible: modelData.place !== AgentDesk.Software || side.desk.software.offered || side.desk.place === AgentDesk.Software
                 width: places.width
                 text: modelData.name
                 glyph: modelData.glyph
                 narrow: side.narrow
-                count: index === AgentDesk.Updates ? side.desk.updates.ready : 0
-                checked: side.desk.place === index
-                onClicked: side.desk.place = index
+                count: modelData.place === AgentDesk.Updates ? side.desk.updates.ready : 0
+                checked: side.desk.place === modelData.place
+                onClicked: side.desk.place = modelData.place
             }
         }
     }
@@ -39,7 +40,7 @@ Item {
         spacing: 2
         Item {
             width: parent.width
-            height: Math.max(words.height, 28)
+            height: side.narrow ? 28 : Math.max(words.height, 28)   // unseen, the words would still wrap
             Accessible.role: Accessible.StaticText
             Accessible.name: side.desk.state
             HoverHandler { id: over }
@@ -62,7 +63,7 @@ Item {
             text: side.desk.paused ? qsTr("Resume updates") : qsTr("Pause updates")
             glyph: side.desk.paused ? UIcon.Play : UIcon.Pause
             enabled: side.desk.online
-            why: qsTr("The updater is not running.")
+            why: side.desk.off
             Accessible.role: Accessible.Button
             onClicked: side.desk.togglePause()
         }

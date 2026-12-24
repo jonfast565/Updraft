@@ -36,6 +36,9 @@ public:
     QSystemTrayIcon &tray() { return m_tray; }
     QMenu &menu() { return m_menu; }
     const QList<QAction *> &readyActions() const { return m_ready; }
+    // The portal answers: `managed`, but the agent's own socket is an administrator's; `software`, there is something to get.
+    void setPortal(bool managed, bool software);
+    QAction *softwareAction() const { return m_software; }
     QAction *statusAction() const { return m_status; }
     QAction *timeAction() const { return m_time; }
     QMenu *maintenanceMenu() const { return m_maintain; }   // Change… and Repair, for each installed product
@@ -44,6 +47,8 @@ signals:
     void openWindowRequested();
     void productRequested(const QString &product);
     void historyRequested();
+    void softwareRequested();
+    void checkRequested();             // through the portal
     void computerRequested();
     void notificationSettingsRequested();
     void quitRequested();
@@ -62,7 +67,8 @@ private:
     ui_style::TraySink m_sink;
     notify::Notifier m_notifier;
     QMenu m_menu;
-    QAction *m_status, *m_time, *m_pause, *m_check;
+    QAction *m_status, *m_time, *m_pause, *m_check, *m_software;
+    bool m_managed = false;
     QMenu *m_maintain;
     QAction *m_readyEnd;       // those above it are one for each update that is ready
     QList<QAction *> m_ready;

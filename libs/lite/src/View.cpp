@@ -47,6 +47,11 @@ public:
         return v == s->second.end() ? std::string() : v->second;
     }
     bool flag(const std::string &section, const char *key) const { return text(section, key) == "1"; }
+    int number(const std::string &section, const char *key) const
+    {
+        std::int64_t n = 0;
+        return Text::toInt64(text(section, key), &n) && n >= 0 && n < 100 ? int(n) : 0;
+    }
     View::Badge badge(const std::string &section, const char *key) const
     {
         const std::string v = text(section, key);
@@ -133,6 +138,32 @@ View::Software View::about(const ProductStatus &s)
     return titled(s.name, sentence(s.message));
 }
 
+std::string View::whyNot(const SoftwareStatus &s)
+{
+    if (s.install == "approval") return s.request == "asked" ? "It was asked for. An administrator decides." : s.request.empty() ? "An administrator decides." : "It needs an administrator's approval, and asking is turned off on this computer.";
+    if (!s.install.empty() && s.install != "installed") return SoftwareOffer::text(s.install);
+    return s.installed.empty() || s.remove.empty() ? std::string() : SoftwareOffer::text(s.remove);
+}
+
+View::Package View::package(const SoftwareStatus &s)
+{
+    using S = SoftwareOffer::Standing;
+    static const std::map<S, Badge> kStates = {{S::UpdateReady, {Tone::Accent, "Update ready"}}, {S::Waiting, {Tone::Accent, "Installs later"}}, {S::Installed, {Tone::Success, "Installed"}},
+        {S::Withdrawn, {Tone::Warning, "No longer offered"}}, {S::Asked, {Tone::Neutral, "Asked for"}}, {S::Available, {Tone::Neutral, "Available"}},
+        {S::NeedsApproval, {Tone::Neutral, "Needs approval"}}, {S::Unavailable, {Tone::Neutral, "Not available"}}};
+    const S standing = SoftwareOffer::standing(s.state, s.install, s.request);
+    Package p{s.id, s.name, s.state == "update" || s.installed.empty() ? s.version : s.installed, s.category, s.publisher, s.summary, Text::join(s.tags, " "), s.top, s.icon, kStates.at(standing), int(standing), {}, {}, false, false, !s.installed.empty()};
+    p.text = s.publisher + (s.publisher.empty() || p.version.empty() ? "" : ", ") + (p.version.empty() ? "" : (s.publisher.empty() ? "Version " : "version ") + p.version);
+    if (s.state == "update") p.text += (p.text.empty() ? "" : ", ") + s.installed + " is installed";
+    p.text = sentence(p.text);
+    if (const std::string why = whyNot(s); !why.empty()) p.text += (p.text.empty() ? "" : " ") + why;
+    const bool nothing = s.install == "installed" || s.install == "managed" || s.state == "withdrawn";
+    p.first = nothing ? "" : s.install == "approval" ? "Ask..." : s.state == "update" ? "Update" : "Install";
+    p.can = s.install.empty() || (s.install == "approval" && s.request.empty());
+    p.canRemove = !s.installed.empty() && s.remove.empty();
+    return p;
+}
+
 View::Event View::event(const State::Past &h)
 {
     using R = Attempt::Result;
@@ -161,6 +192,10 @@ View View::of(const Engine *engine, const std::string &error, const std::string 
     if (v.paused) v.status = {std::max(v.status.tone, Tone::Warning), "Paused. " + v.status.text};
     if (checked.empty()) v.status = error.empty() ? Badge{Tone::Neutral, "Not checked yet"} : Badge{Tone::Danger, "Check failed"};
     if (!engine) return v;
+    for (const SoftwareStatus &s : engine->software()) {
+        v.packages.push_back(package(s));
+        for (std::string *text : {&v.packages.back().name, &v.packages.back().category, &v.packages.back().publisher, &v.packages.back().summary, &v.packages.back().text}) *text = shown(oneLine(*text));
+    }
     for (const State::Past &h : engine->history()) v.history.insert(v.history.begin(), event(h));
     for (Event &e : v.history) e.note = shown(e.note);
     v.facts = engine->facts();
@@ -196,6 +231,26 @@ std::string View::ini() const   // View::fromIni reads it
         out.value("Previous", s.previous);
     }
     n = 0;
+    for (const Package &p : packages) {
+        out.section("Package" + std::to_string(++n));
+        out.value("Id", p.id);
+        out.value("Name", p.name);
+        out.value("Version", p.version);
+        out.value("Category", p.category);
+        out.value("Publisher", p.publisher);
+        out.value("Summary", p.summary);
+        out.value("Tags", p.tags);
+        out.value("Top", p.top);
+        out.value("Icon", p.icon);
+        out.badge("State", p.state);
+        out.value("Rank", std::to_string(p.rank));
+        out.value("Text", p.text);
+        out.value("First", p.first);
+        out.value("Can", p.can);
+        out.value("CanRemove", p.canRemove);
+        out.value("IsInstalled", p.isInstalled);
+    }
+    n = 0;
     for (const Event &e : history) {
         out.section("History" + std::to_string(++n));
         out.value("When", e.when);
@@ -227,6 +282,9 @@ View View::fromIni(std::string_view text)
         v.software.push_back({in.text(s, "Name"), in.text(s, "Installed"), in.text(s, "Target"), in.text(s, "Channel"), in.badge(s, "State"), in.text(s, "Title"),
                               in.text(s, "Text"), Text::replaceAll(in.text(s, "Notes"), kBreak, "\n"), in.flag(s, "CanInstall"),
                               in.flag(s, "CanLater"), in.flag(s, "CanWindow"), in.flag(s, "CanReinstall"), in.flag(s, "Skipped"), in.text(s, "Previous")});
+    for (std::string s; !(s = section("Package", v.packages.size())).empty();)
+        v.packages.push_back({in.text(s, "Id"), in.text(s, "Name"), in.text(s, "Version"), in.text(s, "Category"), in.text(s, "Publisher"), in.text(s, "Summary"), in.text(s, "Tags"), in.text(s, "Top"), in.text(s, "Icon"),
+                              in.badge(s, "State"), in.number(s, "Rank"), in.text(s, "Text"), in.text(s, "First"), in.flag(s, "Can"), in.flag(s, "CanRemove"), in.flag(s, "IsInstalled")});
     for (std::string s; !(s = section("History", v.history.size())).empty();)
         v.history.push_back({in.text(s, "When"), in.text(s, "Product"), in.text(s, "Version"), in.badge(s, "Result"), in.text(s, "Note")});
     for (std::string s; !(s = section("Fact", v.facts.size())).empty();) v.facts.push_back({in.text(s, "Name"), in.text(s, "Value")});

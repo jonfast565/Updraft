@@ -1,5 +1,8 @@
 #include "updraft/model/SoftwareOffer.h"
 
+#include "updraft/base/Text.h"
+
+#include <algorithm>
 #include <map>
 
 namespace updraft {
@@ -46,6 +49,32 @@ std::string SoftwareOffer::state() const
     if (m.waiting) return "waiting";
     if (!m.installed.empty()) return !m.grant && !m.managed ? "withdrawn" : m.newer ? "update" : "installed";
     return why.empty() || why == "approval" ? "available" : "unavailable";
+}
+
+SoftwareOffer::Standing SoftwareOffer::standing(std::string_view state, std::string_view install, std::string_view request)
+{
+    static const std::map<std::string_view, Standing> all = {{"update", Standing::UpdateReady}, {"waiting", Standing::Waiting}, {"installed", Standing::Installed}, {"withdrawn", Standing::Withdrawn}};
+    if (const auto it = all.find(state); it != all.end()) return it->second;
+    if (install == "approval") return request == "asked" ? Standing::Asked : Standing::NeedsApproval;
+    return state == "available" ? Standing::Available : Standing::Unavailable;
+}
+
+bool SoftwareOffer::wanted(Wanted what, Standing standing, bool installed)
+{
+    switch (what) {
+    case Wanted::Any: return true;
+    case Wanted::Available: return standing == Standing::Available;
+    case Wanted::Installed: return installed;
+    case Wanted::Updates: return standing == Standing::UpdateReady || standing == Standing::Waiting;
+    case Wanted::Approval: return standing == Standing::NeedsApproval || standing == Standing::Asked;
+    case Wanted::Unavailable: return standing == Standing::Unavailable;
+    }
+    return false;
+}
+
+bool SoftwareOffer::validNote(std::string_view note)
+{
+    return base::Text::utf16Length(note) <= kMaxNote && std::none_of(note.begin(), note.end(), [](unsigned char c) { return (c < 0x20 && c != '\n') || c == 0x7f; });
 }
 
 std::string SoftwareOffer::text(std::string_view why)

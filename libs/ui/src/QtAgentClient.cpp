@@ -15,7 +15,7 @@ QJsonObject QtAgentClient::object(const base::Json &j) { return QtJson::toQt(j).
 QJsonArray QtAgentClient::array(const base::Json &j) { return QtJson::toQt(j).toArray(); }
 
 QtAgentClient::QtAgentClient(const QStringList &candidates, QObject *parent)
-    : QObject(parent), m_client(m_reactor, names(candidates))
+    : QObject(parent), m_candidates(candidates), m_client(m_reactor, names(candidates))
 {
     m_client.setListener(listener());
 }

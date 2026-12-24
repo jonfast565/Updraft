@@ -25,8 +25,6 @@ public:
 
     struct Pixel { std::uint8_t red = 0, green = 0, blue = 0, opacity = 0; };
     static Pixel at(std::string_view plain, int side, int x, int y);         // side: kLarge or kSmall
-    // For screens of 256 colours: one of the 216 colours that every such system has, 36 * red + 6 * green + blue, each 0 to 5.
-    static std::uint8_t colour(Pixel p);
 };
 
 } // namespace updraft

@@ -15,7 +15,7 @@ public:
     bool start(const std::string &arguments, std::string *error);
     bool running() const { return m_process != nullptr; }
     bool ended(unsigned long *code);        // true once, when it has ended
-    std::string file(const char *name) const;   // a small text file of its folder; "" = not there
+    std::string file(const char *name) const;   // a small file of its folder; "" = not there
 
 private:
     void close();

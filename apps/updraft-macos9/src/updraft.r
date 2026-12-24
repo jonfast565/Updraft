@@ -22,7 +22,7 @@ data 'UpDr' (0) { "Updraft" };
 resource 'FREF' (128) { 'APPL', 0, "" };
 resource 'BNDL' (128) { 'UpDr', 0, { 'ICN#', { 0, 128 }, 'FREF', { 0, 128 } } };
 
-resource 'MBAR' (128) { { 128, 129, 130, 131 }; };
+resource 'MBAR' (128) { { 128, 129, 130, 132, 131 }; };
 
 resource 'MENU' (128) {
 	128, textMenuProc, 0x7FFFFFFD, enabled, apple,
@@ -70,6 +70,26 @@ resource 'MENU' (131) {
 	}
 };
 
+/* The three with an arrow open menus of their own, 133 to 135, which main.cpp fills with what there is to choose. */
+resource 'MENU' (132) {
+	132, textMenuProc, 0x7FFFFEB7, enabled, "Software",
+	{
+		"Install", noIcon, noKey, noMark, plain;
+		"Ask for It\$C9", noIcon, noKey, noMark, plain;
+		"Remove\$C9", noIcon, noKey, noMark, plain;
+		"-", noIcon, noKey, noMark, plain;
+		"as Icons", noIcon, "1", noMark, plain;
+		"as List", noIcon, "2", noMark, plain;
+		"-", noIcon, noKey, noMark, plain;
+		"Find\$C9", noIcon, "F", noMark, plain;
+		"-", noIcon, noKey, noMark, plain;
+		"Category", noIcon, "\$1B", "\$85", plain;
+		"State", noIcon, "\$1B", "\$86", plain;
+		"Publisher", noIcon, "\$1B", "\$87", plain;
+		"Show All", noIcon, "L", noMark, plain;
+	}
+};
+
 resource 'DLOG' (129) {
 	{ 0, 0, 130, 420 }, dBoxProc, invisible, noGoAway, 0, 129, "", alertPositionMainScreen
 };
@@ -81,6 +101,20 @@ resource 'DITL' (129) {
 		{ 14, 14, 46, 406 }, StaticText { disabled, "" };
 		{ 52, 17, 68, 403 }, EditText { enabled, "" };
 		{ 75, 14, 91, 406 }, StaticText { disabled, "" };
+	}
+};
+
+resource 'DLOG' (131) {
+	{ 0, 0, 178, 420 }, dBoxProc, invisible, noGoAway, 0, 131, "", alertPositionMainScreen
+};
+
+resource 'DITL' (131) {
+	{
+		{ 145, 336, 165, 406 }, Button { enabled, "OK" };
+		{ 145, 254, 165, 324 }, Button { enabled, "Cancel" };
+		{ 14, 14, 62, 406 }, StaticText { disabled, "" };
+		{ 68, 17, 116, 403 }, EditText { enabled, "" };
+		{ 123, 14, 139, 406 }, StaticText { disabled, "" };
 	}
 };
 
@@ -118,5 +152,6 @@ resource 'SIZE' (-1) {
 #endif
 };
 
-// The dialog above in the look of the system: its background and its text and button controls.
+// The dialogs above in the look of the system: its background and its text and button controls.
 data 'dlgx' (129) { $"0000 0000 000B" };
+data 'dlgx' (131) { $"0000 0000 000B" };

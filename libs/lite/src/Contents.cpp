@@ -1,5 +1,7 @@
 #include "updraft/lite/Contents.h"
 
+#include "updraft/lite/Charset.h"
+
 #include <algorithm>
 #include <chrono>
 
@@ -7,7 +9,7 @@ namespace updraft::lite {
 
 const char *Contents::name(Tab tab)
 {
-    static constexpr const char *kNames[kTabs] = {"Updates", "History", "This Computer"};
+    static constexpr const char *kNames[kTabs] = {"Updates", "Get Software", "History", "This Computer"};
     return kNames[int(tab)];
 }
 
@@ -15,6 +17,7 @@ const std::vector<Contents::Column> &Contents::columns(Tab tab)
 {
     static const std::vector<Column> kColumns[kTabs] = {
         {{"Product", 33}, {"Installed", 16}, {"Target", 16}, {"Channel", 15}, {"State", 20}},
+        {{"Name", 32}, {"Version", 13}, {"Category", 18}, {"Publisher", 18}, {"State", 19}},
         {{"Ended", 22}, {"Product", 23}, {"Version", 13}, {"Result", 14}, {"Note", 28}},
         {{"Name", 26}, {"Value", 74}},
     };
@@ -25,6 +28,9 @@ void Contents::show(View view)
 {
     const std::string before = selected();
     m_view = std::move(view);
+    m_shelf.fill(std::move(m_view.packages));
+    m_view.packages.clear();
+    m_told = false;
     const auto same = std::find_if(m_view.software.begin(), m_view.software.end(), [&](const View::Software &s) { return s.name == before; });
     m_row = same == m_view.software.end() ? 0 : int(same - m_view.software.begin());
 }
@@ -45,6 +51,10 @@ std::vector<Contents::Row> Contents::rows(Tab tab) const
     std::vector<Row> out;
     if (tab == Tab::Updates)
         for (const View::Software &s : m_view.software) out.push_back({s.name, shown(s.installed), shown(s.target), s.channel, s.state.text});
+    for (int i = 0; tab == Tab::Software && i < m_shelf.count(); ++i) {
+        const View::Package &p = m_shelf.at(i);
+        out.push_back({p.name, shown(p.version), p.category, p.publisher, p.state.text});
+    }
     if (tab == Tab::History)
         for (const View::Event &e : m_view.history)
             if (passes(e)) out.push_back({e.when, e.product, e.version, e.result.text, e.note});
@@ -53,9 +63,26 @@ std::vector<Contents::Row> Contents::rows(Tab tab) const
     return out;
 }
 
-Contents::Detail Contents::detail() const
+void Contents::choose(int row)
 {
-    if (!m_view.error.empty()) return {View::Tone::Danger, "Could not finish", m_view.error, {}};
+    m_shelf.choose(row);
+    m_told = true;
+}
+
+Contents::Button Contents::mainButton(Tab tab) const
+{
+    const View::Package *p = m_shelf.chosen();
+    if (tab == Tab::Updates) return {Action::Install, "Install Now"};
+    if (tab != Tab::Software || !p) return {Action::Get, {}};
+    return {p->first == "Ask..." ? Action::Ask : Action::Get, p->first};
+}
+
+Contents::Detail Contents::detail(Tab tab) const
+{
+    const bool shelf = tab == Tab::Software;
+    if (!m_view.error.empty() && !(shelf && m_told)) return {View::Tone::Danger, "Could not finish", m_view.error, {}};
+    const View::Package *p = m_shelf.chosen();
+    if (shelf) return p ? Detail{p->state.tone, p->name, p->summary + (p->summary.empty() ? "" : "\n") + p->text, {}} : Detail{View::Tone::Neutral, m_shelf.count() > 0 ? "Nothing is selected" : m_shelf.nothing(), {}, {}};
     const View::Software *s = product();
     return s ? Detail{s->state.tone, s->title, s->text, s->notes} : Detail{View::Tone::Neutral, "No managed software yet", {}, {}};
 }
@@ -76,6 +103,13 @@ bool Contents::readProgress(std::string_view file)
     return true;
 }
 
+bool Contents::canWithPackage(Action action) const
+{
+    const View::Package *p = m_shelf.chosen();
+    if (!p) return false;
+    return action == Action::Remove ? p->canRemove : p->can && !p->first.empty() && (action == Action::Ask) == (p->first == "Ask...");
+}
+
 bool Contents::can(Action action) const
 {
     if (isBusy()) return false;
@@ -84,6 +118,9 @@ bool Contents::can(Action action) const
     case Action::UpdateAll: return m_view.canUpdate;
     case Action::Pause: return !m_view.paused;
     case Action::Resume: return m_view.paused;
+    case Action::Get:
+    case Action::Remove:
+    case Action::Ask: return canWithPackage(action);
     default: break;
     }
     const View::Software *s = product();
@@ -103,6 +140,8 @@ bool Contents::can(Action action) const
 Contents::Task Contents::task(Action action, const std::string &answer) const
 {
     const std::string name = selected();
+    const View::Package *p = m_shelf.chosen();
+    const std::string id = p ? p->id : std::string(), about = p ? p->name : std::string();
     std::string time = answer;
     std::replace(time.begin(), time.end(), ' ', 'T');   // one word on a command line
     switch (action) {
@@ -117,6 +156,9 @@ Contents::Task Contents::task(Action action, const std::string &answer) const
     case Action::Channel: return {{"channel", name, answer}, "Checking"};
     case Action::Reinstall: return {{"reinstall", name}, "Installing " + name};
     case Action::RollBack: return {{"rollback", name}, "Rolling back " + name};
+    case Action::Get: return {{"get", id}, "Installing " + about};
+    case Action::Remove: return {{"remove", id}, "Removing " + about};
+    case Action::Ask: return {answer.empty() ? std::vector<std::string>{"ask", id} : std::vector<std::string>{"ask", id, answer}, "Asking for " + about};
     case Action::Install: break;
     }
     return {{"install", name}, "Installing " + name};
@@ -124,8 +166,11 @@ Contents::Task Contents::task(Action action, const std::string &answer) const
 
 std::optional<Contents::Question> Contents::question(Action action, base::TimePoint now) const
 {
+    const View::Package *p = m_shelf.chosen();
+    if (action == Action::Remove && p) return Question{"Remove", "Remove " + p->name + "? It is removed for everyone who uses this computer.", "Remove", {}, false};
+    if (action == Action::Ask && p) return Question{"Ask for Software", "Ask for " + p->name + ". An administrator sees this computer's ID and your note (optional):", "Ask", {}, true};
     const View::Software *s = product();
-    if (!s) return std::nullopt;
+    if (!s || action >= Action::Get) return std::nullopt;
     if (action == Action::AtTime) return Question{"Install Later", "Install " + s->name + " " + s->target + " at (year-month-day hour:minute):", "Save", Engine::when(now + std::chrono::hours(12)), true};
     if (action == Action::Channel) return Question{"Channel", "Get " + s->name + " from the channel:", "Change", s->channel, true};
     if (action == Action::RollBack) return Question{"Roll Back", "Go back from " + s->name + " " + s->installed + " to " + s->previous + "? " + s->installed + " is then skipped.", "Roll Back", {}, false};
@@ -136,6 +181,7 @@ std::string Contents::problem(Action action, const std::string &answer, base::Ti
 {
     std::string why;
     if (action == Action::AtTime && !Engine::laterTime(answer, now, &why)) return why;
+    if (action == Action::Ask) return answer.size() <= kMaxNote && SoftwareOffer::validNote(Charset::toUtf8(answer, Charset::Name::Windows1252)) ? std::string() : SoftwareOffer::text("note");
     if (action != Action::Channel) return {};
     const auto plain = [](unsigned char c) { return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '-' || c == '_' || c == '.'; };
     return !answer.empty() && answer.size() <= 80 && std::all_of(answer.begin(), answer.end(), plain) ? std::string() : "Letters, digits, - _ and . only";

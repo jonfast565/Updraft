@@ -20,7 +20,7 @@ Flickable {
             UText { x: Theme.pad; anchors.verticalCenter: parent.verticalCenter; text: qsTr("This computer"); font.pixelSize: Theme.title; font.weight: Font.Bold; Accessible.role: Accessible.Heading; Accessible.name: text }
             UButton { objectName: "colorsOpen"; anchors { right: parent.right; rightMargin: Theme.pad; verticalCenter: parent.verticalCenter } text: qsTr("Colors…"); onClicked: view.colorsAsked() }
         }
-        UText { x: Theme.pad; visible: facts.count === 0; text: qsTr("Unknown while the updater is not running."); color: Theme.muted }
+        UText { x: Theme.pad; visible: facts.count === 0; text: view.desk.off; color: Theme.muted }
         Repeater {
             id: facts
             model: view.desk.facts

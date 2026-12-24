@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""mac9.py MONITOR step...   steps: key:meta_l-o  type:text  click:x,y  dbl:x,y  wait:s  shot:file.png"""
+"""mac9.py MONITOR step...   steps: key:meta_l-o  type:text  click:x,y  dbl:x,y  by:x,y (from where it is, for menus)  tap (a click there)  wait:s  shot:file.png"""
 import os, socket, subprocess, sys, time
 
 class Mon:
@@ -59,6 +59,8 @@ for step in sys.argv[2:]:
     elif op in ("click", "dbl", "move"):
         x, y = map(int, a.split(",")); move(m, x, y); time.sleep(0.15)
         if op != "move": press(m, 2 if op == "dbl" else 1)
+    elif op == "by": nudge(m, *(int(int(v) * SCALE) for v in a.split(","))); time.sleep(0.3)
+    elif op == "tap": press(m)
     elif op == "wait": time.sleep(float(a))
     elif op == "cmd": print(m.cmd(a).decode(errors="replace"))
     elif op == "shot":

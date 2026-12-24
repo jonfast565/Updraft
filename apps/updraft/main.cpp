@@ -72,6 +72,11 @@ int main(int argc, char **argv)
     ui::QtAgentClient agentClient(candidates);
     ui::TrayController tray(&agentClient);
     ui::AgentWindow window(&agentClient, tray.notifier());
+    ui::SoftwareDesk *software = window.desk()->software();
+    software->keepIn(quick_style::Theme::sharedSettings());
+    QObject::connect(window.desk(), &ui::AgentDesk::changed, &tray, [&tray, &window] { tray.setPortal(window.desk()->managed(), window.desk()->software()->offered()); });
+    QObject::connect(&tray, &ui::TrayController::softwareRequested, &window, [&window] { window.showPlace(ui::AgentDesk::Software); });
+    QObject::connect(&tray, &ui::TrayController::checkRequested, software, &ui::SoftwareDesk::check);
     ui::DeskController::Options deskOptions;
     ui::DeskController desk(candidates, tray.notifier(), deskOptions);   // screen sharing, when an agent's owner turned it on
     ui::RestartController restarts(candidates, tray.notifier());
@@ -90,6 +95,7 @@ int main(int argc, char **argv)
     ui::QuitSignals quitSignals;   // a kill lets go of the keyboard and mouse first
     QObject::connect(&quitSignals, &ui::QuitSignals::quitRequested, &app, &QApplication::quit);
     agentClient.start();
+    software->start();
     desk.start();
     restarts.start();
     const bool inTray = tray.showWhenAvailable();

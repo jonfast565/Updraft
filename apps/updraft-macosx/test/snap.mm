@@ -1,50 +1,152 @@
-// snap FOLDER OUT.png [TAB [ROW [press|SECONDS]]]: draws the window as Updraft.app would show FOLDER's status.ini, with a tab (0 to 2)
-// open and a product selected; "press" presses "Update Now" first and waits for the client, SECONDS only for
-// so long, to see it at work. Nothing opens on the screen.
+// snap FOLDER OUT.png [STEP...]: draws the window as Updraft.app would show FOLDER's status.ini, after the steps:
+//   tab:N (0 to 3)   row:N (of the products, or of the software when that is open)   press (what Return presses) and wait for the client
+//   press:SECONDS (the same, only so long)   press:Title (a button by its name)   icons   list   sort:N   all   seek:TEXT
+//   filter:N,CHOICE (0 category, 1 state, 2 publisher)   type:TEXT and key:NUMBER (to the software)   shot:OUT.png (one more picture)
+// It says what is chosen after every step. Nothing opens on the screen, and the view is not remembered.
 // For this Mac only: the controls look as they do here today, not as on the Mac OS X the program is for.
 #include "../window/Controller.h"
 #include "../window/MainView.h"
+#include "../window/ShelfView.h"
+#include "NoRandom.h"
+
+#include <cstdio>
+#include <cstdlib>
+#include <string>
+
+using updraft::lite::Contents;
 
 @interface Controller (Private)
 - (void)reload;
 @end
 
 @interface Controller (Snap)
-- (NSView *)view;
+- (MainView *)view;
 @end
 
 @implementation Controller (Snap)
-- (NSView *)view { return m_view; }
+- (MainView *)view { return m_view; }
 @end
+
+@interface ShelfView (Private)
+- (void)seek:(id)sender;
+- (void)filter:(id)sender;
+@end
+
+@interface ShelfView (Snap)
+- (void)type:(NSString *)letters;
+- (void)lookFor:(NSString *)words;
+- (void)choose:(int)choice of:(int)filter;
+@end
+
+@implementation ShelfView (Snap)
+- (void)type:(NSString *)letters
+{
+    NSView *to = [self packages];
+    [[self window] makeFirstResponder:to];
+    [to keyDown:[NSEvent keyEventWithType:NSKeyDown location:NSZeroPoint modifierFlags:0 timestamp:[[NSProcessInfo processInfo] systemUptime] windowNumber:[[self window] windowNumber]
+                                  context:nil characters:letters charactersIgnoringModifiers:letters isARepeat:NO keyCode:0]];
+}
+- (void)lookFor:(NSString *)words
+{
+    [m_search setStringValue:words];
+    [self seek:m_search];
+}
+- (void)choose:(int)choice of:(int)filter
+{
+    [m_filters[filter] selectItemAtIndex:choice];
+    [self filter:m_filters[filter]];
+}
+@end
+
+class Snap {
+public:
+    explicit Snap(Controller *controller) : m_controller(controller), m_view([controller view]) {}
+
+    bool step(const std::string &step)
+    {
+        const std::size_t colon = step.find(':');
+        const std::string what = step.substr(0, colon), with = colon == std::string::npos ? std::string() : step.substr(colon + 1);
+        ShelfView *shelf = [m_view shelf];
+        const int number = std::atoi(with.c_str());
+        if (what == "tab") [[m_view tabs] selectTabViewItemAtIndex:number];
+        else if (what == "row") row(number);
+        else if (what == "press") return press(with);
+        else if (what == "icons" || what == "list") [shelf setIcons:what == "icons"];
+        else if (what == "sort") [shelf sort:number];
+        else if (what == "all") [shelf showEverything];
+        else if (what == "seek") [shelf lookFor:[MainView string:with]];
+        else if (what == "filter") [shelf choose:std::atoi(with.substr(with.find(',') + 1).c_str()) of:number];
+        else if (what == "type") for (const char c : with) [shelf type:[MainView string:std::string(1, c)]];
+        else if (what == "key") [shelf type:[NSString stringWithFormat:@"%C", (unichar)number]];
+        else if (what == "shot") draw(with);
+        else return false;
+        return true;
+    }
+
+    void say(const std::string &step) const
+    {
+        const auto &software = [m_controller contents]->shelf();
+        std::printf("%s: %d shown, %s\n", step.c_str(), software.count(), software.chosen() ? software.chosen()->name.c_str() : "none chosen");
+    }
+
+    void draw(const std::string &to)
+    {
+        [[NSRunLoop currentRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.3]];
+        NSBitmapImageRep *picture = [m_view bitmapImageRepForCachingDisplayInRect:[m_view bounds]];
+        [m_view cacheDisplayInRect:[m_view bounds] toBitmapImageRep:picture];
+        [[picture representationUsingType:NSPNGFileType properties:[NSDictionary dictionary]] writeToFile:[NSString stringWithUTF8String:to.c_str()] atomically:YES];
+    }
+
+private:
+    void row(int number)
+    {
+        Contents *contents = [m_controller contents];
+        [m_view defaultButton] == [[m_view shelf] firstButton] ? contents->choose(number) : contents->select(number);
+        [m_view showAll];
+    }
+
+    static NSButton *button(NSView *in, NSString *title)
+    {
+        if ([in isKindOfClass:[NSButton class]] && [[(NSButton *)in title] isEqualToString:title] && ![in isHiddenOrHasHiddenAncestor]) return (NSButton *)in;
+        for (NSView *v in [in subviews]) if (NSButton *b = button(v, title)) return b;
+        return nil;
+    }
+
+    bool press(const std::string &with)
+    {
+        const double most = std::atof(with.c_str());
+        [(with.empty() || most > 0 ? [m_view defaultButton] : button(m_view, [MainView string:with])) performClick:nil];
+        if (![m_controller contents]->isBusy()) return false;   // the button rests, or the client did not start
+        NSDate *start = [NSDate date];
+        while ([m_controller contents]->isBusy() && !(most > 0 && -[start timeIntervalSinceNow] > most)) [[NSRunLoop currentRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.1]];
+        return true;
+    }
+
+    Controller *m_controller;
+    MainView *m_view;
+};
 
 int main(int argc, char **argv)
 {
     if (argc < 3) return 2;
     NSAutoreleasePool *pool = [[NSAutoreleasePool alloc] init];
+    updraft::lite::NoRandom::install();
     [NSApplication sharedApplication];
     [NSApp setAppearance:[NSAppearance appearanceNamed:NSAppearanceNameAqua]];
     Controller *controller = [[Controller alloc] initWithFolder:[NSString stringWithUTF8String:argv[1]]];
-    MainView *view = (MainView *)[controller view];
     [controller reload];
-    if (argc > 4) {
-        [controller contents]->select(atoi(argv[4]));
-        [view showAll];
+    NSWindow *window = [[controller view] window];
+    [window setFrameOrigin:NSMakePoint(-9000, -9000)];   // off every screen: tabs are only drawn in a window that is open
+    [window orderBack:nil];
+    Snap snap(controller);
+    int result = 0;
+    for (int i = 3; i < argc && result == 0; ++i) {
+        if (!snap.step(argv[i])) result = 3;
+        snap.say(argv[i]);
     }
-    if (argc > 5) {
-        [[view defaultButton] performClick:nil];
-        if (![controller contents]->isBusy()) return 3;   // the button rests, or the client did not start
-        const double most = atof(argv[5]);
-        NSDate *start = [NSDate date];
-        while ([controller contents]->isBusy() && !(most > 0 && -[start timeIntervalSinceNow] > most)) [[NSRunLoop currentRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.1]];
-    }
-    if (argc > 3) [[view tabs] selectTabViewItemAtIndex:atoi(argv[3])];
-    [[view window] setFrameOrigin:NSMakePoint(-9000, -9000)];   // off every screen: tabs are only drawn in a window that is open
-    [[view window] orderBack:nil];
-    [[NSRunLoop currentRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.3]];
-    NSBitmapImageRep *picture = [view bitmapImageRepForCachingDisplayInRect:[view bounds]];
-    [view cacheDisplayInRect:[view bounds] toBitmapImageRep:picture];
-    [[picture representationUsingType:NSPNGFileType properties:[NSDictionary dictionary]] writeToFile:[NSString stringWithUTF8String:argv[2]] atomically:YES];
+    snap.draw(argv[2]);
+    [[NSUserDefaults standardUserDefaults] removeObjectForKey:@"SoftwareView"];
     [controller release];
     [pool release];
-    return 0;
+    return result;
 }

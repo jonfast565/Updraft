@@ -22,7 +22,8 @@ constexpr UINT kTimer = 1, kTimerStep = 150, kHourly = 2, kHour = 60 * 60 * 1000
 constexpr struct { int id; Contents::Action action; } kActions[] = {
     {IDM_CHECK, Contents::Action::Check}, {IDM_UPDATE, Contents::Action::UpdateAll}, {IDM_INSTALL, Contents::Action::Install},
     {IDM_WINDOW, Contents::Action::NextWindow}, {IDM_LATER, Contents::Action::AtTime}, {IDM_SKIP, Contents::Action::Skip}, {IDM_UNSKIP, Contents::Action::OfferAgain},
-    {IDM_CHANNEL, Contents::Action::Channel}, {IDM_AGAIN, Contents::Action::Reinstall}, {IDM_BACK, Contents::Action::RollBack}};
+    {IDM_CHANNEL, Contents::Action::Channel}, {IDM_AGAIN, Contents::Action::Reinstall}, {IDM_BACK, Contents::Action::RollBack},
+    {IDM_GET, Contents::Action::Get}, {IDM_ASK, Contents::Action::Ask}, {IDM_REMOVE, Contents::Action::Remove}};
 
 std::string programFolder()
 {
@@ -39,6 +40,8 @@ LPCSTR iconOf(View::Tone tone)
 }
 
 } // namespace
+
+HWND MainWindow::list() const { return m_tab == Tab::Software ? m_shelf.list() : item(IDC_LIST); }
 
 int MainWindow::run(HINSTANCE program, int show, bool inTray)
 {
@@ -97,7 +100,7 @@ bool MainWindow::handle(UINT message, WPARAM w, LPARAM l)
     if (m_taskbar && message == m_taskbar) return m_tray.add(m_window, kTrayMessage, LoadIconA(m_program, MAKEINTRESOURCEA(IDI_UPDRAFT))), true;
     switch (message) {
     case WM_INITDIALOG: setUp(); return false;   // the focus is on the list already
-    case WM_COMMAND: command(LOWORD(w)); return true;
+    case WM_COMMAND: command(LOWORD(w), HIWORD(w)); return true;
     case WM_NOTIFY: return notified(*reinterpret_cast<const NMHDR *>(l));
     case WM_TIMER:
         if (w == kTimer) return watch(), true;
@@ -142,6 +145,7 @@ void MainWindow::setUp()
     if (const auto mark = SystemDll::find<decltype(::SetMenuDefaultItem)>("user32.dll", "SetMenuDefaultItem")) mark(m_trayMenu, IDM_OPEN, FALSE);
     m_taskbar = RegisterWindowMessageA("TaskbarCreated");
     m_tray.add(m_window, kTrayMessage, LoadIconA(m_program, MAKEINTRESOURCEA(IDI_UPDRAFT)));
+    m_shelf.setUp(m_window);
     addColumns();
     showFilter(Contents::Filter::Everything);
     reload();
@@ -181,7 +185,7 @@ void MainWindow::showFilter(Contents::Filter filter)
 // The chosen entry of the history, or what is marked in the release notes.
 void MainWindow::copy()
 {
-    if (GetFocus() == item(IDC_NOTES)) { send(IDC_NOTES, WM_COPY); return; }
+    for (const int id : {IDC_NOTES, IDC_SEEK}) if (GetFocus() == item(id)) { send(id, WM_COPY); return; }
     const std::string text = m_tab == Tab::History ? m_contents.copied(int(send(IDC_LIST, LVM_GETNEXTITEM, WPARAM(-1), LVNI_SELECTED))) : std::string();
     const HGLOBAL block = text.empty() ? nullptr : GlobalAlloc(GMEM_MOVEABLE, text.size() + 1);
     if (!block) return;
@@ -194,8 +198,11 @@ void MainWindow::copy()
     if (!given) GlobalFree(block);
 }
 
-void MainWindow::command(int id)
+void MainWindow::command(int id, int what)
 {
+    if (id == IDM_FIND || id == IDM_SHOW_ALL || id == IDM_ICONS || id == IDM_AS_LIST) openTab(int(Tab::Software));
+    if (id == IDC_FIRST) return perform(m_contents.mainButton(Tab::Software).action);
+    if ((m_tab == Tab::Software || id >= IDC_SHELF) && m_shelf.command(id, what)) return;
     for (const auto &a : kActions)
         if (a.id == id) return perform(a.action);
     if (id == IDM_PAUSE) return perform(m_contents.isPaused() ? Action::Resume : Action::Pause);
@@ -212,6 +219,7 @@ void MainWindow::command(int id)
 bool MainWindow::notified(const NMHDR &what)
 {
     if (what.idFrom == IDC_TABS && what.code == TCN_SELCHANGE) openTab(int(send(IDC_TABS, TCM_GETCURSEL)));
+    if (m_shelf.notified(what)) showState();
     if (what.idFrom != IDC_LIST || m_filling || m_tab != Tab::Updates) return false;
     const auto &row = reinterpret_cast<const NMLISTVIEW &>(what);
     if (what.code == LVN_ITEMCHANGED && (row.uNewState & LVIS_SELECTED)) {
@@ -226,16 +234,21 @@ bool MainWindow::notified(const NMHDR &what)
 void MainWindow::openTab(int tab)
 {
     m_tab = Tab(tab);
+    const HWND before = GetFocus();   // hidden, it would lose the focus to any button
     send(IDC_TABS, TCM_SETCURSEL, WPARAM(tab));
-    const RECT list = place(IDC_LIST), detail = place(IDC_DETAIL);
+    const RECT rows = place(IDC_LIST), detail = place(IDC_DETAIL);
     const int gap = 6, bottom = m_tab == Tab::Updates ? detail.top - gap : detail.bottom;
     m_filling = true;
-    MoveWindow(item(IDC_LIST), list.left, list.top, list.right - list.left, bottom - list.top, TRUE);
+    MoveWindow(item(IDC_LIST), rows.left, rows.top, rows.right - rows.left, bottom - rows.top, TRUE);
     addColumns();
     m_filling = false;
     addRows();
     for (const int id : {IDC_DETAIL, IDC_TONE, IDC_TEXT, IDM_INSTALL}) show(id, m_tab == Tab::Updates);
+    show(IDC_LIST, m_tab != Tab::Software);
+    m_shelf.show(m_tab == Tab::Software);
     showDetail();
+    SendMessageA(m_window, DM_SETDEFID, m_tab == Tab::Software ? IDOK : IDM_UPDATE, 0);   // there is no such button: Enter must not install what nobody looks at
+    if (before && !IsWindowVisible(before)) SetFocus(list());
 }
 
 void MainWindow::addColumns()
@@ -258,6 +271,7 @@ void MainWindow::addColumns()
 
 void MainWindow::addRows()
 {
+    if (m_tab == Tab::Software) return;   // on its own list
     m_filling = true;
     send(IDC_LIST, WM_SETREDRAW, FALSE);
     send(IDC_LIST, LVM_DELETEALLITEMS);
@@ -284,6 +298,7 @@ void MainWindow::addRows()
 
 void MainWindow::showDetail()
 {
+    if (m_tab == Tab::Software) m_shelf.showChosen();
     const Contents::Detail detail = m_contents.detail();
     SetDlgItemTextA(m_window, IDC_DETAIL, base::Text::replaceAll(detail.title, "&", "&&").c_str());
     SetDlgItemTextA(m_window, IDC_TEXT, detail.text.c_str());
@@ -294,6 +309,7 @@ void MainWindow::showDetail()
 
 void MainWindow::showState()
 {
+    if (m_tab == Tab::Software) m_shelf.showChosen();
     const std::string status = m_contents.status(), place = m_contents.place();
     send(IDC_STATUS, SB_SETTEXTA, 0, reinterpret_cast<LPARAM>(status.c_str()));
     send(IDC_STATUS, SB_SETTEXTA, 1, reinterpret_cast<LPARAM>(place.c_str()));
@@ -306,9 +322,9 @@ void MainWindow::showState()
         for (const auto &a : kActions) EnableMenuItem(menu, UINT(a.id), m_contents.can(a.action) ? MF_ENABLED : MF_GRAYED);
     }
     for (const auto &a : kActions) {
-        if (!item(a.id)) continue;   // only in the menu
+        if (!item(a.id) || a.id == IDM_REMOVE) continue;   // only in the menu, or the shelf's
         const bool can = m_contents.can(a.action);
-        if (!can && GetFocus() == item(a.id)) SendMessageA(m_window, WM_NEXTDLGCTL, WPARAM(item(IDC_LIST)), TRUE);   // a resting button would swallow every key
+        if (!can && GetFocus() == item(a.id)) SendMessageA(m_window, WM_NEXTDLGCTL, WPARAM(list()), TRUE);   // a resting button would swallow every key
         EnableWindow(item(a.id), can);
     }
 }
@@ -316,6 +332,7 @@ void MainWindow::showState()
 void MainWindow::reload()
 {
     m_contents.read(m_client.file("status.ini"));
+    m_shelf.read();
     addRows();
     showDetail();
     showState();
@@ -333,9 +350,8 @@ void MainWindow::start(Action action, const std::string &answer)
 {
     if (!m_contents.can(action)) return;   // something may have started while the question was open
     const Contents::Task task = m_contents.task(action, answer);
-    std::string arguments, why;
-    for (const std::string &a : task.arguments) arguments += (arguments.empty() ? "" : " ") + a;   // a name or an answer has no spaces or quotes
-    if (!m_client.start(arguments, &why)) return say(why, MB_ICONERROR);
+    std::string why;
+    if (!m_client.start(lite::Cli::commandLine(task.arguments), &why)) return say(why, MB_ICONERROR);
     m_contents.busy(task.saying);
     send(IDC_PROGRESS, PBM_SETPOS);
     showState();

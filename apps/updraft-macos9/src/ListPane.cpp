@@ -1,21 +1,15 @@
 #include "ListPane.h"
 
-#include "MacFile.h"
+#include "Ink.h"
 #include "MacSystem.h"
 
 #include <algorithm>
 
 #include <Quickdraw.h>
-#include <TextUtils.h>
 
 namespace updraft::macos9 {
 
 using namespace platinum;
-
-namespace {
-constexpr RGBColor kBlack = {0, 0, 0}, kWhite = {0xffff, 0xffff, 0xffff};
-void use(RGBColor color) { MacSystem::color() ? RGBForeColor(&color) : ForeColor(color.red ? whiteColor : blackColor); }
-} // namespace
 
 ListPane::ListPane(WindowPtr window, ControlHandle inside) : m_bar(window, inside, [this] { drawRows(); }) {}
 
@@ -25,11 +19,12 @@ void ListPane::place(const Rect &frame)
     m_bar.place(frame);
 }
 
-void ListPane::fill(const std::vector<lite::Contents::Column> &columns, std::vector<lite::Contents::Row> rows, int chosen)
+void ListPane::fill(const std::vector<lite::Contents::Column> &columns, std::vector<lite::Contents::Row> rows, int chosen, bool choose)
 {
     m_columns = columns;
     m_rows = std::move(rows);
     m_chosen = chosen;
+    m_choose = choose;
     m_bar.range(int(m_rows.size()), visible());
     if (chosen >= visible()) m_bar.scrollTo(chosen - visible() + 1);
 }
@@ -42,18 +37,6 @@ void ListPane::draw(bool active) const
     drawRows();
 }
 
-void ListPane::drawText(const std::string &text, int left, int top, int width)
-{
-    Str255 s;
-    MacFile::pstring(text, s);
-    UseThemeFont(kViewsFont, kSystemScript);
-    TextMode(srcOr);
-    use(kBlack);
-    TruncString(short(width), s, TruncCode(0));   // at the end, with an ellipsis
-    MoveTo(short(left), short(top + kRow - 5));
-    DrawString(s);
-}
-
 void ListPane::drawHeadings(bool active) const
 {
     const ButtonLook look = {active ? kActive : kInactive, 0, 0};
@@ -64,7 +47,7 @@ void ListPane::drawHeadings(bool active) const
         const int right = m_frame.left + 1 + width * share / 100;
         const Rect heading = {short(m_frame.top + 1), short(left), short(m_frame.top + kRow), short(right)};
         DrawThemeButton(&heading, kBevelButton, &look, nullptr, nullptr, nullptr, 0);
-        drawText(c.title, left + 6, m_frame.top, right - left - 10);
+        Ink::text(c.title, left + 6, m_frame.top + kRow - 5, right - left - 10);
         left = right;
     }
 }
@@ -73,17 +56,18 @@ void ListPane::drawRow(int index) const
 {
     const int top = m_frame.top + kRow * (index - m_bar.value() + 1), width = m_frame.right - ScrollBar::kWidth - m_frame.left - 1;
     const Rect line = {short(top), short(m_frame.left + 1), short(top + kRow), short(m_frame.right - ScrollBar::kWidth)};
-    const bool colors = MacSystem::color();
-    use(colors && index == m_chosen ? LMGetHiliteRGB() : kWhite);
+    const bool chosen = index == m_chosen;
+    Ink::use(Ink::paper(chosen));
     PaintRect(&line);
     if (index >= int(m_rows.size())) return;
     int share = 0;
     for (std::size_t i = 0; i < m_columns.size(); ++i) {
-        const int left = m_frame.left + 1 + width * share / 100;
-        drawText(m_rows[std::size_t(index)][i], left + 6, top, width * m_columns[i].percent / 100 - 10);
+        const int left = m_frame.left + 1 + width * share / 100, picture = i == 0 && m_picture ? 20 : 0;
+        if (picture) m_picture(index, {short(top + 1), short(left + 4)}, chosen);
+        Ink::text(m_rows[std::size_t(index)][i], left + 6 + picture, top + kRow - 5, width * m_columns[i].percent / 100 - 10 - picture);
         share += m_columns[i].percent;
     }
-    if (!colors && index == m_chosen) InvertRect(&line);
+    if (!MacSystem::color() && chosen) InvertRect(&line);
 }
 
 void ListPane::drawRows() const
@@ -96,23 +80,39 @@ void ListPane::drawRows() const
     for (int i = m_bar.value(); i <= m_bar.value() + visible(); ++i) drawRow(i);
     SetClip(before);
     DisposeRgn(before);
-    use(kBlack);
+    Ink::use(Ink::kBlack);
 }
 
 void ListPane::click(Point at)
 {
     const int row = (at.v - m_frame.top) / kRow - 1 + m_bar.value();
-    if (m_chosen < 0 || at.v < m_frame.top + kRow || row >= int(m_rows.size())) return;
+    if (!m_choose || at.v < m_frame.top + kRow || row >= int(m_rows.size())) return;
     m_chosen = row;
+    drawRows();
+}
+
+int ListPane::heading(Point at) const
+{
+    if (at.v >= m_frame.top + kRow) return -1;
+    const int width = m_frame.right - ScrollBar::kWidth - m_frame.left - 1;
+    int share = 0;
+    for (std::size_t i = 0; i < m_columns.size(); ++i)
+        if (at.h - m_frame.left - 1 < width * (share += m_columns[i].percent) / 100) return int(i);
+    return -1;
+}
+
+void ListPane::choose(int row)
+{
+    m_chosen = m_rows.empty() ? -1 : std::clamp(row, 0, int(m_rows.size()) - 1);
+    if (m_chosen >= 0) m_bar.scrollTo(std::clamp(m_bar.value(), m_chosen - visible() + 1, m_chosen));
     drawRows();
 }
 
 // The chosen row, or what is shown when there is nothing to choose.
 void ListPane::move(int by)
 {
-    const int top = m_bar.value();
-    if (m_chosen >= 0) m_chosen = std::clamp(m_chosen + by, 0, std::max(0, int(m_rows.size()) - 1));
-    m_bar.scrollTo(m_chosen < 0 ? top + by : std::clamp(top, m_chosen - visible() + 1, m_chosen));
+    if (m_choose) return choose(m_chosen < 0 ? 0 : m_chosen + by);
+    m_bar.scrollTo(m_bar.value() + by);
     drawRows();
 }
 

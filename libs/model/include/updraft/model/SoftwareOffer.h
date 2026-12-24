@@ -38,7 +38,16 @@ public:
     std::string request() const;
     std::string state() const;                         // available | installed | update | working | waiting | unavailable | withdrawn
 
+    // How it stands in a word or two, in the order in which a list sorts by it.
+    enum class Standing { UpdateReady, Waiting, Installed, Withdrawn, Asked, Available, NeedsApproval, Unavailable };
+    static Standing standing(std::string_view state, std::string_view install, std::string_view request);
+    // What somebody can look for by how it stands; it goes together with every other filter.
+    enum class Wanted { Any, Available, Installed, Updates, Approval, Unavailable };
+    static bool wanted(Wanted what, Standing standing, bool installed);
     static std::string text(std::string_view why);     // the word as a sentence, for a person
+
+    static constexpr std::size_t kMaxNote = 300;       // characters somebody may write to a request
+    static bool validNote(std::string_view note);
 
 private:
     Facts m;

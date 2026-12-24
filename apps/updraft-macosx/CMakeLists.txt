@@ -18,7 +18,7 @@ add_custom_command(TARGET updraft-client POST_BUILD VERBATIM
   COMMAND Python3::Interpreter "${UPDRAFT_ROOT}/tools/oldsystems/check_no_keys.py" ${CMAKE_NM} $<TARGET_FILE:updraft-client>)
 updraft_old_roots(updraft-client $<TARGET_FILE_DIR:updraft-client>)
 
-set(_window window/main.mm window/Controller.mm window/Controller.h window/MainView.mm window/MainView.h
+set(_window window/main.mm window/Controller.mm window/Controller.h window/MainView.mm window/MainView.h window/ShelfView.mm window/ShelfView.h window/PackageGrid.mm window/PackageGrid.h
             window/ClientTask.mm window/ClientTask.h window/Question.mm window/Question.h src/OldLibrary.cpp)
 add_executable(Updraft MACOSX_BUNDLE ${_window} window/Updraft.icns)
 set_source_files_properties(window/Updraft.icns PROPERTIES MACOSX_PACKAGE_LOCATION Resources)

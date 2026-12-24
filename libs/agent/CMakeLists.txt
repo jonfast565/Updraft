@@ -14,7 +14,7 @@ updraft_add_library(agent
           src/WakeSender.cpp src/NetworkCards.cpp include/updraft/agent/WakeSender.h
           src/MachineIdentity.cpp include/updraft/agent/MachineIdentity.h src/Joining.cpp include/updraft/agent/Joining.h src/CentralSettings.cpp include/updraft/agent/CentralSettings.h src/Enrolment.cpp include/updraft/agent/Enrolment.h
           src/Catalogue.cpp include/updraft/agent/Catalogue.h src/Chosen.cpp include/updraft/agent/Chosen.h src/Removal.cpp include/updraft/agent/Removal.h
-          src/Software.cpp src/PortalEndpoint.cpp include/updraft/agent/PortalEndpoint.h
+          src/SoftwareIcons.cpp include/updraft/agent/SoftwareIcons.h src/Software.cpp src/PortalEndpoint.cpp include/updraft/agent/PortalEndpoint.h
           src/WakeLine.cpp include/updraft/agent/WakeLine.h
           src/TrustKeeper.cpp include/updraft/agent/TrustKeeper.h src/CommandIntake.cpp include/updraft/agent/CommandIntake.h
           src/DeskBroker.cpp include/updraft/agent/DeskBroker.h src/DeskEndpoint.cpp include/updraft/agent/DeskEndpoint.h

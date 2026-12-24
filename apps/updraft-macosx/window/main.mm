@@ -1,6 +1,7 @@
 // Updraft.app for Mac OS X on PowerPC and Intel: shows what updraft-client found, and starts it.
 //   Updraft -folder PATH     another folder than /Library/Application Support/Updraft (for the tests)
 #include "Controller.h"
+#include "NoRandom.h"
 
 using Action = updraft::lite::Contents::Action;
 
@@ -43,10 +44,27 @@ using Action = updraft::lite::Contents::Action;
     }
 }
 
++ (void)fillSoftware:(NSMenu *)menu with:(id)target
+{
+    [self item:@"Find" in:menu does:@selector(find:) tag:0 key:@"f" for:target];
+    [self item:@"Show All Software" in:menu does:@selector(showEverything:) tag:0 key:@"" for:target];
+    [menu addItem:[NSMenuItem separatorItem]];
+    [self item:@"Install" in:menu does:@selector(perform:) tag:int(Action::Get) key:@"" for:target];
+    [self item:@"Ask for It..." in:menu does:@selector(perform:) tag:int(Action::Ask) key:@"" for:target];
+    [self item:@"Remove..." in:menu does:@selector(perform:) tag:int(Action::Remove) key:@"" for:target];
+    [menu addItem:[NSMenuItem separatorItem]];
+    [self item:@"as Icons" in:menu does:@selector(view:) tag:0 key:@"1" for:target];
+    [self item:@"as List" in:menu does:@selector(view:) tag:1 key:@"2" for:target];
+    [menu addItem:[NSMenuItem separatorItem]];
+    int column = 0;
+    for (NSString *title : {@"Sort by Name", @"Sort by Version", @"Sort by Category", @"Sort by Publisher", @"Sort by State"})
+        [self item:title in:menu does:@selector(sort:) tag:column++ key:@"" for:target];
+}
+
 + (void)build:(id)target
 {
     NSMenu *bar = [[[NSMenu alloc] initWithTitle:@""] autorelease];
-    NSMenu *program = [self add:@"Updraft" to:bar], *file = [self add:@"File" to:bar], *edit = [self add:@"Edit" to:bar], *product = [self add:@"Product" to:bar], *history = [self add:@"History" to:bar], *window = [self add:@"Window" to:bar];
+    NSMenu *program = [self add:@"Updraft" to:bar], *file = [self add:@"File" to:bar], *edit = [self add:@"Edit" to:bar], *product = [self add:@"Product" to:bar], *software = [self add:@"Software" to:bar], *history = [self add:@"History" to:bar], *window = [self add:@"Window" to:bar];
     [[program addItemWithTitle:@"About Updraft" action:@selector(about:) keyEquivalent:@""] setTarget:target];
     [program addItem:[NSMenuItem separatorItem]];
     [program addItemWithTitle:@"Hide Updraft" action:@selector(hide:) keyEquivalent:@"h"];
@@ -62,6 +80,7 @@ using Action = updraft::lite::Contents::Action;
     [edit addItemWithTitle:@"Copy" action:@selector(copy:) keyEquivalent:@"c"];   // from the release notes
     [edit addItemWithTitle:@"Select All" action:@selector(selectAll:) keyEquivalent:@"a"];
     [self fill:product with:target];
+    [self fillSoftware:software with:target];
     [self item:@"Everything" in:history does:@selector(filter:) tag:0 key:@"" for:target];
     [self item:@"Installs" in:history does:@selector(filter:) tag:1 key:@"" for:target];
     [self item:@"Problems" in:history does:@selector(filter:) tag:2 key:@"" for:target];
@@ -78,6 +97,7 @@ int main()
 {
     NSAutoreleasePool *pool = [[NSAutoreleasePool alloc] init];
     [NSApplication sharedApplication];
+    updraft::lite::NoRandom::install();   // before anything uses libsodium
     // Only from the command line, never from saved preferences: an administrator's password starts what is in there.
     NSString *folder = [[[NSUserDefaults standardUserDefaults] volatileDomainForName:NSArgumentDomain] objectForKey:@"folder"];
     Controller *controller = [[Controller alloc] initWithFolder:folder ? folder : @"/Library/Application Support/Updraft"];

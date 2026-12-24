@@ -42,7 +42,7 @@ bool AskDialog::setUp()
     SetDlgItemTextA(m_window, IDOK, base::Text::replaceAll(m_question.button, "&", "&&").c_str());
     SetDlgItemTextA(m_window, IDC_ANSWER, m_question.answer.c_str());
     if (m_question.line) {
-        SendDlgItemMessageA(m_window, IDC_ANSWER, EM_LIMITTEXT, 80, 0);
+        SendDlgItemMessageA(m_window, IDC_ANSWER, EM_LIMITTEXT, m_action == Action::Ask ? lite::Contents::kMaxNote : lite::Contents::kMaxLine, 0);
         check();
         return true;   // the focus is on the line
     }
@@ -54,7 +54,7 @@ bool AskDialog::setUp()
 
 std::string AskDialog::typed() const
 {
-    char text[96];
+    char text[lite::Contents::kMaxNote + 8];
     return base::Text::trimmed(std::string(text, GetDlgItemTextA(m_window, IDC_ANSWER, text, sizeof text)));
 }
 

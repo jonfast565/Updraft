@@ -33,6 +33,7 @@ void PortalEndpoint::engineEvent(const std::string &name, const Json &params)
 {
     static const std::set<std::string, std::less<>> changes{"softwareChanged", "stateChanged", "policyUpdated", "jobFinished"};
     if (changes.contains(name)) m_server.broadcast("portalChanged", Json::Object{});
+    if (name == "softwareIcon") m_server.broadcast("portalIcon", params);
     if (name != "jobProgress") return;
     m_server.broadcast("portalProgress", Json().set("id", params["product"]).set("phase", params["phase"]).set("progress", params["progress"]).set("remaining", params["remaining"]));
 }
@@ -43,6 +44,10 @@ Reply PortalEndpoint::handle(AgentEngine &e, const std::string &method, const Js
     const auto done = [](const std::string &why) { return why.empty() ? Reply::ok() : Reply::fail(why); };
     if (method == "portal") return Reply::ok(e.portal(std::size_t(std::max<std::int64_t>(0, p["offset"].integer().value_or(0)))));
     if (method == "checkNow") return e.checkNow(), Reply::ok();
+    if (method == "portalIcon") {
+        const Json icon = e.portalIcon(p["icon"].asString());
+        return icon.size() > 0 ? Reply::ok(icon) : Reply::fail("not-offered");
+    }
     if (!Grant::validId(id)) return Reply::fail(method.starts_with("portal") ? "not-offered" : "unknown method '" + method + "'");
     if (method == "portalInstall") return done(e.portalInstall(id));
     if (method == "portalRemove") return done(e.portalRemove(id));

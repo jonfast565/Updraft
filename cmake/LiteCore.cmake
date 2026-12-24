@@ -83,7 +83,7 @@ foreach(_f IN ITEMS Collect Command CommandEnvelope CommandSigner DesktopGrant K
   list(APPEND _core "${UPDRAFT_ROOT}/libs/fleet/src/${_f}.cpp")
 endforeach()
 list(APPEND _core "${UPDRAFT_ROOT}/libs/bundle/src/BundlePack.cpp")
-foreach(_f IN ITEMS Paths Address Proxy RandomPool Download Host Files Config State Commands Collector Membership CentralSettings Release Catalogue Engine EngineSoftware Cli MacBinary Charset View Contents Progress
+foreach(_f IN ITEMS Paths Address Proxy RandomPool Download Host Files Config State Commands Collector Membership CentralSettings Release Catalogue Engine EngineSoftware SoftwareIcons Cli MacBinary Charset View Shelf Contents Progress
         Payload StuffIt stuffit/Archive stuffit/Fork stuffit/PrefixCode stuffit/OldMethods stuffit/Method13 stuffit/Arsenic)
   list(APPEND _core "${UPDRAFT_ROOT}/libs/lite/src/${_f}.cpp")
 endforeach()

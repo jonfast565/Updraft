@@ -8,6 +8,7 @@
 #include "updraft/base/Fs.h"
 #include "updraft/base/Progress.h"
 #include "updraft/base/Text.h"
+#include "updraft/model/SoftwareIcon.h"
 
 #include <algorithm>
 #include <filesystem>
@@ -95,7 +96,7 @@ void AgentEngine::fetchCatalogue(std::function<void()> then)
         m_source->fetchPolicyFile(path + ".sig", {}, [this, file = *f, then](base::Result<FetchedFile> sig) {
             const std::string why = sig ? m_catalogue->take(file.bytes, sig->bytes, file.etag, m_now()) : "no signature of the catalogue: " + sig.error().message;
             if (!why.empty()) log("warn", {}, why);
-            else refreshChoices();
+            else { refreshChoices(); m_icons->keepOnly(m_catalogue->icons()); }
             then();
         });
     });
@@ -113,6 +114,11 @@ void AgentEngine::refreshChoices()
         if (!system || !name.empty()) m_chosen->add(*p, *g, e->by, name, m_now());
     }
     softwareChanged();
+}
+
+void AgentEngine::softwareFailed(const std::string &product, const std::string &kind)
+{
+    if (m_catalogue->find(product) || m_chosen->find(product)) m_softwareFailed[product] = kind;
 }
 
 void AgentEngine::softwareChanged()
@@ -319,6 +325,7 @@ Json AgentEngine::summaryOf(const std::string &id, const Here &h) const
     Json j;
     j.set("id", id).set("name", p ? p->name : mine ? mine->name : id).set("state", o.state).set("installed", o.installed).set("version", o.version)
         .set("install", o.install).set("remove", o.remove).set("request", o.request).set("system", o.system);
+    if (const auto it = m_softwareFailed.find(id); it != m_softwareFailed.end()) j.set("failed", it->second);
     if (p) j.set("summary", p->summary).set("publisher", p->publisher).set("category", p->category).set("icon", p->icon).set("tags", textList(p->tags));
     return j;
 }
@@ -356,11 +363,22 @@ Json AgentEngine::portalPackage(const std::string &id) const
     return j;
 }
 
+Json AgentEngine::portalIcon(const std::string &icon)
+{
+    if (!m_catalogue->icons().contains(icon)) return {};
+    const SoftwareIcons::Answer a = m_icons->get(icon, m_now());
+    Json j = Json().set("icon", icon);
+    if (a.coming) j.set("coming", true);
+    if (!a.png.empty()) j.set("png", base::Crypto::toBase64(a.png));
+    return j;
+}
+
 std::string AgentEngine::portalInstall(const std::string &id)
 {
     const Here h = here();
     const Offer o = offerOf(id, h);
     if (!o.install.empty()) return o.install;
+    m_softwareFailed.erase(id);
     if (!o.system) {
         std::string why;
         if (install(id, o.version, &why)) return {};
@@ -371,7 +389,7 @@ std::string AgentEngine::portalInstall(const std::string &id)
     const Chosen::Entry *e = m_chosen->add(*m_catalogue->find(id), *g, Chosen::By::Person, g->systemName(h.manager), m_now());
     log("info", id, "chosen by somebody at this machine");
     const std::string why = installSystem(*e, {o.version, {}});
-    if (!why.empty()) forgetFailedChoice(id);
+    if (!why.empty()) { forgetFailedChoice(id); softwareFailed(id, "install"); }
     softwareChanged();
     return why;
 }
@@ -379,7 +397,7 @@ std::string AgentEngine::portalInstall(const std::string &id)
 std::string AgentEngine::installSystem(const Chosen::Entry &e, const PackageTarget &target)
 {
     return m_packageProducts->installNow(e.product, target, m_now(), [this, id = e.id](const PackageJob::Result &r) {
-        if (r.outcome != "applied") forgetFailedChoice(id);
+        if (r.outcome != "applied") { forgetFailedChoice(id); softwareFailed(id, "install"); }
         softwareChanged();
         if (!busy()) notifyIdle();
     });
@@ -387,9 +405,8 @@ std::string AgentEngine::installSystem(const Chosen::Entry &e, const PackageTarg
 
 std::string AgentEngine::portalRequest(const std::string &id, const std::string &note)
 {
-    constexpr std::size_t kMaxNote = 300;
     const std::string text = base::Text::trimmed(note);
-    if (base::Text::utf16Length(text) > kMaxNote || std::ranges::any_of(text, [](unsigned char c) { return (c < 0x20 && c != '\n') || c == 0x7f; })) return "note";
+    if (!SoftwareOffer::validNote(text)) return "note";
     if (const std::string why = offerOf(id, here()).request; !why.empty()) return why;
     Json r = Json().set("type", "software_request").set("machine", machineHash()).set("package", id);
     if (!text.empty()) r.set("note", text);
@@ -413,6 +430,7 @@ std::string AgentEngine::portalRemove(const std::string &id)
 std::string AgentEngine::uninstall(const std::string &product, const std::string &command, bool *later)
 {
     if (const std::string why = removeRefusal(product, false); !why.empty()) return why;
+    m_softwareFailed.erase(product);
     const Chosen::Entry *e = m_chosen->find(product);
     if (e && !e->product.package.empty()) {
         if (later) *later = true;
@@ -433,6 +451,7 @@ void AgentEngine::removeSystem(const std::string &product, const std::string &co
     m_packages->submit(product, p, x, [this, product, command](const PackageJob::Result &r) {
         const bool ok = r.outcome == "applied";
         if (ok) { m_chosen->forget(product); m_systemVersions.erase(product); }
+        else softwareFailed(product, "remove");
         log(ok ? "info" : "warn", product, ok ? "removed" : "not removed: " + r.code + (r.detail.empty() ? "" : " (" + r.detail + ")"));
         if (!command.empty()) reportPackages(command, r);
         softwareChanged();

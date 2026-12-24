@@ -1,0 +1,45 @@
+#include "Controls.h"
+
+#include "MacFile.h"
+
+#include <OSUtils.h>
+
+namespace updraft::macos9 {
+
+using namespace platinum;
+
+ControlHandle Controls::add(WindowPtr window, Kind kind, const Rect &place, const char *title, ControlHandle inside)
+{
+    Str255 name;
+    MacFile::pstring(title, name);
+    const ControlHandle c = control(window, place, name, kind.value, kind.most, kind.kind, 0);
+    const FontStyle style = {kUseFont, kSmallSystemFont, 0, 0, 0, 0, {}, {}};
+    if (inside) EmbedControl(c, inside);
+    if (kind.small) SetControlFontStyle(c, &style);
+    return c;
+}
+
+void Controls::text(ControlHandle control, const std::string &s) { SetControlData(control, kWholeControl, kTextTag, long(s.size()), s.data()); }
+
+void Controls::title(ControlHandle control, const std::string &s)
+{
+    Str255 title;
+    MacFile::pstring(s, title);
+    SetControlTitle(control, title);
+}
+
+void Controls::ring(ControlHandle button, bool there)
+{
+    const Boolean is = there;
+    SetControlData(button, kWholeControl, kDefaultTag, sizeof is, &is);
+}
+
+void Controls::press(ControlHandle button)
+{
+    long ended = 0;
+    HiliteControl(button, kButtonPart);
+    Delay(8, &ended);
+    HiliteControl(button, 0);
+}
+
+} // namespace updraft::macos9

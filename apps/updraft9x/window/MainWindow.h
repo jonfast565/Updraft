@@ -1,5 +1,6 @@
 #pragma once
 #include "ClientProcess.h"
+#include "ShelfView.h"
 #include "Tray.h"
 #include "updraft/lite/Contents.h"
 
@@ -20,12 +21,12 @@ private:
     using Action = lite::Contents::Action;
     using Tab = lite::Contents::Tab;
 
-    explicit MainWindow(std::string folder) : m_client(std::move(folder)) {}
+    explicit MainWindow(std::string folder) : m_client(folder), m_shelf(m_contents, m_client, folder) {}
     bool create(HINSTANCE program);
     static INT_PTR CALLBACK received(HWND window, UINT message, WPARAM w, LPARAM l);
     bool handle(UINT message, WPARAM w, LPARAM l);
     void setUp();
-    void command(int id);
+    void command(int id, int what);
     void perform(Action action);          // asks first where it has to
     void open();
     void close();
@@ -35,9 +36,10 @@ private:
     bool notified(const NMHDR &what);
 
     void openTab(int tab);
+    HWND list() const;        // of this tab
     void addColumns();
     void addRows();
-    void showDetail();        // about the selected product
+    void showDetail();        // about the selected product or package
     void showProgress();
     void showState();         // the status bar, the progress bar and which buttons rest
     void reload();            // status.ini
@@ -60,6 +62,7 @@ private:
     UINT m_taskbar = 0;                  // the message of a taskbar that started again
     int m_ready = 0;                     // updates that were ready at the last look
     lite::Contents m_contents;
+    ShelfView m_shelf;
     Tab m_tab = Tab::Updates;
     bool m_filling = false;              // the list changes because the program fills it
     bool m_quiet = false;                // nobody asked for this check

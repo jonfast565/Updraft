@@ -74,6 +74,9 @@ TrayController::TrayController(QtAgentClient *agent, QSettings *settings, QObjec
     m_menu.addSeparator();
     using ui_style::Glyph;
     auto *open = m_menu.addAction(ui_style::icon(Glyph::Window), tr("Open Updraft"));
+    m_software = m_menu.addAction(ui_style::icon(Glyph::Overview), tr("Get software"));
+    m_software->setVisible(false);
+    connect(m_software, &QAction::triggered, this, &TrayController::softwareRequested);
     m_readyEnd = m_menu.addSeparator();
     m_check = m_menu.addAction(ui_style::icon(Glyph::Refresh), tr("Check for updates"));
     m_maintain = m_menu.addMenu(ui_style::icon(Glyph::Settings), tr("Change or repair"));
@@ -88,7 +91,7 @@ TrayController::TrayController(QtAgentClient *agent, QSettings *settings, QObjec
     m_menu.addSeparator();
     auto *quit = m_menu.addAction(ui_style::icon(Glyph::Power), tr("Quit Updraft"));
     connect(open, &QAction::triggered, this, &TrayController::openWindowRequested);
-    connect(m_check, &QAction::triggered, m_agent, &QtAgentClient::checkNow);
+    connect(m_check, &QAction::triggered, this, [this] { if (m_managed) emit checkRequested(); else m_agent->checkNow(); });
     connect(m_pause, &QAction::triggered, m_agent, &QtAgentClient::setPaused);
     connect(quit, &QAction::triggered, this, &TrayController::quitRequested);
     ui_style::TrayMenu::attach(&m_tray, &m_menu, [this] { emit openWindowRequested(); });
@@ -143,9 +146,9 @@ void TrayController::change(const QString &dir, const QString &product)
 
 void TrayController::update()
 {
-    const TrayState s = m_agent->trayState();
+    const TrayState s = m_managed ? TrayState::Idle : m_agent->trayState();
     const QJsonObject p = m_agent->progressNow();
-    const QString tip = QtAgentClient::trayTooltip(s, m_agent->status(), p);
+    const QString tip = m_managed ? tr("Updraft: an administrator manages the updates") : QtAgentClient::trayTooltip(s, m_agent->status(), p);
 #ifdef Q_OS_MACOS
     constexpr bool mono = true;
 #else
@@ -160,7 +163,16 @@ void TrayController::update()
     if (working && !m_tick.isActive()) m_tick.start();
     else if (!working) m_tick.stop();
     m_pause->setChecked(m_agent->status().value(u"paused").toBool());   // not the icon's state: a failed check outranks it there
-    for (QAction *a : {m_pause, m_check}) a->setEnabled(m_agent->connected());
+    m_pause->setEnabled(m_agent->connected());
+    m_check->setEnabled(m_agent->connected() || m_managed);
+}
+
+void TrayController::setPortal(bool managed, bool software)
+{
+    m_software->setVisible(software);
+    if (managed == m_managed) return;
+    m_managed = managed;
+    update();
 }
 
 QList<notify::NotificationCategory> TrayController::notificationCategories()

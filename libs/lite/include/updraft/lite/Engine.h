@@ -46,6 +46,9 @@ struct UPDRAFT_LITE_EXPORT ProductStatus {
 // One package of the catalogue, ready to show. Why something can't be done with it is a word of SoftwareOffer, "" = it can.
 struct UPDRAFT_LITE_EXPORT SoftwareStatus {
     std::string id, name, summary, publisher, category;
+    std::string top;                  // the category at the top that this one is in, or it itself
+    std::vector<std::string> tags;    // words to find it by
+    std::string icon;                 // the SHA-256 of its plain picture, "" = none
     std::string installed, version;   // version: the one the policy has for this computer, "" = none
     std::string state;                // SoftwareOffer::state
     std::string install, remove, request;
@@ -90,6 +93,7 @@ public:
 
     // What the catalogue offers here, and what was chosen from it. Needs a check.
     std::vector<SoftwareStatus> software() const;
+    void fetchIcons();                                             // of what it offers
     bool get(const std::string &id, std::string *why);             // chosen from now on, and kept up to date
     bool remove(const std::string &id, std::string *why);
     bool ask(const std::string &id, const std::string &note, std::string *why);   // of whoever looks after the fleet

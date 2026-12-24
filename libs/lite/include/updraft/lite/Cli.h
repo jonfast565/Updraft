@@ -23,6 +23,8 @@ public:
     // "is-version 1.2.0": the client before asks this one whether it runs. Answered first of all, as that client is still at work.
     static bool answersVersion(const std::vector<std::string> &args, int *code);
 
+    static std::string commandLine(const std::vector<std::string> &words);   // for Windows, which starts programs with one line of text
+
     std::vector<ProductStatus> products() const { return m_engine ? m_engine->status() : std::vector<ProductStatus>(); }
     const std::string &error() const { return m_error; }
     View view() const { return View::of(m_engine ? &*m_engine : nullptr, m_error, m_checked, m_host.charset()); }

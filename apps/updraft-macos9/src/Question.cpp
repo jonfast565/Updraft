@@ -11,11 +11,11 @@ namespace updraft::macos9 {
 
 namespace {
 
-// The dialog of 'DLOG' 129.
+// The dialog of 'DLOG' 129, or 131 with room for some lines.
 class LineDialog {
 public:
     enum : short { kYes = 1, kCancel = 2, kText = 3, kLine = 4, kProblem = 5 };
-    explicit LineDialog(const lite::Contents::Question &q) : m_dialog(GetNewDialog(129, nullptr, WindowPtr(-1)))
+    explicit LineDialog(const lite::Contents::Question &q, bool lines) : m_dialog(GetNewDialog(lines ? 131 : 129, nullptr, WindowPtr(-1)))
     {
         Str255 title;
         MacFile::pstring(q.button, title);
@@ -53,7 +53,7 @@ public:
     }
 
 private:
-    Handle item(short number) const   // every item is a control: 'dlgx' 129
+    Handle item(short number) const   // every item is a control: 'dlgx' 129 and 131
     {
         ControlHandle control = nullptr;
         platinum::GetDialogItemAsControl(m_dialog, number, &control);
@@ -100,7 +100,7 @@ bool Question::confirm(const lite::Contents::Question &question)
 bool Question::ask(Action action, const lite::Contents::Question &question, const Clock &now, std::string *answer)
 {
     if (!question.line) return confirm(question);
-    LineDialog dialog(question);
+    LineDialog dialog(question, action == Action::Ask);
     for (;;) {
         *answer = dialog.typed();
         const std::string why = lite::Contents::problem(action, *answer, now());

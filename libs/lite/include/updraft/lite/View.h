@@ -25,12 +25,25 @@ struct UPDRAFT_LITE_EXPORT View {
     };
     struct Event { std::string when, product, version; Badge result; std::string note; };
 
+    // Of the software in the fleet's catalogue, which somebody here can get.
+    struct Package {
+        std::string id, name, version, category, publisher, summary;
+        std::string tags;                 // with spaces between them
+        std::string top, icon;            // for its picture: SoftwareIcons::picture
+        Badge state;
+        int rank = 0;                     // of the state: SoftwareOffer::Standing
+        std::string text;                 // about it, when it is selected: publisher, version, and why something can't be done
+        std::string first;                // what the main button does: "Install", "Update" or "Ask...", "" = nothing
+        bool can = false, canRemove = false, isInstalled = false;
+    };
+
     std::string subtitle;     // "macos9-ppc, last checked 20:45"
     Badge status;             // all products in a few words
     std::string error;        // why nothing could be checked; "" = all is well
     bool paused = false;      // nothing installs by itself
     bool canUpdate = false;   // "Update now" has something to do
     std::vector<Software> software;
+    std::vector<Package> packages;
     std::vector<Event> history;                               // newest first
     std::vector<std::pair<std::string, std::string>> facts;   // the tab This computer
 
@@ -42,6 +55,8 @@ struct UPDRAFT_LITE_EXPORT View {
 
 private:
     static Software about(const ProductStatus &s);
+    static Package package(const SoftwareStatus &s);
+    static std::string whyNot(const SoftwareStatus &s);
     static Event event(const State::Past &past);
     static Tone toneOf(ProductStatus::Kind kind);
     static std::string sentence(const std::string &s);   // with a full stop, unless it ends with one

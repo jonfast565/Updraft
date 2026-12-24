@@ -1,6 +1,7 @@
 #include "MainView.h"
 
 #include "Controller.h"
+#include "ShelfView.h"
 
 using updraft::lite::Contents;
 using updraft::lite::View;
@@ -12,6 +13,12 @@ using Tab = updraft::lite::Contents::Tab;
 + (NSString *)string:(const std::string &)text
 {
     return [[[NSString alloc] initWithBytes:text.data() length:text.size() encoding:NSMacOSRomanStringEncoding] autorelease];
+}
+
++ (std::string)bytes:(NSString *)text
+{
+    NSData *data = [text dataUsingEncoding:NSMacOSRomanStringEncoding allowLossyConversion:YES];
+    return std::string(static_cast<const char *>([data bytes]), [data length]);
 }
 
 // MARK: making the controls
@@ -107,13 +114,16 @@ using Tab = updraft::lite::Contents::Tab;
     [self addSubview:m_tabs];
     const NSRect all = [m_tabs contentRect];
     const CGFloat gap = 10, width = all.size.width - 2 * gap, detail = 154;
+    const NSRect inside = NSMakeRect(0, 0, all.size.width, all.size.height);
     for (int i = 0; i < Contents::kTabs; ++i) {
+        const bool software = i == int(Tab::Software);
         NSTabViewItem *item = [[[NSTabViewItem alloc] initWithIdentifier:nil] autorelease];
-        NSView *view = [[[NSView alloc] initWithFrame:NSMakeRect(0, 0, all.size.width, all.size.height)] autorelease];
+        if (software) m_shelf = [[[ShelfView alloc] initWithFrame:inside controller:m_controller] autorelease];
+        NSView *view = software ? (NSView *)m_shelf : [[[NSView alloc] initWithFrame:inside] autorelease];
         [item setLabel:[MainView string:Contents::name(Tab(i))]];
         [item setView:view];
         const CGFloat bottom = i == int(Tab::Updates) ? detail + 2 * gap : gap;
-        [self addTable:i frame:NSMakeRect(gap, bottom, width, all.size.height - bottom - gap) in:view];
+        if (!software) [self addTable:i frame:NSMakeRect(gap, bottom, width, all.size.height - bottom - gap) in:view];
         if (i == int(Tab::Updates)) [self addDetail:NSMakeRect(gap, gap, width, detail) in:view];
         [m_tabs addTabViewItem:item];
     }
@@ -169,9 +179,11 @@ using Tab = updraft::lite::Contents::Tab;
 }
 
 - (NSTabView *)tabs { return m_tabs; }
-- (int)historyRow { return [m_tabs indexOfTabViewItem:[m_tabs selectedTabViewItem]] == int(Tab::History) ? int([m_tables[int(Tab::History)] selectedRow]) : -1; }
+- (ShelfView *)shelf { return m_shelf; }
+- (BOOL)isOpen:(Tab)tab { return [m_tabs indexOfTabViewItem:[m_tabs selectedTabViewItem]] == int(tab); }
+- (int)historyRow { return [self isOpen:Tab::History] ? int([m_tables[int(Tab::History)] selectedRow]) : -1; }
 - (NSView *)firstControl { return m_tables[int(Tab::Updates)]; }
-- (NSButton *)defaultButton { return m_update; }
+- (NSButton *)defaultButton { return [self isOpen:Tab::Software] ? [m_shelf firstButton] : m_update; }
 
 // MARK: filling them
 
@@ -215,6 +227,7 @@ using Tab = updraft::lite::Contents::Tab;
     [m_install setEnabled:contents->can(Action::Install)];
     [m_check setEnabled:contents->can(Action::Check)];
     [m_update setEnabled:contents->can(Action::UpdateAll)];
+    [m_shelf showState];
 }
 
 - (void)showAll
@@ -229,6 +242,7 @@ using Tab = updraft::lite::Contents::Tab;
         [m_tables[0] selectRowIndexes:[NSIndexSet indexSetWithIndex:NSUInteger(row)] byExtendingSelection:NO];
         [m_tables[0] scrollRowToVisible:row];
     }
+    [m_shelf read];
     contents->select(row);   // the table may have chosen another meanwhile
     [self showDetail];
     [self showState];

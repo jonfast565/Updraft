@@ -57,11 +57,11 @@ using updraft::lite::Contents;
 {
     self = [super init];
     m_action = action;
-    m_panel = [[NSPanel alloc] initWithContentRect:NSMakeRect(0, 0, 420, 142) styleMask:NSTitledWindowMask backing:NSBackingStoreBuffered defer:YES];
+    m_panel = [[NSPanel alloc] initWithContentRect:NSMakeRect(0, 0, 420, 168) styleMask:NSTitledWindowMask backing:NSBackingStoreBuffered defer:YES];
     [m_panel setTitle:[MainView string:question.title]];
     NSView *view = [m_panel contentView];
-    [self label:NSMakeRect(17, 105, 386, 17) text:[MainView string:question.text] in:view];
-    m_line = [[[NSTextField alloc] initWithFrame:NSMakeRect(20, 77, 380, 22)] autorelease];
+    [self label:NSMakeRect(17, 111, 386, 40) text:[MainView string:question.text] in:view];
+    m_line = [[[NSTextField alloc] initWithFrame:NSMakeRect(20, 80, 380, 22)] autorelease];
     [m_line setStringValue:[MainView string:question.answer]];
     [m_line setDelegate:(id)self];
     [view addSubview:m_line];

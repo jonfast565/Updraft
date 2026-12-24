@@ -11,10 +11,10 @@ Item {
         objectName: "nothing"
         anchors.fill: parent
         visible: view.page.empty && !view.desk.loading
-        glyph: view.desk.online ? UIcon.Package : UIcon.Power
-        title: view.desk.online ? qsTr("No managed software yet") : qsTr("The updater is not running")
-        text: view.desk.online ? qsTr("Products show here once the update policy was read.") : qsTr("Start the Updraft service (updraftd). This window connects by itself.")
-        action: view.desk.online && !view.desk.checking ? qsTr("Check for updates") : ""
+        glyph: view.desk.online ? UIcon.Package : view.desk.managed ? UIcon.Shield : UIcon.Power
+        title: view.desk.offTitle
+        text: view.desk.offText
+        action: view.desk.canCheck ? qsTr("Check for updates") : ""
         onTriggered: view.desk.check()
     }
 

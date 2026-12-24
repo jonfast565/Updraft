@@ -11,9 +11,10 @@ updraft_add_library(quick_style
   SOURCES include/updraft/quick_style/Palette.h src/Palette.cpp include/updraft/quick_style/Look.h src/Look.cpp
           include/updraft/quick_style/Theme.h src/Theme.cpp include/updraft/quick_style/Motion.h ${_motion}
           include/updraft/quick_style/Items.h src/Items.cpp include/updraft/quick_style/ReleaseNotes.h src/ReleaseNotes.cpp
+          include/updraft/quick_style/KeyedList.h src/KeyedList.cpp include/updraft/quick_style/Pictures.h src/Pictures.cpp
           include/updraft/quick_style/Engine.h src/Engine.cpp include/updraft/quick_style/Graphics.h src/Graphics.cpp
   PUBLIC_LIBS Updraft::ui_style Qt6::Quick Qt6::QuickTemplates2
-  PRIVATE_LIBS ${_quick_private})
+  PRIVATE_LIBS Updraft::pictures Updraft::model ${_quick_private})
 file(GLOB _qml RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}" CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/qml/*.qml")
 # Qt's description of QtQuick.Templates asks for a plugin, though the types are in the library we link. Ours does not, so an
 # installed app needs no QML folders beside it (macdeployqt would add all of Qt Quick's, over 100 MB).

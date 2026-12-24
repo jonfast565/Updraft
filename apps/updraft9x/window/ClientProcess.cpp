@@ -40,7 +40,7 @@ void ClientProcess::close()
 
 std::string ClientProcess::file(const char *name) const
 {
-    constexpr std::size_t kMost = 256 * 1024;
+    constexpr std::size_t kMost = 2 * 1024 * 1024;
     std::string out;
     std::FILE *f = std::fopen((m_folder + "\\" + name).c_str(), "rb");
     if (!f) return out;

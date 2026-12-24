@@ -6,6 +6,7 @@
 # Three machines run side by side: one for the quick cases, one for the installer that never ends and the vendor's own, and one
 # for the window, which leaves pictures of itself in build/win95-test/run/window/result. With QEMU=1 a fourth one gets its
 # updates from updraft-fleet-server, over HTTP and gopher.
+# A machine of its own opens the software that people can choose: its pictures are in build/win95-test/run/shelf/result. ONLY=shelf runs just that one.
 # With build/win9x-next, a client built with -DUPDRAFT_CLIENT_VERSION=0.2.0, one more machine replaces its client and window while
 # both run.
 # BUILD=win31-test RUN=run31 tries build/win31-test, a client built with -DUPDRAFT_TEST_WIN31=ON, in a folder of its own: it does on
@@ -18,7 +19,7 @@ CTL="${CTL:-$ROOT/build/mac-debug/apps/updraftctl/updraftctl}"
 BUILD="$ROOT/build/${BUILD:-win9x}"
 OUT="$ROOT/build/win95-test/${RUN:-run}"
 SHORTCUTS=1; case $BUILD in *win31*) SHORTCUTS=;; esac   # 3.1 has none
-rm -rf "$OUT"; mkdir -p "$OUT/quick/APP" "$OUT/slow/APP" "$OUT/window/APP" "$OUT/files"
+rm -rf "$OUT"; mkdir -p "$OUT/quick/APP" "$OUT/slow/APP" "$OUT/window/APP" "$OUT/shelf/APP" "$OUT/files"
 SETUP="$BUILD/testsetup.exe"
 . "$ROOT/tools/oldsystems/test-fleet.sh"; make_fleet "$OUT/fleet"
 
@@ -42,6 +43,23 @@ settings() {   # machine products...; URL and APP for other than the folder on i
     "$CERT" "$PROXY" "${URL:-file:///C:/UPDRAFT/UPDATES}" "$names" > "$at/config.jsn"
   cp "$BUILD/updraft9x.exe" "$at/UPDRAFT9X.EXE"; cp "$BUILD/updraft3.exe" "$at/UPDRAFT3.EXE"
 }
+
+for p in one two three four five six seven eight; do publish shelf $p "$SETUP" --arg "/FILE=C:\\UPDRAFT\\$p.TXT" --uninstall-program 'C:\UPDRAFT\TESTEXE.EXE' --uninstall-arg '/FILE=C:\UPDRAFT\REMOVED.TXT'; done
+stock "$OUT/shelf/UPDATES"
+settings shelf nothing
+sed -i '' 's|"products":.*|"report":{"url":"http://10.0.2.100:8446","requests":true},"products":[]}|' "$OUT/shelf/APP/config.jsn"
+cp "$BUILD/Updraft.exe" "$OUT/shelf/APP/UPDRAFT.EXE"; cp "$BUILD/drive.exe" "$OUT/shelf/DRIVE.EXE"; cp "$SETUP" "$OUT/shelf/TESTEXE.EXE"
+{
+  printf 'APP\\UPDRAFT.EXE\r\n'
+  # as icons, one chosen; as a list, sorted and searched; nothing found
+  printf 'DRIVE.EXE wait:14000 key:39,207 shot:1ICONS.BMP key:39,214 key:39,214 shot:2CHOSEN.BMP press:219 shot:3LIST.BMP menu:131 wait:500 shot:4STATE.BMP text:215,north shot:5FOUND.BMP text:215,zzz shot:6NONE.BMP text:215, > DRIVE1.TXT\r\n'
+  # installs the chosen one, removes it again, which asks; asks for the one that needs a yes
+  printf 'DRIVE.EXE press:218 menu:127 press:222 wait:9000 shot:7GOT.BMP menu:123 wait:1000 shot:8ASK.BMP yes wait:9000 shot:9GONE.BMP > DRIVE2.TXT\r\ncopy APP\\status.ini STATUS.INI\r\n'
+  printf 'DRIVE.EXE text:215,virus key:39,214 menu:122 wait:1000 ask:for_\\"me\\" shot:10NOTE.BMP yes wait:9000 shot:11SENT.BMP > DRIVE3.TXT\r\ncopy APP\\status.ini ASKED.INI\r\ncopy APP\\state.jsn STATE.JSN\r\ncopy APP\\updraft.ini VIEW.INI\r\n'
+  # the filters, one more each time; then everything again
+  printf 'DRIVE.EXE text:215, pick:224,4 shot:12STATE.BMP pick:224,0 pick:225,3 shot:13BY.BMP pick:223,1 shot:14BOTH.BMP menu:132 wait:500 shot:15ALL.BMP > DRIVE4.TXT\r\n'
+} > "$OUT/shelf/GO.BAT"
+if [ "${ONLY:-}" = shelf ]; then exec "$ROOT/tools/win9x/run-on-windows95.sh" "$IMAGE" "$OUT/shelf" 240; fi
 
 publish quick good "$SETUP" --arg '/FILE=C:\UPDRAFT\GOOD ONE.TXT' --arg 'say "hi"'
 cp "$OUT/quick/UPDATES/channels.json" "$OUT/files/older.json"; cp "$OUT/quick/UPDATES/channels.json.sig" "$OUT/files/older.json.sig"
@@ -96,7 +114,7 @@ cp "$BUILD/Updraft.exe" "$OUT/window/APP/UPDRAFT.EXE"; cp "$BUILD/drive.exe" "$O
   printf 'APP\\UPDRAFT.EXE\r\n'
   # opens and checks; installs the first; installs the rest with "Update Now", Enter's button; looks at the failed one, History and Agent
   printf 'DRIVE.EXE wait:9000 shot:1OPEN.BMP press:104 wait:9000 shot:2GOOD.BMP key:13,201 wait:1500 shot:3BUSY.BMP press:101 wait:20000 key:40,201 shot:4BAD.BMP > DRIVE1.TXT\r\n'
-  printf 'DRIVE.EXE key:39,207 shot:5HIST.BMP key:39,207 shot:6AGENT.BMP key:39,207 shot:7AGAIN.BMP > DRIVE2.TXT\r\ncopy APP\\status.ini STATUS.INI\r\n'
+  printf 'DRIVE.EXE key:39,207 key:39,207 shot:5HIST.BMP key:39,207 shot:6AGENT.BMP key:39,207 shot:7AGAIN.BMP > DRIVE2.TXT\r\ncopy APP\\status.ini STATUS.INI\r\n'
   # pauses; asks when to install the failed one, and does not take "soon"; skips it; then ends
   printf 'DRIVE.EXE menu:107 wait:6000 menu:109 wait:1000 ask:soon shot:8ASK.BMP no menu:110 wait:6000 shot:9SKIP.BMP menu:120 > DRIVE3.TXT\r\ncopy APP\\status.ini SKIPPED.INI\r\n'
 } > "$OUT/window/GO.BAT"
@@ -183,9 +201,10 @@ fi
 "$ROOT/tools/win9x/run-on-windows95.sh" "$IMAGE" "$OUT/window" 240 & C=$!
 "$ROOT/tools/win9x/run-on-windows95.sh" "$IMAGE" "$OUT/quick" 240 & A=$!
 "$ROOT/tools/win9x/run-on-windows95.sh" "$IMAGE" "$OUT/slow" 400 & B=$!
+"$ROOT/tools/win9x/run-on-windows95.sh" "$IMAGE" "$OUT/shelf" 240 & G=$!
 "$ROOT/tools/win9x/run-on-windows95.sh" "$IMAGE" "$OUT/package" 240 & E=$!
 [ -z "$SELF" ] || { "$ROOT/tools/win9x/run-on-windows95.sh" "$IMAGE" "$OUT/self" 240 & F=$!; }
-failed=0; wait $A || failed=1; wait $B || failed=1; wait $C || failed=1; wait $E || failed=1; [ -z "$SELF" ] || wait $F || failed=1
+failed=0; wait $A || failed=1; wait $B || failed=1; wait $C || failed=1; wait $E || failed=1; wait $G || failed=1; [ -z "$SELF" ] || wait $F || failed=1
 [ -z "$SERVER" ] || wait $D || failed=1
 
 expect() {   # machine file text
@@ -210,6 +229,11 @@ expect quick PAUSED.INI 'Paused=1'
 expect quick SKIP.TXT 'Skipped'
 expect quick LATER.TXT 'That time has passed'
 expect quick I_tamper.TXT 'is not the file the publisher signed'
+for n in 1 2 3 4; do expect shelf DRIVE$n.TXT 'driven'; done
+expect shelf REMOVED.TXT 'installed by testsetup'
+expect shelf ASKED.INI 'Asked for'
+expect shelf STATE.JSN '\"note\":\"for_\\\"me\\\"\"'   # JSON in JSON
+expect shelf VIEW.INI 'Software=icons'
 expect window 'GOOD ONE.TXT' 'installed by testsetup'
 expect window DRIVE2.TXT 'driven'
 expect window DRIVE1.TXT 'press:101 rests'   # while it works

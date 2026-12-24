@@ -13,8 +13,10 @@ using client::TrayState;
 using ui_style::Tone;
 
 AgentDesk::AgentDesk(QtAgentClient *agent, notify::Notifier *notifier, QObject *parent)
-    : QObject(parent), m_agent(agent), m_notifier(notifier), m_updates(agent), m_page(agent, &m_updates), m_history(agent)
+    : QObject(parent), m_agent(agent), m_notifier(notifier), m_updates(agent), m_page(agent, &m_updates), m_history(agent), m_software(agent->candidates())
 {
+    connect(&m_software, &SoftwareDesk::changed, this, &AgentDesk::changed);
+    connect(&m_software, &SoftwareDesk::said, this, [this](const QString &text, bool bad) { say({QStringLiteral("software"), text, bad ? Tone::Danger : Tone::Success}); });
     connect(&m_updates, &UpdatesModel::refreshed, this, &AgentDesk::refresh);
     connect(agent, &QtAgentClient::workAnswered, this, &AgentDesk::answered);
     connect(agent, &QtAgentClient::requestFailed, this, [this](const QString &method, const QString &error) {
@@ -29,9 +31,33 @@ AgentDesk::AgentDesk(QtAgentClient *agent, notify::Notifier *notifier, QObject *
 
 void AgentDesk::setPlace(int place)
 {
-    if (place == m_place || place < Updates || place > Computer) return;
+    if (place == m_place || place < Updates || place > Software) return;
     m_place = place;
     emit placeChanged();
+}
+
+void AgentDesk::check()
+{
+    if (managed()) return m_software.check();
+    if (canCheck()) m_agent->checkNow();
+}
+
+QString AgentDesk::offTitle() const
+{
+    if (managed()) return tr("An administrator manages the updates");
+    return online() ? tr("No managed software yet") : tr("The updater is not running");
+}
+
+QString AgentDesk::offText() const
+{
+    if (managed()) return tr("They install by themselves.");
+    return online() ? tr("Products show here once the update policy was read.") : tr("Start the Updraft service (updraftd). This window connects by itself.");
+}
+
+QString AgentDesk::off() const
+{
+    if (managed()) return tr("Only an administrator can.");
+    return online() ? QString() : tr("The updater is not running.");
 }
 
 void AgentDesk::refresh()
@@ -72,6 +98,7 @@ void AgentDesk::clear(const QString &key)
 
 std::pair<QString, Tone> AgentDesk::summary() const
 {
+    if (managed()) return {tr("Managed updates"), Tone::Success};
     if (!online()) return {tr("Updater not running"), Tone::Danger};
     if (paused()) return {tr("Updates paused"), Tone::Warning};
     if (WorkWords::held(WorkWords::forJob(m_agent->work(), m_agent->progress().value(u"job").toInt(-1)))) return {tr("Install paused"), Tone::Warning};

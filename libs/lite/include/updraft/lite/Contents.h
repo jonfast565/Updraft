@@ -1,6 +1,7 @@
 #pragma once
 #include "updraft/lite/Export.h"
 #include "updraft/lite/Progress.h"
+#include "updraft/lite/Shelf.h"
 #include "updraft/lite/View.h"
 
 #include <optional>
@@ -14,11 +15,11 @@ namespace updraft::lite {
 // asks here what to put in them, so all of them say and allow the same.
 class UPDRAFT_LITE_EXPORT Contents {
 public:
-    enum class Tab { Updates, History, Computer };
-    // From Install on: about the selected product.
-    enum class Action { Check, UpdateAll, Pause, Resume, Install, NextWindow, AtTime, Skip, OfferAgain, Channel, Reinstall, RollBack };
+    enum class Tab { Updates, Software, History, Computer };
+    // From Install on: about the selected product; from Get on: about the selected package of the shelf.
+    enum class Action { Check, UpdateAll, Pause, Resume, Install, NextWindow, AtTime, Skip, OfferAgain, Channel, Reinstall, RollBack, Get, Remove, Ask };
     enum class Filter { Everything, Installs, Problems };   // of the history
-    static constexpr int kTabs = 3;
+    static constexpr int kTabs = 4;
     struct Column { const char *title; int percent; };   // of the list's width
     using Row = std::vector<std::string>;                // a text for each column
     struct Detail { View::Tone tone = View::Tone::Neutral; std::string title, text, notes; };
@@ -36,15 +37,21 @@ public:
     bool isBusy() const { return !m_bars.text().empty(); }
 
     std::vector<Row> rows(Tab tab) const;
-    Detail detail() const;                     // the selected product, or why nothing could be checked
+    Detail detail(Tab tab = Tab::Updates) const;   // the selected product or package, or why the last thing it did came to nothing
+    struct Button { Action action; std::string title; };   // no title: there is nothing to press
+    Button mainButton(Tab tab) const;
+    Shelf &shelf() { return m_shelf; }
+    const Shelf &shelf() const { return m_shelf; }
+    void choose(int row);                      // of the shelf
     std::string status() const;                // the status bar...
     const std::string &place() const { return m_view.subtitle; }   // ...and its second part
     bool can(Action action) const;             // nothing while it is busy
     Task task(Action action, const std::string &answer = {}) const;   // `answer`: to its question
 
-    // AtTime and Channel ask for a line of text, RollBack for a yes; the others start at once.
+    // AtTime, Channel and Ask ask for a line of text, RollBack and Remove for a yes; the others start at once.
     struct Question { std::string title, text, button, answer; bool line = false; };
     // `now` as the client's clock shows it.
+    static constexpr std::size_t kMaxLine = 80, kMaxNote = 200;   // characters of an answer; the second for Ask
     std::optional<Question> question(Action action, base::TimePoint now) const;
     // Why an answer cannot be used, "" = it can.
     static std::string problem(Action action, const std::string &answer, base::TimePoint now);
@@ -61,9 +68,12 @@ public:
 
 private:
     const View::Software *product() const;
-    View m_view;
+    bool canWithPackage(Action action) const;
     const View::Event *event(int row) const;
     bool passes(const View::Event &e) const;
+    View m_view;                               // without its packages: they are on the shelf
+    Shelf m_shelf;
+    bool m_told = false;                       // the error was seen: something else was chosen since
     Bars m_bars;
     Filter m_filter = Filter::Everything;
     int m_row = 0;

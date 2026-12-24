@@ -1,0 +1,34 @@
+#pragma once
+#include "updraft/client/PortalClient.h"
+#include "updraft/io/QtReactor.h"
+#include "updraft/quick_style/Pictures.h"
+#include "updraft/ui/Export.h"
+
+#include <QObject>
+#include <QStringList>
+
+namespace updraft::ui {
+
+// The portal client for windows: client::PortalClient on a Qt reactor, its listener turned into signals, and its pictures decoded.
+class UPDRAFT_UI_EXPORT PortalLink : public QObject {
+    Q_OBJECT
+public:
+    explicit PortalLink(const QStringList &agents, QObject *parent = nullptr);
+    client::PortalClient &client() { return m_client; }
+    const client::PortalClient &client() const { return m_client; }
+    quick_style::PictureShelf &pictures() { return m_pictures; }
+
+signals:
+    void changed();
+    void progressed(const QString &id);
+    void detailed(const QString &id);
+    void answered(const QString &verb, const QString &id, const QString &why);
+
+private:
+    static std::vector<std::string> names(const QStringList &l);
+    io::QtReactor m_reactor;            // before the client, which runs on it
+    client::PortalClient m_client;
+    quick_style::PictureShelf m_pictures;
+};
+
+} // namespace updraft::ui

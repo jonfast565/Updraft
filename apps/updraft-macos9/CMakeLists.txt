@@ -26,6 +26,7 @@ endif()
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 add_application(Updraft CREATOR "UpDr" FILES
   src/main.cpp src/MainWindow.cpp src/MainWindow.h src/Mac9Host.cpp src/Mac9Host.h src/Mac9Computer.cpp src/Mac9Computer.h src/MacFile.cpp src/MacFile.h
+  src/ShelfPane.cpp src/ShelfPane.h src/IconPane.cpp src/IconPane.h src/IconPainter.cpp src/IconPainter.h src/Ink.cpp src/Ink.h src/Controls.cpp src/Controls.h
   src/ListPane.cpp src/ListPane.h src/NotesPane.cpp src/NotesPane.h src/ScrollBar.cpp src/ScrollBar.h src/Platinum.cpp src/Platinum.h src/Classic.cpp src/Classic.h src/MacSystem.cpp src/MacSystem.h src/Mixed.h src/MacApplication.cpp src/MacApplication.h src/MacArchive.cpp src/MacArchive.h src/MacScript.cpp src/MacScript.h
   src/MacTcp.cpp src/MacTcp.h src/InternetSettings.cpp src/InternetSettings.h src/SharedLibrary.h src/Question.cpp src/Question.h ${_resources} src/icons.r)
 target_link_libraries(Updraft PRIVATE updraft_lite_core)

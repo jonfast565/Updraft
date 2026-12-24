@@ -11,6 +11,7 @@
 #include <exception>
 #include <string>
 #include <typeinfo>
+#include <vector>
 
 #include <AppleEvents.h>
 #include <Devices.h>
@@ -39,11 +40,12 @@ public:
         InitCursor();
         SetMenuBar(GetNewMBar(kMenuBar));
         AppendResMenu(GetMenuHandle(kAppleMenu), 'DRVR');
+        for (short i = 0; i < lite::Shelf::kFilters; ++i) InsertMenu(NewMenu(short(kFilterMenu + i), "\p"), kInsertBelowOthers);
         DrawMenuBar();
         if (!macos9::MacSystem::before7()) AEInstallEventHandler(kCoreEventClass, kAEQuitApplication, NewAEEventHandlerUPP(&Application::quitAsked), 0, false);
     }
 
-    Application(macos9::Mac9Host &host, lite::Cli &cli) : m_window(cli, [&host] { return host.now(); }), m_host(host)
+    Application(macos9::Mac9Host &host, lite::Cli &cli) : m_window(cli, host, macos9::Mac9Host::programFolder()), m_host(host)
     {
         host.onWorking = [this](const std::string &what) { m_window.working(what); };
         host.onProgress = [this](int percent) { m_window.progress(percent); };
@@ -59,12 +61,15 @@ public:
     }
 
 private:
+    static constexpr short kInsertBelowOthers = -1;   // Apple's kInsertHierarchicalMenu
     using Action = macos9::MainWindow::Action;
-    enum { kMenuBar = 128, kAppleMenu = 128, kFileMenu = 129, kProductMenu = 130, kHistoryMenu = 131, kPauseItem = 3, kQuitItem = 5, kFilters = 3, kCopyItem = 5 };
+    enum { kMenuBar = 128, kAppleMenu = 128, kFileMenu = 129, kProductMenu = 130, kHistoryMenu = 131, kSoftwareMenu = 132, kPauseItem = 3, kQuitItem = 5, kFilters = 3, kCopyItem = 5,
+           kIconsItem = 5, kListItem = 6, kFindItem = 8, kShowAllItem = 13, kFilterMenu = 133 };   // kFilterMenu and the next two: in the order of lite::Shelf::By
     static constexpr struct { short menu, item; Action action; } kItems[] = {
         {kFileMenu, 1, Action::Check}, {kFileMenu, 2, Action::UpdateAll}, {kProductMenu, 1, Action::Install}, {kProductMenu, 2, Action::NextWindow},
         {kProductMenu, 3, Action::AtTime}, {kProductMenu, 5, Action::Skip}, {kProductMenu, 6, Action::OfferAgain}, {kProductMenu, 7, Action::Channel},
-        {kProductMenu, 9, Action::Reinstall}, {kProductMenu, 10, Action::RollBack}};
+        {kProductMenu, 9, Action::Reinstall}, {kProductMenu, 10, Action::RollBack},
+        {kSoftwareMenu, 1, Action::Get}, {kSoftwareMenu, 2, Action::Ask}, {kSoftwareMenu, 3, Action::Remove}};
 
     // The C library would quit without a word.
     [[noreturn]] static void giveUp()
@@ -134,8 +139,31 @@ private:
         m_window.key(c);
     }
 
+    // The names may have any character, and AppendMenu gives some of them a meaning.
+    static void list(MenuHandle menu, const std::vector<std::string> &names, int chosen)
+    {
+        while (CountMItems(menu) > int(names.size())) DeleteMenuItem(menu, CountMItems(menu));
+        for (std::size_t i = 0; i < names.size(); ++i) {
+            const short item = short(i + 1);
+            Str255 name;
+            macos9::MacFile::pstring(names[i], name);
+            if (CountMItems(menu) < item) AppendMenu(menu, "\px");
+            SetMenuItemText(menu, item, name);
+            CheckItem(menu, item, int(i) == chosen);
+        }
+    }
+
+    void listChoices() const
+    {
+        const lite::Shelf &shelf = m_window.contents().shelf();
+        for (int i = 0; i < lite::Shelf::kFilters; ++i) list(GetMenuHandle(short(kFilterMenu + i)), shelf.choices(lite::Shelf::By(i)), shelf.filter(lite::Shelf::By(i)));
+        CheckItem(GetMenuHandle(kSoftwareMenu), kIconsItem, shelf.icons());
+        CheckItem(GetMenuHandle(kSoftwareMenu), kListItem, !shelf.icons());
+    }
+
     void restItems() const
     {
+        listChoices();
         const auto rest = [](MenuHandle menu, short item, bool can) { can ? EnableItem(menu, item) : DisableItem(menu, item); };
         for (const auto &i : kItems) rest(GetMenuHandle(i.menu), i.item, m_window.can(i.action));
         CheckItem(GetMenuHandle(kFileMenu), kPauseItem, m_window.contents().isPaused());
@@ -153,6 +181,10 @@ private:
         for (const auto &i : kItems)
             if (menu == i.menu && item == i.item) return m_window.act(i.action);
         if (menu == kFileMenu && item == kPauseItem) m_window.act(m_window.contents().isPaused() ? Action::Resume : Action::Pause);
+        if (menu == kSoftwareMenu && (item == kIconsItem || item == kListItem)) m_window.shelf().icons(item == kIconsItem);
+        if (menu == kSoftwareMenu && item == kFindItem) m_window.shelf().find();
+        if (menu == kSoftwareMenu && item == kShowAllItem) m_window.shelf().showAll();
+        if (menu >= kFilterMenu && menu < kFilterMenu + lite::Shelf::kFilters && item > 0) m_window.shelf().filter(lite::Shelf::By(menu - kFilterMenu), item - 1);
         if (menu == kHistoryMenu && item == kCopyItem) m_window.copy();
         if (menu == kHistoryMenu && item >= 1 && item <= kFilters) m_window.filter(lite::Contents::Filter(item - 1));
     }

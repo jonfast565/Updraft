@@ -34,6 +34,7 @@
 #include "updraft/agent/Joining.h"
 #include "updraft/agent/CentralSettings.h"
 #include "updraft/agent/Catalogue.h"
+#include "updraft/agent/SoftwareIcons.h"
 #include "updraft/agent/Chosen.h"
 #include "updraft/agent/Removal.h"
 #include "updraft/model/AcceptedSerials.h"
@@ -120,6 +121,9 @@ public:
     };
     base::Json portal(std::size_t offset) const;                           // the packages from there on, as many as fit one answer
     base::Json portalPackage(const std::string &id) const;                 // everything about one; empty when it is not shown here
+    // The picture of a package, by the SHA-256 its summary names: {icon, png (base64)}, {icon, coming} until the event softwareIcon {icon, ok}, or
+    // {icon} when it can't be had. Empty: the catalogue names no such picture.
+    base::Json portalIcon(const std::string &icon);
     std::string portalInstall(const std::string &id);
     std::string portalRemove(const std::string &id);
     std::string portalRequest(const std::string &id, const std::string &note);
@@ -303,6 +307,7 @@ private:
     void refreshChoices();
     std::vector<ProductConfig> systemProducts() const;
     void softwareChanged();
+    void softwareFailed(const std::string &product, const std::string &kind);
     void maybeQueueSoftware();
     void fetchCatalogue(std::function<void()> then);
     void settleLateInstalls();
@@ -532,6 +537,8 @@ private:
     std::unique_ptr<TrustKeeper> m_trust;      // whose signatures count
     std::unique_ptr<Catalogue> m_catalogue;    // what the fleet offers, and which of it is let in
     std::unique_ptr<Chosen> m_chosen;          // what of it was chosen for this machine
+    std::unique_ptr<SoftwareIcons> m_icons;    // the pictures of it that somebody looked at
+    std::map<std::string, std::string> m_softwareFailed;   // product -> install | remove, when the last try did not work
     std::map<std::string, std::string> m_systemVersions;   // product -> what the package manager said last
     std::vector<std::string> m_packageDirs;
     struct LateInstall {

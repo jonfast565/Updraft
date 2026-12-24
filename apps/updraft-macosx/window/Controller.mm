@@ -2,6 +2,7 @@
 
 #include "MainView.h"
 #include "Question.h"
+#include "ShelfView.h"
 #include "updraft/base/Time.h"
 
 using updraft::lite::Contents;
@@ -20,6 +21,7 @@ using Action = updraft::lite::Contents::Action;
                                              backing:NSBackingStoreBuffered defer:NO];
     [m_window setTitle:@"Updraft"];
     [m_window setContentView:m_view];
+    [[m_view tabs] setDelegate:(id)self];
     [m_window setDefaultButtonCell:[[m_view defaultButton] cell]];
     [m_window setInitialFirstResponder:[m_view firstControl]];
     [m_window center];
@@ -29,6 +31,7 @@ using Action = updraft::lite::Contents::Action;
 - (void)dealloc
 {
     [m_timer invalidate];
+    [[m_view tabs] setDelegate:nil];
     [m_window release];
     [m_view release];
     delete m_client;
@@ -37,11 +40,19 @@ using Action = updraft::lite::Contents::Action;
 }
 
 - (Contents *)contents { return m_contents; }
+- (std::string)file:(const std::string &)name { return m_client->file(name.c_str()); }
 
 - (void)reload
 {
     m_contents->read(m_client->file("status.ini"));
     [m_view showAll];
+}
+
+// Return presses what the open tab is about.
+- (void)tabView:(NSTabView *)tabs didSelectTabViewItem:(NSTabViewItem *)item
+{
+    (void)tabs, (void)item;
+    [m_window setDefaultButtonCell:[[m_view defaultButton] cell]];
 }
 
 - (void)applicationDidFinishLaunching:(NSNotification *)note
@@ -115,6 +126,17 @@ using Action = updraft::lite::Contents::Action;
 - (void)updateAll:(id)sender { (void)sender; [self start:Action::UpdateAll]; }
 - (void)pause:(id)sender { (void)sender; [self start:m_contents->isPaused() ? Action::Resume : Action::Pause]; }
 - (void)perform:(id)sender { [self start:Action([sender tag])]; }
+- (void)get:(id)sender { (void)sender; [self start:m_contents->mainButton(Contents::Tab::Software).action]; }
+
+- (ShelfView *)software
+{
+    [[m_view tabs] selectTabViewItemAtIndex:int(Contents::Tab::Software)];
+    return [m_view shelf];
+}
+- (void)find:(id)sender { (void)sender; [[self software] find]; }
+- (void)showEverything:(id)sender { (void)sender; [[self software] showEverything]; }
+- (void)view:(id)sender { [[self software] setIcons:[sender tag] == 0]; }
+- (void)sort:(id)sender { [[self software] sort:int([sender tag])]; }
 
 - (void)filter:(id)sender
 {
@@ -139,6 +161,8 @@ using Action = updraft::lite::Contents::Action;
     if ([item action] == @selector(perform:)) return m_contents->can(Action([item tag]));
     if ([item action] == @selector(copy:)) return !m_contents->copied([m_view historyRow]).empty();
     if ([item action] == @selector(filter:)) [item setState:[item tag] == int(m_contents->filter()) ? NSOnState : NSOffState];
+    if ([item action] == @selector(view:)) [item setState:([item tag] == 0) == m_contents->shelf().icons() ? NSOnState : NSOffState];
+    if ([item action] == @selector(sort:)) [item setState:[item tag] == m_contents->shelf().sorted() ? NSOnState : NSOffState];
     if ([item action] == @selector(pause:)) [item setState:m_contents->isPaused() ? NSOnState : NSOffState];
     if ([item action] == @selector(pause:)) return !m_contents->isBusy();
     return [item action] != @selector(updateAll:) || m_contents->can(Action::UpdateAll);

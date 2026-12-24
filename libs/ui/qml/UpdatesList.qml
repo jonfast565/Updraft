@@ -15,8 +15,8 @@ Item {
             text: view.desk.checking ? qsTr("Checking") : qsTr("Check")
             Accessible.name: qsTr("Check for updates")
             glyph: UIcon.Refresh
-            enabled: view.desk.online && !view.desk.checking
-            why: view.desk.online ? "" : qsTr("The updater is not running.")
+            enabled: view.desk.canCheck
+            why: view.desk.off
             onClicked: view.desk.check()
         }
     }

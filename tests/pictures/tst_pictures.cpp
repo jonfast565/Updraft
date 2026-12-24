@@ -122,9 +122,6 @@ public:
             CHECK_EQ(int(SoftwareIcon::at(plain, side, side, 0).opacity), 0);
         }
         CHECK_EQ(int(SoftwareIcon::at("short", 32, 0, 0).opacity), 0);
-        CHECK_EQ(int(SoftwareIcon::colour({255, 255, 255, 255})), 215);
-        CHECK_EQ(int(SoftwareIcon::colour({255, 0, 0, 255})), 180);
-        CHECK_EQ(int(SoftwareIcon::colour({0, 0, 26, 255})), 1);
     }
 
     void whatIsNoIcon()

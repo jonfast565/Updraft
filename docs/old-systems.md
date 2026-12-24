@@ -168,15 +168,20 @@ It gets them with the answer to a report, so **at its next check**, and only whi
 
 ## Software from the catalogue
 
-The clients read the fleet's [catalogue](software-portal.md) and offer what it has for their system. So far from a command line (Windows, Mac OS X) and by signed commands; the window comes later.
+The clients read the fleet's [catalogue](software-portal.md) and offer what it has for their system. It shows in the window's tab **Get Software**, on the command line (Windows, Mac OS X), and obeys signed commands.
 
+- **Icons or a list**, whichever was used last. A click on a column sorts; the arrows, Home, End and the first letters of a name choose.
+- **Search and filters go together:** every word has to be in the name, publisher, description or tags, and category, state and publisher narrow it down further. On Mac OS 9 the filters are in the menu Software and Find… is a button.
+- **Pictures** are small plain ones made when the package was published. A package without one, or with a damaged one, gets a drawn icon for its category. Windows shows 16 colours on a screen with 256 or fewer, a black-and-white Mac shows dots.
+  On Mac OS 9 the update folder has to come over HTTP or gopher for them: their file names are too long for its disks.
+- The window shows the short description only, and no collections.
 - `software` lists it, `get PACKAGE` installs and keeps up to date, `remove PACKAGE` takes it away, `ask PACKAGE [NOTE]` asks the fleet for one that needs approval.
 - **Removing an Updraft package** runs the script's `un.onInit`, `un.onUninstall` and `un.onUninstSuccess` and takes away what the install left: files, shortcuts, registry values, and folders that are empty then. All of it or nothing, also when the computer stops in between.
   What a started program wrote is not known: the script has to name it.
 - **Removing a vendor's program** needs an `uninstall` in its manifest, and a system that can tell how it ended. An application from a `.sit` or `.dmg` is removed by hand.
 - System packages are refused (`system-package`).
 - The first check of a new catalogue takes a slow Mac some seconds, for the signature of each grant; after that only new ones are checked.
-- **Tried** on Windows 95 in an emulator and on this Mac with the Mac OS X client: installing from the catalogue, removing. Not tried on real old hardware or on NT.
+- **Tried** on Windows 95 in an emulator and on this Mac with the Mac OS X client: installing from the catalogue, removing. The tab was tried on Windows 95 and on Mac OS 9.2 (PowerPC and 68K client, 256 colours, and as System 6 would draw it), both emulated, and with the Mac OS X client on this Mac. Not tried on real old hardware, on NT, Windows 3.1 or an old Mac OS X.
 
 ## Settings
 
@@ -320,11 +325,12 @@ cmake -S apps/updraft-macos9 -B build/macos68k -DCMAKE_TOOLCHAIN_FILE=<Retro68>/
 - `tst_lite`, `tst_lite_choices`, `tst_lite_packages`, `tst_fuzz_lite`: the engine with a made-up computer, and damaged settings, records and archives. `tst_lite` also has what the windows show and when their buttons rest.
 - `tst_lite_random`: the pool of random numbers.
 - `tst_lite_network`: HTTP and gopher against a made-up server that lies, stops or never ends. `tst_update_folder`: the fleet server's side, and the client installing from it.
-- `apps/updraft9x/test/run.sh IMAGE`: the real programs on copies of a Windows 95 disk image in DOSBox-X, with pictures of the window. `QEMU=1` uses QEMU for a disk that was set up there, and also tests HTTP, gopher and signers against real servers. With `build/win9x-next` it replaces the client, too. `BUILD=win31-test RUN=run31` tries a client built with `-DUPDRAFT_TEST_WIN31=ON`, which does on Windows 95 what it would do on 3.1.
+- `apps/updraft9x/test/run.sh IMAGE`: the real programs on copies of a Windows 95 disk image in DOSBox-X, with pictures of the window. `QEMU=1` uses QEMU for a disk that was set up there, and also tests HTTP, gopher and signers against real servers. With `build/win9x-next` it replaces the client, too. `BUILD=win31-test RUN=run31` tries a client built with `-DUPDRAFT_TEST_WIN31=ON`, which does on Windows 95 what it would do on 3.1. `ONLY=shelf` runs just the tab Get Software.
+- `apps/updraft-macos9/test/shelf.sh CD DISK` and `apps/updraft-macosx/test/shelf.sh`: the tab Get Software, with pictures of each step. `VIA=pmu` gives the emulated Mac a mouse that `mac9.py` can move.
 - `apps/updraft-macos9/test/make-disk.sh DISK`: a disk with the client and test updates; `tools/oldsystems/mac9.py` operates an emulated Mac. `URL=` makes the client get them from a server; QEMU's `sungem` network card works with 9.2. `BUILD=macos68k` takes the 68K client; one built with `-DUPDRAFT_TEST_SYSTEM6=ON` does on a newer Mac what it would do on System 6. `BIG=` puts a large file into a package, to watch the bars. The Mac starts from an install CD, read-only:
   `qemu-system-ppc -M mac99,via=pmu-adb -m 512 -display none -drive file=CD.toast,format=raw,media=cdrom,readonly=on -drive file=DISK,format=raw,media=disk -boot d -monitor unix:MON,server,nowait`.
   After about 50 seconds the keyboard opens the client: `mac9.py MON key:meta_l-w type:Updraft key:meta_l-o wait:2 type:Client key:meta_l-o wait:2 type:Updraft key:meta_l-o wait:20 shot:FILE.png`.
 - `tst_old_members`: joining, reports and settings against the real fleet server. With `UPDRAFT_WINDOWS95=IMAGE`, or `UPDRAFT_MACOS9_CD=CD.toast UPDRAFT_MACOS9_DISK=DISK HFS=<Retro68's toolchain/bin>`, its cases `aRealWindows95` and
   `aRealMacOs9` run the real programs in QEMU, each in about 3 minutes (`tools/win9x/run-on-windows95.sh`, `tools/oldsystems/run-on-macos9.sh`). Without them those two do nothing.
 - `apps/updraft-macosx/test/run.sh`: the client on this Mac, native or the Intel build under Rosetta, without administrator rights, from a folder and from the fleet server. `signer.py` checks signatures with authorities of its own; `SIGNED=` and `TEAM=` name a signed application. `setup.sh` and installing a package are not tested.
-  `snap` (built with it) draws the window into a picture and can press "Update Now"; the controls look as on this Mac, not as on the old system, and the open tab's name is missing.
+  `snap` (built with it) draws the window into a picture after steps like `tab:1 press`; the controls look as on this Mac, not as on the old system, and the open tab's name is missing.

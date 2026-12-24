@@ -12,13 +12,15 @@ typedef float CGFloat;
 #endif
 
 @class Controller;
+@class ShelfView;
 
 // What is in the window: Mac OS X's own controls, filled from the controller's lite::Contents. On top the logo, the name and
 // when it last checked; then the tabs; at the bottom the status and the buttons.
 @interface MainView : NSView {
     Controller *m_controller;   // owns this view, and does what the buttons ask
     NSTabView *m_tabs;          // the rest belongs to the views it is in
-    NSTableView *m_tables[updraft::lite::Contents::kTabs];
+    NSTableView *m_tables[updraft::lite::Contents::kTabs];   // none for the software
+    ShelfView *m_shelf;
     NSBox *m_detail;
     NSImageView *m_icon;
     NSTextField *m_text, *m_status, *m_place;
@@ -28,12 +30,14 @@ typedef float CGFloat;
     std::vector<updraft::lite::Contents::Row> *m_rows;   // one list for each tab
 }
 + (NSString *)string:(const std::string &)text;   // MacRoman, as updraft-client writes it
++ (std::string)bytes:(NSString *)text;             // and back; what MacRoman does not have becomes something like it
 - (id)initWithController:(Controller *)controller;
 - (void)showAll;                // after the controller has read what the client found
 - (void)showProgress;
 - (void)showState;              // the status, the progress bar and which buttons rest
 - (NSTabView *)tabs;
+- (ShelfView *)shelf;
 - (int)historyRow;              // the chosen entry of the open history, or -1
 - (NSView *)firstControl;       // the list has the keyboard first
-- (NSButton *)defaultButton;
+- (NSButton *)defaultButton;     // of the tab that is open
 @end

@@ -75,6 +75,10 @@ The folder is handed out **without a sign-in**: nothing secret belongs into pack
 
 Whoever sits there may install, remove and ask; no administrator's password, because only granted software can be chosen. The machine-wide agent offers that on a socket of its own, which can do nothing else.
 
+- **In the window** it is "Get software": icons or a list (remembered), search, the category beside it, and under **Filters** state, publisher and tag. All of them go together with the search. The page is there when the catalogue offers this machine something.
+- **A collection** shows what is in it and installs all of it with one button, which says how many first.
+- **The description** may use a little Markdown (headings, lists, bold, links); it is never read as HTML. A click on the website opens the browser.
+- The window works for an ordinary user who can only reach the agent's portal socket. Then it shows the software and nothing else.
 - **Installing** obeys the publisher's date, recalls and pause, but doesn't wait for the maintenance window. A first install that fails leaves only the offer.
 - **Removing** an Updraft package runs its uninstall. A vendor's program is removed as its manifest says, an application from an image by moving it away, a system package by the package manager. Whatever has no such way is removed by hand, and that is said first.
 - What a machine's **settings** name is managed there and can't be removed here: the next check would bring it back.

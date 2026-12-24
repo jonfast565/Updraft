@@ -23,6 +23,7 @@ public:
     static base::Result<Signed> policy(Host &host, const Config &config);
     // catalog.json. `known`: the one kept here, which is the answer while the signature over there is the same: it may be long to fetch.
     static base::Result<Signed> catalogue(Host &host, const Config &config, const Signed &known);
+    static std::string icon(Host &host, const Config &config, const std::string &hash);   // the plain picture of that name, not checked; "" when there is none
     // The manifest, only when `check` accepts its raw bytes and it is for this product and version: the folder's name proves nothing.
     static base::Result<Manifest> manifest(Host &host, const Config &config, const Product &product, const base::Version &version, const Check &check);
     static Address folder(const Config &config, const Product &product, const base::Version &version);

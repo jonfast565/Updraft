@@ -4,6 +4,7 @@
 
 #include "updraft/base/Text.h"
 #include "updraft/lite/Setup.h"
+#include "updraft/lite/SoftwareIcons.h"
 
 #include <algorithm>
 #include <chrono>
@@ -160,7 +161,11 @@ SoftwareStatus Engine::softwareOf(const std::string &id) const
         s.name = p->name;
         s.summary = p->summary;
         s.publisher = p->publisher;
-        s.category = p->category;
+        s.icon = p->iconPlain;
+        s.tags = p->tags;
+        s.top = p->category;
+        for (const Catalog::Category &c : m_catalogue->current()->categories)
+            if (c.id == p->category) { s.category = c.name; if (!c.parent.empty()) s.top = c.parent; }
     }
     s.installed = f.installed;
     const SoftwareOffer offer(f);
@@ -169,6 +174,15 @@ SoftwareStatus Engine::softwareOf(const std::string &id) const
     s.remove = offer.remove(true);
     s.request = offer.request();
     return s;
+}
+
+void Engine::fetchIcons()
+{
+    if (!m_config.portal.enabled) return;
+    std::vector<std::string> wanted;
+    for (const SoftwareStatus &s : software())
+        if (!s.icon.empty()) wanted.push_back(s.icon);
+    SoftwareIcons(m_host, m_config, m_folder).fetch(wanted);
 }
 
 bool Engine::get(const std::string &id, std::string *why)
@@ -185,9 +199,8 @@ bool Engine::get(const std::string &id, std::string *why)
 
 bool Engine::ask(const std::string &id, const std::string &note, std::string *why)
 {
-    constexpr std::size_t kMaxNote = 300;
-    const std::string text = Text::trimmed(note), no = softwareOf(id).request;
-    const bool plain = Text::utf16Length(text) <= kMaxNote && std::none_of(text.begin(), text.end(), [](unsigned char c) { return (c < 0x20 && c != '\n') || c == 0x7f; });
+    const std::string text = Text::trimmed(Charset::toUtf8(note, m_host.charset())), no = softwareOf(id).request;
+    const bool plain = SoftwareOffer::validNote(text);
     if (!plain || !no.empty()) { *why = SoftwareOffer::text(plain ? no : "note"); return false; }
     Json r = Json().set("type", "software_request").set("machine", scopeId()).set("package", id);
     if (!text.empty()) r.set("note", text);

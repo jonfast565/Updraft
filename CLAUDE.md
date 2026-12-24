@@ -9,7 +9,7 @@ telemetry and compliance and pushes signed commands through `updraft-fleet-serve
   `updraft/<name>/Export.h`, macro `UPDRAFT_<NAME>_EXPORT`). Backend libraries (`base`, `model`, `fleet`, `package`, ...) are
   standard C++20 and never mention Qt (`tests/qt_free_lint.cmake` checks). Qt lives only in the GUI libraries, `ui_style` (theme,
   icons, style sheet), `quick_style` (the Qt Quick look: QML module `Updraft.Style`), `ui` (agent window + tray, QML module `Updraft.Agent`), `fleet_ui` (console pages), `packager_ui` (the packager, an app and a console page),
-  `code_edit` (the script editor: a widget, and what editing means for the Quick one), `ide_ui` (the script IDE, an app and a console window) and `setup_ui` (the setup wizard, QML module `Updraft.Setup`), in the Qt adapters (`io_qt`,
+  `software_ui` (software as icons or a list with search and filters: agent and console share it), `code_edit` (the script editor: a widget, and what editing means for the Quick one), `ide_ui` (the script IDE, an app and a console window) and `setup_ui` (the setup wizard, QML module `Updraft.Setup`), in the Qt adapters (`io_qt`,
   `qt_convert`) and in the desktop apps. The network clients (`client`, `fleet_client`) are std C++; `ui::QtAgentClient` and
   `fleet_ui::QtFleetClient` bridge them to signals.
 - `libs/fleet/RuleSchema`: the single definition of rule objects, fields, types and operators. The parser, completion, highlighter and

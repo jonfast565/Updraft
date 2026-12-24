@@ -2,6 +2,7 @@
 #include "ScrollBar.h"
 #include "updraft/lite/Contents.h"
 
+#include <functional>
 #include <vector>
 
 namespace updraft::macos9 {
@@ -12,11 +13,15 @@ public:
     ListPane(WindowPtr window, ControlHandle inside);
 
     void place(const Rect &frame);
-    void fill(const std::vector<lite::Contents::Column> &columns, std::vector<lite::Contents::Row> rows, int chosen);   // chosen -1: only to read
+    void fill(const std::vector<lite::Contents::Column> &columns, std::vector<lite::Contents::Row> rows, int chosen, bool choose);   // choose false: only to read; chosen -1: nothing yet
+    void pictures(std::function<void(int row, Point at, bool chosen)> draw) { m_picture = std::move(draw); }   // a small one before each name
+    void show(bool visible) { m_bar.show(visible); }
+    int heading(Point at) const;                      // the column whose heading is there, -1 = none
     void draw(bool active) const;
     bool holds(Point at) const { return PtInRect(at, &m_frame) && at.h < m_frame.right - ScrollBar::kWidth; }
     void click(Point at);
     void move(int by);
+    void choose(int row);
     int page() const { return visible() - 1; }
     bool owns(ControlHandle control) const { return m_bar.is(control); }
     void scroll(Point at, short modifiers) { m_bar.click(at, modifiers); }
@@ -28,13 +33,14 @@ private:
     void drawHeadings(bool active) const;
     void drawRow(int index) const;
     void drawRows() const;
-    static void drawText(const std::string &text, int left, int top, int width);
 
     ScrollBar m_bar;
     Rect m_frame = {};
     std::vector<lite::Contents::Column> m_columns;
     std::vector<lite::Contents::Row> m_rows;
+    std::function<void(int row, Point at, bool chosen)> m_picture;
     int m_chosen = -1;
+    bool m_choose = false;
 };
 
 } // namespace updraft::macos9

@@ -67,6 +67,7 @@ int Cli::run(const std::vector<std::string> &args)
     else if (verb->order == Order::After) code = verb->act(*m_engine, args, &why) ? int(Ok) : fail(about + why);
     else m_engine->installAutomatic();   // nothing, while paused
     if (takesOver) return code;
+    if (code == Ok && (args[0] == "check" || args[0] == "software")) m_engine->fetchIcons();
     // How it went, and signed commands; settings that come now are for the next time.
     int rounds = 3;
     do {
@@ -74,6 +75,26 @@ int Cli::run(const std::vector<std::string> &args)
         m_engine->talk(rounds-- > 0);
     } while (m_engine->hasOrders());
     return code;
+}
+
+// As the C library over there takes it apart: a quote in a word has a backslash before it, and so has every backslash right before a quote.
+std::string Cli::commandLine(const std::vector<std::string> &words)
+{
+    std::string line;
+    for (const std::string &word : words) {
+        if (!line.empty()) line += ' ';
+        if (!word.empty() && word.find_first_of(" \t\"") == std::string::npos) { line += word; continue; }
+        std::size_t slashes = 0;
+        line += '"';
+        for (const char c : word) {
+            if (c == '"') line.append(slashes + 1, '\\');
+            slashes = c == '\\' ? slashes + 1 : 0;
+            line += c;
+        }
+        line.append(slashes, '\\');
+        line += '"';
+    }
+    return line;
 }
 
 bool Cli::answersVersion(const std::vector<std::string> &args, int *code)

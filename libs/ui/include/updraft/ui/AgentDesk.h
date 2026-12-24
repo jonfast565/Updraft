@@ -2,6 +2,7 @@
 #include "updraft/ui/Export.h"
 #include "updraft/ui/HistoryModel.h"
 #include "updraft/ui/ProductPage.h"
+#include "updraft/ui/SoftwareDesk.h"
 #include "updraft/ui/UpdatesModel.h"
 #include "updraft/ui_style/Notifier.h"
 
@@ -20,8 +21,14 @@ class UPDRAFT_UI_EXPORT AgentDesk : public QObject {
     Q_PROPERTY(updraft::ui::UpdatesModel *updates READ updates CONSTANT FINAL)
     Q_PROPERTY(updraft::ui::ProductPage *page READ page CONSTANT FINAL)
     Q_PROPERTY(updraft::ui::HistoryModel *history READ history CONSTANT FINAL)
+    Q_PROPERTY(updraft::ui::SoftwareDesk *software READ software CONSTANT FINAL)
     Q_PROPERTY(int place READ place WRITE setPlace NOTIFY placeChanged FINAL)
     Q_PROPERTY(bool online READ online NOTIFY changed FINAL)
+    Q_PROPERTY(bool managed READ managed NOTIFY changed FINAL)       // only an administrator may see the updates; software can be got
+    Q_PROPERTY(bool canCheck READ canCheck NOTIFY changed FINAL)
+    Q_PROPERTY(QString offTitle READ offTitle NOTIFY changed FINAL)  // where its pages would be: why there is nothing
+    Q_PROPERTY(QString offText READ offText NOTIFY changed FINAL)
+    Q_PROPERTY(QString off READ off NOTIFY changed FINAL)            // the same in few words, beside a control
     Q_PROPERTY(bool loading READ loading NOTIFY changed FINAL)       // connected, and nothing heard yet
     Q_PROPERTY(bool checking READ checking NOTIFY changed FINAL)
     Q_PROPERTY(bool paused READ paused NOTIFY changed FINAL)
@@ -34,16 +41,22 @@ class UPDRAFT_UI_EXPORT AgentDesk : public QObject {
     Q_PROPERTY(QVariantList notifications READ notifications NOTIFY notificationsChanged FINAL)   // [{id, title, hint, on}]
     Q_PROPERTY(bool muted READ muted WRITE setMuted NOTIFY notificationsChanged FINAL)
 public:
-    enum Place { Updates, History, Computer };
+    enum Place { Updates, History, Computer, Software };
     Q_ENUM(Place)
     AgentDesk(QtAgentClient *agent, notify::Notifier *notifier, QObject *parent = nullptr);
 
     UpdatesModel *updates() { return &m_updates; }
     ProductPage *page() { return &m_page; }
     HistoryModel *history() { return &m_history; }
+    SoftwareDesk *software() { return &m_software; }
     int place() const { return m_place; }
     void setPlace(int place);
     bool online() const { return m_agent->connected(); }
+    bool managed() const { return !online() && m_software.online(); }
+    bool canCheck() const { return managed() || (online() && !checking()); }
+    QString offTitle() const;
+    QString offText() const;
+    QString off() const;
     bool loading() const { return online() && m_agent->status().isEmpty(); }
     bool checking() const { return m_agent->status().value(u"checking").toBool(); }
     bool paused() const { return m_agent->status().value(u"paused").toBool(); }
@@ -57,7 +70,7 @@ public:
     bool muted() const { return m_notifier->muted(); }
     void setMuted(bool on) { m_notifier->setMuted(on); }
     Q_INVOKABLE void setNotification(const QString &id, bool on) { m_notifier->setEnabled(id, on); }
-    Q_INVOKABLE void check() { if (online() && !checking()) m_agent->checkNow(); }
+    Q_INVOKABLE void check();
     Q_INVOKABLE void togglePause() { if (online()) m_agent->setPaused(!paused()); }
     Q_INVOKABLE void dismiss() { say({}); }
     // "The channel was not changed: …", for a request the agent refused.
@@ -82,6 +95,7 @@ private:
     UpdatesModel m_updates;
     ProductPage m_page;
     HistoryModel m_history;
+    SoftwareDesk m_software;
     int m_place = Updates;
     Message m_message;
     QHash<QString, QString> m_told;                    // by key: a dismissed message stays dismissed

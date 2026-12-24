@@ -737,6 +737,8 @@ public:
         v.history = {{"2026-12-22 20:44", "fonts", "1.1.0", {lite::View::Tone::Danger, "Failed"}, "Ended with code 5"}};
         v.facts = {{"Updraft", "0.1.0"}};
         c.show(v);
+        v.packages = {{"fonts", "Fonts", "1.2.0", "Design", "ACME", "Letters", "type", "design", "", {lite::View::Tone::Neutral, "Available"}, 5, "ACME, version 1.2.0.", "Install", true, false, false}};
+        c.show(v);
         for (int i = 0; i < Contents::kTabs; ++i) {
             const auto &columns = Contents::columns(Tab(i));
             int all = 0;
@@ -750,7 +752,8 @@ public:
         REQUIRE(c.can(Action::Install));
         c.busy("Checking");
         UPDRAFT_COMPARE(c.status(), std::string("Checking..."));
-        for (int a = 0; a <= int(Action::RollBack); ++a) REQUIRE(!c.can(Action(a)));
+        c.choose(0);
+        for (int a = 0; a <= int(Action::Ask); ++a) REQUIRE(!c.can(Action(a)));
         c.busy("");
         c.select(99);
         UPDRAFT_COMPARE(c.selected(), std::string("office"));

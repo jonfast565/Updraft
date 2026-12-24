@@ -77,7 +77,12 @@ CRTDLL.DLL wcscoll
 CRTDLL.DLL wcsftime
 CRTDLL.DLL wcslen
 CRTDLL.DLL wcsxfrm
+GDI32.DLL CreateDIBitmap
 GDI32.DLL CreateSolidBrush
+GDI32.DLL DeleteObject
+GDI32.DLL GetDeviceCaps
+GDI32.DLL GetTextExtentPointA
+GDI32.DLL SelectObject
 GDI32.DLL SetBkColor
 KERNEL32.DLL CloseHandle
 KERNEL32.DLL CompareFileTime
@@ -106,6 +111,7 @@ KERNEL32.DLL GetFileType
 KERNEL32.DLL GetLastError
 KERNEL32.DLL GetModuleFileNameA
 KERNEL32.DLL GetModuleHandleA
+KERNEL32.DLL GetPrivateProfileStringA
 KERNEL32.DLL GetProcAddress
 KERNEL32.DLL GetProcessTimes
 KERNEL32.DLL GetStartupInfoA
@@ -148,8 +154,10 @@ KERNEL32.DLL VirtualQuery
 KERNEL32.DLL VirtualUnlock
 KERNEL32.DLL WaitForSingleObject
 KERNEL32.DLL WideCharToMultiByte
+KERNEL32.DLL WritePrivateProfileStringA
 KERNEL32.DLL lstrcmpiA
 USER32.DLL CheckMenuItem
+USER32.DLL CheckRadioButton
 USER32.DLL CloseClipboard
 USER32.DLL CreateDialogParamA
 USER32.DLL CreateWindowExA
@@ -164,6 +172,7 @@ USER32.DLL EndDialog
 USER32.DLL FindWindowA
 USER32.DLL GetClientRect
 USER32.DLL GetCursorPos
+USER32.DLL GetDC
 USER32.DLL GetDlgItem
 USER32.DLL GetDlgItemTextA
 USER32.DLL GetFocus
@@ -178,6 +187,7 @@ USER32.DLL GetWindowRect
 USER32.DLL GetWindowThreadProcessId
 USER32.DLL InvalidateRect
 USER32.DLL IsDialogMessageA
+USER32.DLL IsWindowEnabled
 USER32.DLL IsWindowVisible
 USER32.DLL KillTimer
 USER32.DLL LoadAcceleratorsA
@@ -194,6 +204,7 @@ USER32.DLL PostMessageA
 USER32.DLL PostQuitMessage
 USER32.DLL RegisterClassA
 USER32.DLL RegisterWindowMessageA
+USER32.DLL ReleaseDC
 USER32.DLL SendDlgItemMessageA
 USER32.DLL SendMessageA
 USER32.DLL SetClipboardData

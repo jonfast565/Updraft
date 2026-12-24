@@ -16,6 +16,7 @@
 }
 - (id)initWithFolder:(NSString *)folder;
 - (updraft::lite::Contents *)contents;
+- (std::string)file:(const std::string &)name;   // of the client's folder
 - (void)about:(id)sender;
 - (void)check:(id)sender;
 - (void)updateAll:(id)sender;
@@ -24,4 +25,9 @@
 - (void)filter:(id)sender;      // the history, by the menu item's tag
 - (void)copy:(id)sender;        // the chosen entry of the history
 - (void)install:(id)sender;
+- (void)get:(id)sender;         // the chosen software, or asks for it
+- (void)find:(id)sender;
+- (void)showEverything:(id)sender;
+- (void)view:(id)sender;        // the software as icons (tag 0) or as a list
+- (void)sort:(id)sender;        // by the column in the menu item's tag
 @end

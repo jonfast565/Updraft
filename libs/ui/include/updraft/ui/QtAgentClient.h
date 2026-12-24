@@ -20,6 +20,7 @@ public:
     ~QtAgentClient() override;
 
     void start() { m_client.start(); }
+    const QStringList &candidates() const { return m_candidates; }
     void setRetryMs(int ms) { m_client.setRetry(std::chrono::milliseconds(ms)); }
 
     bool connected() const { return m_client.connected(); }
@@ -85,6 +86,7 @@ private:
     static QJsonObject object(const base::Json &j);
     static QJsonArray array(const base::Json &j);
 
+    QStringList m_candidates;
     io::QtReactor m_reactor;   // before the client, which runs on it
     client::AgentClient m_client;
 };

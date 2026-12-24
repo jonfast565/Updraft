@@ -61,6 +61,15 @@ const Catalog::Package *Catalogue::find(std::string_view package) const
 
 std::int64_t Catalogue::serial() const { return current() ? m_catalog->serial : -1; }
 
+std::set<std::string> Catalogue::icons() const
+{
+    std::set<std::string> all;
+    if (const Catalog *c = current())
+        for (const Catalog::Package &p : c->packages)
+            if (!p.icon.empty()) all.insert(p.icon);
+    return all;
+}
+
 void Catalogue::judge(base::TimePoint now) const
 {
     const std::int64_t trust = m_trust.trust().serial();

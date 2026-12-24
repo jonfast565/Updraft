@@ -9,6 +9,8 @@
 #include "updraft/agent/Removal.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Text.h"
+#include "updraft/client/PortalClient.h"
+#include "updraft/pictures/IconFiles.h"
 
 #include <filesystem>
 #include <set>
@@ -125,6 +127,7 @@ public:
         CHECK_EQ(s.installed(), "");
         CHECK(!fs::exists(s.f.instDir()));
         CHECK(!s.e->db().product("acme-app"));
+        CHECK(s.at()["failed"].isNull());
         CHECK(s.e->db().setting("program.acme-app").empty());
         s.check();
         s.start();
@@ -357,6 +360,14 @@ public:
         CHECK_EQ(s.installed(), "");
         CHECK(!s.e->chosen().find("acme-app"));
         CHECK_EQ(s.state(), "available");
+        CHECK_EQ(s.at()["failed"].asString(), "install");             // for whoever looks at it
+        s.release("1.0.1", "one");
+        s.f.setPolicy(2, "1.0.1");
+        s.check();
+        REQUIRE_EQ(s.e->portalInstall("acme-app"), "");
+        s.settle();
+        CHECK_EQ(s.state(), "installed");
+        CHECK(s.at()["failed"].isNull());
     }
 
     void whatMayNotBeRemoved()
@@ -471,6 +482,109 @@ public:
         CHECK(updraft::test::Wait::waitFor([&] { return !svc.engine().db().product("acme-app"); }, 30000));
     }
 
+    static std::string picture(int shade)
+    {
+        pictures::Picture p(32, 32);
+        for (int i = 0; i < 32 * 32; ++i) p.set(i % 32, i / 32, std::uint8_t(shade), std::uint8_t(i / 4), 40, 255);
+        return pictures::IconFiles::of(p).png;
+    }
+
+    // Pictures come when somebody looks, are kept, and are never anything but what the catalogue names.
+    void thePictures()
+    {
+        Shop s;
+        s.stock();
+        std::vector<std::string> pngs, hashes;
+        for (int i = 0; i < 4; ++i) {
+            pngs.push_back(picture(60 * i));
+            hashes.push_back(base::Crypto::sha256Hex(pngs.back()));
+            s.f.offer("app-" + std::to_string(i), Fixture::release(), [&](auto &p) { p.icon = hashes.back(); });
+        }
+        const auto publish = [&](int i, const std::string &bytes) { s.f.gh.setFile("acme", "policy", "icons/" + hashes[std::size_t(i)] + ".png", bytes); };
+        publish(0, pngs[0]);
+        publish(1, pngs[0]);                                   // another picture than the one named
+        publish(2, pngs[2].substr(0, 40));
+        s.start();
+        auto now = Time::now();
+        s.e->setClock([&] { return now; });
+        const auto fetched = [&](int i) { return s.f.gh.requestsMatching("/repos/acme/policy/contents/icons/" + hashes[std::size_t(i)]).size(); };
+        const auto look = [&](int i) {
+            const Json first = s.e->portalIcon(hashes[std::size_t(i)]);
+            if (!first["coming"].asBool()) return base::Crypto::fromBase64Up(first["png"].asString(), 1 << 20).value_or("");
+            EventSpy spy(*s.e);
+            CHECK(updraft::test::Wait::waitFor([&] { return spy.contains("softwareIcon"); }, 30000));
+            return base::Crypto::fromBase64Up(s.e->portalIcon(hashes[std::size_t(i)])["png"].asString(), 1 << 20).value_or("");
+        };
+        CHECK_EQ(s.e->portalIcon(std::string(64, 'a')).size(), 0);   // nothing the catalogue does not name
+        CHECK_EQ(s.e->portalIcon("../state.sqlite").size(), 0);
+        CHECK(look(0) == pngs[0]);
+        for (int i = 1; i < 4; ++i) CHECK_EQ(look(i), "");
+        const auto before = fetched(1);
+        CHECK_EQ(look(1), "");
+        CHECK_EQ(fetched(1), before);                          // not asked for again at once
+        publish(1, pngs[1]);
+        now += std::chrono::minutes(11);
+        CHECK(look(1) == pngs[1]);
+        s.start();
+        const auto kept = fetched(0);
+        CHECK(look(0) == pngs[0]);
+        CHECK_EQ(fetched(0), kept);                            // from the disk
+        const std::string file = s.cfg.stateDir + "/icons/" + hashes[0] + ".png";
+        REQUIRE(base::Fs::writeFileAtomic(file, "damaged"));
+        CHECK(look(0) == pngs[0]);
+        s.f.withdraw("app-0");
+        s.check();
+        CHECK(!fs::exists(file));                              // gone with its package
+        CHECK(fs::exists(s.cfg.stateDir + "/icons/" + hashes[1] + ".png"));
+    }
+
+    // What the windows use, against a real agent: the whole way from the list to the installed file, and an agent that comes and goes.
+    void theClient()
+    {
+        Shop s;
+        s.stock();
+        const std::string png = picture(200), hash = base::Crypto::sha256Hex(png);
+        s.f.gh.setFile("acme", "policy", "icons/" + hash + ".png", png);
+        s.f.offer("acme-app", Fixture::release(), [&](auto &p) { p.icon = hash; p.description = "All about it"; });
+        client::PortalClient c(updraft::test::TestLoop::loop(), {s.cfg.ipcName + "-none", s.cfg.ipcName});
+        std::string icon, answers;
+        int changes = 0;
+        client::PortalClient::Listener l;
+        l.changed = [&] { ++changes; };
+        l.icon = [&](const std::string &h, const std::string &bytes) { if (h == hash) icon = bytes; };
+        l.answered = [&](const std::string &verb, const std::string &id, const std::string &why) { answers += verb + " " + id + " " + why + ";"; };
+        c.setListener(l);
+        c.setEvery(std::chrono::milliseconds(50));
+        c.start();
+        CHECK((changes == 1 && !c.connected()));               // there is none, and it says so
+        const auto waitFor = [](const std::function<bool()> &f) { return updraft::test::Wait::waitFor(f, 30000); };
+        const auto state = [&] { const Json *p = c.package("acme-app"); return p ? (*p)["state"].asString() : std::string(); };
+        {
+            TestService svc(s.cfg);
+            std::string why;
+            REQUIRE_MESSAGE(svc.start(&why), why);
+            REQUIRE(runUntilIdle(svc.engine()));
+            CHECK(waitFor([&] { return c.loaded() && c.offers() && state() == "available"; }));
+            c.wantIcon(hash);
+            c.wantIcon(hash);
+            CHECK(waitFor([&] { return icon == png; }));
+            c.loadDetails("acme-app");
+            CHECK(waitFor([&] { return c.detailsOf("acme-app")["description"].asString() == "All about it"; }));
+            c.install("acme-app");
+            CHECK(waitFor([&] { return state() == "installed"; }));
+            c.install("acme-app");
+            CHECK(waitFor([&] { return answers == "install acme-app ;install acme-app installed;"; }));
+            CHECK_EQ(s.file(), "one");
+        }
+        CHECK(waitFor([&] { return !c.connected() && !c.loaded(); }));
+        c.remove("acme-app");
+        CHECK(waitFor([&] { return answers.ends_with("remove acme-app not connected to the update agent;"); }));
+        TestService again(s.cfg);
+        std::string why;
+        REQUIRE_MESSAGE(again.start(&why), why);
+        CHECK(waitFor([&] { return c.loaded() && state() == "installed"; }));
+    }
+
     // One line on the socket has a limit: a long catalogue comes in parts, each package once.
     void aLongCatalogue()
     {
@@ -519,4 +633,6 @@ UPDRAFT_CASE(TstPortal, whatMayNotBeRemoved)
 UPDRAFT_CASE(TstPortal, systemPackages)
 UPDRAFT_CASE(TstPortal, asking)
 UPDRAFT_CASE(TstPortal, theSocket)
+UPDRAFT_CASE(TstPortal, thePictures)
+UPDRAFT_CASE(TstPortal, theClient)
 UPDRAFT_CASE(TstPortal, aLongCatalogue)

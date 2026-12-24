@@ -12,10 +12,11 @@ updraft_add_library(ui
           include/updraft/ui/Moments.h src/Moments.cpp include/updraft/ui/Setup.h src/Setup.cpp
           include/updraft/ui/UpdatesModel.h src/UpdatesModel.cpp include/updraft/ui/ProductPage.h src/ProductPage.cpp
           include/updraft/ui/HistoryModel.h src/HistoryModel.cpp include/updraft/ui/AgentDesk.h src/AgentDesk.cpp
+          include/updraft/ui/PortalLink.h src/PortalLink.cpp include/updraft/ui/SoftwareDesk.h src/SoftwareDesk.cpp
           include/updraft/ui/AgentWindow.h src/AgentWindow.cpp include/updraft/ui/AppLife.h src/AppLife.cpp
           include/updraft/ui/RestartNotice.h src/RestartNotice.cpp include/updraft/ui/RestartController.h src/RestartController.cpp
           include/updraft/ui/DeskController.h src/DeskController.cpp include/updraft/ui/DeskConsent.h src/DeskConsent.cpp include/updraft/ui/DeskBanner.h src/DeskBanner.cpp include/updraft/ui/DeskBanners.h src/DeskBanners.cpp include/updraft/ui/StayOnTop.h ${_stay_on_top} include/updraft/ui/QuitSignals.h src/QuitSignals.cpp
-  PUBLIC_LIBS Updraft::desk Updraft::desk_net Updraft::client Updraft::io_qt Updraft::qt_convert Updraft::ui_style Updraft::quick_style Updraft::notify Qt6::Widgets Qt6::Network
+  PUBLIC_LIBS Updraft::desk Updraft::desk_net Updraft::client Updraft::io_qt Updraft::qt_convert Updraft::ui_style Updraft::quick_style Updraft::software_ui Updraft::notify Qt6::Widgets Qt6::Network
   PRIVATE_LIBS ${_ui_private})
 file(GLOB _qml RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}" CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/qml/*.qml")
-updraft_add_qml(ui URI Updraft.Agent QML ${_qml} NEEDS quick_style)
+updraft_add_qml(ui URI Updraft.Agent QML ${_qml} NEEDS quick_style software_ui USES Updraft.Style Updraft.Software)

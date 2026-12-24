@@ -1,6 +1,10 @@
 // The software portal on an old computer: what the catalogue offers, choosing it, removing it, asking for it.
 #include "updraft/lite/Catalogue.h"
+#include "updraft/base/Crypto.h"
 #include "updraft/lite/Cli.h"
+#include "updraft/lite/Contents.h"
+#include "updraft/lite/SoftwareIcons.h"
+#include "updraft/model/SoftwareIcon.h"
 
 #include "LiteFixture.h"
 
@@ -115,6 +119,158 @@ public:
         c.u.policy(2, Json().set("channels", Json().set("beta", Json().set("version", "1.0.0"))));
         UPDRAFT_COMPARE(c.installAnswer(), std::string("no-version"));
         REQUIRE(c.m.runs.empty());
+    }
+
+    static std::string plain(char shade) { return std::string(SoftwareIcon::kPlainBytes, shade); }
+
+    // The pictures come with a check, are kept, and are never anything but what the catalogue names. Without one there is a drawn one.
+    void pictures()
+    {
+        Computer c;
+        const std::string good = plain(1), other = plain(2), hash = base::Crypto::sha256Hex(good), otherHash = base::Crypto::sha256Hex(other);
+        const auto offer = [&](const std::string &id, const std::string &icon) { c.u.offer(id, TestCatalogue::vendor(), [&](Catalog::Package &p) { p.icon = p.iconPlain = icon; }); };
+        const auto kept = [&](const std::string &h) { return Fs::readFile(c.u.state() + "/icons/" + lite::SoftwareIcons::file(h), 1 << 20).value_or(""); };
+        UPDRAFT_COMPARE(lite::SoftwareIcons::file(hash).size(), std::size_t(12));       // for Windows 3.1
+        offer("fix", hash);
+        offer("second", otherHash);
+        c.u.put(c.u.root() + "/icons/" + hash + ".raw", good);
+        c.u.put(c.u.root() + "/icons/" + otherHash + ".raw", good);                     // not what it is called
+        c.u.put(c.u.state() + "/config.jsn", c.settings.dump());
+        lite::Cli cli(c.m, c.u.state());
+        UPDRAFT_COMPARE(cli.run({"check"}), int(Cli::Ok));
+        REQUIRE((kept(hash) == good && kept(otherHash).empty()));
+        c.u.put(c.u.root() + "/icons/" + otherHash + ".raw", other + "x");
+        cli.run({"check"});
+        REQUIRE(kept(otherHash).empty());
+        c.u.put(c.u.root() + "/icons/" + otherHash + ".raw", other);
+        c.u.put(c.u.state() + "/icons/" + lite::SoftwareIcons::file(hash), "damaged");
+        cli.run({"check"});
+        REQUIRE((kept(hash) == good && kept(otherHash) == other));
+        c.u.withdraw("second");
+        cli.run({"check"});
+        REQUIRE((kept(hash) == good && kept(otherHash).empty()));                       // gone with its package
+
+        using lite::SoftwareIcons;
+        REQUIRE(SoftwareIcons::picture(good, hash, "security") == good);
+        const std::string box = SoftwareIcons::picture("", "", "");
+        for (const char *category : {"browsers", "communication", "design", "development", "drivers", "productivity", "security", "utilities"}) {
+            const std::string drawn = SoftwareIcons::picture(other, hash, category);
+            UPDRAFT_COMPARE(drawn.size(), SoftwareIcon::kPlainBytes);
+            REQUIRE((drawn != box && drawn != other));
+        }
+        // on the screens there are
+        const SoftwareIcon::Pixel white{255, 255, 255, 255};
+        using Colours = SoftwareIcons::Colours;
+        UPDRAFT_COMPARE(SoftwareIcons::on(box, 16, white, Colours::All).size(), std::size_t(3 * 16 * 16));
+        UPDRAFT_COMPARE(SoftwareIcons::on(box, 32, white, Colours::All).substr(0, 3), std::string("\x1f\x4f\xb5"));
+        std::string half;
+        for (std::size_t i = 0; i < SoftwareIcon::kPlainBytes; i += 4) half += std::string("\0\0\0\x80", 4);
+        UPDRAFT_COMPARE(int(static_cast<unsigned char>(SoftwareIcons::on(half, 32, white, Colours::All)[0])), 127);
+        const std::string dots = SoftwareIcons::on(half, 32, white, Colours::BlackAndWhite);
+        const auto black = std::count(dots.begin(), dots.end(), '\0') / 3;
+        REQUIRE((black > 400 && black < 624 && black + std::count(dots.begin(), dots.end(), '\xff') / 3 == 1024));
+        for (const char c : SoftwareIcons::on(box, 32, white, Colours::Sixteen)) REQUIRE((c == 0 || c == char(0x80) || c == char(0xc0) || c == char(0xff)));
+        REQUIRE((SoftwareIcons::picture(good.substr(1), hash, "") == box && SoftwareIcons::picture("", hash, "our-own") == box));
+    }
+
+    // What the windows show: the same software as icons and as a list, found, filtered, sorted and chosen in the same way.
+    void theShelf()
+    {
+        using lite::Contents;
+        using Action = Contents::Action;
+        Computer c;
+        const auto offer = [&](const char *id, const char *name, const char *category, const std::function<void(Catalog::Package &)> &change = {}) {
+            c.u.offer(id, TestCatalogue::vendor(), [&](Catalog::Package &p) { p.name = name; p.category = category; p.summary = "Something by us"; p.publisher = "ACME"; if (change) change(p); });
+        };
+        c.u.software.catalog.categories = {{"development", "Development", ""}, {"databases", "Databases", "development"}, {"security", "Security", ""}};
+        offer("fix", "The fix", "databases", [](Catalog::Package &p) { p.tags = {"repair"}; });
+        offer("vault", "Vault", "security", [](Catalog::Package &p) { p.approval = true; });
+        offer("none", "ant", "development", [](Catalog::Package &p) { p.publisher = "Others"; });
+        c.u.sign(DocumentKind::Policy, c.u.root() + "/channels.json", Json().set("serial", 2).set("products", Json().set("fix", UpdateFolder::channel("1.0.0")).set("vault", UpdateFolder::channel("3.1.0"))).dump());
+        c.settings.set("report", Json().set("url", "http://127.0.0.1:9").set("requests", true));
+        c.u.put(c.u.state() + "/config.jsn", c.settings.dump());
+        lite::Cli cli(c.m, c.u.state());
+        Contents w;
+        w.read("");
+        UPDRAFT_COMPARE(w.detail(Contents::Tab::Software).title, std::string("Nothing is offered to this computer yet."));
+        const auto run = [&](std::vector<std::string> words) {
+            const int code = cli.run(words);
+            INFO(cli.error());
+            const std::string ini = cli.view().ini();
+            UPDRAFT_COMPARE(lite::View::fromIni(ini).ini(), ini);
+            w.read(ini);
+            return code;
+        };
+        const auto names = [&] { std::string all; for (int i = 0; i < w.shelf().count(); ++i) all += w.shelf().at(i).name + ";"; return all; };
+        REQUIRE_MESSAGE(run({"check"}) == int(Cli::Ok), cli.error());
+        lite::Shelf &shelf = w.shelf();
+        UPDRAFT_COMPARE(names(), std::string("ant;The fix;Vault;"));
+        using By = lite::Shelf::By;
+        REQUIRE((shelf.choices(By::Category) == std::vector<std::string>{"All Software", "Databases", "Development", "Security"}));
+        REQUIRE((shelf.choices(By::Publisher) == std::vector<std::string>{"Any Publisher", "ACME", "Others"}));
+        UPDRAFT_COMPARE(shelf.narrowed(), std::string("All Software"));
+        UPDRAFT_COMPARE(shelf.at(1).top, std::string("development"));
+        REQUIRE((w.rows(Contents::Tab::Software)[1] == Contents::Row{"The fix", "1.0.0", "Databases", "ACME", "Available"}));
+        shelf.sort(lite::Shelf::State);
+        REQUIRE_MESSAGE(names().ends_with("ant;"), names());               // one without a version last
+        shelf.sort(lite::Shelf::State);
+        REQUIRE_MESSAGE(names().starts_with("ant;"), names());
+        shelf.sort(lite::Shelf::Name);
+        shelf.seek(" acme  FIX ");
+        UPDRAFT_COMPARE(names(), std::string("The fix;"));
+        shelf.seek("nothing like it");
+        UPDRAFT_COMPARE(w.detail(Contents::Tab::Software).title, std::string("Nothing matches."));
+        shelf.seek("");
+        shelf.filter(By::Category, 1);
+        UPDRAFT_COMPARE(names(), std::string("The fix;"));
+        shelf.filter(By::Category, 0);
+        shelf.filter(By::Publisher, 1);
+        UPDRAFT_COMPARE(names(), std::string("The fix;Vault;"));
+        shelf.filter(By::State, int(SoftwareOffer::Wanted::Approval));       // they go together, and with the words
+        UPDRAFT_COMPARE(names(), std::string("Vault;"));
+        UPDRAFT_COMPARE(shelf.narrowed(), std::string("Needs Approval, ACME"));
+        shelf.seek("fix");
+        UPDRAFT_COMPARE(shelf.count(), 0);
+        shelf.showAll();
+        UPDRAFT_COMPARE(shelf.count(), 3);
+        shelf.seek("repair");                                                // a tag
+        UPDRAFT_COMPARE(names(), std::string("The fix;"));
+        shelf.icons(false);
+        UPDRAFT_COMPARE(names(), std::string("The fix;"));
+        shelf.seek("");
+        shelf.filter(By::State, 99);
+        UPDRAFT_COMPARE(shelf.starting("VA"), 2);
+        UPDRAFT_COMPARE(shelf.starting("x"), -1);
+
+        for (const Action a : {Action::Get, Action::Remove, Action::Ask}) REQUIRE(!w.can(a));   // nothing is chosen
+        w.choose(1);
+        UPDRAFT_COMPARE(w.mainButton(Contents::Tab::Software).title, std::string("Install"));
+        REQUIRE((w.can(Action::Get) && !w.can(Action::Ask) && !w.can(Action::Remove)));
+        UPDRAFT_COMPARE(w.detail(Contents::Tab::Software).text, std::string("Something by us\nACME, version 1.0.0."));
+        UPDRAFT_COMPARE(run(w.task(Action::Get).arguments), int(Cli::Ok));
+        UPDRAFT_COMPARE(shelf.chosen()->state.text, std::string("Installed"));           // still chosen
+        REQUIRE((!w.can(Action::Get) && w.can(Action::Remove) && w.mainButton(Contents::Tab::Software).title.empty()));
+        REQUIRE(!w.question(Action::Remove, c.m.time)->line);
+        shelf.filter(By::State, int(SoftwareOffer::Wanted::Installed));
+        UPDRAFT_COMPARE(names(), std::string("The fix;"));
+        shelf.showAll();
+        c.m.installedResult = {End::Exited, 5, {}};
+        UPDRAFT_COMPARE(run(w.task(Action::Remove).arguments), int(Cli::Failed));
+        UPDRAFT_COMPARE(w.detail(Contents::Tab::Software).title, std::string("Could not finish"));
+        w.choose(0);
+        UPDRAFT_COMPARE(w.detail(Contents::Tab::Software).title, std::string("ant"));    // the next one can be read
+        REQUIRE(!w.can(Action::Get));
+        w.choose(2);
+        UPDRAFT_COMPARE(w.mainButton(Contents::Tab::Software).title, std::string("Ask..."));
+        REQUIRE((w.can(Action::Ask) && !w.can(Action::Get)));
+        const auto question = w.question(Action::Ask, c.m.time);
+        REQUIRE((question && question->line));
+        UPDRAFT_COMPARE(Contents::problem(Action::Ask, "", c.m.time), std::string());
+        UPDRAFT_COMPARE(Contents::problem(Action::Ask, "for the caf\xe9", c.m.time), std::string());
+        REQUIRE(!Contents::problem(Action::Ask, std::string(201, 'x'), c.m.time).empty());
+        run(w.task(Action::Ask, "for me").arguments);
+        UPDRAFT_COMPARE(shelf.chosen()->state.text, std::string("Asked for"));
+        REQUIRE((!w.can(Action::Ask) && contains(Fs::readFile(c.u.state() + "/state.jsn", 1 << 22).value_or(""), "for me")));
     }
 
     // The first install that fails leaves an offer, not a product that is tried at every check.
@@ -256,6 +412,14 @@ public:
         REQUIRE(c.m.runs.empty());
     }
 
+    // A note is a person's text: it arrives as one word, whatever is in it.
+    void wordsOfACommandLine()
+    {
+        UPDRAFT_COMPARE(Cli::commandLine({"get", "fix"}), std::string("get fix"));
+        UPDRAFT_COMPARE(Cli::commandLine({"ask", "fix", "say \"hi\" & go"}), std::string("ask fix \"say \\\"hi\\\" & go\""));
+        UPDRAFT_COMPARE(Cli::commandLine({"", "C:\\a b\\", "\\\"", "a\\b"}), std::string("\"\" \"C:\\a b\\\\\" \"\\\\\\\"\" a\\b"));
+    }
+
     void fromTheCommandLine()
     {
         Computer c;
@@ -286,3 +450,6 @@ UPDRAFT_CASE(TstLitePortal, aWithdrawnOneStaysAsItIs)
 UPDRAFT_CASE(TstLitePortal, whichCatalogueCounts)
 UPDRAFT_CASE(TstLitePortal, asksForIt)
 UPDRAFT_CASE(TstLitePortal, fromTheCommandLine)
+UPDRAFT_CASE(TstLitePortal, pictures)
+UPDRAFT_CASE(TstLitePortal, theShelf)
+UPDRAFT_CASE(TstLitePortal, wordsOfACommandLine)

@@ -23,11 +23,13 @@ T.ApplicationWindow {
     Shortcut { sequence: "Ctrl+1"; onActivated: win.desk.place = AgentDesk.Updates }
     Shortcut { sequence: "Ctrl+2"; onActivated: win.desk.place = AgentDesk.History }
     Shortcut { sequence: "Ctrl+3"; onActivated: win.desk.place = AgentDesk.Computer }
+    Shortcut { sequence: "Ctrl+4"; enabled: win.desk.software.offered; onActivated: win.desk.place = AgentDesk.Software }
+    Shortcut { sequences: [StandardKey.Find]; enabled: win.desk.place === AgentDesk.Software; onActivated: software.find() }
 
     Workspace {
         id: space
         anchors.fill: parent
-        listShown: win.desk.place !== AgentDesk.Computer
+        listShown: win.desk.place === AgentDesk.Updates || win.desk.place === AgentDesk.History
         sidebar: AgentSidebar { anchors.fill: parent; desk: win.desk; narrow: space.narrow }
         list: [
             UpdatesList { anchors.fill: parent; visible: win.desk.place === AgentDesk.Updates; desk: win.desk },
@@ -45,6 +47,7 @@ T.ApplicationWindow {
             Item {
                 anchors { fill: parent; topMargin: message.visible ? message.height : 0 }
                 ProductDetail { anchors.fill: parent; visible: win.desk.place === AgentDesk.Updates; desk: win.desk }
+                SoftwareView { id: software; anchors.fill: parent; visible: win.desk.place === AgentDesk.Software; desk: win.desk }
                 HistoryDetail { anchors.fill: parent; visible: win.desk.place === AgentDesk.History; history: win.desk.history }
                 ComputerPage { anchors.fill: parent; visible: win.desk.place === AgentDesk.Computer; desk: win.desk; onColorsAsked: colors.open() }
             }

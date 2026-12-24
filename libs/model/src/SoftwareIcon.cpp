@@ -46,10 +46,4 @@ SoftwareIcon::Pixel SoftwareIcon::at(std::string_view plain, int side, int x, in
     return {b(0), b(1), b(2), b(3)};
 }
 
-std::uint8_t SoftwareIcon::colour(Pixel p)
-{
-    const auto step = [](std::uint8_t v) { return (int(v) + 25) / 51; };
-    return std::uint8_t(36 * step(p.red) + 6 * step(p.green) + step(p.blue));
-}
-
 } // namespace updraft
