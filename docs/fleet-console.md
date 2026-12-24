@@ -82,7 +82,7 @@ warning: it does not stop a command already sent, so use **Roll back…** (a new
 **Push again…** sends the selected push to the same target once more (everyone, or a group, is whoever that is now), **Retry failed…** only to those where it failed. Each is a new command with its
 own id, serial, expiry and signature, and is asked about like a first push; a script goes through its own confirmation. The console takes the old
 command's signed bytes from the server and uses them only if they carry the signature of a key this computer knows. It can't repeat screen sharing,
-terminals, macros, wakes, network boot, encrypted scripts, or a hold whose last day has passed.
+terminals, macros, wakes, network boot, collected files, encrypted scripts, a VM's revert or deleted snapshot, or a hold whose last day has passed.
 
 ## Staged rollouts
 

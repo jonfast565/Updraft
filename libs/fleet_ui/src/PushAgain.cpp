@@ -68,12 +68,10 @@ void PushAgain::offer(const fleet::Command &sent, const PushTarget &target)
         const int minutes = int(std::chrono::duration_cast<std::chrono::minutes>(sent.expires - sent.issued).count());
         return m_console.script({sent.script, target, minutes, QStringLiteral("as sent %1").arg(QLocale().toString(QtTime::fromStd(sent.issued).toLocalTime(), QLocale::ShortFormat))});
     }
-    QStringList warnings;
-    for (const auto &e : sent.vms.vms) if (const std::string w = fleet::Vms::warning(e); !w.empty()) warnings << QString::fromStdString(w);
     QString summary = QStringLiteral("%1 on %2.").arg(describe(sent), whom(target, m_client->machines()));
     if (sent.overrideWindow) summary += QStringLiteral(" Also outside the maintenance window.");
     if (!sent.acceptLicense.empty()) summary += QStringLiteral(" Accepts the licence %1.").arg(QString::fromStdString(sent.acceptLicense));
-    m_console.confirm(built, summary, warnings.join(u'\n'));
+    m_console.confirm(built, summary);
 }
 
 void PushAgain::refused(int status, const QJsonObject &body)
@@ -89,7 +87,6 @@ QString PushAgain::describe(const fleet::Command &c)
     const auto url = base::Url::parse(c.fetch.url);
     const QString subject = c.action == CommandAction::Packages ? QString::fromStdString(fleet::Packages::describe(c.packages))
                             : c.action == CommandAction::Vm     ? vms.join(QStringLiteral(", "))
-                            : c.action == CommandAction::Collect ? QString::fromStdString(c.collect.describe())
                                                                  : QString();
     return RolloutsPage::describe({{"action", QString::fromStdString(fleet::CommandCodec::actionName(c.action))}, {"product", QString::fromStdString(c.product)},
                                    {"version", QString::fromStdString(c.version)}, {"subject", subject},

@@ -310,7 +310,30 @@ public:
         REQUIRE((c.product == "acme" && c.version == "2.0.0" && c.overrideWindow && c.machines == one.machines));
         REQUIRE(!CommandBuilder::again(*back, {}, at(kNow), 40).command);   // for nobody
         REQUIRE(!CommandBuilder::again(job(JobControl::Op::Stop), one, at(kNow), 40).command);
-        for (const auto a : {CommandAction::Desktop, CommandAction::Terminal, CommandAction::Macro, CommandAction::Wake, CommandAction::Netboot}) REQUIRE(!CommandBuilder::repeatable(a));
+        for (const auto a : {CommandAction::Desktop, CommandAction::Terminal, CommandAction::Macro, CommandAction::Wake, CommandAction::Netboot, CommandAction::Collect}) REQUIRE(!CommandBuilder::repeatable(a));
+        for (const auto op : {VmEntry::Op::Revert, VmEntry::Op::DeleteSnapshot}) {   // has a box to tick, which is not here
+            Command vm;
+            vm.action = CommandAction::Vm;
+            VmEntry e;
+            e.name = "lab01";
+            e.op = op;
+            e.snapshot = "before";
+            vm.vms.vms = {e};
+            REQUIRE(!CommandBuilder::again(vm, one, at(kNow), 40).command);
+        }
+        // retried where it failed: never wider than asked, whomever the first one was for
+        Command wide = sent;
+        wide.machines.clear();
+        wide.allMachines = true;
+        Command group = sent;
+        group.machines.clear();
+        group.hostGroups = {"lab"};
+        for (const Command &w : {wide, group}) {
+            const auto narrow = CommandBuilder::again(w, one, at(kNow), 40);
+            REQUIRE_MESSAGE(narrow.command, narrow.error);
+            const auto onWire = dec(enc(*narrow.command));
+            REQUIRE((onWire && !onWire->allMachines && onWire->hostGroups.empty() && onWire->machines == one.machines));
+        }
         Command hold;
         hold.action = CommandAction::Packages;
         hold.packages.until = "2026-12-17";   // today

@@ -16,7 +16,7 @@ class UPDRAFT_FLEET_UI_EXPORT PushAgain : public QObject {
 public:
     // What it uses of the console, which asks, signs and sends.
     struct Console {
-        std::function<void(const BuiltCommand &built, const QString &summary, const QString &warning)> confirm;
+        std::function<void(const BuiltCommand &built, const QString &summary)> confirm;
         std::function<void(const ScriptRunRequest &r)> script;   // scripts have a confirmation of their own
         std::function<std::vector<std::string>()> keys;          // raw public keys whose signatures count here
         std::function<bool(fleet::CommandAction)> needsTwo;      // the keys file asks for a second signature on these

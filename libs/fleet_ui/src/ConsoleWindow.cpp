@@ -323,7 +323,7 @@ void ConsoleWindow::connectDesks()
         return v ? std::optional(v->plan) : std::nullopt;
     });
     PushAgain::Console a;
-    a.confirm = [this](const BuiltCommand &built, const QString &summary, const QString &warning) { requestControl(built, summary, warning, {}, true); };
+    a.confirm = [this](const BuiltCommand &built, const QString &summary) { requestControl(built, summary, {}, {}, true); };
     a.script = [this](const ScriptRunRequest &r) { m_desk->offer(r); };
     a.needsTwo = [this](fleet::CommandAction action) { return m_keysFile->keys().needsCosign(action); };
     a.lastSerial = [this] { return lastSerial(); };
