@@ -12,6 +12,8 @@
 #include <QTimer>
 #include <QWheelEvent>
 
+#include <QtQml/qqmlregistration.h>
+
 #include <memory>
 #include <optional>
 
@@ -21,6 +23,7 @@ namespace updraft::fleet_ui {
 // its history is shown. The view around it only passes events on and draws when asked.
 class UPDRAFT_FLEET_UI_EXPORT TerminalPane : public QObject {
     Q_OBJECT
+    QML_ANONYMOUS
 public:
     explicit TerminalPane(QObject *parent = nullptr);
     void reset();                                    // an empty terminal
@@ -56,6 +59,7 @@ public:
     void release(const QMouseEvent &e);
     void doubleClick(const QMouseEvent &e);
     bool wheel(const QWheelEvent &e);
+    bool reportsMouse(Qt::KeyboardModifiers m) const;   // the program asked for the mouse
 
     static QString copyKeys();                       // the combinations, as shown
     static QString pasteKeys();
@@ -81,7 +85,6 @@ private:
     void drawCursor(QPainter &p, bool focused) const;
     Place placeAt(QPointF at) const;
     bool selected(std::int64_t line, int col) const;
-    bool reportsMouse(Qt::KeyboardModifiers m) const;
     void report(const QPointF &at, int button, bool down, Qt::KeyboardModifiers m);
 
     std::unique_ptr<terminal_screen::Screen> m_screen;

@@ -10,6 +10,7 @@ namespace updraft::fleet_ui {
 class UPDRAFT_FLEET_UI_EXPORT TerminalItem : public QQuickPaintedItem {
     Q_OBJECT
     QML_NAMED_ELEMENT(TerminalItem)
+    Q_PROPERTY(updraft::fleet_ui::TerminalPane *pane READ pane WRITE setPane NOTIFY paneChanged FINAL)
     Q_PROPERTY(bool capturing READ capturing NOTIFY capturingChanged FINAL)
     Q_PROPERTY(int row READ row WRITE setRow NOTIFY scrolled FINAL)
     Q_PROPERTY(int lastRow READ lastRow NOTIFY scrolled FINAL)
@@ -17,15 +18,17 @@ class UPDRAFT_FLEET_UI_EXPORT TerminalItem : public QQuickPaintedItem {
     Q_PROPERTY(QColor ring MEMBER m_ring FINAL)
 public:
     explicit TerminalItem(QQuickItem *parent = nullptr);
-    TerminalPane *pane() { return &m_pane; }
-    bool capturing() const { return m_pane.active() && hasActiveFocus(); }
-    int row() const { return m_pane.top(); }         // of the history, the first one shown
-    void setRow(int r) { m_pane.setTop(r); }
-    int lastRow() const { return m_pane.maxTop(); }
-    int rows() const { return m_pane.screen().rows(); }
+    TerminalPane *pane() const { return m_pane; }
+    void setPane(TerminalPane *pane);                // somebody else's, which may go first
+    bool capturing() const { return m_pane->active() && hasActiveFocus(); }
+    int row() const { return m_pane->top(); }         // of the history, the first one shown
+    void setRow(int r) { m_pane->setTop(r); }
+    int lastRow() const { return m_pane->maxTop(); }
+    int rows() const { return m_pane->screen().rows(); }
     void paint(QPainter *p) override;
 
 signals:
+    void paneChanged();
     void capturingChanged();
     void scrolled();
 
@@ -34,18 +37,20 @@ protected:
     void keyPressEvent(QKeyEvent *e) override;
     void geometryChange(const QRectF &now, const QRectF &before) override;
     void mousePressEvent(QMouseEvent *e) override;
-    void mouseMoveEvent(QMouseEvent *e) override { m_pane.move(*e); }
-    void mouseReleaseEvent(QMouseEvent *e) override { m_pane.release(*e); }
-    void mouseDoubleClickEvent(QMouseEvent *e) override { m_pane.doubleClick(*e); }
+    void mouseMoveEvent(QMouseEvent *e) override { m_pane->move(*e); }
+    void mouseReleaseEvent(QMouseEvent *e) override { m_pane->release(*e); }
+    void mouseDoubleClickEvent(QMouseEvent *e) override;
     void hoverMoveEvent(QHoverEvent *e) override;
-    void wheelEvent(QWheelEvent *e) override { e->setAccepted(m_pane.wheel(*e)); }
+    void wheelEvent(QWheelEvent *e) override { e->setAccepted(m_pane->wheel(*e)); }
     void focusInEvent(QFocusEvent *e) override;
     void focusOutEvent(QFocusEvent *e) override;
     void inputMethodEvent(QInputMethodEvent *e) override;
     QVariant inputMethodQuery(Qt::InputMethodQuery q) const override;
 
 private:
-    TerminalPane m_pane;
+    void listen();
+    TerminalPane m_own;                              // until it is given one
+    TerminalPane *m_pane = &m_own;
     bool m_captured = false;
     bool m_moved = false;                            // told with the next picture
     QColor m_ring{0x8d, 0xb4, 0xff};
