@@ -751,6 +751,37 @@ public:
         }
     }
 
+    // The files the console's forms open: what is taken is valid field by field, and written it is the same again.
+    void formFilesParseOrRejectCleanly()
+    {
+        ::updraft::test::Random rng(0xF0F1);
+        std::string why;
+        std::vector<std::string> files;
+        for (const auto kind : fleet::Netboot::kinds()) {
+            const auto e = fleet::ProfilesFile::example(fleet::Netboot::kindName(kind), "amd64", "qemu");
+            files.push_back(base::Text::replaceAll(e.profiles, "@" + e.configName, "{{done_url}} {{x}}"));
+        }
+        for (int i = 0; i < kTextIters; ++i) {
+            fleet::Netboot n;
+            if (!fleet::ProfilesFile::parse(mutate(rng, files[std::size_t(i) % files.size()]), "/nonexistent", &n, &why)) continue;
+            for (std::size_t k = 0; k < n.profiles.size(); ++k) {
+                REQUIRE(fleet::Netboot::check(n, k).empty());
+                (void)fleet::BootPlaceholders::unknown(n.profiles[k].kind, n.profiles[k].config);
+            }
+            fleet::Netboot back;
+            REQUIRE_MESSAGE(fleet::ProfilesFile::parse(fleet::ProfilesFile::text(n), "/nonexistent", &back, &why), why);
+            UPDRAFT_COMPARE(fleet::ProfilesFile::text(back), fleet::ProfilesFile::text(n));
+        }
+        const std::string vms = R"({"vms":[{"op":"create","name":"a","hypervisor":"proxmox","mac":"52:54:00:00:00:01","network":"lab","boot":"disk","spec":{"guest":"windows","arch":"amd64","cpus":2,"memory_mib":4096,"disk_gib":64}},{"op":"revert","name":"b","snapshot":"s1"}]})";
+        REQUIRE(fleet::VmsFile::parse(vms, std::make_unique<fleet::Vms>().get(), &why));
+        for (int i = 0; i < kTextIters; ++i) {
+            fleet::Vms v, back;
+            if (!fleet::VmsFile::parse(mutate(rng, vms), &v, &why)) continue;
+            for (std::size_t k = 0; k < v.vms.size(); ++k) REQUIRE(fleet::Vms::check(v, k).empty());
+            REQUIRE_MESSAGE(fleet::VmsFile::parse(fleet::VmsFile::text(v), &back, &why), why);
+        }
+    }
+
     void netbootCommandsParseOrRejectCleanly()
     {
         ::updraft::test::Random rng(0xB007);
@@ -1057,6 +1088,7 @@ UPDRAFT_CASE(TstFuzz, wakeCommandsParseOrRejectCleanly)
 UPDRAFT_CASE(TstFuzz, collectCommandsAndArchivesParseOrRejectCleanly)
 UPDRAFT_CASE(TstFuzz, vulnerabilityRecordsParseOrRejectCleanly)
 UPDRAFT_CASE(TstFuzz, netbootCommandsParseOrRejectCleanly)
+UPDRAFT_CASE(TstFuzz, formFilesParseOrRejectCleanly)
 UPDRAFT_CASE(TstFuzz, proxmoxRequestsGiveOnlyMacs)
 UPDRAFT_CASE(TstFuzz, packagesCommandsParseOrRejectCleanly)
 UPDRAFT_CASE(TstFuzz, vmCommandsParseOrRejectCleanly)

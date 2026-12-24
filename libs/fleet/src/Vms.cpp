@@ -1,8 +1,9 @@
 #include "updraft/fleet/Vms.h"
 
+#include "updraft/base/Fs.h"
+
 #include <algorithm>
 #include <map>
-#include <set>
 
 namespace updraft::fleet {
 
@@ -15,31 +16,24 @@ const OpName kOps[] = {{VmEntry::Op::Create, "create"}, {VmEntry::Op::Start, "st
                        {VmEntry::Op::Suspend, "suspend"}, {VmEntry::Op::Resume, "resume"}, {VmEntry::Op::Delete, "delete"},
                        {VmEntry::Op::Snapshot, "snapshot"}, {VmEntry::Op::Revert, "revert"}, {VmEntry::Op::DeleteSnapshot, "delete-snapshot"}};
 
-const std::vector<std::string> kArchs = {"arm64", "amd64"}, kGuests = {"debian", "ubuntu", "rhel", "windows", "other"},
-                               kBoots = {"ipxe-disk", "disk"};
-
 bool reject(std::string *why, const std::string &msg) { if (why) *why = msg; return false; }
 bool oneOf(const std::vector<std::string> &list, const std::string &s) { return std::find(list.begin(), list.end(), s) != list.end(); }
 bool hex(char c) { return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'); }
 int hexValue(char c) { return c <= '9' ? c - '0' : c - 'a' + 10; }
 
-// A whole number in [lo, hi] from `o[key]`, or `def` when absent.
-bool whole(const Json &o, const char *key, int lo, int hi, int def, int *out)
+// "a, b or c"
+std::string choices(const std::vector<std::string> &all)
 {
-    if (!o.contains(key)) {
-        *out = def;
-        return true;
-    }
-    const auto n = o[key].integer();
-    if (!n || *n < lo || *n > hi) return false;
-    *out = int(*n);
-    return true;
+    std::string out;
+    for (std::size_t i = 0; i < all.size(); ++i) out += (i == 0 ? "" : i + 1 == all.size() ? " or " : ", ") + all[i];
+    return out;
 }
 
-// The parse of one entry; names its place in every reason.
+// Reads one entry as it is written: which keys belong to its operation, and what kind of value each has. What a value
+// may be is Vms::check's to say, so a form and the parser agree.
 class EntryReader {
 public:
-    EntryReader(const Json &e, std::size_t index) : m_e(e), m_at("vms[" + std::to_string(index) + "]") {}
+    EntryReader(const Json &e, std::string at) : m_e(e), m_at(std::move(at)) {}
 
     bool read(VmEntry *out, std::string *why)
     {
@@ -48,80 +42,135 @@ public:
         if (!op) return reject(why, m_at + ".op must be create, start, stop, suspend, resume, delete, snapshot, revert or delete-snapshot");
         out->op = *op;
         out->name = m_e["name"].asString();
-        if (!m_e["name"].isString() || !Vms::validName(out->name)) return reject(why, m_at + ".name must be 1-40 lower-case letters, digits and -, starting with a letter");
-        if (Vms::usesSnapshot(out->op)) return snapshot(out, why);
+        out->snapshot = m_e["snapshot"].asString();
+        if (Vms::usesSnapshot(out->op)) return only({"op", "name", "snapshot"}, "the snapshot ops name the VM and the snapshot", why);
         if (m_e.contains("snapshot")) return reject(why, m_at + ": snapshot is only for snapshot, revert and delete-snapshot");
-        if (out->op != VmEntry::Op::Create) return onlyName(why);
+        if (out->op != VmEntry::Op::Create) return only({"op", "name"}, "the other ops name the VM", why);
         return create(out, why);
     }
 
 private:
-    bool onlyName(std::string *why) const
+    bool only(const std::vector<std::string> &keys, const char *because, std::string *why) const
     {
         for (const auto &[key, v] : m_e.object())
-            if (key != "op" && key != "name") return reject(why, m_at + ": " + key + " is only for create (the other ops name the VM)");
+            if (!oneOf(keys, key)) return reject(why, m_at + ": " + key + " is only for create (" + because + ")");
         return true;
-    }
-    bool snapshot(VmEntry *out, std::string *why) const
-    {
-        for (const auto &[key, v] : m_e.object())
-            if (key != "op" && key != "name" && key != "snapshot") return reject(why, m_at + ": " + key + " is only for create (the snapshot ops name the VM and the snapshot)");
-        out->snapshot = m_e["snapshot"].asString();
-        return (m_e["snapshot"].isString() && Vms::validSnapshotName(out->snapshot)) ||
-               reject(why, m_at + ".snapshot must be 1-32 lower-case letters, digits and -, starting with a letter");
     }
     bool create(VmEntry *out, std::string *why) const
     {
         out->hypervisor = m_e["hypervisor"].asString();
-        if (!Vms::knownHypervisor(out->hypervisor)) return reject(why, m_at + ".hypervisor must be " + Vms::hypervisorList());
         out->templateName = m_e["template"].asString();
-        if (m_e.contains("template") == m_e.contains("spec")) return reject(why, m_at + " needs either a template or a spec");
-        if (m_e.contains("template") && !Vms::validName(out->templateName)) return reject(why, m_at + ".template must be a template name the owner listed");
-        if (m_e.contains("spec") && !spec(m_e["spec"], out, why)) return false;
-        if (out->hypervisor == "libvirt" && out->spec && out->spec->guest == "windows" && out->spec->arch != "amd64")   // QEMU's arm64 machine has no disk Windows can use by itself
-            return reject(why, m_at + ".spec: windows on libvirt needs arch amd64");
-        if (out->hypervisor == "hyperv" && m_e["boot"].asString() != "disk") return reject(why, m_at + ".boot must be disk on hyperv (it starts from the network by itself)");
-        // iPXE crashes a VM under Apple's firmware, which has no network boot of its own, so nothing could install an empty one
-        if (out->hypervisor == "tart" && out->spec) return reject(why, m_at + " needs a template on tart: an empty VM cannot install itself there");
-        if (out->hypervisor == "tart" && m_e["boot"].asString() != "disk") return reject(why, m_at + ".boot must be disk on tart (iPXE does not run there)");
-        if (out->hypervisor == "virtualbox" && !out->spec && m_e["boot"].asString() != "disk")   // where its disks are attached is the template's own
-            return reject(why, m_at + ".boot must be disk for a template on virtualbox");
-        // the boot disk is made on the agent's machine, and Proxmox is another one
-        if (out->hypervisor == "proxmox" && m_e["boot"].asString() != "disk") return reject(why, m_at + ".boot must be disk on proxmox (an empty VM starts from the network by itself)");
-        if (out->hypervisor == "proxmox" && out->spec && out->spec->guest == "windows" && out->spec->arch != "amd64") return reject(why, m_at + ".spec: windows on proxmox needs arch amd64");
         out->mac = m_e["mac"].asString();
-        if (!Vms::validMac(out->hypervisor, out->mac))
-            return reject(why, m_at + ".mac must be a lower-case unicast MAC" + std::string(out->hypervisor == "fusion" ? " from 00:50:56:00:00:00 to 00:50:56:3f:ff:ff" : ""));
         out->network = m_e["network"].asString();
-        if (!Vms::validName(out->network)) return reject(why, m_at + ".network must name one of the owner's networks");
-        out->boot = m_e.contains("boot") ? m_e["boot"].asString() : out->boot;
-        if (!oneOf(kBoots, out->boot)) return reject(why, m_at + ".boot must be ipxe-disk or disk");
+        if (m_e.contains("boot")) out->boot = m_e["boot"].asString();
+        if (m_e.contains("template") && m_e.contains("spec")) return reject(why, m_at + " needs either a template or a spec, not both");
         if (m_e.contains("start") && !m_e["start"].isBool()) return reject(why, m_at + ".start must be true or false");
         out->start = m_e["start"].asBool(true);
+        if (!m_e.contains("spec")) return true;
+        if (!m_e["spec"].isObject()) return reject(why, m_at + ".spec must be an object");
+        out->spec = spec(m_e["spec"]);
         return true;
     }
-    bool spec(const Json &s, VmEntry *out, std::string *why) const
+    static VmSpec spec(const Json &s)
     {
-        if (!s.isObject()) return reject(why, m_at + ".spec must be an object");
         VmSpec v;
-        v.arch = s.contains("arch") ? s["arch"].asString() : v.arch;
-        v.guest = s.contains("guest") ? s["guest"].asString() : v.guest;
-        if (!oneOf(kArchs, v.arch)) return reject(why, m_at + ".spec.arch must be arm64 or amd64");
-        if (!oneOf(kGuests, v.guest)) return reject(why, m_at + ".spec.guest must be debian, ubuntu, rhel, windows or other");
-        if (!whole(s, "cpus", 1, 16, v.cpus, &v.cpus)) return reject(why, m_at + ".spec.cpus must be 1 to 16");
-        if (!whole(s, "memory_mib", 512, 65536, v.memoryMib, &v.memoryMib)) return reject(why, m_at + ".spec.memory_mib must be 512 to 65536");
-        if (!whole(s, "disk_gib", 4, 2048, v.diskGib, &v.diskGib)) return reject(why, m_at + ".spec.disk_gib must be 4 to 2048");
-        if (v.guest == "windows" && (v.memoryMib < 4096 || v.diskGib < 64))   // Windows 11's own minimums
-            return reject(why, m_at + ".spec: windows needs memory_mib 4096 and disk_gib 64 at least");
-        out->spec = v;
-        return true;
+        if (s.contains("arch")) v.arch = s["arch"].asString();
+        if (s.contains("guest")) v.guest = s["guest"].asString();
+        number(s, "cpus", &v.cpus);
+        number(s, "memory_mib", &v.memoryMib);
+        number(s, "disk_gib", &v.diskGib);
+        return v;
+    }
+    // What is no whole number, or too large for one, becomes a value no field may have.
+    static void number(const Json &s, const char *key, int *out)
+    {
+        if (!s.contains(key)) return;
+        const std::int64_t n = s[key].integer().value_or(-1);
+        *out = n < 0 || n > 1'000'000'000 ? -1 : int(n);
     }
 
     const Json &m_e;
     std::string m_at;
 };
 
+// The rules for one entry, field by field.
+class EntryCheck {
+public:
+    explicit EntryCheck(const VmEntry &e) : m_e(e) {}
+
+    FieldProblems run()
+    {
+        need(Vms::validName(m_e.name), "name", "must be 1-40 lower-case letters, digits and -, starting with a letter");
+        if (Vms::usesSnapshot(m_e.op)) need(Vms::validSnapshotName(m_e.snapshot), "snapshot", "must be 1-32 lower-case letters, digits and -, starting with a letter");
+        if (m_e.op == VmEntry::Op::Create) create();
+        return std::move(m_out);
+    }
+
+private:
+    void need(bool ok, const char *field, const std::string &text) { if (!ok) m_out.push_back({field, text}); }
+
+    void create()
+    {
+        need(Vms::knownHypervisor(m_e.hypervisor), "hypervisor", "must be " + Vms::hypervisorList());
+        if (!m_e.spec) need(Vms::validName(m_e.templateName), "template", "must be a template name the owner listed (a VM needs either a template or a spec)");
+        else spec(*m_e.spec);
+        boot();
+        need(Vms::validMac(m_e.hypervisor, m_e.mac), "mac", std::string("must be a lower-case unicast MAC") + (m_e.hypervisor == "fusion" ? " from 00:50:56:00:00:00 to 00:50:56:3f:ff:ff" : ""));
+        need(Vms::validName(m_e.network), "network", "must name one of the owner's networks");
+    }
+    void spec(const VmSpec &s)
+    {
+        need(m_e.templateName.empty(), "template", "cannot go with a spec: a VM needs either a template or a spec");
+        // iPXE crashes a VM under Apple's firmware, which has no network boot of its own, so nothing could install an empty one
+        need(Vms::installsEmpty(m_e.hypervisor), "template", "is missing: it needs a template on " + m_e.hypervisor + ", where an empty VM cannot install itself");
+        // QEMU's arm64 machine has no disk Windows can use by itself
+        const bool amdOnly = s.guest == "windows" && (m_e.hypervisor == "libvirt" || m_e.hypervisor == "proxmox");
+        need(oneOf(Vms::archs(), s.arch), "spec.arch", "must be " + choices(Vms::archs()));
+        need(!amdOnly || s.arch != "arm64", "spec.arch", "is not possible: windows on " + m_e.hypervisor + " needs arch amd64");
+        need(oneOf(Vms::guests(), s.guest), "spec.guest", "must be " + choices(Vms::guests()));
+        need(Vms::kCpus.holds(s.cpus), "spec.cpus", "must be " + Vms::kCpus.text());
+        size("spec.memory_mib", s.memoryMib, Vms::memoryFor(s.guest), Vms::kMemoryMib);
+        size("spec.disk_gib", s.diskGib, Vms::diskFor(s.guest), Vms::kDiskGib);
+    }
+    void size(const char *field, int n, FieldRange range, FieldRange usual)
+    {
+        need(range.holds(n), field, "must be " + range.text() + (range.least > usual.least ? ": windows needs that much" : ""));
+    }
+    void boot()
+    {
+        const auto may = Vms::bootsFor(m_e.hypervisor, !m_e.spec);
+        if (oneOf(may, m_e.boot)) return;
+        const std::string on = m_e.hypervisor == "virtualbox" ? " for a template on virtualbox" : " on " + m_e.hypervisor;
+        need(false, "boot", may.size() > 1 ? "must be " + choices(may) : "must be " + may[0] + on);
+    }
+
+    const VmEntry &m_e;
+    FieldProblems m_out;
+};
+
 } // namespace
+
+const std::vector<VmEntry::Op> &Vms::ops()
+{
+    static const std::vector<VmEntry::Op> all = [] {
+        std::vector<VmEntry::Op> out;
+        for (const auto &o : kOps) out.push_back(o.op);
+        return out;
+    }();
+    return all;
+}
+
+const std::vector<std::string> &Vms::archs()
+{
+    static const std::vector<std::string> all{"arm64", "amd64"};
+    return all;
+}
+
+const std::vector<std::string> &Vms::guests()
+{
+    static const std::vector<std::string> all{"debian", "ubuntu", "rhel", "windows", "other"};
+    return all;
+}
 
 const std::vector<std::string> &Vms::hypervisors()
 {
@@ -131,17 +180,25 @@ const std::vector<std::string> &Vms::hypervisors()
 
 bool Vms::knownHypervisor(std::string_view name) { return oneOf(hypervisors(), std::string(name)); }
 
-std::string Vms::hypervisorList()
-{
-    const auto &all = hypervisors();
-    std::string out;
-    for (std::size_t i = 0; i < all.size(); ++i) out += (i == 0 ? "" : i + 1 == all.size() ? " or " : ", ") + all[i];
-    return out;
-}
+std::string Vms::hypervisorList() { return choices(hypervisors()); }
 
 bool Vms::hostArchOnly(std::string_view hypervisor) { return hypervisor == "hyperv" || hypervisor == "tart" || hypervisor == "virtualbox"; }
 
 bool Vms::overNetwork(std::string_view hypervisor) { return hypervisor == "proxmox"; }
+
+bool Vms::installsEmpty(std::string_view hypervisor) { return hypervisor != "tart"; }
+
+// Hyper-V and Proxmox start an empty VM from the network by themselves (and the boot disk is made on the agent's machine,
+// which is not Proxmox's); iPXE does not run on Tart; where a VirtualBox VM's disks are attached is its template's own.
+std::vector<std::string> Vms::bootsFor(std::string_view hypervisor, bool fromTemplate)
+{
+    const bool diskOnly = hypervisor == "hyperv" || hypervisor == "proxmox" || hypervisor == "tart" || (hypervisor == "virtualbox" && fromTemplate);
+    return diskOnly ? std::vector<std::string>{"disk"} : std::vector<std::string>{"ipxe-disk", "disk"};
+}
+
+// Windows 11's own minimums
+FieldRange Vms::memoryFor(std::string_view guest) { return {guest == "windows" ? 4096 : kMemoryMib.least, kMemoryMib.most}; }
+FieldRange Vms::diskFor(std::string_view guest) { return {guest == "windows" ? 64 : kDiskGib.least, kDiskGib.most}; }
 
 bool Vms::validName(std::string_view name)
 {
@@ -232,20 +289,49 @@ Json Vms::toJson(const Vms &v)
     return list;
 }
 
+FieldProblems Vms::check(const VmEntry &e) { return EntryCheck(e).run(); }
+
+FieldProblems Vms::check(const Vms &v, std::size_t index)
+{
+    const VmEntry &e = v.vms[index];
+    FieldProblems out = check(e);
+    const auto twice = [&](std::string VmEntry::*field) {
+        return !(e.*field).empty() && std::count_if(v.vms.begin(), v.vms.end(), [&](const VmEntry &o) { return o.*field == e.*field; }) > 1;
+    };
+    if (twice(&VmEntry::name)) out.push_back({"name", "is given twice"});
+    if (e.op == VmEntry::Op::Create && std::any_of(v.vms.begin(), v.vms.end(), [&](const VmEntry &o) { return &o != &e && o.op == VmEntry::Op::Create && !e.mac.empty() && o.mac == e.mac; }))
+        out.push_back({"mac", "gives two machines the MAC " + e.mac});
+    return out;
+}
+
 bool Vms::read(const Json &list, Vms *out, std::string *why)
 {
     if (!list.isArray() || list.array().empty() || list.size() > kMaxVms) return reject(why, "vms must list 1 to 32 virtual machines");
+    const auto at = [](std::size_t i) { return "vms[" + std::to_string(i) + "]"; };
     Vms v;
-    std::set<std::string> names, macs;
     for (std::size_t i = 0; i < list.size(); ++i) {
         VmEntry e;
-        if (!EntryReader(list[i], i).read(&e, why)) return false;
-        if (!names.insert(e.name).second) return reject(why, "vms names " + e.name + " twice");
-        if (!e.mac.empty() && !macs.insert(e.mac).second) return reject(why, "vms gives two machines the MAC " + e.mac);
+        if (!EntryReader(list[i], at(i)).read(&e, why)) return false;
         v.vms.push_back(std::move(e));
     }
+    for (std::size_t i = 0; i < v.vms.size(); ++i)
+        if (const FieldProblems wrong = check(v, i); !wrong.empty()) return reject(why, at(i) + "." + wrong[0].field + " " + wrong[0].text);
     *out = std::move(v);
     return true;
 }
+
+bool VmsFile::read(const std::string &path, Vms *out, std::string *why)
+{
+    const auto text = base::Fs::readFile(path, kMaxBytes, why);
+    return text && parse(*text, out, why);
+}
+
+bool VmsFile::parse(std::string_view json, Vms *out, std::string *why)
+{
+    const auto doc = Json::parse(json, why);
+    return doc && Vms::read(doc->isObject() ? (*doc)["vms"] : *doc, out, why);
+}
+
+std::string VmsFile::text(const Vms &v) { return Json().set("vms", Vms::toJson(v)).dump(2) + "\n"; }
 
 } // namespace updraft::fleet

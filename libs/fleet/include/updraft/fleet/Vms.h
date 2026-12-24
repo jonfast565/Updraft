@@ -4,6 +4,7 @@
 // and template names the owner defined (the agent checks those exist).
 
 #include "updraft/fleet/Export.h"
+#include "updraft/fleet/FieldProblem.h"
 #include "updraft/base/Json.h"
 
 #include <cstddef>
@@ -39,13 +40,21 @@ struct UPDRAFT_FLEET_EXPORT VmEntry {
 
 struct UPDRAFT_FLEET_EXPORT Vms {
     static constexpr std::size_t kMaxVms = 32;
+    static constexpr FieldRange kCpus{1, 16}, kMemoryMib{512, 65536}, kDiskGib{4, 2048};
     std::vector<VmEntry> vms;
 
+    static const std::vector<VmEntry::Op> &ops();           // every operation, in the order a person is offered them
+    static const std::vector<std::string> &archs();
+    static const std::vector<std::string> &guests();
     static const std::vector<std::string> &hypervisors();   // fusion, utm, libvirt, hyperv, tart, virtualbox, proxmox
     static bool knownHypervisor(std::string_view name);
     static std::string hypervisorList();                    // "fusion, utm, ... or virtualbox", for a message
     static bool hostArchOnly(std::string_view hypervisor);  // runs VMs of its machine's own architecture only
     static bool overNetwork(std::string_view hypervisor);   // reached with a token of its own, not as the user who runs it
+    static bool installsEmpty(std::string_view hypervisor); // an empty VM can install itself there; without it, only a template will do
+    static std::vector<std::string> bootsFor(std::string_view hypervisor, bool fromTemplate);   // the values `boot` may have, the usual one first
+    static FieldRange memoryFor(std::string_view guest);    // MiB; Windows needs more than the others
+    static FieldRange diskFor(std::string_view guest);      // GiB
     static bool validName(std::string_view name);
     // Lower-case letters, digits and -, 1 to 32, starting with a letter: never an option, a path or a second line to a tool.
     static bool validSnapshotName(std::string_view name);
@@ -60,7 +69,19 @@ struct UPDRAFT_FLEET_EXPORT Vms {
     static std::optional<VmEntry::Op> opFromName(std::string_view name);
     static std::string describe(const VmEntry &e); // "stop lab01", "revert lab01 to before-2-1-0"
     static base::Json toJson(const Vms &v);
+    // What is wrong with one entry by itself, and beside the others (a name or a MAC given twice). Empty: it is valid.
+    static FieldProblems check(const VmEntry &e);
+    static FieldProblems check(const Vms &v, std::size_t index);
     static bool read(const base::Json &list, Vms *out, std::string *why);
+};
+
+// A file of virtual machines: {"vms": [...]} or the bare list.
+class UPDRAFT_FLEET_EXPORT VmsFile {
+public:
+    static constexpr std::size_t kMaxBytes = 1 << 20;
+    static bool read(const std::string &path, Vms *out, std::string *why);
+    static bool parse(std::string_view json, Vms *out, std::string *why);
+    static std::string text(const Vms &v);
 };
 
 } // namespace updraft::fleet

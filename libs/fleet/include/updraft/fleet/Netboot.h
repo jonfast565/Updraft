@@ -1,5 +1,6 @@
 #pragma once
 #include "updraft/fleet/Export.h"
+#include "updraft/fleet/FieldProblem.h"
 #include "updraft/base/Json.h"
 
 #include <cstddef>
@@ -48,8 +49,18 @@ struct UPDRAFT_FLEET_EXPORT BootProfile {
 class UPDRAFT_FLEET_EXPORT GuestTools {
 public:
     static std::vector<std::string> packages(BootProfile::Hypervisor h);
+    static std::vector<BootProfile::Hypervisor> hypervisors();
     static std::string hypervisorName(BootProfile::Hypervisor h);
     static std::optional<BootProfile::Hypervisor> hypervisorFromName(std::string_view name);
+};
+
+// The {{words}} of an answer file that the boot server fills in for each machine. BootFiles has the value of each.
+class UPDRAFT_FLEET_EXPORT BootPlaceholders {
+public:
+    struct Placeholder { std::string name, about; };          // the name without its braces
+    static std::vector<Placeholder> of(BootProfile::Kind kind);
+    static std::vector<std::string> unknown(BootProfile::Kind kind, std::string_view config);   // those nothing fills in, each once
+    static bool callsBack(BootProfile::Kind kind, std::string_view config);   // the installer can say that it is done
 };
 
 // The whole set of boot profiles a boot server serves; a newer netboot command replaces it, an empty one clears it.
@@ -60,6 +71,15 @@ struct UPDRAFT_FLEET_EXPORT Netboot {
     static constexpr std::size_t kMaxDrivers = 64;
     std::vector<BootProfile> profiles;
 
+    // A file a kind of installer takes, by its key in the profile. Drivers are a list of their own (windows only).
+    struct FileSlot {
+        const char *key;
+        FileRef BootProfile::*file;
+        bool needed;
+    };
+    static std::vector<FileSlot> files(BootProfile::Kind k);
+    static std::vector<BootProfile::Kind> kinds();
+    static std::vector<BootProfile::Arch> archs();
     static std::string kindName(BootProfile::Kind k);
     static std::optional<BootProfile::Kind> kindFromName(std::string_view name);
     static std::string archName(BootProfile::Arch a);
@@ -70,6 +90,12 @@ struct UPDRAFT_FLEET_EXPORT Netboot {
     static bool validHostname(std::string_view name);
     // Printable ASCII and none of " ' ` \ $ ; | & # : the line lands in an iPXE script and a kernel command line.
     static bool validCmdline(std::string_view cmdline);
+    static void tidy(BootProfile *p);                // as a person types it: dashes in the MAC, upper case
+    static BootProfile onlyUsed(const BootProfile &p);   // without what its kind of installer does not take
+    // What is wrong with one profile by itself, and beside the others (a MAC or a name given twice, answer files too
+    // large together). A file's fields are "<key>.name" and "<key>.sha256", a driver's "drivers.<n>.name".
+    static FieldProblems check(const BootProfile &p);
+    static FieldProblems check(const Netboot &n, std::size_t index);
     static base::Json toJson(const Netboot &n);
     // Everything is checked and the whole set is refused with a reason. `typed` is for a file a person wrote: MACs
     // (also with dashes), host names and hashes are lower-cased first; the wire form is taken only as it is.
@@ -82,6 +108,7 @@ class UPDRAFT_FLEET_EXPORT ProfilesFile {
 public:
     static bool read(const std::string &path, Netboot *out, std::string *why);
     static bool parse(std::string_view json, const std::string &folder, Netboot *out, std::string *why);
+    static std::string text(const Netboot &n);       // the file, its answer files written into it
     // A starter for one installer kind: the profiles file (its config is "@<configName>") and the answer file, which
     // calls {{done_url}} last. Empty for an unknown kind.
     struct Example {
