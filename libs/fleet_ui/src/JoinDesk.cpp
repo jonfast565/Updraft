@@ -5,9 +5,14 @@
 #include "updraft/keys/KeyRing.h"
 #include "updraft/keys/KnownFleet.h"
 #include "updraft/model/MachineName.h"
+#include "updraft/model/Signatures.h"
 #include "updraft/qt_convert/QtJson.h"
 
+#include <QDateTime>
+#include <QFile>
+#include <QLocale>
 #include <QPointer>
+#include <QSaveFile>
 
 #include <algorithm>
 #include <memory>
@@ -23,6 +28,7 @@ using P = DialogParts;
 using Standing = certs::EnrolledMachine::Standing;
 
 namespace {
+const QString kEnrolment = QStringLiteral("/admin/enrolment");
 QString q(const std::string &s) { return QString::fromStdString(s); }
 MachineDesk mine() { return MachineDesk(KeyRing::shared(), KnownFleet::shared()); }
 }
@@ -32,17 +38,36 @@ JoinDesk::JoinDesk(QtFleetClient *client, QObject *parent) : QObject(parent), m_
     connect(client, &QtFleetClient::machinesChanged, this, &JoinDesk::changed);   // their names
 }
 
-void JoinDesk::load()
+void JoinDesk::load() { m_client->request("GET", kEnrolment, {}, [self = QPointer(this), turn = m_turn](int status, const QJsonObject &body) { if (self && turn == self->m_turn) self->take(status, body, false); }); }
+
+void JoinDesk::poll() { m_client->poll(kEnrolment, [self = QPointer(this), turn = m_turn](int status, const QJsonObject &body) { if (self && turn == self->m_turn) self->take(status, body, true); }); }
+
+void JoinDesk::take(int status, const QJsonObject &body, bool quiet)
 {
-    m_client->request("GET", QStringLiteral("/admin/enrolment"), {}, [self = QPointer(this)](int status, const QJsonObject &body) {
-        if (!self) return;
-        if (status != 200) return emit self->said(P::reason(status, body.value(u"message").toString()), Tone::Danger);
-        self->m_codes = body.value(u"codes").toArray();
-        self->m_oldPort = body.value(u"old_port").toInt();
-        self->m_machines = mine().read(QtJson::fromQt(body));
-        emit self->changed();
-    });
+    m_problem = status == 200 ? QString() : P::reason(status, body.value(u"message").toString());
+    if (status != 200) {
+        if (!quiet) emit said(m_problem, Tone::Danger);
+        return emit changed();
+    }
+    m_known = true;
+    m_codes = body.value(u"codes").toArray();
+    m_oldPort = body.value(u"old_port").toInt();
+    m_machines = mine().read(QtJson::fromQt(body));
+    emit changed();
 }
+
+void JoinDesk::empty()
+{
+    ++m_turn;
+    m_machines.clear();
+    m_codes = {};
+    m_oldPort = 0;
+    m_problem.clear();
+    m_known = false;
+    emit changed();
+}
+
+int JoinDesk::waiting() const { return int(std::count_if(m_machines.begin(), m_machines.end(), [this](const Machine &m) { return waits(m); })); }
 
 const JoinDesk::Machine *JoinDesk::find(const QString &id) const
 {
@@ -89,6 +114,35 @@ Tone JoinDesk::tone(const Machine &m) const
     return m.standing == Standing::Vouched && !renamed(m) ? Tone::Success : Tone::Warning;
 }
 
+bool JoinDesk::wrong(const Machine &m) const { return m.access == "copied" || !m.asked.empty() || (m.access == "open" && m.standing == Standing::Broken); }
+
+QString JoinDesk::fingerprint(const Machine &m) { return q(KeyFingerprint::of(m.key)); }
+
+QString JoinDesk::day(const std::string &iso) { return QLocale().toString(QDateTime::fromString(q(iso), Qt::ISODate).toLocalTime().date(), QLocale::ShortFormat); }
+
+QString JoinDesk::otherKey(const Machine &m) { return m.asked.empty() ? QString() : QStringLiteral("Another key asked to join as this machine on %1").arg(day(m.asked)); }
+
+QString JoinDesk::command(const QString &code) const { return QStringLiteral("updraftd enrol --server %1 --root ROOT.pem --code %2").arg(server().toString(QUrl::StripTrailingSlash), code); }
+
+QByteArray JoinDesk::settingsFile(const QString &code, bool old) const
+{
+    const auto root = KnownFleet::shared().root();
+    if (!root) return {};
+    QUrl at = server();
+    if (old) {
+        at.setScheme(QStringLiteral("http"));
+        at.setPort(m_oldPort);
+    }
+    return QByteArray::fromStdString(MachineDesk::settingsFile(*root, at.toString(QUrl::StripTrailingSlash | QUrl::RemovePath).toStdString(), code.toStdString(), old).dump(2) + "\n");
+}
+
+QString JoinDesk::saveSettings(const QString &path, const QByteArray &text)
+{
+    QSaveFile f(path);
+    const bool ok = f.open(QIODevice::WriteOnly) && f.setPermissions(QFile::ReadOwner | QFile::WriteOwner) && f.write(text) == text.size() && f.commit();
+    return ok ? QString() : f.errorString();
+}
+
 // One after the other, and then one answer: what failed is named, the rest is done.
 void JoinDesk::inTurn(std::vector<Work> work, const QString &done)
 {
@@ -96,8 +150,8 @@ void JoinDesk::inTurn(std::vector<Work> work, const QString &done)
     auto left = std::make_shared<int>(int(work.size()));
     auto problem = std::make_shared<QString>();
     for (const Work &w : work)
-        m_client->request(w.method, w.path, w.body, [self = QPointer(this), left, problem, done](int status, const QJsonObject &body) {
-            if (!self) return;
+        m_client->request(w.method, w.path, w.body, [self = QPointer(this), left, problem, done, turn = m_turn](int status, const QJsonObject &body) {
+            if (!self || turn != self->m_turn) return;
             if (status != 200) *problem = P::reason(status, body.value(u"message").toString());
             if (--*left > 0) return;
             emit self->said(problem->isEmpty() ? done : *problem, problem->isEmpty() ? Tone::Success : Tone::Danger);
@@ -132,14 +186,14 @@ void JoinDesk::newCode(const MachineDesk::CodeFor &what, std::function<void(cons
     std::string why;
     const auto code = mine().newCode(what, Time::now(), &why);
     if (!code) return done({}, P::reason(1, q(why)));
-    m_client->request("POST", QStringLiteral("/admin/enrolment/codes"), QByteArray::fromStdString(code->body.dump()), [self = QPointer(this), done, text = q(code->text)](int status, const QJsonObject &body) {
-        if (!self) return;
+    m_client->request("POST", kEnrolment + QStringLiteral("/codes"), QByteArray::fromStdString(code->body.dump()), [self = QPointer(this), done, text = q(code->text), turn = m_turn](int status, const QJsonObject &body) {
+        if (!self || turn != self->m_turn) return;
         const bool ok = status == 200;
         done(ok ? text : QString(), ok ? QString() : P::reason(status, body.value(u"message").toString()));
         if (ok) self->load();
     });
 }
 
-void JoinDesk::removeCode(const QString &hash) { inTurn({{"DELETE", QStringLiteral("/admin/enrolment/codes/%1").arg(hash), {}}}, QStringLiteral("The code is removed.")); }
+void JoinDesk::removeCode(const QString &hash) { inTurn({{"DELETE", kEnrolment + QStringLiteral("/codes/") + hash, {}}}, QStringLiteral("The code is removed.")); }
 
 } // namespace updraft::fleet_ui
