@@ -1,4 +1,5 @@
 #pragma once
+#include "MacOSXComputer.h"
 #include "SystemWeb.h"
 #include "Tls.h"
 #include "updraft/lite/Host.h"
@@ -19,6 +20,7 @@ public:
 #else
     std::string platform() const override { return "macosx-x86"; }   // 32 and 64 bit
 #endif
+    lite::Computer *computer() override { return &m_computer; }
     std::string machineName() const override;
     std::int64_t uptimeSeconds() const override;
     bool makeFolder(const std::string &path) override;
@@ -27,7 +29,7 @@ public:
     std::string refusal(const InstallerSpec &spec, const std::string &extension) const override;
     lite::RunResult run(const lite::RunRequest &request) override;
     lite::RunResult runInstalled(const lite::RunRequest &request) override;
-    bool tellsHowItEnded() const override { return true; }
+    bool tellsHowItEnded(const std::string &) const override { return true; }
     bool replaces(const std::string &extension) const override;
     lite::ProxySettings proxies() const override;
     bool secure() const override { return true; }
@@ -57,6 +59,7 @@ private:
     static lite::RunResult wait(int child, int seconds);
 
     lite::Tls m_tls{*this, programFolder()};
+    MacOSXComputer m_computer;
 };
 
 } // namespace updraft::macosx

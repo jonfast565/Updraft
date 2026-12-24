@@ -13,12 +13,6 @@
 #ifndef ZUTIL_H
 #define ZUTIL_H
 
-#include <qconfig.h>
-
-#ifdef QT_VISIBILITY_AVAILABLE
-#define HAVE_HIDDEN
-#endif
-
 #ifdef HAVE_HIDDEN
 #  define ZLIB_INTERNAL __attribute__((visibility ("hidden")))
 #else
@@ -171,7 +165,7 @@ extern z_const char * const z_errmsg[10]; /* indexed by 2-zlib_error */
 #  define OS_CODE 18
 #endif
 
-#if defined(__APPLE__) && !defined(OS_CODE)
+#ifdef __APPLE__
 #  define OS_CODE 19
 #endif
 

@@ -1,5 +1,5 @@
 updraft_add_library(uds_lang STATIC_TWIN
-  SOURCES src/Diagnostic.cpp src/Program.cpp src/Strings.cpp src/Lexer.cpp src/Preprocessor.cpp src/OpTable.cpp src/Compiler.cpp
+  SOURCES src/Diagnostic.cpp src/Program.cpp src/Field.cpp src/Strings.cpp src/Lexer.cpp src/Preprocessor.cpp src/OpTable.cpp src/Compiler.cpp
           src/CorpusRecorder.cpp src/CorpusRecorder.h src/Payload.cpp src/Payload.h src/ScriptText.h
   PUBLIC_LIBS Updraft::base)
 

@@ -60,11 +60,16 @@ function(updraft_old_roots target folder)
 endfunction()
 
 # The export headers the main build generates; nothing is exported here.
-foreach(_lib IN ITEMS base model lite)
+foreach(_lib IN ITEMS base model lite package uds_lang uds_runtime)
   string(TOUPPER ${_lib} _upper)
   file(WRITE "${_gen}/updraft/${_lib}/Export.h.in" "#pragma once\n#define UPDRAFT_${_upper}_EXPORT\n#define UPDRAFT_${_upper}_NO_EXPORT\n")
   configure_file("${_gen}/updraft/${_lib}/Export.h.in" "${_gen}/updraft/${_lib}/Export.h" COPYONLY)
 endforeach()
+
+add_library(lite_zlib STATIC "${UPDRAFT_ROOT}/libs/lite/cross/zlib/adler32.c" "${UPDRAFT_ROOT}/libs/lite/cross/zlib/crc32.c" "${UPDRAFT_ROOT}/libs/lite/cross/zlib/inffast.c"
+  "${UPDRAFT_ROOT}/libs/lite/cross/zlib/inflate.c" "${UPDRAFT_ROOT}/libs/lite/cross/zlib/inftrees.c" "${UPDRAFT_ROOT}/libs/lite/cross/zlib/zutil.c")
+target_include_directories(lite_zlib PUBLIC "${UPDRAFT_ROOT}/libs/lite/cross/zlib")
+target_compile_definitions(lite_zlib PUBLIC Z_SOLO)   # no memory functions or files of its own
 
 set(_core "")
 foreach(_f IN ITEMS Json Version Text Time LocalTime Url Redirect Crypto)
@@ -77,15 +82,22 @@ foreach(_f IN ITEMS Paths Address Proxy RandomPool Download Host Files Config St
         Payload StuffIt stuffit/Archive stuffit/Fork stuffit/PrefixCode stuffit/OldMethods stuffit/Method13 stuffit/Arsenic)
   list(APPEND _core "${UPDRAFT_ROOT}/libs/lite/src/${_f}.cpp")
 endforeach()
+foreach(_f IN ITEMS Computer setup/Setup setup/Ground setup/Journal setup/PackageFile setup/Script setup/ScriptFiles setup/ScriptSystem)
+  list(APPEND _core "${UPDRAFT_ROOT}/libs/lite/src/${_f}.cpp")
+endforeach()
+# What Updraft packages are read with: the parts of those libraries that need no std::filesystem.
+list(APPEND _core "${UPDRAFT_ROOT}/libs/package/src/Tar.cpp" "${UPDRAFT_ROOT}/libs/package/src/Gunzip.cpp" "${UPDRAFT_ROOT}/libs/package/src/EntryPath.cpp"
+     "${UPDRAFT_ROOT}/libs/uds_lang/src/Program.cpp" "${UPDRAFT_ROOT}/libs/uds_lang/src/Strings.cpp" "${UPDRAFT_ROOT}/libs/uds_runtime/src/TextEdit.cpp")
 add_library(updraft_lite_core STATIC ${_core} "${UPDRAFT_ROOT}/libs/lite/cross/NoRandom.cpp" "${UPDRAFT_ROOT}/libs/lite/cross/Tls.cpp")
 target_compile_features(updraft_lite_core PUBLIC cxx_std_20)
 target_include_directories(updraft_lite_core PUBLIC "${UPDRAFT_ROOT}/libs/base/include" "${UPDRAFT_ROOT}/libs/model/include"
-  "${UPDRAFT_ROOT}/libs/lite/include" "${UPDRAFT_ROOT}/libs/lite/cross" "${_gen}")
-target_link_libraries(updraft_lite_core PUBLIC lite_sodium lite_utf8proc lite_mbedtls)
+  "${UPDRAFT_ROOT}/libs/lite/include"
+  "${UPDRAFT_ROOT}/libs/package/include" "${UPDRAFT_ROOT}/libs/uds_lang/include" "${UPDRAFT_ROOT}/libs/uds_runtime/include" "${UPDRAFT_ROOT}/libs/lite/cross" "${_gen}")
+target_link_libraries(updraft_lite_core PUBLIC lite_sodium lite_utf8proc lite_mbedtls lite_zlib)
 if(CMAKE_CXX_COMPILER_ID STREQUAL "AppleClang")
   target_compile_definitions(updraft_lite_core PRIVATE UPDRAFT_OLD_CHARCONV)   # the system's own C++ library, which may be old
 endif()
-foreach(_t IN ITEMS lite_sodium lite_utf8proc lite_mbedtls updraft_lite_core)
+foreach(_t IN ITEMS lite_sodium lite_utf8proc lite_mbedtls lite_zlib updraft_lite_core)
   target_compile_options(${_t} PRIVATE -ffunction-sections -fdata-sections)
 endforeach()
 target_link_options(updraft_lite_core INTERFACE $<IF:$<STREQUAL:${CMAKE_SYSTEM_NAME},Darwin>,-Wl$<COMMA>-dead_strip,-Wl$<COMMA>-gc-sections>)

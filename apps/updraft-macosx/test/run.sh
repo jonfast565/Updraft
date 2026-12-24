@@ -84,6 +84,37 @@ APPS="classic bundle folder two cutoff image other empty package noimage"
 for a in $APPS; do publish apps $a "$(ls "$OUT/files/$a".sit "$OUT/files/$a.dmg" 2>/dev/null)"; done
 settings apps $APPS
 
+# an Updraft package: installed, upgraded, and put back when the third version fails
+CTL="$CTL" "$ROOT/tools/oldsystems/make-test-package.sh" macosx-x86 "$KEY" "$OUT/package/updates" "$OUT/files/package"
+promote() { "$CTL" policy promote package "$1" --file "$OUT/package/updates/channels.json" --key "$KEY" >/dev/null; }
+settings package package
+mkdir "$OUT/Packages"; sed -i '' "s|$OUT/Applications|$OUT/Packages|" "$OUT/package/client/config.jsn"
+PACKAGE="$OUT/Packages/Updraft Test"
+for v in 1 2 3; do
+  promote $v.0.0
+  "$OUT/package/client/updraft-client" install package > "$OUT/package$v.txt" 2>&1 || true
+  { cat "$PACKAGE/settings.ini" "$PACKAGE/proof.txt" "$PACKAGE/program.txt"; (cd "$PACKAGE" && find . | sort); stat -f %Lp "$PACKAGE/proof.sh"; readlink "$PACKAGE/link"; } > "$OUT/packaged$v.txt" 2>&1 || true
+done
+promote 1.0.0   # the publisher goes back
+"$OUT/package/client/updraft-client" install package > "$OUT/package4.txt" 2>&1 || true
+cat "$PACKAGE/settings.ini" "$PACKAGE/proof.txt" "$PACKAGE/program.txt" "$PACKAGE/only in one.txt" > "$OUT/packaged4.txt" 2>&1 || true
+
+# https with an authority only this client's own list knows, so the system refuses and the client's own TLS answers
+mkdir -p "$OUT/tls/www"; cp -R "$OUT/quick/updates" "$OUT/tls/www/updates"
+openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 30 -subj "/CN=Test authority" -keyout "$OUT/tls/ca.pem" -out "$OUT/tls/ca.crt" 2>/dev/null
+openssl req -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -subj "/CN=localhost" -keyout "$OUT/tls/server.pem" -out "$OUT/tls/server.csr" 2>/dev/null
+printf 'subjectAltName=DNS:localhost\nextendedKeyUsage=serverAuth\n' > "$OUT/tls/ext"
+openssl x509 -req -in "$OUT/tls/server.csr" -CA "$OUT/tls/ca.crt" -CAkey "$OUT/tls/ca.pem" -CAcreateserial -days 30 -extfile "$OUT/tls/ext" -out "$OUT/tls/server.crt" 2>/dev/null
+TLSPORT=$((20000 + $$ % 20000))
+(cd "$OUT/tls/www" && exec openssl s_server -accept $TLSPORT -key ../server.pem -cert ../server.crt -WWW -quiet >/dev/null 2>&1) & TLS=$!
+trap 'kill $TLS 2>/dev/null || true' EXIT
+URL=https://localhost:$TLSPORT/updates settings https code3 tampered
+URL=https://localhost:$TLSPORT/updates settings stranger code3
+cp "$OUT/tls/ca.crt" "$OUT/https/client/roots.pem"; cp "$(dirname "$CLIENT")/roots.pem" "$OUT/stranger/client/roots.pem"
+sleep 1
+"$OUT/https/client/updraft-client" install-all > "$OUT/https.txt" 2>&1 || true
+"$OUT/stranger/client/updraft-client" check > "$OUT/stranger.txt" 2>&1 || true
+
 (cd / && "$OUT/slow/client/updraft-client" install-all > "$OUT/slow.txt" 2>&1) & SLOW=$!
 for _ in $(seq 150); do [ -s "$OUT/child.pid" ] && break; sleep 0.2; done   # Rosetta takes its time with a new program
 "$OUT/slow/client/updraft-client" status > "$OUT/busy.txt" 2>&1 && echo 0 > "$OUT/busy.code" || echo $? > "$OUT/busy.code"
@@ -103,7 +134,7 @@ IMAGE=$("$OUT/Applications/Image.app/Contents/MacOS/run")
 wait $SLOW || true
 
 "${FLEET:-$ROOT/build/mac-debug/apps/updraft-fleet-server/updraft-fleet-server}" --port 0 --updates "$OUT/quick/updates" --updates-port 0 --gopher-port 0 > "$OUT/server.txt" 2>&1 & SERVER=$!
-trap 'kill $SERVER 2>/dev/null || true' EXIT
+trap 'kill $SERVER $TLS 2>/dev/null || true' EXIT
 for _ in $(seq 50); do grep -qs gopher "$OUT/server.txt" && break; sleep 0.1; done
 for kind in http gopher; do
   URL=$(sed -n "s|^updates on \\($kind://.*\\)|\\1|p" "$OUT/server.txt" | tail -1 | sed 's/127.0.0.1/localhost/') settings $kind code3 tampered
@@ -124,7 +155,15 @@ for line in 'shell  1.0.0' 'code3  1.0.0' 'code5  - -> 1.0.0  Failed: Ended with
 expect slow.txt 'endless  - -> 1.0.0  Failed: Not finished after 1 min'
 expect busy.txt 'already running'
 expect busy.code 3
-for kind in http gopher; do expect $kind.txt 'code3  1.0.0'; expect $kind.txt 'is not the file the publisher signed'; done
+for kind in http gopher https; do expect $kind.txt 'code3  1.0.0'; expect $kind.txt 'is not the file the publisher signed'; done
+if grep -q 'code3  1.0.0' "$OUT/stranger.txt" || ! grep -qi 'certificate' "$OUT/stranger.txt"; then echo "FAIL  https to a stranger"; cat "$OUT/stranger.txt"; failed=1; else echo "ok    a stranger's certificate is refused"; fi
+expect package1.txt 'package  1.0.0'; expect packaged1.txt 'from=install'; expect packaged1.txt './only in one.txt'; expect packaged1.txt '755'; expect packaged1.txt 'proof.sh'
+expect package2.txt 'package  2.0.0'; expect packaged2.txt 'from=upgrade 1.0.0'; expect packaged2.txt 'version 2'
+if grep -q 'only in one' "$OUT/packaged2.txt"; then echo "FAIL  the old version's file is still there"; failed=1; else echo "ok    the old version's file is gone"; fi
+expect package3.txt 'it cannot go on'
+cmp -s "$OUT/packaged2.txt" <(sed "s/^3.0.0$/2.0.0/" "$OUT/packaged3.txt") &&   # what a started program writes is its own
+  echo "ok    a failed version leaves everything as it was" || { echo "FAIL  the failed version left something"; failed=1; }
+expect package4.txt 'package  1.0.0'; expect packaged4.txt 'from=downgrade 2.0.0'; expect packaged4.txt 'version 1'
 expect nobody.txt '127.0.0.1: no connection on port 1'
 if kill -0 "$(cat "$OUT/child.pid")" 2>/dev/null; then echo "FAIL  what the endless script started still runs"; failed=1; else echo "ok    nothing of the endless script is left"; fi
 if [ "$(wc -l < "$OUT/shell.txt")" -gt 8 ]; then echo "FAIL  the script saw more than its own environment"; cat "$OUT/shell.txt"; failed=1; else echo "ok    a clean environment"; fi

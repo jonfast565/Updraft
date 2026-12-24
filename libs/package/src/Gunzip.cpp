@@ -1,5 +1,6 @@
 #include "updraft/package/Gzip.h"
 
+#include <cstdlib>
 #include <string>
 #include <zlib.h>
 
@@ -9,8 +10,16 @@ using base::Error;
 
 struct GzipDecompressor::Impl {
     z_stream z{};
+    static void *take(void *, unsigned n, unsigned size) { return std::calloc(n, size); }   // zlib may be built without its own
+    static void give(void *, void *p) { std::free(p); }
     std::string out = std::string(32 * 1024, '\0');
-    bool ready = inflateInit2(&z, 16 + MAX_WBITS) == Z_OK;   // 16: gzip, and nothing else
+    bool ready = false;
+    Impl()
+    {
+        z.zalloc = &take;
+        z.zfree = &give;
+        ready = inflateInit2(&z, 16 + MAX_WBITS) == Z_OK;   // 16: gzip, and nothing else
+    }
     ~Impl() { inflateEnd(&z); }
 };
 

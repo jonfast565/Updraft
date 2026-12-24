@@ -101,8 +101,9 @@ bool MacFile::remove(const std::string &path)
     return spec(path, &s) == noErr && FSpDelete(&s) == noErr;
 }
 
-bool MacFile::rename(const std::string &from, const std::string &to)   // within one folder
+bool MacFile::rename(const std::string &from, const std::string &to)   // within one folder; elsewhere the caller copies
 {
+    if (from.substr(0, from.rfind(':')) != to.substr(0, to.rfind(':'))) return false;
     FSSpec s;
     Str255 name;
     pstring(to.substr(to.rfind(':') + 1), name);

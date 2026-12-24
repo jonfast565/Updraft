@@ -1,6 +1,7 @@
 #pragma once
 #include "NtFeatures.h"
 #include "Tls.h"
+#include "WinComputer.h"
 #include "updraft/lite/Host.h"
 
 #include <memory>
@@ -14,6 +15,7 @@ class Win9xHost : public lite::Host {
 public:
     lite::Paths paths() const override { return lite::Paths(lite::Paths::Style::Windows); }
     std::string platform() const override { return UPDRAFT_PLATFORM; }
+    lite::Computer *computer() override { return &m_computer; }
     std::string machineName() const override;
     std::int64_t uptimeSeconds() const override;
     bool makeFolder(const std::string &path) override;
@@ -22,7 +24,7 @@ public:
     lite::Charset::Name charset() const override { return lite::Charset::Name::Windows1252; }
     lite::RunResult run(const lite::RunRequest &request) override;
     lite::RunResult runInstalled(const lite::RunRequest &request) override;
-    bool tellsHowItEnded() const override { return true; }
+    bool tellsHowItEnded(const std::string &) const override { return true; }
     lite::ProxySettings proxies() const override;
     bool secure() const override;
     std::unique_ptr<lite::Stream> fetch(const lite::Address &file, const std::optional<lite::Proxy> &proxy, Answer *answer, std::string *why) override;
@@ -48,6 +50,7 @@ private:
     static lite::RunResult judge(const Ended &e, const lite::RunRequest &request, bool trusted);
 
     lite::Tls m_tls{*this, programFolder()};
+    WinComputer m_computer;
 };
 
 } // namespace updraft::win9x

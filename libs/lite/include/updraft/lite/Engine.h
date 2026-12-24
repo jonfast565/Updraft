@@ -58,7 +58,7 @@ public:
     bool offerAgain(const std::string &product, std::string *why);
     bool later(const std::string &product, const std::string &when, std::string *why);   // "window", or a time like 2026-12-20 02:00
     bool setChannel(const std::string &product, const std::string &channel, std::string *why);   // needs a check
-    bool rollBack(const std::string &product, std::string *why);   // to the version before, and skips the one it leaves
+    bool rollBack(const std::string &product, std::string *why, bool byItself = false);   // to the version before, and skips the one it leaves
     bool reinstall(const std::string &product, std::string *why);
     static std::optional<base::TimePoint> laterTime(const std::string &text, base::TimePoint now, std::string *why);
 
@@ -84,12 +84,17 @@ private:
         std::optional<base::TimePoint> until = {};   // Waiting: the publisher's time
         std::optional<base::TimePoint> floor = {};   // the publisher's date, passed or not
         int forceAfterHours = -1;
+        bool back = false;       // Ready: the publisher goes back to an older version
+        bool undoable = true;    // a person may go back from it to the version before
+        bool olderToo = false;   // a person may install it over a newer one, whatever that one says
+        bool attended() const { return artifact.installer && artifact.installer->attended; }
     };
 
     std::string followKeys();                    // a newer keys.json, when there is one
     std::string acceptPolicy(const Policy &policy, const std::string &sha256);   // "" = accepted and remembered
     Offer offerFor(const Policy &policy, const Product &product) const;
-    Offer exactly(const Product &product, const base::Version &version) const;   // this very version, whatever the policy offers
+    Offer backTo(const Product &product, const base::Version &version) const;    // the publisher wants an older one
+    Offer exactly(const Product &product, const base::Version &version, bool leaving = false) const;   // this very version, whatever the policy offers
     void noteOffers();                           // since when each is on offer
     std::string refusal(const Manifest &manifest, const Product &product, bool *settings) const;
     static std::string fileName(const Artifact &artifact);
@@ -103,7 +108,10 @@ private:
     bool execute(const Product &product, const Offer &offer, const std::string &file, std::string *why);
     std::string health(const Product &product) const;                             // "" = healthy, or not asked for
     bool unhealthy(const Product &product, const Offer &offer, const std::string &ill, std::string *why);
-    std::string uninstallRefusal(const Product &product, const Offer &current) const;
+    bool goBack(const Product &product, const Offer &older, bool chosen, std::string *why);   // chosen: by a person
+    bool setUp(const Product &product, const Offer &offer, const std::string &file, std::string *why);   // an Updraft package
+    void settle();                                                                // an install that was cut off
+    std::string uninstallRefusal(const Product &product, const Offer &current, const Offer &older) const;
     std::string uninstall(const Offer &current) const;
     bool known(const std::string &product, std::string *why) const;               // it is in the settings, and was checked
     bool save(State next, std::string *why);                                      // nothing changes unless it is on the disk

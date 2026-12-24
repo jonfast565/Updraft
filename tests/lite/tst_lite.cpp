@@ -372,7 +372,7 @@ public:
         u.release("1.0.0", "CON.BAT", {});
         REQUIRE(contains(refusedAs(u), "name cannot be used"));
         u.release("1.0.0", "FIX.BAT", [](Json &a, Json &) { a.erase("installer"); });
-        REQUIRE(contains(refusedAs(u), "not Updraft packages"));
+        REQUIRE(contains(refusedAs(u), "Updraft packages cannot be installed"));
         u.release("1.0.0", "FIX.BAT", [](Json &a, Json &) { a.set("platform", "windows-x64"); });
         REQUIRE(contains(refusedAs(u), "Not made for this system"));
         u.release("1.0.0", "FIX.BAT", [](Json &, Json &mf) { mf.set("min_agent", "9.0.0"); });
@@ -392,7 +392,7 @@ public:
         u.policy(2);
         Session s(m, u);
         REQUIRE(!s.install());
-        REQUIRE(contains(s.why, "roll it back"));
+        REQUIRE(contains(s.why, "goes back to 1.0.0. The publisher names no way to uninstall it"));
         u.policy(3, UpdateFolder::channel("3.0.0"));
         u.release("3.0.0", "FIX.BAT", [](Json &, Json &mf) { mf.set("upgrade_from", ">=2.5.0"); });
         Session t(m, u);

@@ -5,6 +5,7 @@
 #include "updraft/base/Text.h"
 #include "updraft/lite/Files.h"
 #include "updraft/lite/Release.h"
+#include "updraft/lite/Setup.h"
 
 #include <algorithm>
 #include <chrono>
@@ -98,7 +99,19 @@ bool Engine::open(std::string *why)
     for (Product &p : m_config.products)
         if (const auto it = m_state.products.find(p.name); it != m_state.products.end() && !it->second.channel.empty()) p.channel = it->second.channel;
     m_host.useProxy(m_config.proxy);
+    settle();
     return nameMachine(why);
+}
+
+// The computer stopped while a package was being installed: it is as it was before, and a person decides what is next.
+void Engine::settle()
+{
+    std::string trouble, why;
+    if (!Setup(m_host, m_folder).recover(&trouble)) return;
+    for (const Product &p : m_config.products) {
+        const Attempt last = m_state.products[p.name].last;
+        if (last.result == Attempt::Result::Started) remember(p, Attempt::Result::Failed, last.version, trouble.empty() ? "Interrupted, and put back as it was" : "Interrupted. " + trouble, &why);
+    }
 }
 
 bool Engine::check(std::string *why)
@@ -183,7 +196,7 @@ Engine::Offer Engine::offerFor(const Policy &policy, const Product &product) con
     const Resolution r = policy.resolve(ctx);
     using Action = Resolution::Action;
     if (r.action == Action::Blocked) return {Offer::Kind::Refused, r.target, r.reason, {}};
-    if (r.action == Action::Downgrade) return {Offer::Kind::Refused, r.target, "The publisher wants " + r.target->toString() + ": roll it back", {}};
+    if (r.action == Action::Downgrade) return backTo(product, *r.target);
     if (r.action == Action::None) return {Offer::Kind::Current, {}, ctx.installed ? std::string() : r.reason, {}};
     const auto manifest = Release::manifest(m_host, m_config, m_keys, product, *r.target);
     if (!manifest) return {Offer::Kind::Refused, r.target, manifest.error().message, {}};
@@ -204,18 +217,36 @@ Engine::Offer Engine::offerFor(const Policy &policy, const Product &product) con
     return offer;
 }
 
-// For going back and installing again: a person's choice, but never of a version the publisher recalled.
-Engine::Offer Engine::exactly(const Product &product, const Version &version) const
+Engine::Offer Engine::backTo(const Product &product, const Version &version) const
+{
+    Offer older = exactly(product, version);
+    const Offer current = exactly(product, *m_state.products.at(product.name).installed, true);
+    const std::string why = older.kind == Offer::Kind::Ready ? uninstallRefusal(product, current, older) : older.reason;
+    if (!why.empty()) return {Offer::Kind::Refused, version, "The publisher goes back to " + version.toString() + ". " + why, {}, {}, older.settings};
+    older.back = true;
+    return older;
+}
+
+// For going back and installing again: a person's choice, but never of a version the publisher recalled. `leaving`: it is only
+// asked how that version goes away, and a recalled one should.
+Engine::Offer Engine::exactly(const Product &product, const Version &version, bool leaving) const
 {
     const auto refused = [&](std::string why) { return Offer{Offer::Kind::Refused, version, std::move(why), {}}; };
     const ProductPolicy *policy = m_policy ? m_policy->product(product.name) : nullptr;
     if (!policy) return refused("The publisher's list does not have " + product.name);
-    if (policy->isRecalled(version)) return refused(version.toString() + " was recalled by its publisher");
+    if (!leaving && policy->isRecalled(version)) return refused(version.toString() + " was recalled by its publisher");
     const auto manifest = Release::manifest(m_host, m_config, m_keys, product, version);
     if (!manifest) return refused(manifest.error().message);
     bool settings = false;
-    if (const std::string why = refusal(*manifest, product, &settings); !why.empty()) return refused(why);
-    return {Offer::Kind::Ready, version, {}, *manifest->artifactFor(m_host.platform()), manifest->notesMarkdown};
+    if (const std::string why = refusal(*manifest, product, &settings); !why.empty()) {
+        Offer no = refused(why);
+        no.settings = settings;
+        return no;
+    }
+    Offer offer{Offer::Kind::Ready, version, {}, *manifest->artifactFor(m_host.platform()), manifest->notesMarkdown};
+    offer.undoable = manifest->undoAllowed;
+    offer.olderToo = manifest->downgradeAllowed;
+    return offer;
 }
 
 std::string Engine::refusal(const Manifest &m, const Product &product, bool *settings) const
@@ -223,13 +254,16 @@ std::string Engine::refusal(const Manifest &m, const Product &product, bool *set
     if (m.minAgent && *m.minAgent > kVersion) return "Needs Updraft " + m.minAgent->toString();
     const Artifact *a = m.artifactFor(m_host.platform());
     if (!a) return "Not made for this system (" + m_host.platform() + ")";
-    if (!a->external()) return "Only installers and scripts can run here, not Updraft packages";
+    if (!product.healthCheck.empty() && !m_host.tellsHowItEnded(product.healthCheck[0])) return "This system cannot run the health check in the settings";
+    if (!a->external()) {
+        if (!m_host.computer()) return "Updraft packages cannot be installed on this system";
+        return a->url.empty() && Paths::validName(a->asset) ? std::string() : "The file's name cannot be used here";
+    }
     Address vendor;
     if (const std::string why = a->url.empty() ? std::string() : vendorAddress(*a, &vendor); !why.empty()) return why;
     const std::string name = fileName(*a);
     if (!Paths::validName(name)) return "The file's name cannot be used here";
     if (a->installer->signer && !m_host.checksSigners()) return "The vendor's signature cannot be checked here";
-    if (!product.healthCheck.empty() && !m_host.tellsHowItEnded()) return "This system cannot run the health check in the settings";
     const std::string system = m_host.refusal(*a->installer, Paths::extension(name));
     if (!system.empty()) return system;
     const std::string owner = ownerRefusal(*a->installer, product);
@@ -314,7 +348,7 @@ InstallGate::Result Engine::gate(const Product &product, const Offer &offer) con
 bool Engine::due(const Product &product) const
 {
     const auto found = m_offers.find(product.name);
-    if (m_state.paused || found == m_offers.end() || found->second.kind != Offer::Kind::Ready || found->second.artifact.installer->attended) return false;
+    if (m_state.paused || found == m_offers.end() || found->second.kind != Offer::Kind::Ready || found->second.attended()) return false;
     const Offer &offer = found->second;
     const auto it = m_state.products.find(product.name);
     if (it == m_state.products.end()) return gate(product, offer).reason.empty();
@@ -383,7 +417,7 @@ bool Engine::later(const std::string &product, const std::string &when, std::str
     if (!known(product, why)) return false;
     const Offer &offer = m_offers[product];
     if (offer.kind != Offer::Kind::Ready && offer.kind != Offer::Kind::Waiting) { *why = "There is nothing to install"; return false; }
-    if (offer.artifact.installer->attended) { *why = "It asks questions: install it while somebody is here"; return false; }
+    if (offer.attended()) { *why = "It asks questions: install it while somebody is here"; return false; }
     Later later{*offer.version, {}};
     if (when == "window") {
         const Product &p = *m_config.product(product);
@@ -414,21 +448,23 @@ bool Engine::setChannel(const std::string &product, const std::string &channel, 
     return true;
 }
 
-std::string Engine::uninstallRefusal(const Product &product, const Offer &current) const
+std::string Engine::uninstallRefusal(const Product &product, const Offer &current, const Offer &older) const
 {
     if (current.kind != Offer::Kind::Ready) return current.reason;
     const Artifact &a = current.artifact;
+    if (!a.external() && !older.artifact.external()) return {};   // a package clears away what the other one left
     if (m_host.replaces(Paths::extension(fileName(a)))) return {};
     const std::string by = ": remove " + product.name + " " + current.version->toString() + " by hand, then install the older version";
-    if (!a.installer->uninstall || a.installer->uninstall->program.empty()) return "The publisher names no way to uninstall it" + by;
-    if (!m_host.tellsHowItEnded()) return "This system cannot tell how an uninstaller ended" + by;
+    if (!a.external() || !a.installer->uninstall || a.installer->uninstall->program.empty()) return "The publisher names no way to uninstall it" + by;
     const std::string program = Text::replaceAll(a.installer->uninstall->program, "{root}", a.installer->root);
+    if (!m_host.tellsHowItEnded(program)) return "This system cannot tell how an uninstaller ended" + by;
     return m_host.paths().absolute(program) ? std::string() : "Its uninstaller has no full path" + by;
 }
 
 // "" = it is gone, or the older one takes its place.
 std::string Engine::uninstall(const Offer &current) const
 {
+    if (!current.artifact.external()) return {};
     const InstallerSpec &spec = *current.artifact.installer;
     if (m_host.replaces(Paths::extension(fileName(current.artifact)))) return {};
     RunRequest r;
@@ -446,33 +482,47 @@ std::string Engine::uninstall(const Offer &current) const
 }
 
 // The older one is fetched and checked before anything is removed.
-bool Engine::rollBack(const std::string &name, std::string *why)
+bool Engine::rollBack(const std::string &name, std::string *why, bool byItself)
 {
     if (!known(name, why)) return false;
     const Product &product = *m_config.product(name);
     const ProductState before = m_state.products[name];
     if (!before.installed || !before.previous || !(*before.previous < *before.installed)) { *why = "There is no earlier version to go back to"; return false; }
-    const Offer current = exactly(product, *before.installed), older = exactly(product, *before.previous);
-    *why = older.kind == Offer::Kind::Ready ? uninstallRefusal(product, current) : older.reason;
+    const Offer older = exactly(product, *before.previous);
+    if (older.kind != Offer::Kind::Ready) { *why = older.reason; return false; }
+    if (!byItself && !older.olderToo && !exactly(product, *before.installed, true).undoable) {
+        *why = "The publisher does not allow going back from " + before.installed->toString();
+        return false;
+    }
+    return goBack(product, older, true, why);
+}
+
+bool Engine::goBack(const Product &product, const Offer &older, bool chosen, std::string *why)
+{
+    const Version leaving = *m_state.products[product.name].installed;
+    const Offer current = exactly(product, leaving, true);
     std::string file;
+    *why = uninstallRefusal(product, current, older);
     if (why->empty()) *why = fetch(product, older, &file);
     if (!why->empty()) return false;
     if (*why = uninstall(current); !why->empty()) {
         std::string unsaved;
-        remember(product, Attempt::Result::Failed, *before.installed, "Could not be rolled back: " + *why, &unsaved);
+        remember(product, Attempt::Result::Failed, chosen ? leaving : *older.version, "Could not be rolled back: " + *why, &unsaved);
         return false;
     }
     State next = m_state;
-    ProductState &p = next.products[name];
-    p.skipped = before.installed;
+    ProductState &p = next.products[product.name];
+    if (chosen) p.skipped = leaving;
     p.later.reset();
-    p.previous.reset();
-    p.installed.reset();
+    if (older.artifact.external()) {   // the newer one is gone; a package takes its place in one step
+        p.previous.reset();
+        p.installed.reset();
+    }
     if (!save(std::move(next), why)) return false;
     Product plain = product;
     plain.healthCheck.clear();   // the way out is never blocked by it
     const bool done = execute(plain, older, file, why);
-    m_offers[name] = offerFor(*m_policy, product);
+    m_offers[product.name] = offerFor(*m_policy, product);
     return done;
 }
 
@@ -496,7 +546,7 @@ void Engine::installAll()
         const Offer offer = m_offers[p.name];
         std::string why;
         if (m_state.products[p.name].skipped == offer.version) continue;
-        if (offer.kind == Offer::Kind::Ready && !offer.artifact.installer->attended) run(p, offer, &why);
+        if (offer.kind == Offer::Kind::Ready && !offer.attended()) run(p, offer, &why);
     }
 }
 
@@ -532,6 +582,7 @@ std::string Engine::fetch(const Product &product, const Offer &offer, std::strin
 
 bool Engine::run(const Product &product, const Offer &offer, std::string *why)
 {
+    if (offer.back) return goBack(product, offer, false, why);
     std::string file;
     *why = fetch(product, offer, &file);
     if (!why->empty()) {   // nothing ran, so nothing is recorded: the next check may try again
@@ -558,6 +609,7 @@ std::string Engine::health(const Product &product) const
 
 bool Engine::execute(const Product &product, const Offer &offer, const std::string &file, std::string *why)
 {
+    if (!offer.artifact.external()) return setUp(product, offer, file, why);
     const InstallerSpec &spec = *offer.artifact.installer;
     if (!remember(product, Attempt::Result::Started, *offer.version, {}, why)) return false;   // no record, no run
 
@@ -581,6 +633,33 @@ bool Engine::execute(const Product &product, const Offer &offer, const std::stri
     return saved && end.result != Attempt::Result::Failed;
 }
 
+bool Engine::setUp(const Product &product, const Offer &offer, const std::string &file, std::string *why)
+{
+    const auto before = m_state.products[product.name].installed;
+    const int way = before ? Version::compare(*offer.version, *before) : 0;
+    if (!remember(product, Attempt::Result::Started, *offer.version, {}, why)) return false;   // no record, no run
+    m_host.working("Installing " + product.name + " " + offer.version->toString());
+    Setup setup(m_host, m_folder);
+    bool restart = offer.artifact.requiresReboot;
+    std::string failed, unsaved;
+    if (!Files::matches(m_host, file, offer.artifact.size, offer.artifact.sha256)) failed = "The file changed on this computer before it could be opened";
+    else failed = setup.install(file, {product.name, offer.version->toString(), before ? before->toString() : "", !before ? "install" : way > 0 ? "upgrade" : way < 0 ? "downgrade" : "repair", m_config.applications}, &restart);
+    m_host.remove(file);
+    if (const std::string ill = failed.empty() && !restart ? health(product) : std::string(); !ill.empty()) {
+        const std::string left = setup.putBack();
+        failed = "Health check failed (" + ill + ")" + (!left.empty() ? ". " + left : before ? ", back to " + before->toString() : ", and removed again");
+    }
+    if (failed.empty())
+        if (failed = setup.keep(); !failed.empty()) setup.putBack();
+    if (!failed.empty()) {
+        *why = remember(product, Attempt::Result::Failed, *offer.version, failed, &unsaved) ? failed : unsaved;
+        return false;
+    }
+    if (restart) m_state.products[product.name].restartAsked = m_host.now();
+    m_offers[product.name] = {Offer::Kind::Current, {}, {}, {}};
+    return remember(product, Attempt::Result::Installed, *offer.version, {}, why);
+}
+
 // The new version is there, but does not work: back to the one before, where that is possible.
 bool Engine::unhealthy(const Product &product, const Offer &offer, const std::string &ill, std::string *why)
 {
@@ -591,7 +670,7 @@ bool Engine::unhealthy(const Product &product, const Offer &offer, const std::st
     const std::string said = "Health check failed (" + ill + ")";
     std::string back;
     if (!remember(product, Attempt::Result::Failed, *offer.version, said, why)) return false;
-    const bool older = p.previous && *p.previous < *offer.version && rollBack(product.name, &back);
+    const bool older = p.previous && *p.previous < *offer.version && rollBack(product.name, &back, true);
     *why = said + (older ? ", back to " + m_state.products[product.name].installed->toString() : back.empty() ? "" : ". " + back);
     return false;
 }
@@ -633,14 +712,14 @@ ProductStatus Engine::statusOf(const Product &product) const
     s.canInstall = offer.kind == Offer::Kind::Ready;
     const bool open = s.canInstall || offer.kind == Offer::Kind::Waiting;
     s.skipped = open && p.skipped == offer.version;
-    s.canLater = open && !offer.artifact.installer->attended;
+    s.canLater = open && !offer.attended();
     s.canWindow = s.canLater && (!product.schedule.empty() || !m_config.schedule.empty() || m_config.window.enabled);
     s.canReinstall = p.installed && offer.kind != Offer::Kind::NotChecked;
     if (s.canReinstall && p.previous && *p.previous < *p.installed) s.previous = p.previous->toString();
     s.restart = p.restartAsked.has_value();
     s.notes = offer.notes;
     s.channel = product.channel;
-    s.attended = s.canInstall && offer.artifact.installer->attended;
+    s.attended = s.canInstall && offer.attended();
     describe(s, product, p, offer);
     return s;
 }
@@ -668,7 +747,8 @@ void Engine::describe(ProductStatus &s, const Product &product, const ProductSta
     if (offer.kind == Offer::Kind::Ready) {
         const auto g = gate(product, offer);
         const bool byItself = !s.attended && !m_state.paused && !g.reason.empty() && g.until;
-        return say(K::Ready, byItself && g.reason != "approval" ? "Scheduled" : "Ready", byItself ? "Installs by itself after " + when(*g.until) : "Ready to install");
+        const std::string manual = offer.back ? "The publisher goes back to " + s.available : "Ready to install";
+        return say(K::Ready, byItself && g.reason != "approval" ? "Scheduled" : "Ready", byItself ? "Installs by itself after " + when(*g.until) : manual);
     }
     if (offer.kind == Offer::Kind::Current && p.installed) return say(K::Current, "Up to date", "Up to date");
     if (offer.kind == Offer::Kind::Current) return say(K::Unknown, "No update", "Nothing to install: " + offer.reason);

@@ -144,7 +144,11 @@ RunResult MacOSXHost::runInstalled(const RunRequest &request)
 {
     std::vector<std::string> line{request.file};
     line.insert(line.end(), request.args.begin(), request.args.end());
-    return execute(line, request.folder, request.timeoutSeconds);
+    if (!request.attended) return execute(line, request.start(), request.timeoutSeconds);
+    if (access(request.file.c_str(), X_OK) != 0) return {RunResult::End::NotStarted, -1, request.file + " is not on this Mac"};
+    line.insert(line.begin(), {"/bin/sh", "-c", "\"$0\" \"$@\" &"});   // goes on without us
+    const RunResult r = execute(line, request.start(), request.timeoutSeconds);
+    return r.end == RunResult::End::Exited && r.exitCode == 0 ? RunResult{RunResult::End::Unknown, -1, {}} : r;
 }
 
 bool MacOSXHost::replaces(const std::string &extension) const { return AppInstaller::takes(extension); }

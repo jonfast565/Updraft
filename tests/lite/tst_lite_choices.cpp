@@ -197,6 +197,57 @@ public:
         UPDRAFT_COMPARE(c.runs(), before);
     }
 
+    // Nobody has to do anything by hand when the publisher takes a version back, even a recalled one.
+    void thePublisherTakesAVersionBack()
+    {
+        Computer c;
+        REQUIRE(c.run({"install", "fix"}));
+        c.offer("2.0.0", &TstLiteChoices::removable);
+        REQUIRE(c.run({"install", "fix"}));
+        c.u.policy(++c.serial, UpdateFolder::channel("1.0.0").set("recalled", Json(Json::Array{"2.0.0"})));
+        REQUIRE(c.run({"check"}));
+        REQUIRE(contains(c.fix().state.text, "Ready"));
+        c.automatic();
+        REQUIRE_MESSAGE(c.run({"check"}), c.why);
+        UPDRAFT_COMPARE(c.m.installedRuns.size(), std::size_t(1));   // the uninstaller of 2.0.0
+        UPDRAFT_COMPARE(c.fix().installed, std::string("1.0.0"));
+        REQUIRE(!c.fix().skipped);                                   // it was not a person's decision
+        c.u.policy(++c.serial, UpdateFolder::channel("2.0.0"));
+        REQUIRE(c.run({"check"}));
+        UPDRAFT_COMPARE(c.fix().installed, std::string("2.0.0"));    // and it may come again
+    }
+
+    // A version that changes data one way says so, and then a person cannot go back; the publisher still can.
+    void aVersionThatCannotBeUndone()
+    {
+        Computer c;
+        REQUIRE(c.run({"install", "fix"}));
+        c.offer("2.0.0", [](Json &a, Json &m) { removable(a, m); m.set("undo_allowed", false); });
+        REQUIRE(c.run({"install", "fix"}));
+        REQUIRE(!c.run({"rollback", "fix"}));
+        REQUIRE(contains(c.why, "does not allow going back from 2.0.0"));
+        UPDRAFT_COMPARE(c.m.installedRuns.size(), std::size_t(0));
+        c.u.release("1.0.0", "FIX.BAT", [](Json &, Json &m) { m.set("downgrade_allowed", true); });
+        REQUIRE_MESSAGE(c.run({"rollback", "fix"}), c.why);
+    }
+
+    // An uninstaller that fails is not run again at every check.
+    void aFailedWayBackWaitsForAPerson()
+    {
+        Computer c;
+        REQUIRE(c.run({"install", "fix"}));
+        c.offer("2.0.0", &TstLiteChoices::removable);
+        REQUIRE(c.run({"install", "fix"}));
+        c.automatic();
+        c.m.installedResult = {End::Exited, 7, {}};
+        c.u.policy(++c.serial);
+        c.run({"check"});
+        c.run({"check"});
+        UPDRAFT_COMPARE(c.m.installedRuns.size(), std::size_t(1));
+        UPDRAFT_COMPARE(c.fix().installed, std::string("2.0.0"));
+        UPDRAFT_COMPARE(c.fix().state.text, std::string("Failed"));
+    }
+
     void whyItCannotGoBack()
     {
         Computer c;
@@ -318,6 +369,9 @@ UPDRAFT_CASE(TstLiteChoices, waitsForTheWindow)
 UPDRAFT_CASE(TstLiteChoices, thePublisherForcesAfterAWhile)
 UPDRAFT_CASE(TstLiteChoices, changesTheChannel)
 UPDRAFT_CASE(TstLiteChoices, goesBackToTheVersionBefore)
+UPDRAFT_CASE(TstLiteChoices, thePublisherTakesAVersionBack)
+UPDRAFT_CASE(TstLiteChoices, aFailedWayBackWaitsForAPerson)
+UPDRAFT_CASE(TstLiteChoices, aVersionThatCannotBeUndone)
 UPDRAFT_CASE(TstLiteChoices, whyItCannotGoBack)
 UPDRAFT_CASE(TstLiteChoices, installsAgain)
 UPDRAFT_CASE(TstLiteChoices, aFailedHealthCheckGoesBack)

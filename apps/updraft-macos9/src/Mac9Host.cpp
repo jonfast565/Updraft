@@ -139,4 +139,15 @@ lite::RunResult Mac9Host::run(const lite::RunRequest &request)
     return source ? MacScript::run(*source, request.timeoutSeconds, [this] { working({}); }) : failed;
 }
 
+lite::RunResult Mac9Host::runInstalled(const lite::RunRequest &request)
+{
+    using End = lite::RunResult::End;
+    if (!request.args.empty()) return {End::NotStarted, -1, "Mac OS 9 cannot pass arguments"};
+    FSSpec spec;
+    if (MacFile::spec(request.file, &spec) != noErr) return {End::NotStarted, -1, request.file + " is not on this Mac"};
+    if (tellsHowItEnded(request.file)) return run(request);
+    const lite::RunResult r = MacApplication::start(spec);
+    return r.end == End::Unknown ? lite::RunResult{r.end, -1, "Mac OS 9 cannot tell how an application ended"} : r;
+}
+
 } // namespace updraft::macos9

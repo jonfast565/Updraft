@@ -25,6 +25,8 @@ struct UPDRAFT_LITE_EXPORT RunRequest {
     int timeoutSeconds = 3600;
     bool attended = false;             // start it and return: its window is the point
     std::string applications;          // where an application from an archive goes, "" = the system's own folder
+    std::string startIn = {};          // the folder a program starts in, "" = `folder`
+    const std::string &start() const { return startIn.empty() ? folder : startIn; }
 };
 
 struct UPDRAFT_LITE_EXPORT RunResult {
@@ -34,6 +36,8 @@ struct UPDRAFT_LITE_EXPORT RunResult {
     int exitCode = -1;
     std::string error;                 // why it did not start
 };
+
+class Computer;
 
 // An open file, or a connection to a server.
 class UPDRAFT_LITE_EXPORT Stream {
@@ -48,6 +52,7 @@ public:
 class UPDRAFT_LITE_EXPORT Host {
 public:
     virtual ~Host() = default;
+    virtual Computer *computer() { return nullptr; }          // null where Updraft packages cannot be installed
     virtual Paths paths() const = 0;
     virtual std::string platform() const = 0;                 // as in a manifest: "windows9x-x86"
     virtual std::string machineName() const = 0;              // only ever used hashed
@@ -81,7 +86,7 @@ public:
     virtual RunResult run(const RunRequest &request) = 0;
     // A program that is on this computer already: a health check, an uninstaller. `file` is its full path.
     virtual RunResult runInstalled(const RunRequest &) { return {RunResult::End::NotStarted, -1, "This system cannot tell how a program ended"}; }
-    virtual bool tellsHowItEnded() const { return false; }    // runInstalled works here
+    virtual bool tellsHowItEnded(const std::string &) const { return false; }   // runInstalled works here for that file
     // An application put in place of the one before: going back to an older one needs no uninstaller.
     virtual bool replaces(const std::string &) const { return false; }   // by extension
     // Who signed a file: "" = `subject` did, and the signature is good. Unknown is never good.

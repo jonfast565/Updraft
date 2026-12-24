@@ -6,6 +6,9 @@ updraft_add_library(lite
           src/Proxy.cpp include/updraft/lite/Proxy.h src/RandomPool.cpp include/updraft/lite/RandomPool.h src/Download.cpp include/updraft/lite/Download.h src/Files.cpp include/updraft/lite/Files.h
           src/Config.cpp include/updraft/lite/Config.h src/State.cpp include/updraft/lite/State.h
           src/Release.cpp include/updraft/lite/Release.h src/Engine.cpp include/updraft/lite/Engine.h
+          src/Computer.cpp include/updraft/lite/Computer.h include/updraft/lite/Setup.h src/setup/Setup.cpp src/setup/Ground.cpp src/setup/Ground.h
+          src/setup/Journal.cpp src/setup/Journal.h src/setup/PackageFile.cpp src/setup/PackageFile.h src/setup/Script.cpp src/setup/Script.h
+          src/setup/ScriptFiles.cpp src/setup/ScriptSystem.cpp
           src/Charset.cpp include/updraft/lite/Charset.h src/View.cpp include/updraft/lite/View.h
           src/Contents.cpp include/updraft/lite/Contents.h
           src/MacBinary.cpp include/updraft/lite/MacBinary.h
@@ -15,4 +18,4 @@ updraft_add_library(lite
           src/stuffit/Method13Tables.h src/stuffit/Arsenic.cpp
           src/Cli.cpp include/updraft/lite/Cli.h src/Host.cpp include/updraft/lite/Host.h
   PUBLIC_LIBS Updraft::base Updraft::model
-  PRIVATE_LIBS Updraft::sodium)
+  PRIVATE_LIBS Updraft::sodium Updraft::uds_lang Updraft::uds_runtime Updraft::package)

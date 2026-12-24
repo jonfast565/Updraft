@@ -50,7 +50,7 @@ private:
 
 } // namespace
 
-std::string MacApplication::unpack(const std::string &from, const FSSpec &where)
+std::string MacApplication::unpack(const std::string &from, const FSSpec &where, bool applicationOnly)
 {
     FSSpec source, to = where;
     if (MacFile::spec(from, &source) != noErr) return "The installer is gone";
@@ -58,7 +58,7 @@ std::string MacApplication::unpack(const std::string &from, const FSSpec &where)
     std::string why;
     const auto file = lite::MacBinary::parse(in.first(lite::MacBinary::kHeader), MacFile::dataSize(source), &why);
     if (!file) return why;
-    if (file->type != 'APPL') return "Not an application";
+    if (applicationOnly && file->type != 'APPL') return "Not an application";
     if (FSpCreate(&to, file->creator, file->type, 0) != noErr) return "Cannot write the installer (is the disk full?)";
     if (file->hasIcons) {
         constexpr unsigned short kHasBundle = 0x2000;
@@ -78,9 +78,15 @@ lite::RunResult MacApplication::open(const lite::RunRequest &request)
     const OSErr there = MacFile::spec(request.folder + ":Installer", &spec);
     if (there == noErr && FSpDelete(&spec) != noErr) { result.error = "The last installer is still open"; return result; }
     if (there != noErr && there != fnfErr) { result.error = "Cannot open " + request.folder; return result; }
-    result.error = unpack(request.file, spec);
+    result.error = unpack(request.file, spec, true);
     if (!result.error.empty()) return result;
 
+    return start(spec);
+}
+
+lite::RunResult MacApplication::start(FSSpec spec)
+{
+    lite::RunResult result;
     constexpr LaunchFlags kNoFileFlags = 0x0800;   // use the application's own
     LaunchParamBlockRec launch = {};
     launch.launchBlockID = extendedBlock;

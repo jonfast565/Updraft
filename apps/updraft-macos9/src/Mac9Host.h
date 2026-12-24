@@ -1,5 +1,6 @@
 #pragma once
 #include "InternetSettings.h"
+#include "Mac9Computer.h"
 #include "Tls.h"
 #include "updraft/lite/Host.h"
 
@@ -14,6 +15,7 @@ class Mac9Host : public lite::Host {
 public:
     lite::Paths paths() const override { return lite::Paths(lite::Paths::Style::Classic); }
     std::string platform() const override { return "macos9-ppc"; }
+    lite::Computer *computer() override { return &m_computer; }
     std::string machineName() const override;
     base::TimePoint now() const override;
     std::int64_t uptimeSeconds() const override;
@@ -24,6 +26,9 @@ public:
     std::unique_ptr<lite::Stream> connect(const std::string &server, int port, std::string *why) override;
     std::string refusal(const InstallerSpec &spec, const std::string &extension) const override;
     lite::RunResult run(const lite::RunRequest &request) override;
+    // An AppleScript says how it ended; an application never does.
+    lite::RunResult runInstalled(const lite::RunRequest &request) override;
+    bool tellsHowItEnded(const std::string &file) const override { return lite::Paths::extension(file) == ".applescript"; }
 
     // Mac OS 9 has no https and no random numbers: both are this client's own. What a person does with mouse and keys, and when, helps.
     bool securesItself() const override { return true; }
@@ -47,6 +52,7 @@ private:
     static void gather(lite::RandomPool &random);
 
     lite::Tls m_tls{*this, programFolder()};
+    Mac9Computer m_computer;
 };
 
 } // namespace updraft::macos9

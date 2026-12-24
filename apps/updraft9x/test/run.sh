@@ -94,6 +94,23 @@ cp "$ROOT/build/win9x/Updraft.exe" "$OUT/window/APP/UPDRAFT.EXE"; cp "$ROOT/buil
   printf 'DRIVE.EXE menu:107 wait:6000 menu:109 wait:1000 ask:soon shot:8ASK.BMP no menu:110 wait:6000 shot:9SKIP.BMP menu:120 > DRIVE3.TXT\r\ncopy APP\\status.ini SKIPPED.INI\r\n'
 } > "$OUT/window/GO.BAT"
 
+# an Updraft package: installed, upgraded, and put back when the third version fails
+mkdir "$OUT/package"
+CTL="$CTL" "$ROOT/tools/oldsystems/make-test-package.sh" windows9x-x86 "$KEY" "$OUT/package/UPDATES" "$OUT/files/package"
+settings package package
+sed -i '' 's|"enabled":true|"enabled":false|' "$OUT/package/APP/config.jsn"   # that is for vendors' installers only
+for v in 1 2 3; do
+  "$CTL" policy promote package $v.0.0 --file "$OUT/package/UPDATES/channels.json" --key "$KEY" >/dev/null
+  mkdir "$OUT/package/P$v"; cp "$OUT"/package/UPDATES/channels.json* "$OUT/package/P$v"
+done
+"$CTL" policy promote package 1.0.0 --file "$OUT/package/UPDATES/channels.json" --key "$KEY" >/dev/null
+mkdir "$OUT/package/P4"; cp "$OUT"/package/UPDATES/channels.json* "$OUT/package/P4"
+for v in 1 2 3 4; do
+  printf 'copy P%s\\*.* UPDATES\r\ncd APP\r\nUPDRAFT9X.EXE install package > ..\\I%s.TXT\r\ncd ..\r\nxcopy "C:\\Program Files\\Updraft Test\\*.*" F%s\\ /s /e\r\n' $v $v $v
+  printf 'REGEDIT /E R%s.TXT "HKEY_LOCAL_MACHINE\\Software\\Updraft Test"\r\nREGEDIT /E U%s.TXT "HKEY_LOCAL_MACHINE\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\updrafttest"\r\n' $v $v
+done > "$OUT/package/GO.BAT"
+printf 'dir "C:\\WINDOWS\\Start Menu\\Programs" > MENU.TXT\r\ndir APP\\undo > UNDO.TXT\r\n' >> "$OUT/package/GO.BAT"
+
 SERVER=
 stop_server() { [ -z "$SERVER" ] || kill "$SERVER" 2>/dev/null || true; }
 trap stop_server EXIT
@@ -124,7 +141,8 @@ fi
 "$ROOT/tools/win9x/run-on-windows95.sh" "$IMAGE" "$OUT/window" 240 & C=$!
 "$ROOT/tools/win9x/run-on-windows95.sh" "$IMAGE" "$OUT/quick" 240 & A=$!
 "$ROOT/tools/win9x/run-on-windows95.sh" "$IMAGE" "$OUT/slow" 400 & B=$!
-failed=0; wait $A || failed=1; wait $B || failed=1; wait $C || failed=1
+"$ROOT/tools/win9x/run-on-windows95.sh" "$IMAGE" "$OUT/package" 240 & E=$!
+failed=0; wait $A || failed=1; wait $B || failed=1; wait $C || failed=1; wait $E || failed=1
 [ -z "$SERVER" ] || wait $D || failed=1
 
 expect() {   # machine file text
@@ -158,6 +176,14 @@ done
 expect window DRIVE3.TXT 'driven'
 expect window SKIPPED.INI 'Paused=1'
 expect window SKIPPED.INI 'Title=bad 1.0.0 is skipped'
+P="$OUT/package/result"
+expect package I1.TXT 'package  1.0.0'; expect package F1/settings.ini 'from=install'; expect package F1/proof.txt '1.0.0'; expect package R1.TXT '"Version"="1.0.0"'; expect package R1.TXT '"Number"=dword:00000007'
+expect package U1.TXT 'Updraft Test'; expect package MENU.TXT 'Updraft Test.pif'; expect package MENU.TXT 'Updraft Test Notes.lnk'
+expect package I2.TXT 'package  2.0.0'; expect package F2/settings.ini 'from=upgrade 1.0.0'; expect package F2/program.txt 'version 2'; expect package R2.TXT '"Version"="2.0.0"'
+[ -f "$P/F1/only in one.txt" ] && [ ! -e "$P/F2/only in one.txt" ] && echo "ok    the old version's file is gone" || { echo "FAIL  the old version's file"; failed=1; }
+expect package I3.TXT 'it cannot go on'
+diff -r -x proof.txt "$P/F2" "$P/F3" >/dev/null && cmp -s "$P/R2.TXT" "$P/R3.TXT" && echo "ok    a failed version leaves everything as it was" || { echo "FAIL  the failed version left something"; failed=1; }
+expect package I4.TXT 'package  1.0.0'; expect package F4/settings.ini 'from=downgrade 2.0.0'; expect package R4.TXT '"Version"="1.0.0"'
 expect slow STATUS.TXT 'endless  -  Failed: Not finished after 1 min'
 if [ -n "$SERVER" ]; then
   for at in HTTP GOPHER; do

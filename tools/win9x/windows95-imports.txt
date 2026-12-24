@@ -7,6 +7,9 @@ KERNEL32.DLL CreateMutexA
 KERNEL32.DLL CreateProcessA
 KERNEL32.DLL DeleteCriticalSection
 KERNEL32.DLL EnterCriticalSection
+KERNEL32.DLL FindClose
+KERNEL32.DLL FindFirstFileA
+KERNEL32.DLL FindNextFileA
 KERNEL32.DLL FormatMessageA
 KERNEL32.DLL FreeLibrary
 KERNEL32.DLL GetComputerNameA
@@ -14,6 +17,7 @@ KERNEL32.DLL GetCurrentProcess
 KERNEL32.DLL GetCurrentProcessId
 KERNEL32.DLL GetCurrentThreadId
 KERNEL32.DLL GetDiskFreeSpaceA
+KERNEL32.DLL GetEnvironmentVariableA
 KERNEL32.DLL GetExitCodeProcess
 KERNEL32.DLL GetFileAttributesA
 KERNEL32.DLL GetFileInformationByHandle
@@ -28,9 +32,11 @@ KERNEL32.DLL GetSystemDirectoryA
 KERNEL32.DLL GetSystemInfo
 KERNEL32.DLL GetSystemTime
 KERNEL32.DLL GetSystemTimeAsFileTime
+KERNEL32.DLL GetTempPathA
 KERNEL32.DLL GetTickCount
 KERNEL32.DLL GetTimeZoneInformation
 KERNEL32.DLL GetVersion
+KERNEL32.DLL GetVersionExA
 KERNEL32.DLL GetVolumeInformationA
 KERNEL32.DLL GetWindowsDirectoryA
 KERNEL32.DLL GlobalAlloc
@@ -46,6 +52,7 @@ KERNEL32.DLL LoadLibraryW
 KERNEL32.DLL LocalFree
 KERNEL32.DLL MultiByteToWideChar
 KERNEL32.DLL QueryPerformanceCounter
+KERNEL32.DLL RemoveDirectoryA
 KERNEL32.DLL ResumeThread
 KERNEL32.DLL SetErrorMode
 KERNEL32.DLL SetEvent

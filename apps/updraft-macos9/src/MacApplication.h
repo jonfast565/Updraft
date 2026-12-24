@@ -10,9 +10,10 @@ namespace updraft::macos9 {
 class MacApplication {
 public:
     static lite::RunResult open(const lite::RunRequest &request);
+    static lite::RunResult start(FSSpec application);   // one that is on this Mac
 
-private:
-    static std::string unpack(const std::string &from, const FSSpec &to);   // "" when it is ready to open
+    // The file wrapped as MacBinary, with both its forks. "" when it is there whole.
+    static std::string unpack(const std::string &from, const FSSpec &to, bool applicationOnly);
 };
 
 } // namespace updraft::macos9

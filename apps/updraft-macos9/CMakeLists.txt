@@ -13,7 +13,7 @@ include("${CMAKE_CURRENT_LIST_DIR}/../../cmake/LiteCore.cmake")
 
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 add_application(Updraft CREATOR "UpDr" FILES
-  src/main.cpp src/MainWindow.cpp src/MainWindow.h src/Mac9Host.cpp src/Mac9Host.h src/MacFile.cpp src/MacFile.h
+  src/main.cpp src/MainWindow.cpp src/MainWindow.h src/Mac9Host.cpp src/Mac9Host.h src/Mac9Computer.cpp src/Mac9Computer.h src/MacFile.cpp src/MacFile.h
   src/ListPane.cpp src/ListPane.h src/NotesPane.cpp src/NotesPane.h src/ScrollBar.cpp src/ScrollBar.h src/Platinum.h src/MacApplication.cpp src/MacApplication.h src/MacArchive.cpp src/MacArchive.h src/MacScript.cpp src/MacScript.h
   src/MacTcp.cpp src/MacTcp.h src/InternetSettings.cpp src/InternetSettings.h src/SharedLibrary.h src/Question.cpp src/Question.h src/updraft.r src/icons.r)
 target_link_libraries(Updraft PRIVATE updraft_lite_core AppearanceLib)

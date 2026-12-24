@@ -124,7 +124,7 @@ Win9xHost::Ended Win9xHost::start(std::string line, const RunRequest &request, b
     si.wShowWindow = minimized ? SW_SHOWMINNOACTIVE : SW_SHOWNORMAL;
     const NtJob job;
     const UINT mode = SetErrorMode(0);   // a started program gets the usual error messages, not this one's silence
-    e.started = CreateProcessA(nullptr, line.data(), nullptr, nullptr, FALSE, CREATE_NEW_CONSOLE | (job ? CREATE_SUSPENDED : 0), nullptr, request.folder.c_str(), &si, &pi) != 0;
+    e.started = CreateProcessA(nullptr, line.data(), nullptr, nullptr, FALSE, CREATE_NEW_CONSOLE | (job ? CREATE_SUSPENDED : 0), nullptr, request.start().c_str(), &si, &pi) != 0;
     if (!e.started) e.error = GetLastError() == ERROR_ELEVATION_REQUIRED ? "It needs an administrator" : Win::error("Could not be started");
     SetErrorMode(mode);
     if (!e.started) return e;
@@ -152,6 +152,9 @@ RunResult Win9xHost::run(const RunRequest &request)
 RunResult Win9xHost::runInstalled(const RunRequest &request)
 {
     if (GetFileAttributesA(request.file.c_str()) == INVALID_FILE_ATTRIBUTES) return {RunResult::End::NotStarted, -1, request.file + " is not on this computer"};
+    const std::string extension = lite::Paths::extension(request.file);
+    if (extension == ".bat" || extension == ".cmd")
+        if (std::string why = BatchWrapper::refusal(request.args); !why.empty()) return {RunResult::End::NotStarted, -1, std::move(why)};
     const RunResult r = run(request);
     return r.end == RunResult::End::Unknown ? RunResult{r.end, -1, "Windows cannot tell how it ended"} : r;
 }

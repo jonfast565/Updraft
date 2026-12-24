@@ -29,7 +29,7 @@ function(updraft_old_windows client window nt)
   endif()
   add_executable(${client} src/main.cpp src/Win9xHost.cpp src/Win9xHost.h src/BatchWrapper.cpp src/BatchWrapper.h src/NtFeatures.h src/NtSystem.cpp src/NtSystem.h
     src/NtWeb.cpp src/NtWeb.h src/NtSigner.cpp src/NtSigner.h src/NtService.cpp src/NtService.h src/SystemDll.h src/SystemProxy.cpp src/SystemProxy.h src/SystemRandom.cpp src/SystemRandom.h
-    src/Winsock.cpp src/Winsock.h src/client.rc)
+    src/Winsock.cpp src/Winsock.h src/WinComputer.cpp src/WinComputer.h src/WinRegistry.cpp src/client.rc)
   target_link_libraries(${client} PRIVATE updraft_lite_core)
   target_compile_options(${client} PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-Wall;-Wextra;-Wno-cast-function-type>)
   add_executable(${window} WIN32 window/main.cpp window/MainWindow.cpp window/MainWindow.h window/AskDialog.cpp window/AskDialog.h window/Tray.cpp window/Tray.h

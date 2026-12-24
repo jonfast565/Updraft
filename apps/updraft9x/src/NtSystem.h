@@ -16,8 +16,9 @@ public:
     // folder, else why not. Also "" for anyone but an administrator, and on a disk without permissions.
     static std::string distrust(const std::string &path);
 
-private:
     static bool administrator();
+
+private:
     static bool trusted(void *sid);
 };
 

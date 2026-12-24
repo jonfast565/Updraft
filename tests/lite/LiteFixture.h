@@ -45,6 +45,9 @@ public:
         return result;
     }
 
+    lite::Computer *computer() override { return ground; }
+    lite::Computer *ground = nullptr;       // null: no Updraft packages
+
     // What a system may or may not have.
     bool tellsEnds = true, replacesAll = false, https = false, ownHttps = false, signers = false;
     std::string signer = "ACME";
@@ -57,7 +60,7 @@ public:
     std::vector<std::string> securedFor;    // the servers whose certificate was asked for
     std::string distrusted;
 
-    bool tellsHowItEnded() const override { return tellsEnds; }
+    bool tellsHowItEnded(const std::string &) const override { return tellsEnds; }
     bool replaces(const std::string &) const override { return replacesAll; }
     bool secure() const override { return https; }
     bool securesItself() const override { return ownHttps; }

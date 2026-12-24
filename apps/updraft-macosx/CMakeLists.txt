@@ -9,7 +9,7 @@ endif()
 include("${CMAKE_CURRENT_LIST_DIR}/../../cmake/LiteCore.cmake")
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 
-add_executable(updraft-client src/main.cpp src/OldLibrary.cpp src/MacOSXHost.cpp src/MacOSXHost.h src/Tcp.cpp src/Tcp.h src/AppInstaller.cpp
+add_executable(updraft-client src/main.cpp src/OldLibrary.cpp src/MacOSXHost.cpp src/MacOSXHost.h src/MacOSXComputer.cpp src/MacOSXComputer.h src/Tcp.cpp src/Tcp.h src/AppInstaller.cpp
                src/AppInstaller.h src/SystemWeb.cpp src/SystemWeb.h src/SitWriter.cpp src/SitWriter.h src/Tree.cpp src/Tree.h)
 target_link_libraries(updraft-client PRIVATE updraft_lite_core "-framework SystemConfiguration" "-framework CoreServices" "-framework CoreFoundation")
 target_compile_options(updraft-client PRIVATE -Wall -Wextra -Wno-deprecated-declarations)   # the calls of 10.4 are old by now
