@@ -1,6 +1,6 @@
 #pragma once
 #include "updraft/fleet_ui/Export.h"
-#include "updraft/packager_ui/BackgroundJob.h"
+#include "updraft/ui_style/BackgroundJob.h"
 #include "updraft/packager_ui/PathEdit.h"
 #include "updraft/publish/PolicyPublisher.h"
 
@@ -57,7 +57,7 @@ private:
     QSettings *m_settings = nullptr;
     QString m_copies;
     QList<Work> m_waiting;
-    packager_ui::BackgroundJob *m_job;
+    ui_style::BackgroundJob *m_job;
 };
 
 // "Publishing" in Settings.

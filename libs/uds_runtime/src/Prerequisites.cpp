@@ -2,6 +2,7 @@
 #include "updraft/base/Fs.h"
 #include "updraft/base/Json.h"
 #include "updraft/base/Process.h"
+#include "updraft/base/SystemStats.h"
 #include "updraft/uds/Files.h"
 #include "updraft/uds/Registry.h"
 #include "updraft/uds/SystemProbe.h"
@@ -136,6 +137,26 @@ void evaluateDiskSpace(Machine &m, const Req &r, Status &st)
     if (!st.met) st.message = "Not enough disk space: " + Text::bytesSi(need) + " needed on " + shown + ", " + Text::bytesSi(have) + " available.";
 }
 
+std::int64_t memoryBytes(const Machine &m)
+{
+    if (sandboxed(m)) {
+        const Json f = fake(m);
+        if (const Json &v = f["memory_bytes"]; v.isNumber()) return std::int64_t(v.asNumber());
+    }
+    return base::SystemStats::memory().totalBytes;
+}
+
+void evaluateMemory(Machine &m, const Req &r, Status &st)
+{
+    std::int64_t need = 0;
+    if (!Text::toInt64(r.arg(0), &need)) need = 0;
+    const std::int64_t have = memoryBytes(m);
+    st.what = Text::bytesSi(need) + " of memory";
+    st.found = have < 0 ? "unknown" : Text::bytesSi(have);
+    st.met = have >= need;
+    if (!st.met) st.message = "This program needs " + st.what + "; " + (have < 0 ? "how much this computer has can't be told." : "this computer has " + st.found + ".");
+}
+
 void evaluateRuntime(Machine &m, const Req &r, Status &st)
 {
     const std::string name = r.arg(0), need = r.arg(1);
@@ -175,7 +196,7 @@ Status evaluate(Machine &m, const RequirementIR &ir)
 {
     using Check = void (*)(Machine &, const Req &, Status &);
     static const std::map<std::string, Check> checks = {
-        {"os", evaluateOs}, {"diskspace", evaluateDiskSpace}, {"runtime", evaluateRuntime}, {"command", evaluateCommand}, {"check", evaluateCheck},
+        {"os", evaluateOs}, {"diskspace", evaluateDiskSpace}, {"memory", evaluateMemory}, {"runtime", evaluateRuntime}, {"command", evaluateCommand}, {"check", evaluateCheck},
     };
     const Req r{ir};
     Status st;

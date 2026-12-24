@@ -11,6 +11,7 @@ is the control plane for pushing, staging and recalling versions.
 | `updraftd` / `updraft` | the update agent (daemon) and its tray / menu-bar app |
 | `updraft-fleet` | the fleet console: machines, telemetry, compliance, and signed software pushes ([docs/fleet-console.md](docs/fleet-console.md)) |
 | `updraft-packager` | makes packages and signed releases out of any file: installer, `.dmg`, app, archive, script or folder ([docs/packager.md](docs/packager.md)); also a page of the fleet console |
+| `updraft-ide` | writes installer scripts and designs their pages, with a preview and a build ([docs/ide.md](docs/ide.md)); also a window of the fleet console |
 | `updraft-fleet-server` | collects agent reports and relays signed commands (an untrusted relay: it cannot forge a command) |
 | `updraftctl` | the publisher's CLI: build packages, sign and edit policy, `fleet machines|compliance|push` |
 
@@ -77,6 +78,8 @@ still untested (see "Not verified" below).
 | `libs/publish` | manifest builder, policy editor (promote / rollout / recall / pin), GitHub write client |
 | `libs/packager` | what a file of any kind is, and the package made of it (std C++): recogniser, recipe, `.upkg` / `.dmg` / signed release |
 | `libs/packager_ui`, `apps/updraft-packager` | the packager's screen (one widget, also a page of the fleet console) and the app around it |
+| `libs/ide_ui`, `apps/updraft-ide` | the script IDE (one window, also opened by the fleet console) and the app around it |
+| `libs/code_edit` | the text editor for scripts: highlighting, completion, problems, find and replace; the script editor, the rules and the IDE share it |
 | `libs/mac_apps` | Mac applications, disk images and code signatures, through the system's own tools (std C++; agent and packager share it) |
 | `apps/updraftctl` | CLI: `compile`, `lint`, `package`, `inspect`, `run`, `uninstall`, `sfx`, `keygen`, `release create`, `policy …`, `verify`, `agent …` |
 | `apps/updraftd` | the daemon, on `io::EventLoop` and libcurl (links no Qt); `install-service` / `uninstall-service` write a launchd plist or systemd unit, or on Windows register the `UpdraftAgent` service (and the tray app, when it sits beside the agent) |
@@ -831,7 +834,7 @@ Two flags, both off by default:
 - Built and tested on macOS only, but only against sandboxes/fakes where they touch the OS: agent self-update (restart + rollback), custom wizard pages, locked-file / delete-on-reboot, firewall / scheduled-task ops, delta updates, `LangString` and wizard translations, `--sign-cmd`. The real `netsh`/`schtasks`/`ufw`/`launchctl` calls, `MoveFileEx`, and Authenticode/`codesign`/notarization with real certificates have never run. The PE-signed trailer lookup was tested with synthetic PE headers, not a real signed `.exe`.
 - The `de/fr/es` translations were machine-written and need a native-speaker review.
 - **macOS single-file installers cannot be signed or notarized as they are.** Checked here with an ad-hoc signature: `codesign` refuses a Mach-O with a package appended ("main executable failed strict validation"), and `updraftctl sfx --sign-cmd` correctly reports the failure instead of shipping the file. For macOS, ship a `.pkg`/`.dmg` or an app bundle that carries the package in `Resources`. The PE (Windows) path is the one `--sign-cmd` is designed for, and it has only been tested with synthetic PE headers.
-- Packages built with `LangString`, custom pages or wizard branding (`WizardIcon`/`WizardImage`/`WizardColor`) keep script format 1, so an older setup shows them without those parts. Scripts with `Requires` or `Activation` are format 2 and an older setup refuses them (tested by reading a format-3 program). This includes `Activation` packages built before the gate existed: a setup from before it refuses new activation packages. Agent configs and manifests have no version number: an older agent ignores `install_mode`, `source` and `report`.
+- Packages built with `LangString`, custom pages or wizard branding (`WizardIcon`/`WizardImage`/`WizardColor`) keep script format 1, so an older setup shows them without those parts. Scripts with `Requires` or `Activation` are format 2 (`Requires memory` 4) and an older setup refuses them (tested by reading a format-3 program). This includes `Activation` packages built before the gate existed: a setup from before it refuses new activation packages. Agent configs and manifests have no version number: an older agent ignores `install_mode`, `source` and `report`.
 - **Prerequisites** are tested against the sandbox's `prereqs.json`. The real detectors (registry for `vcredist-*`,
   `dotnet --list-runtimes`, free disk space through `QStorageInfo`, `/detect` commands) ran only on this Mac where they
   apply (disk space, commands); the Windows registry path and a real bundled runtime installer have never run.

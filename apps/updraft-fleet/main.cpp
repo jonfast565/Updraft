@@ -42,6 +42,7 @@ int main(int argc, char **argv)
     QObject::connect(window.session(), &fleet_ui::SessionController::forgotten, [&settings] { settings.remove("token"); });
 
     window.packager()->setSettings(&settings);
+    window.setIdeSettings(&settings);
     window.publishing()->setSettings(&settings);
     window.rotation()->setRecord(QString::fromStdString(rotation::RotationRecord::systemFile()));
     window.restoreView(settings);

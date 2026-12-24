@@ -1,5 +1,5 @@
 #pragma once
-#include "updraft/packager_ui/Export.h"
+#include "updraft/ui_style/Export.h"
 
 #include <QObject>
 #include <QString>
@@ -8,10 +8,10 @@
 #include <functional>
 #include <thread>
 
-namespace updraft::packager_ui {
+namespace updraft::ui_style {
 
 // One piece of slow work at a time, off the window's thread. Going away stops it and waits for that.
-class UPDRAFT_PACKAGER_UI_EXPORT BackgroundJob : public QObject {
+class UPDRAFT_UI_STYLE_EXPORT BackgroundJob : public QObject {
     Q_OBJECT
 public:
     explicit BackgroundJob(QObject *parent = nullptr) : QObject(parent) {}
@@ -41,4 +41,4 @@ private:
     bool m_running = false;
 };
 
-} // namespace updraft::packager_ui
+} // namespace updraft::ui_style

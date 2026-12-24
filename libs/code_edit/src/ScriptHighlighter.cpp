@@ -1,11 +1,11 @@
-#include "updraft/fleet_ui/ScriptHighlighter.h"
+#include "updraft/code_edit/ScriptHighlighter.h"
 #include "updraft/ui_style/Theme.h"
 
 #include <QApplication>
 #include <QMap>
 #include <QTextBlock>
 
-namespace updraft::fleet_ui {
+namespace updraft::code_edit {
 
 using T = ScriptToken;
 
@@ -21,9 +21,12 @@ ScriptHighlighter::ScriptHighlighter(QTextDocument *doc) : QSyntaxHighlighter(do
 
 void ScriptHighlighter::setInterpreter(const QString &interpreter)
 {
-    if (interpreter == m_interpreter) return;
-    m_interpreter = interpreter;
-    m_lexer = fleet::ScriptLexer::forInterpreter(interpreter.toStdString());
+    if (interpreter != this->interpreter()) setLanguage(std::make_shared<ScriptLanguage>(interpreter));
+}
+
+void ScriptHighlighter::setLanguage(std::shared_ptr<const CodeLanguage> language)
+{
+    m_language = std::move(language);
     rehighlight();
 }
 
@@ -51,10 +54,10 @@ void ScriptHighlighter::highlightBlock(const QString &line)
 {
     setCurrentBlockState(0);
     setCurrentBlockUserData(nullptr);
-    if (!m_lexer) return;
+    if (!m_language) return;
     auto data = std::make_unique<ScriptLineData>();
     if (const auto *before = static_cast<ScriptLineData *>(currentBlock().previous().userData())) data->after = before->after;
-    data->spans = m_lexer->line(view(line), &data->after);
+    data->spans = m_language->line(view(line), &data->after);
     const QPalette palette = QApplication::palette();
     for (const ScriptSpan &s : data->spans) setFormat(s.offset, s.length, formatFor(s.kind, palette));
     setCurrentBlockState(int(data->after.hash() & 0x7fffffffu));
@@ -70,4 +73,4 @@ QList<QList<ScriptSpan>> ScriptHighlighter::classify(const QString &interpreter,
     return out;
 }
 
-} // namespace updraft::fleet_ui
+} // namespace updraft::code_edit
