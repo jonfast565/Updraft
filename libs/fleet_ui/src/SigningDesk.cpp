@@ -46,6 +46,15 @@ void SigningDesk::load(Then then)
     });
 }
 
+void SigningDesk::forget()
+{
+    m_round.reset();
+    m_file.reset();
+    m_signer = {};
+    m_problem.clear();
+    emit changed();
+}
+
 QList<Renewal::State> SigningDesk::states() const
 {
     if (!m_round) return {};

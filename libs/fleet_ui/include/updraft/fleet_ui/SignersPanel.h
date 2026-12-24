@@ -13,6 +13,8 @@
 
 namespace updraft::fleet_ui {
 
+struct SignerChange;
+
 // "Signing" on the Accounts page: the people and services that may sign, how long their certificates last, and the requests that wait. Every
 // change is a new trust file, so each one asks for the root's key.
 class UPDRAFT_FLEET_UI_EXPORT SignersPanel : public QWidget {
@@ -54,7 +56,7 @@ private:
     void selectionChanged(Row *from);
     std::optional<Account> selected() const;
     std::optional<certs::Renewal> request() const;
-    void change(const RootKeyDialog::Text &text, SigningDesk::Edit edit, const QString &done);
+    void change(const SignerChange &c);
     void renewAll();
     void askGrant();
     void askRights();

@@ -6,7 +6,7 @@ using ui_style::Tone;
 
 ConsoleDesk::ConsoleDesk(ConsoleCore *core, QObject *parent)
     : QObject(parent), m_core(core), m_signIn(core->client(), core->session()->store(), core->session()->browser()), m_machines(core), m_sending(core), m_rollouts(core), m_activity(core),
-      m_software(core), m_compliance(core), m_scripts(core), m_review(core), m_sessions(core)
+      m_software(core), m_compliance(core), m_scripts(core), m_accounts(core), m_me(core), m_review(core), m_sessions(core)
 {
     using C = QtFleetClient;
     using S = SessionController;
@@ -22,6 +22,9 @@ ConsoleDesk::ConsoleDesk(ConsoleCore *core, QObject *parent)
     core->setOpenSession([this](fleet::CommandAction kind, const QString &machine, const QString &name) { m_sessions.open(kind, machine, name); });
     m_compliance.setAsk([this](const SureQuestion &question, std::function<void()> yes) { m_sure.ask(question, std::move(yes)); });
     m_software.setAsk([this](const SureQuestion &question, std::function<void()> yes) { m_sure.ask(question, std::move(yes)); });
+    m_accounts.setAsk([this](const SureQuestion &question, std::function<void()> yes) { m_sure.ask(question, std::move(yes)); });
+    session()->setAskAccount([this] { m_me.begin(); });
+    session()->setAskOwed([this](const std::string &owes) { m_me.settle(owes); });
     connect(m_software.sorting(), &SortingDesk::machinesWanted, this, [this](const QString &category, const QString &tag) { m_machines.clearFilters(); m_machines.setValue(category, tag); setPlace(Machines); });
     connect(m_software.sorting(), &SortingDesk::smartGroupWanted, this, [this](const QString &id) { m_machines.clearFilters(); m_machines.setSmartGroup(id); setPlace(Machines); });
     connect(m_software.assigned(), &AssignDesk::machineWanted, this, &ConsoleDesk::openMachine);
@@ -40,6 +43,7 @@ ConsoleDesk::ConsoleDesk(ConsoleCore *core, QObject *parent)
         m_software.empty();
         m_compliance.empty();
         m_scripts.empty();
+        m_accounts.empty();
         say({});
     });
     const auto overview = [this, client] { m_overview.put(client->machines(), client->fleet(), client->commands()); emit changed(); };
@@ -65,6 +69,7 @@ void ConsoleDesk::setPlace(int place)
     m_activity.setShown(place == Activity);
     m_scripts.setShown(place == Scripts);
     m_rollouts.setShown(place == Rollouts);
+    m_accounts.setShown(place == Accounts);
     emit placeChanged();
 }
 

@@ -36,6 +36,10 @@ public:
     // Shows a window's own way to sign in; it answers with signedIn() or tokenAccepted(). Without one there is SignInDialog.
     using Ask = std::function<void(const QUrl &server, const QString &reason)>;
     void setAsk(Ask ask) { m_ask = std::move(ask); }
+    // The same for My account, and for what somebody owes before going on ("password", "two-factor"). Without them there are the dialogs.
+    void setAskAccount(std::function<void()> show) { m_askAccount = std::move(show); }
+    void setAskOwed(std::function<void(const std::string &owes)> ask) { m_askOwed = std::move(ask); }
+    void identify();                                  // asks the server again who this is
     secret_store::SecretStore *store() const { return m_store; }
     const std::function<bool(const QUrl &)> &browser() const { return m_browser; }
 
@@ -75,7 +79,6 @@ protected:
     bool eventFilter(QObject *o, QEvent *e) override;   // the person's own input is what keeps a session alive
 
 private:
-    void identify();
     void settleWhatIsOwed();
     void setSession(const std::optional<fleet_client::Session> &session);
     void onEnded(const QString &why);
@@ -91,6 +94,8 @@ private:
     std::function<bool(const QUrl &)> m_browser;
     RoleGate *m_gate;
     Ask m_ask;
+    std::function<void()> m_askAccount;
+    std::function<void(const std::string &)> m_askOwed;
     QPointer<SignInDialog> m_dialog;
     QPointer<AccountDialog> m_account;
     std::optional<fleet_client::Session> m_session;

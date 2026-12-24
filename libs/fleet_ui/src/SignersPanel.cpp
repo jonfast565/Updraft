@@ -4,9 +4,8 @@
 #include "updraft/base/Text.h"
 #include "updraft/fleet/SigningMode.h"
 #include "updraft/fleet_ui/DialogParts.h"
+#include "updraft/fleet_ui/SignerChange.h"
 #include "updraft/fleet_ui/TrustPanel.h"
-#include "updraft/qt_convert/QtJson.h"
-#include "updraft/qt_convert/QtTime.h"
 #include "updraft/ui_style/InfoBubble.h"
 
 #include <QFile>
@@ -14,7 +13,6 @@
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QInputDialog>
-#include <QLocale>
 #include <QMenu>
 #include <QSignalBlocker>
 #include <QVBoxLayout>
@@ -27,7 +25,6 @@ using base::Time;
 using base::TimePoint;
 using certs::Renewal;
 using certs::RenewalRound;
-using certs::TrustEditor;
 using fleet::SigningMode;
 using ui_style::InfoBubble;
 using ui_style::Tone;
@@ -39,15 +36,6 @@ enum WaitingCol { For, Key, What, WaitingCols };
 constexpr int kId = Qt::UserRole;
 
 QString q(const std::string &s) { return QString::fromStdString(s); }
-
-QString day(TimePoint t) { return QLocale().toString(QtTime::fromStd(t).toLocalTime().date(), QLocale::ShortFormat); }
-
-QString waitsAs(Renewal::State s)
-{
-    static const std::map<Renewal::State, QString> kSay{{Renewal::State::Ready, QStringLiteral("Renewal, proven")}, {Renewal::State::Granted, QStringLiteral("Granted")}, {Renewal::State::NewAccount, QStringLiteral("New account")},
-                                                        {Renewal::State::NoProof, QStringLiteral("Not proven")}, {Renewal::State::Rival, QStringLiteral("Another key waits under this name")}};
-    return kSay.at(s);
-}
 }
 
 SignersPanel::SignersPanel(SigningDesk *desk, QWidget *parent)
@@ -137,13 +125,7 @@ void SignersPanel::say(const QString &text, Tone tone) { P::say(m_result, text, 
 
 // ---- showing -------------------------------------------------------------------------------------------------------------------
 
-QString SignersPanel::stateOf(const Account &a, TimePoint now)
-{
-    const auto left = a.until() - now;
-    if (left <= left.zero()) return QStringLiteral("Ended");
-    if (left <= AccountCertificate::kRenewBefore) return QStringLiteral("Ends in %1 days").arg(std::chrono::ceil<std::chrono::days>(left).count());
-    return a.certificates.size() > 1 ? QStringLiteral("Old and new both count") : QString();
-}
+QString SignersPanel::stateOf(const Account &a, TimePoint now) { return SignerChange::stateOf(a, now); }
 
 void SignersPanel::show()
 {
@@ -171,11 +153,11 @@ void SignersPanel::fill(Row *t, Account::Kind kind)
         if (a.kind != kind) continue;
         const int r = t->rowCount();
         t->insertRow(r);
-        const QString cells[ColCount] = {q(a.name()), a.may.empty() ? QStringLiteral("Nothing") : TrustPanel::mayText(a), a.allMachines ? QStringLiteral("All") : QString::number(a.machines.size()), day(a.until()), stateOf(a, now)};
+        const QString cells[ColCount] = {q(a.name()), a.may.empty() ? QStringLiteral("Nothing") : TrustPanel::mayText(a), a.allMachines ? QStringLiteral("All") : QString::number(a.machines.size()), SignerChange::day(a.until()), stateOf(a, now)};
         for (int c = 0; c < ColCount; ++c) t->setItem(r, c, new QTableWidgetItem(cells[c]));
         t->item(r, Name)->setData(kId, q(a.id));
         QStringList keys;
-        for (const AccountCertificate &c : a.certificates) keys << QStringLiteral("%1, until %2").arg(q(c.fingerprint()), day(c.until));
+        for (const AccountCertificate &c : a.certificates) keys << QStringLiteral("%1, until %2").arg(q(c.fingerprint()), SignerChange::day(c.until));
         t->item(r, Name)->setToolTip(q(a.id) + u'\n' + keys.join(u'\n'));
         t->item(r, May)->setToolTip(q(base::Text::join(a.may, ", ")));
         if (q(a.id) == kept) t->selectRow(r);
@@ -194,7 +176,7 @@ void SignersPanel::fillWaiting()
         const QString fingerprint = q(one.fingerprint());
         m_waiting->setItem(r, For, new QTableWidgetItem(q(one.account())));
         m_waiting->setItem(r, Key, new QTableWidgetItem(q(KeyFingerprint::shortForm(one.fingerprint()))));
-        m_waiting->setItem(r, What, new QTableWidgetItem(waitsAs(states[r])));
+        m_waiting->setItem(r, What, new QTableWidgetItem(SignerChange::waitsAs(states[r])));
         m_waiting->item(r, For)->setData(kId, fingerprint);
         m_waiting->item(r, Key)->setToolTip(fingerprint);
     }
@@ -207,19 +189,11 @@ void SignersPanel::fillWaiting()
 // The mode is what the rights come to. When none fits, they were changed one by one.
 void SignersPanel::fillMode()
 {
-    const std::pair<SigningMode::Kind, QString> modes[] = {{SigningMode::Kind::Central, QStringLiteral("The server signs")}, {SigningMode::Kind::TwoPeople, QStringLiteral("The server signs, two people for code")},
-                                                           {SigningMode::Kind::People, QStringLiteral("People only")}};
     const QSignalBlocker quiet(m_mode);
     m_mode->clear();
-    int now = -1;
-    for (const auto &[kind, text] : modes) {
-        m_mode->addItem(text, int(kind));
-        if (!m_desk->file() || now >= 0) continue;
-        const auto c = SigningMode::change(kind, *m_desk->file());
-        if (c.may.empty() && c.cosign == m_desk->file()->cosign) now = m_mode->count() - 1;
-    }
+    for (const auto kind : {SigningMode::Kind::Central, SigningMode::Kind::TwoPeople, SigningMode::Kind::People}) m_mode->addItem(SignerChange::modeName(kind), int(kind));
     m_mode->setPlaceholderText(QStringLiteral("Set one by one"));
-    m_mode->setCurrentIndex(now);
+    m_mode->setCurrentIndex(m_desk->file() ? m_mode->findData(SignerChange::modeOf(*m_desk->file())) : -1);
     m_mode->setEnabled(m_desk->file().has_value());
 }
 
@@ -227,10 +201,7 @@ void SignersPanel::showServer()
 {
     const QJsonObject &s = m_desk->signer();
     m_replaceServer->setVisible(!s.isEmpty());
-    const QString problem = s.value(u"problem").toString();
-    m_server->setText(s.isEmpty() ? QStringLiteral("This server has no account and signs nothing.")
-                      : problem.isEmpty() ? QStringLiteral("This server signs as %1.").arg(s.value(u"account").toString())
-                                          : QStringLiteral("This server (%1) signs nothing: %2.").arg(s.value(u"account").toString(), problem));
+    m_server->setText(SignerChange::serverText(s));
     m_server->setToolTip(s.value(u"fingerprint").toString());
 }
 
@@ -273,59 +244,26 @@ std::optional<Renewal> SignersPanel::request() const
 
 // ---- changing ------------------------------------------------------------------------------------------------------------------
 
-void SignersPanel::change(const RootKeyDialog::Text &text, SigningDesk::Edit edit, const QString &done)
+void SignersPanel::change(const SignerChange &c)
 {
-    if (const std::string root = askRoot(text); !root.empty()) m_desk->change(root, std::move(edit), done);
+    const std::string root = askRoot({c.title, c.summary, c.warning, c.verb});
+    if (root.empty()) return;
+    if (c.edit) m_desk->change(root, c.edit, c.done);
+    else m_desk->renewAll(root);
 }
 
-void SignersPanel::renewAll()
-{
-    QStringList who;
-    const auto states = m_desk->states();
-    for (int i = 0; i < states.size(); ++i) if (states[i] == Renewal::State::Ready) who << q(m_desk->round()->requests[std::size_t(i)].account());
-    const std::string root = askRoot({QStringLiteral("Renew certificates"), QStringLiteral("90 more days for: %1.").arg(who.join(QStringLiteral(", "))), {}, QStringLiteral("Renew")});
-    if (!root.empty()) m_desk->renewAll(root);
-}
+void SignersPanel::renewAll() { change(SignerChange::renewAll(*m_desk)); }
 
-// The request itself goes along, found again by its fingerprint: only the key a person compared gets in.
-void SignersPanel::grant(const Renewal &request, const AccountRightsDialog &as)
-{
-    const std::string fingerprint = request.fingerprint(), instead = as.inPlaceOf();
-    const TrustEditor::Entry who{as.kind(), as.label(), as.may(), {}};
-    const QString id = q(request.account());
-    const RootKeyDialog::Text text = instead.empty()
-        ? RootKeyDialog::Text{QStringLiteral("Grant %1").arg(id), QStringLiteral("%1 may sign: %2.").arg(id, q(base::Text::join(who.may, ", "))), {}, QStringLiteral("Grant")}
-        : RootKeyDialog::Text{QStringLiteral("Replace %1").arg(q(instead)), QStringLiteral("%1 gets the rights of %2.").arg(id, q(instead)),
-                              QStringLiteral("What %1 signed counts no longer: the policy and releases have to be signed again.").arg(q(instead)), QStringLiteral("Replace")};
-    change(text, [fingerprint, instead, who](TrustEditor &e, const RenewalRound &round) -> std::string {
-        const auto it = std::find_if(round.requests.begin(), round.requests.end(), [&](const Renewal &r) { return r.fingerprint() == fingerprint; });
-        if (it == round.requests.end()) return "that request is no longer there";
-        if (instead.empty()) return e.add(it->request(), who, SigningDesk::validity());
-        e.forgetReleasesOf(instead, round.releases);
-        return e.replace(instead, it->request(), SigningDesk::validity());
-    }, instead.empty() ? QStringLiteral("%1 may sign now.").arg(id) : QStringLiteral("%1 is revoked, and %2 is in its place.").arg(q(instead), id));
-}
+void SignersPanel::grant(const Renewal &request, const AccountRightsDialog &as) { change(SignerChange::grant(request, as.inPlaceOf(), {as.kind(), as.label(), as.may(), {}})); }
 
 void SignersPanel::askGrant()
 {
     const auto r = request();
     if (!r) return;
     const TrustFile file = m_desk->file().value_or(TrustFile());
-    if (!file.find(r->account())) {
-        AccountRightsDialog d(*r, file, window());
-        if (d.exec() == QDialog::Accepted) grant(*r, d);
-        return;
-    }
-    // The next certificate of an account that is there. Without a proof, or with a rival, it takes a person who compared.
-    const bool proven = r->provenBy(file) != nullptr;
-    change({QStringLiteral("Renew %1").arg(q(r->account())), QStringLiteral("90 more days for %1, key %2").arg(q(r->account()), q(r->fingerprint())),
-            proven ? QString() : QStringLiteral("This request does not prove that it comes from %1. Compare the fingerprint with them, by phone for example.").arg(q(r->account())), QStringLiteral("Renew")},
-           [fingerprint = r->fingerprint()](TrustEditor &e, const RenewalRound &round) -> std::string {
-               const auto it = std::find_if(round.requests.begin(), round.requests.end(), [&](const Renewal &one) { return one.fingerprint() == fingerprint; });
-               if (it == round.requests.end()) return "that request is no longer there";
-               e.keepReleasesOf(it->account(), round.releases);
-               return it->provenBy(e.file()) ? e.renew(*it, SigningDesk::validity()) : e.renew(it->request(), SigningDesk::validity());
-           }, QStringLiteral("%1 has a new certificate.").arg(q(r->account())));
+    if (file.find(r->account())) return change(SignerChange::renew(*r, r->provenBy(file) != nullptr));
+    AccountRightsDialog d(*r, file, window());
+    if (d.exec() == QDialog::Accepted) grant(*r, d);
 }
 
 void SignersPanel::askRights()
@@ -333,44 +271,25 @@ void SignersPanel::askRights()
     const auto a = selected();
     if (!a) return;
     AccountRightsDialog d(*a, window());
-    if (d.exec() != QDialog::Accepted) return;
-    const auto may = d.may();
-    change({QStringLiteral("Change rights"), QStringLiteral("%1 may sign: %2.").arg(q(a->name()), may.empty() ? QStringLiteral("nothing") : q(base::Text::join(may, ", "))), {}, QStringLiteral("Change")},
-           [id = a->id, may](TrustEditor &e, const RenewalRound &) { return e.allow(id, may); }, QStringLiteral("The rights of %1 are changed.").arg(q(a->name())));
+    if (d.exec() == QDialog::Accepted) change(SignerChange::rights(*a, d.may()));
 }
 
 void SignersPanel::askDrop()
 {
     const auto a = selected();
-    if (!a || a->certificates.size() < 2) return;
-    change({QStringLiteral("End old certificate"), QStringLiteral("Of %1, only the newer certificate counts from now on.").arg(q(a->name())), QStringLiteral("A policy signed with the old one ends too. Has %1 switched to the new one?").arg(q(a->name())),
-            QStringLiteral("End it")},
-           [id = a->id, fingerprint = a->certificates.front().fingerprint()](TrustEditor &e, const RenewalRound &round) { e.keepReleasesOf(id, round.releases); return e.drop(id, fingerprint); },
-           QStringLiteral("The old certificate of %1 has ended.").arg(q(a->name())));
+    if (a && a->certificates.size() > 1) change(SignerChange::dropOld(*a));
 }
 
 void SignersPanel::askRevoke()
 {
-    const auto a = selected();
-    if (!a) return;
-    change({QStringLiteral("Revoke %1").arg(q(a->name())), QStringLiteral("%1 may sign nothing any more, and the name is never used again.").arg(q(a->name())),
-            QStringLiteral("What %1 signed counts no longer: the policy and releases have to be signed again.").arg(q(a->name())), QStringLiteral("Revoke")},
-           [id = a->id](TrustEditor &e, const RenewalRound &round) { e.forgetReleasesOf(id, round.releases); return e.revoke(id); }, QStringLiteral("%1 is revoked.").arg(q(a->name())));
+    if (const auto a = selected()) change(SignerChange::revoke(*a));
 }
 
 void SignersPanel::askMode()
 {
     const auto kind = SigningMode::Kind(m_mode->currentData().toInt());
-    const QString warning = kind == SigningMode::Kind::TwoPeople ? QStringLiteral("Terminals and remote desktop are taken away from everybody.")
-                            : kind == SigningMode::Kind::People  ? QStringLiteral("The policy the server signed ends with this: a person has to sign it again.") : QString();
-    const QString name = m_mode->currentText();
     fillMode();   // until it is so
-    change({QStringLiteral("How much needs a person"), name + u'.', warning, QStringLiteral("Change")},
-           [kind](TrustEditor &e, const RenewalRound &) -> std::string {
-               const auto c = SigningMode::change(kind, e.file());
-               for (const auto &[id, may] : c.may) if (const std::string why = e.allow(id, may); !why.empty()) return why;
-               return e.twoPeople(c.cosign);
-           }, name + u'.');
+    change(SignerChange::mode(kind));
 }
 
 void SignersPanel::askReplaceServer()

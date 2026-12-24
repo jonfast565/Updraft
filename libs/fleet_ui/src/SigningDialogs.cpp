@@ -1,10 +1,9 @@
 #include "updraft/fleet_ui/SigningDialogs.h"
 
 #include "updraft/base/Secret.h"
-#include "updraft/fleet/Signers.h"
 #include "updraft/fleet_ui/Choices.h"
 #include "updraft/fleet_ui/DialogParts.h"
-#include "updraft/fleet_ui/SigningDesk.h"
+#include "updraft/fleet_ui/SignerChange.h"
 #include "updraft/keys/KnownFleet.h"
 #include "updraft/keys/SigningKey.h"
 #include "updraft/ui_style/InfoBubble.h"
@@ -123,15 +122,7 @@ AccountRightsDialog::AccountRightsDialog(const certs::Renewal &request, const Tr
     m_for->addItem(QStringLiteral("A new account"), QString());
     for (const Account &a : file.accounts) m_for->addItem(QStringLiteral("In place of %1, which is revoked").arg(q(a.name())), q(a.id));
     m_for->setAccessibleName(QStringLiteral("What the certificate is for"));
-    // All of it, in groups and on two lines: it is read out and compared.
-    const QString whole = q(request.fingerprint());
-    QStringList lines;
-    for (qsizetype at = 0; at < whole.size(); at += 32) {
-        QStringList groups;
-        for (qsizetype g = at; g < std::min(at + 32, whole.size()); g += 8) groups << whole.mid(g, 8);
-        lines << groups.join(u' ');
-    }
-    auto *fingerprint = P::text(lines.join(u'\n'));
+    auto *fingerprint = P::text(SignerChange::fingerprint(request.fingerprint()));
     fingerprint->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
     fingerprint->setWordWrap(false);
     fingerprint->setTextInteractionFlags(Qt::TextSelectableByMouse | Qt::TextSelectableByKeyboard);
@@ -185,22 +176,17 @@ void AccountRightsDialog::build(const QString &button)
 
 Account::Kind AccountRightsDialog::kind() const { return Account::Kind(m_kind->currentData().toInt()); }
 
-// Only what an account of that kind can hold; the first suggestion for a service is a fleet server.
+// Only what an account of that kind can hold.
 void AccountRightsDialog::fillRights()
 {
-    const bool service = kind() == Account::Kind::Service;
-    std::vector<std::string> can{Right::kPolicy, Right::kSoftware, Right::kSettings, Right::kRelease};
-    if (service) can.emplace_back(Right::kActivation);
-    else for (const char *r : {Right::kGrant, Right::kEnrol, Right::kProtectedSettings}) can.emplace_back(r);
-    for (const fleet::Rights::Entry &e : fleet::Rights::table()) if (!service && e.person) can.push_back(fleet::Rights::of(e.action));
+    const auto usual = SignerChange::usual(kind());
     const QSignalBlocker quiet(m_rights);
     m_rights->clear();
-    for (const std::string &r : can) {
+    for (const std::string &r : SignerChange::possible(kind())) {
         auto *item = new QListWidgetItem(q(r.starts_with("command:") ? r.substr(8) : r), m_rights);
         item->setData(Qt::UserRole, q(r));
         item->setFlags(item->flags() | Qt::ItemIsUserCheckable);
-        const bool everyday = r == Right::kPolicy || r == Right::kSoftware || r == Right::kSettings;
-        item->setCheckState(service && everyday ? Qt::Checked : Qt::Unchecked);
+        item->setCheckState(std::find(usual.begin(), usual.end(), r) != usual.end() ? Qt::Checked : Qt::Unchecked);
     }
 }
 

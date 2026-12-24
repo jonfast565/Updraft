@@ -1,9 +1,11 @@
 #pragma once
+#include "updraft/fleet_ui/AccountsDesk.h"
 #include "updraft/fleet_ui/ActivityDesk.h"
 #include "updraft/fleet_ui/ComplianceDesk.h"
 #include "updraft/fleet_ui/ConsoleCore.h"
 #include "updraft/fleet_ui/FilesDesk.h"
 #include "updraft/fleet_ui/MachinesDesk.h"
+#include "updraft/fleet_ui/MyAccountDesk.h"
 #include "updraft/fleet_ui/OverviewModel.h"
 #include "updraft/fleet_ui/PlanForm.h"
 #include "updraft/fleet_ui/RolloutsDesk.h"
@@ -30,6 +32,8 @@ class UPDRAFT_FLEET_UI_EXPORT ConsoleDesk : public QObject {
     Q_PROPERTY(updraft::fleet_ui::SendDesk *sending READ sending CONSTANT FINAL)
     Q_PROPERTY(updraft::fleet_ui::RolloutsDesk *rollouts READ rollouts CONSTANT FINAL)
     Q_PROPERTY(updraft::fleet_ui::ActivityDesk *activity READ activity CONSTANT FINAL)
+    Q_PROPERTY(updraft::fleet_ui::AccountsDesk *accounts READ accounts CONSTANT FINAL)
+    Q_PROPERTY(updraft::fleet_ui::MyAccountDesk *me READ me CONSTANT FINAL)
     Q_PROPERTY(updraft::fleet_ui::ComplianceDesk *compliance READ compliance CONSTANT FINAL)
     Q_PROPERTY(updraft::fleet_ui::SoftwareDesk *software READ software CONSTANT FINAL)
     Q_PROPERTY(updraft::packager_ui::PackagerDesk *packager READ packager CONSTANT FINAL)
@@ -66,6 +70,8 @@ public:
     SendDesk *sending() { return &m_sending; }
     RolloutsDesk *rollouts() { return &m_rollouts; }
     ActivityDesk *activity() { return &m_activity; }
+    AccountsDesk *accounts() { return &m_accounts; }
+    MyAccountDesk *me() { return &m_me; }
     ComplianceDesk *compliance() { return &m_compliance; }
     SoftwareDesk *software() { return &m_software; }
     packager_ui::PackagerDesk *packager() { return &m_packager; }           // works on this computer, without a server
@@ -142,6 +148,8 @@ private:
     packager_ui::PackagerDesk m_packager;
     ScriptsDesk m_scripts;
     FilesDesk m_files;
+    AccountsDesk m_accounts;
+    MyAccountDesk m_me;
     PlanForm m_plan;
     SignDesk m_signing;
     SureDesk m_sure;

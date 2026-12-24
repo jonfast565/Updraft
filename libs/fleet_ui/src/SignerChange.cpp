@@ -1,0 +1,183 @@
+#include "updraft/fleet_ui/SignerChange.h"
+
+#include "updraft/base/Text.h"
+#include "updraft/fleet/Signers.h"
+#include "updraft/qt_convert/QtTime.h"
+
+#include <QLocale>
+
+#include <algorithm>
+
+namespace updraft::fleet_ui {
+
+using certs::Renewal;
+using certs::RenewalRound;
+using certs::TrustEditor;
+using fleet::SigningMode;
+
+namespace {
+QString q(const std::string &s) { return QString::fromStdString(s); }
+
+const Renewal *find(const RenewalRound &round, const std::string &fingerprint)
+{
+    const auto it = std::find_if(round.requests.begin(), round.requests.end(), [&](const Renewal &r) { return r.fingerprint() == fingerprint; });
+    return it == round.requests.end() ? nullptr : &*it;
+}
+constexpr const char *kGone = "that request is no longer there";
+}
+
+// ---- the changes
+
+SignerChange SignerChange::renewAll(const SigningDesk &desk)
+{
+    QStringList who;
+    const auto states = desk.states();
+    for (int i = 0; i < states.size(); ++i) if (states[i] == Renewal::State::Ready) who << q(desk.round()->requests[std::size_t(i)].account());
+    return {QStringLiteral("Renew certificates"), QStringLiteral("90 more days for: %1.").arg(who.join(QStringLiteral(", "))), {}, QStringLiteral("Renew"), {}, {}};
+}
+
+SignerChange SignerChange::grant(const Renewal &request, const std::string &instead, const TrustEditor::Entry &who)
+{
+    const QString id = q(request.account()), old = q(instead);
+    SignerChange c;
+    if (instead.empty()) c = {QStringLiteral("Grant %1").arg(id), QStringLiteral("%1 may sign: %2.").arg(id, q(base::Text::join(who.may, ", "))), {}, QStringLiteral("Grant"), QStringLiteral("%1 may sign now.").arg(id), {}};
+    else c = {QStringLiteral("Replace %1").arg(old), QStringLiteral("%1 gets the rights of %2.").arg(id, old),
+              QStringLiteral("What %1 signed counts no longer: the policy and releases have to be signed again.").arg(old), QStringLiteral("Replace"),
+              QStringLiteral("%1 is revoked, and %2 is in its place.").arg(old, id), {}, true};
+    c.edit = [fingerprint = request.fingerprint(), instead, who](TrustEditor &e, const RenewalRound &round) -> std::string {
+        const Renewal *one = find(round, fingerprint);
+        if (!one) return kGone;
+        if (instead.empty()) return e.add(one->request(), who, SigningDesk::validity());
+        e.forgetReleasesOf(instead, round.releases);
+        return e.replace(instead, one->request(), SigningDesk::validity());
+    };
+    return c;
+}
+
+// Without a proof, or with a rival, it takes a person who compared.
+SignerChange SignerChange::renew(const Renewal &request, bool proven)
+{
+    const QString id = q(request.account());
+    return {QStringLiteral("Renew %1").arg(id), QStringLiteral("90 more days for %1, key %2").arg(id, q(request.fingerprint())),
+            proven ? QString() : QStringLiteral("This request does not prove that it comes from %1. Compare the fingerprint with them, by phone for example.").arg(id), QStringLiteral("Renew"),
+            QStringLiteral("%1 has a new certificate.").arg(id),
+            [fingerprint = request.fingerprint()](TrustEditor &e, const RenewalRound &round) -> std::string {
+                const Renewal *one = find(round, fingerprint);
+                if (!one) return kGone;
+                e.keepReleasesOf(one->account(), round.releases);
+                return one->provenBy(e.file()) ? e.renew(*one, SigningDesk::validity()) : e.renew(one->request(), SigningDesk::validity());
+            }};
+}
+
+SignerChange SignerChange::rights(const Account &a, const std::vector<std::string> &may)
+{
+    const QString name = q(a.name());
+    return {QStringLiteral("Change rights"), QStringLiteral("%1 may sign: %2.").arg(name, may.empty() ? QStringLiteral("nothing") : q(base::Text::join(may, ", "))), {}, QStringLiteral("Change"),
+            QStringLiteral("The rights of %1 are changed.").arg(name), [id = a.id, may](TrustEditor &e, const RenewalRound &) { return e.allow(id, may); }};
+}
+
+SignerChange SignerChange::dropOld(const Account &a)
+{
+    const QString name = q(a.name());
+    return {QStringLiteral("End old certificate"), QStringLiteral("Of %1, only the newer certificate counts from now on.").arg(name),
+            QStringLiteral("A policy signed with the old one ends too. Has %1 switched to the new one?").arg(name), QStringLiteral("End it"), QStringLiteral("The old certificate of %1 has ended.").arg(name),
+            [id = a.id, fingerprint = a.certificates.front().fingerprint()](TrustEditor &e, const RenewalRound &round) { e.keepReleasesOf(id, round.releases); return e.drop(id, fingerprint); }, true};
+}
+
+SignerChange SignerChange::revoke(const Account &a)
+{
+    const QString name = q(a.name());
+    return {QStringLiteral("Revoke %1").arg(name), QStringLiteral("%1 may sign nothing any more, and the name is never used again.").arg(name),
+            QStringLiteral("What %1 signed counts no longer: the policy and releases have to be signed again.").arg(name), QStringLiteral("Revoke"), QStringLiteral("%1 is revoked.").arg(name),
+            [id = a.id](TrustEditor &e, const RenewalRound &round) { e.forgetReleasesOf(id, round.releases); return e.revoke(id); }, true};
+}
+
+SignerChange SignerChange::mode(SigningMode::Kind kind)
+{
+    const QString warning = kind == SigningMode::Kind::TwoPeople ? QStringLiteral("Terminals and remote desktop are taken away from everybody.")
+                            : kind == SigningMode::Kind::People  ? QStringLiteral("The policy the server signed ends with this: a person has to sign it again.") : QString();
+    const QString name = modeName(kind) + u'.';
+    return {QStringLiteral("How much needs a person"), name, warning, QStringLiteral("Change"), name, [kind](TrustEditor &e, const RenewalRound &) -> std::string {
+                const auto c = SigningMode::change(kind, e.file());
+                for (const auto &[id, may] : c.may) if (const std::string why = e.allow(id, may); !why.empty()) return why;
+                return e.twoPeople(c.cosign);
+            }, !warning.isEmpty()};
+}
+
+// ---- the words
+
+QString SignerChange::modeName(SigningMode::Kind kind)
+{
+    switch (kind) {
+    case SigningMode::Kind::Central: return QStringLiteral("The server signs");
+    case SigningMode::Kind::TwoPeople: return QStringLiteral("The server signs, two people for code");
+    case SigningMode::Kind::People: break;
+    }
+    return QStringLiteral("People only");
+}
+
+// The mode is what the rights come to. When none fits, they were changed one by one.
+int SignerChange::modeOf(const TrustFile &file)
+{
+    for (const auto kind : {SigningMode::Kind::Central, SigningMode::Kind::TwoPeople, SigningMode::Kind::People})
+        if (const auto c = SigningMode::change(kind, file); c.may.empty() && c.cosign == file.cosign) return int(kind);
+    return -1;
+}
+
+QString SignerChange::waitsAs(Renewal::State s)
+{
+    switch (s) {
+    case Renewal::State::Ready: return QStringLiteral("Renewal, proven");
+    case Renewal::State::Granted: return QStringLiteral("Granted");
+    case Renewal::State::NewAccount: return QStringLiteral("New account");
+    case Renewal::State::Rival: return QStringLiteral("Another key waits under this name");
+    case Renewal::State::NoProof: break;
+    }
+    return QStringLiteral("Not proven");
+}
+
+QString SignerChange::stateOf(const Account &a, base::TimePoint now)
+{
+    const auto left = a.until() - now;
+    if (left <= left.zero()) return QStringLiteral("Ended");
+    if (left <= AccountCertificate::kRenewBefore) return QStringLiteral("Ends in %1 days").arg(std::chrono::ceil<std::chrono::days>(left).count());
+    return a.certificates.size() > 1 ? QStringLiteral("Old and new both count") : QString();
+}
+
+QString SignerChange::serverText(const QJsonObject &s)
+{
+    const QString account = s.value(u"account").toString(), problem = s.value(u"problem").toString();
+    if (s.isEmpty()) return QStringLiteral("This server has no account and signs nothing.");
+    return problem.isEmpty() ? QStringLiteral("This server signs as %1.").arg(account) : QStringLiteral("This server (%1) signs nothing: %2.").arg(account, problem);
+}
+
+QString SignerChange::day(base::TimePoint t) { return QLocale().toString(QtTime::fromStd(t).toLocalTime().date(), QLocale::ShortFormat); }
+
+QString SignerChange::fingerprint(const std::string &hex)
+{
+    const QString whole = q(hex);
+    QStringList lines;
+    for (qsizetype at = 0; at < whole.size(); at += 32) {
+        QStringList groups;
+        for (qsizetype g = at; g < std::min(at + 32, whole.size()); g += 8) groups << whole.mid(g, 8);
+        lines << groups.join(u' ');
+    }
+    return lines.join(u'\n');
+}
+
+std::vector<std::string> SignerChange::possible(Account::Kind kind)
+{
+    const bool service = kind == Account::Kind::Service;
+    std::vector<std::string> can{Right::kPolicy, Right::kSoftware, Right::kSettings, Right::kRelease};
+    if (service) can.emplace_back(Right::kActivation);
+    else for (const char *r : {Right::kGrant, Right::kEnrol, Right::kProtectedSettings}) can.emplace_back(r);
+    for (const fleet::Rights::Entry &e : fleet::Rights::table()) if (!service && e.person) can.push_back(fleet::Rights::of(e.action));
+    return can;
+}
+
+std::vector<std::string> SignerChange::usual(Account::Kind kind)
+{
+    return kind == Account::Kind::Service ? std::vector<std::string>{Right::kPolicy, Right::kSoftware, Right::kSettings} : std::vector<std::string>();
+}
+
+} // namespace updraft::fleet_ui

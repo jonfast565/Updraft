@@ -1,0 +1,1033 @@
+// The Accounts page and "My account" of the Qt Quick console, against a real in-process fleet server: who may use it, who may sign, and
+// one's own account. The root's key is only ever in this process and its scratch folder; every name and password is made up.
+// UPDRAFT_SCREENSHOTS=<dir> saves the windows in light and dark mode.
+#include "../../accounts/FakeProvider.h"
+#include "../support/FleetPeople.h"
+#include "ThisComputer.h"
+#include "updraft/base/Fs.h"
+#include "updraft/base/Text.h"
+#include "updraft/fleet_ui/AccountsDesk.h"
+
+#include <QClipboard>
+#include <QGuiApplication>
+
+using namespace updraft;
+using namespace updraft::fleet_ui;
+using accounts::Role;
+using base::Crypto;
+using base::Fs;
+using base::Json;
+using certs::Renewal;
+using keys::KeyRing;
+using test::AccountsServer;
+using test::FleetPeople;
+using test::QuickLook;
+using test::TestFleet;
+
+namespace {
+
+struct Lasting final : secret_store::MemoryStore {
+    bool persistent() const override { return true; }
+    std::string describe() const override { return "the test store"; }
+};
+
+struct World : FleetPeople {
+    QStringList said;                                          // every notice
+    explicit World(const std::function<void(AccountsServer &)> &setUp = {}) : FleetPeople(setUp)
+    {
+        QObject::connect(&core, &ConsoleCore::notice, &core, [this](const QString &text) { said << text; });
+    }
+    AccountsDesk *accounts() const { return desk()->accounts(); }
+    MyAccountDesk *me() const { return desk()->me(); }
+    void open()
+    {
+        desk()->setPlace(ConsoleDesk::Accounts);
+        UPDRAFT_TRY_COMPARE(accounts()->state(), int(AccountsDesk::Shown), 10000);
+        UPDRAFT_TRY(accounts()->policy()->count() == 5, 5000);
+    }
+    static QString key(RowsModel *list, const QString &text)
+    {
+        for (const QVariantMap &row : list->rows()) if (row.value("text").toString() == text) return row.value("key").toString();
+        return {};
+    }
+    static QString line(RowsModel *list, const QString &text)
+    {
+        for (const QVariantMap &row : list->rows()) if (row.value("text").toString() == text) return row.value("line").toString();
+        return {};
+    }
+    static QString fact(RowsModel *facts, const QString &name)
+    {
+        for (const QVariantMap &row : facts->rows()) if (row.value("name").toString() == name) return row.value("value").toString();
+        return {};
+    }
+    void choose(const QString &user) const
+    {
+        click("row-" + key(accounts()->list(), user));
+        UPDRAFT_COMPARE(accounts()->name(), user);
+        UPDRAFT_TRY(accounts()->sessions()->state() != SessionsList::Loading, 5000);
+    }
+    QString sure() const { return desk()->sure()->words(); }
+    void say(const QString &answer) const                      // to the question before something is given up
+    {
+        UPDRAFT_TRY(QuickLook::item(w(), "sureSheet") || QuickLook::item(w(), answer), 5000);
+        click(answer);
+        UPDRAFT_TRY(!QuickLook::item(w(), answer), 5000);
+    }
+    bool told(const QString &part) const { return std::any_of(said.begin(), said.end(), [&](const QString &t) { return t.contains(part); }); }
+    QString focused() const { return w()->activeFocusItem() ? w()->activeFocusItem()->objectName() : QString(); }
+    void tabTo(const QString &name) const
+    {
+        for (int i = 0; i < 80 && focused() != name; ++i) { QTest::keyClick(w(), Qt::Key_Tab); QuickLook::settle(); }
+        REQUIRE_MESSAGE(focused() == name, qPrintable(name + " is not reached with Tab, but " + focused()));
+    }
+    void press(Qt::Key k) const { QTest::keyClick(w(), k); QuickLook::settle(); }
+};
+
+// Alex, who may sign, and a fleet server that waits for its first certificate.
+struct TrustFolder {
+    QTemporaryDir files;
+    TestFleet fleet;
+    Crypto::KeyPair alex = Crypto::generateKeyPair(), alexNext = Crypto::generateKeyPair();
+    const std::vector<std::string> rights{Right::kPolicy, Right::kRelease, "command:run-script", "command:terminal"};
+    explicit TrustFolder(int alexHasDays)
+    {
+        fleet.lasts = std::chrono::hours(24) * alexHasDays;
+        fleet.enter("alex", Account::Kind::Person, rights, "Alex from IT", alex);
+        fleet.lasts = std::chrono::hours(24) * 90;
+        fleet.person("olga", {"command:run-script"});
+        REQUIRE(Fs::makeDirs(updates()));
+        for (const auto &[name, text] : {std::pair<std::string, std::string>{"trust.json", fleet.json()}, {"trust.json.sig", fleet.sig()}}) REQUIRE(Fs::writeFileAtomic(updates() + "/" + name, text));
+        REQUIRE(Fs::writeFileAtomic(at("root.pem"), fleet.root.front().pem()));
+        REQUIRE(Fs::writeFileAtomic(at("root.key"), Crypto::toBase64(fleet.rootPair.secretKey)));
+        REQUIRE(Fs::writeFileAtomic(at("other.key"), Crypto::toBase64(Crypto::generateKeyPair().secretKey)));
+        test::ThisComputer::know(fleet);
+    }
+    ~TrustFolder() { test::ThisComputer::forget(); }
+    std::string at(const char *name) const { return files.filePath(name).toStdString(); }
+    std::string updates() const { return at("updates"); }
+};
+
+struct Signing : TrustFolder, World {
+    explicit Signing(int alexHasDays = 60)
+        : TrustFolder(alexHasDays), World([this](AccountsServer &server) {
+              server.options().updates.folder = updates();
+              server.options().rootFile = at("root.pem");
+              server.options().signer = {"server-berlin", at("signer")};
+          })
+    {
+    }
+    SignersDesk *signers() const { return accounts()->signers(); }
+    void ask(const std::string &request) { const auto a = s.call("POST", "/admin/requests", s.token("oscar"), Json().set("request", request)); REQUIRE_MESSAGE(a.status == 200, a.text); }
+    void openSigning()
+    {
+        enterTwice("alice");
+        open();
+        click("choice1");
+        UPDRAFT_TRY_COMPARE(signers()->state(), int(SignersDesk::Shown), 10000);
+        UPDRAFT_TRY(!key(signers()->list(), "Alex from IT").isEmpty(), 5000);
+    }
+    void pick(const QString &text) const
+    {
+        UPDRAFT_TRY(!key(signers()->list(), text).isEmpty(), 10000);
+        click("row-" + key(signers()->list(), text));
+    }
+    QString waitsAs(const QString &account) const
+    {
+        for (const QVariantMap &r : signers()->list()->rows()) if (r.value("text").toString() == account && r.value("group").toString() == "Waiting") return r.value("line").toString();
+        return {};
+    }
+    // The root's key, chosen from a file as a person would.
+    void sign(const char *file = "root.key")
+    {
+        UPDRAFT_TRY(QuickLook::item(w(), "rootSummary"), 5000);
+        signers()->root()->setPick([path = QString::fromStdString(at(file))] { return path; });
+        REQUIRE(!QuickLook::enabled(w(), "yes"));
+        signers()->root()->choose();
+        click("yes");
+    }
+    void signedNow(const char *file = "root.key")
+    {
+        sign(file);
+        UPDRAFT_TRY(!QuickLook::item(w(), "rootSummary"), 5000);
+    }
+    TrustFile known() const { return *keys::KnownFleet::shared().trust().file(); }
+    void admitServer()
+    {
+        UPDRAFT_TRY_COMPARE(waitsAs("server-berlin"), QString("New account"), 10000);
+        pick("server-berlin");
+        click("grant");
+        UPDRAFT_TRY(QuickLook::item(w(), "compared"), 5000);
+        signers()->rights()->setService(true);
+        click("compared");
+        click("yes");
+        signedNow();
+        UPDRAFT_TRY(known().find("server-berlin"), 10000);
+    }
+};
+
+// Follows a company sign-in as a browser would.
+struct Company {
+    test::FakeProvider idp;
+    explicit Company(AccountsServer &s) : idp([&s] { return s.clock.load(); }) {}
+    accounts::SsoConfig config()
+    {
+        accounts::SsoConfig c;
+        c.name = "Example Corp";
+        c.issuer = idp.issuer();
+        c.clientId = "updraft";
+        c.allowLoopbackHttp = true;
+        c.groupRoles = {{"staff", Role::Viewer}};
+        return c;
+    }
+};
+
+} // namespace
+
+class TstAccountsQuick {
+public:
+    // ---- without a window
+
+    void aFormChecksAsTheServerDoes()
+    {
+        QtFleetClient client;
+        AccountForm f(&client);
+        f.begin({"vera"});
+        REQUIRE((f.fresh() && !f.made() && !f.whyNot().isEmpty()));
+        for (int i = 0; i < 20; ++i) UPDRAFT_COMPARE(accounts::AccountRules::checkPassword(AccountForm::freshPassword().toStdString(), "vera"), std::string());
+        REQUIRE(AccountForm::freshPassword() != AccountForm::freshPassword());
+        UPDRAFT_COMPARE(f.userProblem(), QString());                       // nothing is wrong with a field nobody touched
+        f.setUser("Vera V");
+        REQUIRE(f.userProblem().contains("a-z"));
+        f.setUser("VERA");
+        UPDRAFT_COMPARE(f.userProblem(), QString("That name is taken."));
+        f.setUser("otto");
+        UPDRAFT_COMPARE(f.whyNot(), QString());
+        f.setName(QString("Otto") + QChar(0x202e));
+        REQUIRE(f.nameProblem().contains("do not show"));
+        f.setName("Otto");
+        for (const char *bad : {"short", "password1234", "aaaaaaaaaaaaaa", "ottoottootto"}) {
+            f.setPassword(bad);
+            REQUIRE_MESSAGE(f.passwordProblem().isEmpty() == accounts::AccountRules::checkPassword(bad, "otto").empty(), bad);
+        }
+        f.setPassword("short");
+        REQUIRE(!f.whyNot().isEmpty());
+        f.close();
+        UPDRAFT_COMPARE(f.password(), QString());
+    }
+
+    void rightsFollowTheKind()
+    {
+        TestFleet fleet;
+        fleet.person("olga", {"command:run-script"}, "Olga");
+        std::string why;
+        const auto request = Renewal::parse(Renewal::make("server", Crypto::generateKeyPair().secretKey, {}), &why);
+        REQUIRE_MESSAGE(request, why);
+        RightsForm f;
+        std::vector<SignerChange> wanted;
+        QObject::connect(&f, &RightsForm::wanted, &f, [&](const SignerChange &c) { wanted.push_back(c); });
+        f.begin(*request, fleet.file);
+        UPDRAFT_COMPARE(f.fingerprint().remove(u' ').remove(u'\n'), QString::fromStdString(request->fingerprint()));
+        REQUIRE(f.whyNot().contains("fingerprint"));
+        f.setCompared(true);
+        REQUIRE(f.whyNot().contains("Tick"));                              // a person starts with nothing
+        f.setService(true);
+        UPDRAFT_COMPARE(f.whyNot(), QString());                            // a service with what a fleet server holds
+        f.toggle("release");
+        REQUIRE(!f.rightsProblem().isEmpty());                             // which does not go with it
+        f.submit();
+        REQUIRE(wanted.empty());
+        f.toggle("release");
+        f.setLabel("OLGA");
+        REQUIRE(f.labelProblem().contains("looks the same"));
+        f.setLabel("Berlin");
+        f.submit();
+        REQUIRE((wanted.size() == 1 && !wanted[0].lossy));
+        UPDRAFT_COMPARE(wanted[0].summary, QString("server may sign: policy, settings, software."));
+        f.begin(*request, fleet.file);
+        REQUIRE(!f.compared());                                            // each time anew
+        f.setPlace(1);
+        REQUIRE(f.takes().contains("rights of Olga: run-script"));
+        f.setCompared(true);
+        f.submit();
+        REQUIRE((wanted.back().lossy && wanted.back().warning.contains("counts no longer")));
+        f.begin(fleet.account("olga"));
+        REQUIRE(f.whyNot().contains("different"));
+        f.toggle("command:run-script");
+        f.submit();                                                        // nothing at all is allowed for one that is there
+        UPDRAFT_COMPARE(wanted.back().summary, QString("Olga may sign: nothing."));
+    }
+
+    // One root key at a time, checked before anything is signed, and kept only when a person says so.
+    void theRootsKeyIsAskedForEachTime()
+    {
+        TrustFolder t(60);
+        const auto store = std::make_shared<Lasting>();
+        KeyRing::use(std::make_unique<KeyRing>(store, t.at("keys.json")));
+        RootKeyForm f;
+        int signs = 0;
+        std::string given;
+        const auto answer = [&](const std::string &root) { ++signs; given = root; };
+        f.ask({"Renew certificates", "90 more days for: alex.", {}, "Renew", {}, {}}, answer);
+        REQUIRE((!f.whyNot().isEmpty() && !f.keep() && f.mayKeep()));
+        f.sign();
+        f.use(QString::fromStdString(t.at("nothing")));
+        f.sign();
+        REQUIRE(!f.problem().isEmpty());
+        f.use(QString::fromStdString(t.at("other.key")));
+        f.setKeep(true);
+        f.sign();
+        REQUIRE_MESSAGE(f.problem().contains("not the key of Test fleet"), qPrintable(f.problem()));
+        REQUIRE((signs == 0 && !KeyRing::shared().hasRootKey(t.fleet.rootPair.publicKey)));
+        f.use(QString::fromStdString(t.at("root.key")));
+        f.sign();
+        UPDRAFT_COMPARE(signs, 1);
+        UPDRAFT_COMPARE(given, t.fleet.rootPair.secretKey);
+        f.sign();
+        UPDRAFT_COMPARE(signs, 1);                                         // once
+        REQUIRE(KeyRing::shared().hasRootKey(t.fleet.rootPair.publicKey));
+        REQUIRE(KeyRing::shared().all().empty());                          // it is not one of the keys that sign commands
+        REQUIRE(!base::Text::contains(*Fs::readFile(t.at("keys.json"), 1 << 16), Crypto::toBase64(t.fleet.rootPair.secretKey)));
+        f.ask({"Again", {}, {}, "Renew", {}, {}}, answer);
+        REQUIRE((f.saved() && f.whyNot().isEmpty() && !f.mayKeep()));
+        f.forget();
+        REQUIRE((!f.saved() && !f.whyNot().isEmpty()));
+        f.close();
+        f.sign();
+        UPDRAFT_COMPARE(signs, 1);
+        KeyRing::use(std::make_unique<KeyRing>(std::make_shared<secret_store::MemoryStore>(), std::string()));
+    }
+
+    // ---- who may use the server
+
+    void onlyAnAdminWhoIsAPersonGetsThere()
+    {
+        World world;
+        world.enter("oscar");
+        world.desk()->setPlace(ConsoleDesk::Accounts);
+        REQUIRE((world.desk()->place() != ConsoleDesk::Accounts && !QuickLook::item(world.w(), "place8")));
+        world.client.setServer(world.url(), "shared");
+        world.core.session()->useSharedToken(world.url(), "shared");
+        UPDRAFT_TRY(world.core.session()->session() && world.core.session()->session()->shared, 5000);
+        world.desk()->setPlace(ConsoleDesk::Accounts);
+        REQUIRE(world.desk()->place() != ConsoleDesk::Accounts);
+        world.enter("alice");
+        world.click("place8");
+        UPDRAFT_COMPARE(world.desk()->place(), int(ConsoleDesk::Accounts));
+        UPDRAFT_TRY(QuickLook::item(world.w(), "accounts") && !QuickLook::item(world.w(), "elsewhere"), 5000);
+        UPDRAFT_TRY(QuickLook::enabled(world.w(), "addAccount"), 5000);
+        world.click("addAccount");
+        UPDRAFT_TRY(QuickLook::item(world.w(), "newUser"), 5000);
+        world.desk()->signOut();
+        UPDRAFT_TRY(world.desk()->place() != ConsoleDesk::Accounts && !QuickLook::item(world.w(), "newUser"), 5000);
+        UPDRAFT_COMPARE(world.accounts()->list()->count(), 0);             // nothing of it stays
+    }
+
+    void anAccountIsMadeAndHandedOver()
+    {
+        World world;
+        world.enter("alice");
+        world.open();
+        world.look("accounts-1-signing-in");
+        world.click("addAccount");
+        UPDRAFT_TRY(QuickLook::item(world.w(), "newUser"), 5000);
+        REQUIRE(!QuickLook::enabled(world.w(), "yes"));
+        world.type("newUser", "vera");
+        UPDRAFT_COMPARE(QuickLook::text(world.w(), "problem"), QString("That name is taken."));
+        world.type("newUser", "nora");
+        world.type("newDisplayName", "Nora N");
+        world.type("firstPassword", "short");
+        REQUIRE(!QuickLook::enabled(world.w(), "yes"));
+        world.look("accounts-2-new");
+        world.type("firstPassword", "handed over in person");
+        world.accounts()->form()->setRole(1);
+        UPDRAFT_COMPARE(QuickLook::item(world.w(), "firstPassword")->property("echoMode").toInt(), 2);   // masked until somebody asks
+        world.click("yes");
+        UPDRAFT_TRY(QuickLook::item(world.w(), "handedOver"), 10000);
+        world.press(Qt::Key_Escape);                                       // shown once, so it is not put away by accident
+        REQUIRE(QuickLook::item(world.w(), "handedOver"));
+        UPDRAFT_COMPARE(QuickLook::item(world.w(), "firstPassword")->property("echoMode").toInt(), 2);
+        world.look("accounts-3-hand-over");
+        world.click("revealPassword");
+        UPDRAFT_COMPARE(QuickLook::item(world.w(), "firstPassword")->property("echoMode").toInt(), 0);
+        world.click("copyPassword");
+        UPDRAFT_COMPARE(QGuiApplication::clipboard()->text(), QString("handed over in person"));
+        world.click("handedOver");
+        UPDRAFT_TRY(!QuickLook::item(world.w(), "firstPassword"), 5000);
+        UPDRAFT_COMPARE(world.accounts()->form()->password(), QString());
+        UPDRAFT_TRY_COMPARE(world.accounts()->name(), QString("nora"), 5000);   // and it is the one that is shown
+        UPDRAFT_COMPARE(World::line(world.accounts()->list(), "nora"), QString("Nora N · operator · waiting for first sign-in"));
+        UPDRAFT_COMPARE(world.s.signIn("nora", "handed over in person").status, 200);
+        REQUIRE(!world.told("handed over"));
+    }
+
+    // A click only marks; "Apply…" says what ends.
+    void aRoleIsAppliedOnlyAfterItIsSaidWhatEnds()
+    {
+        World world;
+        const std::string vera = world.s.token("vera");
+        world.s.signIn("vera");
+        world.enter("alice");
+        world.open();
+        world.choose("vera");
+        UPDRAFT_COMPARE(World::fact(world.accounts()->facts(), "Signs in with"), QString("password"));
+        UPDRAFT_COMPARE(world.accounts()->sessions()->count(), 2);
+        REQUIRE(!QuickLook::enabled(world.w(), "applyAccount"));
+        world.look("accounts-4-person");
+        world.accounts()->setRole(1);
+        world.click("accountDisabled");
+        UPDRAFT_COMPARE(world.s.call("GET", "/admin/session", vera).body["role"].asString(), std::string("viewer"));   // nothing happened yet
+        world.click("applyAccount");
+        UPDRAFT_TRY(world.sure().contains("This ends vera's 2 sessions."), 5000);
+        REQUIRE((world.sure().contains("Operator: also scripts") && world.sure().contains("vera can't sign in any more.")));
+        world.look("accounts-5-apply");
+        world.say("no");
+        UPDRAFT_COMPARE(world.s.call("GET", "/admin/session", vera).status, 200);
+        world.click("putBackAccount");
+        UPDRAFT_COMPARE(world.accounts()->role(), 0);
+        REQUIRE(!world.accounts()->disabled());
+        world.accounts()->setRole(1);
+        world.accounts()->setDisabled(true);
+        world.click("applyAccount");
+        world.say("yes");
+        UPDRAFT_TRY_COMPARE(World::line(world.accounts()->list(), "vera"), QString("operator · disabled"), 10000);
+        UPDRAFT_COMPARE(world.s.call("GET", "/admin/session", vera).status, 401);
+        REQUIRE((world.told("Role changed.") && world.told("Disabled.")));
+        UPDRAFT_TRY(world.accounts()->disabled(), 5000);
+        world.accounts()->setDisabled(false);
+        world.click("applyAccount");
+        UPDRAFT_TRY(world.sure().contains("vera can sign in again."), 5000);
+        world.say("yes");
+        UPDRAFT_TRY_COMPARE(World::line(world.accounts()->list(), "vera"), QString("operator"), 10000);
+    }
+
+    void theLastAdminStays()
+    {
+        World world;
+        world.enter("alice");
+        world.open();
+        world.choose("alice");
+        REQUIRE(world.accounts()->about().contains("you"));
+        REQUIRE((!QuickLook::enabled(world.w(), "resetPassword") && world.accounts()->whyNotReset().contains("My account")));
+        world.click("accountDisabled");
+        world.click("applyAccount");
+        UPDRAFT_TRY(world.sure().contains("you are signed out"), 5000);
+        world.say("yes");
+        UPDRAFT_TRY(world.told("last enabled admin"), 5000);
+        UPDRAFT_TRY(!world.accounts()->disabled(), 5000);                  // a refused change does not stay on screen
+    }
+
+    void aPasswordAndASecondFactorAreReset()
+    {
+        World world;
+        world.s.enrol(world.s.token("vera"));
+        world.enter("alice");
+        world.open();
+        world.choose("oscar");
+        REQUIRE((!QuickLook::enabled(world.w(), "resetFactor") && QuickLook::text(world.w(), "resetFactorWhy") == "There is no second factor."));
+        world.choose("vera");
+        world.click("resetFactor");
+        UPDRAFT_TRY(world.sure().contains("make sure it was them who asked"), 5000);
+        world.say("yes");
+        UPDRAFT_TRY(world.told("The second factor is off."), 5000);
+        UPDRAFT_TRY_COMPARE(World::fact(world.accounts()->facts(), "Signs in with"), QString("password"), 5000);
+        const std::string vera = world.s.token("vera");
+        world.accounts()->sessions()->load();
+        UPDRAFT_TRY(world.accounts()->sessions()->count() == 1, 5000);
+        world.click("resetPassword");
+        UPDRAFT_TRY(QuickLook::item(world.w(), "firstPassword"), 5000);
+        UPDRAFT_COMPARE(world.accounts()->form()->words(), QString("This ends vera's session."));
+        const QString fresh = world.accounts()->form()->password();
+        world.click("yes");
+        UPDRAFT_TRY(QuickLook::item(world.w(), "handedOver"), 10000);
+        world.click("handedOver");
+        UPDRAFT_COMPARE(world.s.call("GET", "/admin/session", vera).status, 401);
+        UPDRAFT_COMPARE(world.s.signIn("vera", fresh.toStdString()).body["owes"].asString(), std::string("password"));
+    }
+
+    void aSessionIsEndedOrSaysWhyNot()
+    {
+        World world;
+        world.s.token("vera");
+        world.enter("alice");
+        world.open();
+        world.choose("vera");
+        const QString id = world.accounts()->sessions()->rows()->rows().first().value("key").toString();
+        world.s.token("vera");
+        REQUIRE(world.s.admin([&](accounts::AccountAdmin &) { return world.s.server().accounts().store().endSession(world.accounts()->chosen().toStdString(), id.toStdString()) ? std::string() : std::string("not there"); }).empty());
+        world.click("end-" + id);                                          // it is gone already
+        UPDRAFT_TRY(world.accounts()->sessions()->problem().contains("The session was not ended."), 5000);
+        UPDRAFT_TRY(QuickLook::item(world.w(), "sessionProblem"), 5000);
+        UPDRAFT_TRY(world.accounts()->sessions()->count() == 1 && world.accounts()->sessions()->rows()->rows().first().value("key").toString() != id, 5000);
+        world.click("end-" + world.accounts()->sessions()->rows()->rows().first().value("key").toString());
+        UPDRAFT_TRY(world.accounts()->sessions()->state() == SessionsList::Empty && world.accounts()->sessions()->problem().isEmpty(), 5000);
+        world.choose("alice");
+        UPDRAFT_TRY(world.accounts()->sessions()->count() == 1, 5000);
+        REQUIRE(!QuickLook::enabled(world.w(), "end-" + world.accounts()->sessions()->rows()->rows().first().value("key").toString()));   // one's own: sign out instead
+    }
+
+    void theRulesForSigningInAreAppliedTogether()
+    {
+        World world;
+        world.enter("alice");
+        world.open();
+        REQUIRE(!QuickLook::enabled(world.w(), "rule-sso_only"));           // no company: it says so
+        UPDRAFT_COMPARE(world.accounts()->company(), QString("Company sign-in is not set up."));
+        REQUIRE(!QuickLook::enabled(world.w(), "applyPolicy"));
+        world.click("rule-shared_token");
+        world.click("rule-require_2fa_operator");
+        UPDRAFT_COMPARE(world.s.call("GET", "/admin/machines", "shared").status, 200);
+        world.look("accounts-6-rules");
+        world.click("applyPolicy");
+        UPDRAFT_TRY(world.sure().contains("shared token is refused"), 5000);
+        REQUIRE_MESSAGE(world.sure().contains("1 operator has none and must set one up"), qPrintable(world.sure()));
+        world.say("no");
+        world.click("applyPolicy");
+        world.say("yes");
+        UPDRAFT_TRY(world.s.call("GET", "/admin/machines", "shared").status == 401, 5000);
+        UPDRAFT_TRY(world.told("Saved."), 5000);
+        UPDRAFT_COMPARE(world.s.signIn("oscar").body["owes"].asString(), std::string("two-factor"));
+        UPDRAFT_TRY(!world.accounts()->whyNotPolicy().isEmpty(), 5000);
+    }
+
+    void aCompanySignInIsLinked()
+    {
+        std::unique_ptr<Company> company;
+        World world([&](AccountsServer &server) {
+            company = std::make_unique<Company>(server);
+            server.options().accounts.sso = company->config();
+        });
+        world.enter("alice");
+        world.open();
+        REQUIRE(world.accounts()->company().contains("Example Corp"));
+        UPDRAFT_TRY(QuickLook::item(world.w(), "fact-Redirect address"), 5000);
+        world.look("accounts-7-company");
+        world.click("rule-sso_only");
+        world.click("applyPolicy");
+        world.say("yes");
+        UPDRAFT_TRY(world.told("second factor"), 5000);                    // refused: no admin has one
+        UPDRAFT_TRY(!world.accounts()->policy()->rows()[1].value("ticked").toBool(), 5000);
+        world.choose("vera");
+        REQUIRE((!QuickLook::enabled(world.w(), "linkAccount") && world.accounts()->whyNotLink().contains("Nobody has signed in through the company")));
+        accounts::Account outside;                                          // who came in through the company
+        outside.id = accounts::AccountStore::newId();
+        outside.name = "vera.company";
+        outside.displayName = "Vera V";
+        outside.issuer = company->idp.issuer();
+        outside.subject = "sub-1";
+        bool added = false;
+        world.s.server().exclusively([&] { added = world.s.server().accounts().store().add(outside); });
+        REQUIRE(added);
+        world.accounts()->load();
+        UPDRAFT_TRY(world.accounts()->whyNotLink().isEmpty(), 5000);
+        world.click("linkAccount");
+        UPDRAFT_TRY(QuickLook::item(world.w(), "companyAccount"), 5000);
+        REQUIRE(!QuickLook::enabled(world.w(), "yes"));                     // nobody is chosen for them
+        world.look("accounts-8-link");
+        QuickLook::item(world.w(), "companyAccount")->setProperty("currentIndex", 0);
+        world.click("yes");
+        UPDRAFT_TRY(world.told("Linked."), 5000);
+        UPDRAFT_TRY_COMPARE(World::fact(world.accounts()->facts(), "Signs in with"), QString("password, company"), 5000);
+        REQUIRE(world.accounts()->whyNotLink().contains("already"));
+    }
+
+    void whatIsNotThereSaysSo()
+    {
+        World world;
+        world.enter("alice");
+        world.open();
+        world.type("accountSearch", "nobody at all");
+        UPDRAFT_TRY_COMPARE(world.accounts()->state(), int(AccountsDesk::NoMatch), 5000);
+        world.look("accounts-9-no-match");
+        world.click("emptyAction");
+        UPDRAFT_COMPARE(world.accounts()->state(), int(AccountsDesk::Shown));
+        world.type("accountSearch", "oper");
+        UPDRAFT_COMPARE(world.accounts()->list()->count(), 1);
+        world.type("accountSearch", "");
+        UPDRAFT_COMPARE(world.accounts()->signers()->state(), int(SignersDesk::Failed));   // this server hands out no updates
+        world.click("choice1");
+        REQUIRE(world.accounts()->signers()->problem().contains("no updates"));
+        world.look("accounts-10-no-trust-file");
+        world.click("choice0");
+        world.s.stop();
+        world.accounts()->load();
+        UPDRAFT_TRY_COMPARE(world.accounts()->state(), int(AccountsDesk::Failed), 10000);
+        UPDRAFT_COMPARE(world.accounts()->problem(), QString("Can't reach the fleet server."));
+        REQUIRE(!QuickLook::enabled(world.w(), "addAccount"));
+    }
+
+    void withoutAMouse()
+    {
+        World world;
+        world.enter("alice");
+        QTest::keyClick(world.w(), Qt::Key_9, Qt::ControlModifier);
+        UPDRAFT_TRY_COMPARE(world.accounts()->state(), int(AccountsDesk::Shown), 10000);
+        world.tabTo("accountSearch");
+        world.press(Qt::Key_Down);
+        REQUIRE(world.focused().startsWith("row-"));
+        while (world.accounts()->name() != "vera") {
+            const QString before = world.accounts()->chosen();
+            world.press(Qt::Key_Down);
+            REQUIRE(world.accounts()->chosen() != before);
+        }
+        UPDRAFT_TRY(world.accounts()->sessions()->state() != SessionsList::Loading, 5000);
+        world.tabTo("accountRole");
+        world.press(Qt::Key_Down);
+        UPDRAFT_COMPARE(world.accounts()->role(), 1);
+        world.tabTo("accountDisabled");
+        world.press(Qt::Key_Space);
+        REQUIRE(world.accounts()->disabled());
+        world.press(Qt::Key_Space);
+        world.tabTo("applyAccount");
+        world.press(Qt::Key_Return);
+        UPDRAFT_TRY_COMPARE(world.focused(), QString("no"), 5000);          // Cancel has the keyboard
+        world.tabTo("yes");
+        world.press(Qt::Key_Return);
+        UPDRAFT_TRY_COMPARE(World::line(world.accounts()->list(), "vera"), QString("operator"), 10000);
+        world.tabTo("addAccount");
+        world.press(Qt::Key_Return);
+        UPDRAFT_TRY_COMPARE(world.focused(), QString("newUser"), 5000);
+        for (const char c : {'n', 'o', 'r', 'a'}) QTest::keyClick(world.w(), c);
+        world.press(Qt::Key_Return);
+        UPDRAFT_TRY(QuickLook::item(world.w(), "handedOver"), 10000);
+        world.tabTo("handedOver");
+        world.press(Qt::Key_Return);
+        UPDRAFT_TRY_COMPARE(world.accounts()->name(), QString("nora"), 5000);
+    }
+
+    void atTheSmallestSize()
+    {
+        Signing b(20);
+        b.ask(Renewal::make("alex", b.alexNext.secretKey, b.alex.secretKey));
+        b.enterTwice("alice");
+        b.open();
+        b.w()->resize(b.w()->minimumSize());
+        b.look("accounts-20-small-rules");
+        b.choose("vera");
+        b.look("accounts-21-small-person");
+        b.click("choice1");
+        b.look("accounts-22-small-signing");
+        b.pick("server-berlin");
+        b.look("accounts-23-small-request");
+        b.click("grant");
+        UPDRAFT_TRY(QuickLook::item(b.w(), "compared"), 5000);
+        b.look("accounts-24-small-grant");
+        for (const char *name : {"yes", "no"}) REQUIRE(onScreen(b.w(), name));
+        b.click("no");
+        b.desk()->showAccount();
+        UPDRAFT_TRY(QuickLook::item(b.w(), "putAway") && b.me()->sessions()->count() > 0, 5000);
+        b.look("accounts-25-small-my-account");
+        REQUIRE((onScreen(b.w(), "putAway") && onScreen(b.w(), "whoIAm")));
+        b.click("changePassword");
+        UPDRAFT_TRY(QuickLook::item(b.w(), "newPasswordAgain"), 5000);
+        b.look("accounts-26-small-password");
+        for (const char *name : {"yes", "no"}) REQUIRE(onScreen(b.w(), name));
+    }
+    static bool onScreen(QQuickWindow *w, const QString &name)
+    {
+        const QQuickItem *i = QuickLook::item(w, name);
+        return i && QRectF(QPointF(), QSizeF(w->size())).contains(i->mapRectToScene(QRectF(0, 0, i->width(), i->height())));
+    }
+
+    // ---- who may sign
+
+    void provenRenewalsAreGrantedAtOnce()
+    {
+        Signing b(20);
+        b.ask(Renewal::make("alex", b.alexNext.secretKey, b.alex.secretKey));
+        b.openSigning();
+        UPDRAFT_TRY(b.waitsAs("alex") == "Renewal, proven" && b.waitsAs("server-berlin") == "New account", 10000);
+        UPDRAFT_COMPARE(b.signers()->doubt(), QString());
+        UPDRAFT_COMPARE(QuickLook::text(b.w(), "renewAll"), QString("Renew all (1)…"));
+        UPDRAFT_COMPARE(World::line(b.signers()->list(), "Alex from IT"), QString("Ends in 20 days"));
+        b.look("accounts-11-signing");
+        b.click("renewAll");
+        UPDRAFT_TRY(QuickLook::item(b.w(), "rootSummary"), 5000);
+        UPDRAFT_COMPARE(b.signers()->root()->summary(), QString("90 more days for: alex."));
+        b.look("accounts-12-root-key");
+        b.signedNow();
+        UPDRAFT_TRY(b.known().find("alex")->certificates.size() == 2, 10000);
+        UPDRAFT_COMPARE(b.known().find("alex")->may, b.rights);
+        REQUIRE(!b.known().find("server-berlin"));                          // a new account is never among them
+        UPDRAFT_TRY(b.told("Renewed: alex.") && b.waitsAs("alex").isEmpty() && !QuickLook::enabled(b.w(), "renewAll"), 10000);
+        UPDRAFT_COMPARE(World::line(b.signers()->list(), "Alex from IT"), QString("Old and new both count"));
+
+        b.pick("olga");
+        REQUIRE((!QuickLook::enabled(b.w(), "dropOld") && b.signers()->whyNotDrop().contains("one certificate")));
+        b.pick("Alex from IT");
+        b.look("accounts-13-signer");
+        b.click("dropOld");
+        UPDRAFT_TRY(b.signers()->root()->warning().contains("Has Alex from IT switched"), 5000);
+        b.signedNow();
+        UPDRAFT_TRY(b.known().find("alex")->certificates.size() == 1, 10000);
+        UPDRAFT_COMPARE(b.known().find("alex")->certificates.front().key, b.alexNext.publicKey);
+    }
+
+    void aNewAccountIsGrantedOnlyAfterComparing()
+    {
+        Signing b;
+        b.openSigning();
+        UPDRAFT_TRY_COMPARE(b.waitsAs("server-berlin"), QString("New account"), 10000);
+        b.pick("server-berlin");
+        REQUIRE(b.signers()->advice().contains("Nothing proves who asked."));
+        b.look("accounts-14-request");
+        b.click("grant");
+        UPDRAFT_TRY(QuickLook::item(b.w(), "compared"), 5000);
+        b.signers()->rights()->setService(true);
+        REQUIRE(!QuickLook::enabled(b.w(), "yes"));
+        QString shown = QuickLook::text(b.w(), "grantFingerprint");
+        const Renewal request = b.signers()->work()->round()->requests.front();
+        UPDRAFT_COMPARE(shown.remove(u' ').remove(u'\n'), QString::fromStdString(request.fingerprint()));
+        b.look("accounts-15-grant");
+        b.click("no");
+        b.admitServer();
+        UPDRAFT_COMPARE(b.known().find("server-berlin")->may, (std::vector<std::string>{"policy", "settings", "software"}));
+        b.pick("Everyday work");
+        UPDRAFT_TRY_COMPARE(b.signers()->serverText(), QString("This server signs as server-berlin."), 5000);
+        UPDRAFT_TRY_COMPARE(b.signers()->mode(), 0, 5000);
+        UPDRAFT_TRY(b.core.serverAccount()->signs(), 5000);                 // the rest of the console knows at once
+        b.look("accounts-16-modes");
+
+        // a click only marks another mode; what it costs is said where the key is asked for
+        REQUIRE(!QuickLook::enabled(b.w(), "changeMode"));
+        b.click("mode1");
+        REQUIRE(!b.known().needsTwo("run-script"));
+        b.click("changeMode");
+        UPDRAFT_TRY(b.signers()->root()->warning().contains("taken away from everybody"), 5000);
+        b.signedNow();
+        UPDRAFT_TRY(b.known().needsTwo("run-script"), 10000);
+        REQUIRE(!b.known().find("alex")->allows("command:terminal"));
+        UPDRAFT_TRY(b.signers()->mode() == 1 && !b.signers()->whyNotMode().isEmpty(), 5000);
+        b.click("mode2");
+        b.click("changeMode");
+        b.signedNow();
+        UPDRAFT_TRY(b.known().find("server-berlin")->may.empty(), 10000);
+
+        // called off, or with another key: nothing happens
+        const auto serial = b.known().serial;
+        b.pick("olga");
+        b.click("revoke");
+        UPDRAFT_TRY(QuickLook::item(b.w(), "rootSummary"), 5000);
+        b.click("no");
+        UPDRAFT_TRY(!QuickLook::item(b.w(), "rootSummary"), 5000);
+        b.click("revoke");
+        b.sign("other.key");
+        UPDRAFT_TRY(b.signers()->root()->problem().contains("not the key of Test fleet"), 5000);
+        b.click("no");
+        UPDRAFT_COMPARE(b.known().serial, serial);
+        UPDRAFT_COMPARE(b.s.call("GET", "/admin/trust", b.s.token("vera")).status, 200);
+    }
+
+    void aStolenKeyIsReplaced()
+    {
+        Signing b;
+        b.openSigning();
+        b.admitServer();
+        b.pick("Everyday work");
+        UPDRAFT_TRY(QuickLook::item(b.w(), "replaceServer"), 5000);
+        b.click("replaceServer");
+        UPDRAFT_TRY(QuickLook::item(b.w(), "serverName"), 5000);
+        UPDRAFT_COMPARE(b.signers()->newName(), QString("server-berlin-2"));
+        b.type("serverName", "olga");
+        REQUIRE(!QuickLook::enabled(b.w(), "yes"));
+        b.type("serverName", "server-berlin-2");
+        b.click("yes");
+        UPDRAFT_TRY_COMPARE(b.waitsAs("server-berlin-2"), QString("New account"), 10000);
+        b.pick("server-berlin-2");
+        b.click("grant");
+        UPDRAFT_TRY(QuickLook::item(b.w(), "compared"), 5000);
+        const auto &all = b.signers()->work()->file()->accounts;
+        const auto old = std::find_if(all.begin(), all.end(), [](const Account &a) { return a.id == "server-berlin"; });
+        b.signers()->rights()->setPlace(int(old - all.begin()) + 1);
+        QuickLook::settle();
+        REQUIRE((!QuickLook::item(b.w(), "rights") && !QuickLook::item(b.w(), "grantKind")));   // it gets those of the other
+        b.click("compared");
+        b.look("accounts-17-replace");
+        b.click("yes");
+        UPDRAFT_TRY(b.signers()->root()->warning().contains("counts no longer"), 5000);
+        b.look("accounts-18-root-warning");
+        b.signedNow();
+        UPDRAFT_TRY(b.known().find("server-berlin-2") && !b.known().find("server-berlin"), 10000);
+        UPDRAFT_COMPARE(b.known().revoked, std::vector<std::string>{"server-berlin"});
+        b.pick("Everyday work");
+        UPDRAFT_TRY_COMPARE(b.signers()->serverText(), QString("This server signs as server-berlin-2."), 10000);
+        b.pick("olga");
+        b.click("changeRights");
+        UPDRAFT_TRY(QuickLook::item(b.w(), "rights"), 5000);
+        REQUIRE(!QuickLook::item(b.w(), "compared"));
+        b.signers()->rights()->toggle("release");
+        b.click("yes");
+        b.signedNow();
+        UPDRAFT_TRY(b.known().find("olga")->allows("release"), 10000);
+        b.click("revoke");
+        b.signedNow();
+        UPDRAFT_TRY(!b.known().find("olga"), 10000);
+        UPDRAFT_TRY(World::key(b.signers()->list(), "olga").isEmpty() && b.signers()->kind() == SignersDesk::Fleet, 5000);
+    }
+
+    // The server only passes requests on: one that proves nothing says so, and one can be turned down.
+    void whatIsNotProvenIsSaidToBeSo()
+    {
+        Signing b;
+        b.ask(Renewal::make("alex", Crypto::generateKeyPair().secretKey, {}));
+        b.openSigning();
+        UPDRAFT_TRY_COMPARE(b.waitsAs("alex"), QString("Not proven"), 10000);
+        REQUIRE(!QuickLook::enabled(b.w(), "renewAll"));
+        b.pick("alex");
+        b.click("grant");
+        UPDRAFT_TRY(b.signers()->root()->warning().contains("does not prove that it comes from alex"), 5000);
+        const auto &waiting = b.signers()->work()->round()->requests;
+        const auto one = std::find_if(waiting.begin(), waiting.end(), [](const Renewal &r) { return r.account() == "alex"; });
+        REQUIRE(one != waiting.end());
+        QString shown = b.signers()->root()->summary();
+        REQUIRE_MESSAGE(shown.remove(u' ').remove(u'\n').contains(QString::fromStdString(one->fingerprint())), qPrintable(shown));
+        b.click("no");
+        UPDRAFT_TRY(!QuickLook::item(b.w(), "rootSummary"), 5000);
+        b.click("turnDown");
+        UPDRAFT_TRY(b.waitsAs("alex").isEmpty() && b.told("The request is gone."), 10000);
+    }
+
+    // On a computer that follows another root, nothing the server says about anybody counts as checked.
+    void aListThisComputerCannotCheckSaysSo()
+    {
+        Signing b(20);
+        b.ask(Renewal::make("alex", b.alexNext.secretKey, b.alex.secretKey));
+        test::ThisComputer::forget();
+        b.openSigning();
+        UPDRAFT_TRY_COMPARE(b.waitsAs("alex"), QString("Renewal, not checked"), 10000);
+        REQUIRE(b.signers()->doubt().contains("no root certificate"));
+        REQUIRE((!QuickLook::enabled(b.w(), "renewAll") && b.signers()->whyNotRenew().contains("Choose the root certificate in Settings first.")));
+        b.look("accounts-19-not-checked");
+        const TestFleet other;
+        test::ThisComputer::know(other);
+        b.accounts()->load();
+        UPDRAFT_TRY(b.signers()->doubt().contains("did not vouch"), 10000);
+        b.pick("alex");
+        b.click("grant");
+        UPDRAFT_TRY(b.signers()->root()->warning().contains("did not vouch") && b.signers()->root()->warning().contains("does not prove"), 5000);
+        b.click("no");
+        UPDRAFT_COMPARE(b.waitsAs("alex"), QString("Renewal, not checked"));
+    }
+
+    void theRootCanStayOnAnotherComputer()
+    {
+        Signing b(20);
+        b.ask(Renewal::make("alex", b.alexNext.secretKey, b.alex.secretKey));
+        b.openSigning();
+        UPDRAFT_TRY_COMPARE(b.waitsAs("alex"), QString("Renewal, proven"), 10000);
+        const QString out = QString::fromStdString(b.at("requests.json")), back = QString::fromStdString(b.at("answer.json"));
+        b.signers()->setPick([&](bool save) { return save ? out : back; });
+        b.click("saveRequests");
+        REQUIRE(b.told("updraftctl cert renew"));
+        const std::string carried = *Fs::readFile(out.toStdString(), certs::RenewalRound::kMaxBytes);
+        REQUIRE(!base::Text::contains(carried, Crypto::toBase64(b.alex.secretKey)));
+        std::string why;
+        const auto round = certs::RenewalRound::parse(*Json::parse(carried), &why);
+        REQUIRE_MESSAGE(round, why);
+        auto e = round->edit(*certs::Issuer::with(b.fleet.root.front(), b.fleet.rootPair.secretKey, &why), certs::Certificate::trustIn(b.fleet.root.front()), &why);
+        UPDRAFT_COMPARE(round->renewAll(&*e, SigningDesk::validity()).renewed, std::vector<std::string>{"alex"});
+        REQUIRE(Fs::writeFileAtomic(back.toStdString(), "{}"));
+        b.click("openAnswer");
+        REQUIRE(b.told("not the answer"));
+        REQUIRE(Fs::writeFileAtomic(back.toStdString(), round->answer(*e->finish(base::Time::now(), &why), round->roots).dump()));
+        b.click("openAnswer");
+        UPDRAFT_TRY(b.known().find("alex")->certificates.size() == 2, 10000);
+    }
+
+    // ---- one's own account
+
+    void whatIsOwedIsSettledRightAfterSigningIn()
+    {
+        World world;
+        world.s.add("ruth", Role::Admin, true);
+        REQUIRE(world.s.admin([](accounts::AccountAdmin &a) { return a.setSettings({{"require_2fa_admin", true}}, {}); }).empty());
+        world.core.session()->askToSignIn(world.url());
+        UPDRAFT_TRY(QuickLook::item(world.w(), "password"), 5000);
+        test::Wait::wait(60);
+        world.type("user", "ruth");
+        world.type("password", AccountsServer::kPassword);
+        world.click("yes");
+        UPDRAFT_TRY(QuickLook::item(world.w(), "currentPassword") && !QuickLook::item(world.w(), "password"), 10000);
+        UPDRAFT_TRY_COMPARE(world.focused(), QString("currentPassword"), 5000);
+        world.type("currentPassword", AccountsServer::kPassword);
+        world.type("newPassword", "words of my own");
+        world.type("newPasswordAgain", "words of my own!");
+        REQUIRE(!QuickLook::enabled(world.w(), "goOn"));
+        world.look("my-account-1-choose-password");
+        world.type("newPasswordAgain", "words of my own");
+        world.click("goOn");
+        UPDRAFT_TRY_COMPARE(world.me()->step(), int(MyAccountDesk::Factor), 10000);   // the next thing, in the same sheet
+        world.type("myPassword", "words of my own");
+        world.press(Qt::Key_Return);
+        UPDRAFT_TRY_COMPARE(world.me()->step(), int(MyAccountDesk::FactorKey), 10000);
+        const std::string secret = base::Base32::decode(world.me()->key().toStdString()).value();
+        world.click("copyLink");
+        REQUIRE(QGuiApplication::clipboard()->text().startsWith("otpauth:"));
+        world.type("myCode", "123123");
+        world.click("goOn");
+        UPDRAFT_TRY(QuickLook::item(world.w(), "myProblem"), 5000);
+        covered(world, "factorKey", "AAAA BBBB CCCC DDDD EEEE FFFF GGGG HHHH");
+        world.look("my-account-2-second-factor");
+        world.type("myCode", QString::fromStdString(world.s.code(secret)));
+        world.click("goOn");
+        UPDRAFT_TRY(QuickLook::item(world.w(), "recoveryCodes"), 10000);
+        UPDRAFT_COMPARE(int(world.me()->codes().split('\n').size()), 10);
+        REQUIRE(!QuickLook::enabled(world.w(), "goOn"));                    // not before they say the codes are kept
+        world.press(Qt::Key_Escape);
+        REQUIRE(QuickLook::item(world.w(), "recoveryCodes"));
+        covered(world, "recoveryCodes", QStringList(10, "xxxx-xxxx-xxxx-xxxx").join('\n'));
+        world.look("my-account-3-recovery-codes");
+        world.click("keptCodes");
+        world.click("goOn");
+        UPDRAFT_TRY(!QuickLook::item(world.w(), "recoveryCodes"), 5000);
+        UPDRAFT_COMPARE(world.me()->codes() + world.me()->key(), QString());
+        UPDRAFT_TRY(world.client.connected() && world.core.session()->session()->owes.empty() && world.desk()->admin(), 10000);
+        for (const QString &t : world.said) REQUIRE(!t.contains(QString::fromStdString(secret)));
+    }
+
+    // No key or code gets into a picture, not even one of a test.
+    static void covered(const World &world, const QString &name, const QString &with) { QuickLook::item(world.w(), name)->setProperty("text", with); }
+
+    void notNowIsAnAnswer()
+    {
+        World world;
+        world.s.add("ruth", Role::Viewer, true);
+        world.core.session()->askToSignIn(world.url());
+        UPDRAFT_TRY(QuickLook::item(world.w(), "password"), 5000);
+        test::Wait::wait(60);
+        world.type("user", "ruth");
+        world.type("password", AccountsServer::kPassword);
+        world.click("yes");
+        UPDRAFT_TRY(QuickLook::item(world.w(), "putAway") && !QuickLook::item(world.w(), "password"), 10000);
+        world.click("putAway");
+        UPDRAFT_TRY(!QuickLook::item(world.w(), "currentPassword"), 5000);
+        world.core.session()->identify();
+        test::Wait::wait(300);
+        REQUIRE(!QuickLook::item(world.w(), "currentPassword"));            // asked once
+    }
+
+    void myAccount()
+    {
+        World world;
+        world.s.signIn("vera");
+        world.enter("vera");
+        world.click("account");
+        world.click("myAccount");
+        UPDRAFT_TRY(QuickLook::item(world.w(), "whoIAm") && world.me()->sessions()->count() == 2, 5000);
+        REQUIRE(world.me()->how().contains("password only"));
+        for (const QVariantMap &row : world.me()->sessions()->rows()->rows()) {
+            const QString name = "end-" + row.value("key").toString();
+            UPDRAFT_COMPARE(QuickLook::enabled(world.w(), name), !row.value("text").toString().contains("(this one)"));
+            if (QuickLook::enabled(world.w(), name)) { world.click(name); break; }
+        }
+        UPDRAFT_TRY(world.me()->sessions()->count() == 1, 5000);
+        world.look("my-account-4");
+
+        const std::string before = world.client.token();
+        world.click("changePassword");
+        UPDRAFT_TRY_COMPARE(world.focused(), QString("currentPassword"), 5000);
+        world.type("currentPassword", "not my password");
+        world.type("newPassword", "words of my own");
+        world.type("newPasswordAgain", "words of my own");
+        world.click("yes");
+        UPDRAFT_TRY(QuickLook::text(world.w(), "myProblem").contains("wrong"), 5000);
+        world.type("currentPassword", AccountsServer::kPassword);
+        world.click("yes");
+        UPDRAFT_TRY(world.client.token() != before && QuickLook::item(world.w(), "whoIAm"), 10000);
+        UPDRAFT_COMPARE(fleet_client::SavedSession::token(world.store, world.s.base()).value(), world.client.token());
+        REQUIRE(world.told("Password changed."));
+
+        // which key is one's own: checked as it is typed, or worked out from the file
+        UPDRAFT_TRY_COMPARE(world.focused(), QString("changePassword"), 5000);
+        world.type("myFingerprint", "abc");
+        REQUIRE((!world.me()->fingerprintProblem().isEmpty() && !QuickLook::enabled(world.w(), "saveFingerprint")));
+        const auto pair = Crypto::generateKeyPair();
+        const QString file = world.dir.filePath("mine.key");
+        REQUIRE(Fs::writeFileAtomic(file.toStdString(), Crypto::toBase64(pair.secretKey)));
+        world.me()->setPick([file] { return file; });
+        world.click("fromKeyFile");
+        UPDRAFT_COMPARE(world.me()->fingerprint(), QString::fromStdString(KeyFingerprint::of(pair.publicKey)));
+        world.click("saveFingerprint");
+        UPDRAFT_TRY(world.core.session()->session()->operatorKey == KeyFingerprint::of(pair.publicKey), 5000);
+        world.click("putAway");
+        UPDRAFT_TRY(!QuickLook::item(world.w(), "whoIAm"), 5000);
+        REQUIRE(!world.core.session()->ended());
+    }
+
+    void aSecondFactorComesAndGoes()
+    {
+        World world;
+        world.enter("vera");
+        world.desk()->showAccount();
+        UPDRAFT_TRY(QuickLook::item(world.w(), "changeFactor"), 5000);
+        world.click("changeFactor");
+        UPDRAFT_TRY(QuickLook::item(world.w(), "myPassword"), 5000);
+        world.click("no");                                                  // back, not away
+        UPDRAFT_TRY(QuickLook::item(world.w(), "whoIAm"), 5000);
+        world.click("changeFactor");
+        world.type("myPassword", AccountsServer::kPassword);
+        world.click("yes");
+        UPDRAFT_TRY(QuickLook::item(world.w(), "factorKey"), 5000);
+        const std::string secret = base::Base32::decode(world.me()->key().toStdString()).value();
+        world.type("myCode", QString::fromStdString(world.s.code(secret)));
+        world.click("yes");
+        UPDRAFT_TRY(QuickLook::item(world.w(), "recoveryCodes"), 5000);
+        const QString first = world.me()->codes();
+        world.click("keptCodes");
+        world.click("goOn");
+        UPDRAFT_TRY(QuickLook::item(world.w(), "newCodes") && world.me()->how().contains("10 recovery codes left."), 5000);
+        world.click("newCodes");
+        world.type("myPassword", AccountsServer::kPassword);
+        world.click("yes");
+        UPDRAFT_TRY(QuickLook::item(world.w(), "recoveryCodes"), 5000);
+        REQUIRE(world.me()->codes() != first);
+        const QString code = world.me()->codes().split('\n').first();
+        world.click("keptCodes");
+        world.click("goOn");
+        UPDRAFT_TRY(QuickLook::item(world.w(), "changeFactor"), 5000);
+        world.click("changeFactor");
+        UPDRAFT_TRY(QuickLook::item(world.w(), "myCode"), 5000);
+        world.look("my-account-5-turn-off");
+        world.type("myPassword", AccountsServer::kPassword);
+        world.type("myCode", code);
+        world.click("yes");
+        UPDRAFT_TRY(QuickLook::item(world.w(), "whoIAm") && !world.me()->secondFactor(), 10000);
+        REQUIRE((world.told("The second factor is off.") && world.client.connected()));
+    }
+
+    // Somebody signs out, or is signed out, while it is open.
+    void itGoesAwayWithTheSession()
+    {
+        World world;
+        world.enter("vera");
+        world.desk()->showAccount();
+        UPDRAFT_TRY(QuickLook::item(world.w(), "whoIAm"), 5000);
+        world.desk()->signOut();
+        UPDRAFT_TRY(!QuickLook::item(world.w(), "whoIAm"), 5000);
+    }
+};
+
+UPDRAFT_CASE(TstAccountsQuick, aFormChecksAsTheServerDoes)
+UPDRAFT_CASE(TstAccountsQuick, rightsFollowTheKind)
+UPDRAFT_CASE(TstAccountsQuick, theRootsKeyIsAskedForEachTime)
+UPDRAFT_CASE(TstAccountsQuick, onlyAnAdminWhoIsAPersonGetsThere)
+UPDRAFT_CASE(TstAccountsQuick, anAccountIsMadeAndHandedOver)
+UPDRAFT_CASE(TstAccountsQuick, aRoleIsAppliedOnlyAfterItIsSaidWhatEnds)
+UPDRAFT_CASE(TstAccountsQuick, theLastAdminStays)
+UPDRAFT_CASE(TstAccountsQuick, aPasswordAndASecondFactorAreReset)
+UPDRAFT_CASE(TstAccountsQuick, aSessionIsEndedOrSaysWhyNot)
+UPDRAFT_CASE(TstAccountsQuick, theRulesForSigningInAreAppliedTogether)
+UPDRAFT_CASE(TstAccountsQuick, aCompanySignInIsLinked)
+UPDRAFT_CASE(TstAccountsQuick, whatIsNotThereSaysSo)
+UPDRAFT_CASE(TstAccountsQuick, withoutAMouse)
+UPDRAFT_CASE(TstAccountsQuick, atTheSmallestSize)
+UPDRAFT_CASE(TstAccountsQuick, provenRenewalsAreGrantedAtOnce)
+UPDRAFT_CASE(TstAccountsQuick, aNewAccountIsGrantedOnlyAfterComparing)
+UPDRAFT_CASE(TstAccountsQuick, aStolenKeyIsReplaced)
+UPDRAFT_CASE(TstAccountsQuick, whatIsNotProvenIsSaidToBeSo)
+UPDRAFT_CASE(TstAccountsQuick, aListThisComputerCannotCheckSaysSo)
+UPDRAFT_CASE(TstAccountsQuick, theRootCanStayOnAnotherComputer)
+UPDRAFT_CASE(TstAccountsQuick, whatIsOwedIsSettledRightAfterSigningIn)
+UPDRAFT_CASE(TstAccountsQuick, notNowIsAnAnswer)
+UPDRAFT_CASE(TstAccountsQuick, myAccount)
+UPDRAFT_CASE(TstAccountsQuick, aSecondFactorComesAndGoes)
+UPDRAFT_CASE(TstAccountsQuick, itGoesAwayWithTheSession)

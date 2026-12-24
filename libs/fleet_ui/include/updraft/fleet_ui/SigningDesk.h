@@ -25,6 +25,7 @@ public:
     explicit SigningDesk(QtFleetClient *client, QObject *parent = nullptr);
 
     void load(Then then = {});
+    void forget();                                                         // signed out
     const std::optional<Round> &round() const { return m_round; }
     const std::optional<TrustFile> &file() const { return m_file; }        // of that round; none = the fleet has none yet
     QList<certs::Renewal::State> states() const;                           // one for each request of the round

@@ -1,0 +1,79 @@
+#pragma once
+#include "updraft/fleet_ui/RowsModel.h"
+#include "updraft/fleet_ui/SignerChange.h"
+
+namespace updraft::fleet_ui {
+
+// What an account may sign: for one that is new, or in place of one whose key was stolen, or to change it later. A request's fingerprint
+// has to be compared with whoever made it first.
+class UPDRAFT_FLEET_UI_EXPORT RightsForm : public QObject {
+    Q_OBJECT
+    QML_ELEMENT
+    QML_UNCREATABLE("made by SignersDesk")
+    Q_PROPERTY(QString title READ title NOTIFY changed FINAL)
+    Q_PROPERTY(bool granting READ granting NOTIFY changed FINAL)          // a request, not an account that is there
+    Q_PROPERTY(QString account READ account NOTIFY changed FINAL)
+    Q_PROPERTY(QString fingerprint READ fingerprint NOTIFY changed FINAL)
+    Q_PROPERTY(bool compared READ compared WRITE setCompared NOTIFY changed FINAL)
+    Q_PROPERTY(QStringList places READ places NOTIFY changed FINAL)       // the first is a new account
+    Q_PROPERTY(int place READ place WRITE setPlace NOTIFY changed FINAL)
+    Q_PROPERTY(QString takes READ takes NOTIFY changed FINAL)             // "" or whose rights it gets
+    Q_PROPERTY(bool service READ service WRITE setService NOTIFY changed FINAL)
+    Q_PROPERTY(QString label READ label WRITE setLabel NOTIFY changed FINAL)
+    Q_PROPERTY(QString labelProblem READ labelProblem NOTIFY changed FINAL)
+    Q_PROPERTY(updraft::fleet_ui::RowsModel *rights READ rights CONSTANT FINAL)   // text, ticked
+    Q_PROPERTY(QString rightsProblem READ rightsProblem NOTIFY changed FINAL)
+    Q_PROPERTY(QString whyNot READ whyNot NOTIFY changed FINAL)
+    Q_PROPERTY(QString verb READ verb NOTIFY changed FINAL)
+public:
+    explicit RightsForm(QObject *parent = nullptr);
+    void begin(const certs::Renewal &request, const TrustFile &file);
+    void begin(const Account &account);
+
+    QString title() const;
+    bool granting() const { return m_request.has_value(); }
+    QString account() const { return m_request ? QString::fromStdString(m_request->account()) : QString::fromStdString(m_account.name()); }
+    QString fingerprint() const { return m_request ? SignerChange::fingerprint(m_request->fingerprint()) : QString(); }
+    bool compared() const { return m_compared; }
+    void setCompared(bool on) { m_compared = on; emit changed(); }
+    QStringList places() const;
+    int place() const { return m_place; }
+    void setPlace(int at);
+    QString takes() const;
+    bool service() const { return m_kind == Account::Kind::Service; }
+    void setService(bool on);
+    QString label() const { return m_label; }
+    void setLabel(const QString &label) { m_label = label; emit changed(); }
+    QString labelProblem() const;
+    RowsModel *rights() { return &m_rows; }
+    QString rightsProblem() const;
+    QString whyNot() const;
+    QString verb() const { return granting() ? tr("Grant…") : tr("Change…"); }
+
+    Q_INVOKABLE void toggle(const QString &right);
+    Q_INVOKABLE void submit();
+    Q_INVOKABLE void close();
+
+signals:
+    void changed();
+    void asked();
+    void finished();
+    void wanted(const updraft::fleet_ui::SignerChange &change);            // to be signed with the root's key
+
+private:
+    void open();
+    void show();
+    std::vector<std::string> may() const;                                  // sorted
+    const Account *replaced() const { return m_place > 0 && std::size_t(m_place) <= m_file.accounts.size() ? &m_file.accounts[std::size_t(m_place) - 1] : nullptr; }
+    std::optional<certs::Renewal> m_request;
+    Account m_account;
+    TrustFile m_file;
+    Account::Kind m_kind = Account::Kind::Person;
+    std::vector<std::string> m_may;
+    RowsModel m_rows;
+    QString m_label;
+    int m_place = 0;
+    bool m_compared = false;
+};
+
+} // namespace updraft::fleet_ui

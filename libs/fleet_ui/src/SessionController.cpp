@@ -204,6 +204,7 @@ void AccountButton::build()
 void SessionController::showAccount()
 {
     if (!m_session || m_session->shared) return askToSignIn();
+    if (m_askAccount) return m_askAccount();
     if (m_account) return m_account->raise();
     m_account = new AccountDialog(m_client, *m_session, m_host->parent());
     m_account->setAttribute(Qt::WA_DeleteOnClose);
@@ -219,6 +220,7 @@ void SessionController::settleWhatIsOwed()
 {
     if (!m_session || m_session->owes.empty() || m_askedOwed) return;
     m_askedOwed = true;   // once per sign-in: "Not now" is an answer
+    if (m_askOwed) return m_askOwed(m_session->owes);
     if (m_session->owes == "password") {
         auto *d = new PasswordDialog(m_client, true, m_host->parent());
         d->setAttribute(Qt::WA_DeleteOnClose);

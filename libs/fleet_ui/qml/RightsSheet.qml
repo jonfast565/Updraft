@@ -1,0 +1,58 @@
+import QtQuick
+import QtQuick.Templates as T
+import Updraft.Style
+
+// What an account may sign, and whether a request is really from who it says.
+USheet {
+    id: sheet
+    required property RightsForm form
+    readonly property bool whole: form.takes === ""     // its own kind, name and rights
+    readonly property real tall: T.Overlay.overlay?.height ?? 600
+    objectName: "rightsSheet"
+    title: form.title
+    width: Math.min(520, (T.Overlay.overlay?.width ?? 560) - 40)
+    stays: true
+    verb: form.verb
+    ready: form.whyNot === ""
+    why: form.whyNot
+    first: form.granting ? same : null
+    onSubmitted: form.submit()
+    onClosed: form.close()
+    Connections {
+        target: sheet.form
+        function onAsked(): void { sheet.open(); }
+        function onFinished(): void { sheet.close(); }
+    }
+    FormField {
+        visible: sheet.form.granting
+        width: parent.width
+        label: qsTr("Fingerprint")
+        Item {
+            width: parent.width
+            height: digits.height
+            USelectable { id: digits; objectName: "grantFingerprint"; width: parent.width - 36; text: sheet.form.fingerprint; font.family: Theme.mono; font.pixelSize: Theme.small; wrapMode: TextEdit.WrapAtWordBoundaryOrAnywhere; Accessible.name: qsTr("Fingerprint: %1").arg(text) }
+            UInfo { anchors { right: parent.right; verticalCenter: digits.verticalCenter } about: qsTr("the fingerprint"); words: qsTr("Ask on another way than this server, by phone for example. Otherwise the server could slip in a key of its own.") }
+        }
+    }
+    UCheck { id: same; objectName: "compared"; visible: sheet.form.granting; width: parent.width; text: qsTr("I compared this fingerprint with whoever asked"); on: sheet.form.compared; onClicked: sheet.form.compared = !sheet.form.compared }
+    FormField { visible: sheet.form.granting; width: parent.width; label: qsTr("For"); hint: sheet.form.takes; USelect { objectName: "grantFor"; width: parent.width; model: sheet.form.places; currentIndex: sheet.form.place; Accessible.name: qsTr("What the certificate is for"); onActivated: index => sheet.form.place = index } }
+    Row {
+        visible: sheet.form.granting && sheet.whole
+        width: parent.width
+        spacing: 8
+        FormField { width: (parent.width - 8) * 0.35; label: qsTr("Kind"); USelect { objectName: "grantKind"; width: parent.width; model: [qsTr("Person"), qsTr("Service")]; currentIndex: sheet.form.service ? 1 : 0; Accessible.name: qsTr("Kind of account"); onActivated: index => sheet.form.service = index === 1 } }
+        FormField { width: (parent.width - 8) * 0.65; label: qsTr("Shown name"); problem: sheet.form.labelProblem; UField { objectName: "grantLabel"; width: parent.width; text: sheet.form.label; placeholderText: sheet.form.account; wrong: sheet.form.labelProblem !== ""; Accessible.name: qsTr("Shown name"); onTextEdited: sheet.form.label = text } }
+    }
+    FormField {
+        visible: sheet.whole
+        width: parent.width
+        problem: sheet.form.rightsProblem
+        Item {
+            width: parent.width
+            height: may.height + rights.height + 2
+            UText { id: may; anchors.verticalCenter: tell.verticalCenter; text: qsTr("May"); font.weight: Font.Medium }
+            UInfo { id: tell; anchors.left: may.right; about: qsTr("rights"); words: qsTr("release and grant let new software in. policy decides who gets which version. The others are commands to machines. A fleet server can hold policy, settings and software only.") }
+            TickList { id: rights; objectName: "rights"; anchors.top: tell.bottom; width: parent.width; height: Math.min(contentHeight, Math.max(84, sheet.tall - 390)); name: qsTr("What it may do"); model: sheet.form.rights; onToggled: key => sheet.form.toggle(key) }
+        }
+    }
+}

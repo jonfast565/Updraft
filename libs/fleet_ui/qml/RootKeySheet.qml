@@ -1,0 +1,71 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+import QtQml.Models
+import Updraft.Style
+
+// The root's key for one change to who may sign.
+USheet {
+    id: sheet
+    required property RootKeyForm form
+    objectName: "rootSheet"
+    title: form.title
+    width: 480
+    stays: true
+    danger: form.lossy
+    verb: form.verb
+    ready: form.whyNot === ""
+    why: form.whyNot
+    first: form.saved ? null : pick
+    onSubmitted: form.sign()
+    onClosed: form.close()
+    Connections {
+        target: sheet.form
+        function onAsked(): void { sheet.open(); }
+        function onFinished(): void { sheet.close(); }
+    }
+    UText { objectName: "rootSummary"; width: parent.width; text: sheet.form.summary; wrapMode: Text.WrapAtWordBoundaryOrAnywhere }
+    Item {
+        visible: sheet.form.warning !== ""
+        width: parent.width
+        height: told.height
+        UIcon { width: 16; height: 16; y: 1; name: UIcon.Alert; color: Theme.tones[sheet.form.lossy ? 5 : 4] }
+        UText { id: told; objectName: "rootWarning"; x: 24; width: parent.width - x; text: sheet.form.warning }
+    }
+    FormField {
+        width: parent.width
+        label: qsTr("Root key")
+        problem: sheet.form.problem
+        Item {
+            width: parent.width
+            height: Theme.control
+            UText { objectName: "rootFile"; width: parent.width - pick.width - tell.width - 12; height: Theme.control; verticalAlignment: Text.AlignVCenter; elide: Text.ElideMiddle; wrapMode: Text.NoWrap; text: sheet.form.saved ? qsTr("Saved on this computer") : sheet.form.file !== "" ? sheet.form.file : qsTr("None chosen"); color: sheet.form.whyNot === "" ? Theme.ink : Theme.muted }
+            UButton {
+                id: pick
+                objectName: sheet.form.saved ? "forgetRoot" : "chooseRoot"
+                anchors { right: tell.left; rightMargin: 4 }
+                text: sheet.form.saved ? qsTr("Forget") : qsTr("Choose…")
+                menu: !sheet.form.saved && sheet.form.recent.length > 0
+                Accessible.name: sheet.form.saved ? qsTr("Forget the saved root key") : qsTr("Choose the root key file")
+                onClicked: sheet.form.saved ? sheet.form.forget() : menu ? files.popup(pick, 0, pick.height + 2) : sheet.form.choose()
+            }
+            UInfo { id: tell; anchors.right: parent.right; about: qsTr("the root key"); words: qsTr("It decides who may do what, so it belongs on a medium that is not connected all the time. It is not sent anywhere.") }
+            UMenu {
+                id: files
+                Instantiator {
+                    model: sheet.form.recent
+                    delegate: UMenuItem { required property string modelData; text: modelData; onTriggered: sheet.form.use(modelData) }
+                    onObjectAdded: (at, item) => files.insertItem(at, item as UMenuItem)
+                    onObjectRemoved: (at, item) => files.removeItem(item as UMenuItem)
+                }
+                UMenuItem { text: qsTr("Browse…"); onTriggered: sheet.form.choose() }
+            }
+        }
+    }
+    Item {
+        visible: sheet.form.mayKeep
+        width: parent.width
+        height: keep.height
+        UCheck { id: keep; objectName: "keepRoot"; width: parent.width - 32; text: qsTr("Keep it on this computer"); on: sheet.form.keep; onClicked: sheet.form.keep = !sheet.form.keep }
+        UInfo { anchors { right: parent.right; verticalCenter: keep.verticalCenter } about: qsTr("keeping the root key"); words: qsTr("Certificates are then renewed by themselves while this console is open. In return, whoever gets into this computer's key store decides everything in the fleet.") }
+    }
+}
