@@ -27,9 +27,8 @@ it on, and it is not limited by `os_packages`, `downloads` or any other allowanc
 It works over a WebSocket, server-sent events or long polling, whichever the machine and its network allow ([live.md](live.md)).
 With `report.live` on in the agent's config it opens at once and not at the next report.
 
-With the owner's list of operators' keys (`command_keys`, [operator-keys.md](operator-keys.md)) a key needs the action `terminal`.
-`desktop` or `run-script` does not include it. If `require_cosign` names any action, the machine opens **no** terminal: one
-person with a shell could do whatever the owner wants two people for. `terminal` itself can't be in `require_cosign`, because a live
+The signer's account needs the right `command:terminal` ([signing-keys.md](signing-keys.md)); `desktop` or `run-script` does not include it. If any action needs
+two people, the machine opens **no** terminal: one person with a shell could do whatever two are wanted for. `terminal` itself can't need two, because a live
 session can't wait for a second person.
 
 ## A session

@@ -34,7 +34,7 @@ recovery codes, sessions, the fingerprint of your signing key) and **Sign out**.
 
 Signing in decides what you may do on the fleet server: viewers look, operators also read scripts and output, push and edit rules,
 admins also manage accounts. What your role can't do is disabled and says why. It does not give anyone power over a machine:
-a push still needs the publisher's signing key, and machines check that signature, not who you are.
+a push still needs your own signing key, and machines check that signature, not who you are.
 
 When a session ends, the pages keep what they show and the console asks you to sign in again. Nothing is sent twice by itself: if
 a rule change or a push was refused because of that, it asks whether to send it now.
@@ -53,7 +53,7 @@ a rule change or a push was refused because of that, it asks whether to send it 
 | Compliance | Rules with pass / fail / can't-tell counts, the failing machines with evidence, rule editor |
 | Activity | **This session**: what happened in this console since it started (connections, pushes, rule changes). **Server record**: what the server says every admin did |
 | Packager | Drop a file of any kind; get a package or a signed release ([packager.md](packager.md)). Works on your computer, without a server |
-| Settings | The server and signing in to another, notifications; [the saved signing keys](signing-keys.md) and [changing them](signing-keys.md#a-new-key-every-90-days); the operators' keys file |
+| Settings | The server and signing in to another, notifications; the fleet's root certificate and accounts, and [your saved signing keys](signing-keys.md) |
 | Accounts | Admins only: people, their roles and sessions, second factors, the shared token, company sign-in ([accounts.md](accounts.md)) |
 
 ![Machines](screenshots/fleet-2-machines-light.png) ![Software](screenshots/fleet-5-software.png)
@@ -66,7 +66,7 @@ chosen machines, with a live count of who would receive it and who is skipped an
 
 ![Review and sign](screenshots/fleet-4-push-review.png)
 
-The command is **signed on your machine** with the publisher's Ed25519 key: the first time
+The command is **signed on your machine** with your own Ed25519 key: the first time
 you choose its file, and with **Remember on this computer** ticked that is the last time ([signing keys](signing-keys.md)). The server only relays it and cannot forge one; agents verify the signature with their
 configured public key, then expiry, a strictly increasing serial and the target, and run it through the normal engine, so
 health checks, automatic rollback and the recall list still apply. A fast push does not outlive the signed policy: the next
@@ -194,8 +194,7 @@ server's; `mark` is its newest report when the ring was signed.
 
 ## Second signatures
 
-Machines can be set to take some actions only with two people's signatures ([operator-keys.md](operator-keys.md)). Choose
-the operators' keys file in **Settings** so the console knows which actions those are and whose key is whose.
+The [trust file](signing-keys.md#two-people) can name actions that need the signatures of two people.
 
 For such an action the wizard ticks **Leave it waiting for a second person's signature** and its last button reads
 **Sign first**. Stop, Pause, Resume and the VM buttons do the same when the file says they need two. The command then
@@ -511,9 +510,9 @@ updraftctl fleet results  --token ADMIN --rollout ID [--ring N]          # a sta
 updraftctl fleet scripts languages                                       # the table of script languages
 updraftctl fleet push ... --action fetch --url https://mirror.example.com/os.iso --from-file os.iso
 updraftctl fleet push ... --action netboot --profiles profiles.json --machine BOOT_SERVER
-updraftctl fleet push ... --keys keys.json --cosign        # leave it waiting for a second person
-updraftctl fleet pending  --server URL --token ADMIN --keys keys.json
-updraftctl fleet cosign  ID --server URL --token ADMIN --key KEY --keys keys.json
+updraftctl fleet push ... --cosign        # leave it waiting for a second person
+updraftctl fleet pending  --server URL --token ADMIN
+updraftctl fleet cosign  ID --server URL --token ADMIN --key KEY
 updraftctl fleet decline ID --server URL --token ADMIN
 updraftctl fleet output   --server URL --token ADMIN (--command ID | --log ID) --machine M --follow
 updraftctl fleet installs --server URL --token ADMIN --machine M
@@ -565,8 +564,7 @@ before. Files such as the signing key have **Choose…** and the last five used.
 
 ## Known limits
 
-* A script or package job that needs a second signature (`require_cosign`) can't be staged: give the console or `--keys` the
-  operators' keys file and it says so instead of signing. Version rollouts are signed policies and are not affected.
+* A script or package job that needs a second signature (`require_cosign`) can't be staged; the console and `updraftctl` say so instead of signing. Version rollouts are signed policies and are not affected.
 * Staged rollouts advance only by hand. The console watches (and announces a halt, or a ring that can be signed) only while it runs; `updraftctl fleet rollout
   show` looks once.
 * A version ring is signed into a local policy file; publishing it is up to you. The console does not push to GitHub and cannot
@@ -630,8 +628,8 @@ script texts, output and install logs that were read, requests refused for their
 and `updraftctl`, not only this one, and survives a restart. It is asked for only while the view is on screen (every 10 seconds).
 
 It is **the server's own record**, and the line at the top says so: the console cannot verify it, the server is only a relay, and
-whoever runs it can change or lose entries. It names who acted by their account, or *shared admin token* when that was used. *Signing key not known to
-the server* means the server was not started with that key's public half (`--publisher-key`); agents check every signature
+whoever runs it can change or lose entries. It names who acted by their account, or *shared admin token* when that was used. *Not checked here*
+means the server was not started with the fleet's root certificate (`--root`); agents check every signature
 themselves either way. The view holds the newest 500 entries; `updraftctl fleet audit --after N` reads older ones, and the server can also
 send each entry to a webhook or syslog (README, "Sending the record on").
 

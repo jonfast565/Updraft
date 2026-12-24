@@ -100,7 +100,7 @@ public:
     // would ask to confirm is then the summary's second paragraph.
     using KeyPrompt = std::function<QString(const QString &summary, const QString &lastKeyFile)>;
     void setKeyPrompt(KeyPrompt prompt) { m_keyPrompt = std::move(prompt); }
-    // The operators' keys file (Settings): puts names to signatures and knows which actions need two.
+    // The fleet's trust file (Settings): puts names to signatures and knows which actions need two.
     TrustPanel *trustPanel() const { return m_trustPanel; }
     Publishing *publishing() const { return m_publishing; }
     PublishingPanel *publishingPanel() const { return m_publishingPanel; }

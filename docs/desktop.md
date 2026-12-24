@@ -94,10 +94,8 @@ Then the console remembers the machine's key. If another one answers later, it i
 **Connect and compare** only if you know why it changed (the agent's state folder was deleted, say): it is compared like a first
 connection, and the old key stays the machine's until you press **They match**.
 
-**Who is asking.** Without a list of operators' keys the name is only what the signed command says, and the window calls it not
-verified. When the owner lists them (`command_keys`, [operator-keys.md](operator-keys.md)), the key must be allowed `desktop` or
-`macro`, and the question, banner and history show the owner's name for that key instead: "Asked by Alex from IT. This computer
-checked their signature." `desktop` can't be in `require_cosign`, because a live session can't wait for a second person; `macro` can.
+**Who is asking.** The signer's account in the [trust file](central-control.md) must be allowed `desktop` or `macro`, and the question, banner and history show that account's name: "Asked by Alex from IT. This computer
+checked their signature." `desktop` can't need two people, because a live session can't wait for a second person; `macro` can.
 
 The session ends on End at either side, when its time is up, when the screen is locked or the user logs out, when the
 connection drops or either side stops answering for 12 seconds. Keys and buttons held down are released in every case, and

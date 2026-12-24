@@ -38,7 +38,7 @@ const QByteArray kPolicy = R"({"serial":3,"format":2,"products":{"acme":{"channe
  "install_at":"2026-12-20T02:00:00Z","predownload":true,"next":"1.3.0"}},
  "recalled":["1.1.0"],"pins":{"machine:m1":"1.0.0"},"platform_overrides":{"linux-x64":{"stable":"1.2.2"}},
  "schedules":{"host-group:lab":{"days":["sat"],"at":"03:00","duration_minutes":90}}}}})";
-const QByteArray kConfig = R"({"scope":"user","policy_repo":"a/b","public_key":"AAAA","github_api":"https://api.github.com","products":[{"name":"p","repo":"o/r","health_check":["x"]}],
+const QByteArray kConfig = R"({"scope":"user","policy_repo":"a/b","root_certificate":"AAAA","github_api":"https://api.github.com","products":[{"name":"p","repo":"o/r","health_check":["x"]}],
  "maintenance_window":{"start":"01:00","end":"02:00","days":["mon"]},"install_schedule":{"days":["sun"],"at":"04:00"},"proxy":"http://p:1","max_bytes_per_sec":1000})";
 } // namespace
 

@@ -5,6 +5,7 @@
 #include "FleetServer.h"
 #include "Fetch.h"
 #include "updraft/base/Crypto.h"
+#include "updraft/base/Fs.h"
 #include "updraft/base/Json.h"
 #include "updraft/base/Time.h"
 #include "updraft/db/Database.h"
@@ -14,7 +15,6 @@
 #include "updraft/fleet_ui/ConsoleWindow.h"
 #include "updraft/fleet_ui/PushPlanner.h"
 #include "updraft/keys/SigningKey.h"
-#include "updraft/model/SignedDocument.h"
 
 #include <QApplication>
 #include <QDialog>
@@ -25,12 +25,13 @@
 #include <QVBoxLayout>
 #include "Test.h"
 #include "QtTestUtil.h"
+#include "Operators.h"
+#include "ThisComputer.h"
 
 using namespace updraft;
 using namespace updraft::fleet_ui;
 using base::Crypto;
 using keys::KeyRing;
-using keys::Role;
 using VmOp = fleet::VmEntry::Op;
 
 namespace {
@@ -47,11 +48,14 @@ struct Store final : secret_store::MemoryStore {
 struct Ring {
     QTemporaryDir dir;
     std::shared_ptr<Store> store = std::make_shared<Store>();
-    std::string key = Crypto::generateKeyPair().secretKey, why;
+    test::Operator alex = test::Operator::everything("Alex");
+    test::TestFleet fleet = test::Operators::fleet({&alex});
+    test::ThisComputer here{fleet};
+    std::string key = alex.pair.secretKey, why;
     Ring() { reopen(); }
     ~Ring() { KeyRing::use(std::make_unique<KeyRing>(std::make_shared<secret_store::MemoryStore>(), std::string())); }
     void reopen() { KeyRing::use(std::make_unique<KeyRing>(store, dir.filePath("keys.json").toStdString())); }
-    void save() { REQUIRE_MESSAGE(KeyRing::shared().add(key, Role::Commands, &why), why); }
+    void save() { REQUIRE_MESSAGE(KeyRing::shared().add(key, &why), why); }
     QString file(const char *name, const std::string &k) const
     {
         QFile f(dir.filePath(name));
@@ -72,12 +76,17 @@ struct World {
     qint64 serial = 0;   // each command after the one before, as the console counts them
     qint64 next() { return serial = std::max<qint64>(serial, QDateTime::currentSecsSinceEpoch()) + 1; }
 
-    World()
+    explicit World(const test::TestFleet *fleet = nullptr)
     {
         FleetServer::Options o;
         o.http.port = 0;
         o.adminToken = "admin";
         o.dataFile = file();
+        o.rootFile = dir.filePath("root.pem").toStdString();   // asked to check nothing before a test gives it a root and a trust file
+        o.updates.folder = dir.filePath("updates").toStdString();
+        QDir().mkpath(dir.filePath("updates"));
+        const test::TestFleet own;
+        REQUIRE(base::Fs::writeFileAtomic(o.rootFile, (fleet ? *fleet : own).root.front().pem()));
         server = std::make_unique<FleetServer>(o);
         QString err;
         REQUIRE_MESSAGE(FleetServerTest::start(*server, &err), qPrintable(err));
@@ -90,6 +99,11 @@ struct World {
         REQUIRE(client.setServer(QUrl(QString::fromStdString(base())), "admin").isEmpty());
         client.refresh();
         UPDRAFT_TRY_COMPARE(w->machines()->model()->rowCount(), 1, 10000);
+    }
+    void publish(const test::TestFleet &f) const
+    {
+        const std::string at = dir.filePath("updates/trust.json").toStdString();
+        REQUIRE((base::Fs::writeFileAtomic(at, f.json()) && base::Fs::writeFileAtomic(at + ".sig", f.sig())));
     }
     std::string file() const { return dir.filePath("fleet.sqlite").toStdString(); }
     void lastSeenAMonthAgo(const std::string &machine) const   // behind the server's back
@@ -168,14 +182,10 @@ public:
         for (const auto &x : {two, group, all, script}) REQUIRE(!ConsoleWindow::harmless(x));
 
         // two signatures needed: a person has to see that
-        const auto other = Crypto::generateKeyPair();
-        QFile f(ring.dir.filePath("operators.json"));
-        REQUIRE(f.open(QIODevice::WriteOnly));
-        const auto entry = [](const std::string &pub, const char *label) { return base::Json().set("key", Crypto::toBase64(pub)).set("label", label).set("actions", base::Json::Array{"vm"}); };
-        f.write(QByteArray::fromStdString(base::Json().set("command_keys", base::Json::Array{entry(keys::SigningKey::publicKeyOf(ring.key), "Alex"), entry(other.publicKey, "Sam")}).set("require_cosign", base::Json::Array{"vm"}).dump()));
-        f.close();
-        d.w->setKeysFile(f.fileName());
-        REQUIRE_MESSAGE(d.w->keysFile()->keys().needsCosign(fleet::CommandAction::Vm), "the keys file was not read");
+        ring.fleet.file.cosign = {"vm"};
+        ++ring.fleet.file.serial;
+        REQUIRE(keys::KnownFleet::shared().take(ring.fleet.json(), ring.fleet.sig(), &ring.why) == Trust::Taken::Changed);
+        d.w->trustPanel()->refresh();
         d.vm(VmOp::Start, "lab01");
         UPDRAFT_COMPARE(int(d.asked.size()), 7);
         REQUIRE(d.asked.last().contains("two signatures"));
@@ -280,7 +290,7 @@ public:
             dlg.show();
             dlg.accept();
         }
-        UPDRAFT_COMPARE(KeyRing::shared().signingKey(Role::Commands).key, ring.key);
+        UPDRAFT_COMPARE(KeyRing::shared().signingKey().key, ring.key);
         REQUIRE(QFile::exists(file));
 
         SignDialog dlg("Stop the VM “lab01” on Lab host.", file);
@@ -293,7 +303,7 @@ public:
         dlg.keyEdit()->setText(ring.file("other.key", Crypto::generateKeyPair().secretKey));
         UPDRAFT_COMPARE(k->key().path(), ring.dir.filePath("other.key").toStdString());
         dlg.accept();
-        UPDRAFT_COMPARE(KeyRing::shared().signingKey(Role::Commands).key, ring.key);
+        UPDRAFT_COMPARE(KeyRing::shared().signingKey().key, ring.key);
     }
 
     void settingsListAddAndRemove()
@@ -333,106 +343,118 @@ public:
         agree = true;
         p->removeButton()->click();
         UPDRAFT_COMPARE(p->table()->rowCount(), 1);
-        REQUIRE(!KeyRing::shared().signer(Role::Commands));   // the retired one does not step in
+        REQUIRE(!KeyRing::shared().signer());   // the retired one does not step in
     }
 
-    // From Settings, with a machine that says which keys it knows: set up, started, held up, gone on with, finished, restored.
-    void changingTheKey()
+    // The root is chosen by a person, and only what it signed counts, wherever it comes from.
+    void theFleetIsChosenOnce()
+    {
+        Ring ring;
+        test::ThisComputer::forget();
+        World d(&ring.fleet);
+        d.publish(ring.fleet);
+        d.w->showPage(ConsoleWindow::SettingsIdx);
+        TrustPanel *p = d.w->trustPanel();
+        QStringList asked;
+        bool agree = false;
+        p->confirm = [&](const QString &title, const QString &, const QString &) { asked << title; return agree; };
+        REQUIRE((p->status()->text().startsWith("No root certificate") && p->table()->isHidden()));
+        p->chooseFile = [&] { return ring.file("not-a-certificate.pem", ring.key); };
+        p->chooseButton()->click();
+        REQUIRE((!p->note()->isHidden() && !keys::KnownFleet::shared().root()));
+
+        const auto pem = [&](const char *name, const test::TestFleet &f) {
+            REQUIRE(base::Fs::writeFileAtomic(ring.dir.filePath(name).toStdString(), f.root.front().pem()));
+            return ring.dir.filePath(name);
+        };
+        const QString mine = pem("root.pem", ring.fleet);
+        p->chooseFile = [&] { return mine; };
+        p->chooseButton()->click();
+        UPDRAFT_TRY(p->table()->rowCount() == 1, 10000);
+        REQUIRE((p->note()->isHidden() && asked.isEmpty()));
+        UPDRAFT_COMPARE(p->table()->item(0, 0)->text(), QString("Alex"));
+        UPDRAFT_COMPARE(p->table()->item(0, 1)->text(), QString("Person"));
+        UPDRAFT_COMPARE(p->table()->item(0, 2)->text(), QString("every command"));
+        UPDRAFT_COMPARE(p->status()->text(), QString("Test fleet, trust file 1"));
+        snapBoth(d.w.get(), "fleet-accounts");
+
+        // a newer one is taken over by itself; what another root signed never is
+        const test::Operator sam("Sam", {"install"});
+        ring.fleet.enter(sam.id(), Account::Kind::Person, sam.rights(), "Sam", sam.pair);
+        ++ring.fleet.file.serial;
+        d.publish(ring.fleet);
+        d.client.refresh();
+        UPDRAFT_TRY(p->table()->rowCount() == 2, 10000);
+        UPDRAFT_COMPARE(p->table()->item(1, 2)->text(), QString("install"));
+        test::TestFleet rival = test::Operators::fleet({&sam});
+        rival.file.serial = 9;
+        REQUIRE(keys::KnownFleet::shared().take(rival.json(), rival.sig(), &ring.why) == Trust::Taken::Refused);
+
+        // another fleet: only after a question, and then nobody of the old one counts
+        const QString theirs = pem("rival.pem", rival);
+        p->chooseFile = [&] { return theirs; };
+        p->chooseButton()->click();
+        UPDRAFT_COMPARE(asked, QStringList{"Change the fleet?"});
+        UPDRAFT_COMPARE(p->table()->rowCount(), 2);
+        agree = true;
+        p->chooseButton()->click();
+        REQUIRE((p->table()->isHidden() && !p->trust().file()));
+        REQUIRE(!keys::KnownFleet::shared().holder(ring.alex.pair.publicKey));
+    }
+
+    // A new key waits on this computer until the trust file has its certificate, and signs from then on.
+    void aNewKeySignsOnceItHasItsCertificate()
+    {
+        Ring ring;
+        ring.save();
+        World d(&ring.fleet);
+        d.publish(ring.fleet);
+        const auto next = Crypto::generateKeyPair();
+        REQUIRE_MESSAGE(KeyRing::shared().addNext(next.secretKey, &ring.why), ring.why);
+        d.w->showPage(ConsoleWindow::SettingsIdx);
+        SavedKeysPanel *p = d.w->savedKeys();
+        p->refresh();
+        UPDRAFT_COMPARE(p->table()->item(0, 0)->text(), QString("Alex"));
+        UPDRAFT_COMPARE(p->table()->item(1, 0)->text(), QString("None yet"));
+        UPDRAFT_COMPARE(p->table()->item(1, 2)->text(), QString("Next"));
+        REQUIRE(!p->addButton()->isEnabled());   // not in the middle of a change
+        snapBoth(d.w.get(), "saved-keys-next");
+        d.vm(VmOp::Start, "lab01");
+        UPDRAFT_TRY(d.sent() == 1, 10000);       // with the one in use
+
+        ring.fleet.certify(ring.alex.id(), 90 * test::TestFleet::kDay, next);
+        ++ring.fleet.file.serial;
+        d.publish(ring.fleet);
+        d.client.refresh();
+        UPDRAFT_TRY(d.w->banner()->text().contains("signs from now on"), 10000);
+        UPDRAFT_COMPARE(KeyRing::shared().signer()->publicKey, next.publicKey);
+        UPDRAFT_COMPARE(p->table()->item(1, 0)->text(), QString("Alex"));
+        UPDRAFT_COMPARE(p->table()->item(0, 2)->text(), QString("Retired"));
+        d.vm(VmOp::Resume, "lab01");
+        UPDRAFT_TRY(d.sent() == 2, 10000);
+        REQUIRE(d.asked.isEmpty());
+        const auto sent = base::Json::parse(d.call("GET", "/admin/commands").body).value()["commands"];
+        UPDRAFT_COMPARE(sent[0]["account"].asString(), sent[1]["account"].asString());   // the same person
+    }
+
+    // Each account counts its commands apart: somebody's high number doesn't push the others'.
+    void anotherAccountsNumbersDoNotCount()
     {
         Ring ring;
         ring.save();
         World d;
-        const QString site = ring.dir.filePath("site"), safe = ring.dir.filePath("safe");
-        REQUIRE((QDir().mkpath(site) && QDir().mkpath(safe)));
-        const std::string policy = R"({"serial":1,"products":{}})";
-        REQUIRE((publish::PolicyFile{policy, SignedDocument::sign(policy, ring.key)}.write((site + "/channels.json").toStdString(), nullptr)));
-        RotationPanel *p = d.w->rotationPanel();
-        RotationController *r = d.w->rotation();
-        r->setRecord(ring.dir.filePath("rotation.json"));
-        d.w->showPage(ConsoleWindow::SettingsIdx);
-        REQUIRE((!p->setupButton()->isEnabled() && p->status()->text().startsWith("Off.")));   // nowhere to publish yet
-        publish::Destination to;
-        to.kind = publish::Destination::Kind::Folder;
-        to.folder = site.toStdString();
-        d.w->publishing()->setDestination(to);
-        REQUIRE(p->setupButton()->isEnabled());
-
-        RotationSetupDialog s(r->record(), d.client.server().toString(), to, d.w.get());
-        s.show();
-        const auto refused = [&](const char *why) { s.okButton()->click(); return s.isVisible() && s.problem()->text().contains(why); };
-        REQUIRE(refused("not the code"));
-        const QString code = s.codeShown()->text();
-        s.codeTyped()->setText(code.toLower());
-        REQUIRE(refused("folder"));
-        s.backupEdit()->setPath(safe);
-        s.reposEdit()->setText("acme");
-        REQUIRE(refused("owner/name"));
-        s.reposEdit()->clear();
-        REQUIRE(refused("never report"));
-        REQUIRE(!s.setup());
-        snapBoth(&s, "key-change-setup");
-        s.silentBox()->setCurrentIndex(1);
-        s.okButton()->click();
-        REQUIRE(s.setup());
-        QString why = "?";
-        r->setUp(*s.setup(), [&](const QString &w) { why = w; });
-        UPDRAFT_TRY(r->status().stage == rotation::Stage::Idle, 10000);
-        UPDRAFT_COMPARE(why, QString());
-        REQUIRE((p->table()->isHidden() && p->status()->text().contains("90 days")));
-
-        QStringList asked;
-        p->confirm = [&](const QString &title, const QString &question, const QString &) { asked << title + question; return true; };
-        p->startButton()->click();
-        UPDRAFT_TRY(r->status().stage == rotation::Stage::Introducing && !r->status().holdups.empty(), 10000);
-        UPDRAFT_COMPARE(p->table()->rowCount(), 1);
-        UPDRAFT_COMPARE(p->table()->item(0, 0)->text(), QString("Lab host"));
-        UPDRAFT_COMPARE(d.w->savedKeys()->table()->rowCount(), 2);
-        UPDRAFT_COMPARE(d.w->savedKeys()->table()->item(1, 2)->text(), QString("Next"));
-        REQUIRE(!d.w->savedKeys()->addButton()->isEnabled());
-        REQUIRE((p->startButton()->isHidden() && !p->forgetButton()->isEnabled()));
-        p->table()->selectRow(0);
-        REQUIRE(p->forgetButton()->isEnabled());
-        QStringList forgotten;
-        QObject::connect(p, &RotationPanel::forgetRequested, p, [&](const QStringList &ids) { forgotten = ids; });
-        d.w->showNotice({}, ui_style::Tone::Neutral);
-        p->forgetButton()->click();
-        UPDRAFT_COMPARE(forgotten, QStringList{kId});
-        REQUIRE(d.w->banner()->text().contains("Sign in as an admin"));
-        snapBoth(p->parentWidget(), "key-change-waits");
-        snapBoth(d.w.get(), "key-change-settings");
-
-        // the machine learns it: then the new key signs, without anybody asked
-        const std::string next = KeyRing::shared().next()->publicKey;
-        const auto says = [&](int policySerial) {
-            const std::string f = "[\"" + fleet::KeyFingerprint::of(next) + "\"]";
-            UPDRAFT_COMPARE(d.call("POST", "/v1/report", R"({"reports":[{"type":"trusted_keys","machine":")" + kId.toStdString() + R"(","sequence":1,"publisher":)" + f + R"(,"commands":)" + f + R"(,"policy":)" + std::to_string(policySerial) + "}]}").status, 200);
-            const auto before = d.client.machines();
-            d.client.refresh();
-            UPDRAFT_TRY(d.client.machines() != before, 10000);
-            r->advance();
-        };
-        says(1);
-        UPDRAFT_TRY(r->status().stage == rotation::Stage::Confirming, 10000);
-        UPDRAFT_COMPARE(KeyRing::shared().signer(Role::Commands)->publicKey, next);
-        REQUIRE(p->table()->item(0, 1)->text().contains("policy"));
-        p->table()->clearSelection();
-        p->goOnButton()->click();   // a person decides the rest
-        UPDRAFT_TRY(r->status().stage == rotation::Stage::Idle, 10000);
-        REQUIRE((asked.size() == 2 && asked[1].contains("Lab host") && asked[1].contains("can't be undone")));
-        REQUIRE((p->table()->isHidden() && !p->copyButton()->isHidden() && p->status()->text().contains("New installers")));
-        REQUIRE(d.w->activity()->count() >= 4);
-        snapBoth(p->parentWidget(), "key-change-done");
-
-        // another computer, with the backup and the paper
-        KeyRing::use(std::make_unique<KeyRing>(std::make_shared<Store>(), ring.dir.filePath("other.json").toStdString()));
-        p->chooseBackup = [&] { return safe + "/updraft-signing-keys.backup"; };
-        p->askCode = [] { return QString("1234"); };
-        p->restoreButton()->click();
-        REQUIRE(KeyRing::shared().all().empty());
-        p->askCode = [&] { return code; };
-        p->restoreButton()->click();
-        UPDRAFT_COMPARE(KeyRing::shared().all().size(), std::size_t(2));
-        UPDRAFT_COMPARE(KeyRing::shared().signer(Role::Commands)->publicKey, next);
+        const test::Operator sam = test::Operator::everything("Sam");
+        fleet::Command c = *ConsoleWindow::vmCommand(VmOp::Start, {"lab02"}, kId, 0).command;
+        c.serial = fleet::CommandVerifier::highestAllowedSerial(base::Time::now()) - 1000;
+        UPDRAFT_COMPARE(d.call("POST", "/admin/commands", test::Operators::sign(c, sam)).status, 200);
+        d.client.refresh();
+        UPDRAFT_TRY(PushPlanner::highestSerial(d.client.commands(), sam.id()) == c.serial, 10000);
+        UPDRAFT_COMPARE(PushPlanner::highestSerial(d.client.commands(), ring.alex.id()), qint64(0));
+        d.w->requestControl(ConsoleWindow::vmCommand(VmOp::Start, {"lab01"}, kId, 0), "Start it.");
+        UPDRAFT_TRY(d.sent() == 2, 10000);
+        const auto list = base::Json::parse(d.call("GET", "/admin/commands").body).value()["commands"];
+        for (const auto &one : list.array())
+            if (one["account"].asString() == ring.alex.id()) REQUIRE(one["serial"].asInt() < c.serial);
     }
 
     // The same command once more, or only where it failed: from the signed bytes, asked about, and signed anew.
@@ -443,15 +465,15 @@ public:
         World d;
         const QString other = "fedcba9876543210";
         UPDRAFT_COMPARE(d.call("POST", "/v1/report", R"({"reports":[{"type":"telemetry","machine":"fedcba9876543210","platform":"macos-arm64","agent":"1.2.0","label":"Front desk","facts":{}}]})").status, 200);
-        const auto send = [&](const std::string &key) {
+        const auto send = [&](const test::Operator &by) {
             PushTarget t;
             t.machines = {kId.toStdString(), other.toStdString()};
             const auto built = PushPlanner::build(fleet::CommandAction::Install, "acme-app", "2.1.0", t, false, QDateTime::currentDateTimeUtc(), d.next());
             REQUIRE_MESSAGE(built.command, built.error);
-            UPDRAFT_COMPARE(d.call("POST", "/admin/commands", fleet::CommandSigner::sign(*built.command, key)).status, 200);
+            UPDRAFT_COMPARE(d.call("POST", "/admin/commands", test::Operators::sign(*built.command, by)).status, 200);
             return *built.command;
         };
-        const auto first = send(ring.key);
+        const auto first = send(ring.alex);
         const std::string result = R"({"reports":[{"type":"command_result","machine":")" + kId.toStdString() + R"(","command":")" + first.id + R"(","outcome":"failed","code":"download","final":true}]})";
         UPDRAFT_COMPARE(d.call("POST", "/v1/report", result).status, 200);
         d.client.refresh();
@@ -478,13 +500,13 @@ public:
 
         // signed by nobody this computer knows: not offered for signing
         d.serial = newest["serial"].asInt();
-        send(Crypto::generateKeyPair().secretKey);
+        send(test::Operator::everything("Somebody"));
         d.client.refresh();
         UPDRAFT_TRY_COMPARE(page->table()->rowCount(), 3, 10000);
         page->table()->selectRow(0);
         d.w->showNotice({}, ui_style::Tone::Neutral);
         page->againButton()->click();
-        UPDRAFT_TRY(d.w->banner()->text().contains("key this computer knows"), 10000);
+        UPDRAFT_TRY(d.w->banner()->text().contains("isn't signed by anybody in the trust file"), 10000);
         UPDRAFT_COMPARE(d.sent(), 3);
         UPDRAFT_COMPARE(d.asked.size(), 2);
     }
@@ -502,7 +524,7 @@ public:
         s.body = "echo again\n";
         const auto built = PushPlanner::buildScript(s, t, QDateTime::currentDateTimeUtc(), d.next());
         REQUIRE(built.command);
-        UPDRAFT_COMPARE(d.call("POST", "/admin/commands", fleet::CommandSigner::sign(*built.command, ring.key)).status, 200);
+        UPDRAFT_COMPARE(d.call("POST", "/admin/commands", test::Operators::sign(*built.command, ring.alex)).status, 200);
         d.client.refresh();
         d.w->showPage(ConsoleWindow::RolloutsIdx);
         UPDRAFT_TRY_COMPARE(d.w->rollouts()->table()->rowCount(), 1, 10000);
@@ -550,7 +572,7 @@ public:
             s.body = "sleep 600\n";
             const auto built = PushPlanner::buildScript(s, t, QDateTime::currentDateTimeUtc(), d.next());
             REQUIRE(built.command);
-            UPDRAFT_COMPARE(d.call("POST", "/admin/commands", fleet::CommandSigner::sign(*built.command, ring.key)).status, 200);
+            UPDRAFT_COMPARE(d.call("POST", "/admin/commands", test::Operators::sign(*built.command, ring.alex)).status, 200);
             const std::string r = R"({"reports":[{"type":"command_result","machine":")" + kId.toStdString() + R"(","command":")" + built.command->id + R"(","outcome":"applied","code":"started"}]})";
             UPDRAFT_COMPARE(d.call("POST", "/v1/report", r).status, 200);
             return QString::fromStdString(built.command->id);
@@ -630,7 +652,9 @@ UPDRAFT_CASE(TstSavedKeysUi, aSecondClickIsNotASecondCommand)
 UPDRAFT_CASE(TstSavedKeysUi, withoutAKeyOrWhenItIsRefusedThereIsADialog)
 UPDRAFT_CASE(TstSavedKeysUi, aPickedKeyIsRememberedOnlyWhenAccepted)
 UPDRAFT_CASE(TstSavedKeysUi, settingsListAddAndRemove)
-UPDRAFT_CASE(TstSavedKeysUi, changingTheKey)
+UPDRAFT_CASE(TstSavedKeysUi, theFleetIsChosenOnce)
+UPDRAFT_CASE(TstSavedKeysUi, aNewKeySignsOnceItHasItsCertificate)
+UPDRAFT_CASE(TstSavedKeysUi, anotherAccountsNumbersDoNotCount)
 UPDRAFT_CASE(TstSavedKeysUi, aPushGoesOutAgain)
 UPDRAFT_CASE(TstSavedKeysUi, aScriptGoesOutAgainThroughItsOwnQuestion)
 UPDRAFT_CASE(TstSavedKeysUi, severalVmsAndJobsAtOnce)

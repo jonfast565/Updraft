@@ -5,6 +5,7 @@
 #include "../support/FleetServerTest.h"
 #include "FleetServer.h"
 #include "Fetch.h"
+#include "Me.h"
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Json.h"
 #include "updraft/base/Time.h"
@@ -378,12 +379,13 @@ public:
 
     void aSleepingMachineIsWokenThroughAnother()
     {
+        const test::Me me;
         World world;
         MachinesPage *page = world.w->machines();
         QTemporaryDir keys;
         QFile key(keys.filePath("key"));
         REQUIRE(key.open(QIODevice::WriteOnly));
-        key.write(QByteArray::fromStdString(base::Crypto::toBase64(base::Crypto::generateKeyPair().secretKey)));
+        key.write(me.secretKey.toBase64());
         key.close();
         QStringList asked;
         world.w->setKeyPrompt([&](const QString &summary, const QString &) { asked << summary; return key.fileName(); });

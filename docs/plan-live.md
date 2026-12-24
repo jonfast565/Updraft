@@ -141,7 +141,7 @@ and commands keep their one checked way in. The price is one more request per ch
   - random tokens in a 0600 file;
   - an `agent.json` with every opt-in explicitly off;
   - a console connection file.
-- `updraftctl fleet doctor` checks an agent: reachability, the token, `public_key`, which opt-ins are on, the last report and the queue.
+- `updraftctl fleet doctor` checks an agent: reachability, the token, the trust file, which opt-ins are on, the last report and the queue.
 - **CLI:**
   - a profile file and `UPDRAFT_FLEET_SERVER`;
   - `--token-file` or stdin, so the token stays out of `ps`;

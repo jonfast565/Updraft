@@ -42,7 +42,7 @@
 #include "updraft/tls_openssl/OpenSsl.h"
 #include "updraft/model/Manifest.h"
 #include "updraft/model/Policy.h"
-#include "updraft/model/SignedDocument.h"
+#include "SignedWith.h"
 #include "updraft/package/Delta.h"
 #include "updraft/package/Package.h"
 #include "updraft/package/Sfx.h"
@@ -830,25 +830,25 @@ public:
 
     void anyChangeToASignedDocumentBreaksTheSignature()
     {
-        const auto kp = ::updraft::base::Crypto::generateKeyPair();
-        const std::string pub = ::updraft::base::Crypto::toBase64(kp.publicKey);
-        const std::string sig = std::string(SignedDocument::sign(std::string_view(kManifest), std::string_view(kp.secretKey)));
-        REQUIRE(std::string(SignedDocument::verify(std::string_view(kManifest), std::string_view(sig), std::string_view(pub))).empty());
+        const auto kp = base::Crypto::generateKeyPair();
+        const std::string doc = kManifest, sig = Signatures::file(DocumentKind::Release, doc, kp.secretKey);
+        const auto genuine = [&](const std::string &d, const std::string &s, const std::string &key) { return test::SignedWith::key(key, DocumentKind::Release, d, s); };
+        REQUIRE(genuine(doc, sig, kp.publicKey));
         ::updraft::test::Random rng(1234);
         for (int i = 0; i < 1500; ++i) {
-            const std::string m = mutate(rng, kManifest);
-            if (m == kManifest) continue;
-            REQUIRE_MESSAGE(!std::string(SignedDocument::verify(std::string_view(m), std::string_view(sig), std::string_view(pub))).empty(), "a mutated document must never verify");
+            const std::string m = mutate(rng, doc);
+            if (m != doc) REQUIRE_MESSAGE(!genuine(m, sig, kp.publicKey), "a mutated document must never verify");
         }
-        // mutated signatures / keys never verify and never crash
-        for (int i = 0; i < 500; ++i) {
-            const std::string badSig = mutate(rng, sig);
-            if (badSig != sig && ::updraft::test::TextOps::fromBase64(::updraft::base::Text::trimmed(badSig)) != ::updraft::test::TextOps::fromBase64(::updraft::base::Text::trimmed(sig)))
-                REQUIRE_MESSAGE(!std::string(SignedDocument::verify(std::string_view(kManifest), std::string_view(badSig), std::string_view(pub))).empty(), "a mutated signature must never verify");
-            (void)SignedDocument::verify(std::string_view(kManifest), std::string_view(sig), std::string_view(mutate(rng, pub)));   // must not crash
+        // Only the signature itself is judged here: a changed file that still holds the same one is still genuine.
+        std::string why;
+        const std::string good = Signatures::parse(sig, &why)->list.front().signature;
+        for (int i = 0; i < 1500; ++i) {
+            const std::string bad = mutate(rng, sig);
+            const auto s = Signatures::parse(bad, &why);
+            if (!s || s->list.empty() || s->list.front().signature != good) REQUIRE_MESSAGE(!genuine(doc, bad, kp.publicKey), "a mutated signature must never verify");
+            (void)genuine(doc, sig, mutate(rng, kp.publicKey));   // must not crash
         }
-        const auto other = ::updraft::base::Crypto::generateKeyPair();
-        REQUIRE(!std::string(SignedDocument::verify(std::string_view(kManifest), std::string_view(sig), std::string_view(::updraft::base::Crypto::toBase64(other.publicKey)))).empty());
+        REQUIRE(!genuine(doc, sig, base::Crypto::generateKeyPair().publicKey));
     }
 
     void agentConfigParserSurvivesMutations()

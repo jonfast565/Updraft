@@ -14,6 +14,7 @@
 
 #include "Test.h"
 #include "TestUtil.h"
+#include "Me.h"
 
 #include <QAbstractButton>
 #include <QAbstractSpinBox>
@@ -33,7 +34,7 @@ namespace {
 class Rig {
 public:
     test::TempDir dir, home;
-    base::Crypto::KeyPair publisher = base::Crypto::generateKeyPair();
+    const test::Me me;
     QSettings settings{QString::fromStdString(dir.filePath("console.ini")), QSettings::IniFormat};
     std::unique_ptr<FleetServer> server;
     std::unique_ptr<test::TestNetwork> net;
@@ -46,18 +47,19 @@ public:
     explicit Rig(bool allowed = true, bool known = true)
     {
         const std::string keyFile = dir.filePath("publisher.key");
-        REQUIRE(base::Fs::writeFileAtomic(keyFile, base::Crypto::toBase64(publisher.secretKey), base::Fs::Access::Private));
+        REQUIRE(base::Fs::writeFileAtomic(keyFile, base::Crypto::toBase64(me.who.pair.secretKey), base::Fs::Access::Private));
         FleetServer::Options o;
         o.reportToken = "report-token";
         o.adminToken = "admin-token";
         o.desk.on = true;
+        me.serve(dir.filePath("updates"), &o);
         server = std::make_unique<FleetServer>(o);
         std::string err;
         REQUIRE_MESSAGE(server->start(&err), err);
         const std::string url = "http://127.0.0.1:" + std::to_string(server->port());
         base::Json config;
         config.set("scope", "user").set("policy_repo", "a/b").set("github_api", "http://127.0.0.1:1").set("machine_id", "m1").set("platform", "macos-arm64");
-        config.set("public_key", base::Crypto::toBase64(publisher.publicKey)).set("state_dir", dir.filePath("state")).set("ipc_name", dir.filePath("a"));
+        config.set("root_certificate", me.rootText()).set("state_dir", dir.filePath("state")).set("ipc_name", dir.filePath("a"));
         config.set("report", base::Json().set("url", url + "/v1/report").set("token", "report-token").set("commands", true));
         config.set("terminal", base::Json().set("enabled", allowed).set("shell", Shells::forAgent(home.path())));
         auto c = agent::AgentConfig::fromJson(config.dump(), &err);
@@ -74,7 +76,7 @@ public:
         UPDRAFT_COMPARE(client->setServer(QUrl(QString::fromStdString(url)), "admin-token"), QString());
         machine = QString::fromStdString(agent->engine().machineId());
         window = std::make_unique<TerminalWindow>(client.get(), machine, QStringLiteral("build-04"), &settings);
-        window->operatorEdit()->setText(QStringLiteral("Alex from IT"));
+        window->operatorEdit()->setText(QStringLiteral("Typed Name"));   // what counts is whose signature it is
         window->keyEdit()->setText(QString::fromStdString(keyFile));
         window->show();
         window->activateWindow();
@@ -195,10 +197,10 @@ public:
         REQUIRE(r.window->view()->screenText().contains("exit 3"));       // what it showed is still there
         snapBoth(r.window.get(), "fleet-52-terminal-ended");
         UPDRAFT_TRY(r.history().find("the shell ended with code 3") != std::string::npos, 5000);
-        REQUIRE_MESSAGE(r.history().find("\"Alex from IT\" (name not verified) opened one") != std::string::npos, r.history());
+        REQUIRE_MESSAGE(r.history().find("Alex from IT opened one") != std::string::npos, r.history());
         UPDRAFT_TRY_COMPARE(told.size(), 2, 5000);
-        UPDRAFT_COMPARE(told[0][0].toString(), QString("\"Alex from IT\" (name not verified) opened a terminal on this computer"));
-        UPDRAFT_COMPARE(told[1][0].toString(), QString("The terminal of \"Alex from IT\" (name not verified) has ended"));
+        UPDRAFT_COMPARE(told[0][0].toString(), QString("Alex from IT opened a terminal on this computer"));
+        UPDRAFT_COMPARE(told[1][0].toString(), QString("The terminal of Alex from IT has ended"));
         r.window->againButton()->click();
         REQUIRE((!r.window->againButton()->isVisible() && r.window->startButton()->isVisible() && r.window->startButton()->isEnabled()));
         r.open();                                                          // and once more

@@ -13,7 +13,7 @@ Two read-only reviews were run, one for the installer and packages and one for t
 Threat model:
 - **Local users without privileges.** They can use the IPC socket and can write temporary and other user-writable directories.
 - **Values the user enters.** Custom-page answers, `--set` and `/PAGE.` arguments reach script variables.
-- **A network attacker or a compromised GitHub repository.** Neither holds the publisher's Ed25519 key.
+- **A network attacker or a compromised GitHub repository.** Neither holds a signing key of the fleet.
 
 The agent and the installer often run as root or SYSTEM.
 
@@ -71,7 +71,7 @@ Behaviour changes that may affect existing setups:
 | O8 | Low | **Publisher token handling.** <br>• The token is sent to `uploads.github.com` whatever `apiBase` is, and only host and port are compared (`libs/publish/src/GitHubPublisher.cpp:32-34`). <br>• `--token` is visible in `ps` (`apps/updraftctl/Publish.cpp:68`). <br>• `github_token` is kept as plain text in `agent.json`. | Require https, and send to the uploads host only when `apiBase` is api.github.com. Drop `--token`, or read it from stdin. Restrict who can read the config. |
 | O9 | Info | **There is no dedicated "updraft" group** (two code comments claiming one were corrected). The system socket is open only to the daemon's primary group, so ordinary users cannot use a system agent's tray or `updraftctl`. That limits the exposure in fix 3 today. | Add an `ipc_group` config option with `fchown` after `listen()`. The authorization from fix 3 stays in force. |
 | O10 | Info | **IPC broadcasts queue without limit for slow readers**, and connections are not capped. Each request line is capped at 1 MiB. | Drop or disconnect a client whose write buffer passes a limit, and cap connections. |
-| O11 | Info | **Secret keys are not wiped from memory.** One key signs both policies and manifests, and documents have no `type` field. Today their required fields do not overlap. Commands can be moved to operators' own keys (`command_keys`), after which the publisher key no longer signs them. | `sodium_memzero`, and a signed `type` field. |
+| O11 | Info | **Secret keys are not wiped from memory.** One key may sign both policies and manifests; what is signed names its kind, so one can't pass as the other. Policies, releases and commands can be given to different accounts. | `sodium_memzero`. |
 | O12 | Info | **`Delete`, `RMDir` and `Rename` accept absolute paths derived from user values.** `isDangerousRoot` refuses only `/`, `$HOME` and one-level paths. | Limit the destructive ops to INSTDIR and the script's declared system locations. |
 | O13 | Info (functional) | **Op flags (`/args`, `/desc`, `/workdir`, ...) are never `$`-expanded** (`libs/uds_runtime/src/Machine.h:179`). A `$VAR` in a flag stays literal. | Document it, or expand flags. **Do not expand them without fix 5's quoting**, because that would let user values into `/args`. |
 
@@ -80,7 +80,7 @@ Behaviour changes that may affect existing setups:
 - **What an agent checks, in order:** envelope size, the signature over the exact payload bytes (base64 carries them unchanged, nothing is re-serialized), then parsing, expiry, issue time (at most 5 minutes in the future), a strictly increasing serial and the target (machine id or host group). The serial is stored before the command runs, so a crash cannot replay it.
 - **Blast radius.** A command only calls the engine's public operations (`checkNow`, pause/resume, `install`, `rollback`), so signed manifests, the recall list, downgrade rules, health checks and automatic rollback still apply. A fast push does not outlive the signed policy: the next check returns the machine to the policy's target. Durable changes go through `policy promote/rollout`.
 - **Off by default.** `report.commands`, `report.telemetry`, `report.posture` and `report.identify` are all false unless set. Telemetry facts are scalars only (no paths, users, addresses). The host name and label are sent only with `identify`.
-- **Open points.** The signing key can be kept in the system's secret store ([signing-keys.md](signing-keys.md)); what that costs is below. A leaked publisher key is a fleet-wide remote-install capability, as it already is for policies: keep it offline, and [change it regularly](signing-keys.md#a-new-key-every-90-days). Command `expires` should stay short (default in the console: 1 hour). The server's admin and report tokens are bearer secrets over HTTP unless `--tls` is used.
+- **Open points.** The signing key can be kept in the system's secret store ([signing-keys.md](signing-keys.md)); what that costs is below. A leaked key can do what its account may until it is revoked or its certificate ends: give each person only what they need. Command `expires` should stay short (default in the console: 1 hour). The server's admin and report tokens are bearer secrets over HTTP unless `--tls` is used.
 
 ## Staged rollouts (design review, not an audit of the code)
 - **The trust model is unchanged.** Each ring is an ordinary signed policy edit or signed commands. One signature covers one ring: nothing is signed ahead, and there is no unattended mode: a saved key does not sign a ring without a person's click on that ring. The server gained one read-only view (`GET /admin/rollout`, admin token) of outcomes it already stored; it keeps no plan and cannot advance one.
@@ -91,59 +91,47 @@ Behaviour changes that may affect existing setups:
 - **The plan is not signed.** Plans are 0600 files in the user's folder. Whoever can edit them can remove a halt or change a script before it is signed, as they could replace the console itself. The signing dialog says what a ring changes, but does not show a script's text. A script in a plan is stored in clear.
 - **Privacy.** Agents send nothing new. Because the raw machine id stays on the machine, the console cannot tell which machines a policy percentage reaches.
 
-## Operators' keys and second signatures (design review, not an audit of the code)
-What it is for: one stolen operator key must not be able to run code on every machine. How to use it, the wire format and
-what to do about a stolen key are in [operator-keys.md](operator-keys.md).
+## Certificates, accounts and two people (design review, not an audit of the code)
+What it is for: a key may do only what its account is allowed, ends by itself, and can be taken back in one place. One stolen key must not be able to run
+code on every machine. How it works is in [central-control.md](central-control.md), how to use it and what to do about a stolen key in [signing-keys.md](signing-keys.md).
 
-- **The agent decides alone.** `command_keys` and `require_cosign` come only from its own config, which other users cannot
-  write. No command and no server answer changes them. A mistake in either refuses the config: it never falls back to
-  the publisher key. With a list, the publisher key signs commands only if it is listed.
-- **The need for two signatures is inside the signed bytes** (`"v": 2`). Signatures are over the bare payload, so a relay can
-  always rewrap one signature in the old envelope. If only the envelope asked for two, a machine without a key list
-  whose publisher key was the first signer would accept that. Agents from before this refuse version 2 payloads.
-- **What counts as two.** Each signature is checked over the raw bytes with the listed key it names (the full SHA-256 of
-  the key). Then different keys are counted, not signatures, and only keys allowed the action. Extra or junk signatures
-  neither help nor harm. Payload bytes that no listed key signed are never parsed, not even to report the refusal: the
-  agent reports their hash.
-- **Serials.** Commands for one and for two signatures are counted apart, each strictly upwards. With one counter, any later
-  command would kill one that waits. The kind is signed, so a command cannot move from one count to the other, and
-  replay stays impossible in both. The price: a relay can deliver a cosigned command after a later single one, which
-  waiting for a person does anyway. Between two cosigned commands the order still holds, so the newer retires the
-  older. The review warns about it.
-- **One operator cannot lock out the others.** With a key list, a serial more than 24 hours ahead of the clock is refused.
-  Otherwise a key allowed only `check-now` could use up the highest serial and end all commands for good. The console and
-  CLI number new commands after the highest one on the server, so with a keys file they skip serials that far ahead;
-  without one they would count on from it and every machine with a key list would refuse the result. In single-key
-  mode this is unchanged: that key, or a server that lies about the last serial, can still do it.
-- **What the server can do.** Drop, delay and hide, as before; show a declined command again until it expires; send
-  machines anything it was given. Not: complete, alter or forge a command. It checks that a second signature is genuine for the
-  public key sent with it, so that junk does not use up the wait, but it cannot know which keys a machine lists.
-- **What the second person signs is what they see.** The review is made from the payload in memory, and those bytes are
-  signed. Bytes that do not encode back to themselves are refused, so a field that this version does not know cannot be hidden
-  from the reviewer. Invisible and direction-changing characters are written out. The first signature must be by a key in
-  the reviewer's own file; there is no "approve anyway".
-- **Names.** The verified command carries who signed it: fingerprint and the owner's label. `SignedBy::describe()` is the
-  one place that turns it into words. In single-key mode it says "an administrator of this fleet", because nothing more is known.
-  A name that is written in a command is only a claim by whoever signed it, and must not be shown as if it were checked.
-- **Refusals cannot be turned into a loop.** Reporting one makes the server answer, perhaps with the same command. Each
-  envelope is reported once, at most 32 an hour, and the agent tells the server which ones it has refused.
-- **New report data**, only with `command_keys`: `after_cosigned`, `refused` (hashes), and in results `signers` (fingerprints).
+- **One thing is configured: the root certificate.** No command and no server answer changes it. The trust file counts only with the root's signature, and only with a
+  higher serial than the one before. Without a trust file, or with a damaged record of it, a machine trusts nobody.
+- **The root signs the trust file and nothing else.** A policy, release or command signed with the root's key is refused.
+- **What is signed names its kind** (`updraft-policy-v1`, ...), so a document of one kind can't be offered as another although one key signs several.
+- **Order of the checks:** signature over the raw bytes, account, right, scope, then the content. Bytes that no account signed are never parsed, not even to report the
+  refusal: the agent reports their hash.
+- **A service can never sign a command,** whatever the trust file says: such a file is refused as a whole.
+- **The need for two people is inside the signed bytes** (`"v": 2`), so a relay can't strip one signature and pass the rest on. People are counted, not signatures: two
+  keys of one account are one person. Extra or junk signatures neither help nor harm.
+- **Serials** are counted for each account, and apart for commands two people sign, each strictly upwards. So nobody can use up another person's numbers, and one that waits is
+  not overtaken by the same person's next command. A serial more than 24 hours ahead of the clock is refused. The price: a relay can deliver a command for two people after a later single one, which waiting for a person does anyway.
+- **What the server can do.** Drop, delay and hide, the trust file included: show a declined command again until it expires; send machines anything it was given. Not: complete, alter or forge a command, or add an account.
+  Holding back a newer trust file keeps a revoked account alive on machines that get it from nowhere else, until its certificate ends. The server's `/admin/machines` shows the file each machine has (`trust`), and `fleet doctor` compares.
+- **The console and `updraftctl` take the root from a person,** never from the server, and check the server's trust file against it.
+- **What the second person signs is what they see.** The review is made from the payload in memory, and those bytes are signed. Bytes that do not encode back to themselves are
+  refused, so a field that this version does not know cannot be hidden from the reviewer. Invisible and direction-changing characters are written out. There is no "approve anyway".
+- **Names** come from the trust file, for the key that signed. A name written in a command is only a claim and is not shown as if it were checked. Two labels that look the same are refused.
+- **Refusals cannot be turned into a loop.** Each envelope is reported once, at most 32 an hour, and the agent tells the server which ones it has refused. A release
+  refused only for its signature is tried once more when a new trust file arrives.
+- **The clock.** A certificate's dates are only as good as the machine's clock. A date before the trust file was made is reported as a wrong clock. Setting the clock back needs an administrator, and lets an ended certificate count again.
+- **Report data:** `trust` (fingerprint of the root, serial of the trust file, and `refused` or `damaged`) goes with `report.state`; `after_cosigned`, `refused` (hashes) and `signers` (fingerprints) with commands.
 
 **What it does not do**
-- The publisher key still signs policies and manifests, and packages run install scripts. A stolen publisher key plus
-  write access to the release source is still code on every machine. Keep it offline.
+- Someone who may sign a release and a policy can put code on every machine: packages run install scripts, and two people are asked for commands only. Give those rights to few, or to different accounts.
 - An action that runs code and is left out of `require_cosign` undoes the rest: as root it can rewrite the config.
-- Two people who both click without reading are one person. So are two keys on one laptop.
-- Keys are files, and are not wiped from memory (O11). Anyone with the admin token can decline what waits.
+- Two people who both click without reading are one person. So are two accounts on one laptop.
+- Keys are not wiped from memory (O11). Anyone with the admin token can decline what waits.
+- Setup's built-in key, `sign-package` and the activation server still use bare keys. They follow in a later phase, as do the machines' own keys (`desk.key`).
+- Changing the root, and releases that outlive the certificate that signed them, come with rotation.
 
 ### Signing in as a person
-Accounts and company sign-in are built ([accounts.md](accounts.md)). An account may name its operator key's fingerprint, for
-information only: agents never see accounts and go on checking signatures against the owner's `command_keys`. Removing a
-person is two steps: the account ends at once, the key when it is gone from the machines' configs.
+Accounts and company sign-in are built ([accounts.md](accounts.md)). It is not the account in the trust file: signing in gives no right to sign, and
+agents never see who is signed in. Removing a person is two steps: the sign-in ends at once, the right to sign with `updraftctl cert revoke`.
 
 ## Scripts and install logs (design review, not an audit of the code)
 - **Widened trust.** `run-script` lets a signed command run arbitrary code as the agent's user. The body is inside the signed payload, so
-  the relay cannot alter it, but a leaked publisher key becomes remote code execution on every machine that enabled scripts.
+  the relay cannot alter it, but a leaked key with that right becomes remote code execution on every machine that enabled scripts.
 - **Gates (fail closed).** `scripts.enabled` is false by default and each interpreter must be listed; signature, expiry, serial and target
   are checked as for any command. Payloads are 64 KiB at most for run-script and stay at 8 KiB for the other actions.
 - **Execution.** No shell around the interpreter (`bash --noprofile --norc`, `zsh -f`, `python3 -I`, PowerShell `-NoProfile`), the
@@ -169,7 +157,7 @@ person is two steps: the account ends at once, the key when it is gone from the 
   add, change or drop entries, and it is not signed or chained. It helps an owner who trusts their server to see what an admin token was used for. The
   console and `updraftctl` label it so. Sending it to a webhook or syslog on another machine keeps a copy the server cannot take back.
 - **Who acted** is the account, or "shared admin token", as the server saw it; the caller's address is not recorded. The key that signed a command is named only
-  when its public half was given with `--publisher-key` and the signature verifies; the server still passes on commands signed with any key.
+  and marks it as checked when the server was started with `--root` and the signature counts. Without it, the server passes on commands signed with any key.
 - **What stays out.** Tokens, script text, output, rule contents, request paths and addresses. Refused requests name a fixed route, never
   text the caller chose. Reasons and names are cut to size and stripped of control characters; the readers refuse a page that has any.
 - **Flooding.** Anyone who can reach the server can cause refusals: 10 a minute are listed, the rest counted, separately for wrong report tokens, wrong admin
@@ -203,37 +191,6 @@ person is two steps: the account ends at once, the key when it is gone from the 
 - **A releases key never signs commands.** The other way round it does, while only one is saved.
 - **In memory** a key stays until the program ends, and is overwritten then on a normal exit; copies made for one signature are not.
 
-## Keys that follow one another (design review, not an audit of the code)
-
-[The format](key-chain.md). `KeyChain` checks every step from the root on; `TrustedKeys` decides what a machine takes over.
-
-- **The carrier is not trusted.** The update source, the fleet server and anyone between can hold `keys.json` back or send an old one. They
-  cannot add a key, bring one back, or move a step to another place or chain: each names the root, its number and the hash before it.
-- **A new key has to sign its own step,** so nobody can claim a key they don't hold and so be followed by machines that trust it.
-- **Holding it back** keeps a machine on the old key. The server's `/admin/machines` shows which keys each machine trusts (`trust`); a retirement has to wait for that.
-- **Two valid keys that disagree** make two chains. Each machine stays with the one it saw first and reports `refused` about the other. The other chains in the file go on.
-- **Nothing falls back.** An unreadable or damaged record trusts no key, not even the configured one. A change that can't be saved is not used.
-- **Two keys of one person are one signature** for `require_cosign`, on the machine and in the list the tray app is given.
-- **The report** carries fingerprints of public keys. It shows the server which operators' keys a machine accepts, though no names. It goes with
-  `report.state`, which is on unless the owner turns it off.
-- **The fleet server believes what machines report,** and a false report could hurry the retirement of a key. It can't make a machine trust one.
-
-## Changing the signing key (design review, not an audit of the code)
-
-[How it goes](signing-keys.md#a-new-key-every-90-days). `KeyRotation` runs on the publisher's computer.
-
-- **Who can hurry it.** The fleet server says which machines are ready, and it could lie. The worst that follows is that the old key
-  is retired early: machines that were off still follow `keys.json` from the key they know. It can't add a key. Only the server
-  named at setup counts, and no answer, an empty list or an old statement is never "ready".
-- **What is signed again.** The published policy is signed with the new key only if one of the two keys signed it. Releases are listed as good
-  only if the old key's signature on them is right.
-- **One story.** A step is saved here before it is published, so a lost or replaced `keys.json` is put back, never told another way.
-  A rival step stops everything and is reported.
-- **The backup** is sealed (X25519) to a key made from a code of 160 random bits. The public half is in `key-rotation.json`, which is
-  enough to write the next backup and not to open one. Whoever has the file *and* the code has all keys.
-- **What it is worth.** A copy of an old key that leaks later signs nothing for machines that have followed. A machine that has not, or
-  is new and has the old key in its settings, still believes it.
-
 ## Script editor and results (design review, not an audit of the code)
 - **One place signs.** The editor hands a command to `ConsoleWindow::sendCommand`, the way every other push goes. It names a key
   (the saved one, or a file) and never holds it; the key is read where it signs.
@@ -254,7 +211,7 @@ person is two steps: the account ends at once, the key when it is gone from the 
   machine first answered.
 
 ## Downloads (design review, not an audit of the code)
-- **What a key can do.** A signed fetch names a file, an address, a SHA-256 and a size. A leaked publisher key can fill the downloads
+- **What a key can do.** A signed fetch names a file, an address, a SHA-256 and a size. A leaked key with that right can fill the downloads
   folder of machines that turned downloads on, from the hosts their owners listed, up to `max_gib` per file and leaving 1 GiB free.
   It cannot choose a folder (the name is a bare file name: no separators, no leading dot), skip the hash, or replace a different file
   that is already there.
@@ -307,7 +264,7 @@ person is two steps: the account ends at once, the key when it is gone from the 
   dnsmasq is bound to that interface only (`bind-interfaces`), serves no DNS (`port=0`), reads only the agent's config
   (`--conf-file`) and must pass `dnsmasq --test` first.
 - **What a key can do.** A signed netboot names MACs, host names, files already in the downloads folder (pinned by
-  SHA-256) and the answer files. A leaked publisher key can reinstall the listed MACs on the owner's lab network with
+  SHA-256) and the answer files. A leaked key with that right can reinstall the listed MACs on the owner's lab network with
   answer files of its choosing, which is root on those machines, until the command expires. It cannot pick files outside
   the downloads folder or ones that do not match their hash, change the network, or reach machines on other networks.
   The kernel command line is restricted to plain text without `" ' $ ; | & #` or backslashes, so it cannot add iPXE
@@ -373,7 +330,7 @@ person is two steps: the account ends at once, the key when it is gone from the 
 
 ## Collected files (design review, not an audit of the code)
 - **What a key can do.** Read the files the owner listed, and no others: the command carries names, not paths. This is the action
-  that takes most out of a machine, so it is off by default and can be kept to few keys (`command_keys`) or to two signatures.
+  that takes most out of a machine, so it is off by default and can be kept to few people, or to two at a time.
 - **Links.** The agent may be root while a listed folder is not. It opens a file without following a link and refuses one with a second
   hard link. A parent folder that somebody swaps is followed: owners should list folders only administrators can write to.
 - **The relay.** It stores sealed bytes (`crypto_box_seal`) and sees entry names, counts and sizes. The key pair comes from the
@@ -385,7 +342,7 @@ person is two steps: the account ends at once, the key when it is gone from the 
 ## Restarts (design review, not an audit of the code)
 - **What a key can do.** Restart machines whose owner set `restart.enabled`, inside the owner's window, after the owner's warning
   time. The command carries no time, and one that asks to override the window is refused when it is read. A leaked key can do it
-  again and again: name `restart` in `command_keys` for few keys, or ask for two signatures.
+  again and again: give `command:restart` to few people, or ask for two.
 - **Who may put it off.** The user at the screen, on a socket made for that and nothing else, as with screen sharing; never past
   `defer_hours`, however often. On the main socket only an administrator can. Nobody can bring a restart forward there.
 - **What is claimed.** The plan is saved before the machine is told to restart. Success needs a different boot id, or on Windows an
@@ -398,14 +355,14 @@ person is two steps: the account ends at once, the key when it is gone from the 
   `softwareupdate`'s labels are passed on as separate arguments, and one starting with `-` refuses the whole list.
 - **Holding updates back** (Windows) needs its own yes, `os_updates.hold`. A leaked key could use it to keep a machine without security fixes, so
   every hold has a last day within `max_hold_days`, the agent lifts it by itself, and `os.updates_held` and `os.updates_on_hold` show it to compliance
-  rules. A key could hold again before the end: name `packages` in `command_keys` for few keys, or ask for two signatures. KB numbers and
+  rules. A key could hold again before the end: give `command:packages` to few people, or ask for two. KB numbers and
   dates are checked by the parser and reach the fixed script as environment variables. The agent undoes only values it wrote.
 - **Named updates never install.** A package that is not on the machine stays off it, so `allow` still says what may appear there.
 - **A fix is a suggestion.** A fleet server can change a rule's fix, packages included, but it only fills in the push dialog. A person
   reads and signs it, and the owner's lists apply as to any push.
 - **Change from the tray** opens the setup beside the app, on the folder and package the agent recorded, as the person at the screen; it asks for
   administrator rights itself.
-- **What a key can do.** A leaked publisher key can install, upgrade or downgrade, as root, only the packages the owner's
+- **What a key can do.** A leaked key with that right can install, upgrade or downgrade, as root, only the packages the owner's
   `os_packages.allow` names. With `"*"` that is anything in the machine's repositories. Removing needs the owner's
   `remove: true`, and upgrading everything `upgrade: true`; that takes only what the machine's own repositories offer. It cannot add repositories or keys, or name a file: names and versions are plain words (no leading `-`,
   no trailing `-`, which apt would read as "remove"). Each is a separate argument, never run through a shell, from `/`
@@ -513,11 +470,11 @@ person is two steps: the account ends at once, the key when it is gone from the 
   publisher's commands gave the VMs and a last-action word; no ids, paths or MACs.
 
 ## Screen sharing, control and macros (design review, not an audit of the code)
-- **A new boundary.** With `desktop` on, the holder of the publisher key can ask to see a machine's screen, and with `control`
+- **A new boundary.** With `desktop` on, whoever has the right can ask to see a machine's screen, and with `control`
   or `macros` can act as the user at it. That is as much as scripts can do, as a different user, and more visible. Seeing, control
   and macros each need the owner's yes in the agent's config. No command, answer or message can change those settings, and
   `ask: false` can only come from there.
-- **What a leaked publisher key can do.** With `ask` on: put a question on the screen of a machine whose owner turned this on.
+- **What a leaked key with that right can do.** With `ask` on: put a question on the screen of a machine whose owner turned this on.
   With an `ask: false` that counts (below): use the session or macro at once, under a banner, for at most `max_minutes`, until
   the screen is locked. It also needs the admin token to reach the relay.
 - **The tray app does not obey a socket.** It holds the permission to capture and type, so whoever it believes has both. (An
@@ -586,7 +543,7 @@ person is two steps: the account ends at once, the key when it is gone from the 
   root or SYSTEM on a machine-wide one. `scripts` allows the same rights, one signed and recorded script at a time; a terminal's
   contents are recorded nowhere, only who, when, how long and how many bytes. It is off by default, a setting of its own, and nothing sent to an
   agent can turn it on or raise `max_minutes`.
-- **What a leaked publisher key can do.** Open a shell on every machine whose owner turned this on, if the thief can also reach the
+- **What a leaked key with that right can do.** Open a shell on every machine whose owner turned this on, if the thief can also reach the
   relay with an operator's sign-in or the admin token. The key's holder can choose the relay's address only within the host of
   the owner's own `report.url`.
 - **Two people.** Where `require_cosign` names any action, the agent opens no terminal at all: a shell could do the same alone, and edit the agent's config.
@@ -607,7 +564,7 @@ person is two steps: the account ends at once, the key when it is gone from the 
   name in the window's title and are capped. History is capped at 10,000 lines.
 - **Pasting.** Control characters are removed, so pasted text cannot end a bracketed paste. Text with a line break is shown first.
 - **A flood** is held up at its source: each side sends at most 256 KiB the other has not dealt with.
-- **Open points.** A second person cannot watch. The operator's name is only a claim unless the owner lists the operators' keys. A
+- **Open points.** A second person cannot watch. A
   message to a machine that cannot answer (an older agent) just runs out. The terminal emulation is a C library that parses untrusted input inside the console's own process.
   Tried for real: the agent as root on Linux over TLS, in a container, and as SYSTEM on Windows with the console on another computer
   (PowerShell and cmd). Not tried: the installed Windows service, a root agent on macOS, and the shells of WSL.
@@ -626,7 +583,7 @@ person is two steps: the account ends at once, the key when it is gone from the 
 
 ## Vendor installers (design review, not an audit of the code)
 - **Widened trust.** The agent can now run a vendor's code as its own user. The signed manifest names the file by SHA-256 and size, so a hostile
-  relay or host cannot swap it, but a leaked publisher key can now make agents run an arbitrary installer, not just a `.upkg`.
+  relay or host cannot swap it, but a leaked key with that right can now make agents run an arbitrary installer, not just a `.upkg`.
 - **Gates (fail closed).** `external_installers.enabled` is false by default; the product, every download host (including redirects) and any named
   licence must be listed in the machine's own config. A manifest alone never makes an agent run an installer.
 - **Execution.** Re-hash before launch, argv array without a shell, scrubbed environment, private working dir, timeout, 1 MiB output tail. A

@@ -163,6 +163,30 @@ public:
         }
     }
 
+    // For the consoles: the trust file with its signature, only when they don't have this one yet, and only to who may see the fleet.
+    void handsOutTheTrustFile()
+    {
+        Fleet f;
+        f.start();
+        const auto trust = [&](const std::string &seen, const std::string &token = "ADMIN") {
+            return ask(f.server->port(), "GET /admin/trust?seen=" + seen + " HTTP/1.0\r\nAuthorization: Bearer " + token + "\r\n\r\n");
+        };
+        REQUIRE(!Text::contains(trust("", "wrong"), "accounts"));
+        const auto first = Json::parse(body(trust("")));
+        REQUIRE(first);
+        UPDRAFT_COMPARE((*first)["trust"]["file"].asString(), f.u.fleet.json());
+        updraft::Trust mine(f.u.fleet.root.front().key(), updraft::certs::Certificate::checkedBy(f.u.fleet.root.front()));
+        std::string why;
+        REQUIRE_MESSAGE(mine.take((*first)["trust"]["file"].asString(), (*first)["trust"]["signature"].asString(), &why) == updraft::Trust::Taken::Changed, why);
+
+        const std::string seen = updraft::base::Crypto::sha256Hex(f.u.fleet.json() + '\n' + f.u.fleet.sig());
+        REQUIRE((*Json::parse(body(trust(seen))))["trust"].isNull());
+        f.u.trust([](updraft::test::TestFleet &t) { t.file.cosign = {"run-script"}; });
+        UPDRAFT_COMPARE((*Json::parse(body(trust(seen))))["trust"]["file"].asString(), f.u.fleet.json());   // without a restart
+        std::filesystem::remove(Fs::path(f.u.root() + "/trust.json.sig"));
+        REQUIRE((*Json::parse(body(trust(seen))))["trust"].isNull());   // half of it is nothing
+    }
+
     // Whatever is asked for: only the files of the update come back.
     void anyRequestLeadsToAnUpdateOrNowhere()
     {
@@ -289,6 +313,7 @@ public:
 UPDRAFT_CASE(TstUpdateFolder, oldSystemsInstallFromIt)
 UPDRAFT_CASE(TstUpdateFolder, sendsFilesAsTheyAre)
 UPDRAFT_CASE(TstUpdateFolder, handsOutUpdatesOnly)
+UPDRAFT_CASE(TstUpdateFolder, handsOutTheTrustFile)
 UPDRAFT_CASE(TstUpdateFolder, anyRequestLeadsToAnUpdateOrNowhere)
 UPDRAFT_CASE(TstUpdateFolder, thePortsOfTheirOwnHaveNothingElse)
 UPDRAFT_CASE(TstUpdateFolder, isOffUnlessAsked)

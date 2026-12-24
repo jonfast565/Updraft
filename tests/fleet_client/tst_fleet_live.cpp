@@ -52,6 +52,7 @@ class TstFleetLive {
     {
         fleet::Command c;
         c.id = "cmd-" + std::to_string(serial);
+        c.account = "alex";
         c.serial = serial;
         c.issued = base::Time::now() - 30s;
         c.expires = c.issued + 1h;

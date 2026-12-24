@@ -21,6 +21,7 @@
 
 #include "Test.h"
 #include "TestUtil.h"
+#include "Me.h"
 
 #include <QAbstractButton>
 #include <QApplication>
@@ -70,7 +71,7 @@ private:
 class Rig {
 public:
     test::TempDir dir;
-    base::Crypto::KeyPair publisher = base::Crypto::generateKeyPair();
+    const test::Me me;
     QSettings settings{QString::fromStdString(dir.filePath("console.ini")), QSettings::IniFormat};
     QSettings traySettings{QString::fromStdString(dir.filePath("tray.ini")), QSettings::IniFormat};
     Sink sink;
@@ -91,18 +92,19 @@ public:
     {
         for (const auto &c : ui::TrayController::notificationCategories()) notifier.addCategory(c);
         keyFile = QString::fromStdString(dir.filePath("publisher.key"));
-        REQUIRE(base::Fs::writeFileAtomic(keyFile.toStdString(), base::Crypto::toBase64(publisher.secretKey), base::Fs::Access::Private));
+        REQUIRE(base::Fs::writeFileAtomic(keyFile.toStdString(), base::Crypto::toBase64(me.who.pair.secretKey), base::Fs::Access::Private));
         FleetServer::Options o;
         o.reportToken = "report-token";
         o.adminToken = "admin-token";
         if (relay) o.desk.port = 0;
+        me.serve(dir.filePath("updates"), &o);
         server = std::make_unique<FleetServer>(o);
         std::string err;
         REQUIRE_MESSAGE(server->start(&err), err);
         const std::string url = "http://127.0.0.1:" + std::to_string(server->port());
 
-        const std::string config = R"({"scope":"user","policy_repo":"a/b","github_api":"http://127.0.0.1:1","machine_id":"m1","platform":"macos-arm64","public_key":")" +
-            base::Crypto::toBase64(publisher.publicKey) + R"(","state_dir":")" + dir.filePath("state") + R"(","ipc_name":")" + dir.filePath("a") +
+        const std::string config = R"({"scope":"user","policy_repo":"a/b","github_api":"http://127.0.0.1:1","machine_id":"m1","platform":"macos-arm64","root_certificate":")" +
+            me.rootText() + R"(","state_dir":")" + dir.filePath("state") + R"(","ipc_name":")" + dir.filePath("a") +
             R"(","report":{"url":")" + url + R"(/v1/report","token":"report-token","commands":true},"desktop":)" + desktopSettings + "}";
         auto c = agent::AgentConfig::fromJson(config, &err);
         REQUIRE_MESSAGE(c, err);
@@ -131,7 +133,7 @@ public:
         UPDRAFT_COMPARE(client->setServer(QUrl(QString::fromStdString(url)), "admin-token"), QString());
         machine = QString::fromStdString(agent->engine().machineId());
         window = std::make_unique<DesktopWindow>(client.get(), machine, QStringLiteral("Studio Mac"), &settings);
-        window->operatorEdit()->setText(QStringLiteral("Alex from IT"));
+        window->operatorEdit()->setText(QStringLiteral("Typed Name"));   // what counts is whose signature it is
         window->keyEdit()->setText(keyFile);
         window->show();
         known();
@@ -227,7 +229,7 @@ public:
         UPDRAFT_TRY(r.tray->consent() != nullptr, 10000);
         ui::DeskConsent *c = r.tray->consent();
         UPDRAFT_COMPARE(c->question()->text(), QString("Let someone see and control this screen?"));
-        REQUIRE_MESSAGE(c->details()->text().startsWith("Asked by someone using this fleet's signing key, who gives the name “Alex from IT”. The name is not verified."), qPrintable(c->details()->text()));
+        REQUIRE_MESSAGE(c->details()->text().startsWith("Asked by Alex from IT. This computer checked their signature."), qPrintable(c->details()->text()));
         REQUIRE((c->denyButton()->isDefault() && !c->allowButton()->isDefault() && !c->allowButton()->autoDefault()));
         everythingIsNamed(c);
         REQUIRE(!r.screen.capturing());                       // nothing before the person said yes
@@ -235,7 +237,7 @@ public:
         c->allowButton()->click();
         UPDRAFT_TRY(r.tray->banner() != nullptr && r.tray->banner()->isVisible(), 2000);
         UPDRAFT_TRY(r.window->live() && r.window->view()->hasPicture(), 10000);
-        UPDRAFT_TRY(r.tray->banner()->text()->text() == "“Alex from IT” (name not verified) sees and controls this screen", 5000);
+        UPDRAFT_TRY(r.tray->banner()->text()->text() == "Alex from IT sees and controls this screen", 5000);
 
         UPDRAFT_COMPARE(r.window->codeLabel()->text(), r.tray->banner()->code()->text());
         REQUIRE(r.window->codeLabel()->text().startsWith("Code "));
@@ -273,9 +275,9 @@ public:
         REQUIRE(!r.screen.capturing());
         UPDRAFT_TRY(r.tray->banner() == nullptr, 5000);
         UPDRAFT_COMPARE(r.window->problem()->text(), DesktopWindow::reasonText("ended-here"));
-        UPDRAFT_TRY(r.history().find("\"Alex from IT\" (name not verified): ended") != std::string::npos, 5000);
+        UPDRAFT_TRY(r.history().find("Alex from IT: ended") != std::string::npos, 5000);
         const std::string h = r.history();
-        REQUIRE_MESSAGE(h.find("\"Alex from IT\" (name not verified): started (see and control this screen), allowed at this machine") != std::string::npos, h);
+        REQUIRE_MESSAGE(h.find("Alex from IT: started (see and control this screen), allowed at this machine") != std::string::npos, h);
         REQUIRE_MESSAGE(h.find("someone at this machine ended it") != std::string::npos, h);
         UPDRAFT_TRY(r.sink.bodies.filter("ended").size() == 1, 5000);
         REQUIRE(r.sink.bodies.filter("started").size() == 1);
@@ -496,7 +498,8 @@ public:
             const std::string session = fleet::DesktopGrant::newSession();
             relay.allow(session, base::Time::now() + std::chrono::minutes(5));
             const auto keys = desk::Handshake::KeyPair::make();
-            const auto machineKey = base::Crypto::generateKeyPair(), publisher = base::Crypto::generateKeyPair();
+            const auto machineKey = base::Crypto::generateKeyPair();
+            const test::Operator nobody = test::Operator::everything("Nobody");
             fleet::DesktopGrant g{{session, 480, keys.publicKey, url}, fleet::DesktopGrant::Scope::Control};
             const auto built = fleet::CommandBuilder::buildDesktop(g, "Nobody", std::string(32, 'a'), base::Time::now(), 0, 15);
             REQUIRE_MESSAGE(built.command, built.error);
@@ -511,7 +514,7 @@ public:
                     o.set("id", id).set("operator", "Nobody").set("minutes", 480).set("ask", false).set("fps", 60).set("macros", true).set("stage", "offered")
                         .set("kind", "session").set("scope", "control").set("session", session).set("viewer_key", base::Crypto::toBase64(keys.publicKey))
                         .set("relay", url).set("machine", std::string(32, 'a')).set("config", "/etc/updraft/agent.json");
-                    if (withCommand) o.set("command", fleet::CommandSigner::sign(*built.command, publisher.secretKey)).set("public_key", base::Crypto::toBase64(publisher.publicKey));
+                    if (withCommand) o.set("command", test::Operators::sign(*built.command, nobody)).set("trust", *base::Json::parse(test::Operators::fleet({&nobody}).json()));
                     r.set("offer", o);
                 }
                 if (m == "deskSign") {

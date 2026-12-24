@@ -20,6 +20,8 @@ public:
     const Trust &trust() const { return m_trust; }   // without a file in it until there is a root and the server has one
     void refresh();                                  // what is known on this computer may have changed
 
+    static QString mayText(const Account &a);        // "policy, release, every command", "install, run-script"
+
     QTableWidget *table() const { return m_table; }
     QPushButton *chooseButton() const { return m_choose; }
     QLabel *status() const { return m_status; }
@@ -37,6 +39,7 @@ private:
     void choose();
     void show();
     void switchToNewKey();
+    void fitTable();
     void say(const QString &problem);
 
     QtFleetClient *m_client;

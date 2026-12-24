@@ -42,7 +42,7 @@ still untested (see "Not verified" below).
 | M3 platform ops + wizard | registry, shortcuts, services, file associations, Add/Remove Programs, Windows env via the registry; `updraft-setup` (wizard, `/S` silent mode, SFX, uninstaller, elevation) |
 | M4 agent | `updraftd` (poll, verify, resolve, download, install, health check + auto-rollback, crash recovery, package cache), JSON-lines IPC, launchd/systemd unit generation, `--daemonize` |
 | M5 GUI | `updraft` tray/menu-bar app (`QSystemTrayIcon`, window fallback when there is no tray), products / live progress / history, embedded-agent mode |
-| M6 publisher | `updraftctl keygen`, `release create`, `policy promote/rollout/recall/pin/override`, `verify` (policy edits are signed and can be pushed through the contents API) |
+| M6 publisher | `updraftctl cert`, `release create`, `policy promote/rollout/recall/pin/override`, `verify` (policy edits are signed and can be pushed through the contents API) |
 | M7 hardening | maintenance windows, metered-network deferral, bandwidth cap, proxy, durable (fsync) journal backups, mutation-fuzz tests for every parser |
 | Windows installers | `.exe` and `.msi` for the agent, the fleet console and the fleet server, behind `-DUPDRAFT_WINDOWS_INSTALLER=ON` (see below) |
 
@@ -78,7 +78,7 @@ still untested (see "Not verified" below).
 | `libs/packager` | what a file of any kind is, and the package made of it (std C++): recogniser, recipe, `.upkg` / `.dmg` / signed release |
 | `libs/packager_ui`, `apps/updraft-packager` | the packager's screen (one widget, also a page of the fleet console) and the app around it |
 | `libs/mac_apps` | Mac applications, disk images and code signatures, through the system's own tools (std C++; agent and packager share it) |
-| `apps/updraftctl` | CLI: `compile`, `lint`, `package`, `inspect`, `run`, `uninstall`, `sfx`, `keygen`, `release create`, `policy …`, `verify`, `agent …` |
+| `apps/updraftctl` | CLI: `compile`, `lint`, `package`, `inspect`, `run`, `uninstall`, `sfx`, `cert …`, `release create`, `policy …`, `verify`, `agent …` |
 | `apps/updraftd` | the daemon, on `io::EventLoop` and libcurl (links no Qt); `install-service` / `uninstall-service` write a launchd plist or systemd unit, or on Windows register the `UpdraftAgent` service (and the tray app, when it sits beside the agent) |
 | `apps/updraft-swap`, `libs/swap` | self-update helper: installs the agent's own package after it exits, confirms or rolls back, resumable |
 | `apps/updraft` | tray / menu-bar app + main window |
@@ -88,14 +88,14 @@ still untested (see "Not verified" below).
 | `apps/updraft-icongen` | build-time helper: renders the brand mark into `Updraft.icns` (macOS bundle icon); `--preview <png>` draws every glyph |
 | `apps/updraft-setup` | installer runtime (wizard or `/S` silent), also the SFX stub and the uninstaller |
 | `apps/updraft-activation-server` | license activation server for installers that use `Activation` (signed answers, seats, expiry, revocation; admin and fault-injection API for tests; links no Qt) |
-| `libs/fleet` | fleet model: presence (online/stale/offline), compliance rules + engine, signed agent commands (Ed25519), operators' keys, second signatures and their review |
+| `libs/fleet` | fleet model: presence (online/stale/offline), compliance rules + engine, signed agent commands (Ed25519), who may sign them, second signatures and their review |
 | `libs/rollout` | staged rollouts: the plan file, who is in each ring, and the state machine that says whether the next ring may be signed (std C++, no I/O); `libs/publish` signs a ring and stores the plans |
 | `libs/results` | what a push came to on every machine together: outcomes, groups of equal output, a table of values, text/CSV/JSON (std C++; the console and `updraftctl` share it) |
 | `apps/updraft-fleet-server` | collects agents' job reports, snapshots and telemetry (SQLite); answers `updraftctl fleet status` and the fleet console API |
 | `libs/fleet_client` | async client for the fleet server's admin API on `io::HttpClient` (https, or http on localhost only; polls, caches, reports connection problems; std C++) |
 | `libs/accounts` | who may use the fleet server's admin API: accounts, roles and the endpoint table, sessions, limits, sign-in by password (Argon2id, TOTP) or through an OpenID Connect provider (std C++). It gives nobody power over a machine; see [docs/accounts.md](docs/accounts.md) |
-| `libs/keys` | the signing keys saved on a publisher's computer, by what they sign; the one place that finds a key: a file, `UPDRAFT_SIGNING_KEY` or a saved one (std C++) |
-| `libs/rotation` | replaces that key every 90 days, with two in use until the machines have switched (std C++) |
+| `libs/certs` | X.509 certificates with Ed25519 keys: makes the root, issues and checks the others, edits the trust file (std C++, OpenSSL) |
+| `libs/keys` | the signing key saved on a person's computer and the fleet it works for (root certificate, trust file); the one place that finds a key: a file, `UPDRAFT_SIGNING_KEY` or the saved one (std C++) |
 | `libs/secret_store` | keeps the console's and `updraftctl`'s session and signing keys in the macOS Keychain, the Windows Credential Manager or the Linux Secret Service (std C++; only macOS has been compiled) |
 | `libs/fleet_ui` | the fleet console's Qt Widgets pages: Overview, Machines (filter, inspector, compliance findings), Settings; `QtFleetClient` gives them the client's signals and QJson |
 | `apps/updraft-fleet` | the fleet console (`--server URL`, then sign in) |; Software and Rollouts pages, and a Push wizard (what → who with a live count → review and sign) that signs commands locally with the publisher key
@@ -146,7 +146,7 @@ CI (`.github/workflows/ci.yml`) uses `install-qt-action` for Qt and vcpkg for li
 
 ## Key rules
 - Signatures are detached Ed25519 over the **raw bytes** of `manifest.json` / `channels.json`; verify before parsing.
-- The key can be followed by another without touching the machines: [`keys.json`](docs/key-chain.md).
+- A machine is set up with the fleet's root certificate only. `trust.json`, signed by the root, says whose key may sign what: [docs/central-control.md](docs/central-control.md).
 - Policy `serial` is monotonic; the state DB refuses older serials and same-serial content changes.
 - Rollout bucket = first 4 bytes of SHA-256(`machine:product:version`) mod 100 — stable across runs and OSes.
 - Redirects are followed manually; the `Authorization` header never leaves the API origin (GitHub asset downloads redirect to object storage).
@@ -165,17 +165,19 @@ sandbox exactly (the test suite fails each op in turn and compares full director
 
 ## Running it
 ```bash
-# publisher (once): a signing key; the public half goes into every agent's config
-updraftctl keygen --out ~/.updraft/signing
-# optional: keep it in the Keychain, and leave out every --key below (docs/signing-keys.md)
-updraftctl key import ~/.updraft/signing.key
+# once: the fleet's root (its key belongs offline), and a certificate for each person who signs (docs/signing-keys.md)
+updraftctl cert root "Acme"
+updraftctl cert request alex            # on Alex's computer; the key goes into its key store, so every --key below can be left out
+updraftctl cert issue alex.csr --may policy,release,commands --label "Alex" --root root.pem --root-key root.key --trust trust.json
+# publish trust.json and trust.json.sig beside channels.json; then say which fleet this computer works for
+updraftctl fleet trust root.pem
 # per release: sign a manifest and upload packages (+ manifest + .sig) to GitHub (token from $GITHUB_TOKEN, or saved once: updraftctl key github)
-updraftctl release create --repo acme/app --key ~/.updraft/signing.key dist/app-1.4.2-*.upkg
+updraftctl release create --repo acme/app dist/app-1.4.2-*.upkg
 # control plane: staged rollout, then recall (edits channels.json, bumps the serial, signs, pushes)
-updraftctl policy promote acme-app 1.4.2 --rollout 10 --repo acme/policy --key ~/.updraft/signing.key --push
-updraftctl policy rollout acme-app 100       --repo acme/policy --key ~/.updraft/signing.key --push
-updraftctl policy recall  acme-app 1.4.2     --repo acme/policy --key ~/.updraft/signing.key --push
-updraftctl policy expire  30                 --repo acme/policy --key ~/.updraft/signing.key --push   # days, or never; each signing renews it
+updraftctl policy promote acme-app 1.4.2 --rollout 10 --repo acme/policy --push
+updraftctl policy rollout acme-app 100       --repo acme/policy --push
+updraftctl policy recall  acme-app 1.4.2     --repo acme/policy --push
+updraftctl policy expire  30                 --repo acme/policy --push   # days, or never; each signing renews it
 # scheduling and pre-download (policy format 2): download now, install at a time, announce the next version, rings by host group
 updraftctl policy promote acme-app 2.0.0 --rollout 10 --install-at 2026-12-20T02:00 --predownload on … 
 updraftctl policy next acme-app 2.1.0 …          # fetched and held everywhere, not yet anyone's target ("-" removes it)
@@ -189,11 +191,11 @@ updraftctl agent approve P [V] [--tonight | --at "2026-12-20 02:00"] | skip P [V
 updraftctl agent work | stop | pause-work | resume-work JOB-OR-COMMAND-ID   # what is under way, and stopping or pausing it
 
 # without GitHub: publish into a folder, copy it to any static host (or use it as a file:// mirror)
-updraftctl release create --to dir:/srv/updates --key ~/.updraft/signing.key dist/app-1.4.2-*.upkg
-updraftctl policy promote acme-app 1.4.2 --file /srv/updates/channels.json --key ~/.updraft/signing.key
+updraftctl release create --to dir:/srv/updates dist/app-1.4.2-*.upkg
+updraftctl policy promote acme-app 1.4.2 --file /srv/updates/channels.json
 
 # a new machine's config, with everything optional off; its owner turns on what they want. Never written over one that is there
-updraftctl fleet init --policy-repo acme/policy --public-key KEY --product acme-app=acme/acme-app --server https://fleet.example.com -o agent.json
+updraftctl fleet init --policy-repo acme/policy --root root.pem --product acme-app=acme/acme-app --server https://fleet.example.com -o agent.json
 
 # fleet: what the agents report, and a warning before widening a rollout that is failing
 updraft-fleet-server --port 8444 --data fleet.sqlite --report-token AGENTS --admin-token ADMIN [--tls cert.pem --tls-key key.pem]
@@ -217,7 +219,7 @@ updraftctl macapp dist/app.upkg -o Acme.app --sign-cmd "codesign --force --deep 
 updraftctl dmg Acme.app -o Acme.dmg
 updraftctl pkg Acme.app -o Acme.pkg --set EDITION=pro --sign "Developer ID Installer: …"
 ```
-Agent config keys: `scope`, `policy_repo` (+`policy_path`, `policy_ref`), `public_key` (required), `min_policy_serial` (older policies are refused, also on a fresh machine), `products[]`
+Agent config keys: `scope`, `policy_repo` (+`policy_path`, `policy_ref`), `root_certificate` (required), `min_policy_serial` (older policies are refused, also on a fresh machine), `products[]`
 (`name`, `repo`, `channel`, `install_dir`, `tag_prefix`, `health_check[]`), `check_interval_minutes`, `keep_packages`, `undo_window_hours`,
 `maintenance_window` (`start`, `end`, `days`), `defer_on_metered`, `max_bytes_per_sec`, `proxy`, `github_api`, `github_token`,
 `install_mode` (and per product), `install_schedule` (and per product), `source`, `report` (`url`, `token`, `state`, `telemetry`, `posture`, `identify`, `label`, `commands`, `live`, `install_logs`, `wake`), `wake` (`send`; see [docs/wake.md](docs/wake.md)),
@@ -225,7 +227,7 @@ Agent config keys: `scope`, `policy_repo` (+`policy_path`, `policy_ref`), `publi
 `os_packages` (`enabled`, `manager`, `allow`, `remove`, `upgrade`, `timeout_minutes`), `os_updates` (`enabled`, `timeout_minutes`, `hold`, `max_hold_days`) and `guest_tools` (`auto`) (see [docs/packages.md](docs/packages.md)),
 `vms` (`enabled`, `hypervisors`, `dir`, `templates`, `networks`, `max_vms`, `max_memory_mib`, `max_disk_gib`, `max_cpus`, `max_snapshots`, `max_snapshot_gib`, `pictures`, `vmcli`, `vmrun`, `virsh`, `qemu_img`, `powershell`, `tart`, `vboxmanage`; see
 [docs/vms.md](docs/vms.md)), `desktop` (`enabled`, `control`, `macros`, `ask`, `max_minutes`, `max_fps`; see
-[docs/desktop.md](docs/desktop.md)), `terminal` (`enabled`, `max_minutes`, `shell`; see [docs/terminal.md](docs/terminal.md)), `command_keys` (`key`, `label`, `actions`) and `require_cosign` (see [docs/operator-keys.md](docs/operator-keys.md)). A product with `"package": {"name": "open-vm-tools"}` in place of `repo` is a package product.
+[docs/desktop.md](docs/desktop.md)), `terminal` (`enabled`, `max_minutes`, `shell`; see [docs/terminal.md](docs/terminal.md)). A product with `"package": {"name": "open-vm-tools"}` in place of `repo` is a package product.
 Automatic installs honour the maintenance window / metered / pause state; manual installs and rollbacks never wait.
 
 **Metered connections.** With `defer_on_metered` (default on) automatic downloads and installs wait while the
@@ -298,12 +300,12 @@ the manifest last) and prints the next steps.
 
 **Fleet reports.** Off by default. `"report": {"url": "https://fleet.example.com/v1/report", "token": "…"}` makes the agent
 `POST` a small report after every job that ends (succeeded, failed, rolled back, cancelled, held for approval):
-a machine id hashed with the publisher's public key (not the machine id itself, and not comparable across publishers),
+a machine id hashed with the root certificate's key (not the machine id itself, and not comparable across fleets),
 platform, agent version, product, from/to version, channel, kind, automatic or not, outcome, rollback flag, time and an
 error *code* (`resolve`, `download`, `verify`, `preflight`, `install`, `health`, `cancelled`). No paths, user or host names,
 IP addresses or error messages. Unless `"report": {"state": false}`, the agent also sends a **snapshot** of the machine
 when it changes (and at least daily): per product what is installed, what is downloaded and waiting (`ready`, `ready_reason`,
-`install_at`), the install mode, whether a product was installed by a vendor's own installer (`delivery: "vendor"`, a flag the console shows on the Software page), and the admin's host-group labels. With it goes which signing keys the machine trusts (`trusted_keys`: fingerprints, the number of [key changes](docs/key-chain.md) it has followed, the serial of the last policy it accepted, and `refused` or `damaged` when something was wrong with them), so that the publisher knows when an old key can go. The server keeps the latest snapshot per machine and
+`install_at`), the install mode, whether a product was installed by a vendor's own installer (`delivery: "vendor"`, a flag the console shows on the Software page), and the admin's host-group labels. With it goes which trust file the machine has (`trust`: the root's fingerprint, the serial, and `refused` or `damaged` when something was wrong), so that you know whom it believes. The server keeps the latest snapshot per machine and
 `fleet status` shows "downloaded: 2.0.0 ×412 (scheduled)" and "installs at: … ×412" per product. Reports wait in the state database while the server is unreachable (at most 100, oldest
 dropped first) and go out oldest first, 20 per request, at the next check; `status` shows `reportsQueued`. A `400`/`413`
 answer drops the batch (it would never succeed); any other failure keeps it. `updraft-fleet-server` stores them in
@@ -395,7 +397,7 @@ SQLite files made by this version shrink while the server runs. The first start 
 shrink it once, stop the server and run `sqlite3 fleet.sqlite "PRAGMA auto_vacuum=INCREMENTAL; VACUUM;"` (it needs as much free disk
 space as the file). On PostgreSQL autovacuum does this. Backups keep what was in them.
 **The server's record.** `updraft-fleet-server` writes down what admins ask of it: commands taken (id, action, product, targets, serial, and the
-SHA-256 of the signing key when it is one given with `--publisher-key KEY`) or refused, rule changes, script texts, output and
+account and the SHA-256 of the key; checked when the server has the root certificate, `--root root.pem`) or refused, rule changes, script texts, output and
 install logs read (once per 10 minutes for the same one), requests refused (10 a minute of each kind: wrong report token, wrong admin token, refused
 admin requests; then a count) and
 what each sweep removed. No tokens, script text, output or addresses go in. Each entry names the account that acted (`by`), or "shared admin token"; sign-ins, failed ones (10 a minute, then a count) and account changes are in it too. Read it with
@@ -413,9 +415,9 @@ database's size and the server's version. Totals only: no machine ids, names, gr
 are in it. The token opens nothing else and no other token opens `/metrics`. An answer is kept for 15 seconds. A scrape config and three alerts are in
 [examples/prometheus](examples/prometheus).
 **Signed commands (fast push).** `"report": {"commands": true}` lets the fleet server's reply to each report carry commands
-(`check-now`, `pause`, `resume`, `install <product>@<version>`, `rollback`). The publisher signs them locally
+(`check-now`, `pause`, `resume`, `install <product>@<version>`, `rollback`). A person signs them locally
 (`libs/fleet` `CommandSigner`; the server cannot forge one) and posts the envelope to `POST /admin/commands`; agents poll at each
-check, so delivery takes up to one `check_interval_minutes`. An agent verifies the signature with its `public_key`, then expiry,
+check, so delivery takes up to one `check_interval_minutes`. An agent verifies the signature, that its account may sign this, then expiry,
 a strictly increasing serial and the target (all machines, machine ids or host groups), runs it through the normal engine
 (so health check, rollback and the recall list still apply) and reports `applied`, `refused` or `failed` with a short code.
 `install` is refused while paused or outside the window unless the command sets `override_window`. A fast push does not
@@ -428,15 +430,12 @@ the server keeps no plan and never advances one. `GET /admin/rollout?product=&ve
 gives each machine's latest reported outcome, nothing the agents did not already send. Version rollouts need the agents'
 `report.url` with `state` on (the default); script and package rollouts need `report.commands` as well.
 See [docs/fleet-console.md](docs/fleet-console.md#staged-rollouts).
-**Operators' keys and second signatures.** `"command_keys": [{"key", "label", "actions"}]` lists each operator's own public key
-and what it may sign; from then on `public_key` signs only policies and manifests, and commands only if it is listed too.
-`"require_cosign": ["run-script", "install"]` names the actions that need two of those people. Only the machine's own config
-sets either, and a config that could never work is refused. Two signatures cover the same bytes (target, expiry, serial and
-script included), and the agent counts them itself: the server only holds a command until the second person has reviewed
-it (`updraftctl fleet push --cosign`, `fleet pending`, `fleet cosign ID`, `fleet decline ID`, or the console's Rollouts
-page). Refusals are `unknown-key`, `bad-signature`, `key-not-allowed`, `cosign-missing` and `serial-ahead`. With a key list
-set, results carry the fingerprints of the keys that signed, never the labels. How to roll it out, and what to do when a
-key is lost or stolen: [docs/operator-keys.md](docs/operator-keys.md).
+**Who may sign, and two people.** Each account in the trust file has its own rights, such as `command:run-script`, and may be limited to
+some machines. `require_cosign` in that file names the actions that need two people. Both signatures cover the same bytes (target, expiry, serial and
+the need for two included). The first person pushes with `--cosign`, a second one approves it (`updraftctl fleet pending`, `fleet cosign ID`,
+`fleet decline ID`, or the console's Rollouts page). Refusals are `no-trust-file`, `unknown-key`, `certificate-ended`, `clock-wrong`, `bad-signature`,
+`not-allowed`, `cosign-missing` and `serial-ahead`. Results carry the fingerprints of the keys that signed, never the names.
+What to do when a key is lost or stolen: [docs/signing-keys.md](docs/signing-keys.md#when-a-key-is-lost-or-stolen).
 
 **Scripts (`run-script`).** A signed command can carry a script (sh, bash, zsh, PowerShell, cmd, Python, Perl, Ruby, Node.js or AppleScript:
 [the table](docs/fleet-console.md#script-languages); at most 48 KiB) with arguments, a time limit (up to 4 hours) and named checks: `exit-code N`, `output-contains TEXT`,
@@ -585,7 +584,7 @@ id, so its log also shows under that command. `GET /admin/machines/<id>/installs
 
 **Fleet console and CLI.** `updraft-fleet` (Qt Widgets) shows Overview, Machines, Software, Rollouts and Compliance, edits
 compliance rules in a form, and pushes commands through a three-step wizard (what, who with a live count, review and
-sign). The signing key can be [kept on your computer](docs/signing-keys.md), so it is chosen once, and [replaced every 90 days](docs/signing-keys.md#a-new-key-every-90-days). A [script editor](docs/fleet-console.md#script-editor) writes, signs and runs a script in one step, and
+sign). The signing key can be [kept on your computer](docs/signing-keys.md), so it is chosen once, and has [a certificate that ends](docs/signing-keys.md#looking-after-it). A [script editor](docs/fleet-console.md#script-editor) writes, signs and runs a script in one step, and
 [results](docs/fleet-console.md#results) puts what a push came to on every machine together. The same operations exist for scripts:
 
 ```
@@ -741,8 +740,7 @@ recommended fix. Rules that affect operators:
 - Over IPC, `status`, `listProducts`, `history` and `checkNow` are open to anyone who can connect. Every other method
   needs root or Administrators, or the agent's own user. No dedicated "updraft" group exists: the system socket is open
   only to the daemon's primary group.
-- One stolen key can sign any command unless `command_keys` and `require_cosign` are set ([docs/operator-keys.md](docs/operator-keys.md)).
-  They cover fleet commands only: policies and manifests still take the one publisher key, so keep it offline.
+- One stolen key can sign whatever its account may, until it is revoked or its certificate ends. Two people can be asked for on commands, not on policies and releases ([docs/signing-keys.md](docs/signing-keys.md)). Keep the root's key offline.
 - A policy with `expires` (`policy expire DAYS`) starts nothing new once that time has passed: no install, update or move off a recalled
   version. What is installed stays, its recalls still hold, and signed commands still work. The agent says so until the publisher signs
   a newer one (`policy renew`, or any edit), so sign more often than it expires. Agents from before this ignore it.
@@ -790,7 +788,7 @@ Two flags, both off by default:
 - Signing: `-DUPDRAFT_SIGN_COMMAND=...` signs the `.exe` files and the `.msi` files.
 
 ## Not verified / not done (be skeptical of these)
-- **Second signatures** are tested end to end on macOS with throwaway keys (`tst_command_keys`, `tst_cosign`,
+- **Second signatures** are tested end to end on macOS with throwaway keys (`tst_signers`, `tst_cosign`,
   `tst_fuzz_cosign`, `tst_cosign_ui`) on SQLite. On PostgreSQL 17 pushing, approving, declining and reporting were tried once
   by hand. The suites also pass on Windows and Linux. There is no hardware key support.
 - **Pausing a script on Windows** (a job object, then `NtSuspendProcess` on each of its processes) and stopping its whole

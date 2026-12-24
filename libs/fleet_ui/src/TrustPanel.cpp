@@ -2,6 +2,7 @@
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Text.h"
+#include "updraft/fleet/Signers.h"
 #include "updraft/keys/KeyRing.h"
 #include "updraft/qt_convert/QtTime.h"
 #include "updraft/ui_style/InfoBubble.h"
@@ -46,8 +47,6 @@ TrustPanel::TrustPanel(QtFleetClient *client, QWidget *parent)
     m_table->setEditTriggers(QAbstractItemView::NoEditTriggers);
     m_table->verticalHeader()->hide();
     m_table->setShowGrid(false);
-    m_table->setMinimumHeight(110);
-    m_table->setMaximumHeight(200);
     m_table->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
     m_table->horizontalHeader()->setSectionResizeMode(May, QHeaderView::Stretch);
     m_note->setWordWrap(true);
@@ -80,6 +79,27 @@ void TrustPanel::say(const QString &problem)
     m_note->setVisible(!problem.isEmpty());
 }
 
+QString TrustPanel::mayText(const Account &a)
+{
+    static const std::string kCommand = "command:";
+    const auto &table = fleet::Rights::table();
+    const bool every = std::all_of(table.begin(), table.end(), [&](const fleet::Rights::Entry &e) { return !e.person || a.allows(fleet::Rights::of(e.action)); });
+    std::vector<std::string> plain, commands;
+    for (const std::string &right : a.may) right.starts_with(kCommand) ? commands.push_back(right.substr(kCommand.size())) : plain.push_back(right);
+    if (every) commands = {"every command"};
+    plain.insert(plain.end(), commands.begin(), commands.end());
+    return QString::fromStdString(base::Text::join(plain, ", "));
+}
+
+// As high as its rows, up to about six of them.
+void TrustPanel::fitTable()
+{
+    m_table->resizeRowsToContents();
+    int height = m_table->horizontalHeader()->sizeHint().height() + 2 * m_table->frameWidth() + 2;
+    for (int r = 0; r < m_table->rowCount(); ++r) height += m_table->rowHeight(r);
+    m_table->setFixedHeight(std::min(height, 220));
+}
+
 void TrustPanel::show()
 {
     const auto root = KnownFleet::shared().root();
@@ -94,12 +114,12 @@ void TrustPanel::show()
         const Account &a = f->accounts[std::size_t(r)];
         base::TimePoint until{};
         for (const AccountCertificate &c : a.certificates) until = std::max(until, c.until);
-        const QString may = QString::fromStdString(base::Text::join(a.may, ", "));
-        const QString texts[] = {QString::fromStdString(a.name()), QString::fromLatin1(a.kind == Account::Kind::Person ? "Person" : "Service"), may,
+        const QString texts[] = {QString::fromStdString(a.name()), QString::fromLatin1(a.kind == Account::Kind::Person ? "Person" : "Service"), mayText(a),
                                  QLocale().toString(QtTime::fromStd(until).toLocalTime().date(), QLocale::ShortFormat)};
         for (int c = 0; c < ColCount; ++c) m_table->setItem(r, c, new QTableWidgetItem(texts[c]));
-        m_table->item(r, May)->setToolTip(may);
+        m_table->item(r, May)->setToolTip(QString::fromStdString(base::Text::join(a.may, ", ")));
     }
+    fitTable();
 }
 
 void TrustPanel::refresh()

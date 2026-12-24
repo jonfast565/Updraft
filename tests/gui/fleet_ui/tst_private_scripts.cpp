@@ -15,6 +15,7 @@
 #include "Test.h"
 #include <QTest>
 #include "QtTestUtil.h"
+#include "ThisComputer.h"
 
 using namespace updraft;
 using namespace updraft::fleet_ui;
@@ -126,7 +127,9 @@ public:
             fleet::Script s;
             s.interpreter = "sh";
             s.body = "echo";
-            return *PushPlanner::buildScript(s, a, QDateTime::currentDateTimeUtc(), 0).command;
+            auto c = *PushPlanner::buildScript(s, a, QDateTime::currentDateTimeUtc(), 0).command;
+            c.account = "alex";   // PushController::stamp does that before anything is sealed
+            return c;
         }();
         REQUIRE(scripts.seal(command, keys::KeyRef::file(keyFile.toStdString())).command);
         UPDRAFT_COMPARE(scripts.sent(QString::fromStdString(command.id)), QString());
@@ -207,6 +210,7 @@ public:
         Fixture f;
         std::string why;
         REQUIRE(f.init());
+        const test::ThisComputer here(f.fleet);
         f.publish("1.0.0", f.makePackage("1.0.0", {{"app.txt", "one"}}, &why));
         f.setPolicy(1, "1.0.0");
         AgentConfig cfg = f.config();
@@ -284,7 +288,7 @@ public:
         // a third one, with the key saved on its computer: it opens by itself, also once the key is retired
         struct Lasting final : secret_store::MemoryStore { bool persistent() const override { return true; } };
         keys::KeyRing::use(std::make_unique<keys::KeyRing>(std::make_shared<Lasting>(), std::string()));
-        for (const std::string &key : {f.keys.secretKey, base::Crypto::generateKeyPair().secretKey}) REQUIRE_MESSAGE(keys::KeyRing::shared().add(key, keys::Role::Commands, &why), why);
+        for (const std::string &key : {f.keys.secretKey, base::Crypto::generateKeyPair().secretKey}) REQUIRE_MESSAGE(keys::KeyRing::shared().add(key, &why), why);
         {
             QtFleetClient client3;
             ConsoleWindow third(&client3);

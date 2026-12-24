@@ -23,6 +23,7 @@
 #include "Test.h"
 #include <QTest>
 #include "QtTestUtil.h"
+#include "ThisComputer.h"
 
 using namespace updraft;
 using namespace updraft::fleet_ui;
@@ -493,6 +494,7 @@ public:
         Fixture f;
         std::string why;
         REQUIRE(f.init());
+        const test::ThisComputer here(f.fleet);
         f.publish("1.0.0", f.makePackage("1.0.0", {{"app.txt", "one"}}, &why));
         f.setPolicy(1, "1.0.0");
         AgentConfig cfg = f.config();

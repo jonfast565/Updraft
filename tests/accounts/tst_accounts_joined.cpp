@@ -30,9 +30,10 @@ class TstAccountsJoined {
         g.session = fleet::DesktopGrant::newSession();
         g.viewerKey = base::Crypto::randomBytes(32);
         g.relay = "wss://fleet.example.com:8445";
-        const auto built = fleet::CommandBuilder::buildDesktop(g, "Jon", AccountsServer::kMachine, base::Time::now(), m_serial, 15);
+        auto built = fleet::CommandBuilder::buildDesktop(g, "Jon", AccountsServer::kMachine, base::Time::now(), m_serial, 15);
         REQUIRE_MESSAGE(built.command, built.error.c_str());
         m_serial = built.command->serial;
+        built.command->account = "jon";
         const auto a = s.call("POST", "/admin/commands", token, *Json::parse(fleet::CommandSigner::sign(*built.command, m_keys.secretKey)));
         REQUIRE_MESSAGE(a.status == 200, a.text.c_str());
         return g.session;

@@ -17,7 +17,7 @@ Keychain). They are named as dependencies, not proposed again.
 | A | **Screen viewing, view-only** (done as screen sharing: [desktop.md](desktop.md); pictures of lab VM consoles: [collect.md](collect.md#pictures-of-vm-screens)) | M, then M-L | Done |
 | B | **Remote control** (mouse and keyboard) (done: [desktop.md](desktop.md)) | L+ | Done |
 | 1 | Retention and ageing on the fleet server (done) | S | High |
-| 2 | Two-person and per-operator signing for high-risk actions (done: [operator-keys.md](operator-keys.md)) | M | High |
+| 2 | Two-person and per-operator signing for high-risk actions (done: [signing-keys.md](signing-keys.md#two-people)) | M | High |
 | 3 | Security posture facts for compliance (done) | M | High |
 | 4 | VM snapshots: take and revert around a risky push (done for Fusion and libvirt: [vms.md](vms.md#snapshots)) | S-M | High |
 | 5 | Staged rings with automatic halt in the console (done: [fleet-console.md](fleet-console.md#staged-rollouts)) | M | High |
@@ -196,7 +196,7 @@ P2b's WebSocket rung. Build A first; it is part of the same path.
 - **Value:** one stolen laptop key no longer means remote code execution on the fleet. Who signed what becomes visible.
 - **Gap:** "a leaked publisher key becomes remote code execution on every machine that enabled scripts"; one key signs
   policies, manifests and commands (O11).
-- **Design:** agent config `command_keys: [{key, actions, label}]` and `require_cosign: [run-script, netboot, vm,
+- **Design:** agent config `command_keys: [{key, actions, label}]` (built, since replaced by [accounts](central-control.md)) and `require_cosign: [run-script, netboot, vm,
   packages]`. The command carries two signatures over the same bytes. The agent checks both, so the server is still a
   relay. The console adds a "waiting for second signature" state.
 - **Builds on:** `libs/fleet/src/CommandSigner.cpp`, `Command.cpp` (envelope), `AgentConfig.cpp`, `PushDialog.cpp`.

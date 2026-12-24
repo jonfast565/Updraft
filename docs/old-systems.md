@@ -14,8 +14,8 @@ Everything newer runs the agent: Windows 10 and 11, Macs with Apple silicon, Lin
 
 ## What they do
 
-- Read a signed update folder from a disk, a CD, a file server, or over HTTP or gopher: `channels.json`, `manifest.json` and their signatures. **No TLS, no reports, no commands from the console.**
-- Follow the publisher from one signing key to the next ([`keys.json`](key-chain.md)). The code is the agent's (`libs/model/TrustedKeys`). They can't report that they did, so the console counts them as not confirmed.
+- Read a signed update folder from a disk, a CD, a file server, or over HTTP or gopher: `trust.json`, `channels.json`, `manifest.json` and their signatures. **No TLS, no reports, no commands from the console.**
+- Go by the fleet's [trust file](central-control.md), checked with the agent's own code (`libs/model/Trust`): who may sign what, until when, for which machines, and who is revoked. They read no X.509 and use the plain keys and dates that the file repeats, under the root's signature. They can't report which file they have, so the console doesn't show it.
 - Check the signature over the raw bytes before parsing; the policy serial never goes back; expiry, pins, recalls and staged rollouts count.
 - Run what the machine's owner allowed by name in `external_installers`, after checking size and SHA-256 on a private copy.
 - Remember what happened. An unknown end is never "installed", and an install the computer did not survive shows as interrupted.
@@ -70,13 +70,14 @@ The client checks the file as any other, unpacks or opens it in its own folder, 
 
 ```json
 {
-  "public_key": "<publisher's key, base64>",
+  "root_certificate": "<the fleet's root certificate: base64, in one line>",
   "source": {"url": "file:///D:/updates"},
   "external_installers": {"enabled": true, "products": ["fix", "setup"]},
   "products": [{"name": "fix", "install_mode": "auto"}, {"name": "setup"}]
 }
 ```
 
+- `root_certificate`: `updraftctl fleet init --root root.pem` writes it in this form. These clients read only the key in it.
 - `source.url`: `file:///D:/updates` or `file://server/share/updates` on Windows, `file:///Macintosh%20HD/Updates` on Mac OS 9 (the disk's name first), `file:///Volumes/Updates` on Mac OS X.
   On all of them also `http://server:8080/updates` and `gopher://server/1/updates` (the 1 is gopher's sign for a folder), with a name or an IPv4 address. `https:` is refused with the reason.
 - `install_mode`: `ask` (the default) waits for a person, `auto` installs at the next check, once per version.
@@ -103,7 +104,7 @@ Windows' and Mac OS X's controls name themselves to screen readers; this is not 
 ## Limits
 
 - Not supported: `install_schedule`, `maintenance_window`, `health_check`, downgrades, rollback, `.upkg` packages, pinned vendor URLs, a `signer` requirement, updating themselves.
-- **The computer's clock decides** whether a policy has expired. An old computer with an empty clock battery refuses everything until it is set.
+- **The computer's clock decides** whether a policy or a certificate has ended. An old computer with an empty clock battery refuses everything until it is set, and says so. A wrong time zone does no harm: certificates start a day early.
 - **Windows 95 to Me and Mac OS 9 have no file permissions.** Anyone at the computer can change the settings and records; signatures protect against bad updates, not against that person.
 - On Windows 2000 to 7 an administrator gets "Others can change ..." and nothing runs if anyone but administrators may change the folder, the settings or the program, or owns them.
   On XP a new file belongs to the person who made it: give the folder to the Administrators group if several administrators, or a scheduled task, use it. On NT 4 this is not checked.

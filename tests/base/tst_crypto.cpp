@@ -1,5 +1,4 @@
-#include "updraft/model/SignedDocument.h"
-
+#include "SignedWith.h"
 #include "Test.h"
 #include "TextOps.h"
 #include "updraft/base/Crypto.h"
@@ -20,46 +19,47 @@ public:
         REQUIRE(::updraft::base::Crypto::verify(msg, sig, kp.publicKey));
     }
 
+    static bool genuine(const base::Crypto::KeyPair &kp, const std::string &doc, const std::string &sig, DocumentKind kind = DocumentKind::Policy) { return test::SignedWith::key(kp.publicKey, kind, doc, sig); }
+
     void signedDocumentGood()
     {
-        const auto kp = ::updraft::base::Crypto::generateKeyPair();
+        const auto kp = base::Crypto::generateKeyPair();
         const std::string doc = R"({ "serial": 1,  "products": {} })";
-        const std::string sigFile = std::string(SignedDocument::sign(std::string_view(doc), std::string_view(kp.secretKey)));
-        UPDRAFT_COMPARE(std::string(SignedDocument::verify(std::string_view(doc), std::string_view(sigFile), std::string_view(::updraft::test::TextOps::toBase64(kp.publicKey)))), std::string());
+        REQUIRE(genuine(kp, doc, Signatures::file(DocumentKind::Policy, doc, kp.secretKey)));
     }
 
     void signedDocumentTamperedByte()
     {
-        const auto kp = ::updraft::base::Crypto::generateKeyPair();
+        const auto kp = base::Crypto::generateKeyPair();
         std::string doc = R"({"serial": 1, "products": {}})";
-        const std::string sigFile = std::string(SignedDocument::sign(std::string_view(doc), std::string_view(kp.secretKey)));
+        const std::string sig = Signatures::file(DocumentKind::Policy, doc, kp.secretKey);
         doc[12] = '2';
-        REQUIRE(!std::string(SignedDocument::verify(std::string_view(doc), std::string_view(sigFile), std::string_view(::updraft::test::TextOps::toBase64(kp.publicKey)))).empty());
+        REQUIRE(!genuine(kp, doc, sig));
     }
 
     void signedDocumentWhitespaceChangeFails()
     {
         // Re-serializing JSON must not be "close enough": signatures cover raw bytes.
-        const auto kp = ::updraft::base::Crypto::generateKeyPair();
-        const std::string doc = R"({"serial": 1})";
-        const std::string sigFile = std::string(SignedDocument::sign(std::string_view(doc), std::string_view(kp.secretKey)));
-        REQUIRE(!std::string(SignedDocument::verify(std::string_view(R"({"serial":1})"), std::string_view(sigFile), std::string_view(::updraft::test::TextOps::toBase64(kp.publicKey)))).empty());
+        const auto kp = base::Crypto::generateKeyPair();
+        const std::string sig = Signatures::file(DocumentKind::Policy, R"({"serial": 1})", kp.secretKey);
+        REQUIRE(!genuine(kp, R"({"serial":1})", sig));
     }
 
-    void signedDocumentWrongKey()
+    void signedDocumentWrongKeyOrKind()
     {
-        const auto kp = ::updraft::base::Crypto::generateKeyPair();
-        const auto other = ::updraft::base::Crypto::generateKeyPair();
-        const std::string doc = "{}";
-        REQUIRE(!std::string(SignedDocument::verify(std::string_view(doc), std::string_view(std::string(SignedDocument::sign(std::string_view(doc), std::string_view(kp.secretKey)))), std::string_view(::updraft::test::TextOps::toBase64(other.publicKey)))).empty());
+        const auto kp = base::Crypto::generateKeyPair();
+        const std::string sig = Signatures::file(DocumentKind::Policy, "{}", kp.secretKey);
+        REQUIRE((genuine(kp, "{}", sig) && !genuine(base::Crypto::generateKeyPair(), "{}", sig)));
+        for (const DocumentKind other : {DocumentKind::Trust, DocumentKind::Root, DocumentKind::Release, DocumentKind::Command}) REQUIRE(!genuine(kp, "{}", sig, other));
     }
 
     void malformedInputs()
     {
-        const auto kp = ::updraft::base::Crypto::generateKeyPair();
-        REQUIRE(!std::string(SignedDocument::verify(std::string_view("{}"), std::string_view("not base64!!"), std::string_view(::updraft::test::TextOps::toBase64(kp.publicKey)))).empty());
-        REQUIRE(!std::string(SignedDocument::verify(std::string_view("{}"), std::string_view(::updraft::test::TextOps::toBase64(std::string(64, 'A'))), std::string_view("short"))).empty());
-        REQUIRE(::updraft::base::Crypto::sign("x", "too short").empty());
+        const auto kp = base::Crypto::generateKeyPair();
+        for (const std::string &bad : {std::string("not json!!"), test::TextOps::toBase64(std::string(64, 'A')), std::string()}) REQUIRE(!genuine(kp, "{}", bad));
+        REQUIRE(!test::SignedWith::key("short", DocumentKind::Policy, "{}", Signatures::file(DocumentKind::Policy, "{}", kp.secretKey)));
+        REQUIRE(Signatures::file(DocumentKind::Policy, "{}", "too short").empty());
+        REQUIRE(base::Crypto::sign("x", "too short").empty());
     }
 
     void sha256Known()
@@ -72,6 +72,6 @@ UPDRAFT_CASE(TstCrypto, signVerifyRoundTrip)
 UPDRAFT_CASE(TstCrypto, signedDocumentGood)
 UPDRAFT_CASE(TstCrypto, signedDocumentTamperedByte)
 UPDRAFT_CASE(TstCrypto, signedDocumentWhitespaceChangeFails)
-UPDRAFT_CASE(TstCrypto, signedDocumentWrongKey)
+UPDRAFT_CASE(TstCrypto, signedDocumentWrongKeyOrKind)
 UPDRAFT_CASE(TstCrypto, malformedInputs)
 UPDRAFT_CASE(TstCrypto, sha256Known)

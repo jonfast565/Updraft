@@ -125,6 +125,7 @@ public:
         c.allMachines = true;
         c.script.interpreter = "sh";
         c.script.body = "echo hi\n";
+        c.account = "alex";
         if (change) change(c);
         const auto a = test::Fetch::run("POST", url() + "/admin/commands", "admin", fleet::CommandSigner::sign(c, keys.secretKey));
         REQUIRE_MESSAGE(a.status == 200, a.body);

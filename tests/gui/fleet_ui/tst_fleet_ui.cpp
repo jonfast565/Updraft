@@ -54,6 +54,7 @@
 #include "Test.h"
 #include <QTest>
 #include "QtTestUtil.h"
+#include "Me.h"
 
 using namespace updraft;
 using namespace updraft::fleet_ui;
@@ -406,7 +407,7 @@ public:
         QJsonObject other = machine("fedcba9876543210", "Front desk", "Online", 1, 0, 0);
         other["host_groups"] = QJsonArray{"office"};
         const QJsonArray ms{machine("0123456789abcdef", "Build Mac", "Online", 2, 0, 0), other};
-        const auto keys = ::updraft::test::QtKeys::generate();
+        const ::updraft::test::Me keys;
         QTemporaryFile keyFile;
         REQUIRE(keyFile.open());
         keyFile.write(keys.secretKey.toBase64());
@@ -561,7 +562,7 @@ public:
         const QString machineId = "0123456789abcdef";
         REQUIRE(post(nam, base.resolved(QUrl("/v1/report")), QStringLiteral(R"({"reports":[{"type":"state","machine":"%1","host_groups":["lab"],"products":[{"product":"acme-app","installed":"2.0.0","channel":"stable","install_mode":"auto"}]}]})").arg(machineId).toUtf8()));
 
-        const auto keys = ::updraft::test::QtKeys::generate();
+        const ::updraft::test::Me keys;
         QTemporaryFile keyFile;
         REQUIRE(keyFile.open());
         keyFile.write(keys.secretKey.toBase64());
@@ -588,7 +589,7 @@ public:
         UPDRAFT_COMPARE(w.rollouts()->table()->item(0, 1)->text(), QString("Install acme-app 2.1.0"));
         UPDRAFT_COMPARE(w.rollouts()->table()->item(0, 2)->text(), QString("Groups: lab"));
 
-        // what the machine would receive verifies against the publisher's public key, and only against it
+        // what the machine would receive counts under this fleet's trust file, and only there
         QNetworkRequest r(base.resolved(QUrl("/v1/report")));
         r.setHeader(QNetworkRequest::ContentTypeHeader, QByteArray("application/json"));
         QNetworkReply *rep = nam.post(r, QStringLiteral(R"({"reports":[],"machine":"%1","host_groups":["lab"],"after":0})").arg(machineId).toUtf8());
@@ -599,9 +600,10 @@ public:
         rep->deleteLater();
         UPDRAFT_COMPARE(delivered.size(), 1);
         const QByteArray envelope = QJsonDocument(delivered[0].toObject()).toJson(QJsonDocument::Compact);
-        const auto ctx = fleet::CommandContext{machineId.toStdString(), {"lab"}, base::Time::now(), 0};
-        REQUIRE(fleet::CommandVerifier::verify(QtBytes::view(envelope), QtBytes::view(keys.publicKey.toBase64()), ctx).command.has_value());
-        REQUIRE(!fleet::CommandVerifier::verify(QtBytes::view(envelope), QtBytes::view(::updraft::test::QtKeys::generate().publicKey.toBase64()), ctx).command.has_value());
+        const auto ctx = fleet::CommandContext{machineId.toStdString(), {"lab"}, base::Time::now(), {}, {}};
+        const test::Operator other = test::Operator::everything();
+        REQUIRE(fleet::CommandVerifier::verify(QtBytes::view(envelope), keys.fleet.trust(), ctx).command.has_value());
+        REQUIRE(!fleet::CommandVerifier::verify(QtBytes::view(envelope), test::Operators::trust({&other}), ctx).command.has_value());
 
         w.showPage(ConsoleWindow::SoftwareIdx);
         updraft::test::snap(&w, "fleet-5-software");
@@ -637,7 +639,7 @@ public:
         const auto report = [&](const QString &entry) { return post(nam, base.resolved(QUrl("/v1/report")), QStringLiteral(R"({"reports":[%1]})").arg(entry).toUtf8()); };
         REQUIRE(report(QStringLiteral(R"({"type":"state","machine":"%1","host_groups":["vm"],"products":[]})").arg(machineId)));
 
-        const auto keys = ::updraft::test::QtKeys::generate();
+        const ::updraft::test::Me keys;
         QTemporaryFile keyFile;
         REQUIRE(keyFile.open());
         keyFile.write(keys.secretKey.toBase64());
@@ -765,7 +767,7 @@ public:
     void wizardBuildsARunScriptCommand()
     {
         const QJsonArray ms{machine("0123456789abcdef", "Build VM", "Online", 1, 0, 0)};
-        const auto keys = ::updraft::test::QtKeys::generate();
+        const ::updraft::test::Me keys;
         QTemporaryFile keyFile, scriptFile;
         REQUIRE(keyFile.open());
         keyFile.write(keys.secretKey.toBase64());
@@ -811,7 +813,7 @@ public:
     void wizardBuildsAFetchCommand()
     {
         const QJsonArray ms{machine("0123456789abcdef", "Build VM", "Online", 1, 0, 0)};
-        const auto keys = ::updraft::test::QtKeys::generate();
+        const ::updraft::test::Me keys;
         QTemporaryFile keyFile, image;
         REQUIRE(keyFile.open());
         keyFile.write(keys.secretKey.toBase64());
@@ -851,7 +853,7 @@ public:
     void wizardBuildsANetbootCommand()
     {
         const QJsonArray ms{machine("0123456789abcdef", "Boot server", "Online", 1, 0, 0)};
-        const auto keys = ::updraft::test::QtKeys::generate();
+        const ::updraft::test::Me keys;
         QTemporaryFile keyFile;
         REQUIRE(keyFile.open());
         keyFile.write(keys.secretKey.toBase64());
@@ -910,7 +912,7 @@ public:
 
     void collectedFilesAreAskedForAndSaved()
     {
-        const auto keys = ::updraft::test::QtKeys::generate();
+        const ::updraft::test::Me keys;
         QTemporaryDir dir;
         const QString keyFile = dir.filePath("pub.key"), target = dir.filePath("files.tar");
         REQUIRE(base::Fs::writeFileAtomic(keyFile.toStdString(), keys.secretKey.toBase64().toStdString()));
@@ -973,7 +975,7 @@ public:
     void collectedPicturesAreShown()
     {
         QTemporaryDir dir;
-        const auto keys = ::updraft::test::QtKeys::generate();
+        const ::updraft::test::Me keys;
         const QString keyFile = dir.filePath("k.key");
         REQUIRE(base::Fs::writeFileAtomic(keyFile.toStdString(), keys.secretKey.toBase64().toStdString()));
         QImage screen(320, 200, QImage::Format_RGB32);
@@ -1017,7 +1019,7 @@ public:
     void wizardBuildsAPackagesCommand()
     {
         const QJsonArray ms{machine("0123456789abcdef", "Lab VM", "Online", 1, 0, 0)};
-        const auto keys = ::updraft::test::QtKeys::generate();
+        const ::updraft::test::Me keys;
         QTemporaryFile keyFile;
         REQUIRE(keyFile.open());
         keyFile.write(keys.secretKey.toBase64());
@@ -1080,7 +1082,7 @@ public:
     void wizardBuildsAVmCommand()
     {
         const QJsonArray ms{machine("0123456789abcdef", "VM host", "Online", 1, 0, 0)};
-        const auto keys = ::updraft::test::QtKeys::generate();
+        const ::updraft::test::Me keys;
         QTemporaryFile keyFile;
         REQUIRE(keyFile.open());
         keyFile.write(keys.secretKey.toBase64());
@@ -1263,8 +1265,15 @@ public:
         UPDRAFT_COMPARE(w.rules().size(), 1);
 
         // the CLI sees the same fleet; run it without blocking the in-process server
+        const ::updraft::test::Me keys;
+        const QTemporaryDir known;
+        base::Environment told;
+        keys.fleet.tell(known.path().toStdString(), &told);
         const auto ctl = [&](const QStringList &args, QString *stdoutText = nullptr) {
             QProcess p;
+            QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+            for (const char *name : {"UPDRAFT_ROOT", "UPDRAFT_TRUST"}) env.insert(name, QString::fromStdString(told.value(name)));
+            p.setProcessEnvironment(env);
             p.setProgram(UPDRAFTCTL_EXE);
             p.setArguments(QStringList{"fleet"} + args + QStringList{"--server", base.toString(), "--token", "admin"});
             QEventLoop loop;
@@ -1281,7 +1290,6 @@ public:
         REQUIRE(text.contains("disk: pass 1, fail 1"));
         UPDRAFT_COMPARE(ctl({"compliance", "--fail-on-noncompliant"}), 1);
 
-        const auto keys = ::updraft::test::QtKeys::generate();
         QTemporaryFile keyFile;
         REQUIRE(keyFile.open());
         keyFile.write(keys.secretKey.toBase64());
@@ -1520,7 +1528,7 @@ public:
                                .arg(machineId).arg(cpu[i]).arg(mem[i])));
         REQUIRE(report(QStringLiteral(R"({"type":"telemetry","machine":"%1","platform":"windows-x64","agent":"1.2.0","label":"Front desk","host_groups":["office"],"facts":{"disk.free_gb":40}})").arg(otherId)));
 
-        const auto keys = ::updraft::test::QtKeys::generate();
+        const ::updraft::test::Me keys;
         QTemporaryFile keyFile;
         REQUIRE(keyFile.open());
         keyFile.write(keys.secretKey.toBase64());
@@ -1680,22 +1688,24 @@ public:
     // The Activity page's second view: what the server says admins did, marked as the server's word.
     void serverRecordShowsWhatTheServerSaysAdminsDid()
     {
-        const auto known = base::Crypto::generateKeyPair();
+        const test::Me known;
+        const test::Operator stranger = test::Operator::everything();
+        const QTemporaryDir folder;
         FleetServer::Options o;
         o.http.port = 0;
         o.adminToken = "admin";
-        o.publisherKeys = {base::Crypto::toBase64(known.publicKey)};
+        known.serve(folder.path().toStdString(), &o);
         o.retention.auditDays = 365;
         FleetServer server(o);
         QString err;
         REQUIRE_MESSAGE(FleetServerTest::start(server, &err), qPrintable(err));
         const QUrl base(QStringLiteral("http://127.0.0.1:%1").arg(server.port()));
         QNetworkAccessManager nam;
-        const auto send = [&](const fleet::Command &c, const std::string &key) { return post(nam, base.resolved(QUrl("/admin/commands")), QByteArray::fromStdString(fleet::CommandSigner::sign(c, key))); };
+        const auto send = [&](const fleet::Command &c, const test::Operator &by) { return post(nam, base.resolved(QUrl("/admin/commands")), QByteArray::fromStdString(test::Operators::sign(c, by))); };
         const auto now = base::Time::now();
-        REQUIRE(send(test::Store::command("cmd-4be1", 1, fleet::CommandAction::Install, now), known.secretKey));
-        REQUIRE(send(test::Store::command("cmd-77a0", 2, fleet::CommandAction::RunScript, now), base::Crypto::generateKeyPair().secretKey));
-        REQUIRE(!send(test::Store::command("cmd-77a0", 2, fleet::CommandAction::RunScript, now), known.secretKey));   // refused: sent already
+        REQUIRE(send(test::Store::command("cmd-4be1", 1, fleet::CommandAction::Install, now), known.who));
+        REQUIRE(send(test::Store::command("cmd-77a0", 2, fleet::CommandAction::RunScript, now), known.who));
+        REQUIRE(!send(test::Store::command("cmd-77a0", 2, fleet::CommandAction::RunScript, now), stranger));   // refused: no account
         REQUIRE(post(nam, base.resolved(QUrl("/admin/rules")), R"({"rules":[{"id":"disk-space","title":"Free space","fact":"disk.free_gb","op":"gt","value":10}]})", "PUT"));
         REQUIRE(post(nam, base.resolved(QUrl("/admin/commands/cmd-77a0/script")), {}, "GET"));
 
@@ -1720,8 +1730,10 @@ public:
         UPDRAFT_COMPARE(cell(0, 1), QString("Script text read"));   // newest first
         UPDRAFT_COMPARE(cell(1, 3), QString("added disk-space; 1 rule now, by shared admin token"));
         UPDRAFT_COMPARE(cell(2, 2), QString("Refused"));            // in words, not by colour alone
-        REQUIRE(cell(3, 3).contains("signing key not known to the server"));
-        REQUIRE(cell(4, 3).contains("install acme 1.2.3 to 1 machine, serial 1, key " + QString::fromStdString(base::Crypto::sha256Hex(known.publicKey).substr(0, 16))));
+        REQUIRE_MESSAGE(cell(2, 3).contains("does not trust"), qPrintable(cell(2, 3)));                  // whose key it was, nobody here can say
+        REQUIRE(cell(3, 3).startsWith("run-script to 1 machine, serial 2 for " + QString::fromStdString(known.who.id())));
+        REQUIRE_MESSAGE(cell(4, 3).startsWith("install acme 1.2.3 to 1 machine, serial 1 for " + QString::fromStdString(known.who.id()) + ", key " + QString::fromStdString(known.who.fingerprint().substr(0, 16))), qPrintable(cell(4, 3)));
+        REQUIRE(!cell(4, 3).contains("not checked"));
         REQUIRE(record->note()->text().contains("removed after 365 days"));
         const QPalette light = qApp->palette();
         updraft::test::snap(&w, "fleet-16-server-record-light");
@@ -1903,7 +1915,7 @@ public:
         REQUIRE(post(nam, base.resolved(QUrl("/v1/report")), QStringLiteral(R"({"reports":[{"type":"telemetry","machine":"%1","platform":"macos-arm64","agent":"1.2.0","label":"Lab host",)"
             R"("facts":{"vms.count":2,"vm.lab01":"started","vm.lab02":"started","vmsnaps.lab01":"3","vmsnaps.lab02":"unsupported",)"
             R"("vmsnap.lab01.before-2-1-0":"2026-12-21T10:00:00Z 2254857830 with","vmsnap.lab01.fresh-install":"2026-12-01T09:30:00Z ? without"}}]})").arg(id).toUtf8()));
-        const auto keys = ::updraft::test::QtKeys::generate();
+        const ::updraft::test::Me keys;
         QTemporaryFile keyFile;
         REQUIRE(keyFile.open());
         keyFile.write(keys.secretKey.toBase64());
@@ -2008,7 +2020,7 @@ public:
         const auto report = [&](const QString &entry) { return post(nam, base.resolved(QUrl("/v1/report")), QStringLiteral(R"({"reports":[%1]})").arg(entry).toUtf8()); };
         REQUIRE(report(QStringLiteral(R"({"type":"telemetry","machine":"%1","platform":"macos-arm64","agent":"1.2.0","label":"Lab host","host_groups":["lab"],)"
                                       R"("facts":{"disk.free_gb":120,"vms.count":3,"vm.lab01":"suspended","vm.lab02":"started","vm.win11":"unknown"}})").arg(machineId)));
-        const auto keys = ::updraft::test::QtKeys::generate();
+        const ::updraft::test::Me keys;
         QTemporaryFile keyFile;
         REQUIRE(keyFile.open());
         keyFile.write(keys.secretKey.toBase64());

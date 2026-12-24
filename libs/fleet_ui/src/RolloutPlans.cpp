@@ -5,7 +5,6 @@
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Fs.h"
 #include "updraft/keys/KeyRing.h"
-#include "updraft/model/SignedDocument.h"
 #include "updraft/base/Text.h"
 #include "updraft/fleet/CommandBuilder.h"
 #include "updraft/fleet/CommandSigner.h"

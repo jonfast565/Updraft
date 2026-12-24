@@ -5,6 +5,7 @@
 #include "FleetServer.h"
 #include "../support/FleetServerTest.h"
 #include "Operators.h"
+#include "ThisComputer.h"
 #include "updraft/fleet_ui/ConsoleWindow.h"
 #include "updraft/fleet_ui/PushDialog.h"
 #include "updraft/fleet_ui/SecondSignature.h"
@@ -13,6 +14,7 @@
 #include <QApplication>
 #include <QAbstractButton>
 #include <QAbstractItemView>
+#include <QDir>
 #include <QFile>
 #include <QHeaderView>
 #include <QJsonDocument>
@@ -24,6 +26,8 @@ using namespace updraft;
 using namespace updraft::fleet_ui;
 using test::Operator;
 using test::Operators;
+using test::TestFleet;
+using test::ThisComputer;
 
 namespace {
 
@@ -63,8 +67,17 @@ void everythingNamed(QWidget *w)
 
 struct Desk {
     Operator alex{"Alex from IT", {"run-script", "install", "job"}}, sam{"Sam", {"run-script", "install"}}, stranger{"", {"run-script"}};
-    FleetServer server{[] { FleetServer::Options o; o.adminToken = "admin"; return o; }()};
+    TestFleet fleet = Operators::fleet({&alex, &sam}, {"run-script"});
+    ThisComputer here;   // knows no fleet yet
     QTemporaryDir dir;
+    FleetServer server{[this] {
+        FleetServer::Options o;
+        o.adminToken = "admin";
+        o.rootFile = file("root.pem", fleet.root.front().pem()).toStdString();
+        o.updates.folder = dir.filePath("updates").toStdString();
+        QDir().mkpath(dir.filePath("updates"));
+        return o;
+    }()};
     QtFleetClient client;
     std::unique_ptr<ConsoleWindow> w;
 
@@ -75,10 +88,17 @@ struct Desk {
         return f.fileName();
     }
     QString key(const Operator &o) const { return file(QString::fromStdString(o.fingerprint().substr(0, 8)) + ".key", base::Crypto::toBase64(o.pair.secretKey)); }
-    QString keys() const { return file("keys.json", Operators::config({&alex, &sam}, {"run-script"}).dump()); }
-    bool init()
+    // The server has this trust file from now on.
+    void publish(const TestFleet &f) const
+    {
+        file("updates/trust.json", f.json());
+        file("updates/trust.json.sig", f.sig());
+    }
+    bool init(bool known = true)
     {
         QString err;
+        publish(fleet);
+        if (known) ThisComputer::know(fleet);
         if (!FleetServerTest::start(server, &err)) return false;
         w = std::make_unique<ConsoleWindow>(&client);
         w->resize(1240, 760);
@@ -87,10 +107,10 @@ struct Desk {
         return client.setServer(QUrl(QStringLiteral("http://127.0.0.1:%1").arg(server.port())), "admin").isEmpty();
     }
     // Any operator's first signature, sent the way their console does.
-    bool pushFirst(const fleet::Command &c, const Operator &by)
+    bool pushFirst(fleet::Command c, const Operator &by)
     {
-        base::Json body;
-        body.set("envelope", *base::Json::parse(fleet::CommandSigner::signFirst(c, by.pair.secretKey))).set("public_key", by.publicBase64());
+        c.account = by.id();
+        const base::Json body = base::Json().set("envelope", *base::Json::parse(fleet::CommandSigner::signFirst(c, by.pair.secretKey)));
         return call("POST", "/admin/pending", QByteArray::fromStdString(body.dump())).first == 200;
     }
     std::pair<int, QJsonObject> call(const QByteArray &method, const QString &path, const QByteArray &body = {})
@@ -115,13 +135,13 @@ struct Desk {
 
 class TstCosignUi {
 public:
-    void thePushDialogAsksForASecondSignatureWhenTheKeysFileSaysSo()
+    void thePushDialogAsksForASecondSignatureWhenTheTrustFileSaysSo()
     {
         Desk d;
-        const auto keys = *fleet::CommandKeys::load(d.keys().toStdString(), nullptr);
+        const Trust trust = d.fleet.trust();
         const auto dialog = [&] {
             auto dlg = std::make_unique<PushDialog>(QJsonArray{QJsonObject{{"id", QString::fromStdString(kMachine)}, {"presence", "Online"}}}, 0);
-            dlg->setKeys(keys);
+            dlg->setTrust(trust);
             dlg->preset(fleet::CommandAction::RunScript, {});
             dlg->scriptFileEdit()->setText(d.file("s.sh", "echo hi\n"));
             dlg->keyEdit()->setText(d.key(d.alex));
@@ -144,7 +164,7 @@ public:
         dlg->next();
         dlg->keyEdit()->setText(d.key(d.stranger));
         REQUIRE(!dlg->currentPage()->validatePage());
-        REQUIRE(dlg->problem()->text().contains("not in the keys file"));
+        REQUIRE(dlg->problem()->text().contains("belongs to no account"));
         dlg->keyEdit()->setText(d.key(d.alex));
         REQUIRE(dlg->currentPage()->validatePage());
         REQUIRE((dlg->command() && dlg->command()->cosign));
@@ -155,25 +175,37 @@ public:
     void aWaitingCommandIsListedReviewedAndApproved()
     {
         Desk d;
-        REQUIRE(d.init());
+        REQUIRE(d.init(false));
         PendingPanel *panel = d.w->rollouts()->pending();
         REQUIRE(!panel->isVisibleTo(d.w.get()));
-        d.w->sendCommand([] { auto c = Desk::script(100); c.cosign = true; return c; }(), keys::KeyRef::file(d.key(d.alex).toStdString()));
+        const auto send = [&] { d.w->sendCommand([] { auto c = Desk::script(100); c.cosign = true; return c; }(), keys::KeyRef::file(d.key(d.alex).toStdString())); };
+        send();
+        REQUIRE_MESSAGE(d.w->banner()->text().contains("Choose the root certificate"), qPrintable(d.w->banner()->text()));
+        REQUIRE(d.pushFirst(Desk::script(99), d.sam));   // a colleague's: this console can't tell yet whose it is
+        d.client.refresh();
+        UPDRAFT_TRY_COMPARE(panel->table()->rowCount(), 1, 10000);
+        REQUIRE(panel->table()->item(0, 2)->text().startsWith("unknown key"));
+        REQUIRE(panel->note()->text().contains("root certificate"));
+
+        // the root is chosen by a person; the accounts then come from the server
+        TrustPanel *trust = d.w->trustPanel();
+        trust->chooseFile = [&] { return d.dir.filePath("root.pem"); };
+        trust->chooseButton()->click();
+        UPDRAFT_TRY_COMPARE(panel->table()->item(0, 2)->text(), QString("Sam"), 10000);
+        REQUIRE(!panel->note()->text().contains("root certificate"));
+        UPDRAFT_COMPARE(d.call("POST", "/admin/pending/cmd-99/decline", "{}").first, 200);
+        d.client.refresh();
+        UPDRAFT_TRY(!panel->isVisibleTo(d.w.get()), 10000);
+        send();
         UPDRAFT_TRY(d.w->banner()->text().startsWith("Signed first"), 10000);
         UPDRAFT_TRY_COMPARE(panel->table()->rowCount(), 1, 10000);
         REQUIRE(panel->isVisibleTo(d.w.get()));
         UPDRAFT_COMPARE(panel->title()->text(), QString("Waiting for a second signature (1)"));
         UPDRAFT_COMPARE(panel->table()->item(0, 0)->text(), QString("Run a script"));
         UPDRAFT_COMPARE(panel->table()->item(0, 1)->text(), QString("Group lab; Machine 0123456789abcdef"));
-        REQUIRE(panel->table()->item(0, 2)->text().startsWith("unknown key"));   // no keys file yet
-        REQUIRE(panel->note()->text().contains("keys file"));
-        d.w->setKeysFile(d.keys());
         UPDRAFT_COMPARE(panel->table()->item(0, 2)->text(), QString("Alex from IT"));
-        REQUIRE(d.w->keysFile()->status()->text().contains("Two signatures needed for: run-script"));
         REQUIRE(d.w->rollouts()->table()->rowCount() == 0);   // not among the sent ones
-        REQUIRE(d.pushFirst([] { auto c = Desk::script(101); c.script.body = "id\n"; return c; }(), d.stranger));
-        d.client.refresh();
-        UPDRAFT_TRY_COMPARE(panel->table()->rowCount(), 2, 10000);
+        REQUIRE(!d.pushFirst([] { auto c = Desk::script(101); c.script.body = "id\n"; return c; }(), d.stranger));   // no account: the server keeps it out
         everythingNamed(d.w.get());
         const QPalette light = qApp->palette();
         test::snap(d.w.get(), "cosign-2-waiting-light");
@@ -197,11 +229,13 @@ public:
         UPDRAFT_COMPARE(asked, 1);
         UPDRAFT_TRY(d.w->banner()->text().startsWith("Signed by two people"), 10000);
         UPDRAFT_TRY_COMPARE(d.w->rollouts()->table()->rowCount(), 1, 10000);
-        UPDRAFT_TRY_COMPARE(panel->table()->rowCount(), 1, 10000);
+        UPDRAFT_TRY(!panel->isVisibleTo(d.w.get()), 10000);
 
+        REQUIRE(d.pushFirst([] { auto c = Desk::script(QDateTime::currentSecsSinceEpoch() + 100); c.script.body = "id\n"; return c; }(), d.alex));
+        d.client.refresh();
+        UPDRAFT_TRY(panel->isVisibleTo(d.w.get()), 10000);
         d.w->pendingWatcher()->setPrompt([&](const fleet::CommandReview &r, const std::vector<std::string> &older, const QString &) {
             ReviewDialog dlg(r, older, d.key(d.sam));
-            REQUIRE(!dlg.approveButton()->isEnabled());   // nobody knows whose key that is
             dlg.declineButton()->click();
             return PendingWatcher::Outcome{dlg.decision(), {}, {}};
         });
@@ -215,8 +249,8 @@ public:
     void theReviewShowsAllOfItAndSignsOnlyWithAnotherKey()
     {
         const Desk d;
-        const auto keys = *fleet::CommandKeys::load(d.keys().toStdString(), nullptr);
-        const auto open = [&](const Operator &by) { return *fleet::CommandReview::open(Operators::envelope(Desk::script(100), {&by}), keys, nullptr); };
+        const Trust trust = d.fleet.trust();
+        const auto open = [&](const Operator &by) { return *fleet::CommandReview::open(Operators::envelope(Desk::script(100), {&by}), trust, base::Time::now(), nullptr); };
         ReviewDialog dlg(open(d.alex), {"cmd-50"}, {});
         dlg.show();
         everythingNamed(&dlg);
@@ -243,14 +277,13 @@ public:
         snapBoth("cosign-4-unknown", [&] { return std::make_unique<ReviewDialog>(open(d.stranger), std::vector<std::string>{}, "/Users/sam/.updraft/signing.key"); });
     }
 
-    // Names come from this console's keys file, by the fingerprints the machine reported; without it, the fingerprint.
+    // Names come from the trust file, by the fingerprints the machine reported; without it, the fingerprint.
     void resultsSayWhoSigned()
     {
         Desk d;
         REQUIRE(d.init());
-        d.w->setKeysFile(d.keys());
         const auto c = Desk::script(100);
-        REQUIRE(d.call("POST", "/admin/commands", QByteArray::fromStdString(fleet::CommandSigner::sign(c, d.alex.pair.secretKey))).first == 200);
+        REQUIRE(d.call("POST", "/admin/commands", QByteArray::fromStdString(Operators::sign(c, d.alex))).first == 200);
         const auto report = [&](const std::string &machine, const std::string &outcome, const std::string &code, const std::vector<std::string> &signers) {
             base::Json list = base::Json::Array{}, r, reports = base::Json::Array{};
             for (const std::string &s : signers) list.push(s);
@@ -272,7 +305,7 @@ public:
         seen.sort();
         UPDRAFT_COMPARE(seen[0], QString("Applied / Signed by Alex from IT and Sam, as the machine reported"));
         UPDRAFT_COMPARE(seen[1], QString("Refused (second signature missing) / Refused. The command names: Alex from IT"));
-        UPDRAFT_COMPARE(seen[2], "Refused (signed by a key the machine does not list) / Refused. The command names: key " + QString::fromStdString(d.stranger.fingerprint().substr(0, 16)));
+        UPDRAFT_COMPARE(seen[2], "Refused (signed by a key the machine does not trust) / Refused. The command names: unknown key " + QString::fromStdString(d.stranger.fingerprint().substr(0, 16)));
         for (int r = 0; r < 3; ++r) if (view->table()->item(r, 3)->text() == "Applied") view->table()->selectRow(r);
         const QPalette light = qApp->palette();
         test::snap(d.w.get(), "cosign-5-signed-by-light");
@@ -292,26 +325,24 @@ public:
         qApp->setPalette(light);
     }
 
-    // Stop, pause and the like go through the same list when the keys file says they need two.
+    // Stop, pause and the like go through the same list when the trust file says they need two.
     void controlsWaitTooWhenTheyNeedTwo()
     {
         Desk d;
         d.sam.actions = {"job", "run-script"};
+        for (Account &a : d.fleet.file.accounts) if (a.id == d.sam.id()) a.may = d.sam.rights();
+        d.fleet.file.cosign = {"job"};
         REQUIRE(d.init());
-        d.w->setKeysFile(d.file("both.json", Operators::config({&d.alex, &d.sam}, {"job"}).dump()));
         QString asked;
         d.w->setKeyPrompt([&](const QString &summary, const QString &) { asked = summary; return d.key(d.alex); });
         d.w->requestControl(ConsoleWindow::jobCommand(fleet::JobControl::Op::Stop, "cmd-1", {QString::fromStdString(kMachine)}, 0), "Stop it.");
         REQUIRE(asked.contains("Needs two signatures"));
         UPDRAFT_TRY_COMPARE(d.w->rollouts()->pending()->table()->rowCount(), 1, 10000);
         UPDRAFT_COMPARE(d.w->rollouts()->pending()->table()->item(0, 0)->text(), QString("Job control: stop cmd-1"));
-        d.w->setKeysFile(d.file("bad.json", R"({"command_keys":[]})"));
-        REQUIRE(d.w->keysFile()->status()->text().startsWith("Not used"));
-        REQUIRE(d.w->keysFile()->keys().empty());
     }
 };
 
-UPDRAFT_CASE(TstCosignUi, thePushDialogAsksForASecondSignatureWhenTheKeysFileSaysSo)
+UPDRAFT_CASE(TstCosignUi, thePushDialogAsksForASecondSignatureWhenTheTrustFileSaysSo)
 UPDRAFT_CASE(TstCosignUi, aWaitingCommandIsListedReviewedAndApproved)
 UPDRAFT_CASE(TstCosignUi, theReviewShowsAllOfItAndSignsOnlyWithAnotherKey)
 UPDRAFT_CASE(TstCosignUi, resultsSayWhoSigned)

@@ -5,8 +5,8 @@ everybody shares. People sign in with a password and an authenticator code, or t
 (OpenID Connect).
 
 **What signing in does and does not do.** It decides who may use the fleet server's admin API: who sees machines, reads a
-script's output, edits rules, relays a command. It gives nobody power over a machine. Agents run only commands signed with
-the publisher's Ed25519 key, treat the server as an untrusted relay, and never see an account, a role or a session. Someone
+script's output, edits rules, relays a command. It gives nobody power over a machine. Agents run only commands signed by
+an account of the fleet's [trust file](central-control.md), and never see who is signed in here, a role or a session. Someone
 who takes over an admin account can read what the server holds and relay commands that were already signed; they cannot sign one.
 
 ## The first account

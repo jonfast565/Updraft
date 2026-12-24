@@ -7,6 +7,7 @@
 #include "ChildProcess.h"
 #include "ContainerOps.h"
 #include "Files.h"
+#include "TestFleet.h"
 #include "TextOps.h"
 #include "updraft/base/Crypto.h"
 #include "updraft/base/LegacyDigest.h"
@@ -78,7 +79,6 @@ bool writeFile(const std::string &path, const std::string &d, bool exec = false)
 }
 
 // a stand-in for updraft-setup that records how it was called
-const std::string kAgentJson1 = R"({"policy_repo":"acme/policy","public_key":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=","products":[],"report":{"url":"https://fleet.example/v1/report"}})";
 const std::string kAgentJson2 = R"({"report":{"url":"https://fleet.example/v1/report","token":"t"}})";
 const std::string kFakeSetup = "#!/bin/sh\necho \"$@\" >> \"$UPDRAFT_PKG_ROOT/calls.log\"\n";
 
@@ -423,7 +423,7 @@ public:
         REQUIRE(writeFile(d.path() + "/setup-x64", elf(0x3E)));
         REQUIRE(writeFile(d.path() + "/setup-arm", elf(0xB7)));
         REQUIRE(writeFile(d.path() + "/setup-mac", std::string("\xcf\xfa\xed\xfe") + std::string(80, '\0')));
-        REQUIRE(writeFile(d.path() + "/agent.json", kAgentJson1));
+        REQUIRE(writeFile(d.path() + "/agent.json", R"({"policy_repo":"acme/policy","root_certificate":")" + updraft::base::Crypto::toBase64(updraft::test::TestFleet().root.front().der()) + R"(","products":[],"report":{"url":"https://fleet.example/v1/report"}})"));
         REQUIRE(writeFile(d.path() + "/bad.json", "[1]"));
 
         // a per-user script cannot be wrapped: the package installs as root and would use root's home folder

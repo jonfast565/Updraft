@@ -17,10 +17,11 @@ telemetry and compliance and pushes signed commands through `updraft-fleet-serve
 - `libs/notify`: notification policy (`notify::Gate`: categories, mute, de-duplication, rate cap), standard C++ only; the Qt
   `notify::Notifier` wrapping it and the delivery (`ui_style::TraySink`) live in `ui_style`.
   Anything that wants to tell the user something goes through `notify::Notifier`, never `QSystemTrayIcon::showMessage` directly.
-- `libs/keys`: the only place that finds a signing key. Name it with a `KeyRef` or a role, never pass a path or keep a copy; tests get a ring in memory
+- `libs/keys`: the only place that finds a signing key. Name it with a `KeyRef`, never pass a path or keep a copy; tests get a ring in memory
   (`KeyRing::use`), and only `main()` calls `useSystem()`. A new one-click action goes into `ConsoleWindow::harmless` only if it loses nothing.
-- `libs/rotation` replaces the signing key. It works out where it stands from the saved keys and what is published; its record holds only what can't be seen there. Every step must survive being stopped (`tst_rotation::stoppedAnywhere`), and unknown is never "ready".
-- `libs/model/TrustedKeys` (agent: `KeyKeeper`) says which signatures count on a machine: never compare with `config.publicKey` directly (`docs/key-chain.md`).
+- `libs/certs` (OpenSSL) issues and checks certificates; `libs/model/Trust` (agent: `TrustKeeper`) says whose signature counts for what: ask it, never compare keys yourself (`docs/central-control.md`).
+  The root is configured on each machine and chosen by a person in the console and `updraftctl` (`keys::KnownFleet`), never taken from the server. It signs the trust file and nothing else.
+- `fleet::Rights` is the one table of actions, their rights and who may hold them: a new command needs a line there. Tests make a fleet with `tests/support/TestFleet.h`; keys and certificates are never checked in.
 - `libs/live` + `libs/live_server`: the one live channel for agents and console (`docs/live.md`). It carries hints, never data or commands, and every feature must
   work over a WebSocket, server-sent events and long polling: a new one gets a test on each.
 - `apps/*`: thin `main.cpp` + CMake per executable.
@@ -42,10 +43,9 @@ telemetry and compliance and pushes signed commands through `updraft-fleet-serve
 ## Privacy and security rules
 - Reports are privacy-preserving by default (hashed machine id; no host/user names, IPs, paths). New data is opt-in per agent
   config (`report.telemetry`, `report.identify`, `report.commands`) and documented in the README.
-  One exception, decided by the owner: `trusted_keys` (fingerprints of the signing keys a machine trusts) goes with `report.state`, because an old key
-  is retired only once every machine is known to have switched.
-- The fleet server is an untrusted relay. Commands are signed locally with the publisher's Ed25519 key; agents verify signature,
-  expiry, strictly increasing serial and target. A fast push never outlives the signed policy.
+  One exception, decided by the owner: `trust` (which root and which trust file a machine has) goes with `report.state`, because a revoked account is gone only once every machine has the new file.
+- The fleet server is an untrusted relay. Commands are signed locally with a person's own key; agents verify signature, account and right,
+  expiry, strictly increasing serial (per account) and target. A fast push never outlives the signed policy.
 - Vendor installers run only when the machine owner enables `external_installers` and names product, hosts and licences; never relax a gate because a manifest asks.
 - Never commit keys, tokens or `.vm/` material. `.gitignore` covers `*.key`, `*.pem`, `.env`, `*.sqlite`.
 

@@ -1,0 +1,39 @@
+#pragma once
+// The person at the console: an account that may sign every command, known on this computer. Keys as Qt code takes them.
+#include "Operators.h"
+#include "ThisComputer.h"
+
+#include <QByteArray>
+
+namespace updraft::test {
+
+struct Me {
+    Operator who;
+    TestFleet fleet;
+    ThisComputer here;
+    QByteArray publicKey, secretKey;
+
+    explicit Me(const std::string &label = "Alex from IT")
+        : who(Operator::everything(label)), fleet(make(who)), here(fleet), publicKey(QByteArray::fromStdString(who.pair.publicKey)), secretKey(QByteArray::fromStdString(who.pair.secretKey)) {}
+    std::string sign(const fleet::Command &c) const { return Operators::sign(c, who); }
+    // root_certificate, as a machine's settings hold it.
+    std::string rootText() const { return base::Crypto::toBase64(fleet.root.front().der()); }
+    // A fleet server that has this fleet's trust file, in `folder`, and gives it to its machines.
+    template <typename Options> void serve(const std::string &folder, Options *o) const
+    {
+        base::Environment none;
+        fleet.tell(folder, &none);
+        o->rootFile = folder + "/root.pem";
+        o->updates.folder = folder;
+    }
+
+private:
+    static TestFleet make(const Operator &who)   // also publishes
+    {
+        TestFleet f = Operators::fleet({&who});
+        for (const char *right : {Right::kPolicy, Right::kRelease}) f.account(who.id()).may.emplace_back(right);
+        return f;
+    }
+};
+
+} // namespace updraft::test

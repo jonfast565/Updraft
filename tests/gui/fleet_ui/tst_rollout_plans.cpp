@@ -12,7 +12,6 @@
 #include "updraft/fleet_ui/RolloutSignDialog.h"
 #include "updraft/keys/KeyRing.h"
 #include "updraft/model/Policy.h"
-#include "updraft/model/SignedDocument.h"
 #include "updraft/publish/PolicyEditor.h"
 
 #include <QJsonDocument>
@@ -29,6 +28,8 @@
 #include "Test.h"
 #include <QTest>
 #include "QtTestUtil.h"
+#include "Me.h"
+#include "SignedWith.h"
 
 using namespace updraft;
 using namespace updraft::fleet_ui;
@@ -61,7 +62,8 @@ struct World {
     std::unique_ptr<FleetServer> server;
     QNetworkAccessManager nam;
     QTemporaryDir dir;
-    base::Crypto::KeyPair keys = base::Crypto::generateKeyPair();
+    const test::Me me;
+    const base::Crypto::KeyPair &keys = me.who.pair;
 
     World()
     {
@@ -326,7 +328,7 @@ public:
         c.sign(world.keyFile());
         UPDRAFT_TRY(c.w.banner()->text().contains("and published to"), 10000);
         UPDRAFT_COMPARE(published()->json, *base::Fs::readFile(world.policyFile(), 1 << 20));
-        REQUIRE(SignedDocument::verify(published()->json, published()->signature, base::Crypto::toBase64(world.keys.publicKey)).empty());
+        REQUIRE(test::SignedWith::key(world.keys.publicKey, DocumentKind::Policy, published()->json, published()->signature));
         UPDRAFT_TRY(c.status().contains("Waiting for results"), 10000);
         REQUIRE(!c.status().contains("publish the signed policy file"));
         snapBoth(&c.w, "rollout-8-published");
@@ -359,7 +361,7 @@ public:
         UPDRAFT_TRY(c.panel().publishButton()->isVisible(), 10000);
         keys::KeyRing::use(std::make_unique<keys::KeyRing>(std::make_shared<secret_store::MemoryStore>(), std::string()));
         std::string why;
-        REQUIRE(keys::KeyRing::shared().add(base::Crypto::generateKeyPair().secretKey, keys::Role::Releases, &why));   // another key is saved: the one that signed counts
+        REQUIRE(keys::KeyRing::shared().add(base::Crypto::generateKeyPair().secretKey, &why));   // another key is saved: the one that signed counts
         c.panel().publishButton()->click();
         UPDRAFT_TRY(c.w.banner()->text().contains("The policy is published to"), 10000);
         keys::KeyRing::use(std::make_unique<keys::KeyRing>(std::make_shared<secret_store::MemoryStore>(), std::string()));
