@@ -336,6 +336,42 @@ public:
         REQUIRE(std::ranges::find(sit.platforms, "macos9-m68k") != sit.platforms.end());
     }
 
+    // What a form asks while it is filled in, and what is told while a package is made.
+    void aFormHearsEveryProblemAndHowFarItIs()
+    {
+        Bench b;
+        b.put("Kit/data.bin", std::string(3 << 20, 'x') + "end");
+        const Finding f = b.look(b.root + "/Kit");
+        Recipe r = with(f, "1.0.0");
+        REQUIRE(r.problems(f).empty());
+        r.name.clear();
+        r.product = "two words";
+        r.version = "1";
+        r.folder = "somewhere";
+        std::vector<Recipe::Field> wrong;
+        for (const auto &p : r.problems(f)) wrong.push_back(p.field);
+        REQUIRE((wrong == std::vector{Recipe::Field::Name, Recipe::Field::Product, Recipe::Field::Version, Recipe::Field::Folder}));
+        REQUIRE(r.problem(f)->field == Recipe::Field::Name);
+
+        REQUIRE((Recipe::readArguments("--deep \"two words\"") == std::vector<std::string>{"--deep", "two words"}));
+        REQUIRE(Recipe::readArguments("  ")->empty());
+        REQUIRE((!Recipe::readArguments("--deep \"two words") && !Recipe::readArguments("a\"")));
+
+        UPDRAFT_COMPARE(Packager::folderProblem(b.root + "/not/there/yet"), std::string());
+        REQUIRE((!Packager::folderProblem("").empty() && !Packager::folderProblem("out").empty()));
+        REQUIRE(Text::contains(Packager::folderProblem(b.root + "/Kit/data.bin/in"), "data.bin is a file"));
+        REQUIRE(!Packager().build(f, with(f, "1.0.0"), "out").ok());
+
+        std::vector<double> parts;
+        REQUIRE(Packager({{}, {}, [&](double p) { parts.push_back(p); }}).build(f, with(f, "1.0.0"), b.out).ok());
+        REQUIRE((parts.size() > 2 && std::ranges::is_sorted(parts) && parts.back() == 1.0));
+        parts.clear();   // stopped in the middle of compressing: nothing is left of it
+        const auto stopped = Packager({{}, [&] { return !parts.empty(); }, [&](double p) { parts.push_back(p); }}).build(f, with(f, "2.0.0"), b.out);
+        UPDRAFT_COMPARE(stopped.error, std::string("cancelled"));
+        UPDRAFT_COMPARE(parts.size(), std::size_t(1));
+        for (const auto &e : fs::directory_iterator(Fs::path(b.out))) REQUIRE(!Text::contains(Fs::utf8(e.path().filename()), "2.0.0"));
+    }
+
 #ifdef __APPLE__
     void anApplicationGoesFromFolderToAgent()
     {
@@ -413,6 +449,7 @@ UPDRAFT_CASE(TstPackager, aProgramIsPutWhereItCanBeFound)
 UPDRAFT_CASE(TstPackager, aReleaseGrowsBySystem)
 UPDRAFT_CASE(TstPackager, whatIsMadeForUpdraftctlCanBeReleasedWithIt)
 UPDRAFT_CASE(TstPackager, oldSystemsGetWhatTheirClientsKnow)
+UPDRAFT_CASE(TstPackager, aFormHearsEveryProblemAndHowFarItIs)
 #ifdef __APPLE__
 UPDRAFT_CASE(TstPackager, anApplicationGoesFromFolderToAgent)
 UPDRAFT_CASE(TstPackager, anUnclearApplicationIsRefused)

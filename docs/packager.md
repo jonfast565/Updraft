@@ -1,15 +1,18 @@
 # Packager
 
 Drop a file or folder; get something agents install. It is a page of the [fleet console](fleet-console.md) and an app of its own,
-`updraft-packager [FILE]`. Both show the same widget (`libs/packager_ui`) on the same code (`libs/packager`).
+`updraft-packager [FILE]`. Both work with the same code (`libs/packager`). The app has the new look; the console still shows the older page (both in `libs/packager_ui`).
 
 ![Packager](screenshots/packager-2-program-light.png)
 
 1. **Drop it** or choose it. The packager works out what it is and fills in name, ID, version, system and, on a Mac, who signed it. It reads the
    file and never starts it.
-2. **Look it over.** What is missing or wrong is said beside the button.
+   Of several files dropped at once only the first is taken, and it says so.
+2. **Look it over.** What is wrong is said at its field; the line beside the button names what is still missing.
    For an application you packaged before, your corrections (name, ID, arguments, who clicks) are filled in again and named above the form; **Use the suggestion** drops them.
 3. **Make package** saves a file in a folder. With **Signed release** it goes, signed, into an update folder or to GitHub instead.
+   The line beside the button says where it goes. A file that is there already is replaced only when you say so. While it works you see how far it is, and **Cancel** leaves nothing behind.
+   **Start over** clears the form, **What's new** too.
 
 ## What becomes of a file
 
@@ -49,7 +52,7 @@ Choose the update folder, and the first time your signing key ([kept on this com
 `releases/<ID>/v<version>` to the folder: the file, `manifest.json` and its signature. Then copy the folder to your server. Make the same version for another system and it joins the release, as long as the key is the same; a system that is
 there already is never replaced: give it a new version.
 
-**Release to GitHub** makes a release `v<version>` in the repository you name, with the manifest last. It asks once for a token with write access and keeps it in
+**Release to GitHub** asks before it publishes, then makes a release `v<version>` in the repository you name, with the manifest last. It asks once for a token with write access and keeps it in
 the system's secret store. A version that is there already is refused, so one release on GitHub holds one system; use an update folder or `updraftctl release create`
 for several. **Cancel** works until the upload starts. If an upload fails half way, delete that release on GitHub and try again.
 

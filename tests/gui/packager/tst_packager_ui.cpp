@@ -1,97 +1,88 @@
-// The packager's screen: a file goes in, what matters for it is asked, and a package or a signed release comes out (offscreen).
-// UPDRAFT_SCREENSHOTS=<dir> also saves it in light and dark mode.
-#include "../support/Snap.h"
+// The packager's window (offscreen), used as a person would, with clicks and keys. What it decides: tst_packager_desk.
+// UPDRAFT_SCREENSHOTS=<dir> saves it in light and dark mode.
+#include "../support/QuickLook.h"
 #include "FakeGitHub.h"
-#include "ProgramSamples.h"
-#include "QtTestUtil.h"
-#include "Test.h"
+#include "PackagerBench.h"
 
-#include "updraft/base/Crypto.h"
 #include "updraft/base/Platform.h"
-#include "updraft/keys/KeyRing.h"
-#include "updraft/packager_ui/PackagerView.h"
-#include "updraft/ui_style/Theme.h"
+#include "updraft/packager_ui/PackagerWindow.h"
 
-#include <QAbstractButton>
-#include <QApplication>
 #include <QDropEvent>
-#include <QElapsedTimer>
+#include <QFileOpenEvent>
 #include <QMimeData>
-#include <QSettings>
-#include <QSignalSpy>
-#include <QTemporaryDir>
-#include <QVBoxLayout>
 
 using namespace updraft;
-using ui_style::BackgroundJob;
-using packager_ui::PackagerView;
+using packager_ui::PackagerWindow;
+using test::PackagerBench;
+using test::PackagerDesk;
+using test::QuickLook;
 using test::readAll;
 using test::writeFile;
 
 namespace {
 
-QPalette darkPalette()
-{
-    QPalette p;
-    p.setColor(QPalette::Window, QColor(0x1e, 0x1e, 0x1e));
-    p.setColor(QPalette::WindowText, QColor(0xef, 0xef, 0xef));
-    p.setColor(QPalette::Base, QColor(0x19, 0x19, 0x19));
-    p.setColor(QPalette::Text, QColor(0xef, 0xef, 0xef));
-    p.setColor(QPalette::Button, QColor(0x2a, 0x2a, 0x2a));
-    p.setColor(QPalette::ButtonText, QColor(0xef, 0xef, 0xef));
-    p.setColor(QPalette::PlaceholderText, QColor(0x9c, 0x9c, 0x9c));
-    return p;
-}
-
-// The screen in a window of its own, as the app shows it.
-struct Bench {
-    QTemporaryDir dir;
-    QWidget window;
-    PackagerView *view = new PackagerView;
+struct Bench : PackagerBench {
+    PackagerWindow made{nullptr};
+    PackagerDesk *desk = made.desk();
+    QQuickWindow *w = made.window();
 
     Bench()
     {
-        auto *l = new QVBoxLayout(&window);
-        l->setContentsMargins(20, 16, 20, 16);
-        l->addWidget(view);
-        window.resize(640, 680);
-        window.setStyleSheet(ui_style::styleSheet(window.palette()));
-        window.show();
-        view->output()->folderEdit()->setPath(dir.filePath("out"));
+        take(desk);
+        made.show();
+        UPDRAFT_TRY(w->isActive(), 5000);
     }
-    QString put(const QString &name, const std::string &bytes) const
+    void open(const QString &path) const { PackagerBench::open(desk, path); QuickLook::settle(); }
+    bool sees(const QString &name) const { return QuickLook::item(w, name) != nullptr; }
+    QString text(const QString &name) const { return QuickLook::text(w, name); }
+    // Scrolls to it first, as someone with a mouse would.
+    void click(const QString &name) const
     {
-        REQUIRE(writeFile(dir.filePath(name), QByteArray::fromStdString(bytes)));
-        return dir.filePath(name);
+        QQuickItem *i = QuickLook::item(w, name);
+        REQUIRE_MESSAGE(i, qPrintable(name));
+        i->forceActiveFocus(Qt::TabFocusReason);
+        REQUIRE_MESSAGE(QuickLook::click(w, name), qPrintable(name));
     }
-    void open(const QString &path)
+    void type(const QString &field, const QString &text) const
     {
-        QSignalSpy looked(view, &PackagerView::looked);
-        view->open(path);
-        REQUIRE((view->busy() && !view->makeButton()->isVisible() && view->cancelButton()->isVisible()));
-        REQUIRE(looked.wait(20000));
+        QQuickItem *f = QuickLook::item(w, field);
+        REQUIRE_MESSAGE(f, qPrintable(field));
+        f->forceActiveFocus();
+        write(text);
     }
-    void make()
+    void write(const QString &text) const   // over what is in the field that has the keyboard
     {
-        REQUIRE_MESSAGE(view->makeButton()->isEnabled(), qPrintable(view->hint()->text()));
-        QSignalSpy finished(view->findChild<BackgroundJob *>(), &BackgroundJob::finished);
-        view->makeButton()->click();
-        REQUIRE(finished.wait(60000));
-        while (view->busy()) REQUIRE(finished.wait(60000));   // asked, and started again
+        QTest::keyClick(w, Qt::Key_A, Qt::ControlModifier);
+        QTest::keyClick(w, Qt::Key_Backspace);
+        for (const QChar c : text) QTest::keyClick(w, c.toLatin1());
+        QuickLook::settle();
     }
-    void snap(const QString &name)
+    void key(Qt::Key k, Qt::KeyboardModifiers with = {}) const { QTest::keyClick(w, k, with); QuickLook::settle(); }
+    QString focused() const { return w->activeFocusItem() ? w->activeFocusItem()->objectName() : QString(); }
+    // With Tab alone; fails when it can't be reached.
+    void tabTo(const QString &name) const
     {
-        test::snap(&window, name);
-        const QPalette light = qApp->palette();
-        qApp->setPalette(darkPalette());
-        window.setStyleSheet(ui_style::styleSheet(darkPalette()));
-        test::snap(&window, name + "-dark");
-        qApp->setPalette(light);
-        window.setStyleSheet(ui_style::styleSheet(light));
+        for (int i = 0; i < 40 && focused() != name; ++i) key(Qt::Key_Tab);
+        UPDRAFT_COMPARE(focused(), name);
+        const QQuickItem *at = w->activeFocusItem();   // and it is in sight
+        const QRectF where = at->mapRectToScene(QRectF(0, 0, at->width(), at->height()));
+        REQUIRE_MESSAGE((where.top() >= 0 && where.bottom() <= w->height()), qPrintable(name));
+    }
+    QString message() const { return sees("message") ? text("messageText") : QString(); }
+    // The usual size, and the smallest.
+    void look(const QString &name) const
+    {
+        UPDRAFT_COMPARE(QuickLook::unnamed(w), QString());
+        QuickLook::snapBoth(w, name);
+        if (qEnvironmentVariableIsEmpty("UPDRAFT_SCREENSHOTS")) return;
+        const QSize was = w->size();
+        w->resize(w->minimumSize());
+        test::Wait::wait(100);
+        QuickLook::snapBoth(w, name + "-small");
+        w->resize(was);
+        test::Wait::wait(100);
     }
 };
-
-const std::string kScript = "#!/bin/sh\nexit 0\n";
 
 } // namespace
 
@@ -100,149 +91,101 @@ public:
     void aFileFillsItselfIn()
     {
         Bench b;
-        b.snap("packager-1-drop");
-        b.open(b.put("notes.exe", ProgramSamples::windows(0x8664, 2, {"Acme Notes", "2.1.0", "Acme Ltd"})));
-        const auto *f = b.view->form();
-        UPDRAFT_COMPARE(b.view->headline()->text(), QString("Windows program"));
-        UPDRAFT_COMPARE(f->name()->text() + '|' + f->product()->text() + '|' + f->version()->text(), QString("Acme Notes|acme-notes|2.1.0"));
-        UPDRAFT_COMPARE(f->folder()->placeholderText(), QString("C:\\Program Files\\Acme Notes"));
-        UPDRAFT_COMPARE(f->offer()->text(), QString("Add to the Start menu"));
-        REQUIRE((f->folder()->isVisible() && f->offer()->isVisible()));
-        REQUIRE((!f->arguments()->isVisible() && !f->attended()->isVisible() && !f->start()->isVisible() && !b.view->notes()->isVisible()));
-        REQUIRE(b.view->makeButton()->isEnabled());
-        b.view->output()->folderEdit()->setPath("/Users/Shared/Packages");
-        b.snap("packager-2-program");
+        b.look("packager-1-drop");
+        b.answers << b.put("notes.exe", ProgramSamples::windows(0x8664, 2, {"Acme Notes", "2.1.0", "Acme Ltd"}));
+        b.click("chooseFile");
+        UPDRAFT_TRY_COMPARE(b.desk->stage(), PackagerDesk::Filling, 20000);
+        QuickLook::settle();
+        UPDRAFT_COMPARE(b.text("what"), QString("Windows program"));
+        UPDRAFT_COMPARE(b.text("name") + '|' + b.text("product") + '|' + b.text("version"), QString("Acme Notes|acme-notes|2.1.0"));
+        REQUIRE((b.sees("folder") && b.sees("offer") && !b.sees("chooseFile")));
+        for (const char *hidden : {"arguments", "attended", "start", "noticed", "lastTime", "repo", "message"}) REQUIRE_MESSAGE(!b.sees(hidden), hidden);
+        REQUIRE((QuickLook::enabled(b.w, "make") && b.focused() == "name"));
+        b.desk->output()->setFolder("/Users/Shared/Packages");
+        b.look("packager-2-program");
 
-        f->name()->selectAll();
-        QTest::keyClicks(f->name(), "Better Notes");   // the ID follows, until it is typed itself
-        UPDRAFT_COMPARE(f->product()->text(), QString("better-notes"));
-        QTest::keyClicks(f->product(), "2");
-        f->name()->selectAll();
-        QTest::keyClicks(f->name(), "Best");
-        UPDRAFT_COMPARE(f->product()->text(), QString("better-notes2"));
-        f->version()->setText("two");
-        REQUIRE(!b.view->makeButton()->isEnabled());
-        REQUIRE_MESSAGE(b.view->hint()->text().startsWith("Version: "), qPrintable(b.view->hint()->text()));
+        b.write("Better Notes");   // the ID follows, until it is typed itself
+        UPDRAFT_COMPARE(b.text("name") + '|' + b.text("product"), QString("Better Notes|better-notes"));
+        b.type("version", "two");
+        REQUIRE((!QuickLook::enabled(b.w, "make") && b.text("where").startsWith("Version: ")));
+        REQUIRE(b.sees("problem"));
+        b.look("packager-2-problem");
+        b.type("version", "2.2.0");
+        REQUIRE((QuickLook::enabled(b.w, "make") && b.text("where").contains("Packages")));
     }
 
     void anInstallerNobodyKnowsNeedsAPerson()
     {
         Bench b;
-        b.open(b.put("install-thing.exe", ProgramSamples::windows(0x14c, 2, {"Thing", "3.0", ""})));
-        const auto *f = b.view->form();
-        REQUIRE((f->attended()->isVisible() && f->attended()->isChecked() && f->arguments()->isVisible() && f->way()->isVisible() && !f->folder()->isVisible()));
-        REQUIRE(b.view->notes()->text().contains("external_installers"));
-        b.snap("packager-3-installer");
-        f->way()->setCurrentIndex(1);   // or it is only a program after all
-        REQUIRE((!f->attended()->isVisible() && f->folder()->isVisible()));
-        REQUIRE(!b.view->notes()->text().contains("external_installers"));
-        f->way()->setCurrentIndex(0);
-        f->system()->setCurrentIndex(f->system()->findData("windows9x-x86"));   // its client always shows installers
-        REQUIRE(!f->attended()->isVisible());
+        b.open(b.installer());
+        REQUIRE((b.sees("attended") && b.sees("arguments") && b.sees("way") && !b.sees("folder")));
+        REQUIRE(b.text("noticed").contains("external_installers"));
+        b.look("packager-3-installer");
+        QuickLook::item(b.w, "way")->forceActiveFocus();
+        b.key(Qt::Key_Down);   // or it is only a program after all
+        REQUIRE((!b.sees("attended") && b.sees("folder") && b.sees("way")));
+        UPDRAFT_COMPARE(b.desk->recipe()->way(), 1);
+        UPDRAFT_COMPARE(QuickLook::item(b.w, "way")->property("currentIndex").toInt(), 1);
+        b.key(Qt::Key_Up);
+        b.click("attended");
+        REQUIRE(!b.desk->recipe()->attended());
+        REQUIRE(b.sees("attended"));
     }
 
     void aPackageIsMadeAndReplacedOnlyWhenAsked()
     {
         Bench b;
-        b.open(b.put("tidy up 1.2.sh", kScript));
-        auto *f = b.view->form();
-        f->system()->setCurrentIndex(f->system()->findData(QString::fromStdString(base::Platform::currentPlatformId())));
-        f->arguments()->setText("--deep \"two words\"");
-        REQUIRE((f->recipe().arguments == std::vector<std::string>{"--deep", "two words"}));
-        b.make();
+        b.open(b.script("tidy up 1.2.sh"));
+        b.desk->recipe()->setSystem(base::Platform::currentPlatformId());
+        QuickLook::settle();
+        b.click("make");
+        UPDRAFT_TRY(!b.message().isEmpty(), 60000);
+        REQUIRE_MESSAGE(b.message().endsWith("is ready."), qPrintable(b.message()));
         const QString file = b.dir.filePath("out/tidy-up-1.2.0-" + QString::fromStdString(base::Platform::currentPlatformId()) + ".upkg");
-        REQUIRE_MESSAGE(QFileInfo::exists(file), qPrintable(b.view->message()->text()));
-        REQUIRE(b.view->message()->text().endsWith("is ready."));
-        b.snap("packager-4-made");
+        REQUIRE(QFileInfo::exists(file));
+        b.look("packager-4-made");
+        b.click("show");
+        UPDRAFT_COMPARE(b.shown.size(), 1);
 
-        int asked = 0;
-        bool answer = false;
-        b.view->setConfirm([&](const QString &name) { ++asked; REQUIRE(file.endsWith(name)); return answer; });
         REQUIRE(writeFile(file, "mine"));
-        b.make();
-        UPDRAFT_COMPARE(readAll(file), QByteArray("mine"));
-        answer = true;
-        b.make();
-        UPDRAFT_COMPARE(asked, 2);
-        REQUIRE(readAll(file) != QByteArray("mine"));
+        b.click("make");
+        UPDRAFT_TRY(b.sees("yes"), 60000);
+        test::Wait::wait(200);
+        b.look("packager-4-replace");
+        b.key(Qt::Key_Return);   // Cancel has the keyboard
+        UPDRAFT_TRY(!b.sees("yes"), 5000);
+        REQUIRE((readAll(file) == "mine" && !b.desk->busy()));
+        b.click("make");
+        UPDRAFT_TRY(b.sees("yes"), 60000);
+        test::Wait::wait(200);
+        REQUIRE(QuickLook::click(b.w, "yes"));
+        UPDRAFT_TRY(readAll(file) != "mine" && !b.desk->busy(), 60000);
     }
 
-    // The next version of the same thing starts with what was put right last time, says so, and lets go of it again.
-    void correctionsAreRememberedForTheSameThing()
+    void aReleaseIsSigned()
     {
         Bench b;
-        QSettings settings(b.dir.filePath("s.ini"), QSettings::IniFormat);
-        b.view->setSettings(&settings);
-        const auto thing = [&](const char *version, const char *company = "Thing Ltd") {
-            b.open(b.put("install-thing.exe", ProgramSamples::windows(0x14c, 2, {"Thing", version, company})));
-        };
-        auto *f = b.view->form();
-        thing("3.0");
-        REQUIRE(!f->fromLastTime()->isVisible());
-        const QString suggested = f->product()->text();
-        f->product()->setText("acme-thing");
-        f->arguments()->setText("--quiet");
-        f->attended()->setChecked(false);
-        b.view->startOver();   // nothing was made of it: nothing is kept
-        thing("3.0");
-        UPDRAFT_COMPARE(f->product()->text(), suggested);
-        f->product()->setText("acme-thing");
-        f->arguments()->setText("--quiet");
-        f->attended()->setChecked(false);
-        b.make();
-        REQUIRE_MESSAGE(b.view->message()->text().endsWith("is ready."), qPrintable(b.view->message()->text()));
-
-        thing("4.0");
-        UPDRAFT_COMPARE(f->product()->text() + '|' + f->arguments()->text(), QString("acme-thing|--quiet"));
-        REQUIRE((!f->attended()->isChecked() && f->version()->text().startsWith("4.0")));
-        REQUIRE(f->fromLastTime()->isVisible());
-        UPDRAFT_COMPARE(f->fromLastTime()->text(), QString("As last time: ID, arguments, who clicks."));
-        b.snap("packager-10-as-last-time");
-        thing("4.0", "Somebody Else");   // the same name from others is another thing
-        UPDRAFT_COMPARE(f->product()->text(), suggested);
-        thing("4.0");
-        f->suggestionButton()->click();
-        REQUIRE((f->product()->text() == suggested && f->attended()->isChecked() && f->arguments()->text().isEmpty() && !f->fromLastTime()->isVisible()));
-        b.make();
-        thing("5.0");
-        REQUIRE((f->product()->text() == suggested && !f->fromLastTime()->isVisible()));
+        b.open(b.script());
+        b.click("release");
+        REQUIRE((!QuickLook::enabled(b.w, "make") && b.sees("keyFile") && b.sees("notes") && b.sees("output") && !b.sees("repo")));
+        b.answers << b.dir.filePath("updates") << b.keyFile();
+        b.click("chooseOutput");
+        UPDRAFT_COMPARE(b.text("output"), b.dir.filePath("updates"));
+        b.click("keyFile");
+        UPDRAFT_COMPARE(b.text("keyName"), QString("release.key"));
+        b.type("notes", "Tidier.");
+        UPDRAFT_COMPARE(b.desk->output()->notes(), QString("Tidier."));
+        b.look("packager-5-release");
+        b.click("make");
+        UPDRAFT_TRY(!b.message().isEmpty(), 60000);
+        REQUIRE_MESSAGE(b.message().contains("is signed"), qPrintable(b.message()));
+        b.click("startOver");
+        REQUIRE((b.sees("chooseFile") && b.focused() == "chooseFile" && b.desk->output()->notes().isEmpty()));
+        b.open(b.script());
+        UPDRAFT_COMPARE(b.text("notes"), QString());   // the field too, although it was typed in
     }
 
-    void aReleaseIsSignedWithAKeyThatIsNotKept()
-    {
-        Bench b;
-        const QString ini = b.dir.filePath("s.ini");
-        QSettings settings(ini, QSettings::IniFormat);
-        b.view->setSettings(&settings);
-        b.open(b.put("tidy 1.0.sh", kScript));
-        auto *o = b.view->output();
-        o->releaseBox()->setChecked(true);
-        REQUIRE((!b.view->makeButton()->isEnabled() && !o->folderEdit()->isVisible() && o->keyEdit()->isVisible()));
-        o->updatesEdit()->setPath(b.dir.filePath("updates"));
-        o->keyEdit()->setPath(b.put("bad.key", "nonsense"));
-        o->notesEdit()->setPlainText("Tidier.");
-        b.view->makeButton()->click();   // the key is read first: nothing is started
-        REQUIRE(!b.view->busy());
-        REQUIRE(!QFileInfo::exists(b.dir.filePath("updates/tidy")));
-        const ui_style::Tone tone = ui_style::Callout::toneOf(b.view->message()->parentWidget());
-        REQUIRE((tone == ui_style::Tone::Danger && !b.view->message()->text().isEmpty()));
-
-        const std::string secret = base::Crypto::toBase64(base::Crypto::generateKeyPair().secretKey);
-        o->keyEdit()->setPath(b.put("release.key", secret));
-        b.make();
-        REQUIRE_MESSAGE(b.view->message()->text().contains("is signed"), qPrintable(b.view->message()->text()));
-        b.snap("packager-5-release");
-        settings.sync();
-        const QByteArray kept = readAll(ini);
-        REQUIRE((kept.contains("release.key") && !kept.contains(QByteArray::fromStdString(secret))));
-
-        Bench again;
-        again.view->setSettings(&settings);
-        REQUIRE((again.view->output()->release() && again.view->output()->key().path() == b.dir.filePath("release.key").toStdString()));
-    }
-
-    // As a release on GitHub (a stand-in): the token is asked for once and kept in the secret store, never in the settings.
-    void aReleaseGoesToGitHub()
+    void publishingAsksFirst()
     {
         test::FakeGitHub gh;
         REQUIRE(gh.start());
@@ -250,141 +193,221 @@ public:
         std::string api = gh.baseUrl().toString();
         while (api.ends_with('/')) api.pop_back();
         Bench b;
-        const QString ini = b.dir.filePath("s.ini");
-        QSettings settings(ini, QSettings::IniFormat);
-        b.view->setSettings(&settings);
-        b.view->setGitHub(api);
-        b.view->offerRollouts();
-        b.open(b.put("tidy 1.0.sh", kScript));
-        auto *o = b.view->output();
-        o->releaseBox()->setChecked(true);
-        o->whereBox()->setCurrentIndex(1);
-        REQUIRE((o->repoEdit()->isVisible() && o->tokenEdit()->isVisible() && !o->updatesEdit()->isVisible()));
-        o->keyEdit()->setPath(b.put("release.key", base::Crypto::toBase64(base::Crypto::generateKeyPair().secretKey)));
-        o->repoEdit()->setText("acme");
-        REQUIRE(b.view->hint()->text().contains("owner/repo"));
-        o->repoEdit()->setText("acme/tidy");
-        REQUIRE(b.view->hint()->text().contains("token"));
-        o->tokenEdit()->setText("ghp_madeUp");
-        b.snap("packager-8-github");
-        b.make();
-        REQUIRE_MESSAGE(b.view->message()->text().endsWith("is signed and on GitHub."), qPrintable(b.view->message()->text()));
-        REQUIRE((o->token().isEmpty() && o->tokenEdit()->placeholderText() == "Saved on this computer"));
-        const auto names = gh.assetNames("acme", "tidy", "v1.0.0");
-        UPDRAFT_COMPARE(names.size(), std::size_t(3));
-        REQUIRE((names[0].starts_with("tidy-1.0.0-") && names[1] == "manifest.json" && names[2] == "manifest.json.sig"));   // the manifest after its files
-        settings.sync();
-        REQUIRE((readAll(ini).contains("acme/tidy") && !readAll(ini).contains("ghp_madeUp")));
-        UPDRAFT_COMPARE(keys::KeyRing::shared().githubToken(api), std::string("ghp_madeUp"));
-
-        QSignalSpy wanted(b.view, &PackagerView::rolloutRequested);
-        REQUIRE(b.view->rolloutButton()->isVisible());
-        b.snap("packager-9-on-github");
-        b.view->rolloutButton()->click();
+        b.desk->setGitHub(api);
+        b.desk->offerRollouts();
+        b.open(b.script());
+        b.click("release");
+        b.desk->output()->setPlace(packager_ui::OutputModel::GitHub);
+        b.desk->output()->key()->use(b.keyFile());
+        QuickLook::settle();
+        REQUIRE((b.sees("repo") && b.sees("token") && !b.sees("output")));
+        b.type("repo", "acme");
+        REQUIRE(b.text("where").contains("owner/repo"));
+        b.type("repo", "acme/tidy");
+        REQUIRE(b.text("where").contains("token"));
+        b.type("token", "ghp_madeUp");
+        UPDRAFT_COMPARE(b.text("where"), QString("Signs and publishes to GitHub acme/tidy"));
+        UPDRAFT_COMPARE(b.text("make"), QString("Make release…"));
+        b.look("packager-8-github");
+        b.click("make");
+        UPDRAFT_TRY(b.sees("yes"), 5000);
+        test::Wait::wait(200);
+        UPDRAFT_COMPARE(b.text("yes"), QString("Publish"));
+        b.look("packager-8-publish");
+        b.key(Qt::Key_Escape);
+        UPDRAFT_TRY(!b.sees("yes"), 5000);
+        REQUIRE((!b.desk->busy() && gh.assetNames("acme", "tidy", "v1.0.0").empty()));
+        b.click("make");
+        UPDRAFT_TRY(b.sees("yes"), 5000);
+        test::Wait::wait(200);
+        REQUIRE(QuickLook::click(b.w, "yes"));
+        UPDRAFT_TRY(!b.message().isEmpty(), 60000);
+        REQUIRE_MESSAGE(b.message().endsWith("on GitHub."), qPrintable(b.message()));
+        b.look("packager-9-on-github");
+        QSignalSpy wanted(b.desk, &PackagerDesk::rolloutRequested);
+        b.click("rollOut");
         UPDRAFT_COMPARE(wanted.size(), 1);
-        UPDRAFT_COMPARE(wanted[0][0].toString() + '|' + wanted[0][1].toString(), QString("tidy|1.0.0"));
-        b.make();   // that version is there already
-        REQUIRE((ui_style::Callout::toneOf(b.view->message()->parentWidget()) == ui_style::Tone::Danger && !b.view->rolloutButton()->isVisible()));
     }
 
     void whatCannotBePackagedSaysWhy()
     {
         Bench b;
-        b.open(b.put("nothing.txt", ""));
-        REQUIRE_MESSAGE((b.view->message()->text().startsWith("nothing.txt can't be packaged: ") && b.view->message()->text().contains("empty")), qPrintable(b.view->message()->text()));
-        REQUIRE((b.view->dropArea()->isVisible() && !b.view->makeButton()->isVisible()));
-        b.snap("packager-6-refused");
-        b.open(b.put("tidy 1.0.sh", kScript));   // and the next one starts afresh
-        REQUIRE((!b.view->message()->isVisible() && b.view->form()->isVisible()));
-        b.view->startOver();
-        REQUIRE((b.view->dropArea()->isVisible() && b.view->hint()->text().isEmpty()));
+        b.open(b.put("<b>nothing<b>.txt", ""));
+        REQUIRE_MESSAGE(b.message().startsWith("<b>nothing<b>.txt can't be packaged: "), qPrintable(b.message()));
+        REQUIRE((b.sees("chooseFile") && !b.sees("make")));
+        b.look("packager-6-refused");
+        b.click("dismiss");
+        REQUIRE(!b.sees("message"));
+        b.open(b.script());
+        REQUIRE((!b.sees("message") && b.sees("name")));
     }
 
     void aFolderIsDropped()
     {
         Bench b;
-        b.put("Kit 1.0/install.sh", kScript);
+        b.put("Kit 1.0/install.sh", PackagerBench::kScript);
         b.put("Kit 1.0/data.txt", "x");
-        QMimeData web, two, one;
+        const QUrl kit = QUrl::fromLocalFile(b.dir.filePath("Kit 1.0")), script = QUrl::fromLocalFile(b.script());
+        QMimeData web, one, two;
         web.setUrls({QUrl("https://example.org/a.zip")});
-        two.setUrls({QUrl::fromLocalFile(b.dir.path()), QUrl::fromLocalFile(b.dir.path())});
-        one.setUrls({QUrl::fromLocalFile(b.dir.filePath("Kit 1.0"))});
-        for (const auto &[data, taken] : {std::pair(&web, false), std::pair(&two, false), std::pair(&one, true)}) {
-            QDragEnterEvent enter(QPoint(5, 5), Qt::CopyAction, data, Qt::LeftButton, Qt::NoModifier);
+        one.setUrls({kit});
+        two.setUrls({kit, script});
+        const auto drag = [&b](QMimeData *data, bool drop) {
+            QDragEnterEvent enter(QPoint(50, 50), Qt::CopyAction, data, Qt::LeftButton, Qt::NoModifier);
             enter.setAccepted(false);
-            QApplication::sendEvent(b.view, &enter);
-            UPDRAFT_COMPARE(enter.isAccepted(), taken);
-        }
-        QSignalSpy looked(b.view, &PackagerView::looked);
-        QDropEvent drop(QPointF(5, 5), Qt::CopyAction, &one, Qt::LeftButton, Qt::NoModifier);
-        QApplication::sendEvent(b.view, &drop);
-        REQUIRE(looked.wait(20000));
-        const auto *f = b.view->form();
-        REQUIRE((f->start()->isVisible() && f->start()->currentText() == "install.sh" && f->arguments()->isVisible()));
-        f->start()->setCurrentIndex(0);
-        REQUIRE((f->recipe().start.empty() && !f->arguments()->isVisible()));
-        b.snap("packager-7-folder");
+            QCoreApplication::sendEvent(b.w, &enter);
+            const bool taken = enter.isAccepted();
+            QDropEvent let(QPointF(50, 50), Qt::CopyAction, data, Qt::LeftButton, Qt::NoModifier);
+            QDragLeaveEvent leave;
+            QCoreApplication::sendEvent(b.w, drop && taken ? static_cast<QEvent *>(&let) : &leave);
+            return taken;
+        };
+        REQUIRE(!drag(&web, true));
+        REQUIRE(!b.desk->busy());
+        REQUIRE(drag(&one, false));   // only passing by
+        REQUIRE(!b.desk->busy());
+        REQUIRE(drag(&two, true));
+        UPDRAFT_TRY_COMPARE(b.desk->stage(), PackagerDesk::Filling, 20000);
+        QuickLook::settle();
+        REQUIRE(b.message().contains("Only one"));
+        REQUIRE((b.sees("start") && b.sees("arguments")));
+        b.look("packager-7-folder");
+        QuickLook::item(b.w, "start")->forceActiveFocus();
+        b.key(Qt::Key_Up);
+        REQUIRE(!b.sees("arguments"));
     }
 
-    void workStopsWhenAsked()
+    void whatWasPutRightIsSaid()
     {
-        int done = 0;
-        std::atomic<bool> stopped{false};
-        const auto untilCancelled = [&](BackgroundJob *j) {
-            return [&, j] {
-                QElapsedTimer t;
-                t.start();
-                while (!j->cancelled() && t.elapsed() < 20000) std::this_thread::sleep_for(std::chrono::milliseconds(2));
-                stopped = j->cancelled();
-                return std::function<void()>([&] { ++done; });
-            };
-        };
-        {
-            BackgroundJob job;
-            QSignalSpy finished(&job, &BackgroundJob::finished);
-            REQUIRE(job.start(untilCancelled(&job)));
-            REQUIRE(!job.start([] { return std::function<void()>(); }));   // one at a time
-            job.cancel();
-            REQUIRE(finished.wait(20000));
-            REQUIRE((stopped && !job.running()));
-            stopped = false;
-            REQUIRE(job.start(untilCancelled(&job)));
-        }   // the window closes meanwhile
-        REQUIRE(stopped);
-        QCoreApplication::processEvents();
-        UPDRAFT_COMPARE(done, 0);
-        BackgroundJob upload;   // past the point of no return: it is finished, and said
-        QSignalSpy committed(&upload, &BackgroundJob::committed), finished(&upload, &BackgroundJob::finished);
-        std::atomic<bool> go{false};
-        REQUIRE(upload.start([&] { REQUIRE(upload.commit()); while (!go) std::this_thread::sleep_for(std::chrono::milliseconds(2)); return std::function<void()>([&] { ++done; }); }));
-        REQUIRE(committed.wait(20000));
-        upload.cancel();
-        go = true;
-        REQUIRE(finished.wait(20000));
-        UPDRAFT_COMPARE(done, 1);
+        Bench b;
+        b.open(b.installer("3.0", "Thing Ltd"));
+        b.type("product", "acme-thing");
+        b.type("arguments", "--quiet");
+        PackagerBench::make(b.desk);
+        b.open(b.installer("4.0", "Thing Ltd"));
+        UPDRAFT_COMPARE(b.text("lastTime"), QString("As last time: ID, arguments."));
+        UPDRAFT_COMPARE(b.text("product"), QString("acme-thing"));
+        b.look("packager-10-as-last-time");
+        b.click("suggestion");
+        REQUIRE((!b.sees("lastTime") && b.text("product") != "acme-thing" && b.text("arguments").isEmpty()));
+    }
+
+    void makingShowsHowFarItIs()
+    {
+        Bench b;
+        std::string noise(48 << 20, '\0');
+        unsigned x = 1;
+        for (char &c : noise) c = char((x = x * 1664525u + 1013904223u) >> 24);
+        const bool pictures = !qEnvironmentVariableIsEmpty("UPDRAFT_SCREENSHOTS");
+        for (int i = 0; i < (pictures ? 12 : 1); ++i) b.put(QStringLiteral("Kit 1.0/noise-%1.bin").arg(i), noise);
+        b.open(b.dir.filePath("Kit 1.0"));
+        if (pictures) {   // they take a while themselves
+            b.click("make");
+            UPDRAFT_TRY(b.sees("bar"), 20000);
+            QuickLook::snapBoth(b.w, "packager-11-making");
+            UPDRAFT_TRY(!b.desk->busy(), 60000);
+            b.desk->dismiss();
+        }
+        b.type("version", "2.0.0");
+        b.click("make");
+        UPDRAFT_TRY(b.sees("bar"), 20000);
+        REQUIRE((!b.sees("make") && b.focused() == "cancel" && !QuickLook::enabled(b.w, "name")));
+        b.key(Qt::Key_Return);
+        UPDRAFT_TRY(!b.desk->busy(), 20000);
+        REQUIRE((b.sees("make") && b.message().isEmpty() && b.focused() == "make"));
+        REQUIRE(QDir(b.dir.filePath("out")).entryList({"*2.0.0*"}).isEmpty());
+    }
+
+    void aFileOnTheIconIsOpened()
+    {
+        Bench b;
+        QFileOpenEvent e(b.script());
+        QCoreApplication::sendEvent(qApp, &e);
+        UPDRAFT_TRY_COMPARE(b.desk->stage(), PackagerDesk::Filling, 20000);
+        QuickLook::settle();
+        UPDRAFT_COMPARE(b.text("name"), QString("tidy"));
+    }
+
+    // From the file to the signed release without a mouse, in the smallest window.
+    void theKeyboardAlone()
+    {
+        Bench b;
+        b.w->resize(b.w->minimumSize());
+        test::Wait::wait(100);
+        b.answers << b.script("tidy.sh") << b.dir.filePath("updates") << b.keyFile();
+        UPDRAFT_COMPARE(b.focused(), QString("chooseFile"));
+        b.key(Qt::Key_Return);
+        UPDRAFT_TRY_COMPARE(b.desk->stage(), PackagerDesk::Filling, 20000);
+        QuickLook::settle();
+        UPDRAFT_COMPARE(b.focused(), QString("version"));   // it has none yet
+        b.write("1.4.0");
+        b.tabTo("arguments");
+        b.write("--deep \"two words\"");
+        b.tabTo("release");
+        b.key(Qt::Key_Space);
+        b.tabTo("place");
+        b.tabTo("chooseOutput");
+        b.key(Qt::Key_Return);
+        b.tabTo("keyFile");
+        b.key(Qt::Key_Return);
+        b.tabTo("notes");
+        b.write("Tidier.");
+        b.tabTo("make");
+        b.key(Qt::Key_Return);
+        UPDRAFT_TRY(!b.message().isEmpty(), 60000);
+        REQUIRE_MESSAGE(b.message().startsWith("tidy 1.4.0 for "), qPrintable(b.message()));
+        REQUIRE(b.message().contains("is signed"));
+        const QByteArray manifest = readAll(b.dir.filePath("updates/releases/tidy/v1.4.0/manifest.json"));
+        REQUIRE(manifest.contains("Tidier."));
+        b.key(Qt::Key_N, Qt::ControlModifier);
+        UPDRAFT_COMPARE(b.focused(), QString("chooseFile"));
     }
 
     void everyControlHasAName()
     {
         Bench b;
-        b.open(b.put("install-thing.exe", ProgramSamples::windows(0x14c, 2, {"Thing", "3.0", ""})));
-        for (auto *w : b.view->findChildren<QWidget *>()) {
-            const bool control = qobject_cast<QLineEdit *>(w) || qobject_cast<QComboBox *>(w) || qobject_cast<QPlainTextEdit *>(w);
-            const auto *button = qobject_cast<QAbstractButton *>(w);
-            if (!control && !button) continue;
-            const QString name = w->accessibleName().isEmpty() && button ? button->text() : w->accessibleName();
-            REQUIRE_MESSAGE(!name.trimmed().isEmpty(), w->metaObject()->className());
-        }
+        UPDRAFT_COMPARE(QuickLook::unnamed(b.w), QString());
+        b.open(b.installer());
+        UPDRAFT_COMPARE(QuickLook::unnamed(b.w), QString());
+        b.desk->output()->setRelease(true);
+        QuickLook::settle();
+        UPDRAFT_COMPARE(QuickLook::unnamed(b.w), QString());
+        b.desk->output()->setPlace(packager_ui::OutputModel::GitHub);
+        QuickLook::settle();
+        UPDRAFT_COMPARE(QuickLook::unnamed(b.w), QString());
+    }
+
+    // As the console will show it: only the pane, on a desk of the console's own.
+    void thePaneStandsAlone()
+    {
+        PackagerBench b;
+        PackagerDesk desk;
+        b.take(&desk);
+        const auto w = QuickLook::stage("Updraft.Packager", "PackagerPane", {760, 520}, {{"desk", QVariant::fromValue(&desk)}});
+        PackagerBench::open(&desk, b.script());
+        QuickLook::settle();
+        UPDRAFT_COMPARE(QuickLook::text(w.get(), "name"), QString("tidy"));
+        QuickLook::snapBoth(w.get(), "packager-12-pane");
+        keys::KeyRing &ring = keys::KeyRing::shared();   // saved elsewhere while another page was shown
+        std::string why;
+        REQUIRE(ring.add(base::Crypto::generateKeyPair().secretKey, keys::Role::Releases, &why));
+        QQuickItem *pane = w->contentItem()->childItems().first();
+        pane->setVisible(false);
+        pane->setVisible(true);
+        REQUIRE(desk.output()->key()->saved());
     }
 };
 
 UPDRAFT_CASE(TstPackagerUi, aFileFillsItselfIn)
 UPDRAFT_CASE(TstPackagerUi, anInstallerNobodyKnowsNeedsAPerson)
 UPDRAFT_CASE(TstPackagerUi, aPackageIsMadeAndReplacedOnlyWhenAsked)
-UPDRAFT_CASE(TstPackagerUi, correctionsAreRememberedForTheSameThing)
-UPDRAFT_CASE(TstPackagerUi, aReleaseIsSignedWithAKeyThatIsNotKept)
-UPDRAFT_CASE(TstPackagerUi, aReleaseGoesToGitHub)
+UPDRAFT_CASE(TstPackagerUi, aReleaseIsSigned)
+UPDRAFT_CASE(TstPackagerUi, publishingAsksFirst)
 UPDRAFT_CASE(TstPackagerUi, whatCannotBePackagedSaysWhy)
 UPDRAFT_CASE(TstPackagerUi, aFolderIsDropped)
-UPDRAFT_CASE(TstPackagerUi, workStopsWhenAsked)
+UPDRAFT_CASE(TstPackagerUi, whatWasPutRightIsSaid)
+UPDRAFT_CASE(TstPackagerUi, makingShowsHowFarItIs)
+UPDRAFT_CASE(TstPackagerUi, aFileOnTheIconIsOpened)
+UPDRAFT_CASE(TstPackagerUi, theKeyboardAlone)
 UPDRAFT_CASE(TstPackagerUi, everyControlHasAName)
+UPDRAFT_CASE(TstPackagerUi, thePaneStandsAlone)

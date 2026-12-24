@@ -36,6 +36,27 @@ std::string Packager::fileName(const Finding &found, const Recipe &recipe)
     return recipe.product + "-" + recipe.version + "-" + recipe.platform + base::Text::lower(ending);
 }
 
+std::string Packager::folderProblem(const std::string &folder)
+{
+    if (folder.empty()) return "Choose a folder";
+    fs::path at = Fs::path(folder);
+    if (!at.is_absolute()) return "Give a whole path";
+    std::error_code ec;
+    while (!fs::exists(at, ec) && at.has_parent_path() && at.parent_path() != at) at = at.parent_path();   // the rest is made
+    if (!fs::exists(at, ec)) return "There is no such drive";
+    return fs::is_directory(at, ec) ? std::string() : Fs::utf8(at.filename()) + " is a file";
+}
+
+// Tells about whole percents only: a package has many small pieces.
+bool Packager::went(std::int64_t done, std::int64_t total, int *percent) const
+{
+    if (m_host.cancelled && m_host.cancelled()) return false;
+    const int now = total > 0 ? int(100 * (double(done) / double(total))) : 100;
+    if (m_host.part && now != *percent) m_host.part(now / 100.0);
+    *percent = now;
+    return true;
+}
+
 publish::ExternalInput Packager::described(const Finding &found, const Recipe &recipe, const std::string &file)
 {
     publish::ExternalInput e;
@@ -48,6 +69,7 @@ publish::ExternalInput Packager::described(const Finding &found, const Recipe &r
 Packager::Made Packager::build(const Finding &found, const Recipe &recipe, const std::string &folder, bool replace) const
 {
     if (const auto p = recipe.problem(found)) return failed(p->text);
+    if (std::string why = folderProblem(folder); !why.empty()) return failed(why);
     const std::string file = folder + "/" + fileName(found, recipe), description = file + ".json";
     const bool vendor = recipe.way == Way::Installer || recipe.way == Way::Image;
     std::error_code ec;
@@ -79,6 +101,7 @@ Packager::Made Packager::build(const Finding &found, const Recipe &recipe, const
 Packager::Made Packager::release(const Finding &found, const Recipe &recipe, const std::string &updates, const std::string &key, const std::string &notes) const
 {
     if (const auto p = recipe.problem(found)) return failed(p->text);
+    if (std::string why = folderProblem(updates); !why.empty()) return failed(why);
     const base::ScratchDir work;
     const std::string file = work.path() + "/" + fileName(found, recipe);
     std::string why = make(found, recipe, file);
@@ -126,6 +149,8 @@ std::string Packager::makePackage(const Finding &found, const Recipe &recipe, co
     step("Compressing");
     pkg::BuildOptions build;
     if (Platforms::old(recipe.platform)) build.compression = pkg::BuildOptions::Compression::Gzip;
+    int percent = -1;
+    build.progress = [&](std::int64_t done, std::int64_t total) { return went(done, total, &percent); };
     const auto built = pkg::Package::build(file, {1, recipe.product, recipe.version, recipe.platform}, script.program->dump(), {}, files.path(), build);
     return built ? std::string() : built.error().message;
 }

@@ -1,6 +1,7 @@
 #include "updraft/packager/Recipe.h"
 
 #include "updraft/base/Fs.h"
+#include "updraft/base/Process.h"
 #include "updraft/base/Text.h"
 #include "updraft/base/Version.h"
 #include "updraft/packager/FileName.h"
@@ -77,23 +78,42 @@ Recipe Recipe::suggest(const Finding &found)
 
 std::optional<Recipe::Problem> Recipe::problem(const Finding &found) const
 {
+    const auto all = problems(found);
+    return all.empty() ? std::nullopt : std::optional(all.front());
+}
+
+std::vector<Recipe::Problem> Recipe::problems(const Finding &found) const
+{
     const auto known = [&](Way w) { const auto all = ways(found, platform); return std::ranges::find(all, w) != all.end(); };
-    if (std::ranges::find(found.platforms, platform) == found.platforms.end() || !known(way)) return Problem{Field::Platform, "Choose a system it can run on"};
-    if (way != Way::AsIs && (name.empty() || FileName::plain(name) != name)) return Problem{Field::Name, name.empty() ? "Give it a name" : "The name can't hold signs like \" $ / :"};
-    if (way != Way::AsIs && !FileName::isProductId(product)) return Problem{Field::Product, "Use letters, numbers and dashes"};
-    if (version.empty()) return Problem{Field::Version, "Give it a version"};
-    if (!base::Version::parse(version)) return Problem{Field::Version, "Use three numbers, like 1.2.0"};
-    if (arguments.size() > InstallerSpec::kMaxArgs) return Problem{Field::Arguments, "Too many arguments"};
+    if (std::ranges::find(found.platforms, platform) == found.platforms.end() || !known(way)) return {{Field::Platform, "Choose a system it can run on"}};
+    std::vector<Problem> out;
+    const auto add = [&out](Field f, std::string text) { if (!text.empty()) out.push_back({f, std::move(text)}); };
+    if (way != Way::AsIs) add(Field::Name, name.empty() ? "Give it a name" : FileName::plain(name) != name ? "The name can't hold signs like \" $ / :" : "");
+    if (way != Way::AsIs) add(Field::Product, FileName::isProductId(product) ? "" : "Use letters, numbers and dashes");
+    add(Field::Version, version.empty() ? "Give it a version" : !base::Version::parse(version) ? "Use three numbers, like 1.2.0" : "");
+    add(Field::Arguments, argumentsProblem(found));
+    if (way != Way::Package) return out;
+    if (!folder.empty() && !isFolderOn(Platforms::os(platform), folder)) add(Field::Folder, "Give a whole path, like " + usualFolder(found));
+    if (!start.empty() && FileName::plain(start) != start) add(Field::Start, "Its name holds signs a command can't");
+    return out;
+}
+
+std::string Recipe::argumentsProblem(const Finding &found) const
+{
+    if (arguments.size() > InstallerSpec::kMaxArgs) return "Too many arguments";
     for (const std::string &a : arguments)
-        if (a.empty() || a.size() > InstallerSpec::kMaxArgLength || hasControl(a) || Text::contains(a, "\"")) return Problem{Field::Arguments, "Leave out quotation marks inside an argument"};
-    if (way != Way::Package) {
-        std::string why;
-        if (way != Way::AsIs && !InstallerSpec::fromJson(installer(found).toJson(), &why)) return Problem{Field::Arguments, why};
-        return std::nullopt;
-    }
-    if (!folder.empty() && !isFolderOn(Platforms::os(platform), folder)) return Problem{Field::Folder, "Give a whole path, like " + usualFolder(found)};
-    if (!start.empty() && FileName::plain(start) != start) return Problem{Field::Start, "Its name holds signs a command can't"};
-    return std::nullopt;
+        if (a.empty() || a.size() > InstallerSpec::kMaxArgLength || hasControl(a) || Text::contains(a, "\"")) return "Leave out quotation marks inside an argument";
+    std::string why;
+    if (way == Way::Package || way == Way::AsIs || InstallerSpec::fromJson(installer(found).toJson(), &why)) return {};
+    return why;
+}
+
+std::optional<std::vector<std::string>> Recipe::readArguments(const std::string &typed)
+{
+    auto words = base::Process::splitCommand(typed + " x");   // an open quotation mark would swallow the x
+    if (words.empty() || words.back() != "x") return std::nullopt;
+    words.pop_back();
+    return words;
 }
 
 std::string Recipe::usualFolder(const Finding &found) const

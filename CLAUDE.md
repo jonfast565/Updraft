@@ -46,7 +46,7 @@ telemetry and compliance and pushes signed commands through `updraft-fleet-serve
 - **Nobody writes JSON or other structured text by hand.** Every structured input is a form with the right control per field; files are only
   imported and exported by the form. Scripts and compliance rules are languages and keep their editors.
 - **Every field is checked as it is edited**, by the validator the parser uses, and shows its problem at the field, not on submit.
-- Windows are Qt Quick, on the controls of `libs/quick_style` (the console, packager and script IDE are still widgets, and move one after the other).
+- Windows are Qt Quick, on the controls of `libs/quick_style` (the old console window and the script IDE are still widgets, until their Quick windows are complete).
   QML holds layout only: what may be done, why not, and every text that depends on something is a property of a C++ model, tested without a window.
 - **Text from outside is never markup**: every text goes through `UText`, `USelectable` or `UNotes`. The QML engine (`quick_style::Engine`) loads only what is
   compiled in. `tests/qml_lint.cmake` checks both, and that `qmllint` has no warning. No `QtQuick.Controls`: installed apps carry no QML folders.

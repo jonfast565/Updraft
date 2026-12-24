@@ -310,11 +310,16 @@ std::string KeyRing::githubToken(const std::string &api)
     return answer.secret ? m_tokens[api] = *answer.secret : std::string();
 }
 
+// It goes into a header line.
+bool KeyRing::isToken(const std::string &token)
+{
+    return !token.empty() && std::all_of(token.begin(), token.end(), [](unsigned char c) { return c > 0x20 && c < 0x7f; });
+}
+
 bool KeyRing::saveGithubToken(const std::string &api, const std::string &token, std::string *why)
 {
     const std::lock_guard lock(m_mutex);
-    const bool plain = !token.empty() && std::all_of(token.begin(), token.end(), [](unsigned char c) { return c > 0x20 && c < 0x7f; });
-    if (!plain) { *why = "That isn't a token."; return false; }   // it goes into a header line
+    if (!isToken(token)) { *why = "That isn't a token."; return false; }
     auto index = readIndex(why);
     if (!index) return false;
     if (!m_store->keep(githubEntry(api), token, "Updraft GitHub token")) { *why = "The token could not be saved in " + m_store->describe() + "."; return false; }
