@@ -55,6 +55,7 @@ struct UPDRAFT_PACKAGE_EXPORT BuildOptions {
     enum class Compression { Zstd, Gzip };
     int compressionLevel = 9;
     Compression compression = Compression::Zstd;   // what is read tells by itself
+    std::function<bool(std::int64_t done, std::int64_t total)> progress;   // how much of the payload is in it; false stops, and nothing is left
 };
 
 class UPDRAFT_PACKAGE_EXPORT Package {

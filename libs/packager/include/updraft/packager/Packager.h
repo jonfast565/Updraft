@@ -16,6 +16,7 @@ public:
     struct Host {
         std::function<void(const std::string &)> step;   // what it is doing, in a few words
         std::function<bool()> cancelled;
+        std::function<void(double)> part;                // how far that step is, 0 to 1; not told for every step
     };
     struct Made {
         std::string error;                // "" when it worked
@@ -31,6 +32,9 @@ public:
     // Signs with `key`, an Ed25519 secret key (keys::SigningKey); nothing of it is kept.
     Made release(const Finding &found, const Recipe &recipe, const std::string &updates, const std::string &key, const std::string &notes = {}) const;
 
+    // Why nothing can be saved in `folder`, "" when it can. It need not be there yet.
+    static std::string folderProblem(const std::string &folder);
+
     static std::string fileName(const Finding &found, const Recipe &recipe);   // "acme-notes-2.1.0-windows-x64.msi"
 
 private:
@@ -39,6 +43,7 @@ private:
     std::string makeImage(const Finding &found, const Recipe &recipe, const std::string &file) const;
     static publish::ExternalInput described(const Finding &found, const Recipe &recipe, const std::string &file);
     static Made failed(std::string why);
+    bool went(std::int64_t done, std::int64_t total, int *percent) const;   // false: stop
     void step(const std::string &what) const { if (m_host.step) m_host.step(what); }
 
     Host m_host;

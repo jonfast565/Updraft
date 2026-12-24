@@ -71,6 +71,7 @@ public:
     // The GitHub token used to publish, one for each API address; "" when none is saved. It signs nothing.
     bool hasGithubToken(const std::string &api) const;           // without asking the system for it
     std::string githubToken(const std::string &api);
+    static bool isToken(const std::string &token);              // whether it can be one at all
     bool saveGithubToken(const std::string &api, const std::string &token, std::string *why);
     bool removeGithubToken(const std::string &api, std::string *why);
     std::vector<std::string> githubApis() const;
