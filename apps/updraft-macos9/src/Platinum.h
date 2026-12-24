@@ -32,6 +32,7 @@ static_assert(sizeof(AlertButtons) == 24);
 // Each is the system's where there is an Appearance Manager to find, else this program's own plain version of it (Classic).
 bool appearance();
 ControlHandle control(WindowPtr window, const Rect &place, const unsigned char *title, short value, short most, short kind, long reference);
+void forget(WindowPtr window);   // before it is disposed of
 void drawOver();   // after the window's controls
 long RegisterAppearanceClient();
 OSErr GetDialogItemAsControl(DialogPtr dialog, short item, ControlHandle *control);

@@ -31,13 +31,11 @@ using test::OldPc;
 class TstOldDesktop {
     static Json on(bool control, bool ask = true) { return Json().set("enabled", true).set("control", control).set("ask", ask); }
 
-    struct Bench : test::OrdersBench {
-        test::PretendScreen screen;
-        OldPc pc;
+    // The server, and the console in front of whatever machine there is.
+    struct Console : test::OrdersBench {
         std::string expectedKey;
         std::vector<desk::Codec> codecs;
         std::unique_ptr<ViewerSession> v;
-        std::thread client;
 
         std::mutex lock;
         std::condition_variable changed;
@@ -47,17 +45,12 @@ class TstOldDesktop {
         std::optional<desk::Messages::Welcome> welcome;
         bool known = false;
 
-        explicit Bench(const Json &desktop = on(true)) : pc((relay(), *this), "OLDPC", OldBench::code(), Json().set("desktop", desktop))
+        Console() { relay(); }
+        ~Console() { v.reset(); }
+        void joined()
         {
-            pc.m.shown = &screen;
-            REQUIRE_MESSAGE(pc.run() == Cli::Ok, pc.error);
             machine = this->OldBench::machine().machine;
             expectedKey = this->OldBench::machine().key;
-        }
-        ~Bench()
-        {
-            v.reset();
-            if (client.joinable()) client.join();
         }
         void relay()   // the server once more, with a relay
         {
@@ -113,18 +106,41 @@ class TstOldDesktop {
             e.ended = [this](const std::string &r) { set([&] { ended = r; }); };
             return e;
         }
-        void check() { client = std::thread([this] { pc.run(); }); }     // somebody looks for updates on the old computer
-        std::string wait()                                                 // until that is done
-        {
-            client.join();
-            return pc.fact("Last command");
-        }
         template <class F> bool until(F f)
         {
             std::unique_lock l(lock);
             return changed.wait_for(l, std::chrono::seconds(15), f);
         }
         static bool soon(const std::function<bool()> &f) { return test::Wait::waitFor(f, 15000); }
+        template <class F> void set(F f)
+        {
+            { const std::lock_guard l(lock); f(); }
+            changed.notify_all();
+        }
+    };
+
+    struct Bench : Console {
+        test::PretendScreen screen;
+        OldPc pc;
+        std::thread client;
+
+        explicit Bench(const Json &desktop = on(true)) : pc(*this, "OLDPC", OldBench::code(), Json().set("desktop", desktop))
+        {
+            pc.m.shown = &screen;
+            REQUIRE_MESSAGE(pc.run() == Cli::Ok, pc.error);
+            joined();
+        }
+        ~Bench()
+        {
+            v.reset();
+            if (client.joinable()) client.join();
+        }
+        void check() { client = std::thread([this] { pc.run(); }); }     // somebody looks for updates on the old computer
+        std::string wait()                                                 // until that is done
+        {
+            client.join();
+            return pc.fact("Last command");
+        }
         bool shows(int x, int y)
         {
             const std::uint32_t want = screen.pixel(x, y);
@@ -134,11 +150,91 @@ class TstOldDesktop {
                 return (std::uint32_t(p[2]) << 16 | std::uint32_t(p[1]) << 8 | p[0]) == want;
             });
         }
-        template <class F> void set(F f)
+    };
+
+    // The console's part in a trial with a real old system: what is written into a file is done, line by line.
+    class Trial {
+    public:
+        Trial(Console &c, std::string steps, std::string results) : m_console(c), m_steps(std::move(steps)), m_results(std::move(results)) {}
+        void run()
         {
-            { const std::lock_guard l(lock); f(); }
-            changed.notify_all();
+            std::size_t done = 0;
+            for (bool on = true; on;) {
+                const auto lines = Text::split(base::Fs::readFile(m_steps, 1 << 20).value_or(""), '\n');
+                for (; on && done + 1 < lines.size(); ++done) on = step(lines[done]);
+                std::this_thread::sleep_for(std::chrono::milliseconds(50));
+            }
         }
+
+    private:
+        static fleet::MouseButton left() { return fleet::MouseButton::Left; }
+        bool step(const std::string &line)
+        {
+            const auto w = Text::split(line, ' ');
+            const auto n = [&](std::size_t i) { return i < w.size() ? std::atof(w[i].c_str()) : 0; };
+            ViewerSession *v = m_console.v.get();
+            if (w[0] == "stop") return false;
+            if (w[0] == "ask") begin(w.size() > 1 && w[1] == "control" ? DesktopGrant::Scope::Control : DesktopGrant::Scope::View);
+            else if (w[0] == "wait") std::this_thread::sleep_for(std::chrono::milliseconds(int(n(1))));
+            else if (w[0] == "result") say("result " + m_console.result(m_id) + " | " + Console::text(m_console.read(m_id, m_console.kim)));
+            else if (!v) say("no session");
+            else if (w[0] == "shot") shot(w.at(1));
+            else if (w[0] == "move") v->send(at(n(1), n(2)));
+            else if (w[0] == "down" || w[0] == "up") v->send(InputEvent::press(w.size() > 1 ? fleet::MouseButton::Right : left(), w[0] == "down"));
+            else if (w[0] == "click") { v->send(at(n(1), n(2))); v->send(InputEvent::press(left(), true)); v->send(InputEvent::press(left(), false)); }
+            else if (w[0] == "drag") drag(n(1), n(2), n(3), n(4));
+            else if (w[0] == "type") v->send(InputEvent::type(line.substr(5)));
+            else if (w[0] == "key") press(w);
+            else if (w[0] == "end") v->end();
+            say("done " + line);
+            return true;
+        }
+        void begin(DesktopGrant::Scope scope)
+        {
+            while (m_console.machines().size() == 0) std::this_thread::sleep_for(std::chrono::milliseconds(200));
+            m_console.joined();
+            m_console.set([&] { m_console.shown = {}; m_console.ended.clear(); m_console.code.clear(); });
+            m_id = m_console.view(scope);
+        }
+        InputEvent at(double x, double y)
+        {
+            const std::lock_guard l(m_console.lock);
+            const auto &i = m_console.shown.image;
+            return i ? InputEvent::move(0, x / (i->width() - 1), y / (i->height() - 1)) : InputEvent::move(0, 0, 0);
+        }
+        void drag(double x, double y, double toX, double toY)
+        {
+            m_console.v->send(at(x, y));
+            m_console.v->send(InputEvent::press(left(), true));
+            for (int i = 1; i <= 20; ++i) {
+                std::this_thread::sleep_for(std::chrono::milliseconds(20));
+                m_console.v->send(at(x + (toX - x) * i / 20, y + (toY - y) * i / 20));
+            }
+            m_console.v->send(InputEvent::press(left(), false));
+        }
+        void press(const std::vector<std::string> &usages)   // all of them together
+        {
+            for (std::size_t i = 1; i < usages.size(); ++i) m_console.v->send(InputEvent::key(std::uint16_t(std::stoi(usages[i], nullptr, 16)), true));
+            for (std::size_t i = usages.size(); --i > 0;) m_console.v->send(InputEvent::key(std::uint16_t(std::stoi(usages[i], nullptr, 16)), false));
+        }
+        void shot(const std::string &name)
+        {
+            const std::lock_guard l(m_console.lock);
+            const auto image = m_console.shown.image;
+            say("code " + m_console.code + (m_console.known ? " known" : "") + " ended '" + m_console.ended + "' notices " + Text::join(m_console.notices, ","));
+            if (!image) return;
+            std::string ppm = "P6 " + std::to_string(image->width()) + " " + std::to_string(image->height()) + " 255\n";
+            for (int y = 0; y < image->height(); ++y)
+                for (int x = 0; x < image->width(); ++x) {
+                    const auto *p = image->pixels() + y * image->stride() + x * 4;
+                    ppm += {char(p[2]), char(p[1]), char(p[0])};
+                }
+            REQUIRE(base::Fs::writeFileAtomic(m_results + "/" + name + ".ppm", ppm));
+        }
+        static void say(const std::string &s) { std::fprintf(stderr, "%s\n", s.c_str()); }
+
+        Console &m_console;
+        std::string m_steps, m_results, m_id;
     };
 
 public:
@@ -254,6 +350,21 @@ public:
         UPDRAFT_COMPARE(end.code, std::string("serial"));
     }
 
+    // UPDRAFT_OLD_DESKTOP=<folder> UPDRAFT_PLATFORM=macos9-ppc: writes config.jsn for the client there and the port of the server
+    // into "port", then does what is added to "steps" (Trial::step), with its pictures beside it. The client's machine finds the server at 10.0.2.100.
+    void aRealOldSystem()
+    {
+        const char *folder = std::getenv("UPDRAFT_OLD_DESKTOP");
+        if (!folder) return;
+        const std::string at = folder, server = "http://10.0.2.100";
+        Console c;
+        const char *ask = std::getenv("UPDRAFT_ASK");
+        const Json config = Json().set("root_certificate", Crypto::toBase64(c.fleet.root.front().der())).set("source", Json().set("url", server + "/updates")).set("proxy", "none")
+                                .set("report", Json().set("url", server).set("commands", true)).set("enrol_code", c.OldBench::code()).set("desktop", on(true, ask != nullptr));
+        REQUIRE((base::Fs::writeFileAtomic(at + "/config.jsn", config.dump()) && base::Fs::writeFileAtomic(at + "/steps", "") && base::Fs::writeFileAtomic(at + "/port", std::to_string(c.s->server().oldClientsPort()))));
+        Trial(c, at + "/steps", at).run();
+    }
+
     // A console from before these pictures; and a computer nobody vouched for, whose viewer waits for a person to compare the digits.
     void codecsAndUnknownComputers()
     {
@@ -324,5 +435,6 @@ public:
 UPDRAFT_CASE(TstOldDesktop, aWholeSession)
 UPDRAFT_CASE(TstOldDesktop, thePersonAndTheOwnerDecide)
 UPDRAFT_CASE(TstOldDesktop, aRepeatedCommandGetsNoKey)
+UPDRAFT_CASE(TstOldDesktop, aRealOldSystem)
 UPDRAFT_CASE(TstOldDesktop, codecsAndUnknownComputers)
 UPDRAFT_CASE(TstOldDesktop, theRelaysDoorForOldClients)

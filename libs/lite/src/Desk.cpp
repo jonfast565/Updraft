@@ -124,14 +124,17 @@ void Desk::serve(DeskSession &session, DeskLink &link, const Screen::Banner &ban
         session.tick(screen.milliseconds());
         return !session.over();
     };
-    std::uint64_t answered = screen.milliseconds();
+    std::uint64_t answered = screen.milliseconds(), took = 0;
     {
         const Meanwhile meanwhile(m_host, goOn);
         while (goOn()) {
-            session.draw(screen.milliseconds());
+            // On a slow computer a request takes longer than the picture: then it is worth to have more in it.
+            session.draw(screen.milliseconds(), std::clamp(int(took / 2), DeskSession::kReading, 1500));
+            const std::uint64_t began = screen.milliseconds();
             std::vector<std::string> in;
             const auto turn = link.turn(kHold, &in);
             const std::uint64_t now = screen.milliseconds();
+            took = now - began;
             for (const std::string &record : in) session.received(record, now);
             if (turn == DeskLink::Turn::Over) session.end("disconnected");
             if (turn == DeskLink::Turn::Fine) answered = now;

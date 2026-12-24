@@ -84,7 +84,7 @@ void DeskSession::welcome(std::uint64_t now)
     send(w);
 }
 
-void DeskSession::draw(std::uint64_t now)
+void DeskSession::draw(std::uint64_t now, int reading)
 {
     if (!m_live || over() || now < m_due || m_onTheWay.size() >= kFrames) return;
     if (!m_screen.problem(false).empty()) return end("locked");      // looked at again for every picture
@@ -97,7 +97,7 @@ void DeskSession::draw(std::uint64_t now)
     m_due = now + std::uint64_t(1000 / m_fps);
     if (std::exchange(m_key, false)) picture(m_tiles.key(), true, now);
     std::string data;
-    if (!m_tiles.changes(kPacket, kReading, &data)) return end("capture");
+    if (!m_tiles.changes(kPacket, reading, &data)) return end("capture");
     if (!data.empty()) picture(std::move(data), false, now);
 }
 

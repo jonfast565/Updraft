@@ -32,10 +32,15 @@ configure_file("${_sodium}/include/sodium/version.h.in" "${_sodium}/include/sodi
 file(GLOB_RECURSE _sodium_files "${_sodium}/*.c")
 list(FILTER _sodium_files EXCLUDE REGEX "avx|sse|aesni|armcrypto|neon|sysrandom|randombytes_internal")
 add_library(lite_sodium STATIC ${_sodium_files})
+# CMake finds no byte order in a 68K Mac's program. A wrong one gives wrong ciphers, which only the other end notices.
+include(CheckCSourceCompiles)
+set(CMAKE_TRY_COMPILE_TARGET_TYPE STATIC_LIBRARY)
+check_c_source_compiles("#if __BYTE_ORDER__ != __ORDER_BIG_ENDIAN__\n#error little\n#endif\nint big;" UPDRAFT_BIG_ENDIAN)
+unset(CMAKE_TRY_COMPILE_TARGET_TYPE)
 target_include_directories(lite_sodium PUBLIC "${_sodium}/include" PRIVATE "${_sodium}/include/sodium")
 target_compile_definitions(lite_sodium PUBLIC SODIUM_STATIC
   PRIVATE CONFIGURED=1 DEV_MODE=0 RANDOMBYTES_CUSTOM_IMPLEMENTATION RANDOMBYTES_DEFAULT_IMPLEMENTATION=NULL
-          $<IF:$<STREQUAL:${CMAKE_CXX_BYTE_ORDER},BIG_ENDIAN>,NATIVE_BIG_ENDIAN=1,NATIVE_LITTLE_ENDIAN=1>)
+          $<IF:$<BOOL:${UPDRAFT_BIG_ENDIAN}>,NATIVE_BIG_ENDIAN=1,NATIVE_LITTLE_ENDIAN=1>)
 
 add_library(lite_utf8proc STATIC "${utf8proc_SOURCE_DIR}/utf8proc.c")
 target_include_directories(lite_utf8proc PUBLIC "${utf8proc_SOURCE_DIR}")
@@ -60,7 +65,7 @@ function(updraft_old_roots target folder)
 endfunction()
 
 # The export headers the main build generates; nothing is exported here.
-foreach(_lib IN ITEMS base model fleet package bundle lite uds_lang uds_runtime)
+foreach(_lib IN ITEMS base model fleet package bundle lite uds_lang uds_runtime sealed desk live)
   string(TOUPPER ${_lib} _upper)
   file(WRITE "${_gen}/updraft/${_lib}/Export.h.in" "#pragma once\n#define UPDRAFT_${_upper}_EXPORT\n#define UPDRAFT_${_upper}_NO_EXPORT\n")
   configure_file("${_gen}/updraft/${_lib}/Export.h.in" "${_gen}/updraft/${_lib}/Export.h" COPYONLY)
@@ -79,16 +84,21 @@ foreach(_f IN ITEMS AcceptedSerials AssignedSoftware Catalog EnrolCode InstallGa
   list(APPEND _core "${UPDRAFT_ROOT}/libs/model/src/${_f}.cpp")
 endforeach()
 # How commands are read and checked: the agent's own code.
-foreach(_f IN ITEMS Collect Command CommandEnvelope CommandSigner DesktopGrant Keys Macro Netboot Packages ScriptLanguages SealedScript Signers Vms Wake)
+foreach(_f IN ITEMS Collect Command CommandEnvelope CommandSigner DeskEnding DesktopGrant Keys Macro Netboot Packages ScriptLanguages SealedScript Signers Vms Wake)
   list(APPEND _core "${UPDRAFT_ROOT}/libs/fleet/src/${_f}.cpp")
 endforeach()
 list(APPEND _core "${UPDRAFT_ROOT}/libs/bundle/src/BundlePack.cpp")
-foreach(_f IN ITEMS Paths Address Proxy RandomPool Download Host Files Config State Commands Collector Membership CentralSettings Release Catalogue Engine EngineSoftware SoftwareIcons Cli MacBinary Charset View Shelf Contents Progress
+foreach(_f IN ITEMS Paths Address Proxy RandomPool Download Host Files Config State Commands Collector Desk DeskLink DeskSession ScreenTiles WholeClicks Membership CentralSettings Release Catalogue Engine EngineSoftware SoftwareIcons Cli MacBinary Charset View Shelf Contents Progress
         Payload StuffIt stuffit/Archive stuffit/Fork stuffit/PrefixCode stuffit/OldMethods stuffit/Method13 stuffit/Arsenic)
   list(APPEND _core "${UPDRAFT_ROOT}/libs/lite/src/${_f}.cpp")
 endforeach()
 foreach(_f IN ITEMS Computer setup/Setup setup/Ground setup/Journal setup/PackageFile setup/Script setup/ScriptFiles setup/ScriptSystem setup/ScriptRemoval)
   list(APPEND _core "${UPDRAFT_ROOT}/libs/lite/src/${_f}.cpp")
+endforeach()
+# A desktop session: its sealed messages, what travels in them, and the pictures.
+list(APPEND _core "${UPDRAFT_ROOT}/libs/sealed/src/Channel.cpp" "${UPDRAFT_ROOT}/libs/live/src/Parcel.cpp")
+foreach(_f IN ITEMS Types KeyMap RunTiles Wire)
+  list(APPEND _core "${UPDRAFT_ROOT}/libs/desk/src/${_f}.cpp")
 endforeach()
 # What Updraft packages are read with: the parts of those libraries that need no std::filesystem.
 list(APPEND _core "${UPDRAFT_ROOT}/libs/package/src/Tar.cpp" "${UPDRAFT_ROOT}/libs/package/src/Gunzip.cpp" "${UPDRAFT_ROOT}/libs/package/src/EntryPath.cpp"
@@ -100,7 +110,8 @@ target_compile_features(updraft_lite_core PUBLIC cxx_std_20)
 target_compile_definitions(updraft_lite_core PRIVATE UPDRAFT_LITE_VERSION="${UPDRAFT_CLIENT_VERSION}")
 target_include_directories(updraft_lite_core PUBLIC "${UPDRAFT_ROOT}/libs/base/include" "${UPDRAFT_ROOT}/libs/model/include"
   "${UPDRAFT_ROOT}/libs/lite/include"
-  "${UPDRAFT_ROOT}/libs/fleet/include" "${UPDRAFT_ROOT}/libs/bundle/include" "${UPDRAFT_ROOT}/libs/package/include" "${UPDRAFT_ROOT}/libs/uds_lang/include" "${UPDRAFT_ROOT}/libs/uds_runtime/include" "${UPDRAFT_ROOT}/libs/lite/cross" "${_gen}")
+  "${UPDRAFT_ROOT}/libs/fleet/include" "${UPDRAFT_ROOT}/libs/bundle/include" "${UPDRAFT_ROOT}/libs/package/include" "${UPDRAFT_ROOT}/libs/uds_lang/include" "${UPDRAFT_ROOT}/libs/uds_runtime/include" "${UPDRAFT_ROOT}/libs/lite/cross" "${_gen}"
+  "${UPDRAFT_ROOT}/libs/sealed/include" "${UPDRAFT_ROOT}/libs/live/include" "${UPDRAFT_ROOT}/libs/desk/include")
 target_link_libraries(updraft_lite_core PUBLIC lite_sodium lite_utf8proc lite_mbedtls lite_zlib)
 if(CMAKE_CXX_COMPILER_ID STREQUAL "AppleClang")
   target_compile_definitions(updraft_lite_core PRIVATE UPDRAFT_OLD_CHARCONV)   # the system's own C++ library, which may be old
@@ -113,4 +124,4 @@ target_link_options(updraft_lite_core INTERFACE $<IF:$<STREQUAL:${CMAKE_SYSTEM_N
 # the functions that make keys go (tools/oldsystems/check_no_keys.py); nothing here throws through this code and catches it.
 target_compile_options(lite_sodium PRIVATE -fno-asynchronous-unwind-tables -fno-unwind-tables)
 target_compile_options(lite_mbedtls PRIVATE -fno-asynchronous-unwind-tables -fno-unwind-tables)
-set_source_files_properties("${UPDRAFT_ROOT}/libs/base/src/Crypto.cpp" PROPERTIES COMPILE_OPTIONS "-fno-exceptions;-fno-asynchronous-unwind-tables;-fno-unwind-tables")
+set_source_files_properties("${UPDRAFT_ROOT}/libs/base/src/Crypto.cpp" "${UPDRAFT_ROOT}/libs/sealed/src/Channel.cpp" PROPERTIES COMPILE_OPTIONS "-fno-exceptions;-fno-asynchronous-unwind-tables;-fno-unwind-tables")

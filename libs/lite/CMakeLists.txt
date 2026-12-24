@@ -7,7 +7,7 @@ updraft_add_library(lite
           src/Config.cpp include/updraft/lite/Config.h src/State.cpp include/updraft/lite/State.h
           src/Commands.cpp include/updraft/lite/Commands.h src/Collector.cpp include/updraft/lite/Collector.h
           src/Desk.cpp include/updraft/lite/Desk.h src/DeskLink.cpp include/updraft/lite/DeskLink.h src/DeskSession.cpp include/updraft/lite/DeskSession.h
-          include/updraft/lite/Screen.h src/ScreenTiles.cpp include/updraft/lite/ScreenTiles.h
+          include/updraft/lite/Screen.h src/ScreenTiles.cpp include/updraft/lite/ScreenTiles.h src/WholeClicks.cpp include/updraft/lite/WholeClicks.h
           src/Membership.cpp include/updraft/lite/Membership.h src/CentralSettings.cpp include/updraft/lite/CentralSettings.h
           src/Release.cpp include/updraft/lite/Release.h src/Catalogue.cpp include/updraft/lite/Catalogue.h src/Engine.cpp src/EngineSoftware.cpp src/SoftwareIcons.cpp include/updraft/lite/SoftwareIcons.h include/updraft/lite/Engine.h
           src/Computer.cpp include/updraft/lite/Computer.h include/updraft/lite/Setup.h src/setup/Setup.cpp src/setup/Ground.cpp src/setup/Ground.h

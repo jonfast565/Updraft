@@ -86,7 +86,9 @@ void Classic::apply(const Part &part)
 {
     const bool show = visible(part);
     if (show != bool((**part.control).contrlVis)) (**part.control).contrlVis = show ? 255 : 0;   // the window is drawn again afterwards
-    const short look = part.enabled && s_active ? 0 : kDisabled;
+    const auto window = [](const Part &p) { return (**p.control).contrlOwner; };
+    const bool main = window(part) == window(s_parts.front());   // the only one that is told when it goes to the back
+    const short look = part.enabled && (s_active || !main) ? 0 : kDisabled;
     if ((**part.control).contrlHilite != look) HiliteControl(part.control, look);
 }
 
@@ -357,6 +359,11 @@ OSErr Classic::IdleControls(WindowPtr)
     return noErr;
 }
 
+void Classic::forget(WindowPtr window)
+{
+    std::erase_if(s_parts, [window](const Part &p) { return (**p.control).contrlOwner == window; });
+}
+
 void Classic::drawOver()
 {
     for (const Part &p : s_parts)
@@ -365,10 +372,21 @@ void Classic::drawOver()
 
 namespace {
 short s_onReturn = 1, s_onEscape = 1;
+UniversalProcPtr s_asked = nullptr;   // the caller's own filter
 
-pascal Boolean alertKeys(DialogPtr, EventRecord *e, short *item)
+Boolean callersKeys(DialogPtr dialog, EventRecord *e, short *item)
 {
-    if (e->what != keyDown && e->what != autoKey) return false;
+    if (!s_asked) return false;
+#ifdef __m68k__
+    return reinterpret_cast<ModalFilterProcPtr>(s_asked)(dialog, e, item);
+#else
+    return Boolean(CallUniversalProc(s_asked, uppModalFilterProcInfo, dialog, e, item));
+#endif
+}
+
+pascal Boolean alertKeys(DialogPtr dialog, EventRecord *e, short *item)
+{
+    if (e->what != keyDown && e->what != autoKey) return callersKeys(dialog, e, item);
     const char c = char(e->message & charCodeMask);
     const bool enter = c == 0x0d || c == 0x03;
     if (!enter && c != 0x1b) return false;
@@ -394,6 +412,7 @@ OSErr Classic::StandardAlert(short kind, const unsigned char *error, const unsig
     Handle none = nullptr;
     GetDialogItem(dialog, kIcon, &what, &none, &r);
     if (const Handle icon = GetIcon(kind)) SetDialogItem(dialog, kIcon, what, icon, &r);
+    s_asked = buttons ? buttons->filter : nullptr;
     s_onReturn = buttons ? buttons->standard : short(kYes);
     s_onEscape = buttons && buttons->no ? short(kNo) : short(kYes);
     static const ModalFilterUPP keys = NewModalFilterUPP(&alertKeys);

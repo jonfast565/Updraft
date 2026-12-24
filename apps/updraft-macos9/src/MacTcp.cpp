@@ -40,7 +40,8 @@ public:
         std::string text = name;
         const long now = call(kFind, 3L, text.data(), &m_answer, done, &m_answered);
         const auto limit = TickCount() + patience * 60;
-        while (short(now) == cacheFault && !m_answered && TickCount() < limit) idle();
+        bool on = true;
+        while (on && short(now) == cacheFault && !m_answered && TickCount() < limit) on = idle();
         const bool ok = short(now) == noErr || (short(now) == cacheFault && m_answered && m_answer.result == noErr);
         return ok && m_answer.addresses[0] ? std::optional<std::uint32_t>(m_answer.addresses[0]) : std::nullopt;
     }
@@ -200,8 +201,8 @@ private:
         const auto limit = TickCount() + (m_patience + 2) * 60;
         bool ended = false;
         while (result > 0) {
-            m_idle();
-            if (!ended && m_stream && TickCount() > limit) { order(TCPAbort); ended = true; }
+            const bool on = m_idle();
+            if (!ended && m_stream && (!on || TickCount() > limit)) { order(TCPAbort); ended = true; }
         }
         return result;
     }

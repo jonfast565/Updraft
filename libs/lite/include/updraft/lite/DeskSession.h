@@ -35,9 +35,12 @@ public:
 
     void received(const std::string &record, std::uint64_t now);
     void tick(std::uint64_t now);                  // the limits, the screen's state and the person's End; also while a request waits
-    void draw(std::uint64_t now);                  // sends what changed, if the viewer has taken what was sent before
+    // Sends what changed, if the viewer has taken what was sent before. `reading`: milliseconds for looking at the screen.
+    void draw(std::uint64_t now, int reading = kReading);
     void end(const std::string &reason);           // the first reason stands; everything held is let go at once
     void finish(std::uint64_t now);                // tells the viewer why
+
+    static constexpr int kReading = 120;           // then input has its turn
 
     bool over() const { return !m_reason.empty(); }
     bool live() const { return m_live; }
@@ -49,7 +52,6 @@ private:
     using M = desk::Messages;
     static constexpr std::size_t kPacket = 48 * 1024;          // of a picture: more goes with the next
     static constexpr std::size_t kFrames = 3;                  // on their way
-    static constexpr int kReading = 120;                       // milliseconds for looking at the screen, then input has its turn
     void on(const M::Ready &m);
     void on(const desk::InputEvent &e);
     void on(const M::Ack &m);

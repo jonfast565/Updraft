@@ -8,6 +8,7 @@
 #include "updraft/lite/DeskLink.h"
 #include "updraft/lite/DeskSession.h"
 #include "updraft/lite/Paths.h"
+#include "updraft/lite/WholeClicks.h"
 #include "updraft/live/Parcel.h"
 
 #include "Test.h"
@@ -314,6 +315,22 @@ public:
         }
     }
 
+    // Where one program at a time runs, a press waits for its release.
+    void aPressWaitsForItsRelease()
+    {
+        lite::WholeClicks w;
+        const auto left = fleet::MouseButton::Left, right = fleet::MouseButton::Right;
+        UPDRAFT_COMPARE(w.take(InputEvent::move(0, 0.1, 0.1)).size(), std::size_t(1));
+        REQUIRE(w.take(InputEvent::press(left, true)).empty());
+        for (int i = 0; i < 1000; ++i) REQUIRE(w.take(InputEvent::move(0, i / 1000.0, 0)).empty());
+        REQUIRE((w.take(InputEvent::press(right, true)).empty() && w.take(InputEvent::press(right, false)).empty() && w.waiting()));
+        const auto all = w.take(InputEvent::press(left, false));
+        UPDRAFT_COMPARE(all.size(), lite::WholeClicks::kMost + 3);
+        REQUIRE((all.front().down && !all.back().down && all.back().button == left && !w.waiting()));
+        UPDRAFT_COMPARE(all.at(lite::WholeClicks::kMost - 1).x, 0.999);
+        UPDRAFT_COMPARE(w.take(InputEvent::key(4, true)).size(), std::size_t(1));
+    }
+
     void settings()
     {
         test::TestFleet fleet(base::Time::now());
@@ -340,4 +357,5 @@ UPDRAFT_CASE(TstLiteDesk, onlyWhoMayControlDoes)
 UPDRAFT_CASE(TstLiteDesk, everyEndLetsGo)
 UPDRAFT_CASE(TstLiteDesk, beforeAViewerIsThere)
 UPDRAFT_CASE(TstLiteDesk, theLinkSendsAgain)
+UPDRAFT_CASE(TstLiteDesk, aPressWaitsForItsRelease)
 UPDRAFT_CASE(TstLiteDesk, settings)

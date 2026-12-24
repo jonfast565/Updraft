@@ -10,10 +10,10 @@
 namespace updraft::macos9 {
 
 // TCP through the MacTCP driver, which Mac OS 9 still answers for older programs. Everything is asked for without waiting, and
-// `idle` runs until the answer is there.
+// `idle` runs until the answer is there; false gives up.
 class MacTcp {
 public:
-    using Idle = std::function<void()>;
+    using Idle = std::function<bool()>;
     static std::unique_ptr<lite::Stream> connect(const std::string &server, int port, int patience, const Idle &idle, std::string *why);
 
 private:

@@ -69,16 +69,34 @@ private:
     std::string m_said;
 };
 
-class EscapeKey {
+class CancelKeys {
 public:
     static constexpr short kCancel = 2;
     static pascal Boolean filter(DialogPtr, EventRecord *e, short *item)
     {
-        constexpr char kEscape = 0x1b;
-        if ((e->what != keyDown && e->what != autoKey) || char(e->message & charCodeMask) != kEscape) return false;
+        constexpr char kEscape = 0x1b, kReturn = 0x0d, kEnter = 0x03;
+        const char c = char(e->message & charCodeMask);
+        if ((e->what != keyDown && e->what != autoKey) || (c != kEscape && c != kReturn && c != kEnter)) return false;
         *item = kCancel;
         return true;
     }
+};
+
+// The same, and nobody has to be there.
+class Patience {
+public:
+    static void begin(int seconds) { s_until = TickCount() + unsigned(seconds) * 60; s_over = false; }
+    static bool over() { return s_over; }
+    static pascal Boolean filter(DialogPtr dialog, EventRecord *e, short *item)
+    {
+        s_over = TickCount() > s_until;
+        if (s_over) *item = CancelKeys::kCancel;
+        return s_over || CancelKeys::filter(dialog, e, item);
+    }
+
+private:
+    static inline unsigned long s_until = 0;
+    static inline bool s_over = false;
 };
 
 } // namespace
@@ -90,11 +108,27 @@ bool Question::confirm(const lite::Contents::Question &question)
     MacFile::pstring(question.text, text);
     MacFile::pstring(question.button, yes);
     MacFile::pstring("Cancel", no);
-    // Return cancels. The system refuses one button for both keys (paramErr), so Escape is ours.
-    static const ModalFilterUPP escapes = NewModalFilterUPP(&EscapeKey::filter);
-    const platinum::AlertButtons buttons = {false, false, UniversalProcPtr(escapes), yes, no, nullptr, EscapeKey::kCancel, 0, 0};
+    // Return cancels. The system refuses one button for both keys (paramErr), and with a filter it leaves Return to it, so both are ours.
+    static const ModalFilterUPP escapes = NewModalFilterUPP(&CancelKeys::filter);
+    const platinum::AlertButtons buttons = {false, false, UniversalProcPtr(escapes), yes, no, nullptr, CancelKeys::kCancel, 0, 0};
     short hit = 0;
     return platinum::StandardAlert(platinum::kCautionAlert, title, text, &buttons, &hit) == noErr && hit == 1;
+}
+
+lite::Screen::Answer Question::allow(const std::string &what, int seconds)
+{
+    using Answer = lite::Screen::Answer;
+    Str255 title, text;
+    MacFile::pstring(what, title);
+    MacFile::pstring("Denied by itself after " + std::to_string(seconds) + " seconds.", text);
+    static const ModalFilterUPP waits = NewModalFilterUPP(&Patience::filter);
+    InitCursor();   // it was the watch
+    const platinum::AlertButtons buttons = {false, false, UniversalProcPtr(waits), "\pAllow", "\pDeny", nullptr, CancelKeys::kCancel, 0, 0};
+    short hit = 0;
+    Patience::begin(seconds);
+    const bool asked = platinum::StandardAlert(platinum::kCautionAlert, title, text, &buttons, &hit) == noErr;
+    if (Patience::over()) return Answer::Silent;
+    return asked && hit == 1 ? Answer::Allowed : Answer::Denied;
 }
 
 bool Question::ask(Action action, const lite::Contents::Question &question, const Clock &now, std::string *answer)
