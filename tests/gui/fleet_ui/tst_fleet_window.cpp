@@ -150,6 +150,38 @@ public:
         UPDRAFT_COMPARE(world.desk()->rollouts()->commands()->whyNot(), QString());
     }
 
+    void whatHappenedHereAndOnTheServer()
+    {
+        World world;
+        world.enter("alice");
+        QQuickWindow *w = world.w();
+        ActivityDesk *a = world.desk()->activity();
+        world.core.showNotice("Saved <b>it</b>.", ui_style::Tone::Success);
+        world.core.showNotice("The server said no.", ui_style::Tone::Danger);
+        world.desk()->setPlace(ConsoleDesk::Activity);
+        UPDRAFT_COMPARE(a->rows()->rows()[0].value("text").toString(), QString("The server said no."));   // newest first
+        UPDRAFT_COMPARE(a->rows()->rows()[0].value("result").toString(), QString("Problem"));
+        world.look("activity-1-session");
+        const int all = a->rows()->count();
+        REQUIRE(QuickLook::click(w, "problemsOnly"));
+        REQUIRE((a->rows()->count() > 0 && a->rows()->count() < all));
+        world.type("activitySearch", "nothing like it");
+        UPDRAFT_COMPARE(a->state(), int(ActivityDesk::NoMatch));
+        REQUIRE(QuickLook::click(w, "emptyAction"));
+        UPDRAFT_COMPARE(a->rows()->count(), all);
+
+        REQUIRE(QuickLook::click(w, "choice1"));
+        UPDRAFT_TRY(a->state() == ActivityDesk::Shown, 10000);   // at least that alice signed in
+        REQUIRE(QuickLook::item(w, "source"));
+        REQUIRE(a->rows()->rows()[0].value("details").toString().contains("alice"));
+        world.look("activity-2-record");
+        world.desk()->signOut();
+        UPDRAFT_TRY_COMPARE(a->rows()->count(), 0, 5000);        // nothing of it stays for the next person
+        for (int i = 0; i < ActivityDesk::kMaxSession + 5; ++i) a->add("again", ui_style::Tone::Neutral);
+        a->setView(ActivityDesk::Session);
+        UPDRAFT_COMPARE(a->rows()->count(), ActivityDesk::kMaxSession);
+    }
+
     void theOverviewLeadsToTheMachines()
     {
         World world;
@@ -542,6 +574,7 @@ public:
 
 UPDRAFT_CASE(TstFleetWindow, signingInAndOut)
 UPDRAFT_CASE(TstFleetWindow, aViewerLooksAtRolloutsOnly)
+UPDRAFT_CASE(TstFleetWindow, whatHappenedHereAndOnTheServer)
 UPDRAFT_CASE(TstFleetWindow, theOverviewLeadsToTheMachines)
 UPDRAFT_CASE(TstFleetWindow, severalAreChosenAndStayChosen)
 UPDRAFT_CASE(TstFleetWindow, theKeyboardAlone)

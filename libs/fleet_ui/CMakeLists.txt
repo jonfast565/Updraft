@@ -1,7 +1,7 @@
 # The fleet console: models, pages and the main window. Widgets on top of the std FleetClient (QtFleetClient bridges
 # it to signals) and the shared look.
 updraft_add_library(fleet_ui
-  SOURCES include/updraft/fleet_ui/SignDesk.h src/SignDesk.cpp include/updraft/fleet_ui/ReviewDesk.h src/ReviewDesk.cpp include/updraft/fleet_ui/PlanForm.h src/PlanForm.cpp include/updraft/fleet_ui/StagedDesk.h src/StagedDesk.cpp include/updraft/fleet_ui/CommandsDesk.h src/CommandsDesk.cpp include/updraft/fleet_ui/RolloutsDesk.h
+  SOURCES include/updraft/fleet_ui/ActivityDesk.h src/ActivityDesk.cpp include/updraft/fleet_ui/SignDesk.h src/SignDesk.cpp include/updraft/fleet_ui/ReviewDesk.h src/ReviewDesk.cpp include/updraft/fleet_ui/PlanForm.h src/PlanForm.cpp include/updraft/fleet_ui/StagedDesk.h src/StagedDesk.cpp include/updraft/fleet_ui/CommandsDesk.h src/CommandsDesk.cpp include/updraft/fleet_ui/RolloutsDesk.h
           include/updraft/fleet_ui/PushAgain.h src/PushAgain.cpp include/updraft/fleet_ui/MachinePicker.h src/MachinePicker.cpp include/updraft/fleet_ui/Choices.h src/Choices.cpp include/updraft/fleet_ui/MachineAboutDialog.h src/MachineAboutDialog.cpp include/updraft/fleet_ui/ExceptionDialog.h src/ExceptionDialog.cpp include/updraft/fleet_ui/MachinesModel.h include/updraft/fleet_ui/MachineFilterModel.h
           include/updraft/fleet_ui/StatTile.h include/updraft/fleet_ui/VersionBar.h include/updraft/fleet_ui/OverviewPage.h
           include/updraft/fleet_ui/MachinesPage.h include/updraft/fleet_ui/SettingsPage.h include/updraft/fleet_ui/ConsoleWindow.h include/updraft/fleet_ui/ConsoleCore.h src/ConsoleCore.cpp include/updraft/fleet_ui/DialogHost.h src/DialogHost.cpp
