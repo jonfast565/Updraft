@@ -42,6 +42,8 @@ telemetry and compliance and pushes signed commands through `updraft-fleet-serve
 ## Privacy and security rules
 - Reports are privacy-preserving by default (hashed machine id; no host/user names, IPs, paths). New data is opt-in per agent
   config (`report.telemetry`, `report.identify`, `report.commands`) and documented in the README.
+  One exception, decided by the owner: `trusted_keys` (fingerprints of the signing keys a machine trusts) goes with `report.state`, because an old key
+  is retired only once every machine is known to have switched.
 - The fleet server is an untrusted relay. Commands are signed locally with the publisher's Ed25519 key; agents verify signature,
   expiry, strictly increasing serial and target. A fast push never outlives the signed policy.
 - Vendor installers run only when the machine owner enables `external_installers` and names product, hosts and licences; never relax a gate because a manifest asks.
