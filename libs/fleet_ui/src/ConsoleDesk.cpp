@@ -5,7 +5,9 @@ namespace updraft::fleet_ui {
 using ui_style::Tone;
 
 ConsoleDesk::ConsoleDesk(ConsoleCore *core, QObject *parent)
-    : QObject(parent), m_core(core), m_signIn(core->client(), core->session()->store(), core->session()->browser()), m_machines(core), m_sending(core), m_rollouts(core), m_activity(core)
+    : QObject(parent), m_core(core), m_signIn(core->client(), core->session()->store(), core->session()->browser()), m_machines(core), m_sending(core), m_rollouts(core), m_activity(core),
+      m_software(core),
+      m_compliance(core)
 {
     using C = QtFleetClient;
     using S = SessionController;
@@ -15,6 +17,7 @@ ConsoleDesk::ConsoleDesk(ConsoleCore *core, QObject *parent)
         m_sending.begin({action, product, version, packages ? std::optional(*packages) : std::nullopt, target});
     });
     core->setAskToSign([this](const SignQuestion &question, SignQuestion::Answer answer) { m_signing.ask(question, std::move(answer)); });
+    m_compliance.setAsk([this](const SureQuestion &question, std::function<void()> yes) { m_sure.ask(question, std::move(yes)); });
     connect(&m_signIn, &SignInModel::signedIn, session(), &S::signedIn);
     connect(&m_signIn, &SignInModel::tokenAccepted, this, [this](const QUrl &server, const QByteArray &token) {
         if (const QString why = m_core->connectWithToken(server, token); !why.isEmpty()) say({why, Tone::Danger, About::Work});
@@ -25,6 +28,8 @@ ConsoleDesk::ConsoleDesk(ConsoleCore *core, QObject *parent)
         m_overview.put({}, {}, {});
         m_overview.putDays({});
         m_activity.empty();
+        m_software.empty();
+        m_compliance.empty();
         say({});
     });
     const auto overview = [this, client] { m_overview.put(client->machines(), client->fleet(), client->commands()); emit changed(); };
@@ -46,6 +51,15 @@ void ConsoleDesk::setPlace(int place)
     if (place == m_place || place < 0 || place >= PlaceCount || (place == Accounts && !admin())) return;
     m_place = place;
     m_activity.setShown(place == Activity);
+    emit placeChanged();
+}
+
+// Goes to the Software page to open it; closing it stays there. What was filled in is kept.
+void ConsoleDesk::setAdding(bool on)
+{
+    if (on == adding()) return;
+    m_adding = on;
+    if (on && m_place != Software) return setPlace(Software);
     emit placeChanged();
 }
 
@@ -106,6 +120,13 @@ void ConsoleDesk::setRolloutPlans(RolloutPlans *plans)
         return v ? std::optional(v->plan) : std::nullopt;
     });
     m_rollouts.staged()->setPlans(plans);
+    m_packager.offerRollouts();
+    connect(&m_packager, &packager_ui::PackagerDesk::rolloutRequested, plans, [this, plans](const QString &product, const QString &version) {
+        if (!m_core->operatorOrSay()) return;
+        m_rollouts.setView(RolloutsDesk::Staged);
+        setPlace(Rollouts);
+        plans->askCreateFor(product, version);
+    });
 }
 
 void ConsoleDesk::newRollout()

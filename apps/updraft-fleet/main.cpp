@@ -67,6 +67,7 @@ public:
         QObject::connect(core.keysFile(), &fleet_ui::KeysFile::changed, &plans, [&] { plans.setKeys(core.keysFile()->keys()); });
         fleet_ui::FleetWindow window(&core);
         window.desk()->setRolloutPlans(&plans);
+        window.desk()->packager()->setSettings(&settings);
         window.restoreView(settings);
         Presence presence(&settings);
         presence.serve(&core, &window, &core);
