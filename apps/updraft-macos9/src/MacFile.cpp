@@ -49,9 +49,9 @@ void MacFile::pstring(const std::string &s, Str255 out)
 
 OSErr MacFile::spec(const std::string &path, FSSpec *out)
 {
-    if (path.empty() || path.size() > 255) return bdNamErr;
+    if (path.empty() || path.size() > 254) return bdNamErr;
     Str255 name;
-    pstring(path, name);
+    pstring(path.find(':') == std::string::npos ? path + ":" : path, name);   // a disk: without a colon the system looks in the current folder
     return Hfs::spec(0, 0, name, out);
 }
 
@@ -139,7 +139,7 @@ std::vector<lite::Host::Listed> MacFile::list(const std::string &folder)
 {
     std::vector<lite::Host::Listed> out;
     FSSpec s;
-    if (spec(folder.find(':') == std::string::npos ? folder + ":" : folder, &s) != noErr) return out;
+    if (spec(folder, &s) != noErr) return out;
     Str255 name;
     CInfoPBRec pb = {};
     pb.dirInfo.ioNamePtr = s.name;
