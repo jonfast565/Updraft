@@ -1,4 +1,5 @@
 #include "updraft/fleet_ui/ConsoleDesk.h"
+#include "updraft/fleet_ui/Publishing.h"
 
 namespace updraft::fleet_ui {
 
@@ -6,7 +7,7 @@ using ui_style::Tone;
 
 ConsoleDesk::ConsoleDesk(ConsoleCore *core, QObject *parent)
     : QObject(parent), m_core(core), m_signIn(core->client(), core->session()->store(), core->session()->browser()), m_machines(core), m_sending(core), m_rollouts(core), m_activity(core),
-      m_software(core), m_compliance(core), m_scripts(core), m_accounts(core), m_me(core), m_review(core), m_sessions(core)
+      m_software(core), m_compliance(core), m_scripts(core), m_accounts(core), m_me(core), m_certificates(core->client(), m_accounts.signers()->work()), m_review(core), m_sessions(core)
 {
     using C = QtFleetClient;
     using S = SessionController;
@@ -55,9 +56,35 @@ ConsoleDesk::ConsoleDesk(ConsoleCore *core, QObject *parent)
     connect(core, &ConsoleCore::notice, this, [this](const QString &text, Tone tone) { say({text, tone, About::Work}); });
     for (OutputFeed *feed : {m_scripts.feed(), m_rollouts.commands()->output()->feed()}) connect(feed, &OutputFeed::filesWanted, this, [this, feed] { m_files.askFor(*feed); });
     connect(&m_files, &FilesDesk::saved, core, [core](const QString &path) { core->showNotice(tr("Saved to %1, readable only by you.").arg(path), Tone::Success); });
+    connectCertificates();
     m_clock.setInterval(10000);   // "Updated 2 min ago" ages by itself
     connect(&m_clock, &QTimer::timeout, this, &ConsoleDesk::changed);
     m_clock.start();
+}
+
+// Certificates that end: asked for again, named on the overview, and renewed by themselves only where a person keeps the root's key.
+void ConsoleDesk::connectCertificates()
+{
+    SigningDesk *signing = m_accounts.signers()->work();
+    m_certificates.setAdmin([this] { return session()->gate()->may("admin"); });
+    m_certificates.setPolicy([this] { return m_publishing ? m_publishing->workingCopy().toStdString() : std::string(); });
+    connect(&m_certificates, &CertificateKeeper::notificationRaised, m_core, &ConsoleCore::notificationRaised);
+    connect(&m_certificates, &CertificateKeeper::asked, this, [this, signing] { if (session()->gate()->may("admin")) signing->load(); });
+    connect(&m_certificates, &CertificateKeeper::problem, this, [this](const QString &why) { m_core->showNotice(why, Tone::Danger); });
+    connect(&m_certificates, &CertificateKeeper::dueChanged, this, &ConsoleDesk::showEnding);
+    connect(signing, &SigningDesk::changed, this, [this, signing] { m_core->serverAccount()->set(signing->signer().value(u"account").toString()); });
+    connect(m_core->fleetTrust(), &FleetTrust::changed, this, [this] { m_certificates.look(base::Time::now()); });
+    m_certificates.look(base::Time::now());
+}
+
+// Only while somebody is signed in: which fleet it is about is not known before.
+void ConsoleDesk::showEnding()
+{
+    const auto now = base::Time::now();
+    const auto &due = m_certificates.due();
+    QStringList texts;
+    if (session()->session()) for (const auto &d : due) texts << d.text(now);
+    m_overview.putWarnings(texts, !due.isEmpty() && due.first().urgent(now));
 }
 
 bool ConsoleDesk::admin() const { return person() && !session()->ended() && session()->session()->may("admin"); }
@@ -123,7 +150,14 @@ void ConsoleDesk::onSession()
     if (session()->ended()) say({tr("Your session has ended. Sign in again to go on."), Tone::Warning, About::Session});
     else if (m_message.about == About::Session) say({});
     if (m_place == Accounts && !admin()) setPlace(Overview);
+    showEnding();
     emit changed();
+}
+
+void ConsoleDesk::setPublishing(Publishing *publishing)
+{
+    m_publishing = publishing;
+    m_software.catalog()->store()->setPublishing(publishing);
 }
 
 void ConsoleDesk::setRolloutPlans(RolloutPlans *plans)

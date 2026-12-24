@@ -19,11 +19,16 @@ class UPDRAFT_FLEET_UI_EXPORT OverviewModel : public QObject {
     Q_PROPERTY(int waiting READ waiting NOTIFY changed FINAL)             // commands that some machine has not answered
     Q_PROPERTY(updraft::fleet_ui::RowsModel *attention READ attention CONSTANT FINAL)   // name, reason, tone
     Q_PROPERTY(updraft::fleet_ui::RowsModel *versions READ versions CONSTANT FINAL)     // name, machines, parts [{version, machines, share}]
+    Q_PROPERTY(QString warnings READ warnings NOTIFY changed FINAL)       // certificates that end, one a line
+    Q_PROPERTY(int warningTone READ warningTone NOTIFY changed FINAL)
     Q_PROPERTY(QVariantList days READ days NOTIFY changed FINAL)          // checks passed, for a Chart
 public:
     explicit OverviewModel(QObject *parent = nullptr);
     void put(const QJsonArray &machines, const QJsonObject &fleet, const QJsonArray &commands);
+    void putWarnings(const QStringList &texts, bool urgent);
     void putDays(const QJsonArray &days);
+    QString warnings() const { return m_warnings; }
+    int warningTone() const;
     int total() const { return m_total; }
     int online() const { return m_online; }
     int compliant() const { return m_compliant; }
@@ -40,6 +45,8 @@ private:
     static QVariantList parts(const QJsonArray &versions);                // newest first
     int m_total = 0, m_online = 0, m_compliant = 0, m_waiting = 0;
     RowsModel m_attention, m_versions;
+    QString m_warnings;
+    bool m_urgent = false;
     QVariantList m_days;
 };
 

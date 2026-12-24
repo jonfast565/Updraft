@@ -42,11 +42,19 @@ Item {
         Figure { objectName: "compliant"; text: qsTr("Compliant"); figures: qsTr("%1 of %2").arg(pane.facts.compliant).arg(pane.facts.total); onClicked: pane.desk.place = ConsoleDesk.Compliance }
         Figure { objectName: "waiting"; text: qsTr("Commands waiting"); figures: pane.facts.waiting; onClicked: pane.desk.place = ConsoleDesk.Rollouts }
     }
+    Item {
+        id: ending
+        anchors.top: tiles.bottom
+        width: parent.width
+        height: note.visible ? note.height + 14 : 0
+        Rectangle { visible: note.visible; width: parent.width; height: 1; color: Theme.line }
+        ToneNote { id: note; objectName: "certificatesEnding"; x: Theme.pad; y: 7; width: parent.width - 2 * x; text: pane.facts.warnings; tone: pane.facts.warningTone }
+    }
     UListRow {
         id: software
         key: "software"
         objectName: "softwareWaiting"
-        anchors.top: tiles.bottom
+        anchors.top: ending.bottom
         width: parent.width
         height: visible ? implicitHeight : 0
         visible: text !== ""

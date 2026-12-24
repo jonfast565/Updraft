@@ -7,6 +7,7 @@
 #include "updraft/base/Fs.h"
 #include "updraft/base/Text.h"
 #include "updraft/fleet_ui/AccountsDesk.h"
+#include "updraft/fleet_ui/FleetEvents.h"
 
 #include <QClipboard>
 #include <QGuiApplication>
@@ -764,6 +765,72 @@ public:
         UPDRAFT_TRY(World::key(b.signers()->list(), "olga").isEmpty() && b.signers()->kind() == SignersDesk::Fleet, 5000);
     }
 
+    // Without a click: named on the overview, told once, and asked for again.
+    void whatEndsIsShownAndToldOnce()
+    {
+        Signing b(20);
+        KeyRing::use(std::make_unique<KeyRing>(std::make_shared<Lasting>(), b.at("keys.json")));
+        std::string why;
+        REQUIRE_MESSAGE(KeyRing::shared().add(b.alex.secretKey, &why), why);
+        QStringList notices;
+        QObject::connect(&b.core, &ConsoleCore::notificationRaised, &b.core, [&](const notify::Notification &n) { if (n.category == FleetEvents::kCertificates) notices << n.title; });
+        REQUIRE(!QuickLook::item(b.w(), "certificatesEnding"));             // nobody is signed in
+        b.enterTwice("alice");
+        UPDRAFT_TRY(QuickLook::item(b.w(), "certificatesEnding"), 10000);
+        UPDRAFT_COMPARE(b.desk()->overview()->warnings(), QString("The certificate of Alex from IT ends in 20 days."));
+        UPDRAFT_COMPARE(b.desk()->overview()->warningTone(), int(ui_style::Tone::Warning));
+        b.look("overview-certificates");
+        UPDRAFT_TRY(b.signers()->work()->ready() == 1, 10000);             // the next one is asked for, and an admin sees it wait
+        UPDRAFT_TRY(b.core.serverAccount()->signs(), 5000);
+        const auto serial = b.known().serial;
+        b.desk()->certificates()->look(base::Time::now());
+        b.client.refresh();
+        test::Wait::wait(300);
+        UPDRAFT_COMPARE(notices, QStringList{"The certificate of Alex from IT ends in 20 days."});
+        UPDRAFT_COMPARE(b.known().serial, serial);                         // nothing is signed: the root's key is not kept here
+        b.desk()->certificates()->look(base::Time::now() + std::chrono::hours(24) * 15);
+        UPDRAFT_COMPARE(int(notices.size()), 2);                           // once more a week before
+        b.desk()->signOut();
+        UPDRAFT_TRY(!b.core.session()->session() && b.desk()->overview()->warnings().isEmpty(), 5000);
+        REQUIRE(!b.signers()->work()->round());
+        b.desk()->certificates()->look(base::Time::now());
+        REQUIRE(b.desk()->overview()->warnings().isEmpty());
+        KeyRing::use(std::make_unique<KeyRing>(std::make_shared<secret_store::MemoryStore>(), std::string()));
+    }
+
+    void whatEndsWithinAWeekIsUrgent()
+    {
+        Signing b(5);
+        b.enter("vera");
+        UPDRAFT_TRY(QuickLook::item(b.w(), "certificatesEnding"), 10000);
+        UPDRAFT_COMPARE(b.desk()->overview()->warningTone(), int(ui_style::Tone::Danger));
+        b.w()->resize(b.w()->minimumSize());
+        b.look("overview-certificates-urgent");
+    }
+
+    // Even with the root's key kept here, which renews by itself for an admin.
+    void onlyAnAdminLoadsAndRenews()
+    {
+        for (const bool admin : {false, true}) {
+            Signing b(20);
+            KeyRing::use(std::make_unique<KeyRing>(std::make_shared<Lasting>(), b.at("keys.json")));
+            std::string why;
+            REQUIRE_MESSAGE(KeyRing::shared().saveRootKey(b.fleet.rootPair.secretKey, &why), why);
+            b.ask(Renewal::make("alex", b.alexNext.secretKey, b.alex.secretKey));
+            int loads = 0;
+            QObject::connect(b.signers()->work(), &SigningDesk::changed, &b.core, [&] { ++loads; });
+            if (admin) b.enterTwice("alice");
+            else b.enter("vera");
+            UPDRAFT_TRY(!b.desk()->overview()->warnings().isEmpty(), 10000);
+            b.desk()->certificates()->look(base::Time::now());
+            if (admin) UPDRAFT_TRY(b.known().find("alex")->certificates.size() == 2, 15000);
+            else test::Wait::wait(500);
+            if (!admin) REQUIRE((loads == 0 && !b.signers()->work()->round() && b.known().find("alex")->certificates.size() == 1));
+            REQUIRE(!b.known().find("server-berlin"));                      // a new account still takes a person
+            KeyRing::use(std::make_unique<KeyRing>(std::make_shared<secret_store::MemoryStore>(), std::string()));
+        }
+    }
+
     // The server only passes requests on: one that proves nothing says so, and one can be turned down.
     void whatIsNotProvenIsSaidToBeSo()
     {
@@ -1023,6 +1090,9 @@ UPDRAFT_CASE(TstAccountsQuick, atTheSmallestSize)
 UPDRAFT_CASE(TstAccountsQuick, provenRenewalsAreGrantedAtOnce)
 UPDRAFT_CASE(TstAccountsQuick, aNewAccountIsGrantedOnlyAfterComparing)
 UPDRAFT_CASE(TstAccountsQuick, aStolenKeyIsReplaced)
+UPDRAFT_CASE(TstAccountsQuick, whatEndsIsShownAndToldOnce)
+UPDRAFT_CASE(TstAccountsQuick, onlyAnAdminLoadsAndRenews)
+UPDRAFT_CASE(TstAccountsQuick, whatEndsWithinAWeekIsUrgent)
 UPDRAFT_CASE(TstAccountsQuick, whatIsNotProvenIsSaidToBeSo)
 UPDRAFT_CASE(TstAccountsQuick, aListThisComputerCannotCheckSaysSo)
 UPDRAFT_CASE(TstAccountsQuick, theRootCanStayOnAnotherComputer)

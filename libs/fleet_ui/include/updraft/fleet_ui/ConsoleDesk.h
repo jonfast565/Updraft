@@ -1,6 +1,7 @@
 #pragma once
 #include "updraft/fleet_ui/AccountsDesk.h"
 #include "updraft/fleet_ui/ActivityDesk.h"
+#include "updraft/fleet_ui/CertificateKeeper.h"
 #include "updraft/fleet_ui/ComplianceDesk.h"
 #include "updraft/fleet_ui/ConsoleCore.h"
 #include "updraft/fleet_ui/FilesDesk.h"
@@ -72,6 +73,7 @@ public:
     ActivityDesk *activity() { return &m_activity; }
     AccountsDesk *accounts() { return &m_accounts; }
     MyAccountDesk *me() { return &m_me; }
+    CertificateKeeper *certificates() { return &m_certificates; }
     ComplianceDesk *compliance() { return &m_compliance; }
     SoftwareDesk *software() { return &m_software; }
     packager_ui::PackagerDesk *packager() { return &m_packager; }           // works on this computer, without a server
@@ -86,7 +88,7 @@ public:
     RunReview *review() { return &m_review; }
     bool inEditor() const { return m_inEditor; }
     void setInEditor(bool on);
-    void setPublishing(Publishing *publishing) { m_software.catalog()->store()->setPublishing(publishing); }   // where the catalogue is
+    void setPublishing(Publishing *publishing);   // where the catalogue is
     void setRolloutPlans(RolloutPlans *plans);                           // they ask in this window from now on
     int place() const { return m_place; }
     void setPlace(int place);
@@ -129,6 +131,8 @@ signals:
     void inEditorChanged();
 
 private:
+    void connectCertificates();
+    void showEnding();
     enum class About { Nothing, Work, Connection, Session };
     struct Message { QString text; ui_style::Tone tone = ui_style::Tone::Neutral; About about = About::Nothing; };
     SessionController *session() const { return m_core->session(); }
@@ -150,6 +154,8 @@ private:
     FilesDesk m_files;
     AccountsDesk m_accounts;
     MyAccountDesk m_me;
+    CertificateKeeper m_certificates;
+    QPointer<Publishing> m_publishing;
     PlanForm m_plan;
     SignDesk m_signing;
     SureDesk m_sure;

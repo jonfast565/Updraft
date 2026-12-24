@@ -36,7 +36,6 @@ SignersDesk::SignersDesk(ConsoleCore *core, QObject *parent)
     connect(&m_work, &SigningDesk::changed, this, &SignersDesk::show);
     connect(&m_work, &SigningDesk::said, core, &ConsoleCore::showNotice);
     connect(&m_work, &SigningDesk::trustTaken, core->fleetTrust(), &FleetTrust::refresh);
-    connect(&m_work, &SigningDesk::changed, this, [this] { if (serverSigns()) m_core->serverAccount()->set(m_work.signer().value(u"account").toString()); });
     connect(core->fleetTrust(), &FleetTrust::changed, this, &SignersDesk::show);
     connect(&m_rights, &RightsForm::wanted, this, &SignersDesk::ask);
 }

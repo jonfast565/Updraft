@@ -51,6 +51,15 @@ QVariantList OverviewModel::parts(const QJsonArray &versions)
     return out;
 }
 
+void OverviewModel::putWarnings(const QStringList &texts, bool urgent)
+{
+    m_warnings = texts.join(u'\n');
+    m_urgent = urgent;
+    emit changed();
+}
+
+int OverviewModel::warningTone() const { return int(m_urgent ? Tone::Danger : Tone::Warning); }
+
 void OverviewModel::putDays(const QJsonArray &days)
 {
     m_days = ChartItem::pointsOf(CompliancePage::historySamples(days));
