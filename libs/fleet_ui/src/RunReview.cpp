@@ -34,7 +34,7 @@ void RunReview::ask(const ScriptDesk::Question &question, Answer answer)
     m_counted.clear();
     m_problem.clear();
     m_missed.clear();
-    m_leaveOut = false;
+    m_canLeaveOut = m_leaveOut = false;
     m_key.begin();
     m_encrypt.begin(m_core->privateScripts(), question.request.target);
     emit changed();
@@ -123,8 +123,14 @@ void RunReview::setMissed(const QString &text)
 
 void RunReview::setLeaveOut(bool on)
 {
-    m_leaveOut = on;
+    m_leaveOut = on && m_canLeaveOut;
     emit changed();
+}
+
+void RunReview::setCanLeaveOut(bool can)
+{
+    m_canLeaveOut = can;
+    setLeaveOut(m_leaveOut);
 }
 
 void RunReview::setAsksKey(bool on)

@@ -24,7 +24,7 @@ Item {
             TargetPicker { width: parent.width; model: side.desk.target }
             UButton { objectName: "useSelection"; visible: side.desk.selection > 0; x: -7; kind: "quiet"; text: qsTr("Use the console's selection (%1)").arg(side.desk.selection); onClicked: side.desk.useSelection() }
             UText { objectName: "editorReach"; width: parent.width; visible: text !== ""; text: side.desk.reach; font.weight: Font.Medium }
-            MissedNote { width: parent.width; missed: side.desk.missed; leaveOut: side.desk.leaveOut; onToggled: side.desk.leaveOut = !side.desk.leaveOut }
+            MissedNote { width: parent.width; missed: side.desk.missed; canLeaveOut: side.desk.canLeaveOut; leaveOut: side.desk.leaveOut; onToggled: side.desk.leaveOut = !side.desk.leaveOut }
             FormField {
                 width: parent.width
                 label: qsTr("Arguments")

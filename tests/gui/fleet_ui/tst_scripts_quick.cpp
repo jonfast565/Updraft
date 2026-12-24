@@ -202,6 +202,50 @@ public:
         REQUIRE(o->feed()->note().contains("work on VMware Fusion and libvirt only"));
     }
 
+    void aScriptIsSentAgainOnlyThroughItsReview()
+    {
+        ScriptWorld w;
+        fleet::Command c = w.script("bash", kBash, "");
+        c.script.args = {"--all"};
+        w.fromHere(c);
+        w.desk()->setPlace(ConsoleDesk::Rollouts);
+        w.desk()->rollouts()->setView(RolloutsDesk::Commands);
+        CommandsDesk *commands = w.desk()->rollouts()->commands();
+        UPDRAFT_TRY((w.client.refresh(), commands->list()->count() == 1), 10000);
+        RunReview *r = w.desk()->review();
+        const auto shown = [&w] { const QObject *s = w.w()->findChild<QObject *>("runSheet"); return s && s->property("opened").toBool(); };
+        const auto ask = [&] {
+            UPDRAFT_TRY(QuickLook::enabled(w.w(), "sendAgain"), 5000);
+            REQUIRE(QuickLook::click(w.w(), "sendAgain"));
+            UPDRAFT_TRY(shown(), 10000);
+        };
+        ask();
+        REQUIRE(!w.desk()->inEditor());                      // asked here: no editor opens for it
+        REQUIRE(!w.made->editor()->made());
+        UPDRAFT_COMPARE(r->fingerprint(), code_edit::ScriptText::fingerprint(QByteArray::fromStdString(kBash)));
+        REQUIRE((r->counts() && r->counted().isEmpty() && !r->encrypt()->on() && !r->leaveOut()));
+        REQUIRE(!QuickLook::enabled(w.w(), "yes"));          // it was for everyone: their number is typed again
+        w.look("scripts-9-again");
+        QTest::keyClick(w.w(), Qt::Key_Return);
+        REQUIRE(shown());
+        REQUIRE(QuickLook::click(w.w(), "no"));
+        test::Wait::wait(300);
+        UPDRAFT_COMPARE(w.sent(), 1);
+        ask();
+        REQUIRE(r->counted().isEmpty());
+        w.type("runCounted", "2");
+        UPDRAFT_COMPARE(w.sent(), 1);
+        UPDRAFT_TRY(QuickLook::enabled(w.w(), "yes"), 5000);
+        REQUIRE(QuickLook::click(w.w(), "yes"));
+        UPDRAFT_TRY_COMPARE(w.sent(), 2, 10000);
+        REQUIRE(!w.made->editor()->made());
+        UPDRAFT_TRY((w.client.refresh(), commands->list()->count() == 2), 10000);
+        const auto again = w.core.signedScripts().find(w.core.scriptDesk()->lastCommand());
+        REQUIRE((again && again->whole));
+        UPDRAFT_COMPARE(again->whole->body, kBash);
+        UPDRAFT_COMPARE(again->whole->args, c.script.args);
+    }
+
     void collectedFilesAreSavedAndPicturesShown()
     {
         ScriptWorld w(ScriptWorld::options(), false);
@@ -276,4 +320,5 @@ UPDRAFT_CASE(TstScriptsQuick, thePageShowsTheScriptTheOutputAndWhoseTextItIs)
 UPDRAFT_CASE(TstScriptsQuick, jobsAreStoppedAndPausedTogether)
 UPDRAFT_CASE(TstScriptsQuick, aFailedFetchIsNotAnOldList)
 UPDRAFT_CASE(TstScriptsQuick, aCommandsOutputIsOnTheRolloutsPage)
+UPDRAFT_CASE(TstScriptsQuick, aScriptIsSentAgainOnlyThroughItsReview)
 UPDRAFT_CASE(TstScriptsQuick, collectedFilesAreSavedAndPicturesShown)

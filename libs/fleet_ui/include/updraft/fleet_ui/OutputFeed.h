@@ -34,7 +34,8 @@ public:
     QString blank() const;
     QString note() const;
     int noteTone() const;
-    QString sealNote() const { return PrivateScripts::noteText(m_sealed); }
+    QString sealNote() const { return sealNoteOf(m_sealed, m_tried); }
+    static QString sealNoteOf(const QString &sealed, bool tried);   // tried: keys came since, so the usual words would hide that they did not help
     int sealTone() const { return int(sealToneOf(m_sealed)); }
     static ui_style::Tone sealToneOf(const QString &sealed);        // of an answer's "sealed"
     bool locked() const { return m_sealed == u"no-key"; }
@@ -62,6 +63,7 @@ private:
     QJsonArray m_chunks;
     QByteArray m_files;
     qint64 m_after = 0;
+    bool m_tried = false;                                           // keys were added while this was open
     bool m_known = false, m_final = false, m_cut = false, m_inFlight = false;
     int m_generation = 0;                                           // answers about something else are dropped
 };

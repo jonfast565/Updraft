@@ -25,6 +25,7 @@ class UPDRAFT_FLEET_UI_EXPORT RunReview : public QObject {
     Q_PROPERTY(updraft::fleet_ui::EncryptModel *encrypt READ encrypt CONSTANT FINAL)
     // Machines that can't get it, and why; "" for none. Nothing fills it yet.
     Q_PROPERTY(QString missed READ missed WRITE setMissed NOTIFY changed FINAL)
+    Q_PROPERTY(bool canLeaveOut READ canLeaveOut WRITE setCanLeaveOut NOTIFY changed FINAL)   // its tick is shown only when it does something
     Q_PROPERTY(bool leaveOut READ leaveOut WRITE setLeaveOut NOTIFY changed FINAL)
     Q_PROPERTY(bool asksKey READ asksKey NOTIFY changed FINAL)               // false: this console does not sign it itself
     Q_PROPERTY(updraft::packager_ui::KeyModel *key READ key CONSTANT FINAL)
@@ -54,6 +55,8 @@ public:
     void setMissed(const QString &text);
     bool leaveOut() const { return m_leaveOut; }
     void setLeaveOut(bool on);
+    bool canLeaveOut() const { return m_canLeaveOut; }
+    void setCanLeaveOut(bool can);
     bool asksKey() const { return m_asksKey; }
     void setAsksKey(bool on);
     packager_ui::KeyModel *key() { return &m_key; }
@@ -81,7 +84,7 @@ private:
     EncryptModel m_encrypt;
     packager_ui::KeyModel m_key;
     QString m_counted, m_missed, m_problem;
-    bool m_leaveOut = false, m_asksKey = true;
+    bool m_canLeaveOut = false, m_leaveOut = false, m_asksKey = true;
 };
 
 } // namespace updraft::fleet_ui

@@ -17,6 +17,7 @@ void ResultsWindows::show(const ResultsDesk::Wanted &wanted)
     One *one = made.get();
     one->watcher = std::make_unique<ResultsWatcher>(m_client, &one->board);
     connect(&one->board, &ResultsBoard::keyWanted, m_client, &QtFleetClient::keyWanted);
+    connect(m_client, &QtFleetClient::keysChanged, &one->board, &ResultsBoard::keysCame);
     one->window = quick_style::Engine::shared().window("Updraft.Fleet", "ResultsMain", {{QStringLiteral("board"), QVariant::fromValue(&one->board)}});
     one->window->setIcon(ui_style::fleetIcon());
     connect(one->window.get(), &QWindow::visibleChanged, this, [this, one](bool on) { if (!on) QMetaObject::invokeMethod(this, [this, one] { drop(one); }, Qt::QueuedConnection); });

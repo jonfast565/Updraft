@@ -49,7 +49,7 @@ USheet {
                     UText { id: told; objectName: "runWarning"; x: 24; width: parent.width - x; text: line.modelData }
                 }
             }
-            MissedNote { width: parent.width; missed: sheet.desk.missed; leaveOut: sheet.desk.leaveOut; onToggled: sheet.desk.leaveOut = !sheet.desk.leaveOut }
+            MissedNote { width: parent.width; missed: sheet.desk.missed; canLeaveOut: sheet.desk.canLeaveOut; leaveOut: sheet.desk.leaveOut; onToggled: sheet.desk.leaveOut = !sheet.desk.leaveOut }
             FormField {
                 visible: sheet.desk.counts
                 width: parent.width

@@ -91,6 +91,7 @@ public:
     QString note() const;
     int noteTone() const { return int(m_problem.isEmpty() ? ui_style::Tone::Neutral : ui_style::Tone::Danger); }
     QString sealNote() const;
+    void keysCame() { m_keysCame = true; }               // the next report was read with them
     int sealTone() const;
     bool locked() const { return has(results::Row::Text::Sealed); }
 
@@ -193,7 +194,7 @@ private:
     ui_style::Tone m_progressTone = ui_style::Tone::Neutral, m_saidTone = ui_style::Tone::None;
     QStringList m_rings;
     int m_tab = Summary;
-    bool m_working = false, m_ready = false, m_compare = false;
+    bool m_working = false, m_ready = false, m_compare = false, m_keysCame = false, m_tried = false;
     RowsModel m_groups, m_machines, m_values;
     QString m_group, m_groupText, m_machine, m_machineText;
     QStringList m_groupMachines;
