@@ -102,15 +102,13 @@ if(TARGET Qt6::Widgets)
   updraft_add_qt_test(tst_terminal_ui SOURCES gui/terminal/tst_terminal_ui.cpp LIBS Updraft::fleet_ui Updraft::ui Updraft::agent Updraft::terminal Updraft::desk_net Updraft::desk_relay updraft_fleetserver updraft_testsupport)
   updraft_add_qt_test(tst_terminal_quick SOURCES gui/terminal/tst_terminal_quick.cpp LIBS Updraft::fleet_ui Updraft::ui Updraft::agent Updraft::terminal Updraft::desk_net Updraft::desk_relay updraft_fleetserver updraft_testsupport Qt6::Quick)
   updraft_add_qt_test(tst_restart_ui SOURCES gui/ui/tst_restart_ui.cpp LIBS Updraft::ui Updraft::agent Updraft::io_curl Updraft::io_qt updraft_testsupport Qt6::Quick Qt6::Widgets)
-  updraft_add_qt_test(tst_desk_ui SOURCES gui/desk/tst_desk_ui.cpp LIBS Updraft::fleet_ui Updraft::ui Updraft::agent Updraft::desk updraft_fleetserver updraft_testsupport
-                      Updraft::io_curl Updraft::io_qt Qt6::Quick Qt6::Widgets)
   updraft_add_qt_test(tst_desk_quick SOURCES gui/desk/tst_desk_quick.cpp LIBS Updraft::fleet_ui Updraft::ui Updraft::agent Updraft::desk updraft_fleetserver updraft_testsupport
                       Updraft::io_curl Updraft::io_qt Qt6::Quick Qt6::Widgets)
   updraft_add_qt_test(tst_macro_form SOURCES gui/desk/tst_macro_form.cpp LIBS Updraft::fleet_ui Qt6::Quick)
   # the banner with two (made-up) screens
   if(NOT WIN32)   # Qt splits the platform's options at colons, so it cannot take a Windows path
-  add_test(NAME tst_desk_ui_two_screens COMMAND tst_desk_ui --test-case=*aBannerOnEveryScreen*)
-  set_tests_properties(tst_desk_ui_two_screens PROPERTIES ENVIRONMENT
+  add_test(NAME tst_desk_two_screens COMMAND tst_desk_quick --test-case=*aBannerOnEveryScreen*)
+  set_tests_properties(tst_desk_two_screens PROPERTIES ENVIRONMENT
     "QT_QUICK_BACKEND=software;QT_QPA_PLATFORM=offscreen:configfile=${CMAKE_CURRENT_SOURCE_DIR}/gui/desk/two-screens.json;UPDRAFT_TEST_SCREENS=2")
   endif()
   updraft_add_qt_test(tst_joining_ui SOURCES gui/fleet_ui/tst_joining_ui.cpp LIBS Updraft::fleet_ui Updraft::lite Updraft::io_curl updraft_fleetserver updraft_testsupport OpenSSL::Crypto Qt6::Widgets)
