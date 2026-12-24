@@ -6,6 +6,7 @@
 #include "updraft/keys/SigningKey.h"
 #include "updraft/fleet_ui/PushController.h"
 #include "updraft/fleet_ui/WorkControls.h"
+#include "updraft/qt_convert/QtText.h"
 #include "updraft/fleet/CommandBuilder.h"
 #include "updraft/fleet/CommandSigner.h"
 #include "updraft/base/Time.h"
@@ -39,7 +40,7 @@ ConsoleWindow::ConsoleWindow(QtFleetClient *client, QWidget *parent)
     : QMainWindow(parent), m_client(client), m_sidebar(new QListWidget), m_pages(new QStackedWidget), m_overviewHost(new QStackedWidget),
       m_overview(new OverviewPage), m_machines(new MachinesPage), m_settings(new SettingsPage), m_software(new SoftwarePage), m_rollouts(new RolloutsPage), m_scripts(new ScriptsPage), m_keysFile(new KeysFileEdit), m_compliance(new CompliancePage), m_activity(new ActivityPage), m_packager(new packager_ui::PackagerView), m_session(new SessionController(client, this)), m_accounts(new AccountsPage(client)), m_signInAgain(new QPushButton(QStringLiteral("Sign in"))),
       m_notConnected(new EmptyState(Glyph::Computer, QStringLiteral("Connect to a fleet server"),
-                                    QStringLiteral("Enter the server address and sign in to see your machines."), QStringLiteral("Open settings"))),
+                                    QStringLiteral("Sign in to see your machines."), QStringLiteral("Sign in…"))),
       m_banner(new QLabel), m_pill(new QLabel), m_server(new QLabel), m_bannerFrame(new QFrame), m_pillFrame(new QFrame), m_refresh(new QToolButton)
 {
     setWindowTitle(QStringLiteral("Updraft Fleet"));
@@ -178,8 +179,7 @@ void ConsoleWindow::connectClient()
     connect(m_client, &C::connectionChanged, this, &ConsoleWindow::onConnection);
     connect(m_client, &C::liveChanged, this, &ConsoleWindow::describeLine);
     connect(m_refresh, &QToolButton::clicked, m_client, &C::refresh);
-    connect(m_settings, &SettingsPage::connectRequested, this, &ConsoleWindow::onConnect);
-    connect(m_notConnected->button(), &QPushButton::clicked, this, [this] { showPage(SettingsIdx); });
+    connect(m_notConnected->button(), &QPushButton::clicked, this, [this] { m_session->askToSignIn(); });
     connect(m_software, &SoftwarePage::pushRequested, this, [this](const QString &p, const QString &version) { openPush(fleet::CommandAction::Install, p, {}, nullptr, version); });
     connect(m_rollouts, &RolloutsPage::pushRequested, this, [this] { openPush(fleet::CommandAction::Install, {}); });
     connect(m_rollouts, &RolloutsPage::rollbackRequested, this, [this](const QString &p, const QString &command) {
@@ -220,20 +220,16 @@ void ConsoleWindow::connectClient()
     connect(m_machines, &MachinesPage::wakeRequested, this, &ConsoleWindow::askHowToWake);
     connect(m_machines, &MachinesPage::aboutRequested, this, &ConsoleWindow::editAbout);
     connect(m_machines, &MachinesPage::pushRequested, this, [this](const QStringList &ids) { openPush(fleet::CommandAction::Install, {}, ids); });
-    connect(m_scripts->view(), &JobsView::controlRequested, this, [this](fleet::JobControl::Op op, const QString &command, const QString &machine) {
-        const QString what = JobsView::describe(m_scripts->view()->selectedJob());
-        requestControl(jobCommand(op, command, machine, lastSerial()),
-                       QStringLiteral("%1 “%2” (%3) on %4.%5").arg(JobControls::opText(op), what, command, MachinesModel::displayName(machineById(machine)),
-                                                                 op == fleet::JobControl::Op::Pause ? QStringLiteral(" It goes on by itself after 24 hours, or when you resume it.") : QString()));
-    });
+    connect(m_scripts->view(), &JobsView::controlRequested, this, &ConsoleWindow::controlJobs);
     connect(m_machines, &MachinesPage::vmPictureRequested, this, &ConsoleWindow::requestPicture);
-    connect(m_machines, &MachinesPage::vmOpRequested, this, [this](const QString &machine, fleet::VmEntry::Op op, const QString &vm, const QString &snapshot) {
+    connect(m_machines, &MachinesPage::vmOpRequested, this, [this](const QString &machine, fleet::VmEntry::Op op, const QStringList &vms, const QString &snapshot) {
         fleet::VmEntry e;
         e.op = op;
-        e.name = vm.toStdString();
+        e.name = vms.join(QStringLiteral("”, “")).toStdString();
         e.snapshot = snapshot.toStdString();
-        requestControl(vmCommand(op, vm, machine, lastSerial(), snapshot),
-                       vmSummary(e, MachinesModel::displayName(machineById(machine))), QString::fromStdString(fleet::Vms::warning(e)));
+        QString summary = vmSummary(e, MachinesModel::displayName(machineById(machine)));
+        if (vms.size() > 1) summary.replace(QStringLiteral("the VM “"), QStringLiteral("the VMs “"));
+        requestControl(vmCommand(op, vms, machine, lastSerial(), snapshot), summary, QString::fromStdString(fleet::Vms::warning(e)));
     });
     connectKeys();
     m_installWatcher = new InstallLogWatcher(m_client, m_machines->installLogs(), this);
@@ -293,10 +289,11 @@ void ConsoleWindow::connectSession()
         m_signInAgain->setVisible(m_session->ended());
     };
     connect(m_session, &S::changed, this, refresh);
-    connect(m_session, &S::serverChosen, this, [this](const QUrl &url) { m_settings->setServer(url, {}); emit serverChosen(url); });
+    connect(m_session, &S::serverChosen, this, [this](const QUrl &url) { m_settings->setServer(url); emit serverChosen(url); });
     connect(m_session, &S::connected, this, [this](const QUrl &url) { m_pendingConnect = true; m_server->setText(url.host()); m_client->startPolling(); });
     connect(m_signInAgain, &QPushButton::clicked, this, [this] { m_session->askToSignIn(); });
-    connect(m_settings, &SettingsPage::signInRequested, this, [this](const QUrl &url) { m_session->askToSignIn(url); });
+    connect(m_settings, &SettingsPage::signInRequested, this, [this] { m_session->askToSignIn(); });
+    connect(m_session, &S::tokenAccepted, this, &ConsoleWindow::connectWithToken);
     connect(m_pages, &QStackedWidget::currentChanged, this, [this](int i) { m_accounts->setActive(i == AccountsIdx && !m_sidebar->item(AccountsIdx)->isHidden()); });
     refresh();
 }
@@ -325,6 +322,29 @@ void ConsoleWindow::connectDesks()
         const RolloutView *v = m_plans ? m_plans->view(id) : nullptr;
         return v ? std::optional(v->plan) : std::nullopt;
     });
+    PushAgain::Console a;
+    a.confirm = [this](const BuiltCommand &built, const QString &summary, const QString &warning) { requestControl(built, summary, warning, {}, true); };
+    a.script = [this](const ScriptRunRequest &r) { m_desk->offer(r); };
+    a.needsTwo = [this](fleet::CommandAction action) { return m_keysFile->keys().needsCosign(action); };
+    a.lastSerial = [this] { return lastSerial(); };
+    a.notice = [this](const QString &text, Tone tone) { showNotice(text, tone); };
+    a.keys = [this] {
+        std::vector<std::string> known;
+        for (const keys::SavedKey &k : keys::KeyRing::shared().all()) known.push_back(k.publicKey);
+        for (const fleet::CommandKey &k : m_keysFile->keys().keys()) known.push_back(k.publicKey);
+        const auto last = m_lastKey.none() ? keys::SigningKey() : keys::SigningKey::load(m_lastKey);
+        if (last.ok()) known.push_back(fleet::CommandSigner::publicKeyOf(last.key));
+        return known;
+    };
+    m_pushAgain = new PushAgain(m_client, std::move(a), this);
+    const auto operators = [this](void (PushAgain::*what)(const QString &)) {
+        return [this, what](const QString &command) {
+            if (m_session->gate()->may("operator")) (m_pushAgain->*what)(command);
+            else showNotice(m_session->gate()->why("operator"), Tone::Neutral);
+        };
+    };
+    connect(m_rollouts, &RolloutsPage::againRequested, this, operators(&PushAgain::again));
+    connect(m_rollouts, &RolloutsPage::retryRequested, this, operators(&PushAgain::retryFailed));
     const auto results = [this](const QString &command) { m_resultsDesk->open({command}); };
     connect(m_resultsDesk, &ResultsDesk::notificationRaised, this, &ConsoleWindow::raise);
     connect(m_rollouts, &RolloutsPage::resultsRequested, this, results);
@@ -495,20 +515,20 @@ void ConsoleWindow::openPush(fleet::CommandAction action, const QString &product
     if (dlg.exec() == QDialog::Accepted && dlg.command()) sendCommand(*dlg.command(), dlg.key(), [this, show = dlg.showResultsBox()->isChecked(), id = QString::fromStdString(dlg.command()->id)](bool ok, const QString &) { if (ok && show) m_resultsDesk->open({id}); }, dlg.encrypted());
 }
 
-BuiltCommand ConsoleWindow::jobCommand(fleet::JobControl::Op op, const QString &command, const QString &machine, qint64 lastSerial)
+BuiltCommand ConsoleWindow::jobCommand(fleet::JobControl::Op op, const QString &command, const QStringList &machines, qint64 lastSerial)
 {
     fleet::CommandTarget t;
-    t.machines = {machine.toStdString()};
+    t.machines = QtText::toStd(machines);
     // a pause lasts as long as its command is valid (at most a day); stop and resume make sense only soon
     const int minutes = op == fleet::JobControl::Op::Pause ? 24 * 60 : 60;
     return fleet::CommandBuilder::buildJob({op, command.toStdString()}, t, base::Time::now(), lastSerial, minutes);
 }
 
-BuiltCommand ConsoleWindow::vmCommand(fleet::VmEntry::Op op, const QString &vm, const QString &machine, qint64 lastSerial, const QString &snapshot)
+BuiltCommand ConsoleWindow::vmCommand(fleet::VmEntry::Op op, const QStringList &vms, const QString &machine, qint64 lastSerial, const QString &snapshot)
 {
     fleet::CommandTarget t;
     t.machines = {machine.toStdString()};
-    return fleet::CommandBuilder::buildVmOp(op, {vm.toStdString()}, t, base::Time::now(), lastSerial, 60, snapshot.toStdString());
+    return fleet::CommandBuilder::buildVmOp(op, QtText::toStd(vms), t, base::Time::now(), lastSerial, 60, snapshot.toStdString());
 }
 
 QString ConsoleWindow::vmSummary(const fleet::VmEntry &e, const QString &machineName)
@@ -599,6 +619,49 @@ void ConsoleWindow::requestControl(const BuiltCommand &built, const QString &sum
     const BuiltCommand ready = cosign ? fleet::CommandBuilder::cosigned(built) : built;
     if (ready.command) sendCommand(*ready.command, key, std::move(done));
     else showNotice(QString::fromStdString(ready.error), Tone::Danger);
+}
+
+void ConsoleWindow::controlJobs(fleet::JobControl::Op op, const QList<QJsonObject> &jobs)
+{
+    using Op = fleet::JobControl::Op;
+    if (jobs.isEmpty()) return;
+    const QString later = op == Op::Pause ? QStringLiteral(" It goes on by itself after 24 hours, or when you resume it.") : QString();
+    std::map<QString, QStringList> machines;   // one command controls one command's work, on any of its machines
+    QStringList lines;
+    for (const QJsonObject &j : jobs) {
+        const QString command = j.value(u"command").toString(), machine = j.value(u"machine").toString();
+        machines[command] << machine;
+        lines << QStringLiteral("%1 (%2) on %3").arg(JobsView::describe(j), command, MachinesModel::displayName(machineById(machine)));
+    }
+    if (jobs.size() == 1) {
+        const auto &[command, on] = *machines.begin();
+        return requestControl(jobCommand(op, command, on, lastSerial()),
+                              QStringLiteral("%1 “%2” (%3) on %4.%5").arg(JobControls::opText(op), JobsView::describe(jobs.first()), command, MachinesModel::displayName(machineById(on.first())), later));
+    }
+    if (!m_session->gate()->may("operator")) return showNotice(m_session->gate()->why("operator"), Tone::Neutral);
+    std::vector<fleet::Command> commands;
+    qint64 last = lastSerial();
+    for (const auto &[command, on] : machines) {
+        BuiltCommand built = jobCommand(op, command, on, last);
+        if (m_keysFile->keys().needsCosign(fleet::CommandAction::Job)) built = fleet::CommandBuilder::cosigned(built);
+        if (!built.command) return showNotice(QString::fromStdString(built.error), Tone::Danger);
+        last = built.command->serial;
+        commands.push_back(*built.command);
+    }
+    const keys::KeyRef key = askWhichKey(fleet::CommandAction::Job, QStringLiteral("%1 %2 jobs:\n%3%4").arg(JobControls::opText(op)).arg(jobs.size()).arg(lines.join(u'\n'), later.isEmpty() ? later : u'\n' + later.trimmed()));
+    if (!key.none()) sendInTurn(std::move(commands), key);
+}
+
+void ConsoleWindow::sendInTurn(std::vector<fleet::Command> commands, const keys::KeyRef &key)
+{
+    if (commands.empty()) return;
+    const fleet::Command first = commands.front();
+    commands.erase(commands.begin());
+    m_lastSent = std::max<qint64>(m_lastSent, commands.empty() ? 0 : commands.back().serial);   // theirs are taken
+    sendCommand(first, key, [this, rest = std::move(commands), key](bool ok, const QString &message) {
+        if (ok) return sendInTurn(rest, key);
+        if (!rest.empty()) showNotice(QStringLiteral("%1 %2 more were not sent.").arg(message).arg(rest.size()), Tone::Danger);
+    });
 }
 
 void ConsoleWindow::sendAtOnce(const fleet::Command &command, const QString &summary, PushController::Done done)
@@ -845,9 +908,8 @@ void ConsoleWindow::showDetail(const QString &id)
         });
 }
 
-void ConsoleWindow::onConnect(const QUrl &url, const QByteArray &given)
+void ConsoleWindow::connectWithToken(const QUrl &url, const QByteArray &token)
 {
-    const QByteArray token = given.isEmpty() ? m_session->savedSharedToken(url) : given;
     const QString why = m_client->setServer(url, token);
     if (!why.isEmpty()) { m_settings->showResult(why); return; }
     m_pendingConnect = true;
@@ -878,7 +940,7 @@ void ConsoleWindow::onConnection(bool ok, const QString &problem)
     emit statusChanged(configured, ok, needsAttention());
     if (ok) { if (m_bannerIsConnection) { m_bannerIsConnection = false; m_bannerFrame->hide(); } }
     else { m_bannerTone = Tone::Danger; m_bannerIsConnection = true; m_banner->setText(configured ? problem : QString()); ui_style::Callout::apply(m_bannerFrame, Tone::Danger); m_bannerFrame->setVisible(configured && !problem.isEmpty()); }
-    if (m_pendingConnect) { m_pendingConnect = false; m_settings->showResult(ok ? QString() : problem); if (ok && currentPage() == SettingsIdx) showPage(std::exchange(m_startPage, OverviewIdx)); }
+    if (m_pendingConnect) { m_pendingConnect = false; m_settings->showResult(ok ? QString() : problem); if (ok) Recent::add(QStringLiteral("servers"), m_client->server().toString()); if (ok && currentPage() == SettingsIdx) showPage(std::exchange(m_startPage, OverviewIdx)); }
 }
 
 // How changes reach this window, on the connection's pill.

@@ -301,7 +301,7 @@ public:
         d.w->setKeysFile(d.file("both.json", Operators::config({&d.alex, &d.sam}, {"job"}).dump()));
         QString asked;
         d.w->setKeyPrompt([&](const QString &summary, const QString &) { asked = summary; return d.key(d.alex); });
-        d.w->requestControl(ConsoleWindow::jobCommand(fleet::JobControl::Op::Stop, "cmd-1", QString::fromStdString(kMachine), 0), "Stop it.");
+        d.w->requestControl(ConsoleWindow::jobCommand(fleet::JobControl::Op::Stop, "cmd-1", {QString::fromStdString(kMachine)}, 0), "Stop it.");
         REQUIRE(asked.contains("Needs two signatures"));
         UPDRAFT_TRY_COMPARE(d.w->rollouts()->pending()->table()->rowCount(), 1, 10000);
         UPDRAFT_COMPARE(d.w->rollouts()->pending()->table()->item(0, 0)->text(), QString("Job control: stop cmd-1"));

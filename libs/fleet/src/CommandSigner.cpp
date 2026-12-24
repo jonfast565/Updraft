@@ -200,4 +200,20 @@ VerifiedCommand CommandVerifier::verify(std::string_view envelope, const Command
     return v;
 }
 
+std::optional<Command> SentCommand::read(std::string_view envelope, std::string_view id, const std::vector<std::string> &keys, std::string *why)
+{
+    const auto refuse = [why](const char *text) { *why = text; return std::nullopt; };
+    const auto e = CommandEnvelope::parse(envelope);
+    if (!e) return refuse("The server's answer makes no sense.");
+    const bool vouched = std::any_of(e->signatures.begin(), e->signatures.end(), [&](const CommandSignature &s) {
+        return std::any_of(keys.begin(), keys.end(), [&](const std::string &k) { return Crypto::verify(e->payload, s.signature, k); });
+    });
+    if (!vouched) return refuse("It isn't signed with a key this computer knows.");
+    std::string error;
+    auto c = CommandCodec::decode(e->payload, &error);
+    if (!c) { *why = error; return std::nullopt; }
+    if (c->id != id) return refuse("The server gave back a different command.");
+    return c;
+}
+
 } // namespace updraft::fleet

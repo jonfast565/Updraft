@@ -1,4 +1,6 @@
 #include "CareCommand.h"
+#include "DoctorCommand.h"
+#include "EnrolCommand.h"
 #include "Fleet.h"
 #include "FleetProfile.h"
 #include "BundleCommand.h"
@@ -900,6 +902,8 @@ int vm(const std::vector<std::string> &args)
 
 const char *const kUsageText =
     "usage: updraftctl fleet login --server URL (--user NAME | --sso) | logout --server URL | whoami --server URL   (then --token is not needed)\n"
+    "       updraftctl fleet init (--policy-repo O/R | --source URL) --product NAME[=O/R] ... [--server URL] [-o agent.json]   (a config for a new machine)\n"
+    "       updraftctl fleet doctor MACHINE --server URL                    (why a machine does not answer)\n"
     "       updraftctl fleet status --server URL --token T [--product P] [--channel C] [--stale-days N] [--max-failure-rate R] [--json]\n"
     "       updraftctl fleet machines|compliance --server URL --token T [--json | --csv] [--fail-on-noncompliant]\n"
     "       updraftctl fleet machines ... (--where CONDITION | --tag TAG ...)   (those it holds for, e.g. 'disk.free < 10 GB')\n"
@@ -1107,6 +1111,8 @@ int FleetCommand::run(const std::vector<std::string> &args)
 {
     if (!args.empty() && LoginCommand::owns(args[0])) return LoginCommand::run(args);
     if (!args.empty() && CareCommand::owns(args[0])) return CareCommand::run(args);
+    if (!args.empty() && args[0] == "init") return EnrolCommand::run({args.begin() + 1, args.end()});
+    if (!args.empty() && args[0] == "doctor") return DoctorCommand::run({args.begin() + 1, args.end()});
     if (!args.empty() && args[0] == "wake") return WakeCommand::run({args.begin() + 1, args.end()});
     if (!args.empty() && args[0] == "rules") return RulesCommand::run(std::vector<std::string>(args.begin() + 1, args.end()));
     if (!args.empty() && args[0] == "netboot") return netboot(std::vector<std::string>(args.begin() + 1, args.end()));

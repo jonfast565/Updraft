@@ -241,10 +241,16 @@ public:
         REQUIRE((w.findChild<EmptyState *>() != nullptr));
         updraft::test::snap(&w, "fleet-0-not-connected");
         // plain http to another host is refused before anything is sent
-        w.settings()->urlEdit()->setText("http://example.com");
-        w.settings()->tokenEdit()->setText("secret");
-        w.settings()->connectButton()->click();
+        w.connectWithToken(QUrl("http://example.com"), "secret");
         REQUIRE(!client.configured());
+        // signing in is a window of its own, not a sheet on this one
+        for (QPushButton *b : w.findChildren<QPushButton *>()) if (b->isVisible() && b->text() == "Sign in…") { b->click(); break; }
+        QPointer<SignInDialog> d = w.session()->dialog();
+        REQUIRE((d && d->isVisible() && d->isWindow()));
+        UPDRAFT_COMPARE(int(d->windowModality()), int(Qt::ApplicationModal));
+        d->useTokenButton()->click();
+        REQUIRE((d->step() == SignInDialog::Form && d->problem()->text().contains("address")));
+        d->reject();
     }
 
     void consoleShowsTheFleetFromARealServer()
@@ -528,8 +534,7 @@ public:
         UPDRAFT_COMPARE(w.session()->lastUser(), std::string("alice"));
         w.show();
         const auto connect = [&] {
-            w.settings()->setServer(QUrl(QStringLiteral("http://127.0.0.1:%1").arg(server.port())), "admin");
-            w.settings()->connectButton()->click();
+            w.connectWithToken(QUrl(QStringLiteral("http://127.0.0.1:%1").arg(server.port())), "admin");
         };
         connect();
         UPDRAFT_TRY(client.connected() && w.currentPage() == ConsoleWindow::ComplianceIdx, 10000);
@@ -1855,11 +1860,11 @@ public:
         UPDRAFT_COMPARE(VmPanel::vmsOf(O{{"vm.lab01", "suspended"}, {"vms.count", 1}, {"cpu.percent", 3}}).size(), qsizetype(1));
         UPDRAFT_COMPARE(ScriptOutputView::outcomeText(O{{"outcome", "applied"}, {"code", "paused"}}), QString("Paused"));
         UPDRAFT_COMPARE(InstallLogView::stateText("paused"), QString("Paused"));
-        const auto built = ConsoleWindow::jobCommand(fleet::JobControl::Op::Pause, "cmd-1", "0123456789abcdef", 5);
+        const auto built = ConsoleWindow::jobCommand(fleet::JobControl::Op::Pause, "cmd-1", {"0123456789abcdef"}, 5);
         REQUIRE(built.command);
         UPDRAFT_COMPARE(built.command->machines, (std::vector<std::string>{"0123456789abcdef"}));
         REQUIRE(built.command->serial > 5);
-        REQUIRE(!ConsoleWindow::vmCommand(fleet::VmEntry::Op::Create, "lab01", "0123456789abcdef", 0).command);
+        REQUIRE(!ConsoleWindow::vmCommand(fleet::VmEntry::Op::Create, {"lab01"}, "0123456789abcdef", 0).command);
     }
 
     // The snapshot facts as the panel reads them: what is not known is said, and odd values are never shown as facts.

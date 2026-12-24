@@ -149,7 +149,7 @@ MachinesPage::MachinesPage(QWidget *parent)
     il->addLayout(machineActions);
     il->addWidget(m_vms);
     connect(m_vms, &VmPanel::pictureRequested, this, [this](const QString &vm) { emit vmPictureRequested(m_current, vm); });
-    connect(m_vms, &VmPanel::opRequested, this, [this](fleet::VmEntry::Op op, const QString &vm, const QString &snapshot) { emit vmOpRequested(m_current, op, vm, snapshot); });
+    connect(m_vms, &VmPanel::opRequested, this, [this](fleet::VmEntry::Op op, const QStringList &vms, const QString &snapshot) { emit vmOpRequested(m_current, op, vms, snapshot); });
     il->addWidget(m_findings, 1);
     auto *logsTitle = new QLabel(QStringLiteral("Install logs"));
     logsTitle->setFont(f);

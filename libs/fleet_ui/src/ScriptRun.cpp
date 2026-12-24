@@ -126,14 +126,10 @@ bool ScriptRuns::mayRunAgain(const ScriptRunRequest &r) const
 
 ScriptTargetPanel::ScriptTargetPanel(QWidget *parent)
     : QWidget(parent), m_chosen(new QRadioButton(QStringLiteral("Chosen machines"))), m_byGroup(new QRadioButton(QStringLiteral("Host groups"))),
-      m_everyone(new QRadioButton(QStringLiteral("Every machine"))), m_search(new QLineEdit), m_args(new QLineEdit), m_list(new QListWidget), m_groups(new QListWidget),
+      m_everyone(new QRadioButton(QStringLiteral("Every machine"))), m_picker(new MachinePicker(QStringLiteral("Machines to run on"), QStringLiteral("Search machines to run on"))), m_args(new QLineEdit), m_groups(new QListWidget),
       m_selection(new QPushButton), m_reach(new QLabel), m_checks(new ChecksEdit), m_timeout(new QSpinBox), m_valid(new QComboBox)
 {
     m_chosen->setChecked(true);
-    m_search->setPlaceholderText(QStringLiteral("Search by name, group or platform"));
-    m_search->setAccessibleName(QStringLiteral("Search machines to run on"));
-    m_search->setClearButtonEnabled(true);
-    m_list->setAccessibleName(QStringLiteral("Machines to run on"));
     m_groups->setAccessibleName(QStringLiteral("Host groups to run on"));
     m_selection->setAccessibleName(QStringLiteral("Use the machines selected on the Machines page"));
     m_reach->setWordWrap(true);
@@ -155,8 +151,8 @@ ScriptTargetPanel::ScriptTargetPanel(QWidget *parent)
     title->setFont(f);
     auto *l = new QVBoxLayout(this);
     l->setContentsMargins(0, 0, 0, 0);
-    for (QWidget *w : std::initializer_list<QWidget *>{title, m_chosen, m_search}) l->addWidget(w);
-    l->addWidget(m_list, 3);
+    for (QWidget *w : std::initializer_list<QWidget *>{title, m_chosen}) l->addWidget(w);
+    l->addWidget(m_picker, 3);
     l->addWidget(m_selection);
     l->addWidget(m_byGroup);
     l->addWidget(m_groups, 1);
@@ -171,8 +167,8 @@ ScriptTargetPanel::ScriptTargetPanel(QWidget *parent)
     l->addLayout(form);
 
     for (QRadioButton *b : {m_chosen, m_byGroup, m_everyone}) connect(b, &QRadioButton::toggled, this, [this](bool on) { if (on) refresh(); });
-    connect(m_search, &QLineEdit::textChanged, this, &ScriptTargetPanel::filter);
-    for (QListWidget *w : {m_list, m_groups}) connect(w, &QListWidget::itemChanged, this, &ScriptTargetPanel::refresh);
+    connect(m_picker, &MachinePicker::changed, this, &ScriptTargetPanel::refresh);
+    connect(m_groups, &QListWidget::itemChanged, this, &ScriptTargetPanel::refresh);
     connect(m_selection, &QPushButton::clicked, this, [this] { choose(m_consoleSelection); });
     connect(m_args, &QLineEdit::textChanged, this, &ScriptTargetPanel::changed);
     connect(m_checks, &ChecksEdit::changed, this, &ScriptTargetPanel::changed);
@@ -183,25 +179,14 @@ ScriptTargetPanel::ScriptTargetPanel(QWidget *parent)
 
 void ScriptTargetPanel::setMachines(const QJsonArray &machines)
 {
-    const QStringList kept = checkedIn(m_list), keptGroups = checkedIn(m_groups);
+    const QStringList keptGroups = checkedIn(m_groups);
     {
-        const QSignalBlocker a(m_list), b(m_groups);
+        const QSignalBlocker block(m_groups);
         m_machines = machines;
-        m_list->clear();
+        m_picker->setMachines(machines);
         m_groups->clear();
-        for (const QJsonValue &v : machines) {
-            const QJsonObject m = v.toObject();
-            const QString id = m.value(u"id").toString(), presence = m.value(u"presence").toString();
-            const bool away = presence == u"Offline" || presence == u"NeverSeen";
-            auto *it = checkItem(m_list, MachinesModel::displayName(m) + (away ? QStringLiteral(" (offline)") : QString()), id, kept.contains(id));
-            QStringList words{it->text(), m.value(u"platform").toString(), id};
-            for (const QJsonValue &g : m.value(u"host_groups").toArray()) words << g.toString();
-            it->setData(Qt::UserRole + 1, words.join(u' '));
-            it->setToolTip(m.value(u"platform").toString());
-        }
         for (const QString &g : PushPlanner::groups(machines)) checkItem(m_groups, g, g, keptGroups.contains(g));
     }
-    filter();
     refresh();
 }
 
@@ -213,13 +198,8 @@ void ScriptTargetPanel::setInterpreter(const QString &interpreter)
 
 void ScriptTargetPanel::choose(const QStringList &ids)
 {
-    {
-        const QSignalBlocker block(m_list);
-        for (int i = 0; i < m_list->count(); ++i) m_list->item(i)->setCheckState(ids.contains(m_list->item(i)->data(Qt::UserRole).toString()) ? Qt::Checked : Qt::Unchecked);
-    }
-    m_search->clear();
+    m_picker->choose(ids);
     m_chosen->setChecked(true);
-    refresh();
 }
 
 void ScriptTargetPanel::setConsoleSelection(const QStringList &ids)
@@ -229,29 +209,18 @@ void ScriptTargetPanel::setConsoleSelection(const QStringList &ids)
     m_selection->setText(ids.isEmpty() ? QStringLiteral("Use the console's selection") : QStringLiteral("Use the console's selection (%1)").arg(ids.size()));
 }
 
-void ScriptTargetPanel::filter()
-{
-    const QStringList words = m_search->text().split(u' ', Qt::SkipEmptyParts);
-    for (int i = 0; i < m_list->count(); ++i) {
-        const QString all = m_list->item(i)->data(Qt::UserRole + 1).toString();
-        const bool hit = std::all_of(words.begin(), words.end(), [&](const QString &w) { return all.contains(w, Qt::CaseInsensitive); });
-        m_list->item(i)->setHidden(!hit);
-    }
-}
-
 PushTarget ScriptTargetPanel::target() const
 {
     PushTarget t;
     t.all = m_everyone->isChecked();
     if (m_byGroup->isChecked()) for (const QString &g : checkedIn(m_groups)) t.groups.push_back(g.toStdString());
-    if (m_chosen->isChecked()) for (const QString &m : checkedIn(m_list)) t.machines.push_back(m.toStdString());
+    if (m_chosen->isChecked()) for (const QString &m : m_picker->chosen()) t.machines.push_back(m.toStdString());
     return t;
 }
 
 void ScriptTargetPanel::refresh()
 {
-    m_list->setEnabled(m_chosen->isChecked());
-    m_search->setEnabled(m_chosen->isChecked());
+    m_picker->setEnabled(m_chosen->isChecked());
     m_groups->setEnabled(m_byGroup->isChecked());
     m_reach->setText(reach().text(q(ScriptLanguages::displayName(m_interpreter.toStdString()))));
     emit changed();

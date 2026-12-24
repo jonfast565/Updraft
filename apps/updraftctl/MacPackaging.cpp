@@ -2,6 +2,7 @@
 #include "NativePackaging.h"
 #include "PackageScript.h"
 
+#include "updraft/agent/AgentConfig.h"
 #include "updraft/base/CommandLine.h"
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Fs.h"
@@ -306,8 +307,9 @@ private:
         if (!m_p.isSet("agent-config")) return kOk;
         const std::string path = m_p.value("agent-config");
         const auto data = Fs::readFile(path, 16 * 1024 * 1024);
-        const auto json = data ? base::Json::parse(*data) : std::nullopt;
-        if (!json || !json->isObject()) return fail(path + " is not a readable JSON object");
+        std::string why;
+        if (!data) return fail("cannot read " + path);
+        if (!agent::AgentConfig::fromJson(*data, &why)) return fail(path + " would be refused by the agent: " + why);
         if (!Tools::copy(path, stagedApp + ".agent.json")) return fail("cannot stage the agent config");
         *enrol = "# enrol this machine: an agent config that is already there is never replaced\n"
                  "if [ ! -e \"/Library/Application Support/Updraft/agent.json\" ]; then\n"

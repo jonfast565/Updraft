@@ -33,6 +33,8 @@ public:
     QPushButton *pushButton() const { return m_push; }
     QPushButton *rollbackButton() const { return m_rollback; }
     QPushButton *resultsButton() const { return m_results; }
+    QPushButton *againButton() const { return m_again; }
+    QPushButton *retryButton() const { return m_retry; }
     QLabel *guard() const { return m_guard; }
     QLabel *kept() const { return m_kept; }
     PendingPanel *pending() const { return m_pending; }
@@ -42,13 +44,15 @@ public:
 signals:
     void pushRequested();
     void rollbackRequested(const QString &product, const QString &commandId);   // of the push to undo
+    void againRequested(const QString &commandId);     // the same command, to the same machines
+    void retryRequested(const QString &commandId);     // ...only to those where it failed
     void resultsRequested(const QString &commandId);   // the combined results of the selected command
     void scriptSelected(const QString &commandId);   // a run-script row was chosen ("" when the selection is something else)
 
 private:
     void selectionChanged();
     QTableWidget *m_table;
-    QPushButton *m_push, *m_rollback, *m_results;
+    QPushButton *m_push, *m_rollback, *m_results, *m_again, *m_retry;
     QLabel *m_guard, *m_none, *m_kept;
     ScriptOutputView *m_script;
     PendingPanel *m_pending;   // commands waiting for a second signature, above the sent ones

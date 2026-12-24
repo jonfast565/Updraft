@@ -33,6 +33,8 @@ namespace {
 QString qs(const std::string &s) { return QString::fromStdString(s); }
 QString repoSetting(const std::string &product) { return QStringLiteral("packager/repos/") + qs(product); }   // each product has its own
 
+QString appSetting(const QString &app) { return QStringLiteral("packager/apps/") + app; }
+
 QLabel *plainLabel(bool muted = false)   // some of it comes out of files
 {
     auto *l = new QLabel;
@@ -192,9 +194,10 @@ void PackagerView::show(const Finding &found)
     if (const QString s = signerLine(found); !s.isEmpty()) about << s;
     m_about->setText(about.join(QStringLiteral(" · ")));
     m_form->setFinding(found);
+    m_pages->setCurrentIndex(1);   // which rows count depends on what is shown
+    if (m_settings && !m_form->appKey().isEmpty()) m_form->correct(m_settings->value(appSetting(m_form->appKey())).toMap());
     if (m_settings) m_output->suggestRepo(m_settings->value(repoSetting(m_form->recipe().product)).toString());
     showNotes();
-    m_pages->setCurrentIndex(1);
     (m_form->version()->text().isEmpty() ? m_form->version() : m_form->name())->setFocus();
 }
 
@@ -289,6 +292,7 @@ void PackagerView::finish(const Packager::Made &m, bool release)
         return;
     }
     if (!m.ok()) { say(qs(m.error), Tone::Danger); return; }
+    rememberCorrections();
     m_madeIn = qs(m.folder);
     const Recipe r = m_form->recipe();
     say(release ? QStringLiteral("%1 %2 for %3 is signed and %4.").arg(qs(r.name), qs(r.version), qs(Platforms::title(r.platform)), m_output->onGitHub() ? QStringLiteral("on GitHub") : QStringLiteral("in the update folder"))
@@ -296,6 +300,14 @@ void PackagerView::finish(const Packager::Made &m, bool release)
     m_reveal->setVisible(!m_madeIn.isEmpty());
     m_rollout->setVisible(release && m_rollouts);
     emit made(m_madeIn, release);
+}
+
+void PackagerView::rememberCorrections()
+{
+    if (!m_settings || m_form->appKey().isEmpty()) return;
+    const QVariantMap c = m_form->corrections();
+    if (c.isEmpty()) m_settings->remove(appSetting(m_form->appKey()));
+    else m_settings->setValue(appSetting(m_form->appKey()), c);
 }
 
 void PackagerView::say(const QString &text, Tone tone)

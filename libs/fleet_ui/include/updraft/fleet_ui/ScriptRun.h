@@ -1,5 +1,6 @@
 #pragma once
 #include "updraft/fleet_ui/Choices.h"
+#include "updraft/fleet_ui/MachinePicker.h"
 #include "updraft/fleet/ScriptLint.h"
 #include "updraft/fleet_ui/Export.h"
 #include "updraft/packager_ui/KeyField.h"
@@ -83,8 +84,8 @@ public:
     QRadioButton *chosenRadio() const { return m_chosen; }
     QRadioButton *groupsRadio() const { return m_byGroup; }
     QRadioButton *everyoneRadio() const { return m_everyone; }
-    QLineEdit *search() const { return m_search; }
-    QListWidget *machineList() const { return m_list; }
+    QLineEdit *search() const { return m_picker->search(); }
+    QListWidget *machineList() const { return m_picker->list(); }
     QListWidget *groupList() const { return m_groups; }
     QPushButton *selectionButton() const { return m_selection; }
     QLabel *reachLabel() const { return m_reach; }
@@ -96,14 +97,14 @@ signals:
     void changed();
 
 private:
-    void filter();
     void refresh();
     QJsonArray m_machines;
     QString m_interpreter = QStringLiteral("sh");
     QStringList m_consoleSelection;
     QRadioButton *m_chosen, *m_byGroup, *m_everyone;
-    QLineEdit *m_search, *m_args;
-    QListWidget *m_list, *m_groups;
+    MachinePicker *m_picker;
+    QLineEdit *m_args;
+    QListWidget *m_groups;
     QPushButton *m_selection;
     QLabel *m_reach;
     ChecksEdit *m_checks;

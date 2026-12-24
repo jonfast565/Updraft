@@ -40,6 +40,7 @@ const std::vector<Endpoint> &EndpointTable::all()
         // script text and output, install logs, and changes
         {"GET", "/admin/commands/*/script", Access::Operator},
         {"GET", "/admin/commands/*/output", Access::Operator},
+        {"GET", "/admin/commands/*/envelope", Access::Operator},
         {"GET", "/admin/machines/*/installs/*/output", Access::Operator},
         {"POST", "/admin/commands", Access::Operator},
         {"PUT", "/admin/rules", Access::Operator},

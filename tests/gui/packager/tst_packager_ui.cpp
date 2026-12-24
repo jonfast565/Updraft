@@ -167,6 +167,47 @@ public:
         REQUIRE(readAll(file) != QByteArray("mine"));
     }
 
+    // The next version of the same thing starts with what was put right last time, says so, and lets go of it again.
+    void correctionsAreRememberedForTheSameThing()
+    {
+        Bench b;
+        QSettings settings(b.dir.filePath("s.ini"), QSettings::IniFormat);
+        b.view->setSettings(&settings);
+        const auto thing = [&](const char *version, const char *company = "Thing Ltd") {
+            b.open(b.put("install-thing.exe", ProgramSamples::windows(0x14c, 2, {"Thing", version, company})));
+        };
+        auto *f = b.view->form();
+        thing("3.0");
+        REQUIRE(!f->fromLastTime()->isVisible());
+        const QString suggested = f->product()->text();
+        f->product()->setText("acme-thing");
+        f->arguments()->setText("--quiet");
+        f->attended()->setChecked(false);
+        b.view->startOver();   // nothing was made of it: nothing is kept
+        thing("3.0");
+        UPDRAFT_COMPARE(f->product()->text(), suggested);
+        f->product()->setText("acme-thing");
+        f->arguments()->setText("--quiet");
+        f->attended()->setChecked(false);
+        b.make();
+        REQUIRE_MESSAGE(b.view->message()->text().endsWith("is ready."), qPrintable(b.view->message()->text()));
+
+        thing("4.0");
+        UPDRAFT_COMPARE(f->product()->text() + '|' + f->arguments()->text(), QString("acme-thing|--quiet"));
+        REQUIRE((!f->attended()->isChecked() && f->version()->text().startsWith("4.0")));
+        REQUIRE(f->fromLastTime()->isVisible());
+        UPDRAFT_COMPARE(f->fromLastTime()->text(), QString("As last time: ID, arguments, who clicks."));
+        b.snap("packager-10-as-last-time");
+        thing("4.0", "Somebody Else");   // the same name from others is another thing
+        UPDRAFT_COMPARE(f->product()->text(), suggested);
+        thing("4.0");
+        f->suggestionButton()->click();
+        REQUIRE((f->product()->text() == suggested && f->attended()->isChecked() && f->arguments()->text().isEmpty() && !f->fromLastTime()->isVisible()));
+        b.make();
+        thing("5.0");
+        REQUIRE((f->product()->text() == suggested && !f->fromLastTime()->isVisible()));
+    }
+
     void aReleaseIsSignedWithAKeyThatIsNotKept()
     {
         Bench b;
@@ -340,6 +381,7 @@ public:
 UPDRAFT_CASE(TstPackagerUi, aFileFillsItselfIn)
 UPDRAFT_CASE(TstPackagerUi, anInstallerNobodyKnowsNeedsAPerson)
 UPDRAFT_CASE(TstPackagerUi, aPackageIsMadeAndReplacedOnlyWhenAsked)
+UPDRAFT_CASE(TstPackagerUi, correctionsAreRememberedForTheSameThing)
 UPDRAFT_CASE(TstPackagerUi, aReleaseIsSignedWithAKeyThatIsNotKept)
 UPDRAFT_CASE(TstPackagerUi, aReleaseGoesToGitHub)
 UPDRAFT_CASE(TstPackagerUi, whatCannotBePackagedSaysWhy)

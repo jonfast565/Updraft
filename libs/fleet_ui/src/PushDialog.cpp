@@ -57,7 +57,8 @@ PushDialog::PushDialog(const QJsonArray &machines, qint64 lastSerial, QWidget *p
     : QWizard(parent), m_machines(machines), m_lastSerial(lastSerial), m_action(new QComboBox), m_product(new QComboBox), m_validFor(new QComboBox),
       m_versionBox(new QComboBox), m_licenseBox(new QComboBox), m_version(KnownValues::edit(m_versionBox, QStringLiteral("Version"), QStringLiteral("2.1.0"))), m_key(new QLineEdit), m_everyone(new QRadioButton(QStringLiteral("Every machine"))),
       m_groupsRadio(new QRadioButton(QStringLiteral("Host groups"))), m_pick(new QRadioButton(QStringLiteral("Chosen machines"))),
-      m_groups(new QListWidget), m_machineList(new QListWidget), m_preview(new QLabel), m_review(new QLabel), m_problem(new QLabel),
+      m_groups(new QListWidget), m_machineList(new MachinePicker(QStringLiteral("Machines to send it to"), QStringLiteral("Search machines to send it to"))),
+      m_for(new QLabel), m_others(new QPushButton(QStringLiteral("Change…"))), m_preview(new QLabel), m_review(new QLabel), m_problem(new QLabel),
       m_productLabel(new QLabel(QStringLiteral("Product"))), m_versionLabel(new QLabel(QStringLiteral("Version"))), m_override(new QCheckBox(QStringLiteral("Install even outside the maintenance window"))), m_license(KnownValues::edit(m_licenseBox, QStringLiteral("Licence you accept for a vendor installer"), QStringLiteral("None"))),
       m_cosign(new QCheckBox(QStringLiteral("Leave it waiting for a second person's signature"))), m_cosignNote(new QLabel)
 {
@@ -90,6 +91,17 @@ PushDialog::PushDialog(const QJsonArray &machines, qint64 lastSerial, QWidget *p
     KnownValues::offer(m_versionBox, PushPlanner::versions(machines, m_product->currentText()));
     KnownValues::offer(m_licenseBox, {"Apache-2.0", "BSD-3-Clause", "GPL-2.0-only", "GPL-3.0-only", "LGPL-3.0", "MIT", "MPL-2.0"});
     auto *form = new QFormLayout(what);
+    m_for->setWordWrap(true);
+    m_for->setTextFormat(Qt::PlainText);
+    m_for->setAccessibleName(QStringLiteral("Machines it is for"));
+    m_others->setAccessibleName(QStringLiteral("Change the machines it is for"));
+    connect(m_others, &QPushButton::clicked, this, [this] { m_whoKnown = false; refresh(); });
+    auto *known = m_knownRow = new QWidget;
+    auto *kl = new QHBoxLayout(known);
+    kl->setContentsMargins(0, 0, 0, 0);
+    kl->addWidget(m_for, 1);
+    kl->addWidget(m_others);
+    form->addRow(known);
     form->addRow(QStringLiteral("Action"), m_action);
     form->addRow(m_productLabel, m_product);
     form->addRow(m_versionLabel, m_versionBox);
@@ -117,9 +129,9 @@ PushDialog::PushDialog(const QJsonArray &machines, qint64 lastSerial, QWidget *p
     who->setTitle(QStringLiteral("Who should get it?"));
     m_everyone->setChecked(true);
     for (const QString &g : PushPlanner::groups(machines)) checkItem(m_groups, g, g);
-    for (const QJsonValue &v : machines) checkItem(m_machineList, MachinesModel::displayName(v.toObject()), v.toObject().value(u"id").toString());
+    m_machineList->setMachines(machines);
     m_groups->setMaximumHeight(90);
-    m_machineList->setMaximumHeight(110);
+    m_machineList->setMaximumHeight(170);
     m_preview->setWordWrap(true);
     m_preview->setAccessibleName(QStringLiteral("Who would receive this"));
     auto *wl = new QVBoxLayout(who);
@@ -188,7 +200,7 @@ PushDialog::PushDialog(const QJsonArray &machines, qint64 lastSerial, QWidget *p
     for (QLineEdit *e : {m_fetchUrl, m_fetchName, m_fetchSha, m_fetchSize}) connect(e, &QLineEdit::textChanged, this, changed);
     for (auto *r : {m_everyone, m_groupsRadio, m_pick}) connect(r, &QRadioButton::toggled, this, changed);
     connect(m_groups, &QListWidget::itemChanged, this, changed);
-    connect(m_machineList, &QListWidget::itemChanged, this, changed);
+    connect(m_machineList, &MachinePicker::changed, this, changed);
     connect(this, &QWizard::currentIdChanged, this, [this](int) { refresh(); });
     refresh();
 }
@@ -523,7 +535,7 @@ PushTarget PushDialog::target() const
     PushTarget t;
     t.all = m_everyone->isChecked();
     if (m_groupsRadio->isChecked()) t.groups = QtText::toStd(checked(m_groups));
-    if (m_pick->isChecked()) t.machines = QtText::toStd(checked(m_machineList));
+    if (m_pick->isChecked()) t.machines = QtText::toStd(m_machineList->chosen());
     return t;
 }
 
@@ -546,8 +558,16 @@ void PushDialog::presetPackages(const fleet::Packages &p)
 
 void PushDialog::presetMachines(const QStringList &ids)
 {
-    for (int i = 0; i < m_machineList->count(); ++i) m_machineList->item(i)->setCheckState(ids.contains(m_machineList->item(i)->data(Qt::UserRole).toString()) ? Qt::Checked : Qt::Unchecked);
     m_pick->setChecked(true);
+    m_machineList->choose(ids);
+    m_whoKnown = !m_machineList->chosen().isEmpty();
+    refresh();
+}
+
+int PushDialog::nextId() const
+{
+    const QList<int> ids = pageIds();
+    return m_whoKnown && currentId() == ids.first() ? ids.last() : QWizard::nextId();
 }
 
 // A group or machine that is no longer known is left out: never does the choice become wider than it was.
@@ -582,6 +602,10 @@ void PushDialog::refresh()
     m_confirm->setVisible(!lost.isEmpty());
     m_groups->setEnabled(m_groupsRadio->isChecked());
     m_machineList->setEnabled(m_pick->isChecked());
+    m_knownRow->setVisible(m_whoKnown);
+    const QStringList names = m_machineList->names();
+    m_for->setText(QStringLiteral("For: %1").arg(names.size() > 6 ? QStringLiteral("%1 and %2 more").arg(names.mid(0, 6).join(QStringLiteral(", "))).arg(names.size() - 6) : names.join(QStringLiteral(", "))));
+    m_for->setToolTip(names.join(u'\n').toHtmlEscaped());
     const PushTarget t = target();
     const PushPlan plan = PushPlanner::plan(m_machines, a, m_product->currentText(), m_version->text().trimmed(), t);
     const bool chosen = !t.isEmpty();
@@ -620,6 +644,7 @@ void PushDialog::refresh()
     m_reviewInfo->setExplanation(takenBy(a) + QStringLiteral("The command is signed here with your key. The server only relays it; machines verify the signature first."));
     m_review->setText(QStringLiteral("<b>%1</b><br>%2")
                           .arg(what.toHtmlEscaped(), PushPlanner::summary(plan).toHtmlEscaped()) +
+                      (m_pick->isChecked() ? QStringLiteral("<br>") + m_for->text().toHtmlEscaped() : QString()) +
                       (lost.isEmpty() ? QString() : QStringLiteral("<br><br><b>%1</b>").arg(lost.join(QStringLiteral("\n")).toHtmlEscaped().replace(u'\n', QStringLiteral("<br>")))));
 }
 

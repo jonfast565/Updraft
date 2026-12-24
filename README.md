@@ -192,6 +192,9 @@ updraftctl agent work | stop | pause-work | resume-work JOB-OR-COMMAND-ID   # wh
 updraftctl release create --to dir:/srv/updates --key ~/.updraft/signing.key dist/app-1.4.2-*.upkg
 updraftctl policy promote acme-app 1.4.2 --file /srv/updates/channels.json --key ~/.updraft/signing.key
 
+# a new machine's config, with everything optional off; its owner turns on what they want. Never written over one that is there
+updraftctl fleet init --policy-repo acme/policy --public-key KEY --product acme-app=acme/acme-app --server https://fleet.example.com -o agent.json
+
 # fleet: what the agents report, and a warning before widening a rollout that is failing
 updraft-fleet-server --port 8444 --data fleet.sqlite --report-token AGENTS --admin-token ADMIN [--tls cert.pem --tls-key key.pem]
 # --tls: a PEM certificate chain and a PEM key (RSA or EC), served with OpenSSL 3 (TLS 1.2 and 1.3)
@@ -449,7 +452,8 @@ With `"scripts": {"encryption": "on"}` (default `"off"`; `"required"` refuses sc
 also takes scripts only it and the signer can read, reports its public keys, and seals the output to the signer:
 `fleet push --encrypt`. Other refusals are `sealed-off` and `sealed-key`. See [docs/encrypted-scripts.md](docs/encrypted-scripts.md).
 `GET /admin/commands/<id>/machines` gives each machine's result and checks; `GET /admin/commands/<id>/output?machine=&after=`
-pages the output.
+pages the output. `GET /admin/commands/<id>/envelope` gives the signed command back as it was sent (operators only; recorded as `envelope-read`), so
+the console can check its signature and push it again.
 
 **Downloads (`fetch`).** A signed command can name a file to download (an ISO, a disk image): its file name, an
 https address (or plain http to the machine itself), its SHA-256 and its size, up to 64 GiB. An agent takes one only with
@@ -588,6 +592,7 @@ sign). The signing key can be [kept on your computer](docs/signing-keys.md), so 
 updraftctl fleet machines   --server URL --token ADMIN [--json | --csv]
 updraftctl fleet machines   ... --where 'disk.free < 10 GB'            # those a condition holds for; fleet push takes --where too
 updraftctl fleet except --server URL --token ADMIN --rule ID --machine ID --until 2027-03-01 --reason "New disk ordered"   # may fail it until then
+updraftctl fleet doctor MACHINE --server URL --token ADMIN                   # why a machine does not answer, and which setting its owner would change
 updraftctl fleet forget ID --server URL                                      # a machine that is gone for good; needs an admin's sign-in
 updraftctl fleet wake ID --server URL --token ADMIN --key FILE               # through a machine that is awake there (docs/wake.md)
 updraftctl fleet tag --server URL --token ADMIN --machine ID --add lab      # tags and notes live on the server; push --tag lab names the machines
@@ -699,7 +704,7 @@ and, with `--deploy-tool macdeployqt`, the Qt frameworks. Unlike the single-file
 runs on the finished bundle, and the test checks `codesign --verify --deep --strict` after an ad-hoc signature.
 `updraftctl dmg` wraps the app with an `/Applications` link (`hdiutil`, UDZO). `updraftctl pkg` makes an Installer
 package for MDM (`--agent-config FILE` also drops a fleet enrolment config in `/Library/Application Support/Updraft/agent.json`
-if none exists): `pkgbuild` puts the app in `/Library/Application Support/Updraft/Setup/` and a `postinstall` runs it
+if none exists; a file agents would refuse is refused here, as in the `.deb` and `.rpm`): `pkgbuild` puts the app in `/Library/Application Support/Updraft/Setup/` and a `postinstall` runs it
 silently (`--set`/`--sections` become its answers), then `productbuild [--sign IDENTITY]`. Notarization is up to you
 (`xcrun notarytool submit … --wait`, then `xcrun stapler staple`); updraftctl never handles Apple credentials.
 

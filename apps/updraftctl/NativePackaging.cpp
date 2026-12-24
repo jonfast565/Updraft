@@ -1,6 +1,7 @@
 #include "NativePackaging.h"
 #include "PackageScript.h"
 
+#include "updraft/agent/AgentConfig.h"
 #include "updraft/base/CommandLine.h"
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Fs.h"
@@ -518,8 +519,8 @@ private:
         if (std::filesystem::exists(base::Fs::path(sigPath), ec) && !read(sigPath, &s->signature)) return fail("cannot read " + sigPath);
         if (!p.isSet("agent-config")) return kOk;
         if (!read(p.value("agent-config"), &s->agentConfig)) return fail("cannot read " + p.value("agent-config"));
-        const auto j = base::Json::parse(s->agentConfig);
-        if (!j || !j->isObject()) return fail(p.value("agent-config") + " is not a JSON object");
+        std::string why;
+        if (!agent::AgentConfig::fromJson(s->agentConfig, &why)) return fail(p.value("agent-config") + " would be refused by the agent: " + why);
         return kOk;
     }
 

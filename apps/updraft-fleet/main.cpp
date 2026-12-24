@@ -72,9 +72,9 @@ int main(int argc, char **argv)
     QObject::connect(&fleetTray, &fleet_ui::FleetTray::quitRequested, &app, &QApplication::quit);
     if (tray) fleetTray.show();
 
-    window.settings()->setServer(url, token);
+    window.settings()->setServer(url);
     window.show();
-    if (!url.isEmpty() && !token.isEmpty()) window.settings()->connectButton()->click();
-    else if (!url.isEmpty() && !window.session()->resume(url)) window.session()->askToSignIn(url);
+    if (!url.isEmpty() && !token.isEmpty()) window.connectWithToken(url, token.toUtf8());
+    else if (url.isEmpty() || !window.session()->resume(url)) window.session()->askToSignIn(url);
     return app.exec();
 }

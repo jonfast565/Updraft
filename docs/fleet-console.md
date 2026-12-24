@@ -15,7 +15,7 @@ updraft-fleet --server https://fleet.example.com                        # then s
 
 Plain `http` is accepted only for `localhost`. The server address is kept in the app's settings, the sign-in in the system's
 secret store (macOS Keychain, Windows Credential Manager, Secret Service on Linux), or in memory where there is none.
-The older way, one shared admin token, still works under Settings; see [accounts.md](accounts.md). Agents must opt in to what they share (`report.telemetry`, `report.identify`,
+The older way, one shared admin token, still works: **Use an admin token…** in the sign-in window; see [accounts.md](accounts.md). Agents must opt in to what they share (`report.telemetry`, `report.identify`,
 `report.commands`; all off by default), see the README's "Fleet reports".
 
 The window, the page, the filters, sorting and columns of Machines, and the name you signed in with are as you left them. While a filter
@@ -24,6 +24,8 @@ hides machines, a button beside the filters says how many and clears it.
 ## Signing in
 
 ![Sign in](screenshots/fleet-22-sign-in-company-light.png)
+
+Signing in is a window of its own. It opens by itself when nobody is signed in, and from the button at the top right.
 
 Type the server's address, then your user name and password, and a code when your account has a second factor. If the server's owner
 set up company sign-in, **Sign in with …** opens your browser instead; the window waits, and **Cancel** stops waiting.
@@ -46,12 +48,12 @@ a rule change or a push was refused because of that, it asks whether to send it 
 | Overview | Online / needs attention / compliant / pending commands, how each product's versions are spread, who needs a person |
 | Machines | Searchable (⌘F) and filterable table; select one for its load charts (CPU and memory sparklines, a disk pie), compliance findings and evidence, its recent installs with their logs, **Script history** and **Desktop…** |
 | Software | Per product: version spread and how many machines are behind; **Push update…** |
-| Rollouts | Commands **waiting for a second signature**; **Results…** for each push and each staged rollout; **staged rollouts** ring by ring, then every command sent, with applied / refused / failed / running counts; flags a high failure rate; **Roll back…**; a script's output and an install's log per machine |
+| Rollouts | Commands **waiting for a second signature**; **Results…** for each push and each staged rollout; **staged rollouts** ring by ring, then every command sent, with applied / refused / failed / running counts; flags a high failure rate; **Push again…**, **Retry failed…** and **Roll back…**; a script's output and an install's log per machine |
 | Scripts | Every script and job the console's signed commands ran, across the fleet or for one machine: when, which machine, the interpreter, state, exit code and checks; select one for its script text (coloured for its language) and its output; **New script…** and **Open in editor** open the [script editor](#script-editor) |
 | Compliance | Rules with pass / fail / can't-tell counts, the failing machines with evidence, rule editor |
 | Activity | **This session**: what happened in this console since it started (connections, pushes, rule changes). **Server record**: what the server says every admin did |
 | Packager | Drop a file of any kind; get a package or a signed release ([packager.md](packager.md)). Works on your computer, without a server |
-| Settings | Server address, signing in, the shared admin token, notifications; [the saved signing keys](signing-keys.md) and [changing them](signing-keys.md#a-new-key-every-90-days); the operators' keys file |
+| Settings | The server and signing in to another, notifications; [the saved signing keys](signing-keys.md) and [changing them](signing-keys.md#a-new-key-every-90-days); the operators' keys file |
 | Accounts | Admins only: people, their roles and sessions, second factors, the shared token, company sign-in ([accounts.md](accounts.md)) |
 
 ![Machines](screenshots/fleet-2-machines-light.png) ![Software](screenshots/fleet-5-software.png)
@@ -60,7 +62,7 @@ a rule change or a push was refused because of that, it asks whether to send it 
 ## Pushing software
 
 The **Push** wizard asks what (install a version, roll back, check now, pause, resume), who (everyone, host groups or
-chosen machines, with a live count of who would receive it and who is skipped and why), then shows what will be signed.
+chosen machines, with a live count of who would receive it and who is skipped and why), then shows what will be signed. Opened for machines you had selected, it names them and skips the second page; **Change…** brings it back.
 
 ![Review and sign](screenshots/fleet-4-push-review.png)
 
@@ -76,6 +78,11 @@ it expires (1 hour, 24 hours or 7 days, your choice).
 **Guard rail.** The Rollouts page flags a command when failures reach 20% of the machines that answered (at least three
 answers). Refusals (window, hold, signature) are counted separately because they are not the update failing. The flag is a
 warning: it does not stop a command already sent, so use **Roll back…** (a new signed command) to undo.
+
+**Push again…** sends the selected push to the same target once more (everyone, or a group, is whoever that is now), **Retry failed…** only to those where it failed. Each is a new command with its
+own id, serial, expiry and signature, and is asked about like a first push; a script goes through its own confirmation. The console takes the old
+command's signed bytes from the server and uses them only if they carry the signature of a key this computer knows. It can't repeat screen sharing,
+terminals, macros, wakes, network boot, encrypted scripts, or a hold whose last day has passed.
 
 ## Staged rollouts
 
@@ -377,6 +384,9 @@ Pause, for one the machine reports as paused; nothing for a running VM command o
 running (they are never cut off part-way), with a line saying why. The agent has the last word: it refuses what it
 cannot do safely and says why (`not-stoppable` for a vendor installer, `cannot-pause` where the platform cannot suspend a
 process), and the refusal shows under the job command on the Rollouts page.
+
+Select several jobs to stop, pause or resume them together: one question names every job and machine, and the line beside the buttons says how many each
+can apply to. The same goes for several VMs of one host.
 
 A paused job reads **Paused** in the list, and its output stops until it is resumed. A pause lasts at most 24 hours (the
 command is valid that long), then the job goes on by itself. Stop and resume commands are valid for an hour.

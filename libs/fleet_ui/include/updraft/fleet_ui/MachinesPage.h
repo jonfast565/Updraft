@@ -91,7 +91,7 @@ signals:
     void resultsRequested(const QStringList &ids);     // of a push the selected machines share
     void scriptsRequested(const QString &id);   // the "Script history" button: that machine's jobs
     void vmPictureRequested(const QString &machine, const QString &vm);
-    void vmOpRequested(const QString &machine, fleet::VmEntry::Op op, const QString &vm, const QString &snapshot);
+    void vmOpRequested(const QString &machine, fleet::VmEntry::Op op, const QStringList &vms, const QString &snapshot);
 
 private:
     void buildCondition(QVBoxLayout *into);

@@ -45,10 +45,12 @@ public:
     void openFromHistory(const JobsView *view);    // the shown script, with whether its text is verified
     // A rule's fix, as the server keeps it, for these machines.
     void openFix(const QString &rule, const fleet::RuleFix &fix, const QStringList &machines);
+    void offer(const ScriptRunRequest &r);         // the confirmation, for a script that is not in the editor
     QString lastCommand() const { return m_command; }
 
 private:
     void run(bool again);
+    void ask(const ScriptRunRequest &r);
     void send(const ScriptRunRequest &r, const keys::KeyRef &key, bool encrypt);
     void sent(const ScriptRunRequest &r, const QString &command);
     void stage(const ScriptRunRequest &r);

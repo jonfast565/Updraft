@@ -69,6 +69,7 @@ private:
     void finish(const packager::Packager::Made &m, bool release);
     void say(const QString &text, ui_style::Tone tone);
     void refresh();
+    void rememberCorrections();
     static QString signerLine(const packager::Finding &found);
 
     BackgroundJob *m_job;

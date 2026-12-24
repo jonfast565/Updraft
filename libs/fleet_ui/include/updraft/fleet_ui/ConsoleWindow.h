@@ -15,6 +15,7 @@
 #include "updraft/fleet_ui/OverviewPage.h"
 #include "updraft/fleet_ui/ActivityPage.h"
 #include "updraft/fleet_ui/CompliancePage.h"
+#include "updraft/fleet_ui/PushAgain.h"
 #include "updraft/fleet_ui/PushDialog.h"
 #include "updraft/fleet_ui/ResultsDesk.h"
 #include "updraft/fleet_ui/RolloutPlans.h"
@@ -53,6 +54,7 @@ public:
     OverviewPage *overview() const { return m_overview; }
     MachinesPage *machines() const { return m_machines; }
     SettingsPage *settings() const { return m_settings; }
+    void connectWithToken(const QUrl &url, const QByteArray &token);   // the shared admin token
     SoftwarePage *software() const { return m_software; }
     RolloutsPage *rollouts() const { return m_rollouts; }
     CompliancePage *compliance() const { return m_compliance; }
@@ -82,10 +84,12 @@ public:
                   const QString &version = {}, const PushTarget *target = nullptr);
     PushTarget targetOf(const QString &command) const;
     // Stop, pause or resume a job, or one op on a VM: a command for that one machine, signed once the key is given.
-    static BuiltCommand jobCommand(fleet::JobControl::Op op, const QString &command, const QString &machine, qint64 lastSerial);
-    static BuiltCommand vmCommand(fleet::VmEntry::Op op, const QString &vm, const QString &machine, qint64 lastSerial, const QString &snapshot = {});
+    static BuiltCommand jobCommand(fleet::JobControl::Op op, const QString &command, const QStringList &machines, qint64 lastSerial);
+    static BuiltCommand vmCommand(fleet::VmEntry::Op op, const QStringList &vms, const QString &machine, qint64 lastSerial, const QString &snapshot = {});
     // The question before it is signed: what it does and, for a revert or a deleted snapshot, what is lost ("" otherwise).
     static QString vmSummary(const fleet::VmEntry &e, const QString &machineName);
+    // The jobs one by one, on every machine: "Stop 3 jobs:\nScript (bash) on Lab host\n...". One question for all of them.
+    void controlJobs(fleet::JobControl::Op op, const QList<QJsonObject> &jobs);
     void requestPicture(const QString &machine, const QString &vm);
     keys::KeyRef askWhichKey(fleet::CommandAction action, const QString &summary, const QString &warning = {});   // none = not signed
     // Work that harms nothing and is undone with a click (start or resume a VM, take a snapshot, pause a job, wake, a VM
@@ -134,7 +138,6 @@ private:
     void applyStyle();
     void onConnection(bool ok, const QString &problem);
     void describeLine();
-    void onConnect(const QUrl &url, const QByteArray &token);
     void refreshOverview();
     void checkEvents();
     void raise(const notify::Notification &n);
@@ -153,6 +156,7 @@ private:
     void wake(const fleet::WakePlan &plan);
     void send(const QByteArray &method, const QString &path, const QJsonObject &body, const QString &done);   // then refreshes, or says why not
     QJsonObject machineById(const QString &id) const;
+    void sendInTurn(std::vector<fleet::Command> commands, const keys::KeyRef &key);   // each after the one before, so that serials arrive in order
     void loadRules();
     void connectKeys();
     qint64 lastSerial() const;   // the highest in use, sent or waiting
@@ -184,6 +188,7 @@ private:
     void runFix(const QString &rule, const QStringList &machines);
     void askForKey();   // to open encrypted output
     PrivateScripts *m_private = nullptr;
+    PushAgain *m_pushAgain = nullptr;
     ScriptDesk *m_desk = nullptr;
     ResultsDesk *m_resultsDesk = nullptr;
     CompliancePage *m_compliance;

@@ -8,6 +8,7 @@ Drop a file or folder; get something agents install. It is a page of the [fleet 
 1. **Drop it** or choose it. The packager works out what it is and fills in name, ID, version, system and, on a Mac, who signed it. It reads the
    file and never starts it.
 2. **Look it over.** What is missing or wrong is said beside the button.
+   For an application you packaged before, your corrections (name, ID, arguments, who clicks) are filled in again and named above the form; **Use the suggestion** drops them.
 3. **Make package** saves a file in a folder. With **Signed release** it goes, signed, into an update folder or to GitHub instead.
 
 ## What becomes of a file

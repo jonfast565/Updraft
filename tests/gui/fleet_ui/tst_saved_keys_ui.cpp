@@ -9,6 +9,7 @@
 #include "updraft/base/Time.h"
 #include "updraft/db/Database.h"
 #include "updraft/fleet/CommandKeys.h"
+#include "updraft/fleet/CommandSigner.h"
 #include "updraft/fleet_ui/Choices.h"
 #include "updraft/fleet_ui/ConsoleWindow.h"
 #include "updraft/fleet_ui/PushPlanner.h"
@@ -107,7 +108,7 @@ struct World {
         e.op = op;
         e.name = name.toStdString();
         e.snapshot = snapshot.toStdString();
-        w->requestControl(ConsoleWindow::vmCommand(op, name, kId, next(), snapshot), ConsoleWindow::vmSummary(e, "Lab host"), QString::fromStdString(fleet::Vms::warning(e)));
+        w->requestControl(ConsoleWindow::vmCommand(op, {name}, kId, next(), snapshot), ConsoleWindow::vmSummary(e, "Lab host"), QString::fromStdString(fleet::Vms::warning(e)));
     }
 };
 
@@ -134,7 +135,7 @@ public:
         goes([&] { d.vm(VmOp::Suspend, "lab02"); });
         goes([&] { d.vm(VmOp::Snapshot, "lab02", "before-3"); });
         for (const auto op : {fleet::JobControl::Op::Pause, fleet::JobControl::Op::Resume})
-            goes([&] { d.w->requestControl(ConsoleWindow::jobCommand(op, "cmd-1a2b3c4d5e6f7a8b", kId, d.next()), "Pause it."); });
+            goes([&] { d.w->requestControl(ConsoleWindow::jobCommand(op, "cmd-1a2b3c4d5e6f7a8b", {kId}, d.next()), "Pause it."); });
         goes([&] { d.w->requestPicture(kId, "lab02"); });   // last: it counts its own serial
         UPDRAFT_COMPARE(ring.store->reads, 0);   // held since it was saved
     }
@@ -148,13 +149,13 @@ public:
         d.vm(VmOp::Delete, "lab02");
         d.vm(VmOp::Revert, "lab02", "x1");
         d.vm(VmOp::DeleteSnapshot, "lab02", "x1");
-        d.w->requestControl(ConsoleWindow::jobCommand(fleet::JobControl::Op::Stop, "cmd-1a2b3c4d5e6f7a8b", kId, 0), "Stop it.");
+        d.w->requestControl(ConsoleWindow::jobCommand(fleet::JobControl::Op::Stop, "cmd-1a2b3c4d5e6f7a8b", {kId}, 0), "Stop it.");
         UPDRAFT_COMPARE(int(d.asked.size()), 5);
-        d.w->requestControl(ConsoleWindow::vmCommand(VmOp::Start, "lab01", kId, 0), "Start it.", "Something to know.");   // a warning
+        d.w->requestControl(ConsoleWindow::vmCommand(VmOp::Start, {"lab01"}, kId, 0), "Start it.", "Something to know.");   // a warning
         UPDRAFT_COMPARE(int(d.asked.size()), 6);
 
         // more than one machine, everyone, and a script are never harmless
-        fleet::Command c = *ConsoleWindow::vmCommand(VmOp::Start, "lab01", kId, 0).command;
+        fleet::Command c = *ConsoleWindow::vmCommand(VmOp::Start, {"lab01"}, kId, 0).command;
         REQUIRE(ConsoleWindow::harmless(c));
         auto two = c;
         two.machines.push_back("fedcba9876543210");
@@ -434,6 +435,180 @@ public:
         UPDRAFT_COMPARE(KeyRing::shared().signer(Role::Commands)->publicKey, next);
     }
 
+    // The same command once more, or only where it failed: from the signed bytes, asked about, and signed anew.
+    void aPushGoesOutAgain()
+    {
+        Ring ring;
+        ring.save();
+        World d;
+        const QString other = "fedcba9876543210";
+        UPDRAFT_COMPARE(d.call("POST", "/v1/report", R"({"reports":[{"type":"telemetry","machine":"fedcba9876543210","platform":"macos-arm64","agent":"1.2.0","label":"Front desk","facts":{}}]})").status, 200);
+        const auto send = [&](const std::string &key) {
+            PushTarget t;
+            t.machines = {kId.toStdString(), other.toStdString()};
+            const auto built = PushPlanner::build(fleet::CommandAction::Install, "acme-app", "2.1.0", t, false, QDateTime::currentDateTimeUtc(), d.next());
+            REQUIRE_MESSAGE(built.command, built.error);
+            UPDRAFT_COMPARE(d.call("POST", "/admin/commands", fleet::CommandSigner::sign(*built.command, key)).status, 200);
+            return *built.command;
+        };
+        const auto first = send(ring.key);
+        const std::string result = R"({"reports":[{"type":"command_result","machine":")" + kId.toStdString() + R"(","command":")" + first.id + R"(","outcome":"failed","code":"download","final":true}]})";
+        UPDRAFT_COMPARE(d.call("POST", "/v1/report", result).status, 200);
+        d.client.refresh();
+        d.w->showPage(ConsoleWindow::RolloutsIdx);
+        RolloutsPage *page = d.w->rollouts();
+        REQUIRE((!page->againButton()->isEnabled() && !page->retryButton()->isEnabled()));   // nothing chosen
+        UPDRAFT_TRY(page->table()->rowCount() == 1 && d.client.machines().size() == 2, 10000);
+        page->table()->selectRow(0);
+        UPDRAFT_TRY(page->againButton()->isEnabled() && page->retryButton()->isEnabled(), 10000);
+        snapBoth(d.w.get(), "keys-20-push-again");
+
+        page->againButton()->click();   // the prompt says no
+        UPDRAFT_TRY(d.asked.size() == 1, 10000);
+        REQUIRE_MESSAGE((d.asked[0].contains("acme-app 2.1.0") && d.asked[0].contains("Lab host") && d.asked[0].contains("Front desk")), qPrintable(d.asked[0]));
+        UPDRAFT_COMPARE(d.sent(), 1);
+        const QString keyFile = ring.file("signing.key", ring.key);
+        d.w->setKeyPrompt([&](const QString &summary, const QString &) { d.asked << summary; return keyFile; });
+        page->retryButton()->click();
+        UPDRAFT_TRY(d.sent() == 2, 10000);
+        REQUIRE_MESSAGE((d.asked[1].contains("Lab host") && !d.asked[1].contains("Front desk")), qPrintable(d.asked[1]));
+        const auto newest = base::Json::parse(d.call("GET", "/admin/commands").body).value()["commands"][0];
+        UPDRAFT_COMPARE(newest["targets"]["machines"].size(), std::size_t(1));
+        REQUIRE((newest["id"].asString() != first.id && newest["serial"].asInt() > first.serial));
+
+        // signed by nobody this computer knows: not offered for signing
+        d.serial = newest["serial"].asInt();
+        send(Crypto::generateKeyPair().secretKey);
+        d.client.refresh();
+        UPDRAFT_TRY_COMPARE(page->table()->rowCount(), 3, 10000);
+        page->table()->selectRow(0);
+        d.w->showNotice({}, ui_style::Tone::Neutral);
+        page->againButton()->click();
+        UPDRAFT_TRY(d.w->banner()->text().contains("key this computer knows"), 10000);
+        UPDRAFT_COMPARE(d.sent(), 3);
+        UPDRAFT_COMPARE(d.asked.size(), 2);
+    }
+
+    // A script sent again goes through the scripts' own confirmation, with its typed count.
+    void aScriptGoesOutAgainThroughItsOwnQuestion()
+    {
+        Ring ring;
+        ring.save();
+        World d;
+        PushTarget t;
+        t.machines = {kId.toStdString()};
+        fleet::Script s;
+        s.interpreter = "bash";
+        s.body = "echo again\n";
+        const auto built = PushPlanner::buildScript(s, t, QDateTime::currentDateTimeUtc(), d.next());
+        REQUIRE(built.command);
+        UPDRAFT_COMPARE(d.call("POST", "/admin/commands", fleet::CommandSigner::sign(*built.command, ring.key)).status, 200);
+        d.client.refresh();
+        d.w->showPage(ConsoleWindow::RolloutsIdx);
+        UPDRAFT_TRY_COMPARE(d.w->rollouts()->table()->rowCount(), 1, 10000);
+        d.w->rollouts()->table()->selectRow(0);
+        QString seen;
+        d.w->scriptDesk()->setConfirm([&](const ScriptRunRequest &r, auto &&...) { seen = QString::fromStdString(r.script.body); return ScriptDesk::Confirmation{}; });
+        d.w->rollouts()->againButton()->click();
+        UPDRAFT_TRY(!seen.isEmpty(), 10000);
+        UPDRAFT_COMPARE(seen, QString("echo again\n"));
+        UPDRAFT_COMPARE(d.sent(), 1);
+        REQUIRE(d.asked.isEmpty());
+    }
+
+    // Several VMs or jobs: one question that names them all, and only what the button can apply to.
+    void severalVmsAndJobsAtOnce()
+    {
+        Ring ring;
+        ring.save();
+        World d;
+        const QString keyFile = ring.file("signing.key", ring.key);
+        d.w->showPage(ConsoleWindow::MachinesIdx);
+        d.w->machines()->selectMachine(kId);
+        VmPanel *vms = d.w->machines()->vms();
+        UPDRAFT_TRY(vms->table()->rowCount() == 2, 10000);
+        vms->table()->selectAll();
+        UPDRAFT_COMPARE(vms->selectedVms().size(), 2);
+        REQUIRE((vms->selectedVm().isEmpty() && !vms->pictureButton()->isEnabled() && vms->stopButton()->isEnabled()));
+        vms->stopButton()->click();
+        UPDRAFT_COMPARE(d.asked.size(), 1);
+        UPDRAFT_COMPARE(d.asked[0], QString("Stop the VM “lab02” on Lab host."));   // the other is suspended
+        UPDRAFT_COMPARE(d.call("POST", "/v1/report", R"({"reports":[{"type":"telemetry","machine":")" + kId.toStdString() + R"(","platform":"macos-arm64","agent":"1.2.0","label":"Lab host","facts":{"vm.lab01":"started","vm.lab02":"started"}}]})").status, 200);
+        d.client.refresh();
+        UPDRAFT_TRY(vms->table()->item(0, 1)->text() == vms->table()->item(1, 1)->text(), 10000);
+        UPDRAFT_COMPARE(vms->selectedVms().size(), 2);
+        vms->stopButton()->click();
+        UPDRAFT_COMPARE(d.asked.size(), 2);
+        REQUIRE_MESSAGE(d.asked[1].contains("the VMs “lab01”, “lab02” on Lab host"), qPrintable(d.asked[1]));
+
+        // two jobs from two commands
+        const auto start = [&] {
+            PushTarget t;
+            t.machines = {kId.toStdString()};
+            fleet::Script s;
+            s.interpreter = "bash";
+            s.body = "sleep 600\n";
+            const auto built = PushPlanner::buildScript(s, t, QDateTime::currentDateTimeUtc(), d.next());
+            REQUIRE(built.command);
+            UPDRAFT_COMPARE(d.call("POST", "/admin/commands", fleet::CommandSigner::sign(*built.command, ring.key)).status, 200);
+            const std::string r = R"({"reports":[{"type":"command_result","machine":")" + kId.toStdString() + R"(","command":")" + built.command->id + R"(","outcome":"applied","code":"started"}]})";
+            UPDRAFT_COMPARE(d.call("POST", "/v1/report", r).status, 200);
+            return QString::fromStdString(built.command->id);
+        };
+        const QString one = start(), two = start();
+        d.client.refresh();
+        d.w->showPage(ConsoleWindow::ScriptsIdx);
+        JobsView *jobs = d.w->scripts()->view();
+        UPDRAFT_TRY_COMPARE(jobs->table()->rowCount(), 2, 10000);
+        jobs->table()->selectAll();
+        UPDRAFT_COMPARE(jobs->selectedJobs().size(), 2);
+        REQUIRE((jobs->selectedJob().isEmpty() && jobs->stopButton()->isEnabled() && !jobs->resumeButton()->isEnabled() && !jobs->resultsButton()->isEnabled()));
+        snapBoth(d.w.get(), "keys-21-several-jobs");
+        d.client.refresh();
+        test::Wait::wait(400);
+        UPDRAFT_COMPARE(jobs->selectedJobs().size(), 2);   // a refresh keeps them
+        d.asked.clear();
+        d.w->setKeyPrompt([&](const QString &summary, const QString &) { d.asked << summary; return keyFile; });
+        jobs->stopButton()->click();
+        UPDRAFT_TRY(d.sent() == 4, 10000);
+        UPDRAFT_COMPARE(d.asked.size(), 1);
+        REQUIRE_MESSAGE((d.asked[0].startsWith("Stop 2 jobs") && d.asked[0].contains(one) && d.asked[0].contains(two) && d.asked[0].contains("Lab host")), qPrintable(d.asked[0]));
+    }
+
+    // Machines chosen beforehand are not asked for again, but named, and can be changed.
+    void theWizardSkipsWhatIsKnown()
+    {
+        QJsonArray machines;
+        for (const auto &[id, label] : {std::pair{"0123456789abcdef", "Lab host"}, std::pair{"fedcba9876543210", "Front desk"}})
+            machines.append(QJsonObject{{"id", id}, {"label", label}, {"platform", "macos-arm64"}, {"presence", "Online"}});
+        PushDialog dlg(machines, 3);
+        dlg.preset(fleet::CommandAction::CheckNow, {});
+        dlg.presetMachines({kId});
+        dlg.show();
+        REQUIRE((dlg.chosenFor()->isVisible() && dlg.chosenFor()->text() == "For: Lab host"));
+        snapBoth(&dlg, "keys-22-push-known");
+        dlg.next();
+        UPDRAFT_COMPARE(dlg.currentId(), dlg.pageIds().last());
+        REQUIRE_MESSAGE(dlg.review()->text().contains("Lab host"), qPrintable(dlg.review()->text()));
+        dlg.back();
+        dlg.otherMachines()->click();
+        REQUIRE(!dlg.chosenFor()->isVisible());
+        dlg.next();
+        REQUIRE(dlg.currentId() != dlg.pageIds().last());
+        dlg.machinePicker()->search()->setText("front");
+        REQUIRE((dlg.machinePicker()->list()->item(0)->isHidden() && !dlg.machinePicker()->list()->item(1)->isHidden()));
+        UPDRAFT_COMPARE(dlg.machinePicker()->chosen(), QStringList{kId});   // hidden is not unticked
+        snapBoth(&dlg, "keys-23-push-search");
+
+        PushDialog unknown(machines, 3);
+        unknown.preset(fleet::CommandAction::CheckNow, {});
+        unknown.presetMachines({"00000000000000aa"});   // forgotten meanwhile: who gets it has to be asked
+        unknown.show();
+        REQUIRE(!unknown.chosenFor()->isVisible());
+        unknown.next();
+        REQUIRE(unknown.currentId() != unknown.pageIds().last());
+    }
+
 private:
     static void snapBoth(QWidget *w, const char *name)
     {
@@ -456,3 +631,7 @@ UPDRAFT_CASE(TstSavedKeysUi, withoutAKeyOrWhenItIsRefusedThereIsADialog)
 UPDRAFT_CASE(TstSavedKeysUi, aPickedKeyIsRememberedOnlyWhenAccepted)
 UPDRAFT_CASE(TstSavedKeysUi, settingsListAddAndRemove)
 UPDRAFT_CASE(TstSavedKeysUi, changingTheKey)
+UPDRAFT_CASE(TstSavedKeysUi, aPushGoesOutAgain)
+UPDRAFT_CASE(TstSavedKeysUi, aScriptGoesOutAgainThroughItsOwnQuestion)
+UPDRAFT_CASE(TstSavedKeysUi, severalVmsAndJobsAtOnce)
+UPDRAFT_CASE(TstSavedKeysUi, theWizardSkipsWhatIsKnown)

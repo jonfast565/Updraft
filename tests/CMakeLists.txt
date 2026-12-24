@@ -84,6 +84,7 @@ endforeach()
 target_compile_definitions(tst_audit PRIVATE UPDRAFTCTL_EXE="$<TARGET_FILE:updraftctl>")
 add_dependencies(tst_audit updraftctl)
 target_compile_definitions(tst_fleet_care PRIVATE UPDRAFTCTL_EXE="$<TARGET_FILE:updraftctl>")
+target_link_libraries(tst_fleet_care PRIVATE Updraft::agent)   # reads what updraftctl fleet init wrote
 add_dependencies(tst_fleet_care updraftctl)
 target_compile_definitions(tst_fleet_server_bin PRIVATE FLEET_SERVER_BIN="$<TARGET_FILE:updraft-fleet-server>")
 add_dependencies(tst_fleet_server_bin updraft-fleet-server)
@@ -332,7 +333,7 @@ updraft_add_test(tst_rotation SOURCES rotation/tst_rotation.cpp LIBS Updraft::ro
 updraft_add_test(tst_two_keys SOURCES agent/tst_two_keys.cpp LIBS Updraft::rotation Updraft::io_curl Updraft::agent Updraft::publish Updraft::package Updraft::uds_lang updraft_fleetserver updraft_testsupport)
 updraft_add_test(tst_script_languages SOURCES agent/tst_script_languages.cpp LIBS Updraft::io_curl Updraft::agent Updraft::package Updraft::uds_lang updraft_testsupport)
 updraft_add_test(tst_linux_packaging SOURCES setup/tst_linux_packaging.cpp ${CMAKE_SOURCE_DIR}/apps/updraftctl/NativePackaging.cpp ${CMAKE_SOURCE_DIR}/apps/updraftctl/PackageScript.cpp
-                 LIBS Updraft::package Updraft::uds_lang Updraft::uds_runtime)
+                 LIBS Updraft::package Updraft::uds_lang Updraft::uds_runtime Updraft::agent)
 target_include_directories(tst_linux_packaging PRIVATE ${CMAKE_SOURCE_DIR}/apps/updraftctl)
 target_compile_definitions(tst_linux_packaging PRIVATE UPDRAFTCTL_EXE="$<TARGET_FILE:updraftctl>")
 add_dependencies(tst_linux_packaging updraftctl)

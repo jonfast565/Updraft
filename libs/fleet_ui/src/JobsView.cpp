@@ -15,6 +15,7 @@
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QLocale>
+#include <QSet>
 #include <QSplitter>
 #include <QVBoxLayout>
 
@@ -67,7 +68,7 @@ JobsView::JobsView(QWidget *parent)
 {
     m_table->setHorizontalHeaderLabels({"When", "Machine", "Job", "State", "Exit code", "Checks", "Output"});
     m_table->setSelectionBehavior(QAbstractItemView::SelectRows);
-    m_table->setSelectionMode(QAbstractItemView::SingleSelection);
+    m_table->setSelectionMode(QAbstractItemView::ExtendedSelection);
     m_table->setEditTriggers(QAbstractItemView::NoEditTriggers);
     m_table->verticalHeader()->hide();
     m_table->setShowGrid(false);
@@ -105,7 +106,7 @@ JobsView::JobsView(QWidget *parent)
     for (const auto &[button, op] : {std::pair{m_stop, Op::Stop}, std::pair{m_pause, Op::Pause}, std::pair{m_resume, Op::Resume}}) {
         controls->addWidget(button);
         connect(button, &QPushButton::clicked, this, [this, op] {
-            if (!selectedCommand().isEmpty()) emit controlRequested(op, selectedCommand(), selectedMachine());
+            if (const auto jobs = JobControls::fit(op, selectedJobs()); !jobs.isEmpty()) emit controlRequested(op, jobs);
         });
     }
     controls->addWidget(m_controlNote, 1);
@@ -141,7 +142,7 @@ JobsView::JobsView(QWidget *parent)
     auto *l = new QVBoxLayout(this);
     l->setContentsMargins(0, 0, 0, 0);
     l->addWidget(split);
-    connect(m_table, &QTableWidget::itemSelectionChanged, this, [this] { updateControls(); emit jobSelected(selectedCommand(), selectedMachine()); });
+    connect(m_table, &QTableWidget::itemSelectionChanged, this, [this] { emit jobSelected(selectedCommand(), selectedMachine()); updateControls(); });
     clearDetail();
 }
 
@@ -175,7 +176,8 @@ void JobsView::setMachineNames(const QHash<QString, QString> &names)
 
 void JobsView::setJobs(const QJsonArray &jobs)
 {
-    const QString keepCommand = selectedCommand(), keepMachine = selectedMachine();
+    QSet<std::pair<QString, QString>> keep;
+    for (const QJsonObject &j : selectedJobs()) keep.insert({j.value(u"command").toString(), j.value(u"machine").toString()});
     const QSignalBlocker block(m_table);
     m_jobs = jobs;
     m_table->setRowCount(0);
@@ -196,7 +198,8 @@ void JobsView::setJobs(const QJsonArray &jobs)
         set(Exit, hasExit && j.value(u"final").toBool() ? QString::number(j.value(u"exit_code").toInt()) + (j.value(u"timed_out").toBool() ? QStringLiteral(" (timed out)") : QString()) : QString());
         set(Checks, ScriptOutputView::checksText(j));
         set(Output, RemovedText::size(j));
-        if (j.value(u"command").toString() == keepCommand && j.value(u"machine").toString() == keepMachine) m_table->selectRow(row);
+        if (keep.contains({j.value(u"command").toString(), j.value(u"machine").toString()}))
+            m_table->selectionModel()->select(m_table->model()->index(row, 0), QItemSelectionModel::Select | QItemSelectionModel::Rows);
     }
     m_table->setAccessibleDescription(QStringLiteral("%1 jobs").arg(jobs.size()));
     updateControls();
@@ -205,11 +208,16 @@ void JobsView::setJobs(const QJsonArray &jobs)
 // Offered only where they can apply to what the machine last reported; the agent still has the last word.
 void JobsView::updateControls()
 {
-    const JobControls::Allowed a = JobControls::of(selectedJob());
-    m_stop->setEnabled(a.stop);
-    m_pause->setEnabled(a.pause);
-    m_resume->setEnabled(a.resume);
-    m_controlNote->setText(a.note);
+    using Op = fleet::JobControl::Op;
+    const auto jobs = selectedJobs();
+    QStringList note;
+    for (const auto &[button, op] : {std::pair{m_stop, Op::Stop}, std::pair{m_pause, Op::Pause}, std::pair{m_resume, Op::Resume}}) {
+        const auto fit = JobControls::fit(op, jobs).size();
+        button->setEnabled(fit > 0);
+        if (jobs.size() > 1 && fit > 0) note << QStringLiteral("%1: %2 of %3").arg(JobControls::opText(op)).arg(fit).arg(jobs.size());
+    }
+    m_controlNote->setText(jobs.size() > 1 ? note.isEmpty() ? QStringLiteral("None of these can be stopped or paused.") : note.join(QStringLiteral(" · ")) : JobControls::of(selectedJob()).note);
+    if (jobs.size() > 1) m_title->setText(QStringLiteral("%1 jobs").arg(jobs.size()));
     updateSigners();
     m_results->setEnabled(!selectedCommand().isEmpty());
 }
@@ -231,8 +239,15 @@ void JobsView::updateSigners()
 
 QJsonObject JobsView::selectedJob() const
 {
-    const auto sel = m_table->selectedItems();
-    return sel.isEmpty() ? QJsonObject() : m_jobs.at(sel.first()->row()).toObject();
+    const auto jobs = selectedJobs();
+    return jobs.size() == 1 ? jobs.first() : QJsonObject();
+}
+
+QList<QJsonObject> JobsView::selectedJobs() const
+{
+    QList<QJsonObject> out;
+    for (const QModelIndex &i : m_table->selectionModel()->selectedRows()) out << m_jobs.at(i.row()).toObject();
+    return out;
 }
 
 // What a reader may believe about the text: the server's copy is only a copy; the console vouches for what it signed itself.

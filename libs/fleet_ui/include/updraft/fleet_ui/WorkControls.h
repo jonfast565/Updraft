@@ -25,6 +25,7 @@ public:
         QString note;   // why some are not offered, for the row under the buttons
     };
     static Allowed of(const QJsonObject &job);
+    static QList<QJsonObject> fit(fleet::JobControl::Op op, const QList<QJsonObject> &jobs);   // those `op` can apply to
     static bool ended(const QJsonObject &job);
     static bool paused(const QJsonObject &job);
     static QString opText(fleet::JobControl::Op op);   // "Stop", "Pause", "Resume"
@@ -55,7 +56,8 @@ public:
     static QList<Vm> vmsOf(const QJsonObject &facts);
     static Allowed allowed(const QString &lastOp);
     static QString lastOpText(const QString &lastOp);
-    QString selectedVm() const;
+    QString selectedVm() const;                       // "" when none or several are chosen
+    QStringList selectedVms() const;
 
     QTableWidget *table() const { return m_table; }
     QPushButton *startButton() const { return m_start; }
@@ -74,9 +76,10 @@ public:
 
 signals:
     void pictureRequested(const QString &name);
-    void opRequested(fleet::VmEntry::Op op, const QString &name, const QString &snapshot);   // snapshot: "" for the other ops
+    void opRequested(fleet::VmEntry::Op op, const QStringList &names, const QString &snapshot);   // snapshot: "" for the other ops
 
 private:
+    QStringList fit(bool Allowed::*what) const;       // the chosen ones it can follow for
     static QString suggestedSnapshot();
     QLayout *snapshotArea();
     void showSnapshots();

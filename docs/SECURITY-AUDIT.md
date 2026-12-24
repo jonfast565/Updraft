@@ -715,6 +715,15 @@ Accepted, or open:
 | Info | Passwords pass through JSON values that are not wiped. | Only the copy given to Argon2 is. |
 | Info | Credential Manager and Secret Service code, and the tables on PostgreSQL, are written but were not run. | |
 
+## Pushing again, and signing in with a token (design review, not an audit of the code)
+- **A repeated command is a new one.** The server gives back the old envelope; the console checks its signature over the raw bytes against the keys this computer
+  knows, and its id against the one asked for, before it reads anything. So a server can hold a command back, but not put another in its place. The new
+  command has its own serial, expiry and signature, and is asked about. A push to everyone or to a group goes to
+  whoever that is now, and the question says so.
+- **Reading an envelope needs the operator role** and is recorded, because a script's text is in it. Encrypted scripts can't be repeated.
+- **The admin token** is checked with the server before it is saved, and goes to the secret store only.
+- **`fleet init`** turns nothing optional on and never writes over a file. **`fleet doctor`** only reads what the server has; it names the owner's setting but cannot change it.
+
 ## Checked and fine
 - Policies and manifests are signature-checked before they are parsed, and an unverified policy is never used as a fallback. Older serials, and changes made under the same serial, are rejected.
 - Package size and hash from the signed manifest are checked after download, on a cache hit, and after a delta rebuild. An unverified delta base is harmless because the output is checked.

@@ -1,0 +1,163 @@
+#include "DoctorCommand.h"
+
+#include "Fleet.h"
+#include "FleetProfile.h"
+#include "updraft/base/Time.h"
+#include "updraft/fleet/CommandKeys.h"
+#include "updraft/keys/KeyRing.h"
+
+#include <algorithm>
+#include <iostream>
+#include <map>
+
+using updraft::base::CommandLine;
+using updraft::base::Json;
+using updraft::base::Time;
+using updraft::fleet::KeyFingerprint;
+
+namespace {
+constexpr int kOk = 0, kFail = 1, kUsage = 2, kLookedAt = 10;
+
+const char *const kText = "usage: updraftctl fleet doctor MACHINE --server URL [--token T]   (its id, the start of it, or its label; exit code 1: something is wrong)\n";
+
+bool has(const Json &list, const std::string &text)
+{
+    return list.isArray() && std::any_of(list.array().begin(), list.array().end(), [&](const Json &v) { return v.asString() == text; });
+}
+} // namespace
+
+int DoctorCommand::run(const std::vector<std::string> &args)
+{
+    CommandLine p("updraftctl fleet doctor", "Why a machine does not answer");
+    p.add({"server", "url", "Fleet server base URL", ""})
+        .add({"token", "token", "Admin token (or UPDRAFT_FLEET_TOKEN; without one, your sign-in from fleet login)", ""})
+        .positionals(1, 1, "MACHINE");
+    std::string why;
+    if (!p.parse(args, &why)) { std::cerr << "error: " << why << "\n" << kText; return kUsage; }
+    if (p.helpRequested()) { std::cout << kText << "\n" << p.helpText(); return kOk; }
+    FleetProfile::fill(&p);
+    if (!p.isSet("server")) { std::cerr << "error: --server is needed\n" << kText; return kUsage; }
+    return DoctorCommand(p).look();
+}
+
+std::optional<Json> DoctorCommand::get(const std::string &path, std::string *why) const
+{
+    const std::string server = m_p.value("server");
+    return FleetCommand::call(server, FleetCommand::tokenFor(server, m_p.value("token")), "GET", path, {}, why);
+}
+
+int DoctorCommand::look()
+{
+    std::string why;
+    const auto all = get("/admin/machines", &why);
+    if (!all) { std::cerr << "error: " << why << "\n"; return kFail; }
+    const std::string server = m_p.value("server");
+    const auto ids = FleetCommand::machineIds(server, FleetCommand::tokenFor(server, m_p.value("token")), {m_p.positional()[0]}, &why);
+    for (const Json &m : (*all)["machines"].array()) if (ids && m["id"].asString() == ids->front()) m_machine = m;
+    if (!m_machine.isObject()) {
+        std::cout << (ids ? "The server has never heard from it.\n" : why + "\n")
+                  << "  On the machine: is updraftd running (updraftctl agent status), and is report.url in its agent.json this server's address, ending in /v1/report?\n"
+                  << "  A server started with --report-token needs the same one in report.token.\n";
+        return kFail;
+    }
+    m_id = ids->front();
+    std::cout << (m_machine["label"].asString().empty() ? m_id : m_machine["label"].asString() + " (" + m_id + ")") << ", agent " << m_machine["agent"].asString() << ", " << m_machine["platform"].asString() << "\n";
+    presence();
+    keys();
+    commands();
+    if (m_problems == 0) std::cout << "Nothing wrong from here.\n";
+    return m_problems == 0 ? kOk : kFail;
+}
+
+void DoctorCommand::fine(const std::string &text) { std::cout << "  ok     " << text << "\n"; }
+
+void DoctorCommand::wrong(const std::string &text, const std::string &todo)
+{
+    ++m_problems;
+    std::cout << "  WRONG  " << text << "\n         " << todo << "\n";
+}
+
+std::string DoctorCommand::ago(const std::string &iso)
+{
+    const auto then = Time::parseIso(iso);
+    if (!then) return "at an unknown time";
+    const auto minutes = std::max<std::int64_t>(0, std::chrono::duration_cast<std::chrono::minutes>(Time::now() - *then).count());
+    if (minutes < 120) return std::to_string(minutes) + " min ago";
+    return minutes < 48 * 60 ? std::to_string(minutes / 60) + " hours ago" : std::to_string(minutes / (24 * 60)) + " days ago";
+}
+
+void DoctorCommand::presence()
+{
+    const std::string &state = m_machine["presence"].asString();
+    const std::string last = "last reported " + ago(m_machine["last_seen"].asString()), every = "it checks every " + std::to_string(m_machine["interval_minutes"].asInt()) + " min";
+    if (state == "Online") return fine(last + "; " + every);
+    wrong(last + "; " + every, "It is off, asleep or without a network, or its agent has stopped. On the machine: updraftctl agent status. To wake it: updraftctl fleet wake");
+}
+
+void DoctorCommand::keys()
+{
+    const Json &t = m_machine["trust"];
+    if (!t.isObject()) return fine("has not said which signing keys it trusts (an older agent, or report.state is off)");
+    if (t["problem"].asString() == "damaged") return wrong("its record of signing keys is damaged", "Install the agent again.");
+    if (t["problem"].asString() == "refused") return wrong("it refused the published signing keys", "Is keys.json next to the policy the one you published? See docs/key-chain.md.");
+    const auto saved = updraft::keys::KeyRing::shared().signer(updraft::keys::Role::Commands);
+    if (!saved) return fine("trusts " + std::to_string(t["publisher"].size()) + " publisher key(s); none is saved here to compare with");
+    const std::string mine = KeyFingerprint::of(saved->publicKey);
+    if (has(t["publisher"], mine) || has(t["commands"], mine)) return fine("trusts the signing key saved here");
+    wrong("does not trust the signing key saved here (" + KeyFingerprint::shortForm(mine) + ")", "Commands signed with it are refused. Its owner sets public_key or command_keys in agent.json.");
+}
+
+bool DoctorCommand::isFor(const Json &targets) const
+{
+    if (targets["all"].asBool() || has(targets["machines"], m_id)) return true;
+    const auto &groups = m_machine["host_groups"].array();
+    return std::any_of(groups.begin(), groups.end(), [&](const Json &g) { return has(targets["host_groups"], g.asString()); });
+}
+
+void DoctorCommand::commands()
+{
+    std::string why;
+    const auto list = get("/admin/commands", &why);
+    if (!list) return wrong("its commands can't be read: " + why, "Sign in with a role that may.");
+    int looked = 0;
+    for (const Json &c : (*list)["commands"].array()) {
+        if (!isFor(c["targets"]) || looked == kLookedAt) continue;
+        ++looked;
+        answer(c);
+    }
+    if (m_silent > 0)
+        wrong("has reported since, but not answered " + std::to_string(m_silent) + " command(s)", "Its owner has to turn on report.commands in agent.json. A command it can't verify gets no answer either.");
+    if (m_missed > 0) wrong(std::to_string(m_missed) + " command(s) expired before it took them", "Push again, with a longer --valid-for if it is often away.");
+    if (looked == 0) fine("no command was sent to it");
+}
+
+void DoctorCommand::answer(const Json &command)
+{
+    std::string why;
+    const std::string id = command["id"].asString(), what = command["action"].asString() + " " + id;
+    const auto r = get("/admin/commands/" + id + "/machines", &why);
+    if (!r) return;
+    for (const Json &m : (*r)["machines"].array()) {
+        if (m["machine"].asString() != m_id) continue;
+        const std::string &outcome = m["outcome"].asString(), &code = m["code"].asString();
+        if (outcome == "applied") return fine(what + ": taken " + ago(m["received"].asString()));
+        const std::string owner = setting(code);
+        return wrong(what + ": " + outcome + (code.empty() ? "" : " (" + code + ")"), owner.empty() ? "See updraftctl fleet results " + id : "Its owner has to turn on " + owner + " in agent.json.");
+    }
+    const auto sent = Time::parseIso(command["received"].asString()), seen = Time::parseIso(m_machine["last_seen"].asString());
+    if (command["expired"].asBool()) ++m_missed;
+    else if (sent && seen && *seen > *sent) ++m_silent;
+    else fine(what + ": waiting for it");
+}
+
+std::string DoctorCommand::setting(const std::string &code)
+{
+    static const std::map<std::string, std::string> settings{
+        {"scripts-off", "scripts.enabled"},       {"interpreter", "that language in scripts.interpreters"}, {"packages-off", "os_packages.enabled"}, {"remove-off", "os_packages.remove"},
+        {"upgrade-off", "os_packages.upgrade"},   {"os-updates-off", "os_updates.enabled"},   {"hold-off", "os_updates.hold"},   {"vms-off", "vms.enabled"},
+        {"pictures-off", "vms.pictures"},         {"downloads-off", "downloads.enabled"},     {"collect-off", "collect.enabled"}, {"restart-off", "restart.enabled"},
+        {"wake-off", "wake.send"},                {"desktop-off", "desktop.enabled"},         {"control-off", "desktop.control"}, {"macros-off", "desktop.macros"},
+        {"terminal-off", "terminal.enabled"},     {"netboot-off", "netboot.enabled"},         {"hypervisor-off", "that hypervisor in vms.hypervisors"}};
+    const auto it = settings.find(code);
+    return it == settings.end() ? std::string() : it->second;
+}

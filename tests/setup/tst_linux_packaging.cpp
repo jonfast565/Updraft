@@ -78,7 +78,7 @@ bool writeFile(const std::string &path, const std::string &d, bool exec = false)
 }
 
 // a stand-in for updraft-setup that records how it was called
-const std::string kAgentJson1 = R"({"report":{"url":"https://fleet.example/v1/report"}})";
+const std::string kAgentJson1 = R"({"policy_repo":"acme/policy","public_key":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=","products":[],"report":{"url":"https://fleet.example/v1/report"}})";
 const std::string kAgentJson2 = R"({"report":{"url":"https://fleet.example/v1/report","token":"t"}})";
 const std::string kFakeSetup = "#!/bin/sh\necho \"$@\" >> \"$UPDRAFT_PKG_ROOT/calls.log\"\n";
 
@@ -457,6 +457,8 @@ public:
         REQUIRE_MESSAGE(::updraft::base::Text::contains(t, "needs a linux package"), (t).c_str());
         REQUIRE(ctl({"deb", d.path() + "/lin.upkg", "-o", d.path() + "/b.deb", "--stub", d.path() + "/setup-x64", "--arch", "arm64"}, &t) != 0);
         REQUIRE(ctl({"deb", d.path() + "/lin.upkg", "-o", d.path() + "/b.deb", "--stub", d.path() + "/setup-x64", "--agent-config", d.path() + "/bad.json"}, &t) != 0);
+        REQUIRE(writeFile(d.path() + "/keyless.json", R"({"policy_repo":"acme/policy"})"));   // JSON, but no agent starts with it
+        REQUIRE(ctl({"deb", d.path() + "/lin.upkg", "-o", d.path() + "/b.deb", "--stub", d.path() + "/setup-x64", "--agent-config", d.path() + "/keyless.json"}, &t) != 0);
         REQUIRE(ctl({"deb", d.path() + "/lin.upkg", "-o", d.path() + "/b.deb"}, &t) != 0);   // --stub is required
         REQUIRE(!::updraft::test::FileInfo::exists(d.path() + "/b.deb"));
     }

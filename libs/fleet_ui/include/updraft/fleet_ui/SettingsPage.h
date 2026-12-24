@@ -1,8 +1,6 @@
 #pragma once
 #include "updraft/fleet_ui/Export.h"
-#include <QComboBox>
 #include <QLabel>
-#include <QLineEdit>
 #include <QPushButton>
 #include <QUrl>
 #include <QVBoxLayout>
@@ -10,28 +8,23 @@
 
 namespace updraft::fleet_ui {
 
-// Where the fleet server is, and signing in to it; or the shared admin token, the way from before accounts.
+// Which fleet server this is connected to. Signing in, to this one or another, is a window of its own (SignInDialog).
 class UPDRAFT_FLEET_UI_EXPORT SettingsPage : public QWidget {
     Q_OBJECT
 public:
     explicit SettingsPage(QWidget *parent = nullptr);
-    void setServer(const QUrl &url, const QString &token);
+    void setServer(const QUrl &url);
     void showResult(const QString &error);   // "" = connected
-    QLineEdit *urlEdit() const { return m_url; }
-    QLineEdit *tokenEdit() const { return m_token; }
-    QPushButton *connectButton() const { return m_connect; }
+    QLabel *server() const { return m_server; }
     QPushButton *signInButton() const { return m_signIn; }
     void addSection(const QString &title, QWidget *content);   // a titled card under the server form
 
 signals:
-    void connectRequested(const QUrl &url, const QByteArray &token);
-    void signInRequested(const QUrl &url);
+    void signInRequested();
 
 private:
-    QComboBox *m_servers;     // the ones used before; its edit is m_url
-    QLineEdit *m_url, *m_token;
-    QPushButton *m_connect, *m_signIn;
-    QLabel *m_result;
+    QPushButton *m_signIn;
+    QLabel *m_server, *m_result;
     QVBoxLayout *m_sections;
 };
 

@@ -15,7 +15,7 @@ Everything newer runs the agent: Windows 10 and 11, Macs with Apple silicon, Lin
 ## What they do
 
 - Read a signed update folder from a disk, a CD, a file server, or over HTTP or gopher: `channels.json`, `manifest.json` and their signatures. **No TLS, no reports, no commands from the console.**
-- Follow the publisher from one signing key to the next ([`keys.json`](key-chain.md)).
+- Follow the publisher from one signing key to the next ([`keys.json`](key-chain.md)). The code is the agent's (`libs/model/TrustedKeys`). They can't report that they did, so the console counts them as not confirmed.
 - Check the signature over the raw bytes before parsing; the policy serial never goes back; expiry, pins, recalls and staged rollouts count.
 - Run what the machine's owner allowed by name in `external_installers`, after checking size and SHA-256 on a private copy.
 - Remember what happened. An unknown end is never "installed", and an install the computer did not survive shows as interrupted.

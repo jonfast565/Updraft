@@ -69,7 +69,8 @@ public:
     void setOutputState(bool final, bool truncated, const QString &removed = {}, const QString &sealed = {});   // removed: RemovedText::note
     void setKept(const QString &text);        // RemovedText::kept: how far back the list goes, "" = no limit
     QString kept() const { return m_kept; }
-    QJsonObject selectedJob() const;
+    QJsonObject selectedJob() const;            // the one whose detail shows; empty when several are chosen
+    QList<QJsonObject> selectedJobs() const;
     QString selectedCommand() const { return selectedJob().value(u"command").toString(); }
     QString selectedMachine() const { return selectedJob().value(u"machine").toString(); }
     Source source() const { return m_source; }
@@ -106,8 +107,8 @@ signals:
     void jobSelected(const QString &command, const QString &machine);   // both empty when nothing is selected
     void editRequested();                           // "Open in editor": shownInterpreter() and shownBody()
     void resultsRequested(const QString &command);  // the selected job's command on every machine it was for
-    // Stop, Pause or Resume on the selected job: the console signs a job command for its machine.
-    void controlRequested(fleet::JobControl::Op op, const QString &command, const QString &machine);
+    // Stop, Pause or Resume on the selected jobs, those it can apply to: the console signs a job command for their machines.
+    void controlRequested(fleet::JobControl::Op op, const QList<QJsonObject> &jobs);
 
 protected:
     void changeEvent(QEvent *e) override;   // light <-> dark: tone colours are drawn again
