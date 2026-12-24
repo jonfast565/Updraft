@@ -14,6 +14,7 @@
 #include "updraft/fleet_ui/ConsoleCore.h"
 #include "updraft/fleet_ui/PrivateScripts.h"
 #include "updraft/fleet_ui/Recent.h"
+#include "updraft/fleet_ui/ReviewDesk.h"
 #include "updraft/fleet_ui/RuleForm.h"
 #include "updraft/keys/KeyRing.h"
 #include "updraft/packager_ui/KeyModel.h"
@@ -511,6 +512,48 @@ public:
         UPDRAFT_COMPARE(d.sent(), 0);
     }
 
+    // The second person sees all of it, and signs only with a key of their own.
+    void theReviewShowsAllOfItAndSignsOnlyWithAnotherKey()
+    {
+        Ring ring;
+        World d;
+        auto c = test::Operators::script(100, kId.toStdString(), "#!/bin/sh\nrm -rf \"$d\"\necho done \u202e\n");
+        c.script.args = {"--force"};
+        c.hostGroups = {"lab"};
+        const Trust trust = test::Operators::trust({&ring.alex, &ring.sam});
+        const auto opened = [&](const test::Operator &by) { return *fleet::CommandReview::open(test::Operators::envelope(c, {&by}), trust, base::Time::now(), nullptr); };
+        ReviewDesk r(&d.core);
+        r.ask(opened(ring.alex), {"cmd-50"});
+        UPDRAFT_COMPARE(r.first(), QString("Signed first by Alex. The signature is genuine."));
+        REQUIRE(r.note().contains("Approve the oldest first"));
+        QStringList seen;
+        for (const QVariantMap &row : r.facts()->rows()) seen << row.value("name").toString() + "=" + row.value("value").toString();
+        const QString all = seen.join('\n');
+        for (const char *part : {"Action=run-script", "Targets=Group lab; Machine 0123456789abcdef", "script.args[0]=--force", "script.interpreter=sh", "Valid until="})
+            REQUIRE_MESSAGE(all.contains(part), qPrintable(all));
+        UPDRAFT_COMPARE(r.texts().size(), qsizetype(1));
+        const QString body = r.texts().first().toMap().value("text").toString();
+        REQUIRE((body.contains("rm -rf \"$d\"") && body.contains("<U+202E>")));
+        bool done = false;
+        QObject::connect(&r, &ReviewDesk::finished, &r, [&] { done = true; });
+        r.approve();
+        REQUIRE((!done && !r.whyNot().isEmpty()));   // no key yet
+        r.key()->use(ring.file("alex.key", ring.key));
+        r.approve();
+        REQUIRE_MESSAGE((!done && r.problem().contains("signed it first")), qPrintable(r.problem()));
+        r.key()->use(ring.file("sam.key", ring.sam.pair.secretKey));
+        UPDRAFT_COMPARE(r.problem(), QString());
+        r.approve();
+        REQUIRE(done);
+
+        done = false;
+        r.ask(opened(test::Operator("", {"run-script"})), {});   // nobody the trust file knows
+        r.key()->use(ring.file("sam.key", ring.sam.pair.secretKey));
+        r.approve();
+        REQUIRE((!r.genuine() && !done));
+        UPDRAFT_COMPARE(r.whyNot(), QString("Nobody should sign this one."));
+    }
+
     // Names come from the trust file, by the fingerprints the machine reported; without it, the fingerprint.
     void resultsSayWhoSigned()
     {
@@ -730,6 +773,7 @@ UPDRAFT_CASE(TstConsoleCore, oneMachineIsWokenAtOnceAndTwoAreAskedAbout)
 UPDRAFT_CASE(TstConsoleCore, aCommandGoesOutAgain)
 UPDRAFT_CASE(TstConsoleCore, aScriptGoesOutAgainThroughItsOwnQuestion)
 UPDRAFT_CASE(TstConsoleCore, whoSignsHasToBeKnown)
+UPDRAFT_CASE(TstConsoleCore, theReviewShowsAllOfItAndSignsOnlyWithAnotherKey)
 UPDRAFT_CASE(TstConsoleCore, resultsSayWhoSigned)
 UPDRAFT_CASE(TstConsoleCore, aScriptIsSealedOnlyToWhomSomebodyVouchedFor)
 UPDRAFT_CASE(TstConsoleCore, whoARunReaches)

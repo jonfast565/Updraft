@@ -390,6 +390,8 @@ public:
     {
         World w(false);
         REQUIRE(base::Fs::writeFileAtomic(w.path("sam.key"), base::Crypto::toBase64(w.sam.pair.secretKey)));
+        QString said;
+        QObject::connect(&w.core, &ConsoleCore::notice, &w.core, [&](const QString &text) { said += text; });
         const auto first = [&](std::int64_t serial, const std::string &body) {
             fleet::Command c = test::Operators::script(serial, World::machine(0), body);
             c.cosign = true;
@@ -424,6 +426,7 @@ public:
         REQUIRE(QuickLook::click(w.w(), "yes"));
         UPDRAFT_TRY_COMPARE(w.commands()->waiting()->count(), 1, 10000);
         UPDRAFT_TRY_COMPARE(w.commands()->list()->count(), 1, 10000);   // now it is sent
+        UPDRAFT_TRY(said.contains("Signed by two people"), 5000);
         UPDRAFT_TRY(!QuickLook::item(w.w(), "first"), 5000);
 
         REQUIRE(QuickLook::click(w.w(), "review"));
@@ -438,6 +441,7 @@ public:
         QTest::keyClick(w.w(), Qt::Key_Return);
         UPDRAFT_TRY_COMPARE(w.commands()->waiting()->count(), 0, 10000);
         UPDRAFT_COMPARE(w.commands()->list()->count(), 1);
+        REQUIRE(said.contains("Declined"));
     }
 };
 

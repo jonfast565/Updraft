@@ -7,7 +7,13 @@
 #include "updraft/base/Fs.h"
 #include "updraft/base/Text.h"
 #include "updraft/fleet_ui/AccountsDesk.h"
+#include "updraft/fleet_ui/CertificateKeeper.h"
 #include "updraft/fleet_ui/FleetEvents.h"
+#include "updraft/fleet_ui/Publishing.h"
+#include "updraft/fleet_ui/RolloutPlans.h"
+#include "updraft/model/Policy.h"
+#include "updraft/publish/PolicyEditor.h"
+#include "updraft/publish/PolicyPublisher.h"
 
 #include <QClipboard>
 #include <QGuiApplication>
@@ -698,10 +704,14 @@ public:
         UPDRAFT_TRY(b.known().needsTwo("run-script"), 10000);
         REQUIRE(!b.known().find("alex")->allows("command:terminal"));
         UPDRAFT_TRY(b.signers()->mode() == 1 && !b.signers()->whyNotMode().isEmpty(), 5000);
+        Publishing publishing;
+        b.core.follow(&publishing);
+        REQUIRE((publishing.on() && publishing.byServer()));                // nobody had to choose it
         b.click("mode2");
         b.click("changeMode");
         b.signedNow();
         UPDRAFT_TRY(b.known().find("server-berlin")->may.empty(), 10000);
+        UPDRAFT_TRY(!publishing.on(), 5000);                                // it signs nothing, so policies don't go there
 
         // called off, or with another key: nothing happens
         const auto serial = b.known().serial;
@@ -809,6 +819,107 @@ public:
     }
 
     // Even with the root's key kept here, which renews by itself for an admin.
+    void aRootKeptHereRenewsByItself()
+    {
+        Signing b(20);
+        KeyRing::use(std::make_unique<KeyRing>(std::make_shared<Lasting>(), b.at("keys.json")));
+        std::string why;
+        REQUIRE_MESSAGE((KeyRing::shared().add(b.alex.secretKey, &why) && KeyRing::shared().saveRootKey(b.fleet.rootPair.secretKey, &why)), why);
+        const auto before = KeyRing::shared().signer()->publicKey;
+        b.enterTwice("alice");
+        UPDRAFT_TRY(KeyRing::shared().next().has_value(), 10000);
+        UPDRAFT_TRY((b.desk()->certificates()->look(base::Time::now()), KeyRing::shared().signer()->publicKey != before), 15000);
+        REQUIRE(!QuickLook::item(b.w(), "rootSummary"));                    // nobody was asked
+        REQUIRE(!b.known().find("server-berlin"));                          // a new account still takes a person
+        KeyRing::use(std::make_unique<KeyRing>(std::make_shared<secret_store::MemoryStore>(), std::string()));
+    }
+
+    void whatEndsIsNamedInTime()
+    {
+        const auto now = std::chrono::floor<std::chrono::seconds>(base::Time::now());
+        const std::chrono::hours day{24};
+        TestFleet f(now);
+        const std::string alex = f.person("alex", {"policy"}, "Alex");
+        f.service("server", {"policy"}, "Berlin");
+        const auto rootEnds = now + 3650 * day;
+        UPDRAFT_COMPARE(CertificateKeeper::find(f.trust(), rootEnds, {}, {}, now).size(), 0);
+        const std::string json = R"({"serial":1})", sig = Signatures::file(DocumentKind::Policy, json, alex);
+        const auto later = now + 85 * day;
+        const auto due = CertificateKeeper::find(f.trust(), rootEnds, json, sig, later);
+        UPDRAFT_COMPARE(due.size(), 3);   // two accounts and the policy
+        QStringList texts;
+        for (const auto &d : due) texts << d.text(later);
+        REQUIRE_MESSAGE(texts.contains("The certificate of Berlin ends in 5 days."), qPrintable(texts.join('|')));
+        REQUIRE_MESSAGE(texts.contains("The policy ends in 5 days, with the certificate of Alex. Sign it again: updraftctl policy resign."), qPrintable(texts.join('|')));
+        REQUIRE(due.first().urgent(later));
+        REQUIRE(due.first().text(now + 100 * day).contains("has ended"));
+        // renewed: only the policy is left, which was signed with the old key
+        f.file.serial = 2;
+        f.certify("alex", 200 * day);
+        f.certify("server", 200 * day);
+        const auto after = CertificateKeeper::find(f.trust(), rootEnds, json, sig, later);
+        UPDRAFT_COMPARE(after.size(), 1);
+        UPDRAFT_COMPARE(int(after.first().kind), int(CertificateKeeper::Due::Kind::Policy));
+        UPDRAFT_COMPARE(int(CertificateKeeper::find(f.trust(), now + 100 * day, {}, {}, now).first().kind), int(CertificateKeeper::Due::Kind::Root));
+    }
+
+    // Nobody's key is needed for it, and this computer's copy is what the server published.
+    void theServerSignsARolloutAndItsRecall()
+    {
+        Signing b;
+        b.openSigning();
+        b.admitServer();
+        Publishing publishing;
+        publishing.setCopies(b.files.filePath("policies"));
+        RolloutPlans plans(&b.client, b.files.filePath("plans"));
+        plans.setPublishing(&publishing);
+        b.core.follow(&publishing);
+        b.core.follow(&plans);
+        b.desk()->setPublishing(&publishing);
+        b.desk()->setRolloutPlans(&plans);
+        UPDRAFT_TRY(publishing.byServer(), 10000);
+        for (int i = 0; i < 4; ++i)
+            b.report(R"({"type":"state","machine":")" + std::string(15, 'a') + std::to_string(i) + R"(","products":[{"product":"app","installed":"1.0.0","channel":"stable","install_mode":"auto"}]})");
+        const Json first = Json(Json::Array{Json().set("do", "promote").set("product", "app").set("channel", "stable").set("version", "1.0.0")});
+        bool started = false;
+        b.client.request("POST", "/admin/policy", QByteArray::fromStdString(Json().set("base", "").set("changes", first).dump()), [&](int status, const QJsonObject &) { started = status == 200; });
+        UPDRAFT_TRY(started, 5000);
+        b.client.refresh();
+        UPDRAFT_TRY(b.client.machines().size() == 4, 10000);
+        QString copied = "?";
+        publishing.bringUpToDate([&](const QString &why) { copied = why; });
+        UPDRAFT_TRY(copied != "?", 10000);
+        UPDRAFT_COMPARE(copied, QString());
+
+        rollout::Plan p = plans.fresh();
+        p.name = "App 1.1";
+        p.rings = {*rollout::PlanCodec::ringFromText("everyone,soak=0m,max-failures=20%,min-results=3")};
+        REQUIRE(p.version);
+        p.version->product = "app";
+        p.version->version = "1.1.0";
+        REQUIRE(plans.save(p));
+        const QString id = QString::fromStdString(p.id);
+        UPDRAFT_TRY(plans.view(id) && plans.view(id)->seen, 10000);
+        const auto policy = [&] { return publish::PolicyFile::read(b.updates() + "/channels.json", nullptr).value_or(publish::PolicyFile{}); };
+        const auto agree = [&] {
+            UPDRAFT_TRY(QuickLook::item(b.w(), "byServer"), 10000);
+            REQUIRE(!QuickLook::item(b.w(), "keyFile"));
+            b.click("yes");
+        };
+        plans.askSign(id);
+        agree();
+        UPDRAFT_TRY(b.told("is signed by the fleet server and published"), 10000);
+        UPDRAFT_COMPARE(Policy::fromJson(policy().json)->products.at("app").channels.at("stable").version.toString(), std::string("1.1.0"));
+        UPDRAFT_COMPARE(plans.view(id)->plan.signedRings.back().policySerial, std::int64_t(publish::PolicyPublisher::serial(policy())));
+        UPDRAFT_COMPARE(publish::PolicyFile::read(publishing.workingCopy().toStdString(), nullptr)->json, policy().json);
+        UPDRAFT_TRY(!QuickLook::item(b.w(), "byServer"), 5000);
+        plans.askRecall(id);
+        agree();
+        UPDRAFT_TRY(b.told("app 1.1.0 is recalled and published"), 10000);
+        REQUIRE(Policy::fromJson(policy().json)->products.at("app").recalled.count("1.1.0") == 1);
+        plans.setAsk({});                                                   // it asked with the window's sheets
+    }
+
     void onlyAnAdminLoadsAndRenews()
     {
         for (const bool admin : {false, true}) {
@@ -1091,6 +1202,9 @@ UPDRAFT_CASE(TstAccountsQuick, provenRenewalsAreGrantedAtOnce)
 UPDRAFT_CASE(TstAccountsQuick, aNewAccountIsGrantedOnlyAfterComparing)
 UPDRAFT_CASE(TstAccountsQuick, aStolenKeyIsReplaced)
 UPDRAFT_CASE(TstAccountsQuick, whatEndsIsShownAndToldOnce)
+UPDRAFT_CASE(TstAccountsQuick, aRootKeptHereRenewsByItself)
+UPDRAFT_CASE(TstAccountsQuick, whatEndsIsNamedInTime)
+UPDRAFT_CASE(TstAccountsQuick, theServerSignsARolloutAndItsRecall)
 UPDRAFT_CASE(TstAccountsQuick, onlyAnAdminLoadsAndRenews)
 UPDRAFT_CASE(TstAccountsQuick, whatEndsWithinAWeekIsUrgent)
 UPDRAFT_CASE(TstAccountsQuick, whatIsNotProvenIsSaidToBeSo)
