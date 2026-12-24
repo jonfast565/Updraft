@@ -170,7 +170,7 @@ void BootServer::retry()
 bool BootServer::setUp()
 {
     const std::string conf = m_config.workDir + "/dnsmasq.conf";
-    const bool dhcp = m_config.dhcp == NetbootConfig::Dhcp::Dnsmasq && m_opt.runDnsmasq;
+    const bool dhcp = m_config.runsDnsmasq() && m_opt.runDnsmasq;
     if (checkHost() && writeFiles(conf) && startHttp() && (!dhcp || startDnsmasq(conf))) return true;
     m_http.reset();
     m_dnsmasq.reset();
@@ -182,7 +182,7 @@ bool BootServer::checkHost()
 #ifdef _WIN32
     return fail("unsupported", "the boot server role does not run on Windows");
 #endif
-    const bool dhcp = m_config.dhcp == NetbootConfig::Dhcp::Dnsmasq;
+    const bool dhcp = m_config.runsDnsmasq();
     if (dhcp && m_opt.scope != base::AppPaths::Scope::System && m_opt.runDnsmasq)
         return fail("needs-system", "a DHCP server needs the system agent (ports 67 and 69)");
     if (!Ipv4::onInterface(m_config.interfaceName, m_config.address))
@@ -337,7 +337,7 @@ void BootServer::onVerified(std::uint64_t generation, std::string failure)
     }
     m_plan->verified = true;
     std::size_t waiting = 0;
-    for (std::size_t i = 0; i < m_plan->steps.size(); ++i) waiting += m_plan->installs(int(i), base::Time::now()) ? 1 : 0;
+    for (std::size_t i = 0; i < m_plan->steps.size(); ++i) waiting += m_plan->bootsInstaller(int(i), base::Time::now()) ? 1 : 0;
     line("files checked; " + std::to_string(waiting) + " machine(s) install at their next network boot");
     if (m_plan->finished()) finishPlan("applied", "", "");
 }
@@ -371,7 +371,9 @@ void BootServer::route(const ResponderPtr &r, const Request &q)
 {
     const std::string &path = q.path;
     const auto segment = [&](std::string_view prefix) { return path.substr(prefix.size()); };
+    if (path == "/proxmox" && q.method == "POST") return serveProxmox(r, q);
     if (q.method != "GET" && q.method != "HEAD" && !(q.method == "POST" && path.starts_with("/done/"))) return r->send(405, "method not allowed\n");
+    if (path == "/pxe.ipxe") return r->send(200, BootFiles::networkScript(m_config), {{"Content-Type", "text/plain"}});
     if (path == "/boot.ipxe") return r->send(200, BootFiles::chainScript(m_config), {{"Content-Type", "text/plain"}});
     if (path.starts_with("/boot/") && path.ends_with(".ipxe")) return serveBoot(r, BootFiles::macFromHyphens(path.substr(6, path.size() - 11)));
     if (path.starts_with("/f/")) return serveFile(r, q, segment("/f/"));
@@ -388,7 +390,7 @@ void BootServer::serveBoot(const ResponderPtr &r, const std::string &mac)
 {
     const NetbootPlan *p = plan();
     const int i = p ? p->indexOfMac(mac) : -1;
-    if (p && p->installs(i, base::Time::now())) advance(i, Step::Booted, "network boot: installing");
+    if (p && p->bootsInstaller(i, base::Time::now())) advance(i, Step::Booted, "network boot: installing");
     r->send(200, BootFiles::bootScript(m_config, p, mac, base::Time::now()), {{"Content-Type", "text/plain"}});
 }
 
@@ -419,6 +421,17 @@ void BootServer::serveConfig(const ResponderPtr &r, const Request &q, const std:
     if (!body) return r->send(404, "not found\n");
     if (name != "meta-data") advance(i, Step::Config, "the installer fetched " + name);
     r->send(200, *body, {{"Content-Type", "text/plain; charset=utf-8"}});
+}
+
+// Proxmox's installer asks at the one address its ISO was prepared with, so the profile is found by the machine's MAC.
+void BootServer::serveProxmox(const ResponderPtr &r, const Request &q)
+{
+    for (const std::string &mac : BootFiles::proxmoxMacs(q.body)) {
+        const int i = m_plan ? m_plan->indexOfMac(mac) : -1;
+        if (i < 0 || !m_plan->installs(i, base::Time::now()) || !m_plan->netboot.profiles[std::size_t(i)].proxmox()) continue;
+        return serveConfig(r, q, m_plan->tokens[std::size_t(i)], "answer.toml");
+    }
+    r->send(404, "not found\n");
 }
 
 // The profile's agent and its config, only under its own token: the config may hold a code that machines join with.
@@ -483,7 +496,7 @@ void BootServer::save()
 
 void BootServer::writeHosts()
 {
-    if (m_config.dhcp != NetbootConfig::Dhcp::Dnsmasq || m_config.workDir.empty()) return;
+    if (!m_config.runsDnsmasq() || m_config.workDir.empty()) return;
     publish(m_config.workDir + "/hosts", m_plan ? BootFiles::hostsFile(m_plan->netboot) : std::string());
     if (m_dnsmasq) m_dnsmasq->reload();
 }

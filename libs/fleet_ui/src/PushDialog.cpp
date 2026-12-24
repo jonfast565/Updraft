@@ -408,7 +408,7 @@ QWidget *PushDialog::vmsForm()
     m_vmsNote->setAccessibleName(QStringLiteral("Virtual machines note"));
     auto *row = FileField::row(m_vmsFile, QStringLiteral("vms"), QStringLiteral("Virtual machines file"), QStringLiteral("Virtual machines (*.json)"));
     row->addWidget(new ui_style::InfoBubble(QStringLiteral("virtual machines"),
-        QStringLiteral("Send it to a VM host: a machine whose owner turned vms on, with VMware Fusion, UTM, Tart, libvirt, Hyper-V or VirtualBox. It touches only the VMs it created itself.")));
+        QStringLiteral("Send it to a VM host: a machine whose owner turned vms on, with VMware Fusion, UTM, Tart, libvirt, Hyper-V or VirtualBox, or one that may use a Proxmox VE server. It touches only the VMs it created itself.")));
     auto *f = new QFormLayout(m_vmsBox);
     f->setContentsMargins(0, 0, 0, 0);
     f->addRow(QStringLiteral("VMs"), row);

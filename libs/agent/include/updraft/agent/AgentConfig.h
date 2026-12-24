@@ -127,13 +127,13 @@ struct UPDRAFT_AGENT_EXPORT AgentConfig {
     struct GuestTools {
         bool autoInstall = false;
     } guestTools;
-    // Virtual machines signed vm commands may create, start, stop, snapshot and delete through the hypervisors here (user scope
-    // only: they run per user). Off until the owner turns it on; the agent only ever touches VMs it created.
+    // Virtual machines signed vm commands may create, start, stop, snapshot and delete through the hypervisors here (the
+    // system agent: only through those reached over the network, since the others run per user). Off until the owner turns it on; the agent only ever touches VMs it created.
     struct Vms {
         bool enabled = false;
         std::vector<std::string> hypervisors;           // of fleet::Vms::hypervisors()
         std::string dir;                                // absolute; "" = <state_dir>/vms
-        std::map<std::string, std::string> templates;   // name -> what to clone: a Fusion .vmx path, a UTM, Tart, libvirt or VirtualBox VM name, a Hyper-V .vhdx path
+        std::map<std::string, std::string> templates;   // name -> what to clone: a Fusion .vmx path, a UTM, Tart, libvirt or VirtualBox VM name, a Hyper-V .vhdx path, a Proxmox VM number
         struct Network {
             std::string fusion;                         // nat | hostonly | bridged | vmnetN
             std::string utm;                            // shared | host | bridged:<interface>
@@ -141,6 +141,7 @@ struct UPDRAFT_AGENT_EXPORT AgentConfig {
             std::string hyperv;                         // a virtual switch's name
             std::string tart;                           // shared | host | bridged:<interface>
             std::string virtualbox;                     // nat | natnetwork:<name> | hostonly:<adapter> | hostonlynet:<name> | bridged:<interface>
+            std::string proxmox;                        // <bridge> | <bridge>:<vlan tag>
             const std::string &on(const std::string &hypervisor) const;   // "" = this network is not there
         };
         std::map<std::string, Network> networks;        // owner names
@@ -155,6 +156,14 @@ struct UPDRAFT_AGENT_EXPORT AgentConfig {
         std::string powershell;                         // "" = Windows' own
         std::string tart = "/opt/homebrew/bin/tart";
         std::string vboxmanage;                         // "" = where VirtualBox's installer puts it
+        // The Proxmox VE server the agent may use, another machine or not.
+        struct Proxmox {
+            std::string url;       // https://<host>:8006
+            std::string node, storage;
+            std::string pool;      // new VMs go in here, so the token needs rights on nothing else; "" = none
+            std::string caFile;    // PEM: trust these certificates instead of the system's ("" = the system's)
+            std::string token;     // user@realm!name=secret; a secret, never logged
+        } proxmox;
     } vms;
     // Screen sharing, mouse and keyboard control, and macros, from signed desktop and macro commands. All off until the
     // owner turns them on, and nothing in a command can change these.

@@ -1,0 +1,35 @@
+#!/bin/sh
+# The agent's service. It is started only once there is a config: /etc/updraft/agent.json, which is never replaced.
+set -e
+[ "$1" = configure ] || exit 0
+# systemctl $1 updraftd. When the agent itself runs this (a fleet script or terminal), stopping it now would end dpkg halfway:
+# then it waits, outside the agent's group, until that script is done and its result is sent.
+service() {
+    if ! grep -q 'updraftd\.service' /proc/self/cgroup; then systemctl "$1" updraftd.service; return; fi
+    MAIN=$(systemctl show -p MainPID --value updraftd.service)
+    TOP=$$
+    while UP=$(awk '/^PPid:/ { print $2 }' "/proc/$TOP/status") && [ "${UP:-0}" -gt 1 ] && [ "$UP" != "$MAIN" ]; do TOP=$UP; done
+    systemd-run --quiet --collect --no-block sh -c \
+        'while kill -0 "$1" 2>/dev/null; do sleep 1; done; sleep 10; systemctl "$2" updraftd.service' sh "$TOP" "$1"
+}
+BIN=/usr/lib/updraft/agent/bin
+CONFIG=/etc/updraft/agent.json
+UNIT=/etc/systemd/system/updraftd.service
+FIRST=yes
+[ ! -e "$UNIT" ] || FIRST=no   # an update: whether the agent is enabled and running stays the owner's choice
+mkdir -p /etc/updraft
+"$BIN/updraftd" prepare-state --state-dir /var/lib/updraft --config "$CONFIG"
+SAID=$("$BIN/updraftd" install-service --config "$CONFIG" 2>&1) || { echo "updraft-agent: $SAID" >&2; exit 1; }
+if [ ! -f "$CONFIG" ]; then
+    echo "updraft-agent: write $CONFIG, then: systemctl enable --now updraftd"
+elif [ "$FIRST" = yes ]; then
+    systemctl enable updraftd.service >/dev/null 2>&1 || true
+fi
+# Not while a system is being installed: it starts at the first boot.
+[ -d /run/systemd/system ] || exit 0
+systemctl daemon-reload
+if [ "$FIRST" = no ]; then
+    service try-restart
+elif [ -f "$CONFIG" ]; then
+    service restart
+fi

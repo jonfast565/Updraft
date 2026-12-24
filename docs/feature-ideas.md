@@ -27,7 +27,7 @@ Keychain). They are named as dependencies, not proposed again.
 | 9 | Collect a diagnostic bundle (signed, owner-listed paths) (done: [collect.md](collect.md)) | M | Medium |
 | 10 | OS updates and reboots with deferral (done: [packages.md](packages.md), [restarts.md](restarts.md)) | M-L | Medium |
 | 11 | Known-vulnerable versions as a compliance rule (done: [vulnerabilities.md](vulnerabilities.md)) | M | Lower |
-| 12 | More hypervisors: libvirt/QEMU on Linux, Hyper-V, Tart, VirtualBox (done; all but Hyper-V tried for real: [vms.md](vms.md)) | M each | Lower |
+| 12 | More hypervisors: libvirt/QEMU on Linux, Hyper-V, Tart, VirtualBox, Proxmox VE (done; all but Hyper-V tried for real: [vms.md](vms.md)) | M each | Lower |
 
 Built on 2026-12-22, not from this list: finding machines by a condition, tags and notes, exceptions from rules, compliance over time, forgetting a machine,
 a notice when a ring can be signed and CSV export ([fleet-console.md](fleet-console.md)); deltas made by `release create`; packages from a machine
@@ -297,7 +297,7 @@ P2b's WebSocket rung. Build A first; it is part of the same path.
 
 ### Smaller gaps noticed (not ranked)
 - **Windows updates held back, released and forced:** done ([packages.md](packages.md#holding-windows-updates-back-and-forcing-them)).
-- **Open:** snapshots on UTM, Hyper-V and VirtualBox, pictures on UTM and Hyper-V, Parallels Desktop as a VM host, a burst of pictures.
+- **Open:** snapshots on UTM, Hyper-V, VirtualBox and Proxmox, pictures on UTM, Hyper-V and Proxmox, an iPXE boot disk on Proxmox, Parallels Desktop as a VM host, a burst of pictures.
 - **Policy expiry (O7):** done (`updraftctl policy expire`, `min_policy_serial`).
 - **Authenticode for vendor installers on Windows:** done ([external-installers.md](external-installers.md)).
 - **Tray Change/Repair menu:** done.

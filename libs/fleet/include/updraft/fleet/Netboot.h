@@ -20,16 +20,16 @@ struct UPDRAFT_FLEET_EXPORT FileRef {
 // One machine to install over the network, once: its MAC, what to install and the installer's answer file. Linux kinds
 // boot a kernel and initrd; windows boots WinPE through wimboot and runs Setup from the owner's share.
 struct UPDRAFT_FLEET_EXPORT BootProfile {
-    enum class Kind { Ubuntu, Debian, Rhel, Windows };
+    enum class Kind { Ubuntu, Debian, Rhel, Windows, Proxmox };
     enum class Arch { Amd64, Arm64 };
     enum class Hypervisor { None, Vmware, Qemu };   // the VM the machine runs in, for its guest tools
     std::string mac;        // lower-case aa:bb:cc:dd:ee:ff
     std::string hostname;   // one RFC 1123 label, lower case
     Kind kind = Kind::Debian;
     FileRef kernel, initrd;
-    FileRef iso;            // Ubuntu only: the live-server ISO the installer loads
+    FileRef iso;            // Ubuntu: the live-server ISO the installer loads; Proxmox: the ISO prepared for PXE, loaded into memory
     std::string cmdline;    // extra kernel arguments (Netboot::validCmdline)
-    std::string config;     // autoinstall user-data, preseed, kickstart or autounattend.xml, with {{placeholders}}
+    std::string config;     // autoinstall user-data, preseed, kickstart, autounattend.xml or answer.toml, with {{placeholders}}
     Arch arch = Arch::Amd64;
     Hypervisor hypervisor = Hypervisor::None;
     bool guestTools = false;   // {{guest_tools}} names the hypervisor's guest tools; on by default with a hypervisor
@@ -40,6 +40,8 @@ struct UPDRAFT_FLEET_EXPORT BootProfile {
     std::vector<FileRef> drivers;
     FileRef tools;
     bool windows() const { return kind == Kind::Windows; }
+    bool proxmox() const { return kind == Kind::Proxmox; }
+    bool needsIso() const { return kind == Kind::Ubuntu || kind == Kind::Proxmox; }
 };
 
 // The guest tools a Linux guest needs in each hypervisor: package names, the same in Debian and Fedora families.
@@ -62,7 +64,7 @@ struct UPDRAFT_FLEET_EXPORT Netboot {
     static std::optional<BootProfile::Kind> kindFromName(std::string_view name);
     static std::string archName(BootProfile::Arch a);
     static std::optional<BootProfile::Arch> archFromName(std::string_view name);
-    static bool agentPackage(std::string_view name, BootProfile::Kind kind = BootProfile::Kind::Debian);   // .deb or .rpm; .zip for windows
+    static bool agentPackage(std::string_view name, BootProfile::Kind kind = BootProfile::Kind::Debian);   // .deb or .rpm; .deb for proxmox; .zip for windows
     static bool driverFile(std::string_view name);   // .inf, .sys, .cat, .dll or .exe: what a driver's .inf names
     static bool validMac(std::string_view mac);
     static bool validHostname(std::string_view name);

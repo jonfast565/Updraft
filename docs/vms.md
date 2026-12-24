@@ -1,6 +1,6 @@
 # Virtual machines
 
-An agent on a Mac with VMware Fusion, UTM or Tart, on Linux with libvirt (QEMU/KVM), on Windows with Hyper-V, or on any of them with VirtualBox can be a **VM host**: a signed `vm` command creates, starts, stops and deletes
+An agent on a Mac with VMware Fusion, UTM or Tart, on Linux with libvirt (QEMU/KVM), on Windows with Hyper-V, or on any of them with VirtualBox or the use of a Proxmox VE server, can be a **VM host**: a signed `vm` command creates, starts, stops and deletes
 virtual machines there. With the boot server role on the same agent (`netboot` with `"dhcp": "none"`), a new VM boots from
 a small iPXE disk, chains to the agent's `/boot.ipxe`, installs itself from its netboot profile, gets its hypervisor's guest
 tools and the Updraft agent, and enrols.
@@ -15,7 +15,9 @@ agent sets no boot order. The UEFI firmware passes over the VM's empty disk, whi
 disk. The installer then registers its own boot entry, which comes first from then on. A VM with nothing to install gets
 `exit` from the boot server, and the firmware moves on to the next disk.
 
-## The owner's settings (user scope only)
+## The owner's settings
+
+VMs belong to the per-user agent: the system agent refuses them (`needs-user`), except on a Proxmox VE server.
 
 ```json
 "vms": {
@@ -55,20 +57,77 @@ TTY it names.
 "vms": {"enabled": true, "hypervisors": ["hyperv"],  "networks": {"lab": {"hyperv": "Lab Switch"}}}
 "vms": {"enabled": true, "hypervisors": ["tart"],       "networks": {"lab": {"tart": "shared"}}}
 "vms": {"enabled": true, "hypervisors": ["virtualbox"], "networks": {"lab": {"virtualbox": "bridged:en0: Wi-Fi"}}}
+"vms": {"enabled": true, "hypervisors": ["proxmox"],    "networks": {"lab": {"proxmox": "vmbr0"}}, "proxmox": {...}}
 ```
 
   Tart's are `shared`, `host` (macOS 26 or newer) or `bridged:<interface>`. VirtualBox's are `nat`, or one of `natnetwork:`, `hostonly:`,
   `hostonlynet:` and `bridged:` followed by the name VirtualBox knows it by (`VBoxManage list bridgedifs`, `hostonlyifs`, `hostonlynets`, `natnets`).
-  libvirt's are `user` (the VM reaches out, nothing reaches it) or `bridge:<interface>`; Hyper-V's is a virtual switch's name.
+  libvirt's are `user` (the VM reaches out, nothing reaches it) or `bridge:<interface>`; Hyper-V's is a virtual switch's name. Proxmox's is a bridge, or `<bridge>:<vlan tag>`; the server itself is described [below](#a-proxmox-ve-server).
   `virsh`, `qemu_img`, `powershell`, `tart` (`/opt/homebrew/bin/tart`) and `vboxmanage` give other paths to the tools.
 - `max_snapshots` (0 to 16) and `max_snapshot_gib`: per VM, see [Snapshots](#snapshots). 0 snapshots turns them off.
 - `pictures`: a signed `collect` command may ask what a VM's screen shows ([collect.md](collect.md#pictures-of-vm-screens)). Fusion, libvirt and VirtualBox only.
-- `templates`: VMs to clone (a Fusion `.vmx` path, a UTM, Tart, libvirt or VirtualBox VM name, a Hyper-V `.vhdx` path).
+- `templates`: VMs to clone (a Fusion `.vmx` path, a UTM, Tart, libvirt or VirtualBox VM name, a Hyper-V `.vhdx` path, a Proxmox VM's number).
 - The boot disk's loader is the netboot `ipxe` pin for the VM's architecture, taken from the downloads folder only while
   it still has the pinned hash.
 
-The agent keeps a record of the VMs it created: the `.vmx` path for Fusion, the VM's name and a random mark in its folder for Tart, the VM's id for the others. It starts, stops and deletes only
+The agent keeps a record of the VMs it created: the `.vmx` path for Fusion, the VM's name and a random mark in its folder for Tart, the VM's number and hardware UUID for Proxmox, the VM's id for the others. It starts, stops and deletes only
 those (`not-ours` otherwise). Template VMs and anything else on the machine are never touched.
+
+### A Proxmox VE server
+
+Proxmox is reached over its REST API, so the agent can run on any machine that reaches the server, or on the server itself.
+The per-user agent and the system agent can both do it, because the token decides what they may do there, not the account
+they run as. A system agent on the server can be the [boot server](netboot.md) of an isolated bridge too. One agent
+then makes the VMs and installs them; tried with Debian 13 on an arm64 server.
+
+```json
+"proxmox": {"url": "https://pve.lab:8006", "node": "pve", "storage": "local-lvm", "pool": "updraft",
+            "ca_file": "/Users/me/.updraft/pve-root-ca.pem", "token": "agent@pve!updraft=SECRET"}
+```
+
+- `node` and `storage` are where new VMs go. `pool` (optional) is a pool they are put in, so the token needs rights on nothing else.
+- `ca_file`: a server that still has Proxmox's own certificate needs its `/etc/pve/pve-root-ca.pem` here. An untrusted
+  certificate is always refused; there is no setting to skip the check. The `url` has to use a name the certificate holds.
+- `token` is a secret: keep the config readable by the agent's user only (root for the system agent). Use a token of its own
+  user with the rights below, never one of `root@pam`: that one may do everything on the server. No proxy is used for this server.
+- `updraftd proxmox-setup` does all of this on the server: see [below](#setting-up-a-proxmox-ve-server). By hand, these rights are enough. Name your own storage and each bridge in `networks`; a template to copy has to be in the pool too:
+
+```
+pveum pool add updraft
+pveum user add agent@pve
+pveum role add UpdraftVms -privs "VM.Allocate VM.Audit VM.Clone VM.Config.CPU VM.Config.Disk VM.Config.HWType VM.Config.Memory VM.Config.Network VM.Config.Options VM.PowerMgmt"
+pveum role add UpdraftStore -privs "Datastore.AllocateSpace"
+pveum role add UpdraftNet -privs "SDN.Use"
+pveum acl modify /pool/updraft -user agent@pve -role UpdraftVms
+pveum acl modify /storage/local-lvm -user agent@pve -role UpdraftStore
+pveum acl modify /sdn/zones/localnetwork/vmbr0 -user agent@pve -role UpdraftNet
+pveum user token add agent@pve updraft -privsep 0
+```
+
+### Setting up a Proxmox VE server
+
+With the agent's [package](../README.md) installed on the server and its config in `/etc/updraft/agent.json` (`root_certificate`, source, report),
+run as root:
+
+```
+apt install --no-install-recommends dnsmasq-base ipxe   # only for --netboot; without the option, a boot menu entry comes along
+updraftd proxmox-setup --bridge vmbr1 --address 10.20.0.1/24 --nat vmbr0 --netboot --dry-run
+updraftd proxmox-setup --bridge vmbr1 --address 10.20.0.1/24 --nat vmbr0 --netboot
+systemctl restart updraftd
+```
+
+- It makes the pool, the user `agent@pve` with the rights above, and its token, and puts them in the config's `vms`. The token is not shown.
+- `--address` makes the bridge, without a physical port, and brings up only that one. The old network file is kept as
+  `/etc/network/interfaces.before-updraft`. Without `--address` it uses a bridge that is there.
+- `--nat` lets the machines on the new bridge reach out through another one. **This turns IP forwarding on for the whole server.**
+- `--netboot` makes the agent the [boot server](netboot.md) on that bridge, with Debian's iPXE. It refuses a bridge with a physical
+  port, since it would answer DHCP on your network.
+- Everything is checked before anything is changed, and `--dry-run` shows the steps. Run it again to change something; it keeps the token.
+  With another `--storage`, `--bridge` or `--pool` the rights on the old one stay: take them away with `pveum acl delete`.
+- To let new machines enrol, add `netboot.agent_config` yourself, with an `enrol_code`: it goes over plain HTTP on that bridge.
+
+To undo it: `pveum user delete agent@pve`, `pveum pool delete updraft`, `pveum role delete` for `UpdraftVms`, `UpdraftStore` and `UpdraftNet`,
+and take the bridge out in Proxmox's page.
 
 ## The command
 
@@ -167,6 +226,8 @@ asked for; make it anew. Deleting a snapshot frees room inside the files, which 
 
 **Why not Tart.** It has no snapshot command.
 
+**Why not Proxmox.** It has snapshots, but the limits here are measured in the VM's files, which Proxmox may keep on LVM, ZFS or Ceph.
+
 **Why not UTM.** UTM 4.7.5's scripting dictionary and `utmctl --help` have no snapshot command (UTM saves and loads QEMU
 snapshots inside, for its own suspend, but offers none of it to scripts). Taking one with `qemu-img` in the VM's qcow2
 files is not something this agent can show to be safe: scripting does not say where the files are, and they are in another
@@ -249,6 +310,17 @@ program.
     list. Every lookup then waits 8 seconds, and its first questions go to an address that is not one of yours. VirtualBox's DNS proxy and
     host resolver settings do not change that. See the wrong addresses in the guest's `/etc/resolv.conf`, then take them out in the preseed:
     `d-i preseed/early_command string sed -i '/WRONG.ADDRESS/d' /etc/resolv.conf`. The installed system gets them again from DHCP. Or use another network.
+- **Proxmox VE:**
+  - `"boot": "disk"` only: the iPXE boot disk would be on the agent's machine. An empty VM starts from the network by itself, so installing one needs
+    a boot server that answers on its bridge ([netboot.md](netboot.md)).
+  - Creating: UEFI without Secure Boot, a virtio disk and network card (Windows, amd64 only: SATA and e1000e), a serial console, and on amd64 the CPU type `x86-64-v2-AES`. `arch` has to be
+    the node's own.
+  - A template is a VM's number; it must be off, and is copied whole. The copy's first network card keeps its kind, the others are taken out.
+  - Then `start`, `stop` (power off), `suspend` to disk and delete. Each is a task on the server, and the agent waits for its end: 5 minutes, 2 hours
+    for a copy. Past that the result is a failure that says Proxmox goes on with it.
+  - **A VM is known by its number and its hardware UUID together**, looked at before every step: Proxmox gives a deleted VM's number to the next one.
+    A VM that was moved to another node of its cluster is found there.
+  - Deleting removes the disks the VM's description names, not others that carry its number.
 - **libvirt's, Hyper-V's and VirtualBox's files** are in a folder per VM under `dir`, with a mark that names the VM. Deleting a VM removes that folder only
   while the mark is right.
 
@@ -291,5 +363,11 @@ A copy of it as a template started with a MAC of its own, and `vm stop`, `vm sta
 An Arm guest gets no DMI data from the firmware, so the agent there tells VirtualBox by its PCI device (vendor 0x80ee), on Linux only.
 Not tried on VirtualBox: amd64 hosts, Windows guests, the guest additions, the Updraft agent in a guest, and networks other than `nat`.
 `UPDRAFT_VIRTUALBOX_TESTS=1 tst_vm_hosts` makes, runs, suspends, resumes and deletes a real, empty VM.
+
+Proxmox VE (9.3.1 on arm64, itself in a VM): with a token limited to the rights above, a signed `vm create` made an empty VM and a copy of a template through a
+real fleet server and agent; suspend, resume, stop and delete worked, also after the agent was restarted; the empty VM tried to start from the network. A VM that somebody
+else had made under a number used before was left alone, and a server whose certificate is not trusted was refused. That server had no KVM, so its default was
+changed to emulate guests. Not tried: an installed guest, an x86-64 server, a cluster of several nodes, VLAN tags, Windows guests.
+`UPDRAFT_PROXMOX_TESTS=<an agent's config> tst_proxmox` does it again on the server that config names.
 
 Not verified: snapshots of a guest with an installed system, Intel Macs, VMware Workstation and ESXi.

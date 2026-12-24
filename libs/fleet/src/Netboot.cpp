@@ -14,7 +14,7 @@ namespace {
 
 struct KindName { BootProfile::Kind k; const char *name; };
 const KindName kKinds[] = {{BootProfile::Kind::Ubuntu, "ubuntu"}, {BootProfile::Kind::Debian, "debian"}, {BootProfile::Kind::Rhel, "rhel"},
-                           {BootProfile::Kind::Windows, "windows"}};
+                           {BootProfile::Kind::Windows, "windows"}, {BootProfile::Kind::Proxmox, "proxmox"}};
 struct ArchName { BootProfile::Arch a; const char *name; };
 const ArchName kArchs[] = {{BootProfile::Arch::Amd64, "amd64"}, {BootProfile::Arch::Arm64, "arm64"}};
 struct HypervisorName { BootProfile::Hypervisor h; const char *name; std::vector<std::string> tools; };
@@ -44,7 +44,7 @@ public:
         if (typed) tidy(out);
         if (!p["mac"].isString() || !Netboot::validMac(out->mac)) return reject(why, at + "mac must be lower-case aa:bb:cc:dd:ee:ff");
         if (!p["hostname"].isString() || !Netboot::validHostname(out->hostname)) return reject(why, at + "hostname must be one lower-case DNS label");
-        if (!kind) return reject(why, at + "kind must be ubuntu, debian, rhel or windows");
+        if (!kind) return reject(why, at + "kind must be ubuntu, debian, rhel, windows or proxmox");
         out->kind = *kind;
         if (!(out->windows() ? readWindows(p, typed, at, out, why) : readLinux(p, typed, at, out, why))) return false;
         const bool text = out->config.find('\0') == std::string::npos && base::Text::sanitizeUtf8(out->config) == out->config;
@@ -58,7 +58,7 @@ private:
         for (const char *key : {"bcd", "boot_sdi", "boot_wim", "drivers", "tools"})
             if (p.contains(key)) return reject(why, at + key + " is for windows only");
         if (!file(p, "kernel", typed, &out->kernel) || !file(p, "initrd", typed, &out->initrd)) return reject(why, at + "kernel and initrd must name a file and its sha256");
-        if (!readIso(p, typed, out)) return reject(why, at + (out->kind == BootProfile::Kind::Ubuntu ? "ubuntu needs the iso and its sha256" : "iso is for ubuntu only"));
+        if (!readIso(p, typed, out)) return reject(why, at + (out->needsIso() ? Netboot::kindName(out->kind) + " needs the iso and its sha256" : "iso is for ubuntu and proxmox only"));
         if (p.contains("cmdline") && (!p["cmdline"].isString() || !Netboot::validCmdline(out->cmdline)))
             return reject(why, at + "cmdline must be plain printable text without quotes, $, ;, |, &, # or backslashes");
         return true;
@@ -130,9 +130,8 @@ private:
 
     static bool readIso(const Json &p, bool typed, BootProfile *out)
     {
-        const bool ubuntu = out->kind == BootProfile::Kind::Ubuntu;
-        if (!p.contains("iso")) return !ubuntu;
-        return ubuntu && file(p, "iso", typed, &out->iso);
+        if (!p.contains("iso")) return !out->needsIso();
+        return out->needsIso() && file(p, "iso", typed, &out->iso);
     }
 };
 
@@ -187,7 +186,7 @@ bool Netboot::agentPackage(std::string_view name, BootProfile::Kind kind)
 {
     if (!Fetch::validName(name)) return false;
     if (kind == BootProfile::Kind::Windows) return name.ends_with(".zip") || name.ends_with(".msi");
-    return name.ends_with(".deb") || name.ends_with(".rpm");
+    return name.ends_with(".deb") || (kind != BootProfile::Kind::Proxmox && name.ends_with(".rpm"));
 }
 
 bool Netboot::driverFile(std::string_view name)
@@ -465,12 +464,40 @@ const char *kWindowsConfig = R"(<?xml version="1.0" encoding="utf-8"?>
 </unattend>
 )";
 
+const char *kProxmoxConfig = R"(# Proxmox VE answer file: https://pve.proxmox.com/wiki/Automated_Installation
+# THE DISK NAMED BELOW IS ERASED.
+[global]
+keyboard = "en-us"
+country = "us"
+fqdn = "{{hostname}}.lab"
+mailto = "root@{{hostname}}.lab"
+timezone = "UTC"
+# replace with: mkpasswd -m sha-512
+root-password-hashed = "!"
+# root-ssh-keys = ["ssh-ed25519 AAAA... you"]
+
+[network]
+source = "from-dhcp"
+
+[disk-setup]
+filesystem = "ext4"
+disk-list = ["sda"]
+
+# At the first start: installs the Updraft agent when the profile names one, lets it make VMs, then tells the boot
+# server this machine is done
+[first-boot]
+source = "from-url"
+ordering = "fully-up"
+url = "{{first_boot_url}}"
+)";
+
 struct ExampleKind { const char *kind, *configName, *config, *kernel, *initrd, *iso, *cmdline; };
 const ExampleKind kExamples[] = {
     {"debian", "lab01.preseed", kDebianConfig, "debian-13-linux", "debian-13-initrd.gz", nullptr, ""},
     {"ubuntu", "lab01.user-data", kUbuntuConfig, "ubuntu-24.04-vmlinuz", "ubuntu-24.04-initrd", "ubuntu-24.04.1-live-server-amd64.iso", ""},
     {"rhel", "lab01.ks", kRhelConfig, "rocky-9-vmlinuz", "rocky-9-initrd.img", nullptr,
      "inst.repo=https://dl.rockylinux.org/pub/rocky/9/BaseOS/x86_64/os/"},
+    {"proxmox", "lab01.toml", kProxmoxConfig, "proxmox-9-amd64-vmlinuz", "proxmox-9-amd64-initrd.img", "proxmox-9-amd64-pxe.iso", ""},
 };
 
 class ExampleNames {

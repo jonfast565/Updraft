@@ -1,0 +1,299 @@
+#include "updraft/agent/ProxmoxHost.h"
+
+#include "updraft/agent/LibvirtHost.h"
+#include "updraft/base/Text.h"
+#include "updraft/base/Url.h"
+
+#include <algorithm>
+#include <charconv>
+
+namespace updraft::agent {
+
+using base::Json;
+using base::Text;
+
+namespace {
+
+constexpr int kLowestVmid = 100, kHighestVmid = 999999999;
+constexpr int kPollMs = 1000, kLostPolls = 30;
+constexpr int kMinutes = 5, kCopyMinutes = 120;
+
+std::optional<int> number(std::string_view s, int low, int high)
+{
+    int n = 0;
+    const auto [end, bad] = std::from_chars(s.data(), s.data() + s.size(), n);
+    if (s.empty() || s.front() == '0' || bad != std::errc() || end != s.data() + s.size() || n < low || n > high) return std::nullopt;
+    return n;
+}
+
+// Proxmox writes numbers as numbers or as text.
+std::string textOf(const Json &v)
+{
+    if (v.isString()) return v.asString();
+    const auto n = v.integer();
+    return n ? std::to_string(*n) : std::string();
+}
+
+bool isUuid(std::string_view s)
+{
+    if (s.size() != 36) return false;
+    for (std::size_t i = 0; i < s.size(); ++i) {
+        const bool dash = i == 8 || i == 13 || i == 18 || i == 23;
+        if (dash ? s[i] != '-' : !((s[i] >= '0' && s[i] <= '9') || (s[i] >= 'a' && s[i] <= 'f'))) return false;
+    }
+    return true;
+}
+
+} // namespace
+
+std::string ProxmoxHost::idText(int vmid, const std::string &uuid) { return std::to_string(vmid) + "/" + uuid; }
+
+std::optional<ProxmoxHost::Id> ProxmoxHost::idFrom(std::string_view text)
+{
+    const std::size_t slash = text.find('/');
+    if (slash == std::string_view::npos || !isUuid(text.substr(slash + 1))) return std::nullopt;
+    const auto vmid = number(text.substr(0, slash), kLowestVmid, kHighestVmid);
+    return vmid ? std::optional<Id>({*vmid, std::string(text.substr(slash + 1))}) : std::nullopt;
+}
+
+std::string ProxmoxHost::uuidFrom(const std::string &smbios1)
+{
+    for (const std::string &part : Text::split(smbios1, ','))
+        if (part.starts_with("uuid=")) {
+            const std::string uuid = Text::lower(part.substr(5));
+            return isUuid(uuid) ? uuid : std::string();
+        }
+    return {};
+}
+
+std::string ProxmoxHost::macFrom(const std::string &net)
+{
+    const std::string card = Text::split(net, ',').front();
+    const std::size_t equals = card.find('=');
+    const std::string mac = equals == std::string::npos ? std::string() : Text::lower(card.substr(equals + 1));
+    return fleet::Vms::validMac("proxmox", mac) ? mac : std::string();
+}
+
+std::string ProxmoxHost::modelFrom(const std::string &net)
+{
+    const std::string model = net.substr(0, net.find('='));
+    for (const char *known : {"virtio", "e1000", "e1000e", "rtl8139", "vmxnet3"})
+        if (model == known) return model;
+    return "virtio";
+}
+
+bool ProxmoxHost::validNetwork(std::string_view network)
+{
+    const std::size_t colon = network.find(':');
+    const std::string_view bridge = network.substr(0, colon);
+    if (bridge.empty() || bridge.size() > 15 || !ProxmoxApi::validId(bridge)) return false;
+    return colon == std::string_view::npos || number(network.substr(colon + 1), 1, 4094).has_value();
+}
+
+std::string ProxmoxHost::netValue(const std::string &model, const std::string &mac, const std::string &network)
+{
+    const std::size_t colon = network.find(':');
+    return model + "=" + mac + ",bridge=" + network.substr(0, colon) + (colon == std::string::npos ? "" : ",tag=" + network.substr(colon + 1));
+}
+
+// A VM suspended to disk is stopped with the lock "suspended". A paused one still holds its memory: it runs, as here.
+VmPower ProxmoxHost::powerFrom(const Json &current)
+{
+    const std::string status = current["status"].asString();
+    if (status == "running") return VmPower::Running;
+    if (status != "stopped") return VmPower::Unknown;
+    return current["lock"].asString() == "suspended" ? VmPower::Suspended : VmPower::Stopped;
+}
+
+// Where the VM is now (a cluster may have moved it), and proof that it is the one this agent made.
+ProxmoxHost::Place ProxmoxHost::find(const std::string &text) const
+{
+    const auto id = idFrom(text);
+    if (!id) return {{}, {}, "the agent's record of this VM cannot be read", {}};
+    const auto all = m_api.get("/cluster/resources", {{"type", "vm"}});
+    if (!all.ok()) return {{}, {}, all.error, {}};
+    for (const Json &vm : all.data.array()) {
+        const std::string node = vm["node"].asString();
+        if (textOf(vm["vmid"]) != std::to_string(id->vmid) || vm["type"].asString() != "qemu" || !ProxmoxApi::validId(node)) continue;
+        const std::string path = "/nodes/" + node + "/qemu/" + std::to_string(id->vmid);
+        const auto config = m_api.get(path + "/config");
+        if (!config.ok()) return {{}, {}, config.error, {}};
+        if (uuidFrom(config.data["smbios1"].asString()) != id->uuid) return {{}, {}, "the VM with this number is another one now, so it was left alone", {}};
+        return {path, node, {}, config.data};
+    }
+    return {{}, {}, "Proxmox shows this token no such VM", {}};
+}
+
+// A task's id names the node it runs on: UPID:<node>:... A lost answer is asked for again; the task runs on regardless.
+std::string ProxmoxHost::finished(const ProxmoxApi::Reply &started, const std::string &what, int minutes) const
+{
+    if (!started.ok()) return started.error;
+    const std::string upid = started.data.asString();
+    const auto parts = Text::split(upid, ':');
+    if (parts.size() < 3 || parts[0] != "UPID" || !ProxmoxApi::validId(parts[1])) return what + ": Proxmox named no task";
+    const std::string path = "/nodes/" + parts[1] + "/tasks/" + base::Url::percentEncode(upid) + "/status";
+    int lost = 0;
+    for (int i = 0; i < minutes * 60 * 1000 / kPollMs; ++i) {
+        const auto now = m_api.get(path);
+        lost = now.ok() ? 0 : lost + 1;
+        if (lost > kLostPolls) return what + ": not known how it ended: " + now.error;
+        if (now.ok() && now.data["status"].asString() == "stopped") {
+            const std::string how = now.data["exitstatus"].asString();
+            return how == "OK" || how.starts_with("WARNINGS") ? std::string() : what + ": " + (how.empty() ? "failed" : ProxmoxApi::withoutWord(Text::leftUtf16(how, 300), parts[1]));
+        }
+        if (m_leave && m_leave()) return what + ": the agent is quitting; Proxmox goes on with it";
+        m_pause(kPollMs);
+    }
+    return what + ": not done after " + std::to_string(minutes) + " minutes; Proxmox goes on with it";
+}
+
+std::string ProxmoxHost::act(const std::string &id, const std::string &verb, const ProxmoxApi::Form &form)
+{
+    const Place vm = find(id);
+    return vm.error.empty() ? finished(m_api.post(vm.path + "/status/" + verb, form), verb, kMinutes) : vm.error;
+}
+
+std::string ProxmoxHost::suspend(const std::string &id) { return act(id, "suspend", {{"todisk", "1"}}); }
+
+VmPower ProxmoxHost::power(const std::string &id)
+{
+    const Place vm = find(id);
+    if (!vm.error.empty()) return VmPower::Unknown;
+    const auto current = m_api.get(vm.path + "/status/current");
+    return current.ok() ? powerFrom(current.data) : VmPower::Unknown;
+}
+
+std::string ProxmoxHost::remove(const std::string &id)
+{
+    const Place vm = find(id);
+    if (!vm.error.empty()) return vm.error;
+    const auto current = m_api.get(vm.path + "/status/current");
+    if (!current.ok()) return current.error;
+    const VmPower power = powerFrom(current.data);
+    if (power == VmPower::Unknown) return "Proxmox did not say clearly what the VM is doing, so it was not deleted";
+    if (power == VmPower::Running)
+        if (const std::string why = finished(m_api.post(vm.path + "/status/stop"), "stop", kMinutes); !why.empty()) return why;
+    // only the disks its description names: others with its number may be somebody's
+    return finished(m_api.remove(vm.path, {{"purge", "1"}, {"destroy-unreferenced-disks", "0"}}), "delete", kMinutes);
+}
+
+// Proxmox lets two VMs have one name. "" = free. The cluster's list has a new VM's name only after some seconds, the
+// node's own list at once.
+std::string ProxmoxHost::nameTaken(const std::string &name) const
+{
+    for (const auto &all : {m_api.get("/cluster/resources", {{"type", "vm"}}), m_api.get(nodePath() + "/qemu")}) {
+        if (!all.ok()) return all.error;
+        const auto &list = all.data.array();
+        if (std::any_of(list.begin(), list.end(), [&](const Json &vm) { return vm["name"].asString() == name; })) return "exists";
+    }
+    return {};
+}
+
+// The machine types a node offers tell its architecture, which its status shows to administrators only.
+std::string ProxmoxHost::wrongArch(const std::string &arch) const
+{
+    const auto machines = m_api.get(nodePath() + "/capabilities/qemu/machines");
+    if (!machines.ok()) return machines.error;
+    const auto &list = machines.data.array();
+    const auto has = [&](const char *type) { return std::any_of(list.begin(), list.end(), [&](const Json &m) { return m["type"].asString() == type; }); };
+    const std::string runs = has("q35") ? "amd64" : has("virt") ? "arm64" : "";
+    if (runs.empty()) return "Proxmox did not say which architecture the node has";
+    return runs == arch ? std::string() : "the node runs " + runs + " VMs";
+}
+
+std::string ProxmoxHost::freeNumber(int *vmid) const
+{
+    const auto next = m_api.get("/cluster/nextid");
+    if (!next.ok()) return next.error;
+    const auto n = number(textOf(next.data), kLowestVmid, kHighestVmid);
+    if (!n) return "Proxmox gave no free VM number";
+    *vmid = *n;
+    return {};
+}
+
+VmCreated ProxmoxHost::create(const VmCreate &c)
+{
+    if (const std::string why = nameTaken(c.entry.name); !why.empty())
+        return why == "exists" ? VmCreated{{}, {}, "exists", "Proxmox already has a VM called " + c.entry.name} : VmCreated{{}, {}, "tool", why};
+    return c.entry.spec ? fromSpec(c) : fromTemplate(c);
+}
+
+// Windows has no driver for virtio disks and network cards by itself. Without a CPU named, the API picks one that is too
+// old for RHEL 9; this is what Proxmox's own page picks.
+ProxmoxApi::Form ProxmoxHost::specForm(const VmCreate &c, const std::string &uuid) const
+{
+    const fleet::VmSpec &s = *c.entry.spec;
+    const bool windows = s.guest == "windows";
+    const std::string disk = windows ? "sata0" : "scsi0";
+    ProxmoxApi::Form f{{"name", c.entry.name}, {"smbios1", "uuid=" + uuid}, {"ostype", windows ? "win11" : "l26"},
+                       {"bios", "ovmf"}, {"machine", s.arch == "arm64" ? "virt" : "q35"},
+                       {"efidisk0", m_server.storage + ":1,efitype=4m,pre-enrolled-keys=0"},
+                       {"cores", std::to_string(s.cpus)}, {"memory", std::to_string(s.memoryMib)}, {"agent", "1"},
+                       {"scsihw", "virtio-scsi-pci"}, {disk, m_server.storage + ":" + std::to_string(s.diskGib)},
+                       {"net0", netValue(windows ? "e1000e" : "virtio", c.entry.mac, c.network.proxmox)},
+                       {"serial0", "socket"}, {"boot", "order=" + disk + ";net0"}};
+    if (s.arch == "amd64") f.push_back({"cpu", "x86-64-v2-AES"});
+    if (!m_server.pool.empty()) f.push_back({"pool", m_server.pool});
+    return f;
+}
+
+VmCreated ProxmoxHost::fromSpec(const VmCreate &c)
+{
+    if (const std::string why = wrongArch(c.entry.spec->arch); !why.empty()) return {{}, {}, "tool", why};
+    int vmid = 0;
+    if (const std::string why = freeNumber(&vmid); !why.empty()) return {{}, {}, "tool", why};
+    const std::string id = idText(vmid, LibvirtHost::newUuid());
+    ProxmoxApi::Form form = specForm(c, idFrom(id)->uuid);
+    form.push_back({"vmid", std::to_string(vmid)});
+    const std::string why = finished(m_api.post(nodePath() + "/qemu", form), "create", kMinutes);
+    const Place made = find(id);   // by the UUID chosen here: also there when the answer got lost
+    if (!made.error.empty()) return {{}, {}, "tool", why.empty() ? made.error : why};
+    if (!why.empty()) return {id, {}, "tool", why};
+    return {id, macFrom(made.config["net0"].asString()), {}, {}};
+}
+
+std::string ProxmoxHost::notATemplate(const std::string &path) const
+{
+    const auto state = m_api.get(path + "/status/current");
+    if (!state.ok()) return state.error;
+    return powerFrom(state.data) == VmPower::Stopped ? "" : "the template must be off";
+}
+
+// The template's card keeps its kind; further cards are taken out, since a command names one network.
+std::string ProxmoxHost::setCard(const std::string &path, const Json &config, const VmCreate &c) const
+{
+    ProxmoxApi::Form set{{"net0", netValue(modelFrom(config["net0"].asString()), c.entry.mac, c.network.proxmox)}};
+    std::string others;
+    for (int i = 1; i < 32; ++i)
+        if (const std::string card = "net" + std::to_string(i); config.contains(card)) others += (others.empty() ? "" : ",") + card;
+    if (!others.empty()) set.push_back({"delete", others});
+    return finished(m_api.post(path + "/config", set), "configure", kMinutes);
+}
+
+// Proxmox gives a copy a UUID of its own, which is read once the copy was made (or half made).
+VmCreated ProxmoxHost::fromTemplate(const VmCreate &c)
+{
+    const auto source = number(c.templateRef, kLowestVmid, kHighestVmid);
+    if (!source) return {{}, {}, "tool", "a Proxmox template is named by its VM number"};
+    const std::string from = nodePath() + "/qemu/" + std::to_string(*source);
+    int vmid = 0;
+    std::string why = notATemplate(from);
+    if (why.empty()) why = freeNumber(&vmid);
+    if (!why.empty()) return {{}, {}, "tool", why};
+
+    ProxmoxApi::Form form{{"newid", std::to_string(vmid)}, {"name", c.entry.name}, {"full", "1"}, {"storage", m_server.storage}};
+    if (!m_server.pool.empty()) form.push_back({"pool", m_server.pool});
+    const auto started = m_api.post(from + "/clone", form);
+    if (!started.ok()) return {{}, {}, "tool", started.error};
+    why = finished(started, "clone", kCopyMinutes);
+    const std::string path = nodePath() + "/qemu/" + std::to_string(vmid);
+    const auto made = m_api.get(path + "/config");
+    const std::string uuid = made.data["name"].asString() == c.entry.name ? uuidFrom(made.data["smbios1"].asString()) : std::string();
+    if (uuid.empty()) return {{}, {}, "tool", !why.empty() ? why : made.ok() ? "the copy has no hardware UUID, so it cannot be told from others" : made.error};
+    if (why.empty()) why = setCard(path, made.data, c);
+    if (!why.empty()) return {idText(vmid, uuid), {}, "tool", why};
+    const auto now = m_api.get(path + "/config");
+    return {idText(vmid, uuid), macFrom(now.data["net0"].asString()), now.ok() ? "" : "tool", now.error};
+}
+
+} // namespace updraft::agent

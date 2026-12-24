@@ -45,7 +45,8 @@ public:
         dbus_threads_init_default();
         DBusError e;
         dbus_error_init(&e);
-        m_c = dbus_connection_open_private(address.c_str(), &e);
+        // the bus's socket is there a moment before it answers
+        test::Wait::until([&] { dbus_error_free(&e); m_c = dbus_connection_open_private(address.c_str(), &e); return m_c != nullptr; });
         if (!m_c || !dbus_bus_register(m_c, &e)) return false;
         dbus_connection_set_exit_on_disconnect(m_c, false);
         if (dbus_bus_request_name(m_c, "org.freedesktop.portal.Desktop", 0, &e) != DBUS_REQUEST_NAME_REPLY_PRIMARY_OWNER) return false;
