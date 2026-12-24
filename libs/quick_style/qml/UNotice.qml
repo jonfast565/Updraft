@@ -33,7 +33,7 @@ Window {
             height: Math.max(32, text.height)
             Rectangle {
                 id: mark
-                width: 32; height: 32; radius: 8
+                width: 32; height: 32
                 color: Theme.tints[notice.tone]
                 UIcon { anchors.centerIn: parent; width: 20; height: 20; name: notice.glyph; color: Theme.tones[notice.tone] }
             }

@@ -3,22 +3,19 @@ import QtQuick
 import QtQuick.Templates as T
 
 // A few choices side by side, one of them on.
-Rectangle {
+Item {
     id: choice
     property var options: []
     property int current: 0
     property string name
     signal picked(int index)
-    implicitWidth: row.implicitWidth + 4
+    implicitWidth: row.implicitWidth
     implicitHeight: Theme.control
-    radius: 7
-    color: Theme.hover
     Accessible.role: Accessible.PageTabList
     Accessible.name: name
+    Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.line }
     Row {
         id: row
-        x: 2
-        y: 2
         Repeater {
             model: choice.options
             T.AbstractButton {
@@ -28,7 +25,7 @@ Rectangle {
                 objectName: "choice" + index
                 text: modelData
                 implicitWidth: words.implicitWidth + 16
-                implicitHeight: 24
+                implicitHeight: Theme.control
                 focusPolicy: Qt.StrongFocus
                 checked: index === choice.current
                 onClicked: choice.picked(index)
@@ -44,7 +41,10 @@ Rectangle {
                     font.weight: option.checked ? Font.DemiBold : Font.Normal
                     color: option.checked ? Theme.ink : Theme.muted
                 }
-                background: Rectangle { radius: 5; color: option.checked ? Theme.page : "transparent"; UFocus { shown: option.visualFocus } }
+                background: Item {
+                    Rectangle { visible: option.checked; anchors.bottom: parent.bottom; width: parent.width; height: 2; color: Theme.accent }
+                    UFocus { anchors.margins: 0; shown: option.visualFocus }
+                }
             }
         }
     }

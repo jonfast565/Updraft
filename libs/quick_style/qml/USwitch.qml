@@ -12,18 +12,18 @@ T.Switch {
     indicator: Rectangle {
         x: control.width - width
         y: 2
-        width: 38; height: 22; radius: 11
+        width: 34; height: 18
         color: control.checked ? (control.enabled ? Theme.accent : Theme.muted) : "transparent"
-        border.width: control.checked ? 0 : 1.5
+        border.width: control.checked ? 0 : 1
         border.color: Theme.edge
         Rectangle {
-            x: control.checked ? parent.width - width - 4 : 4
+            x: control.checked ? parent.width - width - 3 : 3
             anchors.verticalCenter: parent.verticalCenter
-            width: 14; height: 14; radius: 7
+            width: 12; height: 12
             color: control.checked ? Theme.onAccent : Theme.edge
             Behavior on x { NumberAnimation { duration: Theme.quick } }
         }
-        UFocus { radius: 14; shown: control.visualFocus }
+        UFocus { shown: control.visualFocus }
     }
     contentItem: Column {
         id: words

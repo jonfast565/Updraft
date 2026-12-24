@@ -4,8 +4,7 @@ import QtQuick
 Rectangle {
     property bool shown: parent ? parent.activeFocus : false
     anchors.fill: parent
-    anchors.margins: -3
-    radius: 10
+    anchors.margins: -2
     color: "transparent"
     border.width: 2
     border.color: Theme.accent

@@ -718,14 +718,14 @@ public:
         quick_style::Theme *t = quick_style::Theme::instance();
         for (const bool dark : {true, false}) {
             t->force(dark);
-            for (const QColor &under : {t->page(), t->panel(), t->ground(), t->sky(), t->raised(), t->selected()}) {
+            for (const QColor &under : {t->page(), t->panel(), t->ground(), t->raised(), t->selected()}) {
                 for (const QColor &c : {t->ink(), t->muted(), t->accent()}) REQUIRE_MESSAGE(ratio(c, under) >= 4.5, qPrintable(c.name() + " on " + under.name()));
                 for (int i = 1; i < t->tones().size(); ++i)
                     if (under != t->ground()) REQUIRE_MESSAGE(ratio(t->tones()[i], under) >= 4.5, qPrintable(t->tones()[i].name() + " on " + under.name()));
                 if (under != t->selected()) REQUIRE_MESSAGE(ratio(t->edge(), under) >= 3, qPrintable("edge on " + under.name()));
             }
             for (int i = 1; i < t->tones().size(); ++i) REQUIRE_MESSAGE(ratio(t->tones()[i], t->tints()[i]) >= 4.5, qPrintable(t->tones()[i].name()));
-            for (const QColor &h : t->hues()) REQUIRE_MESSAGE(ratio(Qt::white, h) >= 4.5, qPrintable(h.name()));
+            for (const QColor &h : t->hues()) REQUIRE_MESSAGE(ratio(h, t->page()) >= 4.5, qPrintable(h.name()));
             REQUIRE((ratio(t->onAccent(), t->accent()) >= 4.5 && ratio(t->page(), t->tones()[5]) >= 4.5));
         }
         REQUIRE((ratio(Qt::white, QColor("#b42318")) >= 4.5 && ratio(QColor("#7a1a12"), Qt::white) >= 4.5));   // the sharing banner

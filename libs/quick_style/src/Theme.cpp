@@ -61,10 +61,10 @@ QList<QColor> Theme::tints() const
     return {page(), pick(0xe6ecf4, 0x2b3955), pick(0xdce8fd, 0x2a4070), pick(0xd8f2e6, 0x1d4540), pick(0xfdebd0, 0x4a3b2a), pick(0xfde0e3, 0x4f2c3d)};
 }
 
-// Deep enough for white letters.
+// Of a tile: its frame and its letter, on a page.
 QList<QColor> Theme::hues() const
 {
-    return {QColor(0x2356d8), QColor(0x0b7285), QColor(0x7048c6), QColor(0xb0413e), QColor(0x2b7a3d), QColor(0x9c5a00)};
+    return {pick(0x2356d8, 0x8db4ff), pick(0x0b7285, 0x66d0e0), pick(0x7048c6, 0xbda4ff), pick(0xb0413e, 0xff9f9a), pick(0x2b7a3d, 0x7bd58c), pick(0x9c5a00, 0xf0b35c)};
 }
 
 int Theme::hueOf(const QString &name)

@@ -13,6 +13,7 @@ Item {
         width: space.narrow ? 44 : 164
         height: parent.height
         color: Theme.ground
+        Rectangle { z: 1; anchors.right: parent.right; width: 1; height: parent.height; color: Theme.line }
     }
     Rectangle {
         id: middle

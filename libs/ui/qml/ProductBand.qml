@@ -6,7 +6,7 @@ Rectangle {
     id: band
     required property ProductPage page
     implicitHeight: Math.max(tile.height, words.height) + 20
-    color: Theme.sky
+    color: Theme.page
     UTile { id: tile; x: Theme.pad; anchors.verticalCenter: parent.verticalCenter; width: 36; height: 36; name: band.page.name; hue: band.page.hue; glyph: band.page.product ? UIcon.None : UIcon.Activity }
     Column {
         id: words
@@ -24,7 +24,7 @@ Rectangle {
                 wrapMode: Text.NoWrap
                 Accessible.name: band.page.to === "" ? qsTr("Version %1").arg(band.page.from) : qsTr("From %1 to %2").arg(band.page.from).arg(band.page.to)
             }
-            UBadge { objectName: "badge"; text: band.page.state; tone: band.page.tone; color: Theme.page }
+            UBadge { objectName: "badge"; text: band.page.state; tone: band.page.tone }
             UText { visible: band.page.channel !== ""; text: qsTr("%1 channel").arg(band.page.channel); color: Theme.muted; wrapMode: Text.NoWrap }
         }
     }
@@ -32,9 +32,10 @@ Rectangle {
         anchors.bottom: parent.bottom
         width: parent.width
         height: 3
-        visible: band.page.progress >= 0
-        color: Theme.line
+        color: Theme.page
+        Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.line }
         Rectangle {
+            visible: band.page.progress >= 0
             width: parent.width * Math.max(0, Math.min(1, band.page.progress))
             height: parent.height
             color: Theme.accent

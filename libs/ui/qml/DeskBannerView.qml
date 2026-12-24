@@ -32,11 +32,10 @@ Window {
         hoverEnabled: true
         Accessible.name: text
         contentItem: UText { id: label; text: answer.text; color: "#7a1a12"; font.weight: Font.DemiBold; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; wrapMode: Text.NoWrap }
-        background: Rectangle { radius: 8; color: answer.hovered ? "#ffe9e6" : "white" }
+        background: Rectangle { color: answer.hovered ? "#ffe9e6" : "white" }
     }
     Rectangle {
         anchors.fill: parent
-        radius: 12
         color: "#b42318"
         MouseArea {   // it can be moved off what it covers
             anchors.fill: parent

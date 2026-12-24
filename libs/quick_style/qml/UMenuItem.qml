@@ -21,7 +21,6 @@ T.MenuItem {
     topPadding: 4
     bottomPadding: 4
     background: Rectangle {
-        radius: 5
         color: item.highlighted && item.enabled ? Theme.selected : "transparent"
         UIcon {
             x: 8

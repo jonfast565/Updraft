@@ -26,7 +26,8 @@ Item {
             Rectangle {
                 width: parent.width
                 height: head.height + 20
-                color: Theme.sky
+                color: Theme.page
+                Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.line }
                 Column {
                     id: head
                     x: Theme.pad
@@ -36,7 +37,7 @@ Item {
                     UText { objectName: "entryTitle"; width: parent.width; text: view.history.title; font.pixelSize: Theme.title; font.weight: Font.Bold; maximumLineCount: 4; elide: Text.ElideRight; Accessible.role: Accessible.Heading; Accessible.name: text }
                     Row {
                         spacing: 10
-                        UBadge { text: view.history.result; tone: view.history.tone; color: Theme.page }
+                        UBadge { text: view.history.result; tone: view.history.tone }
                         UText { text: view.history.about; font.pixelSize: Theme.small; color: Theme.muted; anchors.verticalCenter: parent.verticalCenter }
                     }
                 }

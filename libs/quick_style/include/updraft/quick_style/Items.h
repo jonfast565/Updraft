@@ -46,27 +46,4 @@ public:
     void paint(QPainter *p) override;
 };
 
-// How far something is, as a ring.
-class UPDRAFT_QUICK_STYLE_EXPORT RingItem : public QQuickPaintedItem {
-    Q_OBJECT
-    QML_NAMED_ELEMENT(URing)
-    Q_PROPERTY(double value READ value WRITE setValue NOTIFY changed FINAL)
-    Q_PROPERTY(QColor color READ color WRITE setColor NOTIFY changed FINAL)
-    Q_PROPERTY(QColor track READ track WRITE setTrack NOTIFY changed FINAL)
-public:
-    explicit RingItem(QQuickItem *parent = nullptr);
-    double value() const { return m_value; }
-    void setValue(double v);
-    QColor color() const { return m_color; }
-    void setColor(const QColor &c);
-    QColor track() const { return m_track; }
-    void setTrack(const QColor &c);
-    void paint(QPainter *p) override;
-signals:
-    void changed();
-private:
-    double m_value = 0;
-    QColor m_color, m_track;
-};
-
 } // namespace updraft::quick_style

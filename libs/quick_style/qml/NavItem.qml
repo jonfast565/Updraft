@@ -16,9 +16,9 @@ T.AbstractButton {
     Accessible.name: count > 0 ? qsTr("%1, %2").arg(text).arg(count) : text
     Accessible.selected: checked
     contentItem: Item {
-        UIcon { x: item.narrow ? (parent.width - width) / 2 : 8; anchors.verticalCenter: parent.verticalCenter; name: item.glyph; color: item.checked ? Theme.accent : Theme.muted }
+        UIcon { x: item.narrow ? (parent.width - width) / 2 : 14; anchors.verticalCenter: parent.verticalCenter; name: item.glyph; color: item.checked ? Theme.accent : Theme.muted }
         UText {
-            x: 34
+            x: 40
             anchors.verticalCenter: parent.verticalCenter
             visible: !item.narrow
             text: item.text
@@ -26,17 +26,17 @@ T.AbstractButton {
         }
         Rectangle {
             visible: item.count > 0
-            x: parent.width - width - (item.narrow ? 0 : 8)
-            y: item.narrow ? -2 : (parent.height - height) / 2
-            width: Math.max(16, number.implicitWidth + 8); height: 16; radius: 8
+            x: parent.width - width - (item.narrow ? 2 : 12)
+            y: item.narrow ? 0 : (parent.height - height) / 2
+            width: item.narrow ? 6 : Math.max(16, number.implicitWidth + 8); height: item.narrow ? 6 : 16
             color: Theme.accent
-            UText { id: number; anchors.centerIn: parent; text: item.count; font.pixelSize: Theme.small; font.weight: Font.DemiBold; color: Theme.onAccent }
+            UText { id: number; visible: !item.narrow; anchors.centerIn: parent; text: item.count; font.pixelSize: Theme.small; font.weight: Font.DemiBold; color: Theme.onAccent }
         }
     }
     background: Rectangle {
-        radius: 7
         color: item.checked ? Theme.selected : item.hovered ? Theme.hover : "transparent"
-        UFocus { shown: item.visualFocus }
+        Rectangle { visible: item.checked; width: 2; height: parent.height; color: Theme.accent }
+        UFocus { anchors.margins: 0; shown: item.visualFocus }
     }
     UTip { aside: true; shown: item.narrow && item.hovered; text: item.text }
 }

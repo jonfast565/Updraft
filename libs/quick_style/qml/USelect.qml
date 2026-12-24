@@ -13,7 +13,6 @@ T.ComboBox {
     contentItem: UText { text: box.displayText; verticalAlignment: Text.AlignVCenter; elide: Text.ElideRight; wrapMode: Text.NoWrap }
     indicator: UIcon { x: box.width - 22; y: (box.height - height) / 2; width: 16; height: 16; name: UIcon.Down; color: Theme.muted }
     background: Rectangle {
-        radius: 7
         color: Theme.page
         border.width: box.activeFocus || box.popup.visible ? 2 : 1
         border.color: box.activeFocus || box.popup.visible ? Theme.accent : Theme.edge
@@ -28,7 +27,7 @@ T.ComboBox {
         highlighted: box.highlightedIndex === index
         Accessible.name: text
         contentItem: UText { leftPadding: 6; text: choice.text; verticalAlignment: Text.AlignVCenter; wrapMode: Text.NoWrap; elide: Text.ElideRight; font.weight: box.currentIndex === choice.index ? Font.DemiBold : Font.Normal }
-        background: Rectangle { radius: 5; color: choice.highlighted ? Theme.selected : "transparent" }
+        background: Rectangle { color: choice.highlighted ? Theme.selected : "transparent" }
     }
     popup: T.Popup {
         y: box.height + 4
@@ -44,6 +43,6 @@ T.ComboBox {
             currentIndex: box.highlightedIndex
             T.ScrollBar.vertical: UScroll {}
         }
-        background: Rectangle { radius: 10; color: Theme.raised; border.width: 1; border.color: Theme.edge }
+        background: Rectangle { color: Theme.raised; border.width: 1; border.color: Theme.edge }
     }
 }

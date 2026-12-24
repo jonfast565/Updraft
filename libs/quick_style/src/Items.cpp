@@ -32,52 +32,17 @@ void IconItem::paint(QPainter *p)
     p->drawPixmap(QRectF(0, 0, side, side), ui_style::glyphPixmap(ui_style::Glyph(m_name), side, m_color, dpr), QRectF(0, 0, side * dpr, side * dpr));
 }
 
+// The arrow over a line of air, as sharp as the rest of the window; the app's own icon follows its system.
 void BrandItem::paint(QPainter *p)
 {
-    const int side = int(std::min(width(), height()));
-    const qreal dpr = p->device()->devicePixelRatioF() * p->transform().m11();
-    p->drawPixmap(QRectF(0, 0, side, side), ui_style::brandMark(side, dpr), QRectF(0, 0, side * dpr, side * dpr));
-}
-
-RingItem::RingItem(QQuickItem *parent) : QQuickPaintedItem(parent)
-{
-    setAntialiasing(true);
-    setImplicitSize(18, 18);
-}
-
-void RingItem::setValue(double v)
-{
-    v = std::clamp(v, 0.0, 1.0);
-    if (v == m_value) return;
-    m_value = v;
-    update();
-    emit changed();
-}
-
-void RingItem::setColor(const QColor &c)
-{
-    if (c == m_color) return;
-    m_color = c;
-    update();
-    emit changed();
-}
-
-void RingItem::setTrack(const QColor &c)
-{
-    if (c == m_track) return;
-    m_track = c;
-    update();
-    emit changed();
-}
-
-void RingItem::paint(QPainter *p)
-{
-    const qreal side = std::min(width(), height()), pen = std::max(2.0, side / 8);
-    const QRectF box(pen / 2, pen / 2, side - pen, side - pen);
-    p->setPen(QPen(m_track, pen));
-    p->drawEllipse(box);
-    p->setPen(QPen(m_color, pen, Qt::SolidLine, Qt::RoundCap));
-    if (m_value > 0) p->drawArc(box, 90 * 16, -int(m_value * 360 * 16));
+    const qreal side = std::min(width(), height());
+    p->fillRect(QRectF(0, 0, side, side), QColor(0x2356d8));
+    p->setRenderHint(QPainter::Antialiasing);
+    p->scale(side / 24, side / 24);
+    p->setPen(QPen(Qt::white, 2, Qt::SolidLine, Qt::FlatCap, Qt::MiterJoin));
+    p->drawLine(QPointF(12, 15), QPointF(12, 6));
+    p->drawPolyline(QPolygonF{{7.5, 10}, {12, 5.5}, {16.5, 10}});
+    p->drawLine(QPointF(6, 18.5), QPointF(18, 18.5));
 }
 
 } // namespace updraft::quick_style

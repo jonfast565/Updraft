@@ -13,10 +13,13 @@ class UPDRAFT_FLEET_UI_EXPORT MachinesModel : public QAbstractTableModel {
     Q_OBJECT
 public:
     enum Column { Name, Status, Platform, Groups, Tags, Software, LastSeen, Compliance, ColumnCount };
-    enum Role { IdRole = Qt::UserRole + 1, ToneRole, SortRole, PresenceRole, GroupsRole, TagsRole, NoteRole };
+    enum Role { IdRole = Qt::UserRole + 1, ToneRole, SortRole, PresenceRole, GroupsRole, TagsRole, NoteRole,
+                // the columns of a row, for a list that has none
+                NameText, StatusTone, GroupsText, TagsText, SoftwareText, LastSeenText, ComplianceText, ComplianceTone, LastRole };
 
     explicit MachinesModel(QObject *parent = nullptr) : QAbstractTableModel(parent) {}
     void setMachines(const QJsonArray &machines);
+    void update(const QJsonArray &machines);   // the same, but what stays the same stays in place
     QJsonObject machineAt(int row) const { return row >= 0 && row < m_rows.size() ? m_rows.at(row).toObject() : QJsonObject(); }
     int rowOfId(const QString &id) const;
 
@@ -24,6 +27,8 @@ public:
     int columnCount(const QModelIndex &parent = {}) const override { return parent.isValid() ? 0 : ColumnCount; }
     QVariant data(const QModelIndex &index, int role) const override;
     QVariant headerData(int section, Qt::Orientation o, int role) const override;
+
+    QHash<int, QByteArray> roleNames() const override;
 
     // Pieces of the display, public so pages and tests share them.
     static QString displayName(const QJsonObject &m);

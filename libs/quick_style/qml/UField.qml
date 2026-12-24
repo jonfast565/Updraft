@@ -16,7 +16,6 @@ T.TextField {
     selectedTextColor: Theme.onAccent
     selectByMouse: true
     background: Rectangle {
-        radius: 7
         color: Theme.page
         border.width: field.activeFocus ? 2 : 1
         border.color: field.wrong ? Theme.tones[5] : field.activeFocus ? Theme.accent : Theme.edge

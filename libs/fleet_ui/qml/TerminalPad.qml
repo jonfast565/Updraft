@@ -26,7 +26,6 @@ FocusScope {
             visible: view.lastRow > 0
             x: 3
             width: 6
-            radius: 3
             height: Math.max(28, rail.height * view.rows / (view.rows + view.lastRow))
             y: view.lastRow > 0 ? (rail.height - height) * view.row / view.lastRow : 0
             color: grip.pressed ? "#a3b2cb" : "#5b6780"

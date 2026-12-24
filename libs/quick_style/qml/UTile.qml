@@ -1,6 +1,6 @@
 import QtQuick
 
-// What stands for a product: its first letter on a colour made from its name.
+// What stands for a product: its first letter in a frame, both in a colour made from its name.
 Rectangle {
     id: tile
     property string name
@@ -8,16 +8,17 @@ Rectangle {
     property int glyph: UIcon.None     // instead of the letter
     implicitWidth: 26
     implicitHeight: 26
-    radius: Math.round(width / 4)
-    color: Theme.hues[hue]
+    color: "transparent"
+    border.width: 1
+    border.color: Theme.hues[hue]
     UText {
         anchors.centerIn: parent
         visible: tile.glyph === UIcon.None
         text: tile.name.charAt(0).toUpperCase()
-        color: "white"
+        color: Theme.hues[tile.hue]
         font.pixelSize: Math.round(tile.width * 0.5)
         font.weight: Font.DemiBold
         Accessible.ignored: true
     }
-    UIcon { anchors.centerIn: parent; width: tile.width * 0.55; height: width; name: tile.glyph; color: "white" }
+    UIcon { anchors.centerIn: parent; width: tile.width * 0.55; height: width; name: tile.glyph; color: Theme.hues[tile.hue] }
 }

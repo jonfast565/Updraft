@@ -23,7 +23,6 @@ class UPDRAFT_QUICK_STYLE_EXPORT Theme : public QObject {
     Q_PROPERTY(QColor ground READ ground NOTIFY changed FINAL)    // the sidebar
     Q_PROPERTY(QColor panel READ panel NOTIFY changed FINAL)      // the list
     Q_PROPERTY(QColor page READ page NOTIFY changed FINAL)        // the detail
-    Q_PROPERTY(QColor sky READ sky NOTIFY changed FINAL)          // the band at the top of a detail
     Q_PROPERTY(QColor raised READ raised NOTIFY changed FINAL)    // menus and sheets
     Q_PROPERTY(QColor line READ line NOTIFY changed FINAL)
     Q_PROPERTY(QColor edge READ edge NOTIFY changed FINAL)        // the outline of a control
@@ -57,15 +56,14 @@ public:
     void force(std::optional<bool> dark);          // for pictures: not what the system says
 
     bool dark() const { return m_dark; }
-    QColor ground() const { return pick(0xe3ebf5, 0x111a2b); }
-    QColor panel() const { return pick(0xf3f7fb, 0x172135); }
-    QColor page() const { return pick(0xffffff, 0x1c2840); }
-    QColor sky() const { return pick(0xe9f1fd, 0x22314f); }
-    QColor raised() const { return pick(0xffffff, 0x283654); }
-    QColor line() const { return pick(0xd3ddea, 0x2e3c59); }
+    QColor ground() const { return pick(0xf6f8fb, 0x111826); }
+    QColor panel() const { return pick(0xffffff, 0x151d2d); }
+    QColor page() const { return pick(0xffffff, 0x151d2d); }
+    QColor raised() const { return pick(0xffffff, 0x1c263a); }
+    QColor line() const { return pick(0xd5dce6, 0x2f3c55); }
     QColor edge() const { return pick(0x76839a, 0x7384a3); }
     QColor hover() const;
-    QColor selected() const { return pick(0xcfe0fb, 0x294070); }
+    QColor selected() const { return pick(0xe8effc, 0x20304f); }
     QColor ink() const { return pick(0x14233b, 0xe9effa); }
     QColor muted() const { return pick(0x4c5c74, 0xa3b2cb); }
     QColor accent() const { return pick(0x2356d8, 0x8db4ff); }

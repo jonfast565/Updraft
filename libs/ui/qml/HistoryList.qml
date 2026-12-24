@@ -9,8 +9,7 @@ Item {
     UChoice {
         id: filter
         objectName: "filter"
-        x: 8
-        anchors.top: header.bottom
+        anchors { left: parent.left; right: parent.right; top: header.bottom }
         name: qsTr("Show")
         options: [qsTr("Installs"), qsTr("Problems"), qsTr("Everything")]
         current: view.history.show

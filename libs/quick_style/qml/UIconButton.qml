@@ -18,7 +18,6 @@ T.Button {
         UIcon { anchors.centerIn: parent; name: control.glyph; color: control.enabled ? Theme.ink : Theme.muted }
     }
     background: Rectangle {
-        radius: 7
         color: control.enabled && (control.down || control.hovered) ? Theme.hover : "transparent"
         UFocus { shown: control.visualFocus }
     }

@@ -8,7 +8,7 @@ Item {
     property bool narrow: false
     Row {
         id: brand
-        x: 10
+        x: side.narrow ? 10 : 11
         y: 8
         spacing: 8
         UBrand { width: 24; height: 24 }
@@ -16,8 +16,8 @@ Item {
     }
     Column {
         id: places
-        anchors { left: parent.left; right: parent.right; top: brand.bottom; margins: 6; topMargin: 8 }
-        spacing: 1
+        anchors { left: parent.left; right: parent.right; top: brand.bottom; topMargin: 8 }
+        spacing: 0
         Repeater {
             model: [{ name: qsTr("Updates"), glyph: UIcon.Update }, { name: qsTr("History"), glyph: UIcon.Clock }, { name: qsTr("This computer"), glyph: UIcon.Computer }]
             NavItem {
@@ -45,7 +45,7 @@ Item {
             Accessible.name: side.desk.state
             HoverHandler { id: over }
             UTip { aside: true; shown: side.narrow && over.hovered; text: side.desk.state }
-            Rectangle { id: dot; width: 8; height: 8; radius: 4; y: 5; color: Theme.tones[side.desk.tone] }
+            Rectangle { id: dot; width: 8; height: 8; y: 5; color: Theme.tones[side.desk.tone] }
             Column {
                 visible: !side.narrow
                 width: parent.width - 16

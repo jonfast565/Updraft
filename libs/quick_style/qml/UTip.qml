@@ -16,5 +16,5 @@ T.ToolTip {
     implicitWidth: Math.min(280, words.implicitWidth + 2 * padding)
     implicitHeight: words.implicitHeight + 2 * padding
     contentItem: UText { id: words; text: tip.text; font.pixelSize: Theme.small; color: Theme.page }
-    background: Rectangle { radius: 7; color: Theme.ink }
+    background: Rectangle { color: Theme.ink }
 }

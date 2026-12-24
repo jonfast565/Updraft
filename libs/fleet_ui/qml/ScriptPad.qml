@@ -67,7 +67,6 @@ FocusScope {
                         required property int modelData
                         readonly property rect place: words.length > modelData ? words.positionToRectangle(modelData) : Qt.rect(0, 0, 0, 0)
                         x: place.x; y: place.y; height: place.height; width: letters.advanceWidth("(")
-                        radius: 2
                         color: Theme.accent
                         opacity: 0.35
                     }
@@ -88,7 +87,6 @@ FocusScope {
         y: at.y + height > pad.height ? Math.max(0, at.y - words.cursorRectangle.height - height) : at.y
         width: 260
         height: Math.min(8, doc.words.length) * 24 + 8
-        radius: 8
         color: Theme.raised
         border { width: 1; color: Theme.edge }
         ListView {
@@ -106,7 +104,6 @@ FocusScope {
                 required property int index
                 width: options.width
                 height: 24
-                radius: 5
                 color: index === doc.choice ? Theme.selected : "transparent"
                 Accessible.role: Accessible.ListItem
                 Accessible.name: modelData

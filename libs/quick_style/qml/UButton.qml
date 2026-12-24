@@ -54,7 +54,6 @@ T.Button {
         }
     }
     background: Rectangle {
-        radius: 7
         color: !control.enabled ? (control.kind === "quiet" ? "transparent" : Theme.tints[1])
              : control.kind === "main" ? Theme.accent : control.kind === "danger" ? Theme.tones[5]
              : control.down || control.hovered ? Theme.hover : "transparent"
@@ -62,7 +61,6 @@ T.Button {
         border.color: Theme.edge
         Rectangle {   // pressed and hovered, over a filled button
             anchors.fill: parent
-            radius: parent.radius
             color: Theme.dark ? "white" : "black"
             opacity: !control.filled || !control.enabled ? 0 : control.down ? 0.2 : control.hovered ? 0.1 : 0
             Behavior on opacity { NumberAnimation { duration: Theme.quick } }

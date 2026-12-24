@@ -35,14 +35,13 @@ Item {
             required property string version
             required property int hue
             required property int glyph
-            required property double progress
+            required progress
             required line
             required tone
             text: name
             end: version
             selected: key === view.desk.updates.current
             lead: UTile { name: row.name; hue: row.hue; glyph: row.glyph }
-            tail: URing { visible: row.progress >= 0; value: row.progress; color: Theme.accent; track: Theme.tints[2] }
         }
     }
     UText {

@@ -21,5 +21,5 @@ T.Menu {
         interactive: false
         currentIndex: menu.currentIndex
     }
-    background: Rectangle { radius: 8; color: Theme.raised; border.width: 1; border.color: Theme.edge }
+    background: Rectangle { color: Theme.raised; border.width: 1; border.color: Theme.edge }
 }

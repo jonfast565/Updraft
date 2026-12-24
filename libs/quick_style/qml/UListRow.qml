@@ -9,6 +9,7 @@ T.AbstractButton {
     property string end
     property int tone: 1
     property bool selected: false
+    property real progress: -1    // from 0, while something runs
     property bool ring: (ListView.view as UList)?.keyed ?? false
     property alias lead: mark.data
     property alias tail: last.data
@@ -43,11 +44,13 @@ T.AbstractButton {
     }
     background: Item {
         Rectangle {
-            anchors { fill: parent; leftMargin: 6; rightMargin: 6 }
-            radius: 7
+            anchors.fill: parent
             color: row.selected ? Theme.selected : row.hovered ? Theme.hover : "transparent"
             border.width: row.selected && row.ring ? 2 : 0
             border.color: Theme.accent
         }
+        Rectangle { visible: row.selected; width: 2; height: parent.height; color: Theme.accent }
+        Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.line }
+        Rectangle { visible: row.progress >= 0; anchors.bottom: parent.bottom; width: parent.width * Math.min(1, row.progress); height: 2; color: Theme.accent }
     }
 }

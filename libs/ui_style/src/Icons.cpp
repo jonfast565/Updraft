@@ -35,6 +35,7 @@ void poly(QPainterPath &p, std::initializer_list<QPointF> pts, bool close = fals
     if (close) p.closeSubpath();
 }
 void circle(QPainterPath &p, qreal cx, qreal cy, qreal r) { p.addEllipse(QPointF(cx, cy), r, r); }
+void dot(QPainterPath &p, qreal x, qreal y, qreal r) { p.addRect(QRectF(x - r, y - r, 2 * r, 2 * r)); }
 
 // Arrow head at the end of an arc: two short strokes from `tip`, along and across the tangent.
 void arcHead(QPainterPath &p, qreal cx, qreal cy, qreal r, qreal deg, bool ccw)
@@ -63,7 +64,7 @@ Shape shapeFor(Glyph g)
     case Glyph::Update:
         poly(p, {{12, 3.5}, {12, 14.5}});
         poly(p, {{7.5, 10}, {12, 14.5}, {16.5, 10}});
-        poly(p, {{4, 14.5}, {4, 18}, {5.5, 19.8}, {18.5, 19.8}, {20, 18}, {20, 14.5}});
+        poly(p, {{4, 14.5}, {4, 19.8}, {20, 19.8}, {20, 14.5}});
         break;
     case Glyph::Rollback:
         arc(p, 12, 12.5, 7.5, 150, -290);
@@ -100,12 +101,12 @@ Shape shapeFor(Glyph g)
     case Glyph::Alert:
         poly(p, {{12, 3.8}, {21, 19.6}, {3, 19.6}}, true);
         poly(p, {{12, 9.6}, {12, 13.8}});
-        s.fill.addEllipse(QPointF(12, 16.6), 1.15, 1.15);
+        dot(s.fill, 12, 16.6, 1.15);
         break;
     case Glyph::Info:
         circle(p, 12, 12, 9);
         poly(p, {{12, 11}, {12, 16.5}});
-        s.fill.addEllipse(QPointF(12, 7.8), 1.15, 1.15);
+        dot(s.fill, 12, 7.8, 1.15);
         break;
     case Glyph::Package:
         poly(p, {{12, 3}, {20, 7.3}, {20, 16.7}, {12, 21}, {4, 16.7}, {4, 7.3}}, true);
@@ -134,10 +135,10 @@ Shape shapeFor(Glyph g)
         poly(p, {{3, 12}, {7, 12}, {9.8, 5}, {14.2, 19}, {17, 12}, {21, 12}});
         break;
     case Glyph::Window:
-        p.addRoundedRect(QRectF(3.5, 4.5, 17, 15), 2.5, 2.5);
+        p.addRect(QRectF(3.5, 4.5, 17, 15));
         poly(p, {{3.5, 9}, {20.5, 9}});
-        s.fill.addEllipse(QPointF(6.4, 6.8), 0.85, 0.85);
-        s.fill.addEllipse(QPointF(9.0, 6.8), 0.85, 0.85);
+        dot(s.fill, 6.4, 6.8, 0.85);
+        dot(s.fill, 9.0, 6.8, 0.85);
         break;
     case Glyph::Power:
         arc(p, 12, 13, 8, 120, 300);   // open at the top
@@ -147,20 +148,20 @@ Shape shapeFor(Glyph g)
         poly(p, {{9, 6.5}, {20, 6.5}});
         poly(p, {{9, 12}, {20, 12}});
         poly(p, {{9, 17.5}, {20, 17.5}});
-        s.fill.addEllipse(QPointF(4.8, 6.5), 1.15, 1.15);
-        s.fill.addEllipse(QPointF(4.8, 12), 1.15, 1.15);
-        s.fill.addEllipse(QPointF(4.8, 17.5), 1.15, 1.15);
+        dot(s.fill, 4.8, 6.5, 1.15);
+        dot(s.fill, 4.8, 12, 1.15);
+        dot(s.fill, 4.8, 17.5, 1.15);
         break;
     case Glyph::Computer:
-        p.addRoundedRect(QRectF(3, 4, 18, 12.5), 2, 2);
+        p.addRect(QRectF(3, 4, 18, 12.5));
         poly(p, {{12, 16.5}, {12, 20}});
         poly(p, {{8, 20}, {16, 20}});
         break;
     case Glyph::Overview:
-        p.addRoundedRect(QRectF(4, 4, 6.5, 6.5), 1.5, 1.5);
-        p.addRoundedRect(QRectF(13.5, 4, 6.5, 6.5), 1.5, 1.5);
-        p.addRoundedRect(QRectF(4, 13.5, 6.5, 6.5), 1.5, 1.5);
-        p.addRoundedRect(QRectF(13.5, 13.5, 6.5, 6.5), 1.5, 1.5);
+        p.addRect(QRectF(4, 4, 6.5, 6.5));
+        p.addRect(QRectF(13.5, 4, 6.5, 6.5));
+        p.addRect(QRectF(4, 13.5, 6.5, 6.5));
+        p.addRect(QRectF(13.5, 13.5, 6.5, 6.5));
         break;
     case Glyph::Rollout:
         poly(p, {{4, 7}, {10, 7}});
@@ -175,7 +176,7 @@ Shape shapeFor(Glyph g)
         p.addEllipse(QPointF(15, 16), 2.4, 2.4);
         break;
     case Glyph::More:
-        for (const qreal x : {5.5, 12.0, 18.5}) s.fill.addEllipse(QPointF(x, 12), 1.6, 1.6);
+        for (const qreal x : {5.5, 12.0, 18.5}) dot(s.fill, x, 12, 1.6);
         break;
     case Glyph::Down:
         poly(p, {{7, 10}, {12, 15}, {17, 10}});
@@ -185,7 +186,7 @@ Shape shapeFor(Glyph g)
         poly(p, {{15, 15}, {20, 20}});
         break;
     case Glyph::Copy:
-        p.addRoundedRect(QRectF(8.5, 8.5, 11.5, 11.5), 2, 2);
+        p.addRect(QRectF(8.5, 8.5, 11.5, 11.5));
         poly(p, {{15.5, 5}, {15.5, 4}, {4, 4}, {4, 15.5}, {5, 15.5}});
         break;
     }
@@ -202,7 +203,7 @@ void paintGlyph(QPainter &painter, Glyph g, const QRectF &rect, const QColor &co
     painter.scale(k, k);
     // a little heavier when small, so 16 px icons do not look faint
     const qreal w = k < 0.8 ? 2.0 : 1.75;
-    painter.setPen(QPen(color, w, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+    painter.setPen(QPen(color, w, Qt::SolidLine, Qt::FlatCap, Qt::MiterJoin));
     painter.setBrush(Qt::NoBrush);
     painter.drawPath(s.stroke);
     painter.setPen(Qt::NoPen);

@@ -21,7 +21,7 @@ T.Dialog {
     onOpened: (danger || slot.children.length === 0 ? (danger ? no : yes) : slot.children[0]).forceActiveFocus(Qt.TabFocusReason)
     T.Overlay.modal: Rectangle { color: Theme.dark ? "#99060b16" : "#6614233b" }
     enter: Transition { NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Theme.quick } }
-    background: Rectangle { radius: 10; color: Theme.raised; border.width: 1; border.color: Theme.line }
+    background: Rectangle { color: Theme.raised; border.width: 1; border.color: Theme.line }
     contentItem: Column {
         id: body
         spacing: 8
