@@ -22,6 +22,7 @@ public:
     void detail(const std::string &line) override;
     void progress(int i, int n, const std::string &d) override;
     void stepProgress(std::int64_t done, std::int64_t total, const std::string &item) override { if (m_inner) m_inner->stepProgress(done, total, item); }
+    void prerequisite(const std::string &what) override { if (m_inner) m_inner->prerequisite(what); }
     void finished(const uds::RunResult &r, bool uninstall) { for (const std::string &l : resultLines(r, uninstall)) write(l); }
     std::string messageBox(const std::string &type, const std::string &text, const std::string &sd) override;
     bool cancelled() override { return m_inner && m_inner->cancelled(); }
@@ -40,7 +41,7 @@ private:
     std::function<std::string(const std::string &)> m_redact;
 };
 
-// Everything a front-end (silent CLI, QWizard, tests) needs, without any UI dependency: opens the package
+// Everything a front-end (silent CLI, wizard, tests) needs, without any UI dependency: opens the package
 // (a file or the one embedded in this executable), exposes pages/sections, runs install or uninstall, and keeps
 // the on-disk record (<installDir>/.updraft) that makes `--uninstall` possible.
 class UPDRAFT_SETUP_EXPORT SetupSession {

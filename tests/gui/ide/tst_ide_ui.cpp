@@ -1,6 +1,6 @@
 // The script IDE: the script and its forms stay one text, problems are shown where they are, the preview touches nothing and a
 // build makes a package that loads (offscreen). UPDRAFT_SCREENSHOTS=<dir> also saves it in light and dark mode.
-#include "../support/Snap.h"
+#include "../support/QuickLook.h"
 #include "QtTestUtil.h"
 #include "Test.h"
 
@@ -9,7 +9,7 @@
 #include "updraft/ide_ui/IdeWindow.h"
 #include "updraft/ide_ui/UdsLanguage.h"
 #include "updraft/setup/SetupSession.h"
-#include "updraft/setup_ui/SetupWizard.h"
+#include "updraft/setup_ui/SetupWindow.h"
 
 #include <QAbstractItemView>
 #include <QApplication>
@@ -291,13 +291,14 @@ public:
         needy.replace("Page welcome", "Requires command \"no-such-program-here\"\nPage welcome");
         Bench b(needy.constData());
         const QString inst = QString::fromStdString(base::Platform::homeDir()) + "/Applications/Form";
-        setup_ui::SetupWizard *w = b.w.preview();
-        REQUIRE_MESSAGE(w, qPrintable(b.w.message()->text()));
-        REQUIRE(w->windowTitle().contains("nothing is installed"));
-        QSignalSpy ran(w, &setup_ui::SetupWizard::runFinished);
+        setup_ui::SetupWindow *shown = b.w.preview();
+        REQUIRE_MESSAGE(shown, qPrintable(b.w.message()->text()));
+        setup_ui::SetupWizard *w = shown->wizard();
+        REQUIRE(shown->window()->title().contains("nothing is installed"));
+        QSignalSpy ran(w->run(), &setup_ui::SetupRun::ended);
         for (int i = 0; i < 6 && ran.isEmpty(); ++i) {
             w->next();
-            if (i == 1) test::snap(w, "ide-05-preview");
+            if (i == 1) test::QuickLook::snapBoth(shown->window(), "ide-05-preview");
             QTest::qWait(50);
         }
         REQUIRE((!ran.isEmpty() || ran.wait(20000)));

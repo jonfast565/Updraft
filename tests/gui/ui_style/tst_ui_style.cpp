@@ -199,7 +199,6 @@ public:
         for (const char *native : {"QPushButton", "QLineEdit", "QComboBox", "QTabBar", "QProgressBar", "QListWidget", "QCheckBox"})
             REQUIRE_MESSAGE(!sheet.contains(QLatin1String(native)), native);
         REQUIRE(!sheet.contains(u'@'));
-        REQUIRE(!styleSheet(QPalette(), QColor(15, 118, 110)).contains(u'@'));
     }
 
     void aProblemKeepsItsContrastAcrossAThemeSwitch()

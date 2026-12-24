@@ -23,8 +23,7 @@ UPDRAFT_UI_STYLE_EXPORT QString css(const QColor &c);         // rgba(r,g,b,a) f
 // Style sheet shared by every window, for what the platform has no control for: cards (objectName "card"), tables, muted
 // labels (property muted=true), headings and flat tool buttons. Buttons, fields, tabs and progress bars stay native: a rule
 // for them here would switch the platform's drawing off. Built from the palette: re-apply it on QEvent::PaletteChange.
-// `accent` is the setup wizard's publisher colour, the one case where the main button is not the platform's.
-UPDRAFT_UI_STYLE_EXPORT QString styleSheet(const QPalette &p, const QColor &accent = QColor());
+UPDRAFT_UI_STYLE_EXPORT QString styleSheet(const QPalette &p);
 // A call-out (banner) in a tone: tinted background, tone-coloured border.
 UPDRAFT_UI_STYLE_EXPORT QString calloutStyle(Tone t, const QPalette &p);
 

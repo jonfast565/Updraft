@@ -45,20 +45,7 @@ QString css(const QColor &c)
 static QColor alpha(QColor c, qreal a) { c.setAlphaF(float(a)); return c; }
 
 // A publisher's own colour on the setup wizard's main button and progress; everything else keeps the platform's controls.
-static QString accentStyle(const QColor &accent, bool dark)
-{
-    const QString onAccent = accent.lightnessF() > 0.68 ? QStringLiteral("#111827") : QStringLiteral("white");
-    return QStringLiteral(R"(
-QPushButton#primary { background: @A@; border: 1px solid @A@; border-radius: 6px; padding: 4px 14px; min-height: 18px; color: @ON@; font-weight: 600; }
-QPushButton#primary:hover { background: @HOVER@; border-color: @HOVER@; }
-QPushButton#primary:disabled { background: @OFF@; border-color: transparent; }
-QProgressBar { background: rgba(128,128,128,0.25); border: none; border-radius: 4px; min-height: 8px; max-height: 8px; }
-QProgressBar::chunk { border-radius: 4px; background: @A@; }
-)").replace(QStringLiteral("@A@"), css(accent)).replace(QStringLiteral("@ON@"), onAccent)
-        .replace(QStringLiteral("@HOVER@"), css(dark ? accent.lighter(115) : accent.darker(115))).replace(QStringLiteral("@OFF@"), css(alpha(accent, 0.35)));
-}
-
-QString styleSheet(const QPalette &p, const QColor &accent)
+QString styleSheet(const QPalette &p)
 {
     const bool d = isDark(p);
     const QColor window = p.color(QPalette::Window), text = p.color(QPalette::WindowText), white(255, 255, 255);
@@ -90,7 +77,7 @@ QTableCornerButton::section { background: transparent; border: none; }
 QPlainTextEdit#log { background: @ALT@; border: 1px solid @LINE@; border-radius: 6px; padding: 4px; color: @MUTED@; }
 )");
     for (const auto &[name, colour] : colours) s.replace(name, css(colour));
-    return accent.isValid() ? s + accentStyle(accent, d) : s;
+    return s;
 }
 
 QString calloutStyle(Tone t, const QPalette &p)

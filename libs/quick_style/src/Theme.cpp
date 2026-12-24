@@ -19,7 +19,27 @@ Theme::Theme(QObject *parent) : QObject(parent)
     follow();
 }
 
+Theme::Theme(const Theme *shared, const QColor &main, QObject *parent) : QObject(parent)
+{
+    connect(shared, &Theme::changed, this, [this, shared, main] { mirror(*shared, main); });
+    mirror(*shared, main);
+}
+
 Theme::~Theme() = default;
+
+void Theme::mirror(const Theme &shared, const QColor &main)
+{
+    m_dark = shared.m_dark;
+    m_still = shared.m_still;
+    m_day = Palette(false, main, shared.m_chosen[LightGray]);
+    m_night = Palette(true, main, shared.m_chosen[DarkGray]);
+    emit changed();
+}
+
+void Theme::brand(QQmlEngine *engine, const QColor &main)
+{
+    if (main.isValid()) new Theme(instance(), main, engine);
+}
 
 std::unique_ptr<QSettings> Theme::sharedSettings() { return std::make_unique<QSettings>(QStringLiteral("Updraft"), QStringLiteral("Look")); }
 
@@ -63,10 +83,12 @@ Theme *Theme::instance()
     return theme;
 }
 
-Theme *Theme::create(QQmlEngine *, QJSEngine *)
+Theme *Theme::create(QQmlEngine *engine, QJSEngine *)
 {
-    QJSEngine::setObjectOwnership(instance(), QJSEngine::CppOwnership);   // engines come and go
-    return instance();
+    auto *own = engine ? engine->findChild<Theme *>(Qt::FindDirectChildrenOnly) : nullptr;
+    Theme *theme = own ? own : instance();
+    QJSEngine::setObjectOwnership(theme, QJSEngine::CppOwnership);   // engines come and go
+    return theme;
 }
 
 void Theme::force(std::optional<bool> dark)

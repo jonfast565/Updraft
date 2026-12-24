@@ -19,7 +19,7 @@
 class QSettings;
 namespace updraft::base { class ScratchDir; }
 namespace updraft::setup { class SetupSession; }
-namespace updraft::setup_ui { class SetupWizard; }
+namespace updraft::setup_ui { class SetupWindow; }
 
 namespace updraft::ide_ui {
 
@@ -41,7 +41,7 @@ public:
     void setAskUnsaved(std::function<Unsaved()> ask) { m_ask = std::move(ask); }   // tests answer for the person
 
     void check();                            // now, not when typing stops
-    setup_ui::SetupWizard *preview();        // nullptr when the script has problems
+    setup_ui::SetupWindow *preview();        // nullptr when the script has problems
     void askBuild();
     void build(const QString &payload, const QString &platform, const QString &folder);
     bool building() const { return m_job.running(); }

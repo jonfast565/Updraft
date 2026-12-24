@@ -10,6 +10,7 @@ T.Dialog {
     property bool ready: true
     property bool stays: false       // the button only says `submitted`: an answer has to come first
     property bool backs: false       // instead of Cancel: one step back
+    property bool bare: false        // its answers are among the fields
     property string link             // another way, at the left
     property string why              // why the button is off, beside it
     property Item first              // what gets the keyboard
@@ -36,8 +37,9 @@ T.Dialog {
         UText { width: parent.width; text: sheet.title; font.pixelSize: Theme.title; font.weight: Font.DemiBold }
         UText { width: parent.width; visible: text !== ""; text: sheet.words; color: Theme.muted }
         Column { id: slot; width: parent.width; spacing: 8 }
-        Item { width: 1; height: 2 }
+        Item { visible: !sheet.bare; width: 1; height: 2 }
         Item {
+            visible: !sheet.bare
             width: parent.width
             height: answers.height
             UButton { objectName: "link"; visible: sheet.link !== ""; x: -7; kind: "quiet"; text: sheet.link; onClicked: sheet.linked() }

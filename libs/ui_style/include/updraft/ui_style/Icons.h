@@ -66,10 +66,4 @@ UPDRAFT_UI_STYLE_EXPORT QIcon ideIcon();
 UPDRAFT_UI_STYLE_EXPORT QPixmap installerMark(int px, qreal dpr = 1.0, const QColor &base = QColor());
 UPDRAFT_UI_STYLE_EXPORT QIcon installerIcon();
 
-// The tall panel on the left of the wizard's first and last pages (neutral too). `tone`: 0 = welcome (slate, or a
-// gradient of `base` when given), 1 = success, 2 = failure.
-UPDRAFT_UI_STYLE_EXPORT QPixmap wizardWatermark(QSize size, int tone = 0, qreal dpr = 1.0, const QColor &base = QColor());
-// A publisher's own side image, scaled to cover `size` and centre-cropped. Tone 1/2 adds a check / alert badge.
-UPDRAFT_UI_STYLE_EXPORT QPixmap coverImage(const QPixmap &src, QSize size, int tone = 0, qreal dpr = 1.0);
-
 } // namespace updraft::ui_style

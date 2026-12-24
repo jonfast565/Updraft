@@ -291,6 +291,7 @@ Flow ensureRequirements(Machine &m)
         at.line = r.line;
         if (s.met) { detail(m, "Requirement: " + s.what + " (" + s.found + ")"); continue; }
         if (s.willInstall && !m.opt.dryRun) {
+            m.host.prerequisite(s.what);
             detail(m, "Installing prerequisite " + s.what);
             std::string err;
             if (!runInstaller(m, r, &err)) { m.setError(at, err); return Flow::Fail; }
