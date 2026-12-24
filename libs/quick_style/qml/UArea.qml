@@ -18,8 +18,8 @@ T.TextArea {
     selectionColor: Theme.accent
     selectedTextColor: Theme.onAccent
     selectByMouse: true
-    KeyNavigation.priority: KeyNavigation.BeforeItem
-    KeyNavigation.tab: nextItemInFocusChain()
+    Keys.onTabPressed: nextItemInFocusChain().forceActiveFocus(Qt.TabFocusReason)   // asked for then: what follows comes and goes
+    Keys.onBacktabPressed: nextItemInFocusChain(false).forceActiveFocus(Qt.BacktabFocusReason)
     background: Rectangle {
         color: Theme.page
         border.width: area.activeFocus ? 2 : 1
