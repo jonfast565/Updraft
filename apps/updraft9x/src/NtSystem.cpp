@@ -98,13 +98,15 @@ bool NtSystem::ended(HANDLE process, DWORD patience)
     }
 }
 
+// Windows 3.1 and NT 3.1 have no such call, or one that only fails: 3.1's names are all short.
 std::string NtSystem::shortPath(const std::string &path)
 {
-    const auto shorten = find<decltype(::GetShortPathNameA)>(kKernel, "GetShortPathNameA");   // from NT 3.5 on
-    if (!shorten || win31()) return GetFileAttributesA(path.c_str()) == INVALID_FILE_ATTRIBUTES ? std::string() : path;
+    const auto shorten = find<decltype(::GetShortPathNameA)>(kKernel, "GetShortPathNameA");
     char out[MAX_PATH];
-    const DWORD n = shorten(path.c_str(), out, sizeof out);
-    return n > 0 && n < sizeof out ? std::string(out, n) : std::string();
+    const DWORD n = shorten ? shorten(path.c_str(), out, sizeof out) : 0;
+    if (n > 0 && n < sizeof out) return std::string(out, n);
+    const bool asItIs = !shorten || win31();
+    return asItIs && GetFileAttributesA(path.c_str()) != INVALID_FILE_ATTRIBUTES ? path : std::string();
 }
 
 std::string NtSystem::wrongProgram()

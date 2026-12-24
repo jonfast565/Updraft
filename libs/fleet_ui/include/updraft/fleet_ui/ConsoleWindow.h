@@ -24,6 +24,7 @@
 #include "updraft/fleet_ui/ScriptsPage.h"
 #include "updraft/fleet_ui/SettingsPage.h"
 #include "updraft/fleet_ui/SoftwarePage.h"
+#include "updraft/ide_ui/IdeWindow.h"
 #include "updraft/packager_ui/PackagerView.h"
 
 #include <QListWidget>
@@ -65,6 +66,9 @@ public:
     ActivityPage *activity() const { return m_activity; }
     AccountsPage *accounts() const { return m_accounts; }
     packager_ui::PackagerView *packager() const { return m_packager; }   // works on this computer, without a server
+    ide_ui::IdeWindow *openIde();                    // a window of its own; made when first needed
+    QPushButton *ideButton() const { return m_ideButton; }
+    void setIdeSettings(QSettings *settings) { m_ideSettings = settings; }   // before it is first opened; outlives this window
     SessionController *session() const { return m_session; }   // who is signed in
     AccountButton *accountButton() const { return m_accountButton; }
     void saveCsv(const QString &path, const std::string &csv) { m_core->saveCsv(path, csv); }
@@ -164,6 +168,10 @@ private:
     CompliancePage *m_compliance;
     ActivityPage *m_activity;
     packager_ui::PackagerView *m_packager;
+    QPushButton *m_ideButton = nullptr;
+    QSettings *m_ideSettings = nullptr;
+    std::unique_ptr<ide_ui::IdeWindow> m_ide;
+    QWidget *packagerPage();
     SessionController *m_session;
     AccountButton *m_accountButton;
     AccountsPage *m_accounts;

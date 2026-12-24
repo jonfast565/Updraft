@@ -1,6 +1,7 @@
 #pragma once
-#include "updraft/fleet_ui/ScriptEditing.h"
-#include "updraft/fleet_ui/ScriptHighlighter.h"
+#include "updraft/code_edit/ScriptEditing.h"
+#include "updraft/code_edit/ScriptHighlighter.h"
+#include "updraft/fleet_ui/Export.h"
 
 #include <QQuickItem>
 #include <QQuickPaintedItem>
@@ -8,6 +9,9 @@
 #include <QtQml/qqmlregistration.h>
 
 namespace updraft::fleet_ui {
+
+using code_edit::ScriptEditing;
+using code_edit::ScriptHighlighter;
 
 // The script in a Qt Quick text area: colours, keys, completion, brackets, find and replace. The area draws the text; what
 // editing means is ScriptEditing's.
@@ -69,6 +73,7 @@ private slots:
 
 private:
     bool choosing(int key);
+    code_edit::CodeLanguage::Completions completions() const;
     void offer(const QStringList &words);
     QQuickItem *m_area = nullptr;
     QTextDocument *m_doc = nullptr;

@@ -1,8 +1,8 @@
-#include "updraft/packager_ui/BackgroundJob.h"
+#include "updraft/ui_style/BackgroundJob.h"
 
 #include <QMetaObject>
 
-namespace updraft::packager_ui {
+namespace updraft::ui_style {
 
 BackgroundJob::~BackgroundJob()
 {
@@ -43,4 +43,4 @@ void BackgroundJob::say(const QString &what)
     QMetaObject::invokeMethod(this, [this, what] { if (m_running) emit step(what); }, Qt::QueuedConnection);
 }
 
-} // namespace updraft::packager_ui
+} // namespace updraft::ui_style

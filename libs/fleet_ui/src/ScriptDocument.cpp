@@ -78,9 +78,8 @@ void ScriptDocument::follow()
     if (!m_doc) return;
     m_brackets = ScriptEditing::bracketsAt(*m_doc, m_area->property("cursorPosition").toInt());
     if (!m_words.isEmpty()) {
-        const QString typed = ScriptEditing::wordBefore(cursor());
-        if (typed.isEmpty()) dismiss();
-        else complete();
+        const auto found = completions();
+        offer(found.length ? found.words : QStringList());
     }
     emit moved();
 }
@@ -115,7 +114,7 @@ bool ScriptDocument::key(int key, int modifiers)
     return true;
 }
 
-void ScriptDocument::toggleComment() { ScriptEditing::toggleComment(cursor(), m_interpreter); }
+void ScriptDocument::toggleComment() { ScriptEditing::toggleComment(cursor(), m_highlighter->language()); }
 
 void ScriptDocument::goToLine(int line)
 {
@@ -133,7 +132,13 @@ void ScriptDocument::offer(const QStringList &words)
     emit wordsChanged();
 }
 
-void ScriptDocument::complete() { offer(ScriptEditing::completions(*m_doc, m_interpreter, ScriptEditing::wordBefore(cursor()))); }
+code_edit::CodeLanguage::Completions ScriptDocument::completions() const
+{
+    const auto *language = m_highlighter->language();
+    return language ? language->complete(m_doc->toPlainText(), cursor().position()) : code_edit::CodeLanguage::Completions();
+}
+
+void ScriptDocument::complete() { offer(completions().words); }
 void ScriptDocument::dismiss() { offer({}); }
 
 void ScriptDocument::setChoice(int i)
@@ -146,10 +151,10 @@ void ScriptDocument::take(const QString &word)
 {
     QTextCursor c = cursor();
     c.clearSelection();
-    const auto typed = ScriptEditing::wordBefore(c).size();
+    const int typed = completions().length;
     dismiss();
     if (word.isEmpty()) return;
-    c.movePosition(QTextCursor::Left, QTextCursor::KeepAnchor, int(typed));
+    c.movePosition(QTextCursor::Left, QTextCursor::KeepAnchor, typed);
     c.insertText(word);
 }
 

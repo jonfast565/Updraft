@@ -431,7 +431,7 @@ private:
     void requiresDirective(const Line &l, const QList<Word> &t)
     {
         static const QStringList knownRuntimes = {"vcredist-x64", "vcredist-x86", "vcredist-arm64", "dotnet", "dotnet-desktop", "aspnetcore"};
-        if (t.size() < 3) { err(l, QStringLiteral("expected: Requires os|diskspace|runtime|command|check ...")); return; }
+        if (t.size() < 3) { err(l, QStringLiteral("expected: Requires os|diskspace|memory|runtime|command|check ...")); return; }
         QtRequirement r;
         r.kind = t[1].text.toLower();
         r.file = l.file;
@@ -459,14 +459,15 @@ private:
             for (const QString &p : pos)
                 if (!osRe.match(p).hasMatch()) { err(l, QStringLiteral("Requires os takes \"windows\", \"macos\" or \"linux\", optionally with >=VERSION (got '%1')").arg(p)); return; }
             r.args = pos;
-        } else if (r.kind == u"diskspace") {
+        } else if (r.kind == u"diskspace" || r.kind == u"memory") {   // memory came after the port
             const auto m = pos.size() == 1 ? sizeRe.match(pos[0]) : QRegularExpressionMatch();
-            if (!m.hasMatch()) { err(l, QStringLiteral("Requires diskspace takes one size such as 500MB")); return; }
+            if (!m.hasMatch()) { err(l, QStringLiteral("Requires %1 takes one size such as 500MB").arg(r.kind)); return; }
             const QString unit = m.captured(2).toUpper();
             const double mult = unit == u"TB" ? 1e12 : unit == u"GB" ? 1e9 : unit == u"MB" ? 1e6 : unit == u"KB" ? 1e3 : 1;
             const double bytes = m.captured(1).toDouble() * mult;   // saturates, as the conversion did on arm64
             r.args = {QString::number(bytes >= 9223372036854775808.0 ? std::numeric_limits<qint64>::max() : qint64(bytes))};
-            if (r.dir.isEmpty()) r.dir = QStringLiteral("$INSTDIR");
+            if (r.kind == u"memory") prog.minFormat = std::max(prog.minFormat, 4);
+            else if (r.dir.isEmpty()) r.dir = QStringLiteral("$INSTDIR");
         } else if (r.kind == u"runtime") {
             if (pos.isEmpty() || pos.size() > 2) { err(l, QStringLiteral("expected: Requires runtime NAME [\"version\"] [/installer FILE] [/args \"...\"] [/detect \"cmd\"]")); return; }
             if (pos.size() == 2 && !version.match(pos[1]).hasMatch()) { err(l, QStringLiteral("Requires runtime: '%1' is not a version").arg(pos[1])); return; }
@@ -495,7 +496,7 @@ private:
             r.args = pos;
             validators << ValidatorUse{pos[0], QStringLiteral("@requires"), l.file, l.line, t[2].col + l.colOffset};
         } else {
-            err(l, t[1], QStringLiteral("Requires: unknown kind '%1' (os, diskspace, runtime, command, check)").arg(t[1].text));
+            err(l, t[1], QStringLiteral("Requires: unknown kind '%1' (os, diskspace, memory, runtime, command, check)").arg(t[1].text));
             return;
         }
         prog.requirements.push_back(r.toStd());

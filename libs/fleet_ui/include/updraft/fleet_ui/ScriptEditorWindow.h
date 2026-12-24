@@ -2,10 +2,10 @@
 #include "updraft/fleet_ui/Export.h"
 #include "updraft/fleet_ui/ResultsView.h"
 #include "updraft/fleet_ui/ScriptDrafts.h"
-#include "updraft/fleet_ui/ScriptEdit.h"
+#include "updraft/code_edit/ScriptEdit.h"
 #include "updraft/fleet_ui/ScriptOutputView.h"
 #include "updraft/fleet_ui/ScriptRun.h"
-#include "updraft/fleet_ui/ScriptText.h"
+#include "updraft/code_edit/ScriptText.h"
 
 #include <QMainWindow>
 #include <QMenu>
@@ -13,6 +13,10 @@
 #include <QTimer>
 
 namespace updraft::fleet_ui {
+
+using code_edit::ScriptEdit;
+using code_edit::ScriptFindBar;
+using code_edit::ScriptText;
 
 // The script editor: the text with its language, who to run it on, and what came of it. It writes files and drafts; it
 // signs and sends nothing itself, it only asks (ScriptDesk does that).

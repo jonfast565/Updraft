@@ -17,7 +17,7 @@ IMAGE=${1:?which disk image?}; shift
 CTL="${CTL:-$ROOT/build/mac-debug/apps/updraftctl/updraftctl}"
 BUILD="$ROOT/build/${BUILD:-win9x}"
 OUT="$ROOT/build/win95-test/${RUN:-run}"
-PROGRAMS='Program Files'; case $BUILD in *win31*) PROGRAMS=PROGRAMS;; esac   # where 3.1 has its programs
+SHORTCUTS=1; case $BUILD in *win31*) SHORTCUTS=;; esac   # 3.1 has none
 rm -rf "$OUT"; mkdir -p "$OUT/quick/APP" "$OUT/slow/APP" "$OUT/window/APP" "$OUT/files"
 SETUP="$BUILD/testsetup.exe"
 "$CTL" keygen --out "$OUT/test" >/dev/null
@@ -112,7 +112,7 @@ done
 "$CTL" policy promote package 1.0.0 --file "$OUT/package/UPDATES/channels.json" --key "$KEY" >/dev/null
 mkdir "$OUT/package/P4"; cp "$OUT"/package/UPDATES/channels.json* "$OUT/package/P4"
 for v in 1 2 3 4; do
-  printf 'copy P%s\\*.* UPDATES\r\ncd APP\r\nUPDRAFT9X.EXE install package > ..\\I%s.TXT\r\ncd ..\r\nxcopy "C:\\%s\\Updraft Test\\*.*" F%s\\ /s /e\r\n' $v $v "$PROGRAMS" $v
+  printf 'copy P%s\\*.* UPDATES\r\ncd APP\r\nUPDRAFT9X.EXE install package > ..\\I%s.TXT\r\ncd ..\r\nxcopy "C:\\Program Files\\Updraft Test\\*.*" F%s\\ /s /e\r\n' $v $v $v
   printf 'REGEDIT /E R%s.TXT "HKEY_LOCAL_MACHINE\\Software\\Updraft Test"\r\nREGEDIT /E U%s.TXT "HKEY_LOCAL_MACHINE\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\updrafttest"\r\n' $v $v
 done > "$OUT/package/GO.BAT"
 printf 'dir "C:\\WINDOWS\\Start Menu\\Programs" > MENU.TXT\r\ndir APP\\undo > UNDO.TXT\r\n' >> "$OUT/package/GO.BAT"
@@ -210,7 +210,7 @@ expect window SKIPPED.INI 'Paused=1'
 expect window SKIPPED.INI 'Title=bad 1.0.0 is skipped'
 P="$OUT/package/result"
 expect package I1.TXT 'package  1.0.0'; expect package F1/settings.ini 'from=install'; expect package F1/proof.txt '1.0.0'; expect package R1.TXT '"Version"="1.0.0"'; expect package R1.TXT '"Number"=dword:00000007'
-expect package U1.TXT 'Updraft Test'; [ "$PROGRAMS" = PROGRAMS ] || { expect package MENU.TXT 'Updraft Test.pif'; expect package MENU.TXT 'Updraft Test Notes.lnk'; }   # 3.1 has no shortcuts
+expect package U1.TXT 'Updraft Test'; [ -z "$SHORTCUTS" ] || { expect package MENU.TXT 'Updraft Test.pif'; expect package MENU.TXT 'Updraft Test Notes.lnk'; }
 expect package I2.TXT 'package  2.0.0'; expect package F2/settings.ini 'from=upgrade 1.0.0'; expect package F2/program.txt 'version 2'; expect package R2.TXT '"Version"="2.0.0"'
 [ -f "$P/F1/only in one.txt" ] && [ ! -e "$P/F2/only in one.txt" ] && echo "ok    the old version's file is gone" || { echo "FAIL  the old version's file"; failed=1; }
 expect package I3.TXT 'it cannot go on'

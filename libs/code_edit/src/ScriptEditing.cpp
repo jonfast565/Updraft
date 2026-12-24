@@ -1,13 +1,10 @@
-#include "updraft/fleet_ui/ScriptEditing.h"
+#include "updraft/code_edit/ScriptEditing.h"
 
-#include "updraft/fleet/ScriptLanguages.h"
-#include "updraft/fleet_ui/ScriptHighlighter.h"
+#include "updraft/code_edit/ScriptHighlighter.h"
 
-#include <QRegularExpression>
-#include <QSet>
 #include <QTextBlock>
 
-namespace updraft::fleet_ui {
+namespace updraft::code_edit {
 
 void ScriptEditing::forLines(const QTextCursor &chosen, const std::function<void(QTextCursor &)> &change)
 {
@@ -48,11 +45,10 @@ void ScriptEditing::tab(QTextCursor &c, const Indent &by)
     c.insertText(by.tabs ? by.text() : QString(by.width - c.positionInBlock() % by.width, u' '));
 }
 
-void ScriptEditing::toggleComment(const QTextCursor &chosen, const QString &interpreter)
+void ScriptEditing::toggleComment(const QTextCursor &chosen, const CodeLanguage *language)
 {
-    const auto *language = fleet::ScriptLanguages::find(interpreter.toStdString());
-    if (!language) return;
-    const QString mark = QString::fromStdString(language->lineComment);
+    const QString mark = language ? language->lineComment() : QString();
+    if (mark.isEmpty()) return;
     bool all = true, any = false;
     const auto starts = [&mark](const QString &t) { return t.trimmed().startsWith(mark, Qt::CaseInsensitive); };
     forLines(chosen, [&](QTextCursor &c) { const QString t = c.block().text(); if (!t.trimmed().isEmpty()) { any = true; all = all && starts(t); } });
@@ -122,28 +118,6 @@ std::pair<int, int> ScriptEditing::bracketsAt(const QTextDocument &doc, int curs
     return {-1, -1};
 }
 
-QString ScriptEditing::wordBefore(const QTextCursor &c)
-{
-    const QString before = c.block().text().left(c.positionInBlock());
-    qsizetype at = before.size();
-    while (at > 0 && (before[at - 1].isLetterOrNumber() || before[at - 1] == u'_')) --at;
-    return before.mid(at);
-}
-
-QStringList ScriptEditing::completions(const QTextDocument &doc, const QString &interpreter, const QString &prefix)
-{
-    const auto *lexer = fleet::ScriptLexer::forInterpreter(interpreter.toStdString());
-    QSet<QString> words;
-    if (lexer) for (const auto *list : {&lexer->keywords(), &lexer->builtins()}) for (const std::string &w : *list) words.insert(QString::fromStdString(w));
-    static const QRegularExpression name(QStringLiteral("[A-Za-z_][A-Za-z0-9_]{2,}"));
-    for (auto it = name.globalMatch(doc.toPlainText()); it.hasNext();) words.insert(it.next().captured());
-    words.remove(prefix);
-    QStringList sorted;
-    for (const QString &w : words) if (w.startsWith(prefix, Qt::CaseInsensitive)) sorted << w;
-    sorted.sort(Qt::CaseInsensitive);
-    return sorted;
-}
-
 QTextCursor ScriptEditing::find(const QTextDocument &doc, QTextCursor from, const QString &what, bool backwards, bool matchCase, bool fromHere)
 {
     if (what.isEmpty()) return {};
@@ -174,4 +148,4 @@ int ScriptEditing::replaceAll(QTextCursor edit, const QString &what, const QStri
     return n;
 }
 
-} // namespace updraft::fleet_ui
+} // namespace updraft::code_edit

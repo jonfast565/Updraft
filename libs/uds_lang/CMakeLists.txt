@@ -1,6 +1,6 @@
 updraft_add_library(uds_lang STATIC_TWIN
   SOURCES src/Diagnostic.cpp src/Program.cpp src/Field.cpp src/Strings.cpp src/Lexer.cpp src/Preprocessor.cpp src/OpTable.cpp src/Compiler.cpp
-          src/CorpusRecorder.cpp src/CorpusRecorder.h src/Payload.cpp src/Payload.h src/ScriptText.h
+          src/CorpusRecorder.cpp src/CorpusRecorder.h src/Payload.cpp src/Payload.h src/ScriptText.h src/ScriptWords.cpp src/Completion.cpp src/FormSource.cpp
   PUBLIC_LIBS Updraft::base)
 
 # Records every compile for tests/uds/tst_uds_corpus (see src/CorpusRecorder.h); never on in a release build.

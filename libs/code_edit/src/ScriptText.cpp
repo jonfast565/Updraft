@@ -1,9 +1,9 @@
-#include "updraft/fleet_ui/ScriptText.h"
+#include "updraft/code_edit/ScriptText.h"
 
 #include <QCryptographicHash>
 #include <QStringDecoder>
 
-namespace updraft::fleet_ui {
+namespace updraft::code_edit {
 
 ScriptText::Loaded ScriptText::load(const QByteArray &file, Eol whenNoLines)
 {
@@ -41,4 +41,4 @@ QByteArray ScriptText::bytes(const QTextDocument &doc, Eol eol)
 
 QString ScriptText::fingerprint(const QByteArray &body) { return QString::fromLatin1(QCryptographicHash::hash(body, QCryptographicHash::Sha256).toHex()); }
 
-} // namespace updraft::fleet_ui
+} // namespace updraft::code_edit

@@ -1,16 +1,16 @@
 #pragma once
 #include "updraft/fleet/ScriptLanguages.h"
-#include "updraft/fleet_ui/Export.h"
+#include "updraft/code_edit/Export.h"
 
 #include <QByteArray>
 #include <QString>
 #include <QTextDocument>
 
-namespace updraft::fleet_ui {
+namespace updraft::code_edit {
 
 // Between a script's bytes and the editor's text. The editor holds lines; the bytes say how they end. What is signed and
 // what is saved both come from bytes(), so nothing changes on the way without being said.
-class UPDRAFT_FLEET_UI_EXPORT ScriptText {
+class UPDRAFT_CODE_EDIT_EXPORT ScriptText {
 public:
     using Eol = fleet::ScriptLanguageDef::Eol;
     static constexpr qsizetype kMaxOpen = 512 * 1024;   // more than can be sent, so a long script can still be cut down here
@@ -27,4 +27,4 @@ public:
     static QString fingerprint(const QByteArray &body);           // SHA-256, hexadecimal
 };
 
-} // namespace updraft::fleet_ui
+} // namespace updraft::code_edit
