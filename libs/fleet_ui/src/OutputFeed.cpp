@@ -1,8 +1,8 @@
 #include "updraft/fleet_ui/OutputFeed.h"
+#include "updraft/fleet_ui/JobControls.h"
 #include "updraft/fleet/Collect.h"
 #include "updraft/fleet_ui/RemovedText.h"
-#include "updraft/fleet_ui/ScriptOutputView.h"
-#include "updraft/fleet_ui/WorkControls.h"
+#include "updraft/fleet_ui/ResultText.h"
 
 #include <QPointer>
 
@@ -109,7 +109,7 @@ QString OutputFeed::note() const
     QStringList out{m_removed};
     if (m_known && !m_final) out << (JobControls::paused(m_job) ? tr("Paused: output goes on when the job is resumed.") : tr("Running: new output appears every few seconds."));
     if (m_cut) out << tr("Cut short at the agent's limit; the rest was not sent.");
-    out << ScriptOutputView::reasonText(m_job);
+    out << ResultText::reason(m_job);
     out.removeAll(QString());
     return out.join(u' ');
 }

@@ -1,5 +1,5 @@
 #include "updraft/fleet_ui/MachineList.h"
-#include "updraft/fleet_ui/OverviewPage.h"
+#include "updraft/fleet_ui/FleetHealth.h"
 
 #include <algorithm>
 
@@ -28,7 +28,7 @@ QVariant MachineList::data(const QModelIndex &index, int role) const
 
 bool MachineList::filterAcceptsRow(int row, const QModelIndex &parent) const
 {
-    if (m_attention && OverviewPage::attention({static_cast<MachinesModel *>(sourceModel())->machineAt(row)}, QDateTime::currentDateTimeUtc(), 1).isEmpty()) return false;
+    if (m_attention && FleetHealth::attention({static_cast<MachinesModel *>(sourceModel())->machineAt(row)}, QDateTime::currentDateTimeUtc(), 1).isEmpty()) return false;
     return MachineFilterModel::filterAcceptsRow(row, parent);
 }
 

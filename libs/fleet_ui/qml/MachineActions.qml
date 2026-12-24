@@ -18,7 +18,7 @@ UMenu {
     UMenuItem { objectName: "menuDesktop"; text: qsTr("Desktop…"); enabled: menu.one; why: qsTr("For one machine at a time."); onTriggered: menu.desk.desktop() }
     UMenuItem {
         objectName: "menuWake"
-        text: menu.one || menu.desk.asleep === menu.desk.chosen ? qsTr("Wake…") : qsTr("Wake %1 of %2…").arg(menu.desk.asleep).arg(menu.desk.chosen)
+        text: menu.desk.wakeText
         enabled: menu.desk.whyNot === "" && menu.desk.asleep > 0
         why: menu.desk.whyNot !== "" ? menu.desk.whyNot : qsTr("Online already.")
         onTriggered: menu.desk.wake()

@@ -10,7 +10,7 @@ is the control plane for pushing, staging and recalling versions.
 |---|---|
 | `updraftd` / `updraft` | the update agent (daemon) and its tray / menu-bar app |
 | `updraft-fleet` | the fleet console: machines, telemetry, compliance, and signed software pushes ([docs/fleet-console.md](docs/fleet-console.md)) |
-| `updraft-packager` | makes packages and signed releases out of any file: installer, `.dmg`, app, archive, script or folder ([docs/packager.md](docs/packager.md)); also a page of the fleet console |
+| `updraft-packager` | makes packages and signed releases out of any file: installer, `.dmg`, app, archive, script or folder ([docs/packager.md](docs/packager.md)); also a part of the fleet console |
 | `updraft-ide` | writes installer scripts and designs their pages, with a preview and a build ([docs/ide.md](docs/ide.md)); also a window of the fleet console |
 | `updraft-fleet-server` | collects agent reports, relays commands that people sign (it cannot forge one) and, with an account of its own, signs versions and rollouts for signed-in admins |
 | `updraftctl` | the publisher's CLI: build packages, sign and edit policy, `fleet machines|compliance|push` |
@@ -66,7 +66,7 @@ still untested (see "Not verified" below).
 | `libs/agent` | agent engine (policy poll → resolve → download → install → health check), `AgentService` (engine + IPC), config, service-unit generators, schedule/proxy parsing |
 | `libs/client` / `libs/ui` | the reconnecting agent client and the tray's texts (std C++, on `io::Reactor`) / the Qt Quick window (QML module `Updraft.Agent`, on the controls of `libs/quick_style`), tray controller and `QtAgentClient`, the client's signals and QJson for them |
 | `libs/software_ui` | software to browse, as icons or as a list, with search and filters (QML module `Updraft.Software`): the agent's "Get software", and the console's catalogue |
-| `libs/ui_style` | shared GUI look: QPainter-drawn line icons and brand mark (no Qt Svg), palette-aware style sheet, status-badge delegate |
+| `libs/ui_style` | shared GUI look: line icons and brand mark drawn with QPainter (no Qt Svg), tone colours, notifications and the tray |
 | `libs/httpserver` | small HTTP/1.1 server in std C++ on Boost.Asio and Beast: requests (size limits, stricter rules on top of Beast's parser, constant-time bearer check), event streams and WebSockets on one port. One thread serves the connections, another runs the handlers; shared by the activation and fleet servers; `libs/httpserver_qt` adapts Qt's `QTcpServer`/`QSslServer` as an alternative transport |
 | `libs/gopher_server` | hands out files over gopher for computers too old for HTTPS, on Boost.Asio; `updraft-fleet-server` serves the update folder with it |
 | `libs/io_curl` | the `io::HttpClient` backend on libcurl, driven by `io::EventLoop`, for the Qt-free executables (`libs/io_qt` is the Qt one) |
@@ -79,9 +79,9 @@ still untested (see "Not verified" below).
 | `libs/publish` | manifest builder, policy editor (promote / rollout / recall / pin), GitHub write client, uploads to a fleet server |
 | `libs/pictures` | pictures without Qt (libpng): reads PNG, `.icns` and `.ico`, makes the two files of a catalogue icon |
 | `libs/packager` | what a file of any kind is, and the package made of it (std C++): recogniser, recipe, `.upkg` / `.dmg` / signed release |
-| `libs/packager_ui`, `apps/updraft-packager` | the packager: its Qt Quick window, also a pane for the fleet console, the widget page the console still shows, and the app around it |
+| `libs/packager_ui`, `apps/updraft-packager` | the packager: its Qt Quick window, also a pane of the fleet console, and the app around it |
 | `libs/ide_ui`, `apps/updraft-ide` | the script IDE (its Qt Quick window, also opened by the fleet console) and the app around it |
-| `libs/code_edit` | the text editor for scripts, for Qt Quick (`Updraft.Code`) and as a widget: highlighting, completion, problems, find and replace; the script editor, the rules and the IDE share it |
+| `libs/code_edit` | the text editor for scripts (QML module `Updraft.Code`): highlighting, completion, problems, find and replace; the script editor, the rules and the IDE share it |
 | `libs/mac_apps` | Mac applications, disk images and code signatures, through the system's own tools (std C++; agent and packager share it) |
 | `apps/updraftctl` | CLI: `compile`, `lint`, `package`, `inspect`, `run`, `uninstall`, `sfx`, `cert …`, `release create`, `policy …`, `verify`, `agent …` |
 | `apps/updraftd` | the daemon, on `io::EventLoop` and libcurl (links no Qt); `install-service` / `uninstall-service` write a launchd plist or systemd unit, or on Windows register the `UpdraftAgent` service (and the tray app, when it sits beside the agent) |
@@ -102,8 +102,8 @@ still untested (see "Not verified" below).
 | `libs/certs` | X.509 certificates with Ed25519 keys: makes the root, issues and checks the others, edits the trust file (std C++, OpenSSL) |
 | `libs/keys` | the signing key saved on a person's computer and the fleet it works for (root certificate, trust file); the one place that finds a key: a file, `UPDRAFT_SIGNING_KEY` or the saved one (std C++) |
 | `libs/secret_store` | keeps the console's and `updraftctl`'s session and signing keys in the macOS Keychain, the Windows Credential Manager or the Linux Secret Service (std C++; only macOS has been compiled) |
-| `libs/fleet_ui` | the fleet console's Qt Widgets pages: Overview, Machines (filter, inspector, compliance findings), Settings; `QtFleetClient` gives them the client's signals and QJson |
-| `apps/updraft-fleet` | the fleet console (`--server URL`, then sign in); Software and Rollouts pages, and a Push wizard (what → who with a live count → review and sign) that signs commands locally with that person's key |
+| `libs/fleet_ui` | the fleet console's Qt Quick windows (QML module `Updraft.Fleet`): what they show and allow are C++ models; `QtFleetClient` gives them the client's signals and QJson |
+| `apps/updraft-fleet` | the fleet console (`--server URL`, then sign in): machines, software, rollouts, scripts, compliance; commands are signed locally with that person's key |
 | `tools/vscode-uds` | VS Code extension for `.uds`: generated highlighting, `lint --json` diagnostics |
 | `installer/` | the Windows installers: `<product>.uds.in` scripts for the `.exe` files and `<product>.wxs` WiX sources for the `.msi` files |
 | `docs/uds-grammar.md` | language reference and runtime semantics |
@@ -111,7 +111,7 @@ still untested (see "Not verified" below).
 | `examples/integrated-app` | a "Desktop integration" page (menu entry, desktop shortcut, default app, settings) whose answers drive the install on all three OSes |
 | `tests/native` | opt-in tests against the real OS: shortcuts and associations on Windows, `xdg-mime` on Linux, LaunchServices on macOS (`UPDRAFT_NATIVE_TESTS=1`) |
 | `tests/support` | std helpers: `FakeGitHub`, a plain-HTTP server on `TestHttpServer` (`io::EventLoop`) with fault injection (5xx, dropped/stalled bodies, throttling, rate limit); `StaticHost`: a folder served like a CDN (ETag/304, Range, 503, redirects) |
-| `tests/` | doctest suites, one per area (`ctest`), linking no Qt; `tests/gui` (widgets, Qt adapters; `updraft_add_qt_test`) and `tests/parity` (std code checked against its former Qt twin) run under a Qt application |
+| `tests/` | doctest suites, one per area (`ctest`), linking no Qt; `tests/gui` (windows, Qt adapters; `updraft_add_qt_test`) and `tests/parity` (std code checked against its former Qt twin) run under a Qt application |
 | `examples/policy` | sample `channels.json` |
 
 ## Architecture rules
@@ -567,12 +567,10 @@ A VM itself is suspended or resumed with the `vm` command's `suspend` and `resum
 and `vmrun start`; UTM: `suspend … with saving` and `start`). The tray app and `updraftctl agent` do the same locally for
 the machine's own work (`stopWork`, `pauseWork`, `resumeWork` with `{"job": N}` or `{"command": ID}`; `work` lists what
 is under way, each entry with `can`: the operations the agent would take now), with the same rights as `cancel`: an
-administrator or the agent's own user. In the agent's window, the Activity tab's "Under way" card lists that work, with
-Stop, Pause and Resume for the selected entry, and the progress card has Pause and Resume for the running install. A button
-is on only when the agent's `can` lists that operation. The agent's answer, a refusal included, is shown in words in the
-banner and under the buttons ([light](docs/screenshots/agent-work-paused-activity-light.png),
-[dark](docs/screenshots/agent-work-paused-activity-dark.png),
-[progress card](docs/screenshots/agent-work-paused-software-light.png)).
+administrator or the agent's own user. The agent's window lists that work under *Working*, with **Stop…**, **Pause** and **Resume** for the
+chosen entry. A button is on only when the agent's `can` lists that operation. The agent's answer, a refusal included, is shown in words
+([light](docs/screenshots/agent-paused-light.png),
+[dark](docs/screenshots/agent-paused-dark.png)).
 
 **Screen sharing and macros (`desktop`, `macro`).** From the console's Desktop window an operator can see a machine's screen,
 control it, and play mouse and keyboard macros. The owner turns each on, all off by default:
@@ -604,10 +602,10 @@ approval, a window or a schedule; `handed-off` when the agent restarts to update
 id, so its log also shows under that command. `GET /admin/machines/<id>/installs` lists a machine's last 50;
 `GET /admin/machines/<id>/installs/<log>/output?after=` pages one.
 
-**Fleet console and CLI.** `updraft-fleet` (Qt Widgets) shows Overview, Machines, Software, Rollouts and Compliance, edits
-compliance rules in a form, and pushes commands through a three-step wizard (what, who with a live count, review and
+**Fleet console and CLI.** `updraft-fleet` (Qt Quick) shows Overview, Machines, Software, Rollouts and Compliance, edits
+compliance rules in a form, and sends commands in three steps (what, for whom with a live count, review and
 sign). The signing key can be [kept on your computer](docs/signing-keys.md), so it is chosen once, and has [a certificate that ends](docs/signing-keys.md#looking-after-it). A [script editor](docs/fleet-console.md#script-editor) writes, signs and runs a script in one step, and
-[results](docs/fleet-console.md#results) puts what a push came to on every machine together. The same operations exist for scripts:
+[results](docs/fleet-console.md#results) puts what a command came to on every machine together. The same operations exist for scripts:
 
 ```
 updraftctl fleet machines   --server URL --token ADMIN [--json | --csv]
@@ -818,7 +816,7 @@ Two flags, both off by default:
 
 ## Not verified / not done (be skeptical of these)
 - **Second signatures** are tested end to end on macOS with throwaway keys (`tst_signers`, `tst_cosign`,
-  `tst_fuzz_cosign`, `tst_cosign_ui`) on SQLite. On PostgreSQL 17 pushing, approving, declining and reporting were tried once
+  `tst_fuzz_cosign`, `tst_console_core`) on SQLite. On PostgreSQL 17 pushing, approving, declining and reporting were tried once
   by hand. The suites also pass on Windows and Linux. There is no hardware key support.
 - **Pausing a script on Windows** (a job object, then `NtSuspendProcess` on each of its processes) and stopping its whole
   process tree are covered by the suites on Windows 11 arm64. `vmrun suspend` and UTM's `suspend … with saving` are
@@ -876,7 +874,7 @@ Two flags, both off by default:
   compressed already).
 - **Pre-download and schedules** were tested in the engine with an injected clock (floor, host group, admin slot, user time,
   wake after sleep, recall while held, `predownload`, `next`, newer policy format), in the UI (card, table, screenshot
-  [7-install-at](docs/screenshots/7-install-at.png)) and through the publisher CLI. Not tried: a real sleep/wake cycle, a
+  [agent-install-later](docs/screenshots/agent-install-later-light.png)) and through the publisher CLI. Not tried: a real sleep/wake cycle, a
   clock change or time-zone change while a timer is armed (the timer is recomputed from the clock each time it fires, at
   most six hours ahead), a daylight-saving transition on a real machine, and the
   tray notice for a scheduled update was not seen in Notification Center. An agent built before this version has no
@@ -889,15 +887,14 @@ Two flags, both off by default:
   local `install_at` in the gap means the first minute after it, an ambiguous one (autumn) means the first occurrence, a
   weekly slot in the gap opens at 03:00. Other zones were not run, and the engine tests do not change zone.
 - **Fleet snapshots** are new state in the same outbox, capped with the job reports at 100, so a long outage can push old job
-  reports out. The server keeps only the latest snapshot per machine. There is no fleet console yet:
-  only `fleet status`, the admin endpoint and the signed policy (which can already target host groups) exist.
+  reports out. The server keeps only the latest snapshot per machine.
 - **macOS packaging** was checked on this Mac with an ad-hoc signature: `codesign --verify --deep --strict` (also on the app
   inside the mounted `.dmg` and inside the expanded `.pkg`), `hdiutil verify` and `pkgutil --expand-full` pass. The app
   was not opened from the `.dmg` in Finder, and the `.pkg` was **not installed** (it
   needs an administrator), signing with a Developer ID and notarization have not been tried, and `macdeployqt` output
   was not checked on a clean Mac.
 - **Ask before installing**: the "Update ready" notification and the What's new card were tested and photographed
-  ([6-whats-new](docs/screenshots/6-whats-new.png)); a real notification in Notification Center was not seen.
+  ([agent-whats-new](docs/screenshots/agent-whats-new-light.png)); a real notification in Notification Center was not seen.
 - **Static-host sources** were tested against a local fake host and `file:` mirrors, not against a real CDN or bucket.
 - **Fleet reports** were tested with the fleet server in-process and as its own program on 127.0.0.1 over plain HTTP.
   HTTPS is tested in-process only (`tst_httpserver`); a real deployment and many agents at once have not been tried.

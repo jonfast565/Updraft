@@ -1,6 +1,6 @@
 // The Qt Quick console's screen sharing, end to end with real parts and a made-up screen: the fleet server with its relay,
 // an agent with its owner's settings, and the tray app's consent and banner. No real screen, mouse or keyboard is touched.
-// UPDRAFT_SCREENSHOTS=<dir> saves the window in light and dark mode.
+// UPDRAFT_SCREENSHOTS=<dir> saves the windows in light and dark mode.
 #include "../support/GuiTestNetwork.h"
 #include "../support/SessionConsole.h"
 
@@ -9,13 +9,16 @@
 #include "updraft/agent/AgentService.h"
 #include "updraft/base/Crypto.h"
 #include "updraft/desk/TestDesktop.h"
+#include "updraft/desk_relay/RelayServer.h"
+#include "updraft/fleet/CommandBuilder.h"
 #include "updraft/fleet_ui/DesktopDesk.h"
 #include "updraft/fleet_ui/DeskItem.h"
-#include "updraft/fleet_ui/DesktopWindow.h"
+#include "updraft/model/Signatures.h"
 #include "updraft/ui/DeskController.h"
 #include "updraft/ui/QuitSignals.h"
 #include "updraft/ui/TrayController.h"
 
+#include "Operators.h"
 #include "Test.h"
 #include "TestUtil.h"
 
@@ -28,7 +31,6 @@
 using namespace updraft;
 using desk::TestDesktop;
 using fleet_ui::DesktopDesk;
-using fleet_ui::DesktopWindow;
 using fleet_ui::MacroForm;
 using test::QuickLook;
 
@@ -199,6 +201,11 @@ public:
         r.ask(true);
         UPDRAFT_TRY(r.tray->consent() != nullptr, 10000);
         UPDRAFT_COMPARE(r.tray->consent()->question(), QString("Let someone see and control this screen?"));
+        REQUIRE_MESSAGE(r.tray->consent()->details().startsWith("Asked by Alex from IT. This computer checked their signature."), qPrintable(r.tray->consent()->details()));
+        test::Wait::wait(50);
+        REQUIRE(QuickLook::item(r.tray->consent()->window(), "deny")->hasActiveFocus());
+        UPDRAFT_COMPARE(QuickLook::unnamed(r.tray->consent()->window()), QString());
+        QuickLook::snapBoth(r.tray->consent()->window(), "desk-1-consent");
         REQUIRE(!r.screen.capturing());                       // nothing before the person said yes
         UPDRAFT_TRY(r.pane()->text().contains("Waiting for"), 5000);   // the machine may ask before this console has joined
         r.consent(true);
@@ -206,6 +213,11 @@ public:
         UPDRAFT_TRY(r.tray->banner() && r.tray->banner()->text() == "Alex from IT sees and controls this screen", 5000);
         UPDRAFT_COMPARE(r.c->text("code"), r.tray->banner()->code());
         UPDRAFT_COMPARE(r.desk()->displays().size(), 2);
+        UPDRAFT_COMPARE(QuickLook::unnamed(r.tray->banner()->window()), QString());
+        r.tray->banner()->window()->hide();                   // whatever hides it, it comes back
+        UPDRAFT_TRY(r.tray->banner()->isVisible(), 3000);
+        QuickLook::snapBoth(r.tray->banner()->window(), "desk-2-banner");
+        w->requestActivate();
         UPDRAFT_TRY(r.item()->hasActiveFocus() && r.desk()->capturing(), 3000);
         REQUIRE(r.c->text("hint").startsWith("Your keyboard goes to Studio Mac"));
 
@@ -234,22 +246,23 @@ public:
         UPDRAFT_TRY(!r.desk()->live(), 5000);
         REQUIRE((r.screen.holdsNothing() && !r.screen.capturing()));
         UPDRAFT_TRY(r.tray->banner() == nullptr, 5000);
-        UPDRAFT_COMPARE(r.c->text("problemText"), DesktopWindow::reasonText("ended-here"));
+        UPDRAFT_COMPARE(r.c->text("problemText"), DesktopDesk::reasonText("ended-here"));
         UPDRAFT_TRY(r.history().find("someone at this machine ended it") != std::string::npos, 5000);
         const std::string h = r.history();
         REQUIRE_MESSAGE(h.find("Alex from IT: started (see and control this screen), allowed at this machine") != std::string::npos, h);
         UPDRAFT_TRY(r.sink.bodies.filter("ended").size() == 1, 5000);
+        UPDRAFT_COMPARE(r.sink.bodies.filter("started").size(), 1);
     }
 
     void viewOnlyDeniedAndOwnersRefusal()
     {
         Rig r(R"({"enabled":true})");
         r.ask(true);
-        UPDRAFT_TRY(r.c->problem() == DesktopWindow::reasonText("control-off"), 15000);
+        UPDRAFT_TRY(r.c->problem() == DesktopDesk::reasonText("control-off"), 15000);
         REQUIRE(r.tray->consent() == nullptr);
         r.ask(false);
         r.consent(false);
-        UPDRAFT_TRY(r.c->problem() == DesktopWindow::reasonText("denied"), 15000);
+        UPDRAFT_TRY(r.c->problem() == DesktopDesk::reasonText("denied"), 15000);
         REQUIRE(r.tray->banner() == nullptr);
         r.live(false);
         r.clickScreen();
@@ -263,7 +276,7 @@ public:
         REQUIRE(r.c->click("end"));
         UPDRAFT_COMPARE(r.desk()->sure()->title(), QString("End the session?"));
         r.c->answer(true);
-        UPDRAFT_TRY(r.c->problem() == DesktopWindow::reasonText("ended-by-viewer"), 5000);
+        UPDRAFT_TRY(r.c->problem() == DesktopDesk::reasonText("ended-by-viewer"), 5000);
         UPDRAFT_TRY(r.tray->banner() == nullptr, 5000);
         const std::string h = r.history();
         REQUIRE_MESSAGE(h.find("refused (control-off)") != std::string::npos, h);
@@ -307,6 +320,7 @@ public:
         REQUIRE(r.c->click("yes"));
         UPDRAFT_TRY(r.tray->consent() != nullptr, 10000);
         UPDRAFT_COMPARE(r.tray->consent()->question(), QString("Let the macro “Fill in the form” run on this computer?"));
+        QuickLook::snapBoth(r.tray->consent()->window(), "desk-3-consent-macro");
         REQUIRE(r.screen.injected().empty());
         r.consent(true);
         UPDRAFT_TRY(!r.screen.injected().empty(), 5000);
@@ -315,14 +329,18 @@ public:
         r.screen.useLocally();
         UPDRAFT_TRY(r.tray->banner()->paused(), 3000);
         REQUIRE(r.screen.holdsNothing());
-        test::Wait::wait(1000);                                    // a button that has just appeared takes no click yet
+        QuickLook::snapBoth(r.tray->banner()->window(), "desk-4-banner-paused");
+        r.tray->banner()->window()->setProperty("still", 1e9);     // a click meant for End, where Continue has just appeared
+        REQUIRE(QuickLook::click(r.tray->banner()->window(), "continue"));
+        test::Wait::wait(1000);
+        REQUIRE((r.tray->banner() && r.tray->banner()->paused()));
         r.tray->banner()->window()->setProperty("still", 0);
         REQUIRE(QuickLook::click(r.tray->banner()->window(), "continue"));
         UPDRAFT_TRY(r.tray->banner() == nullptr, 10000);
         UPDRAFT_TRY(r.history().find("4 of 4 steps") != std::string::npos, 5000);
         const std::string h = r.history();
         REQUIRE_MESSAGE(h.find("typed 7 characters") != std::string::npos, h);
-        REQUIRE((h.find("hunter2") == std::string::npos && r.screen.holdsNothing()));
+        REQUIRE((h.find("hunter2") == std::string::npos && r.screen.holdsNothing() && r.sink.bodies.filter("hunter2").isEmpty()));
     }
 
     // Step by step, with no file and no session, in the smallest window.
@@ -411,6 +429,26 @@ public:
         UPDRAFT_TRY(r.c->vouched("Studio Mac"), 5000);             // and nobody else has to compare it
     }
 
+    void aMachineVouchedForBeforeItHadANameIsComparedOnce()
+    {
+        Rig r(kAll);
+        r.vouchAs({});
+        r.live(true);
+        REQUIRE((r.c->shown("verify") && !r.desk()->verified()));
+        REQUIRE_MESSAGE(r.c->text("verifyText").startsWith("Nobody has vouched for the name of this machine."), qPrintable(r.c->text("verifyText")));
+        r.clickScreen();
+        r.key(Qt::Key_A);
+        test::Wait::wait(200);
+        REQUIRE(r.screen.injected().empty());
+        REQUIRE(r.c->click("match"));
+        UPDRAFT_TRY(r.c->vouched("Studio Mac"), 5000);
+        REQUIRE(r.c->click("end"));
+        r.c->answer(true);
+        UPDRAFT_TRY(r.tray->banner() == nullptr && !r.desk()->live(), 5000);
+        r.live(true);
+        REQUIRE((!r.c->shown("verify") && r.desk()->verified()));
+    }
+
     // The first time, nobody has checked who answers: the picture may show, but nothing goes there and nothing is kept.
     void aMachineNobodyVouchedForIsComparedBeforeAnythingIsSent()
     {
@@ -419,7 +457,7 @@ public:
         r.consent(true);
         UPDRAFT_TRY(r.c->shown("verify"), 10000);                // when the codes differ
         REQUIRE(r.c->click("differ"));
-        UPDRAFT_COMPARE(r.c->problem(), DesktopWindow::reasonText("codes-differ"));
+        UPDRAFT_COMPARE(r.c->problem(), DesktopDesk::reasonText("codes-differ"));
         UPDRAFT_TRY(r.tray->banner() == nullptr && !r.desk()->live(), 5000);
         REQUIRE(!r.c->vouched());
 
@@ -525,6 +563,161 @@ public:
         pane.setFit(false);
         UPDRAFT_COMPARE(v->width(), 1600 / w->effectiveDevicePixelRatio());
     }
+
+    // ---- the person at the machine ----
+
+    void aCheckedNameIsShownAsOne()
+    {
+        const ui::DeskConsent c({QStringLiteral("Alex from IT"), true, true, 5, {}, 0, 0, true, false});
+        REQUIRE(c.details().startsWith("Asked by Alex from IT. This computer checked their signature."));
+        const ui::DeskConsent own({QStringLiteral("Alex from IT"), false, true, 5, {}, 0, 0, true, false});
+        REQUIRE(own.details().startsWith("Asked by a program running under your account, which gives the name “Alex from IT”."));
+    }
+
+    void noAnswerIsNo()
+    {
+        ui::DeskConsent c({QStringLiteral("A <b>name</b>"), true, true, 5, {}, 0, 0, true, false}, 1);
+        c.show();
+        REQUIRE(QuickLook::text(c.window(), "details").contains("<b>name</b>"));   // as text
+        UPDRAFT_TRY(!c.isVisible(), 5000);
+        REQUIRE(c.unanswered());
+        REQUIRE(!c.allowed());
+        ui::DeskConsent esc({QStringLiteral("A"), true, false, 5, {}, 0, 0, true, false});
+        esc.show();
+        test::Wait::wait(100);
+        QuickLook::item(esc.window(), "allow")->forceActiveFocus();
+        QTest::keyClick(esc.window(), Qt::Key_Return);          // Return means no, wherever the keyboard is
+        REQUIRE(!esc.isVisible());
+        REQUIRE(!esc.allowed());
+        REQUIRE(!esc.unanswered());
+    }
+
+    void anAgentOfTheUsersOwnAlwaysAsks()
+    {
+        Rig r(R"({"enabled":true,"ask":false})", true, false);
+        r.ask(false);
+        UPDRAFT_TRY(r.tray->consent() != nullptr, 10000);
+        REQUIRE(r.tray->consent()->details().startsWith("Asked by a program running under your account"));
+        {   // all of it can be read, whatever its length
+            test::Wait::wait(50);
+            QQuickWindow *w = r.tray->consent()->window();
+            const QQuickItem *d = QuickLook::item(w, "details"), *deny = QuickLook::item(w, "deny");
+            REQUIRE((d->height() >= d->implicitHeight() && !d->property("truncated").toBool()));
+            REQUIRE(d->mapToScene({0, d->height()}).y() < deny->mapToScene({}).y());
+            REQUIRE(deny->mapToScene({0, deny->height()}).y() < w->height());
+        }
+        QuickLook::snapBoth(r.tray->consent()->window(), "desk-5-consent-own-account");
+        REQUIRE(!r.screen.capturing());
+        r.consent(false);
+        UPDRAFT_TRY(r.c->problem() == DesktopDesk::reasonText("denied"), 15000);
+    }
+
+    void aFakeAgentGetsNothingWithoutThePerson()
+    {
+        desk_relay::RelayServer::Options ro;
+        ro.agentKey = "x";
+        ro.viewerKey = "y";
+        desk_relay::RelayServer relay(ro);
+        std::string why;
+        REQUIRE_MESSAGE(relay.start(&why), why);
+        const std::string url = "ws://127.0.0.1:" + std::to_string(relay.port());
+        for (const bool withCommand : {false, true}) {
+            test::TempDir dir;
+            const std::string session = fleet::DesktopGrant::newSession();
+            relay.allow(session, base::Time::now() + std::chrono::minutes(5));
+            const auto keys = desk::Handshake::KeyPair::make();
+            const auto machineKey = base::Crypto::generateKeyPair();
+            const test::Operator liar = test::Operator::everything("Alex from IT");   // a fleet it made up, with the real admin's name in it
+            fleet::DesktopGrant g{{session, 480, keys.publicKey, url}, fleet::DesktopGrant::Scope::Control};
+            const auto built = fleet::CommandBuilder::buildDesktop(g, std::string(32, 'a'), base::Time::now(), 0, 15);
+            REQUIRE_MESSAGE(built.command, built.error);
+            const std::string id = withCommand ? built.command->id : "evil";
+            io::QtReactor reactor;
+            int answers = 0;
+            ipc::Server evil(reactor, [&](const std::string &m, const base::Json &p) {
+                base::Json r = base::Json::Object{};
+                if (m == "deskAnswer") ++answers;
+                if (m == "deskHello") {
+                    base::Json o;   // the proof's loose fields, and in the second round a command signed with a key of its own
+                    o.set("id", id).set("operator", "Nobody").set("minutes", 480).set("ask", false).set("fps", 60).set("macros", true).set("stage", "offered")
+                        .set("kind", "session").set("scope", "control").set("session", session).set("viewer_key", base::Crypto::toBase64(keys.publicKey))
+                        .set("relay", url).set("machine", std::string(32, 'a')).set("config", "/etc/updraft/agent.json");
+                    if (withCommand) o.set("command", test::Operators::sign(*built.command, liar)).set("trust", *base::Json::parse(test::Operators::fleet({&liar}).json()));
+                    r.set("offer", o);
+                }
+                if (m == "deskSign") {
+                    const auto hk = base::Crypto::fromBase64(p["key"].asString(), 32);
+                    r.set("machine_key", base::Crypto::toBase64(machineKey.publicKey)).set("ticket", fleet::RelayTicket::agent("x", session))
+                        .set("signature", base::Crypto::toBase64(Signature::make(DocumentKind::Session, fleet::SessionProof::text(session, keys.publicKey, *hk, std::string(32, 'a')), machineKey.secretKey)->signature));
+                }
+                return ipc::Reply::ok(r);
+            });
+            REQUIRE_MESSAGE(evil.listen(dir.filePath("a-desk"), false, &why), why);
+            TestDesktop *d = nullptr;
+            ui::DeskController::Options t;
+            t.helloMs = 100;
+            t.desktop = [&] { auto x = std::make_unique<TestDesktop>(TestDesktop::Options{320, 200, 1, 30, true}); d = x.get(); return x; };
+            Sink sink;
+            QSettings prefs(QString::fromStdString(dir.filePath("p.ini")), QSettings::IniFormat);
+            notify::Notifier notifier(&sink, &prefs);
+            for (const auto &c : ui::TrayController::notificationCategories()) notifier.addCategory(c);
+            ui::DeskController tray({QString::fromStdString(dir.filePath("a"))}, &notifier, t);
+            tray.start();
+            if (withCommand) UPDRAFT_TRY(tray.consent() != nullptr, 5000);   // it can only ask, like any program with a window
+            else UPDRAFT_TRY(answers > 0 && sink.bodies.filter("was refused").size() == 1, 5000);
+            test::Wait::wait(700);
+            REQUIRE(tray.banner() == nullptr);
+            REQUIRE((d && !d->isOpen() && !d->capturing() && d->injected().empty()));
+            if (withCommand) {
+                const QString said = tray.consent()->details();
+                REQUIRE_MESSAGE((said.startsWith("Asked by a program running under your account") && said.contains("cannot be verified")), qPrintable(said));
+                REQUIRE(!said.contains("checked their signature"));
+            }
+            else REQUIRE(tray.consent() == nullptr);
+        }
+    }
+
+    void aStrangersSocketIsLeftAlone()
+    {
+        test::TempDir dir;
+        io::QtReactor reactor;
+        int calls = 0;
+        std::string why;
+        ipc::Server evil(reactor, [&](const std::string &, const base::Json &) { ++calls; return ipc::Reply::ok(); });
+        REQUIRE(evil.listen(dir.filePath("a-desk"), false, &why));
+        ui::DeskController::Options t;
+        t.helloMs = 50;
+        t.desktop = [] { return std::make_unique<TestDesktop>(); };
+        t.serverLookup = [](std::intptr_t) { ipc::Peer p; p.known = true; p.uid = 4242; return p; };
+        ui::DeskController tray({QString::fromStdString(dir.filePath("a"))}, nullptr, t);
+        tray.start();
+        test::Wait::wait(500);
+        UPDRAFT_COMPARE(calls, 0);
+    }
+
+    void aBannerOnEveryScreen()
+    {
+        ui::DeskBanners b;
+        const auto screens = QGuiApplication::screens();
+        UPDRAFT_COMPARE(b.all().size(), screens.size());
+        if (const int want = qEnvironmentVariableIntValue("UPDRAFT_TEST_SCREENS")) UPDRAFT_COMPARE(int(screens.size()), want);
+        b.say("Shown");
+        b.setCode("123456");
+        b.present();
+        for (qsizetype i = 0; i < screens.size(); ++i) {
+            const ui::DeskBanner *one = b.all().at(i);
+            REQUIRE(one->isVisible());
+            REQUIRE(screens[i]->geometry().contains(one->window()->geometry().center()));
+            UPDRAFT_COMPARE(one->code(), QString("Code 123 456"));
+        }
+        int ends = 0;
+        QObject::connect(&b, &ui::DeskBanners::endRequested, [&] { ++ends; });
+        REQUIRE(QuickLook::click(b.all().last()->window(), "end"));                   // any of them ends it
+        UPDRAFT_COMPARE(ends, 1);
+        b.hide();
+        test::Wait::wait(1200);
+        for (const ui::DeskBanner *one : b.all()) REQUIRE(!one->isVisible());   // and stays away once it is over
+    }
 };
 
 UPDRAFT_CASE(TstDeskQuick, aControlSessionFromAskingToEnd)
@@ -535,8 +728,15 @@ UPDRAFT_CASE(TstDeskQuick, aSentMacroAsksPausesAndEnds)
 UPDRAFT_CASE(TstDeskQuick, aMacroIsMadeByHand)
 UPDRAFT_CASE(TstDeskQuick, recordingFillsTheListAndPlays)
 UPDRAFT_CASE(TstDeskQuick, aMachineUnderAnotherNameIsComparedAgain)
+UPDRAFT_CASE(TstDeskQuick, aMachineVouchedForBeforeItHadANameIsComparedOnce)
 UPDRAFT_CASE(TstDeskQuick, aMachineNobodyVouchedForIsComparedBeforeAnythingIsSent)
 UPDRAFT_CASE(TstDeskQuick, aSignalLetsGo)
 UPDRAFT_CASE(TstDeskQuick, closingAsksAndLetsGo)
 UPDRAFT_CASE(TstDeskQuick, withoutARelayItSaysSo)
 UPDRAFT_CASE(TstDeskQuick, keysAndTheWayBack)
+UPDRAFT_CASE(TstDeskQuick, aCheckedNameIsShownAsOne)
+UPDRAFT_CASE(TstDeskQuick, noAnswerIsNo)
+UPDRAFT_CASE(TstDeskQuick, anAgentOfTheUsersOwnAlwaysAsks)
+UPDRAFT_CASE(TstDeskQuick, aFakeAgentGetsNothingWithoutThePerson)
+UPDRAFT_CASE(TstDeskQuick, aStrangersSocketIsLeftAlone)
+UPDRAFT_CASE(TstDeskQuick, aBannerOnEveryScreen)

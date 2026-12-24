@@ -100,7 +100,7 @@ Item {
         glyph: pane.desk.state === ScriptsDesk.Failed ? UIcon.Alert : pane.desk.state === ScriptsDesk.NoMatch ? UIcon.Search : UIcon.Details
         title: pane.desk.state === ScriptsDesk.Shown ? qsTr("Choose a script") : pane.desk.title
         text: pane.desk.words
-        action: pane.desk.state === ScriptsDesk.Failed ? qsTr("Try again") : pane.desk.state === ScriptsDesk.NoMatch ? qsTr("Clear filters") : pane.desk.state === ScriptsDesk.Empty && pane.desk.whyNot === "" ? qsTr("New script…") : ""
+        action: pane.desk.state === ScriptsDesk.Failed ? qsTr("Try again") : pane.desk.state === ScriptsDesk.NoMatch ? qsTr("Clear filters") : pane.desk.state === ScriptsDesk.Empty && pane.desk.whyNot === "" ? qsTr("New script") : ""
         onTriggered: pane.desk.state === ScriptsDesk.Failed ? pane.desk.retry() : pane.desk.state === ScriptsDesk.NoMatch ? pane.desk.clearFilters() : pane.desk.newScript()
     }
 }

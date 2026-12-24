@@ -1,6 +1,6 @@
 #include "updraft/fleet_ui/MachineInstalls.h"
-#include "updraft/fleet_ui/InstallLogView.h"
 #include "updraft/fleet_ui/RemovedText.h"
+#include "updraft/fleet_ui/ResultText.h"
 #include "updraft/ui_style/Theme.h"
 
 #include <QLocale>
@@ -61,7 +61,7 @@ QVariantMap MachineInstalls::row(const QJsonObject &o)
     const QString state = o.value(u"state").toString();
     const bool going = state == u"running" || state == u"paused" || state == u"held" || state == u"handed-off";
     const Tone tone = going ? Tone::Accent : state == u"succeeded" ? Tone::Success : Tone::Danger;
-    QString line = InstallLogView::stateText(state);
+    QString line = ResultText::install(state);
     if (o.value(u"command").toBool()) line += tr(", sent from here");
     if (o.contains(u"output_removed")) line += tr(", log removed");
     return {{"key", o.value(u"log").toString()}, {"title", QStringLiteral("%1 %2").arg(o.value(u"product").toString(), o.value(u"version").toString())}, {"line", line}, {"tone", int(tone)},

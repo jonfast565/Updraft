@@ -43,7 +43,7 @@ void SoftwareDesk::setView(int view)
 void SoftwareDesk::refresh()
 {
     m_got = true;
-    m_products = SoftwarePage::summarize(m_core->client()->machines());
+    m_products = ProductList::of(m_core->client()->machines());
     show();
 }
 
@@ -57,7 +57,7 @@ void SoftwareDesk::empty()
     show();
 }
 
-SoftwarePage::Product SoftwareDesk::product() const
+ProductList::Product SoftwareDesk::product() const
 {
     for (const auto &p : m_products) if (p.name == chosen()) return p;
     return {};
@@ -69,7 +69,7 @@ CatalogDesk::Item SoftwareDesk::one() const
     return i ? *i : CatalogDesk::Item();
 }
 
-QString SoftwareDesk::lineOf(const SoftwarePage::Product &p)
+QString SoftwareDesk::lineOf(const ProductList::Product &p)
 {
     const QString machines = p.machines == 1 ? tr("1 machine") : tr("%1 machines").arg(p.machines);
     if (p.behind > 0) return tr("%1, %2 behind %3").arg(machines).arg(p.behind).arg(p.newest);

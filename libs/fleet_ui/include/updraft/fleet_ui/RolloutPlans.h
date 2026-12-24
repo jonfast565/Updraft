@@ -3,7 +3,7 @@
 #include "updraft/fleet_ui/Publishing.h"
 #include "updraft/fleet_ui/PrivateScripts.h"
 #include "updraft/fleet_ui/QtFleetClient.h"
-#include "updraft/fleet_ui/RolloutPlansPanel.h"
+#include "updraft/fleet_ui/RolloutView.h"
 #include "updraft/fleet_ui/SignQuestion.h"
 #include "updraft/fleet/Signers.h"
 #include "updraft/publish/PlanStore.h"
@@ -12,6 +12,7 @@
 #include "updraft/ui_style/Theme.h"
 
 #include <QHash>
+#include <QPointer>
 #include <QSet>
 #include <QStringList>
 
@@ -25,8 +26,7 @@ class UPDRAFT_FLEET_UI_EXPORT RolloutPlans : public QObject {
 public:
     RolloutPlans(QtFleetClient *client, const QString &dir, QObject *parent = nullptr);
     void setPrivate(PrivateScripts *scripts) { m_private = scripts; }   // seals the scripts it sends
-    RolloutPlansPanel *panel();                            // made when it is first asked for; the caller puts it into a page
-    // How a person is asked. Until a window sets its own sheets, these are dialogs over the panel.
+    // How a person is asked. What has no sheet is neither saved, signed nor deleted.
     struct Ask {
         std::function<void(const rollout::Inventory &inv, const rollout::Plan &draft, std::function<void(const rollout::Plan &)> save)> plan;
         SignQuestion::Ask sign;
@@ -68,7 +68,6 @@ signals:
     void saved(const QString &id);
     void notice(const QString &text, updraft::ui_style::Tone tone);
     void notificationRaised(const updraft::notify::Notification &n);
-    void rollbackRequested(const QString &product);
 
 private:
     using Seen = std::function<void(const rollout::Observation &o, const rollout::Inventory &inv)>;
@@ -92,12 +91,10 @@ private:
     void signSeen(rollout::Plan plan, const Decision &d, const rollout::Observation &o, const rollout::Inventory &inv, const base::Json &commands);
     void sendNext(rollout::Plan plan, std::vector<std::string> envelopes, std::size_t at, std::vector<std::string> lost, QString problem);
     void finish(const QString &id, const QString &text, ui_style::Tone tone);
-    Ask dialogs();
 
     QtFleetClient *m_client;
     QPointer<PrivateScripts> m_private;
     publish::PlanStore m_store;
-    RolloutPlansPanel *m_panel = nullptr;
     Ask m_ask;
     QList<RolloutView> m_views;
     QStringList m_refused;

@@ -2,8 +2,6 @@
 #include "updraft/keys/KnownFleet.h"
 #include "updraft/base/AppPaths.h"
 #include "updraft/keys/KeyRing.h"
-#include "updraft/ui_style/InfoBubble.h"
-#include "updraft/ui_style/Theme.h"
 
 #include <QFileInfo>
 #include <QPointer>
@@ -130,100 +128,6 @@ void Publishing::publish(const PolicyFile &policy, const Trust &trust, std::func
 {
     run([policy, trust, then = std::move(then)](const PolicyPublisher &p, const std::string &) {
         return std::function<void()>([then, out = p.publish(policy, trust)] { then(out); });
-    });
-}
-
-// ---- the form ----------------------------------------------------------------------------------------------------------
-
-PublishingPanel::PublishingPanel(Publishing *publishing, QWidget *parent)
-    : QWidget(parent), m_publishing(publishing), m_form(new QFormLayout(this)), m_kind(new QComboBox), m_folder(new packager_ui::PathEdit(packager_ui::PathEdit::For::Folder, QStringLiteral("Folder to publish to"))),
-      m_repo(new QLineEdit), m_branch(new QLineEdit), m_path(new QLineEdit), m_api(new QLineEdit), m_token(new QLineEdit), m_save(new QPushButton(QStringLiteral("Save and check"))), m_result(new QLabel)
-{
-    m_form->setContentsMargins(0, 0, 0, 0);
-    m_form->setFieldGrowthPolicy(QFormLayout::ExpandingFieldsGrow);
-    for (const auto &[kind, text] : {std::pair{Kind::None, "By hand"}, std::pair{Kind::Folder, "A folder"}, std::pair{Kind::GitHub, "GitHub"}, std::pair{Kind::Server, "The fleet server"}}) m_kind->addItem(QString::fromLatin1(text), int(kind));
-    m_kind->setAccessibleName(QStringLiteral("Where signed policies are published"));
-    m_token->setEchoMode(QLineEdit::Password);
-    m_repo->setPlaceholderText(QStringLiteral("acme/policy"));
-    const std::pair<QLineEdit *, QString> names[] = {{m_repo, QStringLiteral("Repository")}, {m_branch, QStringLiteral("Branch")}, {m_path, QStringLiteral("Policy file")}, {m_api, QStringLiteral("GitHub address")}, {m_token, QStringLiteral("GitHub token")}};
-    for (const auto &[edit, name] : names) edit->setAccessibleName(name);
-    m_result->setWordWrap(true);
-    m_result->setTextFormat(Qt::PlainText);
-    m_result->setObjectName(QStringLiteral("callout"));
-    m_result->setMargin(8);
-    m_result->setAccessibleName(QStringLiteral("Whether publishing works"));
-    m_result->hide();
-    m_form->addRow(QStringLiteral("Signed policies"), ui_style::InfoBubble::beside(m_kind, QStringLiteral("publishing"), QStringLiteral("After a ring or a recall is signed, the console puts the policy here and checks that it arrived. "
-        "A folder is one your web server hands out. A fleet server with an account of its own signs for you, and then you need no key. Your own key is never sent."), false));
-    m_form->addRow(QStringLiteral("Folder"), m_folder);
-    for (const auto &[edit, name] : names) m_form->addRow(name, edit);
-    auto *line = new QHBoxLayout;
-    line->addWidget(m_save);
-    line->addStretch(1);
-    m_form->addRow(QString(), line);
-    m_form->addRow(m_result);
-    connect(m_kind, &QComboBox::currentIndexChanged, this, [this] { say({}, true); showWhatMatters(); });
-    connect(m_save, &QPushButton::clicked, this, &PublishingPanel::save);
-    connect(m_publishing, &Publishing::changed, this, &PublishingPanel::fill);
-    fill();
-}
-
-void PublishingPanel::fill()
-{
-    const Destination &d = m_publishing->destination();
-    m_kind->setCurrentIndex(m_kind->findData(int(d.kind)));
-    m_folder->setPath(QString::fromStdString(d.folder));
-    m_repo->setText(QString::fromStdString(d.repo));
-    m_branch->setText(QString::fromStdString(d.branch));
-    m_path->setText(QString::fromStdString(d.path));
-    m_api->setText(QString::fromStdString(d.api));
-    showWhatMatters();
-}
-
-void PublishingPanel::showWhatMatters()
-{
-    const Kind kind = entered().kind;
-    m_form->setRowVisible(m_folder, kind == Kind::Folder);
-    m_form->setRowVisible(m_path, kind == Kind::Folder || kind == Kind::GitHub);
-    for (QWidget *w : std::initializer_list<QWidget *>{m_repo, m_branch, m_api, m_token}) m_form->setRowVisible(w, kind == Kind::GitHub);
-    m_token->setPlaceholderText(keys::KeyRing::shared().hasGithubToken(entered().api) ? QStringLiteral("Saved on this computer") : QStringLiteral("Needs write access to the repository"));
-}
-
-Destination PublishingPanel::entered() const
-{
-    Destination d;
-    d.kind = Kind(m_kind->currentData().toInt());
-    d.folder = m_folder->path().toStdString();
-    d.repo = m_repo->text().trimmed().toStdString();
-    d.branch = m_branch->text().trimmed().toStdString();
-    d.path = m_path->text().trimmed().toStdString();
-    d.api = m_api->text().trimmed().toStdString();
-    while (d.api.ends_with('/')) d.api.pop_back();
-    return d;
-}
-
-void PublishingPanel::say(const QString &text, bool ok)
-{
-    ui_style::Callout::apply(m_result, ok ? ui_style::Tone::Success : ui_style::Tone::Danger);
-    m_result->setText(text);
-    m_result->setVisible(!text.isEmpty());
-}
-
-void PublishingPanel::save()
-{
-    const Destination d = entered();
-    if (d.kind == Kind::None) { m_publishing->setDestination(d); return say({}, true); }
-    if (d.kind != Kind::Server && !d.problem().empty()) return say(QString::fromStdString(d.problem()), false);
-    std::string why;
-    if (const std::string token = m_token->text().trimmed().toStdString(); d.kind == Kind::GitHub && !token.empty() && !keys::KeyRing::shared().saveGithubToken(d.api, token, &why)) return say(QString::fromStdString(why), false);
-    m_token->clear();
-    m_publishing->setDestination(d);
-    m_save->setEnabled(false);
-    m_publishing->bringUpToDate([this, self = QPointer(this)](const QString &problem) {
-        if (!self) return;
-        m_save->setEnabled(true);
-        const bool empty = problem.startsWith(QStringLiteral("Nothing is published"));
-        say(problem.isEmpty() ? QStringLiteral("Saved. The published policy was read.") : empty ? QStringLiteral("Saved. No policy is there yet.") : QStringLiteral("Saved, but it can't be read: %1").arg(problem), problem.isEmpty() || empty);
     });
 }
 

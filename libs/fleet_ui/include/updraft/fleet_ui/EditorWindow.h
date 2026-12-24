@@ -8,7 +8,7 @@
 
 namespace updraft::fleet_ui {
 
-// The Qt Quick window of the script editor (qml/EditorMain.qml): takes the place of ScriptEditorWindow. Made when a script
+// The Qt Quick window of the script editor (qml/EditorMain.qml). Made when a script
 // is first wanted, and kept: closing hides it.
 class UPDRAFT_FLEET_UI_EXPORT EditorWindow : public QObject {
     Q_OBJECT

@@ -2,7 +2,7 @@
 #include "updraft/base/Fs.h"
 #include "updraft/fleet/RuleLanguage.h"
 #include "updraft/fleet_ui/ChartItem.h"
-#include "updraft/fleet_ui/CompliancePage.h"
+#include "updraft/fleet_ui/ComplianceFigures.h"
 #include "updraft/fleet_ui/MachinesModel.h"
 #include "updraft/qt_convert/QtJson.h"
 #include "updraft/qt_convert/QtText.h"
@@ -70,9 +70,9 @@ void ComplianceDesk::show()
         if (fail > 0) line << tr("%1 failing").arg(fail);
         if (unknown > 0) line << tr("%1 unknown").arg(unknown);
         if (excepted > 0) line << tr("%1 excepted").arg(excepted);
-        const bool any = CompliancePage::passRate(r) >= 0;
+        const bool any = ComplianceFigures::passRate(r) >= 0;
         rows << QVariantMap{{"key", id}, {"text", title}, {"line", !line.isEmpty() ? line.join(QStringLiteral(", ")) : any ? tr("All pass") : tr("No machines")},
-                            {"tone", int(fail > 0 ? Tone::Danger : Tone::Neutral)}, {"rate", CompliancePage::rateText(r)}};
+                            {"tone", int(fail > 0 ? Tone::Danger : Tone::Neutral)}, {"rate", ComplianceFigures::rateText(r)}};
     }
     m_list.put(rows);
     if (m_list.rowOf(m_chosen) < 0) choose(rows.isEmpty() ? QString() : rows.first().value("key").toString());
@@ -173,8 +173,8 @@ QString ComplianceDesk::counts() const
 {
     const QJsonObject r = result();
     if (r.isEmpty()) return {};
-    if (CompliancePage::passRate(r) < 0) return tr("No machine to check yet");
-    QStringList out{tr("%1 pass (%2)").arg(r.value(u"pass").toInt()).arg(CompliancePage::rateText(r)), tr("%1 failing").arg(r.value(u"fail").toInt()), tr("%1 unknown").arg(r.value(u"unknown").toInt())};
+    if (ComplianceFigures::passRate(r) < 0) return tr("No machine to check yet");
+    QStringList out{tr("%1 pass (%2)").arg(r.value(u"pass").toInt()).arg(ComplianceFigures::rateText(r)), tr("%1 failing").arg(r.value(u"fail").toInt()), tr("%1 unknown").arg(r.value(u"unknown").toInt())};
     if (const int excepted = r.value(u"excepted").toInt()) out << tr("%1 excepted").arg(excepted);
     return out.join(QStringLiteral(", "));
 }
@@ -273,12 +273,12 @@ void ComplianceDesk::loadHistory()
     m_core->loadComplianceHistory(m_chosen, [this, self = QPointer(this), rule = m_chosen](const QJsonArray &days) {
         if (!self || rule != m_chosen) return;
         m_gotDays = true;
-        m_points = ChartItem::pointsOf(CompliancePage::historySamples(days));
+        m_points = ChartItem::pointsOf(ComplianceFigures::samples(days));
         QList<QVariantMap> rows;
         for (const QJsonValue &v : days) {
             const QJsonObject d = v.toObject();
             const QString day = d.value(u"day").toString();
-            rows.prepend({{"key", day}, {"name", day}, {"value", tr("%1: %2 pass, %3 fail, %4 unknown, %5 excepted").arg(CompliancePage::rateText(d)).arg(d.value(u"pass").toInt()).arg(d.value(u"fail").toInt())
+            rows.prepend({{"key", day}, {"name", day}, {"value", tr("%1: %2 pass, %3 fail, %4 unknown, %5 excepted").arg(ComplianceFigures::rateText(d)).arg(d.value(u"pass").toInt()).arg(d.value(u"fail").toInt())
                                                                      .arg(d.value(u"unknown").toInt()).arg(d.value(u"excepted").toInt())}});
         }
         m_days.put(rows);
@@ -300,7 +300,7 @@ void ComplianceDesk::openForm(const QJsonObject &rule)
     const bool replace = !rule.isEmpty();
     m_form.begin(rule, m_core->rules(), [this, replace](const QJsonObject &made) {
         QString why;
-        const QJsonArray next = CompliancePage::withRule(m_core->rules(), made, replace, &why);
+        const QJsonArray next = RuleList::with(m_core->rules(), made, replace, &why);
         if (why.isEmpty()) m_core->saveRules(next);
         return why;
     });
@@ -321,7 +321,7 @@ void ComplianceDesk::remove()
 {
     if (!m_core->operatorOrSay() || m_chosen.isEmpty()) return;
     m_ask({tr("Delete the rule “%1”?").arg(name()), tr("Machines are no longer checked against it. Its exceptions and its fix go with it."), tr("Delete rule")},
-          [this, id = m_chosen] { m_core->saveRules(CompliancePage::withoutRule(m_core->rules(), id)); });
+          [this, id = m_chosen] { m_core->saveRules(RuleList::without(m_core->rules(), id)); });
 }
 
 std::optional<QJsonArray> ComplianceDesk::readRules(const QByteArray &file, QString *why)

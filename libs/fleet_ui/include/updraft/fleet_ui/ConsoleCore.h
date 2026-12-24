@@ -1,7 +1,5 @@
 #pragma once
 #include "updraft/fleet/WakePlan.h"
-#include "updraft/fleet_ui/DesktopWindow.h"
-#include "updraft/fleet_ui/DialogHost.h"
 #include "updraft/fleet_ui/FleetEvents.h"
 #include "updraft/fleet_ui/FleetSorting.h"
 #include "updraft/fleet_ui/FleetTrust.h"
@@ -14,9 +12,8 @@
 #include "updraft/fleet_ui/SessionController.h"
 #include "updraft/fleet_ui/ServerAccount.h"
 #include "updraft/fleet_ui/SignQuestion.h"
-#include "updraft/fleet_ui/TerminalWindow.h"
+#include "updraft/fleet_ui/SignedScripts.h"
 
-#include <QHash>
 #include <QPointer>
 #include <QSet>
 
@@ -35,7 +32,6 @@ public:
     ~ConsoleCore() override;
 
     QtFleetClient *client() const { return m_client; }
-    DialogHost *host() { return &m_host; }
     SessionController *session() const { return m_session; }
     FleetTrust *fleetTrust() const { return m_trust; }
     JoinDesk *joinDesk() const { return m_joinDesk; }     // which machines joined, and whose keys somebody vouched for
@@ -59,7 +55,7 @@ public:
     void sendCommand(const fleet::Command &command, const keys::KeyRef &key, PushController::Done done = {}, bool leaveOut = false);
     void openPush(fleet::CommandAction action, const QString &product, const QStringList &machines = {}, const fleet::Packages *packages = nullptr,
                   const QString &version = {}, const PushTarget *target = nullptr);
-    // A Qt Quick window asks in its own sheet instead of the dialog.
+    // How a window asks what to send, in its sheet. Without it nothing is sent.
     using Ask = std::function<void(fleet::CommandAction action, const QString &product, const QString &version, const fleet::Packages *packages, const PushTarget &target)>;
     void setAskToSend(Ask ask) { m_askToSend = std::move(ask); }
     PushTarget targetOf(const QString &command) const;
@@ -80,21 +76,17 @@ public:
     // Keeps them up to date: where policies go when this server signs, who may sign, and who can read a staged script.
     void follow(Publishing *publishing);
     void follow(RolloutPlans *plans);
-    void setAskToSign(SignQuestion::Ask ask) { m_askToSign = std::move(ask); }   // a window's own sheet, instead of the dialog
+    void setAskToSign(SignQuestion::Ask ask) { m_askToSign = std::move(ask); }   // a window's sheet; without it nothing is signed
     // Work that harms nothing and is undone with a click (start or resume a VM, take a snapshot, pause a job, wake, a VM
     // picture) for one machine: with a saved key it is sent without a question. Whatever is not listed is asked about.
     static bool harmless(const fleet::Command &c);
     bool sendsAtOnce(const fleet::Command &c);         // a saved key that can be had, and nothing to ask
     void requestControl(const BuiltCommand &built, const QString &summary, const QString &warning = {}, PushController::Done done = {}, bool ask = false);   // ask: also about harmless work
-    // Asks for the key file (the SignDialog); "" = cancelled. Tests replace it; a warning the dialog
-    // would ask to confirm is then the summary's second paragraph.
-    using KeyPrompt = std::function<QString(const QString &summary, const QString &lastKeyFile)>;
-    void setKeyPrompt(KeyPrompt prompt) { m_keyPrompt = std::move(prompt); }
     qint64 lastSerial() const;                         // the highest in use, sent or waiting
 
-    DesktopWindow *openDesktop(const QString &machine, const QString &name);   // one window a machine
-    TerminalWindow *openTerminal(const QString &machine, const QString &name);
-    // Qt Quick windows for these two instead; then there is no window to return.
+    // One window a machine, which the console's window opens.
+    void openDesktop(const QString &machine, const QString &name) { openSession(fleet::CommandAction::Desktop, machine, name); }
+    void openTerminal(const QString &machine, const QString &name) { openSession(fleet::CommandAction::Terminal, machine, name); }
     using OpenSession = std::function<void(fleet::CommandAction kind, const QString &machine, const QString &name)>;
     void setOpenSession(OpenSession open) { m_openSession = std::move(open); }
 
@@ -148,10 +140,9 @@ private:
     void sendSigned(const BuiltCommand &built, const keys::KeyRef &key, PushController::Done done);
     void sendInTurn(std::vector<fleet::Command> commands, const keys::KeyRef &key, PushController::Done done = {});   // each after the one before, so that serials arrive in order; `done` once all are sent
     static QString refusal(int status, const QJsonObject &answer);
-    template <class W> W *openSession(fleet::CommandAction kind, QHash<QString, QPointer<W>> &windows, const QString &machine, const QString &name);
+    void openSession(fleet::CommandAction kind, const QString &machine, const QString &name);
 
     QtFleetClient *m_client;
-    DialogHost m_host;
     void tellStatus();
     SessionController *m_session;
     FleetTrust *m_trust;
@@ -166,7 +157,6 @@ private:
     std::function<QStringList()> m_selected;
     Stage m_stage;
     SignedScripts m_signedScripts;                     // the run-script texts this console signed (it can vouch for those)
-    KeyPrompt m_keyPrompt;
     Ask m_askToSend;
     OpenSession m_openSession;
     SignQuestion::Ask m_askToSign;
@@ -174,8 +164,6 @@ private:
     QSet<QString> m_onTheWay;                          // sent without a question and not answered yet: a second click is not a second command
     qint64 m_lastSent = 0;                             // serial of the last command sent, before the server lists it
     QJsonArray m_rules;
-    QHash<QString, QPointer<DesktopWindow>> m_desktops;   // by machine id
-    QHash<QString, QPointer<TerminalWindow>> m_terminals;
     int m_lastConnected = -1;                          // -1 unknown, 0 down, 1 up: only changes are told
     bool m_opening = false;
     FleetSnapshot m_baseline;

@@ -91,7 +91,7 @@ void CertificateKeeper::tell(TimePoint now)
 // ---- this person's own ------------------------------------------------------------------------------------------------------------
 
 // The new key is made and kept here; only the request leaves. The key before goes on signing until the trust file lists the new one, which is
-// when TrustPanel switches over.
+// when FleetTrust switches over.
 void CertificateKeeper::askForMine(TimePoint now)
 {
     KeyRing &ring = KeyRing::shared();

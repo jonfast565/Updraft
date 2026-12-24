@@ -247,6 +247,10 @@ public:
         w.desk.close();
         w.install("3.0.0", {false, {"gone"}, {}});
         REQUIRE(t->target().isEmpty());
+        w.desk.close();
+        w.install("3.0.0", {false, {}, {"00000000000000ff"}});   // all of them are gone: nobody, never everyone
+        REQUIRE(t->target().isEmpty());
+        REQUIRE(!t->target().all);
     }
 
     void namesAreCheckedAsTheyAreTyped()
@@ -280,6 +284,14 @@ public:
         UPDRAFT_COMPARE(packages->problem(), QString());
         UPDRAFT_COMPARE(w.desk.refusals().size(), 1);
         UPDRAFT_COMPARE(w.desk.refusals()[0].toMap()["machine"].toString(), QString("Lobby"));   // not a Windows machine
+        REQUIRE(packages->cautions().join(' ').contains("Security fixes wait too"));
+        const auto built = packages->build({w.desk.target()->target(), QDateTime::currentDateTimeUtc(), 1, 60});
+        REQUIRE_MESSAGE(built.command, built.error);
+        UPDRAFT_COMPARE(QString::fromStdString(built.command->packages.until), QDate::currentDate().addDays(3).toString(Qt::ISODate));
+        packages->setOp(5);   // release them: no day
+        UPDRAFT_COMPARE(packages->dayProblem(), QString());
+        packages->setOp(3);   // or install one now
+        REQUIRE(packages->about().contains("even while they are held back"));
     }
 
     void aDownloadIsKnownByItsLocalCopy()

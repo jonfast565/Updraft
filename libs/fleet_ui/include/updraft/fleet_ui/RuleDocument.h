@@ -1,6 +1,6 @@
 #pragma once
 #include "updraft/fleet/RuleCompletion.h"
-#include "updraft/fleet_ui/RuleTextEdit.h"
+#include "updraft/fleet_ui/RuleHighlighter.h"
 
 #include <QQuickItem>
 #include <QTextDocument>

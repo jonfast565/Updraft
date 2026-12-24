@@ -212,4 +212,6 @@ void DeskPane::releaseButtons()
     for (const int b : buttons) button(Qt::MouseButton(b), false);
 }
 
+QString DeskPane::releaseKeys() { return QStringLiteral("Ctrl+Alt+Shift+Esc"); }
+
 } // namespace updraft::fleet_ui

@@ -3,15 +3,14 @@
 #include "updraft/base/Time.h"
 #include "updraft/fleet/CommandBuilder.h"
 #include "updraft/fleet/CommandSigner.h"
-#include "updraft/fleet_ui/Choices.h"
-#include "updraft/fleet_ui/DialogParts.h"
+#include "updraft/fleet_ui/FleetHealth.h"
+#include "updraft/fleet_ui/JobControls.h"
+#include "updraft/fleet_ui/MachineMetrics.h"
 #include "updraft/fleet_ui/MachinesModel.h"
-#include "updraft/fleet_ui/OverviewPage.h"
 #include "updraft/fleet_ui/Publishing.h"
-#include "updraft/fleet_ui/PushDialog.h"
+#include "updraft/fleet_ui/Recent.h"
 #include "updraft/fleet_ui/RolloutPlans.h"
-#include "updraft/fleet_ui/TelemetryPanel.h"
-#include "updraft/fleet_ui/WorkControls.h"
+#include "updraft/fleet_ui/ServerReason.h"
 #include "updraft/keys/SigningKey.h"
 #include "updraft/qt_convert/QtJson.h"
 #include "updraft/qt_convert/QtText.h"
@@ -25,8 +24,8 @@ namespace updraft::fleet_ui {
 using ui_style::Tone;
 
 ConsoleCore::ConsoleCore(QtFleetClient *client, QObject *parent)
-    : QObject(parent), m_client(client), m_session(new SessionController(client, &m_host, this)), m_trust(new FleetTrust(client, this)), m_serverAccount(new ServerAccount(client, m_trust, this)), m_joinDesk(new JoinDesk(client, this)),
-      m_pending(new PendingWatcher(client, &m_host, this)), m_private(new PrivateScripts(client, this)), m_sorting(new FleetSorting(client, m_session, this))
+    : QObject(parent), m_client(client), m_session(new SessionController(client, this)), m_trust(new FleetTrust(client, this)), m_serverAccount(new ServerAccount(client, m_trust, this)), m_joinDesk(new JoinDesk(client, this)),
+      m_pending(new PendingWatcher(client, this)), m_private(new PrivateScripts(client, this)), m_sorting(new FleetSorting(client, m_session, this))
 {
     using C = QtFleetClient;
     using S = SessionController;
@@ -133,7 +132,7 @@ void ConsoleCore::connectDesks()
     c.notice = [this](const QString &text, Tone tone) { showNotice(text, tone); };
     c.selectedMachines = [this] { return m_selected ? m_selected() : QStringList(); };
     m_desk = new ScriptDesk(m_client, std::move(c), {}, this);
-    m_resultsDesk = new ResultsDesk(m_client, &m_host, this);
+    m_resultsDesk = new ResultsDesk(m_client, this);
     connect(m_resultsDesk, &ResultsDesk::notificationRaised, this, &ConsoleCore::notificationRaised);
     PushAgain::Console a;
     a.confirm = [this](const BuiltCommand &built, const QString &summary) { requestControl(built, summary, {}, {}, true); };
@@ -163,7 +162,7 @@ void ConsoleCore::loadMachine(const QString &id, std::function<void(const QJsonO
     m_client->poll(QStringLiteral("/admin/machines/%1").arg(id), [detail = std::move(detail)](int status, const QJsonObject &body) {
         if (status == 200) detail(body);
     });
-    for (const QString &metric : TelemetryPanel::historyMetrics())
+    for (const QString &metric : MachineMetrics::all())
         m_client->poll(QStringLiteral("/admin/machines/%1?history=%2").arg(id, metric), [history, metric](int status, const QJsonObject &body) {
             if (status == 200) history(metric, body.value(u"points").toArray());
         });
@@ -234,7 +233,7 @@ void ConsoleCore::tellStatus() { emit statusChanged(m_client->configured() && !m
 
 int ConsoleCore::needsAttention() const
 {
-    return int(OverviewPage::attention(m_client->machines(), QDateTime::currentDateTimeUtc(), 100000).size());
+    return int(FleetHealth::attention(m_client->machines(), QDateTime::currentDateTimeUtc(), 100000).size());
 }
 
 // The first complete poll is the baseline; every later poll is compared with the one before it.
@@ -287,16 +286,7 @@ PushTarget ConsoleCore::targetOf(const QString &command) const
 
 void ConsoleCore::openPush(fleet::CommandAction action, const QString &product, const QStringList &machines, const fleet::Packages *packages, const QString &version, const PushTarget *target)
 {
-    if (!operatorOrSay()) return;
-    if (m_askToSend) return m_askToSend(action, product, version, packages, target ? *target : PushTarget{false, {}, QtText::toStd(machines)});
-    PushDialog dlg(m_client->machines(), lastSerial(), m_host.parent());
-    dlg.setTrust(m_trust->trust());
-    dlg.setPrivate(m_private);
-    dlg.preset(action, product, version);
-    if (packages) dlg.presetPackages(*packages);
-    if (!machines.isEmpty()) dlg.presetMachines(machines);
-    if (target) dlg.presetTarget(*target);
-    if (m_host.exec(dlg) == QDialog::Accepted && dlg.command()) sendCommand(*dlg.command(), dlg.key(), [this, show = dlg.showResultsBox()->isChecked(), id = QString::fromStdString(dlg.command()->id)](bool ok, const QString &) { if (ok && show) m_resultsDesk->open({id}); }, dlg.readers()->leaveOut());
+    if (operatorOrSay() && m_askToSend) m_askToSend(action, product, version, packages, target ? *target : PushTarget{false, {}, QtText::toStd(machines)});
 }
 
 BuiltCommand ConsoleCore::jobCommand(fleet::JobControl::Op op, const QString &command, const QStringList &machines, qint64 lastSerial)
@@ -344,16 +334,12 @@ void ConsoleCore::askWhichKey(fleet::CommandAction action, const QString &summar
 
 void ConsoleCore::askKey(const SignQuestion &question, std::function<void(const keys::KeyRef &)> then)
 {
-    const QString &text = question.summary, &warning = question.warning, last = QString::fromStdString(m_lastKey.path());
     const auto answer = [this, self = QPointer(this), then = std::move(then)](const SignQuestion::Signed &s) {
         if (!self || s.key.none()) return;
         m_lastKey = s.key;
         then(s.key);
     };
-    if (m_keyPrompt) return answer({keys::KeyRef::file(m_keyPrompt(warning.isEmpty() ? text : text + QStringLiteral("\n\n") + warning, last).toStdString()), {}});
-    if (m_askToSign) return m_askToSign(question, answer);
-    SignDialog dlg(text, last, m_host.parent(), warning);
-    if (m_host.exec(dlg) == QDialog::Accepted) answer({dlg.key(), {}});
+    if (m_askToSign) m_askToSign(question, answer);
 }
 
 bool ConsoleCore::harmless(const fleet::Command &c)
@@ -407,12 +393,12 @@ void ConsoleCore::controlJobs(fleet::JobControl::Op op, const QList<QJsonObject>
     for (const QJsonObject &j : jobs) {
         const QString command = j.value(u"command").toString(), machine = j.value(u"machine").toString();
         machines[command] << machine;
-        lines << QStringLiteral("%1 (%2) on %3").arg(JobsView::describe(j), command, MachinesModel::displayName(machineById(machine)));
+        lines << QStringLiteral("%1 (%2) on %3").arg(JobControls::describe(j), command, MachinesModel::displayName(machineById(machine)));
     }
     if (jobs.size() == 1) {
         const auto &[command, on] = *machines.begin();
         return requestControl(jobCommand(op, command, on, lastSerial()),
-                              QStringLiteral("%1 “%2” (%3) on %4.%5").arg(JobControls::opText(op), JobsView::describe(jobs.first()), command, MachinesModel::displayName(machineById(on.first())), later));
+                              QStringLiteral("%1 “%2” (%3) on %4.%5").arg(JobControls::opText(op), JobControls::describe(jobs.first()), command, MachinesModel::displayName(machineById(on.first())), later));
     }
     if (!operatorOrSay()) return;
     std::vector<fleet::Command> commands;
@@ -452,29 +438,10 @@ void ConsoleCore::sendAtOnce(const fleet::Command &command, const QString &summa
     });
 }
 
-template <class W> W *ConsoleCore::openSession(fleet::CommandAction kind, QHash<QString, QPointer<W>> &windows, const QString &machine, const QString &name)
+void ConsoleCore::openSession(fleet::CommandAction kind, const QString &machine, const QString &name)
 {
-    if (!operatorOrSay()) return nullptr;
-    if (m_openSession) {
-        m_openSession(kind, machine, name);
-        return nullptr;
-    }
-    QPointer<W> &w = windows[machine];
-    if (!w) {
-        w = new W(m_client, machine, name, nullptr, m_host.parent());
-        m_host.keep(w);
-        w->setAttribute(Qt::WA_DeleteOnClose);
-    }
-    w->setTrust(m_trust->trust());
-    w->show();
-    w->raise();
-    w->activateWindow();
-    return w;
+    if (operatorOrSay() && m_openSession) m_openSession(kind, machine, name);
 }
-
-DesktopWindow *ConsoleCore::openDesktop(const QString &machine, const QString &name) { return openSession(fleet::CommandAction::Desktop, m_desktops, machine, name); }
-
-TerminalWindow *ConsoleCore::openTerminal(const QString &machine, const QString &name) { return openSession(fleet::CommandAction::Terminal, m_terminals, machine, name); }
 
 void ConsoleCore::askForKey()
 {
@@ -484,7 +451,7 @@ void ConsoleCore::askForKey()
     if (!keys::KeyRing::shared().all().empty()) m_private->openWithSaved(&why);
     if (m_private->keys() > before) return;
     if (!why.isEmpty()) showNotice(why, Tone::Danger);
-    const QString file = QFileDialog::getOpenFileName(m_host.parent(), QStringLiteral("The key that signed the script"), QString::fromStdString(m_lastKey.path()));
+    const QString file = QFileDialog::getOpenFileName(nullptr, QStringLiteral("The key that signed the script"), QString::fromStdString(m_lastKey.path()));
     if (file.isEmpty()) return;
     why = m_private->openWith(keys::KeyRef::file(file.toStdString()));
     if (!why.isEmpty()) showNotice(why, Tone::Danger);
@@ -512,7 +479,7 @@ void ConsoleCore::sendCommand(const fleet::Command &given, const keys::KeyRef &k
         return;
     }
     PushController::send(m_client, *out.command, key, [this, script, id = QString::fromStdString(command.id), command, key, leaveOut, done = std::move(done)](bool ok, const QString &message) {
-        if (!ok && m_session->ended()) m_session->rememberUnsent(QStringLiteral("Your push"), [this, command, key, done, leaveOut] { sendCommand(command, key, done, leaveOut); });
+        if (!ok && m_session->ended()) m_session->rememberUnsent(QStringLiteral("Your command"), [this, command, key, done, leaveOut] { sendCommand(command, key, done, leaveOut); });
         if (ok && script) m_signedScripts.remember(id, command.script);
         showNotice(message, ok ? Tone::Success : Tone::Danger);
         if (done) done(ok, message);
@@ -541,7 +508,7 @@ QString ConsoleCore::refusal(int status, const QJsonObject &answer)
     const QString message = answer.value(u"message").toString();
     // a server from before this console knows no such address
     if ((status == 404 && message == u"not found") || status == 405) return QStringLiteral("This server is too old for that.");
-    return DialogParts::reason(status, message);
+    return ServerReason::text(status, message);
 }
 
 void ConsoleCore::sendEach(const QByteArray &method, const QString &path, const QStringList &machines, const QJsonObject &body, const QString &verb, const QString &after)
@@ -573,7 +540,7 @@ void ConsoleCore::askHowToWake(const QStringList &ids)
     m_client->request("GET", QStringLiteral("/admin/wake?machines=") + ids.join(u','), {}, [this](int status, const QJsonObject &body) {
         const QString message = body.value(u"message").toString();
         if (status == 404 && message == u"not found") return showNotice(QStringLiteral("This server is too old for that."), Tone::Danger);
-        if (status != 200) return showNotice(DialogParts::reason(status, message), Tone::Danger);
+        if (status != 200) return showNotice(ServerReason::text(status, message), Tone::Danger);
         fleet::WakePlan plan;
         const auto answer = base::Json::parse(QJsonDocument(body).toJson(QJsonDocument::Compact).toStdString());
         if (!answer || !fleet::WakePlan::read(*answer, &plan)) return showNotice(QStringLiteral("The server's answer makes no sense."), Tone::Danger);

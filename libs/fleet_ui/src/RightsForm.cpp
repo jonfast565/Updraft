@@ -1,7 +1,7 @@
 #include "updraft/fleet_ui/RightsForm.h"
 
-#include "updraft/fleet_ui/DialogParts.h"
-#include "updraft/fleet_ui/TrustPanel.h"
+#include "updraft/fleet_ui/FleetTrust.h"
+#include "updraft/fleet_ui/ServerReason.h"
 #include "updraft/model/SignerLabel.h"
 
 #include <algorithm>
@@ -73,7 +73,7 @@ void RightsForm::setPlace(int at)
 QString RightsForm::takes() const
 {
     const Account *a = replaced();
-    return a ? tr("It gets the rights of %1: %2.").arg(q(a->name()), a->may.empty() ? tr("nothing") : TrustPanel::mayText(*a)) : QString();
+    return a ? tr("It gets the rights of %1: %2.").arg(q(a->name()), a->may.empty() ? tr("nothing") : FleetTrust::mayText(*a)) : QString();
 }
 
 void RightsForm::setService(bool on)
@@ -98,7 +98,7 @@ QString RightsForm::rightsProblem() const
 {
     if (replaced()) return {};
     const std::string why = service() ? Right::serviceProblem(may()) : Right::personProblem(may());
-    return why.empty() ? QString() : DialogParts::reason(400, q(why));
+    return why.empty() ? QString() : ServerReason::text(400, q(why));
 }
 
 QString RightsForm::whyNot() const

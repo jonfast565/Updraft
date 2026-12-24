@@ -20,7 +20,7 @@ ChartItem::ChartItem(QQuickItem *parent) : QQuickPaintedItem(parent)
 
 QVariantList ChartItem::pointsOf(const QJsonArray &history)
 {
-    QVector<Sparkline::Sample> samples;
+    QVector<TimeSample> samples;
     for (const QJsonValue &v : history) {
         const QJsonObject p = v.toObject();
         const QDateTime when = QDateTime::fromString(p.value(u"ts").toString(), Qt::ISODate);
@@ -29,7 +29,7 @@ QVariantList ChartItem::pointsOf(const QJsonArray &history)
     return pointsOf(samples);
 }
 
-QVariantList ChartItem::pointsOf(const QVector<Sparkline::Sample> &samples)
+QVariantList ChartItem::pointsOf(const QVector<TimeSample> &samples)
 {
     QVariantList out;
     for (const auto &s : samples) out << QVariantMap{{QStringLiteral("when"), double(s.when.toMSecsSinceEpoch())}, {QStringLiteral("value"), s.value}};

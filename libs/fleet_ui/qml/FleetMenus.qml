@@ -34,7 +34,7 @@ T.MenuBar {
     T.Menu {
         title: qsTr("Fleet")
         T.MenuItem { text: qsTr("Send…"); enabled: menus.machines.whyNot === "" && menus.desk.configured; onTriggered: menus.desk.send() }
-        T.MenuItem { text: qsTr("New script…"); enabled: menus.machines.whyNot === "" && menus.desk.configured; onTriggered: menus.desk.scripts.newScript() }
+        T.MenuItem { text: qsTr("New script"); enabled: menus.machines.whyNot === "" && menus.desk.configured; onTriggered: menus.desk.scripts.newScript() }
         T.MenuItem { text: qsTr("New staged rollout…"); enabled: menus.machines.whyNot === "" && menus.desk.configured; onTriggered: menus.desk.newRollout() }
         T.MenuItem { text: qsTr("Add software…"); onTriggered: menus.desk.adding = true }
         T.MenuItem { text: qsTr("Add rule…"); enabled: menus.machines.whyNot === "" && menus.desk.configured; onTriggered: { menus.desk.place = ConsoleDesk.Compliance; menus.desk.compliance.add(); } }

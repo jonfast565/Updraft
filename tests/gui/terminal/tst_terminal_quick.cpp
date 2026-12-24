@@ -11,7 +11,6 @@
 #include "updraft/base/Crypto.h"
 #include "updraft/fleet_ui/TerminalDesk.h"
 #include "updraft/fleet_ui/TerminalItem.h"
-#include "updraft/fleet_ui/TerminalWindow.h"
 #include "updraft/ui/QtAgentClient.h"
 
 #include "Test.h"
@@ -24,7 +23,6 @@
 
 using namespace updraft;
 using fleet_ui::TerminalDesk;
-using fleet_ui::TerminalWindow;
 using termtest::Shells;
 using test::QuickLook;
 
@@ -164,7 +162,7 @@ public:
         REQUIRE(r.c->click("end"));
         r.c->answer(true);
         UPDRAFT_TRY(!r.desk()->live(), 5000);
-        UPDRAFT_COMPARE(r.c->text("note"), TerminalWindow::reasonText("ended-by-viewer"));
+        UPDRAFT_COMPARE(r.c->text("note"), TerminalDesk::reasonText("ended-by-viewer"));
     }
 
     void aMachineNobodyVouchedForIsComparedBeforeTheShellStarts()
@@ -180,7 +178,7 @@ public:
         UPDRAFT_COMPARE(QuickLook::unnamed(r.c->w()), QString());
         QuickLook::snapBoth(r.c->w(), "session-4-terminal-compare");
         REQUIRE(r.c->click("differ"));
-        UPDRAFT_COMPARE(r.c->text("problemText"), TerminalWindow::reasonText("codes-differ"));
+        UPDRAFT_COMPARE(r.c->text("problemText"), TerminalDesk::reasonText("codes-differ"));
         REQUIRE(!r.c->vouched());
         UPDRAFT_TRY(r.history().find("did not start") != std::string::npos, 10000);
         REQUIRE(r.c->click("start"));
@@ -211,7 +209,7 @@ public:
     {
         Rig r(false);
         REQUIRE(r.c->click("start"));
-        UPDRAFT_TRY(r.c->problem() == TerminalWindow::reasonText("terminal-off"), 15000);
+        UPDRAFT_TRY(r.c->problem() == TerminalDesk::reasonText("terminal-off"), 15000);
         REQUIRE(QuickLook::enabled(r.c->w(), "start"));
     }
 
@@ -262,6 +260,8 @@ public:
     {
         Rig r;
         r.start();
+        r.type(Shells::kWindows ? "echo rea^dy" : "echo rea''dy");
+        REQUIRE(r.shows("ready"));   // a shell that is still starting ends at Ctrl+C
         Typed typed(r);
         r.press(Qt::Key_Tab);
         r.press(Qt::Key_Escape);

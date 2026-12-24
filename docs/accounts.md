@@ -38,7 +38,7 @@ updraft-fleet-server user enable|disable alice --config server.json
 updraft-fleet-server user sso-only off --config server.json          # the company's provider is gone for good
 ```
 
-![Accounts](screenshots/fleet-32-accounts-dark.png)
+![Accounts](screenshots/accounts-1-signing-in-dark.png)
 
 ## Roles
 
@@ -107,7 +107,7 @@ Service (GNOME Keyring, KWallet) through `libsecret`. They share it, so signing 
 once whether the other program may read it. Without a store the console keeps the session in memory and says so, and
 `updraftctl fleet login` refuses. It is never written to a settings file. A shared token that an older console kept in its settings
 file moves to the store at the first start; without a store it stays where it was. It has an entry of its own there: signing in as a person and
-out again keeps it, and **Use an admin token…** in the sign-in window, with the field left empty, uses it. **Forget the token** removes it.
+out again keeps it, and **Use the admin token** in the sign-in sheet, with the field left empty, uses it. **Forget the token** removes it.
 
 ## Company sign-in (single sign-on)
 

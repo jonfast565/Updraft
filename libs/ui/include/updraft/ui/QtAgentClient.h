@@ -10,7 +10,7 @@
 
 namespace updraft::ui {
 
-// The agent client for widgets: client::AgentClient on a Qt reactor, with its listener turned into signals and its
+// The agent client for the window and the tray: client::AgentClient on a Qt reactor, with its listener turned into signals and its
 // JSON into QJson. Lives on the GUI thread.
 class UPDRAFT_UI_EXPORT QtAgentClient : public QObject {
     Q_OBJECT

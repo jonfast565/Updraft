@@ -1,7 +1,7 @@
 #include "updraft/fleet_ui/CatalogStore.h"
 
 #include "updraft/base/Crypto.h"
-#include "updraft/fleet_ui/DialogParts.h"
+#include "updraft/fleet_ui/ServerReason.h"
 #include "updraft/model/SoftwareIcon.h"
 #include "updraft/qt_convert/QtJson.h"
 
@@ -112,7 +112,7 @@ QString CatalogStore::versionOf(const std::string &package) const
 
 QString CatalogStore::whyNot() const
 {
-    if (state() == Nowhere) return tr("Choose in Settings where signed files are published.");
+    if (state() == Nowhere) return tr("Choose where signed files go in Settings, Publishing.");
     if (state() != Ready) return tr("The catalogue is not loaded.");
     if (m_busy) return tr("Another change is being saved.");
     return byServer() ? m_core->sorting()->whyNotSign() : m_core->session()->session() && !m_core->session()->gate()->may("operator") ? m_core->session()->gate()->why("operator") : QString();
@@ -214,7 +214,7 @@ void CatalogStore::askServer(const CatalogChanges &changes, Done done)
     m_core->client()->request("POST", QStringLiteral("/admin/catalog"), QByteArray::fromStdString(body.dump()), [self = QPointer(this), done = std::move(done)](int status, const QJsonObject &answer) {
         if (!self) return;
         if (status == 0) return self->finish(tr("The fleet server didn't answer. Look again before you repeat this."), done);
-        self->finish(status == 200 ? QString() : DialogParts::reason(status, answer.value(u"message").toString()), done);
+        self->finish(status == 200 ? QString() : ServerReason::text(status, answer.value(u"message").toString()), done);
     });
 }
 

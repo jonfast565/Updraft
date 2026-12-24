@@ -1,6 +1,6 @@
 #include "updraft/fleet_ui/FleetSettings.h"
 
-#include "updraft/fleet_ui/DialogParts.h"
+#include "updraft/fleet_ui/ServerReason.h"
 #include "updraft/keys/KeyRing.h"
 #include "updraft/keys/KnownFleet.h"
 #include "updraft/model/SettingsSchema.h"
@@ -15,7 +15,6 @@ namespace updraft::fleet_ui {
 using base::Json;
 using keys::MachineDesk;
 using ui_style::Tone;
-using P = DialogParts;
 
 namespace {
 const QString kPath = QStringLiteral("/admin/machine-settings");
@@ -28,7 +27,7 @@ void FleetSettings::ask(const QString &path, By by, std::function<void(const Jso
     const auto heard = [self = QPointer(this), take = std::move(take), fail = std::move(fail), turn = m_turn](int status, const QJsonObject &body) {
         if (!self || turn != self->m_turn) return;
         if (status == 200) return take(QtJson::fromQt(body));
-        fail(P::reason(status, body.value(u"message").toString()));
+        fail(ServerReason::text(status, body.value(u"message").toString()));
     };
     if (by == By::Timer) m_client->poll(path, heard);
     else m_client->request("GET", path, {}, heard);
@@ -79,7 +78,7 @@ void FleetSettings::send(const QByteArray &method, const QString &path, const Js
 {
     m_client->request(method, path, QByteArray::fromStdString(body.dump()), [self = QPointer(this), done, heard = std::move(heard), turn = m_turn](int status, const QJsonObject &answer) {
         if (!self || turn != self->m_turn) return;
-        const QString why = status == 200 ? QString() : P::reason(status, answer.value(u"message").toString());
+        const QString why = status == 200 ? QString() : ServerReason::text(status, answer.value(u"message").toString());
         if (why.isEmpty() || !heard) emit self->said(why.isEmpty() ? done : why, why.isEmpty() ? Tone::Success : Tone::Danger);
         if (heard) heard(why);
         self->load();
@@ -142,7 +141,7 @@ void FleetSettings::loadWaiting(std::function<void(const Waiting &, const QStrin
         if (!self) return;
         std::string why;
         const auto all = status == 200 ? MachineDesk::waiting(body, &why) : std::nullopt;
-        done(all.value_or(Waiting{}), all ? QString() : status == 200 ? QStringLiteral("The server's answer can't be used: %1.").arg(q(why)) : P::reason(status, q(body["message"].asString())));
+        done(all.value_or(Waiting{}), all ? QString() : status == 200 ? QStringLiteral("The server's answer can't be used: %1.").arg(q(why)) : ServerReason::text(status, q(body["message"].asString())));
     });
 }
 
@@ -150,7 +149,7 @@ void FleetSettings::sign(const Waiting &all)
 {
     std::string why;
     const auto body = MachineDesk(keys::KeyRing::shared(), keys::KnownFleet::shared()).sign(all, base::Time::now(), &why);
-    if (!body) return emit said(P::reason(1, q(why)), Tone::Danger);
+    if (!body) return emit said(ServerReason::text(1, q(why)), Tone::Danger);
     send("POST", kPath + QStringLiteral("/signed"), *body, all.size() == 1 ? QStringLiteral("Signed for 1 machine.") : QStringLiteral("Signed for %1 machines.").arg(all.size()));
 }
 

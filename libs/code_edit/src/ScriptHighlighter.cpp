@@ -1,7 +1,7 @@
 #include "updraft/code_edit/ScriptHighlighter.h"
 #include "updraft/ui_style/Theme.h"
 
-#include <QApplication>
+#include <QGuiApplication>
 #include <QMap>
 #include <QTextBlock>
 
@@ -67,7 +67,7 @@ void ScriptHighlighter::highlightBlock(const QString &line)
     auto data = std::make_unique<ScriptLineData>();
     if (const auto *before = static_cast<ScriptLineData *>(currentBlock().previous().userData())) data->after = before->after;
     data->spans = m_language->line(view(line), &data->after);
-    colour(data->spans, m_dark.value_or(ui_style::isDark(QApplication::palette())));
+    colour(data->spans, m_dark.value_or(ui_style::isDark(QGuiApplication::palette())));
     setCurrentBlockState(int(data->after.hash() & 0x7fffffffu));
     setCurrentBlockUserData(data.release());
 }

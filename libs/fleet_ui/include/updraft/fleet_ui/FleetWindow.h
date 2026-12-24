@@ -10,7 +10,7 @@
 
 namespace updraft::fleet_ui {
 
-// The console's window (qml/FleetMain.qml) on a ConsoleCore. The core's dialogs open in front of it.
+// The console's window (qml/FleetMain.qml) on a ConsoleCore.
 class UPDRAFT_FLEET_UI_EXPORT FleetWindow : public QObject {
     Q_OBJECT
 public:

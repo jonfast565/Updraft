@@ -2,7 +2,7 @@
 #include "updraft/base/Process.h"
 #include "updraft/fleet/ScriptLanguages.h"
 #include "updraft/fleet_ui/ConsoleCore.h"
-#include "updraft/fleet_ui/WorkControls.h"
+#include "updraft/fleet_ui/JobControls.h"
 #include "updraft/qt_convert/QtText.h"
 
 #include <cmath>

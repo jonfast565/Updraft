@@ -18,6 +18,7 @@ public:
     void refresh();                                    // what is known on this computer may have changed
     void ask();                                        // the server, for a newer trust file
     bool setRoot(const certs::Certificate &root);      // false: problem() says why
+    static QString mayText(const Account &a);          // "policy, release, every command", "install, run-script"
 
 signals:
     void changed();                                    // another root or trust file

@@ -3,7 +3,6 @@
 #include "updraft/fleet/RuleLanguage.h"
 #include "updraft/fleet/ScriptLanguages.h"
 #include "updraft/fleet_ui/PushPlanner.h"
-#include "updraft/fleet_ui/RuleEditorDialog.h"
 #include "updraft/qt_convert/QtJson.h"
 
 #include <QCoreApplication>
@@ -300,7 +299,7 @@ QString RuleForm::valueProblem() const
     return condition({{"op", opName(m_op)}, {"value", fields().value(u"value")}});
 }
 
-QJsonObject RuleForm::fields() const { return RuleEditorDialog::compose(m_id, m_title, m_fact, opName(m_op), m_value, m_group); }
+QJsonObject RuleForm::fields() const { return RuleForm::compose(m_id, m_title, m_fact, opName(m_op), m_value, m_group); }
 
 // ---- fields and text ------------------------------------------------------------------------------------------------
 
@@ -491,6 +490,22 @@ void RuleForm::save()
     m_refused = m_save(*r);
     if (!m_refused.isEmpty()) return emit changed();
     emit finished();
+}
+
+QJsonObject RuleForm::compose(const QString &id, const QString &title, const QString &fact, const QString &op, const QString &value, const QString &group)
+{
+    QJsonObject o{{"id", id.trimmed()}, {"title", title.trimmed()}, {"fact", fact.trimmed()}, {"op", op}};
+    if (op != u"present" && op != u"absent") {
+        const QString t = value.trimmed();
+        bool num = false;
+        const double d = t.toDouble(&num);
+        const bool version = op.startsWith(u"version_") || op.startsWith(u"package_");
+        if (!version && (t == u"true" || t == u"false")) o["value"] = t == u"true";
+        else if (!version && num) o["value"] = d;
+        else o["value"] = t;
+    }
+    if (!group.isEmpty()) o["host_group"] = group;
+    return o;
 }
 
 } // namespace updraft::fleet_ui

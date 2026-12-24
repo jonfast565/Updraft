@@ -2,7 +2,6 @@
 
 #include "updraft/base/Fs.h"
 #include "updraft/fleet/Signers.h"
-#include "updraft/fleet_ui/TrustPanel.h"
 #include "updraft/qt_convert/QtTime.h"
 
 #include <QFileDialog>
@@ -54,7 +53,7 @@ void FleetDesk::look()
             for (const AccountCertificate &c : a.certificates) until = std::max(until, c.until);
             const bool ended = until <= now;
             const QString kind = a.kind == Account::Kind::Person ? tr("Person") : tr("Service");
-            rows << QVariantMap{{"key", q(a.id)}, {"name", q(a.name())}, {"may", a.may.empty() ? tr("Nothing") : TrustPanel::mayText(a)},
+            rows << QVariantMap{{"key", q(a.id)}, {"name", q(a.name())}, {"may", a.may.empty() ? tr("Nothing") : FleetTrust::mayText(a)},
                                 {"about", (ended ? tr("%1, ended %2") : tr("%1, until %2")).arg(kind, day(until))}, {"tone", int(ended ? Tone::Danger : Tone::Neutral)}};
         }
     }

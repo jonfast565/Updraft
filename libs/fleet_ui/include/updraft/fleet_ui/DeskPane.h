@@ -31,6 +31,7 @@ class UPDRAFT_FLEET_UI_EXPORT DeskPane : public QObject {
     Q_PROPERTY(bool fit READ fit WRITE setFit NOTIFY modeChanged FINAL)
 public:
     using QObject::QObject;
+    static QString releaseKeys();                    // gives the keyboard back, as shown
     void setPicture(const desk::ImagePtr &image);
     void setText(const QString &text);               // instead of a picture
     QString text() const { return hasPicture() ? QString() : m_text; }

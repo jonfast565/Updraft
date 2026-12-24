@@ -1,5 +1,6 @@
 #include "updraft/fleet_ui/ConsoleDesk.h"
 #include "updraft/fleet_ui/Publishing.h"
+#include "updraft/fleet_ui/RolloutView.h"
 
 namespace updraft::fleet_ui {
 
@@ -31,12 +32,14 @@ ConsoleDesk::ConsoleDesk(ConsoleCore *core, QObject *parent)
     m_settings.setAsk([this](const SureQuestion &question, std::function<void()> yes) { m_sure.ask(question, std::move(yes)); });
     m_software.setAsk([this](const SureQuestion &question, std::function<void()> yes) { m_sure.ask(question, std::move(yes)); });
     m_accounts.setAsk([this](const SureQuestion &question, std::function<void()> yes) { m_sure.ask(question, std::move(yes)); });
+    session()->setAskUnsent([this](const SureQuestion &question, std::function<void()> yes) { m_sure.ask(question, std::move(yes)); });
     session()->setAskAccount([this] { m_me.begin(); });
     session()->setAskOwed([this](const std::string &owes) { m_me.settle(owes); });
     m_joining.setAsk([this](const SureQuestion &question, std::function<void()> yes) { m_sure.ask(question, std::move(yes)); });
     m_machineSettings.setAsk([this](const SureQuestion &question, std::function<void()> yes) { m_sure.ask(question, std::move(yes)); });
     connect(m_software.sorting(), &SortingDesk::machinesWanted, this, [this](const QString &category, const QString &tag) { setMachinesView(AllMachines); m_machines.clearFilters(); m_machines.setValue(category, tag); setPlace(Machines); });
     connect(m_software.sorting(), &SortingDesk::smartGroupWanted, this, [this](const QString &id) { setMachinesView(AllMachines); m_machines.clearFilters(); m_machines.setSmartGroup(id); setPlace(Machines); });
+    connect(m_software.catalog(), &CatalogDesk::publishingWanted, this, [this] { m_settings.choose(QStringLiteral("publishing")); setPlace(Settings); });
     connect(m_software.assigned(), &AssignDesk::machineWanted, this, &ConsoleDesk::openMachine);
     core->scriptDesk()->setAskRun([this](const ScriptDesk::Question &question, RunReview::Answer answer) { m_review.ask(question, std::move(answer)); });
     connect(session(), &S::forgotten, &m_review, &RunReview::cancel);
@@ -264,6 +267,18 @@ void ConsoleDesk::showMachines(const QString &status)
     setMachinesView(AllMachines);
     m_machines.showOnly(status);
     setPlace(Machines);
+}
+
+QString ConsoleDesk::signInWords() const
+{
+    switch (m_place) {
+    case Software: return tr("Sign in to see your software.");
+    case Rollouts: return tr("Sign in to see your rollouts.");
+    case Scripts: return tr("Sign in to see your scripts.");
+    case Compliance: return tr("Sign in to see your rules.");
+    case Machines: return tr("Sign in to see your machines.");
+    default: return tr("Sign in to see your fleet.");
+    }
 }
 
 void ConsoleDesk::handleAction(const QString &action)

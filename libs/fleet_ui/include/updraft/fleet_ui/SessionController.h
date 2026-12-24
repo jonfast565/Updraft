@@ -1,15 +1,11 @@
 #pragma once
 #include "updraft/fleet_client/Session.h"
-#include "updraft/fleet_ui/AccountDialogs.h"
-#include "updraft/fleet_ui/DialogHost.h"
 #include "updraft/fleet_ui/Export.h"
 #include "updraft/fleet_ui/QtFleetClient.h"
 #include "updraft/fleet_ui/RoleGate.h"
-#include "updraft/fleet_ui/SignInDialog.h"
+#include "updraft/fleet_ui/SignQuestion.h"
 #include "updraft/secret_store/SecretStore.h"
 
-#include <QPointer>
-#include <QToolButton>
 #include <QUrl>
 #include <functional>
 #include <memory>
@@ -24,7 +20,7 @@ namespace updraft::fleet_ui {
 class UPDRAFT_FLEET_UI_EXPORT SessionController : public QObject {
     Q_OBJECT
 public:
-    SessionController(QtFleetClient *client, const DialogHost *host, QObject *parent = nullptr);
+    explicit SessionController(QtFleetClient *client, QObject *parent = nullptr);
     ~SessionController() override;
 
     // Where the token is kept; not owned. Until one is given it stays in memory.
@@ -33,12 +29,16 @@ public:
     const std::string &lastUser() const { return m_lastUser; }
     void setBrowser(std::function<bool(const QUrl &)> open) { m_browser = std::move(open); }   // the suites open none
 
-    // Shows a window's own way to sign in; it answers with signedIn() or tokenAccepted(). Without one there is SignInDialog.
+    // How the window asks somebody to sign in; it answers with signedIn() or tokenAccepted().
     using Ask = std::function<void(const QUrl &server, const QString &reason)>;
     void setAsk(Ask ask) { m_ask = std::move(ask); }
-    // The same for My account, and for what somebody owes before going on ("password", "two-factor"). Without them there are the dialogs.
+    // The same for My account, and for what somebody owes before going on ("password", "two-factor").
     void setAskAccount(std::function<void()> show) { m_askAccount = std::move(show); }
     void setAskOwed(std::function<void(const std::string &owes)> ask) { m_askOwed = std::move(ask); }
+    // How a person is asked whether to do now what the ended session refused. Without it nothing is sent.
+    void setAskUnsent(SureQuestion::Ask ask) { m_askUnsent = std::move(ask); }
+    // Whether something half filled in is open: then an ended session does not put its own question over it.
+    void setBusy(std::function<bool()> busy) { m_busy = std::move(busy); }
     void identify();                                  // asks the server again who this is
     secret_store::SecretStore *store() const { return m_store; }
     const std::function<bool(const QUrl &)> &browser() const { return m_browser; }
@@ -55,8 +55,6 @@ public:
     RoleGate *gate() const { return m_gate; }
     bool person() const { return m_session && !m_session->shared; }   // not the shared token
     QString label() const;                            // "alice · operator", "Not signed in"
-    SignInDialog *dialog() const { return m_dialog; }
-    AccountDialog *accountDialog() const { return m_account; }
 
     // Something the ended session refused. After the same person signs in again, they are asked whether to do it now.
     void rememberUnsent(const QString &what, std::function<void()> again);
@@ -83,37 +81,23 @@ private:
     void setSession(const std::optional<fleet_client::Session> &session);
     void onEnded(const QString &why);
     void offerUnsent();
-    void popUp(QDialog *d) const;                     // in a window of its own
     static bool openInBrowser(const QUrl &url);
 
     struct Unsent { QString what; std::string user; std::function<void()> again; };
     QtFleetClient *m_client;
-    const DialogHost *m_host;
     secret_store::MemoryStore m_memory;
     secret_store::SecretStore *m_store = &m_memory;
     std::function<bool(const QUrl &)> m_browser;
     RoleGate *m_gate;
     Ask m_ask;
     std::function<void()> m_askAccount;
+    SureQuestion::Ask m_askUnsent;
+    std::function<bool()> m_busy;
     std::function<void(const std::string &)> m_askOwed;
-    QPointer<SignInDialog> m_dialog;
-    QPointer<AccountDialog> m_account;
     std::optional<fleet_client::Session> m_session;
     std::string m_lastUser;
     bool m_ended = false, m_askedOwed = false;
     std::optional<Unsent> m_unsent;
-};
-
-// The button that says who is signed in, with its menu.
-class UPDRAFT_FLEET_UI_EXPORT AccountButton : public QToolButton {
-    Q_OBJECT
-public:
-    explicit AccountButton(SessionController *session, QtFleetClient *client, QWidget *parent = nullptr);
-
-private:
-    void build();
-    SessionController *m_session;
-    QtFleetClient *m_client;
 };
 
 } // namespace updraft::fleet_ui

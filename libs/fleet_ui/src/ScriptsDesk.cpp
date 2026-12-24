@@ -1,11 +1,11 @@
 #include "updraft/fleet_ui/ScriptsDesk.h"
+#include "updraft/fleet_ui/CheckKinds.h"
 #include "updraft/fleet_ui/MachinesModel.h"
 #include "updraft/code_edit/ScriptText.h"
 #include "updraft/fleet/ScriptLanguages.h"
-#include "updraft/fleet_ui/Choices.h"
+#include "updraft/fleet_ui/JobControls.h"
 #include "updraft/fleet_ui/RemovedText.h"
-#include "updraft/fleet_ui/ScriptOutputView.h"
-#include "updraft/fleet_ui/WorkControls.h"
+#include "updraft/fleet_ui/ResultText.h"
 
 #include <QGuiApplication>
 
@@ -15,7 +15,7 @@ namespace updraft::fleet_ui {
 
 using ui_style::Tone;
 using Op = fleet::JobControl::Op;
-using Source = JobsView::Source;
+using Source = ScriptOrigin::Source;
 
 namespace { constexpr Op kOps[] = {Op::Stop, Op::Pause, Op::Resume}; }
 
@@ -94,7 +94,7 @@ void ScriptsDesk::rebuild()
         const QString key = keyOf(j);
         there.insert(key);
         const QDateTime when = QDateTime::fromString(j.value(u"updated").toString(), Qt::ISODate).toLocalTime();
-        rows << QVariantMap{{"key", key}, {"text", nameOf(j.value(u"machine").toString())}, {"line", tr("%1 · %2").arg(ScriptOutputView::outcomeText(j), JobsView::describe(j))},
+        rows << QVariantMap{{"key", key}, {"text", nameOf(j.value(u"machine").toString())}, {"line", tr("%1 · %2").arg(ResultText::outcome(j), JobControls::describe(j))},
                             {"tone", int(CommandOutput::toneOf(j))}, {"when", QLocale().toString(when, tr("MMM d, HH:mm"))}, {"chosen", m_chosen.contains(key)}};
     }
     m_list.put(rows);
@@ -252,8 +252,8 @@ void ScriptsDesk::follow()
     emit changed();
 }
 
-QString ScriptsDesk::name() const { return chosen() > 1 ? tr("%1 jobs").arg(jobs().size()) : job().isEmpty() ? QString() : tr("%1 on %2").arg(JobsView::describe(job()), nameOf(job().value(u"machine").toString())); }
-QString ScriptsDesk::status() const { return job().isEmpty() ? QString() : ScriptOutputView::outcomeText(job()); }
+QString ScriptsDesk::name() const { return chosen() > 1 ? tr("%1 jobs").arg(jobs().size()) : job().isEmpty() ? QString() : tr("%1 on %2").arg(JobControls::describe(job()), nameOf(job().value(u"machine").toString())); }
+QString ScriptsDesk::status() const { return job().isEmpty() ? QString() : ResultText::outcome(job()); }
 int ScriptsDesk::tone() const { return int(CommandOutput::toneOf(job())); }
 QString ScriptsDesk::about() const { return CommandOutput::aboutText(job(), m_core->fleetTrust()->trust()); }
 QString ScriptsDesk::whyNot() const { return m_core->session()->gate()->may("operator") ? QString() : m_core->session()->gate()->why("operator"); }
@@ -336,8 +336,8 @@ void ScriptsDesk::fetchScript()
 void ScriptsDesk::showScript(const QJsonObject &answer, const std::optional<SignedScripts::Entry> &signedHere)
 {
     m_gotScript = true;
-    m_source = JobsView::sourceOf(answer, signedHere);
-    m_whole = signedHere && signedHere->whole ? *signedHere->whole : signedHere ? fleet::Script() : JobsView::scriptOf(answer.value(u"script").toObject());
+    m_source = ScriptOrigin::of(answer, signedHere);
+    m_whole = signedHere && signedHere->whole ? *signedHere->whole : signedHere ? fleet::Script() : ScriptOrigin::script(answer.value(u"script").toObject());
     m_language = signedHere ? signedHere->interpreter : QString::fromStdString(m_whole.interpreter);
     m_body = signedHere ? signedHere->body.toUtf8() : QByteArray::fromStdString(m_whole.body);
     m_settings = m_whole.interpreter.empty() ? QString() : settingsText(m_whole);
@@ -363,7 +363,7 @@ QString ScriptsDesk::settingsText(const fleet::Script &s)
 QList<QVariantMap> ScriptsDesk::checkRows(const fleet::Script &script, const QJsonObject &job)
 {
     QHash<QString, QString> labels;
-    for (const auto &k : ChecksEdit::kinds()) labels.insert(k.id, k.label);
+    for (const auto &k : CheckKinds::kinds()) labels.insert(k.id, k.label);
     QList<QVariantMap> rows;
     const auto add = [&rows](const QString &name, const QString &what, const std::optional<bool> &pass) {
         rows << QVariantMap{{"key", QStringLiteral("%1 %2").arg(rows.size()).arg(name)}, {"name", name}, {"what", what}, {"result", !pass ? tr("Not known") : *pass ? tr("Passed") : tr("Failed")},

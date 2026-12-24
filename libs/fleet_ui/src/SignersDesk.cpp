@@ -2,8 +2,8 @@
 
 #include "updraft/base/Fs.h"
 #include "updraft/base/Text.h"
-#include "updraft/fleet_ui/DialogParts.h"
-#include "updraft/fleet_ui/TrustPanel.h"
+#include "updraft/fleet_ui/FleetTrust.h"
+#include "updraft/fleet_ui/ServerReason.h"
 #include "updraft/keys/KnownFleet.h"
 
 #include <QFileDialog>
@@ -18,7 +18,6 @@ using certs::RenewalRound;
 using fleet::SigningMode;
 using keys::KnownFleet;
 using ui_style::Tone;
-using P = DialogParts;
 
 namespace {
 const QString kFleet = QStringLiteral("fleet");
@@ -57,12 +56,12 @@ void SignersDesk::check()
 {
     m_doubt.clear();
     if (!m_work.round() || m_work.round()->json.empty()) return;
-    if (!m_work.file()) { m_doubt = tr("The server's trust file can't be read: %1").arg(P::reason(400, m_work.problem())); return; }
+    if (!m_work.file()) { m_doubt = tr("The server's trust file can't be read: %1").arg(ServerReason::text(400, m_work.problem())); return; }
     const RenewalRound &r = *m_work.round();
     Trust known = KnownFleet::shared().trust();
     std::string why;
     if (!KnownFleet::shared().root()) m_doubt = tr("Not checked: no root certificate is chosen on this computer.");
-    else if (known.take(r.json, r.signature, &why, r.roots) == Trust::Taken::Refused) m_doubt = tr("The root chosen on this computer did not vouch for this list: %1").arg(P::reason(400, q(why)));
+    else if (known.take(r.json, r.signature, &why, r.roots) == Trust::Taken::Refused) m_doubt = tr("The root chosen on this computer did not vouch for this list: %1").arg(ServerReason::text(400, q(why)));
     else if (known.json() != r.json) m_doubt = tr("The server hands out an older list than this computer knows. Find out why.");
 }
 
@@ -89,7 +88,7 @@ void SignersDesk::show()
                 if (a.kind != kind) continue;
                 const QString state = SignerChange::stateOf(a, Time::now());
                 const bool ends = a.until() - Time::now() <= AccountCertificate::kRenewBefore;
-                add(u"id:" + q(a.id), kind == Account::Kind::Person ? tr("People") : tr("Services"), q(a.name()), !state.isEmpty() ? state : a.may.empty() ? tr("Nothing") : TrustPanel::mayText(a), ends ? Tone::Warning : Tone::Neutral);
+                add(u"id:" + q(a.id), kind == Account::Kind::Person ? tr("People") : tr("Services"), q(a.name()), !state.isEmpty() ? state : a.may.empty() ? tr("Nothing") : FleetTrust::mayText(a), ends ? Tone::Warning : Tone::Neutral);
             }
     }
     m_list.put(rows);
@@ -147,7 +146,7 @@ void SignersDesk::putSigner()
     const Account &a = *m_account;
     QList<QPair<QString, QString>> facts;
     if (a.name() != a.id) facts << qMakePair(tr("Account"), q(a.id));
-    facts << qMakePair(tr("May"), a.may.empty() ? tr("Nothing") : TrustPanel::mayText(a)) << qMakePair(tr("Machines"), a.allMachines ? tr("All") : QString::number(a.machines.size()));
+    facts << qMakePair(tr("May"), a.may.empty() ? tr("Nothing") : FleetTrust::mayText(a)) << qMakePair(tr("Machines"), a.allMachines ? tr("All") : QString::number(a.machines.size()));
     for (const AccountCertificate &c : a.certificates)
         facts << qMakePair(a.certificates.size() < 2 ? tr("Certificate") : &c == &a.certificates.front() ? tr("Old certificate") : tr("New certificate"),
                            tr("Until %1").arg(SignerChange::day(c.until)) + u'\n' + SignerChange::fingerprint(c.fingerprint()));
@@ -303,7 +302,7 @@ void SignersDesk::saveRequests()
     if (file.isEmpty()) return;
     std::string why;
     const bool ok = base::Fs::writeFileAtomic(file.toStdString(), m_work.round()->toJson().dump() + "\n", base::Fs::Access::KeepOrShared, &why);
-    m_core->showNotice(ok ? tr("Saved. On the computer with the root: updraftctl cert renew --round FILE --out ANSWER") : P::reason(400, q(why)), ok ? Tone::Success : Tone::Danger);
+    m_core->showNotice(ok ? tr("Saved. On the computer with the root: updraftctl cert renew --round FILE --out ANSWER") : ServerReason::text(400, q(why)), ok ? Tone::Success : Tone::Danger);
 }
 
 void SignersDesk::openAnswer()
@@ -312,7 +311,7 @@ void SignersDesk::openAnswer()
     if (file.isEmpty()) return;
     std::string why;
     const auto text = base::Fs::readFile(file.toStdString(), RenewalRound::kMaxBytes, &why);
-    if (!text) return m_core->showNotice(P::reason(400, q(why)), Tone::Danger);
+    if (!text) return m_core->showNotice(ServerReason::text(400, q(why)), Tone::Danger);
     m_work.publishAnswer(QByteArray::fromStdString(*text));
 }
 

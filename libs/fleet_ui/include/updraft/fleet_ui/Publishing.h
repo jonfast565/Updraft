@@ -1,17 +1,10 @@
 #pragma once
 #include "updraft/fleet_ui/Export.h"
 #include "updraft/ui_style/BackgroundJob.h"
-#include "updraft/packager_ui/PathEdit.h"
 #include "updraft/publish/PolicyPublisher.h"
 
-#include <QComboBox>
-#include <QFormLayout>
-#include <QLabel>
-#include <QLineEdit>
 #include <QList>
-#include <QPushButton>
 #include <QSettings>
-#include <QWidget>
 
 #include <functional>
 
@@ -65,39 +58,6 @@ private:
     QString m_copies;
     QList<Work> m_waiting;
     ui_style::BackgroundJob *m_job;
-};
-
-// "Publishing" in Settings.
-class UPDRAFT_FLEET_UI_EXPORT PublishingPanel : public QWidget {
-    Q_OBJECT
-public:
-    explicit PublishingPanel(Publishing *publishing, QWidget *parent = nullptr);
-
-    QComboBox *kindBox() const { return m_kind; }
-    packager_ui::PathEdit *folderEdit() const { return m_folder; }
-    QLineEdit *repoEdit() const { return m_repo; }
-    QLineEdit *branchEdit() const { return m_branch; }
-    QLineEdit *pathEdit() const { return m_path; }
-    QLineEdit *apiEdit() const { return m_api; }
-    QLineEdit *tokenEdit() const { return m_token; }
-    QPushButton *saveButton() const { return m_save; }
-    QLabel *result() const { return m_result; }
-
-private:
-    using Kind = publish::Destination::Kind;
-    void fill();
-    void showWhatMatters();
-    void save();
-    void say(const QString &text, bool ok);
-    publish::Destination entered() const;
-
-    Publishing *m_publishing;
-    QFormLayout *m_form;
-    QComboBox *m_kind;
-    packager_ui::PathEdit *m_folder;
-    QLineEdit *m_repo, *m_branch, *m_path, *m_api, *m_token;
-    QPushButton *m_save;
-    QLabel *m_result;
 };
 
 } // namespace updraft::fleet_ui

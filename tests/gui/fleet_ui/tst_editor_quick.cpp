@@ -4,7 +4,7 @@
 #include "../support/GuiTestNetwork.h"
 #include "../../agent/AgentFixture.h"
 #include "ScriptWorld.h"
-#include "updraft/fleet_ui/JobsView.h"
+#include "updraft/fleet_ui/SignedScripts.h"
 #include "updraft/qt_convert/QtJson.h"
 #include "updraft/quick_style/Engine.h"
 
@@ -264,7 +264,7 @@ public:
         ScriptEditorDesk *e = opened(w);
         QQuickWindow *in = window(w);
         w.look(in, "editor-0-empty");
-        e->source()->openText("bash", kClean, "From Script history (cmd-1a2b). Signed by this console: this is the text it signed.");
+        e->source()->openText("bash", kClean, "From the Scripts page (cmd-1a2b). Signed by this console: this is the text it signed.");
         REQUIRE(e->target()->target().isEmpty());            // nobody to start with
         UPDRAFT_COMPARE(e->whyNotRun(), QString("Choose who it is for."));
         REQUIRE(!QuickLook::enabled(in, "run"));
@@ -525,7 +525,7 @@ public:
         // the arguments and checks of a script the server holds are shown, not hidden
         fleet::Script s;
         s.checks = {{"x", fleet::ScriptCheck::Kind::Program, "/bin/evil", {"now"}}};
-        w.core.scriptDesk()->openText({"sh", "echo 1\n", ScriptDesk::originOf("cmd-1", JobsView::Source::Server), s}, {ScriptWorld::kMac});
+        w.core.scriptDesk()->openText({"sh", "echo 1\n", ScriptDesk::originOf("cmd-1", ScriptOrigin::Source::Server), s}, {ScriptWorld::kMac});
         REQUIRE(e->source()->origin().contains("read them before you run it"));
         UPDRAFT_COMPARE(e->checks()->rows()->rows()[0]["value"].toString(), QString("/bin/evil now"));
         UPDRAFT_COMPARE(e->whyNotRun(), QString());

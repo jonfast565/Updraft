@@ -3,9 +3,9 @@
 #include "updraft/base/Url.h"
 #include "updraft/fleet/CommandBuilder.h"
 #include "updraft/fleet/CommandSigner.h"
-#include "updraft/fleet_ui/DialogParts.h"
 #include "updraft/fleet_ui/MachinesModel.h"
-#include "updraft/fleet_ui/RolloutsPage.h"
+#include "updraft/fleet_ui/SentCommand.h"
+#include "updraft/fleet_ui/ServerReason.h"
 #include "updraft/qt_convert/QtJson.h"
 #include "updraft/qt_convert/QtText.h"
 #include "updraft/results/Report.h"
@@ -83,7 +83,7 @@ void PushAgain::offer(fleet::Command sent, const PushTarget &target)
 void PushAgain::refused(int status, const QJsonObject &body)
 {
     const QString message = body.value(u"message").toString();
-    m_console.notice(status == 404 && message == u"not found" ? QStringLiteral("This server is too old for that.") : DialogParts::reason(status, message), Tone::Danger);
+    m_console.notice(status == 404 && message == u"not found" ? QStringLiteral("This server is too old for that.") : ServerReason::text(status, message), Tone::Danger);
 }
 
 QString PushAgain::describe(const fleet::Command &c)
@@ -94,7 +94,7 @@ QString PushAgain::describe(const fleet::Command &c)
     const QString subject = c.action == CommandAction::Packages ? QString::fromStdString(fleet::Packages::describe(c.packages))
                             : c.action == CommandAction::Vm     ? vms.join(QStringLiteral(", "))
                                                                  : QString();
-    return RolloutsPage::describe({{"action", QString::fromStdString(fleet::CommandCodec::actionName(c.action))}, {"product", QString::fromStdString(c.product)},
+    return SentCommand::describe({{"action", QString::fromStdString(fleet::CommandCodec::actionName(c.action))}, {"product", QString::fromStdString(c.product)},
                                    {"version", QString::fromStdString(c.version)}, {"subject", subject},
                                    {"file", QStringLiteral("%1 from %2").arg(QString::fromStdString(c.fetch.name), QString::fromStdString(url ? url->host() : std::string()))}});
 }

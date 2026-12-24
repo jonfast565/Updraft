@@ -1,7 +1,7 @@
 #include "updraft/fleet_ui/MachineDetail.h"
 #include "updraft/fleet_ui/ChartItem.h"
-#include "updraft/fleet_ui/SecurityPanel.h"
-#include "updraft/fleet_ui/TelemetryPanel.h"
+#include "updraft/fleet_ui/MachineMetrics.h"
+#include "updraft/fleet_ui/SecurityFacts.h"
 
 #include <QLocale>
 
@@ -48,7 +48,7 @@ void MachineDetail::put()
 {
     static const QHash<QString, Tone> tones{{"Compliant", Tone::Success}, {"Non-compliant", Tone::Danger}, {"Not applicable", Tone::Neutral}, {"Excepted", Tone::Neutral}};
     QList<QVariantMap> security, software, findings;
-    for (const auto &[name, value] : SecurityPanel::described(facts())) security << QVariantMap{{"key", name}, {"name", name}, {"value", value}};
+    for (const auto &[name, value] : SecurityFacts::described(facts())) security << QVariantMap{{"key", name}, {"name", name}, {"value", value}};
     for (const QJsonValue &v : (known() ? m_detail : m_listed).value(u"products").toArray()) {
         const QString product = v.toObject().value(u"product").toString(), version = v.toObject().value(u"installed").toString();
         software << QVariantMap{{"key", product}, {"name", product}, {"version", version.isEmpty() ? tr("Not installed") : version}};
@@ -109,9 +109,9 @@ QVariantList MachineDetail::load() const
     const double memory = f.value(u"memory.total_gb").toDouble(), disk = f.value(u"disk.total_gb").toDouble();
     QVariantList out;
     if (f.value(u"cpu.percent").isDouble())
-        out << QVariantMap{{"name", tr("Processor")}, {"now", QLocale().toString(f.value(u"cpu.percent").toDouble(), 'f', 1) + u'%'}, {"points", m_history.value(TelemetryPanel::kCpuMetric)}, {"unit", "%"}, {"high", 100}, {"share", -1}};
+        out << QVariantMap{{"name", tr("Processor")}, {"now", QLocale().toString(f.value(u"cpu.percent").toDouble(), 'f', 1) + u'%'}, {"points", m_history.value(MachineMetrics::kCpu)}, {"unit", "%"}, {"high", 100}, {"share", -1}};
     if (memory > 0 && f.value(u"memory.used_gb").isDouble())
-        out << QVariantMap{{"name", tr("Memory")}, {"now", tr("%1 of %2 GB").arg(gigabytes(f.value(u"memory.used_gb").toDouble()), gigabytes(memory))}, {"points", m_history.value(TelemetryPanel::kMemoryMetric)}, {"unit", " GB"}, {"high", memory}, {"share", -1}};
+        out << QVariantMap{{"name", tr("Memory")}, {"now", tr("%1 of %2 GB").arg(gigabytes(f.value(u"memory.used_gb").toDouble()), gigabytes(memory))}, {"points", m_history.value(MachineMetrics::kMemory)}, {"unit", " GB"}, {"high", memory}, {"share", -1}};
     if (disk > 0 && f.value(u"disk.used_gb").isDouble()) {
         const double used = f.value(u"disk.used_gb").toDouble();
         out << QVariantMap{{"name", tr("Disk")}, {"now", tr("%1 of %2 GB free").arg(gigabytes(disk - used), gigabytes(disk))}, {"points", QVariantList()}, {"unit", " GB"}, {"high", disk}, {"share", std::clamp(used / disk, 0.0, 1.0)}};

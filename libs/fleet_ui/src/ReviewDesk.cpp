@@ -86,12 +86,12 @@ void ReviewDesk::approve()
     const CommandReview::Approval a = key.ok() ? m_review->approve(key.key, base::Time::now()) : CommandReview::Approval{{}, key.error};
     m_problem = a.body.empty() ? QString::fromStdString(a.error) : m_key.accepted();
     if (!m_problem.isEmpty()) return emit changed();
-    decide({ReviewDialog::Decision::Approve, QByteArray::fromStdString(a.body), {}});
+    decide({PendingWatcher::Decision::Approve, QByteArray::fromStdString(a.body)});
 }
 
 void ReviewDesk::decline()
 {
-    if (m_open && whyNotDecline().isEmpty()) decide({ReviewDialog::Decision::Decline, {}, {}});
+    if (m_open && whyNotDecline().isEmpty()) decide({PendingWatcher::Decision::Decline, {}});
 }
 
 void ReviewDesk::decide(const PendingWatcher::Outcome &o)

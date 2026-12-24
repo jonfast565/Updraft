@@ -173,6 +173,7 @@ public:
         w.desk()->signOut();
         UPDRAFT_TRY(QuickLook::item(w.w(), "state"), 5000);
         REQUIRE((QuickLook::item(w.w(), "addSoftware") && QuickLook::enabled(w.w(), "openIde")));
+        UPDRAFT_COMPARE(w.desk()->signInWords(), QString("Sign in to see your software."));
         w.look("catalogue-12-signed-out");
         w.software()->setView(SoftwareDesk::Categories);
         REQUIRE((QuickLook::item(w.w(), "state") && !QuickLook::item(w.w(), "sorting") && !QuickLook::item(w.w(), "newSorting")));
@@ -182,10 +183,16 @@ public:
     void withoutAServerThatSigns()
     {
         World w;
+        w.publishing.setDestination({});                     // chosen by a person: the server's own signing does not change it
         w.enterTwice("alice");
         REQUIRE(!w.publishing.byServer());
         UPDRAFT_COMPARE(int(w.store()->state()), int(CatalogStore::Nowhere));
         w.look("catalogue-13-nowhere");
+        REQUIRE_MESSAGE(w.catalog()->emptyText().endsWith("in Settings, Publishing."), qPrintable(w.catalog()->emptyText()));
+        w.click("emptyAction");                              // and it leads there
+        UPDRAFT_COMPARE(w.desk()->place(), int(ConsoleDesk::Settings));
+        UPDRAFT_COMPARE(w.desk()->settings()->chosen(), QString("publishing"));
+        w.desk()->setPlace(ConsoleDesk::Software);
         publish::Destination to;
         to.kind = publish::Destination::Kind::Folder;
         to.folder = w.path("site");

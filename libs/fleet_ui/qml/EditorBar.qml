@@ -33,7 +33,7 @@ Item {
         y: 6
         spacing: 4
         UButton { objectName: "checkSyntax"; text: qsTr("Check syntax"); onClicked: bar.desk.checkSyntax() }
-        UInfo { about: qsTr("the syntax check"); words: qsTr("Asks the interpreter on this computer, in a mode that runs none of the script.") }
+        UInfo { about: qsTr("the syntax check"); words: qsTr("Asks the language on this computer, in a mode that runs none of the script.") }
     }
     UMenu {
         id: fileMenu

@@ -27,7 +27,7 @@ namespace {
 
 const QString kLow = "0123456789abcdef", kRoomy = "fedcba9876543210", kSilent = "1234123412341234";
 
-// A server with three machines and three people, and the new window looking at it.
+// A server with three machines and three people, and the window looking at it.
 struct World {
     QTemporaryDir dir;
     AccountsServer s{dir.filePath("fleet.sqlite").toStdString()};
@@ -127,6 +127,14 @@ public:
         QQuickWindow *w = world.w();
         UPDRAFT_COMPARE(QuickLook::text(w, "connection"), QString("Not connected"));
         world.look("console-0-signed-out");
+        QSet<QString> words;                                 // each page says what is to be seen there
+        for (const int place : {ConsoleDesk::Overview, ConsoleDesk::Machines, ConsoleDesk::Software, ConsoleDesk::Rollouts, ConsoleDesk::Scripts, ConsoleDesk::Compliance}) {
+            world.desk()->setPlace(place);
+            words << world.desk()->signInWords();
+        }
+        UPDRAFT_COMPARE(int(words.size()), 6);
+        world.look("console-0-signed-out-rules");
+        world.desk()->setPlace(ConsoleDesk::Overview);
         world.signIn("alice", "not this");
         UPDRAFT_TRY(QuickLook::item(w, "signInProblem"), 10000);   // it stays, and says why
         world.look("console-1-sign-in");
@@ -327,6 +335,10 @@ public:
         UPDRAFT_COMPARE(world.machines()->chosen(), 0);   // nothing was listed until the server had answered
         world.machines()->list()->choose(kLow);
         world.look("console-7-condition");
+        world.report(kSilent, "Lobby", R"({"disk.free_gb":2})");   // asked again when the machines change, without anybody typing
+        world.client.refresh();
+        UPDRAFT_TRY_COMPARE(world.machines()->found(), QString("Holds for 2 machines"), 10000);
+        UPDRAFT_COMPARE(world.machines()->list()->count(), 2);
         world.machines()->find("disk.free < 10", true);
         REQUIRE(world.machines()->wrong());
         UPDRAFT_COMPARE(world.machines()->chosen(), 0);
@@ -380,6 +392,12 @@ public:
         REQUIRE(QuickLook::click(world.w(), "yes"));
         UPDRAFT_TRY_COMPARE(world.machines()->detail()->tags(), QStringList{"vip"}, 10000);
         UPDRAFT_COMPARE(world.machines()->detail()->note(), QString("Under the stairs"));
+        world.machines()->setTag("vip");
+        UPDRAFT_COMPARE(world.machines()->list()->count(), 1);
+        world.machines()->clearFilters();
+        world.machines()->setSearch("stairs");   // the note is searched too
+        UPDRAFT_COMPARE(world.machines()->list()->count(), 1);
+        world.machines()->clearFilters();
 
         world.machines()->list()->chooseAll();
         world.machines()->editAbout();
@@ -415,6 +433,20 @@ public:
         REQUIRE(QuickLook::click(world.w(), "yes"));
         UPDRAFT_TRY_COMPARE(world.machines()->total(), 2, 10000);
         UPDRAFT_COMPARE(world.machines()->list()->rowOf(kLow), -1);
+
+        // two at once, and one came back meanwhile: the notice says what became of each
+        QStringList said;
+        QObject::connect(&world.core, &ConsoleCore::notice, &world.core, [&](const QString &text) { said << text; });
+        for (const QString &id : {kRoomy, kSilent}) world.lastSeenDaysAgo(id, 60);
+        world.client.refresh();
+        UPDRAFT_TRY_COMPARE(world.desk()->overview()->online(), 0, 10000);
+        world.machines()->list()->chooseAll();
+        world.machines()->askToForget();
+        UPDRAFT_TRY(QuickLook::item(world.w(), "yes"), 5000);
+        world.report(kRoomy, "Front desk", R"({"disk.free_gb":400})");
+        REQUIRE(QuickLook::click(world.w(), "yes"));
+        UPDRAFT_TRY(!said.isEmpty() && said.last().startsWith("Forgot 1 of 2. Front desk: Only a machine that is offline"), 10000);
+        UPDRAFT_TRY_COMPARE(world.machines()->total(), 1, 10000);
     }
 
     void installsAndVirtualMachines()
@@ -753,6 +785,19 @@ public:
         }
     }
 
+    void whatWasSeenStaysWhenTheServerIsGone()
+    {
+        World world;
+        world.enter("oscar");
+        world.desk()->setPlace(ConsoleDesk::Machines);
+        world.s.stop();
+        world.client.refresh();
+        UPDRAFT_TRY_COMPARE(QuickLook::text(world.w(), "connection"), QString("Offline"), 10000);
+        UPDRAFT_COMPARE(world.machines()->list()->count(), 3);
+        UPDRAFT_COMPARE(world.machines()->state(), int(MachinesDesk::Shown));
+        world.look("console-19-offline");
+    }
+
     void theViewComesBack()
     {
         QTemporaryDir dir;
@@ -772,6 +817,14 @@ public:
         UPDRAFT_COMPARE(world.machines()->sortColumn(), int(MachinesDesk::Compliance));
         REQUIRE(world.machines()->descending());
         for (const QString &key : kept.allKeys()) REQUIRE_MESSAGE(!key.contains("token"), qPrintable(key));
+        // what a click on a notification opens
+        world.made->handleAction("page:rollouts");
+        UPDRAFT_COMPARE(world.desk()->place(), int(ConsoleDesk::Rollouts));
+        world.made->handleAction("page:nonsense");
+        UPDRAFT_COMPARE(world.desk()->place(), int(ConsoleDesk::Rollouts));
+        world.made->handleAction("attention");
+        UPDRAFT_COMPARE(world.desk()->place(), int(ConsoleDesk::Machines));
+        UPDRAFT_COMPARE(world.machines()->status(), QString(MachinesDesk::kAttention));
     }
 };
 
@@ -794,4 +847,5 @@ UPDRAFT_CASE(TstFleetWindow, virtualMachinesAreFilledIn)
 UPDRAFT_CASE(TstFleetWindow, aVirtualMachineIsStoppedByKeyboardAlone)
 UPDRAFT_CASE(TstFleetWindow, anEndedSessionAsksAgain)
 UPDRAFT_CASE(TstFleetWindow, aSmallWindowCutsNothingOff)
+UPDRAFT_CASE(TstFleetWindow, whatWasSeenStaysWhenTheServerIsGone)
 UPDRAFT_CASE(TstFleetWindow, theViewComesBack)

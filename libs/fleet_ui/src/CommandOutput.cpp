@@ -1,9 +1,9 @@
 #include "updraft/fleet_ui/CommandOutput.h"
 #include "updraft/fleet_ui/MachinesModel.h"
 #include "updraft/fleet_ui/ConsoleCore.h"
+#include "updraft/fleet_ui/JobControls.h"
 #include "updraft/fleet_ui/RemovedText.h"
-#include "updraft/fleet_ui/ScriptOutputView.h"
-#include "updraft/fleet_ui/WorkControls.h"
+#include "updraft/fleet_ui/ResultText.h"
 
 #include <QSet>
 
@@ -38,7 +38,7 @@ QString CommandOutput::aboutText(const QJsonObject &r, const Trust &trust)
     QStringList out;
     const bool final = r.value(u"final").toBool();
     if (final && r.value(u"exit_code").isDouble()) out << tr("Exit code %1").arg(r.value(u"exit_code").toInt()) + (r.value(u"timed_out").toBool() ? tr(" (timed out)") : QString());
-    if (!r.value(u"checks").toArray().isEmpty()) out << tr("Checks: %1").arg(ScriptOutputView::checksText(r));
+    if (!r.value(u"checks").toArray().isEmpty()) out << tr("Checks: %1").arg(ResultText::checks(r));
     if (const QString who = SignerText::of(r, trust); !who.isEmpty())
         out << (r.value(u"outcome").toString() == u"refused" ? tr("Refused; the command names %1") : tr("Signed by %1, as the machine reported")).arg(who);
     return out.join(QStringLiteral(". "));
@@ -89,7 +89,7 @@ void CommandOutput::rebuild()
     QList<QVariantMap> rows;
     for (const QJsonValue &v : m_results) {
         const QString id = v[u"machine"].toString();
-        rows << QVariantMap{{"key", id}, {"text", names.value(id, id.left(12))}, {"line", ScriptOutputView::outcomeText(v.toObject())}, {"tone", int(toneOf(v.toObject()))}};
+        rows << QVariantMap{{"key", id}, {"text", names.value(id, id.left(12))}, {"line", ResultText::outcome(v.toObject())}, {"tone", int(toneOf(v.toObject()))}};
     }
     m_machines.put(rows);
     m_feed.setJob(result());

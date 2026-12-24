@@ -36,6 +36,7 @@ public:
     QHash<int, QByteArray> roleNames() const override;
 
     // Pieces of the display, public so pages and tests share them.
+    static QStringList tagsOf(const QJsonArray &machines);   // every tag in use, sorted
     static QString displayName(const QJsonObject &m);
     static QString relativeTime(const QDateTime &when, const QDateTime &now);
     static QString softwareText(const QJsonObject &m);

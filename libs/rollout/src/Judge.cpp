@@ -57,7 +57,7 @@ std::string Judge::haltNote(const Plan &p)
     const std::string stops = std::string(more ? "The halt stops further rings." : "Every ring is already signed, so there is nothing left to stop.") +
                               " It does not undo the machines already changed, and machines of the signed rings that have not taken the change yet still can. ";
     if (!p.version) return stops + "A command can't be called back; push another one to repair what it did.";
-    return stops + "To take the version back for good, recall it. A pushed roll back holds only until a machine's next policy check, because the ring stays signed.";
+    return stops + "To take the version back for good, recall it. A roll back by command holds only until a machine's next policy check, because the ring stays signed.";
 }
 
 std::string Judge::duration(seconds s)

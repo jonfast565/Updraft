@@ -1,7 +1,7 @@
 #include "updraft/fleet_ui/AssignDesk.h"
 
-#include "updraft/fleet_ui/DialogParts.h"
 #include "updraft/fleet_ui/MachinesModel.h"
+#include "updraft/fleet_ui/ServerReason.h"
 #include "updraft/model/SoftwareOffer.h"
 
 #include <QJsonDocument>
@@ -69,7 +69,7 @@ void AssignDesk::ask(const QString &path, std::function<void(const QJsonObject &
 {
     m_core->client()->poll(path, [self = QPointer(this), take = std::move(take)](int status, const QJsonObject &body) {
         if (!self || !self->m_live.isActive()) return;
-        self->m_problem = status == 200 ? QString() : DialogParts::reason(status, body.value(u"message").toString());
+        self->m_problem = status == 200 ? QString() : ServerReason::text(status, body.value(u"message").toString());
         if (status == 200) take(body);
         self->show();
     });
@@ -272,7 +272,7 @@ void AssignDesk::showRows()
     for (const QJsonValue &v : m_detail[u"rows"].toArray()) {
         const QString state = v[u"state"].toString(), why = v[u"why"].toString(), id = v[u"machine"].toString(), package = v[u"package"].toString();
         const bool has = state == u"has", unknown = state == u"unknown", bad = why == u"failed";
-        const QString said = has ? tr("Installed") : unknown ? tr("Can't tell") : why.isEmpty() ? tr("On its way") : q(SoftwareOffer::text(why.toStdString()));
+        const QString said = has ? tr("Installed") : unknown ? tr("Unknown") : why.isEmpty() ? tr("On its way") : q(SoftwareOffer::text(why.toStdString()));
         const QVariantMap row{{"key", id + u'|' + package}, {"machine", machineName(id)}, {"software", packageName(package)}, {"said", said}, {"tone", int(has ? Tone::Success : bad ? Tone::Danger : !unknown && !why.isEmpty() ? Tone::Warning : Tone::Neutral)}};
         if (matches(m_rowSearch, row["machine"].toString() + u' ' + row["software"].toString() + u' ' + said + u' ' + id)) all << std::pair(has ? 3 : unknown ? 2 : why.isEmpty() ? 1 : 0, row);
     }
@@ -289,7 +289,7 @@ void AssignDesk::send(const QByteArray &method, const QString &path, const Json 
 {
     m_core->client()->request(method, path, body.isNull() ? QByteArray() : QByteArray::fromStdString(body.dump()), [self = QPointer(this), done](int status, const QJsonObject &answer) {
         if (!self) return;
-        self->m_core->showNotice(status == 200 ? done : DialogParts::reason(status, answer.value(u"message").toString()), status == 200 ? Tone::Success : Tone::Danger);
+        self->m_core->showNotice(status == 200 ? done : ServerReason::text(status, answer.value(u"message").toString()), status == 200 ? Tone::Success : Tone::Danger);
         self->load();
     });
 }

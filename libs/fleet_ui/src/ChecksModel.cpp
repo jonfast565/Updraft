@@ -1,5 +1,5 @@
 #include "updraft/fleet_ui/ChecksModel.h"
-#include "updraft/fleet_ui/Choices.h"
+#include "updraft/fleet_ui/CheckKinds.h"
 #include "updraft/fleet_ui/PushPlanner.h"
 
 #include <algorithm>
@@ -11,13 +11,13 @@ ChecksModel::ChecksModel(QObject *parent) : QObject(parent), m_shown({"name", "k
 QStringList ChecksModel::kinds()
 {
     QStringList out;
-    for (const auto &k : ChecksEdit::kinds()) out << k.label;
+    for (const auto &k : CheckKinds::kinds()) out << k.label;
     return out;
 }
 
 QString ChecksModel::whyNotAdd() const { return m_rows.size() < qsizetype(fleet::Script::kMaxChecks) ? QString() : tr("At most %1 checks.").arg(fleet::Script::kMaxChecks); }
 
-QString ChecksModel::line(const Row &r) { return QStringLiteral("%1 %2 %3").arg(r.name.trimmed(), r.kind, ChecksEdit::written(r.kind, r.value.trimmed())); }
+QString ChecksModel::line(const Row &r) { return QStringLiteral("%1 %2 %3").arg(r.name.trimmed(), r.kind, CheckKinds::written(r.kind, r.value.trimmed())); }
 
 QString ChecksModel::text() const
 {
@@ -32,7 +32,7 @@ void ChecksModel::setText(const QString &lines)
     for (const QString &one : lines.split(u'\n', Qt::SkipEmptyParts)) {
         const QString t = one.trimmed(), rest = t.section(u' ', 1, -1, QString::SectionSkipEmpty), kind = rest.section(u' ', 0, 0, QString::SectionSkipEmpty);
         if (t.isEmpty()) continue;
-        m_rows << Row{QString::number(++m_made), t.section(u' ', 0, 0, QString::SectionSkipEmpty), kind, ChecksEdit::shown(kind, rest.mid(rest.indexOf(kind) + kind.size()).trimmed())};
+        m_rows << Row{QString::number(++m_made), t.section(u' ', 0, 0, QString::SectionSkipEmpty), kind, CheckKinds::shown(kind, rest.mid(rest.indexOf(kind) + kind.size()).trimmed())};
     }
     put();
 }
@@ -45,7 +45,7 @@ void ChecksModel::add()
         const QString free = QStringLiteral("check-%1").arg(n);
         if (std::none_of(m_rows.begin(), m_rows.end(), [&](const Row &r) { return r.name == free; })) name = free;
     }
-    m_rows << Row{QString::number(++m_made), name, ChecksEdit::kinds().first().id, QStringLiteral("0")};
+    m_rows << Row{QString::number(++m_made), name, CheckKinds::kinds().first().id, QStringLiteral("0")};
     put();
 }
 
@@ -66,7 +66,7 @@ void ChecksModel::setValue(const QString &row, const QString &value) { edit(row,
 
 void ChecksModel::setKind(const QString &row, int kind)
 {
-    const auto all = ChecksEdit::kinds();
+    const auto all = CheckKinds::kinds();
     if (kind >= 0 && kind < all.size()) edit(row, [&](Row &r) { r.kind = all[kind].id; });
 }
 
@@ -98,7 +98,7 @@ QString ChecksModel::problem() const
 
 void ChecksModel::put()
 {
-    const auto all = ChecksEdit::kinds();
+    const auto all = CheckKinds::kinds();
     QList<QVariantMap> rows;
     for (const Row &r : m_rows) {
         const auto k = std::find_if(all.begin(), all.end(), [&](const auto &one) { return one.id == r.kind; });

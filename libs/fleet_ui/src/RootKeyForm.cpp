@@ -1,7 +1,7 @@
 #include "updraft/fleet_ui/RootKeyForm.h"
 
 #include "updraft/base/Secret.h"
-#include "updraft/fleet_ui/Choices.h"
+#include "updraft/fleet_ui/Recent.h"
 #include "updraft/keys/KnownFleet.h"
 #include "updraft/keys/SigningKey.h"
 
@@ -37,7 +37,7 @@ void RootKeyForm::ask(const SignerChange &what, Answer answer)
 
 bool RootKeyForm::saved() const { return KeyRing::shared().hasRootKey(rootKeyId()); }
 bool RootKeyForm::mayKeep() const { return !saved() && KeyRing::shared().lasting(); }
-QStringList RootKeyForm::recent() const { return FileField::recent(kKind); }
+QStringList RootKeyForm::recent() const { return Recent::files(kKind); }
 
 void RootKeyForm::choose()
 {

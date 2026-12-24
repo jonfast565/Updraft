@@ -1,6 +1,7 @@
 #pragma once
 #include "updraft/fleet_ui/AssignDesk.h"
 #include "updraft/fleet_ui/CatalogDesk.h"
+#include "updraft/fleet_ui/ProductList.h"
 #include "updraft/fleet_ui/SortingDesk.h"
 
 namespace updraft::fleet_ui {
@@ -60,7 +61,7 @@ public:
     Q_INVOKABLE void offer();                                                         // puts it into the catalogue
     Q_INVOKABLE void close();                                                         // what is chosen
 
-    static QString lineOf(const SoftwarePage::Product &p);
+    static QString lineOf(const ProductList::Product &p);
 
 signals:
     void changed();
@@ -69,14 +70,14 @@ signals:
 private:
     void refresh();
     void show();
-    SoftwarePage::Product product() const;
+    ProductList::Product product() const;
     CatalogDesk::Item one() const;
     ConsoleCore *m_core;
     CatalogDesk m_catalog;
     SortingDesk m_sorting;
     AssignDesk m_assigned;
     software_ui::SoftwareShelf m_shelf;
-    QList<SoftwarePage::Product> m_products;
+    QList<ProductList::Product> m_products;
     RowsModel m_versions;
     int m_view = Catalogue;
     bool m_got = false;

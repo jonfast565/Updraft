@@ -1,6 +1,6 @@
 #pragma once
 #include "updraft/fleet_ui/PackageForm.h"
-#include "updraft/fleet_ui/SoftwarePage.h"
+#include "updraft/fleet_ui/ProductList.h"
 #include "updraft/software_ui/SoftwareShelf.h"
 
 namespace updraft::fleet_ui {
@@ -29,6 +29,7 @@ class UPDRAFT_FLEET_UI_EXPORT CatalogDesk : public QObject {
     Q_PROPERTY(QString notice READ notice NOTIFY changed FINAL)                 // machines don't take this catalogue, and why
     Q_PROPERTY(QString emptyTitle READ emptyTitle NOTIFY changed FINAL)
     Q_PROPERTY(QString emptyText READ emptyText NOTIFY changed FINAL)
+    Q_PROPERTY(QString emptyAction READ emptyAction NOTIFY changed FINAL)
     Q_PROPERTY(QString problem READ problem NOTIFY changed FINAL)
 public:
     explicit CatalogDesk(ConsoleCore *core, QObject *parent = nullptr);
@@ -37,8 +38,8 @@ public:
     software_ui::SoftwareShelf *shelf() { return &m_shelf; }
     PackageForm *form() { return &m_form; }
     using Item = software_ui::SoftwareShelf::Item;
-    Item item(const QString &product, const SoftwarePage::Product *on) const;   // as the catalogue knows it, and how many machines have it
-    static QString machinesText(const SoftwarePage::Product &p);                // "4 machines", "3 of 4 behind"
+    Item item(const QString &product, const ProductList::Product *on) const;   // as the catalogue knows it, and how many machines have it
+    static QString machinesText(const ProductList::Product &p);                // "4 machines", "3 of 4 behind"
 
     QString chosen() const { return m_shelf.current(); }
     QString name() const { return one().name; }
@@ -57,9 +58,11 @@ public:
     QString notice() const { return m_store->doubt(); }
     QString emptyTitle() const;
     QString emptyText() const;
+    QString emptyAction() const;
     QString problem() const { return m_store->problem(); }
 
     Q_INVOKABLE void offer(const QString &product = {});                        // a new package; with its id when that is known
+    Q_INVOKABLE void startEmpty();                                              // what emptyAction says
     Q_INVOKABLE void edit() { m_form.begin(chosen(), true); }
     Q_INVOKABLE void withdraw();
     Q_INVOKABLE void remove();
@@ -69,6 +72,7 @@ public:
     Q_INVOKABLE void close() { m_shelf.select({}); }
 
 signals:
+    void publishingWanted();                        // where signed files go is chosen in Settings
     void changed();
 
 private:
@@ -81,7 +85,7 @@ private:
     software_ui::SoftwareShelf m_shelf;
     PackageForm m_form;
     SureQuestion::Ask m_ask;
-    QList<SoftwarePage::Product> m_products;
+    QList<ProductList::Product> m_products;
 };
 
 } // namespace updraft::fleet_ui

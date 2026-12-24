@@ -1,42 +1,25 @@
 #include "updraft/fleet_ui/ResultsDesk.h"
 #include "updraft/fleet_ui/FleetEvents.h"
-#include "updraft/fleet_ui/RolloutsPage.h"
+#include "updraft/fleet_ui/SentCommand.h"
 
 #include <algorithm>
 #include <QJsonArray>
 
 namespace updraft::fleet_ui {
 
-ResultsDesk::ResultsDesk(QtFleetClient *client, DialogHost *host, QObject *parent) : QObject(parent), m_client(client), m_host(host)
+ResultsDesk::ResultsDesk(QtFleetClient *client, QObject *parent) : QObject(parent), m_client(client)
 {
     connect(m_client, &QtFleetClient::commandsChanged, this, &ResultsDesk::lookForComplete);
 }
 
-ResultsWindow *ResultsDesk::make()
+void ResultsDesk::open(const QStringList &commands, const QStringList &machines)
 {
-    m_open = new ResultsWindow(m_client, m_host->parent());
-    m_host->keep(m_open);
-    m_open->show();
-    m_open->raise();
-    return m_open;
+    if (m_show) m_show({commands, machines, {}});
 }
 
-ResultsWindow *ResultsDesk::open(const QStringList &commands, const QStringList &machines)
+void ResultsDesk::openRollout(const QString &id)
 {
-    if (m_show) { m_show({commands, machines, {}}); return nullptr; }
-    ResultsWindow *w = make();
-    w->watcher()->watch(commands);
-    w->view()->onlyMachines(machines);
-    return w;
-}
-
-ResultsWindow *ResultsDesk::openRollout(const QString &id)
-{
-    const ResultsWatcher::Plan plan = [this, id] { return m_plans ? m_plans(id) : std::nullopt; };
-    if (m_show) { m_show({{}, {}, plan}); return nullptr; }
-    ResultsWindow *w = make();
-    w->watcher()->watchRollout(plan);
-    return w;
+    if (m_show) m_show({{}, {}, [this, id] { return m_plans ? m_plans(id) : std::nullopt; }});
 }
 
 bool ResultsDesk::targets(const QJsonObject &command, const QJsonObject &machine)
@@ -57,7 +40,7 @@ QList<ResultsDesk::Shared> ResultsDesk::shared(const QJsonArray &commands, const
         const QJsonObject c = v.toObject();
         if (chosen.isEmpty() || !std::all_of(chosen.begin(), chosen.end(), [&c](const QJsonObject &m) { return targets(c, m); })) continue;
         const QDateTime at = QDateTime::fromString(c.value(u"received").toString(), Qt::ISODate).toLocalTime();
-        out << Shared{c.value(u"id").toString(), RolloutsPage::describe(c) + QStringLiteral(", ") + QLocale().toString(at, QLocale::ShortFormat)};
+        out << Shared{c.value(u"id").toString(), SentCommand::describe(c) + QStringLiteral(", ") + QLocale().toString(at, QLocale::ShortFormat)};
     }
     return out;
 }

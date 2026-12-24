@@ -12,6 +12,7 @@
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Fs.h"
 #include "updraft/fleet_ui/FleetWindow.h"
+#include "updraft/fleet_ui/Publishing.h"
 #include "updraft/fleet_ui/RolloutPlans.h"
 #include "updraft/keys/KeyRing.h"
 #include "updraft/model/Policy.h"
@@ -277,6 +278,30 @@ public:
         w.look("rollouts-3-ready");
     }
 
+    void aReleaseLeadsToItsRollout()
+    {
+        World w;
+        QSettings settings(w.dir.filePath("s.ini"), QSettings::IniFormat);
+        Publishing publishing;
+        publishing.setSettings(&settings);
+        w.plans->setPublishing(&publishing);
+        publish::Destination to;
+        to.kind = publish::Destination::Kind::Folder;
+        to.folder = w.dir.path().toStdString();
+        publishing.setDestination(to);
+        w.desk()->setPlace(ConsoleDesk::Overview);
+        emit w.desk()->packager()->rolloutRequested("acme-app", "2.1.0");
+        UPDRAFT_TRY(QuickLook::item(w.w(), "choosePolicy"), 10000);
+        UPDRAFT_COMPARE(w.desk()->place(), int(ConsoleDesk::Rollouts));
+        const PlanForm *f = w.desk()->plan();
+        UPDRAFT_COMPARE(f->product() + '|' + f->version(), QString("acme-app|2.1.0"));
+        UPDRAFT_COMPARE(f->policy().toStdString(), w.path("channels.json"));   // the published one
+        UPDRAFT_COMPARE(f->whyNot(), QString());
+        REQUIRE(QuickLook::click(w.w(), "no"));
+        QuickLook::settle();
+        REQUIRE(w.plans->views().isEmpty());                                    // cancelled: nothing was saved
+    }
+
     void aHaltedOneIsOverriddenWithAReason()
     {
         World w;
@@ -390,6 +415,8 @@ public:
     {
         World w(false);
         REQUIRE(base::Fs::writeFileAtomic(w.path("sam.key"), base::Crypto::toBase64(w.sam.pair.secretKey)));
+        QString said;
+        QObject::connect(&w.core, &ConsoleCore::notice, &w.core, [&](const QString &text) { said += text; });
         const auto first = [&](std::int64_t serial, const std::string &body) {
             fleet::Command c = test::Operators::script(serial, World::machine(0), body);
             c.cosign = true;
@@ -424,6 +451,7 @@ public:
         REQUIRE(QuickLook::click(w.w(), "yes"));
         UPDRAFT_TRY_COMPARE(w.commands()->waiting()->count(), 1, 10000);
         UPDRAFT_TRY_COMPARE(w.commands()->list()->count(), 1, 10000);   // now it is sent
+        UPDRAFT_TRY(said.contains("Signed by two people"), 5000);
         UPDRAFT_TRY(!QuickLook::item(w.w(), "first"), 5000);
 
         REQUIRE(QuickLook::click(w.w(), "review"));
@@ -438,6 +466,7 @@ public:
         QTest::keyClick(w.w(), Qt::Key_Return);
         UPDRAFT_TRY_COMPARE(w.commands()->waiting()->count(), 0, 10000);
         UPDRAFT_COMPARE(w.commands()->list()->count(), 1);
+        REQUIRE(said.contains("Declined"));
     }
 };
 
@@ -445,6 +474,7 @@ UPDRAFT_CASE(TstRolloutsQuick, anEmptyPageOffersTheFirst)
 UPDRAFT_CASE(TstRolloutsQuick, ringsAreCheckedAsTheyAreEdited)
 UPDRAFT_CASE(TstRolloutsQuick, aScriptIsStagedFromItsFile)
 UPDRAFT_CASE(TstRolloutsQuick, ringsAreSignedOneByOne)
+UPDRAFT_CASE(TstRolloutsQuick, aReleaseLeadsToItsRollout)
 UPDRAFT_CASE(TstRolloutsQuick, aHaltedOneIsOverriddenWithAReason)
 UPDRAFT_CASE(TstRolloutsQuick, theFleetServerSignsWithoutAKey)
 UPDRAFT_CASE(TstRolloutsQuick, aFinishedCommandSaysSo)

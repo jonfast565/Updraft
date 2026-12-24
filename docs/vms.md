@@ -146,7 +146,7 @@ updraftctl fleet push ... --action netboot --profiles lab/profiles.json --machin
 updraftctl fleet push ... --action vm --vms lab/vms.json --machine VM_HOST_ID
 ```
 
-The console's new window (`updraft-fleet --quick`) has a form for this list, **Send… → Virtual machines**: it shows only the fields an
+The console has a form for this list, **Send… → Virtual machines**: it shows only the fields an
 operation takes, checks them as you type, and offers the VMs and snapshots that machines reported. **Open…** and **Save as…** read and
 write the same `vms.json`.
 
@@ -155,7 +155,7 @@ write the same `vms.json`.
 - After creating a VM, the agent reads its MAC back. If the hypervisor gave it another one, the entry fails with `mac` and
   the VM is kept (as the agent's own) so it can be deleted. The netboot profile would never match it.
 - `start`, `stop`, `suspend`, `resume` and `delete` name a VM the agent made, nothing else. The agent records what it
-  last did to each VM (shown in the console's Machines inspector through the `vm.<name>` telemetry fact); that is not the
+  last did to each VM (shown on the host in the console through the `vm.<name>` telemetry fact); that is not the
   VM's state, since someone may have used the hypervisor since.
 - `snapshot`, `revert` and `delete-snapshot` name a VM and a snapshot: see [Snapshots](#snapshots).
 - Entries run in order, one command at a time. The first failure stops the rest (`skipped`). There is one output line per

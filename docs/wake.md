@@ -14,7 +14,7 @@ On one or two that stay on, with the same name:
 The machine itself must allow it too: "Wake for network access" on a Mac, "Wake on Magic Packet" on Windows, often a firmware setting on a PC, `ethtool -s eth0 wol g` on Linux.
 
 ## Using it
-- Console: select machines that are Stale or Offline, **Wake…**. It says what is missing, or asks for your key.
+- Console: select machines that are Stale or Offline, **Wake**. It says what is missing, or asks for your key.
 - `updraftctl fleet wake ID… --server URL --key FILE` (`--dry-run`, `--cosign` and `--keys` as for `push`). It exits 1 when a machine could not be woken.
 
 The fleet server says which online machine shares the network name; your key signs a `wake` command for that machine. It is valid for two hours.

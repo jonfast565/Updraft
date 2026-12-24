@@ -1,50 +1,139 @@
-# The fleet console: models, pages and the main window. Widgets on top of the std FleetClient (QtFleetClient bridges
-# it to signals) and the shared look.
+# The fleet console: its core, the desks its pages show, and the windows (QML module Updraft.Fleet), on top of the std
+# FleetClient (QtFleetClient bridges it to signals). Qt6::Widgets is for the tray icon and the system's file dialogs only.
 updraft_add_library(fleet_ui
-  SOURCES include/updraft/fleet_ui/ActivityDesk.h src/ActivityDesk.cpp include/updraft/fleet_ui/SignDesk.h src/SignDesk.cpp include/updraft/fleet_ui/ReviewDesk.h src/ReviewDesk.cpp include/updraft/fleet_ui/PlanForm.h src/PlanForm.cpp include/updraft/fleet_ui/StagedDesk.h src/StagedDesk.cpp include/updraft/fleet_ui/CommandsDesk.h src/CommandsDesk.cpp include/updraft/fleet_ui/RolloutsDesk.h
-          include/updraft/fleet_ui/PushAgain.h src/PushAgain.cpp include/updraft/fleet_ui/MachinePicker.h src/MachinePicker.cpp include/updraft/fleet_ui/Choices.h src/Choices.cpp include/updraft/fleet_ui/MachineAboutDialog.h src/MachineAboutDialog.cpp include/updraft/fleet_ui/ExceptionDialog.h src/ExceptionDialog.cpp include/updraft/fleet_ui/MachinesModel.h include/updraft/fleet_ui/MachineFilterModel.h
-          include/updraft/fleet_ui/StatTile.h include/updraft/fleet_ui/VersionBar.h include/updraft/fleet_ui/OverviewPage.h
-          include/updraft/fleet_ui/MachinesPage.h include/updraft/fleet_ui/SettingsPage.h include/updraft/fleet_ui/ConsoleWindow.h include/updraft/fleet_ui/ConsoleCore.h src/ConsoleCore.cpp include/updraft/fleet_ui/DialogHost.h src/DialogHost.cpp
-          include/updraft/fleet_ui/PushPlanner.h include/updraft/fleet_ui/PushController.h include/updraft/fleet_ui/PushDialog.h
-          include/updraft/fleet_ui/SoftwarePage.h include/updraft/fleet_ui/RolloutsPage.h include/updraft/fleet_ui/CompliancePage.h include/updraft/fleet_ui/RuleEditorDialog.h include/updraft/fleet_ui/ActivityPage.h include/updraft/fleet_ui/FleetEvents.h include/updraft/fleet_ui/RuleTextEdit.h include/updraft/fleet_ui/FleetTray.h include/updraft/fleet_ui/ScriptOutputView.h include/updraft/fleet_ui/OutputPane.h include/updraft/fleet_ui/InstallLogView.h
-          include/updraft/fleet_ui/QtFleetClient.h
-          include/updraft/fleet_ui/Sparkline.h include/updraft/fleet_ui/DiskPie.h include/updraft/fleet_ui/TelemetryPanel.h
-          include/updraft/fleet_ui/JobsView.h include/updraft/fleet_ui/ScriptsPage.h include/updraft/fleet_ui/WorkControls.h include/updraft/fleet_ui/SecondSignature.h
-          src/MachinesModel.cpp src/MachineFilterModel.cpp src/StatTile.cpp src/VersionBar.cpp
-          src/OverviewPage.cpp src/MachinesPage.cpp src/SettingsPage.cpp src/ConsoleWindow.cpp
-          src/PushPlanner.cpp src/PushController.cpp src/PushDialog.cpp src/SoftwarePage.cpp src/RolloutsPage.cpp src/CompliancePage.cpp src/RuleEditorDialog.cpp src/ActivityPage.cpp src/FleetEvents.cpp src/RuleTextEdit.cpp src/FleetTray.cpp src/ScriptOutputView.cpp src/OutputPane.cpp src/InstallLogView.cpp src/QtFleetClient.cpp
-          src/Sparkline.cpp src/DiskPie.cpp src/TelemetryPanel.cpp src/JobsView.cpp src/ScriptsPage.cpp src/WorkControls.cpp src/SecondSignature.cpp
-          include/updraft/fleet_ui/SecurityPanel.h src/SecurityPanel.cpp include/updraft/fleet_ui/CollectedFiles.h src/CollectedFiles.cpp include/updraft/fleet_ui/PrivateScripts.h src/PrivateScripts.cpp
-          include/updraft/fleet_ui/RolloutPlansPanel.h include/updraft/fleet_ui/RolloutPlanDialog.h include/updraft/fleet_ui/RolloutPlans.h include/updraft/fleet_ui/RolloutSignDialog.h
-          src/RolloutPlansPanel.cpp src/RolloutPlanDialog.cpp src/RolloutPlans.cpp src/RolloutSignDialog.cpp
-          include/updraft/fleet_ui/LiveTimer.h src/LiveTimer.cpp include/updraft/fleet_ui/TrustPanel.h src/TrustPanel.cpp include/updraft/fleet_ui/SigningDesk.h src/SigningDesk.cpp include/updraft/fleet_ui/SigningDialogs.h src/SigningDialogs.cpp include/updraft/fleet_ui/SignersPanel.h src/SignersPanel.cpp include/updraft/fleet_ui/CertificateKeeper.h src/CertificateKeeper.cpp include/updraft/fleet_ui/SavedKeysPanel.h src/SavedKeysPanel.cpp include/updraft/fleet_ui/Publishing.h src/Publishing.cpp include/updraft/fleet_ui/ServerRecordView.h include/updraft/fleet_ui/RemovedText.h src/ServerRecordView.cpp src/RemovedText.cpp
-          include/updraft/fleet_ui/DeskView.h include/updraft/fleet_ui/DesktopWindow.h src/DeskView.cpp src/DesktopWindow.cpp
-          include/updraft/fleet_ui/SessionWindow.h include/updraft/fleet_ui/TerminalPane.h src/TerminalPane.cpp include/updraft/fleet_ui/TerminalItem.h src/TerminalItem.cpp include/updraft/fleet_ui/TerminalView.h include/updraft/fleet_ui/TerminalWindow.h src/SessionWindow.cpp src/TerminalView.cpp src/TerminalWindow.cpp
-          include/updraft/fleet_ui/JoinDesk.h src/JoinDesk.cpp include/updraft/fleet_ui/JoiningPanel.h src/JoiningPanel.cpp include/updraft/fleet_ui/FleetSettings.h src/FleetSettings.cpp
-          include/updraft/fleet_ui/FleetSettingsPanel.h src/FleetSettingsPanel.cpp include/updraft/fleet_ui/SettingEditor.h src/SettingEditor.cpp
-          include/updraft/fleet_ui/ServerAccount.h src/ServerAccount.cpp include/updraft/fleet_ui/FleetTrust.h src/FleetTrust.cpp
-          include/updraft/fleet_ui/RoleGate.h src/RoleGate.cpp include/updraft/fleet_ui/SignInDialog.h src/SignInDialog.cpp include/updraft/fleet_ui/DialogParts.h include/updraft/fleet_ui/AccountDialogs.h src/AccountDialogs.cpp include/updraft/fleet_ui/AccountsPage.h src/AccountsPage.cpp include/updraft/fleet_ui/SessionController.h src/SessionController.cpp
-          include/updraft/fleet_ui/ScriptRun.h include/updraft/fleet_ui/ScriptDrafts.h include/updraft/fleet_ui/ScriptEditorWindow.h include/updraft/fleet_ui/ScriptDesk.h include/updraft/fleet_ui/ResultsView.h include/updraft/fleet_ui/ResultsDesk.h src/ScriptRun.cpp src/ScriptDrafts.cpp src/ScriptEditorWindow.cpp src/ScriptDesk.cpp src/ResultsView.cpp src/ResultsDesk.cpp
-          include/updraft/fleet_ui/SignInModel.h src/SignInModel.cpp include/updraft/fleet_ui/RowsModel.h src/RowsModel.cpp include/updraft/fleet_ui/ChartItem.h src/ChartItem.cpp include/updraft/fleet_ui/OutputDocument.h src/OutputDocument.cpp
-          include/updraft/fleet_ui/MachineList.h src/MachineList.cpp include/updraft/fleet_ui/MachineInstalls.h src/MachineInstalls.cpp include/updraft/fleet_ui/MachineVms.h src/MachineVms.cpp include/updraft/fleet_ui/MachineDetail.h src/MachineDetail.cpp include/updraft/fleet_ui/MachineAbout.h src/MachineAbout.cpp include/updraft/fleet_ui/OverviewModel.h src/OverviewModel.cpp include/updraft/fleet_ui/MachinesDesk.h src/MachinesDesk.cpp include/updraft/fleet_ui/ConsoleDesk.h src/ConsoleDesk.cpp include/updraft/fleet_ui/FleetWindow.h src/FleetWindow.cpp
-          include/updraft/fleet_ui/PickModel.h src/PickModel.cpp include/updraft/fleet_ui/TargetModel.h src/TargetModel.cpp include/updraft/fleet_ui/SendForms.h src/SendForms.cpp include/updraft/fleet_ui/SendDesk.h src/SendDesk.cpp include/updraft/fleet_ui/SendForm.h include/updraft/fleet_ui/SignQuestion.h
-          include/updraft/fleet_ui/LocalCopy.h src/LocalCopy.cpp include/updraft/fleet_ui/RecordForm.h src/RecordForm.cpp include/updraft/fleet_ui/BootProfilesForm.h src/BootProfilesForm.cpp include/updraft/fleet_ui/VmListForm.h src/VmListForm.cpp include/updraft/fleet_ui/AnswerMarks.h src/AnswerMarks.cpp
+  SOURCES include/updraft/fleet_ui/AccountForm.h src/AccountForm.cpp
+          include/updraft/fleet_ui/AccountsDesk.h src/AccountsDesk.cpp
+          include/updraft/fleet_ui/ActivityDesk.h src/ActivityDesk.cpp
+          include/updraft/fleet_ui/AnswerMarks.h src/AnswerMarks.cpp
+          include/updraft/fleet_ui/AssignDesk.h src/AssignDesk.cpp
+          include/updraft/fleet_ui/AssignForm.h src/AssignForm.cpp
+          include/updraft/fleet_ui/BackgroundJob.h src/BackgroundJob.cpp
+          include/updraft/fleet_ui/BootProfilesForm.h src/BootProfilesForm.cpp
+          include/updraft/fleet_ui/CatalogDesk.h src/CatalogDesk.cpp
+          include/updraft/fleet_ui/CatalogStore.h src/CatalogStore.cpp
+          include/updraft/fleet_ui/CertificateKeeper.h src/CertificateKeeper.cpp
+          include/updraft/fleet_ui/ChartItem.h src/ChartItem.cpp
+          include/updraft/fleet_ui/CheckKinds.h src/CheckKinds.cpp
+          include/updraft/fleet_ui/ChecksModel.h src/ChecksModel.cpp
+          include/updraft/fleet_ui/CollectedFiles.h src/CollectedFiles.cpp
+          include/updraft/fleet_ui/CommandOutput.h src/CommandOutput.cpp
+          include/updraft/fleet_ui/CommandsDesk.h src/CommandsDesk.cpp
+          include/updraft/fleet_ui/ComplianceDesk.h src/ComplianceDesk.cpp
+          include/updraft/fleet_ui/ComplianceFigures.h src/ComplianceFigures.cpp
+          include/updraft/fleet_ui/ConsoleCore.h src/ConsoleCore.cpp
+          include/updraft/fleet_ui/ConsoleDesk.h src/ConsoleDesk.cpp
+          include/updraft/fleet_ui/DeskItem.h src/DeskItem.cpp
+          include/updraft/fleet_ui/DeskPane.h src/DeskPane.cpp
+          include/updraft/fleet_ui/DesktopDesk.h src/DesktopDesk.cpp
+          include/updraft/fleet_ui/EditorWindow.h src/EditorWindow.cpp
+          include/updraft/fleet_ui/ExceptionForm.h src/ExceptionForm.cpp
+          include/updraft/fleet_ui/FilesDesk.h src/FilesDesk.cpp
+          include/updraft/fleet_ui/FleetDesk.h src/FleetDesk.cpp
+          include/updraft/fleet_ui/FleetEvents.h src/FleetEvents.cpp
+          include/updraft/fleet_ui/FleetHealth.h src/FleetHealth.cpp
+          include/updraft/fleet_ui/FleetSettings.h src/FleetSettings.cpp
+          include/updraft/fleet_ui/FleetSorting.h src/FleetSorting.cpp
+          include/updraft/fleet_ui/FleetTray.h src/FleetTray.cpp
+          include/updraft/fleet_ui/FleetTrust.h src/FleetTrust.cpp
+          include/updraft/fleet_ui/FleetWindow.h src/FleetWindow.cpp
+          include/updraft/fleet_ui/JobControls.h src/JobControls.cpp
+          include/updraft/fleet_ui/JoinCodeForm.h src/JoinCodeForm.cpp
+          include/updraft/fleet_ui/JoinDesk.h src/JoinDesk.cpp
+          include/updraft/fleet_ui/JoiningDesk.h src/JoiningDesk.cpp
+          include/updraft/fleet_ui/KeyRecorder.h src/KeyRecorder.cpp
+          include/updraft/fleet_ui/LiveTimer.h src/LiveTimer.cpp
+          include/updraft/fleet_ui/LocalCopy.h src/LocalCopy.cpp
+          include/updraft/fleet_ui/MachineAbout.h src/MachineAbout.cpp
+          include/updraft/fleet_ui/MachineDetail.h src/MachineDetail.cpp
+          include/updraft/fleet_ui/MachineFilterModel.h src/MachineFilterModel.cpp
+          include/updraft/fleet_ui/MachineInstalls.h src/MachineInstalls.cpp
+          include/updraft/fleet_ui/MachineList.h src/MachineList.cpp
+          include/updraft/fleet_ui/MachineMetrics.h
+          include/updraft/fleet_ui/MachineSettingsDesk.h src/MachineSettingsDesk.cpp
+          include/updraft/fleet_ui/MachineVms.h src/MachineVms.cpp
+          include/updraft/fleet_ui/MachinesDesk.h src/MachinesDesk.cpp
+          include/updraft/fleet_ui/MachinesModel.h src/MachinesModel.cpp
+          include/updraft/fleet_ui/MacroForm.h src/MacroForm.cpp
+          include/updraft/fleet_ui/MyAccountDesk.h src/MyAccountDesk.cpp
+          include/updraft/fleet_ui/NoticesDesk.h src/NoticesDesk.cpp
+          include/updraft/fleet_ui/OutputDocument.h src/OutputDocument.cpp
+          include/updraft/fleet_ui/OutputFeed.h src/OutputFeed.cpp
+          include/updraft/fleet_ui/OverviewModel.h src/OverviewModel.cpp
+          include/updraft/fleet_ui/PackageForm.h src/PackageForm.cpp
+          include/updraft/fleet_ui/PickModel.h src/PickModel.cpp
+          include/updraft/fleet_ui/PlanForm.h src/PlanForm.cpp
+          include/updraft/fleet_ui/PrivateScripts.h src/PrivateScripts.cpp
+          include/updraft/fleet_ui/ProductList.h src/ProductList.cpp
+          include/updraft/fleet_ui/Publishing.h src/Publishing.cpp
+          include/updraft/fleet_ui/PublishingForm.h src/PublishingForm.cpp
+          include/updraft/fleet_ui/PushAgain.h src/PushAgain.cpp
+          include/updraft/fleet_ui/PushController.h src/PushController.cpp
+          include/updraft/fleet_ui/PushPlanner.h src/PushPlanner.cpp
+          include/updraft/fleet_ui/QtFleetClient.h src/QtFleetClient.cpp
+          include/updraft/fleet_ui/Recent.h src/Recent.cpp
+          include/updraft/fleet_ui/RecordForm.h src/RecordForm.cpp
+          include/updraft/fleet_ui/RemovedText.h src/RemovedText.cpp
+          include/updraft/fleet_ui/ResultText.h src/ResultText.cpp
+          include/updraft/fleet_ui/ResultsBoard.h src/ResultsBoard.cpp
+          include/updraft/fleet_ui/ResultsDesk.h src/ResultsDesk.cpp
+          include/updraft/fleet_ui/ResultsRead.h src/ResultsRead.cpp
+          include/updraft/fleet_ui/ResultsWatcher.h src/ResultsWatcher.cpp
+          include/updraft/fleet_ui/ResultsWindows.h src/ResultsWindows.cpp
+          include/updraft/fleet_ui/ReviewDesk.h src/ReviewDesk.cpp
+          include/updraft/fleet_ui/RightsForm.h src/RightsForm.cpp
+          include/updraft/fleet_ui/RoleGate.h src/RoleGate.cpp
+          include/updraft/fleet_ui/RolloutPlans.h src/RolloutPlans.cpp
+          include/updraft/fleet_ui/RolloutView.h
+          include/updraft/fleet_ui/RolloutsDesk.h
+          include/updraft/fleet_ui/RootKeyForm.h src/RootKeyForm.cpp
+          include/updraft/fleet_ui/RowsModel.h src/RowsModel.cpp
+          include/updraft/fleet_ui/RuleDocument.h src/RuleDocument.cpp
+          include/updraft/fleet_ui/RuleForm.h src/RuleForm.cpp
+          include/updraft/fleet_ui/RuleHighlighter.h src/RuleHighlighter.cpp
+          include/updraft/fleet_ui/RunReview.h src/RunReview.cpp
+          include/updraft/fleet_ui/SavedKeysDesk.h src/SavedKeysDesk.cpp
+          include/updraft/fleet_ui/ScriptDesk.h src/ScriptDesk.cpp
+          include/updraft/fleet_ui/ScriptDrafts.h src/ScriptDrafts.cpp
+          include/updraft/fleet_ui/ScriptEditorDesk.h src/ScriptEditorDesk.cpp
+          include/updraft/fleet_ui/ScriptRun.h src/ScriptRun.cpp
+          include/updraft/fleet_ui/ScriptSource.h src/ScriptSource.cpp
+          include/updraft/fleet_ui/ScriptsDesk.h src/ScriptsDesk.cpp
+          include/updraft/fleet_ui/SecondSignature.h src/SecondSignature.cpp
+          include/updraft/fleet_ui/SecurityFacts.h src/SecurityFacts.cpp
+          include/updraft/fleet_ui/SelectorModel.h src/SelectorModel.cpp
+          include/updraft/fleet_ui/SendDesk.h src/SendDesk.cpp
+          include/updraft/fleet_ui/SendForm.h
+          include/updraft/fleet_ui/SendForms.h src/SendForms.cpp
+          include/updraft/fleet_ui/SentCommand.h src/SentCommand.cpp
+          include/updraft/fleet_ui/ServerAccount.h src/ServerAccount.cpp
+          include/updraft/fleet_ui/ServerReason.h
+          include/updraft/fleet_ui/SessionController.h src/SessionController.cpp
+          include/updraft/fleet_ui/SessionDesk.h src/SessionDesk.cpp
+          include/updraft/fleet_ui/SessionPeer.h src/SessionPeer.cpp
+          include/updraft/fleet_ui/SessionWindows.h src/SessionWindows.cpp
+          include/updraft/fleet_ui/SessionsList.h src/SessionsList.cpp
+          include/updraft/fleet_ui/SettingForm.h src/SettingForm.cpp
+          include/updraft/fleet_ui/SettingName.h src/SettingName.cpp
+          include/updraft/fleet_ui/SettingShape.h src/SettingShape.cpp
+          include/updraft/fleet_ui/SettingsDesk.h src/SettingsDesk.cpp
+          include/updraft/fleet_ui/SignDesk.h src/SignDesk.cpp
+          include/updraft/fleet_ui/SignInModel.h src/SignInModel.cpp
+          include/updraft/fleet_ui/SignQuestion.h
+          include/updraft/fleet_ui/SignedScripts.h src/SignedScripts.cpp
+          include/updraft/fleet_ui/SignerChange.h src/SignerChange.cpp
+          include/updraft/fleet_ui/SignersDesk.h src/SignersDesk.cpp
+          include/updraft/fleet_ui/SigningDesk.h src/SigningDesk.cpp
           include/updraft/fleet_ui/SoftwareDesk.h src/SoftwareDesk.cpp
-          include/updraft/fleet_ui/ComplianceDesk.h src/ComplianceDesk.cpp include/updraft/fleet_ui/RuleForm.h src/RuleForm.cpp include/updraft/fleet_ui/RuleDocument.h src/RuleDocument.cpp include/updraft/fleet_ui/ExceptionForm.h src/ExceptionForm.cpp
-          include/updraft/fleet_ui/DeskPane.h src/DeskPane.cpp include/updraft/fleet_ui/DeskItem.h src/DeskItem.cpp include/updraft/fleet_ui/SessionPeer.h src/SessionPeer.cpp include/updraft/fleet_ui/SessionDesk.h src/SessionDesk.cpp
-          include/updraft/fleet_ui/TerminalDesk.h src/TerminalDesk.cpp include/updraft/fleet_ui/DesktopDesk.h src/DesktopDesk.cpp include/updraft/fleet_ui/SessionWindows.h src/SessionWindows.cpp
-          include/updraft/fleet_ui/MacroForm.h src/MacroForm.cpp include/updraft/fleet_ui/KeyRecorder.h src/KeyRecorder.cpp
-          include/updraft/fleet_ui/BackgroundJob.h src/BackgroundJob.cpp include/updraft/fleet_ui/ResultsRead.h src/ResultsRead.cpp include/updraft/fleet_ui/ResultsWatcher.h src/ResultsWatcher.cpp include/updraft/fleet_ui/ResultsBoard.h src/ResultsBoard.cpp include/updraft/fleet_ui/ResultsWindows.h src/ResultsWindows.cpp
-          include/updraft/fleet_ui/OutputFeed.h src/OutputFeed.cpp include/updraft/fleet_ui/CommandOutput.h src/CommandOutput.cpp include/updraft/fleet_ui/ScriptsDesk.h src/ScriptsDesk.cpp include/updraft/fleet_ui/FilesDesk.h src/FilesDesk.cpp
-          include/updraft/fleet_ui/ChecksModel.h src/ChecksModel.cpp include/updraft/fleet_ui/RunReview.h src/RunReview.cpp include/updraft/fleet_ui/ScriptSource.h src/ScriptSource.cpp include/updraft/fleet_ui/ScriptEditorDesk.h src/ScriptEditorDesk.cpp include/updraft/fleet_ui/EditorWindow.h src/EditorWindow.cpp
-          include/updraft/fleet_ui/FleetSorting.h src/FleetSorting.cpp include/updraft/fleet_ui/CatalogStore.h src/CatalogStore.cpp include/updraft/fleet_ui/CatalogDesk.h src/CatalogDesk.cpp include/updraft/fleet_ui/PackageForm.h src/PackageForm.cpp
-          include/updraft/fleet_ui/SortingDesk.h src/SortingDesk.cpp include/updraft/fleet_ui/SortingForm.h src/SortingForm.cpp
-          include/updraft/fleet_ui/SettingsDesk.h src/SettingsDesk.cpp include/updraft/fleet_ui/FleetDesk.h src/FleetDesk.cpp include/updraft/fleet_ui/SavedKeysDesk.h src/SavedKeysDesk.cpp include/updraft/fleet_ui/PublishingForm.h src/PublishingForm.cpp include/updraft/fleet_ui/NoticesDesk.h src/NoticesDesk.cpp
-          include/updraft/fleet_ui/SelectorModel.h src/SelectorModel.cpp include/updraft/fleet_ui/AssignForm.h src/AssignForm.cpp include/updraft/fleet_ui/AssignDesk.h src/AssignDesk.cpp
-          include/updraft/fleet_ui/AccountsDesk.h src/AccountsDesk.cpp include/updraft/fleet_ui/AccountForm.h src/AccountForm.cpp include/updraft/fleet_ui/SessionsList.h src/SessionsList.cpp include/updraft/fleet_ui/MyAccountDesk.h src/MyAccountDesk.cpp
-          include/updraft/fleet_ui/SignersDesk.h src/SignersDesk.cpp include/updraft/fleet_ui/SignerChange.h src/SignerChange.cpp include/updraft/fleet_ui/RightsForm.h src/RightsForm.cpp include/updraft/fleet_ui/RootKeyForm.h src/RootKeyForm.cpp
-          include/updraft/fleet_ui/JoinCodeForm.h src/JoinCodeForm.cpp include/updraft/fleet_ui/JoiningDesk.h src/JoiningDesk.cpp
-          include/updraft/fleet_ui/SettingShape.h src/SettingShape.cpp include/updraft/fleet_ui/SettingForm.h src/SettingForm.cpp include/updraft/fleet_ui/MachineSettingsDesk.h src/MachineSettingsDesk.cpp
+          include/updraft/fleet_ui/SortingDesk.h src/SortingDesk.cpp
+          include/updraft/fleet_ui/SortingForm.h src/SortingForm.cpp
+          include/updraft/fleet_ui/StagedDesk.h src/StagedDesk.cpp
+          include/updraft/fleet_ui/TargetModel.h src/TargetModel.cpp
+          include/updraft/fleet_ui/TerminalDesk.h src/TerminalDesk.cpp
+          include/updraft/fleet_ui/TerminalItem.h src/TerminalItem.cpp
+          include/updraft/fleet_ui/TerminalPane.h src/TerminalPane.cpp
+          include/updraft/fleet_ui/TimeSample.h
+          include/updraft/fleet_ui/VmFacts.h src/VmFacts.cpp
+          include/updraft/fleet_ui/VmListForm.h src/VmListForm.cpp
   PUBLIC_LIBS Updraft::packager_ui Updraft::packager Updraft::pictures Updraft::software_ui Updraft::ide_ui Updraft::code_edit Updraft::keys Updraft::certs Updraft::bundle Updraft::sealed_script Updraft::results Updraft::desk Updraft::desk_net Updraft::terminal Updraft::terminal_screen Updraft::fleet_client Updraft::fleet Updraft::rollout Updraft::publish Updraft::qt_convert Updraft::io_qt Updraft::ui_style Updraft::quick_style Updraft::notify Qt6::Widgets Qt6::Quick
   PRIVATE_LIBS Updraft::accounts)
 file(GLOB _qml RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}" CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/qml/*.qml")

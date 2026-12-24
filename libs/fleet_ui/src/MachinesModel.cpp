@@ -168,4 +168,14 @@ QVariant MachinesModel::headerData(int section, Qt::Orientation o, int role) con
     return QString::fromLatin1(names[section]);
 }
 
+QStringList MachinesModel::tagsOf(const QJsonArray &machines)
+{
+    QSet<QString> seen;
+    for (const QJsonValue &m : machines)
+        for (const QJsonValue &t : m.toObject().value(u"tags").toArray()) seen.insert(t.toString());
+    QStringList out(seen.begin(), seen.end());
+    out.sort();
+    return out;
+}
+
 } // namespace updraft::fleet_ui

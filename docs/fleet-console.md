@@ -1,9 +1,9 @@
 # Fleet console
 
 `updraft-fleet` is the desktop console for a fleet of Updraft agents (`updraftd`). It talks to `updraft-fleet-server`'s
-admin API and shows what the fleet looks like, whether it is compliant, and lets you push software to it.
+admin API and shows what the fleet looks like, whether it is compliant, and lets you send software to it.
 
-![Overview](screenshots/fleet-1-overview-light.png)
+![Overview](screenshots/console-2-overview-light.png)
 
 ## Running it
 
@@ -15,56 +15,55 @@ updraft-fleet --server https://fleet.example.com                        # then s
 
 Plain `http` is accepted only for `localhost`. The server address is kept in the app's settings, the sign-in in the system's
 secret store (macOS Keychain, Windows Credential Manager, Secret Service on Linux), or in memory where there is none.
-The older way, one shared admin token, still works: **Use an admin token…** in the sign-in window; see [accounts.md](accounts.md). Agents must opt in to what they share (`report.telemetry`, `report.identify`,
+The older way, one shared admin token, still works: **Use the admin token** in the sign-in sheet; see [accounts.md](accounts.md). Agents must opt in to what they share (`report.telemetry`, `report.identify`,
 `report.commands`; all off by default), see the README's "Fleet reports".
 
-The window, the page, the filters, sorting and columns of Machines, and the name you signed in with are as you left them. While a filter
-hides machines, a button beside the filters says how many and clears it.
+The window, the page, the filters and sorting of Machines, and the name you signed in with are as you left them. While a filter
+hides machines, the page says how many of how many are shown, and each filter has its own button that clears it.
 
 ## Signing in
 
-![Sign in](screenshots/fleet-22-sign-in-company-light.png)
+![Sign in](screenshots/session-1-company-light.png)
 
-Signing in is a window of its own. It opens by itself when nobody is signed in, and from the button at the top right.
+Signing in is a sheet of the window. It opens by itself when nobody is signed in, and from **Sign in…** at the bottom of the sidebar.
 
 Type the server's address, then your user name and password, and a code when your account has a second factor. If the server's owner
-set up company sign-in, **Sign in with …** opens your browser instead; the window waits, and **Cancel** stops waiting.
-The button at the top right says who is signed in and with which role. Its menu has **My account…** (password, second factor,
+set up company sign-in, **Sign in with …** opens your browser instead; the sheet waits, and **Cancel** stops waiting.
+The bottom of the sidebar says who is signed in and with which role. Its menu has **My account…** (password, second factor,
 recovery codes, sessions, the fingerprint of your signing key) and **Sign out**.
 
-Signing in decides what you may do on the fleet server: viewers look, operators also read scripts and output, push and edit rules,
-admins also manage accounts. What your role can't do is disabled and says why. A push still needs your own signing key, and machines check
+Signing in decides what you may do on the fleet server: viewers look, operators also read scripts and output, send commands and edit rules,
+admins also manage accounts. What your role can't do is disabled and says why. A command still needs your own signing key, and machines check
 that signature, not who you are. When the server has a [signing account](central-control.md#the-servers-signer), an admin signed in with a second factor
-needs no key for versions, rollouts and recalls: the review then says *Signed by: The fleet server, for you*.
+needs no key for versions, rollouts and recalls: the review then says *The fleet server signs.*
 
 When a session ends, the pages keep what they show and the console asks you to sign in again. Nothing is sent twice by itself: if
-a rule change or a push was refused because of that, it asks whether to send it now.
+a rule change or a command was refused because of that, it asks whether to send it now.
 
-![A viewer](screenshots/fleet-24-viewer-light.png) ![My account](screenshots/fleet-30-my-account-light.png)
+![A viewer](screenshots/console-9-viewer-light.png) ![My account](screenshots/my-account-4-light.png)
 
-## Sections (⌘1 to ⌘9, ⌘0)
+## Sections (⌘1 to ⌘9)
 
 | Section | What it is for |
 |---|---|
-| Overview | Online / needs attention / compliant / pending commands, how each product's versions are spread, who needs a person |
-| Machines | Searchable (⌘F) and filterable table; select one for its load charts (CPU and memory sparklines, a disk pie), compliance findings and evidence, its recent installs with their logs, **Script history** and **Desktop…**. Two more tabs: [**Joining** and **Settings**](#machines-that-join-and-their-settings) |
-| Software | Three views: the [**Catalogue**](#the-software-page) that people can install from, what sorts it (**Categories**), and what machines have (**Installed**: version spread, how many are behind, **Send update…**) |
-| Rollouts | Commands **waiting for a second signature**; **Results…** for each push and each staged rollout; **staged rollouts** ring by ring, then every command sent, with applied / refused / failed / running counts; flags a high failure rate; **Push again…**, **Retry failed…** and **Roll back…**; a script's output and an install's log per machine |
-| Scripts | Every script and job the console's signed commands ran, across the fleet or for one machine: when, which machine, the interpreter, state, exit code and checks; select one for its script text (coloured for its language) and its output; **New script…** and **Open in editor** open the [script editor](#script-editor) |
-| Compliance | Rules with pass / fail / can't-tell counts, the failing machines with evidence, rule editor |
-| Activity | **This session**: what happened in this console since it started (connections, pushes, rule changes). **Server record**: what the server says every admin did |
-| Packager | Drop a file of any kind; get a package or a signed release ([packager.md](packager.md)). Works on your computer, without a server. **Script IDE** opens the [IDE](ide.md), in the Qt Quick window from the **Fleet** menu |
-| Settings | The server and signing in to another, where signed policies are [published](#publishing), notifications, colors; the fleet's root certificate and accounts, and [your saved signing keys](signing-keys.md) |
+| Overview | Online, needs attention, compliant and waiting commands, how each product's versions are spread, who needs a person |
+| Machines | Searchable (⌘F) and filterable table. Select one for its load, security facts, software with the logs of recent installs, compliance findings and VMs; **Send…**, **Run script…**, **Terminal…** and, behind **⋯**, **Desktop…**, **Past scripts**, tags and the rest. Two more views: [**Joining** and **Settings**](#machines-that-join-and-their-settings) |
+| Software | The [**Catalogue**](#the-software-page) that people can install from, what sorts it (**Categories**), what machines have (**Installed**: how the versions are spread, **Send update…**) and what is put where (**Assigned**). **Add…** opens the [packager](packager.md), **Script IDE** the [IDE](ide.md); both work without a server |
+| Rollouts | **Staged** rollouts ring by ring; **Commands** sent, with applied, refused, failed and running counts, a warning at a high failure rate, a script's output and an install's log per machine, **Results**, **Send again…**, **Retry failed…** and **Roll back…**; **Waiting** for a second signature |
+| Scripts | Every script and job the console's signed commands ran, across the fleet or for one machine: when, where, state, exit code and checks. Select one for its script (coloured for its language) and its output; **New** and **Open in editor** open the [script editor](#script-editor) |
+| Compliance | Rules with their pass, fail and unknown counts, the failing machines with evidence, exceptions, the history, and the rule editor |
+| Activity | **This session**: what happened in this console since it started (connections, commands, rule changes). **Server record**: what the server says every admin did |
+| Settings | The server, the [fleet's root certificate](central-control.md) and accounts, [your saved signing keys](signing-keys.md), where signed policies are [published](#publishing), notifications, colors |
 | Accounts | Admins only. **Signing in**: people, their roles and sessions, second factors, the shared token, company sign-in ([accounts.md](accounts.md)). **Signing**: whose signature counts, requests that wait, **Renew all**, replacing a key ([central-control.md](central-control.md)) |
 
-![Machines](screenshots/fleet-2-machines-light.png) ![Software](screenshots/fleet-5-software.png)
-![Rollouts](screenshots/fleet-6-rollouts.png) ![Compliance](screenshots/fleet-8-compliance.png)
+![Machines](screenshots/console-5-machine-light.png) ![Software](screenshots/catalogue-07-installed-light.png)
+![Rollouts](screenshots/rollouts-6-commands-light.png) ![Compliance](screenshots/compliance-3-failing-light.png)
 
 ## The Software page
 
-It is in the Qt Quick window (`updraft-fleet --quick`). The [catalogue](software-portal.md) is where the console publishes (*Settings*): on a fleet server that signs, in a folder, or on GitHub.
+The [catalogue](software-portal.md) is where the console publishes (*Settings*): on a fleet server that signs, in a folder, or on GitHub.
 
-![Catalogue](screenshots/fleet-62-catalogue-light.png) ![Categories](screenshots/fleet-63-categories-light.png)
+![Catalogue](screenshots/catalogue-05-chosen-light.png) ![Categories](screenshots/categories-02-values-light.png)
 
 **Catalogue** and **Installed** show software as icons or as a list; the choice is remembered. Search, category, state, publisher and tag go together, as in the agent's window.
 
@@ -90,7 +89,7 @@ It is in the Qt Quick window (`updraft-fleet --quick`). The [catalogue](software
 
 **Assigned** has the requests of people at machines, and which software is put where ([how it works](software-portal.md#assigning)).
 
-![Assigned](screenshots/fleet-64-assigned-light.png)
+![Assigned](screenshots/assigned-07-machines-light.png)
 
 - **Assign…**, there or on a package of the catalogue, asks what, for whom, and once or also for machines that match later. Nobody is chosen to start with, and the button says how many machines it reaches.
 - The chosen one shows each machine: installed, on its way, or why not. **Try again** is there when some gave up, **Confirm…** when many more match.
@@ -99,17 +98,18 @@ It is in the Qt Quick window (`updraft-fleet --quick`). The [catalogue](software
 
 On the command line: `updraftctl catalog`, `fleet category`, `fleet smart-group`, `fleet assign` and `fleet requests`.
 
-## Pushing software
+## Sending a command
 
-The **Push** wizard asks what (install a version, roll back, check now, pause, resume), who (everyone, host groups or
-chosen machines, with a live count of who would receive it and who is skipped and why), then shows what will be signed. Opened for machines you had selected, it names them and skips the second page; **Change…** brings it back.
+**Send…** asks what (install a version, roll back, check now, pause, resume and the kinds below), who it is for (chosen machines,
+host groups or every machine, with a live count of who would receive it and who is skipped and why), then shows what will be signed. Opened for machines you had
+selected, it goes from *What* straight to the review; the step **For** changes them.
 
-![Review and sign](screenshots/fleet-4-push-review.png)
+![Review and sign](screenshots/send-2-review-light.png)
 
 The command is **signed on your machine** with your own Ed25519 key: the first time
 you choose its file, and with **Remember on this computer** ticked that is the last time ([signing keys](signing-keys.md)). The server only relays it and cannot forge one; agents verify the signature, that its account may do
 this, then expiry, a strictly increasing serial and the target, and run it through the normal engine, so
-health checks, automatic rollback and the recall list still apply. A fast push does not outlive the signed policy: the next
+health checks, automatic rollback and the recall list still apply. A command does not outlive the signed policy: the next
 check returns a machine to the policy's target, so make a change durable with `updraftctl policy promote/rollout`.
 
 Delivery is immediate to machines with `report.live` on and takes up to one `check_interval_minutes` to the others. Machines that are offline get the command only if they are back before
@@ -119,18 +119,18 @@ it expires (1 hour, 24 hours or 7 days, your choice).
 answers). Refusals (window, hold, signature) are counted separately because they are not the update failing. The flag is a
 warning: it does not stop a command already sent, so use **Roll back…** (a new signed command) to undo.
 
-**Push again…** sends the selected push to the same target once more (everyone, or a group, is whoever that is now), **Retry failed…** only to those where it failed. Each is a new command with its
-own id, serial, expiry and signature, and is asked about like a first push; a script goes through its own confirmation. The console takes the old
+**Send again…** sends the selected command to the same target once more (everyone, or a group, is whoever that is now), **Retry failed…** only to those where it failed. Each is a new command with its
+own id, serial, expiry and signature, and is asked about like the first one; a script goes through its own confirmation. The console takes the old
 command's signed bytes from the server and uses them only if they carry the signature of a key this computer knows. It can't repeat screen sharing,
 terminals, macros, wakes, network boot, collected files, encrypted scripts, a VM's revert or deleted snapshot, or a hold whose last day has passed.
 
 ## Staged rollouts
 
 A staged rollout takes one change through rings: for example 5%, then 25% after 4 healthy hours, then everyone. Make one with
-**New rollout…** on the Rollouts page or `updraftctl fleet rollout create`; both use the same plans, so you can start in one
+**New…** on the Rollouts page or `updraftctl fleet rollout create`; both use the same plans, so you can start in one
 and go on in the other.
 
-![A new rollout](screenshots/fleet-rings-new-dark.png) ![A halted rollout](screenshots/fleet-rings-halted-light.png)
+![A new rollout](screenshots/rollouts-1-plan-dark.png) ![A halted rollout](screenshots/rollouts-4-halted-light.png)
 
 **A ring advances only when someone signs it.** The console says what may be signed next. It does not sign ahead for later
 rings, and the fleet server, which holds no key, never advances anything. If nobody signs, the
@@ -138,12 +138,12 @@ rollout stays where it is.
 
 **Each ring has**
 
-| | In the dialog | On the command line | Default |
+| | In the console | On the command line | Default |
 |---|---|---|---|
 | Who it adds | `5%`, `everyone`, `group:lab+qa` | the same | 5%, 25%, everyone |
-| How long it must stay healthy | Healthy for | `,soak=4h` | 4 h |
-| Highest failure rate, of the machines that answered | Highest failure rate | `,max-failures=10%` | 10% |
-| Fewest results before it is judged | Fewest results | `,min-results=3` | 3 |
+| How long it must stay healthy | Watch for | `,soak=4h` | 4 h |
+| Highest failure rate, of the machines that answered | Stop above | `,max-failures=10%` | 10% |
+| Fewest results before it is judged | after … results | `,min-results=3` | 3 |
 
 Rings are cumulative: a machine in an early ring stays in it, and later rings add machines. A plan can be edited until its
 first ring is signed; after that only the next ring can be signed.
@@ -164,12 +164,12 @@ its latest report says the change succeeded (for a version: and it still has tha
 last report. *Refused* (the machine's owner does not allow it) is neither healthy nor failed. A failed health check counts as
 failed, and so does a machine that went back to the old version.
 
-**What a halt does.** It stops further rings, says why on the page, and sends a "Failing pushes" notification. It stays, even when
+**What a halt does.** It stops further rings, says why on the page, and sends a "Failing commands" notification. It stays, even when
 later results look better. It does **not** undo anything: machines already changed stay changed, and machines of the signed
 rings that have not taken the change yet still can, because those rings are signed. To take a version back for good use **Recall…**
 (or `updraftctl fleet rollout recall ID`): it signs the version's recall into the same policy file and takes this plan's host-group
 pins out with it. A plain `updraftctl policy recall` leaves those pins in, and agents don't move a machine whose pin names a
-recalled version. **Roll back…** prepares a signed push instead; it holds only until a machine's next policy check, because the
+recalled version. **Roll back…** prepares a signed command instead; it holds only until a machine's next policy check, because the
 ring stays signed. Both are separate actions. A script can't be called back.
 
 **Override.** Going on from Halted, Waiting or Soaking takes a reason, which is kept in the plan's record with what it overrode. It
@@ -210,7 +210,7 @@ A script's machines are picked by the console from the hashed ids it knows. The 
 - The GitHub token needs write access to the contents of that repository only. It is kept in the system's secret store, not in the settings.
   `updraftctl` uses the same one (`updraftctl key github`). Your signing key is never sent.
 
-After a signed release the Packager page offers **Start rollout…** with the product and version filled in.
+After a signed release the packager offers **Start rollout…** with the product and version filled in.
 
 ### Plan files
 
@@ -236,50 +236,49 @@ server's; `mark` is its newest report when the ring was signed.
 
 The [trust file](signing-keys.md#two-people) can name actions that need the signatures of two people.
 
-For such an action the wizard ticks **Leave it waiting for a second person's signature** and its last button reads
+For such an action the review has **Waits for a second signature** ticked and its last button reads
 **Sign first**. Stop, Pause, Resume and the VM buttons do the same when the file says they need two. The command then
-shows on the Rollouts page under **Waiting for a second signature**, for everyone who uses the server, with its action,
+shows on the Rollouts page under **Waiting**, for everyone who uses the server, with its action,
 targets, who signed first and until when it is valid. No machine gets it yet.
 
-![Waiting for a second signature](screenshots/fleet-18-waiting-light.png) ![The same, dark](screenshots/fleet-18-waiting-dark.png)
+![Waiting for a second signature](screenshots/rollouts-7-waiting-light.png)
 
 Another person selects it and presses **Review…**. The review shows every field and the full script, read from the bytes the
-first person signed, not from the server's description. **Approve and sign** signs those bytes with the reviewer's key and
-the command goes out; **Decline** takes it off the list; **Not now** leaves it. It can't be approved when the first
+first person signed, not from the server's description. **Approve** signs those bytes with the reviewer's key and
+the command goes out; **Decline…** takes it off the list; **Cancel** leaves it. It can't be approved when the first
 signature is by an *unknown key* (one not in the fleet's trust file), is not genuine, or is your own, and Return never signs.
 
-![Review before signing](screenshots/fleet-19-review-light.png)
+![Review before signing](screenshots/rollouts-8-review-light.png)
 
 Results say who signed, by their names in the trust file, or by a short key fingerprint. Both the result and the list come
 through the server, so treat them as a report; the check that counts is the one each machine made.
 
 ## Scripts, downloads and install logs
 
-**Download a file** in the Push wizard takes the file's address and its identity: the SHA-256 and the size, typed in
+**Download a file** under **Send…** takes the file's address and its identity: the SHA-256 and the size, typed in
 (many mirrors publish a `SHA256SUMS`) or taken from a local copy with **From a local copy…**. Machines download it into
 their owner's downloads folder only if the owner turned `downloads` on and listed the host; the file must match the
 signed hash before it takes its name. Its progress shows on the Rollouts page like a script's output.
 
-![Download a file](screenshots/fleet-10-push-fetch.png)
+![Download a file](screenshots/send-6-fetch-light.png)
 
-**Network boot** sends boot profiles to a boot server, a machine whose owner turned `netboot` on. In the new window (`--quick`) they
+**Network boot** sends boot profiles to a boot server, a machine whose owner turned `netboot` on. They
 are a form: a list of machines, and for each its MAC, name, system, files and answer file, checked as you type. **Open…** and
-**Save as…** exchange the file with `updraftctl`, and **Clear all profiles** is a separate choice that has to be agreed to. The old
-window's wizard still takes a file (start one with `updraftctl fleet netboot example`) and shows the host names it lists. On the Rollouts page the command
+**Save as…** exchange the file with `updraftctl`, and **Clear all profiles** is a separate choice that has to be agreed to. On the Rollouts page the command
 reads "Network boot web01, web02", and its output follows each machine from network boot to the installer's call back.
 See [netboot.md](netboot.md).
 
-![Network boot](screenshots/fleet-11-push-netboot.png)
+![Network boot](screenshots/netboot-3-windows-light.png)
 
-**Software updates and packages** takes an operation (install, remove, update software, update the operating system, hold Windows
+**Packages and OS updates** takes an operation (install, remove, update software, update the operating system, hold Windows
 updates back, let them go, install named ones now, refresh the lists) and package names, with `name=version` to pin one. Packages and updates the
-chosen machines reported are there to tick; a hold has a calendar for its last day. **Update software** without names installs every waiting update. Only machines whose owner
+chosen machines reported are there to tick; a hold has a last day. **Update software** without names installs every waiting update. Only machines whose owner
 allows it take it (`os_packages`, or `os_updates` for the operating system). The result says which version
 each machine has afterwards. On the Rollouts page it reads "OS packages: install htop". See [packages.md](packages.md).
 
-![Software updates and packages](screenshots/fleet-12-push-packages.png)
+![Packages and OS updates](screenshots/send-5-packages-light.png)
 
-**Restart the machine** asks machines to restart. Only those whose owner turned `restart` on take it, at a time the owner allows, and
+**Restart** asks machines to restart. Only those whose owner turned `restart` on take it, at a time the owner allows, and
 the person there is warned and can put it off. It is applied once the machine has started again. See [restarts.md](restarts.md).
 
 **Collect files** brings back files such as logs, by the names the machine's owner gave them; lists the machines reported are there to tick. Choose the command and a machine, then
@@ -287,18 +286,15 @@ the person there is warned and can put it off. It is applied once the machine ha
 **Show pictures** then opens them. See [collect.md](collect.md).
 
 **Virtual machines** creates, starts, stops, suspends, resumes and deletes VMs on a VM host, a machine whose owner turned `vms` on,
-and takes, goes back to and deletes their snapshots. In the new window (`--quick`) the list is a form that shows only the fields each
-operation takes. What loses something has to be agreed to, and is then valid for an hour unless you choose otherwise. The old window's
-**Create virtual machines** still takes a file (start one with `updraftctl fleet vm example`). It reads "VMs: create lab01" on the Rollouts page, with one output line
+and takes, goes back to and deletes their snapshots. The list is a form that shows only the fields each
+operation takes. What loses something has to be agreed to, and is then valid for an hour unless you choose otherwise. **Open…** and
+**Save as…** exchange the file with `updraftctl`. It reads "VMs: create lab01" on the Rollouts page, with one output line
 per VM. See [vms.md](vms.md).
 
-![Create virtual machines](screenshots/fleet-13-push-vms.png)
+![Virtual machines](screenshots/vms-2-create-light.png)
 
-**Run a script** in the Push wizard picks a script file, its interpreter, arguments, a time limit and checks, one per line
-as `NAME KIND VALUE` (`exit-code`, `output-contains`, `file-exists`, `program`), for example `nginx program /usr/bin/pgrep nginx`.
-The script is signed with the command. Machines run it only if their owner turned on `scripts` for that interpreter.
-The interpreter is chosen from the file's first line, then its extension; you can change it. **Show the combined results
-after sending** on the last page opens the [results](#results) of whatever was pushed.
+**A script** has its own way: the [script editor](#script-editor), or a [staged rollout](#staged-rollouts) of a script file. The script is signed with the command. Machines run it only if their owner turned on `scripts` for its language.
+The language is chosen from the file's first line, then its extension; you can change it.
 
 ### Script languages
 
@@ -334,10 +330,10 @@ before Perl, Ruby, Node.js and AppleScript does not start with one of those in i
 
 ### Script editor
 
-**New script…** on the Scripts page, **Run a script…** on the Machines page (with the selected machines) or **Open in
+**New** on the Scripts page, **Run script…** on the Machines page (with the selected machines) or **Open in
 editor** on a past script opens the editor: write or open a script, press **Run…**, confirm once, and it is signed and sent.
 
-![Script editor](screenshots/fleet-40-script-editor-light.png) ![The confirmation](screenshots/fleet-41-script-confirm-light.png)
+![Script editor](screenshots/editor-1-script-light.png) ![The confirmation](screenshots/run-0-review-light.png)
 
 - **Editing:** line numbers, matching brackets, find and replace (⌘F, ⌥⌘F), go to line (⌘L), indent and unindent (Tab, ⇧Tab, ⌘] and
   ⌘[), comment out (⌘/), word completion (⌃Space), zoom (⌘+, ⌘−, ⌘0), tabs or spaces. F6 leaves the text for the next control.
@@ -345,7 +341,7 @@ editor** on a past script opens the editor: write or open a script, press **Run�
 - **The exact text.** What is signed is the text on screen in UTF-8 with the line ends shown (LF or CRLF; new batch files get
   CRLF). Nothing is trimmed or added. The one exception is the UTF-8 byte order mark the agent writes before PowerShell
   scripts; the confirmation says so. A file with mixed line ends is changed to one kind and marked as edited; one the editor
-  could not give back exactly is not opened. The confirmation and Script history show the text's SHA-256, `updraftctl` prints it too.
+  could not give back exactly is not opened. The confirmation and the Scripts page show the text's SHA-256, `updraftctl` prints it too.
 - **Warnings** (they never stop a run): Windows line ends in a shell script, a first line that names another language,
   machines whose system can't run it, invisible or direction-changing characters, and text that looks like a password.
 - **Check syntax** asks the interpreter on this computer, in a mode that runs none of the script (`sh -n`, `ruby -c`, `node
@@ -357,8 +353,8 @@ editor** on a past script opens the editor: write or open a script, press **Run�
   will run it, are offline, or have a system that can't. Whether an owner allows a language only the agent knows.
 - **Confirmation:** size, language, targets, fingerprint, and a key file when none is saved. Everyone, or more than 20 machines, needs the number typed in.
   **Run again** uses the same machines; it asks again unless it is the very same script (text, arguments, checks, limit) on one
-  machine where it already ran in this session. **Stage this instead…** makes a [staged rollout](#staged-rollouts) of it.
-- **While it runs:** live output per machine, **Stop** and **Stop everywhere** (each its own signature), and the combined results.
+  machine where it already ran in this session. **Stage as rollout…** makes a [staged rollout](#staged-rollouts) of it.
+- **While it runs:** live output per machine, **Stop…** and **Stop everywhere…** (each its own signature), and the combined results.
 - **Files:** recent files and the draft of unsaved text are in `updraft-fleet/scripts` in the data folder, readable only by you. After a
   crash the editor opens with the draft. A draft goes away when the text is saved or discarded.
 
@@ -367,11 +363,11 @@ confirmation names the others and offers to leave them out. See [encrypted-scrip
 
 ### Results
 
-**Results…** shows what a push came to on all its machines together, whatever was pushed: each command on the Rollouts page, a staged
-rollout as a whole (with a filter by ring), a job in Script history, a push that several selected machines share (Machines
-page), the editor after a run, and the notice when a push is complete.
+**Results** shows what a command came to on all its machines together, whatever was sent: each command on the Rollouts page, a staged
+rollout as a whole (with a filter by ring), a job on the Scripts page, a command that several selected machines share (Machines
+page), the editor after a run, and the notice when a command is complete.
 
-![Results, grouped](screenshots/fleet-43-results-groups-light.png) ![An install with failures](screenshots/fleet-46-results-install-light.png)
+![Results, grouped](screenshots/results-2-groups-light.png) ![An install with failures](screenshots/results-6-install-light.png)
 
 - **Complete** means every machine has a final result, or can't give one any more because the command expired. Until then the
   results are marked *Partial*. For groups and "everyone" the machines are the ones the console knows now.
@@ -386,7 +382,7 @@ page), the editor after a run, and the notice when a push is complete.
 - Output that is cut short, incomplete, removed from the server or never sent is said to be so; it is not shown as empty.
 - **Installs** are judged by their log's end, else by the machine's reports, else by the version it says it has. Without
   `report.install_logs` there is no log to show, and the results say that.
-- **Staged rollouts** count healthy, failed, refused and waiting exactly as the rollout panel does. A version's ring is by percentage, so machines
+- **Staged rollouts** count healthy, failed, refused and waiting exactly as the rollout does. A version's ring is by percentage, so machines
   that have not reported can't be named; they are counted as waiting and the results stay partial.
 - **Copy** and **Save…** (text, CSV with one row per machine, JSON) take the machines shown. A saved file is readable only by you;
   output can hold secrets. In CSV a value that a spreadsheet would take for a formula gets a `'` in front.
@@ -411,18 +407,18 @@ texts appear once, or null.
 
 ### Following one machine
 
-Select a run-script, install or rollback command on the Rollouts page for each machine's result, exit code and checks, and
+Select a script, install or rollback command on the Rollouts page for each machine's result, exit code and checks, and
 the chosen machine's whole output, streamed while it runs (stderr in the warning colour). Install logs need
-`report.install_logs` on the agent. The Machines inspector lists the selected machine's last installs; the newest install's log
+`report.install_logs` on the agent. **Software** on a machine lists its last installs; the newest install's log
 shows at once and follows while it is running.
 
-![Script output](screenshots/fleet-7-script-output-light.png) ![Install log](screenshots/fleet-9-install-log-light.png)
+![Script output](screenshots/scripts-7-command-output-light.png) ![Install log](screenshots/console-13-installs-light.png)
 
 ## Stopping, pausing and resuming work
 
 The **Scripts** page has **Stop**, **Pause** and **Resume** for the selected job. Each one signs a `job` command for that
 one machine with your key and sends it through the
-server, like the Push wizard. Only the buttons that can apply are enabled: nothing for a job that has ended; Resume, not
+server, like any other. Only the buttons that can apply are enabled: nothing for a job that has ended; Resume, not
 Pause, for one the machine reports as paused; nothing for a running VM command or a package manager that is already
 running (they are never cut off part-way), with a line saying why. The agent has the last word: it refuses what it
 cannot do safely and says why (`not-stoppable` for a vendor installer, `cannot-pause` where the platform cannot suspend a
@@ -434,25 +430,24 @@ can apply to. The same goes for several VMs of one host.
 A paused job reads **Paused** in the list, and its output stops until it is resumed. A pause lasts at most 24 hours (the
 command is valid that long), then the job goes on by itself. Stop and resume commands are valid for an hour.
 
-![Job controls](screenshots/fleet-16-job-controls-light.png) ![Job controls, dark](screenshots/fleet-16-job-controls-dark.png)
+![Job controls](screenshots/scripts-5-several-light.png)
 
-The **Machines** inspector lists the VMs a VM host's agent made (its `vm.<name>` facts, which need `report.telemetry`)
+**Virtual machines** on a VM host lists the VMs its agent made (its `vm.<name>` facts, which need `report.telemetry`)
 with what the agent last did to each, and **Start**, **Stop**, **Suspend** and **Resume** for the selected one. That is
 the agent's last action, not the VM's state now: someone may have used the hypervisor since. So Suspend is offered for a
 VM it started, Resume and Start for one it suspended, and all four for one whose last action is not known; the
 hypervisor answers in the command's result.
 
-![VM controls](screenshots/fleet-17-vm-controls-light.png) ![VM controls, dark](screenshots/fleet-17-vm-controls-dark.png)
+![VM controls](screenshots/console-14-vms-light.png)
 
 Under them are the selected VM's **snapshots** (Fusion VMs only; for a UTM VM the panel says why there are none): the ones
-the agent took, with time, size then, and whether the memory is in them, and how many more there are. Type a name and
-press **Snapshot** to take one. **Revert…** and **Delete snapshot…** write out what is lost, and sign only after you tick "I
+the agent took, with time, size then, and whether the memory is in them, and how many more there are. Give a name after you
+choose **New snapshot…** to take one. **Revert…** and **Delete…** write out what is lost, and sign only after you tick "I
 understand that this cannot be undone". A revert loses everything in the VM since the snapshot, powers a running VM off first
-and leaves it off or suspended. A VM list with a revert in it, sent through the Push wizard, asks the same. The list is what
+and leaves it off or suspended. A VM list with a revert in it, sent with **Send…**, asks the same. The list is what
 the agent saw after its last snapshot work; "not known" until then. See [vms.md](vms.md#snapshots).
 
-![Snapshots](screenshots/fleet-18-vm-snapshots-light.png) ![Snapshots, dark](screenshots/fleet-18-vm-snapshots-dark.png)
-![Revert](screenshots/fleet-19-vm-revert-light.png) ![Revert, dark](screenshots/fleet-19-vm-revert-dark.png)
+![Revert](screenshots/vms-5-review-light.png)
 
 The CLI does the same:
 
@@ -466,7 +461,7 @@ See the README's table of what each kind of work supports on each platform.
 
 ## Machines that join, and their settings
 
-![Joining](screenshots/fleet-60-joining-light.png) ![Settings](screenshots/fleet-61-machine-settings-light.png)
+![Joining](screenshots/joining-light.png) ![Settings](screenshots/machine-settings-light.png)
 
 **Machines, Joining.** *New code…* makes a code for one or more machines. It is shown once, with the command for the machine, or *Save settings file…* writes an `agent.json` with the code in it. **Old system** makes a
 `config.jsn` for a [client on an old system](old-systems.md#joining-a-fleet).
@@ -481,7 +476,7 @@ See the README's table of what each kind of work supports on each platform.
 - *Value* is what that line sets. For a single machine, *On the machine* says what it gets and from where, or **Locked there** and **Not possible there**. Below: *In force*, *On their way*, *Being tried*, *Waiting for a signature* or *Not kept* with the reason.
 - *Signed by* **Server**: done when you save, for an admin signed in with a second factor. **Person**: it could run a program or change where software comes from, so somebody with the right `protected-settings` has to read and sign it (**Sign for … machines…**).
 
-In the Qt Quick window (`--quick`) both are behind the switch on **Machines**, which counts what waits for a person: machines to vouch for, and machines whose settings wait for a signature.
+Both are behind the switch on **Machines**, which counts what waits for a person: machines to vouch for, and machines whose settings wait for a signature.
 
 - *Vouch for … with your code…* shows the names first, and signs those that stay ticked. *Vouch for … changed names…* lists the machines whose name is not the one vouched for; there none is ticked.
 - **Settings** on a machine is in its **⋯** menu; *For…* opens a category, a group or a machine that nothing is set for yet. Every setting is a form, a product or a VM network too, and is checked as it is typed.
@@ -492,21 +487,21 @@ How it works: [central-control.md](central-control.md#machines).
 ## Looking after machines
 
 ### Finding machines by a condition
-The field under the search on **Machines** takes one condition in the [rule language](rule-language.md):
+**Condition** in the **Filters** of **Machines** takes one condition in the [rule language](rule-language.md):
 `disk.free < 10 GB and os.reboot_pending == "yes"`. Completion and error marks work as in the rule editor. The server judges it and the
-page lists the machines it holds for: *7 match, 3 can't tell*. A machine that has not reported what the condition asks about is counted as
-"can't tell" and is not listed, not even for the opposite condition. **Push…** starts a push to the selected machines.
+page lists the machines it holds for: *7 match, 3 unknown*. A machine that has not reported what the condition asks about is counted as
+"unknown" and is not listed, not even for the opposite condition. **Send…** starts a command for the selected machines.
 
 `updraftctl fleet machines --where CONDITION` lists the same. `updraftctl fleet push --where CONDITION` prints the machines, then signs a
 command that **names** them: a machine that starts to match later doesn't get it. A command holds about 220 names (more for a script);
-beyond that the push is refused.
+beyond that it is refused.
 
 ### Tags and notes
-**Tags…** gives the selected machine tags and a note, or adds and removes tags for several at once. They are kept on the fleet server,
+**Tags and note…** gives the selected machine tags and a note; **Tags…** adds and removes tags for several at once. They are kept on the fleet server,
 with who changed them last; viewers can read them. The page filters by tag, and the search also looks through notes. A tag is up to 40
 lower-case letters, digits, `.`, `_` or `-`; a machine has up to 20, and a note has up to 500 characters.
 
-Rules and conditions can ask for a tag: `tag.lab.set == true`. A machine without it is a definite no, not "can't tell". Machines never
+Rules and conditions can ask for a tag: `tag.lab.set == true`. A machine without it is a definite no, not "unknown". Machines never
 learn their tags, and one that reports a `tag.` fact itself is ignored.
 
 Tags are the server's word, so **a signed command never targets a tag**. `updraftctl fleet push --tag lab` prints the machines that have it
@@ -514,25 +509,25 @@ now and signs their names. From the command line: `updraftctl fleet tag --add la
 The server's record says which tags changed and that a note changed, not what the note says.
 
 ### Exceptions from a rule
-A machine that may fail a rule for a while: on Compliance, select it under the rule, **Except…**, a last day (a year ahead at most) and a reason. It is then
+A machine that may fail a rule for a while: on Compliance, tick it under the rule, **Except…**, a last day (a year ahead at most) and a reason. It is then
 listed under **Excepted**, with who allowed it, and counts neither as failing nor as compliant. **Run fix…** and `--fail-on-noncompliant` leave it out.
-What cannot be judged stays "Can't tell".
+What cannot be judged stays "Unknown".
 
-An exception ends on its last day (UTC), with **End exception**, or when the rule is deleted or its test or group changes; a new title keeps it. After that
+An exception ends on its last day (UTC), with **End exception…**, or when the rule is deleted or its test or group changes; a new title keeps it. After that
 the machine fails again and you are told as usual. The server's record says who made one, for which machine and until when, not the reason; viewers can read the reason on the page.
 From the command line: `updraftctl fleet except --rule ID --machine ID --until 2027-03-01 --reason "…"`, `--end`, or without `--rule` the list.
 
 ### Compliance over time
-The server keeps, for each rule and UTC day, how many machines passed, failed, could not tell or were excepted. Compliance draws the selected rule's share that passes,
+The server keeps, for each rule and UTC day, how many machines passed, failed, were unknown or were excepted. Compliance draws the selected rule's share that passes,
 Overview all rules together, once two days are known. Days the server did not run are gaps. Counts are kept for 400 days and say nothing about a machine.
 A rule keeps its line when its test changes; a deleted rule's no longer counts. `GET /admin/compliance/history?rule=ID` (viewer) has the numbers.
 
 ### Waking a machine
-**Wake…** is on when a selected machine is Stale or Offline. It says what is missing, or signs a command for a machine on the same network that is
+**Wake** is on when a selected machine is Stale or Offline. It says what is missing, or signs a command for a machine on the same network that is
 awake. "Sent" is all it can say: a machine that woke shows Online at its next report. Setting it up: [wake.md](wake.md).
 
 ### CSV
-**Export…** on Machines saves the machines shown, in the order shown; on Compliance every rule, with a line for each machine that fails it or is excepted.
+**Export the list…** on Machines saves the machines shown, in the order shown; **Export results…** on Compliance every rule, with a line for each machine that fails it or is excepted.
 Machines that can't be judged are in the counts only. The file is readable only by you, and a field that a spreadsheet would run as a formula starts with `'`.
 From the command line: `updraftctl fleet machines --csv` (also with `--where` or `--tag`) and `updraftctl fleet compliance --csv`.
 
@@ -548,11 +543,11 @@ command line, signed in as an admin: `updraftctl fleet forget ID`.
 ## Compliance
 
 A rule is `<fact> <operator> <value>`, optionally for one host group. Agents report facts, never verdicts; a fact a machine
-did not report is **Unknown**, never a pass. The editor validates with the same parser the server uses. **Copy as JSON**
-exports the rules; `PUT /admin/rules` imports them.
+did not report is **Unknown**, never a pass. The editor validates with the same parser the server uses. **Export rules…**, **Import rules…** and
+**Copy rules as JSON** are in its **⋯** menu; `PUT /admin/rules` imports them, too.
 
 A rule can carry a **fix**, chosen on the editor's **Fix** tab: a script (at most 16 KiB), or an operation on packages (install, update,
-remove, or update the operating system). For an operation, **Run fix…** opens the push dialog with it and the failing machines filled in; for a script: **Run fix…** opens it in the script
+remove, or update the operating system). For an operation, **Run fix…** opens **Send** with it and the failing machines filled in; for a script it opens in the script
 editor with exactly the failing machines chosen; machines that are **Unknown** are left out. Nothing runs by itself. The text is
 the server's copy, and so is the list of failing machines, so read both before you sign. Agents treat it as any other script:
 the owner must allow scripts and the language. Viewers see that a rule has a fix, not its text. The server stores it unencrypted.
@@ -604,9 +599,9 @@ when you connected:
 |---|---|
 | Machines going offline or coming back | a machine stops reporting (grouped: "12 machines stopped reporting"), or is back |
 | Compliance failures | a machine starts failing a rule it passed |
-| Failing pushes | a command passes the 20% failure threshold, or a staged rollout halts |
+| Failing commands | a command passes the 20% failure threshold, or a staged rollout halts |
 | Rings ready to sign | the newest ring of a staged rollout stayed healthy, so the next one can be signed; a person still signs it |
-| Finished pushes | a push to more than one machine is complete, with the counts and none of the output; clicking it opens the results |
+| Finished commands | a command to more than one machine is complete, with the counts and none of the output; clicking it opens the results |
 | Fleet server connection | the server becomes unreachable, or reachable again |
 
 Settings has a switch per category and "Mute all" (also in the tray menu). The same event is not repeated within 10 minutes, and
@@ -620,12 +615,12 @@ machines. On macOS the agent is a menu-bar app and shows a Dock icon only while 
 
 ## Accessibility and look
 
-* Light and dark follow the system palette; the style sheet is rebuilt when it changes.
-* Status is never colour alone: pills carry a dot and a word, the Activity log writes "Done" or "Problem".
+* Light and dark follow the system.
+* Status is never colour alone: a mark has a shape and a word, the Activity log writes "Done" or "Problem".
 * Every control has an accessible name; a test fails if one doesn't. Tone colours are tested for 3:1 contrast against the
   window in both modes.
-* Keyboard: ⌘1…⌘9 sections, ⌘F search, ⌘R refresh. The sidebar is a normal list, so arrow keys work.
-* Screenshots: `UPDRAFT_SCREENSHOTS=dir ctest -R tst_fleet_ui` saves every view to `dir`.
+* Keyboard: ⌘1…⌘9 sections, ⌘F search, ⌘R refresh.
+* Screenshots: `UPDRAFT_SCREENSHOTS=dir ctest --preset mac-debug -R "quick|fleet_window|tst_send"` saves every view to `dir`, light and dark.
 
 ## Choosing instead of typing
 Where the choices are known the console offers them: versions, channels, groups, packages, facts and values the machines reported, servers used
@@ -636,7 +631,7 @@ before. Files such as the signing key have **Choose…** and the last five used.
 * A script or package job that needs a second signature (`require_cosign`) can't be staged; the console and `updraftctl` say so instead of signing. Version rollouts are signed policies and are not affected.
 * Staged rollouts advance only by hand. The console watches (and announces a halt, or a ring that can be signed) only while it runs; `updraftctl fleet rollout
   show` looks once.
-* A version ring is signed into a local policy file; publishing it is up to you. The console does not push to GitHub and cannot
+* A version ring is signed into a local policy file. With **By hand** under [Publishing](#publishing) the console cannot
   tell whether the file was published, only that nobody has reported yet.
 * For a version, the console cannot name the machines of a percentage, so their number is an estimate, and the waiting machines
   of an earlier percentage are not known. A machine belongs to the ring that was open when it first tried the version.
@@ -644,22 +639,21 @@ before. Files such as the signing key have **Choose…** and the last five used.
   ring; after the last ring it is not sent anything. A machine that was offline until its command expired stays waiting.
 * Host groups with machines on more than one channel, or on a channel with a platform override, can't be a version ring. A group's
   machine that moves to another channel during a rollout goes back to that channel's version at the last ring (you are warned).
-* The console's rollout dialog stages versions and scripts without checks; **Stage this instead…** in the script editor keeps a
+* **New…** on the Rollouts page stages versions and scripts without checks; **Stage as rollout…** in the script editor keeps a
   script's checks and arguments. Use `updraftctl fleet rollout create` for OS packages. Downloads, network boot and VMs can't be staged.
 * There is no QR code for setting up an authenticator app: type the key or copy the link.
-* Charts are painted with Qt Widgets; no QML components are used.
 * Verified on macOS only; other platforms follow the repository's "not verified" convention.
 
-## Script history
+## Past scripts
 
 The **Scripts** page lists what the console's signed commands ran: scripts, installs, rollbacks, downloads, network boots,
-OS packages and VMs (not check now, pause or resume), newest first, with the machine, the interpreter, the state, the exit
-code and the checks. Filter it to one machine with the box at the top, or press **Script history** in the Machines
-inspector. Select a job to read its script and its output side by side, with the text's SHA-256. The script is read-only and coloured
+OS packages and VMs (not check now, pause or resume), newest first, with the machine, the state and the exit
+code. Filter it to one machine with the box at the top, or choose **Past scripts** in a machine's **⋯**
+menu. Select a job to read its script, its output and its checks, with the text's SHA-256. The script is read-only and coloured
 for its language; nothing is run or followed. **Open in editor** takes the exact text, arguments and checks into the
 [script editor](#script-editor) and keeps the line below that says whether the text is verified.
 
-![Script history](screenshots/fleet-15-script-history-bash-light.png) ![PowerShell, dark](screenshots/fleet-15-script-history-powershell-dark.png)
+![A past script](screenshots/scripts-1-script-light.png) ![PowerShell, dark](screenshots/scripts-2-output-dark.png)
 
 **Where the text comes from.** The fleet server is a relay that holds no key, so what it stores is a copy of the signed
 command, and the console cannot verify it. The line above the script says which it is:
@@ -674,21 +668,17 @@ The server keeps the list and the text for the commands it still stores (at most
 
 ## Security
 
-With `"report": {"posture": true}` (its own opt-in, see the README's "Security posture") the Machines inspector lists the
-machine's protection settings in words: *On*, *Off*, *3 waiting*, *Unknown (no permission)*, or *Not reported* for a fact the
+With `"report": {"posture": true}` (its own opt-in, see the README's "Security posture") a machine's **Summary** lists its
+protection settings in words: *On*, *Off*, *3 waiting*, *Unknown (no permission)*, or *Not reported* for a fact the
 agent did not send. SIP and Gatekeeper are listed for Macs only. The section shows facts without judging them; compliance rules
 do that, and [examples/rules/security.rules](../examples/rules/security.rules) has some to start from. `updraftctl fleet compliance`
 prints the same facts as the evidence of a failing rule.
 
-![Security facts](screenshots/fleet-18-machine-security-light.png)
-
 **What is no longer there.** When the server's owner limits how long it keeps data (`--keep-output-days` and the others, see
-the README's "What the fleet server keeps"), the page says so: the Output column reads *Removed*, the line under the output
-*The output was removed after 30 days*, and the line at the top how long finished jobs are listed. The Rollouts page
+the README's "What the fleet server keeps"), the page says so: the output reads
+*The output was removed after 30 days*, and the list says how long finished jobs are listed. The Rollouts page
 and a machine's recent installs do the same. Ages for reports and commands are at least 30 days, because staged rollouts are
 judged from them; for a rollout that takes longer, the server's owner sets a longer age.
-
-![Output that was removed](screenshots/fleet-17-removed-output-light.png)
 
 ## Server record
 
@@ -702,27 +692,27 @@ means the server was not started with the fleet's root certificate (`--root`); a
 themselves either way. The view holds the newest 500 entries; `updraftctl fleet audit --after N` reads older ones, and the server can also
 send each entry to a webhook or syslog (README, "Sending the record on").
 
-![Server record](screenshots/fleet-16-server-record-light.png) ![Server record, dark](screenshots/fleet-16-server-record-dark.png)
+![Server record](screenshots/activity-2-record-light.png)
 
 ## Desktop
 
-**Desktop…** in the Machines inspector opens a window for that machine's screen. It asks first: see or control, for how
+**Desktop…** in a machine's **⋯** menu opens a window for that machine's screen. It asks first: see or control, for how
 long, how long to wait for the machine, and the signing key. The person there sees the name of your account. Then it waits until the
 machine has the request and the person there allowed it, and says why when either does not happen.
 
-![Asking](screenshots/fleet-20-desktop-ask-light.png) ![A session, dark](screenshots/fleet-21-desktop-live-dark.png)
+![Asking](screenshots/session-20-desktop-ask-light.png) ![A session, dark](screenshots/session-21-desktop-live-dark.png)
 
 - **The bar** has the display, fit or actual size, the six-digit code the machine's banner shows too, the measured frame rate
   and round trip, the codec, Macros and End.
 - **The keyboard** goes to the machine while the picture has a blue frame. Ctrl+Alt+Shift+Esc gives it back.
-- **Macros** records what you do on the picture, checks and plays the text, or pushes it as a signed command.
+- **Macros** records what you do on the picture, plays it, or sends it as a signed command.
 - **A machine nobody vouched for:** nothing you do is sent until you compared the code with the
-  person there (or the fingerprint on the machine) and pressed **They match**.
+  person there (or the fingerprint on the machine) and pressed **It matches**.
 - **Another key than the one vouched for** ends the connection: the machine has to join again.
 
-![Comparing](screenshots/fleet-23-desktop-first-light.png) ![Another key](screenshots/fleet-22-desktop-changed-key-light.png)
+![Comparing](screenshots/session-24-desktop-first-light.png) ![Another key](screenshots/session-5-terminal-changed-key-light.png)
 
-The console with `--quick` has the same in a window of its own. There a macro is a form instead of text: its name, display and
+A macro is a form: its name, display and
 repeats, a list of steps in the order you give them, and the fields of the chosen step, each checked as you type. Record, Open…
 and Save… fill and keep the same list; positions are in percent of the display. **Send…** signs it as a command that runs without a
 session, and needs none to be open. Closing a window with a live session asks first.
@@ -731,10 +721,10 @@ The server needs `--desk` and the machine's owner must allow it: see [desktop.md
 
 ## Terminal
 
-**Terminal…** in the Machines inspector opens a shell on that machine, with all the rights of its agent. When nobody has
+**Terminal…** on a machine opens a shell there, with all the rights of its agent. When nobody has
 vouched for the machine, it asks you to compare its key first.
 
-![A terminal](screenshots/fleet-51-terminal-live-light.png) ![After it ended](screenshots/fleet-52-terminal-ended-light.png)
+![A terminal](screenshots/trial-terminal-dark.png)
 
 The server needs `--desk` and the machine's owner must allow it: see [terminal.md](terminal.md).
 
@@ -742,11 +732,9 @@ The server needs `--desk` and the machine's owner must allow it: see [terminal.m
 
 With `"report": {"telemetry": true}` an agent also reports its processor load, memory and the space of the volume that holds
 its state, at most once per check interval and at most hourly. The server keeps each as a numeric history of 500 points.
-The Machines inspector shows CPU and memory as sparklines (hover a point for its value and time) and the disk as a pie of
-used and free space; each has an accessible name and a description that states its values in words. The charts show what
+A machine's **Summary** shows CPU and memory as small charts and the disk as a bar of
+used and free space; each states its values in words. The charts show what
 the machine reported and do not judge it; write a compliance rule (`cpu.percent`, `memory.used`, `disk.used`) for that.
-
-![Load charts](screenshots/fleet-14-machine-charts-light.png)
 
 | Fact | Meaning |
 |---|---|

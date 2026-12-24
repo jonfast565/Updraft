@@ -1,9 +1,9 @@
 # Script IDE
 
 Write an installer and design its pages. It is an app, `updraft-ide [SCRIPT.uds]`, and a window of the [fleet console](fleet-console.md)
-(**Packager** > **Script IDE**; in its Qt Quick window the **Fleet** menu of a Mac). Both are the same window (`libs/ide_ui`).
+(**Software**, **Script IDE**; on a Mac also in the **Fleet** menu). Both are the same window (`libs/ide_ui`).
 
-![The IDE](screenshots/ide-form-light.png)
+![The IDE](screenshots/ide-02-form-light.png)
 
 The sidebar has the parts of the installer: the script ([uds-grammar.md](uds-grammar.md)), what it requires, and its custom pages. The part you pick
 fills the middle; what is wrong is listed below it. **The `.uds` file is all there is**: no project file, and what you do in a form is written into the
@@ -45,7 +45,7 @@ can be filled in. Pick a field there and change it at the right.
 - Only pages asked for with `Page custom` are designed here. The built-in ones, files, shortcuts and the registry are written in the script.
 
 ## Requirements
-![The requirements](screenshots/ide-requirements-light.png)
+![The requirements](screenshots/ide-05-requirements-light.png)
 
 The systems it runs on, memory, free disk space, runtimes and other programs, each with the least that will do. They are the script's
 [`Requires`](uds-grammar.md#prerequisites) lines: setup checks them before it installs anything. An empty field isn't checked.

@@ -40,6 +40,7 @@ class UPDRAFT_FLEET_UI_EXPORT MachinesDesk : public QObject {
     Q_PROPERTY(QString chosenText READ chosenText NOTIFY chosenChanged FINAL)      // "3 machines", or the one's name
     Q_PROPERTY(QVariantList chosenBy READ chosenBy NOTIFY chosenChanged FINAL)     // [{status, tone, machines}]
     Q_PROPERTY(int asleep READ asleep NOTIFY chosenChanged FINAL)                  // of the chosen, those not online
+    Q_PROPERTY(QString wakeText READ wakeText NOTIFY chosenChanged FINAL)
     Q_PROPERTY(QString whyNotForget READ whyNotForget NOTIFY chosenChanged FINAL)
     Q_PROPERTY(QString whyNot READ whyNot NOTIFY chosenChanged FINAL)              // the role doesn't allow changes; "" when it does
 public:
@@ -83,6 +84,7 @@ public:
     QString chosenText() const;
     QVariantList chosenBy() const;
     int asleep() const { return int(sleepers().size()); }
+    QString wakeText() const;                     // one machine is woken at once, several are asked about
     QString whyNotForget() const;
     QString whyNot() const;
 

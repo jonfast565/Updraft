@@ -199,7 +199,7 @@ P2b's WebSocket rung. Build A first; it is part of the same path.
 - **Design:** agent config `command_keys: [{key, actions, label}]` (built, since replaced by [accounts](central-control.md)) and `require_cosign: [run-script, netboot, vm,
   packages]`. The command carries two signatures over the same bytes. The agent checks both, so the server is still a
   relay. The console adds a "waiting for second signature" state.
-- **Builds on:** `libs/fleet/src/CommandSigner.cpp`, `Command.cpp` (envelope), `AgentConfig.cpp`, `PushDialog.cpp`.
+- **Builds on:** `libs/fleet/src/CommandSigner.cpp`, `Command.cpp` (envelope), `AgentConfig.cpp`, `SendDesk.cpp`.
   It pairs with plan-live P9's Keychain storage.
 - **Security:** strictly tighter. An agent that doesn't know the new envelope must refuse it, not ignore the second
   signature.
@@ -212,7 +212,7 @@ P2b's WebSocket rung. Build A first; it is part of the same path.
   `security.sip`/`gatekeeper` (macOS), `security.secure_boot`, `os.updates_pending`, `os.reboot_pending`, `os.last_boot`.
   Each is `on`, `off` or `unknown`; unknown is never a pass.
 - **Builds on:** `libs/fleet/RuleSchema` (then regenerate the table with `updraftctl fleet rules reference`),
-  `TelemetryCollector.cpp`, `base::SystemStats`, `CompliancePage`.
+  `TelemetryCollector.cpp`, `base::SystemStats`, `ComplianceDesk`.
 - **Privacy:** scalars only, but posture tells an attacker where to aim. Put it behind its own opt-in,
   `report.posture`, and document it.
 
@@ -230,7 +230,7 @@ P2b's WebSocket rung. Build A first; it is part of the same path.
 - **Gap:** "Rollouts are single commands to a target; there are no staged rings yet" ([fleet-console.md](fleet-console.md),
   Known limits). The 20% guard rail only warns.
 - **Builds on:** `libs/model/src/Rollout.cpp` and `policy rollout` (durable rings stay in the signed policy),
-  `RolloutsPage`, `PushPlanner`. The console proposes the next ring and the publisher signs it; the server never
+  `StagedDesk`, `PushPlanner`. The console proposes the next ring and the publisher signs it; the server never
   advances a ring alone, because it holds no key.
 - **Security:** unchanged. Each ring is an ordinary signed policy edit or command.
 
@@ -240,27 +240,27 @@ P2b's WebSocket rung. Build A first; it is part of the same path.
   ([plan-live.md](plan-live.md)). The server stores output unencrypted ([SECURITY-AUDIT.md](SECURITY-AUDIT.md)).
 - **Design:** seal output to the console's X25519 key (libsodium sealed boxes), named in the signed command. Script bodies
   are sealed to the target machines' keys, which needs plan-live P9's per-machine device key.
-- **Builds on:** `libs/base/src/Crypto.cpp`, `ScriptRunner.cpp`, `InstallLogStream.cpp`, `OutputPane`, `ScriptOutputView`.
-- **Privacy:** a large improvement. Script history then shows "sealed to another console" for commands signed elsewhere.
+- **Builds on:** `libs/base/src/Crypto.cpp`, `ScriptRunner.cpp`, `InstallLogStream.cpp`, `OutputFeed`, `ResultText`.
+- **Privacy:** a large improvement. The Scripts page then shows "sealed to another console" for commands signed elsewhere.
 
 ### 7. Server-side audit log and event export (S-M)
 - **Value:** a durable record of who pushed, signed and changed rules, plus alerts into Slack, a SIEM or syslog without
   a console open.
-- **Gap:** the Activity page is "What happened in this session" only (`libs/fleet_ui/src/ActivityPage.cpp`).
+- **Gap:** the Activity page is "What happened in this session" only (`libs/fleet_ui/src/ActivityDesk.cpp`).
 - **Builds on:** plan-live P3's event ring (when it lands) as the source; `updraft-fleet-server` adds
   `--webhook URL` (HMAC-signed bodies) and `--syslog`. Each signed command already names its serial; add the key
   fingerprint.
 - **Privacy:** export only what the server already holds, with no output bodies by default. The audit log is the relay's
-  own record, so it can be wrong. Label it that way, as Script history does.
+  own record, so it can be wrong. Label it that way, as the Scripts page does.
 
 ### 8. Compliance remediation: "fix the failing machines" (M)
 - **Value:** from a failing rule, one click prepares a signed script or package push to exactly the failing machines.
-- **Gap:** compliance only reports (`CompliancePage`, `RuleEngine.cpp`). Pushing to a filtered set means building the
+- **Gap:** compliance only reports (`ComplianceDesk`, `RuleEngine.cpp`). Pushing to a filtered set means building the
   target by hand.
 - **Builds on:** a rule's optional `remediation` (a script file and interpreter, or a packages op) stored with the rules;
   `PushPlanner` targets the failing machine hashes; the publisher signs as usual. "Unknown" machines are never included.
 - **Security:** the server can suggest a remediation but never sign one. The console shows "The server's copy" for
-  remediation text it didn't author, exactly as Script history does.
+  remediation text it didn't author, exactly as the Scripts page does.
 
 ### 9. Collect a diagnostic bundle (M)
 - **Value:** "send me the logs" without writing a script that cats files into the 1 MiB output.

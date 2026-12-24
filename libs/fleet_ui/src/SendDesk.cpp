@@ -10,6 +10,8 @@
 #include <algorithm>
 #include <iterator>
 
+#include <QCoreApplication>
+
 namespace updraft::fleet_ui {
 
 using fleet::CommandAction;

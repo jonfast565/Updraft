@@ -7,7 +7,7 @@ namespace updraft::fleet_ui {
 
 class ConsoleCore;
 
-// The one question before a script is signed (ScriptRunDialog in a Qt Quick window): exactly what will run, where, and with
+// The one question before a script is signed: exactly what will run, where, and with
 // which key. What is asked about is a copy, so nothing typed meanwhile changes what is signed.
 class UPDRAFT_FLEET_UI_EXPORT RunReview : public QObject {
     Q_OBJECT

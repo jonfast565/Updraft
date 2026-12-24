@@ -118,7 +118,7 @@ updraftctl fleet push ... --action packages --release-updates
 updraftctl fleet push ... --action packages --force-update KB5127648                       # install it now
 ```
 
-In the console these are operations of **Software updates and packages**, with a calendar for the day and a tick for each update a
+In the console these are operations of **Packages and OS updates**, with a field for the day and a tick for each update a
 chosen machine reported.
 
 - **Every hold ends.** On its last day the agent lifts it, also when nobody is there to release it. It looks every 6 hours. When the owner

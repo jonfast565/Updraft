@@ -1,5 +1,4 @@
 #include "updraft/fleet_ui/MachineVms.h"
-#include "updraft/fleet_ui/WorkControls.h"
 
 #include <QDateTime>
 
@@ -11,7 +10,7 @@ MachineVms::MachineVms(ConsoleCore *core, QObject *parent) : QObject(parent), m_
 
 const QList<MachineVms::Act> &MachineVms::all()
 {
-    using A = VmPanel::Allowed;
+    using A = VmFacts::Allowed;
     static const QList<Act> acts{{Op::Start, QT_TR_NOOP("Start"), &A::start, false}, {Op::Stop, QT_TR_NOOP("Stop"), &A::stop, true},
                                  {Op::Suspend, QT_TR_NOOP("Suspend"), &A::suspend, false}, {Op::Resume, QT_TR_NOOP("Resume"), &A::resume, false}};
     return acts;
@@ -30,24 +29,24 @@ void MachineVms::show(const QString &machine, const QJsonObject &facts)
 
 void MachineVms::rebuild()
 {
-    const auto vms = VmPanel::vmsOf(m_facts);
+    const auto vms = VmFacts::vmsOf(m_facts);
     QSet<QString> there;
     for (const auto &vm : vms) there.insert(vm.name);
     m_ticked.intersect(there);
     QList<QVariantMap> rows, snapshots;
-    for (const auto &vm : vms) rows << QVariantMap{{"key", vm.name}, {"name", vm.name}, {"line", VmPanel::lastOpText(vm.lastOp)}, {"ticked", m_ticked.contains(vm.name)}};
-    const auto listed = VmPanel::snapshotsOf(m_facts, one());
+    for (const auto &vm : vms) rows << QVariantMap{{"key", vm.name}, {"name", vm.name}, {"line", VmFacts::lastOpText(vm.lastOp)}, {"ticked", m_ticked.contains(vm.name)}};
+    const auto listed = VmFacts::snapshotsOf(m_facts, one());
     if (std::none_of(listed.begin(), listed.end(), [this](const auto &s) { return s.name == m_snapshot; })) m_snapshot.clear();
-    for (const auto &s : listed) snapshots << QVariantMap{{"key", s.name}, {"name", s.name}, {"line", VmPanel::snapshotDetails(s)}, {"ticked", s.name == m_snapshot}};
+    for (const auto &s : listed) snapshots << QVariantMap{{"key", s.name}, {"name", s.name}, {"line", VmFacts::snapshotDetails(s)}, {"ticked", s.name == m_snapshot}};
     m_rows.put(rows);
     m_snapshots.put(snapshots);
     emit changed();
 }
 
-QStringList MachineVms::fit(bool VmPanel::Allowed::*can) const
+QStringList MachineVms::fit(bool VmFacts::Allowed::*can) const
 {
     QStringList out;
-    for (const auto &vm : VmPanel::vmsOf(m_facts)) if (m_ticked.contains(vm.name) && VmPanel::allowed(vm.lastOp).*can) out << vm.name;
+    for (const auto &vm : VmFacts::vmsOf(m_facts)) if (m_ticked.contains(vm.name) && VmFacts::allowed(vm.lastOp).*can) out << vm.name;
     return out;
 }
 
@@ -88,11 +87,11 @@ void MachineVms::act(int op)
         if (int(a.op) == op) if (const QStringList vms = fit(a.can); !vms.isEmpty()) return m_core->vmOp(m_machine, a.op, vms, {});
 }
 
-bool MachineVms::pictures() const { return !one().isEmpty() && !fit(&VmPanel::Allowed::stop).isEmpty(); }   // it may be running
+bool MachineVms::pictures() const { return !one().isEmpty() && !fit(&VmFacts::Allowed::stop).isEmpty(); }   // it may be running
 
 void MachineVms::picture() { if (pictures()) m_core->requestPicture(m_machine, one()); }
 
-QString MachineVms::snapshotNote() const { return one().isEmpty() ? QString() : VmPanel::snapshotNote(m_facts.value(QStringLiteral("vmsnaps.") + one()).toString(), m_snapshots.count()); }
+QString MachineVms::snapshotNote() const { return one().isEmpty() ? QString() : VmFacts::snapshotNote(m_facts.value(QStringLiteral("vmsnaps.") + one()).toString(), m_snapshots.count()); }
 
 bool MachineVms::snapshotable() const
 {

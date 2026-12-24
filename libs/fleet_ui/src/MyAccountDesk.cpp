@@ -1,7 +1,7 @@
 #include "updraft/fleet_ui/MyAccountDesk.h"
 
 #include "updraft/accounts/AccountRules.h"
-#include "updraft/fleet_ui/DialogParts.h"
+#include "updraft/fleet_ui/ServerReason.h"
 #include "updraft/keys/SigningKey.h"
 
 #include <QClipboard>
@@ -13,7 +13,6 @@ namespace updraft::fleet_ui {
 
 using accounts::AccountRules;
 using ui_style::Tone;
-using P = DialogParts;
 
 namespace {
 void copy(const QString &text) { QGuiApplication::clipboard()->setText(text); }
@@ -150,7 +149,7 @@ void MyAccountDesk::send(const QByteArray &method, const char *path, const QJson
         if (!self || (turn != m_turn && !(always && status == 200))) return;
         if (turn == m_turn) {
             m_busy = false;
-            if (status != 200) m_problem = P::reason(status, answer.value(u"message").toString());
+            if (status != 200) m_problem = ServerReason::text(status, answer.value(u"message").toString());
             emit changed();
         }
         if (status == 200) then(answer);
@@ -174,7 +173,7 @@ QString MyAccountDesk::passwordProblem(const QString &fresh) const
 {
     if (fresh.isEmpty()) return {};
     const std::string why = AccountRules::checkPassword(AccountRules::normalPassword(fresh.toStdString()), session().user);
-    return why.empty() ? QString() : P::reason(400, QString::fromStdString(why));
+    return why.empty() ? QString() : ServerReason::text(400, QString::fromStdString(why));
 }
 
 QString MyAccountDesk::whyNotChange(const QString &current, const QString &fresh, const QString &again) const
@@ -257,7 +256,7 @@ void MyAccountDesk::setFingerprint(const QString &hex)
 QString MyAccountDesk::fingerprintProblem() const
 {
     const std::string why = AccountRules::checkFingerprint(m_fingerprint.trimmed().toLower().toStdString());
-    return why.empty() ? QString() : P::reason(400, QString::fromStdString(why));
+    return why.empty() ? QString() : ServerReason::text(400, QString::fromStdString(why));
 }
 
 QString MyAccountDesk::whyNotSave() const

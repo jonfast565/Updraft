@@ -13,7 +13,7 @@
 
 namespace updraft::fleet_ui {
 
-// The fleet client for the console's widgets: fleet_client::FleetClient on Qt's network, with its listener turned
+// The fleet client for the console: fleet_client::FleetClient on Qt's network, with its listener turned
 // into signals and its JSON into QJson. Lives on the GUI thread.
 class UPDRAFT_FLEET_UI_EXPORT QtFleetClient : public QObject {
     Q_OBJECT

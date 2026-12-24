@@ -10,7 +10,7 @@
 
 #include <memory>
 
-// The Qt face of notify::Gate: QString messages, QSettings preferences and signals for the widgets.
+// The Qt face of notify::Gate: QString messages, QSettings preferences and signals.
 namespace updraft::notify {
 
 struct Notification {

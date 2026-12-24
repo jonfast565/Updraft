@@ -2,7 +2,7 @@
 #include "updraft/fleet/Vms.h"
 #include "updraft/fleet_ui/ConsoleCore.h"
 #include "updraft/fleet_ui/RowsModel.h"
-#include "updraft/fleet_ui/WorkControls.h"
+#include "updraft/fleet_ui/VmFacts.h"
 
 #include <QSet>
 #include <QtQml/qqmlregistration.h>
@@ -52,9 +52,9 @@ signals:
     void changed();
 
 private:
-    struct Act { Op op; const char *verb; bool VmPanel::Allowed::*can; bool asks; };
+    struct Act { Op op; const char *verb; bool VmFacts::Allowed::*can; bool asks; };
     static const QList<Act> &all();
-    QStringList fit(bool VmPanel::Allowed::*can) const;
+    QStringList fit(bool VmFacts::Allowed::*can) const;
     void rebuild();
     ConsoleCore *m_core;
     QString m_machine, m_snapshot;

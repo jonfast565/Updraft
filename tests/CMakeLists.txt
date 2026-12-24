@@ -1,4 +1,4 @@
-# Backend suites run on doctest (tests/support/Test.h) and link no Qt. The suites that use Qt (tests/gui: widgets and Qt
+# Backend suites run on doctest (tests/support/Test.h) and link no Qt. The suites that use Qt (tests/gui: windows and Qt
 # adapters; tests/parity: std code against its former Qt twin) are in QtSuites.cmake, built only when Qt is found.
 find_package(doctest REQUIRED)
 add_library(updraft_doctest STATIC support/Runner.cpp support/Test.h support/CrashTrace.cpp support/CrashTrace.h)
@@ -151,6 +151,7 @@ add_test(NAME old_keys_lint COMMAND ${CMAKE_COMMAND} -DSRC=${PROJECT_SOURCE_DIR}
 if(TARGET Qt6::qmllint)
   add_test(NAME qml_lint COMMAND ${CMAKE_COMMAND} -DSRC=${PROJECT_SOURCE_DIR} -DQML=${CMAKE_BINARY_DIR}/qml -DQMLLINT=$<TARGET_FILE:Qt6::qmllint> -P ${CMAKE_CURRENT_SOURCE_DIR}/qml_lint.cmake)
 endif()
+add_test(NAME widget_lint COMMAND ${CMAKE_COMMAND} -DSRC=${PROJECT_SOURCE_DIR} -P ${CMAKE_CURRENT_SOURCE_DIR}/widget_lint.cmake)
 add_test(NAME qt_free_lint COMMAND ${CMAKE_COMMAND} -DSRC=${PROJECT_SOURCE_DIR} -P ${CMAKE_CURRENT_SOURCE_DIR}/qt_free_lint.cmake)
 updraft_add_test(tst_base_regex SOURCES base/tst_base_regex.cpp LIBS Updraft::base)
 updraft_add_test(tst_base_text SOURCES base/tst_base_text.cpp LIBS Updraft::base)
