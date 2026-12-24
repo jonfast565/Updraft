@@ -1,0 +1,16 @@
+#!/bin/sh
+set -e
+[ "$1" = remove ] || exit 0   # an update restarts the agent when it is done
+# systemctl $1 updraftd. When the agent itself runs this (a fleet script or terminal), stopping it now would end dpkg halfway:
+# then it waits, outside the agent's group, until that script is done and its result is sent.
+service() {
+    if ! grep -q 'updraftd\.service' /proc/self/cgroup; then systemctl "$1" updraftd.service; return; fi
+    MAIN=$(systemctl show -p MainPID --value updraftd.service)
+    TOP=$$
+    while UP=$(awk '/^PPid:/ { print $2 }' "/proc/$TOP/status") && [ "${UP:-0}" -gt 1 ] && [ "$UP" != "$MAIN" ]; do TOP=$UP; done
+    systemd-run --quiet --collect --no-block sh -c \
+        'while kill -0 "$1" 2>/dev/null; do sleep 1; done; sleep 10; systemctl "$2" updraftd.service' sh "$TOP" "$1"
+}
+if [ -d /run/systemd/system ]; then service stop || true; fi
+systemctl disable updraftd.service >/dev/null 2>&1 || true
+/usr/lib/updraft/agent/bin/updraftd uninstall-service --config /etc/updraft/agent.json || true

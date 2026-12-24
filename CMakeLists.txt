@@ -97,6 +97,11 @@ else()
   add_compile_options(-Wall -Wextra -Wpedantic)
 endif()
 
+# An installed program finds the project's libraries beside it, wherever the tree is put.
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  set(CMAKE_INSTALL_RPATH "$ORIGIN:$ORIGIN/../lib")
+endif()
+
 add_subdirectory(libs/base)
 add_subdirectory(libs/db)
 add_subdirectory(libs/db_postgres)
@@ -189,4 +194,8 @@ if(UPDRAFT_WINDOWS_INSTALLER)
     message(FATAL_ERROR "UPDRAFT_WINDOWS_INSTALLER needs Qt Widgets (the tray app and the console) and UPDRAFT_STATIC_SETUP (the stub).")
   endif()
   include(UpdraftWindowsInstaller)
+endif()
+
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  include(UpdraftLinuxPackage)
 endif()

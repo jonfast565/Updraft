@@ -37,6 +37,7 @@ out so installers reach their package mirrors. In the system agent's config:
 | `serve_as` | the address | The address clients use to reach the server, when it differs (behind NAT). |
 | `dnsmasq` | found in the usual sbin folders | An absolute path to dnsmasq. |
 | `ipxe.bios`, `ipxe.efi`, `ipxe.arm64` | | `undionly.kpxe`, `ipxe.efi` and `ipxe-arm64.efi`, pinned by SHA-256, from the downloads folder. dnsmasq needs at least one of them. |
+| `agent_config` | | The agent config new machines get, as an object with at least `public_key`; each gets its host name as `label`. It is sent over plain HTTP, so use a report token that is only for lab machines. |
 | `report_clients` | `false` | Name MACs and addresses in the command's output. Without it the output names host names only. |
 | `work_dir` | `<state_dir>-netboot` | dnsmasq's config, hosts file, leases and TFTP files. These are world-readable, because dnsmasq reads them after it drops root, so they sit beside the private state folder rather than in it. |
 
@@ -72,6 +73,10 @@ as its preseed address, so handing that URL to every client stops it.
    - kickstart: `%post`
 
    Other placeholders are `{{hostname}}`, `{{mac}}` and `{{server}}`.
+
+   To install the Updraft agent too, add `"agent": {"name": "updraft-agent_0.1.0_arm64.deb", "sha256": "..."}` to the profile
+   and `agent_config` to the owner's settings; `{{agent_install}}` in the answer file then installs both. The package has to be in the
+   downloads folder like the other files. [How to build it](../README.md).
 3. Send the profiles to the boot server:
    ```
    updraftctl fleet push ... --action netboot --profiles lab01/profiles.json --machine BOOT_SERVER_ID

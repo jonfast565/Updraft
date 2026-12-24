@@ -409,6 +409,9 @@ person is two steps: the account ends at once, the key when it is gone from the 
 - **A Proxmox VE server is another machine.** The agent holds an API token for it, in its config like the report token; whoever reads that has the token's rights, so
   the docs limit it to one pool, storage and bridge. It goes to the owner's address only, which is `https` or plain `http` on this machine's loopback: no redirect is followed, no proxy used, and an untrusted certificate is
   refused. It is in no message or log, and the results sent to the fleet server name neither the server nor its nodes. What the server answers is untrusted: bounded in size, and names, numbers and states are checked before use.
+- **`updraftd proxmox-setup`** runs as root and starts Proxmox's own tools with separate arguments. Names are checked first, and the agent's own
+  config check passes before anything changes. The token goes into the config (0600) and into no output. It never puts a DHCP server on a bridge with a physical port, an address
+  range in use, or a token another agent may hold. `--nat` turns IP forwarding on, which also lets other networks of that server reach each other unless its firewall says otherwise.
 - **Numbers used again.** Proxmox gives a deleted VM's number to the next one, so the VM's hardware UUID is compared before anything is done to it. Between that look and the
   step itself somebody could still swap the VM; the time is one request long.
 - **Nothing is fetched for a template.** Tart would pull an unknown name from a registry; only a local VM is cloned.

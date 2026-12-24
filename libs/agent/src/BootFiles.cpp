@@ -328,7 +328,7 @@ std::string BootFiles::agentInstall(const NetbootConfig &c, const BootProfile &p
     const std::string ext = p.agent.name.ends_with(".rpm") ? "rpm" : "deb";
     const std::string pkg = "/tmp/updraft-agent." + ext;
     return "curl -fsS -o /tmp/updraft-agent.json " + at + "agent.json && install -D -m 600 /tmp/updraft-agent.json /etc/updraft/agent.json"
-           " && curl -fsS -o " + pkg + ' ' + at + "agent." + ext + " && " + (ext == "rpm" ? "dnf -y install " : "apt-get install -y -q ") + pkg;
+           " && rm -f /tmp/updraft-agent.json && curl -fsS -o " + pkg + ' ' + at + "agent." + ext + " && " + (ext == "rpm" ? "dnf -y install " : "apt-get install -y -q ") + pkg;
 }
 
 // The owner's template with this machine's label: its host name.

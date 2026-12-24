@@ -556,6 +556,7 @@ public:
         REQUIRE(preseed.find("pkgsel/include string curl open-vm-tools\n") != std::string::npos);
         REQUIRE_MESSAGE(preseed.find("curl -fsS -o /tmp/updraft-agent.json http://10.0.2.2:0" + base + "agent.json") != std::string::npos, preseed);
         REQUIRE(preseed.find("apt-get install -y -q /tmp/updraft-agent.deb") != std::string::npos);
+        REQUIRE(preseed.find("rm -f /tmp/updraft-agent.json") != std::string::npos);   // it holds the report token
         UPDRAFT_COMPARE(std::count(preseed.begin(), preseed.end(), '\''), std::ptrdiff_t(2));   // the snippet adds no quotes
         const auto config = base::Json::parse(body(get(port, base + "agent.json")));
         REQUIRE(config);

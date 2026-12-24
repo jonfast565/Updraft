@@ -296,6 +296,9 @@ updraft_add_test(tst_os_packages SOURCES agent/tst_os_packages.cpp LIBS Updraft:
 updraft_add_test(tst_vms SOURCES agent/tst_vms.cpp LIBS Updraft::agent updraft_testsupport)
 updraft_add_test(tst_vm_hosts SOURCES agent/tst_vm_hosts.cpp LIBS Updraft::agent updraft_testsupport)
 updraft_add_test(tst_proxmox SOURCES agent/tst_proxmox.cpp LIBS Updraft::agent updraft_testsupport)
+if(NOT WIN32)   # a Proxmox VE server is Linux
+  updraft_add_test(tst_proxmox_setup SOURCES agent/tst_proxmox_setup.cpp LIBS Updraft::agent)
+endif()
 updraft_add_test(tst_stored_values SOURCES agent/tst_stored_values.cpp LIBS Updraft::agent)
 updraft_add_test(tst_agent_config SOURCES agent/tst_agent_config.cpp LIBS Updraft::agent)
 target_compile_definitions(tst_agent_config PRIVATE UPDRAFT_SOURCE_DIR="${PROJECT_SOURCE_DIR}")

@@ -6,6 +6,7 @@ updraft_add_library(agent
           src/Authenticode.h src/Authenticode.cpp src/AppImage.cpp include/updraft/agent/AppImage.h src/OpenPrograms.cpp include/updraft/agent/OpenPrograms.h src/OsUpdates.cpp src/UpdateHolds.cpp src/VmFolder.cpp include/updraft/agent/VmFolder.h src/LibvirtHost.cpp src/LibvirtSnapshots.cpp include/updraft/agent/LibvirtHost.h src/HyperVHost.cpp include/updraft/agent/HyperVHost.h
           src/TartHost.cpp include/updraft/agent/TartHost.h src/VirtualBoxHost.cpp include/updraft/agent/VirtualBoxHost.h
           src/ProxmoxApi.cpp include/updraft/agent/ProxmoxApi.h src/ProxmoxHost.cpp include/updraft/agent/ProxmoxHost.h
+          src/ProxmoxSetup.cpp include/updraft/agent/ProxmoxSetup.h
           src/BundleRunner.cpp include/updraft/agent/BundleRunner.h
           src/ScriptSecrecy.cpp include/updraft/agent/ScriptSecrecy.h
           src/NearbyConfig.cpp include/updraft/agent/NearbyConfig.h src/NearbyServer.cpp include/updraft/agent/NearbyServer.h

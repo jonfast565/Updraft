@@ -90,7 +90,7 @@ then makes the VMs and installs them; tried with Debian 13 on an arm64 server.
   certificate is always refused; there is no setting to skip the check. The `url` has to use a name the certificate holds.
 - `token` is a secret: keep the config readable by the agent's user only (root for the system agent). Use a token of its own
   user with the rights below, never one of `root@pam`: that one may do everything on the server. No proxy is used for this server.
-- These rights are enough. Name your own storage and each bridge in `networks`; a template to copy has to be in the pool too:
+- `updraftd proxmox-setup` does all of this on the server: see [below](#setting-up-a-proxmox-ve-server). By hand, these rights are enough. Name your own storage and each bridge in `networks`; a template to copy has to be in the pool too:
 
 ```
 pveum pool add updraft
@@ -103,6 +103,31 @@ pveum acl modify /storage/local-lvm -user agent@pve -role UpdraftStore
 pveum acl modify /sdn/zones/localnetwork/vmbr0 -user agent@pve -role UpdraftNet
 pveum user token add agent@pve updraft -privsep 0
 ```
+
+### Setting up a Proxmox VE server
+
+With the agent's [package](../README.md) installed on the server and its config in `/etc/updraft/agent.json` (public key, source, report),
+run as root:
+
+```
+apt install --no-install-recommends dnsmasq-base ipxe   # only for --netboot; without the option, a boot menu entry comes along
+updraftd proxmox-setup --bridge vmbr1 --address 10.20.0.1/24 --nat vmbr0 --netboot --dry-run
+updraftd proxmox-setup --bridge vmbr1 --address 10.20.0.1/24 --nat vmbr0 --netboot
+systemctl restart updraftd
+```
+
+- It makes the pool, the user `agent@pve` with the rights above, and its token, and puts them in the config's `vms`. The token is not shown.
+- `--address` makes the bridge, without a physical port, and brings up only that one. The old network file is kept as
+  `/etc/network/interfaces.before-updraft`. Without `--address` it uses a bridge that is there.
+- `--nat` lets the machines on the new bridge reach out through another one. **This turns IP forwarding on for the whole server.**
+- `--netboot` makes the agent the [boot server](netboot.md) on that bridge, with Debian's iPXE. It refuses a bridge with a physical
+  port, since it would answer DHCP on your network.
+- Everything is checked before anything is changed, and `--dry-run` shows the steps. Run it again to change something; it keeps the token.
+  With another `--storage`, `--bridge` or `--pool` the rights on the old one stay: take them away with `pveum acl delete`.
+- To let new machines enrol, add `netboot.agent_config` yourself: it goes over plain HTTP on that bridge.
+
+To undo it: `pveum user delete agent@pve`, `pveum pool delete updraft`, `pveum role delete` for `UpdraftVms`, `UpdraftStore` and `UpdraftNet`,
+and take the bridge out in Proxmox's page.
 
 ## The command
 

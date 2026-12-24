@@ -712,6 +712,12 @@ has no uninstall hook. Versions map `1.2.0-beta.1` → `1.2.0~beta.1`. `--agent-
 `/etc/updraft/agent.json` (0600) only when none exists. Once the agent updates the product, `dpkg -l` / `rpm -q` / `pkgutil`
 still show the version that was packaged.
 
+**The agent's own Linux package.** On Debian or Ubuntu, `cmake --build BUILD --target updraft_agent_deb` writes
+`updraft-agent_<version>_<arch>.deb` with `updraftd`, `updraftctl` and the self-update helper (no Qt, no window; everything in
+`/usr/lib/updraft/agent`). Build it on the oldest release it is for. It needs `dpkg-dev` and `file` there. It starts the service once there is an
+`/etc/updraft/agent.json`, which it never replaces; removing the package keeps that and `/var/lib/updraft`, purging deletes both.
+It is the package a netboot profile's `agent` names for Debian and Ubuntu machines. There is no `.rpm` of it yet.
+
 ## Vendor installers
 An artifact can be a vendor's MSI, setup `.exe`, `.pkg`, Qt Installer Framework installer or a `.dmg` with an application, hosted with the release or pinned to the vendor's
 https URL. Off by default; enable per machine with `external_installers: {enabled, products, hosts, licenses}`. See
