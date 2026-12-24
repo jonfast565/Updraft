@@ -59,8 +59,10 @@ if(TARGET Qt6::Widgets)
   updraft_add_qt_test(tst_script_editor SOURCES gui/fleet_ui/tst_script_editor.cpp LIBS Updraft::fleet_ui Updraft::agent Updraft::package Updraft::uds_lang updraft_fleetserver updraft_testsupport
                       Updraft::io_curl Updraft::io_qt Qt6::Widgets)
   updraft_add_qt_test(tst_quick_text SOURCES gui/fleet_ui/tst_quick_text.cpp LIBS Updraft::fleet_ui Qt6::Quick Qt6::Widgets)
-  updraft_add_qt_test(tst_packager_ui SOURCES gui/packager/tst_packager_ui.cpp LIBS Updraft::packager_ui updraft_testsupport Qt6::Widgets)
-  target_include_directories(tst_packager_ui PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/packager)
+  foreach(suite tst_packager_desk tst_packager_ui tst_packager_view)   # the models, the window, the old console's widgets
+    updraft_add_qt_test(${suite} SOURCES gui/packager/${suite}.cpp LIBS Updraft::packager_ui updraft_testsupport Qt6::Widgets Qt6::Quick)
+    target_include_directories(${suite} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/packager)
+  endforeach()
   updraft_add_qt_test(tst_saved_keys_ui SOURCES gui/fleet_ui/tst_saved_keys_ui.cpp LIBS Updraft::fleet_ui updraft_fleetserver updraft_testsupport Qt6::Widgets)
   updraft_add_qt_test(tst_ide_ui SOURCES gui/ide/tst_ide_ui.cpp LIBS Updraft::ide_ui Updraft::package Updraft::setup Updraft::setup_ui updraft_testsupport Qt6::Widgets)
   target_compile_definitions(tst_ide_ui PRIVATE UPDRAFT_EXAMPLES_DIR="${PROJECT_SOURCE_DIR}/examples")

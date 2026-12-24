@@ -1,7 +1,7 @@
 #include "updraft/packager_ui/PackagerView.h"
 
-#include "updraft/base/Fs.h"
 #include "updraft/keys/KeyRing.h"
+#include "updraft/packager_ui/Maker.h"
 #include "updraft/packager/Platforms.h"
 #include "updraft/packager/Recognizer.h"
 #include "updraft/publish/PolicyPublisher.h"
@@ -17,8 +17,6 @@
 #include <QSettings>
 #include <QUrl>
 #include <QVBoxLayout>
-
-#include <filesystem>
 
 namespace updraft::packager_ui {
 
@@ -243,14 +241,10 @@ void PackagerView::start(bool replace)
     publish::GitHubPublisher::Config to;
     to.apiBase = m_api;
     if (github) to.token = keys::KeyRing::shared().githubToken(m_api);
-    m_job->start([this, found, recipe, release, folder, key, notes, replace, github, to, repo = m_output->repo().toStdString()] {
-        const auto step = [this](const std::string &s) { m_job->say(qs(s)); };
-        const Packager p({step, [this] { return m_job->cancelled(); }});
-        const base::ScratchDir work;
-        auto m = release ? p.release(found, recipe, github ? work.path() : folder, key.key, notes) : p.build(found, recipe, folder, replace);
-        if (github && m.ok()) m.error = !m_job->commit() ? "cancelled" : upload(m.folder, recipe, to, repo, notes, step);
-        if (github) m.folder = to.apiBase == publish::Destination::kGitHubApi ? "https://github.com/" + repo + "/releases/tag/v" + recipe.version : std::string();
-        return std::function<void()>([this, m, release] { finish(m, release); });
+    const Maker::Order order{found, recipe, release, github, replace, folder, key.key, notes, m_output->repo().toStdString(), to};
+    m_job->start([this, order] {
+        const Maker maker({{[this](const std::string &s) { m_job->say(qs(s)); }, [this] { return m_job->cancelled(); }, {}}, [this] { return m_job->commit(); }});
+        return std::function<void()>([this, m = maker.run(order), release = order.release] { finish(m, release); });
     });
     refresh();
     m_hint->setText(QStringLiteral("Starting…"));
@@ -263,26 +257,6 @@ bool PackagerView::saveToken()
     if (keys::KeyRing::shared().saveGithubToken(m_api, m_output->token().toStdString(), &why)) { m_output->tokenSaved(); return true; }
     say(qs(why), Tone::Danger);
     return false;
-}
-
-std::string PackagerView::upload(const std::string &folder, const Recipe &recipe, const publish::GitHubPublisher::Config &to, const std::string &repo, const std::string &notes, const std::function<void(const std::string &)> &step)
-{
-    publish::GitHubPublisher::Upload u;
-    u.tag = "v" + recipe.version;
-    u.title = recipe.name + " " + recipe.version;
-    u.notes = notes;
-    std::error_code ec;
-    for (const auto &e : std::filesystem::directory_iterator(base::Fs::path(folder), ec)) {
-        const std::string file = base::Fs::utf8(e.path()), name = base::Fs::utf8(e.path().filename());
-        if (name == "manifest.json") u.manifest = base::Fs::readFile(file, 16 * 1024 * 1024).value_or(std::string());
-        else if (name == "manifest.json.sig") u.signature = base::Fs::readFile(file, 4096).value_or(std::string());
-        else if (name != "index.json") u.files.push_back(file);   // that one is for folders
-    }
-    if (u.manifest.empty() || u.signature.empty() || u.files.empty()) return "The release could not be read back.";
-    const std::size_t slash = repo.find('/');
-    publish::GitHubPublisher gh(to);
-    const auto done = gh.publishRelease({repo.substr(0, slash), repo.substr(slash + 1)}, u, step);
-    return done ? std::string() : done.error().message;
 }
 
 void PackagerView::finish(const Packager::Made &m, bool release)

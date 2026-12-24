@@ -1,4 +1,4 @@
-// The packager's screen: a file goes in, what matters for it is asked, and a package or a signed release comes out (offscreen).
+// The packager's widgets, which the console's old window still shows; they go with it. The new screen: tst_packager_ui.
 // UPDRAFT_SCREENSHOTS=<dir> also saves it in light and dark mode.
 #include "../support/Snap.h"
 #include "FakeGitHub.h"
@@ -95,12 +95,12 @@ const std::string kScript = "#!/bin/sh\nexit 0\n";
 
 } // namespace
 
-class TstPackagerUi {
+class TstPackagerView {
 public:
     void aFileFillsItselfIn()
     {
         Bench b;
-        b.snap("packager-1-drop");
+        b.snap("packager-old-1-drop");
         b.open(b.put("notes.exe", ProgramSamples::windows(0x8664, 2, {"Acme Notes", "2.1.0", "Acme Ltd"})));
         const auto *f = b.view->form();
         UPDRAFT_COMPARE(b.view->headline()->text(), QString("Windows program"));
@@ -111,7 +111,7 @@ public:
         REQUIRE((!f->arguments()->isVisible() && !f->attended()->isVisible() && !f->start()->isVisible() && !b.view->notes()->isVisible()));
         REQUIRE(b.view->makeButton()->isEnabled());
         b.view->output()->folderEdit()->setPath("/Users/Shared/Packages");
-        b.snap("packager-2-program");
+        b.snap("packager-old-2-program");
 
         f->name()->selectAll();
         QTest::keyClicks(f->name(), "Better Notes");   // the ID follows, until it is typed itself
@@ -132,7 +132,7 @@ public:
         const auto *f = b.view->form();
         REQUIRE((f->attended()->isVisible() && f->attended()->isChecked() && f->arguments()->isVisible() && f->way()->isVisible() && !f->folder()->isVisible()));
         REQUIRE(b.view->notes()->text().contains("external_installers"));
-        b.snap("packager-3-installer");
+        b.snap("packager-old-3-installer");
         f->way()->setCurrentIndex(1);   // or it is only a program after all
         REQUIRE((!f->attended()->isVisible() && f->folder()->isVisible()));
         REQUIRE(!b.view->notes()->text().contains("external_installers"));
@@ -153,7 +153,7 @@ public:
         const QString file = b.dir.filePath("out/tidy-up-1.2.0-" + QString::fromStdString(base::Platform::currentPlatformId()) + ".upkg");
         REQUIRE_MESSAGE(QFileInfo::exists(file), qPrintable(b.view->message()->text()));
         REQUIRE(b.view->message()->text().endsWith("is ready."));
-        b.snap("packager-4-made");
+        b.snap("packager-old-4-made");
 
         int asked = 0;
         bool answer = false;
@@ -197,7 +197,7 @@ public:
         REQUIRE((!f->attended()->isChecked() && f->version()->text().startsWith("4.0")));
         REQUIRE(f->fromLastTime()->isVisible());
         UPDRAFT_COMPARE(f->fromLastTime()->text(), QString("As last time: ID, arguments, who clicks."));
-        b.snap("packager-10-as-last-time");
+        b.snap("packager-old-10-as-last-time");
         thing("4.0", "Somebody Else");   // the same name from others is another thing
         UPDRAFT_COMPARE(f->product()->text(), suggested);
         thing("4.0");
@@ -231,7 +231,7 @@ public:
         o->keyEdit()->setPath(b.put("release.key", secret));
         b.make();
         REQUIRE_MESSAGE(b.view->message()->text().contains("is signed"), qPrintable(b.view->message()->text()));
-        b.snap("packager-5-release");
+        b.snap("packager-old-5-release");
         settings.sync();
         const QByteArray kept = readAll(ini);
         REQUIRE((kept.contains("release.key") && !kept.contains(QByteArray::fromStdString(secret))));
@@ -266,7 +266,7 @@ public:
         o->repoEdit()->setText("acme/tidy");
         REQUIRE(b.view->hint()->text().contains("token"));
         o->tokenEdit()->setText("ghp_madeUp");
-        b.snap("packager-8-github");
+        b.snap("packager-old-8-github");
         b.make();
         REQUIRE_MESSAGE(b.view->message()->text().endsWith("is signed and on GitHub."), qPrintable(b.view->message()->text()));
         REQUIRE((o->token().isEmpty() && o->tokenEdit()->placeholderText() == "Saved on this computer"));
@@ -279,7 +279,7 @@ public:
 
         QSignalSpy wanted(b.view, &PackagerView::rolloutRequested);
         REQUIRE(b.view->rolloutButton()->isVisible());
-        b.snap("packager-9-on-github");
+        b.snap("packager-old-9-on-github");
         b.view->rolloutButton()->click();
         UPDRAFT_COMPARE(wanted.size(), 1);
         UPDRAFT_COMPARE(wanted[0][0].toString() + '|' + wanted[0][1].toString(), QString("tidy|1.0.0"));
@@ -293,7 +293,7 @@ public:
         b.open(b.put("nothing.txt", ""));
         REQUIRE_MESSAGE((b.view->message()->text().startsWith("nothing.txt can't be packaged: ") && b.view->message()->text().contains("empty")), qPrintable(b.view->message()->text()));
         REQUIRE((b.view->dropArea()->isVisible() && !b.view->makeButton()->isVisible()));
-        b.snap("packager-6-refused");
+        b.snap("packager-old-6-refused");
         b.open(b.put("tidy 1.0.sh", kScript));   // and the next one starts afresh
         REQUIRE((!b.view->message()->isVisible() && b.view->form()->isVisible()));
         b.view->startOver();
@@ -323,7 +323,7 @@ public:
         REQUIRE((f->start()->isVisible() && f->start()->currentText() == "install.sh" && f->arguments()->isVisible()));
         f->start()->setCurrentIndex(0);
         REQUIRE((f->recipe().start.empty() && !f->arguments()->isVisible()));
-        b.snap("packager-7-folder");
+        b.snap("packager-old-7-folder");
     }
 
     void workStopsWhenAsked()
@@ -378,13 +378,13 @@ public:
     }
 };
 
-UPDRAFT_CASE(TstPackagerUi, aFileFillsItselfIn)
-UPDRAFT_CASE(TstPackagerUi, anInstallerNobodyKnowsNeedsAPerson)
-UPDRAFT_CASE(TstPackagerUi, aPackageIsMadeAndReplacedOnlyWhenAsked)
-UPDRAFT_CASE(TstPackagerUi, correctionsAreRememberedForTheSameThing)
-UPDRAFT_CASE(TstPackagerUi, aReleaseIsSignedWithAKeyThatIsNotKept)
-UPDRAFT_CASE(TstPackagerUi, aReleaseGoesToGitHub)
-UPDRAFT_CASE(TstPackagerUi, whatCannotBePackagedSaysWhy)
-UPDRAFT_CASE(TstPackagerUi, aFolderIsDropped)
-UPDRAFT_CASE(TstPackagerUi, workStopsWhenAsked)
-UPDRAFT_CASE(TstPackagerUi, everyControlHasAName)
+UPDRAFT_CASE(TstPackagerView, aFileFillsItselfIn)
+UPDRAFT_CASE(TstPackagerView, anInstallerNobodyKnowsNeedsAPerson)
+UPDRAFT_CASE(TstPackagerView, aPackageIsMadeAndReplacedOnlyWhenAsked)
+UPDRAFT_CASE(TstPackagerView, correctionsAreRememberedForTheSameThing)
+UPDRAFT_CASE(TstPackagerView, aReleaseIsSignedWithAKeyThatIsNotKept)
+UPDRAFT_CASE(TstPackagerView, aReleaseGoesToGitHub)
+UPDRAFT_CASE(TstPackagerView, whatCannotBePackagedSaysWhy)
+UPDRAFT_CASE(TstPackagerView, aFolderIsDropped)
+UPDRAFT_CASE(TstPackagerView, workStopsWhenAsked)
+UPDRAFT_CASE(TstPackagerView, everyControlHasAName)
