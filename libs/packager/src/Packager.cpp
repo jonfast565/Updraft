@@ -124,7 +124,9 @@ std::string Packager::makePackage(const Finding &found, const Recipe &recipe, co
     if (!script.ok()) return "its install script is not right: " + (script.diagnostics.empty() ? std::string("unknown") : script.diagnostics.front().toString());
     if (m_host.cancelled && m_host.cancelled()) return "cancelled";
     step("Compressing");
-    const auto built = pkg::Package::build(file, {1, recipe.product, recipe.version, recipe.platform}, script.program->dump(), {}, files.path());
+    pkg::BuildOptions build;
+    if (Platforms::old(recipe.platform)) build.compression = pkg::BuildOptions::Compression::Gzip;
+    const auto built = pkg::Package::build(file, {1, recipe.product, recipe.version, recipe.platform}, script.program->dump(), {}, files.path(), build);
     return built ? std::string() : built.error().message;
 }
 

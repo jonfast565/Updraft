@@ -245,6 +245,15 @@ std::optional<Program> Program::fromJson(const Json &o, std::string *err)
     return p;
 }
 
+std::string Program::family(std::string_view platform)
+{
+    const std::string os(platform.substr(0, platform.find('-')));
+    if (os == "windows9x" || os == "windowsnt") return "windows";
+    return os == "macosx" || os == "macos9" ? "macos" : os;
+}
+
+bool Program::forOldSystem(std::string_view platform) { return family(platform) != platform.substr(0, platform.find('-')); }
+
 int Program::functionIndex(std::string_view n) const
 {
     for (int i = 0; i < int(functions.size()); ++i)

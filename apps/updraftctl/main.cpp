@@ -398,7 +398,8 @@ public:
     {
         Cli c("package");
         Common::script(c).add(Common::output("Output .upkg")).add({"uninstall", "script", "Separate uninstall script", ""})
-            .add({"level", "n", "zstd compression level (default 9)", ""});
+            .add({"level", "n", "Compression level (default 9)", ""})
+            .add({"compression", "how", "zstd, or gzip, which the clients for old systems need (default: by platform)", ""});
         if (const int rc = c.parse(args, 1, 1); rc != Cli::kContinue) return rc;
         if (!c.isSet("output") || !c.isSet("payload")) { std::cerr << "error: package needs -o and --payload\n"; return kUsage; }
         uds::CompileOptions co;
@@ -418,6 +419,11 @@ public:
         pkg::BuildOptions bo;
         std::int64_t level = 0;   // not a number: 0, as before
         if (c.isSet("level")) bo.compressionLevel = Text::toInt64(c.value("level"), &level) ? int(level) : 0;
+        const bool old = uds::Program::forOldSystem(info.platform);
+        const std::string how = c.isSet("compression") ? c.value("compression") : old ? "gzip" : "zstd";
+        if (how != "gzip" && how != "zstd") { std::cerr << "error: --compression is zstd or gzip\n"; return kUsage; }
+        if (how == "zstd" && old) { std::cerr << "error: the client for " << info.platform << " opens gzip packages only\n"; return kUsage; }
+        bo.compression = how == "gzip" ? pkg::BuildOptions::Compression::Gzip : pkg::BuildOptions::Compression::Zstd;
         const std::string out = c.value("output");
         const auto b = pkg::Package::build(out, info, r.program->dump(), uninstall, co.payloadDir, bo);
         if (!b) { std::cerr << "error: " << b.error().message << "\n"; return kFail; }

@@ -8,7 +8,7 @@
 #include <string_view>
 #include <vector>
 
-// .upkg = zstd-compressed POSIX ustar (inspect with `zstd -dc x.upkg | tar t`):
+// .upkg = POSIX ustar, compressed with zstd, or with gzip for old systems (inspect with `zstd -dc x.upkg | tar t` or `tar tzf x.upkg`):
 //   package.json    first entry: {format_version, product, version, platform}
 //   install.udsc    compiled install script (UDS IR for `platform`)
 //   uninstall.udsc  optional compiled uninstall script
@@ -52,7 +52,9 @@ struct UPDRAFT_PACKAGE_EXPORT PackageContents {
 };
 
 struct UPDRAFT_PACKAGE_EXPORT BuildOptions {
+    enum class Compression { Zstd, Gzip };
     int compressionLevel = 9;
+    Compression compression = Compression::Zstd;   // what is read tells by itself
 };
 
 class UPDRAFT_PACKAGE_EXPORT Package {

@@ -131,7 +131,10 @@ struct UPDRAFT_UDS_LANG_EXPORT Program {
     static std::optional<Program> fromJson(const base::Json &o, std::string *err = nullptr);
     static std::optional<Program> parse(std::string_view udsc, std::string *err = nullptr);
 
-    std::string os() const { return target.substr(0, target.find('-')); }   // "macos" of "macos-arm64"
+    std::string os() const { return family(target); }   // "macos" of "macos-arm64" and "macosx-ppc"
+    // windows, macos or linux: what a script's ${IsWindows} means. Old systems belong to the one they were before.
+    static std::string family(std::string_view platform);
+    static bool forOldSystem(std::string_view platform);   // one of those with a client of their own
     int functionIndex(std::string_view name) const;   // case-insensitive (Unicode simple folding), -1 if absent
     int instructionCount() const;
 };
