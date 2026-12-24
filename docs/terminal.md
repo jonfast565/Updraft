@@ -33,12 +33,12 @@ session can't wait for a second person.
 
 ## A session
 
-1. In Machines, select one and press **Terminal…**. Choose how long, and how long to wait for the machine; give your name and the
+1. In Machines, select one and press **Terminal…**. Choose how long, how long to wait for the machine, and the
    signing key. The console signs a `terminal` command for that one machine. The agent gets it with its next report, so a machine
    with a long `check_interval_minutes` needs a long wait. An agent from before there were terminals does not answer.
-2. **The first time, compare.** The console says *First connection: not verified*. No shell runs until you press **They match**.
-   Run this on the machine over a way in you already trust, and compare: `sudo updraftd desk-fingerprint --config /etc/updraft/agent.json`.
-   It is the same key as for screen sharing, so a machine you compared there is known here. The machine waits 10 minutes.
+2. **Is it that machine?** When somebody [vouched](central-control.md#machines) for its key, or it joined with your own code, there is nothing to do. Otherwise the console says
+   *Nobody has vouched for this machine*, and no shell runs until you press **They match**. Run this on the machine over a way in you already trust, and compare:
+   `sudo updraftd fingerprint --config /etc/updraft/agent.json`. The machine waits 10 minutes. If your account may vouch, that also vouches for it, for everybody; otherwise you are asked again next time.
 3. Click the terminal to type. Every key goes there, Tab and Escape included, until you press **Ctrl+Alt+Shift+Esc**.
 
 ![Asking](screenshots/fleet-50-terminal-ask-light.png) ![A terminal](screenshots/fleet-51-terminal-live-dark.png)

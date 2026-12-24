@@ -1,12 +1,12 @@
 # Seeing and controlling a machine's screen, and macros
 
 From the fleet console's **Desktop** window an operator can see a machine's screen, control it with mouse and keyboard, and
-play macros on it. It is off until the machine's owner turns it on, the person at the screen is asked and sees a banner the
+play macros on it. It is off until it is turned on for the machine, the person at the screen is asked and sees a banner the
 whole time, and the fleet server passes on only sealed messages.
 
 ## Turning it on
 
-**On the machine**, in the agent's config (nothing sent to the agent can change these):
+**For the machine**, in the agent's config, or for many from the [console's settings](central-control.md#settings). To keep it off whatever the fleet says, add `"locks": ["desktop"]`; to be asked always, `"locks": ["desktop.ask"]`:
 
 ```json
 "report": {"url": "https://fleet.example.com:8444/v1/report", "commands": true},
@@ -72,16 +72,16 @@ The relay keeps its sessions in memory: after a server restart, ask to connect a
 ## A session
 
 1. In Machines, select one and press **Desktop…**. Choose seeing or controlling, how long, and how long to wait for the
-   machine; give your name and the signing key. The console signs a `desktop` command. The agent gets it with its next
+   machine, and the signing key. The console signs a `desktop` command. The agent gets it with its next
    report, so a machine with a long `check_interval_minutes` needs a long wait.
-2. The person at the machine sees what is asked for and the name the operator gave, marked as not verified, with **Deny** as
+2. The person at the machine sees what is asked for and the name of your account from the [trust file](central-control.md), with **Deny** as
    the default. No answer in 30 seconds is Deny.
 3. A red banner on every screen says who sees or controls it, with **End**. The banner and the console show the same six
    digits.
-4. **The first time, compare.** The console says *First connection: not verified*, and sends nothing you type or click, until
-   you press **They match**. Ask the person at the machine to read you the code in the red banner. With nobody there, run this
-   on the machine, as the agent's user, over a way in you already trust, and compare the fingerprint:
-   `sudo updraftd desk-fingerprint --config /etc/updraft/agent.json`. If they differ, press **They differ**: something
+4. **Is it that machine?** When somebody [vouched](central-control.md#machines) for its key, or it joined with your own code, there is nothing to do. Otherwise the console says
+   *Nobody has vouched for this machine*, and sends nothing you type or click until you press **They match**. Ask the person at the machine to read you the code in the red banner. With nobody
+   there, run this on the machine, as the agent's user, over a way in you already trust, and compare the fingerprint:
+   `sudo updraftd fingerprint --config /etc/updraft/agent.json`. If they differ, press **They differ**: something
    between you and the machine answered in its place.
 5. Click the picture to type on the machine. Every key goes there, including the console's own shortcuts, until you press
    **Ctrl+Alt+Shift+Esc** or click elsewhere. (Shortcuts your own system keeps to itself, such as ⌘Tab, stay with you.)
@@ -90,9 +90,8 @@ The relay keeps its sessions in memory: after a server restart, ask to connect a
 ![First connection](screenshots/fleet-23-desktop-first-light.png) ![Consent](screenshots/desk-1-consent-light.png)
 ![Banner](screenshots/desk-2-banner.png)
 
-Then the console remembers the machine's key. If another one answers later, it is refused and both fingerprints are shown.
-**Connect and compare** only if you know why it changed (the agent's state folder was deleted, say): it is compared like a first
-connection, and the old key stays the machine's until you press **They match**.
+If your account may vouch for machines, **They match** also vouches for it, and nobody has to compare again. Otherwise you are asked again next time. A machine
+whose key does not follow from the one somebody vouched for is refused: it has to [join again](central-control.md#machines).
 
 **Who is asking.** The signer's account in the [trust file](central-control.md) must be allowed `desktop` or `macro`, and the question, banner and history show that account's name: "Asked by Alex from IT. This computer
 checked their signature." `desktop` can't need two people, because a live session can't wait for a second person; `macro` can.
@@ -141,7 +140,7 @@ outside 0 to 1, a key pressed and never released, more than 2,000 steps, or more
 
 ```
 updraftctl fleet macro check licence.json
-updraftctl fleet push ... --action macro --macro licence.json --operator "Alex from IT" --machine ID
+updraftctl fleet push ... --action macro --macro licence.json --machine ID
 ```
 
 A pushed macro needs the owner's `macros`, then the same question, banner and End button, and ends after `max_minutes`. It acts on

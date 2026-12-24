@@ -17,7 +17,7 @@ A signed `restart` command restarts a machine. The command says nothing about wh
 - `window`: the only time it may happen, in local time. Without it the `maintenance_window` counts; without either, any time.
 
 ```
-updraftctl fleet push --server URL --token T --key publisher.key --action restart --group lab
+updraftctl fleet push --server URL --action restart --group lab
 ```
 
 In the console it is **Restart the machine** in the Push wizard. **Stop** in the Scripts page calls a planned one off.

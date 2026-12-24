@@ -54,8 +54,8 @@ updraftctl external add fix.applescript --platform macos9-ppc -o fix.json
 updraftctl external add Demo.sit --platform macos9-ppc -o demo.json
 updraftctl external add Editor.dmg --platform macosx-x86 -o editor.json
 updraftctl external add Setup.exe --platform windows9x-x86 --type custom --arg /S -o setup.json
-updraftctl release create --key release.key --product fix --version 1.0.0 --external fix.json --to dir:/path/to/updates
-updraftctl policy promote fix 1.0.0 --file /path/to/updates/channels.json --key release.key
+updraftctl release create --product fix --version 1.0.0 --external fix.json --to dir:/path/to/updates
+updraftctl policy promote fix 1.0.0 --file /path/to/updates/channels.json
 ```
 
 Copy the folder to a CD or a file share, or serve it. The old computers only read it.
@@ -143,6 +143,27 @@ Put `config.jsn` beside the program. At its next check the client joins, and tak
 - It acts only while it runs: at its start and at each check.
 - A copy of the disk is noticed once both have reported, a computer set back from a backup goes on by itself.
 - Tried on Windows 95 and Mac OS 9.2 in emulators: joining, reporting, settings from the server and from a person, and installing what they name.
+
+## Commands
+
+A member with `"commands": true` under `report` takes signed commands, as every agent does: the client checks the signature, the account and its right, the date, the number and the target itself.
+It gets them with the answer to a report, so **at its next check**, and only while it runs. Give a command long enough to be valid (`--valid-for`).
+
+| Command | |
+|---|---|
+| `check-now`, `pause`, `resume` | as the agent. Paused, it installs nothing by itself and refuses an install (`held`) |
+| `install`, `rollback` | for the products in its settings; an install outside the maintenance window needs `--override-window` |
+| `run-script` | `.bat` and `.cmd` on Windows, AppleScript on Macs, `sh`, `bash` and `zsh` on Mac OS X. `scripts.enabled` and `scripts.interpreters` have to allow it |
+| `collect` | the files that `collect.entries` names |
+| everything else | refused with `old-system`: a live session needs fresh random keys at both ends, and there is nothing here to run VMs, network boot or OS packages with |
+
+- Scripts, their output and collected files are [encrypted](encrypted-scripts.md) as everywhere, so the machine has to be vouched for.
+- **The output comes when the script has ended**, in one go. Mac OS 9 gives a script's error text and nothing else; Windows 95 to Me leaves out what programs write as errors.
+- Checks of the kind `program` are refused with `old-system`, arguments that cannot be passed there safely with `arguments` (on Mac OS 9: any).
+- One command after the other. A computer that went off in the middle reports `interrupted`.
+- Collected files are not compressed, so less of a long log fits than with the agent.
+- An install of the client itself is reported by the client that comes after it.
+- **Tried** on Windows 95 and Mac OS 9.2 in emulators and on this Mac with the Mac OS X client. Not tried on Windows 3.1, on NT or on a 68K Mac.
 
 ## Settings
 

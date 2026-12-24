@@ -952,7 +952,7 @@ const char *const kUsageText =
     "       updraftctl fleet pending --server URL --token T [--json]\n"
     "       updraftctl fleet cosign ID --server URL --token T --key FILE [--yes]   (shows all of it, then signs the same bytes)\n"
     "       updraftctl fleet decline ID --server URL --token T [--yes]\n"
-    "       updraftctl fleet push ... --action macro --macro FILE --operator NAME     (play mouse and keyboard steps; the person there is asked)\n"
+    "       updraftctl fleet push ... --action macro --macro FILE                     (play mouse and keyboard steps; the person there is asked)\n"
     "       updraftctl fleet macro check FILE                               (is this macro valid? nothing is sent)\n"
     "       updraftctl fleet netboot example --kind debian|ubuntu|rhel|windows|proxmox --dir DIR [--arch amd64|arm64] [--hypervisor vmware|qemu]\n"
     "       updraftctl fleet netboot windows-files ISO-OR-FOLDER --dir DIR [--name PREFIX]   (WinPE's files for a windows profile)\n"

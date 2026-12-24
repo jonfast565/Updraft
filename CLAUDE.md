@@ -32,7 +32,7 @@ telemetry and compliance and pushes signed commands through `updraft-fleet-serve
 - There is more than one agent: `updraftd` (`libs/agent`), and the clients for old systems on `libs/lite`: `apps/updraft9x` (two programs: Windows 3.1 to Me, and NT 3.1 to 8.1),
   `apps/updraft-macos9` (System 6 to Mac OS 9, for 68K and PowerPC) and `apps/updraft-macosx`. **A change to one is ported to the others as far as they can take it**, in the same piece of work:
   put it in code they share (`libs/model`, `libs/lite`) where that works, with a test in `tests/lite`. What can't be ported (they have no
-  sessions and only four commands) is said in `docs/old-systems.md` and to the user. A client that can't be built or tried here is named as such.
+  sessions, and of the commands only the seven in `lite::Commands`) is said in `docs/old-systems.md` and to the user. A client that can't be built or tried here is named as such.
   Their TLS, random numbers and signature checks (`libs/lite/cross`, `lite::RandomPool`) are for connections and vendors' installers only: never make a key with them. A computer's own key is worked out (`lite::Membership`), and `check_no_keys.py` fails the build when a program could make one by chance.
 - `tests/*`: one doctest suite per area (`tests/support/Test.h`), registered with `updraft_add_test()` in `tests/CMakeLists.txt`,
   linking no Qt; suites for widgets and Qt adapters live in `tests/gui` (`updraft_add_qt_test()`). Mutation-fuzz tests in

@@ -426,7 +426,7 @@ See the README's table of what each kind of work supports on each platform.
 ![Joining](screenshots/fleet-60-joining-light.png) ![Settings](screenshots/fleet-61-machine-settings-light.png)
 
 **Machines, Joining.** *New code…* makes a code for one or more machines. It is shown once, with the command for the machine, or *Save settings file…* writes an `agent.json` with the code in it. **Old system** makes a
-`config.jsn` for Windows 95 to 7, Mac OS 9 and old Mac OS X.
+`config.jsn` for a [client on an old system](old-systems.md#joining-a-fleet).
 
 - A machine that joined with **your** code can be vouched for with one click: the console checks that its key belongs to that code. For any other, type the fingerprint that the machine itself shows (`updraftd fingerprint`).
 - **Shut out** takes effect at once, **Let in** undoes it. **Let join again…** is for a machine that was set up anew or copied; it needs a new code.

@@ -101,7 +101,7 @@ still untested (see "Not verified" below).
 | `libs/keys` | the signing key saved on a person's computer and the fleet it works for (root certificate, trust file); the one place that finds a key: a file, `UPDRAFT_SIGNING_KEY` or the saved one (std C++) |
 | `libs/secret_store` | keeps the console's and `updraftctl`'s session and signing keys in the macOS Keychain, the Windows Credential Manager or the Linux Secret Service (std C++; only macOS has been compiled) |
 | `libs/fleet_ui` | the fleet console's Qt Widgets pages: Overview, Machines (filter, inspector, compliance findings), Settings; `QtFleetClient` gives them the client's signals and QJson |
-| `apps/updraft-fleet` | the fleet console (`--server URL`, then sign in) |; Software and Rollouts pages, and a Push wizard (what → who with a live count → review and sign) that signs commands locally with the publisher key
+| `apps/updraft-fleet` | the fleet console (`--server URL`, then sign in); Software and Rollouts pages, and a Push wizard (what → who with a live count → review and sign) that signs commands locally with that person's key |
 | `tools/vscode-uds` | VS Code extension for `.uds`: generated highlighting, `lint --json` diagnostics |
 | `installer/` | the Windows installers: `<product>.uds.in` scripts for the `.exe` files and `<product>.wxs` WiX sources for the `.msi` files |
 | `docs/uds-grammar.md` | language reference and runtime semantics |
@@ -462,9 +462,8 @@ environment and a private folder. **The whole output streams to the server** in 
 to `max_output_kib` (beyond that it is counted, not sent, and the result says `truncated`). The result is `applied` when the
 exit code is 0 and every check passes, otherwise `failed` with `exit`, `check`, `timeout`, `cancelled`, `crash` or `start`.
 Output can contain anything the script prints, so only enable scripts on machines whose output you may collect.
-With `"scripts": {"encryption": "on"}` (default `"off"`; `"required"` refuses scripts in clear with `clear-text`) the machine
-also takes scripts only it and the signer can read, reports its public keys, and seals the output to the signer:
-`fleet push --encrypt`. Other refusals are `sealed-off` and `sealed-key`. See [docs/encrypted-scripts.md](docs/encrypted-scripts.md).
+Only the machines it is for and whoever signs it can read a script and its output, not the fleet server; that needs a machine whose key somebody vouched for.
+Refusals are `clear-text` (somebody could have read it on the way) and `sealed-key`. See [docs/encrypted-scripts.md](docs/encrypted-scripts.md).
 `GET /admin/commands/<id>/machines` gives each machine's result and checks; `GET /admin/commands/<id>/output?machine=&after=`
 pages the output. `GET /admin/commands/<id>/envelope` gives the signed command back as it was sent (operators only; recorded as `envelope-read`), so
 the console can check its signature and push it again.
@@ -631,7 +630,7 @@ updraftctl fleet push ... --action vm --op suspend|resume|start|stop|delete --vm
 updraftctl fleet push ... --action vm --op snapshot|revert|delete-snapshot --vm NAME --snapshot S [--confirm S]   # revert and delete ask first
 updraftctl fleet push ... --snapshot-first S --snapshot-vm NAME [--vm-host ID]   # any push: a snapshot first, the push only once it is taken
 updraftctl fleet push ... --action job --op stop|pause|resume --job COMMAND_ID   # the work an earlier command started
-updraftctl fleet push ... --action macro --macro macro.json --operator NAME   # play mouse and keyboard steps; the person there is asked
+updraftctl fleet push ... --action macro --macro macro.json   # play mouse and keyboard steps; the person there is asked
 updraftctl fleet macro check macro.json                                      # is this macro valid? nothing is sent
 updraftctl fleet vm example --hypervisor fusion|utm|libvirt|hyperv|tart|virtualbox [--guest debian|windows] --dir DIR   # a VM, its netboot profile and answer file
 updraftctl fleet push ... --wait [--timeout 20m] [--group-output] [--format csv]   # any action, then the combined results of every machine

@@ -157,7 +157,7 @@ How it works: [central-control.md](central-control.md#machines).
 - **Copies.** A copied disk is noticed once both have reported. Until then the copy is that machine.
 - **Privacy.** With `report.url` set an agent now asks its server at each check, so the server sees when it is on. It sends the numbers of its settings, its locks and the names of settings it can't use. The key and its fingerprint are new identifiers for the machine,
   known to this server only.
-- **Open points.** Vouching is not required for anything yet: remote sessions and scripts still use keys of their own until the next phase. The machine's key is a file that only the agent's account can read; root on that machine can copy it.
+- **Open points.** Reports, updates and settings don't need vouching; scripts do, and a session asks for a comparison without it. The machine's key is a file that only the agent's account can read; root on that machine can copy it.
 
 ## Scripts and install logs (design review, not an audit of the code)
 - **Widened trust.** `run-script` lets a signed command run arbitrary code as the agent's user. The body is inside the signed payload, so
@@ -166,20 +166,20 @@ How it works: [central-control.md](central-control.md#machines).
   are checked as for any command. Payloads are 64 KiB at most for run-script and stay at 8 KiB for the other actions.
 - **Execution.** No shell around the interpreter (`bash --noprofile --norc`, `zsh -f`, `python3 -I`, PowerShell `-NoProfile`), the
   interpreter is found on a fixed PATH, scrubbed environment, a private 0700 folder removed afterwards, a time limit, one script at a time.
-- **Data leaving the machine.** Script output and (with `report.install_logs`, off by default) install logs go to the server as plain
-  text (scripts sent encrypted excepted) and may contain paths, host names or anything a script prints. Both are capped (`scripts.max_output_kib`, default 1 MiB; the
+- **Data leaving the machine.** With `report.install_logs` (off by default) install logs go to the server as plain
+  text (a script's output is encrypted) and may contain paths, host names or anything a script prints. Both are capped (`scripts.max_output_kib`, default 1 MiB; the
   server keeps 4 MiB per command and machine). The console shows output as plain text, never as markup.
 - **Ageing out.** The owner can limit how long output is stored and how much of it (`--keep-output-days`, `--max-output-mib`). Both are off until
   set, so an upgrade deletes nothing; the server names the options at start. Removed rows are overwritten in the SQLite file
   (`secure_delete`); its write-ahead log until the next checkpoint, backups and PostgreSQL's dead rows until autovacuum still hold them.
   The size limit removes the oldest finished output first, whoever sent it: any machine that joined can push other machines' output out by
   sending a lot. Output of a job that never reported its end goes by age only, once its command has expired.
-- **Encrypted scripts** ([encrypted-scripts.md](encrypted-scripts.md)), for owners who set `scripts.encryption`. The server then holds only ciphertext of
+- **Scripts are always encrypted** ([encrypted-scripts.md](encrypted-scripts.md)); an agent refuses one in clear. The server holds only ciphertext of
   script and output. The machine signs each piece for its place, so the server can hold pieces back (which is noticed) but not change, reorder or
-  invent them. The first key seen for a machine is taken on trust: whoever runs the server can offer a key
-  of their own for a machine nobody has met. Fingerprints can be compared, and a later change is refused. Outcomes, exit codes and check names stay visible.
+  invent them. A script goes only to machines whose key a person vouched for, or that joined with the sender's own code, so the server
+  can't offer a key of its own. With two signatures everybody who may be the second signer can read it. Outcomes, exit codes and check names stay visible.
   There is no forward secrecy: a leaked signing or machine key opens what was sealed to it before.
-- **Open points.** Without that, the server stores scripts and output unencrypted. A script runs as the agent's user (root for a
+- **Open points.** Plans of a staged rollout and compliance fixes hold their scripts in clear. A script runs as the agent's user (root for a
   system agent): scripts that need fewer rights must drop them themselves.
 
 ## The server's record and its export (design review, not an audit of the code)
@@ -438,12 +438,12 @@ How it works: [central-control.md](central-control.md#machines).
 - **No injection.** Fusion's tools get every value as a separate argument. UTM's AppleScripts are fixed text, and every
   value reaches them through `on run argv`. Names, MACs and sizes are checked by the parser before any of it runs.
 - **Deleting on VirtualBox** also deletes the disks a VM uses, so one with a disk from outside its own folder is refused.
-- **A Proxmox VE server is another machine.** The agent holds an API token for it, in its config like the report token; whoever reads that has the token's rights, so
+- **A Proxmox VE server is another machine.** The agent holds an API token for it, in its config; whoever reads that has the token's rights, so
   the docs limit it to one pool, storage and bridge. It goes to the owner's address only, which is `https` or plain `http` on this machine's loopback: no redirect is followed, no proxy used, and an untrusted certificate is
   refused. It is in no message or log, and the results sent to the fleet server name neither the server nor its nodes. What the server answers is untrusted: bounded in size, and names, numbers and states are checked before use.
 - **Proxmox VE over the network.** Its installer asks at one address, so whoever is on that network and knows (or guesses) a listed machine's MAC can
-  read its answer file while the install waits: a password hash, public SSH keys, and the address of a script that names the agent's config with its report token.
-  The other kinds hand out the same through `/boot/<mac>.ipxe`. Use a report token that is only for new machines, and SSH keys instead of a password.
+  read its answer file while the install waits: a password hash, public SSH keys, and the address of a script that names the agent's config, which may hold a code to join with.
+  The other kinds hand out the same through `/boot/<mac>.ipxe`. Make that code for few machines and few days, and use SSH keys instead of a password.
 - **`dhcp: proxy`** answers every PXE client on the owner's own network. It gives out no address and boots machines that no signed profile lists from their own disk.
 - **`updraftd proxmox-setup`** runs as root and starts Proxmox's own tools with separate arguments. Names are checked first, and the agent's own
   config check passes before anything changes. The token goes into the config (0600) and into no output. It never puts a DHCP server on a bridge with a physical port, an address
@@ -517,8 +517,8 @@ How it works: [central-control.md](central-control.md#machines).
 ## Screen sharing, control and macros (design review, not an audit of the code)
 - **A new boundary.** With `desktop` on, whoever has the right can ask to see a machine's screen, and with `control`
   or `macros` can act as the user at it. That is as much as scripts can do, as a different user, and more visible. Seeing, control
-  and macros each need the owner's yes in the agent's config. No command, answer or message can change those settings, and
-  `ask: false` can only come from there.
+  and macros are off until an admin or the machine's owner turns each on. They are [everyday settings](central-control.md#settings), so a stolen server can turn them on too, and the question
+  off, on a machine-wide agent; but it can't ask for a session, which takes a person's key. `locks` in `agent.json` keep them as the owner wants.
 - **What a leaked key with that right can do.** With `ask` on: put a question on the screen of a machine whose owner turned this on.
   With an `ask: false` that counts (below): use the session or macro at once, under a banner, for at most `max_minutes`, until
   the screen is locked. It also needs the admin token to reach the relay.
@@ -546,13 +546,12 @@ How it works: [central-control.md](central-control.md#machines).
   direction, and records are XChaCha20-Poly1305 with a counter that must be exactly the next, so a record that is missing,
   repeated, reordered or changed ends the session. A relay that holds everything back cannot keep a key pressed: the machine
   lets go after 4 s and ends after 12.
-- **Posing as the machine.** Each machine has an Ed25519 key in its agent's state folder (`desk.key`, 0600). Only the agent
-  reads it, and it signs once per allowed session. The console refuses any other key once it knows the machine's. **On the first
-  connection it knows none**, and the relay sees the grant, so the relay can answer with a key of its own and show a picture of its
-  choosing. That is why such a session is marked *not verified*, sends no input or macro and saves no key until the operator says
+- **Posing as the machine.** The agent signs the handshake once per allowed session with the machine's own key, the one it joined with. The console takes
+  only the key that a person vouched for, or one that follows from it by renewals; any other ends the session. A machine that **nobody has vouched for** is asked about: the relay
+  sees the grant and could answer with a key of its own and show a picture of its choosing. Such a session sends no input or macro until the operator says
   that both screens show the same six digits, or compared the fingerprint with `updraftd fingerprint` on the machine.
-  `ViewerSession` enforces it, not only the window. The key is kept with the name the operator knew the machine by, because the
-  name comes from the fleet server: under another name it is compared again. The digits come from the shared secret: a relay cannot learn the
+  `ViewerSession` enforces it, not only the window. *They match* vouches for the key if the operator's account may, else it counts for that session.
+  The name comes from the fleet server: a machine known here under another name is asked about again. The digits come from the shared secret: a relay cannot learn the
   machine's, nor try keys until its own match. An operator who presses *They match* without comparing gives this up.
 - **Tokens.** The relay's sockets carry a ticket for one side of one session (made from a secret of the server), never a key or
   token. So the tray app of an ordinary user gets nothing but that one ticket. The relay only knows sessions
@@ -563,8 +562,8 @@ How it works: [central-control.md](central-control.md#machines).
   reach it, and is hung up on at once unless they are the user at the machine's own screen (from the console device, logind's seat
   or the console session) or an administrator; each has at most 4 connections, and there are 16 in all. If the socket cannot be
   opened the agent runs without it and tries again. That user's own programs could answer for them: they already control that desktop.
-- **The person is told.** The question gives the operator's name in plain text as a claim that nobody verified, with Deny as the
-  default and on silence. The banner is up before capture starts, on every screen (on macOS on every Space and over full-screen
+- **The person is told.** The question names the account whose key signed, from the trust file, with Deny as the
+  default and on silence. A program of the user's own that asks is shown as not verified. The banner is up before capture starts, on every screen (on macOS on every Space and over full-screen
   apps), comes back within a second if something hides it, and closing it ends the session. Starts, ends and refusals are in the machine's history and shown as notifications.
 - **The system's limits stay.** Nothing captures or controls the login window, a locked screen or UAC's prompt. The state is
   looked at before every picture and every step of a macro (on Linux it is at most about 300 ms old). A machine that cannot tell
@@ -583,18 +582,18 @@ How it works: [central-control.md](central-control.md#machines).
   not been tried on real machines, nor has the relay been tried under load.
 
 ## Terminals (design review, not an audit of the code)
-- **The widest thing an owner can turn on.** With `terminal` on, whoever holds a key that may sign it has a live shell as the agent:
+- **The widest thing that can be turned on.** With `terminal` on, whoever holds a key that may sign it has a live shell as the agent:
   root or SYSTEM on a machine-wide one. `scripts` allows the same rights, one signed and recorded script at a time; a terminal's
-  contents are recorded nowhere, only who, when, how long and how many bytes. It is off by default, a setting of its own, and nothing sent to an
-  agent can turn it on or raise `max_minutes`.
+  contents are recorded nowhere, only who, when, how long and how many bytes. It is off by default and a setting of its own. An admin can turn it on from the console, and so can a stolen server; opening one takes a
+  person's key all the same. `"locks": ["terminal"]` keeps it off.
 - **What a leaked key with that right can do.** Open a shell on every machine whose owner turned this on, if the thief can also reach the
   relay with an operator's sign-in or the admin token. The key's holder can choose the relay's address only within the host of
   the owner's own `report.url`.
 - **Two people.** Where `require_cosign` names any action, the agent opens no terminal at all: a shell could do the same alone, and edit the agent's config.
 - **Nobody is asked.** The agent runs the shell itself, also where nobody is logged in. The Updraft app says so afterwards if it runs.
-- **The relay and posing as the machine.** The handshake, the sealed records, the machine's key and the compared fingerprint are
+- **The relay and posing as the machine.** The handshake, the sealed records, the machine's key and vouching are
   screen sharing's (above), in one library (`libs/sealed`). The signature names its use, so one made for screen sharing is not taken for a
-  terminal, and the other way round. Until the operator has compared an unknown key the console sends nothing but pings and the shell is not
+  terminal, and the other way round. Until the operator has compared the key of a machine nobody vouched for, the console sends nothing but pings and the shell is not
   started; `terminal::ViewerSession` enforces it, not only the window. On a machine without a person the fingerprint is the only
   thing to compare: the window gives no six digits to read.
 - **Its end.** The shell gets a session of its own. At every ending, a lost connection included, it is hung up on and then

@@ -21,8 +21,8 @@ entries of a list the machine's owner wrote; it can never name a path.
 Don't list files that hold secrets, such as a password file or a private key.
 
 ```
-updraftctl fleet push --server URL --token T --key publisher.key --action collect --entry nginx --machine ID
-updraftctl fleet files --server URL --token T --key publisher.key --command ID --machine ID --out nginx.tar
+updraftctl fleet push --server URL --action collect --entry nginx --machine ID
+updraftctl fleet files --server URL --command ID --machine ID --out nginx.tar
 ```
 
 In the console it is **Collect files** in the Push wizard, with a tick for each list the machines reported (the `collect.lists`
@@ -35,7 +35,7 @@ A [VM host](vms.md) can send what the screen of a VM shows, for an install that 
 
 ```
 updraftctl fleet push ... --machine VM_HOST_ID --action collect --vm lab01
-updraftctl fleet files --server URL --token T --key publisher.key --command ID --machine VM_HOST_ID --out lab01.tar
+updraftctl fleet files --server URL --command ID --machine VM_HOST_ID --out lab01.tar
 ```
 
 In the console: select the VM on the Machines page and choose **Picture**, or tick VMs under **Collect files**. **Show pictures** opens them
@@ -48,8 +48,8 @@ once the signing key is chosen.
 - Nobody at the VM is asked or told. A picture shows whatever is on that screen.
 
 ## Who can read them
-The agent seals the files to a key made from the signing key that signed the command. The fleet server passes them on and stores
-them, but cannot read them. Only that signing key opens them; with two signatures, the first person's. Without the key they are lost.
+The agent encrypts the files for whoever signed the command, with the key of their certificate, and signs them with its own. The fleet server passes
+them on and stores them, but cannot read them. With two signatures either person can. Without such a key they are lost; one that was replaced by a renewal still opens them.
 
 The server does see the entry names, how many files there were and their size. File names are sealed too. The archive holds
 `<entry>/<file>` and a list, `bundle.json`; the machine's folder names are left out.
@@ -77,5 +77,5 @@ An owner should still list folders that only administrators can write to: whoeve
 | `cancelled`, `interrupted` | stopped by a signed `job` command, or the agent stopped |
 
 ## What it does not prove
-Anybody who has the public key, the fleet server included, can seal something to it. An archive is therefore checked like any file
-from outside, and it shows what a machine says, not proof of it.
+The machine's signature shows which machine sent an archive, as far as somebody [vouched](central-control.md#machines) for its key. It doesn't show that what is in it is
+true: whoever is root there decides that. An archive is therefore checked like any file from outside.

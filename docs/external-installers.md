@@ -10,7 +10,7 @@ updraftctl external add Setup.msi --platform windows-x64 -o win.json            
 updraftctl external add Notes.dmg --platform macos-arm64 --signer-team ABCDE12345 -o mac.json   # an application on a disk image
 updraftctl external add --url https://vendor.example/qt.run --platform linux-x64 \
     --type qtifw --license-name LGPL-3.0 --license-url https://... -o linux.json            # pinned to the vendor: downloaded once to hash it
-updraftctl release create --key release.key --product qt --version 6.11.0 --external win.json --external linux.json --to dir:/srv/updates
+updraftctl release create --product qt --version 6.11.0 --external win.json --external linux.json --to dir:/srv/updates
 ```
 The [packager](packager.md) does the same from a window, and works out most of it by itself.
 
