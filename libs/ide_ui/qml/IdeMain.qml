@@ -9,6 +9,7 @@ T.ApplicationWindow {
     id: win
     required property IdeDesk desk
     readonly property bool writing: desk.place === IdeDesk.Script
+    property bool menus: Qt.platform.os !== "osx"      // in the window
     signal quitAsked
     title: desk.title
     width: 1080
@@ -18,12 +19,12 @@ T.ApplicationWindow {
     color: Theme.page
     font.pixelSize: Theme.body
     onClosing: close => close.accepted = desk.mayClose()
-    menuBar: Qt.platform.os === "osx" ? bar.createObject(win) as T.MenuBar : null
+    menuBar: menus ? null : bar.createObject(win) as T.MenuBar
 
-    function find(replace: bool): void { desk.showScript(); search.open(replace); }
+    function find(replace: bool): void { desk.showScript(); search.show(replace); }
     function next(forward: bool): void {
-        if (!search.visible) return find(false);
-        if (forward) search.next(); else search.previous();
+        desk.showScript();
+        search.next(!forward);
     }
     function complete(): void { desk.showScript(); editor.script.complete(); }
     function comment(): void { desk.showScript(); editor.script.toggleComment(); }
@@ -38,7 +39,7 @@ T.ApplicationWindow {
     Shortcut { sequences: [StandardKey.Save]; onActivated: win.desk.save() }
     Shortcut { sequences: [StandardKey.SaveAs]; onActivated: win.desk.saveAs() }
     Shortcut { sequences: [StandardKey.Close]; onActivated: win.close() }
-    Shortcut { sequences: [StandardKey.Quit]; enabled: Qt.platform.os !== "osx"; onActivated: win.quitAsked() }
+    Shortcut { sequences: [StandardKey.Quit]; enabled: win.menus; onActivated: win.quitAsked() }
     Shortcut { sequences: [StandardKey.Undo]; onActivated: win.desk.undo() }
     Shortcut { sequences: [StandardKey.Redo]; onActivated: win.desk.redo() }
     Shortcut { sequences: [StandardKey.Find]; onActivated: win.find(false) }
@@ -71,10 +72,10 @@ T.ApplicationWindow {
                     objectName: "pad"
                     visible: win.writing
                     focus: true
-                    anchors { top: parent.top; left: parent.left; right: parent.right; bottom: search.visible ? search.top : parent.bottom }
+                    anchors { top: parent.top; left: parent.left; right: parent.right; bottom: search.top }
                     Component.onCompleted: win.desk.attach(script)
                 }
-                PadFind { id: search; anchors.bottom: parent.bottom; width: parent.width; pad: editor }
+                FindBar { id: search; anchors.bottom: parent.bottom; width: parent.width; pad: editor }
                 PagesPane { id: pages; anchors.fill: parent; visible: win.desk.place === IdeDesk.Pages; desk: win.desk }
                 NeedsPane { id: needs; anchors.fill: parent; visible: win.desk.place === IdeDesk.Needs; form: win.desk.needs }
             }

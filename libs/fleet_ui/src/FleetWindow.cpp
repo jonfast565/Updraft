@@ -9,11 +9,15 @@
 namespace updraft::fleet_ui {
 
 FleetWindow::FleetWindow(ConsoleCore *core, QObject *parent)
-    : QObject(parent), m_desk(core), m_window(quick_style::Engine::shared().window("Updraft.Fleet", "FleetMain", {{QStringLiteral("desk"), QVariant::fromValue(&m_desk)}}))
+    : QObject(parent), m_desk(core), m_window(quick_style::Engine::shared().window("Updraft.Fleet", "FleetMain", {{QStringLiteral("desk"), QVariant::fromValue(&m_desk)}})),
+      m_results(core->client(), core->resultsDesk()), m_editor(&m_desk)
 {
     m_window->setIcon(ui_style::fleetIcon());
     core->host()->setWindow(m_window.get());
     connect(&m_desk, &ConsoleDesk::ideWanted, this, &FleetWindow::openIde);
+    connect(core->session(), &SessionController::forgotten, &m_results, &ResultsWindows::closeAll);
+    connect(m_window.get(), &QWindow::activeChanged, this, [this] { if (m_window->isActive()) m_desk.setInEditor(false); });
+    connect(m_desk.plan(), &PlanForm::asked, this, [this] { if (m_desk.inEditor()) show(); });   // a script to be staged: the plan is made here
     connect(m_window.get(), SIGNAL(quitAsked()), this, SIGNAL(quitRequested()));   // declared in the QML
 }
 

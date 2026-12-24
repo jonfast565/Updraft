@@ -159,21 +159,21 @@ public:
     {
         Bench b;
         b.key(Qt::Key_F, Qt::ControlModifier);
-        REQUIRE(b.has("findText"));
+        REQUIRE(b.has("findWhat"));
         b.type("DETAIL");
         b.key(Qt::Key_Return);
         REQUIRE(!QuickLook::text(b.w, "findSaid").isEmpty());
         b.key(Qt::Key_F, Qt::ControlModifier | Qt::AltModifier);
-        b.fill("findText", "form.uds-not-there");
+        b.fill("findWhat", "form.uds-not-there");
         b.snap("ide-10-find", true);
-        b.fill("findText", "DETAIL");
-        b.click("replaceText");
+        b.fill("findWhat", "DETAIL");
+        b.click("replaceWith");
         b.type("MOREOVER");
         b.click("findCase");
         b.click("replaceAll");
         REQUIRE((b.text().contains("Var MOREOVER\n") && b.text().contains("Field text MOREOVER \"Detail\"")));
         b.key(Qt::Key_Escape);
-        REQUIRE((!b.item("findText") && b.has("script")));
+        REQUIRE((!b.item("findWhat") && b.has("script")));
         b.key(Qt::Key_L, Qt::ControlModifier);
         UPDRAFT_TRY(b.has("line"), 3000);
         b.type("99");

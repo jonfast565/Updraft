@@ -1,0 +1,137 @@
+#pragma once
+// The Qt Quick console on a real in-process fleet server, with two machines and a key in memory: what the suites about
+// scripts, their output and results start from.
+#include "../support/FleetServerTest.h"
+#include "../support/QuickLook.h"
+#include "Fetch.h"
+#include "FleetServer.h"
+#include "Test.h"
+#include "updraft/base/Crypto.h"
+#include "updraft/base/Fs.h"
+#include "updraft/fleet/CommandSigner.h"
+#include "updraft/fleet_ui/FleetWindow.h"
+#include "updraft/fleet_ui/RolloutPlans.h"
+#include "updraft/keys/KeyRing.h"
+#include "updraft/secret_store/SecretStore.h"
+
+#include <QTemporaryDir>
+#include "QtTestUtil.h"
+
+namespace updraft::test {
+
+struct ScriptWorld {
+    using Json = base::Json;
+    static constexpr const char *kMac = "0123456789abcdef", *kPc = "fedcba9876543210";
+    QTemporaryDir dir;
+    base::Crypto::KeyPair pair = base::Crypto::generateKeyPair(), stranger = base::Crypto::generateKeyPair();
+    std::unique_ptr<FleetServer> owned;                       // reset: it is gone
+    FleetServer &server;
+    fleet_ui::QtFleetClient client;
+    fleet_ui::ConsoleCore core{&client};
+    std::unique_ptr<fleet_ui::RolloutPlans> plans;
+    std::unique_ptr<fleet_ui::FleetWindow> made;
+    QStringList said;                                        // the notices
+    std::int64_t serial = 0;
+
+    static FleetServer::Options options() { FleetServer::Options o; o.adminToken = "admin"; return o; }
+    explicit ScriptWorld(const FleetServer::Options &o = options(), bool saveKey = true) : owned(std::make_unique<FleetServer>(o)), server(*owned)
+    {
+        keys::KeyRing::use(std::make_unique<keys::KeyRing>(std::make_shared<secret_store::MemoryStore>(), std::string()));
+        if (saveKey) REQUIRE(keys::KeyRing::shared().add(pair.secretKey, fleet_ui::SignQuestion().role, nullptr));
+        QString err;
+        REQUIRE_MESSAGE(FleetServerTest::start(server, &err), qPrintable(err));
+        REQUIRE(base::Fs::writeFileAtomic(path("publisher.key"), base::Crypto::toBase64(pair.secretKey)));
+        machine(kMac, "macos-arm64", "Build Mac", "lab");
+        machine(kPc, "windows-x64", "Front desk", "office");
+        core.scriptDesk()->setDraftsDir(dir.filePath("drafts"));
+        QObject::connect(&core, &fleet_ui::ConsoleCore::notice, &core, [this](const QString &text) { if (!text.isEmpty()) said << text; });
+        REQUIRE(client.setServer(QUrl(base()), "admin").isEmpty());
+        plans = std::make_unique<fleet_ui::RolloutPlans>(&client, dir.filePath("plans"));
+        made = std::make_unique<fleet_ui::FleetWindow>(&core);
+        made->desk()->setRolloutPlans(plans.get());
+        made->show();
+        client.refresh();
+        UPDRAFT_TRY_COMPARE(int(client.machines().size()), 2, 10000);
+        UPDRAFT_TRY(w()->isActive(), 5000);
+    }
+    QQuickWindow *w() const { return made->window(); }
+    fleet_ui::ConsoleDesk *desk() const { return made->desk(); }
+    std::string path(const char *name) const { return dir.filePath(name).toStdString(); }
+    QString base() const { return QStringLiteral("http://127.0.0.1:%1").arg(server.port()); }
+
+    void report(const Json &entry) const
+    {
+        Json list = Json::Array{};
+        list.push(entry);
+        const auto a = Fetch::run("POST", base().toStdString() + "/v1/report", "", Json().set("reports", std::move(list)).dump());
+        REQUIRE_MESSAGE((*Json::parse(a.body))["accepted"].asInt() == 1, a.body);
+    }
+    void machine(const std::string &id, const std::string &platform, const std::string &label, const std::string &group) const
+    {
+        report(*Json::parse(R"({"type":"telemetry","machine":")" + id + R"(","platform":")" + platform + R"(","agent":"1.2.0","label":")" + label + R"(","host_groups":[")" + group + R"("],"facts":{}})"));
+    }
+    static Json entry(const char *type, const std::string &command, const std::string &machine) { return Json().set("type", type).set("machine", machine).set("command", command); }
+    void state(const std::string &command, const std::string &machine, const char *outcome, const char *code) const { report(entry("command_result", command, machine).set("outcome", outcome).set("code", code)); }
+    void output(const std::string &command, const std::string &machine, int seq, const char *stream, const std::string &data) const
+    {
+        report(entry("command_output", command, machine).set("seq", seq).set("stream", stream).set("data", data));
+    }
+    void finish(const std::string &command, const std::string &machine, int exitCode, const Json &checks = Json(Json::Array{})) const
+    {
+        report(entry("command_result", command, machine).set("outcome", exitCode == 0 ? "applied" : "failed").set("code", exitCode == 0 ? "" : "exit").set("final", true).set("exit_code", exitCode)
+                   .set("timed_out", false).set("bytes", 40).set("truncated", false).set("checks", checks));
+    }
+    fleet::Command command(fleet::CommandAction action, const std::string &machine)
+    {
+        fleet::Command c;
+        c.serial = ++serial;
+        c.id = "cmd-" + std::to_string(serial);
+        c.issued = base::Time::now() - std::chrono::minutes(1);
+        c.expires = base::Time::now() + std::chrono::hours(1);
+        c.action = action;
+        if (machine.empty()) c.allMachines = true;
+        else c.machines = {machine};
+        return c;
+    }
+    fleet::Command script(const std::string &interpreter, const std::string &body, const std::string &machine = kMac)
+    {
+        fleet::Command c = command(fleet::CommandAction::RunScript, machine);
+        c.script.interpreter = interpreter;
+        c.script.body = body;
+        return c;
+    }
+    // Reaches the server without this console having signed it.
+    std::string quietly(const fleet::Command &c) const
+    {
+        const auto a = Fetch::run("POST", base().toStdString() + "/admin/commands", "admin", fleet::CommandSigner::sign(c, pair.secretKey));
+        REQUIRE_MESSAGE(a.status == 200, a.body);
+        return c.id;
+    }
+    int sent() const { return int(Json::parse(Fetch::run("GET", base().toStdString() + "/admin/commands", "admin", "").body)->operator[]("commands").size()); }
+    std::string fromHere(const fleet::Command &c)
+    {
+        bool sent = false;
+        core.sendCommand(c, keys::KeyRef::file(path("publisher.key")), [&sent](bool ok, const QString &why) { REQUIRE_MESSAGE(ok, qPrintable(why)); sent = true; });
+        UPDRAFT_TRY(sent, 10000);
+        return c.id;
+    }
+    void type(const QString &field, const QString &text) const { type(w(), field, text); }
+    static void type(QQuickWindow *in, const QString &field, const QString &text)
+    {
+        QQuickItem *f = QuickLook::item(in, field);
+        REQUIRE_MESSAGE(f, qPrintable(field));
+        f->forceActiveFocus();
+        QTest::keyClick(in, Qt::Key_A, Qt::ControlModifier);
+        for (const QChar c : text) QTest::keyClick(in, c.toLatin1());
+        QuickLook::settle();
+    }
+    void look(const QString &name) const { look(w(), name); }
+    static void look(QQuickWindow *in, const QString &name)
+    {
+        Wait::wait(60);
+        UPDRAFT_COMPARE(QuickLook::unnamed(in), QString());
+        QuickLook::snapBoth(in, name);
+    }
+};
+
+} // namespace updraft::test

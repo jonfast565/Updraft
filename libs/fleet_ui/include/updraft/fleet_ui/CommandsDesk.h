@@ -1,4 +1,5 @@
 #pragma once
+#include "updraft/fleet_ui/CommandOutput.h"
 #include "updraft/fleet_ui/ConsoleCore.h"
 #include "updraft/fleet_ui/RowsModel.h"
 
@@ -21,6 +22,8 @@ class UPDRAFT_FLEET_UI_EXPORT CommandsDesk : public QObject {
     Q_PROPERTY(bool mayRepeat READ mayRepeat NOTIFY changed FINAL)
     Q_PROPERTY(bool mayRetry READ mayRetry NOTIFY changed FINAL)
     Q_PROPERTY(bool mayRollBack READ mayRollBack NOTIFY changed FINAL)
+    Q_PROPERTY(updraft::fleet_ui::CommandOutput *output READ output CONSTANT FINAL)   // what its machines printed
+    Q_PROPERTY(bool hasOutput READ hasOutput NOTIFY changed FINAL)
     Q_PROPERTY(QString whyNot READ whyNot NOTIFY changed FINAL)                   // the role doesn't allow sending
     Q_PROPERTY(updraft::fleet_ui::RowsModel *waiting READ waiting CONSTANT FINAL) // text, line, tone
     Q_PROPERTY(updraft::fleet_ui::RowsModel *waitingFacts READ waitingFacts CONSTANT FINAL)
@@ -47,6 +50,9 @@ public:
     bool mayRepeat() const;
     bool mayRetry() const;
     bool mayRollBack() const;
+    CommandOutput *output() { return &m_output; }
+    bool hasOutput() const { return CommandOutput::has(command().value(u"action").toString()); }
+    void setShown(bool on);                                                       // they are on screen
     QString whyNot() const;
     RowsModel *waiting() { return &m_waiting; }
     RowsModel *waitingFacts() { return &m_waitingFacts; }
@@ -74,7 +80,9 @@ private:
     void refreshWaiting();
     ConsoleCore *m_core;
     RowsModel m_list, m_facts, m_waiting, m_waitingFacts;
+    CommandOutput m_output;
     QString m_chosen, m_chosenWaiting;
+    bool m_shown = false;
 };
 
 } // namespace updraft::fleet_ui

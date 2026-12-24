@@ -47,7 +47,7 @@ public:
     void setChoice(int i);
     QTextCursor cursor() const;
     void setCursor(const QTextCursor &c);
-    void setText(const QString &text);                                 // a new script: nothing to undo
+    Q_INVOKABLE void setText(const QString &text);                     // a new script: nothing to undo
     void setLanguage(std::shared_ptr<const code_edit::CodeLanguage> language);   // instead of an interpreter
     // Offers words while typing, too. None is picked then, so that Return is a new line: Tab takes the first, the arrow keys pick.
     bool suggests() const { return m_suggests; }

@@ -7,6 +7,7 @@ Item {
     id: pane
     required property CommandsDesk desk
     Column {
+        id: about
         visible: pane.desk.chosen !== ""
         x: Theme.pad
         width: parent.width - 2 * x
@@ -30,5 +31,6 @@ Item {
             Repeater { model: pane.desk.facts; UFact { required name; required value; required property string key; width: pane.width } }
         }
     }
+    CommandResults { visible: pane.desk.chosen !== "" && pane.desk.hasOutput; anchors { left: parent.left; right: parent.right; top: about.bottom; topMargin: 10; bottom: parent.bottom } results: pane.desk.output }
     UEmpty { objectName: "noCommands"; anchors.fill: parent; visible: pane.desk.chosen === ""; glyph: UIcon.Rollout; title: qsTr("No commands sent yet") }
 }

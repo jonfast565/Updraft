@@ -660,6 +660,11 @@ machine has the request and the person there allowed it, and says why when eithe
 
 ![First connection](screenshots/fleet-23-desktop-first-light.png) ![A changed key](screenshots/fleet-22-desktop-changed-key-light.png)
 
+The console with `--quick` has the same in a window of its own. There a macro is a form instead of text: its name, display and
+repeats, a list of steps in the order you give them, and the fields of the chosen step, each checked as you type. Record, Open…
+and Save… fill and keep the same list; positions are in percent of the display. **Send…** signs it as a command that runs without a
+session, and needs none to be open. Closing a window with a live session asks first.
+
 The server needs `--desk` and the machine's owner must allow it: see [desktop.md](desktop.md).
 
 ## Terminal

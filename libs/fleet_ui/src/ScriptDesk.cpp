@@ -30,17 +30,13 @@ ScriptEditorWindow *ScriptDesk::window()
     m_window->setCanStage(bool(m_console.stage));
     m_live = new ScriptOutputWatcher(m_client, m_window->live(), this);
     m_results = new ResultsWatcher(m_client, m_window->results(), this);
+    connect(m_window->results(), &ResultsView::keyRequested, m_client, &QtFleetClient::keyWanted);
     using W = ScriptEditorWindow;
     connect(m_window, &W::runRequested, this, [this] { run(false); });
     connect(m_window, &W::runAgainRequested, this, [this] { run(true); });
-    connect(m_window, &W::stageRequested, this, [this] {
-        QString why;
-        const auto r = m_window->request(&why);
-        if (r) stage(*r);
-        else m_window->say(why);
-    });
-    connect(m_window, &W::stopRequested, this, &ScriptDesk::stop);
-    connect(m_window->live(), &ScriptOutputView::resultsChanged, this, [this] { m_runs.results(m_command, m_window->live()->machines()); });
+    connect(m_window, &W::stageRequested, this, &ScriptDesk::stageThis);
+    connect(m_window, &W::stopRequested, this, [this](bool everywhere) { stop(everywhere, m_window->live()->selectedMachine()); });
+    connect(m_window->live(), &ScriptOutputView::resultsChanged, this, [this] { ranOn(m_window->live()->machines()); });
     connect(m_window->results(), &ResultsView::saved, this, [this](bool ok, const QString &text) { m_console.notice(text, ok ? Tone::Success : Tone::Danger); });
     refreshMachines();
     return m_window;
@@ -59,6 +55,7 @@ void ScriptDesk::refreshMachines()
 
 void ScriptDesk::open(const QStringList &machines)
 {
+    if (Seat *s = seat()) return s->show(machines);
     ScriptEditorWindow *w = window();
     refreshMachines();
     if (!machines.isEmpty()) w->targets()->choose(machines);
@@ -68,42 +65,57 @@ void ScriptDesk::open(const QStringList &machines)
     w->edit()->setFocus();
 }
 
+void ScriptDesk::openText(const Text &text, const QStringList &machines)
+{
+    if (text.body.isEmpty()) return;
+    if (Seat *s = seat()) return s->openText(text, machines);
+    if (!window()->mayReplace()) return;
+    if (const QString why = m_window->openText(text.interpreter, text.body, text.origin); !why.isEmpty()) return m_console.notice(why, Tone::Danger);
+    m_window->targets()->setLimits(text.limits);   // not the arguments and checks of the script before
+    open(machines);
+}
+
+QString ScriptDesk::originOf(const QString &command, JobsView::Source source)
+{
+    const QString origin = QStringLiteral("From Script history (%1). %2").arg(command, JobsView::sourceText(source));
+    return source == JobsView::Source::Server ? origin + QStringLiteral(" Its arguments and checks are the server's copy too: read them before you run it.") : origin;
+}
+
 void ScriptDesk::openFromHistory(const JobsView *view)
 {
-    const QByteArray body = view->shownBody();
-    if (body.isEmpty() || !window()->mayReplace()) return;
-    QString origin = QStringLiteral("From Script history (%1). %2").arg(view->selectedCommand(), JobsView::sourceText(view->source()));
-    if (view->source() == JobsView::Source::Server) origin += QStringLiteral(" Its arguments and checks are the server's copy too: read them before you run it.");
-    if (const QString why = m_window->openText(view->shownInterpreter(), body, origin); !why.isEmpty()) { m_console.notice(why, Tone::Danger); return; }
-    m_window->targets()->setLimits(view->shownScript());
-    open();
+    openText({view->shownInterpreter(), view->shownBody(), originOf(view->selectedCommand(), view->source()), view->shownScript()});
 }
 
 void ScriptDesk::openFix(const QString &rule, const fleet::RuleFix &fix, const QStringList &machines)
 {
-    if (!window()->mayReplace()) return;
-    const QString origin = QStringLiteral("Fix for “%1”, the server's copy. Read it before you run it.").arg(rule);
-    if (const QString why = m_window->openText(QString::fromStdString(fix.interpreter), QByteArray::fromStdString(fix.script), origin); !why.isEmpty()) {
-        m_console.notice(why, Tone::Danger);
-        return;
-    }
-    m_window->targets()->setLimits({});   // not the arguments and checks of the script before
-    open(machines);
+    openText({QString::fromStdString(fix.interpreter), QByteArray::fromStdString(fix.script), QStringLiteral("Fix for “%1”, the server's copy. Read it before you run it.").arg(rule), {}}, machines);
 }
 
 qint64 ScriptDesk::nextFloor() const { return qMax(m_serial, m_console.lastSerial ? m_console.lastSerial() : PushPlanner::highestSerial(m_client->commands())); }
+
+std::optional<ScriptRunRequest> ScriptDesk::request(QString *why)
+{
+    if (const Seat *s = seat()) return s->request(why);
+    return window()->request(why);
+}
+
+void ScriptDesk::say(const QString &text, Tone tone)
+{
+    if (Seat *s = seat(false)) s->say(text, tone);
+    else if (m_window) m_window->say(text);
+}
 
 // The request is a copy taken now: what is confirmed is what is signed, whatever is typed meanwhile.
 void ScriptDesk::run(bool again)
 {
     if (m_sending || (again && !m_lastTarget)) return;
     QString why;
-    auto r = m_window->request(&why);
-    if (!r) { m_console.notice(why, Tone::Danger); m_window->say(why); return; }
+    auto r = request(&why);
+    if (!r) { m_console.notice(why, Tone::Danger); say(why, Tone::Danger); return; }
     if (again) r->target = *m_lastTarget;
     const auto trial = PushPlanner::buildScript(r->script, r->target, QDateTime::currentDateTimeUtc(), nextFloor(), r->validMinutes);
-    if (!trial.command) { why = QString::fromStdString(trial.error); m_console.notice(why, Tone::Danger); m_window->say(why); return; }
-    if (again && m_runs.mayRunAgain(*r) && !m_console.lastKey().none()) { send(*r, m_console.lastKey(), m_encrypt); return; }
+    if (!trial.command) { why = QString::fromStdString(trial.error); m_console.notice(why, Tone::Danger); say(why, Tone::Danger); return; }
+    if (again && atOnce(*r)) { send(*r, m_console.lastKey(), m_encrypt); return; }
     ask(*r);
 }
 
@@ -112,15 +124,32 @@ void ScriptDesk::offer(const ScriptRunRequest &r)
     if (!m_sending) ask(r);
 }
 
+bool ScriptDesk::againAsks() const
+{
+    const Seat *s = seat(false);
+    QString why;
+    auto r = s && m_lastTarget ? s->request(&why) : std::nullopt;
+    if (!r) return true;
+    r->target = *m_lastTarget;
+    return !atOnce(*r);
+}
+
 void ScriptDesk::ask(const ScriptRunRequest &r)
 {
     std::vector<std::string> platforms;
     for (const QString &p : ScriptReach::platforms(m_client->machines(), r.target)) platforms.push_back(p.toStdString());
-    const Confirmation c = m_confirm(r, ScriptReach::of(m_client->machines(), r.target, QString::fromStdString(r.script.interpreter)),
-                                     fleet::ScriptLint::check(r.script.interpreter, r.script.body, platforms));
-    if (c.answer == Answer::Stage) { stage(r); return; }
-    if (c.answer != Answer::Run || c.key.none()) return;
-    m_console.rememberKey(c.key);
+    const Question q{r, ScriptReach::of(m_client->machines(), r.target, QString::fromStdString(r.script.interpreter)),
+                     fleet::ScriptLint::check(r.script.interpreter, r.script.body, platforms), canStage()};
+    if (m_askRun) return m_askRun(q, [self = QPointer(this), r](const Confirmation &c) { if (self) self->answered(r, c); });
+    const Confirmation c = m_confirm(r, q.reach, q.warnings);
+    if (c.answer != Answer::Run || !c.key.none()) answered(r, c);
+}
+
+void ScriptDesk::answered(const ScriptRunRequest &r, const Confirmation &c)
+{
+    if (c.answer == Answer::Stage) return stage(r);
+    if (c.answer != Answer::Run || m_sending) return;
+    if (!c.key.none()) m_console.rememberKey(c.key);
     send(r, c.key, c.encrypt);
 }
 
@@ -136,7 +165,7 @@ void ScriptDesk::send(const ScriptRunRequest &r, const keys::KeyRef &key, bool e
         if (!self) return;
         self->m_sending = false;
         if (ok) self->sent(r, id);
-        else if (self->m_window) self->m_window->say(message);
+        else self->say(message, Tone::Danger);
     });
 }
 
@@ -146,12 +175,20 @@ void ScriptDesk::sent(const ScriptRunRequest &r, const QString &command)
     m_runs.sent(command, r);
     m_lastTarget = r.target;
     const ScriptReach reach = ScriptReach::of(m_client->machines(), r.target, QString::fromStdString(r.script.interpreter));
-    if (!m_window) return;
     const QString where = reach.machines() == 1 ? (reach.run + reach.offline + reach.cannot).first() : QStringLiteral("%1 machines").arg(reach.machines());
+    if (Seat *s = seat(false)) return s->sent(command, where);
+    if (!m_window) return;
     m_window->setRunAgain(where);
     m_window->showSent(QStringLiteral("Sent to %1. Machines pick it up at their next report.").arg(where));
     m_live->watch(command);
     m_results->watch({command});
+}
+
+void ScriptDesk::stageThis()
+{
+    QString why;
+    if (const auto r = request(&why)) stage(*r);
+    else say(why, Tone::Danger);
 }
 
 void ScriptDesk::stage(const ScriptRunRequest &r)
@@ -169,15 +206,14 @@ void ScriptDesk::stage(const ScriptRunRequest &r)
     p.command = std::move(c);
     p.name = r.name.isEmpty() ? p.change() : r.name.left(100).toStdString();
     m_console.stage(p, [this, self = QPointer(this)] {
-        if (self && m_window) m_window->say(QStringLiteral("Saved as a staged rollout, not encrypted. Sign its first ring on the Rollouts page."));
+        if (self) say(QStringLiteral("Saved as a staged rollout, not encrypted. Sign its first ring on the Rollouts page."), Tone::Success);
     });
 }
 
-void ScriptDesk::stop(bool everywhere)
+void ScriptDesk::stop(bool everywhere, const QString &machine)
 {
-    if (m_command.isEmpty() || !m_window) return;
+    if (m_command.isEmpty()) return;
     fleet::CommandTarget t;
-    const QString machine = m_window->live()->selectedMachine();
     if (everywhere && m_lastTarget) t = *m_lastTarget;
     else if (!machine.isEmpty()) t.machines = {machine.toStdString()};
     const auto built = fleet::CommandBuilder::buildJob({fleet::JobControl::Op::Stop, m_command.toStdString()}, t, base::Time::now(), nextFloor(), 60);

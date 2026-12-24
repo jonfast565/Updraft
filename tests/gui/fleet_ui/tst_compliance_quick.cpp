@@ -7,6 +7,7 @@
 #include "updraft/fleet_ui/SendForms.h"
 
 #include <QClipboard>
+#include <QFontInfo>
 #include <QGuiApplication>
 #include <QJsonDocument>
 
@@ -179,13 +180,15 @@ public:
         UPDRAFT_TRY(w.saved().value("fix").toObject().contains("script"), 10000);
         w.compliance()->tick(kFull);
         w.click("runFix");
-        ScriptEditorWindow *editor = w.core.scriptDesk()->window();
-        UPDRAFT_COMPARE(editor->body(), QByteArray("rm -rf /tmp/old-builds\n"));
+        REQUIRE(w.made->editor()->made());
+        REQUIRE(QFontInfo(QFont(quick_style::Theme::mono())).fixedPitch());   // what scripts and output are shown in
+        ScriptEditorDesk *editor = w.made->editor()->desk();
+        UPDRAFT_COMPARE(editor->source()->body(), QByteArray("rm -rf /tmp/old-builds\n"));
         QString why;
         const auto request = editor->request(&why);
         REQUIRE_MESSAGE(request, qPrintable(why));
         UPDRAFT_COMPARE(request->target.machines, std::vector<std::string>{kFull.toStdString()});
-        editor->hide();
+        w.made->editor()->window()->hide();
     }
 
     void aFailingMachineIsExceptedForAWhile()

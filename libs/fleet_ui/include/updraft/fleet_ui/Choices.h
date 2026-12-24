@@ -85,6 +85,11 @@ public:
     QPushButton *addButton() const { return m_add; }
     int count() const { return int(m_rows.size()); }
 
+    struct Kind { QString id, label, hint; };
+    static QList<Kind> kinds();                                                // what a check can look at
+    static QString written(const QString &kind, const QString &value);         // a value as it stands in a line, and back
+    static QString shown(const QString &kind, const QString &value);
+
 signals:
     void changed();
 
@@ -92,8 +97,6 @@ private:
     struct Row { QWidget *box; QLineEdit *name; QComboBox *kind; QLineEdit *value; };
     void addRow(const QString &name, const QString &kind, const QString &value);
     void removeRow(QWidget *box);
-    static QString written(const QString &kind, const QString &value);
-    static QString shown(const QString &kind, const QString &value);
     QList<Row> m_rows;
     QVBoxLayout *m_layout;
     QPushButton *m_add;

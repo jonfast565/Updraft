@@ -14,6 +14,22 @@
 
 namespace updraft::fleet_ui {
 
+// What a machine sent back for a collect command, sealed to the key that signed it.
+class UPDRAFT_FLEET_UI_EXPORT CollectedFiles {
+public:
+    using Pictures = QList<std::pair<QString, QImage>>;
+    QString command, machine;
+    QByteArray sealed;                                        // the command's "file" output, joined
+    // With `key`; a saved one stands for every key saved here. nullopt and *why when none of them opens it.
+    std::optional<bundle::BundleReader::Bundle> open(const keys::KeyRef &key, QString *why) const;
+    static Pictures picturesIn(const bundle::BundleReader::Bundle &b);   // the VM screens, by VM
+    static QString suggestedPath(const QString &machine);
+    static QString save(const bundle::BundleReader::Bundle &b, const QString &path);   // readable only by its owner; why not, or ""
+
+private:
+    static constexpr int kMaxSide = 8192;
+};
+
 // Saves what a machine sent back for a collect command: it asks for the key that signed the command, which alone opens the files,
 // and where to put the archive.
 class UPDRAFT_FLEET_UI_EXPORT CollectedFilesDialog : public QDialog {
@@ -32,10 +48,7 @@ public:
 private:
     void save();
     QLayout *chooser(QLineEdit *field, const QString &name);
-    static constexpr int kMaxSide = 8192;
-
-    QString m_command, m_machine;
-    QByteArray m_sealed;
+    CollectedFiles m_files;
     QSettings *m_settings;
     QLineEdit *m_key, *m_target;
     packager_ui::KeyField *m_keyField;

@@ -42,6 +42,20 @@ struct UPDRAFT_FLEET_EXPORT Macro {
     static constexpr int kTapMs = 10;
     static constexpr int kDragHoldMs = 30;
 
+    // The rules read() goes by, one by one, for a form that checks each field as it is edited.
+    enum class Number { Display, Repeat, Position, Duration, Wait, Clicks, Lines };   // Duration: of a move or a drag
+    struct Range {
+        double low = 0, high = 0;
+        bool whole = true;
+        bool holds(double v) const;            // not for NaN either
+    };
+    struct Fault { std::size_t step = 0; std::string why; };   // step: from 0
+    static Range range(Number n);
+    static bool goodName(std::string_view name);
+    static bool goodText(std::string_view text);               // of a text step
+    static std::string stepProblem(const MacroStep &s);        // "" when read() takes it
+    static std::optional<Fault> heldWrongly(const std::vector<MacroStep> &steps);   // a key pressed twice, released unpressed, or never released
+
     std::string name;
     int display = 0;
     int repeat = 1;
