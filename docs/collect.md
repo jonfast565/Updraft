@@ -25,7 +25,7 @@ updraftctl fleet push --server URL --action collect --entry nginx --machine ID
 updraftctl fleet files --server URL --command ID --machine ID --out nginx.tar
 ```
 
-In the console it is **Collect files** in the Push wizard, with a tick for each list the machines reported (the `collect.lists`
+In the console it is **Collect files** under **Send…**, with a tick for each list the machines reported (the `collect.lists`
 fact: the names only, sent with `report.telemetry` while `collect` is on). When a machine has answered, choose the command and the machine and use
 **Save files…**.
 

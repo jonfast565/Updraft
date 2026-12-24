@@ -8,8 +8,8 @@ telemetry and compliance and pushes signed commands through `updraft-fleet-serve
 - `libs/*`: static/shared libraries made with `updraft_add_library()` (`cmake/UpdraftLibrary.cmake`; generates
   `updraft/<name>/Export.h`, macro `UPDRAFT_<NAME>_EXPORT`). Backend libraries (`base`, `model`, `fleet`, `package`, ...) are
   standard C++20 and never mention Qt (`tests/qt_free_lint.cmake` checks). Qt lives only in the GUI libraries, `ui_style` (theme,
-  icons, style sheet), `quick_style` (the Qt Quick look: QML module `Updraft.Style`), `ui` (agent window + tray, QML module `Updraft.Agent`), `fleet_ui` (console pages), `packager_ui` (the packager, an app and a console page),
-  `software_ui` (software as icons or a list with search and filters: agent and console share it), `code_edit` (the script editor: a widget, and what editing means for the Quick one), `ide_ui` (the script IDE, an app and a console window) and `setup_ui` (the setup wizard, QML module `Updraft.Setup`), in the Qt adapters (`io_qt`,
+  icons, tray), `quick_style` (the Qt Quick look: QML module `Updraft.Style`), `ui` (agent window + tray, QML module `Updraft.Agent`), `fleet_ui` (the console, QML module `Updraft.Fleet`), `packager_ui` (the packager, an app and a console pane),
+  `software_ui` (software as icons or a list with search and filters: agent and console share it), `code_edit` (the text editor for scripts, QML module `Updraft.Code`), `ide_ui` (the script IDE, an app and a console window) and `setup_ui` (the setup wizard, QML module `Updraft.Setup`), in the Qt adapters (`io_qt`,
   `qt_convert`) and in the desktop apps. The network clients (`client`, `fleet_client`) are std C++; `ui::QtAgentClient` and
   `fleet_ui::QtFleetClient` bridge them to signals.
 - `libs/fleet/RuleSchema`: the single definition of rule objects, fields, types and operators. The parser, completion, highlighter and
@@ -24,7 +24,7 @@ telemetry and compliance and pushes signed commands through `updraft-fleet-serve
   The root is configured on each machine and chosen by a person in the console and `updraftctl` (`keys::KnownFleet`), never taken from the server. It signs the trust file and nothing else.
 - Machines prove themselves with a key of their own (`model/MachineKey`, server: `MachineRegister`, agent: `Enrolment`); who a machine is comes from the signature, never from the body.
   What the fleet may set on a machine is in `model/SettingsSchema` and nowhere else: a setting that can run code or name a program, path, host or source is `Protected`, and `locks`, trust and the server's address never get in. A new agent setting gets a line there or a reason not to,
-  and a name in `fleet_ui/SettingEditor`.
+  and a name in `fleet_ui/SettingName`.
 - `fleet::Rights` is the one table of actions, their rights and who may hold them: a new command needs a line there. Tests make a fleet with `tests/support/TestFleet.h`; keys and certificates are never checked in.
 - `libs/live` + `libs/live_server`: the one live channel for agents and console (`docs/live.md`). It carries hints, never data or commands, and every feature must
   work over a WebSocket, server-sent events and long polling: a new one gets a test on each.
@@ -35,7 +35,7 @@ telemetry and compliance and pushes signed commands through `updraft-fleet-serve
   sessions, and of the commands only the seven in `lite::Commands`) is said in `docs/old-systems.md` and to the user. A client that can't be built or tried here is named as such.
   Their TLS, random numbers and signature checks (`libs/lite/cross`, `lite::RandomPool`) are for connections and vendors' installers only: never make a key with them. A computer's own key is worked out (`lite::Membership`), and `check_no_keys.py` fails the build when a program could make one by chance.
 - `tests/*`: one doctest suite per area (`tests/support/Test.h`), registered with `updraft_add_test()` in `tests/CMakeLists.txt`,
-  linking no Qt; suites for widgets and Qt adapters live in `tests/gui` (`updraft_add_qt_test()`). Mutation-fuzz tests in
+  linking no Qt; suites for windows and Qt adapters live in `tests/gui` (`updraft_add_qt_test()`). Mutation-fuzz tests in
   `tests/fuzz` for every parser.
 
 ## Coding conventions
@@ -49,7 +49,7 @@ telemetry and compliance and pushes signed commands through `updraft-fleet-serve
 - **Nobody writes JSON or other structured text by hand.** Every structured input is a form with the right control per field; files are only
   imported and exported by the form. Scripts and compliance rules are languages and keep their editors.
 - **Every field is checked as it is edited**, by the validator the parser uses, and shows its problem at the field, not on submit.
-- Windows are Qt Quick, on the controls of `libs/quick_style` (the old console window and the script IDE are still widgets, until their Quick windows are complete).
+- Windows are Qt Quick, on the controls of `libs/quick_style`. No widgets (`tests/widget_lint.cmake`): only the tray menu and the system's file and colour dialogs.
   QML holds layout only: what may be done, why not, and every text that depends on something is a property of a C++ model, tested without a window.
 - **Text from outside is never markup**: every text goes through `UText`, `USelectable` or `UNotes`. The QML engine (`quick_style::Engine`) loads only what is
   compiled in. `tests/qml_lint.cmake` checks both, and that `qmllint` has no warning. No `QtQuick.Controls`: installed apps carry no QML folders.
@@ -85,7 +85,7 @@ ctest --preset mac-debug -E native        # about 2 minutes; the native suite is
 QT_QPA_PLATFORM=offscreen UPDRAFT_SCREENSHOTS=/tmp/shots build/mac-debug/tests/tst_fleet_ui   # the agent's window: tst_ui, tst_agent_looks
 ```
 - Always run commands from the repository root with absolute paths; `build/` is ignored.
-- Keep screen text to a few words: explanations go into a `ui_style::InfoBubble` (Qt Quick: behind a button like the restart notice's "Why?"), no marketing copy. Warnings before a dangerous step stay visible.
+- Keep screen text to a few words: explanations go behind a button like the restart notice's "Why?" (`UInfo`), no marketing copy. Warnings before a dangerous step stay visible.
 - GUI changes: look at the screenshots in light and dark mode, and keep accessible names on every control
   (`tst_fleet_ui` fails on an unnamed control and on tone colours below 3:1 contrast).
 - The icon (`Updraft.icns`) is rendered at build time by `updraft-icongen` from the brand mark in `libs/ui_style`.

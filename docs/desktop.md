@@ -79,16 +79,16 @@ The relay keeps its sessions in memory: after a server restart, ask to connect a
 3. A red banner on every screen says who sees or controls it, with **End**. The banner and the console show the same six
    digits.
 4. **Is it that machine?** When somebody [vouched](central-control.md#machines) for its key and name, there is nothing to do. Otherwise the console says
-   *Nobody has vouched for this machine*, and sends nothing you type or click until you press **They match**. Ask the person at the machine to read you the code in the red banner. With nobody
+   *Nobody has vouched for this machine*, and sends nothing you type or click until you press **It matches**. Ask the person at the machine to read you the code in the red banner. With nobody
    there, run this on the machine, as the agent's user, over a way in you already trust, and compare the fingerprint:
-   `sudo updraftd fingerprint --config /etc/updraft/agent.json`. If they differ, press **They differ**: something
+   `sudo updraftd fingerprint --config /etc/updraft/agent.json`. If they differ, press **It differs: end**: something
    between you and the machine answered in its place.
 5. Click the picture to type on the machine. Every key goes there, including the console's own shortcuts, until you press
    **Ctrl+Alt+Shift+Esc** or click elsewhere. (Shortcuts your own system keeps to itself, such as ⌘Tab, stay with you.)
 
-![Asking](screenshots/fleet-20-desktop-ask-light.png) ![A session](screenshots/fleet-21-desktop-live-light.png)
-![Comparing](screenshots/fleet-23-desktop-first-light.png) ![Consent](screenshots/desk-1-consent-light.png)
-![Banner](screenshots/desk-2-banner.png)
+![Asking](screenshots/session-20-desktop-ask-light.png) ![A session](screenshots/session-21-desktop-live-light.png)
+![Comparing](screenshots/session-24-desktop-first-light.png) ![Consent](screenshots/desk-1-consent-light.png)
+![Banner](screenshots/desk-2-banner-light.png)
 
 A machine that goes by another name than the one vouched for is compared, too: names come from the fleet server, which could swap two of them.
 If your account may vouch for machines, **They match** also vouches for it, and nobody has to compare again. Otherwise you are asked again next time. A machine

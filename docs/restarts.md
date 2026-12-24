@@ -20,7 +20,7 @@ A signed `restart` command restarts a machine. The command says nothing about wh
 updraftctl fleet push --server URL --action restart --group lab
 ```
 
-In the console it is **Restart the machine** in the Push wizard. **Stop** in the Scripts page calls a planned one off.
+In the console it is **Restart** under **Send…**. **Stop…** on the Scripts page calls a planned one off.
 
 ## At the machine
 The tray app says when a restart is planned and lists it in its menu. For the last `warn_minutes` a window stays in view, with
@@ -28,7 +28,7 @@ The tray app says when a restart is planned and lists it in its menu. For the la
 `updraftctl agent status`, and an administrator can put it off with `updraftctl agent postpone-restart 60`. People working over
 SSH are not told.
 
-![The last warning](screenshots/restart-1-warning.png)
+![The last warning](screenshots/restart-1-warning-light.png)
 
 The person at the screen uses a socket of its own (`<ipc_name>-restart`) that carries the plan and the postponing, nothing else.
 

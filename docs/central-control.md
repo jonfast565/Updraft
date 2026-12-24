@@ -200,7 +200,7 @@ updraftctl cert renew --round round.json --out answer.json \
 updraftctl cert publish answer.json --server URL
 ```
 
-In the console the same is **Root elsewhere**: *Save the requests…* and *Open the answer…*
+In the console the same is **Root on another computer**: *Save requests…* and *Open its answer…*
 
 ### With the root kept on this computer
 

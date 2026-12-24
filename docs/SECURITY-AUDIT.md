@@ -217,7 +217,7 @@ How it works: [central-control.md](central-control.md#machines).
   Credential Manager and the Linux Secret Service do not. For whoever that is too much, `require_cosign` keeps one computer from being enough, and not saving
   a key keeps the console as it was.
 - **What is asked about.** One click sends only work that loses nothing, on exactly one machine: start, resume, suspend or snapshot a VM, its picture,
-  pause or resume a job, wake a machine (`ConsoleWindow::harmless`). It is a list of what may, so a new action is asked about until someone adds it.
+  pause or resume a job, wake a machine (`ConsoleCore::harmless`). It is a list of what may, so a new action is asked about until someone adds it.
   Anything with a warning, or that needs two signatures, is asked about too.
 - **What is written where.** Secrets go to the secret store only. A file beside it lists public keys, what they sign and since when. One that is damaged
   is reported and never written over. Deleting the file loses no secret, but the keys have to be saved again.
@@ -225,7 +225,7 @@ How it works: [central-control.md](central-control.md#machines).
 - **In memory** a key stays until the program ends, and is overwritten then on a normal exit; copies made for one signature are not.
 
 ## Script editor and results (design review, not an audit of the code)
-- **One place signs.** The editor hands a command to `ConsoleWindow::sendCommand`, the way every other push goes. It names a key
+- **One place signs.** The editor hands a command to `ConsoleCore::sendCommand`, the way every other command goes. It names a key
   (the saved one, or a file) and never holds it; the key is read where it signs.
 - **What is confirmed is what is signed.** Pressing Run copies the text, targets and limits; the confirmation shows that copy with its SHA-256 and
   the signature covers it. Names in the dialog are shown as plain text. Invisible and direction-changing characters are pointed out.
@@ -233,7 +233,7 @@ How it works: [central-control.md](central-control.md#machines).
   second confirmation. The server is not trusted with more by this: it can only make the console sign again what the operator had
   confirmed for that machine, when the operator presses Run again.
 - **Drafts and recent files** are 0600 files in a 0700 folder. A draft holds the script in clear until it is saved or discarded.
-- **The syntax check runs an interpreter on the operator's computer** on text that may come from the server (Script history). It uses only modes that
+- **The syntax check runs an interpreter on the operator's computer** on text that may come from the server (the Scripts page). It uses only modes that
   parse, with a cleaned environment, a private folder and a time limit, and only when the button is pressed.
 - **Results are built from what the relay says.** A hostile server can invent, hide or change outcomes and output, as before. Unknown is never
   counted as a success. Output is untrusted: it is shown as plain text, control sequences are removed for terminals and screens, and CSV
@@ -392,7 +392,7 @@ How it works: [central-control.md](central-control.md#machines).
   rules. A key could hold again before the end: give `command:packages` to few people, or ask for two. KB numbers and
   dates are checked by the parser and reach the fixed script as environment variables. The agent undoes only values it wrote.
 - **Named updates never install.** A package that is not on the machine stays off it.
-- **A fix is a suggestion.** A fleet server can change a rule's fix, packages included, but it only fills in the push dialog. A person
+- **A fix is a suggestion.** A fleet server can change a rule's fix, packages included, but it only fills in the form of a command. A person
   reads and signs it, and the grants and the owner's switches apply as to any push.
 - **Change from the tray** opens the setup beside the app, on the folder and package the agent recorded, as the person at the screen; it asks for
   administrator rights itself.
@@ -695,7 +695,7 @@ API, and with a second factor who may have the server sign (above). No agent see
   those ends it, also from the local command's process.
 - **Codes.** TOTP steps and recovery codes are used up by one conditional statement, so two requests cannot share one.
 - **Sessions.** 32 random bytes, stored as SHA-256, only in the `Authorization` header, refused over plain HTTP except from loopback (by
-  the socket's address; `X-Forwarded-For` is ignored). A web page cannot sign in: a request with an `Origin` is refused. The console's polling does not keep a session alive (`tst_accounts_ui::anUnattendedConsoleSignsOut`).
+  the socket's address; `X-Forwarded-For` is ignored). A web page cannot sign in: a request with an `Origin` is refused. The console's polling does not keep a session alive (`tst_session_quick::anUnattendedConsoleSignsOut`).
 - **Switches fail closed.** If the database cannot say whether the shared token, company sign-in only or a required second factor is on, the strict answer counts.
 - **No way to lock everyone out.** Each change runs in a transaction that first writes a guard row and is undone if it would leave no enabled
   admin with a password, or, with company sign-in only, none with a second factor. The same code serves the API and the local command.

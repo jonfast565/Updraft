@@ -89,7 +89,7 @@ Updraft cannot see how a vendor GUI ends, so it **never records the version as i
 Credentials (a Qt Account) are typed by you into the vendor's installer, never put in a manifest.
 
 ## Licences from the console
-`updraftctl fleet push install ... --accept-license LGPL-3.0` (and the "Licence you accept" field in the Push wizard) puts the licence name into
+`updraftctl fleet push install ... --accept-license LGPL-3.0` (and the "Licence accepted" field under **Send…**) puts the licence name into
 the signed command. Agents with a grant for the product's vendor installer then accept that licence for that product until they
 restart. The publisher is accepting on behalf of the fleet: only do it for licences you may accept.
 

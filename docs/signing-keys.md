@@ -38,7 +38,7 @@ Those that change something take `--root`, `--root-key`, and `--server URL` or `
 
 **In the console** this is **Accounts, Signing**: who waits, people, services, and **Renew all**. Your own renewal is prepared 30 days before the end and left with the server by itself, when you are signed in as an operator or an admin. Limits to single machines are set with `--machine` only, and the root is changed in the terminal only.
 
-![Who may sign](screenshots/signing-1-waiting-light.png)
+![Who may sign](screenshots/accounts-11-signing-light.png)
 
 A certificate that has ended signs nothing more; what is installed stays and machines go on running. The server signs its policy again by itself. A policy a person signed needs `updraftctl policy resign` by then. Releases in the server's update folder stay good at each renewal; others need `release create` again. After `cert drop` and `cert revoke` the policy has to be signed again too.
 
