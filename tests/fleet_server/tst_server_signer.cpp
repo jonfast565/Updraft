@@ -6,6 +6,7 @@
 #include "updraft/base/Text.h"
 #include "updraft/base/TrustedPath.h"
 #include "updraft/certs/RenewalRound.h"
+#include "updraft/model/Catalog.h"
 #include "updraft/keys/SigningKey.h"
 #include "updraft/publish/PolicyEditor.h"
 #include "updraft/publish/PolicyPublisher.h"
@@ -52,7 +53,7 @@ public:
         b.s->enrol(op);
         const Json one = Json().set("base", "").set("changes", Bench::promote("1.0.0"));
         for (const std::string &who : {op, plain, std::string("shared"), std::string()})
-            for (const char *path : {"/admin/policy", "/admin/trust", "/admin/signer"}) REQUIRE_MESSAGE(b.s->call("POST", path, who, one).status == (who.empty() ? 401 : 403), path);
+            for (const char *path : {"/admin/policy", "/admin/catalog", "/admin/trust", "/admin/signer"}) REQUIRE_MESSAGE(b.s->call("POST", path, who, one).status == (who.empty() ? 401 : 403), path);
         REQUIRE(b.policy().json.empty());
 
         const auto a = b.post("/admin/policy", one);
@@ -378,6 +379,73 @@ public:
         CHECK_EQ(run({"verify", b.updates + "/channels.json", "--root", b.rootFile}), 0);
     }
 
+    // The software a fleet offers: a person lets a package in, the server signs what is said about it.
+    void theCatalogue()
+    {
+        Bench b;
+        b.admit(20);
+        test::TempDir dir;
+        const auto at = [&](const std::string &name) { return dir.path() + "/" + name; };
+        const std::string pat = b.fleet.person("pat", {"grant"}), pam = b.fleet.person("pam", {"software"});
+        b.publishFleet();
+        b.open();
+        for (const auto &[file, key] : {std::pair{"pat.key", pat}, std::pair{"pam.key", pam}}) REQUIRE(Fs::writeFileAtomic(at(file), Crypto::toBase64(key), Fs::Access::Private, nullptr));
+        std::string said;
+        const auto run = [&](std::vector<std::string> args, const std::vector<std::string> &where) {
+            args.insert(args.begin(), "catalog");
+            args.insert(args.end(), where.begin(), where.end());
+            args.insert(args.end(), {"--root", b.rootFile});
+            const auto r = base::Process::run(UPDRAFTCTL_EXE, args);
+            said = r.output + r.errorOutput;
+            return r.exitCode;
+        };
+        const std::vector<std::string> server{"--server", b.s->base() + "/", "--fleet-token", b.admin}, folder{"--folder", b.updates, "--key", at("pam.key")};
+        const auto file = [&] { return Fs::readFile(b.updates + "/catalog.json", 1 << 20).value_or(""); };
+        const auto counts = [&] { return b.now().vouched(DocumentKind::Catalog, Right::kSoftware, file(), Fs::readFile(b.updates + "/catalog.json.sig", 4096).value_or(""), Time::now()); };
+        REQUIRE_MESSAGE(run({"category", "browsers", "Browsers"}, server) == 0, said);
+        CHECK_EQ(run({"grant", "firefox", "--key", at("pam.key")}, server), 1);
+        CHECK(Text::contains(said, "needs the right 'grant'"));
+        CHECK(!Text::contains(file(), "firefox"));
+        REQUIRE_MESSAGE(run({"grant", "firefox", "--key", at("pat.key"), "--vendor-installer", "--vendor-host", "download.example.org", "--license", "MPL-2.0", "--name", "Firefox", "--category", "browsers"}, server) == 0, said);
+        CHECK(Text::contains(said, "names no version of firefox"));
+        CHECK_EQ(counts(), std::string());
+        std::string why;
+        const auto c = Catalog::parse(file(), &why);
+        REQUIRE_MESSAGE(c, why);
+        const auto g = Catalog::grantOf(*c->find("firefox"), b.now(), "aabb", Time::now(), &why);
+        REQUIRE_MESSAGE((g && g->vendor && g->vendor->hosts == std::vector<std::string>{"download.example.org"} && c->find("firefox")->name == "Firefox"), why);
+
+        // The server refuses a grant nobody who may signed, whoever asks.
+        const std::string base = Crypto::sha256Hex(file()), text = Grant{"evil", 9, b.fleet.start, Grant::Kind::Release, {}, {}, {}}.dump();
+        const auto let = [&](const std::string &secret) {
+            return b.post("/admin/catalog", Json().set("base", Crypto::sha256Hex(file())).set("changes", Json(Json::Array{Json().set("do", "grant").set("text", text).set("signatures", Signatures::file(DocumentKind::Grant, text, secret))})));
+        };
+        CHECK_EQ(let(pam).status, 400);
+        CHECK_EQ(let(b.fleet.rootPair.secretKey).status, 400);
+        CHECK_EQ(b.post("/admin/catalog", Json().set("base", "old").set("changes", Json(Json::Array{}))).status, 409);
+        CHECK_EQ(Crypto::sha256Hex(file()), base);
+
+        // Its key is renewed: the catalogue is signed again. The person's certificate is dropped: what they let in stays.
+        const auto done = b.atTheRoot([](const RenewalRound &r, TrustEditor &e) {
+            REQUIRE(r.renewAll(&e, Bench::days(90)).renewed.size() == 1);
+        });
+        REQUIRE_MESSAGE(done.status == 200, done.text);
+        CHECK_EQ(counts(), std::string());
+        CHECK(Crypto::sha256Hex(file()) != base);
+        REQUIRE_MESSAGE(run({"withdraw", "firefox", "--key", at("pat.key")}, server) == 0, said);
+        CHECK(Catalog::parse(file(), &why)->find("firefox"));
+
+        // A person who may signs it without a server, but lets nothing in.
+        REQUIRE_MESSAGE(run({"set", "firefox", "--summary", "Web browser", "--approval", "on"}, folder) == 0, said);
+        CHECK_EQ(counts(), std::string());
+        CHECK(Catalog::parse(file(), &why)->find("firefox")->approval);
+        CHECK_EQ(run({"grant", "tool"}, folder), 1);
+        CHECK_EQ(run({"set", "firefox", "--approval", "maybe"}, folder), 1);
+        CHECK(Text::contains(said, "approval must be true or false"));
+        REQUIRE_MESSAGE(run({"show"}, folder) == 0, said);
+        CHECK_EQ(base::Process::run(UPDRAFTCTL_EXE, {"verify", b.updates + "/catalog.json", "--root", b.rootFile}).exitCode, 0);
+    }
+
     void keepsItsKeyToItself()
     {
         test::TempDir dir;
@@ -423,4 +491,5 @@ UPDRAFT_CASE(TstServerSigner, aStaleTrustFileIsNotTaken)
 UPDRAFT_CASE(TstServerSigner, aStolenKeyIsReplaced)
 UPDRAFT_CASE(TstServerSigner, followsAnotherRoot)
 UPDRAFT_CASE(TstServerSigner, fromTheCommandLine)
+UPDRAFT_CASE(TstServerSigner, theCatalogue)
 UPDRAFT_CASE(TstServerSigner, keepsItsKeyToItself)

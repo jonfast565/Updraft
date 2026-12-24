@@ -21,6 +21,7 @@
 #include "updraft/package/PackageSignature.h"
 #include "updraft/publish/GitHubPublisher.h"
 #include "updraft/publish/ManifestBuilder.h"
+#include "updraft/model/Catalog.h"
 #include "updraft/publish/PolicyChanges.h"
 #include "updraft/publish/PolicyEditor.h"
 #include "updraft/publish/PolicyPublisher.h"
@@ -656,10 +657,21 @@ std::string readPolicy(const std::string &text, std::string *said)
     return {};
 }
 
+std::string readCatalog(const std::string &text, std::string *said)
+{
+    std::string why;
+    const auto c = Catalog::parse(text, &why);
+    if (!c) return why;
+    if (c->expired(base::Time::now())) return "it EXPIRED at " + base::Time::toIso(*c->expires);
+    *said = "catalogue serial " + std::to_string(c->serial) + ", " + std::to_string(c->packages.size()) + " package(s), signature valid" + (c->expires ? ", valid until " + base::Time::toIso(*c->expires) : "");
+    return {};
+}
+
 std::optional<SignedFile> kindOf(const std::string &text)
 {
     const base::Json o = base::Json::parse(text).value_or(base::Json());
     if (o.contains("artifacts")) return SignedFile{DocumentKind::Release, Right::kRelease, readManifest};
+    if (o["packages"].isArray()) return SignedFile{DocumentKind::Catalog, Right::kSoftware, readCatalog};   // a policy's are an object
     if (o.contains("products")) return SignedFile{DocumentKind::Policy, Right::kPolicy, readPolicy};
     return std::nullopt;
 }
@@ -668,7 +680,7 @@ std::optional<SignedFile> kindOf(const std::string &text)
 
 int PublishCommands::verify(const std::vector<std::string> &args)
 {
-    CommandLine p("updraftctl verify", "Check a signed manifest, policy or trust file as a machine does");
+    CommandLine p("updraftctl verify", "Check a signed manifest, policy, catalogue or trust file as a machine does");
     p.add({"sig", "file", "Signature file (default: FILE.sig)", ""}).positionals(1, 1, "FILE");
     TrustOption::add(&p);
     int code = kOk;
@@ -687,7 +699,7 @@ int PublishCommands::verify(const std::vector<std::string> &args)
         return kOk;
     }
     const auto kind = kindOf(*doc);
-    if (!kind) return failed("it is neither a manifest nor a policy nor a trust file");
+    if (!kind) return failed("it is neither a manifest, a policy, a catalogue nor a trust file");
     const auto trust = TrustOption::find(p, TrustOption::beside(path), &why);
     if (!trust) return fail(why);
     if (const std::string bad = trust->vouched(kind->kind, kind->right, *doc, sig, base::Time::now()); !bad.empty()) return failed(bad);

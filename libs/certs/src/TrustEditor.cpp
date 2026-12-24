@@ -142,36 +142,38 @@ std::string TrustEditor::twoPeople(std::vector<std::string> actions)
     return change(std::move(next));
 }
 
-std::string TrustEditor::keepRelease(const std::string &sha256)
+std::string TrustEditor::keep(DocumentKind kind, const std::string &sha256)
 {
-    if (m_file.keepsRelease(sha256)) return {};
     TrustFile next = m_file;
-    next.keptReleases.push_back(sha256);
+    std::vector<std::string> &kept = kind == DocumentKind::Grant ? next.keptGrants : next.keptReleases;
+    if (std::find(kept.begin(), kept.end(), sha256) != kept.end()) return {};
+    kept.push_back(sha256);
     return change(std::move(next));
 }
 
 bool TrustEditor::signedBy(const Account &a, const Manifest &m)
 {
-    const auto signatures = a.allows(Right::kRelease) ? Signatures::parse(m.signature, nullptr) : std::nullopt;
+    const auto signatures = a.allows(m.kind == DocumentKind::Grant ? Right::kGrant : Right::kRelease) ? Signatures::parse(m.signature, nullptr) : std::nullopt;
     if (!signatures) return false;
     return std::any_of(signatures->list.begin(), signatures->list.end(), [&](const Signature &s) {
-        return std::any_of(a.certificates.begin(), a.certificates.end(), [&](const AccountCertificate &c) { return s.verify(DocumentKind::Release, m.json, c.key); });
+        return std::any_of(a.certificates.begin(), a.certificates.end(), [&](const AccountCertificate &c) { return s.verify(m.kind, m.json, c.key); });
     });
 }
 
 int TrustEditor::keepReleasesOf(const std::string &id, const std::vector<Manifest> &releases)
 {
-    const std::size_t before = m_file.keptReleases.size();
+    const auto count = [this] { return m_file.keptReleases.size() + m_file.keptGrants.size(); };
+    const std::size_t before = count();
     const Account *a = m_file.find(id);
-    for (const Manifest &m : releases) if (a && signedBy(*a, m) && !keepRelease(base::Crypto::sha256Hex(m.json)).empty()) break;
-    return int(m_file.keptReleases.size() - before);
+    for (const Manifest &m : releases) if (a && signedBy(*a, m) && !keep(m.kind, base::Crypto::sha256Hex(m.json)).empty()) break;
+    return int(count() - before);
 }
 
 int TrustEditor::forgetReleasesOf(const std::string &id, const std::vector<Manifest> &releases)
 {
     int gone = 0;
     const Account *a = m_file.find(id);
-    for (const Manifest &m : releases) if (a && signedBy(*a, m)) gone += int(std::erase(m_file.keptReleases, base::Crypto::sha256Hex(m.json)));
+    for (const Manifest &m : releases) if (a && signedBy(*a, m)) gone += int(std::erase(m.kind == DocumentKind::Grant ? m_file.keptGrants : m_file.keptReleases, base::Crypto::sha256Hex(m.json)));
     return gone;
 }
 

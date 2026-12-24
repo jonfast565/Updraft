@@ -1,6 +1,7 @@
 #include "updraft/fleet/Packages.h"
 
 #include "updraft/base/Time.h"
+#include "updraft/model/Catalog.h"
 
 #include <algorithm>
 #include <set>
@@ -29,7 +30,7 @@ bool wordOf(std::string_view s, std::size_t max, std::string_view extra)
 } // namespace
 
 // apt reads a trailing - in an install as "remove this", past the owner's remove setting: no name ends in one.
-bool Packages::validName(std::string_view name) { return wordOf(name, kMaxName, "+._-") && name.back() != '-'; }
+bool Packages::validName(std::string_view name) { return Grant::validSystemName(name); }
 bool Packages::validVersion(std::string_view version) { return wordOf(version, kMaxVersion, "+._-:~"); }
 
 bool Packages::validKb(std::string_view name)

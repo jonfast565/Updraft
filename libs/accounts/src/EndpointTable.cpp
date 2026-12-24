@@ -38,6 +38,7 @@ const std::vector<Endpoint> &EndpointTable::all()
         {"DELETE", "/admin/requests/*", Access::Admin},
         {"POST", "/admin/signer", Access::Signing},
         {"POST", "/admin/policy", Access::Signing},
+        {"POST", "/admin/catalog", Access::Signing},
         {"POST", "/admin/trust", Access::Signing},
         {"GET", "/admin/machine-settings", Access::Operator},
         {"PUT", "/admin/machine-settings", Access::Signing},

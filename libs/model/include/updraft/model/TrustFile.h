@@ -73,6 +73,7 @@ public:
     const Account *holder(std::string_view fingerprint) const;       // the account with that key, whether or not it is still valid
     bool needsTwo(std::string_view action) const;
     bool keepsRelease(std::string_view sha256) const;
+    bool keepsGrant(std::string_view sha256) const;
 
     std::int64_t serial = 0;
     base::TimePoint issued{};
@@ -80,6 +81,7 @@ public:
     std::vector<std::string> cosign;                                 // actions of commands that need two people
     std::vector<std::string> revoked;                                // ids that may not be used again
     std::vector<std::string> keptReleases;                           // SHA-256 of manifests that outlive their signer's certificate
+    std::vector<std::string> keptGrants;                             // the same of grants for software (Catalog.h)
 };
 
 } // namespace updraft

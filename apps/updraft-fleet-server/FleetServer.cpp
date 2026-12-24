@@ -263,6 +263,7 @@ bool FleetServer::handleSigning(const ResponderPtr &s, const Request &r, const C
     std::optional<ServerSigner::Answer> a;
     if (r.path == "/admin/signer") a = r.method == "GET" ? ServerSigner::Answer{200, Json().set("signer", m_signer->state(now)).set("ok", true)} : m_signer->replace(body["replace"].asString(), now);
     else if (r.path == "/admin/policy") a = m_signer->changePolicy(body, caller.label(), now);
+    else if (r.path == "/admin/catalog") a = m_signer->changeCatalog(body, caller.label(), now);
     else if (r.path == "/admin/requests") a = r.method == "GET" ? m_trustDesk->round() : m_trustDesk->ask(body, caller.label(), now);
     else if (r.path.starts_with(one)) a = m_trustDesk->withdraw(r.path.substr(one.size()), now);
     else if (r.path == "/admin/trust" && r.method == "POST") a = m_trustDesk->publish(body, now);

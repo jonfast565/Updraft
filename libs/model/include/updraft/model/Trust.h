@@ -63,7 +63,7 @@ public:
     };
     Verdict signersOf(DocumentKind kind, std::string_view document, const std::vector<Signature> &signatures, base::TimePoint now) const;
     // "" when an account with this right over this machine signed the document. `sigFile`: the text of the .sig file.
-    // `signer`: that account's id. A release the root vouches for by its hash needs no signature any more.
+    // `signer`: that account's id. A release or grant the root vouches for by its hash needs no signature any more.
     std::string verify(DocumentKind kind, std::string_view right, std::string_view document, std::string_view sigFile, std::string_view machineId, base::TimePoint now,
                        std::string *signer = nullptr) const;
     std::string verifyPolicy(std::string_view document, std::string_view sigFile, std::string_view machineId, base::TimePoint now, std::string *signer = nullptr) const
@@ -81,6 +81,7 @@ public:
 
 private:
     std::optional<TrustFile> read(std::string_view json, std::string_view sigFile, std::string *why) const;
+    bool keeps(DocumentKind kind, std::string_view document) const;
     bool goTo(std::string_view certificate);                // another root; nothing is known under it yet
     bool follow(std::string_view json, std::string_view sigFile, std::string_view roots, std::string *why);
     Verdict nobody(const std::vector<Signature> &signatures, bool bad, base::TimePoint now) const;

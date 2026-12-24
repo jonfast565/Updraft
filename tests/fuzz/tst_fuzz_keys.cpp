@@ -2,6 +2,7 @@
 #include "Test.h"
 #include "TestFleet.h"
 #include "updraft/certs/MachineVouch.h"
+#include "updraft/model/Catalog.h"
 #include "updraft/model/EnrolCode.h"
 #include "updraft/model/MachineKey.h"
 #include "updraft/model/MachineSettings.h"
@@ -115,6 +116,60 @@ public:
             renewed += !done.renewed.empty();
         }
         REQUIRE(renewed > 0);
+    }
+
+    // The catalogue is read after its signature, and by whoever makes one from text of others: all of it, or none with a reason. Whatever is
+    // read says the same when it is written again, and a grant counts only as the words that were signed.
+    void aMangledCatalogue()
+    {
+        test::Random rng(0xCA7A);
+        test::TestFleet f;
+        const std::string pat = f.person("pat", {"grant"});
+        Grant g{"firefox", 3, f.start, Grant::Kind::Release, "acme/firefox", Grant::Vendor{{"download.example.org"}, {"MPL-2.0"}}, {}};
+        Catalog c;
+        c.serial = 4;
+        c.issued = f.start;
+        c.validDays = 30;
+        c.expires = f.start + 30 * test::TestFleet::kDay;
+        c.categories = {{"browsers", "Browsers", ""}, {"beta", "Beta", "browsers"}};
+        Catalog::Package p;
+        p.id = "firefox";
+        p.name = "Firefox";
+        p.summary = "Web browser";
+        p.description = "Two\nlines";
+        p.homepage = "https://example.org/firefox";
+        p.category = "beta";
+        p.icon = std::string(64, 'a');
+        p.tags = {"web"};
+        p.platforms = {"macos-arm64"};
+        p.audience = {"lab"};
+        p.approval = true;
+        p.grant = g.dump();
+        p.grantSignatures = Signatures::file(DocumentKind::Grant, p.grant, pat);
+        c.packages = {p};
+        c.collections = {{"new", "New developer", "To start with", {"firefox"}}};
+        const std::string good = c.dump();
+        UPDRAFT_COMPARE(c.problem(), std::string());
+        const Trust trust = f.trust();
+        const auto now = base::Time::now();
+        int refused = 0, counts = 0;
+        for (int i = 0; i < kTextIters; ++i) {
+            std::string why;
+            const auto read = Catalog::parse(i ? mutate(rng, good) : good, &why);
+            if (!read) { ++refused; REQUIRE(!why.empty()); continue; }
+            const auto again = Catalog::parse(read->dump(), &why);
+            REQUIRE_MESSAGE(again, why);
+            UPDRAFT_COMPARE(again->dump(), read->dump());
+            for (const auto &one : read->packages) {
+                if (!Catalog::grantOf(one, trust, "aa", now, &why)) { REQUIRE(!why.empty()); continue; }
+                ++counts;
+                REQUIRE((one.grant == p.grant && one.id == "firefox"));
+            }
+            GrantNumbers n;
+            const std::string saved = mutate(rng, R"({"firefox":3})");
+            REQUIRE((n.restore(saved) || n.toJson().empty()));
+        }
+        REQUIRE((refused > kTextIters / 2 && counts > 0));
     }
 
     // Changes to a policy come from the network, and the server signs what they make: all of a list or nothing, and only a policy that is one.
@@ -295,6 +350,7 @@ UPDRAFT_CASE(TstFuzzKeys, aMangledMachine)
 UPDRAFT_CASE(TstFuzzKeys, aMangledSealedPost)
 UPDRAFT_CASE(TstFuzzKeys, aMangledBackup)
 UPDRAFT_CASE(TstFuzzKeys, aMangledRoundRenewsNobodyElse)
+UPDRAFT_CASE(TstFuzzKeys, aMangledCatalogue)
 UPDRAFT_CASE(TstFuzzKeys, aMangledListOfChanges)
 UPDRAFT_CASE(TstFuzzKeys, aMangledRequest)
 UPDRAFT_CASE(TstFuzzKeys, aMangledChainAndRenewal)

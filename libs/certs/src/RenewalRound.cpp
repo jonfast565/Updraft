@@ -1,5 +1,7 @@
 #include "updraft/certs/RenewalRound.h"
 
+#include "updraft/model/Catalog.h"
+
 namespace updraft::certs {
 
 using base::Json;
@@ -9,7 +11,7 @@ std::optional<RenewalRound> RenewalRound::parse(const Json &o, std::string *why)
     const auto fail = [why](const char *text) { if (why) *why = text; return std::nullopt; };
     const Json &t = o["trust"], &requests = o["requests"], &releases = o["releases"];
     if (!o.isObject() || o["format"].integer() != 1 || !t.isObject() || !requests.isArray() || !releases.isArray()) return fail("it holds no requests for certificates");
-    if (requests.size() > kMaxRequests || releases.size() > kMaxReleases) return fail("it holds too much");
+    if (requests.size() > kMaxRequests || releases.size() > kMaxReleases || o["grants"].size() > Catalog::kMaxPackages) return fail("it holds too much");
     RenewalRound r;
     r.json = t["file"].asString();
     r.signature = t["signature"].asString();
@@ -21,16 +23,24 @@ std::optional<RenewalRound> RenewalRound::parse(const Json &o, std::string *why)
             r.texts.push_back(one.asString());
         }
     for (const Json &one : releases.array()) r.releases.push_back({one["file"].asString(), one["signature"].asString()});
+    for (const Json &one : o["grants"].array()) r.releases.push_back({one["file"].asString(), one["signature"].asString(), DocumentKind::Grant});
     return r;
+}
+
+void RenewalRound::addGrants(std::string_view catalog)
+{
+    const auto c = Catalog::parse(catalog, nullptr);
+    if (!c) return;
+    for (const Catalog::Package &p : c->packages) releases.push_back({p.grant, p.grantSignatures, DocumentKind::Grant});
 }
 
 Json RenewalRound::toJson() const
 {
-    Json trust = Json().set("file", json).set("signature", signature), asked = Json::Array{}, signedOnes = Json::Array{};
+    Json trust = Json().set("file", json).set("signature", signature), asked = Json::Array{}, signedOnes = Json::Array{}, grants = Json::Array{};
     if (!roots.empty()) trust.set("roots", roots);
     for (const std::string &t : texts) asked.push(t);
-    for (const TrustEditor::Manifest &m : releases) signedOnes.push(Json().set("file", m.json).set("signature", m.signature));
-    return Json().set("format", 1).set("trust", std::move(trust)).set("requests", std::move(asked)).set("releases", std::move(signedOnes)).set("left_out", leftOut);
+    for (const TrustEditor::Manifest &m : releases) (m.kind == DocumentKind::Grant ? grants : signedOnes).push(Json().set("file", m.json).set("signature", m.signature));
+    return Json().set("format", 1).set("trust", std::move(trust)).set("requests", std::move(asked)).set("releases", std::move(signedOnes)).set("grants", std::move(grants)).set("left_out", leftOut);
 }
 
 std::optional<TrustEditor> RenewalRound::edit(Issuer root, const Trust &known, std::string *why) const

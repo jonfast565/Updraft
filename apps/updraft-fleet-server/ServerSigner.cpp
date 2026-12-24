@@ -4,6 +4,7 @@
 #include "updraft/base/Fs.h"
 #include "updraft/certs/Renewal.h"
 #include "updraft/keys/SigningKey.h"
+#include "updraft/publish/CatalogChanges.h"
 #include "updraft/publish/PolicyChanges.h"
 #include "updraft/publish/PolicyEditor.h"
 #include "updraft/secret_store/FileStore.h"
@@ -24,6 +25,8 @@ using updraft::certs::Renewal;
 using updraft::keys::KeyRing;
 using updraft::keys::SavedKey;
 using updraft::keys::SigningKey;
+using updraft::publish::CatalogChanges;
+using updraft::publish::CatalogEditor;
 using updraft::publish::Destination;
 using updraft::publish::PolicyChanges;
 using updraft::publish::PolicyEditor;
@@ -109,6 +112,55 @@ PolicyPublisher ServerSigner::folder() const
     return PolicyPublisher(to, {});
 }
 
+// ---- what it signs -------------------------------------------------------------------------------------------------------
+
+// What it publishes for people: a kind of document, what gives the right to sign it, and how changes to one are made.
+struct ServerSigner::Paper {
+    struct Made { std::string json, signature; std::int64_t serial = 0; std::string changes; std::vector<std::string> warnings; };
+    DocumentKind kind;
+    const char *right, *name, *recordedAs;
+    updraft::base::Result<PolicyFile> (*current)(const PolicyPublisher &);
+    PolicyPublisher::Outcome (*publish)(const PolicyPublisher &, const PolicyFile &, const updraft::Trust &);
+    // From the one that is there, "" for none; *status: what to answer when it can't be made.
+    std::optional<Made> (*make)(const std::string &there, const Json &changes, const std::string &key, const updraft::Trust &, TimePoint now, std::string *why, int *status);
+
+    static const Paper &policy();
+    static const Paper &catalog();
+};
+
+const ServerSigner::Paper &ServerSigner::Paper::policy()
+{
+    static const Paper p{DocumentKind::Policy, Right::kPolicy, "policy", "policy-signed", [](const PolicyPublisher &f) { return f.current(); },
+        [](const PolicyPublisher &f, const PolicyFile &file, const updraft::Trust &trust) { return f.publish(file, trust); },
+        [](const std::string &there, const Json &list, const std::string &key, const updraft::Trust &, TimePoint now, std::string *why, int *status) -> std::optional<Made> {
+            auto editor = PolicyEditor::parse(there);
+            if (!editor) { *why = editor.error().message; *status = 409; return std::nullopt; }
+            Made m;
+            const auto changes = PolicyChanges::parse(list, why);
+            if (!changes || !(*why = changes->apply(&*editor, &m.warnings)).empty()) return std::nullopt;
+            const auto done = editor->finish(key, why, now);
+            if (!done) return std::nullopt;
+            m.json = done->json; m.signature = done->signature; m.serial = done->serial; m.changes = changes->describe();
+            return m;
+        }};
+    return p;
+}
+
+const ServerSigner::Paper &ServerSigner::Paper::catalog()
+{
+    static const Paper p{DocumentKind::Catalog, Right::kSoftware, "catalogue", "catalog-signed", [](const PolicyPublisher &f) { return f.catalog(); },
+        [](const PolicyPublisher &f, const PolicyFile &file, const updraft::Trust &trust) { return f.publishCatalog(file, trust); },
+        [](const std::string &there, const Json &list, const std::string &key, const updraft::Trust &trust, TimePoint now, std::string *why, int *status) -> std::optional<Made> {
+            auto editor = CatalogEditor::parse(there);
+            if (!editor) { *why = editor.error().message; *status = 409; return std::nullopt; }
+            const auto changes = CatalogChanges::parse(list, why);
+            if (!changes || !(*why = changes->apply(&*editor, trust, now)).empty()) return std::nullopt;
+            const auto done = editor->finish(key, why, now);
+            return done ? std::optional(Made{done->json, done->signature, done->serial, changes->describe(), {}}) : std::nullopt;
+        }};
+    return p;
+}
+
 // ---- its own certificate -------------------------------------------------------------------------------------------------
 
 // One key waits at a time. The name is written first: a key without one would be asked for in the wrong name.
@@ -137,33 +189,33 @@ void ServerSigner::tick(TimePoint now)
     const auto active = m_ring->signer();
     const Account *me = active ? listed(active->publicKey) : nullptr;
     if (!me) return;
-    signAgain(now);
+    for (const Paper *paper : {&Paper::policy(), &Paper::catalog()}) signAgain(*paper, now);
     const std::string fingerprint = KeyFingerprint::of(active->publicKey);
     const auto c = std::find_if(me->certificates.begin(), me->certificates.end(), [&](const AccountCertificate &x) { return KeyFingerprint::of(x.key) == fingerprint; });
     if (!m_ring->next() && c != me->certificates.end() && now >= c->until - AccountCertificate::kRenewBefore) prepare(me->id, &m_problem);
 }
 
-// A policy ends with the certificate that signed it. One this server signed with an earlier key of its own, and that still counts, is signed once
-// more with the present one: the same words, the next number.
-void ServerSigner::signAgain(TimePoint now)
+// A policy ends with the certificate that signed it, and so does a catalogue. One this server signed with an earlier key of its own, and that
+// still counts, is signed once more with the present one: the same words, the next number.
+void ServerSigner::signAgain(const Paper &paper, TimePoint now)
 {
     const updraft::Trust &trust = m_trust.now();
     const auto active = m_ring->signer();
-    const auto there = folder().current();
-    if (!there || there->json.empty() || !trust.signingProblem(Right::kPolicy, active->publicKey, now).empty()) return;
-    if (!trust.vouched(DocumentKind::Policy, Right::kPolicy, there->json, there->signature, now).empty()) return;
+    const auto there = paper.current(folder());
+    if (!there || there->json.empty() || !trust.signingProblem(paper.right, active->publicKey, now).empty()) return;
+    if (!trust.vouched(paper.kind, paper.right, there->json, there->signature, now).empty()) return;
     const auto signatures = updraft::Signatures::parse(there->signature, nullptr);
     const auto by = [&](const SavedKey &k) {
         return std::any_of(signatures->list.begin(), signatures->list.end(), [&](const updraft::Signature &s) { return s.key == KeyFingerprint::of(k.publicKey); });
     };
     const auto all = m_ring->all();
     if (by(*active) || std::none_of(all.begin(), all.end(), by)) return;   // current, or a person's
-    auto editor = PolicyEditor::parse(there->json);
     const auto key = m_ring->signingKey();
-    const auto done = editor && key.ok() ? editor->finish(key.key, &m_problem, now) : std::nullopt;
+    int status = 0;
+    const auto done = key.ok() ? paper.make(there->json, Json(Json::Array{Json().set("do", "resign")}), key.key, trust, now, &m_problem, &status) : std::nullopt;
     if (!done) return;
-    m_problem = folder().publish({done->json, done->signature}, trust).why;
-    if (m_problem.empty()) m_audit.changed("policy-signed", listed(active->publicKey)->id, Json().set("serial", done->serial).set("changes", "resign (its own key was renewed)"), now);
+    if (const std::string why = paper.publish(folder(), {done->json, done->signature}, trust).why; !why.empty()) { m_problem = why; return; }
+    m_audit.changed(paper.recordedAs, listed(active->publicKey)->id, Json().set("serial", done->serial).set("changes", "resign (its own key was renewed)"), now);
 }
 
 std::string ServerSigner::waiting() const
@@ -278,35 +330,36 @@ std::string ServerSigner::agree(const std::string &mine, const std::string &thei
     return {};
 }
 
-ServerSigner::Answer ServerSigner::changePolicy(const Json &body, const std::string &who, TimePoint now)
+ServerSigner::Answer ServerSigner::changePolicy(const Json &body, const std::string &who, TimePoint now) { return change(Paper::policy(), body, who, now); }
+ServerSigner::Answer ServerSigner::changeCatalog(const Json &body, const std::string &who, TimePoint now) { return change(Paper::catalog(), body, who, now); }
+
+ServerSigner::Answer ServerSigner::change(const Paper &paper, const Json &body, const std::string &who, TimePoint now)
 {
     if (!on()) return {409, Json().set("message", "This server signs nothing. Sign with your own key.").set("ok", false)};
     if (!m_limits.take("person " + who, kPerPerson) || !m_limits.take("all", kForAll)) return refuse(429, "Too many changes in a short time. Wait a minute.", now);
-    std::string why;
-    const auto changes = PolicyChanges::parse(body["changes"], &why);
-    if (!changes || !body["base"].isString()) return refuse(400, why.empty() ? "expected {\"base\", \"changes\"}" : why, now);
+    const std::string name = paper.name;
+    if (!body["changes"].isArray() || !body["base"].isString()) return refuse(400, "expected {\"base\", \"changes\"}", now);
     const updraft::Trust &trust = m_trust.now();
     const auto active = m_ring->signer();
     const auto key = m_ring->signingKey();
     if (!key.ok()) return refuse(500, key.error, now);
-    if (why = trust.signingProblem(Right::kPolicy, active->publicKey, now); !why.empty()) return refuse(409, "This server may not sign that: " + why + ".", now);
-    const auto there = folder().current();
+    std::string why = trust.signingProblem(paper.right, active->publicKey, now);
+    if (!why.empty()) return refuse(409, "This server may not sign that: " + why + ".", now);
+    const auto there = paper.current(folder());
     if (!there) return refuse(500, there.error().message, now);
-    if (body["base"].asString() != (there->json.empty() ? std::string() : Crypto::sha256Hex(there->json))) return refuse(409, "Somebody changed the policy meanwhile. Look at it again.", now);
+    if (body["base"].asString() != (there->json.empty() ? std::string() : Crypto::sha256Hex(there->json))) return refuse(409, "Somebody changed the " + name + " meanwhile. Look at it again.", now);
     // What somebody changed without a signature that counts is never signed over, unless a person looked through it and says so.
-    if (!there->json.empty() && !changes->only("resign"))
-        if (why = trust.vouched(DocumentKind::Policy, Right::kPolicy, there->json, there->signature, now); !why.empty())
-            return refuse(409, "The present policy counts nowhere (" + why + "). Look through it and sign it once more first.", now);
-    if (there->json.empty() && changes->only("resign")) return refuse(409, "There is no policy to sign.", now);
-    auto editor = PolicyEditor::parse(there->json);
-    if (!editor) return refuse(409, editor.error().message, now);
-    std::vector<std::string> warnings;
-    if (why = changes->apply(&*editor, &warnings); !why.empty()) return refuse(400, why, now);
-    const auto done = editor->finish(key.key, &why, now);
-    if (!done) return refuse(400, why, now);
-    if (why = folder().publish({done->json, done->signature}, trust).why; !why.empty()) return refuse(500, why, now);
-    m_audit.changed("policy-signed", listed(active->publicKey)->id, Json().set("serial", done->serial).set("changes", updraft::fleet::AuditEntry::clean(changes->describe(), kMaxRecorded)), now);
+    const bool resign = body["changes"].size() == 1 && body["changes"][0]["do"].asString() == "resign";
+    if (!there->json.empty() && !resign)
+        if (why = trust.vouched(paper.kind, paper.right, there->json, there->signature, now); !why.empty())
+            return refuse(409, "The present " + name + " counts nowhere (" + why + "). Look through it and sign it once more first.", now);
+    if (there->json.empty() && resign) return refuse(409, "There is no " + name + " to sign.", now);
+    int status = 400;
+    const auto made = paper.make(there->json, body["changes"], key.key, trust, now, &why, &status);
+    if (!made) return refuse(status, why, now);
+    if (why = paper.publish(folder(), {made->json, made->signature}, trust).why; !why.empty()) return refuse(500, why, now);
+    m_audit.changed(paper.recordedAs, listed(active->publicKey)->id, Json().set("serial", made->serial).set("changes", updraft::fleet::AuditEntry::clean(made->changes, kMaxRecorded)), now);
     Json said = Json::Array{};
-    for (const std::string &w : warnings) said.push(w);
-    return {200, Json().set("serial", done->serial).set("file", done->json).set("signature", done->signature).set("warnings", std::move(said)).set("ok", true)};
+    for (const std::string &w : made->warnings) said.push(w);
+    return {200, Json().set("serial", made->serial).set("file", made->json).set("signature", made->signature).set("warnings", std::move(said)).set("ok", true)};
 }

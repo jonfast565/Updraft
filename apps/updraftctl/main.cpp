@@ -1,6 +1,7 @@
 // updraftctl — publisher/developer CLI for the Updraft installer scripts (UDS).
 //   compile | lint | package | inspect | run | uninstall
 #include "AgentCommand.h"
+#include "CatalogCommand.h"
 #include "CertCommand.h"
 #include "External.h"
 #include "Fleet.h"
@@ -57,7 +58,8 @@ void usage()
              "  external  add FILE|--url URL --platform ID -o SPEC.json                                    describe a vendor installer (Qt, an MSI...) to publish with release --external\n"
              "  release   create (--repo O/R | --to dir:PATH) --key K PKG...                               sign a manifest and publish a release (GitHub, or a folder for any static host)\n"
              "  policy    show|promote|rollout|recall|unrecall|pin|unpin|override|expire|renew ...       edit + sign channels.json\n"
-             "  verify    FILE [--root root.pem] [--trust trust.json]                                    check a signed manifest, policy or trust file\n"
+             "  catalog   show|grant|withdraw|set|remove|category|collection ...                           the software people can choose (catalog.json)\n"
+             "  verify    FILE [--root root.pem] [--trust trust.json]                                    check a signed manifest, policy, catalogue or trust file\n"
              "  agent     status|products|check|pause|resume|history [N]|jobs [N]|install P V|rollback P [V]|cancel J\n"
              "            control a running updraftd; --wait follows install/rollback with a progress bar\n"
              "            approve P [V] [--tonight] | skip P [V]: a release waiting for approval (install_mode ask)\n"
@@ -604,7 +606,7 @@ const std::map<std::string, Command, std::less<>> &commands()
 #endif
         {"agent", AgentCommand::run}, {"fleet", FleetCommand::run}, {"external", ExternalCommand::run},
         {"delta", PublishCommands::delta}, {"sign-package", PublishCommands::signPackage},
-        {"key", [](const std::vector<std::string> &args) { return KeyCommand::run(args); }}, {"cert", [](const std::vector<std::string> &args) { return CertCommand::run(args); }}, {"release", PublishCommands::release}, {"policy", PublishCommands::policy}, {"verify", PublishCommands::verify},
+        {"key", [](const std::vector<std::string> &args) { return KeyCommand::run(args); }}, {"cert", [](const std::vector<std::string> &args) { return CertCommand::run(args); }}, {"release", PublishCommands::release}, {"policy", PublishCommands::policy}, {"catalog", CatalogCommand::run}, {"verify", PublishCommands::verify},
     };
     return table;
 }

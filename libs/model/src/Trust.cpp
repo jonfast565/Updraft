@@ -174,10 +174,18 @@ Trust::Verdict Trust::signersOf(DocumentKind kind, std::string_view document, co
     return v.signers.empty() ? nobody(signatures, bad, now) : v;
 }
 
+// What the root vouches for by its hash, now that the certificate it was signed with is gone.
+bool Trust::keeps(DocumentKind kind, std::string_view document) const
+{
+    if (!m_problem.empty() || !m_file) return false;
+    if (kind == DocumentKind::Release) return m_file->keepsRelease(Crypto::sha256Hex(document));
+    return kind == DocumentKind::Grant && m_file->keepsGrant(Crypto::sha256Hex(document));
+}
+
 std::string Trust::verify(DocumentKind kind, std::string_view right, std::string_view document, std::string_view sigFile, std::string_view machineId, base::TimePoint now,
                           std::string *signer) const
 {
-    if (kind == DocumentKind::Release && m_problem.empty() && m_file && m_file->keepsRelease(Crypto::sha256Hex(document))) return {};
+    if (keeps(kind, document)) return {};
     std::string why;
     const auto signatures = Signatures::parse(sigFile, &why);
     if (!signatures) return why;
@@ -194,6 +202,7 @@ std::string Trust::verify(DocumentKind kind, std::string_view right, std::string
 
 std::string Trust::vouched(DocumentKind kind, std::string_view right, std::string_view document, std::string_view sigFile, base::TimePoint now) const
 {
+    if (keeps(kind, document)) return {};
     std::string why;
     const auto signatures = Signatures::parse(sigFile, &why);
     if (!signatures) return why;

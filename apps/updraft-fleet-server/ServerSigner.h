@@ -20,6 +20,7 @@
 //   POST /admin/signer {"replace": "<new id>"}  the key was stolen: a new one, to be granted under a new id in place of the old account
 //   POST /admin/policy {"base", "changes"}    base: the SHA-256 of the policy they were made for, "" when there is none
 //                                             -> {"serial", "file", "signature", "warnings"}
+//   POST /admin/catalog {"base", "changes"}   the same for catalog.json. What is let in there was signed by a person (updraft::Grant).
 //
 // Everything is worked out from the keys here and the published files, so it can be stopped at any point. Used under the server's lock.
 class ServerSigner {
@@ -39,7 +40,7 @@ public:
     bool start(const Options &o, const std::string &updates, TimePoint now, std::string *err);
     bool on() const { return m_ring != nullptr; }
 
-    // Takes the next step that is due: a request before the certificate ends, the new key once it is listed, the policy signed again with it.
+    // Takes the next step that is due: a request before the certificate ends, the new key once it is listed, the policy and the catalogue signed again with it.
     void tick(TimePoint now);
     // What to compare before granting a key without a proof: said here, on the server itself, because what a console shows came over the network.
     static std::string toCompare(const std::string &request);
@@ -55,6 +56,7 @@ public:
     std::string presentKey(TimePoint now) const;
     std::string agree(const std::string &mine, const std::string &theirs) const;
     Answer changePolicy(const Json &body, const std::string &who, TimePoint now);
+    Answer changeCatalog(const Json &body, const std::string &who, TimePoint now);
     // Settings for one machine, which SettingsDesk put together. nullopt when that needs a person's key instead.
     std::optional<std::string> signSettings(const updraft::SettingsFile &f, TimePoint now) const;
     std::string settingsProblem(updraft::SettingsSchema::Part part, const std::string &machine, TimePoint now) const;   // "" = this server may
@@ -66,7 +68,9 @@ private:
     std::optional<updraft::certs::Certificate> own(TimePoint now) const;
     const updraft::Account *listed(const std::string &publicKey) const;
     bool prepare(const std::string &id, std::string *why);
-    void signAgain(TimePoint now);
+    struct Paper;
+    Answer change(const Paper &paper, const Json &body, const std::string &who, TimePoint now);
+    void signAgain(const Paper &paper, TimePoint now);
     updraft::publish::PolicyPublisher folder() const;
     Answer refuse(int status, const std::string &why, TimePoint now);
 

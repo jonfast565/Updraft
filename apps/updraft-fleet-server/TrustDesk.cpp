@@ -1,5 +1,7 @@
 #include "TrustDesk.h"
 
+#include "updraft/base/Fs.h"
+#include "updraft/model/Catalog.h"
 #include "updraft/publish/ReleaseFolder.h"
 
 #include <algorithm>
@@ -71,6 +73,7 @@ TrustDesk::Answer TrustDesk::round() const
                  return std::any_of(concerned.begin(), concerned.end(), [&](const Account *a) { return TrustEditor::signedBy(*a, {json, signature}); });
              }, {RenewalRound::kMaxReleases, kMaxReleaseBytes}, &r.leftOut))
             r.releases.push_back({std::move(m.json), std::move(m.signature)});
+    if (const auto catalog = concerned.empty() ? std::nullopt : updraft::base::Fs::readFile(m_updates + "/" + updraft::Catalog::kName, updraft::Catalog::kMaxBytes)) r.addGrants(*catalog);
     return {200, r.toJson().set("ok", true)};
 }
 

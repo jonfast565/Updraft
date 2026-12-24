@@ -3,6 +3,7 @@
 #include "Fleet.h"
 
 #include "updraft/base/Fs.h"
+#include "updraft/model/Catalog.h"
 #include "updraft/model/RootChain.h"
 #include "updraft/publish/ReleaseFolder.h"
 
@@ -51,6 +52,7 @@ std::optional<RenewalRound> TrustPlace::read(std::string *why) const
     const std::string folder = Fs::utf8(Fs::path(Fs::absolutePath(file)).parent_path());
     for (auto &m : publish::ReleaseFolder::manifests(folder, [](const std::string &, const std::string &) { return true; }, {RenewalRound::kMaxReleases, RenewalRound::kMaxBytes}, &r.leftOut))
         r.releases.push_back({std::move(m.json), std::move(m.signature)});
+    if (const auto catalog = Fs::readFile(Catalog::beside(file), Catalog::kMaxBytes)) r.addGrants(*catalog);
     return r;
 }
 

@@ -35,9 +35,9 @@ public:
     std::string revoke(const std::string &id);   // off the list at once, and the id is never used again
     std::string allow(const std::string &id, std::vector<std::string> may);
     std::string twoPeople(std::vector<std::string> actions);
-    // A manifest that stays good after the certificate that signed it has ended.
-    std::string keepRelease(const std::string &sha256);
-    struct Manifest { std::string json, signature; };
+    // A manifest that stays good after the certificate that signed it has ended; or a grant for software (Catalog.h).
+    std::string keep(DocumentKind kind, const std::string &sha256);
+    struct Manifest { std::string json, signature; DocumentKind kind = DocumentKind::Release; };
     static bool signedBy(const Account &a, const Manifest &m);   // with a certificate listed now, and allowed to
     // Those that `id` signed with a certificate listed now, ended ones too: how many are new. Before its certificates change.
     int keepReleasesOf(const std::string &id, const std::vector<Manifest> &releases);

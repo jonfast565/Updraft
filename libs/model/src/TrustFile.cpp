@@ -80,7 +80,8 @@ private:
     bool kept(const Json &o, TrustFile *f)
     {
         if (!o.contains("kept")) return true;
-        return only(o["kept"], "kept", {"release"}) && words(o["kept"], "release", TrustFile::kMaxKept, KeyFingerprint::valid, &f->keptReleases);
+        return only(o["kept"], "kept", {"release", "grant"}) && words(o["kept"], "release", TrustFile::kMaxKept, KeyFingerprint::valid, &f->keptReleases)
+            && words(o["kept"], "grant", TrustFile::kMaxKept, KeyFingerprint::valid, &f->keptGrants);
     }
 
     bool account(const Json &o, Account *a)
@@ -229,7 +230,10 @@ std::string TrustFile::dump() const
     Json o = Json().set("format", 1).set("serial", serial).set("issued", Time::toIso(issued)).set("accounts", std::move(all));
     if (!cosign.empty()) o.set("require_cosign", strings(cosign));
     if (!revoked.empty()) o.set("revoked", strings(revoked));
-    if (!keptReleases.empty()) o.set("kept", Json().set("release", strings(keptReleases)));
+    Json kept = Json::Object{};
+    if (!keptReleases.empty()) kept.set("release", strings(keptReleases));
+    if (!keptGrants.empty()) kept.set("grant", strings(keptGrants));
+    if (kept.size() > 0) o.set("kept", std::move(kept));
     return o.dump(1) + "\n";
 }
 
@@ -280,5 +284,6 @@ const Account *TrustFile::holder(std::string_view fingerprint) const
 
 bool TrustFile::needsTwo(std::string_view action) const { return has(cosign, action); }
 bool TrustFile::keepsRelease(std::string_view sha256) const { return has(keptReleases, sha256); }
+bool TrustFile::keepsGrant(std::string_view sha256) const { return has(keptGrants, sha256); }
 
 } // namespace updraft

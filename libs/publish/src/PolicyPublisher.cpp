@@ -6,6 +6,7 @@
 #include "updraft/base/Time.h"
 #include "updraft/io/EventLoop.h"
 #include "updraft/io_curl/CurlHttpClient.h"
+#include "updraft/model/Catalog.h"
 #include "updraft/model/RootChain.h"
 #include "updraft/model/TrustFile.h"
 #include "updraft/publish/GitHubPublisher.h"
@@ -131,7 +132,7 @@ std::string PolicyPublisher::compare(const PolicyFile &there, const PolicyFile &
     if (there.json.empty() || there.json == ours.json) return {};
     const std::int64_t theirs = serial(there), mine = serial(ours);
     if (theirs < mine) return {};
-    return "Somebody else published serial " + std::to_string(theirs) + (theirs == mine ? ", another one than yours" : ", newer than yours (" + std::to_string(mine) + ")") + ". Get that policy file first.";
+    return "Somebody else published serial " + std::to_string(theirs) + (theirs == mine ? ", another one than yours" : ", newer than yours (" + std::to_string(mine) + ")") + ". Get that file first.";
 }
 
 std::string PolicyPublisher::check(const PolicyFile &local) const
@@ -173,15 +174,26 @@ std::string PolicyPublisher::readBack(const std::string &path, const PolicyFile 
     }
 }
 
-PolicyPublisher::Outcome PolicyPublisher::publish(const PolicyFile &policy, const Trust &trust, const std::string &message) const
+PolicyPublisher::Outcome PolicyPublisher::put(DocumentKind kind, const std::string &path, const PolicyFile &ours, const Trust &trust, const std::string &message) const
 {
-    if (const std::string bad = trust.vouched(DocumentKind::Policy, Right::kPolicy, policy.json, policy.signature, base::Time::now()); !bad.empty()) return {"Machines would refuse this policy: " + bad};
-    const auto there = current();
+    const bool policy = kind == DocumentKind::Policy;
+    const std::string what = policy ? "policy" : "catalogue";
+    if (const std::string bad = trust.vouched(kind, policy ? Right::kPolicy : Right::kSoftware, ours.json, ours.signature, base::Time::now()); !bad.empty()) return {"Machines would refuse this " + what + ": " + bad};
+    const auto there = read(path);
     if (!there) return {there.error().message};
-    if (const std::string why = compare(*there, policy); !why.empty()) return {why, true, *there};
-    if (there->json != policy.json || there->signature != policy.signature)
-        if (const std::string why = write(m_to.path, policy, message.empty() ? "policy: serial " + std::to_string(serial(policy)) : message); !why.empty()) return {why};
-    return {readBack(m_to.path, policy)};
+    if (const std::string why = compare(*there, ours); !why.empty()) return {why, true, *there};
+    if (there->json != ours.json || there->signature != ours.signature)
+        if (const std::string why = write(path, ours, message.empty() ? what + ": serial " + std::to_string(serial(ours)) : message); !why.empty()) return {why};
+    return {readBack(path, ours)};
+}
+
+PolicyPublisher::Outcome PolicyPublisher::publish(const PolicyFile &policy, const Trust &trust, const std::string &message) const { return put(DocumentKind::Policy, m_to.path, policy, trust, message); }
+
+base::Result<PolicyFile> PolicyPublisher::catalog() const { return read(Catalog::beside(m_to.path)); }
+
+PolicyPublisher::Outcome PolicyPublisher::publishCatalog(const PolicyFile &catalog, const Trust &trust, const std::string &message) const
+{
+    return put(DocumentKind::Catalog, Catalog::beside(m_to.path), catalog, trust, message);
 }
 
 // Handed out to every machine, so no token goes along.

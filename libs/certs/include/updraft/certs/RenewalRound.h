@@ -9,10 +9,10 @@
 
 namespace updraft::certs {
 
-// What whoever has the root needs to renew certificates: the trust file as it is published, the requests that wait, and the releases that
-// the accounts concerned signed. A fleet server hands it out and it can be carried as a file; nothing in it is believed, all is checked.
+// What whoever has the root needs to renew certificates: the trust file as it is published, the requests that wait, and the releases
+// and grants that the accounts concerned signed. A fleet server hands it out and it can be carried as a file; nothing in it is believed, all is checked.
 //
-//   {"format": 1, "trust": {"file", "signature", "roots"?}, "requests": ["<Renewal>", ...], "releases": [{"file", "signature"}, ...], "left_out": 0}
+//   {"format": 1, "trust": {"file", "signature", "roots"?}, "requests": ["<Renewal>", ...], "releases": [{"file", "signature"}, ...], "grants": [the same], "left_out": 0}
 class UPDRAFT_CERTS_EXPORT RenewalRound {
 public:
     static constexpr std::size_t kMaxBytes = 24 * 1024 * 1024, kMaxRequests = 512, kMaxReleases = 8000;
@@ -22,8 +22,11 @@ public:
     std::string json, signature, roots;              // the published trust file
     std::vector<Renewal> requests;                   // those that can't be read are left away
     std::vector<std::string> texts;                  // and as they came, one for each
-    std::vector<TrustEditor::Manifest> releases;
+    std::vector<TrustEditor::Manifest> releases;     // and grants
     std::int64_t leftOut = 0;                        // releases there was no room for: they have to be signed again
+
+    // The grants in catalog.json, as it is published. One that can't be read holds none.
+    void addGrants(std::string_view catalog);
 
     // To change this trust file. Refused unless it is the newest that `known` has heard of: whoever hands out an older one may want a
     // revocation taken back.

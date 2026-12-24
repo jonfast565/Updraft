@@ -50,6 +50,9 @@ public:
         PolicyFile there;      // taken: theirs
     };
     Outcome publish(const PolicyFile &policy, const Trust &trust, const std::string &message = {}) const;   // message: of the commit
+    // The same for the catalogue beside the policy (Catalog.h).
+    base::Result<PolicyFile> catalog() const;
+    Outcome publishCatalog(const PolicyFile &catalog, const Trust &trust, const std::string &message = {}) const;
     // Makes `file`, a copy that only follows what is published, say what is published. An older or missing one is replaced.
     std::string bringUpToDate(const std::string &file, bool *changed) const;
 
@@ -62,6 +65,7 @@ public:
     static std::int64_t serial(const PolicyFile &p);    // 0 when there is none
 
 private:
+    Outcome put(DocumentKind kind, const std::string &path, const PolicyFile &ours, const Trust &trust, const std::string &message) const;
     static std::string compare(const PolicyFile &there, const PolicyFile &ours);
     base::Result<PolicyFile> read(const std::string &path) const;
     base::Result<std::string> fetch(const std::string &path) const;      // from a fleet server; "" when it is not there
