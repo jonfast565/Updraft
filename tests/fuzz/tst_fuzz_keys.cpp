@@ -274,7 +274,7 @@ public:
         proof.counter = 7;
         const std::string header = proof.header(request, realm, pair.secretKey);
         const auto mine = certs::Certificate::parse(f.account("alex").certificates.front().x509, nullptr);
-        const std::string vouch = certs::MachineVouch::make(id, pair.publicKey, *mine, alex, now);
+        const std::string vouch = certs::MachineVouch::make(id, pair.publicKey, "Front desk", *mine, alex, now);
         const std::string file = SettingsFile{SettingsSchema::Part::Protected, 3, id, now, *base::Json::parse(R"({"terminal":{"shell":"/bin/sh"}})")}.dump(), sig = Signatures::file(DocumentKind::Settings, file, alex);
         SettingsKeeper keeper;
         std::string why;
@@ -285,7 +285,7 @@ public:
             if (const auto c = EnrolCode::parse(mutate(rng, code.text()), &why)) REQUIRE((c->hash() == code.hash() && c->secret() == code.secret()));   // a slip is noticed
             if (const auto k = MachineKey::parse(mutate(rng, statement), &why)) REQUIRE((k->machine() == id && k->key() == pair.publicKey));
             if (const auto p = MachineProof::parse(mutate(rng, header)); p && p->by(pair.publicKey, request, realm)) REQUIRE((p->machine == id && p->run == proof.run && p->counter == 7));
-            if (const auto v = certs::MachineVouch::parse(mutate(rng, vouch), &why); v && v->problem(trust, f.root).empty()) REQUIRE((v->machine() == id && v->key() == pair.publicKey));
+            if (const auto v = certs::MachineVouch::parse(mutate(rng, vouch), &why); v && v->problem(trust, f.root).empty()) REQUIRE((v->machine() == id && v->key() == pair.publicKey && v->name() == "Front desk"));
             const std::string changed = mutate(rng, file);
             if (const auto s = SettingsFile::parse(changed, &why)) REQUIRE(SettingsSchema::problem(s->settings, s->part).empty());
             if (SettingsFile::open(changed, sig, trust, id, now, &why)) REQUIRE(changed == file);

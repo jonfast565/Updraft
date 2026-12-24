@@ -3,6 +3,7 @@
 #include "updraft/keys/KeyRing.h"
 #include "updraft/keys/KnownFleet.h"
 #include "updraft/keys/MachineDesk.h"
+#include "updraft/model/MachineName.h"
 #include "updraft/qt_convert/QtJson.h"
 
 #include <QPointer>
@@ -14,8 +15,8 @@ namespace updraft::fleet_ui {
 
 using Standing = certs::EnrolledMachine::Standing;
 
-SessionPeer::SessionPeer(QtFleetClient *client, QSettings *settings, QString machine, QString name, QObject *parent)
-    : QObject(parent), m_client(client), m_settings(settings), m_machine(std::move(machine)), m_name(std::move(name)) {}
+SessionPeer::SessionPeer(QtFleetClient *client, QString machine, QString name, QObject *parent)
+    : QObject(parent), m_client(client), m_machine(std::move(machine)), m_name(std::move(name)) {}
 
 void SessionPeer::look(Known then)
 {
@@ -37,33 +38,40 @@ void SessionPeer::read(const QJsonObject &enrolment, const Known &then)
     if (m_enrolled.standing == Standing::Broken)
         return then(tr("The key of %1 does not follow from the one %2 vouched for. Something may be posing as it. It has to join again (Machines, Joining).")
                         .arg(m_name, QString::fromStdString(m_enrolled.byName)), {});
-    // The name comes from the fleet server, which could swap two of them: a machine that was called something else is compared again.
-    const bool compare = m_enrolled.standing == Standing::Open || (!knownAs().isEmpty() && knownAs() != m_name);
-    then({}, compare ? std::string() : m_enrolled.key);
+    // The name comes from the fleet server, which could swap two of them: one that nobody vouched for is compared, too.
+    then({}, !m_enrolled.believed() || !m_enrolled.called(reported()) ? std::string() : m_enrolled.key);
 }
 
-QString SessionPeer::knownAs() const { return m_settings->value("desk/names/" + m_machine).toString(); }
+QString SessionPeer::shown(const QString &machine, const QString &name)
+{
+    const std::string plain = MachineName::plain(name.toStdString());
+    return QString::fromStdString(plain.empty() ? MachineName::unnamed(machine.toStdString()) : plain);
+}
+
+std::string SessionPeer::reported() const
+{
+    std::string name = m_name.toStdString();
+    return name == MachineName::unnamed(m_machine.toStdString()) ? std::string() : name;
+}
 
 QString SessionPeer::doubt() const
 {
-    return m_enrolled.standing == Standing::Open ? tr("Nobody has vouched for this machine.") : tr("This machine was called “%1” before.").arg(knownAs());
+    if (!m_enrolled.believed()) return tr("Nobody has vouched for this machine.");
+    return m_enrolled.name.empty() ? tr("Nobody has vouched for the name of this machine.") : tr("This machine was vouched for as “%1”.").arg(QString::fromStdString(m_enrolled.name));
 }
 
 QString SessionPeer::print(const std::string &key) { return QString::fromStdString(KeyFingerprint::of(key)); }
 
-void SessionPeer::recognised() { m_settings->setValue("desk/names/" + m_machine, m_name); }
-
 void SessionPeer::compared()
 {
-    recognised();
-    if (m_enrolled.standing == Standing::Open) vouch();
+    if (!m_enrolled.believed() || !m_enrolled.called(reported())) vouch();
 }
 
 // Who may not vouch has compared it for themself: the session goes on, and the next one asks again.
 void SessionPeer::vouch()
 {
     std::string why;
-    const auto body = keys::MachineDesk(keys::KeyRing::shared(), keys::KnownFleet::shared()).vouch(m_enrolled, base::Time::now(), &why);
+    const auto body = keys::MachineDesk(keys::KeyRing::shared(), keys::KnownFleet::shared()).vouch(m_enrolled, reported(), base::Time::now(), &why);
     if (body) m_client->request("POST", QStringLiteral("/admin/machines/%1/vouch").arg(m_machine), QByteArray::fromStdString(body->dump()), [](int, const QJsonObject &) {});
 }
 

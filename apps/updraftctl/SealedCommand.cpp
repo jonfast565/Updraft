@@ -42,7 +42,7 @@ fleet::BuiltCommand SealedCommand::seal(fleet::BuiltCommand built, const std::st
     std::string why = to.problem(leaveOut);
     if (!why.empty() && !leaveOut && !to.ready.empty() && to.left() > 0) why += " Vouch for it (updraftctl fleet vouch), or send it without " + std::string(to.left() == 1 ? "that one" : "those") + ": --leave-out";
     if (!why.empty()) return {std::nullopt, why};
-    for (const auto *left : {&to.open, &to.out, &to.broken}) for (const std::string &name : *left) std::cerr << "left out: " << name << "\n";
+    for (const auto *left : {&to.open, &to.out, &to.broken, &to.renamed}) for (const std::string &name : *left) std::cerr << "left out: " << name << "\n";
     return ScriptSealer::seal(c, to.keys(), c.cosign ? ScriptSealer::signers(trust, base::Time::now()) : std::vector<std::string>(), secretKey);
 }
 

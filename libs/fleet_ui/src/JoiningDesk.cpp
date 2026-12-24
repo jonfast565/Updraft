@@ -13,8 +13,10 @@ constexpr int kPrint = 64;   // characters of a fingerprint
 }
 
 JoiningDesk::JoiningDesk(ConsoleCore *core, QObject *parent)
-    : QObject(parent), m_core(core), m_form(core->joinDesk()), m_list({"group", "text", "line", "end", "tone"}), m_live(core->client())
+    : QObject(parent), m_core(core), m_form(core->joinDesk()), m_list({"group", "text", "line", "end", "tone"}), m_live(core->client()), m_names([](const QString &) { return QString(); })
 {
+    m_names.setNames([this](const QString &id) { return nameLine(id); });
+    connect(&m_names, &PickModel::changed, this, &JoiningDesk::changed);
     connect(desk(), &JoinDesk::changed, this, &JoiningDesk::refresh);
     connect(desk(), &JoinDesk::said, core, &ConsoleCore::showNotice);
     connect(core->session(), &SessionController::changed, this, &JoiningDesk::askServer);
@@ -48,6 +50,7 @@ void JoiningDesk::empty()
 {
     m_form.close();
     closeAsked();
+    closeNames();
     m_chosen.clear();
     m_search.clear();
     desk()->empty();
@@ -95,8 +98,7 @@ void JoiningDesk::refresh()
     rows.removeIf([&](const QVariantMap &r) { return !(r["text"].toString() + u' ' + r["line"].toString() + u' ' + r["key"].toString()).contains(wanted, Qt::CaseInsensitive); });
     m_list.put(rows);
     if (m_list.rowOf(m_chosen) < 0) m_chosen = rows.isEmpty() ? QString() : rows.first().value("key").toString();
-    const Machine *m = m_asked.isEmpty() ? nullptr : desk()->find(m_asked);
-    if (!m || !desk()->canVouch(*m)) closeAsked();                                // somebody else was quicker, or it was shut out
+    dropOutdated();
     emit changed();
 }
 
@@ -184,13 +186,31 @@ QString JoiningDesk::whyNotShut() const
 
 QString JoiningDesk::whyNotAgain() const { return !machine() ? QString() : machine()->access == "again" ? tr("It may already.") : why("admin"); }
 
-// ---- vouching. A machine that joined with this person's code is surely the one they meant. Any other key is compared first.
+// ---- vouching. A machine that joined with this person's code is surely the one they meant. Any other key is compared first, and a
+// name that is not the one vouched for is looked at: it comes from the server, which could have swapped two of them.
 
-QString JoiningDesk::askedPrint() const
+JoiningDesk::Asked JoiningDesk::askedNow(const QString &id) const
 {
-    const Machine *m = m_asked.isEmpty() ? nullptr : desk()->find(m_asked);
-    return m ? JoinDesk::fingerprint(*m) : QString();
+    const Machine *m = desk()->find(id);
+    return m && desk()->canVouch(*m) ? Asked{id, m->key, desk()->reported(id)} : Asked{};
 }
+
+bool JoiningDesk::stands(const Asked &was) const
+{
+    const Asked now = askedNow(was.id);
+    return !now.id.isEmpty() && now.key == was.key && now.name == was.name;
+}
+
+// What a person reads in an open question must still be so when they answer it.
+void JoiningDesk::dropOutdated()
+{
+    const bool asked = !m_asked.id.isEmpty() && !stands(m_asked), named = !std::all_of(m_named.begin(), m_named.end(), [this](const Asked &one) { return stands(one); });
+    if (asked) closeAsked();
+    if (named) closeNames();
+    if (asked || named) m_core->showNotice(tr("The machines changed meanwhile. Look at them again."), Tone::Warning);
+}
+
+QString JoiningDesk::askedPrint() const { return m_asked.id.isEmpty() ? QString() : JoinDesk::fingerprint(*desk()->find(m_asked.id)); }
 
 void JoiningDesk::setGiven(const QString &given)
 {
@@ -207,43 +227,80 @@ QString JoiningDesk::givenProblem() const
     return text.size() == kPrint && !same() ? JoinDesk::notItsKey() : QString();
 }
 
-bool JoiningDesk::same() const
-{
-    const Machine *m = m_asked.isEmpty() ? nullptr : desk()->find(m_asked);
-    return m && JoinDesk::isItsKey(*m, m_given);
-}
+bool JoiningDesk::same() const { return !m_asked.id.isEmpty() && stands(m_asked) && JoinDesk::isItsKey(*desk()->find(m_asked.id), m_given); }
 
 void JoiningDesk::vouch()
 {
     if (!canVouch() || !whyNot().isEmpty()) return;
+    if (desk()->renamed(*machine())) return askNames({id()}, {id()});
     if (!compares()) return desk()->vouch({id()});
-    m_asked = id();
+    m_asked = askedNow(id());
     m_given.clear();
     emit changed();
     emit vouchWanted();
 }
 
-// The key is looked at again now: it may have changed while the question was open.
 void JoiningDesk::vouchAsked()
 {
     if (!same() || !why("operator").isEmpty()) return;
-    const QString id = m_asked;
+    const QString id = m_asked.id;
     closeAsked();
     desk()->vouch({id});
 }
 
 void JoiningDesk::closeAsked()
 {
-    if (m_asked.isEmpty()) return;
-    m_asked.clear();
+    if (m_asked.id.isEmpty()) return;
+    m_asked = {};
     m_given.clear();
     emit changed();
     emit vouchDone();
 }
 
-void JoiningDesk::vouchAll()
+QStringList JoiningDesk::renamedOnes() const
 {
-    if (fitting() > 0 && why("operator").isEmpty()) desk()->vouch(desk()->fitting());
+    QStringList ids;
+    for (const Machine &m : desk()->machines()) if (m.access == "open" && desk()->renamed(m)) ids << q(m.machine);
+    return ids;
+}
+
+QString JoiningDesk::nameLine(const QString &id) const
+{
+    const Machine *m = desk()->find(id);
+    return m && desk()->renamed(*m) && !m->name.empty() ? tr("“%1”, until now “%2”").arg(desk()->nameOf(id), q(m->name)) : QStringLiteral("“%1”").arg(desk()->nameOf(id));
+}
+
+void JoiningDesk::vouchAll() { askNames(desk()->fitting(), desk()->fitting()); }
+
+void JoiningDesk::vouchNames() { askNames(renamedOnes(), {}); }
+
+void JoiningDesk::askNames(const QStringList &ids, const QStringList &ticked)
+{
+    if (ids.isEmpty() || !why("operator").isEmpty()) return;
+    m_named.clear();
+    for (const QString &id : ids) m_named << askedNow(id);
+    m_names.choose({});
+    m_names.offer(ids);
+    m_names.choose(ticked);
+    emit namesWanted();
+}
+
+void JoiningDesk::vouchTicked()
+{
+    const QStringList ids = m_names.chosen();
+    dropOutdated();
+    if (ids.isEmpty() || m_named.isEmpty() || !why("operator").isEmpty()) return;
+    closeNames();
+    desk()->vouch(ids);
+}
+
+void JoiningDesk::closeNames()
+{
+    if (m_named.isEmpty()) return;
+    m_named.clear();
+    m_names.choose({});
+    m_names.offer({});
+    emit namesDone();
 }
 
 // ---- letting in and shutting out

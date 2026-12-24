@@ -1,6 +1,7 @@
 #pragma once
 #include "updraft/fleet_ui/ConsoleCore.h"
 #include "updraft/fleet_ui/JoinCodeForm.h"
+#include "updraft/fleet_ui/PickModel.h"
 #include "updraft/fleet_ui/RowsModel.h"
 
 namespace updraft::fleet_ui {
@@ -23,6 +24,8 @@ class UPDRAFT_FLEET_UI_EXPORT JoiningDesk : public QObject {
     Q_PROPERTY(QString whyNotCode READ whyNotCode NOTIFY changed FINAL)
     Q_PROPERTY(int fitting READ fitting NOTIFY changed FINAL)
     Q_PROPERTY(QString vouchAllText READ vouchAllText NOTIFY changed FINAL)
+    Q_PROPERTY(int renamed READ renamed NOTIFY changed FINAL)                     // vouched for, but not under the name they have now
+    Q_PROPERTY(QString vouchNamesText READ vouchNamesText NOTIFY changed FINAL)
     // the machine or the code that is chosen
     Q_PROPERTY(bool isMachine READ isMachine NOTIFY changed FINAL)
     Q_PROPERTY(QString name READ name NOTIFY changed FINAL)
@@ -33,6 +36,7 @@ class UPDRAFT_FLEET_UI_EXPORT JoiningDesk : public QObject {
     Q_PROPERTY(QString fingerprint READ fingerprint NOTIFY changed FINAL)         // of the key the server shows
     Q_PROPERTY(bool canVouch READ canVouch NOTIFY changed FINAL)
     Q_PROPERTY(bool compares READ compares NOTIFY changed FINAL)                  // a person has to compare it first
+    Q_PROPERTY(bool vouchAsks READ vouchAsks NOTIFY changed FINAL)
     Q_PROPERTY(QString whyNot READ whyNot NOTIFY changed FINAL)
     Q_PROPERTY(bool shutOut READ shutOut NOTIFY changed FINAL)
     Q_PROPERTY(QString whyNotShut READ whyNotShut NOTIFY changed FINAL)
@@ -44,6 +48,10 @@ class UPDRAFT_FLEET_UI_EXPORT JoiningDesk : public QObject {
     Q_PROPERTY(QString given READ given WRITE setGiven NOTIFY changed FINAL)
     Q_PROPERTY(QString givenProblem READ givenProblem NOTIFY changed FINAL)
     Q_PROPERTY(bool same READ same NOTIFY changed FINAL)
+    // the question before names are: several at once
+    Q_PROPERTY(updraft::fleet_ui::PickModel *names READ names CONSTANT FINAL)
+    Q_PROPERTY(QString namesTitle READ namesTitle NOTIFY changed FINAL)
+    Q_PROPERTY(QString namesVerb READ namesVerb NOTIFY changed FINAL)
 public:
     enum State { Shown, Loading, Failed, Empty, NoMatch, NotAllowed };
     Q_ENUM(State)
@@ -65,7 +73,9 @@ public:
     QString note() const { return state() == Shown || state() == NoMatch ? desk()->problem() : QString(); }
     QString whyNotCode() const { return why("operator"); }
     int fitting() const { return int(desk()->fitting().size()); }
-    QString vouchAllText() const { return tr("Vouch for %1 that joined with your codes").arg(fitting()); }
+    QString vouchAllText() const { return tr("Vouch for %1 with your code…").arg(fitting()); }
+    int renamed() const { return int(renamedOnes().size()); }
+    QString vouchNamesText() const { return renamed() == 1 ? tr("Vouch for 1 changed name…") : tr("Vouch for %1 changed names…").arg(renamed()); }
 
     bool isMachine() const { return machine() != nullptr; }
     QString name() const;
@@ -75,25 +85,32 @@ public:
     QVariantList facts() const;
     QString fingerprint() const { return machine() ? JoinDesk::fingerprint(*machine()) : QString(); }
     bool canVouch() const { return machine() && desk()->canVouch(*machine()); }
-    bool compares() const { return canVouch() && machine()->standing != JoinDesk::Machine::Standing::Fits; }
+    bool compares() const { return canVouch() && machine()->standing != JoinDesk::Machine::Standing::Fits && machine()->standing != JoinDesk::Machine::Standing::Vouched; }
+    bool vouchAsks() const { return compares() || (canVouch() && desk()->renamed(*machine())); }
     QString whyNot() const { return m_chosen.isEmpty() ? QString() : why("operator"); }
     bool shutOut() const { return machine() && machine()->access != "open" && machine()->access != "copied"; }
     QString whyNotShut() const;
     QString whyNotAgain() const;
 
-    QString askedName() const { return m_asked.isEmpty() ? QString() : desk()->nameOf(m_asked); }
+    QString askedName() const { return m_asked.id.isEmpty() ? QString() : desk()->nameOf(m_asked.id); }
     QString askedPrint() const;
     QString fingerprintLabel() const { return JoinDesk::fingerprintLabel(); }
     QString given() const { return m_given; }
     void setGiven(const QString &given);
     QString givenProblem() const;
     bool same() const;
+    PickModel *names() { return &m_names; }
+    QString namesTitle() const { return m_named.size() == 1 ? tr("Vouch for this name?") : tr("Vouch for these names?"); }
+    QString namesVerb() const { return m_names.count() == 1 ? tr("Vouch for 1 machine") : tr("Vouch for %1 machines").arg(m_names.count()); }
 
     Q_INVOKABLE void newCode() { if (whyNotCode().isEmpty()) m_form.begin(); }
     Q_INVOKABLE void vouch();                                                     // at once for a key that joined with this person's code, else it asks
     Q_INVOKABLE void vouchAsked();
     Q_INVOKABLE void closeAsked();
-    Q_INVOKABLE void vouchAll();
+    Q_INVOKABLE void vouchAll();                                                  // those that joined with this person's codes: it shows their names first
+    Q_INVOKABLE void vouchNames();                                                // those with another name than the one vouched for: none is ticked
+    Q_INVOKABLE void vouchTicked();
+    Q_INVOKABLE void closeNames();
     Q_INVOKABLE void shut();                                                      // or let in again
     Q_INVOKABLE void again();
     Q_INVOKABLE void removeCode();
@@ -103,8 +120,17 @@ signals:
     void changed();
     void vouchWanted();
     void vouchDone();
+    void namesWanted();
+    void namesDone();
 
 private:
+    struct Asked { QString id; std::string key, name; };                          // what a person was asked about: only this is vouched for
+    Asked askedNow(const QString &id) const;
+    bool stands(const Asked &was) const;
+    QStringList renamedOnes() const;
+    void askNames(const QStringList &ids, const QStringList &ticked);
+    QString nameLine(const QString &id) const;
+    void dropOutdated();
     JoinDesk *desk() const { return m_core->joinDesk(); }
     QString why(const char *role) const;
     QString id() const { return m_chosen.section(u':', 1); }
@@ -121,7 +147,10 @@ private:
     RowsModel m_list;
     LiveTimer m_live;
     SureQuestion::Ask m_ask;
-    QString m_chosen, m_search, m_asked, m_given;                                 // m_asked: the machine the open question is about
+    PickModel m_names;
+    QString m_chosen, m_search, m_given;
+    Asked m_asked;                                                                // the machine whose key is being compared
+    QList<Asked> m_named;                                                         // those whose names are being looked at
     bool m_any = false;                                                           // there is something, whatever the search hides
 };
 

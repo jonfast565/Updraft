@@ -14,8 +14,8 @@ namespace updraft::fleet_ui {
 using ui_style::Tone;
 
 SessionDesk::SessionDesk(fleet::CommandAction action, ConsoleCore *core, const QString &machine, const QString &machineName, QSettings *settings, Words words, QObject *parent)
-    : QObject(parent), m_core(core), m_machine(machine), m_name(QString::fromStdString(fleet::SignerLabel::revealed(machineName.simplified().toStdString()))), m_poll(core->client()),
-      m_action(action), m_settings(settings ? settings : &m_ownSettings), m_words(std::move(words)), m_peer(core->client(), m_settings, m_machine, m_name)
+    : QObject(parent), m_core(core), m_machine(machine), m_name(SessionPeer::shown(machine, machineName)), m_poll(core->client()),
+      m_action(action), m_settings(settings ? settings : &m_ownSettings), m_words(std::move(words)), m_peer(core->client(), m_machine, m_name)
 {
     m_minutes = QString::number(m_settings->value("desk/minutes", 30).toInt());
     m_wait = QString::number(m_settings->value("desk/wait", 15).toInt());
@@ -187,7 +187,6 @@ void SessionDesk::onAnswered(const std::string &key, const std::string &code, bo
         hangUp();
         return onEnded(QStringLiteral("key-changed"));
     }
-    if (known) m_peer.recognised();
     m_verified = known;
     m_verifying = !known;
     m_verifyText = known ? QString()

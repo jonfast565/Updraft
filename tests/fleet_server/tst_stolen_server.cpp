@@ -164,7 +164,7 @@ public:
         REQUIRE((mine && !mine->certificates.empty()));
         const auto certificate = certs::Certificate::parse(b.now().file()->find("server-berlin")->certificates.back().x509, &why);
         REQUIRE_MESSAGE(certificate, why);
-        swapped.set("vouch", certs::MachineVouch::make(b.machine, b.thief(), *certificate, b.stolen, Time::now()));
+        swapped.set("vouch", certs::MachineVouch::make(b.machine, b.thief(), "", *certificate, b.stolen, Time::now()));
         REQUIRE(!swapped["vouch"].asString().empty());
         CHECK(!b.believed(swapped).believed());
     }
@@ -230,6 +230,29 @@ public:
         REQUIRE(!CommandVerifier::verify(good, trust, elsewhere).command);
     }
 
+    // It swaps the names of two machines somebody vouched for: a person would work on the wrong one.
+    void swapsNoNames()
+    {
+        Bench b;
+        Json entry = b.machines()[0];
+        const auto sams = certs::Certificate::parse(b.fleet.account("sam").certificates.front().x509, nullptr);
+        REQUIRE(sams);
+        const std::string key = b.OldBench::machine().key, vouch = certs::MachineVouch::make(b.machine, key, "Front desk", *sams, b.sam, Time::now());
+        entry.set("vouch", vouch);
+        REQUIRE((b.believed(entry).standing == EnrolledMachine::Standing::Vouched && b.believed(entry).called("Front desk")));
+        CHECK(!b.believed(entry).called("Payroll"));
+        // It can't change the name in the vouch, nor sign another one: then nobody has vouched at all.
+        Json forged = *Json::parse(vouch);
+        const std::string statement = Text::replaceAll(Crypto::fromBase64Up(forged["statement"].asString(), 4096).value_or(""), "Front desk", "Payroll");
+        for (const std::string &signature : {std::string(), b.signs(DocumentKind::Vouch, statement)}) {
+            forged.set("statement", Crypto::toBase64(statement));
+            if (!signature.empty()) forged.set("signatures", Json(Json::Array{Json().set("key", forged["signatures"][0]["key"]).set("signature", signature)}));
+            entry.set("vouch", forged.dump());
+            CHECK(b.believed(entry).standing != EnrolledMachine::Standing::Vouched);
+            CHECK(!b.believed(entry).called("Payroll"));
+        }
+    }
+
     // It may say which software a machine gets, and that is only what a person let in; to this machine, and nothing but software.
     void putsOnlyWhatWasGranted()
     {
@@ -275,5 +298,6 @@ UPDRAFT_CASE(TstStolenServer, readsNothing)
 UPDRAFT_CASE(TstStolenServer, standsInForNoMachine)
 UPDRAFT_CASE(TstStolenServer, sitsInNoSession)
 UPDRAFT_CASE(TstStolenServer, givesNoOrdersThatNeedAPerson)
+UPDRAFT_CASE(TstStolenServer, swapsNoNames)
 UPDRAFT_CASE(TstStolenServer, putsOnlyWhatWasGranted)
 UPDRAFT_CASE(TstStolenServer, aCarelessRootGivesItNoMore)

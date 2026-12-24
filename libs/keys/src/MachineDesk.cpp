@@ -65,10 +65,10 @@ std::vector<EnrolledMachine> MachineDesk::read(const Json &list)
     return all;
 }
 
-std::optional<Json> MachineDesk::vouch(const EnrolledMachine &m, TimePoint now, std::string *why)
+std::optional<Json> MachineDesk::vouch(const EnrolledMachine &m, const std::string &name, TimePoint now, std::string *why)
 {
     const auto mine = me(Right::kEnrol, now, why);
-    const std::string text = mine ? MachineVouch::make(m.machine, m.key, mine->certificate, mine->secret, now) : std::string();
+    const std::string text = mine ? MachineVouch::make(m.machine, m.key, name, mine->certificate, mine->secret, now) : std::string();
     return text.empty() ? std::nullopt : std::optional(Json().set("vouch", text));
 }
 

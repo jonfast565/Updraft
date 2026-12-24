@@ -17,6 +17,9 @@ T.ApplicationWindow {
     font.pixelSize: Theme.body
     menuBar: Qt.platform.os === "osx" ? bar.createObject(win) as T.MenuBar : null
     readonly property bool onMachines: desk.place === ConsoleDesk.Machines
+    readonly property bool onTable: onMachines && desk.machinesView === ConsoleDesk.AllMachines
+    readonly property bool onJoining: onMachines && desk.configured && desk.machinesView === ConsoleDesk.JoiningMachines
+    readonly property bool onSettings: onMachines && desk.configured && desk.machinesView === ConsoleDesk.SettingsOfMachines
     readonly property bool onRollouts: desk.place === ConsoleDesk.Rollouts
     readonly property bool onSoftware: desk.place === ConsoleDesk.Software
     readonly property bool onScripts: desk.place === ConsoleDesk.Scripts
@@ -25,7 +28,10 @@ T.ApplicationWindow {
     readonly property bool shelves: onSoftware && desk.configured && !desk.adding && (desk.software.view === SoftwareDesk.Catalogue || desk.software.view === SoftwareDesk.Installed)   // it takes the room
     function find(): void {
         if (win.shelves) return software.find();
+        if (win.onJoining) return joining.find();
+        if (win.onSettings) return settings.find();
         desk.place = ConsoleDesk.Machines;
+        desk.machinesView = ConsoleDesk.AllMachines;
         table.find();
     }
 
@@ -43,18 +49,24 @@ T.ApplicationWindow {
         id: space
         anchors.fill: parent
         narrowBelow: 960
-        listShown: win.onMachines ? win.desk.machines.total > 0 : win.onSoftware || (win.onRollouts || win.onScripts || win.onCompliance) && win.desk.configured
-        listFills: win.onMachines || win.shelves
-        detailShown: win.shelves ? win.desk.software.detail : !win.onMachines || !listShown || win.desk.machines.chosen > 0
+        listShown: win.onMachines ? win.desk.machines.total > 0 || win.desk.configured : win.onSoftware || (win.onRollouts || win.onScripts || win.onCompliance) && win.desk.configured
+        listFills: win.onTable || !win.desk.configured && win.onMachines || win.shelves
+        detailShown: win.shelves ? win.desk.software.detail : !win.onMachines || !listShown || win.onJoining || win.onSettings || win.desk.machines.chosen > 0
         sidebar: FleetSidebar { anchors.fill: parent; desk: win.desk; narrow: space.narrow }
         list: [
+            MachinesViews { z: 1; y: Theme.header + (message.visible ? message.height : 0); width: parent?.width ?? 0; visible: win.onMachines && win.desk.configured; desk: win.desk },
             MachinesTable {
                 id: table
                 anchors { fill: parent; topMargin: message.visible ? message.height : 0 }
-                visible: win.onMachines
+                visible: win.onMachines && !win.onJoining && !win.onSettings
+                switchRoom: win.desk.configured ? Theme.control + 6 : 0
+                some: win.desk.machines.total > 0
                 desk: win.desk.machines
                 onMenuAsked: (from, x, y) => actions.popup(from, x, y)
             },
+            FleetState { anchors { fill: parent; topMargin: Theme.header + Theme.control } visible: table.visible && !table.some; desk: win.desk },
+            JoiningList { id: joining; anchors { fill: parent; topMargin: message.visible ? message.height : 0 } visible: win.onJoining; desk: win.desk.joining },
+            SettingPlaces { anchors { fill: parent; topMargin: message.visible ? message.height : 0 } visible: win.onSettings; desk: win.desk.machineSettings },
             RolloutList { anchors { fill: parent; topMargin: message.visible ? message.height : 0 } visible: win.onRollouts; desk: win.desk.rollouts },
             SoftwareList { id: software; anchors { fill: parent; topMargin: message.visible ? message.height : 0 } visible: win.onSoftware; desk: win.desk.software; configured: win.desk.configured; adding: win.desk.adding; onAddAsked: on => win.desk.adding = on; onIdeAsked: win.desk.openIde() },
             RuleList { anchors { fill: parent; topMargin: message.visible ? message.height : 0 } visible: win.onCompliance; desk: win.desk.compliance },
@@ -65,10 +77,12 @@ T.ApplicationWindow {
             OverviewPane { anchors.fill: parent; visible: win.desk.place === ConsoleDesk.Overview && win.desk.configured; desk: win.desk }
             MachinePane {
                 anchors.fill: parent
-                visible: win.onMachines && space.listShown
+                visible: win.onMachines && space.listShown && !win.onJoining && !win.onSettings
                 desk: win.desk.machines
                 onMenuAsked: (from, x, y) => actions.popup(from, x, y)
             }
+            JoiningPane { anchors.fill: parent; visible: win.onJoining; desk: win.desk.joining }
+            SettingsPane { id: settings; anchors.fill: parent; visible: win.onSettings; desk: win.desk.machineSettings }
             StagedPane { anchors.fill: parent; visible: win.onRollouts && space.listShown && win.desk.rollouts.view === RolloutsDesk.Staged; desk: win.desk.rollouts.staged }
             CommandPane { anchors.fill: parent; visible: win.onRollouts && space.listShown && win.desk.rollouts.view === RolloutsDesk.Commands; desk: win.desk.rollouts.commands }
             WaitingPane { anchors.fill: parent; visible: win.onRollouts && space.listShown && win.desk.rollouts.view === RolloutsDesk.Waiting; desk: win.desk.rollouts.commands }
@@ -111,9 +125,11 @@ T.ApplicationWindow {
         onTriggered: win.desk.askToSignIn()
         onDismissed: win.desk.dismiss()
     }
-    MachineActions { id: actions; desk: win.desk.machines; onPastScriptsAsked: win.desk.showPastScripts(); onResultsAsked: shared.ask() }
+    MachineActions { id: actions; desk: win.desk.machines; onSettingsAsked: win.desk.openMachineSettings(); onPastScriptsAsked: win.desk.showPastScripts(); onResultsAsked: shared.ask() }
     SharedResults { id: shared; desk: win.desk }
     MachineSheets { desk: win.desk.machines }
+    JoiningSheets { desk: win.desk.joining }
+    SettingSheets { desk: win.desk.machineSettings }
     SendSheet { desk: win.desk.sending }
     PlanSheet { form: win.desk.plan }
     ReviewSheet { desk: win.desk.rollouts.review }

@@ -157,6 +157,9 @@ How it works: [central-control.md](central-control.md#machines).
 - **Copies.** A copied disk is noticed once both have reported. Until then the copy is that machine.
 - **Privacy.** With `report.url` set an agent now asks its server at each check, so the server sees when it is on. It sends the numbers of its settings, its locks and the names of settings it can't use. The key and its fingerprint are new identifiers for the machine,
   known to this server only.
+- **Names are part of the vouch.** A machine's name reaches the console through the server, which could swap two of them, so that somebody works on the wrong one of your own machines. So a vouch names the machine, too (`tst_stolen_server::swapsNoNames`).
+  A session under any other name asks for a comparison, and a script for machines chosen one by one isn't sent. A machine without a name is shown by its id, which can't be swapped.
+  **What is left:** *Vouch for N that joined with your codes* takes the names the server shows at that moment, because the code proves a key and not a name. Other commands (install, restart, collect) and scripts for a group or for everyone don't ask about names; groups are the server's word, too.
 - **Open points.** Reports, updates and settings don't need vouching; scripts do, and a session asks for a comparison without it. The machine's key is a file that only the agent's account can read; root on that machine can copy it.
 
 ## Scripts and install logs (design review, not an audit of the code)

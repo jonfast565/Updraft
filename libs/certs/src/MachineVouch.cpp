@@ -2,6 +2,7 @@
 
 #include "updraft/base/Crypto.h"
 #include "updraft/model/EnrolCode.h"
+#include "updraft/model/MachineName.h"
 
 #include <algorithm>
 
@@ -11,10 +12,10 @@ using base::Crypto;
 using base::Json;
 using base::Time;
 
-std::string MachineVouch::make(const std::string &machine, std::string_view key, const Certificate &mine, std::string_view secretKey, base::TimePoint now)
+std::string MachineVouch::make(const std::string &machine, std::string_view key, const std::string &name, const Certificate &mine, std::string_view secretKey, base::TimePoint now)
 {
-    if (secretKey.size() != Crypto::kSecretKeyBytes || secretKey.substr(Crypto::kSecretKeyBytes - Crypto::kPublicKeyBytes) != mine.key()) return {};
-    const std::string statement = Json().set("machine", machine).set("key", Crypto::toBase64(key)).set("made", Time::toIso(now)).dump();
+    if (secretKey.size() != Crypto::kSecretKeyBytes || secretKey.substr(Crypto::kSecretKeyBytes - Crypto::kPublicKeyBytes) != mine.key() || name != MachineName::plain(name)) return {};
+    const std::string statement = Json().set("machine", machine).set("key", Crypto::toBase64(key)).set("name", name).set("made", Time::toIso(now)).dump();
     const auto s = Signature::make(DocumentKind::Vouch, statement, secretKey);
     if (!s) return {};
     Signatures list;
@@ -34,14 +35,15 @@ std::optional<MachineVouch> MachineVouch::parse(std::string_view text, std::stri
     if (!statement || !certificate || !signatures || signatures->list.size() != 1) return fail("that vouches for no machine");
     if (!signatures->list[0].verify(DocumentKind::Vouch, *statement, certificate->key())) return fail("its signature is wrong");
     const auto inner = Json::parse(*statement);
-    if (!inner || !inner->isObject() || inner->size() != 3) return fail("that vouches for no machine");
+    if (!inner || !inner->isObject() || inner->size() != 4 || !(*inner)["name"].isString()) return fail("that vouches for no machine");
     const auto key = Crypto::fromBase64((*inner)["key"].asString(), Crypto::kPublicKeyBytes);
     const auto made = Time::parseIso((*inner)["made"].asString());
-    if (!key || !made || !MachineKey::validId((*inner)["machine"].asString())) return fail("that vouches for no machine");
+    if (!key || !made || !MachineKey::validId((*inner)["machine"].asString()) || MachineName::plain((*inner)["name"].asString()) != (*inner)["name"].asString()) return fail("that vouches for no machine");
     MachineVouch v(*certificate);
     v.m_statement = *statement;
     v.m_machine = (*inner)["machine"].asString();
     v.m_key = *key;
+    v.m_name = (*inner)["name"].asString();
     v.m_made = *made;
     return v;
 }
@@ -76,6 +78,7 @@ std::optional<EnrolledMachine> EnrolledMachine::read(const Json &entry, const Tr
         m.note = vouch->problem(trust, roots);
         if (m.note.empty()) {
             m.by = vouch->by();
+            m.name = vouch->name();
             const Account *who = trust.file() ? trust.file()->find(m.by) : nullptr;
             m.byName = who && !who->label.empty() ? who->label : m.by;
             m.keys = MachineKey::since(vouch->key(), m.machine, chain);

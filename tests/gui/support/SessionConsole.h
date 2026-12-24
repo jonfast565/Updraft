@@ -33,15 +33,13 @@ public:
     }
     static void noSavedKey() { keys::KeyRing::use(std::make_unique<keys::KeyRing>(std::make_shared<secret_store::MemoryStore>(), std::string())); }
     // Whether a console that checks for itself takes the machine's key for its own.
-    bool vouched() const
+    bool vouched(const QString &as = {}) const
     {
         const auto r = Fetch::run("GET", client.server().toString().toStdString() + "/admin/enrolment", "admin-token", {});
         const auto all = keys::MachineDesk(keys::KeyRing::shared(), keys::KnownFleet::shared()).read(base::Json::parse(r.body).value_or(base::Json()));
         REQUIRE_MESSAGE((all.size() == 1 && all[0].machine == machine.toStdString()), r.body);
-        return all[0].standing == certs::EnrolledMachine::Standing::Vouched;
+        return all[0].standing == certs::EnrolledMachine::Standing::Vouched && all[0].called(as.toStdString());
     }
-    // What this console called the machine last time.
-    QString calledBefore() const { return settings.value("desk/names/" + machine).toString(); }
     fleet_ui::SessionWindows *sessions() const { return console->desk()->sessions(); }
     void open()
     {
