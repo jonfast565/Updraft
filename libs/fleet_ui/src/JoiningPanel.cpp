@@ -16,7 +16,6 @@
 #include <QLocale>
 #include <QMessageBox>
 #include <QPointer>
-#include <QSaveFile>
 #include <QSignalBlocker>
 #include <QVBoxLayout>
 
@@ -119,33 +118,21 @@ void NewCodeDialog::showCode(const QString &code)
     m_ask->hide();
     m_code->setText(code);
     m_code->setCursorPosition(0);
-    m_command->setText(QStringLiteral("updraftd enrol --server %1 --root ROOT.pem --code %2").arg(m_desk->server().toString(QUrl::StripTrailingSlash), code));
+    m_command->setText(m_desk->command(code));
     m_command->setCursorPosition(0);
     m_command->setVisible(!m_old->isChecked());
     m_save->setEnabled(keys::KnownFleet::shared().root().has_value());
     m_made->show();
 }
 
-QByteArray NewCodeDialog::settingsFile() const
-{
-    const auto root = keys::KnownFleet::shared().root();
-    if (!root) return {};
-    QUrl server = m_desk->server();
-    if (m_old->isChecked()) {
-        server.setScheme(QStringLiteral("http"));
-        server.setPort(m_desk->oldPort());
-    }
-    return QByteArray::fromStdString(MachineDesk::settingsFile(*root, server.toString(QUrl::StripTrailingSlash | QUrl::RemovePath).toStdString(), m_code->text().toStdString(), m_old->isChecked()).dump(2) + "\n");
-}
+QByteArray NewCodeDialog::settingsFile() const { return m_desk->settingsFile(m_code->text(), m_old->isChecked()); }
 
 void NewCodeDialog::save()
 {
     const QString path = askFile(m_old->isChecked() ? QStringLiteral("config.jsn") : QStringLiteral("agent.json"));
     if (path.isEmpty()) return;
-    QSaveFile f(path);
-    const QByteArray text = settingsFile();
-    const bool ok = f.open(QIODevice::WriteOnly) && f.setPermissions(QFile::ReadOwner | QFile::WriteOwner) && f.write(text) == text.size() && f.commit();
-    P::say(m_problem, ok ? QStringLiteral("Saved. Whoever has this file can join.") : f.errorString(), ok ? Tone::Success : Tone::Danger);
+    const QString why = JoinDesk::saveSettings(path, settingsFile());
+    P::say(m_problem, why.isEmpty() ? QStringLiteral("Saved. Whoever has this file can join.") : why, why.isEmpty() ? Tone::Success : Tone::Danger);
 }
 
 // ---- the page ------------------------------------------------------------------------------------------------------------------
@@ -232,7 +219,7 @@ void JoiningPanel::refresh()
             m_machines->item(r, State)->setData(kTone, int(JoinDesk::tone(m)));
             QStringList more;
             if (!m.note.empty()) more << q(m.note);
-            if (!m.asked.empty()) more << QStringLiteral("Another key asked to join as this machine on %1").arg(day(q(m.asked)));
+            if (!m.asked.empty()) more << JoinDesk::otherKey(m);
             m_machines->item(r, State)->setToolTip(more.join(u'\n'));
             if (kept.contains(id)) m_machines->selectionModel()->select(m_machines->model()->index(r, 0), QItemSelectionModel::Select | QItemSelectionModel::Rows);
             ++r;

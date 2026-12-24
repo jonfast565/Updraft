@@ -1,0 +1,418 @@
+#include "updraft/fleet_ui/MachineSettingsDesk.h"
+
+#include "updraft/fleet_ui/SettingEditor.h"
+#include "updraft/keys/MachineDesk.h"
+
+#include <algorithm>
+#include <map>
+
+namespace updraft::fleet_ui {
+
+using base::Json;
+using ui_style::Tone;
+using Entry = SettingsSchema::Entry;
+using Part = SettingsSchema::Part;
+
+namespace {
+QString q(const std::string &s) { return QString::fromStdString(s); }
+QString machines(int n) { return n == 1 ? MachineSettingsDesk::tr("1 machine") : MachineSettingsDesk::tr("%1 machines").arg(n); }
+
+// A signed value, part by part. Characters that don't show or turn the line around are named instead of drawn.
+class Plain {
+public:
+    static QString text(const std::string &s)
+    {
+        QString out;
+        const QString whole = q(s);
+        for (const char32_t c : whole.toUcs4()) out += hidden(c) ? QStringLiteral("⟨U+%1⟩").arg(uint(c), 4, 16, QChar(u'0')).toUpper() : QString::fromUcs4(&c, 1);
+        const bool bare = !out.isEmpty() && out == out.trimmed() && !looksOther(out);
+        return bare ? out : u'“' + out + u'”';
+    }
+    static QStringList lines(const Json &v, const QString &name = {})
+    {
+        const auto named = [&](const QString &value) { return QStringList{name.isEmpty() ? value : QStringLiteral("%1: %2").arg(name, value)}; };
+        if (v.isObject() && v.size() > 0) {
+            QStringList out;
+            for (const auto &[key, one] : v.object()) out += lines(one, name.isEmpty() ? text(key) : name + QStringLiteral(" › ") + text(key));
+            return out;
+        }
+        if (v.isArray() && v.size() > 0) {
+            QStringList out;
+            for (std::size_t i = 0; i < v.size(); ++i) out += lines(v[i], name.isEmpty() ? QString::number(i + 1) : QStringLiteral("%1 › %2").arg(name).arg(i + 1));
+            return out;
+        }
+        if (v.isString()) return named(text(v.asString()));
+        if (v.isBool()) return named(v.asBool() ? MachineSettingsDesk::tr("On") : MachineSettingsDesk::tr("Off"));
+        return named(v.isNumber() ? q(v.dump()) : MachineSettingsDesk::tr("nothing"));
+    }
+
+private:
+    static bool hidden(char32_t c)
+    {
+        if (c == U' ') return false;
+        const auto kind = QChar::category(c);
+        return kind == QChar::Other_Control || kind == QChar::Other_Format || kind == QChar::Other_PrivateUse || kind == QChar::Other_NotAssigned || QChar::isSpace(c) || kind == QChar::Mark_NonSpacing || kind == QChar::Mark_Enclosing;
+    }
+    static bool looksOther(const QString &s)
+    {
+        bool number = false;
+        s.toDouble(&number);
+        return number || s.contains(QStringLiteral("⟨U+")) || s == MachineSettingsDesk::tr("On") || s == MachineSettingsDesk::tr("Off") || s == MachineSettingsDesk::tr("nothing");
+    }
+};
+} // namespace
+
+MachineSettingsDesk::MachineSettingsDesk(ConsoleCore *core, QObject *parent)
+    : QObject(parent), m_core(core), m_source(core->client()), m_places({"group", "text", "line"}), m_rows({"group", "text", "value", "from", "note", "own", "byPerson"}), m_offers({"text", "line"}), m_signing({"text", "value", "line"}), m_live(core->client())
+{
+    connect(&m_source, &FleetSettings::changed, this, &MachineSettingsDesk::loaded);
+    connect(&m_source, &FleetSettings::machineLoaded, this, &MachineSettingsDesk::showSettings);
+    connect(&m_source, &FleetSettings::said, core, &ConsoleCore::showNotice);
+    const auto names = [this] { showPlaces(); showOffers(); showSettings(); };
+    connect(core->client(), &QtFleetClient::machinesChanged, this, names);
+    connect(core->sorting(), &FleetSorting::changed, this, names);
+    connect(core->joinDesk(), &JoinDesk::changed, this, names);
+    connect(core->session(), &SessionController::changed, this, [this] { askServer(); emit changed(); });
+    connect(core->client(), &QtFleetClient::connectionChanged, this, [this](bool ok) { if (ok) askServer(); emit changed(); });
+    m_live.setTopics({QStringLiteral("settings"), QStringLiteral("machines")});
+    m_live.setInterval(15000);
+    connect(&m_live, &LiveTimer::timeout, this, &MachineSettingsDesk::askServer);
+    names();
+}
+
+QString MachineSettingsDesk::roleWhy() const
+{
+    const RoleGate *gate = m_core->session()->gate();
+    return gate->may("operator") ? QString() : gate->why("operator");
+}
+
+void MachineSettingsDesk::askServer()
+{
+    if (m_core->client()->connected() && roleWhy().isEmpty()) m_source.load(FleetSettings::By::Timer);
+}
+
+void MachineSettingsDesk::setShown(bool shown)
+{
+    if (shown == m_live.isActive()) return;
+    if (!shown) return m_live.stop();
+    m_live.start();
+    askServer();
+}
+
+void MachineSettingsDesk::empty()
+{
+    m_form.close();
+    dropSigning();
+    m_place = {};
+    m_search.clear();
+    m_chosen.clear();
+    m_onlySet = false;
+    m_source.empty();
+}
+
+void MachineSettingsDesk::loaded()
+{
+    showPlaces();
+    showSettings();
+    if (m_place.scope == u"machine" && m_source.problem().isEmpty() && m_source.known()) m_source.loadMachine(m_place.name, FleetSettings::By::Timer);
+}
+
+int MachineSettingsDesk::state() const
+{
+    if (!roleWhy().isEmpty()) return NotAllowed;
+    if (m_source.known()) return Shown;
+    return m_source.problem().isEmpty() ? Loading : Failed;
+}
+
+QString MachineSettingsDesk::title() const
+{
+    static const QHash<int, QString> titles{{Loading, tr("Loading")}, {Failed, tr("The settings can't be loaded")}, {NotAllowed, tr("Not for your role")}};
+    return titles.value(state());
+}
+
+QString MachineSettingsDesk::words() const { return state() == NotAllowed ? roleWhy() : state() == Failed ? m_source.problem() : QString(); }
+
+// ---- for whom
+
+QString MachineSettingsDesk::nameOf(const Place &p) const
+{
+    if (p.scope == u"fleet") return tr("All machines");
+    if (p.scope == u"category") return m_core->sorting()->isValue(p.name) ? m_core->sorting()->label(p.name) : p.name;
+    return p.scope == u"group" ? tr("Group %1").arg(p.name) : m_core->joinDesk()->nameOf(p.name);
+}
+
+int MachineSettingsDesk::machinesOf(const Place &p) const
+{
+    if (p.scope == u"machine") return 1;
+    if (p.scope == u"category") return m_core->sorting()->machines(p.name);
+    const QJsonArray all = m_core->client()->machines();
+    if (p.scope == u"fleet") return int(all.size());
+    return int(std::count_if(all.begin(), all.end(), [&](const QJsonValue &m) { return m.toObject().value(u"host_groups").toArray().contains(p.name); }));
+}
+
+QString MachineSettingsDesk::reach() const { return m_place.scope == u"machine" ? QString() : machines(machinesOf(m_place)); }
+
+// In the order they apply, and the one being looked at even when nothing is set for it yet.
+void MachineSettingsDesk::showPlaces()
+{
+    static const std::vector<std::pair<QString, QString>> scopes{{QStringLiteral("fleet"), tr("Everyone")}, {QStringLiteral("category"), tr("Categories")}, {QStringLiteral("group"), tr("Groups")}, {QStringLiteral("machine"), tr("Single machines")}};
+    QList<QVariantMap> rows;
+    for (const auto &[scope, title] : scopes) {
+        std::vector<Place> some;
+        for (const auto &l : m_source.layers()) if (l.place.scope == scope) some.push_back(l.place);
+        const bool here = m_place.scope == scope || (scope == u"fleet" && some.empty());
+        if (const Place one = m_place.scope == scope ? m_place : Place{}; here && std::find(some.begin(), some.end(), one) == some.end()) some.push_back(one);
+        for (const Place &p : some) {
+            const int n = int(SettingsSchema::in(m_source.settingsOf(p)).size());
+            rows << QVariantMap{{"key", keyOf(p)}, {"group", title}, {"text", p.scope == u"group" ? p.name : nameOf(p)}, {"line", n == 0 ? tr("Nothing set") : n == 1 ? tr("1 setting") : tr("%1 settings").arg(n)}};
+        }
+    }
+    m_places.put(rows);
+    emit changed();
+}
+
+void MachineSettingsDesk::open(const Place &p)
+{
+    if (p == m_place) return;
+    m_place = p;
+    if (p.scope == u"machine") m_source.loadMachine(p.name);
+    showPlaces();
+    showSettings();
+}
+
+void MachineSettingsDesk::move(int by)
+{
+    if (by < 0 ? !canUp() : !canDown()) return;
+    QStringList groups = m_source.groups();
+    groups.move(groupAt(), groupAt() + (by < 0 ? -1 : 1));
+    m_source.setOrder(groups);
+}
+
+void MachineSettingsDesk::offer()
+{
+    m_offerSearch.clear();
+    showOffers();
+    emit offerWanted();
+}
+
+void MachineSettingsDesk::setOfferKind(int kind)
+{
+    if (kind == m_offerKind || kind < Categories || kind > Machines) return;
+    m_offerKind = kind;
+    showOffers();
+}
+
+void MachineSettingsDesk::setOfferSearch(const QString &search)
+{
+    if (search == m_offerSearch) return;
+    m_offerSearch = search;
+    showOffers();
+}
+
+void MachineSettingsDesk::showOffers()
+{
+    std::map<QString, QVariantMap> found;                                           // by key, each once
+    const auto add = [&](const Place &p, const QString &text, const QString &line) {
+        if ((text + u' ' + p.name).contains(m_offerSearch.trimmed(), Qt::CaseInsensitive)) found[keyOf(p)] = {{"key", keyOf(p)}, {"text", text}, {"line", line}};
+    };
+    if (m_offerKind == Categories)
+        for (const auto &c : m_core->sorting()->categories().all()) for (const auto &v : c.values) { const Place p{QStringLiteral("category"), q(c.tag(v))}; add(p, nameOf(p), machines(machinesOf(p))); }
+    for (const QJsonValue &v : m_core->client()->machines()) {
+        const QJsonObject m = v.toObject();
+        const Place one{QStringLiteral("machine"), m.value(u"id").toString()};
+        if (m_offerKind == Machines) add(one, nameOf(one), one.name);
+        if (m_offerKind == Groups) for (const QJsonValue &g : m.value(u"host_groups").toArray()) { const Place p{QStringLiteral("group"), g.toString()}; if (!found.contains(keyOf(p))) add(p, p.name, machines(machinesOf(p))); }
+    }
+    if (m_offerKind == Machines) for (const auto &m : m_core->joinDesk()->machines()) { const Place p{QStringLiteral("machine"), q(m.machine)}; add(p, nameOf(p), p.name); }
+    QList<QVariantMap> rows;
+    for (const auto &[key, row] : found) rows << row;
+    std::stable_sort(rows.begin(), rows.end(), [](const QVariantMap &a, const QVariantMap &b) { return a["text"].toString().localeAwareCompare(b["text"].toString()) < 0; });
+    m_offers.put(rows);
+    emit offered();
+}
+
+QString MachineSettingsDesk::noOffer() const
+{
+    if (m_offers.count() > 0) return {};
+    if (!m_offerSearch.trimmed().isEmpty()) return tr("Nothing fits.");
+    static const QStringList none{tr("No category has values yet. Categories are made on the Software page."), tr("No machine has reported a group yet."), tr("No machine has reported or joined yet.")};
+    return none[m_offerKind];
+}
+
+// ---- the settings of that place
+
+QString MachineSettingsDesk::valueText(const Entry &e, const Json &v)
+{
+    const SettingShape *shape = v.isNull() ? nullptr : SettingShape::of(e.path);
+    return shape ? shape->summary(v) : SettingName::value(e, v);
+}
+
+QString MachineSettingsDesk::fromText(const QString &from) const
+{
+    if (from == u"fleet") return tr("All machines");
+    if (from == u"machine") return tr("This machine");
+    if (from.startsWith(u"category ")) return nameOf({QStringLiteral("category"), from.mid(9)});
+    return from.startsWith(u"group ") ? nameOf({QStringLiteral("group"), from.mid(6)}) : from;
+}
+
+// What the machine has by the server's reckoning, for a machine; for a wider place what is set there, or else for all machines.
+QVariantMap MachineSettingsDesk::rowOf(const Entry &e, const Json &here, const Json &everyone) const
+{
+    const auto words = SettingName::of(e.path);
+    const QString path = QString::fromLatin1(e.path);
+    const bool one = m_place.scope == u"machine";
+    const Json &effect = m_source.machine()["settings"][e.path];
+    const Json own = SettingsSchema::at(here, e.path);
+    Json value = own;
+    QString from = own.isNull() ? QString() : one ? tr("This machine") : nameOf(m_place);
+    if (own.isNull() && one && effect.isObject()) {
+        value = effect["value"];
+        from = fromText(q(effect["from"].asString()));
+    }
+    if (const Json all = SettingsSchema::at(everyone, e.path); own.isNull() && !one && !all.isNull()) {
+        value = all;
+        from = tr("All machines");
+    }
+    const QString note = one ? FleetSettings::noteFor(m_source.machine(), path) : QString();
+    const bool tells = !note.isEmpty() && (!value.isNull() || note == u"Locked there");
+    return {{"key", path}, {"group", words.section}, {"text", words.name}, {"value", valueText(e, value)}, {"from", from}, {"note", tells ? note : QString()}, {"own", !own.isNull()}, {"byPerson", e.part == Part::Protected}};
+}
+
+void MachineSettingsDesk::showSettings()
+{
+    const Json here = m_source.settingsOf(m_place), everyone = m_source.settingsOf({});
+    const QString wanted = m_search.trimmed();
+    std::vector<QString> sections;                                                  // in the order the table names them, each once
+    std::map<QString, QList<QVariantMap>> by;
+    for (const Entry &e : SettingsSchema::entries()) {
+        if (e.part == Part::Software) continue;                                     // assigned on the Software page
+        const QVariantMap row = rowOf(e, here, everyone);
+        const QString section = row["group"].toString();
+        if (!(section + u' ' + row["text"].toString() + u' ' + row["key"].toString()).contains(wanted, Qt::CaseInsensitive)) continue;
+        if (m_onlySet && row["value"].toString().isEmpty() && row["note"].toString().isEmpty()) continue;
+        if (!by.contains(section)) sections.push_back(section);
+        by[section] << row;
+    }
+    QList<QVariantMap> rows;
+    for (const QString &s : sections) rows += by[s];
+    m_rows.put(rows);
+    if (m_rows.rowOf(m_chosen) < 0) m_chosen.clear();
+    emit changed();
+}
+
+void MachineSettingsDesk::setSearch(const QString &search)
+{
+    if (search == m_search) return;
+    m_search = search;
+    showSettings();
+}
+
+void MachineSettingsDesk::setOnlySet(bool on)
+{
+    if (on == m_onlySet) return;
+    m_onlySet = on;
+    showSettings();
+}
+
+void MachineSettingsDesk::choose(const QString &path)
+{
+    if (path == m_chosen || m_rows.rowOf(path) < 0) return;
+    m_chosen = path;
+    emit changed();
+}
+
+QString MachineSettingsDesk::standing() const { return m_place.scope == u"machine" && m_source.machine().isObject() ? FleetSettings::stateOf(m_source.machine()) : QString(); }
+
+int MachineSettingsDesk::standingTone() const
+{
+    const QString now = standing();
+    if (now.startsWith(u"Not kept")) return int(Tone::Danger);
+    return int(now == u"In force" ? Tone::Success : now == u"Waiting for a signature" ? Tone::Warning : Tone::Neutral);
+}
+
+QString MachineSettingsDesk::whyNotChange() const
+{
+    if (const QString why = whyNotSet(); !why.isEmpty()) return why;
+    if (m_chosen.isEmpty()) return tr("Choose a setting.");
+    if (m_chosen == u"categories") return tr("A machine's categories are set where the machines are, not as a setting.");
+    const bool wide = m_place.scope == u"group" || m_place.scope == u"category";
+    return wide && m_chosen == u"host_groups" ? tr("Which groups a machine is in is set for the machine itself, or for all of them.") : QString();
+}
+
+QString MachineSettingsDesk::whyNotClear() const
+{
+    if (const QString why = whyNotSet(); !why.isEmpty()) return why;
+    return !m_chosen.isEmpty() && SettingsSchema::at(m_source.settingsOf(m_place), m_chosen.toStdString()).isNull() ? tr("It is not set here.") : m_chosen.isEmpty() ? tr("Choose a setting.") : QString();
+}
+
+void MachineSettingsDesk::change()
+{
+    const Entry *e = entry();
+    if (!e || !whyNotChange().isEmpty()) return;
+    QStringList groups;
+    if (m_chosen == u"host_groups") for (const QJsonValue &m : m_core->client()->machines()) for (const QJsonValue &g : m.toObject().value(u"host_groups").toArray()) if (!groups.contains(g.toString())) groups << g.toString();
+    const QString where = reach().isEmpty() ? name() : tr("%1 (%2)").arg(name(), reach());
+    m_form.begin(*e, SettingsSchema::at(m_source.settingsOf(m_place), e->path), where, groups, [this, place = m_place, path = m_chosen](const Json &value) {
+        m_source.set(place, path, value, [this](const QString &why) { m_form.answer(why); });
+    });
+}
+
+void MachineSettingsDesk::clear()
+{
+    if (!entry() || !whyNotClear().isEmpty() || !m_ask) return;
+    const auto words = SettingName::of(entry()->path);
+    m_ask({tr("Clear “%1: %2”?").arg(words.section, words.name), tr("For %1. What is set elsewhere counts then, or the machine's own file.").arg(reach().isEmpty() ? name() : tr("%1 (%2)").arg(name(), reach())), tr("Clear")},
+          [this, place = m_place, path = m_chosen] { m_source.set(place, path, Json()); });
+}
+
+// ---- a person's signature
+
+QList<QVariantMap> MachineSettingsDesk::describe(const FleetSettings::Waiting &all)
+{
+    std::map<std::pair<QString, QString>, int> changes;
+    FleetSettings::Waiting software;
+    for (const auto &w : all) {
+        if (w.file.part == Part::Software) { software.push_back(w); continue; }
+        for (const Entry &e : SettingsSchema::entries()) {
+            if (e.part != w.file.part) continue;
+            const auto words = SettingName::of(e.path);
+            const Json now = SettingsSchema::at(w.file.settings, e.path);           // `before` is only the server's word, so what stays is told too
+            const bool gone = now.isNull() && !SettingsSchema::at(w.before, e.path).isNull();
+            if (!now.isNull() || gone) ++changes[{QStringLiteral("%1: %2").arg(words.section, words.name), gone ? tr("Back to the machine's own") : Plain::lines(now).join(u'\n')}];
+        }
+    }
+    QList<QVariantMap> rows;
+    for (const auto &[what, n] : changes) rows << QVariantMap{{"key", what.first + u'\n' + what.second}, {"text", what.first}, {"value", what.second}, {"line", machines(n)}};
+    for (const std::string &line : keys::MachineDesk::describe(software)) rows << QVariantMap{{"key", q(line)}, {"text", tr("Software")}, {"value", Plain::text(line)}, {"line", QString()}};
+    return rows;
+}
+
+void MachineSettingsDesk::askToSign()
+{
+    if (!roleWhy().isEmpty()) return;
+    m_source.loadWaiting([this, turn = ++m_turn](const FleetSettings::Waiting &all, const QString &why) {
+        if (turn != m_turn) return;
+        if (!why.isEmpty()) return m_core->showNotice(why, Tone::Danger);
+        if (all.empty()) { m_core->showNotice(tr("Nothing waits for a signature."), Tone::Neutral); return m_source.load(); }
+        m_toSign = all;
+        m_signing.put(describe(all));
+        emit signWanted();
+    });
+}
+
+void MachineSettingsDesk::sign()
+{
+    const FleetSettings::Waiting all = m_toSign;
+    dropSigning();
+    if (!all.empty() && roleWhy().isEmpty()) m_source.sign(all);
+}
+
+void MachineSettingsDesk::dropSigning()
+{
+    ++m_turn;
+    m_toSign.clear();
+    m_signing.put({});
+    emit signDone();
+}
+
+} // namespace updraft::fleet_ui

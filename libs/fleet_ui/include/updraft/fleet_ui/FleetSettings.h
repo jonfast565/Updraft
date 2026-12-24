@@ -23,21 +23,28 @@ public:
         bool operator==(const Place &) const = default;
     };
     struct Layer { Place place; base::Json settings = base::Json::Object{}; QString by; };
+    using Done = std::function<void(const QString &why)>;       // "" when it was taken
     using Waiting = std::vector<keys::MachineDesk::Waiting>;
 
     explicit FleetSettings(QtFleetClient *client, QObject *parent = nullptr) : QObject(parent), m_client(client) {}
 
-    void load();
+    enum class By { Person, Timer };                            // a timer's question keeps nobody signed in, and is quiet when it fails
+    void load() { load(By::Person); }
+    void load(By by);
+    void empty();                                               // somebody else signs in
+    bool known() const { return m_known; }                      // the server has answered
+    const QString &problem() const { return m_problem; }        // why the last answer brought nothing
     const std::vector<Layer> &layers() const { return m_layers; }
     base::Json settingsOf(const Place &p) const;                // an empty object when that layer says nothing
     QStringList groups() const;                                 // in the order they apply
     int waitingCount() const { return m_waiting; }
 
-    void set(const Place &p, const QString &path, const base::Json &value);     // null: this layer says nothing about it any more
+    // null: this layer says nothing about it any more. `heard`: whoever asked says a refusal itself.
+    void set(const Place &p, const QString &path, const base::Json &value, Done heard = {});
     void setOrder(const QStringList &groups);
 
     // One machine as the server knows it: GET /admin/machine-settings/machines/<id>. `machineLoaded` when it is there.
-    void loadMachine(const QString &id);
+    void loadMachine(const QString &id, By by = By::Person);
     const base::Json &machine() const { return m_machine; }
     // What became of a setting there: "", "Locked there", "Not possible there".
     static QString noteFor(const base::Json &machine, const QString &path);
@@ -52,12 +59,15 @@ signals:
     void said(const QString &text, updraft::ui_style::Tone tone);
 
 private:
-    void send(const QByteArray &method, const QString &path, const base::Json &body, const QString &done);
+    void ask(const QString &path, By by, std::function<void(const base::Json &)> take, std::function<void(const QString &)> fail);
+    void send(const QByteArray &method, const QString &path, const base::Json &body, const QString &done, Done heard = {});
     QtFleetClient *m_client;
     std::vector<Layer> m_layers;
     base::Json m_machine;
     QString m_machineId;
-    int m_waiting = 0;
+    int m_waiting = 0, m_turn = 0;                              // m_turn: answers for somebody who has signed out are dropped
+    QString m_problem;
+    bool m_known = false;
 };
 
 } // namespace updraft::fleet_ui

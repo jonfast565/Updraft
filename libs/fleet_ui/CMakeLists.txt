@@ -40,6 +40,8 @@ updraft_add_library(fleet_ui
           include/updraft/fleet_ui/FleetSorting.h src/FleetSorting.cpp include/updraft/fleet_ui/CatalogStore.h src/CatalogStore.cpp include/updraft/fleet_ui/CatalogDesk.h src/CatalogDesk.cpp include/updraft/fleet_ui/PackageForm.h src/PackageForm.cpp
           include/updraft/fleet_ui/SortingDesk.h src/SortingDesk.cpp include/updraft/fleet_ui/SortingForm.h src/SortingForm.cpp
           include/updraft/fleet_ui/SelectorModel.h src/SelectorModel.cpp include/updraft/fleet_ui/AssignForm.h src/AssignForm.cpp include/updraft/fleet_ui/AssignDesk.h src/AssignDesk.cpp
+          include/updraft/fleet_ui/JoinCodeForm.h src/JoinCodeForm.cpp include/updraft/fleet_ui/JoiningDesk.h src/JoiningDesk.cpp
+          include/updraft/fleet_ui/SettingShape.h src/SettingShape.cpp include/updraft/fleet_ui/SettingForm.h src/SettingForm.cpp include/updraft/fleet_ui/MachineSettingsDesk.h src/MachineSettingsDesk.cpp
   PUBLIC_LIBS Updraft::packager_ui Updraft::packager Updraft::pictures Updraft::software_ui Updraft::ide_ui Updraft::code_edit Updraft::keys Updraft::certs Updraft::bundle Updraft::sealed_script Updraft::results Updraft::desk Updraft::desk_net Updraft::terminal Updraft::terminal_screen Updraft::fleet_client Updraft::fleet Updraft::rollout Updraft::publish Updraft::qt_convert Updraft::io_qt Updraft::ui_style Updraft::quick_style Updraft::notify Qt6::Widgets Qt6::Quick)
 file(GLOB _qml RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}" CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/qml/*.qml")
 updraft_add_qml(fleet_ui URI Updraft.Fleet QML ${_qml} NEEDS quick_style packager_ui code_edit software_ui USES Updraft.Packager Updraft.Code Updraft.Software)
