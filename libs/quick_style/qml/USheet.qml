@@ -27,7 +27,11 @@ T.Dialog {
     width: Math.min(420, (T.Overlay.overlay?.width ?? 460) - 40)
     implicitHeight: body.implicitHeight + 2 * padding
     closePolicy: T.Popup.CloseOnEscape
-    onOpened: (first && !danger ? first : danger || slot.children.length === 0 ? (danger ? no : yes) : slot.children[0]).forceActiveFocus(Qt.TabFocusReason)
+    // As soon as it is there, not when it has faded in: what is typed meanwhile would be lost.
+    onVisibleChanged: if (visible) Qt.callLater(begin)
+    function begin(): void {
+        if (visible) (first && !danger ? first : danger || slot.children.length === 0 ? (danger ? no : yes) : slot.children[0]).forceActiveFocus(Qt.TabFocusReason);
+    }
     T.Overlay.modal: Rectangle { color: Theme.dark ? "#99060b16" : "#6614233b" }
     enter: Transition { NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Theme.quick } }
     background: Rectangle { color: Theme.raised; border.width: 1; border.color: Theme.line }

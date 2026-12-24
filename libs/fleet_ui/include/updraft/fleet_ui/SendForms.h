@@ -1,7 +1,7 @@
 #pragma once
+#include "updraft/fleet_ui/LocalCopy.h"
 #include "updraft/fleet_ui/PickModel.h"
 #include "updraft/fleet_ui/SendForm.h"
-#include "updraft/ui_style/BackgroundJob.h"
 
 namespace updraft::fleet_ui {
 
@@ -121,7 +121,7 @@ class UPDRAFT_FLEET_UI_EXPORT FetchForm : public SendForm {
     Q_PROPERTY(QString note READ note NOTIFY changed FINAL)
 public:
     explicit FetchForm(QObject *parent = nullptr);
-    void setPick(std::function<QString()> pick) { m_pick = std::move(pick); }
+    void setPick(std::function<QString()> pick) { m_copy.setPick(std::move(pick)); }
     void begin() override;
     QString problem() const override;
     QString sentence() const override;
@@ -141,27 +141,23 @@ public:
     QString nameProblem() const;
     QString shaProblem() const;
     QString sizeProblem() const;
-    bool reading() const { return m_job.running(); }
-    double progress() const { return m_progress; }
+    bool reading() const { return m_copy.reading(); }
+    double progress() const { return m_copy.progress(); }
     QString note() const { return m_note; }
 
     Q_INVOKABLE void chooseCopy();
     Q_INVOKABLE void readCopy(const QString &path);                                  // fills in the hash and the size
-    Q_INVOKABLE void stopReading() { m_job.cancel(); }
+    Q_INVOKABLE void stopReading() { m_copy.stop(); }
 
 signals:
     void progressChanged();
 
 private:
-    struct Identity { std::string sha; qint64 size = 0; bool ok = false; };
-    Identity hash(const std::string &path, qint64 total);                            // on the job's thread
-    void took(const Identity &i);
+    void took(const LocalCopy::Identity &i);
     void set(QString *field, const QString &value);
     fleet::Fetch fetch() const;
-    std::function<QString()> m_pick;
     QString m_address, m_name, m_sha, m_size, m_note;
-    double m_progress = 0;
-    ui_style::BackgroundJob m_job;                                                   // last: its thread uses the rest
+    LocalCopy m_copy;
 };
 
 // Files the machines' owners listed, and pictures of VMs.

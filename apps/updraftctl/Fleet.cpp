@@ -655,9 +655,7 @@ private:
         std::string why;
         if (!m_p.isSet("vms") && m_p.isSet("op")) return readVmOp(v);
         if (!m_p.isSet("vms")) { std::cerr << "error: vm needs --vms FILE (updraftctl fleet vm example --dir D)\n"; return false; }
-        const auto text = updraft::base::Fs::readFile(m_p.value("vms"), 1 << 20, &why);
-        const auto json = text ? Json::parse(*text, &why) : std::nullopt;
-        if (json && updraft::fleet::Vms::read(json->isObject() ? (*json)["vms"] : *json, v, &why)) return true;
+        if (updraft::fleet::VmsFile::read(m_p.value("vms"), v, &why)) return true;
         std::cerr << "error: --vms: " << why << "\n";
         return false;
     }
