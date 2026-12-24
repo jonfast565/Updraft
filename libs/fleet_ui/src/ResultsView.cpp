@@ -1,6 +1,5 @@
 #include "updraft/fleet_ui/ResultsView.h"
 #include "updraft/base/Text.h"
-#include "updraft/results/LineDiff.h"
 #include "updraft/ui_style/Theme.h"
 
 #include <QClipboard>
@@ -11,7 +10,6 @@
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QMessageBox>
-#include <QPointer>
 #include <QScrollBar>
 #include <QSplitter>
 #include <QVBoxLayout>
@@ -23,7 +21,6 @@ namespace updraft::fleet_ui {
 using results::Group;
 using results::Groups;
 using results::IgnoreRules;
-using results::PlainText;
 using results::ResultFile;
 using results::Row;
 using State = results::Row::State;
@@ -31,12 +28,7 @@ using State = results::Row::State;
 namespace {
 
 QString q(const std::string &s) { return QString::fromStdString(s); }
-QString clean(const std::string &s) { return q(PlainText::clean(s)); }
-
-ui_style::Tone toneOf(State s)
-{
-    return s == State::Succeeded ? ui_style::Tone::Success : s == State::Failed ? ui_style::Tone::Danger : s == State::Running ? ui_style::Tone::Accent : ui_style::Tone::Warning;
-}
+QString clean(const std::string &s) { return ResultsRead::clean(s); }
 
 // A poll that changes nothing leaves the reader's place and selection alone.
 void setText(QPlainTextEdit *pane, const QString &text)
@@ -60,26 +52,6 @@ public:
 };
 
 } // namespace
-
-// ---- work away from the GUI thread ----------------------------------------------------------------------------------
-
-void BackgroundJob::cancel()
-{
-    ++m_generation;
-    m_cancelled = true;
-    if (m_thread.joinable()) m_thread.join();
-    m_cancelled = false;
-}
-
-void BackgroundJob::start(Job job)
-{
-    cancel();
-    m_thread = std::thread([this, job = std::move(job), generation = m_generation] {
-        Finish finish = job(m_cancelled);
-        // cancel() joins this thread, so the object outlives this call; a cancelled answer is dropped by its generation
-        QMetaObject::invokeMethod(this, [this, generation, finish = std::move(finish)] { if (generation == m_generation && finish) finish(); }, Qt::QueuedConnection);
-    });
-}
 
 // ---- the view -------------------------------------------------------------------------------------------------------
 
@@ -218,7 +190,7 @@ ResultsView::ResultsView(QWidget *parent)
     clear(QStringLiteral("Nothing to show yet."));
 }
 
-void ResultsView::clear(const QString &why)
+void ResultsView::clear(const QString &why, Blank)
 {
     m_report = m_incoming = {};
     m_texts.reset();
@@ -238,9 +210,8 @@ void ResultsView::setReport(const results::Report &report, std::shared_ptr<const
     m_incoming = report;
     m_texts = std::move(texts);
     m_title->setText(clean(report.title));
-    const results::Summary s = report.summary();
-    m_progress->setText((s.complete() ? QString() : QStringLiteral("Partial: ")) + q(s.progress()));
-    m_progress->setStyleSheet(QStringLiteral("color: %1;").arg(ui_style::toneColor(!s.complete() ? ui_style::Tone::Warning : s.count(State::Failed) ? ui_style::Tone::Danger : ui_style::Tone::Success, palette()).name()));
+    m_progress->setText(ResultsRead::progress(report));
+    m_progress->setStyleSheet(QStringLiteral("color: %1;").arg(ui_style::toneColor(ResultsRead::progressTone(report), palette()).name()));
     if (int(report.rings.size()) + 1 != m_ring->count()) {
         const QSignalBlocker block(m_ring);
         const int keep = ring();
@@ -264,32 +235,24 @@ void ResultsView::onlyMachines(const QStringList &ids)
 
 IgnoreRules ResultsView::ignore() const { return {m_blanks->isChecked(), m_names->isChecked(), IgnoreRules::parse(m_values->text().toStdString())}; }
 
-std::vector<std::size_t> ResultsView::candidates() const
+ResultsRead::Filter ResultsView::filter() const { return {m_outcome->currentData().toInt(), ring(), m_only, m_search->text(), ignore()}; }
+
+ResultFile::Options ResultsView::options() const
 {
-    std::vector<std::size_t> out;
-    const int state = m_outcome->currentData().toInt();
-    for (std::size_t i = 0; i < m_incoming.rows.size(); ++i) {
-        const Row &r = m_incoming.rows[i];
-        if ((state < 0 || int(r.state) == state) && (ring() < 0 || r.ring == ring()) && (m_only.isEmpty() || m_only.contains(q(r.machine)))) out.push_back(i);
-    }
-    return out;
+    ResultFile::Options o;
+    o.grouped = m_tabs->currentIndex() != MachinesTab;
+    o.ignore = ignore();
+    o.which = m_which;
+    return o;
 }
 
 void ResultsView::work()
 {
     if (!m_texts) return;
     m_working = true;
-    struct Answer { std::vector<std::size_t> which; std::vector<Group> groups; std::optional<results::ValueTable> table; };
-    m_job.start([this, report = m_incoming, texts = m_texts, which = candidates(), ignore = ignore(), find = m_search->text().toStdString()](const std::atomic<bool> &cancelled) {
-        auto a = std::make_shared<Answer>();
-        const std::string name = base::Text::lower(find);
-        for (const std::size_t i : which) {
-            if (cancelled) return BackgroundJob::Finish();
-            const Row &r = report.rows[i];
-            if (find.empty() || base::Text::contains(base::Text::lower(r.name), name) || texts->contains(r.out, find) || texts->contains(r.err, find)) a->which.push_back(i);
-        }
-        a->groups = Groups::outputFirst(report) ? Groups::byOutput(report, a->which, *texts, ignore, [&cancelled] { return cancelled.load(); }) : Groups::byOutcome(report, a->which);
-        a->table = results::ValueTable::of(report, a->which, *texts);
+    m_job.start([this, report = m_incoming, texts = m_texts, filter = filter()](const std::atomic<bool> &cancelled) {
+        const auto a = ResultsRead::answer(report, *texts, filter, cancelled);
+        if (!a) return BackgroundJob::Finish();
         return BackgroundJob::Finish([this, a, report] {
             m_report = report;   // together with the rows and groups that point into it
             m_which = std::move(a->which);
@@ -339,7 +302,7 @@ void ResultsView::showGroups()
             m_groupTable->setItem(row, 0, new Cell(QString::number(g.rows.size())));
             m_groupTable->setItem(row, 1, new Cell(label));
             m_groupTable->item(row, 1)->setToolTip(label);
-            m_groupTable->item(row, 0)->setForeground(ui_style::toneColor(toneOf(m_report.rows[g.rows[0]].state), palette()));
+            m_groupTable->item(row, 0)->setForeground(ui_style::toneColor(ResultsRead::toneOf(m_report.rows[g.rows[0]].state), palette()));
             m_groupTable->item(row, 0)->setData(Qt::UserRole, QByteArray::fromStdString(g.key));
             if (QByteArray::fromStdString(g.key) == keep) select = row;
         }
@@ -359,32 +322,11 @@ void ResultsView::showGroup()
         QStringList names;
         if (some) for (const std::size_t i : m_groups[std::size_t(at)].rows) { m_groupMachine->addItem(clean(m_report.rows[i].name), qulonglong(i)); names << clean(m_report.rows[i].name); }
         m_groupMachine->setCurrentIndex(qMax(0, m_groupMachine->findText(keep)));
-        m_groupNames->setText(names.size() <= 20 ? names.join(QStringLiteral(", ")) : names.mid(0, 20).join(QStringLiteral(", ")) + QStringLiteral(" and %1 more").arg(names.size() - 20));
+        m_groupNames->setText(ResultsRead::named(names));
     }
     m_groupMachine->setEnabled(m_groupMachine->count() > 0);
     m_difference->setEnabled(some && at > 0 && m_groups[std::size_t(at)].hasText && m_groups[0].hasText);
     showGroupText();
-}
-
-QString ResultsView::shown(const std::string &key) const
-{
-    bool cut = false;
-    QString s = clean(m_texts->text(key, kMaxShown, &cut));
-    if (cut) s += QStringLiteral("\n[Only the first %1 MiB are shown here; Save… writes all of it.]\n").arg(kMaxShown / (1024 * 1024));
-    return s;
-}
-
-// Everything there is to say about a machine's output; never just an empty pane.
-QString ResultsView::outputOf(const Row &r) const
-{
-    QString s;
-    if (r.text == Row::Text::None) return q(r.stateText()) + QStringLiteral(": it has no output.");
-    if (const std::string note = r.textNote(); !note.empty()) s = u'[' + q(note) + QStringLiteral("]\n");
-    if (!r.hasText() || !m_texts) return s;
-    s += shown(r.out);
-    if (r.err.empty()) return s;
-    if (!r.out.empty() && !s.endsWith(u'\n')) s += u'\n';
-    return s + QStringLiteral("--- stderr ---\n") + shown(r.err);
 }
 
 void ResultsView::showGroupText()
@@ -392,10 +334,8 @@ void ResultsView::showGroupText()
     const int at = m_groupTable->currentRow();
     if (at < 0 || at >= int(m_groups.size()) || m_groupMachine->count() == 0) { m_groupText->clear(); return; }
     const Row &r = m_report.rows[std::size_t(m_groupMachine->currentData().toULongLong())];
-    if (!m_difference->isEnabled() || !m_difference->isChecked()) { setText(m_groupText, outputOf(r)); return; }
-    const Row &first = m_report.rows[m_groups[0].rows[0]];
-    const auto lines = results::LineDiff::between(outputOf(first).toStdString(), outputOf(r).toStdString());
-    setText(m_groupText, QStringLiteral("- %1 (%2)\n+ %3\n\n").arg(clean(first.name), clean(m_groups[0].label), clean(r.name)) + q(results::LineDiff::text(lines)));
+    if (!m_difference->isEnabled() || !m_difference->isChecked()) { setText(m_groupText, ResultsRead::outputOf(r, m_texts.get())); return; }
+    setText(m_groupText, ResultsRead::difference(m_report, m_groups[0], r, m_texts.get()));
 }
 
 void ResultsView::showMachines()
@@ -414,7 +354,7 @@ void ResultsView::showMachines()
             for (int c = 0; c < cells.size(); ++c) m_machineTable->setItem(row, c, new Cell(cells[c]));
             m_machineTable->item(row, 0)->setData(Qt::UserRole, qulonglong(i));
             m_machineTable->item(row, 0)->setData(Qt::UserRole + 1, q(r.command + "/" + r.machine));
-            m_machineTable->item(row, 1)->setForeground(ui_style::toneColor(toneOf(r.state), palette()));
+            m_machineTable->item(row, 1)->setForeground(ui_style::toneColor(ResultsRead::toneOf(r.state), palette()));
             if (q(r.command + "/" + r.machine) == keep) select = row;
             ++row;
         }
@@ -428,7 +368,7 @@ void ResultsView::showMachine()
 {
     const auto sel = m_machineTable->selectedItems();
     if (sel.isEmpty()) { m_machineText->clear(); return; }
-    setText(m_machineText, outputOf(m_report.rows[std::size_t(m_machineTable->item(sel.first()->row(), 0)->data(Qt::UserRole).toULongLong())]));
+    setText(m_machineText, ResultsRead::outputOf(m_report.rows[std::size_t(m_machineTable->item(sel.first()->row(), 0)->data(Qt::UserRole).toULongLong())], m_texts.get()));
 }
 
 void ResultsView::showValues()
@@ -452,44 +392,24 @@ void ResultsView::showValues()
     m_valueTable->resizeColumnsToContents();
 }
 
-QString ResultsView::text() const
-{
-    if (!m_texts) return {};
-    ResultFile::Options o;
-    o.grouped = m_tabs->currentIndex() != MachinesTab;
-    o.ignore = ignore();
-    o.which = m_which;
-    std::string out;
-    constexpr std::size_t kMost = 8 * 1024 * 1024;   // a clipboard, not an archive
-    ResultFile::write(m_report, *m_texts, o, [&out](std::string_view s) { out.append(s); return out.size() < kMost; });
-    if (out.size() >= kMost) out += "\n[Cut at 8 MiB; save the results to a file for all of them.]\n";
-    return q(base::Text::sanitizeUtf8(out));
-}
+QString ResultsView::text() const { return m_texts ? ResultsRead::copied(m_report, *m_texts, options()) : QString(); }
 
 void ResultsView::askSave()
 {
-    const QString text = QStringLiteral("Text (*.txt)"), csv = QStringLiteral("CSV, one row per machine (*.csv)"), json = QStringLiteral("JSON (*.json)");
-    QString filter = text;
+    QString filter = ResultsRead::filters().first();
     const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("Save results (readable only by you: output can hold secrets)"), QStringLiteral("results.txt"),
-                                                      QStringList{text, csv, json}.join(QStringLiteral(";;")), &filter);
-    if (path.isEmpty()) return;
-    const auto by = path.endsWith(QLatin1String(".csv")) || (filter == csv && !path.endsWith(QLatin1String(".txt"))) ? ResultFile::Format::Csv
-                    : path.endsWith(QLatin1String(".json")) || (filter == json && !path.endsWith(QLatin1String(".txt"))) ? ResultFile::Format::Json : ResultFile::Format::Text;
-    save(path, by);
+                                                      ResultsRead::filters().join(QStringLiteral(";;")), &filter);
+    if (!path.isEmpty()) save(path, ResultsRead::formatOf(path, filter));
 }
 
 void ResultsView::save(const QString &path, ResultFile::Format format)
 {
     if (!m_texts || m_which.empty()) return;
-    ResultFile::Options o;
+    ResultFile::Options o = options();
     o.format = format;
-    o.grouped = m_tabs->currentIndex() != MachinesTab;
-    o.ignore = ignore();
-    o.which = m_which;
     m_saving.start([this, report = m_report, texts = m_texts, o, path](const std::atomic<bool> &) {
-        std::string why;
-        const bool ok = ResultFile::save(path.toStdString(), report, *texts, o, &why);
-        const QString message = ok ? QStringLiteral("Saved to %1, readable only by you. Output can hold secrets.").arg(path) : QStringLiteral("Couldn't save the results: %1.").arg(q(why));
+        bool ok = false;
+        const QString message = ResultsRead::save(path, report, *texts, o, &ok);
         return BackgroundJob::Finish([this, ok, message] { emit saved(ok, message); });
     });
 }
@@ -498,75 +418,6 @@ void ResultsView::changeEvent(QEvent *e)
 {
     QWidget::changeEvent(e);
     if (e->type() == QEvent::PaletteChange && m_texts) setReport(results::Report(m_incoming), m_texts, m_note->property("problem").toString());
-}
-
-// ---- the watcher ----------------------------------------------------------------------------------------------------
-
-results::Collector::Get ResultsWatcher::requests(QtFleetClient *client)
-{
-    return [client = QPointer<QtFleetClient>(client)](const std::string &path, results::Collector::Reply done) {
-        if (client) client->get(path, std::move(done));
-        else done(0, {});
-    };
-}
-
-ResultsWatcher::ResultsWatcher(QtFleetClient *client, ResultsView *view, QObject *parent) : QObject(parent), m_client(client), m_view(view), m_timer(client)
-{
-    m_timer.setSingleShot(true);
-    m_timer.setInterval(kPollMs);
-    connect(&m_timer, &LiveTimer::timeout, this, &ResultsWatcher::round);
-    connect(view, &ResultsView::keyRequested, client, &QtFleetClient::keyWanted);
-    connect(client, &QtFleetClient::keysChanged, this, [this] { if (m_collector) { m_collector->openAgain(); round(); } });
-}
-
-void ResultsWatcher::watch(const QStringList &commands)
-{
-    m_plan = nullptr;
-    m_timer.stop();
-    m_collector.reset();
-    m_view->clear(commands.isEmpty() ? QStringLiteral("Nothing to show yet.") : QStringLiteral("Asking the fleet server…"));
-    if (commands.isEmpty()) return;
-    QStringList topics;
-    for (const QString &c : commands.first(std::min<qsizetype>(commands.size(), 20))) topics << QStringLiteral("command:") + c;
-    m_timer.setTopics(topics);
-    results::Collector::Request r;
-    for (const QString &c : commands) r.commands.push_back(c.toStdString());
-    begin(std::move(r));
-}
-
-void ResultsWatcher::watchRollout(Plan plan)
-{
-    m_timer.stop();
-    m_collector.reset();
-    m_view->clear(QStringLiteral("Asking the fleet server…"));
-    m_plan = std::move(plan);
-    m_timer.setTopics({QStringLiteral("fleet"), QStringLiteral("commands")});
-    round();
-}
-
-void ResultsWatcher::begin(results::Collector::Request r)
-{
-    m_collector = std::make_unique<results::Collector>(requests(m_client), std::move(r));
-    const auto show = [this] { m_view->setReport(m_collector->report(), m_collector->texts(), QString::fromStdString(m_collector->problem())); };
-    m_collector->onChanged = show;
-    m_collector->onRound = [this, show] {
-        show();
-        const auto &report = m_collector->report();
-        const bool over = m_collector->refused() || (!m_plan && report.complete() && !report.rows.empty() && m_collector->problem().empty());
-        if (m_collector->refused()) m_view->clear(QString::fromStdString("Nothing to show: " + m_collector->problem() + "."));
-        if (!over) m_timer.start();
-    };
-    m_collector->poll();
-}
-
-void ResultsWatcher::round()
-{
-    if (!m_plan) { if (m_collector) m_collector->poll(); return; }
-    const auto plan = m_plan();
-    if (!plan || !plan->started()) { m_view->clear(QStringLiteral("No ring of this rollout is signed yet.")); return; }
-    if (m_collector && plan->revision == m_revision) { m_collector->poll(); return; }
-    m_revision = plan->revision;
-    begin({{}, plan, true});
 }
 
 // ---- a window ------------------------------------------------------------------------------------------------------
@@ -581,6 +432,7 @@ ResultsWindow::ResultsWindow(QtFleetClient *client, QWidget *parent)
     auto *l = new QVBoxLayout(this);
     l->setContentsMargins(16, 14, 16, 14);
     l->addWidget(m_view);
+    connect(m_view, &ResultsView::keyRequested, client, &QtFleetClient::keyWanted);
     connect(m_view, &ResultsView::saved, this, [this](bool ok, const QString &message) { if (!ok) QMessageBox::warning(this, QStringLiteral("Results"), message); });
 }
 

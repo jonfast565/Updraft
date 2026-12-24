@@ -47,7 +47,7 @@ public:
     void setChoice(int i);
     QTextCursor cursor() const;
     void setCursor(const QTextCursor &c);
-    void setText(const QString &text);                                 // a new script: nothing to undo
+    Q_INVOKABLE void setText(const QString &text);                               // a new script: nothing to undo
 
     Q_INVOKABLE bool key(int key, int modifiers);                      // whether it was one of ours
     Q_INVOKABLE void toggleComment();

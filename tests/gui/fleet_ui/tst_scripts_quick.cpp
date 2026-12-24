@@ -1,0 +1,279 @@
+// The Scripts page of the Qt Quick console, the output of a command on the Rollouts page and saving what a machine sent
+// back, against a real in-process fleet server. UPDRAFT_SCREENSHOTS=<dir> saves the views in light and dark mode.
+#include "ScriptWorld.h"
+#include "updraft/bundle/BundleMaker.h"
+#include "updraft/fleet_ui/WorkControls.h"
+#include "updraft/sealed/SealedBox.h"
+
+#include <QBuffer>
+
+using namespace updraft;
+using namespace updraft::fleet_ui;
+using base::Json;
+using fleet::CommandAction;
+using test::QuickLook;
+using test::ScriptWorld;
+using O = QJsonObject;
+
+namespace {
+
+const std::string kBash = "#!/bin/bash\n# free some space\nset -e\nCACHE=\"$HOME/Library/Caches\"\nif [ -d \"$CACHE\" ]; then\n  echo \"cleaning $CACHE\"\nfi\nexit 0\n";
+const std::string kPowershell = "<# restart the spooler #>\n$svc = Get-Service -Name 'Spooler'\nif ($svc.Status -ne 'Running') { Restart-Service $svc -Force }\nexit 1\n";
+
+QVariantMap act(const ScriptsDesk *d, fleet::JobControl::Op op)
+{
+    for (const QVariant &a : d->acts()) if (a.toMap()["op"].toInt() == int(op)) return a.toMap();
+    return {};
+}
+
+} // namespace
+
+class TstScriptsQuick {
+public:
+    void thePageShowsTheScriptTheOutputAndWhoseTextItIs()
+    {
+        ScriptWorld w;
+        ScriptsDesk *d = w.desk()->scripts();
+        w.desk()->setPlace(ConsoleDesk::Scripts);
+        UPDRAFT_TRY_COMPARE(d->state(), int(ScriptsDesk::Empty), 10000);
+        REQUIRE(QuickLook::item(w.w(), "noScripts"));
+        w.look("scripts-0-empty");
+
+        fleet::Command mine = w.script("bash", kBash);
+        mine.script.args = {"--all", "two words"};
+        mine.script.checks = {{"ok", fleet::ScriptCheck::Kind::ExitCode, "0", {}}, {"log", fleet::ScriptCheck::Kind::FileExists, "/var/log/clean.log", {}}};
+        const std::string a = w.fromHere(mine);
+        fleet::Command other = w.script("powershell", kPowershell, ScriptWorld::kPc);
+        other.script.checks = {{"ok", fleet::ScriptCheck::Kind::ExitCode, "0", {}}};
+        const std::string b = w.quietly(other);
+        const std::string packages = w.quietly([&] { auto c = w.command(CommandAction::Packages, ScriptWorld::kMac); c.packages.op = fleet::Packages::Op::Install; c.packages.packages = {{"htop", ""}}; return c; }());
+        w.output(a, ScriptWorld::kMac, 1, "out", "cleaning /Users/build/Library/Caches\n");
+        w.finish(a, ScriptWorld::kMac, 0, *Json::parse(R"([{"name":"ok","pass":true}])"));
+        QThread::msleep(1100);   // later ones are listed first
+        w.output(b, ScriptWorld::kPc, 1, "err", "Restart-Service : Cannot find <b>any</b> service\n");
+        w.finish(b, ScriptWorld::kPc, 1, *Json::parse(R"([{"name":"ok","pass":false}])"));
+        w.state(packages, ScriptWorld::kMac, "applied", "queued");
+
+        UPDRAFT_TRY_COMPARE(d->list()->count(), 2, 15000);
+        UPDRAFT_COMPARE(d->list()->rows()[0].value("text").toString(), QString("Front desk"));
+        UPDRAFT_COMPARE(d->list()->rows()[0].value("line").toString(), QString::fromUtf8("Failed (exit) · Script (powershell)"));
+        UPDRAFT_COMPARE(d->list()->rows()[1].value("line").toString(), QString::fromUtf8("Passed · Script (bash)"));
+        d->choose(QString::fromStdString(b + "/" + ScriptWorld::kPc));
+        UPDRAFT_TRY(d->script().contains("Restart-Service"), 10000);
+        REQUIRE(d->source().contains("cannot verify"));
+        UPDRAFT_COMPARE(d->language(), QString("powershell"));
+        REQUIRE(QuickLook::text(w.w(), "scriptText").contains("Get-Service"));
+        w.look("scripts-1-script");
+        d->setTab(ScriptsDesk::Output);
+        UPDRAFT_TRY(QuickLook::text(w.w(), "output").contains("<b>any</b>"), 10000);   // text, never markup
+        w.look("scripts-2-output");
+
+        // this console signed it: it vouches for the text, and what was not reported is not passed
+        REQUIRE(QuickLook::click(w.w(), "script-" + QString::fromStdString(a + "/" + ScriptWorld::kMac)));
+        UPDRAFT_TRY(d->script().contains("CACHE"), 10000);
+        REQUIRE(d->source().contains("Signed by this console"));
+        REQUIRE(d->settings().contains("--all \"two words\""));
+        UPDRAFT_COMPARE(d->fingerprint().size(), qsizetype(64));
+        d->setTab(ScriptsDesk::Checks);
+        UPDRAFT_COMPARE(d->checks()->rows()[0].value("result").toString(), QString("Passed"));
+        UPDRAFT_COMPARE(d->checks()->rows()[1].value("result").toString(), QString("Not known"));
+        w.look("scripts-3-checks");
+        d->setTab(ScriptsDesk::Script);
+        w.look("scripts-4-mine");
+
+        // the server's copy is never believed over what this console signed
+        const O tampered{{"script", O{{"interpreter", "bash"}, {"body", "rm -rf /\n"}}}};
+        d->showScript(tampered, SignedScripts::Entry{"bash", QString::fromStdString(kBash)});
+        REQUIRE(d->source().contains("differs"));
+        REQUIRE(d->script().contains("CACHE"));
+        const O gone{{"removed", O{{"at", "2026-12-21T12:00:00Z"}, {"reason", "age"}, {"days", 60}}}, {"script", QJsonValue()}};
+        d->showScript(gone, std::nullopt);
+        UPDRAFT_COMPARE(d->noScript(), QString("The command was removed after 60 days."));
+        d->showScript({{"sealed", O{}}, {"script", QJsonValue()}}, std::nullopt);
+        REQUIRE(d->locked());
+        REQUIRE(QuickLook::item(w.w(), "scriptSeal"));
+        REQUIRE(QuickLook::item(w.w(), "openScriptKey"));
+
+        // the rest of the work, and one machine's
+        REQUIRE(QuickLook::click(w.w(), "choice1"));
+        UPDRAFT_COMPARE(d->list()->count(), 3);
+        w.desk()->machines()->open(ScriptWorld::kPc);
+        w.desk()->showPastScripts();
+        UPDRAFT_TRY_COMPARE(d->list()->count(), 1, 10000);
+        UPDRAFT_COMPARE(d->machines().value(d->machine()), QString("Front desk"));
+        d->clearFilters();
+        UPDRAFT_TRY_COMPARE(d->list()->count(), 3, 10000);
+    }
+
+    void jobsAreStoppedAndPausedTogether()
+    {
+        using Op = fleet::JobControl::Op;
+        ScriptWorld w;
+        ScriptsDesk *d = w.desk()->scripts();
+        const std::string a = w.quietly(w.script("sh", "sleep 600\n")), b = w.quietly(w.script("sh", "sleep 601\n")), c = w.quietly(w.script("sh", "exit 0\n"));
+        w.state(a, ScriptWorld::kMac, "applied", "started");
+        w.state(b, ScriptWorld::kMac, "applied", "started");
+        w.finish(c, ScriptWorld::kMac, 0);
+        w.desk()->setPlace(ConsoleDesk::Scripts);
+        UPDRAFT_TRY_COMPARE(d->list()->count(), 3, 10000);
+        const auto key = [](const std::string &command) { return QString::fromStdString(command + "/" + ScriptWorld::kMac); };
+        d->choose(key(c));
+        REQUIRE(!act(d, Op::Stop)["on"].toBool());
+        UPDRAFT_COMPARE(d->actsNote(), QString("It has ended."));
+        d->choose(key(a));
+        UPDRAFT_COMPARE(act(d, Op::Stop)["text"].toString(), QString::fromUtf8("Stop…"));
+        UPDRAFT_COMPARE(act(d, Op::Pause)["text"].toString(), QString("Pause"));   // undone with a click: not asked about
+        REQUIRE(!act(d, Op::Resume)["on"].toBool());
+        d->chooseAll();
+        UPDRAFT_COMPARE(act(d, Op::Stop)["text"].toString(), QString::fromUtf8("Stop 2 of 3…"));
+        UPDRAFT_COMPARE(d->name(), QString("3 jobs"));
+        w.look("scripts-5-several");
+        REQUIRE(QuickLook::click(w.w(), "scriptAct" + QString::number(int(Op::Stop))));
+        UPDRAFT_TRY(QuickLook::item(w.w(), "signSummary"), 5000);
+        REQUIRE(QuickLook::text(w.w(), "signSummary").contains("Build Mac"));
+        REQUIRE(QuickLook::click(w.w(), "no"));
+        UPDRAFT_TRY(!QuickLook::item(w.w(), "signSummary"), 5000);
+        UPDRAFT_COMPARE(w.sent(), 3);          // nothing was signed
+
+        // a poll keeps what is chosen; Shift chooses up to a row, a box one more
+        d->choose(key(a));
+        d->toggle(key(c));
+        w.state(b, ScriptWorld::kMac, "applied", "paused");
+        UPDRAFT_TRY(std::any_of(d->list()->rows().begin(), d->list()->rows().end(), [](const QVariantMap &r) { return r.value("line").toString().startsWith("Paused"); }), 15000);
+        UPDRAFT_COMPARE(d->chosen(), 2);
+        d->choose(d->list()->rows()[0].value("key").toString());
+        d->extendTo(d->list()->rows()[2].value("key").toString());
+        UPDRAFT_COMPARE(d->chosen(), 3);
+        d->choose(key(b));
+        REQUIRE(act(d, Op::Resume)["on"].toBool());
+        REQUIRE(!act(d, Op::Pause)["on"].toBool());
+        UPDRAFT_TRY(d->feed()->note().startsWith("Paused"), 10000);
+        REQUIRE(QuickLook::click(w.w(), "scriptAct" + QString::number(int(Op::Resume))));
+        UPDRAFT_TRY_COMPARE(w.sent(), 4, 10000);
+    }
+
+    // What can't be asked for is not shown as if it were how things are.
+    void aFailedFetchIsNotAnOldList()
+    {
+        auto w = std::make_unique<ScriptWorld>();
+        ScriptsDesk *d = w->desk()->scripts();
+        const std::string a = w->quietly(w->script("sh", "echo hi\n"));
+        w->finish(a, ScriptWorld::kMac, 0);
+        w->desk()->setPlace(ConsoleDesk::Scripts);
+        UPDRAFT_TRY_COMPARE(d->list()->count(), 1, 10000);
+        w->owned.reset();
+        d->retry();
+        UPDRAFT_TRY_COMPARE(d->state(), int(ScriptsDesk::Failed), 20000);
+        UPDRAFT_COMPARE(d->list()->count(), 0);
+        REQUIRE(QuickLook::item(w->w(), "noScripts"));
+        w->look("scripts-6-failed");
+    }
+
+    void aCommandsOutputIsOnTheRolloutsPage()
+    {
+        ScriptWorld w;
+        fleet::Command c = w.script("sh", "apt-get install -y nginx\n", "");
+        const std::string id = w.quietly(c);
+        w.state(id, ScriptWorld::kMac, "applied", "started");
+        w.output(id, ScriptWorld::kMac, 1, "out", "Reading package lists...\nSetting up nginx (1.24.0)\n");
+        w.output(id, ScriptWorld::kMac, 2, "err", "debconf: unable to initialize frontend\n");
+        w.finish(id, ScriptWorld::kPc, 3);
+        w.desk()->setPlace(ConsoleDesk::Rollouts);
+        w.desk()->rollouts()->setView(RolloutsDesk::Commands);
+        CommandOutput *o = w.desk()->rollouts()->commands()->output();
+        UPDRAFT_TRY((w.client.refresh(), o->machines()->count() == 2), 15000);
+        o->choose(ScriptWorld::kMac);
+        UPDRAFT_TRY(o->feed()->text().contains("debconf"), 10000);
+        REQUIRE(QuickLook::text(w.w(), "output").startsWith("Reading package lists"));
+        REQUIRE(o->feed()->note().startsWith("Running"));
+        w.look("scripts-7-command-output");
+        w.output(id, ScriptWorld::kMac, 3, "out", "done\n");
+        w.finish(id, ScriptWorld::kMac, 0, *Json::parse(R"([{"name":"ok","pass":true},{"name":"nginx","pass":false}])"));
+        UPDRAFT_TRY(o->feed()->text().endsWith("done\n") && o->feed()->note().isEmpty(), 15000);
+        UPDRAFT_TRY(o->about().contains("1 of 2 passed: nginx failed"), 10000);
+        o->choose(ScriptWorld::kPc);
+        UPDRAFT_COMPARE(o->about(), QString("Exit code 3"));
+        UPDRAFT_TRY_COMPARE(o->feed()->blank(), QString("It printed nothing."), 10000);
+        REQUIRE(!CommandOutput::has("pause"));
+        for (const char *a : {"run-script", "install", "collect", "fetch", "netboot", "packages", "vm"}) REQUIRE(CommandOutput::has(a));
+        // a refusal carries only a code: the console says it in words
+        const O unsupported{{"action", "vm"}, {"outcome", "refused"}, {"code", "snapshots-unsupported"}, {"final", true}};
+        o->feed()->setJob(unsupported);
+        REQUIRE(o->feed()->note().contains("work on VMware Fusion and libvirt only"));
+    }
+
+    void collectedFilesAreSavedAndPicturesShown()
+    {
+        ScriptWorld w(ScriptWorld::options(), false);
+        QImage screen(320, 200, QImage::Format_RGB32);
+        screen.fill(Qt::darkBlue);
+        QByteArray png;
+        QBuffer buffer(&png);
+        REQUIRE((buffer.open(QIODevice::WriteOnly) && screen.save(&buffer, "PNG")));
+        const std::string sealTo = sealed::SealedBox::keysFor(w.pair.secretKey)->publicKey;
+        fleet::Command c = w.command(CommandAction::Collect, ScriptWorld::kMac);
+        c.collect.names = {"app"};
+        c.collect.sealTo = sealTo;
+        const std::string id = w.quietly(c);
+        const auto made = [&](const std::string &name, const std::string &data) {
+            bundle::BundleMaker::Options o;
+            o.command = id;
+            o.machine = ScriptWorld::kMac;
+            o.maxSealed = 100000;
+            o.whole["vm-screens"][name] = data;
+            const auto m = bundle::BundleMaker::make({{"vm-screens"}, sealTo}, o);
+            REQUIRE_MESSAGE(m.ok(), m.code);
+            return base::Crypto::toBase64(m.sealed);
+        };
+        const std::string files = made("lab01.png", png.toStdString());
+        w.state(id, ScriptWorld::kMac, "applied", "started");
+        w.output(id, ScriptWorld::kMac, 1, "out", "vm-screens: 1 file, 1 KiB\n");
+        w.output(id, ScriptWorld::kMac, 2, "file", files);
+        w.desk()->setPlace(ConsoleDesk::Rollouts);
+        w.desk()->rollouts()->setView(RolloutsDesk::Commands);
+        OutputFeed *feed = w.desk()->rollouts()->commands()->output()->feed();
+        UPDRAFT_TRY((w.client.refresh(), feed->text().contains("vm-screens")), 15000);
+        REQUIRE(!QuickLook::item(w.w(), "saveFiles"));                // not before all of it is here
+        w.finish(id, ScriptWorld::kMac, 0);
+        UPDRAFT_TRY(QuickLook::item(w.w(), "saveFiles"), 15000);
+        REQUIRE(!QuickLook::text(w.w(), "output").contains(QString::fromStdString(files.substr(0, 20))));
+        REQUIRE(QuickLook::click(w.w(), "saveFiles"));
+        UPDRAFT_TRY(QuickLook::item(w.w(), "filesPath"), 5000);
+        FilesDesk *f = w.desk()->files();
+        REQUIRE(!QuickLook::enabled(w.w(), "yes"));                   // no key yet
+        f->setPath(QString::fromStdString(w.path("publisher.key")));
+        UPDRAFT_COMPARE(f->pathProblem(), QString("There is already a file with that name."));
+        f->setPath(w.dir.filePath("nowhere/files.tar"));
+        UPDRAFT_COMPARE(f->pathProblem(), QString("There is no such folder."));
+        const QString target = w.dir.filePath("files.tar");
+        f->setPath(target);
+        REQUIRE(base::Fs::writeFileAtomic(w.path("other.key"), base::Crypto::toBase64(w.stranger.secretKey)));
+        f->key()->use(QString::fromStdString(w.path("other.key")));
+        f->key()->setRemember(false);
+        REQUIRE(QuickLook::click(w.w(), "yes"));
+        REQUIRE(!f->problem().isEmpty());                             // not the one that signed it
+        f->key()->use(QString::fromStdString(w.path("publisher.key")));
+        UPDRAFT_COMPARE(f->problem(), QString());
+        REQUIRE(QuickLook::click(w.w(), "showPictures"));
+        UPDRAFT_COMPARE(f->pictures(), QStringList{"lab01"});
+        UPDRAFT_COMPARE(f->image().size(), QSize(320, 200));
+        w.look("scripts-8-files");
+        REQUIRE(QuickLook::click(w.w(), "yes"));
+        UPDRAFT_TRY(!QuickLook::item(w.w(), "filesPath"), 5000);
+        REQUIRE(QFileInfo::exists(target));
+#ifndef Q_OS_WIN
+        UPDRAFT_COMPARE(int(QFile::permissions(target) & 0x0077), 0);
+#endif
+        REQUIRE(w.said.last().startsWith("Saved to "));
+        f->ask({QString::fromStdString(id), ScriptWorld::kMac, QByteArray::fromStdString(made("bad.png", "<svg/>"))}, true);
+        f->key()->use(QString::fromStdString(w.path("publisher.key")));
+        f->showPictures();
+        REQUIRE((f->pictures().isEmpty() && f->problem().contains("no picture")));
+    }
+};
+
+UPDRAFT_CASE(TstScriptsQuick, thePageShowsTheScriptTheOutputAndWhoseTextItIs)
+UPDRAFT_CASE(TstScriptsQuick, jobsAreStoppedAndPausedTogether)
+UPDRAFT_CASE(TstScriptsQuick, aFailedFetchIsNotAnOldList)
+UPDRAFT_CASE(TstScriptsQuick, aCommandsOutputIsOnTheRolloutsPage)
+UPDRAFT_CASE(TstScriptsQuick, collectedFilesAreSavedAndPicturesShown)

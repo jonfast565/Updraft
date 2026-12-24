@@ -201,6 +201,13 @@ constexpr Kind kKinds[] = {{"exit-code", "Exit code is", "0"}, {"output-contains
                            {"file-exists", "File exists", "/usr/sbin/nginx"}, {"program", "Program succeeds", "/bin/systemctl is-active nginx"}};
 }
 
+QList<ChecksEdit::Kind> ChecksEdit::kinds()
+{
+    QList<Kind> out;
+    for (const auto &k : kKinds) out << Kind{QString::fromLatin1(k.id), QString::fromLatin1(k.label), QString::fromLatin1(k.hint)};
+    return out;
+}
+
 // Only a program is a command line; any other value is one word however many it has, and nobody has to quote it.
 QString ChecksEdit::written(const QString &kind, const QString &value)
 {
@@ -235,7 +242,7 @@ void ChecksEdit::addRow(const QString &name, const QString &kind, const QString 
     r.name->setAccessibleName(QStringLiteral("Name of check %1").arg(n));
     r.name->setMaximumWidth(110);
     r.kind->setAccessibleName(QStringLiteral("Kind of check %1").arg(n));
-    for (const Kind &k : kKinds) r.kind->addItem(QString::fromLatin1(k.label), QString::fromLatin1(k.id));
+    for (const auto &k : kKinds) r.kind->addItem(QString::fromLatin1(k.label), QString::fromLatin1(k.id));
     if (r.kind->findData(kind) < 0) r.kind->addItem(kind, kind);   // as written: the check says what is wrong with it
     r.kind->setCurrentIndex(r.kind->findData(kind));
     r.value->setAccessibleName(QStringLiteral("Value of check %1").arg(n));

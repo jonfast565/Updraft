@@ -200,7 +200,7 @@ public:
         UPDRAFT_TRY(r.tray->consent() != nullptr, 10000);
         UPDRAFT_COMPARE(r.tray->consent()->question(), QString("Let someone see and control this screen?"));
         REQUIRE(!r.screen.capturing());                       // nothing before the person said yes
-        REQUIRE(r.pane()->text().contains("Waiting for"));
+        UPDRAFT_TRY(r.pane()->text().contains("Waiting for"), 5000);   // the machine may ask before this console has joined
         r.consent(true);
         UPDRAFT_TRY(r.desk()->live() && r.pane()->hasPicture(), 10000);
         UPDRAFT_TRY(r.tray->banner() && r.tray->banner()->text() == "“Alex from IT” (name not verified) sees and controls this screen", 5000);

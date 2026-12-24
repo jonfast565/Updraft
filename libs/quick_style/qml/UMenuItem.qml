@@ -20,6 +20,7 @@ T.MenuItem {
     }
     topPadding: 4
     bottomPadding: 4
+    arrow: UIcon { visible: item.subMenu !== null; x: item.width - 20; y: (item.height - height) / 2; width: 14; height: 14; rotation: -90; name: UIcon.Down; color: item.enabled ? Theme.ink : Theme.muted }
     background: Rectangle {
         color: item.highlighted && item.enabled ? Theme.selected : "transparent"
         UIcon {

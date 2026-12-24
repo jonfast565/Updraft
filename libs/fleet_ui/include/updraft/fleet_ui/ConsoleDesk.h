@@ -2,10 +2,13 @@
 #include "updraft/fleet_ui/ActivityDesk.h"
 #include "updraft/fleet_ui/ComplianceDesk.h"
 #include "updraft/fleet_ui/ConsoleCore.h"
+#include "updraft/fleet_ui/FilesDesk.h"
 #include "updraft/fleet_ui/MachinesDesk.h"
 #include "updraft/fleet_ui/OverviewModel.h"
 #include "updraft/fleet_ui/PlanForm.h"
 #include "updraft/fleet_ui/RolloutsDesk.h"
+#include "updraft/fleet_ui/RunReview.h"
+#include "updraft/fleet_ui/ScriptsDesk.h"
 #include "updraft/fleet_ui/SendDesk.h"
 #include "updraft/fleet_ui/SessionWindows.h"
 #include "updraft/fleet_ui/SignDesk.h"
@@ -31,9 +34,13 @@ class UPDRAFT_FLEET_UI_EXPORT ConsoleDesk : public QObject {
     Q_PROPERTY(updraft::fleet_ui::SoftwareDesk *software READ software CONSTANT FINAL)
     Q_PROPERTY(updraft::packager_ui::PackagerDesk *packager READ packager CONSTANT FINAL)
     Q_PROPERTY(bool adding READ adding WRITE setAdding NOTIFY placeChanged FINAL)   // the packager is open on the Software page
+    Q_PROPERTY(updraft::fleet_ui::ScriptsDesk *scripts READ scripts CONSTANT FINAL)
+    Q_PROPERTY(updraft::fleet_ui::FilesDesk *files READ files CONSTANT FINAL)      // what a machine sent back
     Q_PROPERTY(updraft::fleet_ui::PlanForm *plan READ plan CONSTANT FINAL)
     Q_PROPERTY(updraft::fleet_ui::SignDesk *signing READ signing CONSTANT FINAL)   // the one question before a key signs
     Q_PROPERTY(updraft::fleet_ui::SureDesk *sure READ sure CONSTANT FINAL)
+    Q_PROPERTY(updraft::fleet_ui::RunReview *review READ review CONSTANT FINAL)    // the one before a script is signed
+    Q_PROPERTY(bool inEditor READ inEditor NOTIFY inEditorChanged FINAL)           // the script editor is used: it asks the questions
     Q_PROPERTY(int place READ place WRITE setPlace NOTIFY placeChanged FINAL)
     Q_PROPERTY(bool admin READ admin NOTIFY changed FINAL)               // a person who is one: Accounts is there
     Q_PROPERTY(bool configured READ configured NOTIFY changed FINAL)     // it has a server and someone to ask as
@@ -68,6 +75,11 @@ public:
     SignDesk *signing() { return &m_signing; }
     SureDesk *sure() { return &m_sure; }
     SessionWindows *sessions() { return &m_sessions; }                  // terminals and screens, in windows of their own
+    ScriptsDesk *scripts() { return &m_scripts; }
+    FilesDesk *files() { return &m_files; }
+    RunReview *review() { return &m_review; }
+    bool inEditor() const { return m_inEditor; }
+    void setInEditor(bool on);
     void setRolloutPlans(RolloutPlans *plans);                           // they ask in this window from now on
     int place() const { return m_place; }
     void setPlace(int place);
@@ -92,6 +104,9 @@ public:
     Q_INVOKABLE void showAccount() { session()->showAccount(); }
     Q_INVOKABLE void openMachine(const QString &id);
     Q_INVOKABLE void newRollout();
+    Q_INVOKABLE QVariantList sharedResults();                            // {command, title}: pushes that were for every machine chosen, newest first
+    Q_INVOKABLE void showShared(const QString &command);                 // its results on the machines chosen
+    Q_INVOKABLE void showPastScripts();                                  // of the machine that is chosen
     Q_INVOKABLE void showMachines(const QString &status);                // "" = all
 
     void handleAction(const QString &action);                            // "page:machines", "attention", "results:<command>"
@@ -102,6 +117,7 @@ signals:
     void changed();
     void placeChanged();
     void messageChanged();
+    void inEditorChanged();
 
 private:
     enum class About { Nothing, Work, Connection, Session };
@@ -121,9 +137,13 @@ private:
     SoftwareDesk m_software;
     ComplianceDesk m_compliance;
     packager_ui::PackagerDesk m_packager;
+    ScriptsDesk m_scripts;
+    FilesDesk m_files;
     PlanForm m_plan;
     SignDesk m_signing;
     SureDesk m_sure;
+    RunReview m_review;
+    bool m_inEditor = false;
     SessionWindows m_sessions;
     QTimer m_clock;
     int m_place = Overview;

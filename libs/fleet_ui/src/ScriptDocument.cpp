@@ -52,9 +52,9 @@ QTextCursor ScriptDocument::cursor() const
     if (!m_doc) return {};
     QTextCursor c(m_doc);
     const int start = m_area->property("selectionStart").toInt(), end = m_area->property("selectionEnd").toInt(), at = m_area->property("cursorPosition").toInt();
-    const int last = m_doc->characterCount() - 1;
-    c.setPosition(std::min(at == end ? start : end, last));
-    c.setPosition(std::min(at, last), QTextCursor::KeepAnchor);
+    const int last = std::max(0, m_doc->characterCount() - 1);   // none while the text is being replaced
+    c.setPosition(std::clamp(at == end ? start : end, 0, last));
+    c.setPosition(std::clamp(at, 0, last), QTextCursor::KeepAnchor);
     return c;
 }
 

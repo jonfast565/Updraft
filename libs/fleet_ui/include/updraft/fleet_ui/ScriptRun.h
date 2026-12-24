@@ -42,6 +42,14 @@ public:
     static QStringList platforms(const QJsonArray &machines, const PushTarget &target);
 };
 
+// Arguments and checks as they are typed: "--role web \"two words\"", and a check a line.
+class UPDRAFT_FLEET_UI_EXPORT LimitsText {
+public:
+    static QString arguments(const fleet::Script &s);
+    static QString check(const fleet::ScriptCheck &c);
+    static QString checks(const fleet::Script &s);
+};
+
 // The rules for asking before a run.
 class UPDRAFT_FLEET_UI_EXPORT RunRules {
 public:

@@ -4,6 +4,7 @@
 #include "updraft/quick_style/Motion.h"
 
 #include <QFontDatabase>
+#include <QFontInfo>
 #include <QGuiApplication>
 #include <QQmlEngine>
 #include <QSettings>
@@ -137,6 +138,17 @@ int Theme::hueOf(const QString &name)
     return int(sum % kHues);
 }
 
-QString Theme::mono() { return QFontDatabase::systemFont(QFontDatabase::FixedFont).family(); }
+// The system's fixed-width font, if its name leads back to it: macOS hides that name, and QML asks by name.
+QString Theme::mono()
+{
+    static const QString family = [] {
+        QStringList names{QFontDatabase::systemFont(QFontDatabase::FixedFont).family()};
+        names << QStringLiteral("Menlo") << QStringLiteral("Consolas") << QStringLiteral("DejaVu Sans Mono") << QStringLiteral("Courier New");
+        for (const QString &name : std::as_const(names))
+            if (QFontInfo(QFont(name)).fixedPitch()) return name;
+        return names.first();
+    }();
+    return family;
+}
 
 } // namespace updraft::quick_style
