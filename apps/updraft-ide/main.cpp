@@ -1,54 +1,35 @@
 // updraft-ide: writes installer scripts and designs their pages.
 #include "updraft/ide_ui/IdeWindow.h"
+#include "updraft/quick_style/Graphics.h"
+#include "updraft/quick_style/Theme.h"
 #include "updraft/ui_style/Icons.h"
 
 #include <QApplication>
 #include <QCommandLineParser>
 #include <QFileInfo>
-#include <QFileOpenEvent>
-#include <QMessageBox>
 #include <QSettings>
 
-using updraft::ide_ui::IdeWindow;
-
-// Scripts opened from outside: on the command line, or with the app's icon (macOS).
-class Opener : public QObject {
-public:
-    explicit Opener(IdeWindow *window) : m_window(window) {}
-    void open(const QString &file) const
-    {
-        if (!m_window->mayReplace()) return;
-        if (const QString why = m_window->openFile(QFileInfo(file).absoluteFilePath()); !why.isEmpty()) QMessageBox::warning(m_window, QStringLiteral("Open"), why);
-    }
-
-protected:
-    bool eventFilter(QObject *watched, QEvent *e) override
-    {
-        if (e->type() != QEvent::FileOpen) return QObject::eventFilter(watched, e);
-        open(static_cast<QFileOpenEvent *>(e)->file());
-        return true;
-    }
-
-private:
-    IdeWindow *m_window;
-};
+using namespace updraft;
 
 int main(int argc, char **argv)
 {
+    const quick_style::Graphics graphics(argc, argv);   // before everything it would have to wait for
     QApplication app(argc, argv);
     QApplication::setApplicationName("Updraft IDE");
     QApplication::setOrganizationName("Updraft");
-    QApplication::setWindowIcon(updraft::ui_style::ideIcon());
+    QApplication::setWindowIcon(ui_style::ideIcon());
     QCommandLineParser p;
     p.addHelpOption();
     p.addPositionalArgument("script", "Script to open", "[script.uds]");
     p.process(app);
 
+    quick_style::Theme::instance()->keepIn(quick_style::Theme::sharedSettings());
     QSettings settings;
-    IdeWindow window(&settings);
-    Opener opener(&window);
-    app.installEventFilter(&opener);
+    ide_ui::IdeWindow window(&settings);
+    window.takeFiles();
+    // Quitting is closing the window: unsaved changes are asked about.
+    QObject::connect(&window, &ide_ui::IdeWindow::quitRequested, window.window(), &QWindow::close);
     window.show();
-    if (const QStringList files = p.positionalArguments(); !files.isEmpty()) opener.open(files.first());
+    if (const QStringList files = p.positionalArguments(); !files.isEmpty()) window.desk()->open(QFileInfo(files.first()).absoluteFilePath());
     return app.exec();
 }

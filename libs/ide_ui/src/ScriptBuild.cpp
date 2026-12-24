@@ -22,7 +22,13 @@ uds::CompileOptions ScriptBuild::options(const Script &s, const std::string &pla
 // The name carries the folder: an !include is looked for beside it.
 std::vector<uds::Diagnostic> ScriptBuild::check(const Script &s) { return uds::lintSource(s.name, s.text, options(s, {})); }
 
-ScriptBuild::Made ScriptBuild::package(const Script &s, const std::string &platform, const std::string &file)
+std::string ScriptBuild::fileName(const Script &s, const std::string &platform)
+{
+    const auto r = uds::compileSource(s.name, s.text, options(s, platform));
+    return r.ok() ? r.program->product + "-" + r.program->version + "-" + platform + ".upkg" : std::string();
+}
+
+ScriptBuild::Made ScriptBuild::package(const Script &s, const std::string &platform, const std::string &file, const Host &host)
 {
     Made m;
     uds::CompileOptions o = options(s, platform);
@@ -32,12 +38,15 @@ ScriptBuild::Made ScriptBuild::package(const Script &s, const std::string &platf
     const auto r = uds::compileSource(s.name, s.text, o);
     m.diagnostics = r.diagnostics;
     if (!r.ok()) { m.error = "The script has problems."; return m; }
+    if (!host.replace && Fs::existsAny(file)) { m.there = true; m.error = "The file is there already."; return m; }
+    std::string why;
+    if (!Fs::makeDirs(Fs::utf8(Fs::path(file).parent_path()), &why)) { m.error = "Can't write to that folder: " + why; return m; }
     const std::string unfinished = file + ".part";
-    Made w = write(*r.program, s.payload, unfinished);
-    if (w.ok()) fs::rename(Fs::path(unfinished), Fs::path(file), ec);
-    if (w.ok() && ec) w.error = "Can't write " + file + ": " + ec.message();
+    m.error = write(*r.program, s.payload, unfinished, host).error;
+    if (m.ok() && host.commit && !host.commit()) m.error = "Stopped.";
+    if (m.ok()) fs::rename(Fs::path(unfinished), Fs::path(file), ec);
+    if (m.ok() && ec) m.error = "Can't write " + file + ": " + ec.message();
     fs::remove(Fs::path(unfinished), ec);
-    m.error = w.error;
     return m;
 }
 
@@ -51,7 +60,7 @@ ScriptBuild::Made ScriptBuild::preview(const Script &s, const std::string &file)
     r.program->activation = {};
     const base::ScratchDir shown;
     if (!s.payload.empty()) copyShown(*r.program, s.payload, shown.path());
-    m.error = write(*r.program, shown.path(), file).error;
+    m.error = write(*r.program, shown.path(), file, {}).error;
     return m;
 }
 
@@ -79,10 +88,12 @@ void ScriptBuild::copyShown(const uds::Program &p, const std::string &from, cons
     }
 }
 
-ScriptBuild::Made ScriptBuild::write(const uds::Program &p, const std::string &payload, const std::string &file)
+ScriptBuild::Made ScriptBuild::write(const uds::Program &p, const std::string &payload, const std::string &file, const Host &host)
 {
     Made m;
-    const auto built = pkg::Package::build(file, {1, p.product, p.version, p.target}, p.dump(), {}, payload);
+    pkg::BuildOptions o;
+    o.progress = host.progress;
+    const auto built = pkg::Package::build(file, {1, p.product, p.version, p.target}, p.dump(), {}, payload, o);
     if (!built) m.error = built.error().message;
     return m;
 }

@@ -1,288 +1,322 @@
-// The script IDE: the script and its forms stay one text, problems are shown where they are, the preview touches nothing and a
-// build makes a package that loads (offscreen). UPDRAFT_SCREENSHOTS=<dir> also saves it in light and dark mode.
+// The script IDE's window: the editor with .uds words and problems, a page designed with the mouse and with the keyboard alone,
+// requirements, preview, build and the questions. What is decided behind it: tst_ide_desk. UPDRAFT_SCREENSHOTS=<dir> saves
+// every window in light and dark mode, at its normal and its smallest size.
+#include "../support/QtTestUtil.h"
 #include "../support/QuickLook.h"
-#include "QtTestUtil.h"
-#include "Test.h"
+#include "IdeScripts.h"
 
 #include "updraft/base/Platform.h"
-#include "updraft/ide_ui/BuildDialog.h"
 #include "updraft/ide_ui/IdeWindow.h"
-#include "updraft/ide_ui/UdsLanguage.h"
-#include "updraft/setup/SetupSession.h"
 #include "updraft/setup_ui/SetupWindow.h"
 
-#include <QAbstractItemView>
-#include <QApplication>
-#include <QElapsedTimer>
+#include <QDir>
+#include <QFileInfo>
 #include <QSettings>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 
+#include <filesystem>
+
 using namespace updraft;
+using ide_ui::FieldForm;
+using ide_ui::FileAsk;
+using ide_ui::IdeDesk;
 using ide_ui::IdeWindow;
-using ide_ui::UdsLanguage;
-using Kind = code_edit::ScriptToken;
+using test::kForm;
+using test::QuickLook;
 using test::readAll;
 using test::writeFile;
 
 namespace {
 
-QPalette darkPalette()
-{
-    QPalette p;
-    p.setColor(QPalette::Window, QColor(0x1e, 0x1e, 0x1e));
-    p.setColor(QPalette::WindowText, QColor(0xef, 0xef, 0xef));
-    p.setColor(QPalette::Base, QColor(0x19, 0x19, 0x19));
-    p.setColor(QPalette::AlternateBase, QColor(0x22, 0x22, 0x22));
-    p.setColor(QPalette::Text, QColor(0xef, 0xef, 0xef));
-    p.setColor(QPalette::Button, QColor(0x2a, 0x2a, 0x2a));
-    p.setColor(QPalette::ButtonText, QColor(0xef, 0xef, 0xef));
-    p.setColor(QPalette::PlaceholderText, QColor(0x9c, 0x9c, 0x9c));
-    return p;
-}
-
-const char *const kForm = R"(Product "form"
-Name "Form"
-Version "1.0.0"
-InstallDir "$APPDIR/Form"
-Var WHO    ; who
-Var MORE
-Var DETAIL
-Page welcome
-Page custom "opts" "Options"
-  Field text WHO "Your name" "anon" /required   ; first
-  Field check MORE "More" "0"
-  Field text DETAIL "Detail" /if MORE
-PageEnd
-Page instfiles
-Page finish
-Section "Main"
-  SetOutPath "$INSTDIR"
-  File /r "*"
-  FileWrite "$INSTDIR/who.txt" "$WHO"
-SectionEnd
-)";
-
 struct Bench {
     QTemporaryDir dir;
     QSettings settings{dir.filePath("s.ini"), QSettings::IniFormat};
-    IdeWindow w{&settings};
+    IdeWindow ide{&settings};
+    IdeDesk &d = *ide.desk();
+    QQuickWindow *w = ide.window();
+    QString chosen;
 
     explicit Bench(const char *script = kForm)
     {
+        d.setAsk([this](FileAsk::For, const QString &, const QString &) { return chosen; });
         REQUIRE(writeFile(dir.filePath("form.uds"), QByteArray(script)));
-        UPDRAFT_COMPARE(w.openFile(dir.filePath("form.uds")), QString());
-        w.show();
-        w.activateWindow();
-        REQUIRE(QTest::qWaitForWindowActive(&w));   // without it nothing has the focus
+        d.open(dir.filePath("form.uds"));
+        ide.show();
+        UPDRAFT_TRY(w->isActive(), 5000);
     }
-    ~Bench() { w.setAskUnsaved([] { return IdeWindow::Unsaved::Discard; }); w.close(); }
-    QString text() const { return w.edit()->toPlainText(); }
-    ide_ui::FormDesigner &d() const { return *w.designer(); }
-    void type(QLineEdit *e, const QString &text) const { e->setText(text); emit e->editingFinished(); }
+    QString text() { return d.text()->text(); }
+    void key(int k, Qt::KeyboardModifiers m = {}) const { QTest::keyClick(w, Qt::Key(k), m); QuickLook::settle(); }
+    void type(const char *s) const { for (; *s; ++s) QTest::keyClick(w, *s); QuickLook::settle(); }
+    void click(const char *name) const { REQUIRE_MESSAGE(QuickLook::click(w, QLatin1String(name)), name); }
+    // into a field, in place of what is there; it stays in it
+    void fill(const char *name, const char *text) const { click(name); key(Qt::Key_A, Qt::ControlModifier); type(text); }
+    QQuickItem *item(const char *name) const { return QuickLook::item(w, QLatin1String(name)); }
+    bool has(const char *name) const { return item(name) && item(name)->hasActiveFocus(); }
+    void page() { d.showPage(0); QuickLook::settle(); }
+    void toEnd(int line) { d.goToLine(line); key(Qt::Key_End); }
+    QPoint middle(const char *name) const { const QQuickItem *i = item(name); return i->mapToScene(QPointF(i->width() / 2, i->height() / 2)).toPoint(); }
+    void discard() const                                     // when it asks
+    {
+        if (!d.modified()) return;
+        UPDRAFT_TRY(item("link"), 3000);
+        click("link");
+        UPDRAFT_TRY(!item("link"), 3000);
+    }
+    void snap(const char *name, bool small = false) const
+    {
+        QuickLook::snapBoth(w, QLatin1String(name));
+        if (!small) return;
+        const QSize was = w->size();
+        w->resize(w->minimumSize());
+        test::Wait::wait(80);
+        QuickLook::snapBoth(w, QLatin1String(name) + QStringLiteral("-small"));
+        w->resize(was);
+        test::Wait::wait(80);
+    }
 };
-
-QString kindsOf(const char16_t *line, fleet::ScriptLexState *state = nullptr)
-{
-    fleet::ScriptLexState own;
-    QString out;
-    const std::u16string_view text(line);
-    for (const auto &s : UdsLanguage().line(text, state ? state : &own))
-        out += QString::number(int(s.kind)) + u':' + QString::fromUtf16(text.substr(std::size_t(s.offset), std::size_t(s.length)).data(), s.length) + u'|';
-    return out;
-}
-void type(const Bench &b, QLineEdit *e, const QString &text) { b.type(e, text); }
-QString span(Kind k, const char *text) { return QString::number(int(k)) + u':' + QLatin1String(text) + u'|'; }
 
 } // namespace
 
 class TstIdeUi {
 public:
-    void theLanguageIsColoured()
+    void aNewScriptIsReadyToWrite()
     {
-        UPDRAFT_COMPARE(kindsOf(u"Name \"a $INSTDIR\" ; b"), span(Kind::Keyword, "Name") + span(Kind::String, "\"a ") + span(Kind::Variable, "$INSTDIR") + span(Kind::String, "\"") + span(Kind::Comment, "; b"));
-        UPDRAFT_COMPARE(kindsOf(u"  File /r *"), span(Kind::Builtin, "File") + span(Kind::Operator, "/r"));
-        UPDRAFT_COMPARE(kindsOf(u"${If} ${IsWindows}"), span(Kind::Keyword, "${If}") + span(Kind::Variable, "${IsWindows}"));
-        UPDRAFT_COMPARE(kindsOf(u"!define A 12"), span(Kind::Keyword, "!define") + span(Kind::Number, "12"));
-        fleet::ScriptLexState s;
-        UPDRAFT_COMPARE(kindsOf(u"Sleep /* a", &s), span(Kind::Builtin, "Sleep") + span(Kind::Comment, "/* a"));
-        UPDRAFT_COMPARE(kindsOf(u"Name */ 1", &s), span(Kind::Comment, "Name */"));
-        for (const char16_t *odd : {u"$", u"\"", u"'$", u"\"$(", u"${", u"$\\", u"a$\\", u"/", u"!", u":", u"\"a\"b\"c"}) kindsOf(odd);
-    }
-
-    void aNewScriptIsAWorkingOne()
-    {
-        IdeWindow w;
-        w.show();
-        UPDRAFT_COMPARE(w.problemCount()->text(), QString("No problems"));
-        REQUIRE(!w.isWindowModified());
-        REQUIRE(!w.problems()->isVisible());        // nothing to list: the room is the script's
-        REQUIRE(w.minimumSizeHint().height() <= 800);   // fits a laptop
-        REQUIRE(w.designer()->addPageButton()->isVisible() == false);
-        test::snap(&w, "ide-01-new");
+        IdeWindow ide;
+        ide.show();
+        QQuickWindow *w = ide.window();
+        UPDRAFT_TRY(w->isActive(), 5000);
+        UPDRAFT_COMPARE(QuickLook::text(w, "count"), QString("No problems"));
+        REQUIRE(QuickLook::item(w, "problems") == nullptr);      // nothing to list: the room is the script's
+        REQUIRE((w->minimumHeight() <= 600 && w->minimumWidth() <= 1000));
+        REQUIRE(QuickLook::item(w, "script")->hasActiveFocus());
+        QuickLook::snapBoth(w, "ide-01-new");
     }
 
     void problemsAreListedAndUnderlined()
     {
         Bench b;
-        QString broken = b.text();
-        broken.replace("FileWrite", "FileWrte");
-        b.w.edit()->setPlainText(broken);
-        QElapsedTimer t;
-        t.start();
-        while (b.w.problems()->count() == 0 && t.elapsed() < 5000) QTest::qWait(20);   // by itself, when typing stops
-        REQUIRE(b.w.problems()->count() == 1);
-        REQUIRE(b.w.problems()->isVisible());
-        UPDRAFT_COMPARE(b.w.problemCount()->text(), QString("1 problem"));
-        REQUIRE(b.w.problems()->item(0)->text().startsWith("Line 19: "));
-        const int at = broken.indexOf("FileWrte");
-        REQUIRE(!b.w.edit()->problemAt(at + 1).isEmpty());
-        emit b.w.problems()->itemClicked(b.w.problems()->item(0));
-        UPDRAFT_COMPARE(b.w.edit()->textCursor().blockNumber() + 1, 19);
-        test::snap(&b.w, "ide-03-problem");
-        REQUIRE(b.w.preview() == nullptr);
-        REQUIRE(b.w.message()->text().startsWith("Can't preview"));
+        b.toEnd(19);
+        b.key(Qt::Key_Return);
+        b.type("Bogus");
+        b.key(Qt::Key_Escape);
+        UPDRAFT_TRY(QuickLook::text(b.w, "count") == u"1 problem", 5000);   // by itself, when typing stops
+        REQUIRE(b.item("problem0"));
+        const auto *doc = b.d.text()->editor();
+        REQUIRE(!doc->problemAt(int(b.text().indexOf("Bogus")) + 1).isEmpty());
+        b.d.goToLine(1);
+        b.click("problem0");
+        UPDRAFT_COMPARE(QuickLook::text(b.w, "position"), QString("Line 20, column 1"));
+        REQUIRE(b.has("script"));
+        b.snap("ide-03-problem", true);
+        b.click("preview");
+        REQUIRE(b.ide.preview() == nullptr);
+        REQUIRE(QuickLook::text(b.w, "bannerText").startsWith("Can't preview"));
     }
 
     void wordsAreCompleted()
     {
         Bench b("Product \"a\"\nVar COLOR\nSection \"S\"\n  \nSectionEnd\n");
-        QTextCursor c(b.w.edit()->document()->findBlockByNumber(3));
-        c.movePosition(QTextCursor::EndOfBlock);
-        b.w.edit()->setTextCursor(c);
-        b.w.edit()->insertPlainText("DetailPrint \"$CO");
-        b.w.edit()->complete();
-        UPDRAFT_COMPARE(b.w.edit()->completer()->currentCompletion(), QString("COLOR"));
-        QTest::keyClick(b.w.edit()->completer()->popup(), Qt::Key_Return);
-        REQUIRE(b.text().contains("DetailPrint \"$COLOR\n"));
-        b.w.edit()->insertPlainText("\"\n  fil");
-        b.w.edit()->complete();
-        test::snap(b.w.edit()->completer()->popup(), "ide-09-completion");
-        QTest::keyClick(b.w.edit()->completer()->popup(), Qt::Key_Return);
-        REQUIRE(b.text().contains("$COLOR\"\n  File\n"));
+        b.toEnd(4);
+        b.type("DetailPrint \"$CO");
+        b.d.text()->editor()->complete();
+        b.key(Qt::Key_Return);
+        REQUIRE(b.text().contains("DetailPrint \"$COLOR"));
+        b.key(Qt::Key_End);
+        b.key(Qt::Key_Return);
+        b.type("fil");
+        b.key(Qt::Key_Escape);
+        b.d.text()->editor()->complete();
+        b.snap("ide-09-completion");
+        b.key(Qt::Key_Return);
+        REQUIRE_MESSAGE(b.text().contains("\n  File"), qPrintable(b.text()));
     }
 
     // While typing nothing is picked: Return is a new line, Tab takes the first word.
     void wordsAreOfferedWhileTyping()
     {
         Bench b("Product \"a\"\nVar COLOR\nSection \"S\"\n  \nSectionEnd\n");
-        QTextCursor c(b.w.edit()->document()->findBlockByNumber(3));
-        c.movePosition(QTextCursor::EndOfBlock);
-        b.w.edit()->setTextCursor(c);
-        b.w.edit()->setFocus();
-        auto *list = b.w.edit()->completer()->popup();
-        const auto type = [&](const char *text) { for (const char *p = text; *p; ++p) QTest::keyClick(list->isVisible() ? static_cast<QWidget *>(list) : b.w.edit(), *p); };
-        type("F");
-        REQUIRE(!list->isVisible());
-        type("ile");
-        REQUIRE((list->isVisible() && !list->currentIndex().isValid()));
-        QTest::keyClick(list, Qt::Key_Return);
-        REQUIRE(!list->isVisible());
-        REQUIRE(b.text().contains("  File\n  \nSectionEnd"));
-        type("DetailP");
-        QTest::keyClick(list, Qt::Key_Tab);
-        REQUIRE_MESSAGE(b.text().contains("  DetailPrint\nSectionEnd"), b.text().toStdString().c_str());
-        type(" \"$");
-        REQUIRE(list->isVisible());
-        type("co");
-        QTest::keyClick(list, Qt::Key_Down);
-        QTest::keyClick(list, Qt::Key_Return);
-        REQUIRE(b.text().contains("DetailPrint \"$COLOR\nSectionEnd"));
+        const auto *doc = b.d.text()->editor();
+        b.toEnd(4);
+        b.type("F");
+        REQUIRE(doc->words().isEmpty());
+        b.type("ile");
+        REQUIRE((!doc->words().isEmpty() && doc->choice() == -1));
+        b.key(Qt::Key_Return);
+        REQUIRE((doc->words().isEmpty() && b.text().contains("  File\n  \nSectionEnd")));
+        b.type("DetailP");
+        b.key(Qt::Key_Tab);
+        REQUIRE_MESSAGE(b.text().contains("  DetailPrint\nSectionEnd"), qPrintable(b.text()));
+        b.type(" \"$");
+        REQUIRE(!doc->words().isEmpty());
+        b.type("co");
+        b.key(Qt::Key_Down);
+        b.key(Qt::Key_Return);
+        REQUIRE_MESSAGE(b.text().contains("DetailPrint \"$COLOR"), qPrintable(b.text()));
     }
 
-    void aFieldIsChangedInTheScript()
+    void wordsAreFoundAndReplaced()
     {
         Bench b;
-        const QString before = b.text();
-        UPDRAFT_COMPARE(b.d().canvas()->rows().size(), 3);
-        UPDRAFT_COMPARE(b.d().labelEdit()->text(), QString("Your name"));
-        b.type(b.d().labelEdit(), "Who are you?");
-        REQUIRE(b.text().contains("  Field text WHO \"Who are you?\" \"anon\" /required   ; first\n"));
-        REQUIRE(b.w.isWindowModified());
-        b.type(b.d().variableEdit(), "person");
-        REQUIRE(b.text().contains("Var PERSON    ; who\n"));
-        REQUIRE(b.text().contains("who.txt\" \"$PERSON\""));
-        b.w.edit()->undo();   // one step each
-        REQUIRE(b.text().contains("Var WHO    ; who\n"));
-        REQUIRE(b.text().contains("Who are you?"));
-        b.w.edit()->undo();
-        UPDRAFT_COMPARE(b.text(), before);
-        b.w.check();
-        UPDRAFT_COMPARE(b.d().labelEdit()->text(), QString("Your name"));
-        b.type(b.d().variableEdit(), "INSTDIR");
-        REQUIRE((b.d().message()->isVisible() && b.text() == before));
-        test::snap(&b.w, "ide-04-refused");
+        b.key(Qt::Key_F, Qt::ControlModifier);
+        REQUIRE(b.has("findText"));
+        b.type("DETAIL");
+        b.key(Qt::Key_Return);
+        REQUIRE(!QuickLook::text(b.w, "findSaid").isEmpty());
+        b.key(Qt::Key_F, Qt::ControlModifier | Qt::AltModifier);
+        b.fill("findText", "form.uds-not-there");
+        b.snap("ide-10-find", true);
+        b.fill("findText", "DETAIL");
+        b.click("replaceText");
+        b.type("MOREOVER");
+        b.click("findCase");
+        b.click("replaceAll");
+        REQUIRE((b.text().contains("Var MOREOVER\n") && b.text().contains("Field text MOREOVER \"Detail\"")));
+        b.key(Qt::Key_Escape);
+        REQUIRE((!b.item("findText") && b.has("script")));
+        b.key(Qt::Key_L, Qt::ControlModifier);
+        UPDRAFT_TRY(b.has("line"), 3000);
+        b.type("99");
+        REQUIRE(!QuickLook::enabled(b.w, "yes"));
+        b.snap("ide-11-line");
+        b.fill("line", "9");
+        b.key(Qt::Key_Return);
+        UPDRAFT_TRY(QuickLook::text(b.w, "position") == u"Line 9, column 1", 3000);
+        b.key(Qt::Key_Slash, Qt::ControlModifier);
+        REQUIRE(b.text().contains("\n; Page custom"));
     }
 
-    void fieldsAreAddedMovedAndRemoved()
-    {
-        Bench b;
-        for (const char *kind : {"text", "check", "dir", "combo", "radio"}) b.d().addButton(kind)->click();
-        UPDRAFT_COMPARE(b.d().canvas()->rows().size(), 8);
-        UPDRAFT_COMPARE(b.w.problemCount()->text(), QString("No problems"));
-        UPDRAFT_COMPARE(b.d().canvas()->picked(), 7);
-        b.d().choicesEdit()->setPlainText("Red\nGreen\n\nBlue");
-        b.d().commit();
-        REQUIRE(b.text().contains("/options \"Red|Green|Blue\""));
-        QTest::qWait(50);
-        REQUIRE(!b.d().canvas()->rows().last()->visibleRegion().isEmpty());   // scrolled to
-        REQUIRE(b.w.edit()->textCursor().block().text().contains("CHOICE1"));
-        b.d().upButton()->click();
-        UPDRAFT_COMPARE(b.d().canvas()->picked(), 6);
-        UPDRAFT_COMPARE(b.d().labelEdit()->text(), QString("New choice"));
-        test::snap(&b.w, "ide-02-form");
-        const QPalette light = qApp->palette();
-        qApp->setPalette(darkPalette());
-        test::snap(&b.w, "ide-02-form-dark");
-        qApp->setPalette(light);
-        b.d().removeButton()->click();
-        UPDRAFT_COMPARE(b.d().canvas()->rows().size(), 7);
-        REQUIRE(!b.text().contains("CHOICE1"));
-        UPDRAFT_COMPARE(b.w.problemCount()->text(), QString("No problems"));
-    }
-
-    // Leaving a property writes it into the script, which draws the form anew: the click that left it still counts.
+    // Leaving a property writes it into the script, which draws the page anew: the click that left it still counts.
     void aClickOnAnotherFieldKeepsWhatWasTyped()
     {
         Bench b;
-        QTest::qWait(50);
-        b.d().labelEdit()->setFocus();
-        REQUIRE(b.d().labelEdit()->hasFocus());
-        b.d().labelEdit()->selectAll();
-        QTest::keyClicks(b.d().labelEdit(), "Nickname");
-        QTest::mouseClick(b.d().canvas()->rows()[1], Qt::LeftButton);
-        QTest::qWait(50);
+        b.click("page0");
+        UPDRAFT_COMPARE(QuickLook::text(b.w, "kind"), QString("Text"));
+        b.fill("field0", "Nickname");
+        b.click("row1");
         REQUIRE(b.text().contains("WHO \"Nickname\""));
-        UPDRAFT_COMPARE(b.d().canvas()->picked(), 1);
-        UPDRAFT_COMPARE(b.d().labelEdit()->text(), QString("More"));
-        REQUIRE(b.d().canvas()->rows()[1]->hasFocus());
-        QTest::keyClick(b.d().canvas()->rows()[1], Qt::Key_Down);
-        UPDRAFT_COMPARE(b.d().canvas()->picked(), 2);
-        QTest::keyClick(b.d().canvas()->rows()[2], Qt::Key_Delete);
-        QTest::qWait(50);
-        UPDRAFT_COMPARE(b.d().canvas()->rows().size(), 2);
+        UPDRAFT_COMPARE(b.d.pages()->picked(), 1);
+        UPDRAFT_COMPARE(QuickLook::text(b.w, "field0"), QString("More"));
+        REQUIRE(b.has("canvas"));
+        b.key(Qt::Key_Down);
+        UPDRAFT_COMPARE(b.d.pages()->picked(), 2);
+        b.key(Qt::Key_Delete);
+        UPDRAFT_COMPARE(b.d.pages()->rows().size(), 2);
         REQUIRE(!b.text().contains("DETAIL"));
+        b.click("asScript");
+        REQUIRE(b.has("script"));
+        b.key(Qt::Key_Z, Qt::ControlModifier);
+        UPDRAFT_TRY(b.d.pages()->rows().size() == 3, 3000);
     }
 
-    void aPageIsAddedToAScriptWithoutAny()
+    // A page made without touching the mouse.
+    void aPageIsDesignedByKeyboard()
     {
-        IdeWindow w;
-        w.show();
-        auto *first = w.designer()->findChildren<QPushButton *>().first();
-        for (auto *p : w.designer()->findChildren<QPushButton *>()) if (p->isVisible() && p->text() == "Add page") first = p;
-        first->click();
-        UPDRAFT_COMPARE(w.designer()->canvas()->rows().size(), 1);
-        UPDRAFT_COMPARE(w.problemCount()->text(), QString("No problems"));
-        emit w.designer()->titleEdit()->editingFinished();
-        w.designer()->titleEdit()->setText("Your details");
-        emit w.designer()->titleEdit()->editingFinished();
-        REQUIRE(w.edit()->toPlainText().contains("Page custom \"options\" \"Your details\"\n"));
-        w.designer()->addPageButton()->click();
-        UPDRAFT_COMPARE(w.designer()->pages()->count(), 2);
-        UPDRAFT_COMPARE(w.designer()->pages()->currentIndex(), 1);
-        UPDRAFT_COMPARE(w.problemCount()->text(), QString("No problems"));
-        w.setAskUnsaved([] { return IdeWindow::Unsaved::Discard; });
-        w.close();
+        Bench b;
+        b.page();
+        REQUIRE(b.has("canvas"));
+        b.key(Qt::Key_Return);                                   // to its properties
+        REQUIRE(b.has("field0"));
+        b.key(Qt::Key_A, Qt::ControlModifier);
+        b.type("Who");
+        b.key(Qt::Key_Tab);
+        REQUIRE(b.text().contains("WHO \"Who\""));
+        QQuickItem *add = b.item("addField");
+        add->forceActiveFocus(Qt::TabFocusReason);
+        b.key(Qt::Key_Space);
+        UPDRAFT_TRY(b.item("add-radio"), 3000);
+        for (int i = 0; i < 5; ++i) b.key(Qt::Key_Down);
+        b.key(Qt::Key_Return);
+        UPDRAFT_TRY(b.d.pages()->rows().size() == 4, 3000);
+        UPDRAFT_TRY(b.has("field0"), 3000);                      // its label comes next
+        b.type("Colour");
+        b.key(Qt::Key_Escape);                                   // not after all
+        UPDRAFT_COMPARE(b.d.pages()->field()->label(), QString("New choice"));
+        REQUIRE(b.has("canvas"));
+        b.key(Qt::Key_Up, Qt::AltModifier);
+        UPDRAFT_COMPARE(b.d.pages()->picked(), 2);
+        b.key(Qt::Key_Down, Qt::AltModifier);
+        UPDRAFT_COMPARE(b.d.pages()->picked(), 3);
+        UPDRAFT_COMPARE(QuickLook::text(b.w, "count"), QString("No problems"));
+    }
+
+    void aFieldIsDragged()
+    {
+        Bench b;
+        b.page();
+        for (const char *kind : {"dir", "combo"}) b.d.pages()->addField(QLatin1String(kind));
+        test::Wait::wait(80);
+        b.snap("ide-02-form", true);
+        const QPoint from = b.middle("row4"), to = b.middle("row0");
+        QTest::mousePress(b.w, Qt::LeftButton, {}, from);
+        QTest::mouseMove(b.w, from - QPoint(0, 20));
+        QTest::mouseMove(b.w, to);
+        QuickLook::settle();
+        b.snap("ide-02-drag");
+        QTest::mouseRelease(b.w, Qt::LeftButton, {}, to);
+        QuickLook::settle();
+        UPDRAFT_COMPARE(b.d.pages()->picked(), 0);
+        UPDRAFT_COMPARE(QuickLook::text(b.w, "kind"), QString("Dropdown"));
+        REQUIRE(b.text().indexOf("Field combo") < b.text().indexOf("Field text WHO"));
+        UPDRAFT_COMPARE(QuickLook::text(b.w, "count"), QString("No problems"));
+    }
+
+    // The page stands in a picture of the wizard, drawn by the wizard's own views: its controls take no part.
+    void thePageLooksLikeTheWizard()
+    {
+        Bench b;
+        b.page();
+        UPDRAFT_COMPARE(QuickLook::text(b.w, "caption"), QString("Form Setup"));
+        UPDRAFT_COMPARE(QuickLook::text(b.w, "heading"), QString("Options"));
+        REQUIRE(b.item("field:WHO"));
+        b.click("field:WHO");
+        REQUIRE(b.has("canvas"));                                // not into it
+        b.type("x");
+        UPDRAFT_COMPARE(QuickLook::text(b.w, "field:WHO"), QString("anon"));
+        for (int i = 0; i < 40; ++i) {                           // nor by Tab
+            b.key(Qt::Key_Tab);
+            const QQuickItem *at = b.w->activeFocusItem();
+            REQUIRE((!at || !at->objectName().startsWith("field:")));
+        }
+        b.fill("pageTitle", "About $NAME");
+        b.key(Qt::Key_Return);
+        UPDRAFT_COMPARE(QuickLook::text(b.w, "heading"), QString("About Form"));
+        b.fill("field1", "INSTDIR");
+        REQUIRE(b.item("field1")->property("wrong").toBool());
+        b.snap("ide-04-refused");
+    }
+
+    void requirementsAreFilledIn()
+    {
+        Bench b;
+        b.click("needs-place");
+        b.click("on-macos");
+        b.fill("least-macos", "12");
+        b.fill("least-memory", "lots");
+        REQUIRE(QuickLook::text(b.w, "problem-memory").contains("takes one size"));
+        b.snap("ide-05-requirements-wrong");
+        b.fill("least-memory", "4 GB");
+        b.click("addNeed");
+        b.click("runtime3");
+        UPDRAFT_TRY(b.has("least-2"), 3000);                     // what comes next is typed at once
+        b.type("8.0");
+        b.click("addNeed");
+        b.click("otherProgram");
+        UPDRAFT_TRY(b.has("name-3"), 3000);
+        b.type("python3");
+        b.key(Qt::Key_Tab);
+        REQUIRE(b.has("least-3"));                               // the rows are the same ones
+        b.type("3.10");
+        b.key(Qt::Key_Return);
+        REQUIRE_MESSAGE(b.text().contains("Requires os \"macos>=12\"\nRequires memory \"4 GB\"\nRequires runtime dotnet 8.0\nRequires command \"python3>=3.10\"\n"), qPrintable(b.text()));
+        b.snap("ide-05-requirements", true);
+        QSignalSpy checked(b.d.needs(), &ide_ui::NeedsForm::checked);
+        b.click("checkHere");
+        REQUIRE((!checked.isEmpty() || checked.wait(20000)));
+        REQUIRE(b.item("results"));
+        b.snap("ide-06-checked");
+        b.click("remove-3");
+        REQUIRE(!b.text().contains("python3"));
     }
 
     void thePreviewInstallsNothing()
@@ -291,216 +325,149 @@ public:
         needy.replace("Page welcome", "Requires command \"no-such-program-here\"\nPage welcome");
         Bench b(needy.constData());
         const QString inst = QString::fromStdString(base::Platform::homeDir()) + "/Applications/Form";
-        setup_ui::SetupWindow *shown = b.w.preview();
-        REQUIRE_MESSAGE(shown, qPrintable(b.w.message()->text()));
-        setup_ui::SetupWizard *w = shown->wizard();
-        REQUIRE(shown->window()->title().contains("nothing is installed"));
+        b.click("preview");
+        REQUIRE_MESSAGE(b.ide.preview(), qPrintable(b.d.message()));
+        setup_ui::SetupWizard *w = b.ide.preview()->wizard();
+        REQUIRE(b.ide.preview()->window()->title().contains("nothing is installed"));
         QSignalSpy ran(w->run(), &setup_ui::SetupRun::ended);
         for (int i = 0; i < 6 && ran.isEmpty(); ++i) {
             w->next();
-            if (i == 1) test::QuickLook::snapBoth(shown->window(), "ide-05-preview");
+            if (i == 0) QuickLook::snapBoth(b.ide.preview()->window(), "ide-07-preview");
             QTest::qWait(50);
         }
         REQUIRE((!ran.isEmpty() || ran.wait(20000)));
         REQUIRE(ran.first().first().toBool());
         REQUIRE(!QFileInfo::exists(inst));
-        REQUIRE(b.w.preview() != nullptr);   // again: the first one is gone
-        REQUIRE(!b.w.isWindowModified());
+        b.d.preview();                                           // again: the first one is gone
+        REQUIRE((b.ide.preview() && b.ide.preview()->window()->isVisible() && !b.d.modified()));
+        b.w->close();                                            // it goes with its script
+        REQUIRE(!b.ide.preview()->window()->isVisible());
     }
 
-    // The page stands in a picture of the wizard: its own buttons take no part.
-    void thePageLooksLikeTheWizard()
+    void aPackageIsBuilt()
     {
         Bench b;
-        UPDRAFT_COMPARE(b.d().wizard()->windowText(), QString("Form Setup"));
-        REQUIRE(b.d().wizard()->isAncestorOf(b.d().canvas()));
-        REQUIRE(b.d().wizard()->isAncestorOf(b.d().titleEdit()));
-        REQUIRE(!b.d().wizard()->isAncestorOf(b.d().addButton("text")));
-        int buttons = 0;
-        for (auto *p : b.d().wizard()->findChildren<QPushButton *>()) {
-            REQUIRE((p->testAttribute(Qt::WA_TransparentForMouseEvents) && p->focusPolicy() == Qt::NoFocus));
-            buttons += p->text() == "Next >";
-        }
-        UPDRAFT_COMPARE(buttons, 1);
-        QString named = b.text();
-        named.replace("\"Your name\"", "\"Your name in $NAME\"").replace("Name \"Form\"", "!define APP \"Acme\"\nName \"${APP}\"");
-        b.w.edit()->setPlainText(named);
-        b.w.check();
-        UPDRAFT_COMPARE(b.d().wizard()->windowText(), QString("Acme Setup"));
-        REQUIRE(b.d().canvas()->rows().first()->accessibleName().contains("Your name in Acme"));
-        UPDRAFT_COMPARE(b.d().labelEdit()->text(), QString("Your name in $NAME"));   // what is edited is the script's own
-    }
+        REQUIRE(QDir(b.dir.path()).mkpath("files"));
+        QByteArray big(24 * 1024 * 1024, Qt::Uninitialized);
+        quint32 x = 1;
+        for (char &c : big) { x = x * 1664525u + 1013904223u; c = char(x >> 24); }
+        REQUIRE(writeFile(b.dir.filePath("files/app.bin"), big));
+        if (!qEnvironmentVariableIsEmpty("UPDRAFT_SCREENSHOTS"))   // long enough for a picture
+            for (int i = 0; i < 80; ++i) std::filesystem::create_hard_link(b.dir.filePath("files/app.bin").toStdString(), b.dir.filePath("files/%1.bin").arg(i).toStdString());
+        b.click("build");
+        UPDRAFT_TRY(b.has("payload"), 3000);
+        UPDRAFT_COMPARE(QuickLook::text(b.w, "why"), QString("Choose the files folder"));
+        REQUIRE(!QuickLook::enabled(b.w, "yes"));
+        b.type("nowhere");
+        b.snap("ide-08-build-wrong");
+        b.chosen = b.dir.filePath("files");
+        b.click("choose-payload");
+        b.chosen = b.dir.filePath("out");
+        b.click("choose-output");
+        b.snap("ide-08-build", true);
+        UPDRAFT_COMPARE(QuickLook::unnamed(b.w), QString());
+        QSignalSpy built(&b.d, &IdeDesk::built);
+        b.click("yes");
+        UPDRAFT_TRY(b.d.progress() > 0, 30000);
+        UPDRAFT_TRY(b.has("stop"), 3000);
+        b.snap("ide-08-building");
+        REQUIRE((!built.isEmpty() || built.wait(120000)));
+        REQUIRE_MESSAGE(QuickLook::text(b.w, "bannerText").startsWith("Built form-1.0.0-"), qPrintable(b.d.message()));
+        b.snap("ide-08-built", true);
+        QUrl shown;
+        b.d.setShow([&](const QUrl &u) { shown = u; });
+        b.click("bannerAction");
+        UPDRAFT_COMPARE(shown.toLocalFile(), b.dir.filePath("out"));
 
-    void requirementsAreWrittenIntoTheScript()
-    {
-        Bench b;
-        auto &r = *b.w.requirements();
-        b.w.tabs()->setCurrentWidget(&r);
-        const QString before = b.text();
-        REQUIRE(!r.versionEdit("macos")->isEnabled());
-        r.systemBox("macos")->click();
-        type(b, r.versionEdit("macos"), "12");
-        r.systemBox("linux")->click();
-        REQUIRE(b.text().contains("InstallDir \"$APPDIR/Form\"\nRequires os \"macos>=12\" linux\nVar WHO"));
-        type(b, r.memoryEdit(), "4 GB");
-        type(b, r.diskEdit(), "lots");
-        REQUIRE(r.message()->text().contains("takes one size"));
-        REQUIRE(!b.text().contains("diskspace"));
-        type(b, r.diskEdit(), "500MB");
-        REQUIRE(!r.message()->isVisible());
-        r.add("runtime", "dotnet");
-        type(b, r.rows()[0].version, "8.0");
-        r.add("command", "program");
-        type(b, r.rows()[1].name, "python3");
-        type(b, r.rows()[1].version, "3.10");
-        REQUIRE(b.text().contains("Requires memory \"4 GB\"\nRequires diskspace 500MB\nRequires runtime dotnet 8.0\nRequires command \"python3>=3.10\"\n"));
-        UPDRAFT_COMPARE(b.w.problemCount()->text(), QString("No problems"));
-        test::snap(&b.w, "ide-05-requirements");
-
-        QTest::mouseClick(r.rows()[0].remove, Qt::LeftButton);
-        REQUIRE(!b.text().contains("dotnet"));
-        UPDRAFT_COMPARE(r.rows().size(), 1);
-        QTest::mouseClick(r.rows()[0].remove, Qt::LeftButton);
-        type(b, r.memoryEdit(), "");
-        type(b, r.diskEdit(), "");
-        r.systemBox("macos")->click();
-        r.systemBox("linux")->click();
-        UPDRAFT_COMPARE(b.text(), before);
-
-        // what the form can't change is shown, and a click in the script opens the form it belongs to
-        b.w.edit()->setPlainText(before + "!ifdef X\nRequires os linux\n!endif\nRequires memory ${NEED}\n");
-        b.w.check();
-        UPDRAFT_COMPARE(r.rows().size(), 2);
-        REQUIRE(r.memoryEdit()->text().isEmpty());
-        REQUIRE(!r.rows()[1].remove->isEnabled());
-        b.w.edit()->goToLine(10);
-        REQUIRE(b.w.tabs()->currentWidget() == b.w.designer());
-        b.w.edit()->goToLine(before.count(QLatin1Char('\n')) + 2);
-        REQUIRE(b.w.tabs()->currentWidget() == &r);
-    }
-
-    void thisComputerIsChecked()
-    {
-        const QString os = QString::fromStdString(base::Platform::currentPlatformId()).section('-', 0, 0);
-        const QByteArray script = QByteArray("Product a\nName A\nVersion 1.0.0\nInstallDir \"$TEMP/updraft-never\"\nRequires os ") + os.toUtf8()
-                                  + "\nRequires memory 1MB\nRequires diskspace 900000TB\nRequires check No\nSection s\nSectionEnd\nFunction No\n  Abort \"Close it first.\"\nFunctionEnd\n";
-        Bench b(script.constData());
-        auto &r = *b.w.requirements();
-        b.w.tabs()->setCurrentWidget(&r);
-        QSignalSpy checked(&r, &ide_ui::RequirementsPanel::checked);
-        r.checkButton()->click();
-        REQUIRE(checked.wait(20000));
-        UPDRAFT_COMPARE(r.results()->count(), 4);
-        REQUIRE(r.results()->item(1)->text().contains("of memory"));
-        REQUIRE(r.results()->item(2)->text().contains("Not enough disk space"));
-        UPDRAFT_COMPARE(r.results()->item(3)->text(), QString("Close it first."));
-        test::snap(&b.w, "ide-06-checked");
-        type(b, r.memoryEdit(), "2MB");
-        REQUIRE(!r.results()->isVisible());   // no longer what the script says
-    }
-
-    void aBuildMakesAPackageThatInstalls()
-    {
-        Bench b;
-        REQUIRE(QDir(b.dir.path()).mkpath("payload"));
-        REQUIRE(writeFile(b.dir.filePath("payload/app.txt"), "hello"));
-        QSignalSpy built(&b.w, &IdeWindow::built);
-        const QString platform = QString::fromStdString(base::Platform::currentPlatformId());
-        b.w.build(b.dir.filePath("payload"), platform, b.dir.path());
-        REQUIRE((!built.isEmpty() || built.wait(30000)));
         const QString file = built.first().first().toString();
-        REQUIRE_MESSAGE(!file.isEmpty(), qPrintable(b.w.message()->text()));
-        UPDRAFT_COMPARE(QFileInfo(file).fileName(), "form-1.0.0-" + platform + ".upkg");
-        test::snap(&b.w, "ide-06-built");
-        setup::SetupOptions o;
-        o.package = file.toStdString();
-        o.sandbox = b.dir.filePath("box").toStdString();
-        o.instDir = b.dir.filePath("box/inst").toStdString();
-        setup::SetupSession s(o);
-        std::string why;
-        REQUIRE_MESSAGE(s.load(&why), why);
-        UPDRAFT_COMPARE(s.program().product, std::string("form"));
-        built.clear();
-        b.w.build(b.dir.filePath("nowhere"), platform, b.dir.path());
-        REQUIRE((!built.isEmpty() || built.wait(30000)));
-        REQUIRE(built.first().first().toString().isEmpty());
-        REQUIRE(b.w.message()->text().contains("folder"));
+        const QDateTime then = QFileInfo(file).lastModified();
+        b.click("build");
+        UPDRAFT_TRY(QuickLook::text(b.w, "yes") == u"Build…", 3000);
+        b.click("yes");
+        UPDRAFT_TRY(QuickLook::text(b.w, "yes") == u"Replace", 3000);
+        UPDRAFT_TRY(b.has("no"), 3000);                          // the keyboard is on Cancel
+        b.snap("ide-08-replace");
+        b.key(Qt::Key_Escape);
+        UPDRAFT_TRY(QuickLook::text(b.w, "yes") == u"Build…", 3000);   // back to where it was asked
+        b.key(Qt::Key_Escape);
+        UPDRAFT_TRY(!b.item("payload"), 3000);
+        UPDRAFT_COMPARE(QFileInfo(file).lastModified(), then);
     }
 
-    void unsavedTextIsAskedAbout()
+    void closingAsksAboutUnsavedText()
     {
         Bench b;
-        int asked = 0;
-        auto answer = IdeWindow::Unsaved::Cancel;
-        b.w.setAskUnsaved([&] { ++asked; return answer; });
-        REQUIRE(b.w.mayReplace());
-        UPDRAFT_COMPARE(asked, 0);
-        b.w.edit()->appendPlainText("; more");
-        REQUIRE(!b.w.close());
-        REQUIRE(b.w.isVisible());
-        answer = IdeWindow::Unsaved::Save;
-        REQUIRE(b.w.close());
-        UPDRAFT_COMPARE(asked, 2);
-        REQUIRE(QString::fromUtf8(readAll(b.dir.filePath("form.uds"))).endsWith("; more"));
-    }
-
-    void lineEndingsStay()
-    {
-        QByteArray crlf(kForm);
-        crlf.replace("\n", "\r\n");
-        Bench b(crlf.constData());
-        REQUIRE(b.w.saveTo(b.dir.filePath("form.uds")));
-        UPDRAFT_COMPARE(readAll(b.dir.filePath("form.uds")), crlf);
-    }
-
-    void theExamplesOpen()
-    {
-        for (const char *name : {"integrated-app/integrated.uds", "hello-app/hello.uds"}) {
-            IdeWindow w;
-            UPDRAFT_COMPARE(w.openFile(QStringLiteral(UPDRAFT_EXAMPLES_DIR "/") + name), QString());
-            REQUIRE_MESSAGE(!w.problemCount()->text().contains("problem ") , qPrintable(w.problemCount()->text()));
-            REQUIRE(!w.isWindowModified());
-            w.show();
-            test::snap(&w, QStringLiteral("ide-07-") + QString(name).section('/', 0, 0));
-        }
+        b.page();
+        b.fill("field0", "Edited");                              // not left yet
+        b.w->close();
+        REQUIRE(b.w->isVisible());
+        UPDRAFT_TRY(QuickLook::text(b.w, "yes") == u"Save", 3000);
+        b.snap("ide-12-unsaved");
+        b.key(Qt::Key_Escape);
+        UPDRAFT_TRY(!b.item("yes"), 3000);
+        REQUIRE((b.w->isVisible() && b.d.modified()));
+        REQUIRE(b.item("edited"));
+        b.w->close();
+        UPDRAFT_TRY(b.item("yes"), 3000);
+        b.click("yes");
+        UPDRAFT_TRY(!b.w->isVisible(), 3000);
+        REQUIRE(readAll(b.dir.filePath("form.uds")).contains("\"Edited\""));
+        b.ide.show();
+        UPDRAFT_TRY(b.w->isActive(), 3000);
+        b.fill("field0", "Thrown away");
+        b.w->close();
+        UPDRAFT_TRY(b.item("link"), 3000);
+        b.click("link");
+        UPDRAFT_TRY(!b.w->isVisible(), 3000);
+        REQUIRE((b.text().contains("\"Edited\"") && !b.d.modified()));
     }
 
     void everyControlHasAName()
     {
         Bench b;
-        for (const char *kind : {"dir", "combo"}) b.d().addButton(kind)->click();
-        ide_ui::BuildDialog dialog(b.dir.path(), "linux-x64", b.dir.path());
-        dialog.show();
-        test::snap(&dialog, "ide-08-build");
-        REQUIRE(dialog.buildButton()->isEnabled());
-        dialog.payloadEdit()->setPath("");
-        REQUIRE(!dialog.buildButton()->isEnabled());
-        for (QWidget *top : {static_cast<QWidget *>(&b.w), static_cast<QWidget *>(&dialog)})
-            for (auto *w : top->findChildren<QWidget *>()) {
-                const auto *button = qobject_cast<QAbstractButton *>(w);
-                const bool control = qobject_cast<QLineEdit *>(w) || qobject_cast<QComboBox *>(w) || qobject_cast<QPlainTextEdit *>(w) || (qobject_cast<QAbstractItemView *>(w) && w->parentWidget() && !w->parentWidget()->inherits("QComboBoxPrivateContainer"));
-                if ((!control && !button) || !w->isVisibleTo(top)) continue;
-                const QString name = w->accessibleName().isEmpty() && button ? button->text() : w->accessibleName();
-                REQUIRE_MESSAGE(!name.trimmed().isEmpty(), w->metaObject()->className());
-            }
+        UPDRAFT_COMPARE(QuickLook::unnamed(b.w), QString());
+        b.click("open");
+        UPDRAFT_TRY(b.item("chooseFile"), 3000);
+        b.snap("ide-13-open");
+        b.key(Qt::Key_Escape);
+        UPDRAFT_TRY(!b.item("chooseFile"), 3000);
+        b.click("more");
+        UPDRAFT_TRY(b.item("new"), 3000);
+        b.snap("ide-13-more");
+        b.key(Qt::Key_Escape);
+        b.d.pages()->addField("combo");
+        b.d.pages()->addField("check");
+        for (const auto place : {IdeDesk::Pages, IdeDesk::Needs}) {
+            place == IdeDesk::Pages ? b.d.showPage(0) : b.d.showNeeds();
+            test::Wait::wait(60);
+            UPDRAFT_COMPARE(QuickLook::unnamed(b.w), QString());
+        }
+        b.d.newScript();
+        b.discard();
+        b.d.addPage();
+        b.click("removePage");
+        REQUIRE(b.item("emptyAction"));
+        b.snap("ide-14-no-page");
+        for (const char *name : {"integrated-app/integrated.uds", "hello-app/hello.uds"}) {
+            b.d.open(QStringLiteral(UPDRAFT_EXAMPLES_DIR "/") + QLatin1String(name));
+            b.discard();
+            test::Wait::wait(60);
+            b.snap(qPrintable(QStringLiteral("ide-15-") + QString(name).section('/', 0, 0)));
+        }
     }
 };
 
-UPDRAFT_CASE(TstIdeUi, theLanguageIsColoured)
-UPDRAFT_CASE(TstIdeUi, aNewScriptIsAWorkingOne)
+UPDRAFT_CASE(TstIdeUi, aNewScriptIsReadyToWrite)
 UPDRAFT_CASE(TstIdeUi, problemsAreListedAndUnderlined)
 UPDRAFT_CASE(TstIdeUi, wordsAreCompleted)
 UPDRAFT_CASE(TstIdeUi, wordsAreOfferedWhileTyping)
-UPDRAFT_CASE(TstIdeUi, aFieldIsChangedInTheScript)
-UPDRAFT_CASE(TstIdeUi, fieldsAreAddedMovedAndRemoved)
+UPDRAFT_CASE(TstIdeUi, wordsAreFoundAndReplaced)
 UPDRAFT_CASE(TstIdeUi, aClickOnAnotherFieldKeepsWhatWasTyped)
-UPDRAFT_CASE(TstIdeUi, aPageIsAddedToAScriptWithoutAny)
-UPDRAFT_CASE(TstIdeUi, thePreviewInstallsNothing)
+UPDRAFT_CASE(TstIdeUi, aPageIsDesignedByKeyboard)
+UPDRAFT_CASE(TstIdeUi, aFieldIsDragged)
 UPDRAFT_CASE(TstIdeUi, thePageLooksLikeTheWizard)
-UPDRAFT_CASE(TstIdeUi, requirementsAreWrittenIntoTheScript)
-UPDRAFT_CASE(TstIdeUi, thisComputerIsChecked)
-UPDRAFT_CASE(TstIdeUi, aBuildMakesAPackageThatInstalls)
-UPDRAFT_CASE(TstIdeUi, unsavedTextIsAskedAbout)
-UPDRAFT_CASE(TstIdeUi, lineEndingsStay)
-UPDRAFT_CASE(TstIdeUi, theExamplesOpen)
+UPDRAFT_CASE(TstIdeUi, requirementsAreFilledIn)
+UPDRAFT_CASE(TstIdeUi, thePreviewInstallsNothing)
+UPDRAFT_CASE(TstIdeUi, aPackageIsBuilt)
+UPDRAFT_CASE(TstIdeUi, closingAsksAboutUnsavedText)
 UPDRAFT_CASE(TstIdeUi, everyControlHasAName)
