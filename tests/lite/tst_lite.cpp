@@ -4,7 +4,6 @@
 #include "updraft/lite/Files.h"
 #include "updraft/lite/MacBinary.h"
 
-#include "KeyLine.h"
 #include "LiteFixture.h"
 
 using namespace updraft;
@@ -41,9 +40,10 @@ class TstLite {
     static std::string refusedAs(const UpdateFolder &u) { FakeMachine m; return refusedAs(m, u, u.settings()); }
 
 public:
-    // The publisher signs with another key; the folder's keys.json says that it is the next one.
-    void followsThePublishersKeys()
+    // The publisher signs with another key; the folder's trust.json says whose it is.
+    void followsTheTrustFile()
     {
+        using test::TestFleet;
         UpdateFolder u;
         FakeMachine m;
         u.policy(1);
@@ -51,40 +51,95 @@ public:
         std::string id;
         { Session s(m, u); REQUIRE(s.install()); id = s.engine.machineId(); }
 
-        test::KeyLine line(3);
-        line.keys[0] = u.keys();
-        line.chain = KeyChain(line.pub(0));
-        u.signWith(line.secret(1));
+        const auto next = base::Crypto::generateKeyPair();
+        u.signWith(next.secretKey);
         u.policy(2, UpdateFolder::channel("2.0.0"));
         u.release("2.0.0");
-        { Session s(m, u); REQUIRE(!s.check()); }
-        line.add(0, 1);
-        line.retire(1, 0);
-        UpdateFolder::put(u.root() + "/keys.json", line.file());
+        { Session s(m, u); REQUIRE((!s.check() && contains(s.why, "does not trust"))); }
+        const auto dropOldest = [](TestFleet &f) { auto &c = f.account(UpdateFolder::kPublisher).certificates; c.erase(c.begin()); };
+        u.trust([&](TestFleet &f) { f.certify(UpdateFolder::kPublisher, 90 * TestFleet::kDay, next); dropOldest(f); });
         { Session s(m, u); REQUIRE_MESSAGE(s.install(), s.why); UPDRAFT_COMPARE(s.status().installed, std::string("2.0.0")); UPDRAFT_COMPARE(s.engine.machineId(), id); }
 
-        {   // retired by a file that came with a policy still signed by it
-            UpdateFolder late;
-            FakeMachine other;
-            test::KeyLine l(2);
-            l.keys[0] = late.keys();
-            l.chain = KeyChain(l.pub(0));
-            l.add(0, 1);
-            l.retire(1, 0);
-            late.policy(1);
-            UpdateFolder::put(late.root() + "/keys.json", l.file());
-            Session s(other, late);
-            REQUIRE(!s.check());
-        }
-        base::Fs::remove(u.root() + "/keys.json");   // it is remembered
-        u.signWith(line.secret(0));
-        u.policy(3);
-        { Session s(m, u); REQUIRE(!s.check()); }
-        UpdateFolder::put(u.root() + "/keys.json", "nonsense");
-        { Session s(m, u); REQUIRE((!s.check() && contains(s.why, "keys.json"))); }
-        u.signWith(line.secret(1));
+        // it is remembered, and what is not from the root changes nothing
+        base::Fs::remove(u.root() + "/trust.json");
         u.policy(3, UpdateFolder::channel("2.0.0"));
         { Session s(m, u); REQUIRE_MESSAGE(s.check(), s.why); }
+        const std::string good = u.fleet.json(), sig = u.fleet.sig();
+        const auto stays = [&](const std::string &json, const std::string &signature) {
+            UpdateFolder::put(u.root() + "/trust.json", json);
+            UpdateFolder::put(u.root() + "/trust.json.sig", signature);
+            Session s(m, u);
+            REQUIRE_MESSAGE(s.check(), s.why);
+            for (const auto &[name, value] : s.engine.facts()) if (name == "Trust file") UPDRAFT_COMPARE(value, std::to_string(u.fleet.file.serial));
+        };
+        stays("nonsense", sig);
+        stays(good + " ", sig);
+        stays(good, Signatures::file(DocumentKind::Trust, good, next.secretKey));
+        stays(UpdateFolder().fleet.json(), UpdateFolder().fleet.sig());
+
+        // with the old key again: refused, and why the file beside it was not used is said too
+        UpdateFolder::put(u.root() + "/trust.json", "nonsense");
+        u.signWith({});
+        u.policy(4);
+        { Session s(m, u); REQUIRE((!s.check() && contains(s.why, "trust.json"))); }
+    }
+
+    // Set up with the root alone; without a trust file nobody may sign anything.
+    void nothingCountsWithoutATrustFile()
+    {
+        UpdateFolder u;
+        FakeMachine m;
+        u.policy(1);
+        u.release("1.0.0");
+        base::Fs::remove(u.root() + "/trust.json");
+        { Session s(m, u); REQUIRE((!s.check() && contains(s.why, "no trust file yet"))); }
+        u.publishTrust();
+        REQUIRE(Session(m, u).install());
+
+        // the root signs trust files only
+        UpdateFolder other;
+        FakeMachine n;
+        other.signWith(other.fleet.rootPair.secretKey);
+        other.policy(1);
+        REQUIRE(!Session(n, other).check());
+        other.signWith({});
+        other.policy(1);
+        other.signWith(other.fleet.rootPair.secretKey);
+        other.release("1.0.0");
+        REQUIRE(contains(refusedAs(n, other, other.settings()), "does not trust"));
+    }
+
+    // Rights, dates and the machines an account is for hold here as they do for the agent.
+    void anAccountIsHeldToItsRights()
+    {
+        using test::TestFleet;
+        const auto refused = [](const std::function<void(TestFleet &)> &change, base::TimePoint now = *base::Time::parseIso("2026-12-22T12:00:00Z")) {
+            UpdateFolder u;
+            FakeMachine m;
+            m.time = now;
+            u.policy(1);
+            u.trust(change);
+            Session s(m, u);
+            return s.check() ? std::string() : s.why;
+        };
+        const auto pat = [](TestFleet &f) -> Account & { return f.account(UpdateFolder::kPublisher); };
+        UPDRAFT_COMPARE(refused([](TestFleet &) {}), std::string());
+        REQUIRE(contains(refused([&](TestFleet &f) { pat(f).may = {Right::kRelease}; }), "needs the right"));
+        REQUIRE(contains(refused([&](TestFleet &f) { pat(f).allMachines = false; pat(f).machines = {std::string(32, 'a')}; }), "for this machine"));
+        REQUIRE(contains(refused([](TestFleet &) {}, *base::Time::parseIso("2027-03-05T00:00:00Z")), "certificate ended"));
+        REQUIRE(contains(refused([](TestFleet &) {}, *base::Time::parseIso("1998-01-01T00:00:00Z")), "clock is wrong"));   // a dead battery
+
+        // a release the root vouches for outlives its signer
+        UpdateFolder u;
+        FakeMachine m;
+        u.policy(1);
+        u.release("1.0.0");
+        u.trust([&](TestFleet &f) { pat(f).may = {Right::kPolicy}; });
+        REQUIRE(contains(refusedAs(m, u, u.settings()), "needs the right"));
+        std::string why;
+        const std::string manifest = *lite::Files::read(m, u.releaseFolder("1.0.0") + "/manifest.json", 100000, &why);
+        u.trust([&](TestFleet &f) { f.file.keptReleases.push_back(base::Crypto::sha256Hex(manifest)); });
+        REQUIRE(Session(m, u).install());
     }
 
     void installsOnceAndRemembers()
@@ -269,7 +324,7 @@ public:
         u.policy(4);
         Session older(m, u);
         REQUIRE(!older.check());
-        REQUIRE(contains(older.why, "older than 5"));
+        REQUIRE(contains(older.why, "older than one that was already used"));
         u.policy(5, UpdateFolder::channel("2.0.0"));
         Session changed(m, u);
         REQUIRE(!changed.check());
@@ -308,15 +363,21 @@ public:
         std::string why;
         REQUIRE(!e.open(&why));
         REQUIRE(contains(why, "damaged"));
+        // a damaged trust record trusts nobody, not even the good file in the folder
+        lite::State broken;
+        broken.trust = R"({"format":1,"trust":"AAAA","signature":"x"})";
+        u.put(current, broken.toJson());
+        u.policy(6);
+        Session t(m, u);
+        REQUIRE((!t.check() && contains(t.why, "damaged")));
         // stopped between the two renames: only the new file and the backup are there
         std::remove(current.c_str());
         lite::State kept;
-        kept.policySerial = 7;
-        kept.policySha256 = std::string(64, 'a');
+        kept.policies.accept("pat", 7, std::string(64, 'a'));
         u.put(u.state() + "/state.new", kept.toJson());
         const auto found = lite::StateFile(m, u.state()).load(&why);
         REQUIRE(found);
-        UPDRAFT_COMPARE(found->policySerial, std::int64_t(7));
+        UPDRAFT_COMPARE(found->policies.lastSerial(), std::int64_t(7));
     }
 
     void nothingRunsWhenItCannotBeRecorded()
@@ -444,7 +505,7 @@ public:
         };
         REQUIRE(contains(refused("report", Json::Object{}), "does not support \"report\""));
         REQUIRE(contains(refused("maintenance_window", Json::Object{}), "does not support"));
-        REQUIRE(contains(refused("public_key", "AAAA"), "public_key"));
+        REQUIRE(contains(refused("root_certificate", "AAAA"), "root_certificate"));
         REQUIRE(contains(refused("install_mode", "download-only"), "install_mode"));
         REQUIRE(contains(refused("applications", "Applications"), "full path"));
         REQUIRE(contains(refused("applications", "/Applications/../etc"), "full path"));
@@ -452,6 +513,8 @@ public:
         REQUIRE(contains(refused("source", Json().set("url", "https://acme.example/updates")), "http: or gopher:"));
         REQUIRE(contains(refused("source", Json().set("url", "file:///a/../b").set("authorization", "x")), "authorization"));
         REQUIRE(contains(refused("policy_path", "../channels.json"), "policy_path"));
+        REQUIRE(contains(refused("policy_path", "trust.json"), "trust file"));
+        REQUIRE(contains(refused("public_key", base::Crypto::toBase64(std::string(32, 'k'))), "does not support \"public_key\""));
         REQUIRE(contains(refused("min_policy_serial", "3"), "min_policy_serial"));
         REQUIRE(contains(refused("external_installers", Json().set("enabled", "yes")), "true or false"));
         REQUIRE(contains(refused("products", Json(Json::Array{Json().set("name", "a/b")})), "folder name"));
@@ -768,7 +831,9 @@ public:
     }
 };
 
-UPDRAFT_CASE(TstLite, followsThePublishersKeys)
+UPDRAFT_CASE(TstLite, followsTheTrustFile)
+UPDRAFT_CASE(TstLite, nothingCountsWithoutATrustFile)
+UPDRAFT_CASE(TstLite, anAccountIsHeldToItsRights)
 UPDRAFT_CASE(TstLite, installsOnceAndRemembers)
 UPDRAFT_CASE(TstLite, anyOtherExitCodeIsAFailure)
 UPDRAFT_CASE(TstLite, anUnknownEndIsNeverInstalled)

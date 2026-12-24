@@ -13,22 +13,22 @@ CLIENT=${1:-$ROOT/build/macosx-native/updraft-client}
 CTL="${CTL:-$ROOT/build/mac-debug/apps/updraftctl/updraftctl}"
 OUT="$ROOT/build/macosx-test/$(lipo -archs "$CLIENT" | tr " " -)"
 rm -rf "$OUT"; mkdir -p "$OUT/files"
-"$CTL" keygen --out "$OUT/test" >/dev/null
-KEY=$(ls "$OUT"/test*.key | head -1); PUB=$(tr -d '\n' < "$(ls "$OUT"/test*.pub | head -1)")
+. "$ROOT/tools/oldsystems/test-fleet.sh"; make_fleet "$OUT/fleet"
 
 publish() {   # client product file [external-add options]; scripts are recognised by their names
   local to="$OUT/$1/updates" product=$2 file=$3; shift 3
   "$CTL" external add "$file" --platform macosx-x86 "$@" -o "$OUT/files/$product.json" >/dev/null
   "$CTL" release create --key "$KEY" --product "$product" --version "${VERSION:-1.0.0}" --external "$OUT/files/$product.json" --to "dir:$to" >/dev/null
   "$CTL" policy promote "$product" "${VERSION:-1.0.0}" --file "$to/channels.json" --key "$KEY" >/dev/null
+  publish_trust "$to"
 }
 script() { cat > "$OUT/files/$1"; echo "$OUT/files/$1"; }
 settings() {   # client products...
   local at="$OUT/$1/client" names; shift
   mkdir -p "$at"; cp "$CLIENT" "$at/updraft-client"
   names=$(printf '{"name":"%s"},' "$@")
-  printf '{"public_key":"%s","source":{"url":"%s"},"applications":"%s/Applications","external_installers":{"enabled":true,"products":[%s"none"]},"products":[%s{"name":"notallowed"}]}\n' \
-    "$PUB" "${URL:-file://$(dirname "$at" | sed 's/ /%20/g')/updates}" "$OUT" "$(printf '"%s",' "$@")" "$names" > "$at/config.jsn"
+  printf '{"root_certificate":"%s","source":{"url":"%s"},"applications":"%s/Applications","external_installers":{"enabled":true,"products":[%s"none"]},"products":[%s{"name":"notallowed"}]}\n' \
+    "$CERT" "${URL:-file://$(dirname "$at" | sed 's/ /%20/g')/updates}" "$OUT" "$(printf '"%s",' "$@")" "$names" > "$at/config.jsn"
 }
 
 publish quick shell "$(script shell.sh <<S

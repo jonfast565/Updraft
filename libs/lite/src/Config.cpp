@@ -3,6 +3,7 @@
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Json.h"
 #include "updraft/base/Text.h"
+#include "updraft/model/Trust.h"
 
 #include <algorithm>
 #include <initializer_list>
@@ -12,6 +13,8 @@ namespace updraft::lite {
 using base::Json;
 
 namespace {
+
+constexpr std::size_t kMaxCertificate = 8192;
 
 // One section per method; each returns false with the reason in `m_error`.
 class Reader {
@@ -77,7 +80,7 @@ private:
 
     bool keys()
     {
-        return known(m_o, "config", {"public_key", "source", "policy_path", "min_policy_serial", "machine_id", "host_groups", "install_mode",
+        return known(m_o, "config", {"root_certificate", "source", "policy_path", "min_policy_serial", "machine_id", "host_groups", "install_mode",
                                      "applications", "external_installers", "products"})
                && applications();
     }
@@ -104,12 +107,13 @@ private:
 
     bool policy()
     {
-        m_c.publicKey = m_o["public_key"].asString();
-        if (!base::Crypto::fromBase64(m_c.publicKey, base::Crypto::kPublicKeyBytes))
-            return fail("public_key (base64 Ed25519) is required: updates are never accepted unsigned");
+        const auto root = base::Crypto::fromBase64Up(m_o["root_certificate"].asString(), kMaxCertificate);
+        m_c.rootKey = root ? Trust::rootKeyIn(*root) : std::string();
+        if (m_c.rootKey.empty()) return fail("root_certificate must be the fleet's root certificate: updates are never accepted unsigned");
         if (!text(m_o["policy_path"], "policy_path", 200, &m_c.policyPath)) return false;
         for (const std::string &part : base::Text::split(m_c.policyPath, '/'))
             if (!Paths::validName(part)) return fail("policy_path must be a file in the update folder");
+        if (TrustFile::beside(m_c.policyPath) == m_c.policyPath) return fail("policy_path: that is the trust file's name");
         if (m_o.contains("min_policy_serial")) {
             const auto least = m_o["min_policy_serial"].integer();
             if (!least || *least < 0) return fail("min_policy_serial must be a whole number, 0 or more");

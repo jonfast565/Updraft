@@ -2,7 +2,6 @@
 
 #include "updraft/base/Json.h"
 #include "updraft/lite/Files.h"
-#include "updraft/model/KeyChain.h"
 
 #include <algorithm>
 #include <iterator>
@@ -99,8 +98,8 @@ std::string State::toJson() const
     for (const Past &h : history) past.push(ProductReader::write(h.attempt).set("product", h.product));
     if (!history.empty()) o.set("history", std::move(past));
     if (!machine.empty()) o.set("machine", machine);
-    if (!keys.empty()) o.set("keys", Json::parse(keys).value_or(Json()));
-    if (policySerial >= 0) o.set("policy", Json().set("serial", policySerial).set("sha256", policySha256));
+    if (!trust.empty()) o.set("trust", Json::parse(trust).value_or(Json()));
+    if (const std::string p = policies.toJson(); !p.empty()) o.set("policies", *Json::parse(p));
     return o.dump(2) + "\n";
 }
 
@@ -113,21 +112,13 @@ std::optional<State> State::fromJson(std::string_view json, std::string *error)
     if ((*doc)["format"].integer() != 1) return fail("written by another version");
     if (!(*doc)["products"].isObject()) return fail("products are missing");
     State s;
-    if (doc->contains("policy")) {
-        const auto serial = (*doc)["policy"]["serial"].integer();
-        s.policySha256 = (*doc)["policy"]["sha256"].asString();
-        if (!serial || *serial < 0 || s.policySha256.size() != 64) return fail("the policy record is damaged");
-        s.policySerial = *serial;
-    }
+    if (doc->contains("policies") && !s.policies.restore((*doc)["policies"].dump())) return fail("the policy record is damaged");
     for (const auto &[name, value] : (*doc)["products"].object()) {
         const auto p = ProductReader::read(value);
         if (!p) return fail("the record of " + name + " is damaged");
         s.products[name] = *p;
     }
-    if (doc->contains("keys")) {
-        if (!KeyFile::parse((*doc)["keys"]["keys"].dump(), nullptr)) return fail("the record of trusted keys is damaged");
-        s.keys = (*doc)["keys"].dump();
-    }
+    if (doc->contains("trust")) s.trust = (*doc)["trust"].dump();   // Trust checks it, signature and all
     s.machine = (*doc)["machine"].asString();
     if (s.machine.size() > 64) return fail("the machine ID is too long");
     for (const Json &h : (*doc)["history"].array()) {   // only to look at: a damaged line is left out

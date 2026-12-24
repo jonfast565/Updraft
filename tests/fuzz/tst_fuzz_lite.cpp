@@ -4,6 +4,7 @@
 #include "updraft/lite/Download.h"
 #include "updraft/lite/State.h"
 
+#include "RootText.h"
 #include "SitBuilder.h"
 #include "SitSamples.h"
 #include "Test.h"
@@ -13,10 +14,10 @@ using namespace updraft;
 #include "FuzzSupport.h"
 
 namespace {
-const std::string kSettings = R"({"public_key":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=","source":{"kind":"https","url":"file:///D:/updates"},"policy_path":"channels.json",
+const std::string kSettings = R"({"root_certificate":")" UPDRAFT_TEST_ROOT R"(","source":{"kind":"https","url":"file:///D:/updates"},"policy_path":"channels.json",
  "min_policy_serial":3,"machine_id":"m1","host_groups":["lab"],"install_mode":"ask","external_installers":{"enabled":true,"products":["fix"],"licenses":["ACME"]},
  "products":[{"name":"fix","channel":"beta","tag_prefix":"v","install_mode":"auto"}]})";
-const std::string kRecord = R"({"format":1,"policy":{"serial":7,"sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},
+const std::string kRecord = R"({"format":1,"policies":{"format":1,"last":"pat","accounts":{"pat":{"serial":7,"sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}}},
  "products":{"fix":{"installed":"1.0.0","restart_asked":"2026-12-20T10:00:00Z","last":{"result":"failed","version":"1.1.0","at":"2026-12-21T10:00:00Z","message":"Ended with code 1"}}}})";
 }
 

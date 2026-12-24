@@ -29,6 +29,7 @@ using keys::SigningKey;
 
 namespace {
 
+constexpr std::chrono::hours kEarly{24};   // for clocks that are behind: old computers often don't know their time zone
 constexpr int kOk = 0, kFail = 1, kUsage = 2, kDays = 90, kRootDays = 3650;
 const char *const kText =
     "usage: updraftctl cert root NAME [--out root.pem] [--key-out root.key]        the fleet's root; its key belongs offline, with a copy\n"
@@ -89,8 +90,8 @@ std::optional<Issuer::Validity> CertCommand::validity(int days, std::string *why
 {
     std::int64_t n = days;
     if (m_p.isSet("days") && (!Text::toInt64(m_p.value("days"), &n) || n < 1 || n > 2 * kRootDays)) { *why = "--days takes a number of days"; return std::nullopt; }
-    const auto from = std::chrono::floor<std::chrono::seconds>(Time::now()) - std::chrono::hours(1);   // for clocks that are behind
-    return Issuer::Validity{from, from + std::chrono::hours(1) + std::chrono::hours(24 * n)};
+    const auto from = std::chrono::floor<std::chrono::seconds>(Time::now()) - kEarly;
+    return Issuer::Validity{from, from + kEarly + std::chrono::hours(24 * n)};
 }
 
 int CertCommand::root() const

@@ -159,7 +159,7 @@ public:
             s.m.onRun = [&](const lite::RunRequest &r) { std::string why; seen = *lite::Files::read(s.m, r.file, 1000, &why); };
             UPDRAFT_COMPARE(s.install(), std::string());
             UPDRAFT_COMPARE(seen, std::string("@echo off\r\nrem 1.0.0\r\n"));
-            UPDRAFT_COMPARE(s.server.asked.size(), std::size_t(6));   // two documents, their signatures, the file, and whether there are new keys
+            UPDRAFT_COMPARE(s.server.asked.size(), std::size_t(7));   // three documents, their signatures, and the file
         }
     }
 

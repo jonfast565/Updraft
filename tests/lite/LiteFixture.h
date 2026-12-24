@@ -4,10 +4,10 @@
 #include "updraft/base/Fs.h"
 #include "updraft/base/Json.h"
 #include "updraft/lite/Engine.h"
-#include "updraft/model/SignedDocument.h"
 
 #include "Files.h"
 #include "Test.h"
+#include "TestFleet.h"
 
 #include <chrono>
 #include <functional>
@@ -58,7 +58,25 @@ protected:
 
 class UpdateFolder {
 public:
-    UpdateFolder() : m_keys(base::Crypto::generateKeyPair()) {}
+    static constexpr const char *kPublisher = "pat";
+    UpdateFolder() : fleet(*base::Time::parseIso("2026-12-01T00:00:00Z")), m_keys(base::Crypto::generateKeyPair())
+    {
+        fleet.enter(kPublisher, Account::Kind::Person, {Right::kRelease, Right::kPolicy}, "Pat", m_keys);
+        publishTrust();
+    }
+    TestFleet fleet;   // whose folder it is; the machine is given its root
+    void publishTrust() const
+    {
+        put(root() + "/trust.json", fleet.json());
+        put(root() + "/trust.json.sig", fleet.sig());
+    }
+    // The next trust file: what `change` makes of it.
+    void trust(const std::function<void(TestFleet &)> &change)
+    {
+        change(fleet);
+        ++fleet.file.serial;
+        publishTrust();
+    }
 
     std::string root() const { return m_dir.filePath("updates"); }
     std::string state() const { return m_dir.filePath("state"); }
@@ -69,10 +87,10 @@ public:
         base::Fs::makeDirs(path.substr(0, path.rfind('/')));
         REQUIRE(base::Fs::writeFileAtomic(path, bytes));
     }
-    void sign(const std::string &path, const std::string &bytes) const
+    void sign(DocumentKind kind, const std::string &path, const std::string &bytes) const
     {
         put(path, bytes);
-        put(path + ".sig", SignedDocument::sign(bytes, m_secret.empty() ? m_keys.secretKey : m_secret));
+        put(path + ".sig", Signatures::file(kind, bytes, m_secret.empty() ? m_keys.secretKey : m_secret));
     }
     // `product` is the policy's entry for "fix"; {"channels":{"stable":"1.0.0"}} when empty
     void policy(int serial, base::Json product = {}, base::Json extra = {}) const
@@ -80,7 +98,7 @@ public:
         if (product.isNull()) product = base::Json().set("channels", base::Json().set("stable", base::Json().set("version", "1.0.0")));
         base::Json o = extra.isObject() ? extra : base::Json(base::Json::Object{});
         o.set("serial", serial).set("products", base::Json().set("fix", std::move(product)));
-        sign(root() + "/channels.json", o.dump());
+        sign(DocumentKind::Policy, root() + "/channels.json", o.dump());
     }
     static base::Json channel(const std::string &version) { return base::Json().set("channels", base::Json().set("stable", base::Json().set("version", version))); }
 
@@ -95,18 +113,18 @@ public:
         if (change) change(artifact, manifest);
         manifest.set("artifacts", base::Json(base::Json::Array{artifact}));
         put(releaseFolder(version) + "/" + file, bytes);
-        sign(releaseFolder(version) + "/manifest.json", manifest.dump());
+        sign(DocumentKind::Release, releaseFolder(version) + "/manifest.json", manifest.dump());
     }
 
     base::Json settings() const
     {
         base::Json c;
-        c.set("public_key", base::Crypto::toBase64(m_keys.publicKey)).set("source", base::Json().set("url", "file://" + root()));
+        c.set("root_certificate", base::Crypto::toBase64(fleet.root.front().der())).set("source", base::Json().set("url", "file://" + root()));
         c.set("external_installers", base::Json().set("enabled", true).set("products", base::Json(base::Json::Array{"fix"})));
         c.set("products", base::Json(base::Json::Array{base::Json().set("name", "fix")}));
         return c;
     }
-    // What signs from now on; settings() goes on naming the first key.
+    // What signs from now on; settings() goes on naming the same root.
     void signWith(const std::string &secret) { m_secret = secret; }
     const base::Crypto::KeyPair &keys() const { return m_keys; }
     lite::Config config(const base::Json &c) const

@@ -1,7 +1,7 @@
 {
   "scope": "system",
   "policy_repo": "YOUR-ORG/updraft-policy",
-  "public_key": "BASE64-ED25519-PUBLIC-KEY-FROM-updraftctl-keygen",
+  "root_certificate": "THE-FLEETS-root.pem-IN-ONE-LINE-WITHOUT-THE-BEGIN-AND-END-LINES",
   "products": [
     { "name": "your-app", "repo": "YOUR-ORG/your-app", "channel": "stable" }
   ]

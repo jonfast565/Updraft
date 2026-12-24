@@ -13,8 +13,7 @@ CTL="${CTL:-$ROOT/build/mac-debug/apps/updraftctl/updraftctl}"
 OUT="$ROOT/build/macos9-test/files"
 command -v hformat >/dev/null || { echo "make-disk.sh: put Retro68's toolchain/bin on the PATH: hformat is missing" >&2; exit 1; }
 rm -rf "$OUT"; mkdir -p "$OUT/Updates" "$OUT/spec"
-"$CTL" keygen --out "$OUT/test" >/dev/null
-KEY=$(ls "$OUT"/test*.key | head -1); PUB=$(tr -d '\n' < "$(ls "$OUT"/test*.pub | head -1)")
+. "$ROOT/tools/oldsystems/test-fleet.sh"; make_fleet "$OUT/fleet"
 
 printf '# Good 1.0\n\n- Works **without** a network\n- Starts twice as fast\n- No longer stops when a name has an accent: \xc3\xa9, \xc3\xbc\n- Smaller\n- More languages\n' > "$OUT/spec/notes.md"
 
@@ -63,9 +62,10 @@ head -c 3000 "$S/classic.sit" > "$S/cutoff.sit"
 archives=(classic suite two other long cutoff)
 for a in "${archives[@]}"; do publish "$a" "$S/$a.sit"; done
 
+publish_trust "$OUT/Updates"
 products=(installer unattended script finder error5 error3 nonsense endless tampered)
 {
-  printf '{"public_key":"%s","source":{"url":"%s"},' "$PUB" "${URL:-file:///Updraft/Updates}"
+  printf '{"root_certificate":"%s","source":{"url":"%s"},' "$CERT" "${URL:-file:///Updraft/Updates}"
   printf '"external_installers":{"enabled":true,"products":["automatic"'; printf ',"%s"' "${archives[@]}" "${products[@]}"; printf ']},"applications":"Updraft:Applications",\n"products":['
   printf '{"name":"%s","install_mode":"auto"},' "${archives[@]}"; printf '{"name":"%s"},' "${products[@]}"; printf '{"name":"automatic","install_mode":"auto"},{"name":"notallowed"}]}\n'
 } > "$OUT/config.jsn"

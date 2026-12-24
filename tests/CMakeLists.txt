@@ -180,7 +180,7 @@ updraft_add_test(tst_desk SOURCES desk/tst_desk.cpp LIBS Updraft::desk)
 updraft_add_test(tst_desk_session SOURCES desk/tst_desk_session.cpp LIBS Updraft::desk Updraft::desk_net Updraft::desk_relay Updraft::tls_openssl updraft_testsupport)
 updraft_add_test(tst_lite SOURCES lite/tst_lite.cpp lite/LiteFixture.h LIBS Updraft::lite Updraft::model Updraft::publish updraft_testsupport)
 # part of the Windows 9x client that needs no Windows
-updraft_add_test(tst_lite_network SOURCES lite/tst_lite_network.cpp lite/LiteFixture.h LIBS Updraft::lite Updraft::model)
+updraft_add_test(tst_lite_network SOURCES lite/tst_lite_network.cpp lite/LiteFixture.h LIBS Updraft::lite Updraft::model Updraft::certs)
 updraft_add_test(tst_batch_wrapper SOURCES lite/tst_batch_wrapper.cpp ${CMAKE_SOURCE_DIR}/apps/updraft9x/src/BatchWrapper.cpp LIBS Updraft::lite)
 target_include_directories(tst_batch_wrapper PRIVATE ${CMAKE_SOURCE_DIR}/apps/updraft9x/src)
 updraft_add_test(tst_fuzz_lite SOURCES fuzz/tst_fuzz_lite.cpp lite/SitSamples.h LIBS Updraft::lite)

@@ -2,7 +2,7 @@
 ;
 ; Payload layout (assembled by the `updraft_windows_installer` CMake target):
 ;   bin/   updraft.exe updraftd.exe updraftctl.exe updraft-setup.exe updraft-setup-static.exe, the MSVC runtime, Qt's DLLs and plugins
-;   etc/   agent.json.sample           <- operators replace the sample's public_key/policy_repo before first start
+;   etc/   agent.json.sample           <- operators replace the sample's root_certificate/policy_repo before first start
 ;
 ; Build:  cmake -DUPDRAFT_WINDOWS_SUPPORT=ON -DUPDRAFT_WINDOWS_INSTALLER=ON ... && cmake --build . --target updraft_windows_installer
 ; Run:    UpdraftSetup.exe /S [/D=C:\Tools\Updraft]   (the self-contained stub has no wizard, so installs are silent)

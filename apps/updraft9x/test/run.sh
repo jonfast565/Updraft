@@ -14,8 +14,7 @@ CTL="${CTL:-$ROOT/build/mac-debug/apps/updraftctl/updraftctl}"
 OUT="$ROOT/build/win95-test/run"
 rm -rf "$OUT"; mkdir -p "$OUT/quick/APP" "$OUT/slow/APP" "$OUT/window/APP" "$OUT/files"
 SETUP="$ROOT/build/win9x/testsetup.exe"
-"$CTL" keygen --out "$OUT/test" >/dev/null
-KEY=$(ls "$OUT"/test*.key | head -1); PUB=$(tr -d '\n' < "$(ls "$OUT"/test*.pub | head -1)")
+. "$ROOT/tools/oldsystems/test-fleet.sh"; make_fleet "$OUT/fleet"
 
 printf '# Good 1.0\n\n- Works **without** a network\n- Starts twice as fast\n- No longer stops when a name has an accent: \xc3\xa9, \xc3\xbc\n- Smaller\n- More languages\n' > "$OUT/files/notes.md"
 
@@ -24,14 +23,15 @@ publish() {   # machine product file [external-add options]
   "$CTL" external add "$file" --platform windows9x-x86 --type custom "$@" -o "$OUT/files/$product.json" >/dev/null
   "$CTL" release create --key "$KEY" --product "$product" --version 1.0.0 --external "$OUT/files/$product.json" --notes-file "$OUT/files/notes.md" --to "dir:$to" >/dev/null
   "$CTL" policy promote "$product" 1.0.0 --file "$to/channels.json" --key "$KEY" >/dev/null
+  publish_trust "$to"
 }
 script() { printf '%b' "$2" > "$OUT/files/$1"; echo "$OUT/files/$1"; }
 settings() {   # machine products...; URL and APP for other than the folder on its disk
   local at="$OUT/$1/${APP:-APP}" names; shift
   mkdir -p "$at"
   names=$(printf '{"name":"%s"},' "$@")
-  printf '{"public_key":"%s","source":{"url":"%s"},"external_installers":{"enabled":true,"products":[%s"none"]},"products":[%s{"name":"notallowed"}]}\n' \
-    "$PUB" "${URL:-file:///C:/UPDRAFT/UPDATES}" "$(printf '"%s",' "$@")" "$names" > "$at/config.jsn"
+  printf '{"root_certificate":"%s","source":{"url":"%s"},"external_installers":{"enabled":true,"products":[%s"none"]},"products":[%s{"name":"notallowed"}]}\n' \
+    "$CERT" "${URL:-file:///C:/UPDRAFT/UPDATES}" "$(printf '"%s",' "$@")" "$names" > "$at/config.jsn"
   cp "$ROOT/build/win9x/updraft9x.exe" "$at/UPDRAFT9X.EXE"
 }
 
@@ -123,7 +123,7 @@ expect quick CHECK.TXT 'Not allowed in the settings'
 expect quick 'GOOD ONE.TXT' 'installed by testsetup, 2 arguments'
 expect quick SCRIPT.TXT 'one two'
 expect quick BUSY.TXT 'already running'
-expect quick OLDER.TXT 'which was already used here'
+expect quick OLDER.TXT 'was already used here'
 expect quick HALF.TXT 'Interrupted: 1.0.0 may be half installed'
 for line in 'good  1.0.0' 'restart  1.0.0  Restart to finish' 'bad  -  Failed: Ended with code 5' 'script  1.0.0' 'code3  1.0.0' \
             'badscript  -  Failed: Ended with code 199' 'exits  -  Failed: The script did not reach its end' 'halfway  -  Failed: Ended with code 3' 'tampered  -  Not checked'; do

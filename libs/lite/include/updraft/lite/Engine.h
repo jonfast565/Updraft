@@ -5,7 +5,7 @@
 #include "updraft/lite/State.h"
 #include "updraft/model/Manifest.h"
 #include "updraft/model/Policy.h"
-#include "updraft/model/TrustedKeys.h"
+#include "updraft/model/Trust.h"
 
 #include <map>
 #include <optional>
@@ -64,8 +64,9 @@ private:
         bool settings = false;   // Refused by the machine's own settings
     };
 
-    std::string followKeys();                    // a newer keys.json, when there is one
-    std::string acceptPolicy(const Policy &policy, const std::string &sha256);   // "" = accepted and remembered
+    std::string followTrust();                   // a newer trust.json, when there is one: "" or why it was not used
+    std::string scopeId() const;                 // what the trust file calls this machine: the agent's hash
+    std::string acceptPolicy(const Policy &policy, const std::string &sha256, const std::string &signer);   // "" = accepted and remembered
     Offer offerFor(const Policy &policy, const Product &product) const;
     std::string refusal(const Manifest &manifest, const Product &product, bool *settings) const;
     std::string ownerRefusal(const InstallerSpec &spec, const Product &product) const;
@@ -83,7 +84,7 @@ private:
     std::string m_folder;
     StateFile m_file;
     State m_state;
-    TrustedKeys m_keys;
+    Trust m_trust;
     std::map<std::string, Offer> m_offers;
 };
 

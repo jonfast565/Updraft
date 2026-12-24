@@ -77,8 +77,9 @@ std::string Engine::clock() const { return when(m_host.now()); }
 std::vector<std::pair<std::string, std::string>> Engine::facts() const
 {
     std::vector<std::pair<std::string, std::string>> out{{"Updraft", kVersion.toString()}, {"Platform", platform()}, {"Machine", machineId()}, {"Updates from", m_config.updates.text()}};
-    out.push_back({"Policy serial", m_state.policySerial < 0 ? "none yet" : std::to_string(m_state.policySerial)});
+    out.push_back({"Policy serial", m_state.policies.lastSerial() < 0 ? "none yet" : std::to_string(m_state.policies.lastSerial())});
     out.push_back({"Installers", m_config.external.enabled ? "allowed for " + std::to_string(m_config.external.products.size()) + " products" : "off"});
+    out.push_back({"Trust file", m_trust.file() ? std::to_string(m_trust.serial()) : "none yet"});
     if (!m_config.hostGroups.empty()) out.push_back({"Groups", Text::join(m_config.hostGroups, ", ")});
     return out;
 }
@@ -89,7 +90,8 @@ bool Engine::open(std::string *why)
     auto state = m_file.load(why);
     if (!state) return false;
     m_state = std::move(*state);
-    m_keys = TrustedKeys(m_config.publicKey, {}, m_state.keys);
+    m_trust = Trust(m_config.rootKey);
+    m_trust.restore(m_state.trust);
     const base::TimePoint started = m_host.now() - std::chrono::seconds(m_host.uptimeSeconds());
     for (auto &[name, p] : m_state.products)
         if (p.restartAsked && started > *p.restartAsked) p.restartAsked.reset();
@@ -99,50 +101,56 @@ bool Engine::open(std::string *why)
 bool Engine::check(std::string *why)
 {
     m_offers.clear();
-    auto found = Release::policy(m_host, m_config, m_keys);
-    std::string keys;
-    if (found || found.error().kind != base::Error::Kind::Io) {   // a server that is not there is not asked twice
-        const std::int64_t before = m_keys.sequence();
-        keys = followKeys();
-        if (m_keys.sequence() != before) found = Release::policy(m_host, m_config, m_keys);   // it may be good now, or no longer
-    }
-    if (!found) { *why = found.error().message + (keys.empty() ? "" : " (" + keys + ")"); return false; }
-    *why = acceptPolicy(found->policy, found->sha256);
+    // Read before the trust file and checked after it: whoever replaces both puts the trust file there first.
+    const auto file = Release::policy(m_host, m_config);
+    if (!file) { *why = file.error().message; return false; }   // a server that is not there is not asked twice
+    const std::string trust = followTrust();
+    std::string signer;
+    std::string bad = m_trust.verifyPolicy(file->bytes, file->signature, scopeId(), m_host.now(), &signer);
+    if (!bad.empty()) { *why = m_config.policyPath + ": " + bad + (trust.empty() ? "" : " (" + trust + ")"); return false; }
+    const auto policy = Policy::fromJson(file->bytes, &bad);
+    if (!policy) { *why = "The policy is invalid: " + bad; return false; }
+    *why = acceptPolicy(*policy, base::Crypto::sha256Hex(file->bytes), signer);
     if (!why->empty()) return false;
-    for (const Product &p : m_config.products) m_offers[p.name] = offerFor(found->policy, p);
+    for (const Product &p : m_config.products) m_offers[p.name] = offerFor(*policy, p);
     return true;
 }
 
-// "" or why the file was not used. Having none is not worth a word: most folders don't.
-std::string Engine::followKeys()
+std::string Engine::scopeId() const
 {
+    return base::Crypto::sha256Hex(base::Crypto::toBase64(m_config.rootKey) + "|" + machineId()).substr(0, 32);
+}
+
+std::string Engine::followTrust()
+{
+    const auto file = Release::trust(m_host, m_config);
+    if (!file) return m_trust.file() ? std::string() : file.error().message;   // the one known goes on being good
+    Trust next = m_trust;
     std::string why;
-    const auto file = Release::keys(m_host, m_config, &why);
-    if (!file) return {};
-    TrustedKeys next = m_keys;
-    const auto result = next.adopt(*file, &why);
-    if (result == TrustedKeys::Adopted::Refused) return why;
-    if (result == TrustedKeys::Adopted::Same) return {};
+    const auto taken = next.take(file->bytes, file->signature, &why);
+    if (taken == Trust::Taken::Refused) return why;
+    if (taken == Trust::Taken::Same) return {};
     State state = m_state;
-    state.keys = next.toJson();
+    state.trust = next.toJson();
     if (!m_file.save(state, &why)) return why;   // not remembered, not used
     m_state = std::move(state);
-    m_keys = std::move(next);
+    m_trust = std::move(next);
     return {};
 }
 
 // Someone who can only put an old, still correctly signed policy in the folder gets no further than this.
-std::string Engine::acceptPolicy(const Policy &policy, const std::string &sha256)
+std::string Engine::acceptPolicy(const Policy &policy, const std::string &sha256, const std::string &signer)
 {
     const std::string serial = "Policy " + std::to_string(policy.serial);
     if (policy.serial < m_config.minPolicySerial) return serial + " is older than the " + std::to_string(m_config.minPolicySerial) + " the settings ask for";
     if (policy.expired(m_host.now())) return serial + " expired " + when(*policy.expires) + ". Is this computer's clock right?";
-    if (policy.serial < m_state.policySerial) return serial + " is older than " + std::to_string(m_state.policySerial) + ", which was already used here";
-    if (policy.serial == m_state.policySerial)
-        return sha256 == m_state.policySha256 ? std::string() : serial + " changed without a new number";
+    using Verdict = AcceptedSerials::Verdict;
+    const Verdict v = m_state.policies.judge(policy.serial, sha256, m_trust, scopeId());
+    if (v == Verdict::Older) return serial + " is older than one that was already used here";
+    if (v == Verdict::Conflict) return serial + " changed without a new number";
+    if (v == Verdict::Same) return {};
     State next = m_state;
-    next.policySerial = policy.serial;
-    next.policySha256 = sha256;
+    next.policies.accept(signer, policy.serial, sha256);
     std::string why;
     if (!m_file.save(next, &why)) return why;
     m_state = std::move(next);
@@ -158,7 +166,9 @@ Engine::Offer Engine::offerFor(const Policy &policy, const Product &product) con
     if (r.action == Action::Blocked) return {Offer::Kind::Refused, r.target, r.reason, {}};
     if (r.action == Action::Downgrade) return {Offer::Kind::Refused, r.target, "The publisher wants " + r.target->toString() + ": going back is not supported here", {}};
     if (r.action == Action::None) return {Offer::Kind::Current, {}, ctx.installed ? std::string() : r.reason, {}};
-    const auto manifest = Release::manifest(m_host, m_config, m_keys, product, *r.target);
+    const auto manifest = Release::manifest(m_host, m_config, product, *r.target, [this](const Release::Signed &f) {
+        return m_trust.verifyRelease(f.bytes, f.signature, scopeId(), m_host.now());
+    });
     if (!manifest) return {Offer::Kind::Refused, r.target, manifest.error().message, {}};
     bool settings = false;
     if (const std::string why = refusal(*manifest, product, &settings); !why.empty()) return {Offer::Kind::Refused, r.target, why, {}, {}, settings};

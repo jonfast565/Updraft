@@ -23,7 +23,7 @@ struct UPDRAFT_LITE_EXPORT Product {
 struct UPDRAFT_LITE_EXPORT Config {
     static constexpr std::size_t kMaxBytes = 256 * 1024;
 
-    std::string publicKey;             // base64 Ed25519
+    std::string rootKey;               // the key in root_certificate, 32 raw bytes: its trust file says who may sign
     Address updates;                   // what source.url names
     std::string policyPath = "channels.json";
     std::int64_t minPolicySerial = 0;
