@@ -62,7 +62,7 @@ void ShelfPane::fill()
         for (int i = 0; i < shelf.count(); ++i) items.push_back({shelf.at(i).name, shelf.at(i).state.text});
         m_icons.fill(std::move(items), shelf.row());
     } else m_list.fill(Contents::columns(kTab), m_contents.rows(kTab), shelf.row(), true);
-    Controls::text(m_what, what());
+    Controls::text(m_what, what(m_contents, kTab));
     Controls::title(m_view, asIcons() ? "As List" : "As Icons");
     showChosen();
 }
@@ -74,10 +74,10 @@ void ShelfPane::again()
     m_redraw(kAll);
 }
 
-std::string ShelfPane::what() const
+std::string ShelfPane::what(const Contents &contents, Contents::Tab tab)
 {
-    const Shelf &shelf = m_contents.shelf();
-    return shelf.narrowed() + (shelf.sought().empty() ? "" : ": \xD2" + shelf.sought() + "\xD3");   // in the Mac's own quotes
+    const std::string &sought = contents.sought(tab);
+    return contents.narrowed(tab) + (sought.empty() ? "" : ": \xD2" + sought + "\xD3");   // in the Mac's own quotes
 }
 
 void ShelfPane::showChosen()

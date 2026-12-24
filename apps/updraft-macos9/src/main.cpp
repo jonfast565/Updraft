@@ -63,8 +63,8 @@ public:
 private:
     static constexpr short kInsertBelowOthers = -1;   // Apple's kInsertHierarchicalMenu
     using Action = macos9::MainWindow::Action;
-    enum { kMenuBar = 128, kAppleMenu = 128, kFileMenu = 129, kProductMenu = 130, kHistoryMenu = 131, kSoftwareMenu = 132, kPauseItem = 3, kQuitItem = 5, kFilters = 3, kCopyItem = 5,
-           kIconsItem = 5, kListItem = 6, kFindItem = 8, kShowAllItem = 13, kFilterMenu = 133 };   // kFilterMenu and the next two: in the order of lite::Shelf::By
+    enum { kMenuBar = 128, kAppleMenu = 128, kFileMenu = 129, kProductMenu = 130, kHistoryMenu = 131, kSoftwareMenu = 132, kPauseItem = 3, kFindItem = 5, kQuitItem = 7, kFilters = 3, kCopyItem = 5,
+           kIconsItem = 5, kListItem = 6, kShowAllItem = 11, kFilterMenu = 133 };   // kFilterMenu and the next two: in the order of lite::Shelf::By
     static constexpr struct { short menu, item; Action action; } kItems[] = {
         {kFileMenu, 1, Action::Check}, {kFileMenu, 2, Action::UpdateAll}, {kProductMenu, 1, Action::Install}, {kProductMenu, 2, Action::NextWindow},
         {kProductMenu, 3, Action::AtTime}, {kProductMenu, 5, Action::Skip}, {kProductMenu, 6, Action::OfferAgain}, {kProductMenu, 7, Action::Channel},
@@ -182,7 +182,7 @@ private:
             if (menu == i.menu && item == i.item) return m_window.act(i.action);
         if (menu == kFileMenu && item == kPauseItem) m_window.act(m_window.contents().isPaused() ? Action::Resume : Action::Pause);
         if (menu == kSoftwareMenu && (item == kIconsItem || item == kListItem)) m_window.shelf().icons(item == kIconsItem);
-        if (menu == kSoftwareMenu && item == kFindItem) m_window.shelf().find();
+        if (menu == kFileMenu && item == kFindItem) m_window.find();
         if (menu == kSoftwareMenu && item == kShowAllItem) m_window.shelf().showAll();
         if (menu >= kFilterMenu && menu < kFilterMenu + lite::Shelf::kFilters && item > 0) m_window.shelf().filter(lite::Shelf::By(menu - kFilterMenu), item - 1);
         if (menu == kHistoryMenu && item == kCopyItem) m_window.copy();

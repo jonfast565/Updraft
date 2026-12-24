@@ -78,8 +78,13 @@ bool Shelf::wanted(const Package &p) const
     const auto other = [this](By by, const std::string &has) { return filter(by) > 0 && has != choices(by)[std::size_t(filter(by))]; };
     if (other(By::Category, p.category) || other(By::Publisher, p.publisher)) return false;
     if (!SoftwareOffer::wanted(SoftwareOffer::Wanted(filter(By::State)), SoftwareOffer::Standing(p.rank), p.isInstalled)) return false;
-    const std::string all = Text::lower(p.name + "\n" + p.publisher + "\n" + p.summary + "\n" + p.tags);
-    for (const std::string &word : Text::split(Text::lower(m_sought), ' '))
+    return has(p.name + "\n" + p.publisher + "\n" + p.summary + "\n" + p.tags, m_sought);
+}
+
+bool Shelf::has(const std::string &text, const std::string &words)
+{
+    const std::string all = Text::lower(text);
+    for (const std::string &word : Text::split(Text::lower(words), ' '))
         if (all.find(word) == std::string::npos) return false;
     return true;
 }

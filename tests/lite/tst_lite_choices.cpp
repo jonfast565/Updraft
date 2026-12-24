@@ -360,6 +360,71 @@ public:
         w.filter(Contents::Filter::Installs);
         UPDRAFT_COMPARE(w.rows(Contents::Tab::History).size(), std::size_t(2));
     }
+
+    static Contents three()
+    {
+        lite::View v;
+        const auto add = [&](const char *name, const char *state, bool can) {
+            lite::View::Software s;
+            s.name = s.title = name, s.target = "2.0", s.channel = "stable", s.state.text = state, s.canInstall = can;
+            v.software.push_back(s);
+        };
+        add("Fonts", "Ready", true);
+        add("Paint Shop", "Up to date", false);
+        add("Paint Tools", "Ready", true);
+        v.canUpdate = true;
+        v.history = {{"2026-12-24 09:00", "Paint Tools", "1.0", {lite::View::Tone::Success, "Installed"}, ""}, {"2026-12-23 09:00", "Fonts", "2.0", {lite::View::Tone::Danger, "Failed"}, "Disk is full"},
+                     {"2026-12-22 09:00", "Fonts", "1.0", {lite::View::Tone::Success, "Installed"}, ""}};
+        Contents w;
+        w.show(v);
+        return w;
+    }
+
+    // What the search hides can't be acted on, and what is chosen stays chosen while it is shown.
+    void lookingForAnUpdate()
+    {
+        using Tab = Contents::Tab;
+        Contents w = three();
+        w.select(2);
+        w.seek(Tab::Updates, "  tools PAINT ");
+        UPDRAFT_COMPARE(w.sought(Tab::Updates), std::string("tools PAINT"));
+        UPDRAFT_COMPARE(w.rows(Tab::Updates).size(), std::size_t(1));
+        UPDRAFT_COMPARE(w.row(), 0);
+        UPDRAFT_COMPARE(w.selected(), std::string("Paint Tools"));
+        REQUIRE(w.can(Action::Install));
+        UPDRAFT_COMPARE(w.ready(), 2);                   // all of them, as "Update Now" does
+        w.seek(Tab::Updates, "fonts");
+        UPDRAFT_COMPARE(w.task(Action::Install).arguments.back(), std::string("Fonts"));
+        w.select(5);
+        UPDRAFT_COMPARE(w.selected(), std::string("Fonts"));
+        w.seek(Tab::Updates, "zzz");
+        REQUIRE((w.rows(Tab::Updates).empty() && w.selected().empty() && !w.can(Action::Install) && !w.can(Action::Skip) && w.can(Action::UpdateAll)));
+        UPDRAFT_COMPARE(w.detail().title, std::string("Nothing matches"));
+        w.seek(Tab::Updates, "");
+        UPDRAFT_COMPARE(w.rows(Tab::Updates).size(), std::size_t(3));
+        w.seek(Tab::Updates, "ready");                   // the state counts as well
+        UPDRAFT_COMPARE(w.rows(Tab::Updates).size(), std::size_t(2));
+        REQUIRE((w.sought(Tab::History).empty() && w.sought(Tab::Software).empty()));
+    }
+
+    void lookingThroughTheHistory()
+    {
+        using Tab = Contents::Tab;
+        Contents w = three();
+        w.seek(Tab::History, "fonts");
+        UPDRAFT_COMPARE(w.rows(Tab::History).size(), std::size_t(2));
+        REQUIRE(contains(w.copied(0), "Disk is full"));
+        w.filter(Contents::Filter::Installs);            // both go together
+        UPDRAFT_COMPARE(w.rows(Tab::History).size(), std::size_t(1));
+        REQUIRE(contains(w.copied(0), "Fonts 1.0"));
+        UPDRAFT_COMPARE(w.narrowed(Tab::History), std::string("Installs"));
+        w.seek(Tab::History, "disk 12-23");
+        REQUIRE((w.rows(Tab::History).empty() && w.copied(0).empty()));
+        w.filter(Contents::Filter::Everything);
+        UPDRAFT_COMPARE(w.rows(Tab::History).size(), std::size_t(1));
+        w.seek(Tab::Computer, "x");
+        REQUIRE(w.sought(Tab::Computer).empty());
+    }
 };
 
 UPDRAFT_CASE(TstLiteChoices, pausedInstallsNothingByItself)
@@ -377,3 +442,5 @@ UPDRAFT_CASE(TstLiteChoices, installsAgain)
 UPDRAFT_CASE(TstLiteChoices, aFailedHealthCheckGoesBack)
 UPDRAFT_CASE(TstLiteChoices, checksWhoSignedIt)
 UPDRAFT_CASE(TstLiteChoices, whatTheMenusOffer)
+UPDRAFT_CASE(TstLiteChoices, lookingForAnUpdate)
+UPDRAFT_CASE(TstLiteChoices, lookingThroughTheHistory)

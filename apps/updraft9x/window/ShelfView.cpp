@@ -14,7 +14,7 @@ using lite::Shelf;
 using lite::SoftwareIcons;
 
 namespace {
-constexpr int kControls[] = {IDC_SEEK_LABEL, IDC_SEEK, IDC_FILTER, IDC_FILTER_STATE, IDC_FILTER_PUBLISHER, IDC_ICONS, IDC_AS_LIST, IDC_SHELF, IDC_ABOUT, IDC_PACKAGE, IDC_FIRST, IDM_REMOVE};
+constexpr int kControls[] = {IDC_FILTER, IDC_FILTER_STATE, IDC_FILTER_PUBLISHER, IDC_ICONS, IDC_AS_LIST, IDC_SHELF, IDC_ABOUT, IDC_PACKAGE, IDC_FIRST, IDM_REMOVE};
 constexpr int kSpacing = 112, kMostWaiting = 32, kOpenFilter = 180;
 }
 
@@ -23,8 +23,7 @@ HWND ShelfView::list() const { return item(IDC_SHELF); }
 void ShelfView::setUp(HWND window)
 {
     m_window = window;
-    for (const int id : {IDC_SHELF, IDC_SEEK}) Look::sink(item(id));
-    send(IDC_SEEK, EM_LIMITTEXT, 60);
+    Look::sink(item(IDC_SHELF));
     for (int i = 0; i < Shelf::kFilters; ++i) send(IDC_FILTER + i, CB_SETDROPPEDWIDTH, kOpenFilter);   // wider than the field: names are long
     // Not every Windows can set how far apart icons are; the message then answers 0.
     m_wide = send(IDC_SHELF, LVM_SETICONSPACING, 0, MAKELONG(kSpacing, 74)) != 0 ? kSpacing : GetSystemMetrics(SM_CXICONSPACING);
@@ -213,19 +212,10 @@ void ShelfView::sort(int column)
     fill();
 }
 
-void ShelfView::seek()
-{
-    char text[64];
-    m_contents.shelf().seek(std::string(text, GetDlgItemTextA(m_window, IDC_SEEK, text, sizeof text)));
-    fill();
-}
-
 void ShelfView::showAll()
 {
     m_contents.shelf().showAll();
-    m_filling = true;
     SetDlgItemTextA(m_window, IDC_SEEK, "");
-    m_filling = false;
     addFilters();
     fill();
 }
@@ -243,7 +233,6 @@ void ShelfView::enter()
 
 bool ShelfView::command(int id, int what)
 {
-    if (id == IDC_SEEK) return what != EN_CHANGE || m_filling || (seek(), true);
     if (id >= IDC_FILTER && id < IDC_FILTER + Shelf::kFilters) {
         if (what == CBN_SELCHANGE && !m_filling) m_contents.shelf().filter(Shelf::By(id - IDC_FILTER), int(send(id, CB_GETCURSEL))), fill();
         return true;
@@ -254,12 +243,8 @@ bool ShelfView::command(int id, int what)
     }
     if (id == IDM_ICONS || id == IDM_AS_LIST) return setIcons(id == IDM_ICONS), true;
     if (id >= IDM_BY_NAME && id <= IDM_BY_STATE) return sort(id - IDM_BY_NAME), true;
-    if (id == IDM_FIND) return SendMessageA(m_window, WM_NEXTDLGCTL, WPARAM(item(IDC_SEEK)), TRUE), true;
     if (id == IDM_SHOW_ALL) return showAll(), true;
-    if (id == IDOK) return enter(), true;
-    if (id != IDCANCEL || GetFocus() != item(IDC_SEEK) || m_contents.shelf().sought().empty()) return false;
-    SetDlgItemTextA(m_window, IDC_SEEK, "");   // Escape empties the search first
-    return true;
+    return id == IDOK && (enter(), true);
 }
 
 bool ShelfView::notified(const NMHDR &what)

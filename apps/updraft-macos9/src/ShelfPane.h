@@ -29,6 +29,7 @@ public:
     void filter(lite::Shelf::By by, int index);
     void showAll();
     void find();                              // asks what for
+    static std::string what(const lite::Contents &contents, lite::Contents::Tab tab);   // "Design, Installed: \"letters\""
 
 private:
     bool asIcons() const { return m_contents.shelf().icons(); }
@@ -37,7 +38,6 @@ private:
     void chosen(int row);
     void choose(int row);
     void type(char c);
-    std::string what() const;                 // "Design, Installed: \"letters\""
 
     lite::Contents &m_contents;
     lite::Host &m_host;

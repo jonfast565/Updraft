@@ -19,6 +19,7 @@ class UPDRAFT_UI_EXPORT HistoryModel : public QAbstractListModel {
     Q_PROPERTY(bool anything READ anything NOTIFY refreshed FINAL)     // something happened, whatever the filter shows
     Q_PROPERTY(bool hasOlder READ hasOlder NOTIFY refreshed FINAL)
     Q_PROPERTY(int show READ show WRITE setShow NOTIFY refreshed FINAL)
+    Q_PROPERTY(QString search READ search WRITE setSearch NOTIFY refreshed FINAL)
     Q_PROPERTY(QString current READ current WRITE select NOTIFY refreshed FINAL)
     Q_PROPERTY(bool chosen READ chosen NOTIFY refreshed FINAL)
     Q_PROPERTY(QString title READ title NOTIFY refreshed FINAL)
@@ -52,6 +53,9 @@ public:
     bool hasOlder() const;
     int show() const { return m_show; }
     void setShow(int show);
+    QString search() const { return m_search; }
+    void setSearch(const QString &text);
+    Q_INVOKABLE void showAll();                      // without the search and the filter
     QString current() const { return m_current; }
     void select(const QString &key);
     bool chosen() const { return !selected().key.isEmpty(); }
@@ -73,7 +77,7 @@ private:
     QtAgentClient *m_agent;
     QList<Entry> m_entries;
     Show m_show = Installs;
-    QString m_current;
+    QString m_current, m_search;
     bool m_picked = false;                           // an older one was picked; else the newest is shown
 };
 

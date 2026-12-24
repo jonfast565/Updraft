@@ -7,6 +7,12 @@ T.ApplicationWindow {
     id: win
     required property AgentDesk desk
     signal quitAsked
+    // In the list that is open; this computer's page has none, so it looks for software there.
+    function find(): void {
+        if (desk.place === AgentDesk.Updates) updatesList.find();
+        else if (desk.place === AgentDesk.History) historyList.find();
+        else if (desk.software.offered || desk.place === AgentDesk.Software) { desk.place = AgentDesk.Software; software.find(); }
+    }
     title: qsTr("Updraft")
     width: 820
     height: 520
@@ -16,7 +22,7 @@ T.ApplicationWindow {
     font.pixelSize: Theme.body
     menuBar: Qt.platform.os === "osx" ? bar.createObject(win) as T.MenuBar : null
 
-    Component { id: bar; AgentMenus { desk: win.desk; onQuitAsked: win.quitAsked(); onColorsAsked: colors.open() } }
+    Component { id: bar; AgentMenus { desk: win.desk; onQuitAsked: win.quitAsked(); onColorsAsked: colors.open(); onFindAsked: win.find() } }
     Shortcut { sequences: [StandardKey.Refresh]; onActivated: win.desk.check() }
     Shortcut { sequences: [StandardKey.Close]; onActivated: win.close() }
     Shortcut { sequences: [StandardKey.Quit]; enabled: Qt.platform.os !== "osx"; onActivated: win.quitAsked() }
@@ -24,7 +30,7 @@ T.ApplicationWindow {
     Shortcut { sequence: "Ctrl+2"; onActivated: win.desk.place = AgentDesk.History }
     Shortcut { sequence: "Ctrl+3"; onActivated: win.desk.place = AgentDesk.Computer }
     Shortcut { sequence: "Ctrl+4"; enabled: win.desk.software.offered; onActivated: win.desk.place = AgentDesk.Software }
-    Shortcut { sequences: [StandardKey.Find]; enabled: win.desk.place === AgentDesk.Software; onActivated: software.find() }
+    Shortcut { sequences: [StandardKey.Find]; onActivated: win.find() }
 
     Workspace {
         id: space
@@ -32,8 +38,8 @@ T.ApplicationWindow {
         listShown: win.desk.place === AgentDesk.Updates || win.desk.place === AgentDesk.History
         sidebar: AgentSidebar { anchors.fill: parent; desk: win.desk; narrow: space.narrow }
         list: [
-            UpdatesList { anchors.fill: parent; visible: win.desk.place === AgentDesk.Updates; desk: win.desk },
-            HistoryList { anchors.fill: parent; visible: win.desk.place === AgentDesk.History; history: win.desk.history }
+            UpdatesList { id: updatesList; anchors.fill: parent; visible: win.desk.place === AgentDesk.Updates; desk: win.desk },
+            HistoryList { id: historyList; anchors.fill: parent; visible: win.desk.place === AgentDesk.History; history: win.desk.history }
         ]
         detail: [
             UBanner {

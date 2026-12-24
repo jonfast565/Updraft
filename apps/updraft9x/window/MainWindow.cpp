@@ -130,6 +130,8 @@ void MainWindow::setUp()
 {
     Look::sink(item(IDC_LIST));
     Look::sink(item(IDC_NOTES));
+    Look::sink(item(IDC_SEEK));
+    send(IDC_SEEK, EM_LIMITTEXT, 60);
     RECT inside;
     GetClientRect(m_window, &inside);
     int parts[] = {inside.right * 11 / 20, -1};
@@ -200,7 +202,11 @@ void MainWindow::copy()
 
 void MainWindow::command(int id, int what)
 {
-    if (id == IDM_FIND || id == IDM_SHOW_ALL || id == IDM_ICONS || id == IDM_AS_LIST) openTab(int(Tab::Software));
+    if (id == IDC_SEEK) return what == EN_CHANGE ? seek() : setEnter();   // the others: it got the focus or lost it
+    if (id == IDM_FIND) return find();
+    if (id == IDCANCEL && seeking() && !m_contents.sought(m_tab).empty()) { SetDlgItemTextA(m_window, IDC_SEEK, ""); return; }   // Escape empties the search first
+    if (id == IDOK && m_tab != Tab::Software) { if (send(IDC_LIST, LVM_GETITEMCOUNT) > 0) SetFocus(list()); return; }
+    if (id == IDM_SHOW_ALL || id == IDM_ICONS || id == IDM_AS_LIST) openTab(int(Tab::Software));
     if (id == IDC_FIRST) return perform(m_contents.mainButton(Tab::Software).action);
     if ((m_tab == Tab::Software || id >= IDC_SHELF) && m_shelf.command(id, what)) return;
     for (const auto &a : kActions)
@@ -230,25 +236,50 @@ bool MainWindow::notified(const NMHDR &what)
     return false;
 }
 
-// The list has the whole tab, except above what is said about a product.
+void MainWindow::seek()
+{
+    if (m_filling) return;
+    char text[64];
+    m_contents.seek(m_tab, std::string(text, GetDlgItemTextA(m_window, IDC_SEEK, text, sizeof text)));
+    if (m_tab == Tab::Software) return m_shelf.fill();
+    addRows();
+    showDetail();
+    showState();
+    setEnter();
+}
+
+void MainWindow::find()
+{
+    if (!Contents::canSeek(m_tab)) openTab(int(Tab::Software));
+    SendMessageA(m_window, WM_NEXTDLGCTL, WPARAM(item(IDC_SEEK)), TRUE);
+}
+
+// There is no button IDOK: Enter must not install what nobody looks at, nor everything when only what was found shows.
+void MainWindow::setEnter() { SendMessageA(m_window, DM_SETDEFID, m_tab == Tab::Software || seeking() || !m_contents.sought(m_tab).empty() ? IDOK : IDM_UPDATE, 0); }
+
+// The list has the whole tab, except below the search and above what is said about a product.
 void MainWindow::openTab(int tab)
 {
     m_tab = Tab(tab);
     const HWND before = GetFocus();   // hidden, it would lose the focus to any button
     send(IDC_TABS, TCM_SETCURSEL, WPARAM(tab));
+    const bool seeks = Contents::canSeek(m_tab);
     const RECT rows = place(IDC_LIST), detail = place(IDC_DETAIL);
+    const int top = place(seeks ? IDC_SHELF : IDC_SEEK).top;
     const int gap = 6, bottom = m_tab == Tab::Updates ? detail.top - gap : detail.bottom;
     m_filling = true;
-    MoveWindow(item(IDC_LIST), rows.left, rows.top, rows.right - rows.left, bottom - rows.top, TRUE);
+    MoveWindow(item(IDC_LIST), rows.left, top, rows.right - rows.left, bottom - top, TRUE);
     addColumns();
+    SetDlgItemTextA(m_window, IDC_SEEK, m_contents.sought(m_tab).c_str());
     m_filling = false;
     addRows();
     for (const int id : {IDC_DETAIL, IDC_TONE, IDC_TEXT, IDM_INSTALL}) show(id, m_tab == Tab::Updates);
+    for (const int id : {IDC_SEEK_LABEL, IDC_SEEK}) show(id, seeks);
     show(IDC_LIST, m_tab != Tab::Software);
     m_shelf.show(m_tab == Tab::Software);
     showDetail();
-    SendMessageA(m_window, DM_SETDEFID, m_tab == Tab::Software ? IDOK : IDM_UPDATE, 0);   // there is no such button: Enter must not install what nobody looks at
     if (before && !IsWindowVisible(before)) SetFocus(list());
+    setEnter();
 }
 
 void MainWindow::addColumns()

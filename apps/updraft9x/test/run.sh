@@ -6,7 +6,8 @@
 # Three machines run side by side: one for the quick cases, one for the installer that never ends and the vendor's own, and one
 # for the window, which leaves pictures of itself in build/win95-test/run/window/result. With QEMU=1 a fourth one gets its
 # updates from updraft-fleet-server, over HTTP and gopher.
-# A machine of its own opens the software that people can choose: its pictures are in build/win95-test/run/shelf/result. ONLY=shelf runs just that one.
+# A machine of its own opens the software that people can choose: its pictures are in build/win95-test/run/shelf/result. ONLY=shelf runs just that one,
+# and ONLY=find the one that searches the updates and the history.
 # With build/win9x-next, a client built with -DUPDRAFT_CLIENT_VERSION=0.2.0, one more machine replaces its client and window while
 # both run.
 # BUILD=win31-test RUN=run31 tries build/win31-test, a client built with -DUPDRAFT_TEST_WIN31=ON, in a folder of its own: it does on
@@ -19,7 +20,7 @@ CTL="${CTL:-$ROOT/build/mac-debug/apps/updraftctl/updraftctl}"
 BUILD="$ROOT/build/${BUILD:-win9x}"
 OUT="$ROOT/build/win95-test/${RUN:-run}"
 SHORTCUTS=1; case $BUILD in *win31*) SHORTCUTS=;; esac   # 3.1 has none
-rm -rf "$OUT"; mkdir -p "$OUT/quick/APP" "$OUT/slow/APP" "$OUT/window/APP" "$OUT/shelf/APP" "$OUT/files"
+rm -rf "$OUT"; mkdir -p "$OUT/quick/APP" "$OUT/slow/APP" "$OUT/window/APP" "$OUT/shelf/APP" "$OUT/find/APP" "$OUT/files"
 SETUP="$BUILD/testsetup.exe"
 . "$ROOT/tools/oldsystems/test-fleet.sh"; make_fleet "$OUT/fleet"
 
@@ -60,6 +61,17 @@ cp "$BUILD/Updraft.exe" "$OUT/shelf/APP/UPDRAFT.EXE"; cp "$BUILD/drive.exe" "$OU
   printf 'DRIVE.EXE text:215, pick:224,4 shot:12STATE.BMP pick:224,0 pick:225,3 shot:13BY.BMP pick:223,1 shot:14BOTH.BMP menu:132 wait:500 shot:15ALL.BMP > DRIVE4.TXT\r\n'
 } > "$OUT/shelf/GO.BAT"
 if [ "${ONLY:-}" = shelf ]; then exec "$ROOT/tools/win9x/run-on-windows95.sh" "$IMAGE" "$OUT/shelf" 240; fi
+
+for p in good bad script; do publish find $p "$SETUP" --arg "/FILE=C:\\UPDRAFT\\$p.TXT"; done
+settings find good bad script
+cp "$BUILD/Updraft.exe" "$OUT/find/APP/UPDRAFT.EXE"; cp "$BUILD/drive.exe" "$OUT/find/DRIVE.EXE"
+{
+  # one is found; Enter in the field goes to the list, and neither there nor here it installs anything (LOOKED.JSN); nothing is found; Escape shows all again
+  printf 'APP\\UPDRAFT.EXE\r\nDRIVE.EXE wait:9000 menu:124 text:215,bad shot:1FOUND.BMP key:13,215 wait:500 key:13,201 wait:3000 shot:2ENTER.BMP menu:124 text:215,zzz shot:3NONE.BMP key:27,215 shot:4ALL.BMP > DRIVE1.TXT\r\ncopy APP\\state.jsn LOOKED.JSN\r\n'
+  # what was found is what "Install Now" installs; the history has it, and has a search of its own; This Computer has none
+  printf 'DRIVE.EXE text:215,script press:104 wait:9000 shot:5GOT.BMP key:39,207 key:39,207 text:215,script shot:6HIST.BMP text:215,zzz shot:7NONE.BMP key:39,207 shot:8THIS.BMP menu:124 shot:9SHELF.BMP > DRIVE2.TXT\r\ncopy APP\\state.jsn STATE.JSN\r\n'
+} > "$OUT/find/GO.BAT"
+if [ "${ONLY:-}" = find ]; then exec "$ROOT/tools/win9x/run-on-windows95.sh" "$IMAGE" "$OUT/find" 180; fi
 
 publish quick good "$SETUP" --arg '/FILE=C:\UPDRAFT\GOOD ONE.TXT' --arg 'say "hi"'
 cp "$OUT/quick/UPDATES/channels.json" "$OUT/files/older.json"; cp "$OUT/quick/UPDATES/channels.json.sig" "$OUT/files/older.json.sig"
@@ -202,9 +214,10 @@ fi
 "$ROOT/tools/win9x/run-on-windows95.sh" "$IMAGE" "$OUT/quick" 240 & A=$!
 "$ROOT/tools/win9x/run-on-windows95.sh" "$IMAGE" "$OUT/slow" 400 & B=$!
 "$ROOT/tools/win9x/run-on-windows95.sh" "$IMAGE" "$OUT/shelf" 240 & G=$!
+"$ROOT/tools/win9x/run-on-windows95.sh" "$IMAGE" "$OUT/find" 240 & H=$!
 "$ROOT/tools/win9x/run-on-windows95.sh" "$IMAGE" "$OUT/package" 240 & E=$!
 [ -z "$SELF" ] || { "$ROOT/tools/win9x/run-on-windows95.sh" "$IMAGE" "$OUT/self" 240 & F=$!; }
-failed=0; wait $A || failed=1; wait $B || failed=1; wait $C || failed=1; wait $E || failed=1; wait $G || failed=1; [ -z "$SELF" ] || wait $F || failed=1
+failed=0; wait $A || failed=1; wait $B || failed=1; wait $C || failed=1; wait $E || failed=1; wait $G || failed=1; wait $H || failed=1; [ -z "$SELF" ] || wait $F || failed=1
 [ -z "$SERVER" ] || wait $D || failed=1
 
 expect() {   # machine file text

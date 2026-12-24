@@ -64,6 +64,7 @@ public:
     };
 
     explicit SoftwareShelf(quick_style::PictureShelf *pictures, QObject *parent = nullptr);
+    static bool has(const QStringList &texts, const QString &search);   // every word of it is in one of them: how every search here looks
     void keepIn(QSettings *settings);                              // the chosen view, remembered on this computer; null: not
 
     void put(QList<Item> items);

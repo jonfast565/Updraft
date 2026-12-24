@@ -26,7 +26,7 @@
 - (void)copy:(id)sender;        // the chosen entry of the history
 - (void)install:(id)sender;
 - (void)get:(id)sender;         // the chosen software, or asks for it
-- (void)find:(id)sender;
+- (void)find:(id)sender;        // in the open tab; This Computer has nothing to find, so it looks for software
 - (void)showEverything:(id)sender;
 - (void)view:(id)sender;        // the software as icons (tag 0) or as a list
 - (void)sort:(id)sender;        // by the column in the menu item's tag

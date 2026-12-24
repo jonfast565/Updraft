@@ -28,6 +28,7 @@ public:
     void showAll();                                // and nothing is looked for
     std::string narrowed() const;                  // what is chosen of them: "Design, Installed", or "All Software"
     const std::string &sought() const { return m_sought; }
+    static bool has(const std::string &text, const std::string &words);   // every word, wherever it is and however it is written
     void seek(const std::string &text);            // every word of it is in the name, the publisher, the summary or the tags
     int sorted() const { return m_column; }
     bool descending() const { return m_descending; }

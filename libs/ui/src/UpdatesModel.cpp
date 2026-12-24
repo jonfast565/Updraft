@@ -2,6 +2,7 @@
 
 #include "updraft/quick_style/Items.h"
 #include "updraft/quick_style/Theme.h"
+#include "updraft/software_ui/SoftwareShelf.h"
 #include "updraft/ui/WorkWords.h"
 
 #include <algorithm>
@@ -130,23 +131,49 @@ void UpdatesModel::put(QList<Row> rows)
 
 void UpdatesModel::refresh()
 {
-    put(rows());
+    m_all = rows();
+    show();
+}
+
+QList<UpdatesModel::Row> UpdatesModel::found() const
+{
+    QList<Row> out;
+    for (const Row &r : m_all)
+        if (software_ui::SoftwareShelf::has({r.name, r.line, r.version, groupName(r.group)}, m_search)) out << r;
+    return out;
+}
+
+bool UpdatesModel::holds(const QList<Row> &rows, const QString &key)
+{
+    return std::any_of(rows.begin(), rows.end(), [&key](const Row &r) { return r.key == key; });
+}
+
+void UpdatesModel::show()
+{
+    put(found());
     emit rowsChanged();
-    const bool kept = std::any_of(m_rows.begin(), m_rows.end(), [this](const Row &r) { return r.key == m_current; });
-    if (!kept) select(m_rows.isEmpty() ? QString() : m_rows.first().key);   // the first is the one that waits for an answer
+    if (!holds(m_rows, m_current)) select(m_rows.isEmpty() ? QString() : m_rows.first().key);   // the first is the one that waits for an answer
     emit refreshed();
+}
+
+void UpdatesModel::setSearch(const QString &text)
+{
+    if (text == m_search) return;
+    m_search = text;
+    show();
 }
 
 void UpdatesModel::select(const QString &key)
 {
     if (key == m_current) return;
+    if (!holds(m_rows, key) && holds(m_all, key)) setSearch({});   // asked for from elsewhere, as from the tray
     m_current = key;
     emit currentChanged();
 }
 
 int UpdatesModel::ready() const
 {
-    return int(std::count_if(m_rows.begin(), m_rows.end(), [](const Row &r) { return r.group == Group::Ready; }));
+    return int(std::count_if(m_all.begin(), m_all.end(), [](const Row &r) { return r.group == Group::Ready; }));
 }
 
 ProductView UpdatesModel::product() const

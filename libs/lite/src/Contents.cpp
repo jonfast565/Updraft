@@ -1,5 +1,6 @@
 #include "updraft/lite/Contents.h"
 
+#include "updraft/base/Text.h"
 #include "updraft/lite/Charset.h"
 
 #include <algorithm>
@@ -31,8 +32,42 @@ void Contents::show(View view)
     m_shelf.fill(std::move(m_view.packages));
     m_view.packages.clear();
     m_told = false;
-    const auto same = std::find_if(m_view.software.begin(), m_view.software.end(), [&](const View::Software &s) { return s.name == before; });
-    m_row = same == m_view.software.end() ? 0 : int(same - m_view.software.begin());
+    reselect(before);
+}
+
+void Contents::reselect(const std::string &name)
+{
+    const auto shown = products();
+    const auto same = std::find_if(shown.begin(), shown.end(), [&](const View::Software *s) { return s->name == name; });
+    m_row = same == shown.end() ? 0 : int(same - shown.begin());
+}
+
+void Contents::seek(Tab tab, const std::string &text)
+{
+    if (tab == Tab::Software) return m_shelf.seek(text);
+    const std::string before = selected();
+    if (canSeek(tab)) m_sought[int(tab)] = base::Text::trimmed(text);
+    if (tab == Tab::Updates) reselect(before);
+}
+
+const std::string &Contents::sought(Tab tab) const { return tab == Tab::Software ? m_shelf.sought() : m_sought[int(tab)]; }
+
+std::string Contents::narrowed(Tab tab) const
+{
+    static constexpr const char *kFilters[] = {"Everything", "Installs", "Problems"};
+    if (tab == Tab::Software) return m_shelf.narrowed();
+    return tab == Tab::History ? kFilters[int(m_filter)] : "All products";
+}
+
+std::string Contents::words(const View::Software &s) { return s.name + "\n" + s.installed + "\n" + s.target + "\n" + s.channel + "\n" + s.state.text; }
+std::string Contents::words(const View::Event &e) { return e.when + "\n" + e.product + "\n" + e.version + "\n" + e.result.text + "\n" + e.note; }
+
+std::vector<const View::Software *> Contents::products() const
+{
+    std::vector<const View::Software *> out;
+    for (const View::Software &s : m_view.software)
+        if (Shelf::has(words(s), sought(Tab::Updates))) out.push_back(&s);
+    return out;
 }
 
 void Contents::read(std::string_view statusIni)
@@ -50,7 +85,7 @@ std::vector<Contents::Row> Contents::rows(Tab tab) const
     const auto shown = [](const std::string &s) { return s.empty() ? std::string("-") : s; };
     std::vector<Row> out;
     if (tab == Tab::Updates)
-        for (const View::Software &s : m_view.software) out.push_back({s.name, shown(s.installed), shown(s.target), s.channel, s.state.text});
+        for (const View::Software *s : products()) out.push_back({s->name, shown(s->installed), shown(s->target), s->channel, s->state.text});
     for (int i = 0; tab == Tab::Software && i < m_shelf.count(); ++i) {
         const View::Package &p = m_shelf.at(i);
         out.push_back({p.name, shown(p.version), p.category, p.publisher, p.state.text});
@@ -84,7 +119,7 @@ Contents::Detail Contents::detail(Tab tab) const
     const View::Package *p = m_shelf.chosen();
     if (shelf) return p ? Detail{p->state.tone, p->name, p->summary + (p->summary.empty() ? "" : "\n") + p->text, {}} : Detail{View::Tone::Neutral, m_shelf.count() > 0 ? "Nothing is selected" : m_shelf.nothing(), {}, {}};
     const View::Software *s = product();
-    return s ? Detail{s->state.tone, s->title, s->text, s->notes} : Detail{View::Tone::Neutral, "No managed software yet", {}, {}};
+    return s ? Detail{s->state.tone, s->title, s->text, s->notes} : Detail{View::Tone::Neutral, m_view.software.empty() ? "No managed software yet" : "Nothing matches", {}, {}};
 }
 
 std::string Contents::status() const { return isBusy() ? m_bars.said() : m_view.status.text; }
@@ -194,6 +229,7 @@ int Contents::ready() const
 
 bool Contents::passes(const View::Event &e) const
 {
+    if (!Shelf::has(words(e), sought(Tab::History))) return false;
     if (m_filter == Filter::Installs) return e.result.tone == View::Tone::Success;
     return m_filter == Filter::Everything || e.result.tone != View::Tone::Success;
 }
@@ -211,8 +247,13 @@ std::string Contents::copied(int row) const
     return e ? e->when + "  " + e->product + " " + e->version + "  " + e->result.text + (e->note.empty() ? "" : "  " + e->note) : std::string();
 }
 
-const View::Software *Contents::product() const { return m_row < int(m_view.software.size()) ? &m_view.software[std::size_t(m_row)] : nullptr; }
-void Contents::select(int row) { m_row = std::clamp(row, 0, std::max(0, int(m_view.software.size()) - 1)); }
+const View::Software *Contents::product() const
+{
+    const auto shown = products();
+    return m_row < int(shown.size()) ? shown[std::size_t(m_row)] : nullptr;
+}
+
+void Contents::select(int row) { m_row = std::clamp(row, 0, std::max(0, int(products().size()) - 1)); }
 std::string Contents::selected() const { return product() ? product()->name : std::string(); }
 
 } // namespace updraft::lite

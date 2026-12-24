@@ -20,6 +20,7 @@ typedef float CGFloat;
     Controller *m_controller;   // owns this view, and does what the buttons ask
     NSTabView *m_tabs;          // the rest belongs to the views it is in
     NSTableView *m_tables[updraft::lite::Contents::kTabs];   // none for the software
+    NSSearchField *m_search[updraft::lite::Contents::kTabs];   // of the updates and the history; the shelf has its own
     ShelfView *m_shelf;
     NSBox *m_detail;
     NSImageView *m_icon;
@@ -37,6 +38,7 @@ typedef float CGFloat;
 - (void)showState;              // the status, the progress bar and which buttons rest
 - (NSTabView *)tabs;
 - (ShelfView *)shelf;
+- (BOOL)find;                   // to the search of the open tab; NO: it has none of its own here
 - (int)historyRow;              // the chosen entry of the open history, or -1
 - (NSView *)firstControl;       // the list has the keyboard first
 - (NSButton *)defaultButton;     // of the tab that is open

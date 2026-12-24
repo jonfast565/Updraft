@@ -133,7 +133,11 @@ using Action = updraft::lite::Contents::Action;
     [[m_view tabs] selectTabViewItemAtIndex:int(Contents::Tab::Software)];
     return [m_view shelf];
 }
-- (void)find:(id)sender { (void)sender; [[self software] find]; }
+- (void)find:(id)sender
+{
+    (void)sender;
+    if (![m_view find]) [[self software] find];
+}
 - (void)showEverything:(id)sender { (void)sender; [[self software] showEverything]; }
 - (void)view:(id)sender { [[self software] setIcons:[sender tag] == 0]; }
 - (void)sort:(id)sender { [[self software] sort:int([sender tag])]; }

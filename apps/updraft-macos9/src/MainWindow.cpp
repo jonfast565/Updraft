@@ -16,7 +16,7 @@ using lite::View;
 namespace {
 
 constexpr short kWindow = 128;
-constexpr Rect kTabsAt = {12, 12, 356, 588}, kListAt = {50, 28, 194, 572}, kLongListAt = {50, 28, 340, 572}, kGroupAt = {204, 28, 344, 572};
+constexpr Rect kTabsAt = {12, 12, 356, 588}, kWhatAt = {49, 28, 65, 464}, kFindAt = {45, 476, 65, 572}, kListAt = {70, 28, 196, 572}, kLongListAt = {70, 28, 340, 572}, kWholeAt = {50, 28, 340, 572}, kGroupAt = {204, 28, 344, 572};
 constexpr Rect kIconAt = {230, 42, 262, 74}, kTextAt = {230, 88, 274, 452}, kNotesAt = {278, 88, 336, 558}, kInstallAt = {230, 462, 250, 558};
 constexpr Rect kStatusAt = {366, 14, 380, 366}, kPlaceAt = {382, 14, 396, 366}, kProgressAt = {384, 14, 396, 366}, kAllAt = {400, 14, 412, 366};
 constexpr Rect kCheckAt = {376, 382, 396, 478}, kUpdateAt = {376, 490, 396, 586};
@@ -39,6 +39,7 @@ WindowPtr newWindow(ControlHandle *root)
 
 MainWindow::MainWindow(lite::Cli &cli, lite::Host &host, const std::string &folder)
     : m_cli(cli), m_now([&host] { return host.now(); }), m_window(newWindow(&m_root)), m_tabs(Controls::add(m_window, {kLargeTabs, 0, Contents::kTabs}, kTabsAt, "", nullptr)),
+      m_what(Controls::add(m_window, {kStaticText, 0, 1, true}, kWhatAt, "", m_tabs)), m_find(Controls::add(m_window, {kPushButton}, kFindAt, "Find\xC9", m_tabs)),
       m_group(Controls::add(m_window, {kTitledGroupBox}, kGroupAt, "", m_tabs)), m_text(Controls::add(m_window, {kStaticText, 0, 1, true}, kTextAt, "", m_group)),
       m_status(Controls::add(m_window, {kStaticText, 0, 1, true}, kStatusAt, "", nullptr)), m_place(Controls::add(m_window, {kStaticText, 0, 1, true}, kPlaceAt, "", nullptr)),
       m_progress(Controls::add(m_window, {kProgressBar}, kProgressAt, "", nullptr)), m_all(Controls::add(m_window, {kProgressBar}, kAllAt, "", nullptr)),
@@ -67,13 +68,15 @@ void MainWindow::addTabs()
     SetControlValue(m_tabs, 1);
 }
 
-// The list has the whole tab, except above what is said about a product.
+// The list has the whole tab, except below what narrows it down and above what is said about a product.
 void MainWindow::openTab(int tab)
 {
     m_tab = Tab(tab);
     SetControlValue(m_tabs, short(tab + 1));
     SetControlVisibility(m_group, m_tab == Tab::Updates, false);
-    m_list.place(m_tab == Tab::Updates ? kListAt : kLongListAt);
+    const bool seeks = m_tab == Tab::Updates || m_tab == Tab::History;   // the shelf has its own
+    for (const ControlHandle c : {m_what, m_find}) SetControlVisibility(c, seeks, false);
+    m_list.place(m_tab == Tab::Updates ? kListAt : seeks ? kLongListAt : kWholeAt);
     m_list.show(m_tab != Tab::Software);
     m_shelf.show(m_tab == Tab::Software);
     Controls::ring(m_buttons[0].control, m_tab != Tab::Software);   // Return does what belongs to the tab
@@ -85,6 +88,7 @@ void MainWindow::openTab(int tab)
 void MainWindow::showList()
 {
     if (m_tab == Tab::Software) return;
+    if (Contents::canSeek(m_tab)) Controls::text(m_what, ShelfPane::what(m_contents, m_tab));
     const auto rows = m_contents.rows(m_tab);
     const bool choose = m_tab == Tab::Updates ? !m_contents.selected().empty() : m_tab == Tab::History && !rows.empty();
     m_list.fill(Contents::columns(m_tab), rows, !choose ? -1 : m_tab == Tab::Updates ? m_contents.row() : 0, choose);
@@ -194,6 +198,19 @@ void MainWindow::filter(Contents::Filter filter)
     redraw();
 }
 
+void MainWindow::find()
+{
+    if (m_tab != Tab::Updates && m_tab != Tab::History) return shelf().find();
+    const char *where = m_tab == Tab::Updates ? "Find these words in the name, the versions, the channel or the state. Nothing: show all."
+                                              : "Find these words in the date, the product, the version, the result or the note. Nothing: show all.";
+    std::string answer;
+    if (Question::ask(Action::Get, {m_tab == Tab::Updates ? "Find Updates" : "Find in the History", where, "Find", m_contents.sought(m_tab), true}, m_now, &answer)) m_contents.seek(m_tab, answer);
+    showList();
+    showDetail();
+    showState();
+    redraw();
+}
+
 void MainWindow::copy() const
 {
     std::string text = copied();
@@ -258,6 +275,7 @@ void MainWindow::click(const EventRecord &event)
     if (m_notes.owns(control)) return m_notes.click(at, short(event.modifiers));
     const short pressed = HandleControlClick(control, at, short(event.modifiers), nullptr);
     if (control == m_tabs && GetControlValue(m_tabs) != int(m_tab) + 1) return openTab(GetControlValue(m_tabs) - 1);
+    if (control == m_find && pressed == kButtonPart) return find();
     for (const Button &b : m_buttons)
         if (b.control == control && pressed == kButtonPart) return act(b.action);
 }

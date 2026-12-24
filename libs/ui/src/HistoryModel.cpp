@@ -1,6 +1,7 @@
 #include "updraft/ui/HistoryModel.h"
 
 #include "updraft/base/Progress.h"
+#include "updraft/software_ui/SoftwareShelf.h"
 #include "updraft/ui/Moments.h"
 #include "updraft/ui/WorkWords.h"
 
@@ -101,6 +102,7 @@ QVariant HistoryModel::data(const QModelIndex &index, int role) const
 void HistoryModel::refresh()
 {
     QList<Entry> next = merged(m_agent->jobs(), m_agent->history(), m_agent->work(), m_show);
+    next.removeIf([this](const Entry &e) { return !software_ui::SoftwareShelf::has({e.title, e.result, e.text}, m_search); });
     if (next != m_entries) {
         beginResetModel();
         m_entries = std::move(next);
@@ -114,6 +116,20 @@ void HistoryModel::setShow(int show)
 {
     if (show == m_show || show < Installs || show > All) return;
     m_show = Show(show);
+    refresh();
+}
+
+void HistoryModel::setSearch(const QString &text)
+{
+    if (text == m_search) return;
+    m_search = text;
+    refresh();
+}
+
+void HistoryModel::showAll()
+{
+    m_search.clear();
+    m_show = All;
     refresh();
 }
 

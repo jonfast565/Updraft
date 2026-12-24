@@ -46,7 +46,6 @@ using Action = updraft::lite::Contents::Action;
 
 + (void)fillSoftware:(NSMenu *)menu with:(id)target
 {
-    [self item:@"Find" in:menu does:@selector(find:) tag:0 key:@"f" for:target];
     [self item:@"Show All Software" in:menu does:@selector(showEverything:) tag:0 key:@"" for:target];
     [menu addItem:[NSMenuItem separatorItem]];
     [self item:@"Install" in:menu does:@selector(perform:) tag:int(Action::Get) key:@"" for:target];
@@ -79,6 +78,8 @@ using Action = updraft::lite::Contents::Action;
     [file addItemWithTitle:@"Close" action:@selector(performClose:) keyEquivalent:@"w"];
     [edit addItemWithTitle:@"Copy" action:@selector(copy:) keyEquivalent:@"c"];   // from the release notes
     [edit addItemWithTitle:@"Select All" action:@selector(selectAll:) keyEquivalent:@"a"];
+    [edit addItem:[NSMenuItem separatorItem]];
+    [self item:@"Find" in:edit does:@selector(find:) tag:0 key:@"f" for:target];
     [self fill:product with:target];
     [self fillSoftware:software with:target];
     [self item:@"Everything" in:history does:@selector(filter:) tag:0 key:@"" for:target];

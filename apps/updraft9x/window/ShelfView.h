@@ -17,18 +17,17 @@ public:
     void setUp(HWND window);
     void show(bool visible);
     void read();                               // the contents are new
+    void fill();                               // they are arranged otherwise
     void showChosen();                         // what is said about it and which buttons rest
     bool command(int id, int what);            // true: it was one of its own
     bool notified(const NMHDR &what);          // true: something else is chosen
     HWND list() const;
 
 private:
-    void fill();
     void addColumns();
     void addFilters();
     void setIcons(bool icons);
     void sort(int column);
-    void seek();
     void showAll();
     void enter();
     std::string label(const std::string &name, const std::string &state) const;

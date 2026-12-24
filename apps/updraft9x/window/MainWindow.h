@@ -2,6 +2,7 @@
 #include "ClientProcess.h"
 #include "ShelfView.h"
 #include "Tray.h"
+#include "resource.h"
 #include "updraft/lite/Contents.h"
 
 #include <string>
@@ -36,6 +37,10 @@ private:
     bool notified(const NMHDR &what);
 
     void openTab(int tab);
+    void seek();              // what the field says, in this tab
+    void find();              // to the field
+    bool seeking() const { return GetFocus() == item(IDC_SEEK); }
+    void setEnter();          // what the key does
     HWND list() const;        // of this tab
     void addColumns();
     void addRows();

@@ -761,6 +761,80 @@ public:
         QuickLook::snapBoth(d.w, "16-smallest");
     }
 
+    // Updates and history: what a person types narrows the list down, and what is hidden can't be acted on by mistake.
+    void lookingForAnUpdate()
+    {
+        const std::string name = "updraft-tst-find-" + std::to_string(QCoreApplication::applicationPid());
+        io::QtReactor reactor;
+        ipc::Server server(reactor, [&](const std::string &m, const base::Json &) {
+            if (m == "status") return ipc::Reply::ok(*base::Json::parse(R"({"state":"idle","lastCheck":"2026-12-20T10:00:00Z"})"));
+            if (m == "listProducts") return ipc::Reply::ok(*base::Json::parse(R"({"products":[
+                {"name":"Paint Shop","installed":"1.0.0","channel":"stable","action":"upgrade","target":"1.1.0"},
+                {"name":"Fonts","installed":"1.0.0","channel":"stable","action":"upgrade","target":"2.0.0"},
+                {"name":"Paint Tools","installed":"3.0.0","channel":"stable","action":"none"}]})"));
+            if (m == "jobs") return ipc::Reply::ok(*base::Json::parse(R"({"jobs":[
+                {"job":2,"product":"Fonts","kind":"update","from":"0.9.0","version":"1.0.0","state":"failed","error":"The disk is full","started":"2026-12-20T10:00:00.000Z"},
+                {"job":1,"product":"Paint Shop","kind":"install","version":"1.0.0","state":"succeeded","started":"2026-12-18T10:00:00.000Z"}]})"));
+            return ipc::Reply::ok();
+        });
+        std::string err;
+        REQUIRE_MESSAGE(server.listen(name, false, &err), err);
+        Desk d(name);
+        d.agent.start();
+        UPDRAFT_TRY(d.updates->rowCount() == 3, 5000);
+        const auto type = [&](const char *text) { for (const char *c = text; *c; ++c) QTest::keyClick(d.w, *c); test::Wait::wait(50); };
+        const auto press = [&](Qt::Key key) { QTest::keyClick(d.w, key); test::Wait::wait(50); };
+        const auto find = [&] { QTest::keySequence(d.w, QKeySequence::Find); test::Wait::wait(50); };
+        find();
+        REQUIRE(QuickLook::item(d.w, "updatesSearch")->hasActiveFocus());
+        type("tools PAINT");
+        UPDRAFT_COMPARE(d.updates->rowCount(), 1);
+        UPDRAFT_COMPARE(d.text("name"), QStringLiteral("Paint Tools"));
+        UPDRAFT_COMPARE(d.updates->ready(), 2);                      // the number beside "Updates" stays
+        d.agent.refresh();
+        test::Wait::wait(200);
+        UPDRAFT_COMPARE(d.updates->rowCount(), 1);                   // through a refresh, too
+        QuickLook::snapBoth(d.w, "16-find-update");
+        press(Qt::Key_Down);
+        REQUIRE(QuickLook::item(d.w, "products")->hasActiveFocus());
+        find();
+        type("zzz");                                                  // in place of what was there
+        UPDRAFT_COMPARE(d.updates->search(), QStringLiteral("zzz"));
+        REQUIRE((d.shown("noUpdateFound") && !d.shown("install") && !d.shown("nothing") && d.updates->product().empty()));
+        UPDRAFT_COMPARE(QuickLook::unnamed(d.w), QString());
+        QuickLook::snapBoth(d.w, "17-no-update-found");
+        REQUIRE(d.click("allUpdates"));
+        UPDRAFT_COMPARE(d.updates->rowCount(), 3);
+        UPDRAFT_COMPARE(QuickLook::item(d.w, "updatesSearch")->property("text").toString(), QString());
+        find();
+        type("fonts");
+        d.updates->select(ui::UpdatesModel::productKey("Paint Shop"));   // as the tray does
+        REQUIRE((d.updates->search().isEmpty() && d.text("name") == "Paint Shop"));
+        find();
+        type("fonts");
+        press(Qt::Key_Escape);
+        UPDRAFT_COMPARE(d.updates->rowCount(), 3);
+
+        d.desk->setPlace(ui::AgentDesk::History);
+        ui::HistoryModel *history = d.desk->history();
+        UPDRAFT_TRY(history->rowCount() == 2, 5000);
+        find();
+        type("disk full");                                            // why it failed counts as well
+        UPDRAFT_COMPARE(history->rowCount(), 1);
+        REQUIRE(history->title().contains("Fonts"));
+        QuickLook::snapBoth(d.w, "18-find-history");
+        find();
+        type("zzz");
+        REQUIRE((history->rowCount() == 0 && !history->chosen()));
+        UPDRAFT_COMPARE(QuickLook::unnamed(d.w), QString());
+        REQUIRE(d.click("allHistory"));
+        REQUIRE((history->rowCount() == 2 && history->search().isEmpty() && history->show() == ui::HistoryModel::All));
+
+        d.desk->setPlace(ui::AgentDesk::Computer);
+        find();                                                       // no software is offered: nothing happens
+        UPDRAFT_COMPARE(d.desk->place(), int(ui::AgentDesk::Computer));
+    }
+
     void historyPutsInstallsAndNotesTogether()
     {
         using ui::HistoryModel;
@@ -852,6 +926,7 @@ UPDRAFT_CASE(TstUi, productWords)
 UPDRAFT_CASE(TstUi, thePageBelongsToTheSelectedProduct)
 UPDRAFT_CASE(TstUi, coloursCanBeRead)
 UPDRAFT_CASE(TstUi, theSmallestWindowHasEverything)
+UPDRAFT_CASE(TstUi, lookingForAnUpdate)
 UPDRAFT_CASE(TstUi, historyPutsInstallsAndNotesTogether)
 UPDRAFT_CASE(TstUi, timesAreChecked)
 UPDRAFT_CASE(TstUi, theAppEndsWithItsWindowWhenThereIsNoTray)

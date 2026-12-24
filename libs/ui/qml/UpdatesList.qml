@@ -5,10 +5,15 @@ import Updraft.Style
 Item {
     id: view
     required property AgentDesk desk
+    function find(): void { header.find(); }
     ListHeader {
         id: header
         width: parent.width
-        text: qsTr("Updates")
+        name: qsTr("Search updates")
+        fieldName: "updatesSearch"
+        search: view.desk.updates.search
+        onSought: text => view.desk.updates.search = text
+        onDown: rows.forceActiveFocus(Qt.TabFocusReason)
         UButton {
             objectName: "check"
             kind: "quiet"
@@ -21,6 +26,7 @@ Item {
         }
     }
     UList {
+        id: rows
         objectName: "products"
         anchors { left: parent.left; right: parent.right; top: header.bottom; bottom: parent.bottom }
         name: qsTr("Updates")
@@ -44,9 +50,17 @@ Item {
             lead: UTile { name: row.name; hue: row.hue; glyph: row.glyph }
         }
     }
+    Column {
+        objectName: "noUpdateFound"
+        anchors.centerIn: parent
+        visible: view.desk.updates.count === 0 && view.desk.updates.anything
+        spacing: 8
+        UText { anchors.horizontalCenter: parent.horizontalCenter; text: qsTr("Nothing matches"); color: Theme.muted }
+        UButton { objectName: "allUpdates"; anchors.horizontalCenter: parent.horizontalCenter; kind: "quiet"; text: qsTr("Show all"); onClicked: view.desk.updates.search = "" }
+    }
     UText {
         anchors.centerIn: parent
-        visible: view.desk.updates.count === 0 && view.desk.online
+        visible: !view.desk.updates.anything && view.desk.online
         text: view.desk.loading ? qsTr("Loading") : qsTr("No products")
         color: Theme.muted
     }

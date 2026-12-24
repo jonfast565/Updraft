@@ -10,7 +10,7 @@ Item {
     UEmpty {
         objectName: "nothing"
         anchors.fill: parent
-        visible: view.page.empty && !view.desk.loading
+        visible: view.page.empty && !view.desk.loading && !view.desk.updates.anything   // else the search shows none: the list says so
         glyph: view.desk.online ? UIcon.Package : view.desk.managed ? UIcon.Shield : UIcon.Power
         title: view.desk.offTitle
         text: view.desk.offText

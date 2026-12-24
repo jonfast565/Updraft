@@ -15,7 +15,9 @@ class UPDRAFT_UI_EXPORT UpdatesModel : public QAbstractListModel {
     QML_ELEMENT
     QML_UNCREATABLE("made by AgentDesk")
     Q_PROPERTY(int count READ rowCount NOTIFY rowsChanged FINAL)
-    Q_PROPERTY(int ready READ ready NOTIFY rowsChanged FINAL)          // updates that can be installed
+    Q_PROPERTY(bool anything READ anything NOTIFY rowsChanged FINAL)   // there is something, whatever the search shows
+    Q_PROPERTY(QString search READ search WRITE setSearch NOTIFY rowsChanged FINAL)
+    Q_PROPERTY(int ready READ ready NOTIFY rowsChanged FINAL)          // updates that can be installed, shown or not
     Q_PROPERTY(QString current READ current WRITE select NOTIFY currentChanged FINAL)
 public:
     enum Role { KeyRole = Qt::UserRole + 1, NameRole, GroupRole, LineRole, ToneRole, VersionRole, HueRole, GlyphRole, ProgressRole };
@@ -34,9 +36,12 @@ public:
     int rowCount(const QModelIndex &parent = {}) const override;
     QVariant data(const QModelIndex &index, int role) const override;
     QHash<int, QByteArray> roleNames() const override;
+    bool anything() const { return !m_all.isEmpty(); }
+    QString search() const { return m_search; }
+    void setSearch(const QString &text);
     int ready() const;
     QString current() const { return m_current; }
-    void select(const QString &key);
+    void select(const QString &key);                             // one that the search hides ends the search
     ProductView product() const;                                 // the selected one, or an empty one
     QJsonObject work() const;                                    // what is being done with the selection, or {}
     QJsonObject workOn(const QString &product) const;            // the install of this product that runs, holds or waits, or {}
@@ -54,10 +59,13 @@ private:
     static Row row(const QJsonObject &work);
     static Group group(const ProductView &p);
     static QString groupName(Group g);
+    QList<Row> found() const;
+    static bool holds(const QList<Row> &rows, const QString &key);
+    void show();
     void put(QList<Row> rows);
     QtAgentClient *m_agent;
-    QList<Row> m_rows;
-    QString m_current;
+    QList<Row> m_all, m_rows;                                    // m_rows: what the search shows
+    QString m_current, m_search;
 };
 
 } // namespace updraft::ui

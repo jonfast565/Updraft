@@ -239,11 +239,15 @@ bool SoftwareShelf::fits(const Item &i) const
     return i.category == category || topOf(i.category) == category;
 }
 
-// Every word is in it somewhere.
 bool SoftwareShelf::found(const Item &i) const
 {
-    const QString all = QStringList{i.name, i.id, i.summary, i.publisher, categoryName(i.category), i.tags.join(u' ')}.join(u'\n');
-    const QStringList words = m_search.simplified().split(u' ', Qt::SkipEmptyParts);
+    return has(QStringList{i.name, i.id, i.summary, i.publisher, categoryName(i.category), i.tags.join(u' ')}, m_search);
+}
+
+bool SoftwareShelf::has(const QStringList &texts, const QString &search)
+{
+    const QString all = texts.join(u'\n');
+    const QStringList words = search.simplified().split(u' ', Qt::SkipEmptyParts);
     return std::ranges::all_of(words, [&all](const QString &w) { return all.contains(w, Qt::CaseInsensitive); });
 }
 

@@ -171,6 +171,7 @@ It gets them with the answer to a report, so **at its next check**, and only whi
 The clients read the fleet's [catalogue](software-portal.md) and offer what it has for their system. It shows in the window's tab **Get Software**, on the command line (Windows, Mac OS X), and obeys signed commands.
 
 - **Icons or a list**, whichever was used last. A click on a column sorts; the arrows, Home, End and the first letters of a name choose.
+- **Updates and the history have a search, too** (Ctrl+F or Command-F, in the tab that is open; on Mac OS 9 Find… in the menu File): every word has to be in the row. What it hides can't be installed by mistake, but "Update Now" still means all updates, and its number counts all.
 - **Search and filters go together:** every word has to be in the name, publisher, description or tags, and category, state and publisher narrow it down further. On Mac OS 9 the filters are in the menu Software and Find… is a button.
 - **Pictures** are small plain ones made when the package was published. A package without one, or with a damaged one, gets a drawn icon for its category. Windows shows 16 colours on a screen with 256 or fewer, a black-and-white Mac shows dots.
   On Mac OS 9 the update folder has to come over HTTP or gopher for them: their file names are too long for its disks.

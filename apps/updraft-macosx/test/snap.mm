@@ -1,6 +1,7 @@
 // snap FOLDER OUT.png [STEP...]: draws the window as Updraft.app would show FOLDER's status.ini, after the steps:
 //   tab:N (0 to 3)   row:N (of the products, or of the software when that is open)   press (what Return presses) and wait for the client
 //   press:SECONDS (the same, only so long)   press:Title (a button by its name)   icons   list   sort:N   all   seek:TEXT
+//   find:TEXT (in the open tab: updates or history)   return (the key, in that field)
 //   filter:N,CHOICE (0 category, 1 state, 2 publisher)   type:TEXT and key:NUMBER (to the software)   shot:OUT.png (one more picture)
 // It says what is chosen after every step. Nothing opens on the screen, and the view is not remembered.
 // For this Mac only: the controls look as they do here today, not as on the Mac OS X the program is for.
@@ -58,6 +59,38 @@ using updraft::lite::Contents;
 }
 @end
 
+@interface MainView (Private)
+- (void)seek:(id)sender;
+@end
+
+@interface MainView (Snap)
+- (BOOL)lookFor:(NSString *)words;
+- (void)pressReturn;
+- (int)rowsShown;
+@end
+
+@implementation MainView (Snap)
+- (NSSearchField *)openSearch
+{
+    for (NSSearchField *s : m_search) if (s && ![s isHiddenOrHasHiddenAncestor] && [s window]) return s;
+    return nil;
+}
+- (BOOL)lookFor:(NSString *)words
+{
+    NSSearchField *field = [self openSearch];
+    if (!field || ![self find]) return NO;
+    [field setStringValue:words];
+    [self seek:field];
+    return YES;
+}
+- (void)pressReturn
+{
+    [[self window] sendEvent:[NSEvent keyEventWithType:NSKeyDown location:NSZeroPoint modifierFlags:0 timestamp:[[NSProcessInfo processInfo] systemUptime] windowNumber:[[self window] windowNumber]
+                                               context:nil characters:@"\r" charactersIgnoringModifiers:@"\r" isARepeat:NO keyCode:36]];
+}
+- (int)rowsShown { return int(m_rows[[m_tabs indexOfTabViewItem:[m_tabs selectedTabViewItem]]].size()); }
+@end
+
 class Snap {
 public:
     explicit Snap(Controller *controller) : m_controller(controller), m_view([controller view]) {}
@@ -75,6 +108,8 @@ public:
         else if (what == "sort") [shelf sort:number];
         else if (what == "all") [shelf showEverything];
         else if (what == "seek") [shelf lookFor:[MainView string:with]];
+        else if (what == "find") return [m_view lookFor:[MainView string:with]];
+        else if (what == "return") { [m_view pressReturn]; return ![m_controller contents]->isBusy(); }
         else if (what == "filter") [shelf choose:std::atoi(with.substr(with.find(',') + 1).c_str()) of:number];
         else if (what == "type") for (const char c : with) [shelf type:[MainView string:std::string(1, c)]];
         else if (what == "key") [shelf type:[NSString stringWithFormat:@"%C", (unichar)number]];
@@ -86,6 +121,10 @@ public:
     void say(const std::string &step) const
     {
         const auto &software = [m_controller contents]->shelf();
+        if (step.rfind("find", 0) == 0 || step == "return") {
+            std::printf("%s: %d rows, %s\n", step.c_str(), [m_view rowsShown], [m_controller contents]->selected().c_str());
+            return;
+        }
         std::printf("%s: %d shown, %s\n", step.c_str(), software.count(), software.chosen() ? software.chosen()->name.c_str() : "none chosen");
     }
 

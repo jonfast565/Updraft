@@ -19,6 +19,7 @@ public:
 
     void act(Action action);                        // asks first where it has to, and waits for its end
     void filter(lite::Contents::Filter filter);     // the history
+    void find();                                    // in the open tab; This Computer has nothing to find, so it looks for software
     void copy() const;                              // the chosen entry of the history
     bool canCopy() const { return !copied().empty(); }
     const lite::Contents &contents() const { return m_contents; }
@@ -57,7 +58,7 @@ private:
     bool m_active = true;
     WindowPtr m_window;
     Boolean m_unknown = false;                       // how the progress bar is set
-    ControlHandle m_root = nullptr, m_tabs, m_group, m_text, m_status, m_place, m_progress, m_all;
+    ControlHandle m_root = nullptr, m_tabs, m_what, m_find, m_group, m_text, m_status, m_place, m_progress, m_all;
     Button m_buttons[3];
     ListPane m_list;
     NotesPane m_notes;

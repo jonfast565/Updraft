@@ -91,6 +91,19 @@ using Tab = updraft::lite::Contents::Tab;
     m_tables[tab] = table;
 }
 
+- (void)addSearch:(int)tab frame:(NSRect)frame in:(NSView *)view
+{
+    NSSearchField *search = [[[NSSearchField alloc] initWithFrame:frame] autorelease];
+    [[search cell] setControlSize:NSSmallControlSize];
+    [search setFont:[NSFont systemFontOfSize:[NSFont smallSystemFontSize]]];
+    [search setTag:tab];
+    [search setTarget:self];
+    [search setAction:@selector(seek:)];
+    [[search cell] accessibilitySetOverrideValue:tab == int(Tab::Updates) ? @"Find updates" : @"Find in the history" forAttribute:NSAccessibilityDescriptionAttribute];
+    [view addSubview:search];
+    m_search[tab] = search;
+}
+
 - (void)addDetail:(NSRect)frame in:(NSView *)view
 {
     m_detail = [[[NSBox alloc] initWithFrame:frame] autorelease];
@@ -123,7 +136,10 @@ using Tab = updraft::lite::Contents::Tab;
         [item setLabel:[MainView string:Contents::name(Tab(i))]];
         [item setView:view];
         const CGFloat bottom = i == int(Tab::Updates) ? detail + 2 * gap : gap;
-        if (!software) [self addTable:i frame:NSMakeRect(gap, bottom, width, all.size.height - bottom - gap) in:view];
+        const bool seeks = !software && Contents::canSeek(Tab(i));
+        const CGFloat top = all.size.height - gap - (seeks ? 24 : 0);
+        if (seeks) [self addSearch:i frame:NSMakeRect(gap, top + 7, 200, 19) in:view];
+        if (!software) [self addTable:i frame:NSMakeRect(gap, bottom, width, top - bottom) in:view];
         if (i == int(Tab::Updates)) [self addDetail:NSMakeRect(gap, gap, width, detail) in:view];
         [m_tabs addTabViewItem:item];
     }
@@ -232,20 +248,39 @@ using Tab = updraft::lite::Contents::Tab;
 
 - (void)showAll
 {
-    Contents *contents = [m_controller contents];
-    const int row = contents->row();
-    for (int i = 0; i < Contents::kTabs; ++i) {
-        m_rows[i] = contents->rows(Tab(i));
-        [m_tables[i] reloadData];
-    }
-    if (row < int(m_rows[0].size())) {
-        [m_tables[0] selectRowIndexes:[NSIndexSet indexSetWithIndex:NSUInteger(row)] byExtendingSelection:NO];
-        [m_tables[0] scrollRowToVisible:row];
-    }
+    for (int i = 0; i < Contents::kTabs; ++i) [self fill:i];
     [m_shelf read];
-    contents->select(row);   // the table may have chosen another meanwhile
     [self showDetail];
     [self showState];
+}
+
+- (void)fill:(int)tab
+{
+    Contents *contents = [m_controller contents];
+    const int row = contents->row();
+    m_rows[tab] = contents->rows(Tab(tab));
+    [m_tables[tab] reloadData];
+    if (tab == int(Tab::Updates) && row < int(m_rows[tab].size())) {
+        [m_tables[tab] selectRowIndexes:[NSIndexSet indexSetWithIndex:NSUInteger(row)] byExtendingSelection:NO];
+        [m_tables[tab] scrollRowToVisible:row];
+    }
+    contents->select(row);   // the table may have chosen another meanwhile
+}
+
+- (void)seek:(id)sender
+{
+    const int tab = int([sender tag]);
+    [m_controller contents]->seek(Tab(tab), [MainView bytes:[sender stringValue]]);
+    [self fill:tab];
+    [self showDetail];
+    [self showState];
+}
+
+- (BOOL)find
+{
+    for (NSSearchField *search : m_search)
+        if (search && [self isOpen:Tab([search tag])]) return [[self window] makeFirstResponder:search];
+    return NO;
 }
 
 // MARK: what the tables ask and tell

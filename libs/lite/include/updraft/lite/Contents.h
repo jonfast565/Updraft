@@ -60,9 +60,14 @@ public:
 
     void filter(Filter f) { m_filter = f; }
     Filter filter() const { return m_filter; }
+    // Shows only the rows of this tab that have every word. This Computer has none: there is little to look through.
+    void seek(Tab tab, const std::string &text);
+    const std::string &sought(Tab tab) const;
+    static bool canSeek(Tab tab) { return tab != Tab::Computer; }
+    std::string narrowed(Tab tab) const;       // "Problems", "Design, Installed": what the filters show of this tab
     std::string copied(int historyRow) const;  // one entry of the history as text; "" = there is none
 
-    int row() const { return m_row; }          // of the Updates tab
+    int row() const { return m_row; }          // of the Updates tab, among those that are shown
     void select(int row);
     std::string selected() const;              // "" = nothing is
 
@@ -71,11 +76,16 @@ private:
     bool canWithPackage(Action action) const;
     const View::Event *event(int row) const;
     bool passes(const View::Event &e) const;
+    static std::string words(const View::Software &s);   // what a search looks in
+    static std::string words(const View::Event &e);
+    std::vector<const View::Software *> products() const;   // the ones that are shown
+    void reselect(const std::string &name);    // or the first, when it is not shown
     View m_view;                               // without its packages: they are on the shelf
     Shelf m_shelf;
     bool m_told = false;                       // the error was seen: something else was chosen since
     Bars m_bars;
     Filter m_filter = Filter::Everything;
+    std::string m_sought[kTabs];               // the shelf keeps its own
     int m_row = 0;
 };
 

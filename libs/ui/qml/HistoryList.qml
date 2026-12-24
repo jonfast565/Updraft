@@ -5,7 +5,16 @@ import Updraft.Style
 Item {
     id: view
     required property HistoryModel history
-    ListHeader { id: header; width: parent.width; text: qsTr("History") }
+    function find(): void { header.find(); }
+    ListHeader {
+        id: header
+        width: parent.width
+        name: qsTr("Search history")
+        fieldName: "historySearch"
+        search: view.history.search
+        onSought: text => view.history.search = text
+        onDown: rows.forceActiveFocus(Qt.TabFocusReason)
+    }
     UChoice {
         id: filter
         objectName: "filter"
@@ -16,6 +25,7 @@ Item {
         onPicked: index => view.history.show = index
     }
     UList {
+        id: rows
         objectName: "entries"
         anchors { left: parent.left; right: parent.right; top: filter.bottom; topMargin: 4; bottom: older.top }
         name: qsTr("History")
@@ -46,7 +56,7 @@ Item {
         anchors.centerIn: parent
         visible: view.history.count === 0
         spacing: 8
-        UText { anchors.horizontalCenter: parent.horizontalCenter; text: view.history.anything ? qsTr("Nothing like that") : qsTr("Nothing has happened yet"); color: Theme.muted }
-        UButton { anchors.horizontalCenter: parent.horizontalCenter; kind: "quiet"; visible: view.history.anything; text: qsTr("Show everything"); onClicked: view.history.show = HistoryModel.All }
+        UText { anchors.horizontalCenter: parent.horizontalCenter; text: view.history.anything ? qsTr("Nothing matches") : qsTr("Nothing has happened yet"); color: Theme.muted }
+        UButton { objectName: "allHistory"; anchors.horizontalCenter: parent.horizontalCenter; kind: "quiet"; visible: view.history.anything; text: qsTr("Show everything"); onClicked: view.history.showAll() }
     }
 }

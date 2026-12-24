@@ -33,11 +33,13 @@ resource 'MENU' (128) {
 };
 
 resource 'MENU' (129) {
-	129, textMenuProc, 0x7FFFFFF7, enabled, "File",
+	129, textMenuProc, 0x7FFFFFD7, enabled, "File",
 	{
 		"Check Now", noIcon, "K", noMark, plain;
 		"Update Now", noIcon, "U", noMark, plain;
 		"Pause Updates", noIcon, noKey, noMark, plain;
+		"-", noIcon, noKey, noMark, plain;
+		"Find\$C9", noIcon, "F", noMark, plain;
 		"-", noIcon, noKey, noMark, plain;
 		"Quit", noIcon, "Q", noMark, plain;
 	}
@@ -72,7 +74,7 @@ resource 'MENU' (131) {
 
 /* The three with an arrow open menus of their own, 133 to 135, which main.cpp fills with what there is to choose. */
 resource 'MENU' (132) {
-	132, textMenuProc, 0x7FFFFEB7, enabled, "Software",
+	132, textMenuProc, 0x7FFFFFB7, enabled, "Software",
 	{
 		"Install", noIcon, noKey, noMark, plain;
 		"Ask for It\$C9", noIcon, noKey, noMark, plain;
@@ -80,8 +82,6 @@ resource 'MENU' (132) {
 		"-", noIcon, noKey, noMark, plain;
 		"as Icons", noIcon, "1", noMark, plain;
 		"as List", noIcon, "2", noMark, plain;
-		"-", noIcon, noKey, noMark, plain;
-		"Find\$C9", noIcon, "F", noMark, plain;
 		"-", noIcon, noKey, noMark, plain;
 		"Category", noIcon, "\$1B", "\$85", plain;
 		"State", noIcon, "\$1B", "\$86", plain;
