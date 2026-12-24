@@ -356,7 +356,7 @@ public:
         world.desk()->setPlace(ConsoleDesk::Machines);
         QuickLook::settle();
         world.clickRow(kLow);
-        for (const char *button : {"send", "runScript"}) {
+        for (const char *button : {"send", "runScript", "terminal"}) {
             REQUIRE(QuickLook::item(world.w(), button));
             REQUIRE(!QuickLook::enabled(world.w(), button));
         }
