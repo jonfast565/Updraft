@@ -1,10 +1,12 @@
 #pragma once
 #include "updraft/fleet_ui/ActivityDesk.h"
 #include "updraft/fleet_ui/ConsoleCore.h"
+#include "updraft/fleet_ui/FilesDesk.h"
 #include "updraft/fleet_ui/MachinesDesk.h"
 #include "updraft/fleet_ui/OverviewModel.h"
 #include "updraft/fleet_ui/PlanForm.h"
 #include "updraft/fleet_ui/RolloutsDesk.h"
+#include "updraft/fleet_ui/ScriptsDesk.h"
 #include "updraft/fleet_ui/SendDesk.h"
 #include "updraft/fleet_ui/SignDesk.h"
 #include "updraft/fleet_ui/SignInModel.h"
@@ -23,6 +25,8 @@ class UPDRAFT_FLEET_UI_EXPORT ConsoleDesk : public QObject {
     Q_PROPERTY(updraft::fleet_ui::SendDesk *sending READ sending CONSTANT FINAL)
     Q_PROPERTY(updraft::fleet_ui::RolloutsDesk *rollouts READ rollouts CONSTANT FINAL)
     Q_PROPERTY(updraft::fleet_ui::ActivityDesk *activity READ activity CONSTANT FINAL)
+    Q_PROPERTY(updraft::fleet_ui::ScriptsDesk *scripts READ scripts CONSTANT FINAL)
+    Q_PROPERTY(updraft::fleet_ui::FilesDesk *files READ files CONSTANT FINAL)      // what a machine sent back
     Q_PROPERTY(updraft::fleet_ui::PlanForm *plan READ plan CONSTANT FINAL)
     Q_PROPERTY(updraft::fleet_ui::SignDesk *signing READ signing CONSTANT FINAL)   // the one question before a key signs
     Q_PROPERTY(updraft::fleet_ui::SureDesk *sure READ sure CONSTANT FINAL)
@@ -51,6 +55,8 @@ public:
     SendDesk *sending() { return &m_sending; }
     RolloutsDesk *rollouts() { return &m_rollouts; }
     ActivityDesk *activity() { return &m_activity; }
+    ScriptsDesk *scripts() { return &m_scripts; }
+    FilesDesk *files() { return &m_files; }
     PlanForm *plan() { return &m_plan; }
     SignDesk *signing() { return &m_signing; }
     SureDesk *sure() { return &m_sure; }
@@ -78,6 +84,7 @@ public:
     Q_INVOKABLE void showAccount() { session()->showAccount(); }
     Q_INVOKABLE void openMachine(const QString &id);
     Q_INVOKABLE void newRollout();
+    Q_INVOKABLE void showPastScripts();                                  // of the machine that is chosen
     Q_INVOKABLE void showMachines(const QString &status);                // "" = all
 
     void handleAction(const QString &action);                            // "page:machines", "attention", "results:<command>"
@@ -104,6 +111,8 @@ private:
     SendDesk m_sending;
     RolloutsDesk m_rollouts;
     ActivityDesk m_activity;
+    ScriptsDesk m_scripts;
+    FilesDesk m_files;
     PlanForm m_plan;
     SignDesk m_signing;
     SureDesk m_sure;

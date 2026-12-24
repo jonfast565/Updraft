@@ -42,6 +42,15 @@ public:
     void setConfirm(Confirm c) { m_confirm = std::move(c); }
     ScriptEditorWindow *window();                  // made when first needed
     void open(const QStringList &machines = {});   // the editor, with these machines chosen
+    // A script that is not typed there: what it is, and where it comes from, for the person to read before it is run.
+    struct Text {
+        QString interpreter;
+        QByteArray body;
+        QString origin;
+        fleet::Script limits;                      // its arguments, checks and time limit
+    };
+    void openText(const Text &text, const QStringList &machines = {});
+    static QString originOf(const QString &command, JobsView::Source source);   // of one from the history
     void openFromHistory(const JobsView *view);    // the shown script, with whether its text is verified
     // A rule's fix, as the server keeps it, for these machines.
     void openFix(const QString &rule, const fleet::RuleFix &fix, const QStringList &machines);

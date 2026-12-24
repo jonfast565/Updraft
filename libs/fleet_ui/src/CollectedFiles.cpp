@@ -10,6 +10,7 @@
 #include "updraft/fleet_ui/Choices.h"
 
 #include <QBuffer>
+#include <QCoreApplication>
 #include <QDir>
 #include <QFileDialog>
 #include <QDateTime>
@@ -23,13 +24,62 @@
 
 namespace updraft::fleet_ui {
 
+namespace {
+std::vector<std::string> one(const keys::SigningKey &k, std::string *why)
+{
+    *why = k.error;
+    return k.ok() ? std::vector<std::string>{k.key} : std::vector<std::string>();
+}
+}
+
+std::optional<bundle::BundleReader::Bundle> CollectedFiles::open(const keys::KeyRef &key, QString *why) const
+{
+    std::string problem;
+    const auto keys = key.isSaved() ? keys::KeyRing::shared().openingKeys(&problem) : one(keys::SigningKey::load(key), &problem);
+    bundle::BundleReader::Bundle b;
+    for (const std::string &k : keys)
+        if (b = bundle::BundleReader::open(sealed.toStdString(), k, command.toStdString(), machine.toStdString()); b.ok()) return b;
+    *why = QString::fromStdString(keys.empty() ? problem : b.problem);
+    return std::nullopt;
+}
+
+// They come from a machine, so only the two formats an agent sends are read, and none larger than a screen could be.
+CollectedFiles::Pictures CollectedFiles::picturesIn(const bundle::BundleReader::Bundle &b)
+{
+    Pictures out;
+    for (const std::string &path : b.files) {
+        const QFileInfo file(QString::fromStdString(path));
+        if (file.path() != QLatin1String(fleet::Collect::kPictures) || (file.suffix() != u"png" && file.suffix() != u"ppm")) continue;
+        QByteArray bytes = QByteArray::fromStdString(bundle::BundleReader::content(b, path));
+        QBuffer buffer(&bytes);
+        QImageReader reader(&buffer, file.suffix().toLatin1());
+        reader.setAutoDetectImageFormat(false);
+        const QSize size = reader.size();
+        if (size.isValid() && size.width() <= kMaxSide && size.height() <= kMaxSide)
+            if (const QImage image = reader.read(); !image.isNull()) out << std::pair{file.completeBaseName(), image};
+    }
+    return out;
+}
+
+QString CollectedFiles::suggestedPath(const QString &machine)
+{
+    return QDir(QStandardPaths::writableLocation(QStandardPaths::DownloadLocation)).filePath(QStringLiteral("files-%1-%2.tar").arg(machine.left(12), QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd-HHmmss"))));
+}
+
+QString CollectedFiles::save(const bundle::BundleReader::Bundle &b, const QString &path)
+{
+    std::string why;
+    if (base::Fs::existsAny(path.toStdString())) return QCoreApplication::translate("CollectedFiles", "There is already a file with that name.");
+    return base::Fs::writeFileAtomic(path.toStdString(), b.tar, base::Fs::Access::Private, &why) ? QString() : QString::fromStdString(why);
+}
+
 CollectedFilesDialog::CollectedFilesDialog(const QString &command, const QString &machine, const QByteArray &sealed, QSettings *settings, QWidget *parent)
-    : QDialog(parent), m_command(command), m_machine(machine), m_sealed(sealed), m_settings(settings ? settings : new QSettings(this)),
+    : QDialog(parent), m_files{command, machine, sealed}, m_settings(settings ? settings : new QSettings(this)),
       m_key(DialogParts::field(tr("Signing key file"))), m_target(DialogParts::field(tr("Save as"))), m_save(DialogParts::button(tr("Save"), true)), m_show(DialogParts::button(tr("Show pictures"))), m_problem(DialogParts::callout())
 {
     setWindowTitle(tr("Save collected files"));
     m_key->setText(m_settings->value("desk/keyfile").toString());
-    m_target->setText(QDir(QStandardPaths::writableLocation(QStandardPaths::DownloadLocation)).filePath(QStringLiteral("files-%1-%2.tar").arg(machine.left(12), QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd-HHmmss")))));
+    m_target->setText(CollectedFiles::suggestedPath(machine));
     auto *form = new QFormLayout;
     form->setFieldGrowthPolicy(QFormLayout::ExpandingFieldsGrow);
     form->addRow(tr("Signing key"), m_keyField = FileField::signingKey(m_key));
@@ -70,43 +120,19 @@ QLayout *CollectedFilesDialog::chooser(QLineEdit *field, const QString &name)
     return row;
 }
 
-namespace {
-std::vector<std::string> one(const keys::SigningKey &k, std::string *why)
-{
-    *why = k.error;
-    return k.ok() ? std::vector<std::string>{k.key} : std::vector<std::string>();
-}
-}
-
 std::optional<bundle::BundleReader::Bundle> CollectedFilesDialog::opened()
 {
-    std::string why;
-    const auto keys = m_keyField->key().isSaved() ? keys::KeyRing::shared().openingKeys(&why) : one(keys::SigningKey::load(m_keyField->key()), &why);
-    if (keys.empty()) return DialogParts::say(m_problem, QString::fromStdString(why)), std::nullopt;
-    bundle::BundleReader::Bundle b;
-    for (const std::string &key : keys)
-        if (b = bundle::BundleReader::open(m_sealed.toStdString(), key, m_command.toStdString(), m_machine.toStdString()); b.ok()) break;
-    if (!b.ok()) return DialogParts::say(m_problem, QString::fromStdString(b.problem)), std::nullopt;
+    QString why;
+    auto b = m_files.open(m_keyField->key(), &why);
+    if (!b) DialogParts::say(m_problem, why);
     return b;
 }
 
-// They come from a machine, so only the two formats an agent sends are read, and none larger than a screen could be.
 QList<std::pair<QString, QImage>> CollectedFilesDialog::pictures()
 {
-    QList<std::pair<QString, QImage>> out;
     const auto b = opened();
-    if (!b) return out;
-    for (const std::string &path : b->files) {
-        const QFileInfo file(QString::fromStdString(path));
-        if (file.path() != QLatin1String(fleet::Collect::kPictures) || (file.suffix() != u"png" && file.suffix() != u"ppm")) continue;
-        QByteArray bytes = QByteArray::fromStdString(bundle::BundleReader::content(*b, path));
-        QBuffer buffer(&bytes);
-        QImageReader reader(&buffer, file.suffix().toLatin1());
-        reader.setAutoDetectImageFormat(false);
-        const QSize size = reader.size();
-        if (size.isValid() && size.width() <= kMaxSide && size.height() <= kMaxSide)
-            if (const QImage image = reader.read(); !image.isNull()) out << std::pair{file.completeBaseName(), image};
-    }
+    if (!b) return {};
+    const auto out = CollectedFiles::picturesIn(*b);
     if (out.isEmpty()) DialogParts::say(m_problem, tr("There is no picture in it."));
     return out;
 }
@@ -136,12 +162,11 @@ void CollectedFilesDialog::showPictures()
 
 void CollectedFilesDialog::save()
 {
-    const std::string target = m_target->text().trimmed().toStdString();
-    if (base::Fs::existsAny(target)) return DialogParts::say(m_problem, tr("There is already a file with that name."));
+    const QString target = m_target->text().trimmed();
+    if (base::Fs::existsAny(target.toStdString())) return DialogParts::say(m_problem, tr("There is already a file with that name."));
     const auto b = opened();
     if (!b) return;
-    std::string why;
-    if (!base::Fs::writeFileAtomic(target, b->tar, base::Fs::Access::Private, &why)) return DialogParts::say(m_problem, QString::fromStdString(why));
+    if (const QString why = CollectedFiles::save(*b, target); !why.isEmpty()) return DialogParts::say(m_problem, why);
     m_settings->setValue("desk/keyfile", QString::fromStdString(m_keyField->key().path()));
     accept();
 }

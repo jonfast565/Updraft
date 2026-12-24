@@ -68,27 +68,28 @@ void ScriptDesk::open(const QStringList &machines)
     w->edit()->setFocus();
 }
 
+void ScriptDesk::openText(const Text &text, const QStringList &machines)
+{
+    if (text.body.isEmpty() || !window()->mayReplace()) return;
+    if (const QString why = m_window->openText(text.interpreter, text.body, text.origin); !why.isEmpty()) return m_console.notice(why, Tone::Danger);
+    m_window->targets()->setLimits(text.limits);   // not the arguments and checks of the script before
+    open(machines);
+}
+
+QString ScriptDesk::originOf(const QString &command, JobsView::Source source)
+{
+    const QString origin = QStringLiteral("From Script history (%1). %2").arg(command, JobsView::sourceText(source));
+    return source == JobsView::Source::Server ? origin + QStringLiteral(" Its arguments and checks are the server's copy too: read them before you run it.") : origin;
+}
+
 void ScriptDesk::openFromHistory(const JobsView *view)
 {
-    const QByteArray body = view->shownBody();
-    if (body.isEmpty() || !window()->mayReplace()) return;
-    QString origin = QStringLiteral("From Script history (%1). %2").arg(view->selectedCommand(), JobsView::sourceText(view->source()));
-    if (view->source() == JobsView::Source::Server) origin += QStringLiteral(" Its arguments and checks are the server's copy too: read them before you run it.");
-    if (const QString why = m_window->openText(view->shownInterpreter(), body, origin); !why.isEmpty()) { m_console.notice(why, Tone::Danger); return; }
-    m_window->targets()->setLimits(view->shownScript());
-    open();
+    openText({view->shownInterpreter(), view->shownBody(), originOf(view->selectedCommand(), view->source()), view->shownScript()});
 }
 
 void ScriptDesk::openFix(const QString &rule, const fleet::RuleFix &fix, const QStringList &machines)
 {
-    if (!window()->mayReplace()) return;
-    const QString origin = QStringLiteral("Fix for “%1”, the server's copy. Read it before you run it.").arg(rule);
-    if (const QString why = m_window->openText(QString::fromStdString(fix.interpreter), QByteArray::fromStdString(fix.script), origin); !why.isEmpty()) {
-        m_console.notice(why, Tone::Danger);
-        return;
-    }
-    m_window->targets()->setLimits({});   // not the arguments and checks of the script before
-    open(machines);
+    openText({QString::fromStdString(fix.interpreter), QByteArray::fromStdString(fix.script), QStringLiteral("Fix for “%1”, the server's copy. Read it before you run it.").arg(rule), {}}, machines);
 }
 
 qint64 ScriptDesk::nextFloor() const { return qMax(m_serial, m_console.lastSerial ? m_console.lastSerial() : PushPlanner::highestSerial(m_client->commands())); }

@@ -5,7 +5,7 @@ namespace updraft::fleet_ui {
 using ui_style::Tone;
 
 ConsoleDesk::ConsoleDesk(ConsoleCore *core, QObject *parent)
-    : QObject(parent), m_core(core), m_signIn(core->client(), core->session()->store(), core->session()->browser()), m_machines(core), m_sending(core), m_rollouts(core), m_activity(core)
+    : QObject(parent), m_core(core), m_signIn(core->client(), core->session()->store(), core->session()->browser()), m_machines(core), m_sending(core), m_rollouts(core), m_activity(core), m_scripts(core)
 {
     using C = QtFleetClient;
     using S = SessionController;
@@ -25,6 +25,7 @@ ConsoleDesk::ConsoleDesk(ConsoleCore *core, QObject *parent)
         m_overview.put({}, {}, {});
         m_overview.putDays({});
         m_activity.empty();
+        m_scripts.empty();
         say({});
     });
     const auto overview = [this, client] { m_overview.put(client->machines(), client->fleet(), client->commands()); emit changed(); };
@@ -34,6 +35,8 @@ ConsoleDesk::ConsoleDesk(ConsoleCore *core, QObject *parent)
     connect(client, &C::liveChanged, this, &ConsoleDesk::changed);
     connect(core, &ConsoleCore::connecting, this, &ConsoleDesk::changed);
     connect(core, &ConsoleCore::notice, this, [this](const QString &text, Tone tone) { say({text, tone, About::Work}); });
+    for (OutputFeed *feed : {m_scripts.feed(), m_rollouts.commands()->output()->feed()}) connect(feed, &OutputFeed::filesWanted, this, [this, feed] { m_files.askFor(*feed); });
+    connect(&m_files, &FilesDesk::saved, core, [core](const QString &path) { core->showNotice(tr("Saved to %1, readable only by you.").arg(path), Tone::Success); });
     m_clock.setInterval(10000);   // "Updated 2 min ago" ages by itself
     connect(&m_clock, &QTimer::timeout, this, &ConsoleDesk::changed);
     m_clock.start();
@@ -46,6 +49,8 @@ void ConsoleDesk::setPlace(int place)
     if (place == m_place || place < 0 || place >= PlaceCount || (place == Accounts && !admin())) return;
     m_place = place;
     m_activity.setShown(place == Activity);
+    m_scripts.setShown(place == Scripts);
+    m_rollouts.setShown(place == Rollouts);
     emit placeChanged();
 }
 
@@ -113,6 +118,14 @@ void ConsoleDesk::newRollout()
     m_rollouts.setView(RolloutsDesk::Staged);
     setPlace(Rollouts);
     m_rollouts.staged()->create();
+}
+
+void ConsoleDesk::showPastScripts()
+{
+    const QStringList chosen = m_machines.list()->chosen();
+    if (chosen.size() != 1) return;
+    m_scripts.showMachine(chosen.first());
+    setPlace(Scripts);
 }
 
 void ConsoleDesk::openMachine(const QString &id)
