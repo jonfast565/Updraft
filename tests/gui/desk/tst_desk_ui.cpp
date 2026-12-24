@@ -352,6 +352,11 @@ public:
         UPDRAFT_TRY(r.tray->banner()->paused(), 3000);
         REQUIRE(r.screen.holdsNothing());
         QuickLook::snapBoth(r.tray->banner()->window(), "desk-4-banner-paused");
+        r.tray->banner()->window()->setProperty("still", 1e9);   // a click meant for End, where Continue has just appeared
+        REQUIRE(QuickLook::click(r.tray->banner()->window(), "continue"));
+        test::Wait::wait(300);
+        REQUIRE((r.tray->banner() && r.tray->banner()->paused()));
+        r.tray->banner()->window()->setProperty("still", 0);
         REQUIRE(QuickLook::click(r.tray->banner()->window(), "continue"));
         UPDRAFT_TRY(r.tray->banner() == nullptr, 10000);
         UPDRAFT_TRY(r.history().find("4 of 4 steps") != std::string::npos, 5000);

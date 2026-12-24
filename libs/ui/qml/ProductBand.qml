@@ -17,9 +17,9 @@ Rectangle {
         UTile { id: tile; width: 56; height: 56; name: band.page.name; hue: band.page.hue; glyph: band.page.product ? UIcon.None : UIcon.Activity }
         Column {
             id: words
-            anchors { left: tile.right; leftMargin: 16; right: parent.right; verticalCenter: tile.verticalCenter }
+            anchors { left: tile.right; leftMargin: 16; right: parent.right; verticalCenter: parent.verticalCenter }
             spacing: 6
-            UText { objectName: "name"; width: parent.width; text: band.page.name; font.pixelSize: Theme.display; font.weight: Font.Bold; elide: Text.ElideMiddle; wrapMode: Text.NoWrap; Accessible.role: Accessible.Heading; Accessible.name: text }
+            UText { objectName: "name"; width: parent.width; text: band.page.name; font.pixelSize: Theme.display; font.weight: Font.Bold; maximumLineCount: 3; elide: Text.ElideRight; wrapMode: Text.Wrap; Accessible.role: Accessible.Heading; Accessible.name: text }
             Row {
                 spacing: 10
                 UBadge { objectName: "badge"; text: band.page.state; tone: band.page.tone; color: Theme.page }

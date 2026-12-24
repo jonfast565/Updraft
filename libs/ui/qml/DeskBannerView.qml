@@ -6,6 +6,17 @@ import Updraft.Style
 Window {
     id: view
     required property DeskBanner banner
+    // Using the mouse pauses a macro, perhaps on the way to End: what then appears under the pointer must not continue it.
+    property double since: 0
+    property int still: 700
+    Connections {
+        target: view.banner
+        property bool was: false
+        function onChanged() {
+            if (view.banner.paused && !was) view.since = Date.now();
+            was = view.banner.paused;
+        }
+    }
     title: qsTr("Screen sharing")
     flags: Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.WindowDoesNotAcceptFocus
     color: "transparent"
@@ -51,7 +62,7 @@ Window {
                 Accessible.description: qsTr("The person connecting sees the same code. If it differs, press End.")
             }
             UText { objectName: "clock"; visible: text !== ""; text: view.banner.clock; color: "white"; wrapMode: Text.NoWrap; anchors.verticalCenter: parent.verticalCenter }
-            Answer { objectName: "continue"; visible: view.banner.paused; text: qsTr("Continue"); Accessible.name: qsTr("Continue the macro"); onClicked: view.banner.continueRequested() }
+            Answer { objectName: "continue"; visible: view.banner.paused; text: qsTr("Continue"); Accessible.name: qsTr("Continue the macro"); onClicked: if (Date.now() - view.since > view.still) view.banner.continueRequested() }
             Answer { objectName: "end"; text: qsTr("End"); onClicked: view.banner.endRequested() }
         }
     }

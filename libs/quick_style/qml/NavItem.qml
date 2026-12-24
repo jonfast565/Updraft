@@ -10,6 +10,8 @@ T.AbstractButton {
     implicitHeight: 36
     focusPolicy: Qt.StrongFocus
     hoverEnabled: true
+    Keys.onReturnPressed: event => { if (!event.isAutoRepeat) click(); }   // Qt Quick presses only on Space
+    Keys.onEnterPressed: event => { if (!event.isAutoRepeat) click(); }
     Accessible.role: Accessible.PageTab
     Accessible.name: count > 0 ? qsTr("%1, %2").arg(text).arg(count) : text
     Accessible.selected: checked
@@ -24,7 +26,8 @@ T.AbstractButton {
         }
         Rectangle {
             visible: item.count > 0
-            anchors { right: parent.right; rightMargin: item.narrow ? 2 : 8; top: item.narrow ? parent.top : undefined; verticalCenter: item.narrow ? undefined : parent.verticalCenter }
+            x: parent.width - width - (item.narrow ? 0 : 8)
+            y: item.narrow ? 0 : (parent.height - height) / 2
             width: Math.max(18, number.implicitWidth + 10); height: 18; radius: 9
             color: Theme.accent
             UText { id: number; anchors.centerIn: parent; text: item.count; font.pixelSize: Theme.small; font.weight: Font.DemiBold; color: Theme.onAccent }

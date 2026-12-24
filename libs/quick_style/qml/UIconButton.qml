@@ -10,6 +10,8 @@ T.Button {
     implicitHeight: 32
     focusPolicy: Qt.StrongFocus
     hoverEnabled: true
+    Keys.onReturnPressed: event => { if (!event.isAutoRepeat) click(); }   // Qt Quick presses only on Space
+    Keys.onEnterPressed: event => { if (!event.isAutoRepeat) click(); }
     Accessible.name: text
     Accessible.description: enabled ? "" : why
     contentItem: Item {

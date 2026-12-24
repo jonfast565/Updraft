@@ -462,7 +462,7 @@ public:
         disconnect(watch);
         REQUIRE(held);                    // until the agent answers
         UPDRAFT_TRY(d.line().startsWith("Installs "), 5000);
-        REQUIRE_MESSAGE(d.line().contains(QLocale().toString(chosen, "ddd HH:mm")), qPrintable(d.line()));
+        REQUIRE_MESSAGE((d.line().contains(QLocale().toString(chosen, "ddd")) && d.line().contains(QLocale().toString(chosen.time(), QLocale::ShortFormat))), qPrintable(d.line()));
         UPDRAFT_COMPARE(readAll(f.instDir() + "/bin/app.txt"), std::string("one"));
         test::Wait::wait(300);
         REQUIRE((d.enabled("install") && d.enabled("later")));   // it can still be sped up or moved

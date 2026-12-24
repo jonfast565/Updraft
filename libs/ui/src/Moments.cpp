@@ -14,7 +14,7 @@ QString Moments::ahead(const QDateTime &at)
 {
     const QDateTime now = QDateTime::currentDateTime();
     if (at.date() == now.date()) return tr("today %1").arg(QLocale().toString(at.time(), QLocale::ShortFormat));
-    if (now.daysTo(at) >= 0 && now.daysTo(at) < 7) return QLocale().toString(at, QStringLiteral("ddd HH:mm"));
+    if (now.daysTo(at) >= 0 && now.daysTo(at) < 7) return QStringLiteral("%1 %2").arg(QLocale().toString(at, QStringLiteral("ddd")), QLocale().toString(at.time(), QLocale::ShortFormat));
     return QLocale().toString(at, QLocale::ShortFormat);
 }
 

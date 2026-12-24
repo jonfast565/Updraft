@@ -65,11 +65,13 @@ Item {
             onClicked: side.desk.togglePause()
         }
         UIconButton {
+            objectName: "pauseIcon"
             visible: side.narrow
             anchors.horizontalCenter: parent.horizontalCenter
             text: side.desk.paused ? qsTr("Resume updates") : qsTr("Pause updates")
             glyph: side.desk.paused ? UIcon.Play : UIcon.Pause
             enabled: side.desk.online
+            why: qsTr("The updater is not running.")
             onClicked: side.desk.togglePause()
         }
     }

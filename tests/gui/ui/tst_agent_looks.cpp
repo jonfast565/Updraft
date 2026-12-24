@@ -9,6 +9,7 @@
 #include <QDir>
 #include <QSettings>
 #include <QTemporaryDir>
+#include <QTest>
 
 using namespace updraft;
 using updraft::test::QuickLook;
@@ -31,7 +32,7 @@ public:
             {"listProducts", R"j({"products":[
                 {"name":"Print Agent","installed":"3.4.1","previous":"3.4.0","channel":"stable","action":"none","target":"3.4.1","repairable":true},
                 {"name":"Acme App","installed":"1.0.0","channel":"stable","action":"upgrade","target":"2.0.0","repairable":true,"pending":{"version":"2.0.0","from":"1.0.0","reason":"approval",
-                 "notes":"### Offline mode\nKeep working without a network. Your changes are sent when you are back.\n\n### Also new\n- Sync is **twice as fast**\n- Fixed a crash when a project name had an emoji\n\n![pixel](https://example.com/p.png)\n\n[Full changelog](https://example.com/changes)"}},
+                 "notes":"### Offline mode\nKeep working without a network. Your changes are sent when you are back.\n\n### Also new\n- Sync is **twice as fast**\n- Fixed a crash when a project name had an emoji\n\n[Full changelog](https://example.com/changes)"}},
                 {"name":"Beta Tools","installed":"1.1.0","channel":"beta","action":"upgrade","target":"1.2.0"},
                 {"name":"Field Notes","installed":"5.0.2","channel":"stable","action":"none","target":"5.0.2"}]})j"},
             {"work", R"({"work":[{"job":7,"kind":"install","action":"update","product":"Beta Tools","version":"1.2.0","state":"running","phase":"install","can":["stop","pause"]}]})"}};
@@ -62,6 +63,58 @@ public:
         QuickLook::snapBoth(win.window(), "2-installing");
         win.desk()->updates()->select(ui::UpdatesModel::productKey("Print Agent"));
         QuickLook::snapBoth(win.window(), "3-up-to-date");
+    }
+
+    // The smallest window with much to show: every control is inside it, and a long name or error is not cut off without a way to read it.
+    void smallest()
+    {
+        Agent service;
+        std::string &products = service.answers["listProducts"];
+        const std::string name = "Acme App", longer = "Acme Workstation Companion for Field Engineers";
+        for (size_t at = 0; (at = products.find(name, at)) != std::string::npos; at += longer.size()) products.replace(at, name.size(), longer);
+        QSettings settings(m_dir.filePath("t.ini"), QSettings::IniFormat);
+        ui::QtAgentClient agent({service.name()});
+        ui::TrayController tray(&agent, &settings);
+        ui::AgentWindow win(&agent, tray.notifier());
+        win.show();
+        agent.start();
+        UPDRAFT_TRY(win.desk()->updates()->rowCount() == 4, 5000);
+        service.server().broadcast("jobProgress", *base::Json::parse(R"({"job":7,"product":"Beta Tools","kind":"update","version":"1.2.0","phase":"install","progress":0.4,"opIndex":1,"opCount":5,"remaining":41,"elapsed":20,"detail":"Copying files"})"));
+        UPDRAFT_TRY(!agent.progress().isEmpty(), 5000);
+        win.desk()->updates()->select(ui::UpdatesModel::productKey(QString::fromStdString(longer)));
+        updraft::test::Wait::wait(100);
+        for (const auto &[name, sheet] : {std::pair{"skip", "yes"}, std::pair{"more", "channel"}}) {   // by keyboard alone: opened with Return, closed with Escape
+            QuickLook::item(win.window(), name)->forceActiveFocus(Qt::TabFocusReason);
+            QTest::keyClick(win.window(), Qt::Key_Return);
+            updraft::test::Wait::wait(300);
+            const QQuickItem *opened = QuickLook::item(win.window(), sheet);
+            REQUIRE_MESSAGE((opened && opened->isVisible()), sheet);
+            QTest::keyClick(win.window(), Qt::Key_Escape);
+            updraft::test::Wait::wait(300);
+            opened = QuickLook::item(win.window(), sheet);
+            REQUIRE_MESSAGE((!opened || !opened->isVisible()), sheet);
+        }
+        win.window()->resize(win.window()->minimumSize());
+        win.desk()->updates()->select(ui::UpdatesModel::productKey(QString::fromStdString(longer)));
+        updraft::test::Wait::wait(200);
+        for (const char *n : {"install", "later", "skip", "more", "check", "pauseIcon"}) REQUIRE_MESSAGE(inside(win.window(), n), n);
+        const QQuickItem *title = QuickLook::item(win.window(), "name");
+        REQUIRE(!title->property("truncated").toBool());
+        QuickLook::snapBoth(win.window(), "17-smallest-ready");
+        win.desk()->updates()->select(ui::UpdatesModel::productKey("Beta Tools"));
+        updraft::test::Wait::wait(200);
+        REQUIRE(QuickLook::click(win.window(), "steps"));
+        updraft::test::Wait::wait(200);
+        for (const char *n : {"hold", "stop", "steps", "log"}) REQUIRE_MESSAGE(inside(win.window(), n), n);
+        QuickLook::snapBoth(win.window(), "18-smallest-installing");
+    }
+    // Shown, and not past the window's right or left edge (down, a page scrolls).
+    static bool inside(QQuickWindow *w, const QString &name)
+    {
+        const QQuickItem *i = QuickLook::item(w, name);
+        if (!i || !i->isVisible()) return false;
+        const QRectF r = i->mapRectToScene(QRectF(0, 0, i->width(), i->height()));
+        return r.left() >= 0 && r.right() <= w->width() && r.top() < w->height();
     }
 
     // UPDRAFT_FRAMES=<dir>: an install from the click to its end, as numbered pictures at 20 a second (for a film).
@@ -114,4 +167,5 @@ private:
 };
 
 UPDRAFT_CASE(TstAgentLooks, updates)
+UPDRAFT_CASE(TstAgentLooks, smallest)
 UPDRAFT_CASE(TstAgentLooks, film)
