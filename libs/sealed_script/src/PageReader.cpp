@@ -1,9 +1,10 @@
 #include "updraft/sealed_script/PageReader.h"
 
+#include "updraft/base/Crypto.h"
 #include "updraft/base/Text.h"
 #include "updraft/base/Url.h"
+#include "updraft/model/SealedOutput.h"
 #include "updraft/sealed_script/ScriptSealer.h"
-#include "updraft/sealed_script/SealedOutput.h"
 
 #include <algorithm>
 
@@ -17,11 +18,11 @@ namespace {
 
 struct NoteText { Note note; const char *name, *text; };
 const NoteText kNotes[] = {
-    {Note::Opened, "opened", "Encrypted; opened with your key."},
-    {Note::Unchecked, "unchecked", "Encrypted; this computer can't tell yet whether the machine wrote it."},
-    {Note::NoKey, "no-key", "Encrypted. Only the key that signed the script opens it."},
-    {Note::Forged, "forged", "Encrypted, but part of what the server says did not come from the machine. That part is not shown."},
-    {Note::Missing, "missing", "Encrypted; part of it is missing."},
+    {Note::Opened, "opened", "Opened with your key."},
+    {Note::Unchecked, "unchecked", "Nobody has vouched for this machine: it can't be told whether it wrote this."},
+    {Note::NoKey, "no-key", "Only whoever signed the script can read this."},
+    {Note::Forged, "forged", "Part of what the server says did not come from the machine. That part is not shown."},
+    {Note::Missing, "missing", "Part of it is missing."},
 };
 
 std::string parameter(const std::string &query, const std::string &name)
@@ -45,11 +46,10 @@ std::string PageReader::text(const std::string &noteName)
     return {};
 }
 
-bool PageReader::addKey(std::string_view signingKey)
+bool PageReader::addKey(const std::string &secretKey)
 {
-    const auto keys = sealed::SealedBox::keysFor(signingKey);
-    if (!keys) return false;
-    if (std::none_of(m_keys.begin(), m_keys.end(), [&](const auto &k) { return k.publicKey == keys->publicKey; })) m_keys.push_back(*keys);
+    if (secretKey.size() != base::Crypto::kSecretKeyBytes) return false;
+    if (std::find(m_keys.begin(), m_keys.end(), secretKey) == m_keys.end()) m_keys.push_back(secretKey);
     again();
     return true;
 }
@@ -81,12 +81,13 @@ std::optional<Json> PageReader::chunk(const std::string &command, const std::str
     p->sealed = true;
     if (p->clear) worse(Note::Forged);
     const SealedOutput::Place at{command, machine, c["seq"].asInt()};
-    for (const auto &k : m_keys) {
-        const auto piece = SealedOutput::open(at, c["data"].asString(), k);
-        if (!piece) continue;
-        const std::string identity = m_identity ? m_identity(machine) : std::string();
-        if (!identity.empty() && !piece->from(identity)) { worse(Note::Forged); return std::nullopt; }
-        worse(identity.empty() ? Note::Unchecked : Note::Opened);
+    for (const std::string &k : m_keys) {
+        bool mine = false;
+        const auto piece = SealedOutput::open(at, c["data"].asString(), k, &mine);
+        if (!piece && !mine) continue;
+        const std::vector<std::string> keys = m_machineKeys ? m_machineKeys(machine) : std::vector<std::string>();
+        if (!piece || (!keys.empty() && !piece->from(keys))) { worse(Note::Forged); return std::nullopt; }
+        worse(keys.empty() ? Note::Unchecked : Note::Opened);
         if (piece->stream == SealedOutput::kEnd) {
             p->ended = true;
             p->outcome = Json::parse(piece->data).value_or(Json())["outcome"].asString();
@@ -110,6 +111,7 @@ bool PageReader::missing(const Progress &p, const Json &answer, bool gap, bool e
 Json PageReader::output(const std::string &command, const std::string &machine, std::int64_t after, Json answer)
 {
     Progress &p = m_progress[command + "/" + machine];
+    if (answer["action"].asString() == "run-script") m_expected[command] = true;   // machines take and send no other kind
     Json chunks = Json::Array{};
     bool gap = false;
     std::int64_t last = after;
@@ -128,11 +130,19 @@ Json PageReader::output(const std::string &command, const std::string &machine, 
 
 Json PageReader::script(const std::string &command, Json answer) const
 {
-    fleet::SealedScript s;
-    if (!answer["sealed"].isObject() || !fleet::SealedScript::read(answer["sealed"], &s, nullptr)) return answer;
-    for (const auto &k : m_keys)
-        if (const auto text = ScriptSealer::openOwn(command, s, k)) return answer.set("script", fleet::Script::toJson(*text));
-    return answer;
+    fleet::Command c;
+    c.id = command;
+    c.account = answer["account"].asString();
+    c.sealedScript = base::Crypto::fromBase64Up(answer["sealed"].asString(), fleet::CommandCodec::kMaxSealedBytes).value_or("");
+    const auto text = script(c);
+    return text ? answer.set("script", fleet::Script::toJson(*text)) : answer;
+}
+
+std::optional<fleet::Script> PageReader::script(const fleet::Command &c) const
+{
+    for (const std::string &k : m_keys)
+        if (auto text = ScriptSealer::open(c, k, nullptr)) return text;
+    return std::nullopt;
 }
 
 } // namespace updraft::sealed_script

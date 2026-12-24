@@ -6,7 +6,6 @@
 #include "updraft/fleet_ui/ScriptRun.h"
 #include "updraft/keys/SigningKey.h"
 #include "updraft/qt_convert/QtTime.h"
-#include "updraft/sealed/SealedBox.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Process.h"
 #include "updraft/base/Crypto.h"
@@ -173,7 +172,7 @@ PushDialog::PushDialog(const QJsonArray &machines, qint64 lastSerial, QWidget *p
     m_cosignNote->setProperty("muted", true);
     m_cosignNote->setTextFormat(Qt::PlainText);
     m_cosignNote->setAccessibleName(QStringLiteral("About the second signature"));
-    rl->addWidget(m_encrypt);
+    rl->addWidget(m_readers);
     rl->addWidget(m_cosign);
     rl->addWidget(m_cosignNote);
     m_showResults->setAccessibleName(QStringLiteral("Show the combined results after sending"));
@@ -392,13 +391,9 @@ fleet::Collect PushDialog::collectChoice() const
 
 std::optional<fleet::Collect> PushDialog::collect(QString *why) const
 {
-    const auto key = keys::SigningKey::load(this->key());
-    const auto sealTo = sealed::SealedBox::keysFor(key.key);
-    if (!sealTo) { *why = QString::fromStdString(key.error); return std::nullopt; }
     fleet::Collect c;
     for (const QString &n : collectNames()) c.names.push_back(n.toStdString());
     for (const QString &n : collectVms()) c.vms.push_back(n.toStdString());
-    c.sealTo = sealTo->publicKey;
     return c;
 }
 
@@ -639,8 +634,8 @@ void PushDialog::refresh()
     else if (a == CommandAction::Packages || a == CommandAction::Vm) what = describeSpecial(a);
     else if (a == CommandAction::Collect) what = QStringLiteral("Collect: %1").arg(QString::fromStdString(collectChoice().describe()));
     else if (a == CommandAction::Restart) what = QStringLiteral("Restart the machine. Unsaved work there can be lost.");
-    m_encrypt->setVisible(a == CommandAction::RunScript);
-    m_encrypt->setTarget(target());
+    m_readers->setVisible(a == CommandAction::RunScript);
+    m_readers->setTarget(target());
     m_reviewInfo->setExplanation(takenBy(a) + QStringLiteral("The command is signed here with your key. The server only relays it; machines verify the signature first."));
     m_review->setText(QStringLiteral("<b>%1</b><br>%2")
                           .arg(what.toHtmlEscaped(), PushPlanner::summary(plan).toHtmlEscaped()) +
@@ -718,7 +713,7 @@ QString PushDialog::takenBy(CommandAction a)
         {CommandAction::Netboot, QStringLiteral("Only a boot server whose owner turned netboot on takes it. Each machine installs once, then boots its local disk; the command is applied when every installer has called back.")},
         {CommandAction::Packages, QStringLiteral("Only machines whose owner allows this take it (os_packages, or os_updates for the operating system). The result says what is installed, or still waiting, afterwards.")},
         {CommandAction::Vm, QStringLiteral("Only a VM host whose owner turned vms on takes it. It touches only the VMs it created itself.")},
-        {CommandAction::Collect, QStringLiteral("Only machines whose owner turned collect on and listed these names take it. The files are sealed to your signing key: the fleet "
+        {CommandAction::Collect, QStringLiteral("Only machines whose owner turned collect on and listed these names take it. Only whoever signs can open the files: the fleet "
                                                 "server cannot read them, and you need that key to save them.")},
         {CommandAction::Restart, QStringLiteral("Only machines whose owner turned restart on take it. The owner's settings say when it may happen and how long the person at the "
                                                 "machine can put it off; they are warned first. The command is applied once the machine has started again.")},
@@ -736,7 +731,6 @@ void PushDialog::setTrust(const Trust &trust)
 
 void PushDialog::refreshCosign()
 {
-    m_encrypt->setCosigned(m_cosign->isChecked());
     const bool needed = fleet::Rights::needsTwo(m_trust, action());
     m_cosignNote->setText(needed && !m_cosign->isChecked() ? QStringLiteral("Needs two signatures: machines will refuse it.")
                           : needed ? QStringLiteral("Needs two signatures: it waits for another person.")
@@ -762,7 +756,7 @@ bool PushDialog::finish()
         m_problem->setText(QStringLiteral("Tick the box to say you understand what is lost."));
         return false;
     }
-    if (encrypted() && m_encrypt->blocked()) { m_problem->setText(QStringLiteral("It can't be encrypted for these machines.")); return false; }
+    if (action() == CommandAction::RunScript && m_readers->blocked()) { m_problem->setText(m_readers->note()->text()); return false; }
     const auto key = keys::SigningKey::load(this->key());
     if (!key.ok()) { m_problem->setText(QString::fromStdString(key.error)); return false; }
     if (m_trust.file()) {   // without one, sending says what is missing

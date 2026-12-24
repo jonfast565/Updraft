@@ -1,10 +1,12 @@
 #pragma once
+#include "updraft/fleet/CommandBuilder.h"
 #include "updraft/fleet/Signers.h"
 #include "updraft/publish/Export.h"
 #include "updraft/publish/PolicyChanges.h"
 #include "updraft/rollout/Judge.h"
 
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <string>
 #include <vector>
@@ -50,6 +52,8 @@ public:
         base::TimePoint localNow{};               // this computer's clock, for a command's dates
         const Trust &trust;                       // what machines would refuse is not signed
         bool byServer = false;                    // version plans: no key here; `changes` goes to the server, and completed() takes its answer
+        // Scripts: seals one for the machines it names, or says why it can't. Nothing is signed without it.
+        std::function<fleet::BuiltCommand(fleet::Command)> seal = {};
     };
     static constexpr std::size_t kMachinesPerCommand = 200;   // what fits a command next to its other fields
 

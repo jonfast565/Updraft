@@ -149,11 +149,7 @@ JobsView::JobsView(QWidget *parent)
 QString JobsView::describe(const QJsonObject &job)
 {
     const QString action = job.value(u"action").toString(), subject = job.value(u"subject").toString();
-    if (action == u"run-script") {
-        const QString interpreter = job.value(u"interpreter").toString();
-        if (job.value(u"sealed").toBool()) return QStringLiteral("Script (encrypted)");
-        return interpreter.isEmpty() ? QStringLiteral("Script") : QStringLiteral("Script (%1)").arg(interpreter);
-    }
+    if (action == u"run-script") return QStringLiteral("Script");
     QJsonObject c = job;   // the rollouts list names the subject by action
     c.insert(QStringLiteral("file"), subject);
     c.insert(QStringLiteral("hosts"), subject);
@@ -327,7 +323,7 @@ void JobsView::showScript(const QJsonObject &answer, const std::optional<SignedS
     m_source = sourceOf(answer, signedHere);
     const QString interpreter = signedHere ? signedHere->interpreter : script.value(u"interpreter").toString();
     const QString body = signedHere ? signedHere->body : script.value(u"body").toString();
-    m_title->setText(describe(selectedJob()));
+    m_title->setText(describe(selectedJob()) + (interpreter.isEmpty() ? QString() : QStringLiteral(" (%1)").arg(interpreter)));
     m_sourceLabel->setVisible(m_source != Source::None);
     m_sourceLabel->setText(sourceText(m_source));
     colourSource();

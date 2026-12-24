@@ -15,7 +15,7 @@ constexpr std::size_t kMaxQueued = M::kMaxVideo + 8 * 1024 * 1024;   // one pack
 
 HostSession::HostSession(Desktop &desktop, Options options, Events events)
     : m_desktop(desktop), m_opt(std::move(options)), m_events(std::move(events)), m_keys(Handshake::KeyPair::make()),
-      m_transcript(fleet::MachineKey::transcript(m_opt.session, m_opt.viewerKey, m_keys.publicKey, m_opt.machineId))
+      m_transcript(fleet::SessionProof::text(m_opt.session, m_opt.viewerKey, m_keys.publicKey, m_opt.machineId))
 {
     if (m_opt.codecs.empty()) m_opt.codecs = Codecs::encoders();
     m_secure = Handshake::host(m_keys, m_opt.viewerKey, m_transcript);

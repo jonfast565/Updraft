@@ -34,8 +34,8 @@ std::string CommandQueue::subject(const Command &c)
 {
     std::vector<std::string> names;
     if (c.action == CommandAction::Fetch) return c.fetch.name;
-    if (c.action == CommandAction::Desktop) return updraft::fleet::DesktopGrant::scopeName(c.desktop.scope) + " by " + c.operatorName;
-    if (c.action == CommandAction::Terminal) return "by " + c.operatorName;
+    if (c.action == CommandAction::Desktop) return updraft::fleet::DesktopGrant::scopeName(c.desktop.scope);
+    if (c.action == CommandAction::Terminal) return {};
     if (c.action == CommandAction::Macro) return c.macro.name;
     if (c.action == CommandAction::Wake) return std::to_string(c.wake.macs.size()) + (c.wake.macs.size() == 1 ? " address" : " addresses");   // not which: viewers read this
     if (c.action == CommandAction::Netboot) for (const auto &p : c.netboot.profiles) names.push_back(p.hostname);
@@ -95,6 +95,7 @@ std::string CommandQueue::enqueue(std::string_view envelope, TimePoint now, std:
     std::string why;
     const auto c = open(envelope, &why);
     if (!c) return why;
+    if (c->inClear()) return "a script has to be encrypted for its machines: this one could be read here";
     if (c->cosign) return "this command needs two signatures: send it to /admin/pending";
     if (c->expires <= now) return "command already expired";
     if (!acceptsMore()) return "too many stored commands; wait for some to expire";
@@ -303,8 +304,9 @@ bool CommandQueue::installEnded(const std::string &machine, const std::string &l
 // A command's output ends with its final result, or (an install the command started) when the install log ends.
 std::optional<Json> CommandQueue::output(const std::string &id, const std::string &machine, std::int64_t after) const
 {
-    if (!m_db.queryRow("SELECT id FROM commands WHERE id = ?", {id})) return std::nullopt;
-    Json out = page(id, machine, after);
+    const auto sent = m_db.queryRow("SELECT action FROM commands WHERE id = ?", {id});
+    if (!sent) return std::nullopt;
+    Json out = page(id, machine, after).set("action", sent->text(0));
     const auto fin = m_db.queryRow("SELECT COALESCE(final, 0), truncated, outcome FROM command_results WHERE command = ? AND machine = ?", {id, machine});
     bool truncated = fin && fin->integer(1) != 0;
     const bool final = (fin && (fin->integer(0) != 0 || fin->text(2) != "applied")) || installEnded(machine, id, &truncated);
@@ -376,9 +378,6 @@ Json CommandQueue::jobs(const std::string &machine) const
     for (const updraft::db::Row &q : rows ? *rows : updraft::db::Rows{}) {
         Json o = resultJson(q);
         o.set("command", q.text(12)).set("action", q.text(13)).set("subject", q.text(14)).set("version", q.text(17)).set("sent", q.text(15)).set("updated", q.text(1)).set("signers", signersJson(q.text(18)));
-        std::string why;
-        if (q.text(13) == "run-script")
-            if (const auto c = open(q.text(16), &why)) c->sealedScript.empty() ? o.set("interpreter", c->script.interpreter) : o.set("sealed", true);
         list.push(std::move(o));
     }
     Json out;
@@ -398,26 +397,11 @@ std::optional<Json> CommandQueue::script(const std::string &id) const
     const auto row = m_db.queryRow("SELECT action, received, envelope FROM commands WHERE id = ?", {id});
     if (!row) return std::nullopt;
     Json out;
-    out.set("command", id).set("action", row->text(0)).set("sent", row->text(1)).set("source", "server").set("verified", false).set("script", Json());
+    out.set("command", id).set("action", row->text(0)).set("sent", row->text(1)).set("source", "server").set("script", Json());
     std::string why;
     const auto c = row->text(0) == "run-script" ? open(row->text(2), &why) : std::nullopt;
     if (!c) return out;
-    if (!c->sealedScript.empty()) {   // only its signer can read it: without the machines' keys, which are of no use to them
-        Json sealed = updraft::fleet::SealedScript::toJson(c->sealedScript);
-        return out.set("sealed", std::move(sealed));
-    }
-    Json args = Json::Array{}, checks = Json::Array{};
-    for (const std::string &a : c->script.args) args.push(a);
-    for (const updraft::fleet::ScriptCheck &k : c->script.checks) {
-        Json check;
-        Json checkArgs = Json::Array{};
-        for (const std::string &a : k.args) checkArgs.push(a);
-        checks.push(check.set("name", k.name).set("kind", updraft::fleet::Script::kindName(k.kind)).set("value", k.value).set("args", std::move(checkArgs)));
-    }
-    Json s;
-    s.set("interpreter", c->script.interpreter).set("body", c->script.body).set("args", std::move(args)).set("timeout_sec", c->script.timeoutSec)
-        .set("checks", std::move(checks));
-    return out.set("script", std::move(s)).set("body_sha256", updraft::base::Crypto::sha256Hex(c->script.body));
+    return out.set("account", c->account).set("sealed", updraft::base::Crypto::toBase64(c->sealedScript));   // for those who signed it to open
 }
 
 Json CommandQueue::countsOf(const std::string &id) const

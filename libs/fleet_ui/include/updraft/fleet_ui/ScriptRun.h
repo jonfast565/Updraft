@@ -125,8 +125,8 @@ public:
     static constexpr int kStage = 2;   // the result when "Stage this instead" was pressed
     ScriptRunDialog(const ScriptRunRequest &r, const ScriptReach &reach, const std::vector<fleet::ScriptWarning> &warnings, const QString &keyFile,
                     bool canStage, QWidget *parent = nullptr);
-    void setPrivate(PrivateScripts *scripts) { m_encrypt->setPrivate(scripts); }   // without it a script is only signed
-    EncryptChoice *encrypt() const { return m_encrypt; }
+    void setPrivate(PrivateScripts *scripts) { m_readers->setPrivate(scripts); }
+    ScriptReaders *readers() const { return m_readers; }
     keys::KeyRef key() const { return m_keyField->key(); }
     packager_ui::KeyField *keyField() const { return m_keyField; }
 
@@ -137,7 +137,7 @@ public:
     QLineEdit *numberEdit() const { return m_number; }
     QPushButton *runButton() const { return m_run; }
     QPushButton *stageButton() const { return m_stage; }
-    static QString describe(const ScriptRunRequest &r, const ScriptReach &reach, bool encrypted = false);   // encrypted: only for the machines known now
+    static QString describe(const ScriptRunRequest &r, const ScriptReach &reach);
 
 private:
     void update();
@@ -149,7 +149,7 @@ private:
     QLineEdit *m_key, *m_number;
     packager_ui::KeyField *m_keyField;
     QPushButton *m_run, *m_stage;
-    EncryptChoice *m_encrypt;
+    ScriptReaders *m_readers;
 };
 
 } // namespace updraft::fleet_ui

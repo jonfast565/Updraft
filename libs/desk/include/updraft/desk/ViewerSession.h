@@ -23,7 +23,7 @@ public:
     struct Options {
         std::string session, machineId;
         Handshake::KeyPair keys;                // the one the grant names
-        std::string pinnedKey;                  // the machine's key from an earlier session; "" = none: see confirm()
+        std::string expectedKey;                // the machine's, when it is known whose it is; "" = it isn't: see confirm()
         int fps = 60;
         std::vector<Codec> codecs;              // empty = Codecs::decoders()
         std::chrono::milliseconds quietEnd = std::chrono::seconds(12);
@@ -35,7 +35,7 @@ public:
         std::uint64_t captured = 0;             // Messages::Video::captured
     };
     struct Events {
-        // What answered: its key, and the six digits the machine's own screen shows too. `known`: it is the pinned key. If
+        // What answered: its key, and the six digits the machine's own screen shows too. `known`: it is the expected key. If
         // not, anyone between the two could have answered, so nothing is typed there until confirm().
         std::function<void(const std::string &machineKey, const std::string &code, bool known)> answered;
         std::function<void(const Messages::Welcome &)> welcome;   // and again after select()
@@ -43,7 +43,7 @@ public:
         std::function<void(const std::string &code)> notice;
         std::function<void(const Messages::MacroState &)> macro;
         // Once, unless the session is destroyed first: the machine's reason, or disconnected, tampered, protocol,
-        // not-the-machine (a bad signature), key-changed (the key differs from the pinned one).
+        // not-the-machine (a bad signature), key-changed (another key than the expected one).
         std::function<void(const std::string &reason)> ended;
     };
     // A machine sends at most Pacer's window ahead of the acknowledgements (twice that when it
@@ -60,7 +60,7 @@ public:
     void start();
     void end();                                 // any thread
     // Someone made sure that this is the machine (the same code on both screens, or its key's fingerprint). Until then
-    // send() and playMacro() do nothing, unless the key was pinned.
+    // send() and playMacro() do nothing, unless the key was the expected one.
     void confirm() { m_trusted = true; }
     bool trusted() const { return m_trusted; }
     void send(const InputEvent &e);             // moves are merged to one a frame; the rest never are
@@ -68,7 +68,6 @@ public:
     void playMacro(const std::string &json) { if (m_trusted) post(Messages::PlayMacro{json}); }
     void stopMacro() { post(Messages::StopMacro{}); }
     Stats stats() const;
-    std::string changedKey() const;             // after key-changed: the key that answered
 
 private:
     void received(const std::string &message);
@@ -102,7 +101,7 @@ private:
 
     mutable std::mutex m_lock;
     std::condition_variable m_wake;
-    std::string m_reason, m_changedKey;
+    std::string m_reason;
     std::deque<Pending> m_queue;
     std::size_t m_queuedBytes = 0;
     std::optional<Pending> m_partial;           // link thread only

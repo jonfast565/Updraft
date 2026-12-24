@@ -2,7 +2,8 @@
 // bytes are compared with the signed ones), the refusals that name a missing interpreter, and an agent that meets a
 // language it does not know.
 #include "AgentFixture.h"
-#include "JoinedElsewhere.h"
+#include "Joined.h"
+#include "SealedScripts.h"
 #include "updraft/agent/ScriptRunner.h"
 #include "updraft/fleet/CommandSigner.h"
 #include "updraft/fleet/ScriptLanguages.h"
@@ -164,9 +165,12 @@ public:
         cfg.scripts.enabled = true;
         cfg.scripts.interpreters = {"sh", kOs == "windows" ? "zsh" : "cmd"};
         const std::string me = machineHash(cfg), mark = f.root + "/ran";
-        ::updraft::test::JoinedElsewhere(cfg.stateDir, me);
+        const auto key = base::Crypto::generateKeyPair();
+        ::updraft::test::Joined::in(cfg.stateDir, me, key);
         const auto offer = [&](std::int64_t serial, const std::string &interpreter) {
-            relay.offer(f.sign(scriptCommand(serial, me, interpreter, "touch '" + mark + "'\n")));
+            fleet::Command c = scriptCommand(serial, me, interpreter, "touch '" + mark + "'\n");
+            c.account = f.publisher.id();
+            relay.offer(f.sign(::updraft::test::SealedScripts::of(c, {{me, key.publicKey}}, f.keys.secretKey)));
         };
         // "lua" is to this agent what perl is to one from before it: correctly signed, and a language it has never heard of
         offer(11, "lua");
@@ -191,7 +195,7 @@ public:
             }
             return std::string("nothing");
         };
-        UPDRAFT_COMPARE(resultOf("cmd-11"), std::string("nothing"));              // it cannot even say so: the console shows "no answer"
+        UPDRAFT_COMPARE(resultOf("cmd-11"), std::string("refused script"));       // a language it does not know: it can open it, but not read it
         UPDRAFT_COMPARE(resultOf("cmd-12"), std::string("refused interpreter"));  // a new language is never allowed silently
         UPDRAFT_COMPARE(resultOf("cmd-13"), "refused " + absent);
         REQUIRE(!base::Fs::existsAny(mark));

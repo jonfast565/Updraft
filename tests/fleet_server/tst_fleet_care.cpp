@@ -3,6 +3,7 @@
 #include "StoreFixture.h"
 #include "../accounts/AccountsServer.h"
 #include "FleetServer.h"
+#include "SealedScripts.h"
 #include "TestMachines.h"
 #include "ComplianceHistory.h"
 #include "FleetCare.h"
@@ -502,7 +503,6 @@ public:
                 s.report(wakeReport(m, "office", {"a4:83:e7:01:02:03"}, false), 0);
                 std::string why;
                 REQUIRE(ExceptionStore(*s.db).save({"disk", m, "x", "2026-12-24", "alice", "2026-12-21T12:00:00Z"}, &why));
-                REQUIRE(s.db->execute("INSERT INTO machine_keys(machine, received, card) VALUES (?,?,?)", {m, "2026-12-21T12:00:00Z", "{}"}));
                 s.report(Json().set("type", "trust").set("machine", m).set("root", std::string(64, 'a')).set("serial", 0), 0);
                 REQUIRE(s.db->execute("INSERT INTO machine_about(machine, tags, note, changed, changed_by) VALUES (?,?,?,?,?)", {m, "lab", "note", "2026-12-21T12:00:00Z", "alice"}));
                 REQUIRE(s.db->execute("INSERT INTO enrolled_machines(machine, key, before_key, access, code, check_value, chain, vouch, certificate, enrolled, asked, ledger) VALUES (?,'','','open','','','','','','','','')", {m}));
@@ -512,7 +512,7 @@ public:
             const ForgottenMachines forgotten(*s.db);
             REQUIRE(forgotten.forget(Store::kMachine, s.now));
             REQUIRE(forgotten.forget(Store::kMachine, s.now));   // twice does no harm
-            for (const char *table : {"machine_telemetry", "telemetry_history", "machine_state", "machine_keys", "machine_trust", "machine_wake", "machine_about", "rule_exceptions", "enrolled_machines"}) {
+            for (const char *table : {"machine_telemetry", "telemetry_history", "machine_state", "machine_trust", "machine_wake", "machine_about", "rule_exceptions", "enrolled_machines"}) {
                 const std::string of = std::string("SELECT COUNT(*) FROM ") + table + " WHERE machine = ?";
                 REQUIRE_MESSAGE(s.count(of.c_str(), {Store::kMachine}) == 0, table);
                 REQUIRE_MESSAGE(s.count(of.c_str(), {Store::kOther}) > 0, table);
@@ -624,7 +624,7 @@ public:
             const auto built = action == fleet::CommandAction::RunScript ? fleet::CommandBuilder::buildScript({"bash", "true"}, t, base::Time::now(), serial)
                                                                          : fleet::CommandBuilder::build(action, {}, {}, t, false, base::Time::now(), serial);
             REQUIRE_MESSAGE(built.command, built.error);
-            const auto a = api.call("POST", "/admin/commands", test::Operators::sign(*built.command, me));
+            const auto a = api.call("POST", "/admin/commands", test::SealedScripts::sign(*built.command, me));
             REQUIRE_MESSAGE(a.status == 200, a.body);
             return *built.command;
         };

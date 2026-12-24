@@ -4,6 +4,7 @@
 #include <Files.h>
 #include <memory>
 #include <string>
+#include <vector>
 
 namespace updraft::macos9 {
 
@@ -21,6 +22,7 @@ public:
     static bool remove(const std::string &path);
     static bool rename(const std::string &from, const std::string &to);
     static std::int64_t dataSize(const FSSpec &spec);          // -1 when it is not a file
+    static std::vector<lite::Host::Listed> list(const std::string &folder);
     static std::string pathOf(FSSpec spec);                    // "Macintosh HD:Folder:Name"
 
     static void pstring(const std::string &s, Str255 out);      // cut at 255

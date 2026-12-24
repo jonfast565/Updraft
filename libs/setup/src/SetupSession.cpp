@@ -252,10 +252,11 @@ bool SetupSession::load(std::string *err)
     return true;
 }
 
-// The trusted manifest hash, else the package signature against the trust anchor (none: not checked).
+// The trusted manifest hash, else the package signature under the root certificate (none: not checked).
 bool SetupSession::authenticate(const std::string &pkgPath, std::string *err)
 {
     m_packageTrust.clear();
+    if (!SetupOptions::resolveRoot(SetupOptions::builtInRoot(), m_options.root, &m_rootKey, err)) return false;
     if (!m_options.trustedSha256.empty()) {
         if (m_packageSha256 != Text::lowerUnicode(m_options.trustedSha256)) {
             *err = "the package's SHA-256 is " + m_packageSha256 + ", but the signed manifest says " + m_options.trustedSha256 + ": refusing it";
@@ -264,13 +265,11 @@ bool SetupSession::authenticate(const std::string &pkgPath, std::string *err)
         m_packageTrust = "manifest";
         return true;
     }
-    std::string key;
-    if (!SetupOptions::resolveTrustAnchor(SetupOptions::builtInPublicKey(), m_options.publicKey, &key, err)) return false;
-    if (key.empty()) return true;
+    if (m_rootKey.empty()) return true;
     std::string sig;
     if (!m_options.signatureFile.empty() || !m_options.package.empty()) {
         const std::string sigPath = m_options.signatureFile.empty() ? m_options.package + ".sig" : m_options.signatureFile;
-        const auto s = Fs::readPrefix(sigPath, 64 * 1024 + 1);
+        const auto s = Fs::readPrefix(sigPath, CarriedProof::kMaxBytes + 1);
         if (!s) { *err = "the package is not signed (no " + sigPath + "): refusing it"; return false; }
         sig = *s;
     } else {
@@ -281,7 +280,7 @@ bool SetupSession::authenticate(const std::string &pkgPath, std::string *err)
     }
     std::error_code ec;
     const auto size = std::int64_t(fs::file_size(Fs::path(pkgPath), ec));
-    const std::string why = pkg::PackageSignature::verify(sig, m_packageSha256, ec ? 0 : size, key);
+    const std::string why = pkg::PackageSignature::verify(sig, m_packageSha256, ec ? 0 : size, m_rootKey);
     if (!why.empty()) { *err = "package signature: " + why + ": refusing it"; return false; }
     m_packageTrust = "signature";
     return true;
@@ -499,7 +498,7 @@ ActivationClient::Request SetupSession::activationRequest() const
     r.key = activationKey();
     r.platform = m_program.target;
     r.language = language();
-    r.publicKey = a.publicKey;
+    r.rootKey = m_rootKey;
     r.outVars = a.outVars;
     r.timeoutSec = a.timeoutSec;
     return r;
@@ -696,7 +695,7 @@ void SetupSession::writeRecord(const RunOptions &o, RunResult &r)
     if (!activation().deactivateUrl.empty() && m_activationState == "online") {
         Json a = Json::Object{};
         a.set("url", activation().deactivateUrl).set("key_sha256", ActivationClient::keyHash(m_activatedKey)).set("product", m_program.product)
-            .set("pubkey", activation().publicKey).set("timeout", activation().timeoutSec);
+            .set("root_key", base::Crypto::toBase64(m_rootKey)).set("timeout", activation().timeoutSec);
         if (!RecordFile::writeAtomic(actFile, a.dump()))
             r.warnings.push_back("could not record the activation; uninstall will not free this computer's seat");
     } else {
@@ -720,7 +719,7 @@ void SetupSession::deactivateSeat(Host *host, RunResult *r)
     q.url = a["url"].asString();
     q.keySha256 = a["key_sha256"].asString();
     q.product = a["product"].asString();
-    q.publicKey = a["pubkey"].asString();
+    if (!a["root_key"].asString().empty()) q.rootKey = base::Crypto::fromBase64(a["root_key"].asString(), base::Crypto::kPublicKeyBytes).value_or("damaged");
     const Json &t = a["timeout"];
     const bool whole = t.isNumber() && t.asNumber() == double(t.asInt());
     q.timeoutSec = int(std::clamp<std::int64_t>(whole ? t.asInt() : 20, 1, 120));

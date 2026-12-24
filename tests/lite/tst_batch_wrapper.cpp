@@ -17,6 +17,12 @@ public:
         for (const int code : {0, 1, 9, 10, 254, 255}) CHECK(text.find((code ? " " : "(") + std::to_string(code) + (code == 255 ? ")" : " ")) != std::string::npos);
         CHECK(BatchWrapper::text(std::string(130, 'A'), {}, "R").empty());
     }
+    void startsAnotherShellForTheOutput()
+    {
+        CHECK_EQ(BatchWrapper::printingTo("C:\\WINDOWS\\COMMAND.COM", "C:\\U\\RUN.BAT", "C:\\U\\OUT.TXT"),
+                 std::string("@echo off\r\nC:\\WINDOWS\\COMMAND.COM /E:4096 /C C:\\U\\RUN.BAT > C:\\U\\OUT.TXT\r\n"));
+        CHECK(BatchWrapper::printingTo("C:\\WINDOWS\\COMMAND.COM", "C:\\U\\RUN.BAT", std::string(100, 'A')).empty());
+    }
     void refusesWhatTheShellsWouldChange()
     {
         CHECK_EQ(BatchWrapper::refusal({"/S", "C:\\DIR", "a-b_c.d"}), std::string());
@@ -31,5 +37,6 @@ public:
 };
 
 UPDRAFT_CASE(TstBatchWrapper, callsTheScriptAndSavesItsCode)
+UPDRAFT_CASE(TstBatchWrapper, startsAnotherShellForTheOutput)
 UPDRAFT_CASE(TstBatchWrapper, refusesWhatTheShellsWouldChange)
 UPDRAFT_CASE(TstBatchWrapper, readsOnlyAPlainCode)

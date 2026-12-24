@@ -2,6 +2,7 @@
 
 #include "updraft/base/Text.h"
 #include "updraft/keys/SigningKey.h"
+#include "updraft/sealed_script/ScriptSealer.h"
 
 #include <algorithm>
 #include <iostream>
@@ -82,6 +83,14 @@ void Cosign::print(const CommandReview &r)
     std::cout << std::endl;
 }
 
+// Any key of theirs opens it, also the one from before a renewal.
+bool Cosign::openScript(CommandReview *r, std::string *why) const
+{
+    for (const std::string &key : updraft::keys::SigningKey::opening(m_opt.keyFile, why))
+        if (const auto script = updraft::sealed_script::ScriptSealer::open(r->command(), key, why)) return r->setScript(*script), true;
+    return false;
+}
+
 bool Cosign::confirmed(const std::string &question) const
 {
     if (m_opt.yes) return true;
@@ -96,10 +105,11 @@ int Cosign::cosign() const
     std::string why;
     const auto key = updraft::keys::SigningKey::find(m_opt.keyFile);
     if (!key.ok()) { std::cerr << "error: " << key.error << "\n"; return kUsage; }
-    const auto list = waiting(&why);
+    auto list = waiting(&why);
     if (!list) return fail(why);
-    const auto r = std::find_if(list->begin(), list->end(), [&](const CommandReview &x) { return x.command().id == m_opt.id; });
+    auto r = std::find_if(list->begin(), list->end(), [&](const CommandReview &x) { return x.command().id == m_opt.id; });
     if (r == list->end()) return fail("no command " + m_opt.id + " is waiting (it may have expired, or been approved or declined)");
+    if (r->scriptUnread() && !openScript(&*r, &why)) return fail("its script can't be read, so nobody should sign it: " + why);
     print(*r);
     if (const std::vector<std::string> older = r->overtakes(*list); !older.empty())
         std::cout << "note: older commands wait for some of the same machines, which will refuse them once this one has run: " << Text::join(older, ", ") << "\n";

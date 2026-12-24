@@ -472,7 +472,7 @@ private:
     }
 
     // ---------- Activation ----------
-    // Activation "url" /page id /key VAR [/out "A|B"] [/pubkey "base64"] [/timeout s] [/offline allow|deny] [/deactivate auto|URL]
+    // Activation "url" /page id /key VAR [/out "A|B"] [/timeout s] [/offline allow|deny] [/deactivate auto|URL]
     // URLs are read with base::Url (ASCII, RFC 3986) and written back in its form.
     void activationDirective(const Line &l, const Words &t)
     {
@@ -481,7 +481,7 @@ private:
         std::vector<std::string> pos;
         if (!activationFlags(l, t, &a, &pos)) return;
         if (pos.size() != 1) {
-            err(l, "expected: Activation \"https://...\" /page ID /key VAR [/out \"A|B\"] [/pubkey KEY] [/timeout S] [/offline allow|deny] [/deactivate auto|URL]");
+            err(l, "expected: Activation \"https://...\" /page ID /key VAR [/out \"A|B\"] [/timeout S] [/offline allow|deny] [/deactivate auto|URL]");
             return;
         }
         if (T::ieq(a.deactivateUrl, "auto") && !deactivateAuto(l, pos[0], &a)) return;
@@ -518,10 +518,7 @@ private:
         else if (fl == "/key") a->keyVar = T::upper(v.text);
         else if (fl == "/out") a->outVars = T::splitNonEmpty(T::upper(v.text), '|');
         else if (fl == "/deactivate") a->deactivateUrl = v.text;   // "auto" is resolved once the URL is known
-        else if (fl == "/pubkey") {
-            if (!publicKeyOk(v.text)) { err(l, v, "/pubkey must be a base64 Ed25519 public key (32 bytes)"); return FlagResult::Bad; }
-            a->publicKey = v.text;
-        } else if (fl == "/timeout") {
+        else if (fl == "/timeout") {
             std::int64_t n = 0;
             if (!base::Text::toInt64(v.text, &n) || n < 1 || n > 120) { err(l, v, "/timeout must be 1 to 120 seconds"); return FlagResult::Bad; }
             a->timeoutSec = int(n);
@@ -532,13 +529,6 @@ private:
             return FlagResult::Unknown;
         }
         return FlagResult::Ok;
-    }
-    // Standard base64 of 32 bytes, padding optional; nothing else, not even white space.
-    static bool publicKeyOk(const std::string &text)
-    {
-        const auto stray = [](char c) { return static_cast<unsigned char>(c) >= 0x80 || std::string_view(" \t\n\r\v\f").find(c) != std::string_view::npos; };
-        if (std::any_of(text.begin(), text.end(), stray)) return false;
-        return base::Crypto::fromBase64(text, base::Crypto::kPublicKeyBytes).has_value();
     }
     static bool allowedUrl(const std::string &text)
     {

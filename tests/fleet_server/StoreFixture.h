@@ -17,6 +17,7 @@
 #endif
 
 #include "Operators.h"
+#include "SealedScripts.h"
 #include "Test.h"
 
 #include <chrono>
@@ -99,7 +100,7 @@ struct Store {
     void push(const fleet::Command &c, base::TimePoint sent) const
     {
         std::string id;
-        const std::string why = queue->enqueue(Operators::sign(c, Operator("", {})), sent, &id);
+        const std::string why = queue->enqueue(SealedScripts::sign(c, Operator("", {})), sent, &id);
         REQUIRE_MESSAGE(why.empty(), why.c_str());
     }
     void script(const std::string &id, std::int64_t serial, int days) const { push(command(id, serial, fleet::CommandAction::RunScript, daysAgo(days)), daysAgo(days)); }

@@ -5,6 +5,8 @@
 #include "FleetServer.h"
 #include "../support/FleetServerTest.h"
 #include "Operators.h"
+#include "SealedScripts.h"
+#include "Vouching.h"
 #include "ThisComputer.h"
 #include "updraft/fleet_ui/ConsoleWindow.h"
 #include "updraft/fleet_ui/PushDialog.h"
@@ -97,9 +99,13 @@ struct Desk {
     bool init(bool known = true)
     {
         QString err;
+        fleet.account(alex.id()).may.emplace_back(Right::kEnrol);
         publish(fleet);
         if (known) ThisComputer::know(fleet);
         if (!FleetServerTest::start(server, &err)) return false;
+        const std::string seen = R"({"reports":[{"type":"telemetry","machine":")" + kMachine + R"(","host_groups":["lab"],"facts":{"os.name":"Linux"}}]})";
+        if (test::Fetch::run("POST", "http://127.0.0.1:" + std::to_string(server.port()) + "/v1/report", "", seen).status != 200) return false;
+        test::Vouching::by(fleet, alex, server, kMachine);
         w = std::make_unique<ConsoleWindow>(&client);
         w->resize(1240, 760);
         w->show();
@@ -110,8 +116,14 @@ struct Desk {
     bool pushFirst(fleet::Command c, const Operator &by)
     {
         c.account = by.id();
-        const base::Json body = base::Json().set("envelope", *base::Json::parse(fleet::CommandSigner::signFirst(c, by.pair.secretKey)));
+        const base::Json body = base::Json().set("envelope", *base::Json::parse(fleet::CommandSigner::signFirst(sealed(c, by), by.pair.secretKey)));
         return call("POST", "/admin/pending", QByteArray::fromStdString(body.dump())).first == 200;
+    }
+    // For kMachine, whose key nobody here has, and both people.
+    fleet::Command sealed(fleet::Command c, const Operator &by) const
+    {
+        c.account = by.id();
+        return test::SealedScripts::of(c, {{kMachine, base::Crypto::generateKeyPair().publicKey}}, by.pair.secretKey, {alex.pair.publicKey, sam.pair.publicKey});
     }
     std::pair<int, QJsonObject> call(const QByteArray &method, const QString &path, const QByteArray &body = {})
     {
@@ -196,13 +208,16 @@ public:
         UPDRAFT_COMPARE(d.call("POST", "/admin/pending/cmd-99/decline", "{}").first, 200);
         d.client.refresh();
         UPDRAFT_TRY(!panel->isVisibleTo(d.w.get()), 10000);
+        PushTarget lab;
+        lab.machines = {kMachine};
+        UPDRAFT_TRY(d.w->privateScripts()->offer(lab, false).ready == 1, 10000);   // the vouch is here
         send();
         UPDRAFT_TRY(d.w->banner()->text().startsWith("Signed first"), 10000);
         UPDRAFT_TRY_COMPARE(panel->table()->rowCount(), 1, 10000);
         REQUIRE(panel->isVisibleTo(d.w.get()));
         UPDRAFT_COMPARE(panel->title()->text(), QString("Waiting for a second signature (1)"));
         UPDRAFT_COMPARE(panel->table()->item(0, 0)->text(), QString("Run a script"));
-        UPDRAFT_COMPARE(panel->table()->item(0, 1)->text(), QString("Group lab; Machine 0123456789abcdef"));
+        UPDRAFT_COMPARE(panel->table()->item(0, 1)->text(), QString("Machine 0123456789abcdef"));   // it is encrypted for each one
         UPDRAFT_COMPARE(panel->table()->item(0, 2)->text(), QString("Alex from IT"));
         REQUIRE(d.w->rollouts()->table()->rowCount() == 0);   // not among the sent ones
         REQUIRE(!d.pushFirst([] { auto c = Desk::script(101); c.script.body = "id\n"; return c; }(), d.stranger));   // no account: the server keeps it out
@@ -283,7 +298,7 @@ public:
         Desk d;
         REQUIRE(d.init());
         const auto c = Desk::script(100);
-        REQUIRE(d.call("POST", "/admin/commands", QByteArray::fromStdString(Operators::sign(c, d.alex))).first == 200);
+        REQUIRE(d.call("POST", "/admin/commands", QByteArray::fromStdString(test::SealedScripts::sign(c, d.alex))).first == 200);
         const auto report = [&](const std::string &machine, const std::string &outcome, const std::string &code, const std::vector<std::string> &signers) {
             base::Json list = base::Json::Array{}, r, reports = base::Json::Array{};
             for (const std::string &s : signers) list.push(s);

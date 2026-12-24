@@ -12,7 +12,7 @@ namespace updraft::agent {
 
 // Asks the owner's nearby machines for one package before the update source is used. The size and hash come from the
 // signed manifest, so a peer can only waste time, and not much: one attempt each, five seconds of silence or a crawl
-// ends it. A plain request: no credentials, no proxy, no redirects, and a .part file of its own, so what a peer sent is
+// ends it. It is told with this machine's certificate which fleet asks (NearbyPass). No proxy, no redirects, and a .part file of its own, so what a peer sent is
 // never continued from the real source. Scheduler thread only.
 class UPDRAFT_AGENT_EXPORT NearbyFetch {
 public:
@@ -32,7 +32,10 @@ public:
         std::function<void(const std::string &why)> gaveUp;    // no peer had it; nothing is left behind
     };
 
-    NearbyFetch(io::HttpClient &http, io::Scheduler &scheduler, std::vector<std::string> peers, Events events);
+    // The Authorization header of a request for this path; "" = this machine can't show whose it is, and nobody is asked.
+    using Pass = std::function<std::string(const std::string &path)>;
+
+    NearbyFetch(io::HttpClient &http, io::Scheduler &scheduler, std::vector<std::string> peers, Pass pass, Events events);
     void setLimits(const Limits &l);
 
     void start(Package package);
@@ -49,6 +52,7 @@ private:
 
     DownloadManager m_downloads;
     std::vector<std::string> m_peers;
+    Pass m_pass;
     Events m_events;
     Limits m_limits;
     io::Timer m_pace;

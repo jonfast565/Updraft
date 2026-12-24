@@ -34,6 +34,7 @@ public:
 private:
     std::optional<std::vector<updraft::fleet::CommandReview>> waiting(std::string *error, updraft::base::Json *raw = nullptr) const;
     static void print(const updraft::fleet::CommandReview &r);
+    bool openScript(updraft::fleet::CommandReview *r, std::string *why) const;
     bool confirmed(const std::string &question) const;
 
     Call m_call;

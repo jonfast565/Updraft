@@ -1,5 +1,7 @@
 #include "updraft/setup/ActivationClient.h"
 
+#include "updraft/model/CarriedProof.h"
+#include "updraft/model/TrustFile.h"
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Json.h"
 #include "updraft/base/Platform.h"
@@ -19,7 +21,7 @@ using base::Text;
 
 namespace {
 
-constexpr std::size_t kMaxAnswer = 64 * 1024;
+constexpr std::size_t kMaxAnswer = CarriedProof::kMaxBytes;
 
 bool allowedUrl(const std::string &text)
 {
@@ -133,23 +135,20 @@ ActivationOutcome ActivationClient::evaluate(const base::Error *error, bool time
     if (m_answer.tooLarge) return outcome(ActivationOutcome::Untrusted, "The activation server's answer is too large.");
     if (error || status == 0)
         return outcome(ActivationOutcome::Unreachable, "Couldn't reach the activation server: " + (error ? error->message : std::string()));
-    if (!m_req.publicKey.empty()) {
-        // over the raw bytes, before they are parsed
-        const auto pub = Crypto::fromBase64(m_req.publicKey, Crypto::kPublicKeyBytes);
-        const auto sig = Crypto::fromBase64(m_answer.head.header("Updraft-Signature"), Crypto::kSignatureBytes);
-        if (!pub || !sig || !Crypto::verify(m_answer.body, *sig, *pub))
-            return outcome(ActivationOutcome::Untrusted, "The activation server's answer is not signed by the publisher.");
-    }
-    return evaluateBody();
+    if (m_req.rootKey.empty()) return evaluateBody(m_req, m_nonce, CarriedProof::textOf(m_answer.body));
+    std::string why;
+    const auto proof = CarriedProof::check(DocumentKind::Activation, Right::kActivation, m_answer.body, m_req.rootKey, &why);
+    if (!proof) return outcome(ActivationOutcome::Untrusted, "The activation server's answer is not signed by the publisher (" + why + ").");
+    return evaluateBody(m_req, m_nonce, proof->text);
 }
 
-ActivationOutcome ActivationClient::evaluateBody() const
+ActivationOutcome ActivationClient::evaluateBody(const Request &r, const std::string &nonce, const std::string &text)
 {
-    const auto doc = Json::parse(m_answer.body);
+    const auto doc = Json::parse(text);
     if (!doc || !doc->isObject() || !(*doc)["ok"].isBool())
         return outcome(ActivationOutcome::Untrusted, "The activation server's answer could not be read.");
     const Json &o = *doc;
-    if (!o["nonce"].isString() || o["nonce"].asString() != m_nonce)
+    if (!o["nonce"].isString() || o["nonce"].asString() != nonce)
         return outcome(ActivationOutcome::Untrusted, "The activation server's answer does not belong to this request.");
     const std::string message = cleanMessage(o["message"].isString() ? o["message"].asString() : std::string());
     if (!o["ok"].asBool()) return outcome(ActivationOutcome::Rejected, message.empty() ? "The license key was not accepted." : message);
@@ -158,7 +157,7 @@ ActivationOutcome ActivationClient::evaluateBody() const
     if (!o["values"].isObject()) return ok;
     for (const auto &[key, value] : o["values"].object()) {
         const std::string name = Text::upperUnicode(key);
-        if (std::find(m_req.outVars.begin(), m_req.outVars.end(), name) == m_req.outVars.end()) continue;   // only what the script asked for
+        if (std::find(r.outVars.begin(), r.outVars.end(), name) == r.outVars.end()) continue;   // only what the script asked for
         const std::string v = value.isNumber() ? numberText(value.asNumber()) : value.isString() ? value.asString() : std::string();
         if (uds::SystemRules::hasControlChars(v) || Text::utf16Length(v) > 4096)
             return outcome(ActivationOutcome::Untrusted, "The activation server sent an unusable value for " + name + ".");

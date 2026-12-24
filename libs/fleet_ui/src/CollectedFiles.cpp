@@ -36,8 +36,8 @@ CollectedFilesDialog::CollectedFilesDialog(const QString &command, const QString
     form->addRow(tr("Save as"), chooser(m_target, tr("Choose where to save")));
     auto *cancel = DialogParts::button(tr("Cancel"));
     auto *l = new QVBoxLayout(this);
-    l->addLayout(ui_style::InfoBubble::beside(DialogParts::text(tr("Only the key that signed the command opens these files.")), tr("Collected files"),
-        tr("The machine sealed them to that key, so the fleet server cannot read them. With two signatures it is the first person's key. The files are saved "
+    l->addLayout(ui_style::InfoBubble::beside(DialogParts::text(tr("Only whoever signed the command can open these files.")), tr("Collected files"),
+        tr("The machine signed them and sealed them to those keys, so the fleet server can neither read nor change them. The files are saved "
            "as one .tar archive. They come from the machine: treat them like any file from outside.")));
     l->addLayout(form);
     l->addWidget(m_problem);
@@ -85,7 +85,7 @@ std::optional<bundle::BundleReader::Bundle> CollectedFilesDialog::opened()
     if (keys.empty()) return DialogParts::say(m_problem, QString::fromStdString(why)), std::nullopt;
     bundle::BundleReader::Bundle b;
     for (const std::string &key : keys)
-        if (b = bundle::BundleReader::open(m_sealed.toStdString(), key, m_command.toStdString(), m_machine.toStdString()); b.ok()) break;
+        if (b = bundle::BundleReader::open(m_sealed.toStdString(), key, m_command.toStdString(), m_machine.toStdString(), m_machineKeys); b.ok()) break;
     if (!b.ok()) return DialogParts::say(m_problem, QString::fromStdString(b.problem)), std::nullopt;
     return b;
 }

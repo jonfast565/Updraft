@@ -208,7 +208,7 @@ private:
         const std::string sigPath = m_p.isSet("signature") ? m_p.value("signature") : pkgPath + ".sig";
         if (Tools::exists(sigPath)) return Tools::copy(sigPath, res + ".sig") ? kOk : fail("cannot copy " + sigPath);
         if (m_p.isSet("signature")) return fail(sigPath + " does not exist");
-        std::cerr << "note: " << pkgPath << " has no .sig; setup programs built with a publisher key will refuse it\n";
+        std::cerr << "note: " << pkgPath << " has no .sig; setup programs with a root certificate built in will refuse it\n";
         return kOk;
     }
 

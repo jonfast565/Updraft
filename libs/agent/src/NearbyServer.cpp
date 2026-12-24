@@ -1,5 +1,6 @@
 #include "updraft/agent/NearbyServer.h"
 
+#include "updraft/agent/NearbyPass.h"
 #include "updraft/base/Crypto.h"
 #include "updraft/httpserver/HttpServer.h"
 #include "updraft/package/Package.h"
@@ -76,6 +77,18 @@ void NearbyServer::offer(const std::string &sha256, const std::string &path)
     m_offers[sha256] = path;
 }
 
+void NearbyServer::believe(const TrustFile &fleet)
+{
+    const std::lock_guard g(m_mutex);
+    m_fleet = std::make_shared<const TrustFile>(fleet);
+}
+
+std::string NearbyServer::refusal(const Request &q) const
+{
+    const auto fleet = [this] { const std::lock_guard g(m_mutex); return m_fleet; }();
+    return fleet ? NearbyPass::problem(q.header("authorization"), q.path, *fleet, base::Time::now()) : "this machine has no trust file yet";
+}
+
 std::string NearbyServer::fileFor(const std::string &sha256) const
 {
     const std::lock_guard g(m_mutex);
@@ -86,6 +99,7 @@ std::string NearbyServer::fileFor(const std::string &sha256) const
 void NearbyServer::handle(const ResponderPtr &r, const Request &q)
 {
     if (q.method != "GET" && q.method != "HEAD") return r->send(405, "", {{"Allow", "GET, HEAD"}});
+    if (const std::string why = refusal(q); !why.empty()) return r->send(403, why + "\n");
     const std::string sha = q.path.starts_with(kPrefix) ? q.path.substr(kPrefix.size()) : std::string();
     const std::string file = isSha256(sha) ? fileFor(sha) : std::string();
     if (file.empty()) return r->send(404, "not found\n");

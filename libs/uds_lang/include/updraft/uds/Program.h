@@ -63,14 +63,13 @@ struct UPDRAFT_UDS_LANG_EXPORT PageIR {
 // acceptable for `f`. `*normalized` receives the stored form (checkboxes become "1" / "0"). Text is UTF-8.
 UPDRAFT_UDS_LANG_EXPORT bool validateField(const FieldIR &f, const std::string &value, std::string *normalized, std::string *why);
 
-// `Activation "url" /page id /key VAR [/out "A|B"] [/pubkey "base64"] [/timeout s] [/offline allow|deny]`: the license
+// `Activation "url" /page id /key VAR [/out "A|B"] [/timeout s] [/offline allow|deny]`: the license
 // key entered on a custom page is checked with the publisher's server before anything is installed.
 struct UPDRAFT_UDS_LANG_EXPORT ActivationIR {
     std::string url;                   // https (http only for localhost / 127.0.0.1: tests and local servers)
     std::string page;                  // custom page id that holds the key
     std::string keyVar;                // its field variable with the key
     std::vector<std::string> outVars;  // declared variables the server may fill ("values" in the answer)
-    std::string publicKey;             // base64 Ed25519: answers must be signed with the matching key (empty = not checked)
     int timeoutSec = 20;
     bool offlineAllowed = false;       // unreachable server: install anyway, $ACTIVATION = "offline"
     std::string deactivateUrl;         // /deactivate: uninstall frees this computer's seat there ("" = not)

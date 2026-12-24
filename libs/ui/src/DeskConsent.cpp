@@ -18,8 +18,7 @@ QString DeskConsent::questionText(const Ask &a)
 // Who asks, no more surely than it is known.
 QString DeskConsent::askerText(const Ask &a)
 {
-    if (!a.signer.isEmpty()) return tr("Asked by %1. This computer checked their signature.").arg(a.signer);
-    if (a.signedByFleet) return tr("Asked by someone using this fleet's signing key, who gives the name “%1”. The name is not verified.").arg(a.name);
+    if (a.verified) return tr("Asked by %1. This computer checked their signature.").arg(a.name);
     return tr("Asked by a program running under your account, which gives the name “%1”. It may be your fleet's agent, but that cannot be verified: "
               "allow it only if you expect it.").arg(a.name);
 }

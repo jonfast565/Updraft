@@ -2,6 +2,7 @@
 
 #include "updraft/base/Fs.h"
 #include "updraft/base/Text.h"
+#include "updraft/model/Trust.h"
 
 #include <cctype>
 #include <filesystem>
@@ -23,8 +24,8 @@ std::string SetupOptions::usage()
            "  /D=DIR, --dir DIR       install directory (as the last argument, /D= may contain spaces)\n"
            "  --package FILE          install this .upkg (default: the package embedded in this executable)\n"
            "  --sha256 HEX            refuse the package unless it has this SHA-256\n"
-           "  --public-key KEY|FILE   publisher key (base64) to check the package signature with (installers with a\n"
-           "                          built-in key ignore no signature and accept no other key)\n"
+           "  --root FILE             root certificate of the publisher's fleet: the package has to be signed under it, and\n"
+           "                          so do an activation server's answers (an installer with a built-in one takes no other)\n"
            "  --signature FILE        package signature (default: PACKAGE.sig, or the one embedded in this installer)\n"
            "  --lang xx | /LANG=xx    language for LangString texts and the wizard (default: system locale)\n"
            "  /PAGE.id.VAR=value      answer field VAR of custom page `id` (checked against the script)\n"
@@ -39,31 +40,29 @@ std::string SetupOptions::usage()
            "  --help\n";
 }
 
-std::string SetupOptions::builtInPublicKey()
+std::string SetupOptions::builtInRoot()
 {
-#ifdef UPDRAFT_SETUP_PUBLIC_KEY
-    return UPDRAFT_SETUP_PUBLIC_KEY;
+#ifdef UPDRAFT_SETUP_ROOT
+    return UPDRAFT_SETUP_ROOT;
 #else
     return {};
 #endif
 }
 
-bool SetupOptions::resolveTrustAnchor(const std::string &builtIn, const std::string &given, std::string *key, std::string *err)
+bool SetupOptions::resolveRoot(const std::string &builtIn, const std::string &given, std::string *key, std::string *err)
 {
-    std::string g = Text::trimmedUnicode(given);
+    std::string text = given;
     std::error_code ec;
-    if (!g.empty() && std::filesystem::is_regular_file(base::Fs::path(given), ec)) {
-        const auto head = base::Fs::readPrefix(given, 4096);
-        if (!head) { *err = "cannot read the key file " + given; return false; }
-        g = Text::trimmed(*head);
+    if (!given.empty() && std::filesystem::is_regular_file(base::Fs::path(given), ec)) {
+        const auto head = base::Fs::readPrefix(given, 16 * 1024);
+        if (!head) { *err = "cannot read the root certificate " + given; return false; }
+        text = *head;
     }
-    const std::string b = Text::trimmedUnicode(builtIn);
-    if (!b.empty()) {
-        if (!g.empty() && g != b) { *err = "this installer only trusts its built-in publisher key; --public-key may not replace it"; return false; }
-        *key = b;
-        return true;
-    }
-    *key = g;
+    const std::string mine = Trust::rootKeyInText(builtIn), other = Trust::rootKeyInText(text);
+    if (!builtIn.empty() && mine.empty()) { *err = "the root certificate built into this installer is damaged"; return false; }
+    if (!text.empty() && other.empty()) { *err = "--root is not a root certificate: " + given; return false; }
+    if (!mine.empty() && !other.empty() && mine != other) { *err = "this installer only trusts its built-in root certificate; --root names another one"; return false; }
+    *key = mine.empty() ? other : mine;
     return true;
 }
 
@@ -169,7 +168,7 @@ private:
     void dir(const std::string &a) { m_o.instDir = value(a); }
     void lang(const std::string &a) { m_o.language = value(a); }
     void package(const std::string &a) { m_o.package = value(a); }
-    void publicKey(const std::string &a) { m_o.publicKey = value(a); }
+    void root(const std::string &a) { m_o.root = value(a); }
     void signature(const std::string &a) { m_o.signatureFile = value(a); }
     void log(const std::string &a) { m_o.logFile = value(a); }
     void sandbox(const std::string &a) { m_o.sandbox = value(a); }
@@ -184,7 +183,7 @@ private:
     using Handler = void (Parser::*)(const std::string &);
     static inline const std::map<std::string, Handler, std::less<>> kFlags = {
         {"--dir", &Parser::dir}, {"--lang", &Parser::lang}, {"--set", &Parser::set}, {"--package", &Parser::package},
-        {"--public-key", &Parser::publicKey}, {"--signature", &Parser::signature}, {"--sha256", &Parser::sha256},
+        {"--root", &Parser::root}, {"--signature", &Parser::signature}, {"--sha256", &Parser::sha256},
         {"--sections", &Parser::sections}, {"--dry-run", &Parser::dryRun}, {"--verbose", &Parser::verbose},
         {"--log", &Parser::log}, {"--sandbox", &Parser::sandbox}, {"--allow-foreign-target", &Parser::foreign},
         {"--elevated", &Parser::elevated}, {"--uninstall", &Parser::uninstall}, {"--modify", &Parser::modify},

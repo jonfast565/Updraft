@@ -68,13 +68,14 @@ add_library(updraft_testsupport STATIC support/TestHttpServer.cpp support/TestHt
             ${PROJECT_SOURCE_DIR}/libs/httpserver/src/Socket.cpp)
 # The test server uses httpserver's portable socket calls, which the library keeps private.
 target_include_directories(updraft_testsupport PRIVATE ${PROJECT_SOURCE_DIR}/libs/httpserver/src)
-target_link_libraries(updraft_testsupport PUBLIC updraft_doctest Updraft::base Updraft::io Updraft::io_curl Updraft::httpserver Updraft::transfer Updraft::certs)
+target_link_libraries(updraft_testsupport PUBLIC updraft_doctest Updraft::base Updraft::io Updraft::io_curl Updraft::httpserver Updraft::transfer Updraft::certs Updraft::sealed_script)
 
 updraft_add_test(tst_fleet_server_bin SOURCES fleet_server/tst_fleet_server_bin.cpp LIBS)
-updraft_add_test(tst_command_output SOURCES fleet_server/tst_command_output.cpp LIBS updraft_fleetserver Updraft::certs)
+updraft_add_test(tst_command_output SOURCES fleet_server/tst_command_output.cpp LIBS updraft_fleetserver Updraft::certs Updraft::sealed_script)
 updraft_add_test(tst_update_folder SOURCES fleet_server/tst_update_folder.cpp lite/LiteFixture.h LIBS updraft_fleetserver updraft_testsupport Updraft::lite Updraft::model Updraft::gopher_server)
 updraft_add_test(tst_machine_register SOURCES fleet_server/tst_machine_register.cpp LIBS updraft_fleetserver updraft_testsupport Updraft::agent Updraft::io_curl Updraft::certs)
-updraft_add_test(tst_old_members SOURCES fleet_server/tst_old_members.cpp lite/LiteFixture.h lite/SocketStream.h LIBS updraft_fleetserver updraft_testsupport Updraft::lite Updraft::keys Updraft::certs)
+updraft_add_test(tst_old_commands SOURCES fleet_server/tst_old_commands.cpp fleet_server/OldMembers.h lite/LiteFixture.h lite/SocketStream.h LIBS updraft_fleetserver updraft_testsupport Updraft::lite Updraft::keys Updraft::certs Updraft::sealed_script Updraft::bundle)
+updraft_add_test(tst_old_members SOURCES fleet_server/tst_old_members.cpp fleet_server/OldMembers.h lite/LiteFixture.h lite/SocketStream.h LIBS updraft_fleetserver updraft_testsupport Updraft::lite Updraft::keys Updraft::certs Updraft::sealed_script Updraft::bundle)
 target_compile_definitions(tst_old_members PRIVATE UPDRAFT_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 updraft_add_test(tst_server_signer SOURCES fleet_server/tst_server_signer.cpp LIBS updraft_fleetserver updraft_testsupport Updraft::io_curl Updraft::certs)
 updraft_add_test(tst_machine_settings SOURCES fleet_server/tst_machine_settings.cpp LIBS updraft_fleetserver updraft_testsupport Updraft::agent Updraft::io_curl Updraft::certs)
@@ -282,19 +283,19 @@ updraft_add_test(tst_uds_sysrules SOURCES uds/tst_uds_sysrules.cpp LIBS Updraft:
 updraft_add_test(tst_uds_registry SOURCES uds/tst_uds_registry.cpp LIBS Updraft::uds_runtime)
 updraft_add_test(tst_package SOURCES tst_package.cpp LIBS Updraft::package)
 
-# The setup library once more, built with a throwaway test publisher key, as UPDRAFT_SETUP_PUBLIC_KEY would build it.
+# The setup library once more, built with a throwaway root certificate, as UPDRAFT_SETUP_ROOT would build it.
 get_target_property(_setup_sources updraft_setup SOURCES)
 list(TRANSFORM _setup_sources PREPEND "${PROJECT_SOURCE_DIR}/libs/setup/")
 add_library(updraft_setup_keytest STATIC ${_setup_sources})
 target_include_directories(updraft_setup_keytest PUBLIC $<TARGET_PROPERTY:updraft_setup,INCLUDE_DIRECTORIES>)
 target_compile_definitions(updraft_setup_keytest PUBLIC UPDRAFT_SETUP_STATIC_DEFINE
-  PRIVATE UPDRAFT_SETUP_PUBLIC_KEY="Ji+QHnw81A8CDX2XBhlxfBSW1vgU4Tyx8GjaGG+9QMs=")
+  PRIVATE UPDRAFT_SETUP_ROOT="MIIBKTCB3KADAgECAhAWMnXZMVMnvkV/4lRs+n7jMAUGAytlcDAVMRMwEQYDVQQDDApTZXR1cCB0ZXN0MB4XDTI2MTIyMzA3NTYwMVoXDTM2MTIyMTA3NTYwMVowFTETMBEGA1UEAwwKU2V0dXAgdGVzdDAqMAUGAytlcAMhAJSGpXGxESjQO0Yuro6ANDs/ysVndlKn2tfZTaZqwjKDo0IwQDAPBgNVHRMBAf8EBTADAQH/MA4GA1UdDwEB/wQEAwIChDAdBgNVHQ4EFgQUBm/3harTTYy+fhqmqrizD9uhpiAwBQYDK2VwA0EA2mvNWY8ouwlIcDJtJcj4yEed7ce+AR26Or7pvKCXUJl7NMdNLUKqFxTFx3lR4wqEV9j85d8xelLC31guyG0pDg==")
 target_link_libraries(updraft_setup_keytest PUBLIC $<TARGET_PROPERTY:updraft_setup,LINK_LIBRARIES>)
 updraft_add_test(tst_setup_key SOURCES setup/tst_setup_key.cpp
-  LIBS updraft_setup_keytest)
+  LIBS updraft_setup_keytest Updraft::certs)
 target_compile_definitions(tst_setup_key PRIVATE EXAMPLE_DIR="${PROJECT_SOURCE_DIR}/examples/hello-app")
 
-updraft_add_test(tst_setup SOURCES setup/tst_setup.cpp LIBS Updraft::setup Updraft::package Updraft::uds_lang)
+updraft_add_test(tst_setup SOURCES setup/tst_setup.cpp LIBS Updraft::certs Updraft::setup Updraft::package Updraft::uds_lang)
 target_compile_definitions(tst_setup PRIVATE EXAMPLE_DIR="${PROJECT_SOURCE_DIR}/examples/hello-app"
   UPDRAFTCTL_EXE="$<TARGET_FILE:updraftctl>" CMAKE_COMMAND_PATH="${CMAKE_COMMAND}")
 add_dependencies(tst_setup updraftctl)
@@ -321,7 +322,7 @@ updraft_add_test(tst_vm_hosts SOURCES agent/tst_vm_hosts.cpp LIBS Updraft::agent
 updraft_add_test(tst_stored_values SOURCES agent/tst_stored_values.cpp LIBS Updraft::agent)
 updraft_add_test(tst_agent_config SOURCES agent/tst_agent_config.cpp LIBS Updraft::agent)
 target_compile_definitions(tst_agent_config PRIVATE UPDRAFT_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
-updraft_add_test(tst_collect SOURCES agent/tst_collect.cpp LIBS Updraft::io_curl Updraft::agent Updraft::bundle Updraft::sealed Updraft::package Updraft::uds_lang updraft_fleetserver updraft_testsupport)
+updraft_add_test(tst_collect SOURCES agent/tst_collect.cpp LIBS Updraft::io_curl Updraft::agent Updraft::bundle Updraft::package Updraft::uds_lang updraft_fleetserver updraft_testsupport)
 target_compile_definitions(tst_collect PRIVATE UPDRAFTCTL_EXE="$<TARGET_FILE:updraftctl>")
 add_dependencies(tst_collect updraftctl)
 updraft_add_test(tst_sealed_script SOURCES sealed_script/tst_sealed_script.cpp LIBS Updraft::io_curl Updraft::agent Updraft::sealed_script Updraft::results Updraft::package Updraft::uds_lang updraft_fleetserver updraft_testsupport)
@@ -340,7 +341,7 @@ target_compile_definitions(tst_source PRIVATE UPDRAFTCTL_EXE="$<TARGET_FILE:updr
 add_dependencies(tst_source updraftctl)
 updraft_add_test(tst_notify_gate SOURCES notify/tst_notify_gate.cpp LIBS Updraft::notify)
 updraft_add_test(tst_notify_gate_qt SOURCES parity/notify/tst_notify_gate_qt.cpp LIBS Updraft::notify)
-updraft_add_test(tst_fleet SOURCES agent/tst_fleet.cpp LIBS Updraft::io_curl Updraft::agent Updraft::package Updraft::uds_lang updraft_fleetserver updraft_testsupport)
+updraft_add_test(tst_fleet SOURCES agent/tst_fleet.cpp LIBS Updraft::sealed_script Updraft::io_curl Updraft::agent Updraft::package Updraft::uds_lang updraft_fleetserver updraft_testsupport)
 target_compile_definitions(tst_fleet PRIVATE UPDRAFTCTL_EXE="$<TARGET_FILE:updraftctl>" CMAKE_COMMAND_PATH="${CMAKE_COMMAND}")
 add_dependencies(tst_fleet updraftctl)
 updraft_add_test(tst_wake SOURCES agent/tst_wake.cpp LIBS Updraft::io_curl Updraft::agent Updraft::package Updraft::uds_lang updraft_fleetserver updraft_testsupport)

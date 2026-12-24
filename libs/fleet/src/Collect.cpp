@@ -50,16 +50,13 @@ bool Collect::read(const Json &o, Collect *out, std::string *why)
 {
     if (!o.isObject()) return reject(why, "collect must be an object");
     for (const auto &[key, v] : o.object())
-        if (key != "names" && key != "vms" && key != "seal_to") return reject(why, "collect: unknown field");
+        if (key != "names" && key != "vms") return reject(why, "collect: unknown field");
     Collect c;
     if (!readNames(o["names"], &validName, &c.names)) return reject(why, "collect.names: at most 16, each once, of lower-case letters, digits, - and _");
     if (!readNames(o["vms"], &Vms::validName, &c.vms)) return reject(why, "collect.vms: at most 16 names of VMs, each once");
     if (c.names.empty() && c.vms.empty()) return reject(why, "collect needs names or vms");
     if (c.names.size() + c.vms.size() > kMaxNames) return reject(why, "collect: at most 16 names and vms together");
     if (!c.vms.empty() && std::find(c.names.begin(), c.names.end(), kPictures) != c.names.end()) return reject(why, "collect.names: vm-screens holds the pictures");
-    const auto key = o["seal_to"].isString() ? base::Crypto::fromBase64(o["seal_to"].asString(), kKeyBytes) : std::nullopt;
-    if (!key) return reject(why, "collect.seal_to must be a public key");
-    c.sealTo = *key;
     *out = std::move(c);
     return true;
 }
@@ -73,7 +70,7 @@ Json Collect::toJson(const Collect &c)
     Json o;
     if (!c.names.empty()) o.set("names", std::move(names));
     if (!c.vms.empty()) o.set("vms", std::move(vms));   // an agent that does not know it refuses the whole command
-    return o.set("seal_to", base::Crypto::toBase64(c.sealTo));
+    return o;
 }
 
 } // namespace updraft::fleet

@@ -40,7 +40,7 @@ public:
                                       int validForMinutes = 24 * 60);
     static BuiltCommand buildVms(const Vms &vms, const CommandTarget &target, base::TimePoint now, std::int64_t lastSerial,
                                  int validForMinutes = 24 * 60);
-    // A collect command: names of the owners' lists, and the public key the files are sealed to (sealed::SealedBox::keysFor).
+    // A collect command: names of the owners' lists.
     static BuiltCommand buildCollect(const Collect &collect, const CommandTarget &target, base::TimePoint now, std::int64_t lastSerial,
                                      int validForMinutes = 24 * 60);
     // A wake command, for a machine that is awake on the sleeping ones' network. One that comes hours late helps nobody.
@@ -54,12 +54,12 @@ public:
     // a snapshot op (snapshot, revert, delete-snapshot) with the snapshot's exact name.
     static BuiltCommand buildVmOp(VmEntry::Op op, const std::vector<std::string> &names, const CommandTarget &target, base::TimePoint now,
                                   std::int64_t lastSerial, int validForMinutes = 24 * 60, std::string_view snapshot = {});
-    // A desktop grant for one machine, and a macro. `operatorName` is who the person at the machine is told is asking.
-    static BuiltCommand buildDesktop(const DesktopGrant &grant, std::string_view operatorName, const std::string &machine, base::TimePoint now,
+    // A desktop grant for one machine, and a macro. Who asks is whose key signs it.
+    static BuiltCommand buildDesktop(const DesktopGrant &grant, const std::string &machine, base::TimePoint now,
                                      std::int64_t lastSerial, int validForMinutes);
-    static BuiltCommand buildTerminal(const TerminalGrant &grant, std::string_view operatorName, const std::string &machine, base::TimePoint now,
+    static BuiltCommand buildTerminal(const TerminalGrant &grant, const std::string &machine, base::TimePoint now,
                                       std::int64_t lastSerial, int validForMinutes);
-    static BuiltCommand buildMacro(const Macro &macro, std::string_view operatorName, const CommandTarget &target, base::TimePoint now,
+    static BuiltCommand buildMacro(const Macro &macro, const CommandTarget &target, base::TimePoint now,
                                    std::int64_t lastSerial, int validForMinutes = kMacroMinutes);
     // A run-script command; the script is checked again by the codec before it is returned.
     static BuiltCommand buildScript(const Script &script, const CommandTarget &target, base::TimePoint now, std::int64_t lastSerial,

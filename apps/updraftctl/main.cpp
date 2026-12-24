@@ -51,21 +51,20 @@ void usage()
              "  grammar   --vscode [-o FILE]   TextMate grammar for tools/vscode-uds (generated from the op table)\n"
              "  lint      SCRIPT [-D NAME=VALUE]...                                            check for all three platforms\n"
              "  package   SCRIPT -o OUT.upkg --payload DIR [-p PLATFORM] [--uninstall SCRIPT] [-D ...] [--level N]\n"
-             "  keygen    --out PREFIX                                                                   new Ed25519 signing keypair\n"
              "  cert      root NAME | request ID | issue ID.csr --may ... | renew | revoke | show FILE    certificates, accounts and the trust file\n"
              "  key       import FILE | show | remove FINGERPRINT | backup FILE | restore FILE | github   your signing key on this computer; then no --key is needed\n"
              "  delta     OLD.upkg NEW.upkg -o X.udelta                                                  binary delta between two packages (attach with release --delta)\n"
              "  external  add FILE|--url URL --platform ID -o SPEC.json                                    describe a vendor installer (Qt, an MSI...) to publish with release --external\n"
              "  release   create (--repo O/R | --to dir:PATH) --key K PKG...                               sign a manifest and publish a release (GitHub, or a folder for any static host)\n"
              "  policy    show|promote|rollout|recall|unrecall|pin|unpin|override|expire|renew ...       edit + sign channels.json\n"
-             "  verify    FILE --pubkey K                                                                check a signed manifest/policy\n"
+             "  verify    FILE [--root root.pem] [--trust trust.json]                                    check a signed manifest, policy or trust file\n"
              "  agent     status|products|check|pause|resume|history [N]|jobs [N]|install P V|rollback P [V]|cancel J\n"
              "            control a running updraftd; --wait follows install/rollback with a progress bar\n"
              "            approve P [V] [--tonight] | skip P [V]: a release waiting for approval (install_mode ask)\n"
              "  fleet     status --server URL --token T [--product P] [--channel C] [--json]            machines per version, failures, rollbacks (updraft-fleet-server)\n"
              "            machines|compliance --server URL --token T [--json]                           inventory / rule results (compliance --fail-on-noncompliant for CI)\n"
              "            push --server URL --token T --key FILE --action install|rollback|check-now|pause|resume ...   sign a command and send it through the server\n"
-             "  sign-package FILE.upkg --key K [-o FILE.sig]                                             sign a package for installers run by hand\n"
+             "  sign-package FILE.upkg --key K [-o FILE.sig]                                             sign a package for installers run by hand (with --root and --trust, or after fleet trust)\n"
              "  sfx       FILE.upkg -o INSTALLER [--stub updraft-setup] [--signature FILE.sig]                                 single-file installer (stub + package; default stub: updraft-setup-static, else updraft-setup)\n"
              "  deb       FILE.upkg -o Name.deb --stub updraft-setup [--arch amd64|arm64] [--set N=V]... [--sections a,b] [--agent-config F]   Debian package that runs the setup silently\n"
              "  rpm       FILE.upkg -o Name.rpm --stub updraft-setup [--arch x86_64|aarch64] [--set N=V]... [--sections a,b] [--agent-config F]   RPM package, same layout\n"
@@ -598,7 +597,7 @@ const std::map<std::string, Command, std::less<>> &commands()
         {"macapp", MacPackaging::app}, {"dmg", MacPackaging::dmg}, {"pkg", MacPackaging::pkg},
 #endif
         {"agent", AgentCommand::run}, {"fleet", FleetCommand::run}, {"external", ExternalCommand::run},
-        {"keygen", PublishCommands::keygen}, {"delta", PublishCommands::delta}, {"sign-package", PublishCommands::signPackage},
+        {"delta", PublishCommands::delta}, {"sign-package", PublishCommands::signPackage},
         {"key", [](const std::vector<std::string> &args) { return KeyCommand::run(args); }}, {"cert", [](const std::vector<std::string> &args) { return CertCommand::run(args); }}, {"release", PublishCommands::release}, {"policy", PublishCommands::policy}, {"verify", PublishCommands::verify},
     };
     return table;

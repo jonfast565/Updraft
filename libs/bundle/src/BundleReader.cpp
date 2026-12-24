@@ -3,11 +3,11 @@
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Json.h"
 #include "updraft/base/Text.h"
-#include "updraft/bundle/BundleMaker.h"
+#include "updraft/bundle/BundlePack.h"
 #include "updraft/fleet/Collect.h"
 #include "updraft/package/Tar.h"
 #include "updraft/package/Zstd.h"
-#include "updraft/sealed/SealedBox.h"
+#include "updraft/model/SealedOutput.h"
 
 #include <algorithm>
 
@@ -19,15 +19,17 @@ namespace {
 BundleReader::Bundle no(std::string why) { return {{}, {}, std::move(why)}; }
 }
 
-BundleReader::Bundle BundleReader::open(std::string_view base64, std::string_view signingKey, std::string_view command, std::string_view machine)
+BundleReader::Bundle BundleReader::open(std::string_view base64, std::string_view mySecret, std::string_view command, std::string_view machine, const std::vector<std::string> &machineKeys)
 {
     if (base64.empty()) return no("There are no files in this command's output.");
     const auto sealed = base::Crypto::fromBase64Up(base64, 8 * 1024 * 1024);
     if (!sealed) return no("The files did not arrive whole.");
-    const auto keys = sealed::SealedBox::keysFor(signingKey);
-    const auto plain = keys ? sealed::SealedBox::open(*keys, *sealed) : std::nullopt;
-    if (!plain) return no("This key does not open the files (it takes the key that signed the command first), or they did not arrive whole.");
-    return read(*plain, command, machine);
+    const auto o = SealedFiles::open(command, machine, *sealed, mySecret);
+    if (!o) return no("This key does not open the files (it takes a key that signed the command), or they did not arrive whole.");
+    if (!machineKeys.empty() && !o->from(machineKeys)) return no("These files are not from that machine: its key did not sign them.");
+    Bundle b = read(o->archive, command, machine);
+    b.unchecked = machineKeys.empty();
+    return b;
 }
 
 BundleReader::Bundle BundleReader::read(std::string_view compressed, std::string_view command, std::string_view machine)
@@ -38,7 +40,7 @@ BundleReader::Bundle BundleReader::read(std::string_view compressed, std::string
     bool first = true, inList = false;
     pkg::TarReader::Handler h;
     h.onEntry = [&](const pkg::TarEntry &e) {
-        inList = first && e.path == BundleMaker::kList;
+        inList = first && e.path == BundlePack::kList;
         if (e.type != '0' || (first != inList) || (!first && !plainPath(e.path))) bad = "The archive holds something other than the files that were asked for.";
         if (!first) b.files.push_back(e.path);
         first = false;

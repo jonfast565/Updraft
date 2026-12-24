@@ -25,18 +25,18 @@ public:
     struct Options {
         std::string session, machineId;
         sealed::Handshake::KeyPair keys;        // the one the grant names
-        std::string pinnedKey;                  // the machine's key from an earlier session; "" = none: see confirm()
+        std::string expectedKey;                // the machine's, when it is known whose it is; "" = it isn't: see confirm()
         int cols = 80, rows = 24;
         std::chrono::milliseconds quietEnd = std::chrono::seconds(12);
     };
     struct Events {
-        // What answered: its key, and six digits made from the session's secret. `known`: it is the pinned key. If not,
+        // What answered: its key, and six digits made from the session's secret. `known`: it is the expected key. If not,
         // anyone between the two could have answered, so nothing starts there until confirm().
         std::function<void(const std::string &machineKey, const std::string &code, bool known)> answered;
         std::function<void(const Messages::Welcome &)> welcome;
         std::function<void(const std::string &)> output;   // call consumed() once it was dealt with
         // Once, unless the session is destroyed first: the machine's reason, or disconnected, tampered, protocol, timeout,
-        // not-the-machine (a bad signature), key-changed (the key differs from the pinned one).
+        // not-the-machine (a bad signature), key-changed (another key than the expected one).
         std::function<void(const std::string &reason, std::optional<int> exitCode)> ended;
     };
 
@@ -52,7 +52,6 @@ public:
     void resize(int cols, int rows);
     void consumed(std::size_t bytes);           // of output; the machine sends more only then
     double roundTripMs() const { return m_roundTrip; }
-    std::string changedKey() const;             // after key-changed: the key that answered
 
 private:
     void run();
@@ -81,7 +80,7 @@ private:
     std::mutex m_pumpLock;                      // input goes out in order; taken before m_lock
     mutable std::mutex m_lock;
     std::condition_variable m_wake;
-    std::string m_reason, m_changedKey, m_pending;
+    std::string m_reason, m_pending;
     std::optional<int> m_exitCode;
     bool m_answered = false, m_ready = false, m_live = false;
     std::uint64_t m_sent = 0, m_acked = 0;          // of input

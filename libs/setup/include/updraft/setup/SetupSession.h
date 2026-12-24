@@ -128,6 +128,7 @@ private:
     base::ScratchDir m_work;
     std::string m_packageSha256;
     std::string m_packageTrust;
+    std::string m_rootKey;               // of the publisher's fleet, "" = none known
     std::function<void(double, const std::string &)> m_loadProgress;
     uds::Program m_program;
     uds::Program m_uninstallProgram;   // from uninstall.udsc when the package has one

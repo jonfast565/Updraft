@@ -1,0 +1,28 @@
+#pragma once
+// Somebody of a throwaway fleet vouches for a machine that joined its server, as the console does it.
+#include "Operators.h"
+#include "TestMachines.h"
+#include "TestUtil.h"
+#include "updraft/certs/MachineVouch.h"
+
+#include <string>
+
+namespace updraft::test {
+
+class Vouching {
+public:
+    // Waits until the machine has joined, then vouches for its key as `who`, whose account has to have the right `enrol`. Returns that key.
+    static std::string by(TestFleet fleet, const Operator &who, FleetServer &server, const std::string &machine)
+    {
+        std::string key, why;
+        UPDRAFT_TRY(!(key = TestMachines::keyOf(server, machine)).empty(), 20000);
+        const auto mine = certs::Certificate::parse(fleet.account(who.id()).certificates.back().x509, &why);
+        REQUIRE_MESSAGE(mine, why);
+        const std::string vouch = certs::MachineVouch::make(machine, key, *mine, who.pair.secretKey, base::Time::now());
+        REQUIRE(!vouch.empty());
+        TestMachines::vouch(server, machine, vouch);
+        return key;
+    }
+};
+
+} // namespace updraft::test

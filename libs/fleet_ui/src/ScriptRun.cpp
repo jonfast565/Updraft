@@ -257,7 +257,7 @@ void ScriptFileLanguage::follow(QLineEdit *file, QComboBox *interpreter)
 
 // ---- the confirmation ----------------------------------------------------------------------------------------------
 
-QString ScriptRunDialog::describe(const ScriptRunRequest &r, const ScriptReach &reach, bool encrypted)
+QString ScriptRunDialog::describe(const ScriptRunRequest &r, const ScriptReach &reach)
 {
     const auto &s = r.script;
     const QString language = q(ScriptLanguages::displayName(s.interpreter));
@@ -284,7 +284,6 @@ QString ScriptRunDialog::describe(const ScriptRunRequest &r, const ScriptReach &
     const qsizetype more = names.size() - 8;
     if (more > 0) names = names.mid(0, 8) << QStringLiteral("and %1 more").arg(more);
     if (!names.isEmpty()) out << names.join(QStringLiteral(", "));
-    if (!encrypted && (r.target.all || !groups.isEmpty())) out << QStringLiteral("Machines this console does not know yet are included if they match.");
     out << QStringLiteral("Only an agent knows whether its owner allows %1; one that does not refuses.").arg(language);
     return out.join(u'\n');
 }
@@ -293,7 +292,7 @@ ScriptRunDialog::ScriptRunDialog(const ScriptRunRequest &r, const ScriptReach &r
                                  bool canStage, QWidget *parent)
     : QDialog(parent), m_counts(RunRules::needsNumber(r.target, reach.machines())), m_expected(reach.machines()), m_request(r), m_reach(reach), m_summary(new QLabel(describe(r, reach))),
       m_fingerprint(new QLabel(ScriptText::fingerprint(QByteArray::fromStdString(r.script.body)))), m_warnings(new QLabel), m_key(new QLineEdit(keyFile)),
-      m_number(new QLineEdit), m_run(new QPushButton(QStringLiteral("Sign and run"))), m_stage(new QPushButton(QStringLiteral("Stage this instead…"))), m_encrypt(new EncryptChoice)
+      m_number(new QLineEdit), m_run(new QPushButton(QStringLiteral("Sign and run"))), m_stage(new QPushButton(QStringLiteral("Stage this instead…"))), m_readers(new ScriptReaders)
 {
     setWindowTitle(QStringLiteral("Sign and run"));
     for (QLabel *l : {m_summary, m_fingerprint, m_warnings}) {   // names and paths in it come from elsewhere: never markup
@@ -312,14 +311,14 @@ ScriptRunDialog::ScriptRunDialog(const ScriptRunRequest &r, const ScriptReach &r
     m_warnings->setVisible(!notes.isEmpty());
     m_warnings->setStyleSheet(QStringLiteral("color: %1;").arg(ui_style::toneColor(ui_style::Tone::Warning, palette()).name()));
     m_keyField = FileField::signingKey(m_key);
-    m_keyField->addInfo(new ui_style::InfoBubble(QStringLiteral("signing"), QStringLiteral("The key is read only to sign, and to open the output when it is encrypted. It never leaves this computer.")));
+    m_keyField->addInfo(new ui_style::InfoBubble(QStringLiteral("signing"), QStringLiteral("The key is read only to sign, and to open the output. It never leaves this computer.")));
     auto *number = new QLabel(QStringLiteral("This reaches %1. Type %2 to go on:").arg(machineCount(m_expected)).arg(m_expected));
     number->setWordWrap(true);
     m_number->setAccessibleName(QStringLiteral("Number of machines, to confirm"));
     number->setVisible(m_counts);
     m_number->setVisible(m_counts);
-    m_encrypt->setTarget(r.target);
-    connect(m_encrypt, &EncryptChoice::changed, this, &ScriptRunDialog::update);
+    m_readers->setTarget(r.target);
+    connect(m_readers, &ScriptReaders::changed, this, &ScriptRunDialog::update);
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Cancel);
     m_run->setObjectName(QStringLiteral("primary"));
     m_run->setAccessibleName(QStringLiteral("Sign and run the script"));
@@ -340,7 +339,7 @@ ScriptRunDialog::ScriptRunDialog(const ScriptRunRequest &r, const ScriptReach &r
     for (QWidget *w : std::initializer_list<QWidget *>{m_fingerprint, m_warnings, number, m_number}) l->addWidget(w);
     l->addWidget(new QLabel(QStringLiteral("Signing key:")));
     l->addWidget(m_keyField);
-    l->addWidget(m_encrypt);
+    l->addWidget(m_readers);
     l->addWidget(buttons);
     setMinimumWidth(560);
     update();
@@ -348,9 +347,8 @@ ScriptRunDialog::ScriptRunDialog(const ScriptRunRequest &r, const ScriptReach &r
 
 void ScriptRunDialog::update()
 {
-    m_summary->setText(describe(m_request, m_reach, m_encrypt->on()));
     const bool counted = !m_counts || m_number->text().trimmed() == QString::number(m_expected);
-    m_run->setEnabled(counted && !key().none() && !m_encrypt->blocked());
+    m_run->setEnabled(counted && !key().none() && !m_readers->blocked());
 }
 
 } // namespace updraft::fleet_ui

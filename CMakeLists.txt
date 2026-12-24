@@ -50,7 +50,7 @@ endif()
 option(UPDRAFT_WINDOWS_SUPPORT "Build native Windows platform backends" OFF)
 option(UPDRAFT_WINDOWS_INSTALLER "Add the updraft_windows_installer target (UpdraftSetup-<ver>.exe); Windows only" OFF)
 option(UPDRAFT_BUILD_TESTS "Build unit tests" ON)
-set(UPDRAFT_SETUP_PUBLIC_KEY "" CACHE STRING "Publisher Ed25519 public key (base64) built into updraft-setup: it then refuses packages without a valid signature")
+set(UPDRAFT_SETUP_ROOT "" CACHE FILEPATH "Root certificate (root.pem) built into updraft-setup: it then refuses packages that nobody of that fleet signed")
 option(UPDRAFT_STATIC_SETUP "Build updraft-setup-static, a self-contained silent installer stub (static updraft libraries)" ON)
 
 # Fail fast (before any dependency lookup) on an impossible installer configuration.

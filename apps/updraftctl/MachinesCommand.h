@@ -17,6 +17,9 @@ public:
     // A value as typed, by what the setting holds: true, 60, ask, "a,b" for a list, JSON for the rest. nullopt and why when it does not fit.
     static std::optional<updraft::base::Json> valueOf(const std::string &path, const std::string &text, std::string *why);
 
+    // The key --key or UPDRAFT_SIGNING_KEY names, in a ring of its own, else this computer's saved ones. nullptr and *why when it can't be read.
+    static std::shared_ptr<updraft::keys::KeyRing> ringFor(const updraft::base::CommandLine &p, std::string *why);
+
 private:
     using Json = updraft::base::Json;
     explicit MachinesCommand(const updraft::base::CommandLine &p) : m_p(p) {}

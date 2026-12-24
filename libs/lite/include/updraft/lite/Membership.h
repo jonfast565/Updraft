@@ -1,5 +1,6 @@
 #pragma once
 #include "updraft/base/Json.h"
+#include "updraft/lite/Commands.h"
 #include "updraft/lite/Config.h"
 #include "updraft/lite/Export.h"
 #include "updraft/lite/Host.h"
@@ -28,7 +29,8 @@ public:
 
     // Says what is new here and takes what the fleet decided. "" or why it did not work; `newSettings`: some came that have to be read.
     // `about`: records about this computer as it is now, sent when they changed and once a day.
-    std::string talk(const Json &about, bool *newSettings);
+    // `commands`: sends what they gave back, and hands over new ones, unless `take` is off or there are new settings to read first.
+    std::string talk(const Json &about, Commands &commands, bool take, bool *newSettings);
 
     static std::string dropCode(Host &host, const std::string &folder);   // takes the code out of config.jsn: "" or why not
 
@@ -37,8 +39,9 @@ private:
     std::string ask(const std::string &path, const Json &body, SealedPost::Answer *out);
     std::string join();
     std::string renew(const std::string &random);
+    std::string send(std::vector<Json> &records);                   // in several requests; those that got there are taken out
     std::string say(const Json &body, SealedPost::Answer *out);     // a report; once more when this computer's counter was behind
-    bool take(const Json &answer);                                  // settings; true = there are new ones
+    bool settings(const Json &answer);                              // true = there are new ones
     std::string authorization(const std::string &path, const std::string &body);
     std::string save() const { std::string why; m_save(&why); return why; }
 

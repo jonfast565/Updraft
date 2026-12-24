@@ -9,6 +9,7 @@
 
 #include "FleetServer.h"
 #include "../support/FleetServerTest.h"
+#include "../support/SealedScripts.h"
 #include "updraft/fleet/CommandBuilder.h"
 #include "updraft/fleet/CommandSigner.h"
 #include "updraft/agent/ReportFacts.h"
@@ -210,6 +211,10 @@ struct CommandRig {
     {
         c.serial = ++serial;
         c.id = "cmd-" + std::to_string(c.serial);
+        if (c.action == updraft::fleet::CommandAction::RunScript) {
+            c.account = f.publisher.id();
+            c = ::updraft::test::SealedScripts::of(c, {{me, ::updraft::test::TestMachines::keyOf(server, me)}}, f.keys.secretKey);
+        }
         const auto r = request("POST", base->resolved(::updraft::test::Url("/admin/commands")), "admin", f.sign(c));
         return r.status == 200 ? c.id : std::string();
     }
@@ -796,7 +801,7 @@ public:
             g.session = fleet::DesktopGrant::newSession();
             g.viewerKey = ::updraft::base::Crypto::randomBytes(32);
             g.relay = "wss://fleet.example.com:8445";
-            const auto b = fleet::CommandBuilder::buildDesktop(g, "Jon", std::string(32, 'a'), ::updraft::base::Time::now(), 0, minutes);
+            const auto b = fleet::CommandBuilder::buildDesktop(g, std::string(32, 'a'), ::updraft::base::Time::now(), 0, minutes);
             REQUIRE_MESSAGE(b.command, b.error);
             return *b.command;
         };

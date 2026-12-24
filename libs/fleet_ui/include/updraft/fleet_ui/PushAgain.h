@@ -18,6 +18,7 @@ public:
     struct Console {
         std::function<void(const BuiltCommand &built, const QString &summary)> confirm;
         std::function<void(const ScriptRunRequest &r)> script;   // scripts have a confirmation of their own
+        std::function<std::optional<fleet::Script>(const fleet::Command &c)> open;   // an encrypted one, with this person's key
         std::function<Trust()> trust;                            // whose signatures count here
         std::function<bool(fleet::CommandAction)> needsTwo;      // the trust file asks for a second signature on these
         std::function<qint64()> lastSerial;
@@ -34,7 +35,7 @@ public:
 
 private:
     void fetch(const QString &command, std::function<PushTarget(const fleet::Command &)> target);
-    void offer(const fleet::Command &sent, const PushTarget &target);
+    void offer(fleet::Command sent, const PushTarget &target);
     void refused(int status, const QJsonObject &body);
 
     QtFleetClient *m_client;

@@ -58,7 +58,7 @@ QStringList JoinDesk::fitting() const
 
 QString JoinDesk::nameOf(const QString &id) const
 {
-    for (const QJsonValue &m : m_client->machines()) if (m.toObject().value(u"machine").toString() == id) return MachinesModel::displayName(m.toObject());
+    for (const QJsonValue &m : m_client->machines()) if (m.toObject().value(u"id").toString() == id) return MachinesModel::displayName(m.toObject());
     return id.left(12);
 }
 

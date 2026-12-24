@@ -62,7 +62,7 @@ One form for files and commands. A `.sig` file:
 {"format": 1, "signatures": [{"key": "<sha256 of the public key, hex>", "signature": "<base64, 64 bytes>"}]}
 ```
 
-What is signed is `updraft-<kind>-v1`, a line feed, and then the raw bytes. Kinds: `trust`, `root`, `policy`, `release`, `command`, `request`, `machine`, `proof`, `vouch`, `settings`. So a document signed as one kind can never be offered as another, although one key signs several.
+What is signed is `updraft-<kind>-v1`, a line feed, and then the raw bytes. Kinds: `trust`, `root`, `policy`, `release`, `command`, `request`, `machine`, `proof`, `vouch`, `settings`, `session`, `output`, `nearby`, `package`, `activation`. So a document signed as one kind can never be offered as another, although one key signs several.
 
 A command travels as `{"payload": "<base64>", "signatures": [...]}` with one to four signatures. Its payload names the signer's `account`. The signature is checked first, over the raw bytes; then the payload is parsed, and `account` has to be one that signed.
 
@@ -228,7 +228,20 @@ no longer offline, and whatever runs in your account can issue anything. It is n
 - **Keep the old root safe, or destroy it.** A machine that has not heard of the change yet still believes it.
 - For a **stolen** root this is no help: whoever has it can sign a step too. Machines then have to be set up again.
 
-## Not under certificates yet
+## Setup programs and license activation
 
-These still use a key of their own until a later phase: the key built into setup programs, `sign-package` and `updraftctl keygen`, the activation server, and the machine's own key for remote sessions (`desk.key`, `machine-keys.json`).
-The name shown when somebody asks for a screen is still typed by hand.
+They run on computers that belong to no fleet, perhaps years later, and can't ask a server who counts. So these signatures bring along what is needed to check them (`CarriedProof`):
+
+```json
+{"format": 1, "signed": "2026-12-24T10:00:00Z", "text": "...", "signatures": [...], "trust": "<trust.json>", "trust_signature": "<its .sig file>", "roots": "<roots.json, if there is one>"}
+```
+
+- What is signed is the time, a line feed and the text; kind `package` or `activation`. Checking starts from the root certificate built into the setup program (CMake `UPDRAFT_SETUP_ROOT`, or `--root` when none is).
+- The account has to have been allowed to sign it **at that time**, for every machine: `release` for a package, `activation` for an activation server.
+- **What it can't know:** an account ended later. An installer from last year still installs, which is the point, and a key stolen since can sign with a date from before it ended.
+- `updraftctl sign-package` signs a package this way, and refuses to when an installer would refuse it. The activation server gets a service account of its own ([uds-grammar.md](uds-grammar.md)).
+- A setup program without a root certificate checks neither.
+
+## Machines among themselves
+
+A machine that fetches a package from one nearby ([nearby.md](nearby.md)) shows its certificate and signs the request (kind `nearby`). The other one checks that a fleet server in its own trust file issued it.

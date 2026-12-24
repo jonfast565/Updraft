@@ -5,6 +5,7 @@
 #include "updraft/base/Process.h"
 #include "updraft/base/Time.h"
 #include "updraft/certs/Issuer.h"
+#include "updraft/model/CarriedProof.h"
 #include "updraft/model/Trust.h"
 
 #include <map>
@@ -19,7 +20,9 @@ public:
     using KeyPair = base::Crypto::KeyPair;
     static constexpr std::chrono::hours kDay{24};
 
-    explicit TestFleet(base::TimePoint now = base::Time::now()) : start(std::chrono::floor<std::chrono::seconds>(now) - std::chrono::minutes(5)), rootPair(base::Crypto::generateKeyPair())
+    explicit TestFleet(base::TimePoint now = base::Time::now()) : TestFleet(base::Crypto::generateKeyPair(), now) {}
+    // With a root key that something else knows already.
+    explicit TestFleet(const KeyPair &rootKey, base::TimePoint now = base::Time::now()) : start(std::chrono::floor<std::chrono::seconds>(now) - std::chrono::minutes(5)), rootPair(rootKey)
     {
         file.serial = 1;
         file.issued = start;
@@ -62,6 +65,16 @@ public:
         REQUIRE_MESSAGE(c, why);
         return *c;
     }
+    // What a fleet server gives a machine that joined; `secret`: that server's.
+    certs::Certificate machine(const std::string &server, const std::string &secret, const std::string &id, const std::string &key, std::chrono::hours days = 60 * kDay)
+    {
+        std::string why;
+        const auto issuer = certs::Issuer::with(*certs::Certificate::parse(account(server).certificates.back().x509, &why), secret, &why);
+        REQUIRE_MESSAGE(issuer, why);
+        const auto c = issuer->issueMachine(id, key, {start, start + days}, &why);
+        REQUIRE_MESSAGE(c, why);
+        return *c;
+    }
     Account &account(const std::string &id)
     {
         for (Account &a : file.accounts) if (a.id == id) return a;
@@ -92,6 +105,7 @@ public:
 
     std::string json() const { return file.dump(); }
     std::string sig() const { return Signatures::file(DocumentKind::Trust, json(), rootPair.secretKey); }
+    CarriedProof::Files carried() const { return {json(), sig(), roots()}; }   // what a signature for an installer brings along
     // The two files updraftctl goes by, in `folder`, and the variables that name them.
     void tell(const std::string &folder, base::Environment *env) const
     {

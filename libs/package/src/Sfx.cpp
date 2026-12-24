@@ -1,5 +1,6 @@
 #include "updraft/package/Sfx.h"
 
+#include "updraft/model/CarriedProof.h"
 #include <algorithm>
 #include <cstring>
 #include <filesystem>
@@ -17,7 +18,7 @@ namespace {
 constexpr char kMagic[8] = {'U', 'D', 'S', 'F', 'X', '0', '0', '1'};
 constexpr char kMagic2[8] = {'U', 'D', 'S', 'F', 'X', '0', '0', '2'};
 constexpr std::int64_t kTrailer = 16, kTrailer2 = 24;
-constexpr std::int64_t kMaxSig = 64 * 1024;
+constexpr std::int64_t kMaxSig = CarriedProof::kMaxBytes;
 
 Error ioErr(std::string m) { return Error(Error::Kind::Io, std::move(m)); }
 

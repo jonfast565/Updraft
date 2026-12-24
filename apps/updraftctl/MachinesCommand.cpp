@@ -69,17 +69,21 @@ std::string standing(const EnrolledMachine &m)
 }
 } // namespace
 
+std::shared_ptr<KeyRing> MachinesCommand::ringFor(const CommandLine &p, std::string *why)
+{
+    if (!p.isSet("key") && !std::getenv("UPDRAFT_SIGNING_KEY")) return std::shared_ptr<KeyRing>(std::shared_ptr<void>(), &KeyRing::shared());
+    const auto given = SigningKey::find(p.value("key"));
+    if (!given.ok()) { *why = given.error; return nullptr; }
+    auto ring = std::make_shared<KeyRing>(std::make_shared<updraft::secret_store::MemoryStore>(), std::string());
+    return ring->add(given.key, why) ? ring : nullptr;
+}
+
 bool MachinesCommand::withKey(std::string *why)
 {
     m_fleet = TrustOption::fleet(m_p, TrustOption::fromServer(m_p.value("server")), why);
     if (!m_fleet) return false;
-    m_ring = std::shared_ptr<KeyRing>(std::shared_ptr<void>(), &KeyRing::shared());
-    if (m_p.isSet("key") || std::getenv("UPDRAFT_SIGNING_KEY")) {
-        const auto given = SigningKey::find(m_p.value("key"));
-        if (!given.ok()) { *why = given.error; return false; }
-        m_ring = std::make_shared<KeyRing>(std::make_shared<updraft::secret_store::MemoryStore>(), std::string());
-        if (!m_ring->add(given.key, why)) return false;
-    }
+    m_ring = ringFor(m_p, why);
+    if (!m_ring) return false;
     m_desk = std::make_unique<MachineDesk>(*m_ring, *m_fleet);
     return true;
 }

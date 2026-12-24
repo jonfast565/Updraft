@@ -1,8 +1,8 @@
 #include "updraft/fleet/DesktopGrant.h"
 
 #include "updraft/base/Crypto.h"
-#include "updraft/base/Fs.h"
 #include "updraft/base/Url.h"
+#include "updraft/model/Signatures.h"
 
 #include <algorithm>
 
@@ -15,8 +15,6 @@ bool SessionGrant::validSession(std::string_view s)
 {
     return s.size() == 32 && std::all_of(s.begin(), s.end(), [](char c) { return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'); });
 }
-
-std::string SessionGrant::newSession() { return Crypto::toHex(Crypto::randomBytes(16)); }
 
 bool SessionGrant::validRelay(std::string_view url)
 {
@@ -89,42 +87,19 @@ std::string RelayTicket::make(std::string_view key, std::string_view role, std::
     return Crypto::toHex(Crypto::sha256(outer + Crypto::sha256(inner)));
 }
 
-bool MachineKey::load(const std::string &file, std::string *err)
+std::string SessionProof::text(std::string_view session, std::string_view viewerKey, std::string_view hostKey, std::string_view machineId, Use use)
 {
-    if (!base::Fs::existsAny(file)) {
-        const Crypto::KeyPair k = Crypto::generateKeyPair();
-        if (!base::Fs::writeFileAtomic(file, Crypto::toBase64(k.secretKey) + "\n", base::Fs::Access::Private, err)) return false;
-    }
-    const auto text = base::Fs::readFile(file, 1024, err);
-    if (!text) return false;
-    const auto secret = Crypto::fromBase64(*text, Crypto::kSecretKeyBytes);
-    if (!secret) {
-        if (err) *err = "the machine's key is damaged";
-        return false;
-    }
-    m_secret = *secret;
-    m_public = m_secret.substr(32);   // libsodium keeps the public half behind the seed
-    return true;
-}
-
-std::string MachineKey::sign(std::string_view transcript) const { return Crypto::sign(transcript, m_secret); }
-
-std::string MachineKey::fingerprint(std::string_view publicKey)
-{
-    const std::string hex = Crypto::sha256Hex(publicKey).substr(0, 24);
-    std::string out;
-    for (std::size_t i = 0; i < hex.size(); i += 4) out += (i ? " " : "") + hex.substr(i, 4);
-    return out;
-}
-
-std::string MachineKey::transcript(std::string_view session, std::string_view viewerKey, std::string_view hostKey, std::string_view machineId, Use use)
-{
-    std::string t = use == Use::Terminal ? "updraft-terminal-handshake-v1\n" : "updraft-desk-handshake-v1\n";
+    std::string t = use == Use::Terminal ? "terminal\n" : "desktop\n";
     for (const std::string_view part : {session, viewerKey, hostKey, machineId}) {
         t += char(part.size());   // every part is shorter than 256 bytes; its length keeps two splits from reading alike
         t.append(part);
     }
     return t;
+}
+
+bool SessionProof::signedBy(std::string_view machineKey, std::string_view signature, std::string_view text)
+{
+    return Signature{KeyFingerprint::of(machineKey), std::string(signature)}.verify(DocumentKind::Session, text, machineKey);
 }
 
 } // namespace updraft::fleet

@@ -24,7 +24,7 @@ std::optional<DeskOffer> DeskOffer::read(const Json &sent, bool system, base::Ti
     if (!accounts) return refuse("the agent did not say who may ask");
     const auto v = fleet::CommandVerifier::verify(sent["command"].asString(), Trust::given(std::move(*accounts)), ctx);
     if (!v.command) return refuse(v.error);
-    if (system) o.signer = v.signedBy.describe();   // else any program could have made the list
+    o.signer = v.signedBy.describe();
     o.command = *v.command;
     if (o.command.action != CommandAction::Desktop && o.command.action != CommandAction::Macro) return refuse("not a desktop command");
     if (o.command.id != sent["id"].asString()) return refuse("the command is not the one offered");

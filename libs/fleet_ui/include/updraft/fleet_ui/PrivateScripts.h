@@ -1,47 +1,42 @@
 #pragma once
+#include "updraft/certs/MachineVouch.h"
 #include "updraft/keys/SigningKey.h"
 #include "updraft/fleet_ui/PushPlanner.h"
 #include "updraft/fleet_ui/QtFleetClient.h"
-#include "updraft/fleet_ui/SessionWindow.h"
 #include "updraft/sealed_script/PageReader.h"
-#include "updraft/sealed_script/ScriptSealer.h"
+#include "updraft/sealed_script/Recipients.h"
 #include "updraft/ui_style/InfoBubble.h"
 
 #include <QCheckBox>
-#include <QHash>
 #include <QLabel>
 #include <QPointer>
 #include <QPushButton>
-#include <QSettings>
 
 namespace updraft::fleet_ui {
 
-// Encrypted scripts in the console: whose keys are known, sealing a script for them, and opening what comes back. It reads
-// the client's answers on their way in, so every view gets clear text or the reason there is none. Only the keys that open
-// output stay in memory, never a signing key.
+// Scripts in the console, which the fleet server can't read: who can be sent one, sealing it for them, and opening what comes back. It reads
+// the client's answers on their way in, so every view gets clear text or the reason there is none.
 class UPDRAFT_FLEET_UI_EXPORT PrivateScripts : public QObject {
     Q_OBJECT
 public:
-    // Whether a script for these machines can be encrypted.
+    using Machines = std::vector<certs::EnrolledMachine>;
+    // Who of these machines can be sent a script.
     struct Offer {
-        bool possible = false;
-        bool lost = false;          // it could be before, so sending in clear takes a decision
-        bool acceptable = false;    // a changed key that acceptKeys() may take
-        QString problem;            // why not, in words
-        QString keys;               // the new keys to compare, one a line
+        int ready = 0, left = 0;    // left: that can't, and may be left out
+        QString problem;            // why it can't be sent as it is, in words
     };
 
     explicit PrivateScripts(QtFleetClient *client, QObject *parent = nullptr);
     ~PrivateScripts() override;
-    void setKnownFile(const QString &file);       // shared with updraftctl; without one, keys are known until the console closes
-    void setNeedsCosign(bool on) { m_cosign = on; }
+    void setMachines(Machines machines);          // which joined, and whose keys somebody vouched for (JoinDesk)
+    void setTrust(const Trust &trust) { m_trust = trust; }
+    void refresh() { emit listWanted(); }         // before somebody decides by it
 
-    Offer offer(const PushTarget &target);
-    void acceptKeys(const PushTarget &target);    // a person says the changed keys are right
-    // The command with its script sealed to the machines it means now and to the signing key.
-    BuiltCommand seal(const fleet::Command &command, const keys::KeyRef &which);
-    QString sent(const QString &command);         // remembers the machines' keys; why not, or ""
-    QString openWith(const keys::KeyRef &which);  // from now on output for this key opens; why not, or ""
+    Offer offer(const PushTarget &target, bool leaveOut) const;
+    // The command with its script sealed to the machines it means now, the signing key, and whoever may sign it as the second person.
+    BuiltCommand seal(const fleet::Command &command, const keys::KeyRef &which, bool leaveOut);
+    std::optional<fleet::Script> open(const fleet::Command &command);   // with the keys given so far and the saved ones
+    QString openWith(const keys::KeyRef &which);  // from now on what is sealed to this key opens; why not, or ""
     bool openWithSaved(QString *why);             // the same with every key saved here, the retired ones too; false when none is
 
     void savedKeysChanged() { m_triedSaved = false; }
@@ -50,35 +45,34 @@ public:
     static QString noteText(const QString &sealed);                              // of an answer's "sealed"; "" for none
     static void show(const QString &sealed, QLabel *note, QPushButton *open);    // colours a warning, and offers the key
 
+signals:
+    void changed();                               // other machines can be sent one
+    void listWanted();
+
 private:
-    sealed_script::Recipients recipients(const PushTarget &target, QString *why);
-    void addKey(const std::string &signingKey);
+    std::vector<std::string> keysOf(const std::string &machine) const;
+    void addKey(const std::string &secretKey);
     base::Json read(const std::string &path, base::Json answer);
 
     QPointer<QtFleetClient> m_client;
-    QSettings m_settings;
-    DeskPins m_pins;
-    sealed_script::KnownMachines m_known;
+    Machines m_machines;
+    Trust m_trust;
     sealed_script::PageReader m_reader;
-    QHash<QString, std::map<std::string, std::string>> m_sending;   // command -> the keys it was sealed to
-    bool m_cosign = false, m_triedSaved = false;
+    bool m_triedSaved = false;
 };
 
-// "Encrypt" in the dialogs that send a script. Ticked when it can be; when it could be before and now can't, it stays
-// ticked and blocks until the person unticks it, so nobody sends a secret in clear by mistake.
-class UPDRAFT_FLEET_UI_EXPORT EncryptChoice : public QWidget {
+// Under a script that is about to be sent: who can read it, and whether the machines that can't be sent one are left out.
+class UPDRAFT_FLEET_UI_EXPORT ScriptReaders : public QWidget {
     Q_OBJECT
 public:
-    explicit EncryptChoice(QWidget *parent = nullptr);
-    void setPrivate(PrivateScripts *scripts) { m_scripts = scripts; refresh(); }
+    explicit ScriptReaders(QWidget *parent = nullptr);
+    void setPrivate(PrivateScripts *scripts);
     void setTarget(const PushTarget &target);
-    void setCosigned(bool on) { if (on != m_cosigned) { m_cosigned = on; refresh(); } }
-    bool on() const { return m_box->isChecked(); }
-    bool blocked() const { return on() && !m_offer.possible; }
+    bool leaveOut() const { return m_box->isChecked(); }
+    bool blocked() const { return !m_offer.problem.isEmpty(); }
 
     QCheckBox *box() const { return m_box; }
     QLabel *note() const { return m_note; }
-    QPushButton *acceptButton() const { return m_accept; }
 
 signals:
     void changed();
@@ -89,13 +83,11 @@ protected:
 private:
     void refresh();
     void describe();
-    PrivateScripts *m_scripts = nullptr;
+    QPointer<PrivateScripts> m_scripts;
     PushTarget m_target;
     PrivateScripts::Offer m_offer;
-    bool m_cosigned = false, m_declined = false;
     QCheckBox *m_box;
     QLabel *m_note;
-    QPushButton *m_accept;
     ui_style::InfoBubble *m_info;
 };
 

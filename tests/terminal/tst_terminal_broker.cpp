@@ -4,6 +4,7 @@
 #include "updraft/agent/TerminalBroker.h"
 #include "updraft/fleet/CommandBuilder.h"
 
+#include "../support/Joined.h"
 #include "Test.h"
 #include "TerminalRig.h"
 #include "TestLoop.h"
@@ -28,12 +29,13 @@ struct AgentRig : Rig {
     AgentConfig::Terminal config{true, 60, {}};
     bool twoPeople = false;
     std::string reportUrl = "http://127.0.0.1:1/v1/report";
+    std::unique_ptr<MachineIdentity> me;
     std::unique_ptr<TerminalBroker> broker;
 
     AgentRig() { config.shell = Shells::forAgent(home.path()); }
     void make(bool canJoin = true)
     {
-        TerminalBroker::Options o{config, reportUrl, machineId, home.filePath("desk.key"), [](const std::string &s) { return fleet::RelayTicket::agent("report", s); }, [this] { return twoPeople; }};
+        TerminalBroker::Options o{config, reportUrl, machineId, (me = test::Joined::in(home.filePath("state"), machineId, machine)).get(), [](const std::string &s) { return fleet::RelayTicket::agent("report", s); }, [this] { return twoPeople; }};
         if (canJoin) o.connect = [this](const std::string &, const std::string &, const std::string &ticket) {
             REQUIRE(ticket == fleet::RelayTicket::agent("report", session));
             return link(true);
@@ -51,7 +53,7 @@ struct AgentRig : Rig {
         g.session = session;
         g.viewerKey = viewer.keys.publicKey;
         g.relay = relay->scheme() + "://127.0.0.1:" + std::to_string(relay->port());
-        const auto built = fleet::CommandBuilder::buildTerminal(g, "Jon", machineId, base::Time::now(), 0, 10);
+        const auto built = fleet::CommandBuilder::buildTerminal(g, machineId, base::Time::now(), 0, 10);
         REQUIRE_MESSAGE(built.command, built.error);
         fleet::Command c = *built.command;
         c.account = "jon";
@@ -94,12 +96,10 @@ public:
         AgentRig r;
         UPDRAFT_COMPARE(r.answer(kJon), std::string());
         UPDRAFT_COMPARE(r.broker->start(r.command(), kJon), std::string("busy"));
-        r.viewer.pinnedKey.clear();
+        r.viewer.expectedKey.clear();
         r.startViewer();
         REQUIRE(r.waitFor([&] { return r.answered; }));
-        fleet::MachineKey mine;
-        REQUIRE(mine.load(r.home.filePath("desk.key"), nullptr));
-        REQUIRE(r.seenKey == mine.publicKey());   // the key updraftd desk-fingerprint prints
+        REQUIRE(r.seenKey == r.machine.publicKey);   // the one it reports with: updraftd fingerprint
         r.v->confirm();
         REQUIRE_MESSAGE(r.waitFor([&] { return r.welcome.has_value(); }), r.said());
         REQUIRE_MESSAGE(r.answers("secretword"), r.said());

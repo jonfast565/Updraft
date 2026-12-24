@@ -16,6 +16,7 @@
 #include "Test.h"
 #include "TestUtil.h"
 #include "Me.h"
+#include "Vouching.h"
 
 #include <QAbstractButton>
 #include <QAbstractSpinBox>
@@ -35,7 +36,7 @@ namespace {
 class Rig {
 public:
     test::TempDir dir, home;
-    const test::Me me;
+    test::Me me;
     QSettings settings{QString::fromStdString(dir.filePath("console.ini")), QSettings::IniFormat};
     std::unique_ptr<FleetServer> server;
     std::unique_ptr<test::TestNetwork> net;
@@ -45,7 +46,7 @@ public:
     QTimer poll;
     QString machine;
 
-    explicit Rig(bool allowed = true, bool known = true)
+    explicit Rig(bool allowed = true, bool vouched = true)
     {
         const std::string keyFile = dir.filePath("publisher.key");
         REQUIRE(base::Fs::writeFileAtomic(keyFile, base::Crypto::toBase64(me.who.pair.secretKey), base::Fs::Access::Private));
@@ -77,26 +78,21 @@ public:
         UPDRAFT_COMPARE(client->setServer(QUrl(QString::fromStdString(url)), "admin-token"), QString());
         machine = QString::fromStdString(agent->engine().machineId());
         window = std::make_unique<TerminalWindow>(client.get(), machine, QStringLiteral("build-04"), &settings);
-        window->operatorEdit()->setText(QStringLiteral("Typed Name"));   // what counts is whose signature it is
         window->keyEdit()->setText(QString::fromStdString(keyFile));
         window->show();
         window->activateWindow();
-        if (known) fleet_ui::DeskPins(&settings).set(machine, key(), QStringLiteral("build-04"));
+        me.saveKey();
         QObject::connect(&poll, &QTimer::timeout, [this] { agent->engine().checkNow(); });
         poll.start(300);
+        if (vouched) test::Vouching::by(me.fleet, me.who, *server, machine.toStdString());
+        else UPDRAFT_TRY(!key().empty(), 20000);
     }
     ~Rig()
     {
         poll.stop();
         window.reset();
     }
-    std::string key() const
-    {
-        std::string why;
-        fleet::MachineKey k;
-        REQUIRE_MESSAGE(k.load(dir.filePath("state") + "/desk.key", &why), why);
-        return k.publicKey();
-    }
+    std::string key() const { return test::TestMachines::keyOf(*server, machine.toStdString()); }
     bool shows(const QString &text, int ms = 10000) const
     {
         return test::Wait::waitFor([&] { return window->view()->screenText().contains(text); }, ms);
@@ -210,25 +206,29 @@ public:
         UPDRAFT_COMPARE(r.window->note()->text(), TerminalWindow::reasonText("ended-by-viewer"));
     }
 
-    void aFirstConnectionIsComparedBeforeTheShellStarts()
+    void aMachineNobodyVouchedForIsComparedBeforeTheShellStarts()
     {
         Rig r(true, false);
         r.window->startButton()->click();
         UPDRAFT_TRY(r.window->verifyBar()->isVisible(), 15000);
-        const QString print = fleet_ui::DeskPins::fingerprint(r.key());
+        const QString print = QString::fromStdString(KeyFingerprint::of(r.key()));
         REQUIRE_MESSAGE(r.window->verifyText()->text().contains(print), qPrintable(r.window->verifyText()->text()));
         test::Wait::wait(2500);                                             // the machine's answer to the command is in by now
         REQUIRE((!r.window->live() && r.window->verifyBar()->isVisible()));
         snapBoth(r.window.get(), "fleet-53-terminal-compare");
         r.window->differButton()->click();
         UPDRAFT_COMPARE(r.window->problem()->text(), TerminalWindow::reasonText("codes-differ"));
-        REQUIRE(fleet_ui::DeskPins(&r.settings).key(r.machine).empty());
         UPDRAFT_TRY(r.history().find("did not start") != std::string::npos, 10000);
         r.window->startButton()->click();
         UPDRAFT_TRY(r.window->verifyBar()->isVisible(), 15000);
         r.window->matchButton()->click();
         UPDRAFT_TRY(r.window->live(), 10000);
-        REQUIRE((!r.window->verifyBar()->isVisible() && fleet_ui::DeskPins(&r.settings).key(r.machine) == r.key()));
+        REQUIRE(!r.window->verifyBar()->isVisible());
+        r.window->endButton()->click();
+        UPDRAFT_TRY(!r.window->live(), 5000);
+        r.window->againButton()->click();
+        r.open();                                                           // comparing it vouched for it
+        REQUIRE(!r.window->verifyBar()->isVisible());
     }
 
     void theOwnersNoIsShown()
@@ -237,9 +237,6 @@ public:
         r.window->startButton()->click();
         UPDRAFT_TRY(r.window->problem()->text() == TerminalWindow::reasonText("terminal-off"), 15000);
         REQUIRE(r.window->startButton()->isEnabled());
-        r.window->operatorEdit()->clear();
-        r.window->startButton()->click();
-        REQUIRE(r.window->problem()->text().startsWith("Give your name"));
     }
 
     // The first output after a pause is drawn at once; a stream of it, one picture at a time.
@@ -364,7 +361,7 @@ private:
 };
 
 UPDRAFT_CASE(TstTerminalUi, fromAskingToTheShellsEnd)
-UPDRAFT_CASE(TstTerminalUi, aFirstConnectionIsComparedBeforeTheShellStarts)
+UPDRAFT_CASE(TstTerminalUi, aMachineNobodyVouchedForIsComparedBeforeTheShellStarts)
 UPDRAFT_CASE(TstTerminalUi, theOwnersNoIsShown)
 UPDRAFT_CASE(TstTerminalUi, outputIsDrawnAtOnceAndAStreamOfItInPictures)
 UPDRAFT_CASE(TstTerminalUi, keysReachTheMachineAndComeBack)

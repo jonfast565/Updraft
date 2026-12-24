@@ -1,5 +1,6 @@
 // The macro parser, and the signed desktop and macro commands.
 #include "updraft/base/Crypto.h"
+#include "updraft/model/Signatures.h"
 #include "updraft/fleet/CommandBuilder.h"
 #include "updraft/fleet/CommandSigner.h"
 #include "Operators.h"
@@ -107,7 +108,7 @@ public:
     {
         const auto now = base::Time::now();
         const std::string machine(64, 'a');
-        const auto built = CommandBuilder::buildDesktop(grant(DesktopGrant::Scope::Control), "  Jon, IT ", machine, now, 0, 10);
+        const auto built = CommandBuilder::buildDesktop(grant(DesktopGrant::Scope::Control), machine, now, 0, 10);
         REQUIRE_MESSAGE(built.command, built.error);
         std::string why;
         Command signedBy = *built.command;
@@ -115,7 +116,6 @@ public:
         const std::string wire = CommandCodec::encode(signedBy);
         const auto back = CommandCodec::decode(wire, &why);
         REQUIRE_MESSAGE(back, why);
-        UPDRAFT_COMPARE(back->operatorName, std::string("Jon, IT"));
         UPDRAFT_COMPARE(back->desktop.viewerKey, built.command->desktop.viewerKey);
         REQUIRE(back->desktop.scope == DesktopGrant::Scope::Control);
 
@@ -126,7 +126,6 @@ public:
         wide.machines.clear();
         wide.allMachines = true;
         REQUIRE(!CommandCodec::decode(CommandCodec::encode(wide), &why));
-        REQUIRE(CommandBuilder::buildDesktop(grant(), " ", machine, now, 0, 10).error.find("your name") != std::string::npos);
         REQUIRE(!CommandBuilder::build(CommandAction::Desktop, {}, {}, {true, {}, {}}, false, now, 0).command);
     }
 
@@ -152,7 +151,7 @@ public:
         const auto me = test::Operator::everything();
         std::string why;
         const auto m = Macro::parse(kPlan, &why);
-        auto built = CommandBuilder::buildMacro(*m, "Jon", {true, {}, {}}, base::Time::now(), 0);
+        auto built = CommandBuilder::buildMacro(*m, {true, {}, {}}, base::Time::now(), 0);
         REQUIRE_MESSAGE(built.command, built.error);
         REQUIRE(built.command->expires - built.command->issued <= std::chrono::minutes(16));   // it is for what is in front now
         const std::string envelope = test::Operators::sign(*built.command, me);
@@ -177,21 +176,17 @@ public:
         UPDRAFT_COMPARE(RelayTicket::agent(std::string(200, 'k'), s).size(), std::size_t(64));
     }
 
-    void machineKeyIsMadeOnceAndNeverReplaced()
+    // What a machine signs for a session holds for that session, its two keys, that machine and that kind of session.
+    void aMachinesProofIsForOneSession()
     {
-        test::TempDir dir;
-        const std::string file = dir.filePath("desk.key");
-        std::string err;
-        MachineKey a, b;
-        REQUIRE_MESSAGE(a.load(file, &err), err);
-        REQUIRE(b.load(file, &err));
-        UPDRAFT_COMPARE(a.publicKey(), b.publicKey());
-        const std::string t = MachineKey::transcript("s", "v", "h", "m");
-        REQUIRE(base::Crypto::verify(t, a.sign(t), a.publicKey()));
-        REQUIRE(t != MachineKey::transcript("sv", "", "h", "m"));
-        REQUIRE(test::writeFile(file, "junk"));
-        REQUIRE(!b.load(file, &err));
-        UPDRAFT_COMPARE(test::readAll(file), std::string("junk"));
+        const auto me = base::Crypto::generateKeyPair(), other = base::Crypto::generateKeyPair();
+        const std::string t = SessionProof::text("s", "v", "h", "m"), signature = Signature::make(DocumentKind::Session, t, me.secretKey)->signature;
+        REQUIRE(SessionProof::signedBy(me.publicKey, signature, t));
+        REQUIRE(!SessionProof::signedBy(other.publicKey, signature, t));
+        for (const std::string &no : {SessionProof::text("sv", "", "h", "m"), SessionProof::text("s", "v", "h", "n"), SessionProof::text("s", "v", "h", "m", SessionProof::Use::Terminal)})
+            REQUIRE(!SessionProof::signedBy(me.publicKey, signature, no));
+        REQUIRE(!SessionProof::signedBy(me.publicKey, base::Crypto::sign(t, me.secretKey), t));                                          // no word on what it is for
+        REQUIRE(!SessionProof::signedBy(me.publicKey, Signature::make(DocumentKind::Machine, t, me.secretKey)->signature, t));         // a report's signature
     }
 };
 
@@ -202,4 +197,4 @@ UPDRAFT_CASE(TstMacro, desktopCommandNamesOneMachine)
 UPDRAFT_CASE(TstMacro, grantFieldsAreChecked)
 UPDRAFT_CASE(TstMacro, macroCommandIsSignedWhole)
 UPDRAFT_CASE(TstMacro, ticketsDifferBySideSessionAndKey)
-UPDRAFT_CASE(TstMacro, machineKeyIsMadeOnceAndNeverReplaced)
+UPDRAFT_CASE(TstMacro, aMachinesProofIsForOneSession)

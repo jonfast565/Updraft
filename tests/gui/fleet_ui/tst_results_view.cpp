@@ -1,12 +1,15 @@
 // The combined results in the console (offscreen): the one view for every kind of push, how it is reached from each page, and
 // the notice when a push is complete, against a real in-process fleet server.
 #include "FakeFleet.h"
+#include "SealedScripts.h"
+#include "TestMachines.h"
 #include "FleetServer.h"
 #include "../support/FleetServerTest.h"
 #include "../support/Snap.h"
 #include "updraft/fleet/CommandSigner.h"
 #include "updraft/fleet_ui/ConsoleWindow.h"
 
+#include <set>
 #include <QAbstractButton>
 #include <QApplication>
 #include <QClipboard>
@@ -89,10 +92,12 @@ public:
     QtFleetClient client;
     ConsoleWindow window;
     std::int64_t serial = 0;
+    int count;                           // of machines
+    std::set<std::string> scripts;   // whose output is encrypted
     QList<notify::Notification> notices;
 
     static FleetServer::Options options() { FleetServer::Options o; o.http.port = 0; o.adminToken = "admin"; return o; }
-    explicit Rig(int machines) : server(options()), window(&client)
+    explicit Rig(int machines) : server(options()), window(&client), count(machines)
     {
         QString err;
         REQUIRE_MESSAGE(FleetServerTest::start(server, &err), qPrintable(err));
@@ -127,13 +132,26 @@ public:
         c.script.body = "echo hi\n";
         c.account = "alex";
         if (change) change(c);
-        const auto a = test::Fetch::run("POST", url() + "/admin/commands", "admin", fleet::CommandSigner::sign(c, keys.secretKey));
+        if (action == fleet::CommandAction::RunScript) {   // names its machines, as the console does before it encrypts
+            const int n = c.allMachines ? count : c.hostGroups.empty() ? 0 : 2;
+            for (int i = 0; i < n; ++i) c.machines.push_back(id(i));
+            c.allMachines = false;
+            c.hostGroups.clear();
+            scripts.insert(c.id);
+        }
+        const auto a = test::Fetch::run("POST", url() + "/admin/commands", "admin", fleet::CommandSigner::sign(c.action == fleet::CommandAction::RunScript ? test::SealedScripts::unread(c, keys.secretKey) : c, keys.secretKey));
         REQUIRE_MESSAGE(a.status == 200, a.body);
         return c.id;
     }
-    void finish(const std::string &command, int n, int exitCode, const std::string &text) const
+    void finish(const std::string &command, int n, int exitCode, const std::string &text)
     {
-        report(Json().set("machine", id(n)).set("command", command).set("type", "command_output").set("seq", 1).set("stream", "out").set("data", text));
+        if (scripts.contains(command)) {
+            test::SealedScripts::Ran ran{command, id(n), test::TestMachines::secretOf(server, id(n)), {keys.publicKey}};
+            report(ran.says("out", text));
+            report(ran.ends(exitCode == 0 ? "applied" : "failed"));
+        } else {
+            report(Json().set("machine", id(n)).set("command", command).set("type", "command_output").set("seq", 1).set("stream", "out").set("data", text));
+        }
         report(Json().set("machine", id(n)).set("command", command).set("type", "command_result").set("outcome", exitCode == 0 ? "applied" : "failed").set("code", exitCode == 0 ? "" : "exit")
                    .set("final", true).set("exit_code", exitCode).set("timed_out", false).set("bytes", std::int64_t(text.size())).set("truncated", false).set("checks", Json(Json::Array{})));
     }
@@ -310,7 +328,7 @@ public:
         r.window.showPage(ConsoleWindow::ScriptsIdx);
         JobsView *jobs = r.window.scripts()->view();
         UPDRAFT_TRY(jobs->table()->rowCount() == 6, 20000);
-        for (int i = 0; i < 6; ++i) if (jobs->table()->item(i, 2)->text() == "Script (sh)") { jobs->table()->selectRow(i); break; }
+        for (int i = 0; i < 6; ++i) if (jobs->table()->item(i, 2)->text() == "Script") { jobs->table()->selectRow(i); break; }
         jobs->resultsButton()->click();
         UPDRAFT_COMPARE(r.opened()->view()->report().pushes.at(0).id, script);
         UPDRAFT_COMPARE(r.opened()->view()->report().rows.size(), std::size_t(2));

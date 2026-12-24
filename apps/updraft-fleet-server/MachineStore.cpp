@@ -7,7 +7,6 @@
 #include "updraft/base/Text.h"
 #include "updraft/fleet/MachineTags.h"
 #include "updraft/fleet/Presence.h"
-#include "updraft/sealed_script/MachineCard.h"
 
 #include <set>
 
@@ -55,7 +54,6 @@ bool MachineStore::createTables(std::string *err) const
         m_db.execute(R"(CREATE TABLE IF NOT EXISTS machine_telemetry (
             machine TEXT PRIMARY KEY, received TEXT NOT NULL, platform TEXT, agent TEXT, host_groups TEXT, label TEXT,
             hostname TEXT, interval_min INTEGER, facts TEXT NOT NULL))") &&
-        m_db.execute("CREATE TABLE IF NOT EXISTS machine_keys (machine TEXT PRIMARY KEY, received TEXT NOT NULL, card TEXT NOT NULL)") &&
         m_db.execute("CREATE TABLE IF NOT EXISTS machine_trust (machine TEXT PRIMARY KEY, received TEXT NOT NULL, keys TEXT NOT NULL)") &&
         m_db.execute(R"(CREATE TABLE IF NOT EXISTS telemetry_history (
             id $ID, machine TEXT NOT NULL, metric TEXT NOT NULL, ts TEXT NOT NULL, value $REAL NOT NULL))") &&
@@ -86,14 +84,6 @@ bool MachineStore::storeTelemetry(const Json &o, const std::string &now) const
     return true;
 }
 
-bool MachineStore::storeKey(const Json &o, const std::string &now) const
-{
-    const std::string &machine = o["machine"].asString();
-    if (!FleetFields::machineId(machine) || !updraft::sealed_script::MachineCard::read(o["key"], machine)) return false;
-    return m_db.execute("INSERT INTO machine_keys(machine, received, card) VALUES (?,?,?) ON CONFLICT(machine) DO UPDATE SET received = excluded.received, card = excluded.card",
-                        {machine, now, updraft::sealed_script::MachineCard::read(o["key"], machine)->toJson().dump()});
-}
-
 bool MachineStore::storeTrust(const Json &o, const std::string &now) const
 {
     const std::string &machine = o["machine"].asString(), &problem = o["problem"].asString();
@@ -111,13 +101,6 @@ void MachineStore::addTrust(std::map<std::string, Row> &rows) const
     const auto trust = m_db.query("SELECT machine, keys FROM machine_trust");
     for (const updraft::db::Row &q : trust ? *trust : updraft::db::Rows{})
         if (const auto row = rows.find(q.text(0)); row != rows.end()) row->second.trust = Json::parse(q.text(1)).value_or(Json());
-}
-
-void MachineStore::addKeys(std::map<std::string, Row> &rows) const
-{
-    const auto keys = m_db.query("SELECT machine, card FROM machine_keys");
-    for (const updraft::db::Row &q : keys ? *keys : updraft::db::Rows{})
-        if (const auto row = rows.find(q.text(0)); row != rows.end()) row->second.key = Json::parse(q.text(1)).value_or(Json());
 }
 
 // Tags become facts here, after everything a machine reported, so that conditions and rules can ask for them.
@@ -195,7 +178,6 @@ std::vector<MachineStore::Row> MachineStore::loadRows() const
     std::map<std::string, Row> rows;
     addTelemetry(rows);
     addSnapshots(rows);
-    addKeys(rows);
     addTrust(rows);
     addAbout(rows);
     std::vector<Row> out;
@@ -249,7 +231,6 @@ Json MachineStore::toJson(const Row &r, TimePoint now, const std::vector<Complia
     o.set("host_groups", Json::Array(r.groups.begin(), r.groups.end()));
     if (!r.hostname.empty()) o.set("hostname", r.hostname);
     o.set("id", r.id).set("interval_minutes", r.intervalMinutes);
-    if (!r.key.isNull()) o.set("key", r.key);
     if (!r.trust.isNull()) o.set("trust", r.trust);
     if (!r.label.empty()) o.set("label", r.label);
     o.set("last_seen", r.lastSeen).set("platform", r.platform).set("presence", PresenceClassifier::label(presence)).set("products", r.products);

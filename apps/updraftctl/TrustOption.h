@@ -18,7 +18,8 @@ public:
     static void add(updraft::base::CommandLine *p);                        // --root and --trust
     static std::optional<updraft::Trust> find(const updraft::base::CommandLine &p, const Fetch &fetch, std::string *why);
     // The same with the roots and accounts behind it: what this computer knows, or for --root a fleet that is forgotten afterwards.
-    static std::shared_ptr<updraft::keys::KnownFleet> fleet(const updraft::base::CommandLine &p, const Fetch &fetch, std::string *why);
+    // `files`: the trust file it goes by, as it is published.
+    static std::shared_ptr<updraft::keys::KnownFleet> fleet(const updraft::base::CommandLine &p, const Fetch &fetch, std::string *why, Files *files = nullptr);
     static bool given(const updraft::base::CommandLine &p);                // whether find() has a root to start from
     static Fetch fromServer(const std::string &server);                    // its update folder, which anybody may read
     static Fetch beside(const std::string &policyFile);                    // trust.json next to a policy on this computer

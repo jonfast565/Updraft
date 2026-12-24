@@ -60,8 +60,8 @@ TerminalWindow::TerminalWindow(QtFleetClient *client, const QString &machine, co
     const Words words{tr("Open a terminal on %1").arg(m_name),
                       tr("A shell with the agent's rights: usually root, or SYSTEM on Windows."),
                       tr("The machine's owner must have turned terminals on. The machine gets a signed request, and its history says who opened a "
-                         "terminal and for how long, not what was typed.\n\nAn agent from before there were terminals does not answer: update that one first."),
-                      tr("Open the terminal"), tr("Written into the machine's history"), tr("Give your name: it goes into the machine's history.")};
+                         "terminal and for how long, not what was typed."),
+                      tr("Open the terminal")};
     addPages(startPage(words), sessionPage());
     resize(1000, 680);
     m_tick.setInterval(1000);
@@ -179,16 +179,16 @@ fleet::BuiltCommand TerminalWindow::command(const fleet::SessionGrant &common, s
 {
     TerminalGrant g;
     static_cast<fleet::SessionGrant &>(g) = common;
-    return fleet::CommandBuilder::buildTerminal(g, operatorEdit()->text().toStdString(), m_machine.toStdString(), base::Time::now(), lastSerial, waitBox()->value());
+    return fleet::CommandBuilder::buildTerminal(g, m_machine.toStdString(), base::Time::now(), lastSerial, waitBox()->value());
 }
 
 QString TerminalWindow::howToCompare(const QString &, const QString &fingerprint) const
 {
-    return tr("Run “updraftd desk-fingerprint --config FILE” on the machine itself: it must print %1.\n"
+    return tr("Run “updraftd fingerprint --config FILE” on the machine itself: it must print %1.\n"
               "Do not go by what the fleet server or anyone on this connection says.").arg(fingerprint);
 }
 
-void TerminalWindow::connectTo(std::unique_ptr<sealed::Link> link, const fleet::SessionGrant &g, sealed::Handshake::KeyPair keys, const std::string &pinnedKey)
+void TerminalWindow::connectTo(std::unique_ptr<sealed::Link> link, const fleet::SessionGrant &g, sealed::Handshake::KeyPair keys, const std::string &expectedKey)
 {
     m_shown = false;
     m_exitCode.reset();
@@ -199,7 +199,7 @@ void TerminalWindow::connectTo(std::unique_ptr<sealed::Link> link, const fleet::
     o.session = g.session;
     o.machineId = m_machine.toStdString();
     o.keys = std::move(keys);
-    o.pinnedKey = pinnedKey;
+    o.expectedKey = expectedKey;
     o.cols = grid.width();
     o.rows = grid.height();
     const int turn = this->turn();

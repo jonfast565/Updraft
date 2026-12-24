@@ -29,6 +29,7 @@
 #include <QTest>
 #include "QtTestUtil.h"
 #include "Me.h"
+#include "Vouching.h"
 #include "SignedWith.h"
 
 using namespace updraft;
@@ -470,6 +471,7 @@ public:
     {
         World world;
         for (int i = 0; i < 12; ++i) world.state(i, "2.0.0");
+        for (int i = 0; i < 12; ++i) test::Vouching::by(world.me.fleet, world.me.who, *world.server, World::machine(i));
         const QString script = world.dir.filePath("hi.sh");
         REQUIRE(base::Fs::writeFileAtomic(script.toStdString(), "echo hi\n"));
         Console c(world);

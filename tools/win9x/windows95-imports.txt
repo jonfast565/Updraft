@@ -2,10 +2,14 @@
 COMCTL32.DLL InitCommonControls
 KERNEL32.DLL CloseHandle
 KERNEL32.DLL CreateDirectoryA
+KERNEL32.DLL CreateFileA
 KERNEL32.DLL CreateMutexA
 KERNEL32.DLL CreateProcessA
 KERNEL32.DLL DeleteCriticalSection
 KERNEL32.DLL EnterCriticalSection
+KERNEL32.DLL FindClose
+KERNEL32.DLL FindFirstFileA
+KERNEL32.DLL FindNextFileA
 KERNEL32.DLL FormatMessageA
 KERNEL32.DLL FreeLibrary
 KERNEL32.DLL GetComputerNameA
@@ -13,6 +17,7 @@ KERNEL32.DLL GetCurrentProcess
 KERNEL32.DLL GetExitCodeProcess
 KERNEL32.DLL GetFileAttributesA
 KERNEL32.DLL GetFileInformationByHandle
+KERNEL32.DLL GetFileType
 KERNEL32.DLL GetLastError
 KERNEL32.DLL GetModuleFileNameA
 KERNEL32.DLL GetModuleHandleA
@@ -69,6 +74,7 @@ MSVCRT.DLL _get_osfhandle
 MSVCRT.DLL _initterm
 MSVCRT.DLL _ismbblead
 MSVCRT.DLL _lseeki64
+MSVCRT.DLL _open_osfhandle
 MSVCRT.DLL _read
 MSVCRT.DLL _wfopen
 MSVCRT.DLL _write
@@ -154,6 +160,7 @@ USER32.DLL MapWindowPoints
 USER32.DLL MessageBoxA
 USER32.DLL MessageBoxIndirectA
 USER32.DLL MoveWindow
+USER32.DLL OemToCharBuffA
 USER32.DLL PostQuitMessage
 USER32.DLL RegisterClassA
 USER32.DLL SendMessageA

@@ -174,7 +174,7 @@ int main(int argc, char **argv)
     }
 
     if (!opt.uninstall && session.packageTrust().empty())
-        err << "updraft-setup: warning: the package was not signature-checked (this installer has no publisher key; see --public-key)\n";
+        err << "updraft-setup: warning: the package was not signature-checked (this installer has no root certificate built in; see --root)\n";
     if (opt.silent) {
         base::ConsoleProgress bar;
         PrintHost host(bar, opt.uninstall ? "Removing" : modify ? "Changing" : repair ? "Repairing" : "Installing", opt.verbose,

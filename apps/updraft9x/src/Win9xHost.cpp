@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include <fcntl.h>
 #include <io.h>
 #include <windows.h>
 
@@ -92,6 +93,46 @@ std::unique_ptr<lite::Stream> Win9xHost::openPrivate(const std::string &path)
     const HANDLE made = NtSystem::createPrivate(path);
     if (made != INVALID_HANDLE_VALUE) CloseHandle(made);   // written through the usual way: opening it to write keeps its permissions
     return open(path, true);
+}
+
+std::vector<lite::Host::Listed> Win9xHost::list(const std::string &folder)
+{
+    std::vector<Listed> out;
+    WIN32_FIND_DATAA f;
+    const HANDLE h = FindFirstFileA(paths().join(folder, "*").c_str(), &f);
+    if (h == INVALID_HANDLE_VALUE) return out;
+    const auto whole = [](DWORD high, DWORD low) { return std::int64_t(high) << 32 | low; };
+    do {
+        if (f.dwFileAttributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT)) continue;
+        out.push_back({f.cFileName, whole(f.nFileSizeHigh, f.nFileSizeLow), whole(LONG(f.ftLastWriteTime.dwHighDateTime), f.ftLastWriteTime.dwLowDateTime)});
+    } while (FindNextFileA(h, &f));
+    FindClose(h);
+    return out;
+}
+
+// Looked at once it is open, so nobody can put a link there in between.
+std::unique_ptr<lite::Stream> Win9xHost::openLog(const std::string &path)
+{
+    const HANDLE h = CreateFileA(path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, NtSystem::version() >= 5 ? FILE_FLAG_OPEN_REPARSE_POINT : 0, nullptr);
+    if (h == INVALID_HANDLE_VALUE) return nullptr;
+    BY_HANDLE_FILE_INFORMATION i = {};
+    const bool plain = GetFileType(h) == FILE_TYPE_DISK && GetFileInformationByHandle(h, &i) && i.nNumberOfLinks <= 1 && !(i.dwFileAttributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT));
+    const int fd = plain ? _open_osfhandle(reinterpret_cast<std::intptr_t>(h), _O_RDONLY | _O_BINARY) : -1;
+    if (fd < 0) { CloseHandle(h); return nullptr; }
+    return streamOf(_fdopen(fd, "rb"));
+}
+
+std::string Win9xHost::realPath(const std::string &folder) const
+{
+    const std::string s = Win::shortPath(folder);
+    return s.empty() ? folder : s;
+}
+
+std::string Win9xHost::printed(const std::string &output) const
+{
+    std::string text = output;
+    if (!text.empty()) OemToCharBuffA(text.data(), text.data(), DWORD(text.size()));
+    return lite::Charset::toUtf8(text, charset());
 }
 
 std::string Win9xHost::systemVersion() const
@@ -183,6 +224,7 @@ RunResult Win9xHost::runCommandScript(const RunRequest &request)
 {
     std::string line = "\"" + NtSystem::systemFile("cmd.exe") + "\" /d /s /c \"\"" + request.file + "\"";
     for (const std::string &a : request.args) line += " " + a;
+    if (!request.output.empty()) line += " > \"" + request.output + "\" 2>&1";
     return judge(start(line + "\"", request, !request.attended), request, true);
 }
 
@@ -201,7 +243,9 @@ RunResult Win9xHost::runScript(const RunRequest &request)
 
     char windows[MAX_PATH];
     windows[GetWindowsDirectoryA(windows, sizeof windows)] = 0;
-    const Ended e = start(std::string(windows) + "\\COMMAND.COM /E:4096 /C " + wrapper, request, !request.attended);
+    const std::string commandCom = std::string(windows) + "\\COMMAND.COM", outer = folder + "\\OUTER.BAT";
+    if (!request.output.empty() && !Files::write(host, outer, BatchWrapper::printingTo(commandCom, wrapper, Win::shortPath(request.output)), &why)) return failed(why);
+    const Ended e = start(commandCom + " /E:4096 /C " + (request.output.empty() ? wrapper : outer), request, !request.attended);
     if (!e.started) return failed(e.error);
     if (request.attended) return {RunResult::End::Unknown, -1, {}};
     if (!e.inTime) return {RunResult::End::TimedOut, -1, {}};
@@ -209,6 +253,7 @@ RunResult Win9xHost::runScript(const RunRequest &request)
     const auto code = bytes ? BatchWrapper::exitCode(*bytes) : std::nullopt;
     std::remove(result.c_str());
     std::remove(wrapper.c_str());
+    std::remove(outer.c_str());
     return code ? RunResult{RunResult::End::Exited, *code, {}} : failed("The script did not reach its end");
 }
 

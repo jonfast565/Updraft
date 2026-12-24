@@ -24,6 +24,7 @@
 #include <QTest>
 #include "QtTestUtil.h"
 #include "ThisComputer.h"
+#include "Vouching.h"
 
 using namespace updraft;
 using namespace updraft::fleet_ui;
@@ -438,7 +439,7 @@ public:
         REQUIRE(!d->runButton()->isEnabled());
         d->numberEdit()->setText("25");
         REQUIRE(d->runButton()->isEnabled());
-        REQUIRE(d->summary()->text().contains("does not know yet"));
+        REQUIRE(d->summary()->text().contains("On: every machine"));
         {   // everyone, while the console knows nobody yet: still a number to type
             ScriptRunDialog none(request("sh", "x", all), ScriptReach::of({}, all, "sh"), {}, "/keys/me", true);
             REQUIRE(!none.runButton()->isEnabled());
@@ -492,6 +493,7 @@ public:
 
         Fixture f;
         std::string why;
+        f.fleet.account(f.publisher.id()).may.emplace_back(Right::kEnrol);
         REQUIRE(f.init());
         const test::ThisComputer here(f.fleet);
         f.publish("1.0.0", f.makePackage("1.0.0", {{"app.txt", "one"}}, &why));
@@ -508,6 +510,7 @@ public:
         TestEngine agent(cfg);
         REQUIRE_MESSAGE(agent.start(&why), why);
         REQUIRE(runUntilIdle(agent));
+        ::updraft::test::Vouching::by(f.fleet, f.publisher, server, Fixture::machineHash(cfg));
         QTimer asks;                                         // the agent asks for commands at each check
         QObject::connect(&asks, &QTimer::timeout, [&] { agent.checkNow(); });
         asks.start(250);
@@ -530,6 +533,8 @@ public:
             ++confirmed;
             UPDRAFT_COMPARE(reach.run.size(), qsizetype(1));
             ScriptRunDialog dlg(r, reach, {}, keyFile.fileName(), true);
+            dlg.setPrivate(console.privateScripts());
+            UPDRAFT_TRY(dlg.runButton()->isEnabled(), 10000);   // once the list with the vouch is here
             fingerprints << dlg.fingerprint()->text().remove('\n');
             desk->window()->edit()->insertPlainText("typed while asking");   // must not reach the machine
             desk->window()->edit()->undo();

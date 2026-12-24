@@ -49,6 +49,38 @@ public:
 
     static MachineRegister &registerOf(FleetServer &s) { return *s.m_register; }   // inside exclusively(), once it runs
 
+    // The key that this machine joined with; "" while it has not.
+    static std::string keyOf(FleetServer &s, const std::string &machine)
+    {
+        std::string key;
+        s.exclusively([&] { if (const auto r = s.m_db->queryRow("SELECT key FROM enrolled_machines WHERE machine = ?", {machine})) key = base::Crypto::fromBase64(r->text(0), 32).value_or(""); });
+        return key;
+    }
+
+    // The other half, which stays on the machine.
+    static std::string secretOf(FleetServer &s, const std::string &machine)
+    {
+        const std::lock_guard l(lock());
+        return machines()[{s.m_register->realm(), machine}].key;
+    }
+
+    static void vouch(FleetServer &s, const std::string &machine, const std::string &text)
+    {
+        s.exclusively([&] { REQUIRE(s.m_register->vouch(machine, base::Json().set("vouch", text), base::Time::now()).status == 200); });
+    }
+    // The server names another key as this machine's, as one that somebody broke into could.
+    static void swapKey(FleetServer &s, const std::string &machine, const std::string &key)
+    {
+        s.exclusively([&] { REQUIRE(s.m_db->execute("UPDATE enrolled_machines SET key = ? WHERE machine = ?", {base::Crypto::toBase64(key), machine})); });
+    }
+
+    // The machine joins at once, with this key; returns what its state folder has to say of the server (Joined::in).
+    static std::string joinAs(FleetServer &s, const std::string &machine, const base::Crypto::KeyPair &pair)
+    {
+        join(s, machine, pair);
+        return s.m_register->realm();
+    }
+
     // Leaves a code where an agent with this state folder looks for one.
     static void letIn(FleetServer &s, const std::string &stateDir)
     {
@@ -96,10 +128,9 @@ private:
         s.exclusively([&] { here = s.m_db->queryRow("SELECT machine FROM enrolled_machines WHERE machine = ?", {machine}).has_value(); });
         return !here;
     }
-    static std::string join(FleetServer &s, const std::string &machine)
+    static std::string join(FleetServer &s, const std::string &machine, const base::Crypto::KeyPair &pair = base::Crypto::generateKeyPair())
     {
         const EnrolCode c = code(s);
-        const auto pair = base::Crypto::generateKeyPair();
         s.exclusively([&] {
             const auto a = s.m_register->enrol(base::Json().set("code", base::Crypto::toBase64(c.open())).set("statement", MachineKey::make(machine, pair.secretKey))
                                                    .set("check", EnrolCode::check(c.secret(), machine, pair.publicKey)), base::Time::now());

@@ -219,7 +219,8 @@ void RolloutPlans::signSeen(Plan plan, const Decision &d, const Observation &o, 
     if (!server && !key.ok()) return finish(id, q(key.error), Tone::Danger);
     const auto me = server ? std::nullopt : keys::KnownFleet::shared().holder(keys::SigningKey::publicKeyOf(key.key));
     const std::int64_t lastSerial = fleet::CommandBuilder::highestSerial(commands, me ? me->id : std::string(), fleet::CommandVerifier::highestAllowedSerial(base::Time::now()));
-    publish::RingResult r = RingSigner::sign(plan, o, inv, policy, {key.key, d.reason.toStdString(), lastSerial, base::Time::now(), m_trust, server});
+    publish::RingResult r = RingSigner::sign(plan, o, inv, policy, {key.key, d.reason.toStdString(), lastSerial, base::Time::now(), m_trust, server,
+        [this, &d](fleet::Command c) { return m_private ? m_private->seal(c, d.key, false) : fleet::BuiltCommand{std::nullopt, "This console can't encrypt scripts."}; }});
     if (!r.ok()) return finish(id, QStringLiteral("Nothing was signed. %1").arg(q(r.error)), Tone::Danger);
     if (server)
         return askServer(id, plan.version->policyFile, *policy, *r.changes, [this, id, r](const PolicyFile &signedOne, const QString &) mutable {

@@ -1,4 +1,5 @@
 #pragma once
+#include "updraft/base/Json.h"
 #include "updraft/fleet/Command.h"
 #include "updraft/fleet/CommandEnvelope.h"
 #include "updraft/fleet/Signers.h"
@@ -24,6 +25,13 @@ private:
 // The highest serial used, for each account by its id.
 using Serials = std::map<std::string, std::int64_t>;
 
+// How a machine keeps them, and tells them to its server: {"alex": 1767225600}
+class UPDRAFT_FLEET_EXPORT SerialsJson {
+public:
+    static base::Json of(const Serials &serials);
+    static std::optional<Serials> read(const base::Json &o);     // nullopt: damaged, so nothing may be let in
+};
+
 // What an agent knows about itself when a command arrives.
 struct UPDRAFT_FLEET_EXPORT CommandContext {
     std::string machineId;
@@ -42,6 +50,8 @@ struct UPDRAFT_FLEET_EXPORT VerifiedCommand {
     std::string code;
     std::string refusedId;            // the command's id, when at least one account vouches for the payload
     std::vector<Signer> refusedKeys;  // the keys a refused envelope names; not proof that they signed
+    // What the machine reports about a refusal; null for one that is only logged.
+    base::Json refusal(const std::string &machine, std::string_view envelope) const;
 };
 
 class UPDRAFT_FLEET_EXPORT CommandVerifier {

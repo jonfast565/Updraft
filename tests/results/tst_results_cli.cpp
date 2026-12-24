@@ -1,7 +1,9 @@
 // updraftctl against a fleet server in this process: `fleet results` and `push --wait` with their exit codes, the wait across
 // a server restart, and the language and exact bytes of a pushed script.
 #include "FleetServer.h"
+#include "SealedScripts.h"
 #include "TestMachines.h"
+#include "Vouching.h"
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Text.h"
@@ -15,6 +17,7 @@
 #include "Test.h"
 
 #include <memory>
+#include <set>
 
 using namespace updraft;
 using base::Json;
@@ -28,15 +31,19 @@ class Rig {
 public:
     test::TempDir dir;
     test::Operator pat = test::Operator::everything("Pat");
+    test::TestFleet fleet = test::Operators::fleet({&pat});
     base::Environment env = base::Environment::system();
     std::unique_ptr<FleetServer> server;
     std::uint16_t port = 0;
     std::int64_t serial = 0;
+    int known = 0;                              // machines that have reported
+    mutable std::set<std::string> scripts;      // whose output is encrypted
 
     Rig()
     {
         REQUIRE(base::Fs::writeFileAtomic(key(), base::Crypto::toBase64(pat.pair.secretKey)));
-        test::Operators::fleet({&pat}).tell(dir.path(), &env);
+        fleet.account(pat.id()).may.emplace_back(Right::kEnrol);
+        fleet.tell(dir.path(), &env);
         start();
     }
     std::string key() const { return dir.path() + "/key"; }
@@ -62,10 +69,12 @@ public:
         REQUIRE_MESSAGE(a.status == 200, a.body);
         REQUIRE_MESSAGE((*Json::parse(a.body))["accepted"].asInt() == 1, a.body);
     }
-    void machines(int n) const
+    void machines(int n)
     {
+        known = n;
         for (int i = 0; i < n; ++i)
             report(*Json::parse(R"({"type":"telemetry","machine":")" + id(i) + R"(","platform":"linux-x64","agent":"1.0","label":"web)" + std::to_string(i) + R"(","facts":{}})"));
+        for (int i = 0; i < n; ++i) test::Vouching::by(fleet, pat, *server, id(i));
     }
     std::string send(fleet::CommandAction action, const std::string &product = {}, const std::string &version = {})
     {
@@ -77,20 +86,28 @@ public:
         c.action = action;
         c.product = product;
         c.version = version;
-        c.allMachines = true;
+        c.allMachines = action != fleet::CommandAction::RunScript;
+        for (int i = 0; i < known && !c.allMachines; ++i) c.machines.push_back(id(i));
         c.script.interpreter = "sh";
         c.script.body = "echo hi\n";
         c.packages.op = fleet::Packages::Op::Install;
         c.packages.packages = {{"htop", ""}};
-        const auto a = test::Fetch::run("POST", url() + "/admin/commands", "admin", test::Operators::sign(c, pat));
+        const auto a = test::Fetch::run("POST", url() + "/admin/commands", "admin", test::SealedScripts::sign(c, pat));
         REQUIRE_MESSAGE(a.status == 200, a.body);
+        if (!c.allMachines) scripts.insert(c.id);
         return c.id;
     }
     void finish(const std::string &command, int n, int exitCode, const std::string &text) const
     {
         const Json head = Json().set("machine", id(n)).set("command", command);
         Json r = head;
-        report(r.set("type", "command_output").set("seq", 1).set("stream", "out").set("data", text));
+        if (scripts.contains(command)) {
+            test::SealedScripts::Ran ran{command, id(n), test::TestMachines::secretOf(*server, id(n)), {pat.pair.publicKey}};
+            report(ran.says("out", text));
+            report(ran.ends(exitCode == 0 ? "applied" : "failed"));
+        } else {
+            report(r.set("type", "command_output").set("seq", 1).set("stream", "out").set("data", text));
+        }
         r = head;
         report(r.set("type", "command_result").set("outcome", exitCode == 0 ? "applied" : "failed").set("code", exitCode == 0 ? "" : "exit").set("final", true).set("exit_code", exitCode)
                    .set("timed_out", false).set("bytes", std::int64_t(text.size())).set("truncated", false).set("checks", Json(Json::Array{})));
@@ -101,6 +118,7 @@ public:
     }
     std::vector<std::string> args(std::vector<std::string> a) const
     {
+        if (a[0] == "results") a.insert(a.begin() + 1, {"--key", key()});
         a.insert(a.begin(), "fleet");
         a.insert(a.end(), {"--server", url(), "--token", "admin"});
         return a;
@@ -224,6 +242,7 @@ public:
         std::string cmd;
         const bool sent = test::Wait::waitFor([&] { cmd = r.onlyCommand(); return !cmd.empty(); }, 20000);
         REQUIRE_MESSAGE(sent, std::string(p.readAllStandardError()));
+        r.scripts.insert(cmd);
         r.finish(cmd, 0, 0, "fixed\n");
         test::Wait::wait(3500);   // seen at the next look, every 2 s
         r.server.reset();
@@ -244,6 +263,7 @@ public:
     void aPushedScriptKeepsItsBytesAndFindsItsLanguage()
     {
         Rig r;
+        r.machines(1);
         const auto push = [&](const std::string &name, const std::string &body, std::vector<std::string> more = {}) {
             const std::string file = r.dir.path() + "/" + name;
             REQUIRE(base::Fs::writeFileAtomic(file, body));
@@ -253,10 +273,13 @@ public:
         };
         const auto script = [&](const Output &o) {
             REQUIRE_MESSAGE(o.code == 0, o.err);
-            const fleet::CommandContext ctx{"abcdef0123456789", {}, base::Time::now(), {}, {}};
+            const fleet::CommandContext ctx{Rig::id(0), {}, base::Time::now(), {}, {}};
             const auto v = fleet::CommandVerifier::verify(Text::trimmed(o.out), test::Operators::trust({&r.pat}), ctx);
             REQUIRE_MESSAGE(v.command, v.error);
-            return v.command->script;
+            REQUIRE(!v.command->inClear());
+            const auto opened = sealed_script::ScriptSealer::open(*v.command, r.pat.pair.secretKey, nullptr);
+            REQUIRE(opened);
+            return *opened;
         };
         const std::string odd = "a\r\nb\xC2\xA0 c\t\xE2\x80\xA8 \xF0\x9F\x98\x80  ";
         Output o = push("x.cmd", odd);

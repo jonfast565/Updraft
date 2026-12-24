@@ -47,7 +47,9 @@ std::optional<MachineDesk::Code> MachineDesk::newCode(const CodeFor &what, TimeP
 Json MachineDesk::settingsFile(const Certificate &root, const std::string &server, const std::string &code, bool old)
 {
     Json source = old ? Json().set("url", server + "/updates") : Json().set("kind", "https").set("url", server + "/updates/");
-    Json o = Json().set("root_certificate", root.text()).set("source", std::move(source)).set("report", Json().set("url", old ? server : server + "/v1/report")).set("products", Json(Json::Array{}));
+    Json report = Json().set("url", old ? server : server + "/v1/report");
+    if (old) report.set("commands", true);       // an agent turns it on by itself when it joins
+    Json o = Json().set("root_certificate", root.text()).set("source", std::move(source)).set("report", std::move(report)).set("products", Json(Json::Array{}));
     if (!code.empty()) o.set("enrol_code", code);
     return o;
 }

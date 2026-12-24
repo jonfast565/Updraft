@@ -1,4 +1,6 @@
 #include "updraft/fleet_ui/SecondSignature.h"
+#include "updraft/keys/KeyRing.h"
+#include "updraft/sealed_script/ScriptSealer.h"
 #include "updraft/ui_style/InfoBubble.h"
 #include "updraft/fleet_ui/Choices.h"
 #include "updraft/fleet_ui/JobsView.h"
@@ -42,7 +44,7 @@ QString SignerText::refusal(const QString &code)
         {"unknown-key", "signed by a key the machine does not trust"}, {"bad-signature", "a signature is not genuine"},
         {"not-allowed", "that account may not sign this"}, {"cosign-missing", "second signature missing"}, {"serial-ahead", "serial too far ahead"},
         {"certificate-ended", "the signer's certificate has ended"}, {"clock-wrong", "the machine's clock is wrong"}, {"no-trust-file", "the machine has no trust file yet"},
-        {"clear-text", "takes only encrypted scripts"}, {"sealed-off", "encrypted scripts are off there"}, {"sealed-key", "the machine can't open it"}};
+        {"clear-text", "it was not encrypted"}, {"sealed-key", "the machine can't open it"}, {"script", "its agent is too old for this script"}};
     return words.value(code, code);
 }
 
@@ -201,9 +203,11 @@ ReviewDialog::ReviewDialog(const CommandReview &review, const std::vector<std::s
     connect(cancel, &QPushButton::clicked, this, &QDialog::reject);
     connect(m_decline, &QPushButton::clicked, this, [this] { m_decision = Decision::Decline; accept(); });
     connect(m_approve, &QPushButton::clicked, this, &ReviewDialog::approve);
-    const auto update = [this, problem] { m_approve->setEnabled(problem.isEmpty() && !key().none()); };
+    const auto update = [this, problem] {
+        openScript();
+        m_approve->setEnabled(problem.isEmpty() && !key().none() && !m_review.scriptUnread());
+    };
     connect(m_keyField, &packager_ui::KeyField::changed, this, update);
-    update();
     auto *l = new QVBoxLayout(this);
     l->addWidget(what);
     l->addWidget(m_firstFrame);
@@ -214,7 +218,37 @@ ReviewDialog::ReviewDialog(const CommandReview &review, const std::vector<std::s
     l->addWidget(m_problem);
     l->addLayout(buttons);
     setStyleSheet(ui_style::styleSheet(palette()));
+    update();
     resize(720, m_texts->count() > 0 ? 720 : 520);
+}
+
+// The script is encrypted for whoever may sign it, so it is shown once this person's key is here. Keys from before a renewal open it too.
+void ReviewDialog::openScript()
+{
+    if (!m_review.scriptUnread()) return;
+    std::string why = "Choose your key to read the script.";
+    std::vector<std::string> mine;
+    if (key().isSaved()) mine = keys::KeyRing::shared().openingKeys(&why);
+    else if (const auto one = keys::SigningKey::load(key()); one.ok()) mine = {one.key};
+    for (const std::string &secret : mine) {
+        const auto script = sealed_script::ScriptSealer::open(m_review.command(), secret, &why);
+        if (!script) continue;
+        m_review.setScript(*script);
+        m_facts->setRowCount(0);
+        m_texts->clear();
+        fillFacts();
+        fillTexts();
+        why.clear();
+        break;
+    }
+    refuse(why.empty() ? QString() : mine.empty() ? QString::fromStdString(why) : QStringLiteral("Your key can't open the script: %1.").arg(QString::fromStdString(why)));
+}
+
+void ReviewDialog::refuse(const QString &why)
+{
+    m_problem->setText(why);
+    m_problem->setStyleSheet(QStringLiteral("color: %1;").arg(ui_style::toneColor(Tone::Danger, palette()).name()));
+    m_problem->setVisible(!why.isEmpty());
 }
 
 void ReviewDialog::fillFacts()
@@ -255,9 +289,7 @@ void ReviewDialog::approve()
 {
     const auto key = keys::SigningKey::load(this->key());
     const CommandReview::Approval a = key.ok() ? m_review.approve(key.key, base::Time::now()) : CommandReview::Approval{{}, key.error};
-    m_problem->setText(QString::fromStdString(a.error));
-    m_problem->setStyleSheet(QStringLiteral("color: %1;").arg(ui_style::toneColor(Tone::Danger, palette()).name()));
-    m_problem->setVisible(!a.error.empty());
+    refuse(QString::fromStdString(a.error));
     if (a.body.empty()) return;
     m_approval = QByteArray::fromStdString(a.body);
     m_decision = Decision::Approve;

@@ -5,6 +5,7 @@ updraft_add_library(lite
   SOURCES src/Paths.cpp include/updraft/lite/Paths.h src/Address.cpp include/updraft/lite/Address.h
           src/Download.cpp include/updraft/lite/Download.h src/Files.cpp include/updraft/lite/Files.h
           src/Config.cpp include/updraft/lite/Config.h src/State.cpp include/updraft/lite/State.h
+          src/Commands.cpp include/updraft/lite/Commands.h src/Collector.cpp include/updraft/lite/Collector.h
           src/Membership.cpp include/updraft/lite/Membership.h src/CentralSettings.cpp include/updraft/lite/CentralSettings.h
           src/Release.cpp include/updraft/lite/Release.h src/Engine.cpp include/updraft/lite/Engine.h
           src/Charset.cpp include/updraft/lite/Charset.h src/View.cpp include/updraft/lite/View.h
@@ -15,4 +16,4 @@ updraft_add_library(lite
           src/stuffit/PrefixCode.cpp src/stuffit/PrefixCode.h src/stuffit/Methods.h src/stuffit/OldMethods.cpp src/stuffit/Method13.cpp
           src/stuffit/Method13Tables.h src/stuffit/Arsenic.cpp
           src/Cli.cpp include/updraft/lite/Cli.h src/Host.cpp include/updraft/lite/Host.h
-  PUBLIC_LIBS Updraft::base Updraft::model)
+  PUBLIC_LIBS Updraft::base Updraft::model Updraft::fleet Updraft::bundle)

@@ -54,26 +54,12 @@ private:
     static std::string make(std::string_view key, std::string_view role, std::string_view session);
 };
 
-// The machine's own Ed25519 key. The agent signs each session's handshake with it, so the relay cannot pose as the
-// machine; the console remembers the public half.
-class UPDRAFT_FLEET_EXPORT MachineKey {
-public:
-    // Reads the key file, or makes one (0600) when there is none. False and *err when it cannot be read or written:
-    // a damaged file is not replaced, since that would look like another machine to every console.
-    bool load(const std::string &file, std::string *err);
-    const std::string &publicKey() const { return m_public; }   // 32 bytes
-    std::string sign(std::string_view transcript) const;
-    const std::string &secretKey() const { return m_secret; }   // for the key pair made from it (sealed::SealedBox::keysFor); never leaves the machine
-
-    // For people to compare: the console shows it, and `updraftd desk-fingerprint` prints it on the machine itself.
-    static std::string fingerprint(std::string_view publicKey);
-    // What is signed: what the session is for, the session, both one-time keys, and which machine it is.
+// What a machine signs at the start of a session, with the key it joined the fleet with: what the session is for, which one it is, both
+// one-time keys, and which machine this is. So the relay cannot pose as the machine, and no session's answer is of use in another.
+struct UPDRAFT_FLEET_EXPORT SessionProof {
     enum class Use { Desktop, Terminal };
-    static std::string transcript(std::string_view session, std::string_view viewerKey, std::string_view hostKey, std::string_view machineId,
-                                  Use use = Use::Desktop);
-
-private:
-    std::string m_public, m_secret;
+    static std::string text(std::string_view session, std::string_view viewerKey, std::string_view hostKey, std::string_view machineId, Use use = Use::Desktop);
+    static bool signedBy(std::string_view machineKey, std::string_view signature, std::string_view text);
 };
 
 } // namespace updraft::fleet

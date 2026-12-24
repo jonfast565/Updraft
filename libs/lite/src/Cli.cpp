@@ -35,7 +35,12 @@ int Cli::run(const std::vector<std::string> &args)
     else if (named) code = m_engine->install(args[1], &why) ? int(Ok) : fail(args[1] + ": " + why);
     else if (verb == "install-all") m_engine->installAll();
     else m_engine->installAutomatic();
-    m_engine->talk();              // how it went; settings that come now are for the next time
+    // How it went, and signed commands; settings that come now are for the next time.
+    int rounds = 3;
+    do {
+        m_engine->obey();
+        m_engine->talk(rounds-- > 0);
+    } while (m_engine->hasOrders());
     return code;
 }
 

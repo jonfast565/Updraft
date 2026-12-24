@@ -9,6 +9,8 @@
 #include "updraft/db/Database.h"
 #include "updraft/fleet/CommandSigner.h"
 #include "Operators.h"
+#include "updraft/base/Text.h"
+#include "SealedScripts.h"
 
 #include "Test.h"
 
@@ -44,7 +46,7 @@ struct Relay {
         c.script.interpreter = "sh";
         c.script.body = "echo hi\n";
         c.machines = {kMachine};
-        return q->enqueue(test::Operators::sign(c, test::Operator("", {})), base::Time::now(), &id).empty();
+        return q->enqueue(test::SealedScripts::sign(c, test::Operator("", {})), base::Time::now(), &id).empty();
     }
     // Another signed command for kMachine; returns its id.
     std::string add(fleet::CommandAction action, std::int64_t serial, const std::string &product = {}, const std::string &version = {}) const
@@ -59,7 +61,7 @@ struct Relay {
         c.version = version;
         c.machines = {kMachine};
         std::string out;
-        q->enqueue(test::Operators::sign(c, test::Operator("", {})), base::Time::now(), &out);
+        q->enqueue(test::SealedScripts::sign(c, test::Operator("", {})), base::Time::now(), &out);
         return out;
     }
     bool result(const std::string &command, const std::string &outcome, bool final, const std::string &now) const
@@ -305,8 +307,8 @@ public:
         UPDRAFT_COMPARE(s.q->list(base::Time::now())["commands"][0]["failed"].asInt(), std::int64_t(1));
     }
 
-    // What the machines reported for each signed command, and the script's text as the server stored it (never verified).
-    void jobsListWhatMachinesReportedAndTheScriptIsTheServersCopy()
+    // What the machines reported for each signed command, and the script as the server keeps it: it can't read it.
+    void jobsListWhatMachinesReportedAndTheScriptStaysClosed()
     {
         Relay r;
         REQUIRE(r.init());
@@ -330,7 +332,7 @@ public:
         REQUIRE(install0["interpreter"].isNull());
         UPDRAFT_COMPARE(script["command"].asString(), r.id);
         UPDRAFT_COMPARE(script["machine"].asString(), kMachine);
-        UPDRAFT_COMPARE(script["interpreter"].asString(), std::string("sh"));
+        REQUIRE(script["interpreter"].isNull());               // only its readers know
         UPDRAFT_COMPARE(script["outcome"].asString(), std::string("failed"));
         UPDRAFT_COMPARE(script["exit_code"].asInt(), std::int64_t(3));
         UPDRAFT_COMPARE(script["checks"].size(), std::size_t(1));
@@ -340,11 +342,12 @@ public:
         UPDRAFT_COMPARE(r.q->jobs("ffffffffffffffff")["jobs"].size(), std::size_t(0));
 
         const Json text = *r.q->script(r.id);
-        UPDRAFT_COMPARE(text["script"]["body"].asString(), std::string("echo hi\n"));
-        UPDRAFT_COMPARE(text["script"]["interpreter"].asString(), std::string("sh"));
-        UPDRAFT_COMPARE(text["source"].asString(), std::string("server"));
-        REQUIRE(!text["verified"].asBool(true));
-        UPDRAFT_COMPARE(text["body_sha256"].asString(), base::Crypto::sha256Hex("echo hi\n"));
+        REQUIRE((text["script"].isNull() && !text["account"].asString().empty()));
+        REQUIRE(SealedLetter::readers(base::Crypto::fromBase64Up(text["sealed"].asString(), 100000).value_or("")) == 2);
+        REQUIRE(!base::Text::contains(all.dump() + text.dump() + r.q->list(base::Time::now()).dump(), "echo hi"));
+        std::string none;
+        const std::string clear = test::Operators::sign(test::Operators::script(9, kMachine), test::Operator("", {}));
+        REQUIRE(base::Text::contains(r.q->enqueue(clear, base::Time::now(), &none), "encrypted for its machines"));
         REQUIRE((*r.q->script(install))["script"].isNull());   // an install has no script text
         REQUIRE(!r.q->script("cmd-none"));
     }
@@ -358,5 +361,5 @@ UPDRAFT_CASE(TstCommandOutput, reportsRouteOutputToTheQueue)
 UPDRAFT_CASE(TstCommandOutput, installLogsAreListedPagedAndEndOnce)
 UPDRAFT_CASE(TstCommandOutput, anInstallPushedByACommandEndsItsOutput)
 UPDRAFT_CASE(TstCommandOutput, aResultWithNothingToFollowEndsTheOutput)
-UPDRAFT_CASE(TstCommandOutput, jobsListWhatMachinesReportedAndTheScriptIsTheServersCopy)
+UPDRAFT_CASE(TstCommandOutput, jobsListWhatMachinesReportedAndTheScriptStaysClosed)
 UPDRAFT_CASE(TstCommandOutput, pausedWorkIsStillUnderWay)

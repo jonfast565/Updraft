@@ -140,6 +140,7 @@ lite::RunResult MacScript::run(const std::string &text, int timeoutSeconds, cons
     const long ended = as.execute(as.instance(), script, 0, 0, &value);
     result.end = limit.passed() ? lite::RunResult::End::TimedOut : lite::RunResult::End::Exited;
     result.exitCode = int(ScriptError::number(as, ended));
+    if (ended != noErr && !limit.passed()) result.error = ScriptError::message(as);   // all there is to say: nothing is printed here
     return result;
 }
 

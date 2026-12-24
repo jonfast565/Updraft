@@ -34,7 +34,7 @@ const TextName kTexts[] = {
     {Row::Text::Pending, "pending", "Not finished: its output so far is not included."},
     {Row::Text::Fetching, "fetching", "Its output is still being fetched."},
     {Row::Text::NotFetched, "not-fetched", "Its output could not be fetched."},
-    {Row::Text::Sealed, "sealed", "Encrypted. Only the key that signed the script opens it."},
+    {Row::Text::Sealed, "sealed", "Encrypted. Only whoever signed the script can read it."},
     {Row::Text::Unchecked, "unchecked", "Encrypted; this computer can't tell yet whether the machine wrote it."},
     {Row::Text::Forged, "forged", "Encrypted, but part of what the server says did not come from the machine. That part is not shown."},
 };

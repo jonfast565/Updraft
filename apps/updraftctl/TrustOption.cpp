@@ -69,7 +69,7 @@ TrustOption::Fetch TrustOption::fromServer(const std::string &server)
     };
 }
 
-std::shared_ptr<KnownFleet> TrustOption::fleet(const CommandLine &p, const Fetch &fetch, std::string *why)
+std::shared_ptr<KnownFleet> TrustOption::fleet(const CommandLine &p, const Fetch &fetch, std::string *why, Files *files)
 {
     const std::string rootAt = rootFile(p), trustAt = p.isSet("trust") ? p.value("trust") : env("UPDRAFT_TRUST");
     const auto once = std::make_shared<KnownFleet>(std::string());
@@ -91,6 +91,7 @@ std::shared_ptr<KnownFleet> TrustOption::fleet(const CommandLine &p, const Fetch
     if (bad && (!trustAt.empty() || !fleet.trust().file())) { *why = "the trust file is refused: " + refused; return nullptr; }
     if (bad) std::cerr << "warning: the published trust file is refused, the one known here is used: " << refused << "\n";
     if (!fleet.trust().file()) { *why = "there is no trust file (" + (missing.empty() ? std::string("give --trust FILE") : missing) + ")"; return nullptr; }
+    if (files) *files = {fleet.trust().json(), fleet.trust().signature(), found ? found->roots : std::string()};
     if (!rootAt.empty()) return known;
     std::string trouble;
     if (fleet.switchToNewKey(keys::KeyRing::shared(), &trouble)) std::cerr << "note: your new key has its certificate and signs from now on\n";

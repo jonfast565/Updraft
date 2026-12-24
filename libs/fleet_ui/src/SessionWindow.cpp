@@ -1,14 +1,16 @@
 #include "updraft/fleet_ui/SessionWindow.h"
-#include "updraft/keys/KnownFleet.h"
 #include "updraft/fleet_ui/Choices.h"
 
 #include "updraft/ui_style/InfoBubble.h"
-#include "updraft/base/Crypto.h"
 #include "updraft/desk_net/RelayLink.h"
 #include "updraft/fleet/CommandSigner.h"
 #include "updraft/fleet_ui/PushController.h"
 #include "updraft/fleet_ui/PushPlanner.h"
+#include "updraft/keys/KeyRing.h"
+#include "updraft/keys/KnownFleet.h"
+#include "updraft/keys/MachineDesk.h"
 #include "updraft/keys/SigningKey.h"
+#include "updraft/qt_convert/QtJson.h"
 
 #include <QCloseEvent>
 #include <QFileDialog>
@@ -18,30 +20,21 @@
 #include <QMetaObject>
 #include <QVBoxLayout>
 
+#include <algorithm>
 #include <utility>
 
 namespace updraft::fleet_ui {
 
 using ui_style::Tone;
+using Standing = certs::EnrolledMachine::Standing;
 
-std::string DeskPins::key(const QString &machine) const
-{
-    return base::Crypto::fromBase64(m_settings->value("desk/keys/" + machine).toString().toStdString(), 32).value_or("");
+namespace {
+QString printOf(const std::string &key) { return QString::fromStdString(KeyFingerprint::of(key)); }
 }
-
-QString DeskPins::name(const QString &machine) const { return m_settings->value("desk/names/" + machine).toString(); }
-
-void DeskPins::set(const QString &machine, const std::string &key, const QString &name)
-{
-    m_settings->setValue("desk/names/" + machine, name);
-    m_settings->setValue("desk/keys/" + machine, QString::fromStdString(base::Crypto::toBase64(key)));
-}
-
-QString DeskPins::fingerprint(const std::string &key) { return QString::fromStdString(fleet::MachineKey::fingerprint(key)); }
 
 SessionWindow::SessionWindow(fleet::CommandAction action, QtFleetClient *client, const QString &machine, const QString &machineName, QSettings *settings, QWidget *parent)
     : QWidget(parent, Qt::Window), m_client(client), m_machine(machine), m_name(QString::fromStdString(fleet::SignerLabel::revealed(machineName.simplified().toStdString()))),
-      m_action(action), m_settings(settings ? settings : &m_ownSettings), m_pins(m_settings), m_poll(client), m_pages(new QStackedWidget)
+      m_action(action), m_settings(settings ? settings : &m_ownSettings), m_poll(client), m_pages(new QStackedWidget)
 {
     setStyleSheet(ui_style::styleSheet(palette()));
     auto *root = new QVBoxLayout(this);
@@ -68,7 +61,6 @@ void SessionWindow::showSession() { m_pages->setCurrentIndex(1); }
 
 QWidget *SessionWindow::startPage(const Words &words, QWidget *what)
 {
-    m_words = words;
     m_minutes = new QSpinBox;
     m_minutes->setRange(1, fleet::SessionGrant::kMaxMinutes);
     m_minutes->setValue(m_settings->value("desk/minutes", 30).toInt());
@@ -79,17 +71,10 @@ QWidget *SessionWindow::startPage(const Words &words, QWidget *what)
     m_wait->setValue(m_settings->value("desk/wait", 15).toInt());
     m_wait->setSuffix(tr(" minutes"));
     m_wait->setAccessibleName(tr("How long to wait for the machine"));
-    m_operator = new QLineEdit(m_settings->value("desk/operator").toString());
-    m_operator->setPlaceholderText(words.operatorHint);
-    m_operator->setMaxLength(80);
-    m_operator->setAccessibleName(tr("Your name"));
     m_keyFile = new QLineEdit(m_settings->value("desk/keyfile").toString());
     m_start = new QPushButton(words.start);
     m_start->setObjectName(QStringLiteral("primary"));
     m_start->setAccessibleName(words.start);
-    m_acceptKey = new QPushButton(tr("Connect and compare"));
-    m_acceptKey->setAccessibleName(tr("Connect to the new key and compare it"));
-    m_acceptKey->hide();
     m_problem = new QLabel;
     m_problem->setObjectName(QStringLiteral("callout"));
     m_problem->setMargin(10);
@@ -113,11 +98,9 @@ QWidget *SessionWindow::startPage(const Words &words, QWidget *what)
     if (what) form->addRow(tr("Ask to"), what);
     form->addRow(tr("For at most"), m_minutes);
     form->addRow(tr("Wait for the machine for"), m_wait);
-    form->addRow(tr("Your name"), m_operator);
     form->addRow(tr("Signing key"), m_keyField);
     auto *buttons = new QHBoxLayout;
     buttons->addWidget(m_start);
-    buttons->addWidget(m_acceptKey);
     buttons->addStretch(1);
 
     auto *card = new QFrame;
@@ -141,10 +124,6 @@ QWidget *SessionWindow::startPage(const Words &words, QWidget *what)
     l->addLayout(row);
     l->addStretch(2);
     connect(m_start, &QPushButton::clicked, this, &SessionWindow::begin);
-    connect(m_acceptKey, &QPushButton::clicked, this, [this] {
-        m_compareNew = true;   // for one session, and nothing is saved before it is compared there
-        begin();
-    });
     return page;
 }
 
@@ -174,19 +153,20 @@ QWidget *SessionWindow::verifyPanel()
     return m_verify;
 }
 
+QString SessionWindow::knownAs() const { return m_settings->value("desk/names/" + m_machine).toString(); }
+
 void SessionWindow::onAnswered(const std::string &key, const std::string &code, bool known)
 {
-    m_answerKey = key;
+    if (key != m_enrolled.key) {   // whoever answers, it must be the machine the server lists: only that one can be compared
+        hangUp();
+        return onEnded(QStringLiteral("key-changed"));
+    }
     m_verified = known;
     m_verify->setVisible(!known);
-    if (known) return;
-    const std::string before = m_pins.key(m_machine);
-    const QString title = before.empty()  ? tr("First connection: not verified.")
-                          : before != key ? tr("Changed key: not verified.")
-                                          : tr("This machine was called “%1” when you verified it.").arg(m_pins.name(m_machine));
-    const QString old = before.empty() ? QString() : tr(" (before: %1)").arg(DeskPins::fingerprint(before));
+    if (known) return m_settings->setValue("desk/names/" + m_machine, m_name);
+    const QString title = m_enrolled.standing == Standing::Open ? tr("Nobody has vouched for this machine.") : tr("This machine was called “%1” before.").arg(knownAs());
     m_verifyText->setText(tr("%1 Something else could be posing as %2, so nothing you type is sent yet.").arg(title, m_name) + QLatin1Char('\n') +
-                          howToCompare(QString::fromStdString(code), DeskPins::fingerprint(key) + old));
+                          howToCompare(QString::fromStdString(code), printOf(key)));
 }
 
 // Only this makes a key the machine's: a relay can choose what answers, but not press the button.
@@ -198,9 +178,18 @@ void SessionWindow::onCompared(bool same)
         return onEnded(QStringLiteral("codes-differ"));
     }
     m_verified = true;
-    m_pins.set(m_machine, m_answerKey, m_name);
+    m_settings->setValue("desk/names/" + m_machine, m_name);
     m_verify->hide();
+    if (m_enrolled.standing == Standing::Open) vouch();
     accepted();
+}
+
+// Who may not vouch has compared it for themself: the session goes on, and the next one asks again.
+void SessionWindow::vouch()
+{
+    std::string why;
+    const auto body = keys::MachineDesk(keys::KeyRing::shared(), keys::KnownFleet::shared()).vouch(m_enrolled, base::Time::now(), &why);
+    if (body) m_client->request("POST", QStringLiteral("/admin/machines/%1/vouch").arg(m_machine), QByteArray::fromStdString(body->dump()), [](int, const QJsonObject &) {});
 }
 
 void SessionWindow::say(const QString &text, Tone tone)
@@ -237,9 +226,6 @@ QString SessionWindow::keyProblem(fleet::CommandAction action) const
 void SessionWindow::begin()
 {
     m_problem->hide();
-    m_acceptKey->hide();
-    if (m_operator->text().trimmed().isEmpty()) return fail(m_words.needsName);
-    m_settings->setValue("desk/operator", m_operator->text().trimmed());
     m_settings->setValue("desk/minutes", m_minutes->value());
     m_settings->setValue("desk/wait", m_wait->value());
     m_settings->setValue("desk/keyfile", QString::fromStdString(m_keyField->key().path()));
@@ -251,8 +237,26 @@ void SessionWindow::begin()
         if (!o.value(u"enabled").toBool()) return fail(tr("The fleet server does not relay sessions. Start it with --desk."));
         const QString url = o.value(u"url").toString();
         const QString own = QStringLiteral("%1://%2:%3").arg(o.value(u"scheme").toString(), m_client->server().host()).arg(o.value(u"port").toInt());
-        askFor((url.isEmpty() ? own : url).toStdString());
+        const std::string relay = (url.isEmpty() ? own : url).toStdString();
+        m_client->request("GET", QStringLiteral("/admin/enrolment"), {}, [this, turn, relay](int code, const QJsonObject &list) {
+            if (turn != m_turn) return;
+            if (code != 200) return fail(tr("The fleet server does not say which key this machine has."));
+            recognise(list, relay);
+        });
     });
+}
+
+// The list is the server's; what it says of a key counts only as far as it can be checked here.
+void SessionWindow::recognise(const QJsonObject &enrolment, const std::string &relay)
+{
+    const auto all = keys::MachineDesk(keys::KeyRing::shared(), keys::KnownFleet::shared()).read(QtJson::fromQt(enrolment));
+    const auto it = std::find_if(all.begin(), all.end(), [id = m_machine.toStdString()](const certs::EnrolledMachine &m) { return m.machine == id; });
+    if (it == all.end()) return fail(tr("This machine has not joined the fleet."));
+    m_enrolled = *it;
+    if (m_enrolled.access != "open") return fail(tr("%1 is not let in (Machines, Joining).").arg(m_name));
+    if (m_enrolled.standing == Standing::Broken)
+        return fail(tr("The key of %1 does not follow from the one %2 vouched for. Something may be posing as it. It has to join again (Machines, Joining).").arg(m_name, QString::fromStdString(m_enrolled.by)));
+    askFor(relay);
 }
 
 // A new session with keys of its own, asked for with a signed command.
@@ -284,11 +288,11 @@ void SessionWindow::askFor(const std::string &relay)
 void SessionWindow::join(const fleet::SessionGrant &g, sealed::Handshake::KeyPair keys, const std::string &ticket)
 {
     using desk_net::RelayLink;
-    // The name comes from the fleet server: a machine shown under another name than it was compared as is compared again.
-    const bool compare = std::exchange(m_compareNew, false) || m_pins.name(m_machine) != m_name;
+    // The name comes from the fleet server, which could swap two of them: a machine that was called something else is compared again.
+    const bool compare = m_enrolled.standing == Standing::Open || (!knownAs().isEmpty() && knownAs() != m_name);
     m_verified = false;
     m_verify->hide();
-    connectTo(std::make_unique<RelayLink>(RelayLink::Options{g.relay, g.session, RelayLink::Role::Viewer, ticket, {}}), g, std::move(keys), compare ? std::string() : m_pins.key(m_machine));
+    connectTo(std::make_unique<RelayLink>(RelayLink::Options{g.relay, g.session, RelayLink::Role::Viewer, ticket, {}}), g, std::move(keys), compare ? std::string() : m_enrolled.key);
     m_pages->setCurrentIndex(1);
     m_poll.setTopics({QStringLiteral("command:") + m_command});
     m_poll.start();
@@ -316,14 +320,10 @@ void SessionWindow::onEnded(const QString &reason)
 {
     newTurn();
     m_poll.stop();
-    if (reason == u"key-changed") m_newKey = changedKey();
     drop();
     m_verify->hide();
     if (reason != u"key-changed") return fail(this->reason(reason));
-    fail(tr("%1 answered with another key than before. It was set up anew, or something poses as it. Nothing was sent to it.\n\n"
-            "Known key: %2\nNew key: %3\n\nConnect only if you know why it changed.")
-             .arg(m_name, DeskPins::fingerprint(m_pins.key(m_machine)), DeskPins::fingerprint(m_newKey)));
-    m_acceptKey->setVisible(!m_newKey.empty());
+    fail(tr("Something else than %1 answered: it has another key than the machine you asked. Nothing was sent to it.").arg(m_name));
 }
 
 void SessionWindow::changeEvent(QEvent *e)

@@ -30,6 +30,12 @@ std::string BatchWrapper::text(const std::string &script, const std::vector<std:
     return out + "echo %UPDRAFT% > " + result + "\r\n";
 }
 
+std::string BatchWrapper::printingTo(const std::string &commandCom, const std::string &wrapper, const std::string &output)
+{
+    const std::string line = commandCom + " /E:4096 /C " + wrapper + " > " + output;
+    return line.size() > kMaxLine ? std::string() : "@echo off\r\n" + line + "\r\n";
+}
+
 std::optional<int> BatchWrapper::exitCode(const std::string &resultFile)
 {
     const std::string digits = resultFile.substr(0, resultFile.find_first_of(" \r\n"));

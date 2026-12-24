@@ -6,7 +6,6 @@
 #include "updraft/fleet/Macro.h"
 #include "updraft/fleet/Netboot.h"
 #include "updraft/fleet/Packages.h"
-#include "updraft/fleet/SealedScript.h"
 #include "updraft/fleet/Vms.h"
 #include "updraft/base/Time.h"
 
@@ -89,7 +88,7 @@ struct UPDRAFT_FLEET_EXPORT Command {
     std::string acceptLicense;             // Install: the licence name the publisher accepts on these machines' behalf (vendor installers)
     bool overrideWindow = false;           // Install: ignore the maintenance window (never the health check)
     Script script;                         // RunScript
-    SealedScript sealedScript;             // RunScript: instead of `script` on the wire, when only the machines may read it
+    std::string sealedScript;              // RunScript: `script` as it travels, a SealedLetter (sealed_script::ScriptSealer). Machines take no other
     Fetch fetch;                           // Fetch
     fleet::Netboot netboot;                // Netboot: the boot server's whole set of profiles
     fleet::Packages packages;              // Packages: OS packages to install, remove, or a refresh
@@ -100,7 +99,6 @@ struct UPDRAFT_FLEET_EXPORT Command {
     TerminalGrant terminal;                // Terminal: a shell on one machine
     fleet::Collect collect;                // Collect: which of the owner's listed files to send back
     fleet::Wake wake;                      // Wake: the hardware addresses to send Wake-on-LAN packets to
-    std::string operatorName;              // Desktop, Macro, Terminal: who is asking, shown to the person at the machine
     bool allMachines = false;              // target everybody...
     std::vector<std::string> machines;     // ...or these machine ids (hex)...
     std::vector<std::string> hostGroups;   // ...or machines in any of these groups
@@ -111,6 +109,7 @@ struct UPDRAFT_FLEET_EXPORT Command {
         return action == CommandAction::Desktop ? static_cast<const SessionGrant *>(&desktop) : action == CommandAction::Terminal ? &terminal : nullptr;
     }
     bool targets(const std::string &machineId, const std::vector<std::string> &groups) const;
+    bool inClear() const { return action == CommandAction::RunScript && sealedScript.empty(); }   // no server keeps one, no machine runs one
 };
 
 class UPDRAFT_FLEET_EXPORT CommandCodec {

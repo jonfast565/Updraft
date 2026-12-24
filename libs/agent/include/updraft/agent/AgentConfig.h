@@ -92,9 +92,6 @@ struct UPDRAFT_AGENT_EXPORT AgentConfig {
         bool enabled = false;
         std::vector<std::string> interpreters;   // fleet::Script::interpreters() names; a command using another one is refused
         int maxOutputKib = 1024;                 // output past this is not sent (the result says truncated)
-        // Scripts sealed to this machine, their output sealed to who signed them. On: the machine's public keys go into its
-        // reports. Required: a script the fleet server could read is refused.
-        enum class Encryption { Off, On, Required } encryption = Encryption::Off;
     } scripts;
     // Files sent for in signed fetch commands (ISOs, disk images). Off until the owner turns it on and names the hosts; a
     // command only names the file, its hash and size, never where it goes.

@@ -16,6 +16,9 @@
 #include "updraft/desk_relay/RelayServer.h"
 #include "updraft/fleet/CommandBuilder.h"
 #include "updraft/fleet/CommandSigner.h"
+#include "updraft/keys/KnownFleet.h"
+#include "updraft/keys/MachineDesk.h"
+#include "updraft/model/Signatures.h"
 #include "updraft/ui/DeskController.h"
 #include "updraft/ui/QuitSignals.h"
 #include "updraft/ui/TrayController.h"
@@ -23,6 +26,7 @@
 #include "Test.h"
 #include "TestUtil.h"
 #include "Me.h"
+#include "Vouching.h"
 
 #include <QAbstractButton>
 #include <QApplication>
@@ -72,7 +76,7 @@ private:
 class Rig {
 public:
     test::TempDir dir;
-    const test::Me me;
+    test::Me me;
     QSettings settings{QString::fromStdString(dir.filePath("console.ini")), QSettings::IniFormat};
     QSettings traySettings{QString::fromStdString(dir.filePath("tray.ini")), QSettings::IniFormat};
     Sink sink;
@@ -88,8 +92,8 @@ public:
     QString keyFile;
     QTimer poll;
 
-    // `system`: the tray app is told that the system serves the agent's socket, as it does a machine-wide agent's.
-    explicit Rig(const std::string &desktopSettings, bool relay = true, bool system = true)
+    // `vouched`: somebody of the fleet has said that this key is the machine's. `system`: the tray app is told that the system serves the agent's socket, as it does a machine-wide agent's.
+    explicit Rig(const std::string &desktopSettings, bool relay = true, bool system = true, bool vouched = true)
     {
         for (const auto &c : ui::TrayController::notificationCategories()) notifier.addCategory(c);
         keyFile = QString::fromStdString(dir.filePath("publisher.key"));
@@ -134,14 +138,14 @@ public:
         UPDRAFT_COMPARE(client->setServer(QUrl(QString::fromStdString(url)), "admin-token"), QString());
         machine = QString::fromStdString(agent->engine().machineId());
         window = std::make_unique<DesktopWindow>(client.get(), machine, QStringLiteral("Studio Mac"), &settings);
-        window->operatorEdit()->setText(QStringLiteral("Typed Name"));   // what counts is whose signature it is
         window->keyEdit()->setText(keyFile);
         window->show();
-        known();
+        me.saveKey();
         // a report every now and then, as the agent's own timer would
         QObject::connect(&poll, &QTimer::timeout, [this] { agent->engine().checkNow(); });
         poll.start(300);
         UPDRAFT_TRY(desktop.load() != nullptr, 5000);
+        if (vouched) vouch();
         test::Wait::wait(500);   // one hello with the desktop in it
     }
     ~Rig()
@@ -150,13 +154,14 @@ public:
         window.reset();
         tray.reset();
     }
-    // This console has connected to the machine before.
-    void known()
+    std::string vouch() { return test::Vouching::by(me.fleet, me.who, *server, machine.toStdString()); }
+    // What a console that checks for itself makes of the machine now.
+    certs::EnrolledMachine::Standing standing()
     {
-        std::string why;
-        fleet::MachineKey key;
-        REQUIRE_MESSAGE(key.load(dir.filePath("state") + "/desk.key", &why), why);
-        fleet_ui::DeskPins(&settings).set(machine, key.publicKey(), QStringLiteral("Studio Mac"));
+        const auto r = test::Fetch::run("GET", "http://127.0.0.1:" + std::to_string(server->port()) + "/admin/enrolment", "admin-token", {});
+        const auto all = keys::MachineDesk(keys::KeyRing::shared(), keys::KnownFleet::shared()).read(base::Json::parse(r.body).value_or(base::Json()));
+        REQUIRE_MESSAGE(all.size() == 1, r.body);
+        return all[0].standing;
     }
     void ask(bool control)
     {
@@ -282,7 +287,6 @@ public:
         REQUIRE_MESSAGE(h.find("someone at this machine ended it") != std::string::npos, h);
         UPDRAFT_TRY(r.sink.bodies.filter("ended").size() == 1, 5000);
         REQUIRE(r.sink.bodies.filter("started").size() == 1);
-        REQUIRE(!fleet_ui::DeskPins(&r.settings).key(r.machine).empty());
     }
 
     void viewOnlyDeniedAndOwnersRefusal()
@@ -311,25 +315,28 @@ public:
         REQUIRE_MESSAGE(h.find("it was refused at this machine") != std::string::npos, h);
     }
 
-    void aChangedMachineKeyIsRefusedUntilAccepted()
+    // The server names another key than the one somebody vouched for: no session is asked for, and there is nothing to click past it.
+    void aMachineWithAnotherKeyIsNotAsked()
     {
         Rig r(R"({"enabled":true,"ask":false})");
-        fleet_ui::DeskPins(&r.settings).set(r.machine, base::Crypto::generateKeyPair().publicKey, QStringLiteral("Studio Mac"));
+        r.poll.stop();
+        test::TestMachines::swapKey(*r.server, r.machine.toStdString(), base::Crypto::generateKeyPair().publicKey);
         r.ask(false);
-        UPDRAFT_TRY(r.window->acceptKeyButton()->isVisible(), 15000);
-        REQUIRE(r.tray->consent() == nullptr);                  // the owner said not to ask
-        REQUIRE(r.window->problem()->text().contains("another key than before"));
-        REQUIRE(!r.window->view()->hasPicture());
+        UPDRAFT_TRY(r.window->problem()->isVisible(), 15000);
+        REQUIRE_MESSAGE(r.window->problem()->text().contains("does not follow from the one"), qPrintable(r.window->problem()->text()));
+        REQUIRE((!r.window->verifyBar()->isVisible() && !r.window->view()->hasPicture()));
         snapBoth(r.window.get(), "fleet-22-desktop-changed-key");
-        UPDRAFT_TRY(r.tray->banner() == nullptr, 10000);
-        const std::string before = fleet_ui::DeskPins(&r.settings).key(r.machine);
-        r.window->acceptKeyButton()->click();                   // connects, to compare: it is not the machine's key yet
+        UPDRAFT_COMPARE(r.client->commands().size(), qsizetype(0));
+        REQUIRE((r.tray->consent() == nullptr && r.tray->banner() == nullptr));
+    }
+
+    // Not to ask is the owner's choice; it is written down.
+    void withoutAskingIsWrittenDown()
+    {
+        Rig r(R"({"enabled":true,"ask":false})");
+        r.ask(false);
         UPDRAFT_TRY(r.window->live(), 15000);
-        REQUIRE((r.window->verifyBar()->isVisible() && !r.window->verified()));
-        REQUIRE(r.window->verifyText()->text().startsWith("Changed key: not verified."));
-        UPDRAFT_COMPARE(fleet_ui::DeskPins(&r.settings).key(r.machine), before);
-        r.window->matchButton()->click();
-        REQUIRE(fleet_ui::DeskPins(&r.settings).key(r.machine) != before);
+        REQUIRE(r.tray->consent() == nullptr);
         UPDRAFT_TRY(r.tray->banner() && r.tray->banner()->isVisible(), 3000);   // up even without asking
         UPDRAFT_TRY(r.history().find("without asking") != std::string::npos, 5000);
     }
@@ -385,9 +392,7 @@ public:
     void aMachineUnderAnotherNameIsComparedAgain()
     {
         Rig r(kAll);
-        fleet_ui::DeskPins pins(&r.settings);
-        const std::string key = pins.key(r.machine);
-        pins.set(r.machine, key, QStringLiteral("Lobby screen"));
+        r.settings.setValue("desk/names/" + r.machine, QStringLiteral("Lobby screen"));
         r.ask(true);
         r.consent(true);
         UPDRAFT_TRY(r.window->live(), 15000);
@@ -397,48 +402,53 @@ public:
         test::Wait::wait(200);
         REQUIRE(r.screen.injected().empty());
         r.window->matchButton()->click();
-        UPDRAFT_COMPARE(pins.name(r.machine), QString("Studio Mac"));
-        UPDRAFT_COMPARE(pins.key(r.machine), key);
+        UPDRAFT_COMPARE(r.settings.value("desk/names/" + r.machine).toString(), QString("Studio Mac"));
     }
 
     void aCheckedNameIsShownAsOne()
     {
-        const ui::DeskConsent c({QStringLiteral("Typed Name"), QStringLiteral("Alex from IT"), true, true, 5, {}, 0, 0, true, false});
+        const ui::DeskConsent c({QStringLiteral("Alex from IT"), true, true, 5, {}, 0, 0, true, false});
         REQUIRE(c.details()->text().startsWith("Asked by Alex from IT. This computer checked their signature."));
-        REQUIRE(!c.details()->text().contains("Typed Name"));
+        const ui::DeskConsent own({QStringLiteral("Alex from IT"), false, true, 5, {}, 0, 0, true, false});
+        REQUIRE(own.details()->text().startsWith("Asked by a program running under your account, which gives the name “Alex from IT”."));
     }
 
     void noAnswerIsNo()
     {
-        ui::DeskConsent c({QStringLiteral("A <b>name</b>"), {}, true, true, 5, {}, 0, 0, true, false}, 1);
+        ui::DeskConsent c({QStringLiteral("A <b>name</b>"), true, true, 5, {}, 0, 0, true, false}, 1);
         c.show();
         UPDRAFT_COMPARE(c.question()->textFormat(), Qt::PlainText);
         UPDRAFT_TRY(!c.isVisible(), 5000);
         REQUIRE(c.unanswered());
         UPDRAFT_COMPARE(c.result(), int(QDialog::Rejected));
-        ui::DeskConsent esc({QStringLiteral("A"), {}, true, false, 5, {}, 0, 0, true, false});
+        ui::DeskConsent esc({QStringLiteral("A"), true, false, 5, {}, 0, 0, true, false});
         esc.show();
         QTest::keyClick(&esc, Qt::Key_Return);                  // Return means the default: no
         UPDRAFT_COMPARE(esc.result(), int(QDialog::Rejected));
         REQUIRE(!esc.unanswered());
     }
 
-    // The first time, nobody has checked who answers: the picture may show, but nothing goes there and nothing is kept.
-    void aFirstConnectionIsComparedBeforeAnythingIsSent()
+    // Nobody has vouched for the machine: the picture may show, but nothing goes there until the operator has compared, and that vouches for it.
+    void aMachineNobodyVouchedForIsComparedBeforeAnythingIsSent()
     {
-        Rig r(kAll);
-        r.settings.clear();
-        r.window->operatorEdit()->setText("Alex from IT");
-        r.window->keyEdit()->setText(r.keyFile);
+        using Standing = certs::EnrolledMachine::Standing;
+        Rig r(kAll, true, true, false);
+        std::string key;
+        UPDRAFT_TRY(!(key = test::TestMachines::keyOf(*r.server, r.machine.toStdString())).empty(), 20000);
+        r.ask(true);
+        r.consent(true);
+        UPDRAFT_TRY(r.window->verifyBar()->isVisible(), 10000);  // when the codes differ
+        r.window->differButton()->click();
+        UPDRAFT_COMPARE(r.window->problem()->text(), DesktopWindow::reasonText("codes-differ"));
+        UPDRAFT_TRY(r.tray->banner() == nullptr && !r.window->live(), 5000);
+        REQUIRE(r.standing() == Standing::Open);
+
         r.ask(true);
         r.consent(true);
         UPDRAFT_TRY(r.window->live() && r.window->view()->hasPicture(), 10000);
         REQUIRE((r.window->verifyBar()->isVisible() && !r.window->verified()));
         const QString text = r.window->verifyText()->text(), code = r.tray->banner()->code()->text().mid(5);
-        std::string why;
-        fleet::MachineKey key;
-        REQUIRE(key.load(r.dir.filePath("state") + "/desk.key", &why));
-        REQUIRE_MESSAGE((text.startsWith("First connection: not verified.") && text.contains(code) && text.contains(QString::fromStdString(key.fingerprint(key.publicKey())))), qPrintable(text));
+        REQUIRE_MESSAGE((text.startsWith("Nobody has vouched for this machine.") && text.contains(code) && text.contains(QString::fromStdString(KeyFingerprint::of(key)))), qPrintable(text));
         everythingIsNamed(r.window.get());
         snapBoth(r.window.get(), "fleet-23-desktop-first");
         REQUIRE(!r.window->view()->capturing());
@@ -447,24 +457,18 @@ public:
         QTest::keyClick(r.window->view(), Qt::Key_A);
         test::Wait::wait(300);
         REQUIRE(r.screen.injected().empty());
-        REQUIRE(fleet_ui::DeskPins(&r.settings).key(r.machine).empty());
         r.window->matchButton()->click();
         REQUIRE((!r.window->verifyBar()->isVisible() && r.window->verified()));
-        UPDRAFT_COMPARE(fleet_ui::DeskPins(&r.settings).key(r.machine), key.publicKey());
         QTest::keyClick(r.window->view(), Qt::Key_A);
         UPDRAFT_TRY(!r.screen.injected().empty(), 5000);
+        UPDRAFT_TRY(r.standing() == Standing::Vouched, 5000);    // and nobody else has to compare it
 
-        r.settings.clear();                                     // and when the codes differ
         r.window->endButton()->click();
         UPDRAFT_TRY(r.tray->banner() == nullptr && !r.window->live(), 5000);
-        r.window->operatorEdit()->setText("Alex from IT");
         r.ask(true);
         r.consent(true);
-        UPDRAFT_TRY(r.window->verifyBar()->isVisible(), 10000);
-        r.window->differButton()->click();
-        UPDRAFT_COMPARE(r.window->problem()->text(), DesktopWindow::reasonText("codes-differ"));
-        REQUIRE(fleet_ui::DeskPins(&r.settings).key(r.machine).empty());
-        UPDRAFT_TRY(r.tray->banner() == nullptr, 5000);
+        UPDRAFT_TRY(r.window->live(), 10000);
+        REQUIRE((!r.window->verifyBar()->isVisible() && r.window->verified()));
     }
 
     // An agent of the user's own can be imitated by any of their programs, so "do not ask" is not taken from it.
@@ -502,7 +506,7 @@ public:
             const auto machineKey = base::Crypto::generateKeyPair();
             const test::Operator liar = test::Operator::everything("Alex from IT");   // a fleet it made up, with the real admin's name in it
             fleet::DesktopGrant g{{session, 480, keys.publicKey, url}, fleet::DesktopGrant::Scope::Control};
-            const auto built = fleet::CommandBuilder::buildDesktop(g, "Nobody", std::string(32, 'a'), base::Time::now(), 0, 15);
+            const auto built = fleet::CommandBuilder::buildDesktop(g, std::string(32, 'a'), base::Time::now(), 0, 15);
             REQUIRE_MESSAGE(built.command, built.error);
             const std::string id = withCommand ? built.command->id : "evil";
             io::QtReactor reactor;
@@ -521,7 +525,7 @@ public:
                 if (m == "deskSign") {
                     const auto hk = base::Crypto::fromBase64(p["key"].asString(), 32);
                     r.set("machine_key", base::Crypto::toBase64(machineKey.publicKey)).set("ticket", fleet::RelayTicket::agent("x", session))
-                        .set("signature", base::Crypto::toBase64(base::Crypto::sign(fleet::MachineKey::transcript(session, keys.publicKey, *hk, std::string(32, 'a')), machineKey.secretKey)));
+                        .set("signature", base::Crypto::toBase64(Signature::make(DocumentKind::Session, fleet::SessionProof::text(session, keys.publicKey, *hk, std::string(32, 'a')), machineKey.secretKey)->signature));
                 }
                 return ipc::Reply::ok(r);
             });
@@ -544,7 +548,7 @@ public:
             if (withCommand) {
                 const QString said = tray.consent()->details()->text();
                 REQUIRE_MESSAGE((said.startsWith("Asked by a program running under your account") && said.contains("cannot be verified")), qPrintable(said));
-                REQUIRE((!said.contains("checked their signature") && !said.contains("Alex from IT")));
+                REQUIRE(!said.contains("checked their signature"));
             }
             else REQUIRE(tray.consent() == nullptr);
         }
@@ -665,13 +669,14 @@ public:
 
 UPDRAFT_CASE(TstDeskUi, aControlSessionFromAskingToEnd)
 UPDRAFT_CASE(TstDeskUi, viewOnlyDeniedAndOwnersRefusal)
-UPDRAFT_CASE(TstDeskUi, aChangedMachineKeyIsRefusedUntilAccepted)
+UPDRAFT_CASE(TstDeskUi, aMachineWithAnotherKeyIsNotAsked)
+UPDRAFT_CASE(TstDeskUi, withoutAskingIsWrittenDown)
 UPDRAFT_CASE(TstDeskUi, aPushedMacroAsksPausesAndEnds)
 UPDRAFT_CASE(TstDeskUi, recordingBecomesText)
 UPDRAFT_CASE(TstDeskUi, aMachineUnderAnotherNameIsComparedAgain)
 UPDRAFT_CASE(TstDeskUi, aCheckedNameIsShownAsOne)
 UPDRAFT_CASE(TstDeskUi, noAnswerIsNo)
-UPDRAFT_CASE(TstDeskUi, aFirstConnectionIsComparedBeforeAnythingIsSent)
+UPDRAFT_CASE(TstDeskUi, aMachineNobodyVouchedForIsComparedBeforeAnythingIsSent)
 UPDRAFT_CASE(TstDeskUi, anAgentOfTheUsersOwnAlwaysAsks)
 UPDRAFT_CASE(TstDeskUi, aFakeAgentGetsNothingWithoutThePerson)
 UPDRAFT_CASE(TstDeskUi, aStrangersSocketIsLeftAlone)

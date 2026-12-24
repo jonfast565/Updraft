@@ -3,6 +3,8 @@
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Json.h"
 #include "updraft/base/Text.h"
+#include "updraft/fleet/Collect.h"
+#include "updraft/fleet/ScriptLanguages.h"
 #include "updraft/model/EnrolCode.h"
 #include "updraft/model/MachineSettings.h"
 #include "updraft/model/Trust.h"
@@ -25,7 +27,7 @@ public:
 
     std::optional<Config> read(std::string *error)
     {
-        static constexpr bool (Reader::*kSteps[])() = {&Reader::keys, &Reader::source, &Reader::policy, &Reader::external, &Reader::fleet, &Reader::products};
+        static constexpr bool (Reader::*kSteps[])() = {&Reader::keys, &Reader::source, &Reader::policy, &Reader::external, &Reader::fleet, &Reader::scripts, &Reader::collect, &Reader::products};
         for (const auto step : kSteps) {
             if ((this->*step)()) continue;
             *error = m_error;
@@ -83,7 +85,7 @@ private:
     bool keys()
     {
         return known(m_o, "config", {"root_certificate", "source", "policy_path", "min_policy_serial", "machine_id", "host_groups", "install_mode",
-                                     "applications", "external_installers", "products", "report", "enrol_code", "locks"})
+                                     "applications", "external_installers", "products", "report", "scripts", "collect", "enrol_code", "locks"})
                && applications();
     }
 
@@ -142,13 +144,50 @@ private:
         if (!why.empty()) return fail(why);
         const Json &r = m_o["report"];
         if (r.isNull()) return m_o["enrol_code"].isNull() || fail("enrol_code is for a fleet server: name it in report.url");
-        if (!known(r, "report", {"url", "state", "telemetry"}) || !flag(r["state"], "report.state", &m_c.report.state) || !flag(r["telemetry"], "report.telemetry", &m_c.report.telemetry)) return false;
+        if (!known(r, "report", {"url", "state", "telemetry", "commands"}) || !flag(r["commands"], "report.commands", &m_c.report.commands) || !flag(r["state"], "report.state", &m_c.report.state) || !flag(r["telemetry"], "report.telemetry", &m_c.report.telemetry)) return false;
         if (r["url"].isNull()) return true;
         const auto server = Address::parse(r["url"].asString(), m_paths, &why);
         if (!server || server->kind() != Address::Kind::Http || !server->path().empty()) return fail("report.url must be the server's address for old clients, such as http://192.0.2.10:8446");
         m_c.report.server = *server;
         if (!text(m_o["enrol_code"], "enrol_code", 200, &m_c.enrolCode)) return false;
         return m_c.enrolCode.empty() || EnrolCode::parse(m_c.enrolCode, &why) || fail("enrol_code: " + why);
+    }
+
+    bool number(const Json &v, const std::string &what, int least, int most, int *out)
+    {
+        if (v.isNull()) return true;
+        const auto n = v.integer();
+        if (!n || *n < least || *n > most) return fail(what + " must be " + std::to_string(least) + " to " + std::to_string(most));
+        *out = int(*n);
+        return true;
+    }
+
+    bool scripts()
+    {
+        const Json &o = m_o["scripts"];
+        Config::Scripts &s = m_c.scripts;
+        if (o.isNull()) return true;
+        if (!known(o, "scripts", {"enabled", "interpreters", "max_output_kib"}) || !flag(o["enabled"], "scripts.enabled", &s.enabled)
+            || !texts(o["interpreters"], "scripts.interpreters", &s.interpreters) || !number(o["max_output_kib"], "scripts.max_output_kib", 1, 4096, &s.maxOutputKib)) return false;
+        for (const std::string &i : s.interpreters) if (!fleet::ScriptLanguages::find(i)) return fail("scripts.interpreters: unknown interpreter \"" + i + "\"");
+        return true;
+    }
+
+    bool collect()
+    {
+        const Json &o = m_o["collect"];
+        Config::Collect &c = m_c.collect;
+        if (o.isNull()) return true;
+        if (!known(o, "collect", {"enabled", "entries", "max_kib"}) || !flag(o["enabled"], "collect.enabled", &c.enabled) || !number(o["max_kib"], "collect.max_kib", 16, 2900, &c.maxKib)) return false;
+        if (o["entries"].size() > 64) return fail("collect.entries: at most 64");
+        for (const auto &[name, patterns] : o["entries"].object()) {
+            if (!fleet::Collect::validName(name)) return fail("collect.entries: a name may have lower-case letters, digits, - and _");
+            if (!texts(patterns, "collect.entries." + name, &c.entries[name])) return false;
+            const auto &all = c.entries[name];
+            if (all.empty() || all.size() > 32 || !std::all_of(all.begin(), all.end(), [this](const std::string &p) { return m_paths.pattern(p); }))
+                return fail("collect.entries." + name + " must list 1 to 32 full paths of this system, with * and ? in the file name alone");
+        }
+        return true;       // on without a list allows nothing: the list is a person's to sign and may come later
     }
 
     bool products()
@@ -188,7 +227,8 @@ private:
 const std::vector<std::string_view> &Config::followed()
 {
     static const std::vector<std::string_view> all = {"host_groups", "install_mode", "report.state", "report.telemetry", "products", "source.url",
-                                                      "external_installers.enabled", "external_installers.products", "external_installers.licenses"};
+                                                      "external_installers.enabled", "external_installers.products", "external_installers.licenses",
+                                                      "report.commands", "scripts.enabled", "scripts.interpreters", "scripts.max_output_kib", "collect.enabled", "collect.max_kib", "collect.entries"};
     return all;
 }
 

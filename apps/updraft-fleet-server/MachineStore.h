@@ -34,8 +34,6 @@ public:
 
     bool createTables(std::string *err) const;
     bool storeTelemetry(const Json &entry, const std::string &now) const;
-    // {"type":"machine_key", machine, key:{identity, box, signature}}: public keys, passed on as they are (scripts.encryption).
-    bool storeKey(const Json &entry, const std::string &now) const;
     // {"type":"trust", machine, root, serial[, policy, problem]}: the root it was set up with (fingerprint), the serial of its trust file (0 =
     // it has none), and that of the last policy it accepted.
     bool storeTrust(const Json &entry, const std::string &now) const;
@@ -62,7 +60,6 @@ private:
         std::string id, platform, agent, label, hostname, lastSeen;
         std::vector<std::string> groups;
         int intervalMinutes = kDefaultIntervalMinutes;
-        Json key;                  // its public keys, null when it sent none
         Json trust;                // which trust file it has, null when it never said: unknown, not "none"
         Facts facts;               // reported facts plus the ones derived from the snapshot
         MachineAbout::Entry about;
@@ -70,7 +67,6 @@ private:
     };
     std::vector<Row> loadRows() const;
     void addTelemetry(std::map<std::string, Row> &rows) const;
-    void addKeys(std::map<std::string, Row> &rows) const;
     void addTrust(std::map<std::string, Row> &rows) const;
     void addAbout(std::map<std::string, Row> &rows) const;
     void addSnapshots(std::map<std::string, Row> &rows) const;

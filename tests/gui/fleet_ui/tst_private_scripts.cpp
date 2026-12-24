@@ -1,4 +1,4 @@
-// Encrypted scripts in the console (offscreen): when it offers to encrypt, when it refuses, and a whole run through a real
+// Encrypted scripts in the console (offscreen): who can be sent one, who is left out, and a whole run through a real
 // fleet server and a real agent, read by the console that signed it and by one that did not.
 #include "../support/GuiTestNetwork.h"
 #include "../../agent/AgentFixture.h"
@@ -13,14 +13,17 @@
 #include <QApplication>
 #include <QTemporaryDir>
 #include "Test.h"
+#include <QSignalSpy>
 #include <QTest>
 #include "QtTestUtil.h"
-#include "ThisComputer.h"
+#include "Me.h"
+#include "Vouching.h"
 
 using namespace updraft;
 using namespace updraft::fleet_ui;
 using base::Json;
-using sealed_script::MachineCard;
+using certs::EnrolledMachine;
+using Standing = EnrolledMachine::Standing;
 using Answer = ScriptDesk::Confirmation::Answer;
 
 namespace {
@@ -42,128 +45,101 @@ QPalette darkPalette()
 
 const std::string kA = "aaaa000011112222", kB = "bbbb000011112222";
 
-struct Keys {
-    QTemporaryDir dir;
-    fleet::MachineKey a, b, other;
-    Keys()
-    {
-        std::string why;
-        REQUIRE(a.load(path("a"), &why));
-        REQUIRE(b.load(path("b"), &why));
-        REQUIRE(other.load(path("other"), &why));
-    }
-    std::string path(const char *name) const { return dir.filePath(name).toStdString(); }
-};
+EnrolledMachine joined(const std::string &id, Standing s, const std::string &key = base::Crypto::generateKeyPair().publicKey)
+{
+    EnrolledMachine m;
+    m.machine = id;
+    m.key = key;
+    m.access = "open";
+    m.standing = s;
+    if (m.believed()) m.keys = {key};
+    return m;
+}
 
 } // namespace
 
 class TstPrivateScripts {
 public:
-    void theDialogOffersItOnlyWhenItCan()
+    void theDialogSaysWhoGetsIt()
     {
-        Keys k;
-        const std::string known = k.path("known.json");
+        test::Me me;
+        QTemporaryDir dir;
         FleetServer::Options o;
         o.adminToken = "admin";
-        o.http.maxRequest = 256 * 1024;
         FleetServer server(o);
         QString err;
         REQUIRE_MESSAGE(FleetServerTest::start(server, &err), qPrintable(err));
         const QString url = QStringLiteral("http://127.0.0.1:%1").arg(server.port());
-        const auto report = [&](const std::string &id, const fleet::MachineKey *key) {
+        for (const std::string &id : {kA, kB}) {
             Json list = Json::Array{};
             list.push(Json().set("type", "telemetry").set("machine", id).set("facts", Json().set("os.name", "Linux")));
-            if (key) list.push(Json().set("type", "machine_key").set("machine", id).set("key", MachineCard::of(*key, id).toJson()));
             const auto r = test::Fetch::run("POST", url.toStdString() + "/v1/report", "", Json().set("reports", list).dump());
             REQUIRE_MESSAGE(r.status == 200, r.body);
-        };
-        report(kA, &k.a);
-        report(kB, nullptr);
+        }
         QtFleetClient client;
         REQUIRE(client.setServer(QUrl(url), "admin").isEmpty());
-        const auto load = [&](int withKeys) {
-            UPDRAFT_TRY((client.refresh(), [&] {
-                int n = 0;
-                for (const QJsonValue &v : client.machines()) n += v.toObject().contains("key");
-                return client.machines().size() == 2 && n == withKeys;
-            }()), 10000);
-        };
-        load(1);
+        UPDRAFT_TRY((client.refresh(), client.machines().size() == 2), 10000);
         PrivateScripts scripts(&client);
-        scripts.setKnownFile(QString::fromStdString(known));
+        const base::Crypto::KeyPair a1 = base::Crypto::generateKeyPair();
         PushTarget a, both;
         a.machines = {kA};
         both.all = true;
 
-        EncryptChoice c;
-        c.setTarget(a);
-        REQUIRE((!c.on() && !c.box()->isEnabled() && !c.blocked()));   // the console has nothing to encrypt with yet
-        REQUIRE(c.note()->text().contains("Not encrypted"));
+        ScriptReaders c;
+        QSignalSpy asked(&scripts, &PrivateScripts::listWanted);
         c.setPrivate(&scripts);
-        REQUIRE((c.on() && !c.blocked()));
-        REQUIRE(c.note()->text().contains("New keys"));
-        c.setTarget(both);   // the other one never had a key
-        REQUIRE((!c.on() && !c.blocked()));
-        REQUIRE_MESSAGE(c.note()->text().contains("No key for encryption"), qPrintable(c.note()->text()));
+        UPDRAFT_COMPARE(asked.size(), qsizetype(1));             // who vouched for what is asked again before somebody decides by it
         c.setTarget(a);
-        REQUIRE(c.on());
-        c.setCosigned(true);
-        REQUIRE((!c.on() && c.note()->text().contains("second person")));
-        c.setCosigned(false);
-        c.box()->click();
-        REQUIRE((!c.on() && c.note()->text().contains("Not encrypted")));
-        c.setTarget(both);
-        c.setTarget(a);
-        REQUIRE(!c.on());    // what the person chose stays
-        c.box()->click();
-        REQUIRE(c.on());
-
-        // another key for a machine that is known: blocked until it is accepted, or sent in clear on purpose
-        const QString keyFile = k.dir.filePath("signing.key");
-        const base::Crypto::KeyPair me = base::Crypto::generateKeyPair();
-        REQUIRE(test::writeFile(keyFile.toStdString(), base::Crypto::toBase64(me.secretKey)));
-        const auto command = [&] {
-            fleet::Script s;
-            s.interpreter = "sh";
-            s.body = "echo";
-            auto c = *PushPlanner::buildScript(s, a, QDateTime::currentDateTimeUtc(), 0).command;
-            c.account = "alex";   // PushController::stamp does that before anything is sealed
-            return c;
-        }();
-        REQUIRE(scripts.seal(command, keys::KeyRef::file(keyFile.toStdString())).command);
-        UPDRAFT_COMPARE(scripts.sent(QString::fromStdString(command.id)), QString());
-        report(kA, &k.other);
-        UPDRAFT_TRY((client.refresh(), QtJson::fromQt(client.machines()).array()[0]["key"] == MachineCard::of(k.other, kA).toJson() || QtJson::fromQt(client.machines()).array()[1]["key"] == MachineCard::of(k.other, kA).toJson()), 10000);
-        c.setPrivate(&scripts);
-        REQUIRE((c.on() && c.blocked()));
-        REQUIRE_MESSAGE(c.note()->text().contains("The key has changed"), qPrintable(c.note()->text()));
-        REQUIRE(!scripts.seal(command, keys::KeyRef::file(keyFile.toStdString())).command);
-        REQUIRE(!c.acceptButton()->isHidden());
-        c.box()->click();
+        REQUIRE((c.blocked() && c.note()->text().contains("Not in the fleet")));   // the list is not here yet
+        scripts.setMachines({joined(kA, Standing::Vouched, a1.publicKey), joined(kB, Standing::Open)});
         REQUIRE(!c.blocked());
+        UPDRAFT_COMPARE(c.note()->text(), QString("Only the machine and whoever signs can read it."));
+        REQUIRE(c.box()->isHidden());
+        c.setTarget(both);
+        REQUIRE((c.blocked() && !c.leaveOut() && !c.box()->isHidden()));
+        REQUIRE_MESSAGE(c.note()->text().contains("Nobody has vouched for"), qPrintable(c.note()->text()));
+        UPDRAFT_COMPARE(c.box()->text(), QString("Leave out 1"));
         c.box()->click();
-        c.acceptButton()->click();
-        REQUIRE((c.on() && !c.blocked()));
-        REQUIRE(scripts.seal(command, keys::KeyRef::file(keyFile.toStdString())).command);
+        REQUIRE((!c.blocked() && c.leaveOut()));
+        scripts.setMachines({joined(kA, Standing::Vouched, a1.publicKey), joined(kB, Standing::Vouched)});   // somebody just did
+        REQUIRE((!c.blocked() && c.box()->isHidden()));
+        UPDRAFT_COMPARE(c.note()->text(), QString("Only these machines and whoever signs can read it."));
+        scripts.setMachines({joined(kA, Standing::Broken), joined(kB, Standing::Open)});
+        c.setTarget(a);
+        REQUIRE((c.blocked() && c.box()->isHidden()));             // leaving it out would leave nobody
 
-        // a list that can't be read is not an empty one
-        REQUIRE(test::writeFile(known, "{"));
-        c.setPrivate(&scripts);
-        REQUIRE((c.blocked() && c.acceptButton()->isHidden()));
-        REQUIRE(!scripts.seal(command, keys::KeyRef::file(keyFile.toStdString())).command);
+        // what is sealed is sealed to the vouched key, and to a second person who may sign it
+        const QString keyFile = dir.filePath("signing.key");
+        REQUIRE(test::writeFile(keyFile.toStdString(), base::Crypto::toBase64(me.who.pair.secretKey)));
+        const keys::KeyRef mine = keys::KeyRef::file(keyFile.toStdString());
+        fleet::Script s;
+        s.interpreter = "sh";
+        s.body = "echo";
+        fleet::Command command = *PushPlanner::buildScript(s, both, QDateTime::currentDateTimeUtc(), 0).command;
+        command.account = me.who.id();   // PushController::stamp does that before anything is sealed
+        REQUIRE(!scripts.seal(command, mine, true).command);
+        scripts.setMachines({joined(kA, Standing::Vouched, a1.publicKey), joined(kB, Standing::Open)});
+        REQUIRE(!scripts.seal(command, mine, false).command);
+        auto sealed = scripts.seal(command, mine, true);
+        REQUIRE_MESSAGE(sealed.command, sealed.error);
+        REQUIRE((sealed.command->machines == std::vector<std::string>{kA} && !sealed.command->allMachines));
+        REQUIRE(sealed_script::ScriptSealer::open(*sealed.command, a1.secretKey, nullptr));
+        UPDRAFT_COMPARE(SealedLetter::readers(sealed.command->sealedScript), std::size_t(2));
+        const test::Operator sam("Sam", {"run-script"});
+        scripts.setTrust(test::Operators::trust({&me.who, &sam}, {"run-script"}));
+        command.cosign = true;
+        sealed = scripts.seal(command, mine, true);
+        REQUIRE_MESSAGE(sealed.command, sealed.error);
+        REQUIRE(sealed_script::ScriptSealer::open(*sealed.command, sam.pair.secretKey, nullptr));
 
-        // the push wizard asks the same way
-        REQUIRE(test::writeFile(known, "{\"machines\":{}}"));
+        // the push wizard says the same
         PushDialog dlg(client.machines(), 3);
         dlg.setPrivate(&scripts);
         dlg.preset(fleet::CommandAction::RunScript, {});
         dlg.presetMachines({QString::fromStdString(kA)});
-        REQUIRE(dlg.encrypted());
-        dlg.cosignBox()->setChecked(true);
-        REQUIRE(!dlg.encrypted());
-        dlg.cosignBox()->setChecked(false);
-        dlg.actionBox()->setCurrentIndex(0);
-        REQUIRE(!dlg.encrypted());
+        REQUIRE(!dlg.readers()->blocked());
+        dlg.presetMachines({QString::fromStdString(kB)});
+        REQUIRE(dlg.readers()->blocked());
 
         const QPalette light = qApp->palette();
         const auto dialog = [&](const PushTarget &t, const QString &name) {
@@ -177,21 +153,17 @@ public:
             d.setStyleSheet(ui_style::styleSheet(d.palette()));
             d.show();
             updraft::test::snap(&d, name);
-            REQUIRE(!d.summary()->text().contains("does not know yet"));
-            return d.runButton()->isEnabled();
-        };
-        const auto lost = [&](const QString &mode) {
-            std::string why;
-            sealed_script::KnownMachines keys(known);
-            REQUIRE(keys.remember({{kA, k.a.publicKey()}}, &why));   // now it has another
-            REQUIRE(!dialog(a, "fleet-60-encrypt-changed-" + mode));
-            REQUIRE(keys.forget(kA, &why));
+            if (d.numberEdit()->isVisible()) d.numberEdit()->setText("2");
+            const bool before = d.runButton()->isEnabled();
+            if (!d.readers()->box()->isHidden()) d.readers()->box()->click();
+            REQUIRE(d.runButton()->isEnabled());
+            return before;
         };
         REQUIRE(dialog(a, "fleet-61-encrypt-light"));
-        lost("light");
+        REQUIRE(!dialog(both, "fleet-60-encrypt-left-out-light"));
         qApp->setPalette(darkPalette());
         REQUIRE(dialog(a, "fleet-61-encrypt-dark"));
-        lost("dark");
+        REQUIRE(!dialog(both, "fleet-60-encrypt-left-out-dark"));
         qApp->setPalette(light);
     }
 
@@ -207,6 +179,7 @@ public:
         const QString url = QStringLiteral("http://127.0.0.1:%1").arg(server.port());
         Fixture f;
         std::string why;
+        f.fleet.account(f.publisher.id()).may.push_back(Right::kEnrol);
         REQUIRE(f.init());
         const test::ThisComputer here(f.fleet);
         f.publish("1.0.0", f.makePackage("1.0.0", {{"app.txt", "one"}}, &why));
@@ -217,7 +190,6 @@ public:
         cfg.report.telemetry = true;
         cfg.report.commands = true;
         cfg.scripts.enabled = true;
-        cfg.scripts.encryption = AgentConfig::Scripts::Encryption::Required;
         const bool windows = base::Platform::osName(base::Platform::currentOs()) == "windows";
         const char *shell = windows ? "cmd" : "sh";
         cfg.scripts.interpreters = {shell};
@@ -233,17 +205,17 @@ public:
 
         QtFleetClient client;
         ConsoleWindow console(&client);
-        console.setMachineKeys(dir.filePath("known/machine-keys.json"));
         console.show();
         REQUIRE(client.setServer(QUrl(url), "admin").isEmpty());
-        UPDRAFT_TRY((client.refresh(), client.machines().size() == 1 && client.machines().first().toObject().contains("key")), 20000);
+        UPDRAFT_TRY((client.refresh(), client.machines().size() == 1), 20000);
         const QString me = client.machines().first().toObject().value("id").toString();
+        test::Vouching::by(f.fleet, f.publisher, server, me.toStdString());
         ScriptDesk *desk = console.scriptDesk();
         desk->setConfirm([&](const ScriptRunRequest &r, const ScriptReach &reach, const std::vector<fleet::ScriptWarning> &) {
             ScriptRunDialog dlg(r, reach, {}, keyFile, true);
             dlg.setPrivate(console.privateScripts());
-            REQUIRE(dlg.runButton()->isEnabled());
-            return ScriptDesk::Confirmation{Answer::Run, keys::KeyRef::file(keyFile.toStdString()), dlg.encrypt()->on()};
+            UPDRAFT_TRY(dlg.runButton()->isEnabled(), 10000);   // once the list with the vouch is here
+            return ScriptDesk::Confirmation{Answer::Run, keys::KeyRef::file(keyFile.toStdString()), dlg.readers()->leaveOut()};
         });
         desk->open({me});
         ScriptEditorWindow *w = desk->window();
@@ -252,10 +224,9 @@ public:
         w->runButton()->click();
         UPDRAFT_TRY(!desk->lastCommand().isEmpty(), 20000);
         UPDRAFT_TRY(w->live()->output()->toPlainText().contains("the-secret-word"), 60000);
-        UPDRAFT_TRY(w->live()->note()->text().contains("opened with your key"), 60000);
+        UPDRAFT_TRY(w->live()->note()->text().contains("Opened with your key"), 60000);
         UPDRAFT_TRY(w->results()->report().complete() && !w->results()->working() && w->results()->report().rows.size() == 1 && w->results()->report().rows[0].text == results::Row::Text::Complete, 30000);
         REQUIRE(!FleetServerTest::bodies(server).contains("the-secret-word"));
-        REQUIRE(QFile::exists(dir.filePath("known/machine-keys.json")));
         const QString command = desk->lastCommand();
 
         // a colleague's console, without the key and then with it
@@ -280,7 +251,7 @@ public:
         UPDRAFT_TRY(jobs->output()->toPlainText().contains("the-secret-word"), 20000);
         UPDRAFT_TRY(QString::fromUtf8(jobs->shownBody()).contains("the-secret-word"), 20000);
         REQUIRE(jobs->openKeyButton()->isHidden());
-        REQUIRE(jobs->note()->text().contains("can't tell yet whether the machine wrote it"));   // it has not met that machine
+        UPDRAFT_TRY(jobs->note()->text().contains("Opened with your key"), 10000);   // the same vouch counts here
         UPDRAFT_COMPARE(jobs->source(), JobsView::Source::Server);
 
         // a third one, with the key saved on its computer: it opens by itself, also once the key is retired
@@ -302,5 +273,5 @@ public:
     }
 };
 
-UPDRAFT_CASE(TstPrivateScripts, theDialogOffersItOnlyWhenItCan)
+UPDRAFT_CASE(TstPrivateScripts, theDialogSaysWhoGetsIt)
 UPDRAFT_CASE(TstPrivateScripts, aWholeRunAndWhoCanReadIt)

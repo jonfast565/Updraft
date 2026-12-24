@@ -86,7 +86,6 @@ public:
     ScriptDesk *scriptDesk() const { return m_desk; }       // the script editor
     ResultsDesk *resultsDesk() const { return m_resultsDesk; }
     void setScriptDrafts(const QString &dir) { m_desk->setDraftsDir(dir); }   // recent files and unsaved text are kept there
-    void setMachineKeys(const QString &file) { m_private->setKnownFile(file); }   // shared with updraftctl
     PrivateScripts *privateScripts() const { return m_private; }
     void openPush(fleet::CommandAction action, const QString &product, const QStringList &machines = {}, const fleet::Packages *packages = nullptr,
                   const QString &version = {}, const PushTarget *target = nullptr);

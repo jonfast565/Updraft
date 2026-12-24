@@ -30,6 +30,8 @@ public:
     // The key in a root certificate (DER), for clients without X.509: its only Ed25519 key. "" when there is none. It is the owner who
     // chose that certificate; nothing about it is checked here.
     static std::string rootKeyIn(std::string_view certificate);
+    // The same from a PEM file, or from what stands between its BEGIN and END lines.
+    static std::string rootKeyInText(std::string_view pem);
 
     // What toJson() gave last time, "" = nothing yet. A record that can't be read trusts nothing, rather than a file that may have been
     // replaced since: see problem(). One made under another root is left behind: the owner starts afresh.

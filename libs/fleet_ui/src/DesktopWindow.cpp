@@ -71,9 +71,9 @@ DesktopWindow::DesktopWindow(QtFleetClient *client, const QString &machine, cons
     m_scope->setAccessibleName(tr("What to ask for"));
     const Words words{tr("Connect to %1").arg(m_name),
                       tr("The person there sees a banner the whole time, and can end it."),
-                      tr("The machine gets a signed request. Its owner must have turned screen sharing on, and the person there is asked first "
+                      tr("The machine gets a request signed with your key, and shows whose it is. Its owner must have turned screen sharing on, and the person there is asked first "
                          "unless the owner said otherwise."),
-                      tr("Ask to connect"), tr("Shown to the person at the machine"), tr("Give your name: the person at the machine sees who is asking.")};
+                      tr("Ask to connect")};
     addPages(startPage(words, m_scope), sessionPage());
     resize(1120, 760);
     m_tick.setInterval(1000);
@@ -210,13 +210,13 @@ fleet::BuiltCommand DesktopWindow::command(const fleet::SessionGrant &common, st
     static_cast<fleet::SessionGrant &>(g) = common;
     g.scope = m_scope->currentIndex() == 1 ? DesktopGrant::Scope::Control : DesktopGrant::Scope::View;
     m_canControl = g.scope == DesktopGrant::Scope::Control;
-    return fleet::CommandBuilder::buildDesktop(g, operatorEdit()->text().toStdString(), m_machine.toStdString(), base::Time::now(), lastSerial, waitBox()->value());
+    return fleet::CommandBuilder::buildDesktop(g, m_machine.toStdString(), base::Time::now(), lastSerial, waitBox()->value());
 }
 
 QString DesktopWindow::howToCompare(const QString &code, const QString &fingerprint) const
 {
     return tr("Ask the person there to read the code in the red banner: it must be %1.\n"
-              "Nobody there? Run “updraftd desk-fingerprint --config FILE” on the machine itself: it must print %2.")
+              "Nobody there? Run “updraftd fingerprint --config FILE” on the machine itself: it must print %2.")
         .arg(spaced(code), fingerprint);
 }
 
@@ -244,13 +244,13 @@ void DesktopWindow::drop()
     showLive(false);
 }
 
-void DesktopWindow::connectTo(std::unique_ptr<sealed::Link> link, const fleet::SessionGrant &g, sealed::Handshake::KeyPair keys, const std::string &pinnedKey)
+void DesktopWindow::connectTo(std::unique_ptr<sealed::Link> link, const fleet::SessionGrant &g, sealed::Handshake::KeyPair keys, const std::string &expectedKey)
 {
     desk::ViewerSession::Options o;
     o.session = g.session;
     o.machineId = m_machine.toStdString();
     o.keys = std::move(keys);
-    o.pinnedKey = pinnedKey;
+    o.expectedKey = expectedKey;
     const int turn = this->turn();
     desk::ViewerSession::Events e;
     e.answered = [this, turn](const std::string &key, const std::string &code, bool known) {
@@ -393,7 +393,7 @@ void DesktopWindow::pushMacro()
     if (const QString why = keyProblem(fleet::CommandAction::Macro); !why.isEmpty()) return m_macroNote->setText(why);
     PushTarget target;
     target.machines = {m_machine.toStdString()};
-    const auto built = fleet::CommandBuilder::buildMacro(*m, operatorEdit()->text().toStdString(), target, base::Time::now(), lastSerial(), waitBox()->value());
+    const auto built = fleet::CommandBuilder::buildMacro(*m, target, base::Time::now(), lastSerial(), waitBox()->value());
     if (!built.command) return m_macroNote->setText(QString::fromStdString(built.error));
     PushController::send(m_client, *built.command, keyField()->key(), [this](bool, const QString &message) { m_macroNote->setText(message); });
 }

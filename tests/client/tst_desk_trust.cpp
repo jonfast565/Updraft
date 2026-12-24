@@ -38,7 +38,7 @@ struct Rig {
         g.minutes = 20;
         g.viewerKey = base::Crypto::randomBytes(32);
         g.relay = "wss://fleet.example.com:8445";
-        const auto built = fleet::CommandBuilder::buildDesktop(g, "Jon", machine, now, 0, 15);
+        const auto built = fleet::CommandBuilder::buildDesktop(g, machine, now, 0, 15);
         REQUIRE_MESSAGE(built.command, built.error);
         command = *built.command;
         command.account = alex.id();
@@ -99,7 +99,7 @@ public:
         UPDRAFT_COMPARE(system->signer, std::string("Alex from IT"));
         const auto mine = DeskOffer::read(r.offer(), false, r.now, &why);
         REQUIRE_MESSAGE(mine, why);
-        UPDRAFT_COMPARE(mine->signer, std::string());   // any program could have written that account
+        REQUIRE((system->sure() && !mine->sure()));   // any program could have written that account
         const auto refused = [&](const Json &o) { why.clear(); return !DeskOffer::read(o, true, r.now, &why) && !why.empty(); };
         test::Operator scripts = r.alex;
         scripts.actions = {"run-script"};

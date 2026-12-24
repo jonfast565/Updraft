@@ -18,6 +18,8 @@ public:
     std::string systemVersion() const override;
     bool makeFolder(const std::string &path) override;
     std::unique_ptr<lite::Stream> open(const std::string &path, bool write) override;
+    std::vector<Listed> list(const std::string &folder) override;
+    std::string realPath(const std::string &folder) const override;
     bool remove(const std::string &path) override;
     bool rename(const std::string &from, const std::string &to) override;
     std::unique_ptr<lite::Stream> connect(const std::string &server, int port, std::string *why) override;

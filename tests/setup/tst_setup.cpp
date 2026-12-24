@@ -1,4 +1,5 @@
 #include "SetupFixture.h"
+#include "TestFleet.h"
 #include "../support/TestUtil.h"
 #include "updraft/package/Sfx.h"
 #include "updraft/package/PackageSignature.h"
@@ -353,15 +354,16 @@ public:
         REQUIRE_MESSAGE(::updraft::base::Text::contains(out, "not signature-checked"), (out).c_str());   // no key anywhere: said, not silent
     }
 
-    void signedPackagesWithAPublicKey()
+    void packagesSignedUnderARoot()
     {
         ::updraft::test::File in(upkg);
         REQUIRE(in.open(::updraft::test::File::ReadOnly));
         const std::string bytes = in.readAll();
         const std::string hash = std::string(::updraft::base::Crypto::toHex(::updraft::base::Crypto::sha256(bytes)));
-        const auto kp = ::updraft::base::Crypto::generateKeyPair();
-        const std::string pub = ::updraft::base::Crypto::toBase64(kp.publicKey);
-        const std::string sig = std::string(pkg::PackageSignature::sign((hash), bytes.size(), std::string_view(kp.secretKey)));
+        test::TestFleet fleet;
+        const std::string pat = fleet.person("pat", {Right::kRelease}), pem = root + "/root.pem";
+        REQUIRE(updraft::test::writeFile(pem, fleet.root.front().pem()));
+        const std::string sig = pkg::PackageSignature::sign(hash, bytes.size(), pat, fleet.carried());
         const std::string signedPkg = root + "/signed.upkg";
         ::updraft::test::File::remove(signedPkg);
         REQUIRE(::updraft::test::File::copy(upkg, signedPkg));
@@ -369,10 +371,10 @@ public:
 
         // --package + FILE.sig
         REQUIRE(updraft::test::writeFile(signedPkg + ".sig", sig));
-        UPDRAFT_COMPARE(run(UPDRAFT_SETUP_EXE, {"/S", "--package", signedPkg, "--public-key", pub, "--sandbox", root + "/sig1", "/D=" + root + "/sig1/inst"}, &out), 0);
+        UPDRAFT_COMPARE(run(UPDRAFT_SETUP_EXE, {"/S", "--package", signedPkg, "--root", pem, "--sandbox", root + "/sig1", "/D=" + root + "/sig1/inst"}, &out), 0);
         REQUIRE_MESSAGE(!::updraft::base::Text::contains(out, "not signature-checked"), (out).c_str());
         ::updraft::test::File::remove(signedPkg + ".sig");
-        REQUIRE(run(UPDRAFT_SETUP_EXE, {"/S", "--package", signedPkg, "--public-key", pub, "--sandbox", root + "/sig2", "/D=" + root + "/sig2/inst"}, &out) != 0);
+        REQUIRE(run(UPDRAFT_SETUP_EXE, {"/S", "--package", signedPkg, "--root", pem, "--sandbox", root + "/sig2", "/D=" + root + "/sig2/inst"}, &out) != 0);
         REQUIRE_MESSAGE(::updraft::base::Text::contains(out, "not signed"), (out).c_str());
         REQUIRE(!::updraft::test::FileInfo::exists(root + "/sig2/inst"));
 
@@ -383,13 +385,13 @@ public:
         const auto e = pkg::Sfx::find(std::string(sfx));
         REQUIRE((e.ok() && e->size == std::ssize(bytes) && e->sigSize == std::ssize(sig)));
         UPDRAFT_COMPARE(std::string(*pkg::Sfx::readSignature(std::string(sfx))), sig);
-        UPDRAFT_COMPARE(run(sfx, {"/S", "--public-key", pub, "--sandbox", root + "/sig3", "/D=" + root + "/sig3/inst"}, &out), 0);
+        UPDRAFT_COMPARE(run(sfx, {"/S", "--root", pem, "--sandbox", root + "/sig3", "/D=" + root + "/sig3/inst"}, &out), 0);
         REQUIRE_MESSAGE(::updraft::test::FileInfo::exists(root + "/sig3/inst/bin"), (out).c_str());
-        REQUIRE(run(bare, {"/S", "--public-key", pub, "--sandbox", root + "/sig4", "/D=" + root + "/sig4/inst"}, &out) != 0);
+        REQUIRE(run(bare, {"/S", "--root", pem, "--sandbox", root + "/sig4", "/D=" + root + "/sig4/inst"}, &out) != 0);
         REQUIRE_MESSAGE(::updraft::base::Text::contains(out, "not signed"), (out).c_str());
         // a signature for another package does not transfer
-        REQUIRE(pkg::Sfx::write(std::string(kSfxStub), std::string(upkg), std::string(root + "/wrong-setup" + kExe), std::string_view(std::string(pkg::PackageSignature::sign((std::string(64, '0')), bytes.size(), std::string_view(kp.secretKey))))).ok());
-        REQUIRE(run(root + "/wrong-setup" + kExe, {"/S", "--public-key", pub, "--sandbox", root + "/sig5", "/D=" + root + "/sig5/inst"}, &out) != 0);
+        REQUIRE(pkg::Sfx::write(std::string(kSfxStub), std::string(upkg), std::string(root + "/wrong-setup" + kExe), pkg::PackageSignature::sign(std::string(64, '0'), bytes.size(), pat, fleet.carried())).ok());
+        REQUIRE(run(root + "/wrong-setup" + kExe, {"/S", "--root", pem, "--sandbox", root + "/sig5", "/D=" + root + "/sig5/inst"}, &out) != 0);
         REQUIRE_MESSAGE(::updraft::base::Text::contains(out, "different package"), (out).c_str());
     }
 #endif
@@ -411,5 +413,5 @@ UPDRAFT_CASE(TstSetup, staticStubIsSelfContained)
 UPDRAFT_CASE(TstSetup, signedWindowsInstallerStillFindsItsPackage)
 UPDRAFT_CASE(TstSetup, signCommandRunsAfterTheAppendAndMustNotDamageIt)
 UPDRAFT_CASE(TstSetup, singleFileInstaller)
-UPDRAFT_CASE(TstSetup, signedPackagesWithAPublicKey)
+UPDRAFT_CASE(TstSetup, packagesSignedUnderARoot)
 #endif

@@ -25,9 +25,10 @@ std::string BundleRunner::refusal(const fleet::Collect &c) const
     return idle() ? "" : "busy";
 }
 
-std::string BundleRunner::start(const std::string &id, const fleet::Collect &c)
+std::string BundleRunner::start(const std::string &id, const fleet::Collect &c, std::vector<std::string> readers)
 {
     if (const std::string why = refusal(c); !why.empty()) return why;
+    if (!m_opt.identity || !m_opt.identity->joined()) return "key";
     if (m_worker.joinable()) m_worker.join();   // the last one has already posted its result
     m_id = id;
     m_seq = 0;
@@ -38,6 +39,8 @@ std::string BundleRunner::start(const std::string &id, const fleet::Collect &c)
     o.command = id;
     o.machine = m_opt.machine;
     o.never = m_opt.stateDir;
+    o.readers = std::move(readers);
+    o.sign = [me = MachineIdentity(*m_opt.identity)](std::string_view text) { return me.sign(DocumentKind::Output, text); };   // a copy: it is another thread's
     o.maxSealed = std::size_t(m_opt.config.maxKib) * 1024;
     o.cancel = &m_cancel;
     Pictures pictures;

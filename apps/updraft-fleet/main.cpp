@@ -57,7 +57,6 @@ int main(int argc, char **argv)
     window.setNotifier(&notifier);
     window.setRolloutPlans(QString::fromStdString(publish::PlanStore::defaultDir()));
     window.setScriptDrafts(QFileInfo(QString::fromStdString(publish::PlanStore::defaultDir())).path() + "/scripts");
-    window.setMachineKeys(QString::fromStdString(sealed_script::KnownMachines::defaultFile()));
     fleetTray.muteAction()->setChecked(notifier.muted());
     QObject::connect(&notifier, &notify::Notifier::changed, [&] { fleetTray.muteAction()->setChecked(notifier.muted()); });
     QObject::connect(&fleetTray, &fleet_ui::FleetTray::muteToggled, &notifier, &notify::Notifier::setMuted);

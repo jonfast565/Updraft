@@ -9,8 +9,8 @@ namespace updraft::agent {
 
 using base::Fs;
 
-NearbyFetch::NearbyFetch(io::HttpClient &http, io::Scheduler &scheduler, std::vector<std::string> peers, Events events)
-    : m_downloads(http, scheduler), m_peers(std::move(peers)), m_events(std::move(events)), m_pace(scheduler)
+NearbyFetch::NearbyFetch(io::HttpClient &http, io::Scheduler &scheduler, std::vector<std::string> peers, Pass pass, Events events)
+    : m_downloads(http, scheduler), m_peers(std::move(peers)), m_pass(std::move(pass)), m_events(std::move(events)), m_pace(scheduler)
 {
     setLimits({});
     DownloadManager::Events e;
@@ -66,8 +66,14 @@ void NearbyFetch::askNext()
         m_pace.stop();
         return m_events.gaveUp(m_why);
     }
+    const std::string path = "/package/" + m_package.sha256, pass = m_pass(path);
+    if (pass.empty()) {
+        m_pace.stop();
+        return m_events.gaveUp("this machine has no certificate of its fleet server yet");
+    }
     DownloadRequest r;
-    r.request.url = m_peers[m_next++] + "/package/" + m_package.sha256;
+    r.request.url = m_peers[m_next++] + path;
+    r.request.setHeader("Authorization", pass);
     r.request.setHeader("User-Agent", "updraft-agent");
     r.request.direct = true;
     r.redirects = false;

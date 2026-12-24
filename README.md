@@ -757,10 +757,10 @@ recommended fix. Rules that affect operators:
   version. What is installed stays, its recalls still hold, and signed commands still work. The agent says so until the publisher signs
   a newer one (`policy renew`, or any edit), so sign more often than it expires. Agents from before this ignore it.
 - Manual installs and rollbacks never go to a version the policy recalled, and `rollback` only goes to an older version.
-- **Signed packages.** `updraftctl sign-package FILE.upkg --key K` writes `FILE.upkg.sig`, and `updraftctl sfx` embeds
-  it. Build `updraft-setup` with `-DUPDRAFT_SETUP_PUBLIC_KEY=<contents of the .pub file>`: it then refuses packages
-  that are unsigned, wrongly signed or signed for something else, and accepts no other `--public-key`. Without a
-  built-in key, `--public-key KEY|FILE` turns the check on. With neither, packages are **not** checked, and silent
+- **Signed packages.** `updraftctl sign-package FILE.upkg` writes `FILE.upkg.sig`, signed by an account that may publish
+  releases, and `updraftctl sfx` embeds it. Build `updraft-setup` with `-DUPDRAFT_SETUP_ROOT=root.pem`: it then refuses
+  packages that are unsigned, wrongly signed or signed for something else, and accepts no other `--root`. Without a
+  built-in root certificate, `--root FILE` turns the check on. With neither, packages are **not** checked, and silent
   runs say so. Setup always works on a private copy, verified before extraction, and `--sha256 HEX` pins its hash. The
   agent vouches with the signed manifest's hash instead.
 - **Downgrades are opt-in per release:** `updraftctl release create --allow-downgrade`. Without it, a manual install of

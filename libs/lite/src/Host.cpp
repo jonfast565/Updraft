@@ -32,6 +32,8 @@ std::unique_ptr<Stream> Host::open(const std::string &path, bool write)
     return file ? std::make_unique<CStream>(*this, file, write) : nullptr;
 }
 
+std::unique_ptr<Stream> Host::streamOf(std::FILE *file) { return file ? std::make_unique<CStream>(*this, file, false) : nullptr; }
+
 std::unique_ptr<Stream> Host::connect(const std::string &, int, std::string *why)
 {
     *why = "this client has no network";

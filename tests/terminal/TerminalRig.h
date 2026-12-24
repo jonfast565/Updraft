@@ -8,6 +8,7 @@
 #include "updraft/desk_net/RelayLink.h"
 #include "updraft/desk_relay/RelayServer.h"
 #include "updraft/fleet/DesktopGrant.h"
+#include "updraft/model/Signatures.h"
 #include "updraft/terminal/HostSession.h"
 #include "updraft/terminal/ViewerSession.h"
 
@@ -69,7 +70,7 @@ public:
     std::unique_ptr<RelayServer> relay;
     HostSession::Options host;
     ViewerSession::Options viewer;
-    fleet::MachineKey::Use signedFor = fleet::MachineKey::Use::Terminal;
+    fleet::SessionProof::Use signedFor = fleet::SessionProof::Use::Terminal;
     std::unique_ptr<HostSession> h;
     std::unique_ptr<ViewerSession> v;
     ViewerSession *viewing = nullptr;   // for its own callbacks, which still come while v.reset() ends it
@@ -94,7 +95,7 @@ public:
         REQUIRE_MESSAGE(relay->start(&why), why);
         relay->allow(session, base::Time::now() + std::chrono::minutes(5));
         viewer.keys = sealed::Handshake::KeyPair::make();
-        viewer.pinnedKey = machine.publicKey;
+        viewer.expectedKey = machine.publicKey;
         host.shell = Shells::plain(home.path());
         host.environment = Shells::clean(home.path());
     }
@@ -122,8 +123,8 @@ public:
         e.live = [this] { set([&] { live = true; }); };
         e.ended = [this](const HostSession::Summary &s) { set([&] { summary = s; }); };
         h = std::make_unique<HostSession>(host, std::move(e));
-        const std::string t = fleet::MachineKey::transcript(session, viewer.keys.publicKey, h->publicKey(), machineId, signedFor);
-        h->start({machine.publicKey, base::Crypto::sign(t, machine.secretKey)}, link(true));
+        const std::string t = fleet::SessionProof::text(session, viewer.keys.publicKey, h->publicKey(), machineId, signedFor);
+        h->start({machine.publicKey, updraft::Signature::make(updraft::DocumentKind::Session, t, machine.secretKey)->signature}, link(true));
     }
     void startViewer()
     {

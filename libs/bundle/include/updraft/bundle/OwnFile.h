@@ -19,7 +19,6 @@ public:
     };
     // An absolute path; * and ? may stand in its last part only.
     static bool validPattern(const std::string &pattern);
-    static bool matches(std::string_view pattern, std::string_view name);
     // The files a pattern names, the newest first; none under the folder `never`.
     static std::vector<std::string> find(const std::string &pattern, const std::string &never);
     // The last `max` bytes (a log's newest lines).

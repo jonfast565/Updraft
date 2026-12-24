@@ -31,7 +31,10 @@ public:
         std::string bindAddress = "127.0.0.1";
         std::uint16_t port = 0;           // 0 = any free port
         std::string dataFile;             // "" = in memory only
-        std::string signingKey;           // raw 64-byte Ed25519 secret key; empty = answers are not signed
+        // Answers are signed by a service account with the right `activation`; with no key they are not signed.
+        std::string signingKey;           // raw 64-byte Ed25519 secret key
+        std::string trustFile;            // trust.json, with its .sig and roots.json beside it. Read for each answer: it is replaced now and then
+        std::string rootKey;              // of the certificate the installers know, 32 raw bytes
         std::string adminToken;           // "" = no admin API
         std::string tlsCert, tlsKey;      // PEM files: serve HTTPS
     };
@@ -61,6 +64,7 @@ private:
     void addKey(const ResponderPtr &s, const Request &r);
     void adminActivations(const ResponderPtr &s, const Request &r, const Parts &parts);
     void reply(const ResponderPtr &s, int status, const Json &body, bool sign = false);
+    std::string proven(const std::string &text, const std::string &key) const;   // what installers check
     static void replyRaw(const ResponderPtr &s, int status, std::string_view body, const updraft::http::Headers &headers = {});
     static Json message(bool ok, const std::string &text);
     static std::optional<Json> object(const std::string &body);

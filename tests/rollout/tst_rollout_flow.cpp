@@ -3,7 +3,9 @@
 #include "RolloutFixture.h"
 
 #include "FleetServer.h"
+#include "SealedScripts.h"
 #include "TestMachines.h"
+#include "Vouching.h"
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Text.h"
@@ -38,7 +40,7 @@ struct Publisher {
     {
         const test::Operator other = test::Operator::everything("Sam");
         auto f = test::Operators::fleet({&p, &other}, cosign);
-        f.account(p.id()).may.push_back(Right::kPolicy);
+        for (const char *right : {Right::kPolicy, Right::kEnrol}) f.account(p.id()).may.emplace_back(right);
         return f;
     }
     PolicyFile policy(const std::string &version = "2.0.0", int pct = 100, const std::vector<std::pair<std::string, std::string>> &pins = {}) const
@@ -50,7 +52,12 @@ struct Publisher {
         REQUIRE(s);
         return {s->json, s->signature};
     }
-    RingSigner::Request request(const std::string &reason = {}) const { return {keys.secretKey, reason, 0, base::Time::now(), trust}; }
+    RingSigner::Request request(const std::string &reason = {}) const
+    {
+        RingSigner::Request r{keys.secretKey, reason, 0, base::Time::now(), trust};
+        r.seal = [this](fleet::Command c) { return fleet::BuiltCommand{test::SealedScripts::unread(c, keys.secretKey), {}}; };
+        return r;
+    }
 };
 
 // Enough healthy answers, long enough ago, for the newest ring.
@@ -87,6 +94,7 @@ public:
             const std::string raw = "raw-" + std::to_string(m_machines.size());
             m_machines.push_back({raw, base::Crypto::sha256Hex(raw).substr(0, 32), "2.0.0", groups, {}});
             state(m_machines.back());
+            test::Vouching::by(m_pub.fleet, m_pub.pat, *m_server, m_machines.back().hash);
         }
     }
     // Every machine checks the policy, as agents do, and reports what came of it. Returns how many installed.
@@ -125,7 +133,11 @@ public:
                 const auto v = fleet::CommandVerifier::verify(envelope.dump(), m_pub.trust, {m.hash, m.groups, base::Time::now(), m.serials, {}});
                 REQUIRE_MESSAGE(v.command, v.error.c_str());
                 m.serials[v.command->account] = v.command->serial;
-                UPDRAFT_COMPARE(v.command->script.body, std::string("echo hi\n"));
+                REQUIRE(!v.command->inClear());
+                std::string why;
+                const auto script = sealed_script::ScriptSealer::open(*v.command, test::TestMachines::secretOf(*m_server, m.hash), &why);
+                REQUIRE_MESSAGE(script, why);
+                UPDRAFT_COMPARE(script->body, std::string("echo hi\n"));
                 ran.push_back(m.hash);
                 report(Json().set("type", "command_result").set("machine", m.hash).set("command", v.command->id).set("outcome", outcome).set("code", outcome == "applied" ? "" : "exit")
                            .set("final", true).set("exit_code", outcome == "applied" ? 0 : 1).set("timed_out", false).set("bytes", 0).set("truncated", false).set("checks", Json::Array{}));

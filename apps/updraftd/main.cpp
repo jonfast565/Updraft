@@ -51,7 +51,6 @@ private:
     static base::CommandLine commandLine();
     static int command(const base::CommandLine &c, const std::string &name);
     static int prepareState(const base::CommandLine &c);
-    static int deskFingerprint(const std::string &configPath);
     static int enrol(const base::CommandLine &c, Scope scope);
     static int fingerprint(const std::string &configPath);
     static updraft::agent::RelayConnector relayFor(const updraft::agent::AgentConfig &c);
@@ -71,7 +70,7 @@ private:
 base::CommandLine Daemon::commandLine()
 {
     base::CommandLine c("updraftd", "Updraft update agent");
-    c.positionals(0, 1, "[install-service | uninstall-service | enrol | fingerprint | prepare-state | desk-fingerprint]");
+    c.positionals(0, 1, "[install-service | uninstall-service | enrol | fingerprint | prepare-state]");
     c.add({"config", "file", "Agent configuration (JSON)"})
         .add({"foreground", "", "Run in the foreground (default; for launchd/systemd/dev)"})
         .add({"daemonize", "", "Detach from the terminal (POSIX; for systems without a service manager)"})
@@ -112,24 +111,8 @@ int Daemon::command(const base::CommandLine &c, const std::string &name)
     if (name == "prepare-state") return prepareState(c);
     if (name == "enrol") return enrol(c, scope);
     if (name == "fingerprint") return fingerprint(c.value("config"));
-    if (name == "desk-fingerprint") return deskFingerprint(c.value("config"));
     std::cerr << "error: unknown command '" << name << "'\n";
     return 3;
-}
-
-// The fingerprint of the key this machine proves itself with when its screen is shared or a terminal is opened, for whoever connects the first
-// time to compare. Run it as the agent's user: nobody else may read the key.
-int Daemon::deskFingerprint(const std::string &configPath)
-{
-    std::string why;
-    const auto text = base::Fs::readFile(configPath, kMaxConfigBytes, &why);
-    if (!text) { std::cerr << "error: cannot read " << configPath << ": " << why << "\n"; return 1; }
-    const auto cfg = AgentConfig::fromJson(*text, &why);
-    if (!cfg) { std::cerr << "error: " << configPath << ": " << why << "\n"; return 1; }
-    fleet::MachineKey key;
-    if (!key.load(cfg->stateDir + "/desk.key", &why)) { std::cerr << "error: " << why << " (run this as the agent's user)\n"; return 1; }
-    std::cout << fleet::MachineKey::fingerprint(key.publicKey()) << "\n";
-    return 0;
 }
 
 int Daemon::enrol(const base::CommandLine &c, Scope scope)
@@ -184,8 +167,8 @@ int Daemon::runService(const std::string &configPath, bool underScm)
     umask(022);
     std::signal(SIGPIPE, SIG_IGN);   // a closed peer is an error return, never the end of the agent
 #endif
-    // The config names commands this process runs (health checks, the self-update restart) and the publisher key it
-    // trusts: refuse one that another user could have written.
+    // The config names commands this process runs (health checks, the self-update restart) and the root certificate
+    // it trusts: refuse one that another user could have written.
     std::string why;
     if (!base::TrustedPath::isTrusted(configPath, &why)) { std::cerr << "error: unsafe config file: " << why << "\n"; return 1; }
     io::EventLoop loop;

@@ -26,6 +26,7 @@
 #include "Test.h"
 #include "QtTestUtil.h"
 #include "Operators.h"
+#include "SealedScripts.h"
 #include "ThisComputer.h"
 
 using namespace updraft;
@@ -524,7 +525,7 @@ public:
         s.body = "echo again\n";
         const auto built = PushPlanner::buildScript(s, t, QDateTime::currentDateTimeUtc(), d.next());
         REQUIRE(built.command);
-        UPDRAFT_COMPARE(d.call("POST", "/admin/commands", test::Operators::sign(*built.command, ring.alex)).status, 200);
+        UPDRAFT_COMPARE(d.call("POST", "/admin/commands", test::SealedScripts::sign(*built.command, ring.alex)).status, 200);
         d.client.refresh();
         d.w->showPage(ConsoleWindow::RolloutsIdx);
         UPDRAFT_TRY_COMPARE(d.w->rollouts()->table()->rowCount(), 1, 10000);
@@ -572,7 +573,7 @@ public:
             s.body = "sleep 600\n";
             const auto built = PushPlanner::buildScript(s, t, QDateTime::currentDateTimeUtc(), d.next());
             REQUIRE(built.command);
-            UPDRAFT_COMPARE(d.call("POST", "/admin/commands", test::Operators::sign(*built.command, ring.alex)).status, 200);
+            UPDRAFT_COMPARE(d.call("POST", "/admin/commands", test::SealedScripts::sign(*built.command, ring.alex)).status, 200);
             const std::string r = R"({"reports":[{"type":"command_result","machine":")" + kId.toStdString() + R"(","command":")" + built.command->id + R"(","outcome":"applied","code":"started"}]})";
             UPDRAFT_COMPARE(d.call("POST", "/v1/report", r).status, 200);
             return QString::fromStdString(built.command->id);

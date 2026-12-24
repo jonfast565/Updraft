@@ -8,7 +8,7 @@
 
 namespace updraft::bundle {
 
-// Opens what a machine sealed. The relay cannot read a bundle, but anybody can make one, so its content is untrusted: only plain
+// Opens what a machine sealed. The machine's own words, whose signature says so; still untrusted: only plain
 // files, one folder deep, listed in front, for the command and machine that were asked. All of it or a reason.
 class UPDRAFT_BUNDLE_EXPORT BundleReader {
 public:
@@ -17,10 +17,12 @@ public:
         std::string tar;                       // the checked archive
         std::vector<std::string> files;        // <entry>/<file>
         std::string problem;                   // a sentence when it is not one
+        bool unchecked = false;
         bool ok() const { return problem.empty(); }
     };
-    // `base64`: the command's "file" output, joined. `signingKey`: the publisher's secret key that signed the command.
-    static Bundle open(std::string_view base64, std::string_view signingKey, std::string_view command, std::string_view machine);
+    // `base64`: the command's "file" output, joined. `mySecret`: the key that signed the command. `machineKeys`: the machine's, as far as somebody
+    // vouched for them; empty = `unchecked` says that nobody can tell who made it.
+    static Bundle open(std::string_view base64, std::string_view mySecret, std::string_view command, std::string_view machine, const std::vector<std::string> &machineKeys);
     static std::string content(const Bundle &b, const std::string &path);   // one of its files; "" when it is not there
     static Bundle read(std::string_view compressed, std::string_view command, std::string_view machine);
 

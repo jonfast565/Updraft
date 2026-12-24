@@ -15,8 +15,8 @@ using M = Messages;
 HostSession::HostSession(Options options, Events events)
     : m_opt(std::move(options)), m_events(std::move(events)), m_keys(Handshake::KeyPair::make())
 {
-    using fleet::MachineKey;
-    m_secure = Handshake::host(m_keys, m_opt.viewerKey, MachineKey::transcript(m_opt.session, m_opt.viewerKey, m_keys.publicKey, m_opt.machineId, MachineKey::Use::Terminal));
+    using fleet::SessionProof;
+    m_secure = Handshake::host(m_keys, m_opt.viewerKey, SessionProof::text(m_opt.session, m_opt.viewerKey, m_keys.publicKey, m_opt.machineId, SessionProof::Use::Terminal));
 }
 
 HostSession::~HostSession()

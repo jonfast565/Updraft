@@ -1,78 +1,72 @@
 #include "SealedCommand.h"
 
-#include "updraft/base/Text.h"
-#include "updraft/fleet/DesktopGrant.h"
+#include "Fleet.h"
+#include "MachinesCommand.h"
+#include "TrustOption.h"
+#include "updraft/keys/MachineDesk.h"
 #include "updraft/keys/SigningKey.h"
+#include "updraft/sealed_script/Recipients.h"
 
-#include <cstdlib>
+#include <algorithm>
 #include <iostream>
 
 using namespace updraft;
-using sealed_script::KnownMachines;
 using sealed_script::PageReader;
 using sealed_script::Recipients;
+using sealed_script::ScriptSealer;
 
-std::string SealedCommand::keysFile()
+std::optional<SealedCommand::Enrolled> SealedCommand::enrolled(const base::CommandLine &p, const Server &server, std::string *why)
 {
-    const char *env = std::getenv("UPDRAFT_MACHINE_KEYS");
-    return env && *env ? env : KnownMachines::defaultFile();
+    const auto fleet = TrustOption::fleet(p, TrustOption::fromServer(server.url), why);
+    const auto ring = fleet ? MachinesCommand::ringFor(p, why) : nullptr;
+    const auto list = ring ? FleetCommand::callRaw(server.url, FleetCommand::tokenFor(server.url, server.token), "GET", "/admin/enrolment", {}, why) : std::nullopt;
+    return list ? std::optional(keys::MachineDesk(*ring, *fleet).read(*list)) : std::nullopt;
 }
 
-std::optional<SealedCommand> SealedCommand::prepare(const base::Json &machines, const fleet::CommandTarget &target, std::string signingKey, std::string *why)
+std::shared_ptr<SealedCommand> SealedCommand::prepare(const base::CommandLine &p, const Server &server, std::string *why)
 {
-    SealedCommand s;
-    s.m_key = std::move(signingKey);
-    if (!s.m_known.load(why)) return std::nullopt;
-    s.m_to = Recipients::of(machines, target, s.m_known);
-    *why = s.m_to.problem();
-    if (!s.m_to.changed.empty()) *why += " If so: updraftctl fleet machine-keys --forget " + s.m_to.changed[0].id;
-    if (!why->empty()) return std::nullopt;
-    for (const Recipients::Machine &m : s.m_to.ready)
-        if (s.m_known.standing(m.id, m.card.identity) == KnownMachines::Standing::First)
-            std::cerr << "new key for " << m.name << ": " << fleet::MachineKey::fingerprint(m.card.identity) << "  (the machine says it with: updraftd desk-fingerprint)\n";
+    auto s = std::make_shared<SealedCommand>();
+    auto joined = enrolled(p, server, why);
+    const auto machines = joined ? FleetCommand::call(server.url, FleetCommand::tokenFor(server.url, server.token), "GET", "/admin/machines", {}, why) : std::nullopt;
+    if (!machines) return nullptr;
+    s->m_machines = (*machines)["machines"];
+    s->m_enrolled = std::move(*joined);
     return s;
 }
 
-fleet::BuiltCommand SealedCommand::seal(fleet::BuiltCommand built) const
+fleet::BuiltCommand SealedCommand::seal(fleet::BuiltCommand built, const std::string &secretKey, const Trust &trust, bool leaveOut) const
 {
-    return built.command ? sealed_script::ScriptSealer::seal(std::move(*built.command), m_to, m_key) : built;
+    if (!built.command) return built;
+    const fleet::Command &c = *built.command;
+    const Recipients to = Recipients::of(m_machines, {c.allMachines, c.hostGroups, c.machines}, m_enrolled);
+    std::string why = to.problem(leaveOut);
+    if (!why.empty() && !leaveOut && !to.ready.empty() && to.left() > 0) why += " Vouch for it (updraftctl fleet vouch), or send it without " + std::string(to.left() == 1 ? "that one" : "those") + ": --leave-out";
+    if (!why.empty()) return {std::nullopt, why};
+    for (const auto *left : {&to.open, &to.out, &to.broken}) for (const std::string &name : *left) std::cerr << "left out: " << name << "\n";
+    return ScriptSealer::seal(c, to.keys(), c.cosign ? ScriptSealer::signers(trust, base::Time::now()) : std::vector<std::string>(), secretKey);
 }
 
-bool SealedCommand::remember(std::string *why) { return m_known.remember(m_to.identities(), why); }
-
-std::string SealedCommand::next(const std::string &server, const std::string &id) const
+std::vector<std::string> SealedCommand::machineKeys(const base::CommandLine &p, const Server &server, const std::string &machine)
 {
-    return "read it with your key: updraftctl fleet results --server " + base::Text::shellQuote(server) + (keys::SigningKey::available({}) ? " " : " --key FILE ") + id;
+    std::string why;
+    const auto all = enrolled(p, server, &why);
+    if (!all) return {};
+    const auto it = std::find_if(all->begin(), all->end(), [&](const auto &m) { return m.machine == machine; });
+    return it == all->end() ? std::vector<std::string>() : it->keys;
 }
 
-std::shared_ptr<PageReader> SealedCommand::reader(const base::CommandLine &p, std::string *why)
+std::shared_ptr<PageReader> SealedCommand::reader(const base::CommandLine &p, const Server &server, std::string *why)
 {
-    const auto known = std::make_shared<KnownMachines>(keysFile());
-    if (!known->load(why)) return nullptr;
-    auto reader = std::make_shared<PageReader>([known](const std::string &machine) { return known->identity(machine); });
-    if (!keys::SigningKey::available(p.value("key"))) return reader;   // without one it says so when something is encrypted
+    const auto known = std::make_shared<std::map<std::string, std::vector<std::string>>>();
+    auto reader = std::make_shared<PageReader>([known, p, server](const std::string &machine) {   // asked for when the first piece is here
+        const auto it = known->find(machine);
+        return it != known->end() ? it->second : (*known)[machine] = machineKeys(p, server, machine);
+    });
+    if (!keys::SigningKey::available(p.value("key"))) return reader;   // without one it says so when there is output
     std::string problem;
     const auto opening = keys::SigningKey::opening(p.value("key"), &problem);
     if (opening.empty() && p.isSet("key")) { *why = problem; return nullptr; }
-    if (!problem.empty()) std::cerr << "note: " << problem << "\n";   // a saved key that is not to be had: only encrypted output needs it
+    if (!problem.empty()) std::cerr << "note: " << problem << "\n";   // a saved key that is not to be had: only a script's output needs it
     for (const std::string &key : opening) reader->addKey(key);
     return reader;
-}
-
-int SealedCommand::machineKeys(const std::vector<std::string> &args)
-{
-    base::CommandLine p("updraftctl fleet machine-keys", "The machines' keys this computer knows, for encrypted scripts");
-    p.add({"forget", "id", "forget this machine's key: the next one it reports is taken (after it was installed again)", ""});
-    std::string why;
-    if (!p.parse(args, &why)) { std::cerr << "error: " << why << "\n"; return 2; }
-    if (p.helpRequested()) { std::cout << p.helpText(); return 0; }
-    KnownMachines known(keysFile());
-    if (!known.load(&why)) { std::cerr << "error: " << why << "\n"; return 1; }
-    if (!p.isSet("forget")) {
-        for (const auto &[machine, identity] : known.all()) std::cout << machine << "  " << fleet::MachineKey::fingerprint(identity) << "\n";
-        return 0;
-    }
-    if (known.identity(p.value("forget")).empty()) { std::cerr << "error: no key is known for that machine\n"; return 1; }
-    if (!known.forget(p.value("forget"), &why)) { std::cerr << "error: " << why << "\n"; return 1; }
-    return 0;
 }

@@ -1,6 +1,7 @@
 #pragma once
 #include "updraft/agent/AgentConfig.h"
 #include "updraft/agent/Export.h"
+#include "updraft/agent/MachineIdentity.h"
 #include "updraft/agent/ScriptRunner.h"
 #include "updraft/fleet/Command.h"
 #include "updraft/fleet/Signers.h"
@@ -26,7 +27,7 @@ public:
         AgentConfig::Terminal config;
         std::string reportUrl;                // the relay must be on the fleet server's host
         std::string machineId;                // hashed, as reports carry it
-        std::string keyFile;                  // the machine's key (fleet::MachineKey)
+        const MachineIdentity *identity = nullptr;   // signs each session's handshake; outlives this
         std::function<std::string(const std::string &session)> ticket = {};   // for the relay: it came with the command
         std::function<bool()> twoPeople = [] { return false; };   // whether the trust file wants two people for anything
         RelayConnector connect = {};

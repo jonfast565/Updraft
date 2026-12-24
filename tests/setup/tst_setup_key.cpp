@@ -1,6 +1,8 @@
-// An installer built with a publisher key (CMake UPDRAFT_SETUP_PUBLIC_KEY) refuses every package that is not signed by
-// it. This test links a copy of the setup library compiled with a throwaway test key (tests/CMakeLists.txt).
+// An installer built with a root certificate (CMake UPDRAFT_SETUP_ROOT) refuses every package that nobody of its fleet
+// signed. This test links a copy of the setup library compiled with a throwaway one (tests/CMakeLists.txt).
 #include "SetupFixture.h"
+#include "TestFleet.h"
+#include "updraft/model/Trust.h"
 #include "updraft/package/PackageSignature.h"
 #include "updraft/setup/SetupOptions.h"
 #include "updraft/setup/SetupSession.h"
@@ -17,9 +19,14 @@ using namespace updraft;
 using namespace updraft::setup;
 
 namespace {
-// test-only key pair; the public half is compiled into the library under test
-const std::string kPub = "Ji+QHnw81A8CDX2XBhlxfBSW1vgU4Tyx8GjaGG+9QMs=";
-const std::string kSecret = "6O0cDX48oB+/FhVvdCdEsW4cDOf5P0y/xuQDyLxW9iUmL5AefDzUDwINfZcGGXF8FJbW+BThPLHwaNoYb71Ayw==";
+// test-only: the certificate of this root is compiled into the library under test
+const std::string kRootSecret = "nlMTt7xMXmA3WVgmIUyaHOKsidbBEzdvjqkHvk0jDGCUhqVxsREo0DtGLq6OgDQ7P8rFZ3ZSp9rX2U2masIygw==";
+
+test::TestFleet::KeyPair rootKey()
+{
+    const std::string secret = base::Crypto::fromBase64(kRootSecret, base::Crypto::kSecretKeyBytes).value_or("");
+    return {secret.substr(32), secret};
+}
 
 std::string sha(const std::string &path, std::int64_t *size)
 {
@@ -56,39 +63,80 @@ public:
         std::string why;
         REQUIRE_MESSAGE(buildHelloPackage(upkg, &why), (why).c_str());
         hash = sha(upkg, &size);
-        UPDRAFT_COMPARE(SetupOptions::builtInPublicKey(), kPub);
+        UPDRAFT_COMPARE(Trust::rootKeyInText(SetupOptions::builtInRoot()), rootKey().publicKey);
     }
 
-    void builtInKeyIsRequired()
+    void builtInRootIsRequired()
     {
         SetupOptions o;
         o.package = upkg;
+        const auto refused = [&](const std::string &part) {
+            const std::string said = load(o);
+            REQUIRE_MESSAGE(base::Text::contains(said, part), said);
+        };
         ::updraft::test::File::remove(upkg + ".sig");
-        REQUIRE(::updraft::base::Text::contains(load(o), "not signed"));
+        refused("not signed");
         // a --sha256 from the command line is no substitute for a signature
         o.expectedSha256 = hash;
-        REQUIRE(::updraft::base::Text::contains(load(o), "not signed"));
+        refused("not signed");
         o.expectedSha256.clear();
 
-        REQUIRE(put(upkg + ".sig", std::string(pkg::PackageSignature::sign((hash), size, std::string_view(*::updraft::base::Crypto::fromBase64(kSecret, 64))))));
+        test::TestFleet fleet(rootKey()), stranger;
+        const std::string pat = fleet.person("pat", {Right::kRelease}, "Pat"), sam = fleet.person("sam", {Right::kGrant}, "Sam");
+        const auto put = [&](const std::string &sig) { REQUIRE(::put(upkg + ".sig", sig)); };
+        put(pkg::PackageSignature::sign(hash, size, pat, fleet.carried()));
         UPDRAFT_COMPARE(load(o), std::string("ok:signature"));
 
-        // another key may not take over, not even when the package is signed by it
-        const auto other = ::updraft::base::Crypto::generateKeyPair();
-        o.publicKey = ::updraft::base::Crypto::toBase64(other.publicKey);
-        REQUIRE(::updraft::base::Text::contains(load(o), "only trusts its built-in"));
-        o.publicKey = std::string(kPub);                       // naming the built-in key itself is fine
+        // another root may not take over, not even when the package is signed under it
+        const std::string theirs = stranger.person("pat", {Right::kRelease}), named = m_dir.path() + "/other.pem", mine = m_dir.path() + "/mine.pem";
+        REQUIRE(::put(named, stranger.root.front().pem()));
+        REQUIRE(::put(mine, fleet.root.front().pem()));
+        o.root = named;
+        refused("only trusts its built-in");
+        o.root = m_dir.path() + "/none.pem";
+        refused("not a root certificate");
+        o.root = mine;                                         // naming the built-in one itself is fine
         UPDRAFT_COMPARE(load(o), std::string("ok:signature"));
-        o.publicKey.clear();
+        o.root.clear();
 
-        REQUIRE(put(upkg + ".sig", std::string(pkg::PackageSignature::sign((hash), size, std::string_view(other.secretKey)))));
-        REQUIRE(::updraft::base::Text::contains(load(o), "not valid for the publisher key"));
-        REQUIRE(put(upkg + ".sig", std::string(pkg::PackageSignature::sign((std::string(64, '0')), size, std::string_view(*::updraft::base::Crypto::fromBase64(kSecret, 64))))));
-        REQUIRE(::updraft::base::Text::contains(load(o), "different package"));
-        // a manifest/policy signature by the same key is not a package signature
-        const std::string manifest = "{\"product\":\"x\"}";            // a .sig as release/policy write them
-        REQUIRE(put(upkg + ".sig", ::updraft::base::Crypto::toBase64(::updraft::base::Crypto::sign(manifest, *::updraft::base::Crypto::fromBase64(kSecret, 64))) + "\n"));
-        REQUIRE(::updraft::base::Text::contains(load(o), "not a package signature"));
+        put(pkg::PackageSignature::sign(hash, size, theirs, stranger.carried()));
+        refused("its trust file is refused");
+        put(pkg::PackageSignature::sign(hash, size, theirs, fleet.carried()));   // someone else's key under our trust file
+        refused("package signature");
+        put(pkg::PackageSignature::sign(hash, size, sam, fleet.carried()));
+        refused("Sam may not sign this for every machine");
+        put(pkg::PackageSignature::sign(std::string(64, '0'), size, pat, fleet.carried()));
+        refused("different package");
+        // the same statement signed as anything else is not a package signature
+        put(CarriedProof::make(DocumentKind::Release, base::Json().set("sha256", hash).set("size", size).dump(), pat, fleet.carried()));
+        refused("package signature");
+        put(Signatures::file(DocumentKind::Release, "{\"product\":\"x\"}", pat));   // a .sig as release and policy write them
+        refused("not signed");
+    }
+
+    // An installer is kept for years: what counts is the day it was signed.
+    void anInstallerOutlivesTheCertificate()
+    {
+        const auto then = base::Time::now() - std::chrono::hours(24 * 900);
+        test::TestFleet fleet(rootKey(), then);
+        const std::string pat = fleet.person("pat", {Right::kRelease});
+        const std::string text = base::Json().set("sha256", hash).set("size", size).dump();
+        SetupOptions o;
+        o.package = upkg;
+        REQUIRE(put(upkg + ".sig", CarriedProof::make(DocumentKind::Package, text, pat, fleet.carried(), then + std::chrono::hours(24))));
+        UPDRAFT_COMPARE(load(o), std::string("ok:signature"));
+        REQUIRE(put(upkg + ".sig", CarriedProof::make(DocumentKind::Package, text, pat, fleet.carried())));   // today, with a certificate that ended long ago
+        REQUIRE(base::Text::contains(load(o), "package signature"));
+
+        // the fleet has another root by now: its signature brings the way there along
+        fleet.changeRoot();
+        fleet.file.serial = 2;
+        REQUIRE(put(upkg + ".sig", CarriedProof::make(DocumentKind::Package, text, pat, fleet.carried(), then + std::chrono::hours(24))));
+        UPDRAFT_COMPARE(load(o), std::string("ok:signature"));
+        auto lost = fleet.carried();
+        lost.roots.clear();
+        REQUIRE(put(upkg + ".sig", CarriedProof::make(DocumentKind::Package, text, pat, lost, then + std::chrono::hours(24))));
+        REQUIRE(base::Text::contains(load(o), "its trust file is refused"));
     }
 
     void embeddersVouchWithTheManifestHash()
@@ -103,5 +151,6 @@ public:
     }
 };
 
-UPDRAFT_CASE(TstSetupKey, builtInKeyIsRequired)
+UPDRAFT_CASE(TstSetupKey, builtInRootIsRequired)
+UPDRAFT_CASE(TstSetupKey, anInstallerOutlivesTheCertificate)
 UPDRAFT_CASE(TstSetupKey, embeddersVouchWithTheManifestHash)

@@ -49,12 +49,11 @@ public:
 
 protected:
     fleet::BuiltCommand command(const fleet::SessionGrant &common, std::int64_t lastSerial) override;
-    void connectTo(std::unique_ptr<sealed::Link> link, const fleet::SessionGrant &grant, sealed::Handshake::KeyPair keys, const std::string &pinnedKey) override;
+    void connectTo(std::unique_ptr<sealed::Link> link, const fleet::SessionGrant &grant, sealed::Handshake::KeyPair keys, const std::string &expectedKey) override;
     bool connected() const override { return m_session != nullptr; }
     void accepted() override;
     void requested() override;
     void hangUp() override;
-    std::string changedKey() const override { return m_session ? m_session->changedKey() : std::string(); }
     void drop() override;
     QString reason(const QString &code) const override { return reasonText(code); }
     QString howToCompare(const QString &code, const QString &fingerprint) const override;

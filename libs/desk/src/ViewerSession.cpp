@@ -126,20 +126,14 @@ void ViewerSession::received(const std::string &message)
     std::visit([this](const auto &x) { on(x); }, *m);
 }
 
-// The machine must have signed this very handshake, with the key it had before, before anything is sent to it.
+// The machine must have signed this very handshake, with its own key, before anything is sent to it.
 void ViewerSession::hello(const std::string &message)
 {
     const auto h = Handshake::decode(message);
     if (!h) return stop("protocol");
-    const std::string transcript = fleet::MachineKey::transcript(m_opt.session, m_opt.keys.publicKey, h->hostKey, m_opt.machineId);
-    if (!base::Crypto::verify(transcript, h->signature, h->machineKey)) return stop("not-the-machine");
-    if (!m_opt.pinnedKey.empty() && m_opt.pinnedKey != h->machineKey) {
-        {
-            const std::lock_guard lock(m_lock);
-            m_changedKey = h->machineKey;
-        }
-        return stop("key-changed");
-    }
+    const std::string transcript = fleet::SessionProof::text(m_opt.session, m_opt.keys.publicKey, h->hostKey, m_opt.machineId);
+    if (!fleet::SessionProof::signedBy(h->machineKey, h->signature, transcript)) return stop("not-the-machine");
+    if (!m_opt.expectedKey.empty() && m_opt.expectedKey != h->machineKey) return stop("key-changed");
     auto keys = Handshake::viewer(m_opt.keys, h->hostKey, transcript);
     if (!keys) return stop("protocol");
     const std::string code = keys->code;
@@ -151,7 +145,7 @@ void ViewerSession::hello(const std::string &message)
         const std::lock_guard lock(m_lock);
         m_heard = m_pinged = m_counted = Clock::now();
     }
-    m_trusted = !m_opt.pinnedKey.empty();
+    m_trusted = !m_opt.expectedKey.empty();
     if (m_events.answered) m_events.answered(h->machineKey, code, m_trusted);
     post(M::Ready{m_opt.codecs, m_opt.fps});
 }
@@ -245,12 +239,6 @@ ViewerSession::Stats ViewerSession::stats() const
 {
     const std::lock_guard lock(m_lock);
     return m_stats;
-}
-
-std::string ViewerSession::changedKey() const
-{
-    const std::lock_guard lock(m_lock);
-    return m_changedKey;
 }
 
 } // namespace updraft::desk

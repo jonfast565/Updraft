@@ -47,7 +47,7 @@ public:
     void desktopCommandsParseWholeOrNot()
     {
         test::Random rng(0xDE5D);
-        const std::string seed = R"({"v":1,"id":"cmd-1","serial":5,"issued":"2026-12-01T10:00:00Z","expires":"2026-12-02T10:00:00Z","action":"desktop","account":"alex","operator":"Jon",
+        const std::string seed = R"({"v":1,"id":"cmd-1","serial":5,"issued":"2026-12-01T10:00:00Z","expires":"2026-12-02T10:00:00Z","action":"desktop","account":"alex",
             "desktop":{"session":"0123456789abcdef0123456789abcdef","scope":"control","minutes":30,"key":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAE=","relay":"wss://f.example:8445"},
             "machines":["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"]})";
         std::string why;
@@ -55,7 +55,7 @@ public:
         for (int i = 0; i < kTextIters; ++i) {
             const auto c = fleet::CommandCodec::decode(mutate(rng, seed), &why);
             if (!c || c->action != fleet::CommandAction::Desktop) continue;
-            REQUIRE((c->machines.size() == 1 && !c->allMachines && !c->operatorName.empty()));
+            REQUIRE((c->machines.size() == 1 && !c->allMachines));
             REQUIRE((fleet::DesktopGrant::validSession(c->desktop.session) && fleet::DesktopGrant::validRelay(c->desktop.relay)));
             REQUIRE((c->desktop.minutes >= 1 && c->desktop.minutes <= 480));
         }

@@ -4,6 +4,8 @@
 #include "updraft/base/Time.h"
 #include "updraft/model/EnrolCode.h"
 #include "updraft/model/MachineKey.h"
+#include "updraft/model/SealedLetter.h"
+#include "updraft/model/Signatures.h"
 
 #include <cstdint>
 #include <optional>
@@ -17,7 +19,7 @@ namespace updraft::agent {
 // A key that is asked for is saved before it is sent: when the answer gets lost, the same one is asked for again.
 class UPDRAFT_AGENT_EXPORT MachineIdentity {
 public:
-    static constexpr std::chrono::hours kRenewAfter{60 * 24};
+    static constexpr std::chrono::hours kRenewAfter{60 * 24}, kOpensFor{31 * 24};   // after a renewal the key before opens things this long
     static constexpr const char *kFile = "/machine.json", *kCodeFile = "/enrol.code";
 
     explicit MachineIdentity(std::string stateDir) : m_dir(std::move(stateDir)) {}
@@ -33,6 +35,11 @@ public:
     std::string authorization(const std::string &method, const std::string &url, const std::string &body);
     void goOnFrom(std::int64_t counter) { m_counter = std::max(m_counter, counter - 1); }   // this machine's clock went back
 
+    // What this machine vouches for with its key, 64 raw bytes; "" while it has not joined.
+    std::string sign(DocumentKind kind, std::string_view text) const;
+    // What was sealed to this machine, also when that was a moment before its key was renewed.
+    SealedLetter::Opened open(std::string_view about, std::string_view letter) const;
+
     // Joining: what to send to /v1/enrol, and what to do with the answer.
     std::optional<base::Json> join(const EnrolCode &code, const std::string &machine, std::string *why);
     bool accepted(const base::Json &answer, const std::string &machine, std::string *why);
@@ -44,7 +51,7 @@ public:
 private:
     bool save(std::string *why) const;
 
-    std::string m_dir, m_machine, m_realm, m_key, m_next, m_certificate, m_run;
+    std::string m_dir, m_machine, m_realm, m_key, m_next, m_before, m_certificate, m_run;
     base::TimePoint m_made{};
     std::int64_t m_counter = 0;
 };

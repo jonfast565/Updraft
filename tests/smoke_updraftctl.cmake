@@ -43,14 +43,19 @@ if(NOT h1 STREQUAL h2)
 endif()
 
 # package signatures for installers run by hand
-ctl(0 keygen --out "${WORK}/pub")
-ctl(0 sign-package "${WORK}/hello.upkg" --key "${WORK}/pub.key")
+ctl(0 cert root "Smoke" --out "${WORK}/root.pem" --key-out "${WORK}/root.key")
+ctl(0 cert request builds --out "${WORK}/builds.csr" --key-out "${WORK}/pub.key")
+set(fleet --root "${WORK}/root.pem" --trust "${WORK}/trust.json")
+ctl(0 cert issue "${WORK}/builds.csr" --service --may policy ${fleet} --root-key "${WORK}/root.key")
+ctl(1 sign-package "${WORK}/hello.upkg" --key "${WORK}/pub.key" ${fleet})   # that account publishes no releases
+ctl(0 cert allow builds --may release ${fleet} --root-key "${WORK}/root.key")
+ctl(0 sign-package "${WORK}/hello.upkg" --key "${WORK}/pub.key" ${fleet})
 if(NOT EXISTS "${WORK}/hello.upkg.sig")
   message(FATAL_ERROR "sign-package wrote no .sig")
 endif()
 file(READ "${WORK}/hello.upkg.sig" sig)
-expect_contains("${sig}" "updraft-package" "package signature statement")
-ctl(1 sign-package "${WORK}/missing.upkg" --key "${WORK}/pub.key")
+expect_contains("${sig}" "trust_signature" "the trust file goes with the package signature")
+ctl(1 sign-package "${WORK}/missing.upkg" --key "${WORK}/pub.key" ${fleet})
 
 set(common --sandbox "${WORK}/sb" --instdir "${WORK}/sb/inst")
 

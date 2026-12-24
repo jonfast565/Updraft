@@ -1,6 +1,7 @@
 #pragma once
 #include "updraft/keys/SigningKey.h"
 #include "updraft/fleet_ui/Publishing.h"
+#include "updraft/fleet_ui/PrivateScripts.h"
 #include "updraft/fleet_ui/QtFleetClient.h"
 #include "updraft/fleet_ui/RolloutPlansPanel.h"
 #include "updraft/fleet/Signers.h"
@@ -22,6 +23,7 @@ class UPDRAFT_FLEET_UI_EXPORT RolloutPlans : public QObject {
     Q_OBJECT
 public:
     RolloutPlans(QtFleetClient *client, const QString &dir, QObject *parent = nullptr);
+    void setPrivate(PrivateScripts *scripts) { m_private = scripts; }   // seals the scripts it sends
     RolloutPlansPanel *panel() const { return m_panel; }   // the caller puts it into a page
     void setPublishing(Publishing *publishing);   // signed policies go there; without one a person copies them
     void askCreateFor(const QString &product, const QString &version);   // a new rollout of what was just released
@@ -80,6 +82,7 @@ private:
     QWidget *window() const { return m_panel->window(); }
 
     QtFleetClient *m_client;
+    QPointer<PrivateScripts> m_private;
     publish::PlanStore m_store;
     RolloutPlansPanel *m_panel;
     QList<RolloutView> m_views;

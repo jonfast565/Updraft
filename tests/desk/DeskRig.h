@@ -8,6 +8,7 @@
 #include "updraft/desk_net/RelayLink.h"
 #include "updraft/desk_relay/RelayServer.h"
 #include "updraft/fleet/DesktopGrant.h"
+#include "updraft/model/Signatures.h"
 
 #include <condition_variable>
 #include <mutex>
@@ -46,7 +47,7 @@ public:
     explicit Rig(TestDesktop::Options o = {320, 200, 1, 60, true}) : desktop(o)
     {
         viewer.keys = Handshake::KeyPair::make();
-        viewer.pinnedKey = machine.publicKey;   // connected before; the first time is a case of its own
+        viewer.expectedKey = machine.publicKey;   // somebody vouched for it; the first time is a case of its own
         host.scope = Scope::Control;
         host.macros = true;
         host.codecs = viewer.codecs = {Codec::Tiles};
@@ -75,8 +76,8 @@ public:
     }
     HostSession::Identity identity() const
     {
-        const std::string t = fleet::MachineKey::transcript(session, viewer.keys.publicKey, h->publicKey(), machineId);
-        return {machine.publicKey, base::Crypto::sign(t, machine.secretKey)};
+        const std::string t = fleet::SessionProof::text(session, viewer.keys.publicKey, h->publicKey(), machineId);
+        return {machine.publicKey, updraft::Signature::make(updraft::DocumentKind::Session, t, machine.secretKey)->signature};
     }
     void startHost(std::unique_ptr<Link> l = nullptr)
     {

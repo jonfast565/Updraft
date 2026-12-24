@@ -187,14 +187,13 @@ struct QtPage {
 struct QtActivation {
     QString url, page, keyVar;
     QStringList outVars;
-    QString publicKey;
     int timeoutSec = 20;
     bool offlineAllowed = false;
     QString deactivateUrl;
     bool enabled() const { return !url.isEmpty(); }
     ActivationIR toStd() const
     {
-        return {url.toStdString(), page.toStdString(), keyVar.toStdString(), QtRequirement::u8(outVars), publicKey.toStdString(), timeoutSec, offlineAllowed, deactivateUrl.toStdString()};
+        return {url.toStdString(), page.toStdString(), keyVar.toStdString(), QtRequirement::u8(outVars), timeoutSec, offlineAllowed, deactivateUrl.toStdString()};
     }
 };
 
@@ -501,7 +500,7 @@ private:
         prog.requirements.push_back(r.toStd());
     }
 
-    // Activation "url" /page id /key VAR [/out "A|B"] [/pubkey "base64"] [/timeout s] [/offline allow|deny]
+    // Activation "url" /page id /key VAR [/out "A|B"] [/timeout s] [/offline allow|deny]
     QtActivation activation;
     int activationFile = 0, activationLine = 0;
     void activationDirective(const Line &l, const QList<Word> &t)
@@ -518,11 +517,7 @@ private:
             if (fl == u"/page") a.page = v.text;
             else if (fl == u"/key") a.keyVar = v.text.toUpper();
             else if (fl == u"/out") a.outVars = v.text.toUpper().split(u'|', Qt::SkipEmptyParts);
-            else if (fl == u"/pubkey") {
-                const auto raw = QByteArray::fromBase64Encoding(v.text.toLatin1(), QByteArray::AbortOnBase64DecodingErrors);
-                if (!raw || raw.decoded.size() != 32) { err(l, v, QStringLiteral("/pubkey must be a base64 Ed25519 public key (32 bytes)")); return; }
-                a.publicKey = v.text;
-            } else if (fl == u"/timeout") {
+            else if (fl == u"/timeout") {
                 bool ok = false;
                 a.timeoutSec = v.text.toInt(&ok);
                 if (!ok || a.timeoutSec < 1 || a.timeoutSec > 120) { err(l, v, QStringLiteral("/timeout must be 1 to 120 seconds")); return; }
@@ -533,7 +528,7 @@ private:
                 a.deactivateUrl = v.text;   // "auto" is resolved below, once the URL is known
             } else { err(l, t[i - 1], QStringLiteral("unknown Activation flag '%1'").arg(t[i - 1].text)); return; }
         }
-        if (pos.size() != 1) { err(l, QStringLiteral("expected: Activation \"https://...\" /page ID /key VAR [/out \"A|B\"] [/pubkey KEY] [/timeout S] [/offline allow|deny] [/deactivate auto|URL]")); return; }
+        if (pos.size() != 1) { err(l, QStringLiteral("expected: Activation \"https://...\" /page ID /key VAR [/out \"A|B\"] [/timeout S] [/offline allow|deny] [/deactivate auto|URL]")); return; }
         if (a.deactivateUrl.compare(u"auto", Qt::CaseInsensitive) == 0) {
             // ".../v1/activate" -> ".../v1/deactivate"
             QUrl u(pos.first());

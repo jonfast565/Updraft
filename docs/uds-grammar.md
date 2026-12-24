@@ -177,10 +177,10 @@ Var EDITION
 Page custom "license" "License"
   Field text LICENSE_KEY "License key" /required /pattern "^[A-Z0-9-]{16,}$$"
 PageEnd
-Activation "https://licensing.example.com/v1/activate" /page license /key LICENSE_KEY /out "EDITION|SEATS" /pubkey "base64…" [/timeout 20] [/offline deny|allow]
+Activation "https://licensing.example.com/v1/activate" /page license /key LICENSE_KEY /out "EDITION|SEATS" [/timeout 20] [/offline deny|allow]
 ```
 The URL must be `https://` (plain `http://` only for `localhost`/`127.0.0.1`); `/page` names a custom page, `/key` a text field on it
-(not one with `/if`); `/out` variables must be declared; `/pubkey` is the server's Ed25519 public key; `/timeout` is 1–120 seconds.
+(not one with `/if`); `/out` variables must be declared; `/timeout` is 1–120 seconds.
 
 **When.** The wizard checks the key when the user leaves its page ("Checking your license…"); a refusal keeps the page open with
 the server's message, an unreachable server offers **Retry**. Silent runs (`--set LICENSE_KEY=…`) check it before the first op;
@@ -192,9 +192,9 @@ variables and `$ACTIVATION` are empty there: guard anything that writes them wit
 
 **Protocol.** `POST` JSON `{product, version, key, machine_id, platform, language, nonce}`; `machine_id` is a SHA-256 of the
 machine id and the product, so the same computer cannot be matched across products. The answer is `200` JSON
-`{ok, message, nonce, values:{NAME: "value"}}`; with `/pubkey` its exact bytes must be signed (Ed25519, base64 in the
-`Updraft-Signature` header), and it must repeat the request's random `nonce`. Only `/out` names are taken from `values`, and the
-server's values replace anything given with `--set`. Redirects are not followed; answers over 64 KB, HTTP errors, unreadable or
+`{ok, message, nonce, values:{NAME: "value"}}`, which must repeat the request's random `nonce`. A setup program with a root certificate
+(built in, or `--root`) takes it only as the text of a signed proof ([central-control.md](central-control.md)), by an account with the right `activation`. Only `/out` names are taken from `values`, and the
+server's values replace anything given with `--set`. Redirects are not followed; answers over 6 MB, HTTP errors, unreadable or
 unsigned answers are refused.
 
 **Freeing the seat.** `Activation … /deactivate auto` (or `/deactivate "https://…/v1/deactivate"`) gives the seat back
@@ -207,9 +207,14 @@ unreachable server or a refusal adds a warning to the uninstall, which still suc
 **The key is never logged.** Every log path (the wizard's activity log, `--log`, `--verbose`, error text) shows it as
 `ABCD…WXYZ`, even where the script itself prints `$LICENSE_KEY`.
 
-**Server.** `apps/updraft-activation-server` is a working server for this protocol (Qt, one executable):
-`updraft-activation-server --generate-key signing.key` prints the public key for `/pubkey`; then
-`updraft-activation-server --port 8443 --data licenses.json --signing-key signing.key --admin-token TOKEN [--tls cert.pem --tls-key key.pem]`.
+**Server.** `apps/updraft-activation-server` is a working server for this protocol (one executable). It signs with a service account of its own:
+```
+updraftctl cert request licences --key-out signing.key --out licences.csr      # on the server
+updraftctl cert issue licences.csr --service --may activation ...              # where the root is
+updraft-activation-server --port 8443 --data licenses.json --signing-key signing.key --trust trust.json --root root.pem --admin-token TOKEN [--tls cert.pem --tls-key key.pem]
+```
+`--trust` is the published trust file, with `trust.json.sig` and `roots.json` beside it; it is read again for each answer, so replace it when a new one is published.
+Its certificate ends after 90 days like any other: renew it, put the new key in `signing.key` and restart. It refuses to start with a key whose answers installers would refuse.
 Keys have an edition, a number of seats, an optional expiry and product, and extra `values`; a computer that activates again
 uses no new seat. The admin API (`Authorization: Bearer TOKEN`) adds, lists, revokes and deletes keys
 (`/admin/keys[/KEY[/revoke]]`), lists and frees activations (`/admin/activations[/KEY[/MACHINE]]`), resets state

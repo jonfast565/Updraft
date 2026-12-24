@@ -55,7 +55,6 @@ const std::map<std::string, Named> &names()
         {"scripts.enabled", {"Scripts", "Allowed"}},
         {"scripts.interpreters", {"Scripts", "Interpreters"}},
         {"scripts.max_output_kib", {"Scripts", "Output kept (KiB)"}},
-        {"scripts.encryption", {"Scripts", "Encryption"}},
         {"terminal.enabled", {"Terminal", "Allowed"}},
         {"terminal.max_minutes", {"Terminal", "Longest session (min)"}},
         {"terminal.shell", {"Terminal", "Shell"}},

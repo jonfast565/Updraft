@@ -127,12 +127,6 @@ void ViewerSession::consumed(std::size_t bytes)
     post(a);
 }
 
-std::string ViewerSession::changedKey() const
-{
-    const std::lock_guard lock(m_lock);
-    return m_changedKey;
-}
-
 void ViewerSession::post(const Wire::Any &m)
 {
     const std::string plain = Wire::encode(m);
@@ -167,19 +161,13 @@ void ViewerSession::received(const std::string &message)
 // Nothing the other side says counts until its signature ties this session's keys to the machine's own key.
 void ViewerSession::hello(const std::string &message)
 {
-    using fleet::MachineKey;
+    using fleet::SessionProof;
     const auto h = Handshake::decode(message);
     if (!h) return stop("protocol");
-    const std::string t = MachineKey::transcript(m_opt.session, m_opt.keys.publicKey, h->hostKey, m_opt.machineId, MachineKey::Use::Terminal);
-    if (!base::Crypto::verify(t, h->signature, h->machineKey)) return stop("not-the-machine");
-    const bool known = h->machineKey == m_opt.pinnedKey;
-    if (!known && !m_opt.pinnedKey.empty()) {
-        {
-            const std::lock_guard lock(m_lock);
-            m_changedKey = h->machineKey;
-        }
-        return stop("key-changed");
-    }
+    const std::string t = SessionProof::text(m_opt.session, m_opt.keys.publicKey, h->hostKey, m_opt.machineId, SessionProof::Use::Terminal);
+    if (!SessionProof::signedBy(h->machineKey, h->signature, t)) return stop("not-the-machine");
+    const bool known = h->machineKey == m_opt.expectedKey;
+    if (!known && !m_opt.expectedKey.empty()) return stop("key-changed");
     auto keys = Handshake::viewer(m_opt.keys, h->hostKey, t);
     if (!keys) return stop("protocol");
     const std::string code = keys->code;

@@ -23,13 +23,16 @@ public:
     bool rename(const std::string &from, const std::string &to) override;
     std::unique_ptr<lite::Stream> openPrivate(const std::string &path) override;
     std::string systemVersion() const override;
+    std::vector<Listed> list(const std::string &folder) override;
+    std::unique_ptr<lite::Stream> openLog(const std::string &path) override;
+    std::string realPath(const std::string &folder) const override;
     std::unique_ptr<lite::Stream> connect(const std::string &server, int port, std::string *why) override;
     std::string refusal(const InstallerSpec &spec, const std::string &extension) const override;
     lite::RunResult run(const lite::RunRequest &request) override;
     lite::Charset::Name charset() const override { return lite::Charset::Name::MacRoman; }
 
     // Runs a program of this Mac to its end or to the time limit, in a clean environment and without input.
-    static lite::RunResult execute(std::vector<std::string> line, const std::string &folder, int timeoutSeconds);
+    static lite::RunResult execute(std::vector<std::string> line, const std::string &folder, int timeoutSeconds, const std::string &output = {});
     static std::vector<std::string> packageLine(const std::string &package) { return {"/usr/sbin/installer", "-pkg", package, "-target", "/"}; }
 
     static std::string programFolder();   // where updraft-client is
@@ -41,7 +44,7 @@ protected:
 
 private:
     static std::vector<std::string> commandLine(const lite::RunRequest &request);
-    [[noreturn]] static void become(char *const *argv, const char *folder);
+    [[noreturn]] static void become(char *const *argv, const char *folder, int output);
     static lite::RunResult wait(int child, int seconds);
 };
 

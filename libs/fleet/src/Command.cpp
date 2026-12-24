@@ -1,10 +1,12 @@
 #include "updraft/fleet/Command.h"
 
+#include "updraft/base/Crypto.h"
 #include "updraft/base/Json.h"
 #include "updraft/base/Text.h"
 #include "updraft/base/Url.h"
 #include "updraft/base/Version.h"
 #include "updraft/fleet/ScriptLanguages.h"
+#include "updraft/model/SealedLetter.h"
 #include "updraft/model/TrustFile.h"
 
 #include <algorithm>
@@ -12,6 +14,7 @@
 
 namespace updraft::fleet {
 
+using base::Crypto;
 using base::Json;
 
 namespace {
@@ -82,12 +85,11 @@ bool readTimes(const Json &o, Command *c, std::string *why)
     return true;
 }
 
-// Only machines that are named have a key in it, and a second person could not read what they sign.
+// Only machines that are named have a key in it.
 bool readSealedTargets(const Command &c, std::string *why)
 {
-    if (c.cosign) return reject(why, "a sealed script cannot wait for a second signature");
     if (c.allMachines || !c.hostGroups.empty()) return reject(why, "a sealed script must name its machines");
-    return c.machines.size() == c.sealedScript.keys.size() || reject(why, "a sealed script needs one key for each machine");
+    return SealedLetter::readers(c.sealedScript) > c.machines.size() || reject(why, "a sealed script needs a key for each machine and its signer");
 }
 
 bool readTargets(const Json &o, Command *c, std::string *why)
@@ -129,7 +131,14 @@ public:
         if (!o.contains("script")) return !run || reject(why, "run-script needs a script");
         if (!run) return reject(why, "script belongs to run-script");
         const Json &s = o["script"];
-        return s.contains("sealed") ? SealedScript::read(s, &c->sealedScript, why) : parts(s, &c->script, why);
+        return s.contains("sealed") ? sealed(s, &c->sealedScript, why) : parts(s, &c->script, why);
+    }
+    static bool sealed(const Json &s, std::string *out, std::string *why)   // nothing in clear beside it: some would read it and others not
+    {
+        const auto letter = s.size() == 1 ? Crypto::fromBase64Up(s["sealed"].asString(), CommandCodec::kMaxSealedBytes) : std::nullopt;
+        if (!letter || SealedLetter::readers(*letter) == 0) return reject(why, "script.sealed must be a sealed letter, and alone");
+        *out = *letter;
+        return true;
     }
     static bool parts(const Json &s, Script *out, std::string *why)
     {
@@ -140,7 +149,8 @@ public:
     {
         if (!Field::line(p, 500)) return false;
         const bool posix = p.front() == '/';
-        const bool windows = p.size() >= 3 && std::isalpha(static_cast<unsigned char>(p[0])) && p[1] == ':' && (p[2] == '\\' || p[2] == '/');
+        const char drive = p.size() < 3 ? 0 : char(p[0] | 0x20);
+        const bool windows = drive >= 'a' && drive <= 'z' && p[1] == ':' && (p[2] == '\\' || p[2] == '/');
         return (posix || windows) && !base::Text::contains(p, "/../") && !base::Text::contains(p, "\\..\\");
     }
 
@@ -307,18 +317,14 @@ bool readJob(const Json &o, Command *c, std::string *why)
 }
 
 // The "desktop" object of a desktop command, the "macro" of a macro command and the "terminal" of a terminal command, each
-// required there and refused elsewhere; all name the operator, whom the machine's history and the person at it are told.
+// required there and refused elsewhere. Who asks is never in it: that is whose signature it has.
 bool readDesktop(const Json &o, Command *c, std::string *why)
 {
     const bool desktop = c->action == CommandAction::Desktop, macro = c->action == CommandAction::Macro, terminal = c->action == CommandAction::Terminal;
     if (o.contains("desktop") != desktop) return reject(why, desktop ? "desktop needs its grant" : "desktop belongs to the desktop action");
     if (o.contains("macro") != macro) return reject(why, macro ? "macro needs its steps" : "macro belongs to the macro action");
     if (o.contains("terminal") != terminal) return reject(why, terminal ? "terminal needs its grant" : "terminal belongs to the terminal action");
-    const bool named = desktop || macro || terminal;
-    if (o.contains("operator") != named) return reject(why, "desktop, macro and terminal (and nothing else) name an operator");
-    if (!named) return true;
-    c->operatorName = o["operator"].asString();
-    if (!o["operator"].isString() || !Field::line(c->operatorName, 80)) return reject(why, "operator must be one line of at most 80 characters");
+    if (!desktop && !macro && !terminal) return true;
     if (terminal) return TerminalGrant::read(o["terminal"], &c->terminal, why);
     return desktop ? DesktopGrant::read(o["desktop"], &c->desktop, why) : Macro::read(o["macro"], &c->macro, why);
 }
@@ -465,7 +471,7 @@ std::string CommandCodec::encode(const Command &c)
     if (!c.version.empty()) o.set("version", c.version);
     if (c.overrideWindow) o.set("override_window", true);
     if (!c.acceptLicense.empty()) o.set("accept_license", c.acceptLicense);
-    if (c.action == CommandAction::RunScript) o.set("script", c.sealedScript.empty() ? scriptJson(c.script) : SealedScript::toJson(c.sealedScript));
+    if (c.action == CommandAction::RunScript) o.set("script", c.sealedScript.empty() ? scriptJson(c.script) : Json().set("sealed", Crypto::toBase64(c.sealedScript)));
     if (c.action == CommandAction::Fetch) o.set("fetch", fetchJson(c.fetch));
     if (c.action == CommandAction::Netboot) o.set("netboot", Netboot::toJson(c.netboot));
     if (c.action == CommandAction::Packages) o.set("packages", Packages::toJson(c.packages));
@@ -476,7 +482,6 @@ std::string CommandCodec::encode(const Command &c)
     if (c.action == CommandAction::Desktop) o.set("desktop", DesktopGrant::toJson(c.desktop));
     if (c.action == CommandAction::Terminal) o.set("terminal", TerminalGrant::toJson(c.terminal));
     if (c.action == CommandAction::Macro) o.set("macro", Macro::toJson(c.macro));
-    if (!c.operatorName.empty()) o.set("operator", c.operatorName);
     if (c.allMachines) o.set("all", true);
     if (!c.machines.empty()) o.set("machines", stringArray(c.machines));
     if (!c.hostGroups.empty()) o.set("host_groups", stringArray(c.hostGroups));

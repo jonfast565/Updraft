@@ -19,10 +19,10 @@ struct UPDRAFT_SETUP_EXPORT SetupOptions {
     // --sha256 HEX: the package must have this hash. Checked on a private copy, which is the only file read afterwards
     // (the agent passes the signed manifest's hash; an elevated relaunch passes the hash its parent saw).
     std::string expectedSha256;
-    // Package signatures (updraft/package/PackageSignature.h). The trust anchor is the publisher key built into this
-    // installer (CMake UPDRAFT_SETUP_PUBLIC_KEY) or, only when there is none, --public-key. With a key, an unsigned or
-    // wrongly signed package is refused; with no key at all the package is not signature-checked.
-    std::string publicKey;      // --public-key BASE64|FILE
+    // Package signatures (updraft/package/PackageSignature.h). What counts is the root certificate built into this
+    // installer (CMake UPDRAFT_SETUP_ROOT) or, only when there is none, --root. With one, an unsigned or wrongly signed
+    // package is refused, and an activation server has to prove itself; with none at all neither is checked.
+    std::string root;           // --root FILE, or the text between its BEGIN and END lines
     std::string signatureFile;  // --signature FILE (default: <package>.sig; an SFX uses the signature embedded in it)
     // Set only by embedders (the agent, updraft-swap): the hash comes from a signed manifest, which stands in for a
     // package signature. There is deliberately no command-line option for it (--sha256 does not count).
@@ -55,11 +55,11 @@ struct UPDRAFT_SETUP_EXPORT SetupOptions {
     // --dir DIR, --sections a,b, --uninstall [DIR], --sandbox DIR, --help.
     static SetupOptions parse(const std::vector<std::string> &args);
     static std::string usage();
-    // The publisher key built into this installer ("" = none).
-    static std::string builtInPublicKey();
-    // Which key to trust: the built-in one wins, and an installer that has one refuses a different --public-key.
-    // `given` may be base64 text or a file holding it. Returns false with *err on a refusal or an unreadable key.
-    static bool resolveTrustAnchor(const std::string &builtIn, const std::string &given, std::string *key, std::string *err);
+    // The root certificate built into this installer, as such a text ("" = none).
+    static std::string builtInRoot();
+    // The key of the root to trust, "" = none: the built-in one wins, and an installer that has one refuses another --root.
+    // Returns false with *err on a refusal or an unreadable certificate.
+    static bool resolveRoot(const std::string &builtIn, const std::string &given, std::string *key, std::string *err);
 
 private:
     class Parser;

@@ -98,7 +98,7 @@ std::string Membership::renew(const std::string &random)
     const std::string why = ask("/v1/renew", Json().set("statement", MachineKey::make(me.machine, me.next, me.key)), &a);
     if (!why.empty()) return why;
     if (a.status != 200) return "the server did not take the new key: " + a.body["message"].asString();
-    me.key = std::exchange(me.next, {});
+    me.before = std::exchange(me.key, std::exchange(me.next, {}));
     me.made = m_host.now();
     return save();
 }
@@ -111,7 +111,7 @@ std::string Membership::say(const Json &body, SealedPost::Answer *out)
     return ask("/v1/report", body, out);
 }
 
-bool Membership::take(const Json &answer)
+bool Membership::settings(const Json &answer)
 {
     if (m_config.own.empty()) return false;
     SettingsKeeper keeper = SettingsKeeper::parse(m_state.settings);
@@ -131,7 +131,25 @@ bool Membership::take(const Json &answer)
     return news;
 }
 
-std::string Membership::talk(const Json &about, bool *newSettings)
+std::string Membership::send(std::vector<Json> &records)
+{
+    constexpr std::size_t kMost = SealedPost::kMaxBytes / 2;    // of text: it grows by a third when it is sealed
+    std::size_t sent = 0;
+    std::string why;
+    while (why.empty() && sent < records.size()) {
+        Json some = Json::Array{};
+        std::size_t next = sent;
+        for (std::size_t bytes = 0; next < records.size() && some.size() < 100 && (bytes += records[next].dump().size()) < kMost; ++next) some.push(records[next]);
+        SealedPost::Answer a;
+        why = say(Json().set("machine", m_machine).set("commands", false).set("reports", std::move(some)), &a);
+        if (why.empty() && a.status != 200) why = "The fleet server refused: " + a.body["message"].asString();
+        if (why.empty()) sent = std::max(next, sent + 1);       // one that is too large would hold up the rest for good
+    }
+    records.erase(records.begin(), records.begin() + std::ptrdiff_t(sent));
+    return why;
+}
+
+std::string Membership::talk(const Json &about, Commands &commands, bool take, bool *newSettings)
 {
     *newSettings = false;
     if (!m_config.report.server) return {};
@@ -143,6 +161,7 @@ std::string Membership::talk(const Json &about, bool *newSettings)
         if (why = join(); !why.empty()) return "This computer could not join: " + why;
     if (!me.joined() || me.machine != m_machine) return "This computer has not joined the fleet: it needs an enrolment code";
 
+    if (why = send(commands.output()); !why.empty()) return why;    // before the results, which end a command's output
     const std::string now = Crypto::sha256Hex(about.dump());
     const bool tell = now != m_state.told || !m_state.toldAt || m_host.now() - *m_state.toldAt >= std::chrono::hours(24) || m_host.now() < *m_state.toldAt;
     Json reports = Json::Array{}, groups = Json::Array{};
@@ -154,7 +173,9 @@ std::string Membership::talk(const Json &about, bool *newSettings)
         Json seen = keeper.seen(m_config.locks), not_here = Json::Array{};
         for (const std::string &path : CentralSettings::ignored(keeper)) not_here.push(path);
         if (not_here.size() > 0) seen.set("ignored", std::move(not_here));
-        return Json().set("machine", m_machine).set("host_groups", groups).set("commands", false).set("settings_seen", std::move(seen)).set("reports", reports);
+        Json all = Json().set("machine", m_machine).set("host_groups", groups).set("commands", false).set("settings_seen", std::move(seen)).set("reports", reports);
+        if (take) commands.describe(&all);
+        return all;
     };
     SealedPost::Answer a;
     if (why = say(body(), &a); !why.empty()) return why;
@@ -162,10 +183,11 @@ std::string Membership::talk(const Json &about, bool *newSettings)
     m_state.unsent.clear();
     if (tell) { m_state.told = now; m_state.toldAt = m_host.now(); }
     const std::string seen = m_state.settings;
-    *newSettings = take(a.body);
+    *newSettings = settings(a.body);
     if (why = save(); !why.empty()) { *newSettings = false; return why; }
+    if (take && !*newSettings) commands.take(a.body["commands"]);
     // That settings were refused, or work, is told at once, not at the next check.
-    if (!*newSettings && m_state.settings != seen) { reports = Json::Array{}; SealedPost::Answer more; say(body(), &more); }
+    if (!*newSettings && m_state.settings != seen) { take = false; reports = Json::Array{}; SealedPost::Answer more; say(body(), &more); }
     return renew(a.random);
 }
 

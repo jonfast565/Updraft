@@ -4,7 +4,7 @@
 #include "updraft/base/Url.h"
 #include "updraft/bundle/BundleReader.h"
 #include "updraft/keys/SigningKey.h"
-#include "updraft/sealed/SealedBox.h"
+#include "SealedCommand.h"
 
 #include <iostream>
 
@@ -15,18 +15,6 @@ using updraft::base::Url;
 namespace {
 constexpr int kOk = 0, kFail = 1, kUsage = 2;
 int fail(const std::string &why, int code = kFail) { std::cerr << "error: " << why << "\n"; return code; }
-}
-
-updraft::fleet::Collect BundleCommand::wanted(const updraft::base::CommandLine &p, const std::string &signingKey, std::string *why)
-{
-    updraft::fleet::Collect c;
-    c.names = p.values("entry");
-    c.vms = p.values("vm");
-    const auto keys = updraft::sealed::SealedBox::keysFor(signingKey);
-    if (c.names.empty() && c.vms.empty()) *why = "collect needs --entry NAME (a name in the machine's collect.entries) or --vm NAME (a picture of its screen), both repeatable";
-    else if (!keys) *why = "that key cannot be used to seal the files";
-    else c.sealTo = keys->publicKey;
-    return c;
 }
 
 std::optional<std::string> BundleCommand::pieces(const std::string &command, const std::string &machine, const Call &call, std::string *why)
@@ -55,10 +43,12 @@ int BundleCommand::save(const updraft::base::CommandLine &p, const Call &call)
     if (keys.empty()) return fail(why, kUsage);
     const auto text = pieces(command, machines[0], call, &why);
     if (!text) return fail(why);
+    const auto machine = SealedCommand::machineKeys(p, {p.value("server"), p.value("token")}, machines[0]);
     updraft::bundle::BundleReader::Bundle b;
     for (const std::string &key : keys)
-        if (b = updraft::bundle::BundleReader::open(*text, key, command, machines[0]); b.ok()) break;
+        if (b = updraft::bundle::BundleReader::open(*text, key, command, machines[0], machine); b.ok()) break;
     if (!b.ok()) return fail(b.problem);
+    if (b.unchecked) std::cerr << "warning: nobody has vouched for this machine: it can't be told whether it sent these\n";
     if (!Fs::writeFileAtomic(out, b.tar, Fs::Access::Private, &why)) return fail(why);
     for (const std::string &f : b.files) std::cout << f << "\n";
     std::cerr << b.files.size() << " file(s) in " << out << "\n";

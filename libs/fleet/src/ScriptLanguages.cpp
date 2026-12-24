@@ -1,11 +1,8 @@
 #include "updraft/fleet/ScriptLanguages.h"
 
-#include "updraft/base/Fs.h"
-#include "updraft/base/Process.h"
 #include "updraft/base/Text.h"
 
 #include <algorithm>
-#include <filesystem>
 
 namespace updraft::fleet {
 
@@ -19,18 +16,19 @@ constexpr std::string_view kBom = "\xEF\xBB\xBF";
 std::vector<Def> makeTable()
 {
     const std::vector<std::string> unix{"macos", "linux"}, everywhere{"macos", "linux", "windows"}, windows{"windows"};
+    const std::vector<std::string> shells{"macos", "linux", "macosx"}, batch{"windows", "windows9x"}, apple{"macos", "macosx", "macos9"};   // the last ones: docs/old-systems.md
     const auto Lf = Def::Eol::Lf, Crlf = Def::Eol::Crlf;
     // None of them reads a profile, an rc file or an options variable (the agent also scrubs the environment).
     return {
-        {"sh", "Shell (sh)", {"sh"}, {"sh"}, unix, "sh", "", {}, {}, "script.sh", Lf, false, "no-sh", "", "#"},
-        {"bash", "Bash", {"bash"}, {"bash"}, unix, "bash", "", {}, {"--noprofile", "--norc"}, "script.sh", Lf, false, "no-bash", "", "#"},
-        {"zsh", "Zsh", {"zsh"}, {"zsh"}, unix, "zsh", "", {}, {"-f"}, "script.zsh", Lf, false, "no-zsh", "", "#"},
+        {"sh", "Shell (sh)", {"sh"}, {"sh"}, shells, "sh", "", {}, {}, "script.sh", Lf, false, "no-sh", "", "#"},
+        {"bash", "Bash", {"bash"}, {"bash"}, shells, "bash", "", {}, {"--noprofile", "--norc"}, "script.sh", Lf, false, "no-bash", "", "#"},
+        {"zsh", "Zsh", {"zsh"}, {"zsh"}, shells, "zsh", "", {}, {"-f"}, "script.zsh", Lf, false, "no-zsh", "", "#"},
         // Windows PowerShell 5.1 reads a file without a byte order mark as ANSI, so its scripts are written with one.
         {"powershell", "Windows PowerShell", {"ps1"}, {"powershell"}, windows, "powershell", "", {{"SystemRoot", "System32/WindowsPowerShell/v1.0"}},
          {"-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File"}, "script.ps1", Lf, true, "no-powershell", "", "#"},
         {"pwsh", "PowerShell 7", {"ps1"}, {"pwsh"}, everywhere, "pwsh", "", {{"ProgramFiles", "PowerShell/7"}}, {"-NoProfile", "-NonInteractive", "-File"},
          "script.ps1", Lf, true, "no-pwsh", "", "#"},
-        {"cmd", "Windows batch (cmd)", {"cmd", "bat"}, {}, windows, "cmd", "", {}, {"/d", "/c"}, "script.cmd", Crlf, false, "no-cmd", "", "REM"},
+        {"cmd", "Windows batch (cmd)", {"cmd", "bat"}, {}, batch, "cmd", "", {}, {"/d", "/c"}, "script.cmd", Crlf, false, "no-cmd", "", "REM"},
         {"python3", "Python 3", {"py"}, {"python3", "python"}, everywhere, "python3", "python", {{"ProgramFiles", "Python3*"}}, {"-I"}, "script.py", Lf, false,
          "no-python", "", "#"},
         // Perl and Ruby are not looked for on Windows: their installers use C:\Strawberry and C:\Ruby…, folders other users may write to.
@@ -39,12 +37,12 @@ std::vector<Def> makeTable()
         // .cjs: always CommonJS, whatever a package.json in a folder above says.
         {"node", "JavaScript (Node.js)", {"js", "cjs"}, {"node", "nodejs"}, everywhere, "node", "", {{"ProgramFiles", "nodejs"}}, {}, "script.cjs", Lf, false,
          "no-node", "", "//"},
-        {"osascript", "AppleScript", {"applescript"}, {"osascript"}, {"macos"}, "osascript", "", {}, {}, "script.applescript", Lf, false, "no-applescript", "", "--"},
+        {"osascript", "AppleScript", {"applescript"}, {"osascript"}, apple, "osascript", "", {}, {}, "script.applescript", Lf, false, "no-applescript", "", "--"},
     };
 }
 
 struct PlatformName { const char *id, *name; };
-const PlatformName kPlatforms[] = {{"macos", "macOS"}, {"linux", "Linux"}, {"windows", "Windows"}};
+const PlatformName kPlatforms[] = {{"macos", "macOS"}, {"linux", "Linux"}, {"windows", "Windows"}, {"windows9x", "Windows 95 to 7"}, {"macosx", "old Mac OS X"}, {"macos9", "Mac OS 9"}};
 
 std::string_view firstLine(std::string_view body)
 {
@@ -93,19 +91,6 @@ std::string withoutMinorVersion(std::string name)
 }
 
 bool has(const std::vector<std::string> &v, std::string_view x) { return std::find(v.begin(), v.end(), x) != v.end(); }
-
-// The newest folder in `parent` whose name starts with `prefix`: "Python313" is newer than "Python39".
-std::string newestFolder(const std::string &parent, const std::string &prefix)
-{
-    std::string best;
-    std::error_code ec;
-    for (std::filesystem::directory_iterator it(base::Fs::path(parent), ec), end; !ec && it != end; it.increment(ec)) {
-        const std::string name = base::Fs::utf8(it->path().filename());
-        if (name.compare(0, prefix.size(), prefix) != 0) continue;
-        if (name.size() > best.size() || (name.size() == best.size() && name > best)) best = name;
-    }
-    return best.empty() ? std::string() : parent + "/" + best;
-}
 
 std::string code(const std::string &s) { return "`" + s + "`"; }
 
@@ -208,55 +193,6 @@ std::string ScriptLanguages::fileBytes(std::string_view id, std::string_view bod
     const Def *d = find(id);
     const bool add = d && d->utf8Bom && body.substr(0, kBom.size()) != kBom;
     return (add ? std::string(kBom) : std::string()) + std::string(body);
-}
-
-std::string ScriptLanguages::systemPath(const std::string &os)
-{
-    if (os != "windows") return "/usr/bin:/bin:/usr/sbin:/sbin";
-    const std::string root = base::Environment::system().value("SystemRoot");
-    return root + "\\System32;" + root + ";" + root + "\\System32\\Wbem;" + root + "\\System32\\WindowsPowerShell\\v1.0";
-}
-
-std::vector<std::string> ScriptLanguages::folders(const Def &def, const std::string &os)
-{
-    const bool windows = os == "windows";
-    std::vector<std::string> out = Text::split(systemPath(os), windows ? ';' : ':');
-    if (!windows) {
-        for (const char *d : {"/usr/local/bin", "/opt/homebrew/bin"}) out.push_back(d);
-        return out;
-    }
-    for (const Def::Place &p : def.windowsPlaces) {
-        const std::string root = base::Environment::system().value(p.variable);
-        if (root.empty()) continue;
-        const bool newest = !p.sub.empty() && p.sub.back() == '*';
-        out.push_back(newest ? newestFolder(root, p.sub.substr(0, p.sub.size() - 1)) : root + "/" + p.sub);
-    }
-    return out;
-}
-
-std::string ScriptLanguages::locate(std::string_view id, const std::string &os)
-{
-    const Def *d = find(id);
-    if (!d || !d->runsOn(os)) return {};
-    const bool windows = os == "windows";
-    const std::string exe = windows ? (d->windowsProgram.empty() ? d->program : d->windowsProgram) + ".exe" : d->program;
-    for (const std::string &dir : folders(*d, os)) {
-        if (dir.empty()) continue;
-        const std::string candidate = base::Fs::utf8(base::Fs::path(dir) / exe);
-        if (!base::Process::findExecutable(candidate).empty()) return candidate;
-    }
-    return {};
-}
-
-std::vector<std::string> ScriptLanguages::commandLine(std::string_view id, const std::string &file, const std::string &os)
-{
-    const std::string program = locate(id, os);
-    if (program.empty()) return {};
-    std::vector<std::string> line{program};
-    const Def *d = find(id);
-    line.insert(line.end(), d->before.begin(), d->before.end());
-    line.push_back(file);
-    return line;
 }
 
 std::string ScriptLanguages::markdown()

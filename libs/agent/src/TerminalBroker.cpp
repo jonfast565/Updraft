@@ -74,12 +74,11 @@ std::string TerminalBroker::refusal(const fleet::Command &c) const
 
 std::string TerminalBroker::open(const fleet::Command &c)
 {
-    using fleet::MachineKey;
+    using fleet::SessionProof;
     const fleet::TerminalGrant &g = c.terminal;
     const auto shell = terminal::Shell::find(m_opt.config.shell, nullptr);
-    MachineKey key;
     if (!shell) return "no-shell";
-    if (!key.load(m_opt.keyFile, nullptr)) return "key";
+    if (!m_opt.identity || !m_opt.identity->joined()) return "key";
     HostSession::Options o = m_opt.session;
     o.session = g.session;
     o.viewerKey = g.viewerKey;
@@ -92,8 +91,8 @@ std::string TerminalBroker::open(const fleet::Command &c)
     e.live = [this, turn] { later(turn, [this] { onLive(); }); };
     e.ended = [this, turn](const HostSession::Summary &s) { later(turn, [this, s] { onEnded(s); }); };
     m_session = std::make_unique<HostSession>(std::move(o), std::move(e));
-    const std::string t = MachineKey::transcript(g.session, g.viewerKey, m_session->publicKey(), m_opt.machineId, MachineKey::Use::Terminal);
-    m_session->start({key.publicKey(), key.sign(t)}, m_opt.connect(g.relay, g.session, m_opt.ticket(g.session)));
+    const std::string t = SessionProof::text(g.session, g.viewerKey, m_session->publicKey(), m_opt.machineId, SessionProof::Use::Terminal);
+    m_session->start({m_opt.identity->key(), m_opt.identity->sign(DocumentKind::Session, t)}, m_opt.connect(g.relay, g.session, m_opt.ticket(g.session)));
     return {};
 }
 

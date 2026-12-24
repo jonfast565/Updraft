@@ -30,7 +30,7 @@ public:
     void nothingRunsBeforeTheMachineIsRecognised()
     {
         Rig r;
-        r.viewer.pinnedKey.clear();
+        r.viewer.expectedKey.clear();
         r.startBoth();
         REQUIRE_MESSAGE(r.waitFor([&] { return r.answered; }), r.said());
         REQUIRE((!r.known && r.seenKey == r.machine.publicKey && r.code.size() == 6));
@@ -46,14 +46,13 @@ public:
     void anotherMachineIsNotTalkedTo()
     {
         Rig changed;
-        changed.viewer.pinnedKey = base::Crypto::generateKeyPair().publicKey;
+        changed.viewer.expectedKey = base::Crypto::generateKeyPair().publicKey;
         changed.startBoth();
         REQUIRE(changed.waitFor([&] { return !changed.viewerEnded.empty(); }));
         UPDRAFT_COMPARE(changed.viewerEnded, std::string("key-changed"));
-        REQUIRE(changed.v->changedKey() == changed.machine.publicKey);
         // a signature made for screen sharing does not open a terminal
         Rig desk;
-        desk.signedFor = fleet::MachineKey::Use::Desktop;
+        desk.signedFor = fleet::SessionProof::Use::Desktop;
         desk.startBoth();
         REQUIRE(desk.waitFor([&] { return !desk.viewerEnded.empty(); }));
         UPDRAFT_COMPARE(desk.viewerEnded, std::string("not-the-machine"));
@@ -193,7 +192,7 @@ public:
         UPDRAFT_COMPARE(nobody.summary->reason, std::string("no-viewer"));
 
         Rig undecided;
-        undecided.viewer.pinnedKey.clear();
+        undecided.viewer.expectedKey.clear();
         undecided.host.compareWithin = std::chrono::milliseconds(500);
         undecided.startBoth();
         REQUIRE(undecided.waitFor([&] { return undecided.summary.has_value(); }));

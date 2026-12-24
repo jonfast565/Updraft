@@ -46,6 +46,27 @@ public:
         REQUIRE(refused > kTextIters / 2);
     }
 
+    // What a setup program goes by: it may refuse a mangled one, or take the very text that was signed.
+    void aMangledProof()
+    {
+        test::Random rng(0xCA44);
+        test::TestFleet f;
+        const std::string pat = f.person("pat", {"release"}), text = R"({"sha256":"ab","size":12})", root = f.root.front().key();
+        f.changeRoot();
+        const std::string good = CarriedProof::make(DocumentKind::Package, text, pat, f.carried());
+        std::string why;
+        REQUIRE_MESSAGE(CarriedProof::check(DocumentKind::Package, Right::kRelease, good, root, &why), why);
+        for (int i = 0; i < kTextIters; ++i) {
+            const std::string bad = mutate(rng, good);
+            why.clear();
+            const auto read = CarriedProof::check(DocumentKind::Package, Right::kRelease, bad, root, &why);
+            if (!read) REQUIRE(!why.empty());
+            else REQUIRE((read->text == text && read->signer == "pat"));
+            (void)CarriedProof::textOf(bad);
+            (void)Trust::rootKeyInText(mutate(rng, f.root.front().pem()));
+        }
+    }
+
     void aMangledRecordTrustsNoStranger()
     {
         test::Random rng(0x5E7);
@@ -268,6 +289,7 @@ public:
 };
 
 UPDRAFT_CASE(TstFuzzKeys, aMangledTrustFile)
+UPDRAFT_CASE(TstFuzzKeys, aMangledProof)
 UPDRAFT_CASE(TstFuzzKeys, aMangledRecordTrustsNoStranger)
 UPDRAFT_CASE(TstFuzzKeys, aMangledMachine)
 UPDRAFT_CASE(TstFuzzKeys, aMangledSealedPost)

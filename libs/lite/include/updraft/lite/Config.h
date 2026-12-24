@@ -4,6 +4,7 @@
 #include "updraft/lite/Paths.h"
 
 #include <cstdint>
+#include <map>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -42,7 +43,18 @@ struct UPDRAFT_LITE_EXPORT Config {
         std::optional<Address> server;
         bool state = true;             // what is installed here and how installs ended
         bool telemetry = false;        // the system's version and how long it runs
+        bool commands = false;         // takes signed commands from the server's answers
     } report;
+    struct Scripts {                   // of signed commands: off until they are turned on and their languages named
+        bool enabled = false;
+        std::vector<std::string> interpreters;
+        int maxOutputKib = 1024;
+    } scripts;
+    struct Collect {                   // files a signed command may ask for, by name
+        bool enabled = false;
+        std::map<std::string, std::vector<std::string>> entries;   // name -> full paths, * and ? in the file name
+        int maxKib = 2048;
+    } collect;
     std::string enrolCode;             // joins the fleet with it, then takes it out of the file
     std::vector<std::string> locks;    // settings the fleet can't change here
     std::string own;                   // the file as it is; "" = the fleet decides nothing here

@@ -25,14 +25,14 @@ struct UPDRAFT_SETUP_EXPORT ActivationOutcome {
 
 // One request to an activation server (protocol: docs/uds-grammar.md, "License activation"):
 //   POST {product, version, key, machine_id, platform, language, nonce} as JSON
-//   200  {ok, message, nonce, values:{NAME: value}}, signed with Ed25519 over the exact body bytes in the
-//        Updraft-Signature header (checked when the script gives /pubkey)
+//   200  {ok, message, nonce, values:{NAME: value}}, or a CarriedProof of kind `activation` with that as its text. Where the
+//        setup knows its publisher's root certificate, it has to be one, by an account with the right `activation`.
 // The answer must repeat the request's random nonce, so a recorded answer cannot be replayed.
 class UPDRAFT_SETUP_EXPORT ActivationClient {
 public:
     struct Request {
         std::string url, product, version, key, platform, language;
-        std::string publicKey;              // base64 Ed25519; "" = answers are not signature-checked
+        std::string rootKey;                // 32 raw bytes; "" = answers are not signature-checked
         std::vector<std::string> outVars;   // the values the script accepts
         int timeoutSec = 20;
         // Deactivation (uninstall): url is the /deactivate address, and the key is identified only by its SHA-256
@@ -69,7 +69,7 @@ private:
     static std::string requestBody(const Request &r, const std::string &nonce);
     void finish(const ActivationOutcome &o);
     ActivationOutcome evaluate(const base::Error *error, bool timedOut) const;
-    ActivationOutcome evaluateBody() const;
+    static ActivationOutcome evaluateBody(const Request &r, const std::string &nonce, const std::string &text);
 
     io::HttpClient &m_http;
     std::shared_ptr<io::HttpCall> m_call;   // the request running, if any

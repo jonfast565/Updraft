@@ -89,6 +89,9 @@ std::vector<std::pair<std::string, std::string>> Engine::facts() const
         const std::size_t not_here = CentralSettings::ignored(keeper).size();
         out.push_back({"Fleet server", m_config.report.server->text() + (m_fleetTrouble.empty() ? me.joined() ? "" : ", not joined" : ": " + m_fleetTrouble)});
         if (me.joined()) out.push_back({"Key of this computer", KeyFingerprint::of(std::string_view(me.key).substr(32))});
+        const std::string more = std::string(m_config.scripts.enabled ? ", scripts" : "") + (m_config.collect.enabled ? ", files" : "");
+        out.push_back({"Commands", m_config.report.commands ? "yes" + more : "no"});
+        if (!m_state.commands.last.empty()) out.push_back({"Last command", m_state.commands.last});
         out.push_back({"Settings by the fleet", std::to_string(set) + (not_here ? ", " + std::to_string(not_here) + " of them not possible here" : "")});
     }
     if (!m_config.locks.empty()) out.push_back({"Locked here", Text::join(m_config.locks, ", ")});
@@ -108,20 +111,54 @@ bool Engine::open(std::string *why)
     for (auto &[name, p] : m_state.products)
         if (p.restartAsked && started > *p.restartAsked) p.restartAsked.reset();
     if (!nameMachine(why)) return false;
-    if (hasFleet()) m_membership = std::make_unique<Membership>(m_host, m_config, m_state, m_trust, scopeId(), [this](std::string *w) { return m_file.save(m_state, w); });
+    if (!hasFleet()) return true;
+    const auto save = [this](std::string *w) { return m_file.save(m_state, w); };
+    m_membership = std::make_unique<Membership>(m_host, m_config, m_state, m_trust, scopeId(), save);
+    m_commands = std::make_unique<Commands>(m_host, m_config, m_state, m_trust, scopeId(), m_folder, save);
+    m_commands->interrupted();
     return true;
 }
 
-bool Engine::talk()
+bool Engine::talk(bool takeCommands)
 {
     if (!m_membership) return false;
     m_host.working("Asking the fleet server");
     const std::string trust = followTrust();       // it says which server is the fleet's
     bool news = false;
-    m_fleetTrouble = m_membership->talk(about(), &news);
+    m_fleetTrouble = m_membership->talk(about(), *m_commands, takeCommands, &news);
     if (!m_fleetTrouble.empty() && !trust.empty()) m_fleetTrouble += " (" + trust + ")";
     if (!m_config.enrolCode.empty() && m_state.member.joined()) Membership::dropCode(m_host, m_folder);   // others could read it; used twice it does no harm
     return news;
+}
+
+void Engine::obey()
+{
+    if (!hasOrders()) return;
+    std::string why;
+    m_commands->run({[this, &why] { return check(&why); }, [this](const fleet::Command &c) { return ordered(c); }});
+}
+
+// As a person here would, but for what the command says itself: the licence, and whether it waits for the publisher's time.
+Commands::Outcome Engine::ordered(const fleet::Command &c)
+{
+    const Product *product = m_config.product(c.product);
+    if (!product) return {"refused", "no-product"};
+    std::string why;
+    if (!c.acceptLicense.empty() && !Words::has(m_config.external.licenses, c.acceptLicense)) {
+        m_config.external.licenses.push_back(c.acceptLicense);   // for this run
+        m_offers.clear();
+    }
+    if (m_offers.empty() && !check(&why)) return {"failed", "check"};
+    const Offer offer = m_offers[c.product];
+    if (offer.kind == Offer::Kind::Current) {
+        const auto &installed = m_state.products[c.product].installed;
+        return installed && (c.version.empty() || installed->toString() == c.version) ? Commands::Outcome{"applied", ""} : Commands::Outcome{"failed", "install"};
+    }
+    const bool may = offer.kind == Offer::Kind::Ready || (offer.kind == Offer::Kind::Waiting && c.overrideWindow);
+    if (offer.kind == Offer::Kind::Waiting && !may) return {"refused", "held"};
+    if (!may || (!c.version.empty() && offer.version->toString() != c.version)) return {"failed", "install"};
+    if (offer.artifact.installer->attended) return {"refused", "attended"};
+    return run(*product, offer, &why) ? Commands::Outcome{"applied", ""} : Commands::Outcome{"failed", "install"};
 }
 
 // No names of people, files or computers: as the agent's reports.

@@ -68,7 +68,7 @@ bool exists(const std::string &path)
 
 std::optional<std::string> read(const std::string &path) { return Fs::readFile(path, kMaxDocument); }
 
-// Shared files (manifests, policies, the public key) are readable like any output; never a half-written one.
+// Shared files (manifests, policies) are readable like any output; never a half-written one.
 bool write(const std::string &path, std::string_view data, std::string *why)
 {
     return Fs::writeFileAtomic(path, data, Fs::Access::KeepOrShared, why);
@@ -518,26 +518,6 @@ int releaseSigner(const CommandLine &p, const std::string &key)
 
 } // namespace
 
-// ------------------------------------------------------------------------------------------------ keygen
-int PublishCommands::keygen(const std::vector<std::string> &args)
-{
-    CommandLine p("updraftctl keygen", "Make an Ed25519 signing key pair");
-    p.add({"out", "prefix", "Write PREFIX.key (secret, mode 0600) and PREFIX.pub", ""});
-    int code = kOk;
-    if (!parse(p, args, &code)) return code;
-    if (!p.isSet("out")) return usage("keygen needs --out PREFIX (the secret key is never printed)");
-    const std::string prefix = p.value("out");
-    if (exists(prefix + ".key") || exists(prefix + ".pub")) return fail(prefix + ".key/.pub already exist; refusing to overwrite a signing key");
-    const auto kp = base::Crypto::generateKeyPair();
-    const std::string pub = base::Crypto::toBase64(kp.publicKey);
-    std::string why;
-    if (!Fs::writeFileAtomic(prefix + ".key", base::Crypto::toBase64(kp.secretKey) + "\n", Fs::Access::Private, &why) || !write(prefix + ".pub", pub + "\n", &why))
-        return fail(why);
-    std::cout << "public key (for installers that check packages; a person or a service gets a certificate: updraftctl cert request):\n" << pub << "\n"
-              << "secret key written to " << prefix << ".key — keep it in a secret store.\n";
-    return kOk;
-}
-
 int PublishCommands::release(const std::vector<std::string> &args)
 {
     if (args.empty() || args[0] != "create") {
@@ -595,7 +575,8 @@ int PublishCommands::release(const std::vector<std::string> &args)
 
 int PublishCommands::signPackage(const std::vector<std::string> &args)
 {
-    CommandLine p("updraftctl sign-package", "Sign a package for installers that know the publisher key");
+    CommandLine p("updraftctl sign-package", "Sign a package for installers that know your fleet's root certificate");
+    TrustOption::add(&p);
     p.add(kKey).add({"output", "file", "Signature file (default: PACKAGE.sig)", "", {"o"}}).positionals(1, 1, "PACKAGE.upkg");
     int code = kOk;
     if (!parse(p, args, &code)) return code;
@@ -605,11 +586,17 @@ int PublishCommands::signPackage(const std::vector<std::string> &args)
     std::int64_t size = 0;
     const auto digest = base::Sha256::file(pkgPath, &size);
     if (!digest) return fail("cannot read " + pkgPath);
-    const std::string sig = pkg::PackageSignature::sign(base::Crypto::toHex(*digest), size, *key);
-    const std::string outPath = p.isSet("output") ? p.value("output") : pkgPath + ".sig";
     std::string why;
-    if (sig.empty() || !write(outPath, sig, &why)) return fail("cannot write " + outPath + " " + why);
-    std::cout << "wrote " << outPath << " (installers with this publisher key accept " << pkgPath << " only together with it;\n"
+    TrustOption::Files trust;
+    const auto fleet = TrustOption::fleet(p, TrustOption::Fetch(), &why, &trust);
+    if (!fleet) return fail(why);
+    // An installer checks it alone, from the root it was built with: so does this.
+    const std::string hash = base::Crypto::toHex(*digest), sig = pkg::PackageSignature::sign(hash, size, *key, {trust.json, trust.signature, trust.roots});
+    why = sig.empty() ? "the key is not a signing key" : pkg::PackageSignature::verify(sig, hash, size, fleet->roots().front().key());
+    if (!why.empty()) return fail("installers would refuse this signature: " + why);
+    const std::string outPath = p.isSet("output") ? p.value("output") : pkgPath + ".sig";
+    if (!write(outPath, sig, &why)) return fail("cannot write " + outPath + " " + why);
+    std::cout << "wrote " << outPath << " (installers with your root certificate accept " << pkgPath << " only together with it;\n"
               << "updraftctl sfx embeds it automatically)\n";
     return kOk;
 }

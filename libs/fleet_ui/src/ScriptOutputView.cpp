@@ -178,6 +178,7 @@ ScriptOutputWatcher::ScriptOutputWatcher(QtFleetClient *client, ScriptOutputView
     connect(client, &QtFleetClient::keysChanged, this, &ScriptOutputWatcher::again);
     connect(view, &ScriptOutputView::saveFilesRequested, this, [this] {
         CollectedFilesDialog d(m_command, m_machine, m_view->files(), nullptr, m_view->window());
+        d.setMachineKeys(m_client->machineKeys(m_machine));
         if (m_view->hasPictures()) d.offerPictures();
         d.exec();
     });

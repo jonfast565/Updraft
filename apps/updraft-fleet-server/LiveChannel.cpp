@@ -36,7 +36,6 @@ const EntryTopics &topicsOf(const std::string &type)
         {"command_output", {}, true},
         {"install_log", {}, true, true},
         {"telemetry", {"machines", "compliance"}},
-        {"machine_key", {"machines"}},
         {"machine_wake", {}},
         {"trust", {"machines"}},
     };

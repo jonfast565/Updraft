@@ -3,6 +3,7 @@
 #include "updraft/lite/Host.h"
 #include "updraft/base/Time.h"
 #include "updraft/base/Version.h"
+#include "updraft/fleet/CommandSigner.h"
 #include "updraft/model/AcceptedSerials.h"
 
 #include <cstdint>
@@ -48,10 +49,16 @@ struct UPDRAFT_LITE_EXPORT State {
         std::string code;                        // the hash of the enrolment code that was used
         base::TimePoint made{};                  // when the key was made
         std::int64_t counter = 0;
+        std::string before;                      // the key it had before this one: what was sealed to that still opens
         std::string run;                         // of the next request: the server's last answer said it
         bool joined() const { return !key.empty(); }
     } member;
     std::string settings;               // SettingsKeeper::dump(), "" = none came
+    struct Commands {                   // signed ones that were taken here (lite::Commands)
+        fleet::Serials used, usedCosigned;
+        std::vector<std::string> open;           // their results are not known yet
+        std::string last;                        // what the last one was, for a person to read
+    } commands;
     std::vector<std::string> unsent;    // reports about installs, oldest first
     static constexpr std::size_t kMaxUnsent = 50;
     std::string told;                   // a hash of what the server knows of this computer...

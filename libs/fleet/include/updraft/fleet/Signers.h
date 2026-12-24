@@ -18,6 +18,7 @@ struct UPDRAFT_FLEET_EXPORT Signer {
     std::string account;       // its id; "" when the trust file does not know the key
     std::string label;         // as the trust file gives it, "" when it gives none
     std::string fingerprint;
+    std::string key = {};      // the key itself, 32 raw bytes: what it asked for is sealed to it; "" when the trust file does not know it
     std::string name() const;  // the label, the id, or "unknown key 0123456789abcdef"
     static Signer of(const Trust &trust, std::string_view fingerprint);
     friend bool operator==(const Signer &, const Signer &) = default;
@@ -27,6 +28,7 @@ struct UPDRAFT_FLEET_EXPORT Signer {
 // the command or said by the server.
 struct UPDRAFT_FLEET_EXPORT SignedBy {
     std::vector<Signer> signers;   // in the order of the trust file: the order in the envelope is the relay's to choose
+    std::vector<std::string> keys() const;   // of all of them
     std::string describe() const;  // for the person at the screen: "Alex from IT and Sam"
 };
 

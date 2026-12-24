@@ -1,28 +1,28 @@
 #pragma once
-#include "updraft/base/Json.h"
+#include "updraft/fleet/Command.h"
 #include "updraft/fleet/Export.h"
+#include "updraft/model/SealedLetter.h"
 
-#include <cstddef>
+#include <functional>
+#include <optional>
 #include <string>
-#include <vector>
+#include <string_view>
 
 namespace updraft::fleet {
 
-// A script only the machines it is for, and whoever signed it, can read. The text is encrypted once with a one-time key, and
-// that key is sealed to each machine and to the signer. This is only the shape of it; sealed_script::ScriptSealer makes and opens it.
-struct UPDRAFT_FLEET_EXPORT SealedScript {
-    static constexpr std::size_t kMaxMachines = 256;
-    static constexpr std::size_t kMaxData = 100 * 1024;   // encrypted
-    static constexpr std::size_t kKeyBytes = 32;          // X25519
-    static constexpr std::size_t kSlotBytes = 80;         // a 32-byte key in a sealed box
-    std::string data;                  // raw bytes, base64 on the wire, as are the others
-    std::vector<std::string> keys;     // one for each of the command's machines, in the same order
-    std::string own;                   // the signer's
-    std::string sealTo;                // the signer's public key: the output comes back sealed to it
+// Opens the script of a run-script command, which travels as a SealedLetter tied to the command and the account (sealed_script::ScriptSealer
+// makes them). For every machine, also the old ones.
+class UPDRAFT_FLEET_EXPORT SealedScript {
+public:
+    using Open = std::function<SealedLetter::Opened(std::string_view about, std::string_view letter)>;   // with a secret key somebody else holds
 
-    bool empty() const { return data.empty(); }
-    static bool read(const base::Json &o, SealedScript *out, std::string *why);
-    static base::Json toJson(const SealedScript &s);
+    static std::string about(const Command &c) { return "script\n" + c.id + "\n" + c.account; }
+    // The script of a command whose signature was checked, or of one that waits for a second signature.
+    static std::optional<Script> open(const Command &c, const Open &with, std::string *why);
+    // For the machine that runs it: fills in the script of a run-script command. "" when it may go on, else the refusal code: clear-text
+    // (whoever passed it on could have read it), sealed-key (not for this machine's key, or damaged) or script (made for a newer client: a
+    // language it does not know, for one).
+    static std::string openIn(Command *c, const Open &with, std::string *why);
 };
 
 } // namespace updraft::fleet

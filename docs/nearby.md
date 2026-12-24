@@ -21,15 +21,17 @@ An agent that needs a package looks in its own cache, then asks the machines nea
 The signed manifest's size and SHA-256 decide, so a machine nearby can waste time but never change a package. It gets one attempt: five
 seconds of silence, or less than about 32 KB/s, and the next one is asked. Its answer goes into a file of its own that the real download never continues.
 
-The request carries no credentials, uses no proxy and follows no redirect. `max_bytes_per_sec` does not apply to it: that limit is for the internet line.
+The request says which fleet asks: it carries this machine's certificate and is signed with its key, for that package and the next ten minutes. The sharing
+machine answers only when a fleet server of its own trust file issued that certificate. The request uses no proxy and follows no redirect. `max_bytes_per_sec` does not apply to it: that limit is for the internet line.
 The machine that shares sends up to 8 packages at once and tells others to go elsewhere.
 
 `updraftctl agent history` shows `package downloaded from http://…`, or why no machine nearby had it.
 
 ## Limits
-- It is plain HTTP without a sign-in. Whoever is on that network and **knows a package's SHA-256** can fetch it, also when your update source needs a
-  token. There is no list to read. If your packages are secret, share only on a network you trust.
-- People on that network can see which package a machine asks for.
+- Both machines need a certificate, so they have joined a fleet server that signs ([central-control.md](central-control.md)). One without a certificate asks nobody nearby and downloads as before.
+- It is plain HTTP. Strangers can't ask for a package, but somebody who listens on that network can read one that goes by, and see which machine asks for what.
+  If your packages are secret, share only on a network you trust.
+- A machine that was shut out can still fetch packages here until its certificate ends: the sharing machine is not told.
 - A machine shares only packages in its own cache: products and platforms it runs itself, as many as `keep_packages` keeps.
 - Vendor installers are never shared.
 - The sharing machine must have the package first. Put it in an earlier rollout group, or the others download it themselves.

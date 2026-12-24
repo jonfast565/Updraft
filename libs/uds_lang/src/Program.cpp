@@ -95,7 +95,7 @@ Json requirementJson(const RequirementIR &r)
 Json activationJson(const ActivationIR &a)
 {
     Json o = Json::Object{};
-    o.set("url", a.url).set("page", a.page).set("key", a.keyVar).set("out", strArray(a.outVars)).set("pubkey", a.publicKey)
+    o.set("url", a.url).set("page", a.page).set("key", a.keyVar).set("out", strArray(a.outVars))
         .set("timeout", a.timeoutSec).set("offline", a.offlineAllowed);
     if (!a.deactivateUrl.empty()) o.set("deactivate", a.deactivateUrl);
     return o;
@@ -112,7 +112,7 @@ PageIR pageFrom(const Json &po)
 
 ActivationIR activationFrom(const Json &a)
 {
-    return {str(a["url"]), str(a["page"]), str(a["key"]), strs(a["out"]), str(a["pubkey"]), num(a["timeout"], 20), a["offline"].asBool(), str(a["deactivate"])};
+    return {str(a["url"]), str(a["page"]), str(a["key"]), strs(a["out"]), num(a["timeout"], 20), a["offline"].asBool(), str(a["deactivate"])};
 }
 
 RequirementIR requirementFrom(const Json &r)

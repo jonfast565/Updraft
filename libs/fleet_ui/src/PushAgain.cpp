@@ -59,8 +59,14 @@ void PushAgain::fetch(const QString &command, std::function<PushTarget(const fle
     });
 }
 
-void PushAgain::offer(const fleet::Command &sent, const PushTarget &target)
+void PushAgain::offer(fleet::Command sent, const PushTarget &target)
 {
+    if (!sent.sealedScript.empty()) {   // it is encrypted anew for the machines it goes to now
+        const auto script = m_console.open(sent);
+        if (!script) return m_console.notice(QStringLiteral("Only whoever signed the script can send it again."), Tone::Neutral);
+        sent.script = *script;
+        sent.sealedScript.clear();
+    }
     BuiltCommand built = CommandBuilder::again(sent, target, base::Time::now(), m_console.lastSerial());
     if (!built.command) return m_console.notice(QString::fromStdString(built.error), Tone::Danger);
     if (sent.action == CommandAction::RunScript) {   // that confirmation asks for two signatures only when the keys file does

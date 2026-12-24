@@ -29,7 +29,7 @@ class TstAccountsJoined {
         g.session = fleet::DesktopGrant::newSession();
         g.viewerKey = base::Crypto::randomBytes(32);
         g.relay = "wss://fleet.example.com:8445";
-        auto built = fleet::CommandBuilder::buildDesktop(g, "Jon", AccountsServer::kMachine, base::Time::now(), m_serial, 15);
+        auto built = fleet::CommandBuilder::buildDesktop(g, AccountsServer::kMachine, base::Time::now(), m_serial, 15);
         REQUIRE_MESSAGE(built.command, built.error.c_str());
         m_serial = built.command->serial;
         built.command->account = "jon";

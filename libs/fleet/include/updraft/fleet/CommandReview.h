@@ -32,6 +32,10 @@ public:
     const Signer &firstSigner() const { return m_signer; }
     std::string firstText() const;    // "Alex from IT", "unknown key 0123456789abcdef: signed by a key this machine does not trust", ...
 
+    // A script is encrypted for whoever may sign it: shown and approved only after it was opened (sealed_script::ScriptSealer::open).
+    bool scriptUnread() const { return m_command.inClear() ? false : m_command.action == CommandAction::RunScript && !m_opened; }
+    void setScript(Script script);
+
     // The whole command, field by field, and its long texts in full (a script's body, answer files). Characters that
     // could mislead are shown as "<U+202E>".
     std::vector<Fact> facts() const;
@@ -52,7 +56,8 @@ private:
     static bool mayOverlap(const Command &a, const Command &b);
 
     std::string m_payload;
-    base::Json m_json;       // the payload, for showing all of it
+    base::Json m_json;       // the payload, for showing all of it; with the script once it is opened
+    bool m_opened = false;
     Command m_command;
     First m_first = First::Unknown;
     std::string m_doubt;     // why the first signature does not count

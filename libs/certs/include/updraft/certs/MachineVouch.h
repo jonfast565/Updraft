@@ -48,9 +48,11 @@ public:
     static std::optional<EnrolledMachine> read(const base::Json &entry, const Trust &trust, const std::vector<Certificate> &roots, const std::vector<std::string> &mine);
 
     std::string machine, key, access, by, enrolled;    // key: 32 raw bytes; by: who vouched; access: open, shut, copied, again
+    std::vector<std::string> keys;                     // `key` and those before it, for what it signed earlier; empty when it can't be believed
     std::string note;                                  // why an earlier vouch does not count any more
     std::string asked;                                 // when another key wanted to join as this machine, "" = never
     Standing standing = Standing::Open;
+    bool believed() const { return standing == Standing::Vouched || standing == Standing::Fits; }   // this key is this machine's
 };
 
 } // namespace updraft::certs

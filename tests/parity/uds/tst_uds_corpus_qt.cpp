@@ -191,12 +191,7 @@ public:
                     << inSection("File /r /x \"" + pat + "\" \"*\"");
         scripts << inSection("File /r \"links\"") << inSection("File /r \"sub\" \"sub\"") << inSection("File /oname=x.txt \"*.txt\"")
                 << inSection("File /oname=x.txt /r \"a.txt\"") << inSection("File \"a.txt\" \"A.TXT\"") << inSection("File /r /x \"*.txt\" /x \"deep\" \"sub\"");
-        // keys, timeouts, sizes, versions and commands
-        const QString key = "MCowBQYDK2VwAyEA+Gk3oBQcJbr3L3/cBL2zOP2y5GZpZW8wYmlu";   // 36 bytes: too long
-        for (const QString &k : {QString(key), QString("A").repeated(43), QString("A").repeated(43) + "=", QString("A").repeated(44), QString("A").repeated(42) + "==",
-                                 QString("A").repeated(42) + "-_", QString("A").repeated(21) + " " + QString("A").repeated(22) + "=", QString("A").repeated(43) + "=\n",
-                                 QString("A").repeated(40) + "AA=A", QString("A").repeated(43) + "==", QString(QChar(0xC0)).repeated(43) + "="})
-            scripts << hdr + "Var K\nActivation \"https://h/v1/activate\" /page p /key K /pubkey \"" + k + "\"\nPage custom \"p\"\nField text K \"k\"\nPageEnd\n";
+        // timeouts, sizes, versions and commands
         for (const QString &t : {QString(" 5"), QString("+5"), QString("5 "), QString("-1"), QString("120"), QString("121"), QString("4294967297"), QString("0x10"),
                                  QString("1e1"), QString::fromUtf8("\xD9\xA5"), QString("05"), QString("")})
             scripts << hdr + "Var K\nActivation \"https://h/v1/activate\" /page p /key K /timeout \"" + t + "\"\nPage custom \"p\"\nField text K \"k\"\nPageEnd\n";

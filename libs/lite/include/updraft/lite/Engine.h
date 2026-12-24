@@ -1,5 +1,6 @@
 #pragma once
 #include "updraft/lite/Export.h"
+#include "updraft/lite/Commands.h"
 #include "updraft/lite/Config.h"
 #include "updraft/lite/Host.h"
 #include "updraft/lite/Membership.h"
@@ -45,7 +46,10 @@ public:
     void installAutomatic();                                       // what install_mode "auto" covers, once per version
     // Its fleet server hears what is new here, and may have settings: true = there are new ones, so everything has to be read again. What went
     // wrong is for fleetTrouble(); updates go on without it.
-    bool talk();
+    bool talk(bool takeCommands = true);
+    // Signed commands that came with the answer: does what they say; talk() tells how it went.
+    bool hasOrders() const { return m_commands && m_commands->waiting(); }
+    void obey();
     const std::string &fleetTrouble() const { return m_fleetTrouble; }
     bool hasFleet() const { return m_config.report.server.has_value(); }
     void installAll();                                             // a person asked for everything that needs no answers
@@ -71,6 +75,7 @@ private:
         bool settings = false;   // Refused by the machine's own settings
     };
 
+    Commands::Outcome ordered(const fleet::Command &command);   // an install somebody signed for
     base::Json about() const;                    // this computer, for its fleet server
     void tellEnd(const Product &product, const Attempt &attempt, const std::string &from);
     std::string followTrust();                   // a newer trust.json, when there is one: "" or why it was not used
@@ -96,6 +101,7 @@ private:
     Trust m_trust;
     std::map<std::string, Offer> m_offers;
     std::unique_ptr<Membership> m_membership;    // null without a fleet server
+    std::unique_ptr<Commands> m_commands;        // likewise
     std::string m_fleetTrouble;
     bool m_automatic = false;                    // nobody asked for what runs now
 };

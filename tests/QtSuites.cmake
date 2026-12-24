@@ -84,7 +84,7 @@ if(TARGET Qt6::Widgets)
     INTEGRATED_DIR="${PROJECT_SOURCE_DIR}/examples/integrated-app" UPDRAFT_SETUP_EXE="$<TARGET_FILE:updraft-setup>")
   add_dependencies(tst_setup_wizard updraft-setup)
   updraft_add_qt_test(tst_activation SOURCES gui/setup/tst_activation.cpp
-    LIBS Updraft::setup_ui Updraft::setup Updraft::package Updraft::uds_lang Updraft::qt_convert Qt6::Widgets Qt6::Network)
+    LIBS Updraft::certs Updraft::setup_ui Updraft::setup Updraft::package Updraft::uds_lang Updraft::qt_convert Qt6::Widgets Qt6::Network)
   target_compile_definitions(tst_activation PRIVATE ACTIVATION_SERVER_EXE="$<TARGET_FILE:updraft-activation-server>"
     UPDRAFT_SETUP_EXE="$<TARGET_FILE:updraft-setup>")
   add_dependencies(tst_activation updraft-activation-server updraft-setup)

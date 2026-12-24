@@ -355,8 +355,6 @@ private:
     std::unique_ptr<ReportOutbox> makeOutbox();
     // What this machine has and what it is about to do, for the fleet view (sent when it changes, and at least daily)
     void maybeQueueState();
-    void startSecrecy();
-    void maybeQueueKey();
     void maybeQueueWake();
     void maybeQueueTelemetry();   // report.telemetry, report.posture: scalar facts for the console, at most once per check interval
     bool postureReady(base::TimePoint now);   // false while it is being collected; the report waits for it
@@ -387,6 +385,7 @@ private:
     void saveFetchQueue();
     void startBootServer();
     void startNearby();
+    void shareWithFleet();                          // the machines nearby whose certificates count
     void stopDownload(Job &j);
     void startPackageRunner();
     void startVmRunner();

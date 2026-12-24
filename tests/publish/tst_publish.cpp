@@ -1,5 +1,5 @@
 // M6: the publisher side. Unit tests for the policy editor / manifest builder, then the full control-plane loop through
-// the real updraftctl binary against the fake GitHub: keygen -> release create -> policy promote (staged) -> agent
+// the real updraftctl binary against the fake GitHub: cert request -> release create -> policy promote (staged) -> agent
 // installs -> rollout 100 -> recall -> agent rolls back. Everything the agent consumes was produced by the CLI.
 #include "../agent/AgentFixture.h"
 #include "../support/FakeGitHub.h"
@@ -407,16 +407,15 @@ public:
         const std::string keyPrefix = f.root + "/signing";
         const std::vector<std::string> common = {"--api", api};
 
-        // keygen: secret key file is private, public key is printed, overwriting is refused
-        auto kg = runCtl({"keygen", "--out", keyPrefix}, env);
+        // the key of an account: its file is private, only the request is shown, and overwriting it is refused
+        const std::vector<std::string> ask = {"cert", "request", "cli", "--key-out", keyPrefix + ".key", "--out", keyPrefix + ".csr"};
+        const auto kg = runCtl(ask, env);
         UPDRAFT_COMPARE(kg.code, 0);
-        const std::string pub = ::updraft::base::Text::trimmed(std::string(readAll(keyPrefix + ".pub")));
-        REQUIRE(::updraft::base::Text::contains(kg.out, pub));
         REQUIRE(!::updraft::base::Text::contains(kg.out, ::updraft::base::Text::trimmed(std::string(readAll(keyPrefix + ".key")))));
 #ifndef _WIN32
         UPDRAFT_COMPARE(::updraft::test::FileInfo(keyPrefix + ".key").permissions() & (::updraft::test::File::ReadGroup | ::updraft::test::File::ReadOther | ::updraft::test::File::WriteGroup | ::updraft::test::File::WriteOther), ::updraft::test::File::Permissions());
 #endif
-        UPDRAFT_COMPARE(runCtl({"keygen", "--out", keyPrefix}, env).code, 1);
+        UPDRAFT_COMPARE(runCtl(ask, env).code, 1);
         // what that key signs counts because of its account, and nothing else does
         const std::string made = ::updraft::base::Crypto::fromBase64(::updraft::base::Text::trimmed(readAll(keyPrefix + ".key")), 64).value_or("");
         f.fleet.file.accounts.clear();
@@ -511,7 +510,7 @@ public:
         f.gh.requiredToken = "t0k";
         const std::vector<std::string> common = {"--api", f.gh.baseUrl().toString()};
         const std::string keyPrefix = f.root + "/signing";
-        UPDRAFT_COMPARE(runCtl({"keygen", "--out", keyPrefix}, env).code, 0);
+        UPDRAFT_COMPARE(runCtl({"cert", "request", "cli", "--key-out", keyPrefix + ".key", "--out", keyPrefix + ".csr"}, env).code, 0);
         // what that key signs counts because of its account, and nothing else does
         const std::string made = ::updraft::base::Crypto::fromBase64(::updraft::base::Text::trimmed(readAll(keyPrefix + ".key")), 64).value_or("");
         f.fleet.file.accounts.clear();

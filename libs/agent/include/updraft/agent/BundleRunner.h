@@ -1,6 +1,7 @@
 #pragma once
 #include "updraft/agent/AgentConfig.h"
 #include "updraft/agent/Export.h"
+#include "updraft/agent/MachineIdentity.h"
 #include "updraft/agent/ScriptRunner.h"
 #include "updraft/agent/VmRunner.h"
 #include "updraft/fleet/Collect.h"
@@ -23,6 +24,7 @@ public:
         AgentConfig::Collect config;
         std::string machine;
         std::string stateDir;     // nothing is ever taken from it
+        const MachineIdentity *identity = nullptr;   // signs what is sent; outlives this
     };
     struct Host {
         std::function<void(const std::string &id, const ScriptChunk &)> chunk;
@@ -38,7 +40,7 @@ public:
     BundleRunner &operator=(const BundleRunner &) = delete;
 
     std::string refusal(const fleet::Collect &c) const;   // "" or collect-off, not-allowed, busy, or why there is no picture
-    std::string start(const std::string &id, const fleet::Collect &c);
+    std::string start(const std::string &id, const fleet::Collect &c, std::vector<std::string> readers);   // the keys of those who signed it
     bool runs(const std::string &id) const { return !m_id.empty() && m_id == id; }
     bool idle() const { return m_id.empty(); }
     void cancel() { m_cancel = true; }

@@ -8,6 +8,7 @@
 #include "updraft/base/Crypto.h"
 
 #include "Files.h"
+#include "Joined.h"
 #include "Test.h"
 #include "TestLoop.h"
 #include "TestUtil.h"
@@ -30,11 +31,13 @@ struct Rig {
     std::map<std::string, std::pair<std::string, std::string>> results;
     std::vector<std::string> history;
     std::string output;
+    base::Crypto::KeyPair machine = base::Crypto::generateKeyPair();
+    std::unique_ptr<MachineIdentity> me = test::Joined::in(dir.path(), std::string(64, 'a'), machine);
     std::unique_ptr<DeskBroker> broker;
 
     explicit Rig(AgentConfig::Desktop config = {true, true, true, true, 60, 60})
     {
-        DeskBroker::Options o{config, "https://fleet.example.com/", std::string(64, 'a'), dir.filePath("desk.key"), {}, [](const std::string &session) { return "pass-" + session; }};
+        DeskBroker::Options o{config, "https://fleet.example.com/", std::string(64, 'a'), me.get(), {}, [](const std::string &session) { return "pass-" + session; }};
         DeskBroker::Host h;
         h.result = [this](const std::string &id, const std::string &outcome, const std::string &code) { results[id] = {outcome, code}; };
         h.chunk = [this](const std::string &, const ScriptChunk &c) { output += c.data; };
@@ -57,7 +60,6 @@ struct Rig {
         Command c;
         c.id = "cmd-1";
         c.action = CommandAction::Desktop;
-        c.operatorName = "Jon";
         c.expires = now + std::chrono::minutes(10);
         c.desktop.session = std::string(32, '1');
         c.desktop.scope = scope;
@@ -149,9 +151,9 @@ public:
         const auto signedReply = r.call("deskSign", key);
         REQUIRE_MESSAGE(!signedReply.failed(), signedReply.error);
         REQUIRE(r.call("deskSign", key).failed());       // once
-        const std::string transcript = fleet::MachineKey::transcript(std::string(32, '1'), std::string(32, 'v'), hostKey, std::string(64, 'a'));
-        REQUIRE(base::Crypto::verify(transcript, *base::Crypto::fromBase64(signedReply.result["signature"].asString(), 64),
-                                     *base::Crypto::fromBase64(signedReply.result["machine_key"].asString(), 32)));
+        const std::string transcript = fleet::SessionProof::text(std::string(32, '1'), std::string(32, 'v'), hostKey, std::string(64, 'a'));
+        UPDRAFT_COMPARE(*base::Crypto::fromBase64(signedReply.result["machine_key"].asString(), 32), r.machine.publicKey);
+        REQUIRE(fleet::SessionProof::signedBy(r.machine.publicKey, *base::Crypto::fromBase64(signedReply.result["signature"].asString(), 64), transcript));
         UPDRAFT_COMPARE(signedReply.result["ticket"].asString(), "pass-" + std::string(32, '1'));
 
         REQUIRE(!r.call("deskStarted", Json::Object()).failed());

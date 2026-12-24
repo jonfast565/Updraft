@@ -202,15 +202,12 @@ Reply DeskBroker::sign(const Json &p)
     if (!current(p) || m_offer->stage != Stage::Allowed || m_offer->macro()) return Reply::fail("no session to sign");
     const auto hostKey = base::Crypto::fromBase64(p["key"].asString(), 32);
     if (!hostKey) return Reply::fail("key must be a base64 X25519 public key");
-    fleet::MachineKey key;
-    std::string why;
-    if (!key.load(m_opt.keyFile, &why)) return Reply::fail(why);
-    m_offer->stage = Stage::Signed;
     const fleet::DesktopGrant &g = m_offer->command.desktop;
-    Json r;
-    return Reply::ok(r.set("machine", m_opt.machineId).set("machine_key", base::Crypto::toBase64(key.publicKey()))
-        .set("signature", base::Crypto::toBase64(key.sign(fleet::MachineKey::transcript(g.session, g.viewerKey, *hostKey, m_opt.machineId))))
-        .set("ticket", m_opt.ticket(g.session)));
+    const std::string signature = m_opt.identity ? m_opt.identity->sign(DocumentKind::Session, fleet::SessionProof::text(g.session, g.viewerKey, *hostKey, m_opt.machineId)) : std::string();
+    if (signature.empty()) return Reply::fail("this machine has not joined its fleet");
+    m_offer->stage = Stage::Signed;
+    return Reply::ok(Json().set("machine", m_opt.machineId).set("machine_key", base::Crypto::toBase64(m_opt.identity->key()))
+        .set("signature", base::Crypto::toBase64(signature)).set("ticket", m_opt.ticket(g.session)));
 }
 
 Reply DeskBroker::started(const Json &p)

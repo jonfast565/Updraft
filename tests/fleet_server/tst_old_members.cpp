@@ -1,10 +1,9 @@
 // Old systems as members of a fleet: the real client code against the real fleet server, over plain HTTP that somebody listens to.
-#include "SigningBench.h"
+#include "OldMembers.h"
 
-#include "../lite/LiteFixture.h"
-#include "../lite/SocketStream.h"
 #include "updraft/base/Process.h"
 #include "updraft/base/Text.h"
+#include "updraft/bundle/BundleReader.h"
 #include "updraft/certs/MachineVouch.h"
 #include "updraft/keys/KeyRing.h"
 #include "updraft/lite/Cli.h"
@@ -29,100 +28,26 @@ using lite::Cli;
 using Standing = certs::EnrolledMachine::Standing;
 
 class TstOldMembers {
-    struct Bench : test::SigningBench {
-        std::string sam = fleet.person("sam", {"enrol", "protected-settings"});
-        Bench()
-        {
-            oldClientsPort = 0;
-            open();
-            admit();
-            publishFleet();
-            REQUIRE(change(promote("1.0.0")).status == 200);
-        }
-        std::string url() { return "http://127.0.0.1:" + std::to_string(s->server().oldClientsPort()); }
-        std::string code()
-        {
-            const auto c = *EnrolCode::from(Crypto::randomBytes(EnrolCode::kHalf), sam);
-            const auto a = post("/admin/enrolment/codes", Json().set("hash", c.hash()).set("uses", 1).set("until", Time::toIso(Time::now() + std::chrono::hours(24))).set("old", true));
-            REQUIRE_MESSAGE(a.status == 200, a.text);
-            return c.text();
-        }
-        Json machines() { return s->call("GET", "/admin/enrolment", admin).body["machines"]; }
-        certs::EnrolledMachine machine()
-        {
-            const auto m = certs::EnrolledMachine::read(machines()[0], now(), fleet.root, {sam});
-            REQUIRE(m);
-            return *m;
-        }
-        Json settings(const std::string &id) { return s->call("GET", "/admin/machine-settings/machines/" + id, admin).body; }
-        void set(const Json &what)
-        {
-            const auto a = s->call("PUT", "/admin/machine-settings", admin, Json().set("scope", "fleet").set("name", "").set("set", what));
-            REQUIRE_MESSAGE(a.status == 200, a.text);
-        }
-        void sign()   // what waits for a person
-        {
-            Json files = Json::Array{};
-            const Json waiting = s->call("GET", "/admin/machine-settings/waiting", admin).body["files"];
-            for (const Json &one : waiting.array()) files.push(Json().set("file", one["file"]).set("signature", Signatures::file(DocumentKind::Settings, one["file"].asString(), sam)));
-            REQUIRE(files.size() > 0);
-            const auto a = post("/admin/machine-settings/signed", Json().set("files", files));
-            REQUIRE_MESSAGE(a.status == 200, a.text);
-        }
-    };
-
-    struct OldPc {
-        test::FakeMachine m;
-        std::string folder, line;       // `line`: all that went over the network
-        int code = -1;
-        std::string error;
-        lite::View view;
-        std::vector<std::string> sent;  // each connection's bytes, both ways
-        OldPc(Bench &b, const std::string &name, const std::string &enrolCode, Json more = Json::Object{}) : folder(b.dir.path() + "/" + name)
-        {
-            m.name = name;
-            m.time = Time::now();
-            m.onConnect = [this](const std::string &server, int port, std::string *why) { return test::SocketStream::to(server, port, why, &line); };
-            REQUIRE(Fs::makeDirs(folder));
-            more.set("root_certificate", Crypto::toBase64(b.fleet.root.front().der())).set("source", Json().set("url", b.url() + "/updates"));
-            more.set("report", Json().set("url", b.url()).set("telemetry", true));
-            if (!enrolCode.empty()) more.set("enrol_code", enrolCode);
-            REQUIRE(Fs::writeFileAtomic(folder + "/config.jsn", more.dump()));
-        }
-        int run(const std::vector<std::string> &args = {"check"})
-        {
-            Cli cli(m, folder);
-            code = cli.run(args);
-            error = cli.error();
-            view = cli.view();
-            m.time += std::chrono::seconds(2);
-            m.uptime += 2;
-            return code;
-        }
-        std::string fact(const std::string &name) const
-        {
-            for (const auto &[n, v] : view.facts) if (n == name) return v;
-            return {};
-        }
-        Json state() const { return Json::parse(Fs::readFile(folder + "/state.jsn", 1 << 22).value_or("")).value_or(Json()); }
-        std::string config() const { return Fs::readFile(folder + "/config.jsn", 1 << 20).value_or(""); }
-    };
+    using Bench = test::OldBench;
+    using OldPc = test::OldPc;
     static Json json(const char *text) { return *Json::parse(text); }
 
     // An old system in an emulator. The fleet sets what it installs; for the products it needs a person, once the machine is known.
     struct Live {
-        Bench b;
+        test::OrdersBench b;
+        std::string script, scriptId, collectId;      // sent as soon as the machine has joined
         std::string folder = b.dir.path() + "/vm", root = UPDRAFT_SOURCE_DIR, platform, config;
-        Live(const std::string &platformName, const std::string &asset, const std::string &script) : platform(platformName)
+        Live(const std::string &platformName, const std::string &asset, const std::string &installer, const std::string &log) : platform(platformName)
         {
             const std::string at = b.updates + "/releases/app/v1.0.0", server = "http://10.0.2.100";
-            const Json artifact = Json().set("platform", platform).set("asset", asset).set("size", std::int64_t(script.size())).set("sha256", Crypto::sha256Hex(script)).set("installer", Json().set("type", "custom"));
+            const Json artifact = Json().set("platform", platform).set("asset", asset).set("size", std::int64_t(installer.size())).set("sha256", Crypto::sha256Hex(installer)).set("installer", Json().set("type", "custom"));
             const std::string manifest = Json().set("product", "app").set("version", "1.0.0").set("artifacts", Json(Json::Array{artifact})).dump();
             REQUIRE(Fs::makeDirs(at));
-            REQUIRE((Fs::writeFileAtomic(at + "/" + asset, script) && Fs::writeFileAtomic(at + "/manifest.json", manifest) && Fs::writeFileAtomic(at + "/manifest.json.sig", Signatures::file(DocumentKind::Release, manifest, b.alex))));
-            b.set(json(R"({"install_mode":"auto","host_groups":["old"],"products":[{"name":"app"}],"external_installers.enabled":true,"external_installers.products":["app"]})"));
+            REQUIRE((Fs::writeFileAtomic(at + "/" + asset, installer) && Fs::writeFileAtomic(at + "/manifest.json", manifest) && Fs::writeFileAtomic(at + "/manifest.json.sig", Signatures::file(DocumentKind::Release, manifest, b.alex))));
+            b.set(json(R"({"install_mode":"auto","host_groups":["old"],"products":[{"name":"app"}],"external_installers.enabled":true,"external_installers.products":["app"],"scripts.enabled":true,"scripts.interpreters":["cmd","osascript"],"collect.enabled":true})"));
+            b.set(Json().set("collect.entries", Json().set("logs", Json(Json::Array{log}))));
             config = Json().set("root_certificate", Crypto::toBase64(b.fleet.root.front().der())).set("source", Json().set("url", server + "/updates"))
-                         .set("report", Json().set("url", server).set("telemetry", true)).set("enrol_code", b.code()).set("locks", Json(Json::Array{"host_groups"})).dump();
+                         .set("report", Json().set("url", server).set("telemetry", true).set("commands", true)).set("enrol_code", b.code()).set("locks", Json(Json::Array{"host_groups"})).dump();
         }
         void run(std::vector<std::string> command)
         {
@@ -136,14 +61,35 @@ class TstOldMembers {
             const auto waits = [&] { return b.s->call("GET", "/admin/machine-settings/waiting", b.admin).body["files"].size() > 0; };
             while (vm.wait_for(std::chrono::milliseconds(200)) != std::future_status::ready && !waits()) {}
             const bool joined = waits();
-            if (joined) b.sign();
+            if (joined) order();
             const auto r = vm.get();
             REQUIRE_MESSAGE(joined, (r.output + r.errorOutput));
+        }
+        void order()
+        {
+            b.sign();
+            b.machine = b.OldBench::machine().machine;
+            scriptId = b.send(b.script(script, platform.starts_with("mac") ? "osascript" : "cmd"));
+            fleet::Command c = b.command(fleet::CommandAction::Collect);
+            c.collect.names = {"logs"};
+            collectId = b.send(c);
+        }
+        // The script's result, what it said, and the one file.
+        void orders(const std::string &result, const std::string &said, const std::string &name, const std::string &content)
+        {
+            UPDRAFT_COMPARE(b.result(scriptId), result);
+            const Json page = b.read(scriptId, b.kim);
+            UPDRAFT_COMPARE(page["sealed"].asString(), std::string("opened"));
+            CHECK_MESSAGE(Text::contains(b.text(page), said), b.text(page));
+            UPDRAFT_COMPARE(b.result(collectId), std::string("applied"));
+            const auto got = bundle::BundleReader::open(b.files(collectId), b.kim, collectId, b.machine, {b.OldBench::machine().key});
+            REQUIRE_MESSAGE(got.ok(), got.problem);
+            CHECK_MESSAGE(Text::contains(bundle::BundleReader::content(got, "logs/" + name), content), Text::join(got.files, ", "));
         }
         std::string file(const std::string &name) const { return Fs::readFile(folder + "/result/" + name, 1 << 20).value_or("(no " + name + ")"); }
         void look(const std::string &configFile, const std::string &proof)
         {
-            const auto m = b.machine();
+            const auto m = b.OldBench::machine();
             CHECK(m.standing == Standing::Fits);
             CHECK((Text::contains(file(configFile), "root_certificate") && !Text::contains(file(configFile), "enrol_code")));
             CHECK_MESSAGE(Text::contains(file(proof), "installed"), file(proof));
@@ -226,7 +172,8 @@ public:
     {
         const char *image = std::getenv("UPDRAFT_WINDOWS95");
         if (!image) return;
-        Live l("windows9x-x86", "APP.BAT", "@echo off\r\necho installed > C:\\UPDRAFT\\PROOF.TXT\r\n");
+        Live l("windows9x-x86", "APP.BAT", "@echo off\r\necho installed > C:\\UPDRAFT\\PROOF.TXT\r\n", "C:\\AUTO*.BAT");
+        l.script = "@echo off\nver\necho the code is 4711\nif exist C:\\WINDOWS\\WIN.INI echo it is here\n";
         REQUIRE((Fs::makeDirs(l.folder + "/APP") && Fs::writeFileAtomic(l.folder + "/APP/config.jsn", l.config)));
         std::filesystem::copy_file(l.root + "/build/win9x/updraft9x.exe", l.folder + "/APP/UPDRAFT9X.EXE");
         std::string go = "cd APP\r\n";
@@ -234,6 +181,8 @@ public:
         REQUIRE(Fs::writeFileAtomic(l.folder + "/GO.BAT", go + "UPDRAFT9X.EXE status > ..\\STATUS.TXT\r\ncopy config.jsn ..\\CONFIG.JSN\r\n"));
         l.run({"QEMU=1", l.root + "/tools/win9x/run-on-windows95.sh", image, l.folder, "300"});
         l.look("CONFIG.JSN", "PROOF.TXT");
+        l.orders("applied", "Windows 95", "AUTOEXEC.BAT", "START.REG");
+        CHECK(Text::contains(l.b.text(l.b.read(l.scriptId, l.b.kim)), "it is here"));
         CHECK(Text::contains(l.file("STATUS.TXT"), "app  1.0.0"));
     }
 
@@ -242,11 +191,13 @@ public:
     {
         const char *cd = std::getenv("UPDRAFT_MACOS9_CD"), *disk = std::getenv("UPDRAFT_MACOS9_DISK");
         if (!cd || !disk) return;
-        Live l("macos9-ppc", "app.applescript", "set f to open for access file \"Updraft:Proof\" with write permission\nwrite \"installed\" to f\nclose access f\n");
+        Live l("macos9-ppc", "app.applescript", "set f to open for access file \"Updraft:Proof\" with write permission\nwrite \"installed\" to f\nclose access f\n", "Updraft:Not*");
+        l.script = "set f to open for access file \"Updraft:Note\" with write permission\nwrite \"it was me\" to f\nclose access f\nerror \"the disk is full\" number 42";
         REQUIRE((Fs::makeDirs(l.folder) && Fs::writeFileAtomic(l.folder + "/config.jsn", l.config)));
         l.run({l.root + "/tools/oldsystems/run-on-macos9.sh", cd, disk, l.folder, "6"});
         if (const char *keep = std::getenv("UPDRAFT_RESULTS")) std::filesystem::copy(l.folder + "/result", keep, std::filesystem::copy_options::recursive | std::filesystem::copy_options::overwrite_existing);
         l.look("config.jsn", "Proof");
+        l.orders("failed exit", "the disk is full", "Note", "it was me");
     }
 
     void theListenerLearnsNothing()

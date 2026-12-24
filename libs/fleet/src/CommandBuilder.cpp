@@ -148,13 +148,11 @@ BuiltCommand CommandBuilder::buildVmOp(VmEntry::Op op, const std::vector<std::st
     return buildVms(v, target, now, lastSerial, validForMinutes);
 }
 
-BuiltCommand CommandBuilder::buildDesktop(const DesktopGrant &grant, std::string_view operatorName, const std::string &machine, base::TimePoint now,
+BuiltCommand CommandBuilder::buildDesktop(const DesktopGrant &grant, const std::string &machine, base::TimePoint now,
                                           std::int64_t lastSerial, int validForMinutes)
 {
     Command c;
     c.action = CommandAction::Desktop;
-    c.operatorName = base::Text::trimmed(operatorName);
-    if (c.operatorName.empty()) return refuse("Give your name: the person at the machine sees who is asking.");
     std::string why;
     if (!DesktopGrant::read(DesktopGrant::toJson(grant), &c.desktop, &why)) return refuse("The session is not valid: " + why + '.');
     CommandTarget target;
@@ -162,13 +160,11 @@ BuiltCommand CommandBuilder::buildDesktop(const DesktopGrant &grant, std::string
     return finish(std::move(c), target, now, lastSerial, validForMinutes);
 }
 
-BuiltCommand CommandBuilder::buildTerminal(const TerminalGrant &grant, std::string_view operatorName, const std::string &machine, base::TimePoint now,
+BuiltCommand CommandBuilder::buildTerminal(const TerminalGrant &grant, const std::string &machine, base::TimePoint now,
                                            std::int64_t lastSerial, int validForMinutes)
 {
     Command c;
     c.action = CommandAction::Terminal;
-    c.operatorName = base::Text::trimmed(operatorName);
-    if (c.operatorName.empty()) return refuse("Give your name: the machine's history says who used the terminal.");
     std::string why;
     if (!TerminalGrant::read(TerminalGrant::toJson(grant), &c.terminal, &why)) return refuse("The session is not valid: " + why + '.');
     CommandTarget target;
@@ -176,13 +172,11 @@ BuiltCommand CommandBuilder::buildTerminal(const TerminalGrant &grant, std::stri
     return finish(std::move(c), target, now, lastSerial, validForMinutes);
 }
 
-BuiltCommand CommandBuilder::buildMacro(const Macro &macro, std::string_view operatorName, const CommandTarget &target, base::TimePoint now,
+BuiltCommand CommandBuilder::buildMacro(const Macro &macro, const CommandTarget &target, base::TimePoint now,
                                         std::int64_t lastSerial, int validForMinutes)
 {
     Command c;
     c.action = CommandAction::Macro;
-    c.operatorName = base::Text::trimmed(operatorName);
-    if (c.operatorName.empty()) return refuse("Give your name: the person at the machine sees who is asking.");
     std::string why;
     if (!Macro::read(Macro::toJson(macro), &c.macro, &why)) return refuse("The macro is not valid: " + why + '.');
     if (CommandCodec::encode(c).size() > CommandCodec::kMaxPayloadBytes) return refuse("The macro is too long: a command can hold 64 KiB.");
@@ -235,7 +229,7 @@ BuiltCommand CommandBuilder::again(const Command &sent, const CommandTarget &tar
 {
     using namespace std::chrono;
     if (!repeatable(sent.action)) return refuse("That can't be sent again. Start it anew.");
-    if (!sent.sealedScript.empty()) return refuse("The script was encrypted for its machines. Send it again from the script editor.");
+    if (!sent.sealedScript.empty()) return refuse("The script is encrypted for its machines: open it first.");
     if (std::any_of(sent.vms.vms.begin(), sent.vms.vms.end(), [](const VmEntry &e) { return Vms::needsConfirmation(e.op); }))
         return refuse("It loses something that can't be brought back. Start it anew.");
     if (sent.action == CommandAction::Packages && !sent.packages.until.empty() && sent.packages.until <= base::Time::toIso(now).substr(0, 10))

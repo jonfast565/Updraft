@@ -1,0 +1,308 @@
+// Signed commands on old systems: the console's side, the real fleet server, and the real client code, which sees what the agent sees.
+#include "OldMembers.h"
+
+#include "updraft/bundle/BundleReader.h"
+#include "updraft/fleet/CommandReview.h"
+#include "updraft/model/SealedPost.h"
+
+#include <algorithm>
+
+using namespace updraft;
+using base::Crypto;
+using base::Fs;
+using base::Json;
+using base::Text;
+using base::Time;
+using bundle::BundleReader;
+using fleet::Command;
+using fleet::CommandAction;
+using lite::Cli;
+using lite::RunResult;
+using test::OldPc;
+
+class TstOldCommands {
+    static Json json(const std::string &text) { return *Json::parse(text); }
+    static constexpr const char *kScript = "echo the door code is 4711\necho done\n";
+
+    // An old computer in the fleet, and Kim, who may do everything a person may.
+    struct Bench : test::OrdersBench {
+        OldPc pc;
+        explicit Bench(Json more = Json::Object{}) : pc(*this, "OLDPC", code(), with(std::move(more)))
+        {
+            REQUIRE_MESSAGE(pc.run() == Cli::Ok, pc.error);
+            machine = this->OldBench::machine().machine;
+        }
+        static Json with(Json more)
+        {
+            Json o = json(R"({"scripts":{"enabled":true,"interpreters":["cmd","bash"]},"products":[{"name":"app"}],"external_installers":{"enabled":true,"products":["app"]}})");
+            for (const auto &[key, value] : more.object()) o.set(key, value);
+            return o;
+        }
+        std::string after(const Command &c) { const std::string id = send(c); pc.run(); return result(id); }
+        void prints(const std::string &text, int exitCode = 0)
+        {
+            pc.m.result.exitCode = exitCode;
+            pc.m.onRun = [text](const lite::RunRequest &r) { REQUIRE(Fs::writeFileAtomic(r.output, text)); };
+        }
+        void release(const Json &installer = Json().set("type", "custom"))
+        {
+            const std::string bytes = "@echo off\r\n", at = updates + "/releases/app/v1.0.0";
+            const Json artifact = Json().set("platform", "windows9x-x86").set("asset", "APP.BAT").set("size", std::int64_t(bytes.size())).set("sha256", Crypto::sha256Hex(bytes)).set("installer", installer);
+            const std::string manifest = Json().set("product", "app").set("version", "1.0.0").set("artifacts", Json(Json::Array{artifact})).dump();
+            REQUIRE(Fs::makeDirs(at));
+            REQUIRE((Fs::writeFileAtomic(at + "/APP.BAT", bytes) && Fs::writeFileAtomic(at + "/manifest.json", manifest) && Fs::writeFileAtomic(at + "/manifest.json.sig", Signatures::file(DocumentKind::Release, manifest, alex))));
+        }
+    };
+
+public:
+    void runsAScriptNobodyOnTheWayCanRead()
+    {
+        Bench b;
+        b.prints("the door is open\r\n");
+        std::string file;
+        const auto print = b.pc.m.onRun;
+        b.pc.m.onRun = [&](const lite::RunRequest &r) { file = Fs::readFile(r.file, 1 << 20).value_or(""); print(r); };
+        b.pc.line.clear();
+        const std::string id = b.send(b.script(kScript));
+        REQUIRE_MESSAGE(b.pc.run() == Cli::Ok, b.pc.error);
+        UPDRAFT_COMPARE(b.result(id), std::string("applied"));
+        REQUIRE(b.pc.m.runs.size() == 1);
+        UPDRAFT_COMPARE(file, std::string("echo the door code is 4711\r\necho done\r\n"));     // as COMMAND.COM wants it
+        UPDRAFT_COMPARE(lite::Paths::extension(b.pc.m.runs[0].file), std::string(".bat"));
+        REQUIRE((!Fs::existsAny(b.pc.m.runs[0].file) && !Fs::existsAny(b.pc.m.runs[0].output)));   // nothing stays there
+
+        for (const std::string &there : {b.pc.line, b.output(id).dump(), b.s->call("GET", "/admin/commands/" + id + "/script", b.admin).text})
+            REQUIRE((!Text::contains(there, "4711") && !Text::contains(there, "door")));
+        const Json page = b.read(id, b.kim);
+        UPDRAFT_COMPARE(page["sealed"].asString(), std::string("opened"));                     // all of it, and from this machine
+        UPDRAFT_COMPARE(Bench::text(page), std::string("the door is open\r\n"));
+        REQUIRE(!Text::contains(b.read(id, b.sam).dump(), "door"));                            // Sam did not sign it
+        REQUIRE_MESSAGE(Text::contains(b.pc.fact("Last command"), "run-script by Kim: applied"), b.pc.fact("Last command"));
+
+        REQUIRE(b.pc.run() == Cli::Ok);                                                         // and never again
+        UPDRAFT_COMPARE(b.pc.m.runs.size(), std::size_t(1));
+    }
+
+    void tellsHowAScriptEnded()
+    {
+        Bench b;
+        b.prints("no such file", 5);
+        UPDRAFT_COMPARE(b.after(b.script(kScript)), std::string("failed exit"));
+        b.pc.m.result = {RunResult::End::TimedOut, -1, {}};
+        UPDRAFT_COMPARE(b.after(b.script(kScript)), std::string("failed timeout"));
+        b.pc.m.result = {RunResult::End::NotStarted, -1, "No COMMAND.COM"};
+        const std::string id = b.send(b.script(kScript));
+        b.pc.run();
+        UPDRAFT_COMPARE(b.result(id), std::string("failed start"));
+        REQUIRE(Text::contains(Bench::text(b.read(id, b.kim)), "No COMMAND.COM"));
+
+        b.pc.m.result = {RunResult::End::Exited, 0, {}};
+        Command c = b.command(CommandAction::RunScript);
+        c.script.interpreter = "cmd";
+        c.script.body = "ver";
+        c.script.checks = {{"says-95", fleet::ScriptCheck::Kind::OutputContains, "Windows 95", {}}, {"is-there", fleet::ScriptCheck::Kind::FileExists, b.pc.folder + "/config.jsn", {}}};
+        const auto sealed = [&] { return test::SealedScripts::of(c, {{b.machine, b.OldBench::machine().key}}, b.kim); };
+        b.prints("Windows 95. [Version 4.00.950]");
+        UPDRAFT_COMPARE(b.after(sealed()), std::string("applied"));
+        b.prints("Windows 98");
+        c.id += "b";
+        c.serial = ++b.serial;
+        UPDRAFT_COMPARE(b.after(sealed()), std::string("failed check"));
+
+        // More than the owner lets go out: cut, and said so.
+        b.set(json(R"({"scripts.max_output_kib":20})"));
+        b.pc.run();
+        b.prints(std::string(50000, 'x'));
+        const std::string longOne = b.send(b.script(kScript));
+        b.pc.run();
+        UPDRAFT_COMPARE(b.result(longOne), std::string("applied"));
+        UPDRAFT_COMPARE(Bench::text(b.read(longOne, b.kim)).size(), std::size_t(20 * 1024));
+        REQUIRE_MESSAGE(b.output(longOne)["truncated"].asBool(), b.output(longOne).dump().substr(0, 300));
+    }
+
+    void refusesWhatItMayNotOrCannot()
+    {
+        Bench b;
+        UPDRAFT_COMPARE(b.after(b.script("echo 1", "bash")), std::string("refused no-bash"));       // allowed, but not on Windows
+        UPDRAFT_COMPARE(b.after(b.script("echo 1", "python3")), std::string("refused interpreter"));
+        UPDRAFT_COMPARE(b.after(b.command(CommandAction::Pause)), std::string("refused old-system"));
+        UPDRAFT_COMPARE(b.after(b.command(CommandAction::CheckNow)), std::string("applied"));
+        Command collect = b.command(CommandAction::Collect);
+        collect.collect.names = {"logs"};
+        UPDRAFT_COMPARE(b.after(collect), std::string("refused collect-off"));
+
+        // Sealed to another machine's key: whoever passed it on swapped something.
+        Command c = b.command(CommandAction::RunScript);
+        c.script.interpreter = "cmd";
+        c.script.body = "ver";
+        UPDRAFT_COMPARE(b.after(test::SealedScripts::unread(c, b.kim)), std::string("refused sealed-key"));
+
+        // Sam may let machines in, not give them orders; the server would not take it, so it is as if it had been broken into.
+        REQUIRE(b.pc.m.runs.empty());
+        b.set(json(R"({"scripts.enabled":false})"));
+        b.pc.run();
+        UPDRAFT_COMPARE(b.after(b.script(kScript)), std::string("refused scripts-off"));
+        REQUIRE(b.pc.m.runs.empty());
+
+        // An owner who takes no commands at all
+        Json off = *Json::parse(b.pc.config());
+        Json report = off["report"];
+        REQUIRE(Fs::writeFileAtomic(b.pc.folder + "/config.jsn", off.set("report", report.set("commands", false)).dump()));
+        UPDRAFT_COMPARE(b.after(b.command(CommandAction::CheckNow)), std::string("nothing"));
+        UPDRAFT_COMPARE(b.pc.fact("Commands"), std::string("no"));
+    }
+
+    void installsWhatSomebodySignedFor()
+    {
+        Bench b;
+        b.release(json(R"({"type":"custom","license":{"name":"Vendor terms","url":"https://example.org/terms"}})"));
+        Command c = b.command(CommandAction::Install);
+        c.product = "app";
+        c.version = "1.0.0";
+        UPDRAFT_COMPARE(b.after(c), std::string("failed install"));                                  // the licence
+        REQUIRE(b.pc.m.runs.empty());
+        Command yes = b.command(CommandAction::Install);
+        yes.product = "app";
+        yes.version = "1.0.0";
+        yes.acceptLicense = "Vendor terms";
+        UPDRAFT_COMPARE(b.after(yes), std::string("applied"));
+        UPDRAFT_COMPARE(b.pc.view.software.at(0).installed, std::string("1.0.0"));
+        Command other = b.command(CommandAction::Install);
+        other.product = "tool";
+        other.version = "1.0.0";
+        UPDRAFT_COMPARE(b.after(other), std::string("refused no-product"));
+        Command newer = b.command(CommandAction::Install);
+        newer.product = "app";
+        newer.version = "3.0.0";
+        UPDRAFT_COMPARE(b.after(newer), std::string("failed install"));                              // the policy names none such
+        UPDRAFT_COMPARE(b.pc.m.runs.size(), std::size_t(1));
+    }
+
+    void sendsFilesOnlyTheSignerCanOpen()
+    {
+        test::TempDir logs;
+        const std::string old = "the first line\n", newest(3 * 1024 * 1024, 'n');
+        REQUIRE((Fs::writeFileAtomic(logs.filePath("OLD.LOG"), old) && Fs::writeFileAtomic(logs.filePath("big.log"), newest + "the end") && Fs::writeFileAtomic(logs.filePath("notes.txt"), "private")));
+        std::filesystem::create_symlink(logs.filePath("notes.txt"), logs.filePath("link.log"));
+        Bench b(Json().set("collect", Json().set("enabled", true).set("max_kib", 512).set("entries", Json().set("logs", Json(Json::Array{logs.path() + "/*.log"})).set("own", Json(Json::Array{"/nowhere/state.jsn"})))));
+        const auto wants = [&](const std::string &name) { Command c = b.command(CommandAction::Collect); c.collect.names = {name}; return c; };
+        const std::string id = b.send(wants("logs"));
+        b.pc.line.clear();
+        REQUIRE(b.pc.run() == Cli::Ok);
+        UPDRAFT_COMPARE(b.result(id), std::string("applied"));
+
+        const std::string base64 = b.files(id);
+        REQUIRE(!Text::contains(b.pc.line, "first line"));
+        const std::vector<std::string> keys{b.OldBench::machine().key};
+        const auto got = BundleReader::open(base64, b.kim, id, b.machine, keys);
+        REQUIRE_MESSAGE(got.ok(), got.problem);
+        UPDRAFT_COMPARE(got.files.size(), std::size_t(2));                                           // not the link, not the notes
+        UPDRAFT_COMPARE(BundleReader::content(got, "logs/OLD.LOG"), old);
+        const std::string big = BundleReader::content(got, "logs/big.log");
+        REQUIRE((big.size() >= 128 * 1024 && big.size() <= 512 * 1024 && big.ends_with("the end")));
+        REQUIRE(!BundleReader::open(base64, b.sam, id, b.machine, keys).ok());
+        REQUIRE(!BundleReader::open(base64, b.kim, "c-other", b.machine, keys).ok());
+
+        UPDRAFT_COMPARE(b.after(wants("own")), std::string("failed nothing"));
+        UPDRAFT_COMPARE(b.after(wants("passwords")), std::string("refused not-allowed"));
+    }
+
+    // Its own folder has its key in it, however the settings name it.
+    void neverSendsItsOwnFiles()
+    {
+        Bench b;
+        b.set(json(R"({"collect.enabled":true})"));
+        b.set(Json().set("collect.entries", Json().set("mine", Json(Json::Array{b.pc.folder + "/*", b.pc.folder + "/work/*"}))));
+        b.sign();
+        b.pc.run();
+        b.pc.run();
+        Command c = b.command(CommandAction::Collect);
+        c.collect.names = {"mine"};
+        UPDRAFT_COMPARE(b.after(c), std::string("failed nothing"));
+    }
+
+    void neverRunsOneTwice()
+    {
+        Bench b;
+        b.prints("ok");
+        const auto print = b.pc.m.onRun;
+        // The computer goes off in the middle of it.
+        struct Off {};
+        std::string left;
+        b.pc.m.onRun = [&left](const lite::RunRequest &r) { left = r.file; throw Off{}; };
+        const std::string id = b.send(b.script(kScript));
+        CHECK_THROWS_AS(b.pc.run(), Off);
+        UPDRAFT_COMPARE(b.result(id), std::string("nothing"));
+        b.pc.m.onRun = print;
+        REQUIRE(b.pc.run() == Cli::Ok);
+        UPDRAFT_COMPARE(b.result(id), std::string("failed interrupted"));
+        REQUIRE((!left.empty() && !Fs::existsAny(left)));                                       // nobody reads it there
+        UPDRAFT_COMPARE(b.pc.m.runs.size(), std::size_t(1));
+
+        // Nobody answers when it wants to say how it went: the output is lost, the result is not.
+        const auto network = b.pc.m.onConnect;
+        b.pc.m.onRun = [&](const lite::RunRequest &r) { print(r); b.pc.m.onConnect = {}; };
+        const std::string later = b.send(b.script(kScript));
+        b.pc.run();
+        UPDRAFT_COMPARE(b.result(later), std::string("nothing"));
+        b.pc.m.onConnect = network;
+        b.pc.m.onRun = print;
+        b.pc.run();
+        UPDRAFT_COMPARE(b.result(later), std::string("applied"));
+        UPDRAFT_COMPARE(b.read(later, b.kim)["sealed"].asString(), std::string("missing"));
+        UPDRAFT_COMPARE(b.pc.m.runs.size(), std::size_t(2));
+
+        // Records that say nothing true about it are damaged records, not a fresh start.
+        std::string why;
+        Json all = b.pc.state(), commands = all["commands"];
+        REQUIRE(!lite::State::fromJson(all.set("commands", commands.set("used", json(R"({"kim":"5"})"))).dump(), &why));
+    }
+
+    // The key was renewed while the script was on its way.
+    void opensWhatWasSealedToTheKeyBefore()
+    {
+        Bench b;
+        b.prints("ok");
+        const Command c = b.script(kScript);
+        Json all = b.pc.state(), member = all["member"];
+        REQUIRE(Fs::writeFileAtomic(b.pc.folder + "/state.jsn", all.set("member", member.set("made", Time::toIso(b.pc.m.time - std::chrono::hours(24 * 61)))).dump()));
+        const std::string key = b.OldBench::machine().key;
+        b.pc.run();
+        REQUIRE(b.OldBench::machine().key != key);
+        UPDRAFT_COMPARE(b.after(c), std::string("applied"));
+    }
+
+    // Two people, where the trust file asks for them.
+    void twoPeople()
+    {
+        Bench b;
+        b.prints("ok");
+        const std::string lee = b.fleet.person("lee", {"command:run-script"}, "Lee");
+        b.fleet.file.cosign = {"run-script"};
+        b.publishFleet();
+        UPDRAFT_COMPARE(b.after(b.script(kScript)), std::string("refused cosign-missing"));
+        REQUIRE(b.pc.m.runs.empty());
+        Command c = b.script(kScript);
+        const auto first = b.post("/admin/pending", Json().set("envelope", json(fleet::CommandSigner::signFirst(c, b.kim))));
+        REQUIRE_MESSAGE(first.status == 200, first.text);
+        std::string why;
+        auto waiting = fleet::CommandReview::openAll(b.s->call("GET", "/admin/pending", b.admin).body, b.now(), Time::now(), nullptr);
+        REQUIRE(waiting.size() == 1);
+        waiting[0].setScript(*sealed_script::ScriptSealer::open(waiting[0].command(), b.kim, &why));
+        const auto second = b.post("/admin/pending/" + c.id + "/cosign", json(waiting[0].approve(lee, Time::now()).body));
+        REQUIRE_MESSAGE(second.status == 200, second.text);
+        b.pc.run();
+        UPDRAFT_COMPARE(b.result(c.id), std::string("applied"));
+        REQUIRE_MESSAGE(Text::contains(b.pc.fact("Last command"), "Kim and Lee"), b.pc.fact("Last command"));
+    }
+};
+
+UPDRAFT_CASE(TstOldCommands, runsAScriptNobodyOnTheWayCanRead)
+UPDRAFT_CASE(TstOldCommands, tellsHowAScriptEnded)
+UPDRAFT_CASE(TstOldCommands, refusesWhatItMayNotOrCannot)
+UPDRAFT_CASE(TstOldCommands, installsWhatSomebodySignedFor)
+UPDRAFT_CASE(TstOldCommands, sendsFilesOnlyTheSignerCanOpen)
+UPDRAFT_CASE(TstOldCommands, neverSendsItsOwnFiles)
+UPDRAFT_CASE(TstOldCommands, neverRunsOneTwice)
+UPDRAFT_CASE(TstOldCommands, opensWhatWasSealedToTheKeyBefore)
+UPDRAFT_CASE(TstOldCommands, twoPeople)

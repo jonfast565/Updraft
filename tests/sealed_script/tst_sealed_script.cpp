@@ -4,14 +4,18 @@
 #include "../agent/AgentFixture.h"
 #include "../support/Fetch.h"
 #include "../support/FleetServerTest.h"
+#include "../support/Joined.h"
+#include "../support/SealedScripts.h"
 #include "ChildProcess.h"
 #include "updraft/agent/ScriptSecrecy.h"
 #include "updraft/base/Fs.h"
+#include "updraft/fleet/CommandReview.h"
 #include "updraft/fleet/CommandSigner.h"
+#include "updraft/model/SealedOutput.h"
 #include "updraft/results/Collector.h"
 #include "updraft/sealed_script/PageReader.h"
+#include "updraft/sealed_script/Recipients.h"
 #include "updraft/sealed_script/ScriptSealer.h"
-#include "updraft/sealed_script/SealedOutput.h"
 
 #include "Test.h"
 #include "TestLoop.h"
@@ -22,8 +26,8 @@ using namespace updraft::sealed_script;
 using namespace agenttest;
 using base::Crypto;
 using base::Json;
-using Encryption = AgentConfig::Scripts::Encryption;
-using sealed::SealedBox;
+using certs::EnrolledMachine;
+using Standing = EnrolledMachine::Standing;
 
 namespace {
 
@@ -31,26 +35,34 @@ const std::string kSecret = "echo the-secret-word";
 
 // A machine with a key of its own.
 struct Machine {
-    test::TempDir dir;
     std::string id;
-    fleet::MachineKey key;
-    explicit Machine(std::string name) : id(std::move(name)) { std::string why; REQUIRE_MESSAGE(key.load(dir.path() + "/desk.key", &why), why); }
+    Crypto::KeyPair key = Crypto::generateKeyPair();
+    explicit Machine(std::string name) : id(std::move(name)) {}
     Json entry(std::vector<std::string> groups = {}) const
     {
         Json g = Json::Array{};
         for (const std::string &x : groups) g.push(x);
-        return Json().set("id", id).set("label", "pc-" + id).set("host_groups", g).set("key", MachineCard::of(key, id).toJson());
+        return Json().set("id", id).set("label", "pc-" + id).set("host_groups", g);
     }
-    SealedBox::Keys box() const { return *SealedBox::keysFor(key.secretKey()); }
+    EnrolledMachine joined(Standing s = Standing::Vouched) const
+    {
+        EnrolledMachine e;
+        e.machine = id;
+        e.key = key.publicKey;
+        e.access = "open";
+        e.standing = s;
+        if (e.believed()) e.keys = {key.publicKey};
+        return e;
+    }
 };
 
 struct Lab {
-    test::TempDir dir;
     Machine a{"aaaa000011112222"}, b{"bbbb000011112222"};
-    Crypto::KeyPair me = Crypto::generateKeyPair(), stranger = Crypto::generateKeyPair();
-    KnownMachines known{dir.path() + "/keys/machine-keys.json"};
+    Crypto::KeyPair me = Crypto::generateKeyPair(), second = Crypto::generateKeyPair(), stranger = Crypto::generateKeyPair();
+    std::map<std::string, std::vector<std::string>> vouched;   // machine -> its keys
 
     Json machines() const { Json l = Json::Array{}; l.push(a.entry({"web"})); l.push(b.entry()); return l; }
+    std::vector<EnrolledMachine> enrolled() const { return {a.joined(), b.joined(Standing::Fits)}; }
     fleet::Command plain() const
     {
         fleet::Command c;
@@ -67,23 +79,19 @@ struct Lab {
         return c;
     }
     fleet::CommandTarget all() const { fleet::CommandTarget t; t.all = true; return t; }
-    fleet::Command sealed() const
-    {
-        const auto r = ScriptSealer::seal(plain(), Recipients::of(machines(), all(), known), me.secretKey);
-        REQUIRE_MESSAGE(r.command, r.error);
-        return *r.command;
-    }
+    std::vector<ScriptSealer::Machine> to() const { return Recipients::of(machines(), all(), enrolled()).keys(); }
+    fleet::Command sealed(const std::vector<std::string> &people = {}) const { return test::SealedScripts::of(plain(), to(), me.secretKey, people); }
     PageReader reader(bool withKey = true)
     {
-        PageReader r([this](const std::string &m) { return known.identity(m); });
+        PageReader r([this](const std::string &m) { return vouched[m]; });
         if (withKey) REQUIRE(r.addKey(me.secretKey));
         return r;
     }
-    void trust() { std::string why; REQUIRE_MESSAGE(known.remember({{a.id, a.key.publicKey()}, {b.id, b.key.publicKey()}}, &why), why); }
+    void vouch() { vouched = {{a.id, {a.key.publicKey}}, {b.id, {b.key.publicKey}}}; }
     Json chunk(const Machine &from, std::int64_t seq, const std::string &stream, const std::string &text, const std::string &command = "cmd-1") const
     {
-        const std::string data = SealedOutput::seal({command, from.id, seq}, stream, text, SealedBox::keysFor(me.secretKey)->publicKey, from.key);
-        return Json().set("seq", seq).set("stream", "sealed").set("data", data);
+        const auto sign = [&](std::string_view t) { return Signature::make(DocumentKind::Output, t, from.key.secretKey)->signature; };
+        return Json().set("seq", seq).set("stream", "sealed").set("data", SealedOutput::seal({command, from.id, seq}, stream, text, {me.publicKey}, sign, SealedLetter::random()));
     }
 };
 
@@ -115,141 +123,171 @@ public:
         const fleet::Command sent = l.sealed();
         const std::string wire = fleet::CommandCodec::encode(sent);
         for (const char *word : {"the-secret-word", "interpreter", "one"}) REQUIRE_MESSAGE(!base::Text::contains(wire, word), word);
+        REQUIRE(!base::Text::contains(sent.sealedScript, l.a.key.publicKey));   // nor whose keys it is for
         std::string why;
         const auto c = fleet::CommandCodec::decode(wire, &why);
         REQUIRE_MESSAGE(c, why);
-        REQUIRE((!c->allMachines && c->machines.size() == 2 && c->script.body.empty()));
-        for (const Machine *m : {&l.a, &l.b}) {
-            const auto s = ScriptSealer::open(*c, m->id, m->box(), &why);
+        REQUIRE((!c->allMachines && c->machines.size() == 2 && c->script.body.empty() && !c->inClear()));
+        for (const std::string &key : {l.a.key.secretKey, l.b.key.secretKey, l.me.secretKey}) {
+            const auto s = ScriptSealer::open(*c, key, &why);
             REQUIRE_MESSAGE(s, why);
             UPDRAFT_COMPARE(s->body, kSecret);
             UPDRAFT_COMPARE(s->args, std::vector<std::string>{"one"});
         }
-        REQUIRE(!ScriptSealer::open(*c, l.a.id, l.b.box(), &why));
-        REQUIRE(!ScriptSealer::open(*c, "cccc000011112222", l.a.box(), &why));
-        UPDRAFT_COMPARE(ScriptSealer::openOwn("cmd-1", c->sealedScript, *SealedBox::keysFor(l.me.secretKey))->body, kSecret);
-        REQUIRE(!ScriptSealer::openOwn("cmd-1", c->sealedScript, *SealedBox::keysFor(l.stranger.secretKey)));
-        // the same bytes in another command, or for another reader of the output, do not open
+        REQUIRE(!ScriptSealer::open(*c, l.stranger.secretKey, &why));
+        UPDRAFT_COMPARE(why, std::string("it is sealed to other keys"));
+        // the same bytes in another command, or under another account, do not open
         fleet::Command moved = *c;
         moved.id = "cmd-2";
-        REQUIRE(!ScriptSealer::open(moved, l.a.id, l.a.box(), &why));
+        REQUIRE(!ScriptSealer::open(moved, l.a.key.secretKey, &why));
+        REQUIRE(base::Text::contains(why, "does not belong to this command"));
         moved = *c;
-        moved.sealedScript.sealTo = SealedBox::keysFor(l.stranger.secretKey)->publicKey;
-        REQUIRE(!ScriptSealer::open(moved, l.a.id, l.a.box(), &why));
+        moved.account = "sam";
+        REQUIRE(!ScriptSealer::open(moved, l.a.key.secretKey, &why));
+    }
+
+    // Whoever signs second reads what they sign, and nobody else does.
+    void theSecondPersonReadsIt()
+    {
+        Lab l;
+        test::TestFleet f;
+        f.enter("alex", Account::Kind::Person, {"command:run-script"}, "", l.me);
+        f.enter("sam", Account::Kind::Person, {"command:run-script"}, "", l.second);
+        f.enter("jo", Account::Kind::Person, {"command:check-now"}, "", l.stranger);
+        f.service("berlin", {"policy"});
+        const auto people = ScriptSealer::signers(f.trust(), base::Time::now());
+        UPDRAFT_COMPARE(people, (std::vector<std::string>{l.me.publicKey, l.second.publicKey}));
+        UPDRAFT_COMPARE(ScriptSealer::signers(f.trust(), base::Time::now() + std::chrono::hours(24 * 200)).size(), std::size_t(0));   // ended
+        fleet::Command c = l.sealed(people);
+        UPDRAFT_COMPARE(SealedLetter::readers(c.sealedScript), std::size_t(4));   // two machines, two people: the signer once
+        c.cosign = true;
+        REQUIRE(fleet::CommandCodec::decode(fleet::CommandCodec::encode(c)));
+        UPDRAFT_COMPARE(ScriptSealer::open(c, l.second.secretKey, nullptr)->body, kSecret);
+        REQUIRE(!ScriptSealer::open(c, l.stranger.secretKey, nullptr));
+        REQUIRE(!ScriptSealer::open(l.sealed(), l.second.secretKey, nullptr));   // not when it needs only one
     }
 
     void whatCannotBeSealed()
     {
         Lab l;
-        const auto to = Recipients::of(l.machines(), l.all(), l.known);
+        const auto to = l.to();
+        const auto sealed = [&](const fleet::Command &c, const std::vector<ScriptSealer::Machine> &m, const std::vector<std::string> &people = {}) { return ScriptSealer::seal(c, m, people, l.me.secretKey); };
         fleet::Command c = l.plain();
-        c.cosign = true;
-        REQUIRE(base::Text::contains(ScriptSealer::seal(c, to, l.me.secretKey).error, "two signatures"));
-        c = l.plain();
         c.action = fleet::CommandAction::CheckNow;
-        REQUIRE(!ScriptSealer::seal(c, to, l.me.secretKey).command);
-        REQUIRE(!ScriptSealer::seal(l.plain(), to, "short").command);
-        REQUIRE(!ScriptSealer::seal(l.plain(), {}, l.me.secretKey).command);
+        REQUIRE(!sealed(c, to).command);
+        REQUIRE(!ScriptSealer::seal(l.plain(), to, {}, "short").command);
+        REQUIRE(!sealed(l.plain(), {}).command);
+        REQUIRE(!sealed(l.plain(), {{l.a.id, "short"}}).command);
+        REQUIRE(!sealed(l.plain(), {{l.a.id, std::string(32, '\0')}}).command);   // no key at all
+        REQUIRE(base::Text::contains(sealed(l.plain(), std::vector<ScriptSealer::Machine>(ScriptSealer::kMaxMachines + 1, to[0])).error, "at most 256"));
+        REQUIRE(!sealed(l.plain(), to, std::vector<std::string>(ScriptSealer::kMaxPeople + 1, l.second.publicKey)).command);
         c = l.plain();
         c.script.body = std::string(48 * 1024, 'x');   // the longest there is
-        REQUIRE(ScriptSealer::seal(c, to, l.me.secretKey).command);
+        REQUIRE(sealed(c, to).command);
         c = l.sealed();
         c.allMachines = true;
         REQUIRE(!fleet::CommandCodec::decode(fleet::CommandCodec::encode(c)));
         c = l.sealed();
-        c.sealedScript.keys.pop_back();
+        c.sealedScript.resize(20);
         REQUIRE(!fleet::CommandCodec::decode(fleet::CommandCodec::encode(c)));
+    }
+
+    // Without random numbers the seed comes from the key and the text: the same again only for the same thing.
+    void lettersWithoutRandomNumbers()
+    {
+        Lab l;
+        const std::string seed = SealedLetter::seedFor(l.a.key.secretKey, "place", "text");
+        UPDRAFT_COMPARE(seed.size(), SealedLetter::kSeedBytes);
+        UPDRAFT_COMPARE(seed, SealedLetter::seedFor(l.a.key.secretKey, "place", "text"));
+        for (const std::string &other : {SealedLetter::seedFor(l.b.key.secretKey, "place", "text"), SealedLetter::seedFor(l.a.key.secretKey, "place", "texT"), SealedLetter::seedFor(l.a.key.secretKey, "placE", "text"),
+                                         SealedLetter::seedFor(l.a.key.secretKey, "placet", "ext")})
+            REQUIRE(other != seed);
+        const std::string letter = SealedLetter::seal({l.me.publicKey}, "place", "text", seed);
+        REQUIRE(SealedLetter::open(l.me.secretKey, "place", letter).text == "text");
+        const auto elsewhere = SealedLetter::open(l.me.secretKey, "another", letter);
+        REQUIRE((elsewhere.mine && !elsewhere.text));
+        const auto notMine = SealedLetter::open(l.stranger.secretKey, "place", letter);
+        REQUIRE((!notMine.mine && !notMine.text));
+        UPDRAFT_COMPARE(letter.size(), SealedLetter::overhead(1) + 4);
+        REQUIRE(SealedLetter::seal({l.me.publicKey}, "place", "text", "short").empty());
+        REQUIRE(SealedLetter::seal({}, "place", "text", seed).empty());
     }
 
     void whoGetsIt()
     {
         Lab l;
         Json machines = l.machines();
-        auto r = Recipients::of(machines, l.all(), l.known);
+        auto r = Recipients::of(machines, l.all(), l.enrolled());
         UPDRAFT_COMPARE(r.problem(), std::string());
-        UPDRAFT_COMPARE(r.first.size(), std::size_t(2));
+        REQUIRE((r.ready.size() == 2 && r.left() == 0));
         fleet::CommandTarget t;
         t.groups = {"web"};
-        r = Recipients::of(machines, t, l.known);
+        r = Recipients::of(machines, t, l.enrolled());
         REQUIRE((r.ready.size() == 1 && r.ready[0].id == l.a.id));
         t = {};
         t.machines = {l.b.id, "0123456789abcdef"};
-        r = Recipients::of(machines, t, l.known);
-        UPDRAFT_COMPARE(r.without, std::vector<std::string>{"0123456789ab"});
-        REQUIRE(base::Text::contains(r.problem(), "No key for encryption: 0123456789ab"));
-        machines.push(Json().set("id", "old").set("label", "old-pc"));
-        REQUIRE(base::Text::contains(Recipients::of(machines, l.all(), l.known).problem(), "old-pc"));
-        // the server gives machine b another key: refused, whatever it signs with it
-        l.trust();
-        Machine fake(l.b.id);
-        Json forged = Json::Array{};
-        forged.push(l.a.entry());
-        forged.push(fake.entry());
-        r = Recipients::of(forged, l.all(), l.known);
-        REQUIRE((r.changed.size() == 1 && r.ready.size() == 1 && r.first.empty()));
-        REQUIRE(base::Text::contains(r.problem(), "The key has changed: pc-bbbb000011112222"));
-        // the right identity with another box key, or another machine's card
-        Json mixed = l.b.entry();
-        Json card = mixed["key"];
-        card.set("box", fake.entry()["key"]["box"]);
-        Json list = Json::Array{};
-        list.push(mixed.set("key", card));
-        UPDRAFT_COMPARE(Recipients::of(list, l.all(), l.known).without.size(), std::size_t(1));
-        REQUIRE(!MachineCard::read(l.a.entry()["key"], l.b.id));
-    }
+        r = Recipients::of(machines, t, l.enrolled());
+        UPDRAFT_COMPARE(r.out, std::vector<std::string>{"Machine 01234567"});
+        UPDRAFT_COMPARE(r.problem(), std::string("Not in the fleet: Machine 01234567."));
+        UPDRAFT_COMPARE(r.problem(true), std::string());
 
-    void keysAreRememberedAndSaidWhenTheyChange()
-    {
-        Lab l;
-        l.trust();
-        KnownMachines again(l.known.file());
-        std::string why;
-        REQUIRE_MESSAGE(again.load(&why), why);
-        REQUIRE(again.standing(l.a.id, l.a.key.publicKey()) == KnownMachines::Standing::Known);
-        REQUIRE(again.standing(l.a.id, l.b.key.publicKey()) == KnownMachines::Standing::Changed);
-        REQUIRE(again.standing("new", l.b.key.publicKey()) == KnownMachines::Standing::First);
-        REQUIRE_MESSAGE(again.forget(l.a.id, &why), why);
-        REQUIRE_MESSAGE(l.known.load(&why), why);
-        REQUIRE(l.known.identity(l.a.id).empty());
-        REQUIRE(!l.known.identity(l.b.id).empty());
-        KnownMachines compared(l.known.file(), [&](const std::string &m) { return m == l.b.id ? l.a.key.publicKey() : std::string(); });
-        REQUIRE(compared.load(&why));
-        REQUIRE(compared.standing(l.b.id, l.b.key.publicKey()) == KnownMachines::Standing::Changed);   // what a person compared counts first
-        // a damaged file is never taken for an empty one
-        for (const char *bad : {"{", "{}", R"({"machines":{"a":"AAAA"}})", "[]"}) {
-            REQUIRE(writeFile(l.known.file(), bad));
-            REQUIRE_MESSAGE(!l.known.load(&why), bad);
-            REQUIRE(!l.known.remember({{"a", l.a.key.publicKey()}}, &why));
-            UPDRAFT_COMPARE(readAll(l.known.file()), std::string(bad));
-        }
+        // joined, and not heard of yet
+        r = Recipients::of(Json(Json::Array{}), l.all(), l.enrolled());
+        REQUIRE((r.problem().empty() && r.ready.size() == 2 && r.ready[0].name == "Machine aaaa0000"));
+
+        // nobody vouched for b's key: the server may have made it up, so nothing is sealed to it unasked
+        r = Recipients::of(machines, l.all(), {l.a.joined(), l.b.joined(Standing::Open)});
+        UPDRAFT_COMPARE(r.problem(), std::string("Nobody has vouched for: pc-bbbb000011112222."));
+        REQUIRE((r.problem(true).empty() && r.keys().size() == 1 && r.keys()[0].key == l.a.key.publicKey));
+        // another key than the one vouched for
+        r = Recipients::of(machines, l.all(), {l.a.joined(), l.b.joined(Standing::Broken)});
+        REQUIRE((r.broken.size() == 1 && r.keys().size() == 1));
+        REQUIRE(base::Text::contains(r.problem(), "Not the key that was vouched for: pc-bbbb000011112222"));
+        // shut out, or not in the list at all
+        EnrolledMachine shut = l.b.joined();
+        shut.access = "shut";
+        UPDRAFT_COMPARE(Recipients::of(machines, l.all(), {l.a.joined(), shut}).out.size(), std::size_t(1));
+        UPDRAFT_COMPARE(Recipients::of(machines, l.all(), {}).out.size(), std::size_t(2));
+        UPDRAFT_COMPARE(Recipients::of(machines, l.all(), {}).problem(true), std::string("No machine that can be sent a script."));
     }
 
     void theMachinesSide()
     {
         Lab l;
+        test::TempDir dir;
+        const auto me = test::Joined::in(dir.path() + "/a", l.a.id, l.a.key);
+        const agent::ScriptSecrecy side(*me, l.a.id);
         std::string why;
-        const auto side = [&](Encryption mode) {
-            agent::ScriptSecrecy s(mode, l.a.id);
-            REQUIRE_MESSAGE(s.load(l.a.dir.path() + "/desk.key", &why), why);
-            return s;
-        };
-        const auto off = side(Encryption::Off), on = side(Encryption::On), required = side(Encryption::Required);
-        REQUIRE(off.record().isNull());
-        REQUIRE(MachineCard::read(on.record()["key"], l.a.id));
-        const auto code = [&](const agent::ScriptSecrecy &s, fleet::Command c) { return s.open(&c, &why); };
-        const fleet::Command sealed = l.sealed();
-        UPDRAFT_COMPARE(code(off, sealed), std::string("sealed-off"));
-        UPDRAFT_COMPARE(code(off, l.plain()), std::string());
-        UPDRAFT_COMPARE(code(on, l.plain()), std::string());
-        UPDRAFT_COMPARE(code(on, sealed), std::string());
-        UPDRAFT_COMPARE(code(required, sealed), std::string());
-        UPDRAFT_COMPARE(code(required, l.plain()), std::string("clear-text"));
-        fleet::Command other = sealed;
-        std::swap(other.sealedScript.keys[0], other.sealedScript.keys[1]);
-        UPDRAFT_COMPARE(code(on, other), std::string("sealed-key"));
+        const auto code = [&](fleet::Command c, const agent::ScriptSecrecy &s) { return s.open(&c, &why); };
+        fleet::Command c = l.sealed();
+        UPDRAFT_COMPARE(side.open(&c, &why), std::string());
+        UPDRAFT_COMPARE(c.script.body, kSecret);
+        UPDRAFT_COMPARE(code(l.plain(), side), std::string("clear-text"));
         fleet::Command check = l.plain();
         check.action = fleet::CommandAction::CheckNow;
-        UPDRAFT_COMPARE(code(required, check), std::string());   // it has no script to hide
+        UPDRAFT_COMPARE(code(check, side), std::string());                    // it has no script to hide
+        const auto other = test::Joined::in(dir.path() + "/x", l.a.id, l.stranger);
+        UPDRAFT_COMPARE(code(l.sealed(), agent::ScriptSecrecy(*other, l.a.id)), std::string("sealed-key"));
+
+        // renewed while the script was on its way: the key before still opens it, for a month
+        const auto renewed = test::Joined::in(dir.path() + "/n", l.a.id, l.stranger, l.a.key.secretKey);
+        UPDRAFT_COMPARE(code(l.sealed(), agent::ScriptSecrecy(*renewed, l.a.id)), std::string());
+        const auto longAgo = test::Joined::in(dir.path() + "/o", l.a.id, l.stranger, l.a.key.secretKey, base::Time::now() - agent::MachineIdentity::kOpensFor - std::chrono::hours(1));
+        UPDRAFT_COMPARE(code(l.sealed(), agent::ScriptSecrecy(*longAgo, l.a.id)), std::string("sealed-key"));
+
+        // its output goes to those who signed, and only while that script runs
+        agent::ScriptSecrecy running(*me, l.a.id);
+        REQUIRE(!running.seals("cmd-1"));
+        running.begin(c, fleet::SignedBy{{{"alex", "Alex", KeyFingerprint::of(l.me.publicKey), l.me.publicKey}, {"sam", "Sam", KeyFingerprint::of(l.second.publicKey), l.second.publicKey}}});
+        REQUIRE((running.seals("cmd-1") && !running.seals("cmd-2")));
+        const std::string out = running.seal(1, "out", "words");
+        for (const std::string &key : {l.me.secretKey, l.second.secretKey}) {
+            const auto piece = SealedOutput::open({"cmd-1", l.a.id, 1}, out, key);
+            REQUIRE((piece && piece->data == "words" && piece->from({l.a.key.publicKey}) && !piece->from({l.b.key.publicKey})));
+        }
+        REQUIRE(!SealedOutput::open({"cmd-1", l.a.id, 1}, out, l.stranger.secretKey));
+        running.end();
+        REQUIRE(!running.seals("cmd-1"));
     }
 
     void theOutputOpens()
@@ -259,8 +297,11 @@ public:
         PageReader r = l.reader();
         Json got = r.read(kPath + "0", whole);
         UPDRAFT_COMPARE(textOf(got), std::string("out:hello\n;err:oops\n;"));
-        UPDRAFT_COMPARE(got["sealed"].asString(), std::string("unchecked"));   // the machine is not known here
-        l.trust();
+        UPDRAFT_COMPARE(got["sealed"].asString(), std::string("unchecked"));   // nobody vouched for the machine
+        l.vouch();
+        r.again();
+        UPDRAFT_COMPARE(r.read(kPath + "0", whole)["sealed"].asString(), std::string("opened"));
+        l.vouched[l.a.id] = {l.stranger.publicKey, l.a.key.publicKey};         // it has renewed its key since
         r.again();
         UPDRAFT_COMPARE(r.read(kPath + "0", whole)["sealed"].asString(), std::string("opened"));
         // two views of the same output, each at its own place
@@ -271,19 +312,21 @@ public:
         UPDRAFT_COMPARE(textOf(got), std::string());
         REQUIRE(blind.addKey(l.me.secretKey));
         UPDRAFT_COMPARE(blind.read(kPath + "0", whole)["sealed"].asString(), std::string("opened"));
-        const Json clear = page({Json().set("seq", 1).set("stream", "out").set("data", "x")});
-        REQUIRE(r.read("/admin/commands/cmd-9/output?machine=m&after=0", clear) == clear);   // a script that was not encrypted
+        const Json clear = page({Json().set("seq", 1).set("stream", "out").set("data", "x")}).set("action", "vm-start");
+        REQUIRE(r.read("/admin/commands/cmd-9/output?machine=m&after=0", clear) == clear);   // not a script
         REQUIRE(r.read("/admin/machines", clear) == clear);
     }
 
     void whatAHostileServerTries()
     {
         Lab l;
-        l.trust();
-        const auto note = [&](std::vector<Json> chunks, const std::string &outcome = "applied", bool expected = false) {
+        l.vouch();
+        const auto note = [&](std::vector<Json> chunks, const std::string &outcome = "applied", bool expected = false, bool named = false) {
             PageReader r = l.reader();
             if (expected) r.expect("cmd-1");
-            const Json got = r.read(kPath + "0", page(std::move(chunks), true, outcome));
+            Json p = page(std::move(chunks), true, outcome);
+            if (named) p.set("action", "run-script");
+            const Json got = r.read(kPath + "0", p);
             REQUIRE(!base::Text::contains(textOf(got), "evil"));
             return got["sealed"].asString();
         };
@@ -301,6 +344,7 @@ public:
         UPDRAFT_COMPARE(note({l.chunk(l.a, 1, "out", "evil", "cmd-0"), two, end}), std::string("forged"));          // from an older command
         // sent encrypted from here: clear text or nothing is not the machine's answer
         UPDRAFT_COMPARE(note({Json(clear).set("seq", 1)}, "applied", true), std::string("forged"));
+        UPDRAFT_COMPARE(note({Json(clear).set("seq", 1)}, "applied", false, true), std::string("forged"));         // machines send no script's output in clear
         UPDRAFT_COMPARE(note({}, "applied", true), std::string("missing"));
         UPDRAFT_COMPARE(note({}, "refused", true), std::string());               // it never ran
     }
@@ -308,24 +352,34 @@ public:
     void theSignersOwnCopy()
     {
         Lab l;
-        const Json answer = Json().set("sealed", fleet::SealedScript::toJson(l.sealed().sealedScript));
+        const Json answer = Json().set("account", "alex").set("sealed", Crypto::toBase64(l.sealed().sealedScript));
         UPDRAFT_COMPARE(l.reader().read("/admin/commands/cmd-1/script", answer)["script"]["body"].asString(), kSecret);
         REQUIRE(l.reader(false).read("/admin/commands/cmd-1/script", answer)["script"].isNull());
         REQUIRE(l.reader().read("/admin/commands/cmd-2/script", answer)["script"].isNull());
+        REQUIRE(l.reader().read("/admin/commands/cmd-1/script", Json(answer).set("account", "sam"))["script"].isNull());
     }
 
-    void theOwnersSetting()
+    // Nobody signs a script they could not read.
+    void theSecondPersonsReview()
     {
-        const auto parse = [](const std::string &scripts, std::string *why) {
-            return AgentConfig::fromJson(R"({"scope":"user","policy_repo":"a/b","root_certificate":")" UPDRAFT_TEST_ROOT R"(","products":[{"name":"p","repo":"o/r"}],"scripts":)" + scripts + "}", why);
-        };
+        Lab l;
+        test::Operator alex("Alex", {"run-script"}), sam("Sam", {"run-script"});
+        const Trust trust = test::Operators::trust({&alex, &sam}, {"run-script"});
+        fleet::Command c = l.plain();
+        c.account = alex.id();
+        const std::string waiting = test::Operators::envelope(test::SealedScripts::of(c, l.to(), alex.pair.secretKey, {sam.pair.publicKey}), {&alex});
         std::string why;
-        const auto mode = [&](const std::string &scripts) { const auto c = parse(scripts, &why); REQUIRE_MESSAGE(c, why); return c->scripts.encryption; };
-        REQUIRE(mode(R"({"enabled":true,"interpreters":["sh"]})") == Encryption::Off);
-        REQUIRE(mode(R"({"enabled":true,"interpreters":["sh"],"encryption":"on"})") == Encryption::On);
-        REQUIRE(mode(R"({"enabled":true,"interpreters":["sh"],"encryption":"required"})") == Encryption::Required);
-        REQUIRE(!parse(R"({"enabled":true,"interpreters":["sh"],"encryption":"maybe"})", &why));
-        REQUIRE(!parse(R"({"enabled":true,"interpreters":["sh"],"encryption":true})", &why));
+        auto review = fleet::CommandReview::open(waiting, trust, base::Time::now(), &why);
+        REQUIRE_MESSAGE(review, why);
+        REQUIRE(review->scriptUnread());
+        const auto blind = review->approve(sam.pair.secretKey, base::Time::now());
+        REQUIRE_MESSAGE((blind.body.empty() && base::Text::contains(blind.error, "script")), blind.error);
+        const auto script = ScriptSealer::open(review->command(), sam.pair.secretKey, &why);
+        REQUIRE_MESSAGE(script, why);
+        review->setScript(*script);
+        REQUIRE(!review->scriptUnread());
+        const auto both = review->approve(sam.pair.secretKey, base::Time::now());
+        REQUIRE_MESSAGE(!both.body.empty(), both.error);
     }
 
     // updraftctl -> server -> agent -> server -> updraftctl. The server never sees a word of it.
@@ -337,6 +391,7 @@ public:
         const std::string shell = "sh", body = "echo the-secret-word $1\necho a-problem >&2\n";
 #endif
         Fixture f;
+        f.fleet.account(f.publisher.id()).may.push_back(Right::kEnrol);
         REQUIRE(f.init());
         std::string why, err;
         f.publish("1.0.0", f.makePackage("1.0.0", {{"app.txt", "one"}}, &why));
@@ -356,17 +411,15 @@ public:
         cfg.report.commands = true;
         cfg.scripts.enabled = true;
         cfg.scripts.interpreters = {shell};
-        cfg.scripts.encryption = Encryption::Required;
         const std::string me = agenttest::Fixture::machineHash(cfg);
         const auto ctl = [&](std::vector<std::string> a, bool key = true) {
             test::Process p;
             base::Environment env = base::Environment::system();
-            env.insert("UPDRAFT_MACHINE_KEYS", f.root + "/known/machine-keys.json");   // not the person's own
             env.remove("UPDRAFT_SIGNING_KEY");
             f.fleet.tell(f.root, &env);
             p.setProcessEnvironment(env);
             a.insert(a.begin(), "fleet");
-            if (a[1] != "machine-keys") for (const char *x : {"--server", base.c_str(), "--token", "admin"}) a.push_back(x);
+            for (const char *x : {"--server", base.c_str(), "--token", "admin"}) a.push_back(x);
             if (key) { a.push_back("--key"); a.push_back(keyFile); }
             p.start(UPDRAFTCTL_EXE, a);
             test::Wait::waitFor([&] { return p.state() == test::Process::NotRunning; }, 30000);
@@ -376,14 +429,19 @@ public:
         TestEngine e(cfg);
         REQUIRE_MESSAGE(e.start(&err), err);
         e.checkNow();
-        UPDRAFT_TRY(get("/admin/machines")["machines"][0]["key"].isObject(), 30000);
+        UPDRAFT_TRY(!test::TestMachines::keyOf(server, me).empty() && get("/admin/machines")["machines"].size() == 1, 30000);
 
         const std::vector<std::string> push{"push", "--action", "run-script", "--script", script, "--interpreter", shell, "--arg", "an-argument", "--all"};
-        std::vector<std::string> sealed = push;
-        sealed.push_back("--encrypt");
-        const auto first = ctl(sealed);
+        const auto unknown = ctl(push);      // nobody can tell yet whether that key is the machine's
+        REQUIRE_MESSAGE((unknown.first != 0 && base::Text::contains(unknown.second, "Nobody has vouched for")), unknown.second);
+        std::vector<std::string> without = push;
+        without.push_back("--leave-out");
+        REQUIRE_MESSAGE(base::Text::contains(ctl(without).second, "No machine that can be sent a script"), "left out");
+        UPDRAFT_COMPARE(get("/admin/commands")["commands"].size(), std::size_t(0));
+        const auto vouched = ctl({"vouch", me, "--fingerprint", KeyFingerprint::of(test::TestMachines::keyOf(server, me))});
+        REQUIRE_MESSAGE(vouched.first == 0, vouched.second);
+        const auto first = ctl(push);
         REQUIRE_MESSAGE(first.first == 0, first.second);
-        REQUIRE_MESSAGE(base::Text::contains(first.second, "new key for "), first.second);
         const std::string id = get("/admin/commands")["commands"][0]["id"].asString();
         const auto result = [&](const std::string &c) { return get("/admin/commands/" + c + "/machines")["machines"][0]; };
         e.checkNow();
@@ -395,39 +453,30 @@ public:
 
         const auto shown = ctl({"output", "--command", id, "--machine", me});
         REQUIRE_MESSAGE(shown.first == 0, shown.second);
-        for (const char *word : {"the-secret-word an-argument", "a-problem", "opened with your key"}) REQUIRE_MESSAGE(base::Text::contains(shown.second, word), shown.second);
+        for (const char *word : {"the-secret-word an-argument", "a-problem", "Opened with your key"}) REQUIRE_MESSAGE(base::Text::contains(shown.second, word), shown.second);
         const auto results = ctl({"results", id});
         REQUIRE_MESSAGE((results.first == 0 && base::Text::contains(results.second, "the-secret-word an-argument")), results.second);
         for (const auto &blind : {ctl({"output", "--command", id, "--machine", me}, false), ctl({"results", id}, false)}) {
-            REQUIRE_MESSAGE(base::Text::contains(blind.second, "Only the key that signed"), blind.second);
+            REQUIRE_MESSAGE(base::Text::contains(blind.second, "Only whoever signed the script"), blind.second);
             REQUIRE_MESSAGE(!base::Text::contains(blind.second, "the-secret-word"), blind.second);
         }
 
-        const auto plain = ctl(push);   // this machine takes only encrypted ones
-        REQUIRE_MESSAGE(plain.first == 0, plain.second);
-        const std::string second = get("/admin/commands")["commands"][0]["id"].asString();
-        REQUIRE(second != id);
-        e.checkNow();
-        UPDRAFT_TRY(result(second)["outcome"].asString() == "refused", 30000);
-        UPDRAFT_COMPARE(result(second)["code"].asString(), std::string("clear-text"));
-
-        std::vector<std::string> wrong = sealed;
-        wrong.push_back("--cosign");
-        UPDRAFT_COMPARE(ctl(wrong).first, 2);
-        const auto keys = ctl({"machine-keys"}, false);
-        REQUIRE_MESSAGE((keys.first == 0 && base::Text::contains(keys.second, me)), keys.second);
-        UPDRAFT_COMPARE(ctl({"machine-keys", "--forget", me}, false).first, 0);
-        REQUIRE(ctl({"machine-keys"}, false).second.empty());
+        // nobody gets a script in clear past the server, and a machine would not run it either
+        fleet::Command clear = test::Operators::script(99, me, body, shell);
+        const auto sent = test::Fetch::run("POST", base + "/admin/commands", "admin", f.sign(clear));
+        UPDRAFT_COMPARE(sent.status, 400);
+        REQUIRE_MESSAGE(base::Text::contains(sent.body, "encrypted for its machines"), sent.body);
     }
 };
 
 UPDRAFT_CASE(TstSealedScript, onlyTheMachinesAndTheSignerReadIt)
+UPDRAFT_CASE(TstSealedScript, theSecondPersonReadsIt)
 UPDRAFT_CASE(TstSealedScript, whatCannotBeSealed)
+UPDRAFT_CASE(TstSealedScript, lettersWithoutRandomNumbers)
 UPDRAFT_CASE(TstSealedScript, whoGetsIt)
-UPDRAFT_CASE(TstSealedScript, keysAreRememberedAndSaidWhenTheyChange)
 UPDRAFT_CASE(TstSealedScript, theMachinesSide)
 UPDRAFT_CASE(TstSealedScript, theOutputOpens)
 UPDRAFT_CASE(TstSealedScript, whatAHostileServerTries)
 UPDRAFT_CASE(TstSealedScript, theSignersOwnCopy)
-UPDRAFT_CASE(TstSealedScript, theOwnersSetting)
+UPDRAFT_CASE(TstSealedScript, theSecondPersonsReview)
 UPDRAFT_CASE(TstSealedScript, allTheWayAndBack)

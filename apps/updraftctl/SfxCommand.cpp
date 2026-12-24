@@ -5,6 +5,7 @@
 #include "updraft/base/Fs.h"
 #include "updraft/base/Process.h"
 #include "updraft/base/Text.h"
+#include "updraft/model/CarriedProof.h"
 #include "updraft/package/Sfx.h"
 
 #include <filesystem>
@@ -83,14 +84,14 @@ int SfxCommand::run(const std::vector<std::string> &args)
     const std::string sigPath = p.isSet("signature") ? p.value("signature") : pkgPath + ".sig";
     std::string signature;
     if (exists(sigPath)) {
-        const auto s = Fs::readFile(sigPath, 1024 * 1024);
+        const auto s = Fs::readFile(sigPath, updraft::CarriedProof::kMaxBytes);
         if (!s) { std::cerr << "error: cannot read " << sigPath << "\n"; return kFail; }
         signature = *s;
     } else if (p.isSet("signature")) {
         std::cerr << "error: " << sigPath << " does not exist\n";
         return kFail;
     } else {
-        std::cerr << "note: " << pkgPath << " has no .sig; installers built with a publisher key will refuse it\n";
+        std::cerr << "note: " << pkgPath << " has no .sig; installers with a root certificate built in will refuse it\n";
     }
     const auto r = pkg::Sfx::write(stub, pkgPath, outFile, signature);
     if (!r) { std::cerr << "error: " << r.error().message << "\n"; return kFail; }

@@ -13,7 +13,16 @@ std::string Signer::name() const
 Signer Signer::of(const Trust &trust, std::string_view fingerprint)
 {
     const Account *a = trust.file() ? trust.file()->holder(fingerprint) : nullptr;
-    return a ? Signer{a->id, a->label, std::string(fingerprint)} : Signer{{}, {}, std::string(fingerprint)};
+    if (!a) return {{}, {}, std::string(fingerprint)};
+    const auto c = std::find_if(a->certificates.begin(), a->certificates.end(), [&](const AccountCertificate &one) { return one.fingerprint() == fingerprint; });
+    return {a->id, a->label, std::string(fingerprint), c == a->certificates.end() ? std::string() : c->key};
+}
+
+std::vector<std::string> SignedBy::keys() const
+{
+    std::vector<std::string> all;
+    for (const Signer &s : signers) if (!s.key.empty()) all.push_back(s.key);
+    return all;
 }
 
 std::string SignedBy::describe() const

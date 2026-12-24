@@ -16,6 +16,9 @@ public:
     static std::string refusal(const std::vector<std::string> &args);
     // `script` and `result` are short (8.3) paths. "" when the call would not fit on one line.
     static std::string text(const std::string &script, const std::vector<std::string> &args, const std::string &result);
+    // Runs `wrapper` with what it prints in `output`. COMMAND.COM redirects a program it starts, not a batch file it calls, so this starts
+    // another COMMAND.COM. Error messages of DOS programs are not caught. All short paths; "" when it would not fit.
+    static std::string printingTo(const std::string &commandCom, const std::string &wrapper, const std::string &output);
     static std::optional<int> exitCode(const std::string &resultFile);
 };
 

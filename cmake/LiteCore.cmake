@@ -40,7 +40,7 @@ target_include_directories(lite_utf8proc PUBLIC "${utf8proc_SOURCE_DIR}")
 target_compile_definitions(lite_utf8proc PUBLIC UTF8PROC_STATIC)
 
 # The export headers the main build generates; nothing is exported here.
-foreach(_lib IN ITEMS base model lite)
+foreach(_lib IN ITEMS base model fleet package bundle lite)
   string(TOUPPER ${_lib} _upper)
   file(WRITE "${_gen}/updraft/${_lib}/Export.h.in" "#pragma once\n#define UPDRAFT_${_upper}_EXPORT\n#define UPDRAFT_${_upper}_NO_EXPORT\n")
   configure_file("${_gen}/updraft/${_lib}/Export.h.in" "${_gen}/updraft/${_lib}/Export.h" COPYONLY)
@@ -50,16 +50,22 @@ set(_core "")
 foreach(_f IN ITEMS Json Version Text TextCodec Time LocalTime Url Crypto)
   list(APPEND _core "${UPDRAFT_ROOT}/libs/base/src/${_f}.cpp")
 endforeach()
-foreach(_f IN ITEMS AcceptedSerials EnrolCode InstallSchedule MachineKey MachineSettings Manifest Policy Rollout RootChain SealedPost SettingsSchema Signatures SignerLabel Trust TrustFile)
+foreach(_f IN ITEMS AcceptedSerials EnrolCode InstallSchedule MachineKey MachineSettings Manifest Policy Rollout RootChain SealedLetter SealedOutput SealedPost SettingsSchema Signatures SignerLabel Trust TrustFile)
   list(APPEND _core "${UPDRAFT_ROOT}/libs/model/src/${_f}.cpp")
 endforeach()
-foreach(_f IN ITEMS Paths Address Download Host Files Config State Membership CentralSettings Release Engine Cli MacBinary Charset View Contents
+# How commands are read and checked: the agent's own code.
+foreach(_f IN ITEMS Collect Command CommandEnvelope CommandSigner DesktopGrant Keys Macro Netboot Packages ScriptLanguages SealedScript Signers Vms Wake)
+  list(APPEND _core "${UPDRAFT_ROOT}/libs/fleet/src/${_f}.cpp")
+endforeach()
+list(APPEND _core "${UPDRAFT_ROOT}/libs/package/src/Tar.cpp" "${UPDRAFT_ROOT}/libs/bundle/src/BundlePack.cpp")
+foreach(_f IN ITEMS Paths Address Download Host Files Config State Commands Collector Membership CentralSettings Release Engine Cli MacBinary Charset View Contents
         Payload StuffIt stuffit/Archive stuffit/Fork stuffit/PrefixCode stuffit/OldMethods stuffit/Method13 stuffit/Arsenic)
   list(APPEND _core "${UPDRAFT_ROOT}/libs/lite/src/${_f}.cpp")
 endforeach()
 add_library(updraft_lite_core STATIC ${_core} "${UPDRAFT_ROOT}/libs/lite/cross/NoRandom.cpp")
 target_compile_features(updraft_lite_core PUBLIC cxx_std_20)
 target_include_directories(updraft_lite_core PUBLIC "${UPDRAFT_ROOT}/libs/base/include" "${UPDRAFT_ROOT}/libs/model/include"
+  "${UPDRAFT_ROOT}/libs/fleet/include" "${UPDRAFT_ROOT}/libs/package/include" "${UPDRAFT_ROOT}/libs/bundle/include"
   "${UPDRAFT_ROOT}/libs/lite/include" "${UPDRAFT_ROOT}/libs/lite/cross" "${_gen}")
 target_link_libraries(updraft_lite_core PUBLIC lite_sodium lite_utf8proc)
 if(CMAKE_CXX_COMPILER_ID STREQUAL "AppleClang")

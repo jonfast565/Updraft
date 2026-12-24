@@ -2,6 +2,7 @@
 
 #include "updraft/base/Text.h"
 #include "updraft/base/Url.h"
+#include "updraft/bundle/BundlePack.h"
 
 #include <algorithm>
 #include <vector>
@@ -30,6 +31,32 @@ bool Paths::absolute(std::string_view path) const
     if (m_style == Style::Posix) return path.size() > 1 && path.front() == '/';
     if (m_style == Style::Windows) return path.size() > 2 && ((path[1] == ':' && path[2] == '\\') || path.substr(0, 2) == "\\\\");
     return parts.size() > 1 && std::none_of(parts.begin(), parts.end() - 1, [](const std::string &p) { return p.empty(); });   // "::" goes up
+}
+
+std::string Paths::nameOf(std::string_view path) const { return std::string(path.substr(path.rfind(separator()) + 1)); }
+
+std::string Paths::folderOf(std::string_view path) const
+{
+    const std::size_t cut = path.rfind(separator());
+    if (cut == std::string_view::npos) return {};
+    const bool top = m_style == Style::Windows ? cut == 2 : m_style == Style::Posix && cut == 0;
+    return std::string(path.substr(0, top ? cut + 1 : cut));
+}
+
+bool Paths::pattern(std::string_view path) const
+{
+    const std::string folder = folderOf(path), name = nameOf(path);
+    const auto good = [this](char c) { return static_cast<unsigned char>(c) >= 0x20 && c != 0x7f && (m_style == Style::Posix || static_cast<unsigned char>(c) < 0x7f); };
+    if (path.size() > 1024 || !absolute(path) || name.empty() || name == "." || folder.find_first_of("*?") != std::string::npos) return false;
+    return std::all_of(path.begin(), path.end(), good);
+}
+
+bool Paths::matches(std::string_view pattern, std::string_view name) const { return bundle::BundlePack::matches(Text::lower(pattern), Text::lower(name)); }
+
+bool Paths::within(std::string_view folder, std::string_view other) const
+{
+    const std::string a = Text::lower(join(folder, "")), b = Text::lower(join(other, ""));
+    return a.compare(0, b.size(), b) == 0;
 }
 
 bool Paths::deviceName(std::string_view name)

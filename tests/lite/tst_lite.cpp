@@ -530,7 +530,7 @@ public:
         };
         REQUIRE(contains(refused("report", Json().set("url", "https://fleet.example")), "report.url"));
         REQUIRE(contains(refused("report", Json().set("url", "http://fleet.example/updates")), "report.url"));
-        REQUIRE(contains(refused("report", Json().set("commands", true)), "does not support \"commands\""));
+        REQUIRE(contains(refused("report", Json().set("live", true)), "does not support \"live\""));
         REQUIRE(contains(refused("enrol_code", "ABCDE"), "report.url"));
         REQUIRE(contains(refused("locks", Json(Json::Array{"no such thing"})), "no such thing"));
         REQUIRE(contains(refused("maintenance_window", Json::Object{}), "does not support"));

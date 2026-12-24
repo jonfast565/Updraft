@@ -109,6 +109,31 @@ bool MacFile::rename(const std::string &from, const std::string &to)   // within
     return spec(from, &s) == noErr && FSpRename(&s, name) == noErr && FlushVol(nullptr, s.vRefNum) == noErr;
 }
 
+std::vector<lite::Host::Listed> MacFile::list(const std::string &folder)
+{
+    std::vector<lite::Host::Listed> out;
+    FSSpec s;
+    if (spec(folder.find(':') == std::string::npos ? folder + ":" : folder, &s) != noErr) return out;
+    Str255 name;
+    CInfoPBRec pb = {};
+    pb.dirInfo.ioNamePtr = s.name;
+    pb.dirInfo.ioVRefNum = s.vRefNum;
+    pb.dirInfo.ioDrDirID = s.parID;
+    if (PBGetCatInfoSync(&pb) != noErr || !(pb.hFileInfo.ioFlAttrib & 0x10)) return out;
+    const long id = pb.dirInfo.ioDrDirID;
+    for (short i = 1; i < 32767; ++i) {
+        pb = {};
+        pb.hFileInfo.ioNamePtr = name;
+        pb.hFileInfo.ioVRefNum = s.vRefNum;
+        pb.hFileInfo.ioDirID = id;           // the call puts the file's own number here, so it is set each time
+        pb.hFileInfo.ioFDirIndex = i;
+        if (PBGetCatInfoSync(&pb) != noErr) break;
+        const bool alias = pb.hFileInfo.ioFlFndrInfo.fdFlags & 0x8000;
+        if (!(pb.hFileInfo.ioFlAttrib & 0x10) && !alias) out.push_back({text(name), std::int64_t(pb.hFileInfo.ioFlLgLen), std::int64_t(static_cast<unsigned long>(pb.hFileInfo.ioFlMdDat))});
+    }
+    return out;
+}
+
 std::string MacFile::pathOf(FSSpec s)
 {
     std::string path = text(s.name);

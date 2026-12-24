@@ -2,6 +2,7 @@
 
 #include "updraft/base/Fs.h"
 #include "updraft/base/Text.h"
+#include "updraft/bundle/BundlePack.h"
 
 #include <algorithm>
 #include <filesystem>
@@ -29,21 +30,6 @@ bool OwnFile::validPattern(const std::string &p)
     return std::none_of(path.begin(), path.end(), [](const fs::path &part) { return part == ".." || part == "."; });
 }
 
-// Goes back to the last * when the rest does not fit: linear for one star, and never recursive.
-bool OwnFile::matches(std::string_view p, std::string_view s)
-{
-    std::size_t i = 0, j = 0, star = std::string_view::npos, from = 0;
-    while (j < s.size()) {
-        if (i < p.size() && p[i] == '*') { star = i++; from = j; continue; }
-        if (i < p.size() && (p[i] == '?' || p[i] == s[j])) { ++i; ++j; continue; }
-        if (star == std::string_view::npos) return false;
-        i = star + 1;
-        j = ++from;
-    }
-    while (i < p.size() && p[i] == '*') ++i;
-    return i == p.size();
-}
-
 bool OwnFile::under(const std::string &dir, const std::string &never)
 {
     if (never.empty()) return false;
@@ -68,7 +54,7 @@ std::vector<std::string> OwnFile::find(const std::string &pattern, const std::st
     else {
         std::error_code ec;
         for (fs::directory_iterator it(path.parent_path(), ec), end; !ec && it != end; it.increment(ec))
-            if (matches(name, Fs::utf8(it->path().filename()))) take(it->path());
+            if (BundlePack::matches(name, Fs::utf8(it->path().filename()))) take(it->path());
     }
     std::sort(found.begin(), found.end(), [](const auto &a, const auto &b) { return a.first != b.first ? a.first > b.first : a.second < b.second; });
     std::vector<std::string> out;

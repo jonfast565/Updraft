@@ -7,6 +7,7 @@
 #include "updraft/agent/ReportFacts.h"
 #include "updraft/agent/PackageCache.h"
 #include "updraft/agent/HoldRule.h"
+#include "updraft/agent/NearbyPass.h"
 #include "updraft/agent/InstallGate.h"
 #include "updraft/agent/PolicyTarget.h"
 #include "updraft/base/Time.h"
@@ -17,7 +18,6 @@
 #include "updraft/agent/StoredValues.h"
 #include "updraft/base/Crypto.h"
 #include "updraft/model/RootChain.h"
-#include "updraft/sealed_script/SealedOutput.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Text.h"
 #include "updraft/fleet/CommandSigner.h"
@@ -324,7 +324,7 @@ bool AgentEngine::start(std::string *err)
     if (!m_identity->belongsTo(machineHash())) log("error", {}, "this machine's key was made for another machine id: it has to join the fleet again (updraftd enrol)");
     if (!m_policySerials.restore(m_db.readSetting("policy.accepted").value_or("unreadable"))) { if (err) *err = "the record of accepted policies is damaged"; return false; }
     recoverInterrupted();
-    startSecrecy();
+    m_secrecy = std::make_unique<ScriptSecrecy>(*m_identity, machineHash());
     m_started = true;
     for (const ProductConfig &p : m_config.products) {
         const std::string bad = m_db.setting("self.bad." + p.name);
@@ -524,6 +524,7 @@ void AgentEngine::takeTrust(const FetchedFile &file, const std::string &sig, std
 {
     const auto taken = [this, file, sig, then](const std::string &roots) {
         if (m_trust->take(file.bytes, sig, roots) && m_trust->report()["problem"].isNull()) m_trust->setEtag(file.etag);
+        shareWithFleet();
         then();
     };
     if (m_trust->trust().rootSigned(file.bytes, sig)) return taken({});
@@ -1220,11 +1221,19 @@ void AgentEngine::startNearby()
             log("info", m_job->spec.product, "not from a machine nearby (" + why + ")");
             downloadFromSource(*m_job);
         };
-        m_nearby = std::make_unique<NearbyFetch>(*m_http, *m_scheduler, m_config.nearby.from, std::move(e));
+        m_nearby = std::make_unique<NearbyFetch>(*m_http, *m_scheduler, m_config.nearby.from, [this](const std::string &path) {
+            return NearbyPass::header(m_identity->certificate(), path, base::Time::now(), [this](std::string_view text) { return m_identity->sign(DocumentKind::Nearby, text); });
+        }, std::move(e));
     }
     if (!m_config.nearby.serve) return;
     m_nearbyServer = std::make_unique<NearbyServer>(*m_scheduler, m_config.nearby, [this](const std::string &level, const std::string &line) { log(level, {}, line); });
+    shareWithFleet();
     m_nearbyServer->start(packageCache().files());
+}
+
+void AgentEngine::shareWithFleet()
+{
+    if (m_nearbyServer && m_trust->trust().file()) m_nearbyServer->believe(*m_trust->trust().file());
 }
 
 void AgentEngine::phasePreflight(Job &j)
@@ -1297,6 +1306,7 @@ uds::RunResult AgentEngine::runInstall(const InstallWork &w)
     setup::SetupOptions so;
     so.package = w.pkg;
     so.trustedSha256 = w.sha;   // from the signed manifest: stands in for a package signature
+    so.root = base::Crypto::toBase64(w.cfg.rootCertificate);   // an activation server has to be of this fleet
     so.instDir = w.instDir;
     so.silent = true;
     so.systemOverride = w.cfg.system;
@@ -1662,28 +1672,6 @@ void AgentEngine::maybeQueueTelemetry()
     queueRecord(r);
 }
 
-void AgentEngine::startSecrecy()
-{
-    const bool on = m_config.scripts.enabled && m_config.report.commands;
-    m_secrecy = std::make_unique<ScriptSecrecy>(on ? m_config.scripts.encryption : ScriptSecrecy::Encryption::Off, machineHash());
-    std::string why;
-    if (!m_secrecy->load(m_config.stateDir + "/desk.key", &why)) log("error", {}, "encrypted scripts are refused: " + why);
-}
-
-// The machine's public keys, when they are new and once a day (scripts.encryption).
-void AgentEngine::maybeQueueKey()
-{
-    base::Json r = m_secrecy->record();
-    if (r.isNull() || m_config.report.url.empty() || !m_config.report.commands || !m_config.scripts.enabled) return;
-    const std::string sig = base::Crypto::sha256Hex(m_config.report.url + r["key"]["identity"].asString());
-    const base::TimePoint now = base::Time::now();
-    const auto last = StoredValues::time(m_db.setting("key.report.ts"));
-    if (sig == m_db.setting("key.report.sig") && last && now - *last < std::chrono::hours(24)) return;
-    m_db.setSetting("key.report.sig", sig);
-    m_db.setSetting("key.report.ts", StoredValues::timeText(now));
-    queueRecord(r);
-}
-
 // How this machine can be woken (report.wake): when that changed and once a day; once more, empty, after the owner turned it off.
 void AgentEngine::maybeQueueWake()
 {
@@ -1720,7 +1708,6 @@ void AgentEngine::maybeQueueTrust()
 void AgentEngine::maybeQueueState()
 {
     maybeQueueTrust();
-    maybeQueueKey();
     maybeQueueWake();
     maybeQueueTelemetry();
     if (m_config.report.url.empty() || !m_config.report.state) return;
@@ -1802,11 +1789,9 @@ bool AgentEngine::startScript(const fleet::Command &command)
     o.maxOutput = std::size_t(m_config.scripts.maxOutputKib) * 1024;
     o.cancel = &m_scriptCancel;
     o.pause = &m_scriptPause;
-    m_secrecy->begin(command);
-    if (m_secrecy->seals(command.id)) {   // the pieces grow when they are sealed, and must fit what the server takes
-        o.chunkBytes = sealed_script::SealedOutput::kChunkBytes;
-        o.maxOutput = std::min(o.maxOutput, std::size_t(sealed_script::SealedOutput::kMaxKib) * 1024);
-    }
+    m_secrecy->begin(command, m_commandSignedBy);
+    o.chunkBytes = SealedOutput::kChunkBytes;   // the pieces grow when they are sealed, and must fit what the server takes
+    o.maxOutput = std::min(o.maxOutput, std::size_t(SealedOutput::kMaxKib) * 1024);
     o.onPaused = [this, id = command.id](bool paused) { m_scheduler->post([this, id, paused] { onScriptPaused(id, paused); }); };
     o.onChunk = [this, id = command.id](ScriptChunk c) { m_scheduler->post([this, id, c = std::move(c)] { onScriptChunk(id, c); }); };
     if (m_config.downloads.enabled) o.extraEnv = {{"UPDRAFT_DOWNLOADS", m_config.downloads.dir}};   // where fetched files are
@@ -2053,7 +2038,7 @@ std::string AgentEngine::startDesk(const fleet::Command &command, const std::str
 void AgentEngine::startDeskBroker()
 {
     if (!m_config.desktop.enabled) return;
-    DeskBroker::Options o{m_config.desktop, m_config.report.url, machineHash(), m_config.stateDir + "/desk.key", m_config.hostGroups,
+    DeskBroker::Options o{m_config.desktop, m_config.report.url, machineHash(), m_identity.get(), m_config.hostGroups,
                           [this](const std::string &session) { return ticketFor(session); }};
     DeskBroker::Host host;
     host.trust = [this](const fleet::SignedBy &by) { return m_trust->trustFor(by); };
@@ -2077,7 +2062,7 @@ std::string AgentEngine::startTerminal(const fleet::Command &command) { return m
 void AgentEngine::startTerminalBroker()
 {
     if (!m_config.terminal.enabled) return;
-    TerminalBroker::Options o{m_config.terminal, m_config.report.url, machineHash(), m_config.stateDir + "/desk.key",
+    TerminalBroker::Options o{m_config.terminal, m_config.report.url, machineHash(), m_identity.get(),
                               [this](const std::string &session) { return ticketFor(session); },
                               [this] { return m_trust->trust().file() && !m_trust->trust().file()->cosign.empty(); }, m_relay};
     TerminalBroker::Host host;
@@ -2108,7 +2093,7 @@ std::string AgentEngine::workInTheWay() const
 std::string AgentEngine::startCollect(const fleet::Command &command)
 {
     if (!m_bundles) return "collect-off";
-    const std::string why = m_bundles->start(command.id, command.collect);
+    const std::string why = m_bundles->start(command.id, command.collect, m_commandSignedBy.keys());
     if (why.empty()) log("info", {}, "command " + command.id + ": collecting " + command.collect.describe() + " for " + m_commandSignedBy.describe());
     return why;
 }
@@ -2133,7 +2118,7 @@ void AgentEngine::startBundleRunner()
         log(outcome == "applied" ? "info" : "warn", {}, "command " + id + " (collect): " + outcome + (code.empty() ? "" : " (" + code + ")"));
         reportSession(id, outcome, code);
     };
-    m_bundles = std::make_unique<BundleRunner>(*m_scheduler, BundleRunner::Options{m_config.collect, machineHash(), m_config.stateDir}, std::move(host));
+    m_bundles = std::make_unique<BundleRunner>(*m_scheduler, BundleRunner::Options{m_config.collect, machineHash(), m_config.stateDir, m_identity.get()}, std::move(host));
     if (!cutOff.empty()) m_bundles->interrupted(cutOff);
     if (!m_config.collect.enabled && !(m_config.vms.enabled && m_config.vms.pictures)) m_bundles.reset();
 }
@@ -2255,7 +2240,7 @@ void AgentEngine::onScriptChunk(const std::string &commandId, const ScriptChunk 
     if (m_secrecy->seals(commandId)) {   // if it can't be sealed it is lost, never sent in clear
         const std::string sealed = m_secrecy->seal(chunk.seq, chunk.stream, chunk.data);
         if (sealed.empty()) return log("error", {}, "command " + commandId + ": a piece of its output could not be encrypted and was not sent");
-        r.set("stream", sealed_script::SealedOutput::kStream).set("data", sealed);
+        r.set("stream", SealedOutput::kStream).set("data", sealed);
     }
     queueRecord(r);
 }
@@ -2268,7 +2253,7 @@ void AgentEngine::onScriptDone(const std::string &commandId, const ScriptResult 
     m_pauseUntil.erase(commandId);
     if (m_secrecy->seals(commandId)) {   // says that this is all of it, which the server could otherwise hide
         const base::Json last = base::Json().set("outcome", result.outcome()).set("code", result.code()).set("exit_code", result.exitCode).set("bytes", result.bytes);
-        onScriptChunk(commandId, {m_secrecy->lastSeq() + 1, sealed_script::SealedOutput::kEnd, last.dump()});
+        onScriptChunk(commandId, {m_secrecy->lastSeq() + 1, SealedOutput::kEnd, last.dump()});
         m_secrecy->end();
     }
     base::Json checks = base::Json::Array{};
@@ -2328,6 +2313,7 @@ std::unique_ptr<ReportOutbox> AgentEngine::makeOutbox()
     hooks.onTrust = [this](const std::string &json, const std::string &sigFile, const std::string &roots) {
         const std::int64_t before = m_trust->trust().serial();
         m_trust->take(json, sigFile, roots);
+        shareWithFleet();
         if (m_trust->trust().serial() != before) maybeQueueTrust();   // only then: what is queued here goes out at once
     };
     hooks.onCommands = [this](const base::Json &commands) {

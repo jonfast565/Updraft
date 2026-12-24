@@ -10,6 +10,7 @@
 #include "TestFleet.h"
 
 #include <chrono>
+#include <filesystem>
 #include <functional>
 #include <memory>
 #include <string>
@@ -43,6 +44,15 @@ public:
         runs.push_back(request);
         if (onRun) onRun(request);
         return result;
+    }
+
+    std::vector<Listed> list(const std::string &folder) override
+    {
+        std::vector<Listed> out;
+        std::error_code ec;
+        for (const auto &e : std::filesystem::directory_iterator(folder, ec))
+            if (e.is_regular_file() && !e.is_symlink()) out.push_back({e.path().filename().string(), std::int64_t(e.file_size()), std::int64_t(e.last_write_time().time_since_epoch().count())});
+        return out;
     }
 
     base::TimePoint time = *base::Time::parseIso("2026-12-22T12:00:00Z");

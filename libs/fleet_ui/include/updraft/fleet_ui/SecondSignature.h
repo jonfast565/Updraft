@@ -73,6 +73,8 @@ public:
 
 private:
     void approve();
+    void openScript();
+    void refuse(const QString &why);
     void fillFacts();
     void fillTexts();
 

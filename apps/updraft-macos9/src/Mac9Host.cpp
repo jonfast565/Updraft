@@ -62,6 +62,14 @@ bool Mac9Host::makeFolder(const std::string &path) { return MacFile::makeFolder(
 bool Mac9Host::remove(const std::string &path) { return MacFile::remove(path); }
 bool Mac9Host::rename(const std::string &from, const std::string &to) { return MacFile::rename(from, to); }
 
+std::vector<lite::Host::Listed> Mac9Host::list(const std::string &folder) { return MacFile::list(folder); }
+
+std::string Mac9Host::realPath(const std::string &folder) const
+{
+    FSSpec spec;
+    return MacFile::spec(folder, &spec) == noErr ? MacFile::pathOf(spec) : folder;
+}
+
 std::unique_ptr<lite::Stream> Mac9Host::open(const std::string &path, bool write)
 {
     FSSpec spec;

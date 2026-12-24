@@ -4,8 +4,11 @@
 #include "../support/Snap.h"
 #include "../../support/TestUtil.h"
 #include "QtTestUtil.h"
+#include "TestFleet.h"
 #include "updraft/base/Crypto.h"
+#include "updraft/base/Fs.h"
 #include "updraft/base/Text.h"
+#include "updraft/package/PackageSignature.h"
 #include "updraft/setup/ActivationClient.h"
 #include "updraft/setup/SetupSession.h"
 #include "updraft/setup_ui/SetupWizard.h"
@@ -41,13 +44,15 @@ class Server {
 public:
     bool start(const QString &dir, QString *why)
     {
-        // a signing key, and its public half for the script's /pubkey
-        QProcess gen;
-        gen.start(ACTIVATION_SERVER_EXE, {"--generate-key", dir + "/signing.key"});
-        if (!gen.waitForFinished(10000) || gen.exitCode() != 0) { *why = "--generate-key failed: " + gen.readAllStandardError(); return false; }
-        publicKey = QString::fromLatin1(gen.readAllStandardOutput()).trimmed();
+        // a service account that may answer for activations, and what the installers and the server know of the fleet
+        const std::string secret = fleet.service("licences", {Right::kActivation}), at = dir.toStdString();
+        releases = fleet.person("pat", {Right::kRelease});
+        const std::pair<const char *, std::string> files[] = {{"/signing.key", updraft::base::Crypto::toBase64(secret)}, {"/root.pem", fleet.root.front().pem()},
+                                                              {"/trust.json", fleet.json()}, {"/trust.json.sig", fleet.sig()}};
+        for (const auto &[name, text] : files) REQUIRE(updraft::base::Fs::writeFileAtomic(at + name, text));
+        root = dir + "/root.pem";
         m_proc.setProcessChannelMode(QProcess::SeparateChannels);
-        m_proc.start(ACTIVATION_SERVER_EXE, {"--port", "0", "--admin-token", kToken, "--signing-key", dir + "/signing.key", "--data", dir + "/licenses.json"});
+        m_proc.start(ACTIVATION_SERVER_EXE, {"--port", "0", "--admin-token", kToken, "--signing-key", dir + "/signing.key", "--trust", dir + "/trust.json", "--root", root, "--data", dir + "/licenses.json"});
         if (!m_proc.waitForStarted(10000)) { *why = "server did not start"; return false; }
         QByteArray line;
         for (int i = 0; i < 100 && !line.contains('\n'); ++i) { m_proc.waitForReadyRead(100); line += m_proc.readAllStandardOutput(); }
@@ -81,14 +86,24 @@ public:
         return admin("POST", "/admin/fault", {{"mode", mode}, {"ms", ms}, {"count", count}}).first == 200;
     }
 
-    QString publicKey;
+    test::TestFleet fleet;
+    QString root;   // the root certificate built into its installers
+    std::string releases;   // the key that signs packages
+
+    // Such an installer takes only signed packages.
+    bool package(const QByteArray &script, const QString &path, std::string *why) const
+    {
+        if (!buildScriptPackage(script, path, why)) return false;
+        const std::string at = path.toStdString(), bytes = base::Fs::readFile(at, 64 << 20).value_or("");
+        return base::Fs::writeFileAtomic(at + ".sig", pkg::PackageSignature::sign(base::Crypto::sha256Hex(bytes), std::int64_t(bytes.size()), releases, fleet.carried()), why);
+    }
     int port = 0;
 
 private:
     QProcess m_proc;
 };
 
-QByteArray licensedScript(const QString &url, const QString &pubkey, const QString &extra = {})
+QByteArray licensedScript(const QString &url, const QString &extra = {})
 {
     return QStringLiteral(R"(Product "licensed"
 Name "Licensed App"
@@ -102,13 +117,13 @@ Page custom "license" "License"
 PageEnd
 Page instfiles
 Page finish
-Activation "%1" /page license /key LICENSE_KEY /out "EDITION" /pubkey "%2" /timeout 2 %3
+Activation "%1" /page license /key LICENSE_KEY /out "EDITION" /timeout 2 %2
 Section "Main"
   FileWrite "$INSTDIR/edition.txt" "$EDITION $ACTIVATION"
   DetailPrint "Registered to $LICENSE_KEY"
   WriteINIStr "$INSTDIR/license.ini" "license" "key" "$LICENSE_KEY"
 SectionEnd
-)").arg(url, pubkey, extra).toUtf8();
+)").arg(url, extra).toUtf8();
 }
 
 } // namespace
@@ -126,7 +141,7 @@ class TstActivation : public QObject {
         r.version = "1.0.0";
         r.key = key.toStdString();
         r.platform = "test";
-        r.publicKey = updraft::test::u8(signedAnswers ? srv.publicKey.toStdString() : std::string());
+        if (signedAnswers) r.rootKey = srv.fleet.root.front().key();
         r.outVars = {"EDITION"};
         r.timeoutSec = 2;
         return r;
@@ -155,7 +170,7 @@ public:
         REQUIRE(diag("Activation \"https://h/x\" /page lic /key X").contains("has no field X"));
         REQUIRE(diag("Activation \"https://h/x\" /page lic /key C").contains("must be a text field"));
         REQUIRE(diag("Activation \"https://h/x\" /page lic /key K /out UNDECLARED").contains("must be declared"));
-        REQUIRE(diag("Activation \"https://h/x\" /page lic /key K /pubkey \"bm90IGEga2V5\"").contains("/pubkey must be"));
+        REQUIRE(diag("Activation \"https://h/x\" /page lic /key K /pubkey \"x\"").contains("unknown Activation flag"));   // the installer knows its fleet, no script does
         REQUIRE(diag("Activation \"https://h/x\" /page lic /key K /timeout 0").contains("/timeout"));
         REQUIRE(diag("Activation \"https://h/x\" /page lic /key K /offline maybe").contains("/offline"));
         REQUIRE(diag("Activation \"https://$HOME/x\" /page lic /key K").contains("literal"));
@@ -228,15 +243,15 @@ public:
         }
         // after the faults: fine again, signed and checked
         UPDRAFT_COMPARE(ActivationClient::run(request(kGoodKey)).status, ActivationOutcome::Approved);
-        // without /pubkey a broken answer is still refused
+        // without a root certificate a broken answer is still refused
         REQUIRE(srv.fault("garbage", 0, 1));
         REQUIRE(Text::contains(ActivationClient::run(request(kGoodKey, "licensed", false)).message, "could not be read"));
-        // a script without /pubkey accepts the unsigned "badsig" answer (nothing to check it against)
+        // and an installer without one accepts the unsigned "badsig" answer (nothing to check it against)
         REQUIRE(srv.fault("badsig", 0, 1));
         UPDRAFT_COMPARE(ActivationClient::run(request(kGoodKey, "licensed", false)).status, ActivationOutcome::Approved);
         // signed by someone else: refused
         ActivationClient::Request wrongKey = request(kGoodKey);
-        wrongKey.publicKey = updraft::base::Crypto::toBase64(updraft::base::Crypto::generateKeyPair().publicKey);
+        wrongKey.rootKey = updraft::base::Crypto::generateKeyPair().publicKey;
         UPDRAFT_COMPARE(ActivationClient::run(wrongKey).status, ActivationOutcome::Untrusted);
         // only https, except on this computer
         ActivationClient::Request plain = request(kGoodKey);
@@ -250,10 +265,10 @@ public:
         REQUIRE(srv.addKey({{"key", kGoodKey}, {"edition", "pro"}, {"seats", 5}}));
         const QString pkg = root + "/licensed.upkg";
         std::string err;
-        REQUIRE_MESSAGE(buildScriptPackage(licensedScript(srv.url(), srv.publicKey), pkg, &err), err.c_str());
+        REQUIRE_MESSAGE(srv.package(licensedScript(srv.url()), pkg, &err), err.c_str());
         auto run = [&](const QString &name, const QStringList &args, bool *activationFailed = nullptr) {
             const QString sb = root + "/" + name;
-            SetupOptions o = SetupOptions::parse(updraft::test::u8(QStringList(QStringList{"--package", pkg, "--sandbox", sb, "--dir", sb + "/inst", "--log", sb + ".log", "/S"} + args)));
+            SetupOptions o = SetupOptions::parse(updraft::test::u8(QStringList(QStringList{"--package", pkg, "--root", srv.root, "--sandbox", sb, "--dir", sb + "/inst", "--log", sb + ".log", "/S"} + args)));
             SetupSession s(o);
             std::string e;
             if (!s.load(&e)) return updraft::test::q("load: " + e);
@@ -289,9 +304,9 @@ public:
         REQUIRE(run("s-down", {"--set", "LICENSE_KEY=" + kGoodKey}).contains("reach"));
         // ... or installed without activation where the script allows it
         const QString pkg2 = root + "/licensed-offline.upkg";
-        REQUIRE_MESSAGE(buildScriptPackage(licensedScript(srv.url(), srv.publicKey, "/offline allow"), pkg2, &err), err.c_str());
+        REQUIRE_MESSAGE(srv.package(licensedScript(srv.url(), "/offline allow"), pkg2, &err), err.c_str());
         const QString sb = root + "/s-offline";
-        SetupSession s(SetupOptions::parse(updraft::test::u8(QStringList{"--package", pkg2, "--sandbox", sb, "--dir", sb + "/inst", "/S", "--set", "LICENSE_KEY=" + kGoodKey, "--set", "EDITION=enterprise"})));
+        SetupSession s(SetupOptions::parse(updraft::test::u8(QStringList{"--package", pkg2, "--root", srv.root, "--sandbox", sb, "--dir", sb + "/inst", "/S", "--set", "LICENSE_KEY=" + kGoodKey, "--set", "EDITION=enterprise"})));
         REQUIRE(s.load(&err));
         const auto r = s.install(nullptr);
         REQUIRE_MESSAGE(r.ok, qPrintable(updraft::test::q(r.error)));
@@ -305,9 +320,9 @@ public:
         REQUIRE(srv.addKey({{"key", kGoodKey}, {"edition", "pro"}, {"seats", 1}}));
         const QString pkg = root + "/licensed-deact.upkg";
         std::string err;
-        REQUIRE_MESSAGE(buildScriptPackage(licensedScript(srv.url(), srv.publicKey, "/deactivate auto"), pkg, &err), err.c_str());
+        REQUIRE_MESSAGE(srv.package(licensedScript(srv.url(), "/deactivate auto"), pkg, &err), err.c_str());
         auto install = [&](const QString &sb) {
-            SetupSession s(SetupOptions::parse(updraft::test::u8(QStringList{"--package", pkg, "--sandbox", sb, "--dir", sb + "/inst", "/S", "--set", "LICENSE_KEY=" + kGoodKey})));
+            SetupSession s(SetupOptions::parse(updraft::test::u8(QStringList{"--package", pkg, "--root", srv.root, "--sandbox", sb, "--dir", sb + "/inst", "/S", "--set", "LICENSE_KEY=" + kGoodKey})));
             std::string e;
             if (!s.load(&e)) return updraft::test::q(e);
             const auto r = s.install(nullptr);
@@ -353,14 +368,14 @@ public:
         REQUIRE(srv.addKey({{"key", kGoodKey}, {"edition", "pro"}}));
         const QString pkg = root + "/licensed-exe.upkg";
         std::string err;
-        REQUIRE_MESSAGE(buildScriptPackage(licensedScript(srv.url(), srv.publicKey), pkg, &err), err.c_str());
+        REQUIRE_MESSAGE(srv.package(licensedScript(srv.url()), pkg, &err), err.c_str());
         QProcess p;
-        p.start(UPDRAFT_SETUP_EXE, {"--package", pkg, "--sandbox", root + "/exe", "--dir", root + "/exe/inst", "/S", "--verbose", "--set", "LICENSE_KEY=WRONG-0000-0000-0000"});
+        p.start(UPDRAFT_SETUP_EXE, {"--package", pkg, "--root", srv.root, "--sandbox", root + "/exe", "--dir", root + "/exe/inst", "/S", "--verbose", "--set", "LICENSE_KEY=WRONG-0000-0000-0000"});
         REQUIRE(p.waitForFinished(60000));
         UPDRAFT_COMPARE(p.exitCode(), 5);
         const QString out = QString::fromUtf8(p.readAllStandardError() + p.readAllStandardOutput());
         REQUIRE_MESSAGE((out.contains("not valid") && !out.contains("WRONG-0000-0000-0000")), qPrintable(out));
-        p.start(UPDRAFT_SETUP_EXE, {"--package", pkg, "--sandbox", root + "/exe2", "--dir", root + "/exe2/inst", "/S", "--verbose", "--set", "LICENSE_KEY=" + kGoodKey});
+        p.start(UPDRAFT_SETUP_EXE, {"--package", pkg, "--root", srv.root, "--sandbox", root + "/exe2", "--dir", root + "/exe2/inst", "/S", "--verbose", "--set", "LICENSE_KEY=" + kGoodKey});
         REQUIRE(p.waitForFinished(60000));
         const QString out2 = QString::fromUtf8(p.readAllStandardError() + p.readAllStandardOutput());
         REQUIRE_MESSAGE(p.exitCode() == 0, qPrintable(out2));
@@ -374,9 +389,10 @@ public:
         REQUIRE(srv.addKey({{"key", kGoodKey}, {"edition", "pro"}}));
         const QString pkg = root + "/licensed-wiz.upkg";
         std::string err;
-        REQUIRE_MESSAGE(buildScriptPackage(licensedScript(srv.url(), srv.publicKey), pkg, &err), err.c_str());
+        REQUIRE_MESSAGE(srv.package(licensedScript(srv.url()), pkg, &err), err.c_str());
         SetupOptions o;
         o.package = updraft::test::u8(pkg);
+        o.root = updraft::test::u8(srv.root);
         o.sandbox = updraft::test::u8(root + "/wiz");
         o.instDir = updraft::test::u8(root + "/wiz/inst");
         o.silent = true;   // message boxes would block

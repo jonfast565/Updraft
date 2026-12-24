@@ -234,6 +234,7 @@ bool RingSigner::signCommands(const std::vector<std::string> &machines, const Re
                                ? CommandBuilder::buildScript(c.command.script, target, r.localNow, serial, c.validForMinutes)
                                : CommandBuilder::buildPackages(c.command.packages, target, r.localNow, serial, c.validForMinutes);
         if (built.command) built.command->account = account;
+        if (built.command && built.command->inClear()) built = r.seal ? r.seal(std::move(*built.command)) : fleet::BuiltCommand{std::nullopt, "This script can't be encrypted here."};
         const std::string envelope = built.command ? fleet::CommandSigner::sign(*built.command, r.secretKey) : std::string();
         if (envelope.empty()) { out->error = built.command ? "Couldn't sign the command with that key." : built.error; return false; }
         serial = built.command->serial;

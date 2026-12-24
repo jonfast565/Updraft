@@ -38,6 +38,10 @@ public:
     // Every answer to a request, before anyone else sees it: opens what is encrypted (PrivateScripts).
     using Reader = std::function<base::Json(const std::string &path, base::Json answer)>;
     void setReader(Reader reader) { m_reader = std::move(reader); }
+    // A machine's keys as far as somebody vouched for them (certs::EnrolledMachine::keys), for what it signed; empty = nobody did.
+    using MachineKeys = std::function<std::vector<std::string>(const std::string &machine)>;
+    void setMachineKeys(MachineKeys keys) { m_machineKeys = std::move(keys); }
+    std::vector<std::string> machineKeys(const QString &machine) const { return m_machineKeys ? m_machineKeys(machine.toStdString()) : std::vector<std::string>(); }
     // GET, with the answer as the std libraries take it (results::Collector).
     void get(const std::string &path, fleet_client::FleetClient::Callback done);
     void request(const QByteArray &method, const QString &path, const QByteArray &body, Callback done);
@@ -73,6 +77,7 @@ private:
     fleet_client::FleetClient::Listener listener();
     base::Json opened(const std::string &path, int status, const base::Json &answer) const { return m_reader && status == 200 ? m_reader(path, answer) : answer; }
     Reader m_reader;
+    MachineKeys m_machineKeys;
 
     io::QtNetwork m_net;   // before the client, which sends on it
     fleet_client::FleetClient m_client;

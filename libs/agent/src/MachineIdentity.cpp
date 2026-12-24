@@ -34,6 +34,7 @@ bool MachineIdentity::load(std::string *why)
     m_realm = o["realm"].asString();
     m_key = secretOf(o["key"]);
     m_next = secretOf(o["next"]);
+    m_before = secretOf(o["before"]);
     m_certificate = Crypto::fromBase64Up(o["certificate"].asString(), kMaxCertificate).value_or("");
     m_made = Time::parseIso(o["made"].asString()).value_or(base::TimePoint{});
     return true;
@@ -44,6 +45,7 @@ bool MachineIdentity::belongsTo(const std::string &machine)
     if (!joined() || m_machine == machine) return true;
     m_key.clear();
     m_next.clear();
+    m_before.clear();
     return false;
 }
 
@@ -52,6 +54,7 @@ bool MachineIdentity::save(std::string *why) const
     Json o = Json().set("format", 1).set("machine", m_machine).set("realm", m_realm).set("made", Time::toIso(m_made)).set("certificate", Crypto::toBase64(m_certificate));
     if (!m_key.empty()) o.set("key", Crypto::toBase64(m_key));
     if (!m_next.empty()) o.set("next", Crypto::toBase64(m_next));
+    if (!m_before.empty()) o.set("before", Crypto::toBase64(m_before));
     return Fs::writeFileAtomic(m_dir + kFile, o.dump(1) + "\n", Fs::Access::Private, why);
 }
 
@@ -65,6 +68,19 @@ std::string MachineIdentity::authorization(const std::string &method, const std:
     const auto now = std::chrono::duration_cast<std::chrono::milliseconds>(Time::now().time_since_epoch()).count();
     p.counter = m_counter = std::max<std::int64_t>(m_counter + 1, now);
     return p.header({method, u->path(), body}, m_realm, m_key);
+}
+
+std::string MachineIdentity::sign(DocumentKind kind, std::string_view text) const
+{
+    const auto s = Signature::make(kind, text, m_key);
+    return s ? s->signature : std::string();
+}
+
+SealedLetter::Opened MachineIdentity::open(std::string_view about, std::string_view letter) const
+{
+    const auto now = SealedLetter::open(m_key, about, letter);
+    if (now.mine || m_before.empty() || Time::now() > m_made + kOpensFor) return now;
+    return SealedLetter::open(m_before, about, letter);
 }
 
 std::optional<Json> MachineIdentity::join(const EnrolCode &code, const std::string &machine, std::string *why)
@@ -94,7 +110,7 @@ std::optional<Json> MachineIdentity::renewal(base::TimePoint now, std::string *w
 bool MachineIdentity::renewed(const Json &answer, std::string *why)
 {
     if (m_next.empty()) return fail(why, "no key was asked for");
-    m_key = std::exchange(m_next, {});
+    m_before = std::exchange(m_key, std::exchange(m_next, {}));
     m_made = Time::now();
     m_certificate = Crypto::fromBase64Up(answer["certificate"].asString(), kMaxCertificate).value_or("");
     return save(why);

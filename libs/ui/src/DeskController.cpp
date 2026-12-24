@@ -102,16 +102,15 @@ void DeskController::later(int turn, std::function<void()> f)
 
 QString DeskController::who() const
 {
-    if (!m_offer->signer.empty()) return QString::fromStdString(m_offer->signer);
-    return tr("“%1” (name not verified)").arg(QString::fromStdString(m_offer->command.operatorName));
+    const QString name = QString::fromStdString(m_offer->signer);
+    return m_offer->sure() ? name : tr("“%1” (name not verified)").arg(name);
 }
 
 void DeskController::ask()
 {
     DeskConsent::Ask a;
-    a.name = QString::fromStdString(m_offer->command.operatorName);
-    a.signer = QString::fromStdString(m_offer->signer);
-    a.signedByFleet = m_offer->trust != client::DeskTrust::OwnAccount;
+    a.name = QString::fromStdString(m_offer->signer);
+    a.verified = m_offer->sure();
     a.control = m_offer->control();
     a.minutes = m_offer->minutes;
     a.desktopAsksToo = m_desktop->backend() == "wayland";

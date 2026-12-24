@@ -1,11 +1,18 @@
 #include "ActivationServer.h"
 
 #include "updraft/base/Crypto.h"
+#include "updraft/base/Fs.h"
 #include "updraft/base/Text.h"
+#include "updraft/model/CarriedProof.h"
+#include "updraft/model/RootChain.h"
+#include "updraft/model/TrustFile.h"
 
 #include <algorithm>
 #include <map>
 
+using updraft::CarriedProof;
+using updraft::DocumentKind;
+using updraft::Right;
 using updraft::base::Crypto;
 using updraft::base::Json;
 using updraft::base::Text;
@@ -25,6 +32,10 @@ ActivationServer::~ActivationServer()
 bool ActivationServer::start(std::string *err)
 {
     if (!m_book.load(m_opt.dataFile, err)) return false;
+    if (!m_opt.signingKey.empty() && !CarriedProof::check(DocumentKind::Activation, Right::kActivation, proven("{}", m_opt.signingKey), m_opt.rootKey, err)) {
+        *err = "installers would refuse what this key signs: " + *err;
+        return false;
+    }
     HttpServer::Options ho;
     ho.bindAddress = m_opt.bindAddress;
     ho.port = m_opt.port;
@@ -118,7 +129,7 @@ void ActivationServer::grant(const ResponderPtr &s, const Json &req, Fault fault
     if (!k.expires.empty()) values.set("EXPIRES", k.expires);
     if (fault == Fault::BadSignature) {
         const Json body = message(true, "Activated.").set("nonce", nonce).set("values", values);
-        return replyRaw(s, 200, body.dump(), {{"Content-Type", "application/json"}, {"Updraft-Signature", std::string(88, 'A')}});
+        return replyRaw(s, 200, proven(body.dump(), Crypto::generateKeyPair().secretKey), {{"Content-Type", "application/json"}});
     }
     answer(true, known ? "Already activated on this computer." : "Activated.", values);
 }
@@ -246,10 +257,16 @@ void ActivationServer::adminActivations(const ResponderPtr &s, const Request &r,
 void ActivationServer::reply(const ResponderPtr &s, int status, const Json &body, bool sign)
 {
     const std::string raw = body.dump();
-    updraft::http::Headers headers{{"Content-Type", "application/json"}};
-    // the signature covers the exact bytes sent (the body carries the client's nonce, so it cannot be replayed)
-    if (sign && !m_opt.signingKey.empty()) headers.emplace_back("Updraft-Signature", Crypto::toBase64(Crypto::sign(raw, m_opt.signingKey)));
-    replyRaw(s, status, raw, headers);
+    // the body carries the client's nonce, so a signed one is of no use to anybody later
+    replyRaw(s, status, sign && !m_opt.signingKey.empty() ? proven(raw, m_opt.signingKey) : raw, {{"Content-Type", "application/json"}});
+}
+
+std::string ActivationServer::proven(const std::string &text, const std::string &key) const
+{
+    using updraft::base::Fs;
+    const auto json = Fs::readFile(m_opt.trustFile, updraft::TrustFile::kMaxBytes), sig = Fs::readFile(m_opt.trustFile + ".sig", updraft::Signatures::kMaxBytes);
+    const auto roots = Fs::readFile(updraft::RootChain::beside(m_opt.trustFile), updraft::RootChain::kMaxBytes);
+    return CarriedProof::make(DocumentKind::Activation, text, key, {json.value_or(""), sig.value_or(""), roots.value_or("")});
 }
 
 void ActivationServer::replyRaw(const ResponderPtr &s, int status, std::string_view body, const updraft::http::Headers &headers)

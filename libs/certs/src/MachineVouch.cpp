@@ -76,7 +76,9 @@ std::optional<EnrolledMachine> EnrolledMachine::read(const Json &entry, const Tr
         m.note = vouch->problem(trust, roots);
         if (m.note.empty()) {
             m.by = vouch->by();
-            m.standing = MachineKey::latest(vouch->key(), m.machine, chain) == m.key ? Standing::Vouched : Standing::Broken;
+            m.keys = MachineKey::since(vouch->key(), m.machine, chain);
+            m.standing = m.keys.back() == m.key ? Standing::Vouched : Standing::Broken;
+            if (m.standing == Standing::Broken) m.keys.clear();
             return m;
         }
     }
@@ -86,7 +88,10 @@ std::optional<EnrolledMachine> EnrolledMachine::read(const Json &entry, const Tr
     if (whole && std::any_of(mine.begin(), mine.end(), [&](const std::string &k) {
             const std::string secret = EnrolCode::secretFor(code, k);
             return !secret.empty() && EnrolCode::checks(check, secret, m.machine, chain.front().key());
-        })) m.standing = Standing::Fits;
+        })) {
+        m.standing = Standing::Fits;
+        m.keys = MachineKey::since(chain.front().key(), m.machine, chain);
+    }
     return m;
 }
 

@@ -77,6 +77,7 @@ public:
     {
         Json o = Json().set("machine", m.machine).set("realm", m.realm).set("code", m.code).set("made", base::Time::toIso(m.made)).set("counter", m.counter).set("run", m.run);
         if (!m.key.empty()) o.set("key", base::Crypto::toBase64(m.key));
+        if (!m.before.empty()) o.set("before", base::Crypto::toBase64(m.before));
         if (!m.next.empty()) o.set("next", base::Crypto::toBase64(m.next));
         return o;
     }
@@ -85,7 +86,26 @@ public:
         const auto secret = [&o](const char *name) { return base::Crypto::fromBase64(o[name].asString(), base::Crypto::kSecretKeyBytes).value_or(""); };
         const auto made = base::Time::parseIso(o["made"].asString());
         if (!made || !MachineKey::validId(o["machine"].asString()) || !o["counter"].integer()) return {};
-        return {o["machine"].asString(), o["realm"].asString(), secret("key"), secret("next"), o["code"].asString(), *made, *o["counter"].integer(), o["run"].asString()};
+        return {o["machine"].asString(), o["realm"].asString(), secret("key"), secret("next"), o["code"].asString(), *made, *o["counter"].integer(), secret("before"), o["run"].asString()};
+    }
+};
+
+class CommandsReader {
+public:
+    static Json write(const State::Commands &c)
+    {
+        Json open = Json::Array{};
+        for (const std::string &id : c.open) open.push(id);
+        return Json().set("used", fleet::SerialsJson::of(c.used)).set("used_cosigned", fleet::SerialsJson::of(c.usedCosigned)).set("open", std::move(open)).set("last", c.last);
+    }
+    // Damaged, it is the whole record that is: a command must not run twice.
+    static std::optional<State::Commands> read(const Json &o)
+    {
+        const auto used = fleet::SerialsJson::read(o["used"]), cosigned = fleet::SerialsJson::read(o["used_cosigned"]);
+        if (!used || !cosigned) return std::nullopt;
+        State::Commands c{*used, *cosigned, {}, o["last"].asString()};
+        for (const Json &id : o["open"].array()) if (fleet::CommandCodec::validId(id.asString())) c.open.push_back(id.asString());
+        return c;
     }
 };
 
@@ -129,6 +149,7 @@ std::string State::toJson() const
     if (const std::string p = policies.toJson(); !p.empty()) o.set("policies", *Json::parse(p));
     if (!member.machine.empty()) o.set("member", MemberReader::write(member));
     if (!settings.empty()) o.set("settings", settings);
+    if (!commands.last.empty() || !commands.used.empty() || !commands.usedCosigned.empty()) o.set("commands", CommandsReader::write(commands));
     Json waiting = Json::Array{};
     for (const std::string &r : unsent) waiting.push(r);
     if (!unsent.empty()) o.set("unsent", std::move(waiting));
@@ -156,6 +177,11 @@ std::optional<State> State::fromJson(std::string_view json, std::string *error)
     if (s.machine.size() > 64) return fail("the machine ID is too long");
     s.member = MemberReader::read((*doc)["member"]);
     s.settings = (*doc)["settings"].asString();
+    if (doc->contains("commands")) {
+        const auto c = CommandsReader::read((*doc)["commands"]);
+        if (!c) return fail("the record of commands is damaged");
+        s.commands = *c;
+    }
     for (const Json &r : (*doc)["unsent"].array()) if (s.unsent.size() < kMaxUnsent && r.isString()) s.unsent.push_back(r.asString());
     s.toldAt = base::Time::parseIso((*doc)["told"]["at"].asString());
     if (s.toldAt) s.told = (*doc)["told"]["what"].asString();

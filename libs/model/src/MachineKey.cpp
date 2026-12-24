@@ -65,11 +65,12 @@ bool MachineKey::follows(std::string_view keyBefore) const
     return std::any_of(m_signatures.list.begin(), m_signatures.list.end(), [&](const Signature &s) { return s.verify(DocumentKind::Machine, m_statement, keyBefore); });
 }
 
-std::string MachineKey::latest(std::string known, const std::string &machine, const std::vector<MachineKey> &chain)
+std::vector<std::string> MachineKey::since(std::string known, const std::string &machine, const std::vector<MachineKey> &chain)
 {
+    std::vector<std::string> keys{std::move(known)};
     for (const MachineKey &m : chain)
-        if (m.machine() == machine && m.key() != known && m.follows(known)) known = m.key();
-    return known;
+        if (m.machine() == machine && m.key() != keys.back() && m.follows(keys.back())) keys.push_back(m.key());
+    return keys;
 }
 
 bool MachineProof::validRun(std::string_view run) { return hex(run, 16); }

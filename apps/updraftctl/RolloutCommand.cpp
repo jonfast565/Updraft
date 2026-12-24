@@ -3,6 +3,7 @@
 #include "FleetProfile.h"
 #include "PackagesOption.h"
 #include "ScriptOption.h"
+#include "SealedCommand.h"
 #include "TrustOption.h"
 
 #include "updraft/base/CommandLine.h"
@@ -245,7 +246,12 @@ private:
         const auto trust = trustFor(p, &why);
         if (!trust) return fail(why);
         const std::int64_t ceiling = fleet::CommandVerifier::highestAllowedSerial(base::Time::now());
-        publish::RingSigner::Request r{key.key, m_p.value("override"), fleet::CommandBuilder::highestSerial((*commands)["commands"], TrustOption::accountOf(*trust, key.key), ceiling), base::Time::now(), *trust};
+        publish::RingSigner::Request r{key.key, m_p.value("override"), fleet::CommandBuilder::highestSerial((*commands)["commands"], TrustOption::accountOf(*trust, key.key), ceiling), base::Time::now(), *trust, false,
+            [&](fleet::Command c) {
+                std::string no;
+                const auto s = SealedCommand::prepare(m_p, {p.server, m_token}, &no);
+                return s ? s->seal({std::move(c), {}}, key.key, *trust, false) : fleet::BuiltCommand{std::nullopt, no};
+            }};
         publish::RingResult done = publish::RingSigner::sign(p, m_seen, m_inventory, policy, r);
         if (!done.ok()) return fail(done.error);
         if (done.policy && !done.policy->write(p.version->policyFile, &why)) return fail(why);

@@ -8,7 +8,7 @@ updraft_add_library(agent
           src/BundleRunner.cpp include/updraft/agent/BundleRunner.h
           src/ScriptSecrecy.cpp include/updraft/agent/ScriptSecrecy.h
           src/NearbyConfig.cpp include/updraft/agent/NearbyConfig.h src/NearbyServer.cpp include/updraft/agent/NearbyServer.h
-          src/NearbyFetch.cpp include/updraft/agent/NearbyFetch.h
+          src/NearbyPass.cpp include/updraft/agent/NearbyPass.h src/NearbyFetch.cpp include/updraft/agent/NearbyFetch.h
           src/WakeSender.cpp src/NetworkCards.cpp include/updraft/agent/WakeSender.h
           src/MachineIdentity.cpp include/updraft/agent/MachineIdentity.h src/Joining.cpp include/updraft/agent/Joining.h src/CentralSettings.cpp include/updraft/agent/CentralSettings.h src/Enrolment.cpp include/updraft/agent/Enrolment.h
           src/WakeLine.cpp include/updraft/agent/WakeLine.h

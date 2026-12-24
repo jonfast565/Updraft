@@ -26,7 +26,8 @@ struct UPDRAFT_CLIENT_EXPORT DeskOffer {
     bool macros = false;     // macros may be played inside a control session
     int minutes = 1, fps = 60;
     std::string machineId;
-    std::string signer;      // who asked, as the trust file calls them; "" when any program could have said so
+    std::string signer;      // whose signature it is, as the trust file calls them
+    bool sure() const { return trust == DeskTrust::System; }   // else any program of this user could have made that file, and the name in it
 
     bool macro() const { return command.action == fleet::CommandAction::Macro; }
     bool control() const { return !macro() && command.desktop.scope == fleet::DesktopGrant::Scope::Control; }

@@ -55,6 +55,8 @@
 #include <QTest>
 #include "QtTestUtil.h"
 #include "Me.h"
+#include "SealedScripts.h"
+#include "Vouching.h"
 
 using namespace updraft;
 using namespace updraft::fleet_ui;
@@ -640,9 +642,10 @@ public:
         QNetworkAccessManager nam;
         const QString machineId = "0123456789abcdef";
         const auto report = [&](const QString &entry) { return post(nam, base.resolved(QUrl("/v1/report")), QStringLiteral(R"({"reports":[%1]})").arg(entry).toUtf8()); };
-        REQUIRE(report(QStringLiteral(R"({"type":"state","machine":"%1","host_groups":["vm"],"products":[]})").arg(machineId)));
+        REQUIRE(report(QStringLiteral(R"({"type":"telemetry","machine":"%1","host_groups":["vm"],"facts":{"os.name":"Linux"}})").arg(machineId)));
 
         const ::updraft::test::Me keys;
+        ::updraft::test::Vouching::by(keys.fleet, keys.who, server, machineId.toStdString());
         QTemporaryFile keyFile;
         REQUIRE(keyFile.open());
         keyFile.write(keys.secretKey.toBase64());
@@ -662,6 +665,7 @@ public:
         PushTarget vm; vm.groups = {"vm"};
         const auto built = PushPlanner::buildScript(script, vm, QDateTime::currentDateTimeUtc(), 0);
         REQUIRE(built.command);
+        UPDRAFT_TRY(w.privateScripts()->offer(vm, false).ready == 1, 10000);   // the vouch is here
         w.sendCommand(*built.command, keys::KeyRef::file((keyFile.fileName()).toStdString()));
         UPDRAFT_TRY(w.banner()->text().startsWith("Sent"), 10000);
         UPDRAFT_TRY_COMPARE(w.rollouts()->table()->rowCount(), 1, 10000);
@@ -671,8 +675,9 @@ public:
         // the agent starts it and streams two chunks
         const QString head = QStringLiteral(R"("machine":"%1","command":"%2")").arg(machineId, id);
         REQUIRE(report(QStringLiteral(R"({"type":"command_result",%1,"outcome":"applied","code":"started"})").arg(head)));
-        REQUIRE(report(QStringLiteral(R"({"type":"command_output",%1,"seq":1,"stream":"out","data":"Reading package lists...\nSetting up nginx (1.24.0)\n"})").arg(head)));
-        REQUIRE(report(QStringLiteral(R"({"type":"command_output",%1,"seq":2,"stream":"err","data":"debconf: unable to initialize frontend\n"})").arg(head)));
+        ::updraft::test::SealedScripts::Ran ran{id.toStdString(), machineId.toStdString(), ::updraft::test::TestMachines::secretOf(server, machineId.toStdString()), {keys.who.pair.publicKey}};
+        REQUIRE(report(QString::fromStdString(ran.says("out", "Reading package lists...\nSetting up nginx (1.24.0)\n").dump())));
+        REQUIRE(report(QString::fromStdString(ran.says("err", "debconf: unable to initialize frontend\n").dump())));
         client.refresh();
         UPDRAFT_TRY(w.rollouts()->statusText(client.commands().first().toObject()).startsWith("Running"), 10000);
         w.showPage(ConsoleWindow::RolloutsIdx);
@@ -683,16 +688,17 @@ public:
         UPDRAFT_TRY(view->output()->toPlainText().contains("debconf"), 10000);
         REQUIRE(view->output()->toPlainText().startsWith("Reading package lists"));
         UPDRAFT_COMPARE(view->results()->item(0, 1)->text(), QString("Running"));
-        REQUIRE(view->note()->text().startsWith("Running"));
+        REQUIRE(view->note()->text().contains("Running: new output"));
 
         // more output arrives at the next poll, then the final result with its checks
-        REQUIRE(report(QStringLiteral(R"({"type":"command_output",%1,"seq":3,"stream":"out","data":"done\n"})").arg(head)));
+        REQUIRE(report(QString::fromStdString(ran.says("out", "done\n").dump())));
+        REQUIRE(report(QString::fromStdString(ran.ends("failed").dump())));
         REQUIRE(report(QStringLiteral(R"({"type":"command_result",%1,"outcome":"failed","code":"check","final":true,"exit_code":0,"timed_out":false,"bytes":95,"truncated":false,"checks":[{"name":"ok","pass":true},{"name":"nginx","pass":false}]})").arg(head)));
         UPDRAFT_TRY(view->output()->toPlainText().endsWith("done\n"), 10000);
         UPDRAFT_TRY_COMPARE(view->results()->item(0, 1)->text(), QString("Failed (check)"), 10000);
         UPDRAFT_COMPARE(view->results()->item(0, 2)->text(), QString("0"));
         UPDRAFT_COMPARE(view->results()->item(0, 3)->text(), QString("1 of 2 passed: nginx failed"));
-        UPDRAFT_TRY(view->note()->text().isEmpty(), 10000);
+        UPDRAFT_TRY_COMPARE(view->note()->text(), QString("Opened with your key."), 10000);
         UPDRAFT_COMPARE(view->output()->toPlainText().count("Reading package lists"), 1);   // each chunk once
         updraft::test::snap(&w, "fleet-7-script-output-light");
         const QPalette lightPalette = qApp->palette();
@@ -941,6 +947,9 @@ public:
         o.command = "cmd-1";
         o.machine = "0123456789abcdef";
         o.maxSealed = 100000;
+        const auto machineKey = base::Crypto::generateKeyPair();
+        o.readers = {keys.publicKey.toStdString()};
+        o.sign = [&](std::string_view t) { return Signature::make(DocumentKind::Output, t, machineKey.secretKey)->signature; };
         const auto made = bundle::BundleMaker::make(dlg.command()->collect, o);
         REQUIRE_MESSAGE(made.ok(), made.code);
 
@@ -986,14 +995,16 @@ public:
         QByteArray png;
         QBuffer buffer(&png);
         REQUIRE((buffer.open(QIODevice::WriteOnly) && screen.save(&buffer, "PNG")));
-        const std::string sealTo = sealed::SealedBox::keysFor(keys.secretKey.toStdString())->publicKey;
+        const auto machine = base::Crypto::generateKeyPair();
         const auto sealed = [&](const std::string &data) {
             bundle::BundleMaker::Options o;
             o.command = "cmd-1";
             o.machine = "0123456789abcdef";
             o.maxSealed = 100000;
+            o.readers = {keys.publicKey.toStdString()};
+            o.sign = [&](std::string_view t) { return Signature::make(DocumentKind::Output, t, machine.secretKey)->signature; };
             o.whole["vm-screens"]["lab01.png"] = data;
-            const auto made = bundle::BundleMaker::make({{"vm-screens"}, sealTo}, o);
+            const auto made = bundle::BundleMaker::make({{"vm-screens"}}, o);
             REQUIRE_MESSAGE(made.ok(), made.code);
             REQUIRE_MESSAGE(made.summary.starts_with("vm-screens:"), made.summary);
             return QByteArray::fromStdString(base::Crypto::toBase64(made.sealed));
@@ -1532,6 +1543,7 @@ public:
         REQUIRE(report(QStringLiteral(R"({"type":"telemetry","machine":"%1","platform":"windows-x64","agent":"1.2.0","label":"Front desk","host_groups":["office"],"facts":{"disk.free_gb":40}})").arg(otherId)));
 
         const ::updraft::test::Me keys;
+        ::updraft::test::Vouching::by(keys.fleet, keys.who, server, machineId.toStdString());
         QTemporaryFile keyFile;
         REQUIRE(keyFile.open());
         keyFile.write(keys.secretKey.toBase64());
@@ -1580,6 +1592,7 @@ public:
         const QString cmd = "@echo off\nREM clear the temp folder\nif exist \"%TEMP%\\updraft\" rmdir /s /q \"%TEMP%\\updraft\"\necho done\n";
         const auto built1 = PushPlanner::buildScript(script("bash", bash), lab, QDateTime::currentDateTimeUtc(), 0);
         REQUIRE(built1.command);
+        UPDRAFT_TRY(w.privateScripts()->offer(lab, false).ready == 1, 10000);   // the vouch is here
         w.sendCommand(*built1.command, keys::KeyRef::file((keyFile.fileName()).toStdString()));   // signed by the console: it remembers the text
         UPDRAFT_TRY(w.banner()->text().startsWith("Sent"), 10000);
         QString sentOther;
@@ -1587,7 +1600,9 @@ public:
             const auto built = PushPlanner::buildScript(s, lab, QDateTime::currentDateTimeUtc(), serial);
             REQUIRE(built.command);
             bool done = false;
-            PushController::send(&client, *built.command, keys::KeyRef::file(keyFile.fileName().toStdString()), [&](bool ok, const QString &) { REQUIRE(ok); done = true; });
+            fleet::Command c = *built.command;
+            c.account = keys.who.id();
+            PushController::send(&client, ::updraft::test::SealedScripts::unread(c, keys.secretKey.toStdString()), keys::KeyRef::file(keyFile.fileName().toStdString()), [&](bool ok, const QString &) { REQUIRE(ok); done = true; });
             UPDRAFT_TRY(done, 10000);
             return QString::fromStdString(built.command->id);
         };
@@ -1601,10 +1616,14 @@ public:
                               .arg(head(id), outcome, code).arg(exitCode).arg(exitCode == 0 ? "true" : "false"));
         };
         REQUIRE(report(QStringLiteral(R"({"type":"command_result",%1,"outcome":"applied","code":"started"})").arg(head(id1))));
-        REQUIRE(report(QStringLiteral(R"({"type":"command_output",%1,"seq":1,"stream":"out","data":"cleaning /Users/build/Library/Caches\n"})").arg(head(id1))));
+        ::updraft::test::SealedScripts::Ran ran1{id1.toStdString(), machineId.toStdString(), ::updraft::test::TestMachines::secretOf(server, machineId.toStdString()), {keys.who.pair.publicKey}};
+        REQUIRE(report(QString::fromStdString(ran1.says("out", "cleaning /Users/build/Library/Caches\n").dump())));
+        REQUIRE(report(QString::fromStdString(ran1.ends("applied").dump())));
         REQUIRE(final(id1, "applied", "", 0));
         QThread::msleep(1100);   // later timestamps list first
-        REQUIRE(report(QStringLiteral(R"({"type":"command_output",%1,"seq":1,"stream":"err","data":"Restart-Service : Cannot find any service\n"})").arg(head(id2))));
+        ::updraft::test::SealedScripts::Ran ran2{id2.toStdString(), machineId.toStdString(), ::updraft::test::TestMachines::secretOf(server, machineId.toStdString()), {keys.who.pair.publicKey}};
+        REQUIRE(report(QString::fromStdString(ran2.says("err", "Restart-Service : Cannot find any service\n").dump())));
+        REQUIRE(report(QString::fromStdString(ran2.ends("failed").dump())));
         REQUIRE(final(id2, "failed", "exit", 1));
         QThread::msleep(1100);
         REQUIRE(report(QStringLiteral(R"({"type":"command_result",%1,"outcome":"applied","code":"started"})").arg(head(id3))));
@@ -1615,9 +1634,9 @@ public:
         JobsView *view = page->view();
         UPDRAFT_TRY_COMPARE(view->table()->rowCount(), 3, 10000);
         REQUIRE(!page->empty()->isVisible());
-        UPDRAFT_COMPARE(view->table()->item(0, 2)->text(), QString("Script (cmd)"));                 // newest first
+        UPDRAFT_COMPARE(view->table()->item(0, 2)->text(), QString("Script"));   // newest first; the server can't tell its language
         UPDRAFT_COMPARE(view->table()->item(0, 3)->text(), QString("Running"));
-        UPDRAFT_COMPARE(view->table()->item(1, 2)->text(), QString("Script (powershell)"));
+        UPDRAFT_COMPARE(view->table()->item(1, 2)->text(), QString("Script"));
         UPDRAFT_COMPARE(view->table()->item(1, 3)->text(), QString("Failed (exit)"));
         UPDRAFT_COMPARE(view->table()->item(1, 4)->text(), QString("1"));
         UPDRAFT_COMPARE(view->table()->item(1, 5)->text(), QString("0 of 1 passed: ok failed"));
@@ -1704,7 +1723,7 @@ public:
         REQUIRE_MESSAGE(FleetServerTest::start(server, &err), qPrintable(err));
         const QUrl base(QStringLiteral("http://127.0.0.1:%1").arg(server.port()));
         QNetworkAccessManager nam;
-        const auto send = [&](const fleet::Command &c, const test::Operator &by) { return post(nam, base.resolved(QUrl("/admin/commands")), QByteArray::fromStdString(test::Operators::sign(c, by))); };
+        const auto send = [&](const fleet::Command &c, const test::Operator &by) { return post(nam, base.resolved(QUrl("/admin/commands")), QByteArray::fromStdString(test::SealedScripts::sign(c, by))); };
         const auto now = base::Time::now();
         REQUIRE(send(test::Store::command("cmd-4be1", 1, fleet::CommandAction::Install, now), known.who));
         REQUIRE(send(test::Store::command("cmd-77a0", 2, fleet::CommandAction::RunScript, now), known.who));
@@ -2024,6 +2043,7 @@ public:
         REQUIRE(report(QStringLiteral(R"({"type":"telemetry","machine":"%1","platform":"macos-arm64","agent":"1.2.0","label":"Lab host","host_groups":["lab"],)"
                                       R"("facts":{"disk.free_gb":120,"vms.count":3,"vm.lab01":"suspended","vm.lab02":"started","vm.win11":"unknown"}})").arg(machineId)));
         const ::updraft::test::Me keys;
+        ::updraft::test::Vouching::by(keys.fleet, keys.who, server, machineId.toStdString());
         QTemporaryFile keyFile;
         REQUIRE(keyFile.open());
         keyFile.write(keys.secretKey.toBase64());
@@ -2046,12 +2066,14 @@ public:
         one.machines = {machineId.toStdString()};
         const auto built = PushPlanner::buildScript(s, one, QDateTime::currentDateTimeUtc(), 0);
         REQUIRE(built.command);
+        UPDRAFT_TRY(w.privateScripts()->offer(one, false).ready == 1, 10000);   // the vouch is here
         w.sendCommand(*built.command, keys::KeyRef::file((keyFile.fileName()).toStdString()));
         UPDRAFT_TRY(w.banner()->text().startsWith("Sent"), 10000);
         const QString id = QString::fromStdString(built.command->id);
         const QString head = QStringLiteral(R"("machine":"%1","command":"%2")").arg(machineId, id);
         REQUIRE(report(QStringLiteral(R"({"type":"command_result",%1,"outcome":"applied","code":"started"})").arg(head)));
-        REQUIRE(report(QStringLiteral(R"({"type":"command_output",%1,"seq":1,"stream":"out","data":"step 1\nstep 2\nstep 3\n"})").arg(head)));
+        ::updraft::test::SealedScripts::Ran ran{id.toStdString(), machineId.toStdString(), ::updraft::test::TestMachines::secretOf(server, machineId.toStdString()), {keys.who.pair.publicKey}};
+        REQUIRE(report(QString::fromStdString(ran.says("out", "step 1\nstep 2\nstep 3\n").dump())));
 
         w.showPage(ConsoleWindow::ScriptsIdx);
         JobsView *view = w.scripts()->view();

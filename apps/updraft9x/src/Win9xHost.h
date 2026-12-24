@@ -17,6 +17,10 @@ public:
     bool makeFolder(const std::string &path) override;
     std::unique_ptr<lite::Stream> openPrivate(const std::string &path) override;   // for administrators, from Windows 2000 on
     std::string systemVersion() const override;
+    std::vector<Listed> list(const std::string &folder) override;
+    std::unique_ptr<lite::Stream> openLog(const std::string &path) override;
+    std::string realPath(const std::string &folder) const override;
+    std::string printed(const std::string &output) const override;       // DOS characters
     std::unique_ptr<lite::Stream> connect(const std::string &server, int port, std::string *why) override;
     std::string refusal(const InstallerSpec &spec, const std::string &extension) const override;
     lite::Charset::Name charset() const override { return lite::Charset::Name::Windows1252; }

@@ -1,7 +1,9 @@
 // Accounts and second signatures end to end: a real agent against a real in-process fleet server, and against a
 // server that lies. Whether a command ran is read from a file its script writes, never from what anyone reports.
 #include "AgentFixture.h"
-#include "JoinedElsewhere.h"
+#include "Joined.h"
+#include "SealedScripts.h"
+#include "Vouching.h"
 #include "../support/FleetServerTest.h"
 #include "ChildProcess.h"
 #include "Fetch.h"
@@ -54,6 +56,7 @@ struct Machine {
     Fixture f;
     AgentConfig cfg;
     std::string me, log;
+    base::Crypto::KeyPair key = base::Crypto::generateKeyPair();   // the machine's
     std::unique_ptr<TestEngine> engine;
 
     // The next trust file says what `people` and `cosign` are now. The machine finds it at its update source.
@@ -61,7 +64,7 @@ struct Machine {
     {
         auto &file = f.fleet.file;
         std::erase_if(file.accounts, [&](const Account &a) { return a.id != f.publisher.id(); });
-        f.fleet.account(f.publisher.id()).may = {Right::kRelease, Right::kPolicy};   // publishes, and commands nothing
+        f.fleet.account(f.publisher.id()).may = {Right::kRelease, Right::kPolicy, Right::kEnrol};   // publishes and vouches for machines, and commands nothing
         for (const Operator *o : people) f.fleet.enter(o->id(), Account::Kind::Person, o->rights(), o->label, o->pair);
         file.cosign = cosign;
         ++file.serial;
@@ -90,7 +93,14 @@ struct Machine {
         engine = std::make_unique<TestEngine>(cfg);
         REQUIRE_MESSAGE(engine->start(&err), err);
     }
-    Command script(std::int64_t serial, const std::string &word) const { return Operators::script(serial, me, Shell::append(word, log), Shell::kName); }
+    // Encrypted for this machine and whoever may sign it second; `by` is its author, Alex if nobody is named.
+    Command script(std::int64_t serial, const std::string &word, const Operator *by = nullptr) const
+    {
+        const Operator &author = by ? *by : alex;
+        Command c = Operators::script(serial, me, Shell::append(word, log), Shell::kName);
+        c.account = author.id();
+        return test::SealedScripts::of(c, {{me, key.publicKey}}, author.pair.secretKey, {alex.pair.publicKey, sam.pair.publicKey, lee.pair.publicKey});
+    }
     std::string ran() const { return base::Fs::existsAny(log) ? test::readAll(log) : std::string(); }
     // Polls the server every 100 ms, as the agent does at each check, until `done` or the time is up.
     bool until(const std::function<bool()> &done, int ms = 15000)
@@ -123,7 +133,8 @@ struct Honest : Machine {
         std::string err;
         if (!FleetServerTest::start(*server, &err)) return false;
         cfg.report.url = url() + "/v1/report";
-        ::updraft::test::TestMachines::letIn(*server, cfg.stateDir);
+        test::Joined::in(cfg.stateDir, me, key, {}, base::Time::now(), test::TestMachines::joinAs(*server, me, key));
+        test::Vouching::by(f.fleet, f.publisher, *server, me);
         return true;
     }
     void tellServer() const
@@ -146,8 +157,11 @@ struct Honest : Machine {
     // The second person, through the review they would see.
     Answer cosign(const std::string &id, const Operator &by) const
     {
-        for (const auto &r : fleet::CommandReview::openAll(call("GET", "/admin/pending").body, f.fleet.trust(), base::Time::now(), nullptr))
-            if (r.command().id == id) return call("POST", "/admin/pending/" + id + "/cosign", r.approve(by.pair.secretKey, base::Time::now()).body);
+        for (auto &r : fleet::CommandReview::openAll(call("GET", "/admin/pending").body, f.fleet.trust(), base::Time::now(), nullptr)) {
+            if (r.command().id != id) continue;
+            if (const auto s = sealed_script::ScriptSealer::open(r.command(), by.pair.secretKey, nullptr)) r.setScript(*s);
+            return call("POST", "/admin/pending/" + id + "/cosign", r.approve(by.pair.secretKey, base::Time::now()).body);
+        }
         return {};
     }
     Json result(const std::string &id) const { return call("GET", "/admin/commands/" + id + "/machines").body["machines"][0]; }
@@ -170,7 +184,7 @@ struct Liar : Machine {
     {
         if (!server.start() || !prepare()) return false;
         cfg.report.url = "http://127.0.0.1:" + std::to_string(server.port()) + "/v1/report";
-        test::JoinedElsewhere(cfg.stateDir, me);
+        test::Joined::in(cfg.stateDir, me, key);
         return true;
     }
     void handOver()   // what the fleet is now, without the update source
@@ -310,6 +324,7 @@ public:
         Command pause = m.script(11, "");
         pause.action = CommandAction::Pause;
         pause.script = {};
+        pause.sealedScript.clear();
         REQUIRE(m.call("POST", "/admin/commands", Operators::sign(pause, m.alex)).status == 200);
         REQUIRE(m.until([&] { return m.result("cmd-11")["outcome"].asString() == "applied"; }));
         REQUIRE(m.cosign("cmd-10", m.sam).status == 200);
@@ -401,8 +416,9 @@ public:
         Command c = m.script(10, "late");
         c.expires = base::Time::now() + std::chrono::milliseconds(2500);
         REQUIRE(m.pushFirst(c, m.alex).status == 200);
-        const auto review = fleet::CommandReview::openAll(m.call("GET", "/admin/pending").body, m.f.fleet.trust(), base::Time::now(), nullptr);
+        auto review = fleet::CommandReview::openAll(m.call("GET", "/admin/pending").body, m.f.fleet.trust(), base::Time::now(), nullptr);
         REQUIRE(review.size() == 1);
+        review[0].setScript(*sealed_script::ScriptSealer::open(review[0].command(), m.sam.pair.secretKey, nullptr));
         const std::string body = review[0].approve(m.sam.pair.secretKey, base::Time::now()).body;   // signed in time, sent late
         REQUIRE(!body.empty());
         test::Wait::wait(2700);
@@ -431,6 +447,7 @@ public:
         Command check = m.script(12, "");
         check.action = CommandAction::CheckNow;
         check.script = {};
+        check.sealedScript.clear();
         REQUIRE(push(check, m.alex) == 200);
         check.id = "cmd-13";
         check.serial = 9'000'000'000'000;
@@ -486,7 +503,7 @@ public:
             edit([](auto &e) { e.signatures.push_back(e.signatures[0]); e.signatures.erase(e.signatures.begin() + 1); }),
             edit([](auto &e) { e.signatures[1].signature = e.signatures[0].signature; }),         // under the other's name
             edit([](auto &e) { std::swap(e.signatures[0].signature, e.signatures[1].signature); }),   // swapped
-            edit([](auto &e) { e.payload.replace(e.payload.find("good"), 4, "evil"); }),          // changed payload
+            edit([](auto &e) { e.payload.replace(e.payload.find("cmd-10"), 6, "cmd-11"); }),      // changed payload
             edit([](auto &e) { e.payload.replace(e.payload.find("\"v\":2"), 5, "\"v\":1"); }),
             Operators::envelope(c, {&m.alex, &m.kim}),                                            // a key not allowed this action
             Operators::envelope(c, {&m.alex, &m.stranger}),
@@ -636,6 +653,7 @@ public:
         Command huge = m.script(9'000'000'000'000, "");
         huge.action = CommandAction::CheckNow;
         huge.script = {};
+        huge.sealedScript.clear();
         REQUIRE(m.call("POST", "/admin/commands", Operators::sign(huge, m.kim)).status == 200);
         REQUIRE(m.pushFirst(m.script(9'000'000'000'001, "x"), m.alex).status == 400);   // the waiting list does not take one at all
         // the highest one machines do accept uses up Kim's own numbers only

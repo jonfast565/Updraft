@@ -28,7 +28,8 @@ public:
     const std::string &key() const { return m_key; }                 // 32 raw bytes
     bool follows(std::string_view keyBefore) const;                  // that key signed it too
     // From `known` along the chain, oldest first; statements made before `known` are passed over. The last key that follows from it, or `known`.
-    static std::string latest(std::string known, const std::string &machine, const std::vector<MachineKey> &chain);
+    static std::string latest(std::string known, const std::string &machine, const std::vector<MachineKey> &chain) { return since(std::move(known), machine, chain).back(); }
+    static std::vector<std::string> since(std::string known, const std::string &machine, const std::vector<MachineKey> &chain);   // `known` and each one after it
 
 private:
     std::string m_statement, m_machine, m_key;

@@ -42,6 +42,8 @@ public:
     }
 };
 
+constexpr const char *kSealed = "script.sealed";
+
 // Shown on their own lines, in words.
 bool isHeader(const std::string &path)
 {
@@ -109,6 +111,7 @@ std::vector<CommandReview::Fact> CommandReview::facts() const
     std::vector<Fact> out{{"Action", CommandCodec::actionName(c.action)}, {"Targets", targetsText(c)}, {"Valid until", base::Time::toIso(c.expires)}};
     Leaves::walk(m_json, {}, [&](const std::string &path, const Json &v) {
         if (isHeader(path)) return;
+        if (path == kSealed) return out.push_back({"script", "encrypted: your key opens it"}), void();
         const std::string text = v.isString() ? v.asString() : v.dump();
         out.push_back({SignerLabel::revealed(path), Leaves::isLong(path, v) ? std::to_string(text.size()) + " bytes, shown in full below" : SignerLabel::revealed(text)});
     });
@@ -121,9 +124,16 @@ std::vector<CommandReview::Fact> CommandReview::texts() const
 {
     std::vector<Fact> out;
     Leaves::walk(m_json, {}, [&](const std::string &path, const Json &v) {
-        if (!isHeader(path) && Leaves::isLong(path, v)) out.push_back({SignerLabel::revealed(path), SignerLabel::revealed(v.asString())});
+        if (!isHeader(path) && path != kSealed && Leaves::isLong(path, v)) out.push_back({SignerLabel::revealed(path), SignerLabel::revealed(v.asString())});
     });
     return out;
+}
+
+void CommandReview::setScript(Script script)
+{
+    m_json.set("script", Script::toJson(script));
+    m_command.script = std::move(script);
+    m_opened = true;
 }
 
 std::string CommandReview::problem(base::TimePoint now) const
@@ -140,6 +150,7 @@ std::string CommandReview::problem(base::TimePoint now) const
 CommandReview::Approval CommandReview::approve(std::string_view secretKey, base::TimePoint now) const
 {
     if (std::string why = problem(now); !why.empty()) return {{}, std::move(why)};
+    if (scriptUnread()) return {{}, "Nobody should sign a script they have not read."};
     const auto sig = CommandSigner::signPayload(m_payload, secretKey);
     if (!sig) return {{}, "Couldn't sign the command with that key."};
     const Account *mine = m_trust.file()->holder(sig->key);

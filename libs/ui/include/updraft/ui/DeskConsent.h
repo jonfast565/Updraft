@@ -13,9 +13,8 @@ class UPDRAFT_UI_EXPORT DeskConsent : public QDialog {
     Q_OBJECT
 public:
     struct Ask {
-        QString name;                 // what the signed command calls them; nobody checked it
-        QString signer;               // the owner's name for the key that signed: this one is checked, and shown instead
-        bool signedByFleet = true;    // false: any program of this user's could have made the request
+        QString name;                 // whose signature the request has, as the trust file calls them
+        bool verified = true;         // false: any program of this user's could have made the request and the name
         bool control = false;         // else only seeing
         int minutes = 0;
         QString macro;                // set: play this macro instead of sharing the screen

@@ -1,33 +1,35 @@
 #pragma once
 #include "updraft/base/CommandLine.h"
 #include "updraft/base/Json.h"
+#include "updraft/certs/MachineVouch.h"
 #include "updraft/fleet/CommandBuilder.h"
-#include "updraft/sealed_script/KnownMachines.h"
+#include "updraft/model/Trust.h"
 #include "updraft/sealed_script/PageReader.h"
-#include "updraft/sealed_script/ScriptSealer.h"
 
 #include <memory>
 #include <optional>
 #include <string>
 #include <vector>
 
-// Encrypted scripts (fleet push --encrypt): who can read them, and their output opened again.
+// Scripts, which the fleet server can't read: who can be sent one, and their output opened again.
 class SealedCommand {
 public:
-    // What --encrypt needs besides the script, from the `machines` of GET /admin/machines. nullopt (and *why) when some machine
-    // could not read it. Says on stderr which keys are new here.
-    static std::optional<SealedCommand> prepare(const updraft::base::Json &machines, const updraft::fleet::CommandTarget &target, std::string signingKey, std::string *why);
-    updraft::fleet::BuiltCommand seal(updraft::fleet::BuiltCommand built) const;
-    bool remember(std::string *why);                                  // once it is sent
-    std::string next(const std::string &server, const std::string &id) const;   // how to read its output
+    struct Server { std::string url, token; };
+    // Which machines there are and whose keys somebody vouched for. nullptr and *why when that can't be found out.
+    static std::shared_ptr<SealedCommand> prepare(const updraft::base::CommandLine &p, const Server &server, std::string *why);
+    // Its script sealed to the machines it names, `secretKey`, and with c.cosign whoever may sign it as the second person. Machines that can't
+    // be sent one are an error, or left out and said on stderr.
+    updraft::fleet::BuiltCommand seal(updraft::fleet::BuiltCommand built, const std::string &secretKey, const updraft::Trust &trust, bool leaveOut) const;
 
     // Opens answers with --key (or UPDRAFT_SIGNING_KEY) when there is one. nullptr and *why for a key that can't be read.
-    static std::shared_ptr<updraft::sealed_script::PageReader> reader(const updraft::base::CommandLine &p, std::string *why);
-    static int machineKeys(const std::vector<std::string> &args);     // fleet machine-keys [--forget ID]
+    static std::shared_ptr<updraft::sealed_script::PageReader> reader(const updraft::base::CommandLine &p, const Server &server, std::string *why);
+    static std::shared_ptr<updraft::sealed_script::PageReader> reader(const updraft::base::CommandLine &p, std::string *why) { return reader(p, {p.value("server"), p.value("token")}, why); }
+    // The keys of a machine as far as somebody vouched for them; empty: nobody did, or this computer doesn't know the fleet's root.
+    static std::vector<std::string> machineKeys(const updraft::base::CommandLine &p, const Server &server, const std::string &machine);
 
 private:
-    static std::string keysFile();                                    // $UPDRAFT_MACHINE_KEYS, else the one shared with the console
-    updraft::sealed_script::KnownMachines m_known{keysFile()};
-    updraft::sealed_script::Recipients m_to;
-    std::string m_key;
+    using Enrolled = std::vector<updraft::certs::EnrolledMachine>;
+    static std::optional<Enrolled> enrolled(const updraft::base::CommandLine &p, const Server &server, std::string *why);
+    updraft::base::Json m_machines;
+    Enrolled m_enrolled;
 };

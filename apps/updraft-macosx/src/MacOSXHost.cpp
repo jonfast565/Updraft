@@ -9,6 +9,7 @@
 #include <cstring>
 
 #include <SystemConfiguration/SystemConfiguration.h>
+#include <dirent.h>
 #include <fcntl.h>
 #include <mach-o/dyld.h>
 #include <signal.h>
@@ -76,6 +77,35 @@ std::unique_ptr<lite::Stream> MacOSXHost::openPrivate(const std::string &path)
     return open(path, true);
 }
 
+std::vector<lite::Host::Listed> MacOSXHost::list(const std::string &folder)
+{
+    std::vector<Listed> out;
+    DIR *all = opendir(folder.c_str());
+    if (!all) return out;
+    while (const dirent *e = readdir(all)) {
+        struct stat s;
+        if (lstat((folder + "/" + e->d_name).c_str(), &s) == 0 && S_ISREG(s.st_mode)) out.push_back({e->d_name, std::int64_t(s.st_size), std::int64_t(s.st_mtime)});
+    }
+    closedir(all);
+    return out;
+}
+
+// Looked at once it is open: this runs as root, and others may write to the folder a log is in.
+std::unique_ptr<lite::Stream> MacOSXHost::openLog(const std::string &path)
+{
+    const int fd = ::open(path.c_str(), O_RDONLY | O_NOFOLLOW | O_NONBLOCK);
+    struct stat s;
+    if (fd >= 0 && fstat(fd, &s) == 0 && S_ISREG(s.st_mode) && s.st_nlink == 1) return streamOf(fdopen(fd, "rb"));
+    if (fd >= 0) close(fd);
+    return nullptr;
+}
+
+std::string MacOSXHost::realPath(const std::string &folder) const
+{
+    char real[PATH_MAX];
+    return realpath(folder.c_str(), real) ? std::string(real) : folder;
+}
+
 std::string MacOSXHost::systemVersion() const
 {
     std::FILE *file = std::fopen("/System/Library/CoreServices/SystemVersion.plist", "rb");
@@ -117,7 +147,7 @@ std::string MacOSXHost::refusal(const InstallerSpec &spec, const std::string &ex
 {
     using Type = InstallerSpec::Type;
     const bool package = extension == ".pkg" && spec.type == Type::Pkg;
-    const bool script = (extension == ".sh" || extension == ".applescript") && spec.type == Type::Custom;
+    const bool script = (extension == ".sh" || extension == ".bash" || extension == ".zsh" || extension == ".applescript") && spec.type == Type::Custom;
     const bool holdsOne = AppInstaller::takes(extension) && spec.type == Type::Custom;
     if (!package && !script && !holdsOne) return "Only packages (.pkg), applications (.dmg, .sit) and scripts (.sh, .applescript) can be installed here";
     if (spec.attended) return "Installers that ask questions cannot run here";
@@ -128,19 +158,24 @@ std::vector<std::string> MacOSXHost::commandLine(const RunRequest &request)
 {
     const std::string extension = lite::Paths::extension(request.file);
     if (extension == ".pkg") return packageLine(request.file);
-    std::vector<std::string> line{extension == ".sh" ? "/bin/sh" : "/usr/bin/osascript", request.file};
+    // As the agent runs them: without anybody's own settings.
+    std::vector<std::string> line{"/usr/bin/osascript"};
+    if (extension == ".sh") line = {"/bin/sh"};
+    if (extension == ".bash") line = {"/bin/bash", "--noprofile", "--norc"};
+    if (extension == ".zsh") line = {"/bin/zsh", "-f"};
+    line.push_back(request.file);
     line.insert(line.end(), request.args.begin(), request.args.end());
     return line;
 }
 
 // The child, after fork: nothing of ours stays open, and it leads a group of its own, so a time limit ends all of it.
-void MacOSXHost::become(char *const *argv, const char *folder)
+void MacOSXHost::become(char *const *argv, const char *folder, int output)
 {
     static char path[] = "PATH=/usr/bin:/bin:/usr/sbin:/sbin", home[] = "HOME=/var/root", lang[] = "LANG=en_US.UTF-8";
     static char *const environment[] = {path, home, lang, nullptr};
     setsid();
     const int nothing = ::open("/dev/null", O_RDWR);
-    for (int fd = 0; fd < 3; ++fd) dup2(nothing, fd);
+    for (int fd = 0; fd < 3; ++fd) dup2(fd > 0 && output >= 0 ? output : nothing, fd);
     for (int fd = getdtablesize() - 1; fd > 2; --fd) close(fd);
     if (chdir(folder) == 0) execve(argv[0], argv, environment);
     _exit(kCannotStart);
@@ -149,17 +184,19 @@ void MacOSXHost::become(char *const *argv, const char *folder)
 RunResult MacOSXHost::run(const RunRequest &request)
 {
     if (AppInstaller::takes(lite::Paths::extension(request.file))) return AppInstaller(request).install();
-    return execute(commandLine(request), request.folder, request.timeoutSeconds);
+    return execute(commandLine(request), request.folder, request.timeoutSeconds, request.output);
 }
 
-RunResult MacOSXHost::execute(std::vector<std::string> line, const std::string &folder, int timeoutSeconds)
+RunResult MacOSXHost::execute(std::vector<std::string> line, const std::string &folder, int timeoutSeconds, const std::string &output)
 {
     if (access(line[0].c_str(), X_OK) != 0) return {RunResult::End::NotStarted, -1, line[0] + " is not on this Mac"};
     std::vector<char *> argv;
     for (std::string &a : line) argv.push_back(a.data());
     argv.push_back(nullptr);
+    const int out = output.empty() ? -1 : ::open(output.c_str(), O_WRONLY | O_TRUNC | O_APPEND);
     const pid_t child = fork();
-    if (child == 0) become(argv.data(), folder.c_str());
+    if (child == 0) become(argv.data(), folder.c_str(), out);
+    if (out >= 0) close(out);
     if (child < 0) return {RunResult::End::NotStarted, -1, std::string("Could not be started: ") + std::strerror(errno)};
     return wait(child, timeoutSeconds);
 }

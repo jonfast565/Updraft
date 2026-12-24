@@ -45,8 +45,9 @@ std::vector<Signer> namedKeys(const CommandEnvelope &env, const Trust &trust)
 Signer signerOf(const Account &a, const CommandEnvelope &env)
 {
     for (const Signature &s : env.signatures)
-        if (std::any_of(a.certificates.begin(), a.certificates.end(), [&](const AccountCertificate &c) { return c.fingerprint() == s.key; })) return {a.id, a.label, s.key};
-    return {a.id, a.label, {}};
+        for (const AccountCertificate &c : a.certificates)
+            if (c.fingerprint() == s.key) return {a.id, a.label, s.key, c.key};
+    return {a.id, a.label, {}, {}};
 }
 
 // Whether the accounts that signed may order this action on this machine, and are enough. One that may not counts for nothing; the one
@@ -70,6 +71,39 @@ VerifiedCommand authorize(const Command &c, const CommandEnvelope &env, const Tr
 }
 
 } // namespace
+
+base::Json SerialsJson::of(const Serials &serials)
+{
+    base::Json o{base::Json::Object{}};
+    for (const auto &[account, serial] : serials) o.set(account, serial);
+    return o;
+}
+
+std::optional<Serials> SerialsJson::read(const base::Json &o)
+{
+    if (!o.isObject()) return std::nullopt;
+    Serials out;
+    for (const auto &[account, serial] : o.object()) {
+        if (!serial.integer() || *serial.integer() < 1) return std::nullopt;
+        out[account] = *serial.integer();
+    }
+    return out;
+}
+
+base::Json VerifiedCommand::refusal(const std::string &machine, std::string_view envelope) const
+{
+    if (command || code.empty()) return {};
+    base::Json r;
+    r.set("type", "command_result").set("machine", machine).set("outcome", "refused").set("code", code).set("final", true);
+    // An id is believed only from a payload an account vouches for; otherwise the server can match the bytes itself.
+    const auto env = CommandEnvelope::parse(envelope);
+    if (!refusedId.empty()) r.set("command", refusedId);
+    else if (env) r.set("payload_sha256", Crypto::sha256Hex(env->payload));
+    base::Json keys = base::Json::Array{};
+    for (const Signer &s : refusedKeys) keys.push(s.fingerprint);
+    if (keys.size() > 0) r.set("signers", std::move(keys));
+    return r;
+}
 
 std::string CommandSigner::publicKeyOf(std::string_view secretKey)
 {

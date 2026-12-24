@@ -16,7 +16,7 @@ ScriptDesk::ScriptDesk(QtFleetClient *client, Console console, const QString &dr
         ScriptRunDialog dlg(r, reach, warnings, QString::fromStdString(m_console.lastKey().path()), bool(m_console.stage), m_window);
         dlg.setPrivate(m_console.privately);
         const int code = dlg.exec();
-        return Confirmation{code == QDialog::Accepted ? Answer::Run : code == ScriptRunDialog::kStage ? Answer::Stage : Answer::Cancel, dlg.key(), dlg.encrypt()->on()};
+        return Confirmation{code == QDialog::Accepted ? Answer::Run : code == ScriptRunDialog::kStage ? Answer::Stage : Answer::Cancel, dlg.key(), dlg.readers()->leaveOut()};
     };
     connect(m_client, &QtFleetClient::machinesChanged, this, &ScriptDesk::refreshMachines);
 }
@@ -103,7 +103,7 @@ void ScriptDesk::run(bool again)
     if (again) r->target = *m_lastTarget;
     const auto trial = PushPlanner::buildScript(r->script, r->target, QDateTime::currentDateTimeUtc(), nextFloor(), r->validMinutes);
     if (!trial.command) { why = QString::fromStdString(trial.error); m_console.notice(why, Tone::Danger); m_window->say(why); return; }
-    if (again && m_runs.mayRunAgain(*r) && !m_console.lastKey().none()) { send(*r, m_console.lastKey(), m_encrypt); return; }
+    if (again && m_runs.mayRunAgain(*r) && !m_console.lastKey().none()) { send(*r, m_console.lastKey(), m_leaveOut); return; }
     ask(*r);
 }
 
@@ -121,18 +121,18 @@ void ScriptDesk::ask(const ScriptRunRequest &r)
     if (c.answer == Answer::Stage) { stage(r); return; }
     if (c.answer != Answer::Run || c.key.none()) return;
     m_console.rememberKey(c.key);
-    send(r, c.key, c.encrypt);
+    send(r, c.key, c.leaveOut);
 }
 
-void ScriptDesk::send(const ScriptRunRequest &r, const keys::KeyRef &key, bool encrypt)
+void ScriptDesk::send(const ScriptRunRequest &r, const keys::KeyRef &key, bool leaveOut)
 {
-    m_encrypt = encrypt;
+    m_leaveOut = leaveOut;
     const auto built = PushPlanner::buildScript(r.script, r.target, QDateTime::currentDateTimeUtc(), nextFloor(), r.validMinutes);
     if (!built.command) { m_console.notice(QString::fromStdString(built.error), Tone::Danger); return; }
     m_sending = true;
     m_serial = built.command->serial;
     const QString id = QString::fromStdString(built.command->id);
-    m_console.send(*built.command, key, encrypt, [self = QPointer<ScriptDesk>(this), r, id](bool ok, const QString &message) {
+    m_console.send(*built.command, key, leaveOut, [self = QPointer<ScriptDesk>(this), r, id](bool ok, const QString &message) {
         if (!self) return;
         self->m_sending = false;
         if (ok) self->sent(r, id);
@@ -168,7 +168,7 @@ void ScriptDesk::stage(const ScriptRunRequest &r)
     c.validForMinutes = r.validMinutes;
     p.command = std::move(c);
     p.name = r.name.isEmpty() ? p.change() : r.name.left(100).toStdString();
-    if (m_console.stage(p) && m_window) m_window->say(QStringLiteral("Saved as a staged rollout, not encrypted. Sign its first ring on the Rollouts page."));
+    if (m_console.stage(p) && m_window) m_window->say(QStringLiteral("Saved as a staged rollout. Sign its first ring on the Rollouts page."));
 }
 
 void ScriptDesk::stop(bool everywhere)

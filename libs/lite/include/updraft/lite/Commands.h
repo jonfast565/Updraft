@@ -1,0 +1,62 @@
+#pragma once
+#include "updraft/base/Json.h"
+#include "updraft/fleet/CommandSigner.h"
+#include "updraft/lite/Config.h"
+#include "updraft/lite/Export.h"
+#include "updraft/lite/Host.h"
+#include "updraft/lite/State.h"
+#include "updraft/model/Trust.h"
+
+#include <functional>
+#include <set>
+#include <string>
+#include <vector>
+
+namespace updraft::lite {
+
+// Signed commands for this computer, which come with its fleet server's answer to a report. Whether one counts is decided by the code the
+// agent uses (fleet::CommandVerifier). What an old system can't do is refused as "old-system".
+class UPDRAFT_LITE_EXPORT Commands {
+public:
+    using Save = std::function<bool(std::string *why)>;
+    struct Outcome { std::string outcome, code; };                          // applied, refused or failed, and the agent's code for why
+    struct Updates {                                                        // the engine's part
+        std::function<bool()> check;
+        std::function<Outcome(const fleet::Command &)> install;
+    };
+
+    Commands(Host &host, const Config &config, State &state, const Trust &trust, std::string machine, std::string folder, Save save)
+        : m_host(host), m_config(config), m_state(state), m_trust(trust), m_machine(std::move(machine)), m_folder(std::move(folder)), m_save(std::move(save)) {}
+
+    void interrupted();                                                     // after a start: what was not finished before is reported so
+    void describe(base::Json *report) const;                                // what the server has to know to send the right ones
+    void take(const base::Json &envelopes);                                 // each is remembered before it runs, so none runs twice
+    bool waiting() const { return !m_waiting.empty(); }
+    void run(const Updates &updates);                                       // all that wait
+    // What scripts printed and files that were asked for, sealed, as reports. Sent before the results (State::unsent), and not kept on the disk.
+    std::vector<base::Json> &output() { return m_output; }
+
+private:
+    struct Waiting { fleet::Command command; fleet::SignedBy by; };
+    Outcome obey(Waiting &w, const Updates &updates, base::Json *result);
+    Outcome script(const Waiting &w, base::Json *result);
+    Outcome collect(const Waiting &w);
+    std::string scriptRefusal(const fleet::Script &s, std::string *file) const;
+    std::string open(fleet::Command *c) const;
+    void put(const Waiting &w, std::string_view stream, std::string_view text);   // one sealed piece, the next of this command
+    void finish(const Waiting &w, const Outcome &o, base::Json result);
+    std::string printed(const std::string &file, std::int64_t *bytes) const;
+
+    Host &m_host;
+    const Config &m_config;
+    State &m_state;
+    const Trust &m_trust;
+    std::string m_machine, m_folder;
+    Save m_save;
+    std::vector<Waiting> m_waiting;
+    std::vector<base::Json> m_output;
+    std::set<std::string> m_refused;     // hashes of envelopes that were refused since the start
+    std::int64_t m_seq = 0;
+};
+
+} // namespace updraft::lite

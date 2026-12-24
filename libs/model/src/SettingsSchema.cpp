@@ -45,7 +45,6 @@ const std::vector<SettingsSchema::Entry> &SettingsSchema::entries()
         {"scripts.enabled", E, T::Flag},
         {"scripts.interpreters", E, T::Texts},
         {"scripts.max_output_kib", E, T::Number, 1, 4096},
-        {"scripts.encryption", E, T::Choice, 0, 0, {"off", "on", "required"}},
         {"terminal.enabled", E, T::Flag},
         {"terminal.max_minutes", E, T::Number, 1, 480},
         {"desktop.enabled", E, T::Flag},

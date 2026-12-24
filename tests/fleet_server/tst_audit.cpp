@@ -7,6 +7,7 @@
 #include "Fetch.h"
 #include "Files.h"
 #include "FleetServer.h"
+#include "SealedScripts.h"
 #include "TestMachines.h"
 #include "HousekeepingOptions.h"
 #include "Utility.h"
@@ -305,7 +306,9 @@ public:
         const std::string base = "http://127.0.0.1:" + std::to_string(server.port());
         const auto call = [&](const std::string &path, const Json &body) { return test::Fetch::run("POST", base + path, "ADMIN-TOKEN", body.dump()).status; };
         const auto waiting = [&](const Operator &by, const std::string &id, int serial) {
-            return Operators::envelope(Store::command(id, serial, CommandAction::RunScript, base::Time::now()), {&by});
+            fleet::Command c = Store::command(id, serial, CommandAction::RunScript, base::Time::now());
+            c.account = by.id();
+            return Operators::envelope(test::SealedScripts::unread(c, by.pair.secretKey), {&by});
         };
         const auto push = [&](const std::string &id, int serial) {
             const std::string first = waiting(alex, id, serial);
@@ -352,8 +355,9 @@ public:
         };
         const Operator me("", {});
         const auto c = Store::command("cmd-1", 1, CommandAction::RunScript, base::Time::now());
-        UPDRAFT_COMPARE(call("POST", "/admin/commands", Operators::sign(c, me)), 200);
-        UPDRAFT_COMPARE(call("POST", "/admin/commands", Operators::sign(c, me)), 400);
+        const std::string sent = test::SealedScripts::sign(c, me);
+        UPDRAFT_COMPARE(call("POST", "/admin/commands", sent), 200);
+        UPDRAFT_COMPARE(call("POST", "/admin/commands", sent), 400);
         UPDRAFT_COMPARE(call("PUT", "/admin/rules", R"({"rules":[{"id":"r1","title":"t","fact":"os.version","op":"present"}]})"), 200);
         UPDRAFT_COMPARE(call("PUT", "/admin/rules", R"({"rules":[{"id":"r1"}]})"), 400);
         const std::string chunk = R"({"reports":[{"type":"command_output","machine":"00112233aabbccdd","command":"cmd-1","seq":1,"stream":"out","data":"PRINTED-TEXT"}]})";

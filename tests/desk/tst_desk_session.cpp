@@ -198,20 +198,19 @@ public:
 
     void onlyThisMachineAndThisViewer()
     {
-        {   // another machine's key: the console was told a different one before
+        {   // another machine's key than the one it was vouched for with
             Rig r;
-            r.viewer.pinnedKey = base::Crypto::generateKeyPair().publicKey;
+            r.viewer.expectedKey = base::Crypto::generateKeyPair().publicKey;
             REQUIRE(r.startRelay());
             r.startHost();
             r.startViewer();
             REQUIRE(r.waitFor([&] { return !r.viewerEnded.empty(); }));
             UPDRAFT_COMPARE(r.viewerEnded, std::string("key-changed"));
-            UPDRAFT_COMPARE(r.v->changedKey(), r.machine.publicKey);
             REQUIRE((r.code.empty() && r.pictures == 0 && !r.live));
         }
-        {   // the pinned key itself is welcome
+        {   // that key itself is welcome
             Rig r;
-            r.viewer.pinnedKey = r.machine.publicKey;
+            r.viewer.expectedKey = r.machine.publicKey;
             REQUIRE(r.startRelay());
             r.startHost();
             r.startViewer();
@@ -256,7 +255,7 @@ public:
     void aRelayPosingAsTheMachineGetsNoInput()
     {
         Rig r;
-        r.viewer.pinnedKey.clear();
+        r.viewer.expectedKey.clear();
         REQUIRE(r.startRelay());
         const auto posing = base::Crypto::generateKeyPair();
         TestDesktop fake(TestDesktop::Options{320, 200, 1, 60, true});
@@ -265,8 +264,8 @@ public:
         r.host.machineId = r.machineId;
         HostSession real(r.desktop, r.host, {});      // the machine itself, which never gets through
         HostSession impostor(fake, r.host, {});
-        const std::string t = fleet::MachineKey::transcript(r.session, r.viewer.keys.publicKey, impostor.publicKey(), r.machineId);
-        impostor.start({posing.publicKey, base::Crypto::sign(t, posing.secretKey)}, std::make_unique<RelayLink>(r.link(true)));
+        const std::string t = fleet::SessionProof::text(r.session, r.viewer.keys.publicKey, impostor.publicKey(), r.machineId);
+        impostor.start({posing.publicKey, updraft::Signature::make(updraft::DocumentKind::Session, t, posing.secretKey)->signature}, std::make_unique<RelayLink>(r.link(true)));
         r.startViewer();
         REQUIRE(r.waitFor([&] { return r.pictures > 3; }));
         REQUIRE(!r.known);
@@ -287,7 +286,7 @@ public:
     {
         const auto keys = Handshake::KeyPair::make(), hostKeys = Handshake::KeyPair::make();
         const auto machine = base::Crypto::generateKeyPair();
-        const std::string s(32, 'a'), t = fleet::MachineKey::transcript(s, keys.publicKey, hostKeys.publicKey, "m");
+        const std::string s(32, 'a'), t = fleet::SessionProof::text(s, keys.publicKey, hostKeys.publicKey, "m");
         struct Direct final : Link {
             Events e;
             std::atomic<bool> open_{false};   // e is set: open() runs on the session's thread
@@ -313,7 +312,7 @@ public:
         v.start();
         REQUIRE(test::Wait::until([&] { return d->open_.load(); }));
         auto host = Handshake::host(hostKeys, keys.publicKey, t);
-        d->e.received(Handshake::encode({hostKeys.publicKey, machine.publicKey, base::Crypto::sign(t, machine.secretKey)}));
+        d->e.received(Handshake::encode({hostKeys.publicKey, machine.publicKey, updraft::Signature::make(updraft::DocumentKind::Session, t, machine.secretKey)->signature}));
         TilesEncoder enc;
         std::string why;
         const auto p = enc.encode({TestDesktop::pattern(640, 400, 0, 0), {}, {}}, true, &why);
@@ -350,7 +349,7 @@ public:
         Stuck *d = link.get();
         h.start({std::string(32, 'k'), std::string(64, 's')}, std::move(link));
         REQUIRE(test::Wait::until([&] { return d->sent == 1; }));
-        auto v = Handshake::viewer(keys, h.publicKey(), fleet::MachineKey::transcript(o.session, keys.publicKey, h.publicKey(), "m"));
+        auto v = Handshake::viewer(keys, h.publicKey(), fleet::SessionProof::text(o.session, keys.publicKey, h.publicKey(), "m"));
         d->e.received(v->channel.seal(Wire::encode(Messages::Ready{{Codec::Tiles}, 30})));
         for (int i = 0; i < 100000; ++i) d->e.received(v->channel.seal(Wire::encode(Messages::Ping{1})));
         REQUIRE_MESSAGE(d->held < 5 * Messages::kChunk + 1024 * 1024, d->held.load());

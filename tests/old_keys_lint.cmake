@@ -1,13 +1,14 @@
 # Lint: a machine trusts what its fleet's root certificate says (docs/central-control.md), and no other key setting comes back. Names of
-# the old ones are looked for in code, examples and docs. What still goes by a bare key until its turn comes is exempt by name:
-# setup's built-in key, sign-package and the activation server.
-set(names "\"public_key\"|command_keys|publisherKeys|publisher-key|trusted_keys|TrustedKeys|KeyKeeper|KeyChain|SignedDocument(::|\\.)|CommandKeys|KeyRotation|keys::Role|UPDRAFT_COMMAND_KEYS|key-chain\\.md|operator-keys\\.md|key rotation|`keys\\.json`")
+# the old ones are looked for in code, examples and docs.
+set(names "\"public_key\"|command_keys|publisherKeys|publisher-key|trusted_keys|TrustedKeys|KeyKeeper|KeyChain|SignedDocument(::|\\.)|CommandKeys|KeyRotation|keys::Role|UPDRAFT_COMMAND_KEYS|key-chain\\.md|operator-keys\\.md|key rotation|/pubkey|--public-key|SETUP_PUBLIC_KEY|builtInPublicKey|`keygen`|updraftctl keygen|desk\\.key|machine-keys\\.json|DeskIdentity|SealedScriptPolicy|`keys\\.json`")
 set(exempt
   "libs/keys/src/KeyRing.cpp"            # its own list of saved keys
   "apps/updraftctl/KeyCommand.cpp"       # key show --json
   "tests/lite/tst_lite.cpp"              # refuses the old setting
   "tests/keys/tst_keys.cpp"
   "docs/feature-ideas.md"                # history
+  "docs/plan-live.md"
+  "tests/gui/setup/tst_activation.cpp"   # refuses the old flag
   "tests/old_keys_lint.cmake")
 file(GLOB_RECURSE files "${SRC}/libs/*" "${SRC}/apps/*" "${SRC}/tests/*" "${SRC}/tools/*" "${SRC}/installer/*" "${SRC}/cmake/*" "${SRC}/docs/*.md")
 list(APPEND files "${SRC}/README.md" "${SRC}/CLAUDE.md")

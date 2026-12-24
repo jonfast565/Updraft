@@ -76,6 +76,20 @@ std::string Trust::rootKeyIn(std::string_view der)
     return std::string(der.substr(at + kHead.size(), Crypto::kPublicKeyBytes));
 }
 
+std::string Trust::rootKeyInText(std::string_view pem)
+{
+    static constexpr std::string_view kBegin = "-----BEGIN CERTIFICATE-----", kEnd = "-----END CERTIFICATE-----";
+    if (const std::size_t at = pem.find(kBegin); at != std::string_view::npos) {
+        pem.remove_prefix(at + kBegin.size());
+        const std::size_t end = pem.find(kEnd);
+        if (end == std::string_view::npos) return {};
+        pem = pem.substr(0, end);
+    }
+    std::string base64(pem);
+    std::erase_if(base64, [](char c) { return c == '\r' || c == '\n' || c == ' ' || c == '\t'; });
+    return rootKeyIn(Crypto::fromBase64Up(base64, RootChain::kMaxCertificate).value_or(std::string()));
+}
+
 void Trust::restore(std::string_view saved)
 {
     m_file.reset();
