@@ -5,7 +5,7 @@ namespace updraft::fleet_ui {
 using ui_style::Tone;
 
 ConsoleDesk::ConsoleDesk(ConsoleCore *core, QObject *parent)
-    : QObject(parent), m_core(core), m_signIn(core->client(), core->session()->store(), core->session()->browser()), m_machines(core), m_sending(core), m_rollouts(core), m_activity(core)
+    : QObject(parent), m_core(core), m_signIn(core->client(), core->session()->store(), core->session()->browser()), m_machines(core), m_sending(core), m_rollouts(core), m_activity(core), m_sessions(core)
 {
     using C = QtFleetClient;
     using S = SessionController;
@@ -14,7 +14,11 @@ ConsoleDesk::ConsoleDesk(ConsoleCore *core, QObject *parent)
     core->setAskToSend([this](fleet::CommandAction action, const QString &product, const QString &version, const fleet::Packages *packages, const PushTarget &target) {
         m_sending.begin({action, product, version, packages ? std::optional(*packages) : std::nullopt, target});
     });
-    core->setAskToSign([this](const SignQuestion &question, SignQuestion::Answer answer) { m_signing.ask(question, std::move(answer)); });
+    core->setAskToSign([this](const SignQuestion &question, SignQuestion::Answer answer) {
+        SignDesk *there = m_sessions.signing();   // asked from a session's window
+        (there ? there : &m_signing)->ask(question, std::move(answer));
+    });
+    core->setOpenSession([this](fleet::CommandAction kind, const QString &machine, const QString &name, const fleet::CommandKeys &keys) { m_sessions.open(kind, machine, name, keys); });
     connect(&m_signIn, &SignInModel::signedIn, session(), &S::signedIn);
     connect(&m_signIn, &SignInModel::tokenAccepted, this, [this](const QUrl &server, const QByteArray &token) {
         if (const QString why = m_core->connectWithToken(server, token); !why.isEmpty()) say({why, Tone::Danger, About::Work});

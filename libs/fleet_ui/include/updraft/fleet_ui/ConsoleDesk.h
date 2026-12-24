@@ -6,6 +6,7 @@
 #include "updraft/fleet_ui/PlanForm.h"
 #include "updraft/fleet_ui/RolloutsDesk.h"
 #include "updraft/fleet_ui/SendDesk.h"
+#include "updraft/fleet_ui/SessionWindows.h"
 #include "updraft/fleet_ui/SignDesk.h"
 #include "updraft/fleet_ui/SignInModel.h"
 
@@ -54,6 +55,7 @@ public:
     PlanForm *plan() { return &m_plan; }
     SignDesk *signing() { return &m_signing; }
     SureDesk *sure() { return &m_sure; }
+    SessionWindows *sessions() { return &m_sessions; }                  // terminals and screens, in windows of their own
     void setRolloutPlans(RolloutPlans *plans);                           // they ask in this window from now on
     int place() const { return m_place; }
     void setPlace(int place);
@@ -107,6 +109,7 @@ private:
     PlanForm m_plan;
     SignDesk m_signing;
     SureDesk m_sure;
+    SessionWindows m_sessions;
     QTimer m_clock;
     int m_place = Overview;
     Message m_message;
