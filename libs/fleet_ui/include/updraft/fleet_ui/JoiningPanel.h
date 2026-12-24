@@ -72,6 +72,7 @@ private:
     void showCodes();
     void selectionChanged();
     void vouch();
+    QString names(const QStringList &ids) const;            // what is asked before names are vouched for
     void shut();
     void again();
     JoinDesk *m_desk;

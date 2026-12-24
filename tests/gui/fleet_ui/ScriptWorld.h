@@ -47,7 +47,7 @@ struct ScriptWorld {
         REQUIRE(base::Fs::writeFileAtomic(path("publisher.key"), base::Crypto::toBase64(pair.secretKey)));
         machine(kMac, "macos-arm64", "Build Mac", "lab");
         machine(kPc, "windows-x64", "Front desk", "office");
-        for (const char *id : {kMac, kPc}) Vouching::by(me.fleet, me.who, server, id);
+        for (const auto &[id, name] : {std::pair{kMac, "Build Mac"}, {kPc, "Front desk"}}) Vouching::by(me.fleet, me.who, server, id, name);
         core.scriptDesk()->setDraftsDir(dir.filePath("drafts"));
         QObject::connect(&core, &fleet_ui::ConsoleCore::notice, &core, [this](const QString &text) { if (!text.isEmpty()) said << text; });
         REQUIRE(client.setServer(QUrl(base()), "admin").isEmpty());

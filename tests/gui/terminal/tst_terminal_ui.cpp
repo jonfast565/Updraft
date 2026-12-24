@@ -84,7 +84,7 @@ public:
         me.saveKey();
         QObject::connect(&poll, &QTimer::timeout, [this] { agent->engine().checkNow(); });
         poll.start(300);
-        if (vouched) test::Vouching::by(me.fleet, me.who, *server, machine.toStdString());
+        if (vouched) test::Vouching::by(me.fleet, me.who, *server, machine.toStdString(), "build-04");
         else UPDRAFT_TRY(!key().empty(), 20000);
     }
     ~Rig()

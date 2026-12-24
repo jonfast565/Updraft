@@ -1,6 +1,7 @@
 #include "updraft/sealed_script/Recipients.h"
 
 #include "updraft/base/Text.h"
+#include "updraft/model/MachineName.h"
 
 #include <algorithm>
 
@@ -20,12 +21,10 @@ bool targeted(const fleet::CommandTarget &t, const Json &m)
     return std::any_of(groups.begin(), groups.end(), [&](const Json &g) { return has(t.groups, g.asString()); });
 }
 
-std::string unnamed(const std::string &id) { return "Machine " + id.substr(0, 8); }   // as everywhere else
-
 std::string nameOf(const Json &m)
 {
-    for (const char *key : {"label", "hostname"}) if (!m[key].asString().empty()) return m[key].asString();
-    return unnamed(m["id"].asString());
+    const std::string name = MachineName::reported(m);
+    return name.empty() ? MachineName::unnamed(m["id"].asString()) : name;
 }
 
 // What the server lists, and the machines that joined but have reported nothing yet.
@@ -53,9 +52,10 @@ Recipients Recipients::of(const Json &machines, const fleet::CommandTarget &targ
         if (it == enrolled.end() || it->access != "open") r.out.push_back(nameOf(m));
         else if (it->standing == EnrolledMachine::Standing::Broken) r.broken.push_back(nameOf(m));
         else if (!it->believed()) r.open.push_back(nameOf(m));
+        else if (has(target.machines, id) && !target.all && !it->called(MachineName::reported(m))) r.renamed.push_back(nameOf(m));
         else r.ready.push_back({id, nameOf(m), it->key});
     }
-    for (const std::string &id : missing) r.out.push_back(unnamed(id));   // the server does not list it
+    for (const std::string &id : missing) r.out.push_back(MachineName::unnamed(id));   // the server does not list it
     return r;
 }
 
@@ -70,6 +70,7 @@ std::string Recipients::problem(bool leaveOut) const
     if (!leaveOut) {
         if (!broken.empty()) return "Not the key that was vouched for: " + someOf(broken) + ".";
         if (!open.empty()) return "Nobody has vouched for: " + someOf(open) + ".";
+        if (!renamed.empty()) return "Nobody has vouched for the name of: " + someOf(renamed) + ".";
         if (!out.empty()) return "Not in the fleet: " + someOf(out) + ".";
     }
     if (ready.empty()) return "No machine that can be sent a script.";

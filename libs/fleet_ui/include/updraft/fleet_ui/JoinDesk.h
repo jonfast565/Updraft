@@ -30,17 +30,19 @@ public:
     int oldPort() const { return m_oldPort; }              // of this server's way in for old systems, 0 = it has none
     QStringList fitting() const;                           // joined with a code of this person: vouched for with one click
     QString nameOf(const QString &id) const;               // as in the machines list, or the start of its id
+    std::string reported(const QString &id) const;         // what it is called as far as the server says, "" = it tells no name
+    bool renamed(const Machine &m) const;                  // somebody vouched for it under another name, or before it had one
     QUrl server() const { return m_client->server(); }
 
-    // Only for keys a person is sure of: they joined with their code, or the fingerprint was compared.
+    // Only for keys and names a person is sure of: it joined with their code, or the fingerprint was compared. The names are those shown.
     void vouch(const QStringList &ids);
     void setAccess(const QStringList &ids, const QString &access);     // "shut", "open", "again"
     // Makes a code, tells the server its hash, and gives the text to `done`; it is not kept.
     void newCode(const keys::MachineDesk::CodeFor &what, std::function<void(const QString &code, const QString &why)> done);
     void removeCode(const QString &hash);
 
-    static QString standing(const Machine &m);
-    static ui_style::Tone tone(const Machine &m);
+    QString standing(const Machine &m) const;
+    ui_style::Tone tone(const Machine &m) const;
 
 signals:
     void changed();

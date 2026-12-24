@@ -81,7 +81,7 @@ public:
                                                    QStringLiteral("build-04"));
         QObject::connect(&poll, &QTimer::timeout, [this] { agent->engine().checkNow(); });
         poll.start(300);
-        if (vouched) test::Vouching::by(me.fleet, me.who, *server, agent->engine().machineId());
+        if (vouched) test::Vouching::by(me.fleet, me.who, *server, agent->engine().machineId(), "build-04");
         else UPDRAFT_TRY(!key().empty(), 20000);
         c->open();
     }
@@ -181,7 +181,7 @@ public:
         QuickLook::snapBoth(r.c->w(), "session-4-terminal-compare");
         REQUIRE(r.c->click("differ"));
         UPDRAFT_COMPARE(r.c->text("problemText"), TerminalWindow::reasonText("codes-differ"));
-        REQUIRE((!r.c->vouched() && r.c->calledBefore().isEmpty()));
+        REQUIRE(!r.c->vouched());
         UPDRAFT_TRY(r.history().find("did not start") != std::string::npos, 10000);
         REQUIRE(r.c->click("start"));
         UPDRAFT_TRY(r.c->shown("verify"), 15000);

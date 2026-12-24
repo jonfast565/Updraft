@@ -15,6 +15,7 @@ updraftctl fleet push --action run-script --script FILE --machine ID ...
 
 - **It goes only to machines whose key somebody vouched for**, or that joined with a code you made yourself. Otherwise the server could offer a key of its own.
   Vouch for the others under **Machines, Joining** (`updraftctl fleet vouch`), or leave them out: a tick in the console, `--leave-out` on the command line.
+- **Machines you choose one by one** need a name that was vouched for, too. The fleet server could otherwise swap two names, and your script would run on the wrong one.
 - A machine whose key does not follow from the one somebody vouched for gets nothing. It has to join again.
 - A group or "every machine" becomes the list of machines known at that moment, at most 256. One that joins later does not get the script.
 - **With two signatures** everybody who may be the second signer can read the script, because they have to see what they sign.

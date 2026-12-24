@@ -36,10 +36,10 @@ session can't wait for a second person.
 1. In Machines, select one and press **Terminal…**. Choose how long, how long to wait for the machine, and the
    signing key. The console signs a `terminal` command for that one machine. The agent gets it with its next report, so a machine
    with a long `check_interval_minutes` needs a long wait. An agent from before there were terminals does not answer.
-2. **Is it that machine?** When somebody [vouched](central-control.md#machines) for its key, or it joined with your own code, there is nothing to do. Otherwise the console says
+2. **Is it that machine?** When somebody [vouched](central-control.md#machines) for its key and name, there is nothing to do. Otherwise the console says
    *Nobody has vouched for this machine*, and no shell runs until you press **They match**. Run this on the machine over a way in you already trust, and compare:
    `sudo updraftd fingerprint --config /etc/updraft/agent.json`. The machine waits 10 minutes. If your account may vouch, that also vouches for it, for everybody; otherwise you are asked again next time.
-   The machine's **name** comes from the fleet server and is not vouched for. If in doubt, check with `hostname` before you do something that can't be undone.
+   The machine's **name** is vouched for as well. If the fleet server shows another one, the console asks you to compare, too.
 3. Click the terminal to type. Every key goes there, Tab and Escape included, until you press **Ctrl+Alt+Shift+Esc**.
 
 ![Asking](screenshots/fleet-50-terminal-ask-light.png) ![A terminal](screenshots/fleet-51-terminal-live-dark.png)

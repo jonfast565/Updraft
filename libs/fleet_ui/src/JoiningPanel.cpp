@@ -20,6 +20,8 @@
 #include <QSignalBlocker>
 #include <QVBoxLayout>
 
+#include <algorithm>
+
 namespace updraft::fleet_ui {
 
 using certs::EnrolledMachine;
@@ -168,7 +170,7 @@ JoiningPanel::JoiningPanel(JoinDesk *desk, QWidget *parent)
     auto *top = new QHBoxLayout;
     top->addWidget(P::text(QStringLiteral("Machines")));
     top->addWidget(new InfoBubble(QStringLiteral("vouching"), QStringLiteral("Every machine has a key of its own and signs what it reports. Vouching means that a person is sure whose key it is: it joined with their code, or they compared its fingerprint (updraftd fingerprint). "
-        "After that no server can put its own key in the machine's place.")));
+        "After that no server can put its own key in the machine's place, or give it another machine's name.")));
     top->addStretch(1);
     top->addWidget(m_vouchAll);
     auto *actions = new QHBoxLayout;
@@ -224,12 +226,12 @@ void JoiningPanel::refresh()
         int r = 0;
         for (const EnrolledMachine &m : m_desk->machines()) {
             const QString id = q(m.machine), print = q(KeyFingerprint::of(m.key));
-            const QString cells[ColCount] = {m_desk->nameOf(id), q(KeyFingerprint::shortForm(KeyFingerprint::of(m.key))), JoinDesk::standing(m), day(q(m.enrolled))};
+            const QString cells[ColCount] = {m_desk->nameOf(id), q(KeyFingerprint::shortForm(KeyFingerprint::of(m.key))), m_desk->standing(m), day(q(m.enrolled))};
             for (int c = 0; c < ColCount; ++c) m_machines->setItem(r, c, new QTableWidgetItem(cells[c]));
             m_machines->item(r, Name)->setData(kId, id);
             m_machines->item(r, Name)->setToolTip(id);
             m_machines->item(r, Key)->setToolTip(print);
-            m_machines->item(r, State)->setData(kTone, int(JoinDesk::tone(m)));
+            m_machines->item(r, State)->setData(kTone, int(m_desk->tone(m)));
             QStringList more;
             if (!m.note.empty()) more << q(m.note);
             if (!m.asked.empty()) more << QStringLiteral("Another key asked to join as this machine on %1").arg(day(q(m.asked)));
@@ -266,7 +268,8 @@ void JoiningPanel::selectionChanged()
 {
     const QStringList ids = selected();
     const EnrolledMachine *one = ids.size() == 1 ? m_desk->find(ids[0]) : nullptr;
-    m_vouch->setEnabled(one && one->access == "open" && one->standing != EnrolledMachine::Standing::Vouched);
+    const auto renamed = [this](const QString &id) { const EnrolledMachine *m = m_desk->find(id); return m && m->access == "open" && m_desk->renamed(*m); };
+    m_vouch->setEnabled((one && one->access == "open" && one->standing != EnrolledMachine::Standing::Vouched) || (!ids.isEmpty() && std::all_of(ids.begin(), ids.end(), renamed)));
     m_shut->setEnabled(one && one->access != "copied");
     m_shut->setText(one && one->access != "open" && one->access != "copied" ? QStringLiteral("Let in") : QStringLiteral("Shut out…"));
     m_again->setEnabled(one && one->access != "again");
@@ -279,6 +282,10 @@ void JoiningPanel::vouch()
     const QStringList ids = selected();
     const EnrolledMachine *m = ids.isEmpty() ? nullptr : m_desk->find(ids[0]);
     if (!m) return;
+    if (m->standing == EnrolledMachine::Standing::Vouched) {
+        if (askYes(ids.size() == 1 ? QStringLiteral("Vouch for this name?") : QStringLiteral("Vouch for %1 names?").arg(ids.size()), names(ids), QStringLiteral("Vouch"))) m_desk->vouch(ids);
+        return;
+    }
     if (m->standing != EnrolledMachine::Standing::Fits) {
         const QString given = askText(QStringLiteral("Vouch for %1").arg(m_desk->nameOf(ids[0])), QStringLiteral("Its fingerprint, as the machine shows it (updraftd fingerprint):"));
         if (given.isEmpty()) return;
@@ -286,6 +293,19 @@ void JoiningPanel::vouch()
         if (!m || given.toStdString() != KeyFingerprint::of(m->key)) return P::say(m_result, QStringLiteral("That is not the fingerprint of the key the server has. Somebody else may be in its place."), Tone::Danger);
     }
     m_desk->vouch(ids);
+}
+
+// The names come from the fleet server: whoever vouches has to know that they are right.
+QString JoiningPanel::names(const QStringList &ids) const
+{
+    constexpr qsizetype kShown = 10;
+    QStringList lines;
+    for (const QString &id : ids.first(std::min(ids.size(), kShown))) {
+        const EnrolledMachine *m = m_desk->find(id);
+        lines << (m && !m->name.empty() ? QStringLiteral("“%1”, until now “%2”").arg(m_desk->nameOf(id), q(m->name)) : QStringLiteral("“%1”").arg(m_desk->nameOf(id)));
+    }
+    if (ids.size() > kShown) lines << QStringLiteral("and %1 more").arg(ids.size() - kShown);
+    return lines.join(u'\n') + QStringLiteral("\n\nOnly if you know that these names are right. A fleet server somebody broke into could have swapped them.");
 }
 
 void JoiningPanel::shut()

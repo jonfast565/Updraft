@@ -341,12 +341,15 @@ public:
         REQUIRE(read(lie, {alex}).standing == Standing::Open);
 
         const auto vouch = [&](const std::string &text) { return b.s.call("POST", "/admin/machines/" + kOne + "/vouch", "shared", Json().set("vouch", text)).status; };
-        UPDRAFT_COMPARE(MachineVouch::make(kOne, m.key.publicKey, certificate("alex"), sam, Time::now()), std::string());
-        UPDRAFT_COMPARE(vouch(MachineVouch::make(kOne, m.key.publicKey, certificate("sam"), sam, Time::now())), 200);
+        UPDRAFT_COMPARE(MachineVouch::make(kOne, m.key.publicKey, "", certificate("alex"), sam, Time::now()), std::string());
+        UPDRAFT_COMPARE(vouch(MachineVouch::make(kOne, m.key.publicKey, "", certificate("sam"), sam, Time::now())), 200);
         const auto notHers = read(b.listed(kOne), {alex});
         REQUIRE((notHers.standing == Standing::Fits && Text::contains(notHers.note, "may not vouch")));
-        UPDRAFT_COMPARE(vouch(MachineVouch::make(kOne, m.key.publicKey, certificate("alex"), alex, Time::now())), 200);
+        REQUIRE(!notHers.called("Lobby"));                    // whoever made the code knows the key by it, not the name
+        REQUIRE(MachineVouch::make(kOne, m.key.publicKey, "Lobby\n", certificate("alex"), alex, Time::now()).empty());     // not as it is shown
+        UPDRAFT_COMPARE(vouch(MachineVouch::make(kOne, m.key.publicKey, "Lobby", certificate("alex"), alex, Time::now())), 200);
         const auto seen = read(b.listed(kOne), {sam});
+        REQUIRE((seen.name == "Lobby" && seen.called("Lobby") && seen.called("") && !seen.called("Hall")));
         REQUIRE(seen.standing == Standing::Vouched);
         UPDRAFT_COMPARE(seen.by, std::string("alex"));
 
@@ -354,7 +357,7 @@ public:
         REQUIRE(b.send(&m, "/v1/renew", Json().set("statement", MachineKey::make(kOne, next.secretKey, m.key.secretKey))).status == 200);
         const Json renewed = b.listed(kOne);
         REQUIRE(read(renewed, {sam}).standing == Standing::Vouched);
-        REQUIRE(read(renewed, {sam}).key == next.publicKey);
+        REQUIRE((read(renewed, {sam}).key == next.publicKey && read(renewed, {sam}).called("Lobby")));
         lie = renewed;
         lie.set("key", Crypto::toBase64(servers.publicKey));
         REQUIRE(read(lie, {sam}).standing == Standing::Broken);

@@ -4,6 +4,7 @@
 #include "updraft/fleet_ui/MachinesModel.h"
 #include "updraft/keys/KeyRing.h"
 #include "updraft/keys/KnownFleet.h"
+#include "updraft/model/MachineName.h"
 #include "updraft/qt_convert/QtJson.h"
 
 #include <QPointer>
@@ -62,21 +63,30 @@ QString JoinDesk::nameOf(const QString &id) const
     return id.left(12);
 }
 
-QString JoinDesk::standing(const Machine &m)
+std::string JoinDesk::reported(const QString &id) const
+{
+    for (const QJsonValue &m : m_client->machines()) if (m.toObject().value(u"id").toString() == id) return MachineName::reported(QtJson::fromQt(m.toObject()));
+    return {};
+}
+
+bool JoinDesk::renamed(const Machine &m) const { return m.standing == Standing::Vouched && !m.called(reported(q(m.machine))); }
+
+QString JoinDesk::standing(const Machine &m) const
 {
     if (m.access == "shut") return QStringLiteral("Shut out");
     if (m.access == "copied") return QStringLiteral("Two machines have this key");
     if (m.access == "again") return QStringLiteral("May join again");
+    if (renamed(m)) return m.name.empty() ? QStringLiteral("Its name is not vouched for") : QStringLiteral("Vouched for as “%1”").arg(q(m.name));
     if (m.standing == Standing::Vouched) return QStringLiteral("Vouched for by %1").arg(q(m.byName));
     if (m.standing == Standing::Broken) return QStringLiteral("Not the key %1 vouched for").arg(q(m.byName));
     return m.standing == Standing::Fits ? QStringLiteral("Joined with your code") : QStringLiteral("Not vouched for");
 }
 
-Tone JoinDesk::tone(const Machine &m)
+Tone JoinDesk::tone(const Machine &m) const
 {
     if (m.access == "copied" || m.standing == Standing::Broken) return Tone::Danger;
     if (m.access != "open") return Tone::Neutral;
-    return m.standing == Standing::Vouched ? Tone::Success : Tone::Warning;
+    return m.standing == Standing::Vouched && !renamed(m) ? Tone::Success : Tone::Warning;
 }
 
 // One after the other, and then one answer: what failed is named, the rest is done.
@@ -102,7 +112,7 @@ void JoinDesk::vouch(const QStringList &ids)
     MachineDesk desk = mine();
     for (const QString &id : ids) {
         const Machine *m = find(id);
-        const auto body = m ? desk.vouch(*m, Time::now(), &why) : std::nullopt;
+        const auto body = m ? desk.vouch(*m, reported(id), Time::now(), &why) : std::nullopt;
         if (!body) return emit said(P::reason(1, q(why.empty() ? "this machine is not there any more" : why)), Tone::Danger);
         work.push_back({"POST", QStringLiteral("/admin/machines/%1/vouch").arg(id), QByteArray::fromStdString(body->dump())});
     }
