@@ -1,9 +1,9 @@
 #pragma once
 
-// There are two clients for old Windows: updraft9x.exe for 95, 98 and Me (UPDRAFT_NT=0), and updraftnt.exe for NT 4 to 8.1
+// There are two clients for old Windows: updraft9x.exe for 3.1 to Me (UPDRAFT_NT=0), and updraftnt.exe for NT 3.1 to 8.1
 // (UPDRAFT_NT=1), which also uses what only those have. Each such feature has a flag of its own, so a build can leave it out.
-// Even in updraftnt.exe nothing newer than Windows 95 is imported: it is looked up while the program runs, because NT 4 lacks
-// what 8.1 has.
+// Nothing newer than NT 3.1 is imported: it is looked up while the program runs (SystemDll, Older.cpp), because each lacks what
+// the next one has.
 #ifndef UPDRAFT_NT
 #define UPDRAFT_NT 0
 #endif
@@ -29,16 +29,23 @@
 #define UPDRAFT_NT_BALLOONS UPDRAFT_NT
 #endif
 
+// Windows 3.1 runs the same client on Microsoft's Win32s, which has no console programs, no locks and no waiting for a program,
+// and its files have names of 8 and 3 letters: there it is updraft3.exe, the same program linked without a console.
+#ifndef UPDRAFT_WINDOWS31
+#define UPDRAFT_WINDOWS31 (!UPDRAFT_NT)
+#endif
+#define UPDRAFT_CLIENT31 "updraft3.exe"
+
 // How the client finds the window, to close it before it is replaced.
 #define UPDRAFT_WINDOW_CLASS "UpdraftWindow"
 #define UPDRAFT_WINDOW_EXIT 120   // IDM_EXIT
 
 #if UPDRAFT_NT
 #define UPDRAFT_CLIENT "updraftnt.exe"
-#define UPDRAFT_SYSTEMS "Windows NT 4 to 8.1"
+#define UPDRAFT_SYSTEMS "Windows NT 3.1 to 8.1"
 #define UPDRAFT_PLATFORM "windowsnt-x86"
 #else
 #define UPDRAFT_CLIENT "updraft9x.exe"
-#define UPDRAFT_SYSTEMS "Windows 95, 98 and Me"
+#define UPDRAFT_SYSTEMS "Windows 3.1, 95, 98 and Me"
 #define UPDRAFT_PLATFORM "windows9x-x86"
 #endif

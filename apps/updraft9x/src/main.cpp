@@ -1,4 +1,4 @@
-// updraft9x.exe (Windows 95, 98, Me) and updraftnt.exe (NT 4 to 8.1): the verbs of lite::Cli. The window (Updraft.exe) starts it
+// updraft9x.exe (Windows 3.1 to Me) and updraftnt.exe (NT 3.1 to 8.1): the verbs of lite::Cli. The window (Updraft.exe) starts it
 // and reads status.ini; a person can use it from a DOS prompt too. Settings, records and private copies are in its folder.
 #include "NoRandom.h"
 #include "NtService.h"
@@ -42,7 +42,11 @@ private:
         {
             while (!take() && patience-- > 0) Sleep(1000);
         }
-        ~Lock() { if (m_mutex) CloseHandle(m_mutex); }
+        ~Lock()
+        {
+            if (m_mutex) CloseHandle(m_mutex);
+            if (m_window) DestroyWindow(m_window);
+        }
         Lock(const Lock &) = delete;
         Lock &operator=(const Lock &) = delete;
         explicit operator bool() const { return m_mine; }
@@ -50,6 +54,7 @@ private:
     private:
         bool take()   // no mutex: someone else's program holds it
         {
+            if (win9x::NtSystem::win31()) return takeWindow();
             m_mutex = CreateMutexA(nullptr, FALSE, win9x::NtSystem::lockName());
             m_mine = m_mutex && GetLastError() != ERROR_ALREADY_EXISTS;
             if (m_mine || !m_mutex) return m_mine;
@@ -57,7 +62,14 @@ private:
             m_mutex = nullptr;
             return false;
         }
+        bool takeWindow()   // Win32s has no mutexes; a window that is never shown ends with its program, too
+        {
+            if (!FindWindowA("STATIC", win9x::NtSystem::lockName()))
+                m_window = CreateWindowA("STATIC", win9x::NtSystem::lockName(), WS_POPUP, 0, 0, 0, 0, nullptr, nullptr, GetModuleHandleA(nullptr), nullptr);
+            return m_mine = m_window != nullptr;
+        }
         HANDLE m_mutex = nullptr;
+        HWND m_window = nullptr;
         bool m_mine = false;
     };
 

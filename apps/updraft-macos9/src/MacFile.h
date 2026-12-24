@@ -26,6 +26,9 @@ public:
 
     static void pstring(const std::string &s, Str255 out);      // cut at 255
     static std::string text(ConstStr255Param s) { return std::string(reinterpret_cast<const char *>(s) + 1, s[0]); }
+
+private:
+    static bool folderId(const std::string &path, long *id);
 };
 
 } // namespace updraft::macos9

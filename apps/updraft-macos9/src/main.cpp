@@ -1,8 +1,9 @@
-// Updraft for Mac OS 9: the window and the engine in one application, because Mac OS 9 has no command line. Settings, records
+// Updraft for System 6 to Mac OS 9: the window and the engine in one application, because there is no command line. Settings, records
 // and private copies are in the application's folder. It checks when it opens; in the Startup Items folder that is once a day
 // or so, and what the settings call automatic is installed then.
 #include "Mac9Host.h"
 #include "MacFile.h"
+#include "MacSystem.h"
 #include "MainWindow.h"
 #include "NoRandom.h"
 
@@ -39,7 +40,7 @@ public:
         SetMenuBar(GetNewMBar(kMenuBar));
         AppendResMenu(GetMenuHandle(kAppleMenu), 'DRVR');
         DrawMenuBar();
-        AEInstallEventHandler(kCoreEventClass, kAEQuitApplication, NewAEEventHandlerUPP(&Application::quitAsked), 0, false);
+        if (!macos9::MacSystem::before7()) AEInstallEventHandler(kCoreEventClass, kAEQuitApplication, NewAEEventHandlerUPP(&Application::quitAsked), 0, false);
     }
 
     Application(macos9::Mac9Host &host, lite::Cli &cli) : m_window(cli, [&host] { return host.now(); }), m_host(host)
@@ -156,7 +157,7 @@ private:
         if (menu == kHistoryMenu && item >= 1 && item <= kFilters) m_window.filter(lite::Contents::Filter(item - 1));
     }
 
-    void about() { say("Updraft " UPDRAFT_VERSION, "for Mac OS 9", macos9::platinum::kNoteAlert); }
+    void about() { say("Updraft " UPDRAFT_VERSION, "for System 6 to Mac OS 9", macos9::platinum::kNoteAlert); }
 
     static void openDeskAccessory(short item)
     {

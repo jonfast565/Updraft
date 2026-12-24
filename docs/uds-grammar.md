@@ -1,7 +1,7 @@
 # UDS — the Updraft installer script language (M2 subset)
 
 NSIS-inspired, line oriented. A script is **compiled per target platform**
-(`updraftctl package --platform macos-arm64`; the [old systems](old-systems.md) are `windows9x-x86`, `windowsnt-x86`, `macosx-ppc`, `macosx-x86` and `macos9-ppc`): `${IsWindows}`, `${Arch}`, `.windows`-style
+(`updraftctl package --platform macos-arm64`; the [old systems](old-systems.md) are `windows9x-x86`, `windowsnt-x86`, `macosx-ppc`, `macosx-x86`, `macos9-ppc` and `macos9-m68k`): `${IsWindows}`, `${Arch}`, `.windows`-style
 suffixes and `File` globs are resolved at compile time, so dead branches vanish from the IR and
 a macOS package never contains registry ops. `updraftctl lint` compiles for all three OSes.
 

@@ -1,5 +1,6 @@
 #pragma once
 #include "MacFile.h"
+#include "MacSystem.h"
 #include "updraft/lite/Computer.h"
 
 namespace updraft::macos9 {
@@ -15,6 +16,7 @@ public:
     std::string systemVersion() const override;
     bool administrator() const override { return true; }   // everybody is
     void wait(int ms) override;
+    bool shortcuts() const override { return !MacSystem::before7(); }   // System 6 has no aliases
     std::string makeShortcut(const lite::Shortcut &shortcut) override;
     std::string nameFor(const std::string &file, const std::string &name) const override;
     std::optional<bool> copy(const std::string &from, const std::string &to, bool fromPackage) override;

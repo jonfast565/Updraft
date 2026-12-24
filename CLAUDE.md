@@ -25,8 +25,8 @@ telemetry and compliance and pushes signed commands through `updraft-fleet-serve
 - `libs/live` + `libs/live_server`: the one live channel for agents and console (`docs/live.md`). It carries hints, never data or commands, and every feature must
   work over a WebSocket, server-sent events and long polling: a new one gets a test on each.
 - `apps/*`: thin `main.cpp` + CMake per executable.
-- There is more than one agent: `updraftd` (`libs/agent`), and the clients for old systems on `libs/lite`: `apps/updraft9x` (two programs: Windows 95 to Me, and NT 4 to 8.1),
-  `apps/updraft-macos9` and `apps/updraft-macosx`. **A change to one is ported to the others as far as they can take it**, in the same piece of work:
+- There is more than one agent: `updraftd` (`libs/agent`), and the clients for old systems on `libs/lite`: `apps/updraft9x` (two programs: Windows 3.1 to Me, and NT 3.1 to 8.1),
+  `apps/updraft-macos9` (System 6 to Mac OS 9, for 68K and PowerPC) and `apps/updraft-macosx`. **A change to one is ported to the others as far as they can take it**, in the same piece of work:
   put it in code they share (`libs/model`, `libs/lite`) where that works, with a test in `tests/lite`. What can't be ported (they have no
   reports, no commands and no key-making) is said in `docs/old-systems.md` and to the user. A client that can't be built or tried here is named as such.
   Their TLS, random numbers and signature checks (`libs/lite/cross`, `lite::RandomPool`) are for connections and vendors' installers only: never make a key with them.

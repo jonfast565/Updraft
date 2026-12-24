@@ -8,14 +8,18 @@
 # updates from updraft-fleet-server, over HTTP and gopher.
 # With build/win9x-next, a client built with -DUPDRAFT_CLIENT_VERSION=0.2.0, one more machine replaces its client and window while
 # both run.
+# BUILD=win31-test RUN=run31 tries build/win31-test, a client built with -DUPDRAFT_TEST_WIN31=ON, in a folder of its own: it does on
+# Windows 95 what it would do on 3.1.
 # Needs build/win9x, build/mac-debug (or CTL=<updraftctl>), dosbox-x and mtools; CONF as in run-on-windows95.sh.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
 IMAGE=${1:?which disk image?}; shift
 CTL="${CTL:-$ROOT/build/mac-debug/apps/updraftctl/updraftctl}"
-OUT="$ROOT/build/win95-test/run"
+BUILD="$ROOT/build/${BUILD:-win9x}"
+OUT="$ROOT/build/win95-test/${RUN:-run}"
+PROGRAMS='Program Files'; case $BUILD in *win31*) PROGRAMS=PROGRAMS;; esac   # where 3.1 has its programs
 rm -rf "$OUT"; mkdir -p "$OUT/quick/APP" "$OUT/slow/APP" "$OUT/window/APP" "$OUT/files"
-SETUP="$ROOT/build/win9x/testsetup.exe"
+SETUP="$BUILD/testsetup.exe"
 "$CTL" keygen --out "$OUT/test" >/dev/null
 KEY=$(ls "$OUT"/test*.key | head -1); PUB=$(tr -d '\n' < "$(ls "$OUT"/test*.pub | head -1)")
 
@@ -35,7 +39,7 @@ settings() {   # machine products...; URL and APP for other than the folder on i
   names=$(printf '{"name":"%s"},' "$@")
   printf '{"public_key":"%s",%s"source":{"url":"%s"},"external_installers":{"enabled":true,"products":[%s"none"]},"products":[%s{"name":"notallowed"}]}\n' \
     "$PUB" "$PROXY" "${URL:-file:///C:/UPDRAFT/UPDATES}" "$(printf '"%s",' "$@")" "$names" > "$at/config.jsn"
-  cp "$ROOT/build/win9x/updraft9x.exe" "$at/UPDRAFT9X.EXE"
+  cp "$BUILD/updraft9x.exe" "$at/UPDRAFT9X.EXE"; cp "$BUILD/updraft3.exe" "$at/UPDRAFT3.EXE"
 }
 
 publish quick good "$SETUP" --arg '/FILE=C:\UPDRAFT\GOOD ONE.TXT' --arg 'say "hi"'
@@ -86,7 +90,7 @@ publish window script "$OUT/files/SCRIPT.BAT" --arg one --arg two
 publish window long "$SETUP" --arg /SLEEP=4
 publish window notallowed "$SETUP"
 settings window good bad script long
-cp "$ROOT/build/win9x/Updraft.exe" "$OUT/window/APP/UPDRAFT.EXE"; cp "$ROOT/build/win9x/drive.exe" "$OUT/window/DRIVE.EXE"
+cp "$BUILD/Updraft.exe" "$OUT/window/APP/UPDRAFT.EXE"; cp "$BUILD/drive.exe" "$OUT/window/DRIVE.EXE"
 {
   printf 'APP\\UPDRAFT.EXE\r\n'
   # opens and checks; installs the first; installs the rest with "Update Now", Enter's button; looks at the failed one, History and Agent
@@ -108,20 +112,20 @@ done
 "$CTL" policy promote package 1.0.0 --file "$OUT/package/UPDATES/channels.json" --key "$KEY" >/dev/null
 mkdir "$OUT/package/P4"; cp "$OUT"/package/UPDATES/channels.json* "$OUT/package/P4"
 for v in 1 2 3 4; do
-  printf 'copy P%s\\*.* UPDATES\r\ncd APP\r\nUPDRAFT9X.EXE install package > ..\\I%s.TXT\r\ncd ..\r\nxcopy "C:\\Program Files\\Updraft Test\\*.*" F%s\\ /s /e\r\n' $v $v $v
+  printf 'copy P%s\\*.* UPDATES\r\ncd APP\r\nUPDRAFT9X.EXE install package > ..\\I%s.TXT\r\ncd ..\r\nxcopy "C:\\%s\\Updraft Test\\*.*" F%s\\ /s /e\r\n' $v $v "$PROGRAMS" $v
   printf 'REGEDIT /E R%s.TXT "HKEY_LOCAL_MACHINE\\Software\\Updraft Test"\r\nREGEDIT /E U%s.TXT "HKEY_LOCAL_MACHINE\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\updrafttest"\r\n' $v $v
 done > "$OUT/package/GO.BAT"
 printf 'dir "C:\\WINDOWS\\Start Menu\\Programs" > MENU.TXT\r\ndir APP\\undo > UNDO.TXT\r\n' >> "$OUT/package/GO.BAT"
 
 # the client replaces itself, and the window beside the clock that runs meanwhile
 NEXT="$ROOT/build/win9x-next"; SELF=
-if [ -f "$NEXT/updraft9x.exe" ]; then
+if [ -f "$NEXT/updraft9x.exe" ] && [ "$BUILD" = "$ROOT/build/win9x" ]; then
   CTL="$CTL" "$ROOT/tools/oldsystems/make-self-package.sh" windows9x-x86 "$NEXT" 0.2.0 "$OUT/files/self.upkg" client >/dev/null
   "$CTL" release create "$OUT/files/self.upkg" --key "$KEY" --to "dir:$OUT/self/UPDATES" >/dev/null
   "$CTL" policy promote client 0.2.0 --file "$OUT/self/UPDATES/channels.json" --key "$KEY" >/dev/null
   settings self client
   sed -i '' 's|{"name":"client"}|{"name":"client","self":true}|' "$OUT/self/APP/config.jsn"
-  cp "$ROOT/build/win9x/Updraft.exe" "$OUT/self/APP/UPDRAFT.EXE"; cp "$ROOT/build/win9x/drive.exe" "$OUT/self/DRIVE.EXE"
+  cp "$BUILD/Updraft.exe" "$OUT/self/APP/UPDRAFT.EXE"; cp "$BUILD/drive.exe" "$OUT/self/DRIVE.EXE"
   {
     printf 'APP\\UPDRAFT.EXE\r\nDRIVE.EXE wait:9000 > D1.TXT\r\ncd APP\r\nUPDRAFT9X.EXE status > ..\\BEFORE.TXT\r\nUPDRAFT9X.EXE install client > ..\\INSTALL.TXT\r\n'
     printf '..\\DRIVE.EXE wait:30000 shot:..\\AFTER.BMP > ..\\D2.TXT\r\nUPDRAFT9X.EXE status > ..\\AFTER.TXT\r\ncd ..\r\ncopy APP\\UPDRAFT.EXE WINDOW.BIN\r\ncopy APP\\UPDRAFT9X.EXE CLIENT.BIN\r\n'
@@ -151,7 +155,7 @@ if [ -n "${QEMU:-}" ]; then
   publish network other "$OUT/signer/signed.exe" --signer-subject 'Another, Inc.'
   publish network unsigned "$SETUP" --signer-subject 'ACME, Inc.'
   APP=SIGNER settings network signed other unsigned
-  cp "$OUT/signer/lists/signers.pem" "$ROOT/build/win9x/roots.pem" "$OUT/network/SIGNER/"
+  cp "$OUT/signer/lists/signers.pem" "$BUILD/roots.pem" "$OUT/network/SIGNER/"
   printf '127.0.0.1 localhost\r\n10.0.2.100 updates.test\r\n' > "$OUT/network/HOSTS"
   {
     printf 'copy HOSTS C:\\WINDOWS\\HOSTS\r\n'
@@ -206,7 +210,7 @@ expect window SKIPPED.INI 'Paused=1'
 expect window SKIPPED.INI 'Title=bad 1.0.0 is skipped'
 P="$OUT/package/result"
 expect package I1.TXT 'package  1.0.0'; expect package F1/settings.ini 'from=install'; expect package F1/proof.txt '1.0.0'; expect package R1.TXT '"Version"="1.0.0"'; expect package R1.TXT '"Number"=dword:00000007'
-expect package U1.TXT 'Updraft Test'; expect package MENU.TXT 'Updraft Test.pif'; expect package MENU.TXT 'Updraft Test Notes.lnk'
+expect package U1.TXT 'Updraft Test'; [ "$PROGRAMS" = PROGRAMS ] || { expect package MENU.TXT 'Updraft Test.pif'; expect package MENU.TXT 'Updraft Test Notes.lnk'; }   # 3.1 has no shortcuts
 expect package I2.TXT 'package  2.0.0'; expect package F2/settings.ini 'from=upgrade 1.0.0'; expect package F2/program.txt 'version 2'; expect package R2.TXT '"Version"="2.0.0"'
 [ -f "$P/F1/only in one.txt" ] && [ ! -e "$P/F2/only in one.txt" ] && echo "ok    the old version's file is gone" || { echo "FAIL  the old version's file"; failed=1; }
 expect package I3.TXT 'it cannot go on'

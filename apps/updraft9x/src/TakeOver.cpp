@@ -24,7 +24,7 @@ TakeOver::Window::Window(std::string folder) : m_folder(std::move(folder))
     const HANDLE program = OpenProcess(SYNCHRONIZE, FALSE, id);
     PostMessageA(window, WM_COMMAND, UPDRAFT_WINDOW_EXIT, 0);
     if (!program) return;
-    WaitForSingleObject(program, kPatience);   // if it stays, the file stays in use, and all is put back
+    NtSystem::ended(program, kPatience);   // if it stays, the file stays in use, and all is put back
     CloseHandle(program);
 }
 

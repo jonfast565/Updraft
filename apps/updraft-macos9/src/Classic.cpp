@@ -1,0 +1,416 @@
+#include "Classic.h"
+
+#include "MacFile.h"
+#include "MacSystem.h"
+#include "Mixed.h"
+
+#include <algorithm>
+#include <cstring>
+
+#include <Dialogs.h>
+#include <Memory.h>
+#include <OSUtils.h>
+#include <Quickdraw.h>
+#include <Resources.h>
+#include <TextEdit.h>
+#include <TextUtils.h>
+#include <ToolUtils.h>
+
+namespace updraft::macos9 {
+
+using namespace platinum;
+
+namespace {
+
+constexpr short kGeneva = 3, kChicago = 0, kTabHeight = 22, kTabGap = 24;
+constexpr short kScrollBar = 16, kThumb = 129, kDisabled = 255;
+enum : short { kDraw = 0, kTest = 1, kRegions = 2, kRegion = 10, kThumbRegion = 11 };   // what a control's own code is asked
+
+// Leaves the port as it was.
+class Port {
+public:
+    explicit Port(WindowPtr window)
+    {
+        GetPort(&m_before);
+        SetPort(window);
+        m_font = window->txFont;
+        m_size = window->txSize;
+        m_mode = window->txMode;
+        PenNormal();
+    }
+    ~Port()
+    {
+        PenNormal();
+        TextFont(m_font);
+        TextSize(m_size);
+        TextMode(m_mode);
+        SetPort(m_before);
+    }
+    Port(const Port &) = delete;
+    Port &operator=(const Port &) = delete;
+
+private:
+    GrafPtr m_before = nullptr;
+    short m_font, m_size, m_mode;
+};
+
+void draw(const std::string &text)
+{
+    Str255 s;
+    MacFile::pstring(text, s);
+    DrawString(s);
+}
+
+short width(const std::string &text)
+{
+    Str255 s;
+    MacFile::pstring(text, s);
+    return StringWidth(s);
+}
+
+} // namespace
+
+Classic::Part *Classic::find(ControlHandle control)
+{
+    const auto i = std::find_if(s_parts.begin(), s_parts.end(), [control](const Part &p) { return p.control == control; });
+    return i == s_parts.end() ? nullptr : &*i;
+}
+
+bool Classic::visible(const Part &part)
+{
+    const Part *in = part.inside ? find(part.inside) : nullptr;
+    return part.shown && (!in || visible(*in));
+}
+
+void Classic::apply(const Part &part)
+{
+    const bool show = visible(part);
+    if (show != bool((**part.control).contrlVis)) (**part.control).contrlVis = show ? 255 : 0;   // the window is drawn again afterwards
+    const short look = part.enabled && s_active ? 0 : kDisabled;
+    if ((**part.control).contrlHilite != look) HiliteControl(part.control, look);
+}
+
+// The resource is one jump; where to is known only now.
+void Classic::leadToDefine()
+{
+    static bool done = false;
+    if (done) return;
+    done = true;
+    constexpr unsigned long kKind = kPascalStackBased | 3ul << 4 | 2ul << 6 | 3ul << 8 | 2ul << 10 | 3ul << 12;
+    const Handle code = GetResource('CDEF', 128);
+    if (!code) return;
+    HNoPurge(code);
+    HLock(code);
+    const UniversalProcPtr to = Mixed::routine(&Classic::define, kKind);
+    std::memcpy(*code + 2, &to, sizeof to);
+#ifdef __m68k__
+    if (MacSystem::codeCache()) FlushCodeCache();   // PowerPC interprets it
+#endif
+}
+
+ControlHandle Classic::make(WindowPtr window, const Rect &place, const unsigned char *title, short value, short most, short kind, long reference)
+{
+    leadToDefine();
+    const short own = kind == kLargeTabs ? kOwnKind : kind == kTitledGroupBox ? kOwnKind + 1 : kind == kStaticText ? kOwnKind + 2 : kOwnKind + 3;
+    const short system = kind == kPushButton ? 0 : kind == kLiveScrollBar ? kScrollBar : own;
+    Rect r = place;
+    const ControlHandle c = NewControl(window, &r, title, true, value, 0, most, system, reference);
+    Part part;
+    part.control = c;
+    part.kind = kind;
+    s_parts.push_back(part);
+    return c;
+}
+
+long Classic::answer(short variant, ControlHandle control, short message, long parameter)
+{
+    const Part *part = find(control);
+    if (message == kDraw && part && (**control).contrlVis) draw(*part, variant);
+    if (message == kTest && part && variant == 0 && (**control).contrlVis) {
+        Point at;
+        std::memcpy(&at, &parameter, sizeof at);
+        return tabAt(*part, at);
+    }
+    if (message == kRegions || message == kRegion || message == kThumbRegion) {
+        const Rect r = (**control).contrlRect;
+        RectRgn(reinterpret_cast<RgnHandle>(message == kRegions ? parameter & 0x7fffffff : parameter), &r);
+    }
+    return 0;
+}
+
+void Classic::draw(const Part &part, short kind)
+{
+    const Port port((**part.control).contrlOwner);
+    Rect r = (**part.control).contrlRect;
+    if (kind == 0) return drawTabs(part, r);
+    if (kind == 2) return drawText(part.text, r, part.small);
+    if (kind == 1) {
+        const std::string title = MacFile::text((**part.control).contrlTitle);
+        TextFont(kChicago);
+        TextSize(12);
+        Rect frame = r, gap = r;
+        frame.top = short(r.top + 8);
+        FrameRect(&frame);
+        gap.left = short(r.left + 8);
+        gap.right = short(gap.left + width(title) + 8);
+        gap.bottom = short(r.top + 16);
+        if (title.empty()) return;
+        EraseRect(&gap);
+        MoveTo(short(gap.left + 4), short(r.top + 12));
+        return macos9::draw(title);
+    }
+    const int all = r.right - r.left - 2, most = std::max<int>(1, (**part.control).contrlMax);
+    EraseRect(&r);
+    FrameRect(&r);
+    InsetRect(&r, 1, 1);
+    if (part.unknown) {   // a block that wanders
+        r.left = short(r.left + all * (s_phase % 8) / 8);
+        r.right = short(r.left + all / 8);
+    } else r.right = short(r.left + long(all) * (**part.control).contrlValue / most);
+    if (r.right > r.left) PaintRect(&r);
+}
+
+short Classic::tabAt(const Part &part, Point at)
+{
+    const Port port((**part.control).contrlOwner);
+    const Rect r = (**part.control).contrlRect;
+    TextFont(kChicago);
+    TextSize(12);
+    int left = r.left + 8;
+    for (std::size_t i = 0; i < part.tabs.size(); ++i) {
+        const int right = left + width(part.tabs[i]) + kTabGap;
+        if (at.v >= r.top && at.v < r.top + kTabHeight && at.h >= left && at.h < right) return short(i + 1);
+        left = right;
+    }
+    return 0;
+}
+
+void Classic::drawTabs(const Part &part, const Rect &all)
+{
+    Rect body = all;
+    body.top = short(all.top + kTabHeight - 1);
+    TextFont(kChicago);
+    TextSize(12);
+    FrameRect(&body);
+    int left = all.left + 8;
+    for (std::size_t i = 0; i < part.tabs.size(); ++i) {
+        const int right = left + width(part.tabs[i]) + kTabGap;
+        const bool chosen = int(i) + 1 == (**part.control).contrlValue;
+        Rect tab = {short(all.top + (chosen ? 0 : 3)), short(left), short(all.top + kTabHeight), short(right + 1)};
+        EraseRect(&tab);
+        FrameRect(&tab);
+        if (chosen) {   // open to what is below
+            PenMode(patBic);
+            MoveTo(short(left + 1), short(tab.bottom - 1));
+            LineTo(short(right - 1), short(tab.bottom - 1));
+            PenNormal();
+        }
+        MoveTo(short(left + kTabGap / 2), short(all.top + 16));
+        macos9::draw(part.tabs[i]);
+        left = right;
+    }
+}
+
+void Classic::drawText(const std::string &text, const Rect &in, bool small)
+{
+    Rect r = in;
+    TextFont(small ? kGeneva : kChicago);
+    TextSize(small ? 9 : 12);
+    TETextBox(const_cast<char *>(text.data()), long(text.size()), &r, 0);
+}
+
+// Around the button that Return presses.
+void Classic::drawRing(const Part &part)
+{
+    const Port port((**part.control).contrlOwner);
+    Rect r = (**part.control).contrlRect;
+    InsetRect(&r, -4, -4);
+    PenSize(3, 3);
+    FrameRoundRect(&r, 16, 16);
+}
+
+long Classic::RegisterAppearanceClient() { return noErr; }
+long Classic::SetThemeWindowBackground(WindowPtr, short, Boolean) { return noErr; }   // white
+OSErr Classic::CreateRootControl(WindowPtr, ControlHandle *root) { *root = nullptr; return noErr; }
+
+OSErr Classic::GetDialogItemAsControl(DialogPtr dialog, short item, ControlHandle *control)
+{
+    short kind = 0;
+    Rect r;
+    Handle h = nullptr;
+    GetDialogItem(dialog, item, &kind, &h, &r);
+    *control = ControlHandle(h);
+    return noErr;
+}
+
+long Classic::DrawThemeListBoxFrame(const Rect *box, unsigned long)
+{
+    Rect r = *box;
+    PenNormal();
+    InsetRect(&r, -1, -1);
+    FrameRect(&r);
+    return noErr;
+}
+
+long Classic::DrawThemeButton(const Rect *box, unsigned short, const ButtonLook *, const ButtonLook *, UniversalProcPtr, UniversalProcPtr, unsigned long)
+{
+    Rect r = *box;
+    EraseRect(&r);
+    MoveTo(r.left, short(r.bottom - 1));
+    LineTo(short(r.right - 1), short(r.bottom - 1));
+    LineTo(short(r.right - 1), r.top);
+    return noErr;
+}
+
+long Classic::UseThemeFont(unsigned short, short)
+{
+    TextFont(kGeneva);
+    TextSize(9);
+    return noErr;
+}
+
+OSErr Classic::EmbedControl(ControlHandle control, ControlHandle inside)
+{
+    if (Part *p = find(control)) { p->inside = inside; apply(*p); }
+    return noErr;
+}
+
+OSErr Classic::ActivateControl(ControlHandle control)
+{
+    if (Part *p = find(control)) { p->enabled = true; apply(*p); return noErr; }
+    s_active = true;   // no control: the whole window
+    for (const Part &p : s_parts) apply(p);
+    return noErr;
+}
+
+OSErr Classic::DeactivateControl(ControlHandle control)
+{
+    if (Part *p = find(control)) { p->enabled = false; apply(*p); return noErr; }
+    s_active = false;
+    for (const Part &p : s_parts) apply(p);
+    return noErr;
+}
+
+OSErr Classic::SetControlVisibility(ControlHandle control, Boolean shown, Boolean)
+{
+    if (Part *p = find(control)) p->shown = shown;
+    for (const Part &p : s_parts) apply(p);
+    return noErr;
+}
+
+OSErr Classic::SetControlFontStyle(ControlHandle control, const FontStyle *)
+{
+    if (Part *p = find(control)) p->small = true;
+    return noErr;
+}
+
+OSErr Classic::SetControlData(ControlHandle control, short part, OSType what, long size, const void *data)
+{
+    Part *p = find(control);
+    if (!p) return noErr;
+    if (what == kTextTag) p->text.assign(static_cast<const char *>(data), std::size_t(size));
+    if (what == kDefaultTag) p->ring = *static_cast<const Boolean *>(data);
+    if (what == kIndeterminateTag) p->unknown = *static_cast<const Boolean *>(data);
+    if (what == kTabTag) {
+        p->tabs.resize(std::max<std::size_t>(p->tabs.size(), std::size_t(part)));
+        p->tabs[std::size_t(part - 1)] = MacFile::text(static_cast<const TabInfo *>(data)->name);
+    }
+    return noErr;
+}
+
+ControlHandle Classic::FindControlUnderMouse(Point where, WindowPtr window, short *part)
+{
+    ControlHandle found = nullptr;
+    *part = FindControl(where, window, &found);
+    return found;
+}
+
+short Classic::HandleControlClick(ControlHandle control, Point where, short, ControlActionUPP action)
+{
+    const Part *p = find(control);
+    if (p && p->kind == kLargeTabs) {
+        const short tab = tabAt(*p, where);
+        if (tab) SetControlValue(control, tab);
+        return tab;
+    }
+    ControlHandle at = nullptr;
+    const bool thumb = p && p->kind == kLiveScrollBar && FindControl(where, (**control).contrlOwner, &at) == kThumb;
+    const short part = TrackControl(control, where, thumb ? nullptr : action);
+    if (!thumb || !part || !action) return part;
+#ifdef __m68k__   // the older scroll bar says it only at the end
+    action(control, kThumb);
+#else
+    constexpr unsigned long kKind = kPascalStackBased | 3ul << 6 | 2ul << 8;
+    CallUniversalProc(UniversalProcPtr(action), kKind, control, kThumb);
+#endif
+    return part;
+}
+
+OSErr Classic::IdleControls(WindowPtr)
+{
+    static unsigned long next = 0;
+    if (TickCount() < next) return noErr;
+    next = TickCount() + 10;
+    ++s_phase;
+    for (const Part &p : s_parts)
+        if (p.kind == kProgressBar && p.unknown && (**p.control).contrlVis) draw(p, 3);
+    return noErr;
+}
+
+void Classic::drawOver()
+{
+    for (const Part &p : s_parts)
+        if (p.ring && (**p.control).contrlVis) drawRing(p);
+}
+
+namespace {
+short s_onReturn = 1, s_onEscape = 1;
+
+pascal Boolean alertKeys(DialogPtr, EventRecord *e, short *item)
+{
+    if (e->what != keyDown && e->what != autoKey) return false;
+    const char c = char(e->message & charCodeMask);
+    const bool enter = c == 0x0d || c == 0x03;
+    if (!enter && c != 0x1b) return false;
+    *item = enter ? s_onReturn : s_onEscape;
+    return true;
+}
+} // namespace
+
+OSErr Classic::StandardAlert(short kind, const unsigned char *error, const unsigned char *explanation, const void *options, short *hit)
+{
+    enum : short { kYes = 1, kNo = 2, kTitle = 3, kText = 4, kIcon = 5 };
+    const auto *buttons = static_cast<const AlertButtons *>(options);
+    const DialogPtr dialog = GetNewDialog(130, nullptr, WindowPtr(-1));
+    if (!dialog) return memFullErr;
+    const auto item = [dialog](short number) { ControlHandle c; GetDialogItemAsControl(dialog, number, &c); return c; };
+    SetDialogItemText(Handle(item(kTitle)), error);
+    SetDialogItemText(Handle(item(kText)), explanation);
+    if (buttons) SetControlTitle(item(kYes), buttons->yes);
+    if (buttons && buttons->no) SetControlTitle(item(kNo), buttons->no);
+    else HideDialogItem(dialog, kNo);
+    short what = 0;
+    Rect r;
+    Handle none = nullptr;
+    GetDialogItem(dialog, kIcon, &what, &none, &r);
+    if (const Handle icon = GetIcon(kind)) SetDialogItem(dialog, kIcon, what, icon, &r);
+    s_onReturn = buttons ? buttons->standard : short(kYes);
+    s_onEscape = buttons && buttons->no ? short(kNo) : short(kYes);
+    static const ModalFilterUPP keys = NewModalFilterUPP(&alertKeys);
+    ShowWindow(dialog);
+    {
+        const Port port(dialog);
+        DrawDialog(dialog);
+        Rect ring;
+        GetDialogItem(dialog, s_onReturn, &what, &none, &ring);
+        InsetRect(&ring, -4, -4);
+        PenSize(3, 3);
+        FrameRoundRect(&ring, 16, 16);
+    }
+    do ModalDialog(keys, hit);
+    while (*hit != kYes && *hit != kNo);
+    DisposeDialog(dialog);
+    return noErr;
+}
+
+} // namespace updraft::macos9

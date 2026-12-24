@@ -67,6 +67,7 @@ public:
     virtual bool makeLink(const std::string &, const std::string &) { return false; }
     virtual Registry *registry() { return nullptr; }
     virtual std::string makeShortcut(const Shortcut &) = 0;                                        // "" or why not
+    virtual bool shortcuts() const { return true; }                                               // false: the system has none, a script goes on without
     virtual std::string shortcutEnding(const std::string &) const { return {}; }                   // ".lnk"; by its target
     // The name a file from a package gets here: one that is unwrapped loses the ending of its wrapping.
     virtual std::string nameFor(const std::string &, const std::string &name) const { return name; }

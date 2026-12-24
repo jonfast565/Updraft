@@ -1,5 +1,6 @@
 #include "AskDialog.h"
 
+#include "Look.h"
 #include "resource.h"
 #include "updraft/base/Text.h"
 #include "updraft/base/Time.h"
@@ -22,6 +23,7 @@ INT_PTR CALLBACK AskDialog::received(HWND window, UINT message, WPARAM w, LPARAM
         return reinterpret_cast<AskDialog *>(l)->setUp();
     }
     auto *self = reinterpret_cast<AskDialog *>(GetWindowLongA(window, GWL_USERDATA));
+    if (Look::colors(message)) return INT_PTR(Look::paper(HDC(w)));
     if (!self || message != WM_COMMAND) return FALSE;
     if (LOWORD(w) == IDC_ANSWER && HIWORD(w) == EN_CHANGE) self->check();
     if (LOWORD(w) == IDCANCEL) EndDialog(window, IDCANCEL);
@@ -34,6 +36,7 @@ INT_PTR CALLBACK AskDialog::received(HWND window, UINT message, WPARAM w, LPARAM
 
 bool AskDialog::setUp()
 {
+    Look::sink(GetDlgItem(m_window, IDC_ANSWER));
     SetWindowTextA(m_window, m_question.title.c_str());
     SetDlgItemTextA(m_window, IDC_QUESTION, m_question.text.c_str());
     SetDlgItemTextA(m_window, IDOK, base::Text::replaceAll(m_question.button, "&", "&&").c_str());

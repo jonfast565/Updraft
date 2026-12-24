@@ -1,6 +1,6 @@
-# The clients for Windows 95 to 8.1 and their window, Updraft.exe (docs/old-systems.md):
-#   updraft9x.exe      Windows 95, 98 and Me
-#   nt/updraftnt.exe   Windows NT 4 to 8.1: the same, and what only those have. Each such feature has an option below.
+# The clients for Windows 3.1 to 8.1 and their window, Updraft.exe (docs/old-systems.md):
+#   updraft9x.exe      Windows 95, 98 and Me; updraft3.exe is the same program for Windows 3.1 with Win32s
+#   nt/updraftnt.exe   Windows NT 3.1 to 8.1: the same, and what only those have. Each such feature has an option below.
 # A project of its own, because it needs its own compiler:
 #   tools/win9x/build-toolchain.sh
 #   cmake -S apps/updraft9x -B build/win9x -DCMAKE_TOOLCHAIN_FILE=$PWD/cmake/toolchains/windows9x.cmake && cmake --build build/win9x
@@ -15,6 +15,8 @@ find_package(Python3 REQUIRED COMPONENTS Interpreter)
 set_source_files_properties(src/client.rc PROPERTIES OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/client.manifest")
 set_source_files_properties(window/window.rc PROPERTIES OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/window/window.manifest;${CMAKE_CURRENT_SOURCE_DIR}/window/resource.h")
 
+option(UPDRAFT_WINDOWS31 "9x client: Windows 3.1 with Win32s" ON)
+option(UPDRAFT_TEST_WIN31 "For tests: do on Windows 95 what is done on 3.1" OFF)
 option(UPDRAFT_NT_SCRIPTS "NT client: .cmd scripts, with their exit code" ON)
 option(UPDRAFT_NT_JOBS "NT client: a time limit ends all that an installer started (2000)" ON)
 option(UPDRAFT_NT_PERMISSIONS "NT client: refuse a folder that others can change (2000)" ON)
@@ -24,23 +26,25 @@ option(UPDRAFT_NT_SERVICE "NT client: can run as a service" ON)
 option(UPDRAFT_NT_BALLOONS "NT client: messages beside the clock (2000)" ON)
 
 function(updraft_old_windows client window nt)
-  set(flags UPDRAFT_NT=${nt})
+  set(flags UPDRAFT_NT=${nt} $<$<BOOL:${UPDRAFT_TEST_WIN31}>:UPDRAFT_TEST_WIN31>)
   if(nt)
     foreach(_f IN ITEMS SCRIPTS JOBS PERMISSIONS WEB SIGNERS SERVICE BALLOONS)
       list(APPEND flags UPDRAFT_NT_${_f}=$<BOOL:${UPDRAFT_NT_${_f}}>)
     endforeach()
+  else()
+    list(APPEND flags UPDRAFT_WINDOWS31=$<BOOL:${UPDRAFT_WINDOWS31}>)
   endif()
   add_executable(${client} src/main.cpp src/Win9xHost.cpp src/Win9xHost.h src/BatchWrapper.cpp src/BatchWrapper.h src/NtFeatures.h src/NtSystem.cpp src/NtSystem.h
     src/NtWeb.cpp src/NtWeb.h src/NtSigner.cpp src/NtSigner.h src/NtService.cpp src/NtService.h src/SystemDll.h src/SystemProxy.cpp src/SystemProxy.h src/SystemRandom.cpp src/SystemRandom.h
-    src/Winsock.cpp src/Winsock.h src/WinComputer.cpp src/WinComputer.h src/WinRegistry.cpp src/TakeOver.cpp src/TakeOver.h src/client.rc)
+    src/Winsock.cpp src/Winsock.h src/WinComputer.cpp src/WinComputer.h src/WinRegistry.cpp src/TakeOver.cpp src/TakeOver.h src/Older.cpp src/client.rc)
   target_link_libraries(${client} PRIVATE updraft_lite_core)
   target_compile_options(${client} PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-Wall;-Wextra;-Wno-cast-function-type>)
   add_executable(${window} WIN32 window/main.cpp window/MainWindow.cpp window/MainWindow.h window/AskDialog.cpp window/AskDialog.h window/Tray.cpp window/Tray.h
-    window/ClientProcess.cpp window/ClientProcess.h window/resource.h window/window.rc src/NtSystem.cpp src/NtSystem.h)
+    window/ClientProcess.cpp window/ClientProcess.h window/resource.h window/Look.h window/window.rc src/NtSystem.cpp src/NtSystem.h src/Older.cpp)
   set_target_properties(${window} PROPERTIES OUTPUT_NAME Updraft)
   target_compile_definitions(${window} PRIVATE UPDRAFT_VERSION="${UPDRAFT_CLIENT_VERSION}")
   target_include_directories(${window} PRIVATE window src)
-  target_link_libraries(${window} PRIVATE updraft_lite_core comctl32)
+  target_link_libraries(${window} PRIVATE updraft_lite_core gdi32)
   target_compile_options(${window} PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-Wall;-Wextra;-Wno-cast-function-type>)
   target_compile_definitions(${client} PRIVATE ${flags})
   target_compile_definitions(${window} PRIVATE ${flags})
@@ -55,6 +59,10 @@ function(updraft_old_windows client window nt)
   add_custom_command(TARGET ${window} POST_BUILD VERBATIM COMMAND ${CMAKE_STRIP} $<TARGET_FILE:${window}>)
 endfunction()
 updraft_old_windows(updraft9x updraft-window 0)
+if(UPDRAFT_WINDOWS31)   # Win32s starts no console programs, and files there have short names
+  add_custom_command(TARGET updraft9x POST_BUILD VERBATIM
+    COMMAND Python3::Interpreter "${UPDRAFT_ROOT}/tools/win9x/without_console.py" $<TARGET_FILE:updraft9x> "$<TARGET_FILE_DIR:updraft9x>/updraft3.exe")
+endif()
 updraft_old_windows(updraftnt updraft-window-nt 1)
 
 add_executable(testsetup test/testsetup.c)   # run by the tests on Windows 95 in place of a vendor's installer

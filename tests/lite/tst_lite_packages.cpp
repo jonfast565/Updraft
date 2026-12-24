@@ -96,6 +96,8 @@ public:
     std::int64_t freeBytes(const std::string &) const override { return free; }
     std::int64_t free = 1'000'000'000;
     lite::Registry *registry() override { return &values; }
+    bool hasShortcuts = true;
+    bool shortcuts() const override { return hasShortcuts; }
     std::string shortcutEnding(const std::string &) const override { return ".lnk"; }
     std::string makeShortcut(const lite::Shortcut &s) override { change(); return Fs::writeFileAtomic(s.path, s.target + "|" + s.arguments) ? "" : "no"; }
     std::string lacks(std::string_view command) const override { return command == "Symlink" ? "there are no links here" : ""; }
@@ -231,6 +233,16 @@ public:
         UPDRAFT_COMPARE(run.file, c.root() + "/programs/Fix/fix.exe");
         REQUIRE((run.args == std::vector<std::string>{"/q", c.root() + "/programs/Fix/a b"}));
         UPDRAFT_COMPARE(run.startIn, c.root() + "/programs/Fix");
+    }
+
+    void goesOnWithoutShortcuts()   // System 6 and Windows 3.1 have none
+    {
+        Computer c;
+        c.c.hasShortcuts = false;
+        first(c);
+        REQUIRE_MESSAGE(c.run({"install", "fix"}), c.why);
+        UPDRAFT_COMPARE(c.fix().installed, std::string("1.0.0"));
+        REQUIRE(!Fs::existsAny(c.root() + "/menu"));
     }
 
     void goesBack()
@@ -563,6 +575,7 @@ SectionEnd
 };
 
 UPDRAFT_CASE(TstLitePackages, installsAndUpgrades)
+UPDRAFT_CASE(TstLitePackages, goesOnWithoutShortcuts)
 UPDRAFT_CASE(TstLitePackages, goesBack)
 UPDRAFT_CASE(TstLitePackages, aFailureChangesNothing)
 UPDRAFT_CASE(TstLitePackages, aFailedHealthCheckPutsEverythingBack)

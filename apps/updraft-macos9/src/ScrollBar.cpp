@@ -10,7 +10,7 @@ ScrollBar::ScrollBar(WindowPtr window, ControlHandle inside, std::function<void(
 {
     const Rect r = {0, 0, 100, kWidth};
     const unsigned char none[] = {0};
-    m_bar = NewControl(window, &r, none, true, 0, 0, 0, kLiveScrollBar, long(this));
+    m_bar = platinum::control(window, r, none, 0, 0, kLiveScrollBar, long(this));
     EmbedControl(m_bar, inside);
 }
 
@@ -37,7 +37,7 @@ bool ScrollBar::scrollTo(int to)
     return true;
 }
 
-pascal void ScrollBar::pressed(ControlHandle bar, short part)
+void ScrollBar::follow(ControlHandle bar, short part)
 {
     auto *self = reinterpret_cast<ScrollBar *>(GetControlReference(bar));
     const int page = std::max(1, self->m_shown - 1), at = self->m_drawn;

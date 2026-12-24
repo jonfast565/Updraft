@@ -2,6 +2,7 @@
 
 #include "MacApplication.h"
 #include "MacArchive.h"
+#include "MacSystem.h"
 #include "updraft/base/Text.h"
 #include "updraft/lite/MacBinary.h"
 
@@ -9,7 +10,6 @@
 #include <vector>
 
 #include <Events.h>
-#include <Gestalt.h>
 #include <Resources.h>
 
 namespace updraft::macos9 {
@@ -62,12 +62,9 @@ std::int64_t Mac9Computer::freeBytes(const std::string &path) const
 
 std::map<std::string, std::string> Mac9Computer::places(bool) const
 {
-    constexpr short kSystemDisk = -32768;
     const auto folder = [](OSType type) {
-        std::int16_t volume = 0;
-        std::int32_t id = 0;
-        FSSpec s;
-        return FindFolder(kSystemDisk, type, true, &volume, &id) == noErr && FSMakeFSSpec(volume, id, nullptr, &s) == noErr ? MacFile::pathOf(s) : std::string();
+        MacFolder at;
+        return MacSystem::folder(type, &at.volume, &at.id) ? at.path() : std::string();
     };
     const std::string apps = folder('apps'), settings = folder('pref'), system = folder('macs'), menu = folder('amnu');
     std::map<std::string, std::string> out = {{"PROGRAMFILES", apps}, {"PROGRAMFILES64", apps}, {"APPDIR", apps}, {"APPDATA", settings}, {"LOCALAPPDATA", settings}, {"PROGRAMDATA", settings},
@@ -78,8 +75,7 @@ std::map<std::string, std::string> Mac9Computer::places(bool) const
 
 std::string Mac9Computer::systemVersion() const   // 0x0922
 {
-    std::int32_t v = 0;
-    if (Gestalt('sysv', &v) != noErr) return "0";
+    const long v = MacSystem::version();
     return std::to_string((v >> 12 & 15) * 10 + (v >> 8 & 15)) + "." + std::to_string(v >> 4 & 15) + "." + std::to_string(v & 15);
 }
 
@@ -120,14 +116,14 @@ std::optional<bool> Mac9Computer::copy(const std::string &from, const std::strin
 {
     if (fromPackage && !wrapped(from)) return std::nullopt;   // plain bytes
     FSSpec target;
-    if (const OSErr e = MacFile::spec(to, &target); e == noErr && FSpDelete(&target) != noErr) return false;
+    if (const OSErr e = MacFile::spec(to, &target); e == noErr && Hfs::remove(target) != noErr) return false;
     else if (e != noErr && e != fnfErr) return false;
     if (fromPackage) return MacApplication::unpack(from, target, false).empty();
     FSSpec source, made;
     CInfoPBRec pb, at;
     if (!about(from, &pb, &source) || MacFolder::isFolder(pb)) return false;
     const FInfo info = pb.hFileInfo.ioFlFndrInfo;
-    if (FSpCreate(&target, info.fdCreator, info.fdType, 0) != noErr) return false;
+    if (Hfs::create(target, info.fdCreator, info.fdType) != noErr) return false;
     if (!copyFork(source, target, MacFile::Fork::Data) || !copyFork(source, target, MacFile::Fork::Resource) || !about(to, &at, &made)) return false;
     at.hFileInfo.ioFlFndrInfo = info;
     at.hFileInfo.ioFlCrDat = pb.hFileInfo.ioFlCrDat;
@@ -139,7 +135,7 @@ std::optional<bool> Mac9Computer::copy(const std::string &from, const std::strin
 
 std::string Mac9Computer::makeShortcut(const lite::Shortcut &s)
 {
-    if (!s.arguments.empty()) return "Mac OS 9 passes no arguments to an application";
+    if (!s.arguments.empty()) return "This Mac passes no arguments to an application";
     FSSpec target, alias;
     CInfoPBRec pb;
     if (!about(s.target, &pb, &target)) return s.target + " is not there";
@@ -171,9 +167,9 @@ std::string Mac9Computer::aliasTo(const FSSpec &where, FSSpec *alias, const CInf
 
 std::string Mac9Computer::lacks(std::string_view command) const
 {
-    if (command == "Symlink" || command == "Chmod") return "Mac OS 9 has neither links nor permissions";
-    if (command.find("Reg") != std::string_view::npos && command != "RebootRequired") return "Mac OS 9 has no registry";
-    return command == "ReadEnvStr" ? "Mac OS 9 has no environment variables" : "";
+    if (command == "Symlink" || command == "Chmod") return "Mac OS had neither links nor permissions";
+    if (command.find("Reg") != std::string_view::npos && command != "RebootRequired") return "Mac OS had no registry";
+    return command == "ReadEnvStr" ? "Mac OS had no environment variables" : "";
 }
 
 } // namespace updraft::macos9

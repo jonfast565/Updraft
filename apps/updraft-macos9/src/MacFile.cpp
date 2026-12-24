@@ -1,5 +1,7 @@
 #include "MacFile.h"
 
+#include "MacSystem.h"
+
 #include <algorithm>
 #include <cstring>
 
@@ -50,16 +52,14 @@ OSErr MacFile::spec(const std::string &path, FSSpec *out)
     if (path.empty() || path.size() > 255) return bdNamErr;
     Str255 name;
     pstring(path, name);
-    return FSMakeFSSpec(0, 0, name, out);
+    return Hfs::spec(0, 0, name, out);
 }
 
 std::unique_ptr<lite::Stream> MacFile::open(const FSSpec &where, Fork fork, bool write)
 {
-    FSSpec s = where;
-    const auto open = fork == Fork::Data ? FSpOpenDF : FSpOpenRF;
     short ref = 0;
-    if (open(&s, write ? fsRdWrPerm : fsRdPerm, &ref) != noErr) return nullptr;
-    if (!write || SetEOF(ref, 0) == noErr) return std::make_unique<OpenFork>(ref, s.vRefNum, write);
+    if (Hfs::open(where, fork == Fork::Resource, write, &ref) != noErr) return nullptr;
+    if (!write || SetEOF(ref, 0) == noErr) return std::make_unique<OpenFork>(ref, where.vRefNum, write);
     FSClose(ref);
     return nullptr;
 }
@@ -92,13 +92,13 @@ bool MacFile::makeFolder(const std::string &path)
     const std::size_t cut = path.rfind(':');
     FSSpec s;
     long made;
-    return makeFolder(path.substr(0, cut)) && spec(path, &s) == fnfErr && FSpDirCreate(&s, 0, &made) == noErr;
+    return makeFolder(path.substr(0, cut)) && spec(path, &s) == fnfErr && Hfs::makeFolder(s, &made) == noErr;
 }
 
 bool MacFile::remove(const std::string &path)
 {
     FSSpec s;
-    return spec(path, &s) == noErr && FSpDelete(&s) == noErr;
+    return spec(path, &s) == noErr && Hfs::remove(s) == noErr;
 }
 
 bool MacFile::rename(const std::string &from, const std::string &to)   // within one folder; elsewhere the caller copies
@@ -107,15 +107,30 @@ bool MacFile::rename(const std::string &from, const std::string &to)   // within
     FSSpec s;
     Str255 name;
     pstring(to.substr(to.rfind(':') + 1), name);
-    return spec(from, &s) == noErr && FSpRename(&s, name) == noErr && FlushVol(nullptr, s.vRefNum) == noErr;
+    return spec(from, &s) == noErr && Hfs::rename(s, name) == noErr && FlushVol(nullptr, s.vRefNum) == noErr;
+}
+
+bool MacFile::folderId(const std::string &path, long *id)
+{
+    FSSpec s;
+    if (path.find(':') == std::string::npos) { *id = kRootFolder; return true; }
+    if (spec(path, &s) != noErr) return false;
+    CInfoPBRec pb = {};
+    pb.dirInfo.ioNamePtr = s.name;
+    pb.dirInfo.ioVRefNum = s.vRefNum;
+    pb.dirInfo.ioDrDirID = s.parID;
+    if (PBGetCatInfoSync(&pb) != noErr) return false;
+    *id = pb.dirInfo.ioDrDirID;
+    return true;
 }
 
 bool MacFile::carry(const std::string &from, const std::string &to)
 {
     const std::string there = from.substr(0, from.rfind(':') + 1) + to.substr(to.rfind(':') + 1);   // still in its folder, with its new name
-    FSSpec file, folder;
+    FSSpec file;
+    long folder = 0;
     if (!rename(from, there)) return false;
-    if (spec(there, &file) == noErr && spec(to.substr(0, to.rfind(':')), &folder) == noErr && FSpCatMove(&file, &folder) == noErr) return FlushVol(nullptr, file.vRefNum) == noErr;
+    if (spec(there, &file) == noErr && folderId(to.substr(0, to.rfind(':')), &folder) && Hfs::move(file, folder) == noErr) return FlushVol(nullptr, file.vRefNum) == noErr;
     rename(there, from);
     return false;
 }

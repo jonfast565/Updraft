@@ -1,6 +1,7 @@
 #include "MacArchive.h"
 
 #include "MacFile.h"
+#include "MacSystem.h"
 #include "updraft/lite/Progress.h"
 #include "updraft/lite/Charset.h"
 
@@ -18,7 +19,24 @@ OSErr MacFolder::item(const std::string &name, FSSpec *out) const
     if (name.empty() || name.size() > kLongestName) return bdNamErr;
     Str255 text;
     MacFile::pstring(name, text);
-    return FSMakeFSSpec(volume, id, text, out);
+    return Hfs::spec(volume, id, text, out);
+}
+
+std::string MacFolder::path() const
+{
+    std::string out;
+    for (long at = id; at != 1;) {   // 1: above the disk itself
+        Str255 name = {};
+        CInfoPBRec pb = {};
+        pb.dirInfo.ioNamePtr = name;
+        pb.dirInfo.ioVRefNum = volume;
+        pb.dirInfo.ioDrDirID = at;
+        pb.dirInfo.ioFDirIndex = -1;   // by number
+        if (PBGetCatInfoSync(&pb) != noErr) return {};
+        out = MacFile::text(name) + (out.empty() ? "" : ":") + out;
+        at = pb.dirInfo.ioDrParID;
+    }
+    return out;
 }
 
 bool MacFolder::enter(const std::string &name, MacFolder *out) const
@@ -53,8 +71,8 @@ bool MacFolder::empty() const
     CInfoPBRec about;
     while (at(1, &s, &about)) {   // the next one moves up
         if (isFolder(about) && !MacFolder{volume, about.dirInfo.ioDrDirID}.empty()) return false;
-        FSpRstFLock(&s);
-        if (FSpDelete(&s) != noErr) return false;
+        Hfs::unlock(s);
+        if (Hfs::remove(s) != noErr) return false;
     }
     return true;
 }
@@ -73,9 +91,9 @@ public:
         m_folders.resize(e.path.size());
         const MacFolder in = m_folders.back();
         if (in.item(e.path.back(), &m_file) != fnfErr) return unwritten;   // two of the same name
-        if (!e.folder) return FSpCreate(&m_file, e.creator, e.type, smRoman) == noErr ? std::string() : unwritten;
+        if (!e.folder) return Hfs::create(m_file, e.creator, e.type) == noErr ? std::string() : unwritten;
         std::int32_t made = 0;
-        if (FSpDirCreate(&m_file, smRoman, &made) != noErr) return unwritten;
+        if (Hfs::makeFolder(m_file, &made) != noErr) return unwritten;
         m_folders.push_back({in.volume, made});
         return describe(e) ? std::string() : unwritten;
     }
@@ -138,11 +156,10 @@ std::string MacArchive::unpack(lite::Host &host, const lite::RunRequest &request
 std::string MacArchive::applications(const std::string &wanted, const MacFolder &area, MacFolder *out)
 {
     constexpr OSType kApplicationsFolder = 'apps';   // not in the compiler's headers
-    constexpr short kSystemDisk = -32768;
     if (wanted.empty()) {
-        std::int16_t volume = 0;
-        std::int32_t id = 0;
-        if (FindFolder(kSystemDisk, kApplicationsFolder, false, &volume, &id) != noErr) return "This Mac has no Applications folder";
+        short volume = 0;
+        long id = 0;
+        if (!MacSystem::folder(kApplicationsFolder, &volume, &id)) return "This Mac has no Applications folder";
         *out = {volume, id};
     } else {
         FSSpec s;
@@ -183,7 +200,7 @@ OSType MacArchive::creatorOf(const MacFolder &folder, const std::string &name)
 {
     FSSpec s;
     FInfo info = {};
-    return folder.item(name, &s) == noErr && FSpGetFInfo(&s, &info) == noErr && info.fdType == kApplication ? info.fdCreator : 0;
+    return folder.item(name, &s) == noErr && Hfs::about(s, &info) == noErr && info.fdType == kApplication ? info.fdCreator : 0;
 }
 
 // Whether `name` in both is the same application, or a folder with the same one in it.
@@ -212,24 +229,22 @@ std::string MacArchive::place(const std::string &name, const MacFolder &from, co
     if (replaces && move(trashed, to)) {   // as it was; in the Trash it may have got another name
         Str255 before;
         MacFile::pstring(name, before);
-        if (to.item(MacFile::text(trashed.name), &there) == noErr && MacFile::text(there.name) != name) FSpRename(&there, before);
+        if (to.item(MacFile::text(trashed.name), &there) == noErr && MacFile::text(there.name) != name) Hfs::rename(there, before);
     }
     return "Cannot write to the Applications folder";
 }
 
 bool MacArchive::move(const FSSpec &item, const MacFolder &to)
 {
-    FSSpec what = item, folder;
-    Str255 itself = {};
-    return FSMakeFSSpec(to.volume, to.id, itself, &folder) == noErr && FSpCatMove(&what, &folder) == noErr;
+    return item.vRefNum == to.volume && Hfs::move(item, to.id) == noErr;
 }
 
 // Under a name that nothing in the Trash has yet: "Demo", "Demo 2", ...
 bool MacArchive::toTrash(const FSSpec &item, FSSpec *there)
 {
-    std::int16_t volume = 0;
-    std::int32_t id = 0;
-    if (FindFolder(item.vRefNum, kTrashFolderType, true, &volume, &id) != noErr) return false;
+    short volume = 0;
+    long id = 0;
+    if (!MacSystem::folder(kTrashFolderType, &volume, &id, item.vRefNum)) return false;
     const MacFolder trash{volume, id}, home{item.vRefNum, item.parID};
     const std::string name = MacFile::text(item.name);
     for (int n = 1; n < 100; ++n) {
@@ -240,9 +255,9 @@ bool MacArchive::toTrash(const FSSpec &item, FSSpec *there)
         Str255 text, before;
         MacFile::pstring(other, text);
         MacFile::pstring(name, before);
-        if (n > 1 && (FSpRename(&moved, text) != noErr || home.item(other, &moved) != noErr)) return false;
+        if (n > 1 && (Hfs::rename(moved, text) != noErr || home.item(other, &moved) != noErr)) return false;
         if (move(moved, trash)) return true;
-        if (n > 1) FSpRename(&moved, before);
+        if (n > 1) Hfs::rename(moved, before);
         return false;
     }
     return false;

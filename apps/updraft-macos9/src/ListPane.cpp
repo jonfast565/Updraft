@@ -1,6 +1,7 @@
 #include "ListPane.h"
 
 #include "MacFile.h"
+#include "MacSystem.h"
 
 #include <algorithm>
 
@@ -13,7 +14,7 @@ using namespace platinum;
 
 namespace {
 constexpr RGBColor kBlack = {0, 0, 0}, kWhite = {0xffff, 0xffff, 0xffff};
-void use(RGBColor color) { RGBForeColor(&color); }
+void use(RGBColor color) { MacSystem::color() ? RGBForeColor(&color) : ForeColor(color.red ? whiteColor : blackColor); }
 } // namespace
 
 ListPane::ListPane(WindowPtr window, ControlHandle inside) : m_bar(window, inside, [this] { drawRows(); }) {}
@@ -72,7 +73,8 @@ void ListPane::drawRow(int index) const
 {
     const int top = m_frame.top + kRow * (index - m_bar.value() + 1), width = m_frame.right - ScrollBar::kWidth - m_frame.left - 1;
     const Rect line = {short(top), short(m_frame.left + 1), short(top + kRow), short(m_frame.right - ScrollBar::kWidth)};
-    use(index == m_chosen ? LMGetHiliteRGB() : kWhite);
+    const bool colors = MacSystem::color();
+    use(colors && index == m_chosen ? LMGetHiliteRGB() : kWhite);
     PaintRect(&line);
     if (index >= int(m_rows.size())) return;
     int share = 0;
@@ -81,6 +83,7 @@ void ListPane::drawRow(int index) const
         drawText(m_rows[std::size_t(index)][i], left + 6, top, width * m_columns[i].percent / 100 - 10);
         share += m_columns[i].percent;
     }
+    if (!colors && index == m_chosen) InvertRect(&line);
 }
 
 void ListPane::drawRows() const

@@ -88,11 +88,11 @@ std::map<std::string, std::string> WinComputer::places(bool everyone) const
     };
     const std::string windows = folder(GetWindowsDirectoryA), disk = windows.substr(0, 2);
     std::string programs = text("HKLM\\Software\\Microsoft\\Windows\\CurrentVersion", "ProgramFilesDir");
-    if (programs.empty()) programs = disk + "\\Program Files";
+    if (programs.empty()) programs = disk + (NtSystem::win31() ? "\\PROGRAMS" : "\\Program Files");
     std::string temp = [] { char p[MAX_PATH]; const DWORD n = GetTempPathA(sizeof p, p); return n < sizeof p ? std::string(p, n) : std::string(); }();
     while (temp.size() > 3 && temp.back() == '\\') temp.pop_back();
     const std::string data = text(mine.c_str(), "AppData"), local = text(mine.c_str(), "Local AppData");
-    const std::string own = data.empty() ? windows + "\\Application Data" : data;
+    const std::string own = !data.empty() ? data : NtSystem::win31() ? windows : windows + "\\Application Data";
     return {{"PROGRAMFILES", programs}, {"PROGRAMFILES64", programs}, {"APPDIR", programs}, {"TEMP", temp}, {"HOME", variable("USERPROFILE").value_or(windows)},
             {"APPDATA", own}, {"LOCALAPPDATA", local.empty() ? own : local}, {"PROGRAMDATA", shell("AppData", own)},
             {"DESKTOP", shell("Desktop", windows + "\\Desktop")}, {"SMPROGRAMS", shell("Programs", windows + "\\Start Menu\\Programs")}};
@@ -100,10 +100,7 @@ std::map<std::string, std::string> WinComputer::places(bool everyone) const
 
 std::string WinComputer::systemVersion() const
 {
-    OSVERSIONINFOA v = {};
-    v.dwOSVersionInfoSize = sizeof v;
-    if (!GetVersionExA(&v)) return "0";
-    return std::to_string(v.dwMajorVersion) + "." + std::to_string(v.dwMinorVersion) + "." + std::to_string(v.dwBuildNumber & 0xffff);   // 95 keeps the version there again
+    return NtSystem::systemVersion();
 }
 
 bool WinComputer::administrator() const { return NtSystem::version() == 0 || NtSystem::administrator(); }

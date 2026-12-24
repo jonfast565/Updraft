@@ -1,4 +1,5 @@
 #pragma once
+#include "NtSystem.h"
 #include "updraft/lite/Computer.h"
 
 #include <memory>
@@ -32,6 +33,7 @@ public:
     void wait(int ms) override { Sleep(DWORD(ms)); }
     std::string find(const std::string &program) const override;
     lite::Registry *registry() override { return &m_registry; }
+    bool shortcuts() const override { return NtSystem::shell95(); }
     std::string makeShortcut(const lite::Shortcut &shortcut) override;
     std::string shortcutEnding(const std::string &target) const override;
     std::string lacks(std::string_view command) const override;

@@ -18,6 +18,7 @@ struct MacFolder {
     OSErr item(const std::string &name, FSSpec *out) const;           // fnfErr when there is none of that name
     bool enter(const std::string &name, MacFolder *out) const;        // false when it is not a folder in this one
     bool at(short index, FSSpec *out, CInfoPBRec *about) const;       // the index-th thing in it, from 1
+    std::string path() const;                                         // "Macintosh HD:Folder"; "" when it is gone
     bool empty() const;                                               // deletes all that is in it
     static bool isFolder(const CInfoPBRec &about) { return about.hFileInfo.ioFlAttrib & 0x10; }
 };

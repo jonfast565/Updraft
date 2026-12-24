@@ -1,6 +1,7 @@
 #include "MainWindow.h"
 
 #include "MacFile.h"
+#include "MacSystem.h"
 #include "updraft/base/Text.h"
 
 #include <Icons.h>
@@ -27,7 +28,7 @@ short iconOf(View::Tone tone)   // the system's own: 0 stop, 1 note, 2 caution
 
 WindowPtr newWindow(ControlHandle *root)
 {
-    const WindowPtr w = GetNewCWindow(kWindow, nullptr, WindowPtr(-1));
+    const WindowPtr w = MacSystem::color() ? GetNewCWindow(kWindow, nullptr, WindowPtr(-1)) : GetNewWindow(kWindow, nullptr, WindowPtr(-1));
     SetThemeWindowBackground(w, kDialogBackground, false);
     CreateRootControl(w, root);
     SetPort(w);
@@ -60,7 +61,7 @@ ControlHandle MainWindow::add(short kind, const Rect &place, const char *title, 
 {
     Str255 name;
     MacFile::pstring(title, name);
-    const ControlHandle c = NewControl(m_window, &place, name, true, value, 0, most, kind, 0);
+    const ControlHandle c = control(m_window, place, name, value, most, kind, 0);
     const FontStyle style = {kUseFont, kSmallSystemFont, 0, 0, 0, 0, {}, {}};
     if (inside) EmbedControl(c, inside);
     if (small) SetControlFontStyle(c, &style);
@@ -136,6 +137,7 @@ void MainWindow::update()
     BeginUpdate(m_window);
     EraseRect(&m_window->portRect);
     UpdateControls(m_window, m_window->visRgn);
+    drawOver();
     m_list.draw(m_active);
     if (m_tab == Tab::Updates) {
         drawIcon();
@@ -146,7 +148,13 @@ void MainWindow::update()
 
 void MainWindow::drawIcon() const
 {
-    if (const CIconHandle icon = GetCIcon(iconOf(m_contents.detail().tone))) {
+    const short number = iconOf(m_contents.detail().tone);
+    if (!MacSystem::color() || MacSystem::before7()) {
+        const Handle plain = GetIcon(number);
+        if (plain) PlotIcon(&kIconAt, plain);
+        return;
+    }
+    if (const CIconHandle icon = GetCIcon(number)) {
         PlotCIcon(&kIconAt, icon);
         DisposeCIcon(icon);
     }

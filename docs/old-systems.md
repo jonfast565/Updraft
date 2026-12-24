@@ -6,13 +6,29 @@ Small clients for computers the agent cannot run on. They share the signed forma
 | System | Program | Platform | Runs | State |
 |---|---|---|---|---|
 | Windows 95, 98, Me | `updraft9x.exe`, window `Updraft.exe` (`apps/updraft9x`) | `windows9x-x86` | Updraft packages, `.exe` and `.msi` installers, `.bat` | tested on Windows 95 (4.00.950 B). **98 and Me not tried** |
-| Windows NT 4 to 8.1 | `updraftnt.exe`, window `Updraft.exe` (`apps/updraft9x`, built in `nt/`) | `windowsnt-x86` | the same and `.cmd` | **built, never run**: there is no such computer here |
-| Mac OS 9 (PowerPC) | `Updraft` (`apps/updraft-macos9`) | `macos9-ppc` | Updraft packages, applications in StuffIt archives (`.sit`), installers as MacBinary (`.bin`), `.applescript` | tested on 9.2 in QEMU |
+| Windows 3.1, 3.11 with Win32s 1.3 | the same; the client is `updraft3.exe` there | `windows9x-x86` | the same without `.msi` | **never run there**: what it does differently was tried on Windows 95 |
+| Windows NT 3.1 to 8.1 | `updraftnt.exe`, window `Updraft.exe` (`apps/updraft9x`, built in `nt/`) | `windowsnt-x86` | as Windows 95, and `.cmd` | **built, never run**: there is no such computer here |
+| Mac OS 7.1.2 to 9 (PowerPC) | `Updraft` (`apps/updraft-macos9`) | `macos9-ppc` | Updraft packages, applications in StuffIt archives (`.sit`), installers as MacBinary (`.bin`), `.applescript` | tested on 9.2 in QEMU. **Older ones not tried** |
+| System 6.0.4 to Mac OS 8.1 (68K) | the same source, built for 68K | `macos9-m68k` | the same; on System 6 no `.applescript` and no `.bin` | tested on Mac OS 9.2, which runs 68K programs. **Never run on a 68K Mac, System 6 or System 7** |
 | Mac OS X 10.9 and later (Intel) | `updraft-client`, window `Updraft.app` (`apps/updraft-macosx`) | `macosx-x86` | Updraft packages, `.pkg`, applications in `.sit` and `.dmg`, `.sh`, `.applescript` | tested **only under Rosetta** on a new Mac |
 | Mac OS X 10.4 to 10.8 (PowerPC, Intel) | the same | `macosx-ppc`, `macosx-x86` | the same | written, **not built yet**: needs Apple's old SDK |
 
 Everything newer runs the agent: Windows 10 and later, Macs with Apple silicon, Linux. Windows 7, 8 and 8.1 are here because the Qt 6 of the agent's window needs
 Windows 10. Windows RT (8 on ARM) is out: it starts no programs but Microsoft's.
+
+Older still is out, too. **Windows 3.0** has no Win32s, so it would need a client of its own, for 16 bits or with a DOS extender. Windows 1 and 2 and
+System 1 to 5 have neither the memory nor the system calls.
+
+### What the oldest ones need
+
+| System | Needs |
+|---|---|
+| Windows 3.1 | a 386 in enhanced mode, Win32s 1.30 or later with its `COMCTL32.DLL`, about 8 MB of memory; for updates from a network a 32-bit `WSOCK32.DLL` |
+| NT 3.1, 3.5 | nothing more, but the window needs the `COMCTL32.DLL` of NT 3.51. Without it there are the client's commands and its service |
+| System 7 on 68K | any processor, 4 MB of memory for Updraft (2 MB at least) |
+| System 6 | 6.0.4 or later, any processor, the same memory, MacTCP for updates from a network |
+
+These numbers come from how the programs are built, not from such computers.
 
 ## What they do
 
@@ -52,8 +68,10 @@ The client does all of an install or none of it. What it changed is put back whe
 An install is refused before anything changes when its script needs what the client does not have:
 
 - everywhere: `ExecCapture`, `EnvSet`, `EnvDelete`, `EnvPath…`, `RegisterFileAssoc`, `Service…`, `Firewall…`, `ScheduledTask…`, activation, a requirement for another package, and a page field that must be answered. Optional sections are left out. A command marked `/nofail` is skipped.
-- on Windows: `Symlink`. On Mac OS 9: `Symlink`, `Chmod`, the registry, environment variables, and arguments for scripts and programs.
+- on Windows: `Symlink`. On old Macs: `Symlink`, `Chmod`, the registry, environment variables, and arguments for scripts and programs.
 - a file name the system cannot have (31 characters on Mac OS 9).
+
+`CreateShortcut` does nothing on Windows 3.1, NT 3.x and System 6, which have no shortcuts: the program is installed without one.
 
 There is no uninstall entry of the client's own: `AddUninstallEntry` works on Windows, with the program the script names.
 
@@ -140,7 +158,7 @@ A manifest's `signer` is checked before a vendor's installer runs. What cannot b
 | System | How |
 |---|---|
 | Vista to 8.1; `.msi` from 2000 on | Windows' own check |
-| `.exe` on 95 to Me, NT 4, 2000, XP, 2003 | the client's own: SHA-256 or better, time stamps, authorities from `roots.pem` and the owner's `signers.pem`, revocation asked online. Signatures with SHA-1 only are refused, also where old Windows takes them |
+| `.exe` on 3.1 to Me, NT 3.1 to 4, 2000, XP, 2003 | the client's own: SHA-256 or better, time stamps, authorities from `roots.pem` and the owner's `signers.pem`, revocation asked online. Signatures with SHA-1 only are refused, also where old Windows takes them |
 | Mac OS X | by Team ID: `.pkg` from 10.7, applications in `.dmg` and `.sit` from 10.9.5 |
 | Mac OS 9 | refused: programs of its time had no signatures |
 
@@ -154,7 +172,7 @@ product. The Product menu has the rest: in the next window, later, skip, channel
 | System | Made of | Keys |
 |---|---|---|
 | Windows | a dialog with menu bar, list view, tabs and status bar; built to keep the Windows 95 look on XP to 8.1 (not tried there) | F5 checks, Ctrl+I installs, Ctrl+U updates, Ctrl+Tab changes the tab, Tab and Alt+letter as in any dialog |
-| Mac OS 9 | Platinum controls of the Appearance Manager; the list's rows are drawn, since it has no control for them | Command-K, -I, -U; arrows choose, left and right change the tab, Return updates |
+| Mac OS 8, 9 | Platinum controls of the Appearance Manager; the list's rows are drawn, since it has no control for them. Where there is no Appearance Manager, in System 6 and 7 and in the 68K build, the same controls drawn by Updraft, in black and white if the Mac has no Color QuickDraw | Command-K, -I, -U; arrows choose, left and right change the tab, Return updates |
 | Mac OS X | a header with logo, name and last check above Aqua controls, drawn by whichever version it runs on (seen only on a new Mac so far) | Command-K, -I, -U, and Full Keyboard Access |
 
 **The bars.** The upper one is the package: downloading or copying, checking, installing. It shows how far it is, except while a vendor's installer or script runs or a disk image is copied: those never say, so it only
@@ -165,7 +183,8 @@ Windows' and Mac OS X's controls name themselves to screen readers; this is not 
 - **Verbs**, on Windows and Mac OS X: `check`, `status`, `install PRODUCT`, `install-all`, `pause`, `resume`, `skip PRODUCT`, `unskip PRODUCT`, `later PRODUCT window|2026-12-20T02:00`, `channel PRODUCT NAME`, `rollback PRODUCT`, `reinstall PRODUCT`.
 - **Windows**: put the program, its window and `roots.pem` in one folder, on NT and later one that only administrators can change, such as `C:\Program Files\Updraft`. The window stays beside the clock as an icon when it is closed, and says there when an update is ready.
 - **Windows 95 to Me**: for a check at every start, put a shortcut to `updraft9x.exe check` in StartUp.
-- **Windows NT 4 to 8.1**: `updraftnt.exe service-install` checks every hour, whoever is signed in; `service-remove` ends that. From Vista on take the service, not a shortcut: a program that needs an administrator is not started from StartUp.
+- **Windows 3.1**: put `Updraft.exe`, `updraft3.exe` and `roots.pem` in a folder with a short name, and `Updraft.exe` in the StartUp group. The commands have no screen to write to there: use the window.
+- **Windows NT 3.1 to 8.1**: `updraftnt.exe service-install` checks every hour, whoever is signed in; `service-remove` ends that. From Vista on take the service, not a shortcut: a program that needs an administrator is not started from StartUp.
 - **Mac OS 9**: put Updraft in a folder of its own; it checks when it opens, so an alias in Startup Items is enough.
 - **Mac OS X**: `sudo ./setup.sh config.jsn` picks the programs for that Mac, installs the client so that only root can change it, and a launchd job that checks every hour. The window asks for an administrator's password before it changes anything.
 
@@ -179,6 +198,9 @@ Windows' and Mac OS X's controls name themselves to screen readers; this is not 
 - Give exit codes for a batch file's own commands (`copy`, `del`) on Windows 95 to Me; `exit` counts as failed; a 16-bit installer is never recorded as installed.
 - Take names over 31 characters, on Mac OS 9; an archive with a longer one is refused.
 - Pass arguments to a script on Mac OS 9; there the exit code is the script's error number. On Mac OS X it is 1 for any error, and arguments arrive in `on run argv`.
+- Read updates from a folder on Windows 3.1: `channels.json` is too long a name for its disks. Take HTTP or gopher.
+- Do two things at once, on Windows 3.1 and System 6: the window answers slowly while the client works.
+- On System 6: run AppleScript, start an installer and wait for it, or move something into the Trash. What an application replaced goes into a folder "Replaced Applications" on its disk.
 - Install a bundle-less `.pkg` on 10.4: use a script. From 10.5 on a flat package (one file) works.
 
 **They could, but the clients do not:**
@@ -187,6 +209,8 @@ Windows' and Mac OS X's controls name themselves to screen readers; this is not 
 - Download now and install later (`download-only`), delta updates, updates from machines nearby.
 - Use a proxy's script (PAC) on Windows 95 to Me and Mac OS 9, SOCKS, or gopher through a proxy. NT reads PAC through WinHTTP.
 - Check who signed a `.msi` on Windows 95 to Me and NT 4: it is refused.
+- Put an installed program into a group of the Program Manager, on Windows 3.1 and NT 3.x.
+- Use the proxy of Internet Config on a 68K Mac: name it in `proxy`.
 - Write to the event log on NT, or sit in the menu bar on Mac OS X.
 - Run a package's own uninstall script.
 - TLS 1.3.
@@ -195,8 +219,9 @@ Windows' and Mac OS X's controls name themselves to screen readers; this is not 
 
 - **The computer's clock decides** whether a policy has expired. An old computer with an empty clock battery refuses everything until it is set.
 - On Windows 2000 to 8.1 an administrator gets "Others can change ..." and nothing runs if anyone but administrators may change the folder, the settings or the program, or owns them.
-  On XP a new file belongs to the person who made it: give the folder to the Administrators group if several administrators, or a scheduled task, use it. On NT 4 this is not checked.
-- Windows 95 needs TCP/IP installed; Mac OS 9 a network set up in the TCP/IP control panel. The original Windows 95 needs Microsoft's runtime update for `MSVCRT.DLL`.
+  On XP a new file belongs to the person who made it: give the folder to the Administrators group if several administrators, or a scheduled task, use it. On NT 3.x and 4 this is not checked.
+- Windows 3.1 has the platform name of Windows 95. Publish what runs on only one of them in a channel of its own.
+- Windows 95 needs TCP/IP installed; Mac OS 9 a network set up in the TCP/IP control panel.
 - One file per vendor's installer. Whatever needs files beside it goes into an Updraft package.
 - Windows: running a `.msi` is written but not tried on any version.
 - Mac OS X: the hourly job runs scripts as root outside anyone's session, so scripts that drive applications belong in `ask` mode. One platform name covers 32-bit and 64-bit Intel Macs.
@@ -207,13 +232,14 @@ Windows' and Mac OS X's controls name themselves to screen readers; this is not 
 
 Each is a CMake project of its own; the main build has only `libs/lite` and its tests.
 
-**Windows**: `tools/win9x/build-toolchain.sh`, then the commands at the top of `apps/updraft9x/CMakeLists.txt`. One build makes both clients. It checks that Windows 95 has every function they import; what
+**Windows**: `tools/win9x/build-toolchain.sh` (into `build/windows-toolchain`; it makes programs for a 386 that need only `CRTDLL.DLL`), then the commands at the top of `apps/updraft9x/CMakeLists.txt`. One build makes both clients. It checks that Windows 95 has every function they import and that none came after NT 3.1; what
 only newer ones have is looked up while the program runs. Each thing only NT has can be left out:
 
 | `-D…=OFF` | Leaves out | From |
 |---|---|---|
-| `UPDRAFT_NT_SCRIPTS` | `.cmd`, and a script's exit code | NT 4 |
-| `UPDRAFT_NT_SERVICE` | the service | NT 4 |
+| `UPDRAFT_WINDOWS31` | all that is done differently on Windows 3.1 | |
+| `UPDRAFT_NT_SCRIPTS` | `.cmd`, and a script's exit code | NT 3.1 |
+| `UPDRAFT_NT_SERVICE` | the service | NT 3.1 |
 | `UPDRAFT_NT_JOBS` | a time limit that ends all an installer started | 2000 |
 | `UPDRAFT_NT_PERMISSIONS` | refusing a folder others can change | 2000 |
 | `UPDRAFT_NT_SIGNERS` | Windows' own check of signatures | 2000 |
@@ -222,6 +248,14 @@ only newer ones have is looked up while the program runs. Each thing only NT has
 
 **Mac OS 9**: [Retro68](https://github.com/autc04/Retro68) (commit 195f85470, without 68K and Carbon) **with `tools/macos9/patches/retro68-weak-variables.patch`**. Without
 it the linker puts some variables on top of others: the first build quit on its own because the C library wrote to its "quit" flag. The build refuses a program with that fault.
+
+**68K Macs**: the same Retro68, built with `--no-ppc --no-carbon --multiversal`, and its `retro68.toolchain.cmake` in place of the PowerPC one:
+
+```
+cmake -S apps/updraft-macos9 -B build/macos68k -DCMAKE_TOOLCHAIN_FILE=<Retro68>/toolchain/m68k-apple-macos/cmake/retro68.toolchain.cmake
+```
+
+`-DUPDRAFT_APPEARANCE=OFF` gives the PowerPC build the drawn controls, too.
 
 **Mac OS X**: `apps/updraft-macosx/build.sh`. The 64-bit Intel part needs only Xcode; Xcode 27's own SDK warns that such old systems are no longer supported, so name an older one with
 `SDK=`. The part for PowerPC and 32-bit Intel needs a GCC for them and Apple's 10.4 or 10.5 SDK, which comes with Xcode 2.5 to 3.2 (`cmake/toolchains/macosx-old.cmake`).
@@ -232,7 +266,7 @@ it the linker puts some variables on top of others: the first build quit on its 
 - `tst_lite`, `tst_lite_choices`, `tst_lite_packages`, `tst_fuzz_lite`: the engine with a made-up computer, and damaged settings, records and archives. `tst_lite` also has what the windows show and when their buttons rest.
 - `tst_lite_random`: the pool of random numbers.
 - `tst_lite_network`: HTTP and gopher against a made-up server that lies, stops or never ends. `tst_update_folder`: the fleet server's side, and the client installing from it.
-- `apps/updraft9x/test/run.sh IMAGE`: the real programs on copies of a Windows 95 disk image in DOSBox-X, with pictures of the window. `QEMU=1` uses QEMU for a disk that was set up there, and also tests HTTP, gopher and signers against real servers. With `build/win9x-next` it replaces the client, too.
-- `apps/updraft-macos9/test/make-disk.sh DISK`: a disk with the client and test updates; `tools/oldsystems/mac9.py` operates an emulated Mac. `URL=` makes the client get them from a server; QEMU's `sungem` network card works with 9.2. `BIG=` puts a large file into a package, to watch the bars.
+- `apps/updraft9x/test/run.sh IMAGE`: the real programs on copies of a Windows 95 disk image in DOSBox-X, with pictures of the window. `QEMU=1` uses QEMU for a disk that was set up there, and also tests HTTP, gopher and signers against real servers. With `build/win9x-next` it replaces the client, too. `BUILD=win31-test RUN=run31` tries a client built with `-DUPDRAFT_TEST_WIN31=ON`, which does on Windows 95 what it would do on 3.1.
+- `apps/updraft-macos9/test/make-disk.sh DISK`: a disk with the client and test updates; `tools/oldsystems/mac9.py` operates an emulated Mac. `URL=` makes the client get them from a server; QEMU's `sungem` network card works with 9.2. `BUILD=macos68k` takes the 68K client; one built with `-DUPDRAFT_TEST_SYSTEM6=ON` does on a newer Mac what it would do on System 6. `BIG=` puts a large file into a package, to watch the bars.
 - `apps/updraft-macosx/test/run.sh`: the client on this Mac, native or the Intel build under Rosetta, without administrator rights, from a folder and from the fleet server. `signer.py` checks signatures with authorities of its own; `SIGNED=` and `TEAM=` name a signed application. `setup.sh` and installing a package are not tested.
   `snap` (built with it) draws the window into a picture and can press "Update Now"; the controls look as on this Mac, not as on the old system, and the open tab's name is missing.

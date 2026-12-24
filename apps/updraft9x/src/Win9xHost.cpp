@@ -29,9 +29,7 @@ public:
     // The 8.3 path of something that exists: COMMAND.COM cannot start a long one.
     static std::string shortPath(const std::string &path)
     {
-        char out[MAX_PATH];
-        const DWORD n = GetShortPathNameA(path.c_str(), out, sizeof out);
-        return n > 0 && n < sizeof out ? std::string(out, n) : std::string();
+        return NtSystem::shortPath(path);
     }
     static bool ascii(const std::string &s) { return std::all_of(s.begin(), s.end(), [](char c) { return c >= 0x20 && c < 0x7f; }); }
 
@@ -136,7 +134,7 @@ Win9xHost::Ended Win9xHost::start(std::string line, const RunRequest &request, b
     if (job) ResumeThread(pi.hThread);
     CloseHandle(pi.hThread);
     if (!request.attended) {
-        e.inTime = WaitForSingleObject(pi.hProcess, DWORD(request.timeoutSeconds) * 1000) == WAIT_OBJECT_0;
+        e.inTime = NtSystem::ended(pi.hProcess, DWORD(request.timeoutSeconds) * 1000);
         // Windows 95 has no way to stop what the program itself started
         if (!e.inTime && whole) job.end();
         else if (!e.inTime) TerminateProcess(pi.hProcess, 1);
@@ -216,6 +214,16 @@ RunResult Win9xHost::runCommandScript(const RunRequest &request)
     return judge(start(line + "\"", request, !request.attended), request, true);
 }
 
+std::string Win9xHost::commandCom()
+{
+    char path[MAX_PATH];
+    if (NtSystem::win31()) {   // DOS says where it is
+        const DWORD n = GetEnvironmentVariableA("COMSPEC", path, sizeof path);
+        return n > 0 && n < sizeof path ? std::string(path, n) : "C:\\COMMAND.COM";
+    }
+    return std::string(path, GetWindowsDirectoryA(path, sizeof path)) + "\\COMMAND.COM";
+}
+
 RunResult Win9xHost::runScript(const RunRequest &request)
 {
     const auto failed = [](std::string why) { return RunResult{RunResult::End::NotStarted, -1, std::move(why)}; };
@@ -229,9 +237,7 @@ RunResult Win9xHost::runScript(const RunRequest &request)
     std::remove(result.c_str());
     if (Files::exists(host, result) || !Files::write(host, wrapper, text, &why)) return failed(why.empty() ? "Cannot remove " + result : why);
 
-    char windows[MAX_PATH];
-    windows[GetWindowsDirectoryA(windows, sizeof windows)] = 0;
-    const Ended e = start(std::string(windows) + "\\COMMAND.COM /E:4096 /C " + wrapper, request, !request.attended);
+    const Ended e = start(commandCom() + " /E:4096 /C " + wrapper, request, !request.attended);
     if (!e.started) return failed(e.error);
     if (request.attended) return {RunResult::End::Unknown, -1, {}};
     if (!e.inTime) return {RunResult::End::TimedOut, -1, {}};

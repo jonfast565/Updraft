@@ -8,7 +8,14 @@ namespace updraft::win9x {
 
 class NtSystem {
 public:
-    static int version();                     // 0 = Windows 95 to Me, else 4 (NT), 5 (2000, XP), 6 (Vista, 7)
+    static int version();                     // 0 = Windows 3.1 to Me, else 3 or 4 (NT), 5 (2000, XP), 6 (Vista to 8.1)
+    static bool shell95();                    // the desktop of Windows 95, with shortcuts; Windows and NT 3.x have the Program Manager
+    static bool win31();                      // Windows 3.1 with Win32s
+    static const char *client();              // the client's file name
+    static std::string systemVersion();       // "4.0.950"
+    static bool ended(HANDLE process, DWORD patience);   // waits so many milliseconds for it
+    static void yield();                      // Windows 3.1 runs other programs only when this one lets it
+    static std::string shortPath(const std::string &path);   // the 8.3 path of something that exists; "" = none
     static std::string wrongProgram();        // "" = this is the client for this Windows, else which one is
     static std::string systemFile(const char *name);   // in the system folder; "" = not there
     static const char *lockName();            // one client at a time on the computer, not only in one person's session

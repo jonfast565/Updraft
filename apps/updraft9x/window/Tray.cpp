@@ -1,6 +1,7 @@
 #include "Tray.h"
 
 #include "NtSystem.h"
+#include "SystemDll.h"
 
 #include <cstring>
 
@@ -23,7 +24,8 @@ template <std::size_t N> void put(char (&to)[N], const std::string &text, std::s
 BOOL Tray::tell(DWORD what)
 {
     m_icon.cbSize = UPDRAFT_NT_BALLOONS && NtSystem::version() >= 5 ? kBalloonSize : kOldSize;
-    return Shell_NotifyIconA(what, &m_icon);
+    const auto notify = SystemDll::find<decltype(::Shell_NotifyIconA)>("shell32.dll", "Shell_NotifyIconA");   // from 95 and NT 4 on
+    return notify && notify(what, &m_icon);
 }
 
 void Tray::add(HWND window, UINT message, HICON icon)

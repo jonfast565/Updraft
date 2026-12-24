@@ -1,7 +1,9 @@
 #include "MainWindow.h"
 
 #include "AskDialog.h"
+#include "Look.h"
 #include "NtSystem.h"
+#include "SystemDll.h"
 #include "resource.h"
 #include "updraft/base/Time.h"
 #include "updraft/base/Text.h"
@@ -47,6 +49,9 @@ int MainWindow::run(HINSTANCE program, int show, bool inTray)
         SetForegroundWindow(open);
         return 0;
     }
+    const auto controls = SystemDll::find<decltype(::InitCommonControls)>("comctl32.dll", "InitCommonControls");   // from NT 3.51 and Win32s 1.3 on
+    if (!controls) return MessageBoxA(nullptr, (std::string("The window needs COMCTL32.DLL. Without it, ") + NtSystem::client() + " does the work.").c_str(), "Updraft", MB_OK | MB_ICONSTOP), 1;
+    controls();
     MainWindow w(programFolder());
     if (!w.create(program)) return 1;
     if (!inTray || !w.m_tray.there()) ShowWindow(w.m_window, show);
@@ -65,7 +70,6 @@ int MainWindow::run(HINSTANCE program, int show, bool inTray)
 
 bool MainWindow::create(HINSTANCE program)
 {
-    InitCommonControls();
     WNDCLASSA c = {};
     c.lpfnWndProc = DefDlgProcA;
     c.cbWndExtra = DLGWINDOWEXTRA;
@@ -84,6 +88,7 @@ INT_PTR CALLBACK MainWindow::received(HWND window, UINT message, WPARAM w, LPARA
         SetWindowLongA(window, GWL_USERDATA, l);
     }
     auto *self = reinterpret_cast<MainWindow *>(GetWindowLongA(window, GWL_USERDATA));
+    if (Look::colors(message)) return INT_PTR(Look::paper(HDC(w)));
     return self && self->handle(message, w, l);
 }
 
@@ -120,6 +125,8 @@ RECT MainWindow::place(int id) const
 
 void MainWindow::setUp()
 {
+    Look::sink(item(IDC_LIST));
+    Look::sink(item(IDC_NOTES));
     RECT inside;
     GetClientRect(m_window, &inside);
     int parts[] = {inside.right * 11 / 20, -1};
@@ -132,7 +139,7 @@ void MainWindow::setUp()
         send(IDC_TABS, TCM_INSERTITEMA, WPARAM(i), reinterpret_cast<LPARAM>(&tab));
     }
     m_trayMenu = GetSubMenu(LoadMenuA(m_program, MAKEINTRESOURCEA(IDR_TRAY)), 0);
-    SetMenuDefaultItem(m_trayMenu, IDM_OPEN, FALSE);
+    if (const auto mark = SystemDll::find<decltype(::SetMenuDefaultItem)>("user32.dll", "SetMenuDefaultItem")) mark(m_trayMenu, IDM_OPEN, FALSE);
     m_taskbar = RegisterWindowMessageA("TaskbarCreated");
     m_tray.add(m_window, kTrayMessage, LoadIconA(m_program, MAKEINTRESOURCEA(IDI_UPDRAFT)));
     addColumns();
@@ -165,7 +172,9 @@ void MainWindow::trayMenu()
 void MainWindow::showFilter(Contents::Filter filter)
 {
     m_contents.filter(filter);
-    CheckMenuRadioItem(GetMenu(m_window), IDM_ALL, IDM_PROBLEMS, IDM_ALL + UINT(filter), MF_BYCOMMAND);
+    const auto mark = SystemDll::find<decltype(::CheckMenuRadioItem)>("user32.dll", "CheckMenuRadioItem");
+    if (mark) mark(GetMenu(m_window), IDM_ALL, IDM_PROBLEMS, IDM_ALL + UINT(filter), MF_BYCOMMAND);
+    for (UINT id = IDM_ALL; !mark && id <= IDM_PROBLEMS; ++id) CheckMenuItem(GetMenu(m_window), id, id == IDM_ALL + UINT(filter) ? MF_CHECKED : MF_UNCHECKED);
     if (m_tab == Tab::History) addRows();
 }
 
@@ -373,7 +382,8 @@ void MainWindow::about() const
     box.lpszText = "Updraft " UPDRAFT_VERSION "\nfor " UPDRAFT_SYSTEMS;
     box.dwStyle = MB_OK | MB_USERICON;
     box.lpszIcon = MAKEINTRESOURCEA(IDI_UPDRAFT);
-    MessageBoxIndirectA(&box);
+    if (const auto show = SystemDll::find<decltype(::MessageBoxIndirectA)>("user32.dll", "MessageBoxIndirectA")) show(&box);
+    else MessageBoxA(m_window, box.lpszText, box.lpszCaption, MB_OK | MB_ICONINFORMATION);
 }
 
 } // namespace updraft::win9x

@@ -334,7 +334,7 @@ Var /GLOBAL B
     void oldSystemsAreTargets()
     {
         const std::string s = "Function f\n${If} ${IsWindows}\nDetailPrint \"win\"\n${ElseIf} ${IsMacOS}\nDetailPrint \"mac\"\n${EndIf}\nFunctionEnd\n";
-        const std::map<std::string, std::string> systems{{"windows9x-x86", "win"}, {"windowsnt-x86", "win"}, {"macosx-ppc", "mac"}, {"macosx-x86", "mac"}, {"macos9-ppc", "mac"}};
+        const std::map<std::string, std::string> systems{{"windows9x-x86", "win"}, {"windowsnt-x86", "win"}, {"macosx-ppc", "mac"}, {"macosx-x86", "mac"}, {"macos9-ppc", "mac"}, {"macos9-m68k", "mac"}};
         for (const auto &[system, word] : systems) {
             const auto target = Target::parse(system);
             REQUIRE_MESSAGE(target, system);

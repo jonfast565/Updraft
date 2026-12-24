@@ -14,7 +14,7 @@ namespace updraft::macos9 {
 class Mac9Host : public lite::Host {
 public:
     lite::Paths paths() const override { return lite::Paths(lite::Paths::Style::Classic); }
-    std::string platform() const override { return "macos9-ppc"; }
+    std::string platform() const override { return UPDRAFT_PLATFORM; }
     lite::Computer *computer() override { return &m_computer; }
     std::string program() const override { return s_program; }
     std::string machineName() const override;

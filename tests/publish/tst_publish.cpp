@@ -115,7 +115,7 @@ public:
             UPDRAFT_COMPARE(r.code == 0, known);
         }
         // archives and disk images are for the old Macs, whose client copies the application out of them
-        for (const auto &[file, platform, known] : {std::tuple("app.sit", "macos9-ppc", true), std::tuple("app.sit", "macosx-x86", true), std::tuple("app.dmg", "macosx-ppc", true),
+        for (const auto &[file, platform, known] : {std::tuple("app.sit", "macos9-ppc", true), std::tuple("app.sit", "macos9-m68k", true), std::tuple("app.sit", "macosx-x86", true), std::tuple("app.dmg", "macosx-ppc", true),
                                                     std::tuple("app.dmg", "macos9-ppc", false), std::tuple("app.dmg", "windows-x64", false), std::tuple("app.sit", "macos-arm64", false), std::tuple("app.sit", "windows9x-x86", false)}) {
             std::ofstream(dir.filePath(file), std::ios::binary) << "SIT!";
             r = runCtl({"external", "add", dir.filePath(file), "--platform", platform, "-o", dir.filePath("s.json")}, env);

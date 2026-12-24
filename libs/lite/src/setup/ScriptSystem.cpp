@@ -207,6 +207,7 @@ std::string Script::deleteKey(const Call &c)
 
 std::string Script::shortcut(const Call &c)
 {
+    if (!m_ground.computer.shortcuts()) return {};   // the program is there, only without a shortcut
     Shortcut s{path(c.a[0]), path(c.a[1]), nativePaths(c.arg(2)), c.flag("icon"), c.flag("desc"), c.flag("workdir"), words(c.arg(2))};
     for (const std::string *v : {&s.path, &s.target, &s.arguments, &s.icon, &s.description, &s.folder})
         if (std::any_of(v->begin(), v->end(), [](char ch) { return static_cast<unsigned char>(ch) < 0x20; })) return "it holds a control character";

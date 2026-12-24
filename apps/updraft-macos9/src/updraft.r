@@ -5,6 +5,7 @@
 #include "Dialogs.r"
 #include "MacTypes.r"
 
+#ifndef UPDRAFT_68K
 /* As RetroPPCAPPL.r's, with a stack for the signature check and JSON: the usual 32 KB runs into the program's memory. */
 resource 'cfrg' (0) {
 	{
@@ -12,6 +13,10 @@ resource 'cfrg' (0) {
 		kApplicationCFrag, kDataForkCFragLocator, kZeroOffset, kCFragGoesToEOF, "Updraft"
 	}
 };
+#endif
+
+/* The program's own controls for Macs without Appearance: a jump to Classic::define, which fills in where to. */
+data 'CDEF' (128) { $"4EF9 0000 0000" };
 
 data 'UpDr' (0) { "Updraft" };
 resource 'FREF' (128) { 'APPL', 0, "" };
@@ -79,6 +84,21 @@ resource 'DITL' (129) {
 	}
 };
 
+/* Asks, or says something, on Macs without Appearance. */
+resource 'DLOG' (130) {
+	{ 0, 0, 140, 400 }, dBoxProc, invisible, noGoAway, 0, 130, "", alertPositionMainScreen
+};
+
+resource 'DITL' (130) {
+	{
+		{ 107, 316, 127, 386 }, Button { enabled, "OK" };
+		{ 107, 234, 127, 304 }, Button { enabled, "Cancel" };
+		{ 12, 62, 44, 386 }, StaticText { disabled, "" };
+		{ 50, 62, 98, 386 }, StaticText { disabled, "" };
+		{ 14, 16, 46, 48 }, Icon { disabled, 1 };
+	}
+};
+
 resource 'WIND' (128) {
 	{ 42, 20, 466, 620 }, noGrowDocProc, invisible, goAway, 0, "Updraft", centerMainScreen
 };
@@ -89,8 +109,13 @@ resource 'SIZE' (-1) {
 	reserved, acceptSuspendResumeEvents, reserved, canBackground, doesActivateOnFGSwitch, backgroundAndForeground,
 	dontGetFrontClicks, ignoreChildDiedEvents, is32BitCompatible, isHighLevelEventAware, localAndRemoteHLEvents,
 	notStationeryAware, dontUseTextEditServices, reserved, reserved, reserved,
+#ifdef UPDRAFT_68K
+	4 * 1024 * 1024,
+	2 * 1024 * 1024
+#else
 	10 * 1024 * 1024,
 	6 * 1024 * 1024
+#endif
 };
 
 // The dialog above in the look of the system: its background and its text and button controls.

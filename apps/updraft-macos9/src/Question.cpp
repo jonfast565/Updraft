@@ -1,6 +1,7 @@
 #include "Question.h"
 
 #include "MacFile.h"
+#include "MacSystem.h"
 #include "Platinum.h"
 #include "updraft/base/Text.h"
 
@@ -22,8 +23,10 @@ public:
         set(kText, q.text);
         set(kLine, q.answer);
         SelectDialogItemText(m_dialog, kLine, 0, 32767);
-        SetDialogDefaultItem(m_dialog, kYes);
-        SetDialogCancelItem(m_dialog, kCancel);
+        if (!MacSystem::before7()) {   // Return presses the first button on System 6, too
+            SetDialogDefaultItem(m_dialog, kYes);
+            SetDialogCancelItem(m_dialog, kCancel);
+        }
         ShowWindow(m_dialog);
     }
     ~LineDialog() { DisposeDialog(m_dialog); }
