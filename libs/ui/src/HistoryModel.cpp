@@ -1,0 +1,157 @@
+#include "updraft/ui/HistoryModel.h"
+
+#include "updraft/base/Progress.h"
+#include "updraft/ui/Moments.h"
+#include "updraft/ui/WorkWords.h"
+
+#include <QClipboard>
+#include <QGuiApplication>
+#include <QLocale>
+
+#include <algorithm>
+#include <map>
+
+namespace updraft::ui {
+
+using ui_style::Tone;
+
+HistoryModel::HistoryModel(QtAgentClient *agent, QObject *parent) : QAbstractListModel(parent), m_agent(agent)
+{
+    connect(agent, &QtAgentClient::historyChanged, this, &HistoryModel::refresh);
+    connect(agent, &QtAgentClient::jobsChanged, this, &HistoryModel::refresh);
+    connect(agent, &QtAgentClient::workChanged, this, &HistoryModel::refresh);   // a paused install says so here too
+    refresh();
+}
+
+HistoryModel::Entry HistoryModel::install(const QJsonObject &j, const QJsonArray &work)
+{
+    static const std::map<QString, std::pair<const char *, Tone>> results{
+        {QStringLiteral("succeeded"), {"Succeeded", Tone::Success}}, {QStringLiteral("failed"), {"Failed", Tone::Danger}},
+        {QStringLiteral("rolledback"), {"Rolled back", Tone::Warning}}, {QStringLiteral("running"), {"Running", Tone::Accent}},
+        {QStringLiteral("paused"), {"Paused", Tone::Warning}}};
+    Entry e;
+    const QString state = j.value(u"state").toString(), from = j.value(u"from").toString(), product = j.value(u"product").toString();
+    const QString kind = j.value(u"kind").toString(), version = j.value(u"version").toString();
+    const auto r = results.find(state);
+    e.at = Moments::parse(j.value(u"started").toString());
+    e.result = r == results.end() ? state : tr(r->second.first);
+    e.tone = r == results.end() ? Tone::Neutral : r->second.second;
+    if (WorkWords::held(WorkWords::forJob(work, j.value(u"job").toInt(-1)))) { e.result = tr("Paused"); e.tone = Tone::Warning; }
+    if (WorkWords::stopped(j)) { e.result = tr("Stopped"); e.tone = Tone::Neutral; }
+    const QString way = from.isEmpty() ? version : tr("%1 to %2").arg(from, version);
+    e.title = kind == u"update" ? tr("Update %1 %2").arg(product, way) : kind == u"rollback" ? tr("Roll back %1 %2").arg(product, way) : tr("Install %1 %2").arg(product, way);
+    if (const double s = j.value(u"seconds").toDouble(-1); s >= 0) e.took = QString::fromStdString(base::ProgressText::duration(s));
+    e.install = true;
+    e.problem = !WorkWords::stopped(j) && (state == u"failed" || state == u"rolledback");
+    if (e.problem) e.text = j.value(u"error").toString();
+    e.key = QStringLiteral("job:%1").arg(j.value(u"job").toInt());
+    return e;
+}
+
+HistoryModel::Entry HistoryModel::note(const QJsonObject &o)
+{
+    Entry e;
+    const QString level = o.value(u"level").toString().toLower(), product = o.value(u"product").toString(), message = o.value(u"message").toString();
+    const bool error = level.startsWith(u"err"), warning = level.startsWith(u"warn");
+    e.at = Moments::parse(o.value(u"ts").toString());
+    e.result = error ? tr("Error") : warning ? tr("Warning") : tr("Note");
+    e.tone = error ? Tone::Danger : warning ? Tone::Warning : Tone::Neutral;
+    e.title = product.isEmpty() ? message : tr("%1: %2").arg(product, message);
+    e.text = message;
+    e.problem = error || warning;
+    e.key = o.value(u"ts").toString() + message;
+    return e;
+}
+
+QList<HistoryModel::Entry> HistoryModel::merged(const QJsonArray &jobs, const QJsonArray &events, const QJsonArray &work, Show show)
+{
+    QList<Entry> all;
+    for (const QJsonValue &j : jobs) all << install(j.toObject(), work);
+    if (show != Installs) for (const QJsonValue &e : events) all << note(e.toObject());
+    if (show == Problems) all.removeIf([](const Entry &e) { return !e.problem; });
+    std::stable_sort(all.begin(), all.end(), [](const Entry &a, const Entry &b) { return a.at > b.at; });
+    return all;
+}
+
+int HistoryModel::rowCount(const QModelIndex &parent) const { return parent.isValid() ? 0 : int(m_entries.size()); }
+
+QHash<int, QByteArray> HistoryModel::roleNames() const
+{
+    return {{KeyRole, "key"}, {DayRole, "day"}, {TitleRole, "title"}, {ResultRole, "result"}, {ToneRole, "tone"}, {TimeRole, "time"}};
+}
+
+QVariant HistoryModel::data(const QModelIndex &index, int role) const
+{
+    if (!checkIndex(index, CheckIndexOption::IndexIsValid)) return {};
+    const Entry &e = m_entries[index.row()];
+    switch (role) {
+    case KeyRole: return e.key;
+    case DayRole: return Moments::day(e.at.date());
+    case Qt::DisplayRole: case TitleRole: return QString(e.title).replace(u'\n', u' ');
+    case ResultRole: return e.result;
+    case ToneRole: return int(e.tone);
+    case TimeRole: return QLocale().toString(e.at.time(), QLocale::ShortFormat);
+    default: return {};
+    }
+}
+
+void HistoryModel::refresh()
+{
+    QList<Entry> next = merged(m_agent->jobs(), m_agent->history(), m_agent->work(), m_show);
+    if (next != m_entries) {
+        beginResetModel();
+        m_entries = std::move(next);
+        endResetModel();
+    }
+    if (!chosen()) m_current = m_entries.isEmpty() ? QString() : m_entries.first().key;
+    emit refreshed();
+}
+
+void HistoryModel::setShow(int show)
+{
+    if (show == m_show || show < Installs || show > All) return;
+    m_show = Show(show);
+    refresh();
+}
+
+void HistoryModel::select(const QString &key)
+{
+    if (key == m_current) return;
+    m_current = key;
+    emit refreshed();
+}
+
+HistoryModel::Entry HistoryModel::selected() const
+{
+    for (const Entry &e : m_entries) if (e.key == m_current) return e;
+    return {};
+}
+
+QString HistoryModel::about() const
+{
+    const Entry e = selected();
+    if (e.key.isEmpty()) return {};
+    const QString when = QLocale().toString(e.at, QLocale::ShortFormat);
+    return e.took.isEmpty() ? when : tr("%1, took %2").arg(when, e.took);
+}
+
+bool HistoryModel::hasOlder() const
+{
+    const auto full = [](const QJsonArray &a, int limit) { return a.size() >= limit && limit < kMost; };
+    return full(m_agent->history(), m_agent->historyLimit()) || full(m_agent->jobs(), m_agent->jobsLimit());
+}
+
+void HistoryModel::loadOlder()
+{
+    m_agent->loadHistory(kMost);
+    m_agent->loadJobs(kMost);
+}
+
+void HistoryModel::copy() const
+{
+    QStringList lines{title(), result(), about(), text()};
+    lines.removeAll(QString());
+    QGuiApplication::clipboard()->setText(lines.join(u'\n'));
+}
+
+} // namespace updraft::ui

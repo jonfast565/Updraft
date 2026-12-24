@@ -174,6 +174,20 @@ Shape shapeFor(Glyph g)
         p.addEllipse(QPointF(9, 8), 2.4, 2.4);
         p.addEllipse(QPointF(15, 16), 2.4, 2.4);
         break;
+    case Glyph::More:
+        for (const qreal x : {5.5, 12.0, 18.5}) s.fill.addEllipse(QPointF(x, 12), 1.6, 1.6);
+        break;
+    case Glyph::Down:
+        poly(p, {{7, 10}, {12, 15}, {17, 10}});
+        break;
+    case Glyph::Search:
+        circle(p, 10.5, 10.5, 6);
+        poly(p, {{15, 15}, {20, 20}});
+        break;
+    case Glyph::Copy:
+        p.addRoundedRect(QRectF(8.5, 8.5, 11.5, 11.5), 2, 2);
+        poly(p, {{15.5, 5}, {15.5, 4}, {4, 4}, {4, 15.5}, {5, 15.5}});
+        break;
     }
     return s;
 }

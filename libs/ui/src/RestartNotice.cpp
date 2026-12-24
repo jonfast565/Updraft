@@ -1,6 +1,6 @@
 #include "updraft/ui/RestartNotice.h"
 
-#include "updraft/ui/MainWindow.h"
+#include "updraft/ui/Moments.h"
 #include "updraft/ui_style/Icons.h"
 #include "updraft/ui_style/InfoBubble.h"
 #include "updraft/ui_style/Metrics.h"
@@ -80,13 +80,13 @@ void RestartNotice::setPlan(const client::RestartPlan &plan)
 {
     m_plan = plan;
     const bool going = plan.phase == Phase::Restarting;
-    m_headline->setText(going ? tr("This computer is restarting.") : tr("This computer restarts %1.").arg(MainWindow::friendlyAt(local(plan.at))));
+    m_headline->setText(going ? tr("This computer is restarting.") : tr("This computer restarts %1.").arg(Moments::ahead(local(plan.at))));
     QStringList lines{going ? QString() : tr("Save your work.")};
     if (!plan.by.empty()) lines << tr("Asked by %1.").arg(QString::fromStdString(plan.by));
     if (!going && !plan.postpone) lines << tr("It can't be put off any longer.");
     lines.removeAll(QString());
     m_details->setText(lines.join(u' '));
-    const QString latest = MainWindow::friendlyAt(local(plan.latest));
+    const QString latest = Moments::ahead(local(plan.latest));
     m_latest->setText(tr("Postpone to %1").arg(latest));
     m_latest->setAccessibleName(tr("Postpone the restart to %1, the latest possible").arg(latest));
     m_latest->setVisible(plan.postpone);

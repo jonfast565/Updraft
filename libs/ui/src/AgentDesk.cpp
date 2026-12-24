@@ -1,0 +1,131 @@
+#include "updraft/ui/AgentDesk.h"
+
+#include "updraft/ui/Moments.h"
+#include "updraft/ui/WorkWords.h"
+
+#include <QLocale>
+
+#include <map>
+
+namespace updraft::ui {
+
+using client::TrayState;
+using ui_style::Tone;
+
+AgentDesk::AgentDesk(QtAgentClient *agent, notify::Notifier *notifier, QObject *parent)
+    : QObject(parent), m_agent(agent), m_notifier(notifier), m_updates(agent), m_page(agent, &m_updates), m_history(agent)
+{
+    connect(&m_updates, &UpdatesModel::refreshed, this, &AgentDesk::refresh);
+    connect(agent, &QtAgentClient::workAnswered, this, &AgentDesk::answered);
+    connect(agent, &QtAgentClient::requestFailed, this, [this](const QString &method, const QString &error) {
+        say({QStringLiteral("request"), failureText(method, error), Tone::Danger});
+    });
+    connect(&m_page, &ProductPage::setupFailed, this, [this](const QString &product) {
+        say({QStringLiteral("request"), tr("The setup of %1 did not open.").arg(product), Tone::Danger});
+    });
+    connect(notifier, &notify::Notifier::changed, this, &AgentDesk::notificationsChanged);
+    refresh();
+}
+
+void AgentDesk::setPlace(int place)
+{
+    if (place == m_place || place < Updates || place > Computer) return;
+    m_place = place;
+    emit placeChanged();
+}
+
+void AgentDesk::refresh()
+{
+    const QString checkError = m_agent->status().value(u"lastCheckError").toString();
+    tell({QStringLiteral("check"), checkError.isEmpty() ? QString() : tr("The last check failed: %1").arg(checkError), Tone::Warning});
+    const QJsonArray work = m_agent->work();
+    bool held = false;
+    for (const QJsonValue &w : work) held |= WorkWords::held(w.toObject());
+    if (work.isEmpty() || held) clear(QStringLiteral("work"));   // it ended or holds: its row says so
+    emit changed();
+}
+
+void AgentDesk::answered(const QString &op, const QString &error, bool pending)
+{
+    if (error.isEmpty() && !pending) return clear(QStringLiteral("work"));   // done: the work itself says so
+    say({error.isEmpty() ? QStringLiteral("work") : QStringLiteral("refused"), WorkWords::answerText(op, error, pending), error.isEmpty() ? Tone::Neutral : Tone::Warning});
+}
+
+void AgentDesk::say(const Message &m)
+{
+    m_message = m;
+    emit messageChanged();
+}
+
+void AgentDesk::tell(const Message &m)
+{
+    if (m_told.value(m.key) == m.text) return;
+    m_told.insert(m.key, m.text);
+    if (m.text.isEmpty()) clear(m.key);
+    else say(m);
+}
+
+void AgentDesk::clear(const QString &key)
+{
+    if (m_message.key == key) say({});
+}
+
+std::pair<QString, Tone> AgentDesk::summary() const
+{
+    if (!online()) return {tr("Updater not running"), Tone::Danger};
+    if (paused()) return {tr("Updates paused"), Tone::Warning};
+    if (WorkWords::held(WorkWords::forJob(m_agent->work(), m_agent->progress().value(u"job").toInt(-1)))) return {tr("Install paused"), Tone::Warning};
+    switch (m_agent->trayState()) {
+    case TrayState::Working: return {tr("Installing"), Tone::Accent};
+    case TrayState::Checking: return {tr("Checking"), Tone::Accent};
+    case TrayState::Error: return {tr("Check failed"), Tone::Warning};
+    default: break;
+    }
+    if (m_updates.ready() > 0) return {tr("Updates ready"), Tone::Accent};
+    if (!m_agent->status().contains(u"lastCheck")) return {tr("Not checked yet"), Tone::Neutral};
+    return {tr("Nothing to install"), Tone::Success};
+}
+
+QString AgentDesk::lastCheck() const
+{
+    const QJsonObject s = m_agent->status();
+    if (!online()) return {};
+    if (checking()) return tr("Checking now");
+    return s.contains(u"lastCheck") ? tr("Checked: %1").arg(Moments::past(Moments::parse(s.value(u"lastCheck").toString()))) : QString();
+}
+
+QVariantList AgentDesk::facts() const
+{
+    const QJsonObject s = m_agent->status();
+    if (!online() || s.isEmpty()) return {};
+    const auto text = [&s](QStringView key) { return s.value(key).toString(); };
+    const QString number = s.contains(u"policySerial") ? QString::number(qint64(s.value(u"policySerial").toDouble())) : tr("None yet");
+    const QDateTime until = Moments::parse(text(u"policyExpires"));
+    const auto fact = [](const QString &label, const QString &value) { return QVariantMap{{QStringLiteral("label"), label}, {QStringLiteral("value"), value}}; };
+    return {fact(tr("Computer"), text(u"machineId")), fact(tr("System"), text(u"platform")),
+            fact(tr("Update policy"), until.isValid() ? tr("%1, valid until %2").arg(number, QLocale().toString(until, QLocale::ShortFormat)) : number),
+            fact(tr("Last check"), s.contains(u"lastCheck") ? Moments::past(Moments::parse(text(u"lastCheck"))) : tr("Never")),
+            fact(tr("Updates"), paused() ? tr("Paused") : s.contains(u"deferred") ? tr("Put off: %1").arg(text(u"deferred")) : tr("On"))};
+}
+
+QVariantList AgentDesk::notifications() const
+{
+    QVariantList all;
+    for (const notify::NotificationCategory &c : m_notifier->categories())
+        all << QVariantMap{{QStringLiteral("id"), c.id}, {QStringLiteral("title"), c.title}, {QStringLiteral("hint"), c.description}, {QStringLiteral("on"), m_notifier->enabled(c.id)}};
+    return all;
+}
+
+QString AgentDesk::failureText(const QString &method, const QString &error)
+{
+    static const std::map<QString, const char *> what{
+        {QStringLiteral("checkNow"), "The check did not start"}, {QStringLiteral("install"), "The install did not start"},
+        {QStringLiteral("rollback"), "It was not rolled back"}, {QStringLiteral("approve"), "The update was not accepted"},
+        {QStringLiteral("skip"), "The version was not skipped"}, {QStringLiteral("setChannel"), "The channel was not changed"},
+        {QStringLiteral("pause"), "Updates were not paused"}, {QStringLiteral("resume"), "Updates were not resumed"},
+        {QStringLiteral("launchInstaller"), "The installer did not start"}};
+    const auto it = what.find(method);
+    return tr("%1: %2").arg(it == what.end() ? tr("The agent refused") : tr(it->second), error);
+}
+
+} // namespace updraft::ui

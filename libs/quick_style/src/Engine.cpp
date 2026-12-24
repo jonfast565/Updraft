@@ -1,0 +1,65 @@
+#include "updraft/quick_style/Engine.h"
+
+#include "updraft/quick_style/Graphics.h"
+
+#include <QNetworkAccessManager>
+#include <QNetworkReply>
+#include <QQmlAbstractUrlInterceptor>
+#include <QQmlComponent>
+#include <QQmlNetworkAccessManagerFactory>
+
+namespace updraft::quick_style {
+
+namespace {
+
+class NoNetwork : public QNetworkAccessManager {
+public:
+    using QNetworkAccessManager::QNetworkAccessManager;
+protected:
+    QNetworkReply *createRequest(Operation op, const QNetworkRequest &r, QIODevice *data) override
+    {
+        if (Engine::compiledIn(r.url())) return QNetworkAccessManager::createRequest(op, r, data);
+        return QNetworkAccessManager::createRequest(GetOperation, QNetworkRequest(QUrl(QStringLiteral("qrc:/refused"))), nullptr);
+    }
+};
+
+} // namespace
+
+class Engine::Guard : public QQmlAbstractUrlInterceptor, public QQmlNetworkAccessManagerFactory {
+public:
+    // qmldir files of Qt's own modules are on the disk; pictures and other files never are.
+    QUrl intercept(const QUrl &url, DataType type) override
+    {
+        return compiledIn(url) || (type != UrlString && url.isLocalFile()) ? url : QUrl();
+    }
+    QNetworkAccessManager *create(QObject *parent) override { return new NoNetwork(parent); }
+};
+
+bool Engine::compiledIn(const QUrl &url) { return url.isEmpty() || url.isRelative() || url.scheme() == u"qrc" || url.scheme() == u"image"; }
+
+Engine::Engine(QObject *parent) : QQmlEngine(parent), m_guard(new Guard)
+{
+    addImportPath(QStringLiteral(":/updraft/modules"));   // first, so before Qt's own
+    addUrlInterceptor(m_guard.get());
+    setNetworkAccessManagerFactory(m_guard.get());
+}
+
+Engine::~Engine()
+{
+    removeUrlInterceptor(m_guard.get());
+    setNetworkAccessManagerFactory(nullptr);
+}
+
+std::unique_ptr<QQuickWindow> Engine::window(const char *module, const char *type, const QVariantMap &properties)
+{
+    QQmlComponent c(this);
+    c.loadFromModule(module, type);
+    QObject *made = c.createWithInitialProperties(properties);
+    auto *w = qobject_cast<QQuickWindow *>(made);
+    if (!w) qFatal("%s.%s: %s", module, type, qPrintable(c.errorString()));
+    QQmlEngine::setObjectOwnership(w, QQmlEngine::CppOwnership);
+    Graphics::watch(w);
+    return std::unique_ptr<QQuickWindow>(w);
+}
+
+} // namespace updraft::quick_style

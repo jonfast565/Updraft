@@ -1,6 +1,6 @@
 #include "updraft/ui/RestartController.h"
 
-#include "updraft/ui/MainWindow.h"
+#include "updraft/ui/Moments.h"
 #include "updraft/ui_style/Icons.h"
 
 namespace updraft::ui {
@@ -36,7 +36,7 @@ void RestartController::onPlan(client::RestartClient *from, const std::optional<
     const bool moved = !m_plan || m_plan->at != plan->at;
     m_from = from;
     m_plan = plan;
-    const QString when = MainWindow::friendlyAt(at(*plan));
+    const QString when = Moments::ahead(at(*plan));
     m_action.setText(tr("Restarts %1…").arg(when));
     m_action.setVisible(true);
     if (m_notice) m_notice->setPlan(*plan);

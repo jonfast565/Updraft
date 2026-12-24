@@ -1,7 +1,7 @@
 #include "updraft/ui/ProductView.h"
 
 #include "updraft/base/Version.h"
-#include "updraft/ui/MainWindow.h"
+#include "updraft/ui/Moments.h"
 
 #include <QFileInfo>
 
@@ -30,7 +30,7 @@ ProductView::Status ProductView::pendingStatus() const
     const QJsonObject p = pending();
     if (p.value(u"reason").toString() == u"in-use") return {QObject::tr("Close %1").arg(openApplication(p)), Tone::Warning};
     const QDateTime at = QDateTime::fromString(p.value(u"installAt").toString(), Qt::ISODate);
-    if (at.isValid()) return {QObject::tr("Installs %1").arg(MainWindow::friendlyAt(at)), Tone::Accent};
+    if (at.isValid()) return {QObject::tr("Installs %1").arg(Moments::ahead(at)), Tone::Accent};
     if (!p.value(u"approved").toBool()) return {QObject::tr("Ready to install"), Tone::Accent};
     return {p.value(u"when").toString() == u"window" ? QObject::tr("Installs later") : QObject::tr("Installing"), Tone::Accent};
 }

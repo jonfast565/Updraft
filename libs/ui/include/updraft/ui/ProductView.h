@@ -11,7 +11,8 @@ namespace updraft::ui {
 class UPDRAFT_UI_EXPORT ProductView {
 public:
     struct Status { QString text; ui_style::Tone tone = ui_style::Tone::Neutral; };
-    explicit ProductView(QJsonObject product = {}) : m_o(std::move(product)) {}
+    ProductView() = default;
+    explicit ProductView(QJsonObject product) : m_o(std::move(product)) {}
 
     bool empty() const { return m_o.isEmpty(); }
     QString name() const { return text(u"name"); }
@@ -20,6 +21,8 @@ public:
     QString target() const { return text(u"target"); }
     QString channel() const { return text(u"channel"); }
     QJsonObject pending() const { return m_o.value(u"pending").toObject(); }
+    bool repairable() const { return m_o.value(u"repairable").toBool(); }
+    QString changeDir() const { return text(u"changeDir"); }   // where its own setup can change it, "" when it has none
     QString available() const;       // the version on offer, "" when it is the installed one or there is none
     // A downloaded release the person can decide about; not one that was only fetched ahead of its time.
     bool asks() const;

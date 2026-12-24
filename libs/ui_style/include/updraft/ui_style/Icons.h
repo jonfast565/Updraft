@@ -32,6 +32,10 @@ enum class Glyph {
     Overview,   // four tiles
     Rollout,    // rings widening
     Settings,   // sliders
+    More,       // three dots
+    Down,       // chevron
+    Search,
+    Copy,
 };
 
 // An icon that takes its colour from the application palette when it is painted (WindowText; PlaceholderText when

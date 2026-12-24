@@ -5,9 +5,10 @@
 #include "updraft/io/Metered.h"
 #include "updraft/io/QtNetwork.h"
 #include "updraft/io/QtReactor.h"
+#include "updraft/quick_style/Graphics.h"
+#include "updraft/ui/AgentWindow.h"
 #include "updraft/ui/AppLife.h"
 #include "updraft/ui/DeskController.h"
-#include "updraft/ui/MainWindow.h"
 #include "updraft/ui/QuitSignals.h"
 #include "updraft/ui/SingleInstance.h"
 #include "updraft/ui/RestartController.h"
@@ -23,6 +24,7 @@ using namespace updraft;
 
 int main(int argc, char **argv)
 {
+    const quick_style::Graphics graphics(argc, argv);   // before everything it would have to wait for
     QApplication app(argc, argv);
     QApplication::setApplicationName("Updraft");
     QApplication::setWindowIcon(ui_style::brandIcon());   // dialogs and the window fallback (Linux, Windows taskbar)
@@ -66,19 +68,19 @@ int main(int argc, char **argv)
     }
 
     ui::QtAgentClient agentClient(candidates);
-    ui::MainWindow window(&agentClient);
     ui::TrayController tray(&agentClient);
+    ui::AgentWindow window(&agentClient, tray.notifier());
     ui::DeskController::Options deskOptions;
     ui::DeskController desk(candidates, tray.notifier(), deskOptions);   // screen sharing, when an agent's owner turned it on
     ui::RestartController restarts(candidates, tray.notifier());
     tray.insertUnderStatus(restarts.menuAction());
-    QObject::connect(&tray, &ui::TrayController::openWindowRequested, &window, [&] { window.show(); window.raise(); window.activateWindow(); });
-    QObject::connect(&instance, &ui::SingleInstance::showRequested, &window, [&] { window.show(); window.raise(); window.activateWindow(); });
+    QObject::connect(&tray, &ui::TrayController::openWindowRequested, &window, &ui::AgentWindow::show);
+    QObject::connect(&instance, &ui::SingleInstance::showRequested, &window, &ui::AgentWindow::show);
     QObject::connect(&tray, &ui::TrayController::quitRequested, &app, &QApplication::quit);
-    QObject::connect(&window, &ui::MainWindow::notificationsRequested, &tray, &ui::TrayController::showNotificationSettings);
-    QObject::connect(&window, &ui::MainWindow::quitRequested, &app, &QApplication::quit);
+    QObject::connect(&tray, &ui::TrayController::notificationSettingsRequested, &window, &ui::AgentWindow::showNotifications);
+    QObject::connect(&window, &ui::AgentWindow::quitRequested, &app, &QApplication::quit);
     ui::AppLife life({[&tray] { return tray.reachable(); }, [&desk, &embedded] { return desk.running() || (embedded && embedded->engine().busy()); }});
-    QObject::connect(&window, &ui::MainWindow::closed, &life, &ui::AppLife::check);
+    QObject::connect(&window, &ui::AgentWindow::closed, &life, &ui::AppLife::check);
     QObject::connect(&life, &ui::AppLife::quit, &app, &QApplication::quit);
     ui::QuitSignals quitSignals;   // a kill lets go of the keyboard and mouse first
     QObject::connect(&quitSignals, &ui::QuitSignals::quitRequested, &app, &QApplication::quit);

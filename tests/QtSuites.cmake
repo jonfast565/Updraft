@@ -47,6 +47,7 @@ updraft_add_test(tst_uds_sysrules_qt QT QT_APP SOURCES parity/uds/tst_uds_sysrul
 updraft_add_test(tst_uds_registry_qt QT QT_APP SOURCES parity/uds/tst_uds_registry_qt.cpp LIBS Updraft::uds_runtime Qt6::Core)
 if(TARGET Qt6::Widgets)
   updraft_add_qt_test(tst_ui SOURCES gui/ui/tst_ui.cpp LIBS Updraft::ui Updraft::agent Updraft::package Updraft::uds_lang updraft_testsupport Qt6::Widgets)
+  updraft_add_qt_test(tst_agent_looks SOURCES gui/ui/tst_agent_looks.cpp LIBS Updraft::ui Updraft::ipc Qt6::Widgets Qt6::Quick)
   target_compile_definitions(tst_ui PRIVATE UPDRAFTCTL_EXE="$<TARGET_FILE:updraftctl>")
   add_dependencies(tst_ui updraftctl)
   # tst_ui runs the agent fixture on Qt's network (or curl, with UPDRAFT_TEST_HTTP=curl; see gui/support/GuiTestNetwork.h).

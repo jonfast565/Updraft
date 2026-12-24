@@ -1,0 +1,50 @@
+import QtQuick
+import QtQuick.Templates as T
+
+// A few choices side by side, one of them on.
+Rectangle {
+    id: choice
+    property var options: []
+    property int current: 0
+    property string name
+    signal picked(int index)
+    implicitWidth: row.implicitWidth + 6
+    implicitHeight: 30
+    radius: 9
+    color: Theme.hover
+    Accessible.role: Accessible.PageTabList
+    Accessible.name: name
+    Row {
+        id: row
+        x: 3
+        y: 3
+        Repeater {
+            model: choice.options
+            T.AbstractButton {
+                id: option
+                required property int index
+                required property string modelData
+                objectName: "choice" + index
+                text: modelData
+                implicitWidth: words.implicitWidth + 20
+                implicitHeight: 24
+                focusPolicy: Qt.StrongFocus
+                checked: index === choice.current
+                onClicked: choice.picked(index)
+                Accessible.role: Accessible.PageTab
+                Accessible.name: text
+                Accessible.selected: checked
+                contentItem: UText {
+                    id: words
+                    text: option.text
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
+                    wrapMode: Text.NoWrap
+                    font.weight: option.checked ? Font.DemiBold : Font.Normal
+                    color: option.checked ? Theme.ink : Theme.muted
+                }
+                background: Rectangle { radius: 7; color: option.checked ? Theme.page : "transparent"; UFocus { shown: option.visualFocus } }
+            }
+        }
+    }
+}

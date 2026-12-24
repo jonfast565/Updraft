@@ -1,0 +1,28 @@
+#pragma once
+#include "updraft/quick_style/Export.h"
+
+#include <QQmlEngine>
+#include <QQuickWindow>
+#include <QVariantMap>
+
+#include <memory>
+
+namespace updraft::quick_style {
+
+// The QML engine of our windows. Everything they are made of is compiled in: whatever else is asked for, from the disk or
+// the network, is refused.
+class UPDRAFT_QUICK_STYLE_EXPORT Engine : public QQmlEngine {
+    Q_OBJECT
+public:
+    explicit Engine(QObject *parent = nullptr);
+    ~Engine() override;
+    // A window of a module, not yet shown. A fault in the QML is ours, so it ends the program with its message.
+    std::unique_ptr<QQuickWindow> window(const char *module, const char *type, const QVariantMap &properties = {});
+    static bool compiledIn(const QUrl &url);
+
+private:
+    class Guard;
+    std::unique_ptr<Guard> m_guard;
+};
+
+} // namespace updraft::quick_style
