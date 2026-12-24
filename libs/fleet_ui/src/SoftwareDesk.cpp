@@ -1,15 +1,42 @@
 #include "updraft/fleet_ui/SoftwareDesk.h"
 
+#include "updraft/qt_convert/QtText.h"
+
 namespace updraft::fleet_ui {
 
-using ui_style::Tone;
+using software_ui::SoftwareShelf;
 
 SoftwareDesk::SoftwareDesk(ConsoleCore *core, QObject *parent)
-    : QObject(parent), m_core(core), m_list({"text", "line", "tone"}), m_versions({"version", "machines", "share", "note"})
+    : QObject(parent), m_core(core), m_catalog(core), m_sorting(core, m_catalog.store()), m_shelf(m_catalog.store()->pictures()), m_versions({"version", "machines", "share", "note"})
 {
     connect(core->client(), &QtFleetClient::machinesChanged, this, &SoftwareDesk::refresh);
-    connect(core->client(), &QtFleetClient::connectionChanged, this, &SoftwareDesk::changed);
+    connect(core->client(), &QtFleetClient::connectionChanged, this, &SoftwareDesk::show);
     connect(core->session(), &SessionController::changed, this, &SoftwareDesk::changed);
+    connect(&m_catalog, &CatalogDesk::changed, this, &SoftwareDesk::show);             // names and pictures come from it
+    connect(&m_shelf, &SoftwareShelf::currentChanged, this, &SoftwareDesk::show);
+    connect(&m_sorting, &SortingDesk::packageWanted, this, [this](const QString &id) {
+        m_catalog.shelf()->clearFilters();
+        m_catalog.shelf()->select(id);
+        setView(Catalogue);
+    });
+    connect(m_catalog.form(), &PackageForm::finished, this, [this] { setView(Catalogue); });
+}
+
+void SoftwareDesk::keepIn(QSettings *settings)
+{
+    m_shelf.keepIn(settings);
+    m_catalog.shelf()->keepIn(settings);
+    const auto same = [](SoftwareShelf *from, SoftwareShelf *to) { connect(from, &SoftwareShelf::viewChanged, to, [from, to] { to->setIcons(from->icons()); }); };   // one choice for both views
+    same(&m_shelf, m_catalog.shelf());
+    same(m_catalog.shelf(), &m_shelf);
+}
+
+void SoftwareDesk::setView(int view)
+{
+    if (view == m_view || view < Catalogue || view > Installed) return;
+    m_view = view;
+    emit viewChanged();
+    emit changed();
 }
 
 void SoftwareDesk::refresh()
@@ -23,21 +50,21 @@ void SoftwareDesk::empty()
 {
     m_got = false;
     m_products.clear();
-    m_chosen.clear();
-    show();
-}
-
-void SoftwareDesk::choose(const QString &product)
-{
-    if (product == m_chosen || m_list.rowOf(product) < 0) return;
-    m_chosen = product;
+    m_shelf.select({});
+    m_catalog.shelf()->select({});
     show();
 }
 
 SoftwarePage::Product SoftwareDesk::product() const
 {
-    for (const auto &p : m_products) if (p.name == m_chosen) return p;
+    for (const auto &p : m_products) if (p.name == chosen()) return p;
     return {};
+}
+
+CatalogDesk::Item SoftwareDesk::one() const
+{
+    const auto *i = m_shelf.item(chosen());
+    return i ? *i : CatalogDesk::Item();
 }
 
 QString SoftwareDesk::lineOf(const SoftwarePage::Product &p)
@@ -47,12 +74,29 @@ QString SoftwareDesk::lineOf(const SoftwarePage::Product &p)
     return p.newest.isEmpty() ? tr("%1, all on the same version").arg(machines) : p.machines == 1 ? tr("%1, on %2").arg(machines, p.newest) : tr("%1, all on %2").arg(machines, p.newest);
 }
 
+// What the machines have, by the names and pictures of the catalogue; the version is the newest that one of them has.
 void SoftwareDesk::show()
 {
-    QList<QVariantMap> rows, versions;
-    for (const auto &p : m_products) rows << QVariantMap{{"key", p.name}, {"text", p.name}, {"line", lineOf(p)}, {"tone", int(p.behind > 0 ? Tone::Warning : Tone::Neutral)}};
-    m_list.put(rows);
-    if (m_list.rowOf(m_chosen) < 0) m_chosen = m_products.isEmpty() ? QString() : m_products.first().name;
+    QList<SoftwareShelf::Group> categories;
+    for (const auto &c : m_catalog.store()->catalog().categories) categories << SoftwareShelf::Group{QString::fromStdString(c.id), QString::fromStdString(c.name), QString::fromStdString(c.parent), {}};
+    m_shelf.groups(categories, {});
+    if (!m_got) m_shelf.waiting(problem().isEmpty() ? SoftwareShelf::Loading : SoftwareShelf::Failed);
+    else {
+        QList<CatalogDesk::Item> all;
+        for (const auto &p : m_products) {
+            CatalogDesk::Item i = m_catalog.item(p.name, nullptr);
+            const bool behind = p.behind > 0;
+            i.installed = true;
+            i.version = p.newest;
+            i.line = CatalogDesk::machinesText(p);
+            i.standing = behind ? SoftwareOffer::Standing::UpdateReady : SoftwareOffer::Standing::Installed;
+            i.tone = behind ? ui_style::Tone::Warning : ui_style::Tone::Neutral;
+            i.rank = int(i.standing);
+            all << i;
+        }
+        m_shelf.put(all);
+    }
+    QList<QVariantMap> versions;
     const auto p = product();
     for (const auto &v : p.versions) {
         const QString text = v.version.isEmpty() ? tr("Unknown") : v.version;
@@ -69,30 +113,20 @@ QString SoftwareDesk::vendor() const
     return p.vendorMachines == p.machines ? tr("Installed by the vendor's own installer.") : tr("Installed by the vendor's own installer on %1.").arg(p.vendorMachines);
 }
 
-int SoftwareDesk::state() const
-{
-    if (!m_products.isEmpty()) return Shown;
-    if (!m_got) return m_core->client()->problem().isEmpty() ? Loading : Failed;
-    return Empty;
-}
-
-QString SoftwareDesk::title() const
-{
-    static const QHash<int, QString> titles{{Loading, tr("Loading")}, {Empty, tr("No software reported yet")}, {Failed, tr("The software can't be loaded")}};
-    return titles.value(state());
-}
-
-QString SoftwareDesk::words() const
-{
-    return state() == Empty ? tr("Agents have not reported any products.") : state() == Failed ? m_core->client()->problem() : QString();
-}
-
 QString SoftwareDesk::whyNot() const { return m_core->session()->gate()->may("operator") ? QString() : m_core->session()->gate()->why("operator"); }
 
 void SoftwareDesk::push()
 {
     const auto p = product();
     if (!p.name.isEmpty()) m_core->openPush(fleet::CommandAction::Install, p.name, {}, nullptr, p.behind > 0 ? p.newest : QString());
+}
+
+void SoftwareDesk::offer() { if (!chosen().isEmpty() && !offered()) m_catalog.offer(chosen()); }
+
+void SoftwareDesk::close()
+{
+    m_shelf.select({});
+    m_catalog.close();
 }
 
 } // namespace updraft::fleet_ui

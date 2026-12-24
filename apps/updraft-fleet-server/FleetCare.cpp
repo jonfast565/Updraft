@@ -3,6 +3,7 @@
 #include "FleetFields.h"
 #include "ForgottenMachines.h"
 #include "MachineAbout.h"
+#include "MachineSorting.h"
 #include "SoftwareStore.h"
 #include "WakeStore.h"
 
@@ -167,7 +168,7 @@ void FleetCare::changeAbout(const ResponderPtr &s, const Request &r, const std::
     const auto known = m_machines.known();
     for (const std::string &id : machines)
         if (!known.contains(id)) return refuse(s, r, 404, "unknown machine");
-    if (!MachineAbout(m_db).change(machines, *change, who, Time::now(), &why)) return refuse(s, r, 400, why);
+    if (!MachineAbout(m_db).change(machines, *change, MachineSorting::categories(m_db), who, Time::now(), &why)) return refuse(s, r, 400, why);
     m_audit.changed("tags-changed", machines.size() == 1 ? machines[0] : std::string(), change->summary().set("machines", std::int64_t(machines.size())), Time::now());
     m_changed({"machines", "compliance"});
     answer(s);

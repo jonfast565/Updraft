@@ -214,8 +214,8 @@ public:
             const MachineAbout about(*s.db);
             std::string why;
             const auto change = [&](const std::string &body) { const auto c = MachineAbout::Change::parse(*Json::parse(body), &why); REQUIRE_MESSAGE(c, why.c_str()); return *c; };
-            REQUIRE_MESSAGE(about.change({Store::kMachine, Store::kOther}, change(R"({"add":["lab","vip"]})"), "alex", s.now, &why), why.c_str());
-            REQUIRE(about.change({Store::kOther}, change(R"({"remove":["lab"],"add":["old"]})"), "sam", s.now, &why));
+            REQUIRE_MESSAGE(about.change({Store::kMachine, Store::kOther}, change(R"({"add":["lab","vip"]})"), {}, "alex", s.now, &why), why.c_str());
+            REQUIRE(about.change({Store::kOther}, change(R"({"remove":["lab"],"add":["old"]})"), {}, "sam", s.now, &why));
             UPDRAFT_COMPARE(matching("tag.lab.set == true"), Ids{Store::kMachine});
             UPDRAFT_COMPARE(matching("not tag.lab.set == true"), Ids{Store::kOther});
             UPDRAFT_COMPARE(matching("tag.lab.set != true"), Ids{Store::kOther});
@@ -229,11 +229,11 @@ public:
             // one that would have too many tags stops all of it
             std::string many = R"({"add":["t0")";
             for (int i = 1; i < 20; ++i) many += ",\"t" + std::to_string(i) + "\"";
-            REQUIRE(!about.change({Store::kOther, Store::kMachine}, change(many + "]}"), "alex", s.now, &why));
+            REQUIRE(!about.change({Store::kOther, Store::kMachine}, change(many + "]}"), {}, "alex", s.now, &why));
             REQUIRE(Text::contains(why, "at most 20"));
             UPDRAFT_COMPARE(s.machines->machine(Store::kOther, s.now)["tags"].size(), std::size_t(2));
             // nothing left to say: nothing is kept
-            REQUIRE(about.change({Store::kOther}, change(R"({"tags":[]})"), "alex", s.now, &why));
+            REQUIRE(about.change({Store::kOther}, change(R"({"tags":[]})"), {}, "alex", s.now, &why));
             REQUIRE(!s.machines->machine(Store::kOther, s.now).contains("tags"));
             UPDRAFT_COMPARE(s.rows("machine_about"), std::int64_t(1));
         }

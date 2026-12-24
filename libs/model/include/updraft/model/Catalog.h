@@ -62,7 +62,7 @@ public:
         std::string id, name, summary, description, publisher, homepage, category;
         std::string icon, iconPlain;                  // the SHA-256 of its picture, twice (SoftwareIcon)
         std::vector<std::string> tags, platforms;     // platforms: none = wherever there is a release
-        std::vector<std::string> audience;            // host groups it is for, none = everyone
+        std::vector<std::string> audience;            // host groups and categories ("role.kiosk") it is for, none = everyone
         bool listed = true;                           // people see it; else it is only pushed
         bool approval = false;                        // people ask for it instead of installing it
         bool removable = true;                        // people may remove it again

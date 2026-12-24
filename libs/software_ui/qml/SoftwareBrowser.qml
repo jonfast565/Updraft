@@ -7,6 +7,10 @@ Item {
     id: view
     required property SoftwareShelf shelf
     property string title
+    property string name: title            // read out for the list
+    property string listName: "software"
+    property string rowNames: "package:"
+    readonly property bool tight: width < 520   // two lines at the top, and the other filters below each other
     property string emptyTitle
     property string emptyText
     property string emptyAction
@@ -26,7 +30,7 @@ Item {
     Item {
         id: header
         width: parent.width
-        height: Theme.header + (view.filtering ? Theme.control + 8 : 0)
+        height: Theme.header + (view.tight ? Theme.control + 8 : 0) + (view.filtering ? others.height + 8 : 0)
         component Filter: USelect {
             id: select
             property int chosen: 0
@@ -39,11 +43,13 @@ Item {
             }
         }
         Item { id: line; width: parent.width; height: Theme.header }
-        UText { id: heading; x: Theme.pad; anchors.verticalCenter: line.verticalCenter; text: view.title; font.pixelSize: Theme.title; font.weight: Font.Bold; wrapMode: Text.NoWrap; Accessible.role: Accessible.Heading; Accessible.name: text }
+        UText { id: heading; visible: text !== ""; x: Theme.pad; anchors.verticalCenter: line.verticalCenter; text: view.title; font.pixelSize: Theme.title; font.weight: Font.Bold; wrapMode: Text.NoWrap; Accessible.role: Accessible.Heading; Accessible.name: text }
         UField {
             id: search
             objectName: "softwareSearch"
-            anchors { left: heading.right; leftMargin: 14; right: what.left; rightMargin: 6; verticalCenter: line.verticalCenter }
+            x: view.title === "" ? Theme.pad : heading.x + heading.width + 14
+            width: (view.tight ? ends.x : what.x) - 6 - x
+            anchors.verticalCenter: line.verticalCenter
             placeholderText: qsTr("Search")
             text: view.shelf.search
             Accessible.name: qsTr("Search software")
@@ -54,8 +60,9 @@ Item {
         Filter {
             id: what
             objectName: "softwareFilter"
-            anchors { right: more.left; rightMargin: 4; verticalCenter: line.verticalCenter }
-            width: Math.max(120, Math.min(190, view.width * 0.28))
+            x: view.tight ? Theme.pad : more.x - 4 - width
+            y: view.tight ? Theme.header : (Theme.header - height) / 2
+            width: view.tight ? more.x - 6 - Theme.pad : Math.max(120, Math.min(190, view.width * 0.28))
             model: view.shelf.filters
             chosen: view.shelf.filter
             Accessible.name: qsTr("Category")
@@ -64,7 +71,8 @@ Item {
         UButton {
             id: more
             objectName: "softwareFilters"
-            anchors { right: ends.left; rightMargin: 4; verticalCenter: line.verticalCenter }
+            x: (view.tight ? parent.width - Theme.pad : ends.x - 4) - width
+            y: view.tight ? Theme.header : (Theme.header - height) / 2
             text: view.shelf.narrowed > 0 ? qsTr("Filters (%1)").arg(view.shelf.narrowed) : qsTr("Filters")
             Accessible.checkable: true
             Accessible.checked: view.filtering
@@ -84,12 +92,13 @@ Item {
             Way { objectName: "asList"; text: qsTr("List view"); glyph: UIcon.Details; on: !view.shelf.icons; onClicked: view.shelf.icons = false }
             Row { id: extra }
         }
-        Row {
+        Flow {
             id: others
             objectName: "softwareMoreFilters"
-            readonly property real each: Math.min(190, (parent.width - 2 * Theme.pad - 3 * spacing - clear.implicitWidth) / 3)
+            readonly property real each: view.tight ? (width - spacing) / 2 : Math.min(190, (width - 3 * spacing - clear.implicitWidth) / 3)
             x: Theme.pad
-            y: Theme.header
+            y: Theme.header + (view.tight ? Theme.control + 8 : 0)
+            width: parent.width - 2 * x
             spacing: 6
             visible: view.filtering
             Filter { objectName: "softwareState"; width: others.each; model: view.shelf.states; chosen: view.shelf.wanted; Accessible.name: qsTr("State"); onActivated: index => view.shelf.wanted = index }
@@ -102,10 +111,10 @@ Item {
     SoftwareTitles { id: titles; anchors.top: header.bottom; width: parent.width; height: visible ? implicitHeight : 0; visible: !view.shelf.icons; shelf: view.shelf }
     UGrid {
         id: grid
-        objectName: "software"
+        objectName: view.listName
         anchors { left: parent.left; right: parent.right; top: titles.bottom; bottom: parent.bottom; leftMargin: view.shelf.icons ? 6 : 0; topMargin: view.shelf.icons ? 6 : 0 }
         rows: view.shelf
-        name: view.title
+        name: view.name
         chosen: view.shelf.current
         columns: view.shelf.icons ? 0 : 1
         cellHeight: view.shelf.icons ? 96 : Theme.slim
@@ -124,14 +133,14 @@ Item {
             required line
             required tone
             required progress
-            objectName: "package:" + key
+            objectName: view.rowNames + key
             text: name
             selected: key === view.shelf.current
         }
     }
     Component {
         id: row
-        SoftwareRow { objectName: "package:" + key; columns: titles.columns; selected: key === view.shelf.current }
+        SoftwareRow { objectName: view.rowNames + key; columns: titles.columns; selected: key === view.shelf.current }
     }
     UText { anchors.centerIn: grid; visible: view.shelf.state === SoftwareShelf.Loading; text: qsTr("Loading"); color: Theme.muted }
     UEmpty {

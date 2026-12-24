@@ -37,7 +37,8 @@ public:
 
     void open(const Place &p);                      // also one that has no settings yet
     Place place() const { return m_place; }
-    void offer(const QStringList &groups, const QStringList &machines);   // for "Add"
+    struct Named { QString name, text; };                                 // text: how a person says it
+    void offer(const QStringList &groups, const QStringList &machines, const QList<Named> &values = {});   // for "Add"; values: of categories
     QListWidget *layers() const { return m_layers; }
     QTreeWidget *table() const { return m_table; }
     QTreeWidgetItem *row(const QString &path) const;
@@ -77,6 +78,7 @@ private:
     std::function<QString(const QString &)> m_nameOf;
     Place m_place;
     QStringList m_groups, m_machines;
+    QList<Named> m_values;
     QListWidget *m_layers;
     QTreeWidget *m_table;
     QLineEdit *m_search;

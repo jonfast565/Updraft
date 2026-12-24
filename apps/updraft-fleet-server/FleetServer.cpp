@@ -1,6 +1,7 @@
 #include "FleetServer.h"
 
 #include "FleetFields.h"
+#include "MachineSorting.h"
 #include "RolloutResults.h"
 #include "updraft/base/Text.h"
 #include "updraft/base/TrustedPath.h"
@@ -92,7 +93,7 @@ bool FleetServer::start(std::string *err)
     m_register = std::make_unique<MachineRegister>(*m_db, *m_signer, *m_audit);
     if (!m_register->open(err)) return false;
     m_settings = std::make_unique<SettingsDesk>(*m_db, m_trust, *m_signer, *m_audit);
-    if (!SettingsDesk::createTables(*m_db)) { *err = "the database refused a table"; return false; }
+    if (!SettingsDesk::createTables(*m_db) || !MachineSorting::createTables(*m_db)) { *err = "the database refused a table"; return false; }
     m_live = std::make_unique<LiveChannel>(m_opt.live, LiveChannel::Access{m_lock, *m_commands, [this](const std::string &account, const std::string &session) {
         return m_accounts->stillAllowed(updraft::accounts::Role::Viewer, account, session);
     }, [this](const std::string &machine) { return m_register->isOpen(machine); },
@@ -182,7 +183,7 @@ void FleetServer::handleAdmitted(const ResponderPtr &s, const Request &r, const 
     if (r.path == "/admin/live") return m_live->serveConsole(s, r, caller.account.id, caller.session.id);
     if (r.path == "/admin/audit") return handleAudit(s, r);
     if (r.path == "/admin/desk/ticket") return handleDeskTicket(s, r, caller);
-    if (handleEnrolment(s, r, caller) || m_care->handle(s, r, caller.label()) || handleSigning(s, r, caller) || handleSettings(s, r, caller) || handleRepository(s, r)) return;
+    if (handleEnrolment(s, r, caller) || m_care->handle(s, r, caller.label()) || handleSorting(s, r, caller) || handleSigning(s, r, caller) || handleSettings(s, r, caller) || handleRepository(s, r)) return;
     if (r.path.rfind("/admin/", 0) == 0 && r.path != "/admin/fleet" && handleAdmin(s, r)) return;
     if (r.path == "/admin/fleet") return handleFleet(s, r);
     s->sendJson(404, message(false, "not found"));
@@ -270,12 +271,28 @@ bool FleetServer::handleSigning(const ResponderPtr &s, const Request &r, const C
     else if (r.path == "/admin/catalog") {
         const std::string missing = m_repository->missingIcon(body["changes"]);
         a = missing.empty() ? m_signer->changeCatalog(body, caller.label(), now) : ServerSigner::Answer{400, message(false, missing)};
+        if (a->status == 200) m_live->changed({"software"});
     }
     else if (r.path == "/admin/requests") a = r.method == "GET" ? m_trustDesk->round() : m_trustDesk->ask(body, caller.label(), now);
     else if (r.path.starts_with(one)) a = m_trustDesk->withdraw(r.path.substr(one.size()), now);
     else if (r.path == "/admin/trust" && r.method == "POST") a = m_trustDesk->publish(body, now);
     if (a) s->sendJson(a->status, a->body, {{"Cache-Control", "no-store"}});
     return a.has_value();
+}
+
+// What the machines are sorted by. Their settings follow from it.
+bool FleetServer::handleSorting(const ResponderPtr &s, const Request &r, const Caller &caller)
+{
+    if (!MachineSorting::owns(r.path)) return false;
+    const bool read = r.method == "GET";
+    const auto body = read ? Json() : HttpServer::parseObject(r.body).value_or(Json());
+    const auto a = MachineSorting(*m_db, *m_audit).handle(r.method, r.path, body, caller.label(), read ? std::set<std::string>() : m_machines->known(), Time::now());
+    if (!read && a.status == 200) {
+        m_live->changed({"machines", "compliance", "sorting"});
+        m_live->settingsChanged();
+    }
+    s->sendJson(a.status, a.body, {{"Cache-Control", "no-store"}});
+    return true;
 }
 
 // Releases and icons (Repository.h).

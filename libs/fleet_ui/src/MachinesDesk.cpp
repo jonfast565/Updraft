@@ -13,6 +13,8 @@
 
 namespace updraft::fleet_ui {
 
+namespace { const QString kNotSet = QStringLiteral("-"); }
+
 MachinesDesk::MachinesDesk(ConsoleCore *core, QObject *parent) : QObject(parent), m_core(core), m_list(&m_machines), m_detail(core), m_about(core)
 {
     m_askPath = [] { return QFileDialog::getSaveFileName(nullptr, tr("Export (readable only by you)"), QStringLiteral("machines.csv"), QStringLiteral("CSV (*.csv)")); };
@@ -26,6 +28,8 @@ MachinesDesk::MachinesDesk(ConsoleCore *core, QObject *parent) : QObject(parent)
     connect(core->session(), &SessionController::changed, this, &MachinesDesk::chosenChanged);
     connect(&m_list, &MachineList::chosenChanged, this, &MachinesDesk::follow);
     connect(&m_list, &MachineList::countChanged, this, &MachinesDesk::changed);
+    m_machines.setTagNames([core](const QStringList &tags) { return core->sorting()->labels(tags); });
+    connect(core->sorting(), &FleetSorting::changed, this, &MachinesDesk::sortingChanged);
     core->setSelectedMachines([this] { return m_list.chosen(); });
 }
 
@@ -35,6 +39,23 @@ void MachinesDesk::refresh()
     m_machines.update(m_core->client()->machines());
     follow();
     if (!m_where.isEmpty()) judge();
+    emit changed();
+}
+
+// Values have other names, and a smart group another condition, or either is gone.
+void MachinesDesk::sortingChanged()
+{
+    m_machines.named();
+    emit m_detail.changed();
+    if (const auto *sorting = m_core->sorting(); sorting->known()) {
+        const auto &all = sorting->categories().all();
+        for (const QString &id : m_values.keys())
+            if (std::none_of(all.begin(), all.end(), [&](const auto &c) { return c.id == id.toStdString() && !c.values.empty(); })) m_values.remove(id);
+        if (!m_smart.isEmpty() && !sorting->groups().find(m_smart.toStdString())) m_smart.clear();
+        if (asked() != m_where && !m_wrong) { m_where.clear(); judge(); }
+    }
+    applyValues();
+    emit filtered();
     emit changed();
 }
 
@@ -97,7 +118,72 @@ void MachinesDesk::setTag(const QString &t)
 }
 
 QStringList MachinesDesk::groups() const { return PushPlanner::groups(m_core->client()->machines()); }
-QStringList MachinesDesk::tags() const { return MachineAboutDialog::tagsOf(m_core->client()->machines()); }
+
+QStringList MachinesDesk::tags() const   // a category's values have a filter of their own
+{
+    QStringList out;
+    for (const QString &t : MachineAboutDialog::tagsOf(m_core->client()->machines())) if (!m_core->sorting()->isValue(t)) out << t;
+    return out;
+}
+
+QVariantList MachinesDesk::categories() const
+{
+    QVariantList out;
+    for (const auto &c : m_core->sorting()->categories().all()) {
+        if (c.values.empty()) continue;
+        QVariantList values{QVariantMap{{"tag", QString()}, {"text", tr("Any")}}, QVariantMap{{"tag", kNotSet}, {"text", tr("Not set")}}};
+        for (const auto &v : c.values) values << QVariantMap{{"tag", QString::fromStdString(c.tag(v))}, {"text", QString::fromStdString(v.name)}};
+        out << QVariantMap{{"id", QString::fromStdString(c.id)}, {"name", QString::fromStdString(c.name)}, {"values", values}};
+    }
+    return out;
+}
+
+void MachinesDesk::setValue(const QString &category, const QString &tag)
+{
+    if (m_values.value(category).toString() == tag) return;
+    if (tag.isEmpty()) m_values.remove(category);
+    else m_values.insert(category, tag);
+    applyValues();
+    emit filtered();
+}
+
+void MachinesDesk::applyValues()
+{
+    QList<MachineFilterModel::Value> all;
+    for (auto it = m_values.cbegin(); it != m_values.cend(); ++it) {
+        MachineFilterModel::Value v{{it.value().toString()}, it.value().toString() == kNotSet};
+        if (v.none) v.tags.clear();
+        for (const auto &c : m_core->sorting()->categories().all())
+            if (v.none && c.id == it.key().toStdString()) for (const auto &one : c.values) v.tags << QString::fromStdString(c.tag(one));
+        all << v;
+    }
+    m_list.setValues(all);
+}
+
+QVariantList MachinesDesk::smartGroups() const
+{
+    QVariantList out;
+    for (const auto &g : m_core->sorting()->groups().all()) out << QVariantMap{{"id", QString::fromStdString(g.id)}, {"name", QString::fromStdString(g.name)}};
+    return out;
+}
+
+void MachinesDesk::setSmartGroup(const QString &id)
+{
+    if (id == m_smart) return;
+    m_smart = id;
+    m_where.clear();
+    judge();
+    emit filtered();
+}
+
+// Each on lines of its own: a condition may end in a comment.
+QString MachinesDesk::asked() const
+{
+    const auto *group = m_core->sorting()->groups().find(m_smart.toStdString());
+    const QString smart = group ? QString::fromStdString(group->where) : QString();
+    if (smart.isEmpty() || m_typed.isEmpty()) return smart + m_typed;
+    return u'(' + smart + QStringLiteral("\n) and (") + m_typed + QStringLiteral("\n)");
+}
 
 QVariantList MachinesDesk::filters() const
 {
@@ -106,6 +192,13 @@ QVariantList MachinesDesk::filters() const
     if (!m_status.isEmpty()) on("status", m_status == QLatin1String(kAttention) ? tr("Needs attention") : m_status);
     if (!m_group.isEmpty()) on("group", tr("Group: %1").arg(m_group));
     if (!m_tag.isEmpty()) on("tag", tr("Tag: %1").arg(m_tag));
+    const auto &sorting = *m_core->sorting();
+    for (auto it = m_values.cbegin(); it != m_values.cend(); ++it) {
+        const auto *c = sorting.categories().owner((it.key() + QStringLiteral(".x")).toStdString());
+        const bool none = it.value().toString() == kNotSet;
+        on(("category:" + it.key().toUtf8()).constData(), none ? tr("%1: Not set").arg(c ? QString::fromStdString(c->name) : it.key()) : sorting.label(it.value().toString()));
+    }
+    if (const auto *g = sorting.groups().find(m_smart.toStdString())) on("smart", tr("Smart group: %1").arg(QString::fromStdString(g->name)));
     if (!m_typed.isEmpty()) on("condition", m_typed);
     return out;
 }
@@ -115,13 +208,16 @@ void MachinesDesk::clearFilter(const QString &key)
     if (key == u"status") setStatus({});
     if (key == u"group") setGroup({});
     if (key == u"tag") setTag({});
+    if (key.startsWith(u"category:")) setValue(key.mid(9), {});
+    if (key == u"smart") setSmartGroup({});
     if (key == u"condition") find({}, true);
 }
 
 void MachinesDesk::clearFilters()
 {
     setSearch({});
-    for (const char *key : {"status", "group", "tag", "condition"}) clearFilter(QLatin1String(key));
+    for (const char *key : {"status", "group", "tag", "smart", "condition"}) clearFilter(QLatin1String(key));
+    for (const QString &category : m_values.keys()) setValue(category, {});
 }
 
 void MachinesDesk::find(const QString &condition, bool now)
@@ -148,20 +244,21 @@ void MachinesDesk::judge()
     m_typing.stop();
     const bool again = !m_where.isEmpty();
     m_searching = false;
-    if (m_typed.isEmpty()) {
+    if (m_typed.isEmpty() && m_smart.isEmpty()) {
         m_list.setMatches(std::nullopt);
         return setFound({}, false);
     }
-    if (const auto parsed = fleet::RuleLanguage::parseCondition(m_typed.toStdString()); !parsed.ok()) {
+    if (const auto parsed = fleet::RuleLanguage::parseCondition(m_typed.toStdString()); !m_typed.isEmpty() && !parsed.ok()) {
         m_list.setMatches(QSet<QString>());
         return setFound(QString::fromStdString(parsed.problem()), true);
     }
-    m_where = m_typed;
+    m_where = asked();
     if (!again) {
         m_searching = true;
         m_list.setMatches(QSet<QString>());
         setFound(tr("Searching"), false);
     }
+    if (m_where.isEmpty()) return;   // a smart group from last time, which the server has not named yet
     m_core->findMachines(m_where, [this, self = QPointer(this), where = m_where](const QString &problem, const QStringList &ids, int undetermined) {
         if (!self || where != m_where) return;   // another one was typed meanwhile
         m_searching = false;
@@ -274,7 +371,7 @@ void MachinesDesk::exportCsv()
 
 void MachinesDesk::saveView(QSettings &to) const
 {
-    const std::pair<const char *, QVariant> all[] = {{"sort", sortColumn()}, {"descending", descending()}, {"search", m_search}, {"status", m_status}, {"group", m_group}, {"tag", m_tag}, {"condition", m_typed}};
+    const std::pair<const char *, QVariant> all[] = {{"sort", sortColumn()}, {"descending", descending()}, {"search", m_search}, {"status", m_status}, {"group", m_group}, {"tag", m_tag}, {"condition", m_typed}, {"values", m_values}, {"smart", m_smart}};
     for (const auto &[key, value] : all) to.setValue(QStringLiteral("console/machines/") + QLatin1String(key), value);
 }
 
@@ -286,8 +383,11 @@ void MachinesDesk::restoreView(const QSettings &from)
     setStatus(was("status").toString());
     setGroup(was("group").toString());
     setTag(was("tag").toString());
+    m_values = was("values").toMap();
+    applyValues();
     m_typed = was("condition").toString();
-    if (!m_typed.isEmpty()) judge();
+    m_smart = was("smart").toString();
+    if (!asked().isEmpty() || !m_smart.isEmpty()) judge();
     emit sorted();
 }
 

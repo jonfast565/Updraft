@@ -22,7 +22,7 @@ public:
         const Catalog::Package *package = nullptr;     // null: the catalogue doesn't have it
         std::optional<Grant> grant;                    // the one that counts here
         std::string platform;
-        std::vector<std::string> groups;               // host groups of this machine
+        std::vector<std::string> groups;               // host groups and categories of this machine
         std::string installed;                         // the version, "" = it isn't
         std::string target = "no-version";             // why the policy has no version to install now, "" = it has
         bool newer = false;                            // ...and that version is newer than the installed one

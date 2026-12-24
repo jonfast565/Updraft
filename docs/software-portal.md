@@ -28,8 +28,10 @@ What an owner has is the switch: `external_installers.enabled`, `os_packages.ena
 
 ## Making it
 
+In the console: [the Software page](fleet-console.md#the-software-page). On the command line:
+
 ```
-updraftctl catalog --server URL grant fix --name "Fix" --summary "Mends things" --category tools      # an Updraft package
+updraftctl catalog --server URL grant fix --name "Fix" --summary "Mends things" --category utilities      # an Updraft package
 updraftctl catalog --server URL grant qt --vendor-installer --vendor-host download.qt.io --license LGPL-3.0
 updraftctl catalog --server URL grant firefox --system apt=firefox-esr --system winget=Mozilla.Firefox
 updraftctl catalog --server URL set fix --approval on --audience lab
@@ -39,7 +41,8 @@ updraftctl catalog --server URL show
 
 `--folder` or `--repo` instead of `--server` publishes there, signed with your own key throughout.
 
-- `--audience`: only for machines with one of these host groups. `--platforms`: only for these systems.
+- A new catalogue starts with the categories productivity, communication, browsers, development, design, security, utilities and drivers.
+- `--audience`: only for machines with one of these host groups, or values of [categories](fleet-console.md#the-software-page) such as `role.kiosk`. `--platforms`: only for these systems.
 - `--listed off`: nobody sees it, but it can be sent. `--approval on`: people ask for it. `--removable off`: people can't remove it; a signed `uninstall` can.
 - **Withdrawn**, or gone from the catalogue: what is installed stays, gets no updates, and can still be removed.
 

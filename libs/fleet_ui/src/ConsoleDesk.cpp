@@ -21,6 +21,9 @@ ConsoleDesk::ConsoleDesk(ConsoleCore *core, QObject *parent)
     });
     core->setOpenSession([this](fleet::CommandAction kind, const QString &machine, const QString &name) { m_sessions.open(kind, machine, name); });
     m_compliance.setAsk([this](const SureQuestion &question, std::function<void()> yes) { m_sure.ask(question, std::move(yes)); });
+    m_software.setAsk([this](const SureQuestion &question, std::function<void()> yes) { m_sure.ask(question, std::move(yes)); });
+    connect(m_software.sorting(), &SortingDesk::machinesWanted, this, [this](const QString &category, const QString &tag) { m_machines.clearFilters(); m_machines.setValue(category, tag); setPlace(Machines); });
+    connect(m_software.sorting(), &SortingDesk::smartGroupWanted, this, [this](const QString &id) { m_machines.clearFilters(); m_machines.setSmartGroup(id); setPlace(Machines); });
     core->scriptDesk()->setAskRun([this](const ScriptDesk::Question &question, RunReview::Answer answer) { m_review.ask(question, std::move(answer)); });
     connect(session(), &S::forgotten, &m_review, &RunReview::cancel);
     connect(&m_signIn, &SignInModel::signedIn, session(), &S::signedIn);
@@ -198,12 +201,14 @@ void ConsoleDesk::saveView(QSettings &to) const
     to.setValue("console/place", m_place);
     to.setValue("user", QString::fromStdString(session()->lastUser()));
     m_machines.saveView(to);
+    m_software.saveView(to);
 }
 
 void ConsoleDesk::restoreView(const QSettings &from)
 {
     session()->setLastUser(from.value("user").toString().toStdString());
     m_machines.restoreView(from);
+    m_software.restoreView(from);
     setPlace(from.value("console/place").toInt());   // not Accounts: nobody is signed in yet
 }
 

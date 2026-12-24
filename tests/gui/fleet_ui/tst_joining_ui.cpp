@@ -301,6 +301,21 @@ public:
         b.settings().clearButton()->click();
         UPDRAFT_TRY(b.settings().row("terminal.enabled")->text(FleetSettingsPanel::Here).isEmpty(), 10000);
 
+        // A category counts more than all machines, and less than a group.
+        const auto sorted = b.s->call("PUT", "/admin/machine-categories", b.admin, Json().set("categories", *Json::parse(R"([{"id":"site","name":"Site","values":[{"id":"berlin","name":"Berlin"}]}])")).set("revision", b.s->call("GET", "/admin/machine-categories", b.admin).body["revision"]));
+        REQUIRE_MESSAGE(sorted.status == 200, sorted.text);
+        REQUIRE(b.post("/admin/machine-categories/values", Json().set("machines", Json(Json::Array{Json(kHall)})).set("set", Json().set("site", "berlin"))).status == 200);
+        b.w->core()->sorting()->load();
+        UPDRAFT_TRY(b.w->core()->sorting()->isValue("site.berlin"), 10000);
+        b.settings().open({"category", "site.berlin"});
+        b.change("check_interval_minutes", 45);
+        b.change("terminal.enabled", true);
+        REQUIRE((!b.settings().upButton()->isEnabled() && !b.settings().downButton()->isEnabled()));   // they go in the order of the categories
+        look(b.w.get(), "category-settings");
+        b.settings().open({"machine", QString::fromStdString(kHall)});
+        UPDRAFT_TRY(there("check_interval_minutes") == "45 (Site: Berlin)", 10000);
+        UPDRAFT_COMPARE(there("terminal.enabled"), QString("Off (group kiosks)"));
+
         // What could run code waits until a person has read and signed it.
         b.settings().open({});
         b.change("terminal.shell", "/bin/zsh");

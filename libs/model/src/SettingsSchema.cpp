@@ -21,6 +21,7 @@ const std::vector<SettingsSchema::Entry> &SettingsSchema::entries()
     using T = Type;
     static const std::vector<Entry> all = {
         {"host_groups", E, T::Texts},
+        {"categories", E, T::Texts},                          // "role.kiosk": the server adds them itself
         // when and how updates are installed
         {"install_mode", E, T::Choice, 0, 0, {"auto", "ask", "download-only"}},
         {"check_interval_minutes", E, T::Number, 5, 7 * 24 * 60},

@@ -32,7 +32,11 @@ void RuleDocument::setDark(bool d)
 
 int RuleDocument::cursor() const { return m_area ? m_area->property("cursorPosition").toInt() : 0; }
 
-fleet::Completion RuleDocument::completion(int position) const { return fleet::RuleCompletion::at(m_doc->toPlainText().left(position).toStdString()); }
+fleet::Completion RuleDocument::completion(int position) const
+{
+    const std::string before = m_doc->toPlainText().left(position).toStdString();
+    return m_onlyCondition ? fleet::RuleCompletion::inCondition(before) : fleet::RuleCompletion::at(before);
+}
 
 // Words come as one types a name; anything pasted or put in from outside brings none.
 void RuleDocument::typed(int position, int, int added)

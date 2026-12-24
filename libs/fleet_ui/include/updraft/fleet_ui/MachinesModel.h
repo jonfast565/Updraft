@@ -6,6 +6,8 @@
 #include <QJsonArray>
 #include <QJsonObject>
 
+#include <functional>
+
 namespace updraft::fleet_ui {
 
 // One row per machine from GET /admin/machines.
@@ -22,6 +24,9 @@ public:
     void update(const QJsonArray &machines);   // the same, but what stays the same stays in place
     QJsonObject machineAt(int row) const { return row >= 0 && row < m_rows.size() ? m_rows.at(row).toObject() : QJsonObject(); }
     int rowOfId(const QString &id) const;
+    // How tags are said: a category's value by its name. Set once; named() when the names have changed.
+    void setTagNames(std::function<QStringList(const QStringList &tags)> names) { m_tagNames = std::move(names); }
+    void named();
 
     int rowCount(const QModelIndex &parent = {}) const override { return parent.isValid() ? 0 : int(m_rows.size()); }
     int columnCount(const QModelIndex &parent = {}) const override { return parent.isValid() ? 0 : ColumnCount; }
@@ -41,6 +46,7 @@ public:
 private:
     QVariant display(const QJsonObject &m, int column) const;
     QJsonArray m_rows;
+    std::function<QStringList(const QStringList &)> m_tagNames;
 };
 
 } // namespace updraft::fleet_ui

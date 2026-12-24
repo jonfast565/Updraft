@@ -15,6 +15,7 @@ class UPDRAFT_FLEET_UI_EXPORT RuleDocument : public QObject {
     QML_ELEMENT
     Q_PROPERTY(QQuickItem *area READ area WRITE setArea NOTIFY areaChanged FINAL)
     Q_PROPERTY(bool dark READ dark WRITE setDark NOTIFY darkChanged FINAL)
+    Q_PROPERTY(bool onlyCondition MEMBER m_onlyCondition NOTIFY areaChanged FINAL)   // no rule around it
     Q_PROPERTY(QStringList words READ words NOTIFY wordsChanged FINAL)   // on offer
     Q_PROPERTY(int choice READ choice NOTIFY wordsChanged FINAL)
 public:
@@ -50,7 +51,7 @@ private:
     RuleHighlighter *m_highlighter = nullptr;
     QStringList m_words;
     int m_choice = 0;
-    bool m_dark = false;
+    bool m_dark = false, m_onlyCondition = false;
 };
 
 } // namespace updraft::fleet_ui

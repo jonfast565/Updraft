@@ -84,7 +84,7 @@ private:
 
     bool keys()
     {
-        return known(m_o, "config", {"root_certificate", "source", "policy_path", "min_policy_serial", "machine_id", "host_groups", "install_mode",
+        return known(m_o, "config", {"root_certificate", "source", "policy_path", "min_policy_serial", "machine_id", "host_groups", "categories", "install_mode",
                                      "applications", "external_installers", "portal", "products", "install_schedule", "maintenance_window", "proxy", "report", "scripts", "collect", "enrol_code", "locks"})
                && applications();
     }
@@ -124,6 +124,7 @@ private:
             m_c.minPolicySerial = *least;
         }
         return text(m_o["machine_id"], "machine_id", 200, &m_c.machineId) && texts(m_o["host_groups"], "host_groups", &m_c.hostGroups)
+               && texts(m_o["categories"], "categories", &m_c.categories)
                && mode(m_o["install_mode"], "install_mode", &m_c.automatic);
     }
 
@@ -268,9 +269,16 @@ private:
 
 const std::vector<std::string_view> &Config::followed()
 {
-    static const std::vector<std::string_view> all = {"host_groups", "install_mode", "install_schedule", "maintenance_window", "report.state", "report.telemetry", "products", "source.url",
+    static const std::vector<std::string_view> all = {"host_groups", "categories", "install_mode", "install_schedule", "maintenance_window", "report.state", "report.telemetry", "products", "source.url",
                                                         "external_installers.enabled", "portal.enabled", "report.software", "report.requests",
                                                         "report.commands", "scripts.enabled", "scripts.interpreters", "scripts.max_output_kib", "collect.enabled", "collect.max_kib", "collect.entries"};
+    return all;
+}
+
+std::vector<std::string> Config::audiences() const
+{
+    std::vector<std::string> all = hostGroups;
+    all.insert(all.end(), categories.begin(), categories.end());
     return all;
 }
 

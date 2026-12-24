@@ -54,6 +54,8 @@ struct UPDRAFT_AGENT_EXPORT AgentConfig {
     std::string rootCertificate;                        // DER; the one thing a machine is set up to trust. Only this file sets it.
     std::string machineId;                              // default: core machineId()
     std::vector<std::string> hostGroups;
+    std::vector<std::string> categories;                     // "role.kiosk": what the fleet sorts this machine by
+    std::vector<std::string> audiences() const;              // both: a package may be for either
     std::vector<ProductConfig> products;
     std::vector<ProductConfig> packageProducts;         // products with "package" (kept apart: their versions are not semver)
     GitHubConfig github;

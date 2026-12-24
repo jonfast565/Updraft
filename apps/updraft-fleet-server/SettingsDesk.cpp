@@ -1,6 +1,8 @@
 #include "SettingsDesk.h"
 
 #include "FleetFields.h"
+#include "MachineAbout.h"
+#include "MachineSorting.h"
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Text.h"
 
@@ -40,23 +42,45 @@ std::vector<SettingsDesk::Layer> SettingsDesk::layers() const
     std::vector<Layer> all;
     for (const auto &r : m_db.query("SELECT scope, name, settings, who, changed, place FROM settings_layers ORDER BY place, name").value_or(updraft::db::Rows{}))
         all.push_back({r.text(0), r.text(1), Json::parse(r.text(2)).value_or(Json(Json::Object{})), r.text(3), r.text(4), r.integer(5)});
-    const auto rank = [](const Layer &l) { return l.scope == "fleet" ? 0 : l.scope == "group" ? 1 : 2; };
+    std::map<std::string, std::int64_t> order;
+    const auto categories = MachineSorting::categories(m_db);
+    for (const auto &c : categories.all()) for (const auto &v : c.values) order[c.tag(v)] = std::int64_t(order.size());
+    for (Layer &l : all) if (l.scope == "category") l.place = order[l.name];
+    const auto rank = [](const Layer &l) { return std::pair(l.scope == "fleet" ? 0 : l.scope == "category" ? 1 : l.scope == "group" ? 2 : 3, l.scope == "category" ? l.place : 0); };
     std::stable_sort(all.begin(), all.end(), [&](const Layer &a, const Layer &b) { return rank(a) < rank(b); });
     return all;
 }
 
-std::vector<const SettingsDesk::Layer *> SettingsDesk::of(const std::vector<Layer> &all, const std::string &machine, const std::vector<std::string> &groups)
+SettingsDesk::Plan SettingsDesk::plan() const
 {
+    Plan p{layers(), {}};
+    const auto categories = MachineSorting::categories(m_db);
+    for (const auto &[id, about] : MachineAbout(m_db).all())
+        if (auto values = categories.valuesIn(about.tags); !values.empty()) p.categories[id] = std::move(values);
+    return p;
+}
+
+std::vector<std::string> SettingsDesk::Plan::categoriesOf(const std::string &machine) const
+{
+    const auto it = categories.find(machine);
+    return it == categories.end() ? std::vector<std::string>() : it->second;
+}
+
+std::vector<const SettingsDesk::Layer *> SettingsDesk::Plan::of(const std::string &machine, const std::vector<std::string> &groups) const
+{
+    const auto among = [](const std::vector<std::string> &all, const std::string &one) { return std::find(all.begin(), all.end(), one) != all.end(); };
+    const auto values = categoriesOf(machine);
     std::vector<const Layer *> mine;
-    for (const Layer &l : all)
-        if (l.scope == "fleet" || (l.scope == "machine" && l.name == machine) || (l.scope == "group" && std::find(groups.begin(), groups.end(), l.name) != groups.end())) mine.push_back(&l);
+    for (const Layer &l : layers)
+        if (l.scope == "fleet" || (l.scope == "machine" && l.name == machine) || (l.scope == "group" && among(groups, l.name)) || (l.scope == "category" && among(values, l.name))) mine.push_back(&l);
     return mine;
 }
 
-Json SettingsDesk::wanted(const std::vector<Layer> &all, const std::string &machine, const std::vector<std::string> &groups, Part part) const
+Json SettingsDesk::Plan::wanted(const std::string &machine, const std::vector<std::string> &groups, Part part) const
 {
     Json merged = Json::Object{}, out = Json::Object{};
-    for (const Layer *l : of(all, machine, groups)) merged = SettingsSchema::overlay(merged, l->settings);
+    for (const Layer *l : of(machine, groups)) merged = SettingsSchema::overlay(merged, l->settings);
+    if (const auto values = categoriesOf(machine); !values.empty()) merged.set("categories", words(values));
     for (const auto *e : SettingsSchema::in(merged)) if (e->part == part) SettingsSchema::set(&out, e->path, SettingsSchema::at(merged, e->path));
     return out;
 }
@@ -82,12 +106,19 @@ SettingsDesk::Answer SettingsDesk::reorder(const Json &order, TimePoint now)
     return {200, Json().set("ok", true)};
 }
 
+std::string SettingsDesk::placeProblem(const std::string &scope, const std::string &name, const updraft::fleet::MachineCategories &categories)
+{
+    if (scope == "category") return categories.value(name) ? "" : "There is no such category.";
+    const bool named = scope == "group" ? FleetFields::name(name, 40) : scope == "machine" ? FleetFields::machineId(name) : scope == "fleet" && name.empty();
+    return named ? "" : "expected {\"scope\": \"fleet\", \"category\", \"group\" or \"machine\", \"name\", \"set\": {...}}";
+}
+
 SettingsDesk::Answer SettingsDesk::change(const Json &body, const std::string &who, TimePoint now)
 {
     if (body["order"].isArray()) return reorder(body["order"], now);
     const std::string &scope = body["scope"].asString(), &name = body["name"].asString();
-    const bool named = scope == "group" ? FleetFields::name(name, 40) : scope == "machine" ? FleetFields::machineId(name) : scope == "fleet" && name.empty();
-    if (!named || !body["set"].isObject() || body["set"].size() == 0) return {400, note("expected {\"scope\": \"fleet\", \"group\" or \"machine\", \"name\", \"set\": {...}}")};
+    if (const std::string bad = placeProblem(scope, name, MachineSorting::categories(m_db)); !bad.empty()) return {400, note(bad)};
+    if (!body["set"].isObject() || body["set"].size() == 0) return {400, note("there is nothing to set")};
     const auto all = layers();
     const auto at = std::find_if(all.begin(), all.end(), [&](const Layer &l) { return l.scope == scope && l.name == name; });
     if (at == all.end() && all.size() >= kMostLayers) return {409, note("There are too many groups and machines with settings of their own.")};
@@ -97,7 +128,8 @@ SettingsDesk::Answer SettingsDesk::change(const Json &body, const std::string &w
         const auto *e = SettingsSchema::find(path);
         if (!e) return {400, note("'" + updraft::fleet::AuditEntry::clean(path, 80) + "' can't be set for a machine from here")};
         // A group that changes who is in which group would never come to rest.
-        if (scope == "group" && path == "host_groups") return {400, note("Which groups a machine is in is set for the machine itself, or for all of them.")};
+        if (path == "categories") return {400, note("A machine's categories are set where the machines are, not as a setting.")};
+        if ((scope == "group" || scope == "category") && path == "host_groups") return {400, note("Which groups a machine is in is set for the machine itself, or for all of them.")};
         if (const std::string bad = value.isNull() ? std::string() : SettingsSchema::valueProblem(*e, value); !bad.empty()) return {400, note(bad)};
         SettingsSchema::set(&settings, path, value);
         paths.push_back(path);
@@ -155,10 +187,10 @@ Json SettingsDesk::forMachine(const std::string &machine, const std::vector<std:
 {
     m_db.execute("INSERT INTO settings_seen(machine, host_groups, seen) VALUES (?,?,?) ON CONFLICT(machine) DO UPDATE SET host_groups = excluded.host_groups, seen = excluded.seen",
                  {machine, words(groups).dump(), seen.dump()});
-    const auto all = layers();
+    const Plan all = plan();
     Json out = Json::Array{};
     for (const Part part : kParts) {
-        const Json want = wanted(all, machine, groups, part);
+        const Json want = all.wanted(machine, groups, part);
         auto held = file(machine, part);
         const Due d = due(machine, part, want, held, seen, now);
         if (d == Due::Nothing) continue;
@@ -176,10 +208,10 @@ Json SettingsDesk::forMachine(const std::string &machine, const std::vector<std:
 
 std::string SettingsDesk::waitsFor(const std::string &machine, const std::vector<std::string> &groups, const Json &seen, TimePoint now) const
 {
-    const auto all = layers();
+    const Plan all = plan();
     std::string news;
     for (const Part part : kParts) {
-        const Json want = wanted(all, machine, groups, part);
+        const Json want = all.wanted(machine, groups, part);
         const Due d = due(machine, part, want, file(machine, part), seen, now);
         if (d == Due::Send || (d == Due::Sign && m_signer.settingsProblem(part, machine, now).empty())) news += column(part) + want.dump();
     }
@@ -208,13 +240,14 @@ SettingsDesk::Answer SettingsDesk::machine(const std::string &id) const
 {
     if (!FleetFields::machineId(id)) return {404, note("there is no such machine")};
     const auto k = known(id).value_or(Known{id, {}, Json()});
-    const auto all = layers();
+    const Plan all = plan();
     Json settings = Json::Object{}, files = Json::Object{};
-    for (const Layer *l : of(all, id, k.groups))
+    if (const auto values = all.categoriesOf(id); !values.empty()) settings.set("categories", Json().set("value", words(values)).set("from", "machine"));
+    for (const Layer *l : all.of(id, k.groups))
         for (const auto *e : SettingsSchema::in(l->settings))
-            settings.set(e->path, Json().set("value", SettingsSchema::at(l->settings, e->path)).set("from", l->scope == "group" ? "group " + l->name : l->scope));
+            settings.set(e->path, Json().set("value", SettingsSchema::at(l->settings, e->path)).set("from", l->scope == "group" || l->scope == "category" ? l->scope + " " + l->name : l->scope));
     for (const Part part : kParts)
-        if (const auto f = file(id, part)) files.set(column(part), Json().set("serial", f->serial).set("current", f->settings.dump() == wanted(all, id, k.groups, part).dump()));
+        if (const auto f = file(id, part)) files.set(column(part), Json().set("serial", f->serial).set("current", f->settings.dump() == all.wanted(id, k.groups, part).dump()));
     return {200, Json().set("settings", std::move(settings)).set("groups", words(k.groups)).set("files", std::move(files)).set("seen", k.seen).set("ok", true)};
 }
 
@@ -222,11 +255,11 @@ SettingsDesk::Answer SettingsDesk::machine(const std::string &id) const
 
 SettingsDesk::Answer SettingsDesk::waiting(TimePoint now) const
 {
-    const auto all = layers();
+    const Plan all = plan();
     Json out = Json::Array{};
     for (const Known &k : machines())
         for (const Part part : kParts) {
-            const Json want = wanted(all, k.machine, k.groups, part);
+            const Json want = all.wanted(k.machine, k.groups, part);
             const auto held = file(k.machine, part);
             if (out.size() >= kMostSigned || due(k.machine, part, want, held, k.seen, now) != Due::Sign || m_signer.settingsProblem(part, k.machine, now).empty()) continue;
             out.push(Json().set("file", fresh(k.machine, part, want, held, now).dump()).set("before", held ? held->settings : Json(Json::Object{})));
@@ -238,7 +271,7 @@ SettingsDesk::Answer SettingsDesk::takeSigned(const Json &body, const std::strin
 {
     const Json &files = body["files"];
     if (!files.isArray() || files.size() == 0 || files.size() > kMostSigned) return {400, note("expected {\"files\": [{\"file\", \"signature\"}]}")};
-    const auto all = layers();
+    const Plan all = plan();
     std::vector<std::pair<SettingsFile, File>> good;
     for (const Json &one : files.array()) {
         std::string why;
@@ -248,7 +281,7 @@ SettingsDesk::Answer SettingsDesk::takeSigned(const Json &body, const std::strin
         const auto k = known(f->machine);
         const auto held = file(f->machine, f->part);
         // Only what somebody asked for here: a signature for anything else is of no use to this server.
-        if (!k || f->settings.dump() != wanted(all, f->machine, k->groups, f->part).dump() || (held && f->serial <= held->serial) || f->serial > fresh(f->machine, f->part, {}, held, now + std::chrono::hours(1)).serial)
+        if (!k || f->settings.dump() != all.wanted(f->machine, k->groups, f->part).dump() || (held && f->serial <= held->serial) || f->serial > fresh(f->machine, f->part, {}, held, now + std::chrono::hours(1)).serial)
             return {409, note("The settings changed meanwhile. Look at them again.")};
         File file{f->serial, text, signature, f->settings};
         if (why = m_trust.now().verify(updraft::DocumentKind::Settings, SettingsFile::rightFor(f->part), text, signature, f->machine, now); !why.empty()) {

@@ -107,7 +107,7 @@ SoftwareOffer::Facts Engine::offerFacts(const std::string &id, std::string *vers
     f.package = m_catalogue ? m_catalogue->find(id) : nullptr;
     f.grant = m_catalogue ? m_catalogue->grant(id) : std::nullopt;
     f.platform = m_host.platform();
-    f.groups = m_config.hostGroups;
+    f.groups = m_config.audiences();
     f.installed = p.installed ? p.installed->toString() : std::string();
     f.waiting = p.later.has_value();
     f.paused = m_state.paused;
@@ -145,7 +145,7 @@ std::vector<SoftwareStatus> Engine::software() const
         for (const Catalog::Package &p : c->packages) {
             const auto g = m_catalogue->grant(p.id);
             const bool mine = m_state.chosen.count(p.id) > 0;
-            if (mine || (p.listed && p.isFor(m_config.hostGroups) && g && g->kind == Grant::Kind::Release && p.runsOn(m_host.platform()))) out.push_back(softwareOf(p.id));
+            if (mine || (p.listed && p.isFor(m_config.audiences()) && g && g->kind == Grant::Kind::Release && p.runsOn(m_host.platform()))) out.push_back(softwareOf(p.id));
         }
     for (const auto &[id, choice] : m_state.chosen)
         if (!c || !c->find(id)) out.push_back(softwareOf(id));

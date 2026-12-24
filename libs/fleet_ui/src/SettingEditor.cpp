@@ -27,6 +27,7 @@ const std::map<std::string, Named> &names()
 {
     static const std::map<std::string, Named> all = {
         {"host_groups", {"Machine", "Groups"}},
+        {"categories", {"Machine", "Categories"}},
         {"report.label", {"Machine", "Name in the console"}},
         {"products", {"Updates", "Products"}},
         {"install_mode", {"Updates", "Install"}},

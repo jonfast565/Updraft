@@ -64,6 +64,8 @@ public:
         core.follow(&publishing);
         core.follow(&plans);
         fleet_ui::FleetWindow window(&core);
+        window.desk()->setPublishing(&publishing);
+        window.desk()->software()->keepIn(&settings);
         window.desk()->setRolloutPlans(&plans);
         window.desk()->packager()->setSettings(&settings);
         window.setIdeSettings(&settings);

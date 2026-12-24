@@ -71,6 +71,8 @@ telemetry and compliance and pushes signed commands through `updraft-fleet-serve
 - Software gets onto machines by a **grant** a person signed (`Catalog`, right `grant`), never by a service account: vendors' installers with their hosts and licences, and system packages. A machine's owner has the switches
   (`external_installers.enabled`, `os_packages.*`, `portal.enabled`) and can lock them. Never relax a gate because a manifest or the catalogue asks, and never install what nobody chose or signed (`docs/software-portal.md`).
   What a machine offers, and why not, is decided in `SoftwareOffer` (`libs/model`), for the agent and the old clients.
+- A value of a machine category is the tag `<category>.<value>`. It decides which settings and software a machine gets, so it changes only through `MachineSorting` (`Access::Signing`): every other way to set tags refuses it.
+  The console reads and changes the catalogue only through `fleet_ui::CatalogStore`.
 - Never commit keys, tokens or `.vm/` material. `.gitignore` covers `*.key`, `*.pem`, `.env`, `*.sqlite`.
 
 ## Build and test

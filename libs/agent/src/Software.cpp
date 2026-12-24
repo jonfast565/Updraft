@@ -277,7 +277,7 @@ SoftwareOffer::Facts AgentEngine::removalFacts(const std::string &id) const
     f.chosen = mine != nullptr;
     f.package = m_catalogue->find(id);
     f.platform = m_config.platform;
-    f.groups = m_config.hostGroups;
+    f.groups = m_config.audiences();
     f.installed = installedOf(id);
     f.paused = m_paused;
     f.vendors = m_config.externalInstallers.enabled;
@@ -310,7 +310,7 @@ std::vector<std::string> AgentEngine::shownPackages(const Here &h) const
         for (const Catalog::Package &p : c->packages) {
             const auto g = m_catalogue->grant(p.id, m_now());
             const bool here = g && (g->kind == Grant::Kind::Release || !g->systemName(h.manager).empty()) && p.runsOn(m_config.platform);
-            if (m_chosen->find(p.id) || (p.listed && p.isFor(m_config.hostGroups) && (here || !installedOf(p.id).empty()))) ids.push_back(p.id);
+            if (m_chosen->find(p.id) || (p.listed && p.isFor(m_config.audiences()) && (here || !installedOf(p.id).empty()))) ids.push_back(p.id);
         }
     for (const Chosen::Entry *e : m_chosen->all())
         if (!m_catalogue->find(e->id)) ids.push_back(e->id);

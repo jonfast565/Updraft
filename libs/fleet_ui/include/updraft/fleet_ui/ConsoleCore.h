@@ -3,6 +3,7 @@
 #include "updraft/fleet_ui/DesktopWindow.h"
 #include "updraft/fleet_ui/DialogHost.h"
 #include "updraft/fleet_ui/FleetEvents.h"
+#include "updraft/fleet_ui/FleetSorting.h"
 #include "updraft/fleet_ui/FleetTrust.h"
 #include "updraft/fleet_ui/JoinDesk.h"
 #include "updraft/fleet_ui/PushAgain.h"
@@ -39,6 +40,7 @@ public:
     FleetTrust *fleetTrust() const { return m_trust; }
     JoinDesk *joinDesk() const { return m_joinDesk; }     // which machines joined, and whose keys somebody vouched for
     PendingWatcher *pending() const { return m_pending; }
+    FleetSorting *sorting() const { return m_sorting; }   // the categories of machines, and smart groups
     PrivateScripts *privateScripts() const { return m_private; }
     ScriptDesk *scriptDesk() const { return m_desk; }
     ResultsDesk *resultsDesk() const { return m_resultsDesk; }
@@ -71,6 +73,7 @@ public:
     void controlJobs(fleet::JobControl::Op op, const QList<QJsonObject> &jobs);
     void requestPicture(const QString &machine, const QString &vm);
     // `then` runs once there is a key, and not at all when nothing is to be signed.
+    void askKey(const SignQuestion &question, std::function<void(const keys::KeyRef &)> then);   // the same for anything else that is signed
     void askWhichKey(fleet::CommandAction action, const QString &summary, const QString &warning, std::function<void(const keys::KeyRef &)> then);
     bool needsTwo(fleet::CommandAction action) const { return fleet::Rights::needsTwo(m_trust->trust(), action); }   // two people sign this
     ServerAccount *serverAccount() const { return m_serverAccount; }
@@ -156,6 +159,7 @@ private:
     JoinDesk *m_joinDesk;
     PendingWatcher *m_pending;
     PrivateScripts *m_private;
+    FleetSorting *m_sorting;
     ScriptDesk *m_desk = nullptr;
     ResultsDesk *m_resultsDesk = nullptr;
     PushAgain *m_pushAgain = nullptr;

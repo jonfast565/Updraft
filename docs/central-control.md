@@ -118,7 +118,7 @@ On the command line: `updraftctl fleet enrol-code`, `enrolled`, `vouch`, `shut-o
 
 ## Settings
 
-The console decides, a machine's owner can say no. What the fleet sets for all machines, for a group and for one machine is put together in this order; the later one wins, setting by setting. The result is signed **for that one machine**, with a rising number,
+The console decides, a machine's owner can say no. What the fleet sets for all machines, for a value of a machine category (in the order of the categories), for a group and for one machine is put together in this order; the later one wins, setting by setting. The result is signed **for that one machine**, with a rising number,
 and laid over its `agent.json`.
 
 | | Signed by | Examples |
@@ -134,8 +134,9 @@ and laid over its `agent.json`.
   The same ones are tried twice at most.
 - What a machine can't use (a setting it doesn't know, a value its own file doesn't fit) is left out or refused as a whole, and the console shows which and why.
 - Without a signing account on the server, or in the mode `people`, a person signs the everyday ones too.
+- The server tells each machine its own `categories` this way, so it knows which software is for it. Nobody can set that one, and an operator can't change values with tags.
 
-`updraftctl fleet settings`, `settings set`, `settings order`, `settings sign`; on the server `GET|PUT /admin/machine-settings`, `/machines/<id>`, `/waiting` and `POST …/signed`.
+`updraftctl fleet settings`, `settings set`, `settings order`, `settings sign`; on the server `GET|PUT /admin/machine-categories`, `POST …/values`, `GET|PUT /admin/smart-groups`, `GET|PUT /admin/machine-settings`, `/machines/<id>`, `/waiting` and `POST …/signed`.
 
 ## How much needs a person
 

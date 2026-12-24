@@ -46,7 +46,7 @@ namespace updraft::test { class TestMachines; }
 //                          ready[{version, reason, machines}], scheduled[{install_at, machines}]}]}
 //   Console API (admin token): GET /admin/machines[?facts=1], GET /admin/machines/<id>[?history=<metric>], GET|PUT /admin/rules
 //                       ({"rules":[...]} replaces all or none), GET /admin/compliance, GET /admin/jobs, GET /admin/commands/<id>/script (see CommandQueue.h). See MachineStore.h for telemetry entries.
-//   Tags, notes and the rest of looking after machines: FleetCare.h.
+//   Tags, notes and the rest of looking after machines: FleetCare.h. Categories and smart groups: MachineSorting.h
 //   Signed commands (relay only, see CommandQueue.h): POST|GET /admin/commands; /v1/report may carry machine, host_groups and
 //                       after, and then answers with the commands addressed to that machine.
 //                       It may also bring "tickets" for the relay, a newer "trust" file and the machine's "certificate".
@@ -128,6 +128,7 @@ private:
     void handleAudit(const ResponderPtr &s, const Request &r);
     bool handleEnrolment(const ResponderPtr &s, const Request &r, const Caller &caller);
     void handleAdmitted(const ResponderPtr &s, const Request &r, const Caller &caller);
+    bool handleSorting(const updraft::http::ResponderPtr &s, const updraft::http::Request &r, const Caller &caller);
     bool handleSigning(const updraft::http::ResponderPtr &s, const updraft::http::Request &r, const Caller &caller);
     bool handleRepository(const ResponderPtr &s, const Request &r);
     bool handleSettings(const updraft::http::ResponderPtr &s, const updraft::http::Request &r, const Caller &caller);

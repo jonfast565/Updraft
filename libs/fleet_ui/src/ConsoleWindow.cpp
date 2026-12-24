@@ -189,6 +189,7 @@ void ConsoleWindow::connectJoining()
         offerSettingsPlaces();
     });
     connect(m_client, &QtFleetClient::machinesChanged, this, &ConsoleWindow::offerSettingsPlaces);
+    connect(m_core->sorting(), &FleetSorting::changed, this, &ConsoleWindow::offerSettingsPlaces);
     connect(m_machines, &MachinesPage::settingsRequested, this, [this](const QString &id) {
         m_machineTabs->setCurrentWidget(m_machineSettings);
         m_machineSettings->open({QStringLiteral("machine"), id});
@@ -205,7 +206,10 @@ void ConsoleWindow::offerSettingsPlaces()
     }
     for (const auto &m : m_joinDesk->machines()) machines << QString::fromStdString(m.machine);
     for (QStringList *l : {&groups, &machines}) { l->removeDuplicates(); l->sort(); }
-    m_machineSettings->offer(groups, machines);
+    QList<FleetSettingsPanel::Named> values;
+    for (const auto &c : m_core->sorting()->categories().all())
+        for (const auto &v : c.values) values << FleetSettingsPanel::Named{QString::fromStdString(c.tag(v)), m_core->sorting()->label(QString::fromStdString(c.tag(v)))};
+    m_machineSettings->offer(groups, machines, values);
 }
 
 void ConsoleWindow::connectClient()

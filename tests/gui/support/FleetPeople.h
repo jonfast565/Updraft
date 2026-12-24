@@ -65,6 +65,23 @@ struct FleetPeople {
         UPDRAFT_TRY(client.connected() && desk()->account().startsWith(user), 10000);
         UPDRAFT_TRY(!QuickLook::item(w(), "signInProblem") && !QuickLook::item(w(), "password"), 5000);
     }
+    // With a second factor, which the server wants before it signs anything for somebody.
+    void enterTwice(const QString &user)
+    {
+        const std::string secret = s.enrol(s.token(user.toStdString()));
+        core.session()->askToSignIn(url());
+        UPDRAFT_TRY(QuickLook::item(w(), "password"), 5000);
+        Wait::wait(60);
+        type("user", user);
+        type("password", AccountsServer::kPassword);
+        click("yes");
+        UPDRAFT_TRY(QuickLook::item(w(), "code"), 10000);
+        Wait::wait(60);
+        type("code", QString::fromStdString(s.code(secret, 1)));   // each code counts once
+        click("yes");
+        UPDRAFT_TRY(client.connected() && desk()->account().startsWith(user), 10000);
+        UPDRAFT_TRY(!QuickLook::item(w(), "code"), 5000);
+    }
     void look(const QString &name) const
     {
         Wait::wait(60);

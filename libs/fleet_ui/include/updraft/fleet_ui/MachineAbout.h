@@ -6,7 +6,7 @@
 
 namespace updraft::fleet_ui {
 
-// Tags of one machine or several, and for one its note, while they are being changed. Which machines was fixed when it began.
+// Tags and category values of one machine or several, and for one its note, while they are being changed. Which machines was fixed when it began.
 class UPDRAFT_FLEET_UI_EXPORT MachineAbout : public QObject {
     Q_OBJECT
     QML_ELEMENT
@@ -15,7 +15,10 @@ class UPDRAFT_FLEET_UI_EXPORT MachineAbout : public QObject {
     Q_PROPERTY(QString title READ title NOTIFY changed FINAL)
     Q_PROPERTY(bool several READ several NOTIFY changed FINAL)
     Q_PROPERTY(QString note READ note NOTIFY changed FINAL)
-    Q_PROPERTY(bool different READ different NOTIFY changed FINAL)            // some tag is added or taken away
+    Q_PROPERTY(bool different READ different NOTIFY changed FINAL)            // some tag is added or taken away, or a value is another
+    // The categories that have values: name, options, at. The first option says that they differ now, when they do.
+    Q_PROPERTY(updraft::fleet_ui::RowsModel *values READ values CONSTANT FINAL)
+    Q_PROPERTY(QString whyNotValues READ whyNotValues NOTIFY changed FINAL)
 public:
     enum State { Kept, Added, Removed };
     Q_ENUM(State)
@@ -25,12 +28,15 @@ public:
     QString title() const;
     bool several() const { return m_machines.size() > 1; }
     QString note() const { return several() || m_machines.isEmpty() ? QString() : m_machines[0].toObject().value(u"note").toString(); }
-    bool different() const { return !of(Added).isEmpty() || !of(Removed).isEmpty(); }
+    bool different() const { return !of(Added).isEmpty() || !of(Removed).isEmpty() || !m_set.isEmpty(); }
+    RowsModel *values() { return &m_values; }
+    QString whyNotValues() const { return m_core->sorting()->whyNotSign(); }
 
     Q_INVOKABLE QStringList suggestions(const QString &typed) const;          // in use elsewhere, and not here
     Q_INVOKABLE QString tagProblem(const QString &typed) const;
     Q_INVOKABLE bool add(const QString &typed);
     Q_INVOKABLE void flip(const QString &tag);                                // away, or back again
+    Q_INVOKABLE void setValue(const QString &category, int option);
     Q_INVOKABLE QString noteProblem(const QString &note) const;
     Q_INVOKABLE void save(const QString &note);
 
@@ -42,10 +48,17 @@ private:
     struct Tag { QString name; int on = 0; State state = Kept; };
     QStringList of(State s) const;
     void put();
+    void putValues();
+    void saveTags(const QString &note);
+    QStringList ids() const;
+    using Category = fleet::MachineCategories::Category;
+    // Where they stand now: the place of the value all of them have, 0 = none has one, -1 = they differ.
+    int now(const Category &c) const;
     ConsoleCore *m_core;
     QJsonArray m_machines;
     QList<Tag> m_tags;
-    RowsModel m_rows;
+    QMap<QString, int> m_set;                                                 // category: the new value's place, 0 = not set
+    RowsModel m_rows, m_values;
 };
 
 } // namespace updraft::fleet_ui

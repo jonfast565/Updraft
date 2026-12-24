@@ -198,6 +198,13 @@ PolicyPublisher::Outcome PolicyPublisher::publishCatalog(const PolicyFile &catal
     return put(DocumentKind::Catalog, Catalog::beside(m_to.path), catalog, trust, message);
 }
 
+base::Result<std::string> PolicyPublisher::icon(const std::string &hash) const
+{
+    if (const std::string bad = m_to.problem(); !bad.empty()) return base::Error{base::Error::Kind::Io, bad};
+    const std::string catalog = Catalog::beside(m_to.path);
+    return readOne(catalog.substr(0, catalog.size() - std::string_view(Catalog::kName).size()) + SoftwareIcon::place(hash, false));
+}
+
 base::Result<ServerPublisher::Icon> PolicyPublisher::publishIcon(const std::string &png, const std::string &plain, const std::string &message) const
 {
     const auto refused = [](const std::string &why) { return base::Error{base::Error::Kind::Io, why}; };

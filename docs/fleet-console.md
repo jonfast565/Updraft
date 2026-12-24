@@ -48,7 +48,7 @@ a rule change or a push was refused because of that, it asks whether to send it 
 |---|---|
 | Overview | Online / needs attention / compliant / pending commands, how each product's versions are spread, who needs a person |
 | Machines | Searchable (⌘F) and filterable table; select one for its load charts (CPU and memory sparklines, a disk pie), compliance findings and evidence, its recent installs with their logs, **Script history** and **Desktop…**. Two more tabs: [**Joining** and **Settings**](#machines-that-join-and-their-settings) |
-| Software | Per product: version spread and how many machines are behind; **Push update…** |
+| Software | Three views: the [**Catalogue**](#the-software-page) that people can install from, what sorts it (**Categories**), and what machines have (**Installed**: version spread, how many are behind, **Send update…**) |
 | Rollouts | Commands **waiting for a second signature**; **Results…** for each push and each staged rollout; **staged rollouts** ring by ring, then every command sent, with applied / refused / failed / running counts; flags a high failure rate; **Push again…**, **Retry failed…** and **Roll back…**; a script's output and an install's log per machine |
 | Scripts | Every script and job the console's signed commands ran, across the fleet or for one machine: when, which machine, the interpreter, state, exit code and checks; select one for its script text (coloured for its language) and its output; **New script…** and **Open in editor** open the [script editor](#script-editor) |
 | Compliance | Rules with pass / fail / can't-tell counts, the failing machines with evidence, rule editor |
@@ -59,6 +59,36 @@ a rule change or a push was refused because of that, it asks whether to send it 
 
 ![Machines](screenshots/fleet-2-machines-light.png) ![Software](screenshots/fleet-5-software.png)
 ![Rollouts](screenshots/fleet-6-rollouts.png) ![Compliance](screenshots/fleet-8-compliance.png)
+
+## The Software page
+
+It is in the Qt Quick window (`updraft-fleet --quick`). The [catalogue](software-portal.md) is where the console publishes (*Settings*): on a fleet server that signs, in a folder, or on GitHub.
+
+![Catalogue](screenshots/fleet-62-catalogue-light.png) ![Categories](screenshots/fleet-63-categories-light.png)
+
+**Catalogue** and **Installed** show software as icons or as a list; the choice is remembered. Search, category, state, publisher and tag go together, as in the agent's window.
+
+- **Offer…** (or **Add to catalogue…** on a product that machines have) asks for three things: *About*, what people read, with a picture; *Who gets it*, groups, categories of machines and platforms, whether they see it, have to ask, and may remove it;
+  and *May run*: releases, the vendor's installer with its servers and licences, or a system package. *May run* is the grant, so it takes your own key.
+- **Edit…** without a change to *May run* is saved by the server for an admin signed in with a second factor. Without a server that signs, your key signs everything.
+- **Withdraw…** keeps the entry, and nobody can install it any more. **Remove…** takes the entry away. What is installed stays in both cases.
+- When somebody else changed the catalogue meanwhile, yours is refused and theirs is shown.
+
+**Categories** has everything that sorts, in one list; **New** makes one. Its id comes from its first name and stays.
+
+| | Is | Who changes it |
+|---|---|---|
+| Software category | one for each package, at most two levels. A new catalogue starts with eight | as the catalogue |
+| Collection | packages that belong together, such as "New developer" | as the catalogue |
+| Machine category | Role, Environment, Site, Department, or your own. A machine has one value of each, or *Not set* | an admin with a second factor: values decide which settings and software a machine gets |
+| Smart group | a condition with a name, such as `disk.free < 10 GB`. Worked out each time, so nobody keeps a list | operators |
+
+- A value is the tag `role.kiosk`, so conditions, filters and commands find it like any tag. Tags that look like a value but are none are listed when you edit the category; one click takes them over.
+- What is still used can't be removed, and the page says by how many.
+- A machine's values are in its **Tags and note**; the **Filters** of the Machines page have categories and smart groups.
+- *Settings* of machines can be set for a value. When two categories set the same one, the lower in the list counts.
+
+On the command line: `updraftctl catalog`, `updraftctl fleet category` and `updraftctl fleet smart-group`.
 
 ## Pushing software
 
@@ -436,7 +466,7 @@ See the README's table of what each kind of work supports on each platform.
 - **Shut out** takes effect at once, **Let in** undoes it. **Let join again…** is for a machine that was set up anew or copied; it needs a new code.
 - Making codes needs the role operator and your own key on this computer. Vouching needs the right `enrol`, shutting out the role admin.
 
-**Machines, Settings.** On the left for whom: all machines, a group, or one machine (*Add*, or **Settings** on the machine itself). A later line wins over an earlier one; *Up* and *Down* change the order of the groups.
+**Machines, Settings.** On the left for whom: all machines, a value of a [category](#the-software-page), a group, or one machine (*Add*, or **Settings** on the machine itself). A later line wins over an earlier one; *Up* and *Down* change the order of the groups.
 
 - *Value* is what that line sets. For a single machine, *On the machine* says what it gets and from where, or **Locked there** and **Not possible there**. Below: *In force*, *On their way*, *Being tried*, *Waiting for a signature* or *Not kept* with the reason.
 - *Signed by* **Server**: done when you save, for an admin signed in with a second factor. **Person**: it could run a program or change where software comes from, so somebody with the right `protected-settings` has to read and sign it (**Sign for … machines…**).

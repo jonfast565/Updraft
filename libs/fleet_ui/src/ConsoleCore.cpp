@@ -26,7 +26,7 @@ using ui_style::Tone;
 
 ConsoleCore::ConsoleCore(QtFleetClient *client, QObject *parent)
     : QObject(parent), m_client(client), m_session(new SessionController(client, &m_host, this)), m_trust(new FleetTrust(client, this)), m_serverAccount(new ServerAccount(client, m_trust, this)), m_joinDesk(new JoinDesk(client, this)),
-      m_pending(new PendingWatcher(client, &m_host, this)), m_private(new PrivateScripts(client, this))
+      m_pending(new PendingWatcher(client, &m_host, this)), m_private(new PrivateScripts(client, this)), m_sorting(new FleetSorting(client, m_session, this))
 {
     using C = QtFleetClient;
     using S = SessionController;
@@ -339,14 +339,19 @@ QJsonObject ConsoleCore::machineById(const QString &id) const
 void ConsoleCore::askWhichKey(fleet::CommandAction action, const QString &summary, const QString &warning, std::function<void(const keys::KeyRef &)> then)
 {
     const QString text = needsTwo(action) ? summary + QStringLiteral(" Needs two signatures: it waits for another person.") : summary;
-    const QString last = QString::fromStdString(m_lastKey.path());
+    askKey({QStringLiteral("Sign and send"), text, warning, QStringLiteral("Sign and send"), !warning.isEmpty()}, std::move(then));
+}
+
+void ConsoleCore::askKey(const SignQuestion &question, std::function<void(const keys::KeyRef &)> then)
+{
+    const QString &text = question.summary, &warning = question.warning, last = QString::fromStdString(m_lastKey.path());
     const auto answer = [this, self = QPointer(this), then = std::move(then)](const SignQuestion::Signed &s) {
         if (!self || s.key.none()) return;
         m_lastKey = s.key;
         then(s.key);
     };
     if (m_keyPrompt) return answer({keys::KeyRef::file(m_keyPrompt(warning.isEmpty() ? text : text + QStringLiteral("\n\n") + warning, last).toStdString()), {}});
-    if (m_askToSign) return m_askToSign({QStringLiteral("Sign and send"), text, warning, QStringLiteral("Sign and send"), !warning.isEmpty()}, answer);
+    if (m_askToSign) return m_askToSign(question, answer);
     SignDialog dlg(text, last, m_host.parent(), warning);
     if (m_host.exec(dlg) == QDialog::Accepted) answer({dlg.key(), {}});
 }

@@ -16,7 +16,7 @@ namespace updraft::publish {
 // why not, and then nothing has changed. `finish()` gives it the next serial and signs it.
 class UPDRAFT_PUBLISH_EXPORT CatalogEditor {
 public:
-    static base::Result<CatalogEditor> parse(std::string_view json);   // empty input = a new, empty catalogue
+    static base::Result<CatalogEditor> parse(std::string_view json);   // "": a new one, with the usual categories
 
     // A new package, or a newer grant for one that is there. Only a grant that a person signed who may (right `grant`) gets in, and never one
     // that is older than what is there: a machine would not take it.

@@ -1,4 +1,5 @@
 #include "CareCommand.h"
+#include "SortingCommand.h"
 #include "MachinesCommand.h"
 #include "DoctorCommand.h"
 #include "EnrolCommand.h"
@@ -926,6 +927,7 @@ const char *const kUsageText =
     "       updraftctl fleet machines ... (--where CONDITION | --tag TAG ...)   (those it holds for, e.g. 'disk.free < 10 GB')\n"
     "       updraftctl fleet tag ... (--machine ID ... | --where CONDITION | --tag TAG ...) [--add TAG ...] [--remove TAG ...]\n"
     "       updraftctl fleet note ... --machine ID --text TEXT\n"
+    "       updraftctl fleet category|smart-group ...                       (what machines are sorted by; see category --help)\n"
     "       updraftctl fleet rules check FILE [--json] | reference | put FILE --server URL --token T | from-osv PATH ...   (compliance rules)\n"
     "       updraftctl fleet push --server URL --token T --key FILE --action install|rollback|uninstall|check-now|pause|resume [--product P --version V]\n"
     "                             (--all | --group G ... | --machine ID ... | --tag TAG ... | --where CONDITION) [--valid-for MIN] [--override-window] [--accept-license NAME] [--dry-run]\n"
@@ -1127,6 +1129,7 @@ int FleetCommand::run(const std::vector<std::string> &args)
 {
     if (!args.empty() && LoginCommand::owns(args[0])) return LoginCommand::run(args);
     if (!args.empty() && CareCommand::owns(args[0])) return CareCommand::run(args);
+    if (!args.empty() && SortingCommand::owns(args[0])) return SortingCommand::run(args);
     if (!args.empty() && MachinesCommand::owns(args[0])) return MachinesCommand::run(args);
     if (!args.empty() && args[0] == "trust") return CertCommand::trust({args.begin() + 1, args.end()}, {std::cout, std::cerr});
     if (!args.empty() && args[0] == "init") return EnrolCommand::run({args.begin() + 1, args.end()});

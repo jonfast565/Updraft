@@ -26,6 +26,10 @@ class UPDRAFT_FLEET_UI_EXPORT MachinesDesk : public QObject {
     Q_PROPERTY(QString tag READ tag WRITE setTag NOTIFY filtered FINAL)
     Q_PROPERTY(QStringList groups READ groups NOTIFY changed FINAL)
     Q_PROPERTY(QStringList tags READ tags NOTIFY changed FINAL)
+    Q_PROPERTY(QVariantList categories READ categories NOTIFY changed FINAL)
+    Q_PROPERTY(QVariantMap values READ values NOTIFY filtered FINAL)
+    Q_PROPERTY(QVariantList smartGroups READ smartGroups NOTIFY changed FINAL)
+    Q_PROPERTY(QString smartGroup READ smartGroup WRITE setSmartGroup NOTIFY filtered FINAL)
     Q_PROPERTY(QString condition READ condition NOTIFY filtered FINAL)
     Q_PROPERTY(QString found READ found NOTIFY filtered FINAL)                     // what the condition found, or is wrong with it
     Q_PROPERTY(bool wrong READ wrong NOTIFY filtered FINAL)
@@ -62,6 +66,12 @@ public:
     QString tag() const { return m_tag; }
     void setTag(const QString &t);
     QStringList groups() const;
+    // The categories somebody gave values: [{id, name, values: [{tag, text}]}], where the tag is "" for any and "-" for not set.
+    QVariantList categories() const;
+    QVariantMap values() const { return m_values; }                                // which value of each is looked for
+    QVariantList smartGroups() const;                                              // [{id, name}]
+    QString smartGroup() const { return m_smart; }
+    void setSmartGroup(const QString &id);
     QStringList tags() const;
     QString condition() const { return m_typed; }
     QString found() const { return m_found; }
@@ -77,6 +87,7 @@ public:
     QString whyNot() const;
 
     Q_INVOKABLE void sortBy(int column);
+    Q_INVOKABLE void setValue(const QString &category, const QString &tag);
     Q_INVOKABLE void find(const QString &condition, bool now);                     // now: not after a pause in the typing
     Q_INVOKABLE QVariantMap completions(const QString &before) const;              // {items, prefix}: what may come next
     Q_INVOKABLE void clearFilter(const QString &key);
@@ -111,6 +122,9 @@ signals:
 private:
     void refresh();
     void judge();
+    QString asked() const;                                                         // the smart group and what was typed, as one condition
+    void sortingChanged();
+    void applyValues();
     void setFound(const QString &text, bool wrong);
     void follow();
     QStringList sleepers() const;
@@ -123,7 +137,8 @@ private:
     MachineDetail m_detail;
     MachineAbout m_about;
     QTimer m_typing;
-    QString m_search, m_status, m_group, m_tag;
+    QString m_search, m_status, m_group, m_tag, m_smart;
+    QVariantMap m_values;                                                          // category: tag, or "-"
     QString m_typed, m_where, m_found;                                             // m_where: the condition the list is held to
     bool m_wrong = false, m_searching = false, m_got = false;
     QStringList m_forgetting;

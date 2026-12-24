@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import QtQuick.Templates as T
 import Updraft.Style
 
 // The sheets about the machines chosen: their tags and note, and forgetting them.
@@ -61,6 +62,46 @@ Item {
                 }
             }
         }
+        Flickable {
+            visible: kinds.count > 0
+            width: parent.width
+            height: Math.min(contentHeight, 116)   // more categories than two rows of them scroll
+            contentHeight: grid.height
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+            T.ScrollBar.vertical: UScroll {}
+            Grid {
+                id: grid
+                width: parent.width
+                columns: 2
+                columnSpacing: 8
+                rowSpacing: 8
+                Repeater {
+                    id: kinds
+                    model: all.about.values
+                    FormField {
+                        id: kind
+                        required property string key
+                        required property string name
+                        required property list<string> options
+                        required property int at
+                        width: (grid.width - 8) / 2
+                        label: name
+                        USelect {
+                            objectName: "value-" + kind.key
+                            width: parent.width
+                            enabled: all.about.whyNotValues === ""
+                            model: kind.options
+                            currentIndex: kind.at
+                            Accessible.name: kind.name
+                            Accessible.description: all.about.whyNotValues
+                            onActivated: index => all.about.setValue(kind.key, index)
+                        }
+                    }
+                }
+            }
+        }
+        UText { objectName: "whyNotValues"; width: parent.width; visible: kinds.count > 0 && text !== ""; text: all.about.whyNotValues; color: Theme.muted; font.pixelSize: Theme.small }
         FormField {
             width: parent.width
             visible: !all.about.several

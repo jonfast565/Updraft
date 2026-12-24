@@ -27,7 +27,11 @@ base::TimePoint seconds(base::TimePoint t) { return std::chrono::floor<std::chro
 base::Result<CatalogEditor> CatalogEditor::parse(std::string_view json)
 {
     CatalogEditor e;
-    if (json.empty()) return e;
+    if (json.empty()) {   // a new one starts sorted; the names can be changed, and what nobody wants removed
+        e.m_catalog.categories = {{"productivity", "Productivity", ""}, {"communication", "Communication", ""}, {"browsers", "Browsers", ""}, {"development", "Development", ""},
+                                  {"design", "Design & media", ""}, {"security", "Security", ""}, {"utilities", "Utilities", ""}, {"drivers", "Drivers & system", ""}};
+        return e;
+    }
     std::string why;
     auto c = Catalog::parse(json, &why);
     if (!c) return base::Error{base::Error::Kind::Parse, "the catalogue is not valid: " + why};

@@ -3,13 +3,14 @@ import QtQuick
 import QtQuick.Templates as T
 import Updraft.Style
 
-// One product: how many machines have which version, newest first.
+// One product that machines have: how many of them which version, newest first.
 Item {
     id: pane
     required property SoftwareDesk desk
+    Keys.onEscapePressed: pane.desk.close()
+    UIconButton { z: 1; objectName: "closeProduct"; anchors { right: parent.right; rightMargin: 6 } y: 6; glyph: UIcon.Cancel; text: qsTr("Close"); onClicked: pane.desk.close() }
     Flickable {
         id: flick
-        visible: pane.desk.state === SoftwareDesk.Shown
         anchors.fill: parent
         contentHeight: all.height + 12
         clip: true
@@ -19,12 +20,16 @@ Item {
             id: all
             x: Theme.pad
             width: flick.width - 2 * x
-            topPadding: 10
+            topPadding: 12
             spacing: 8
-            UText { objectName: "productName"; width: parent.width; text: pane.desk.chosen; font.pixelSize: Theme.title; font.weight: Font.Bold; Accessible.role: Accessible.Heading; Accessible.name: text }
-            UText { objectName: "productLine"; width: parent.width; text: pane.desk.line }
+            PackageHeading { width: parent.width - 30; name: pane.desk.name; picture: pane.desk.picture; hue: pane.desk.hue; glyph: pane.desk.glyph; line: pane.desk.line }
             UText { objectName: "vendor"; width: parent.width; visible: text !== ""; text: pane.desk.vendor; color: Theme.muted }
-            UButton { objectName: "sendUpdate"; kind: "main"; text: qsTr("Send update…"); Accessible.name: qsTr("Send an update of %1").arg(pane.desk.chosen); enabled: pane.desk.whyNot === ""; why: pane.desk.whyNot; onClicked: pane.desk.push() }
+            Flow {
+                width: parent.width
+                spacing: 8
+                UButton { objectName: "sendUpdate"; kind: "main"; text: qsTr("Send update…"); Accessible.name: qsTr("Send an update of %1").arg(pane.desk.name); enabled: pane.desk.whyNot === ""; why: pane.desk.whyNot; onClicked: pane.desk.push() }
+                UButton { objectName: "offerProduct"; visible: !pane.desk.offered; text: qsTr("Add to catalogue…"); Accessible.name: qsTr("Add %1 to the catalogue").arg(pane.desk.name); enabled: pane.desk.catalog.whyNot === ""; why: pane.desk.catalog.whyNot; onClicked: pane.desk.offer() }
+            }
             UText { objectName: "whyNot"; width: parent.width; visible: text !== ""; text: pane.desk.whyNot; color: Theme.muted; font.pixelSize: Theme.small }
             Column {
                 x: -Theme.pad
@@ -52,5 +57,4 @@ Item {
             }
         }
     }
-    UEmpty { objectName: "noSoftware"; anchors.fill: parent; visible: !flick.visible; title: pane.desk.title; text: pane.desk.words }
 }

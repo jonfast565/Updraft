@@ -454,6 +454,7 @@ private:
         if (!m_c.enrolCode.empty() && !EnrolCode::parse(m_c.enrolCode, &why)) return fail("enrol_code: " + why);
         m_c.machineId = Value::str(m_o["machine_id"], base::Platform::machineId());
         m_c.hostGroups = Value::strings(m_o["host_groups"]);
+        m_c.categories = Value::strings(m_o["categories"]);
         m_c.platform = Value::str(m_o["platform"], base::Platform::currentPlatformId());
         return true;
     }
@@ -594,6 +595,13 @@ std::optional<AgentConfig> AgentConfig::fromJson(std::string_view json, std::str
     }
     const Json root = doc->isObject() ? *doc : Json(Json::Object{});
     return ConfigReader(root).read(error);
+}
+
+std::vector<std::string> AgentConfig::audiences() const
+{
+    std::vector<std::string> all = hostGroups;
+    all.insert(all.end(), categories.begin(), categories.end());
+    return all;
 }
 
 const std::string &AgentConfig::Vms::Network::on(const std::string &hypervisor) const

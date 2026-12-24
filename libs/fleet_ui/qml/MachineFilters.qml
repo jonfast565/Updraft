@@ -70,6 +70,44 @@ T.Popup {
             }
         }
         FormField {
+            visible: box.desk.categories.length > 0
+            width: parent.width
+            label: qsTr("Category")
+            Row {
+                width: parent.width
+                spacing: 8
+                USelect {
+                    id: category
+                    objectName: "category"
+                    readonly property var one: box.desk.categories[currentIndex] ?? { id: "", values: [] }
+                    width: (parent.width - 8) / 2
+                    model: box.desk.categories.map(c => c.name)
+                    Accessible.name: qsTr("Category")
+                }
+                USelect {
+                    objectName: "categoryValue"
+                    width: (parent.width - 8) / 2
+                    model: category.one.values.map(v => v.text)
+                    currentIndex: Math.max(0, category.one.values.findIndex(v => v.tag === (box.desk.values[category.one.id] ?? "")))
+                    Accessible.name: qsTr("Value")
+                    onActivated: at => box.desk.setValue(category.one.id, category.one.values[at].tag)
+                }
+            }
+        }
+        FormField {
+            visible: box.desk.smartGroups.length > 0
+            width: parent.width
+            label: qsTr("Smart group")
+            USelect {
+                objectName: "smartGroup"
+                width: parent.width
+                model: [qsTr("Any"), ...box.desk.smartGroups.map(g => g.name)]
+                currentIndex: box.desk.smartGroups.findIndex(g => g.id === box.desk.smartGroup) + 1
+                Accessible.name: qsTr("Smart group")
+                onActivated: at => box.desk.smartGroup = at > 0 ? box.desk.smartGroups[at - 1].id : ""
+            }
+        }
+        FormField {
             width: parent.width
             label: qsTr("Condition")
             problem: box.desk.wrong ? box.desk.found : ""

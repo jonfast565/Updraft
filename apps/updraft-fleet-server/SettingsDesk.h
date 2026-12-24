@@ -4,16 +4,19 @@
 #include "ServerSigner.h"
 #include "updraft/base/Json.h"
 #include "updraft/db/Database.h"
+#include "updraft/fleet/MachineCategories.h"
 #include "updraft/model/MachineSettings.h"
 
+#include <map>
 #include <optional>
 #include <string>
 #include <vector>
 
-// The settings of the fleet's machines, in layers: all of them, then each group in the order the admin gave them, then the single machine. What
-// comes later wins, setting by setting. This works out what each machine should have and signs it for that machine alone (model/MachineSettings.h).
+// The settings of the fleet's machines, in layers: all of them, then each value of a category ("role.kiosk") in the order of the categories,
+// then each group in the order the admin gave them, then the single machine. What comes later wins, setting by setting. This works out what each
+// machine should have and signs it for that machine alone (model/MachineSettings.h). The machine's own categories go along, as `categories`.
 //
-//   GET  /admin/machine-settings                 -> {"layers": [{"scope": "fleet" | "group" | "machine", "name", "settings", "by", "at"}], "waiting": n}
+//   GET  /admin/machine-settings                 -> {"layers": [{"scope": "fleet" | "category" | "group" | "machine", "name", "settings", "by", "at"}], "waiting": n}
 //   PUT  /admin/machine-settings {"scope", "name", "set": {"scripts.enabled": true, "report.label": null}}     null: this layer says nothing about it
 //   PUT  /admin/machine-settings {"order": ["<group>", ...]}
 //   GET  /admin/machine-settings/machines/<id>   -> {"settings": {"<path>": {"value", "from"}}, "groups", "files": {"<part>": {"serial", "current"}}, "seen"}
@@ -49,10 +52,18 @@ private:
     struct File { std::int64_t serial = 0; std::string text, signature; Json settings = Json::Object{}; };
     struct Known { std::string machine; std::vector<std::string> groups; Json seen; };
     enum class Due { Nothing, Send, Sign };
+    // Everything a machine's settings come from.
+    struct Plan {
+        std::vector<Layer> layers;                                            // in the order they apply
+        std::map<std::string, std::vector<std::string>> categories;           // machine -> its values, in the order of the categories
+        std::vector<std::string> categoriesOf(const std::string &machine) const;
+        std::vector<const Layer *> of(const std::string &machine, const std::vector<std::string> &groups) const;
+        Json wanted(const std::string &machine, const std::vector<std::string> &groups, Part part) const;
+    };
 
     std::vector<Layer> layers() const;                       // in the order they apply
-    static std::vector<const Layer *> of(const std::vector<Layer> &all, const std::string &machine, const std::vector<std::string> &groups);
-    Json wanted(const std::vector<Layer> &all, const std::string &machine, const std::vector<std::string> &groups, Part part) const;
+    Plan plan() const;
+    static std::string placeProblem(const std::string &scope, const std::string &name, const updraft::fleet::MachineCategories &categories);
     std::optional<File> file(const std::string &machine, Part part) const;
     bool save(const std::string &machine, Part part, const File &f) const;
     bool counts(const std::string &machine, Part part, const File &f, TimePoint now) const;

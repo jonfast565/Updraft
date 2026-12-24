@@ -6,9 +6,11 @@
 
 #include <algorithm>
 #include <set>
+#include <utility>
 
 using updraft::base::Text;
 using updraft::base::Time;
+using updraft::fleet::MachineCategories;
 using updraft::fleet::MachineTags;
 using Json = MachineAbout::Json;
 
@@ -46,6 +48,23 @@ std::optional<MachineAbout::Change> MachineAbout::Change::parse(const Json &body
     return c;
 }
 
+// Every value of the category goes, then the one that was chosen comes.
+std::optional<MachineAbout::Change> MachineAbout::Change::toValues(const Json &set, const MachineCategories &categories, std::string *why)
+{
+    const auto refuse = [&](const std::string &reason) { *why = reason; return std::nullopt; };
+    Change c;
+    c.values = true;
+    for (const auto &[id, value] : set.object()) {
+        const std::string prefix = id + ".";
+        const auto *category = categories.owner(prefix);
+        if (!category) return refuse("there is no category \"" + updraft::fleet::AuditEntry::clean(id, 40) + "\"");
+        if (!value.isNull() && !categories.value(prefix + value.asString())) return refuse(category->name + " has no value \"" + updraft::fleet::AuditEntry::clean(value.asString(), 40) + "\"");
+        for (const auto &v : category->values) c.remove.push_back(category->tag(v));
+        if (!value.isNull()) c.add.push_back(prefix + value.asString());
+    }
+    return c;
+}
+
 Json MachineAbout::Change::summary() const
 {
     const auto list = [](const std::vector<std::string> &v) { return Json(Json::Array(v.begin(), v.end())); };
@@ -57,14 +76,21 @@ Json MachineAbout::Change::summary() const
     return o;
 }
 
-bool MachineAbout::apply(const Change &c, Entry *e, std::string *why)
+bool MachineAbout::apply(const Change &c, const MachineCategories &categories, Entry *e, std::string *why)
 {
+    const auto before = categories.valuesIn(e->tags);
     std::set<std::string> tags(e->tags.begin(), e->tags.end());
     if (c.tags) tags = {c.tags->begin(), c.tags->end()};
-    tags.insert(c.add.begin(), c.add.end());
     for (const std::string &t : c.remove) tags.erase(t);
+    tags.insert(c.add.begin(), c.add.end());
     if (c.note) e->note = *c.note;
-    e->tags.assign(tags.begin(), tags.end());
+    const std::vector<std::string> had = std::exchange(e->tags, {tags.begin(), tags.end()});
+    if (*why = categories.problem(e->tags); !why->empty()) return false;
+    for (const std::string &t : e->tags) {   // a category that has no values yet claims no tags
+        const auto *owner = c.values || std::find(had.begin(), had.end(), t) != had.end() ? nullptr : categories.owner(t);
+        if (owner && !owner->values.empty()) { *why = "\"" + t + "\" would be a value of " + owner->name + ", which is set as a category"; return false; }
+    }
+    if (!c.values && categories.valuesIn(e->tags) != before) { *why = "a category's value is not removed as a tag"; return false; }
     if (e->tags.size() <= MachineTags::kMaxTags) return true;
     *why = "a machine can have at most " + std::to_string(MachineTags::kMaxTags) + " tags";
     return false;
@@ -78,7 +104,7 @@ bool MachineAbout::save(const std::string &machine, const Entry &e) const
                         {machine, Text::join(e.tags, ","), e.note, e.at, e.by});
 }
 
-bool MachineAbout::change(const std::vector<std::string> &machines, const Change &c, const std::string &by, updraft::base::TimePoint now, std::string *why) const
+bool MachineAbout::change(const std::vector<std::string> &machines, const Change &c, const MachineCategories &categories, const std::string &by, updraft::base::TimePoint now, std::string *why) const
 {
     auto entries = all();
     updraft::db::Transaction tx(m_db);
@@ -86,7 +112,7 @@ bool MachineAbout::change(const std::vector<std::string> &machines, const Change
     if (!tx.started()) return false;
     for (const std::string &id : machines) {
         Entry &e = entries[id];
-        if (!apply(c, &e, why)) return false;
+        if (!apply(c, categories, &e, why)) return false;
         e.by = updraft::fleet::AuditEntry::clean(by, 64);
         e.at = Time::toIso(now);
         if (!save(id, e)) return false;

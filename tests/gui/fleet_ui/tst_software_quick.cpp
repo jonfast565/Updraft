@@ -31,8 +31,10 @@ struct World : FleetPeople {
     void go()
     {
         desk()->setPlace(ConsoleDesk::Software);
+        desk()->software()->setView(SoftwareDesk::Installed);
         client.refresh();
     }
+    software_ui::SoftwareShelf::State state() const { return desk()->software()->shelf()->state(); }
 };
 
 } // namespace
@@ -45,13 +47,15 @@ public:
         world.go();
         REQUIRE(QuickLook::item(world.w(), "state"));                     // not signed in: that, and nothing else
         world.enter("alice");
-        UPDRAFT_TRY_COMPARE(world.software()->state(), int(SoftwareDesk::Empty), 10000);
-        REQUIRE(QuickLook::item(world.w(), "noSoftware"));
+        UPDRAFT_TRY_COMPARE(int(world.state()), int(software_ui::SoftwareShelf::Empty), 10000);
+        REQUIRE(QuickLook::item(world.w(), "softwareEmpty"));
         world.look("software-0-none");
         world.fill();
         world.go();
-        UPDRAFT_TRY_COMPARE(world.software()->list()->count(), 2, 10000);
-        UPDRAFT_COMPARE(world.software()->chosen(), QString("acme-app"));   // the first, so the page is not empty
+        UPDRAFT_TRY_COMPARE(world.software()->shelf()->rowCount(), 2, 10000);
+        REQUIRE(!QuickLook::item(world.w(), "sendUpdate"));                 // nothing is chosen: the list has the room
+        world.look("software-1-list");
+        world.click("row-acme-app");
         UPDRAFT_COMPARE(world.software()->line(), QString("4 machines, 3 behind 2.1.0"));
         UPDRAFT_COMPARE(world.software()->vendor(), QString("Installed by the vendor's own installer on 1."));
         const auto &versions = world.software()->versions()->rows();
@@ -66,7 +70,7 @@ public:
         test::Wait::wait(300);
         UPDRAFT_COMPARE(world.software()->chosen(), QString("viewer"));     // a refresh keeps what is chosen
         world.desk()->signOut();
-        UPDRAFT_TRY_COMPARE(world.software()->list()->count(), 0, 5000);
+        UPDRAFT_TRY_COMPARE(world.software()->shelf()->rowCount(), 0, 5000);
     }
 
     // For nobody yet, with the newest version only when somebody is behind.
@@ -76,7 +80,8 @@ public:
         world.fill();
         world.enter("oscar");
         world.go();
-        UPDRAFT_TRY_COMPARE(world.software()->list()->count(), 2, 10000);
+        UPDRAFT_TRY_COMPARE(world.software()->shelf()->rowCount(), 2, 10000);
+        world.click("row-acme-app");
         world.click("sendUpdate");
         UPDRAFT_TRY(QuickLook::item(world.w(), "action"), 5000);
         const auto *form = qobject_cast<ActionForm *>(world.desk()->sending()->form());
@@ -84,7 +89,7 @@ public:
         UPDRAFT_COMPARE(form->product(), QString("acme-app"));
         UPDRAFT_COMPARE(form->version(), QString("2.1.0"));
         world.click("no");
-        world.software()->choose("viewer");
+        world.software()->shelf()->select("viewer");
         world.click("sendUpdate");
         UPDRAFT_COMPARE(form->product(), QString("viewer"));
         UPDRAFT_COMPARE(form->version(), QString());
@@ -96,7 +101,8 @@ public:
         world.fill();
         world.enter("vera");
         world.go();
-        UPDRAFT_TRY_COMPARE(world.software()->list()->count(), 2, 10000);
+        UPDRAFT_TRY_COMPARE(world.software()->shelf()->rowCount(), 2, 10000);
+        world.click("row-acme-app");
         UPDRAFT_TRY(QuickLook::item(world.w(), "sendUpdate"), 5000);
         REQUIRE(!QuickLook::enabled(world.w(), "sendUpdate"));
         REQUIRE(QuickLook::text(world.w(), "whyNot").contains("operator"));
@@ -109,6 +115,7 @@ public:
         QTemporaryDir dir;
         RolloutPlans plans(&world.client, dir.path());
         world.desk()->setRolloutPlans(&plans);
+        world.software()->setView(SoftwareDesk::Installed);
         world.desk()->setAdding(true);
         UPDRAFT_COMPARE(world.desk()->place(), int(ConsoleDesk::Software));
         UPDRAFT_TRY(QuickLook::item(world.w(), "addTitle"), 5000);
@@ -121,7 +128,7 @@ public:
         world.fill();
         world.enter("oscar");
         world.client.refresh();
-        UPDRAFT_TRY_COMPARE(world.software()->list()->count(), 2, 10000);
+        UPDRAFT_TRY_COMPARE(world.software()->shelf()->rowCount(), 2, 10000);
         world.look("software-2-add");
         REQUIRE(!QuickLook::enabled(world.w(), "addSoftware"));
         world.click("row-viewer");

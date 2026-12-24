@@ -10,6 +10,7 @@ FocusScope {
     property alias text: written.text
     property alias rules: doc
     property bool wrong: false
+    property alias onlyCondition: doc.onlyCondition
     implicitHeight: 200
     RuleDocument { id: doc; area: written; dark: Theme.dark }
     Rectangle { anchors.fill: parent; color: Theme.page; border.width: written.activeFocus ? 2 : 1; border.color: pad.wrong ? Theme.tones[5] : written.activeFocus ? Theme.accent : Theme.edge }
@@ -46,7 +47,7 @@ FocusScope {
             onActiveFocusChanged: if (!activeFocus) doc.dismiss()
         }
     }
-    UText { x: 9; y: 7; visible: written.length === 0; text: "rule disk-space \"10 GB free\": disk.free >= 10 GB"; font.family: Theme.mono; font.pixelSize: 13; color: Theme.muted; Accessible.ignored: true }
+    UText { x: 9; y: 7; visible: written.length === 0 && !doc.onlyCondition; text: "rule disk-space \"10 GB free\": disk.free >= 10 GB"; font.family: Theme.mono; font.pixelSize: 13; color: Theme.muted; Accessible.ignored: true }
     Rectangle {
         id: offer
         objectName: "ruleWords"

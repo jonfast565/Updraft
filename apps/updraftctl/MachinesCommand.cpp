@@ -34,7 +34,7 @@ const char *const kText =
     "       updraftctl fleet vouch [ID ...] [--fingerprint HEX]     sign that these keys are those machines'; without ID: all that joined with your codes\n"
     "       updraftctl fleet shut-out|let-in|join-again ID ...      join-again: it needs a new code\n"
     "       updraftctl fleet settings [ID]                          what the fleet decides, or what one machine gets and why\n"
-    "       updraftctl fleet settings set (--all | --group NAME | --machine ID) NAME=VALUE ...    NAME= leaves it to the machine again\n"
+    "       updraftctl fleet settings set (--all | --category role.kiosk | --group NAME | --machine ID) NAME=VALUE ...    NAME= leaves it to the machine again\n"
     "       updraftctl fleet settings order GROUP ...               the later group wins\n"
     "       updraftctl fleet settings sign [--yes]                  with your own key: what the server may not sign\n"
     "       each with --server URL and your sign-in (fleet login) or --token T\n";
@@ -52,6 +52,7 @@ CommandLine options()
         .add({"old", "", "enrol-code: for Windows 3.1 to 8.1, System 6 to Mac OS 9 or an old Mac OS X", ""})
         .add({"fingerprint", "hex", "vouch: the one the machine itself shows (updraftd fingerprint), when it joined with somebody else's code", ""})
         .add({"all", "", "settings set: for all machines", ""})
+        .add({"category", "category.value", "settings set: for the machines with this value", ""})
         .add({"group", "name", "settings set: for the machines of this host group", ""})
         .add({"yes", "", "settings sign: don't ask", ""})
         .positionals(1, 200, "enrol-code|enrolled|vouch|shut-out|let-in|join-again|settings ...");
@@ -257,9 +258,9 @@ std::optional<Json> MachinesCommand::valueOf(const std::string &path, const std:
 
 int MachinesCommand::setSettings(const std::vector<std::string> &pairs)
 {
-    if (int(m_p.isSet("all")) + int(m_p.isSet("group")) + int(m_p.isSet("machine")) != 1) return bad("say for whom: --all, --group NAME or --machine ID");
+    if (int(m_p.isSet("all")) + int(m_p.isSet("category")) + int(m_p.isSet("group")) + int(m_p.isSet("machine")) != 1) return bad("say for whom: --all, --category CATEGORY.VALUE, --group NAME or --machine ID");
     if (pairs.empty()) return bad("name at least one setting: NAME=VALUE");
-    std::string why, name = m_p.value("group");
+    std::string why, name = m_p.isSet("category") ? m_p.value("category") : m_p.value("group");
     Json what = Json::Object{};
     for (const std::string &pair : pairs) {
         const auto eq = pair.find('=');
@@ -276,7 +277,7 @@ int MachinesCommand::setSettings(const std::vector<std::string> &pairs)
         if (!ids) return fail(why);
         name = ids->front();
     }
-    const char *scope = m_p.isSet("all") ? "fleet" : m_p.isSet("group") ? "group" : "machine";
+    const char *scope = m_p.isSet("all") ? "fleet" : m_p.isSet("category") ? "category" : m_p.isSet("group") ? "group" : "machine";
     const auto r = call("PUT", "/admin/machine-settings", Json().set("scope", scope).set("name", name).set("set", what), &why);
     if (!r) return fail(why);
     std::cout << "saved; machines get it with their next report\n";

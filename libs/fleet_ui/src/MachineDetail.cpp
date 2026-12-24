@@ -77,6 +77,8 @@ void MachineDetail::setTab(int tab)
 
 void MachineDetail::watch() { m_installs.watch(m_tab == Software ? machine() : QString()); }   // asked for only while it is looked at
 
+QStringList MachineDetail::tags() const { return m_core->sorting()->labels(m_listed.value(u"tags").toVariant().toStringList()); }
+
 QString MachineDetail::name() const { return m_listed.isEmpty() ? QString() : MachinesModel::displayName(m_listed); }
 
 QString MachineDetail::about() const

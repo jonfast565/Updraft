@@ -112,12 +112,17 @@ QVariant MachinesModel::display(const QJsonObject &m, int column) const
     case Status: return m.value(u"presence").toString();
     case Platform: return m.value(u"platform").toString();
     case Groups: { QStringList g; for (const QJsonValue &v : m.value(u"host_groups").toArray()) g << v.toString(); return g.join(QStringLiteral(", ")); }
-    case Tags: return m.value(u"tags").toVariant().toStringList().join(QStringLiteral(", "));
+    case Tags: { const QStringList t = m.value(u"tags").toVariant().toStringList(); return (m_tagNames ? m_tagNames(t) : t).join(QStringLiteral(", ")); }
     case Software: return softwareText(m);
     case LastSeen: return relativeTime(QDateTime::fromString(m.value(u"last_seen").toString(), Qt::ISODate), QDateTime::currentDateTimeUtc());
     case Compliance: return complianceText(m);
     }
     return {};
+}
+
+void MachinesModel::named()
+{
+    if (!m_rows.isEmpty()) emit dataChanged(index(0, 0), index(rowCount() - 1, ColumnCount - 1), {Qt::DisplayRole, TagsText, SortRole});
 }
 
 QVariant MachinesModel::data(const QModelIndex &index, int role) const

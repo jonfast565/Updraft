@@ -22,7 +22,9 @@ T.ApplicationWindow {
     readonly property bool onScripts: desk.place === ConsoleDesk.Scripts
     readonly property bool onCompliance: desk.place === ConsoleDesk.Compliance
     readonly property bool ported: desk.place !== ConsoleDesk.Settings && desk.place !== ConsoleDesk.Accounts
+    readonly property bool shelves: onSoftware && desk.configured && !desk.adding && desk.software.view !== SoftwareDesk.Categories   // it takes the room
     function find(): void {
+        if (win.shelves) return software.find();
         desk.place = ConsoleDesk.Machines;
         table.find();
     }
@@ -42,8 +44,8 @@ T.ApplicationWindow {
         anchors.fill: parent
         narrowBelow: 960
         listShown: win.onMachines ? win.desk.machines.total > 0 : win.onSoftware || (win.onRollouts || win.onScripts || win.onCompliance) && win.desk.configured
-        listFills: win.onMachines
-        detailShown: !win.onMachines || !listShown || win.desk.machines.chosen > 0
+        listFills: win.onMachines || win.shelves
+        detailShown: win.shelves ? win.desk.software.detail : !win.onMachines || !listShown || win.desk.machines.chosen > 0
         sidebar: FleetSidebar { anchors.fill: parent; desk: win.desk; narrow: space.narrow }
         list: [
             MachinesTable {
@@ -54,7 +56,7 @@ T.ApplicationWindow {
                 onMenuAsked: (from, x, y) => actions.popup(from, x, y)
             },
             RolloutList { anchors { fill: parent; topMargin: message.visible ? message.height : 0 } visible: win.onRollouts; desk: win.desk.rollouts },
-            SoftwareList { anchors { fill: parent; topMargin: message.visible ? message.height : 0 } visible: win.onSoftware; desk: win.desk.software; adding: win.desk.adding; onAddAsked: on => win.desk.adding = on; onIdeAsked: win.desk.openIde() },
+            SoftwareList { id: software; anchors { fill: parent; topMargin: message.visible ? message.height : 0 } visible: win.onSoftware; desk: win.desk.software; configured: win.desk.configured; adding: win.desk.adding; onAddAsked: on => win.desk.adding = on; onIdeAsked: win.desk.openIde() },
             RuleList { anchors { fill: parent; topMargin: message.visible ? message.height : 0 } visible: win.onCompliance; desk: win.desk.compliance },
             ScriptsList { anchors { fill: parent; topMargin: message.visible ? message.height : 0 } visible: win.onScripts; desk: win.desk.scripts }
         ]
@@ -73,7 +75,9 @@ T.ApplicationWindow {
             ScriptsPane { anchors.fill: parent; visible: win.onScripts && space.listShown; desk: win.desk.scripts }
             ActivityPane { anchors.fill: parent; visible: win.desk.place === ConsoleDesk.Activity; desk: win.desk.activity }
             RulePane { anchors.fill: parent; visible: win.onCompliance && space.listShown; desk: win.desk.compliance }
-            SoftwarePane { anchors.fill: parent; visible: win.onSoftware && win.desk.configured && !win.desk.adding; desk: win.desk.software }
+            CatalogPane { anchors.fill: parent; visible: win.shelves && win.desk.software.view === SoftwareDesk.Catalogue; desk: win.desk.software.catalog }
+            SortingPane { anchors.fill: parent; visible: win.onSoftware && win.desk.configured && !win.desk.adding && win.desk.software.view === SoftwareDesk.Categories; desk: win.desk.software.sorting }
+            SoftwarePane { anchors.fill: parent; visible: win.shelves && win.desk.software.view === SoftwareDesk.Installed; desk: win.desk.software }
             Item {
                 anchors.fill: parent
                 visible: win.desk.adding
@@ -115,6 +119,8 @@ T.ApplicationWindow {
     RuleSheet { form: win.desk.compliance.form }
     ExceptionSheet { form: win.desk.compliance.exception }
     FilesSheet { desk: win.desk.files }
+    PackageSheet { form: win.desk.software.catalog.form }
+    SortingSheet { form: win.desk.software.sorting.form }
     RunSheet { desk: win.desk.review; here: !win.desk.inEditor }
     SureSheet { desk: win.desk.sure; here: !win.desk.inEditor }
     SignSheet { desk: win.desk.signing; here: !win.desk.inEditor }

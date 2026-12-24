@@ -57,6 +57,7 @@ public:
     // The two files of a package's icon (model/SoftwareIcon.h), before the catalogue names them. Lies there under its SHA-256, so it never
     // changes and needs no signature. For a fleet server the token is an admin's.
     base::Result<ServerPublisher::Icon> publishIcon(const std::string &png, const std::string &plain, const std::string &message = {}) const;
+    base::Result<std::string> icon(const std::string &hash) const;   // the PNG of that name; "" when it is not there. Not checked here
     // Makes `file`, a copy that only follows what is published, say what is published. An older or missing one is replaced.
     std::string bringUpToDate(const std::string &file, bool *changed) const;
 

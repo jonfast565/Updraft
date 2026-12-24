@@ -60,7 +60,7 @@ FleetSettingsPanel::FleetSettingsPanel(FleetSettings *desk, std::function<QStrin
     m_state->setAccessibleName(QStringLiteral("State on this machine"));
     m_up->setAccessibleName(QStringLiteral("Move the group up: later ones win"));
     m_down->setAccessibleName(QStringLiteral("Move the group down: later ones win"));
-    m_add->setAccessibleName(QStringLiteral("Add a group or a machine"));
+    m_add->setAccessibleName(QStringLiteral("Add a category, a group or a machine"));
     m_add->setMenu(new QMenu(m_add));
     m_table->setAccessibleName(QStringLiteral("Settings"));
     m_table->setColumnCount(ColCount);
@@ -73,7 +73,7 @@ FleetSettingsPanel::FleetSettingsPanel(FleetSettings *desk, std::function<QStrin
     auto *left = new QWidget;
     auto *ll = new QVBoxLayout(left);
     ll->setContentsMargins(0, 0, 0, 0);
-    ll->addLayout(InfoBubble::beside(P::text(QStringLiteral("For whom")), QStringLiteral("layers"), QStringLiteral("What is set for a group wins over what is set for all machines, a later group over an earlier one, and a single machine over all of them. "
+    ll->addLayout(InfoBubble::beside(P::text(QStringLiteral("For whom")), QStringLiteral("layers"), QStringLiteral("What is set for a category wins over what is set for all machines, a group over a category, a later group over an earlier one, and a single machine over all of them. "
         "What nobody set here is up to the machine's own file. A machine's owner can lock settings there; those stay as they are.")));
     ll->addWidget(m_layers, 1);
     auto *order = new QHBoxLayout;
@@ -135,13 +135,19 @@ void FleetSettingsPanel::showEvent(QShowEvent *e)
 QString FleetSettingsPanel::placeName(const Place &p) const
 {
     if (p.scope == u"fleet") return QStringLiteral("All machines");
+    if (p.scope == u"category") {
+        const auto it = std::find_if(m_values.begin(), m_values.end(), [&](const Named &v) { return v.name == p.name; });
+        return it == m_values.end() ? p.name : it->text;
+    }
     return p.scope == u"group" ? QStringLiteral("Group %1").arg(p.name) : m_nameOf(p.name);
 }
 
-void FleetSettingsPanel::offer(const QStringList &groups, const QStringList &machines)
+void FleetSettingsPanel::offer(const QStringList &groups, const QStringList &machines, const QList<Named> &values)
 {
     m_groups = groups;
     m_machines = machines;
+    m_values = values;
+    showLayers();
 }
 
 void FleetSettingsPanel::fillAdd()
@@ -150,9 +156,12 @@ void FleetSettingsPanel::fillAdd()
     menu->clear();
     const auto part = [&](const QString &title, const QString &scope, const QStringList &names) {
         QMenu *sub = menu->addMenu(title);
-        for (const QString &n : names) connect(sub->addAction(scope == u"group" ? n : m_nameOf(n)), &QAction::triggered, this, [this, scope, n] { open({scope, n}); });
+        for (const QString &n : names) connect(sub->addAction(scope == u"group" ? n : placeName({scope, n})), &QAction::triggered, this, [this, scope, n] { open({scope, n}); });
         sub->setEnabled(!names.isEmpty());
     };
+    QStringList values;
+    for (const Named &v : m_values) values << v.name;
+    part(QStringLiteral("Category"), QStringLiteral("category"), values);
     part(QStringLiteral("Group"), QStringLiteral("group"), m_groups);
     part(QStringLiteral("Machine"), QStringLiteral("machine"), m_machines);
 }
@@ -180,7 +189,7 @@ void FleetSettingsPanel::showLayers()
     const QSignalBlocker quiet(m_layers);
     m_layers->clear();
     std::vector<Place> all{{}};
-    for (const char *scope : {"group", "machine"}) {
+    for (const char *scope : {"category", "group", "machine"}) {
         for (const auto &l : m_desk->layers()) if (l.place.scope == QLatin1String(scope)) all.push_back(l.place);
         if (m_place.scope == QLatin1String(scope) && std::find(all.begin(), all.end(), m_place) == all.end()) all.push_back(m_place);
     }
@@ -220,7 +229,7 @@ void FleetSettingsPanel::showTable()
             const QString path = QString::fromLatin1(e.path);
             const Json &effect = there["settings"][e.path];
             const QString from = q(effect["from"].asString()), value = SettingName::value(e, effect["value"]), note = machine ? FleetSettings::noteFor(there, path) : QString();
-            QString far = !machine || value.isEmpty() ? QString() : from == u"machine" ? value : QStringLiteral("%1 (%2)").arg(value, from == u"fleet" ? QStringLiteral("all machines") : from);
+            QString far = !machine || value.isEmpty() ? QString() : from == u"machine" ? value : QStringLiteral("%1 (%2)").arg(value, from == u"fleet" ? QStringLiteral("all machines") : from.startsWith(u"category ") ? placeName({QStringLiteral("category"), from.mid(9)}) : from);
             if (!note.isEmpty() && (effect.isObject() || note == u"Locked there")) far = note;
             auto *i = new QTreeWidgetItem(section, {words.name, SettingName::value(e, SettingsSchema::at(here, e.path)), far, e.part == SettingsSchema::Part::Everyday ? QStringLiteral("Server") : QStringLiteral("Person")});
             i->setData(Name, kPath, path);
@@ -270,7 +279,7 @@ const SettingsSchema::Entry *FleetSettingsPanel::selected() const
 void FleetSettingsPanel::selectionChanged()
 {
     const auto *e = selected();
-    m_change->setEnabled(e);
+    m_change->setEnabled(e && std::string_view(e->path) != "categories");   // those are set on the machines themselves
     m_clear->setEnabled(e && !SettingsSchema::at(m_desk->settingsOf(m_place), e->path).isNull());
 }
 

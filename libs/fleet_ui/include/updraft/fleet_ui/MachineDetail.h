@@ -42,7 +42,7 @@ public:
     QString status() const { return m_listed.value(u"presence").toString(); }
     int statusTone() const { return int(MachinesModel::presenceTone(status())); }
     QString lastSeen() const;
-    QStringList tags() const { return m_listed.value(u"tags").toVariant().toStringList(); }
+    QStringList tags() const;                                             // a category's value by its name
     QString note() const { return m_listed.value(u"note").toString(); }
     bool known() const { return !m_detail.isEmpty(); }
     QVariantList load() const;

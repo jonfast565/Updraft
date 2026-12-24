@@ -37,6 +37,8 @@ struct UPDRAFT_LITE_EXPORT Config {
     std::int64_t minPolicySerial = 0;
     std::string machineId;             // "" = made from the computer's name
     std::vector<std::string> hostGroups;
+    std::vector<std::string> categories;              // "role.kiosk": what the fleet sorts this machine by
+    std::vector<std::string> audiences() const;       // both: a package may be for either
     std::string applications;          // Macs: where applications from archives go, "" = the system's own folder
     std::vector<Product> products;
     bool automatic = false;            // install_mode for all that have none of their own

@@ -16,7 +16,8 @@ namespace updraft::fleet_ui {
 class UPDRAFT_FLEET_UI_EXPORT FleetSettings : public QObject {
     Q_OBJECT
 public:
-    // "fleet" with no name, "group" and "machine". What comes later wins: all machines, the groups in their order, the single machine.
+    // "fleet" with no name, "category" (its tag, "role.kiosk"), "group" and "machine". What comes later wins: all machines,
+    // the categories and then the groups in their order, the single machine.
     struct Place {
         QString scope = QStringLiteral("fleet"), name;
         bool operator==(const Place &) const = default;

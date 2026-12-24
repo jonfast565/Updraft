@@ -80,6 +80,7 @@ public:
     RunReview *review() { return &m_review; }
     bool inEditor() const { return m_inEditor; }
     void setInEditor(bool on);
+    void setPublishing(Publishing *publishing) { m_software.catalog()->store()->setPublishing(publishing); }   // where the catalogue is
     void setRolloutPlans(RolloutPlans *plans);                           // they ask in this window from now on
     int place() const { return m_place; }
     void setPlace(int place);
