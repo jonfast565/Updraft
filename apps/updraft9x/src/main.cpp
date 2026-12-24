@@ -1,4 +1,4 @@
-// updraft9x.exe (Windows 95, 98, Me) and updraftnt.exe (NT 4 to 7): the verbs of lite::Cli. The window (Updraft.exe) starts it
+// updraft9x.exe (Windows 95, 98, Me) and updraftnt.exe (NT 4 to 8.1): the verbs of lite::Cli. The window (Updraft.exe) starts it
 // and reads status.ini; a person can use it from a DOS prompt too. Settings, records and private copies are in its folder.
 #include "NoRandom.h"
 #include "NtService.h"

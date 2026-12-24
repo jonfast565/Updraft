@@ -11,7 +11,7 @@
 
 namespace updraft::win9x {
 
-// Windows 95 to Me (updraft9x.exe) and NT 4 to 7 (updraftnt.exe): programs through CreateProcess, scripts through COMMAND.COM or, from NT on, cmd.exe.
+// Windows 95 to Me (updraft9x.exe) and NT 4 to 8.1 (updraftnt.exe): programs through CreateProcess, scripts through COMMAND.COM or, from NT on, cmd.exe.
 class Win9xHost : public lite::Host {
 public:
     lite::Paths paths() const override { return lite::Paths(lite::Paths::Style::Windows); }

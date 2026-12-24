@@ -6,13 +6,13 @@ Small clients for computers the agent cannot run on. They share the signed forma
 | System | Program | Platform | Runs | State |
 |---|---|---|---|---|
 | Windows 95, 98, Me | `updraft9x.exe`, window `Updraft.exe` (`apps/updraft9x`) | `windows9x-x86` | Updraft packages, `.exe` and `.msi` installers, `.bat` | tested on Windows 95 (4.00.950 B). **98 and Me not tried** |
-| Windows NT 4 to 7 | `updraftnt.exe`, window `Updraft.exe` (`apps/updraft9x`, built in `nt/`) | `windowsnt-x86` | the same and `.cmd` | **built, never run**: there is no such computer here |
+| Windows NT 4 to 8.1 | `updraftnt.exe`, window `Updraft.exe` (`apps/updraft9x`, built in `nt/`) | `windowsnt-x86` | the same and `.cmd` | **built, never run**: there is no such computer here |
 | Mac OS 9 (PowerPC) | `Updraft` (`apps/updraft-macos9`) | `macos9-ppc` | Updraft packages, applications in StuffIt archives (`.sit`), installers as MacBinary (`.bin`), `.applescript` | tested on 9.2 in QEMU |
 | Mac OS X 10.9 and later (Intel) | `updraft-client`, window `Updraft.app` (`apps/updraft-macosx`) | `macosx-x86` | Updraft packages, `.pkg`, applications in `.sit` and `.dmg`, `.sh`, `.applescript` | tested **only under Rosetta** on a new Mac |
 | Mac OS X 10.4 to 10.8 (PowerPC, Intel) | the same | `macosx-ppc`, `macosx-x86` | the same | written, **not built yet**: needs Apple's old SDK |
 
-Everything newer runs the agent: Windows 8 and later, Macs with Apple silicon, Linux. Windows 7 stays here because the Qt 6 of the agent's window needs
-Windows 10. For the same reason the agent has no window on 8 and 8.1.
+Everything newer runs the agent: Windows 10 and later, Macs with Apple silicon, Linux. Windows 7, 8 and 8.1 are here because the Qt 6 of the agent's window needs
+Windows 10. Windows RT (8 on ARM) is out: it starts no programs but Microsoft's.
 
 ## What they do
 
@@ -139,7 +139,7 @@ A manifest's `signer` is checked before a vendor's installer runs. What cannot b
 
 | System | How |
 |---|---|
-| Vista, 7; `.msi` from 2000 on | Windows' own check |
+| Vista to 8.1; `.msi` from 2000 on | Windows' own check |
 | `.exe` on 95 to Me, NT 4, 2000, XP, 2003 | the client's own: SHA-256 or better, time stamps, authorities from `roots.pem` and the owner's `signers.pem`, revocation asked online. Signatures with SHA-1 only are refused, also where old Windows takes them |
 | Mac OS X | by Team ID: `.pkg` from 10.7, applications in `.dmg` and `.sit` from 10.9.5 |
 | Mac OS 9 | refused: programs of its time had no signatures |
@@ -153,7 +153,7 @@ product. The Product menu has the rest: in the next window, later, skip, channel
 
 | System | Made of | Keys |
 |---|---|---|
-| Windows | a dialog with menu bar, list view, tabs and status bar; built to keep the Windows 95 look on XP to 7 (not tried there) | F5 checks, Ctrl+I installs, Ctrl+U updates, Ctrl+Tab changes the tab, Tab and Alt+letter as in any dialog |
+| Windows | a dialog with menu bar, list view, tabs and status bar; built to keep the Windows 95 look on XP to 8.1 (not tried there) | F5 checks, Ctrl+I installs, Ctrl+U updates, Ctrl+Tab changes the tab, Tab and Alt+letter as in any dialog |
 | Mac OS 9 | Platinum controls of the Appearance Manager; the list's rows are drawn, since it has no control for them | Command-K, -I, -U; arrows choose, left and right change the tab, Return updates |
 | Mac OS X | a header with logo, name and last check above Aqua controls, drawn by whichever version it runs on (seen only on a new Mac so far) | Command-K, -I, -U, and Full Keyboard Access |
 
@@ -165,7 +165,7 @@ Windows' and Mac OS X's controls name themselves to screen readers; this is not 
 - **Verbs**, on Windows and Mac OS X: `check`, `status`, `install PRODUCT`, `install-all`, `pause`, `resume`, `skip PRODUCT`, `unskip PRODUCT`, `later PRODUCT window|2026-12-20T02:00`, `channel PRODUCT NAME`, `rollback PRODUCT`, `reinstall PRODUCT`.
 - **Windows**: put the program, its window and `roots.pem` in one folder, on NT and later one that only administrators can change, such as `C:\Program Files\Updraft`. The window stays beside the clock as an icon when it is closed, and says there when an update is ready.
 - **Windows 95 to Me**: for a check at every start, put a shortcut to `updraft9x.exe check` in StartUp.
-- **Windows NT 4 to 7**: `updraftnt.exe service-install` checks every hour, whoever is signed in; `service-remove` ends that. On Vista and 7 take the service, not a shortcut: a program that needs an administrator is not started from StartUp.
+- **Windows NT 4 to 8.1**: `updraftnt.exe service-install` checks every hour, whoever is signed in; `service-remove` ends that. From Vista on take the service, not a shortcut: a program that needs an administrator is not started from StartUp.
 - **Mac OS 9**: put Updraft in a folder of its own; it checks when it opens, so an alias in Startup Items is enough.
 - **Mac OS X**: `sudo ./setup.sh config.jsn` picks the programs for that Mac, installs the client so that only root can change it, and a launchd job that checks every hour. The window asks for an administrator's password before it changes anything.
 
@@ -194,7 +194,7 @@ Windows' and Mac OS X's controls name themselves to screen readers; this is not 
 **Also worth knowing:**
 
 - **The computer's clock decides** whether a policy has expired. An old computer with an empty clock battery refuses everything until it is set.
-- On Windows 2000 to 7 an administrator gets "Others can change ..." and nothing runs if anyone but administrators may change the folder, the settings or the program, or owns them.
+- On Windows 2000 to 8.1 an administrator gets "Others can change ..." and nothing runs if anyone but administrators may change the folder, the settings or the program, or owns them.
   On XP a new file belongs to the person who made it: give the folder to the Administrators group if several administrators, or a scheduled task, use it. On NT 4 this is not checked.
 - Windows 95 needs TCP/IP installed; Mac OS 9 a network set up in the TCP/IP control panel. The original Windows 95 needs Microsoft's runtime update for `MSVCRT.DLL`.
 - One file per vendor's installer. Whatever needs files beside it goes into an Updraft package.

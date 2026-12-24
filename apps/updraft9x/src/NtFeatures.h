@@ -1,9 +1,9 @@
 #pragma once
 
-// There are two clients for old Windows: updraft9x.exe for 95, 98 and Me (UPDRAFT_NT=0), and updraftnt.exe for NT 4 to 7
+// There are two clients for old Windows: updraft9x.exe for 95, 98 and Me (UPDRAFT_NT=0), and updraftnt.exe for NT 4 to 8.1
 // (UPDRAFT_NT=1), which also uses what only those have. Each such feature has a flag of its own, so a build can leave it out.
 // Even in updraftnt.exe nothing newer than Windows 95 is imported: it is looked up while the program runs, because NT 4 lacks
-// what 7 has.
+// what 8.1 has.
 #ifndef UPDRAFT_NT
 #define UPDRAFT_NT 0
 #endif
@@ -35,7 +35,7 @@
 
 #if UPDRAFT_NT
 #define UPDRAFT_CLIENT "updraftnt.exe"
-#define UPDRAFT_SYSTEMS "Windows NT 4 to 7"
+#define UPDRAFT_SYSTEMS "Windows NT 4 to 8.1"
 #define UPDRAFT_PLATFORM "windowsnt-x86"
 #else
 #define UPDRAFT_CLIENT "updraft9x.exe"

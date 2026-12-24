@@ -1,6 +1,6 @@
-# The clients for Windows 95 to 7 and their window, Updraft.exe (docs/old-systems.md):
+# The clients for Windows 95 to 8.1 and their window, Updraft.exe (docs/old-systems.md):
 #   updraft9x.exe      Windows 95, 98 and Me
-#   nt/updraftnt.exe   Windows NT 4 to 7: the same, and what only those have. Each such feature has an option below.
+#   nt/updraftnt.exe   Windows NT 4 to 8.1: the same, and what only those have. Each such feature has an option below.
 # A project of its own, because it needs its own compiler:
 #   tools/win9x/build-toolchain.sh
 #   cmake -S apps/updraft9x -B build/win9x -DCMAKE_TOOLCHAIN_FILE=$PWD/cmake/toolchains/windows9x.cmake && cmake --build build/win9x
@@ -11,6 +11,9 @@ if(NOT CMAKE_BUILD_TYPE)
 endif()
 include("${CMAKE_CURRENT_LIST_DIR}/../../cmake/LiteCore.cmake")
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
+# The resource compiler does not say what it reads.
+set_source_files_properties(src/client.rc PROPERTIES OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/client.manifest")
+set_source_files_properties(window/window.rc PROPERTIES OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/window/window.manifest;${CMAKE_CURRENT_SOURCE_DIR}/window/resource.h")
 
 option(UPDRAFT_NT_SCRIPTS "NT client: .cmd scripts, with their exit code" ON)
 option(UPDRAFT_NT_JOBS "NT client: a time limit ends all that an installer started (2000)" ON)
