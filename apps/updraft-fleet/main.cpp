@@ -65,6 +65,8 @@ public:
         core.follow(&plans);
         fleet_ui::FleetWindow window(&core);
         window.desk()->setRolloutPlans(&plans);
+        window.desk()->packager()->setSettings(&settings);
+        window.setIdeSettings(&settings);
         window.restoreView(settings);
         Presence presence(&settings);
         presence.serve(&core, &window, &core);

@@ -87,7 +87,7 @@ The relay keeps its sessions in memory: after a server restart, ask to connect a
    **Ctrl+Alt+Shift+Esc** or click elsewhere. (Shortcuts your own system keeps to itself, such as ⌘Tab, stay with you.)
 
 ![Asking](screenshots/fleet-20-desktop-ask-light.png) ![A session](screenshots/fleet-21-desktop-live-light.png)
-![First connection](screenshots/fleet-23-desktop-first-light.png) ![Consent](screenshots/desk-1-consent-light.png)
+![Comparing](screenshots/fleet-23-desktop-first-light.png) ![Consent](screenshots/desk-1-consent-light.png)
 ![Banner](screenshots/desk-2-banner.png)
 
 If your account may vouch for machines, **They match** also vouches for it, and nobody has to compare again. Otherwise you are asked again next time. A machine

@@ -23,6 +23,7 @@ ResultsWindow *ResultsDesk::make()
 
 ResultsWindow *ResultsDesk::open(const QStringList &commands, const QStringList &machines)
 {
+    if (m_show) { m_show({commands, machines, {}}); return nullptr; }
     ResultsWindow *w = make();
     w->watcher()->watch(commands);
     w->view()->onlyMachines(machines);
@@ -31,8 +32,10 @@ ResultsWindow *ResultsDesk::open(const QStringList &commands, const QStringList 
 
 ResultsWindow *ResultsDesk::openRollout(const QString &id)
 {
+    const ResultsWatcher::Plan plan = [this, id] { return m_plans ? m_plans(id) : std::nullopt; };
+    if (m_show) { m_show({{}, {}, plan}); return nullptr; }
     ResultsWindow *w = make();
-    w->watcher()->watchRollout([this, id] { return m_plans ? m_plans(id) : std::nullopt; });
+    w->watcher()->watchRollout(plan);
     return w;
 }
 

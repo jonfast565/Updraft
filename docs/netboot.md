@@ -96,8 +96,12 @@ the boot server a fixed address. Turn Secure Boot off on the machine: iPXE is no
    updraftctl fleet push ... --action netboot --profiles lab01/profiles.json --machine BOOT_SERVER_ID
    updraftctl fleet output --command ID --machine BOOT_SERVER_ID --follow
    ```
-   You can also use the console's Push wizard: **Network boot**.
 4. Power the machine on with network boot first in its boot order.
+
+Without files, steps 2 and 3 are a form in the console's new window (`updraft-fleet --quick`): **Send… → Network boot**. It has a
+field for everything a profile holds, checks each as you type, takes a file's SHA-256 from a copy on your computer, fills in an example
+answer file and offers the placeholders. **Open…** and **Save as…** read and write the same `profiles.json`, with the answer file in it;
+the saved file is readable only by you, since an answer file may hold a password. **Clear all profiles** is a choice of its own there.
 
 A netboot command replaces the boot server's whole set of profiles, and `{"profiles": []}` clears it. The boot server
 checks every file a profile names against its hash before it serves it. Until the files are checked, or if one does not

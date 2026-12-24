@@ -137,7 +137,7 @@ private:
         if (m_id == "node" && (text.substr(0, 7) == "import " || text.substr(0, 7) == "export ") && m_module++ == 0)
             add(Kind::Module, number, "Line " + std::to_string(number) + " uses import or export. Scripts run as CommonJS: use require() instead.");
         if (ScriptLint::looksSecret(text) && m_secret++ < most)
-            add(Kind::Secret, number, "Line " + std::to_string(number) + " looks like it holds a password or token. Unless you encrypt it, the server and its backups keep the text.");
+            add(Kind::Secret, number, "Line " + std::to_string(number) + " looks like it holds a password or token. Every machine it is for can read it.");
     }
 
     std::string_view m_id;

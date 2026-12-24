@@ -29,73 +29,57 @@ bool lowerHex(std::string_view s, std::size_t n)
     return s.size() == n && std::all_of(s.begin(), s.end(), [](char c) { return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'); });
 }
 
-// The reader of one profile; each step checks one part and names it in the reason.
+// Reads one profile as it is written: which keys belong to its kind, and what kind of value each has. What a value may be
+// is Netboot::check's to say, so a form and the parser agree.
 class ProfileReader {
 public:
-    static bool read(const Json &p, std::size_t index, bool typed, BootProfile *out, std::string *why)
+    static bool read(const Json &p, const std::string &at, bool typed, BootProfile *out, std::string *why)
     {
-        const std::string at = "profile " + std::to_string(index + 1) + ": ";
         if (!p.isObject()) return reject(why, at + "must be an object");
         const auto kind = Netboot::kindFromName(p["kind"].asString());
+        if (!kind) return reject(why, at + "kind must be ubuntu, debian, rhel, windows or proxmox");
+        out->kind = *kind;
         out->mac = p["mac"].asString();
         out->hostname = p["hostname"].asString();
         out->cmdline = p["cmdline"].asString();
         out->config = p["config"].asString();
-        if (typed) tidy(out);
-        if (!p["mac"].isString() || !Netboot::validMac(out->mac)) return reject(why, at + "mac must be lower-case aa:bb:cc:dd:ee:ff");
-        if (!p["hostname"].isString() || !Netboot::validHostname(out->hostname)) return reject(why, at + "hostname must be one lower-case DNS label");
-        if (!kind) return reject(why, at + "kind must be ubuntu, debian, rhel, windows or proxmox");
-        out->kind = *kind;
-        if (!(out->windows() ? readWindows(p, typed, at, out, why) : readLinux(p, typed, at, out, why))) return false;
-        const bool text = out->config.find('\0') == std::string::npos && base::Text::sanitizeUtf8(out->config) == out->config;
-        if (!p["config"].isString() || out->config.empty() || !text) return reject(why, at + "config must be the installer's answer file, as UTF-8 text");
-        return readGuest(p, typed, at, out, why);
+        if (!keys(p, *out, at, why) || !readFiles(p, at, out, why) || !readDrivers(p, at, out, why) || !readGuest(p, at, out, why)) return false;
+        if (typed) Netboot::tidy(out);
+        return true;
     }
 
 private:
-    static bool readLinux(const Json &p, bool typed, const std::string &at, BootProfile *out, std::string *why)
+    static bool keys(const Json &p, const BootProfile &b, const std::string &at, std::string *why)
     {
         for (const char *key : {"bcd", "boot_sdi", "boot_wim", "drivers", "tools"})
-            if (p.contains(key)) return reject(why, at + key + " is for windows only");
-        if (!file(p, "kernel", typed, &out->kernel) || !file(p, "initrd", typed, &out->initrd)) return reject(why, at + "kernel and initrd must name a file and its sha256");
-        if (!readIso(p, typed, out)) return reject(why, at + (out->needsIso() ? Netboot::kindName(out->kind) + " needs the iso and its sha256" : "iso is for ubuntu and proxmox only"));
-        if (p.contains("cmdline") && (!p["cmdline"].isString() || !Netboot::validCmdline(out->cmdline)))
-            return reject(why, at + "cmdline must be plain printable text without quotes, $, ;, |, &, # or backslashes");
-        return true;
-    }
-
-    // WinPE's three files from the ISO, the drivers it loads (each pinned), and an optional .zip of guest tools.
-    static bool readWindows(const Json &p, bool typed, const std::string &at, BootProfile *out, std::string *why)
-    {
+            if (!b.windows() && p.contains(key)) return reject(why, at + key + " is for windows only");
         for (const char *key : {"kernel", "initrd", "iso", "cmdline"})
-            if (p.contains(key)) return reject(why, at + key + " is not used by windows (it boots bcd, boot_sdi and boot_wim)");
-        if (!file(p, "bcd", typed, &out->bcd) || !file(p, "boot_sdi", typed, &out->bootSdi) || !file(p, "boot_wim", typed, &out->bootWim))
-            return reject(why, at + "windows needs bcd, boot_sdi and boot_wim, each a file and its sha256");
-        if (!readDrivers(p, typed, out)) return reject(why, at + "drivers must list at most 64 driver files (.inf, .sys, .cat, .dll, .exe), each with its sha256, no name twice");
-        if (p.contains("tools") && (!file(p, "tools", typed, &out->tools) || !out->tools.name.ends_with(".zip")))
-            return reject(why, at + "tools must name a .zip of guest tools and its sha256");
-        return true;
+            if (b.windows() && p.contains(key)) return reject(why, at + key + " is not used by windows (it boots bcd, boot_sdi and boot_wim)");
+        if (!b.needsIso() && p.contains("iso")) return reject(why, at + "iso is for ubuntu and proxmox only");
+        return !p.contains("cmdline") || p["cmdline"].isString() || reject(why, at + "cmdline must be text");
     }
 
-    // WinPE gets every driver file under its own name in one folder, so a name appears once.
-    static bool readDrivers(const Json &p, bool typed, BootProfile *out)
+    static FileRef file(const Json &f) { return {f["name"].asString(), f["sha256"].asString()}; }
+
+    static bool readFiles(const Json &p, const std::string &at, BootProfile *out, std::string *why)
     {
-        if (!p.contains("drivers")) return true;
-        const Json &list = p["drivers"];
-        if (!list.isArray() || list.size() > Netboot::kMaxDrivers) return false;
-        std::set<std::string> names;
-        for (const Json &d : list.array()) {
-            FileRef f;
-            Json holder;
-            holder.set("f", d);
-            if (!file(holder, "f", typed, &f) || !Netboot::driverFile(f.name) || !names.insert(base::Text::lower(f.name)).second) return false;
-            out->drivers.push_back(std::move(f));
+        for (const auto &slot : Netboot::files(out->kind)) {
+            FileRef &f = out->*slot.file = file(p[slot.key]);
+            if (p.contains(slot.key) && f.empty()) return reject(why, at + slot.key + " must name a file and its sha256");
         }
         return true;
     }
 
-    // The machine's architecture and hypervisor, its guest tools and the agent package to install with it.
-    static bool readGuest(const Json &p, bool typed, const std::string &at, BootProfile *out, std::string *why)
+    static bool readDrivers(const Json &p, const std::string &at, BootProfile *out, std::string *why)
+    {
+        if (!p.contains("drivers")) return true;
+        if (!p["drivers"].isArray()) return reject(why, at + "drivers must list files");
+        for (const Json &d : p["drivers"].array()) out->drivers.push_back(file(d));
+        return true;
+    }
+
+    // The machine's architecture and hypervisor, and whether it gets that one's guest tools.
+    static bool readGuest(const Json &p, const std::string &at, BootProfile *out, std::string *why)
     {
         const auto arch = Netboot::archFromName(p.contains("arch") ? p["arch"].asString() : "amd64");
         const auto hv = GuestTools::hypervisorFromName(p.contains("hypervisor") ? p["hypervisor"].asString() : "none");
@@ -103,36 +87,74 @@ private:
         if (!hv) return reject(why, at + "hypervisor must be none, vmware or qemu");
         out->arch = *arch;
         out->hypervisor = *hv;
-        out->guestTools = *hv != BootProfile::Hypervisor::None;
         if (p.contains("guest_tools") && !p["guest_tools"].isBool()) return reject(why, at + "guest_tools must be true or false");
-        if (p.contains("guest_tools")) out->guestTools = p["guest_tools"].asBool();
-        if (!p.contains("agent")) return true;
-        if (!file(p, "agent", typed, &out->agent) || !Netboot::agentPackage(out->agent.name, out->kind))
-            return reject(why, at + (out->windows() ? "agent must name the agent's .zip or .msi and its sha256" : "agent must name the agent's .deb or .rpm and its sha256"));
+        out->guestTools = p["guest_tools"].asBool(*hv != BootProfile::Hypervisor::None);
         return true;
     }
+};
 
-    static void tidy(BootProfile *out)
+// The rules for one profile, field by field.
+class ProfileCheck {
+public:
+    explicit ProfileCheck(const BootProfile &p) : m_p(p) {}
+
+    FieldProblems run()
     {
-        std::replace(out->mac.begin(), out->mac.end(), '-', ':');
-        out->mac = base::Text::lower(out->mac);
-        out->hostname = base::Text::lower(out->hostname);
+        need(Netboot::validMac(m_p.mac), "mac", "must be lower-case aa:bb:cc:dd:ee:ff");
+        if (Netboot::validMac(m_p.mac)) need(unicast(m_p.mac), "mac", "must be a network card's own (unicast) address");
+        need(Netboot::validHostname(m_p.hostname), "hostname", "must be one lower-case DNS label: letters, digits and -");
+        for (const auto &slot : Netboot::files(m_p.kind)) file(slot);
+        if (m_p.windows()) drivers();
+        else need(Netboot::validCmdline(m_p.cmdline), "cmdline", "must be plain printable text without quotes, $, ;, |, &, # or backslashes, 512 characters at most");
+        const bool text = m_p.config.find('\0') == std::string::npos && base::Text::sanitizeUtf8(m_p.config) == m_p.config;
+        need(!m_p.config.empty() && text, "config", "must be the installer's answer file, as UTF-8 text");
+        return std::move(m_out);
     }
 
-    static bool file(const Json &p, const char *key, bool typed, FileRef *out)
+private:
+    void need(bool ok, const std::string &field, const std::string &text) { if (!ok) m_out.push_back({field, text}); }
+    static bool unicast(const std::string &mac) { return std::string_view("02468ace").find(mac[1]) != std::string_view::npos && mac != "00:00:00:00:00:00"; }
+
+    void sha(const std::string &key, const FileRef &f) { need(lowerHex(f.sha256, 64), key + ".sha256", "needs its sha256: 64 digits, 0-9 and a-f"); }
+
+    void file(const Netboot::FileSlot &slot)
     {
-        const Json &f = p[key];
-        if (!f.isObject() || !f["name"].isString() || !f["sha256"].isString()) return false;
-        *out = {f["name"].asString(), f["sha256"].asString()};
-        if (typed) out->sha256 = base::Text::lower(out->sha256);
-        return Fetch::validName(out->name) && lowerHex(out->sha256, 64);
+        const FileRef &f = m_p.*slot.file;
+        const std::string key = slot.key;
+        if (f.empty() && !slot.needed) return;
+        if (key == "agent") need(Netboot::agentPackage(f.name, m_p.kind), "agent.name", agentText());
+        else if (key == "tools") need(Fetch::validName(f.name) && f.name.ends_with(".zip"), "tools.name", "must name a .zip of guest tools");
+        else need(Fetch::validName(f.name), key + ".name", f.name.empty() ? "must name a file: " + needs() : "must be a bare file name: letters, digits, \".\", \"_\", \"+\" or \"-\", not starting with a dot");
+        sha(key, f);
+    }
+    std::string needs() const
+    {
+        if (m_p.windows()) return "windows needs bcd, boot_sdi and boot_wim";
+        const std::string kind = Netboot::kindName(m_p.kind);
+        return kind + (m_p.needsIso() ? " needs the iso, its kernel and initrd" : " needs a kernel and initrd");
+    }
+    std::string agentText() const
+    {
+        if (m_p.windows()) return "must name the agent's .zip or .msi";
+        return m_p.proxmox() ? "must name the agent's .deb" : "must name the agent's .deb or .rpm";
     }
 
-    static bool readIso(const Json &p, bool typed, BootProfile *out)
+    // WinPE gets every driver file under its own name in one folder, so a name appears once.
+    void drivers()
     {
-        if (!p.contains("iso")) return !out->needsIso();
-        return out->needsIso() && file(p, "iso", typed, &out->iso);
+        need(m_p.drivers.size() <= Netboot::kMaxDrivers, "drivers", "must list at most 64 files");
+        std::set<std::string> names;
+        for (std::size_t i = 0; i < m_p.drivers.size(); ++i) {
+            const FileRef &f = m_p.drivers[i];
+            const std::string key = "drivers." + std::to_string(i);
+            need(Netboot::driverFile(f.name), key + ".name", "must list driver files: .inf, .sys, .cat, .dll or .exe");
+            need(names.insert(base::Text::lower(f.name)).second, key + ".name", "must list no file twice");
+            sha(key, f);
+        }
     }
+
+    const BootProfile &m_p;
+    FieldProblems m_out;
 };
 
 Json fileJson(const FileRef &f)
@@ -153,6 +175,31 @@ void windowsJson(const BootProfile &p, Json *o)
 }
 
 } // namespace
+
+std::vector<Netboot::FileSlot> Netboot::files(BootProfile::Kind k)
+{
+    using B = BootProfile;
+    std::vector<FileSlot> out;
+    if (k == B::Kind::Windows) out = {{"bcd", &B::bcd, true}, {"boot_sdi", &B::bootSdi, true}, {"boot_wim", &B::bootWim, true}, {"tools", &B::tools, false}};
+    else out = {{"kernel", &B::kernel, true}, {"initrd", &B::initrd, true}};
+    if (k == B::Kind::Ubuntu || k == B::Kind::Proxmox) out.push_back({"iso", &B::iso, true});
+    out.push_back({"agent", &B::agent, false});
+    return out;
+}
+
+std::vector<BootProfile::Kind> Netboot::kinds()
+{
+    std::vector<BootProfile::Kind> out;
+    for (const auto &e : kKinds) out.push_back(e.k);
+    return out;
+}
+
+std::vector<BootProfile::Arch> Netboot::archs()
+{
+    std::vector<BootProfile::Arch> out;
+    for (const auto &e : kArchs) out.push_back(e.a);
+    return out;
+}
 
 std::string Netboot::kindName(BootProfile::Kind k)
 {
@@ -202,6 +249,13 @@ std::vector<std::string> GuestTools::packages(BootProfile::Hypervisor h)
     for (const auto &e : kHypervisors)
         if (e.h == h) return e.tools;
     return {};
+}
+
+std::vector<BootProfile::Hypervisor> GuestTools::hypervisors()
+{
+    std::vector<BootProfile::Hypervisor> out;
+    for (const auto &e : kHypervisors) out.push_back(e.h);
+    return out;
 }
 
 std::string GuestTools::hypervisorName(BootProfile::Hypervisor h)
@@ -262,23 +316,102 @@ Json Netboot::toJson(const Netboot &n)
     return list;
 }
 
+void Netboot::tidy(BootProfile *p)
+{
+    std::replace(p->mac.begin(), p->mac.end(), '-', ':');
+    p->mac = base::Text::lower(p->mac);
+    p->hostname = base::Text::lower(p->hostname);
+    for (FileRef BootProfile::*f : {&BootProfile::kernel, &BootProfile::initrd, &BootProfile::iso, &BootProfile::agent, &BootProfile::bcd, &BootProfile::bootSdi,
+                                    &BootProfile::bootWim, &BootProfile::tools}) (p->*f).sha256 = base::Text::lower((p->*f).sha256);
+    for (FileRef &d : p->drivers) d.sha256 = base::Text::lower(d.sha256);
+}
+
+BootProfile Netboot::onlyUsed(const BootProfile &p)
+{
+    BootProfile out;
+    out.mac = p.mac;
+    out.hostname = p.hostname;
+    out.kind = p.kind;
+    out.arch = p.arch;
+    out.hypervisor = p.hypervisor;
+    out.guestTools = p.guestTools;
+    out.config = p.config;
+    for (const FileSlot &slot : files(p.kind)) out.*slot.file = p.*slot.file;
+    if (p.windows()) out.drivers = p.drivers;
+    else out.cmdline = p.cmdline;
+    return out;
+}
+
+FieldProblems Netboot::check(const BootProfile &p) { return ProfileCheck(p).run(); }
+
+FieldProblems Netboot::check(const Netboot &n, std::size_t index)
+{
+    const BootProfile &p = n.profiles[index];
+    FieldProblems out = check(p);
+    const auto twice = [&](std::string BootProfile::*field) {
+        return !(p.*field).empty() && std::count_if(n.profiles.begin(), n.profiles.end(), [&](const BootProfile &o) { return o.*field == p.*field; }) > 1;
+    };
+    if (twice(&BootProfile::mac)) out.push_back({"mac", "is given twice"});
+    if (twice(&BootProfile::hostname)) out.push_back({"hostname", "is given twice"});
+    std::size_t bytes = 0;
+    for (const BootProfile &o : n.profiles) bytes += o.config.size();
+    if (bytes > kMaxConfigBytes) out.push_back({"config", "is too long: all answer files together must be at most 32 KiB"});
+    return out;
+}
+
 bool Netboot::read(const Json &profiles, Netboot *out, std::string *why, bool typed)
 {
     if (!profiles.isArray() || profiles.size() > kMaxProfiles) return reject(why, "netboot must list at most 64 profiles");
+    const auto at = [](std::size_t i) { return "profile " + std::to_string(i + 1) + ": "; };
     Netboot n;
-    std::set<std::string> macs, names;
-    std::size_t configBytes = 0;
     for (const Json &p : profiles.array()) {
         BootProfile b;
-        if (!ProfileReader::read(p, n.profiles.size(), typed, &b, why)) return false;
-        if (!macs.insert(b.mac).second) return reject(why, "netboot lists " + b.mac + " twice");
-        if (!names.insert(b.hostname).second) return reject(why, "netboot names " + b.hostname + " twice");
-        configBytes += b.config.size();
+        if (!ProfileReader::read(p, at(n.profiles.size()), typed, &b, why)) return false;
         n.profiles.push_back(std::move(b));
     }
-    if (configBytes > kMaxConfigBytes) return reject(why, "netboot configs must total at most 32 KiB");
+    for (std::size_t i = 0; i < n.profiles.size(); ++i)
+        if (const FieldProblems wrong = check(n, i); !wrong.empty()) return reject(why, at(i) + wrong[0].field.substr(0, wrong[0].field.find('.')) + " " + wrong[0].text);
     *out = std::move(n);
     return true;
+}
+
+namespace {
+
+struct Filled { const char *name, *about; std::optional<BootProfile::Kind> only; };
+const Filled kFilled[] = {
+    {"hostname", "the machine's host name", {}}, {"mac", "its MAC address", {}}, {"server", "the boot server's address", {}},
+    {"done_url", "called last: the machine is done", {}}, {"guest_tools", "installs the hypervisor's guest tools", {}},
+    {"agent_install", "installs the Updraft agent", {}}, {"first_boot_url", "what it runs at its first start", BootProfile::Kind::Proxmox},
+    {"disk", "the largest disk", BootProfile::Kind::Windows}};
+
+} // namespace
+
+std::vector<BootPlaceholders::Placeholder> BootPlaceholders::of(BootProfile::Kind kind)
+{
+    std::vector<Placeholder> out;
+    for (const Filled &f : kFilled)
+        if (!f.only || *f.only == kind) out.push_back({f.name, f.about});
+    return out;
+}
+
+std::vector<std::string> BootPlaceholders::unknown(BootProfile::Kind kind, std::string_view config)
+{
+    const auto known = of(kind);
+    std::vector<std::string> out;
+    for (std::size_t at = config.find("{{"); at != std::string_view::npos; at = config.find("{{", at + 2)) {
+        const std::size_t end = config.find("}}", at + 2);
+        if (end == std::string_view::npos) break;
+        const std::string name(config.substr(at + 2, end - at - 2));
+        if (name.empty() || name.size() > 64 || name.find_first_of("{}\r\n") != std::string::npos) continue;
+        const bool fills = std::any_of(known.begin(), known.end(), [&](const Placeholder &p) { return p.name == name; });
+        if (!fills && std::find(out.begin(), out.end(), name) == out.end()) out.push_back(name);
+    }
+    return out;
+}
+
+bool BootPlaceholders::callsBack(BootProfile::Kind kind, std::string_view config)
+{
+    return config.find("{{done_url}}") != std::string_view::npos || (kind == BootProfile::Kind::Proxmox && config.find("{{first_boot_url}}") != std::string_view::npos);
 }
 
 } // namespace updraft::fleet

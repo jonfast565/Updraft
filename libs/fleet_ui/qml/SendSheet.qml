@@ -10,7 +10,7 @@ USheet {
     readonly property int most: (T.Overlay.overlay?.height ?? 720) - 190
     objectName: "sendSheet"
     title: qsTr("Send")
-    width: Math.min(600, (T.Overlay.overlay?.width ?? 640) - 40)
+    width: Math.min(desk.form.wide ? 860 : 600, (T.Overlay.overlay?.width ?? 640) - 40)
     stays: true
     backs: desk.step > SendDesk.What
     verb: desk.verb
@@ -33,15 +33,24 @@ USheet {
     }
     Flickable {
         id: flick
-        width: parent.width
+        width: parent.width + 12   // its scroll bar is in the margin
         height: Math.min(contentHeight, sheet.most)
         contentHeight: pages.height
         clip: true
         boundsBehavior: Flickable.StopAtBounds
         T.ScrollBar.vertical: UScroll {}
+        // Whoever goes through it by keyboard sees where they are, and the line under it.
+        readonly property Item at: Window.activeFocusItem
+        onAtChanged: Qt.callLater(show)
+        function show(): void {
+            for (let i = at; i; i = i.parent) if (i === pages) break; else if (i.parent === null) return;
+            if (!at) return;
+            const top = at.mapToItem(pages, 0, 0).y, end = top + Math.min(at.height, height);
+            contentY = Math.max(0, Math.min(contentHeight - height, top - 24 < contentY ? top - 24 : end + 28 > contentY + height ? end + 28 - height : contentY));
+        }
         Column {
             id: pages
-            width: parent.width - 2
+            width: flick.width - 12
             Column {
                 visible: sheet.desk.step === SendDesk.What
                 width: parent.width
@@ -61,12 +70,15 @@ USheet {
                 Loader {
                     id: fields
                     width: parent.width
-                    sourceComponent: sheet.desk.form instanceof PackagesForm ? packages : sheet.desk.form instanceof FetchForm ? fetch : sheet.desk.form instanceof CollectForm ? collect : plain
+                    sourceComponent: sheet.desk.form instanceof PackagesForm ? packages : sheet.desk.form instanceof FetchForm ? fetch : sheet.desk.form instanceof CollectForm ? collect
+                                   : sheet.desk.form instanceof BootProfilesForm ? netboot : sheet.desk.form instanceof VmListForm ? vms : plain
                 }
                 Component { id: plain; SendAction { form: sheet.desk.form as ActionForm } }
                 Component { id: packages; SendPackages { form: sheet.desk.form as PackagesForm } }
                 Component { id: fetch; SendFetch { form: sheet.desk.form as FetchForm } }
                 Component { id: collect; SendCollect { form: sheet.desk.form as CollectForm } }
+                Component { id: netboot; SendNetboot { scrolled: flick.contentY - fields.y; room: flick.height; form: sheet.desk.form as BootProfilesForm } }
+                Component { id: vms; SendVms { scrolled: flick.contentY - fields.y; room: flick.height; form: sheet.desk.form as VmListForm } }
             }
             Column {
                 visible: sheet.desk.step === SendDesk.For

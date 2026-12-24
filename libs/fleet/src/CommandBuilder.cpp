@@ -210,6 +210,8 @@ BuiltCommand CommandBuilder::finish(Command c, const CommandTarget &target, base
     const std::string wire = wireOf(c);
     if (wire.size() > CommandCodec::limitFor(c.action) && c.action == CommandAction::RunScript)
         return refuse("The script, its arguments and the machines named are too much for one command (64 KiB once written as JSON). Shorten the script, or pick host groups instead of naming machines.");
+    if (wire.size() > CommandCodec::limitFor(c.action) && (c.action == CommandAction::Netboot || c.action == CommandAction::Vm))
+        return refuse("The list is too long for one command. Split it, or pick host groups instead of naming machines.");
     if (wire.size() > CommandCodec::limitFor(c.action)) return refuse("That is too many machines to name one by one. Pick host groups, or everyone.");
     std::string why;
     if (!CommandCodec::decode(wire, &why)) return refuse(why);

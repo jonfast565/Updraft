@@ -53,7 +53,7 @@ a rule change or a push was refused because of that, it asks whether to send it 
 | Scripts | Every script and job the console's signed commands ran, across the fleet or for one machine: when, which machine, the interpreter, state, exit code and checks; select one for its script text (coloured for its language) and its output; **New script…** and **Open in editor** open the [script editor](#script-editor) |
 | Compliance | Rules with pass / fail / can't-tell counts, the failing machines with evidence, rule editor |
 | Activity | **This session**: what happened in this console since it started (connections, pushes, rule changes). **Server record**: what the server says every admin did |
-| Packager | Drop a file of any kind; get a package or a signed release ([packager.md](packager.md)). Works on your computer, without a server. **Script IDE** opens the [IDE](ide.md) |
+| Packager | Drop a file of any kind; get a package or a signed release ([packager.md](packager.md)). Works on your computer, without a server. **Script IDE** opens the [IDE](ide.md), in the Qt Quick window from the **Fleet** menu |
 | Settings | The server and signing in to another, notifications; the fleet's root certificate and accounts, and [your saved signing keys](signing-keys.md) |
 | Accounts | Admins only. **Signing in**: people, their roles and sessions, second factors, the shared token, company sign-in ([accounts.md](accounts.md)). **Signing**: whose signature counts, requests that wait, **Renew all**, replacing a key ([central-control.md](central-control.md)) |
 
@@ -223,8 +223,10 @@ signed hash before it takes its name. Its progress shows on the Rollouts page li
 
 ![Download a file](screenshots/fleet-10-push-fetch.png)
 
-**Network boot** takes a profiles file (start one with `updraftctl fleet netboot example`) and sends it to a boot server,
-a machine whose owner turned `netboot` on. The wizard shows the host names it lists. On the Rollouts page the command
+**Network boot** sends boot profiles to a boot server, a machine whose owner turned `netboot` on. In the new window (`--quick`) they
+are a form: a list of machines, and for each its MAC, name, system, files and answer file, checked as you type. **Open…** and
+**Save as…** exchange the file with `updraftctl`, and **Clear all profiles** is a separate choice that has to be agreed to. The old
+window's wizard still takes a file (start one with `updraftctl fleet netboot example`) and shows the host names it lists. On the Rollouts page the command
 reads "Network boot web01, web02", and its output follows each machine from network boot to the installer's call back.
 See [netboot.md](netboot.md).
 
@@ -245,8 +247,10 @@ the person there is warned and can put it off. It is applied once the machine ha
 **Save files…**; it takes the key that signed the command. It can also picture the screens of VMs, as **Picture** does for one VM on the Machines page;
 **Show pictures** then opens them. See [collect.md](collect.md).
 
-**Create virtual machines** takes a VM list (start one with `updraftctl fleet vm example`) for a VM host, a Mac whose
-owner turned `vms` on. It reads "VMs: create lab01" on the Rollouts page, with one output line
+**Virtual machines** creates, starts, stops, suspends, resumes and deletes VMs on a VM host, a machine whose owner turned `vms` on,
+and takes, goes back to and deletes their snapshots. In the new window (`--quick`) the list is a form that shows only the fields each
+operation takes. What loses something has to be agreed to, and is then valid for an hour unless you choose otherwise. The old window's
+**Create virtual machines** still takes a file (start one with `updraftctl fleet vm example`). It reads "VMs: create lab01" on the Rollouts page, with one output line
 per VM. See [vms.md](vms.md).
 
 ![Create virtual machines](screenshots/fleet-13-push-vms.png)
@@ -319,8 +323,8 @@ editor** on a past script opens the editor: write or open a script, press **Run�
 - **Files:** recent files and the draft of unsaved text are in `updraft-fleet/scripts` in the data folder, readable only by you. After a
   crash the editor opens with the draft. A draft goes away when the text is saved or discarded.
 
-**Scripts can hold secrets.** Unless **Encrypt** is ticked in the confirmation, the fleet server, its database and its backups keep the text. See
-[encrypted-scripts.md](encrypted-scripts.md).
+**Scripts are always encrypted**, for the machines they go to and whoever signs them. A machine gets one only once somebody [vouched](central-control.md#machines) for it; the
+confirmation names the others and offers to leave them out. See [encrypted-scripts.md](encrypted-scripts.md).
 
 ### Results
 
@@ -657,7 +661,7 @@ send each entry to a webhook or syslog (README, "Sending the record on").
 ## Desktop
 
 **Desktop…** in the Machines inspector opens a window for that machine's screen. It asks first: see or control, for how
-long, how long to wait for the machine, your name (the person there sees it) and the signing key. Then it waits until the
+long, how long to wait for the machine, and the signing key. The person there sees the name of your account. Then it waits until the
 machine has the request and the person there allowed it, and says why when either does not happen.
 
 ![Asking](screenshots/fleet-20-desktop-ask-light.png) ![A session, dark](screenshots/fleet-21-desktop-live-dark.png)
@@ -666,19 +670,23 @@ machine has the request and the person there allowed it, and says why when eithe
   and round trip, the codec, Macros and End.
 - **The keyboard** goes to the machine while the picture has a blue frame. Ctrl+Alt+Shift+Esc gives it back.
 - **Macros** records what you do on the picture, checks and plays the text, or pushes it as a signed command.
-- **The first connection** to a machine is marked *not verified*: nothing you do is sent until you compared the code with the
+- **A machine nobody vouched for:** nothing you do is sent until you compared the code with the
   person there (or the fingerprint on the machine) and pressed **They match**.
-- **Another key than before** stops the connection and shows both fingerprints. **Connect and compare** treats it as a first
-  connection.
+- **Another key than the one vouched for** ends the connection: the machine has to join again.
 
-![First connection](screenshots/fleet-23-desktop-first-light.png) ![A changed key](screenshots/fleet-22-desktop-changed-key-light.png)
+![Comparing](screenshots/fleet-23-desktop-first-light.png) ![Another key](screenshots/fleet-22-desktop-changed-key-light.png)
+
+The console with `--quick` has the same in a window of its own. There a macro is a form instead of text: its name, display and
+repeats, a list of steps in the order you give them, and the fields of the chosen step, each checked as you type. Record, Open…
+and Save… fill and keep the same list; positions are in percent of the display. **Send…** signs it as a command that runs without a
+session, and needs none to be open. Closing a window with a live session asks first.
 
 The server needs `--desk` and the machine's owner must allow it: see [desktop.md](desktop.md).
 
 ## Terminal
 
-**Terminal…** in the Machines inspector opens a shell on that machine, with all the rights of its agent. The first time it asks you to
-compare the machine's key; a machine compared for its screen is already known.
+**Terminal…** in the Machines inspector opens a shell on that machine, with all the rights of its agent. When nobody has
+vouched for the machine, it asks you to compare its key first.
 
 ![A terminal](screenshots/fleet-51-terminal-live-light.png) ![After it ended](screenshots/fleet-52-terminal-ended-light.png)
 

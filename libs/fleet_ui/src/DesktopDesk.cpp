@@ -1,0 +1,312 @@
+#include "updraft/fleet_ui/DesktopDesk.h"
+#include "updraft/fleet_ui/DeskView.h"
+#include "updraft/fleet_ui/DesktopWindow.h"
+#include "updraft/fleet_ui/PushPlanner.h"
+
+#include <QDateTime>
+
+#include <algorithm>
+#include <utility>
+
+namespace updraft::fleet_ui {
+
+using fleet::DesktopGrant;
+
+namespace {
+
+QString clean(const std::string &s) { return QString::fromStdString(fleet::SignerLabel::revealed(s)); }
+QString spaced(const QString &code) { return code.left(3) + QLatin1Char(' ') + code.mid(3); }   // easier to read out
+QString steps(std::size_t n) { return n == 1 ? DesktopDesk::tr("one step") : DesktopDesk::tr("%1 steps").arg(n); }
+
+} // namespace
+
+DesktopDesk::DesktopDesk(ConsoleCore *core, const QString &machine, const QString &machineName, QSettings *settings, QObject *parent)
+    : SessionDesk(fleet::CommandAction::Desktop, core, machine, machineName, settings,
+                  {tr("The person there sees a banner the whole time, and can end it."),
+                   tr("The machine gets a request signed with your key, and shows whose it is. Its owner must have turned screen sharing on, and the person there is asked first "
+                      "unless the owner said otherwise."),
+                   tr("Ask to connect"), tr("The machine's screen is no longer shown here.")}, parent)
+{
+    m_tick.setInterval(1000);
+    connect(&m_tick, &QTimer::timeout, this, &DesktopDesk::showStats);
+    connect(&m_pane, &DeskPane::input, this, &DesktopDesk::input);
+    connect(&m_macro, &MacroForm::changed, this, &DesktopDesk::changed);
+}
+
+DesktopDesk::~DesktopDesk() { newTurn(); }
+
+void DesktopDesk::setControl(bool on)
+{
+    m_askControl = on;
+    emit changed();
+}
+
+QString DesktopDesk::reason(const QString &code) const { return DesktopWindow::reasonText(code); }
+
+QString DesktopDesk::howToCompare(const QString &code, const QString &print) const
+{
+    return tr("Ask the person there to read the code in the red banner: it must be %1.\n"
+              "Nobody there? Run “updraftd fingerprint --config FILE” on the machine itself: it must print %2.")
+        .arg(spaced(code), print);
+}
+
+QString DesktopDesk::liveHint(bool capturing) const
+{
+    if (!m_canControl) return tr("You see the screen. This session does not control it.");
+    if (!verified()) return tr("Compare the codes first: nothing you do here is sent yet.");
+    return capturing ? tr("Your keyboard goes to %1. Press %2 to get it back.").arg(m_name, DeskView::releaseKeys()) : tr("Click the picture to type on %1.").arg(m_name);
+}
+
+// ---------- the session
+
+fleet::BuiltCommand DesktopDesk::command(const fleet::SessionGrant &common, std::int64_t lastSerial)
+{
+    DesktopGrant g;
+    static_cast<fleet::SessionGrant &>(g) = common;
+    g.scope = m_askControl ? DesktopGrant::Scope::Control : DesktopGrant::Scope::View;
+    m_canControl = m_askControl;
+    return fleet::CommandBuilder::buildDesktop(g, m_machine.toStdString(), base::Time::now(), lastSerial, waitMinutes());
+}
+
+desk::ViewerSession::Events DesktopDesk::events()
+{
+    const int turn = this->turn();
+    desk::ViewerSession::Events e;
+    e.answered = [this, turn](const std::string &key, const std::string &code, bool known) {
+        later(turn, [this, key, code, known] {
+            m_code = spaced(QString::fromStdString(code));
+            onAnswered(key, code, known);
+        });
+    };
+    e.welcome = [this, turn](const desk::Messages::Welcome &w) { later(turn, [this, w] { onWelcome(w); }); };
+    e.picture = [this](const desk::ViewerSession::Shown &s) { onPicture(s); };
+    e.notice = [this, turn](const std::string &code) { later(turn, [this, code] { onNotice(code); }); };
+    e.macro = [this, turn](const desk::Messages::MacroState &m) { later(turn, [this, m] { onMacro(m); }); };
+    e.ended = [this, turn](const std::string &reason) { later(turn, [this, reason] { onEnded(QString::fromStdString(reason)); }); };
+    return e;
+}
+
+void DesktopDesk::connectTo(std::unique_ptr<sealed::Link> link, const fleet::SessionGrant &g, sealed::Handshake::KeyPair keys, const std::string &knownKey)
+{
+    desk::ViewerSession::Options o;
+    o.session = g.session;
+    o.machineId = m_machine.toStdString();
+    o.keys = std::move(keys);
+    o.expectedKey = knownKey;
+    m_code.clear();
+    m_displays.clear();
+    m_display = 0;
+    m_note.clear();
+    m_session = std::make_unique<desk::ViewerSession>(std::move(link), std::move(o), events());
+    m_session->start();
+    showLive(false);
+    m_pane.setText(tr("Waiting for %1.\n\n%2 Then the person there is asked.").arg(m_name, whenTold()));
+    setHint(waitingHint());
+}
+
+void DesktopDesk::requested() { m_pane.setText(tr("%1 has the request. Waiting for the person there to allow it.").arg(m_name)); }
+
+void DesktopDesk::accepted()
+{
+    m_session->confirm();
+    if (!m_live) return;
+    showLive(true);
+    showHint();
+    if (m_canControl) emit keyboardWanted();
+}
+
+void DesktopDesk::hangUp() { m_session->end(); }
+
+void DesktopDesk::drop()
+{
+    if (m_recorder) stopRecording();
+    m_session.reset();
+    m_playing = false;
+    m_pane.setText({});
+    showLive(false);
+}
+
+void DesktopDesk::showLive(bool live)
+{
+    m_live = live;
+    m_pane.setControl(acts());
+    if (live) m_tick.start();
+    else {
+        m_tick.stop();
+        m_stats.clear();
+        emit statsChanged();
+    }
+    emit changed();
+}
+
+void DesktopDesk::onWelcome(const desk::Messages::Welcome &w)
+{
+    m_poll.stop();
+    m_canControl = w.scope == DesktopGrant::Scope::Control;
+    m_macrosAllowed = w.macros;
+    m_displays.clear();
+    for (const desk::Display &d : w.displays) m_displays << (d.width > 0 ? tr("%1 (%2 × %3)").arg(clean(d.name)).arg(d.width).arg(d.height) : clean(d.name));
+    m_display = w.display;
+    m_pane.setDisplay(w.display);
+    const bool first = !m_live;
+    showLive(true);
+    showHint();
+    if (first && acts()) emit keyboardWanted();
+}
+
+void DesktopDesk::select(int display)
+{
+    if (!m_session || display < 0 || display >= m_displays.size()) return;
+    m_display = display;
+    m_session->select(display);
+    emit changed();
+}
+
+// The newest picture waits for this thread; one that is replaced before was never worth drawing.
+void DesktopDesk::onPicture(const desk::ViewerSession::Shown &s)
+{
+    {
+        const std::lock_guard lock(m_pictureLock);
+        const bool waiting = m_newest != nullptr;
+        m_newest = s.image;
+        m_codec = s.codec;
+        if (waiting) return;
+    }
+    QMetaObject::invokeMethod(this, [this] { showPicture(); }, Qt::QueuedConnection);
+}
+
+void DesktopDesk::showPicture()
+{
+    desk::ImagePtr image;
+    {
+        const std::lock_guard lock(m_pictureLock);
+        image = std::exchange(m_newest, nullptr);
+    }
+    if (image && image->pixels() && m_session) m_pane.setPicture(image);
+}
+
+void DesktopDesk::showStats()
+{
+    if (!m_session) return;
+    const auto s = m_session->stats();
+    desk::Codec codec;
+    {
+        const std::lock_guard lock(m_pictureLock);
+        codec = m_codec;
+    }
+    m_stats = tr("%1 fps · %2 ms · %3").arg(s.fps, 0, 'f', 0).arg(s.roundTripMs, 0, 'f', 0).arg(QString::fromStdString(desk::Codecs::name(codec)));
+    emit statsChanged();
+}
+
+void DesktopDesk::input(const desk::InputEvent &e)
+{
+    if (!m_session) return;
+    m_session->send(e);
+    if (!m_recorder) return;
+    m_recorder->add(e, desk::Clock::now());
+    if (m_recorder->full()) stopRecording();
+}
+
+// ---------- macros
+
+void DesktopDesk::say(const QString &note)
+{
+    m_note = note;
+    emit changed();
+}
+
+QString DesktopDesk::whyNotRecord() const
+{
+    if (!m_live) return tr("Recording needs a session that controls the screen.");
+    if (!m_canControl) return tr("This session does not control the screen.");
+    return verified() ? QString() : tr("Compare the codes first.");
+}
+
+QString DesktopDesk::whyNotPlay() const
+{
+    if (m_playing) return {};
+    if (!m_live) return tr("Playing needs a session that controls the screen.");
+    if (const QString why = whyNotRecord(); !why.isEmpty()) return why;
+    if (m_recorder) return tr("Stop recording first.");
+    return m_macrosAllowed ? m_macro.whyNot() : DesktopWindow::reasonText(QStringLiteral("macros-off"));
+}
+
+QString DesktopDesk::whyNotSend() const
+{
+    if (const RoleGate *gate = m_core->session()->gate(); !gate->may("operator")) return gate->why("operator");
+    if (m_recorder) return tr("Stop recording first.");
+    if (const QString why = m_macro.whyNot(); !why.isEmpty()) return why;
+    return waitProblem().isEmpty() ? QString() : tr("Say how long the request is valid.");
+}
+
+void DesktopDesk::replacing(std::function<void()> then)
+{
+    if (m_macro.empty()) return then();
+    sure()->ask({tr("Replace the macro?"), tr("The one in the form is lost unless you saved it."), tr("Replace")}, std::move(then));
+}
+
+void DesktopDesk::openMacro()
+{
+    replacing([this] { m_macro.open(); });
+}
+
+void DesktopDesk::record()
+{
+    if (m_recorder) return stopRecording();
+    if (whyNotRecord().isEmpty()) replacing([this] { startRecording(); });
+}
+
+void DesktopDesk::startRecording()
+{
+    if (!whyNotRecord().isEmpty()) return;   // it may have ended while the question was open
+    m_recorder.emplace(std::max(0, m_display));
+    say(tr("Recording. What you do on the picture becomes the macro."));
+    emit keyboardWanted();
+}
+
+void DesktopDesk::stopRecording()
+{
+    const auto m = m_recorder->finish(tr("Recorded %1").arg(QDateTime::currentDateTime().toString(QStringLiteral("yyyy-MM-dd hh:mm"))).toStdString());
+    m_recorder.reset();
+    if (!m) return say(tr("Nothing was recorded."));
+    m_macro.load(*m);
+    say(tr("Recorded %1. What you typed is in it as keys: do not keep passwords in a macro.").arg(steps(m->steps.size())));
+}
+
+void DesktopDesk::play()
+{
+    if (m_playing && m_session) return m_session->stopMacro();
+    if (!whyNotPlay().isEmpty()) return;
+    if (const auto m = m_macro.macro()) m_session->playMacro(fleet::Macro::toJson(*m).dump());
+}
+
+void DesktopDesk::onNotice(const std::string &code)
+{
+    say(code == "macro-invalid"   ? tr("The machine did not accept this macro.")
+        : code == "macro-busy"    ? tr("A macro is already playing.")
+        : code == "input-refused" ? tr("The machine's system refused the input.")
+                                  : reason(QString::fromStdString(code)));
+}
+
+void DesktopDesk::onMacro(const desk::Messages::MacroState &s)
+{
+    m_playing = s.running;
+    if (s.paused) return say(tr("Paused at step %1 of %2: the person there used the mouse or keyboard.").arg(s.steps + 1).arg(s.of));
+    if (s.running) return say(tr("Playing…"));
+    const QString how = s.reason == "done" ? tr("It finished.") : reason(QString::fromStdString(s.reason));
+    say(tr("%1 of %2 steps. %3").arg(s.steps).arg(s.of).arg(how));
+}
+
+void DesktopDesk::send()
+{
+    const auto m = whyNotSend().isEmpty() ? m_macro.macro() : std::nullopt;
+    if (!m) return;
+    PushTarget target;
+    target.machines = {m_machine.toStdString()};
+    const auto built = fleet::CommandBuilder::buildMacro(*m, target, base::Time::now(), m_core->lastSerial(), waitMinutes());
+    if (!built.command) return say(QString::fromStdString(built.error));
+    const QString summary = tr("Plays “%1” on %2, without a session: %3.").arg(clean(m->name), m_name, m_macro.length());
+    requestHere(built, summary, [this, self = QPointer(this)](bool, const QString &message) { if (self) say(message); });
+}
+
+} // namespace updraft::fleet_ui

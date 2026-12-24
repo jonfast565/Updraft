@@ -71,7 +71,7 @@ public:
     QString counted() const { return m_counted; }
     void setCounted(const QString &n);
     QStringList periods() const;
-    int period() const { return m_period; }
+    int period() const;
     void setPeriod(int i);
     bool second() const { return m_second || secondNeeded(); }
     void setSecond(bool on);
@@ -112,7 +112,8 @@ private:
     QList<SendForm *> m_forms;
     QList<Kind> m_kinds;
     SendForm *m_form = nullptr;
-    int m_step = What, m_period = 1;
+    int m_step = What;
+    int m_period = -1, m_periodFor = 0;                                                // the one chosen, and the form's own then
     bool m_open = false, m_understood = false, m_second = false, m_showResults = false;
     QStringList m_lost;                                                                // what was acknowledged
     QString m_counted, m_problem;

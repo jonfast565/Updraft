@@ -23,6 +23,9 @@ T.AbstractButton {
             x: 40
             anchors.verticalCenter: parent.verticalCenter
             visible: !item.narrow
+            width: Math.min(implicitWidth, parent.width - x - (item.count > 0 ? 34 : 8))
+            elide: Text.ElideRight
+            wrapMode: Text.NoWrap
             text: item.text
             color: item.enabled ? Theme.ink : Theme.muted
             font.weight: item.checked ? Font.DemiBold : Font.Medium

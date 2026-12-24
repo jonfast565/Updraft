@@ -14,6 +14,7 @@ class UPDRAFT_FLEET_UI_EXPORT SendForm : public QObject {
     QML_ELEMENT
     QML_UNCREATABLE("made by SendDesk")
     Q_PROPERTY(QString problem READ problem NOTIFY changed FINAL)
+    Q_PROPERTY(bool wide READ wide CONSTANT FINAL)                              // a list beside its fields
 public:
     struct Order {
         PushTarget target;
@@ -26,6 +27,7 @@ public:
     virtual void setAction(fleet::CommandAction a) { m_action = a; emit changed(); }
     fleet::CommandAction action() const { return m_action; }
     virtual void setMachines(const QJsonArray &) {}                             // to offer what they report
+    virtual void setCommands(const QJsonArray &) {}                             // the same, from those sent before
     virtual void begin() {}                                                     // empty again
     virtual QString problem() const = 0;                                        // why it can't go on yet; "" when it can
     virtual QString sentence() const = 0;                                       // "Install acme-app 2.1.0"
@@ -33,6 +35,8 @@ public:
     virtual QStringList cautions() const { return {}; }                         // good to know before signing
     virtual QStringList losses() const { return {}; }                           // gone for good: asks to be acknowledged
     virtual QString refusal(const QJsonObject &) const { return {}; }           // why this machine is known not to do it
+    virtual int validMinutes() const { return 24 * 60; }                        // "Valid for", until somebody chooses
+    virtual bool wide() const { return false; }
     virtual BuiltCommand build(const Order &o) const = 0;
 
 signals:

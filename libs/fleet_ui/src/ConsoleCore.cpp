@@ -447,9 +447,13 @@ void ConsoleCore::sendAtOnce(const fleet::Command &command, const QString &summa
     });
 }
 
-template <class W> W *ConsoleCore::openSession(QHash<QString, QPointer<W>> &windows, const QString &machine, const QString &name)
+template <class W> W *ConsoleCore::openSession(fleet::CommandAction kind, QHash<QString, QPointer<W>> &windows, const QString &machine, const QString &name)
 {
     if (!operatorOrSay()) return nullptr;
+    if (m_openSession) {
+        m_openSession(kind, machine, name);
+        return nullptr;
+    }
     QPointer<W> &w = windows[machine];
     if (!w) {
         w = new W(m_client, machine, name, nullptr, m_host.parent());
@@ -463,9 +467,9 @@ template <class W> W *ConsoleCore::openSession(QHash<QString, QPointer<W>> &wind
     return w;
 }
 
-DesktopWindow *ConsoleCore::openDesktop(const QString &machine, const QString &name) { return openSession(m_desktops, machine, name); }
+DesktopWindow *ConsoleCore::openDesktop(const QString &machine, const QString &name) { return openSession(fleet::CommandAction::Desktop, m_desktops, machine, name); }
 
-TerminalWindow *ConsoleCore::openTerminal(const QString &machine, const QString &name) { return openSession(m_terminals, machine, name); }
+TerminalWindow *ConsoleCore::openTerminal(const QString &machine, const QString &name) { return openSession(fleet::CommandAction::Terminal, m_terminals, machine, name); }
 
 void ConsoleCore::askForKey()
 {

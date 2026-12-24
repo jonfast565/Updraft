@@ -54,7 +54,11 @@ QList<QJsonObject> matching(const QJsonArray &machines, const PushTarget &target
     return out;
 }
 
-QString checkLine(const fleet::ScriptCheck &c)
+} // namespace
+
+// ---- as typed ------------------------------------------------------------------------------------------------------
+
+QString LimitsText::check(const fleet::ScriptCheck &c)
 {
     const auto word = [](const std::string &s) { return s.find(' ') == std::string::npos ? q(s) : u'"' + q(s) + u'"'; };
     QString line = q(c.name) + u' ' + q(fleet::Script::kindName(c.kind)) + u' ' + word(c.value);
@@ -62,7 +66,19 @@ QString checkLine(const fleet::ScriptCheck &c)
     return line;
 }
 
-} // namespace
+QString LimitsText::checks(const fleet::Script &s)
+{
+    QStringList lines;
+    for (const fleet::ScriptCheck &c : s.checks) lines << check(c);
+    return lines.join(u'\n');
+}
+
+QString LimitsText::arguments(const fleet::Script &s)
+{
+    QStringList args;
+    for (const std::string &a : s.args) args << (a.find(' ') == std::string::npos && !a.empty() ? q(a) : u'"' + q(a) + u'"');
+    return args.join(u' ');
+}
 
 // ---- who it reaches ------------------------------------------------------------------------------------------------
 
@@ -239,11 +255,8 @@ bool ScriptTargetPanel::limits(fleet::Script *s, QString *why) const
 
 void ScriptTargetPanel::setLimits(const fleet::Script &s)
 {
-    QStringList args, checks;
-    for (const std::string &a : s.args) args << (a.find(' ') == std::string::npos && !a.empty() ? q(a) : u'"' + q(a) + u'"');
-    for (const fleet::ScriptCheck &c : s.checks) checks << checkLine(c);
-    m_args->setText(args.join(u' '));
-    m_checks->setPlainText(checks.join(u'\n'));
+    m_args->setText(LimitsText::arguments(s));
+    m_checks->setPlainText(LimitsText::checks(s));
     m_timeout->setValue(qMax(1, s.timeoutSec / 60));
 }
 
@@ -275,7 +288,7 @@ QString ScriptRunDialog::describe(const ScriptRunRequest &r, const ScriptReach &
         for (const std::string &a : s.args) args << u'[' + q(a) + u']';
         out << QStringLiteral("Arguments: %1").arg(args.join(u' '));
     }
-    for (const fleet::ScriptCheck &c : s.checks) out << QStringLiteral("Check: %1").arg(checkLine(c));
+    for (const fleet::ScriptCheck &c : s.checks) out << QStringLiteral("Check: %1").arg(LimitsText::check(c));
     out << QStringLiteral("Time limit: %1 min. Machines may pick it up for %2.").arg(s.timeoutSec / 60).arg(r.validMinutes < 120 ? QStringLiteral("%1 min").arg(r.validMinutes) : QStringLiteral("%1 h").arg(r.validMinutes / 60));
     QStringList groups;
     for (const std::string &g : r.target.groups) groups << q(g);

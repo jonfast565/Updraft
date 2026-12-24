@@ -69,7 +69,7 @@ signals:
     void commandsChanged();
     void connectionChanged(bool connected, const QString &problem);
     void liveChanged(bool live);             // whether the server says by itself what changed
-    void keysChanged();                      // encrypted output that did not open before may open now
+    void keysChanged(bool given);            // encrypted output that did not open before may open now: a key was given, or a machine vouched for
     void keyWanted();                        // a view has output that needs the signing key
     void sessionEnded(const QString &why);   // someone has to sign in again; polling has stopped
 

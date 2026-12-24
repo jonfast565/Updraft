@@ -305,6 +305,17 @@ public:
         REQUIRE(meta);
         REQUIRE(meta->find("local-hostname: web02\n") != std::string::npos);
         REQUIRE(BootFiles::answerFile(c, n.profiles[1], plan.tokens[1], "user-data"));
+        // every placeholder a person is offered is filled in ({{disk}} by WinPE)
+        for (const auto kind : fleet::Netboot::kinds()) {
+            BootProfile b = n.profiles[0];
+            b.kind = kind;
+            b.config.clear();
+            for (const auto &p : fleet::BootPlaceholders::of(kind)) b.config += p.name == "disk" ? std::string() : "[{{" + p.name + "}}]";
+            std::optional<std::string> filled;
+            for (const char *name : {"preseed.cfg", "user-data", "ks.cfg", "autounattend.xml", "answer.toml"}) if (!filled) filled = BootFiles::answerFile(c, b, plan.tokens[0], name);
+            REQUIRE(filled);
+            REQUIRE_MESSAGE(filled->find("{{") == std::string::npos, *filled);
+        }
         // the saved plan reads back; a damaged one is dropped
         plan.steps[1] = NetbootPlan::Step::Config;
         plan.seq = 7;

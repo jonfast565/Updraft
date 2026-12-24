@@ -3,6 +3,7 @@
 #include "updraft/fleet_ui/Export.h"
 
 #include <QCompleter>
+#include <QPalette>
 #include <QPlainTextEdit>
 #include <QSyntaxHighlighter>
 
@@ -23,6 +24,7 @@ class UPDRAFT_FLEET_UI_EXPORT RuleHighlighter : public QSyntaxHighlighter {
 public:
     explicit RuleHighlighter(QTextDocument *doc);
     void setConditionOnly();   // the text is one condition, not rules
+    void setDark(bool dark);   // for a Qt Quick text, which does not follow the application's palette
     static QList<RuleSpan> classify(const QString &text);
     const std::vector<fleet::Diagnostic> &diagnostics();
     QTextCharFormat formatFor(RuleToken kind) const;
@@ -32,6 +34,8 @@ protected:
 
 private:
     void analyze();
+    QPalette palette() const;
+    std::optional<bool> m_dark;
     bool m_stale = true, m_repainting = false, m_conditionOnly = false;
     QList<RuleSpan> m_spans;
     std::vector<fleet::Diagnostic> m_errors;

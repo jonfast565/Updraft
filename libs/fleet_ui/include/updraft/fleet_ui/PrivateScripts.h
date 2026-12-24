@@ -24,6 +24,7 @@ public:
     struct Offer {
         int ready = 0, left = 0;    // left: that can't, and may be left out
         QString problem;            // why it can't be sent as it is, in words
+        QString readers() const;    // who will be able to read it
     };
 
     explicit PrivateScripts(QtFleetClient *client, QObject *parent = nullptr);
@@ -42,6 +43,7 @@ public:
     void savedKeysChanged() { m_triedSaved = false; }
     std::size_t keys() const { return m_reader.keys(); }
 
+    static QString aboutReaders();                                              // the longer explanation
     static QString noteText(const QString &sealed);                              // of an answer's "sealed"; "" for none
     static void show(const QString &sealed, QLabel *note, QPushButton *open);    // colours a warning, and offers the key
 

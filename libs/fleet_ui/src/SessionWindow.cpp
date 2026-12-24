@@ -8,9 +8,7 @@
 #include "updraft/fleet_ui/PushPlanner.h"
 #include "updraft/keys/KeyRing.h"
 #include "updraft/keys/KnownFleet.h"
-#include "updraft/keys/MachineDesk.h"
 #include "updraft/keys/SigningKey.h"
-#include "updraft/qt_convert/QtJson.h"
 
 #include <QCloseEvent>
 #include <QFileDialog>
@@ -26,15 +24,9 @@
 namespace updraft::fleet_ui {
 
 using ui_style::Tone;
-using Standing = certs::EnrolledMachine::Standing;
-
-namespace {
-QString printOf(const std::string &key) { return QString::fromStdString(KeyFingerprint::of(key)); }
-}
-
 SessionWindow::SessionWindow(fleet::CommandAction action, QtFleetClient *client, const QString &machine, const QString &machineName, QSettings *settings, QWidget *parent)
     : QWidget(parent, Qt::Window), m_client(client), m_machine(machine), m_name(QString::fromStdString(fleet::SignerLabel::revealed(machineName.simplified().toStdString()))),
-      m_action(action), m_settings(settings ? settings : &m_ownSettings), m_poll(client), m_pages(new QStackedWidget)
+      m_poll(client), m_action(action), m_settings(settings ? settings : &m_ownSettings), m_pages(new QStackedWidget), m_peer(client, m_settings, m_machine, m_name)
 {
     setStyleSheet(ui_style::styleSheet(palette()));
     auto *root = new QVBoxLayout(this);
@@ -153,20 +145,17 @@ QWidget *SessionWindow::verifyPanel()
     return m_verify;
 }
 
-QString SessionWindow::knownAs() const { return m_settings->value("desk/names/" + m_machine).toString(); }
-
 void SessionWindow::onAnswered(const std::string &key, const std::string &code, bool known)
 {
-    if (key != m_enrolled.key) {   // whoever answers, it must be the machine the server lists: only that one can be compared
+    if (!m_peer.is(key)) {   // whoever answers, it must be the machine the server lists: only that one can be compared
         hangUp();
         return onEnded(QStringLiteral("key-changed"));
     }
     m_verified = known;
     m_verify->setVisible(!known);
-    if (known) return m_settings->setValue("desk/names/" + m_machine, m_name);
-    const QString title = m_enrolled.standing == Standing::Open ? tr("Nobody has vouched for this machine.") : tr("This machine was called “%1” before.").arg(knownAs());
-    m_verifyText->setText(tr("%1 Something else could be posing as %2, so nothing you type is sent yet.").arg(title, m_name) + QLatin1Char('\n') +
-                          howToCompare(QString::fromStdString(code), printOf(key)));
+    if (known) return m_peer.recognised();
+    m_verifyText->setText(tr("%1 Something else could be posing as %2, so nothing you type is sent yet.").arg(m_peer.doubt(), m_name) + QLatin1Char('\n') +
+                          howToCompare(QString::fromStdString(code), SessionPeer::print(key)));
 }
 
 // Only this makes a key the machine's: a relay can choose what answers, but not press the button.
@@ -178,18 +167,9 @@ void SessionWindow::onCompared(bool same)
         return onEnded(QStringLiteral("codes-differ"));
     }
     m_verified = true;
-    m_settings->setValue("desk/names/" + m_machine, m_name);
     m_verify->hide();
-    if (m_enrolled.standing == Standing::Open) vouch();
+    m_peer.compared();
     accepted();
-}
-
-// Who may not vouch has compared it for themself: the session goes on, and the next one asks again.
-void SessionWindow::vouch()
-{
-    std::string why;
-    const auto body = keys::MachineDesk(keys::KeyRing::shared(), keys::KnownFleet::shared()).vouch(m_enrolled, base::Time::now(), &why);
-    if (body) m_client->request("POST", QStringLiteral("/admin/machines/%1/vouch").arg(m_machine), QByteArray::fromStdString(body->dump()), [](int, const QJsonObject &) {});
 }
 
 void SessionWindow::say(const QString &text, Tone tone)
@@ -238,29 +218,16 @@ void SessionWindow::begin()
         const QString url = o.value(u"url").toString();
         const QString own = QStringLiteral("%1://%2:%3").arg(o.value(u"scheme").toString(), m_client->server().host()).arg(o.value(u"port").toInt());
         const std::string relay = (url.isEmpty() ? own : url).toStdString();
-        m_client->request("GET", QStringLiteral("/admin/enrolment"), {}, [this, turn, relay](int code, const QJsonObject &list) {
+        m_peer.look([this, turn, relay](const QString &why, const std::string &key) {
             if (turn != m_turn) return;
-            if (code != 200) return fail(tr("The fleet server does not say which key this machine has."));
-            recognise(list, relay);
+            if (!why.isEmpty()) return fail(why);
+            askFor(relay, key);
         });
     });
 }
 
-// The list is the server's; what it says of a key counts only as far as it can be checked here.
-void SessionWindow::recognise(const QJsonObject &enrolment, const std::string &relay)
-{
-    const auto all = keys::MachineDesk(keys::KeyRing::shared(), keys::KnownFleet::shared()).read(QtJson::fromQt(enrolment));
-    const auto it = std::find_if(all.begin(), all.end(), [id = m_machine.toStdString()](const certs::EnrolledMachine &m) { return m.machine == id; });
-    if (it == all.end()) return fail(tr("This machine has not joined the fleet."));
-    m_enrolled = *it;
-    if (m_enrolled.access != "open") return fail(tr("%1 is not let in (Machines, Joining).").arg(m_name));
-    if (m_enrolled.standing == Standing::Broken)
-        return fail(tr("The key of %1 does not follow from the one %2 vouched for. Something may be posing as it. It has to join again (Machines, Joining).").arg(m_name, QString::fromStdString(m_enrolled.byName)));
-    askFor(relay);
-}
-
 // A new session with keys of its own, asked for with a signed command.
-void SessionWindow::askFor(const std::string &relay)
+void SessionWindow::askFor(const std::string &relay, const std::string &knownKey)
 {
     if (const QString why = keyProblem(m_action); !why.isEmpty()) return fail(why);
     const sealed::Handshake::KeyPair keys = sealed::Handshake::KeyPair::make();
@@ -272,27 +239,25 @@ void SessionWindow::askFor(const std::string &relay)
     const auto built = command(g, lastSerial());
     if (!built.command) return fail(QString::fromStdString(built.error));
     m_command = QString::fromStdString(built.command->id);
-    PushController::send(m_client, *built.command, m_keyField->key(), [this, g, keys, turn = m_turn](bool ok, const QString &message) {
+    PushController::send(m_client, *built.command, m_keyField->key(), [this, g, keys, knownKey, turn = m_turn](bool ok, const QString &message) {
         if (turn != m_turn) return;
         if (!ok) return fail(message);
         const QByteArray body = QByteArray::fromStdString(base::Json().set("session", g.session).dump());
-        m_client->request("POST", QStringLiteral("/admin/desk/ticket"), body, [this, g, keys, turn](int status, const QJsonObject &o) {
+        m_client->request("POST", QStringLiteral("/admin/desk/ticket"), body, [this, g, keys, knownKey, turn](int status, const QJsonObject &o) {
             if (turn != m_turn) return;
             const QString ticket = o.value(u"ticket").toString();
             if (status != 200 || ticket.isEmpty()) return fail(tr("The fleet server gave no access to its relay. It may need an update."));
-            join(g, keys, ticket.toStdString());
+            join(g, keys, knownKey, ticket.toStdString());
         });
     });
 }
 
-void SessionWindow::join(const fleet::SessionGrant &g, sealed::Handshake::KeyPair keys, const std::string &ticket)
+void SessionWindow::join(const fleet::SessionGrant &g, sealed::Handshake::KeyPair keys, const std::string &knownKey, const std::string &ticket)
 {
     using desk_net::RelayLink;
-    // The name comes from the fleet server, which could swap two of them: a machine that was called something else is compared again.
-    const bool compare = m_enrolled.standing == Standing::Open || (!knownAs().isEmpty() && knownAs() != m_name);
     m_verified = false;
     m_verify->hide();
-    connectTo(std::make_unique<RelayLink>(RelayLink::Options{g.relay, g.session, RelayLink::Role::Viewer, ticket, {}}), g, std::move(keys), compare ? std::string() : m_enrolled.key);
+    connectTo(std::make_unique<RelayLink>(RelayLink::Options{g.relay, g.session, RelayLink::Role::Viewer, ticket, {}}), g, std::move(keys), knownKey);
     m_pages->setCurrentIndex(1);
     m_poll.setTopics({QStringLiteral("command:") + m_command});
     m_poll.start();

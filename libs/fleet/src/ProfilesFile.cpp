@@ -51,4 +51,6 @@ bool ProfilesFile::parse(std::string_view json, const std::string &folder, Netbo
     return Netboot::read(resolved, out, why, true);
 }
 
+std::string ProfilesFile::text(const Netboot &n) { return Json().set("profiles", Netboot::toJson(n)).dump(2) + "\n"; }
+
 } // namespace updraft::fleet

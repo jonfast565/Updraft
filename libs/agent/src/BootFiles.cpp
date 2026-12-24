@@ -4,6 +4,7 @@
 #include "updraft/base/Text.h"
 
 #include <algorithm>
+#include <map>
 
 namespace updraft::agent {
 
@@ -332,13 +333,14 @@ std::optional<std::string> BootFiles::answerFile(const NetbootConfig &c, const B
     if (files.extra && name == files.extra) return "instance-id: updraft-" + token.substr(0, 8) + "\nlocal-hostname: " + p.hostname + '\n';
     if (name != files.config) return std::nullopt;
     std::string out = p.config;
-    const std::pair<const char *, std::string> values[] = {
-        {"{{hostname}}", p.hostname}, {"{{mac}}", p.mac}, {"{{server}}", baseUrl(c)}, {"{{done_url}}", baseUrl(c) + "/done/" + token},
-        {"{{first_boot_url}}", baseUrl(c) + "/c/" + token + "/first-boot"},
-        {"{{guest_tools}}", p.windows() ? windowsGuestTools(c, p)
-                            : p.guestTools ? base::Text::join(fleet::GuestTools::packages(p.hypervisor), " ") : std::string()},
-        {"{{agent_install}}", agentInstall(c, p, token)}};
-    for (const auto &[key, value] : values) out = base::Text::replaceAll(out, key, p.windows() ? xmlEscape(value) : value);
+    // by fleet::BootPlaceholders' names; WinPE fills in {{disk}} itself (winpeScript)
+    const std::map<std::string, std::string> values{
+        {"hostname", p.hostname}, {"mac", p.mac}, {"server", baseUrl(c)}, {"done_url", baseUrl(c) + "/done/" + token}, {"first_boot_url", baseUrl(c) + "/c/" + token + "/first-boot"},
+        {"guest_tools", p.windows() ? windowsGuestTools(c, p) : p.guestTools ? base::Text::join(fleet::GuestTools::packages(p.hypervisor), " ") : std::string()},
+        {"agent_install", agentInstall(c, p, token)}};
+    for (const auto &placeholder : fleet::BootPlaceholders::of(p.kind))
+        if (const auto it = values.find(placeholder.name); it != values.end())
+            out = base::Text::replaceAll(out, "{{" + it->first + "}}", p.windows() ? xmlEscape(it->second) : it->second);
     return out;
 }
 

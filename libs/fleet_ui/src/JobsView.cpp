@@ -390,7 +390,7 @@ JobsWatcher::JobsWatcher(QtFleetClient *client, JobsView *view, const SignedScri
     connect(&m_timer, &LiveTimer::timeout, this, [this] { fetchJobs(); if (!m_command.isEmpty() && !m_final && !m_inFlight) fetchOutput(); });
     connect(view, &JobsView::jobSelected, this, &JobsWatcher::choose);
     connect(view, &JobsView::keyRequested, client, &QtFleetClient::keyWanted);
-    connect(client, &QtFleetClient::keysChanged, this, &JobsWatcher::again);
+    connect(client, &QtFleetClient::keysChanged, this, [this] { again(); });
 }
 
 void JobsWatcher::setActive(bool active)

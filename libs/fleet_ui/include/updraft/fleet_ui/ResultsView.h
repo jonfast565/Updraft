@@ -1,9 +1,7 @@
 #pragma once
-#include "updraft/fleet_ui/LiveTimer.h"
-#include "updraft/fleet_ui/Export.h"
-#include "updraft/fleet_ui/QtFleetClient.h"
-#include "updraft/results/Collector.h"
-#include "updraft/results/ResultFile.h"
+#include "updraft/fleet_ui/BackgroundJob.h"
+#include "updraft/fleet_ui/ResultsRead.h"
+#include "updraft/fleet_ui/ResultsWatcher.h"
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -16,42 +14,19 @@
 #include <QTimer>
 #include <QWidget>
 
-#include <atomic>
-#include <functional>
-#include <thread>
-
 namespace updraft::fleet_ui {
-
-// One piece of work at a time away from the GUI thread. The job returns what to do with its answer, which runs on the GUI
-// thread; starting another, or the end of the owner, cancels it.
-class UPDRAFT_FLEET_UI_EXPORT BackgroundJob : public QObject {
-    Q_OBJECT
-public:
-    using Finish = std::function<void()>;
-    using Job = std::function<Finish(const std::atomic<bool> &cancelled)>;
-    explicit BackgroundJob(QObject *parent = nullptr) : QObject(parent) {}
-    ~BackgroundJob() override { cancel(); }
-    void start(Job job);
-    void cancel();
-
-private:
-    std::thread m_thread;
-    std::atomic<bool> m_cancelled{false};
-    int m_generation = 0;
-};
 
 // The combined results of a push, several pushes or a staged rollout: a summary, the machines grouped by what they came to,
 // each machine with its output, and a table when every machine gave one value. A view only: ResultsWatcher feeds it. All
 // text in it comes from machines, so it is shown as plain text without control characters.
-class UPDRAFT_FLEET_UI_EXPORT ResultsView : public QWidget {
+class UPDRAFT_FLEET_UI_EXPORT ResultsView : public QWidget, public ResultsSink {
     Q_OBJECT
 public:
     enum Tab { SummaryTab, GroupsTab, MachinesTab, TableTab };
-    static constexpr std::size_t kMaxShown = 1024 * 1024;   // of one text; the whole of it can be saved
 
     explicit ResultsView(QWidget *parent = nullptr);
-    void setReport(const results::Report &report, std::shared_ptr<const results::TextStore> texts, const QString &problem);
-    void clear(const QString &why);
+    void setReport(const results::Report &report, std::shared_ptr<const results::TextStore> texts, const QString &problem) override;
+    void clear(const QString &why, Blank blank = Blank::Nothing) override;
     void onlyMachines(const QStringList &ids);       // empty = every machine of the push
     const results::Report &report() const { return m_report; }
     const std::vector<results::Group> &groups() const { return m_groups; }
@@ -103,9 +78,8 @@ private:
     void showMachine();
     void askSave();
     int ring() const { return m_ring->currentData().toInt(); }
-    QString outputOf(const results::Row &row) const;
-    QString shown(const std::string &key) const;
-    std::vector<std::size_t> candidates() const;     // by outcome, ring and machine; the search is the job's part
+    ResultsRead::Filter filter() const;
+    results::ResultFile::Options options() const;
     static QTableWidget *table(const QStringList &columns, const QString &name);
     static QPlainTextEdit *pane(const QString &name);
 
@@ -126,30 +100,6 @@ private:
     QPlainTextEdit *m_summary, *m_groupText, *m_machineText;
     QTableWidget *m_groupTable, *m_machineTable, *m_valueTable;
     QPushButton *m_copy, *m_save, *m_openKey;
-};
-
-// Asks the server for the results of one set of commands, or of a staged rollout, until every machine has finished, and
-// shows them. A rollout's plan is read again each time, so a ring signed meanwhile is in.
-class UPDRAFT_FLEET_UI_EXPORT ResultsWatcher : public QObject {
-    Q_OBJECT
-public:
-    static constexpr int kPollMs = 3000;
-    using Plan = std::function<std::optional<rollout::Plan>()>;
-    ResultsWatcher(QtFleetClient *client, ResultsView *view, QObject *parent = nullptr);
-    void watch(const QStringList &commands);          // empty stops
-    void watchRollout(Plan plan);
-    const results::Report *report() const { return m_collector ? &m_collector->report() : nullptr; }
-    static results::Collector::Get requests(QtFleetClient *client);
-
-private:
-    void begin(results::Collector::Request r);
-    void round();
-    QtFleetClient *m_client;
-    ResultsView *m_view;
-    Plan m_plan;
-    std::int64_t m_revision = 0;
-    std::unique_ptr<results::Collector> m_collector;
-    LiveTimer m_timer;
 };
 
 // The view in a window of its own.

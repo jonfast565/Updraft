@@ -5,7 +5,8 @@ namespace updraft::fleet_ui {
 using ui_style::Tone;
 
 ConsoleDesk::ConsoleDesk(ConsoleCore *core, QObject *parent)
-    : QObject(parent), m_core(core), m_signIn(core->client(), core->session()->store(), core->session()->browser()), m_machines(core), m_sending(core), m_rollouts(core), m_activity(core)
+    : QObject(parent), m_core(core), m_signIn(core->client(), core->session()->store(), core->session()->browser()), m_machines(core), m_sending(core), m_rollouts(core), m_activity(core),
+      m_software(core), m_compliance(core), m_scripts(core), m_review(core), m_sessions(core)
 {
     using C = QtFleetClient;
     using S = SessionController;
@@ -14,7 +15,14 @@ ConsoleDesk::ConsoleDesk(ConsoleCore *core, QObject *parent)
     core->setAskToSend([this](fleet::CommandAction action, const QString &product, const QString &version, const fleet::Packages *packages, const PushTarget &target) {
         m_sending.begin({action, product, version, packages ? std::optional(*packages) : std::nullopt, target});
     });
-    core->setAskToSign([this](const SignQuestion &question, SignQuestion::Answer answer) { m_signing.ask(question, std::move(answer)); });
+    core->setAskToSign([this](const SignQuestion &question, SignQuestion::Answer answer) {
+        SignDesk *there = m_sessions.signing();   // asked from a session's window; the main one and the editor share theirs
+        (there ? there : &m_signing)->ask(question, std::move(answer));
+    });
+    core->setOpenSession([this](fleet::CommandAction kind, const QString &machine, const QString &name) { m_sessions.open(kind, machine, name); });
+    m_compliance.setAsk([this](const SureQuestion &question, std::function<void()> yes) { m_sure.ask(question, std::move(yes)); });
+    core->scriptDesk()->setAskRun([this](const ScriptDesk::Question &question, RunReview::Answer answer) { m_review.ask(question, std::move(answer)); });
+    connect(session(), &S::forgotten, &m_review, &RunReview::cancel);
     connect(&m_signIn, &SignInModel::signedIn, session(), &S::signedIn);
     connect(&m_signIn, &SignInModel::tokenAccepted, this, [this](const QUrl &server, const QByteArray &token) {
         if (const QString why = m_core->connectWithToken(server, token); !why.isEmpty()) say({why, Tone::Danger, About::Work});
@@ -25,6 +33,9 @@ ConsoleDesk::ConsoleDesk(ConsoleCore *core, QObject *parent)
         m_overview.put({}, {}, {});
         m_overview.putDays({});
         m_activity.empty();
+        m_software.empty();
+        m_compliance.empty();
+        m_scripts.empty();
         say({});
     });
     const auto overview = [this, client] { m_overview.put(client->machines(), client->fleet(), client->commands()); emit changed(); };
@@ -34,6 +45,8 @@ ConsoleDesk::ConsoleDesk(ConsoleCore *core, QObject *parent)
     connect(client, &C::liveChanged, this, &ConsoleDesk::changed);
     connect(core, &ConsoleCore::connecting, this, &ConsoleDesk::changed);
     connect(core, &ConsoleCore::notice, this, [this](const QString &text, Tone tone) { say({text, tone, About::Work}); });
+    for (OutputFeed *feed : {m_scripts.feed(), m_rollouts.commands()->output()->feed()}) connect(feed, &OutputFeed::filesWanted, this, [this, feed] { m_files.askFor(*feed); });
+    connect(&m_files, &FilesDesk::saved, core, [core](const QString &path) { core->showNotice(tr("Saved to %1, readable only by you.").arg(path), Tone::Success); });
     m_clock.setInterval(10000);   // "Updated 2 min ago" ages by itself
     connect(&m_clock, &QTimer::timeout, this, &ConsoleDesk::changed);
     m_clock.start();
@@ -46,6 +59,17 @@ void ConsoleDesk::setPlace(int place)
     if (place == m_place || place < 0 || place >= PlaceCount || (place == Accounts && !admin())) return;
     m_place = place;
     m_activity.setShown(place == Activity);
+    m_scripts.setShown(place == Scripts);
+    m_rollouts.setShown(place == Rollouts);
+    emit placeChanged();
+}
+
+// Goes to the Software page to open it; closing it stays there. What was filled in is kept.
+void ConsoleDesk::setAdding(bool on)
+{
+    if (on == adding()) return;
+    m_adding = on;
+    if (on && m_place != Software) return setPlace(Software);
     emit placeChanged();
 }
 
@@ -106,6 +130,20 @@ void ConsoleDesk::setRolloutPlans(RolloutPlans *plans)
         return v ? std::optional(v->plan) : std::nullopt;
     });
     m_rollouts.staged()->setPlans(plans);
+    m_packager.offerRollouts();
+    connect(&m_packager, &packager_ui::PackagerDesk::rolloutRequested, plans, [this, plans](const QString &product, const QString &version) {
+        if (!m_core->operatorOrSay()) return;
+        m_rollouts.setView(RolloutsDesk::Staged);
+        setPlace(Rollouts);
+        plans->askCreateFor(product, version);
+    });
+}
+
+void ConsoleDesk::setInEditor(bool on)
+{
+    if (on == m_inEditor) return;
+    m_inEditor = on;
+    emit inEditorChanged();
 }
 
 void ConsoleDesk::newRollout()
@@ -113,6 +151,25 @@ void ConsoleDesk::newRollout()
     m_rollouts.setView(RolloutsDesk::Staged);
     setPlace(Rollouts);
     m_rollouts.staged()->create();
+}
+
+QVariantList ConsoleDesk::sharedResults()
+{
+    constexpr qsizetype kMost = 12;   // a menu, not a history
+    QVariantList out;
+    for (const ResultsDesk::Shared &s : ResultsDesk::shared(m_core->client()->commands(), m_core->client()->machines(), m_machines.list()->chosen()))
+        if (out.size() < kMost) out << QVariantMap{{"command", s.command}, {"title", s.title}};
+    return out;
+}
+
+void ConsoleDesk::showShared(const QString &command) { m_core->resultsDesk()->open({command}, m_machines.list()->chosen()); }
+
+void ConsoleDesk::showPastScripts()
+{
+    const QStringList chosen = m_machines.list()->chosen();
+    if (chosen.size() != 1) return;
+    m_scripts.showMachine(chosen.first());
+    setPlace(Scripts);
 }
 
 void ConsoleDesk::openMachine(const QString &id)

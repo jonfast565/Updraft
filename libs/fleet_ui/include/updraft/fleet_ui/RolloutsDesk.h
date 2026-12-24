@@ -26,7 +26,13 @@ public:
     {
         if (view == m_view || view < Staged || view > Waiting) return;
         m_view = view;
+        m_commands.setShown(m_shown && view == Commands);
         emit viewChanged();
+    }
+    void setShown(bool on)   // the page is on screen
+    {
+        m_shown = on;
+        m_commands.setShown(on && m_view == Commands);
     }
 
 signals:
@@ -37,6 +43,7 @@ private:
     CommandsDesk m_commands;
     ReviewDesk m_review;
     int m_view = Staged;
+    bool m_shown = false;
 };
 
 } // namespace updraft::fleet_ui

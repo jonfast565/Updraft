@@ -8,7 +8,7 @@ namespace updraft::fleet_ui {
 using ui_style::Tone;
 
 CommandsDesk::CommandsDesk(ConsoleCore *core, QObject *parent)
-    : QObject(parent), m_core(core), m_list({"text", "line", "tone", "when"}), m_facts({"name", "value"}), m_waiting({"text", "line", "tone"}), m_waitingFacts({"name", "value"})
+    : QObject(parent), m_core(core), m_list({"text", "line", "tone", "when"}), m_facts({"name", "value"}), m_waiting({"text", "line", "tone"}), m_waitingFacts({"name", "value"}), m_output(core)
 {
     for (const auto signal : {&QtFleetClient::commandsChanged, &QtFleetClient::machinesChanged}) connect(core->client(), signal, this, &CommandsDesk::refresh);
     connect(core->pending(), &PendingWatcher::changed, this, &CommandsDesk::refreshWaiting);
@@ -70,7 +70,15 @@ void CommandsDesk::refresh()
         fact("sent", tr("Sent"), m_list.rows()[m_list.rowOf(m_chosen)].value(QStringLiteral("when")).toString());
     }
     m_facts.put(facts);
+    m_output.watch(m_shown && hasOutput() ? m_chosen : QString());
     emit changed();
+}
+
+void CommandsDesk::setShown(bool on)
+{
+    if (on == m_shown) return;
+    m_shown = on;
+    refresh();
 }
 
 void CommandsDesk::choose(const QString &id)

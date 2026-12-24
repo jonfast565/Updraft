@@ -2199,10 +2199,11 @@ public:
         REQUIRE(w.ideButton()->isVisible());
         w.ideButton()->click();
         ide_ui::IdeWindow *ide = w.openIde();
-        REQUIRE((ide->isVisible() && ide->isWindow()));
-        ide->hide();
+        REQUIRE(ide->window()->isVisible());
+        ide->window()->close();
+        REQUIRE(!ide->window()->isVisible());
         w.handleAction("open:ide");
-        REQUIRE(ide->isVisible());
+        REQUIRE(ide->window()->isVisible());
         UPDRAFT_COMPARE(w.openIde(), ide);
     }
 

@@ -42,7 +42,7 @@ session can't wait for a second person.
 3. Click the terminal to type. Every key goes there, Tab and Escape included, until you press **Ctrl+Alt+Shift+Esc**.
 
 ![Asking](screenshots/fleet-50-terminal-ask-light.png) ![A terminal](screenshots/fleet-51-terminal-live-dark.png)
-![First connection](screenshots/fleet-53-terminal-compare-light.png) ![Several lines](screenshots/fleet-54-terminal-paste-dark.png)
+![Comparing](screenshots/fleet-53-terminal-compare-light.png) ![Several lines](screenshots/fleet-54-terminal-paste-dark.png)
 
 | | macOS | Windows, Linux |
 |---|---|---|

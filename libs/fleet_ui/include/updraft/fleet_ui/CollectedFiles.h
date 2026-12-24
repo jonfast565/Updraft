@@ -14,6 +14,23 @@
 
 namespace updraft::fleet_ui {
 
+// What a machine sent back for a collect command, sealed to whoever signed it.
+class UPDRAFT_FLEET_UI_EXPORT CollectedFiles {
+public:
+    using Pictures = QList<std::pair<QString, QImage>>;
+    QString command, machine;
+    QByteArray sealed;                                        // the command's "file" output, joined
+    std::vector<std::string> machineKeys;                     // QtFleetClient::machineKeys: whose signature counts
+    // With `key`; a saved one stands for every key saved here. nullopt and *why when none of them opens it.
+    std::optional<bundle::BundleReader::Bundle> open(const keys::KeyRef &key, QString *why) const;
+    static Pictures picturesIn(const bundle::BundleReader::Bundle &b);   // the VM screens, by VM
+    static QString suggestedPath(const QString &machine);
+    static QString save(const bundle::BundleReader::Bundle &b, const QString &path);   // readable only by its owner; why not, or ""
+
+private:
+    static constexpr int kMaxSide = 8192;
+};
+
 // Saves what a machine sent back for a collect command: it asks for a key that signed the command, which alone opens the files,
 // and where to put the archive.
 class UPDRAFT_FLEET_UI_EXPORT CollectedFilesDialog : public QDialog {
@@ -25,7 +42,7 @@ public:
     QLineEdit *targetEdit() const { return m_target; }
     QPushButton *saveButton() const { return m_save; }
     QPushButton *showButton() const { return m_show; }        // hidden until offerPictures()
-    void setMachineKeys(std::vector<std::string> keys) { m_machineKeys = std::move(keys); }   // QtFleetClient::machineKeys: whose signature counts
+    void setMachineKeys(std::vector<std::string> keys) { m_files.machineKeys = std::move(keys); }
     void offerPictures() { m_show->show(); }
     QList<std::pair<QString, QImage>> pictures();             // the VM screens in it, by VM; empty and the reason shown when there are none
     QLabel *problem() const { return m_problem; }
@@ -33,11 +50,7 @@ public:
 private:
     void save();
     QLayout *chooser(QLineEdit *field, const QString &name);
-    static constexpr int kMaxSide = 8192;
-
-    QString m_command, m_machine;
-    QByteArray m_sealed;
-    std::vector<std::string> m_machineKeys;
+    CollectedFiles m_files;
     QSettings *m_settings;
     QLineEdit *m_key, *m_target;
     packager_ui::KeyField *m_keyField;

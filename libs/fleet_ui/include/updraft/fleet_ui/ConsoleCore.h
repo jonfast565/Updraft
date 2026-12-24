@@ -91,6 +91,9 @@ public:
 
     DesktopWindow *openDesktop(const QString &machine, const QString &name);   // one window a machine
     TerminalWindow *openTerminal(const QString &machine, const QString &name);
+    // Qt Quick windows for these two instead; then there is no window to return.
+    using OpenSession = std::function<void(fleet::CommandAction kind, const QString &machine, const QString &name)>;
+    void setOpenSession(OpenSession open) { m_openSession = std::move(open); }
 
     QJsonObject machineById(const QString &id) const;
     void askHowToWake(const QStringList &machines);
@@ -142,7 +145,7 @@ private:
     void sendSigned(const BuiltCommand &built, const keys::KeyRef &key, PushController::Done done);
     void sendInTurn(std::vector<fleet::Command> commands, const keys::KeyRef &key, PushController::Done done = {});   // each after the one before, so that serials arrive in order; `done` once all are sent
     static QString refusal(int status, const QJsonObject &answer);
-    template <class W> W *openSession(QHash<QString, QPointer<W>> &windows, const QString &machine, const QString &name);
+    template <class W> W *openSession(fleet::CommandAction kind, QHash<QString, QPointer<W>> &windows, const QString &machine, const QString &name);
 
     QtFleetClient *m_client;
     DialogHost m_host;
@@ -161,6 +164,7 @@ private:
     SignedScripts m_signedScripts;                     // the run-script texts this console signed (it can vouch for those)
     KeyPrompt m_keyPrompt;
     Ask m_askToSend;
+    OpenSession m_openSession;
     SignQuestion::Ask m_askToSign;
     keys::KeyRef m_lastKey;                            // which key the last signed control used, offered again
     QSet<QString> m_onTheWay;                          // sent without a question and not answered yet: a second click is not a second command

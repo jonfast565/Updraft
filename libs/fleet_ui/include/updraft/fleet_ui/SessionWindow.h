@@ -1,11 +1,11 @@
 #pragma once
-#include "updraft/certs/MachineVouch.h"
 #include "updraft/fleet/CommandBuilder.h"
 #include "updraft/fleet/Signers.h"
 #include "updraft/fleet_ui/LiveTimer.h"
 #include "updraft/fleet_ui/Export.h"
 #include "updraft/packager_ui/KeyField.h"
 #include "updraft/fleet_ui/QtFleetClient.h"
+#include "updraft/fleet_ui/SessionPeer.h"
 #include "updraft/sealed/Channel.h"
 #include "updraft/sealed/Link.h"
 #include "updraft/ui_style/Theme.h"
@@ -87,11 +87,8 @@ protected:
     LiveTimer m_poll;
 
 private:
-    void recognise(const QJsonObject &enrolment, const std::string &relay);   // whose key this machine has, then askFor()
-    void askFor(const std::string &relay);
-    QString knownAs() const;                            // what this console called it last time, "" = never connected
-    void vouch();                                       // the operator compared the key: the others need not
-    void join(const fleet::SessionGrant &g, sealed::Handshake::KeyPair keys, const std::string &ticket);
+    void askFor(const std::string &relay, const std::string &knownKey);
+    void join(const fleet::SessionGrant &g, sealed::Handshake::KeyPair keys, const std::string &knownKey, const std::string &ticket);
     void pollCommand();                                 // what the agent said, while waiting
 
     fleet::CommandAction m_action;
@@ -107,7 +104,7 @@ private:
     QFrame *m_verify = nullptr;
     QLabel *m_verifyText = nullptr;
     QPushButton *m_match = nullptr, *m_differ = nullptr;
-    certs::EnrolledMachine m_enrolled;                  // as the fleet server lists it, checked here
+    SessionPeer m_peer;
     bool m_verified = false;
     QString m_command;
     ui_style::Tone m_tone = ui_style::Tone::Danger;

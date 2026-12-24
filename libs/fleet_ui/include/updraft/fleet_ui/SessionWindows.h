@@ -1,0 +1,35 @@
+#pragma once
+#include "updraft/fleet/Command.h"
+#include "updraft/fleet_ui/ConsoleCore.h"
+#include "updraft/fleet_ui/SessionDesk.h"
+
+#include <QQuickWindow>
+
+#include <map>
+#include <memory>
+
+namespace updraft::fleet_ui {
+
+// The windows of the terminals and screens opened from the console: one a machine and kind. Closing one ends its session.
+class UPDRAFT_FLEET_UI_EXPORT SessionWindows : public QObject {
+    Q_OBJECT
+public:
+    explicit SessionWindows(ConsoleCore *core, QObject *parent = nullptr);
+    ~SessionWindows() override;
+    void setSettings(QSettings *settings) { m_settings = settings; }     // instead of the application's
+    void open(fleet::CommandAction kind, const QString &machine, const QString &name);   // or bring up the one there is
+    SignDesk *signing() const;                                           // of the window that asks about a key just now
+    QQuickWindow *window(fleet::CommandAction kind, const QString &machine) const;
+    SessionDesk *desk(fleet::CommandAction kind, const QString &machine) const;
+
+private:
+    struct Open { std::unique_ptr<SessionDesk> desk; std::unique_ptr<QQuickWindow> window; };   // the window goes first
+    using Which = std::pair<fleet::CommandAction, QString>;
+    Open make(fleet::CommandAction kind, const QString &machine, const QString &name);
+
+    ConsoleCore *m_core;
+    QSettings *m_settings = nullptr;
+    std::map<Which, Open> m_open;
+};
+
+} // namespace updraft::fleet_ui

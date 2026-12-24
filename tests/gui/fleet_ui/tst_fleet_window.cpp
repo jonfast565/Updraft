@@ -4,8 +4,10 @@
 #include "../support/QuickLook.h"
 #include "updraft/base/Time.h"
 #include "updraft/db/Database.h"
+#include "updraft/fleet_ui/BootProfilesForm.h"
 #include "updraft/fleet_ui/FleetTray.h"
 #include "updraft/fleet_ui/FleetWindow.h"
+#include "updraft/fleet_ui/VmListForm.h"
 #include "updraft/ui_style/Icons.h"
 #include "updraft/secret_store/SecretStore.h"
 
@@ -78,6 +80,7 @@ struct World {
     {
         core.session()->askToSignIn(url());
         UPDRAFT_TRY(QuickLook::item(w(), "password"), 5000);
+        test::Wait::wait(60);   // the sheet gives the keyboard to its first empty field, and then to nobody else
         type("user", user);
         type("password", password);
         REQUIRE(QuickLook::click(w(), "yes"));
@@ -95,6 +98,16 @@ struct World {
         test::Wait::wait(60);
         QTest::mouseClick(w(), Qt::LeftButton, with, tick->mapToScene(QPointF(60, tick->height() / 2)).toPoint());
         QuickLook::settle();
+    }
+    // Opens the send sheet, and waits until it has given the keyboard to its first control: after that it takes it from nobody.
+    SendDesk *openSend(const QString &action) const
+    {
+        desk()->send();
+        UPDRAFT_TRY(QuickLook::item(w(), "action"), 5000);
+        UPDRAFT_TRY(w()->activeFocusItem() && w()->activeFocusItem()->objectName() == "steps", 5000);
+        if (!action.isEmpty()) desk()->sending()->setAction(action);
+        QuickLook::settle();
+        return desk()->sending();
     }
     void look(const QString &name) const
     {
@@ -487,6 +500,175 @@ public:
         }
     }
 
+    void machinesToInstallAreFilledIn()
+    {
+        World world;
+        world.enter("oscar");
+        QQuickWindow *w = world.w();
+        auto *form = world.openSend("netboot")->formOf<BootProfilesForm>();
+        REQUIRE(form);
+        world.look("netboot-1-empty");
+        world.type("hostname", "web01");
+        world.type("mac", "52-54-00-AA-BB-01");
+        world.type("kernel.name", "linux");
+        world.type("kernel.sha256", "12ab");
+        UPDRAFT_COMPARE(form->values().value("mac").toString(), QString("52:54:00:aa:bb:01"));
+        UPDRAFT_COMPARE(QuickLook::text(w, "mac"), QString("52:54:00:aa:bb:01"));
+        world.type("config", "d-i {{hostnme}}");
+        UPDRAFT_COMPARE(form->values().value("config").toString(), QString("d-i {{hostnme}}"));
+        REQUIRE(QuickLook::text(w, "answerNote").contains("{{hostnme}}"));
+        REQUIRE(!QuickLook::enabled(w, "example"));                // it would write over what is there
+        REQUIRE(QuickLook::item(w, "whyNoExample"));
+        world.look("netboot-2-wrong");
+        world.type("config", " ");
+        QTest::keyClick(w, Qt::Key_Backspace);
+        QuickLook::settle();
+        form->set("kind", "windows");
+        form->set("hypervisor", "qemu");
+        QuickLook::settle();
+        QuickLook::item(w, "example")->forceActiveFocus();         // which brings it into view
+        test::Wait::wait(60);
+        REQUIRE(QuickLook::click(w, "example"));
+        REQUIRE(QuickLook::item(w, "drivers.4.name"));
+        world.look("netboot-3-windows");
+        QuickLook::item(w, "placeholder")->forceActiveFocus();
+        test::Wait::wait(60);
+        REQUIRE(QuickLook::click(w, "placeholder"));
+        world.look("netboot-3-placeholders");
+        QTest::keyClick(w, Qt::Key_Down);
+        QTest::keyClick(w, Qt::Key_Return);
+        QuickLook::settle();
+        REQUIRE(form->values().value("config").toString().startsWith("{{"));   // at the cursor, which is at the start
+        form->set("kind", "debian");
+        for (const char *file : {"kernel", "initrd"}) form->set(QString(file) + ".sha256", QString(64, u'a'));
+        form->set("agent.name", "");
+        form->set("config", "d-i debian-installer/locale string en_US.UTF-8\nd-i netcfg/get_hostname string {{hostname}}\nd-i preseed/late_command string wget -qO- {{done_url}}\n");
+        for (int i = 0; i < 6; ++i) form->duplicate();
+        form->set("mac", "52:54:00:aa:bb:07");
+        QuickLook::settle();
+        UPDRAFT_COMPARE(QuickLook::text(w, "hostname"), QString("web07"));
+        REQUIRE(!QuickLook::item(w, "kernel.sha256")->property("wrong").toBool());   // what was wrong with it is gone
+        QuickLook::item(w, "addRecord")->forceActiveFocus();
+        world.look("netboot-4-many");
+        w->resize(w->minimumSize());
+        QuickLook::settle();
+        world.look("netboot-5-smallest");
+        QuickLook::item(w, "config")->forceActiveFocus();
+        world.look("netboot-6-smallest-answer");
+        QuickLook::item(w, "netbootMode")->forceActiveFocus();
+        form->setClearing(true);
+        QuickLook::settle();
+        REQUIRE(!QuickLook::item(w, "records"));
+        REQUIRE(QuickLook::enabled(w, "yes"));
+        world.look("netboot-7-clear");
+    }
+
+    void virtualMachinesAreFilledIn()
+    {
+        World world;
+        world.report(kLow, "Build Mac", R"({"vms.count":2,"vm.lab01":"started","vm.lab02":"suspended","vmsnaps.lab01":"1","vmsnap.lab01.clean":"2026-12-01T10:00:00Z 100 without"})");
+        world.enter("oscar");
+        QQuickWindow *w = world.w();
+        SendDesk *send = world.openSend("vm");
+        auto *form = send->formOf<VmListForm>();
+        REQUIRE(form);
+        world.look("vms-1-empty");
+        world.type("name", "Lab07");
+        UPDRAFT_COMPARE(QuickLook::text(w, "name"), QString("lab07"));
+        form->set("hypervisor", "proxmox");
+        form->set("spec.arch", "amd64");
+        world.type("network", "lab");
+        world.type("mac", "bc:24:11:00:00:07");
+        UPDRAFT_COMPARE(form->values().value("mac").toString(), QString("bc:24:11:00:00:07"));
+        UPDRAFT_COMPARE(send->whyNot(), QString());
+        world.type("spec.cpus", "99");
+        REQUIRE(!QuickLook::enabled(w, "yes"));
+        world.look("vms-2-create");
+        world.type("spec.cpus", "4");
+        REQUIRE(QuickLook::click(w, "addRecord"));
+        form->set("op", "revert");
+        QuickLook::settle();
+        UPDRAFT_TRY(QuickLook::item(w, "known-name"), 10000);      // what the machines report
+        REQUIRE(QuickLook::click(w, "known-name"));
+        world.look("vms-3-known");
+        QTest::keyClick(w, Qt::Key_Return);
+        QuickLook::settle();
+        UPDRAFT_COMPARE(QuickLook::text(w, "name"), QString("lab01"));
+        REQUIRE(QuickLook::item(w, "known-snapshot"));
+        REQUIRE(!QuickLook::item(w, "network"));
+        form->set("snapshot", "clean");
+        QuickLook::settle();
+        REQUIRE(QuickLook::item(w, "loss"));
+        world.look("vms-3-revert");
+        w->resize(w->minimumSize());
+        QuickLook::settle();
+        form->choose(form->records()->rows()[0].value("key").toString());
+        world.look("vms-4-smallest");
+        w->resize(1100, 720);
+        send->target()->choose({false, {}, {kLow.toStdString()}});
+        send->goTo(SendDesk::Review);
+        QuickLook::settle();
+        world.look("vms-5-review");
+    }
+
+    // From the first control to the review, without a mouse.
+    void aVirtualMachineIsStoppedByKeyboardAlone()
+    {
+        World world;
+        world.report(kLow, "Build Mac", R"({"vms.count":1,"vm.lab01":"started"})");
+        world.enter("oscar");
+        QQuickWindow *w = world.w();
+        SendDesk *send = world.openSend({});
+        const auto tabTo = [w](const QString &name) {
+            for (int i = 0; i < 60; ++i) {
+                const QQuickItem *at = w->activeFocusItem();
+                for (const QQuickItem *i = at; i; i = i->parentItem()) if (i->objectName() == name) return true;   // or a row of it
+                QTest::keyClick(w, Qt::Key_Tab);
+                QuickLook::settle();
+            }
+            return false;
+        };
+        const auto down = [w](const auto &there) {
+            for (int i = 0; i < 40 && !there(); ++i) { QTest::keyClick(w, Qt::Key_Down); QuickLook::settle(); }
+            return there();
+        };
+        const auto write = [w](const char *text) { for (; *text; ++text) QTest::keyClick(w, *text); QuickLook::settle(); };
+        REQUIRE(tabTo("action"));
+        REQUIRE(down([&] { return send->action() == "vm"; }));
+        auto *form = send->formOf<VmListForm>();
+        REQUIRE(tabTo("op"));
+        REQUIRE(down([&] { return form->values().value("op") == "stop"; }));
+        REQUIRE(tabTo("name"));
+        write("lab01");
+        UPDRAFT_COMPARE(form->values().value("name").toString(), QString("lab01"));
+        REQUIRE(tabTo("addRecord"));                                // and round again
+        QTest::keyClick(w, Qt::Key_Space);
+        UPDRAFT_COMPARE(form->records()->count(), 2);
+        REQUIRE(tabTo("records"));
+        QTest::keyClick(w, Qt::Key_Up);
+        UPDRAFT_COMPARE(form->values().value("name").toString(), QString("lab01"));
+        QTest::keyClick(w, Qt::Key_Down);
+        UPDRAFT_COMPARE(form->values().value("name").toString(), QString());
+        REQUIRE(tabTo("removeRecord"));
+        QTest::keyClick(w, Qt::Key_Space);
+        UPDRAFT_COMPARE(form->records()->count(), 1);
+        REQUIRE(tabTo("yes"));
+        QTest::keyClick(w, Qt::Key_Space);
+        QuickLook::settle();
+        UPDRAFT_COMPARE(send->step(), int(SendDesk::For));
+        REQUIRE(tabTo("targetKind"));
+        QTest::keyClick(w, Qt::Key_Space);
+        REQUIRE(tabTo("machineTicks"));
+        REQUIRE(down([&] { return QuickLook::item(w, "machineTicks")->property("currentIndex").toInt() == 0; }));
+        QTest::keyClick(w, Qt::Key_Space);
+        UPDRAFT_COMPARE(send->target()->ticked(), 1);
+        REQUIRE(tabTo("yes"));
+        QTest::keyClick(w, Qt::Key_Space);
+        QuickLook::settle();
+        UPDRAFT_COMPARE(send->step(), int(SendDesk::Review));
+        UPDRAFT_COMPARE(send->sentence(), QString("Stop: lab01"));
+    }
+
     void anEndedSessionAsksAgain()
     {
         World world;
@@ -585,6 +767,9 @@ UPDRAFT_CASE(TstFleetWindow, onlyWhatIsGoneIsForgotten)
 UPDRAFT_CASE(TstFleetWindow, installsAndVirtualMachines)
 UPDRAFT_CASE(TstFleetWindow, sendingStartsWithTheMachinesChosen)
 UPDRAFT_CASE(TstFleetWindow, everyKindOfCommandHasItsFields)
+UPDRAFT_CASE(TstFleetWindow, machinesToInstallAreFilledIn)
+UPDRAFT_CASE(TstFleetWindow, virtualMachinesAreFilledIn)
+UPDRAFT_CASE(TstFleetWindow, aVirtualMachineIsStoppedByKeyboardAlone)
 UPDRAFT_CASE(TstFleetWindow, anEndedSessionAsksAgain)
 UPDRAFT_CASE(TstFleetWindow, aSmallWindowCutsNothingOff)
 UPDRAFT_CASE(TstFleetWindow, theViewComesBack)

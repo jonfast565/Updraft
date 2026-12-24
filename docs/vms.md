@@ -146,6 +146,10 @@ updraftctl fleet push ... --action netboot --profiles lab/profiles.json --machin
 updraftctl fleet push ... --action vm --vms lab/vms.json --machine VM_HOST_ID
 ```
 
+The console's new window (`updraft-fleet --quick`) has a form for this list, **Send… → Virtual machines**: it shows only the fields an
+operation takes, checks them as you type, and offers the VMs and snapshots that machines reported. **Open…** and **Save as…** read and
+write the same `vms.json`.
+
 - `create` takes a `spec` or a `template`. Names are lower-case words of up to 40 characters, and MACs are lower case.
   **Fusion only accepts static MACs from `00:50:56:00:00:00` to `00:50:56:3f:ff:ff`.** The others take any unicast MAC.
 - After creating a VM, the agent reads its MAC back. If the hypervisor gave it another one, the entry fails with `mac` and
@@ -179,7 +183,7 @@ updraftctl fleet push ... --machine GUEST_ID --action install --product app --ve
 - **A revert loses everything since the snapshot, for good.** The console and the CLI say so and ask: the console has a
   box to tick, the CLI wants the snapshot's name typed (or `--confirm NAME` in a script; no answer is a no). Deleting a
   snapshot asks too. The signed command carries the exact name.
-- **A revert (or a deleted snapshot) is valid for an hour** unless `--valid-for` says otherwise, so a host that is away does not
+- **A revert (or a deleted snapshot) is valid for an hour** unless `--valid-for` or the console's **Valid for** says otherwise, so a host that is away does not
   go back a day later and lose more than was agreed to.
 - **A running VM is powered off before a revert**, without shutting down, after every check has passed. It is not started
   again. The result says what state it is in, as the hypervisor tells it then. libvirt continues a guest

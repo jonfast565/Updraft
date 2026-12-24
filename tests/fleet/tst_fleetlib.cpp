@@ -985,6 +985,108 @@ public:
         }
     }
 
+    // A form shows what the parser refuses, at the field: both ask the same check.
+    void aProfileIsCheckedFieldByField()
+    {
+        const auto fields = [](const fleet::FieldProblems &all) {
+            std::string out;
+            for (const auto &p : all) out += (out.empty() ? "" : " ") + p.field;
+            return out;
+        };
+        BootProfile p;
+        UPDRAFT_COMPARE(fields(Netboot::check(p)), std::string("mac hostname kernel.name kernel.sha256 initrd.name initrd.sha256 config"));
+        p = profile("52:54:00:aa:bb:01", "web01");
+        REQUIRE(Netboot::check(p).empty());
+        p.mac = "01:54:00:aa:bb:01";
+        UPDRAFT_COMPARE(fields(Netboot::check(p)), std::string("mac"));   // one of many machines is not one
+        p.mac = "52-54-00-AA-BB-01";
+        p.kernel.sha256 = std::string(64, 'A');
+        Netboot::tidy(&p);
+        REQUIRE(Netboot::check(p).empty());
+        p.agent = {"updraft.rpm", {}};
+        UPDRAFT_COMPARE(fields(Netboot::check(p)), std::string("agent.sha256"));
+        p.kind = BootProfile::Kind::Proxmox;
+        UPDRAFT_COMPARE(fields(Netboot::check(p)), std::string("iso.name iso.sha256 agent.name agent.sha256"));
+        p.kind = BootProfile::Kind::Windows;
+        p.drivers = {{"netkvm.inf", std::string(64, 'a')}, {"readme.txt", std::string(64, 'a')}, {"NETKVM.inf", "1"}};
+        UPDRAFT_COMPARE(fields(Netboot::check(p)), std::string("bcd.name bcd.sha256 boot_sdi.name boot_sdi.sha256 boot_wim.name boot_wim.sha256 agent.name agent.sha256 "
+                                                               "drivers.1.name drivers.2.name drivers.2.sha256"));
+        // what another system takes stays out of the command, though the form still has it
+        REQUIRE(!Netboot::toJson({{p}})[0].contains("kernel"));
+        p.kind = BootProfile::Kind::Debian;
+        const BootProfile used = Netboot::onlyUsed(p);
+        REQUIRE(used.drivers.empty());
+        UPDRAFT_COMPARE(used.kernel.name, p.kernel.name);
+        Netboot two{{profile("52:54:00:aa:bb:01", "a"), profile("52:54:00:aa:bb:01", "a")}};
+        UPDRAFT_COMPARE(fields(Netboot::check(two, 1)), std::string("mac hostname"));
+        two.profiles[1] = profile("52:54:00:aa:bb:02", "b");
+        two.profiles[0].config = two.profiles[1].config = std::string(20 * 1024, 'x');
+        UPDRAFT_COMPARE(fields(Netboot::check(two, 0)), std::string("config"));
+        for (const auto kind : Netboot::kinds()) REQUIRE(Netboot::kindFromName(Netboot::kindName(kind)) == kind);
+        UPDRAFT_COMPARE(Netboot::archs().size(), std::size_t(2));
+        REQUIRE(fleet::GuestTools::hypervisors().front() == BootProfile::Hypervisor::None);
+        // a file it writes is one it reads
+        two.profiles[0].config = "x";
+        Netboot back;
+        std::string why;
+        REQUIRE_MESSAGE(ProfilesFile::parse(ProfilesFile::text(two), ".", &back, &why), why);
+        UPDRAFT_COMPARE(Netboot::toJson(back).dump(), Netboot::toJson(two).dump());
+    }
+
+    void placeholdersAreKnownOrNamed()
+    {
+        using fleet::BootPlaceholders;
+        for (const auto kind : Netboot::kinds()) {
+            const auto e = ProfilesFile::example(Netboot::kindName(kind));
+            REQUIRE_MESSAGE(BootPlaceholders::unknown(kind, e.config).empty(), Netboot::kindName(kind));
+            REQUIRE_MESSAGE(BootPlaceholders::callsBack(kind, e.config), Netboot::kindName(kind));
+        }
+        using K = BootProfile::Kind;
+        UPDRAFT_COMPARE(BootPlaceholders::unknown(K::Debian, "{{hostnme}} {{hostname}} {{disk}} {{hostnme}} {{a\nb}} {{}} {{open"), (std::vector<std::string>{"hostnme", "disk"}));
+        REQUIRE(BootPlaceholders::unknown(K::Windows, "{{disk}}").empty());
+        REQUIRE(!BootPlaceholders::callsBack(K::Debian, "{{first_boot_url}}"));   // Proxmox's own
+    }
+
+    void aVirtualMachineIsCheckedFieldByField()
+    {
+        const auto fields = [](const fleet::FieldProblems &all) {
+            std::string out;
+            for (const auto &p : all) out += (out.empty() ? "" : " ") + p.field;
+            return out;
+        };
+        VmEntry e;
+        UPDRAFT_COMPARE(fields(Vms::check(e)), std::string("name hypervisor template mac network"));
+        e = {VmEntry::Op::Create, "lab01", {}, "proxmox", {}, fleet::VmSpec{}, "bc:24:11:12:34:56", "lab", "disk", true};
+        REQUIRE(Vms::check(e).empty());
+        e.boot = "ipxe-disk";
+        e.spec = fleet::VmSpec{"", 0, 100, 3, "windows"};
+        UPDRAFT_COMPARE(fields(Vms::check(e)), std::string("spec.arch spec.cpus spec.memory_mib spec.disk_gib boot"));
+        e.spec = fleet::VmSpec{"arm64", 2, 2048, 64, "windows"};
+        e.boot = "disk";
+        UPDRAFT_COMPARE(fields(Vms::check(e)), std::string("spec.arch spec.memory_mib"));
+        e.spec.reset();
+        e.templateName = "base";
+        for (const std::string &hv : Vms::hypervisors()) {   // the first way to start it is one that is taken
+            e.hypervisor = hv;
+            e.mac = "00:50:56:00:12:34";
+            e.boot = Vms::bootsFor(hv, true).front();
+            REQUIRE_MESSAGE(Vms::check(e).empty(), hv);
+        }
+        e = {};
+        e.op = VmEntry::Op::Revert;
+        e.name = "lab01";
+        UPDRAFT_COMPARE(fields(Vms::check(e)), std::string("snapshot"));
+        e.snapshot = "s1";
+        UPDRAFT_COMPARE(fields(Vms::check(Vms{{e, e}}, 0)), std::string("name"));
+        UPDRAFT_COMPARE(Vms::ops().size(), std::size_t(9));
+        Vms back;
+        std::string why;
+        REQUIRE_MESSAGE(fleet::VmsFile::parse(fleet::VmsFile::text(Vms{{e}}), &back, &why), why);
+        UPDRAFT_COMPARE(back.vms[0].snapshot, std::string("s1"));
+        REQUIRE(!fleet::VmsFile::parse("{", &back, &why));
+        REQUIRE(!fleet::VmsFile::parse(R"({"vms":[]})", &back, &why));
+    }
+
     // windows: WinPE's three files instead of a kernel, its drivers and guest tools; the starter matches the
     // hypervisor's network card and the architecture, and nothing of Linux's is taken.
     void windowsProfilesBootWinPe()
@@ -1076,6 +1178,9 @@ UPDRAFT_CASE(TstFleetLib, packagesCommandsAreChecked)
 UPDRAFT_CASE(TstFleetLib, builderMakesNetbootCommands)
 UPDRAFT_CASE(TstFleetLib, profilesFilesReadAnswerFilesNextToThem)
 UPDRAFT_CASE(TstFleetLib, windowsProfilesBootWinPe)
+UPDRAFT_CASE(TstFleetLib, aProfileIsCheckedFieldByField)
+UPDRAFT_CASE(TstFleetLib, placeholdersAreKnownOrNamed)
+UPDRAFT_CASE(TstFleetLib, aVirtualMachineIsCheckedFieldByField)
 UPDRAFT_CASE(TstFleetLib, exceptionsHaveAReasonAndAnEnd)
 UPDRAFT_CASE(TstFleetLib, wakeCommandsAreChecked)
 UPDRAFT_CASE(TstFleetLib, jobCommandsAreChecked)

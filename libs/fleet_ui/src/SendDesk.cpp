@@ -2,9 +2,12 @@
 #include "updraft/fleet/Signers.h"
 #include "updraft/fleet_ui/MachinesModel.h"
 #include "updraft/fleet_ui/ScriptRun.h"
+#include "updraft/fleet_ui/BootProfilesForm.h"
 #include "updraft/fleet_ui/SendForms.h"
+#include "updraft/fleet_ui/VmListForm.h"
 #include "updraft/keys/SigningKey.h"
 
+#include <algorithm>
 #include <iterator>
 
 namespace updraft::fleet_ui {
@@ -29,6 +32,10 @@ SendDesk::SendDesk(ConsoleCore *core, QObject *parent) : QObject(parent), m_core
     addForm(collect, {{CommandAction::Collect, collect, machine, QT_TR_NOOP("Collect files")}});
     auto *fetch = new FetchForm(this);
     addForm(fetch, {{CommandAction::Fetch, fetch, provisioning, QT_TR_NOOP("Download a file")}});
+    auto *profiles = new BootProfilesForm(this);
+    addForm(profiles, {{CommandAction::Netboot, profiles, provisioning, QT_TR_NOOP("Network boot")}});
+    auto *vms = new VmListForm(this);
+    addForm(vms, {{CommandAction::Vm, vms, provisioning, QT_TR_NOOP("Virtual machines")}});
     m_form = plain;
     connect(&m_target, &TargetModel::changed, this, &SendDesk::edited);
     connect(&m_key, &packager_ui::KeyModel::changed, this, &SendDesk::edited);
@@ -56,7 +63,7 @@ void SendDesk::begin(const Request &r)
     m_target.choose(r.target);
     m_key.begin();
     m_step = What;
-    m_period = 1;
+    m_period = -1;
     m_second = m_showResults = m_understood = false;
     m_counted.clear();
     m_problem.clear();
@@ -70,7 +77,10 @@ void SendDesk::begin(const Request &r)
 void SendDesk::know(const QJsonArray &machines)
 {
     m_machines = machines;
-    for (SendForm *f : std::as_const(m_forms)) f->setMachines(machines);
+    for (SendForm *f : std::as_const(m_forms)) {
+        f->setMachines(machines);
+        f->setCommands(m_core->client()->commands());
+    }
     m_target.setMachines(machines);
 }
 
@@ -175,10 +185,19 @@ void SendDesk::setCounted(const QString &n)
     emit changed();
 }
 
+// What was chosen for something harmless does not go on for something that loses data.
+int SendDesk::period() const
+{
+    if (m_period >= 0 && m_periodFor == m_form->validMinutes()) return m_period;
+    const auto it = std::find_if(std::begin(kPeriods), std::end(kPeriods), [this](const Period &p) { return p.minutes >= m_form->validMinutes(); });
+    return it == std::end(kPeriods) ? int(std::size(kPeriods)) - 1 : int(it - std::begin(kPeriods));
+}
+
 void SendDesk::setPeriod(int i)
 {
     if (i < 0 || i >= int(std::size(kPeriods))) return;
     m_period = i;
+    m_periodFor = m_form->validMinutes();
     emit changed();
 }
 
@@ -239,7 +258,7 @@ void SendDesk::close() { m_open = false; }
 
 BuiltCommand SendDesk::build() const
 {
-    SendForm::Order o{m_target.target(), QDateTime::currentDateTimeUtc(), m_core->lastSerial(), kPeriods[m_period].minutes};
+    SendForm::Order o{m_target.target(), QDateTime::currentDateTimeUtc(), m_core->lastSerial(), kPeriods[period()].minutes};
     const auto key = keys::SigningKey::load(m_key.key());
     if (!key.ok()) return {std::nullopt, key.error};
     const Trust &trust = m_core->fleetTrust()->trust();   // without a file in it, sending says what is missing

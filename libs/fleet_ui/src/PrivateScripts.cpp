@@ -43,7 +43,7 @@ void PrivateScripts::setMachines(Machines machines)
     m_machines = std::move(machines);
     m_reader.again();   // what could not be checked before may be now
     emit changed();
-    if (m_client) emit m_client->keysChanged();
+    if (m_client) emit m_client->keysChanged(false);
 }
 
 // The saved keys are asked for when something first needs them, once: this runs with every poll.
@@ -77,7 +77,7 @@ void PrivateScripts::addKey(const std::string &secretKey)
 {
     const std::size_t before = m_reader.keys();
     m_reader.addKey(secretKey);
-    if (m_reader.keys() != before) emit m_client->keysChanged();
+    if (m_reader.keys() != before) emit m_client->keysChanged(true);
 }
 
 BuiltCommand PrivateScripts::seal(const fleet::Command &command, const keys::KeyRef &which, bool leaveOut)
@@ -108,6 +108,14 @@ QString PrivateScripts::openWith(const keys::KeyRef &which)
     return {};
 }
 
+QString PrivateScripts::Offer::readers() const { return QStringLiteral("Only %1 and whoever signs can read it.").arg(ready == 1 ? QStringLiteral("the machine") : QStringLiteral("these machines")); }
+
+QString PrivateScripts::aboutReaders()
+{
+    return QStringLiteral("A script and its output can be read by the machines it is for and by whoever signs it, not by the fleet server. The server sees who gets it, the exit "
+                          "code and the names of the checks.\n\nThat works only for a machine whose key somebody vouched for: Machines, Joining.");
+}
+
 QString PrivateScripts::noteText(const QString &sealed) { return QString::fromStdString(PageReader::text(sealed.toStdString())); }
 
 void PrivateScripts::show(const QString &sealed, QLabel *note, QPushButton *open)
@@ -121,9 +129,7 @@ void PrivateScripts::show(const QString &sealed, QLabel *note, QPushButton *open
 
 ScriptReaders::ScriptReaders(QWidget *parent)
     : QWidget(parent), m_box(new QCheckBox), m_note(new QLabel),
-      m_info(new ui_style::InfoBubble(QStringLiteral("who can read a script"),
-          QStringLiteral("A script and its output can be read by the machines it is for and by whoever signs it, not by the fleet server. The server sees who gets it, the exit "
-                         "code and the names of the checks.\n\nThat works only for a machine whose key somebody vouched for: Machines, Joining.")))
+      m_info(new ui_style::InfoBubble(QStringLiteral("who can read a script"), PrivateScripts::aboutReaders()))
 {
     m_box->setAccessibleName(QStringLiteral("Leave out the machines that can't be sent a script"));
     m_note->setAccessibleName(QStringLiteral("Who can read the script"));
@@ -166,7 +172,7 @@ void ScriptReaders::describe()
 {
     m_box->setVisible(m_offer.left > 0 && m_offer.ready > 0);
     m_box->setText(QStringLiteral("Leave out %1").arg(m_offer.left));
-    m_note->setText(blocked() ? m_offer.problem : QStringLiteral("Only %1 and whoever signs can read it.").arg(m_offer.ready == 1 ? QStringLiteral("the machine") : QStringLiteral("these machines")));
+    m_note->setText(blocked() ? m_offer.problem : m_offer.readers());
     m_note->setProperty("muted", !blocked());
     m_note->setStyleSheet(blocked() ? QStringLiteral("color: %1;").arg(ui_style::toneColor(Tone::Danger, palette()).name()) : QString());
 }
