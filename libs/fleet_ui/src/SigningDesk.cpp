@@ -1,0 +1,167 @@
+#include "updraft/fleet_ui/SigningDesk.h"
+
+#include "updraft/base/Text.h"
+#include "updraft/fleet_ui/DialogParts.h"
+#include "updraft/keys/KnownFleet.h"
+#include "updraft/qt_convert/QtJson.h"
+
+#include <QPointer>
+
+#include <algorithm>
+#include <memory>
+
+namespace updraft::fleet_ui {
+
+using base::Json;
+using base::Time;
+using certs::Issuer;
+using certs::Renewal;
+using certs::TrustEditor;
+using keys::KnownFleet;
+using ui_style::Tone;
+using P = DialogParts;
+
+namespace { QString q(const std::string &s) { return QString::fromStdString(s); } }
+
+SigningDesk::SigningDesk(QtFleetClient *client, QObject *parent) : QObject(parent), m_client(client) {}
+
+// ---- looking ---------------------------------------------------------------------------------------------------------------
+
+void SigningDesk::load(Then then)
+{
+    const QPointer<SigningDesk> self(this);
+    m_client->request("GET", QStringLiteral("/admin/signer"), {}, [self](int status, const QJsonObject &body) {
+        if (!self || status != 200) return;
+        self->m_signer = body.value(u"signer").toObject();
+        emit self->changed();
+    });
+    m_client->request("GET", QStringLiteral("/admin/requests"), {}, [self, then](int status, const QJsonObject &body) {
+        if (!self) return;
+        std::string why;
+        self->m_round = status == 200 ? Round::parse(QtJson::fromQt(body), &why) : std::nullopt;
+        self->m_file = self->m_round && !self->m_round->json.empty() ? TrustFile::parse(self->m_round->json, &why) : std::nullopt;
+        self->m_problem = self->m_round ? q(why) : status == 200 ? QStringLiteral("The server's answer can't be used: %1.").arg(q(why)) : P::reason(status, body.value(u"message").toString());
+        emit self->changed();
+        if (then) then(self->m_round.has_value());
+    });
+}
+
+QList<Renewal::State> SigningDesk::states() const
+{
+    if (!m_round) return {};
+    const auto all = Renewal::states(m_round->requests, m_file.value_or(TrustFile()));
+    return {all.begin(), all.end()};
+}
+
+int SigningDesk::ready() const
+{
+    const auto all = states();
+    return int(std::count(all.begin(), all.end(), Renewal::State::Ready));
+}
+
+// ---- changing the trust file -------------------------------------------------------------------------------------------------
+
+Issuer::Validity SigningDesk::validity()
+{
+    const auto from = std::chrono::floor<std::chrono::seconds>(Time::now()) - std::chrono::minutes(5);   // a machine's clock may be a little behind
+    return {from, from + AccountCertificate::kLasts};
+}
+
+std::string SigningDesk::rootProblem(const std::string &rootSecret)
+{
+    std::string why;
+    const auto root = KnownFleet::shared().root();
+    if (!root) return "Choose the root certificate in Settings first.";
+    return Issuer::with(*root, rootSecret, &why) ? std::string() : "That is not the key of " + root->name() + ".";
+}
+
+void SigningDesk::fail(const QString &why, const Then &then)
+{
+    emit said(why, Tone::Danger);
+    if (then) then(false);
+}
+
+// What waits is read again first: the list on the screen may be old.
+void SigningDesk::change(const std::string &rootSecret, Edit edit, const QString &done, Then then)
+{
+    load([this, self = QPointer(this), rootSecret, edit = std::move(edit), done, then = std::move(then)](bool ok) {
+        if (!self) return;
+        if (!ok) return fail(m_problem, then);
+        make(rootSecret, edit, done, then);
+    });
+}
+
+void SigningDesk::make(const std::string &rootSecret, const Edit &edit, const QString &done, Then then)
+{
+    const auto because = [&](const std::string &why) { fail(QStringLiteral("Nothing was changed. %1").arg(P::reason(400, q(why))), then); };
+    KnownFleet &fleet = KnownFleet::shared();
+    const auto root = fleet.root();
+    if (!root) return because("choose the root certificate in Settings first");
+    std::string why;
+    auto issuer = Issuer::with(*root, rootSecret, &why);
+    auto editor = issuer ? m_round->edit(std::move(*issuer), fleet.trust(), &why) : std::nullopt;
+    if (!editor) return because(why);
+    if (why = edit(*editor, *m_round); !why.empty()) return because(why);
+    const auto next = editor->finish(Time::now(), &why);
+    if (!next) return because(why);
+    send("POST", QStringLiteral("/admin/trust"), m_round->answer(*next, m_round->roots), done, [this, self = QPointer(this), next = *next, roots = m_round->roots, then](bool ok) {
+        if (!self) return;
+        std::string refused;
+        if (ok && KnownFleet::shared().take(next.json, next.signature, &refused, roots) == Trust::Taken::Changed) emit trustTaken();
+        load(ok ? then : Then());
+        if (!ok && then) then(false);
+    });
+}
+
+void SigningDesk::renewAll(const std::string &rootSecret, Then then)
+{
+    const auto said = std::make_shared<Round::Done>();
+    change(rootSecret, [said](TrustEditor &editor, const Round &round) -> std::string {
+        *said = round.renewAll(&editor, validity());
+        if (!said->renewed.empty()) return {};
+        return said->refused.empty() ? "no request can be renewed without a look" : base::Text::join(said->refused, "; ");
+    }, {}, [this, self = QPointer(this), said, then = std::move(then)](bool ok) {
+        if (!self) return;
+        if (ok) {
+            QString text = QStringLiteral("Renewed: %1.").arg(q(base::Text::join(said->renewed, ", ")));
+            if (!said->refused.empty()) text += QStringLiteral(" Not renewed: %1.").arg(q(base::Text::join(said->refused, "; ")));
+            if (m_round && m_round->leftOut > 0) text += QStringLiteral(" %1 releases were too many to look at: sign them again before the old certificates end.").arg(m_round->leftOut);
+            emit this->said(text, said->refused.empty() ? Tone::Success : Tone::Warning);
+        }
+        if (then) then(ok);
+    });
+}
+
+// ---- asking the server --------------------------------------------------------------------------------------------------------
+
+void SigningDesk::send(const QByteArray &method, const QString &path, const Json &body, const QString &done, Then then)
+{
+    m_client->request(method, path, QByteArray::fromStdString(body.dump()), [this, self = QPointer(this), done, then = std::move(then)](int status, const QJsonObject &answer) {
+        if (!self) return;
+        if (status != 200) emit said(P::reason(status, answer.value(u"message").toString()), Tone::Danger);
+        else if (!done.isEmpty()) emit said(done, Tone::Success);
+        if (then) then(status == 200);
+        else load();
+    });
+}
+
+void SigningDesk::withdraw(const std::string &fingerprint) { send("DELETE", QStringLiteral("/admin/requests/%1").arg(q(fingerprint)), Json(Json::Object{}), QStringLiteral("The request is gone."), {}); }
+
+void SigningDesk::replaceServer(const std::string &newId)
+{
+    send("POST", QStringLiteral("/admin/signer"), Json().set("replace", newId), QStringLiteral("The server has a new key. Grant it in place of the old account, which is revoked by that."), {});
+}
+
+void SigningDesk::publishAnswer(const QByteArray &answer)
+{
+    const auto o = Json::parse(answer.toStdString());
+    if (!o || !(*o)["file"].isString()) return fail(QStringLiteral("That is not the answer from the computer with the root."), {});
+    send("POST", QStringLiteral("/admin/trust"), *o, QStringLiteral("Published."), [this, self = QPointer(this), o = *o](bool ok) {
+        if (!self) return;
+        std::string why;
+        if (ok && KnownFleet::shared().take(o["file"].asString(), o["signature"].asString(), &why, o["roots"].asString()) == Trust::Taken::Changed) emit trustTaken();
+        load();
+    });
+}
+
+} // namespace updraft::fleet_ui

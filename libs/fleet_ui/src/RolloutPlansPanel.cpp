@@ -203,7 +203,7 @@ void RolloutPlansPanel::showActions(const RolloutView &v, const std::optional<ro
     m_edit->setVisible(!v.plan.started());
     const bool halted = verdict && verdict->phase == Phase::Halted;
     m_recall->setVisible(halted && v.plan.version);
-    m_publish->setVisible(m_publishes && v.plan.version && v.plan.started());
+    m_publish->setVisible(m_again && v.plan.version && v.plan.started());
     m_rollback->setVisible(halted && v.plan.version);
     if (v.plan.version) {
         m_recall->setText(QStringLiteral("Recall %1…").arg(q(v.plan.version->version)));

@@ -13,7 +13,7 @@
 namespace updraft::fleet_ui {
 
 RolloutSignDialog::RolloutSignDialog(const Text &text, QWidget *parent)
-    : QDialog(parent), m_needReason(text.needReason), m_summary(new QLabel(text.summary)), m_key(new QLineEdit), m_reason(new QPlainTextEdit), m_sign(new QPushButton(text.button))
+    : QDialog(parent), m_needReason(text.needReason), m_byServer(text.byServer), m_summary(new QLabel(text.summary)), m_key(new QLineEdit), m_reason(new QPlainTextEdit), m_sign(new QPushButton(text.button))
 {
     setWindowTitle(text.title);
     setMinimumWidth(520);
@@ -43,6 +43,10 @@ RolloutSignDialog::RolloutSignDialog(const Text &text, QWidget *parent)
     else m_reason->setParent(this);
     m_reason->setVisible(m_needReason);
     form->addRow(QStringLiteral("Signing key"), m_keyField);
+    if (m_byServer) {
+        form->setRowVisible(m_keyField, false);
+        form->addRow(QStringLiteral("Signed by"), new QLabel(QStringLiteral("The fleet server, for you")));
+    }
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Cancel);
     m_sign->setObjectName(text.needReason ? QString() : QStringLiteral("primary"));
     m_sign->setDefault(true);
@@ -57,7 +61,7 @@ RolloutSignDialog::RolloutSignDialog(const Text &text, QWidget *parent)
     connect(m_keyField, &packager_ui::KeyField::changed, this, &RolloutSignDialog::refresh);
     connect(m_reason, &QPlainTextEdit::textChanged, this, &RolloutSignDialog::refresh);
     if (m_needReason) m_reason->setFocus();
-    else if (!key().isSaved()) m_keyField->takeFocus();   // with a saved key the button is the next step
+    else if (!m_byServer && !key().isSaved()) m_keyField->takeFocus();   // with a saved key the button is the next step
     refresh();
 }
 
@@ -67,6 +71,6 @@ void RolloutSignDialog::changeEvent(QEvent *e)
     if (e->type() == QEvent::PaletteChange && m_callout) m_callout->setStyleSheet(ui_style::calloutStyle(ui_style::Tone::Warning, palette()));
 }
 
-void RolloutSignDialog::refresh() { m_sign->setEnabled(!key().none() && (!m_needReason || !reason().isEmpty())); }
+void RolloutSignDialog::refresh() { m_sign->setEnabled((m_byServer || !key().none()) && (!m_needReason || !reason().isEmpty())); }
 
 } // namespace updraft::fleet_ui

@@ -7,6 +7,7 @@
 
 #include <QFileInfo>
 #include <QPointer>
+#include <QUrl>
 
 namespace updraft::fleet_ui {
 
@@ -29,12 +30,27 @@ void Publishing::setSettings(QSettings *settings)
     const auto o = base::Json::parse(settings->value(kSetting).toString().toStdString());
     const auto d = o ? Destination::fromJson(*o) : std::nullopt;
     m_to = d.value_or(Destination{});
+    m_to.server = m_server.toStdString();
+    m_chosen = d.has_value();
+    emit changed();
+}
+
+void Publishing::setServer(const QString &address, bool signs)
+{
+    const Kind kind = m_chosen ? m_to.kind : signs ? Kind::Server : Kind::None;
+    if (m_server == address && m_to.kind == kind) return;
+    m_server = address;
+    while (m_server.endsWith(u'/')) m_server.chop(1);
+    m_to.kind = kind;
+    m_to.server = m_server.toStdString();
     emit changed();
 }
 
 void Publishing::setDestination(const Destination &to)
 {
     m_to = to;
+    m_to.server = m_server.toStdString();
+    m_chosen = true;
     if (m_settings) m_settings->setValue(kSetting, QString::fromStdString(to.toJson().dump()));
     emit changed();
 }
@@ -43,6 +59,7 @@ QString Publishing::workingCopy() const
 {
     if (!on()) return {};
     if (m_to.kind == Kind::Folder) return QString::fromStdString(m_to.folder + "/" + m_to.path);
+    if (byServer()) return m_copies + u'/' + QUrl(m_server).authority().replace(u':', u'_') + u'_' + QString::fromStdString(m_to.path);
     QString id = QString::fromStdString(m_to.repo + "@" + m_to.branch + "/" + m_to.path);
     return m_copies + u'/' + id.replace(u'/', u'_');
 }
@@ -91,7 +108,7 @@ void Publishing::lookAtTrust()
 
 void Publishing::prepare(const QString &file, Then then)
 {
-    const bool copy = QFileInfo(file) == QFileInfo(workingCopy()) && m_to.kind == Kind::GitHub;
+    const bool copy = QFileInfo(file) == QFileInfo(workingCopy()) && m_to.kind != Kind::Folder;
     lookAtTrust();
     run([file = file.toStdString(), copy](const PolicyPublisher &p) -> std::string {
         bool changed = false;
@@ -124,7 +141,7 @@ PublishingPanel::PublishingPanel(Publishing *publishing, QWidget *parent)
 {
     m_form->setContentsMargins(0, 0, 0, 0);
     m_form->setFieldGrowthPolicy(QFormLayout::ExpandingFieldsGrow);
-    for (const auto &[kind, text] : {std::pair{Kind::None, "By hand"}, std::pair{Kind::Folder, "A folder"}, std::pair{Kind::GitHub, "GitHub"}}) m_kind->addItem(QString::fromLatin1(text), int(kind));
+    for (const auto &[kind, text] : {std::pair{Kind::None, "By hand"}, std::pair{Kind::Folder, "A folder"}, std::pair{Kind::GitHub, "GitHub"}, std::pair{Kind::Server, "The fleet server"}}) m_kind->addItem(QString::fromLatin1(text), int(kind));
     m_kind->setAccessibleName(QStringLiteral("Where signed policies are published"));
     m_token->setEchoMode(QLineEdit::Password);
     m_repo->setPlaceholderText(QStringLiteral("acme/policy"));
@@ -137,7 +154,7 @@ PublishingPanel::PublishingPanel(Publishing *publishing, QWidget *parent)
     m_result->setAccessibleName(QStringLiteral("Whether publishing works"));
     m_result->hide();
     m_form->addRow(QStringLiteral("Signed policies"), ui_style::InfoBubble::beside(m_kind, QStringLiteral("publishing"), QStringLiteral("After a ring or a recall is signed, the console puts the policy here and checks that it arrived. "
-        "A folder is one your web server hands out. Your signing key is never sent."), false));
+        "A folder is one your web server hands out. A fleet server with an account of its own signs for you, and then you need no key. Your own key is never sent."), false));
     m_form->addRow(QStringLiteral("Folder"), m_folder);
     for (const auto &[edit, name] : names) m_form->addRow(name, edit);
     auto *line = new QHBoxLayout;
@@ -167,7 +184,7 @@ void PublishingPanel::showWhatMatters()
 {
     const Kind kind = entered().kind;
     m_form->setRowVisible(m_folder, kind == Kind::Folder);
-    m_form->setRowVisible(m_path, kind != Kind::None);
+    m_form->setRowVisible(m_path, kind == Kind::Folder || kind == Kind::GitHub);
     for (QWidget *w : std::initializer_list<QWidget *>{m_repo, m_branch, m_api, m_token}) m_form->setRowVisible(w, kind == Kind::GitHub);
     m_token->setPlaceholderText(keys::KeyRing::shared().hasGithubToken(entered().api) ? QStringLiteral("Saved on this computer") : QStringLiteral("Needs write access to the repository"));
 }
@@ -196,7 +213,7 @@ void PublishingPanel::save()
 {
     const Destination d = entered();
     if (d.kind == Kind::None) { m_publishing->setDestination(d); return say({}, true); }
-    if (!d.problem().empty()) return say(QString::fromStdString(d.problem()), false);
+    if (d.kind != Kind::Server && !d.problem().empty()) return say(QString::fromStdString(d.problem()), false);
     std::string why;
     if (const std::string token = m_token->text().trimmed().toStdString(); d.kind == Kind::GitHub && !token.empty() && !keys::KeyRing::shared().saveGithubToken(d.api, token, &why)) return say(QString::fromStdString(why), false);
     m_token->clear();

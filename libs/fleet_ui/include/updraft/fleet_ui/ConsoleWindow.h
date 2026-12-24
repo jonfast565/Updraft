@@ -18,6 +18,7 @@
 #include "updraft/fleet_ui/PushAgain.h"
 #include "updraft/fleet_ui/PushDialog.h"
 #include "updraft/fleet_ui/ResultsDesk.h"
+#include "updraft/fleet_ui/CertificateKeeper.h"
 #include "updraft/fleet_ui/RolloutPlans.h"
 #include "updraft/fleet_ui/RolloutsPage.h"
 #include "updraft/fleet_ui/ScriptDesk.h"
@@ -61,6 +62,8 @@ public:
     ScriptsPage *scripts() const { return m_scripts; }
     const SignedScripts &signedScripts() const { return m_signedScripts; }
     ActivityPage *activity() const { return m_activity; }
+    SigningDesk *signingDesk() const { return m_signingDesk; }
+    CertificateKeeper *certificates() const { return m_certificates; }
     AccountsPage *accounts() const { return m_accounts; }
     packager_ui::PackagerView *packager() const { return m_packager; }   // works on this computer, without a server
     SessionController *session() const { return m_session; }   // who is signed in
@@ -156,6 +159,9 @@ private:
     void loadRules();
     void connectKeys();
     void trustChanged();
+    void connectCertificates();
+    void askWhetherItSigns();
+    void choosePlace();
     bool needsTwo(fleet::CommandAction action) const { return fleet::Rights::needsTwo(m_trustPanel->trust(), action); }
     std::string account() const;
     qint64 lastSerial() const;   // the highest in use, sent or waiting
@@ -192,6 +198,9 @@ private:
     ActivityPage *m_activity;
     packager_ui::PackagerView *m_packager;
     SessionController *m_session;
+    QString m_serverAccount;   // the fleet server's own, "" when it signs nothing
+    SigningDesk *m_signingDesk;
+    CertificateKeeper *m_certificates;
     AccountsPage *m_accounts;
     QPushButton *m_signInAgain;
     int m_lastConnected = -1;   // -1 unknown, 0 down, 1 up: the activity log notes changes only

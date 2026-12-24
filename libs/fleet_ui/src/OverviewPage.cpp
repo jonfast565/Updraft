@@ -31,11 +31,18 @@ QFrame *card(const QString &title, QVBoxLayout **body)
 }
 } // namespace
 
-OverviewPage::OverviewPage(QWidget *parent) : QWidget(parent)
+OverviewPage::OverviewPage(QWidget *parent) : QWidget(parent), m_warnings(new QLabel)
 {
     auto *root = new QVBoxLayout(this);
     root->setContentsMargins(0, 0, 0, 0);
     root->setSpacing(12);
+    m_warnings->setObjectName(QStringLiteral("callout"));
+    m_warnings->setMargin(8);
+    m_warnings->setWordWrap(true);
+    m_warnings->setTextFormat(Qt::PlainText);
+    m_warnings->setAccessibleName(QStringLiteral("Certificates that end"));
+    m_warnings->hide();
+    root->addWidget(m_warnings);
     auto *row = new QGridLayout;
     row->setSpacing(10);
     int col = 0;
@@ -59,6 +66,13 @@ OverviewPage::OverviewPage(QWidget *parent) : QWidget(parent)
     two->setColumnStretch(0, 11);
     two->setColumnStretch(1, 10);
     root->addLayout(two, 1);
+}
+
+void OverviewPage::setWarnings(const QStringList &texts, bool urgent)
+{
+    ui_style::Callout::apply(m_warnings, urgent ? ui_style::Tone::Danger : ui_style::Tone::Warning);
+    m_warnings->setText(texts.join(u'\n'));
+    m_warnings->setVisible(!texts.isEmpty());
 }
 
 int OverviewPage::compliantMachines(const QJsonArray &machines)

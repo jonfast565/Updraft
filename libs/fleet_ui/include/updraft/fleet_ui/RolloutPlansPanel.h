@@ -27,7 +27,8 @@ public:
     void setPlans(const QList<RolloutView> &plans, const QStringList &refused);   // refused: "file: reason"
     QString selected() const { return m_plans->currentData().toString(); }
     void select(const QString &id);
-    void setPublishes(bool on) { m_publishes = on; show(current()); }   // the console puts signed policies where machines look
+    // The console puts signed policies where machines look; `byServer`: the fleet server signs and publishes in one step, so nothing is left over.
+    void setPublishes(bool on, bool byServer = false) { m_publishes = on; m_again = on && !byServer; show(current()); }
 
     static QString guardText(const rollout::GuardRail &g);
 
@@ -73,7 +74,7 @@ private:
     QLabel *m_change, *m_status, *m_note, *m_refused;
     QFrame *m_callout;
     QPushButton *m_action, *m_create, *m_edit, *m_delete, *m_recall, *m_rollback, *m_results, *m_publish;
-    bool m_publishes = false;
+    bool m_publishes = false, m_again = false;
 };
 
 } // namespace updraft::fleet_ui

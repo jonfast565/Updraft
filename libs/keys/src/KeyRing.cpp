@@ -73,6 +73,11 @@ std::optional<KeyRing::Index> KeyRing::readIndex(std::string *why) const
         index.keys.push_back({*pub, state == "active" ? State::Active : state == "next" ? State::Next : State::Retired, j["added"].asString()});
     }
     for (const Json &api : (*o)["github"].array()) index.github.push_back(api.asString());
+    if (const std::string &root = (*o)["root"].asString(); !root.empty()) {
+        const auto pub = Crypto::fromBase64(root, Crypto::kPublicKeyBytes);
+        if (!pub) return bad("an entry is damaged");
+        index.root = *pub;
+    }
     return index;
 }
 
@@ -82,7 +87,7 @@ bool KeyRing::writeIndex(const Index &index, std::string *why)
     for (const std::string &api : index.github) github.push(api);
     for (const SavedKey &k : index.keys)
         list.push(Json().set("public_key", Crypto::toBase64(k.publicKey)).set("state", name(k.state)).set("added", k.added));
-    const std::string text = Json().set("keys", std::move(list)).set("github", std::move(github)).dump(2) + "\n";
+    const std::string text = Json().set("keys", std::move(list)).set("github", std::move(github)).set("root", index.root.empty() ? std::string() : Crypto::toBase64(index.root)).dump(2) + "\n";
     if (m_file.empty()) { m_text = text; return true; }
     std::string reason;
     if (Fs::makeDirs(Fs::utf8(Fs::path(m_file).parent_path()), &reason) && Fs::writeFileAtomic(m_file, text, Fs::Access::Private, &reason)) return true;
@@ -309,6 +314,50 @@ bool KeyRing::removeGithubToken(const std::string &api, std::string *why)
     if (!m_store->remove(githubEntry(api))) { *why = "The token could not be removed from " + m_store->describe() + "."; return false; }
     std::erase(index->github, api);
     m_tokens.erase(api);
+    return writeIndex(*index, why);
+}
+
+// ---- the root ----------------------------------------------------------------------------------------------------------
+
+bool KeyRing::hasRootKey(const std::string &publicKey) const
+{
+    const std::lock_guard lock(m_mutex);
+    return !publicKey.empty() && readIndex(nullptr).value_or(Index()).root == publicKey;
+}
+
+// Read each time and not kept in memory: it is needed four times a year.
+KeyRing::Loaded KeyRing::rootKey(const std::string &publicKey)
+{
+    const std::lock_guard lock(m_mutex);
+    if (!hasRootKey(publicKey)) return {{}, "The root's key is not saved on this computer."};
+    auto answer = m_store->read(rootEntry(publicKey));
+    if (!answer.secret) return {{}, "The root's key was not given out by " + m_store->describe() + ".", answer.refused};
+    auto key = SigningKey::parse(*answer.secret);
+    base::Secret::wipe(*answer.secret);
+    if (!key.ok() || SigningKey::publicKeyOf(key.key) != publicKey) return {{}, "The saved root key is damaged."};
+    return {key.key, {}};
+}
+
+bool KeyRing::saveRootKey(const std::string &key, std::string *why)
+{
+    const std::lock_guard lock(m_mutex);
+    const std::string pub = SigningKey::publicKeyOf(key);
+    if (pub.empty()) { *why = "That isn't an Ed25519 secret key."; return false; }
+    auto index = readIndex(why);
+    if (!index) return false;
+    if (!index->root.empty() && index->root != pub && !removeRootKey(why)) return false;
+    if (!m_store->keep(rootEntry(pub), Crypto::toBase64(key), "Updraft root key")) { *why = "The key could not be saved in " + m_store->describe() + "."; return false; }
+    index->root = pub;
+    return writeIndex(*index, why);
+}
+
+bool KeyRing::removeRootKey(std::string *why)
+{
+    const std::lock_guard lock(m_mutex);
+    auto index = readIndex(why);
+    if (!index || index->root.empty()) return bool(index);
+    if (!m_store->remove(rootEntry(index->root))) { *why = "The key could not be removed from " + m_store->describe() + "."; return false; }
+    index->root.clear();
     return writeIndex(*index, why);
 }
 

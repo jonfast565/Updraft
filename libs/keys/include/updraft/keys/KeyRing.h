@@ -73,15 +73,23 @@ public:
     bool removeGithubToken(const std::string &api, std::string *why);
     std::vector<std::string> githubApis() const;
 
+    // The fleet's root key, for whoever chose to keep it here rather than offline. By the root's public key; one at a time. It is never among
+    // the keys above: it signs trust files only.
+    bool hasRootKey(const std::string &publicKey) const;         // without asking the system for it
+    Loaded rootKey(const std::string &publicKey);
+    bool saveRootKey(const std::string &key, std::string *why);
+    bool removeRootKey(std::string *why);
+
     static const char *name(State state);
 
 private:
-    struct Index { std::vector<SavedKey> keys; std::vector<std::string> github; };
+    struct Index { std::vector<SavedKey> keys; std::vector<std::string> github; std::string root; };
     std::optional<Index> readIndex(std::string *why) const;
     bool writeIndex(const Index &index, std::string *why);
     Loaded load(const SavedKey &k);
     bool store(const std::string &key, std::string *why);
     static std::string entry(const std::string &publicKey);
+    static std::string rootEntry(const std::string &publicKey) { return "root " + entry(publicKey); }
     static std::string githubEntry(const std::string &api) { return "github token " + api; }
 
     mutable std::recursive_mutex m_mutex;

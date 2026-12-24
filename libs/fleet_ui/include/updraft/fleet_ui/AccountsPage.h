@@ -1,6 +1,7 @@
 #pragma once
 #include "updraft/fleet_ui/Export.h"
 #include "updraft/fleet_ui/QtFleetClient.h"
+#include "updraft/fleet_ui/SignersPanel.h"
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -9,6 +10,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QPushButton>
+#include <QTabWidget>
 #include <QTableWidget>
 #include <QWidget>
 #include <map>
@@ -36,14 +38,16 @@ private:
     QLabel *m_problem;
 };
 
-// Accounts and how people may sign in, for admins. It asks the server itself, when shown and after every change.
+// For admins: who may sign in, and who may sign. It asks the server itself, when shown and after every change.
 class UPDRAFT_FLEET_UI_EXPORT AccountsPage : public QWidget {
     Q_OBJECT
 public:
-    explicit AccountsPage(QtFleetClient *client, QWidget *parent = nullptr);
+    AccountsPage(QtFleetClient *client, SigningDesk *desk, QWidget *parent = nullptr);
     void setActive(bool on);   // an admin is looking at it
     void reload();
 
+    QTabWidget *tabs() const { return m_tabs; }        // signing in, signing
+    SignersPanel *signers() const { return m_signers; }
     QTableWidget *table() const { return m_table; }
     QPushButton *addButton() const { return m_add; }
     QPushButton *enableButton() const { return m_enable; }
@@ -65,6 +69,9 @@ private:
     void askFirst(const QString &title, const QString &question, std::function<void()> yes);
 
     QtFleetClient *m_client;
+    SigningDesk *m_desk;
+    QTabWidget *m_tabs;
+    SignersPanel *m_signers;
     QTableWidget *m_table;
     QPushButton *m_add, *m_enable, *m_reset, *m_resetFactor, *m_sessions, *m_link;
     QComboBox *m_role;

@@ -10,12 +10,14 @@
 
 namespace updraft::publish {
 
-// Where a signed policy goes for the machines to find: the folder a web server hands out, or a file in a GitHub repository.
+// Where a signed policy goes for the machines to find: the folder a web server hands out, a file in a GitHub repository, or a fleet server,
+// which signs what it is asked for itself (POST /admin/policy), so here it is only read from.
 struct UPDRAFT_PUBLISH_EXPORT Destination {
-    enum class Kind { None, Folder, GitHub };
+    enum class Kind { None, Folder, GitHub, Server };
     static constexpr const char *kGitHubApi = "https://api.github.com";
     Kind kind = Kind::None;
     std::string folder;
+    std::string server;                   // its address; not kept, it is the one the console is connected to
     std::string repo, branch = "main", api = kGitHubApi;
     std::string path = "channels.json";   // in the folder or the repository; its signature lies beside it as <path>.sig
 
@@ -62,6 +64,7 @@ public:
 private:
     static std::string compare(const PolicyFile &there, const PolicyFile &ours);
     base::Result<PolicyFile> read(const std::string &path) const;
+    base::Result<std::string> fetch(const std::string &path) const;      // from a fleet server; "" when it is not there
     base::Result<std::string> readOne(const std::string &path) const;   // "" when it is not there
     std::string writeOne(const std::string &path, const std::string &bytes, const std::string &message) const;
     std::string write(const std::string &path, const PolicyFile &p, const std::string &message) const;

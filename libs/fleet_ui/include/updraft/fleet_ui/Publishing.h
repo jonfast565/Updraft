@@ -31,6 +31,9 @@ public:
 
     const publish::Destination &destination() const { return m_to; }
     bool on() const { return m_to.kind != publish::Destination::Kind::None; }
+    bool byServer() const { return m_to.kind == publish::Destination::Kind::Server; }   // it signs too: nobody needs a key
+    // The fleet server this console is connected to. One that signs is where policies go until a person chooses another place.
+    void setServer(const QString &address, bool signs);
     QString name() const { return QString::fromStdString(m_to.name()); }
     void setDestination(const publish::Destination &to);
     QString workingCopy() const;                            // the policy file to edit: the published one itself in a folder
@@ -57,6 +60,8 @@ private:
 
     publish::Destination m_to;
     QSettings *m_settings = nullptr;
+    QString m_server;
+    bool m_chosen = false;                                  // by a person, now or in an earlier run
     QString m_copies;
     QList<Work> m_waiting;
     packager_ui::BackgroundJob *m_job;

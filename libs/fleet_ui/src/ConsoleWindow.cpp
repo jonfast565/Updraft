@@ -38,7 +38,7 @@ using ui_style::Tone;
 
 ConsoleWindow::ConsoleWindow(QtFleetClient *client, QWidget *parent)
     : QMainWindow(parent), m_client(client), m_sidebar(new QListWidget), m_pages(new QStackedWidget), m_overviewHost(new QStackedWidget),
-      m_overview(new OverviewPage), m_machines(new MachinesPage), m_settings(new SettingsPage), m_software(new SoftwarePage), m_rollouts(new RolloutsPage), m_scripts(new ScriptsPage), m_trustPanel(new TrustPanel(client)), m_compliance(new CompliancePage), m_activity(new ActivityPage), m_packager(new packager_ui::PackagerView), m_session(new SessionController(client, this)), m_accounts(new AccountsPage(client)), m_signInAgain(new QPushButton(QStringLiteral("Sign in"))),
+      m_overview(new OverviewPage), m_machines(new MachinesPage), m_settings(new SettingsPage), m_software(new SoftwarePage), m_rollouts(new RolloutsPage), m_scripts(new ScriptsPage), m_trustPanel(new TrustPanel(client)), m_compliance(new CompliancePage), m_activity(new ActivityPage), m_packager(new packager_ui::PackagerView), m_session(new SessionController(client, this)), m_signingDesk(new SigningDesk(client, this)), m_certificates(new CertificateKeeper(client, m_signingDesk, this)), m_accounts(new AccountsPage(client, m_signingDesk)), m_signInAgain(new QPushButton(QStringLiteral("Sign in"))),
       m_notConnected(new EmptyState(Glyph::Computer, QStringLiteral("Connect to a fleet server"),
                                     QStringLiteral("Sign in to see your machines."), QStringLiteral("Sign in…"))),
       m_banner(new QLabel), m_pill(new QLabel), m_server(new QLabel), m_bannerFrame(new QFrame), m_pillFrame(new QFrame), m_refresh(new QToolButton)
@@ -249,6 +249,8 @@ void ConsoleWindow::connectKeys()
     m_publishingPanel = new PublishingPanel(m_publishing);
     m_settings->addSection(QStringLiteral("Publishing"), m_publishingPanel);
     connect(m_publishing, &Publishing::trustSeen, m_trustPanel, &TrustPanel::refresh);
+    connect(m_signingDesk, &SigningDesk::trustTaken, m_trustPanel, &TrustPanel::refresh);
+    connectCertificates();
     m_pendingWatcher = new PendingWatcher(m_client, m_rollouts->pending(), this);
     connect(m_pendingWatcher, &PendingWatcher::notice, this, &ConsoleWindow::showNotice);
     connect(m_trustPanel, &TrustPanel::changed, this, &ConsoleWindow::trustChanged);
@@ -260,8 +262,45 @@ void ConsoleWindow::connectKeys()
     trustChanged();
 }
 
+// Certificates that end, and whether this fleet server signs for people: then rollouts go through it.
+void ConsoleWindow::connectCertificates()
+{
+    m_certificates->setAdmin([this] { return m_session->gate()->may("admin"); });
+    m_certificates->setPolicy([this] { return m_publishing->workingCopy().toStdString(); });
+    connect(m_certificates, &CertificateKeeper::notificationRaised, this, &ConsoleWindow::raise);
+    connect(m_certificates, &CertificateKeeper::asked, this, [this] { if (m_session->gate()->may("admin")) m_signingDesk->load(); });
+    connect(m_certificates, &CertificateKeeper::problem, this, [this](const QString &why) { showNotice(why, Tone::Danger); });
+    connect(m_certificates, &CertificateKeeper::dueChanged, this, [this] {
+        const auto now = base::Time::now();
+        QStringList texts;
+        for (const auto &d : m_certificates->due()) texts << d.text(now);
+        m_overview->setWarnings(texts, !m_certificates->due().isEmpty() && m_certificates->due().first().urgent(now));
+    });
+    connect(m_client, &QtFleetClient::connectionChanged, this, [this](bool ok) { if (ok) askWhetherItSigns(); });
+    connect(m_signingDesk, &SigningDesk::changed, this, [this] { m_serverAccount = m_signingDesk->signer().value(u"account").toString(); choosePlace(); });
+}
+
+void ConsoleWindow::askWhetherItSigns()
+{
+    m_client->request("GET", QStringLiteral("/admin/signer"), {}, [this, self = QPointer(this)](int status, const QJsonObject &body) {
+        if (!self || status != 200) return;
+        m_serverAccount = body.value(u"signer").toObject().value(u"account").toString();
+        choosePlace();
+    });
+}
+
+// One whose certificate is on its way counts as well; one that was told to sign nothing does not.
+void ConsoleWindow::choosePlace()
+{
+    const auto &file = m_trustPanel->trust().file();
+    const Account *a = file ? file->find(m_serverAccount.toStdString()) : nullptr;
+    m_publishing->setServer(m_client->server().toString(), !m_serverAccount.isEmpty() && (!a || a->allows(Right::kPolicy)));
+}
+
 void ConsoleWindow::trustChanged()
 {
+    m_certificates->look(base::Time::now());
+    choosePlace();
     const Trust &trust = m_trustPanel->trust();
     m_pendingWatcher->setTrust(trust);
     m_private->setNeedsCosign(needsTwo(fleet::CommandAction::RunScript));

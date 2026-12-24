@@ -11,12 +11,12 @@
 
 namespace updraft::fleet_ui {
 
-// Asks for the signing key for one signature, with what will be signed in plain words. With `needReason` it also asks why
-// the plan is overridden.
+// One signature, with what will be signed in plain words: asks for the signing key, unless the fleet server signs. With `needReason` it also
+// asks why the plan is overridden.
 class UPDRAFT_FLEET_UI_EXPORT RolloutSignDialog : public QDialog {
     Q_OBJECT
 public:
-    struct Text { QString title, summary, warning, button; bool needReason = false; };
+    struct Text { QString title, summary, warning, button; bool needReason = false, byServer = false; };
     explicit RolloutSignDialog(const Text &text, QWidget *parent = nullptr);
     keys::KeyRef key() const { return m_keyField->key(); }
     packager_ui::KeyField *keyField() const { return m_keyField; }
@@ -32,7 +32,7 @@ protected:
 private:
     void refresh();
     QFrame *m_callout = nullptr;
-    bool m_needReason;
+    bool m_needReason, m_byServer;
     QLabel *m_summary;
     QLineEdit *m_key;
     packager_ui::KeyField *m_keyField;

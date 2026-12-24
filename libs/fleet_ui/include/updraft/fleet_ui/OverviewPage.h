@@ -7,6 +7,7 @@
 #include <QFrame>
 #include <QJsonArray>
 #include <QJsonObject>
+#include <QLabel>
 #include <QVBoxLayout>
 #include <QWidget>
 
@@ -22,6 +23,8 @@ public:
     void setHistory(const QJsonArray &days);   // GET /admin/compliance/history, all rules together
     void setData(const QJsonArray &machines, const QJsonObject &fleet, const QJsonArray &commands);
 
+    void setWarnings(const QStringList &texts, bool urgent);   // certificates that end; none hides them
+
     // The pure parts, shared with the tests.
     static QList<Attention> attention(const QJsonArray &machines, const QDateTime &now, int limit = 5);
     static int compliantMachines(const QJsonArray &machines);   // no failing rule, nothing unknown and nothing excepted
@@ -30,6 +33,7 @@ public:
     QList<VersionBar *> versionBars() const { return m_bars; }
     Sparkline *history() const { return m_history; }
     int attentionRows() const { return m_attentionRows; }
+    QLabel *warnings() const { return m_warnings; }
 
 signals:
     void machineRequested(const QString &id);
@@ -37,6 +41,7 @@ signals:
 private:
     void rebuildVersions(const QJsonObject &fleet);
     void rebuildAttention(const QJsonArray &machines);
+    QLabel *m_warnings;
     QList<StatTile *> m_tiles;
     QList<VersionBar *> m_bars;
     QVBoxLayout *m_versions, *m_attention;

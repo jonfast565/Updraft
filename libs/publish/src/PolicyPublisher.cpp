@@ -4,6 +4,8 @@
 #include "updraft/base/Text.h"
 #include "updraft/base/Url.h"
 #include "updraft/base/Time.h"
+#include "updraft/io/EventLoop.h"
+#include "updraft/io_curl/CurlHttpClient.h"
 #include "updraft/model/RootChain.h"
 #include "updraft/model/TrustFile.h"
 #include "updraft/publish/GitHubPublisher.h"
@@ -37,6 +39,7 @@ std::string Destination::problem() const
     if (kind == Kind::None) return "Choose where to publish.";
     if (!goodPath(path)) return "The policy's path is not usable.";
     if (kind == Kind::Folder) return folder.empty() ? "Choose the folder." : std::string();
+    if (kind == Kind::Server) return server.empty() ? "Connect to the fleet server first." : std::string();
     const auto parts = base::Text::split(repo, '/');
     if (parts.size() != 2 || parts[0].empty() || parts[1].empty()) return "Give the repository as owner/repo.";
     if (branch.empty()) return "Give the branch.";
@@ -45,11 +48,12 @@ std::string Destination::problem() const
     return {};
 }
 
-std::string Destination::name() const { return kind == Kind::GitHub ? repo + " on GitHub" : folder; }
+std::string Destination::name() const { return kind == Kind::GitHub ? repo + " on GitHub" : kind == Kind::Server ? "the fleet server" : folder; }
 
 Json Destination::toJson() const
 {
     if (kind == Kind::None) return Json().set("kind", "none");
+    if (kind == Kind::Server) return Json().set("kind", "server");
     if (kind == Kind::Folder) return Json().set("kind", "folder").set("folder", folder).set("path", path);
     return Json().set("kind", "github").set("repo", repo).set("branch", branch).set("api", api).set("path", path);
 }
@@ -59,6 +63,7 @@ std::optional<Destination> Destination::fromJson(const Json &o)
     Destination d;
     const std::string kind = o["kind"].asString();
     if (kind == "none") return d;
+    if (kind == "server") { d.kind = Kind::Server; return d; }
     if (kind != "folder" && kind != "github") return std::nullopt;
     d.kind = kind == "folder" ? Kind::Folder : Kind::GitHub;
     d.folder = o["folder"].asString();
@@ -107,6 +112,10 @@ base::Result<PolicyFile> PolicyPublisher::read(const std::string &path) const
         const auto p = PolicyFile::read(file, &why);
         return p ? base::Result<PolicyFile>(*p) : base::Result<PolicyFile>(base::Error{base::Error::Kind::Io, why});
     }
+    if (m_to.kind == Kind::Server) {
+        const auto json = fetch(path), signature = fetch(path + ".sig");
+        return !json ? base::Result<PolicyFile>(json.error()) : !signature ? base::Result<PolicyFile>(signature.error()) : base::Result<PolicyFile>(PolicyFile{*json, *signature});
+    }
     const GitHubPublisher gh = github(m_to, m_token);
     const auto json = gh.readFile(repoOf(m_to), path, m_to.branch);
     if (!json) return json.error();
@@ -136,10 +145,13 @@ std::string PolicyPublisher::check(const PolicyFile &local) const
 
 // ---- putting it there -----------------------------------------------------------------------------------------------
 
+namespace { constexpr const char *kSignsItself = "The fleet server signs and publishes by itself."; }
+
 // The document first, its signature second. In between machines see a pair that does not match, refuse it and keep the policy
 // they have.
 std::string PolicyPublisher::write(const std::string &path, const PolicyFile &p, const std::string &message) const
 {
+    if (m_to.kind == Kind::Server) return kSignsItself;
     if (m_to.kind == Kind::Folder) {
         std::string why;
         return p.write(m_to.folder + "/" + path, &why) ? std::string() : why;
@@ -172,8 +184,31 @@ PolicyPublisher::Outcome PolicyPublisher::publish(const PolicyFile &policy, cons
     return {readBack(m_to.path, policy)};
 }
 
+// Handed out to every machine, so no token goes along.
+base::Result<std::string> PolicyPublisher::fetch(const std::string &path) const
+{
+    io::HttpRequest req;
+    req.method = "GET";
+    req.url = m_to.server + "/updates/" + path;
+    req.timeoutMs = kTimeoutMs;
+    io::EventLoop loop;
+    io::CurlHttpClient client(loop);
+    int status = 0;
+    std::string body, problem;
+    io::HttpClient::Handlers h;
+    h.onResponse = [&](const io::HttpResponse &r) { status = r.status; return true; };
+    h.onData = [&](std::string_view chunk) { body.append(chunk); return body.size() <= RootChain::kMaxBytes + TrustFile::kMaxBytes; };
+    h.onDone = [&](const base::Error *e) { if (e) problem = e->message; loop.stop(); };
+    const auto call = client.send(std::move(req), std::move(h));
+    loop.run();
+    if (status == 404) return std::string();
+    if (status == 200 && problem.empty()) return body;
+    return base::Error{base::Error::Kind::Network, "The fleet server did not hand out " + path + (problem.empty() ? " (" + std::to_string(status) + ")." : ": " + problem)};
+}
+
 base::Result<std::string> PolicyPublisher::readOne(const std::string &path) const
 {
+    if (m_to.kind == Kind::Server) return fetch(path);
     if (m_to.kind == Kind::GitHub) {
         const auto bytes = github(m_to, m_token).readFile(repoOf(m_to), path, m_to.branch);
         return bytes ? base::Result<std::string>(bytes->value_or(std::string())) : base::Result<std::string>(bytes.error());
@@ -188,6 +223,7 @@ base::Result<std::string> PolicyPublisher::readOne(const std::string &path) cons
 std::string PolicyPublisher::writeOne(const std::string &path, const std::string &bytes, const std::string &message) const
 {
     std::string why;
+    if (m_to.kind == Kind::Server) return kSignsItself;
     if (m_to.kind == Kind::Folder) return Fs::writeFileAtomic(m_to.folder + "/" + path, bytes, Fs::Access::KeepOrShared, &why) ? std::string() : why;
     const auto r = github(m_to, m_token).putFile(repoOf(m_to), path, m_to.branch, bytes, message);
     return r ? std::string() : r.error().message;

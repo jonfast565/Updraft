@@ -28,6 +28,7 @@ public:
     static constexpr auto kRollouts = "rollouts";
     static constexpr auto kRings = "rings";       // raised by RolloutPlans
     static constexpr auto kConnection = "connection";
+    static constexpr auto kCertificates = "certificates";   // raised by CertificateKeeper
     static constexpr auto kResults = "results";   // raised by ResultsDesk
 
     static FleetSnapshot snapshot(const QJsonArray &machines, const QJsonObject &compliance, const QJsonArray &commands);

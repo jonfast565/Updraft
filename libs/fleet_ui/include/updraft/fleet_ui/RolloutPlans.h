@@ -17,7 +17,7 @@ namespace updraft::fleet_ui {
 
 // Keeps the staged rollouts current while the console runs. At every poll it asks the server what the machines of each
 // open plan reported, has rollout::Judge look at it, saves a halt or the end, and announces a halt or that the next ring can be signed. It signs only from
-// signRing(), once, for a person who gave a key file; nothing here advances a ring on its own.
+// signRing(), once, for a person who gave a key or, where the fleet server signs, is signed in to it; nothing here advances a ring on its own.
 class UPDRAFT_FLEET_UI_EXPORT RolloutPlans : public QObject {
     Q_OBJECT
 public:
@@ -52,7 +52,12 @@ private:
     void askCreate();
     void withCurrentPolicy(std::function<void()> then);    // the working copy brought up to date first
     bool publishes(const rollout::Plan &p) const { return m_publishing && m_publishing->on() && p.version; }
+    bool byServer(const rollout::Plan &p) const { return publishes(p) && m_publishing->byServer(); }   // no key here: the fleet server signs
     void look(const rollout::Plan &plan, const Decision &d);
+    // Has the fleet server make these changes to the policy at `file`, which was `before`. `then` gets the new one; it is written there.
+    using Changed = std::function<void(const publish::PolicyFile &policy, const QString &warnings)>;
+    void askServer(const QString &id, const std::string &file, const publish::PolicyFile &before, const publish::PolicyChanges &changes, Changed then);
+    void recallByServer(const QString &id);
     // Puts the plan's signed policy where machines look; `signedText` is what was done before that.
     void publish(const QString &id, const publish::PolicyFile &policy, const QString &signedText);
     void publishAgain(const QString &id);

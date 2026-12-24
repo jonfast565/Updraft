@@ -68,8 +68,8 @@ void NewAccountDialog::create()
     });
 }
 
-AccountsPage::AccountsPage(QtFleetClient *client, QWidget *parent)
-    : QWidget(parent), m_client(client), m_table(new QTableWidget(0, ColCount)), m_add(P::button(QStringLiteral("Add account…"), true)), m_enable(P::button(QStringLiteral("Disable"))),
+AccountsPage::AccountsPage(QtFleetClient *client, SigningDesk *desk, QWidget *parent)
+    : QWidget(parent), m_client(client), m_desk(desk), m_tabs(new QTabWidget), m_signers(new SignersPanel(desk)), m_table(new QTableWidget(0, ColCount)), m_add(P::button(QStringLiteral("Add account…"), true)), m_enable(P::button(QStringLiteral("Disable"))),
       m_reset(P::button(QStringLiteral("Reset password…"))), m_resetFactor(P::button(QStringLiteral("Reset second factor"))), m_sessions(P::button(QStringLiteral("Sessions…"))),
       m_link(P::button(QStringLiteral("Link company sign-in…"))), m_role(new QComboBox), m_result(P::callout()), m_sso(P::text({}, true))
 {
@@ -84,20 +84,28 @@ AccountsPage::AccountsPage(QtFleetClient *client, QWidget *parent)
     addRoles(m_role);
     auto *top = new QHBoxLayout;
     top->addLayout(ui_style::InfoBubble::beside(P::text(QStringLiteral("Who may use this fleet server"), true), QStringLiteral("accounts"),
-        QStringLiteral("An account gives nobody power over a machine: machines run only commands signed with the publisher's key.")), 1);
+        QStringLiteral("Signing in and signing are two things. An admin who signs in with a second factor can have the server sign rollouts, recalls and settings. "
+        "Scripts, terminals and new software need a certificate as well: see Signing.")), 1);
     top->addWidget(m_add);
     auto *actions = new QHBoxLayout;
     actions->addWidget(m_role);
     for (QPushButton *b : {m_enable, m_reset, m_resetFactor, m_sessions, m_link}) actions->addWidget(b);
     actions->addStretch(1);
-    auto *l = new QVBoxLayout(this);
-    l->setContentsMargins(0, 0, 0, 0);
+    auto *signIn = new QWidget;
+    auto *l = new QVBoxLayout(signIn);
+    l->setContentsMargins(0, 8, 0, 0);
     l->setSpacing(10);
     l->addLayout(top);
     l->addWidget(m_table, 1);
     l->addLayout(actions);
     l->addWidget(m_result);
     l->addWidget(signInCard());
+    m_tabs->setAccessibleName(QStringLiteral("Accounts"));
+    m_tabs->addTab(signIn, QStringLiteral("Signing in"));
+    m_tabs->addTab(m_signers, QStringLiteral("Signing"));
+    auto *all = new QVBoxLayout(this);
+    all->setContentsMargins(0, 0, 0, 0);
+    all->addWidget(m_tabs);
     connect(m_add, &QPushButton::clicked, this, [this] {
         auto *d = new NewAccountDialog(m_client, this);
         d->setAttribute(Qt::WA_DeleteOnClose);
@@ -162,6 +170,7 @@ void AccountsPage::reload()
         else P::say(m_result, P::reason(status, body.value(u"message").toString()));
     });
     m_client->request("GET", QStringLiteral("/admin/settings"), {}, [this, self = QPointer(this)](int status, const QJsonObject &body) { if (self && status == 200) showSettings(body); });
+    m_desk->load();
 }
 
 void AccountsPage::showAccounts(const QJsonArray &accounts)
