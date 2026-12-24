@@ -1,5 +1,6 @@
 #pragma once
 #include "SystemWeb.h"
+#include "Tls.h"
 #include "updraft/lite/Host.h"
 
 #include <memory>
@@ -30,10 +31,13 @@ public:
     bool replaces(const std::string &extension) const override;
     lite::ProxySettings proxies() const override;
     bool secure() const override { return true; }
-    std::unique_ptr<lite::Stream> fetch(const lite::Address &file, const std::optional<lite::Proxy> &own, std::int64_t *length, std::string *why) override
+    std::unique_ptr<lite::Stream> fetch(const lite::Address &file, const std::optional<lite::Proxy> &own, Answer *answer, std::string *why) override
     {
-        return SystemWeb::fetch(file, own, kPatience, length, why);
+        return SystemWeb::fetch(file, own, kPatience, answer, why);
     }
+    // Up to 10.8 the system speaks TLS 1.0 only, which today's servers refuse.
+    bool securesItself() const override { return true; }
+    std::unique_ptr<lite::Stream> secured(std::unique_ptr<lite::Stream> plain, const std::string &server, std::string *why) override;
     lite::Charset::Name charset() const override { return lite::Charset::Name::MacRoman; }
 
     // Runs a program of this Mac to its end or to the time limit, in a clean environment and without input.
@@ -51,6 +55,8 @@ private:
     static std::vector<std::string> commandLine(const lite::RunRequest &request);
     [[noreturn]] static void become(char *const *argv, const char *folder);
     static lite::RunResult wait(int child, int seconds);
+
+    lite::Tls m_tls{*this, programFolder()};
 };
 
 } // namespace updraft::macosx

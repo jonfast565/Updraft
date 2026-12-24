@@ -5,6 +5,7 @@
 #include "NtSystem.h"
 #include "NtWeb.h"
 #include "SystemProxy.h"
+#include "SystemRandom.h"
 #include "Winsock.h"
 #include "updraft/lite/Files.h"
 
@@ -160,9 +161,16 @@ bool Win9xHost::secure() const { return NtWeb::there(); }
 bool Win9xHost::checksSigners() const { return NtSigner::there(); }
 std::string Win9xHost::signerProblem(const std::string &file, const std::string &subject) const { return NtSigner::problem(file, subject); }
 
-std::unique_ptr<lite::Stream> Win9xHost::fetch(const lite::Address &file, const std::optional<lite::Proxy> &proxy, std::int64_t *length, std::string *why)
+std::unique_ptr<lite::Stream> Win9xHost::fetch(const lite::Address &file, const std::optional<lite::Proxy> &proxy, Answer *answer, std::string *why)
 {
-    return NtWeb::fetch(file, proxy, kPatience, length, why);
+    return NtWeb::fetch(file, proxy, kPatience, answer, why);
+}
+
+std::unique_ptr<lite::Stream> Win9xHost::secured(std::unique_ptr<lite::Stream> plain, const std::string &server, std::string *why)
+{
+    m_tls.gather = &SystemRandom::gather;
+    m_tls.clock = &SystemRandom::clock;
+    return m_tls.over(std::move(plain), server, why);
 }
 
 RunResult Win9xHost::judge(const Ended &e, const RunRequest &request, bool trusted)

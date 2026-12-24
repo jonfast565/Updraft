@@ -65,7 +65,7 @@ bool Cli::open()
     std::string why;
     const Paths paths = m_host.paths();
     const auto bytes = Files::read(m_host, paths.join(m_folder, "config.jsn"), Config::kMaxBytes, &why);
-    auto config = bytes ? Config::fromJson(*bytes, paths, &why, m_host.secure()) : std::nullopt;
+    auto config = bytes ? Config::fromJson(*bytes, paths, &why, m_host.speaksHttps()) : std::nullopt;
     if (!config) { m_error = why; return false; }
     m_engine.emplace(m_host, std::move(*config), m_folder);
     if (m_engine->open(&m_error)) return true;

@@ -11,6 +11,9 @@ KERNEL32.DLL FormatMessageA
 KERNEL32.DLL FreeLibrary
 KERNEL32.DLL GetComputerNameA
 KERNEL32.DLL GetCurrentProcess
+KERNEL32.DLL GetCurrentProcessId
+KERNEL32.DLL GetCurrentThreadId
+KERNEL32.DLL GetDiskFreeSpaceA
 KERNEL32.DLL GetExitCodeProcess
 KERNEL32.DLL GetFileAttributesA
 KERNEL32.DLL GetFileInformationByHandle
@@ -18,10 +21,12 @@ KERNEL32.DLL GetLastError
 KERNEL32.DLL GetModuleFileNameA
 KERNEL32.DLL GetModuleHandleA
 KERNEL32.DLL GetProcAddress
+KERNEL32.DLL GetProcessTimes
 KERNEL32.DLL GetShortPathNameA
 KERNEL32.DLL GetStartupInfoA
 KERNEL32.DLL GetSystemDirectoryA
 KERNEL32.DLL GetSystemInfo
+KERNEL32.DLL GetSystemTime
 KERNEL32.DLL GetSystemTimeAsFileTime
 KERNEL32.DLL GetTickCount
 KERNEL32.DLL GetTimeZoneInformation
@@ -31,6 +36,7 @@ KERNEL32.DLL GetWindowsDirectoryA
 KERNEL32.DLL GlobalAlloc
 KERNEL32.DLL GlobalFree
 KERNEL32.DLL GlobalLock
+KERNEL32.DLL GlobalMemoryStatus
 KERNEL32.DLL GlobalUnlock
 KERNEL32.DLL InitializeCriticalSection
 KERNEL32.DLL IsDBCSLeadByteEx
@@ -39,6 +45,7 @@ KERNEL32.DLL LoadLibraryA
 KERNEL32.DLL LoadLibraryW
 KERNEL32.DLL LocalFree
 KERNEL32.DLL MultiByteToWideChar
+KERNEL32.DLL QueryPerformanceCounter
 KERNEL32.DLL ResumeThread
 KERNEL32.DLL SetErrorMode
 KERNEL32.DLL SetEvent
@@ -124,9 +131,11 @@ MSVCRT.DLL strerror
 MSVCRT.DLL strftime
 MSVCRT.DLL strlen
 MSVCRT.DLL strncmp
+MSVCRT.DLL strstr
 MSVCRT.DLL strtol
 MSVCRT.DLL strtoul
 MSVCRT.DLL strxfrm
+MSVCRT.DLL time
 MSVCRT.DLL tolower
 MSVCRT.DLL towlower
 MSVCRT.DLL towupper
@@ -156,6 +165,7 @@ USER32.DLL GetDlgItemTextA
 USER32.DLL GetFocus
 USER32.DLL GetMenu
 USER32.DLL GetMessageA
+USER32.DLL GetMessagePos
 USER32.DLL GetSubMenu
 USER32.DLL GetSystemMetrics
 USER32.DLL GetWindowLongA

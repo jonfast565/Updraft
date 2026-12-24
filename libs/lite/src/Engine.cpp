@@ -242,12 +242,13 @@ std::string Engine::fileName(const Artifact &a) { return a.url.empty() ? a.asset
 // A file that stays on the vendor's server, named by its address, size and SHA-256.
 std::string Engine::vendorAddress(const Artifact &a, Address *from) const
 {
-    if (!m_host.secure()) return "The vendor's web address cannot be used here: publish the file itself";
+    if (!m_host.speaksHttps()) return "The vendor's web address cannot be used here: publish the file itself";
     std::string why;
     const auto address = Address::parse(a.url, m_host.paths(), &why, true);
     if (!address || address->kind() != Address::Kind::Https) return "The vendor's web address cannot be used here";
     if (!Words::has(m_config.external.hosts, address->server())) return "Not allowed in the settings (external_installers.hosts): " + address->server();
     *from = *address;
+    from->stayOn(m_config.external.hosts);
     return {};
 }
 

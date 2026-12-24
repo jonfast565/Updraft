@@ -64,10 +64,18 @@ public:
     virtual std::unique_ptr<Stream> connect(const std::string &server, int port, std::string *why);
     // The proxy the system's own programs use.
     virtual ProxySettings proxies() const { return {}; }
-    // A system that fetches web addresses itself, proxies and all, and speaks https; else lite::Download does, over connect().
+    // A system that fetches web addresses itself, proxies and all, and speaks https. Where it cannot, lite::Download does, over connect().
     virtual bool secure() const { return false; }
-    // What it answered with 200, and its length (-1: not said). `proxy`: the owner's own, else the system's.
-    virtual std::unique_ptr<Stream> fetch(const Address &file, const std::optional<Proxy> &proxy, std::int64_t *length, std::string *why);
+    struct Answer {
+        std::int64_t length = -1;      // -1: not said
+        std::string elsewhere;         // null was returned, and this is where the server says the file is
+    };
+    // What it answered with 200. `proxy`: the owner's own, else the system's.
+    virtual std::unique_ptr<Stream> fetch(const Address &file, const std::optional<Proxy> &proxy, Answer *answer, std::string *why);
+    // This client's own https over a plain connection (libs/lite/cross/Tls.h): for a system without any, or whose own is too old for the server.
+    virtual bool securesItself() const { return false; }
+    virtual std::unique_ptr<Stream> secured(std::unique_ptr<Stream> plain, const std::string &server, std::string *why);
+    bool speaksHttps() const { return secure() || securesItself(); }
     // "" when this system can run a file with this extension (".exe") as `spec` asks, else why not.
     virtual std::string refusal(const InstallerSpec &spec, const std::string &extension) const = 0;
     virtual RunResult run(const RunRequest &request) = 0;

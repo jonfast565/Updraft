@@ -22,6 +22,7 @@ target_compile_options(Updraft PRIVATE -Wall -Wno-multichar -ffunction-sections 
 add_custom_command(TARGET Updraft POST_BUILD VERBATIM
   COMMAND Python3::Interpreter "${UPDRAFT_ROOT}/tools/oldsystems/check_no_keys.py" ${CMAKE_NM} $<TARGET_FILE:Updraft>
   COMMAND Python3::Interpreter "${UPDRAFT_ROOT}/tools/oldsystems/check_storage.py" ${CMAKE_NM} $<TARGET_FILE:Updraft>)
+updraft_old_roots(Updraft "${CMAKE_CURRENT_BINARY_DIR}")
 # The Finder only looks for an application's icon when its file says it has one.
 add_custom_command(TARGET Updraft_APPL POST_BUILD VERBATIM
   COMMAND Python3::Interpreter "${UPDRAFT_ROOT}/tools/oldsystems/set_bundle_flag.py" "${CMAKE_CURRENT_BINARY_DIR}/Updraft.bin")

@@ -39,7 +39,7 @@ public:
         CFReadStreamClose(m_stream.get());
     }
 
-    bool ask(std::int64_t *length, std::string *why)
+    bool ask(lite::Host::Answer *answer, std::string *why)
     {
         if (!m_stream || !CFReadStreamOpen(m_stream.get()) || !wait()) { *why = failure(); return false; }
         const Owned<CFHTTPMessageRef> head(static_cast<CFHTTPMessageRef>(const_cast<void *>(CFReadStreamCopyProperty(m_stream.get(), kCFStreamPropertyHTTPResponseHeader))));
@@ -47,8 +47,11 @@ public:
         const long code = CFHTTPMessageGetResponseStatusCode(head.get());
         const Text size(CFHTTPMessageCopyHeaderFieldValue(head.get(), CFSTR("Content-Length")));
         char digits[24] = {};
-        *length = size && CFStringGetCString(size.get(), digits, sizeof digits, kCFStringEncodingASCII) ? std::strtoll(digits, nullptr, 10) : -1;
+        answer->length = size && CFStringGetCString(size.get(), digits, sizeof digits, kCFStringEncodingASCII) ? std::strtoll(digits, nullptr, 10) : -1;
         if (code == 200) return true;
+        const Text elsewhere(code / 100 == 3 ? CFHTTPMessageCopyHeaderFieldValue(head.get(), CFSTR("Location")) : nullptr);
+        char address[4097] = {};
+        if (elsewhere && CFStringGetCString(elsewhere.get(), address, sizeof address, kCFStringEncodingASCII)) answer->elsewhere = address;
         *why = code == 404 ? "it does not have that file"
              : code == 407 ? "the proxy asks for a name and password: set proxy to http://name:password@server:port in config.jsn"
              : code / 100 == 3 ? "it sends the client elsewhere (" + std::to_string(code) + "): put the final address in source.url"
@@ -127,15 +130,14 @@ private:
 
 } // namespace
 
-std::unique_ptr<lite::Stream> SystemWeb::fetch(const lite::Address &file, const std::optional<lite::Proxy> &own, int patience, std::int64_t *length, std::string *why)
+std::unique_ptr<lite::Stream> SystemWeb::fetch(const lite::Address &file, const std::optional<lite::Proxy> &own, int patience, lite::Host::Answer *answer, std::string *why)
 {
     if (own && !own->user.empty() && file.kind() == lite::Address::Kind::Https) {   // it would be told to the server too
         *why = "a proxy with a password cannot be used for https on this Mac";
         return nullptr;
     }
-    auto answer = std::make_unique<Answer>(file, own, patience);
-    if (!answer->ask(length, why)) return nullptr;
-    return answer;
+    auto s = std::make_unique<Answer>(file, own, patience);
+    return s->ask(answer, why) ? std::move(s) : nullptr;
 }
 
 } // namespace updraft::macosx

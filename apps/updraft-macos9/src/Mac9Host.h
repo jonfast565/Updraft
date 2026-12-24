@@ -1,5 +1,6 @@
 #pragma once
 #include "InternetSettings.h"
+#include "Tls.h"
 #include "updraft/lite/Host.h"
 
 #include <functional>
@@ -24,6 +25,11 @@ public:
     std::string refusal(const InstallerSpec &spec, const std::string &extension) const override;
     lite::RunResult run(const lite::RunRequest &request) override;
 
+    // Mac OS 9 has no https and no random numbers: both are this client's own. What a person does with mouse and keys, and when, helps.
+    bool securesItself() const override { return true; }
+    std::unique_ptr<lite::Stream> secured(std::unique_ptr<lite::Stream> plain, const std::string &server, std::string *why) override;
+    void happened(const void *event, std::size_t size);
+
     lite::ProxySettings proxies() const override { return InternetSettings::proxies(); }
     // An archive's application takes the place of the one before. MacBinary installers never say how they ended.
     bool replaces(const std::string &extension) const override { return extension == ".sit"; }
@@ -37,6 +43,10 @@ public:
 
 private:
     static long secondsFromGmt();         // this Mac's clock minus GMT
+    static std::uint64_t microseconds();
+    static void gather(lite::RandomPool &random);
+
+    lite::Tls m_tls{*this, programFolder()};
 };
 
 } // namespace updraft::macos9

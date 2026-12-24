@@ -19,6 +19,8 @@
 // Not in Retro68's own headers; from Inside Macintosh.
 struct MapLocation { long latitude, longitude, gmtDelta; };
 extern "C" pascal void ReadLocation(MapLocation *where);
+struct UnsignedWide { unsigned long hi, lo; };
+extern "C" pascal void Microseconds(UnsignedWide *sinceStart);
 
 namespace updraft::macos9 {
 
@@ -66,6 +68,43 @@ std::unique_ptr<lite::Stream> Mac9Host::open(const std::string &path, bool write
 std::unique_ptr<lite::Stream> Mac9Host::connect(const std::string &server, int port, std::string *why)
 {
     return MacTcp::connect(server, port, kPatience, [this] { working({}); }, why);
+}
+
+std::uint64_t Mac9Host::microseconds()
+{
+    UnsignedWide t = {};
+    Microseconds(&t);
+    return std::uint64_t(t.hi) << 32 | t.lo;
+}
+
+void Mac9Host::happened(const void *event, std::size_t size)
+{
+    m_tls.random().add(event, size);
+    m_tls.random().number(microseconds());
+}
+
+void Mac9Host::gather(lite::RandomPool &random)
+{
+    Point mouse = {};
+    ProcessSerialNumber self = {};
+    unsigned long now = 0;
+    GetMouse(&mouse);
+    GetCurrentProcess(&self);
+    GetDateTime(&now);
+    random.number(mouse);
+    random.number(self);
+    random.number(now);
+    random.number(TickCount());
+    random.number(FreeMem());
+    random.number(TempFreeMem());
+    random.number(microseconds());
+}
+
+std::unique_ptr<lite::Stream> Mac9Host::secured(std::unique_ptr<lite::Stream> plain, const std::string &server, std::string *why)
+{
+    m_tls.gather = &Mac9Host::gather;
+    m_tls.clock = &Mac9Host::microseconds;
+    return m_tls.over(std::move(plain), server, why);
 }
 
 std::string Mac9Host::programFolder()

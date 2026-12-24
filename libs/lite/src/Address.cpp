@@ -1,5 +1,6 @@
 #include "updraft/lite/Address.h"
 
+#include "updraft/base/Redirect.h"
 #include "updraft/base/Text.h"
 #include "updraft/base/Url.h"
 
@@ -57,6 +58,25 @@ std::optional<Address> Address::parse(std::string_view text, const Paths &paths,
     if (a.m_kind == Kind::Gopher) path = Url::percentDecode(path);
     if (path.size() > 500 || std::any_of(path.begin(), path.end(), [](unsigned char c) { return c < 0x20 || c >= 0x7f; })) return fail("source.url has a folder this client cannot ask for");
     a.m_path = path;
+    return a;
+}
+
+std::optional<Address> Address::redirected(std::string_view location, std::string *why) const
+{
+    constexpr std::size_t kLongest = 4096;   // some servers put a signature into it
+    const auto fail = [why](std::string m) { *why = std::move(m); return std::nullopt; };
+    const auto hop = base::Redirect::check(text(), text(), location.substr(0, kLongest + 1));
+    if (!hop.allowed) return fail(hop.reason);
+    const auto url = Url::parse(hop.target);
+    if (!url || hop.target.size() > kLongest || !plainServer(url->host()) || !url->userInfo().empty() || url->port() == 0) return fail("that address cannot be used here");
+    if (!m_servers.empty() && std::find(m_servers.begin(), m_servers.end(), url->host()) == m_servers.end())
+        return fail("the settings do not allow " + url->host() + " (external_installers.hosts)");
+    Address a = *this;
+    a.m_kind = url->scheme() == "https" ? Kind::Https : Kind::Http;
+    a.m_server = url->host();
+    a.m_port = url->port() > 0 ? url->port() : a.usualPort();
+    a.m_path = url->path() + (url->hasQuery() ? "?" + url->query() : std::string());
+    if (std::any_of(a.m_path.begin(), a.m_path.end(), [](unsigned char c) { return c <= 0x20 || c >= 0x7f; })) return fail("that address cannot be used here");
     return a;
 }
 

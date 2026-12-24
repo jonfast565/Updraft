@@ -38,9 +38,15 @@ std::unique_ptr<Stream> Host::connect(const std::string &, int, std::string *why
     return nullptr;
 }
 
-std::unique_ptr<Stream> Host::fetch(const Address &, const std::optional<Proxy> &, std::int64_t *, std::string *why)
+std::unique_ptr<Stream> Host::fetch(const Address &, const std::optional<Proxy> &, Answer *, std::string *why)
 {
     *why = "this client cannot fetch that";
+    return nullptr;
+}
+
+std::unique_ptr<Stream> Host::secured(std::unique_ptr<Stream>, const std::string &, std::string *why)
+{
+    *why = "this client has no https";
     return nullptr;
 }
 

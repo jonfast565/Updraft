@@ -48,6 +48,7 @@ private:
             m_s.asked.emplace_back(from, n);
             m_answer = m_s.answer(m_s.asked.back());
             if (m_s.change) m_answer = m_s.change(m_answer);
+            m_at = 0;
             return true;
         }
         std::ptrdiff_t read(char *to, std::size_t max) override
@@ -72,6 +73,7 @@ private:
     {
         const bool http = request.compare(0, 4, "GET ") == 0;
         const std::string path = http ? request.substr(4, request.find(' ', 4) - 4) : request.substr(0, request.find('\r'));
+        if (request.compare(0, 8, "CONNECT ") == 0) return "HTTP/1.0 200 Connection established\r\n\r\n";
         const auto bytes = path.compare(0, 8, "/updates") == 0 ? base::Fs::readFile(m_root + base::Url::percentDecode(path.substr(8)), 1 << 24) : std::nullopt;
         if (!http) return bytes ? *bytes : "3Not here\t\terror.host\t1\r\n.\r\n";
         if (!bytes) return "HTTP/1.1 404 Not Found\r\nContent-Length: 4\r\n\r\ngone";
@@ -313,6 +315,84 @@ public:
         REQUIRE(contains(why, "not the file the publisher signed"));
     }
 
+    // https of this client's own: the certificate is asked for before a word is said, and a proxy only passes things on.
+    void securesItself()
+    {
+        Setup s("http://server/updates");
+        s.m.ownHttps = true;
+        std::string why;
+        const Paths paths(Paths::Style::Posix);
+        const auto from = [&](const char *url) { return *Address::parse(url, paths, &why, s.m.speaksHttps()); };
+        REQUIRE(lite::Files::read(s.m, from("https://server/updates/channels.json"), 1 << 20, &why));
+        UPDRAFT_COMPARE(s.server.last, std::string("server:443"));
+        UPDRAFT_COMPARE(s.m.securedFor, std::vector<std::string>{"server"});
+        REQUIRE(contains(s.server.asked[0], "GET /updates/channels.json HTTP/1.0\r\nHost: server\r\n"));
+
+        s.server.asked.clear();
+        s.m.useProxy(*lite::Proxy::parse("http://vera:secret@gate:3128", &why));
+        REQUIRE(lite::Files::read(s.m, from("https://server/updates/channels.json"), 1 << 20, &why));
+        UPDRAFT_COMPARE(s.server.last, std::string("gate:3128"));
+        REQUIRE(contains(s.server.asked[0], "CONNECT server:443 HTTP/1.0\r\n"));
+        REQUIRE(contains(s.server.asked[0], "Proxy-Authorization"));
+        REQUIRE((contains(s.server.asked[1], "GET /updates/") && !contains(s.server.asked[1], "Authorization")));   // the server never sees the password
+
+        s.server.change = [](const std::string &) { return std::string("HTTP/1.0 407 Who are you\r\n\r\n"); };
+        REQUIRE(!lite::Files::read(s.m, from("https://server/updates/channels.json"), 1 << 20, &why));
+        REQUIRE(contains(why, "The proxy gate: it asks for a name and password"));
+        s.m.useProxy({});
+        s.server.asked.clear();
+        s.m.distrusted = "server";
+        REQUIRE(!lite::Files::read(s.m, from("https://server/updates/channels.json"), 1 << 20, &why));
+        UPDRAFT_COMPARE(why, std::string("server: its certificate is for another server"));
+        REQUIRE(s.server.asked.empty());
+    }
+
+    // An old system's own https may be too old for a server that this client can still reach.
+    void helpsASystemWithOldHttps()
+    {
+        Setup s("http://server/updates");
+        s.m.https = s.m.ownHttps = true;   // the system's own finds nothing
+        std::string why;
+        REQUIRE(lite::Files::read(s.m, *Address::parse("https://server/updates/channels.json", Paths(Paths::Style::Posix), &why, true), 1 << 20, &why));
+        UPDRAFT_COMPARE(s.m.fetched.size(), std::size_t(1));
+        UPDRAFT_COMPARE(s.m.securedFor.size(), std::size_t(1));
+    }
+
+    void followsAServer()
+    {
+        const auto read = [](Setup &s, const char *url, std::vector<std::string> only = {}) {
+            std::string why;
+            auto a = *Address::parse(url, Paths(Paths::Style::Posix), &why, true);
+            a.stayOn(std::move(only));
+            return lite::Files::read(s.m, a, 1 << 20, &why) ? std::string() : why;
+        };
+        const auto sending = [](Setup &s, std::string to) {
+            s.server.change = [&s, to](const std::string &a) { return s.server.asked.size() == 1 ? "HTTP/1.1 302 Found\r\nLocation: " + to + "\r\n\r\n" : a; };
+            s.server.asked.clear();
+        };
+        Setup s("http://server/updates");
+        s.m.ownHttps = true;
+        const char *kFile = "https://server/old/channels.json";
+        sending(s, "https://cdn.example/updates/channels.json?sig=a%2Fb&t=1");
+        UPDRAFT_COMPARE(read(s, kFile), std::string("cdn.example: it does not have that file (/updates/channels.json?sig=a%2Fb&t=1)"));   // asked for with all of it
+        sending(s, "/updates/channels.json");
+        UPDRAFT_COMPARE(read(s, kFile), std::string());
+        sending(s, "https://cdn.example/updates/channels.json");
+        UPDRAFT_COMPARE(read(s, kFile, {"server", "cdn.example"}), std::string());
+        sending(s, "https://cdn.example/updates/channels.json");
+        REQUIRE(contains(read(s, kFile, {"server"}), "do not allow cdn.example"));
+        for (const char *bad : {"http://server/updates/channels.json", "ftp://server/x", "https://[::1]/x", "https://a:b@server/x", "https://server:0/x"}) {
+            sending(s, bad);
+            const std::string why = read(s, kFile);
+            REQUIRE_MESSAGE(contains(why, "elsewhere"), (std::string(bad) + ": " + why));
+            UPDRAFT_COMPARE(s.server.asked.size(), std::size_t(1));
+        }
+        s.server.asked.clear();
+        s.server.change = [](const std::string &) { return std::string("HTTP/1.1 301 Moved\r\nLocation: /round\r\n\r\n"); };
+        REQUIRE(contains(read(s, kFile), "from place to place"));
+        UPDRAFT_COMPARE(s.server.asked.size(), std::size_t(Download::kMostHops + 1));
+    }
+
     void saysWhatWentWrong()
     {
         for (const char *url : kBoth) {
@@ -385,6 +465,9 @@ UPDRAFT_CASE(TstLiteNetwork, aBrokenConnectionInstallsNothing)
 UPDRAFT_CASE(TstLiteNetwork, asksAProxy)
 UPDRAFT_CASE(TstLiteNetwork, whoIsReachedWithoutAProxy)
 UPDRAFT_CASE(TstLiteNetwork, letsTheSystemFetch)
+UPDRAFT_CASE(TstLiteNetwork, securesItself)
+UPDRAFT_CASE(TstLiteNetwork, helpsASystemWithOldHttps)
+UPDRAFT_CASE(TstLiteNetwork, followsAServer)
 UPDRAFT_CASE(TstLiteNetwork, saysWhatWentWrong)
 UPDRAFT_CASE(TstLiteNetwork, onlyAPlainAnswerCounts)
 UPDRAFT_CASE(TstLiteNetwork, anEndlessHeadOrFileStops)

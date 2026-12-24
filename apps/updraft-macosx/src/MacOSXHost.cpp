@@ -69,6 +69,17 @@ bool MacOSXHost::makeFolder(const std::string &path)
 
 std::unique_ptr<lite::Stream> MacOSXHost::connect(const std::string &server, int port, std::string *why) { return Tcp::connect(server, port, kPatience, why); }
 
+std::unique_ptr<lite::Stream> MacOSXHost::secured(std::unique_ptr<lite::Stream> plain, const std::string &server, std::string *why)
+{
+    m_tls.gather = [](lite::RandomPool &random) {
+        char bytes[32];
+        const int f = ::open("/dev/urandom", O_RDONLY);
+        if (f >= 0 && ::read(f, bytes, sizeof bytes) == long(sizeof bytes)) random.trust(bytes, sizeof bytes);
+        if (f >= 0) ::close(f);
+    };
+    return m_tls.over(std::move(plain), server, why);
+}
+
 std::string MacOSXHost::programFolder()
 {
     char path[PATH_MAX], real[PATH_MAX];

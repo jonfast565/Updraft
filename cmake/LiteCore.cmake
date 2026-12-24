@@ -18,6 +18,8 @@ updraft_old_source(sodium libsodium-1.0.22.tar.gz adbdd8f16149e81ac6078a03aca6fc
                    https://download.libsodium.org/libsodium/releases/libsodium-1.0.22.tar.gz)
 updraft_old_source(utf8proc utf8proc-2.12.0.tar.gz f564011d38b2888d583d510b08e69ffa15aa117155db1b9b49ef1dfe1fa25111
                    https://github.com/JuliaStrings/utf8proc/archive/refs/tags/v2.12.0.tar.gz)
+updraft_old_source(mbedtls mbedtls-3.6.8.tar.bz2 bc54b818e87f49c0b3281dd85d24adaede0e63b4e822e3fbd49c005a38b9595b
+                   https://github.com/Mbed-TLS/mbedtls/releases/download/mbedtls-3.6.8/mbedtls-3.6.8.tar.bz2)
 
 set(_gen "${CMAKE_CURRENT_BINARY_DIR}/lite-include")
 
@@ -39,6 +41,24 @@ add_library(lite_utf8proc STATIC "${utf8proc_SOURCE_DIR}/utf8proc.c")
 target_include_directories(lite_utf8proc PUBLIC "${utf8proc_SOURCE_DIR}")
 target_compile_definitions(lite_utf8proc PUBLIC UTF8PROC_STATIC)
 
+# https for systems without it, or with one too old (libs/lite/cross/Tls.h). Only what mbedtls_lite.h asks for is compiled in.
+file(GLOB _mbedtls_files "${mbedtls_SOURCE_DIR}/library/*.c")
+list(FILTER _mbedtls_files EXCLUDE REGEX "/(psa_|net_sockets|entropy|timing|ssl_tls13|padlock|aesni|aesce)[^/]*$")
+add_library(lite_mbedtls STATIC ${_mbedtls_files})
+target_include_directories(lite_mbedtls PUBLIC "${mbedtls_SOURCE_DIR}/include" PRIVATE "${mbedtls_SOURCE_DIR}/library")
+target_include_directories(lite_mbedtls PUBLIC "${UPDRAFT_ROOT}/libs/lite/cross")
+target_compile_definitions(lite_mbedtls PUBLIC "MBEDTLS_CONFIG_FILE=\"mbedtls_lite.h\"")
+
+# The authorities whose certificates that https accepts: a file beside each client, which can be replaced when it is old.
+find_file(UPDRAFT_ROOTS NAMES cert.pem ca-certificates.crt PATHS /opt/homebrew/etc/ca-certificates /usr/local/etc/ca-certificates /etc/ssl/certs /etc/ssl NO_CMAKE_FIND_ROOT_PATH NO_DEFAULT_PATH
+          DOC "PEM file of the authorities the old clients trust for https (Mozilla's list)")
+if(NOT UPDRAFT_ROOTS)
+  message(FATAL_ERROR "Name a PEM file of certificate authorities with -DUPDRAFT_ROOTS=...")
+endif()
+function(updraft_old_roots target folder)
+  add_custom_command(TARGET ${target} POST_BUILD VERBATIM COMMAND ${CMAKE_COMMAND} -E copy_if_different "${UPDRAFT_ROOTS}" "${folder}/roots.pem")
+endfunction()
+
 # The export headers the main build generates; nothing is exported here.
 foreach(_lib IN ITEMS base model lite)
   string(TOUPPER ${_lib} _upper)
@@ -47,29 +67,30 @@ foreach(_lib IN ITEMS base model lite)
 endforeach()
 
 set(_core "")
-foreach(_f IN ITEMS Json Version Text Time LocalTime Url Crypto)
+foreach(_f IN ITEMS Json Version Text Time LocalTime Url Redirect Crypto)
   list(APPEND _core "${UPDRAFT_ROOT}/libs/base/src/${_f}.cpp")
 endforeach()
 foreach(_f IN ITEMS InstallGate InstallSchedule KeyChain Manifest Policy Rollout SignedDocument TrustedKeys)
   list(APPEND _core "${UPDRAFT_ROOT}/libs/model/src/${_f}.cpp")
 endforeach()
-foreach(_f IN ITEMS Paths Address Proxy Download Host Files Config State Release Engine Cli MacBinary Charset View Contents
+foreach(_f IN ITEMS Paths Address Proxy RandomPool Download Host Files Config State Release Engine Cli MacBinary Charset View Contents
         Payload StuffIt stuffit/Archive stuffit/Fork stuffit/PrefixCode stuffit/OldMethods stuffit/Method13 stuffit/Arsenic)
   list(APPEND _core "${UPDRAFT_ROOT}/libs/lite/src/${_f}.cpp")
 endforeach()
-add_library(updraft_lite_core STATIC ${_core} "${UPDRAFT_ROOT}/libs/lite/cross/NoRandom.cpp")
+add_library(updraft_lite_core STATIC ${_core} "${UPDRAFT_ROOT}/libs/lite/cross/NoRandom.cpp" "${UPDRAFT_ROOT}/libs/lite/cross/Tls.cpp")
 target_compile_features(updraft_lite_core PUBLIC cxx_std_20)
 target_include_directories(updraft_lite_core PUBLIC "${UPDRAFT_ROOT}/libs/base/include" "${UPDRAFT_ROOT}/libs/model/include"
   "${UPDRAFT_ROOT}/libs/lite/include" "${UPDRAFT_ROOT}/libs/lite/cross" "${_gen}")
-target_link_libraries(updraft_lite_core PUBLIC lite_sodium lite_utf8proc)
+target_link_libraries(updraft_lite_core PUBLIC lite_sodium lite_utf8proc lite_mbedtls)
 if(CMAKE_CXX_COMPILER_ID STREQUAL "AppleClang")
   target_compile_definitions(updraft_lite_core PRIVATE UPDRAFT_OLD_CHARCONV)   # the system's own C++ library, which may be old
 endif()
-foreach(_t IN ITEMS lite_sodium lite_utf8proc updraft_lite_core)
+foreach(_t IN ITEMS lite_sodium lite_utf8proc lite_mbedtls updraft_lite_core)
   target_compile_options(${_t} PRIVATE -ffunction-sections -fdata-sections)
 endforeach()
 target_link_options(updraft_lite_core INTERFACE $<IF:$<STREQUAL:${CMAKE_SYSTEM_NAME},Darwin>,-Wl$<COMMA>-dead_strip,-Wl$<COMMA>-gc-sections>)
 # In a Windows program an unwind table counts as a use of its function, so nothing with one is ever dropped. Without them
 # the functions that make keys go (tools/oldsystems/check_no_keys.py); nothing here throws through this code and catches it.
 target_compile_options(lite_sodium PRIVATE -fno-asynchronous-unwind-tables -fno-unwind-tables)
+target_compile_options(lite_mbedtls PRIVATE -fno-asynchronous-unwind-tables -fno-unwind-tables)
 set_source_files_properties("${UPDRAFT_ROOT}/libs/base/src/Crypto.cpp" PROPERTIES COMPILE_OPTIONS "-fno-exceptions;-fno-asynchronous-unwind-tables;-fno-unwind-tables")

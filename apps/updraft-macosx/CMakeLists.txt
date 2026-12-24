@@ -15,6 +15,7 @@ target_link_libraries(updraft-client PRIVATE updraft_lite_core "-framework Syste
 target_compile_options(updraft-client PRIVATE -Wall -Wextra -Wno-deprecated-declarations)   # the calls of 10.4 are old by now
 add_custom_command(TARGET updraft-client POST_BUILD VERBATIM
   COMMAND Python3::Interpreter "${UPDRAFT_ROOT}/tools/oldsystems/check_no_keys.py" ${CMAKE_NM} $<TARGET_FILE:updraft-client>)
+updraft_old_roots(updraft-client $<TARGET_FILE_DIR:updraft-client>)
 
 set(_window window/main.mm window/Controller.mm window/Controller.h window/MainView.mm window/MainView.h
             window/ClientTask.mm window/ClientTask.h window/Question.mm window/Question.h src/OldLibrary.cpp)

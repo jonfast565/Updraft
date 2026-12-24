@@ -42,7 +42,7 @@ public:
         AEInstallEventHandler(kCoreEventClass, kAEQuitApplication, NewAEEventHandlerUPP(&Application::quitAsked), 0, false);
     }
 
-    Application(macos9::Mac9Host &host, lite::Cli &cli) : m_window(cli, [&host] { return host.now(); })
+    Application(macos9::Mac9Host &host, lite::Cli &cli) : m_window(cli, [&host] { return host.now(); }), m_host(host)
     {
         host.onWorking = [this](const std::string &what) { m_window.working(what); };
     }
@@ -86,7 +86,9 @@ private:
 
     void pump(EventRecord &e, long sleep)
     {
-        if (WaitNextEvent(everyEvent, &e, sleep, nullptr)) handle(e);
+        if (!WaitNextEvent(everyEvent, &e, sleep, nullptr)) return;
+        m_host.happened(&e, sizeof e);
+        handle(e);
     }
 
     void handle(EventRecord &e)
@@ -162,6 +164,7 @@ private:
     }
 
     macos9::MainWindow m_window;
+    macos9::Mac9Host &m_host;
     static inline bool s_quit = false;
 };
 

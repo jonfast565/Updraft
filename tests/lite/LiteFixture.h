@@ -46,27 +46,38 @@ public:
     }
 
     // What a system may or may not have.
-    bool tellsEnds = true, replacesAll = false, https = false, signers = false;
+    bool tellsEnds = true, replacesAll = false, https = false, ownHttps = false, signers = false;
     std::string signer = "ACME";
     lite::ProxySettings system;
     lite::RunResult installedResult{lite::RunResult::End::Exited, 0, {}};
     std::vector<lite::RunRequest> installedRuns;
     std::vector<std::string> fetched;
     std::function<std::unique_ptr<lite::Stream>(const lite::Address &)> onFetch;
+    std::string elsewhere;                  // what the system's own fetch reports with its refusal
+    std::vector<std::string> securedFor;    // the servers whose certificate was asked for
+    std::string distrusted;
 
     bool tellsHowItEnded() const override { return tellsEnds; }
     bool replaces(const std::string &) const override { return replacesAll; }
     bool secure() const override { return https; }
+    bool securesItself() const override { return ownHttps; }
+    std::unique_ptr<lite::Stream> secured(std::unique_ptr<lite::Stream> plain, const std::string &server, std::string *why) override
+    {
+        securedFor.push_back(server);
+        if (server != distrusted) return plain;
+        *why = "its certificate is for another server";
+        return nullptr;
+    }
     bool checksSigners() const override { return signers; }
     std::string signerProblem(const std::string &, const std::string &subject) const override { return subject == signer ? "" : "It is signed by " + signer; }
     lite::ProxySettings proxies() const override { return system; }
     lite::RunResult runInstalled(const lite::RunRequest &r) override { installedRuns.push_back(r); return installedResult; }
-    std::unique_ptr<lite::Stream> fetch(const lite::Address &file, const std::optional<lite::Proxy> &proxy, std::int64_t *length, std::string *why) override
+    std::unique_ptr<lite::Stream> fetch(const lite::Address &file, const std::optional<lite::Proxy> &proxy, Answer *answer, std::string *why) override
     {
         fetched.push_back((proxy ? proxy->text() + " " : "") + file.text());
-        *length = -1;
+        answer->length = -1;
         auto s = onFetch ? onFetch(file) : nullptr;
-        if (!s) *why = "it does not have that file";
+        if (!s) { *why = "it does not have that file"; answer->elsewhere = elsewhere; }
         return s;
     }
 

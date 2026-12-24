@@ -114,6 +114,15 @@ public:
         DWORD size = sizeof text - sizeof text[0];
         return m_w.headers(m_request, WINHTTP_QUERY_CONTENT_LENGTH, WINHTTP_HEADER_NAME_BY_INDEX, text, &size, WINHTTP_NO_HEADER_INDEX) ? wcstoll(text, nullptr, 10) : -1;
     }
+    std::string elsewhere() const
+    {
+        wchar_t text[4097] = {};
+        DWORD size = sizeof text - sizeof text[0];
+        if (!m_request || !m_w.headers(m_request, WINHTTP_QUERY_LOCATION, WINHTTP_HEADER_NAME_BY_INDEX, text, &size, WINHTTP_NO_HEADER_INDEX)) return {};
+        std::string out;
+        for (const wchar_t *c = text; *c; ++c) out += *c < 0x7f ? char(*c) : ' ';   // a space is refused as an address
+        return out;
+    }
     std::ptrdiff_t read(char *to, std::size_t max) const
     {
         DWORD n = 0;
@@ -197,13 +206,13 @@ private:
 
 bool NtWeb::there() { return WinHttp::get() != nullptr; }
 
-std::unique_ptr<lite::Stream> NtWeb::fetch(const lite::Address &file, const std::optional<lite::Proxy> &own, int patience, std::int64_t *length, std::string *why)
+std::unique_ptr<lite::Stream> NtWeb::fetch(const lite::Address &file, const std::optional<lite::Proxy> &own, int patience, lite::Host::Answer *answer, std::string *why)
 {
     const WinHttp *w = WinHttp::get();
     if (!w) { *why = "this Windows cannot fetch that"; return nullptr; }
     auto request = std::make_unique<Request>(*w, file, own, patience);
-    if (!request->ask(why)) return nullptr;
-    *length = request->length();
+    if (!request->ask(why)) { answer->elsewhere = request->elsewhere(); return nullptr; }
+    answer->length = request->length();
     return std::make_unique<Answer>(std::move(request));
 }
 

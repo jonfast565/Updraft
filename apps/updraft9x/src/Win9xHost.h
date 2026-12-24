@@ -1,5 +1,6 @@
 #pragma once
 #include "NtFeatures.h"
+#include "Tls.h"
 #include "updraft/lite/Host.h"
 
 #include <memory>
@@ -24,7 +25,10 @@ public:
     bool tellsHowItEnded() const override { return true; }
     lite::ProxySettings proxies() const override;
     bool secure() const override;
-    std::unique_ptr<lite::Stream> fetch(const lite::Address &file, const std::optional<lite::Proxy> &proxy, std::int64_t *length, std::string *why) override;
+    std::unique_ptr<lite::Stream> fetch(const lite::Address &file, const std::optional<lite::Proxy> &proxy, Answer *answer, std::string *why) override;
+    // 95 to NT 4 have no https of their own, and XP's is too old for today's servers.
+    bool securesItself() const override { return true; }
+    std::unique_ptr<lite::Stream> secured(std::unique_ptr<lite::Stream> plain, const std::string &server, std::string *why) override;
     bool checksSigners() const override;
     std::string signerProblem(const std::string &file, const std::string &subject) const override;
 
@@ -42,6 +46,8 @@ private:
     static lite::RunResult runScript(const lite::RunRequest &request);
     static lite::RunResult runCommandScript(const lite::RunRequest &request);   // from NT on
     static lite::RunResult judge(const Ended &e, const lite::RunRequest &request, bool trusted);
+
+    lite::Tls m_tls{*this, programFolder()};
 };
 
 } // namespace updraft::win9x

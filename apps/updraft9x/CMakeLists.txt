@@ -28,7 +28,7 @@ function(updraft_old_windows client window nt)
     endforeach()
   endif()
   add_executable(${client} src/main.cpp src/Win9xHost.cpp src/Win9xHost.h src/BatchWrapper.cpp src/BatchWrapper.h src/NtFeatures.h src/NtSystem.cpp src/NtSystem.h
-    src/NtWeb.cpp src/NtWeb.h src/NtSigner.cpp src/NtSigner.h src/NtService.cpp src/NtService.h src/SystemDll.h src/SystemProxy.cpp src/SystemProxy.h
+    src/NtWeb.cpp src/NtWeb.h src/NtSigner.cpp src/NtSigner.h src/NtService.cpp src/NtService.h src/SystemDll.h src/SystemProxy.cpp src/SystemProxy.h src/SystemRandom.cpp src/SystemRandom.h
     src/Winsock.cpp src/Winsock.h src/client.rc)
   target_link_libraries(${client} PRIVATE updraft_lite_core)
   target_compile_options(${client} PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-Wall;-Wextra;-Wno-cast-function-type>)
@@ -44,6 +44,7 @@ function(updraft_old_windows client window nt)
   if(nt)
     set_target_properties(${client} ${window} PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/nt")
   endif()
+  updraft_old_roots(${client} $<TARGET_FILE_DIR:${client}>)
   # Checked on every build: the client cannot make a key.
   add_custom_command(TARGET ${client} POST_BUILD VERBATIM
     COMMAND Python3::Interpreter "${UPDRAFT_ROOT}/tools/oldsystems/check_no_keys.py" ${CMAKE_NM} $<TARGET_FILE:${client}>
