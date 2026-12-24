@@ -1,4 +1,4 @@
-// updraft-setup: installer / uninstaller front-end. Silent (/S) runs need no display; otherwise a QWizard is shown.
+// updraft-setup: installer / uninstaller front-end. Silent (/S) runs need no display; otherwise the wizard is shown.
 // With a package appended to this executable (updraftctl sfx) it is a single-file installer.
 #include "updraft/setup/Elevation.h"
 #include "updraft/setup/SetupSession.h"
@@ -13,11 +13,11 @@
 #endif
 // UPDRAFT_SETUP_CLI_ONLY builds the self-contained stub (no Qt, no wizard): silent installs only.
 #ifndef UPDRAFT_SETUP_CLI_ONLY
-#include "updraft/setup_ui/SetupWizard.h"
+#include "updraft/quick_style/Graphics.h"
+#include "updraft/setup_ui/SetupNotices.h"
+#include "updraft/setup_ui/SetupWindow.h"
+#include "updraft/setup_ui/Translations.h"
 #include <QApplication>
-#include <QCoreApplication>
-#include <QMessageBox>
-#include <QProgressDialog>
 #endif
 
 using namespace updraft;
@@ -101,18 +101,20 @@ int main(int argc, char **argv)
         return Usage;
     }
 #else
+    const quick_style::Graphics graphics(argc, argv);   // first: it starts setup again when the graphics fail
     // A silent run must not need a display; the wizard needs QApplication.
     std::unique_ptr<QCoreApplication> app;
     if (opt.silent) app = std::make_unique<QCoreApplication>(argc, argv);
     else app = std::make_unique<QApplication>(argc, argv);
     QCoreApplication::setApplicationName(QStringLiteral("updraft-setup"));
-    updraft::setup_ui::installTranslations(QString::fromStdString(opt.language));
+    QGuiApplication::setQuitOnLastWindowClosed(false);   // "Preparing setup" goes before the wizard comes
+    setup_ui::Translations::install(QString::fromStdString(opt.language));
 #endif
 
     auto fail = [&](const std::string &msg, int code) {
         if (opt.silent) err << "updraft-setup: " << msg << '\n';
 #ifndef UPDRAFT_SETUP_CLI_ONLY
-        else QMessageBox::critical(nullptr, QStringLiteral("Setup"), QString::fromStdString(msg));
+        else setup_ui::Refusal(QString::fromStdString(msg)).exec();
 #else
         else err << "updraft-setup: " << msg << '\n';
 #endif
@@ -128,17 +130,10 @@ int main(int argc, char **argv)
         session.setLoadProgress([&](double f, const std::string &stage) { prepBar->update(f, stage); });
     }
 #ifndef UPDRAFT_SETUP_CLI_ONLY
-    std::unique_ptr<QProgressDialog> prepDialog;
+    std::unique_ptr<setup_ui::Preparing> preparing;
     if (!opt.silent && !opt.uninstall) {
-        prepDialog = std::make_unique<QProgressDialog>(QObject::tr("Preparing setup…"), QString(), 0, 1000);
-        prepDialog->setWindowTitle(QStringLiteral("Setup"));
-        prepDialog->setMinimumDuration(400);                  // small packages never show it
-        prepDialog->setAutoClose(true);
-        session.setLoadProgress([&](double f, const std::string &stage) {
-            prepDialog->setLabelText(QObject::tr("Preparing setup: %1…").arg(QString::fromStdString(stage).toLower()));
-            prepDialog->setValue(int(f * 1000));
-            QCoreApplication::processEvents(QEventLoop::ExcludeUserInputEvents);
-        });
+        preparing = std::make_unique<setup_ui::Preparing>();
+        session.setLoadProgress([&](double f, const std::string &stage) { preparing->update(f, QString::fromStdString(stage)); });
     }
 #endif
     const bool modify = !opt.modifyDir.empty(), repair = !opt.repairDir.empty();
@@ -154,14 +149,14 @@ int main(int argc, char **argv)
     } else if (!session.load(&e)) {
         prepBar.reset();
 #ifndef UPDRAFT_SETUP_CLI_ONLY
-        prepDialog.reset();
+        preparing.reset();
 #endif
         return fail(e, Failed);
     }
     if (prepBar) prepBar->finish();
     prepBar.reset();
 #ifndef UPDRAFT_SETUP_CLI_ONLY
-    prepDialog.reset();
+    preparing.reset();
 #endif
 
     // Relaunch with elevation when the script asks for it (never for dry runs, sandboxes or when already elevated).
@@ -193,11 +188,12 @@ int main(int argc, char **argv)
 #ifdef UPDRAFT_SETUP_CLI_ONLY
     return Usage;   // unreachable: non-silent runs were refused above
 #else
-    using updraft::setup_ui::SetupWizard;
-    SetupWizard wizard(session, opt.uninstall ? SetupWizard::Uninstall : modify ? SetupWizard::Modify : repair ? SetupWizard::Repair : SetupWizard::Install);
-    wizard.show();
+    using setup_ui::Mode;
+    setup_ui::SetupWindow window(session, opt.uninstall ? Mode::Uninstall : modify ? Mode::Modify : repair ? Mode::Repair : Mode::Install);
+    window.show();
+    QGuiApplication::setQuitOnLastWindowClosed(true);
     app->exec();
-    if (!wizard.finished()) return Cancelled;
-    return wizard.result().ok ? Ok : Failed;
+    if (!window.wizard()->finished()) return Cancelled;
+    return window.wizard()->result().ok ? Ok : Failed;
 #endif
 }

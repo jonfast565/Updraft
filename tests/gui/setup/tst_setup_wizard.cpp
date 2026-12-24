@@ -1,27 +1,20 @@
 #include "../support/QtSetupFixture.h"
 #include "../support/QtCustomPageSupport.h"
-#include <QCheckBox>
 #include <QJsonObject>
 #include <QJsonDocument>
 #include <QJsonArray>
 #include <QDirIterator>
-#include <QLabel>
-#include <QComboBox>
-#include <QLineEdit>
 #include <QProcess>
-#include <QProgressBar>
-#include <QPushButton>
 #include <QPainter>
-#include <QPlainTextEdit>
 #include <QRegularExpression>
-#include <QWizardPage>
 #include <algorithm>
 #include <functional>
 #include "../../support/TestUtil.h"
 #include "QtTestUtil.h"
 #include "updraft/base/Text.h"
-#include "updraft/setup_ui/SetupWizard.h"
-#include "../support/Snap.h"
+#include "updraft/setup_ui/SetupWindow.h"
+#include "updraft/setup_ui/Translations.h"
+#include "../support/SetupLook.h"
 #include <QCoreApplication>
 
 #include <QTemporaryDir>
@@ -31,8 +24,10 @@
 using namespace updraft;
 using namespace updraft::setup;
 using namespace updraft::setup_ui;
+using updraft::test::QuickLook;
+using updraft::test::SetupLook;
 
-// Drives the real QWizard (offscreen platform) through every page of the example installer.
+// Drives the real setup window (offscreen platform) through every page of the example installer.
 class TstSetupWizard : public QObject {
     QTemporaryDir m_dir;
     QString root, upkg;
@@ -56,23 +51,32 @@ public:
         SetupSession s(o);
         std::string err;
         REQUIRE_MESSAGE(s.load(&err), err.c_str());
-        SetupWizard w(s, SetupWizard::Install);
-        w.show();
-        UPDRAFT_COMPARE(w.currentPage()->title().startsWith("Install "), true);
-        REQUIRE_MESSAGE(w.button(QWizard::CancelButton)->isVisible(), "an installer can always be cancelled (Qt hides Cancel on macOS by default)");
-        UPDRAFT_COMPARE(w.buttonText(QWizard::CommitButton), QStringLiteral("Install"));
-        updraft::test::snap(&w, "6-wizard-welcome");
+        SetupLook w(s);
+        UPDRAFT_COMPARE(w.title().startsWith("Install "), true);
+        REQUIRE_MESSAGE(w.enabled("cancel"), "an installer can always be cancelled");
+        REQUIRE(!w.shows("back"));
+        UPDRAFT_COMPARE(w.text("next"), QStringLiteral("Next >"));
+        UPDRAFT_COMPARE(QuickLook::unnamed(w.window()), QString());
+        w.snap("01-welcome");
         w.next();                                                   // directory
-        w.setField("installDir", root + "/sb1/chosen");
-        UPDRAFT_TRY_COMPARE(w.currentPage()->title(), QStringLiteral("Installation folder"), 5000);
-        updraft::test::snap(&w, "7-wizard-folder");
-        w.next();                                                   // hello.uds declares no components page: straight to installing
-        UPDRAFT_TRY_MESSAGE(w.finished(), "installation did not finish", 5000);
-        REQUIRE_MESSAGE(w.result().ok, qPrintable(updraft::test::q(w.result().error)));
-        UPDRAFT_TRY_COMPARE(w.currentPage()->title(), QStringLiteral("Finished"), 5000);
-        updraft::test::snap(&w, "9-wizard-finished");
+        UPDRAFT_COMPARE(w.title(), QStringLiteral("Installation folder"));
+        w.type("installDir", root + "/sb1/chosen");
+        UPDRAFT_COMPARE(w.problems().size(), 1);                    // the space it takes, no problem
+        REQUIRE_MESSAGE(w.problems().first().startsWith("Required: "), qPrintable(w.problems().first()));
+        UPDRAFT_COMPARE(w.text("next"), QStringLiteral("Install"));   // hello.uds declares no components page: straight to installing
+        UPDRAFT_COMPARE(QuickLook::unnamed(w.window()), QString());
+        w.snap("02-folder");
+        w.next();
+        w.finish();
+        REQUIRE_MESSAGE(w->result().ok, qPrintable(w.error()));
+        UPDRAFT_COMPARE(w.title(), QStringLiteral("Installed"));
+        UPDRAFT_COMPARE(w.text("next"), QStringLiteral("Finish"));
+        REQUIRE((!w.shows("cancel") && !w.shows("back")));
+        w.snap("03-installed");
         REQUIRE(QFileInfo::exists(root + "/sb1/chosen/bin"));
         REQUIRE_MESSAGE(!QFileInfo::exists(root + "/sb1/chosen/data"), "the optional section must not be installed by default");
+        w.next();
+        REQUIRE(!w.window()->isVisible());
     }
 
     // ---------- custom pages ----------
@@ -99,31 +103,26 @@ public:
         REQUIRE_MESSAGE((prep.size() >= 3 && prep.last() == 1.0), "preparing a package reports its progress");
         for (int i = 1; i < prep.size(); ++i) REQUIRE(prep[i] >= prep[i - 1]);
 
-        SetupWizard w(s, SetupWizard::Install);
-        QList<int> overall;
+        SetupLook w(s);
+        UPDRAFT_COMPARE(w.text("next"), QStringLiteral("Install"));   // the script has only `Page instfiles`; still a button starts it
+        QList<double> overall;
         QList<qint64> stepBytes;
-        bool snapped = false;
-        auto *bar = w.page(w.installPageId())->findChild<QProgressBar *>("progress:overall");
-        auto *stepBar = w.page(w.installPageId())->findChild<QProgressBar *>("progress:stepBar");
-        auto *time = w.page(w.installPageId())->findChild<QLabel *>("progress:time");
-        auto *step = w.page(w.installPageId())->findChild<QLabel *>("progress:step");
-        REQUIRE((bar && stepBar && time && step));
-        connect(&w, &SetupWizard::stepProgressChanged, this, [&](qint64 d, qint64 t, const QString &) {
+        const auto bar = [&] { return QuickLook::item(w.window(), "progress:overall")->property("value").toDouble(); };
+        connect(w->run(), &SetupRun::stepProgress, this, [&](qint64 d, qint64 t, const QString &) {
             stepBytes << d;
-            overall << bar->value();
-            if (!snapped && bar->value() > 450) { snapped = true; updraft::test::snap(&w, "10-wizard-installing", false); }
+            overall << bar();
+            REQUIRE_MESSAGE(w.text("progress:time").contains("elapsed"), qPrintable(w.text("progress:time")));
+            REQUIRE_MESSAGE(w.text("progress:step").startsWith("Step "), qPrintable(w.text("progress:step")));
+            REQUIRE_MESSAGE(!w.shows("progress:stepBar"), "one package has one bar");
             UPDRAFT_COMPARE(t, qint64(48) << 20);
         });
-        w.show();
-        UPDRAFT_TRY_MESSAGE(w.finished(), "installation did not finish", 5000);
-        REQUIRE_MESSAGE(w.result().ok, qPrintable(updraft::test::q(w.result().error)));
+        w.next();
+        w.finish();
+        REQUIRE_MESSAGE(w->result().ok, qPrintable(w.error()));
         REQUIRE_MESSAGE(stepBytes.size() >= 2, "a big step must report bytes as it goes");
         UPDRAFT_COMPARE(stepBytes.last(), qint64(48) << 20);
         for (int i = 1; i < overall.size(); ++i) REQUIRE(overall[i] >= overall[i - 1]);   // never backwards
-        REQUIRE_MESSAGE(std::adjacent_find(overall.begin(), overall.end(), std::not_equal_to<int>()) != overall.end(), "the bar moves within the step");
-        REQUIRE_MESSAGE(time->text().contains("elapsed"), qPrintable(time->text()));
-        REQUIRE_MESSAGE(step->text().startsWith("Step "), qPrintable(step->text()));
-        UPDRAFT_COMPARE(bar->value(), 1000);
+        REQUIRE_MESSAGE(std::adjacent_find(overall.begin(), overall.end(), std::not_equal_to<double>()) != overall.end(), "the bar moves within the step");
     }
 
     void customPageCompileErrors()
@@ -197,22 +196,17 @@ public:
         SetupSession s(o);
         std::string loadErr;
         REQUIRE_MESSAGE(s.load(&loadErr), loadErr.c_str());
-        SetupWizard w(s, SetupWizard::Install);
-        w.show();
-        auto *port = w.currentPage()->findChild<QLineEdit *>("field:PORT");
-        auto *host = w.currentPage()->findChild<QLineEdit *>("field:HOST");
-        REQUIRE((port && host));
-        port->setText("22");
-        host->setText("example.org");
+        SetupLook w(s);
+        w.type("field:PORT", "22");
+        w.type("field:HOST", "example.org");
         w.next();
-        UPDRAFT_COMPARE(w.currentPage()->title(), QStringLiteral("Network"));
-        bool shown = false;
-        for (auto *l : w.currentPage()->findChildren<QLabel *>()) shown |= l->text().contains("only for localhost");
-        REQUIRE(shown);
-        host->setText("localhost");
+        UPDRAFT_COMPARE(w.title(), QStringLiteral("Network"));
+        REQUIRE_MESSAGE(w.text("pageProblem").contains("only for localhost"), qPrintable(w.text("pageProblem")));
+        w.type("field:HOST", "localhost");
+        REQUIRE(!w.shows("pageProblem"));
         w.next();
-        UPDRAFT_TRY_MESSAGE(w.finished(), "installation did not finish", 5000);
-        REQUIRE_MESSAGE(w.result().ok, qPrintable(updraft::test::q(w.result().error)));
+        w.finish();
+        REQUIRE_MESSAGE(w->result().ok, qPrintable(w.error()));
         UPDRAFT_COMPARE(updraft::test::readAll(root + "/vw/inst/net.txt"), QByteArray("localhost:22"));
     }
 
@@ -264,30 +258,29 @@ public:
         SetupSession s(o);
         std::string err;
         REQUIRE_MESSAGE(s.load(&err), err.c_str());
-        SetupWizard w(s, SetupWizard::Install);
-        w.show();
+        SetupLook w(s);
         w.next();                                                       // welcome -> custom page
-        UPDRAFT_TRY_COMPARE(w.currentPage()->title(), QStringLiteral("Options"), 5000);
-        auto *who = w.currentPage()->findChild<QLineEdit *>("field:WHO");
-        auto *mode = w.currentPage()->findChild<QComboBox *>("field:MODE");
-        auto *agree = w.currentPage()->findChild<QCheckBox *>("field:AGREE");
-        REQUIRE((who && mode && agree));
-        UPDRAFT_COMPARE(who->text(), QStringLiteral("anon"));
-        auto *data = w.currentPage()->findChild<QLineEdit *>("field:DATADIR");
-        REQUIRE(data);
-        UPDRAFT_COMPARE(data->text(), root + "/w1/inst/data");                 // "$INSTDIR/data" shown as the real folder
-        w.next();                                                       // unticked required checkbox: Next is refused
-        UPDRAFT_COMPARE(w.currentPage()->title(), QStringLiteral("Options"));
-        agree->setChecked(true);
-        who->setText("BAD NAME");
+        UPDRAFT_COMPARE(w.title(), QStringLiteral("Options"));
+        UPDRAFT_COMPARE(w.text("field:WHO"), QStringLiteral("anon"));
+        UPDRAFT_COMPARE(w.text("field:DATADIR"), root + "/w1/inst/data");   // "$INSTDIR/data" shown as the real folder
+        REQUIRE(!w.enabled("next"));                                    // the box has to be ticked, and beside the button it says so
+        UPDRAFT_COMPARE(w.why(), QStringLiteral("I agree must be ticked"));
+        REQUIRE_MESSAGE(w.problems().isEmpty(), "nobody is told off before touching anything");
+        w.type("field:WHO", "BAD NAME");
+        UPDRAFT_COMPARE(w.problems().size(), 1);                        // at the field, as it is typed
+        REQUIRE_MESSAGE(w.problems().first().startsWith("Your name 'BAD NAME' does not match"), qPrintable(w.problems().first()));
+        REQUIRE(w.click("field:AGREE"));
+        REQUIRE(!w.enabled("next"));                                    // pattern refused
+        UPDRAFT_COMPARE(QuickLook::unnamed(w.window()), QString());
+        w.snap("05-page-problem");
+        w.type("field:WHO", "alice");
+        REQUIRE((w.problems().isEmpty() && w.enabled("next")));
+        QuickLook::item(w.window(), "field:MODE")->forceActiveFocus();
+        w.key(Qt::Key_Down);
+        UPDRAFT_COMPARE(w->current<ScriptPage>()->field("MODE")->text(), QStringLiteral("safe"));
         w.next();
-        UPDRAFT_COMPARE(w.currentPage()->title(), QStringLiteral("Options"));  // pattern refused
-        updraft::test::snap(&w, "8-wizard-custom-page-validation");
-        who->setText("alice");
-        mode->setCurrentText("safe");
-        w.next();
-        UPDRAFT_TRY_MESSAGE(w.finished(), "installation did not finish", 5000);
-        REQUIRE_MESSAGE(w.result().ok, qPrintable(updraft::test::q(w.result().error)));
+        w.finish();
+        REQUIRE_MESSAGE(w->result().ok, qPrintable(w.error()));
         QFile f(root + "/w1/inst/answers.txt");
         REQUIRE(f.open(QIODevice::ReadOnly));
         UPDRAFT_COMPARE(QString::fromUtf8(f.readAll()), QString("who=alice mode=safe agree=1 data=%1/w1/inst/data").arg(root));
@@ -306,20 +299,16 @@ public:
         SetupSession s(o);
         std::string err;
         REQUIRE_MESSAGE(s.load(&err), err.c_str());
-        SetupWizard w(s, SetupWizard::Install);
-        w.show();
+        SetupLook w(s);
         w.next();
-        UPDRAFT_TRY_COMPARE(w.currentPage()->title(), QStringLiteral("Options"), 5000);
-        auto *data = w.currentPage()->findChild<QLineEdit *>("field:DATADIR");
-        w.currentPage()->findChild<QCheckBox *>("field:AGREE")->setChecked(true);
-        data->selectAll();
-        QTest::keyClicks(data, root + "/mine/$HOME");                   // typed by the user: literal, $ and all
+        REQUIRE(w.click("field:AGREE"));
+        w.type("field:DATADIR", root + "/mine/$HOME");                  // typed by the user: literal, $ and all
         w.back();                                                       // leaving and coming back keeps what was typed
         w.next();
-        UPDRAFT_COMPARE(data->text(), root + "/mine/$HOME");
+        UPDRAFT_COMPARE(w.text("field:DATADIR"), root + "/mine/$HOME");
         w.next();
-        UPDRAFT_TRY_MESSAGE(w.finished(), "installation did not finish", 5000);
-        REQUIRE_MESSAGE(w.result().ok, qPrintable(updraft::test::q(w.result().error)));
+        w.finish();
+        REQUIRE_MESSAGE(w->result().ok, qPrintable(w.error()));
         QFile f(root + "/w2/inst/answers.txt");
         REQUIRE(f.open(QIODevice::ReadOnly));
         REQUIRE_MESSAGE(QString::fromUtf8(f.readAll()).endsWith("data=" + root + "/mine/$HOME"), "the folder the user typed, not expanded");
@@ -374,18 +363,18 @@ public:
             SetupSession s(o);
             std::string err;
             if (!s.load(&err)) return updraft::test::q(err);
-            installTranslations(lang);
-            SetupWizard w(s, SetupWizard::Install);
-            w.show();
-            return w.currentPage()->title() + "|" + w.buttonText(QWizard::NextButton) + "|" + w.buttonText(QWizard::CancelButton);
+            Translations::install(lang);
+            SetupLook w(s);
+            if (lang == u"de") w.snap("06-folder-german");
+            return w.title() + "|" + w.text("next") + "|" + w.text("cancel") + "|" + w.text("browse:installDir");
         };
-        UPDRAFT_COMPARE(directoryTitle("de"), QStringLiteral("Installationsordner|Weiter >|Abbrechen"));
-        UPDRAFT_COMPARE(directoryTitle("fr_FR"), QStringLiteral("Dossier d'installation|Suivant >|Annuler"));
-        UPDRAFT_COMPARE(directoryTitle("es"), QStringLiteral("Carpeta de instalación|Siguiente >|Cancelar"));
-        UPDRAFT_COMPARE(directoryTitle("ja"), QStringLiteral("Installation folder|Next >|Cancel"));   // no catalog: English
-        REQUIRE(!installTranslations("ja"));
-        REQUIRE(installTranslations("de"));
-        installTranslations("en");
+        UPDRAFT_COMPARE(directoryTitle("de"), QStringLiteral("Installationsordner|Installieren|Abbrechen|Durchsuchen…"));
+        UPDRAFT_COMPARE(directoryTitle("fr_FR"), QStringLiteral("Dossier d'installation|Installer|Annuler|Parcourir…"));
+        UPDRAFT_COMPARE(directoryTitle("es"), QStringLiteral("Carpeta de instalación|Instalar|Cancelar|Examinar…"));
+        UPDRAFT_COMPARE(directoryTitle("ja"), QStringLiteral("Installation folder|Install|Cancel|Browse…"));   // no catalog: English
+        REQUIRE(!Translations::install("ja"));
+        REQUIRE(Translations::install("de"));
+        Translations::install("en");
     }
 
     void langStringsInPagesAndAFinishPageThatAsksForARestart()
@@ -408,52 +397,49 @@ public:
             SetupSession s(o);
             std::string err;
             REQUIRE_MESSAGE(s.load(&err), err.c_str());
-            installTranslations(lang);
-            SetupWizard w(s, SetupWizard::Install);
-            w.show();
-            *pageTitle = w.currentPage()->title();                      // the script starts with the custom page
-            *label = w.currentPage()->findChild<QLabel *>()->text();
+            Translations::install(lang);
+            SetupLook w(s);
+            *pageTitle = w.title();                                     // the script starts with the custom page
+            *label = w->current<ScriptPage>()->field("WHO")->label();
             w.next();                                                   // -> install -> finish
-            UPDRAFT_TRY_MESSAGE(w.finished(), "installation did not finish", 5000);
-            REQUIRE_MESSAGE(w.result().ok, qPrintable(updraft::test::q(w.result().error)));
-            UPDRAFT_COMPARE(w.result().rebootRequired, locked);
-            UPDRAFT_TRY(w.currentPage()->findChildren<QLabel *>().size() > 0, 5000);
-            w.next();
-            QStringList texts;
-            for (auto *l : w.currentPage()->findChildren<QLabel *>()) texts << l->text();
-            *finishText = texts.join('\n');
+            w.finish();
+            REQUIRE_MESSAGE(w->result().ok, qPrintable(w.error()));
+            UPDRAFT_COMPARE(w->result().rebootRequired, locked);
+            *finishText = w.text("result");
         };
         QString fin, title, label;
         wizardFor("de", "lp-de", true, &fin, &title, &label);
         UPDRAFT_COMPARE(title, QStringLiteral("Optionen"));
+        UPDRAFT_COMPARE(label, QStringLiteral("Ihr Name"));
         REQUIRE_MESSAGE(fin.contains("Starten Sie den Computer neu"), qPrintable(fin));
         wizardFor("en", "lp-en", false, &fin, &title, &label);
         UPDRAFT_COMPARE(title, QStringLiteral("Options"));
         REQUIRE_MESSAGE(!fin.contains("Restart your computer"), qPrintable(fin));
         wizardFor("en", "lp-en2", true, &fin, &title, &label);
         REQUIRE_MESSAGE(fin.contains("Restart your computer"), qPrintable(fin));
-        installTranslations("en");
+        Translations::install("en");
     }
 
     void failedInstallIsReportedAndRolledBack()
     {
-        // unwritable install directory below a file
+        // a folder below a file; the script doesn't ask for the folder, so only the run finds out
         REQUIRE(updraft::test::writeFile(root + "/blocker", "x"));
+        std::string err;
+        REQUIRE_MESSAGE(buildScriptPackage("Product \"b\"\nName \"Blocked\"\nVersion 1.0.0\nInstallDir \"$TEMP/b\"\nPage welcome\nPage instfiles\n"
+                                           "Section \"s\"\nFileWrite \"$INSTDIR/a.txt\" \"a\"\nSectionEnd\n", root + "/blocked.upkg", &err), err.c_str());
         SetupOptions o;
-        o.package = updraft::test::u8(upkg);
+        o.package = updraft::test::u8(root + "/blocked.upkg");
         o.sandbox = updraft::test::u8(root + "/sb2");
+        o.instDir = updraft::test::u8(root + "/blocker/inst");
         o.silent = true;
         SetupSession s(o);
-        std::string err;
         REQUIRE_MESSAGE(s.load(&err), err.c_str());
-        s.setInstallDir(updraft::test::u8(root + "/blocker/inst"));
-        SetupWizard w(s, SetupWizard::Install);
-        w.show();
-        w.next();   // welcome -> directory (the dir is preset on the session)
-        w.next();   // directory -> installing
-        UPDRAFT_TRY(w.finished(), 5000);
-        REQUIRE(!w.result().ok);
-        REQUIRE(!w.result().error.empty());
+        SetupLook w(s);
+        w.next();   // welcome -> installing
+        w.finish();
+        REQUIRE(!w->result().ok);
+        REQUIRE(!w->result().error.empty());
+        UPDRAFT_COMPARE(w.title(), QStringLiteral("Not installed"));
     }
 
     // The activity log: every step, DetailPrint lines and the outcome, in the wizard and in the --log file alike
@@ -469,13 +455,12 @@ public:
         SetupSession s(o);
         std::string err;
         REQUIRE_MESSAGE(s.load(&err), err.c_str());
-        SetupWizard w(s, SetupWizard::Install);
-        w.show();
+        SetupLook w(s);
         w.next();
         w.next();
-        UPDRAFT_TRY(w.finished(), 5000);
-        REQUIRE_MESSAGE(w.result().ok, qPrintable(updraft::test::q(w.result().error)));
-        const QStringList lines = w.logLines();
+        w.finish();
+        REQUIRE_MESSAGE(w->result().ok, qPrintable(w.error()));
+        const QStringList lines = w->log()->lines();
         REQUIRE_MESSAGE(lines.size() >= 3, qPrintable(lines.join('\n')));
         static const QRegularExpression stamped("^\\d\\d:\\d\\d:\\d\\d \\[1/\\d+\\] ");
         REQUIRE_MESSAGE(stamped.match(lines.first()).hasMatch(), qPrintable(lines.first()));
@@ -483,8 +468,8 @@ public:
         const QString file = QString::fromUtf8(updraft::test::readAll(updraft::test::q(o.logFile)));
         REQUIRE_MESSAGE((file.contains("[1/") && file.contains("Installation completed")), qPrintable(file));
         const QString saved = root + "/log1-saved.log";
-        w.pickSavePath = [&] { return saved; };
-        w.saveLogInteractive();
+        w->log()->pickPath = [&] { return saved; };
+        w->log()->save();
         // a text file: CRLF on Windows (QIODevice::Text), so compared by line
         UPDRAFT_COMPARE(QString::fromUtf8(updraft::test::readAll(saved)).remove(u'\r').trimmed(), lines.join('\n'));
 
@@ -513,23 +498,23 @@ SectionEnd
         fo.silent = true;
         SetupSession fs(fo);
         REQUIRE_MESSAGE(fs.load(&err), err.c_str());
-        SetupWizard fw(fs, SetupWizard::Install);
-        fw.show();
+        SetupLook fw(fs);
         fw.next();   // welcome -> installing
-        UPDRAFT_TRY(fw.finished(), 5000);
-        REQUIRE(!fw.result().ok);
-        UPDRAFT_TRY_COMPARE(fw.currentPage()->title(), QStringLiteral("Finished"), 5000);
-        const QString all = fw.logLines().join('\n');
+        fw.finish();
+        REQUIRE(!fw->result().ok);
+        UPDRAFT_COMPARE(fw.title(), QStringLiteral("Not installed"));
+        REQUIRE_MESSAGE(fw.text("result").contains("the license server said no"), qPrintable(fw.text("result")));
+        const QString all = fw->log()->lines().join('\n');
         REQUIRE_MESSAGE(all.contains("about to fail"), qPrintable(all));
         REQUIRE_MESSAGE((all.contains("Error: ") && all.contains("the license server said no")), qPrintable(all));
         REQUIRE_MESSAGE(all.contains("Rolled back: "), qPrintable(all));
         REQUIRE(!QFileInfo::exists(root + "/log2/inst/a.txt"));
-        QPlainTextEdit *tail = nullptr;
-        for (auto *e : fw.currentPage()->findChildren<QPlainTextEdit *>()) if (e->isVisible()) tail = e;
-        REQUIRE_MESSAGE(tail, "the Finish page shows the log after a failure");
-        REQUIRE(tail->toPlainText().contains("Rolled back"));
+        REQUIRE_MESSAGE(fw.shows("log"), "the last page shows the log after a failure");
+        UPDRAFT_COMPARE(QuickLook::item(fw.window(), "log")->property("count").toInt(), int(fw->log()->lines().size()));
+        REQUIRE((fw.shows("copyLog") && fw.shows("saveLog") && fw.shows("logFolder")));
+        UPDRAFT_COMPARE(QuickLook::unnamed(fw.window()), QString());
         REQUIRE(QString::fromUtf8(updraft::test::readAll(updraft::test::q(fo.logFile))).contains("Rolled back"));
-        updraft::test::snap(&fw, "15-wizard-log-failure");
+        fw.snap("07-not-installed");
     }
 
     // examples/integrated-app: a "Desktop integration" page whose answers decide what is set up, on each OS
@@ -593,26 +578,21 @@ SectionEnd
         o.silent = true;
         SetupSession s(o);
         REQUIRE_MESSAGE(s.load(&err), err.c_str());
-        SetupWizard w(s, SetupWizard::Install);
-        w.show();
+        SetupLook w(s);
         w.next();   // directory
         w.next();   // Desktop integration
-        UPDRAFT_TRY_COMPARE(w.currentPage()->title(), QStringLiteral("Desktop integration"), 5000);
-        auto *def = w.currentPage()->findChild<QCheckBox *>("field:DEFAULT");
-        auto *also = w.currentPage()->findChild<QCheckBox *>("field:ALSONOTE");
-        auto *updates = w.currentPage()->findChild<QComboBox *>("field:UPDATES");
-        REQUIRE((def && also && updates));
-        REQUIRE((def->isChecked() && also->isVisible()));
-        def->setChecked(false);
-        REQUIRE_MESSAGE(!also->isVisible(), "a /if field hides with its checkbox");
-        def->setChecked(true);
-        REQUIRE(also->isVisible());
-        also->setChecked(true);
-        updates->setCurrentText("notify");
-        updraft::test::snap(&w, "16-wizard-integration-page");
+        UPDRAFT_COMPARE(w.title(), QStringLiteral("Desktop integration"));
+        REQUIRE((w.ticked("field:DEFAULT") && w.shows("field:ALSONOTE")));
+        REQUIRE(w.click("field:DEFAULT"));
+        REQUIRE_MESSAGE(!w.shows("field:ALSONOTE"), "a /if field hides with its checkbox");
+        REQUIRE(w.click("field:DEFAULT"));
+        REQUIRE(w.click("field:ALSONOTE"));
+        w->current<ScriptPage>()->field("UPDATES")->setText("notify");
+        UPDRAFT_COMPARE(QuickLook::unnamed(w.window()), QString());
+        w.snap("08-integration");
         w.next();   // install
-        UPDRAFT_TRY(w.finished(), 5000);
-        REQUIRE_MESSAGE(w.result().ok, qPrintable(updraft::test::q(w.result().error)));
+        w.finish();
+        REQUIRE_MESSAGE(w->result().ok, qPrintable(w.error()));
         REQUIRE(QString::fromUtf8(updraft::test::readAll(root + "/int-wizard/inst/config.json")).contains("\"updates\": \"notify\""));
     }
 
@@ -765,25 +745,21 @@ FunctionEnd
             o.silent = true;
             SetupSession s(o);
             REQUIRE_MESSAGE(s.loadForMaintenance(updraft::test::u8(dir), SetupSession::Maintenance::Modify, &err), err.c_str());
-            SetupWizard w(s, SetupWizard::Modify);
-            w.show();
-            UPDRAFT_TRY(w.currentPage(), 5000);
-            REQUIRE(w.currentPage()->title().startsWith("Change"));
+            SetupLook w(s, Mode::Modify);
+            REQUIRE(w.title().startsWith("Change"));
             w.next();
-            auto *docs = w.currentPage()->findChild<QCheckBox *>("section-DOCS");
-            auto *samples = w.currentPage()->findChild<QCheckBox *>("section-SAMPLES");
-            auto *main = w.currentPage()->findChild<QCheckBox *>("section-MAIN");
-            REQUIRE((docs && samples && main));
-            REQUIRE((main->isChecked() && !main->isEnabled()));   // required
-            REQUIRE(docs->isChecked());                         // installed
-            REQUIRE(!samples->isChecked());                     // not installed
-            docs->setChecked(false);
-            samples->setChecked(true);
-            UPDRAFT_COMPARE(w.buttonText(QWizard::CommitButton), QString("Change"));
-            updraft::test::snap(&w, "19-wizard-modify");
+            REQUIRE((w.ticked("section-MAIN") && !w.enabled("section-MAIN")));   // required
+            REQUIRE(w.ticked("section-DOCS"));                  // installed
+            REQUIRE((w.shows("section-SAMPLES") && !w.ticked("section-SAMPLES")));   // not installed
+            REQUIRE(w.click("section-DOCS"));
+            REQUIRE(w.click("section-SAMPLES"));
+            UPDRAFT_COMPARE(w.text("next"), QString("Change"));
+            UPDRAFT_COMPARE(QuickLook::unnamed(w.window()), QString());
+            w.snap("09-change");
             w.next();
-            UPDRAFT_TRY(w.finished(), 30000);
-            REQUIRE_MESSAGE(w.result().ok, qPrintable(updraft::test::q(w.result().error)));
+            w.finish();
+            REQUIRE_MESSAGE(w->result().ok, qPrintable(w.error()));
+            UPDRAFT_COMPARE(w.title(), QString("Changed"));
             REQUIRE(!QFileInfo::exists(dir + "/docs"));
             REQUIRE(QFileInfo(dir + "/samples/one.txt").isFile());
         }
@@ -794,15 +770,14 @@ FunctionEnd
             o.silent = true;
             SetupSession s(o);
             REQUIRE_MESSAGE(s.loadForMaintenance(updraft::test::u8(dir), SetupSession::Maintenance::Repair, &err), err.c_str());
-            SetupWizard w(s, SetupWizard::Repair);
-            w.show();
-            UPDRAFT_TRY(w.currentPage(), 5000);
-            REQUIRE(w.currentPage()->title().startsWith("Repair"));
-            UPDRAFT_COMPARE(w.buttonText(QWizard::CommitButton), QString("Repair"));
-            updraft::test::snap(&w, "20-wizard-repair");
+            SetupLook w(s, Mode::Repair);
+            REQUIRE(w.title().startsWith("Repair"));
+            UPDRAFT_COMPARE(w.text("next"), QString("Repair"));
+            w.snap("10-repair");
             w.next();
-            UPDRAFT_TRY(w.finished(), 30000);
-            REQUIRE_MESSAGE(w.result().ok, qPrintable(updraft::test::q(w.result().error)));
+            w.finish();
+            REQUIRE_MESSAGE(w->result().ok, qPrintable(w.error()));
+            UPDRAFT_COMPARE(w.title(), QString("Repaired"));
             REQUIRE(QFileInfo(dir + "/samples/one.txt").isFile());
         }
         // a record from an older setup (no state.json) is refused with a reason
@@ -844,16 +819,14 @@ SectionEnd
         o.silent = true;
         SetupSession s(o);
         REQUIRE_MESSAGE(s.load(&err), err.c_str());
-        SetupWizard w(s, SetupWizard::Install);
-        w.show();
-        UPDRAFT_TRY(w.currentPage(), 5000);
-        auto *label = w.currentPage()->findChild<QLabel *>("requirements");
-        REQUIRE((label && label->isVisible()));
-        const QString text = label->text();
+        SetupLook w(s);
+        REQUIRE(w.shows("requirements"));
+        const QString text = w->current<WelcomePage>()->missing().join('\n') + '\n' + w.text("installs");
         REQUIRE_MESSAGE((text.contains("Not enough disk space") && text.contains("dotnet-desktop 8.0 is required but not installed")
                      && text.contains("Setup will also install: vcredist-x64 14.38")), qPrintable(text));
-        REQUIRE(!w.button(QWizard::NextButton)->isEnabled());
-        updraft::test::snap(&w, "18-wizard-prerequisites");
+        REQUIRE(!w.enabled("next"));
+        UPDRAFT_COMPARE(w.why(), QStringLiteral("This computer does not meet the requirements."));
+        w.snap("11-requirements");
 
         // install() refuses the same way, before anything runs
         updraft::uds::Host quiet;
@@ -900,20 +873,16 @@ SectionEnd
         o.silent = true;
         SetupSession s(o);
         REQUIRE_MESSAGE(s.load(&err), err.c_str());
-        SetupWizard w(s, SetupWizard::Install);
+        SetupLook w(s);
         QList<QUrl> opened;
-        w.openUrl = [&](const QUrl &u) { opened << u; };
-        w.show();
+        w->openUrl = [&](const QUrl &u) { opened << u; };
         w.next();
-        UPDRAFT_TRY(w.finished(), 5000);
-        REQUIRE_MESSAGE(w.result().ok, qPrintable(updraft::test::q(w.result().error)));
-        UPDRAFT_TRY_COMPARE(w.currentPage()->title(), QStringLiteral("Finished"), 5000);
-        auto *button = w.currentPage()->findChild<QPushButton *>("defaultApps");
-        REQUIRE((button && button->isVisible()));
-        button->click();
+        w.finish();
+        REQUIRE_MESSAGE(w->result().ok, qPrintable(w.error()));
+        REQUIRE(w.click("defaultApps"));
         UPDRAFT_COMPARE(opened, QList<QUrl>{QUrl("ms-settings:defaultapps?registeredAppUser=Acme%20Studio")});
-        REQUIRE(w.logLines().join('\n').contains("Settings > Default apps"));   // and silent runs log it
-        updraft::test::snap(&w, "14-wizard-default-app");
+        REQUIRE(w->log()->lines().join('\n').contains("Settings > Default apps"));   // and silent runs log it
+        w.snap("12-default-app");
     }
 
     // WizardIcon / WizardImage / WizardColor: the publisher's art and colour replace the neutral defaults
@@ -976,47 +945,41 @@ SectionEnd
         std::string err;
         REQUIRE_MESSAGE(s.load(&err), err.c_str());
         UPDRAFT_COMPARE(s.program().wizardColor, QStringLiteral("#0F766E"));
-        SetupWizard w(s, SetupWizard::Install);
-        w.show();
-        // header logo: the publisher's icon (orange corner), not the neutral package tile
-        const QImage logo = w.pixmap(QWizard::LogoPixmap).toImage();
-        REQUIRE(!logo.isNull());
-        UPDRAFT_COMPARE(QColor(logo.pixel(logo.width() / 2, logo.height() / 6)).name(), QStringLiteral("#f97316"));
-        UPDRAFT_COMPARE(QColor(logo.pixel(logo.width() / 2, logo.height() / 2)).name(), QStringLiteral("#f97316"));   // the hub
-        // side art: the publisher's image, cropped to fill the panel
-        const QImage welcomeArt = w.currentPage()->pixmap(QWizard::WatermarkPixmap).toImage();
-        REQUIRE(!welcomeArt.isNull());
-        UPDRAFT_COMPARE(QColor(welcomeArt.pixel(4, 4)).name(), QStringLiteral("#0e7490"));
-        // accent: buttons and bars use the publisher's colour
-        REQUIRE_MESSAGE(w.styleSheet().contains("rgba(15,118,110"), "WizardColor drives the accent");
-        updraft::test::snap(&w, "11-wizard-branded-welcome");
+        SetupLook w(s);
+        const auto pixel = [&](const QString &name, double x, double y) {
+            updraft::test::Wait::wait(60);
+            const QQuickItem *i = QuickLook::item(w.window(), name);
+            const QImage all = w.window()->grabWindow();
+            return i ? QColor(all.pixel((i->mapToScene(QPointF(i->width() * x, i->height() * y)) * all.devicePixelRatio()).toPoint())).name() : QStringLiteral("(not shown)");
+        };
+        // the publisher's icon in the header, their picture at the side, cropped to fill it
+        UPDRAFT_COMPARE(pixel("icon", 0.5, 0.15), QStringLiteral("#f97316"));
+        UPDRAFT_COMPARE(pixel("icon", 0.5, 0.5), QStringLiteral("#f97316"));   // the hub
+        REQUIRE_MESSAGE(pixel("art", 0.02, 0.01).startsWith("#0e74"), "the top of a gradient");
+        // their colour on the main button, and only in this window
+        UPDRAFT_COMPARE(pixel("next", 0.06, 0.2), QStringLiteral("#0f766e"));
+        REQUIRE(quick_style::Theme::instance()->accent() != QColor("#0f766e"));
+        w.snap("13-branded-welcome");
         w.next();
-        UPDRAFT_TRY_COMPARE(w.currentPage()->title(), QStringLiteral("Installation folder"), 5000);
-        updraft::test::snap(&w, "12-wizard-branded-folder");
+        REQUIRE_MESSAGE(!w.shows("art"), "the picture is beside the first and the last page");
+        w.snap("14-branded-folder");
         w.next();
-        UPDRAFT_TRY(w.finished(), 10000);
-        UPDRAFT_TRY_COMPARE(w.currentPage()->title(), QStringLiteral("Finished"), 5000);
-        REQUIRE(w.result().ok);
-        // finish page: the same art with a success badge in the lower left
-        const QImage done = w.currentPage()->pixmap(QWizard::WatermarkPixmap).toImage();
-        const qreal dpr = done.devicePixelRatio();
-        UPDRAFT_COMPARE(QColor(done.pixel(int(4 * dpr), int(4 * dpr))).name(), QStringLiteral("#0e7490"));
-        const QColor badge(done.pixel(int(22 * dpr), int(426 * dpr)));
-        REQUIRE_MESSAGE(badge.green() > badge.red() + 60, qPrintable(badge.name()));
-        updraft::test::snap(&w, "13-wizard-branded-finished");
+        w.finish();
+        REQUIRE(w->result().ok);
+        REQUIRE_MESSAGE(pixel("art", 0.02, 0.01).startsWith("#0e74"), "the top of a gradient");
+        REQUIRE(w.shows("outcome"));
+        w.snap("15-branded-installed");
 
-        // a script without branding keeps the neutral art: a package tile, not the publisher's icon
+        // a script without branding keeps the neutral look: a package, not the publisher's icon
         SetupOptions o2;
         o2.package = updraft::test::u8(upkg);
         o2.sandbox = updraft::test::u8(root + "/b2");
         o2.instDir = updraft::test::u8(root + "/b2/inst");
         SetupSession plain(o2);
         REQUIRE_MESSAGE(plain.load(&err), err.c_str());
-        SetupWizard pw(plain, SetupWizard::Install);
-        const QImage neutral = pw.pixmap(QWizard::LogoPixmap).toImage();
-        REQUIRE(!neutral.isNull());
-        REQUIRE(QColor(neutral.pixel(neutral.width() / 2, neutral.height() / 6)).name() != QStringLiteral("#f97316"));
-        REQUIRE(!pw.styleSheet().contains("rgba(15,118,110"));
+        SetupLook pw(plain);
+        REQUIRE((!pw.shows("icon") && !pw.shows("art")));
+        REQUIRE(!pw->accent().isValid());
     }
 };
 
@@ -1038,7 +1001,6 @@ UPDRAFT_CASE(TstSetupWizard, modifyAndRepairWizards)
 UPDRAFT_CASE(TstSetupWizard, welcomePageShowsUnmetRequirements)
 UPDRAFT_CASE(TstSetupWizard, defaultAppFollowUpOnFinishPage)
 UPDRAFT_CASE(TstSetupWizard, publisherBranding)
-
 
 int main(int argc, char **argv)
 {

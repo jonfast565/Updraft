@@ -43,15 +43,15 @@ Anything else is an "undefined constant" error.
 ## Header
 `Product "id"`, `Name "Display"`, `Version "1.2.3"`, `InstallDir "path"` (+ `InstallDir.windows|macos|linux`),
 `RequestExecutionLevel admin|user`, `Var [/GLOBAL] name`, `Page <welcome|license|directory|components|instfiles|finish|custom> [args]`
-(parsed and carried in the IR; the wizard that renders pages is M3).
+(shown by the setup wizard; nothing runs before a button says so, so a script that starts with `instfiles` gets a Welcome page first).
 
 **Wizard branding** (all optional; each falls back to neutral art, so an installer never shows Updraft's own brand):
 
 | Directive | What it sets |
 |---|---|
-| `WizardIcon "art/icon.png"` | the wizard's window icon and the logo in the header of its inner pages (square art works best, 128 px or more) |
-| `WizardImage "art/side.png"` | the tall panel beside the Welcome and Finish pages; scaled to fill 184×460 and centre-cropped (use 368×920 for sharp Retina output). On the Finish page a small check or alert badge marks the result |
-| `WizardColor "#0F766E"` | the accent for the primary buttons, progress bars, focus rings and, when no `WizardImage`/`WizardIcon` is given, the neutral art's gradient and logo tile. Text on the buttons turns dark when the colour is light |
+| `WizardIcon "art/icon.png"` | the wizard's window icon and the logo in the header of its pages (square art works best, 128 px or more) |
+| `WizardImage "art/side.png"` | the tall panel beside the Welcome and Finish pages; scaled to fill 150×380 (taller when the window is) and centre-cropped; use 300×760 or more for sharp Retina output |
+| `WizardColor "#0F766E"` | the accent for the primary buttons, progress bars, focus frames and, without a `WizardIcon`, the neutral package in the header. It is made lighter or darker where it could not be read on the light or dark window, and so is the text on the buttons |
 
 Image paths are literal, relative to the payload, and must stay inside it (`.png`, `.jpg`, `.jpeg` or `.bmp`). When the
 payload is at hand (`updraftctl compile/package`) a missing file is a compile error. Each accepts an OS suffix
@@ -133,17 +133,17 @@ PageEnd
 ```
 `Page custom "id" ["Title"] [/validate Function]`, then
 `Field text|check|dir|combo|radio VAR "label" ["default"] [/required] [/pattern "regex"] [/options "a|b"] [/if CHECKVAR]`. Every variable must be
-declared with `Var`. The wizard renders the page (install mode only) and validates each field; silent/headless runs use
+declared with `Var`. The wizard renders the page (install mode only) and checks each field as it is edited, with the problem under it; silent/headless runs use
 the defaults, accept `--set NAME=VALUE` or `/PAGE.<page id>.<VAR>=value`, and fail with the field's message when a required or invalid value is given.
 
 A field's default is script text (`"$INSTDIR/data"` expands); an answer the user typed or passed is data, and a `$` in it is
 kept literally. Ops that write unit files, `.desktop` entries or shell shortcuts (`ServiceInstall`, `ScheduledTask`,
 `CreateShortcut`, `RegisterFileAssoc`) refuse values with control characters and quote every word for the format.
 
-`/validate Function` runs when the user leaves the page (and on silent installs, after the field checks). The function sees the
+`/validate Function` runs shortly after an edit and when the user leaves the page (and on silent installs, after the field checks). The function sees the
 answers as `$VARS`; `Abort "text"` keeps the page open and shows the text, `Return` (or reaching the end) accepts it. A validate
 function, and everything it `Call`s, may only read and compare: the compiler rejects any op that changes the system (files,
-registry, Exec...), `MessageBox` and `Quit`, because nothing is journaled yet and the wizard runs it on the GUI thread.
+registry, Exec...), `MessageBox` and `Quit`, because nothing is journaled yet, it runs again and again, and on the GUI thread.
 Checkboxes normalise to `1`/`0`.
 
 `/if CHECKVAR` shows a field only while an earlier checkbox on the same page is ticked (fields can chain). A hidden field takes its
