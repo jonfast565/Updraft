@@ -10,6 +10,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -41,6 +42,7 @@ struct UPDRAFT_LITE_EXPORT RunResult {
 };
 
 class Computer;
+class Screen;
 
 // An open file, or a connection to a server.
 class UPDRAFT_LITE_EXPORT Stream {
@@ -59,6 +61,7 @@ class UPDRAFT_LITE_EXPORT Host {
 public:
     virtual ~Host() = default;
     virtual Computer *computer() { return nullptr; }          // null where Updraft packages cannot be installed
+    virtual Screen *screen() { return nullptr; }              // null where it cannot be shown to anybody else
     virtual std::string program() const { return {}; }        // this client's own file, "" = not known
     virtual bool replacesRunning() const { return true; }     // a file can be replaced while its program runs (not on Windows 95 to Me)
     virtual Paths paths() const = 0;
@@ -115,6 +118,10 @@ public:
     virtual void step(const Step &) {}                       // of the work named next
     virtual void progress(int) {}                            // of that, how much of 100 is done; until it is said, nobody knows
 
+    // While something goes on that must not wait for the network: each of its waits calls goesOn() many times a second, and gives up on false.
+    void during(std::function<bool()> what) { m_during = std::move(what); }
+    bool goesOn() const { return !m_during || m_during(); }
+
     void useProxy(std::optional<Proxy> proxy) { m_proxy = std::move(proxy); }   // the owner's own
     const std::optional<Proxy> &ownProxy() const { return m_proxy; }
     std::optional<Proxy> proxyFor(const std::string &server) const;             // nullopt = straight there
@@ -126,6 +133,7 @@ protected:
 
 private:
     std::optional<Proxy> m_proxy;
+    std::function<bool()> m_during;
 };
 
 } // namespace updraft::lite

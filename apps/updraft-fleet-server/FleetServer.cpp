@@ -101,7 +101,7 @@ bool FleetServer::start(std::string *err)
        [this](const std::string &machine, const std::vector<std::string> &groups, const Json &seen) { return m_settings->waitsFor(machine, groups, seen, Time::now()); }});
     if (!m_opt.metricsToken.empty()) m_metrics = std::make_unique<FleetMetrics>(m_opt.metricsToken, m_lock, *m_db, *m_machines, [this] { return m_live->agents(); });
     if (!m_updates.start(m_opt.updates, m_opt.http, err)) return false;
-    m_old = std::make_unique<OldClients>(m_lock, *m_signer, *m_register, m_updates, [this](const Request &r) { return answerMachine(r); });
+    m_old = std::make_unique<OldClients>(m_lock, *m_signer, *m_register, m_updates, m_desk, [this](const Request &r) { return answerMachine(r); });
     if (!m_old->start(m_opt.updates.bind.empty() ? m_opt.http.bindAddress : m_opt.updates.bind, m_opt.oldClientsPort, err)) return false;
     m_http = std::make_unique<HttpServer>(m_opt.http, [this](const ResponderPtr &s, const Request &r) { handle(s, r); });
     if (!m_http->start(err)) return false;

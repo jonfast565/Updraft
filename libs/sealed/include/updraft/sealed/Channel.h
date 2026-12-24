@@ -38,6 +38,7 @@ public:
     struct UPDRAFT_SEALED_EXPORT KeyPair {   // exported itself: MSVC does not export a nested type with its class
         std::string publicKey, secretKey;
         static KeyPair make();
+        static KeyPair of(std::string secretKey);   // of 32 bytes that were worked out elsewhere (libs/lite)
     };
     struct Keys {
         SecureChannel channel;

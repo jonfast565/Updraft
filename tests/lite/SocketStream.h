@@ -13,7 +13,7 @@ namespace updraft::test {
 
 class SocketStream : public lite::Stream {
 public:
-    explicit SocketStream(std::string *tap = nullptr) : m_tap(tap) {}
+    explicit SocketStream(std::string *tap = nullptr, std::function<bool()> goesOn = {}) : m_tap(tap), m_goesOn(std::move(goesOn)) {}
     bool open(const std::string &server, int port)
     {
         m_s.connectToHost(server, std::uint16_t(port));
@@ -22,7 +22,7 @@ public:
     std::ptrdiff_t read(char *to, std::size_t max) override
     {
         if (m_have.empty()) {
-            if (!m_s.waitForReadyRead(5000)) return 0;
+            if (!arrives()) return 0;
             m_have = m_s.readAll();
             if (m_tap) *m_tap += m_have;
         }
@@ -39,18 +39,27 @@ public:
     }
     bool finish() override { return true; }
 
-    static std::unique_ptr<lite::Stream> to(const std::string &server, int port, std::string *why, std::string *tap = nullptr)
+    static std::unique_ptr<lite::Stream> to(const std::string &server, int port, std::string *why, std::string *tap = nullptr, std::function<bool()> goesOn = {})
     {
-        auto s = std::make_unique<SocketStream>(tap);
+        auto s = std::make_unique<SocketStream>(tap, std::move(goesOn));
         if (s->open(server, port)) return s;
         *why = "nobody answers";
         return nullptr;
     }
 
 private:
+    bool arrives()   // as the clients wait: in between they ask whether to go on
+    {
+        for (int i = 0; m_goesOn && i < 250; ++i) {
+            if (m_s.waitForReadyRead(20)) return true;
+            if (!m_goesOn()) return false;
+        }
+        return !m_goesOn && m_s.waitForReadyRead(5000);
+    }
     TcpSocket m_s;
     std::string m_have;
     std::string *m_tap;
+    std::function<bool()> m_goesOn;
 };
 
 } // namespace updraft::test

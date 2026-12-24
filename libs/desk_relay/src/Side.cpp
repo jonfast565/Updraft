@@ -72,8 +72,9 @@ void HttpSide::answerUp()
     s->send(200, p.dump(), kPlain);
 }
 
-void HttpSide::give(const http::ResponderPtr &s, const Parcel &p, bool stream)
+void HttpSide::give(const http::ResponderPtr &s, const Parcel &p, bool stream, std::chrono::milliseconds hold)
 {
+    m_hold = hold;
     m_seen = Clock::now();
     if (!confirmed(p.ack)) return s->sendJson(400, base::Json().set("ok", false).set("message", "bad ack"));
     if (const auto old = std::exchange(m_poll, nullptr)) old->abort();
@@ -151,7 +152,7 @@ void HttpSide::tick(Clock::time_point now)
         m_in.clear();                             // they come again
         answerUp();
     }
-    if (m_poll && now - m_pollSince >= kHold) std::exchange(m_poll, nullptr)->send(200, next().dump(), kPlain);
+    if (m_poll && now - m_pollSince >= m_hold) std::exchange(m_poll, nullptr)->send(200, next().dump(), kPlain);
     if (!m_stream || now - m_said < kBeat) return;
     m_said = now;
     m_stream->send(live::EventReader::beat());

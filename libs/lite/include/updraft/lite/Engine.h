@@ -134,6 +134,7 @@ private:
     Commands::Outcome installOrdered(const fleet::Command &command);
     Commands::Outcome orderedBack(const fleet::Command &command);
     Commands::Outcome orderedAway(const fleet::Command &command);
+    Commands::Outcome orderedDesk(const fleet::Command &command, const fleet::SignedBy &by, std::string *said);
 
     // The catalogue's part (EngineSoftware.cpp)
     bool managed(const std::string &id) const;    // the settings name it

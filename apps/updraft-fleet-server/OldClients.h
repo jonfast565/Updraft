@@ -1,4 +1,5 @@
 #pragma once
+#include "DeskRelay.h"
 #include "MachineRegister.h"
 #include "ServerSigner.h"
 #include "UpdateFolder.h"
@@ -10,7 +11,7 @@
 #include <string>
 
 // The way in for systems that cannot do TLS (docs/old-systems.md), over plain HTTP on a port of its own: the same requests as /v1/enrol,
-// /v1/report and /v1/renew, sealed between the machine's key and this server's (model::SealedPost). The update folder is there too, if there is one.
+// /v1/report and /v1/renew, and the machine's side of a desktop session at the relay (/v1/desk/<session>/agent), sealed between the machine's key and this server's (model::SealedPost). The update folder is there too, if there is one.
 //
 //   GET  /v1/old  -> {"key"}      this server's key; the client asks its trust file whether that is one of the fleet's servers
 //   POST /v1/old  sealed request  -> sealed answer, always 200; an error outside of it only says that nothing could be opened
@@ -20,8 +21,8 @@ public:
     using Handler = std::function<Answer(const updraft::http::Request &)>;   // under the lock
     static constexpr const char *kNeedsSigner = "old-clients-port needs sign-as and sign-keys: the machines seal what they send for this server's key";
 
-    OldClients(std::mutex &lock, ServerSigner &signer, MachineRegister &machines, const UpdateFolder &updates, Handler handle)
-        : m_lock(lock), m_signer(signer), m_machines(machines), m_updates(updates), m_handle(std::move(handle)) {}
+    OldClients(std::mutex &lock, ServerSigner &signer, MachineRegister &machines, const UpdateFolder &updates, DeskRelay &desk, Handler handle)
+        : m_lock(lock), m_signer(signer), m_machines(machines), m_updates(updates), m_desk(desk), m_handle(std::move(handle)) {}
     bool start(const std::string &bind, int port, std::string *err);
     void stop() { m_http.reset(); }
     std::uint16_t port() const { return m_http ? m_http->port() : 0; }       // 0 = off
@@ -31,10 +32,14 @@ private:
     void serve(const updraft::http::ResponderPtr &s, const updraft::http::Request &r);
     void post(const updraft::http::ResponderPtr &s, const updraft::http::Request &r);
 
+    // {"link", "ticket", "hold": milliseconds, "parcel": live::Parcel} -> {"parcel"}. The machine asks one thing at a time, so one request does both ways.
+    void share(const updraft::http::ResponderPtr &s, const updraft::http::Request &inner, const std::string &answerKey);
+
     std::mutex &m_lock;
     ServerSigner &m_signer;
     MachineRegister &m_machines;
     const UpdateFolder &m_updates;
+    DeskRelay &m_desk;
     Handler m_handle;
     std::unique_ptr<updraft::http::HttpServer> m_http;
 };

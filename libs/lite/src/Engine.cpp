@@ -4,6 +4,7 @@
 #include "updraft/base/LocalTime.h"
 #include "updraft/base/Text.h"
 #include "updraft/lite/CentralSettings.h"
+#include "updraft/lite/Desk.h"
 #include "updraft/lite/Download.h"
 #include "updraft/lite/Files.h"
 #include "updraft/lite/Release.h"
@@ -95,6 +96,8 @@ std::vector<std::pair<std::string, std::string>> Engine::facts() const
         if (me.joined()) out.push_back({"Key of this computer", KeyFingerprint::of(std::string_view(me.key).substr(32))});
         const std::string more = std::string(m_config.scripts.enabled ? ", scripts" : "") + (m_config.collect.enabled ? ", files" : "");
         out.push_back({"Commands", m_config.report.commands ? "yes" + more : "no"});
+        const Config::Desktop &d = m_config.desktop;
+        if (m_host.screen()) out.push_back({"Screen sharing", !d.enabled ? "no" : std::string(d.control ? "see and control" : "see") + (d.ask ? ", asks each time" : ", without asking")});
         if (!m_state.commands.last.empty()) out.push_back({"Last command", m_state.commands.last});
         out.push_back({"Settings by the fleet", std::to_string(set) + (not_here ? ", " + std::to_string(not_here) + " of them not possible here" : "")});
     }
@@ -158,7 +161,16 @@ void Engine::obey()
     std::string why;
     m_commands->run({[this, &why] { return check(&why); }, [this, &why](bool paused) { return pause(paused, &why); },
                      [this](const fleet::Command &c) { return ordered(c); }, [this](const fleet::Command &c) { return orderedBack(c); },
-                     [this](const fleet::Command &c) { return orderedAway(c); }});
+                     [this](const fleet::Command &c) { return orderedAway(c); },
+                     [this](const fleet::Command &c, const fleet::SignedBy &by, std::string *said) { return orderedDesk(c, by, said); }});
+}
+
+Commands::Outcome Engine::orderedDesk(const fleet::Command &c, const fleet::SignedBy &by, std::string *said)
+{
+    const auto relay = [this](const std::string &session, const base::Json &body, int *status, base::Json *answer) { return m_membership->relay(session, body, status, answer); };
+    Desk::End end = Desk(m_host, m_config.desktop, m_state, scopeId()).run(c, by, m_membership->ticket(c.desktop.session), relay);
+    *said = std::move(end.detail);
+    return {end.outcome, end.code};
 }
 
 // As a person here would, but for what the command says itself: the licence, and whether it may come at any time.

@@ -122,6 +122,12 @@ Commands::Outcome Commands::obey(Waiting &w, const Updates &updates, Json *resul
     case CommandAction::Uninstall: return updates.uninstall(w.command);
     case CommandAction::RunScript: return script(w, result);
     case CommandAction::Collect: return collect(w);
+    case CommandAction::Desktop: {
+        std::string said;
+        const Outcome o = updates.desktop(w.command, w.by, &said);
+        put(w, "out", said + "\n");
+        return o;
+    }
     default: return {"refused", kOldSystem};
     }
 }

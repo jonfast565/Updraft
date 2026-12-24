@@ -24,6 +24,7 @@ public:
         std::function<bool()> check;
         std::function<bool(bool)> pause;
         std::function<Outcome(const fleet::Command &)> install, rollBack, uninstall;   // outcome "": known after the next start, code = the client's version by then
+        std::function<Outcome(const fleet::Command &, const fleet::SignedBy &, std::string *said)> desktop;   // `said`: for whoever asked
     };
 
     Commands(Host &host, const Config &config, State &state, const Trust &trust, std::string machine, std::string folder, Save save)

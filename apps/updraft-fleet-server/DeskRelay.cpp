@@ -37,6 +37,16 @@ bool DeskRelay::serve(const updraft::http::ResponderPtr &s, const updraft::http:
     return true;
 }
 
+void DeskRelay::exchange(const std::string &session, const updraft::base::Json &body, std::function<void(int, updraft::base::Json)> done)
+{
+    using updraft::base::Json;
+    const auto parcel = updraft::live::Parcel::parse(body["parcel"].asString());
+    const auto hold = body["hold"].integer();
+    if (!m_relay || !parcel || !hold || *hold < 0) return done(m_relay ? 400 : 404, Json().set("ok", false));
+    m_relay->exchange({session, body["link"].asString(), body["ticket"].asString(), *parcel, std::chrono::milliseconds(std::min<std::int64_t>(*hold, 20000)),
+                       [done = std::move(done)](int status, const std::string &text) { done(status, status == 200 ? Json().set("parcel", text) : Json().set("ok", false)); }});
+}
+
 std::string DeskRelay::refusal(const Command &c, updraft::base::TimePoint now) const
 {
     const auto *grant = c.sessionGrant();

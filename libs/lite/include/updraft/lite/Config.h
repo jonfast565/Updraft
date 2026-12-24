@@ -69,6 +69,13 @@ struct UPDRAFT_LITE_EXPORT Config {
         std::map<std::string, std::vector<std::string>> entries;   // name -> full paths, * and ? in the file name
         int maxKib = 2048;
     } collect;
+    struct Desktop {                   // the agent's keys, but for macros: a person elsewhere sees this screen (lite::Desk)
+        bool enabled = false;
+        bool control = false;          // and moves the mouse and types
+        bool ask = true;               // the person here has to allow each session
+        int maxMinutes = 60;
+        int maxFps = 60;
+    } desktop;
     std::string enrolCode;             // joins the fleet with it, then takes it out of the file
     std::vector<std::string> locks;    // settings the fleet can't change here
     std::string own;                   // the file as it is; "" = the fleet decides nothing here
