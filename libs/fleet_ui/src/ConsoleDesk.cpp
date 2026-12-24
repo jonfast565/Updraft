@@ -5,7 +5,8 @@ namespace updraft::fleet_ui {
 using ui_style::Tone;
 
 ConsoleDesk::ConsoleDesk(ConsoleCore *core, QObject *parent)
-    : QObject(parent), m_core(core), m_signIn(core->client(), core->session()->store(), core->session()->browser()), m_machines(core), m_sending(core), m_rollouts(core), m_activity(core)
+    : QObject(parent), m_core(core), m_signIn(core->client(), core->session()->store(), core->session()->browser()), m_machines(core), m_sending(core), m_rollouts(core), m_activity(core),
+      m_software(core)
 {
     using C = QtFleetClient;
     using S = SessionController;
@@ -25,6 +26,7 @@ ConsoleDesk::ConsoleDesk(ConsoleCore *core, QObject *parent)
         m_overview.put({}, {}, {});
         m_overview.putDays({});
         m_activity.empty();
+        m_software.empty();
         say({});
     });
     const auto overview = [this, client] { m_overview.put(client->machines(), client->fleet(), client->commands()); emit changed(); };

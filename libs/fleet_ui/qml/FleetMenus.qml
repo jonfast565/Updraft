@@ -22,6 +22,7 @@ T.MenuBar {
         title: qsTr("View")
         T.MenuItem { text: qsTr("Overview"); onTriggered: menus.desk.place = ConsoleDesk.Overview }
         T.MenuItem { text: qsTr("Machines"); onTriggered: menus.desk.place = ConsoleDesk.Machines }
+        T.MenuItem { text: qsTr("Software"); onTriggered: menus.desk.place = ConsoleDesk.Software }
         T.MenuItem { text: qsTr("Rollouts"); onTriggered: menus.desk.place = ConsoleDesk.Rollouts }
         T.MenuItem { text: qsTr("Find a machine"); onTriggered: menus.findAsked() }
         T.MenuItem { text: qsTr("Refresh"); enabled: menus.desk.configured; onTriggered: menus.desk.refresh() }

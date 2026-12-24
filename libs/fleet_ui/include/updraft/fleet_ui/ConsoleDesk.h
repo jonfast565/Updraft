@@ -8,6 +8,7 @@
 #include "updraft/fleet_ui/SendDesk.h"
 #include "updraft/fleet_ui/SignDesk.h"
 #include "updraft/fleet_ui/SignInModel.h"
+#include "updraft/fleet_ui/SoftwareDesk.h"
 
 namespace updraft::fleet_ui {
 
@@ -23,6 +24,7 @@ class UPDRAFT_FLEET_UI_EXPORT ConsoleDesk : public QObject {
     Q_PROPERTY(updraft::fleet_ui::SendDesk *sending READ sending CONSTANT FINAL)
     Q_PROPERTY(updraft::fleet_ui::RolloutsDesk *rollouts READ rollouts CONSTANT FINAL)
     Q_PROPERTY(updraft::fleet_ui::ActivityDesk *activity READ activity CONSTANT FINAL)
+    Q_PROPERTY(updraft::fleet_ui::SoftwareDesk *software READ software CONSTANT FINAL)
     Q_PROPERTY(updraft::fleet_ui::PlanForm *plan READ plan CONSTANT FINAL)
     Q_PROPERTY(updraft::fleet_ui::SignDesk *signing READ signing CONSTANT FINAL)   // the one question before a key signs
     Q_PROPERTY(updraft::fleet_ui::SureDesk *sure READ sure CONSTANT FINAL)
@@ -51,6 +53,7 @@ public:
     SendDesk *sending() { return &m_sending; }
     RolloutsDesk *rollouts() { return &m_rollouts; }
     ActivityDesk *activity() { return &m_activity; }
+    SoftwareDesk *software() { return &m_software; }
     PlanForm *plan() { return &m_plan; }
     SignDesk *signing() { return &m_signing; }
     SureDesk *sure() { return &m_sure; }
@@ -104,6 +107,7 @@ private:
     SendDesk m_sending;
     RolloutsDesk m_rollouts;
     ActivityDesk m_activity;
+    SoftwareDesk m_software;
     PlanForm m_plan;
     SignDesk m_signing;
     SureDesk m_sure;
