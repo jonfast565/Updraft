@@ -8,7 +8,7 @@
 
 namespace updraft {
 
-// A request and its answer for systems without TLS and without random numbers (Windows 95 to 7, Mac OS 9, old Mac OS X), over plain HTTP. Both
+// A request and its answer for systems without TLS and without random numbers (Windows 3.1 to 8.1, System 6 to Mac OS 9, old Mac OS X), over plain HTTP. Both
 // ends know each other's Ed25519 key: the machine has the server's from the trust file, the server has the machine's from its joining, or takes
 // it from the request that joins. Only these two can read it or have written it.
 //

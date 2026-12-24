@@ -255,7 +255,7 @@ void SessionWindow::recognise(const QJsonObject &enrolment, const std::string &r
     m_enrolled = *it;
     if (m_enrolled.access != "open") return fail(tr("%1 is not let in (Machines, Joining).").arg(m_name));
     if (m_enrolled.standing == Standing::Broken)
-        return fail(tr("The key of %1 does not follow from the one %2 vouched for. Something may be posing as it. It has to join again (Machines, Joining).").arg(m_name, QString::fromStdString(m_enrolled.by)));
+        return fail(tr("The key of %1 does not follow from the one %2 vouched for. Something may be posing as it. It has to join again (Machines, Joining).").arg(m_name, QString::fromStdString(m_enrolled.byName)));
     askFor(relay);
 }
 

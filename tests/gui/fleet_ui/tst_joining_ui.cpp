@@ -179,7 +179,7 @@ public:
         REQUIRE(b.joining().vouchAllButton()->isVisible());
         look(b.w.get(), "joining");
         b.joining().vouchAllButton()->click();
-        UPDRAFT_TRY(Bench::stateOf(b.joining().machines(), QString::fromStdString(kHall)) == "Vouched for by sam", 10000);
+        UPDRAFT_TRY(Bench::stateOf(b.joining().machines(), QString::fromStdString(kHall)) == "Vouched for by Sam", 10000);
         REQUIRE(!b.joining().vouchAllButton()->isVisible());
 
         // Shut out, let in, and joining again: asked first, and "no" changes nothing.
@@ -189,13 +189,13 @@ public:
         b.joining().askYes = [&](const QString &, const QString &, const QString &) { ++asked; return yes; };
         Bench::select(b.joining().machines(), id);
         b.joining().shutButton()->click();
-        REQUIRE((asked == 1 && Bench::stateOf(b.joining().machines(), id) == "Vouched for by sam"));
+        REQUIRE((asked == 1 && Bench::stateOf(b.joining().machines(), id) == "Vouched for by Sam"));
         yes = true;
         b.joining().shutButton()->click();
         UPDRAFT_TRY(Bench::stateOf(b.joining().machines(), id) == "Shut out", 10000);
         UPDRAFT_COMPARE(b.joining().shutButton()->text(), QString("Let in"));
         b.joining().shutButton()->click();
-        UPDRAFT_TRY(Bench::stateOf(b.joining().machines(), id) == "Vouched for by sam", 10000);
+        UPDRAFT_TRY(Bench::stateOf(b.joining().machines(), id) == "Vouched for by Sam", 10000);
         b.joining().againButton()->click();
         UPDRAFT_TRY(Bench::stateOf(b.joining().machines(), id) == "May join again", 10000);
     }
@@ -217,7 +217,7 @@ public:
         REQUIRE(b.joining().result()->text().contains("not the fingerprint"));
         b.joining().askText = [&](const QString &, const QString &) { return QString::fromStdString(KeyFingerprint::of(b.machines.at(kLobby).publicKey)); };
         b.joining().vouchButton()->click();
-        UPDRAFT_TRY(Bench::stateOf(b.joining().machines(), id) == "Vouched for by sam", 10000);
+        UPDRAFT_TRY(Bench::stateOf(b.joining().machines(), id) == "Vouched for by Sam", 10000);
     }
 
     void aCodeComesWithItsSettingsFile()

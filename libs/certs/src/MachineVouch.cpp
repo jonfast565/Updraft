@@ -76,6 +76,8 @@ std::optional<EnrolledMachine> EnrolledMachine::read(const Json &entry, const Tr
         m.note = vouch->problem(trust, roots);
         if (m.note.empty()) {
             m.by = vouch->by();
+            const Account *who = trust.file() ? trust.file()->find(m.by) : nullptr;
+            m.byName = who && !who->label.empty() ? who->label : m.by;
             m.keys = MachineKey::since(vouch->key(), m.machine, chain);
             m.standing = m.keys.back() == m.key ? Standing::Vouched : Standing::Broken;
             if (m.standing == Standing::Broken) m.keys.clear();

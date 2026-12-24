@@ -32,7 +32,7 @@ CommandLine options()
         .add({"server", "url", "The fleet server to report to", ""})
         .add({"code", "code", "The machine joins the fleet with it at its first start (updraftctl fleet enrol-code)", ""})
         .add({"group", "name", "A host group (repeatable)", "", {}, true})
-        .add({"old", "", "A config.jsn for Windows 95 to 7, Mac OS 9 or old Mac OS X; the server's port is that of --old-clients-port", ""})
+        .add({"old", "", "A config.jsn for Windows 3.1 to 8.1, System 6 to Mac OS 9 or old Mac OS X; the server's port is that of --old-clients-port", ""})
         .add({"out", "file", "The file to write", "agent.json", {"o"}});
     return p;
 }

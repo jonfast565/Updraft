@@ -271,7 +271,7 @@ before Perl, Ruby, Node.js and AppleScript does not start with one of those in i
 | `zsh` | Zsh | `.zsh` | `zsh` | macOS, Linux, old Mac OS X | `zsh -f script.zsh` | LF | `no-zsh` |
 | `powershell` | Windows PowerShell | `.ps1` | `powershell` | Windows | `powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File script.ps1` | LF, agent adds a UTF-8 BOM | `no-powershell` |
 | `pwsh` | PowerShell 7 | `.ps1` | `pwsh` | macOS, Linux, Windows | `pwsh -NoProfile -NonInteractive -File script.ps1` | LF, agent adds a UTF-8 BOM | `no-pwsh` |
-| `cmd` | Windows batch (cmd) | `.cmd`, `.bat` | - | Windows, Windows 95 to 7 | `cmd /d /c script.cmd` | CRLF | `no-cmd` |
+| `cmd` | Windows batch (cmd) | `.cmd`, `.bat` | - | Windows, Windows 3.1 to 8.1 (old client) | `cmd /d /c script.cmd` | CRLF | `no-cmd` |
 | `python3` | Python 3 | `.py` | `python3`, `python` | macOS, Linux, Windows | `python3 -I script.py` | LF | `no-python` |
 | `perl` | Perl | `.pl` | `perl`, `perl5` | macOS, Linux | `perl -f script.pl` | LF | `no-perl` |
 | `ruby` | Ruby | `.rb` | `ruby`, `ruby2`, `ruby3` | macOS, Linux | `ruby --disable=rubyopt script.rb` | LF | `no-ruby` |

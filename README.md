@@ -213,7 +213,7 @@ updraftctl fleet enrol-code --server https://fleet.example.com --uses 20 --label
 updraftd enrol --config /etc/updraft/agent.json --code CODE [--server URL --root ROOT.pem]          # on the machine
 updraftctl fleet enrolled | vouch | shut-out ID | join-again ID --server https://fleet.example.com
 updraftctl fleet settings set --group kiosks terminal.enabled=false install_mode=auto --server https://fleet.example.com
-#   --old-clients-port 8081 on the server lets Windows 95 to 7, Mac OS 9 and old Mac OS X join too (docs/old-systems.md)
+#   --old-clients-port 8081 on the server lets Windows 3.1 to 8.1, System 6 to Mac OS 9 and old Mac OS X join too (docs/old-systems.md)
 updraftctl cert status --server https://fleet.example.com                                    # who may sign, until when, what waits
 updraftctl cert renew  --server https://fleet.example.com --root root.pem --root-key root.key   # every waiting renewal, about four times a year
 # each person signs in with an account of their own (docs/accounts.md); the first one is made on the server's machine:

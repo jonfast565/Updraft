@@ -13,7 +13,7 @@ public:
 private:
     explicit EnrolCommand(updraft::base::CommandLine p) : m_p(std::move(p)) {}
     int write() const;
-    bool forOld(updraft::base::Json *o, std::string *why) const;   // a config.jsn for Windows 95 to 7, Mac OS 9 or old Mac OS X
+    bool forOld(updraft::base::Json *o, std::string *why) const;   // a config.jsn for Windows 3.1 to 8.1, System 6 to Mac OS 9 or old Mac OS X
     bool forAgent(updraft::base::Json *o, std::string *why) const;
     int save(const std::string &text, const std::string &file) const;
     bool where(updraft::base::Json *o, std::string *why) const;

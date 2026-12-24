@@ -47,7 +47,7 @@ public:
     // `mine`: the secret keys of the person asking, old ones too. nullopt for an entry that makes no sense.
     static std::optional<EnrolledMachine> read(const base::Json &entry, const Trust &trust, const std::vector<Certificate> &roots, const std::vector<std::string> &mine);
 
-    std::string machine, key, access, by, enrolled;    // key: 32 raw bytes; by: who vouched; access: open, shut, copied, again
+    std::string machine, key, access, by, byName, enrolled;    // key: 32 raw bytes; by: the account that vouched, byName: as people call it; access: open, shut, copied, again
     std::vector<std::string> keys;                     // `key` and those before it, for what it signed earlier; empty when it can't be believed
     std::string note;                                  // why an earlier vouch does not count any more
     std::string asked;                                 // when another key wanted to join as this machine, "" = never

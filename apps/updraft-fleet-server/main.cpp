@@ -51,7 +51,7 @@ public:
             .add({"sign-keys", "folder", "Where this server keeps the key it makes for that: a folder nobody else can read.", ""})
             .add({"updates-port", "port", "The same over plain HTTP on a port of its own, for old systems (0 = any free port).", ""})
             .add({"gopher-port", "port", "The same over gopher, usually 70 (0 = any free port).", ""})
-            .add({"old-clients-port", "port", "Lets Windows 95 to 7, Mac OS 9 and old Mac OS X join and report, sealed, and get updates: plain HTTP on a port of its own (with --sign-as).", ""})
+            .add({"old-clients-port", "port", "Lets Windows 3.1 to 8.1, System 6 to Mac OS 9 and old Mac OS X join and report, sealed, and get updates: plain HTTP on a port of its own (with --sign-as).", ""})
             .add({"updates-bind", "address", "Address for these three ports (default: that of --bind).", ""})
             .add({"tls", "cert", "Serve HTTPS with this PEM certificate (and --tls-key).", ""})
             .add({"tls-key", "key", "PEM private key for --tls.", ""});

@@ -49,7 +49,7 @@ CommandLine options()
         .add({"days", "n", "enrol-code: how long it can be used, at most 365", "7"})
         .add({"label", "text", "enrol-code: what it is for", ""})
         .add({"machine", "id", "enrol-code, settings set: only this machine", ""})
-        .add({"old", "", "enrol-code: for Windows 95 to 7, Mac OS 9 or an old Mac OS X", ""})
+        .add({"old", "", "enrol-code: for Windows 3.1 to 8.1, System 6 to Mac OS 9 or an old Mac OS X", ""})
         .add({"fingerprint", "hex", "vouch: the one the machine itself shows (updraftd fingerprint), when it joined with somebody else's code", ""})
         .add({"all", "", "settings set: for all machines", ""})
         .add({"group", "name", "settings set: for the machines of this host group", ""})
@@ -63,8 +63,8 @@ std::string standing(const EnrolledMachine &m)
 {
     using S = EnrolledMachine::Standing;
     if (m.access != "open") return m.access == "copied" ? "two machines have this key: both must join again" : m.access == "again" ? "may join again" : "shut out";
-    if (m.standing == S::Vouched) return "vouched for by " + m.by;
-    if (m.standing == S::Broken) return "NOT the key " + m.by + " vouched for";
+    if (m.standing == S::Vouched) return "vouched for by " + m.byName;
+    if (m.standing == S::Broken) return "NOT the key " + m.byName + " vouched for";
     return m.standing == S::Fits ? "joined with your code: vouch" : "nobody vouched yet" + (m.note.empty() ? "" : " (" + m.note + ")");
 }
 } // namespace

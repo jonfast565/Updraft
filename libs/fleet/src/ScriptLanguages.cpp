@@ -42,7 +42,7 @@ std::vector<Def> makeTable()
 }
 
 struct PlatformName { const char *id, *name; };
-const PlatformName kPlatforms[] = {{"macos", "macOS"}, {"linux", "Linux"}, {"windows", "Windows"}, {"windows9x", "Windows 95 to 7"}, {"macosx", "old Mac OS X"}, {"macos9", "Mac OS 9"}};
+const PlatformName kPlatforms[] = {{"macos", "macOS"}, {"linux", "Linux"}, {"windows", "Windows"}, {"windows9x", "Windows 3.1 to 8.1 (old client)"}, {"macosx", "old Mac OS X"}, {"macos9", "Mac OS 9"}};
 
 std::string_view firstLine(std::string_view body)
 {

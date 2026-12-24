@@ -67,8 +67,8 @@ QString JoinDesk::standing(const Machine &m)
     if (m.access == "shut") return QStringLiteral("Shut out");
     if (m.access == "copied") return QStringLiteral("Two machines have this key");
     if (m.access == "again") return QStringLiteral("May join again");
-    if (m.standing == Standing::Vouched) return QStringLiteral("Vouched for by %1").arg(q(m.by));
-    if (m.standing == Standing::Broken) return QStringLiteral("Not the key %1 vouched for").arg(q(m.by));
+    if (m.standing == Standing::Vouched) return QStringLiteral("Vouched for by %1").arg(q(m.byName));
+    if (m.standing == Standing::Broken) return QStringLiteral("Not the key %1 vouched for").arg(q(m.byName));
     return m.standing == Standing::Fits ? QStringLiteral("Joined with your code") : QStringLiteral("Not vouched for");
 }
 

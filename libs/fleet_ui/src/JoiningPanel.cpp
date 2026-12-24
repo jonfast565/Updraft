@@ -74,7 +74,7 @@ NewCodeDialog::NewCodeDialog(JoinDesk *desk, QWidget *parent)
     form->addRow(QStringLiteral("Name"), m_name);
     form->addRow(QStringLiteral("Machines"), m_uses);
     form->addRow(QStringLiteral("Days"), m_days);
-    form->addRow(QString(), InfoBubble::beside(m_old, QStringLiteral("old systems"), QStringLiteral("Windows 95 to 7, Mac OS 9 and Mac OS X up to 10.15. Their key is made from the code, so each code is for one machine.")));
+    form->addRow(QString(), InfoBubble::beside(m_old, QStringLiteral("old systems"), QStringLiteral("Windows 3.1 to 8.1, System 6 to Mac OS 9 and Mac OS X up to 10.15. Their key is made from the code, so each code is for one machine.")));
     form->addRow(P::right({m_make}));
 
     m_code->setReadOnly(true);
