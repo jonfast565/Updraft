@@ -348,7 +348,7 @@ Json FleetServer::withLines(const Json &machines) const
 Json FleetServer::adminView(const Request &r, bool *found) const
 {
     const auto now = Time::now();
-    if (r.path == "/admin/machines") return withLines(m_machines->machines(now));
+    if (r.path == "/admin/machines") return withLines(m_machines->machines(now, r.query.value("facts") == "1"));
     if (r.path == "/admin/compliance") return m_machines->compliance(now);
     if (r.path == "/admin/rules") {   // a fix is script text, which is not for viewers
         const bool scripts = updraft::accounts::Roles::covers(m_accounts->whoIs(r).role(), updraft::accounts::Role::Operator);

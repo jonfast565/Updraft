@@ -41,7 +41,7 @@ public:
     bool storeTrust(const Json &entry, const std::string &now) const;
 
     std::set<std::string> known() const;                                            // the ids of machines()
-    Json machines(updraft::base::TimePoint now) const;                            // {"machines":[...]}
+    Json machines(updraft::base::TimePoint now, bool facts = false) const;        // {"machines":[...]}; facts: also what each reported about itself
     // The machines a condition (RuleLanguage::Search::expr) holds for, each with its "evidence", and in "undetermined" how
     // many it cannot be judged for: those are never listed.
     Json matching(const Json &expr, updraft::base::TimePoint now) const;

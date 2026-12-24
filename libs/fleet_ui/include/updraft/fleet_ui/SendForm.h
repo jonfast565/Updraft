@@ -1,0 +1,47 @@
+#pragma once
+#include "updraft/fleet_ui/PushPlanner.h"
+#include "updraft/keys/SigningKey.h"
+
+#include <QObject>
+#include <QStringList>
+#include <QtQml/qqmlregistration.h>
+
+namespace updraft::fleet_ui {
+
+// One kind of command while it is filled in: what is missing, what it will do, and the command itself. SendDesk asks who
+// it is for and signs it; a new kind of command is a new form, listed in SendDesk::forms.
+class UPDRAFT_FLEET_UI_EXPORT SendForm : public QObject {
+    Q_OBJECT
+    QML_ELEMENT
+    QML_UNCREATABLE("made by SendDesk")
+    Q_PROPERTY(QString problem READ problem NOTIFY changed FINAL)
+public:
+    struct Order {
+        PushTarget target;
+        QDateTime now;
+        qint64 lastSerial = 0;
+        int minutes = 24 * 60;
+        keys::KeyRef key;                        // for what is sealed to the sender
+    };
+    using QObject::QObject;
+
+    virtual void setAction(fleet::CommandAction a) { m_action = a; emit changed(); }
+    fleet::CommandAction action() const { return m_action; }
+    virtual void setMachines(const QJsonArray &) {}                             // to offer what they report
+    virtual void begin() {}                                                     // empty again
+    virtual QString problem() const = 0;                                        // why it can't go on yet; "" when it can
+    virtual QString sentence() const = 0;                                       // "Install acme-app 2.1.0"
+    virtual QString takenBy() const { return {}; }                              // which machines act on it, and what comes back
+    virtual QStringList cautions() const { return {}; }                         // good to know before signing
+    virtual QStringList losses() const { return {}; }                           // gone for good: asks to be acknowledged
+    virtual QString refusal(const QJsonObject &) const { return {}; }           // why this machine is known not to do it
+    virtual BuiltCommand build(const Order &o) const = 0;
+
+signals:
+    void changed();
+
+private:
+    fleet::CommandAction m_action = fleet::CommandAction::CheckNow;
+};
+
+} // namespace updraft::fleet_ui

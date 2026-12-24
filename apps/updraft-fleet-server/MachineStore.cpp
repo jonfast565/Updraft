@@ -260,12 +260,16 @@ Json MachineStore::toJson(const Row &r, TimePoint now, const std::vector<Complia
     return o;
 }
 
-Json MachineStore::machines(TimePoint now) const
+Json MachineStore::machines(TimePoint now, bool facts) const
 {
     const auto rules = loadRules();
     const auto exceptions = ExceptionStore(m_db).inForce(now);
     Json out{Json::Array{}};
-    for (const Row &r : loadRows()) out.push(toJson(r, now, rules, exceptions, false));
+    for (const Row &r : loadRows()) {
+        Json one = toJson(r, now, rules, exceptions, false);
+        if (facts) one.set("facts", objectOf(r.facts));
+        out.push(std::move(one));
+    }
     Json result;
     result.set("machines", std::move(out));
     return result;

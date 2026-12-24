@@ -145,6 +145,13 @@ void ConsoleCore::loadMachine(const QString &id, std::function<void(const QJsonO
         });
 }
 
+void ConsoleCore::loadFacts(std::function<void(const QJsonArray &)> done)
+{
+    m_client->poll(QStringLiteral("/admin/machines?facts=1"), [done = std::move(done)](int status, const QJsonObject &body) {
+        if (status == 200) done(body.value(u"machines").toArray());
+    });
+}
+
 // An older server has no such address: then there is no line, and nothing to say about it.
 void ConsoleCore::loadComplianceHistory(const QString &rule, std::function<void(const QJsonArray &)> done)
 {
@@ -247,6 +254,7 @@ PushTarget ConsoleCore::targetOf(const QString &command) const
 void ConsoleCore::openPush(fleet::CommandAction action, const QString &product, const QStringList &machines, const fleet::Packages *packages, const QString &version, const PushTarget *target)
 {
     if (!operatorOrSay()) return;
+    if (m_askToSend) return m_askToSend(action, product, version, packages, target ? *target : PushTarget{false, {}, QtText::toStd(machines)});
     PushDialog dlg(m_client->machines(), lastSerial(), m_host.parent());
     dlg.setKeys(m_keysFile->keys());
     dlg.setPrivate(m_private);

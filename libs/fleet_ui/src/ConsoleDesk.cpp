@@ -5,12 +5,15 @@ namespace updraft::fleet_ui {
 using ui_style::Tone;
 
 ConsoleDesk::ConsoleDesk(ConsoleCore *core, QObject *parent)
-    : QObject(parent), m_core(core), m_signIn(core->client(), core->session()->store(), core->session()->browser()), m_machines(core)
+    : QObject(parent), m_core(core), m_signIn(core->client(), core->session()->store(), core->session()->browser()), m_machines(core), m_sending(core)
 {
     using C = QtFleetClient;
     using S = SessionController;
     C *client = core->client();
     session()->setAsk([this](const QUrl &server, const QString &reason) { m_signIn.begin(server, QString::fromStdString(session()->lastUser()), reason, session()->store(), session()->browser()); });
+    core->setAskToSend([this](fleet::CommandAction action, const QString &product, const QString &version, const fleet::Packages *packages, const PushTarget &target) {
+        m_sending.begin({action, product, version, packages ? std::optional(*packages) : std::nullopt, target});
+    });
     connect(&m_signIn, &SignInModel::signedIn, session(), &S::signedIn);
     connect(&m_signIn, &SignInModel::tokenAccepted, this, [this](const QUrl &server, const QByteArray &token) {
         if (const QString why = m_core->connectWithToken(server, token); !why.isEmpty()) say({why, Tone::Danger, About::Work});

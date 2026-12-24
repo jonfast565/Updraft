@@ -11,6 +11,7 @@ T.Dialog {
     property bool stays: false       // the button only says `submitted`: an answer has to come first
     property bool backs: false       // instead of Cancel: one step back
     property string link             // another way, at the left
+    property string why              // why the button is off, beside it
     property Item first              // what gets the keyboard
     signal submitted
     signal back
@@ -40,6 +41,15 @@ T.Dialog {
             width: parent.width
             height: answers.height
             UButton { objectName: "link"; visible: sheet.link !== ""; x: -7; kind: "quiet"; text: sheet.link; onClicked: sheet.linked() }
+            UText {
+                objectName: "why"
+                visible: text !== "" && !sheet.ready && sheet.link === ""
+                width: parent.width - answers.width - 12
+                anchors.verticalCenter: answers.verticalCenter
+                text: sheet.why
+                color: Theme.muted
+                font.pixelSize: Theme.small
+            }
             Row {
                 id: answers
                 anchors.right: parent.right

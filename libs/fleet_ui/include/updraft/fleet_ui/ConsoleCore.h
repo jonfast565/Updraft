@@ -48,6 +48,9 @@ public:
     void sendCommand(const fleet::Command &command, const keys::KeyRef &key, PushController::Done done = {}, bool encrypt = false);
     void openPush(fleet::CommandAction action, const QString &product, const QStringList &machines = {}, const fleet::Packages *packages = nullptr,
                   const QString &version = {}, const PushTarget *target = nullptr);
+    // A Qt Quick window asks in its own sheet instead of the dialog.
+    using Ask = std::function<void(fleet::CommandAction action, const QString &product, const QString &version, const fleet::Packages *packages, const PushTarget &target)>;
+    void setAskToSend(Ask ask) { m_askToSend = std::move(ask); }
     PushTarget targetOf(const QString &command) const;
     // Stop, pause or resume a job, or one op on a VM: a command for that one machine, signed once the key is given.
     static BuiltCommand jobCommand(fleet::JobControl::Op op, const QString &command, const QStringList &machines, qint64 lastSerial);
@@ -82,6 +85,7 @@ public:
     void findMachines(const QString &where, Found done);   // a condition in the rule language
     // What the server has on one machine: GET /admin/machines/<id>, then the history of each metric.
     void loadMachine(const QString &id, std::function<void(const QJsonObject &)> detail, std::function<void(const QString &metric, const QJsonArray &points)> history);
+    void loadFacts(std::function<void(const QJsonArray &machines)> done);   // every machine, with what it reported about itself
     void loadComplianceHistory(const QString &rule, std::function<void(const QJsonArray &days)> done);   // "" = all rules together
     void saveCsv(const QString &path, const std::string &csv);   // readable only by its owner
 
@@ -135,6 +139,7 @@ private:
     std::function<bool(const rollout::Plan &)> m_stage;
     SignedScripts m_signedScripts;                     // the run-script texts this console signed (it can vouch for those)
     KeyPrompt m_keyPrompt;
+    Ask m_askToSend;
     keys::KeyRef m_lastKey;                            // which key the last signed control used, offered again
     QSet<QString> m_onTheWay;                          // sent without a question and not answered yet: a second click is not a second command
     qint64 m_lastSent = 0;                             // serial of the last command sent, before the server lists it

@@ -7,7 +7,6 @@
 #include "updraft/fleet_ui/FleetTray.h"
 #include "updraft/fleet_ui/FleetWindow.h"
 #include "updraft/ui_style/Icons.h"
-#include "updraft/fleet_ui/PushDialog.h"
 #include "updraft/secret_store/SecretStore.h"
 
 #include <QApplication>
@@ -386,27 +385,58 @@ public:
         REQUIRE(one->vms()->one().isEmpty());
     }
 
-    // The dialogs that are not new yet open in front of this window, about the machines chosen in it.
     void sendingStartsWithTheMachinesChosen()
     {
         World world;
         world.enter("oscar");
+        QQuickWindow *w = world.w();
         world.desk()->setPlace(ConsoleDesk::Machines);
         QuickLook::settle();
         world.clickRow(kLow);
         world.clickRow(kRoomy, Qt::ControlModifier);
-        bool seen = false, modal = false, owned = false;
-        QTimer::singleShot(400, [&] {
-            auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
-            seen = qobject_cast<PushDialog *>(dialog) != nullptr;
-            modal = dialog && dialog->isModal();
-            owned = dialog && dialog->windowHandle() && dialog->windowHandle()->transientParent() == world.w();
-            if (dialog) dialog->reject();
-        });
-        REQUIRE(QuickLook::click(world.w(), "send"));
-        UPDRAFT_TRY(seen, 5000);
-        REQUIRE(modal);
-        REQUIRE(owned);
+        REQUIRE(QuickLook::click(w, "send"));
+        UPDRAFT_TRY(QuickLook::item(w, "action"), 5000);
+        SendDesk *send = world.desk()->sending();
+        UPDRAFT_COMPARE(send->target()->ticked(), 2);
+        REQUIRE(!QuickLook::enabled(w, "yes"));   // and it says why
+        UPDRAFT_COMPARE(QuickLook::text(w, "why"), send->whyNot());
+        world.look("send-1-what");
+        send->setAction("check-now");
+        QuickLook::settle();
+        REQUIRE(QuickLook::click(w, "yes"));   // whom it is for is known, so the review comes next
+        UPDRAFT_COMPARE(send->step(), int(SendDesk::Review));
+        REQUIRE(QuickLook::text(w, "forWhom").contains("Build Mac"));
+        REQUIRE(!QuickLook::enabled(w, "yes"));   // no key yet
+        world.look("send-2-review");
+        REQUIRE(QuickLook::click(w, "choice1"));
+        UPDRAFT_COMPARE(send->step(), int(SendDesk::For));
+        world.type("machineSearch", "lobby");
+        REQUIRE(QuickLook::item(w, "pick-" + kSilent));
+        UPDRAFT_TRY(!QuickLook::item(w, "pick-" + kLow), 5000);
+        UPDRAFT_COMPARE(QuickLook::text(w, "tickedCount"), QString("2 of 3"));   // those hidden stay ticked, and count
+        REQUIRE(QuickLook::click(w, "pick-" + kSilent));
+        UPDRAFT_COMPARE(send->target()->ticked(), 3);
+        world.look("send-3-for");
+        QTest::keyClick(w, Qt::Key_Escape);
+        UPDRAFT_TRY(!QuickLook::item(w, "steps"), 5000);
+        UPDRAFT_COMPARE(world.client.commands().size(), 0);
+    }
+
+    void everyKindOfCommandHasItsFields()
+    {
+        World world;
+        world.enter("oscar");
+        QQuickWindow *w = world.w();
+        world.desk()->send();
+        UPDRAFT_TRY(QuickLook::item(w, "action"), 5000);
+        const std::pair<const char *, const char *> kinds[] = {{"install", "version"}, {"packages", "packagesOp"}, {"fetch", "address"}, {"collect", "fileLists"}};
+        int n = 4;
+        for (const auto &[action, field] : kinds) {
+            world.desk()->sending()->setAction(action);
+            QuickLook::settle();
+            REQUIRE_MESSAGE(QuickLook::item(w, field), action);
+            world.look(QStringLiteral("send-%1-").arg(n++) + action);
+        }
     }
 
     void anEndedSessionAsksAgain()
@@ -420,15 +450,13 @@ public:
         tray.serve(&world.core, [&](const QString &where) { went << where; });
         world.client.refresh();
         UPDRAFT_TRY(tray.sendAction()->isEnabled() && !tray.signInAction()->isVisible(), 10000);
-        int dialogs = 0;   // Send… opens one dialog, and no second while it is there
-        QTimer::singleShot(300, qApp, [&] {
-            dialogs = int(QApplication::activeModalWidget() != nullptr);
-            tray.sendAction()->trigger();
-            if (QWidget *w = QApplication::activeModalWidget()) w->close();
-            dialogs += int(QApplication::activeModalWidget() != nullptr);
-        });
         tray.sendAction()->trigger();
-        UPDRAFT_COMPARE(dialogs, 1);
+        UPDRAFT_TRY(QuickLook::item(world.w(), "action"), 5000);
+        world.desk()->sending()->setAction("pause");
+        tray.sendAction()->trigger();   // once more leaves what is filled in alone
+        UPDRAFT_COMPARE(world.desk()->sending()->action(), QString("pause"));
+        QTest::keyClick(world.w(), Qt::Key_Escape);
+        UPDRAFT_TRY(!QuickLook::item(world.w(), "action"), 5000);
         UPDRAFT_COMPARE(went, (QStringList{"open", "open"}));
         world.s.clock += 60 * 60 * 24 * 30;
         world.client.refresh();
@@ -506,6 +534,7 @@ UPDRAFT_CASE(TstFleetWindow, tagsAndANote)
 UPDRAFT_CASE(TstFleetWindow, onlyWhatIsGoneIsForgotten)
 UPDRAFT_CASE(TstFleetWindow, installsAndVirtualMachines)
 UPDRAFT_CASE(TstFleetWindow, sendingStartsWithTheMachinesChosen)
+UPDRAFT_CASE(TstFleetWindow, everyKindOfCommandHasItsFields)
 UPDRAFT_CASE(TstFleetWindow, anEndedSessionAsksAgain)
 UPDRAFT_CASE(TstFleetWindow, aSmallWindowCutsNothingOff)
 UPDRAFT_CASE(TstFleetWindow, theViewComesBack)

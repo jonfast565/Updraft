@@ -81,6 +81,7 @@ T.ApplicationWindow {
     }
     MachineActions { id: actions; desk: win.desk.machines }
     MachineSheets { desk: win.desk.machines }
+    SendSheet { desk: win.desk.sending }
     UColors { id: colors }
     SignInSheet { model: win.desk.signIn }
 }

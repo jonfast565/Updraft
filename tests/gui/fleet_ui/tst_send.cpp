@@ -1,0 +1,278 @@
+// Sending a command from the console, without its window: what each step needs, who is reached, what has to be agreed to,
+// and what arrives at a real in-process fleet server.
+#include "../support/FleetServerTest.h"
+#include "FleetServer.h"
+#include "Fetch.h"
+#include "Test.h"
+#include "Operators.h"
+#include "updraft/base/Crypto.h"
+#include "updraft/fleet_ui/SendDesk.h"
+#include "updraft/fleet_ui/SendForms.h"
+#include "updraft/secret_store/SecretStore.h"
+
+#include <QFile>
+#include <QTemporaryDir>
+#include "QtTestUtil.h"
+
+using namespace updraft;
+using namespace updraft::fleet_ui;
+using fleet::CommandAction;
+using keys::KeyRing;
+using test::Operator;
+using test::Operators;
+
+namespace {
+
+const QString kLab = "0123456789abcdef", kLobby = "fedcba9876543210";
+
+struct World {
+    QTemporaryDir dir;
+    FleetServer server{[] { FleetServer::Options o; o.adminToken = "admin"; return o; }()};
+    QtFleetClient client;
+    ConsoleCore core{&client};
+    SendDesk desk{&core};
+    Operator alex{"Alex", {"install", "restart", "packages", "check-now"}}, sam{"Sam", {"install"}};
+
+    explicit World(int machines = 2)
+    {
+        KeyRing::use(std::make_unique<KeyRing>(std::make_shared<secret_store::MemoryStore>(), std::string()));
+        QString err;
+        REQUIRE_MESSAGE(FleetServerTest::start(server, &err), qPrintable(err));
+        report(kLab, "windows-x64", "Lab host", "1.0.0", R"({"collect.lists":"nginx"})");
+        report(kLobby, "macos-arm64", "Lobby", "2.0.0", "{}");
+        for (int i = 2; i < machines; ++i) report(QStringLiteral("%1").arg(i, 16, 16, QChar(u'0')), "linux-x64", QStringLiteral("Box %1").arg(i), "1.0.0", "{}");
+        REQUIRE(client.setServer(QUrl(base()), "admin").isEmpty());
+        client.refresh();
+        UPDRAFT_TRY_COMPARE(int(client.machines().size()), machines, 10000);
+    }
+    QString base() const { return QStringLiteral("http://127.0.0.1:%1").arg(server.port()); }
+    void post(const std::string &report) const { UPDRAFT_COMPARE(test::Fetch::run("POST", base().toStdString() + "/v1/report", "", R"({"reports":[)" + report + "]}").status, 200); }
+    void report(const QString &id, const std::string &platform, const QString &name, const std::string &version, const std::string &facts) const
+    {
+        const std::string who = R"("machine":")" + id.toStdString() + R"(","platform":")" + platform + "\"";
+        post(R"({"type":"telemetry",)" + who + R"(,"agent":"1.2.0","label":")" + name.toStdString() + R"(","host_groups":["lab"],"facts":)" + facts + "}");
+        post(R"({"type":"state",)" + who + R"(,"agent":"1.2.0","products":[{"product":"acme-app","installed":")" + version + R"(","channel":"stable"}]})");
+    }
+    QString file(const QString &name, const QByteArray &text) const
+    {
+        QFile f(dir.filePath(name));
+        REQUIRE(f.open(QIODevice::WriteOnly));
+        f.write(text);
+        return f.fileName();
+    }
+    QString key(const Operator &o) const { return file(QString::fromStdString(o.label) + ".key", QByteArray::fromStdString(base::Crypto::toBase64(o.pair.secretKey))); }
+    int count(const char *path, const char *list) const { return int((*base::Json::parse(test::Fetch::run("GET", base().toStdString() + path, "admin").body))[list].array().size()); }
+    int sent() const { return count("/admin/commands", "commands"); }
+    void install(const QString &version, const PushTarget &t = {}) { desk.begin({CommandAction::Install, "acme-app", version, std::nullopt, t}); }
+    static PushTarget only(const QString &id) { return {false, {}, {id.toStdString()}}; }
+};
+
+} // namespace
+
+class TstSend : public QObject {
+public:
+    void eachStepSaysWhatItNeeds()
+    {
+        World w;
+        w.desk.begin({});
+        UPDRAFT_COMPARE(w.desk.target()->kind(), int(TargetModel::Nobody));   // nobody until one says so
+        auto *form = w.desk.formOf<ActionForm>();
+        UPDRAFT_COMPARE(form->product(), QString("acme-app"));   // the only one there is
+        REQUIRE(w.desk.whyNot().contains("version"));
+        form->setVersion("two");
+        UPDRAFT_COMPARE(w.desk.whyNot(), form->versionProblem());
+        w.desk.next();
+        UPDRAFT_COMPARE(w.desk.step(), int(SendDesk::What));
+        form->setVersion("2.0.0");
+        w.desk.next();
+        UPDRAFT_COMPARE(w.desk.step(), int(SendDesk::For));
+        REQUIRE(!w.desk.whyNot().isEmpty());
+        w.desk.goTo(SendDesk::Review);
+        UPDRAFT_COMPARE(w.desk.step(), int(SendDesk::For));
+        w.desk.target()->setKind(TargetModel::Groups);
+        REQUIRE(w.desk.whyNot().contains("group"));
+        w.desk.target()->groups()->toggle("lab");
+        UPDRAFT_COMPARE(w.desk.whyNot(), QString());
+        UPDRAFT_COMPARE(w.desk.reach(), QString("1 machine will receive it; 1 won't do it"));
+        UPDRAFT_COMPARE(w.desk.refusals()[0].toMap()["why"].toString(), QString("Already on 2.0.0"));
+        w.desk.next();
+        UPDRAFT_COMPARE(w.desk.step(), int(SendDesk::Review));
+        REQUIRE(w.desk.whyNot().contains("key"));
+        w.desk.next();
+        UPDRAFT_COMPARE(w.sent(), 0);
+    }
+
+    void itIsSignedAndArrives()
+    {
+        World w;
+        w.install("2.0.0", World::only(kLab));
+        w.desk.next();
+        UPDRAFT_COMPARE(w.desk.step(), int(SendDesk::Review));   // whom it is for was known
+        w.desk.key()->use(w.file("not.key", "hello"));
+        REQUIRE(!w.desk.key()->problem().isEmpty());
+        REQUIRE(!w.desk.whyNot().isEmpty());
+        w.desk.key()->use(w.key(w.alex));
+        UPDRAFT_COMPARE(w.desk.whyNot(), QString());
+        bool done = false;
+        connect(&w.desk, &SendDesk::finished, &w.desk, [&] { done = true; });
+        w.desk.next();
+        REQUIRE(done);
+        UPDRAFT_TRY_COMPARE(w.sent(), 1, 10000);
+        w.desk.next();   // a second click is not a second command
+        UPDRAFT_COMPARE(w.sent(), 1);
+        w.client.refresh();
+        UPDRAFT_TRY_COMPARE(int(w.client.commands().size()), 1, 10000);
+        UPDRAFT_COMPARE(w.client.commands()[0][u"version"].toString(), QString("2.0.0"));
+    }
+
+    void whatIsLostHasToBeAgreedTo()
+    {
+        World w;
+        w.desk.begin({CommandAction::Restart, {}, {}, std::nullopt, World::only(kLab)});
+        w.desk.next();
+        w.desk.key()->use(w.key(w.alex));
+        REQUIRE(w.desk.whyNot().contains("lost"));
+        w.desk.setUnderstood(true);
+        UPDRAFT_COMPARE(w.desk.whyNot(), QString());
+        // removing: agreed to for these names, asked again for others
+        fleet::Packages p;
+        p.op = fleet::Packages::Op::Remove;
+        p.packages = {{"htop", ""}};
+        w.desk.close();
+        w.desk.begin({CommandAction::Packages, {}, {}, p, World::only(kLab)});
+        w.desk.next();
+        w.desk.setUnderstood(true);
+        w.desk.formOf<PackagesForm>()->names()->add("nginx");
+        REQUIRE(!w.desk.understood());
+        w.desk.setAction("check-now");
+        REQUIRE(w.desk.losses().isEmpty());
+    }
+
+    void aWideReachIsCounted()
+    {
+        World w(22);
+        w.install("3.0.0", {true, {}, {}});
+        w.desk.next();
+        w.desk.key()->use(w.key(w.alex));
+        UPDRAFT_COMPARE(w.desk.mustCount(), 22);
+        w.desk.setCounted("21");
+        REQUIRE(!w.desk.whyNot().isEmpty());
+        w.desk.setCounted(" 22 ");
+        UPDRAFT_COMPARE(w.desk.whyNot(), QString());
+        w.desk.target()->choose(World::only(kLab));
+        UPDRAFT_COMPARE(w.desk.mustCount(), 0);
+    }
+
+    void twoSignaturesCanNotBeLeftOut()
+    {
+        World w;
+        w.core.keysFile()->setFile(w.file("people.json", QByteArray::fromStdString(Operators::config({&w.alex, &w.sam}, {"install"}).dump())));
+        w.install("3.0.0", World::only(kLab));
+        w.desk.next();
+        w.desk.setSecond(false);
+        REQUIRE(w.desk.second());
+        UPDRAFT_COMPARE(w.desk.verb(), QString("Sign first"));
+        w.desk.key()->use(w.key(w.alex));
+        w.desk.next();
+        UPDRAFT_TRY_COMPARE(w.count("/admin/pending", "pending"), 1, 10000);
+        UPDRAFT_COMPARE(w.sent(), 0);
+        // a key that may not sign this is refused here, and the sheet stays
+        w.desk.begin({CommandAction::Packages, {}, {}, fleet::Packages{fleet::Packages::Op::Refresh, {}, {}}, World::only(kLab)});
+        w.desk.next();
+        w.desk.key()->use(w.key(w.sam));
+        w.desk.next();
+        REQUIRE(!w.desk.problem().isEmpty());
+        UPDRAFT_COMPARE(w.sent(), 0);
+    }
+
+    void theChoiceNeverGrowsByItself()
+    {
+        World w;
+        TargetModel *t = w.desk.target();
+        w.install("3.0.0", {false, {}, {kLab.toStdString(), "00000000000000ff"}});
+        UPDRAFT_COMPARE(t->ticked(), 1);   // one that is gone is left out
+        t->setSearch("lobby");
+        t->tickShown();
+        UPDRAFT_COMPARE(t->ticked(), 2);
+        REQUIRE(t->allShown());
+        t->tickShown();
+        UPDRAFT_COMPARE(t->ticked(), 1);
+        t->setSearch({});
+        t->setOnlyTicked(true);
+        UPDRAFT_COMPARE(t->machines()->count(), 1);
+        w.desk.close();
+        w.install("3.0.0", {false, {"gone"}, {}});
+        REQUIRE(t->target().isEmpty());
+    }
+
+    void namesAreCheckedAsTheyAreTyped()
+    {
+        World w;
+        w.desk.begin({CommandAction::Collect, {}, {}, std::nullopt, {}});
+        auto *collect = w.desk.formOf<CollectForm>();
+        UPDRAFT_TRY_COMPARE(collect->lists()->rows()->count(), 1, 10000);   // offered, from what the lab host reported
+        REQUIRE(!collect->lists()->problem("../etc").isEmpty());
+        REQUIRE(!collect->lists()->add("nginx ../etc"));   // one bad name takes none of them along
+        UPDRAFT_COMPARE(collect->lists()->count(), 0);
+        REQUIRE(collect->lists()->add("nginx"));
+        w.desk.target()->setKind(TargetModel::Everyone);
+        UPDRAFT_COMPARE(w.desk.refusals().size(), 0);      // Lobby doesn't say which lists it has
+        REQUIRE(collect->lists()->add("mail"));
+        UPDRAFT_COMPARE(w.desk.refusals().size(), 1);
+        UPDRAFT_COMPARE(w.desk.refusals()[0].toMap()["why"].toString(), QString("Has no list “mail”"));
+
+        w.desk.setAction("packages");
+        auto *packages = w.desk.formOf<PackagesForm>();
+        REQUIRE(!packages->names()->problem("-y").isEmpty());
+        REQUIRE(packages->names()->add("htop=3.3.0-4"));
+        UPDRAFT_COMPARE(packages->problem(), QString());
+        packages->setOp(4);   // hold back Windows updates
+        UPDRAFT_COMPARE(packages->names()->count(), 0);
+        REQUIRE(packages->names()->add("kb5034441"));
+        UPDRAFT_COMPARE(packages->names()->chosen(), QStringList{"KB5034441"});
+        packages->setDay("2020-01-01");
+        REQUIRE(!packages->dayProblem().isEmpty());
+        packages->setDay(QDate::currentDate().addDays(3).toString(Qt::ISODate));
+        UPDRAFT_COMPARE(packages->problem(), QString());
+        UPDRAFT_COMPARE(w.desk.refusals().size(), 1);
+        UPDRAFT_COMPARE(w.desk.refusals()[0].toMap()["machine"].toString(), QString("Lobby"));   // not a Windows machine
+    }
+
+    void aDownloadIsKnownByItsLocalCopy()
+    {
+        World w;
+        w.desk.begin({CommandAction::Fetch, {}, {}, std::nullopt, {}});
+        auto *f = w.desk.formOf<FetchForm>();
+        f->setAddress("http://mirror.example.com/a.iso");
+        REQUIRE(!f->addressProblem().isEmpty());
+        f->setAddress("https://mirror.example.com/a%20b.iso");
+        REQUIRE(!f->nameProblem().isEmpty());
+        f->setName("ab.iso");
+        f->setSha("12");
+        REQUIRE(!f->shaProblem().isEmpty());
+        f->setSize("0");
+        REQUIRE(!f->sizeProblem().isEmpty());
+        const QByteArray content(9 << 20, 'x');
+        f->readCopy(w.file("copy.iso", content));
+        REQUIRE(f->reading());
+        REQUIRE(!w.desk.whyNot().isEmpty());
+        UPDRAFT_TRY(!f->reading(), 10000);
+        UPDRAFT_COMPARE(f->sha(), QString::fromStdString(base::Crypto::sha256Hex(content.toStdString())));
+        UPDRAFT_COMPARE(f->size(), QString::number(content.size()));
+        UPDRAFT_COMPARE(w.desk.whyNot(), QString());
+        f->setSha({});
+        f->readCopy(w.file("copy.iso", content));
+        f->stopReading();
+        UPDRAFT_TRY(!f->reading(), 10000);
+        UPDRAFT_COMPARE(f->sha(), QString());   // stopped: nothing of it is taken
+    }
+};
+
+UPDRAFT_CASE(TstSend, eachStepSaysWhatItNeeds)
+UPDRAFT_CASE(TstSend, itIsSignedAndArrives)
+UPDRAFT_CASE(TstSend, whatIsLostHasToBeAgreedTo)
+UPDRAFT_CASE(TstSend, aWideReachIsCounted)
+UPDRAFT_CASE(TstSend, twoSignaturesCanNotBeLeftOut)
+UPDRAFT_CASE(TstSend, theChoiceNeverGrowsByItself)
+UPDRAFT_CASE(TstSend, namesAreCheckedAsTheyAreTyped)
+UPDRAFT_CASE(TstSend, aDownloadIsKnownByItsLocalCopy)

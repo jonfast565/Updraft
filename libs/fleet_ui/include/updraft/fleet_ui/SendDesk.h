@@ -1,0 +1,121 @@
+#pragma once
+#include "updraft/fleet_ui/ConsoleCore.h"
+#include "updraft/fleet_ui/SendForm.h"
+#include "updraft/fleet_ui/TargetModel.h"
+#include "updraft/packager_ui/KeyModel.h"
+
+#include <QVariantList>
+
+namespace updraft::fleet_ui {
+
+// Sending a signed command, in three steps: what it does, who it is for, and a review. It gathers and checks; the core
+// signs and sends. Nobody is chosen to start with, and a step that can't be left says why.
+class UPDRAFT_FLEET_UI_EXPORT SendDesk : public QObject {
+    Q_OBJECT
+    QML_ELEMENT
+    QML_UNCREATABLE("made by ConsoleDesk")
+    Q_PROPERTY(int step READ step NOTIFY changed FINAL)
+    Q_PROPERTY(QVariantList actions READ actions CONSTANT FINAL)                       // [{key, group, text}]
+    Q_PROPERTY(QString action READ action WRITE setAction NOTIFY changed FINAL)        // a key of `actions`
+    Q_PROPERTY(updraft::fleet_ui::SendForm *form READ form NOTIFY changed FINAL)
+    Q_PROPERTY(updraft::fleet_ui::TargetModel *target READ target CONSTANT FINAL)
+    Q_PROPERTY(updraft::packager_ui::KeyModel *key READ key CONSTANT FINAL)
+    Q_PROPERTY(QString whyNot READ whyNot NOTIFY changed FINAL)                        // the step can't be left; "" when it can
+    Q_PROPERTY(QString reach READ reach NOTIFY changed FINAL)                          // "3 machines will receive it, 1 offline"
+    Q_PROPERTY(QVariantList refusals READ refusals NOTIFY changed FINAL)               // [{machine, why}] known now
+    Q_PROPERTY(QString sentence READ sentence NOTIFY changed FINAL)
+    Q_PROPERTY(QString about READ about NOTIFY changed FINAL)
+    Q_PROPERTY(QStringList cautions READ cautions NOTIFY changed FINAL)
+    Q_PROPERTY(QStringList losses READ losses NOTIFY changed FINAL)
+    Q_PROPERTY(bool understood READ understood WRITE setUnderstood NOTIFY changed FINAL)
+    Q_PROPERTY(int mustCount READ mustCount NOTIFY changed FINAL)                      // the number to type, 0 for none
+    Q_PROPERTY(QString counted READ counted WRITE setCounted NOTIFY changed FINAL)
+    Q_PROPERTY(QStringList periods READ periods CONSTANT FINAL)
+    Q_PROPERTY(int period READ period WRITE setPeriod NOTIFY changed FINAL)            // "Valid for", into periods
+    Q_PROPERTY(bool second READ second WRITE setSecond NOTIFY changed FINAL)           // it waits for a second signature
+    Q_PROPERTY(bool secondNeeded READ secondNeeded NOTIFY changed FINAL)               // the keys file asks for it: no choice
+    Q_PROPERTY(bool showResults READ showResults WRITE setShowResults NOTIFY changed FINAL)
+    Q_PROPERTY(QString verb READ verb NOTIFY changed FINAL)
+    Q_PROPERTY(QString problem READ problem NOTIFY changed FINAL)                      // why signing did not work
+public:
+    enum Step { What, For, Review };
+    Q_ENUM(Step)
+    struct Request {
+        fleet::CommandAction action = fleet::CommandAction::Install;
+        QString product, version;
+        std::optional<fleet::Packages> packages;
+        PushTarget target;                                                             // empty: it is asked for
+    };
+    explicit SendDesk(ConsoleCore *core, QObject *parent = nullptr);
+
+    void begin(const Request &r);
+    template <class F> F *formOf() const { for (SendForm *f : m_forms) if (auto *x = qobject_cast<F *>(f)) return x; return nullptr; }
+
+    int step() const { return m_step; }
+    QVariantList actions() const;
+    QString action() const;
+    void setAction(const QString &key);
+    SendForm *form() const { return m_form; }
+    TargetModel *target() { return &m_target; }
+    packager_ui::KeyModel *key() { return &m_key; }
+    QString whyNot() const;
+    QString reach() const;
+    QVariantList refusals() const;
+    QString sentence() const { return m_form->sentence(); }
+    QString about() const;
+    QStringList cautions() const { return m_form->cautions(); }
+    QStringList losses() const { return m_form->losses(); }
+    bool understood() const { return m_understood; }
+    void setUnderstood(bool on);
+    int mustCount() const;
+    QString counted() const { return m_counted; }
+    void setCounted(const QString &n);
+    QStringList periods() const;
+    int period() const { return m_period; }
+    void setPeriod(int i);
+    bool second() const { return m_second || secondNeeded(); }
+    void setSecond(bool on);
+    bool secondNeeded() const { return m_core->keysFile()->keys().needsCosign(m_form->action()); }
+    bool showResults() const { return m_showResults; }
+    void setShowResults(bool on);
+    QString verb() const;
+    QString problem() const { return m_problem; }
+
+    Q_INVOKABLE void next();                                                           // the next step, or signs and sends
+    Q_INVOKABLE void back();
+    Q_INVOKABLE void goTo(int step);                                                   // an earlier one, or as far as nothing is missing
+    Q_INVOKABLE void close();
+
+signals:
+    void changed();
+    void asked();                                                                      // show it
+    void finished();                                                                   // put it away
+
+private:
+    struct Kind { fleet::CommandAction action; SendForm *form; const char *group, *text; };
+    void addForm(SendForm *form, const QList<Kind> &kinds);
+    void choose(fleet::CommandAction a);
+    void edited();
+    void know(const QJsonArray &machines);
+    bool leaves(int step) const { return whyNotLeave(step).isEmpty(); }
+    QString whyNotLeave(int step) const;
+    QString whyNotSign() const;
+    PushPlan plan() const;
+    BuiltCommand build() const;
+    void send();
+
+    ConsoleCore *m_core;
+    QJsonArray m_machines;                                                             // as they were when it was opened
+    int m_round = 0;                                                                   // which opening of it an answer belongs to
+    TargetModel m_target;
+    packager_ui::KeyModel m_key;
+    QList<SendForm *> m_forms;
+    QList<Kind> m_kinds;
+    SendForm *m_form = nullptr;
+    int m_step = What, m_period = 1;
+    bool m_open = false, m_understood = false, m_second = false, m_showResults = false;
+    QStringList m_lost;                                                                // what was acknowledged
+    QString m_counted, m_problem;
+};
+
+} // namespace updraft::fleet_ui
