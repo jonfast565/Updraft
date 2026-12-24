@@ -90,9 +90,18 @@ QList<RuleSpan> RuleHighlighter::classify(const QString &text)
     return out;
 }
 
+QPalette RuleHighlighter::palette() const { return m_dark ? QPalette(*m_dark ? QColor(0x10, 0x18, 0x27) : QColor(Qt::white)) : QApplication::palette(); }
+
+void RuleHighlighter::setDark(bool dark)
+{
+    if (m_dark == dark) return;
+    m_dark = dark;
+    rehighlight();
+}
+
 QTextCharFormat RuleHighlighter::formatFor(RuleToken kind) const
 {
-    const bool dark = ui_style::isDark(QApplication::palette());
+    const bool dark = ui_style::isDark(palette());
     struct C { const char *light, *dark; bool bold, italic; };
     static const QMap<RuleToken, C> table = {
         {RuleToken::Keyword, {"#8b3fc4", "#c792ea", true, false}},  {RuleToken::Object, {"#1d4ed8", "#82aaff", false, false}},
@@ -142,18 +151,19 @@ void RuleHighlighter::highlightBlock(const QString &line)
         const int from = std::max(s.offset, base), to = std::min(s.offset + s.length, end);
         setFormat(from - base, to - from, formatFor(s.kind));
     }
-    const QColor danger = ui_style::toneColor(ui_style::Tone::Danger, QApplication::palette());
+    const auto style = m_dark ? QTextCharFormat::SingleUnderline : QTextCharFormat::WaveUnderline;   // Qt Quick draws no waves
+    const QColor danger = ui_style::toneColor(ui_style::Tone::Danger, palette());
     for (const fleet::Diagnostic &d : m_errors) {
         const int from = std::max(d.offset, base), to = std::min(d.offset + d.length, end);
         for (int i = from; i < to; ++i) {                       // keep the token colour, add the wavy underline
             QTextCharFormat f = format(i - base);
-            f.setUnderlineStyle(QTextCharFormat::WaveUnderline);
+            f.setUnderlineStyle(style);
             f.setUnderlineColor(danger);
             setFormat(i - base, 1, f);
         }
         if (from == to && d.offset >= base && d.offset <= end && line.size() > 0) {   // an error at the very end: mark the last character
             QTextCharFormat f = format(int(line.size()) - 1);
-            f.setUnderlineStyle(QTextCharFormat::WaveUnderline);
+            f.setUnderlineStyle(style);
             f.setUnderlineColor(danger);
             setFormat(int(line.size()) - 1, 1, f);
         }

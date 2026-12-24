@@ -18,8 +18,9 @@ T.ApplicationWindow {
     readonly property bool onMachines: desk.place === ConsoleDesk.Machines
     readonly property bool onRollouts: desk.place === ConsoleDesk.Rollouts
     readonly property bool onSoftware: desk.place === ConsoleDesk.Software
+    readonly property bool onCompliance: desk.place === ConsoleDesk.Compliance
     readonly property bool ported: desk.place === ConsoleDesk.Overview || onMachines || onRollouts || desk.place === ConsoleDesk.Activity
-        || onSoftware
+        || onSoftware || onCompliance
     function find(): void {
         desk.place = ConsoleDesk.Machines;
         table.find();
@@ -40,7 +41,7 @@ T.ApplicationWindow {
         anchors.fill: parent
         narrowBelow: 960
         listShown: win.onMachines && win.desk.machines.total > 0 || win.onRollouts && win.desk.configured
-            || win.onSoftware && win.desk.configured
+            || (win.onSoftware || win.onCompliance) && win.desk.configured
         listFills: win.onMachines
         detailShown: !win.onMachines || !listShown || win.desk.machines.chosen > 0
         sidebar: FleetSidebar { anchors.fill: parent; desk: win.desk; narrow: space.narrow }
@@ -53,7 +54,8 @@ T.ApplicationWindow {
                 onMenuAsked: (from, x, y) => actions.popup(from, x, y)
             },
             RolloutList { anchors { fill: parent; topMargin: message.visible ? message.height : 0 } visible: win.onRollouts; desk: win.desk.rollouts },
-            SoftwareList { anchors { fill: parent; topMargin: message.visible ? message.height : 0 } visible: win.onSoftware; desk: win.desk.software }
+            SoftwareList { anchors { fill: parent; topMargin: message.visible ? message.height : 0 } visible: win.onSoftware; desk: win.desk.software },
+            RuleList { anchors { fill: parent; topMargin: message.visible ? message.height : 0 } visible: win.onCompliance; desk: win.desk.compliance }
         ]
         detail: Item {
             anchors { fill: parent; topMargin: message.visible ? message.height : 0 }
@@ -68,6 +70,7 @@ T.ApplicationWindow {
             CommandPane { anchors.fill: parent; visible: win.onRollouts && space.listShown && win.desk.rollouts.view === RolloutsDesk.Commands; desk: win.desk.rollouts.commands }
             WaitingPane { anchors.fill: parent; visible: win.onRollouts && space.listShown && win.desk.rollouts.view === RolloutsDesk.Waiting; desk: win.desk.rollouts.commands }
             ActivityPane { anchors.fill: parent; visible: win.desk.place === ConsoleDesk.Activity; desk: win.desk.activity }
+            RulePane { anchors.fill: parent; visible: win.onCompliance && space.listShown; desk: win.desk.compliance }
             SoftwarePane { anchors.fill: parent; visible: win.onSoftware && space.listShown; desk: win.desk.software }
             FleetState { anchors.fill: parent; visible: win.ported && !space.listShown && (win.onMachines || !win.desk.configured && win.desk.place !== ConsoleDesk.Activity); desk: win.desk }
             UEmpty {
@@ -98,6 +101,8 @@ T.ApplicationWindow {
     SendSheet { desk: win.desk.sending }
     PlanSheet { form: win.desk.plan }
     ReviewSheet { desk: win.desk.rollouts.review }
+    RuleSheet { form: win.desk.compliance.form }
+    ExceptionSheet { form: win.desk.compliance.exception }
     SureSheet { desk: win.desk.sure }
     SignSheet { desk: win.desk.signing }
     UColors { id: colors }

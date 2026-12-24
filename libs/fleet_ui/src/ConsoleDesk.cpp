@@ -6,7 +6,8 @@ using ui_style::Tone;
 
 ConsoleDesk::ConsoleDesk(ConsoleCore *core, QObject *parent)
     : QObject(parent), m_core(core), m_signIn(core->client(), core->session()->store(), core->session()->browser()), m_machines(core), m_sending(core), m_rollouts(core), m_activity(core),
-      m_software(core)
+      m_software(core),
+      m_compliance(core)
 {
     using C = QtFleetClient;
     using S = SessionController;
@@ -16,6 +17,7 @@ ConsoleDesk::ConsoleDesk(ConsoleCore *core, QObject *parent)
         m_sending.begin({action, product, version, packages ? std::optional(*packages) : std::nullopt, target});
     });
     core->setAskToSign([this](const SignQuestion &question, SignQuestion::Answer answer) { m_signing.ask(question, std::move(answer)); });
+    m_compliance.setAsk([this](const SureQuestion &question, std::function<void()> yes) { m_sure.ask(question, std::move(yes)); });
     connect(&m_signIn, &SignInModel::signedIn, session(), &S::signedIn);
     connect(&m_signIn, &SignInModel::tokenAccepted, this, [this](const QUrl &server, const QByteArray &token) {
         if (const QString why = m_core->connectWithToken(server, token); !why.isEmpty()) say({why, Tone::Danger, About::Work});
@@ -27,6 +29,7 @@ ConsoleDesk::ConsoleDesk(ConsoleCore *core, QObject *parent)
         m_overview.putDays({});
         m_activity.empty();
         m_software.empty();
+        m_compliance.empty();
         say({});
     });
     const auto overview = [this, client] { m_overview.put(client->machines(), client->fleet(), client->commands()); emit changed(); };

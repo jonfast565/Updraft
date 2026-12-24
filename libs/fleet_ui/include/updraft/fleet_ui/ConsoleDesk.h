@@ -1,5 +1,6 @@
 #pragma once
 #include "updraft/fleet_ui/ActivityDesk.h"
+#include "updraft/fleet_ui/ComplianceDesk.h"
 #include "updraft/fleet_ui/ConsoleCore.h"
 #include "updraft/fleet_ui/MachinesDesk.h"
 #include "updraft/fleet_ui/OverviewModel.h"
@@ -24,6 +25,7 @@ class UPDRAFT_FLEET_UI_EXPORT ConsoleDesk : public QObject {
     Q_PROPERTY(updraft::fleet_ui::SendDesk *sending READ sending CONSTANT FINAL)
     Q_PROPERTY(updraft::fleet_ui::RolloutsDesk *rollouts READ rollouts CONSTANT FINAL)
     Q_PROPERTY(updraft::fleet_ui::ActivityDesk *activity READ activity CONSTANT FINAL)
+    Q_PROPERTY(updraft::fleet_ui::ComplianceDesk *compliance READ compliance CONSTANT FINAL)
     Q_PROPERTY(updraft::fleet_ui::SoftwareDesk *software READ software CONSTANT FINAL)
     Q_PROPERTY(updraft::fleet_ui::PlanForm *plan READ plan CONSTANT FINAL)
     Q_PROPERTY(updraft::fleet_ui::SignDesk *signing READ signing CONSTANT FINAL)   // the one question before a key signs
@@ -53,6 +55,7 @@ public:
     SendDesk *sending() { return &m_sending; }
     RolloutsDesk *rollouts() { return &m_rollouts; }
     ActivityDesk *activity() { return &m_activity; }
+    ComplianceDesk *compliance() { return &m_compliance; }
     SoftwareDesk *software() { return &m_software; }
     PlanForm *plan() { return &m_plan; }
     SignDesk *signing() { return &m_signing; }
@@ -108,6 +111,7 @@ private:
     RolloutsDesk m_rollouts;
     ActivityDesk m_activity;
     SoftwareDesk m_software;
+    ComplianceDesk m_compliance;
     PlanForm m_plan;
     SignDesk m_signing;
     SureDesk m_sure;

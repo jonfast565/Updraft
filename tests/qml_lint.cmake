@@ -7,7 +7,7 @@ if(NOT files)
 endif()
 foreach(f IN LISTS files)
   get_filename_component(name "${f}" NAME)
-  if(name MATCHES "^(ScriptPad|UArea)\\.qml$")   # text areas by themselves, so plain by their own word
+  if(name MATCHES "^(ScriptPad|RulePad|UArea)\\.qml$")   # text areas by themselves, so plain by their own word
     file(STRINGS "${f}" lines REGEX "textFormat: TextEdit.PlainText")
     if(NOT lines)
       message(SEND_ERROR "${f}: its text must be TextEdit.PlainText")
