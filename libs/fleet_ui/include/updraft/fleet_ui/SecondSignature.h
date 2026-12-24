@@ -139,6 +139,10 @@ public:
     void setKeys(const fleet::CommandKeys &keys);
     const fleet::CommandKeys &keys() const { return m_keys; }
     void setPrompt(Prompt prompt) { m_prompt = std::move(prompt); }   // tests answer in place of the dialog
+    // A window with a sheet of its own shows the command and calls decide() when the person has.
+    using Ask = std::function<void(const fleet::CommandReview &review, const std::vector<std::string> &older)>;
+    void setAsk(Ask ask) { m_ask = std::move(ask); }
+    void decide(const QString &id, const Outcome &o);
     void refresh();
     void review(const QString &id);
     const std::vector<fleet::CommandReview> &waiting() const { return m_waiting; }
@@ -159,6 +163,7 @@ private:
     std::vector<fleet::CommandReview> m_waiting;
     int m_unreadable = 0;
     Prompt m_prompt;
+    Ask m_ask;
     QString m_keyFile;
 };
 

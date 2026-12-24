@@ -635,7 +635,7 @@ public:
         c.control = [](const fleet::BuiltCommand &, const QString &) {};
         c.lastKey = [] { return keys::KeyRef(); };
         c.rememberKey = [](const keys::KeyRef &) {};
-        c.stage = [&](const rollout::Plan &p) { staged = p; return true; };
+        c.stage = [&](const rollout::Plan &p, const std::function<void()> &saved) { staged = p; saved(); };
         c.notice = [](const QString &, ui_style::Tone) {};
         c.selectedMachines = [] { return QStringList(); };
         ScriptDesk desk(&client, c, {});

@@ -299,7 +299,7 @@ void ConsoleWindow::connectSession()
 void ConsoleWindow::connectDesks()
 {
     m_core->setSelectedMachines([this] { return m_machines->selectedIds(); });
-    m_core->setStage([this](const rollout::Plan &plan) { return m_plans ? m_plans->askCreateFrom(plan) : false; });
+    m_core->setStage([this](const rollout::Plan &plan, std::function<void()> saved) { if (m_plans) m_plans->askCreateFrom(plan, std::move(saved)); });
     resultsDesk()->setPlans([this](const QString &id) -> std::optional<rollout::Plan> {
         const RolloutView *v = m_plans ? m_plans->view(id) : nullptr;
         return v ? std::optional(v->plan) : std::nullopt;

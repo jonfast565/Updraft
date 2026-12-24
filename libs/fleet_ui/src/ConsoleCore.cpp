@@ -99,7 +99,7 @@ void ConsoleCore::connectDesks()
     c.control = [this](const BuiltCommand &built, const QString &summary) { requestControl(built, summary); };
     c.lastKey = [this] { return m_lastKey; };
     c.rememberKey = [this](const keys::KeyRef &key) { m_lastKey = key; };
-    c.stage = [this](const rollout::Plan &plan) { return m_stage ? m_stage(plan) : false; };
+    c.stage = [this](const rollout::Plan &plan, std::function<void()> saved) { if (m_stage) m_stage(plan, std::move(saved)); };
     c.notice = [this](const QString &text, Tone tone) { showNotice(text, tone); };
     c.selectedMachines = [this] { return m_selected ? m_selected() : QStringList(); };
     m_desk = new ScriptDesk(m_client, std::move(c), {}, this);
@@ -302,16 +302,19 @@ QJsonObject ConsoleCore::machineById(const QString &id) const
     return QJsonObject{{"id", id}};
 }
 
-keys::KeyRef ConsoleCore::askWhichKey(fleet::CommandAction action, const QString &summary, const QString &warning)
+void ConsoleCore::askWhichKey(fleet::CommandAction action, const QString &summary, const QString &warning, std::function<void(const keys::KeyRef &)> then)
 {
     const QString text = m_keysFile->keys().needsCosign(action) ? summary + QStringLiteral(" Needs two signatures: it waits for another person.") : summary;
     const QString last = QString::fromStdString(m_lastKey.path());
-    const keys::KeyRef key = m_keyPrompt ? keys::KeyRef::file(m_keyPrompt(warning.isEmpty() ? text : text + QStringLiteral("\n\n") + warning, last).toStdString()) : [&] {
-        SignDialog dlg(text, last, m_host.parent(), warning);
-        return m_host.exec(dlg) == QDialog::Accepted ? dlg.key() : keys::KeyRef();
-    }();
-    if (!key.none()) m_lastKey = key;
-    return key;
+    const auto answer = [this, self = QPointer(this), then = std::move(then)](const keys::KeyRef &key, const QString & = {}) {
+        if (!self || key.none()) return;
+        m_lastKey = key;
+        then(key);
+    };
+    if (m_keyPrompt) return answer(keys::KeyRef::file(m_keyPrompt(warning.isEmpty() ? text : text + QStringLiteral("\n\n") + warning, last).toStdString()));
+    if (m_askToSign) return m_askToSign({QStringLiteral("Sign and send"), text, warning, QStringLiteral("Sign and send"), !warning.isEmpty()}, answer);
+    SignDialog dlg(text, last, m_host.parent(), warning);
+    if (m_host.exec(dlg) == QDialog::Accepted) answer(dlg.key());
 }
 
 bool ConsoleCore::harmless(const fleet::Command &c)
@@ -337,7 +340,7 @@ void ConsoleCore::requestPicture(const QString &machine, const QString &vm)
 {
     if (!operatorOrSay()) return;
     const QString summary = QStringLiteral("Picture the screen of the VM “%1”.").arg(vm);
-    const auto build = [&](const std::string &sealTo) {
+    const auto build = [this, machine, vm](const std::string &sealTo) {
         fleet::CommandTarget t;
         t.machines = {machine.toStdString()};
         return fleet::CommandBuilder::buildCollect({{}, sealTo, {vm.toStdString()}}, t, base::Time::now(), lastSerial(), 60);
@@ -345,16 +348,24 @@ void ConsoleCore::requestPicture(const QString &machine, const QString &vm)
     const BuiltCommand trial = build(std::string(base::Crypto::kPublicKeyBytes, 'x'));
     if (!trial.command) return showNotice(QString::fromStdString(trial.error), Tone::Danger);
     const bool atOnce = sendsAtOnce(*trial.command);
-    const keys::KeyRef which = atOnce ? keys::KeyRef::saved(keys::Role::Commands) : askWhichKey(fleet::CommandAction::Collect, summary);
-    if (which.none()) return;
-    const auto key = keys::SigningKey::load(which);
-    const auto sealTo = key.ok() ? sealed::SealedBox::keysFor(key.key) : std::nullopt;
-    if (!sealTo) return showNotice(QString::fromStdString(key.ok() ? "That key cannot be used to seal the picture." : key.error), Tone::Danger);
-    const BuiltCommand built = build(sealTo->publicKey);
-    if (atOnce && built.command) return sendAtOnce(*built.command, summary, {});
-    const bool cosign = m_keysFile->keys().needsCosign(fleet::CommandAction::Collect);
-    const BuiltCommand ready = cosign && built.command ? fleet::CommandBuilder::cosigned(built) : built;
-    if (ready.command) sendCommand(*ready.command, which);
+    const auto go = [this, build, atOnce, summary](const keys::KeyRef &which) {
+        const auto key = keys::SigningKey::load(which);
+        const auto sealTo = key.ok() ? sealed::SealedBox::keysFor(key.key) : std::nullopt;
+        if (!sealTo) return showNotice(QString::fromStdString(key.ok() ? "That key cannot be used to seal the picture." : key.error), Tone::Danger);
+        const BuiltCommand built = build(sealTo->publicKey);
+        if (atOnce && built.command) return sendAtOnce(*built.command, summary, {});
+        sendSigned(built, which, {});
+    };
+    if (atOnce) return go(keys::KeyRef::saved(keys::Role::Commands));
+    askWhichKey(fleet::CommandAction::Collect, summary, {}, go);
+}
+
+// With the second signature its action needs, if it does.
+void ConsoleCore::sendSigned(const BuiltCommand &built, const keys::KeyRef &key, PushController::Done done)
+{
+    const bool cosign = built.command && m_keysFile->keys().needsCosign(built.command->action);
+    const BuiltCommand ready = cosign ? fleet::CommandBuilder::cosigned(built) : built;
+    if (ready.command) sendCommand(*ready.command, key, std::move(done));
     else showNotice(QString::fromStdString(ready.error), Tone::Danger);
 }
 
@@ -363,12 +374,7 @@ void ConsoleCore::requestControl(const BuiltCommand &built, const QString &summa
     if (!operatorOrSay()) return;
     if (!built.command) { showNotice(QString::fromStdString(built.error), Tone::Danger); return; }
     if (!ask && warning.isEmpty() && sendsAtOnce(*built.command)) return sendAtOnce(*built.command, summary, std::move(done));
-    const keys::KeyRef key = askWhichKey(built.command->action, summary, warning);
-    if (key.none()) return;
-    const bool cosign = m_keysFile->keys().needsCosign(built.command->action);
-    const BuiltCommand ready = cosign ? fleet::CommandBuilder::cosigned(built) : built;
-    if (ready.command) sendCommand(*ready.command, key, std::move(done));
-    else showNotice(QString::fromStdString(ready.error), Tone::Danger);
+    askWhichKey(built.command->action, summary, warning, [this, built, done = std::move(done)](const keys::KeyRef &key) { sendSigned(built, key, done); });
 }
 
 void ConsoleCore::controlJobs(fleet::JobControl::Op op, const QList<QJsonObject> &jobs)
@@ -398,8 +404,8 @@ void ConsoleCore::controlJobs(fleet::JobControl::Op op, const QList<QJsonObject>
         last = built.command->serial;
         commands.push_back(*built.command);
     }
-    const keys::KeyRef key = askWhichKey(fleet::CommandAction::Job, QStringLiteral("%1 %2 jobs:\n%3%4").arg(JobControls::opText(op)).arg(jobs.size()).arg(lines.join(u'\n'), later.isEmpty() ? later : u'\n' + later.trimmed()));
-    if (!key.none()) sendInTurn(std::move(commands), key);
+    askWhichKey(fleet::CommandAction::Job, QStringLiteral("%1 %2 jobs:\n%3%4").arg(JobControls::opText(op)).arg(jobs.size()).arg(lines.join(u'\n'), later.isEmpty() ? later : u'\n' + later.trimmed()), {},
+                [this, commands = std::move(commands)](const keys::KeyRef &key) { sendInTurn(commands, key); });
 }
 
 void ConsoleCore::sendInTurn(std::vector<fleet::Command> commands, const keys::KeyRef &key)
