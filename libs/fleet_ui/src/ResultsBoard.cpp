@@ -51,7 +51,7 @@ void ResultsBoard::setReport(const results::Report &report, ResultsRead::Texts t
     m_texts = std::move(texts);
     m_problem = problem;
     m_tried = m_keysCame;
-    if (!report.title.empty()) m_title = ResultsRead::clean(report.title);
+    if (!report.title.empty()) m_title = m_called.isEmpty() ? ResultsRead::clean(report.title) : m_called;
     m_progress = report.rows.empty() ? QString() : ResultsRead::progress(report);
     m_progressTone = ResultsRead::progressTone(report);
     m_rings.clear();

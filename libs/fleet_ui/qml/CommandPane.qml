@@ -32,5 +32,14 @@ Item {
         }
     }
     CommandResults { visible: pane.desk.chosen !== "" && pane.desk.hasOutput; anchors { left: parent.left; right: parent.right; top: about.bottom; topMargin: 10; bottom: parent.bottom } results: pane.desk.output }
-    UEmpty { objectName: "noCommands"; anchors.fill: parent; visible: pane.desk.chosen === ""; glyph: UIcon.Rollout; title: qsTr("No commands sent yet") }
+    UEmpty {
+        objectName: "noCommands"
+        anchors.fill: parent
+        visible: pane.desk.chosen === ""
+        glyph: pane.desk.state === CommandsDesk.Failed ? UIcon.Alert : pane.desk.state === CommandsDesk.NoMatch ? UIcon.Search : UIcon.Rollout
+        title: pane.desk.emptyTitle
+        text: pane.desk.emptyWords
+        action: pane.desk.state === CommandsDesk.Failed ? qsTr("Try again") : pane.desk.state === CommandsDesk.NoMatch ? qsTr("Clear search") : ""
+        onTriggered: pane.desk.state === CommandsDesk.NoMatch ? pane.desk.search = "" : pane.desk.retry()
+    }
 }

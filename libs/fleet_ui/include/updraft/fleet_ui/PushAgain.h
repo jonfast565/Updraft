@@ -22,6 +22,7 @@ public:
         std::function<Trust()> trust;                            // whose signatures count here
         std::function<bool(fleet::CommandAction)> needsTwo;      // the trust file asks for a second signature on these
         std::function<qint64()> lastSerial;
+        std::function<QString(const QString &command)> nameOf{};   // what a script's file was called, "" when that isn't known here
         std::function<void(const QString &text, ui_style::Tone tone)> notice;
     };
     PushAgain(QtFleetClient *client, Console console, QObject *parent = nullptr);

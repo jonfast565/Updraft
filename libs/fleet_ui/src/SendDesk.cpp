@@ -69,7 +69,7 @@ void SendDesk::begin(const Request &r)
     m_key.begin();
     m_step = What;
     m_period = -1;
-    m_second = m_showResults = m_understood = false;
+    m_second = m_understood = false;
     m_counted.clear();
     m_problem.clear();
     m_open = true;

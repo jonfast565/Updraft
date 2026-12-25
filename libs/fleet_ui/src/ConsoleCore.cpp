@@ -130,9 +130,11 @@ void ConsoleCore::connectDesks()
     c.rememberKey = [this](const keys::KeyRef &key) { m_lastKey = key; };
     c.stage = [this](const rollout::Plan &plan, std::function<void()> saved) { if (m_stage) m_stage(plan, std::move(saved)); };
     c.notice = [this](const QString &text, Tone tone) { showNotice(text, tone); };
+    c.named = [this](const QString &command, const QString &name) { m_scriptNames.remember(command, name); };
     c.selectedMachines = [this] { return m_selected ? m_selected() : QStringList(); };
     m_desk = new ScriptDesk(m_client, std::move(c), {}, this);
     m_resultsDesk = new ResultsDesk(m_client, this);
+    m_resultsDesk->setNames(&m_scriptNames);
     connect(m_resultsDesk, &ResultsDesk::notificationRaised, this, &ConsoleCore::notificationRaised);
     PushAgain::Console a;
     a.confirm = [this](const BuiltCommand &built, const QString &summary) { requestControl(built, summary, {}, {}, true); };
@@ -141,6 +143,7 @@ void ConsoleCore::connectDesks()
     a.lastSerial = [this] { return lastSerial(); };
     a.notice = [this](const QString &text, Tone tone) { showNotice(text, tone); };
     a.open = [this](const fleet::Command &c) { return m_private->open(c); };
+    a.nameOf = [this](const QString &command) { return m_scriptNames.of(command); };
     a.trust = [this] { return m_trust->trust(); };
     m_pushAgain = new PushAgain(m_client, std::move(a), this);
 }
@@ -392,12 +395,12 @@ void ConsoleCore::controlJobs(fleet::JobControl::Op op, const QList<QJsonObject>
     for (const QJsonObject &j : jobs) {
         const QString command = j.value(u"command").toString(), machine = j.value(u"machine").toString();
         machines[command] << machine;
-        lines << QStringLiteral("%1 (%2) on %3").arg(JobControls::describe(j), command, MachinesModel::displayName(machineById(machine)));
+        lines << QStringLiteral("%1 (%2) on %3").arg(m_scriptNames.describeJob(j), command, MachinesModel::displayName(machineById(machine)));
     }
     if (jobs.size() == 1) {
         const auto &[command, on] = *machines.begin();
         return requestControl(jobCommand(op, command, on, lastSerial()),
-                              QStringLiteral("%1 “%2” (%3) on %4.%5").arg(JobControls::opText(op), JobControls::describe(jobs.first()), command, MachinesModel::displayName(machineById(on.first())), later));
+                              QStringLiteral("%1 “%2” (%3) on %4.%5").arg(JobControls::opText(op), m_scriptNames.describeJob(jobs.first()), command, MachinesModel::displayName(machineById(on.first())), later));
     }
     if (!operatorOrSay()) return;
     std::vector<fleet::Command> commands;
@@ -482,7 +485,15 @@ void ConsoleCore::sendCommand(const fleet::Command &given, const keys::KeyRef &k
         if (ok && script) m_signedScripts.remember(id, command.script);
         showNotice(message, ok ? Tone::Success : Tone::Danger);
         if (done) done(ok, message);
+        if (ok && !command.cosign && hasResults(command)) emit answersExpected(id);
     });
+}
+
+bool ConsoleCore::hasResults(const fleet::Command &c)
+{
+    using A = fleet::CommandAction;
+    static const QSet<A> others{A::Job, A::Terminal, A::Desktop, A::Wake};
+    return !others.contains(c.action);
 }
 
 void ConsoleCore::saveCsv(const QString &path, const std::string &csv)

@@ -150,6 +150,20 @@ public:
         w.click("no");
         UPDRAFT_TRY(!QuickLook::item(w.w(), "action"), 5000);
 
+        // to one of its machines and back, by its title
+        w.click("open-" + kLow);
+        UPDRAFT_COMPARE(w.desk()->place(), int(ConsoleDesk::Machines));
+        MachineDetail *one = w.desk()->machines()->detail();
+        UPDRAFT_COMPARE(one->machine(), kLow);
+        one->setTab(MachineDetail::Compliance);
+        UPDRAFT_TRY(one->findings()->count() > 0, 10000);
+        UPDRAFT_COMPARE(one->findings()->rows()[0].value("rule").toString(), QString("Enough disk"));
+        w.look("compliance-9-findings");
+        w.compliance()->setSearch("kern");
+        w.click("rule-disk");
+        UPDRAFT_COMPARE(w.desk()->place(), int(ConsoleDesk::Compliance));
+        UPDRAFT_COMPARE(c->chosen(), QString("disk"));                       // whatever was searched for before
+
         w.type("ruleSearch", "kern");
         UPDRAFT_COMPARE(c->chosen(), QString("kernel"));
         REQUIRE(QuickLook::item(w.w(), "runFix"));

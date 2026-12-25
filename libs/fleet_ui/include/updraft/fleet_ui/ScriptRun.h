@@ -16,6 +16,7 @@ struct ScriptRunRequest {
     PushTarget target;
     int validMinutes = 60;
     QString name;   // the file's, for people
+    bool named = true;                               // false: `name` only says which one it is, it is no file's name
     std::optional<fleet::TaskSchedule> schedule{};   // when it runs by itself; the confirmation asks, and starts from this
 };
 

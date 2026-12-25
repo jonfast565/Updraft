@@ -110,6 +110,7 @@ void ScriptDesk::send(const From &from, const ScriptRunRequest &r, const keys::K
 void ScriptDesk::sent(const From &from, const ScriptRunRequest &r, const QString &command, bool leaveOut)
 {
     m_command = command;
+    if (m_console.named && r.named) m_console.named(command, r.name);
     const auto s = from.lock();
     if (!s) return;
     s->m_command = command;

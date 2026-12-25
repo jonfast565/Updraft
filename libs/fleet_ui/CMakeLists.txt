@@ -43,6 +43,8 @@ updraft_add_library(fleet_ui
           include/updraft/fleet_ui/KeyRecorder.h src/KeyRecorder.cpp
           include/updraft/fleet_ui/LiveTimer.h src/LiveTimer.cpp
           include/updraft/fleet_ui/LocalCopy.h src/LocalCopy.cpp
+          include/updraft/fleet_ui/ScriptNames.h src/ScriptNames.cpp
+          include/updraft/fleet_ui/SearchWords.h
           include/updraft/fleet_ui/MachineAbout.h src/MachineAbout.cpp
           include/updraft/fleet_ui/MachineDetail.h src/MachineDetail.cpp
           include/updraft/fleet_ui/MachineFilterModel.h src/MachineFilterModel.cpp

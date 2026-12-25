@@ -44,7 +44,15 @@ void MachineDetail::judged()
 {
     if (m_core->rules() == m_rules) return;
     m_rules = m_core->rules();
-    if (known()) ask();
+    if (!known()) return;
+    put();
+    ask();
+}
+
+QString MachineDetail::titleOf(const QString &rule) const
+{
+    for (const QJsonValue &r : m_rules) if (r[u"id"].toString() == rule && !r[u"title"].toString().isEmpty()) return r[u"title"].toString();
+    return rule;
 }
 
 void MachineDetail::ask()
@@ -77,7 +85,7 @@ void MachineDetail::put()
     for (const QJsonValue &v : m_detail.value(u"findings").toArray()) {
         const QJsonObject f = v.toObject();
         const QString rule = f.value(u"rule").toString(), result = f.value(u"verdict").toString();
-        findings << QVariantMap{{"key", rule}, {"rule", rule}, {"result", result}, {"tone", int(tones.value(result, Tone::Warning))}, {"evidence", f.value(u"evidence").toString()}};
+        findings << QVariantMap{{"key", rule}, {"rule", titleOf(rule)}, {"result", result}, {"tone", int(tones.value(result, Tone::Warning))}, {"evidence", f.value(u"evidence").toString()}};
     }
     std::stable_sort(findings.begin(), findings.end(), [](const QVariantMap &a, const QVariantMap &b) { return a["tone"].toInt() > b["tone"].toInt(); });   // what fails first
     putComputer();

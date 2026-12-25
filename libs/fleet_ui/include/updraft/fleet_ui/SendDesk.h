@@ -4,6 +4,7 @@
 #include "updraft/fleet_ui/TargetModel.h"
 #include "updraft/packager_ui/KeyModel.h"
 
+#include <QSettings>
 #include <QVariantList>
 
 namespace updraft::fleet_ui {
@@ -78,6 +79,8 @@ public:
     bool secondNeeded() const { return m_core->needsTwo(m_form->action()); }
     bool showResults() const { return m_showResults; }
     void setShowResults(bool on);
+    void saveView(QSettings &to) const { to.setValue("send/results", m_showResults); }
+    void restoreView(const QSettings &from) { setShowResults(from.value("send/results").toBool()); }
     QString verb() const;
     QString problem() const { return m_problem; }
 

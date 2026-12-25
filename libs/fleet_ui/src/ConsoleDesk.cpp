@@ -76,6 +76,9 @@ ConsoleDesk::ConsoleDesk(ConsoleCore *core, QObject *parent)
     connect(client, &C::liveChanged, this, &ConsoleDesk::changed);
     connect(core, &ConsoleCore::connecting, this, &ConsoleDesk::changed);
     connect(core, &ConsoleCore::notice, this, [this](const QString &text, Tone tone) { say({text, tone, About::Work}); });
+    connect(core, &ConsoleCore::answersExpected, this, &ConsoleDesk::offerResults);
+    connect(m_machines.detail(), &MachineDetail::ruleWanted, this, &ConsoleDesk::openRule);
+    connect(&m_compliance, &ComplianceDesk::machineWanted, this, &ConsoleDesk::openMachine);
     for (OutputFeed *feed : {m_scripts.feed(), m_rollouts.commands()->output()->feed()}) connect(feed, &OutputFeed::filesWanted, this, [this, feed] { m_files.askFor(*feed); });
     connect(&m_files, &FilesDesk::saved, core, [core](const QString &path) { core->showNotice(tr("Saved to %1, readable only by you.").arg(path), Tone::Success); });
     connectCertificates();
@@ -194,6 +197,22 @@ void ConsoleDesk::say(const Message &m)
     emit messageChanged();
 }
 
+// Added to the notice that it was sent, if that is still what stands there.
+void ConsoleDesk::offerResults(const QString &command)
+{
+    if (m_message.about != About::Work || m_message.tone != Tone::Success) return;
+    m_message.command = command;
+    emit messageChanged();
+}
+
+void ConsoleDesk::actOnMessage()
+{
+    if (m_message.about == About::Session) return askToSignIn();
+    if (m_message.command.isEmpty()) return;
+    m_core->resultsDesk()->open({m_message.command});
+    dismiss();
+}
+
 std::pair<QString, Tone> ConsoleDesk::status() const
 {
     const QtFleetClient *c = m_core->client();
@@ -282,7 +301,7 @@ QVariantList ConsoleDesk::sharedResults()
 {
     constexpr qsizetype kMost = 12;   // a menu, not a history
     QVariantList out;
-    for (const ResultsDesk::Shared &s : ResultsDesk::shared(m_core->client()->commands(), m_core->client()->machines(), m_machines.list()->chosen()))
+    for (const ResultsDesk::Shared &s : m_core->resultsDesk()->shared(m_machines.list()->chosen()))
         if (out.size() < kMost) out << QVariantMap{{"command", s.command}, {"title", s.title}};
     return out;
 }
@@ -302,6 +321,19 @@ void ConsoleDesk::openMachine(const QString &id)
     setMachinesView(AllMachines);
     m_machines.open(id);
     setPlace(Machines);
+}
+
+void ConsoleDesk::openRule(const QString &id)
+{
+    m_compliance.setSearch({});
+    m_compliance.choose(id);
+    setPlace(Compliance);
+}
+
+void ConsoleDesk::showCommands()
+{
+    m_rollouts.setView(RolloutsDesk::Commands);
+    setPlace(Rollouts);
 }
 
 void ConsoleDesk::showMachines(const QString &status)
@@ -339,6 +371,7 @@ void ConsoleDesk::saveView(QSettings &to) const
     to.setValue("user", QString::fromStdString(session()->lastUser()));
     m_machines.saveView(to);
     m_software.saveView(to);
+    m_sending.saveView(to);
 }
 
 void ConsoleDesk::restoreView(const QSettings &from)
@@ -347,6 +380,7 @@ void ConsoleDesk::restoreView(const QSettings &from)
     m_machines.restoreView(from);
     setMachinesView(from.value("machines/view").toInt());
     m_software.restoreView(from);
+    m_sending.restoreView(from);
     setPlace(from.value("console/place").toInt());   // not Accounts: nobody is signed in yet
 }
 

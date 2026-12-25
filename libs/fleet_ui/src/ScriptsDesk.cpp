@@ -6,6 +6,7 @@
 #include "updraft/fleet_ui/JobControls.h"
 #include "updraft/fleet_ui/RemovedText.h"
 #include "updraft/fleet_ui/ResultText.h"
+#include "updraft/fleet_ui/SearchWords.h"
 
 #include <QGuiApplication>
 
@@ -86,15 +87,17 @@ void ScriptsDesk::take(int status, const QJsonObject &body)
 
 void ScriptsDesk::rebuild()
 {
+    const SearchWords words(m_search);
     QList<QVariantMap> rows;
     QSet<QString> there;
     for (const QJsonValue &v : m_jobs) {
         const QJsonObject j = v.toObject();
         if (m_kind == Scripts && j.value(u"action").toString() != u"run-script") continue;
-        const QString key = keyOf(j);
+        const QString key = keyOf(j), name = nameOf(j.value(u"machine").toString()), line = tr("%1 · %2").arg(ResultText::outcome(j), m_core->scriptNames().describeJob(j));
+        if (!words.in(name + u' ' + line)) continue;
         there.insert(key);
         const QDateTime when = QDateTime::fromString(j.value(u"updated").toString(), Qt::ISODate).toLocalTime();
-        rows << QVariantMap{{"key", key}, {"text", nameOf(j.value(u"machine").toString())}, {"line", tr("%1 · %2").arg(ResultText::outcome(j), JobControls::describe(j))},
+        rows << QVariantMap{{"key", key}, {"text", name}, {"line", line},
                             {"tone", int(CommandOutput::toneOf(j))}, {"when", QLocale().toString(when, tr("MMM d, HH:mm"))}, {"chosen", m_chosen.contains(key)}};
     }
     m_list.put(rows);
@@ -137,6 +140,13 @@ void ScriptsDesk::setKind(int kind)
     rebuild();
 }
 
+void ScriptsDesk::setSearch(const QString &s)
+{
+    if (s == m_search) return;
+    m_search = s;
+    rebuild();
+}
+
 QStringList ScriptsDesk::machines() const
 {
     QStringList out{tr("All machines")};
@@ -168,6 +178,7 @@ void ScriptsDesk::showMachine(const QString &id)
 void ScriptsDesk::clearFilters()
 {
     m_kind = Everything;
+    m_search.clear();
     m_machine.isEmpty() ? rebuild() : showMachine({});
 }
 
@@ -252,7 +263,7 @@ void ScriptsDesk::follow()
     emit changed();
 }
 
-QString ScriptsDesk::name() const { return chosen() > 1 ? tr("%1 jobs").arg(jobs().size()) : job().isEmpty() ? QString() : tr("%1 on %2").arg(JobControls::describe(job()), nameOf(job().value(u"machine").toString())); }
+QString ScriptsDesk::name() const { return chosen() > 1 ? tr("%1 jobs").arg(jobs().size()) : job().isEmpty() ? QString() : tr("%1 on %2").arg(m_core->scriptNames().describeJob(job()), nameOf(job().value(u"machine").toString())); }
 QString ScriptsDesk::status() const { return job().isEmpty() ? QString() : ResultText::outcome(job()); }
 int ScriptsDesk::tone() const { return int(CommandOutput::toneOf(job())); }
 QString ScriptsDesk::about() const { return CommandOutput::aboutText(job(), m_core->fleetTrust()->trust()); }

@@ -27,6 +27,7 @@ public:
         std::function<void(const rollout::Plan &plan, std::function<void()> saved)> stage;                                    // empty: staging is not available
         std::function<void(const QString &text, ui_style::Tone tone)> notice;
         std::function<QStringList()> selectedMachines;
+        std::function<void(const QString &command, const QString &name)> named{};               // it was sent, and what its file is called
         PrivateScripts *privately = nullptr;                                                     // null: scripts can't be sent
         std::function<qint64()> lastSerial;                                                      // empty: from the listed commands
     };

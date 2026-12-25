@@ -72,7 +72,9 @@ void PushAgain::offer(fleet::Command sent, const PushTarget &target)
     if (sent.action == CommandAction::RunScript) {   // that confirmation asks for two signatures only when the trust file does
         if (sent.cosign && !m_console.needsTwo(sent.action)) return m_console.notice(QStringLiteral("Two people signed it. Choose the root certificate in Settings first."), Tone::Danger);
         const int minutes = int(std::chrono::duration_cast<std::chrono::minutes>(sent.expires - sent.issued).count());
-        return m_console.script({sent.script, target, minutes, QStringLiteral("as sent %1").arg(QLocale().toString(QtTime::fromStd(sent.issued).toLocalTime(), QLocale::ShortFormat)), sent.schedule});
+        const QString name = m_console.nameOf ? m_console.nameOf(QString::fromStdString(sent.id)) : QString();
+        const QString which = QStringLiteral("as sent %1").arg(QLocale().toString(QtTime::fromStd(sent.issued).toLocalTime(), QLocale::ShortFormat));
+        return m_console.script({sent.script, target, minutes, name.isEmpty() ? which : name, !name.isEmpty(), sent.schedule});
     }
     QString summary = QStringLiteral("%1 on %2.").arg(describe(sent), whom(target, m_client->machines()));
     if (sent.overrideWindow) summary += QStringLiteral(" Also outside the maintenance window.");

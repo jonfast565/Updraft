@@ -12,6 +12,7 @@
 #include "updraft/fleet_ui/SessionController.h"
 #include "updraft/fleet_ui/ServerAccount.h"
 #include "updraft/fleet_ui/SignQuestion.h"
+#include "updraft/fleet_ui/ScriptNames.h"
 #include "updraft/fleet_ui/SignedScripts.h"
 
 #include <QPointer>
@@ -42,6 +43,7 @@ public:
     ResultsDesk *resultsDesk() const { return m_resultsDesk; }
     PushAgain *pushAgain() const { return m_pushAgain; }
     const SignedScripts &signedScripts() const { return m_signedScripts; }
+    ScriptNames &scriptNames() { return m_scriptNames; }
     // What only a window knows: which machines are chosen in it, and its staged rollouts.
     void setSelectedMachines(std::function<QStringList()> selected) { m_selected = std::move(selected); }
     using Stage = std::function<void(const rollout::Plan &plan, std::function<void()> saved)>;
@@ -118,6 +120,7 @@ public:
 signals:
     void notice(const QString &text, updraft::ui_style::Tone tone);
     void logged(const QString &text, updraft::ui_style::Tone tone);   // for the activity list only
+    void answersExpected(const QString &command);      // it was sent, its notice was shown, and machines will say how it went
     void notificationRaised(const updraft::notify::Notification &n);
     void statusChanged(bool configured, bool connected, int needsAttention);
     void rulesChanged();
@@ -139,6 +142,7 @@ private:
     void sendAtOnce(const fleet::Command &command, const QString &summary, PushController::Done done);
     void sendSigned(const BuiltCommand &built, const keys::KeyRef &key, PushController::Done done);
     void sendInTurn(std::vector<fleet::Command> commands, const keys::KeyRef &key, PushController::Done done = {});   // each after the one before, so that serials arrive in order; `done` once all are sent
+    static bool hasResults(const fleet::Command &c);   // worth looking at: not a session, nor what only steers other work
     static QString refusal(int status, const QJsonObject &answer);
     void openSession(fleet::CommandAction kind, const QString &machine, const QString &name);
 
@@ -157,6 +161,7 @@ private:
     std::function<QStringList()> m_selected;
     Stage m_stage;
     SignedScripts m_signedScripts;                     // the run-script texts this console signed (it can vouch for those)
+    ScriptNames m_scriptNames;
     Ask m_askToSend;
     OpenSession m_openSession;
     SignQuestion::Ask m_askToSign;

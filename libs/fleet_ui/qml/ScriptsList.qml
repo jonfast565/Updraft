@@ -25,9 +25,24 @@ Item {
         Accessible.name: qsTr("Machine")
         onActivated: index => side.desk.machine = index
     }
+    UField {
+        id: search
+        objectName: "scriptSearch"
+        anchors { top: which.bottom; topMargin: 6 }
+        x: Theme.pad
+        width: parent.width - 2 * x
+        visible: side.desk.search !== "" || side.desk.list.count > 0
+        placeholderText: qsTr("Search")
+        text: side.desk.search
+        Accessible.name: qsTr("Search the scripts")
+        onTextEdited: side.desk.search = text
+        Keys.onDownPressed: scripts.forceActiveFocus(Qt.TabFocusReason)
+        Keys.onEscapePressed: side.desk.search = ""
+    }
     UList {
+        id: scripts
         objectName: "scripts"
-        anchors { left: parent.left; right: parent.right; top: which.bottom; topMargin: 6; bottom: foot.visible ? foot.top : parent.bottom }
+        anchors { left: parent.left; right: parent.right; top: search.visible ? search.bottom : which.bottom; topMargin: 6; bottom: foot.visible ? foot.top : parent.bottom }
         name: qsTr("Scripts")
         model: side.desk.list
         chosen: side.desk.cursor

@@ -15,6 +15,7 @@ class UPDRAFT_FLEET_UI_EXPORT ScriptsDesk : public QObject {
     Q_PROPERTY(QString cursor READ cursor NOTIFY changed FINAL)                   // the one chosen last
     Q_PROPERTY(int chosen READ chosen NOTIFY changed FINAL)                       // how many
     Q_PROPERTY(int kind READ kind WRITE setKind NOTIFY changed FINAL)
+    Q_PROPERTY(QString search READ search WRITE setSearch NOTIFY changed FINAL)
     Q_PROPERTY(QStringList machines READ machines NOTIFY changed FINAL)           // "All machines", then each
     Q_PROPERTY(int machine READ machine WRITE setMachine NOTIFY changed FINAL)    // into machines
     Q_PROPERTY(int state READ state NOTIFY changed FINAL)
@@ -60,6 +61,8 @@ public:
     int chosen() const { return int(m_chosen.size()); }
     int kind() const { return m_kind; }
     void setKind(int kind);
+    QString search() const { return m_search; }
+    void setSearch(const QString &s);
     QStringList machines() const;
     int machine() const;
     void setMachine(int index);
@@ -132,7 +135,7 @@ private:
     RowsModel m_list, m_checks;
     QJsonArray m_jobs;
     QSet<QString> m_chosen;
-    QString m_cursor, m_anchor, m_machine, m_kept, m_problem;
+    QString m_cursor, m_anchor, m_machine, m_kept, m_problem, m_search;
     int m_kind = Scripts, m_tab = Script;
     bool m_onScreen = false, m_known = false, m_gotScript = false, m_tried = false;   // m_tried: keys were added since
     int m_round = 0, m_scriptRound = 0;                                           // answers about something else are dropped

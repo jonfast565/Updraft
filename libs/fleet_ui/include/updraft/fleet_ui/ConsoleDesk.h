@@ -124,16 +124,19 @@ public:
     QString updated() const;
     QString message() const { return m_message.text; }
     int messageTone() const { return int(m_message.tone); }
-    QString messageAction() const { return m_message.about == About::Session ? tr("Sign in") : QString(); }
+    QString messageAction() const { return m_message.about == About::Session ? tr("Sign in") : m_message.command.isEmpty() ? QString() : tr("Results"); }
 
     Q_INVOKABLE void refresh() { m_core->client()->refresh(); }
     Q_INVOKABLE void dismiss() { say({}); }
+    Q_INVOKABLE void actOnMessage();                                     // what messageAction says
     Q_INVOKABLE void askToSignIn() { session()->askToSignIn(); }
     Q_INVOKABLE void signOut() { session()->signOut(); }
     Q_INVOKABLE void send() { m_core->openPush(fleet::CommandAction::Install, {}); }   // for nobody yet
     Q_INVOKABLE void openIde() { emit ideWanted(); }
     Q_INVOKABLE void showAccount() { session()->showAccount(); }
     Q_INVOKABLE void openMachine(const QString &id);
+    Q_INVOKABLE void openRule(const QString &id);
+    Q_INVOKABLE void showCommands();
     Q_INVOKABLE void openMachineSettings();                              // of the machine that is chosen
     Q_INVOKABLE void addMachine();                                       // asks for a new code on the Joining page
     Q_INVOKABLE void openSettings(const QString &section);
@@ -159,10 +162,11 @@ private:
     void connectCertificates();
     void showEnding();
     enum class About { Nothing, Work, Connection, Session };
-    struct Message { QString text; ui_style::Tone tone = ui_style::Tone::Neutral; About about = About::Nothing; };
+    struct Message { QString text; ui_style::Tone tone = ui_style::Tone::Neutral; About about = About::Nothing; QString command = {}; };   // command: whose results are to come
     SessionController *session() const { return m_core->session(); }
     std::pair<QString, ui_style::Tone> status() const;
     void say(const Message &m);
+    void offerResults(const QString &command);
     void tellShown();
     void onConnection(bool ok, const QString &problem);
     void onSession();

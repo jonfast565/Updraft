@@ -3,11 +3,12 @@ import QtQuick
 import QtQuick.Templates as T
 import Updraft.Style
 
-// Machines to tick, each with what it reported. The arrow keys move, Space ticks.
+// Machines to tick, each with what it reported. The arrow keys move, Space ticks, Return opens the machine.
 ListView {
     id: list
     property string name
     signal toggled(string key)
+    signal opened(string key)
     clip: true
     activeFocusOnTab: true
     keyNavigationEnabled: true
@@ -17,6 +18,8 @@ ListView {
     Accessible.name: name
     T.ScrollBar.vertical: UScroll {}
     Keys.onSpacePressed: if (currentItem) toggled((currentItem as Machine).key)
+    Keys.onReturnPressed: if (currentItem) opened((currentItem as Machine).key)
+    Keys.onEnterPressed: if (currentItem) opened((currentItem as Machine).key)
     component Machine: T.AbstractButton {
         id: row
         required property string key
@@ -34,12 +37,13 @@ ListView {
         Accessible.checkable: true
         Accessible.checked: ticked
         contentItem: Item {
+            UButton { id: open; objectName: "open-" + row.key; anchors { right: parent.right; rightMargin: 4 } y: 4; kind: "quiet"; focusPolicy: Qt.NoFocus; text: qsTr("Open"); Accessible.name: qsTr("Open %1").arg(row.text); onClicked: list.opened(row.key) }
             UTick { x: Theme.pad; y: 7; on: row.ticked; text: row.text; Accessible.ignored: true; onClicked: row.clicked() }
             Column {
                 id: words
                 x: Theme.pad + 24
                 y: 6
-                width: parent.width - x - Theme.pad
+                width: open.x - x - 6
                 Item {
                     width: parent.width
                     height: called.height

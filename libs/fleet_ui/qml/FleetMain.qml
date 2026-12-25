@@ -20,6 +20,7 @@ T.ApplicationWindow {
     readonly property bool onTable: onMachines && desk.machinesView === ConsoleDesk.AllMachines
     readonly property bool onJoining: onMachines && desk.configured && desk.machinesView === ConsoleDesk.JoiningMachines
     readonly property bool onMachineSettings: onMachines && desk.configured && desk.machinesView === ConsoleDesk.SettingsOfMachines
+    readonly property bool unseen: desk.configured && desk.machines.total === 0 && (desk.machines.state === MachinesDesk.Loading || desk.machines.state === MachinesDesk.Failed)   // not the same as an empty fleet
     readonly property bool onRollouts: desk.place === ConsoleDesk.Rollouts
     readonly property bool onSoftware: desk.place === ConsoleDesk.Software
     readonly property bool onScripts: desk.place === ConsoleDesk.Scripts
@@ -77,7 +78,7 @@ T.ApplicationWindow {
         ]
         detail: Item {
             anchors { fill: parent; bottomMargin: message.visible ? message.height : 0 }
-            OverviewPane { anchors.fill: parent; visible: win.desk.place === ConsoleDesk.Overview && win.desk.configured; desk: win.desk }
+            OverviewPane { anchors.fill: parent; visible: win.desk.place === ConsoleDesk.Overview && win.desk.configured && !win.unseen; desk: win.desk }
             MachinePane {
                 anchors.fill: parent
                 visible: win.onMachines && space.listShown && !win.onJoining && !win.onMachineSettings
@@ -107,7 +108,7 @@ T.ApplicationWindow {
                 Rectangle { y: Theme.header; width: parent.width; height: 1; color: Theme.line }
                 PackagerPane { anchors { fill: parent; topMargin: Theme.header + 1 } desk: win.desk.packager }
             }
-            FleetState { anchors.fill: parent; visible: !win.desk.adding && (!space.listShown || win.onSoftware && !win.desk.configured) && (win.onMachines || !win.desk.configured && win.desk.place !== ConsoleDesk.Activity); desk: win.desk }
+            FleetState { anchors.fill: parent; visible: !win.desk.adding && (!space.listShown || win.onSoftware && !win.desk.configured) && (win.onMachines || win.desk.place === ConsoleDesk.Overview && win.unseen || !win.desk.configured && win.desk.place !== ConsoleDesk.Activity); desk: win.desk }
         }
     }
     UBanner {
@@ -119,7 +120,7 @@ T.ApplicationWindow {
         text: win.desk.message
         tone: win.desk.messageTone
         action: win.desk.messageAction
-        onTriggered: win.desk.askToSignIn()
+        onTriggered: win.desk.actOnMessage()
         onDismissed: win.desk.dismiss()
     }
     MachineActions { id: actions; desk: win.desk.machines; onSettingsAsked: win.desk.openMachineSettings(); onPastScriptsAsked: win.desk.showPastScripts(); onResultsAsked: shared.ask() }

@@ -1,5 +1,6 @@
 #pragma once
 #include "updraft/fleet_ui/ResultsWatcher.h"
+#include "updraft/fleet_ui/ScriptNames.h"
 #include "updraft/ui_style/Notifier.h"
 
 #include <QHash>
@@ -16,7 +17,7 @@ public:
     explicit ResultsDesk(QtFleetClient *client, QObject *parent = nullptr);
     void setPlans(PlanOf plans) { m_plans = std::move(plans); }
     // What a window shows: these commands on these machines, or the rollout `plan` gives.
-    struct Wanted { QStringList commands, machines; ResultsWatcher::Plan plan; };
+    struct Wanted { QStringList commands, machines; ResultsWatcher::Plan plan; QString called = {}; };   // called: "Script: cleanup.sh", for one this computer named
     void setShow(std::function<void(const Wanted &)> show) { m_show = std::move(show); }
     // Of these commands, for these machines of theirs only (empty = all of them).
     void open(const QStringList &commands, const QStringList &machines = {});
@@ -24,7 +25,8 @@ public:
 
     // The pushes that were for every one of `machines`, newest first: id and what each did.
     struct Shared { QString command, title; };
-    static QList<Shared> shared(const QJsonArray &commands, const QJsonArray &machines, const QStringList &ids);
+    QList<Shared> shared(const QStringList &machines) const;
+    void setNames(const ScriptNames *names) { m_names = names; }
 
     // How many of the machines the console knows a command is for, and whether they are done as far as the list says.
     int targeted(const QJsonObject &command) const;       // counted once for each list of machines
@@ -44,6 +46,7 @@ private:
     void count(const QString &command);
 
     QtFleetClient *m_client;
+    const ScriptNames *m_names = nullptr;
     PlanOf m_plans;
     bool m_seenOnce = false;
     QSet<QString> m_waiting;                           // seen unfinished in this session, not announced yet

@@ -73,7 +73,7 @@ public:
         UPDRAFT_TRY_COMPARE(world.software()->shelf()->rowCount(), 0, 5000);
     }
 
-    // For nobody yet, with the newest version only when somebody is behind.
+    // The newest version for those behind; with nobody behind, for nobody yet.
     void anUpdateIsSentFromHere()
     {
         World world;
@@ -82,16 +82,20 @@ public:
         world.go();
         UPDRAFT_TRY_COMPARE(world.software()->shelf()->rowCount(), 2, 10000);
         world.click("row-acme-app");
+        UPDRAFT_COMPARE(QuickLook::text(world.w(), "sendUpdate"), QString("Send to 3 behind…"));
         world.click("sendUpdate");
         UPDRAFT_TRY(QuickLook::item(world.w(), "action"), 5000);
+        UPDRAFT_COMPARE(int(world.desk()->sending()->target()->target().machines.size()), 3);   // named, and shown again before anything is signed
         const auto *form = qobject_cast<ActionForm *>(world.desk()->sending()->form());
         REQUIRE(form);
         UPDRAFT_COMPARE(form->product(), QString("acme-app"));
         UPDRAFT_COMPARE(form->version(), QString("2.1.0"));
         world.click("no");
         world.software()->shelf()->select("viewer");
+        UPDRAFT_COMPARE(QuickLook::text(world.w(), "sendUpdate"), QString("Send update…"));
         world.click("sendUpdate");
         UPDRAFT_COMPARE(form->product(), QString("viewer"));
+        REQUIRE(world.desk()->sending()->target()->target().isEmpty());
         UPDRAFT_COMPARE(form->version(), QString());
     }
 

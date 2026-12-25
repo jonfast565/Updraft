@@ -22,6 +22,7 @@ void ResultsWindows::show(const ResultsDesk::Wanted &wanted)
     one->window->setIcon(ui_style::fleetIcon());
     connect(one->window.get(), &QWindow::visibleChanged, this, [this, one](bool on) { if (!on) QMetaObject::invokeMethod(this, [this, one] { drop(one); }, Qt::QueuedConnection); });
     m_open.push_back(std::move(made));
+    one->board.setCalled(wanted.called);
     if (wanted.plan) one->watcher->watchRollout(wanted.plan);
     else one->watcher->watch(wanted.commands);
     one->board.onlyMachines(wanted.machines);

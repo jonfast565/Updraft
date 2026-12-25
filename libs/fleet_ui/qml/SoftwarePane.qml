@@ -27,7 +27,7 @@ Item {
             Flow {
                 width: parent.width
                 spacing: 8
-                UButton { objectName: "sendUpdate"; kind: "main"; text: qsTr("Send update…"); Accessible.name: qsTr("Send an update of %1").arg(pane.desk.name); enabled: pane.desk.whyNot === ""; why: pane.desk.whyNot; onClicked: pane.desk.push() }
+                UButton { objectName: "sendUpdate"; kind: "main"; text: pane.desk.sendText; Accessible.name: qsTr("%1, %2").arg(text).arg(pane.desk.name); enabled: pane.desk.whyNot === ""; why: pane.desk.whyNot; onClicked: pane.desk.push() }
                 UButton { objectName: "offerProduct"; visible: !pane.desk.offered; text: qsTr("Add to catalogue…"); Accessible.name: qsTr("Add %1 to the catalogue").arg(pane.desk.name); enabled: pane.desk.catalog.whyNot === ""; why: pane.desk.catalog.whyNot; onClicked: pane.desk.offer() }
             }
             UText { objectName: "whyNot"; width: parent.width; visible: text !== ""; text: pane.desk.whyNot; color: Theme.muted; font.pixelSize: Theme.small }

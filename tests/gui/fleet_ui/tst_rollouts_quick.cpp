@@ -387,6 +387,43 @@ public:
         UPDRAFT_COMPARE(state(R"({"applied":0})", 0), QString("In progress"));   // nobody known is not everybody done
     }
 
+    void aCommandSaysHowFarItIs()
+    {
+        const auto far = [](const char *json, int targeted) { return CommandsDesk::progress(QJsonDocument::fromJson(json).object(), targeted); };
+        UPDRAFT_COMPARE(far(R"({"applied":26,"failed":1,"refused":1,"running":3})", 40), QString("28 of 40"));
+        UPDRAFT_COMPARE(far(R"({"applied":40})", 40), QString());
+        UPDRAFT_COMPARE(far(R"({"applied":0})", 0), QString());                  // nobody known: nothing to count
+        World w;
+        w.core.sendCommand(w.command(CommandAction::Install, "acme-app", "2.0.0"), keys::KeyRef::file(w.path("publisher.key")));
+        UPDRAFT_TRY_COMPARE(w.commands()->list()->count(), 1, 10000);
+        REQUIRE(QuickLook::click(w.w(), "bannerAction"));                        // the notice leads to them
+        UPDRAFT_TRY(w.desk()->message().isEmpty(), 5000);
+        int results = 0;
+        for (QWindow *other : QGuiApplication::topLevelWindows()) if (other != w.w() && other->isVisible() && other->title().contains("Results")) { ++results; other->close(); }
+        UPDRAFT_COMPARE(results, 1);
+        w.w()->requestActivate();
+        UPDRAFT_TRY(w.w()->isActive(), 5000);
+        const std::string id = w.commands()->chosen().toStdString();
+        for (int i = 0; i < 3; ++i) w.post(R"({"type":"command_result","machine":")" + World::machine(i) + R"(","command":")" + id + R"(","outcome":")" + (i ? "applied" : "failed") + R"(","code":"","final":true})");
+        w.client.refresh();
+        UPDRAFT_TRY_COMPARE(w.commands()->list()->rows()[0].value("line").toString().section(", ", -1), QString("3 of 8"), 10000);
+        const auto fact = [&w](const char *key) { const int row = w.commands()->facts()->rowOf(QLatin1String(key)); return row < 0 ? QString() : w.commands()->facts()->rows()[row].value("value").toString(); };
+        UPDRAFT_COMPARE(fact("silent"), QString("5"));
+        UPDRAFT_COMPARE(fact("by"), QString("Kim"));
+        REQUIRE(!fact("until").isEmpty());
+        w.desk()->showCommands();                                                // what the tile on the overview does
+        UPDRAFT_COMPARE(w.desk()->rollouts()->view(), int(RolloutsDesk::Commands));
+        w.look("rollouts-9-progress");
+        w.type("commandSearch", "acme rate");                                    // by what it did, and by how it stands
+        UPDRAFT_COMPARE(w.commands()->list()->count(), w.commands()->status().contains("rate") ? 1 : 0);
+        w.type("commandSearch", "zzz");
+        UPDRAFT_COMPARE(w.commands()->state(), int(CommandsDesk::NoMatch));
+        UPDRAFT_COMPARE(w.commands()->title(), QString());
+        w.look("rollouts-10-nothing-fits");
+        REQUIRE(QuickLook::click(w.w(), "emptyAction"));
+        UPDRAFT_COMPARE(w.commands()->list()->count(), 1);
+    }
+
     void theCommandsSent()
     {
         World w;
@@ -479,5 +516,6 @@ UPDRAFT_CASE(TstRolloutsQuick, aReleaseLeadsToItsRollout)
 UPDRAFT_CASE(TstRolloutsQuick, aHaltedOneIsOverriddenWithAReason)
 UPDRAFT_CASE(TstRolloutsQuick, theFleetServerSignsWithoutAKey)
 UPDRAFT_CASE(TstRolloutsQuick, aFinishedCommandSaysSo)
+UPDRAFT_CASE(TstRolloutsQuick, aCommandSaysHowFarItIs)
 UPDRAFT_CASE(TstRolloutsQuick, theCommandsSent)
 UPDRAFT_CASE(TstRolloutsQuick, theSecondPersonDecides)

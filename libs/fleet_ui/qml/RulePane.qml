@@ -50,7 +50,7 @@ Item {
         Off { objectName: "ruleWhyNot"; text: pane.why }
     }
     Rectangle { id: line; visible: head.visible; anchors { top: head.bottom; topMargin: 8 } width: parent.width; height: 1; color: Theme.line }
-    component Machines: RuleMachines { anchors { left: parent.left; right: parent.right; top: line.bottom; bottom: parent.bottom } onToggled: key => pane.desk.tick(key) }
+    component Machines: RuleMachines { anchors { left: parent.left; right: parent.right; top: line.bottom; bottom: parent.bottom } onToggled: key => pane.desk.tick(key); onOpened: key => pane.desk.openMachine(key) }
     Machines { objectName: "failing"; visible: head.visible && pane.failing; name: qsTr("Machines that fail this rule"); model: pane.desk.failing }
     Machines { objectName: "excepted"; visible: head.visible && pane.excepted; name: qsTr("Machines excepted from this rule"); model: pane.desk.excepted }
     UText { objectName: "nobody"; x: Theme.pad; anchors { top: line.bottom; topMargin: 10 } visible: head.visible && (pane.failing && pane.desk.failing.count === 0 || pane.excepted && pane.desk.excepted.count === 0); text: pane.failing ? qsTr("No machine fails this rule.") : qsTr("No machine is excepted.") ; color: Theme.muted }

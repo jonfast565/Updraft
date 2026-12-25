@@ -105,6 +105,46 @@ public:
         UPDRAFT_TRY_COMPARE(d->list()->count(), 3, 10000);
     }
 
+    // By the name of its file, which stays on this computer.
+    void aScriptIsKnownByItsName()
+    {
+        ScriptWorld w;
+        const QString kept = w.dir.filePath("own/script-names.json");
+        w.core.scriptNames().keepIn(kept);
+        const std::string mine = w.quietly(w.script("sh", "exit 0\n")), other = w.quietly(w.script("sh", "exit 1\n", ScriptWorld::kPc));
+        w.core.scriptNames().remember(QString::fromStdString(mine), "clean\nup.sh");
+        w.finish(mine, ScriptWorld::kMac, 0);
+        w.finish(other, ScriptWorld::kPc, 1);
+        ScriptsDesk *d = w.desk()->scripts();
+        w.desk()->setPlace(ConsoleDesk::Scripts);
+        UPDRAFT_TRY_COMPARE(d->list()->count(), 2, 10000);
+        w.look("scripts-9-names");
+        w.type("scriptSearch", "passed clean");
+        UPDRAFT_COMPARE(d->list()->count(), 1);
+        UPDRAFT_COMPARE(d->list()->rows()[0].value("line").toString(), QString::fromUtf8("Passed · Script: clean up.sh"));
+        UPDRAFT_COMPARE(d->name(), QString("Script: clean up.sh on Build Mac"));
+        w.type("scriptSearch", "zzz");
+        UPDRAFT_COMPARE(d->state(), int(ScriptsDesk::NoMatch));
+        d->clearFilters();
+        UPDRAFT_COMPARE(d->list()->count(), 2);
+        w.client.refresh();
+        UPDRAFT_TRY_COMPARE(w.desk()->rollouts()->commands()->list()->count(), 2, 10000);
+        QStringList commands;
+        for (const QVariantMap &r : w.desk()->rollouts()->commands()->list()->rows()) commands << r.value("text").toString();
+        commands.sort();
+        UPDRAFT_COMPARE(commands, QStringList({"Run a script", "Script: clean up.sh"}));
+        ScriptNames again;
+        again.keepIn(kept);
+        UPDRAFT_COMPARE(again.of(QString::fromStdString(mine)), QString("clean up.sh"));
+        UPDRAFT_COMPARE(again.of(QString::fromStdString(other)), QString());
+#ifndef Q_OS_WIN
+        UPDRAFT_COMPARE(int(QFile::permissions(kept) & 0x0077), 0);
+#endif
+        for (int i = 0; i < ScriptNames::kMost + 5; ++i) again.remember(QString::number(i), "x");
+        UPDRAFT_COMPARE(again.of("4"), QString());                       // the oldest go
+        UPDRAFT_COMPARE(again.of("5"), QString("x"));
+    }
+
     void jobsAreStoppedAndPausedTogether()
     {
         using Op = fleet::JobControl::Op;
@@ -365,6 +405,7 @@ public:
 };
 
 UPDRAFT_CASE(TstScriptsQuick, thePageShowsTheScriptTheOutputAndWhoseTextItIs)
+UPDRAFT_CASE(TstScriptsQuick, aScriptIsKnownByItsName)
 UPDRAFT_CASE(TstScriptsQuick, jobsAreStoppedAndPausedTogether)
 UPDRAFT_CASE(TstScriptsQuick, aFailedFetchIsNotAnOldList)
 UPDRAFT_CASE(TstScriptsQuick, aCommandsOutputIsOnTheRolloutsPage)

@@ -86,6 +86,7 @@ public:
     QString words() const;
     QString detail() const;
     QString title() const { return m_title; }
+    void setCalled(const QString &name) { m_called = name; }                 // before it is shown: a script by its name
     QString progress() const { return m_progress; }
     int progressTone() const { return int(m_progressTone); }
     QString note() const;
@@ -190,6 +191,7 @@ private:
     ResultsRead::Filter m_filter;
     ResultsRead::Answer m_answer;
     Blank m_blank = Blank::Nothing;
+    QString m_called;
     QString m_why, m_title, m_progress, m_problem, m_ignoreValues, m_summary, m_said;
     ui_style::Tone m_progressTone = ui_style::Tone::Neutral, m_saidTone = ui_style::Tone::None;
     QStringList m_rings;

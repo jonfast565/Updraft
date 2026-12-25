@@ -30,7 +30,7 @@ class UPDRAFT_FLEET_UI_EXPORT MachineDetail : public QObject {
     Q_PROPERTY(bool secured READ secured NOTIFY changed FINAL)            // it reports its settings
     Q_PROPERTY(updraft::fleet_ui::RowsModel *security READ security CONSTANT FINAL)   // name, value
     Q_PROPERTY(updraft::fleet_ui::RowsModel *software READ software CONSTANT FINAL)   // name, version
-    Q_PROPERTY(updraft::fleet_ui::RowsModel *findings READ findings CONSTANT FINAL)   // rule, result, tone, evidence
+    Q_PROPERTY(updraft::fleet_ui::RowsModel *findings READ findings CONSTANT FINAL)   // rule (its title), result, tone, evidence
     Q_PROPERTY(int failing READ failing NOTIFY changed FINAL)
     Q_PROPERTY(updraft::fleet_ui::MachineInstalls *installs READ installs CONSTANT FINAL)
     Q_PROPERTY(updraft::fleet_ui::MachineVms *vms READ vms CONSTANT FINAL)
@@ -65,13 +65,17 @@ public:
     int tab() const { return m_tab; }
     void setTab(int tab);
 
+    Q_INVOKABLE void openRule(const QString &rule) { emit ruleWanted(rule); }
+
 signals:
     void changed();
+    void ruleWanted(const QString &rule);
 
 private:
     void judged();                                                        // the rules are others: so may be what they found here
     void took(const QJsonObject &detail);
     void put();
+    QString titleOf(const QString &rule) const;
     void putComputer();
     void watch();
     QJsonObject facts() const { return m_detail.value(u"facts").toObject(); }

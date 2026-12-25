@@ -24,12 +24,27 @@ Item {
         current: side.desk.view
         onPicked: index => side.desk.view = index
     }
+    UField {
+        id: search
+        objectName: "commandSearch"
+        anchors { top: views.bottom; topMargin: 6 }
+        x: Theme.pad
+        width: parent.width - 2 * x
+        visible: side.desk.view === RolloutsDesk.Commands && side.desk.commands.searching
+        placeholderText: qsTr("Search")
+        text: side.desk.commands.search
+        Accessible.name: qsTr("Search the commands")
+        onTextEdited: side.desk.commands.search = text
+        Keys.onDownPressed: commands.forceActiveFocus(Qt.TabFocusReason)
+        Keys.onEscapePressed: side.desk.commands.search = ""
+    }
     component Rows: UList {
-        anchors { left: parent.left; right: parent.right; top: views.bottom; bottom: foot.visible ? foot.top : parent.bottom }
+        anchors { left: parent.left; right: parent.right; top: search.visible ? search.bottom : views.bottom; topMargin: search.visible ? 6 : 0; bottom: foot.visible ? foot.top : parent.bottom }
         delegate: UListRow { required text; required line; required tone; objectName: "row-" + key; selected: key === (ListView.view as UList)?.chosen }
     }
     Rows { objectName: "staged"; visible: side.desk.view === RolloutsDesk.Staged; name: qsTr("Staged rollouts"); model: side.desk.staged.list; chosen: side.desk.staged.chosen; onPicked: key => side.desk.staged.chosen = key }
     Rows {
+        id: commands
         objectName: "commands"
         visible: side.desk.view === RolloutsDesk.Commands
         name: qsTr("Commands")

@@ -25,6 +25,7 @@ class UPDRAFT_FLEET_UI_EXPORT SoftwareDesk : public QObject {
     Q_PROPERTY(int hue READ hue NOTIFY changed FINAL)
     Q_PROPERTY(int glyph READ glyph NOTIFY changed FINAL)
     Q_PROPERTY(QString line READ line NOTIFY changed FINAL)
+    Q_PROPERTY(QString sendText READ sendText NOTIFY changed FINAL)                   // "Send to 12 behind…"
     Q_PROPERTY(QString vendor READ vendor NOTIFY changed FINAL)                       // the vendor's own installer puts it there
     Q_PROPERTY(QString whyNot READ whyNot NOTIFY changed FINAL)                       // the role doesn't allow sending
     Q_PROPERTY(bool offered READ offered NOTIFY changed FINAL)                        // it is in the catalogue, or that is not known
@@ -53,11 +54,12 @@ public:
     int hue() const { return software_ui::SoftwareShelf::hueOf(m_shelf.topOf(one().category)); }
     int glyph() const { return software_ui::SoftwareShelf::glyphOf(m_shelf.topOf(one().category)); }
     QString line() const { return chosen().isEmpty() ? QString() : lineOf(product()); }
+    QString sendText() const;
     QString vendor() const;
     QString whyNot() const;
     bool offered() const { return !m_catalog.store()->known() || m_catalog.store()->catalog().find(chosen().toStdString()); }
     QString problem() const { return m_core->client()->problem(); }
-    Q_INVOKABLE void push();                                                          // the newest version, when somebody is behind
+    Q_INVOKABLE void push();                                                          // the newest version to those behind, or anything to nobody yet
     Q_INVOKABLE void offer();                                                         // puts it into the catalogue
     Q_INVOKABLE void close();                                                         // what is chosen
 

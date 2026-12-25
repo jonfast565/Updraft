@@ -352,7 +352,7 @@ void MachinesDesk::desktop() { if (!m_detail.machine().isEmpty()) m_core->openDe
 QVariantList MachinesDesk::results() const
 {
     QVariantList out;
-    for (const auto &s : ResultsDesk::shared(m_core->client()->commands(), m_core->client()->machines(), m_list.chosen())) out << QVariantMap{{"command", s.command}, {"text", s.title}};
+    for (const auto &s : m_core->resultsDesk()->shared(m_list.chosen())) out << QVariantMap{{"command", s.command}, {"text", s.title}};
     return out;
 }
 

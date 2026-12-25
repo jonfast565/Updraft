@@ -115,12 +115,18 @@ QString SoftwareDesk::vendor() const
     return p.vendorMachines == p.machines ? tr("Installed by the vendor's own installer.") : tr("Installed by the vendor's own installer on %1.").arg(p.vendorMachines);
 }
 
+QString SoftwareDesk::sendText() const
+{
+    const auto p = product();
+    return p.behind > 0 && !p.newest.isEmpty() ? tr("Send to %1 behind…").arg(p.behind) : tr("Send update…");
+}
+
 QString SoftwareDesk::whyNot() const { return m_core->session()->gate()->may("operator") ? QString() : m_core->session()->gate()->why("operator"); }
 
 void SoftwareDesk::push()
 {
     const auto p = product();
-    if (!p.name.isEmpty()) m_core->openPush(fleet::CommandAction::Install, p.name, {}, nullptr, p.behind > 0 ? p.newest : QString());
+    if (!p.name.isEmpty()) m_core->openPush(fleet::CommandAction::Install, p.name, p.newest.isEmpty() ? QStringList() : p.late, nullptr, p.behind > 0 ? p.newest : QString());
 }
 
 void SoftwareDesk::offer() { if (!chosen().isEmpty() && !offered()) m_catalog.offer(chosen()); }

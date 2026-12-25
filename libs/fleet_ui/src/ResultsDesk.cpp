@@ -14,7 +14,8 @@ ResultsDesk::ResultsDesk(QtFleetClient *client, QObject *parent) : QObject(paren
 
 void ResultsDesk::open(const QStringList &commands, const QStringList &machines)
 {
-    if (m_show) m_show({commands, machines, {}});
+    const QString script = m_names && commands.size() == 1 ? m_names->of(commands.first()) : QString();
+    if (m_show) m_show({commands, machines, {}, script.isEmpty() ? script : tr("Script: %1").arg(script)});
 }
 
 void ResultsDesk::openRollout(const QString &id)
@@ -31,16 +32,16 @@ bool ResultsDesk::targets(const QJsonObject &command, const QJsonObject &machine
     return false;
 }
 
-QList<ResultsDesk::Shared> ResultsDesk::shared(const QJsonArray &commands, const QJsonArray &machines, const QStringList &ids)
+QList<ResultsDesk::Shared> ResultsDesk::shared(const QStringList &machines) const
 {
     QList<QJsonObject> chosen;
-    for (const QJsonValue &v : machines) if (ids.contains(v.toObject().value(u"id").toString())) chosen << v.toObject();
+    for (const QString &id : machines) if (const QJsonObject m = m_client->machine(id); !m.isEmpty()) chosen << m;
     QList<Shared> out;
-    for (const QJsonValue &v : commands) {
+    for (const QJsonValue &v : m_client->commands()) {
         const QJsonObject c = v.toObject();
         if (chosen.isEmpty() || !std::all_of(chosen.begin(), chosen.end(), [&c](const QJsonObject &m) { return targets(c, m); })) continue;
         const QDateTime at = QDateTime::fromString(c.value(u"received").toString(), Qt::ISODate).toLocalTime();
-        out << Shared{c.value(u"id").toString(), SentCommand::describe(c) + QStringLiteral(", ") + QLocale().toString(at, QLocale::ShortFormat)};
+        out << Shared{c.value(u"id").toString(), (m_names ? m_names->describe(c) : SentCommand::describe(c)) + QStringLiteral(", ") + QLocale().toString(at, QLocale::ShortFormat)};
     }
     return out;
 }

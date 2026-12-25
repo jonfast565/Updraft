@@ -1,6 +1,7 @@
 #include "updraft/fleet_ui/CommandsDesk.h"
 #include "updraft/fleet_ui/RemovedText.h"
 #include "updraft/fleet_ui/ReviewDesk.h"
+#include "updraft/fleet_ui/SearchWords.h"
 #include "updraft/fleet_ui/SentCommand.h"
 
 namespace updraft::fleet_ui {
@@ -13,6 +14,7 @@ CommandsDesk::CommandsDesk(ConsoleCore *core, QObject *parent)
     for (const auto signal : {&QtFleetClient::commandsChanged, &QtFleetClient::machinesChanged}) connect(core->client(), signal, this, &CommandsDesk::refresh);
     connect(core->pending(), &PendingWatcher::changed, this, &CommandsDesk::refreshWaiting);
     connect(core->session(), &SessionController::changed, this, &CommandsDesk::changed);
+    connect(core->client(), &QtFleetClient::connectionChanged, this, &CommandsDesk::changed);
     refresh();
     refreshWaiting();
 }
@@ -26,6 +28,12 @@ CommandsDesk::State CommandsDesk::stateOf(const QJsonObject &c, int targeted)
         return failed ? State{tr("Done, %1 did not do it").arg(failed), Tone::Warning} : State{tr("Done"), Tone::Success};
     }
     return c.value(u"expired").toBool() ? State{tr("Expired"), Tone::Neutral} : State{tr("In progress"), Tone::Accent};
+}
+
+QString CommandsDesk::progress(const QJsonObject &c, int targeted)
+{
+    const int done = c.value(u"applied").toInt() + c.value(u"failed").toInt() + c.value(u"refused").toInt();
+    return done < targeted ? tr("%1 of %2").arg(done).arg(targeted) : QString();
 }
 
 QString CommandsDesk::whom(const QJsonObject &c, const QJsonArray &machines)
@@ -49,29 +57,66 @@ CommandsDesk::State CommandsDesk::state(const QJsonObject &c) const { return sta
 
 void CommandsDesk::refresh()
 {
-    const QJsonArray machines = m_core->client()->machines();
+    const SearchWords words(m_search);
     QList<QVariantMap> rows;
     for (const QJsonValue &v : m_core->client()->commands()) {
         const QJsonObject c = v.toObject();
         const State s = state(c);
         const QDateTime sent = QDateTime::fromString(c.value(u"received").toString(), Qt::ISODate).toLocalTime();
-        rows << QVariantMap{{"key", c.value(u"id").toString()}, {"text", SentCommand::describe(c)}, {"line", s.text}, {"tone", int(s.tone)}, {"when", QLocale().toString(sent, tr("MMM d, HH:mm"))}};
+        const QString text = m_core->scriptNames().describe(c), far = progress(c, m_core->resultsDesk()->targeted(c));
+        if (!words.in(text + u' ' + s.text)) continue;
+        rows << QVariantMap{{"key", c.value(u"id").toString()}, {"text", text}, {"line", far.isEmpty() ? s.text : tr("%1, %2").arg(s.text, far)}, {"tone", int(s.tone)}, {"when", QLocale().toString(sent, tr("MMM d, HH:mm"))}};
     }
     m_list.put(rows);
     if (m_list.rowOf(m_chosen) < 0) m_chosen = rows.isEmpty() ? QString() : rows.first().value(QStringLiteral("key")).toString();
-    const QJsonObject c = command();
+    putFacts(command());
+    m_output.watch(m_shown && hasOutput() ? m_chosen : QString());
+    emit changed();
+}
+
+void CommandsDesk::putFacts(const QJsonObject &c)
+{
     QList<QVariantMap> facts;
     const auto fact = [&facts](const char *key, const QString &name, const QString &value) { if (!value.isEmpty()) facts << QVariantMap{{"key", QLatin1String(key)}, {"name", name}, {"value", value}}; };
     if (!c.isEmpty()) {
-        fact("for", tr("For"), whom(c, machines));
+        fact("for", tr("For"), whom(c, m_core->client()->machines()));
+        const auto &trust = m_core->fleetTrust()->trust().file();
+        const Account *by = trust ? trust->find(c.value(u"account").toString().toStdString()) : nullptr;
+        fact("by", tr("Sent by"), by ? QString::fromStdString(by->name()) : QString());
         fact("applied", tr("Applied"), QString::number(c.value(u"applied").toInt()));
         fact("failed", tr("Failed"), QString::number(c.value(u"failed").toInt()));
         fact("refused", tr("Refused"), QString::number(c.value(u"refused").toInt()));
+        const int answered = c.value(u"applied").toInt() + c.value(u"failed").toInt() + c.value(u"refused").toInt() + c.value(u"running").toInt();
+        if (const int n = m_core->resultsDesk()->targeted(c) - answered; n > 0) fact("silent", tr("No answer"), QString::number(n));
         fact("sent", tr("Sent"), m_list.rows()[m_list.rowOf(m_chosen)].value(QStringLiteral("when")).toString());
+        const QDateTime until = QDateTime::fromString(c.value(u"expires").toString(), Qt::ISODate).toLocalTime();
+        fact("until", c.value(u"expired").toBool() ? tr("Expired") : tr("Valid until"), until.isValid() ? QLocale().toString(until, tr("MMM d, HH:mm")) : QString());
     }
     m_facts.put(facts);
-    m_output.watch(m_shown && hasOutput() ? m_chosen : QString());
-    emit changed();
+}
+
+int CommandsDesk::state() const
+{
+    const QtFleetClient *c = m_core->client();
+    if (m_list.count() > 0) return Shown;
+    if (!c->commands().isEmpty()) return NoMatch;
+    if (!c->commandsAnswer().isEmpty()) return Empty;
+    return c->problem().isEmpty() ? Loading : Failed;
+}
+
+QString CommandsDesk::emptyTitle() const
+{
+    static const QHash<int, QString> titles{{Loading, tr("Loading")}, {Empty, tr("No commands sent yet")}, {NoMatch, tr("Nothing fits")}, {Failed, tr("The commands can't be loaded")}};
+    return titles.value(state());
+}
+
+QString CommandsDesk::emptyWords() const { return state() == Failed ? m_core->client()->problem() : QString(); }
+
+void CommandsDesk::setSearch(const QString &s)
+{
+    if (s == m_search) return;
+    m_search = s;
+    refresh();
 }
 
 void CommandsDesk::setShown(bool on)
@@ -88,7 +133,7 @@ void CommandsDesk::choose(const QString &id)
     refresh();
 }
 
-QString CommandsDesk::title() const { return m_chosen.isEmpty() ? QString() : SentCommand::describe(command()); }
+QString CommandsDesk::title() const { return m_chosen.isEmpty() ? QString() : m_core->scriptNames().describe(command()); }
 QString CommandsDesk::status() const { return m_chosen.isEmpty() ? QString() : state(command()).text; }
 int CommandsDesk::tone() const { return m_chosen.isEmpty() ? int(Tone::Neutral) : int(state(command()).tone); }
 QString CommandsDesk::kept() const { return RemovedText::kept(m_core->client()->commandsAnswer(), tr("Finished commands")); }

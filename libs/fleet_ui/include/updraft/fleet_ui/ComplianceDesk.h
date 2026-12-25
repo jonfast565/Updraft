@@ -104,8 +104,11 @@ public:
     // Theirs with ours put in by id. A rule that comes without a fix keeps the one it had.
     static QJsonArray merged(const QJsonArray &theirs, const QJsonArray &ours, int *replaced);
 
+    Q_INVOKABLE void openMachine(const QString &id) { emit machineWanted(id); }
+
 signals:
     void changed();
+    void machineWanted(const QString &id);
 
 private:
     static QString count(qsizetype n) { return n == 1 ? tr("1 machine") : tr("%1 machines").arg(n); }
