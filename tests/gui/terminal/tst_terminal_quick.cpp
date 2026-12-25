@@ -223,11 +223,13 @@ public:
         REQUIRE(base::Fs::writeFileAtomic(file.toStdString(), base::Crypto::toBase64(r.me.who.pair.secretKey), base::Fs::Access::Private));
         r.desk()->key()->use(file);
         REQUIRE(QuickLook::enabled(w, "start"));
-        for (const char *bad : {"0", "x", "100000"}) {
+        for (const char *bad : {"0", "x", "99999999"}) {
             r.c->write("minutes", bad);
             REQUIRE_MESSAGE((!r.desk()->minutesProblem().isEmpty() && !QuickLook::enabled(w, "start")), bad);
         }
         QuickLook::snapBoth(w, "session-6-terminal-problem");
+        r.c->write("minutes", "100000");   // no limit for who has the right; the field says that it takes one
+        REQUIRE((r.desk()->minutesProblem().isEmpty() && r.desk()->minutesHint().contains("unlimited-time")));
         r.c->write("minutes", "20");
         r.c->write("wait", "1441");
         UPDRAFT_COMPARE(r.desk()->waitProblem(), QString("1 to 1440 minutes."));
