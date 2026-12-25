@@ -135,7 +135,7 @@ public:
     void aPackageIsMadeAndReplacedOnlyWhenAsked()
     {
         Bench b;
-        b.open(b.script("tidy up 1.2.sh"));
+        b.open(b.script(PackagerBench::kOurs));
         b.desk->recipe()->setSystem(base::Platform::currentPlatformId());
         QuickLook::settle();
         b.click("make");

@@ -129,14 +129,30 @@ bool fail(std::string *err, std::string why)
 }
 } // namespace
 
-fs::path Fs::path(const std::string &utf8) { return fs::path(std::u8string(utf8.begin(), utf8.end())); }
-
 // Forward slashes on Windows too (the generic form): one spelling of a path across the platforms, as Qt gave.
+// Names come from the network, from packages and from disks. The standard library throws on Windows for one that is not
+// Unicode; here what cannot be read becomes U+FFFD, a name that no such file has.
+#ifdef _WIN32
+fs::path Fs::path(const std::string &utf8)
+{
+    const int n = MultiByteToWideChar(CP_UTF8, 0, utf8.data(), int(utf8.size()), nullptr, 0);
+    std::wstring wide(std::size_t(n), L'\0');
+    MultiByteToWideChar(CP_UTF8, 0, utf8.data(), int(utf8.size()), wide.data(), n);
+    return fs::path(wide);
+}
+
 std::string Fs::utf8(const fs::path &p)
 {
-    const std::u8string s = p.generic_u8string();
-    return std::string(s.begin(), s.end());
+    const std::wstring wide = p.generic_wstring();
+    const int n = WideCharToMultiByte(CP_UTF8, 0, wide.data(), int(wide.size()), nullptr, 0, nullptr, nullptr);
+    std::string utf8(std::size_t(n), '\0');
+    WideCharToMultiByte(CP_UTF8, 0, wide.data(), int(wide.size()), utf8.data(), n, nullptr, nullptr);
+    return utf8;
 }
+#else
+fs::path Fs::path(const std::string &utf8) { return fs::path(utf8); }
+std::string Fs::utf8(const fs::path &p) { return p.generic_string(); }
+#endif
 
 bool Fs::isAbsolute(const std::string &p) { return path(p).has_root_directory(); }
 

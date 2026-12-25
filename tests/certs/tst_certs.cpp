@@ -70,6 +70,10 @@ public:
     // Other programs read them too.
     void theOpensslToolAgrees()
     {
+        if (run({"version"}) != 0) {
+            MESSAGE("no openssl program here");
+            return;
+        }
         TestFleet f;
         f.service("server", {"policy"});
         base::ScratchDir dir;

@@ -133,6 +133,19 @@ public:
 
     // Paths on Windows: backslashes are separators, "//server/share" a UNC root, "C:/" a drive root; an absolute path is
     // what the system makes of it. A file another reader holds can still be replaced.
+    // They come from the network and from packages: such a name is there or not, but it never throws.
+    void namesThatAreNotUnicode()
+    {
+        ScratchDir dir;
+        for (const char *bad : {"\xc3", "a\xff" "b.txt", "\xed\xa0\x80", "\xf0\x9f"}) {
+            const std::string path = dir.path() + "/" + bad;
+            REQUIRE(!Fs::readFile(path, 100));
+            REQUIRE(!Fs::isAbsolute(bad));
+            REQUIRE(!Fs::utf8(Fs::path(path)).empty());
+        }
+        UPDRAFT_COMPARE(Fs::utf8(Fs::path("caf\xc3\xa9/\xf0\x9f\x98\x80")), std::string("caf\xc3\xa9/\xf0\x9f\x98\x80"));
+    }
+
     void windowsPaths()
     {
 #ifdef _WIN32
@@ -170,4 +183,5 @@ UPDRAFT_CASE(TstBaseFsTime, isoRejects)
 UPDRAFT_CASE(TstBaseFsTime, files)
 UPDRAFT_CASE(TstBaseFsTime, scratchDirIsPrivateAndGoesAway)
 UPDRAFT_CASE(TstBaseFsTime, sharedAndPrivateWrites)
+UPDRAFT_CASE(TstBaseFsTime, namesThatAreNotUnicode)
 UPDRAFT_CASE(TstBaseFsTime, windowsPaths)

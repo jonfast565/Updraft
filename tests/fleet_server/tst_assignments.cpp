@@ -379,7 +379,7 @@ public:
         REQUIRE_MESSAGE(policy.status == 200, policy.text);
         const std::string dir = b.dir.path() + "/m";
         TestMachines::letIn(b.s->server(), dir);
-        const Json config = Json().set("scope", "user").set("source", Json().set("kind", "https").set("url", "file://" + b.updates + "/")).set("products", Json::Array{}).set("state_dir", dir).set("root_certificate", base::Crypto::toBase64(b.fleet.root.front().der())).set("machine_id", "m")
+        const Json config = Json().set("scope", "user").set("source", Json().set("kind", "https").set("url", (b.updates.starts_with('/') ? "file://" : "file:///") + b.updates + "/")).set("products", Json::Array{}).set("state_dir", dir).set("root_certificate", base::Crypto::toBase64(b.fleet.root.front().der())).set("machine_id", "m")
                                 .set("ipc_name", dir + "/s").set("startup_delay_ms", 0).set("report", Json().set("url", b.s->base() + "/v1/report").set("live", true).set("commands", true).set("software", true));
         REQUIRE(Fs::writeFileAtomic(dir + "/agent.json", config.dump(), Fs::Access::Private));
         test::Process p;

@@ -2,4 +2,4 @@
 # files. updraft-fleet-server serves the update folder with it. Standard C++20 and Boost.Asio.
 updraft_add_library(gopher_server
   SOURCES include/updraft/gopher_server/GopherServer.h src/GopherServer.cpp
-  PRIVATE_LIBS Updraft::boost_headers $<$<PLATFORM_ID:Windows>:ws2_32>)
+  PRIVATE_LIBS Updraft::base Updraft::boost_headers $<$<PLATFORM_ID:Windows>:ws2_32>)

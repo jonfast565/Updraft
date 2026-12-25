@@ -120,7 +120,7 @@ public:
     void aPackageIsMadeAndReplacedOnlyWhenAsked()
     {
         Bench b;
-        b.open(b.script("tidy up 1.2.sh"));
+        b.open(b.script(PackagerBench::kOurs));
         REQUIRE(b.here());
         UPDRAFT_COMPARE(b.recipe->hints()[RecipeModel::Version], QString("From its name"));
         UPDRAFT_COMPARE(b.desk.verb(), QString("Make package"));

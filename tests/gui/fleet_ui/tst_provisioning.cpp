@@ -339,7 +339,9 @@ public:
         std::string why;
         REQUIRE_MESSAGE(fleet::ProfilesFile::read(saved.toStdString(), &n, &why), why);
         UPDRAFT_COMPARE(n.profiles[0].iso.sha256, kSha.toStdString());
+#ifndef _WIN32   // there it is an access list, which Qt does not show (tst_base_fstime)
         UPDRAFT_COMPARE(QFile::permissions(saved) & (QFile::ReadGroup | QFile::ReadOther), QFile::Permissions());
+#endif
         const QVariantMap before = f->values();
         f->openFile(w.file("bad.json", QByteArray::fromStdString(World::content(saved)).replace("\"lab01\"", "\"lab 01\"")));
         REQUIRE(f->noteBad());

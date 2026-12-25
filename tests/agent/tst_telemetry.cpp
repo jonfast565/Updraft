@@ -70,6 +70,7 @@ public:
         UPDRAFT_COMPARE(GuestProbe::fromRoot(other->path()).guestTools, std::string("unknown"));
         const auto arm = tree({{"proc/cpuinfo", "processor : 0\nFeatures : fp asimd\n"}});
         UPDRAFT_COMPARE(GuestProbe::fromRoot(arm->path()).hypervisor, std::string("unknown"));
+#ifndef _WIN32   // Linux names these folders with colons
         // VirtualBox on Arm: no DMI, but its own PCI device; an Intel one alone says nothing, and DMI comes first
         const std::string pci = "sys/bus/pci/devices/0000:00:0";
         const auto vbox = tree({{pci + "1.0/vendor", "0x8086\n"}, {pci + "4.0/vendor", "0x80ee\n"}, {"proc/cpuinfo", "Features : fp\n"}, {"proc/9/comm", "VBoxService\n"}});
@@ -93,6 +94,7 @@ public:
         const auto here = GuestProbe::probe();
         REQUIRE(!here.hypervisor.empty());
         REQUIRE(!here.guestTools.empty());
+#endif
     }
 
 

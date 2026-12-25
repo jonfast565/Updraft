@@ -321,7 +321,7 @@ public:
             const auto r = base::Process::run(exe, args);
             out = r.output;
             said = r.output + r.errorOutput;
-            while (out.ends_with('\n')) out.pop_back();
+            while (out.ends_with('\n') || out.ends_with('\r')) out.pop_back();
             return r.exitCode;
         };
         const auto fleet = [&](std::vector<std::string> args, const char *key = "sam") {

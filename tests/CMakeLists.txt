@@ -74,9 +74,13 @@ updraft_add_test(tst_fleet_server_bin SOURCES fleet_server/tst_fleet_server_bin.
 updraft_add_test(tst_command_output SOURCES fleet_server/tst_command_output.cpp LIBS updraft_fleetserver Updraft::certs Updraft::sealed_script)
 updraft_add_test(tst_update_folder SOURCES fleet_server/tst_update_folder.cpp lite/LiteFixture.h LIBS updraft_fleetserver updraft_testsupport Updraft::lite Updraft::model Updraft::gopher_server)
 updraft_add_test(tst_machine_register SOURCES fleet_server/tst_machine_register.cpp LIBS updraft_fleetserver updraft_testsupport Updraft::agent Updraft::io_curl Updraft::certs)
-updraft_add_test(tst_old_commands SOURCES fleet_server/tst_old_commands.cpp fleet_server/OldMembers.h lite/LiteFixture.h lite/SocketStream.h LIBS updraft_fleetserver updraft_testsupport Updraft::lite Updraft::keys Updraft::certs Updraft::sealed_script Updraft::bundle)
+if(NOT WIN32)   # plays an old computer on this one's Unix file system
+  updraft_add_test(tst_old_commands SOURCES fleet_server/tst_old_commands.cpp fleet_server/OldMembers.h lite/LiteFixture.h lite/SocketStream.h LIBS updraft_fleetserver updraft_testsupport Updraft::lite Updraft::keys Updraft::certs Updraft::sealed_script Updraft::bundle)
+endif()
 updraft_add_test(tst_old_desktop SOURCES fleet_server/tst_old_desktop.cpp fleet_server/OldMembers.h lite/LiteFixture.h lite/PretendScreen.h lite/SocketStream.h LIBS updraft_fleetserver updraft_testsupport Updraft::lite Updraft::desk Updraft::desk_net Updraft::keys Updraft::certs Updraft::sealed_script Updraft::bundle)
-updraft_add_test(tst_stolen_server SOURCES fleet_server/tst_stolen_server.cpp fleet_server/OldMembers.h lite/LiteFixture.h lite/SocketStream.h LIBS updraft_fleetserver updraft_testsupport Updraft::lite Updraft::keys Updraft::certs Updraft::sealed_script Updraft::bundle Updraft::secret_store)
+if(NOT WIN32)   # plays an old computer on this one's Unix file system
+  updraft_add_test(tst_stolen_server SOURCES fleet_server/tst_stolen_server.cpp fleet_server/OldMembers.h lite/LiteFixture.h lite/SocketStream.h LIBS updraft_fleetserver updraft_testsupport Updraft::lite Updraft::keys Updraft::certs Updraft::sealed_script Updraft::bundle Updraft::secret_store)
+endif()
 updraft_add_test(tst_old_members SOURCES fleet_server/tst_old_members.cpp fleet_server/OldMembers.h lite/LiteFixture.h lite/SocketStream.h LIBS updraft_fleetserver updraft_testsupport Updraft::lite Updraft::keys Updraft::certs Updraft::sealed_script Updraft::bundle)
 target_compile_definitions(tst_old_members PRIVATE UPDRAFT_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 updraft_add_test(tst_server_signer SOURCES fleet_server/tst_server_signer.cpp LIBS updraft_fleetserver updraft_testsupport Updraft::io_curl Updraft::certs)
@@ -212,12 +216,20 @@ updraft_add_test(tst_macro SOURCES fleet/tst_macro.cpp LIBS Updraft::fleet updra
 updraft_add_test(tst_live SOURCES live/tst_live.cpp LIBS Updraft::live Updraft::live_server Updraft::io_curl updraft_testsupport)
 updraft_add_test(tst_desk SOURCES desk/tst_desk.cpp LIBS Updraft::desk)
 updraft_add_test(tst_desk_session SOURCES desk/tst_desk_session.cpp LIBS Updraft::desk Updraft::desk_net Updraft::desk_relay Updraft::tls_openssl updraft_testsupport)
-updraft_add_test(tst_lite SOURCES lite/tst_lite.cpp lite/LiteFixture.h LIBS Updraft::lite Updraft::model Updraft::publish updraft_testsupport)
+if(NOT WIN32)   # plays an old computer on this one's Unix file system
+  updraft_add_test(tst_lite SOURCES lite/tst_lite.cpp lite/LiteFixture.h LIBS Updraft::lite Updraft::model Updraft::publish updraft_testsupport)
+endif()
 # part of the Windows 9x client that needs no Windows
 updraft_add_test(tst_lite_desk SOURCES lite/tst_lite_desk.cpp lite/PretendScreen.h LIBS Updraft::lite Updraft::desk Updraft::sealed Updraft::live Updraft::model Updraft::certs)
-updraft_add_test(tst_lite_choices SOURCES lite/tst_lite_choices.cpp lite/LiteFixture.h LIBS Updraft::lite Updraft::model Updraft::certs)
-updraft_add_test(tst_lite_portal SOURCES lite/tst_lite_portal.cpp lite/LiteFixture.h LIBS Updraft::lite Updraft::model Updraft::certs)
-updraft_add_test(tst_lite_packages SOURCES lite/tst_lite_packages.cpp lite/LiteFixture.h LIBS Updraft::lite Updraft::model Updraft::certs Updraft::package Updraft::uds_lang)
+if(NOT WIN32)   # plays an old computer on this one's Unix file system
+  updraft_add_test(tst_lite_choices SOURCES lite/tst_lite_choices.cpp lite/LiteFixture.h LIBS Updraft::lite Updraft::model Updraft::certs)
+endif()
+if(NOT WIN32)   # plays an old computer on this one's Unix file system
+  updraft_add_test(tst_lite_portal SOURCES lite/tst_lite_portal.cpp lite/LiteFixture.h LIBS Updraft::lite Updraft::model Updraft::certs)
+endif()
+if(NOT WIN32)   # plays an old computer on this one's Unix file system
+  updraft_add_test(tst_lite_packages SOURCES lite/tst_lite_packages.cpp lite/LiteFixture.h LIBS Updraft::lite Updraft::model Updraft::certs Updraft::package Updraft::uds_lang)
+endif()
 updraft_add_test(tst_lite_random SOURCES lite/tst_lite_random.cpp lite/LiteFixture.h LIBS Updraft::lite Updraft::model Updraft::certs)
 updraft_add_test(tst_lite_network SOURCES lite/tst_lite_network.cpp lite/LiteFixture.h LIBS Updraft::lite Updraft::model Updraft::certs)
 updraft_add_test(tst_batch_wrapper SOURCES lite/tst_batch_wrapper.cpp ${CMAKE_SOURCE_DIR}/apps/updraft9x/src/BatchWrapper.cpp LIBS Updraft::lite)

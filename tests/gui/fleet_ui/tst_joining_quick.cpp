@@ -367,7 +367,9 @@ public:
             b.joining()->form()->setAskFile([&](const QString &suggestion) { REQUIRE(file.endsWith(suggestion)); return file; });
             b.click("saveCode");
             const std::string text = base::Fs::readFile(file.toStdString(), 1 << 20).value();
+#ifndef _WIN32   // there it is an access list, which Qt does not show (tst_base_fstime)
             UPDRAFT_COMPARE(int(QFile::permissions(file) & (QFile::ReadGroup | QFile::ReadOther | QFile::WriteGroup | QFile::WriteOther)), 0);
+#endif
             std::string why;
             if (old) {
                 const auto c = lite::Config::fromJson(text, lite::Paths(lite::Paths::Style::Windows), &why);

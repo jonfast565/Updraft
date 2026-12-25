@@ -22,6 +22,11 @@ using packager_ui::PathPicker;
 class PackagerBench {
 public:
     static constexpr char kScript[] = "#!/bin/sh\nexit 0\n";
+#ifdef _WIN32
+    static constexpr const char *kOurs = "tidy up 1.2.ps1";   // a script that runs on this system
+#else
+    static constexpr const char *kOurs = "tidy up 1.2.sh";
+#endif
     QTemporaryDir dir;
     QSettings settings{dir.filePath("s.ini"), QSettings::IniFormat};
     QStringList answers;         // of the file dialogs, in order

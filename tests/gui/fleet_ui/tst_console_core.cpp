@@ -778,7 +778,9 @@ public:
         const QString path = d.dir.filePath("machines.csv");
         d.core.saveCsv(path, "a,b\r\n");
         REQUIRE(d.heard("readable only by you"));
+#ifndef _WIN32   // there it is an access list, which Qt does not show (tst_base_fstime)
         UPDRAFT_COMPARE(QFile::permissions(path) & (QFileDevice::ReadGroup | QFileDevice::ReadOther), QFileDevice::Permissions());
+#endif
         d.core.saveCsv(d.dir.filePath("no/such/folder/x.csv"), "a");
         REQUIRE(d.heard("Couldn't save it"));
     }

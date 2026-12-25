@@ -45,7 +45,7 @@ struct FileCloser {
 using File = std::unique_ptr<std::FILE, FileCloser>;
 
 // Exclusive create: fails if anything (file, directory, link) already has this name.
-File createNew(const fs::path &p) { return File(std::fopen(p.string().c_str(), "wbx")); }
+File createNew(const fs::path &p) { return File(std::fopen(base::Fs::utf8(p).c_str(), "wbx")); }
 
 std::string packageJson(const PackageInfo &i)
 {
@@ -146,10 +146,10 @@ private:
 std::optional<Error> Builder::file(const std::string &name, const Item &it)
 {
     std::ifstream f(it.abs, std::ios::binary);
-    if (!f) return ioErr("cannot read " + it.abs.string());
+    if (!f) return ioErr("cannot read " + base::Fs::utf8(it.abs));
     std::string err;
     if (!m_tar.beginFile(name, it.size, it.mode, &err)) return ioErr(err);
-    const std::string changed = it.abs.string() + " changed while the package was being built";
+    const std::string changed = base::Fs::utf8(it.abs) + " changed while the package was being built";
     for (std::int64_t left = it.size; left > 0;) {
         f.read(m_buf.data(), std::streamsize(std::min<std::int64_t>(std::int64_t(m_buf.size()), left)));
         const std::int64_t n = f.gcount();
@@ -189,7 +189,7 @@ class Scanner {
 public:
     Scanner(const std::string &dest, const PackageLimits &lim) : m_dest(dest), m_lim(lim), m_extract(!dest.empty())
     {
-        m_payloadRoot = m_extract ? (fs::path(dest) / "payload").string() : std::string();
+        m_payloadRoot = m_extract ? base::Fs::utf8(base::Fs::path(dest) / "payload") : std::string();
     }
     Result<PackageContents> run(const std::string &path, const Package::ByteProgress &progress);
 
@@ -264,7 +264,7 @@ bool Scanner::onPayload(const TarEntry &e)
     if (e.type == '0') m_res.listing.payloadBytes += e.size;
     m_target = Target::Skip;
     if (!m_extract) return true;
-    const fs::path abs = fs::path(m_payloadRoot) / fs::path(rel);
+    const fs::path abs = base::Fs::path(m_payloadRoot) / base::Fs::path(rel);
     std::error_code ec;
     if (e.type == '5') {
         fs::create_directories(abs, ec);

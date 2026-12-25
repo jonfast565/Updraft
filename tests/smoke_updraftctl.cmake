@@ -4,7 +4,7 @@ file(REMOVE_RECURSE "${WORK}")
 file(MAKE_DIRECTORY "${WORK}/sb/home")
 
 function(ctl expect_rc)
-  execute_process(COMMAND "${UPDRAFTCTL}" ${ARGN} RESULT_VARIABLE rc OUTPUT_VARIABLE out ERROR_VARIABLE errout)
+  execute_process(COMMAND "${UPDRAFTCTL}" ${ARGN} RESULT_VARIABLE rc OUTPUT_VARIABLE out ERROR_VARIABLE errout ENCODING UTF-8)
   if(NOT rc EQUAL ${expect_rc})
     message(FATAL_ERROR "updraftctl ${ARGN}\nexpected exit ${expect_rc}, got ${rc}\n${out}\n${errout}")
   endif()

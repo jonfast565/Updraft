@@ -28,6 +28,7 @@ const Probe kProbes[] = {
     {"sh", "{ shasum -a 256 \"$0\" 2>/dev/null || sha256sum \"$0\"; } | cut -c1-64\n"},
     {"bash", "{ shasum -a 256 \"$0\" 2>/dev/null || sha256sum \"$0\"; } | cut -c1-64\n"},
     {"zsh", "{ shasum -a 256 \"$0\" 2>/dev/null || sha256sum \"$0\"; } | cut -c1-64\n"},
+    {"powershell", "(Get-FileHash -Algorithm SHA256 $PSCommandPath).Hash.ToLower()\n"},
     {"pwsh", "(Get-FileHash -Algorithm SHA256 $PSCommandPath).Hash.ToLower()\n"},
     {"python3", "import hashlib\nprint(hashlib.sha256(open(__file__, 'rb').read()).hexdigest())\n"},
     {"perl", "use Digest::SHA;\nprint Digest::SHA->new(256)->addfile($0, 'b')->hexdigest, \"\\n\";\n"},
@@ -638,6 +639,9 @@ public:
         }
         MESSAGE("languages run end to end: " << ran);
         REQUIRE(ran > 0);
+#ifdef _WIN32
+        return;                                              // what follows is written for sh
+#endif
         if (!fleet::ScriptLanguages::locate("python3", os).empty()) {   // CRLF is kept too
             const QByteArray body = "import hashlib\r\nprint(hashlib.sha256(open(__file__, 'rb').read()).hexdigest())\r\n";
             e->source()->openText("python3", body, {});

@@ -1,4 +1,5 @@
 #include "updraft/base/TrustedPath.h"
+#include "updraft/base/Fs.h"
 
 #include <filesystem>
 #include <memory>
@@ -19,7 +20,7 @@ namespace updraft::base {
 namespace {
 bool fail(std::string *why, std::string m) { if (why) *why = std::move(m); return false; }
 
-std::filesystem::path native(const std::string &utf8) { return std::filesystem::path(std::u8string(utf8.begin(), utf8.end())); }
+std::filesystem::path native(const std::string &utf8) { return Fs::path(utf8); }
 
 bool createDirs(const std::string &dir)
 {

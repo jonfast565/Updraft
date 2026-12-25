@@ -1,4 +1,5 @@
 #include "updraft/gopher_server/GopherServer.h"
+#include "updraft/base/Fs.h"
 
 #include <boost/asio.hpp>
 
@@ -90,13 +91,12 @@ private:
             const std::string selector = m_line.substr(0, m_line.find_first_of("\t\r\n"));   // after a tab comes what this has no use for
             const auto path = m_all.m_find(selector);
             std::error_code ec;
-            if (path && std::filesystem::is_regular_file(pathOf(*path), ec)) m_file.open(pathOf(*path), std::ios::binary);
+            if (path && std::filesystem::is_regular_file(base::Fs::path(*path), ec)) m_file.open(base::Fs::path(*path), std::ios::binary);
             if (m_file.is_open()) return next();
             static const std::string kNone = "3There is no such file here\t\terror.host\t1\r\n.\r\n";
             limit();
             asio::async_write(m_socket, asio::buffer(kNone), then([this](error_code, std::size_t) { goodbye(); }));
         }
-        static std::filesystem::path pathOf(const std::string &utf8) { return std::filesystem::path(std::u8string(utf8.begin(), utf8.end())); }
         void next()
         {
             m_file.read(m_block.data(), std::streamsize(m_block.size()));
