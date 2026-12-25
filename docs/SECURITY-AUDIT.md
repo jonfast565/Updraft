@@ -51,7 +51,7 @@ Behaviour changes that may affect existing setups:
   version installed before the current one, within `undo_window_hours` (default 72, 0 = off) of the current
   version's install, unless that release says `--no-undo` (unknown counts as no), and never to a recalled version.
   Only callers that may roll back at all can use it. It cannot be chained. The release consent still guards every
-  other manual downgrade. Tests: `tst_agent::undo*`.
+  other manual downgrade. A clock that went back since the install counts as unknown, so no. The clients for old systems follow the same rule (`UndoRule`). Tests: `tst_agent::undo*`, `tst_install_permit`.
 - The Windows installer may move an existing `ProgramData\Updraft` folder, or files in it, aside into `Updraft.quarantine-<time>` / `*.untrusted-<time>`.
 - Over IPC, a caller who is not an administrator and not the agent's own user can only read status and what the computer is (its serial number too, which Linux itself tells only root), and request a check.
 - A `$` in an answer the user typed is now literal. The wizard shows field defaults raw, so a user who edits a default such as `$INSTDIR/data` gets the literal `$INSTDIR`.

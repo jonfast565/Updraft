@@ -825,7 +825,7 @@ recommended fix. Rules that affect operators:
   - the target is the version this machine had immediately before the current one (no chains: after undoing 3 → 2,
     going on to 1 needs consent again);
   - the current version finished installing less than `undo_window_hours` ago (agent config, default 72; 0 turns the
-    exception off);
+    exception off). When the clock went back since, that is unknown, and it refuses;
   - the current version's release was not published with `--no-undo` (for releases that change data one way; if the
     agent does not know, it refuses);
   - the target is not recalled by the policy, and the caller is allowed to roll back at all (an administrator or the

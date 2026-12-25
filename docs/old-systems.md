@@ -169,6 +169,11 @@ It gets them with the answer to a report, so **at its next check**, and only whi
 - Scripts, their output and collected files are [encrypted](encrypted-scripts.md) as everywhere, so the machine has to be vouched for.
 - **The output comes when the script has ended**, in one go. Mac OS 9 gives a script's error text and nothing else; Windows 95 to Me leaves out what programs write as errors.
 - Checks of the kind `program` are refused with `old-system`, arguments that cannot be passed there safely with `arguments` (on Mac OS 9: any).
+- **Going back**, by a person or by `rollback`: as with the agent, only to the version before, within `undo_window_hours` of the update, and not past a release published with `--no-undo`.
+  A release published with `--allow-downgrade`, the policy, and the way back after a failed health check are not held to that. When the client doesn't know when an update was installed, or the clock went back since, it refuses. The button stays and gives the reason.
+  Unlike the agent, these clients also need the grant to count still when they go back to a package from the catalogue.
+- A refused command is reported once. After 32 different ones, a new one is reported only when the oldest is more than an hour old.
+- After a computer changed its key, scripts encrypted for the one before can be opened for 31 days.
 - One command after the other. A computer that went off in the middle reports `interrupted`.
 - Collected files are not compressed, so less of a long log fits than with the agent.
 - An install of the client itself is reported by the client that comes after it.
@@ -306,6 +311,7 @@ What [people can do at their own computer](self-service.md), with the same setti
 - [`self_service`](#self-service): `health` and `programs` (on), `help` (off), `services` (NT only).
 - `scripts`, `collect` and [`desktop`](#seeing-and-controlling-the-screen): as the agent's (README), off until they are turned on. `desktop.macros` does not exist here.
 - `install_mode`: `ask` (the default) waits for a person, `auto` installs at the next check, once per version. For all products, or in one.
+- `undo_window_hours`: 72 if not given, 0 = [going back](#commands) is off.
 - `install_schedule`, for all or in a product, and `maintenance_window`: as the agent's (README). They hold back what installs by itself.
 - `health_check`, in a product: a program and its arguments, or a script, that has to end with 0; `health_check_timeout_ms` (60 seconds if not given). When it fails, a package is put back; a vendor's installer cannot be, so it only counts as failed.
 - `self`, in a product: this client.
@@ -393,6 +399,9 @@ Windows' and Mac OS X's controls name themselves to screen readers; this is not 
 - Windows' own window font has no curly quotes, dashes or bullets, so release notes show plain ones there.
 
 ## Building
+
+What the clients decide as the agent does is written once: `CatalogKeeper` (catalogue and grants), `InstallPermit` (whether a release may be installed), `UndoRule`, `PolicyTarget`, `AcceptedSerials` and `SettingsKeeper` in `libs/model`, `CommandDoor` in `libs/fleet`.
+A new source file there that the clients need also goes into `cmake/LiteCore.cmake`.
 
 Each is a CMake project of its own; the main build has only `libs/lite` and its tests.
 
