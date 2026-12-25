@@ -163,7 +163,9 @@ const void *MacInput::layout()
     constexpr short kLayoutInUse = 38;   // Apple's smKCHRCache
     if (!MacSystem::before7()) return reinterpret_cast<const void *>(GetScriptManagerVariable(kLayoutInUse));
     static const Handle keys = [] {
-        const Handle h = GetResource('KCHR', 0);
+        constexpr short kRoman = 0, kLayoutOfScript = 32;   // Apple's smRoman and smScriptKeys
+        Handle h = GetResource('KCHR', short(GetScriptVariable(kRoman, kLayoutOfScript)));
+        if (!h) h = GetResource('KCHR', 0);
         if (h) HLock(h);
         return h;
     }();

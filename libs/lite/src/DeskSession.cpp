@@ -92,7 +92,7 @@ void DeskSession::welcome(std::uint64_t now)
     send(w);
 }
 
-void DeskSession::draw(std::uint64_t now, int reading)
+void DeskSession::draw(std::uint64_t now, int reading, std::size_t most)
 {
     if (!m_live || over() || now < m_due || m_onTheWay.size() >= kFrames) return;
     if (!look()) return;
@@ -105,7 +105,7 @@ void DeskSession::draw(std::uint64_t now, int reading)
     m_due = now + std::uint64_t(1000 / m_fps);
     if (std::exchange(m_key, false)) picture(m_tiles.key(), true, now);
     std::string data;
-    if (!m_tiles.changes(kPacket, reading, &data)) return end("capture");
+    if (!m_tiles.changes(std::min(most, kPacket), reading, &data)) return end("capture");
     if (!data.empty()) picture(std::move(data), false, now);
 }
 

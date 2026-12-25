@@ -78,8 +78,9 @@ class TstLiteDesk {
             screen.time += later;
             s->tick(screen.time);
             s->draw(screen.time);
-            for (const std::uint32_t f : std::exchange(m_frames, {})) if (acks) say(M::Ack{f});
+            acknowledge();
         }
+        void acknowledge() { for (const std::uint32_t f : std::exchange(m_frames, {})) if (acks) say(M::Ack{f}); }
         std::uint32_t pixel(int x, int y) const { const auto *p = picture->pixels() + y * picture->stride() + x * 4; return std::uint32_t(p[2]) << 16 | std::uint32_t(p[1]) << 8 | p[0]; }
         template <class T> int count() const { return int(std::count_if(said.begin(), said.end(), [](const Wire::Any &m) { return std::holds_alternative<T>(m); })); }
         std::string bye() const { return said.empty() || !std::holds_alternative<M::Bye>(said.back()) ? "" : std::get<M::Bye>(said.back()).reason; }
@@ -194,6 +195,14 @@ public:
         UPDRAFT_COMPARE(slow.screen.reads, 2);
         for (int i = 0; i < 6; ++i) slow.round(500);
         UPDRAFT_COMPARE(slow.pixel(199, 129), slow.screen.pixel(199, 129));
+        // One that encrypts slowly sends less at a time: a tile at least, and in the end all of it.
+        Bench little;
+        little.ready();
+        little.s->draw(little.screen.time += 50, DeskSession::kReading, 1);
+        const int first = little.screen.reads;
+        for (int i = 0; i < 40; ++i) { little.screen.time += 50; little.s->draw(little.screen.time, DeskSession::kReading, 1); little.acknowledge(); }
+        REQUIRE(first == 1);
+        UPDRAFT_COMPARE(little.pixel(199, 129), little.screen.pixel(199, 129));
         // Pings nobody reads the answers of.
         slow.waiting = 1 << 20;
         for (int i = 0; i < 50; ++i) slow.say(M::Ping{1});
@@ -316,6 +325,36 @@ public:
         }
     }
 
+    // Whoever is slow says less at once, so that the other side hears of it in time.
+    void theLinkGoesByTheComputersSpeed()
+    {
+        std::size_t messages = 0;
+        DeskLink link([&](const Json &body, int *status, Json *answer) -> std::string {
+            const auto p = live::Parcel::parse(body["parcel"].asString());
+            messages = p->messages.size();
+            live::Parcel back;
+            back.ack = p->from + messages;
+            back.carries = true;
+            *status = 200;
+            *answer = Json().set("parcel", back.dump());
+            return {};
+        }, "l", "t");
+        std::vector<std::string> got;
+        const auto after = [&](std::uint64_t milliseconds, int times) {
+            for (int i = 0; i < times; ++i) link.took(milliseconds);
+            for (int i = 0; i < 200; ++i) link.send(std::string(1024, 'x'));
+            REQUIRE(link.turn(0, &got) == DeskLink::Turn::Fine);
+            return messages;
+        };
+        UPDRAFT_COMPARE(after(2000, 5), std::size_t(8));        // neither slow nor quick: as it began
+        UPDRAFT_COMPARE(after(50, 9), std::size_t(128));
+        UPDRAFT_COMPARE(after(5000, 2), std::size_t(32));
+        UPDRAFT_COMPARE(after(5000, 9), std::size_t(4));
+        link.send(std::string(200 * 1024, 'x'));                // and one that is larger goes all the same
+        for (int i = 0; i < 600 && link.waiting() > 0; ++i) link.turn(0, &got);
+        UPDRAFT_COMPARE(link.waiting(), std::size_t(0));
+    }
+
     // Where one program at a time runs, a press waits for its release.
     void aPressWaitsForItsRelease()
     {
@@ -358,5 +397,6 @@ UPDRAFT_CASE(TstLiteDesk, onlyWhoMayControlDoes)
 UPDRAFT_CASE(TstLiteDesk, everyEndLetsGo)
 UPDRAFT_CASE(TstLiteDesk, beforeAViewerIsThere)
 UPDRAFT_CASE(TstLiteDesk, theLinkSendsAgain)
+UPDRAFT_CASE(TstLiteDesk, theLinkGoesByTheComputersSpeed)
 UPDRAFT_CASE(TstLiteDesk, aPressWaitsForItsRelease)
 UPDRAFT_CASE(TstLiteDesk, settings)

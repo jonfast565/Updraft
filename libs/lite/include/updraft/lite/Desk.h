@@ -26,7 +26,9 @@ public:
     using Relay = std::function<std::string(const std::string &session, const base::Json &body, int *status, base::Json *answer)>;
     struct End { std::string outcome, code, detail; };     // `detail`: for the history here and there, never what was typed
 
-    Desk(Host &host, const Config::Desktop &config, const State &state, std::string machine) : m_host(host), m_config(config), m_state(state), m_machine(std::move(machine)) {}
+    // `signing`: seconds this computer needed for its last signature. Every request of a session has one, and the viewer takes 12 seconds of silence for the end.
+    Desk(Host &host, const Config::Desktop &config, const State &state, std::string machine, std::int64_t signing = 0)
+        : m_host(host), m_config(config), m_state(state), m_machine(std::move(machine)), m_signing(signing) {}
     End run(const fleet::Command &command, const fleet::SignedBy &by, const std::string &ticket, const Relay &relay);
 
     // This computer's key pair for one session. No random number of an old system is good enough for one, so it is worked out from the
@@ -38,6 +40,7 @@ public:
 private:
     static constexpr int kHold = 400;                      // milliseconds a request may wait at the relay for something to say
     static constexpr std::uint64_t kLost = 12000;          // without an answer from the relay
+    static constexpr std::int64_t kTooSlow = 8;            // seconds for a signature
     std::string refusal(const fleet::Command &c) const;
     std::string asked(const fleet::Command &c, const fleet::SignedBy &by);   // the person here: "" = they allowed it
     static std::string what(const fleet::Command &c);
@@ -47,6 +50,7 @@ private:
     const Config::Desktop &m_config;
     const State &m_state;
     std::string m_machine;
+    std::int64_t m_signing;
 };
 
 } // namespace updraft::lite

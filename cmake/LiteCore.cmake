@@ -42,6 +42,17 @@ target_compile_definitions(lite_sodium PUBLIC SODIUM_STATIC
   PRIVATE CONFIGURED=1 DEV_MODE=0 RANDOMBYTES_CUSTOM_IMPLEMENTATION RANDOMBYTES_DEFAULT_IMPLEMENTATION=NULL
           $<IF:$<BOOL:${UPDRAFT_BIG_ENDIAN}>,NATIVE_BIG_ENDIAN=1,NATIVE_LITTLE_ENDIAN=1>)
 
+# A 68000 multiplies 16 bits by 16, and signatures are made of numbers of 256 bits: these make them several times faster (docs/old-systems.md).
+set(CMAKE_TRY_COMPILE_TARGET_TYPE STATIC_LIBRARY)
+check_c_source_compiles("#ifndef __m68k__\n#error another\n#endif\nint m68k;" UPDRAFT_M68K)
+unset(CMAKE_TRY_COMPILE_TARGET_TYPE)
+if(UPDRAFT_M68K)
+  enable_language(ASM)
+  set(_m68k "${UPDRAFT_ROOT}/libs/lite/cross/m68k")
+  target_sources(lite_sodium PRIVATE "${_m68k}/field.c" "${_m68k}/field16.S" "${_m68k}/multiply.S")
+  target_include_directories(lite_sodium BEFORE PRIVATE "${_m68k}")
+endif()
+
 add_library(lite_utf8proc STATIC "${utf8proc_SOURCE_DIR}/utf8proc.c")
 target_include_directories(lite_utf8proc PUBLIC "${utf8proc_SOURCE_DIR}")
 target_compile_definitions(lite_utf8proc PUBLIC UTF8PROC_STATIC)

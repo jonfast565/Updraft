@@ -348,6 +348,13 @@ public:
         REQUIRE(v.command);
         const auto end = again.run(*v.command, v.signedBy, "ticket", [](const std::string &, const Json &, int *, Json *) -> std::string { REQUIRE(false); return {}; });
         UPDRAFT_COMPARE(end.code, std::string("serial"));
+
+        // And a computer whose signatures take so long that the viewer would give up says so before it asks anybody.
+        state.commands.used[v.command->account] = v.command->serial;
+        const std::size_t before = b.screen.asked.size();
+        const auto slow = lite::Desk(b.pc.m, config->desktop, state, b.machine, 13).run(*v.command, v.signedBy, "ticket", [](const std::string &, const Json &, int *, Json *) -> std::string { REQUIRE(false); return {}; });
+        REQUIRE((slow.outcome == "refused" && slow.code == "view-unsupported" && slow.detail.find("13 seconds") != std::string::npos));
+        UPDRAFT_COMPARE(b.screen.asked.size(), before);
     }
 
     // UPDRAFT_OLD_DESKTOP=<folder> UPDRAFT_PLATFORM=macos9-ppc: writes config.jsn for the client there and the port of the server

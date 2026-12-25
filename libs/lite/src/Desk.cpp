@@ -83,6 +83,7 @@ std::string Desk::asked(const fleet::Command &c, const fleet::SignedBy &by)
 Desk::End Desk::run(const fleet::Command &c, const fleet::SignedBy &by, const std::string &ticket, const Relay &relay)
 {
     if (const std::string why = refusal(c); !why.empty()) return {"refused", why, why};
+    if (m_signing >= kTooSlow) return {"refused", "view-unsupported", "this computer is too slow: it needs " + std::to_string(m_signing) + " seconds for a signature"};
     if (ticket.empty()) return {"failed", "no-viewer", "the session is over already"};
     if (const std::string why = asked(c, by); !why.empty())
         return {"refused", why, why == "denied" ? "it was refused at this machine" : why == "no-answer" ? "nobody answered" : why == "expired" ? "the request had expired" : why};
@@ -129,12 +130,13 @@ void Desk::serve(DeskSession &session, DeskLink &link, const Screen::Banner &ban
         const Meanwhile meanwhile(m_host, goOn);
         while (goOn()) {
             // On a slow computer a request takes longer than the picture: then it is worth to have more in it.
-            session.draw(screen.milliseconds(), std::clamp(int(took / 2), DeskSession::kReading, 1500));
+            session.draw(screen.milliseconds(), std::clamp(int(took / 2), DeskSession::kReading, 1500), link.most());
             const std::uint64_t began = screen.milliseconds();
             std::vector<std::string> in;
             const auto turn = link.turn(kHold, &in);
             const std::uint64_t now = screen.milliseconds();
             took = now - began;
+            link.took(took);
             for (const std::string &record : in) session.received(record, now);
             if (turn == DeskLink::Turn::Over) session.end("disconnected");
             if (turn == DeskLink::Turn::Fine) answered = now;

@@ -41,6 +41,10 @@ set_source_files_properties(src/MacInput.cpp src/Mac9Screen.cpp PROPERTIES COMPI
 add_custom_command(TARGET Updraft POST_BUILD VERBATIM
   COMMAND Python3::Interpreter "${UPDRAFT_ROOT}/tools/oldsystems/check_no_keys.py" ${CMAKE_NM} "${_symbols}"
   COMMAND Python3::Interpreter "${UPDRAFT_ROOT}/tools/oldsystems/check_storage.py" ${CMAKE_NM} "${_symbols}")
+if(UPDRAFT_M68K)
+  add_custom_command(TARGET Updraft POST_BUILD VERBATIM
+    COMMAND Python3::Interpreter "${UPDRAFT_ROOT}/tests/lite/m68k/check_arithmetic.py" "${CMAKE_C_COMPILER}" "$<TARGET_FILE:lite_sodium>" "${sodium_SOURCE_DIR}/src/libsodium/include")
+endif()
 updraft_old_roots(Updraft "${CMAKE_CURRENT_BINARY_DIR}")
 # The Finder only looks for an application's icon when its file says it has one.
 add_custom_command(TARGET Updraft_APPL POST_BUILD VERBATIM

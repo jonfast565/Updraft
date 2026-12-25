@@ -36,12 +36,15 @@ public:
     std::string relay(const std::string &session, const Json &body, int *status, Json *answer);
     std::string ticket(const std::string &session) const { return m_tickets[session].asString(); }
 
+    std::int64_t signing() const { return m_signing; }              // seconds the last signature took
+
     static std::string dropCode(Host &host, const std::string &folder);   // takes the code out of config.jsn: "" or why not
 
 private:
     std::string findServer();
     std::string ask(const std::string &path, const Json &body, SealedPost::Answer *out);   // and remembers what the next one needs
     std::string post(const std::string &path, const Json &body, SealedPost::Answer *out);
+    const std::string &sharedWith(const std::string &mySecret);     // Crypto::agree with the server, worked out once for each key
     std::string join();
     std::string renew(const std::string &random);
     std::string send(std::vector<Json> &records);                   // in several requests; those that got there are taken out
@@ -57,6 +60,8 @@ private:
     std::string m_machine;
     Save m_save;
     std::string m_server;              // its key
+    struct { std::string mine, server, key; } m_shared;
+    std::int64_t m_signing = 0;
     Json m_tickets;                    // of the last answer, by session
 };
 
