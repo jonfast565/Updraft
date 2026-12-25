@@ -29,7 +29,9 @@ class UPDRAFT_FLEET_UI_EXPORT JoinCodeForm : public QObject {
     Q_PROPERTY(QString note READ note NOTIFY changed FINAL)                    // what came of copying or saving
     Q_PROPERTY(bool noteBad READ noteBad NOTIFY changed FINAL)
 public:
-    static constexpr int kLongestName = 60, kMostMachines = 10000, kMostDays = 365;
+    static constexpr int kLongestName = 60;
+    static constexpr int kMostMachines = 10000;
+    static constexpr int kMostDays = 365;
     explicit JoinCodeForm(JoinDesk *desk, QObject *parent = nullptr);
     void setAskFile(std::function<QString(const QString &suggestion)> ask) { m_askFile = std::move(ask); }   // "" = none
 

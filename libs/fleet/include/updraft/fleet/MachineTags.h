@@ -12,8 +12,11 @@ namespace updraft::fleet {
 // signed, so a signed command never targets a tag: it names the machines that had it when it was signed.
 class UPDRAFT_FLEET_EXPORT MachineTags {
 public:
-    static constexpr std::size_t kMaxTags = 20, kMaxTagChars = 40, kMaxNoteChars = 500;
-    static constexpr std::string_view kFactPrefix = "tag.", kFactSuffix = ".set";
+    static constexpr std::size_t kMaxTags = 20;
+    static constexpr std::size_t kMaxTagChars = 40;
+    static constexpr std::size_t kMaxNoteChars = 500;
+    static constexpr std::string_view kFactPrefix = "tag.";
+    static constexpr std::string_view kFactSuffix = ".set";
     static constexpr const char *kTagRule = "a tag is at most 40 lower-case letters, digits, '.', '_' or '-'";
 
     static bool valid(std::string_view tag);

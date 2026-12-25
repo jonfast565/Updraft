@@ -1,6 +1,6 @@
 add_executable(updraft-packager main.cpp)
 target_link_libraries(updraft-packager PRIVATE Updraft::packager_ui Updraft::ui_style Qt6::Widgets)
-updraft_app_icon(updraft-packager NAME UpdraftPackager PACKAGER DESKTOP "${CMAKE_CURRENT_SOURCE_DIR}/updraft-packager.desktop")
+updraft_app_icon(updraft-packager NAME UpdraftPackager TITLE "Updraft Packager" PACKAGER DESKTOP "${CMAKE_CURRENT_SOURCE_DIR}/updraft-packager.desktop")
 if(APPLE)
   set_target_properties(updraft-packager PROPERTIES MACOSX_BUNDLE ON MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/Info.plist.in"
                                                     MACOSX_BUNDLE_ICON_FILE UpdraftPackager.icns)

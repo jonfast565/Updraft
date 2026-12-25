@@ -51,7 +51,8 @@ public:
     // AtTime, Channel and Ask ask for a line of text, RollBack and Remove for a yes; the others start at once.
     struct Question { std::string title, text, button, answer; bool line = false; };
     // `now` as the client's clock shows it.
-    static constexpr std::size_t kMaxLine = 80, kMaxNote = 200;   // characters of an answer; the second for Ask
+    static constexpr std::size_t kMaxLine = 80;
+    static constexpr std::size_t kMaxNote = 200;   // characters of an answer; the second for Ask
     std::optional<Question> question(Action action, base::TimePoint now) const;
     // Why an answer cannot be used, "" = it can.
     static std::string problem(Action action, const std::string &answer, base::TimePoint now);

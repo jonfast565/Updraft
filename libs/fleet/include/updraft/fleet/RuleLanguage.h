@@ -56,7 +56,7 @@ public:
 
     // One condition on its own, as somebody searches with it: exactly one `expr`, up to the end of the text.
     static constexpr int kMaxConditionChars = 2000;
-    struct Search {
+    struct UPDRAFT_FLEET_EXPORT Search {
         base::Json expr;                       // as ComplianceRule::expr, a single leaf included; null unless there are no errors
         std::vector<Diagnostic> errors;
         bool ok() const { return errors.empty(); }

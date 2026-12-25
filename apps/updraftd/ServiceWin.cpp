@@ -121,7 +121,7 @@ bool writeShortcut(const std::filesystem::path &target, const std::filesystem::p
 
 bool ServiceWin::registerTrayApp(const std::string &agentExe, std::string *err)
 {
-    const std::filesystem::path tray = std::filesystem::path(wide(agentExe)).parent_path() / L"updraft.exe";
+    const auto tray = (std::filesystem::path(wide(agentExe)).parent_path() / L"updraft.exe").make_preferred();   // Windows' own programs read it
     if (!std::filesystem::exists(tray)) return true;   // an agent-only install
     const std::wstring value = L"\"" + tray.wstring() + L"\"";
     if (RegSetKeyValueW(HKEY_LOCAL_MACHINE, kRunKey, kTrayValue, REG_SZ, value.c_str(),

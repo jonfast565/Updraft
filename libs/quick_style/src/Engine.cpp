@@ -12,6 +12,9 @@
 
 #include <algorithm>
 
+// In Qt's library: naming it keeps the library linked. Windows' linker drops one that nothing is called from.
+void qml_register_types_QtQuick_Templates();
+
 namespace updraft::quick_style {
 
 namespace {
@@ -53,6 +56,8 @@ bool Engine::asking()
 
 Engine::Engine(QObject *parent) : QQmlEngine(parent), m_guard(new Guard)
 {
+    static const volatile auto templates = &qml_register_types_QtQuick_Templates;
+    Q_UNUSED(templates)
     addImportPath(QStringLiteral(":/updraft/modules"));   // first, so before Qt's own
     addUrlInterceptor(m_guard.get());
     setNetworkAccessManagerFactory(m_guard.get());

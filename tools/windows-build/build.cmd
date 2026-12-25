@@ -26,7 +26,7 @@ copy /y build\ci\bin\*.dll %Z%\ >nul
 if not exist %Z%\msvcp140.dll (echo the MSVC runtime is not beside updraftd.exe & exit /b 4)
 if defined QT_ROOT_DIR (
   copy /y build\ci\bin\updraft.exe %Z%\ >nul
-  call "%WINDEPLOYQT%" --release --no-translations --no-compiler-runtime --dir %Z% %Z%\updraft.exe || exit /b 6
+  cmake -DBIN=%Z% -DAPP=updraft.exe -P cmake\DeployQt.cmake -- cmd /c "%WINDEPLOYQT%" --release --no-translations --no-compiler-runtime || exit /b 6
 )
 del /q O:\updraft-agent-windows-arm64.zip 2>nul
 tar -a -c -f O:\updraft-agent-windows-arm64.zip -C %Z% *

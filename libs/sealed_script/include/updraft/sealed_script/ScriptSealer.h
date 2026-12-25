@@ -15,7 +15,8 @@ namespace updraft::sealed_script {
 // those who may sign it as the second person can read it. It is tied to the command and the account, so it opens in no other one.
 class UPDRAFT_SEALED_SCRIPT_EXPORT ScriptSealer {
 public:
-    static constexpr std::size_t kMaxMachines = 256, kMaxPeople = 64;
+    static constexpr std::size_t kMaxMachines = 256;
+    static constexpr std::size_t kMaxPeople = 64;
     struct Machine { std::string id, key; };             // key: 32 raw bytes
 
     // `c` has its account and its script. c.script stays, for the caller's own use; it is not in the encoded command. `people`: more keys that

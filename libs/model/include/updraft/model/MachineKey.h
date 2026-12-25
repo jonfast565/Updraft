@@ -16,7 +16,8 @@ namespace updraft {
 //   {"format": 1, "statement": "<base64 of {"machine": "<id>", "key": "<base64>"}>", "signatures": [...]}      (kind `machine`)
 class UPDRAFT_MODEL_EXPORT MachineKey {
 public:
-    static constexpr std::size_t kMaxBytes = 2048, kMaxChain = 64;
+    static constexpr std::size_t kMaxBytes = 2048;
+    static constexpr std::size_t kMaxChain = 64;
 
     static bool validId(std::string_view machine);   // 8 to 64 lower-case hex digits
     // `before`: the secret key it has now, "" for a machine's first one. "" when a key is not whole.

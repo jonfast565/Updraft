@@ -18,7 +18,7 @@ public:
 
     // Takes an application out of the applications folder, into `area` (private, on the same disk): gone() then deletes it, and until then
     // back() undoes it. Nothing else than what was installed goes: the identifier has to be the same.
-    struct Placed {
+    struct UPDRAFT_AGENT_EXPORT Placed {
         std::string application, identifier, area;
         ExternalResult away() const;                 // ok when it is not there any more, or never was
         bool back() const;

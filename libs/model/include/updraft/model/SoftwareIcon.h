@@ -14,8 +14,12 @@ namespace updraft {
 class UPDRAFT_MODEL_EXPORT SoftwareIcon {
 public:
     static constexpr const char *kFolder = "icons";
-    static constexpr int kMinSide = 16, kMaxSide = 512, kLarge = 32, kSmall = 16;
-    static constexpr std::size_t kMaxPng = 256 * 1024, kPlainBytes = 4 * (kLarge * kLarge + kSmall * kSmall);
+    static constexpr int kMinSide = 16;
+    static constexpr int kMaxSide = 512;
+    static constexpr int kLarge = 32;
+    static constexpr int kSmall = 16;
+    static constexpr std::size_t kMaxPng = 256 * 1024;
+    static constexpr std::size_t kPlainBytes = 4 * (kLarge * kLarge + kSmall * kSmall);
 
     static std::string place(const std::string &hash, bool plain);           // "icons/<hash>.png" or ".raw"
     static bool isPlace(std::string_view name);                              // "<hash>.png" or "<hash>.raw", and nothing else

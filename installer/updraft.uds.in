@@ -61,7 +61,7 @@ SectionEnd
 
 Section /o "Start the tray app at login" SEC_AUTOSTART
   ${If} ${IsWindows}
-    WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Run" "Updraft" "$INSTDIR\bin\updraft.exe"
+    WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Run" "Updraft" '"$INSTDIR\bin\updraft.exe"'
   ${EndIf}
 SectionEnd
 

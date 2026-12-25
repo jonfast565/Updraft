@@ -14,9 +14,11 @@ namespace updraft {
 class UPDRAFT_MODEL_EXPORT RootChain {
 public:
     static constexpr const char *kName = "roots.json";
-    static constexpr std::size_t kMaxSteps = 32, kMaxBytes = 512 * 1024, kMaxCertificate = 4096;
+    static constexpr std::size_t kMaxSteps = 32;
+    static constexpr std::size_t kMaxBytes = 512 * 1024;
+    static constexpr std::size_t kMaxCertificate = 4096;
 
-    struct Step {
+    struct UPDRAFT_MODEL_EXPORT Step {
         std::string from;            // fingerprint of the old root's key
         std::string certificate;     // DER of the new root's
         std::string key;             // the key in it, 32 raw bytes

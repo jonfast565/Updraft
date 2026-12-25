@@ -17,7 +17,9 @@ namespace updraft {
 // What lets one package onto machines: signed by a person (right `grant`), once for each package. Everything else the catalogue says about it
 // is text that may be changed without that person. Its number rises, so that one that was withdrawn does not come back.
 struct UPDRAFT_MODEL_EXPORT Grant {
-    static constexpr std::size_t kMaxBytes = 16 * 1024, kMaxHosts = 32, kMaxLicenses = 32;
+    static constexpr std::size_t kMaxBytes = 16 * 1024;
+    static constexpr std::size_t kMaxHosts = 32;
+    static constexpr std::size_t kMaxLicenses = 32;
     enum class Kind { Withdrawn, Release, System };   // System: a package of the operating system's package manager
     struct Vendor {
         std::vector<std::string> hosts;               // where a pinned download, and every redirect, may come from (lower case)
@@ -47,7 +49,12 @@ struct UPDRAFT_MODEL_EXPORT Grant {
 class UPDRAFT_MODEL_EXPORT Catalog {
 public:
     static constexpr const char *kName = "catalog.json";
-    static constexpr std::size_t kMaxBytes = 2 * 1024 * 1024, kMaxPackages = 2000, kMaxCategories = 100, kMaxCollections = 100, kMaxTags = 20, kMaxAudience = 50;
+    static constexpr std::size_t kMaxBytes = 2 * 1024 * 1024;
+    static constexpr std::size_t kMaxPackages = 2000;
+    static constexpr std::size_t kMaxCategories = 100;
+    static constexpr std::size_t kMaxCollections = 100;
+    static constexpr std::size_t kMaxTags = 20;
+    static constexpr std::size_t kMaxAudience = 50;
     static constexpr int kMaxValidDays = 3650;
 
     struct Category {

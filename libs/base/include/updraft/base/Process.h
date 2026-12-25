@@ -25,7 +25,7 @@ public:
     void remove(const std::string &name);
     std::vector<std::string> entries() const;           // "NAME=value", sorted by name
 private:
-    struct Less {
+    struct UPDRAFT_BASE_EXPORT Less {
         bool operator()(const std::string &a, const std::string &b) const;
     };
     std::map<std::string, std::string, Less> m_vars;

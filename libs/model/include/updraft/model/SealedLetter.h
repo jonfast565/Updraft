@@ -19,7 +19,11 @@ namespace updraft {
 // `about` says what it belongs to. It is not in the letter and must be the same to open it, so a letter can't be passed off as another one.
 class UPDRAFT_MODEL_EXPORT SealedLetter {
 public:
-    static constexpr std::size_t kMaxReaders = 320, kSeedBytes = 32, kSlotBytes = 4 + 72, kHeadBytes = 2 + 2 + 32, kTextMore = 40;
+    static constexpr std::size_t kMaxReaders = 320;
+    static constexpr std::size_t kSeedBytes = 32;
+    static constexpr std::size_t kSlotBytes = 4 + 72;
+    static constexpr std::size_t kHeadBytes = 2 + 2 + 32;
+    static constexpr std::size_t kTextMore = 40;
     static constexpr std::size_t overhead(std::size_t readers) { return kHeadBytes + readers * kSlotBytes + kTextMore; }
 
     // `seed`: kSeedBytes that nobody can guess and no other letter had: random ones, or seedFor(). "" when a key is not whole.

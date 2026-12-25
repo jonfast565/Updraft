@@ -17,7 +17,7 @@ class UPDRAFT_FLEET_UI_EXPORT PrivateScripts : public QObject {
 public:
     using Machines = std::vector<certs::EnrolledMachine>;
     // Who of these machines can be sent a script.
-    struct Offer {
+    struct UPDRAFT_FLEET_UI_EXPORT Offer {
         int ready = 0, left = 0;    // left: that can't, and may be left out
         QString problem;            // why it can't be sent as it is, in words
         QString readers() const;    // who will be able to read it

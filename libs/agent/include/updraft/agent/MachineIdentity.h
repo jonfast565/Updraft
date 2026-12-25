@@ -19,8 +19,10 @@ namespace updraft::agent {
 // A key that is asked for is saved before it is sent: when the answer gets lost, the same one is asked for again.
 class UPDRAFT_AGENT_EXPORT MachineIdentity {
 public:
-    static constexpr std::chrono::hours kRenewAfter{60 * 24}, kOpensFor{31 * 24};   // after a renewal the key before opens things this long
-    static constexpr const char *kFile = "/machine.json", *kCodeFile = "/enrol.code";
+    static constexpr std::chrono::hours kRenewAfter{60 * 24};
+    static constexpr std::chrono::hours kOpensFor{31 * 24};   // after a renewal the key before opens things this long
+    static constexpr const char *kFile = "/machine.json";
+    static constexpr const char *kCodeFile = "/enrol.code";
 
     explicit MachineIdentity(std::string stateDir) : m_dir(std::move(stateDir)) {}
     bool load(std::string *why);                                     // also again, when another process may have written it; false when it is damaged

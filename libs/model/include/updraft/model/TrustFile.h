@@ -14,8 +14,14 @@ namespace updraft {
 // What an account may be allowed to do, by name. The actions of commands are "command:<action>"; fleet::Rights has their table.
 class UPDRAFT_MODEL_EXPORT Right {
 public:
-    static constexpr const char *kPolicy = "policy", *kSoftware = "software", *kSettings = "settings", *kRelease = "release", *kGrant = "grant",
-                                *kEnrol = "enrol", *kProtectedSettings = "protected-settings", *kActivation = "activation";
+    static constexpr const char *kPolicy = "policy";
+    static constexpr const char *kSoftware = "software";
+    static constexpr const char *kSettings = "settings";
+    static constexpr const char *kRelease = "release";
+    static constexpr const char *kGrant = "grant";
+    static constexpr const char *kEnrol = "enrol";
+    static constexpr const char *kProtectedSettings = "protected-settings";
+    static constexpr const char *kActivation = "activation";
     static bool wellFormed(std::string_view right);   // one this version does not know may be too
     static bool known(std::string_view right);        // one of those above; commands are fleet::Rights' to know
     static std::string forCommand(std::string_view action) { return "command:" + std::string(action); }
@@ -32,13 +38,18 @@ struct UPDRAFT_MODEL_EXPORT AccountCertificate {
     std::string fingerprint() const;
     bool valid(base::TimePoint now) const { return from <= now && now < until; }
     // A request for the next one is prepared this long before the end; from the second on, a person is told more plainly.
-    static constexpr std::chrono::hours kLasts{90 * 24}, kRenewBefore{30 * 24}, kUrgent{7 * 24};
+    static constexpr std::chrono::hours kLasts{90 * 24};
+    static constexpr std::chrono::hours kRenewBefore{30 * 24};
+    static constexpr std::chrono::hours kUrgent{7 * 24};
 };
 
 // One signer of a fleet: a person, or a service such as a fleet server. Rights and scope belong to it, not to its certificates.
 struct UPDRAFT_MODEL_EXPORT Account {
     enum class Kind { Service, Person };
-    static constexpr std::size_t kMaxId = 64, kMaxCertificates = 2, kMaxRights = 64, kMaxMachines = 5000;
+    static constexpr std::size_t kMaxId = 64;
+    static constexpr std::size_t kMaxCertificates = 2;
+    static constexpr std::size_t kMaxRights = 64;
+    static constexpr std::size_t kMaxMachines = 5000;
 
     std::string id, label;
     Kind kind = Kind::Person;
@@ -60,7 +71,10 @@ struct UPDRAFT_MODEL_EXPORT Account {
 class UPDRAFT_MODEL_EXPORT TrustFile {
 public:
     static constexpr const char *kName = "trust.json";
-    static constexpr std::size_t kMaxBytes = 2 * 1024 * 1024, kMaxAccounts = 256, kMaxRevoked = 5000, kMaxKept = 8000;
+    static constexpr std::size_t kMaxBytes = 2 * 1024 * 1024;
+    static constexpr std::size_t kMaxAccounts = 256;
+    static constexpr std::size_t kMaxRevoked = 5000;
+    static constexpr std::size_t kMaxKept = 8000;
 
     static std::optional<TrustFile> parse(std::string_view text, std::string *why);
     std::string dump() const;

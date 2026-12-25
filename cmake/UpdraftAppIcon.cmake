@@ -1,10 +1,10 @@
-# updraft_app_icon(<target> NAME <Name> [FLEET | PACKAGER | IDE] [DESKTOP <file.desktop.in>])
+# updraft_app_icon(<target> NAME <Name> TITLE <"What people call it"> [FLEET | PACKAGER | IDE] [DESKTOP <file.desktop.in>])
 # Renders the app icon with updraft-icongen and attaches it the way each platform wants it:
 #   macOS   <Name>.icns in the bundle's Resources (set MACOSX_BUNDLE_ICON_FILE yourself via the plist)
-#   Windows an .ico linked in through a generated .rc
+#   Windows an .ico linked in through a generated .rc, with the title and version (its notifications are called by them)
 #   Linux   hicolor PNGs and an optional .desktop file, installed under share/
 function(updraft_app_icon target)
-  cmake_parse_arguments(A "FLEET;PACKAGER;IDE" "NAME;DESKTOP" "" ${ARGN})
+  cmake_parse_arguments(A "FLEET;PACKAGER;IDE" "NAME;TITLE;DESKTOP" "" ${ARGN})
   set(_flag "")
   if(A_FLEET)
     set(_flag --fleet)
@@ -36,7 +36,28 @@ function(updraft_app_icon target)
       DEPENDS updraft-icongen
       COMMENT "Rendering ${A_NAME}.ico"
       VERBATIM)
-    file(GENERATE OUTPUT "${_rc}" CONTENT "IDI_ICON1 ICON \"${_ico}\"\n")
+    string(REPLACE "." "," _version "${PROJECT_VERSION}")
+    file(GENERATE OUTPUT "${_rc}" CONTENT "IDI_ICON1 ICON \"${_ico}\"
+1 VERSIONINFO
+FILEVERSION ${_version},0
+PRODUCTVERSION ${_version},0
+BEGIN
+  BLOCK \"StringFileInfo\"
+  BEGIN
+    BLOCK \"040904B0\"
+    BEGIN
+      VALUE \"FileDescription\", \"${A_TITLE}\"
+      VALUE \"FileVersion\", \"${PROJECT_VERSION}\"
+      VALUE \"ProductName\", \"${A_TITLE}\"
+      VALUE \"ProductVersion\", \"${PROJECT_VERSION}\"
+    END
+  END
+  BLOCK \"VarFileInfo\"
+  BEGIN
+    VALUE \"Translation\", 0x409, 1200
+  END
+END
+")
     set_source_files_properties("${_rc}" PROPERTIES OBJECT_DEPENDS "${_ico}")
     target_sources(${target} PRIVATE "${_rc}")
   else()

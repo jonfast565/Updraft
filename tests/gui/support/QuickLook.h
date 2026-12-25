@@ -90,9 +90,10 @@ private:
     static void collect(QAccessibleInterface *i, QStringList &out)
     {
         if (!i || i->state().invisible) return;
+        constexpr auto kSwitch = QAccessible::Role(0x87);   // QAccessible::Switch, which Qt 6.8 doesn't name yet
         const auto role = i->role();
         const bool control = role == QAccessible::Button || role == QAccessible::EditableText || role == QAccessible::CheckBox || role == QAccessible::ComboBox
-            || role == QAccessible::List || role == QAccessible::ListItem || role == QAccessible::PageTab || role == QAccessible::MenuItem || role == QAccessible::Switch;
+            || role == QAccessible::List || role == QAccessible::ListItem || role == QAccessible::PageTab || role == QAccessible::MenuItem || role == kSwitch;
         if (control && i->text(QAccessible::Name).trimmed().isEmpty()) out << (i->object() ? QString::fromLatin1(i->object()->metaObject()->className()) : QStringLiteral("?"));
         for (int c = 0; c < i->childCount(); ++c) collect(i->child(c), out);
     }

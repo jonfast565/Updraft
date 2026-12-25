@@ -12,7 +12,11 @@ namespace updraft::lite {
 
 // A registry value as Windows keeps it: nothing is lost when it is put back.
 struct UPDRAFT_LITE_EXPORT RegValue {
-    static constexpr std::uint32_t kText = 1, kExpand = 2, kBinary = 3, kDword = 4, kQword = 11;
+    static constexpr std::uint32_t kText = 1;
+    static constexpr std::uint32_t kExpand = 2;
+    static constexpr std::uint32_t kBinary = 3;
+    static constexpr std::uint32_t kDword = 4;
+    static constexpr std::uint32_t kQword = 11;
     std::uint32_t type = kText;
     std::string bytes;   // text ends with a zero byte and is in the system's own characters
 

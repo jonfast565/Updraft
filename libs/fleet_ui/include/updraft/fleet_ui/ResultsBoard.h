@@ -161,7 +161,7 @@ signals:
     void saved(bool ok, const QString &message);
 
 private:
-    struct Table {
+    struct UPDRAFT_FLEET_UI_EXPORT Table {
         QVariantList columns;
         QList<QVariantMap> rows;
         int sort = -1;

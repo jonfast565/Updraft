@@ -13,7 +13,8 @@ namespace updraft::certs {
 class UPDRAFT_CERTS_EXPORT Certificate {
 public:
     enum class Kind { Root, Service, Person, Machine };
-    static constexpr std::size_t kMaxDer = 4096, kMaxPem = 16 * 1024;
+    static constexpr std::size_t kMaxDer = 4096;
+    static constexpr std::size_t kMaxPem = 16 * 1024;
     // The extended key usage of a kind; "" for the root. The base is made from a random UUID (ITU-T X.667).
     static std::string usageOf(Kind kind);
 

@@ -17,7 +17,7 @@ namespace updraft::fleet_ui {
 class UPDRAFT_FLEET_UI_EXPORT CertificateKeeper : public QObject {
     Q_OBJECT
 public:
-    struct Due {
+    struct UPDRAFT_FLEET_UI_EXPORT Due {
         QString id, what;               // "account:alex", "Alex from IT"; id also says what was told already
         base::TimePoint until{};
         enum class Kind { Account, Root, Policy } kind = Kind::Account;

@@ -27,7 +27,9 @@ public:
     Q_ENUM(View)
     enum State { Shown, Loading, Empty, NoMatch, Failed };
     Q_ENUM(State)
-    static constexpr int kMaxSession = 200, kMaxRecord = 500, kPollMs = 10000;
+    static constexpr int kMaxSession = 200;
+    static constexpr int kMaxRecord = 500;
+    static constexpr int kPollMs = 10000;
     explicit ActivityDesk(ConsoleCore *core, QObject *parent = nullptr);
     void add(const QString &text, ui_style::Tone tone, const QDateTime &when = QDateTime::currentDateTime());
     void setShown(bool on);                                                    // the page is on screen

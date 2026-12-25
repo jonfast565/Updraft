@@ -36,7 +36,8 @@ struct UPDRAFT_MODEL_EXPORT Signature {
 // carries the same list in its envelope.
 class UPDRAFT_MODEL_EXPORT Signatures {
 public:
-    static constexpr std::size_t kMax = 4, kMaxBytes = 4096;
+    static constexpr std::size_t kMax = 4;
+    static constexpr std::size_t kMaxBytes = 4096;
 
     static std::optional<Signatures> parse(std::string_view sigFile, std::string *why);
     std::string dump() const;

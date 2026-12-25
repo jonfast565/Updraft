@@ -14,7 +14,8 @@ namespace updraft::fleet {
 // they reported last, so nobody keeps a list; a machine that can't be told is not in it.
 class UPDRAFT_FLEET_EXPORT SmartGroups {
 public:
-    static constexpr std::size_t kMax = 100, kMaxWhereChars = 2000;
+    static constexpr std::size_t kMax = 100;
+    static constexpr std::size_t kMaxWhereChars = 2000;
     struct Group {
         std::string id, name, where;                                  // where: in the rule language
         bool operator==(const Group &) const = default;

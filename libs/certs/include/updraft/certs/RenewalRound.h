@@ -15,7 +15,9 @@ namespace updraft::certs {
 //   {"format": 1, "trust": {"file", "signature", "roots"?}, "requests": ["<Renewal>", ...], "releases": [{"file", "signature"}, ...], "grants": [the same], "left_out": 0}
 class UPDRAFT_CERTS_EXPORT RenewalRound {
 public:
-    static constexpr std::size_t kMaxBytes = 24 * 1024 * 1024, kMaxRequests = 512, kMaxReleases = 8000;
+    static constexpr std::size_t kMaxBytes = 24 * 1024 * 1024;
+    static constexpr std::size_t kMaxRequests = 512;
+    static constexpr std::size_t kMaxReleases = 8000;
     static std::optional<RenewalRound> parse(const base::Json &o, std::string *why);
     base::Json toJson() const;
 

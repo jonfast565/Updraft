@@ -63,7 +63,10 @@ public:
         CHECK_EQ(grantProblem(R"("system":{})"), "system must name a package for a package manager");
         CHECK_EQ(grantProblem(R"("system":{"pip":"x"})"), "system names an unknown package manager");
         // what reaches a package manager is never an option, and never means "remove this"
-        for (const char *name : {"--force", "-y", "bash-", "a b", "a;b", "$(x)", ""}) CHECK_EQ(grantProblem(R"("system":{"apt":")" + std::string(name) + "\"}"), "the package's name for apt is not valid");
+        for (const char *name : {"--force", "-y", "bash-", "a b", "a;b", "$(x)", ""}) {
+            const std::string system = "\"system\":{\"apt\":\"" + std::string(name) + "\"}";   // not in the macro: MSVC can't read a raw string there
+            CHECK_EQ(grantProblem(system), "the package's name for apt is not valid");
+        }
         CHECK_EQ(grantProblem(R"("release":{"vendor":{"hosts":["DL.example.org"]}})"), "vendor: hosts is not valid");
         CHECK_EQ(grantProblem(R"("release":{"vendor":{"hosts":["https://dl.example.org"]}})"), "vendor: hosts is not valid");
         CHECK_EQ(grantProblem(R"("release":{"command":"x"})"), "release has an unknown member 'command'");

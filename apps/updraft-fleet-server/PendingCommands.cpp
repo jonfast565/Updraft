@@ -4,6 +4,8 @@
 #include "updraft/fleet/CommandEnvelope.h"
 #include "updraft/fleet/CommandSigner.h"
 
+#include <algorithm>
+
 using updraft::base::Crypto;
 using updraft::base::Json;
 using updraft::base::Time;

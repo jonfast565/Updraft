@@ -38,7 +38,8 @@ struct UPDRAFT_MODEL_EXPORT SettingsFile {
 class UPDRAFT_MODEL_EXPORT SettingsKeeper {
 public:
     using Part = SettingsSchema::Part;
-    static constexpr int kStarts = 3, kTries = 2;         // starts without reaching the server; times the same settings are tried
+    static constexpr int kStarts = 3;
+    static constexpr int kTries = 2;         // starts without reaching the server; times the same settings are tried
 
     static SettingsKeeper parse(std::string_view text);   // what dump() wrote; a damaged one is empty, so the machine's own file counts alone
     std::string dump() const;

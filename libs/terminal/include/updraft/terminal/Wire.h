@@ -14,7 +14,8 @@ namespace updraft::terminal {
 struct Messages {
     static constexpr std::size_t kChunk = 32 * 1024;     // of input or output in one message
     static constexpr std::uint64_t kWindow = 256 * 1024;  // sent and not yet acknowledged, in each direction
-    static constexpr int kMaxCols = 1000, kMaxRows = 500;
+    static constexpr int kMaxCols = 1000;
+    static constexpr int kMaxRows = 500;
 
     // from the console
     struct Ready { int cols = 80, rows = 24; };          // the machine was recognised: start the shell

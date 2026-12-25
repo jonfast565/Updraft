@@ -28,6 +28,8 @@ public:
     };
 
     explicit Chosen(StateDb &db) : m_db(db) {}
+    Chosen(const Chosen &) = delete;
+    Chosen &operator=(const Chosen &) = delete;
     bool load(std::string *err);
 
     // Entries stay where they are until forgotten: an address may be kept as long as a job runs.

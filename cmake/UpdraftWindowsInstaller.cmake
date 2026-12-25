@@ -77,8 +77,8 @@ function(updraft_windows_installers key)
       COMMAND ${CMAKE_COMMAND} -E copy "${PROJECT_SOURCE_DIR}/installer/payload-sample/etc/agent.json.sample" "${_stage}/etc/agent.json.sample")
   endif()
   if(A_QT_APP)
-    list(APPEND _steps COMMAND ${_windeployqt} --release --no-translations --no-system-d3d-compiler --no-compiler-runtime
-                               --dir "${_stage}/bin" "${_stage}/bin/${A_QT_APP}")
+    list(APPEND _steps COMMAND ${CMAKE_COMMAND} "-DBIN=${_stage}/bin" "-DAPP=${A_QT_APP}" -P "${PROJECT_SOURCE_DIR}/cmake/DeployQt.cmake" --
+                               ${_windeployqt} --release --no-translations --no-system-d3d-compiler --no-compiler-runtime)
   endif()
   add_custom_target(${key}_payload ${_steps}
     DEPENDS updraft-setup-static ${A_DEPENDS}

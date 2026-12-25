@@ -14,7 +14,9 @@ namespace updraft::fleet {
 // machine without a value is "Not set": that is shown, and never guessed.
 class UPDRAFT_FLEET_EXPORT MachineCategories {
 public:
-    static constexpr std::size_t kMaxCategories = 10, kMaxValues = 500, kMaxNameChars = 60;
+    static constexpr std::size_t kMaxCategories = 10;
+    static constexpr std::size_t kMaxValues = 500;
+    static constexpr std::size_t kMaxNameChars = 60;
     struct Value {
         std::string id, name;
         bool operator==(const Value &) const = default;

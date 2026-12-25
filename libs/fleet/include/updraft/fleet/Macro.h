@@ -44,7 +44,7 @@ struct UPDRAFT_FLEET_EXPORT Macro {
 
     // The rules read() goes by, one by one, for a form that checks each field as it is edited.
     enum class Number { Display, Repeat, Position, Duration, Wait, Clicks, Lines };   // Duration: of a move or a drag
-    struct Range {
+    struct UPDRAFT_FLEET_EXPORT Range {
         double low = 0, high = 0;
         bool whole = true;
         bool holds(double v) const;            // not for NaN either

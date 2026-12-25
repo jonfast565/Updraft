@@ -40,7 +40,9 @@ struct UPDRAFT_FLEET_EXPORT VmEntry {
 
 struct UPDRAFT_FLEET_EXPORT Vms {
     static constexpr std::size_t kMaxVms = 32;
-    static constexpr FieldRange kCpus{1, 16}, kMemoryMib{512, 65536}, kDiskGib{4, 2048};
+    static constexpr FieldRange kCpus{1, 16};
+    static constexpr FieldRange kMemoryMib{512, 65536};
+    static constexpr FieldRange kDiskGib{4, 2048};
     std::vector<VmEntry> vms;
 
     static const std::vector<VmEntry::Op> &ops();           // every operation, in the order a person is offered them

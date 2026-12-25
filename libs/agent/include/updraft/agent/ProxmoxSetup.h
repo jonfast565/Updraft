@@ -41,7 +41,8 @@ public:
     static std::string stanza(const std::string &bridge, const Subnet &net, const std::string &natOut);
 
 private:
-    static constexpr const char *kUser = "agent@pve", *kTokenName = "updraft";
+    static constexpr const char *kUser = "agent@pve";
+    static constexpr const char *kTokenName = "updraft";
     // Each of these returns "" or why not.
     std::string checkOptions();
     std::string checkServer();

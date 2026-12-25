@@ -241,6 +241,10 @@ netboot command should wait. Its first-logon command holds the share password, w
   and Linux), symlinks and macOS menu entries, `sh` scripts as fake `apt-get` and `dpkg`, and Linux maintainer scripts.
   Two Qt parity checks leave out inputs where Qt differs on Windows only (a backslash in a wildcard or a name, and
   names Windows cannot hold), and Qt's Schannel backend does not serve an EC key, as Secure Transport does not on macOS.
+- **The Qt Quick app** (QEMU, Windows 11 24H2 arm64, 2026-12-25): installed as a service with the tray app; it joined a fleet with a code, was
+  vouched for and controlled from the console (`docs/desktop.md`). Found and mended on the way: `windeployqt` sees only the
+  program and not our libraries, so it gets them all from `cmake/DeployQt.cmake`; and Windows did not start the tray app at logon
+  while its Run entry had forward slashes.
 - **Not verified:** physical machines, amd64, Secure Boot on, activation, and guest tools seen from inside the guest
   (`machine.guest_tools` reads `absent` on UTM, which has no QEMU guest agent). winget packages report their version as
   `unknown`. The tray icon was not seen on screen: Windows 11 puts a new app's icon in the hidden overflow, and the VM's

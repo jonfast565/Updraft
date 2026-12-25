@@ -15,7 +15,8 @@ namespace updraft::fleet {
 // these smart groups, or named; and never those in `except`. Whether it holds for a machine can be unknown, and unknown is not yes.
 class UPDRAFT_FLEET_EXPORT MachineSelector {
 public:
-    static constexpr std::size_t kMaxEach = 200, kMaxMachines = 1000;
+    static constexpr std::size_t kMaxEach = 200;
+    static constexpr std::size_t kMaxMachines = 1000;
     struct Part {
         bool all = false;
         std::vector<std::string> groups, tags, smart, machines;
