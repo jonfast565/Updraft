@@ -128,7 +128,7 @@ public:
     std::string portalInstall(const std::string &id);
     std::string portalRemove(const std::string &id);
     std::string portalRequest(const std::string &id, const std::string &note);
-    // An install of something the catalogue lets in is a choice of it. "" = it does; no-product, not-allowed or system-package.
+    // An install of something the catalogue lets in is a choice of it. "" = it does; no-product, not-granted or system-package.
     std::string offerRefusal(const std::string &product) const;
     bool installLater(const fleet::Command &command);                      // after the next look at the catalogue, which may be newer
     std::vector<std::string> productNames() const;

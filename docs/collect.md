@@ -67,7 +67,7 @@ An owner should still list folders that only administrators can write to: whoeve
 | Code | Meaning |
 |---|---|
 | `collect-off` | the owner has not turned it on |
-| `not-allowed` | a name is not in the owner's list |
+| `not-listed` | a name is not in the owner's list |
 | `vms-off`, `pictures-off` | the owner has not turned VMs, or pictures of them, on |
 | `not-ours`, `hypervisor-off`, `pictures-unsupported` | this agent did not make that VM; its hypervisor is no longer listed, or gives no pictures |
 | `busy` | another collect command is running |

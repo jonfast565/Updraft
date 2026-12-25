@@ -38,7 +38,7 @@ std::string Collector::refusal(const fleet::Collect &c) const
 {
     if (!m_config.enabled) return "collect-off";
     if (!c.vms.empty()) return "old-system";
-    return std::all_of(c.names.begin(), c.names.end(), [this](const std::string &n) { return m_config.entries.contains(n); }) ? "" : "not-allowed";
+    return std::all_of(c.names.begin(), c.names.end(), [this](const std::string &n) { return m_config.entries.contains(n); }) ? "" : "not-listed";
 }
 
 Collector::Entry Collector::find(const std::string &name) const

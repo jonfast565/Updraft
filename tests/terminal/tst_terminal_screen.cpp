@@ -3,6 +3,7 @@
 
 #include "Test.h"
 
+#include <cmath>
 #include <random>
 
 using namespace updraft::terminal_screen;
@@ -23,6 +24,19 @@ public:
         s.write("\x1b[?25l");
         REQUIRE(!s.cursorVisible());
         REQUIRE((s.cell(top + 99, 0).text.empty() && s.cell(-1, 0).text.empty() && s.cell(top, 999).text.empty()));
+    }
+
+    void coloursCanBeReadOnTheDarkBackground()
+    {
+        const auto part = [](double v) { v /= 255; return v <= 0.03928 ? v / 12.92 : std::pow((v + 0.055) / 1.055, 2.4); };
+        const auto light = [&](double r, double g, double b) { return 0.2126 * part(r) + 0.7152 * part(g) + 0.0722 * part(b) + 0.05; };
+        const double back = light(0x17, 0x1a, 0x1f);   // TerminalPane's
+        Screen s(20, 4);
+        for (int i = 1; i < 16; ++i) {                 // 0 is "black": seldom written, and meant to be dark
+            s.write("\r\x1b[" + std::to_string(i < 8 ? 30 + i : 82 + i) + "mx");
+            const Colour c = s.cell(s.screenLine(), 0).foreground;
+            REQUIRE_MESSAGE(light(c.red, c.green, c.blue) / back >= 4.5, i);
+        }
     }
 
     void historyKeepsItsNumbersAndItsLimit()
@@ -155,6 +169,7 @@ public:
 };
 
 UPDRAFT_CASE(TstTerminalScreen, textColoursAndCursor)
+UPDRAFT_CASE(TstTerminalScreen, coloursCanBeReadOnTheDarkBackground)
 UPDRAFT_CASE(TstTerminalScreen, historyKeepsItsNumbersAndItsLimit)
 UPDRAFT_CASE(TstTerminalScreen, smallerWithMarginsAndASavedCursor)
 UPDRAFT_CASE(TstTerminalScreen, keys)

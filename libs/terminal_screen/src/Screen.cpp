@@ -72,9 +72,24 @@ public:
         vterm_output_set_callback(vterm, [](const char *s, std::size_t n, void *self) { static_cast<Impl *>(self)->answer({s, n}); }, this);
         vterm_screen_set_callbacks(screen, &callbacks, this);
         vterm_screen_enable_altscreen(screen, 1);
+        setColours();
         vterm_screen_reset(screen, 1);
     }
     ~Impl() { vterm_free(vterm); }
+
+    // The sixteen that programs call by number, made to be read on the terminal's dark background: libvterm's own blue is not.
+    void setColours()
+    {
+        static constexpr std::uint8_t table[16][3] = {
+        {0x4b, 0x55, 0x63}, {0xf0, 0x71, 0x78}, {0x5f, 0xc9, 0x7a}, {0xe0, 0xb3, 0x4c}, {0x6c, 0xa8, 0xff}, {0xcf, 0x8e, 0xf0}, {0x4f, 0xc3, 0xd0}, {0xd6, 0xdc, 0xe3},
+        {0x8a, 0x96, 0xa5}, {0xff, 0x92, 0x98}, {0x86, 0xe0, 0x9b}, {0xf5, 0xcf, 0x73}, {0x94, 0xc1, 0xff}, {0xe0, 0xb0, 0xfa}, {0x7e, 0xdd, 0xe6}, {0xff, 0xff, 0xff}};
+        VTermState *state = vterm_obtain_state(vterm);
+        for (int i = 0; i < 16; ++i) {
+            VTermColor c;
+            vterm_color_rgb(&c, table[i][0], table[i][1], table[i][2]);
+            vterm_state_set_palette_color(state, i, &c);
+        }
+    }
 
     void answer(std::string_view s) { if (out.size() + s.size() <= kMaxReplies) out += s; }
     std::string take(std::string before)   // what was added since, and what was waiting stays

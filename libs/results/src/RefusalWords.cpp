@@ -8,7 +8,8 @@ std::string RefusalWords::of(const std::string &code)
 {
     static const std::map<std::string, std::string> words{
         {"unknown-key", "signed by a key the machine does not trust"}, {"bad-signature", "a signature is not genuine"},
-        {"not-allowed", "that account may not sign this"}, {"cosign-missing", "second signature missing"}, {"serial-ahead", "serial too far ahead"},
+        {"not-allowed", "that account may not sign this"}, {"not-granted", "nobody has allowed this software"}, {"not-listed", "not on its owner's list"},
+        {"cosign-missing", "second signature missing"}, {"serial-ahead", "serial too far ahead"},
         {"certificate-ended", "the signer's certificate has ended"}, {"clock-wrong", "the machine's clock is wrong"}, {"no-trust-file", "the machine has no trust file yet"},
         {"clear-text", "it was not encrypted"}, {"sealed-key", "the machine can't open it"}, {"script", "its agent is too old for this script"},
         {"scripts-off", "scripts are off there"}, {"interpreter", "this language is off there"}, {"packages-off", "system packages are off there"}, {"remove-off", "removing packages is off there"},

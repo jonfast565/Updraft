@@ -212,7 +212,7 @@ public:
         tool.product = "tool";
         UPDRAFT_COMPARE(b.after(tool), std::string("refused system-package"));
         b.offer("app", [] { Grant g; g.kind = Grant::Kind::Withdrawn; return g; }());
-        UPDRAFT_COMPARE(b.after(b.about(CommandAction::Install, "1.0.0")), std::string("refused not-allowed"));
+        UPDRAFT_COMPARE(b.after(b.about(CommandAction::Install, "1.0.0")), std::string("refused not-granted"));
     }
 
     void asksTheFleetForSoftware()
@@ -289,7 +289,7 @@ public:
         REQUIRE(!BundleReader::open(base64, b.kim, "c-other", b.machine, keys).ok());
 
         UPDRAFT_COMPARE(b.after(wants("own")), std::string("failed nothing"));
-        UPDRAFT_COMPARE(b.after(wants("passwords")), std::string("refused not-allowed"));
+        UPDRAFT_COMPARE(b.after(wants("passwords")), std::string("refused not-listed"));
     }
 
     // Its own folder has its key in it, however the settings name it.

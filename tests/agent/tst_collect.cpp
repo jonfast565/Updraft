@@ -234,7 +234,7 @@ public:
         const auto me = f.identity();
         AgentConfig::Collect config{true, {{"logs", {f.root + "/a.log"}}}, 2048};
         agent::BundleRunner r(test::TestLoop::loop(), {config, "abcdef01", {}, me.get()}, h);
-        UPDRAFT_COMPARE(r.start("cmd-1", f.ask({"passwords"}), {f.key.publicKey}), std::string("not-allowed"));
+        UPDRAFT_COMPARE(r.start("cmd-1", f.ask({"passwords"}), {f.key.publicKey}), std::string("not-listed"));
         UPDRAFT_COMPARE(r.start("cmd-1", f.ask({"logs"}), {f.key.publicKey}), std::string());
         UPDRAFT_COMPARE(r.start("cmd-2", f.ask({"logs"}), {f.key.publicKey}), std::string("busy"));
         UPDRAFT_TRY(results.size() == 1, 10000);

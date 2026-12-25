@@ -515,7 +515,7 @@ What may be named is what a person let in with a grant ([docs/software-portal.md
 `{"op": "system-update"}` installs the operating system's own updates (Windows Update, macOS' `softwareupdate`, or the Linux package manager) and needs
 `"os_updates": {"enabled": true}`; it never restarts the machine. On Windows it can name KB numbers to install now, and `hold-updates` and
 `release-updates` hold updates back until a day and let them go (`"os_updates": {"hold": true}`). The result is what the package manager says is installed afterwards, not what the tool printed. Refusals
-are `packages-off`, `not-allowed`, `remove-off`, `upgrade-off`, `os-updates-off`, `no-manager`, `needs-system` (apt, dnf and zypper run as root) and
+are `packages-off`, `not-granted`, `remove-off`, `upgrade-off`, `os-updates-off`, `no-manager`, `needs-system` (apt, dnf and zypper run as root) and
 `needs-user` (brew never runs as root), and on Windows `windows-only`, `hold-off`, `hold-ended`, `hold-too-long` and `updates-held`; failures are `locked`, `exit`, `timeout`, `missing`, `health`, `output`, `restart-needed`, `managed` and `not-offered`. Commands run one at
 a time (`queued` while one runs). A package product follows the signed policy's `"packages"` section (one version string or
 `"latest"` per channel, pins and platform overrides, no rollout) and goes back to the version before when its health check

@@ -29,7 +29,7 @@ QString ResultsRead::progress(const results::Report &r)
 Tone ResultsRead::progressTone(const results::Report &r)
 {
     const results::Summary s = r.summary();
-    return !s.complete() ? Tone::Warning : s.count(Row::State::Failed) ? Tone::Danger : Tone::Success;
+    return !s.complete() ? Tone::Warning : s.count(Row::State::Failed) ? Tone::Danger : s.count(Row::State::Succeeded) == s.machines ? Tone::Success : Tone::Warning;
 }
 
 std::vector<std::size_t> ResultsRead::candidates(const results::Report &r, const Filter &f)

@@ -39,7 +39,7 @@ public:
     BundleRunner(const BundleRunner &) = delete;
     BundleRunner &operator=(const BundleRunner &) = delete;
 
-    std::string refusal(const fleet::Collect &c) const;   // "" or collect-off, not-allowed, busy, or why there is no picture
+    std::string refusal(const fleet::Collect &c) const;   // "" or collect-off, not-listed, busy, or why there is no picture
     std::string start(const std::string &id, const fleet::Collect &c, std::vector<std::string> readers);   // the keys of those who signed it
     bool runs(const std::string &id) const { return !m_id.empty() && m_id == id; }
     bool idle() const { return m_id.empty(); }

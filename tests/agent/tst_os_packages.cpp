@@ -659,7 +659,7 @@ public:
         }
         Gate named = gate({"htop"});   // a name with a grant needs no yes to updating everything
         UPDRAFT_COMPARE(Rig(named).runner->refusal({Packages::Op::Upgrade, {{"htop", ""}}}), std::string());
-        UPDRAFT_COMPARE(Rig(named).runner->refusal({Packages::Op::Upgrade, {{"curl", ""}}}), std::string("not-allowed"));
+        UPDRAFT_COMPARE(Rig(named).runner->refusal({Packages::Op::Upgrade, {{"curl", ""}}}), std::string("not-granted"));
     }
 
     // Upgrades this very system: only for a container that is thrown away afterwards.
@@ -719,7 +719,7 @@ public:
         UPDRAFT_COMPARE(Rig(off).runner->refusal(install({{"htop", ""}})), std::string("packages-off"));
         Rig rig(gate({"htop", "open-vm-tools"}));
         UPDRAFT_COMPARE(rig.runner->refusal(install({{"htop", ""}})), std::string());
-        UPDRAFT_COMPARE(rig.runner->refusal(install({{"htop", ""}, {"curl", ""}})), std::string("not-allowed"));
+        UPDRAFT_COMPARE(rig.runner->refusal(install({{"htop", ""}, {"curl", ""}})), std::string("not-granted"));
         UPDRAFT_COMPARE(rig.runner->refusal({Packages::Op::Remove, {{"htop", ""}}}), std::string("remove-off"));
         UPDRAFT_COMPARE(Rig(gate({"htop"}, true)).runner->refusal({Packages::Op::Remove, {{"htop", ""}}}), std::string());
         UPDRAFT_COMPARE(Rig(gate({"*"})).runner->refusal(install({{"curl", ""}})), std::string());
@@ -727,7 +727,7 @@ public:
         Gate up = gate({});
         up.upgrade = true;
         UPDRAFT_COMPARE(Rig(up).runner->refusal({Packages::Op::Upgrade, {}}), std::string());
-        UPDRAFT_COMPARE(Rig(up).runner->refusal(install({{"curl", ""}})), std::string("not-allowed"));
+        UPDRAFT_COMPARE(Rig(up).runner->refusal(install({{"curl", ""}})), std::string("not-granted"));
         UPDRAFT_COMPARE(Rig(gate({"htop"}), false).runner->refusal(install({{"htop", ""}})), std::string("needs-system"));
         Gate dnf = gate({"htop"});
         dnf.manager = "dnf";
@@ -765,7 +765,7 @@ public:
         REQUIRE(base::Text::contains(rig.saved, "cmd-b"));
         const auto refused = ex.run(c);
         UPDRAFT_COMPARE(refused.outcome, std::string("refused"));
-        UPDRAFT_COMPARE(refused.code, std::string("not-allowed"));
+        UPDRAFT_COMPARE(refused.code, std::string("not-granted"));
         UPDRAFT_TRY(rig.results.size() == 2, 20000);
         UPDRAFT_COMPARE(rig.results["cmd-a"].outcome, std::string("applied"));
         UPDRAFT_COMPARE(rig.results["cmd-b"].versions["tmux"], std::string("3.4-1"));
@@ -881,7 +881,7 @@ public:
                            R"({"id":"cmd-4","packages":{"op":"install","packages":[{"name":"curl"}]}}]})");
         UPDRAFT_COMPARE(rig.results["cmd-1"].code, std::string("interrupted"));
         UPDRAFT_COMPARE(rig.results["cmd-3"].outcome, std::string("refused"));
-        UPDRAFT_COMPARE(rig.results["cmd-4"].code, std::string("not-allowed"));
+        UPDRAFT_COMPARE(rig.results["cmd-4"].code, std::string("not-granted"));
         UPDRAFT_TRY(rig.results.count("cmd-2") == 1, 20000);
         UPDRAFT_COMPARE(rig.results["cmd-2"].outcome, std::string("applied"));
         std::vector<std::string> ids;

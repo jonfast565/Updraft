@@ -47,7 +47,7 @@ public:
     PackageRunner(const PackageRunner &) = delete;
     PackageRunner &operator=(const PackageRunner &) = delete;
 
-    // "" or why not: packages-off, no-manager, needs-system, needs-user, not-allowed, remove-off, upgrade-off,
+    // "" or why not: packages-off, no-manager, needs-system, needs-user, not-granted, remove-off, upgrade-off,
     // os-updates-off, version, busy; for Windows' updates also windows-only, hold-off, hold-ended, hold-too-long,
     // updates-held (all are held back: release them, or name the ones to install).
     // `ownYes`: the owner's settings allow these packages themselves, no grant is asked for.

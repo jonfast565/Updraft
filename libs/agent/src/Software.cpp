@@ -132,7 +132,7 @@ std::string AgentEngine::offerRefusal(const std::string &product) const
 {
     if (!m_catalogue->find(product)) return "no-product";
     const auto g = m_catalogue->grant(product, m_now());
-    if (!g) return "not-allowed";
+    if (!g) return "not-granted";
     return g->kind == Grant::Kind::System ? "system-package" : "";
 }
 

@@ -265,7 +265,7 @@ public:
         const std::string at = "/admin/assignments/" + std::to_string(b.assign(R"({"packages":["evil"],"target":{"all":true},"standing":true,"required":true})"));
         REQUIRE(b.pc.run() == Cli::Ok);
         REQUIRE(b.pc.run() == Cli::Ok);
-        UPDRAFT_COMPARE(b.s->call("GET", at, b.admin).body["rows"][0]["why"].asString(), std::string("not-allowed"));
+        UPDRAFT_COMPARE(b.s->call("GET", at, b.admin).body["rows"][0]["why"].asString(), std::string("not-granted"));
         UPDRAFT_COMPARE(b.pc.m.runs.size(), runs);
 
         std::string why;

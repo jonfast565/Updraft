@@ -180,7 +180,7 @@ public:
         CHECK(s.at().size() == 0);   // and it is not shown where it can't run
         CHECK_EQ(after([](auto &p) { p.platforms.clear(); p.approval = true; }), "approval");
         CHECK_EQ(s.state(), "available");
-        CHECK_EQ(after([](auto &p) { p.approval = false; p.grantSignatures = Signatures::file(DocumentKind::Grant, p.grant, base::Crypto::generateKeyPair().secretKey); }), "not-allowed");
+        CHECK_EQ(after([](auto &p) { p.approval = false; p.grantSignatures = Signatures::file(DocumentKind::Grant, p.grant, base::Crypto::generateKeyPair().secretKey); }), "not-granted");
         CHECK_EQ(s.installed(), "");
 
         s.f.offer("other", Fixture::release("acme/other"));
@@ -252,18 +252,18 @@ public:
         s.f.publishTrust();
         s.f.offer("acme-app", Fixture::release(), [&](auto &p) { p.grantSignatures = Signatures::file(DocumentKind::Grant, p.grant, server); });
         s.start();
-        CHECK_EQ(s.e->portalInstall("acme-app"), "not-allowed");
+        CHECK_EQ(s.e->portalInstall("acme-app"), "not-granted");
         s.f.offer("acme-app", Fixture::release());
         s.check();
         CHECK_EQ(s.installWhy(), "");
         const Catalog before = s.f.catalog;
         s.f.offer("acme-app", Grant{});   // withdrawn by a person
         s.check();
-        CHECK_EQ(s.e->portalInstall("acme-app"), "not-allowed");
+        CHECK_EQ(s.e->portalInstall("acme-app"), "not-granted");
         s.f.catalog.packages = before.packages;   // the old grant under a new serial
         s.f.publishCatalog();
         s.check();
-        CHECK_EQ(s.e->portalInstall("acme-app"), "not-allowed");
+        CHECK_EQ(s.e->portalInstall("acme-app"), "not-granted");
         s.f.offer("acme-app", Fixture::release());
         s.check();
         CHECK_EQ(s.installWhy(), "");
@@ -287,7 +287,7 @@ public:
         s.start();
         CHECK_EQ(s.installWhy(), "");
         s.e->setClock([] { return Time::now() + std::chrono::hours(2); });
-        CHECK_EQ(s.e->portalInstall("acme-app"), "not-allowed");
+        CHECK_EQ(s.e->portalInstall("acme-app"), "not-granted");
         CHECK(s.e->portal(0)["expired"].asBool());
     }
 

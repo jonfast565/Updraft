@@ -182,7 +182,7 @@ Commands::Outcome Engine::ordered(const fleet::Command &c)
     if (chosen && !m_catalogue->grant(c.product) && !check(&why)) return {"failed", "check"};   // it may just have been published
     if (chosen && !m_catalogue->find(c.product)) return {"refused", "no-product"};
     const auto grant = chosen ? m_catalogue->grant(c.product) : std::nullopt;
-    if (chosen && !grant) return {"refused", "not-allowed"};
+    if (chosen && !grant) return {"refused", "not-granted"};
     if (chosen && grant->kind != Grant::Kind::Release) return {"refused", "system-package"};
     if (!c.overrideWindow && held()) return {"refused", "held"};
     if (!c.acceptLicense.empty()) {

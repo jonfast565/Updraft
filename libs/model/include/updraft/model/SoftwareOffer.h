@@ -36,7 +36,7 @@ public:
     explicit SoftwareOffer(Facts facts) : m(std::move(facts)) {}
 
     std::string assign() const;                        // why the fleet can't put it here: as install(), but nobody has to be offered it or asked
-    std::string install() const;                       // off, working, managed, not-offered, not-allowed, installed, other-platform, ..., approval
+    std::string install() const;                       // off, working, managed, not-offered, not-granted, installed, other-platform, ..., approval
     std::string remove(bool person) const;             // person: asked for here; else by a signed command
     std::string request() const;
     std::string state() const;                         // available | installed | update | working | waiting | unavailable | withdrawn

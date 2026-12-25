@@ -20,7 +20,7 @@ std::string SoftwareOffer::install() const
 
 std::string SoftwareOffer::inTheWay() const
 {
-    if (!m.grant) return "not-allowed";
+    if (!m.grant) return "not-granted";
     if (!m.installed.empty() && !m.newer) return "installed";
     if (!m.package->runsOn(m.platform)) return "other-platform";
     if (!m.target.empty()) return m.target;
@@ -97,7 +97,7 @@ std::string SoftwareOffer::text(std::string_view why)
         {"working", "Updraft is at work on it."},
         {"managed", "This computer's settings manage it."},
         {"not-offered", "It is not offered to this computer."},
-        {"not-allowed", "Nobody has allowed it for this computer."},
+        {"not-granted", "Nobody has allowed it for this computer."},
         {"installed", "It is installed."},
         {"not-installed", "It is not installed."},
         {"other-platform", "It is not made for this system."},

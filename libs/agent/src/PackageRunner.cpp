@@ -60,7 +60,7 @@ std::string PackageRunner::refusal(const fleet::Packages &p, bool ownYes) const
     if (PackageManager::needsRoot(*m_kind) && !m_opt.root) return "needs-system";
     if (PackageManager::refusesRoot(*m_kind) && m_opt.root) return "needs-user";
     for (const fleet::PackageRef &r : p.packages) {
-        if (!ownYes && (!m_opt.granted || !m_opt.granted(r.name))) return "not-allowed";
+        if (!ownYes && (!m_opt.granted || !m_opt.granted(r.name))) return "not-granted";
         if (!r.version.empty() && !PackageManager::takesVersions(*m_kind)) return "version";
     }
     if (p.op == fleet::Packages::Op::Remove && !c.remove) return "remove-off";

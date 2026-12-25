@@ -1,0 +1,43 @@
+# Updraft on Haiku
+
+The agent and its window run on Haiku R1/beta6 (x86_64). Platform name: `haiku-x64`. What was tried, was tried in a virtual machine (QEMU), never on a real computer.
+
+## Install
+
+There is no `.hpkg`: Haiku shows the files of a package read-only, so the agent could not update itself. It goes into a folder instead. Build it on Haiku:
+
+```bash
+pkgman install -y cmake ninja gcc curl_devel openssl3_devel sqlite_devel libsodium_devel zstd_devel zlib_devel libpng16_devel libpcre2_devel pugixml_devel boost1.90_devel libidn2_devel libutf8proc_devel
+pkgman install -y qt6_base_devel qt6_declarative_devel qt6_tools_devel qt6_svg_devel qt6_shadertools_devel   # for the window; without it only the agent is built
+cmake -S . -B build -G Ninja -DUPDRAFT_BUILD_TESTS=OFF -DUPDRAFT_BUILD_CONSOLE=OFF
+cmake --build build
+cmake --install build --prefix /boot/system/non-packaged/apps/Updraft
+```
+
+Join the fleet with the command the console shows, then:
+
+```bash
+/boot/system/non-packaged/apps/Updraft/bin/updraftd install-service
+shutdown -r
+```
+
+`launch_daemon` reads its jobs only when Haiku starts, so the agent runs from the next start on. After that, `launch_roster stop|start|restart x-vnd.updraft-agent` work at once.
+
+## Where things are
+
+| What | Where |
+|---|---|
+| Settings | `/boot/system/settings/updraft/agent.json` |
+| State, database | `/boot/system/var/updraft` |
+| The service | `/boot/system/settings/launch/updraft` |
+| Your own certificate authority, when the fleet server's certificate comes from one | `/boot/system/settings/updraft/ca.pem` (Haiku has no place to add one) |
+| The computer's id | `/boot/system/settings/updraft/machine-id`, made at the first start, because Haiku has none. Copy a disk and both computers have the same one: delete it on the copy |
+
+## What is different
+
+- **One person.** Haiku has one user, who may do everything. Nothing on it keeps that person out of the agent's files: treat such a computer as its user's.
+- **Packages** go through `pkgman`: the newest version only, and always with its dependencies. Installing a package can ask for a restart.
+- **Services** that a package installs become jobs of `launch_daemon`. They start through `/bin/env`, because Haiku hands a job its own path again as the first argument.
+- **Not on Haiku:** scheduled tasks, firewall rules, file types, disk encryption and Secure Boot (reported as *unsupported*, never as passed), virtual machines, the boot server, and a list of waiting system updates.
+
+Screen sharing: see [docs/desktop.md](desktop.md).

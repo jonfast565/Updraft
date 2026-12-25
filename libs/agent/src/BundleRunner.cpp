@@ -21,7 +21,7 @@ std::string BundleRunner::refusal(const fleet::Collect &c) const
     if (!c.names.empty() && !m_opt.config.enabled) return "collect-off";
     for (const std::string &vm : c.vms)
         if (const std::string why = m_host.picture ? m_host.picture(vm, nullptr) : "pictures-off"; !why.empty()) return why;
-    for (const std::string &n : c.names) if (!m_opt.config.entries.count(n)) return "not-allowed";
+    for (const std::string &n : c.names) if (!m_opt.config.entries.count(n)) return "not-listed";
     return idle() ? "" : "busy";
 }
 

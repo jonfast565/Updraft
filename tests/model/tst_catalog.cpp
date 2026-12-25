@@ -194,7 +194,7 @@ public:
         CHECK_EQ(install([](auto &f) { f.working = f.managed = true; }), "working");
         CHECK_EQ(install([](auto &f) { f.managed = true; }), "managed");
         CHECK_EQ(install([](auto &f) { f.package = nullptr; }), "not-offered");
-        CHECK_EQ(install([](auto &f) { f.grant.reset(); }), "not-allowed");
+        CHECK_EQ(install([](auto &f) { f.grant.reset(); }), "not-granted");
         CHECK_EQ(install([](auto &f) { f.installed = "1.0"; }), "installed");
         CHECK_EQ(install([](auto &f) { f.installed = "1.0"; f.newer = true; }), "");
         CHECK_EQ(install([](auto &f) { f.target = "not-yet"; f.paused = true; }), "not-yet");
@@ -219,7 +219,7 @@ public:
         CHECK_EQ(SoftwareOffer(f).remove(false), "by-hand");
         f.managed = true;
         CHECK_EQ(SoftwareOffer(f).remove(false), "managed");
-        for (const char *why : {"off", "working", "managed", "not-offered", "not-allowed", "installed", "not-installed", "other-platform", "policy", "no-version", "not-yet", "paused", "vendor-off",
+        for (const char *why : {"off", "working", "managed", "not-offered", "not-granted", "installed", "not-installed", "other-platform", "policy", "no-version", "not-yet", "paused", "vendor-off",
                                 "packages-off", "approval", "not-removable", "by-hand", "not-needed", "asked", "note"})
             CHECK_NE(SoftwareOffer::text(why), why);
     }

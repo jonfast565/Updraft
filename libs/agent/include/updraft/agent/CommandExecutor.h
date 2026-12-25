@@ -22,7 +22,7 @@ public:
     virtual void acceptLicense(const std::string &product, const std::string &licence) = 0;
     virtual bool install(const std::string &product, const std::string &version) = 0;
     virtual bool rollback(const std::string &product, const std::string &version) = 0;
-    // A product this machine does not have: "" when the catalogue lets it in (an install then chooses it), else no-product, not-allowed or
+    // A product this machine does not have: "" when the catalogue lets it in (an install then chooses it), else no-product, not-granted or
     // system-package. installLater() looks at the update source first and then runs the install again.
     virtual std::string offerRefusal(const std::string &) const { return "no-product"; }
     virtual bool installLater(const fleet::Command &) { return false; }

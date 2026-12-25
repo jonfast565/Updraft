@@ -94,7 +94,7 @@ std::string SystemRules::haikuJob(const std::string &name, const std::vector<std
         return {};
     }
     // Haiku (beta 6) hands a job its own path again as the first argument. env takes that for the program to run, itself, and then runs ours.
-    std::string line = " \"/bin/env\"";
+    std::string line = " \"/bin/env\" \"HOME=/boot/home\"";   // the one user's; a job gets none
     for (const std::string &word : argv) {
         // launch_daemon puts folders in for words like $HOME and has no way to write a plain $
         if (hasControlChars(word) || Text::contains(word, "$")) {

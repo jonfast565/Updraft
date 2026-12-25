@@ -172,7 +172,7 @@ SystemStats::Space SystemStats::memory()
     system_info si{};
     if (get_system_info(&si) != B_OK) return s;
     s.totalBytes = std::int64_t(si.max_pages) * B_PAGE_SIZE;
-    s.usedBytes = std::clamp<std::int64_t>((std::int64_t(si.used_pages) - std::int64_t(si.cached_pages)) * B_PAGE_SIZE, 0, s.totalBytes);
+    s.usedBytes = std::min<std::int64_t>(std::int64_t(si.used_pages) * B_PAGE_SIZE, s.totalBytes);   // without the cache, which it counts apart
 #else
     if (const auto text = Fs::readFile("/proc/meminfo", 1 << 20)) s = parseMeminfo(*text);
 #endif
