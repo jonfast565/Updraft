@@ -1,5 +1,4 @@
 import QtQuick
-import Updraft.Style
 
 // A terminal and the bar for its history.
 FocusScope {

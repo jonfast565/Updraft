@@ -176,6 +176,8 @@ void ConsoleDesk::setAdding(bool on)
 
 void ConsoleDesk::say(const Message &m)
 {
+    // What was still on its way when the session ended fails as well: that must not take the button to sign in away.
+    if (session()->ended() && m_message.about == About::Session && m.about != About::Session && !m.text.isEmpty()) return;
     m_message = m.text.isEmpty() ? Message() : m;
     emit messageChanged();
 }

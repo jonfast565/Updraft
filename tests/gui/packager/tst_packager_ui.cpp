@@ -101,7 +101,7 @@ public:
         REQUIRE((b.sees("folder") && b.sees("offer") && !b.sees("chooseFile")));
         for (const char *hidden : {"arguments", "attended", "start", "noticed", "lastTime", "repo", "message"}) REQUIRE_MESSAGE(!b.sees(hidden), hidden);
         REQUIRE((QuickLook::enabled(b.w, "make") && b.focused() == "name"));
-        b.desk->output()->setFolder("/Users/Shared/Packages");
+        b.desk->output()->setFolder(b.dir.filePath("Packages"));
         b.look("packager-2-program");
 
         b.write("Better Notes");   // the ID follows, until it is typed itself
@@ -232,8 +232,13 @@ public:
     void whatCannotBePackagedSaysWhy()
     {
         Bench b;
-        b.open(b.put("<b>nothing<b>.txt", ""));
-        REQUIRE_MESSAGE(b.message().startsWith("<b>nothing<b>.txt can't be packaged: "), qPrintable(b.message()));
+#ifdef _WIN32
+        const QString name = "&lt;b&gt;nothing.txt";       // its names can't have < and >
+#else
+        const QString name = "<b>nothing<b>.txt";
+#endif
+        b.open(b.put(name, ""));
+        REQUIRE_MESSAGE(b.message().startsWith(name + " can't be packaged: "), qPrintable(b.message()));
         REQUIRE((b.sees("chooseFile") && !b.sees("make")));
         b.look("packager-6-refused");
         b.click("dismiss");

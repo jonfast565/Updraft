@@ -244,7 +244,9 @@ public:
         UPDRAFT_TRY(QuickLook::item(w.w(), "steps"), 5000);
         w.end("oscar");
         w.client.refresh();
-        UPDRAFT_TRY_COMPARE(w.desk()->messageAction(), QString("Sign in"), 5000);
+        UPDRAFT_TRY_MESSAGE(w.desk()->messageAction() == "Sign in", qPrintable(w.desk()->message()), 5000);
+        emit w.core.notice("Sign in first.", ui_style::Tone::Danger);   // what was still on its way
+        UPDRAFT_COMPARE(w.desk()->messageAction(), QString("Sign in"));
         test::Wait::wait(300);
         REQUIRE((QuickLook::item(w.w(), "steps") && !QuickLook::item(w.w(), "password")));
         w.click("no");

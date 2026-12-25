@@ -148,10 +148,10 @@ public:
     void whatIsMadeSuitsItsSystem()
     {
         Bench b;
-        b.open(b.script());
+        b.open(b.script(PackagerBench::kOurs));
         REQUIRE(b.here());
         b.make();
-        UPDRAFT_COMPARE(readAll(b.package("tidy-1.0.0")).first(4), QByteArray("\x28\xb5\x2f\xfd", 4));
+        UPDRAFT_COMPARE(readAll(b.package("tidy-up-1.2.0")).first(4), QByteArray("\x28\xb5\x2f\xfd", 4));
         b.open(b.put("tidy 1.0.bat", "@echo off\r\n"));
         const QStringList systems = b.recipe->systems();
         b.recipe->setSystem("windows9x-x86");

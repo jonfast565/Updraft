@@ -99,7 +99,7 @@ public:
         test::TestMachines::of(*server);
         const std::string url = "http://127.0.0.1:" + std::to_string(server->port());
 
-        const std::string config = R"({"scope":"user","policy_repo":"a/b","github_api":"http://127.0.0.1:1","machine_id":"m1","platform":"macos-arm64","root_certificate":")" +
+        const std::string config = R"({"scope":"user","policy_repo":"a/b","github_api":")" + url + R"(","machine_id":"m1","platform":"macos-arm64","root_certificate":")" +
             me.rootText() + R"(","state_dir":")" + dir.filePath("state") + R"(","ipc_name":")" + dir.filePath("a") +
             R"(","report":{"url":")" + url + R"(/v1/report","commands":true},"desktop":)" + desktopSettings + "}";
         auto a = agent::AgentConfig::fromJson(config, &err);
@@ -167,7 +167,7 @@ public:
     void key(int k) const { QTest::keyClick(c->w(), Qt::Key(k)); }
     void consent(bool allow)
     {
-        UPDRAFT_TRY(tray->consent() != nullptr, 10000);
+        UPDRAFT_TRY_MESSAGE(tray->consent() != nullptr, qPrintable(desk()->problem() + "\n" + QString::fromStdString(history())), 10000);
         test::Wait::wait(50);
         REQUIRE(QuickLook::click(tray->consent()->window(), allow ? "allow" : "deny"));
         c->w()->requestActivate();                             // both people are at the same screen here

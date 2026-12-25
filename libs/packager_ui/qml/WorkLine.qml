@@ -36,11 +36,11 @@ Item {
                     width: Math.round(frame.width / 4)
                     height: 4
                     color: Theme.accent
-                    SequentialAnimation on x {
+                    SequentialAnimation {
                         running: work.visible && work.desk.progress < 0 && Theme.calm > 0   // still when less movement is asked for
                         loops: Animation.Infinite
-                        NumberAnimation { from: 2; to: frame.width - runner.width - 2; duration: 1400; easing.type: Easing.InOutQuad }
-                        NumberAnimation { from: frame.width - runner.width - 2; to: 2; duration: 1400; easing.type: Easing.InOutQuad }
+                        NumberAnimation { target: runner; property: "x"; from: 2; to: frame.width - runner.width - 2; duration: 1400; easing.type: Easing.InOutQuad }
+                        NumberAnimation { target: runner; property: "x"; from: frame.width - runner.width - 2; to: 2; duration: 1400; easing.type: Easing.InOutQuad }
                     }
                 }
             }
