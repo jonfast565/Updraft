@@ -435,28 +435,38 @@ std::optional<Json> CommandQueue::script(const std::string &run) const
     return out.set("account", c->account).set("sealed", updraft::base::Crypto::toBase64(c->sealedScript));   // for those who signed it to open
 }
 
-Json CommandQueue::countsOf(const std::string &id) const
+// One question for all of them: a list of a hundred would otherwise be two hundred trips to the database.
+std::map<std::string, Json> CommandQueue::countsOf(const updraft::db::Rows &commands) const
 {
-    Json o;
-    for (const char *k : {"applied", "refused", "failed", "running"}) o.set(k, 0);
+    std::map<std::string, Json> all;
+    updraft::db::Params ids;
+    std::string marks;
+    for (const updraft::db::Row &c : commands) {
+        Json &o = all[c.text(0)];
+        for (const char *k : {"applied", "refused", "failed", "running", "open"}) o.set(k, 0);
+        ids.push_back(c.text(0));
+        marks += marks.empty() ? "?" : ",?";
+    }
+    if (ids.empty()) return all;
     // a script that has started but not ended, a fetch waiting its turn, or work paused, counts as running, not applied
-    if (const auto counts = m_db.query("SELECT CASE WHEN code IN ('started', 'queued', 'paused') AND COALESCE(final, 0) = 0 THEN 'running' ELSE outcome END AS o, COUNT(*) "
-                                       "FROM command_results WHERE command = ? GROUP BY o", {id}))
-        for (const updraft::db::Row &r : *counts) o.set(r.text(0), r.integer(1));
+    const auto counts = m_db.query("SELECT command, CASE WHEN code IN ('started', 'queued', 'paused') AND COALESCE(final, 0) = 0 THEN 'running' ELSE outcome END AS o, COUNT(*) "
+                                   "FROM command_results WHERE command IN (" + marks + ") GROUP BY command, o", ids);
+    for (const updraft::db::Row &r : counts ? *counts : updraft::db::Rows{}) all[r.text(0)].set(r.text(1), r.integer(2));
     // machines that took it and have more to say: a script that runs, an install whose log has not ended
-    const auto open = m_db.scalar("SELECT COUNT(*) FROM command_results r WHERE r.command = ? AND r.outcome = 'applied' AND COALESCE(r.final, 0) = 0 AND NOT EXISTS "
-                                  "(SELECT 1 FROM install_logs l WHERE l.machine = r.machine AND l.log = r.command AND l.state NOT IN ('running', 'paused'))", {id});
-    if (open && std::holds_alternative<std::int64_t>(*open)) o.set("open", std::get<std::int64_t>(*open));
-    return o;
+    const auto open = m_db.query("SELECT r.command, COUNT(*) FROM command_results r WHERE r.command IN (" + marks + ") AND r.outcome = 'applied' AND COALESCE(r.final, 0) = 0 AND NOT EXISTS "
+                                 "(SELECT 1 FROM install_logs l WHERE l.machine = r.machine AND l.log = r.command AND l.state NOT IN ('running', 'paused')) GROUP BY r.command", ids);
+    for (const updraft::db::Row &r : open ? *open : updraft::db::Rows{}) all[r.text(0)].set("open", r.integer(1));
+    return all;
 }
 
 Json CommandQueue::list(TimePoint now) const
 {
     Json out{Json::Array{}};
     const auto rows = m_db.query("SELECT id, serial, received, expires, action, product, version, targets, COALESCE(cosigned, 0), account, schedule, runs_until FROM commands ORDER BY serial DESC LIMIT 100");
+    auto counts = countsOf(rows ? *rows : updraft::db::Rows{});
     for (const updraft::db::Row &q : rows ? *rows : updraft::db::Rows{}) {
         const auto expires = Time::parseIso(q.text(3));
-        Json o = countsOf(q.text(0));
+        Json o = std::move(counts[q.text(0)]);
         if (q.integer(8) != 0) o.set("cosigned", true);
         o.set("id", q.text(0)).set("account", q.text(9)).set("serial", q.integer(1)).set("received", q.text(2)).set("expires", q.text(3))
             .set("expired", expires && *expires <= now).set("action", q.text(4)).set("product", q.text(5)).set("version", q.text(6))

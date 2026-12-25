@@ -7,6 +7,7 @@
 #include "updraft/fleet/CommandSigner.h"
 
 #include <cstdint>
+#include <map>
 #include <optional>
 #include <set>
 #include <string>
@@ -103,7 +104,7 @@ public:
     static std::string subject(const updraft::fleet::Command &c);   // the product column: product, fetch file or netboot host names
     static bool validResult(const std::string &machine, const std::string &command, const std::string &outcome, const std::string &code);
     static bool allOf(const std::string &s, std::size_t min, std::size_t max, bool (*ok)(char));
-    updraft::base::Json countsOf(const std::string &id) const;
+    std::map<std::string, updraft::base::Json> countsOf(const updraft::db::Rows &commands) const;   // by id, the first column
     static updraft::base::Json resultJson(const updraft::db::Row &q);
     static updraft::base::Json resultExtras(const updraft::base::Json &o);
     updraft::base::Json page(const std::string &log, const std::string &machine, std::int64_t after) const;   // chunks, next, more
