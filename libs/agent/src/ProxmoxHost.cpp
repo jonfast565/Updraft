@@ -163,6 +163,30 @@ VmPower ProxmoxHost::power(const std::string &id)
     return current.ok() ? powerFrom(current.data) : VmPower::Unknown;
 }
 
+// "local-lvm:vm-105-disk-1,iothread=1,size=20G"
+std::int64_t ProxmoxHost::diskBytes(const Json &config)
+{
+    std::int64_t most = -1;
+    for (const auto &[key, value] : config.object()) {
+        const std::string kind = key.substr(0, key.find_first_of("0123456789"));
+        if (kind != "scsi" && kind != "sata" && kind != "virtio" && kind != "ide") continue;
+        for (const std::string &part : Text::split(value.asString(), ',')) {
+            if (!part.starts_with("size=") || part.size() < 7) continue;
+            const auto n = number(std::string_view(part).substr(5, part.size() - 6), 1, kHighestVmid);
+            const std::size_t unit = std::string_view("KMGT").find(part.back());
+            if (n && unit != std::string_view::npos && (unit < 3 || *n < 1024)) most = std::max(most, std::int64_t(*n) << (10 * (unit + 1)));
+        }
+    }
+    return most;
+}
+
+// How much is free is for the storage to say, which refuses a copy that does not fit.
+VmSource ProxmoxHost::source(const std::string &id)
+{
+    const Place vm = find(id);
+    return vm.error.empty() ? VmSource{diskBytes(vm.config), -1, -1} : VmSource{};
+}
+
 std::string ProxmoxHost::remove(const std::string &id)
 {
     const Place vm = find(id);

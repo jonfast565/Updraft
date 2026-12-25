@@ -26,6 +26,7 @@ public:
     std::string remove(const std::string &id) override;
     std::string snapshotsUnsupported() const override;
     VmPower power(const std::string &id) override;
+    VmSource source(const std::string &id) override;
 
     static const char *const kCreate;
     static const char *const kStart;
@@ -33,6 +34,7 @@ public:
     static const char *const kSuspend;
     static const char *const kDelete;
     static const char *const kPower;
+    static const char *const kLook;
     static constexpr const char *kPrefix = "UPDRAFT_VM_";
     static std::string defaultPowerShell();                // Windows' own, by its full path
     static Run powerShell(const std::string &program);     // runs a script with the values in its environment

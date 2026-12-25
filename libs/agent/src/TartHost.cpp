@@ -236,6 +236,22 @@ std::string TartHost::remove(const std::string &id)
     return o.ok() ? std::string() : failed("tart delete", o);
 }
 
+// Tart counts in units of 1000^3 bytes. Its copy shares the disk's blocks until one of the two changes them, so what the
+// files take is the most a copy needs.
+VmSource TartHost::source(const std::string &id)
+{
+    const std::string name = ownedName(id);
+    const auto o = name.empty() ? base::Process::Outcome{} : m_exec(m_tart, {"get", name, "--format", "json"});
+    const auto doc = o.ok() ? Json::parse(o.output) : std::nullopt;
+    if (!doc) return {};
+    constexpr std::int64_t gb = 1000 * 1000 * 1000;
+    const std::int64_t disk = (*doc)["Disk"].integer().value_or(0);
+    const std::string size = (*doc)["Size"].asString();   // "3.214"; counted up to the next whole one
+    std::int64_t whole = 0;
+    const bool said = Text::toInt64(size.substr(0, size.find('.')), &whole) && whole >= 0 && whole < 1000000;
+    return {disk > 0 && disk < 1000000 ? disk * gb : -1, said ? (whole + 1) * gb : -1, Fs::freeBytes(folder(name))};
+}
+
 VmPower TartHost::power(const std::string &id)
 {
     const std::string name = ownedName(id);

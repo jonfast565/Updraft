@@ -26,6 +26,7 @@ public:
     std::string resume(const std::string &uuid) override { return start(uuid); }
     std::string remove(const std::string &uuid) override;
     VmPower power(const std::string &uuid) override;
+    VmSource source(const std::string &uuid) override;
     std::string snapshotsUnsupported() const override { return "snapshots on VirtualBox have not been tried yet"; }
     std::string picturesUnsupported() const override { return {}; }
     std::string picture(const std::string &uuid, const std::string &file) override;
@@ -37,6 +38,7 @@ public:
     static std::string macFrom(const std::string &twelveDigits);   // "0800271234AB" -> "08:00:27:12:34:ab"; "" for anything else
     static bool validNetwork(std::string_view network);            // nat | <kind>:<name>
     static std::vector<std::string> networkArgs(const std::string &network, const std::string &mac);
+    static std::int64_t mebibytes(const std::string &mediumInfo, std::string_view key);   // "Capacity:  4096 MBytes"; -1 = not said
     static std::string osType(const fleet::VmSpec &s);
     static std::string defaultTool();
     // A disk the VM uses from outside its own folder; deleting the VM would delete it too. "" = none.

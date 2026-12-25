@@ -26,6 +26,7 @@ public:
     std::string resume(const std::string &id) override { return act(id, "start"); }
     std::string remove(const std::string &id) override;
     VmPower power(const std::string &id) override;
+    VmSource source(const std::string &id) override;
     std::string snapshotsUnsupported() const override { return "snapshots on Proxmox are not supported yet"; }
     std::string picturesUnsupported() const override { return "Proxmox gives no pictures to an API token"; }
 
@@ -36,6 +37,7 @@ public:
     static std::string macFrom(const std::string &net);       // of "virtio=BC:24:11:00:00:01,bridge=vmbr0"; "" when there is none
     static std::string netValue(const std::string &model, const std::string &mac, const std::string &network);
     static std::string modelFrom(const std::string &net);     // the card's kind; virtio when it is not one of Proxmox's
+    static std::int64_t diskBytes(const base::Json &config);   // its largest disk; -1 = not said
     static VmPower powerFrom(const base::Json &current);
     static bool validNetwork(std::string_view network);       // <bridge> | <bridge>:<vlan tag>
 

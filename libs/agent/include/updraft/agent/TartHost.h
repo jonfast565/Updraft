@@ -27,6 +27,7 @@ public:
     std::string resume(const std::string &id) override { return start(id); }
     std::string remove(const std::string &id) override;
     VmPower power(const std::string &id) override;
+    VmSource source(const std::string &id) override;
     std::string snapshotsUnsupported() const override { return "Tart has no snapshot command"; }
     std::string picturesUnsupported() const override { return "Tart has no command for a picture of the screen"; }
 

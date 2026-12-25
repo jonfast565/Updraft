@@ -211,6 +211,15 @@ public:
         REQUIRE(!p.changed());
     }
 
+    void readsDiskSizes()
+    {
+        const auto size = [](const std::string &disk) { return ProxmoxHost::diskBytes(base::Json().set("scsi0", disk).set("efidisk0", "a:1,size=900G").set("memory", 5)); };
+        UPDRAFT_COMPARE(size("local-lvm:vm-1-disk-0,iothread=1,size=20G"), std::int64_t(20) << 30);
+        UPDRAFT_COMPARE(size("local:1/a.qcow2,size=2T"), std::int64_t(2) << 40);
+        UPDRAFT_COMPARE(size("a:b,size=528M"), std::int64_t(528) << 20);
+        for (const char *bad : {"", "none", "a:b", "a:b,size=", "a:b,size=G", "a:b,size=xG", "a:b,size=-1G", "a:b,size=5X", "a:b,size=999999999T"}) REQUIRE_MESSAGE(size(bad) == -1, bad);
+    }
+
     void failuresAndTasks()
     {
         {
@@ -392,6 +401,7 @@ UPDRAFT_CASE(TstProxmox, makesRunsAndDeletes)
 UPDRAFT_CASE(TstProxmox, aUsedAgainNumberIsLeftAlone)
 UPDRAFT_CASE(TstProxmox, copiesATemplate)
 UPDRAFT_CASE(TstProxmox, copiesItsOwn)
+UPDRAFT_CASE(TstProxmox, readsDiskSizes)
 UPDRAFT_CASE(TstProxmox, failuresAndTasks)
 UPDRAFT_CASE(TstProxmox, answersAreReadStrictly)
 UPDRAFT_CASE(TstProxmox, speaksHttp)

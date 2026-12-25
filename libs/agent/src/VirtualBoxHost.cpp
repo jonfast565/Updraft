@@ -240,6 +240,32 @@ std::string VirtualBoxHost::stop(const std::string &uuid) { return call(m_exec, 
 std::string VirtualBoxHost::suspend(const std::string &uuid) { return call(m_exec, {"controlvm", uuid, "savestate"}); }
 std::string VirtualBoxHost::picture(const std::string &uuid, const std::string &file) { return call(m_exec, {"controlvm", uuid, "screenshotpng", file}); }
 
+std::int64_t VirtualBoxHost::mebibytes(const std::string &mediumInfo, std::string_view key)
+{
+    for (const std::string &line : Text::split(mediumInfo, '\n')) {
+        if (!line.starts_with(key)) continue;
+        const std::string rest = Text::trimmed(line.substr(key.size()));
+        std::int64_t n = 0;
+        if (rest.ends_with(" MBytes") && Text::toInt64(rest.substr(0, rest.size() - 7), &n) && n >= 0 && n < (1 << 28)) return n;
+    }
+    return -1;
+}
+
+VmSource VirtualBoxHost::source(const std::string &uuid)
+{
+    const auto now = info(uuid);
+    const std::string settings = now ? Fs::cleanPath(value(*now, "CfgFile")) : std::string();
+    VmSource s{-1, 0, Fs::freeBytes(settings.substr(0, settings.find_last_of('/')))};
+    for (const auto &[key, file] : now ? *now : Info{}) {
+        if (Text::contains(key, "ImageUUID") || !Fs::isAbsolute(file) || Text::lower(file).ends_with(".iso") || std::count(key.begin(), key.end(), '-') < 2) continue;
+        const auto o = m_exec(m_tool, {"showmediuminfo", "disk", file});
+        const std::int64_t disk = o.ok() ? mebibytes(o.output, "Capacity:") : -1, takes = o.ok() ? mebibytes(o.output, "Size on disk:") : -1;
+        if (disk > 0) s.diskBytes = std::max(s.diskBytes, disk << 20);
+        s.copyBytes = takes < 0 || s.copyBytes < 0 ? -1 : s.copyBytes + (takes << 20);
+    }
+    return s;
+}
+
 VmPower VirtualBoxHost::power(const std::string &uuid)
 {
     const auto now = info(uuid);

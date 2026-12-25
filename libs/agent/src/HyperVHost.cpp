@@ -57,6 +57,12 @@ Remove-VM -VM $vm -Force)";
 const char *const HyperVHost::kPower = R"($ErrorActionPreference = 'Stop'
 'state ' + (Get-VM -Id $env:UPDRAFT_VM_ID).State)";
 
+const char *const HyperVHost::kLook = R"($ErrorActionPreference = 'Stop'
+$disks = @(Get-VMHardDiskDrive -VM (Get-VM -Id $env:UPDRAFT_VM_ID) | ForEach-Object { Get-VHD -Path $_.Path })
+'disk ' + ($disks | Measure-Object -Property Size -Maximum).Maximum
+'files ' + ($disks | Measure-Object -Property FileSize -Sum).Sum
+'free ' + (New-Object System.IO.DriveInfo ([System.IO.Path]::GetPathRoot($disks[0].Path))).AvailableFreeSpace)";
+
 namespace {
 
 // "<key> <rest>" from the script's own output lines.
@@ -164,6 +170,16 @@ VmPower HyperVHost::power(const std::string &id)
     if (state == "Off") return VmPower::Stopped;
     if (state == "Saved") return VmPower::Suspended;
     return state == "Running" || state == "Paused" ? VmPower::Running : VmPower::Unknown;
+}
+
+VmSource HyperVHost::source(const std::string &id)
+{
+    const auto o = m_run(kLook, {{"ID", id}});
+    const auto bytes = [&](const char *key) {
+        std::int64_t n = 0;
+        return o.ok() && Text::toInt64(said(o, key), &n) && n > 0 ? n : -1;
+    };
+    return {bytes("disk"), bytes("files"), bytes("free")};
 }
 
 std::string HyperVHost::snapshotsUnsupported() const { return "snapshots of Hyper-V VMs are not supported"; }

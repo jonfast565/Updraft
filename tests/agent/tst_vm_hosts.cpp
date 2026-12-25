@@ -438,6 +438,22 @@ public:
         REQUIRE(called("closemedium disk " + dir.path() + "/box02/boot.vdi --delete"));
     }
 
+    void saysWhatACopyTakes()
+    {
+        HyperV v;
+        v.out = "disk 21474836480\r\nfiles 5000\r\nfree 90000\r\n";
+        const VmSource windows = v.host.source("6f1c");
+        UPDRAFT_COMPARE(windows.diskBytes, std::int64_t(20) << 30);
+        REQUIRE((windows.copyBytes == 5000 && windows.freeBytes == 90000));
+        v.out = "disk \r\n";
+        UPDRAFT_COMPARE(v.host.source("6f1c").diskBytes, std::int64_t(-1));
+        const std::string said = "UUID: x\nCapacity:       4096 MBytes\nSize on disk:   2 MBytes\n";
+        UPDRAFT_COMPARE(VirtualBoxHost::mebibytes(said, "Capacity:"), std::int64_t(4096));
+        UPDRAFT_COMPARE(VirtualBoxHost::mebibytes(said, "Size on disk:"), std::int64_t(2));
+        for (const char *bad : {"", "Capacity:", "Capacity: x MBytes", "Capacity: -4 MBytes", "Capacity: 99999999999 MBytes", "Capacity: 4 GBytes"})
+            REQUIRE_MESSAGE(VirtualBoxHost::mebibytes(bad, "Capacity:") == -1, bad);
+    }
+
     void hyperVMakesAndDeletes()
     {
         test::TempDir dir;
@@ -488,7 +504,7 @@ public:
             v.out = "state " + state + "\r\n";
             REQUIRE_MESSAGE((v.host.power("6f1c") == power), state);
         }
-        for (const char *script : {HyperVHost::kCreate, HyperVHost::kStart, HyperVHost::kStop, HyperVHost::kSuspend, HyperVHost::kDelete, HyperVHost::kPower})
+        for (const char *script : {HyperVHost::kCreate, HyperVHost::kStart, HyperVHost::kStop, HyperVHost::kSuspend, HyperVHost::kDelete, HyperVHost::kPower, HyperVHost::kLook})
             REQUIRE(!Text::contains(script, "\""));
         REQUIRE((HyperVHost::validSwitch("Default Switch") && HyperVHost::validSwitch("Büro")));
         for (const char *bad : {"", "a*", "a?", "[a]", "a\nb"}) REQUIRE(!HyperVHost::validSwitch(bad));
@@ -502,7 +518,7 @@ public:
 #endif
         const auto run = HyperVHost::powerShell(HyperVHost::defaultPowerShell());
         const std::string parse = "$e = $null\n$t = [System.Management.Automation.PSParser]::Tokenize($env:UPDRAFT_VM_SCRIPT, [ref]$e)\n'errors ' + $e.Count\n'tokens ' + ($t.Count -gt 5)";
-        for (const char *script : {HyperVHost::kCreate, HyperVHost::kStart, HyperVHost::kStop, HyperVHost::kSuspend, HyperVHost::kDelete, HyperVHost::kPower}) {
+        for (const char *script : {HyperVHost::kCreate, HyperVHost::kStart, HyperVHost::kStop, HyperVHost::kSuspend, HyperVHost::kDelete, HyperVHost::kPower, HyperVHost::kLook}) {
             const auto o = run(parse, {{"SCRIPT", script}});
             REQUIRE_MESSAGE(o.ok(), o.errorOutput);
             REQUIRE_MESSAGE((Text::contains(o.output, "errors 0") && Text::contains(o.output, "tokens True")), o.output);
@@ -866,6 +882,8 @@ public:
         c.entry.spec->memoryMib = 512;
         c.entry.spec->diskGib = 4;
         c.network.fusion = "hostonly";
+        c.bootDisk = dir.path() + "/b.img";
+        REQUIRE(base::Fs::writeFileAtomic(c.bootDisk, std::string(1 << 20, '\0')));
         const VmCreated made = host.create(c);
         REQUIRE_MESSAGE(made.code.empty(), made.error);
         struct Gone {
@@ -894,6 +912,7 @@ public:
         REQUIRE((host.power(made.id) == VmPower::Stopped));
         UPDRAFT_COMPARE(host.deleteSnapshot(made.id, "on"), std::string());
         UPDRAFT_COMPARE(host.snapshots(made.id, nullptr).value_or(std::vector<std::string>{}), std::vector<std::string>{"off"});
+        aRealCopy(host, made.id, c, "00:50:56:00:12:35", true);
     }
 
     // Whether `variable` asks for a real VM; says how to when it does not.
@@ -909,6 +928,41 @@ public:
     {
         const char *value = std::getenv(variable);
         return value ? value : "";
+    }
+
+    // A copy of a VM that is off and was made with a boot disk: a machine of its own, and the original stays as it was.
+    static void aRealCopy(VmHost &host, const std::string &original, VmCreate c, const std::string &mac, bool starts)
+    {
+        const VmSource size = host.source(original);
+        MESSAGE("disk " << size.diskBytes << ", to copy " << size.copyBytes << ", free " << size.freeBytes);
+        c.entry.name += "-copy";
+        c.entry.mac = mac;
+        c.entry.spec.reset();
+        c.bootDisk.clear();
+        c.sourceId = original;
+        c.sourceHasBootDisk = true;
+        const VmCreated made = host.create(c);
+        struct Gone {
+            VmHost &host;
+            std::string id;
+            ~Gone() { if (!id.empty() && host.power(id) != VmPower::Unknown) (void)host.remove(id); }
+        } gone{host, made.id};
+        REQUIRE_MESSAGE(made.code.empty(), made.error);
+        UPDRAFT_COMPARE(made.mac, mac);
+        REQUIRE(made.id != original);
+        REQUIRE((host.power(made.id) == VmPower::Stopped));
+        const std::string why = host.start(made.id);
+        REQUIRE_MESSAGE(why.empty() == starts, why);
+        if (starts) REQUIRE((host.power(made.id) == VmPower::Running));
+        REQUIRE((host.power(original) == VmPower::Stopped));
+        UPDRAFT_COMPARE(host.remove(made.id), std::string());
+        REQUIRE((host.power(original) == VmPower::Stopped));
+        c.sourceId = "not-there";
+        REQUIRE(!host.create(c).code.empty());
+        c.sourceId = original;   // and one that failed is not in the way
+        const VmCreated again = host.create(c);
+        gone.id = again.id;
+        REQUIRE_MESSAGE(again.code.empty(), again.error);
     }
 
     // An empty VM made, run, stopped and deleted: what each new provider must do for real.
@@ -941,6 +995,7 @@ public:
         }
         UPDRAFT_COMPARE(host.stop(made.id), std::string());
         REQUIRE((host.power(made.id) == VmPower::Stopped));
+        aRealCopy(host, made.id, c, "52:54:00:12:34:58", suspends);   // Tart's has nothing to boot without the boot disk
         UPDRAFT_COMPARE(host.start(made.id), std::string());
         UPDRAFT_COMPARE(host.remove(made.id), std::string());
         REQUIRE((host.power(made.id) == VmPower::Unknown));
@@ -1060,6 +1115,7 @@ UPDRAFT_CASE(TstVmHosts, libvirtDescribesOtherMachines)
 UPDRAFT_CASE(TstVmHosts, libvirtCopiesATemplate)
 UPDRAFT_CASE(TstVmHosts, libvirtCopiesItsOwn)
 UPDRAFT_CASE(TstVmHosts, othersCopyTheirOwn)
+UPDRAFT_CASE(TstVmHosts, saysWhatACopyTakes)
 UPDRAFT_CASE(TstVmHosts, hyperVMakesAndDeletes)
 UPDRAFT_CASE(TstVmHosts, hyperVFailures)
 UPDRAFT_CASE(TstVmHosts, hyperVScriptsAreSound)
