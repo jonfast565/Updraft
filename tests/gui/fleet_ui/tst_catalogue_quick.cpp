@@ -35,6 +35,7 @@ public:
         UPDRAFT_TRY(QuickLook::item(w.w(), "idField"), 5000);
         UPDRAFT_COMPARE(f->ids(), (QStringList{"notes", "viewer"}));      // what the machines have
         UPDRAFT_COMPARE(f->whyNot(), QString("Say which product it is."));
+        REQUIRE(!f->problems().contains("name"));                         // it may be left empty: the product's name is taken
         REQUIRE(!QuickLook::item(w.w(), "removePicture"));
         w.type("idField", "no spaces");
         REQUIRE(f->problems().contains("id"));
@@ -81,6 +82,27 @@ public:
         REQUIRE(!w.catalog()->whyNotSend().isEmpty());
         UPDRAFT_TRY(!w.catalog()->picture().isNull(), 5000);              // read back from where it was published
         w.look("catalogue-05-chosen");
+    }
+
+    // Its pages are of different heights: the tabs stay under the pointer, and a sheet opens in the middle.
+    void theTabsStayWhereTheyAre()
+    {
+        World w;
+        w.go();
+        w.click("offerPackage");
+        const auto item = [&](const char *name) { return QuickLook::item(w.w(), name); };
+        const auto tabs = [&] { return item("packagePages")->mapToScene({0, 0}).y(); };
+        UPDRAFT_TRY(item("idField"), 5000);
+        const auto foot = [&] { return w.w()->height() - item("yes")->mapToScene({0, item("yes")->height()}).y(); };
+        UPDRAFT_TRY_MESSAGE(std::abs(tabs() - foot()) < 60, qPrintable(QStringLiteral("%1 above, %2 below").arg(tabs()).arg(foot())), 5000);
+        QTest::qWait(400);                                                // it is open
+        const double at = tabs(), below = foot();
+        w.catalog()->form()->setPage(PackageForm::Source);
+        UPDRAFT_TRY(foot() > below + 40, 5000);
+        UPDRAFT_COMPARE(tabs(), at);
+        w.catalog()->form()->setPage(PackageForm::About);
+        UPDRAFT_TRY(std::abs(foot() - below) < 1, 5000);
+        UPDRAFT_COMPARE(tabs(), at);
     }
 
     // Text is changed by whoever is signed in as an admin with a second factor; the grant stays the one that is there.
@@ -332,6 +354,7 @@ public:
 };
 
 UPDRAFT_CASE(TstCatalogueQuick, aPackageIsOffered)
+UPDRAFT_CASE(TstCatalogueQuick, theTabsStayWhereTheyAre)
 UPDRAFT_CASE(TstCatalogueQuick, textNeedsNoKey)
 UPDRAFT_CASE(TstCatalogueQuick, whatIsInstalledCanBeOffered)
 UPDRAFT_CASE(TstCatalogueQuick, bothViewsAndTheFilters)

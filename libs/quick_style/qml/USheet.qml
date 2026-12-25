@@ -18,7 +18,17 @@ T.Dialog {
     signal back
     signal linked
     default property alias fields: slot.data
-    anchors.centerIn: T.Overlay.overlay
+    // In the middle when it opens. What is chosen in it may make it taller or lower: its top stays, and so does what the pointer is on.
+    property real top: 0
+    readonly property real over: T.Overlay.overlay?.height ?? 0
+    x: Math.round(((T.Overlay.overlay?.width ?? width) - width) / 2)
+    y: Math.round(Math.max(0, Math.min(top, over - height - 20)))
+    parent: T.Overlay.overlay
+    function settle(): void { top = Math.max(20, (over - height) / 2); }
+    onAboutToShow: settle()
+    onOpened: settle()
+    onOverChanged: settle()
+    onHeightChanged: if (!opened) settle()
     popupType: T.Popup.Item
     modal: true
     dim: true

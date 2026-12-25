@@ -155,7 +155,7 @@ Json PackageForm::fields() const
     Json o = Json::Object{};
     const auto put = [&](const char *name, const QString &s) { o.set(name, s.isEmpty() ? Json() : Json(s.toStdString())); };
     for (const char *name : kTexts) put(name, text(name));
-    if (text("name").isEmpty()) o.set("name", text("id").toStdString());
+    if (text("name").isEmpty() && !text("id").isEmpty()) o.set("name", text("id").toStdString());
     put("category", text("category"));
     for (const char *name : kFlags) o.set(name, m_values.value(QLatin1String(name)).toBool());
     for (const auto &[name, all] : {std::pair{"tags", words(text("tags"), u',')}, std::pair{"audience", m_audience.chosen()}, std::pair{"platforms", m_platforms.chosen()}}) o.set(name, all.isEmpty() ? Json() : list(all));
