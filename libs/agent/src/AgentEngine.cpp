@@ -23,6 +23,7 @@
 #include "updraft/agent/TelemetryCollector.h"
 #include "updraft/agent/InstallLogs.h"
 #include "updraft/agent/StoredValues.h"
+#include "updraft/base/LocalTime.h"
 #include "updraft/base/Crypto.h"
 #include "updraft/model/RootChain.h"
 #include "updraft/base/Fs.h"
@@ -640,19 +641,10 @@ std::optional<Policy> AgentEngine::storedPolicy() const
 void AgentEngine::useStoredPolicy()
 {
     if (const auto stored = storedPolicy()) {
-        if (const std::string why = policyRefusal(*stored); !why.empty()) { failCheck("error", why); return; }
+        if (const std::string why = stored->refusal(m_config.minPolicySerial, m_now()); !why.empty()) { failCheck("error", why); return; }
         applyPolicy(*stored);
     }
     finishCheck();
-}
-
-// Someone who can only hold back newer policies, or hand a fresh machine an old one, gets no further than these two.
-std::string AgentEngine::policyRefusal(const Policy &policy) const
-{
-    if (policy.serial < m_config.minPolicySerial)
-        return "policy serial " + std::to_string(policy.serial) + " is older than the " + std::to_string(m_config.minPolicySerial) + " this machine's config asks for: ignored";
-    if (policy.expired(m_now())) return "the policy expired at " + base::Time::toIso(*policy.expires) + ": nothing new is installed until the publisher signs a newer one";
-    return {};
 }
 
 // The fleet's own server says that it has no policy, and this machine never had one: a new fleet, not a fault. One that was there and is
@@ -694,9 +686,9 @@ void AgentEngine::acceptPolicy(const std::string &bytes, const std::string &sig,
     std::string perr;
     const auto policy = Policy::fromJson(bytes, &perr);
     if (!policy) { failCheck("error", "policy is invalid: " + perr); return; }
-    if (const std::string why = policyRefusal(*policy); !why.empty()) {
+    if (const std::string why = policy->refusal(m_config.minPolicySerial, m_now()); !why.empty()) {
         const auto stored = storedPolicy();
-        if (!stored || !policyRefusal(*stored).empty()) { failCheck("error", why); return; }
+        if (!stored || !stored->refusal(m_config.minPolicySerial, m_now()).empty()) { failCheck("error", why); return; }
         m_lastCheckError = why;
         log("error", {}, why);
         useStoredPolicy();
@@ -707,20 +699,20 @@ void AgentEngine::acceptPolicy(const std::string &bytes, const std::string &sig,
 
 void AgentEngine::storeAndApply(const Policy &policy, const std::string &bytes, const std::string &etag, const std::string &signer)
 {
-    const auto rejected = [this](const std::string &why) {
+    const std::string name = "Policy " + std::to_string(policy.serial);
+    const auto save = [this](std::string *why) {
+        const bool saved = m_db.setSetting("policy.accepted", m_policySerials.toJson());
+        if (!saved) *why = m_db.lastError();
+        return saved;
+    };
+    if (const std::string why = m_policySerials.admit({name, policy.serial, base::Crypto::sha256Hex(bytes), signer}, m_trust->trust(), machineHash(), save); !why.empty()) {
         m_lastCheckError = why;
         log("error", {}, why);
-        useStoredPolicy();
-    };
-    using Verdict = AcceptedSerials::Verdict;
-    const std::string hash = base::Crypto::sha256Hex(bytes), name = "policy serial " + std::to_string(policy.serial);
-    const Verdict v = m_policySerials.judge(policy.serial, hash, m_trust->trust(), machineHash());
-    if (v == Verdict::Older) return rejected(name + " is older than the one already applied: ignored (rollback attack?)");
-    if (v == Verdict::Conflict) return rejected(name + " changed content without a new serial: ignored");
+        return useStoredPolicy();
+    }
+    // the serial is known first: stopped in between, the same policy is stored at the next check
     const bool changed = m_db.currentPolicyJson() != bytes;
-    m_policySerials.accept(signer, policy.serial, hash);
-    // the serial first: stopped in between, the same policy is stored at the next check
-    if (!m_db.setSetting("policy.accepted", m_policySerials.toJson()) || (changed && !m_db.storePolicy(policy.serial, bytes, etag))) {
+    if (changed && !m_db.storePolicy(policy.serial, bytes, etag)) {
         m_lastCheckError = "cannot store the policy: " + m_db.lastError();
         finishCheck();
         return;
@@ -823,7 +815,7 @@ void AgentEngine::reevaluate()
 {
     if (!m_started || m_checking || m_selfUpdate->holding()) return;
     const auto stored = storedPolicy();
-    if (stored && policyRefusal(*stored).empty()) applyPolicy(*stored);
+    if (stored && stored->refusal(m_config.minPolicySerial, m_now()).empty()) applyPolicy(*stored);
 }
 
 void AgentEngine::applyPolicy(const Policy &policy)
@@ -2931,7 +2923,7 @@ std::string AgentEngine::holdMessage(const std::string &version, const std::stri
     if (HoldRule::fetchedAhead(reason))
         return version + " is downloaded and verified ahead of time (" + (reason == "next" ? "announced" : "rollout not reached yet")
                + "); it installs when it becomes this machine's target";
-    const std::string when = until ? " until " + StoredValues::localMinuteText(*until) : std::string();
+    const std::string when = until ? " until " + base::LocalTime::text(*until) : std::string();
     return version + " is downloaded and verified; installing waits for " + (reason == "window" ? "the maintenance window" : "its scheduled time") + when;
 }
 
@@ -2995,7 +2987,7 @@ bool AgentEngine::approveNow(const std::string &product, const std::string &v, P
 {
     const base::TimePoint now = m_now();
     if (const base::TimePoint fl = publisherNext(product, now); fl > now)
-        record("info", product, ("installing " + v + " now although the publisher scheduled it for " + StoredValues::localMinuteText(fl) + " (a manual install)"));
+        record("info", product, ("installing " + v + " now although the publisher scheduled it for " + base::LocalTime::text(fl) + " (a manual install)"));
     if (!install(product, v, err)) return false;   // a manual job: runs at once, outside any maintenance window
     p.set("approved", true).set("when", "now");
     setPending(product, p);
@@ -3025,8 +3017,8 @@ bool AgentEngine::approveAt(const std::string &product, const std::string &v, Pe
     p.set("approved", true).setTime("when", at);
     setPending(product, p);
     const base::TimePoint floor = publisherNext(product, now);
-    record("info", product, (v + " approved: installing at " + StoredValues::localMinuteText(at)
-        + (floor > at ? " (not before " + StoredValues::localMinuteText(floor) + ", the publisher's date)" : std::string())));
+    record("info", product, (v + " approved: installing at " + base::LocalTime::text(at)
+        + (floor > at ? " (not before " + base::LocalTime::text(floor) + ", the publisher's date)" : std::string())));
     reevaluate();
     emitEvent("stateChanged", status());
     return true;

@@ -246,7 +246,7 @@ void AgentEngine::systemChanged(const fleet::Packages &p, const PackageJob::Resu
 AgentEngine::Here AgentEngine::here() const
 {
     Here h{storedPolicy(), systemManager()};
-    if (h.policy && !policyRefusal(*h.policy).empty()) h.policy.reset();
+    if (h.policy && !h.policy->refusal(m_config.minPolicySerial, m_now()).empty()) h.policy.reset();
     return h;
 }
 

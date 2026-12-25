@@ -88,6 +88,9 @@ struct UPDRAFT_MODEL_EXPORT Policy {
     static std::optional<Policy> fromJson(std::string_view json, std::string *error = nullptr);
 
     bool expired(base::TimePoint now) const { return expires && now >= *expires; }
+    // Why nothing may be installed by it, "" = it may. Whoever can only hold back newer policies, or hand a fresh machine an old one, gets no
+    // further than this. `least`: min_policy_serial of the machine's own settings.
+    std::string refusal(std::int64_t least, base::TimePoint now) const;
     // Precedence: machine pin > host-group pin > platform override > channel (+ staged rollout).
     // Recalled versions are never targeted; machines running one are moved to `previous`.
     Resolution resolve(const ResolveContext &ctx) const;

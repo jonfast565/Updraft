@@ -55,4 +55,17 @@ void AcceptedSerials::accept(const std::string &account, std::int64_t serial, co
     m_last = account;
 }
 
+std::string AcceptedSerials::admit(const Offered &d, const Trust &trust, std::string_view machineId, const Save &save)
+{
+    const Verdict v = judge(d.serial, d.sha256, trust, machineId);
+    if (v == Verdict::Older) return d.name + " is older than one that was already used here";
+    if (v == Verdict::Conflict) return d.name + " changed without a new number";
+    const AcceptedSerials before = *this;
+    accept(d.signer, d.serial, d.sha256);
+    std::string why;
+    if (toJson() == before.toJson() || save(&why)) return {};
+    *this = before;
+    return d.name + " could not be remembered, so it is not used: " + why;
+}
+
 } // namespace updraft

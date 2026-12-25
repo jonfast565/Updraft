@@ -3,6 +3,7 @@
 #include "updraft/model/Trust.h"
 
 #include <cstdint>
+#include <functional>
 #include <map>
 #include <optional>
 #include <string>
@@ -22,6 +23,13 @@ public:
     enum class Verdict { Newer, Same, Older, Conflict };   // Conflict: another document with the serial of the last one
     Verdict judge(std::int64_t serial, std::string_view sha256, const Trust &trust, std::string_view machineId) const;
     void accept(const std::string &account, std::int64_t serial, const std::string &sha256);
+
+    // A document that was checked and read: what to call it, and whose signature counted.
+    struct Offered { std::string name; std::int64_t serial = 0; std::string sha256, signer; };
+    using Save = std::function<bool(std::string *why)>;
+    // Lets it in, for policies and catalogues of every client: "" once `save` kept that it was accepted, so that nothing older is ever again.
+    // Else why it is ignored, and this is as before. The same one with another signature is remembered by its new signer, too.
+    std::string admit(const Offered &d, const Trust &trust, std::string_view machineId, const Save &save);
     // Whether the one accepted last still counts: its signer may still sign such a document.
     bool lastCounts(const Trust &trust, std::string_view machineId) const;
     const std::string &lastAccount() const { return m_last; }

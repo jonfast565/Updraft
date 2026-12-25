@@ -21,7 +21,6 @@ public:
     // A local time with no offset, as Qt::ISODate wrote one ("2026-12-19T12:00:00"): for records the agent's windows
     // show as they are (pending releases), whose times must read as this machine's clock.
     static std::string localTimeText(base::TimePoint t);
-    static std::string localMinuteText(base::TimePoint t);       // "2026-12-19 12:00", for log messages
     static base::TimePoint addLocalYears(base::TimePoint t, int years);   // as QDateTime::addYears on a local time
     // The last command serial. "" (never set) is 0; anything that is not a whole number is nullopt, and the caller must
     // then refuse commands: a serial it cannot read must never let an old command replay.

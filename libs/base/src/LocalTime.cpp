@@ -182,4 +182,12 @@ std::optional<TimePoint> LocalTime::parse(std::string_view text)
     return Time::parseIso(iso);
 }
 
+std::string LocalTime::text(TimePoint t)
+{
+    const LocalDateTime l = fromUtc(t);
+    char out[64];
+    std::snprintf(out, sizeof out, "%04d-%02d-%02d %02d:%02d", l.year, l.month, l.day, l.hour, l.minute);
+    return out;
+}
+
 } // namespace updraft::base

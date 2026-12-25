@@ -73,10 +73,7 @@ bool Engine::nameMachine(std::string *why)
 
 std::string Engine::when(base::TimePoint t)
 {
-    const base::LocalDateTime l = base::LocalTime::fromUtc(t);
-    char text[40];
-    std::snprintf(text, sizeof text, "%04d-%02d-%02d %02d:%02d", l.year, l.month, l.day, l.hour, l.minute);
-    return text;
+    return base::LocalTime::text(t);
 }
 
 std::string Engine::clock() const { return when(m_host.now()); }
@@ -426,18 +423,9 @@ std::string Engine::followTrust()
 // Someone who can only put an old, still correctly signed policy in the folder gets no further than this.
 std::string Engine::acceptPolicy(const Policy &policy, const std::string &sha256, const std::string &signer)
 {
-    const std::string serial = "Policy " + std::to_string(policy.serial);
-    if (policy.serial < m_config.minPolicySerial) return serial + " is older than the " + std::to_string(m_config.minPolicySerial) + " the settings ask for";
-    if (policy.expired(m_host.now())) return serial + " expired " + when(*policy.expires) + ". Is this computer's clock right?";
-    using Verdict = AcceptedSerials::Verdict;
-    const Verdict v = m_state.policies.judge(policy.serial, sha256, m_trust, scopeId());
-    if (v == Verdict::Older) return serial + " is older than one that was already used here";
-    if (v == Verdict::Conflict) return serial + " changed without a new number";
-    if (v == Verdict::Same) return {};
-    State next = m_state;
-    next.policies.accept(signer, policy.serial, sha256);
-    std::string why;
-    return save(std::move(next), &why) ? std::string() : why;
+    const std::string why = policy.refusal(m_config.minPolicySerial, m_host.now());
+    if (!why.empty()) return why;
+    return m_state.policies.admit({"Policy " + std::to_string(policy.serial), policy.serial, sha256, signer}, m_trust, scopeId(), [this](std::string *w) { return m_file.save(m_state, w); });
 }
 
 base::Result<Manifest> Engine::manifest(const Product &product, const Version &version) const

@@ -1,6 +1,7 @@
 #include "updraft/model/Policy.h"
 
 #include "updraft/base/Json.h"
+#include "updraft/base/LocalTime.h"
 #include "updraft/model/Rollout.h"
 
 namespace updraft {
@@ -209,6 +210,14 @@ std::optional<Policy> Policy::fromJson(std::string_view json, std::string *error
         p.packages.emplace(name, std::move(*pp));
     }
     return p;
+}
+
+std::string Policy::refusal(std::int64_t least, base::TimePoint now) const
+{
+    const std::string name = "Policy " + std::to_string(serial);
+    if (serial < least) return name + " is older than the " + std::to_string(least) + " this computer's settings ask for";
+    if (expired(now)) return name + " expired " + base::LocalTime::text(*expires) + ", so nothing new is installed until there is a newer one. Is this computer's clock right?";
+    return {};
 }
 
 bool PackagePolicy::validVersion(std::string_view v)
