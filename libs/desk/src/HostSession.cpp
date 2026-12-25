@@ -232,8 +232,8 @@ void HostSession::on(const InputEvent &e)
     }
     if (m_macroRunning || !usable() || attends(e)) return;
     std::string why;
+    if (e.kind == InputEvent::Kind::Move) steered(e.x, e.y);   // first: the system may tell of it before inject() is back
     if (!m_desktop.inject(e, &why)) return answer(M::Notice{"input-refused"});
-    if (e.kind == InputEvent::Kind::Move) steered(e.x, e.y);
     const std::lock_guard lock(m_lock);
     if (e.kind == InputEvent::Kind::Key && e.down) ++m_summary.keys;
     if (e.kind == InputEvent::Kind::Button && e.down) ++m_summary.clicks;
