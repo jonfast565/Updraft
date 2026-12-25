@@ -64,6 +64,7 @@ updraft_add_library(fleet_ui
           include/updraft/fleet_ui/NewFleetDesk.h src/NewFleetDesk.cpp
           include/updraft/fleet_ui/NoticesDesk.h src/NoticesDesk.cpp
           include/updraft/fleet_ui/AlertsDesk.h src/AlertsDesk.cpp include/updraft/fleet_ui/HelpBoard.h src/HelpBoard.cpp
+          include/updraft/fleet_ui/HowLong.h src/HowLong.cpp
           include/updraft/fleet_ui/AlertsForm.h src/AlertsForm.cpp
           include/updraft/fleet_ui/AnsiText.h src/AnsiText.cpp
           include/updraft/fleet_ui/OutputDocument.h src/OutputDocument.cpp

@@ -2,6 +2,7 @@
 #include "updraft/ui/Export.h"
 #include "updraft/ui/HealthDesk.h"
 #include "updraft/ui/HelpDesk.h"
+#include "updraft/ui/RightsDesk.h"
 #include "updraft/ui/HistoryModel.h"
 #include "updraft/ui/ProgramsDesk.h"
 #include "updraft/ui/ProductPage.h"
@@ -28,6 +29,7 @@ class UPDRAFT_UI_EXPORT AgentDesk : public QObject {
     Q_PROPERTY(updraft::ui::HealthDesk *health READ health CONSTANT FINAL)
     Q_PROPERTY(updraft::ui::ProgramsDesk *programs READ programs CONSTANT FINAL)
     Q_PROPERTY(updraft::ui::HelpDesk *help READ help CONSTANT FINAL)
+    Q_PROPERTY(updraft::ui::RightsDesk *rights READ rights CONSTANT FINAL)
     Q_PROPERTY(int place READ place WRITE setPlace NOTIFY placeChanged FINAL)
     Q_PROPERTY(bool online READ online NOTIFY changed FINAL)
     Q_PROPERTY(bool managed READ managed NOTIFY changed FINAL)       // only an administrator may see the updates; software can be got
@@ -57,6 +59,7 @@ public:
     SoftwareDesk *software() { return &m_software; }
     HealthDesk *health() { return &m_health; }
     HelpDesk *help() { return &m_help; }
+    RightsDesk *rights() { return &m_rights; }
     ProgramsDesk *programs() { return &m_programs; }
     int place() const { return m_place; }
     void setPlace(int place);
@@ -108,6 +111,7 @@ private:
     HealthDesk m_health;
     ProgramsDesk m_programs;
     HelpDesk m_help;
+    RightsDesk m_rights;
     int m_place = Updates;
     Message m_message;
     QHash<QString, QString> m_told;                    // by key: a dismissed message stays dismissed

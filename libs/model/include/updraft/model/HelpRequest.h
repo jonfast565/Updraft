@@ -36,7 +36,8 @@ struct UPDRAFT_MODEL_EXPORT HelpRequest {
     std::int64_t minutes = 0;
 
     static constexpr const char *kRights = "rights";
-    static constexpr std::int64_t kLeastMinutes = 15, kMostMinutes = 7 * 24 * 60;    // that may be asked for; who allows it may give another time
+    static constexpr std::int64_t kLeastMinutes = 15;
+    static constexpr std::int64_t kMostMinutes = 7 * 24 * 60;    // that may be asked for; who allows it may give another time
     bool forRights() const { return subject == kRights; }
     static const std::vector<Subject> &subjects();
     static std::string subjectText(std::string_view code);         // "" for one that is not known

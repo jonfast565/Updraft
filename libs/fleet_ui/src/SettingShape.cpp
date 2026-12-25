@@ -4,6 +4,7 @@
 #include "updraft/base/Idn.h"
 #include "updraft/base/Url.h"
 #include "updraft/bundle/OwnFile.h"
+#include "updraft/fleet/AccountChange.h"
 #include "updraft/fleet/Collect.h"
 #include "updraft/fleet/Packages.h"
 #include "updraft/fleet/ScriptLanguages.h"
@@ -359,10 +360,27 @@ SettingShape networks()
     return s;
 }
 
+SettingShape admins()
+{
+    SettingShape s;
+    s.layout = SettingShape::Named;
+    s.entry = tr("Account");
+    s.most = 32;
+    s.fresh = Json(60);
+    s.nameProblem = [](const QString &n) { return QString::fromStdString(fleet::AccountChange::nameProblem(n.toStdString())); };
+    s.parts = {number("", "At most, each time (minutes)", fleet::AccountChange::kLeastMinutes, fleet::AccountChange::kMostMinutes, "Accounts on a machine has them to choose from.")};
+    s.problem = [](const Json &all) {
+        for (const auto &[name, most] : all.object()) if (!most.integer()) return QStringLiteral("%1: %2").arg(q(name), tr("Say for how long at most."));
+        return QString();
+    };
+    s.words = [](const Json &most) { return q(fleet::AccountChange::howLong(int(most.asInt()))); };
+    return s;
+}
+
 const std::map<std::string, SettingShape> &shapes()
 {
     static const std::map<std::string, SettingShape> all{{"maintenance_window", window()}, {"restart.window", window()}, {"install_schedule", schedule()}, {"nearby", nearby()},
-                                                         {"products", products()}, {"collect.entries", entries()}, {"vms.templates", templates()}, {"vms.networks", networks()}, {"vms.images", images()}};
+                                                         {"products", products()}, {"collect.entries", entries()}, {"vms.templates", templates()}, {"vms.networks", networks()}, {"vms.images", images()}, {"self_service.admin", admins()}};
     return all;
 }
 

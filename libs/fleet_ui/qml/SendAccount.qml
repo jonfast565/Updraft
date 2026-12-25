@@ -22,4 +22,5 @@ Column {
             UField { objectName: "accountName"; visible: fields.form.typing; width: parent.width; text: fields.form.name; wrong: fields.form.nameProblem !== ""; Accessible.name: qsTr("Name of the account"); onTextEdited: fields.form.name = text }
         }
     }
+    HowLongField { visible: fields.form.timed; width: parent.width; label: qsTr("For how long"); time: fields.form.howLong }
 }

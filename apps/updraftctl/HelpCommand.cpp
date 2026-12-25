@@ -5,6 +5,7 @@
 #include "updraft/base/CommandLine.h"
 #include "updraft/base/Json.h"
 #include "updraft/base/Text.h"
+#include "updraft/fleet/AccountChange.h"
 #include "updraft/model/HelpRequest.h"
 #include "updraft/model/SignerLabel.h"
 
@@ -31,6 +32,8 @@ void print(const Json &r)
     const std::string &by = r["by"].asString();
     line(std::to_string(r["number"].asInt()) + "  " + r["machine"].asString() + "  " + updraft::HelpRequest::subjectText(q["subject"].asString()) + "  since " + r["received"].asString() + "  " +
          r["state"].asString() + (by.empty() ? "" : " by " + by));
+    if (const Json &rights = q["rights"]; rights.isObject())
+        line("    wants to be administrator: " + rights["account"].asString() + ", for " + updraft::fleet::AccountChange::howLong(int(rights["minutes"].asInt())));
     for (const std::string &l : Text::split(q["note"].asString(), '\n')) if (!l.empty()) line("    " + l);
     for (const Json &p : q["problems"].array()) line("    - " + p["at"].asString() + "  " + p["text"].asString());
 }
@@ -38,7 +41,7 @@ void print(const Json &r)
 
 int HelpCommand::run(const std::vector<std::string> &args)
 {
-    CommandLine p("updraftctl fleet help", "Who asked for help at a machine, the newest first. Answer with: updraftctl fleet push message");
+    CommandLine p("updraftctl fleet help", "Who asked for help at a machine, the newest first. Answer with: updraftctl fleet push message, or allow it with: push local-account --op admin");
     p.add({"server", "url", "Fleet server base URL", ""})
         .add({"token", "token", "Admin token (or UPDRAFT_FLEET_TOKEN; without one, your sign-in from fleet login)", ""})
         .add({"closed", "", "Those that are closed, too", ""})

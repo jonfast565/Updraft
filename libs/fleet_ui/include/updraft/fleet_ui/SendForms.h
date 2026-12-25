@@ -1,4 +1,5 @@
 #pragma once
+#include "updraft/fleet_ui/HowLong.h"
 #include "updraft/fleet_ui/LocalCopy.h"
 #include "updraft/fleet_ui/PickModel.h"
 #include "updraft/fleet_ui/SendForm.h"
@@ -230,8 +231,14 @@ class UPDRAFT_FLEET_UI_EXPORT LocalAccountForm : public SendForm {
     Q_PROPERTY(QString name READ name WRITE setName NOTIFY changed FINAL)
     Q_PROPERTY(QString nameProblem READ nameProblem NOTIFY changed FINAL)            // once something is typed
     Q_PROPERTY(QString nameHint READ nameHint NOTIFY changed FINAL)
+    Q_PROPERTY(bool timed READ timed NOTIFY changed FINAL)
+    Q_PROPERTY(updraft::fleet_ui::HowLong *howLong READ howLong CONSTANT FINAL)
 public:
-    using SendForm::SendForm;
+    explicit LocalAccountForm(QObject *parent = nullptr);
+    // `doubt`: why the machine may not be the one it is called. "" = somebody vouched for its name.
+    void use(const fleet::AccountChange &change, const QString &doubt);
+    bool timed() const { return m_change.op == fleet::AccountChange::Op::Admin; }
+    HowLong *howLong() { return &m_howLong; }
     void setMachines(const QJsonArray &machines) override;
     void begin() override;
     QString problem() const override;
@@ -253,7 +260,10 @@ public:
     QString nameProblem() const;
 
 private:
+    fleet::AccountChange change() const;                                             // with its time
     fleet::AccountChange m_change;
+    HowLong m_howLong{HowLong::Ends::OrNever};
+    QString m_doubt;
     QStringList m_known;
     bool m_untold = false, m_other = false;                                          // a machine reports none; a name is typed for it
 };

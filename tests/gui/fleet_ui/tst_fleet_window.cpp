@@ -193,7 +193,8 @@ public:
         UPDRAFT_TRY_COMPARE(d->rows()->count(), 1, 10000);
         const QString key = d->rows()->rows()[0].value("key").toString();
         REQUIRE(d->rows()->rows()[0].value("text").toString().startsWith("Build Mac: Room on the disk"));
-        REQUIRE((QuickLook::item(w, "acknowledge-" + key) && !QuickLook::enabled(w, "acknowledge-" + key)));   // a viewer only sees
+        UPDRAFT_TRY(QuickLook::item(w, "acknowledge-" + key), 5000);
+        REQUIRE(!QuickLook::enabled(w, "acknowledge-" + key));      // a viewer only sees
         world.report(kRoomy, "Front desk", R"({"disk.free_gb":2})");
         look();
         UPDRAFT_TRY_COMPARE(d->rows()->count(), 2, 10000);          // the server says so, nobody asked
@@ -240,6 +241,7 @@ public:
         w.type("alertsAfter-disk", "20");
         REQUIRE(QuickLook::click(w.w(), "alertsHelp"));
         REQUIRE(f->help());
+        REQUIRE((QuickLook::click(w.w(), "alertsRights") && f->rights()));
         REQUIRE(QuickLook::click(w.w(), "alertsMail"));
         const auto field = [](AlertsForm::Field x) { return "alerts" + QString::number(x); };
         w.type(field(AlertsForm::MailTo), "ann@example.com, bo");
@@ -1299,6 +1301,89 @@ public:
         b->answer();                                                                                            // answering says that one has it
         UPDRAFT_TRY(row(0, "line").startsWith("Taken by oscar"), 5000);
     }
+
+    // Who is an administrator for a time, until when and by whom; making one asks for how long first.
+    void administratorsForATime()
+    {
+        World world;
+        const std::string id = kLow.toStdString();
+        const std::string now = base::Time::toIso(base::Time::now()), later = base::Time::toIso(base::Time::now() + std::chrono::minutes(50));
+        world.raw(R"({"type":"accounts","machine":")" + id + R"(","report":{"accounts":[{"name":"anna","enabled":"yes","admin":"yes"},{"name":"bob","enabled":"yes","admin":"no"},{"name":"it","enabled":"yes","admin":"yes"}]}})");
+        const auto terms = [&](const std::string &account, const std::string &more) {
+            world.raw(R"({"type":"admin_terms","machine":")" + id + R"(","terms":[{"id":"0011223344556677","account":")" + account + R"(","since":")" + now + R"(","until":")" + later + R"(","minutes":60,"how":"ahead","why":"A driver",)" + more + "}]}");
+        };
+        terms("anna", R"("state":"running")");
+        world.enter("oscar");
+        world.desk()->setPlace(ConsoleDesk::Machines);
+        QuickLook::settle();
+        world.clickRow(kLow);
+        MachineDetail *one = world.machines()->detail();
+        UPDRAFT_TRY(one->accounts()->told(), 10000);
+        one->setTab(MachineDetail::Accounts);
+        QuickLook::settle();
+        const auto line = [&](int i) { return one->accounts()->rows()->rows()[i]["line"].toString(); };
+        REQUIRE_MESSAGE((line(0).startsWith("Administrator until ") && line(0).endsWith("allowed beforehand: A driver")), qPrintable(line(0)));
+        REQUIRE(QuickLook::click(world.w(), "account-anna"));
+        REQUIRE(QuickLook::enabled(world.w(), "accountAct-no-admin"));                 // that is how it is ended from here
+        REQUIRE(QuickLook::click(world.w(), "account-bob"));
+        REQUIRE((!QuickLook::enabled(world.w(), "accountAct-let") && QuickLook::item(world.w(), "accountAct-let")));   // an admin's
+        world.look("console-18-administrators");
+        REQUIRE(QuickLook::click(world.w(), "accountAct-admin"));
+        UPDRAFT_TRY(QuickLook::item(world.w(), "howLong"), 5000);
+        auto *form = qobject_cast<LocalAccountForm *>(world.desk()->sending()->form());
+        REQUIRE((form && form->name() == "bob" && form->timed() && form->sentence() == "Make bob an administrator for 1 hour"));
+        UPDRAFT_COMPARE(world.desk()->sending()->target()->target().machines, std::vector<std::string>{id});
+        REQUIRE((form->cautions().size() == 2 && form->cautions()[0].contains("vouched")));
+        test::Wait::wait(80);
+        world.look("console-18-administrators-send");
+        form->howLong()->setChosen(int(form->howLong()->names().size()) - 2);
+        QuickLook::settle();
+        world.type("howLongMinutes", "3");
+        REQUIRE((!form->problem().isEmpty() && !QuickLook::enabled(world.w(), "yes")));
+        world.type("howLongMinutes", "20000");
+        REQUIRE((form->problem().isEmpty() && form->howLong()->hint().contains("unlimited-time")));
+        world.look("console-18-administrators-long");
+        form->howLong()->setChosen(int(form->howLong()->names().size()) - 1);
+        UPDRAFT_COMPARE(form->sentence(), QString("Make bob an administrator for good"));
+        form->setOp(0);
+        REQUIRE((!form->timed() && form->problem().isEmpty()));
+        REQUIRE(QuickLook::click(world.w(), "no"));
+        UPDRAFT_TRY(!QuickLook::item(world.w(), "howLong") && !QuickLook::item(world.w(), "action"), 5000);
+
+        // a machine that says nothing of its accounts, and rights that could not be taken back
+        world.raw(R"({"type":"admin_terms","machine":")" + kRoomy.toStdString() + R"(","terms":[{"id":"0011223344556688","account":"zoe","since":")" + now + R"(","until":")" + now + R"(","minutes":60,"how":"command","by":"Alex","state":"kept","trouble":"failed"}]})");
+        world.clickRow(kRoomy);
+        UPDRAFT_TRY(one->accounts()->rows()->count() == 1, 10000);
+        REQUIRE((one->accounts()->told() && line(0).startsWith("Administrator rights not taken back") && !one->accounts()->note().isEmpty()));
+        UPDRAFT_COMPARE(one->accounts()->rows()->rows()[0]["tone"].toInt(), int(ui_style::Tone::Danger));
+    }
+
+    // Somebody at a computer asks to be its administrator: the form is filled in, and the time can be changed.
+    void whoAsksForRightsIsAllowed()
+    {
+        World world;
+        world.raw(R"({"type":"help_request","machine":")" + kLow.toStdString() + R"(","request":{"id":"0011223344556677","at":"2026-12-25T09:00:00Z","subject":"rights","note":"Installing the label printer","problems":[],"rights":{"account":"bob","minutes":120}}})");
+        world.enter("oscar");
+        HelpBoard *b = world.desk()->help();
+        UPDRAFT_TRY_COMPARE(b->rows()->count(), 1, 10000);
+        UPDRAFT_COMPARE(b->rows()->rows()[0]["text"].toString(), QString("Build Mac: bob wants to be administrator for 2 hours"));
+        b->open(b->rows()->rows()[0]["key"].toString());
+        UPDRAFT_TRY(QuickLook::enabled(world.w(), "helpAllow"), 5000);
+        world.look("overview-help-rights");
+        REQUIRE(QuickLook::click(world.w(), "helpAllow"));
+        UPDRAFT_TRY(QuickLook::item(world.w(), "howLong"), 5000);
+        REQUIRE(!QuickLook::item(world.w(), "helpWords"));
+        auto *form = qobject_cast<LocalAccountForm *>(world.desk()->sending()->form());
+        REQUIRE((form && form->sentence() == "Make bob an administrator for 2 hours"));
+        test::Wait::wait(300);                                                          // the machines' own lists come a moment later
+        UPDRAFT_COMPARE(form->name(), QString("bob"));
+        UPDRAFT_COMPARE(world.desk()->sending()->target()->target().machines, std::vector<std::string>{kLow.toStdString()});
+        world.look("overview-help-allow");
+        form->howLong()->set(30);
+        UPDRAFT_COMPARE(form->sentence(), QString("Make bob an administrator for 30 minutes"));
+        UPDRAFT_TRY(b->rows()->rows()[0]["line"].toString().startsWith("Taken by oscar"), 5000);
+    }
+
 };
 
 UPDRAFT_CASE(TstFleetWindow, signingInAndOut)
@@ -1335,3 +1420,5 @@ UPDRAFT_CASE(TstFleetWindow, theKeyboardStaysOnThePage)
 UPDRAFT_CASE(TstFleetWindow, whatIsCutOffIsSaidInFull)
 UPDRAFT_CASE(TstFleetWindow, theViewComesBack)
 UPDRAFT_CASE(TstFleetWindow, whoAsksForHelpIsTakenAnsweredAndClosed)
+UPDRAFT_CASE(TstFleetWindow, administratorsForATime)
+UPDRAFT_CASE(TstFleetWindow, whoAsksForRightsIsAllowed)

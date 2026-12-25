@@ -106,6 +106,7 @@ int main(int argc, char **argv)
     QObject::connect(window.desk(), &ui::AgentDesk::changed, &tray, [&tray, &window] { tray.setPortal(window.desk()->managed(), window.desk()->software()->offered()); });
     QObject::connect(&tray, &ui::TrayController::softwareRequested, &window, [&window] { window.showPlace(ui::AgentDesk::Software); });
     QObject::connect(window.desk()->help(), &ui::HelpDesk::changed, &tray, [&tray, &window] { tray.setHelp(window.desk()->help()->offered()); });
+    QObject::connect(window.desk()->rights(), &ui::RightsDesk::changed, &tray, [&tray, &window] { const ui::RightsDesk *r = window.desk()->rights(); tray.setRights(r->running() ? r->line() : QString()); });
     QObject::connect(&tray, &ui::TrayController::helpRequested, &window, [&window] { window.showPlace(ui::AgentDesk::Computer); window.desk()->help()->begin(); });
     QObject::connect(&tray, &ui::TrayController::checkRequested, software, &ui::SoftwareDesk::check);
     ui::DeskController::Options deskOptions;

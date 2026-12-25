@@ -38,6 +38,8 @@ public:
     const QList<QAction *> &readyActions() const { return m_ready; }
     // The portal answers: `managed`, but the agent's own socket is an administrator's; `software`, there is something to get.
     void setPortal(bool managed, bool software);
+    void setRights(const QString &line);           // "" = no time as administrator runs
+    QAction *rightsAction() const { return m_rights; }
     void setHelp(bool offered) { m_help->setVisible(offered); }
     QAction *helpAction() const { return m_help; }
     QAction *softwareAction() const { return m_software; }
@@ -70,7 +72,7 @@ private:
     ui_style::TraySink m_sink;
     notify::Notifier m_notifier;
     QMenu m_menu;
-    QAction *m_status, *m_time, *m_pause, *m_check, *m_software, *m_help;
+    QAction *m_status, *m_time, *m_pause, *m_check, *m_software, *m_help, *m_rights;
     bool m_managed = false;
     QMenu *m_maintain;
     QAction *m_readyEnd;       // those above it are one for each update that is ready

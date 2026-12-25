@@ -36,6 +36,7 @@ public:
     int waiting() const;                                   // how many a person should look at
     QString nameOf(const QString &id) const;               // as in the machines list, or the start of its id
     std::string reported(const QString &id) const;         // what it is called as far as the server says, "" = it tells no name
+    QString doubt(const QString &id) const;                // why a machine may not be the one it is called; "" = somebody vouched for its name
     bool renamed(const Machine &m) const;                  // somebody vouched for it under another name, or before it had one
     QUrl server() const { return m_client->server(); }
 

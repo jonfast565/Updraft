@@ -28,6 +28,7 @@ class UPDRAFT_FLEET_UI_EXPORT SessionDesk : public QObject {
     Q_PROPERTY(QString verb READ verb CONSTANT FINAL)                    // the start button
     Q_PROPERTY(QString minutes READ minutes WRITE setMinutes NOTIFY changed FINAL)
     Q_PROPERTY(QString minutesProblem READ minutesProblem NOTIFY changed FINAL)
+    Q_PROPERTY(QString minutesHint READ minutesHint NOTIFY changed FINAL)    // what a longer one needs
     Q_PROPERTY(QString wait READ wait WRITE setWait NOTIFY changed FINAL)
     Q_PROPERTY(QString waitProblem READ waitProblem NOTIFY changed FINAL)
     Q_PROPERTY(updraft::packager_ui::KeyModel *key READ key CONSTANT FINAL)
@@ -55,6 +56,7 @@ public:
     void setMinutes(const QString &minutes);
     QString minutesProblem() const { return outside(m_minutes, fleet::SessionGrant::kMaxMinutes); }
     QString wait() const { return m_wait; }
+    QString minutesHint() const { return minutesProblem().isEmpty() && m_minutes.toInt() > fleet::SessionGrant::kUsualMinutes ? tr("Over 8 hours: your account needs the right “unlimited-time”, and the machine's own limit applies.") : QString(); }
     void setWait(const QString &minutes);
     QString waitProblem() const { return outside(m_wait, kMaxWait); }
     packager_ui::KeyModel *key() { return &m_key; }

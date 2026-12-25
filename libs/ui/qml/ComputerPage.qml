@@ -26,6 +26,24 @@ Flickable {
                 UButton { objectName: "colorsOpen"; text: qsTr("Colors…"); onClicked: view.colorsAsked() }
             }
         }
+        Column {
+            id: rights
+            readonly property RightsDesk desk: view.desk.rights
+            visible: desk.shown
+            width: parent.width
+            GroupHeading { text: qsTr("Administrator rights") }
+            UText { objectName: "rightsLine"; x: Theme.pad; width: parent.width - 2 * x; topPadding: 6; text: rights.desk.line; color: rights.desk.tone > 1 ? Theme.tones[rights.desk.tone] : Theme.ink; font.weight: rights.desk.running ? Font.DemiBold : Font.Normal }
+            UText { objectName: "rightsProblem"; x: Theme.pad; width: parent.width - 2 * x; visible: text !== ""; text: rights.desk.refused; color: Theme.tones[5]; font.pixelSize: Theme.small }
+            Row {
+                x: Theme.pad
+                topPadding: 8
+                bottomPadding: 10
+                spacing: 6
+                UButton { objectName: "rightsEnd"; visible: rights.desk.running; text: qsTr("End now"); onClicked: rights.desk.end() }
+                UButton { objectName: "rightsBecome"; visible: rights.desk.canBecome; text: qsTr("Become administrator…"); onClicked: rights.desk.beginBecome() }
+                UButton { objectName: "rightsAsk"; visible: rights.desk.canAsk; text: rights.desk.canBecome ? qsTr("Ask for longer…") : qsTr("Ask for administrator rights…"); onClicked: rights.desk.beginAsk() }
+            }
+        }
         HealthView { width: parent.width; visible: view.desk.health.offered; health: view.desk.health }
         GroupHeading { visible: asked.count > 0; text: qsTr("Your requests for help") }
         Repeater {

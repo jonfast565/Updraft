@@ -1,11 +1,13 @@
 #include "updraft/fleet_ui/HelpBoard.h"
 
+#include "updraft/fleet/AccountChange.h"
 #include "updraft/fleet_ui/ServerReason.h"
 #include "updraft/model/HelpRequest.h"
 #include "updraft/model/SignerLabel.h"
 #include "updraft/qt_convert/QtJson.h"
 
 #include <QCoreApplication>
+#include <QHash>
 #include <QLocale>
 
 namespace updraft::fleet_ui {
@@ -61,6 +63,8 @@ QString HelpBoard::nameOf(const std::string &machine) const
 QString HelpBoard::subjectOf(const Json &request)
 {
     const std::string text = HelpRequest::subjectText(request["subject"].asString());
+    const Json &r = request["rights"];
+    if (r.isObject()) return tr("%1 wants to be administrator for %2").arg(q(SignerLabel::revealed(r["account"].asString())), q(fleet::AccountChange::howLong(int(r["minutes"].asInt()))));
     return QCoreApplication::translate("HelpBoard", text.c_str());
 }
 
@@ -117,14 +121,22 @@ QStringList HelpBoard::problems() const
     return out;
 }
 
-QString HelpBoard::whyNotAnswer() const
+QString HelpBoard::whyNotAnswer() const { return whyNotThere({"report.commands", "messages.enabled"}); }
+QString HelpBoard::whyNotAllow() const { return whyNotThere({"report.commands", "accounts.enabled"}); }
+
+QString HelpBoard::whyNotThere(std::initializer_list<const char *> settings) const
 {
     if (!whyNot().isEmpty()) return whyNot();
     const Json &all = m_settings.machine();
     if (q(one()["machine"].asString()) != m_settings.machineId() || !all.isObject()) return {};   // not known: the machine says so itself
-    for (const char *path : {"report.commands", "messages.enabled"}) {
-        if (FleetSettings::noteFor(all, QString::fromLatin1(path)) == u"Not possible there") return tr("This machine can't show messages.");
-        if (const Json &v = all["settings"][path]["value"]; v.isBool() && !v.asBool()) return QLatin1String(path) == u"messages.enabled" ? tr("Messages are switched off on this machine.") : tr("This machine takes no commands.");
+    static const QHash<QLatin1StringView, std::pair<QString, QString>> words{
+        {QLatin1StringView("report.commands"), {tr("This machine takes no commands."), tr("This machine takes no commands.")}},
+        {QLatin1StringView("messages.enabled"), {tr("This machine can't show messages."), tr("Messages are switched off on this machine.")}},
+        {QLatin1StringView("accounts.enabled"), {tr("Not possible there."), tr("Changing accounts is switched off on this machine.")}}};
+    for (const char *path : settings) {
+        const auto &said = words[QLatin1StringView(path)];
+        if (FleetSettings::noteFor(all, QString::fromLatin1(path)) == u"Not possible there") return said.first;
+        if (const Json &v = all["settings"][path]["value"]; v.isBool() && !v.asBool()) return said.second;
     }
     return {};
 }
@@ -157,6 +169,16 @@ void HelpBoard::answer()
     if (m_open.isEmpty() || !whyNotAnswer().isEmpty()) return;
     if (fresh()) take({});
     emit answerWanted(q(one()["machine"].asString()), tr("Your request for help"));
+}
+
+void HelpBoard::allow()
+{
+    if (!forRights() || !whyNotAllow().isEmpty()) return;
+    const Json request = one()["request"];
+    const QString machine = q(one()["machine"].asString());
+    if (fresh()) take({});
+    emit allowed();
+    emit m_core->adminWanted(machine, q(request["rights"]["account"].asString()), int(request["rights"]["minutes"].asInt()));
 }
 
 void HelpBoard::showMachine()

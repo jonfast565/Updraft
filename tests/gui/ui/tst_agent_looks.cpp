@@ -18,6 +18,14 @@
 using namespace updraft;
 using updraft::test::QuickLook;
 
+namespace {
+class Sink final : public notify::NotificationSink {
+public:
+    void show(const notify::Notification &n) override { keys << n.key; }
+    QStringList keys;
+};
+}
+
 class TstAgentLooks : public QObject {
 public:
     // An agent that answers with what it was given.
@@ -452,6 +460,90 @@ public:
         REQUIRE(tray.helpAction()->isVisible());
     }
 
+    // Administrator for a time: at once where it was allowed, else by asking; the time left, and its end.
+    void administratorForATime()
+    {
+        Agent service;
+        service.answers["selfService"] = R"({"health":false,"programs":false,"services":false,"help":true,"rights":true})";
+        service.answers["rights"] = R"({"account":"kim","known":true,"admin":false,"may":0,"ask":true,"doing":false})";
+        QSettings settings(m_dir.filePath("r.ini"), QSettings::IniFormat);
+        ui::QtAgentClient agent({service.name()});
+        ui::TrayController tray(&agent, &settings);
+        Sink sink;
+        notify::Notifier notifier(&sink, &settings);
+        for (const auto &c : ui::TrayController::notificationCategories()) notifier.addCategory(c);
+        ui::AgentWindow win(&agent, &notifier);
+        const QStringList &told = sink.keys;
+        ui::RightsDesk *rights = win.desk()->rights();
+        win.show();
+        QQuickWindow *w = win.window();
+        agent.start();
+        win.desk()->software()->start();
+        win.showPlace(ui::AgentDesk::Computer);
+        UPDRAFT_TRY(QuickLook::enabled(w, "rightsAsk"), 5000);
+        REQUIRE((!QuickLook::item(w, "rightsBecome") && !QuickLook::item(w, "rightsEnd")));
+        REQUIRE(QuickLook::click(w, "rightsAsk"));
+        UPDRAFT_TRY(QuickLook::item(w, "rightsReason"), 5000);
+        REQUIRE((!QuickLook::enabled(w, "yes") && rights->whyNotSend() == "Say what for."));
+        UPDRAFT_COMPARE(rights->lengths().first() + " " + rights->lengths().last(), QString("15 minutes 7 days"));
+        rights->setReason(QString(201, 'x'));
+        REQUIRE((!rights->reasonProblem().isEmpty() && !QuickLook::enabled(w, "yes")));
+        rights->setReason("Installing the label printer");
+        rights->setLength(3);
+        test::Wait::wait(100);
+        UPDRAFT_COMPARE(QuickLook::unnamed(w), QString());
+        QuickLook::snapBoth(w, "28-rights-ask");
+        service.refusals["askForRights"] = "too-many";
+        REQUIRE(QuickLook::click(w, "yes"));
+        UPDRAFT_TRY(QuickLook::text(w, "rightsRefused").contains("too many"), 5000);
+        service.refusals.clear();
+        UPDRAFT_TRY(QuickLook::enabled(w, "yes"), 5000);
+        REQUIRE(QuickLook::click(w, "yes"));
+        UPDRAFT_TRY(!QuickLook::item(w, "rightsReason"), 5000);
+        REQUIRE((service.last["minutes"].asInt() == 120 || service.asked.last().startsWith("rights")));
+
+        service.answers["rights"] = R"({"account":"kim","known":true,"admin":false,"may":240,"ask":true,"doing":false})";   // allowed ahead
+        service.people().broadcast("rightsChanged", base::Json::Object{});
+        UPDRAFT_TRY(QuickLook::enabled(w, "rightsBecome"), 5000);
+        QuickLook::snapBoth(w, "29-rights-may");
+        REQUIRE(QuickLook::click(w, "rightsBecome"));
+        UPDRAFT_TRY(QuickLook::item(w, "rightsReason"), 5000);
+        REQUIRE((!rights->asking() && rights->reason().isEmpty() && rights->lengths().last() == "4 hours" && rights->lengths()[rights->length()] == "1 hour"));
+        rights->setReason("A driver");
+        REQUIRE(told.isEmpty());
+        service.answers["rights"] = R"({"account":"kim","known":true,"admin":true,"may":240,"ask":true,"doing":false,"state":"running","left_s":3600,"minutes":60})";
+        UPDRAFT_TRY(QuickLook::enabled(w, "yes"), 5000);
+        REQUIRE(QuickLook::click(w, "yes"));
+        UPDRAFT_TRY(QuickLook::item(w, "rightsEnd"), 5000);
+        REQUIRE(service.asked.filter("becomeAdmin").size() == 1);
+        REQUIRE((!QuickLook::item(w, "rightsBecome") && !QuickLook::item(w, "rightsAsk")));
+        UPDRAFT_COMPARE(rights->line(), QString("Administrator for 1 hour more"));
+        QuickLook::settle();
+        UPDRAFT_COMPARE(QuickLook::unnamed(w), QString());
+        QuickLook::snapBoth(w, "30-rights-running");
+        UPDRAFT_COMPARE(told, QStringList{"rights/begin"});
+
+        service.answers["rights"] = R"({"account":"kim","known":true,"admin":true,"may":240,"ask":true,"doing":false,"state":"running","left_s":299,"minutes":60})";
+        service.people().broadcast("rightsChanged", base::Json::Object{});
+        UPDRAFT_TRY(told.contains("rights/soon"), 8000);                       // said once, by the desk's own clock
+        service.answers["rights"] = R"({"account":"kim","known":true,"admin":true,"may":240,"ask":true,"doing":false,"state":"kept","left_s":0,"minutes":60,"trouble":"failed"})";
+        service.people().broadcast("rightsChanged", base::Json::Object{});
+        UPDRAFT_TRY(rights->tone() == int(ui_style::Tone::Danger), 5000);
+        REQUIRE((QuickLook::enabled(w, "rightsEnd") && rights->line().contains("could not be taken back")));
+        REQUIRE(QuickLook::click(w, "rightsEnd"));
+        UPDRAFT_TRY(service.asked.filter("endRights").size() == 1, 5000);
+        service.answers["rights"] = R"({"account":"kim","known":true,"admin":false,"may":0,"ask":false,"doing":false})";
+        service.people().broadcast("rightsChanged", base::Json::Object{});
+        UPDRAFT_TRY(!rights->shown(), 5000);
+        UPDRAFT_COMPARE(told.last(), QString("rights/end"));
+        REQUIRE(told.count("rights/soon") == 1);
+
+        tray.setRights("Administrator for 42 minutes more");
+        REQUIRE((tray.rightsAction()->isVisible() && tray.rightsAction()->text().contains("42")));
+        tray.setRights({});
+        REQUIRE(!tray.rightsAction()->isVisible());
+    }
+
 private:
     QTemporaryDir m_dir;
 };
@@ -464,3 +556,4 @@ UPDRAFT_CASE(TstAgentLooks, film)
 UPDRAFT_CASE(TstAgentLooks, thisComputersHealth)
 UPDRAFT_CASE(TstAgentLooks, onesOwnPrograms)
 UPDRAFT_CASE(TstAgentLooks, askingForHelp)
+UPDRAFT_CASE(TstAgentLooks, administratorForATime)

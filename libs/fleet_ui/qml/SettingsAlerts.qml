@@ -69,6 +69,11 @@ Column {
     Line { visible: page.form.ready }
     Part {
         visible: page.form.ready
+        USwitch { objectName: "alertsRights"; width: parent.width; text: qsTr("Administrators for a time"); hint: checked ? qsTr("When it begins, when the rights can't be taken back, and when there are new administrators afterwards.") : ""; checked: page.form.rights; Keys.onReturnPressed: click(); onToggled: page.form.rights = checked }
+    }
+    Line { visible: page.form.ready }
+    Part {
+        visible: page.form.ready
         Row {
             spacing: 4
             UText { height: Theme.control; verticalAlignment: Text.AlignVCenter; text: qsTr("Rules that fail"); font.weight: Font.Medium }

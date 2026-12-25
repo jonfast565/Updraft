@@ -565,7 +565,7 @@ public:
         ui::TrayController tray(&agent, &settings);
         QStringList ids;
         for (const auto &c : tray.notifier()->categories()) ids << c.id;
-        UPDRAFT_COMPARE(ids, (QStringList{"updates", "problems", "agent", "desktop", "messages", "restart"}));
+        UPDRAFT_COMPARE(ids, (QStringList{"updates", "problems", "agent", "desktop", "rights", "messages", "restart"}));
         tray.notifier()->setEnabled("problems", false);
         tray.notifier()->setMuted(true);
         REQUIRE((!tray.notifier()->enabled("problems") && tray.notifier()->muted()));

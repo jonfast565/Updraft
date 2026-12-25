@@ -64,5 +64,6 @@ T.ApplicationWindow {
     }
     UColors { id: colors }
     HelpSheet { help: win.desk.help }
+    RightsSheet { rights: win.desk.rights }
     Questions { page: win.desk.page }
 }

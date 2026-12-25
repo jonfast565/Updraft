@@ -17,7 +17,8 @@ struct UPDRAFT_FLEET_EXPORT AccountChange {
     std::string name;
     std::optional<int> minutes = std::nullopt;              // Admin only, and needed there: for how long, 0 = for good
 
-    static constexpr int kLeastMinutes = 15, kUsualMinutes = 7 * 24 * 60;    // longer, or for good, only with the right `unlimited-time`
+    static constexpr int kLeastMinutes = 15;
+    static constexpr int kUsualMinutes = 7 * 24 * 60;    // longer, or for good, only with the right `unlimited-time`
     static constexpr int kMostMinutes = 10 * 366 * 24 * 60;                  // what a clock can still count
     static bool validMinutes(std::int64_t m) { return m >= kLeastMinutes && m <= kMostMinutes; }
     static std::string howLong(int minutes);                // "1 hour", "2 days", "90 minutes"

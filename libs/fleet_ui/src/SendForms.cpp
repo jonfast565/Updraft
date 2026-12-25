@@ -464,9 +464,29 @@ BuiltCommand MessageForm::build(const Order &o) const
     return fleet::CommandBuilder::buildMessage({m_title.toStdString(), m_text.toStdString(), m_urgent}, o.target, QtTime::toStd(o.now), o.lastSerial, o.minutes);
 }
 
+LocalAccountForm::LocalAccountForm(QObject *parent) : SendForm(parent) { connect(&m_howLong, &HowLong::changed, this, &LocalAccountForm::changed); }
+
+void LocalAccountForm::use(const fleet::AccountChange &change, const QString &doubt)
+{
+    m_change = change;
+    m_doubt = doubt;
+    m_other = m_untold && !m_known.contains(name());
+    if (change.minutes) m_howLong.set(*change.minutes);
+    emit changed();
+}
+
+fleet::AccountChange LocalAccountForm::change() const
+{
+    fleet::AccountChange c = m_change;
+    c.minutes = timed() ? m_howLong.value() : std::nullopt;
+    return c;
+}
+
 void LocalAccountForm::begin()
 {
     m_change = {};
+    m_doubt.clear();
+    m_howLong.set(60);
     m_other = false;
     emit changed();
 }
@@ -483,6 +503,7 @@ void LocalAccountForm::setMachines(const QJsonArray &machines)
     }
     m_known = QStringList(names.begin(), names.end());
     m_known.sort(Qt::CaseInsensitive);
+    if (!name().isEmpty()) m_other = m_untold && !m_known.contains(name());   // one that was filled in is found once the lists are there
     emit changed();
 }
 
@@ -519,16 +540,29 @@ void LocalAccountForm::setName(const QString &n)
     if (std::exchange(m_change.name, n.toStdString()) != n.toStdString()) emit changed();
 }
 
-QString LocalAccountForm::nameProblem() const { return m_change.name.empty() ? QString() : problem(); }
-QString LocalAccountForm::problem() const { return QString::fromStdString(fleet::AccountChange::nameProblem(m_change.name)); }
-QString LocalAccountForm::sentence() const { return QString::fromStdString(m_change.describe()); }
-QStringList LocalAccountForm::cautions() const { return m_change.op == fleet::AccountChange::Op::Lock ? QStringList{MachineAccounts::lockNote()} : QStringList(); }
+QString LocalAccountForm::nameProblem() const { return m_change.name.empty() ? QString() : QString::fromStdString(fleet::AccountChange::nameProblem(m_change.name)); }
+QString LocalAccountForm::problem() const
+{
+    const QString name = QString::fromStdString(fleet::AccountChange::nameProblem(m_change.name));
+    return name.isEmpty() && timed() ? m_howLong.problem() : name;
+}
+QString LocalAccountForm::sentence() const { return QString::fromStdString(change().describe()); }
+
+QStringList LocalAccountForm::cautions() const
+{
+    QStringList out;
+    if (!m_doubt.isEmpty()) out << m_doubt;
+    if (m_change.op == fleet::AccountChange::Op::Lock) out << MachineAccounts::lockNote();
+    if (timed()) out << MachineAccounts::adminNote();
+    return out;
+}
+
 
 QString LocalAccountForm::takenBy() const
 {
     return tr("Only machines whose settings allow it do this. Root, the agent's own account and the last administrator stay as they are.\n\nThe account is a local one of each machine, not one of a directory. No password is set or sent.");
 }
 
-BuiltCommand LocalAccountForm::build(const Order &o) const { return fleet::CommandBuilder::buildAccount(m_change, o.target, QtTime::toStd(o.now), o.lastSerial, o.minutes); }
+BuiltCommand LocalAccountForm::build(const Order &o) const { return fleet::CommandBuilder::buildAccount(change(), o.target, QtTime::toStd(o.now), o.lastSerial, o.minutes); }
 
 } // namespace updraft::fleet_ui

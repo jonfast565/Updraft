@@ -4,6 +4,7 @@
 #include "updraft/fleet_ui/FleetSettings.h"
 #include "updraft/fleet_ui/LiveTimer.h"
 #include "updraft/fleet_ui/RowsModel.h"
+#include "updraft/model/HelpRequest.h"
 
 namespace updraft::fleet_ui {
 
@@ -24,6 +25,8 @@ class UPDRAFT_FLEET_UI_EXPORT HelpBoard : public QObject {
     Q_PROPERTY(QStringList problems READ problems NOTIFY changed FINAL)
     Q_PROPERTY(bool fresh READ fresh NOTIFY changed FINAL)
     Q_PROPERTY(QString whyNotAnswer READ whyNotAnswer NOTIFY changed FINAL)
+    Q_PROPERTY(bool forRights READ forRights NOTIFY changed FINAL)                   // it asks to be an administrator there for a time
+    Q_PROPERTY(QString whyNotAllow READ whyNotAllow NOTIFY changed FINAL)
 public:
     explicit HelpBoard(ConsoleCore *core, QObject *parent = nullptr);
     RowsModel *rows() { return &m_rows; }
@@ -35,6 +38,8 @@ public:
     QString since() const;
     QString words() const;
     QStringList problems() const;
+    bool forRights() const { return one()["request"]["subject"].asString() == HelpRequest::kRights; }
+    QString whyNotAllow() const;
     bool fresh() const { return one()["state"].asString() == "sent"; }
     QString whyNotAnswer() const;
 
@@ -42,6 +47,7 @@ public:
     Q_INVOKABLE void take(const QString &key);                                       // "" = the one that is open
     Q_INVOKABLE void close();                                                        // that one
     Q_INVOKABLE void answer();
+    Q_INVOKABLE void allow();                                                        // its form comes next
     Q_INVOKABLE void showMachine();
     void empty();
     void fetch();
@@ -52,12 +58,14 @@ signals:
     void gone();                                                                     // the open one was closed, here or elsewhere
     void answerWanted(const QString &machine, const QString &title);
     void machineWanted(const QString &machine);
+    void allowed();                                                                  // the form is open
 
 private:
     const base::Json &one() const;
     void put(const base::Json &answer);
     void send(const QString &key, const char *state);
     QString nameOf(const std::string &machine) const;
+    QString whyNotThere(std::initializer_list<const char *> settings) const;
     static QString subjectOf(const base::Json &request);
     ConsoleCore *m_core;
     base::Json m_all;                                                                // the server's "requests"

@@ -70,6 +70,9 @@ TrayController::TrayController(QtAgentClient *agent, QSettings *settings, QObjec
     m_time = m_menu.addAction(QString());
     m_time->setEnabled(false);
     m_time->setVisible(false);
+    m_rights = m_menu.addAction(QString());
+    m_rights->setVisible(false);
+    connect(m_rights, &QAction::triggered, this, &TrayController::computerRequested);
     m_tick.setInterval(1000);
     connect(&m_tick, &QTimer::timeout, this, &TrayController::update);
     m_menu.addSeparator();
@@ -179,12 +182,19 @@ void TrayController::setPortal(bool managed, bool software)
     update();
 }
 
+void TrayController::setRights(const QString &line)
+{
+    m_rights->setText(line);
+    m_rights->setVisible(!line.isEmpty());
+}
+
 QList<notify::NotificationCategory> TrayController::notificationCategories()
 {
     return {{"updates", tr("Updates"), tr("An update is ready, scheduled or installed."), true},
             {"problems", tr("Failures and rollbacks"), tr("An update failed or was rolled back."), true},
             {"agent", tr("Agent connection"), tr("The update agent stops responding, or comes back."), true},
             {"desktop", tr("Remote sessions"), tr("Someone asks to see or control this screen, or opens a terminal or the services and logs here; how it went."), true},
+            {"rights", tr("Administrator rights"), tr("Your time as this computer's administrator begins or ends."), true},
             {"messages", tr("Messages"), tr("Someone who runs this computer sends a message. An urgent one always shows."), true},
             {"restart", tr("Restarts"), tr("This computer is going to restart. The last warning always shows."), true}};
 }

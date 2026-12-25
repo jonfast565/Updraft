@@ -4,6 +4,7 @@
 // Fixed seeds keep failures reproducible; the properties are "never crash, never hang, never escape the sandbox,
 // and any change to a signed document invalidates its signature".
 #include "../accounts/FakeProvider.h"
+#include "updraft/model/AdminTerm.h"
 #include "updraft/agent/QemuHost.h"
 #include "updraft/fleet/AlertSettings.h"
 #include "updraft/agent/OsUpdates.h"
@@ -323,9 +324,12 @@ public:
         fleet::Command c;
         c.account = "alex"; c.id = "c9"; c.serial = 5; c.action = fleet::CommandAction::LocalAccount; c.allMachines = true;
         c.issued = base::Time::now() - std::chrono::seconds(10); c.expires = c.issued + std::chrono::hours(1);
-        c.localAccount = {fleet::AccountChange::Op::NoAdmin, "anna"};
+        c.localAccount = {fleet::AccountChange::Op::Admin, "anna", 90};
         const std::string encoded = fleet::CommandCodec::encode(c);
         REQUIRE(fleet::CommandCodec::decode(encoded));
+        const std::string term = R"([{"id":"0011223344556677","account":"anna","since":"2026-12-25T10:00:00Z","until":"2026-12-25T11:00:00Z","minutes":60,"how":"command","by":"Alex","state":"ended","ended":"2026-12-25T11:00:00Z","end":"time","added":["bob"]}])";
+        const std::string asked = R"({"id":"0011223344556677","at":"2026-12-25T09:00:00Z","subject":"rights","note":"A driver","problems":[],"rights":{"account":"anna","minutes":60}})";
+        REQUIRE((AdminTerm::readAll(*base::Json::parse(term)) && HelpRequest::read(*base::Json::parse(asked))));
         ::updraft::test::Random rng(0xACC);
         int refused = 0;
         for (int i = 0; i < kTextIters; ++i) {
@@ -335,7 +339,14 @@ public:
             if (r) REQUIRE(AccountReport::read(r->toJson()));
             (void)agent::SudoRules::parse(mutate(rng, sudoers)).user("anna");
             const auto d = fleet::CommandCodec::decode(mutate(rng, encoded));
-            if (d && d->action == fleet::CommandAction::LocalAccount) REQUIRE(AccountReport::validName(d->localAccount.name));
+            if (d && d->action == fleet::CommandAction::LocalAccount) {
+                REQUIRE(AccountReport::validName(d->localAccount.name));
+                REQUIRE(d->localAccount.minutes.has_value() == (d->localAccount.op == fleet::AccountChange::Op::Admin));   // never "for good" by leaving it out
+            }
+            const auto t = base::Json::parse(mutate(rng, term));
+            if (const auto all = t ? AdminTerm::readAll(*t) : std::nullopt) for (const AdminTerm &one : *all) REQUIRE(AdminTerm::read(one.toJson()) == one);
+            const auto h = base::Json::parse(mutate(rng, asked));
+            if (const auto r2 = h ? HelpRequest::read(*h) : std::nullopt) REQUIRE((r2->problem().empty() && HelpRequest::read(r2->toJson()) == r2));
             if (i % 20) continue;   // these are written to the disk
             for (int f = 0; f < 3; ++f) REQUIRE(writeFile(root.path() + names[f], mutate(rng, files[f])));
             const AccountReport made = agent::LinuxAccounts(root.path(), {}, 1).read();

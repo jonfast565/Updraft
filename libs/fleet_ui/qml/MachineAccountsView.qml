@@ -16,6 +16,7 @@ Column {
             required property bool ticked
             required line
             required end
+            required tone
             objectName: "account-" + key
             width: view.width
             focusPolicy: Qt.TabFocus
@@ -36,5 +37,18 @@ Column {
             model: view.accounts.acts
             UButton { required property var modelData; objectName: "accountAct-" + modelData.op; text: modelData.text; enabled: modelData.on && view.why === ""; why: view.why !== "" ? view.why : modelData.why; onClicked: view.accounts.act(modelData.op) }
         }
+    }
+    USheet {
+        id: sheet
+        objectName: "letSheet"
+        title: view.accounts.letTitle
+        words: qsTr("They then do it in Updraft on that computer, each time with a reason, and you see it here. You sign this next.")
+        verb: qsTr("Let them…")
+        stays: true
+        ready: view.accounts.most.problem === ""
+        why: view.accounts.most.problem
+        onSubmitted: { sheet.close(); view.accounts.let(); }
+        Connections { target: view.accounts; function onLetAsked(): void { sheet.open(); } }
+        HowLongField { width: parent.width; label: qsTr("At most, each time"); time: view.accounts.most }
     }
 }

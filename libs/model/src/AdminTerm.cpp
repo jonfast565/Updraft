@@ -13,6 +13,14 @@ namespace updraft {
 using base::Json;
 using base::Text;
 
+std::vector<int> AdminTerm::lengths(std::int64_t most)
+{
+    std::vector<int> out;
+    for (const int m : {15, 30, 60, 2 * 60, 4 * 60, 8 * 60, 24 * 60, 2 * 24 * 60, 7 * 24 * 60, 30 * 24 * 60}) if (m < most) out.push_back(m);
+    if (most >= 15) out.push_back(int(most));
+    return out;
+}
+
 const char *AdminTerm::name(State s) { return s == State::Running ? "running" : s == State::Kept ? "kept" : "ended"; }
 
 bool AdminTerm::validId(std::string_view id) { return HelpRequest::validId(id); }

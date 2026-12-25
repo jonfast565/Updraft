@@ -127,6 +127,7 @@ signals:
     void notificationRaised(const updraft::notify::Notification &n);
     void statusChanged(bool configured, bool connected, int needsAttention);
     void rulesChanged();
+    void adminWanted(const QString &machine, const QString &account, int minutes);   // the form to make it an administrator there
     void settingWanted(const QString &machine, const QString &path, const updraft::base::Json &value);   // for that machine alone, up to the signature it needs
     void machinesTouched();                            // what is shown about a machine may be out of date
     void connecting(const QUrl &server);

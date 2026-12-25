@@ -91,6 +91,13 @@ std::string JoinDesk::reported(const QString &id) const
     return m.isEmpty() ? std::string() : MachineName::reported(QtJson::fromQt(m));
 }
 
+QString JoinDesk::doubt(const QString &id) const
+{
+    const Machine *m = find(id);
+    if (!m_known) return tr("It is not known here whether somebody vouched that this is %1.").arg(nameOf(id));
+    return m && m->believed() && m->called(reported(id)) ? QString() : tr("Nobody has vouched that this is %1: the fleet server says so.").arg(nameOf(id));
+}
+
 bool JoinDesk::renamed(const Machine &m) const { return m.standing == Standing::Vouched && !m.called(reported(q(m.machine))); }
 
 QString JoinDesk::standing(const Machine &m) const

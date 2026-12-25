@@ -29,7 +29,8 @@ public:
         std::function<void(const std::string &level, const std::string &text)> record;
     };
     static constexpr std::chrono::seconds kLook{15};
-    static constexpr std::chrono::minutes kAgain{1}, kLater{10};   // taking back that did not work: the first ten times, and from then on
+    static constexpr std::chrono::minutes kAgain{1};
+    static constexpr std::chrono::minutes kLater{10};   // taking back that did not work: the first ten times, and from then on
     static constexpr std::size_t kRemembered = 10;                 // that have ended
 
     AdminTerms(io::Scheduler &scheduler, Host host, const std::string &saved);

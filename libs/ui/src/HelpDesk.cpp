@@ -60,7 +60,7 @@ QVariantList HelpDesk::requests() const
         const std::string &state = r["state"].asString();
         const QString at = moment(r["changed"]);
         const QString line = state == "closed" ? tr("Closed %1").arg(at) : state == "taken" ? tr("Somebody has taken it, %1").arg(at) : state == "sent" ? tr("Sent %1").arg(at) : tr("Goes out when the fleet server can be reached");
-        out << QVariantMap{{"title", subjects().value(subjectAt(r["subject"].asString()))}, {"line", line}, {"note", q(r["note"])}, {"tone", int(state == "taken" ? Tone::Success : state == "waiting" ? Tone::Warning : Tone::Neutral)}};
+        out << QVariantMap{{"title", r["subject"].asString() == HelpRequest::kRights ? tr("Administrator rights") : subjects().value(subjectAt(r["subject"].asString()))}, {"line", line}, {"note", q(r["note"])}, {"tone", int(state == "taken" ? Tone::Success : state == "waiting" ? Tone::Warning : Tone::Neutral)}};
     }
     return out;
 }

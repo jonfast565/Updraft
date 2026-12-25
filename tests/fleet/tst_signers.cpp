@@ -386,6 +386,36 @@ public:
         REQUIRE(!CommandBuilder::cosigned(CommandBuilder::build(CommandAction::Install, "", "", everyone, false, base::Time::now(), 0)).command);
     }
 
+    // More than the usual time needs a right of its own, and it is the machine that looks: whatever console or server sent it.
+    void unusuallyLongNeedsItsOwnRight()
+    {
+        const Operator usual{"Usual", {"terminal", "desktop", "manage", "local-account"}}, admin{"Admin", usual.actions};
+        test::TestFleet f = Operators::fleet({&usual, &admin});
+        f.account(admin.id()).may.push_back(Right::kUnlimitedTime);
+        UPDRAFT_COMPARE(f.file.problem(), std::string());
+        const Trust trust = f.trust();
+        const CommandContext ctx{kMe, {}, base::Time::now(), {}, {}};
+        std::int64_t serial = 20;
+        const auto code = [&](Command c, const Operator &by) {
+            const auto v = CommandVerifier::verify(Operators::sign(std::move(c), by), trust, ctx);
+            return v.command ? std::string("accepted") : v.code;
+        };
+        const auto account = [&](std::optional<int> minutes) {
+            Command c = Operators::script(++serial, kMe);
+            c.script = {};
+            c.action = CommandAction::LocalAccount;
+            c.localAccount = {AccountChange::Op::Admin, "anna", minutes};
+            return c;
+        };
+        UPDRAFT_COMPARE(code(account(AccountChange::kUsualMinutes), usual), std::string("accepted"));
+        for (const int m : {0, AccountChange::kUsualMinutes + 1, 60 * 24 * 60}) {
+            UPDRAFT_COMPARE(code(account(m), usual), std::string("not-allowed"));
+            UPDRAFT_COMPARE(code(account(m), admin), std::string("accepted"));
+        }
+        REQUIRE(!Rights::signingProblem(trust, CommandAction::LocalAccount, usual.fingerprint(), false, true).empty());
+        REQUIRE(Rights::signingProblem(trust, CommandAction::LocalAccount, admin.fingerprint(), false, true).empty());
+    }
+
 };
 
 UPDRAFT_CASE(TstSigners, everyActionHasARight)
@@ -405,3 +435,4 @@ UPDRAFT_CASE(TstSigners, approvingSignsTheSameBytes)
 UPDRAFT_CASE(TstSigners, whatCannotBeCheckedCannotBeApproved)
 UPDRAFT_CASE(TstSigners, approvingTheNewerOfTwoIsPointedOut)
 UPDRAFT_CASE(TstSigners, theBuilderMakesCommandsForTwo)
+UPDRAFT_CASE(TstSigners, unusuallyLongNeedsItsOwnRight)

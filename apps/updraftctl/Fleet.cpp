@@ -680,12 +680,28 @@ private:
         return false;
     }
 
+    // --for 90 (minutes), or --for good. Never a default: the two are too different.
+    bool readMinutes(std::optional<int> *out) const
+    {
+        using updraft::fleet::AccountChange;
+        std::int64_t n = 0;
+        const std::string text = m_p.value("for");
+        if (text != "good" && (!updraft::base::Text::toInt64(text, &n) || !AccountChange::validMinutes(n))) {
+            std::cerr << "error: --op admin needs --for MINUTES (15 or more) or --for good\n";
+            return false;
+        }
+        *out = int(n);
+        return true;
+    }
+
     bool readAccount(updraft::fleet::AccountChange *c) const
     {
         using updraft::fleet::AccountChange;
         const auto op = AccountChange::opFrom(m_p.value("op"));
         if (!op || !m_p.isSet("account")) { std::cerr << "error: local-account needs --op lock|unlock|admin|no-admin and --account NAME\n"; return false; }
-        *c = {*op, m_p.value("account")};
+        *c = {*op, m_p.value("account"), std::nullopt};
+        if (*op == AccountChange::Op::Admin && !readMinutes(&c->minutes)) return false;
+        if (*op != AccountChange::Op::Admin && m_p.isSet("for")) { std::cerr << "error: --for belongs to --op admin\n"; return false; }
         const std::string bad = AccountChange::nameProblem(c->name);
         if (!bad.empty()) std::cerr << "error: " << bad << "\n";
         return bad.empty();
@@ -1024,7 +1040,7 @@ const char *const kUsageText =
     "       updraftctl fleet push ... --action run-script --script FILE --name NAME --at 03:00 [--on mon,fri] --until 2027-01-31   (or --every MINUTES)\n"
     "       updraftctl fleet runs --server URL --token T --command ID [--machine ID] [--json]   (how such a script went)\n"
     "       updraftctl fleet push ... --action message --title TEXT --text TEXT [--urgent]   (for the people at the machines)\n"
-    "       updraftctl fleet push ... --action local-account --op lock|unlock|admin|no-admin --account NAME   (admin: make it an administrator)\n"
+    "       updraftctl fleet push ... --action local-account --op lock|unlock|admin|no-admin --account NAME [--for MINUTES|good]   (admin: make it an administrator, for that long; over 7 days needs the right unlimited-time)\n"
     "       updraftctl fleet push ... --action collect --entry NAME ...      (files the machine's owner listed under that name)\n"
     "       updraftctl fleet push ... --action collect --vm NAME ...         (a picture of what that VM's screen shows)\n"
     "       updraftctl fleet files --server URL --token T --command ID --machine ID --key FILE --out FILE.tar   (what collect sent back)\n"
@@ -1073,6 +1089,7 @@ CommandLine options()
         .add({"vm", "name", "push vm: a VM the agent made, for --op; push collect: the VM whose screen to picture (repeatable)", "", {}, true})
         .add({"op", "name", "push job: stop, pause or resume; push vm: copy, start, stop, suspend, resume, delete, snapshot, revert or delete-snapshot; push local-account: lock, unlock, admin or no-admin", ""})
         .add({"account", "name", "push local-account: the account on the machines", ""})
+        .add({"for", "minutes", "push local-account --op admin: for how long, in minutes, or good", ""})
         .add({"as", "name", "push vm --op copy: the name of a copy (repeatable)", "", {}, true})
         .add({"hypervisor", "name", "push vm --op copy: the one the VM is on", ""})
         .add({"network", "name", "push vm --op copy: a network the host's owner named (vms.networks)", ""})

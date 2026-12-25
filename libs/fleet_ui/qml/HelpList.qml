@@ -52,6 +52,7 @@ Item {
             function onOpened(): void { sheet.open(); }
             function onGone(): void { sheet.close(); }
             function onAnswerWanted(): void { sheet.close(); }
+            function onAllowed(): void { sheet.close(); }
             function onMachineWanted(): void { sheet.close(); }
         }
         Flickable {
@@ -71,7 +72,7 @@ Item {
                 Repeater { model: list.board.problems; UText { required property string modelData; width: said.width; text: modelData; font.pixelSize: Theme.small; color: Theme.muted } }
             }
         }
-        UText { objectName: "helpWhyNot"; width: parent.width; visible: text !== ""; text: list.board.whyNotAnswer; color: Theme.muted; font.pixelSize: Theme.small }
+        UText { objectName: "helpWhyNot"; width: parent.width; visible: text !== ""; text: list.board.forRights && list.board.whyNotAllow !== "" ? list.board.whyNotAllow : list.board.whyNotAnswer; color: Theme.muted; font.pixelSize: Theme.small }
         Item {
             width: parent.width
             height: buttons.height + 4
@@ -82,7 +83,8 @@ Item {
                 spacing: 8
                 UButton { objectName: "helpTake"; visible: list.board.fresh; text: qsTr("Take"); enabled: list.board.whyNot === ""; why: list.board.whyNot; onClicked: list.board.take("") }
                 UButton { objectName: "helpClose"; text: qsTr("Close request"); enabled: list.board.whyNot === ""; why: list.board.whyNot; onClicked: list.board.close() }
-                UButton { id: answer; objectName: "helpAnswer"; kind: "main"; text: qsTr("Answer…"); enabled: list.board.whyNotAnswer === ""; why: list.board.whyNotAnswer; onClicked: list.board.answer() }
+                UButton { id: answer; objectName: "helpAnswer"; kind: list.board.forRights ? "" : "main"; text: qsTr("Answer…"); enabled: list.board.whyNotAnswer === ""; why: list.board.whyNotAnswer; onClicked: list.board.answer() }
+                UButton { objectName: "helpAllow"; visible: list.board.forRights; kind: "main"; text: qsTr("Allow…"); enabled: list.board.whyNotAllow === ""; why: list.board.whyNotAllow; onClicked: list.board.allow() }
             }
         }
     }

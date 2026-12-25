@@ -14,7 +14,9 @@ namespace updraft {
 // One time for which an account of a computer is (or was) its administrator: who, how long, who allowed it, and how it ended. The agent
 // makes it and sends all it remembers ({"type":"admin_terms", machine, "terms":[...]}); server and console show it.
 struct UPDRAFT_MODEL_EXPORT AdminTerm {
-    static constexpr std::size_t kMost = 32, kMostAdded = 16, kText = 200;
+    static constexpr std::size_t kMost = 32;
+    static constexpr std::size_t kMostAdded = 16;
+    static constexpr std::size_t kText = 200;
     static constexpr std::int64_t kMostMinutes = 10 * 366 * 24 * 60;
     enum class State { Running, Kept, Ended };         // Kept: it is over, and the rights could not be taken back yet
     std::string id;                                    // 16 to 32 hex digits
@@ -30,6 +32,8 @@ struct UPDRAFT_MODEL_EXPORT AdminTerm {
     std::string trouble;                               // Kept: why, as a refusal code
     std::vector<std::string> added;                    // administrators at its end that were none before
 
+    // Lengths to choose from, in minutes, up to `most`; that one is among them.
+    static std::vector<int> lengths(std::int64_t most);
     static const char *name(State s);
     static bool validId(std::string_view id);
     static std::string line(std::string_view text);    // as `by` and `why` take it

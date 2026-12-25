@@ -18,6 +18,7 @@ class UPDRAFT_FLEET_UI_EXPORT AlertsForm : public QObject {
     Q_PROPERTY(bool contact READ contact WRITE setContact NOTIFY changed FINAL)
     Q_PROPERTY(QString contactHint READ contactHint NOTIFY changed FINAL)    // how soon silence is really noticed
     Q_PROPERTY(bool help READ help WRITE setHelp NOTIFY changed FINAL)
+    Q_PROPERTY(bool rights READ rights WRITE setRights NOTIFY changed FINAL)
     Q_PROPERTY(bool quiet READ quiet WRITE setQuiet NOTIFY changed FINAL)
     Q_PROPERTY(QString clock READ clock NOTIFY changed FINAL)                // the server's, which quiet times go by
     Q_PROPERTY(bool mail READ mail WRITE setMail NOTIFY changed FINAL)
@@ -48,6 +49,8 @@ public:
     QString contactHint() const;
     bool help() const { return m_now.help; }
     void setHelp(bool on) { flip(&m_now.help, on); }
+    bool rights() const { return m_now.rights; }
+    void setRights(bool on) { flip(&m_now.rights, on); }
     bool quiet() const { return m_now.quiet.on; }
     void setQuiet(bool on) { flip(&m_now.quiet.on, on); }
     QString clock() const { return m_clock; }

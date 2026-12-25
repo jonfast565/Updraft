@@ -107,7 +107,7 @@ void MachineDetail::put()
     m_software.put(software);
     m_findings.put(findings);
     m_vms.show(machine(), facts());
-    m_accounts.show(machine(), m_detail.value(u"accounts").toObject());
+    m_accounts.show(machine(), m_detail.value(u"accounts").toObject(), m_detail.value(u"admin_terms").toArray());
     if (m_tab == Vms && m_vms.total() == 0) m_tab = Summary;
     if (m_tab == Accounts && known() && !m_accounts.told()) m_tab = Summary;
     emit changed();

@@ -54,7 +54,7 @@ Flickable {
         Row {
             width: parent.width
             spacing: 12
-            Minutes { width: (parent.width - 12) / 2; name: "minutes"; label: qsTr("Session length, minutes"); now: page.desk.minutes; problem: page.desk.minutesProblem; onTyped: text => page.desk.minutes = text }
+            Minutes { width: (parent.width - 12) / 2; name: "minutes"; label: qsTr("Session length, minutes"); now: page.desk.minutes; problem: page.desk.minutesProblem; hint: page.desk.minutesHint; onTyped: text => page.desk.minutes = text }
             Minutes { width: (parent.width - 12) / 2; name: "wait"; label: qsTr("Request valid for, minutes"); now: page.desk.wait; problem: page.desk.waitProblem; onTyped: text => page.desk.wait = text }
         }
         KeyEntry { width: parent.width; model: page.desk.key }

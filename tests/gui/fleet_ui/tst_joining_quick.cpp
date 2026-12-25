@@ -141,10 +141,11 @@ struct Bench : test::SigningBench {
         REQUIRE(post("/admin/enrolment/codes", Json().set("hash", other.hash()).set("uses", 1).set("until", Time::toIso(Time::now() + std::chrono::hours(1)))).status == 200);
         REQUIRE(join(id, other.text()) == 200);
     }
-    Json report(const std::string &id, const std::string &label, const Json &seen = Json(Json::Object{}))
+    Json report(const std::string &id, const std::string &label, const Json &seen = Json(Json::Object{}), const Json &more = {})
     {
         Json all = Json::Array{}, groups = Json(Json::Array{"kiosks"});
         all.push(Json().set("type", "telemetry").set("machine", id).set("platform", "linux-x86_64").set("agent", "1.0.0").set("label", label).set("facts", Json().set("agent.version", "1.0.0")).set("host_groups", groups));
+        if (more.isObject()) all.push(more);
         const std::string body = Json().set("machine", id).set("host_groups", groups).set("settings_seen", seen).set("reports", all).dump();
         MachineProof p;
         p.machine = id;
@@ -639,6 +640,37 @@ public:
         const Json files = b.report(kHall, "Hall")["settings"];
         REQUIRE(std::any_of(files.array().begin(), files.array().end(), [](const Json &o) { return base::Text::contains(o["file"].asString(), "cups"); }));
     }
+
+    // Who may become an administrator without asking is chosen on the machine's accounts, and signed like every setting that gives rights.
+    void whoMayBecomeAdministratorIsSigned()
+    {
+        Bench b;
+        b.two();
+        b.report(kHall, "Hall", Json(Json::Object{}), *Json::parse(R"({"type":"accounts","machine":")" + kHall + R"(","report":{"accounts":[{"name":"anna","enabled":"yes","admin":"no"},{"name":"it","enabled":"yes","admin":"yes"}]}})"));
+        b.desk()->openMachine(q(kHall));
+        MachineDetail *one = b.desk()->machines()->detail();
+        UPDRAFT_TRY(one->accounts()->told(), 10000);
+        one->setTab(MachineDetail::Accounts);
+        QuickLook::settle();
+        b.click("account-it");
+        UPDRAFT_TRY(one->accounts()->acts()[2].toMap()["why"].toString() == "It is an administrator already.", 10000);
+        b.click("account-anna");
+        b.click("accountAct-let");
+        UPDRAFT_TRY(b.shown("letSheet") || b.shown("howLong"), 5000);
+        one->accounts()->most()->set(120);
+        test::Wait::wait(80);
+        b.look("accounts-let");
+        b.click("yes");
+        UPDRAFT_TRY(b.shown("toSign"), 10000);
+        const QVariantMap row = b.settings()->signing()->rows()[0];
+        REQUIRE_MESSAGE((row["value"].toString().contains("anna") && row["line"] == "1 machine"), qPrintable(row["value"].toString()));
+        b.look("accounts-let-sign");
+        b.click("yes");
+        UPDRAFT_TRY(b.settings()->waiting() == 0, 10000);
+        const Json files = b.report(kHall, "Hall")["settings"];
+        REQUIRE(std::any_of(files.array().begin(), files.array().end(), [](const Json &o) { return base::Text::contains(o["file"].asString(), "self_service") && base::Text::contains(o["file"].asString(), "anna"); }));
+    }
+
 };
 
 UPDRAFT_CASE(TstJoiningQuick, machinesJoinAndAreVouchedFor)
@@ -654,3 +686,4 @@ UPDRAFT_CASE(TstJoiningQuick, aViewerIsToldWhy)
 UPDRAFT_CASE(TstJoiningQuick, everySettingHasANameAndAFieldThatFits)
 UPDRAFT_CASE(TstJoiningQuick, theFormAgreesWithTheAgent)
 UPDRAFT_CASE(TstJoiningQuick, aProposedSettingGoesOnToItsSignature)
+UPDRAFT_CASE(TstJoiningQuick, whoMayBecomeAdministratorIsSigned)
