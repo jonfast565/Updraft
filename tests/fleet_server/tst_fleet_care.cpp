@@ -16,6 +16,7 @@
 #include "Fetch.h"
 #include "ChildProcess.h"
 #include "Files.h"
+#include "updraft/model/DiskReport.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Text.h"
 #include "updraft/base/Url.h"
@@ -86,6 +87,14 @@ Json wakeReport(const std::string &machine, const std::string &network, const st
     Json m = Json::Array{};
     for (const std::string &mac : macs) m.push(mac);
     return Json().set("type", "machine_wake").set("machine", machine).set("network", network).set("macs", m).set("send", send);
+}
+
+Json disksReport(const std::string &machine, double total, double used)
+{
+    DiskReport r;
+    r.add("/", true, total, used);
+    r.disks = {{"sda", "Fast disk", 931, DiskReport::Health::Good, {}}};
+    return Json().set("type", "disks").set("machine", machine).set("report", r.toJson());
 }
 
 // A server whose data file a test can open too, to let a machine's last report grow old.
@@ -267,6 +276,29 @@ public:
         const auto audit = api.call("GET", "/admin/audit?after=0&limit=500").body;
         REQUIRE(Text::contains(audit, "tags-changed"));
         REQUIRE_MESSAGE(!Text::contains(audit, "SECRET-NAME"), audit.c_str());   // what a note says is not repeated in the record
+    }
+
+    // ---- disks ----------------------------------------------------------------------------------------------------
+
+    void rulesAskForDisksAndTheOwnerTakesThemBack()
+    {
+        for (const std::string &url : Store::urls()) {
+            const Store s(url);
+            s.report(telemetry(Store::kMachine, "Full", Json().set("cpu.percent", 1)), 0);
+            s.report(telemetry(Store::kOther, "Says nothing", Json().set("cpu.percent", 1)), 0);
+            const auto store = [&](const Json &r) { return s.reports->store(Json(Json::Array{r}), s.now); };
+            UPDRAFT_COMPARE(store(disksReport(Store::kMachine, 100, 95)), 1);
+            UPDRAFT_COMPARE(store(disksReport("../x", 100, 95)), 0);
+            UPDRAFT_COMPARE(store(disksReport(Store::kMachine, 100, 95).set("report", "x")), 0);   // refused, and what was there stays
+            const Json one = s.machines->machine(Store::kMachine, s.now);
+            UPDRAFT_COMPARE(one["disks"]["volumes"][0]["used_gb"].asNumber(), 95.0);
+            UPDRAFT_COMPARE(one["facts"]["disks.fullest_percent"].asInt(), std::int64_t(95));
+            UPDRAFT_COMPARE(one["facts"]["volume.system.free_gb"].asNumber(), 5.0);
+            REQUIRE(s.machines->machine(Store::kOther, s.now)["disks"].isNull());
+            UPDRAFT_COMPARE(store(Json().set("type", "disks").set("machine", Store::kMachine)), 1);
+            REQUIRE(s.machines->machine(Store::kMachine, s.now)["disks"].isNull());
+            REQUIRE(!s.machines->machine(Store::kMachine, s.now)["facts"].contains("disks.failing"));
+        }
     }
 
     // ---- waking ---------------------------------------------------------------------------------------------------
@@ -505,6 +537,7 @@ public:
                 REQUIRE(ExceptionStore(*s.db).save({"disk", m, "x", "2026-12-24", "alice", "2026-12-21T12:00:00Z"}, &why));
                 s.report(Json().set("type", "state").set("machine", m).set("platform", "macos-arm64").set("agent", "1.0.0").set("hostname", "mac").set("products", Json(Json::Array{})), 0);
                 s.report(Json().set("type", "trust").set("machine", m).set("root", std::string(64, 'a')).set("serial", 0), 0);
+                s.report(disksReport(m, 100, 40), 0);
                 REQUIRE(s.db->execute("INSERT INTO machine_about(machine, tags, note, changed, changed_by) VALUES (?,?,?,?,?)", {m, "lab", "note", "2026-12-21T12:00:00Z", "alice"}));
                 REQUIRE(s.db->execute("INSERT INTO enrolled_machines(machine, key, before_key, access, code, check_value, chain, vouch, certificate, enrolled, asked, ledger) VALUES (?,'','','open','','','','','','','','')", {m}));
                 REQUIRE(s.db->execute("INSERT INTO assignment_machines(assignment, machine, number, since, automatic, done) VALUES (1,?,7,'2026-12-21T12:00:00Z',0,0)", {m}));
@@ -515,7 +548,7 @@ public:
             const ForgottenMachines forgotten(*s.db);
             REQUIRE(forgotten.forget(Store::kMachine, s.now));
             REQUIRE(forgotten.forget(Store::kMachine, s.now));   // twice does no harm
-            for (const char *table : {"machine_telemetry", "telemetry_history", "machine_state", "machine_names", "machine_trust", "machine_wake", "machine_about", "rule_exceptions", "enrolled_machines", "assignment_machines", "software_declined"}) {
+            for (const char *table : {"machine_telemetry", "telemetry_history", "machine_state", "machine_names", "machine_trust", "machine_wake", "machine_disks", "machine_about", "rule_exceptions", "enrolled_machines", "assignment_machines", "software_declined"}) {
                 const std::string of = std::string("SELECT COUNT(*) FROM ") + table + " WHERE machine = ?";
                 REQUIRE_MESSAGE(s.count(of.c_str(), {Store::kMachine}) == 0, table);
                 REQUIRE_MESSAGE(s.count(of.c_str(), {Store::kOther}) > 0, table);
@@ -772,6 +805,7 @@ UPDRAFT_CASE(TstFleetCare, onlyOperatorsReadASignedCommand)
 UPDRAFT_CASE(TstFleetCare, metricsHoldTotalsAndNothingAboutAMachine)
 UPDRAFT_CASE(TstFleetCare, theMetricsTokenIsItsOwn)
 UPDRAFT_CASE(TstFleetCare, metricsCountOnEachDatabase)
+UPDRAFT_CASE(TstFleetCare, rulesAskForDisksAndTheOwnerTakesThemBack)
 UPDRAFT_CASE(TstFleetCare, aSleepingMachineIsMatchedWithOneThatCanWakeIt)
 UPDRAFT_CASE(TstFleetCare, updraftctlWakesThroughAnotherMachine)
 UPDRAFT_CASE(TstFleetCare, aConditionListsOnlyMachinesItHoldsFor)

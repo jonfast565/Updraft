@@ -563,6 +563,8 @@ public:
         World world;
         world.raw(R"({"type":"state","machine":")" + kLow.toStdString() + R"(","platform":"macos-arm64","agent":"1.2.0","label":"Build Mac","products":[],"computer":{"name":"build.local","maker":"Apple",)"
                   R"("model":"Mac mini","serial":"C02XY1234","system":"macOS 27.2","user":"kim","addresses":["192.0.2.7"],"macs":["aa:bb:cc:dd:ee:ff"]}})");
+        world.raw(R"({"type":"disks","machine":")" + kLow.toStdString() + R"(","report":{"volumes":[{"name":"system","shown":"/","total_gb":100,"used_gb":40},{"name":"archive","shown":"/Volumes/Archive","total_gb":4000,"used_gb":3900}],)"
+                  R"("disks":[{"name":"disk0","model":"APPLE SSD","size_gb":931,"health":"good"},{"name":"disk4","model":"Old disk","size_gb":4000,"health":"failing"},{"name":"sdb","size_gb":10,"health":"unknown","reason":"no-tool"}]}})");
         world.enter("oscar");
         world.desk()->setPlace(ConsoleDesk::Machines);
         QuickLook::settle();
@@ -572,6 +574,11 @@ public:
         const auto value = [one](const QString &key) { for (const QVariantMap &r : one->computer()->rows()) if (r["key"] == key) return r["value"].toString(); return QString(); };
         UPDRAFT_COMPARE(value("serial"), QString("C02XY1234"));
         UPDRAFT_COMPARE(value("macs"), QString("aa:bb:cc:dd:ee:ff"));
+        UPDRAFT_COMPARE(one->volumes().size(), 2);
+        UPDRAFT_COMPARE(one->volumes()[0].toMap()["now"].toString(), QString("60.0 of 100 GB free"));
+        UPDRAFT_COMPARE(one->disks()->rows()[0]["value"].toString(), QString("Good, 931 GB"));
+        UPDRAFT_COMPARE(one->disks()->rows()[1]["value"].toString(), QString("Failing, 4,000 GB"));
+        UPDRAFT_COMPARE(one->disks()->rows()[2]["value"].toString(), QString("Unknown: smartctl is not installed, 10 GB"));
         world.look("console-15-computer");
         world.machines()->setSearch("c02xy");                               // by its serial number
         UPDRAFT_TRY(!QuickLook::item(world.w(), "tick-" + kRoomy), 5000);

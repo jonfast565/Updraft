@@ -55,6 +55,7 @@ struct UPDRAFT_LITE_EXPORT Config {
         bool state = true;             // what is installed here and how installs ended
         bool telemetry = false;        // the system's version and how long it runs
         bool identify = false;         // what this computer is called
+        bool disks = false;            // every fixed volume with its space
         bool details = false;          // make, model, addresses, who is signed in; without a word of its own as identify
         bool commands = false;         // takes signed commands from the server's answers
         bool software = false;         // what was chosen from the catalogue

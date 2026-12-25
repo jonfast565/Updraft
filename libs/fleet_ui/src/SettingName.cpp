@@ -39,6 +39,7 @@ const std::map<std::string, Named> &names()
         {"report.state", {"Reports", "Installed versions"}},
         {"report.telemetry", {"Reports", "Telemetry"}},
         {"report.posture", {"Reports", "Security state"}},
+        {"report.disks", {"Reports", "Disks and their health"}},
         {"report.identify", {"Reports", "Computer name"}},
         {"report.details", {"Reports", "Serial number, addresses, user"}},
         {"report.commands", {"Reports", "Take commands"}},

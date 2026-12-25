@@ -772,6 +772,8 @@ The server needs `--desk` and the machine's owner must allow it: see [terminal.m
 
 With `"report": {"telemetry": true}` an agent also reports its processor load, memory and the space of the volume that holds
 its state, at most once per check interval and at most hourly. The server keeps each as a numeric history of 500 points.
+With `"report": {"disks": true}` the **Summary** has a group **Disks**: every local volume with its free space, and every disk with its health (*Good*, *Failing*, or *Unknown* and why).
+
 A machine's **Summary** shows CPU and memory as small charts and the disk as a bar of
 used and free space; each states its values in words. The charts show what
 the machine reported and do not judge it; write a compliance rule (`cpu.percent`, `memory.used`, `disk.used`) for that.

@@ -27,6 +27,8 @@ class UPDRAFT_FLEET_UI_EXPORT MachineDetail : public QObject {
     Q_PROPERTY(QString note READ note NOTIFY changed FINAL)
     Q_PROPERTY(bool known READ known NOTIFY changed FINAL)                // the server has answered about it
     Q_PROPERTY(QVariantList load READ load NOTIFY changed FINAL)          // [{name, now, points, unit, high, share}]
+    Q_PROPERTY(QVariantList volumes READ volumes NOTIFY changed FINAL)    // as load, with a share only
+    Q_PROPERTY(updraft::fleet_ui::RowsModel *disks READ disks CONSTANT FINAL)   // name, value, tone: how healthy each is
     Q_PROPERTY(bool described READ described NOTIFY changed FINAL)        // it says what it is (report.details)
     Q_PROPERTY(updraft::fleet_ui::RowsModel *computer READ computer CONSTANT FINAL)   // name, value
     Q_PROPERTY(bool secured READ secured NOTIFY changed FINAL)            // it reports its settings
@@ -57,6 +59,8 @@ public:
     QString note() const { return m_listed.value(u"note").toString(); }
     bool known() const { return !m_detail.isEmpty(); }
     QVariantList load() const;
+    QVariantList volumes() const;
+    RowsModel *disks() { return &m_disks; }
     bool secured() const { return m_security.count() > 0; }
     bool described() const { return m_computer.count() > 0; }
     RowsModel *computer() { return &m_computer; }
@@ -82,12 +86,13 @@ private:
     void put();
     QString titleOf(const QString &rule) const;
     void putComputer();
+    void putDisks();
     void watch();
     QJsonObject facts() const { return m_detail.value(u"facts").toObject(); }
     ConsoleCore *m_core;
     QJsonObject m_listed, m_detail;
     QHash<QString, QVariantList> m_history;                               // by metric
-    RowsModel m_computer, m_security, m_software, m_findings;
+    RowsModel m_disks, m_computer, m_security, m_software, m_findings;
     MachineInstalls m_installs;
     MachineVms m_vms;
     QTimer m_soon;                                                        // to ask, once nobody rushes past any more

@@ -37,6 +37,7 @@ const std::vector<SettingsSchema::Entry> &SettingsSchema::entries()
         {"report.state", E, T::Flag},
         {"report.telemetry", E, T::Flag},
         {"report.posture", E, T::Flag},
+        {"report.disks", E, T::Flag},
         {"report.identify", E, T::Flag},
         {"report.details", E, T::Flag},
         {"report.label", E, T::Text, 0, 60},

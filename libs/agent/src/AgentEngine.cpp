@@ -281,6 +281,7 @@ AgentEngine::~AgentEngine()
     m_packages.reset();
     m_vms.reset();
     m_posture.reset();
+    m_disks.reset();
     m_desk.reset();
     m_terminal.reset();
     m_bundles.reset();
@@ -1768,6 +1769,25 @@ void AgentEngine::maybeQueueTelemetry()
     queueRecord(r);
 }
 
+void AgentEngine::maybeQueueDisks()
+{
+    constexpr std::chrono::minutes kEvery{60};
+    const std::string sent = "disks.report.ts";
+    const auto last = StoredValues::time(m_db.setting(sent));
+    if (m_config.report.url.empty() || (!m_config.report.disks && !last)) return;
+    const base::TimePoint now = base::Time::now();
+    base::Json r = base::Json().set("type", "disks").set("machine", machineHash());
+    if (m_config.report.disks) {
+        if (last && now >= *last && now - *last < std::chrono::minutes(std::min(60, std::max(1, m_config.checkIntervalMinutes)))) return;
+        if (!m_disks) m_disks = std::make_unique<BackgroundFact<DiskReport>>(*m_scheduler, kEvery, [this] { maybeQueueDisks(); }, m_diskCollect);
+        if (!m_disks->refresh(now)) return;   // it calls this again when it is done
+        m_disksBefore = DiskCollector::keepAsleep(*m_disks->last(), m_disksBefore);
+        r.set("report", m_disksBefore.toJson());
+    }
+    m_db.setSetting(sent, m_config.report.disks ? StoredValues::timeText(now) : std::string());
+    queueRecord(r);
+}
+
 // How this machine can be woken (report.wake): when that changed and once a day; once more, empty, after the owner turned it off.
 void AgentEngine::maybeQueueWake()
 {
@@ -1806,6 +1826,7 @@ void AgentEngine::maybeQueueState()
     maybeQueueTrust();
     maybeQueueWake();
     maybeQueueTelemetry();
+    maybeQueueDisks();
     maybeQueueSoftware();
     if (m_config.report.url.empty() || !m_config.report.state) return;
     base::Json products = base::Json::Array{};

@@ -17,6 +17,7 @@
 #include "updraft/agent/VirtualBoxHost.h"
 #include "updraft/agent/VmRunner.h"
 #include "updraft/agent/AgentConfig.h"
+#include "updraft/agent/DiskCollector.h"
 #include "updraft/agent/PostureParser.h"
 #include "updraft/base/Json.h"
 #include "updraft/base/SystemStats.h"
@@ -276,6 +277,30 @@ public:
             if (m.valid()) { REQUIRE(m.usedBytes <= m.totalBytes); REQUIRE(m.totalBytes > 0); } else ++refused;
             const double pct = base::SystemStats::cpuPercent(base::SystemStats::parseProcStat(mutate(rng, stat)), t);
             REQUIRE((pct == -1 || (pct >= 0 && pct <= 100)));
+        }
+        REQUIRE(refused > 0);
+    }
+
+    // A damaged report of disks is refused whole, or what was read is a report again; what damaged tools say never makes one that is refused.
+    void disksAreReadWholeOrNotAtAll()
+    {
+        const std::string seed = R"({"volumes":[{"name":"system","shown":"/","total_gb":100,"used_gb":40.5},{"name":"home","shown":"/home","total_gb":10,"used_gb":1}],"disks":[{"name":"sda","size_gb":931,"health":"unknown","reason":"no-tool","model":"One"}]})";
+        const std::string mounts = "22 1 254:1 / / rw shared:1 - ext4 /dev/vda1 rw\n25 22 8:17 / /srv/big\\040data rw - xfs /dev/sdb1 rw\n";
+        const std::string smart = R"({"smart_status":{"passed":true},"smartctl":{"messages":[{"string":"Permission denied"}]}})";
+        const std::string plist = "<plist version=\"1.0\"><dict><key>MediaName</key><string>A</string><key>SMARTStatus</key><string>Verified</string><key>TotalSize</key><integer>99</integer></dict></plist>";
+        ::updraft::test::Random rng(0xd15c);
+        int refused = 0;
+        for (int i = 0; i < kTextIters; ++i) {
+            const auto j = base::Json::parse(mutate(rng, seed));
+            const auto r = j ? DiskReport::read(*j) : std::nullopt;
+            refused += !r;
+            if (r) REQUIRE(DiskReport::read(r->toJson()));
+            DiskReport made;
+            for (const auto &m : agent::DiskCollector::localMounts(mutate(rng, mounts))) made.add(m.at, m.at == "/", 10, 5);
+            made.disks = {agent::DiskCollector::macDisk("disk0", mutate(rng, plist)), {"sda", mutate(rng, "Model"), 10, DiskReport::Health::Unknown, {}}};
+            agent::DiskCollector::smart(int(rng.bounded(256u)), mutate(rng, smart), &made.disks[1]);
+            const auto sent = base::Json::parse(made.toJson().dump());
+            REQUIRE_MESSAGE((sent && DiskReport::read(*sent)), made.toJson().dump().c_str());
         }
         REQUIRE(refused > 0);
     }
@@ -1125,6 +1150,7 @@ UPDRAFT_CASE(TstFuzz, httpRequestParserRefusesOrParsesWhole)
 UPDRAFT_CASE(TstFuzz, redirectTargetsAreCanonicalOrRefused)
 UPDRAFT_CASE(TstFuzz, ipcLinesParseOrRefuse)
 UPDRAFT_CASE(TstFuzz, loadFigureParsersRefuseOrStayConsistent)
+UPDRAFT_CASE(TstFuzz, disksAreReadWholeOrNotAtAll)
 UPDRAFT_CASE(TstFuzz, postureParsersAnswerOrSayUnknown)
 UPDRAFT_CASE(TstFuzz, fleetCommandsAndRulesParseOrRejectCleanly)
 UPDRAFT_CASE(TstFuzz, rolloutPlansParseOrRejectCleanly)

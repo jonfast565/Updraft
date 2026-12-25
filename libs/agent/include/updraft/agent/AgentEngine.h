@@ -41,6 +41,8 @@
 #include "updraft/model/SoftwareOffer.h"
 #include "updraft/agent/PackageProducts.h"
 #include "updraft/agent/PackageRunner.h"
+#include "updraft/agent/BackgroundFact.h"
+#include "updraft/agent/DiskCollector.h"
 #include "updraft/agent/PostureRunner.h"
 #include "updraft/agent/RestartKeeper.h"
 #include "updraft/agent/MessageKeeper.h"
@@ -209,6 +211,7 @@ public:
     void setRestartHook(std::function<void(const std::string &product)> hook) { m_restartHook = std::move(hook); }
     void setMeteredProbe(std::function<bool()> metered) { m_metered = std::move(metered); }
     void setWakeDestinations(WakeSender::Destinations to) { m_wakeTo = std::move(to); }   // before start(); tests
+    void setDiskCollector(BackgroundFact<DiskReport>::Collect collect) { m_diskCollect = std::move(collect); }        // before start()
     void setPostureCollector(PostureRunner::Collect collect) { m_postureCollect = std::move(collect); }   // before start()
     // Why automatic work is currently held back ("" = not held): "paused", "outside the maintenance window", "metered connection".
     std::string deferralReason() const;
@@ -448,6 +451,7 @@ private:
     bool awaitsFirstPolicy(const base::Error &e) const;
     void maybeQueueWake();
     void maybeQueueTelemetry();   // report.telemetry, report.posture: scalar facts for the console, at most once per check interval
+    void maybeQueueDisks();       // report.disks: every volume and the health of the disks, at most hourly; once more, empty, after it was turned off
     bool postureReady(base::TimePoint now);   // false while it is being collected; the report waits for it
     // Looks for a newer trust file at the update source, then goes on, whatever came of it.
     void fetchTrust(std::function<void()> then);
@@ -559,6 +563,9 @@ private:
     std::unique_ptr<VmRunner> m_vms;            // virtual machines, while the owner's vms is on
     PostureRunner::Collect m_postureCollect;     // empty: the machine's own
     std::unique_ptr<PostureRunner> m_posture;    // while report.posture is on
+    BackgroundFact<DiskReport>::Collect m_diskCollect = &DiskCollector::collect;
+    std::unique_ptr<BackgroundFact<DiskReport>> m_disks;   // while report.disks is on
+    DiskReport m_disksBefore;                    // the last that was sent
     std::unique_ptr<TrustKeeper> m_trust;      // whose signatures count
     std::unique_ptr<Catalogue> m_catalogue;    // what the fleet offers, and which of it is let in
     std::unique_ptr<Chosen> m_chosen;          // what of it was chosen for this machine

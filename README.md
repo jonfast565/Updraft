@@ -368,6 +368,10 @@ account of who is signed in, with the state report. Without a word of its own it
 server forgets what it had. For such a machine the server also keeps the address its last report came from. The console shows all of it on the machine's **Summary**, the search finds it,
 and rules can ask for `computer.model` and the like. The agent's own window shows the same under **This computer** whether it is sent or not, to everyone who can sign in there.
 What a system doesn't say is left out: Linux tells the serial number only to root, Haiku tells no maker, model or serial number.
+**Disks.** `"report": {"disks": true}` (off by default: volumes have names people gave them) sends, at most hourly, every local volume with its size and used space, and every disk with its
+model, size and health: *good*, *failing* or *unknown* with a reason. Network and made-up file systems are left out, volumes that share their space (APFS, btrfs, ZFS) count once, at most 32 of each.
+Health comes from `diskutil` on macOS, from Windows' own judgement (`MSFT_PhysicalDisk`) and on Linux from `smartctl` if it is installed. Virtual disks are always unknown, and a sleeping disk is not woken. Rules can ask for `volume.system.free`,
+`volume.<name>.used_percent`, and for every machine at once `disks.fullest_percent` and `disks.failing`. Switched off, the server forgets it.
 **Security posture.** `"report": {"posture": true}` (off by default, and not switched on by `telemetry`: these facts show an
 attacker where to aim) adds the machine's protection settings to the same entry, or sends them alone when `telemetry` is off.
 The agent reads them when it starts and then at most every 6 hours, on a worker thread, with read-only calls: tools run by

@@ -12,7 +12,7 @@ namespace updraft::fleet_ui {
 using ui_style::Tone;
 
 MachineDetail::MachineDetail(ConsoleCore *core, QObject *parent)
-    : QObject(parent), m_core(core), m_computer({"name", "value"}), m_security({"name", "value"}), m_software({"name", "version"}), m_findings({"rule", "result", "tone", "evidence"}), m_installs(core->client()), m_vms(core)
+    : QObject(parent), m_core(core), m_disks({"name", "value", "tone"}), m_computer({"name", "value"}), m_security({"name", "value"}), m_software({"name", "version"}), m_findings({"rule", "result", "tone", "evidence"}), m_installs(core->client()), m_vms(core)
 {
     m_soon.setSingleShot(true);
     m_soon.setInterval(kPassingMs);
@@ -102,6 +102,7 @@ void MachineDetail::put()
     }
     std::stable_sort(findings.begin(), findings.end(), [](const QVariantMap &a, const QVariantMap &b) { return a["tone"].toInt() > b["tone"].toInt(); });   // what fails first
     putComputer();
+    putDisks();
     m_security.put(security);
     m_software.put(software);
     m_findings.put(findings);
@@ -120,6 +121,32 @@ void MachineDetail::putComputer()
         rows << QVariantMap{{"key", "seen_from"}, {"name", tr("Last seen from")}, {"value", tr("%1, %2").arg(from, when)}};
     }
     m_computer.put(rows);
+}
+
+void MachineDetail::putDisks()
+{
+    static const QHash<QString, QString> reasons{{"virtual", tr("Unknown: virtual disk")}, {"no-tool", tr("Unknown: smartctl is not installed")}, {"permission", tr("Unknown: no permission")},
+                                                 {"asleep", tr("Unknown: asleep")}, {"unsupported", tr("Unknown: the disk doesn't say")}, {"timeout", tr("Unknown: no answer in time")}};
+    QList<QVariantMap> rows;
+    for (const QJsonValue &v : m_detail.value(u"disks").toObject().value(u"disks").toArray()) {
+        const QString health = v[u"health"].toString(), name = v[u"name"].toString(), model = v[u"model"].toString();
+        const QString said = health == u"good" ? tr("Good") : health == u"failing" ? tr("Failing") : reasons.value(v[u"reason"].toString(), tr("Unknown"));
+        const Tone tone = health == u"good" ? Tone::Success : health == u"failing" ? Tone::Danger : Tone::Neutral;
+        rows << QVariantMap{{"key", name}, {"name", model.isEmpty() ? name : model}, {"value", tr("%1, %2 GB").arg(said, QLocale().toString(v[u"size_gb"].toDouble(), 'f', 0))}, {"tone", int(tone)}};
+    }
+    m_disks.put(rows);
+}
+
+QVariantList MachineDetail::volumes() const
+{
+    const auto gb = [](double n) { return QLocale().toString(n, 'f', n < 1 ? 2 : n < 100 ? 1 : 0); };
+    QVariantList out;
+    for (const QJsonValue &v : m_detail.value(u"disks").toObject().value(u"volumes").toArray()) {
+        const double total = v[u"total_gb"].toDouble(), used = v[u"used_gb"].toDouble();
+        if (total <= 0) continue;
+        out << QVariantMap{{"name", v[u"shown"].toString()}, {"now", tr("%1 of %2 GB free").arg(gb(total - used), gb(total))}, {"share", std::clamp(used / total, 0.0, 1.0)}};
+    }
+    return out;
 }
 
 void MachineDetail::setTab(int tab)
@@ -167,7 +194,7 @@ QVariantList MachineDetail::load() const
         out << QVariantMap{{"name", tr("Processor")}, {"now", QLocale().toString(f.value(u"cpu.percent").toDouble(), 'f', 1) + u'%'}, {"points", m_history.value(MachineMetrics::kCpu)}, {"unit", "%"}, {"high", 100}, {"share", -1}};
     if (memory > 0 && f.value(u"memory.used_gb").isDouble())
         out << QVariantMap{{"name", tr("Memory")}, {"now", tr("%1 of %2 GB").arg(gigabytes(f.value(u"memory.used_gb").toDouble()), gigabytes(memory))}, {"points", m_history.value(MachineMetrics::kMemory)}, {"unit", " GB"}, {"high", memory}, {"share", -1}};
-    if (disk > 0 && f.value(u"disk.used_gb").isDouble()) {
+    if (disk > 0 && f.value(u"disk.used_gb").isDouble() && volumes().isEmpty()) {   // else it is among them
         const double used = f.value(u"disk.used_gb").toDouble();
         out << QVariantMap{{"name", tr("Disk")}, {"now", tr("%1 of %2 GB free").arg(gigabytes(disk - used), gigabytes(disk))}, {"points", QVariantList()}, {"unit", " GB"}, {"high", disk}, {"share", std::clamp(used / disk, 0.0, 1.0)}};
     }

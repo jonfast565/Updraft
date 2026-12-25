@@ -141,7 +141,7 @@ updraftctl fleet init --old --server http://192.0.2.10:8081 --code CODE --produc
 Put `config.jsn` beside the program. At its next check the client joins, and takes the code out of the file. The port also hands out the updates.
 
 - **It is not TLS, but nobody can read or change it:** each request is encrypted for the server and signed by the machine ([how](central-control.md#machines)). An onlooker sees that this computer talks to the server, and when.
-- It reports at each check: what is installed, what is ready, how installs ended, and with `"telemetry": true` a few facts (system version, free disk space, which client). With `"identify": true` it sends its name too.
+- It reports at each check: what is installed, what is ready, how installs ended, and with `"telemetry": true` a few facts (system version, which client). With `"identify": true` it sends its name too.
 - Settings that the console sends count from the next check. Settings these clients don't know show there as **Not possible there**; `"locks": ["external_installers"]` keeps some as this file says. If the server can't be reached with new ones, the old ones come back.
 - A client that reads its updates from a folder, a CD or over gopher can report too, if `report.url` names a server it can reach.
 - It acts only while it runs: at its start and at each check.
@@ -279,7 +279,7 @@ The clients read the fleet's [catalogue](software-portal.md) and offer what it h
 - `root_certificate`: `updraftctl fleet init --root root.pem` writes it in this form. These clients read only the key in it.
 - `source.url`: `file:///D:/updates` or `file://server/share/updates` on Windows, `file:///Macintosh%20HD/Updates` on Mac OS 9 (the disk's name first), `file:///Volumes/Updates` on Mac OS X.
   On all of them also `https://server/updates`, `http://server:8080/updates` and `gopher://server/1/updates` (the 1 is gopher's sign for a folder), with a name or an IPv4 address.
-- `report`: `url` (`http://server:8081`), `state` (on), `telemetry` (off), `identify` (off), `details` (as `identify`: README, "What the computer is") and `commands` (off; the console's settings file for old clients turns it on). `enrol_code`: used once. `locks`: settings that the fleet can't change here.
+- `report`: `url` (`http://server:8081`), `state` (on), `telemetry` (off), `disks` (off: each fixed volume with its space; Mac OS 9 leaves out volumes over 2 GB, whose size it does not tell), `identify` (off), `details` (as `identify`: README, "What the computer is") and `commands` (off; the console's settings file for old clients turns it on). `enrol_code`: used once. `locks`: settings that the fleet can't change here.
 - `scripts`, `collect` and [`desktop`](#seeing-and-controlling-the-screen): as the agent's (README), off until they are turned on. `desktop.macros` does not exist here.
 - `install_mode`: `ask` (the default) waits for a person, `auto` installs at the next check, once per version. For all products, or in one.
 - `install_schedule`, for all or in a product, and `maintenance_window`: as the agent's (README). They hold back what installs by itself.

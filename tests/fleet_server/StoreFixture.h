@@ -59,7 +59,7 @@ struct Store {
         REQUIRE_MESSAGE(db, err.c_str());
         if (db->engine() == db::Engine::Postgres)
             for (const char *t : {"commands", "command_results", "command_output", "install_logs", "machine_telemetry", "telemetry_history", "rules", "reports", "machine_state",
-                                  "server_audit", "removed_data", "machine_keys", "machine_about", "machine_wake", "machine_trust", "rule_exceptions", "compliance_days", "forgotten_machines"})
+                                  "server_audit", "removed_data", "machine_keys", "machine_about", "machine_wake", "machine_disks", "machine_trust", "rule_exceptions", "compliance_days", "forgotten_machines"})
                 REQUIRE(db->execute(std::string("DROP TABLE IF EXISTS ") + t));
         Retention::prepareStorage(*db);
         machines = std::make_unique<MachineStore>(*db);

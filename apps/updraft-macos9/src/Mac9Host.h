@@ -21,6 +21,7 @@ public:
     std::string program() const override { return s_program; }
     std::string machineName() const override;
     ComputerDetails details() const override;
+    std::vector<Volume> volumes() const override;
     bool tellsPeople() const override { return true; }
     bool canTell() override { return true; }
     bool tell(const Notice &notice) override { return m_screen.tell(notice); }

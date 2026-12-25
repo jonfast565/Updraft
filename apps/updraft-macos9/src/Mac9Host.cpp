@@ -47,6 +47,26 @@ ComputerDetails Mac9Host::details() const
     return d;
 }
 
+// The volume with the System is the first. The numbers are what old programs are told: at most 2 GB of a larger volume, so such a one is left out
+// rather than reported wrong.
+std::vector<Mac9Host::Volume> Mac9Host::volumes() const
+{
+    constexpr double kGib = 1024.0 * 1024 * 1024, kTold = 2.0 * kGib - 1024 * 1024;
+    std::vector<Volume> out;
+    for (short i = 1; i <= 32; ++i) {
+        Str255 name = {};
+        HParamBlockRec pb = {};
+        pb.volumeParam.ioNamePtr = name;
+        pb.volumeParam.ioVolIndex = i;
+        if (PBHGetVInfoSync(&pb) != noErr) break;
+        const double block = pb.volumeParam.ioVAlBlkSiz, all = block * static_cast<unsigned short>(pb.volumeParam.ioVNmAlBlks);
+        const bool local = pb.volumeParam.ioVDRefNum < 0 && pb.volumeParam.ioVFSID == 0;   // the Mac's own file system, not a server's
+        if (!local || all <= 0 || all >= kTold) continue;
+        out.push_back({MacFile::text(name), i == 1, all / kGib, (all - block * static_cast<unsigned short>(pb.volumeParam.ioVFrBlk)) / kGib});
+    }
+    return out;
+}
+
 std::string Mac9Host::systemVersion() const   // 0x0922 is 9.2.2
 {
     long v = 0;

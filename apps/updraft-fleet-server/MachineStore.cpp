@@ -1,5 +1,6 @@
 #include "MachineStore.h"
 #include "ComplianceHistory.h"
+#include "DiskStore.h"
 #include "SoftwareStore.h"
 #include "WakeStore.h"
 #include "FleetFields.h"
@@ -63,7 +64,7 @@ bool MachineStore::createTables(std::string *err) const
             id $ID, machine TEXT NOT NULL, metric TEXT NOT NULL, ts TEXT NOT NULL, value $REAL NOT NULL))") &&
         m_db.execute("CREATE INDEX IF NOT EXISTS idx_history ON telemetry_history(machine, metric, id)") &&
         m_db.execute("CREATE TABLE IF NOT EXISTS rules (id TEXT PRIMARY KEY, position INTEGER NOT NULL, json TEXT NOT NULL)") &&
-        MachineAbout(m_db).createTables() && WakeStore(m_db).createTables() && SoftwareStore(m_db).createTables() && ExceptionStore(m_db).createTables() && ComplianceHistory(m_db).createTables();
+        MachineAbout(m_db).createTables() && WakeStore(m_db).createTables() && DiskStore(m_db).createTables() && SoftwareStore(m_db).createTables() && ExceptionStore(m_db).createTables() && ComplianceHistory(m_db).createTables();
     if (!ok && err) *err = m_db.lastError();
     return ok;
 }
@@ -154,6 +155,17 @@ void MachineStore::addTrust(std::map<std::string, Row> &rows, const std::string 
     const auto trust = rowsOf("SELECT machine, keys FROM machine_trust", only);
     for (const updraft::db::Row &q : trust ? *trust : updraft::db::Rows{})
         if (const auto row = rows.find(q.text(0)); row != rows.end()) row->second.trust = Json::parse(q.text(1)).value_or(Json());
+}
+
+// What rules can ask of them are facts; the lists themselves are for the machine's page.
+void MachineStore::addDisks(std::map<std::string, Row> &rows, const std::string &only) const
+{
+    for (auto &[id, disks] : DiskStore(m_db).all(only)) {
+        const auto row = rows.find(id);
+        if (row == rows.end()) continue;
+        for (const auto &[key, value] : disks.facts()) row->second.facts[key] = value;
+        row->second.disks = disks.toJson();
+    }
 }
 
 void MachineStore::addSoftware(std::map<std::string, Row> &rows, const std::string &only) const
@@ -247,6 +259,7 @@ std::vector<MachineStore::Row> MachineStore::loadRows(const std::string &only) c
     addNames(rows, only);
     addDetails(rows, only);
     addTrust(rows, only);
+    addDisks(rows, only);
     addSoftware(rows, only);
     addAbout(rows, only);
     std::vector<Row> out;
@@ -297,6 +310,7 @@ Json MachineStore::toJson(const Row &r, TimePoint now, const std::vector<Complia
     Json o;
     o.set("agent", r.agent).set("compliance", counts);
     if (detail) o.set("facts", objectOf(r.facts)).set("findings", findings);
+    if (detail && !r.disks.isNull()) o.set("disks", r.disks);
     o.set("host_groups", Json::Array(r.groups.begin(), r.groups.end()));
     if (!r.hostname.empty()) o.set("hostname", r.hostname);
     o.set("id", r.id).set("interval_minutes", r.intervalMinutes);

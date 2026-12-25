@@ -157,6 +157,7 @@ private:
         r.state = Value::flag(ro["state"], true);
         r.telemetry = Value::flag(ro["telemetry"], false);
         r.posture = Value::flag(ro["posture"], false);
+        r.disks = Value::flag(ro["disks"], false);
         r.identify = Value::flag(ro["identify"], false);
         r.details = Value::flag(ro["details"], r.identify);
         r.commands = Value::flag(ro["commands"], false);

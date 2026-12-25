@@ -254,6 +254,13 @@ ComputerDetails Engine::details() const
     return d;
 }
 
+DiskReport Engine::disks() const
+{
+    DiskReport out;
+    for (const Host::Volume &v : m_host.volumes()) out.add(reportedName(v.shown, m_host.charset()), v.system, v.totalGb, v.usedGb);
+    return out;
+}
+
 // No names of people or files but with report.details, and the computer's own only with report.identify: as the agent's reports.
 base::Json Engine::about() const
 {
@@ -283,6 +290,9 @@ base::Json Engine::about() const
         if (m_config.report.details) state.set("computer", details().toJson());
         all.push(std::move(state));
     }
+    Json disks = Json().set("type", "disks").set("machine", machine);   // without a report the server forgets what it had
+    if (m_config.report.disks) disks.set("report", this->disks().toJson());
+    all.push(std::move(disks));
     if (m_config.report.telemetry) {
         Json facts = Json().set("agent.version", kVersion.toString()).set("agent.old_system", true);
         if (const std::string v = m_host.systemVersion(); !v.empty()) facts.set("os.version", v);

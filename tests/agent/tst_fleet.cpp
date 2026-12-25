@@ -833,6 +833,48 @@ public:
             }
     }
 
+    // Disks have an opt-in of their own, and turned off again the server is told to forget them, once.
+    void agentSendsDisksOnlyWhenOptedIn()
+    {
+        Fixture f;
+        REQUIRE(f.init());
+        std::string why;
+        f.publish("1.0.0", f.makePackage("1.0.0", {{"app.txt", "one"}}, &why));
+        f.setPolicy(1, "1.0.0");
+        FleetServer s(serverOptions());
+        std::string err;
+        REQUIRE(FleetServerTest::start(s, &err));
+        AgentConfig cfg = f.config();
+        cfg.report.url = "http://127.0.0.1:" + std::to_string(s.port()) + "/v1/report";
+        ::updraft::test::TestMachines::letIn(s, cfg.stateDir);
+        cfg.report.telemetry = true;
+        std::atomic<int> collected{0};
+        const auto sent = [&](const char *what) { return ::updraft::base::Text::contains(FleetServerTest::bodies(s), what); };
+        const auto run = [&](bool disks, const char *until) {
+            s.clearReceivedBodies();
+            cfg.report.disks = disks;
+            TestEngine e(cfg);
+            e.setDiskCollector([&](const DiskCollector::Cancelled &) {
+                ++collected;
+                DiskReport r;
+                r.add("/srv/secret name", false, 100, 40);
+                return r;
+            });
+            REQUIRE_MESSAGE(e.start(&engineErr), engineErr.c_str());
+            REQUIRE(runUntilIdle(e));
+            UPDRAFT_TRY(e.db().pendingReportCount() == 0 && (!until || sent(until)), 10000);
+        };
+        run(false, nullptr);
+        UPDRAFT_COMPARE(collected.load(), 0);
+        REQUIRE(!sent("\"disks\""));
+        run(true, "secret name");
+        UPDRAFT_COMPARE(collected.load(), 1);
+        run(false, "\"disks\"");
+        REQUIRE(!sent("secret name"));
+        run(false, nullptr);
+        REQUIRE(!sent("\"disks\""));
+    }
+
     // server (relay) -> agent: a command signed by the publisher installs; forged, replayed, expired and foreign ones do nothing
     // A desktop command takes a place at the relay when it is queued, not when it is refused, and not for longer than a day.
     void desktopCommandsHoldAPlaceOnlyOnceQueued()
@@ -1402,6 +1444,7 @@ UPDRAFT_CASE(TstFleet, reportsWaitWhileTheServerIsDown)
 UPDRAFT_CASE(TstFleet, consoleApiStoresTelemetryAndEvaluatesRules)
 UPDRAFT_CASE(TstFleet, agentSendsTelemetryOnlyWhenOptedIn)
 UPDRAFT_CASE(TstFleet, agentSendsPostureOnlyWhenOptedIn)
+UPDRAFT_CASE(TstFleet, agentSendsDisksOnlyWhenOptedIn)
 UPDRAFT_CASE(TstFleet, desktopCommandsHoldAPlaceOnlyOnceQueued)
 UPDRAFT_CASE(TstFleet, signedCommandsReachTheAgentAndOnlyValidOnesRun)
 UPDRAFT_CASE(TstFleet, aSignedInstallRightAfterPublishing)

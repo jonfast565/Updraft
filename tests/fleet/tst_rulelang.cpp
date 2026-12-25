@@ -437,7 +437,7 @@ public:
         UPDRAFT_COMPARE(at(""), std::vector<std::string>{"rule"});
         REQUIRE((std::find(at("rule r: ").begin(), at("rule r: ").end(), "disk.") != at("rule r: ").end()));
         REQUIRE((std::find(at("rule r: ").begin(), at("rule r: ").end(), "not") != at("rule r: ").end()));
-        UPDRAFT_COMPARE(at("rule r: di"), std::vector<std::string>{"disk."});
+        UPDRAFT_COMPARE(at("rule r: di"), (std::vector<std::string>{"disk.", "disks."}));
         UPDRAFT_COMPARE(at("rule r: disk."), (std::vector<std::string>{"disk.free", "disk.used", "disk.total"}));
         UPDRAFT_COMPARE(at("rule r: cpu."), std::vector<std::string>{"cpu.percent"});
         UPDRAFT_COMPARE(at("rule r: product."), std::vector<std::string>{});                                  // the product name is free text
@@ -460,7 +460,7 @@ public:
         UPDRAFT_COMPARE(at("rule r: os.version == \"x"), std::vector<std::string>{});                          // inside a string
         UPDRAFT_COMPARE(at("rule r "), std::vector<std::string>{"for"});
         UPDRAFT_COMPARE(at("rule r \"t\" for "), std::vector<std::string>{"group"});
-        UPDRAFT_COMPARE(at("rule a: os.kernel exists\nrule b: d"), std::vector<std::string>{"disk."});          // a second rule starts fresh
+        UPDRAFT_COMPARE(at("rule a: os.kernel exists\nrule b: d"), (std::vector<std::string>{"disk.", "disks."}));          // a second rule starts fresh
         UPDRAFT_COMPARE(Lang::complete("rule r: di").prefixLength, 2);
     }
 
@@ -481,7 +481,7 @@ public:
         }
         REQUIRE(!updraft::fleet::RuleLanguage::parseCondition(std::string(3000, ' ')).ok());
         const auto at = [](const std::string &text) { return updraft::fleet::RuleCompletion::inCondition(text).items; };
-        UPDRAFT_COMPARE(at("di"), std::vector<std::string>{"disk."});
+        UPDRAFT_COMPARE(at("di"), (std::vector<std::string>{"disk.", "disks."}));
         UPDRAFT_COMPARE(at("disk.free < 10 "), (std::vector<std::string>{"B", "KB", "MB", "GB", "TB"}));
         UPDRAFT_COMPARE(at("disk.free < 10 GB "), (std::vector<std::string>{"and", "or"}));   // no second rule here
     }
