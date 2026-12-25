@@ -80,6 +80,8 @@ std::string hostOsName()
     return "windows";
 #elif defined(__APPLE__)
     return "macos";
+#elif defined(__HAIKU__)
+    return "haiku";
 #else
     return "linux";
 #endif

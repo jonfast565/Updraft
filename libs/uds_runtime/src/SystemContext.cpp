@@ -49,6 +49,13 @@ SystemContext SystemContext::host()
     c.appDirUser = c.home + std::string("/Applications");
     c.startMenuPrograms = c.commonStartMenuPrograms = std::string("/Applications");
     c.programData = std::string("/Library/Application Support");
+#elif defined(__HAIKU__)
+    c.programFiles = c.programFiles64 = c.appDirAdmin = std::string("/boot/system/non-packaged/apps");
+    c.appDirUser = c.home + std::string("/config/non-packaged/apps");
+    c.appData = c.localAppData = c.home + std::string("/config/settings");
+    c.startMenuPrograms = c.home + std::string("/config/settings/deskbar/menu/Applications");
+    c.commonStartMenuPrograms = std::string("/boot/system/non-packaged/data/deskbar/menu/Applications");
+    c.programData = std::string("/boot/system/var");
 #else
     c.programFiles = c.programFiles64 = std::string("/opt");
     c.appData = c.home + std::string("/.config");

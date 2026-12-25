@@ -36,7 +36,7 @@ std::string joined(const QString &name, const QString &version)
 NeedsForm::NeedsForm(Judge judge, std::function<ScriptBuild::Script()> script, QObject *parent)
     : QObject(parent), m_judge(std::move(judge)), m_build(std::move(script)), m_source(std::make_unique<FormSource>(""))
 {
-    for (const Named &s : {Named{"windows", "Windows"}, {"macos", "macOS"}, {"linux", "Linux"}}) m_systems << made({s.id, s.text, tr("Any version")}, &NeedsForm::systemChange);
+    for (const Named &s : {Named{"windows", "Windows"}, {"macos", "macOS"}, {"linux", "Linux"}, {"haiku", "Haiku"}}) m_systems << made({s.id, s.text, tr("Any version")}, &NeedsForm::systemChange);
     m_sizes << made({"memory", tr("Memory"), tr("Any, or 4 GB")}, &NeedsForm::sizeChange) << made({"diskspace", tr("Free disk space"), tr("Any, or 500 MB")}, &NeedsForm::sizeChange);
     connect(&m_job, &ui_style::BackgroundJob::finished, this, &NeedsForm::changed);
 }

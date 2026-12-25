@@ -123,7 +123,7 @@ private:
     void platformsWithout(const std::vector<std::string> &platforms)
     {
         if (!m_def) return;
-        static const std::pair<const char *, const char *> names[] = {{"macos", "macOS"}, {"linux", "Linux"}, {"windows", "Windows"}};
+        static const std::pair<const char *, const char *> names[] = {{"macos", "macOS"}, {"linux", "Linux"}, {"windows", "Windows"}, {"haiku", "Haiku"}};
         for (const auto &[os, label] : names) {
             const bool chosen = std::any_of(platforms.begin(), platforms.end(), [os = std::string(os)](const std::string &p) { return p.substr(0, p.find('-')) == os; });
             if (chosen && !m_def->runsOn(os)) add(Kind::Platform, 0, "Machines with " + std::string(label) + " can't run " + name() + " (it runs on " + m_def->platformNames() + ").");

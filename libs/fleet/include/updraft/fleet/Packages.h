@@ -1,5 +1,5 @@
 #pragma once
-// OS packages (apt, dnf, zypper, brew, winget) a signed packages command installs, removes or refreshes. Names and
+// OS packages (apt, dnf, zypper, brew, winget, pkgman) a signed packages command installs, removes or refreshes. Names and
 // versions are checked here so that nothing but plain words ever reaches a package manager's argument list.
 
 #include "updraft/fleet/Export.h"

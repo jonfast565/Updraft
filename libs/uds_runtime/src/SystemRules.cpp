@@ -87,6 +87,20 @@ std::string SystemRules::desktopExecArg(const std::string &arg)
 
 std::string SystemRules::shellArg(const std::string &arg) { return '\'' + Text::replaceAll(arg, "'", "'\\''") + '\''; }
 
+std::string SystemRules::haikuJob(const std::string &name, const std::vector<std::string> &argv, bool onDemand, std::string *error)
+{
+    std::string line;
+    for (const std::string &word : argv) {
+        // launch_daemon puts folders in for words like $HOME and has no way to write a plain $
+        if (hasControlChars(word) || Text::contains(word, "$")) {
+            if (error) *error = "a service's command cannot have a $ or a control character on Haiku";
+            return {};
+        }
+        line += " \"" + Text::replaceAll(Text::replaceAll(word, "\\", "\\\\"), "\"", "\\\"") + '"';
+    }
+    return "service " + name + " {\n\tlaunch" + line + '\n' + (onDemand ? "\ton_demand\n" : "") + "}\n";
+}
+
 SystemRules::Commands SystemRules::firewallAdd(const std::string &os, const FirewallRule &r, std::string *note)
 {
     if (os == "windows") {
@@ -107,6 +121,10 @@ SystemRules::Commands SystemRules::firewallAdd(const std::string &os, const Fire
         const std::string tool = "/usr/libexec/ApplicationFirewall/socketfilterfw";
         return {{tool, "--add", r.program}, {tool, "--unblockapp", r.program}};
     }
+    if (os == "haiku") {
+        if (note) *note = "Haiku has no firewall; there is nothing to open";
+        return {};
+    }
     // linux: ufw or firewalld, whichever is installed
     if (r.port <= 0) {
         if (note) *note = "Linux firewalls filter by port; give /port (program-only rule skipped)";
@@ -126,7 +144,7 @@ SystemRules::Commands SystemRules::firewallRemove(const std::string &os, const F
         if (r.program.empty()) return {};
         return {{"/usr/libexec/ApplicationFirewall/socketfilterfw", "--remove", r.program}};
     }
-    if (r.port <= 0) return {};
+    if (r.port <= 0 || os == "haiku") return {};
     const std::string spec = std::to_string(r.port) + "/" + r.proto;
     if (installed("ufw")) return {{"ufw", "delete", "allow", spec}};
     if (installed("firewall-cmd")) return {{"firewall-cmd", "--permanent", "--remove-port=" + spec}, {"firewall-cmd", "--reload"}};

@@ -41,7 +41,7 @@ Json fake(const Machine &m)
 
 void saveFake(const Machine &m, const Json &o) { base::Fs::writeFileAtomic(fakePath(m), o.dump(4) + "\n"); }
 
-std::string osLabel(const std::string &os) { return os == "windows" ? "Windows" : os == "macos" ? "macOS" : "Linux"; }
+std::string osLabel(const std::string &os) { return os == "windows" ? "Windows" : os == "macos" ? "macOS" : os == "haiku" ? "Haiku" : "Linux"; }
 
 // The running OS's version, as `Requires os` compares it.
 std::string osVersion(const Machine &m)

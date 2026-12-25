@@ -99,6 +99,10 @@ if(MSVC)
 else()
   add_compile_options(-Wall -Wextra -Wpedantic)
 endif()
+if(HAIKU)
+  add_compile_definitions(_DEFAULT_SOURCE)   # its headers hide the BSD functions from strict C++
+  link_libraries(network bsd)                # sockets are not in its C library
+endif()
 
 # An installed program finds the project's libraries beside it, wherever the tree is put.
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")

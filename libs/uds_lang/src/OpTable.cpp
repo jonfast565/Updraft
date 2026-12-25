@@ -9,7 +9,7 @@ std::vector<OpSpec> build()
 {
     std::vector<OpSpec> t;
     auto add = [&](OpSpec s) { t.push_back(std::move(s)); };
-    const std::vector<std::string> posix{"macos", "linux"};
+    const std::vector<std::string> posix{"macos", "linux", "haiku"};
 
     add({"StrCpy", 2, 2, {}, {0}, {}, {}, false});
     add({"StrCmp", 2, 4, {}, {}, {2, 3}, {}, false});

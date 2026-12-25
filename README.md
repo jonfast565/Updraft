@@ -509,7 +509,7 @@ share of the ISO's contents named in the owner's `netboot.windows` (`wimboot_arm
 `"dhcp": "proxy"` the boot server works beside a router that keeps handing out the addresses.
 
 **OS packages (`packages`).** A signed `packages` command installs, updates or removes OS packages through the machine's
-package manager (apt, dnf, yum, zypper, brew, winget): `{"op": "install", "packages": [{"name": "htop", "version": "3.3.0-4"}]}`.
+package manager (apt, dnf, yum, zypper, brew, winget, pkgman): `{"op": "install", "packages": [{"name": "htop", "version": "3.3.0-4"}]}`.
 What may be named is what a person let in with a grant ([docs/software-portal.md](docs/software-portal.md)); the owner can turn it off with `"os_packages": {"enabled": false}` or `"remove": false`
 (`{"op": "upgrade"}`, every waiting update, goes past the grants and needs `"upgrade": true`; with names it updates those where they are installed).
 `{"op": "system-update"}` installs the operating system's own updates (Windows Update, macOS' `softwareupdate`, or the Linux package manager) and needs

@@ -630,7 +630,7 @@ private:
     static std::string platformSuffix(std::string *cmd)
     {
         std::string suffixOs;
-        for (const char *os : {"windows", "macos", "linux"}) {
+        for (const char *os : {"windows", "macos", "linux", "haiku"}) {
             const std::string suf = std::string(".") + os;
             const std::u16string u = base::Text::toUtf16(*cmd);
             if (u.size() <= suf.size() || !T::ieq(base::Text::fromUtf16(u.substr(u.size() - suf.size())), suf)) continue;
@@ -1210,9 +1210,9 @@ private:
     }
     std::optional<Cond> predicate(const Line &l, const Words &t, const std::string &n)
     {
-        if (n == "IsWindows" || n == "IsMacOS" || n == "IsLinux") {
+        if (n == "IsWindows" || n == "IsMacOS" || n == "IsLinux" || n == "IsHaiku") {
             if (t.size() != 1) { err(l, t[1], T::fmt("${%1} takes no argument", {n})); return std::nullopt; }
-            const bool v = targetOs == (n == "IsWindows" ? "windows" : n == "IsMacOS" ? "macos" : "linux");
+            const bool v = targetOs == (n == "IsWindows" ? "windows" : n == "IsMacOS" ? "macos" : n == "IsLinux" ? "linux" : "haiku");
             return Cond{constJson(v), v};
         }
         if (n == "Silent") {
@@ -1393,7 +1393,7 @@ std::optional<Target> Target::parse(std::string_view id)
     const std::string_view os = id.substr(0, dash), arch = id.substr(dash + 1);
     static constexpr std::string_view kOld[] = {"windows9x-x86", "windowsnt-x86", "macosx-x86", "macosx-ppc", "macos9-ppc", "macos9-m68k"};
     if (std::find(std::begin(kOld), std::end(kOld), id) != std::end(kOld)) return Target{Program::family(id), std::string(arch), std::string(os)};
-    if (os != "windows" && os != "macos" && os != "linux") return std::nullopt;
+    if (os != "windows" && os != "macos" && os != "linux" && os != "haiku") return std::nullopt;
     if (arch != "x64" && arch != "arm64" && arch != "x86") return std::nullopt;
     return Target{std::string(os), std::string(arch)};
 }
@@ -1477,7 +1477,7 @@ std::vector<Diagnostic> lintSource(const std::string &name, std::string_view sou
 {
     std::vector<Diagnostic> all;
     std::set<std::string> seen;
-    for (const char *os : {"windows", "macos", "linux"}) {
+    for (const char *os : {"windows", "macos", "linux", "haiku"}) {
         o.target = Target{os, "x64"};
         for (const Diagnostic &d : compileSource(name, source, o).diagnostics)
             if (seen.insert(d.toString()).second) all.push_back(d);
@@ -1489,7 +1489,7 @@ std::vector<Diagnostic> lintFile(const std::string &path, const CompileOptions &
 {
     std::vector<Diagnostic> all;
     std::set<std::string> seen;
-    for (const char *os : {"windows", "macos", "linux"}) {
+    for (const char *os : {"windows", "macos", "linux", "haiku"}) {
         CompileOptions c = o;
         c.target = Target{os, "x64"};
         for (const Diagnostic &d : compileFile(path, c).diagnostics)

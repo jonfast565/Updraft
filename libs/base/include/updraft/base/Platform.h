@@ -5,14 +5,14 @@
 
 namespace updraft::base {
 
-enum class Os { Windows, MacOS, Linux, Unknown };
+enum class Os { Windows, MacOS, Linux, Haiku, Unknown };
 enum class Arch { X64, Arm64, X86, Unknown };
 
 class UPDRAFT_BASE_EXPORT Platform {
 public:
     static Os currentOs();
     static Arch currentArch();                // the CPU the process runs on (uname / native system info)
-    static std::string osName(Os os);         // "windows" | "macos" | "linux"
+    static std::string osName(Os os);         // "windows" | "macos" | "linux" | "haiku"
     static std::string archName(Arch a);      // "x64" | "arm64" | "x86"
     // Identifier used in manifests and policies, e.g. "macos-arm64", "windows-x64".
     static std::string currentPlatformId();

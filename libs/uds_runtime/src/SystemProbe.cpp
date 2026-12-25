@@ -121,7 +121,7 @@ std::string SystemProbe::osVersion()
 #endif
 }
 
-#if !defined(__APPLE__) && !defined(_WIN32)
+#if !defined(__APPLE__) && !defined(_WIN32) && !defined(__HAIKU__)
 namespace {
 // VERSION_ID from an os-release file, unquoted; "" when absent.
 std::string osReleaseVersion(const std::string &file)
@@ -146,6 +146,9 @@ std::string SystemProbe::productVersion()
 #elif defined(_WIN32)
     const Segments s = segments(osVersion());
     const std::string v = s.size() >= 3 && s[0] == 10 ? (s[2] >= 22000 ? "11" : "10") : osVersion();
+#elif defined(__HAIKU__)
+    utsname u{};
+    const std::string v = ::uname(&u) == 0 ? std::string(u.release) : std::string();   // R1~beta6
 #else
     std::string v = osReleaseVersion("/etc/os-release");
     if (v.empty()) v = osReleaseVersion("/usr/lib/os-release");

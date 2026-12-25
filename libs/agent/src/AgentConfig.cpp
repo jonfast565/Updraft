@@ -258,9 +258,9 @@ private:
         p.manager = Value::str(o["manager"], p.manager);
         p.remove = Value::flag(o["remove"], true);
         p.upgrade = Value::flag(o["upgrade"], false);
-        static const std::vector<std::string> managers = {"auto", "apt", "dnf", "yum", "zypper", "brew", "winget"};
+        static const std::vector<std::string> managers = {"auto", "apt", "dnf", "yum", "zypper", "brew", "winget", "pkgman"};
         if (std::find(managers.begin(), managers.end(), p.manager) == managers.end())
-            return fail("os_packages.manager must be auto, apt, dnf, yum, zypper, brew or winget");
+            return fail("os_packages.manager must be auto, apt, dnf, yum, zypper, brew, winget or pkgman");
         const int minutes = Value::whole(o["timeout_minutes"], p.timeoutMinutes);
         if (minutes < 1 || minutes > 24 * 60) return fail("os_packages.timeout_minutes must be 1 to 1440");
         p.timeoutMinutes = minutes;

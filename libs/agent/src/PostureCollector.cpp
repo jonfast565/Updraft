@@ -10,6 +10,9 @@
 #include <filesystem>
 #include <system_error>
 
+#ifdef __HAIKU__
+#include <OS.h>
+#endif
 #ifdef __APPLE__
 #include <sys/sysctl.h>
 #include <sys/time.h>
@@ -276,6 +279,14 @@ Posture PostureCollector::collect(const Cancelled &cancelled)
     return fromRoot("", processExec(cancelled));
 #elif defined(_WIN32)
     return windows(cancelled);
+#elif defined(__HAIKU__)
+    // It has no disk encryption, firewall or Secure Boot to ask about; that is said as such, never as "off".
+    (void)cancelled;
+    Posture p;
+    for (const char *fact : {"security.disk_encryption", "security.firewall", "security.secure_boot", "os.reboot_pending", "os.updates_pending"})
+        p.facts[fact] = PostureFact::unknown("unsupported");
+    p.bootedAt = fromUnix(real_time_clock() - system_time() / 1000000);
+    return p;
 #else
     (void)cancelled;
     return {};

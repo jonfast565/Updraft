@@ -17,7 +17,7 @@ So texts and categories can be changed by anybody who may do so on the server, a
 A grant is one of:
 
 - **a release**: the product with this name, from the update folder or from one GitHub repository. Only Updraft packages, unless it also allows **the vendor's installer** and names the servers its download may come from and the licences that are accepted;
-- **a system package**: its name for each package manager (`apt`, `dnf`, `yum`, `zypper`, `brew`, `winget`);
+- **a system package**: its name for each package manager (`apt`, `dnf`, `yum`, `zypper`, `brew`, `winget`, `pkgman`);
 - **withdrawn**.
 
 Each has a number that rises. A machine remembers the highest one it saw of each package, so an older grant doesn't come back.

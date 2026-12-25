@@ -82,7 +82,7 @@ Every field has one type, and the type decides the operators and the form of the
 | `reports.queued` | Reports waiting to be sent | number | `reports.queued` | `==`, `!=`, `<`, `<=`, `>`, `>=`, `exists`, `missing` |
 | `os.version` | Product name and version, e.g. macOS 27.2 | text | `os.version` | `==`, `!=`, `contains`, `startswith`, `exists`, `missing` |
 | `os.kernel` | Kernel version | text | `os.kernel` | `==`, `!=`, `contains`, `startswith`, `exists`, `missing` |
-| `os.package_manager` | apt, dnf, yum, zypper, brew, winget or none (with os_packages on) | text | `os.package_manager` | `==`, `!=`, `contains`, `startswith`, `exists`, `missing` |
+| `os.package_manager` | apt, dnf, yum, zypper, brew, winget, pkgman or none (with os_packages on) | text | `os.package_manager` | `==`, `!=`, `contains`, `startswith`, `exists`, `missing` |
 | `os.reboot_pending` | Whether the system waits for a restart to finish an update (with report.posture on) | choice (`"yes"`, `"no"`) | `os.reboot_pending` | `==`, `!=`, `exists`, `missing` |
 | `os.updates_pending` | Updates the OS already knows of and has not installed (with report.posture on) | number | `os.updates_pending` | `==`, `!=`, `<`, `<=`, `>`, `>=`, `exists`, `missing` |
 | `os.updates_waiting` | The KB numbers of those, or none (Windows, with report.posture on) | text | `os.updates_waiting` | `==`, `!=`, `contains`, `startswith`, `exists`, `missing` |

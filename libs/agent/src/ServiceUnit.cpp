@@ -2,6 +2,7 @@
 
 #include "updraft/base/Plist.h"
 #include "updraft/base/Text.h"
+#include "updraft/uds/SystemRules.h"
 
 #ifndef _WIN32
 #include <unistd.h>
@@ -46,6 +47,11 @@ std::string ServiceUnit::systemdUnit(const ServiceSpec &s)
            "[Install]\nWantedBy=" + std::string(s.scope == Scope::System ? "multi-user.target" : "default.target") + "\n";
 }
 
+std::string ServiceUnit::haikuJob(const ServiceSpec &s)
+{
+    return uds::SystemRules::haikuJob(kHaikuJob, {s.exePath, "--foreground", "--config", s.configPath}, false, nullptr);
+}
+
 std::string ServiceUnit::windowsServiceCommand(const ServiceSpec &s)
 {
     return '"' + s.exePath + "\" --service --config \"" + s.configPath + '"';
@@ -56,6 +62,8 @@ std::string ServiceUnit::serviceFilePath(Scope scope, const std::string &home)
 #if defined(__APPLE__)
     return scope == Scope::System ? "/Library/LaunchDaemons/" + launchdLabel(scope) + ".plist"
                                   : home + "/Library/LaunchAgents/" + launchdLabel(scope) + ".plist";
+#elif defined(__HAIKU__)
+    return (scope == Scope::System ? std::string("/boot/system/settings") : home + "/config/settings") + "/launch/updraft";
 #else
     return scope == Scope::System ? std::string("/etc/systemd/system/updraftd.service") : home + "/.config/systemd/user/updraftd.service";
 #endif
@@ -69,6 +77,9 @@ std::vector<std::string> ServiceUnit::defaultRestartCommand(Scope scope)
 #elif defined(__APPLE__)
     const std::string domain = scope == Scope::System ? std::string("system") : "gui/" + std::to_string(::getuid());
     return {"/bin/launchctl", "kickstart", "-k", domain + '/' + launchdLabel(scope)};
+#elif defined(__HAIKU__)
+    (void)scope;
+    return {"/bin/launch_roster", "restart", kHaikuJob};
 #else
     if (scope == Scope::System) return {"systemctl", "restart", "updraftd.service"};
     return {"systemctl", "--user", "restart", "updraftd.service"};

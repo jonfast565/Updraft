@@ -795,6 +795,26 @@ public:
         REQUIRE(::updraft::test::FileInfo(sb + "/home/Desktop/Acme.command").isExecutable());
     }
 
+    void haikuGetsJobsLinksAndNoTasks()
+    {
+        const std::string sb = root + "/haiku";
+        const Program p = compileText(header() + "Section \"s\" S /required\n  ${If} ${IsHaiku}\n    ServiceInstall \"acmed\" \"$\\\"$INSTDIR/a b/acmed$\\\" --port 80\"\n  ${EndIf}\n"
+                                                 "  ServiceInstall.linux \"never\" \"x\"\n  CreateShortcut \"$SMPROGRAMS/Acme tool\" \"$INSTDIR/acme\" \"--new\"\n"
+                                                 "  FirewallAllow \"web\" /port 80\nSectionEnd\n", "haiku-x64");
+        const RunResult r = Interpreter::run(p, options(sb));
+        REQUIRE_MESSAGE(r.ok, (r.error).c_str());
+        UPDRAFT_COMPARE(updraft::test::readAll(sb + "/sys/boot/system/settings/launch/acmed"),
+                        "service acmed {\n\tlaunch \"" + sb + "/app/a b/acmed\" \"--port\" \"80\"\n}\n");
+        REQUIRE(::updraft::base::Text::contains(updraft::test::readAll(sb + "/home/startmenu/Acme tool"), "exec '" + sb + "/app/acme' '--new'"));
+        REQUIRE(!::updraft::test::FileInfo(sb + "/sys/boot/system/settings/launch/never").exists());
+        REQUIRE_MESSAGE(::updraft::base::Text::contains(::updraft::base::Text::join(r.warnings, "\n"), "no firewall"), ::updraft::base::Text::join(r.warnings, "\n").c_str());
+        REQUIRE(Interpreter::uninstall(p, r.installLog, options(sb)).ok);
+        REQUIRE(!::updraft::test::FileInfo(sb + "/sys/boot/system/settings/launch/acmed").exists());
+
+        const RunResult task = Interpreter::run(compileText(header() + "Section \"s\" S /required\n  ScheduledTask \"t\" \"$INSTDIR/x\" /trigger boot\nSectionEnd\n", "haiku-x64"), options(root + "/haiku-task"));
+        REQUIRE((!task.ok && ::updraft::base::Text::contains(task.error, "no scheduled tasks")));
+    }
+
     void windowsOpsNeedNativeSupportOutsideSandbox()
     {
         if (updraft::uds::Registry::open({}, nullptr)) UPDRAFT_SKIP("native Windows support is compiled in");
@@ -853,5 +873,6 @@ UPDRAFT_CASE(TstUdsPlatform, rulesRejectBadArguments)
 UPDRAFT_CASE(TstUdsPlatform, commandGeneratorsProduceTheNativeCommandLines)
 UPDRAFT_CASE(TstUdsPlatform, userValuesCannotInjectIntoGeneratedFiles)
 UPDRAFT_CASE(TstUdsPlatform, macOsServiceIsAPlist)
+UPDRAFT_CASE(TstUdsPlatform, haikuGetsJobsLinksAndNoTasks)
 UPDRAFT_CASE(TstUdsPlatform, windowsOpsNeedNativeSupportOutsideSandbox)
 UPDRAFT_CASE(TstUdsPlatform, appDirFollowsTheExecutionLevel)

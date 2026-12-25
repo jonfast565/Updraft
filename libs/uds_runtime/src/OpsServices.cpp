@@ -45,6 +45,8 @@ public:
             p.file = user ? env.sys.home + "/.config/systemd/user/" + name + ".service" : env.sys.sysRoot + "/etc/systemd/system/" + name + ".service";
         else if (env.os == "macos")
             p.file = user ? env.sys.home + "/Library/LaunchAgents/" + name + ".plist" : env.sys.sysRoot + "/Library/LaunchDaemons/" + name + ".plist";
+        else if (env.os == "haiku")
+            p.file = (user ? env.sys.home + "/config/settings" : env.sys.sysRoot + "/boot/system/settings") + "/launch/" + name;
         return p;
     }
 
@@ -297,6 +299,10 @@ OpOutcome opServiceInstall(OpEnv &env, const OpArgs &a)
     std::string text;
     if (env.os == "linux") {
         text = systemdUnit(command, desc, user);
+    } else if (env.os == "haiku") {
+        std::string why;
+        text = SystemRules::haikuJob(name, command, start == "manual", &why);
+        if (text.empty()) return OpOutcome::fail("ServiceInstall: " + why);
     } else {
         std::string why;
         text = SystemRules::launchdPlist(name, command,
@@ -340,6 +346,7 @@ OpOutcome opServiceRemove(OpEnv &env, const OpArgs &a)
 SystemRules::Command controlCommand(const OpEnv &env, const std::string &name, const std::string &verb, bool user)
 {
     if (env.os == "windows") return {"sc.exe", verb, name};
+    if (env.os == "haiku") return {"launch_roster", verb, name};
     if (env.os == "linux") return user ? SystemRules::Command{"systemctl", "--user", verb, name} : SystemRules::Command{"systemctl", verb, name};
 #ifndef _WIN32
     const std::string domain = user ? "gui/" + std::to_string(int(::getuid())) : "system";
@@ -371,7 +378,11 @@ OpOutcome serviceControl(OpEnv &env, const std::string &name, bool user, bool st
     const SystemRules::Command c = controlCommand(env, name, verb, user);
     if (!env.record(start ? "ServiceStart" : "ServiceStop", {name}, {}, true)) return env.abortOutcome();
     std::string err;
-    if (!SystemCommand::run(c.front(), {c.begin() + 1, c.end()}, &err)) return OpOutcome::fail(err);
+    if (!SystemCommand::run(c.front(), {c.begin() + 1, c.end()}, &err)) {
+        // launch_daemon reads its jobs when Haiku starts: until then it does not know a new one
+        if (env.os != "haiku" || !Text::contains(err, "Name not found")) return OpOutcome::fail(err);
+        if (start) env.warnings.push_back("the service " + name + " runs from the next restart of this computer");
+    }
     env.done();
     return {};
 }
@@ -516,6 +527,7 @@ OpOutcome opScheduledTask(OpEnv &env, const OpArgs &a)
     if (!Svc::validName(name)) return OpOutcome::fail("invalid task name '" + name + "'");
     TaskDef t;
     if (OpOutcome o = taskDef(a, env.path(a.a[1]), &t); !o.ok) return o;
+    if (env.os == "haiku") return OpOutcome::fail("Haiku has no scheduled tasks");
     if (const std::string why = Reg::needNativeOrSandbox(env); !why.empty()) return OpOutcome::fail(why);
     Json rec = Json::Object{};
     rec.set("name", name).set("command", t.command).set("args", t.args).set("trigger", t.trigger).set("at", t.at).set("user", t.user).set("os", env.os);

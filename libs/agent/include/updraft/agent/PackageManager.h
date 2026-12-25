@@ -1,5 +1,5 @@
 #pragma once
-// The machine's OS package manager: one table of backends (apt, dnf, yum, zypper, brew, winget), each giving the exact
+// The machine's OS package manager: one table of backends (apt, dnf, yum, zypper, brew, winget, pkgman), each giving the exact
 // argument list for an install, a removal, a refresh, an installed-version query and a version comparison. Names and
 // versions reach it already checked (fleet::Packages) and are passed as arguments, never through a shell.
 
@@ -16,12 +16,12 @@ namespace updraft::agent {
 
 class UPDRAFT_AGENT_EXPORT PackageManager {
 public:
-    enum class Kind { Apt, Dnf, Yum, Zypper, Brew, Winget };
+    enum class Kind { Apt, Dnf, Yum, Zypper, Brew, Winget, Pkgman };
     using Argv = std::vector<std::string>;   // [0] is the tool's name, found in `dirs`
 
     static std::string name(Kind k);
     static std::optional<Kind> fromName(std::string_view name);
-    // The owner's choice when its tool is installed; with "auto" the first found of apt, dnf, zypper, yum, brew, winget.
+    // The owner's choice when its tool is installed; with "auto" the first found of apt, dnf, zypper, yum, brew, winget, pkgman.
     // `dirs` replaces every backend's own folders (tests); empty = toolDirs.
     static std::optional<Kind> detect(const std::string &choice, const std::vector<std::string> &dirs = {});
     // Where a backend's tools (and so its PATH) come from: the system's root-owned folders for apt, dnf, yum and
@@ -32,7 +32,7 @@ public:
     static std::string find(const std::string &tool, const std::vector<std::string> &dirs);
     static bool needsRoot(Kind k);                  // apt, dnf, yum, zypper
     static bool refusesRoot(Kind k);                // brew
-    static bool takesVersions(Kind k);              // brew installs only the newest
+    static bool takesVersions(Kind k);              // brew and pkgman install only the newest
 
     static Argv install(Kind k, const std::vector<fleet::PackageRef> &refs, bool downgrade = false);
     static Argv remove(Kind k, const std::vector<fleet::PackageRef> &refs);
@@ -48,7 +48,8 @@ public:
     static bool succeeded(Kind k, int exitCode);    // zypper has codes that say "done, and a restart is needed"
     static Argv query(Kind k, const std::string &name);
     // The installed version from a query's output: "" when it is not installed, nullopt when the tool cannot say.
-    static std::optional<std::string> versionFrom(Kind k, const std::string &output, int exitCode);
+    // `name`: the package asked about; pkgman lists every one whose name has it in it.
+    static std::optional<std::string> versionFrom(Kind k, const std::string &output, int exitCode, const std::string &name = {});
     // How to ask the tool whether a < b; empty when it has no way (then only equal versions compare).
     static Argv compare(Kind k, const std::string &a, const std::string &b);
     // From a comparison's outcome: <0 when a is older than b, >=0 when it is not (apt cannot tell equal from newer:

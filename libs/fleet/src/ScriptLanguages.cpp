@@ -15,8 +15,8 @@ constexpr std::string_view kBom = "\xEF\xBB\xBF";
 
 std::vector<Def> makeTable()
 {
-    const std::vector<std::string> unix{"macos", "linux"}, everywhere{"macos", "linux", "windows"}, windows{"windows"};
-    const std::vector<std::string> shells{"macos", "linux", "macosx"}, batch{"windows", "windows9x"}, apple{"macos", "macosx", "macos9"};   // the last ones: docs/old-systems.md
+    const std::vector<std::string> unix{"macos", "linux", "haiku"}, everywhere{"macos", "linux", "windows", "haiku"}, windows{"windows"};
+    const std::vector<std::string> shells{"macos", "linux", "haiku", "macosx"}, batch{"windows", "windows9x"}, apple{"macos", "macosx", "macos9"};   // the last ones: docs/old-systems.md
     const auto Lf = Def::Eol::Lf, Crlf = Def::Eol::Crlf;
     // None of them reads a profile, an rc file or an options variable (the agent also scrubs the environment).
     return {
@@ -42,7 +42,7 @@ std::vector<Def> makeTable()
 }
 
 struct PlatformName { const char *id, *name; };
-const PlatformName kPlatforms[] = {{"macos", "macOS"}, {"linux", "Linux"}, {"windows", "Windows"}, {"windows9x", "Windows 3.1 to 8.1 (old client)"}, {"macosx", "old Mac OS X"}, {"macos9", "Mac OS 9"}};
+const PlatformName kPlatforms[] = {{"macos", "macOS"}, {"linux", "Linux"}, {"windows", "Windows"}, {"haiku", "Haiku"}, {"windows9x", "Windows 3.1 to 8.1 (old client)"}, {"macosx", "old Mac OS X"}, {"macos9", "Mac OS 9"}};
 
 std::string_view firstLine(std::string_view body)
 {

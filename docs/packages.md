@@ -30,7 +30,7 @@ updates are a third thing, with a yes of their own (`os_updates`, [below](#the-o
 "guest_tools": {"auto": true}
 ```
 
-- `manager`: `auto` (the first found of apt, dnf, zypper, yum, brew, winget) or one of them.
+- `manager`: `auto` (the first found of apt, dnf, zypper, yum, brew, winget, pkgman) or one of them.
 - `enabled` and `remove` are on unless the settings say otherwise; nothing happens without a grant for the package.
 - `upgrade`: installing every waiting update needs its own yes, because it goes past the grants: it touches whatever is installed. Updating
   named packages needs only their grants.
@@ -49,6 +49,7 @@ only from `/usr/bin`, `/bin`, `/usr/sbin` and `/sbin`, which is also their whole
 | dnf / yum | `dnf -y install name-version` (`downgrade` to go back) | `dnf -y remove name` | `dnf -y makecache` | `rpm -q` |
 | zypper | `zypper -n install name=version` (`--oldpackage`) | `zypper -n remove name` | `zypper -n refresh` | `rpm -q` |
 | brew | `brew install name` (newest only) | `brew uninstall name` | `brew update` | `brew list --versions` |
+| pkgman (Haiku) | `pkgman install -y name` (newest only) | `pkgman uninstall -y name` | `pkgman refresh` | `pkgman search -i -D -s name` |
 | winget | `winget install --exact --silent --scope machine --source winget --id name [--version v]` | `winget uninstall ...` | `winget source update` | none |
 
 Names are a letter or digit, then letters, digits and `+ . _ -`, and never end in `-` (apt reads a trailing `-` in an

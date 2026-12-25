@@ -90,7 +90,7 @@ const std::vector<SettingsSchema::Entry> &SettingsSchema::entries()
         {"source.url", P, T::Text, 0, 2000},
         {"policy_repo", P, T::Text, 0, 200},
         {"policy_ref", P, T::Text, 0, 200},
-        {"os_packages.manager", P, T::Choice, 0, 0, {"auto", "apt", "dnf", "yum", "zypper", "brew", "winget"}},
+        {"os_packages.manager", P, T::Choice, 0, 0, {"auto", "apt", "dnf", "yum", "zypper", "brew", "winget", "pkgman"}},
         {"os_packages.upgrade", P, T::Flag},
         {"guest_tools.auto", P, T::Flag},
         {"nearby", P, T::Object},

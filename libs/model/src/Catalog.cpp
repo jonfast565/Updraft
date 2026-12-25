@@ -285,7 +285,7 @@ bool Grant::validHost(std::string_view host) { return plain(host, 253, ".-") && 
 
 const std::vector<std::string> &Grant::managers()
 {
-    static const std::vector<std::string> all{"apt", "dnf", "yum", "zypper", "brew", "winget"};
+    static const std::vector<std::string> all{"apt", "dnf", "yum", "zypper", "brew", "winget", "pkgman"};
     return all;
 }
 

@@ -261,6 +261,8 @@ public:
         if (tracing) before = vars;
         const OpOutcome o = (*impl)(env, a);
         if (tracing) traceOp(in, a.a, o, before, rowsBefore);
+        warnings.insert(warnings.end(), env.warnings.begin(), env.warnings.end());   // what the operation had to say
+        env.warnings.clear();
         if (o.crash) return Flow::Crash;
         // "crash before execute" on an op that never reached its journal write (nothing to do) still counts
         if (opt.fault.crashAtOp == idx && opt.fault.crashBeforeExecute) return Flow::Crash;

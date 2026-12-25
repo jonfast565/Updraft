@@ -130,6 +130,9 @@ std::string OsVersion::prettyName()
     const std::string display = registryString(v.build >= 19042 ? L"DisplayVersion" : L"ReleaseId");
     if (!display.empty()) out += " Version " + display;
     return out;
+#elif defined(__HAIKU__)
+    struct utsname u {};
+    return ::uname(&u) == 0 ? "Haiku " + Text::replaceAll(u.release, "~", "/") : "Haiku";   // R1~beta6 is R1/beta6
 #else
     struct utsname u {};
     const std::string fallback = ::uname(&u) == 0 ? std::string(u.sysname) + " " + u.release : "unknown";

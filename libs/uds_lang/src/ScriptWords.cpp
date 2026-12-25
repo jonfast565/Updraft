@@ -63,7 +63,7 @@ const Words &ScriptWords::flowWords()
 
 const Words &ScriptWords::predicates()
 {
-    static const Words w = {"IsWindows", "IsMacOS", "IsLinux", "FileExists", "DirExists", "Silent"};
+    static const Words w = {"IsWindows", "IsMacOS", "IsLinux", "IsHaiku", "FileExists", "DirExists", "Silent"};
     return w;
 }
 

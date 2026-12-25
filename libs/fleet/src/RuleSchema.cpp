@@ -20,7 +20,7 @@ const std::vector<ObjectDef> &RuleSchema::objects()
         {"os", "The operating system", false,
          {{"version", FieldType::Text, "os.version", {}, "Product name and version, e.g. macOS 27.2"},
           {"kernel", FieldType::Text, "os.kernel", {}, "Kernel version"},
-          {"package_manager", FieldType::Text, "os.package_manager", {}, "apt, dnf, yum, zypper, brew, winget or none (with os_packages on)"},
+          {"package_manager", FieldType::Text, "os.package_manager", {}, "apt, dnf, yum, zypper, brew, winget, pkgman or none (with os_packages on)"},
           {"reboot_pending", FieldType::Choice, "os.reboot_pending", {}, "Whether the system waits for a restart to finish an update (with report.posture on)", true, kYesNo},
           {"updates_pending", FieldType::Number, "os.updates_pending", {}, "Updates the OS already knows of and has not installed (with report.posture on)", true},
           {"updates_waiting", FieldType::Text, "os.updates_waiting", {}, "The KB numbers of those, or none (Windows, with report.posture on)", true},

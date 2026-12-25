@@ -26,6 +26,8 @@
 #include <IOKit/IOKitLib.h>
 #include <IOKit/network/IOEthernetController.h>
 #include <IOKit/network/IOEthernetInterface.h>
+#elif defined(__HAIKU__)
+#include <net/if_dl.h>
 #else
 #include <netpacket/packet.h>
 #endif
@@ -108,11 +110,13 @@ std::vector<NetworkCard> NetworkCard::all()
 
 namespace {
 
-// A card, by the system's own naming: macOS calls wired and wireless ones en0, en1...; Linux links a real device.
+// A card, by the system's own naming: macOS calls wired and wireless ones en0, en1...; Linux links a real device, and Haiku's name is one.
 bool isCard(const std::string &name)
 {
 #ifdef __APPLE__
     return name.starts_with("en") && name.size() > 2 && std::all_of(name.begin() + 2, name.end(), [](char c) { return c >= '0' && c <= '9'; });
+#elif defined(__HAIKU__)
+    return name.starts_with("/dev/net/");
 #else
     std::error_code ec;
     return std::filesystem::exists("/sys/class/net/" + name + "/device", ec);
@@ -138,6 +142,12 @@ std::map<std::string, std::string> hardwareAddresses()
     }
     IOObjectRelease(it);
     return out;
+}
+#elif defined(__HAIKU__)
+std::string macOf(const sockaddr *a)
+{
+    const auto *link = reinterpret_cast<const sockaddr_dl *>(a);
+    return a->sa_family == AF_LINK && link->sdl_alen == 6 ? macText(LLADDR(link)) : std::string();
 }
 #else
 std::string macOf(const sockaddr *a)

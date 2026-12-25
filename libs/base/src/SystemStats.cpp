@@ -13,6 +13,8 @@
 #  include <mach/mach.h>
 #  include <sys/sysctl.h>
 #  include <unistd.h>
+#elif defined(__HAIKU__)
+#  include <OS.h>
 #endif
 
 namespace updraft::base {
@@ -137,6 +139,15 @@ SystemStats::CpuTimes SystemStats::cpuTimes()
     for (unsigned i = 0; i < CPU_STATE_MAX; ++i) t.total += info.cpu_ticks[i];
     t.busy = t.total - info.cpu_ticks[CPU_STATE_IDLE];
     t.valid = t.total > 0;
+#elif defined(__HAIKU__)
+    system_info si{};
+    if (get_system_info(&si) != B_OK || si.cpu_count == 0) return t;
+    std::vector<cpu_info> cpus(si.cpu_count);
+    if (get_cpu_info(0, si.cpu_count, cpus.data()) != B_OK) return t;
+    for (const cpu_info &c : cpus) t.busy += std::uint64_t(std::max<bigtime_t>(c.active_time, 0));
+    t.total = std::uint64_t(system_time()) * si.cpu_count;   // microseconds since the start, for each processor
+    t.busy = std::min(t.busy, t.total);
+    t.valid = t.total > 0;
 #else
     if (const auto text = Fs::readFile("/proc/stat", 1 << 20)) t = parseProcStat(*text);
 #endif
@@ -157,6 +168,11 @@ SystemStats::Space SystemStats::memory()
     const std::int64_t pages = std::int64_t(vm.internal_page_count) - std::int64_t(vm.purgeable_count) + std::int64_t(vm.wire_count) + std::int64_t(vm.compressor_page_count);
     s.totalBytes = total;
     s.usedBytes = std::clamp<std::int64_t>(pages * std::int64_t(sysconf(_SC_PAGESIZE)), 0, total);
+#elif defined(__HAIKU__)
+    system_info si{};
+    if (get_system_info(&si) != B_OK) return s;
+    s.totalBytes = std::int64_t(si.max_pages) * B_PAGE_SIZE;
+    s.usedBytes = std::clamp<std::int64_t>((std::int64_t(si.used_pages) - std::int64_t(si.cached_pages)) * B_PAGE_SIZE, 0, s.totalBytes);
 #else
     if (const auto text = Fs::readFile("/proc/meminfo", 1 << 20)) s = parseMeminfo(*text);
 #endif

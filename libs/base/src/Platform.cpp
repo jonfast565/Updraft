@@ -47,6 +47,19 @@ std::string firstLine(const char *path)
     if (f) std::getline(f, line);
     return Text::trimmed(line);
 }
+#elif defined(__HAIKU__)
+// Haiku gives a computer no id, and every new installation has the same host name: a random one is made once and kept.
+std::string keptId(const std::string &file)
+{
+    const auto kept = [&file] { return Text::trimmed(Fs::readFile(file, 256).value_or("")); };
+    if (const std::string id = kept(); !id.empty()) return id;
+    if (!Fs::makeDirs(Fs::utf8(Fs::path(file).parent_path()))) return {};
+    if (FILE *f = std::fopen(file.c_str(), "wx")) {   // only the first of two programs makes it
+        std::fputs((Crypto::sha256Hex(Crypto::randomBytes(32)) + "\n").c_str(), f);
+        std::fclose(f);
+    }
+    return kept();
+}
 #elif defined(_WIN32)
 std::string machineGuid()
 {
@@ -69,6 +82,8 @@ Os Platform::currentOs()
     return Os::MacOS;
 #elif defined(__linux__)
     return Os::Linux;
+#elif defined(__HAIKU__)
+    return Os::Haiku;
 #else
     return Os::Unknown;
 #endif
@@ -102,6 +117,7 @@ std::string Platform::osName(Os os)
     case Os::Windows: return "windows";
     case Os::MacOS: return "macos";
     case Os::Linux: return "linux";
+    case Os::Haiku: return "haiku";
     case Os::Unknown: break;
     }
     return "unknown";
@@ -129,6 +145,8 @@ std::string Platform::rawMachineId()
     return dbus.empty() ? firstLine("/etc/machine-id") : dbus;
 #elif defined(_WIN32)
     return machineGuid();
+#elif defined(__HAIKU__)
+    return keptId("/boot/system/settings/updraft/machine-id");
 #else
     return {};
 #endif

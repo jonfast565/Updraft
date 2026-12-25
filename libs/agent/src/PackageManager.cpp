@@ -25,6 +25,7 @@ const Backend kBackends[] = {
     {Kind::Apt, "apt", "apt-get", true, true},       {Kind::Dnf, "dnf", "dnf", true, true},
     {Kind::Zypper, "zypper", "zypper", true, true},  {Kind::Yum, "yum", "yum", true, true},
     {Kind::Brew, "brew", "brew", false, false},      {Kind::Winget, "winget", "winget", false, true},
+    {Kind::Pkgman, "pkgman", "pkgman", true, false},   // Haiku
 };
 
 const Backend &backend(Kind k) { return *std::find_if(std::begin(kBackends), std::end(kBackends), [k](const Backend &b) { return b.kind == k; }); }
@@ -44,6 +45,18 @@ Argv withRefs(Argv head, Kind k, const std::vector<fleet::PackageRef> &refs)
 {
     for (const auto &r : refs) head.push_back(k == Kind::Winget ? r.name : spec(k, r));
     return head;
+}
+
+// Rows of "<system>    bash  5.3.015-1  x86_64" below a heading, or "No matching packages found."
+std::optional<std::string> pkgmanVersion(const std::string &output, const std::string &name)
+{
+    if (output.starts_with("No matching packages")) return std::string();
+    if (!output.starts_with("Repository ")) return std::nullopt;
+    for (const std::string &line : Text::split(output, '\n')) {
+        const Argv words = base::Process::splitCommand(line);
+        if (words.size() == 4 && words[0] == "<system>" && words[1] == name) return words[2];
+    }
+    return std::string();
 }
 
 } // namespace
@@ -145,6 +158,7 @@ Argv PackageManager::install(Kind k, const std::vector<fleet::PackageRef> &refs,
     case Kind::Dnf: case Kind::Yum: return withRefs({backend(k).tool, "-y", downgrade ? "downgrade" : "install"}, k, refs);
     case Kind::Zypper: return withRefs(downgrade ? Argv{"zypper", "-n", "install", "--oldpackage"} : Argv{"zypper", "-n", "install"}, k, refs);
     case Kind::Brew: return withRefs({"brew", "install"}, k, refs);
+    case Kind::Pkgman: return withRefs({"pkgman", "install", "-y"}, k, refs);
     case Kind::Winget: {
         // the grant is the consent: unattended winget must accept the package and source agreements.
         // Machine-wide, for every user: the agent runs as SYSTEM, whose own profile no one logs on to. The community
@@ -173,6 +187,7 @@ Argv PackageManager::remove(Kind k, const std::vector<fleet::PackageRef> &refs)
     case Kind::Dnf: case Kind::Yum: return withRefs({backend(k).tool, "-y", "remove"}, k, names);
     case Kind::Zypper: return withRefs({"zypper", "-n", "remove"}, k, names);
     case Kind::Brew: return withRefs({"brew", "uninstall"}, k, names);
+    case Kind::Pkgman: return withRefs({"pkgman", "uninstall", "-y"}, k, names);
     case Kind::Winget: return {"winget", "uninstall", "--exact", "--silent", "--disable-interactivity", "--accept-source-agreements", "--id", names.empty() ? std::string() : names[0].name};
     }
     return {};
@@ -185,6 +200,7 @@ Argv PackageManager::refresh(Kind k)
     case Kind::Dnf: case Kind::Yum: return {backend(k).tool, "-y", "makecache"};
     case Kind::Zypper: return {"zypper", "-n", "refresh"};
     case Kind::Brew: return {"brew", "update"};
+    case Kind::Pkgman: return {"pkgman", "refresh"};
     case Kind::Winget: return {"winget", "source", "update", "--disable-interactivity"};
     }
     return {};
@@ -211,6 +227,7 @@ Argv PackageManager::upgrade(Kind k, const std::vector<fleet::PackageRef> &refs)
     case Kind::Dnf: case Kind::Yum: return withRefs({backend(k).tool, "-y", "upgrade"}, k, refs);
     case Kind::Zypper: return withRefs({"zypper", "-n", "update"}, k, refs);
     case Kind::Brew: return withRefs({"brew", "upgrade", "--formula"}, k, refs);
+    case Kind::Pkgman: return withRefs({"pkgman", "update", "-y"}, k, refs);
     case Kind::Winget: {   // machine-wide and from the community source, as install does; never --allow-reboot
         Argv a = {"winget", "upgrade", "--silent", "--disable-interactivity", "--accept-package-agreements", "--accept-source-agreements",
                   "--scope", "machine", "--source", "winget"};
@@ -243,10 +260,11 @@ Argv PackageManager::query(Kind k, const std::string &name)
     if (k == Kind::Apt) return {"dpkg-query", "-W", "-f=${Status}|${Version}", name};
     if (rpmFamily(k)) return {"rpm", "-q", "--qf", "%{EPOCH}:%{VERSION}-%{RELEASE}", name};
     if (k == Kind::Brew) return {"brew", "list", "--versions", name};
+    if (k == Kind::Pkgman) return {"pkgman", "search", "-i", "-D", "-s", "name", name};
     return {};
 }
 
-std::optional<std::string> PackageManager::versionFrom(Kind k, const std::string &output, int exitCode)
+std::optional<std::string> PackageManager::versionFrom(Kind k, const std::string &output, int exitCode, const std::string &name)
 {
     const std::string out = Text::trimmed(output);
     if (k == Kind::Winget) return std::nullopt;
@@ -257,6 +275,7 @@ std::optional<std::string> PackageManager::versionFrom(Kind k, const std::string
         return out.substr(0, bar).ends_with(" installed") ? out.substr(bar + 1) : std::string();
     }
     if (rpmFamily(k)) return out.starts_with("(none):") ? out.substr(7) : out;
+    if (k == Kind::Pkgman) return pkgmanVersion(out, name);
     const std::size_t space = out.find_last_of(' ');   // brew: "cowsay 3.04_1" (the newest last)
     return space == std::string::npos ? std::string() : out.substr(space + 1);
 }

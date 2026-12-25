@@ -62,8 +62,8 @@ OpOutcome linuxShortcut(OpEnv &env, Shortcut s)
     return JournaledFile::write(env, "CreateShortcut", s.path, text, 0755);
 }
 
-// An app bundle: a symbolic link, which Finder, Launchpad and the Dock treat like the app itself.
-OpOutcome macAppLink(OpEnv &env, const Shortcut &s)
+// An app bundle, or a program on Haiku: a symbolic link, which Finder, Launchpad and the Dock treat like the app itself.
+OpOutcome linkTo(OpEnv &env, const Shortcut &s)
 {
     if (s.path == s.target) return {};   // installed right there already
     if (Files::existsAny(s.path)) {
@@ -86,8 +86,17 @@ OpOutcome macAppLink(OpEnv &env, const Shortcut &s)
 OpOutcome macShortcut(OpEnv &env, Shortcut s)
 {
     const std::string tail = s.target.size() >= 4 ? s.target.substr(s.target.size() - 4) : std::string();
-    if (Text::equalsIgnoreCase(tail, ".app") && Text::trimmedUnicode(s.args).empty()) return macAppLink(env, s);
+    if (Text::equalsIgnoreCase(tail, ".app") && Text::trimmedUnicode(s.args).empty()) return linkTo(env, s);
     if (!s.path.ends_with(".command")) s.path += ".command";
+    std::vector<std::string> words;
+    for (const std::string &w : s.argv) words.push_back(SystemRules::shellArg(w));
+    return JournaledFile::write(env, "CreateShortcut", s.path, "#!/bin/sh\nexec " + Text::join(words, " ") + " \"$@\"\n", 0755);
+}
+
+// Deskbar's menu is a folder of links. One can't carry arguments: then it is a small script.
+OpOutcome haikuShortcut(OpEnv &env, const Shortcut &s)
+{
+    if (Text::trimmedUnicode(s.args).empty()) return linkTo(env, s);
     std::vector<std::string> words;
     for (const std::string &w : s.argv) words.push_back(SystemRules::shellArg(w));
     return JournaledFile::write(env, "CreateShortcut", s.path, "#!/bin/sh\nexec " + Text::join(words, " ") + " \"$@\"\n", 0755);
@@ -119,6 +128,7 @@ OpOutcome opCreateShortcut(OpEnv &env, const OpArgs &a)
     if (s.hasControlChars()) return OpOutcome::fail("CreateShortcut: a value contains a control character");
     if (env.os == "linux") return linuxShortcut(env, s);
     if (env.os == "macos") return macShortcut(env, s);
+    if (env.os == "haiku") return haikuShortcut(env, s);
     return windowsShortcut(env, s);
 }
 
@@ -164,7 +174,7 @@ OpOutcome opAddUninstallEntry(OpEnv &env, const OpArgs &a)
     const std::string &id = a.a[0];
     if (!validEntryId(id)) return OpOutcome::fail("invalid uninstall entry id '" + id + "'");
     if (env.os == "windows") return windowsUninstallEntry(env, a);
-    const std::string dir = env.sys.home + (env.os == "macos" ? "/Library/Application Support/Updraft/installed" : "/.local/share/updraft/installed");
+    const std::string dir = env.sys.home + (env.os == "macos" ? "/Library/Application Support/Updraft/installed" : env.os == "haiku" ? "/config/settings/updraft/installed" : "/.local/share/updraft/installed");
     Json rec = Json::Object{};
     rec.set("id", id).set("name", a.a[1]).set("version", a.a[2]).set("publisher", a.a[3]).set("uninstall", a.a[4]).set("location", env.outDir());
     if (!a.flagValue("modify").empty()) rec.set("modify", a.flagValue("modify"));

@@ -44,6 +44,8 @@ public:
     static std::string launchdTaskPlist(const TaskDef &t, std::string *error);
     static std::string launchdPlist(const std::string &label, const std::vector<std::string> &argv, base::Plist::Dict rest,
                                     std::string *error);
+    // A job of Haiku's launch_daemon, which reads them when it starts. Empty with *error when a word cannot be written there.
+    static std::string haikuJob(const std::string &name, const std::vector<std::string> &argv, bool onDemand, std::string *error);
     static std::string systemdTaskService(const TaskDef &t);
     static std::string systemdTaskTimer(const TaskDef &t);
 

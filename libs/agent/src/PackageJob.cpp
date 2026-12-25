@@ -279,7 +279,7 @@ std::optional<std::string> PackageJob::installed(PackageManager::Kind kind, cons
     q.environment = PackageManager::environment(kind);
     const auto x = base::Process::run(program, {argv.begin() + 1, argv.end()}, q);
     if (!x.started || x.timedOut || x.crashed) return std::nullopt;
-    return PackageManager::versionFrom(kind, x.output, x.exitCode);
+    return PackageManager::versionFrom(kind, x.output, x.exitCode, name);
 }
 
 std::optional<bool> PackageJob::older(PackageManager::Kind kind, const std::string &a, const std::string &b, const std::vector<std::string> &dirs)

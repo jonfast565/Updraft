@@ -37,7 +37,7 @@ including file, must stay inside the include root), `!macro name p1 p2 ... / !ma
 `!insertmacro name args...` (params referenced as `${p1}`), `!error "msg"`, `!warning "msg"`.
 Predefined: `${OS}` (`windows|macos|linux`), `${ARCH}` (`x64|arm64|x86`), plus `-D NAME=value` from the CLI.
 **Resolution order for `${X}`:** logic keywords (`If ElseIf Else EndIf While EndWhile ForEach EndForEach`),
-then built-in predicates (`IsWindows IsMacOS IsLinux FileExists DirExists Silent`), then `!define`s.
+then built-in predicates (`IsWindows IsMacOS IsLinux IsHaiku FileExists DirExists Silent`), then `!define`s.
 Anything else is an "undefined constant" error.
 
 ## Header
@@ -102,7 +102,7 @@ On any failure the journal is rolled back, then `.onInstFailed` runs. Uninstall:
 `${ForEach} $v from to` / `${EndForEach}` (inclusive, step +1), `Goto label`, `label:`, `Call fn`, `Return`,
 `Abort ["msg"]` (fail + roll back), `Quit` (stop now, keep what was installed).
 Conditions: `a == b`, `!=`, `<`, `<=`, `>`, `>=` (numeric when both sides are integers), `V==`, `V!=`, `V<`, `V<=`, `V>`, `V>=`
-(semver compare), `${IsWindows}`, `${IsMacOS}`, `${IsLinux}`, `${FileExists} p`, `${DirExists} p`, `${Silent}`,
+(semver compare), `${IsWindows}`, `${IsMacOS}`, `${IsLinux}`, `${IsHaiku}`, `${FileExists} p`, `${DirExists} p`, `${Silent}`,
 prefix `!`, combined with `&&` (binds tighter) and `||`.
 Conditions that are constant at compile time are folded and dead branches are not emitted (they are still checked).
 

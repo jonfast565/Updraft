@@ -6,7 +6,7 @@ if(TARGET Updraft::utf8proc)
 endif()
 
 find_package(utf8proc CONFIG QUIET)
-if(TARGET utf8proc::utf8proc)
+if(TARGET utf8proc::utf8proc AND NOT HAIKU)   # HaikuPorts' file names a folder that is not there
   updraft_dependency(Updraft::utf8proc utf8proc::utf8proc)
   return()
 endif()

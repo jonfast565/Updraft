@@ -305,16 +305,16 @@ before Perl, Ruby, Node.js and AppleScript does not start with one of those in i
 
 | `interpreter` | Language | Extensions | `#!` names | Runs on | Run as | New files | Refused as |
 |---|---|---|---|---|---|---|---|
-| `sh` | Shell (sh) | `.sh` | `sh` | macOS, Linux, old Mac OS X | `sh script.sh` | LF | `no-sh` |
-| `bash` | Bash | `.bash` | `bash` | macOS, Linux, old Mac OS X | `bash --noprofile --norc script.sh` | LF | `no-bash` |
-| `zsh` | Zsh | `.zsh` | `zsh` | macOS, Linux, old Mac OS X | `zsh -f script.zsh` | LF | `no-zsh` |
+| `sh` | Shell (sh) | `.sh` | `sh` | macOS, Linux, Haiku, old Mac OS X | `sh script.sh` | LF | `no-sh` |
+| `bash` | Bash | `.bash` | `bash` | macOS, Linux, Haiku, old Mac OS X | `bash --noprofile --norc script.sh` | LF | `no-bash` |
+| `zsh` | Zsh | `.zsh` | `zsh` | macOS, Linux, Haiku, old Mac OS X | `zsh -f script.zsh` | LF | `no-zsh` |
 | `powershell` | Windows PowerShell | `.ps1` | `powershell` | Windows | `powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File script.ps1` | LF, agent adds a UTF-8 BOM | `no-powershell` |
-| `pwsh` | PowerShell 7 | `.ps1` | `pwsh` | macOS, Linux, Windows | `pwsh -NoProfile -NonInteractive -File script.ps1` | LF, agent adds a UTF-8 BOM | `no-pwsh` |
+| `pwsh` | PowerShell 7 | `.ps1` | `pwsh` | macOS, Linux, Windows, Haiku | `pwsh -NoProfile -NonInteractive -File script.ps1` | LF, agent adds a UTF-8 BOM | `no-pwsh` |
 | `cmd` | Windows batch (cmd) | `.cmd`, `.bat` | - | Windows, Windows 3.1 to 8.1 (old client) | `cmd /d /c script.cmd` | CRLF | `no-cmd` |
-| `python3` | Python 3 | `.py` | `python3`, `python` | macOS, Linux, Windows | `python3 -I script.py` | LF | `no-python` |
-| `perl` | Perl | `.pl` | `perl`, `perl5` | macOS, Linux | `perl -f script.pl` | LF | `no-perl` |
-| `ruby` | Ruby | `.rb` | `ruby`, `ruby2`, `ruby3` | macOS, Linux | `ruby --disable=rubyopt script.rb` | LF | `no-ruby` |
-| `node` | JavaScript (Node.js) | `.js`, `.cjs` | `node`, `nodejs` | macOS, Linux, Windows | `node script.cjs` | LF | `no-node` |
+| `python3` | Python 3 | `.py` | `python3`, `python` | macOS, Linux, Windows, Haiku | `python3 -I script.py` | LF | `no-python` |
+| `perl` | Perl | `.pl` | `perl`, `perl5` | macOS, Linux, Haiku | `perl -f script.pl` | LF | `no-perl` |
+| `ruby` | Ruby | `.rb` | `ruby`, `ruby2`, `ruby3` | macOS, Linux, Haiku | `ruby --disable=rubyopt script.rb` | LF | `no-ruby` |
+| `node` | JavaScript (Node.js) | `.js`, `.cjs` | `node`, `nodejs` | macOS, Linux, Windows, Haiku | `node script.cjs` | LF | `no-node` |
 | `osascript` | AppleScript | `.applescript` | `osascript` | macOS, old Mac OS X, Mac OS 9 | `osascript script.applescript` | LF | `no-applescript` |
 
 - **Recognised** by the `#!` line first, then the extension. `.ps1` is Windows PowerShell unless the first line says `pwsh`. An

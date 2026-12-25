@@ -273,6 +273,8 @@ std::string Daemon::serviceText(const ServiceSpec &s)
 {
 #ifdef __APPLE__
     return ServiceUnit::launchdPlist(s);
+#elif defined(__HAIKU__)
+    return ServiceUnit::haikuJob(s);
 #else
     return ServiceUnit::systemdUnit(s);
 #endif
@@ -315,6 +317,8 @@ int Daemon::installService(const std::string &configPath, Scope scope, bool remo
     std::cerr << "wrote " << path << "\n";
 #ifdef __APPLE__
     std::cerr << "enable with: launchctl bootstrap " << (scope == Scope::System ? "system" : "gui/$(id -u)") << " " << path << "\n";
+#elif defined(__HAIKU__)
+    std::cerr << "it runs from the next restart of this computer\n";   // launch_daemon reads its jobs only then
 #else
     std::cerr << "enable with: systemctl " << (scope == Scope::User ? "--user " : "") << "enable --now updraftd.service\n";
 #endif

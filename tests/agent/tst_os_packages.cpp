@@ -151,6 +151,10 @@ public:
         UPDRAFT_COMPARE(PackageManager::upgrade(Kind::Dnf, named), (V{"dnf", "-y", "upgrade", "htop", "tmux"}));
         UPDRAFT_COMPARE(PackageManager::upgrade(Kind::Zypper, named), (V{"zypper", "-n", "update", "htop", "tmux"}));
         UPDRAFT_COMPARE(PackageManager::upgrade(Kind::Brew, named), (V{"brew", "upgrade", "--formula", "htop", "tmux"}));
+        UPDRAFT_COMPARE(PackageManager::upgrade(Kind::Pkgman, named), (V{"pkgman", "update", "-y", "htop", "tmux"}));
+        UPDRAFT_COMPARE(PackageManager::install(Kind::Pkgman, named), (V{"pkgman", "install", "-y", "htop", "tmux"}));
+        UPDRAFT_COMPARE(PackageManager::remove(Kind::Pkgman, named), (V{"pkgman", "uninstall", "-y", "htop", "tmux"}));
+        REQUIRE(!PackageManager::takesVersions(Kind::Pkgman));
         REQUIRE(PackageManager::wingetSays(-1978335212) == PackageManager::WingetSays::NotInstalled);
         REQUIRE(PackageManager::wingetSays(-1978335189) == PackageManager::WingetSays::Newest);
         REQUIRE(PackageManager::wingetSays(1) == PackageManager::WingetSays::Other);
@@ -175,6 +179,15 @@ public:
         UPDRAFT_COMPARE(PackageManager::versionFrom(Kind::Brew, "cowsay 3.04_1", 0), std::optional<std::string>("3.04_1"));
         UPDRAFT_COMPARE(PackageManager::versionFrom(Kind::Brew, "", 1), std::optional<std::string>(""));
         UPDRAFT_COMPARE(PackageManager::versionFrom(Kind::Winget, "", 0), std::optional<std::string>());
+        // pkgman lists every package whose name has the word in it, and may list one that is only in a user's own folder
+        const std::string listed = "Repository  Name           Version    Arch  \n------------------\n<system>    bash           5.3.015-1  x86_64\n"
+                                   "<system>    bash_devel     5.3.016-1  x86_64\n<home>      bash_old       4.0-1      x86_64\n";
+        UPDRAFT_COMPARE(PackageManager::versionFrom(Kind::Pkgman, listed, 0, "bash"), std::optional<std::string>("5.3.015-1"));
+        UPDRAFT_COMPARE(PackageManager::versionFrom(Kind::Pkgman, listed, 0, "bash_devel"), std::optional<std::string>("5.3.016-1"));
+        UPDRAFT_COMPARE(PackageManager::versionFrom(Kind::Pkgman, listed, 0, "bas"), std::optional<std::string>(""));
+        UPDRAFT_COMPARE(PackageManager::versionFrom(Kind::Pkgman, listed, 0, "bash_old"), std::optional<std::string>(""));
+        UPDRAFT_COMPARE(PackageManager::versionFrom(Kind::Pkgman, "No matching packages found.\n", 0, "doom"), std::optional<std::string>(""));
+        UPDRAFT_COMPARE(PackageManager::versionFrom(Kind::Pkgman, "something else", 0, "bash"), std::optional<std::string>());
         REQUIRE(PackageManager::sameVersion("2:12.5.0-1", "12.5.0-1"));   // dnf wrote it without the epoch
         REQUIRE(!PackageManager::sameVersion("12.5.0-1", "2:12.5.0-1"));
         UPDRAFT_COMPARE(PackageManager::compareFrom(Kind::Apt, "", 0), std::optional<int>(-1));

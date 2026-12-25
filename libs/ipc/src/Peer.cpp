@@ -94,7 +94,7 @@ Peer Peer::of(std::intptr_t handle)
 {
     Peer p;
     if (handle < 0) return p;
-#if defined(__linux__)
+#if defined(__linux__) || defined(__HAIKU__)
     struct ucred cr{};
     socklen_t len = sizeof cr;
     if (::getsockopt(int(handle), SOL_SOCKET, SO_PEERCRED, &cr, &len) != 0) return p;   // untested

@@ -52,6 +52,8 @@ std::string systemBase()
     return slashes(env("ProgramData", "C:/ProgramData")) + "/" + kApp;
 #elif defined(__APPLE__)
     return std::string("/Library/Application Support/") + kApp;
+#elif defined(__HAIKU__)
+    return "/boot/system/var/updraft";
 #else
     return "/var/lib/updraft";
 #endif
@@ -67,6 +69,8 @@ std::string AppPaths::userDataHome()
     return slashes(env("LOCALAPPDATA"));
 #elif defined(__APPLE__)
     return home() + "/Library/Application Support";
+#elif defined(__HAIKU__)
+    return home() + "/config/settings";
 #else
     return xdg("XDG_DATA_HOME", home() + "/.local/share");
 #endif
@@ -78,6 +82,8 @@ std::string AppPaths::userCacheHome()
     return slashes(env("LOCALAPPDATA")) + "/cache";
 #elif defined(__APPLE__)
     return home() + "/Library/Caches";
+#elif defined(__HAIKU__)
+    return home() + "/config/cache";
 #else
     return xdg("XDG_CACHE_HOME", home() + "/.cache");
 #endif
@@ -89,6 +95,8 @@ std::string AppPaths::cacheDir(Scope scope)
 {
 #if defined(__linux__)
     if (scope == Scope::System) return "/var/cache/updraft";
+#elif defined(__HAIKU__)
+    if (scope == Scope::System) return "/boot/system/cache/updraft";
 #endif
     if (scope == Scope::User) return userCacheHome() + "/" + kApp;
     return stateDir(scope) + "/cache";
@@ -100,6 +108,8 @@ std::string AppPaths::logDir(Scope scope)
     if (scope == Scope::System) return "/var/log/updraft";
 #elif defined(__APPLE__)
     if (scope == Scope::System) return std::string("/Library/Logs/") + kApp;
+#elif defined(__HAIKU__)
+    if (scope == Scope::System) return "/boot/system/var/log/updraft";
 #endif
     return stateDir(scope) + "/logs";
 }
@@ -112,6 +122,8 @@ std::string AppPaths::ipcSocketName(Scope scope)
     return scope == Scope::System ? "updraft-system" : "updraft-user-" + env("USERNAME");
 #elif defined(__APPLE__)
     return scope == Scope::System ? "/var/run/updraft.sock" : userBase() + "/updraft.sock";
+#elif defined(__HAIKU__)
+    return (scope == Scope::System ? systemBase() : userBase()) + "/updraft.sock";   // there is no /run
 #else
     if (scope == Scope::System) return "/run/updraft.sock";
     std::string rt = xdg("XDG_RUNTIME_DIR", {});

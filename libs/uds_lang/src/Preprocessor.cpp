@@ -24,7 +24,7 @@ constexpr std::size_t kMaxLineChars = 65536;
 const std::set<U16> &reserved()
 {
     static const std::set<U16> s = {u"If", u"ElseIf", u"Else", u"EndIf", u"While", u"EndWhile", u"ForEach", u"EndForEach",
-                                    u"IsWindows", u"IsMacOS", u"IsLinux", u"FileExists", u"DirExists", u"Silent"};
+                                    u"IsWindows", u"IsMacOS", u"IsLinux", u"IsHaiku", u"FileExists", u"DirExists", u"Silent"};
     return s;
 }
 

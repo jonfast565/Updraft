@@ -109,11 +109,11 @@ struct UPDRAFT_AGENT_EXPORT AgentConfig {
     } downloads;
     NetbootConfig netboot;                              // the boot server role (NetbootConfig.h): off by default
     NearbyConfig nearby;                                // packages from and for the machines nearby: off by default
-    // OS packages (apt, dnf, zypper, brew, winget), installed as this agent's user (root for the system package managers). Only those
+    // OS packages (apt, dnf, zypper, brew, winget, pkgman), installed as this agent's user (root for the system package managers). Only those
     // the catalogue has a grant for.
     struct OsPackages {
         bool enabled = true;
-        std::string manager = "auto";            // auto | apt | dnf | yum | zypper | brew | winget
+        std::string manager = "auto";            // auto | apt | dnf | yum | zypper | brew | winget | pkgman
         bool remove = true;
         bool upgrade = false;                    // upgrading everything needs its own yes: it goes past the grants
         int timeoutMinutes = 30;

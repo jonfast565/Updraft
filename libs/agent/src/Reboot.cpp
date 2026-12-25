@@ -9,6 +9,8 @@
 #elif defined(__APPLE__)
 #include <sys/sysctl.h>
 #include <time.h>
+#elif defined(__HAIKU__)
+#include <OS.h>
 #else
 #include <time.h>
 #endif
@@ -36,6 +38,9 @@ BootMark BootMark::now()
 }
 
 std::vector<std::string> Reboot::command() { return {"/sbin/shutdown", "-r", "now"}; }
+#elif defined(__HAIKU__)
+BootMark BootMark::now() { return {{}, std::int64_t(system_time() / 1000)}; }   // the time it started changes with the clock
+std::vector<std::string> Reboot::command() { return {"/bin/shutdown", "-r"}; }
 #else
 BootMark BootMark::now()
 {
