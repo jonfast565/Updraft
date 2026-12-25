@@ -14,8 +14,10 @@ public:
     static std::unique_ptr<KmsScreen> open(std::string *why);
     ~KmsScreen();
     std::vector<Display> displays();
+    struct Pointer { std::shared_ptr<Picture> image; int left = 0, top = 0; };   // no image: none is shown apart from the picture
     // null with a reason, or with none when that monitor shows nothing just now.
-    std::shared_ptr<Picture> grab(int display, std::string *why);
+    // With `apart` the pointer goes there, and is not drawn in.
+    std::shared_ptr<Picture> grab(int display, std::string *why, Pointer *apart = nullptr);
 
 private:
     KmsScreen();

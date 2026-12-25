@@ -87,6 +87,9 @@ std::string DeskBroker::ownerRefusal(const fleet::Command &c) const
     return relayIsOurs(c.desktop.relay) ? "" : "relay-host";
 }
 
+// What the system could do but hasn't been allowed to is not the same as what it can't: the first has a switch, on that machine.
+std::string DeskBroker::lacks(const std::string &why, const char *unsupported) { return why.starts_with("allow ") ? "no-permission" : unsupported; }
+
 std::string DeskBroker::trayRefusal(const fleet::Command &c) const
 {
     if (!present(m_tray)) return m_host.nobody() ? "no-user" : "no-tray";
@@ -94,16 +97,16 @@ std::string DeskBroker::trayRefusal(const fleet::Command &c) const
     if (m_tray.state == "no-user") return "no-user";
     if (m_tray.state != "active") return "session-unknown";
     const bool macro = c.action == fleet::CommandAction::Macro;
-    if (!macro && !m_tray.view.empty()) return "view-unsupported";
+    if (!macro && !m_tray.view.empty()) return lacks(m_tray.view, "view-unsupported");
     const bool control = macro || c.desktop.scope == fleet::DesktopGrant::Scope::Control;
-    return control && !m_tray.control.empty() ? "control-unsupported" : "";
+    return control && !m_tray.control.empty() ? lacks(m_tray.control, "control-unsupported") : "";
 }
 
 // Locked or not, signed in or not: only what the system can't do stands in the way.
 std::string DeskBroker::helperRefusal(const fleet::Command &c) const
 {
-    if (!m_helper.view.empty()) return "view-unsupported";
-    return c.desktop.scope == fleet::DesktopGrant::Scope::Control && !m_helper.control.empty() ? "control-unsupported" : "";
+    if (!m_helper.view.empty()) return lacks(m_helper.view, "view-unsupported");
+    return c.desktop.scope == fleet::DesktopGrant::Scope::Control && !m_helper.control.empty() ? lacks(m_helper.control, "control-unsupported") : "";
 }
 
 bool DeskBroker::relayIsOurs(const std::string &relay) const

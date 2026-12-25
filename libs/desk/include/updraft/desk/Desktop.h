@@ -13,6 +13,7 @@ namespace updraft::desk {
 class UPDRAFT_DESK_EXPORT Desktop {
 public:
     using FrameSink = std::function<void(Frame)>;             // called on the backend's thread
+    using PointerSink = std::function<void(Pointer)>;         // the same
     using EndedFn = std::function<void(std::string reason)>;  // the system ended the sharing itself
 
     virtual ~Desktop() = default;
@@ -31,6 +32,10 @@ public:
     virtual std::vector<Display> displays() = 0;              // after open()
     virtual bool startCapture(int display, int maxFps, FrameSink sink, std::string *err) = 0;
     virtual void stopCapture() = 0;                           // no sink call begins after it returns
+
+    // Before startCapture(): from then on the pictures come without the pointer, and `sink` hears of each change of it. An empty sink: it is
+    // in the pictures again. False where this desktop can't, and then it stays in them.
+    virtual bool pointerApart(PointerSink) { return false; }
 
     // False with a reason when the system refused it; nothing else is typed in its place.
     virtual bool inject(const InputEvent &e, std::string *err) = 0;

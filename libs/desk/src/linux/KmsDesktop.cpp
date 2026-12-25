@@ -1,9 +1,11 @@
 // Linux without anybody there: the picture from the kernel, input through the kernel, as root (KmsScreen, UinputDevice).
 #include "KmsScreen.h"
+#include "PointerTeller.h"
 #include "SeatState.h"
 #include "UinputDevice.h"
 
 #include <atomic>
+#include <cmath>
 #include <mutex>
 #include <thread>
 
@@ -61,8 +63,13 @@ public:
         stopCapture();
         if (!m_open || display < 0 || std::size_t(display) >= displays().size()) { *err = "no such display"; return false; }
         m_capturing = true;
-        m_thread = std::thread([this, display, fps = std::min(maxFps, kMostFps), sink = std::move(sink)] { capture(display, fps, sink); });
+        m_thread = std::thread([this, display, fps = std::min(maxFps, kMostFps), sink = std::move(sink), apart = ApartPointer(m_pointerSink)]() mutable { capture(display, fps, sink, apart); });
         return true;
+    }
+    bool pointerApart(PointerSink sink) override
+    {
+        m_pointerSink = std::move(sink);
+        return m_pointerSink != nullptr;
     }
     void stopCapture() override
     {
@@ -78,6 +85,7 @@ public:
         if (e.kind == InputEvent::Kind::Move) {
             const std::lock_guard look(m_look);
             std::tie(at.x, at.y) = UinputDevice::place(m_sizes, e);
+            m_put = {e.display, e.x, e.y, Clock::now()};
         }
         if (!m_input.send(at, err)) return false;
         m_held.note(e);
@@ -96,6 +104,31 @@ public:
     }
 
 private:
+    struct Put { int display = 0; double x = 0, y = 0; Clock::time_point at{}; };   // where input put the pointer last
+    // The pointer as it lies on the screen. Which of its pixels points the kernel mostly doesn't say (HotSpot).
+    class ApartPointer {
+    public:
+        explicit ApartPointer(PointerSink sink) : m_teller(std::move(sink)) {}
+        explicit operator bool() const { return bool(m_teller); }
+        void look(const KmsScreen::Pointer &p, const Put &put, int display, int width, int height)
+        {
+            if (!p.image) return m_teller.tell(false, 0, 0, width, height);
+            bool news = !same(m_image.get(), *p.image);
+            if (news) {
+                m_image = p.image;
+                m_hot.see(*m_image);
+            }
+            const auto rested = Clock::now() - put.at;   // it is where it was put: a moment later, and before anybody else moved it
+            if (put.display == display && rested > std::chrono::milliseconds(120) && rested < std::chrono::milliseconds(350))
+                news = m_hot.put(int(std::lround(put.x * (width - 1))), int(std::lround(put.y * (height - 1))), p.left, p.top) || news;
+            m_teller.tell(true, p.left + m_hot.x(), p.top + m_hot.y(), width, height, news ? std::make_shared<Pointer::Look>(Pointer::Look{m_image, m_hot.x(), m_hot.y()}) : nullptr);
+        }
+
+    private:
+        PointerTeller m_teller;
+        HotSpot m_hot;
+        std::shared_ptr<Picture> m_image;
+    };
     static constexpr auto kWakesWithin = std::chrono::seconds(6);
     // With m_look held: no monitor shows anything. One that the desktop put to sleep comes back when a mouse moves.
     bool asleep()
@@ -127,7 +160,7 @@ private:
     static constexpr auto kPatience = std::chrono::seconds(20);   // nothing on the monitor: the display server is starting or the screen sleeps
 
     // The graphics driver's part belongs to one thread, so this one has a screen of its own.
-    void capture(int display, int fps, const FrameSink &sink)
+    void capture(int display, int fps, const FrameSink &sink, ApartPointer &apart)
     {
         std::string why;
         const auto screen = KmsScreen::open(&why);
@@ -137,7 +170,9 @@ private:
         while (screen && m_capturing) {
             const auto began = Clock::now();
             why.clear();
-            auto now = screen->grab(display, &why);
+            KmsScreen::Pointer pointer;
+            auto now = screen->grab(display, &why, apart ? &pointer : nullptr);
+            if (now && apart) apart.look(pointer, lastPut(), display, now->width(), now->height());
             if (now) seen = began;
             else if (!why.empty()) m_waker.nudge();
             if (!now && !why.empty() && Clock::now() - seen > kPatience) break;
@@ -160,12 +195,20 @@ private:
             && std::equal(a->pixels(), a->pixels() + std::ptrdiff_t(a->stride()) * a->height(), b.pixels());
     }
 
+    Put lastPut()
+    {
+        const std::lock_guard lock(m_look);
+        return m_put;
+    }
+
     std::string m_why;
     Clock::time_point m_since;
     Waker m_waker;
     std::unique_ptr<KmsScreen> m_screen;
-    std::mutex m_look;                                  // m_screen and m_sizes
+    std::mutex m_look;                                  // m_screen, m_sizes and m_put
     std::vector<std::pair<int, int>> m_sizes;
+    Put m_put;
+    PointerSink m_pointerSink;                          // the session's thread
     std::mutex m_lock;                                  // the input, and who hears of the end
     UinputDevice m_input;
     HeldInput m_held;

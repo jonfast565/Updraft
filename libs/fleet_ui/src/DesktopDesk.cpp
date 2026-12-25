@@ -39,7 +39,19 @@ void DesktopDesk::setControl(bool on)
     emit changed();
 }
 
-QString DesktopDesk::reason(const QString &code) const { return reasonText(code); }
+// A machine that does not know lighter sessions ends one before it begins.
+QString DesktopDesk::reason(const QString &code) const
+{
+    if (m_lighter && !m_welcomed && (code == u"protocol" || code == u"disconnected"))
+        return tr("The session did not begin. The agent there may be too old for lighter sessions: update it, or turn them off in Settings, Screen sharing.");
+    return reasonText(code);
+}
+
+void DesktopDesk::setWatched(bool on)
+{
+    m_watched = on;
+    if (m_session) m_session->setWatched(on);
+}
 
 QString DesktopDesk::howToCompare(const QString &code, const QString &print) const
 {
@@ -78,6 +90,8 @@ desk::ViewerSession::Events DesktopDesk::events()
     };
     e.welcome = [this, turn](const desk::Messages::Welcome &w) { later(turn, [this, w] { onWelcome(w); }); };
     e.picture = [this](const desk::ViewerSession::Shown &s) { onPicture(s); };
+    e.pointerLook = [this, turn](const std::shared_ptr<const desk::Pointer::Look> &look) { later(turn, [this, look] { m_pane.setPointerLook(look); }); };
+    e.pointerAt = [this, turn](const desk::Messages::PointerAt &p) { later(turn, [this, p] { m_pane.setPointerAt(p.visible, p.x, p.y); }); };
     e.notice = [this, turn](const std::string &code) { later(turn, [this, code] { onNotice(code); }); };
     e.macro = [this, turn](const desk::Messages::MacroState &m) { later(turn, [this, m] { onMacro(m); }); };
     e.ended = [this, turn](const std::string &reason) { later(turn, [this, reason] { onEnded(QString::fromStdString(reason)); }); };
@@ -91,11 +105,14 @@ void DesktopDesk::connectTo(std::unique_ptr<sealed::Link> link, const fleet::Ses
     o.machineId = m_machine.toStdString();
     o.keys = std::move(keys);
     o.expectedKey = knownKey;
+    o.lighter = m_lighter = settings()->value(kLighter, false).toBool();
+    m_welcomed = false;
     m_code.clear();
     m_displays.clear();
     m_display = 0;
     m_note.clear();
     m_session = std::make_unique<desk::ViewerSession>(std::move(link), std::move(o), events());
+    m_session->setWatched(m_watched);
     m_session->start();
     showLive(false);
     m_pane.setText(tr("Waiting for %1.\n\n%2 Then the person there is asked, unless its owner turned that off.").arg(m_name, whenTold()));
@@ -120,6 +137,7 @@ void DesktopDesk::drop()
     if (m_recorder) stopRecording();
     m_session.reset();
     m_playing = false;
+    m_pane.setPointerApart(false);
     m_pane.setText({});
     showLive(false);
 }
@@ -140,13 +158,15 @@ void DesktopDesk::showLive(bool live)
 void DesktopDesk::onWelcome(const desk::Messages::Welcome &w)
 {
     m_poll.stop();
+    m_welcomed = true;
     m_canControl = w.scope == DesktopGrant::Scope::Control;
     m_macrosAllowed = w.macros;
     m_backend = w.backend;
     m_displays.clear();
     for (const desk::Display &d : w.displays) m_displays << (d.width > 0 ? tr("%1 (%2 × %3)").arg(clean(d.name)).arg(d.width).arg(d.height) : clean(d.name));
     m_display = w.display;
-    m_pane.setDisplay(w.display);
+    m_pane.setDisplay(w.display, std::size_t(w.display) < w.displays.size() ? w.displays[std::size_t(w.display)].width : 0);
+    m_pane.setPointerApart(w.pointerApart);
     const bool first = !m_live;
     showLive(true);
     showHint();

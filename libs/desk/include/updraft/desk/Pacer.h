@@ -20,6 +20,7 @@ public:
     };
     Pacer(int maxFps, bool hasBitrate) : m_maxFps(maxFps), m_first(hasBitrate ? 0 : kSizeStep) , m_level(m_first) {}
 
+    void limit(int fps) { m_maxFps = fps; }                  // from the next frame on
     bool maySend(Clock::time_point now) const { return now >= nextAt() && m_waiting.size() < window(); }
     Clock::time_point nextAt() const { return m_due; }      // the frame rate alone
     void began(Clock::time_point now);                      // a frame was taken to be encoded: the rate counts from here

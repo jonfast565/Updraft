@@ -1,6 +1,7 @@
 #include "updraft/desk/ViewerSession.h"
 
 #include "updraft/base/Crypto.h"
+#include "updraft/desk/PointerPack.h"
 #include "updraft/fleet/DesktopGrant.h"
 
 #include <algorithm>
@@ -11,7 +12,7 @@ using std::chrono::milliseconds;
 using M = Messages;
 
 namespace {
-constexpr auto kMoveEvery = milliseconds(8);
+constexpr auto kMoveEvery = milliseconds(8), kMovesEvery = milliseconds(16);   // each by itself; in one message
 std::uint64_t micros(Clock::time_point t) { return std::uint64_t(std::chrono::duration_cast<std::chrono::microseconds>(t.time_since_epoch()).count()); }
 }
 
@@ -72,7 +73,7 @@ void ViewerSession::work(Clock::time_point now)
 {
     {
         const std::lock_guard lock(m_sendLock);
-        if (now - m_moveSent >= kMoveEvery) sendMove(now);
+        if (now - m_moveSent >= moveEvery()) sendMove(now);
     }
     std::optional<Pending> next;
     bool ping = false, quiet = false;
@@ -147,7 +148,27 @@ void ViewerSession::hello(const std::string &message)
     }
     m_trusted = !m_opt.expectedKey.empty();
     if (m_events.answered) m_events.answered(h->machineKey, code, m_trusted);
-    post(M::Ready{m_opt.codecs, m_opt.fps});
+    std::vector<Codec> codecs = m_opt.codecs;
+    if (m_opt.lighter && std::find(codecs.begin(), codecs.end(), Codec::Tiles) != codecs.end()) codecs.push_back(Codec::KeptTiles);
+    post(M::Ready{codecs, m_opt.fps, m_opt.lighter});
+}
+
+void ViewerSession::on(const M::Welcome &m)
+{
+    if (m.lighter && !m_opt.lighter) return stop("protocol");
+    {
+        const std::lock_guard lock(m_sendLock);
+        const bool first = m.lighter && !std::exchange(m_light, m.lighter);
+        if (first && !m_watched) seal(M::Pace{1});
+    }
+    if (m_events.welcome) m_events.welcome(m);
+}
+
+void ViewerSession::on(const M::PointerLook &m)
+{
+    const auto look = PointerPack::open(m);
+    if (!look) return stop("protocol");
+    if (m_events.pointerLook) m_events.pointerLook(look);
 }
 
 // Chunks of one packet follow each other; anything else in between means the packet is lost.
@@ -198,7 +219,7 @@ void ViewerSession::decode(std::uint32_t frame, const Packet &p, std::uint64_t c
     } else {
         m_waitingForKey = false;
     }
-    post(M::Ack{frame});
+    acknowledge(frame);
     if (!image) return;
     {
         const std::lock_guard lock(m_lock);
@@ -213,16 +234,42 @@ void ViewerSession::send(const InputEvent &e)
     if (!m_trusted) return;
     const std::lock_guard lock(m_sendLock);
     const auto now = Clock::now();
-    if (e.kind == InputEvent::Kind::Move) m_move = e;
-    const bool due = e.kind != InputEvent::Kind::Move || now - m_moveSent >= kMoveEvery;
+    if (e.kind == InputEvent::Kind::Move) {
+        if (m_light) {
+            if (m_move && m_move->display != e.display) sendMove(now);
+            if (m_steps.size() == M::kMaxSteps) sendMove(now);
+            m_steps.push_back(m_trail.stepTo(e.x, e.y));
+        }
+        m_move = e;
+    }
+    const bool due = e.kind != InputEvent::Kind::Move || now - m_moveSent >= moveEvery();
     if (due) sendMove(now);
     if (e.kind != InputEvent::Kind::Move) seal(e);
 }
 
-void ViewerSession::sendMove(Clock::time_point now)
+std::chrono::milliseconds ViewerSession::moveEvery() const { return m_light ? kMovesEvery : kMoveEvery; }
+
+// Along with a movement, when one is waiting to go out anyway.
+void ViewerSession::acknowledge(std::uint32_t frame)
+{
+    const std::lock_guard lock(m_sendLock);
+    if (m_light && m_move) sendMove(Clock::now(), frame);
+    else seal(M::Ack{frame});
+}
+
+void ViewerSession::setWatched(bool on)
+{
+    const std::lock_guard lock(m_sendLock);
+    if (std::exchange(m_watched, on) != on && m_light) seal(M::Pace{on ? m_opt.fps : 1});
+}
+
+void ViewerSession::sendMove(Clock::time_point now, std::uint32_t ack)
 {
     if (!m_move) return;
-    seal(*m_move);
+    if (m_steps.empty()) {   // it was waiting from before the machine said that it takes them together
+        seal(*m_move);
+        if (ack) seal(M::Ack{ack});
+    } else seal(M::Moves{m_move->display, ack, std::exchange(m_steps, {})});
     m_move.reset();
     m_moveSent = now;
 }

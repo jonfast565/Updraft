@@ -58,10 +58,12 @@ The agent then starts a helper of its own for each session, `updraft-desk` (on a
 |---|---|---|
 | Windows | The helper runs as SYSTEM in the console's session and follows the desktop that takes input | Through an agent and a fleet server, in a virtual machine with Windows 11 (arm64): the desktop, UAC's prompt (seen, and closed with Escape), Ctrl+Alt+Del, locking, the lock screen and typing into its password field, a display that was switched off. Not tried: signing in all the way, nobody signed in since the start, the lock at the end |
 | Linux | The helper runs as root: the picture comes from the kernel's display (KMS), mouse and keyboard go in through `/dev/uinput`. No portal, no dialog, any desktop. Needs `libdrm`; pictures in a graphics card's own layout also need EGL and OpenGL ES (`libegl1`, `libgles2`) | In a virtual machine with Debian 13: LightDM's sign-in screen, also with the monitor off, signing in, Openbox on X11, sway on Wayland, `swaylock`. The sign-in ran through the installed agent and a fleet server. Not tried: real graphics cards, NVIDIA's driver, GDM and SDDM |
-| macOS | The app runs as root in the session at the screen, or at the login window through the LaunchAgent `com.updraft.desk` | **Not tried.** Screen Recording and Accessibility have to be allowed for Updraft first, once. With FileVault nothing of ours runs after a restart until the disk is unlocked |
+| macOS | The app runs as root in the session at the screen, or at the login window through the LaunchAgent `com.updraft.desk` | In a virtual machine with macOS 27: the helper starts in the session of who is signed in and at the login window, and refuses with `no-permission` as long as macOS does not allow it. **Seeing and controlling the screen: not tried.** Screen Recording and Accessibility have to be allowed for Updraft first, once. With FileVault nothing of ours runs after a restart until the disk is unlocked |
 | Haiku | Has no sign-in screen: `ask` off is enough | |
 
 On Linux, `no-user` and `locked` are no refusals any more, so the desktops whose lock screens tell nobody (sway, i3) work, too.
+**On a Mac**, the first request puts Updraft into System Settings, Privacy & Security, where an administrator turns it on once, under Screen & System Audio Recording and under Accessibility. Nothing of ours can do that for them, and a management
+profile can allow only the second. The permission belongs to the app's signature, so an app that is not signed with a Developer ID needs it again after every update.
 **A display that sleeps** is woken when a session starts, on every system, and kept on until it ends.
 A machine without a monitor may have nothing to show. That has not been tried; if so, a plug that pretends to be a monitor helps. A Linux server without a desktop has only its [terminal](terminal.md).
 
@@ -191,12 +193,33 @@ The text of a macro travels signed but not encrypted, through the fleet server, 
   player. `libs/desk_net` is both ends' connection to the relay, `libs/desk_relay` the relay. `agent::DeskBroker` checks commands against
   the owner's settings and signs the handshake; `ui::DeskController` is the tray app's side.
 - Pictures are H.264 from the system (VideoToolbox on macOS, Media Foundation on Windows), or **tiles**: the 64x64 blocks
-  that changed, compressed with zstd, without loss. Linux machines send tiles, and the console on Linux shows only tiles,
+  that changed, compressed with zstd, without loss. Linux machines send tiles (but see lighter sessions), and the console on Linux shows only tiles,
   so a Mac or Windows machine sends it those. Old systems send **run tiles**: the same blocks, packed in a way that a slow computer manages.
 - Only the newest picture is kept anywhere, so a slow connection shows fewer pictures, not old ones. When answers come late,
   the bitrate goes down first, then the size, then the rate; they come back slowly.
-- `updraft-deskbench [tiles|h264] [seconds]` (built with the tests) measures the made-up moving picture through a local relay.
+- `updraft-deskbench [tiles|h264] [seconds=] [scene=still|typing|scrolling|windows] [pointer] [lighter] [mbit=] [wait=]` (built with the tests) measures a made-up screen
+  through a local relay: bytes and messages both ways, and on request over a slow line.
+
+## Lighter sessions
+
+**Settings, Screen sharing, Lighter sessions** in the console, off by default, for slow lines. It counts from the next session. With it off, not a byte is another than before.
+
+- **The machine's pointer comes apart from the picture.** The console gives your own pointer its shape, so it is where your hand is without waiting. When a person or a macro there moves it, it is drawn where the machine says.
+- **Movements go together**: at most one message for each picture shown, with the points in between, and each point as the step from the one before. A press or a key never waits.
+- **Tiles that came before are named, not sent**: scrolled and moved parts are "copy this from there", and both sides keep the last 3072 tiles that stood still for half a second, for windows that come back. Still without loss.
+- **A hidden or minimised window** gets one picture a second.
+- **On Linux, H.264 from the graphics card** where it has it (VA-API, looked for at run time), and tiles where it doesn't. Unlike tiles, H.264 isn't exact.
+
+| Pointer apart | |
+|---|---|
+| Windows; Linux with X11 | yes |
+| Linux with nobody there | yes. The kernel mostly doesn't say which pixel of a pointer points: it is guessed, and known a tenth of a second after you moved it |
+| macOS | yes, written; seen only without a session |
+| Linux with Wayland | no: the desktop asks how the pointer is to come before the console has said what it wants |
+| Haiku, old systems | no. Old systems send what they always do, whatever the setting says |
+
+Both sides must know lighter sessions. An agent from before ends such a session at once, and the console says what to do.
 
 **Building on Linux.** Each part is built when `pkg-config` finds its libraries, and a build without them says so on the
 machine: X11 needs `x11 xext xfixes xtst` (and uses `xdamage xrandr xi` when present); Wayland needs `dbus-1` and
-`libpipewire-0.3` (and uses `libei-1.0` with `xkbcommon` when both are present).
+`libpipewire-0.3` (and uses `libei-1.0` with `xkbcommon` when both are present); H.264 needs the headers of `libva`.

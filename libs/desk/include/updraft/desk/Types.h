@@ -56,7 +56,18 @@ private:
     std::vector<std::uint8_t> m_data;
 };
 
-// One captured picture of a display, the pointer drawn in.
+// The mouse pointer by itself, where a desktop tells of it apart from the screen (Desktop::pointerApart).
+struct Pointer {
+    struct Look {
+        ImagePtr image;           // its alpha counts, and the colours are multiplied by it
+        int hotX = 0, hotY = 0;   // the pixel that points
+    };
+    bool visible = false;
+    double x = 0, y = 0;          // what it points at: 0..1 of the display that is captured
+    std::shared_ptr<const Look> look;   // null: as before
+};
+
+// One captured picture of a display, the pointer drawn in unless it is told of apart.
 struct Frame {
     ImagePtr image;
     std::vector<Rect> dirty;          // what changed since the frame before; empty = it may be anything

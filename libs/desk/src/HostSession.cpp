@@ -1,8 +1,10 @@
 #include "updraft/desk/HostSession.h"
 
+#include "updraft/desk/PointerPack.h"
 #include "updraft/fleet/DesktopGrant.h"
 
 #include <algorithm>
+#include <cmath>
 
 namespace updraft::desk {
 
@@ -10,6 +12,9 @@ using std::chrono::milliseconds;
 using M = Messages;
 
 namespace {
+constexpr auto kPointerEvery = milliseconds(16);
+constexpr auto kSteering = milliseconds(400);   // after the viewer's last movement the pointer may still be on its way there
+constexpr double kSamePlace = 0.0015;            // of the display: about two pixels
 constexpr std::size_t kMaxQueued = M::kMaxVideo + 8 * 1024 * 1024;   // one packet of the largest size, and what comes with it
 }
 
@@ -17,7 +22,8 @@ HostSession::HostSession(Desktop &desktop, Options options, Events events)
     : m_desktop(desktop), m_opt(std::move(options)), m_events(std::move(events)), m_keys(Handshake::KeyPair::make()),
       m_transcript(fleet::SessionProof::text(m_opt.session, m_opt.viewerKey, m_keys.publicKey, m_opt.machineId))
 {
-    if (m_opt.codecs.empty()) m_opt.codecs = Codecs::encoders();
+    m_anyCodec = m_opt.codecs.empty();
+    if (m_anyCodec) m_opt.codecs = Codecs::encoders();
     m_secure = Handshake::host(m_keys, m_opt.viewerKey, m_transcript);
     if (m_secure) m_code = m_secure->code;
 }
@@ -90,13 +96,15 @@ void HostSession::loop()
             auto until = now + milliseconds(100);
             if (m_slot && m_pacer && m_pacer->nextAt() > now) until = std::min(m_pacer->nextAt(), until);
             if (m_slot && linkFull()) until = std::min(until, now + milliseconds(5));   // nothing tells us when it drains
-            m_wake.wait_until(lock, until, [this] { return !m_reason.empty() || m_select || pictureDue(Clock::now()); });
+            until = std::min(until, pointerDue());
+            m_wake.wait_until(lock, until, [this] { return !m_reason.empty() || m_select || pictureDue(Clock::now()) || pointerDue() <= Clock::now(); });
             if (!m_reason.empty()) return;
             select = std::exchange(m_select, std::nullopt);
         }
         if (select && !capture(*select)) return;
         const auto now = Clock::now();
         if (!tick(now)) return;
+        sendPointer(now);
         sendPicture(now);
     }
 }
@@ -146,6 +154,7 @@ void HostSession::finish()
 {
     stopMacro("ended");
     m_desktop.stopCapture();
+    if (m_pointer.apart) m_desktop.pointerApart({});
     m_desktop.releaseAll();
     m_desktop.onEnded({});
     Summary s;
@@ -194,12 +203,15 @@ void HostSession::received(const std::string &message)
 
 void HostSession::on(const M::Ready &m)
 {
-    const auto common = std::find_if(m_opt.codecs.begin(), m_opt.codecs.end(),
-                                     [&](Codec c) { return std::find(m.codecs.begin(), m.codecs.end(), c) != m.codecs.end(); });
-    if (common == m_opt.codecs.end()) return end("unsupported");
+    const auto codecs = m_anyCodec && m.lighter ? Codecs::encoders(true) : m_opt.codecs;
+    const auto common = std::find_if(codecs.begin(), codecs.end(), [&](Codec c) { return std::find(m.codecs.begin(), m.codecs.end(), c) != m.codecs.end(); });
+    if (common == codecs.end()) return end("unsupported");
     {
         const std::lock_guard lock(m_lock);
-        m_codec = *common;
+        m_lighter = m.lighter;
+        const bool keeps = m_lighter && std::find(m.codecs.begin(), m.codecs.end(), Codec::KeptTiles) != m.codecs.end();
+        m_tiles = keeps ? Codec::KeptTiles : Codec::Tiles;
+        m_codec = *common == Codec::Tiles ? m_tiles : *common;
         m_viewerFps = std::min(m.fps, m_opt.maxFps);
         m_state = State::Live;
         m_joined = Clock::now();
@@ -221,6 +233,7 @@ void HostSession::on(const InputEvent &e)
     if (m_macroRunning || !usable() || attends(e)) return;
     std::string why;
     if (!m_desktop.inject(e, &why)) return answer(M::Notice{"input-refused"});
+    if (e.kind == InputEvent::Kind::Move) steered(e.x, e.y);
     const std::lock_guard lock(m_lock);
     if (e.kind == InputEvent::Kind::Key && e.down) ++m_summary.keys;
     if (e.kind == InputEvent::Kind::Button && e.down) ++m_summary.clicks;
@@ -232,6 +245,29 @@ void HostSession::on(const M::Ack &m)
     {
         const std::lock_guard lock(m_lock);
         if (m_pacer) m_pacer->acknowledged(m.frame, Clock::now());
+    }
+    m_wake.notify_all();
+}
+
+// Each place is gone to, so that what is drawn by hand there is as round as here.
+void HostSession::on(const M::Moves &m)
+{
+    if (!m_lighter) return end("protocol");
+    if (m.ack) on(M::Ack{m.ack});
+    for (const auto &step : m.steps) {
+        const auto e = m_trail.follow(m.display, step);
+        if (!e) return end("protocol");
+        on(*e);
+    }
+}
+
+void HostSession::on(const M::Pace &m)
+{
+    if (!m_lighter) return end("protocol");
+    {
+        const std::lock_guard lock(m_lock);
+        m_viewerFps = std::min(m.fps, m_opt.maxFps);
+        if (m_pacer) m_pacer->limit(m_viewerFps);
     }
     m_wake.notify_all();
 }
@@ -339,6 +375,63 @@ void HostSession::send(const Wire::Any &m)
 // Small answers cost the viewer nothing to ask for: one that asks without reading them gets none.
 void HostSession::answer(const Wire::Any &m) { if (!linkFull()) send(m); }
 
+// ---------- the pointer ----------
+
+void HostSession::pointed(Pointer p)
+{
+    {
+        const std::lock_guard lock(m_lock);
+        if (p.look) m_pointer.look = std::move(p.look);
+        m_pointer.now = {p.visible, p.x, p.y, nullptr};
+        m_pointer.moved = true;
+    }
+    m_wake.notify_all();
+}
+
+void HostSession::steered(double x, double y)
+{
+    const std::lock_guard lock(m_lock);
+    m_pointer.told.x = x;
+    m_pointer.told.y = y;
+    m_pointer.steered = Clock::now();
+}
+
+Clock::time_point HostSession::pointerDue() const
+{
+    const Pointing &p = m_pointer;
+    if (!p.apart || m_state != State::Live) return Clock::time_point::max();
+    if (p.look || (p.moved && p.now.visible != p.told.visible)) return p.next;
+    return p.moved ? std::max(p.next, p.steered + kSteering) : Clock::time_point::max();
+}
+
+void HostSession::sendPointer(Clock::time_point now)
+{
+    std::shared_ptr<const Pointer::Look> look;
+    std::optional<M::PointerAt> at;
+    {
+        const std::lock_guard lock(m_lock);
+        if (pointerDue() > now) return;
+    }
+    const bool shown = usable();                     // while pictures are held back, so is this
+    {
+        const std::lock_guard lock(m_lock);
+        Pointing &p = m_pointer;
+        p.next = now + (shown && !linkFull() ? kPointerEvery : milliseconds(100));
+        if (!shown || linkFull()) return;
+        look = std::exchange(p.look, nullptr);
+        const bool steering = now < p.steered + kSteering;
+        const bool moved = !steering && std::hypot(p.now.x - p.told.x, p.now.y - p.told.y) > kSamePlace;
+        if (p.moved && (moved || p.now.visible != p.told.visible)) {
+            const Pointer &place = steering ? p.told : p.now;
+            at = M::PointerAt{p.now.visible, place.x, place.y};
+            p.told = {at->visible, at->x, at->y, nullptr};
+        }
+        if (!steering) p.moved = false;
+    }
+    if (const auto m = look ? PointerPack::pack(*look) : std::nullopt) send(*m);
+    if (at) send(*at);
+}
+
 // ---------- pictures ----------
 
 // Called by the capture. An unsent picture is replaced, and what changed in it is added to what changed since.
@@ -366,7 +459,14 @@ bool HostSession::capture(int display)
         m_slot.reset();
         m_needKey = true;
         m_pacer = std::make_unique<Pacer>(m_viewerFps, m_codec == Codec::H264);
-        fps = m_viewerFps;
+        fps = m_opt.maxFps;
+        if (!m_lighter) fps = m_viewerFps;   // else it may ask for more again later
+        m_pointer = {};
+    }
+    const bool apart = m_lighter && m_desktop.pointerApart([this](Pointer p) { pointed(std::move(p)); });
+    {
+        const std::lock_guard lock(m_lock);
+        m_pointer.apart = apart;
     }
     m_last.reset();
     m_encoder = Codecs::encoder(m_codec);
@@ -399,6 +499,8 @@ void HostSession::welcome()
         const auto left = m_opt.longest - (Clock::now() - m_joined);
         w.seconds = std::uint32_t(std::max<std::int64_t>(0, std::chrono::duration_cast<std::chrono::seconds>(left).count()));
         w.display = m_display;
+        w.lighter = m_lighter;
+        w.pointerApart = m_pointer.apart;
     }
     send(w);
 }
@@ -450,10 +552,10 @@ void HostSession::sendPicture(Clock::time_point now)
     }
     if (p && !p->data.empty()) return sendPacket(*p, f.captured);
     if (p) return;                                                        // nothing visible changed
-    if (m_codec == Codec::Tiles) return end("capture");
+    if (m_codec != Codec::H264) return end("capture");
     const std::lock_guard lock(m_lock);                                   // the system's encoder gave up: go on without it
-    m_codec = Codec::Tiles;
-    m_encoder = Codecs::encoder(Codec::Tiles);
+    m_codec = m_tiles;
+    m_encoder = Codecs::encoder(m_tiles);
     m_pacer = std::make_unique<Pacer>(m_viewerFps, false);
     m_needKey = true;
 }

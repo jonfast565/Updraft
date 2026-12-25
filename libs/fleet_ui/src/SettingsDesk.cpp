@@ -1,5 +1,6 @@
 #include "updraft/fleet_ui/SettingsDesk.h"
 
+#include "updraft/fleet_ui/DesktopDesk.h"
 #include "updraft/quick_style/Look.h"
 
 namespace updraft::fleet_ui {
@@ -55,6 +56,14 @@ QVariantList SettingsDesk::colors()
     return out;
 }
 
+bool SettingsDesk::lighterSessions() const { return m_settings.value(DesktopDesk::kLighter, false).toBool(); }
+
+void SettingsDesk::setLighterSessions(bool on)
+{
+    m_settings.setValue(DesktopDesk::kLighter, on);
+    look();
+}
+
 void SettingsDesk::look()
 {
     QList<QVariantMap> rows;
@@ -68,6 +77,7 @@ void SettingsDesk::look()
         !m_trust.trouble().isEmpty() ? Tone::Danger : m_trust.known() ? Tone::Neutral : Tone::Warning);
     row("keys", tr("Your signing keys"), m_keys.inUse(), m_keys.trouble().isEmpty() ? Tone::Neutral : Tone::Danger);
     row("publishing", tr("Publishing"), m_publishing.edited() ? tr("Not saved yet") : m_publishing.now(), m_publishing.edited() ? Tone::Warning : Tone::Neutral);
+    row("screens", tr("Screen sharing"), lighterSessions() ? tr("Lighter sessions") : tr("Standard"));
     row("notifications", tr("Notifications"), m_notices.muted() ? tr("Muted") : tr("On"));
     row("colors", tr("Colors"), own ? tr("Your own") : tr("Standard"));
     m_sections.put(rows);

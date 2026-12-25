@@ -62,9 +62,81 @@ DeskPane::DeskPane(QObject *parent) : QObject(parent)
 
 void DeskPane::lookAtPointer()
 {
-    const bool hides = m_control && hasPicture() && !m_unanswered && pictureRect().contains(m_pointer);
-    if (std::exchange(m_hides, hides) != hides) emit pointerChanged();
+    const Shows now = shows();
+    if (std::exchange(m_shows, now) != now) emit pointerChanged();
 }
+
+DeskPane::Shows DeskPane::shows() const
+{
+    if (!m_control || !hasPicture() || !pictureRect().contains(m_pointer)) return Shows::Own;
+    if (!m_theirs.apart || !m_theirs.visible) return m_unanswered ? Shows::Own : Shows::Nothing;
+    if (m_theirs.strayed) return Shows::Nothing;
+    return m_cursor ? Shows::Theirs : Shows::Own;
+}
+
+std::optional<QCursor> DeskPane::cursor() const
+{
+    if (m_shows == Shows::Own) return std::nullopt;
+    return m_shows == Shows::Theirs ? m_cursor : QCursor(Qt::BlankCursor);
+}
+
+// ---------- the other machine's pointer, where it comes by itself
+
+void DeskPane::setDisplay(int index, int width)
+{
+    m_display = index;
+    m_displayWidth = width;
+}
+
+void DeskPane::setPointerApart(bool apart)
+{
+    m_theirs = {};
+    m_theirs.apart = apart;
+    makeCursor();
+    emit changed();
+}
+
+void DeskPane::setPointerLook(const std::shared_ptr<const desk::Pointer::Look> &look)
+{
+    const desk::Image &i = *look->image;
+    m_theirs.image = QImage(i.pixels(), i.width(), i.height(), i.stride(), QImage::Format_ARGB32_Premultiplied).copy();
+    m_theirs.hot = {look->hotX, look->hotY};
+    makeCursor();
+    emit changed();
+}
+
+void DeskPane::setPointerAt(bool visible, double x, double y)
+{
+    constexpr double kSame = 0.002;                  // positions are rounded on their way
+    const QPointF off = QPointF(x, y) - m_theirs.at;
+    m_theirs.strayed = m_theirs.strayed || std::abs(off.x()) > kSame || std::abs(off.y()) > kSame;
+    m_theirs.visible = visible;
+    m_theirs.at = {x, y};
+    emit changed();
+}
+
+// As large as it would be in the picture, but never too small to follow.
+double DeskPane::pointerScale() const
+{
+    const int across = m_displayWidth > 0 ? m_displayWidth : m_image.width();
+    return across > 0 ? std::max(0.5, pictureRect().width() / across) : 1;
+}
+
+void DeskPane::makeCursor()
+{
+    m_cursor.reset();
+    if (!m_theirs.image.isNull() && hasPicture()) {
+        const double scale = pointerScale();
+        const QSize size = (QSizeF(m_theirs.image.size()) * scale * m_ratio).toSize().expandedTo({1, 1});
+        QPixmap p = QPixmap::fromImage(m_theirs.image.scaled(size, Qt::IgnoreAspectRatio, Qt::SmoothTransformation));
+        p.setDevicePixelRatio(m_ratio);
+        m_cursor = QCursor(p, int(m_theirs.hot.x() * scale), int(m_theirs.hot.y() * scale));
+    }
+    if (m_shows == Shows::Theirs) emit pointerChanged();
+    lookAtPointer();
+}
+
+bool DeskPane::drawsPointer() const { return m_theirs.apart && m_theirs.visible && !m_theirs.image.isNull() && m_shows != Shows::Theirs; }
 
 void DeskPane::setPicture(const desk::ImagePtr &image)
 {
@@ -74,7 +146,10 @@ void DeskPane::setPicture(const desk::ImagePtr &image)
     auto *keep = new desk::ImagePtr(image);   // the pixels live as long as the QImage that shows them
     m_image = QImage(image->pixels(), image->width(), image->height(), image->stride(), QImage::Format_RGB32,
                      [](void *p) { delete static_cast<desk::ImagePtr *>(p); }, keep);
-    if (before != m_image.size()) emit sized();
+    if (before != m_image.size()) {
+        makeCursor();
+        emit sized();
+    }
     emit changed();
 }
 
@@ -98,6 +173,7 @@ void DeskPane::setControl(bool on)
 void DeskPane::setFit(bool fit)
 {
     m_fit = fit;
+    makeCursor();
     emit modeChanged();
     emit changed();
 }
@@ -106,6 +182,7 @@ void DeskPane::setSize(QSizeF size, qreal pixelRatio)
 {
     m_size = size;
     if (std::exchange(m_ratio, pixelRatio) != pixelRatio && hasPicture()) emit sized();
+    makeCursor();
     emit changed();
 }
 
@@ -128,6 +205,12 @@ void DeskPane::paint(QPainter &p, bool focused, const QColor &ring)
     }
     p.setRenderHint(QPainter::SmoothPixmapTransform);
     p.drawImage(pictureRect(), m_image);
+    if (drawsPointer()) {
+        const QRectF r = pictureRect();
+        const double scale = pointerScale();
+        const QPointF at(r.x() + m_theirs.at.x() * r.width(), r.y() + m_theirs.at.y() * r.height());
+        p.drawImage(QRectF(at - QPointF(m_theirs.hot) * scale, QSizeF(m_theirs.image.size()) * scale), m_theirs.image);
+    }
     if (!focused || !m_control) return;
     p.setPen(QPen(ring, 2));   // the keyboard is there now
     p.setBrush(Qt::NoBrush);
@@ -138,7 +221,10 @@ void DeskPane::moveTo(QPointF at)
 {
     const QRectF r = pictureRect();
     if (r.isEmpty() || !m_control) return;
-    emit input(InputEvent::move(m_display, std::clamp((at.x() - r.x()) / r.width(), 0.0, 1.0), std::clamp((at.y() - r.y()) / r.height(), 0.0, 1.0)));
+    m_theirs.at = {std::clamp((at.x() - r.x()) / r.width(), 0.0, 1.0), std::clamp((at.y() - r.y()) / r.height(), 0.0, 1.0)};
+    m_theirs.strayed = false;
+    lookAtPointer();
+    emit input(InputEvent::move(m_display, m_theirs.at.x(), m_theirs.at.y()));
 }
 
 void DeskPane::button(Qt::MouseButton b, bool down)
@@ -171,7 +257,8 @@ void DeskPane::release(const QMouseEvent &e)
 void DeskPane::move(QPointF at)
 {
     if (std::exchange(m_pointer, at) == at) return;
-    if (m_control && hasPicture() && !m_answer.isActive() && !m_unanswered) m_answer.start();
+    const bool inPicture = !m_theirs.apart || !m_theirs.visible;
+    if (inPicture && m_control && hasPicture() && !m_answer.isActive() && !m_unanswered) m_answer.start();
     lookAtPointer();
     if (pictureRect().contains(at) || !m_buttons.isEmpty()) moveTo(at);
 }

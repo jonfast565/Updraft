@@ -1,11 +1,15 @@
 // The parts of a screen-sharing session that need no network and no screen: the sealed channel, messages, tiles, key
 // numbers, pacing, and macros played into and recorded from the test desktop.
+#include "H264Headers.h"
+#include "PointerTeller.h"
 #include "updraft/desk/Channel.h"
 #include "updraft/desk/Codec.h"
+#include "updraft/desk/KeptTiles.h"
 #include "updraft/desk/KeyMap.h"
 #include "updraft/desk/MacroPlayer.h"
 #include "updraft/desk/MacroRecorder.h"
 #include "updraft/desk/Pacer.h"
+#include "updraft/desk/PointerPack.h"
 #include "updraft/desk/TestDesktop.h"
 #include "updraft/desk/RunTiles.h"
 #include "updraft/desk/Tiles.h"
@@ -127,6 +131,128 @@ public:
         REQUIRE(!Wire::decode(Wire::encode(past)));
     }
 
+    // What a lighter session adds. Without it not a byte is another than before.
+    void lighterMessagesReadBack()
+    {
+        using M = Messages;
+        M::Welcome w{Scope::View, false, 90, 0, "test", {{"One", 1920, 1080, true}}, true, false}, plain = w;
+        plain.lighter = false;
+        M::Ready r{{Codec::Tiles}, 30}, light = r;
+        light.lighter = true;
+        UPDRAFT_COMPARE(Wire::encode(light).size(), Wire::encode(r).size() + 1);
+        UPDRAFT_COMPARE(Wire::encode(w).size(), Wire::encode(plain).size() + 1);
+        REQUIRE(!std::get<M::Ready>(*Wire::decode(Wire::encode(r))).lighter);
+        REQUIRE(std::get<M::Ready>(*Wire::decode(Wire::encode(light))).lighter);
+        REQUIRE(!std::get<M::Welcome>(*Wire::decode(Wire::encode(w))).pointerApart);
+        w.pointerApart = true;
+        REQUIRE(std::get<M::Welcome>(*Wire::decode(Wire::encode(w))).pointerApart);
+
+        const M::Moves moves{3, 9, {{34, -34}, {0, 1}, {-65535, 65535}}};
+        const std::string bytes = Wire::encode(moves);
+        const auto back = std::get<M::Moves>(*Wire::decode(bytes));
+        REQUIRE((back.display == 3 && back.ack == 9 && back.steps == moves.steps));
+        for (std::size_t n = 0; n < bytes.size(); ++n) REQUIRE(!Wire::decode(bytes.substr(0, n)));
+        UPDRAFT_COMPARE(Wire::encode(M::Moves{0, 0, {{34, -34}}}).size(), std::size_t(5));   // two pixels
+        REQUIRE(!Wire::decode(Wire::encode(M::Moves{0, 0, {}})));
+        REQUIRE(!Wire::decode(Wire::encode(M::Moves{0, 0, std::vector<std::pair<int, int>>(65, {1, 1})})));
+        REQUIRE(!Wire::decode(Wire::encode(M::Pace{0})));
+        REQUIRE(!Wire::decode(Wire::encode(M::PointerLook{300, 10, 0, 0, "x"})));
+        REQUIRE(!Wire::decode(Wire::encode(M::PointerLook{10, 10, 10, 0, "x"})));   // it points from outside itself
+
+        Trail here, there;
+        for (const auto &[x, y] : {std::pair{0.5, 0.5}, {1.0, 0.0}, {0.25, 0.999}}) {
+            const auto e = there.follow(0, here.stepTo(x, y));
+            REQUIRE((e && std::abs(e->x - x) < 1e-5 && std::abs(e->y - y) < 1e-5));
+        }
+        REQUIRE(!there.follow(0, {65535, 0}));
+    }
+
+    void aPointerIsToldOnlyWhenItIsNews()
+    {
+        std::vector<Pointer> told;
+        PointerTeller t([&](Pointer p) { told.push_back(std::move(p)); });
+        const auto look = std::make_shared<Pointer::Look>();
+        t.tell(true, 0, 0, 101, 51, look);
+        t.tell(true, 0, 0, 101, 51);
+        t.tell(true, 50, 50, 101, 51);
+        REQUIRE((told.size() == 2 && told[1].x == 0.5 && told[1].y == 1.0 && !told[1].look));
+        t.tell(false, 9, 9, 101, 51);
+        t.tell(false, 20, 9, 101, 51);                            // hidden is hidden
+        REQUIRE((told.size() == 3 && !told[2].visible));
+
+        // Linux with nobody there: which pixel points is learned from where input put it.
+        Picture cross(24, 24);
+        for (int i = 0; i < 24; ++i) cross.data()[12 * cross.stride() + i * 4 + 3] = cross.data()[i * cross.stride() + 12 * 4 + 3] = 255;
+        HotSpot hot;
+        hot.see(cross);
+        REQUIRE((hot.x() == 12 && hot.y() == 0));                 // the topmost, a guess
+        REQUIRE(hot.put(500, 300, 488, 288));
+        REQUIRE((hot.x() == 12 && hot.y() == 12));
+        REQUIRE(!hot.put(500, 300, 488, 288));
+        REQUIRE(!hot.put(500, 300, 100, 100));                    // somebody else moved it
+        REQUIRE((hot.x() == 12 && hot.y() == 12));
+    }
+
+    void pointersArePackedAndOpened()
+    {
+        PointerShape s;   // a text cursor, which inverts what is behind it
+        s.width = 5;
+        s.height = 8;
+        s.argb.assign(40, 0);
+        s.invert.assign(40, 0);
+        for (std::size_t y = 0; y < 8; ++y) s.invert[y * 5 + 2] = 1;
+        const auto look = PointerPack::look(s, 2, 4);
+        const auto packed = PointerPack::pack(*look);
+        const auto back = PointerPack::open(*packed);
+        REQUIRE((back && samePixels(*back->image, *look->image) && back->hotX == 2 && back->hotY == 4));
+        const auto pixel = [&](int x) { std::uint32_t c; std::memcpy(&c, back->image->pixels() + x * 4, 4); return c; };
+        REQUIRE((pixel(2) == 0xFF000000u && pixel(1) == 0xFFFFFFFFu && pixel(0) == 0));   // seen on black and on white
+        auto bad = *packed;
+        bad.height = 9;
+        REQUIRE(!PointerPack::open(bad));
+        const auto large = PointerPack::pack({std::make_shared<Picture>(512, 300), 256, 150});
+        REQUIRE((large && large->width == 256 && large->height == 150 && large->hotX == 128 && large->hotY == 75));
+        REQUIRE(!PointerPack::pack({nullptr, 0, 0}));
+    }
+
+    // Two windows in turn, then the same page moved: what was there before is not sent again.
+    void keptTilesNameWhatTheOtherSideHas()
+    {
+        KeptTilesEncoder enc;
+        KeptTilesDecoder dec;
+        std::string err;
+        const auto start = Clock::now();
+        int second = 0;
+        const auto show = [&](const std::shared_ptr<Picture> &now) {
+            const auto p = enc.encode({now, {}, start + std::chrono::seconds(second++)}, false, &err);
+            REQUIRE_MESSAGE(p, err);
+            const ImagePtr shown = dec.decode(*p, &err);
+            REQUIRE_MESSAGE(shown, err);
+            REQUIRE(samePixels(*shown, *now));
+            return p->data.size();
+        };
+        const auto a = TestDesktop::pattern(1000, 700, 0, 0), b = TestDesktop::pattern(1000, 700, 20, 0);
+        show(a);
+        const std::size_t first = show(b);
+        show(a);
+        const std::size_t again = show(b);
+        REQUIRE_MESSAGE((enc.last().kept > 50 && again * 5 < first), again << " of " << first);
+
+        // the pattern's "text" goes up by a line with each picture
+        auto moved = std::make_shared<Picture>(*b);
+        for (int y = 0; y < 640; ++y) std::memcpy(moved->data() + y * moved->stride(), b->pixels() + (y + 37) * b->stride(), std::size_t(b->stride()));
+        show(moved);
+        REQUIRE_MESSAGE(enc.last().copied > enc.last().fresh, enc.last().copied << " copied, " << enc.last().fresh << " fresh");
+
+        // Drawn by nobody but the one who has the pictures before.
+        const auto p = enc.encode({a, {}, start + std::chrono::seconds(second)}, false, &err);
+        KeptTilesDecoder late;
+        REQUIRE(!late.decode(*p, &err));
+        const auto key = enc.encode({a, {}, start + std::chrono::seconds(second)}, true, &err);
+        REQUIRE((key->key && late.decode(*key, &err)));
+        REQUIRE(!late.decode(*p, &err));                          // its shelf is empty
+    }
+
     void tilesAreLosslessAndSmall()
     {
         TilesEncoder enc;
@@ -237,6 +363,50 @@ public:
         REQUIRE_MESSAGE(off / (103 * 1280 * 3) < 20, "mean error " << off / (103 * 1280 * 3));
         Packet junk{Codec::H264, true, 1280, 720, std::string("\0\0\0\1\x65garbage", 12)};
         REQUIRE(!Codecs::decoder(Codec::H264)->decode(junk, &err));
+    }
+
+    // What a Linux graphics card is given to say about its pictures, read by this system's decoder: a picture as plain numbers, then "as before".
+    void headersForAGraphicsCard()
+    {
+        const auto dec = Codecs::decoder(Codec::H264);
+        if (!dec) UPDRAFT_SKIP("this platform offers no H.264 here");
+        std::string err;
+        std::uint32_t keys = 0;
+        for (const auto &[w, h] : {std::pair{320, 240}, {1366, 768}, {1920, 1080}}) {
+            const H264Headers headers(w, h, 60);
+            const int across = headers.blocksAcross(), down = headers.blocksDown();
+            const auto grey = [&](int x, int y) { return std::uint8_t(40 + (x * 3 + y * 7) % 170); };   // of a block
+            BitWriter key;
+            H264Headers::slice(&key, true, 0, ++keys);
+            for (int y = 0; y < down; ++y)
+                for (int x = 0; x < across; ++x) {
+                    key.ue(25);                                   // plain numbers
+                    key.align();
+                    for (int i = 0; i < 384; ++i) key.bits(i < 256 ? grey(x, y) : 128u, 8);
+                }
+            key.stop();
+            const ImagePtr first = dec->decode({Codec::H264, true, w, h, headers.sets() + H264Headers::unit(5, key).bytes}, &err);
+            REQUIRE_MESSAGE(first, err << " at " << w);
+            REQUIRE((first->width() == w && first->height() == h));
+            const auto at = [](const Image &i, int x, int y) { return int(i.pixels()[y * i.stride() + x * 4 + 1]); };
+            for (const auto &[x, y] : {std::pair{0, 0}, {5, 3}, {w / 16 - 1, h / 16 - 1}})
+                REQUIRE(std::abs(at(*first, x * 16 + 8, y * 16 + 8) - (grey(x, y) - 16) * 255 / 219) <= 3);
+            for (std::uint32_t n = 1; n < 4; ++n) {
+                BitWriter same;
+                H264Headers::slice(&same, false, n, keys);
+                same.ue(std::uint32_t(across * down));            // all blocks skipped
+                same.stop();
+                const ImagePtr next = dec->decode({Codec::H264, false, w, h, H264Headers::unit(1, same).bytes}, &err);
+                REQUIRE_MESSAGE(next, err << " at " << w << ", " << n);
+                REQUIRE(samePixels(*next, *first));
+            }
+        }
+        UPDRAFT_COMPARE(H264Headers(1920, 1080, 60).level(), 42);
+        UPDRAFT_COMPARE(H264Headers(3840, 2160, 60).level(), 52);
+        BitWriter w;                                              // no start code inside a unit
+        for (int i = 0; i < 5; ++i) w.bits(0, 8);
+        const auto u = H264Headers::unit(1, w);
+        REQUIRE((AnnexB::units(u.bytes).size() == 1 && u.count == u.bytes.size() * 8 && u.bytes.size() == 5 + 5 + 2));
     }
 
     void keysMapBothWays()
@@ -483,6 +653,11 @@ UPDRAFT_CASE(TstDesk, threeLinesAreANotch)
 UPDRAFT_CASE(TstDesk, tilesAreLosslessAndSmall)
 UPDRAFT_CASE(TstDesk, runTilesAreLossless)
 UPDRAFT_CASE(TstDesk, runTilesAreStrict)
+UPDRAFT_CASE(TstDesk, lighterMessagesReadBack)
+UPDRAFT_CASE(TstDesk, headersForAGraphicsCard)
+UPDRAFT_CASE(TstDesk, pointersArePackedAndOpened)
+UPDRAFT_CASE(TstDesk, aPointerIsToldOnlyWhenItIsNews)
+UPDRAFT_CASE(TstDesk, keptTilesNameWhatTheOtherSideHas)
 UPDRAFT_CASE(TstDesk, systemCodecDecodesWhatItEncodes)
 UPDRAFT_CASE(TstDesk, keysMapBothWays)
 UPDRAFT_CASE(TstDesk, pacerStepsDownWhenAnswersComeLate)

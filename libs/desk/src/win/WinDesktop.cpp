@@ -2,11 +2,13 @@
 // other desktops. In a person's own session this neither captures nor controls them; for the agent's helper, which runs as the system, it follows
 // whichever is on the screen (InputDesktop).
 #include "Com.h"
+#include "PointerTeller.h"
 
 #include "updraft/base/Text.h"
 #include "updraft/desk/Desktop.h"
 #include "updraft/desk/KeyMap.h"
 #include "updraft/desk/Pixels.h"
+#include "updraft/desk/PointerPack.h"
 
 #include <d3d11.h>
 #include <dxgi1_2.h>
@@ -96,7 +98,8 @@ public:
     }
 
     enum class Got { Picture, Nothing, Lost };
-    Got next(Frame *out, UINT waitMs)
+    // With `apart` the pointer goes there, and is not drawn in.
+    Got next(Frame *out, UINT waitMs, PointerTeller &apart)
     {
         DXGI_OUTDUPL_FRAME_INFO info{};
         ComPtr<IDXGIResource> resource;
@@ -116,16 +119,18 @@ public:
         }
         m_dup->ReleaseFrame();
         if (!ok) return Got::Lost;
-        if (!screen && !pointer) return Got::Nothing;
+        if (apart && pointer) apart.tell(m_pointerShown, m_pointerX + m_hotX, m_pointerY + m_hotY, m_output.width(), m_output.height(), std::exchange(m_look, nullptr));
+        if (!screen && (apart || !pointer)) return Got::Nothing;
         const bool all = m_first || (screen && dirty.empty());
         m_first = false;
         auto picture = std::make_shared<Picture>(*m_base);
-        if (m_pointerShown) Pixels::drawPointer(picture.get(), m_pointer, m_pointerX, m_pointerY);
+        if (m_pointerShown && !apart) Pixels::drawPointer(picture.get(), m_pointer, m_pointerX, m_pointerY);
         out->image = std::move(picture);
         out->captured = captured;
         out->dirty.clear();
         if (all) return Got::Picture;
         out->dirty = std::move(dirty);
+        if (apart) return Got::Picture;
         out->dirty.push_back(before);
         out->dirty.push_back(pointerRect());
         return Got::Picture;
@@ -220,6 +225,9 @@ private:
             }
         }
         m_pointer = std::move(p);
+        m_hotX = int(s.HotSpot.x);
+        m_hotY = int(s.HotSpot.y);
+        m_look = PointerPack::look(m_pointer, m_hotX, m_hotY);
     }
     // An AND mask over an XOR mask: both set means "invert the screen".
     static void monoPixel(const std::vector<std::uint8_t> &b, const DXGI_OUTDUPL_POINTER_SHAPE_INFO &s, int x, int y, std::uint32_t *argb, std::uint8_t *invert)
@@ -251,7 +259,8 @@ private:
     ComPtr<ID3D11Texture2D> m_staging;
     std::shared_ptr<Picture> m_base;   // the desktop without the pointer
     PointerShape m_pointer;
-    int m_pointerX = 0, m_pointerY = 0;
+    std::shared_ptr<const Pointer::Look> m_look;   // not told of yet
+    int m_pointerX = 0, m_pointerY = 0, m_hotX = 0, m_hotY = 0;
     bool m_pointerShown = false, m_first = true;
 };
 
@@ -359,8 +368,13 @@ public:
         stopCapture();
         if (!m_open || display < 0 || std::size_t(display) >= Output::all().size()) { *err = "no such display"; return false; }
         m_capturing = true;
-        m_thread = std::thread([this, display, maxFps, sink = std::move(sink)] { capture(display, maxFps, sink); });
+        m_thread = std::thread([this, display, maxFps, sink = std::move(sink), apart = PointerTeller(m_pointerSink)]() mutable { capture(display, maxFps, sink, apart); });
         return true;
+    }
+    bool pointerApart(PointerSink sink) override
+    {
+        m_pointerSink = std::move(sink);
+        return m_pointerSink != nullptr;
     }
     void stopCapture() override
     {
@@ -438,7 +452,7 @@ private:
         return ordinaryDesktop() ? SessionState::Active : SessionState::Secure;
     }
 
-    void capture(int display, int maxFps, const FrameSink &sink)
+    void capture(int display, int maxFps, const FrameSink &sink, PointerTeller &apart)
     {
         const auto every = std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(0.8 / maxFps));
         std::optional<Duplication> dup;
@@ -458,7 +472,7 @@ private:
                 continue;
             }
             Frame f;
-            const auto got = dup->next(&f, 100);
+            const auto got = dup->next(&f, 100, apart);
             lostAt = Clock::now();
             if (got == Duplication::Got::Lost) dup.reset();
             // The first picture comes at once, unless it was begun while the display was off: then none ever does.
@@ -571,6 +585,7 @@ private:
     std::vector<RECT> m_monitors;
     Clock::time_point m_monitorsAt{};
     EndedFn m_ended;
+    PointerSink m_pointerSink;           // the session's thread
     LocalInput m_local;
     std::thread m_thread;
     std::atomic<bool> m_open{false}, m_capturing{false};

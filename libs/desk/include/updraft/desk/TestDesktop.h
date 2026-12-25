@@ -13,10 +13,14 @@ namespace updraft::desk {
 // touches no real screen, mouse or keyboard.
 class UPDRAFT_DESK_EXPORT TestDesktop final : public Desktop {
 public:
+    // What happens on it. The pattern moves everywhere at once; the others are what people do.
+    enum class Scene { Pattern, Still, Typing, Scrolling, Windows };
     struct Options {
         int width = 1920, height = 1080, displays = 1;
         int fps = 60;
         bool moving = true;        // false: one picture, then an idle screen
+        Scene scene = Scene::Pattern;
+        bool pointer = false;      // it has a mouse pointer, which goes where input puts it (not with the pattern)
     };
     struct Injected { InputEvent event; Clock::time_point at; };
 
@@ -32,6 +36,7 @@ public:
     std::vector<Display> displays() override;
     bool startCapture(int display, int maxFps, FrameSink sink, std::string *err) override;
     void stopCapture() override;
+    bool pointerApart(PointerSink sink) override;
     bool inject(const InputEvent &e, std::string *err) override;
     void releaseAll() override;
     Clock::time_point lastLocalInput() override { return m_localInput; }
@@ -40,6 +45,7 @@ public:
     // for tests
     void setPermissions(Permissions p);
     void setSession(SessionState s) { m_session = s; }
+    void movePointer(double x, double y, bool visible = true);   // as the person there does it
     void useLocally() { m_localInput = Clock::now(); }          // the person moved their own mouse
     void refuseInput(bool refuse) { m_refuse = refuse; }
     void refuseReleases(bool refuse) { m_keepsKeys = refuse; }  // as Windows does while UAC's prompt is up
@@ -53,12 +59,15 @@ public:
 
 private:
     void draw(int display, int fps, FrameSink sink);
+    void perform(int fps, const FrameSink &sink);               // a scene, with the pointer
     Options m_opt;
     mutable std::mutex m_lock;
     Permissions m_permissions;
     std::vector<Injected> m_injected;
     HeldInput m_held;
     EndedFn m_ended;
+    PointerSink m_pointerSink;     // set: the pointer is not in the pictures
+    Pointer m_pointer{true, 0.5, 0.5, nullptr};
     std::thread m_thread;
     std::atomic<bool> m_capturing{false}, m_open{false}, m_refuse{false}, m_keepsKeys{false};
     std::atomic<SessionState> m_session{SessionState::Active};

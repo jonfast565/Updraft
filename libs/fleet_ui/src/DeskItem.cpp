@@ -38,7 +38,7 @@ void DeskItem::tellCapturing()
 
 void DeskItem::showPointer()
 {
-    if (m_pane && m_pane->hidesPointer()) setCursor(Qt::BlankCursor);
+    if (const auto cursor = m_pane ? m_pane->cursor() : std::nullopt) setCursor(*cursor);
     else unsetCursor();
 }
 

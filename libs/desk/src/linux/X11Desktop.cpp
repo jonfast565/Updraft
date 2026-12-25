@@ -2,10 +2,12 @@
 // Updraft's own consent is the only gate.
 #include "LinuxBackends.h"
 #include "LinuxSession.h"
+#include "PointerTeller.h"
 
 #include "updraft/base/Text.h"
 #include "updraft/desk/KeyMap.h"
 #include "updraft/desk/Pixels.h"
+#include "updraft/desk/PointerPack.h"
 
 #include <X11/XKBlib.h>
 #include <X11/Xlib.h>
@@ -158,7 +160,8 @@ private:
 // Pictures of one monitor, on its own thread and connection.
 class Grabber {
 public:
-    Grabber(const Monitor &m, int fps, Desktop::FrameSink sink) : m_monitor(m), m_fps(fps), m_sink(std::move(sink)) {}
+    // With `apart` the pointer goes there, and is not drawn in.
+    Grabber(const Monitor &m, int fps, Desktop::FrameSink sink, Desktop::PointerSink apart) : m_monitor(m), m_fps(fps), m_sink(std::move(sink)), m_apart(std::move(apart)) {}
     bool ready()
     {
         if (!m_x || !XShmQueryExtension(m_x.d)) return false;
@@ -180,12 +183,14 @@ public:
             due = std::max(due + every, Clock::now());
             Frame f;
             f.captured = Clock::now();
-            if (changed(&f.dirty) || movePointer(&f.dirty) || first) {
+            const bool any = changed(&f.dirty);
+            if (m_apart) tellPointer();
+            if (any || (!m_apart && movePointer(&f.dirty)) || first) {
                 if (first) f.dirty.clear();
                 if (!m_image->grab(m_monitor.x, m_monitor.y)) return false;
                 auto p = std::make_shared<Picture>(m_monitor.width, m_monitor.height);
                 Pixels::copy(m_image->data(), m_image->stride(), p.get(), {0, 0, p->width(), p->height()});
-                Pixels::drawPointer(p.get(), m_pointer, m_pointerX, m_pointerY);
+                if (!m_apart) Pixels::drawPointer(p.get(), m_pointer, m_pointerX, m_pointerY);
                 f.image = std::move(p);
                 m_sink(std::move(f));
                 first = false;
@@ -216,6 +221,7 @@ private:
                 XFree(r);
             }
             XFixesDestroyRegion(m_x.d, region);
+            if (m_apart) return true;
             // the pointer is drawn by us: both its places count as changed
             const Rect was{m_pointerX, m_pointerY, m_pointer.width, m_pointer.height};
             dirty->push_back(was);
@@ -224,9 +230,17 @@ private:
             return true;
         }
 #endif
-        readPointer();
+        if (!m_apart) readPointer();
         dirty->clear();
         return true;
+    }
+    void tellPointer()
+    {
+        const unsigned long serial = m_pointerSerial;
+        readPointer();
+        const int x = m_pointerX + m_hotX, y = m_pointerY + m_hotY;
+        const bool here = x >= 0 && y >= 0 && x < m_monitor.width && y < m_monitor.height;
+        m_apart.tell(here, x, y, m_monitor.width, m_monitor.height, serial == m_pointerSerial ? nullptr : PointerPack::look(m_pointer, m_hotX, m_hotY));
     }
     bool movePointer(std::vector<Rect> *dirty)
     {
@@ -247,6 +261,8 @@ private:
             m_pointerSerial = c->cursor_serial;
             m_pointer.width = c->width;
             m_pointer.height = c->height;
+            m_hotX = c->xhot;
+            m_hotY = c->yhot;
             m_pointer.argb.assign(c->pixels, c->pixels + std::size_t(c->width) * c->height);   // longs with 32 bits used
         }
         XFree(c);
@@ -258,7 +274,8 @@ private:
     Desktop::FrameSink m_sink;
     std::optional<ShmImage> m_image;
     PointerShape m_pointer;
-    int m_pointerX = 0, m_pointerY = 0;
+    PointerTeller m_apart;
+    int m_pointerX = 0, m_pointerY = 0, m_hotX = 0, m_hotY = 0;
     unsigned long m_pointerSerial = 0;
 #ifdef UPDRAFT_DESK_XDAMAGE
     Damage m_damage = 0;
@@ -390,11 +407,16 @@ public:
             if (m_x) all = Monitor::all(*m_x);
         }
         if (display < 0 || std::size_t(display) >= all.size()) { *err = "no such display"; return false; }
-        auto g = std::make_shared<Grabber>(all[std::size_t(display)], maxFps, std::move(sink));
+        auto g = std::make_shared<Grabber>(all[std::size_t(display)], maxFps, std::move(sink), m_pointerSink);
         if (!g->ready()) { *err = "the X server does not share its screen's memory"; return false; }
         m_capturing = true;
         m_thread = std::thread([this, g] { if (!g->run(m_capturing)) ended("capture"); });
         return true;
+    }
+    bool pointerApart(PointerSink sink) override
+    {
+        m_pointerSink = std::move(sink);
+        return m_pointerSink != nullptr;
     }
     void stopCapture() override
     {
@@ -522,6 +544,7 @@ private:
     WheelNotches m_wheelX, m_wheelY;
     LinuxSession m_session;
     EndedFn m_ended;
+    PointerSink m_pointerSink;        // the session's thread
     std::thread m_thread;
     std::atomic<bool> m_capturing{false};
 #ifdef UPDRAFT_DESK_XI

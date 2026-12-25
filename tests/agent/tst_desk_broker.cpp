@@ -184,6 +184,8 @@ public:
         r.hello("active", "", "unsupported here");
         UPDRAFT_COMPARE(r.broker->start(r.session()), std::string("control-unsupported"));
         UPDRAFT_COMPARE(r.broker->start(r.macro()), std::string("control-unsupported"));
+        r.hello("active", "", "allow Updraft in the settings");   // it could, but nobody turned the switch on yet
+        UPDRAFT_COMPARE(r.broker->start(r.session()), std::string("no-permission"));
         r.clock += std::chrono::seconds(16);
         UPDRAFT_COMPARE(r.broker->start(r.session()), std::string("no-tray"));
         r.hello();

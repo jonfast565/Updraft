@@ -2,6 +2,7 @@
 #include "updraft/desk/Types.h"
 #include "updraft/fleet_ui/Export.h"
 
+#include <QCursor>
 #include <QImage>
 #include <QKeyEvent>
 #include <QMouseEvent>
@@ -38,7 +39,7 @@ public:
     QString text() const { return hasPicture() ? QString() : m_text; }
     bool control() const { return m_control; }
     void setControl(bool on);
-    void setDisplay(int index) { m_display = index; }
+    void setDisplay(int index, int width = 0);       // which one it is, and its pixels across
     bool fit() const { return m_fit; }
     void setFit(bool fit);                           // the whole picture in the view, else its actual size
     void setSize(QSizeF size, qreal pixelRatio);
@@ -53,9 +54,14 @@ public:
     void release(const QMouseEvent &e);
     void move(QPointF at);
     bool wheel(const QWheelEvent &e);
-    // The other machine draws its own pointer into the picture, so this computer's is not shown over it while that machine is controlled:
-    // but it is when no picture answers a movement, so that nobody looks for it.
-    bool hidesPointer() const { return m_hides; }
+    // What this computer's pointer looks like over the picture; nothing: as always. While that machine is controlled, its pointer is the one that
+    // counts. Mostly it is in the picture, so this one is not shown: but it is when no picture answers a movement, so that nobody looks for it.
+    // In a lighter session it comes by itself, and this one takes its looks: it is where the hand is, without waiting.
+    std::optional<QCursor> cursor() const;
+    bool hidesPointer() const { return m_shows == Shows::Nothing; }
+    void setPointerApart(bool apart);
+    void setPointerLook(const std::shared_ptr<const desk::Pointer::Look> &look);
+    void setPointerAt(bool visible, double x, double y);   // it went there by itself, or somebody there moved it
     void releaseButtons();                           // what is held down there because of us
     void releaseAll();
 
@@ -64,7 +70,7 @@ signals:
     void keyboardReleased();                         // the combination that gives the keyboard back
     void changed();                                  // draw it
     void modeChanged();
-    void pointerChanged();                           // hidesPointer() is another
+    void pointerChanged();                           // cursor() is another
     void sized();                                    // actualSize() is another
 
 private:
@@ -73,6 +79,11 @@ private:
     void moveTo(QPointF at);
     QRectF pictureRect() const;
     void lookAtPointer();
+    enum class Shows { Own, Nothing, Theirs };
+    Shows shows() const;
+    bool drawsPointer() const;                       // theirs, on the picture
+    double pointerScale() const;
+    void makeCursor();
 
     QImage m_image;
     QString m_text;
@@ -82,8 +93,17 @@ private:
     int m_display = 0;
     QPoint m_wheel;                                  // parts of a notch not sent yet
     QPointF m_pointer{-1, -1};                       // where it was last
-    bool m_hides = false, m_unanswered = false;      // unanswered: it was moved a while ago, and no picture came
+    Shows m_shows = Shows::Own;
+    bool m_unanswered = false;                       // unanswered: it was moved a while ago, and no picture came
     QTimer m_answer;
+    struct Theirs {
+        bool apart = false, visible = true, strayed = false;   // strayed: it is where this hand did not put it
+        QImage image;
+        QPoint hot;
+        QPointF at{0.5, 0.5};                        // 0..1 of the picture
+    } m_theirs;
+    int m_displayWidth = 0;
+    std::optional<QCursor> m_cursor;                 // its looks, at the size the picture has here
     QSet<int> m_keys, m_buttons;                     // down on the other machine because of us
 };
 

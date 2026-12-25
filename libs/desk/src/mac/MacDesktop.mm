@@ -3,6 +3,7 @@
 #include "updraft/desk/Desktop.h"
 #include "updraft/desk/KeyMap.h"
 
+#include "MacPointer.h"
 #include "PixelBuffer.h"
 
 #include <algorithm>
@@ -87,6 +88,7 @@ public:
         }
         p.localInput = true;
         p.canAsk = !m_unattended;   // nobody is there to answer
+        if (m_unattended) list(p);
         return p;
     }
 
@@ -152,8 +154,15 @@ public:
         return false;
     }
 
+    bool pointerApart(PointerSink sink) override
+    {
+        m_pointerSink = std::move(sink);
+        return m_pointerSink != nullptr;
+    }
+
     void stopCapture() override
     {
+        m_pointer.reset();
         SCStream *stream = nil;
         {
             const std::lock_guard lock(m_streamLock);
@@ -208,6 +217,16 @@ private:
     }
     IOPMAssertionID m_awake = kIOPMNullAssertionID;
 
+    // Once macOS was asked, Updraft is in its lists, and whoever owns this Mac has a switch to turn on there. Nobody waits for that here.
+    void list(const Permissions &p)
+    {
+        if (p.view.empty() && p.control.empty()) return;
+        if (sessionState() == SessionState::NoUser || m_listed.exchange(true)) return;
+        if (!p.view.empty()) CGRequestScreenCaptureAccess();
+        if (!p.control.empty()) CGRequestPostEventAccess();
+    }
+    std::atomic<bool> m_listed{false};
+
     static constexpr const char *kScreen = "allow Updraft in System Settings, Privacy & Security, Screen & System Audio Recording";
     static constexpr const char *kInput = "allow Updraft in System Settings, Privacy & Security, Accessibility (macOS 27: Device Control and Data Access)";
 
@@ -230,7 +249,7 @@ private:
         c.height = std::size_t(d.height * shrink) & ~std::size_t(1);
         c.minimumFrameInterval = CMTimeMake(1, maxFps);
         c.pixelFormat = kCVPixelFormatType_32BGRA;
-        c.showsCursor = YES;
+        c.showsCursor = m_pointerSink ? NO : YES;
         c.queueDepth = 8;   // the slot, the encoder and the last picture each keep one
         auto stopped = [this] { ended("capture"); };
         UpdraftStreamOutput *output = [[UpdraftStreamOutput alloc] initWithSink:std::move(sink) stopped:stopped];
@@ -247,6 +266,7 @@ private:
         const std::lock_guard lock(m_streamLock);
         m_stream = stream;
         m_output = output;
+        if (m_pointerSink) m_pointer = std::make_unique<MacPointer>(id, d.width, d.height, m_pointerSink);
         return true;
     }
 
@@ -366,6 +386,8 @@ private:
     SCStream *m_stream = nil;
     UpdraftStreamOutput *m_output = nil;
     EndedFn m_ended;
+    PointerSink m_pointerSink;               // the session's thread, like the next
+    std::unique_ptr<MacPointer> m_pointer;
     std::atomic<bool> m_open{false};
     CGEventSourceRef m_source = nullptr;
     HeldInput m_held;

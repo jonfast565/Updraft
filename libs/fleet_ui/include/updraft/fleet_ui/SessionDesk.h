@@ -116,6 +116,7 @@ protected:
     void later(int turn, std::function<void()> f);          // any thread: runs `f` here unless this session is over by then
     int turn() const { return m_turn; }
     void newTurn() { ++m_turn; }                            // what the old session still says is not heard
+    QSettings *settings() const { return m_settings; }
     void requestHere(const fleet::BuiltCommand &built, const QString &summary, PushController::Done done);   // through the signing review, in this window
 
     ConsoleCore *m_core;

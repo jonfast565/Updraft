@@ -40,6 +40,8 @@ public:
     std::optional<HostSession::Summary> summary;
     std::vector<Messages::MacroState> macros;
     ViewerSession::Shown shown;
+    std::shared_ptr<const Pointer::Look> look;
+    std::vector<Messages::PointerAt> pointedAt;
     int pictures = 0;
     bool live = false, known = false;
     std::function<void(const ViewerSession::Shown &)> onPicture;
@@ -101,6 +103,8 @@ public:
             if (onPicture) onPicture(s);
             set([&] { shown = s; ++pictures; });
         };
+        e.pointerLook = [this](const std::shared_ptr<const Pointer::Look> &l) { set([&] { look = l; }); };
+        e.pointerAt = [this](const Messages::PointerAt &at) { set([&] { pointedAt.push_back(at); }); };
         e.notice = [this](const std::string &c) { set([&] { notices.push_back(c); }); };
         e.macro = [this](const Messages::MacroState &m) { set([&] { macros.push_back(m); }); };
         e.ended = [this](const std::string &r) { set([&] { viewerEnded = r; }); };

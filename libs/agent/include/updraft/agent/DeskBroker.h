@@ -58,7 +58,7 @@ public:
     DeskBroker(io::Scheduler &scheduler, Options options, Host host);
 
     // "" when the command was offered to the tray app, else why not: desktop-off, control-off, macros-off, relay-host,
-    // busy, no-tray, no-user, locked, session-unknown, view-unsupported or control-unsupported.
+    // busy, no-tray, no-user, locked, session-unknown, view-unsupported, control-unsupported or no-permission.
     // `envelope`: the signed command as it came; the tray app verifies it once more and acts on nothing else.
     // `by`: who signed it, as this machine verified it.
     std::string start(const fleet::Command &c, const std::string &envelope = {}, const fleet::SignedBy &by = {});
@@ -98,6 +98,7 @@ private:
     bool offer();                         // to the tray app that is there now; false: it can't, and the command has ended
     std::string trayRefusal(const fleet::Command &c) const;
     std::string helperRefusal(const fleet::Command &c) const;
+    static std::string lacks(const std::string &why, const char *unsupported);
     bool relayIsOurs(const std::string &relay) const;
     bool present(const Tray &t) const;
     const Tray &worker() const { return m_offer && m_offer->helper() ? m_helper : m_tray; }

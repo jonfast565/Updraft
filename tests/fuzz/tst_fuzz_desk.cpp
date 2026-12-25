@@ -5,6 +5,7 @@
 #include "updraft/desk/Codec.h"
 #include "updraft/desk/MacroPlayer.h"
 #include "updraft/desk/TestDesktop.h"
+#include "updraft/desk/KeptTiles.h"
 #include "updraft/desk/RunTiles.h"
 #include "updraft/desk/Tiles.h"
 #include "updraft/desk/Wire.h"
@@ -69,7 +70,9 @@ public:
         using M = Messages;
         const std::vector<Wire::Any> seeds{M::Ready{{Codec::H264, Codec::Tiles}, 60}, InputEvent::move(0, 0.5, 0.5), InputEvent::key(4, true), InputEvent::type("héllo"),
             InputEvent::scroll(1, -1), M::PlayMacro{R"({"name":"m"})"}, M::Welcome{Scope::Control, true, 60, 0, "test", {{"One", 1920, 1080, true}}},
-            M::Video{1, Codec::Tiles, true, 640, 480, 5, 8, 0, "12345678"}, M::MacroState{true, false, 1, 2, "x"}, M::Bye{"done"}, M::Ping{1}, M::Ack{1}};
+            M::Video{1, Codec::Tiles, true, 640, 480, 5, 8, 0, "12345678"}, M::MacroState{true, false, 1, 2, "x"}, M::Bye{"done"}, M::Ping{1}, M::Ack{1},
+            M::Ready{{Codec::Tiles, Codec::KeptTiles}, 60, true}, M::Welcome{Scope::View, false, 60, 0, "test", {{"One", 1920, 1080, true}}, true, true},
+            M::Moves{0, 7, {{300, -20}, {0, 5}, {-65535, 65535}}}, M::Moves{1, 0, {{1, 1}}}, M::Pace{1}, M::PointerLook{12, 19, 1, 2, "123"}, M::PointerAt{true, 0.25, 1}};
         for (const Wire::Any &seed : seeds) {
             const std::string bytes = Wire::encode(seed);
             for (int i = 0; i < 1000; ++i) {
@@ -93,6 +96,30 @@ public:
             Packet bad = i % 2 ? *p : *next;
             bad.data = mutate(rng, bad.data);
             if (rng.bounded(4u) == 0) bad.width = int(rng.bounded(400u));
+            err.clear();
+            const ImagePtr image = dec.decode(bad, &err);
+            if (!image) REQUIRE(!err.empty());
+            else UPDRAFT_COMPARE(image->width(), bad.width);
+        }
+    }
+
+    void keptTilesDecodeOrAreRefused()
+    {
+        test::Random rng(0x5E1F);
+        KeptTilesEncoder enc;
+        KeptTilesDecoder dec;
+        std::string err;
+        std::vector<Packet> good;
+        const auto start = Clock::now();
+        for (int i = 0; i < 6; ++i) {   // two windows in turn, so that packets of every kind come
+            const auto p = enc.encode({TestDesktop::pattern(400, 300, i % 2 * 5, 0), {}, start + std::chrono::seconds(i)}, i == 0, &err);
+            REQUIRE((p && dec.decode(*p, &err)));
+            good.push_back(*p);
+        }
+        for (int i = 0; i < kBinaryIters * 4; ++i) {
+            Packet bad = good[std::size_t(i) % good.size()];
+            bad.data = mutate(rng, bad.data);
+            if (rng.bounded(4u) == 0) bad.width = int(rng.bounded(500u));
             err.clear();
             const ImagePtr image = dec.decode(bad, &err);
             if (!image) REQUIRE(!err.empty());
@@ -169,5 +196,6 @@ UPDRAFT_CASE(TstFuzzDesk, desktopCommandsParseWholeOrNot)
 UPDRAFT_CASE(TstFuzzDesk, messagesHaveOneSpelling)
 UPDRAFT_CASE(TstFuzzDesk, picturePacketsDecodeOrAreRefused)
 UPDRAFT_CASE(TstFuzzDesk, runTilesDecodeOrAreRefused)
+UPDRAFT_CASE(TstFuzzDesk, keptTilesDecodeOrAreRefused)
 UPDRAFT_CASE(TstFuzzDesk, systemDecoderSurvivesDamage)
 UPDRAFT_CASE(TstFuzzDesk, helloAndRelayAddresses)

@@ -64,6 +64,7 @@ public:
         return r;
     }
     void check(bool ok) { m_ok = m_ok && ok; }
+    bool more() const { return m_ok && !m_s.empty(); }
     bool done() const { return m_ok && m_s.empty(); }
 
 private:

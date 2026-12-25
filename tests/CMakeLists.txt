@@ -225,6 +225,7 @@ add_dependencies(tst_rollout_flow updraftctl)
 updraft_add_test(tst_macro SOURCES fleet/tst_macro.cpp LIBS Updraft::fleet updraft_testsupport)
 updraft_add_test(tst_live SOURCES live/tst_live.cpp LIBS Updraft::live Updraft::live_server Updraft::io_curl updraft_testsupport)
 updraft_add_test(tst_desk SOURCES desk/tst_desk.cpp LIBS Updraft::desk)
+target_include_directories(tst_desk PRIVATE ${PROJECT_SOURCE_DIR}/libs/desk/src)
 updraft_add_test(tst_desk_session SOURCES desk/tst_desk_session.cpp LIBS Updraft::desk Updraft::desk_net Updraft::desk_relay Updraft::tls_openssl updraft_testsupport)
 if(NOT WIN32)   # plays an old computer on this one's Unix file system
   updraft_add_test(tst_lite SOURCES lite/tst_lite.cpp lite/LiteFixture.h LIBS Updraft::lite Updraft::model Updraft::publish updraft_testsupport)

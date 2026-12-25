@@ -92,7 +92,7 @@ public:
         return m_monitors;
     }
 
-    std::shared_ptr<Picture> grab(int display, std::string *why)
+    std::shared_ptr<Picture> grab(int display, std::string *why, Pointer *apart)
     {
         if (display < 0 || std::size_t(display) >= monitors().size()) return nullptr;
         const Monitor m = m_monitors[std::size_t(display)];
@@ -106,7 +106,9 @@ public:
         if (!base) return nullptr;
         lay(*base, *primary, out.get(), false);
         std::string ignored;   // a pointer that can't be read is no reason to show nothing
-        if (const auto c = cursor ? pixels(fd, cursor->buffer, &ignored) : nullptr) lay(*c, *cursor, out.get(), true);
+        const auto c = cursor ? pixels(fd, cursor->buffer, &ignored) : nullptr;
+        if (apart) *apart = {c, cursor ? cursor->x : 0, cursor ? cursor->y : 0};
+        else if (c) lay(*c, *cursor, out.get(), true);
         return out;
     }
 
@@ -258,6 +260,6 @@ std::vector<Display> KmsScreen::displays()
     return out;
 }
 
-std::shared_ptr<Picture> KmsScreen::grab(int display, std::string *why) { return d->grab(display, why); }
+std::shared_ptr<Picture> KmsScreen::grab(int display, std::string *why, Pointer *apart) { return d->grab(display, why, apart); }
 
 } // namespace updraft::desk

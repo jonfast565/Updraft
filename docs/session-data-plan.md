@@ -1,7 +1,22 @@
 # Plan: lighter screen sessions, and one mouse pointer
 
 **Decided on 25 December 2026:** all of it gets built, H.264 on Linux too, as something to **opt in** to. **Lighter sessions** is a setting, off by default; with it off a session is as it was before, and it can be changed
-back at any time. Only hiding your own pointer is there without it, and is built.
+back at any time. Only hiding your own pointer is there without it.
+
+**Built on 25 December 2026**, all but newer video (HEVC, AV1), which was "perhaps never", and the pointer apart on Wayland. How it works is in [desktop.md](desktop.md#lighter-sessions).
+
+Measured with `updraft-deskbench`, 1920 × 1080, a debug build on a Mac, data to the console:
+
+| What happens | Tiles, standard | Tiles, lighter | H.264, standard | H.264, lighter |
+|---|---|---|---|---|
+| Only the pointer moves | 236 kbit/s | 0 | 176 kbit/s | 0 |
+| Scrolling a page of text | 9.1 Mbit/s | 1.4 Mbit/s | 1.1 Mbit/s | 1.0 Mbit/s |
+| Two windows in turn | 441 kbit/s | 2 kbit/s | 436 kbit/s | 435 kbit/s |
+| Typing | 26 kbit/s | 27 kbit/s | 82 kbit/s | 84 kbit/s |
+
+- **Mouse and keyboard:** 14 instead of 36 to 41 kbit/s, and a third of the messages.
+- **On a slow line** (5 Mbit/s, 40 ms each way) scrolling with tiles takes 77 ms to the console instead of 174, and one picture in twenty 81 ms or more instead of 1.4 seconds.
+- **The price:** looking for what moved takes about 2 ms a picture. With H.264 only the pointer and the mouse gain.
 
 ## What a session costs today
 
@@ -33,8 +48,8 @@ That alone has a price: the pointer left is the one that lags. So then:
 |---|---|
 | Windows | The system already hands them over apart; we paint them together today |
 | Linux, X11 | Yes |
-| Linux, Wayland | Where the desktop offers it |
-| macOS | The picture without the pointer: yes. The shape: to be tried |
+| Linux, Wayland | No: the desktop wants to know before the console has said what it wants, and a heavier session is to stay as it is |
+| macOS | Yes |
 | Haiku, old clients | To be looked at; until then the pointer stays in the picture and only yours is hidden |
 
 ## Mouse and keyboard

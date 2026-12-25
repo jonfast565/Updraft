@@ -201,7 +201,7 @@ The machine must have [joined](#joining-a-fleet), and the server needs the relay
 A command's number is written down before anything else happens and only a higher one is taken, so no key is used for two sessions. The console's half is random, as always.
 **The cost: no forward secrecy on this side.** Whoever steals a machine's secret later can open the sessions they recorded. On Windows 95 to Me and Mac OS 9 the secret lies in a file that anybody at the computer can read. For the agent this is not so.
 
-**The picture** is `run-tiles`: the 64x64 blocks that changed, without loss, each packed by the simplest of a few run-length ways, with a palette of its own where that is shorter (`desk::RunTiles`). It needs little memory. A console from before it is told `unsupported`.
+**The picture** is `run-tiles`: the 64x64 blocks that changed, without loss, each packed by the simplest of a few run-length ways, with a palette of its own where that is shorter (`desk::RunTiles`). It needs little memory. A console from before it is told `unsupported`. [Lighter sessions](desktop.md#lighter-sessions) change nothing here: the pointer stays in the picture, and movements come one by one.
 
 **On a Mac, input works like this**, because one program at a time has the processor:
 

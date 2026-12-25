@@ -9,6 +9,7 @@
 #include "ThisComputer.h"
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Fs.h"
+#include "updraft/fleet_ui/DesktopDesk.h"
 #include "updraft/fleet_ui/FleetEvents.h"
 #include "updraft/fleet_ui/FleetWindow.h"
 #include "updraft/fleet_ui/Publishing.h"
@@ -156,7 +157,7 @@ struct World : Computer {
     }
 };
 
-const QStringList kSections{"server", "fleet", "keys", "publishing", "notifications", "colors"};
+const QStringList kSections{"server", "fleet", "keys", "publishing", "screens", "notifications", "colors"};
 
 // Every text a desk hands to the window.
 QString everyText(const QObject *o)
@@ -598,7 +599,7 @@ public:
         REQUIRE(QuickLook::click(w.w(), "mute"));
         REQUIRE((w.notifier.muted() && !QuickLook::enabled(w.w(), name)));
         REQUIRE(d->words().startsWith("All are muted."));       // why the others are off
-        UPDRAFT_COMPARE(w.desk()->sections()->rows()[4].value("line").toString(), QString("Muted"));
+        UPDRAFT_COMPARE(w.desk()->sections()->rows()[5].value("line").toString(), QString("Muted"));
         w.look("settings-notifications-muted");
         w.notifier.setMuted(false);                              // from the tray
         QuickLook::settle();
@@ -606,6 +607,22 @@ public:
         REQUIRE(!QuickLook::item(w.w(), name)->property("checked").toBool());   // as it was before
         REQUIRE(QuickLook::click(w.w(), name));
         REQUIRE(w.notifier.enabled(kind));
+    }
+
+    void lighterSessionsAreOffUntilTurnedOn()
+    {
+        World w;
+        QSettings().remove(DesktopDesk::kLighter);
+        w.open("screens");
+        REQUIRE((!w.desk()->lighterSessions() && !QuickLook::item(w.w(), "lighterSessions")->property("checked").toBool()));
+        UPDRAFT_COMPARE(w.desk()->sections()->rows()[4].value("line").toString(), QString("Standard"));
+        REQUIRE(QuickLook::click(w.w(), "lighterSessions"));
+        REQUIRE((w.desk()->lighterSessions() && QSettings().value(DesktopDesk::kLighter).toBool()));
+        UPDRAFT_COMPARE(w.desk()->sections()->rows()[4].value("line").toString(), QString("Lighter sessions"));
+        w.look("settings-screens");
+        REQUIRE(QuickLook::click(w.w(), "lighterSessions"));
+        REQUIRE(!w.desk()->lighterSessions());
+        QSettings().remove(DesktopDesk::kLighter);
     }
 
     void colorsAreChangedInTheirSheet()
@@ -619,9 +636,9 @@ public:
         REQUIRE(QuickLook::click(w.w(), "swatch01"));
         REQUIRE(QuickLook::click(w.w(), "yes"));
         UPDRAFT_TRY_COMPARE(fleet_ui::SettingsDesk::colors().first().toMap().value("value").toString(), QString("#0b7285"), 5000);
-        UPDRAFT_COMPARE(w.desk()->sections()->rows()[5].value("line").toString(), QString("Your own"));
+        UPDRAFT_COMPARE(w.desk()->sections()->rows()[6].value("line").toString(), QString("Your own"));
         quick_style::Theme::instance()->choose(QList<QColor>(quick_style::Theme::Slots, QColor()));
-        UPDRAFT_COMPARE(w.desk()->sections()->rows()[5].value("line").toString(), QString("Standard"));
+        UPDRAFT_COMPARE(w.desk()->sections()->rows()[6].value("line").toString(), QString("Standard"));
     }
 
     void allOfItByKeyboard()
@@ -663,6 +680,15 @@ public:
         for (const char c : w.path("")) QTest::keyClick(w.w(), c);
         QTest::keyClick(w.w(), Qt::Key_Return);
         UPDRAFT_TRY_COMPARE(w.desk()->publishing()->said(), QString("Saved. No policy is there yet."), 10000);
+
+        QuickLook::item(w.w(), "sections")->forceActiveFocus(Qt::TabFocusReason);
+        QTest::keyClick(w.w(), Qt::Key_Down);
+        QuickLook::settle();
+        w.tabTo("lighterSessions");
+        QTest::keyClick(w.w(), Qt::Key_Return);
+        REQUIRE(w.desk()->lighterSessions());
+        QTest::keyClick(w.w(), Qt::Key_Space);
+        REQUIRE(!w.desk()->lighterSessions());
 
         QuickLook::item(w.w(), "sections")->forceActiveFocus(Qt::TabFocusReason);
         QTest::keyClick(w.w(), Qt::Key_Down);
@@ -734,5 +760,6 @@ UPDRAFT_CASE(TstSettingsQuick, policiesGoToAFolder)
 UPDRAFT_CASE(TstSettingsQuick, aTokenStaysSecret)
 UPDRAFT_CASE(TstSettingsQuick, aSwitchAppliesAtOnce)
 UPDRAFT_CASE(TstSettingsQuick, colorsAreChangedInTheirSheet)
+UPDRAFT_CASE(TstSettingsQuick, lighterSessionsAreOffUntilTurnedOn)
 UPDRAFT_CASE(TstSettingsQuick, allOfItByKeyboard)
 UPDRAFT_CASE(TstSettingsQuick, aSmallWindowCutsNothingOff)

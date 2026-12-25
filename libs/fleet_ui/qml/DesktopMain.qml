@@ -16,6 +16,7 @@ T.ApplicationWindow {
     color: Theme.page
     font.pixelSize: Theme.body
     onClosing: close => close.accepted = sheets.mayClose()
+    onVisibilityChanged: desk.watched = visibility !== Window.Minimized && visibility !== Window.Hidden
     Shortcut { sequences: [StandardKey.Close]; onActivated: win.close() }
 
     Item {

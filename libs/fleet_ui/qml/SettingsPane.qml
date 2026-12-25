@@ -37,6 +37,7 @@ Item {
             SettingsFleet { visible: pane.settings.chosen === "fleet"; width: parent.width; desk: pane.settings.trust }
             SettingsKeys { visible: pane.settings.chosen === "keys"; width: parent.width; desk: pane.settings.keys }
             SettingsPublishing { visible: pane.settings.chosen === "publishing"; width: parent.width; form: pane.settings.publishing }
+            SettingsScreens { visible: pane.settings.chosen === "screens"; width: parent.width; desk: pane.settings }
             SettingsNotices { visible: pane.settings.chosen === "notifications"; width: parent.width; desk: pane.settings.notices }
             SettingsColors { visible: pane.settings.chosen === "colors"; width: parent.width; colors: pane.settings.colors; onAsked: pane.colorsAsked() }
         }

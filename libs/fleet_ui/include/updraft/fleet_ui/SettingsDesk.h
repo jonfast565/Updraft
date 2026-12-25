@@ -5,6 +5,8 @@
 #include "updraft/fleet_ui/SavedKeysDesk.h"
 #include "updraft/fleet_ui/FleetDesk.h"
 
+#include <QSettings>
+
 namespace updraft::fleet_ui {
 
 // The Settings page: its sections, and which one is open. It works signed out: all but the server is about this computer.
@@ -21,6 +23,7 @@ class UPDRAFT_FLEET_UI_EXPORT SettingsDesk : public QObject {
     Q_PROPERTY(updraft::fleet_ui::SavedKeysDesk *keys READ keys CONSTANT FINAL)
     Q_PROPERTY(updraft::fleet_ui::PublishingForm *publishing READ publishing CONSTANT FINAL)
     Q_PROPERTY(updraft::fleet_ui::NoticesDesk *notices READ notices CONSTANT FINAL)
+    Q_PROPERTY(bool lighterSessions READ lighterSessions WRITE setLighterSessions NOTIFY changed FINAL)   // of screens; counts from the next one
     Q_PROPERTY(QVariantList colors READ colors NOTIFY changed FINAL)    // {name, value, color}: what is in use
 public:
     explicit SettingsDesk(ConsoleCore *core, QObject *parent = nullptr);
@@ -39,6 +42,8 @@ public:
     SavedKeysDesk *keys() { return &m_keys; }
     PublishingForm *publishing() { return &m_publishing; }
     NoticesDesk *notices() { return &m_notices; }
+    bool lighterSessions() const;
+    void setLighterSessions(bool on);
     static QVariantList colors();
 
 signals:
@@ -53,6 +58,7 @@ private:
     PublishingForm m_publishing;
     NoticesDesk m_notices;
     RowsModel m_sections;
+    QSettings m_settings;
     QString m_chosen = QStringLiteral("server");
 };
 

@@ -27,6 +27,7 @@ class UPDRAFT_FLEET_UI_EXPORT DesktopDesk : public SessionDesk {
     Q_PROPERTY(int display READ display NOTIFY changed FINAL)
     Q_PROPERTY(bool acts READ acts NOTIFY changed FINAL)                            // what is done here is done there
     Q_PROPERTY(bool attends READ attends NOTIFY changed FINAL)                      // Ctrl+Alt+Del can be pressed there
+    Q_PROPERTY(bool watched READ watched WRITE setWatched FINAL)                    // the window is there to be seen
     Q_PROPERTY(bool recording READ recording NOTIFY changed FINAL)
     Q_PROPERTY(bool playing READ playing NOTIFY changed FINAL)
     Q_PROPERTY(bool recordAsks READ recordAsks NOTIFY changed FINAL)                // a macro is there already
@@ -37,6 +38,7 @@ class UPDRAFT_FLEET_UI_EXPORT DesktopDesk : public SessionDesk {
 public:
     DesktopDesk(ConsoleCore *core, const QString &machine, const QString &machineName, QSettings *settings = nullptr, QObject *parent = nullptr);
     ~DesktopDesk() override;
+    static constexpr auto kLighter = "desk/lighter";             // the setting: less data, off unless somebody turned it on
     static QString reasonText(const QString &code);             // why it did not start, or how it ended
 
     DeskPane *pane() { return &m_pane; }
@@ -57,6 +59,9 @@ public:
     QString whyNotRecord() const;
     QString whyNotPlay() const;
     QString whyNotSend() const;
+
+    bool watched() const { return m_watched; }
+    void setWatched(bool on);
 
     Q_INVOKABLE void select(int display);
     Q_INVOKABLE void pressAttention();
@@ -103,6 +108,7 @@ private:
     int m_display = 0;
     std::string m_backend;
     bool m_askControl = false, m_live = false, m_canControl = false, m_macrosAllowed = false, m_playing = false;
+    bool m_lighter = false, m_welcomed = false, m_watched = true;
     std::optional<desk::MacroRecorder> m_recorder;
     std::mutex m_pictureLock;
     desk::ImagePtr m_newest;                                   // decoded, not shown yet

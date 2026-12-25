@@ -89,6 +89,88 @@ public:
         REQUIRE_MESSAGE(r.waitFor([&] { return r.hostEnded == "session-moved"; }), r.said());
     }
 
+    // Asked for: the pointer comes by itself, movements come together, and nobody looking means few pictures.
+    void aLighterSession()
+    {
+        Rig r({400, 300, 1, 60, true, TestDesktop::Scene::Still, true});
+        r.viewer.lighter = true;
+        REQUIRE(r.startRelay());
+        r.startHost();
+        r.startViewer();
+        REQUIRE_MESSAGE(r.waitFor([&] { return r.pictures > 0 && r.welcome && r.look && !r.pointedAt.empty(); }), r.said());
+        REQUIRE((r.welcome->lighter && r.welcome->pointerApart));
+        UPDRAFT_COMPARE(int(r.shown.codec), int(Codec::KeptTiles));
+        const int pictures = r.pictures;
+        const std::size_t told = r.pointedAt.size();
+        for (int i = 0; i < 100; ++i) r.v->send(InputEvent::move(0, i / 100.0, 0.5));
+        r.v->send(InputEvent::press(MouseButton::Left, true));
+        REQUIRE(test::Wait::until([&] { return !r.desktop.injected().empty() && r.desktop.injected().back().event.kind == InputEvent::Kind::Button; }));
+        const auto in = r.desktop.injected();
+        UPDRAFT_COMPARE(in.size(), std::size_t(101));             // the whole way, and then the press
+        REQUIRE(std::abs((in.end() - 2)->event.x - 0.99) < 1e-4);
+        std::this_thread::sleep_for(milliseconds(700));
+        {
+            const std::lock_guard l(r.lock);
+            REQUIRE_MESSAGE((r.pictures == pictures && r.pointedAt.size() == told), r.said());   // it is where the viewer put it: nothing to say
+        }
+        r.desktop.movePointer(0.1, 0.2);                          // the person there
+        REQUIRE_MESSAGE(r.waitFor([&] { return r.pointedAt.size() > told && std::abs(r.pointedAt.back().x - 0.1) < 1e-4; }), r.said());
+        r.desktop.movePointer(0.1, 0.2, false);
+        REQUIRE_MESSAGE(r.waitFor([&] { return !r.pointedAt.back().visible; }), r.said());
+        r.desktop.setSession(SessionState::Secure);               // nothing of it while the system asks something
+        std::this_thread::sleep_for(milliseconds(700));
+        const auto places = [&] { const std::lock_guard l(r.lock); return r.pointedAt.size(); };
+        const std::size_t before = places();
+        r.desktop.movePointer(0.9, 0.9);
+        std::this_thread::sleep_for(milliseconds(500));
+        UPDRAFT_COMPARE(places(), before);
+        r.desktop.setSession(SessionState::Active);
+        REQUIRE_MESSAGE(r.waitFor([&] { return r.pointedAt.size() > before && r.pointedAt.back().visible; }), r.said());
+        r.v->end();
+        REQUIRE(r.waitFor([&] { return !r.hostEnded.empty(); }));
+        UPDRAFT_COMPARE(r.hostEnded, std::string("ended-by-viewer"));
+    }
+
+    void fewPicturesWhileNobodyLooks()
+    {
+        Rig r({320, 200, 1, 60, true});
+        r.viewer.lighter = true;
+        REQUIRE(r.startRelay());
+        r.startHost();
+        r.startViewer();
+        REQUIRE_MESSAGE(r.waitFor([&] { return r.pictures > 5; }), r.said());
+        const auto within = [&](int ms) {
+            int before = 0;
+            { const std::lock_guard l(r.lock); before = r.pictures; }
+            std::this_thread::sleep_for(milliseconds(ms));
+            const std::lock_guard l(r.lock);
+            return r.pictures - before;
+        };
+        r.v->setWatched(false);
+        std::this_thread::sleep_for(milliseconds(300));
+        const int hidden = within(2000);
+        REQUIRE_MESSAGE((hidden >= 1 && hidden <= 4), hidden);
+        r.v->setWatched(true);
+        REQUIRE_MESSAGE(r.waitFor([&] { return r.pictures > 20 + hidden; }), r.said());
+    }
+
+    // The messages for it from somebody who did not ask are no mistake to live with.
+    void nothingLighterUnlessAskedFor()
+    {
+        Rig r({320, 200, 1, 60, true, TestDesktop::Scene::Still, true});
+        REQUIRE(r.startRelay());
+        r.startHost();
+        r.startViewer();
+        REQUIRE_MESSAGE(r.waitFor([&] { return r.pictures > 0 && r.welcome; }), r.said());
+        REQUIRE((!r.welcome->lighter && !r.welcome->pointerApart && !r.look));
+        UPDRAFT_COMPARE(int(r.shown.codec), int(Codec::Tiles));
+        const int pictures = r.pictures;
+        r.v->setWatched(false);                                   // says nothing to such a machine
+        r.v->send(InputEvent::move(0, 0.9, 0.9));
+        REQUIRE_MESSAGE(r.waitFor([&] { return r.pictures > pictures; }), r.said());   // the pointer is in the picture
+        REQUIRE((r.hostEnded.empty() && r.pointedAt.empty()));
+    }
+
     void picturesInputAndACleanEnd()
     {
         Rig r({400, 300, 2, 60, true});
@@ -665,6 +747,9 @@ public:
 
 UPDRAFT_CASE(TstDeskSession, picturesInputAndACleanEnd)
 UPDRAFT_CASE(TstDeskSession, goesOnWhereNobodyIs)
+UPDRAFT_CASE(TstDeskSession, aLighterSession)
+UPDRAFT_CASE(TstDeskSession, fewPicturesWhileNobodyLooks)
+UPDRAFT_CASE(TstDeskSession, nothingLighterUnlessAskedFor)
 UPDRAFT_CASE(TstDeskSession, viewSessionRefusesInputWhateverIsSent)
 UPDRAFT_CASE(TstDeskSession, everyWayItEndsLetsGo)
 UPDRAFT_CASE(TstDeskSession, aSilentViewerLosesItsKeysThenTheSession)

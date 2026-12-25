@@ -629,6 +629,25 @@ public:
         REQUIRE(!blank());
         pane.setPicture(TestDesktop::pattern(400, 300, 0, 0));
 
+        // A lighter session: their pointer comes by itself, and this computer's takes its looks.
+        const auto arrow = std::make_shared<desk::Picture>(16, 16);
+        std::fill_n(arrow->data(), 16 * arrow->stride(), std::uint8_t(0xFF));
+        pane.setPointerApart(true);
+        pane.setPointerLook(std::make_shared<desk::Pointer::Look>(desk::Pointer::Look{arrow, 4, 6}));
+        QTest::mouseMove(w.get(), {110, 85});
+        UPDRAFT_TRY(v->cursor().shape() == Qt::BitmapCursor, 1000);
+        test::Wait::wait(1000);                                  // no picture has to answer a movement
+        UPDRAFT_COMPARE(int(v->cursor().shape()), int(Qt::BitmapCursor));
+        pane.setPointerAt(true, 110 / 400.0 + 0.0005, 85 / 300.0);   // where this hand put it, but for rounding
+        UPDRAFT_COMPARE(int(v->cursor().shape()), int(Qt::BitmapCursor));
+        pane.setPointerAt(true, 0.75, 0.75);                     // the person there moved it: it is drawn where it is
+        REQUIRE(blank());
+        QTest::mouseMove(w.get(), {112, 85});                    // and follows this hand again
+        UPDRAFT_TRY(v->cursor().shape() == Qt::BitmapCursor, 1000);
+        pane.setPointerAt(false, 0.75, 0.75);                    // hidden there, as while typing
+        REQUIRE(v->cursor().shape() != Qt::BitmapCursor);
+        pane.setPointerApart(false);
+
         // A mouse that rests here is not sent again with every picture: the person there needs theirs, to press End.
         QTest::mouseMove(w.get(), {120, 90});
         QuickLook::settle();

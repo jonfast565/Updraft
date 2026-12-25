@@ -594,7 +594,7 @@ the machine is asked (only the owner can set `"ask": false`, and only on a machi
 input are encrypted between the machine and the console; the fleet server's relay (`--desk-port`, off by default) cannot read
 them. **What leaves the machine:** everything on the shared screen while a session runs, to the operator who asked, and to the
 fleet server only how it went (duration, number of keys and clicks, never what was typed). `unattended`, which a person
-has to sign, also shows the sign-in and lock screen, without a question. See [docs/desktop.md](docs/desktop.md).
+has to sign, also shows the sign-in and lock screen, without a question. The console's setting **Lighter sessions** (off) sends less over slow lines. See [docs/desktop.md](docs/desktop.md).
 
 **Terminal (`terminal`).** From the console's Terminal window an operator can use a shell on the machine, **with all the agent's
 rights: root, or SYSTEM on Windows, on a machine-wide agent**. Off by default: `"terminal": {"enabled": true, "max_minutes": 60}`.
@@ -854,8 +854,9 @@ Two flags, both off by default:
 - **Screen sharing** was tested end to end on this Mac with a made-up screen (sessions, consent, macros, a real local relay over
   `ws` and `wss`, VideoToolbox and tiles). In containers, X11 under Xvfb and GNOME 48 on Wayland were seen and controlled for
   real, KDE Plasma 6.3 only its dialogs and input (`tests/desk/wayland`). On GNOME all mouse events went missing in one run, which
-  did not happen again. The Windows code compiles and its suites pass, but no real Windows desktop was shared yet, and nor
-  was a real macOS one, several monitors or a real lock screen.
+  did not happen again. A Windows 11 and a Debian machine in
+  virtual machines were seen and controlled with nobody signed in. A real macOS screen, several monitors, and H.264 by a graphics card
+  on Linux (its headers are checked against Apple's decoder, the card's part is not) are untried.
 - **License activation** was tested end to end on this Mac against `updraft-activation-server` over plain HTTP on 127.0.0.1.
   Its `--tls` mode (OpenSSL) is tested in-process with a self-signed certificate (`tst_httpserver`); a real HTTPS deployment,
   proxies and captive portals have not been tried. The server keeps state in one

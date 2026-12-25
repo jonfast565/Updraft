@@ -89,7 +89,15 @@ private:
     void on(const Messages::PlayMacro &m);
     void on(const Messages::StopMacro &);
     void on(const Messages::Bye &);
+    void on(const Messages::Moves &m);
+    void on(const Messages::Pace &m);
     template <class T> void on(const T &) { end("protocol"); }   // only a machine sends these
+
+    // The pointer apart from the picture. The viewer draws it where its own hand is, so it is told of a place only when that is another.
+    void pointed(Pointer p);                      // the desktop's thread
+    void steered(double x, double y);             // the viewer put it there
+    Clock::time_point pointerDue() const;         // with m_lock held; max() = there is nothing to tell
+    void sendPointer(Clock::time_point now);
 
     void offer(Frame f);                          // the capture's thread: the newest picture wins
     bool capture(int display);
@@ -117,10 +125,19 @@ private:
     std::string m_reason;
     std::optional<Frame> m_slot;
     std::unique_ptr<Pacer> m_pacer;
-    Codec m_codec = Codec::Tiles;
+    Codec m_codec = Codec::Tiles, m_tiles = Codec::Tiles;   // in use; and which tiles this viewer takes
+    bool m_lighter = false;                       // the viewer asked for it
+    bool m_anyCodec = false;                      // whatever this computer offers
     bool m_needKey = true;
     int m_display = 0, m_viewerFps = 60;
     std::optional<int> m_select;
+    struct Pointing {
+        bool apart = false, moved = false;        // the desktop tells of it; and it has, since the viewer was told
+        Pointer now, told;
+        std::shared_ptr<const Pointer::Look> look;   // not sent yet
+        Clock::time_point next{}, steered{};
+    } m_pointer;
+    Trail m_trail;                                // the link's thread
     Clock::time_point m_began{}, m_joined{}, m_heard{}, m_checked{}, m_knownAt{};
     std::set<std::uint16_t> m_down;               // the link's thread: which keys are held, for attends()
     bool m_released = false;                      // because the viewer went quiet

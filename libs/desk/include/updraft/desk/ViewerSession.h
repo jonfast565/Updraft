@@ -25,6 +25,7 @@ public:
         Handshake::KeyPair keys;                // the one the grant names
         std::string expectedKey;                // the machine's, when it is known whose it is; "" = it isn't: see confirm()
         int fps = 60;
+        bool lighter = false;                   // asks for a session with less data; the machine does what it can of it
         std::vector<Codec> codecs;              // empty = Codecs::decoders()
         std::chrono::milliseconds quietEnd = std::chrono::seconds(12);
     };
@@ -40,6 +41,9 @@ public:
         std::function<void(const std::string &machineKey, const std::string &code, bool known)> answered;
         std::function<void(const Messages::Welcome &)> welcome;   // and again after select()
         std::function<void(const Shown &)> picture;               // the newest; older ones may be left out
+        // Only from a machine whose Welcome says pointerApart: how its pointer looks, and where it went by itself.
+        std::function<void(const std::shared_ptr<const Pointer::Look> &)> pointerLook;
+        std::function<void(const Messages::PointerAt &)> pointerAt;
         std::function<void(const std::string &code)> notice;
         std::function<void(const Messages::MacroState &)> macro;
         // Once, unless the session is destroyed first: the machine's reason, or disconnected, tampered, protocol,
@@ -64,6 +68,7 @@ public:
     void confirm() { m_trusted = true; }
     bool trusted() const { return m_trusted; }
     void send(const InputEvent &e);             // moves are merged to one a frame; the rest never are
+    void setWatched(bool on);                   // nobody looks: one picture a second will do
     void select(int display) { post(Messages::Select{display}); }
     void playMacro(const std::string &json) { if (m_trusted) post(Messages::PlayMacro{json}); }
     void stopMacro() { post(Messages::StopMacro{}); }
@@ -73,7 +78,9 @@ private:
     void received(const std::string &message);
     void hello(const std::string &message);
     void on(const Messages::Video &m);
-    void on(const Messages::Welcome &m) { if (m_events.welcome) m_events.welcome(m); }
+    void on(const Messages::Welcome &m);
+    void on(const Messages::PointerLook &m);
+    void on(const Messages::PointerAt &m) { if (m_events.pointerAt) m_events.pointerAt(m); }
     void on(const Messages::Pong &m);
     void on(const Messages::Notice &m) { if (m_events.notice) m_events.notice(m.code); }
     void on(const Messages::MacroState &m) { if (m_events.macro) m_events.macro(m); }
@@ -86,7 +93,9 @@ private:
     void stop(const std::string &reason);
     void post(const Wire::Any &m);
     void seal(const Wire::Any &m);              // with m_sendLock held, as is the next
-    void sendMove(Clock::time_point now);
+    void sendMove(Clock::time_point now, std::uint32_t ack = 0);
+    void acknowledge(std::uint32_t frame);
+    std::chrono::milliseconds moveEvery() const;
 
     struct Pending { std::uint32_t frame; Packet packet; std::uint64_t captured; };
 
@@ -98,6 +107,9 @@ private:
     std::optional<Handshake::Keys> m_secure;
     std::optional<InputEvent> m_move;           // the newest move, not sent yet
     Clock::time_point m_moveSent{};
+    bool m_light = false, m_watched = true;     // the machine takes Moves and Pace
+    std::vector<std::pair<int, int>> m_steps;   // the way to m_move, when it does
+    Trail m_trail;
 
     mutable std::mutex m_lock;
     std::condition_variable m_wake;
