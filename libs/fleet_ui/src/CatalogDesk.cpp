@@ -120,7 +120,18 @@ QString CatalogDesk::whyNotSend() const
     const auto *p = package();
     const auto g = p ? Grant::parse(p->grant, nullptr) : std::nullopt;
     if (!g || g->kind == Grant::Kind::Withdrawn) return tr("It is withdrawn.");
+    if (g->kind == Grant::Kind::System) return systemName().empty() ? tr("Package managers call it different names. Assign it instead.") : QString();
     return m_store->versionOf(p->id).isEmpty() ? tr("There is no version of it yet.") : QString();
+}
+
+// A packages command names a package once, for whatever manager a machine has.
+std::string CatalogDesk::systemName() const
+{
+    const auto *p = package();
+    const auto g = p ? Grant::parse(p->grant, nullptr) : std::nullopt;
+    if (!g || g->kind != Grant::Kind::System || g->names.empty()) return {};
+    const std::string &name = g->names.begin()->second;
+    return std::ranges::all_of(g->names, [&](const auto &n) { return n.second == name; }) ? name : std::string();
 }
 
 QString CatalogDesk::emptyTitle() const { return m_store->state() == CatalogStore::Nowhere ? tr("Nowhere to publish") : tr("Nothing is offered yet"); }
@@ -167,7 +178,10 @@ void CatalogDesk::remove()
 // A package of the operating system goes by the name that each package manager has for it, so that one is not sent as a product.
 void CatalogDesk::send()
 {
-    if (whyNotSend().isEmpty()) m_core->openPush(fleet::CommandAction::Install, chosen(), {}, nullptr, m_store->versionOf(chosen().toStdString()));
+    if (!whyNotSend().isEmpty()) return;
+    const fleet::Packages named{fleet::Packages::Op::Install, {{systemName(), {}}}};
+    if (!systemName().empty()) return m_core->openPush(fleet::CommandAction::Packages, {}, {}, &named);
+    m_core->openPush(fleet::CommandAction::Install, chosen(), {}, nullptr, m_store->versionOf(chosen().toStdString()));
 }
 
 void CatalogDesk::resign() { m_store->resign(said(tr("Signed again."))); }

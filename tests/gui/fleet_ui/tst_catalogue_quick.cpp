@@ -1,6 +1,7 @@
 // The catalogue and the categories on the Software page of the Qt Quick console, against a real in-process fleet server that signs, and once
 // with a folder where only a person's key does. UPDRAFT_SCREENSHOTS=<dir> saves it in light and dark mode.
 #include "CatalogueWorld.h"
+#include "updraft/fleet_ui/SendForms.h"
 #include "updraft/pictures/Picture.h"
 
 using namespace updraft;
@@ -136,6 +137,33 @@ public:
         UPDRAFT_TRY(QuickLook::item(w.w(), "yes"), 5000);
         w.desk()->sure()->yes();
         UPDRAFT_TRY(!w.store()->catalog().find("notes"), 10000);
+    }
+
+    // It has no version here: the machine's package manager knows that. One command carries one name.
+    void aSystemPackageIsSentByItsName()
+    {
+        World w;
+        w.go();
+        const auto offer = [&](const char *id, std::initializer_list<const char *> managers, const char *last) {
+            PackageForm *f = w.catalog()->form();
+            w.catalog()->offer(id);
+            f->setKind(PackageForm::System);
+            for (const char *m : managers) f->set(m, id);
+            f->set("brew", last);
+            f->save();
+            w.sign();
+            UPDRAFT_TRY_MESSAGE(w.store()->catalog().find(id), qPrintable(f->refused()), 10000);
+            w.catalog()->shelf()->select(id);
+        };
+        offer("tree", {"apt", "pkgman"}, "tree");
+        UPDRAFT_COMPARE(w.catalog()->whyNotSend(), QString());
+        w.catalog()->send();
+        UPDRAFT_COMPARE(w.desk()->sending()->action(), QString("packages"));
+        auto *p = w.desk()->sending()->formOf<PackagesForm>();
+        UPDRAFT_COMPARE(p->names()->chosen(), QStringList{"tree"});
+        w.desk()->sending()->close();
+        offer("fd", {"apt"}, "fd-find");
+        UPDRAFT_COMPARE(w.catalog()->whyNotSend(), QString("Package managers call it different names. Assign it instead."));
     }
 
     // The package that the fleet uses but nobody offers yet.
@@ -356,6 +384,7 @@ public:
 UPDRAFT_CASE(TstCatalogueQuick, aPackageIsOffered)
 UPDRAFT_CASE(TstCatalogueQuick, theTabsStayWhereTheyAre)
 UPDRAFT_CASE(TstCatalogueQuick, textNeedsNoKey)
+UPDRAFT_CASE(TstCatalogueQuick, aSystemPackageIsSentByItsName)
 UPDRAFT_CASE(TstCatalogueQuick, whatIsInstalledCanBeOffered)
 UPDRAFT_CASE(TstCatalogueQuick, bothViewsAndTheFilters)
 UPDRAFT_CASE(TstCatalogueQuick, whoMayNotIsTold)

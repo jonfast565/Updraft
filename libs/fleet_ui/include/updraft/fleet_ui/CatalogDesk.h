@@ -78,6 +78,7 @@ signals:
 private:
     void refresh();
     Item one() const;
+    std::string systemName() const;                                   // what every package manager calls it, or empty
     const Catalog::Package *package() const { return m_store->catalog().find(chosen().toStdString()); }
     CatalogStore::Done said(const QString &done);
     ConsoleCore *m_core;
