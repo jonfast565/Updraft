@@ -546,7 +546,7 @@ key, so the fleet server cannot read them; it sees the entry names, the number o
 agent reports the names of the lists (`collect.lists`). It can also bring a picture of what a VM's screen shows, when the owner set
 `"vms": {"pictures": true}`. See [docs/collect.md](docs/collect.md).
 
-**Virtual machines (`vm`).** An agent with VMware Fusion, UTM, Tart, libvirt, Hyper-V, VirtualBox or a Proxmox VE server can create, start, stop, suspend, resume and delete VMs from a signed
+**Virtual machines (`vm`).** An agent with VMware Fusion, UTM, Tart, libvirt, Hyper-V, VirtualBox, plain QEMU on a Mac or a Proxmox VE server can create, start, stop, suspend, resume and delete VMs from a signed
 `vm` command, with an iPXE boot disk that chains to its own boot server, so a new VM installs itself over the network.
 Everything it may use is the owner's, in `"vms"` (off by default; the system agent only drives Proxmox VE): the hypervisors, templates, networks and
 limits. It only ever starts, stops or deletes VMs it created. Refusals are `vms-off`, `needs-user`, `hypervisor-off`,
@@ -840,7 +840,7 @@ Two flags, both off by default:
   checked as argument lists against fake tools only; neither has been run against a real VM. A pause is not saved: if the
   agent restarts, paused work is gone (a script) or starts again from its saved state (a queued download or install). A
   pause running out (the command's expiry, or 24 hours) is tested with the engine's clock moved on, not by waiting.
-- **VMs on Hyper-V** are checked against a stand-in only; none was made for real yet. VirtualBox was tried on Apple silicon only. Tart takes VMs from a template only, since iPXE crashes under Apple's firmware.
+- **VMs on Hyper-V** are checked against a stand-in only; none was made for real yet. VirtualBox and plain QEMU were tried on Apple silicon only. Copying any VM of the host was tried for real on Proxmox only, and no copy of a Windows VM was made. Tart takes VMs from a template only, since iPXE crashes under Apple's firmware.
 - **VM snapshots and pictures** were tried with empty VMs on Fusion and libvirt, off and running; not with an installed system in the guest.
 - **Fleet accounts**: company sign-in was tested only against a stand-in provider, never a real one. The real macOS Keychain was not
   exercised (the test is opt-in, `UPDRAFT_TEST_REAL_SECRET_STORE=1`), nor were the Windows Credential Manager, the Linux Secret Service, or

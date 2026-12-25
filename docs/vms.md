@@ -57,16 +57,17 @@ TTY it names.
 "vms": {"enabled": true, "hypervisors": ["hyperv"],  "networks": {"lab": {"hyperv": "Lab Switch"}}}
 "vms": {"enabled": true, "hypervisors": ["tart"],       "networks": {"lab": {"tart": "shared"}}}
 "vms": {"enabled": true, "hypervisors": ["virtualbox"], "networks": {"lab": {"virtualbox": "bridged:en0: Wi-Fi"}}}
+"vms": {"enabled": true, "hypervisors": ["qemu"],       "networks": {"lab": {"qemu": "user"}}}
 "vms": {"enabled": true, "hypervisors": ["proxmox"],    "networks": {"lab": {"proxmox": "vmbr0"}}, "proxmox": {...}}
 ```
 
   Tart's are `shared`, `host` (macOS 26 or newer) or `bridged:<interface>`. VirtualBox's are `nat`, or one of `natnetwork:`, `hostonly:`,
   `hostonlynet:` and `bridged:` followed by the name VirtualBox knows it by (`VBoxManage list bridgedifs`, `hostonlyifs`, `hostonlynets`, `natnets`).
-  libvirt's are `user` (the VM reaches out, nothing reaches it) or `bridge:<interface>`; Hyper-V's is a virtual switch's name. Proxmox's is a bridge, or `<bridge>:<vlan tag>`; the server itself is described [below](#a-proxmox-ve-server).
-  `virsh`, `qemu_img`, `powershell`, `tart` (`/opt/homebrew/bin/tart`) and `vboxmanage` give other paths to the tools.
+  libvirt's are `user` (the VM reaches out, nothing reaches it) or `bridge:<interface>`; Hyper-V's is a virtual switch's name; QEMU's is `user` and nothing else. Proxmox's is a bridge, or `<bridge>:<vlan tag>`; the server itself is described [below](#a-proxmox-ve-server).
+  `virsh`, `qemu_img`, `powershell`, `tart` (`/opt/homebrew/bin/tart`) and `vboxmanage` give other paths to the tools, `qemu` the folder of the `qemu-system-…` programs (Homebrew's `bin`).
 - `max_snapshots` (0 to 16) and `max_snapshot_gib`: per VM, see [Snapshots](#snapshots). 0 snapshots turns them off.
-- `pictures`: a signed `collect` command may ask what a VM's screen shows ([collect.md](collect.md#pictures-of-vm-screens)). Fusion, libvirt and VirtualBox only.
-- `templates`: VMs to clone (a Fusion `.vmx` path, a UTM, Tart, libvirt or VirtualBox VM name, a Hyper-V `.vhdx` path, a Proxmox VM's number).
+- `pictures`: a signed `collect` command may ask what a VM's screen shows ([collect.md](collect.md#pictures-of-vm-screens)). Fusion, libvirt, VirtualBox and QEMU only.
+- `templates`: VMs to clone (a Fusion `.vmx` path, a UTM, Tart, libvirt or VirtualBox VM name, a Hyper-V `.vhdx` path, a Proxmox VM's number, the folder of a QEMU VM the agent made).
 - `images`: disk images a new VM may start from, by a name of your own: `"debian-13": {"file": "/srv/images/debian-13.qcow2", "seed": "/srv/images/user-data"}`.
   See [From a disk image](#from-a-disk-image).
 - `copy_any`: signed commands may copy **any** VM this agent can see, not only templates and its own. Off by default.
@@ -268,8 +269,12 @@ users:
     ssh_authorized_keys: [ssh-ed25519 AAAA…]
 ```
 
-- The seed disk stays with the VM and may hold secrets, so only your account can read it. A copy of the VM does not get it.
-- **Proxmox:** the image is a volume of the server, `"proxmox": "local:import/debian-13.qcow2"` (put it there on the server's page: storage, *Import*). `seed` works there and on Hyper-V not at all
+- The seed disk stays with the VM and may hold secrets, so only your account can read it. A copy of the VM does not get it, but one of its own that says only the
+  copy's name: cloud-init ties a system's network to the MAC address it had first, and would leave a copy offline. With it, the copy also gets its own host name and SSH host keys.
+  A template or another VM of the host that cloud-init set up gets none: run `cloud-init clean` in it before it is shut down and copied.
+- **Proxmox:** the image is a volume of the server, `"proxmox": "local:import/debian-13.qcow2"` (put it there on the server's page: storage, *Import*). The token
+  needs one right more, to read from that storage: `pveum role add UpdraftImages -privs "Datastore.Audit"` and
+  `pveum acl modify /storage/local -user agent@pve -role UpdraftImages`. `seed` works there and on Hyper-V not at all
   (`image-seed`); give those an image that is ready for use.
 
 ### From any VM on the host
@@ -282,7 +287,7 @@ users:
 - With `report.telemetry` the console is told the names of at most 32 of the host's VMs, only while the switch is on. UTM is asked only while it runs.
 - Fusion has no list for scripts: the agent reads Fusion's own list and looks in *Virtual Machines* in the home folder.
 - Hyper-V: generation 2, one disk, no checkpoints. Proxmox: VMs of the agent's node that its token may copy; `proxmox-setup` gives it no right to others' VMs, that is yours to add
-  (`VM.Clone` on the VM).
+  (`VM.Audit` and `VM.Clone` on `/vms/<number>`).
 
 ## How each hypervisor is driven
 
@@ -329,6 +334,14 @@ users:
   - `"boot": "disk"` only. An empty disk makes the VM start from the network, so installing one needs a boot server that answers on
     its switch ([netboot.md](netboot.md)); there is no iPXE boot disk.
   - A template is a `.vhdx`, copied whole; the VM gets 2 CPUs and 2 GiB. A copy of a VM gets the original's. One with checkpoints is refused.
+- **QEMU** (on a Mac, `brew install qemu`):
+  - A VM is a folder under `dir`: its disk, the firmware's memory, `vm.json` with what it is, and QEMU's last words in `qemu.log`. Only your account can open it. QEMU itself
+    keeps no list, so [any VM on the host](#from-any-vm-on-the-host) finds nothing here.
+  - A running VM is the `qemu-system-…` process. The agent starts it apart from itself, so the VM goes on when the agent stops. State, power off and pictures go
+    over QEMU's control socket in the VM's folder. The system allows such a path about 100 characters, so a long `dir` is refused.
+  - The Mac's own architecture runs on Apple's hypervisor. The other one is emulated, which is very slow.
+  - Network `user`: the VM reaches out, nothing reaches it. QEMU's shared and bridged networks need root on a Mac, which this agent doesn't have.
+  - No snapshots and no `suspend`. No VNC and no window: the screen is there for pictures.
 - **Tart:**
   - **From a template only, with `"boot": "disk"`.** iPXE crashes the VM as soon as it starts under Apple's firmware (`ipxe.efi` of December
     2026: "Internal Virtualization error"), and that firmware has no network driver for `snponly.efi` to use. So an empty VM could not
@@ -383,7 +396,11 @@ the UUID of the VM's virtual hardware (hashed, in `hardware.json` in its state f
 - the original's key, certificate and settings from the fleet are deleted, and so is what the original was asked to do and had not finished or reported.
   An installation that was cut short is recovered, since its files were copied as well;
 - the settings in `agent.json` stay, also the switches of the machine's owner, and so do the numbers of the commands it has seen: it does not run again what the original ran before;
-- it has to join by itself: `updraftd enrol`, or an `enrol_code` for several machines in its `agent.json`. Its log says why, and `updraftctl status` shows `"copiedVm": true`.
+- it has to join by itself. Its log says why, and `updraftctl status` shows `"copiedVm": true`.
+
+**Joining a copy.** Run `updraftd enrol --code CODE` in it. Or let copies join on their own: put an `enrol_code` for several machines into the original's `agent.json`
+**after** the original has joined. Joining takes the code out of the file, and an agent that has joined leaves a new one alone. Whoever can read that file or copy the VM can
+then add machines, up to the code's number and end date.
 
 This also happens to a VM that was restored **into a new VM** or registered anew with another UUID. It does not happen, and a copy still looks like its original,
 - on a physical computer: one with a new mainboard stays who it is;
@@ -403,8 +420,21 @@ The argument lists and AppleScripts are checked by the test suite against fake t
   (vmware, qemu) and `machine.guest_tools = running`;
 - `vm stop`, `vm start` and `vm delete` worked.
 
-Copying a VM the agent made was tried for real with empty VMs on Fusion, UTM, VirtualBox and Tart: the copy had its own id and MAC, started, and could be deleted, and the original stayed
-as it was. `UPDRAFT_UTM_TESTS=1 tst_vm_hosts` does UTM's part again, with VMs of its own.
+Copying a VM the agent made was tried for real with empty VMs on Fusion, UTM, VirtualBox, Tart, libvirt, QEMU and Proxmox: the copy had its own id and MAC, started, and could be deleted,
+and the original stayed as it was. `UPDRAFT_UTM_TESTS=1 tst_vm_hosts` does UTM's part again, with VMs of its own.
+
+**From an image:** Debian 13's arm64 cloud image with a `seed` was started for real on Fusion, UTM, VirtualBox, QEMU and libvirt (that one emulated, without KVM). The guest read its seed, had the
+larger disk, and called back over the network; a copy of it did too, with its own name and MAC. Its hardware UUID stayed the same over a restart and was a new one in the copy, except on
+VirtualBox, where an Arm guest has none. On Proxmox the image was imported, resized and started, but nobody looked into the guest.
+`UPDRAFT_IMAGE_TESTS=<hypervisor> tst_vm_hosts` does it again.
+
+**In a fleet:** on QEMU, signed commands made a VM from that image, whose seed installed the agent and joined it, then copied and started it. The original and the copy were online as two
+machines, each with its own id and key. Copying the running VM was refused, and a copy without a code did not show up as its original.
+
+**From any VM:** tried for real on Proxmox only, with an empty VM of the server's owner that the token could see and copy. The other hypervisors are checked against stand-ins.
+
+QEMU (Homebrew's, on Apple silicon): arm64 with Apple's hypervisor and amd64 emulated started, stopped, were pictured and copied; iPXE started and got an address. No system was installed over the
+network in one. `UPDRAFT_QEMU_TESTS=1 tst_qemu` does it again.
 
 libvirt (11.3, QEMU 10, user session, in a Debian container without KVM) made, started, suspended, resumed, stopped, cloned and deleted real VMs, took and
 deleted snapshots of them off and running, went back to both, and pictured their screens;
@@ -433,6 +463,6 @@ Proxmox VE (9.3.1 on arm64, itself in a VM): with a token limited to the rights 
 real fleet server and agent; suspend, resume, stop and delete worked, also after the agent was restarted; the empty VM tried to start from the network. A VM that somebody
 else had made under a number used before was left alone, and a server whose certificate is not trusted was refused. That server had no KVM, so its default was
 changed to emulate guests. Not tried: an installed guest, an x86-64 server, a cluster of several nodes, VLAN tags, Windows guests.
-`UPDRAFT_PROXMOX_TESTS=<an agent's config> tst_proxmox` does it again on the server that config names.
+`UPDRAFT_PROXMOX_TESTS=<an agent's config> tst_proxmox` does it again on the server that config names, with `UPDRAFT_PROXMOX_IMAGE=<volume>` and `UPDRAFT_PROXMOX_OTHER=<a VM's name>` also from those.
 
-Not verified: snapshots of a guest with an installed system, Intel Macs, VMware Workstation and ESXi.
+Not verified: copies of Windows guests, snapshots of a guest with an installed system, Intel Macs, VMware Workstation and ESXi.

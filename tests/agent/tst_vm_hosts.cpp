@@ -1288,12 +1288,14 @@ runcmd:
         UPDRAFT_COMPARE(host.stop(made.id), std::string());
         REQUIRE((host.power(made.id) == VmPower::Stopped));
 
-        VmCreate copy = c;   // from the one just made, once its boot disk is gone from the description
+        VmCreate copy = c;   // from the one just made, and from one without a boot disk
         copy.entry.name += "-copy";
         copy.entry.mac = "52:54:00:12:34:57";
         copy.entry.spec.reset();
         copy.templateRef = made.id;
-        REQUIRE(Text::contains(host.create(copy).error, "more than one hard disk"));
+        const VmCreated withoutIt = host.create(copy);   // the original's boot disk stays behind
+        REQUIRE_MESSAGE(withoutIt.code.empty(), withoutIt.error);
+        UPDRAFT_COMPARE(host.remove(withoutIt.id), std::string());
         c.bootDisk.clear();
         UPDRAFT_COMPARE(host.remove(made.id), std::string());
         REQUIRE(!base::Fs::existsAny(VmFolder::path(dir.path(), c.entry.name)));

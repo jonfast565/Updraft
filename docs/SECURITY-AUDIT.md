@@ -461,6 +461,8 @@ How it works: [central-control.md](central-control.md#machines).
 - **Disk images** (`vms.images`, Protected). `qemu-img` reads them with the format the owner named, never a guessed one. Every file name in its answer has to be the image itself, which refuses backing
   files, data files and VMware extents elsewhere. `qemu-img` still parses a file from outside as the agent's user: take images only from where you would take an installer. Its messages are sent without paths.
 - **Seed disks** may hold a password's hash or a code to join: readable by the agent's user only, and left out of copies.
+- **QEMU's control socket** (`qmp` in the VM's folder) gives full control of that VM and lets QEMU read and write files as the agent's user. It has no password: the folder is open to that user only (0700).
+  What comes back over it is parsed with a size limit, and the network is QEMU's own (`user`), so nothing from outside reaches the VM. The guest can reach what this Mac offers on its loopback address.
 - **A copy is not its original.** The agent in a copied VM would have the original's key, and two machines would sign with it. It notices the new hardware UUID, deletes the
   key and takes an id of its own ([vms.md](vms.md#a-clone-is-a-new-machine)). The key is still on the copied disk until it is overwritten, so whoever may copy a VM may read what is in it;
   after a leak, revoke the original's certificate. The numbers of commands seen are kept, so an old command does not run again in the copy.

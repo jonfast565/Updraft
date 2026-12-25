@@ -410,6 +410,46 @@ public:
         REQUIRE(ProxmoxHost::idFrom(copied.id)->uuid != ProxmoxHost::idFrom(made.id)->uuid);
         UPDRAFT_COMPARE(host.remove(copied.id), std::string());
 
+        copy.templateRef.clear();   // the agent's own, by its recorded id
+        copy.sourceId = made.id;
+        const VmSource size = host.source(made.id);
+        UPDRAFT_COMPARE(size.diskBytes, std::int64_t(4) << 30);
+        const VmCreated own = host.create(copy);
+        Gone goneOwn{host, own.id};
+        REQUIRE_MESSAGE(own.code.empty(), own.error);
+        std::string why;
+        const auto all = host.others(&why);
+        REQUIRE_MESSAGE(all, why);
+        for (const std::string &name : {c.entry.name, copy.entry.name}) REQUIRE(std::any_of(all->begin(), all->end(), [&](const VmOther &o) { return o.name == name; }));
+        UPDRAFT_COMPARE(host.remove(own.id), std::string());
+
+        if (const char *name = std::getenv("UPDRAFT_PROXMOX_OTHER")) {   // a VM of the owner's that the token may see and copy, and nothing else
+            const auto theirs = std::find_if(all->begin(), all->end(), [&](const VmOther &o) { return o.name == name; });
+            REQUIRE((theirs != all->end() && theirs->power == VmPower::Stopped));
+            VmCreate from = copy;
+            from.entry.name = "updraft-test-d";
+            from.entry.fromVm = name;
+            from.sourceId.clear();
+            from.templateRef = theirs->templateRef;
+            const VmCreated taken = host.create(from);
+            Gone goneTaken{host, taken.id};
+            REQUIRE_MESSAGE(taken.code.empty(), taken.error);
+            UPDRAFT_COMPARE(host.remove(taken.id), std::string());
+        }
+
+        if (const char *image = std::getenv("UPDRAFT_PROXMOX_IMAGE")) {   // a volume like local:import/debian-13.qcow2, smaller than 4 GiB
+            VmCreate from = c;
+            from.entry.name = "updraft-test-c";
+            from.entry.mac = "bc:24:11:12:34:58";
+            from.image = image;
+            const VmCreated filled = host.create(from);
+            Gone goneFilled{host, filled.id};
+            REQUIRE_MESSAGE(filled.code.empty(), filled.error);
+            UPDRAFT_COMPARE(host.source(filled.id).diskBytes, std::int64_t(4) << 30);
+            UPDRAFT_COMPARE(host.start(filled.id), std::string());
+            UPDRAFT_COMPARE(host.remove(filled.id), std::string());
+        }
+
         REQUIRE((host.power(made.id) == VmPower::Stopped));
         UPDRAFT_COMPARE(host.start(made.id), std::string());
         REQUIRE((host.power(made.id) == VmPower::Running));
