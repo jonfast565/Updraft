@@ -6,6 +6,7 @@
 #include "updraft/base/Text.h"
 
 #include <Icons.h>
+#include <Menus.h>
 
 namespace updraft::macos9 {
 
@@ -18,6 +19,8 @@ namespace {
 constexpr short kWindow = 128;
 constexpr Rect kTabsAt = {12, 12, 356, 588}, kWhatAt = {49, 28, 65, 464}, kFindAt = {45, 476, 65, 572}, kListAt = {70, 28, 196, 572}, kLongListAt = {70, 28, 340, 572}, kWholeAt = {50, 28, 340, 572}, kGroupAt = {204, 28, 344, 572};
 constexpr Rect kIconAt = {230, 42, 262, 74}, kTextAt = {230, 88, 274, 452}, kNotesAt = {278, 88, 336, 558}, kInstallAt = {230, 462, 250, 558};
+constexpr Rect kShortListAt = {70, 28, 272, 572}, kShortWholeAt = {50, 28, 272, 572}, kAboutAt = {280, 28, 344, 572}, kAboutIconAt = {302, 42, 334, 74}, kSaidAt = {300, 88, 341, 446}, kActAt = {308, 452, 328, 558};
+constexpr unsigned long kLookAgain = 3 * 60, kLookSoon = 40;   // ticks
 constexpr Rect kStatusAt = {366, 14, 380, 366}, kPlaceAt = {382, 14, 396, 366}, kProgressAt = {384, 14, 396, 366}, kAllAt = {400, 14, 412, 366};
 constexpr Rect kCheckAt = {376, 382, 396, 478}, kUpdateAt = {376, 490, 396, 586};
 
@@ -38,9 +41,10 @@ WindowPtr newWindow(ControlHandle *root)
 } // namespace
 
 MainWindow::MainWindow(lite::Cli &cli, lite::Host &host, const std::string &folder)
-    : m_cli(cli), m_now([&host] { return host.now(); }), m_window(newWindow(&m_root)), m_tabs(Controls::add(m_window, {kLargeTabs, 0, Contents::kTabs}, kTabsAt, "", nullptr)),
+    : m_cli(cli), m_now([&host] { return host.now(); }), m_contents(host.listsPrograms()), m_window(newWindow(&m_root)), m_tabs(Controls::add(m_window, {kLargeTabs, 0, short(m_contents.tabs())}, kTabsAt, "", nullptr)),
       m_what(Controls::add(m_window, {kStaticText, 0, 1, true}, kWhatAt, "", m_tabs)), m_find(Controls::add(m_window, {kPushButton}, kFindAt, "Find\xC9", m_tabs)),
       m_group(Controls::add(m_window, {kTitledGroupBox}, kGroupAt, "", m_tabs)), m_text(Controls::add(m_window, {kStaticText, 0, 1, true}, kTextAt, "", m_group)),
+      m_about(Controls::add(m_window, {kTitledGroupBox}, kAboutAt, "", m_tabs)), m_said(Controls::add(m_window, {kStaticText, 0, 1, true}, kSaidAt, "", m_about)), m_act(Controls::add(m_window, {kPushButton}, kActAt, "", m_about)),
       m_status(Controls::add(m_window, {kStaticText, 0, 1, true}, kStatusAt, "", nullptr)), m_place(Controls::add(m_window, {kStaticText, 0, 1, true}, kPlaceAt, "", nullptr)),
       m_progress(Controls::add(m_window, {kProgressBar}, kProgressAt, "", nullptr)), m_all(Controls::add(m_window, {kProgressBar}, kAllAt, "", nullptr)),
       m_buttons{{Action::UpdateAll, Controls::add(m_window, {kPushButton}, kUpdateAt, "Update Now", nullptr)},
@@ -60,7 +64,7 @@ MainWindow::MainWindow(lite::Cli &cli, lite::Host &host, const std::string &fold
 
 void MainWindow::addTabs()
 {
-    for (short i = 0; i < Contents::kTabs; ++i) {
+    for (short i = 0; i < m_contents.tabs(); ++i) {
         TabInfo tab = {};
         MacFile::pstring(Contents::name(Tab(i)), tab.name);
         SetControlData(m_tabs, short(i + 1), kTabTag, sizeof tab, &tab);
@@ -74,14 +78,17 @@ void MainWindow::openTab(int tab)
     m_tab = Tab(tab);
     SetControlValue(m_tabs, short(tab + 1));
     SetControlVisibility(m_group, m_tab == Tab::Updates, false);
-    const bool seeks = m_tab == Tab::Updates || m_tab == Tab::History;   // the shelf has its own
+    SetControlVisibility(m_about, hasAct(), false);
+    if (m_tab == Tab::Programs) look();
+    const bool seeks = m_tab != Tab::Software && Contents::canSeek(m_tab);   // the shelf has its own
     for (const ControlHandle c : {m_what, m_find}) SetControlVisibility(c, seeks, false);
-    m_list.place(m_tab == Tab::Updates ? kListAt : seeks ? kLongListAt : kWholeAt);
+    m_list.place(m_tab == Tab::Updates ? kListAt : hasAct() ? (seeks ? kShortListAt : kShortWholeAt) : seeks ? kLongListAt : kWholeAt);
     m_list.show(m_tab != Tab::Software);
     m_shelf.show(m_tab == Tab::Software);
     Controls::ring(m_buttons[0].control, m_tab != Tab::Software);   // Return does what belongs to the tab
     showList();
     showDetail();
+    showState();
     redraw();
 }
 
@@ -90,12 +97,21 @@ void MainWindow::showList()
     if (m_tab == Tab::Software) return;
     if (Contents::canSeek(m_tab)) Controls::text(m_what, ShelfPane::what(m_contents, m_tab));
     const auto rows = m_contents.rows(m_tab);
+    if (m_tab == Tab::Programs) {
+        m_running = rows;
+        return m_list.fill(Contents::columns(m_tab), rows, m_contents.running().row(), !rows.empty());
+    }
     const bool choose = m_tab == Tab::Updates ? !m_contents.selected().empty() : m_tab == Tab::History && !rows.empty();
     m_list.fill(Contents::columns(m_tab), rows, !choose ? -1 : m_tab == Tab::Updates ? m_contents.row() : 0, choose);
 }
 
 void MainWindow::showDetail()
 {
+    if (hasAct()) {
+        const Contents::Detail about = m_contents.detail(m_tab);
+        Controls::title(m_about, about.title);
+        return Controls::text(m_said, about.text);
+    }
     const Contents::Detail detail = m_contents.detail();
     Controls::title(m_group, detail.title);
     Controls::text(m_text, detail.text);
@@ -110,6 +126,12 @@ void MainWindow::showState()
     SetControlVisibility(m_progress, m_contents.isBusy(), false);
     SetControlVisibility(m_all, m_contents.isBusy() && m_contents.bars().several(), false);
     for (const Button &b : m_buttons) Controls::enable(b.control, m_contents.can(b.action));
+    if (hasAct()) {
+        const Contents::Button act = m_contents.mainButton(m_tab);
+        Controls::title(m_act, base::Text::replaceAll(act.title, "...", "\xC9"));
+        SetControlVisibility(m_act, !act.title.empty(), false);
+        Controls::enable(m_act, can(act.action));
+    }
     m_shelf.showChosen();
 }
 
@@ -134,19 +156,21 @@ void MainWindow::update()
         drawIcon();
         m_notes.draw(m_active);
     }
+    if (hasAct()) drawIcon();
     EndUpdate(m_window);
 }
 
 void MainWindow::drawIcon() const
 {
-    const short number = iconOf(m_contents.detail().tone);
+    const Rect &at = hasAct() ? kAboutIconAt : kIconAt;
+    const short number = iconOf(m_contents.detail(m_tab).tone);
     if (!MacSystem::color() || MacSystem::before7()) {
         const Handle plain = GetIcon(number);
-        if (plain) PlotIcon(&kIconAt, plain);
+        if (plain) PlotIcon(&at, plain);
         return;
     }
     if (const CIconHandle icon = GetCIcon(number)) {
-        PlotCIcon(&kIconAt, icon);
+        PlotCIcon(&at, icon);
         DisposeCIcon(icon);
     }
 }
@@ -200,11 +224,11 @@ void MainWindow::filter(Contents::Filter filter)
 
 void MainWindow::find()
 {
-    if (m_tab != Tab::Updates && m_tab != Tab::History) return shelf().find();
-    const char *where = m_tab == Tab::Updates ? "Find these words in the name, the versions, the channel or the state. Nothing: show all."
+    if (m_tab == Tab::Software || !Contents::canSeek(m_tab)) return shelf().find();
+    const char *where = m_tab == Tab::Programs ? "Find these words in the name of a program. Nothing: show all." : m_tab == Tab::Updates ? "Find these words in the name, the versions, the channel or the state. Nothing: show all."
                                               : "Find these words in the date, the product, the version, the result or the note. Nothing: show all.";
     std::string answer;
-    if (Question::ask(Action::Get, {m_tab == Tab::Updates ? "Find Updates" : "Find in the History", where, "Find", m_contents.sought(m_tab), true}, m_now, &answer)) m_contents.seek(m_tab, answer);
+    if (Question::ask(Action::Get, {m_tab == Tab::Programs ? "Find Programs" : m_tab == Tab::Updates ? "Find Updates" : "Find in the History", where, "Find", m_contents.sought(m_tab), true}, m_now, &answer)) m_contents.seek(m_tab, answer);
     showList();
     showDetail();
     showState();
@@ -221,7 +245,8 @@ void MainWindow::copy() const
 
 void MainWindow::act(Action action)
 {
-    if (!m_contents.can(action)) return;
+    if (!can(action)) return;
+    if (action == Action::End) return endProgram();
     std::string answer;
     if (const auto question = m_contents.question(action, m_now()); question && !Question::ask(action, *question, m_now, &answer)) return redraw();
     const Contents::Task task = m_contents.task(action, answer);
@@ -240,6 +265,53 @@ void MainWindow::act(Action action)
     redraw();
 }
 
+void MainWindow::look()
+{
+    m_contents.look(m_programs);
+    m_nextLook = TickCount() + kLookAgain;
+}
+
+void MainWindow::idle()
+{
+    if (m_tab != Tab::Programs || TickCount() < m_nextLook) return;
+    const Contents::Detail before = m_contents.detail(m_tab);
+    look();
+    if (m_contents.rows(m_tab) != m_running) {   // or it would flicker
+        showList();
+        redraw(kShortListAt);
+    }
+    if (const Contents::Detail now = m_contents.detail(m_tab); now.title == before.title && now.text == before.text) return;
+    showDetail();
+    showState();
+    redraw(kAboutAt);
+}
+
+void MainWindow::endProgram()
+{
+    const auto question = m_contents.question(Action::End, m_now());
+    std::string answer;
+    if (!question || !Question::ask(Action::End, *question, m_now, &answer)) return redraw();
+    m_contents.endProgram(m_programs);
+    m_nextLook = TickCount() + kLookSoon;   // it needs the processor to quit
+    showDetail();
+    showState();
+    redraw();
+}
+
+void MainWindow::askForHelp(int subject)
+{
+    m_contents.about(subject);
+    act(Action::Help);
+}
+
+void MainWindow::subjects()
+{
+    Point at = {kActAt.top, kActAt.left};
+    LocalToGlobal(&at);
+    const long choice = PopUpMenuSelect(GetMenuHandle(kSubjects), at.v, at.h, 1);
+    if ((choice >> 16) == kSubjects && (choice & 0xffff) > 0) askForHelp(int(choice & 0xffff) - 1);
+}
+
 ShelfPane &MainWindow::shelf()
 {
     if (m_tab != Tab::Software) openTab(int(Tab::Software));
@@ -248,11 +320,12 @@ ShelfPane &MainWindow::shelf()
 
 void MainWindow::selected(int row)
 {
-    if (m_tab != Tab::Updates || row < 0 || row == m_contents.row()) return;
-    m_contents.select(row);
+    const bool programs = m_tab == Tab::Programs;
+    if ((m_tab != Tab::Updates && !programs) || row < 0 || row == (programs ? m_contents.running().row() : m_contents.row())) return;
+    programs ? m_contents.running().choose(row) : m_contents.select(row);
     showDetail();
     showState();
-    redraw(kGroupAt);
+    redraw(programs ? kAboutAt : kGroupAt);
 }
 
 void MainWindow::click(const EventRecord &event)
@@ -276,6 +349,7 @@ void MainWindow::click(const EventRecord &event)
     const short pressed = HandleControlClick(control, at, short(event.modifiers), nullptr);
     if (control == m_tabs && GetControlValue(m_tabs) != int(m_tab) + 1) return openTab(GetControlValue(m_tabs) - 1);
     if (control == m_find && pressed == kButtonPart) return find();
+    if (control == m_act && pressed == kButtonPart) return m_tab == Tab::Programs ? endProgram() : subjects();
     for (const Button &b : m_buttons)
         if (b.control == control && pressed == kButtonPart) return act(b.action);
 }
@@ -286,7 +360,7 @@ void MainWindow::key(char c)
     const auto move = [this](int by) { m_list.move(by); selected(m_list.chosen()); };
     SetPort(m_window);
     constexpr char kTab = 0x09;
-    if (c == kTab) return openTab((int(m_tab) + 1) % Contents::kTabs);
+    if (c == kTab) return openTab((int(m_tab) + 1) % m_contents.tabs());
     if (m_tab == Tab::Software) {
         if (const auto action = m_shelf.key(c)) act(*action);
         return;
@@ -296,8 +370,8 @@ void MainWindow::key(char c)
     case 0x1f: return move(1);
     case 0x0b: return move(-m_list.page());
     case 0x0c: return move(m_list.page());
-    case 0x1c: return openTab((int(m_tab) + Contents::kTabs - 1) % Contents::kTabs);
-    case 0x1d: return openTab((int(m_tab) + 1) % Contents::kTabs);
+    case 0x1c: return openTab((int(m_tab) + m_contents.tabs() - 1) % m_contents.tabs());
+    case 0x1d: return openTab((int(m_tab) + 1) % m_contents.tabs());
     case 0x0d:
     case 0x03: break;
     default: return;

@@ -101,7 +101,7 @@ bool Reboot::wanted()
     return false;
 }
 #elif defined(__linux__)
-bool Reboot::wanted() { return base::Fs::exists("/run/reboot-required"); }   // Debian, Ubuntu and what comes from them
+bool Reboot::wanted() { return base::Fs::existsAny("/run/reboot-required"); }   // Debian, Ubuntu and what comes from them
 #else
 bool Reboot::wanted() { return false; }
 #endif

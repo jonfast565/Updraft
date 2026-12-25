@@ -127,7 +127,7 @@ and laid over its `agent.json`.
 | | Signed by | Examples |
 |---|---|---|
 | Everyday | the fleet server, for a signed-in admin | schedule, install mode, groups, what is reported, whether scripts, terminals, services and logs or vendors' installers are allowed at all |
-| Protected | a person with the right `protected-settings` | anything that names a program, a path, a host or where software comes from: `products`, `source.*`, `terminal.shell`; `desktop.unattended`; and `accounts.enabled` |
+| Protected | a person with the right `protected-settings` | anything that names a program, a path, a host or where software comes from: `products`, `source.*`, `terminal.shell`; `desktop.unattended`; `accounts.enabled`; what people may [do with more rights](self-service.md) (`self_service.services`, `self_service.admin`) |
 | Software | the fleet server, for the same admin (right `software`) | which software of the catalogue is [assigned](software-portal.md#assigning) there, and which requests were declined. Made from assignments, never set by hand |
 | Only in the machine's own file | nobody | `root_certificate`, `locks`, `report.url`, `machine_id`, `state_dir`, `scope`, proxy, tokens, `netboot`, programs for VMs |
 

@@ -147,15 +147,15 @@ bool Question::tell(const std::string &title, const std::string &text, int secon
 bool Question::ask(Action action, const lite::Contents::Question &question, const Clock &now, std::string *answer)
 {
     if (!question.line) return confirm(question);
-    LineDialog dialog(question, action == Action::Ask);
+    LineDialog dialog(question, question.note);
     for (;;) {
         *answer = dialog.typed();
-        const std::string why = lite::Contents::problem(action, *answer, now());
+        const std::string why = lite::Contents::problem(action, *answer, now(), question.needed);
         dialog.problem(why);
         const short hit = dialog.next();
         if (hit == LineDialog::kCancel) return false;
         *answer = dialog.typed();   // once more: a time can pass meanwhile
-        if (hit == LineDialog::kYes && lite::Contents::problem(action, *answer, now()).empty()) return true;
+        if (hit == LineDialog::kYes && lite::Contents::problem(action, *answer, now(), question.needed).empty()) return true;
     }
 }
 

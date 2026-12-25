@@ -15,6 +15,7 @@ using Action = updraft::lite::Contents::Action;
 {
     self = [super init];
     m_contents = new Contents;
+    m_programs = new updraft::macosx::MacPrograms;
     m_client = new ClientTask([folder fileSystemRepresentation]);
     m_view = [[MainView alloc] initWithController:self];
     m_window = [[NSWindow alloc] initWithContentRect:[m_view frame] styleMask:NSTitledWindowMask | NSClosableWindowMask | NSMiniaturizableWindowMask
@@ -31,10 +32,13 @@ using Action = updraft::lite::Contents::Action;
 - (void)dealloc
 {
     [m_timer invalidate];
+    [m_looks invalidate];
+    [NSObject cancelPreviousPerformRequestsWithTarget:self];
     [[m_view tabs] setDelegate:nil];
     [m_window release];
     [m_view release];
     delete m_client;
+    delete m_programs;
     delete m_contents;
     [super dealloc];
 }
@@ -52,7 +56,57 @@ using Action = updraft::lite::Contents::Action;
 - (void)tabView:(NSTabView *)tabs didSelectTabViewItem:(NSTabViewItem *)item
 {
     (void)tabs, (void)item;
+    constexpr double kLookAgain = 3;
     [m_window setDefaultButtonCell:[[m_view defaultButton] cell]];
+    [m_looks invalidate];
+    m_looks = nil;
+    if (![m_view isOpen:Contents::Tab::Programs]) return;
+    [self look];
+    m_looks = [NSTimer scheduledTimerWithTimeInterval:kLookAgain target:self selector:@selector(lookAgain:) userInfo:nil repeats:YES];
+}
+
+- (void)look
+{
+    m_contents->look(*m_programs);
+    [m_view showPrograms];
+}
+- (void)lookAgain:(NSTimer *)timer { (void)timer; [self look]; }
+
+- (void)end:(id)sender
+{
+    (void)sender;
+    constexpr double kUntilItIsGone = 0.7;
+    const auto question = m_contents->question(Action::End, updraft::base::Time::now());
+    if (!question || ![Question ask:*question about:Action::End]) return;
+    m_contents->endProgram(*m_programs);
+    [m_view showPrograms];
+    [self performSelector:@selector(look) withObject:nil afterDelay:kUntilItIsGone];
+}
+
++ (void)addSubjects:(NSMenu *)menu to:(id)target
+{
+    int number = 0;
+    for (const std::string &s : Contents::subjects()) {
+        NSMenuItem *item = [menu addItemWithTitle:[MainView string:s + "..."] action:@selector(askForHelp:) keyEquivalent:@""];
+        [item setTarget:target];
+        [item setTag:number++];
+    }
+}
+
+- (void)chooseSubject:(id)sender
+{
+    NSMenu *menu = [[[NSMenu alloc] initWithTitle:@""] autorelease];
+    [Controller addSubjects:menu to:self];
+    const NSPoint corner = [sender convertPoint:NSMakePoint(6, [sender isFlipped] ? NSMaxY([sender bounds]) : 0) toView:nil];
+    NSEvent *there = [NSEvent mouseEventWithType:NSLeftMouseDown location:corner modifierFlags:0 timestamp:[[NSApp currentEvent] timestamp] windowNumber:[m_window windowNumber]
+                                         context:nil eventNumber:0 clickCount:1 pressure:1];   // it may have been the keyboard
+    [NSMenu popUpContextMenu:menu withEvent:there forView:sender];
+}
+
+- (void)askForHelp:(id)sender
+{
+    m_contents->about(int([sender tag]));
+    [self start:Action::Help];
 }
 
 - (void)applicationDidFinishLaunching:(NSNotification *)note
@@ -162,6 +216,8 @@ using Action = updraft::lite::Contents::Action;
 - (BOOL)validateMenuItem:(NSMenuItem *)item
 {
     if ([item action] == @selector(check:)) return m_contents->can(Action::Check);
+    if ([item action] == @selector(askForHelp:)) return m_contents->can(Action::Help);
+    if ([item action] == @selector(end:)) return [m_view isOpen:Contents::Tab::Programs] && m_contents->can(Action::End);
     if ([item action] == @selector(perform:)) return m_contents->can(Action([item tag]));
     if ([item action] == @selector(copy:)) return !m_contents->copied([m_view historyRow]).empty();
     if ([item action] == @selector(filter:)) [item setState:[item tag] == int(m_contents->filter()) ? NSOnState : NSOffState];

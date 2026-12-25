@@ -34,7 +34,7 @@ In the console: a machine's **Accounts** tab, or **Send…**, **Lock or change a
 updraftctl fleet push --server URL --machine ID --action local-account --op lock --account anna
 ```
 
-`--op` is `lock`, `unlock`, `admin` or `no-admin`. A machine that is off does it when it is back, as long as the command is valid.
+`--op` is `lock`, `unlock`, `admin` or `no-admin`. Administrator rights can be [for a time](self-service.md#administrator-for-a-time). A machine that is off does it when it is back, as long as the command is valid.
 
 - **It needs a person's signature** with the right `command:local-account`. A service account can't have it, and with `updraftctl cert mode two-people` it needs two people.
 - **No password** is set, asked for or sent, in either direction.

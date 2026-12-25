@@ -19,7 +19,7 @@ add_custom_command(TARGET updraft-client POST_BUILD VERBATIM
 updraft_old_roots(updraft-client $<TARGET_FILE_DIR:updraft-client>)
 
 set(_window window/main.mm window/Controller.mm window/Controller.h window/MainView.mm window/MainView.h window/ShelfView.mm window/ShelfView.h window/PackageGrid.mm window/PackageGrid.h
-            window/ClientTask.mm window/ClientTask.h window/Question.mm window/Question.h src/OldLibrary.cpp)
+            window/ClientTask.mm window/ClientTask.h window/MacPrograms.mm window/MacPrograms.h window/Question.mm window/Question.h src/OldLibrary.cpp)
 add_executable(Updraft MACOSX_BUNDLE ${_window} window/Updraft.icns)
 set_source_files_properties(window/Updraft.icns PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
 set_target_properties(Updraft PROPERTIES MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_LIST_DIR}/window/Info.plist.in")

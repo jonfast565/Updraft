@@ -75,12 +75,12 @@ if [ "${ONLY:-}" = find ]; then exec "$ROOT/tools/win9x/run-on-windows95.sh" "$I
 
 # What whoever sits there can do alone: ends a program that closes at once, then one with a text that is not saved, which asks and is then
 # forced; asks for help, with a server that can't be reached. ONLY=self-service runs just that one.
-mkdir -p "$OUT/care/APP"; publish care good "$SETUP"; stock "$OUT/care/UPDATES"
+mkdir -p "$OUT/care/APP"; publish care good "$SETUP"
 settings care nothing
 sed -i '' 's|"products":.*|"report":{"url":"http://10.0.2.100:8446"},"self_service":{"help":true},"products":[]}|' "$OUT/care/APP/config.jsn"
 cp "$BUILD/Updraft.exe" "$OUT/care/APP/UPDRAFT.EXE"; cp "$BUILD/drive.exe" "$OUT/care/DRIVE.EXE"
 {
-  printf 'start C:\\WINDOWS\\CALC.EXE\r\nstart C:\\WINDOWS\\NOTEPAD.EXE\r\nAPP\\UPDRAFT.EXE\r\n'
+  printf 'C:\\WINDOWS\\CALC.EXE\r\nC:\\WINDOWS\\NOTEPAD.EXE\r\nAPP\\UPDRAFT.EXE\r\n'
   printf 'DRIVE.EXE wait:12000 write:Notepad,unsaved there:SciCalc menu:106 wait:1500 shot:1ALL.BMP text:215,calc key:40,201 shot:2CALC.BMP press:226 shot:3ASK.BMP yes wait:5000 there:SciCalc shot:4GONE.BMP > DRIVE1.TXT\r\n'
   printf 'DRIVE.EXE text:215,notepad key:40,201 press:226 yes wait:4000 there:Notepad shot:5STILL.BMP press:226 shot:6FORCE.BMP yes wait:5000 there:Notepad text:215, wait:1000 shot:7END.BMP > DRIVE2.TXT\r\n'
   printf 'DRIVE.EXE menu:106 wait:1000 shot:8THIS.BMP menu:145 wait:1000 shot:9OTHER.BMP no menu:140 wait:1000 ask:since_Monday shot:10NOTE.BMP yes wait:20000 shot:11SENT.BMP > DRIVE3.TXT\r\n'
@@ -231,14 +231,19 @@ fi
 "$ROOT/tools/win9x/run-on-windows95.sh" "$IMAGE" "$OUT/slow" 400 & B=$!
 "$ROOT/tools/win9x/run-on-windows95.sh" "$IMAGE" "$OUT/shelf" 240 & G=$!
 "$ROOT/tools/win9x/run-on-windows95.sh" "$IMAGE" "$OUT/find" 240 & H=$!
+"$ROOT/tools/win9x/run-on-windows95.sh" "$IMAGE" "$OUT/care" 240 & I=$!
 "$ROOT/tools/win9x/run-on-windows95.sh" "$IMAGE" "$OUT/package" 240 & E=$!
 [ -z "$SELF" ] || { "$ROOT/tools/win9x/run-on-windows95.sh" "$IMAGE" "$OUT/self" 240 & F=$!; }
-failed=0; wait $A || failed=1; wait $B || failed=1; wait $C || failed=1; wait $E || failed=1; wait $G || failed=1; wait $H || failed=1; [ -z "$SELF" ] || wait $F || failed=1
+failed=0; wait $A || failed=1; wait $B || failed=1; wait $C || failed=1; wait $E || failed=1; wait $G || failed=1; wait $H || failed=1; wait $I || failed=1; [ -z "$SELF" ] || wait $F || failed=1
 [ -z "$SERVER" ] || wait $D || failed=1
 
 expect() {   # machine file text
   if grep -qF -- "$3" "$OUT/$1/result/$2"* 2>/dev/null; then echo "ok    $3"; else echo "FAIL  $1/$2 has no: $3"; failed=1; fi
 }
+expect care DRIVE1.TXT 'SciCalc is gone'                  # asked
+expect care DRIVE2.TXT 'Notepad runs'                     # asked, and it wanted to save first
+expect care DRIVE2.TXT 'Notepad is gone'                  # forced
+expect care STATUS.INI 'The computer is slow: waits to be sent'
 expect quick CHECK.TXT 'good  - -> 1.0.0  Ready to install'
 expect quick CHECK.TXT 'Not allowed for this computer'
 expect quick 'GOOD ONE.TXT' 'installed by testsetup, 2 arguments'

@@ -1,5 +1,6 @@
 // snap FOLDER OUT.png [STEP...]: draws the window as Updraft.app would show FOLDER's status.ini, after the steps:
-//   tab:N (0 to 3)   row:N (of the products, or of the software when that is open)   press (what Return presses) and wait for the client
+//   program:NAME (chooses it on the open tab of programs)   end (asks it to close, or forces it: without the question)   wait:SECONDS
+//   tab:N (0 to 4)   row:N (of the products, or of the software when that is open)   press (what Return presses) and wait for the client
 //   press:SECONDS (the same, only so long)   press:Title (a button by its name)   icons   list   sort:N   all   seek:TEXT
 //   find:TEXT (in the open tab: updates or history)   return (the key, in that field)
 //   filter:N,CHOICE (0 category, 1 state, 2 publisher)   type:TEXT and key:NUMBER (to the software)   shot:OUT.png (one more picture)
@@ -18,14 +19,21 @@ using updraft::lite::Contents;
 
 @interface Controller (Private)
 - (void)reload;
+- (void)look;
 @end
 
 @interface Controller (Snap)
 - (MainView *)view;
+- (void)endNow;
 @end
 
 @implementation Controller (Snap)
 - (MainView *)view { return m_view; }
+- (void)endNow
+{
+    m_contents->endProgram(*m_programs);
+    [m_view showPrograms];
+}
 @end
 
 @interface ShelfView (Private)
@@ -103,6 +111,9 @@ public:
         const int number = std::atoi(with.c_str());
         if (what == "tab") [[m_view tabs] selectTabViewItemAtIndex:number];
         else if (what == "row") row(number);
+        else if (what == "program") return program(with);
+        else if (what == "end") [m_controller endNow];
+        else if (what == "wait") [[NSRunLoop currentRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:number]];
         else if (what == "press") return press(with);
         else if (what == "icons" || what == "list") [shelf setIcons:what == "icons"];
         else if (what == "sort") [shelf sort:number];
@@ -121,6 +132,11 @@ public:
     void say(const std::string &step) const
     {
         const auto &software = [m_controller contents]->shelf();
+        if (step.rfind("program", 0) == 0 || step == "end" || step.rfind("wait", 0) == 0) {
+            const auto *p = [m_controller contents]->running().chosen();
+            std::printf("%s: %s, %s\n", step.c_str(), p ? p->name.c_str() : "none chosen", [m_controller contents]->mainButton(Contents::Tab::Programs).title.c_str());
+            return;
+        }
         if (step.rfind("find", 0) == 0 || step == "return") {
             std::printf("%s: %d rows, %s\n", step.c_str(), [m_view rowsShown], [m_controller contents]->selected().c_str());
             return;
@@ -142,6 +158,14 @@ private:
         Contents *contents = [m_controller contents];
         [m_view defaultButton] == [[m_view shelf] firstButton] ? contents->choose(number) : contents->select(number);
         [m_view showAll];
+    }
+
+    bool program(const std::string &name)
+    {
+        updraft::lite::Running &all = [m_controller contents]->running();
+        for (std::size_t i = 0; i < all.shown().size(); ++i) if (all.shown()[i]->name == name) all.choose(int(i));
+        [m_view showPrograms];
+        return all.chosen() && all.chosen()->name == name;
     }
 
     static NSButton *button(NSView *in, NSString *title)

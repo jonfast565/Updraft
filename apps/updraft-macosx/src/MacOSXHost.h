@@ -32,6 +32,7 @@ public:
     ComputerDetails details() const override;
     std::vector<Volume> volumes() const override;
     bool tellsPeople() const override { return true; }
+    bool listsPrograms() const override { return true; }   // the window does (MacPrograms)
     bool canTell() override { return !person().empty(); }
     bool tell(const Notice &notice) override;
     std::int64_t uptimeSeconds() const override;

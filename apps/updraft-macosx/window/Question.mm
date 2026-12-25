@@ -57,6 +57,7 @@ using updraft::lite::Contents;
 {
     self = [super init];
     m_action = action;
+    m_needed = question.needed;
     m_panel = [[NSPanel alloc] initWithContentRect:NSMakeRect(0, 0, 420, 168) styleMask:NSTitledWindowMask backing:NSBackingStoreBuffered defer:YES];
     [m_panel setTitle:[MainView string:question.title]];
     NSView *view = [m_panel contentView];
@@ -86,7 +87,7 @@ using updraft::lite::Contents;
 
 - (void)check
 {
-    const std::string why = Contents::problem(m_action, [[self typed] UTF8String], updraft::base::Time::now());
+    const std::string why = Contents::problem(m_action, [[self typed] UTF8String], updraft::base::Time::now(), m_needed);
     [m_problem setStringValue:[MainView string:why]];
     [m_yes setEnabled:why.empty()];
 }

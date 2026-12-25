@@ -289,6 +289,17 @@ How it works: [central-control.md](central-control.md#machines).
 - **Names reach the system's tools as arguments**, never through a shell, and a name that starts with a dash, holds a control character, a slash, a colon or a comma is refused when the command is read, by the console, the server and the agent.
 - **A lock is not a sign-out.** Sessions and programs that run go on. The console says so before it asks for the signature.
 
+### What people do for themselves
+
+[Self-service](self-service.md) goes through the socket that is open to ordinary users, so each call is judged by the account the system names, never by what the window says.
+
+- **Advice on failed rules isn't signed.** The server writes it. A stolen one could put up to 200 characters on every machine, such as "Call this number". It is plain text without links or buttons, and marked as the fleet's.
+- **Ending programs** runs in the window with the person's own rights. The agent, which has more, takes no such request.
+- **Restarting a service** runs with the agent's rights, so the list is a protected setting, only restarting is offered, and the agent refuses what the console may not touch either.
+- **Notes** can be read by the server and by everybody who may see the fleet. The form says so.
+- **Administrator for a time is trust, not a sandbox.** An administrator can stop the agent, change its files or make a second account. Taking the rights back works against forgetting and against a clock that is set back, not against somebody who prepares for it. New administrators at the end are reported.
+- **More than 7 days, or for good,** needs the right `unlimited-time`. The machine checks it, so the server can't lengthen a time.
+
 ## Metrics (design review, not an audit of the code)
 - **A token of its own**, from a file, at least 16 characters, refused at start when it equals the report or admin token. It ends up in a monitoring system's
   config, so it opens `/metrics` only. Without one the path does not exist. Wrong tokens go into the server's record like others.

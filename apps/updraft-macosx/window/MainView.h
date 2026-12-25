@@ -22,7 +22,10 @@ typedef float CGFloat;
     NSTableView *m_tables[updraft::lite::Contents::kTabs];   // none for the software
     NSSearchField *m_search[updraft::lite::Contents::kTabs];   // of the updates and the history; the shelf has its own
     ShelfView *m_shelf;
-    NSBox *m_detail;
+    NSBox *m_detail, *m_abouts[updraft::lite::Contents::kTabs];   // the second: of the tabs with a button of their own
+    NSImageView *m_marks[updraft::lite::Contents::kTabs];
+    NSTextField *m_saids[updraft::lite::Contents::kTabs];
+    NSButton *m_acts[updraft::lite::Contents::kTabs];
     NSImageView *m_icon;
     NSTextField *m_text, *m_status, *m_place;
     NSTextView *m_notes;
@@ -34,7 +37,9 @@ typedef float CGFloat;
 + (std::string)bytes:(NSString *)text;             // and back; what MacRoman does not have becomes something like it
 - (id)initWithController:(Controller *)controller;
 - (void)showAll;                // after the controller has read what the client found
+- (void)showPrograms;           // the list and what is said about the chosen one
 - (void)showProgress;
+- (BOOL)isOpen:(updraft::lite::Contents::Tab)tab;
 - (void)showState;              // the status, the progress bar and which buttons rest
 - (NSTabView *)tabs;
 - (ShelfView *)shelf;

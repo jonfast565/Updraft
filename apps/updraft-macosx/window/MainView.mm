@@ -99,7 +99,7 @@ using Tab = updraft::lite::Contents::Tab;
     [search setTag:tab];
     [search setTarget:self];
     [search setAction:@selector(seek:)];
-    [[search cell] accessibilitySetOverrideValue:tab == int(Tab::Updates) ? @"Find updates" : @"Find in the history" forAttribute:NSAccessibilityDescriptionAttribute];
+    [[search cell] accessibilitySetOverrideValue:tab == int(Tab::Updates) ? @"Find updates" : tab == int(Tab::Programs) ? @"Find programs" : @"Find in the history" forAttribute:NSAccessibilityDescriptionAttribute];
     [view addSubview:search];
     m_search[tab] = search;
 }
@@ -121,12 +121,24 @@ using Tab = updraft::lite::Contents::Tab;
     [self scroll:m_notes frame:notes in:inside];
 }
 
+- (void)addAbout:(int)tab frame:(NSRect)frame in:(NSView *)view
+{
+    NSBox *box = m_abouts[tab] = [[[NSBox alloc] initWithFrame:frame] autorelease];
+    [view addSubview:box];
+    NSView *inside = [box contentView];
+    const NSSize size = [inside bounds].size;
+    m_marks[tab] = [self image:NSMakeRect(8, size.height - 40, 32, 32) in:inside];
+    m_saids[tab] = [self label:NSMakeRect(50, size.height - 48, size.width - 200, 42) small:YES in:inside];
+    const BOOL programs = tab == int(Tab::Programs);
+    m_acts[tab] = [self button:@"" action:programs ? @selector(end:) : @selector(chooseSubject:) frame:NSMakeRect(size.width - 142, size.height - 38, 138, 32) in:inside];
+}
+
 - (void)addTabs
 {
     m_tabs = [[[NSTabView alloc] initWithFrame:NSMakeRect(13, 58, 574, 358)] autorelease];
     [self addSubview:m_tabs];
     const NSRect all = [m_tabs contentRect];
-    const CGFloat gap = 10, width = all.size.width - 2 * gap, detail = 154;
+    const CGFloat gap = 10, width = all.size.width - 2 * gap, detail = 154, about = 76;
     const NSRect inside = NSMakeRect(0, 0, all.size.width, all.size.height);
     for (int i = 0; i < Contents::kTabs; ++i) {
         const bool software = i == int(Tab::Software);
@@ -135,12 +147,14 @@ using Tab = updraft::lite::Contents::Tab;
         NSView *view = software ? (NSView *)m_shelf : [[[NSView alloc] initWithFrame:inside] autorelease];
         [item setLabel:[MainView string:Contents::name(Tab(i))]];
         [item setView:view];
-        const CGFloat bottom = i == int(Tab::Updates) ? detail + 2 * gap : gap;
+        const bool acts = i == int(Tab::Computer) || i == int(Tab::Programs);
+        const CGFloat bottom = i == int(Tab::Updates) ? detail + 2 * gap : acts ? about + 2 * gap : gap;
         const bool seeks = !software && Contents::canSeek(Tab(i));
         const CGFloat top = all.size.height - gap - (seeks ? 24 : 0);
         if (seeks) [self addSearch:i frame:NSMakeRect(gap, top + 7, 200, 19) in:view];
         if (!software) [self addTable:i frame:NSMakeRect(gap, bottom, width, top - bottom) in:view];
         if (i == int(Tab::Updates)) [self addDetail:NSMakeRect(gap, gap, width, detail) in:view];
+        if (acts) [self addAbout:i frame:NSMakeRect(gap, gap, width, about) in:view];
         [m_tabs addTabViewItem:item];
     }
 }
@@ -203,17 +217,38 @@ using Tab = updraft::lite::Contents::Tab;
 
 // MARK: filling them
 
+- (void)show:(const Contents::Detail &)detail box:(NSBox *)box icon:(NSImageView *)image text:(NSTextField *)text
+{
+    const bool stop = detail.tone == View::Tone::Danger, caution = detail.tone == View::Tone::Warning;
+    const OSType icon = stop ? kAlertStopIcon : caution ? kAlertCautionIcon : kAlertNoteIcon;
+    [box setTitlePosition:NSNoTitle];   // off and on, or a later Mac OS X cuts the title to the width of the one before
+    [box setTitle:[MainView string:detail.title]];
+    [box setTitlePosition:NSAtTop];
+    [[image cell] accessibilitySetOverrideValue:stop ? @"Problem" : caution ? @"Caution" : @"Note" forAttribute:NSAccessibilityDescriptionAttribute];
+    [image setImage:[[NSWorkspace sharedWorkspace] iconForFileType:NSFileTypeForHFSTypeCode(icon)]];
+    [text setStringValue:[MainView string:detail.text]];
+}
+
+- (void)showAbout:(int)tab
+{
+    const Contents *contents = [m_controller contents];
+    const Contents::Button act = contents->mainButton(Tab(tab));
+    [self show:contents->detail(Tab(tab)) box:m_abouts[tab] icon:m_marks[tab] text:m_saids[tab]];
+    [m_acts[tab] setTitle:[MainView string:act.title]];
+    [m_acts[tab] setHidden:act.title.empty()];
+    [m_acts[tab] setEnabled:contents->can(act.action)];
+}
+
+- (void)showPrograms
+{
+    [self fill:int(Tab::Programs)];
+    [self showAbout:int(Tab::Programs)];
+}
+
 - (void)showDetail
 {
     const Contents::Detail detail = [m_controller contents]->detail();
-    const bool stop = detail.tone == View::Tone::Danger, caution = detail.tone == View::Tone::Warning;
-    const OSType icon = stop ? kAlertStopIcon : caution ? kAlertCautionIcon : kAlertNoteIcon;
-    [m_detail setTitlePosition:NSNoTitle];   // off and on, or a later Mac OS X cuts the title to the width of the one before
-    [m_detail setTitle:[MainView string:detail.title]];
-    [m_detail setTitlePosition:NSAtTop];
-    [[m_icon cell] accessibilitySetOverrideValue:stop ? @"Problem" : caution ? @"Caution" : @"Note" forAttribute:NSAccessibilityDescriptionAttribute];
-    [m_icon setImage:[[NSWorkspace sharedWorkspace] iconForFileType:NSFileTypeForHFSTypeCode(icon)]];
-    [m_text setStringValue:[MainView string:detail.text]];
+    [self show:detail box:m_detail icon:m_icon text:m_text];
     [m_notes setString:[MainView string:detail.notes]];
     [m_notes scrollRangeToVisible:NSMakeRange(0, 0)];
     [[m_notes enclosingScrollView] setHidden:detail.notes.empty()];
@@ -243,6 +278,7 @@ using Tab = updraft::lite::Contents::Tab;
     [m_install setEnabled:contents->can(Action::Install)];
     [m_check setEnabled:contents->can(Action::Check)];
     [m_update setEnabled:contents->can(Action::UpdateAll)];
+    for (const Tab tab : {Tab::Computer, Tab::Programs}) [self showAbout:int(tab)];
     [m_shelf showState];
 }
 
@@ -256,6 +292,7 @@ using Tab = updraft::lite::Contents::Tab;
 
 - (void)fill:(int)tab
 {
+    if (tab == int(Tab::Programs)) return [self fillPrograms];
     Contents *contents = [m_controller contents];
     const int row = contents->row();
     m_rows[tab] = contents->rows(Tab(tab));
@@ -265,6 +302,22 @@ using Tab = updraft::lite::Contents::Tab;
         [m_tables[tab] scrollRowToVisible:row];
     }
     contents->select(row);   // the table may have chosen another meanwhile
+}
+
+- (void)fillPrograms
+{
+    NSTableView *table = m_tables[int(Tab::Programs)];
+    std::vector<Contents::Row> &shown = m_rows[int(Tab::Programs)];
+    std::vector<Contents::Row> rows = [m_controller contents]->rows(Tab::Programs);
+    const int row = [m_controller contents]->running().row();
+    if (rows != shown) {
+        shown.clear();
+        [table deselectAll:nil];   // while there is nothing to choose, so nobody takes it for a choice
+        shown = std::move(rows);
+        [table reloadData];
+    }
+    if (row < 0) [table deselectAll:nil];
+    else if ([table selectedRow] != row) [table selectRowIndexes:[NSIndexSet indexSetWithIndex:NSUInteger(row)] byExtendingSelection:NO];
 }
 
 - (void)seek:(id)sender
@@ -304,6 +357,10 @@ using Tab = updraft::lite::Contents::Tab;
 - (void)tableViewSelectionDidChange:(NSNotification *)note
 {
     NSTableView *table = [note object];
+    if (table == m_tables[int(Tab::Programs)] && [table selectedRow] >= 0) {
+        [m_controller contents]->running().choose(int([table selectedRow]));
+        return [self showAbout:int(Tab::Programs)];
+    }
     if (table != m_tables[int(Tab::Updates)] || [table selectedRow] < 0) return;
     [m_controller contents]->select(int([table selectedRow]));
     [self showDetail];

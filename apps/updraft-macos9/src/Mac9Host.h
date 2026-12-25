@@ -2,6 +2,7 @@
 #include "InternetSettings.h"
 #include "Mac9Computer.h"
 #include "Mac9Screen.h"
+#include "MacSystem.h"
 #include "Tls.h"
 #include "updraft/lite/Host.h"
 
@@ -23,6 +24,7 @@ public:
     ComputerDetails details() const override;
     std::vector<Volume> volumes() const override;
     bool tellsPeople() const override { return true; }
+    bool listsPrograms() const override { return !MacSystem::before7(); }   // the window does (MacPrograms)
     bool canTell() override { return true; }
     bool tell(const Notice &notice) override { return m_screen.tell(notice); }
     base::TimePoint now() const override;

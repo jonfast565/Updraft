@@ -6,8 +6,9 @@
 #
 # CD and DISK as in tools/oldsystems/run-on-macos9.sh, and BUILD, DEPTH and STEPS too.
 # PRODUCTS='{"name":"one"},{"name":"two"}' has updates as well, to look through with STEPS.
+# MORE='"self_service":{"help":true},' adds settings.
 set -euo pipefail
-[ $# -eq 2 ] || { sed -n 2,8p "$0"; exit 2; }
+[ $# -eq 2 ] || { sed -n 2,9p "$0"; exit 2; }
 ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
 CTL="${CTL:-$ROOT/build/mac-debug/apps/updraftctl/updraftctl}" OUT="$ROOT/build/macos9-test/${RUN:-shelf}"
 case ${BUILD:-} in *68k*) PLATFORM=macos9-m68k;; *) PLATFORM=macos9-ppc;; esac
@@ -22,7 +23,7 @@ for p in one two three four five six seven eight; do
 done
 stock "$OUT/updates"
 publish_trust "$OUT/updates"
-printf '{"root_certificate":"%s","source":{"url":"http://10.0.2.100/updates"},"report":{"url":"http://10.0.2.100:8446","requests":true},"products":[%s]}\n' "$CERT" "${PRODUCTS:-}" > "$OUT/config.jsn"
+printf '{"root_certificate":"%s","source":{"url":"http://10.0.2.100/updates"},"report":{"url":"http://10.0.2.100:8446","requests":true},%s"products":[%s]}\n' "$CERT" "${MORE:-}" "${PRODUCTS:-}" > "$OUT/config.jsn"
 "$ROOT/build/mac-debug/apps/updraft-fleet-server/updraftfleetd" --port 0 --updates "$OUT/updates" --updates-port 0 > "$OUT/server.txt" 2>&1 & SERVER=$!
 trap 'kill $SERVER 2>/dev/null || true' EXIT
 for _ in 1 2 3 4 5 6 7 8 9 10; do grep -qs "updates on http" "$OUT/server.txt" && break; sleep 0.5; done

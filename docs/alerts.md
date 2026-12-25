@@ -10,6 +10,7 @@ The fleet server can tell people when something is wrong, without an open consol
 |---|---|
 | **Machines nobody hears from** | A machine with a [live line](live.md) (`report.live`): after the minutes you choose, at least 5. One without: after three of its check intervals, or your minutes when that is longer; one that doesn't say how often it asks: after three days. The form says how long that is on your fleet. *Only with the tag* leaves out laptops, for example |
 | **Rules that fail** | The compliance rules you tick, each after it failed for so many minutes. There is no second language for limits: "less than 10 % free" is a rule |
+| **People at the machines** | What you tick: a new [request for help](self-service.md#asking-for-help), administrator rights that were given for a time, and rights that could not be taken back |
 
 - **Unknown** neither raises an alert nor ends one.
 - It ends when the machine is back or passes the rule, and that is told, too. It ends **without a message** when a person decided it: an exception, the rule deleted or no longer ticked, the machine forgotten.

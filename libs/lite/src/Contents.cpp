@@ -22,7 +22,7 @@ const std::vector<Contents::Column> &Contents::columns(Tab tab)
         {{"Name", 32}, {"Version", 13}, {"Category", 18}, {"Publisher", 18}, {"State", 19}},
         {{"Ended", 22}, {"Product", 23}, {"Version", 13}, {"Result", 14}, {"Note", 28}},
         {{"Name", 26}, {"Value", 74}},
-        {{"Program", 34}, {"Window", 48}, {"Memory", 18}},
+        {{"Program", 34}, {"Details", 48}, {"Memory", 18}},
     };
     return kColumns[int(tab)];
 }

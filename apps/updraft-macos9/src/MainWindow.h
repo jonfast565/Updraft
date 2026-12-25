@@ -1,5 +1,6 @@
 #pragma once
 #include "ListPane.h"
+#include "MacPrograms.h"
 #include "NotesPane.h"
 #include "Question.h"
 #include "ShelfPane.h"
@@ -7,12 +8,14 @@
 #include "updraft/lite/Contents.h"
 
 #include <string>
+#include <vector>
 
 namespace updraft::macos9 {
 
 // The one window: Mac OS 9's own controls, filled from lite::Contents.
 class MainWindow {
 public:
+    static constexpr short kSubjects = 136;          // the menu of subjects for a request for help
     using Action = lite::Contents::Action;
 
     MainWindow(lite::Cli &cli, lite::Host &host, const std::string &folder);
@@ -23,7 +26,9 @@ public:
     void copy() const;                              // the chosen entry of the history
     bool canCopy() const { return !copied().empty(); }
     const lite::Contents &contents() const { return m_contents; }
-    bool can(Action action) const { return m_contents.can(action); }
+    bool can(Action action) const { return m_contents.can(action) && (action != Action::End || m_tab == Tab::Programs); }
+    void askForHelp(int subject);
+    void idle();                                    // looks again at the programs while their tab is open
     void step(const lite::Step &step) { m_contents.bars().step(step); }
     void progress(int percent);                     // of what it is doing
     void working(const std::string &what);          // the engine says what it is doing
@@ -42,6 +47,10 @@ private:
     void addTabs();
     void openTab(int tab);
     void selected(int row);
+    bool hasAct() const { return m_tab == Tab::Computer || m_tab == Tab::Programs; }   // the tabs with a button of their own below the list
+    void look();
+    void endProgram();
+    void subjects();                                // the menu of them, at the button
     void showList();
     void showDetail();
     void showState();
@@ -58,9 +67,12 @@ private:
     bool m_active = true;
     WindowPtr m_window;
     Boolean m_unknown = false;                       // how the progress bar is set
-    ControlHandle m_root = nullptr, m_tabs, m_what, m_find, m_group, m_text, m_status, m_place, m_progress, m_all;
+    ControlHandle m_root = nullptr, m_tabs, m_what, m_find, m_group, m_text, m_about, m_said, m_act, m_status, m_place, m_progress, m_all;
     Button m_buttons[3];
     ListPane m_list;
+    MacPrograms m_programs;
+    std::vector<lite::Contents::Row> m_running;      // the programs that the list shows
+    unsigned long m_nextLook = 0;                    // in ticks
     NotesPane m_notes;
     ShelfPane m_shelf;
 };

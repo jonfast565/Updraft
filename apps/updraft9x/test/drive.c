@@ -60,6 +60,7 @@ int main(int argc, char **argv)
         else if (!strncmp(a, "press:", 6)) {
             HWND to = GetDlgItem(w, atoi(v));
             if (!IsWindowEnabled(to)) printf("%s rests\n", a);
+            SetForegroundWindow(w); Sleep(500);   /* as a real click does: a button behind another program's window takes none */
             PostMessageA(to, WM_LBUTTONDOWN, MK_LBUTTON, MAKELONG(8, 8)); Sleep(200);
             PostMessageA(to, WM_LBUTTONUP, 0, MAKELONG(8, 8)); Sleep(300);
         }

@@ -32,14 +32,17 @@ resource 'MENU' (128) {
 	}
 };
 
+/* Ask for Help opens the menu 136, which main.cpp fills. */
 resource 'MENU' (129) {
-	129, textMenuProc, 0x7FFFFFD7, enabled, "File",
+	129, textMenuProc, 0x7FFFFF77, enabled, "File",
 	{
 		"Check Now", noIcon, "K", noMark, plain;
 		"Update Now", noIcon, "U", noMark, plain;
 		"Pause Updates", noIcon, noKey, noMark, plain;
 		"-", noIcon, noKey, noMark, plain;
 		"Find\$C9", noIcon, "F", noMark, plain;
+		"End Program\$C9", noIcon, "E", noMark, plain;
+		"Ask for Help", noIcon, "\$1B", "\$88", plain;
 		"-", noIcon, noKey, noMark, plain;
 		"Quit", noIcon, "Q", noMark, plain;
 	}

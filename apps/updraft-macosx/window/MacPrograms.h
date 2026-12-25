@@ -1,0 +1,23 @@
+#pragma once
+#include "updraft/lite/Programs.h"
+
+#include <map>
+
+#import <Cocoa/Cocoa.h>
+
+namespace updraft::macosx {
+
+// The applications that whoever sits there has open. What runs without a window or a place in the Dock isn't listed.
+class MacPrograms : public lite::Programs {
+public:
+    std::optional<std::vector<lite::Program>> list(const std::vector<std::string> &services) override;
+    std::string end(const lite::Program &program, bool force) override;
+
+private:
+    struct Process { std::string started; std::int64_t bytes = -1; };
+    static std::map<int, Process> own();                 // this person's processes; without them nothing is known
+    static bool ofSystem(NSDictionary *application);     // without which nobody could go on, and Updraft
+    static bool ask(int process);
+};
+
+} // namespace updraft::macosx

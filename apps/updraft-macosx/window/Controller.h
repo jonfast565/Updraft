@@ -1,5 +1,6 @@
 #pragma once
 #include "ClientTask.h"
+#include "MacPrograms.h"
 #include "updraft/lite/Contents.h"
 
 #import <Cocoa/Cocoa.h>
@@ -12,7 +13,8 @@
     updraft::macosx::ClientTask *m_client;
     NSWindow *m_window;
     MainView *m_view;
-    NSTimer *m_timer;
+    updraft::macosx::MacPrograms *m_programs;
+    NSTimer *m_timer, *m_looks;   // the second: while the programs are open
 }
 - (id)initWithFolder:(NSString *)folder;
 - (updraft::lite::Contents *)contents;
@@ -26,6 +28,11 @@
 - (void)copy:(id)sender;        // the chosen entry of the history
 - (void)install:(id)sender;
 - (void)get:(id)sender;         // the chosen software, or asks for it
+- (void)look;                   // at what runs now
+- (void)end:(id)sender;         // the chosen program
+- (void)chooseSubject:(id)sender;   // of a request for help: a menu at the button
+- (void)askForHelp:(id)sender;  // about the subject in the menu item's tag
++ (void)addSubjects:(NSMenu *)menu to:(id)target;
 - (void)find:(id)sender;        // in the open tab; This Computer has nothing to find, so it looks for software
 - (void)showEverything:(id)sender;
 - (void)view:(id)sender;        // the software as icons (tag 0) or as a list

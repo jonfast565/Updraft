@@ -266,6 +266,27 @@ The clients read the fleet's [catalogue](software-portal.md) and offer what it h
 - The first check of a new catalogue takes a slow Mac some seconds, for the signature of each grant; after that only new ones are checked.
 - **Tried** on Windows 95 in an emulator and on this Mac with the Mac OS X client: installing from the catalogue, removing. The tab was tried on Windows 95 and on Mac OS 9.2 (PowerPC and 68K client, 256 colours, and as System 6 would draw it), both emulated, and with the Mac OS X client on this Mac. Not tried on real old hardware, on NT, Windows 3.1 or an old Mac OS X.
 
+## Self-service
+
+What [people can do at their own computer](self-service.md), with the same settings (`self_service`):
+
+- **This Computer** says first what needs attention: little space, or a rule the computer fails with the fleet's advice. **Ask for Help...** is a button there and in a menu.
+- **Programs** is a tab of its own, read by the window every three seconds, with the rights of whoever sits there. **End...** asks a program to close. When it is still there, the button is **Force...**, where the system can do that.
+
+| System | Programs | Forcing |
+|---|---|---|
+| Windows 95 to Me, 2000 to 8.1 | all but Windows' own; from 2000 on only the person's | yes, but not 16-bit programs on 95 to Me |
+| NT 3.1 to 4 | the person's with a window | yes |
+| Windows 3.1 | those with a window | no |
+| Mac OS X | what has a place in the Dock | yes |
+| Mac OS 7 to 9 | the open applications. One that takes no requests from others has to be quit by hand | no: they share their memory, so it could take the Mac down |
+| System 6 | no such tab: a program can't ask there what else runs | |
+
+- **Services** (`self_service.services`): NT to 8.1 only. The window restarts them with the person's rights, so an ordinary user is usually refused.
+- **Help**: a note has up to 200 characters, and there is no tick to send Updraft's problems along. The client's records keep the subject, not the note.
+- **Who may ask:** on NT to 8.1 a person who may not change the client's folder can't, and the window says so. Mac OS X asks for an administrator's name and password, as for everything the client does. Everywhere else anyone at the computer can, and sees what was asked before.
+- **No administrator for a time**: 3.1 to Me and Mac OS 9 have no separate users, and the clients for NT and Mac OS X change no accounts. `self_service.admin` in the client's file is an error.
+
 ## Settings
 
 `config.jsn` beside the program (Mac OS X: `/Library/Application Support/Updraft`), with the agent's key names. An unknown or unsupported key is an error.
@@ -282,6 +303,7 @@ The clients read the fleet's [catalogue](software-portal.md) and offer what it h
 - `source.url`: `file:///D:/updates` or `file://server/share/updates` on Windows, `file:///Macintosh%20HD/Updates` on Mac OS 9 (the disk's name first), `file:///Volumes/Updates` on Mac OS X.
   On all of them also `https://server/updates`, `http://server:8080/updates` and `gopher://server/1/updates` (the 1 is gopher's sign for a folder), with a name or an IPv4 address.
 - `report`: `url` (`http://server:8081`), `state` (on), `telemetry` (off), `disks` (off: each fixed volume with its space; Mac OS 9 leaves out volumes over 2 GB, whose size it does not tell), `identify` (off), `details` (as `identify`: README, "What the computer is") and `commands` (off; the console's settings file for old clients turns it on). `enrol_code`: used once. `locks`: settings that the fleet can't change here.
+- [`self_service`](#self-service): `health` and `programs` (on), `help` (off), `services` (NT only).
 - `scripts`, `collect` and [`desktop`](#seeing-and-controlling-the-screen): as the agent's (README), off until they are turned on. `desktop.macros` does not exist here.
 - `install_mode`: `ask` (the default) waits for a person, `auto` installs at the next check, once per version. For all products, or in one.
 - `install_schedule`, for all or in a product, and `maintenance_window`: as the agent's (README). They hold back what installs by itself.
@@ -309,7 +331,7 @@ Few authorities for programs are in `roots.pem`, which is made for servers. Put 
 
 ## Using them
 
-The window has the agent's pages Updates, History and This Computer as tabs. "Update Now" installs everything that asks no questions, "Install Now" the selected
+The window has the agent's pages Updates, History, This Computer and Programs as tabs. "Update Now" installs everything that asks no questions, "Install Now" the selected
 product. The Product menu has the rest: in the next window, later, skip, channel, install again, roll back. Each looks and works like other programs of its time:
 
 | System | Made of | Keys |
@@ -323,7 +345,7 @@ shows that work goes on. The lower one is there when several packages are instal
 
 Windows' and Mac OS X's controls name themselves to screen readers; this is not tried with one.
 
-- **Verbs**, on Windows and Mac OS X: `check`, `status`, `install PRODUCT`, `install-all`, `pause`, `resume`, `skip PRODUCT`, `unskip PRODUCT`, `later PRODUCT window|2026-12-20T02:00`, `channel PRODUCT NAME`, `rollback PRODUCT`, `reinstall PRODUCT`, `software`, `get PACKAGE`, `remove PACKAGE`, `ask PACKAGE [NOTE]`.
+- **Verbs**, on Windows and Mac OS X: `check`, `status`, `install PRODUCT`, `install-all`, `pause`, `resume`, `skip PRODUCT`, `unskip PRODUCT`, `later PRODUCT window|2026-12-20T02:00`, `channel PRODUCT NAME`, `rollback PRODUCT`, `reinstall PRODUCT`, `software`, `get PACKAGE`, `remove PACKAGE`, `ask PACKAGE [NOTE]`, `ask-help SUBJECT [NOTE]` (`slow`, `program`, `device`, `network`, `account`, `other`).
 - **Windows**: put the program, its window and `roots.pem` in one folder, on NT and later one that only administrators can change, such as `C:\Program Files\Updraft`. The window stays beside the clock as an icon when it is closed, and says there when an update is ready.
 - **Windows 95 to Me**: for a check at every start, put a shortcut to `updraft9x.exe check` in StartUp.
 - **Windows 3.1**: put `Updraft.exe`, `updraft3.exe`, `updinput.exe` and `roots.pem` in a folder with a short name, and `Updraft.exe` in the StartUp group. The commands have no screen to write to there: use the window.

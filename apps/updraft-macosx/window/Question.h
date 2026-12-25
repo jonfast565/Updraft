@@ -6,6 +6,7 @@
 // One question of lite::Contents: a line of text that is checked while it is typed, or a yes.
 @interface Question : NSObject {
     updraft::lite::Contents::Action m_action;
+    BOOL m_needed;
     NSPanel *m_panel;
     NSTextField *m_line, *m_problem;
     NSButton *m_yes;

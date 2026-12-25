@@ -63,7 +63,7 @@ using Action = updraft::lite::Contents::Action;
 + (void)build:(id)target
 {
     NSMenu *bar = [[[NSMenu alloc] initWithTitle:@""] autorelease];
-    NSMenu *program = [self add:@"Updraft" to:bar], *file = [self add:@"File" to:bar], *edit = [self add:@"Edit" to:bar], *product = [self add:@"Product" to:bar], *software = [self add:@"Software" to:bar], *history = [self add:@"History" to:bar], *window = [self add:@"Window" to:bar];
+    NSMenu *program = [self add:@"Updraft" to:bar], *file = [self add:@"File" to:bar], *edit = [self add:@"Edit" to:bar], *product = [self add:@"Product" to:bar], *software = [self add:@"Software" to:bar], *history = [self add:@"History" to:bar], *window = [self add:@"Window" to:bar], *help = [self add:@"Help" to:bar];
     [[program addItemWithTitle:@"About Updraft" action:@selector(about:) keyEquivalent:@""] setTarget:target];
     [program addItem:[NSMenuItem separatorItem]];
     [program addItemWithTitle:@"Hide Updraft" action:@selector(hide:) keyEquivalent:@"h"];
@@ -74,6 +74,8 @@ using Action = updraft::lite::Contents::Action;
     [[file addItemWithTitle:@"Check Now" action:@selector(check:) keyEquivalent:@"k"] setTarget:target];
     [[file addItemWithTitle:@"Update Now" action:@selector(updateAll:) keyEquivalent:@"u"] setTarget:target];
     [[file addItemWithTitle:@"Pause Updates" action:@selector(pause:) keyEquivalent:@""] setTarget:target];
+    [file addItem:[NSMenuItem separatorItem]];
+    [self item:@"End Program..." in:file does:@selector(end:) tag:0 key:@"e" for:target];
     [file addItem:[NSMenuItem separatorItem]];
     [file addItemWithTitle:@"Close" action:@selector(performClose:) keyEquivalent:@"w"];
     [edit addItemWithTitle:@"Copy" action:@selector(copy:) keyEquivalent:@"c"];   // from the release notes
@@ -87,6 +89,10 @@ using Action = updraft::lite::Contents::Action;
     [self item:@"Problems" in:history does:@selector(filter:) tag:2 key:@"" for:target];
     [window addItemWithTitle:@"Minimize" action:@selector(performMiniaturize:) keyEquivalent:@"m"];
     [NSApp setWindowsMenu:window];
+    NSMenuItem *ask = [help addItemWithTitle:@"Ask for Help" action:NULL keyEquivalent:@""];
+    NSMenu *subjects = [[[NSMenu alloc] initWithTitle:@"Ask for Help"] autorelease];
+    [Controller addSubjects:subjects to:target];
+    [help setSubmenu:subjects forItem:ask];
     // Until 10.5 the program's own menu has to be named; a nib file does it unseen.
     if ([NSApp respondsToSelector:@selector(setAppleMenu:)]) [NSApp performSelector:@selector(setAppleMenu:) withObject:program];
     [NSApp setMainMenu:bar];
