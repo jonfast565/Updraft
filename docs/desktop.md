@@ -63,7 +63,7 @@ The relay keeps its sessions in memory: after a server restart, ask to connect a
 
 | System | What is needed |
 |---|---|
-| macOS 12.3 or later | The person allows Updraft in System Settings, Privacy & Security: Screen & System Audio Recording to see, Accessibility to control. macOS asks after they press Allow the first time, and usually wants the app restarted |
+| macOS 12.3 or later | The person allows Updraft in System Settings, Privacy & Security: Screen & System Audio Recording to see, Accessibility (macOS 27 calls it Device Control and Data Access) to control. macOS asks after they press Allow, for one of them each time, so the first session takes three requests. Updraft has to be started again after each; allowing both in System Settings beforehand saves that. macOS 27 then asks once more whether Updraft may see the whole screen. Tried from the console with mouse and keyboard in a virtual machine with macOS 27.2: see and control, typing, copying, dragging, the wheel, see only, a locked screen (it ends the session), and End from both sides |
 | Windows | Nothing. Windows with administrator rights in front (and the UAC prompt) do not take input; while the prompt is open the picture stands still. Tried from the console with mouse and keyboard in a virtual machine with Windows 11 24H2 (arm64): see and control, see only, the prompt, a locked screen (it ends the session), and End from both sides |
 | Linux, any | systemd-logind, and GNOME or KDE, whose lock screens tell it when they lock. Others (i3lock, slock, xscreensaver, swaylock) do not, so there Updraft cannot know that the screen is unlocked and shares nothing |
 | Linux, X11 | An X server with MIT-SHM, XFixes and XTest |

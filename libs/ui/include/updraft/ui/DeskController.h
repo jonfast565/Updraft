@@ -53,6 +53,7 @@ private:
     void onLost(client::DeskClient *from);
     base::Json status();
     void lookAtDesktop();
+    void tellDesktop();
     void begin(client::DeskClient *from, const base::Json &offer);
     void ask();
     void refuse(const std::string &why);

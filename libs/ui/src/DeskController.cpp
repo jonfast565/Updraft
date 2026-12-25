@@ -60,7 +60,18 @@ void DeskController::lookAtDesktop()
     const auto lacks = [](const std::string &why) { return why.starts_with("unsupported"); };
     if (m_desktop) if (const desk::Permissions p = m_desktop->permissions(); !lacks(p.view) && !lacks(p.control)) return;
     m_lookedAt = now;
-    m_making = std::async(std::launch::async, m_opt.desktop);
+    m_making = std::async(std::launch::async, [this, make = m_opt.desktop] {
+        auto made = make();
+        QMetaObject::invokeMethod(this, &DeskController::tellDesktop, Qt::QueuedConnection);
+        return made;
+    });
+}
+
+// The agent hears of a new desktop at once: until then it refuses, because it can't know whether the screen is locked.
+void DeskController::tellDesktop()
+{
+    if (m_making.valid()) m_making.wait();   // it only has to return
+    start();
 }
 
 // What this desktop can do now.

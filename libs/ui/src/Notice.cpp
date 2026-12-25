@@ -1,5 +1,7 @@
 #include "updraft/ui/Notice.h"
 
+#include "updraft/ui/StayOnTop.h"
+
 #include "updraft/quick_style/Engine.h"
 
 namespace updraft::ui {
@@ -13,7 +15,7 @@ void Notice::make(const char *type, const char *property)
 void Notice::show()
 {
     m_window->show();
-    m_window->raise();
+    StayOnTop::front(m_window.get());
 }
 
 } // namespace updraft::ui

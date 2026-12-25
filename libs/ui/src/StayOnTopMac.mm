@@ -26,6 +26,11 @@ void StayOnTop::everywhere(QWindow *w)
     window.hidesOnDeactivate = NO;
 }
 
+void StayOnTop::front(QWindow *w)
+{
+    if (NSWindow *window = windowOf(w)) [window orderFrontRegardless];
+}
+
 bool StayOnTop::isEverywhere(QWindow *w)
 {
     NSWindow *window = windowOf(w);

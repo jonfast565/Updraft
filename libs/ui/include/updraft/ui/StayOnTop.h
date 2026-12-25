@@ -10,6 +10,9 @@ namespace updraft::ui {
 class UPDRAFT_UI_EXPORT StayOnTop {
 public:
     static void everywhere(QWindow *w);
+    // Over the others, and nothing else: QWindow::raise() makes the whole app the active one on macOS, so that whoever types into
+    // another app types into nothing.
+    static void front(QWindow *w);
     static bool isEverywhere(QWindow *w);   // tests: what the window is set to; true where there is nothing to set
 };
 

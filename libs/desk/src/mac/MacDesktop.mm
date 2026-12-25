@@ -99,6 +99,7 @@ public:
     {
         const Permissions p = permissions();
         if (!p.canAsk) { *err = p.view; return false; }
+        // one after the other: of two questions at once macOS shows only the first
         if (!p.view.empty() && !CGRequestScreenCaptureAccess()) { *err = p.view; return false; }
         if (scope == Scope::Control && !p.control.empty() && !CGRequestPostEventAccess()) { *err = p.control; return false; }
         const std::lock_guard lock(m_inputLock);
@@ -190,7 +191,7 @@ public:
 
 private:
     static constexpr const char *kScreen = "allow Updraft in System Settings, Privacy & Security, Screen & System Audio Recording";
-    static constexpr const char *kInput = "allow Updraft in System Settings, Privacy & Security, Accessibility";
+    static constexpr const char *kInput = "allow Updraft in System Settings, Privacy & Security, Accessibility (macOS 27: Device Control and Data Access)";
 
     static std::vector<CGDirectDisplayID> ids()
     {

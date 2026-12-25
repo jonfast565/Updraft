@@ -80,7 +80,7 @@ void DeskBanner::keepVisible()
     emit changed();   // the clock
     if (!isVisible() || window()->windowStates().testFlag(Qt::WindowMinimized)) window()->showNormal();
     if (!StayOnTop::isEverywhere(window())) StayOnTop::everywhere(window());   // Qt sets the window up anew when it is shown again
-    window()->raise();
+    StayOnTop::front(window());
 }
 
 void DeskBanner::grab() { m_grab = QCursor::pos() - window()->position(); }
