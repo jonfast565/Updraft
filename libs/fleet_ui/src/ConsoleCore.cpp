@@ -1,4 +1,5 @@
 #include "updraft/fleet_ui/ConsoleCore.h"
+#include "updraft/fleet_ui/MachineAccounts.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Time.h"
 #include "updraft/fleet/CommandBuilder.h"
@@ -368,6 +369,16 @@ void ConsoleCore::requestPicture(const QString &machine, const QString &vm)
     fleet::CommandTarget t;
     t.machines = {machine.toStdString()};
     requestControl(fleet::CommandBuilder::buildCollect({{}, {vm.toStdString()}}, t, base::Time::now(), lastSerial(), 60), QStringLiteral("Picture the screen of the VM “%1”.").arg(vm));
+}
+
+// Always asked: it locks somebody out, or lets somebody in.
+void ConsoleCore::changeAccount(const QString &machine, const fleet::AccountChange &change)
+{
+    fleet::CommandTarget t;
+    t.machines = {machine.toStdString()};
+    const QString summary = QStringLiteral("%1 on %2.").arg(QString::fromStdString(change.describe()), MachinesModel::displayName(machineById(machine)));
+    const bool lock = change.op == fleet::AccountChange::Op::Lock;
+    requestControl(fleet::CommandBuilder::buildAccount(change, t, base::Time::now(), lastSerial()), lock ? summary + QLatin1Char(' ') + MachineAccounts::lockNote() : summary, {}, {}, true);
 }
 
 // With the second signature its action needs, if it does.

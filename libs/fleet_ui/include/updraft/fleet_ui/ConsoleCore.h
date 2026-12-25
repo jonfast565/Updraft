@@ -70,6 +70,7 @@ public:
     // The jobs one by one, on every machine: "Stop 3 jobs:\nScript (bash) on Lab host\n...". One question for all of them.
     void controlJobs(fleet::JobControl::Op op, const QList<QJsonObject> &jobs);
     void requestPicture(const QString &machine, const QString &vm);
+    void changeAccount(const QString &machine, const fleet::AccountChange &change);
     // `then` runs once there is a key, and not at all when nothing is to be signed.
     void askKey(const SignQuestion &question, std::function<void(const keys::KeyRef &)> then);   // the same for anything else that is signed
     void askWhichKey(fleet::CommandAction action, const QString &summary, const QString &warning, std::function<void(const keys::KeyRef &)> then);

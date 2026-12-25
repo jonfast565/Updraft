@@ -108,6 +108,7 @@ public:
     std::string sendWake(const fleet::Command &c) override { return m_e.sendWake(c); }
     std::string scheduleScript(const fleet::Command &c) override { return m_e.scheduleScript(c); }
     std::string takeMessage(const fleet::Command &c) override { return m_e.takeMessage(c); }
+    std::string changeAccount(const fleet::Command &c) override { return m_e.changeAccount(c); }
 private:
     // The job it queues streams its install log under the command's id.
     template <class F> bool asCommand(F f)
@@ -282,6 +283,8 @@ AgentEngine::~AgentEngine()
     m_vms.reset();
     m_posture.reset();
     m_disks.reset();
+    m_accounts.reset();
+    m_accountKeeper.reset();
     m_desk.reset();
     m_terminal.reset();
     m_bundles.reset();
@@ -364,6 +367,7 @@ bool AgentEngine::start(std::string *err)
     startRestartKeeper();
     startTaskRunner();
     startMessageKeeper();
+    startAccountKeeper();
     startBundleRunner();
     if (m_config.wakeSend) m_wakeSender = std::make_unique<WakeSender>(*m_scheduler, m_wakeTo);
     joinFleet();
@@ -1788,6 +1792,28 @@ void AgentEngine::maybeQueueDisks()
     queueRecord(r);
 }
 
+// When it changed and once a day. After the owner turned it off once more, without a report: the server then forgets what it had.
+void AgentEngine::maybeQueueAccounts()
+{
+    constexpr std::chrono::minutes kEvery{60};
+    const std::string kSent = "accounts.report.ts", kSig = "accounts.report.sig";
+    const auto last = StoredValues::time(m_db.setting(kSent));
+    if (m_config.report.url.empty() || (!m_config.report.accounts && !last)) return;
+    const base::TimePoint now = base::Time::now();
+    base::Json r = base::Json().set("type", "accounts").set("machine", machineHash());
+    if (m_config.report.accounts) {
+        if (!m_accounts) m_accounts = std::make_unique<BackgroundFact<AccountReport>>(*m_scheduler, kEvery, [this] { maybeQueueAccounts(); },
+                                                                                      [this](const auto &cancelled) { return m_accountSystem(cancelled)->read(); });
+        if (!m_accounts->refresh(now)) return;   // it calls this again when it is done
+        r.set("report", m_accounts->last()->toJson());
+    }
+    const std::string sig = base::Crypto::sha256Hex(m_config.report.url + r.dump());
+    if (m_config.report.accounts && sig == m_db.setting(kSig) && last && now >= *last && now - *last < std::chrono::hours(24)) return;
+    m_db.setSetting(kSig, sig);
+    m_db.setSetting(kSent, m_config.report.accounts ? StoredValues::timeText(now) : std::string());
+    queueRecord(r);
+}
+
 // How this machine can be woken (report.wake): when that changed and once a day; once more, empty, after the owner turned it off.
 void AgentEngine::maybeQueueWake()
 {
@@ -1827,6 +1853,7 @@ void AgentEngine::maybeQueueState()
     maybeQueueWake();
     maybeQueueTelemetry();
     maybeQueueDisks();
+    maybeQueueAccounts();
     maybeQueueSoftware();
     if (m_config.report.url.empty() || !m_config.report.state) return;
     base::Json products = base::Json::Array{};
@@ -2318,6 +2345,31 @@ void AgentEngine::startTaskRunner()
 std::string AgentEngine::takeMessage(const fleet::Command &command)
 {
     return m_messages ? m_messages->add(command.id, m_commandSignedBy.describe(), command.message, command.expires) : "messages-off";
+}
+
+std::string AgentEngine::changeAccount(const fleet::Command &command)
+{
+    if (!m_accountKeeper) return "accounts-off";
+    const std::string why = m_accountKeeper->add(command.id, command.localAccount);
+    log(why.empty() ? "info" : "warn", {}, "command " + command.id + ": " + command.localAccount.describe() + ", asked by " + m_commandSignedBy.describe() + (why.empty() ? "" : " (" + why + ")"));
+    return why;
+}
+
+void AgentEngine::startAccountKeeper()
+{
+    const std::string kRunning = "accounts.running";
+    AccountKeeper::abandon(m_db.setting(kRunning), [this](const std::string &id) { reportSession(id, "failed", "interrupted"); });
+    m_db.setSetting(kRunning, {});
+    if (!m_config.accountsEnabled) return;
+    AccountKeeper::Host host;
+    host.save = [this, kRunning](const std::string &ids) { m_db.setSetting(kRunning, ids); };
+    host.result = [this](const std::string &id, const AccountSystem::Outcome &o) {
+        log(o.outcome == "applied" ? "info" : "warn", {}, "command " + id + " (local-account): " + o.outcome + (o.code.empty() ? "" : " (" + o.code + ")"));
+        reportSession(id, o.outcome, o.code);
+        if (m_accounts) m_accounts->forget();
+        maybeQueueAccounts();
+    };
+    m_accountKeeper = std::make_unique<AccountKeeper>(*m_scheduler, std::move(host), m_accountSystem);
 }
 
 void AgentEngine::startMessageKeeper()

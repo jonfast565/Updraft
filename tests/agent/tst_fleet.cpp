@@ -875,6 +875,60 @@ public:
         REQUIRE(!sent("\"disks\""));
     }
 
+    // Accounts: reported only when opted in, changed by a signed command only when the owner allows that, and told at once afterwards.
+    void agentTellsAndChangesAccountsOnlyWhenAllowed()
+    {
+        struct Fake : AccountSystem {
+            explicit Fake(std::string &l) : locked(l) {}
+            AccountReport read() override
+            {
+                AccountReport r;
+                for (const char *n : {"anna", "bob"}) r.add({n, locked == n ? Is::No : Is::Yes, Is::Yes, {}, AccountReport::Fixed::No});
+                return r;
+            }
+            std::string apply(const Change &c) override { locked = c.name; return {}; }
+            std::string &locked;
+        };
+        Fixture f;
+        REQUIRE(f.init());
+        std::string why, locked;
+        f.publish("1.0.0", f.makePackage("1.0.0", {{"app.txt", "one"}}, &why));
+        f.setPolicy(1, "1.0.0");
+        FleetServer s(serverOptions());
+        REQUIRE_MESSAGE(FleetServerTest::start(s, &why), why);
+        AgentConfig cfg = f.config();
+        const std::string base = "http://127.0.0.1:" + std::to_string(s.port());
+        cfg.report.url = base + "/v1/report";
+        ::updraft::test::TestMachines::letIn(s, cfg.stateDir);
+        cfg.report.commands = true;
+        const std::string me = machineHashOf(cfg);
+        const auto send = [&](std::int64_t serial, const char *name) {
+            auto c = signedFor(serial, me, fleet::CommandAction::LocalAccount);
+            c.localAccount = {fleet::AccountChange::Op::Lock, name};
+            UPDRAFT_COMPARE(request("POST", ::updraft::test::Url(base + "/admin/commands"), "admin", f.sign(c)).status, 200);
+        };
+        const auto run = [&](bool allowed, bool told, const char *until) {
+            s.clearReceivedBodies();
+            cfg.accountsEnabled = allowed;
+            cfg.report.accounts = told;
+            TestEngine e(cfg);
+            e.setAccountSystem([&](const auto &) { return std::make_unique<Fake>(locked); });
+            REQUIRE_MESSAGE(e.start(&engineErr), engineErr.c_str());
+            const bool came = ::updraft::test::Wait::waitFor([&] { e.checkNow(); ::updraft::test::Wait::wait(100); return ::updraft::base::Text::contains(FleetServerTest::bodies(s), until); }, 15000);
+            REQUIRE_MESSAGE(came, FleetServerTest::bodies(s));
+        };
+        send(1, "anna");
+        run(false, false, "accounts-off");
+        REQUIRE(locked.empty());
+        REQUIRE(!::updraft::base::Text::contains(FleetServerTest::bodies(s), "anna"));   // nor is any account named
+        send(2, "anna");
+        run(true, true, "\"enabled\":\"no\"");
+        UPDRAFT_COMPARE(locked, std::string("anna"));
+        send(3, "bob");
+        run(true, false, "last-admin");                                                  // it is the last one now
+        UPDRAFT_COMPARE(locked, std::string("anna"));
+    }
+
     // server (relay) -> agent: a command signed by the publisher installs; forged, replayed, expired and foreign ones do nothing
     // A desktop command takes a place at the relay when it is queued, not when it is refused, and not for longer than a day.
     void desktopCommandsHoldAPlaceOnlyOnceQueued()
@@ -1445,6 +1499,7 @@ UPDRAFT_CASE(TstFleet, consoleApiStoresTelemetryAndEvaluatesRules)
 UPDRAFT_CASE(TstFleet, agentSendsTelemetryOnlyWhenOptedIn)
 UPDRAFT_CASE(TstFleet, agentSendsPostureOnlyWhenOptedIn)
 UPDRAFT_CASE(TstFleet, agentSendsDisksOnlyWhenOptedIn)
+UPDRAFT_CASE(TstFleet, agentTellsAndChangesAccountsOnlyWhenAllowed)
 UPDRAFT_CASE(TstFleet, desktopCommandsHoldAPlaceOnlyOnceQueued)
 UPDRAFT_CASE(TstFleet, signedCommandsReachTheAgentAndOnlyValidOnesRun)
 UPDRAFT_CASE(TstFleet, aSignedInstallRightAfterPublishing)

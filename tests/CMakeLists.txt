@@ -373,6 +373,7 @@ updraft_add_test(tst_app_image SOURCES agent/tst_app_image.cpp LIBS Updraft::io_
 target_compile_definitions(tst_app_image PRIVATE UPDRAFT_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 updraft_add_test(tst_telemetry SOURCES agent/tst_telemetry.cpp LIBS Updraft::agent updraft_testsupport)
 updraft_add_test(tst_disks SOURCES agent/tst_disks.cpp LIBS Updraft::agent updraft_testsupport)
+updraft_add_test(tst_local_accounts SOURCES agent/tst_local_accounts.cpp LIBS Updraft::agent updraft_testsupport)
 updraft_add_test(tst_posture SOURCES agent/tst_posture.cpp LIBS Updraft::agent updraft_testsupport)
 updraft_add_test(tst_script_runner SOURCES agent/tst_script_runner.cpp LIBS Updraft::agent)
 updraft_add_test(tst_file_fetcher SOURCES agent/tst_file_fetcher.cpp LIBS Updraft::agent Updraft::io_curl updraft_testsupport)

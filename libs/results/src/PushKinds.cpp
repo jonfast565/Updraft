@@ -20,6 +20,7 @@ const std::vector<PushKind> &PushKind::all()
         {"wake", "wake", Text::None, GroupBy::Outcome},
         {"job", "job control", Text::None, GroupBy::Outcome},
         {"message", "message", Text::None, GroupBy::Outcome},
+        {"local-account", "account change", Text::None, GroupBy::Outcome},
     };
     return table;
 }

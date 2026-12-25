@@ -18,6 +18,7 @@
 #include "updraft/agent/VirtualBoxHost.h"
 #include "updraft/agent/VmRunner.h"
 #include "updraft/agent/AgentConfig.h"
+#include "updraft/agent/AccountSystem.h"
 #include "updraft/agent/DiskCollector.h"
 #include "updraft/agent/PostureParser.h"
 #include "updraft/base/Json.h"
@@ -302,6 +303,40 @@ public:
             agent::DiskCollector::smart(int(rng.bounded(256u)), mutate(rng, smart), &made.disks[1]);
             const auto sent = base::Json::parse(made.toJson().dump());
             REQUIRE_MESSAGE((sent && DiskReport::read(*sent)), made.toJson().dump().c_str());
+        }
+        REQUIRE(refused > 0);
+    }
+
+    // The same for accounts: a damaged report, damaged system files, and a damaged command that must never name something else than an account.
+    void accountsAreReadWholeOrNotAtAll()
+    {
+        const std::string seed = R"({"accounts":[{"name":"root","enabled":"no","admin":"yes","fixed":"system"},{"name":"anna","enabled":"yes","admin":"unknown","last":"2026-12-01T10:00:00Z"}],"more":true,"reason":"failed"})";
+        const std::string sudoers = "Defaults env_reset\nroot ALL=(ALL:ALL) ALL\n%sudo ALL=(ALL:ALL) \\\n ALL\nanna ALL=(ALL) NOPASSWD: /usr/bin/apt, !/bin/sh # x\n#includedir /etc/sudoers.d\n";
+        const std::string files[] = {"root:x:0:0:root:/root:/bin/bash\nanna:x:1000:1000:Anna,,,:/home/anna:/bin/bash\n", "sudo:x:27:anna\nanna:x:1000:\n", "root:*:19000:0:99999:7:::\nanna:!$y$x:19000:0:99999:7::20000:\n"};
+        const char *names[] = {"/etc/passwd", "/etc/group", "/etc/shadow"};
+        test::TempDir root;
+        std::filesystem::create_directories(root.path() + "/etc");
+        fleet::Command c;
+        c.account = "alex"; c.id = "c9"; c.serial = 5; c.action = fleet::CommandAction::LocalAccount; c.allMachines = true;
+        c.issued = base::Time::now() - std::chrono::seconds(10); c.expires = c.issued + std::chrono::hours(1);
+        c.localAccount = {fleet::AccountChange::Op::NoAdmin, "anna"};
+        const std::string encoded = fleet::CommandCodec::encode(c);
+        REQUIRE(fleet::CommandCodec::decode(encoded));
+        ::updraft::test::Random rng(0xACC);
+        int refused = 0;
+        for (int i = 0; i < kTextIters; ++i) {
+            const auto j = base::Json::parse(mutate(rng, seed));
+            const auto r = j ? AccountReport::read(*j) : std::nullopt;
+            refused += !r;
+            if (r) REQUIRE(AccountReport::read(r->toJson()));
+            (void)agent::SudoRules::parse(mutate(rng, sudoers)).user("anna");
+            const auto d = fleet::CommandCodec::decode(mutate(rng, encoded));
+            if (d && d->action == fleet::CommandAction::LocalAccount) REQUIRE(AccountReport::validName(d->localAccount.name));
+            if (i % 20) continue;   // these are written to the disk
+            for (int f = 0; f < 3; ++f) REQUIRE(writeFile(root.path() + names[f], mutate(rng, files[f])));
+            const AccountReport made = agent::LinuxAccounts(root.path(), {}, 1).read();
+            const auto sent = base::Json::parse(made.toJson().dump());
+            REQUIRE_MESSAGE((sent && AccountReport::read(*sent)), made.toJson().dump().c_str());
         }
         REQUIRE(refused > 0);
     }
@@ -1176,6 +1211,7 @@ UPDRAFT_CASE(TstFuzz, redirectTargetsAreCanonicalOrRefused)
 UPDRAFT_CASE(TstFuzz, ipcLinesParseOrRefuse)
 UPDRAFT_CASE(TstFuzz, loadFigureParsersRefuseOrStayConsistent)
 UPDRAFT_CASE(TstFuzz, disksAreReadWholeOrNotAtAll)
+UPDRAFT_CASE(TstFuzz, accountsAreReadWholeOrNotAtAll)
 UPDRAFT_CASE(TstFuzz, alertSettingsAreReadWholeOrRefused)
 UPDRAFT_CASE(TstFuzz, postureParsersAnswerOrSayUnknown)
 UPDRAFT_CASE(TstFuzz, fleetCommandsAndRulesParseOrRejectCleanly)

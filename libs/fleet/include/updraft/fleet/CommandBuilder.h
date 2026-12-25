@@ -66,6 +66,9 @@ public:
                                     int validForMinutes = 24 * 60);
     // The same with times of its own (TaskSchedule), counted from when the command is issued.
     static BuiltCommand scheduled(BuiltCommand script, const TaskSchedule &schedule);
+    // Locks or unlocks a local account, or gives or takes its administrator rights.
+    static BuiltCommand buildAccount(const AccountChange &change, const CommandTarget &target, base::TimePoint now, std::int64_t lastSerial,
+                                     int validForMinutes = 24 * 60);
     // A message for the people at the machines. A machine nobody uses in that time never shows it.
     static BuiltCommand buildMessage(const UserMessage &message, const CommandTarget &target, base::TimePoint now, std::int64_t lastSerial,
                                      int validForMinutes = 24 * 60);

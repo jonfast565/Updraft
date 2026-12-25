@@ -255,7 +255,7 @@ public:
     {
         using namespace updraft::fleet;
         const auto action = CommandCodec::actionFromName(m_p.value("action"));
-        if (!action) { std::cerr << "error: --action must be install, rollback, uninstall, check-now, pause, resume, run-script, fetch, netboot, packages, vm, job, macro, restart, collect, wake or message\n"; return kUsage; }
+        if (!action) { std::cerr << "error: --action must be install, rollback, uninstall, check-now, pause, resume, run-script, fetch, netboot, packages, vm, job, macro, restart, collect, wake, message or local-account\n"; return kUsage; }
         if (const std::string bad = ResultsCommand::badOptions(m_p); !bad.empty()) { std::cerr << "error: " << bad << "\n"; return kUsage; }
         Script script;
         if (*action == CommandAction::RunScript && !readScript(&script)) return kUsage;
@@ -266,6 +266,8 @@ public:
         }
         UserMessage message;
         if (std::string bad; *action == CommandAction::Message && !MessageOption::read(m_p, &message, &bad)) { std::cerr << "error: " << bad << "\n"; return kUsage; }
+        AccountChange account_;
+        if (*action == CommandAction::LocalAccount && !readAccount(&account_)) return kUsage;
         Fetch fetch;
         if (*action == CommandAction::Fetch && !readFetch(&fetch)) return kUsage;
         Netboot netboot;
@@ -309,6 +311,7 @@ public:
             if (times) return CommandBuilder::scheduled(CommandBuilder::buildScript(script, target, now, last, minutes), *times);
             return *action == CommandAction::RunScript ? CommandBuilder::buildScript(script, target, now, last, minutes)
                 : *action == CommandAction::Message                ? CommandBuilder::buildMessage(message, target, now, last, minutes)
+                : *action == CommandAction::LocalAccount           ? CommandBuilder::buildAccount(account_, target, now, last, minutes)
                 : *action == CommandAction::Fetch                  ? CommandBuilder::buildFetch(fetch, target, now, last, minutes)
                 : *action == CommandAction::Netboot                ? CommandBuilder::buildNetboot(netboot, target, now, last, minutes)
                 : *action == CommandAction::Packages               ? CommandBuilder::buildPackages(packages, target, now, last, minutes)
@@ -348,7 +351,7 @@ public:
         if (*action == CommandAction::Job) say << "the agent answers under " << (*sent)["id"].asString() << "; the work's own result shows under " << job.command << "\n";
         if (first) return afterPush(*first, (*sent)["id"].asString(), *reader);
         if (times) say << "runs " << times->describe() << ", in each machine's own time; see how: updraftctl fleet runs --server " << Text::shellQuote(m_p.value("server")) << " --command " << (*sent)["id"].asString() << "\n";
-        if (!times && *action != CommandAction::Message && *action != CommandAction::CheckNow && *action != CommandAction::Pause && *action != CommandAction::Resume && *action != CommandAction::Job && *action != CommandAction::Wake) say << "follow it: updraftctl fleet output --server " << Text::shellQuote(m_p.value("server")) << " --command " << (*sent)["id"].asString() << " --machine " << oneMachine(target) << " --follow\n";
+        if (!times && *action != CommandAction::Message && *action != CommandAction::LocalAccount && *action != CommandAction::CheckNow && *action != CommandAction::Pause && *action != CommandAction::Resume && *action != CommandAction::Job && *action != CommandAction::Wake) say << "follow it: updraftctl fleet output --server " << Text::shellQuote(m_p.value("server")) << " --command " << (*sent)["id"].asString() << " --machine " << oneMachine(target) << " --follow\n";
         if (*action == CommandAction::Collect) say << "then save them: updraftctl fleet files --server " << Text::shellQuote(m_p.value("server")) << " --command " << (*sent)["id"].asString() << " --machine " << oneMachine(target) << (updraft::keys::SigningKey::available({}) ? "" : " --key FILE") << " --out FILE.tar\n";
         if (*action == CommandAction::Macro) say << "it runs only on machines that report within " << minutes << " minute(s); --valid-for changes that\n";
         if (m_p.isSet("wait")) return ResultsCommand::afterPush(m_p, (*sent)["id"].asString(), reader);
@@ -659,6 +662,17 @@ private:
         j->op = *op;
         j->command = m_p.value("job");
         return true;
+    }
+
+    bool readAccount(updraft::fleet::AccountChange *c) const
+    {
+        using updraft::fleet::AccountChange;
+        const auto op = AccountChange::opFrom(m_p.value("op"));
+        if (!op || !m_p.isSet("account")) { std::cerr << "error: local-account needs --op lock|unlock|admin|no-admin and --account NAME\n"; return false; }
+        *c = {*op, m_p.value("account")};
+        const std::string bad = AccountChange::nameProblem(c->name);
+        if (!bad.empty()) std::cerr << "error: " << bad << "\n";
+        return bad.empty();
     }
 
     // --op start|stop|suspend|resume|delete --vm NAME ..., or snapshot|revert|delete-snapshot with --snapshot NAME too: one op
@@ -990,6 +1004,7 @@ const char *const kUsageText =
     "       updraftctl fleet push ... --action run-script --script FILE --name NAME --at 03:00 [--on mon,fri] --until 2027-01-31   (or --every MINUTES)\n"
     "       updraftctl fleet runs --server URL --token T --command ID [--machine ID] [--json]   (how such a script went)\n"
     "       updraftctl fleet push ... --action message --title TEXT --text TEXT [--urgent]   (for the people at the machines)\n"
+    "       updraftctl fleet push ... --action local-account --op lock|unlock|admin|no-admin --account NAME   (admin: make it an administrator)\n"
     "       updraftctl fleet push ... --action collect --entry NAME ...      (files the machine's owner listed under that name)\n"
     "       updraftctl fleet push ... --action collect --vm NAME ...         (a picture of what that VM's screen shows)\n"
     "       updraftctl fleet files --server URL --token T --command ID --machine ID --key FILE --out FILE.tar   (what collect sent back)\n"
@@ -1008,7 +1023,7 @@ CommandLine options()
         .add({"json", "", "Print the server's JSON", ""})
         .add({"csv", "", "machines, compliance: print CSV", ""})
         .add({"fail-on-noncompliant", "", "compliance: exit 1 when any machine fails a rule", ""})
-        .add({"action", "name", "push: install, rollback, uninstall, check-now, pause, resume, run-script, fetch, netboot, packages, vm, job, macro, restart, collect, wake or message", ""})
+        .add({"action", "name", "push: install, rollback, uninstall, check-now, pause, resume, run-script, fetch, netboot, packages, vm, job, macro, restart, collect, wake, message or local-account", ""})
         .add({"version", "x.y.z", "push install: version to install", ""})
         .add({"all", "", "push: every machine", ""})
         .add({"group", "group", "push: machines in this host group (repeatable)", "", {}, true})
@@ -1036,7 +1051,8 @@ CommandLine options()
         .add({"profiles", "file", "push netboot: the boot profiles (JSON; \"config\": \"@file\" reads an answer file next to it)", ""})
         .add({"vms", "file", "push vm: the virtual machines (JSON, as fleet vm example writes)", ""})
         .add({"vm", "name", "push vm: a VM the agent made, for --op; push collect: the VM whose screen to picture (repeatable)", "", {}, true})
-        .add({"op", "name", "push job: stop, pause or resume; push vm: start, stop, suspend, resume, delete, snapshot, revert or delete-snapshot", ""})
+        .add({"op", "name", "push job: stop, pause or resume; push vm: start, stop, suspend, resume, delete, snapshot, revert or delete-snapshot; push local-account: lock, unlock, admin or no-admin", ""})
+        .add({"account", "name", "push local-account: the account on the machines", ""})
         .add({"snapshot", "name", "push vm: the snapshot's exact name, for --op snapshot, revert or delete-snapshot", ""})
         .add({"confirm", "name", "push vm: yes to losing what a revert to, or deleting, this snapshot loses (repeatable)", "", {}, true})
         .add({"snapshot-first", "name", "push: take this snapshot first, and push only once it is taken", ""})

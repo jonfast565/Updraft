@@ -27,7 +27,7 @@ const ActionName kActions[] = {
     {CommandAction::Vm, "vm"}, {CommandAction::Job, "job"}, {CommandAction::Desktop, "desktop"}, {CommandAction::Macro, "macro"},
     {CommandAction::Terminal, "terminal"}, {CommandAction::Restart, "restart"}, {CommandAction::Collect, "collect"},
     {CommandAction::Wake, "wake"}, {CommandAction::Uninstall, "uninstall"},
-    {CommandAction::Message, "message"},
+    {CommandAction::Message, "message"}, {CommandAction::LocalAccount, "local-account"},
 };
 
 struct JobOpName { JobControl::Op op; const char *name; };
@@ -308,6 +308,15 @@ bool readMessage(const Json &o, Command *c, std::string *why)
     return UserMessage::read(o["message"], &c->message, why);
 }
 
+// The "local_account" object of a local-account command: required there, refused elsewhere.
+bool readLocalAccount(const Json &o, Command *c, std::string *why)
+{
+    const bool account = c->action == CommandAction::LocalAccount;
+    if (!o.contains("local_account")) return !account || reject(why, "local-account needs an account and what to do with it");
+    if (!account) return reject(why, "local_account belongs to the local-account action");
+    return AccountChange::read(o["local_account"], &c->localAccount, why);
+}
+
 // The "schedule" of a run-script command, which may have none; refused elsewhere.
 bool readSchedule(const Json &o, Command *c, std::string *why)
 {
@@ -382,7 +391,7 @@ bool readAction(const Json &o, Command *c, std::string *why)
     c->version = o["version"].asString();
     c->overrideWindow = o["override_window"].asBool(false);
     if (!readLicense(o, c, why) || !ScriptReader::read(o, c, why) || !FetchReader::read(o, c, why) || !readNetboot(o, c, why) || !readPackages(o, c, why) || !readVms(o, c, why) ||
-        !readJob(o, c, why) || !readCollect(o, c, why) || !readWake(o, c, why) || !readMessage(o, c, why) || !readSchedule(o, c, why) || !readDesktop(o, c, why)) return false;
+        !readJob(o, c, why) || !readCollect(o, c, why) || !readWake(o, c, why) || !readMessage(o, c, why) || !readLocalAccount(o, c, why) || !readSchedule(o, c, why) || !readDesktop(o, c, why)) return false;
     // when a machine restarts is its owner's to say
     if (*a == CommandAction::Restart && c->overrideWindow) return reject(why, "restart cannot override the window");
     const bool needsProduct = *a == CommandAction::Install || *a == CommandAction::Rollback || *a == CommandAction::Uninstall;
@@ -496,6 +505,7 @@ std::string CommandCodec::encode(const Command &c)
     if (c.action == CommandAction::RunScript) o.set("script", c.sealedScript.empty() ? scriptJson(c.script) : Json().set("sealed", Crypto::toBase64(c.sealedScript)));
     if (c.schedule) o.set("schedule", TaskSchedule::toJson(*c.schedule));
     if (c.action == CommandAction::Message) o.set("message", UserMessage::toJson(c.message));
+    if (c.action == CommandAction::LocalAccount) o.set("local_account", AccountChange::toJson(c.localAccount));
     if (c.action == CommandAction::Fetch) o.set("fetch", fetchJson(c.fetch));
     if (c.action == CommandAction::Netboot) o.set("netboot", Netboot::toJson(c.netboot));
     if (c.action == CommandAction::Packages) o.set("packages", Packages::toJson(c.packages));

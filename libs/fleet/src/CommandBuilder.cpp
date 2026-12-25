@@ -45,6 +45,7 @@ BuiltCommand CommandBuilder::build(CommandAction action, std::string_view produc
     if (action == CommandAction::Collect) return refuse("Name what to collect.");
     if (action == CommandAction::Wake) return refuse("Choose the machines to wake.");
     if (action == CommandAction::Message) return refuse("Write the message.");
+    if (action == CommandAction::LocalAccount) return refuse("Name the account.");
     Command c;
     c.action = action;
     if (std::string e = fillAction(c, product, version, overrideWindow, acceptLicense); !e.empty()) return refuse(e);
@@ -77,6 +78,15 @@ BuiltCommand CommandBuilder::buildMessage(const UserMessage &message, const Comm
     c.action = CommandAction::Message;
     std::string why;
     if (!UserMessage::read(UserMessage::toJson(message), &c.message, &why)) return refuse(why + '.');
+    return finish(std::move(c), target, now, lastSerial, validForMinutes);
+}
+
+BuiltCommand CommandBuilder::buildAccount(const AccountChange &change, const CommandTarget &target, base::TimePoint now, std::int64_t lastSerial, int validForMinutes)
+{
+    Command c;
+    c.action = CommandAction::LocalAccount;
+    std::string why;
+    if (!AccountChange::read(AccountChange::toJson(change), &c.localAccount, &why)) return refuse(why + '.');
     return finish(std::move(c), target, now, lastSerial, validForMinutes);
 }
 

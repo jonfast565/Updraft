@@ -78,7 +78,7 @@ Behaviour changes that may affect existing setups:
 - **Trust boundary.** Commands are Ed25519-signed by a person on their own machine. For them the fleet server is an untrusted relay: compromised, it can drop, delay or reorder commands but cannot forge one. A server with a signing account can also sign the policy; see the next section.
 - **What an agent checks, in order:** envelope size, the signature over the exact payload bytes (base64 carries them unchanged, nothing is re-serialized), then parsing, expiry, issue time (at most 5 minutes in the future), a strictly increasing serial and the target (machine id or host group). The serial is stored before the command runs, so a crash cannot replay it.
 - **Blast radius.** A command only calls the engine's public operations (`checkNow`, pause/resume, `install`, `rollback`), so signed manifests, the recall list, downgrade rules, health checks and automatic rollback still apply. A fast push does not outlive the signed policy: the next check returns the machine to the policy's target. Durable changes go through `policy promote/rollout`.
-- **Off by default.** `report.commands`, `report.telemetry`, `report.posture`, `report.disks` and `report.identify` are all false unless set. Telemetry facts are scalars only (no paths, users, addresses). The host name and label are sent only with `identify`, which is written as on when a machine joins a fleet.
+- **Off by default.** `report.commands`, `report.telemetry`, `report.posture`, `report.disks`, `report.accounts` and `report.identify` are all false unless set. Telemetry facts are scalars only (no paths, users, addresses). The host name and label are sent only with `identify`, which is written as on when a machine joins a fleet.
 - **Open points.** The signing key can be kept in the system's secret store ([signing-keys.md](signing-keys.md)); what that costs is below. A leaked key can do what its account may until it is revoked or its certificate ends: give each person only what they need. Command `expires` should stay short (default in the console: 1 hour). The server's admin token is a bearer secret over HTTP unless `--tls` is used.
 
 ## The server's signing account (design review, not an audit of the code)
@@ -278,6 +278,16 @@ How it works: [central-control.md](central-control.md#machines).
 ## What changed on machines (design review, not an audit of the code)
 - **No new data**, but a longer memory: up to 400 days of addresses, names and serial numbers instead of the latest ones. It follows the switches of the machine's owner, and forgetting a machine deletes it.
 - **The machine's word.** A machine that lies about itself writes a false history of itself, never of another. At most 2,000 entries are kept per machine.
+
+### Local accounts of the machines
+
+- **What a stolen server gets.** With `report.accounts` on it knows who can sign in where, who administers the machine and when they last did. That is why it is off. It can change none of it: that takes a person's signature.
+- **What a stolen operator key gets.** With the right `command:local-account`, and only where the owner turned on `accounts.enabled`, it can lock people out and make an existing account an administrator. It can create no account and set no password.
+  The setting is protected, so the server's own account can't turn it on, and `cert mode two-people` asks for a second person.
+- **Nobody is locked out of a machine altogether.** The agent refuses root, its own account and whatever would leave no administrator who can sign in, and it judges that on the machine at that moment, one change after another. What it can't tell
+  counts as "not an administrator" there, so in doubt it refuses.
+- **Names reach the system's tools as arguments**, never through a shell, and a name that starts with a dash, holds a control character, a slash, a colon or a comma is refused when the command is read, by the console, the server and the agent.
+- **A lock is not a sign-out.** Sessions and programs that run go on. The console says so before it asks for the signature.
 
 ## Metrics (design review, not an audit of the code)
 - **A token of its own**, from a file, at least 16 characters, refused at start when it equals the report or admin token. It ends up in a monitoring system's

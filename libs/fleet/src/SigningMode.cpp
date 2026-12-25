@@ -13,8 +13,8 @@ const std::vector<std::pair<SigningMode::Kind, std::string>> &names()
     return all;
 }
 
-// Those that can run something of the signer's choosing.
-constexpr CommandAction kRunsCode[] = {CommandAction::RunScript, CommandAction::Packages, CommandAction::Vm, CommandAction::Netboot, CommandAction::Macro};
+// Those that can run something of the signer's choosing, or let somebody.
+constexpr CommandAction kRunsCode[] = {CommandAction::RunScript, CommandAction::Packages, CommandAction::Vm, CommandAction::Netboot, CommandAction::Macro, CommandAction::LocalAccount};
 }
 
 std::optional<SigningMode::Kind> SigningMode::parse(std::string_view name)

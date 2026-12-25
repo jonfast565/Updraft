@@ -1,4 +1,5 @@
 #include "ReportStore.h"
+#include "AccountStore.h"
 #include "DiskStore.h"
 #include "ForgottenMachines.h"
 #include "MachineChanges.h"
@@ -104,6 +105,7 @@ bool ReportStore::storeOne(const Json &o, const std::string &now) const
     if (type == "telemetry") return m_machines.storeTelemetry(o, now);
     if (type == "trust") return m_machines.storeTrust(o, now);
     if (type == "disks") return DiskStore(m_db).store(o, now);
+    if (type == "accounts") return AccountStore(m_db).store(o, now);
     if (type == "machine_wake") return WakeStore(m_db).store(o, now);
     if (type == "software") return SoftwareStore(m_db).store(o, now);
     if (type == "software_request") return SoftwareStore(m_db).storeRequest(o, now);

@@ -12,7 +12,7 @@ namespace updraft::fleet_ui {
 using ui_style::Tone;
 
 MachineDetail::MachineDetail(ConsoleCore *core, QObject *parent)
-    : QObject(parent), m_core(core), m_disks({"name", "value", "tone"}), m_computer({"name", "value"}), m_security({"name", "value"}), m_software({"name", "version"}), m_findings({"rule", "result", "tone", "evidence"}), m_installs(core->client()), m_changes(core->client()), m_vms(core)
+    : QObject(parent), m_core(core), m_disks({"name", "value", "tone"}), m_computer({"name", "value"}), m_security({"name", "value"}), m_software({"name", "version"}), m_findings({"rule", "result", "tone", "evidence"}), m_installs(core->client()), m_changes(core->client()), m_accounts(core), m_vms(core)
 {
     m_soon.setSingleShot(true);
     m_soon.setInterval(kPassingMs);
@@ -107,7 +107,9 @@ void MachineDetail::put()
     m_software.put(software);
     m_findings.put(findings);
     m_vms.show(machine(), facts());
+    m_accounts.show(machine(), m_detail.value(u"accounts").toObject());
     if (m_tab == Vms && m_vms.total() == 0) m_tab = Summary;
+    if (m_tab == Accounts && known() && !m_accounts.told()) m_tab = Summary;
     emit changed();
 }
 

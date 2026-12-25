@@ -1,4 +1,5 @@
 #pragma once
+#include "updraft/fleet_ui/MachineAccounts.h"
 #include "updraft/fleet_ui/MachineHistory.h"
 #include "updraft/fleet_ui/MachineInstalls.h"
 #include "updraft/fleet_ui/MachineVms.h"
@@ -39,10 +40,11 @@ class UPDRAFT_FLEET_UI_EXPORT MachineDetail : public QObject {
     Q_PROPERTY(int failing READ failing NOTIFY changed FINAL)
     Q_PROPERTY(updraft::fleet_ui::MachineInstalls *installs READ installs CONSTANT FINAL)
     Q_PROPERTY(updraft::fleet_ui::MachineHistory *history READ history CONSTANT FINAL)
+    Q_PROPERTY(updraft::fleet_ui::MachineAccounts *accounts READ accounts CONSTANT FINAL)
     Q_PROPERTY(updraft::fleet_ui::MachineVms *vms READ vms CONSTANT FINAL)
     Q_PROPERTY(int tab READ tab WRITE setTab NOTIFY changed FINAL)
 public:
-    enum Tab { Summary, Software, Compliance, History, Vms };
+    enum Tab { Summary, Software, Compliance, Accounts, History, Vms };
     Q_ENUM(Tab)
     static constexpr int kPassingMs = 150;
     MachineDetail(ConsoleCore *core, QObject *parent = nullptr);
@@ -72,6 +74,7 @@ public:
     int failing() const;
     MachineInstalls *installs() { return &m_installs; }
     MachineHistory *history() { return &m_changes; }
+    MachineAccounts *accounts() { return &m_accounts; }
     MachineVms *vms() { return &m_vms; }
     int tab() const { return m_tab; }
     void setTab(int tab);
@@ -98,6 +101,7 @@ private:
     RowsModel m_disks, m_computer, m_security, m_software, m_findings;
     MachineInstalls m_installs;
     MachineHistory m_changes;
+    MachineAccounts m_accounts;
     MachineVms m_vms;
     QTimer m_soon;                                                        // to ask, once nobody rushes past any more
     QElapsedTimer m_came;                                                 // when the last machine was chosen

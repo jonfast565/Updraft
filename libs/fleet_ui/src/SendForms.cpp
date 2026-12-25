@@ -1,4 +1,5 @@
 #include "updraft/fleet_ui/SendForms.h"
+#include "updraft/fleet_ui/MachineAccounts.h"
 #include "updraft/base/Url.h"
 #include "updraft/base/Version.h"
 #include "updraft/qt_convert/QtText.h"
@@ -462,5 +463,37 @@ BuiltCommand MessageForm::build(const Order &o) const
 {
     return fleet::CommandBuilder::buildMessage({m_title.toStdString(), m_text.toStdString(), m_urgent}, o.target, QtTime::toStd(o.now), o.lastSerial, o.minutes);
 }
+
+void LocalAccountForm::begin()
+{
+    m_change = {};
+    emit changed();
+}
+
+QStringList LocalAccountForm::ops() const { return {tr("Lock"), tr("Unlock"), tr("Make administrator"), tr("Take administrator rights")}; }   // as AccountChange::Op
+
+void LocalAccountForm::setOp(int op)
+{
+    if (op < 0 || op >= ops().size() || op == this->op()) return;
+    m_change.op = fleet::AccountChange::Op(op);
+    emit changed();
+}
+
+void LocalAccountForm::setName(const QString &n)
+{
+    if (std::exchange(m_change.name, n.toStdString()) != n.toStdString()) emit changed();
+}
+
+QString LocalAccountForm::nameProblem() const { return m_change.name.empty() ? QString() : problem(); }
+QString LocalAccountForm::problem() const { return QString::fromStdString(fleet::AccountChange::nameProblem(m_change.name)); }
+QString LocalAccountForm::sentence() const { return QString::fromStdString(m_change.describe()); }
+QStringList LocalAccountForm::cautions() const { return m_change.op == fleet::AccountChange::Op::Lock ? QStringList{MachineAccounts::lockNote()} : QStringList(); }
+
+QString LocalAccountForm::takenBy() const
+{
+    return tr("Only machines whose settings allow it do this. Root, the agent's own account and the last administrator stay as they are.\n\nThe account is a local one of each machine, not one of a directory. No password is set or sent.");
+}
+
+BuiltCommand LocalAccountForm::build(const Order &o) const { return fleet::CommandBuilder::buildAccount(m_change, o.target, QtTime::toStd(o.now), o.lastSerial, o.minutes); }
 
 } // namespace updraft::fleet_ui

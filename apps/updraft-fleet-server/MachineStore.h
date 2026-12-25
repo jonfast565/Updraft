@@ -74,6 +74,7 @@ private:
         Json trust;                // which trust file it has, null when it never said: unknown, not "none"
         Json software;             // what was chosen from the catalogue, null when it never said
         Json disks;                // DiskReport, null when it sends none
+        Json accounts;             // AccountReport, the same
         Facts facts;               // reported facts plus the ones derived from the snapshot
         MachineAbout::Entry about;
         Json products{Json::Array{}};   // [{product, installed, channel, install_mode, ready?, delivery?}]
@@ -86,6 +87,7 @@ private:
     void addDetails(std::map<std::string, Row> &rows, const std::string &only) const;
     void addNames(std::map<std::string, Row> &rows, const std::string &only) const;
     void addDisks(std::map<std::string, Row> &rows, const std::string &only) const;
+    void addAccounts(std::map<std::string, Row> &rows, const std::string &only) const;
     void addSoftware(std::map<std::string, Row> &rows, const std::string &only) const;
     void addAbout(std::map<std::string, Row> &rows, const std::string &only) const;
     void addSnapshots(std::map<std::string, Row> &rows, const std::string &only) const;

@@ -128,6 +128,9 @@ public:
         UPDRAFT_COMPARE(b.after(b.script("echo 1", "bash")), std::string("refused no-bash"));       // allowed, but not on Windows
         UPDRAFT_COMPARE(b.after(b.script("echo 1", "python3")), std::string("refused interpreter"));
         UPDRAFT_COMPARE(b.after(b.command(CommandAction::Restart)), std::string("refused old-system"));
+        Command account = b.command(CommandAction::LocalAccount);
+        account.localAccount.name = "anna";
+        UPDRAFT_COMPARE(b.after(account), std::string("refused old-system"));
         UPDRAFT_COMPARE(b.after(b.command(CommandAction::CheckNow)), std::string("applied"));
         Command collect = b.command(CommandAction::Collect);
         collect.collect.names = {"logs"};

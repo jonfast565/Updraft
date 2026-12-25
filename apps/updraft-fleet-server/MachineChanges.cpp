@@ -3,6 +3,7 @@
 
 #include "updraft/base/Text.h"
 #include "updraft/model/ComputerDetails.h"
+#include "updraft/model/AccountReport.h"
 #include "updraft/model/DiskReport.h"
 
 #include <algorithm>
@@ -41,6 +42,7 @@ std::vector<MachineChanges::Heard> MachineChanges::read(const Json &entry) const
     if (type == "state") state(entry, &out);
     if (type == "telemetry") telemetry(entry, &out);
     if (type == "disks") disks(entry, &out);
+    if (type == "accounts") accounts(entry, &out);
     if (type == "software") software(entry, &out);
     return out;
 }
@@ -113,6 +115,21 @@ void MachineChanges::disks(const Json &entry, std::vector<Heard> *out)
         if (FleetFields::plainText(name, 200)) h.now.items["disk." + name] = DiskReport::healthName(d.health);
     }
     if (whole) h.now.whole.insert("disk");
+    out->push_back(std::move(h));
+}
+
+// Who administers the machine. One of whom that is not certain is neither new nor gone, so the list then is no whole list.
+void MachineChanges::accounts(const Json &entry, std::vector<Heard> *out)
+{
+    using Is = updraft::AccountReport::Is;
+    const auto report = updraft::AccountReport::read(entry["report"]);
+    Heard h{"accounts", {}, !report};
+    bool whole = report && report->whole && report->reason.empty();
+    for (const auto &a : report ? report->accounts : std::vector<updraft::AccountReport::Account>{}) {
+        whole = whole && a.admin != Is::Unknown;
+        if (a.admin == Is::Yes) put(&h.now, "admin." + a.name, "yes");
+    }
+    if (whole) h.now.whole.insert("admin");
     out->push_back(std::move(h));
 }
 

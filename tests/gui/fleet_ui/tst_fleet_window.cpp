@@ -739,6 +739,45 @@ public:
         UPDRAFT_TRY_COMPARE(one->history()->note(), QString("No change yet."), 10000);
     }
 
+    void localAccountsAreLockedAfterAQuestion()
+    {
+        World world;
+        const std::string id = kLow.toStdString();
+        world.report(kLow, "Build Mac", "{}");
+        world.raw(R"({"type":"accounts","machine":")" + id + R"(","report":{"accounts":[{"name":"anna","enabled":"yes","admin":"yes","last":"2026-12-01T10:00:00Z"},{"name":"bob","enabled":"yes","admin":"no","last":"never"},)"
+                  R"({"name":"carl","enabled":"no","admin":"unknown"},{"name":"root","enabled":"no","admin":"yes","fixed":"system"}]}})");
+        world.enter("oscar");
+        world.desk()->setPlace(ConsoleDesk::Machines);
+        QuickLook::settle();
+        world.clickRow(kLow);
+        MachineDetail *one = world.machines()->detail();
+        UPDRAFT_TRY(one->accounts()->told(), 10000);
+        one->setTab(MachineDetail::Accounts);
+        QuickLook::settle();
+        const auto act = [&](const char *op) { return QuickLook::item(world.w(), QStringLiteral("accountAct-") + op); };
+        const auto why = [&](int i) { return one->accounts()->acts()[i].toMap()["why"].toString(); };
+        UPDRAFT_COMPARE(why(0), QString("Choose an account first."));
+        REQUIRE(!act("lock")->isEnabled());
+        REQUIRE(QuickLook::click(world.w(), "account-anna"));
+        UPDRAFT_COMPARE(why(0), QString("No administrator would be left."));
+        REQUIRE(QuickLook::click(world.w(), "account-root"));
+        UPDRAFT_COMPARE(why(0), QString("The system's own account stays as it is."));
+        REQUIRE(QuickLook::click(world.w(), "account-carl"));
+        REQUIRE(act("unlock")->isEnabled());
+        REQUIRE(QuickLook::click(world.w(), "account-bob"));
+        REQUIRE((act("lock")->isEnabled() && act("admin")->isEnabled()));
+        world.look("console-17-accounts");
+        REQUIRE(QuickLook::click(world.w(), "accountAct-lock"));
+        UPDRAFT_TRY(QuickLook::item(world.w(), "yes"), 5000);
+        world.look("console-17-accounts-ask");
+        REQUIRE(QuickLook::click(world.w(), "no"));
+
+        // another machine reports none, and has no such tab
+        world.clickRow(kRoomy);
+        UPDRAFT_TRY_COMPARE(one->tab(), int(MachineDetail::Summary), 10000);
+        REQUIRE(!one->accounts()->told());
+    }
+
     void installsAndVirtualMachines()
     {
         World world;
@@ -832,7 +871,7 @@ public:
         QQuickWindow *w = world.w();
         world.desk()->send();
         UPDRAFT_TRY(QuickLook::item(w, "action"), 5000);
-        const std::pair<const char *, const char *> kinds[] = {{"install", "version"}, {"packages", "packagesOp"}, {"fetch", "address"}, {"collect", "fileLists"}, {"message", "messageTitle"}};
+        const std::pair<const char *, const char *> kinds[] = {{"install", "version"}, {"packages", "packagesOp"}, {"fetch", "address"}, {"collect", "fileLists"}, {"message", "messageTitle"}, {"local-account", "accountName"}};
         int n = 4;
         for (const auto &[action, field] : kinds) {
             world.desk()->sending()->setAction(action);
@@ -1193,6 +1232,7 @@ UPDRAFT_CASE(TstFleetWindow, tagsAndANote)
 UPDRAFT_CASE(TstFleetWindow, onlyWhatIsGoneIsForgotten)
 UPDRAFT_CASE(TstFleetWindow, whatAComputerIsIsShownAndFound)
 UPDRAFT_CASE(TstFleetWindow, whatChangedIsOnTheHistoryTab)
+UPDRAFT_CASE(TstFleetWindow, localAccountsAreLockedAfterAQuestion)
 UPDRAFT_CASE(TstFleetWindow, installsAndVirtualMachines)
 UPDRAFT_CASE(TstFleetWindow, sendingStartsWithTheMachinesChosen)
 UPDRAFT_CASE(TstFleetWindow, everyKindOfCommandHasItsFields)

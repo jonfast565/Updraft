@@ -108,6 +108,8 @@ Every field has one type, and the type decides the operators and the form of the
 | `disk.total` | Size of that volume | size (reported in GB) | `disk.total_gb` | `==`, `!=`, `<`, `<=`, `>`, `>=`, `exists`, `missing` |
 | `disks.fullest_percent` | Used share of the fullest volume, 0 to 100 | number | `disks.fullest_percent` | `==`, `!=`, `<`, `<=`, `>`, `>=`, `exists`, `missing` |
 | `disks.failing` | Whether a disk says that it is failing; unknown unless every disk could be asked | choice (`"yes"`, `"no"`) | `disks.failing` | `==`, `!=`, `exists`, `missing` |
+| `accounts.admins` | How many of them are administrators; unknown unless that is certain of each | number | `accounts.admins` | `==`, `!=`, `<`, `<=`, `>`, `>=`, `exists`, `missing` |
+| `accounts.enabled` | How many of them are not locked; unknown unless that is certain of each | number | `accounts.enabled` | `==`, `!=`, `<`, `<=`, `>`, `>=`, `exists`, `missing` |
 | `volume.<name>.free` | Free space | size (reported in GB) | `volume.<name>.free_gb` | `==`, `!=`, `<`, `<=`, `>`, `>=`, `exists`, `missing` |
 | `volume.<name>.total` | Its size | size (reported in GB) | `volume.<name>.total_gb` | `==`, `!=`, `<`, `<=`, `>`, `>=`, `exists`, `missing` |
 | `volume.<name>.used_percent` | Used share, 0 to 100 | number | `volume.<name>.used_percent` | `==`, `!=`, `<`, `<=`, `>`, `>=`, `exists`, `missing` |

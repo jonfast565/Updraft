@@ -43,6 +43,7 @@
 #include "updraft/agent/PackageRunner.h"
 #include "updraft/agent/BackgroundFact.h"
 #include "updraft/agent/DiskCollector.h"
+#include "updraft/agent/AccountKeeper.h"
 #include "updraft/agent/PostureRunner.h"
 #include "updraft/agent/RestartKeeper.h"
 #include "updraft/agent/MessageKeeper.h"
@@ -159,6 +160,7 @@ public:
     std::string scheduleScript(const fleet::Command &command);
     TaskRunner *tasks() { return m_tasks.get(); }
     std::string takeMessage(const fleet::Command &command);
+    std::string changeAccount(const fleet::Command &command);
     MessageKeeper *messages() { return m_messages.get(); }   // null while the owner's messages setting is off
     RestartKeeper *restarts() { return m_restarts.get(); }   // null while the owner's restart setting is off
     base::TimePoint now() const { return m_now(); }
@@ -211,6 +213,7 @@ public:
     void setRestartHook(std::function<void(const std::string &product)> hook) { m_restartHook = std::move(hook); }
     void setMeteredProbe(std::function<bool()> metered) { m_metered = std::move(metered); }
     void setWakeDestinations(WakeSender::Destinations to) { m_wakeTo = std::move(to); }   // before start(); tests
+    void setAccountSystem(AccountKeeper::Make make) { m_accountSystem = std::move(make); }                            // before start()
     void setDiskCollector(BackgroundFact<DiskReport>::Collect collect) { m_diskCollect = std::move(collect); }        // before start()
     void setPostureCollector(PostureRunner::Collect collect) { m_postureCollect = std::move(collect); }   // before start()
     // Why automatic work is currently held back ("" = not held): "paused", "outside the maintenance window", "metered connection".
@@ -451,7 +454,9 @@ private:
     bool awaitsFirstPolicy(const base::Error &e) const;
     void maybeQueueWake();
     void maybeQueueTelemetry();   // report.telemetry, report.posture: scalar facts for the console, at most once per check interval
-    void maybeQueueDisks();       // report.disks: every volume and the health of the disks, at most hourly; once more, empty, after it was turned off
+    void maybeQueueDisks();
+    void maybeQueueAccounts();
+    void startAccountKeeper();       // report.disks: every volume and the health of the disks, at most hourly; once more, empty, after it was turned off
     bool postureReady(base::TimePoint now);   // false while it is being collected; the report waits for it
     // Looks for a newer trust file at the update source, then goes on, whatever came of it.
     void fetchTrust(std::function<void()> then);
@@ -564,6 +569,9 @@ private:
     PostureRunner::Collect m_postureCollect;     // empty: the machine's own
     std::unique_ptr<PostureRunner> m_posture;    // while report.posture is on
     BackgroundFact<DiskReport>::Collect m_diskCollect = &DiskCollector::collect;
+    std::unique_ptr<BackgroundFact<AccountReport>> m_accounts;           // with report.accounts, made at the first report
+    AccountKeeper::Make m_accountSystem = &AccountSystem::host;
+    std::unique_ptr<AccountKeeper> m_accountKeeper;                      // null unless accounts.enabled
     std::unique_ptr<BackgroundFact<DiskReport>> m_disks;   // while report.disks is on
     DiskReport m_disksBefore;                    // the last that was sent
     std::unique_ptr<TrustKeeper> m_trust;      // whose signatures count

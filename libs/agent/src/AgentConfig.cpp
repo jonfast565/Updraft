@@ -158,6 +158,7 @@ private:
         r.telemetry = Value::flag(ro["telemetry"], false);
         r.posture = Value::flag(ro["posture"], false);
         r.disks = Value::flag(ro["disks"], false);
+        r.accounts = Value::flag(ro["accounts"], false);
         r.identify = Value::flag(ro["identify"], false);
         r.details = Value::flag(ro["details"], r.identify);
         r.commands = Value::flag(ro["commands"], false);
@@ -182,6 +183,7 @@ private:
         m_c.portal.enabled = Value::flag(m_o["portal"]["enabled"], true);
         m_c.ownUpdate.enabled = Value::flag(m_o["self_update"]["enabled"], true);
         m_c.messagesEnabled = Value::flag(m_o["messages"]["enabled"], true);
+        m_c.accountsEnabled = Value::flag(m_o["accounts"]["enabled"], false);
         return true;
     }
 

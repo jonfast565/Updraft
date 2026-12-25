@@ -160,7 +160,7 @@ std::string DoctorCommand::setting(const std::string &code)
         {"upgrade-off", "os_packages.upgrade"},   {"os-updates-off", "os_updates.enabled"},   {"hold-off", "os_updates.hold"},   {"vms-off", "vms.enabled"},
         {"pictures-off", "vms.pictures"},         {"downloads-off", "downloads.enabled"},     {"collect-off", "collect.enabled"}, {"restart-off", "restart.enabled"},
         {"wake-off", "wake.send"},                {"desktop-off", "desktop.enabled"},         {"control-off", "desktop.control"}, {"macros-off", "desktop.macros"},
-        {"terminal-off", "terminal.enabled"},     {"vendor-off", "external_installers.enabled"}, {"netboot-off", "netboot.enabled"},         {"hypervisor-off", "that hypervisor in vms.hypervisors"}};
+        {"terminal-off", "terminal.enabled"},     {"vendor-off", "external_installers.enabled"}, {"netboot-off", "netboot.enabled"},         {"accounts-off", "accounts.enabled"},         {"hypervisor-off", "that hypervisor in vms.hypervisors"}};
     const auto it = settings.find(code);
     return it == settings.end() ? std::string() : it->second;
 }

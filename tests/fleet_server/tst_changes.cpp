@@ -136,6 +136,33 @@ public:
         }
     }
 
+    void administratorsComeAndGo()
+    {
+        for (const std::string &url : Store::urls()) {
+            Bench b(url);
+            const auto say = [&](const std::string &list, const std::string &rest = {}) {
+                const auto j = Json::parse(R"({"accounts":[)" + list + "]" + rest + "}");
+                REQUIRE(j);
+                b.send(Json().set("type", "accounts").set("machine", Store::kMachine).set("report", *j));
+            };
+            const std::string anna = R"({"name":"anna","enabled":"yes","admin":"yes"})", bob = R"({"name":"bob","enabled":"yes","admin":)";
+            b.state("");
+            say(anna + "," + bob + R"("no"})");
+            say(anna + "," + bob + R"("yes"})");
+            say(anna + "," + bob + R"("unknown"})");                  // neither gone nor new
+            say("", R"(,"reason":"permission")");
+            say(anna + "," + bob + R"("no"})");
+            expect(b, Lines({"admin.bob:  > yes", "admin.bob: yes > "}));
+            const auto machine = [&] { return s_machine(b); };
+            UPDRAFT_COMPARE(machine()["facts"]["accounts.admins"].asNumber(), 1.0);
+            UPDRAFT_COMPARE(machine()["accounts"]["accounts"].size(), std::size_t(2));
+            b.send(Json().set("type", "accounts").set("machine", Store::kMachine));   // switched off: it is all gone
+            REQUIRE(machine()["accounts"].isNull());
+            REQUIRE(b.changes().empty());
+        }
+    }
+    static Json s_machine(const Bench &b) { return b.s.machines->machine(Store::kMachine, b.s.now); }
+
     void systemPackagesFromTheCatalogue()
     {
         for (const std::string &url : Store::urls()) {
@@ -225,6 +252,7 @@ UPDRAFT_CASE(TstChanges, softwareAndNames)
 UPDRAFT_CASE(TstChanges, whatTheComputerIs)
 UPDRAFT_CASE(TstChanges, factsThatCount)
 UPDRAFT_CASE(TstChanges, disksComeGoAndFail)
+UPDRAFT_CASE(TstChanges, administratorsComeAndGo)
 UPDRAFT_CASE(TstChanges, systemPackagesFromTheCatalogue)
 UPDRAFT_CASE(TstChanges, nothingGrowsWithoutEnd)
 UPDRAFT_CASE(TstChanges, inWords)

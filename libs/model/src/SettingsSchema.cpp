@@ -38,6 +38,7 @@ const std::vector<SettingsSchema::Entry> &SettingsSchema::entries()
         {"report.telemetry", E, T::Flag},
         {"report.posture", E, T::Flag},
         {"report.disks", E, T::Flag},
+        {"report.accounts", E, T::Flag},
         {"report.identify", E, T::Flag},
         {"report.details", E, T::Flag},
         {"report.label", E, T::Text, 0, 60},
@@ -71,6 +72,7 @@ const std::vector<SettingsSchema::Entry> &SettingsSchema::entries()
         {"restart.warn_minutes", E, T::Number, 1, 120},
         {"restart.window", E, T::Object},
         {"messages.enabled", E, T::Flag},
+        {"accounts.enabled", P, T::Flag},                     // it makes administrators, and locks people out
         {"self_update.enabled", E, T::Flag},
         {"wake.send", E, T::Flag},
         {"os_updates.enabled", E, T::Flag},

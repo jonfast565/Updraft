@@ -28,6 +28,7 @@ CommandExecutor::Result CommandExecutor::run(const fleet::Command &c)
     case CommandAction::Wake: return runWake(c);
     case CommandAction::Uninstall: return runUninstall(c);
     case CommandAction::Message: return runMessage(c);
+    case CommandAction::LocalAccount: return runAccount(c);
     }
     return {"refused", "unknown"};
 }
@@ -151,6 +152,13 @@ CommandExecutor::Result CommandExecutor::runMessage(const fleet::Command &c)
 {
     const std::string why = m_target.takeMessage(c);
     return why.empty() ? Result{"applied", "queued"} : Result{"refused", why};
+}
+
+// The final result comes when the account was looked at, changed and looked at again.
+CommandExecutor::Result CommandExecutor::runAccount(const fleet::Command &c)
+{
+    const std::string why = m_target.changeAccount(c);
+    return why.empty() ? Result{"applied", "started"} : Result{"refused", why};
 }
 
 // With a schedule nothing runs now: every run gets an id and results of its own (fleet::TaskRun).

@@ -35,6 +35,8 @@ public:
     virtual std::string scheduleScript(const fleet::Command &) { return "scripts-off"; }
     // message: "" when it waits for the tray app, else the refusal code.
     virtual std::string takeMessage(const fleet::Command &) { return "messages-off"; }
+    // local-account: "" when it is under way, else the refusal code.
+    virtual std::string changeAccount(const fleet::Command &) { return "accounts-off"; }
     // fetch: the same pair for a file download.
     virtual std::string fetchRefusal(const fleet::Fetch &) const { return "downloads-off"; }
     virtual bool startFetch(const fleet::Command &) { return false; }
@@ -96,6 +98,7 @@ private:
     Result runCollect(const fleet::Command &c);
     Result runWake(const fleet::Command &c);
     Result runMessage(const fleet::Command &c);
+    Result runAccount(const fleet::Command &c);
     static Result applied() { return {"applied", {}}; }
     CommandTarget &m_target;
 };
