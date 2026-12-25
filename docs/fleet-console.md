@@ -63,14 +63,14 @@ a rule change or a command was refused because of that, it asks whether to send 
 
 | Section | What it is for |
 |---|---|
-| Overview | Online, needs attention, compliant, commands in progress, how each product's versions are spread, who needs a person |
+| Overview | Online, needs attention, compliant, commands in progress, open [alerts](alerts.md), how each product's versions are spread, who needs a person |
 | Machines | Searchable (⌘F) and filterable table. Select one for its load, security facts, software with the logs of recent installs, compliance findings and VMs; **Send…**, **Run script…**, **Terminal…** and, behind **⋯**, **Desktop…**, **Past scripts**, tags and the rest. Two more views: [**Joining** and **Settings**](#machines-that-join-and-their-settings) |
 | Software | The [**Catalogue**](#the-software-page) that people can install from, what sorts it (**Categories**), what machines have (**Installed**: how the versions are spread, **Send to 12 behind…**) and what is put where (**Assigned**). **Add…** opens the [packager](packager.md), **Script IDE** the [IDE](ide.md); both work without a server |
 | Rollouts | **Staged** rollouts ring by ring; **Commands** sent, with a search, how far each is ("28 of 40 finished"), who sent it, how many gave no answer, until when it is valid, a warning at a high failure rate, a script's output and an install's log per machine, **Results**, **Send again…**, **Retry failed…** and **Roll back…**; **Waiting** for a second signature |
 | Scripts | Every script and job the console's signed commands ran, across the fleet or for one machine, with a search: when, where, state, exit code and checks. Select one for its script (coloured for its language) and its output; **New** and **Open in editor** open the [script editor](#script-editor) |
 | Compliance | Rules with their pass, fail and unknown counts, the failing machines with evidence (**Open** goes to the machine, and a machine's findings go to their rule), exceptions, the history, and the rule editor |
 | Activity | **This session**: what happened in this console since it started (connections, commands, rule changes). **Server record**: what the server says every admin did |
-| Settings | The server, the [fleet's root certificate](central-control.md) and accounts, [your saved signing keys](signing-keys.md), where signed policies are [published](#publishing), notifications, colors |
+| Settings | The server, the [fleet's root certificate](central-control.md) and accounts, [your saved signing keys](signing-keys.md), where signed policies are [published](#publishing), whom the server [alerts](alerts.md), notifications, colors |
 | Accounts | Admins only. **Signing in**: people, their roles and sessions, second factors, the shared token, company sign-in ([accounts.md](accounts.md)). **Signing**: whose signature counts, requests that wait, **Renew all**, replacing a key ([central-control.md](central-control.md)) |
 
 ![Machines](screenshots/console-5-machine-light.png) ![Software](screenshots/catalogue-07-installed-light.png)
@@ -623,6 +623,7 @@ Compliance rules can be written in a small typed language with highlighting, com
 
 The console lives in the system tray / menu bar as well as the Dock: closing the window keeps it running (Quit is in the tray
 menu). Its icon is a tile over three machines, the agent's a single square, so that both can run side by side on one computer. It says healthy, needs attention (with the count in the tooltip and menu), can't reach the server, or not set up.
+The console tells you while it runs; for [alerts](alerts.md) without it, ask the server.
 Notifications go through the tray and are announced only for changes **between polls**, never for how the fleet already was
 when you connected:
 

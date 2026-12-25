@@ -43,6 +43,11 @@ public:
     // it has none), and that of the last policy it accepted.
     bool storeTrust(const Json &entry, const std::string &now) const;
 
+    struct Contact { std::string id, name, lastSeen; int intervalMinutes = 0; std::set<std::string> tags; };   // 0 = it does not say
+    std::vector<Contact> contacts() const;                                        // of machines(), without what they reported
+    // How each rule judges each machine, exceptions applied; of one machine, or all.
+    std::map<std::string, std::vector<updraft::fleet::Finding>> findings(const std::string &only, updraft::base::TimePoint now) const;
+
     std::set<std::string> known() const;                                            // the ids of machines()
     Json machines(updraft::base::TimePoint now, bool facts = false) const;        // {"machines":[...]}; facts: also what each reported about itself
     // The machines a condition (RuleLanguage::Search::expr) holds for, each with its "evidence", and in "undetermined" how

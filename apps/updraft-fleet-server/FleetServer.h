@@ -2,6 +2,7 @@
 #include "AuditExport.h"
 #include "AuditLog.h"
 #include "AccountsApi.h"
+#include "AlertDesk.h"
 #include "CommandQueue.h"
 #include "DeskRelay.h"
 #include "FleetCare.h"
@@ -79,6 +80,7 @@ public:
         RetentionPolicy retention;                // nothing set = everything is kept
         std::string rootFile;                     // the fleet's root certificate (PEM), to check signatures here too; "" = only pass on
         AuditExport::Options auditExport;
+        AlertSender::Options alerts;              // limits; whom to tell is set in the console
         updraft::live::Hub::Options live;   // the live channel of agents and consoles
         DeskRelay::Options desk;   // the relay for screen sharing; off by default
         UpdateFolder::Options updates;   // the update folder, handed out to agents; off by default
@@ -104,6 +106,7 @@ public:
     // Runs `f` while no request is being handled: for anything else that uses the database.
     void exclusively(const std::function<void()> &f);
     AccountsApi &accounts() { return *m_accounts; }   // after start(), inside exclusively()
+    AlertDesk &alerts() { return *m_alerts; }          // the same
     std::string signerRequest() const { return m_signer->waiting(); }   // the same; "" = its key has its certificate
 
 private:
@@ -161,6 +164,7 @@ private:
     std::unique_ptr<Retention> m_retention;
     std::unique_ptr<AuditLog> m_audit;
     std::unique_ptr<FleetCare> m_care;
+    std::unique_ptr<AlertDesk> m_alerts;
     std::unique_ptr<FleetMetrics> m_metrics;   // only with a metrics token
     std::unique_ptr<AuditExport> m_export;        // null = the record is not exported
     std::unique_ptr<Housekeeper> m_housekeeper;

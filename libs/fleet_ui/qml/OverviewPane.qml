@@ -68,7 +68,8 @@ Item {
         onClicked: { pane.desk.software.view = SoftwareDesk.Assigned; pane.desk.place = ConsoleDesk.Software; }
         UFocus { shown: software.visualFocus }
     }
-    Rectangle { id: rule; anchors.top: software.bottom; width: parent.width; height: 1; color: Theme.line }
+    AlertsList { id: alerts; objectName: "alerts"; desk: pane.desk.alerts; anchors.top: software.bottom; width: parent.width; most: Math.round(pane.height * 0.4); onMachineAsked: machine => pane.desk.openMachine(machine) }
+    Rectangle { id: rule; anchors.top: alerts.bottom; width: parent.width; height: 1; color: Theme.line }
     Item {
         id: attention
         anchors { left: parent.left; top: rule.bottom; bottom: pane.wide ? parent.bottom : undefined }

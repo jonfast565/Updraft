@@ -1,7 +1,7 @@
 #include "Webhook.h"
 
 #include "updraft/base/Crypto.h"
-#include "updraft/base/Url.h"
+#include "updraft/fleet/AlertSettings.h"
 
 #include <algorithm>
 
@@ -24,10 +24,7 @@ Webhook::~Webhook()
 
 std::string Webhook::problem(const std::string &url, const std::string &secret)
 {
-    const auto u = base::Url::parse(url);
-    const bool local = u && u->scheme() == "http" && (u->host() == "localhost" || u->host() == "127.0.0.1" || u->host() == "[::1]");
-    if (!u || !u->hasAuthority() || u->host().empty() || !(u->scheme() == "https" || local)) return "the webhook address must be an https URL (http only to this machine)";
-    if (!u->userInfo().empty() || u->hasFragment()) return "the webhook address must not contain a user name, a password or a fragment";
+    if (std::string why = fleet::AlertSettings::webhookProblem(url); !why.empty()) return why;
     if (secret.empty()) return "a webhook needs a secret to sign with (--webhook-secret-file, or UPDRAFT_WEBHOOK_SECRET)";
     if (secret.size() < kMinSecret) return "the webhook secret must be at least " + std::to_string(kMinSecret) + " bytes";
     return {};
@@ -98,7 +95,10 @@ void Webhook::ended(std::uint64_t sending, int status, bool networkError)
     }
     m_queue.pop_front();
     m_tries = 0;
-    if (v == Verdict::Delivered) m_nextPause = m_opt.firstPause;
+    if (v == Verdict::Delivered) {
+        m_nextPause = m_opt.firstPause;
+        if (m_opt.delivered) m_opt.delivered();
+    }
     else drop(status >= 300 && status < 400 ? what + " (redirects are not followed)" : what);
     sendNext();
 }

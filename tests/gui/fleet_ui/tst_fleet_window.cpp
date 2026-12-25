@@ -2,6 +2,7 @@
 // with clicks and keys. UPDRAFT_SCREENSHOTS=<dir> saves it in light and dark mode.
 #include "../../accounts/AccountsServer.h"
 #include "../support/QuickLook.h"
+#include "MailSink.h"
 #include "updraft/base/Time.h"
 #include "updraft/db/Database.h"
 #include "updraft/fleet_ui/BootProfilesForm.h"
@@ -173,6 +174,113 @@ public:
         world.enter("oscar");
         UPDRAFT_TRY(QuickLook::enabled(world.w(), "newRollout"), 5000);
         UPDRAFT_COMPARE(world.desk()->rollouts()->commands()->whyNot(), QString());
+    }
+
+    // What the server raised is on the first page: seen, silenced, and gone when it is over.
+    void openAlertsAreSeenAndSilenced()
+    {
+        World world;
+        const std::string alice = world.s.token("alice");
+        const auto saved = [&](const char *path, const char *body) { return test::Fetch::run("PUT", world.s.base() + path, alice, body).status; };
+        UPDRAFT_COMPARE(saved("/admin/rules", R"({"rules":[{"id":"disk","title":"Room on the disk","fact":"disk.free_gb","op":"ge","value":10}]})"), 200);
+        UPDRAFT_COMPARE(saved("/admin/alerts/settings", R"({"rules":[{"rule":"disk","minutes":0}]})"), 200);
+        const auto look = [&] { world.s.server().exclusively([&] { world.s.server().alerts().tick(base::Time::now()); }); };
+        look();
+        world.enter("vera");
+        QQuickWindow *w = world.w();
+        AlertsDesk *d = world.desk()->alerts();
+        UPDRAFT_TRY_COMPARE(d->rows()->count(), 1, 10000);
+        const QString key = d->rows()->rows()[0].value("key").toString();
+        REQUIRE(d->rows()->rows()[0].value("text").toString().startsWith("Build Mac: Room on the disk"));
+        REQUIRE((QuickLook::item(w, "acknowledge-" + key) && !QuickLook::enabled(w, "acknowledge-" + key)));   // a viewer only sees
+        world.report(kRoomy, "Front desk", R"({"disk.free_gb":2})");
+        look();
+        UPDRAFT_TRY_COMPARE(d->rows()->count(), 2, 10000);          // the server says so, nobody asked
+        world.enter("oscar");
+        UPDRAFT_TRY(QuickLook::enabled(w, "acknowledge-" + key), 5000);
+        world.look("overview-alerts");
+        REQUIRE(QuickLook::click(w, "acknowledge-" + key));
+        UPDRAFT_TRY_COMPARE(d->fresh(), 1, 5000);
+        REQUIRE(d->rows()->rows()[1].value("line").toString().contains("Seen by oscar"));
+        REQUIRE(QuickLook::click(w, "silence-" + key));
+        UPDRAFT_TRY(QuickLook::item(w, "silenceFor"), 5000);
+        UPDRAFT_COMPARE(d->whom().first(), QString("Only Build Mac"));
+        world.look("overview-alerts-silence");
+        REQUIRE(QuickLook::click(w, "yes"));
+        UPDRAFT_TRY_COMPARE(d->silences()->count(), 1, 5000);
+        REQUIRE(d->rows()->rows()[1].value("line").toString().contains("Silenced"));
+        world.look("overview-alerts-silenced");
+        REQUIRE(QuickLook::click(w, "tellAgain-machine:" + kLow));
+        UPDRAFT_TRY_COMPARE(d->silences()->count(), 0, 5000);
+        for (const QString &id : {kLow, kRoomy}) world.report(id, "x", R"({"disk.free_gb":200})");
+        look();
+        UPDRAFT_TRY(!d->shown(), 10000);
+        REQUIRE(!QuickLook::item(w, "openAlerts"));
+    }
+
+    void theServerIsToldWhomToTell()
+    {
+        test::MailSink sink;
+        World w;
+        w.enter("alice");
+        fleet_ui::SettingsDesk *settings = w.desk()->settings();
+        w.desk()->openSettings("alerts");
+        AlertsForm *f = settings->alerts();
+        UPDRAFT_TRY_MESSAGE(f->ready(), qPrintable(f->words()), 5000);
+        w.core.saveRules(QJsonArray{QJsonObject{{"id", "disk"}, {"title", "Room on the disk"}, {"fact", "disk.free_gb"}, {"op", "ge"}, {"value", 10}}});
+        UPDRAFT_TRY_COMPARE(f->rules()->count(), 1, 5000);
+        w.look("settings-alerts-off");
+        REQUIRE(QuickLook::click(w.w(), "alertsContact"));
+        w.type("alerts" + QString::number(AlertsForm::ContactMinutes), "2");
+        UPDRAFT_COMPARE(QuickLook::text(w.w(), "alertsWhy"), QString("After minutes: From 5 minutes to 7 days"));
+        REQUIRE(!QuickLook::enabled(w.w(), "alertsSave"));
+        w.type("alerts" + QString::number(AlertsForm::ContactMinutes), "15");
+        REQUIRE(QuickLook::click(w.w(), "alertsRule-disk"));
+        w.type("alertsAfter-disk", "20");
+        REQUIRE(QuickLook::click(w.w(), "alertsMail"));
+        const auto field = [](AlertsForm::Field x) { return "alerts" + QString::number(x); };
+        w.type(field(AlertsForm::MailTo), "ann@example.com, bo");
+        UPDRAFT_COMPARE(f->problems()[AlertsForm::MailTo], QString("Not an address: bo"));
+        w.type(field(AlertsForm::MailTo), "ann@example.com, bo@example.com");
+        w.type(field(AlertsForm::MailFrom), "updraft@example.com");
+        w.type(field(AlertsForm::MailServer), "127.0.0.1");
+        f->setSecurity(1);
+        UPDRAFT_COMPARE(f->texts()[AlertsForm::MailPort], QString("465"));      // the usual one comes along
+        f->setSecurity(2);
+        w.type(field(AlertsForm::MailPort), QString::number(sink.port()));
+        f->setSecurity(0);
+        UPDRAFT_COMPARE(f->texts()[AlertsForm::MailPort], QString::number(sink.port()));   // one that was typed stays
+        f->setSecurity(2);
+        REQUIRE(!QuickLook::item(w.w(), "alertsWhy"));
+        QuickLook::item(w.w(), "alertsTestMail")->forceActiveFocus();             // brings it into view
+        QuickLook::settle();
+        REQUIRE(QuickLook::click(w.w(), "alertsTestMail"));
+        UPDRAFT_TRY(!f->busy(), 10000);
+        REQUIRE_MESSAGE(f->saidTone() == int(ui_style::Tone::Success), qPrintable(f->said()));
+        UPDRAFT_COMPARE(sink.mails().size(), std::size_t(1));                      // what was typed, before it is saved
+        UPDRAFT_COMPARE(sink.mails()[0].to.size(), std::size_t(2));
+        w.look("settings-alerts-mail");
+
+        w.type(field(AlertsForm::MailUser), "ann");
+        REQUIRE((!QuickLook::enabled(w.w(), "alertsSave") && QuickLook::text(w.w(), "alertsWhy").startsWith("Password: ")));
+        QQuickItem *box = QuickLook::item(w.w(), "alertsPassword");
+        REQUIRE(box);
+        box->setProperty("text", "SECRET-ONE");
+        QuickLook::settle();
+        REQUIRE(QuickLook::enabled(w.w(), "alertsSave"));
+        f->save(box->property("text").toString(), {});
+        UPDRAFT_TRY(!f->busy(), 10000);
+        REQUIRE_MESSAGE(f->said() == "Saved.", qPrintable(f->said()));
+        REQUIRE((!f->edited() && f->passwordSet() && box->property("text").toString().isEmpty()));
+        REQUIRE(!f->texts().join(u' ').contains("SECRET"));
+        UPDRAFT_COMPARE(settings->sections()->rows()[4].value("line").toString(), QString("On"));
+        w.type(field(AlertsForm::MailServer), "localhost");                        // another server does not get the password of this one
+        REQUIRE((!f->passwordSet() && !QuickLook::enabled(w.w(), "alertsSave")));
+        w.look("settings-alerts-other-server");
+        f->undo();
+        REQUIRE((!f->edited() && f->passwordSet() && f->texts()[AlertsForm::MailServer] == "127.0.0.1"));
+        emit w.core.session()->forgotten();
+        REQUIRE((!f->ready() && f->texts()[AlertsForm::MailServer].isEmpty()));
     }
 
     void whatHappenedHereAndOnTheServer()
@@ -1028,6 +1136,8 @@ public:
 UPDRAFT_CASE(TstFleetWindow, signingInAndOut)
 UPDRAFT_CASE(TstFleetWindow, itGoesWhileItIsInFront)
 UPDRAFT_CASE(TstFleetWindow, aViewerLooksAtRolloutsOnly)
+UPDRAFT_CASE(TstFleetWindow, openAlertsAreSeenAndSilenced)
+UPDRAFT_CASE(TstFleetWindow, theServerIsToldWhomToTell)
 UPDRAFT_CASE(TstFleetWindow, whatHappenedHereAndOnTheServer)
 UPDRAFT_CASE(TstFleetWindow, theOverviewLeadsToTheMachines)
 UPDRAFT_CASE(TstFleetWindow, severalAreChosenAndStayChosen)

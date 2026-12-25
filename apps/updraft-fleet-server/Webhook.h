@@ -24,6 +24,7 @@ public:
         std::chrono::milliseconds longestPause{300000};  // ...up to here, and kept until something is delivered
         std::chrono::milliseconds timeout{15000};        // for a whole request, however slowly the answer comes
         std::function<void(const std::string &reason)> dropped;   // a body was given up
+        std::function<void()> delivered;                                     // the receiver has one
     };
     static constexpr std::size_t kMinSecret = 16;
 

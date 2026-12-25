@@ -69,6 +69,7 @@ still untested (see "Not verified" below).
 | `libs/ui_style` | shared GUI look: line icons and brand mark drawn with QPainter (no Qt Svg), tone colours, notifications and the tray |
 | `libs/httpserver` | small HTTP/1.1 server in std C++ on Boost.Asio and Beast: requests (size limits, stricter rules on top of Beast's parser, constant-time bearer check), event streams and WebSockets on one port. One thread serves the connections, another runs the handlers; shared by the activation and fleet servers; `libs/httpserver_qt` adapts Qt's `QTcpServer`/`QSslServer` as an alternative transport |
 | `libs/gopher_server` | hands out files over gopher for computers too old for HTTPS, on Boost.Asio; `updraftfleetd` serves the update folder with it |
+| `libs/mail` | mail over SMTP on libcurl, for the fleet server's alerts |
 | `libs/io_curl` | the `io::HttpClient` backend on libcurl, driven by `io::EventLoop`, for the Qt-free executables (`libs/io_qt` is the Qt one) |
 | `libs/tls_openssl` | the server's TLS context on OpenSSL 3 (certificate and key files, their checks) |
 | `libs/live`, `libs/live_server` | the [live channel](docs/live.md): the client's line to the server and the server's hub, over a WebSocket, server-sent events or long polling. The agent and the console use the same one |
@@ -443,6 +444,8 @@ what each sweep removed. No tokens, script text, output or addresses go in. Each
 pauses (up to 5 minutes); redirects are not followed; other answers drop the entry. At most 1000 entries wait, in memory; a drop is noted
 in the record. Entries have consecutive numbers (`id`), so a receiver that sees a gap can fetch it with `after`. `--syslog` writes the same JSON
 to syslog (facility daemon, level notice; not on Windows).
+**Alerts.** Off by default. The server can tell people by mail or webhook when a machine isn't heard of any more or fails a compliance rule; an admin sets that up in the console
+([docs/alerts.md](docs/alerts.md)). The messages name machines as the console does.
 **Metrics for Prometheus.** Off by default. `--metrics-token-file FILE` (`metrics_token_file` in the settings file) answers `GET /metrics` to whoever sends the
 token in that file: machines by presence, verdicts per rule, machines per product version, command results by outcome, live lines, the
 database's size and the server's version. Totals only: no machine ids, names, groups, tags or notes; rule ids, product names and versions

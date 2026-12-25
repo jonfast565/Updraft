@@ -1,5 +1,6 @@
 // What the console waits for, on a fleet of a thousand machines: the answers are checked against the tables themselves, and how long
 // each took is written down with UPDRAFT_TIMES=1. UPDRAFT_ANSWERS=<dir> keeps the answers, to compare them with another version's.
+#include "AlertDesk.h"
 #include "FleetSummary.h"
 #include "StoreFixture.h"
 #include "updraft/base/Fs.h"
@@ -99,6 +100,33 @@ public:
         }
     }
 
+    // With every rule watched and half the fleet silent: the look of each minute stays short, and tells of what the tables say.
+    void aLookAtTheAlertsIsShort()
+    {
+        const Fleet f("sqlite::memory:");
+        AlertStore store(*f.db);
+        fleet::AlertSettings set;
+        set.contact = {true, 30, ""};
+        for (int r = 0; r < kRules; ++r) set.rules.push_back({"rule-" + std::to_string(r), 0});
+        REQUIRE(store.save(set, "alice", f.now));
+        AlertDesk desk(*f.db, *f.machines, *f.audit, {[](const std::string &) { return false; }, [] {}, {}});
+        REQUIRE(desk.open(f.now));
+        const auto timed = [&](const char *name, base::TimePoint at) {
+            const auto from = std::chrono::steady_clock::now();
+            desk.tick(at);
+            const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - from).count();
+            if (std::getenv("UPDRAFT_TIMES")) std::printf("%-22s %8.1f ms\n", name, ms);
+            return ms;
+        };
+        timed("alerts-first", f.now + std::chrono::minutes(1));
+        std::size_t failing = 0;
+        for (const auto &[machine, findings] : f.machines->findings({}, f.now)) for (const auto &one : findings) failing += one.verdict == fleet::Verdict::Fail;
+        CHECK(store.open().size() == std::min<std::size_t>(failing, AlertStore::kMaxOpen));
+        double most = 0;
+        for (int i = 2; i < 6; ++i) { desk.heard(Fleet::id(i), f.now); most = std::max(most, timed("alerts-quiet", f.now + std::chrono::minutes(i))); }
+        CHECK_MESSAGE(most < 1000, most);
+    }
+
     // One row at a time, in place of the queries that count them.
     static void countsHold(const Fleet &f, const Json &commands)
     {
@@ -119,4 +147,5 @@ public:
     }
 };
 
+UPDRAFT_CASE(TstFleetSize, aLookAtTheAlertsIsShort)
 UPDRAFT_CASE(TstFleetSize, theAnswersAreWhatTheTablesSay)

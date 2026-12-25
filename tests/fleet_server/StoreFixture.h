@@ -2,6 +2,7 @@
 // A fleet server's tables on SQLite, and on PostgreSQL when UPDRAFT_TEST_PG_URL names a scratch database, with rows of any
 // age: every store takes the time it is given, so nothing here sleeps.
 #include "Assignments.h"
+#include "AlertStore.h"
 #include "AuditLog.h"
 #include "CommandQueue.h"
 #include "MachineRegister.h"
@@ -59,7 +60,7 @@ struct Store {
         REQUIRE_MESSAGE(db, err.c_str());
         if (db->engine() == db::Engine::Postgres)
             for (const char *t : {"commands", "command_results", "command_output", "install_logs", "machine_telemetry", "telemetry_history", "rules", "reports", "machine_state",
-                                  "server_audit", "removed_data", "machine_keys", "machine_about", "machine_wake", "machine_disks", "machine_trust", "rule_exceptions", "compliance_days", "forgotten_machines"})
+                                  "server_audit", "removed_data", "machine_keys", "machine_about", "machine_wake", "machine_disks", "machine_trust", "rule_exceptions", "compliance_days", "alert_settings", "alerts", "alert_silences", "machine_lines", "forgotten_machines"})
                 REQUIRE(db->execute(std::string("DROP TABLE IF EXISTS ") + t));
         Retention::prepareStorage(*db);
         machines = std::make_unique<MachineStore>(*db);
@@ -73,6 +74,7 @@ struct Store {
         REQUIRE(MachineRegister::createTables(*db));
         REQUIRE(SettingsDesk::createTables(*db));
         REQUIRE(Assignments::createTables(*db));
+        REQUIRE(AlertStore(*db).createTables());
         limit(policy);
     }
     void limit(const RetentionPolicy &policy)

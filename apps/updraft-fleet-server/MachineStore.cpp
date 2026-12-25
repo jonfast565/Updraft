@@ -193,6 +193,42 @@ std::set<std::string> MachineStore::known() const
     return out;
 }
 
+std::vector<MachineStore::Contact> MachineStore::contacts() const
+{
+    std::map<std::string, Contact> all;
+    const auto each = [this](const char *sql, const auto &f) { const auto rows = m_db.query(sql); for (const updraft::db::Row &q : rows ? *rows : updraft::db::Rows{}) f(q); };
+    const auto named = [](Contact &c, const std::string &label, const std::string &hostname) { if (const std::string &n = label.empty() ? hostname : label; !n.empty()) c.name = n; };
+    each("SELECT machine, received, interval_min, label, hostname FROM machine_telemetry", [&](const updraft::db::Row &q) {
+        Contact &c = all[q.text(0)];
+        c.lastSeen = q.text(1);
+        c.intervalMinutes = int(q.integer(2));
+        named(c, q.text(3), q.text(4));
+    });
+    each("SELECT machine, MAX(received) FROM machine_state GROUP BY machine", [&](const updraft::db::Row &q) { Contact &c = all[q.text(0)]; c.lastSeen = std::max(c.lastSeen, q.text(1)); });
+    each("SELECT machine, label, hostname FROM machine_names", [&](const updraft::db::Row &q) { if (const auto it = all.find(q.text(0)); it != all.end()) named(it->second, q.text(1), q.text(2)); });
+    for (const auto &[id, about] : MachineAbout(m_db).all({})) if (const auto it = all.find(id); it != all.end()) it->second.tags = {about.tags.begin(), about.tags.end()};
+    std::vector<Contact> out;
+    for (auto &[id, c] : all) {
+        c.id = id;
+        if (c.name.empty()) c.name = id.substr(0, 12);
+        out.push_back(std::move(c));
+    }
+    return out;
+}
+
+std::map<std::string, std::vector<Finding>> MachineStore::findings(const std::string &only, TimePoint now) const
+{
+    const auto rules = loadRules();
+    const auto exceptions = ExceptionStore(m_db).inForce(now);
+    std::map<std::string, std::vector<Finding>> out;
+    for (const Row &r : loadRows(only)) {
+        auto found = RuleEngine::evaluateAll(rules, objectOf(r.facts), r.groups);
+        for (Finding &f : found) if (const auto e = exceptions.find({f.ruleId, r.id}); e != exceptions.end()) e->second.apply(&f);
+        out[r.id] = std::move(found);
+    }
+    return out;
+}
+
 void MachineStore::storeHistory(const std::string &machine, const Facts &facts, const std::string &now) const
 {
     for (const auto &[metric, v] : facts) {

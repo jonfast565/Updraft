@@ -266,6 +266,15 @@ How it works: [central-control.md](central-control.md#machines).
 - **Little leaks to it.** No update-source credentials, no proxy, a fixed `User-Agent`. It learns which package this machine wants, and its id from the certificate.
 - **Not covered:** eight slow clients can hold every place on the sharing machine; others then download as before.
 
+## Alerts by mail and webhook (design review, not an audit of the code)
+- **Where the server connects to** is chosen by an admin signed in as a person, never with the shared token. That admin can make it connect to any host and port with SMTP, or post to any https address, also inside your network;
+  the answer says whether that worked and the mail server's own words, cut to one line. Give the admin role to nobody you would not tell that.
+- **Encryption.** STARTTLS is required, not tried: a server, or somebody in between, that leaves it out gets neither the password nor a mail. Certificates are checked against the system's. Without encryption only to this computer.
+- **The password** is in the database (readable by the server's account only), is not shown again, and goes only to the host, port, encryption and user it was entered with. The webhook's secret is kept the same way.
+- **Text from machines** (names, facts) goes into mails: control characters are removed, a subject is one line and encoded, the body is plain text. No machine can add a header or a receiver.
+- **Load.** One thread sends, one message at a time, without the server's lock. A message is one for all news, at most every 5 minutes, at most 100 lines, so that a machine that flaps or many machines at once can't flood a mailbox.
+- **What it can't do.** A server that is down tells nobody. Watch it from outside, for example with `/metrics`. A machine that can report may lie about its facts.
+
 ## Metrics (design review, not an audit of the code)
 - **A token of its own**, from a file, at least 16 characters, refused at start when it equals the report or admin token. It ends up in a monitoring system's
   config, so it opens `/metrics` only. Without one the path does not exist. Wrong tokens go into the server's record like others.

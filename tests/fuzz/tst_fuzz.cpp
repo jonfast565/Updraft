@@ -4,6 +4,7 @@
 // Fixed seeds keep failures reproducible; the properties are "never crash, never hang, never escape the sandbox,
 // and any change to a signed document invalidates its signature".
 #include "../accounts/FakeProvider.h"
+#include "updraft/fleet/AlertSettings.h"
 #include "updraft/agent/OsUpdates.h"
 #include "updraft/accounts/AccountAdmin.h"
 #include "updraft/accounts/IdToken.h"
@@ -303,6 +304,30 @@ public:
             REQUIRE_MESSAGE((sent && DiskReport::read(*sent)), made.toJson().dump().c_str());
         }
         REQUIRE(refused > 0);
+    }
+
+    // Alert settings are read whole or refused with a reason, and what was read is read the same again. Every field can be judged.
+    void alertSettingsAreReadWholeOrRefused()
+    {
+        using fleet::AlertSettings;
+        const std::string seed = R"({"contact":{"on":true,"minutes":30,"tag":"server"},"rules":[{"rule":"disk","minutes":15}],"quiet":{"on":true,"from":"22:00","to":"07:00"},)"
+                                 R"("mail":{"on":true,"server":"smtp.example.com","port":587,"security":"starttls","user":"ann","password":"x","from":"u@example.com","to":["a@example.com"]},)"
+                                 R"("webhook":{"on":true,"url":"https://hook.example.com/x","secret":"0123456789abcdef"}})";
+        ::updraft::test::Random rng(77);
+        int refused = 0, taken = 0;
+        for (int i = 0; i < kTextIters; ++i) {
+            const auto j = base::Json::parse(mutate(rng, seed));
+            std::string why;
+            const auto s = j ? AlertSettings::read(*j, &why) : std::nullopt;
+            if (j && !s) REQUIRE(!why.empty());
+            ++(s ? taken : refused);
+            if (!s) continue;
+            REQUIRE(AlertSettings::read(s->toJson(true), &why) == s);
+            (void)s->problem();
+            (void)s->quietAt(int(rng.bounded(1440u)));
+            if (s->mail.on && s->problem().empty()) for (const std::string &a : s->mail.to) REQUIRE(a.find_first_of("\r\n<> ") == std::string::npos);
+        }
+        REQUIRE((refused > 0 && taken > 0));
     }
 
     // Damaged tool output is unknown with a reason, or one of the fact's own answers; never a crash, never anything else.
@@ -1151,6 +1176,7 @@ UPDRAFT_CASE(TstFuzz, redirectTargetsAreCanonicalOrRefused)
 UPDRAFT_CASE(TstFuzz, ipcLinesParseOrRefuse)
 UPDRAFT_CASE(TstFuzz, loadFigureParsersRefuseOrStayConsistent)
 UPDRAFT_CASE(TstFuzz, disksAreReadWholeOrNotAtAll)
+UPDRAFT_CASE(TstFuzz, alertSettingsAreReadWholeOrRefused)
 UPDRAFT_CASE(TstFuzz, postureParsersAnswerOrSayUnknown)
 UPDRAFT_CASE(TstFuzz, fleetCommandsAndRulesParseOrRejectCleanly)
 UPDRAFT_CASE(TstFuzz, rolloutPlansParseOrRejectCleanly)

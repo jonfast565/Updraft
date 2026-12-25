@@ -1,4 +1,5 @@
 #pragma once
+#include "updraft/fleet_ui/AlertsForm.h"
 #include "updraft/fleet_ui/ConsoleCore.h"
 #include "updraft/fleet_ui/NoticesDesk.h"
 #include "updraft/fleet_ui/PublishingForm.h"
@@ -22,6 +23,7 @@ class UPDRAFT_FLEET_UI_EXPORT SettingsDesk : public QObject {
     Q_PROPERTY(updraft::fleet_ui::FleetDesk *trust READ trust CONSTANT FINAL)
     Q_PROPERTY(updraft::fleet_ui::SavedKeysDesk *keys READ keys CONSTANT FINAL)
     Q_PROPERTY(updraft::fleet_ui::PublishingForm *publishing READ publishing CONSTANT FINAL)
+    Q_PROPERTY(updraft::fleet_ui::AlertsForm *alerts READ alerts CONSTANT FINAL)
     Q_PROPERTY(updraft::fleet_ui::NoticesDesk *notices READ notices CONSTANT FINAL)
     Q_PROPERTY(bool lighterSessions READ lighterSessions WRITE setLighterSessions NOTIFY changed FINAL)   // of screens; counts from the next one
     Q_PROPERTY(QVariantList colors READ colors NOTIFY changed FINAL)    // {name, value, color}: what is in use
@@ -42,6 +44,7 @@ public:
     FleetDesk *trust() { return &m_trust; }
     SavedKeysDesk *keys() { return &m_keys; }
     PublishingForm *publishing() { return &m_publishing; }
+    AlertsForm *alerts() { return &m_alerts; }
     NoticesDesk *notices() { return &m_notices; }
     bool lighterSessions() const;
     void setLighterSessions(bool on);
@@ -57,11 +60,13 @@ private:
     FleetDesk m_trust;
     SavedKeysDesk m_keys;
     PublishingForm m_publishing;
+    AlertsForm m_alerts;
     NoticesDesk m_notices;
     RowsModel m_sections;
     QSettings m_ownSettings;
     QSettings *m_settings = &m_ownSettings;
     QString m_chosen = QStringLiteral("server");
+    bool m_shown = false;
 };
 
 } // namespace updraft::fleet_ui
