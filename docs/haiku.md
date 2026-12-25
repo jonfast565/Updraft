@@ -21,6 +21,12 @@ Join the fleet with the command the console shows, then:
 shutdown -r
 ```
 
+Its window starts at login when it has a link there:
+
+```bash
+ln -s /boot/system/non-packaged/apps/Updraft/bin/updraft ~/config/settings/boot/launch/
+```
+
 `launch_daemon` reads its jobs only when Haiku starts, so the agent runs from the next start on. After that, `launch_roster stop|start|restart x-vnd.updraft-agent` work at once.
 
 ## Where things are
@@ -37,6 +43,7 @@ shutdown -r
 
 - **One person.** Haiku has one user, who may do everything. Nothing on it keeps that person out of the agent's files: treat such a computer as its user's.
 - **Packages** go through `pkgman`: the newest version only, and always with its dependencies. Installing a package can ask for a restart.
+- **Updating the agent** works as elsewhere, with a product that has `"self": true`. A package carries no symbolic links and never writes over one, so it holds plain files: what `cmake --install` makes.
 - **Services** that a package installs become jobs of `launch_daemon`. They start through `/bin/env`, because Haiku hands a job its own path again as the first argument.
 - **Not on Haiku:** scheduled tasks, firewall rules, file types, disk encryption and Secure Boot (reported as *unsupported*, never as passed), virtual machines, the boot server, and a list of waiting system updates.
 

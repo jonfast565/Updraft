@@ -1,6 +1,6 @@
 # Updraft
 
-Cross-platform (Windows / macOS / Linux) software updater built on Qt 6 / C++20.
+Cross-platform (Windows / macOS / Linux, and the agent on [Haiku](docs/haiku.md)) software updater built on Qt 6 / C++20.
 GitHub Releases, or any static HTTPS host or folder, is the distribution source; a signed `channels.json`
 is the control plane for pushing, staging and recalling versions.
 
@@ -84,7 +84,7 @@ still untested (see "Not verified" below).
 | `libs/code_edit` | the text editor for scripts (QML module `Updraft.Code`): highlighting, completion, problems, find and replace; the script editor, the rules and the IDE share it |
 | `libs/mac_apps` | Mac applications, disk images and code signatures, through the system's own tools (std C++; agent and packager share it) |
 | `apps/updraftctl` | CLI: `compile`, `lint`, `package`, `inspect`, `run`, `uninstall`, `sfx`, `cert …`, `release create`, `policy …`, `verify`, `agent …` |
-| `apps/updraftd` | the daemon, on `io::EventLoop` and libcurl (links no Qt); `install-service` / `uninstall-service` write a launchd plist or systemd unit, or on Windows register the `UpdraftAgent` service (and the tray app, when it sits beside the agent) |
+| `apps/updraftd` | the daemon, on `io::EventLoop` and libcurl (links no Qt); `install-service` / `uninstall-service` write a launchd plist, a systemd unit or a `launch_daemon` job (Haiku), or on Windows register the `UpdraftAgent` service (and the tray app, when it sits beside the agent) |
 | `apps/updraft-swap`, `libs/swap` | self-update helper: installs the agent's own package after it exits, confirms or rolls back, resumable |
 | `apps/updraft` | tray / menu-bar app + main window |
 | `libs/fleet` (rules) | compliance rules as JSON or as the typed [rule language](docs/rule-language.md): schema, strict parser, completion |
@@ -905,7 +905,7 @@ Two flags, both off by default:
   tested against a receiver on 127.0.0.1 over plain HTTP only, not over https to a real service. `--syslog` was seen in the macOS log once by hand;
   Linux was not tried.
 - **Freeing the seat on uninstall** was tested against `updraft-activation-server` on 127.0.0.1.
-- The self-update helper was tested with fake restart/stop commands (`cmake -E true`) and a fake "new agent" in the test process; the default `launchctl`/`systemctl`/`sc` commands and the `KillMode`/`AbandonProcessGroup` behaviour have not been run against a real service manager. If the helper dies **and** the new agent cannot start at all, nothing resumes the swap until `updraft-swap --dir <state_dir>/swap` is run by hand.
+- The self-update helper was tested with fake restart/stop commands (`cmake -E true`) and a fake "new agent" in the test process; the default `launchctl`/`systemctl`/`sc` commands and the `KillMode`/`AbandonProcessGroup` behaviour have not been run against a real service manager. On Haiku they have: a good version was confirmed, one that didn't start was undone. If the helper dies **and** the new agent cannot start at all, nothing resumes the swap until `updraft-swap --dir <state_dir>/swap` is run by hand.
 - `updraft-setup-static` links the Updraft libraries statically and no Qt, but still loads libzstd, libsodium, utf8proc, pcre2 and libcurl dynamically (Homebrew or vcpkg), so it is not yet a lone-file installer. The GUI wizard stub is not static at all. There is no install RPATH yet.
 - Delta packages are limited to 1 GiB.
 - Backups are fsync'd, but directory durability on Windows is best-effort and untested.
