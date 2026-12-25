@@ -47,7 +47,8 @@ public:
 class Borrowed final : public desk::Desktop {
 public:
     explicit Borrowed(TestDesktop &d) : m_d(d) {}
-    std::string backend() const override { return m_d.backend(); }
+    std::string backend() const override { return called.empty() ? m_d.backend() : called; }
+    static inline std::string called;   // another name for a test that needs one
     desk::Permissions permissions() override { return m_d.permissions(); }
     desk::SessionState sessionState() override { return m_d.sessionState(); }
     bool open(desk::Scope s, std::string *err) override { return m_d.open(s, err); }
@@ -210,6 +211,30 @@ public:
         test::Wait::wait(800);
         r.live(true);
     }
+    // Windows takes Ctrl+Alt+Del from nobody but a service, so only where the agent's helper runs there is a button for it.
+    void theKeysOnlyAServiceMayPress()
+    {
+        const auto shown = [](Rig &r) { return QuickLook::item(r.c->w(), "attention") && QuickLook::item(r.c->w(), "attention")->isVisible(); };
+        for (const bool helper : {false, true}) {
+            Borrowed::called = helper ? "windows-system" : "";
+            Rig r(kAll);
+            r.ask(true);
+            r.consent(true);
+            UPDRAFT_TRY(r.desk()->live() && r.pane()->hasPicture(), 10000);
+            UPDRAFT_COMPARE(shown(r), helper);
+            if (!helper) continue;
+            UPDRAFT_COMPARE(QuickLook::unnamed(r.c->w()), QString());
+            QuickLook::snapBoth(r.c->w(), "session-28-desktop-attention");
+            REQUIRE(r.c->click("attention"));
+            const auto pressed = [&](std::uint16_t usage) {
+                const auto all = r.screen.injected();
+                return std::any_of(all.begin(), all.end(), [&](const auto &i) { return i.event.kind == desk::InputEvent::Kind::Key && i.event.usage == usage && i.event.down; });
+            };
+            UPDRAFT_TRY(pressed(0xE0) && pressed(0xE2) && pressed(0x4C), 5000);
+        }
+        Borrowed::called.clear();
+    }
+
     void aControlSessionFromAskingToEnd()
     {
         Rig r(kAll);
@@ -788,6 +813,7 @@ public:
 };
 
 UPDRAFT_CASE(TstDeskQuick, aDesktopThatIsPreparedLater)
+UPDRAFT_CASE(TstDeskQuick, theKeysOnlyAServiceMayPress)
 UPDRAFT_CASE(TstDeskQuick, aControlSessionFromAskingToEnd)
 UPDRAFT_CASE(TstDeskQuick, viewOnlyDeniedAndOwnersRefusal)
 UPDRAFT_CASE(TstDeskQuick, aMachineWithAnotherKeyIsNotAsked)
