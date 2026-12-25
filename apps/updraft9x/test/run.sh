@@ -42,7 +42,7 @@ settings() {   # machine products...; URL and APP for other than the folder on i
   names=$(printf '{"name":"%s"},' "$@")
   printf '{"root_certificate":"%s",%s"source":{"url":"%s"},"products":[%s{"name":"notallowed"}]}\n' \
     "$CERT" "$PROXY" "${URL:-file:///C:/UPDRAFT/UPDATES}" "$names" > "$at/config.jsn"
-  cp "$BUILD/updraft9x.exe" "$at/UPDRAFT9X.EXE"; cp "$BUILD/updraft3.exe" "$at/UPDRAFT3.EXE"
+  cp "$BUILD/updraft9x.exe" "$at/UPDRAFT9X.EXE"; cp "$BUILD/updraft3.exe" "$at/UPDRAFT3.EXE"; cp "$BUILD/updinput.exe" "$at/UPDINPUT.EXE"
 }
 
 for p in one two three four five six seven eight; do publish shelf $p "$SETUP" --arg "/FILE=C:\\UPDRAFT\\$p.TXT" --uninstall-program 'C:\UPDRAFT\TESTEXE.EXE' --uninstall-arg '/FILE=C:\UPDRAFT\REMOVED.TXT'; done
@@ -113,7 +113,8 @@ if [ $# -gt 0 ]; then
   slow+=(vendor)
 fi
 settings slow "${slow[@]}"
-{ printf 'cd APP\r\n'; for p in "${slow[@]}"; do printf 'UPDRAFT9X.EXE install %s > ..\\I_%s.TXT\r\n' $p "$p"; done; printf 'UPDRAFT9X.EXE status > ..\\STATUS.TXT\r\ncopy state.jsn ..\\STATE.JSN\r\n'; } > "$OUT/slow/GO.BAT"
+cp "$BUILD/testinput.exe" "$OUT/slow/TESTINPT.EXE"
+{ printf 'TESTINPT.EXE C:\\UPDRAFT\\APP\\UPDINPUT.EXE > INPUT1.TXT\r\ncd APP\r\n'; for p in "${slow[@]}"; do printf 'UPDRAFT9X.EXE install %s > ..\\I_%s.TXT\r\n' $p "$p"; done; printf 'UPDRAFT9X.EXE status > ..\\STATUS.TXT\r\ncopy state.jsn ..\\STATE.JSN\r\n'; printf 'cd ..\r\nTESTINPT.EXE C:\\UPDRAFT\\APP\\UPDINPUT.EXE after > INPUT2.TXT\r\n'; } > "$OUT/slow/GO.BAT"
 
 publish window good "$SETUP" --arg '/FILE=C:\UPDRAFT\GOOD ONE.TXT'
 publish window bad "$SETUP" --arg /CODE=5
@@ -290,5 +291,8 @@ if [ -n "$SERVER" ]; then
 else
   echo "not tested: updates over HTTP and gopher (QEMU=1)"
 fi
+# the helper that moves the mouse and types on Windows 3.1
+expect slow INPUT1.TXT 'Shift and the button are down'; expect slow INPUT2.TXT 'it is gone'
+if grep -q FAIL "$OUT"/slow/result/INPUT?.TXT; then echo "FAIL  slow/INPUT: $(grep -h FAIL "$OUT"/slow/result/INPUT?.TXT)"; failed=1; fi
 [ ${#slow[@]} -eq 1 ] || expect slow STATUS.TXT 'vendor  1.0.0'
 exit $failed

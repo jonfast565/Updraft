@@ -18,11 +18,11 @@ bool AskDialog::ask(HWND owner, HINSTANCE program, Action action, const lite::Co
 INT_PTR CALLBACK AskDialog::received(HWND window, UINT message, WPARAM w, LPARAM l)
 {
     if (message == WM_INITDIALOG) {
-        SetWindowLongA(window, GWL_USERDATA, l);
+        SetWindowLongA(window, DWL_USER, l);
         reinterpret_cast<AskDialog *>(l)->m_window = window;
         return reinterpret_cast<AskDialog *>(l)->setUp();
     }
-    auto *self = reinterpret_cast<AskDialog *>(GetWindowLongA(window, GWL_USERDATA));
+    auto *self = reinterpret_cast<AskDialog *>(GetWindowLongA(window, DWL_USER));
     if (Look::colors(message)) return INT_PTR(Look::paper(HDC(w)));
     if (!self || message != WM_COMMAND) return FALSE;
     if (LOWORD(w) == IDC_ANSWER && HIWORD(w) == EN_CHANGE) self->check();

@@ -1,5 +1,6 @@
 # The clients for Windows 3.1 to 8.1 and their window, Updraft.exe (docs/old-systems.md):
 #   updraft9x.exe      Windows 95, 98 and Me; updraft3.exe is the same program for Windows 3.1 with Win32s
+#   updinput.exe       for updraft3.exe: the mouse and the keys of a desktop session, which need a 16-bit program there
 #   nt/updraftnt.exe   Windows NT 3.1 to 8.1: the same, and what only those have. Each such feature has an option below.
 # A project of its own, because it needs its own compiler:
 #   tools/win9x/build-toolchain.sh
@@ -37,7 +38,7 @@ function(updraft_old_windows client window nt)
   add_executable(${client} src/main.cpp src/Win9xHost.cpp src/Win9xHost.h src/BatchWrapper.cpp src/BatchWrapper.h src/NtFeatures.h src/NtSystem.cpp src/NtSystem.h
     src/NtWeb.cpp src/NtWeb.h src/NtSigner.cpp src/NtSigner.h src/NtService.cpp src/NtService.h src/SystemDll.h src/SystemProxy.cpp src/SystemProxy.h src/SystemRandom.cpp src/SystemRandom.h
     src/Winsock.cpp src/Winsock.h src/WinComputer.cpp src/WinComputer.h src/WinRegistry.cpp
-    src/WinScreen.cpp src/WinScreen.h src/WinInput.cpp src/WinInput.h src/ShareWindows.cpp src/ShareWindows.h src/share.h window/Look.h src/TakeOver.cpp src/TakeOver.h src/Older.cpp src/client.rc)
+    src/WinScreen.cpp src/WinScreen.h src/WinInput.cpp src/WinInput.h src/InputHelper.cpp src/InputHelper.h input16/input16.h src/ShareWindows.cpp src/ShareWindows.h src/share.h window/Look.h src/TakeOver.cpp src/TakeOver.h src/Older.cpp src/client.rc)
   target_include_directories(${client} PRIVATE window)
   target_link_libraries(${client} PRIVATE updraft_lite_core gdi32)
   target_compile_options(${client} PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-Wall;-Wextra;-Wno-cast-function-type>)
@@ -64,6 +65,14 @@ updraft_old_windows(updraft9x updraft-window 0)
 if(UPDRAFT_WINDOWS31)   # Win32s starts no console programs, and files there have short names
   add_custom_command(TARGET updraft9x POST_BUILD VERBATIM
     COMMAND Python3::Interpreter "${UPDRAFT_ROOT}/tools/win9x/without_console.py" $<TARGET_FILE:updraft9x> "$<TARGET_FILE_DIR:updraft9x>/updraft3.exe")
+  # The 16-bit program that gives the console's mouse and keys to Windows 3.1. No linker here makes such programs any more.
+  set(_input16 "${CMAKE_CURRENT_SOURCE_DIR}/input16")
+  add_custom_command(OUTPUT updinput.exe VERBATIM DEPENDS "${_input16}/updinput.S" "${_input16}/input16.h" "${UPDRAFT_ROOT}/tools/win9x/make_ne.py"
+    COMMAND ${CMAKE_C_COMPILER} -c "${_input16}/updinput.S" -o updinput.o
+    COMMAND Python3::Interpreter "${UPDRAFT_ROOT}/tools/win9x/make_ne.py" updinput.o updinput.exe
+    COMMAND Python3::Interpreter "${UPDRAFT_ROOT}/tests/lite/make_ne_test.py" updinput.exe)
+  add_executable(testinput test/testinput.c)   # tries it on Windows 95
+  add_custom_target(input16 ALL DEPENDS updinput.exe)   # not "updinput": CMake would take the file for the target
 endif()
 updraft_old_windows(updraftnt updraft-window-nt 1)
 

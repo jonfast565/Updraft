@@ -35,23 +35,30 @@ bool isOn(int toggle) { return GetKeyState(toggle) & 1; }
 
 } // namespace
 
-bool WinInput::there() { return !NtSystem::win31() && mouseEvent() && keyEvent(); }
+bool WinInput::byItself() { return !NtSystem::win31() && mouseEvent() && keyEvent(); }
+bool WinInput::there() { return NtSystem::win31() ? m_helper.ready() : byItself(); }
 
-void WinInput::mouse(DWORD what, LONG x, LONG y, LONG data) { mouseEvent()(what, DWORD(x), DWORD(y), DWORD(data), 0); }
+bool WinInput::mouse(DWORD what, LONG x, LONG y, LONG data) const
+{
+    if (!byItself()) return m_helper.mouse(what, x, y);
+    mouseEvent()(what, DWORD(x), DWORD(y), DWORD(data), 0);
+    return true;
+}
 
-void WinInput::press(BYTE key, bool down, BYTE scan, bool extended)
+bool WinInput::press(BYTE key, bool down, BYTE scan, bool extended) const
 {
     if (!scan) scan = BYTE(MapVirtualKeyA(key, 0));
+    if (!byItself()) return m_helper.key(key, scan, down, extended);
     keyEvent()(key, scan, (down ? 0 : KEYEVENTF_KEYUP) | (extended ? KEYEVENTF_EXTENDEDKEY : 0), 0);
+    return true;
 }
 
 bool WinInput::inject(const InputEvent &e, int width, int height)
 {
     using Kind = InputEvent::Kind;
-    if (!there()) return false;
     const auto place = [](double part, int all) { return LONG((std::floor(part * (all - 1) + 0.5) + 0.5) * 65536 / all); };
     switch (e.kind) {
-    case Kind::Move: return mouse(MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE, place(e.x, width), place(e.y, height)), true;
+    case Kind::Move: return mouse(MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE, place(e.x, width), place(e.y, height));
     case Kind::Button: return button(e);
     case Kind::Scroll: return wheel(e);
     case Kind::Key: return key(e);
@@ -60,19 +67,20 @@ bool WinInput::inject(const InputEvent &e, int width, int height)
     return false;
 }
 
-bool WinInput::button(const InputEvent &e)
+bool WinInput::button(const InputEvent &e) const
 {
     const bool swapped = GetSystemMetrics(SM_SWAPBUTTON);   // it is the finger that counts there, not what the button does
     const bool left = (e.button == MouseButton::Left) != swapped;
     if (e.button == MouseButton::Left || e.button == MouseButton::Right)
-        return mouse(left ? (e.down ? MOUSEEVENTF_LEFTDOWN : MOUSEEVENTF_LEFTUP) : (e.down ? MOUSEEVENTF_RIGHTDOWN : MOUSEEVENTF_RIGHTUP)), true;
-    if (e.button == MouseButton::Middle) return mouse(e.down ? MOUSEEVENTF_MIDDLEDOWN : MOUSEEVENTF_MIDDLEUP), true;
+        return mouse(left ? (e.down ? MOUSEEVENTF_LEFTDOWN : MOUSEEVENTF_LEFTUP) : (e.down ? MOUSEEVENTF_RIGHTDOWN : MOUSEEVENTF_RIGHTUP));
+    if (e.button == MouseButton::Middle) return byItself() && mouse(e.down ? MOUSEEVENTF_MIDDLEDOWN : MOUSEEVENTF_MIDDLEUP);
     if (NtSystem::version() < 5) return false;
-    return mouse(e.down ? MOUSEEVENTF_XDOWN : MOUSEEVENTF_XUP, 0, 0, e.button == MouseButton::Back ? XBUTTON1 : XBUTTON2), true;
+    return mouse(e.down ? MOUSEEVENTF_XDOWN : MOUSEEVENTF_XUP, 0, 0, e.button == MouseButton::Back ? XBUTTON1 : XBUTTON2);
 }
 
-bool WinInput::wheel(const InputEvent &e)
+bool WinInput::wheel(const InputEvent &e) const
 {
+    if (!byItself()) return false;
     const DWORD v = GetVersion();
     if ((v & 0xff) == 4 && (v >> 8 & 0xff) < 10 && NtSystem::version() == 0) return false;   // Windows 95
     if (e.dy != 0) mouse(MOUSEEVENTF_WHEEL, 0, 0, LONG(-e.dy * WHEEL_DELTA));
@@ -88,8 +96,7 @@ bool WinInput::key(const InputEvent &e)
     const BYTE now = keyOf(*scan), k = !e.down && m_down[*scan] ? m_down[*scan] : now;
     if (!k) return false;
     m_down[*scan] = e.down ? k : 0;
-    press(k, e.down, BYTE(*scan & 0xFF), *scan & 0x100);
-    return true;
+    return press(k, e.down, BYTE(*scan & 0xFF), *scan & 0x100);
 }
 
 BYTE WinInput::keyOf(unsigned scan)
@@ -107,10 +114,11 @@ BYTE WinInput::keyOf(unsigned scan)
     return BYTE(MapVirtualKeyA(scan, 1));
 }
 
-bool WinInput::type(const std::string &text)
+bool WinInput::type(const std::string &text) const
 {
     if (NtSystem::version() >= 5) return typeUnicode(text);
-    for (const char c : lite::Charset::fromUtf8(text, lite::Charset::Name::Windows1252)) typeOne(c);
+    for (const char c : lite::Charset::fromUtf8(text, lite::Charset::Name::Windows1252))
+        if (!typeOne(c)) return false;
     return true;
 }
 
@@ -136,9 +144,9 @@ bool WinInput::typeUnicode(const std::string &text)
 }
 
 // Before Windows 2000: with the keys that have it, else by its number.
-void WinInput::typeOne(char c)
+bool WinInput::typeOne(char c) const
 {
-    if (c == '\n' || c == '\r') return press(VK_RETURN, true), press(VK_RETURN, false);
+    if (c == '\n' || c == '\r') return press(VK_RETURN, true) && press(VK_RETURN, false);
     const SHORT at = VkKeyScanA(c);
     const BYTE k = BYTE(at & 0xFF);
     const int with = at >> 8 & 0xFF;
@@ -146,21 +154,21 @@ void WinInput::typeOne(char c)
     if (at == -1 || with > 1 || dead) return typeByNumber(static_cast<unsigned char>(c));
     const bool shift = bool(with) != (IsCharAlphaA(c) && isOn(VK_CAPITAL));
     if (shift) press(VK_SHIFT, true);
-    press(k, true);
-    press(k, false);
+    const bool done = press(k, true) && press(k, false);
     if (shift) press(VK_SHIFT, false);
+    return done;
 }
 
 // Alt and 0nnn on the number pad.
-void WinInput::typeByNumber(unsigned char c)
+bool WinInput::typeByNumber(unsigned char c) const
 {
-    if (c < 0x20) return;
+    if (c < 0x20) return true;
     press(VK_MENU, true);
     for (const int digit : {0, c / 100, c / 10 % 10, c % 10}) {
         press(BYTE(VK_NUMPAD0 + digit), true);
         press(BYTE(VK_NUMPAD0 + digit), false);
     }
-    press(VK_MENU, false);
+    return press(VK_MENU, false);
 }
 
 } // namespace updraft::win9x

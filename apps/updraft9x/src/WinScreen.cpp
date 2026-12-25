@@ -35,8 +35,21 @@ std::string WinScreen::problem(bool control)
     if (locked()) return "locked";
     // Windows 95 has a screen before anybody signed in. The Program Manager and Explorer both have this window.
     if (!NtSystem::win31() && !FindWindowA("Progman", nullptr)) return "no-user";
-    if (!readable()) return "view-unsupported";
-    return control && !WinInput::there() ? "control-unsupported" : "";
+    if (hiddenByDos() || !readable()) return "view-unsupported";
+    return control && !m_input.there() ? "control-unsupported" : "";
+}
+
+lite::Screen::Answer WinScreen::ask(const Question &question)
+{
+    const Answer a = ShareQuestion::ask(question);
+    if (a != Answer::Allowed) m_input.end();
+    return a;
+}
+
+void WinScreen::hide()
+{
+    m_input.end();
+    m_banner.hide();
 }
 
 bool WinScreen::seenByNobody()
@@ -66,6 +79,15 @@ bool WinScreen::readable()
     DeleteObject(two);
     DeleteDC(dc);
     return same;
+}
+
+// Windows 3.1's screen driver may go on drawing into a memory that nobody sees, so readable() is not enough there. A DOS program with the whole screen
+// is the active window all the same, but as an icon; one that is only chosen on the desktop is taken for that, too.
+bool WinScreen::hiddenByDos()
+{
+    char kind[8] = {};
+    const HWND active = NtSystem::win31() ? GetForegroundWindow() : nullptr;
+    return active && GetClassNameA(active, kind, sizeof kind) && lstrcmpiA(kind, "tty") == 0 && (IsIconic(active) || !IsWindowVisible(active));
 }
 
 // While NT is locked, or asks for an administrator, another desktop than the person's has the input. NT 3.1 can't be asked.
@@ -109,7 +131,8 @@ void WinScreen::idle(int milliseconds)
 {
     constexpr DWORD kStep = 10;
     const DWORD began = GetTickCount();
-    for (pump(); GetTickCount() - began < DWORD(milliseconds); pump()) Sleep(kStep);
+    for (pump(); GetTickCount() - began < DWORD(milliseconds); pump())
+        if (!NtSystem::win31()) Sleep(kStep);   // there, looking for messages lets the others go on
     m_banner.refresh();
 }
 
@@ -142,20 +165,20 @@ lite::Screen::Shape WinScreen::shape()
     if (!m_strip || width != m_shape.width || height != m_shape.height || layout != m_shape.layout) {
         forget();
         m_dc = CreateCompatibleDC(screen);
-        m_strip = CreateCompatibleBitmap(screen, width, kMostRows);
+        m_shape = {width, height, layout, {}};
+        m_strip = CreateCompatibleBitmap(screen, width, stripRows());
         if (!m_dc || !m_strip) { forget(); return m_shape = {}; }
     }
-    m_shape = {width, height, layout, {}};
     m_shape.palette = palette(screen);
     return m_shape;
 }
 
-WinScreen::Header WinScreen::header() const
+WinScreen::Header WinScreen::header(int rows) const
 {
     Header h = {};
     h.head.biSize = sizeof h.head;
     h.head.biWidth = m_shape.width;
-    h.head.biHeight = kMostRows;
+    h.head.biHeight = rows;
     h.head.biPlanes = 1;
     h.head.biBitCount = m_shape.layout == Layout::Bits1 ? 1 : m_shape.layout == Layout::Bits4 ? 4 : 24;
     return h;
@@ -171,7 +194,7 @@ std::vector<std::uint32_t> WinScreen::palette(HDC screen) const
         for (const PALETTEENTRY &c : e) out.push_back(std::uint32_t(c.peRed) << 16 | std::uint32_t(c.peGreen) << 8 | c.peBlue);
         return out;
     }
-    Header h = header();                   // Windows writes them beside the pixels
+    Header h = header(stripRows());        // Windows writes them beside the pixels
     std::vector<std::uint8_t> row(std::size_t(m_shape.width + 31) / 8 * 4);
     GetDIBits(screen, m_strip, 0, 1, row.data(), reinterpret_cast<BITMAPINFO *>(&h), DIB_RGB_COLORS);
     for (int i = 0; i < 1 << h.head.biBitCount; ++i) out.push_back(std::uint32_t(h.colors[i].rgbRed) << 16 | std::uint32_t(h.colors[i].rgbGreen) << 8 | h.colors[i].rgbBlue);
@@ -180,28 +203,52 @@ std::vector<std::uint32_t> WinScreen::palette(HDC screen) const
 
 const std::uint8_t *WinScreen::rows(int from, int count, int *stride)
 {
-    // Windows 2000 and XP leave see-through windows out unless they are asked for.
-    const DWORD all = NtSystem::version() == 5 ? 0x40000000 : 0;   // CAPTUREBLT
     const ScreenDc screen;
     if (!m_strip || count > kMostRows) return nullptr;
+    *stride = this->stride();
+    m_rows.resize(std::size_t(*stride) * std::size_t(count));
+    for (int done = 0, n = 0; done < count; done += n) {
+        n = std::min(count - done, stripRows());
+        if (!copy(screen, from + done, n, m_rows.data() + done * *stride)) return nullptr;
+    }
+    return m_rows.data();
+}
+
+int WinScreen::stride() const
+{
+    return m_shape.layout == Layout::Bits8 ? (m_shape.width + 1) / 2 * 2 : (m_shape.width * header(1).head.biBitCount + 31) / 32 * 4;
+}
+
+// Windows before NT has a 16-bit GDI: nothing it copies there is larger than one of its segments.
+int WinScreen::stripRows() const
+{
+    constexpr int kSegment = 0xFFFF;
+    const int row = m_shape.layout == Layout::Bgr24 ? 4 * m_shape.width : stride();   // as Windows may keep it
+    return NtSystem::version() > 0 ? kMostRows : std::clamp(kSegment / std::max(1, row), 1, kMostRows);
+}
+
+bool WinScreen::copy(HDC screen, int from, int count, std::uint8_t *to)
+{
+    // Windows 2000 and XP leave see-through windows out unless they are asked for.
+    const DWORD all = NtSystem::version() == 5 ? 0x40000000 : 0;   // CAPTUREBLT
     const HGDIOBJ before = SelectObject(m_dc, m_strip);
     const bool copied = BitBlt(m_dc, 0, 0, m_shape.width, count, screen, 0, from, SRCCOPY | all);
     if (copied) drawPointer(from);
     SelectObject(m_dc, before);
-    *stride = m_shape.layout == Layout::Bits8 ? (m_shape.width + 1) / 2 * 2 : (m_shape.width * header().head.biBitCount + 31) / 32 * 4;
-    m_rows.resize(std::size_t(*stride) * std::size_t(count));
-    return copied && read(count, *stride) ? m_rows.data() : nullptr;
+    return copied && read(count, to);
 }
 
-bool WinScreen::read(int count, int stride)
+bool WinScreen::read(int count, std::uint8_t *to)
 {
+    const int stride = this->stride();
+    const LONG size = LONG(stride) * count;
     // With 256 colors the numbers are wanted as they are; GetDIBits would look for the nearest color of another palette.
-    if (m_shape.layout == Layout::Bits8) return GetBitmapBits(m_strip, LONG(m_rows.size()), m_rows.data()) == LONG(m_rows.size());
+    if (m_shape.layout == Layout::Bits8) return GetBitmapBits(m_strip, size, to) == size;
     const ScreenDc screen;
-    Header h = header();
-    if (GetDIBits(screen, m_strip, UINT(kMostRows - count), UINT(count), m_rows.data(), reinterpret_cast<BITMAPINFO *>(&h), DIB_RGB_COLORS) != count) return false;
+    Header h = header(stripRows());
+    if (GetDIBits(screen, m_strip, UINT(stripRows() - count), UINT(count), to, reinterpret_cast<BITMAPINFO *>(&h), DIB_RGB_COLORS) != count) return false;
     for (int top = 0, bottom = count - 1; top < bottom; ++top, --bottom)      // Windows starts with the lowest row
-        std::swap_ranges(m_rows.data() + top * stride, m_rows.data() + (top + 1) * stride, m_rows.data() + bottom * stride);
+        std::swap_ranges(to + top * stride, to + (top + 1) * stride, to + bottom * stride);
     return true;
 }
 

@@ -88,9 +88,9 @@ INT_PTR CALLBACK MainWindow::received(HWND window, UINT message, WPARAM w, LPARA
 {
     if (message == WM_INITDIALOG) {
         reinterpret_cast<MainWindow *>(l)->m_window = window;
-        SetWindowLongA(window, GWL_USERDATA, l);
+        SetWindowLongA(window, DWL_USER, l);
     }
-    auto *self = reinterpret_cast<MainWindow *>(GetWindowLongA(window, GWL_USERDATA));
+    auto *self = reinterpret_cast<MainWindow *>(GetWindowLongA(window, DWL_USER));
     if (Look::colors(message)) return INT_PTR(Look::paper(HDC(w)));
     return self && self->handle(message, w, l);
 }
