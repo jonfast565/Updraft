@@ -1,0 +1,53 @@
+#include "updraft/fleet/CommandDoor.h"
+
+#include "updraft/base/Crypto.h"
+
+#include <algorithm>
+
+namespace updraft::fleet {
+
+using base::Json;
+
+VerifiedCommand CommandDoor::admit(std::string_view envelope, const Trust &trust, const CommandContext &ctx, Serials *single, Serials *cosigned, const Save &save)
+{
+    VerifiedCommand v = CommandVerifier::verify(envelope, trust, ctx);
+    if (!v.command) return v;
+    Serials &used = v.command->cosign ? *cosigned : *single;
+    const Serials before = used;
+    used[v.command->account] = v.command->serial;
+    if (save(*v.command)) return v;
+    used = before;
+    v = {};
+    v.error = "its serial could not be recorded, so it could run twice";
+    return v;
+}
+
+bool CommandDoor::remember(std::string_view envelope, base::TimePoint now)
+{
+    const std::string hash = base::Crypto::sha256Hex(envelope);
+    if (std::any_of(m_refused.begin(), m_refused.end(), [&](const auto &r) { return r.first == hash; })) return false;
+    if (m_refused.size() >= kMaxRefusals) {
+        // a server sending ever new junk gets silence, not an endless exchange
+        if (now - m_refused.front().second < std::chrono::hours(1)) return false;
+        m_refused.pop_front();
+    }
+    m_refused.emplace_back(hash, now);
+    return true;
+}
+
+std::optional<Json> CommandDoor::refusal(const VerifiedCommand &v, const std::string &machine, std::string_view envelope, base::TimePoint now)
+{
+    if (v.command || v.code.empty() || !remember(envelope, now)) return std::nullopt;
+    return v.refusal(machine, envelope);
+}
+
+void CommandDoor::describe(Json *report, const Serials &single, const Serials &cosigned) const
+{
+    report->set("after", SerialsJson::of(single)).set("after_cosigned", SerialsJson::of(cosigned));
+    if (m_refused.empty()) return;
+    Json refused = Json::Array{};
+    for (const auto &[hash, when] : m_refused) refused.push(hash);
+    report->set("refused", std::move(refused));
+}
+
+} // namespace updraft::fleet

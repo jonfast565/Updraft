@@ -1,6 +1,6 @@
 #pragma once
 #include "updraft/base/Json.h"
-#include "updraft/fleet/CommandSigner.h"
+#include "updraft/fleet/CommandDoor.h"
 #include "updraft/fleet/TaskBook.h"
 #include "updraft/lite/Config.h"
 #include "updraft/lite/Export.h"
@@ -9,7 +9,6 @@
 #include "updraft/model/Trust.h"
 
 #include <functional>
-#include <set>
 #include <string>
 #include <vector>
 
@@ -68,7 +67,7 @@ private:
     fleet::TaskBook m_tasks;
     std::vector<Waiting> m_waiting;
     std::vector<base::Json> m_output;
-    std::set<std::string> m_refused;     // hashes of envelopes that were refused since the start
+    fleet::CommandDoor m_door;
     std::int64_t m_seq = 0;
 };
 

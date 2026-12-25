@@ -13,6 +13,7 @@
 #include "updraft/base/Time.h"
 
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -29,6 +30,8 @@ struct UPDRAFT_FLEET_EXPORT ScriptCheck {
     Kind kind = Kind::ExitCode;
     std::string value;                 // ExitCode: the number; OutputContains: the text; FileExists / Program: an absolute path
     std::vector<std::string> args;     // Program only
+    // Whether it holds, by what the script did: a code counts only of a script that ended by itself. nullopt for a program, which has to be run.
+    std::optional<bool> holds(bool ended, std::int64_t exitCode, std::string_view output, const std::function<bool(const std::string &)> &exists) const;
 };
 
 // A script carried inside the signed command: the signature covers the body, so nothing is fetched or trusted separately.

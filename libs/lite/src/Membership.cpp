@@ -123,7 +123,7 @@ std::string Membership::renew(const std::string &random)
 {
     State::Member &me = m_state.member;
     if (me.next.empty()) {
-        if (random.empty() || m_host.now() < me.made + kRenewAfter) return {};
+        if (random.empty() || m_host.now() < me.made + MachineKey::kRenewAfter) return {};
         me.next = Crypto::keyPairFrom(Crypto::hmacSha256("updraft next machine key " + random, me.key.substr(0, 32))).secretKey;
         if (const std::string why = save(); !why.empty()) return why;   // it is known here before anybody hears of it
     }

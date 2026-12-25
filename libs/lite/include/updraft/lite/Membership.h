@@ -21,7 +21,6 @@ class UPDRAFT_LITE_EXPORT Membership {
 public:
     using Json = base::Json;
     using Save = std::function<bool(std::string *why)>;
-    static constexpr std::chrono::hours kRenewAfter{60 * 24};
 
     // `machine`: what the fleet calls this computer.
     Membership(Host &host, const Config &config, State &state, const Trust &trust, std::string machine, Save save)

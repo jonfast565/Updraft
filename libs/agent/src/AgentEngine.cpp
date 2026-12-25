@@ -2805,16 +2805,13 @@ void AgentEngine::startWakeLine()
 
 base::Json::Object AgentEngine::commandFields() const
 {
-    base::Json::Object o;
-    o["machine"] = machineHash();
     base::Json groups = base::Json::Array{};
     for (const std::string &g : m_config.hostGroups) groups.push(g);
-    o["host_groups"] = std::move(groups);
-    m_intake->describe(o);
-    o["trust_seen"] = m_trust->seen();
-    if (m_settings->on()) o["settings_seen"] = m_settings->seen();
-    if (m_self && m_self->help()) o["help_seen"] = m_self->help()->seen();
-    return o;
+    base::Json o = base::Json().set("machine", machineHash()).set("host_groups", std::move(groups)).set("trust_seen", m_trust->seen());
+    m_intake->describe(&o);
+    if (m_settings->on()) o.set("settings_seen", m_settings->seen());
+    if (m_self && m_self->help()) o.set("help_seen", m_self->help()->seen());
+    return o.object();
 }
 
 void AgentEngine::queueRecord(const base::Json &r)

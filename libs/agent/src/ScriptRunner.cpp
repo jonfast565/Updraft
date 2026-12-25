@@ -154,22 +154,14 @@ void ScriptRunner::evaluate(const fleet::Script &script, const std::string &capt
 // A check that cannot be answered (a program that will not start, a script that never finished) does not hold.
 bool ScriptRunner::checkHolds(const ScriptCheck &c, const std::string &captured, const ScriptResult &r, const Options &options)
 {
-    std::int64_t want = 0;
-    const bool finished = r.started && !r.timedOut && !r.cancelled && !r.crashed;
-    switch (c.kind) {
-    case ScriptCheck::Kind::ExitCode: return finished && base::Text::toInt64(c.value, &want) && want == r.exitCode;
-    case ScriptCheck::Kind::OutputContains: return base::Text::contains(captured, c.value);
-    case ScriptCheck::Kind::FileExists: return base::Fs::existsAny(c.value);
-    case ScriptCheck::Kind::Program: {
-        base::Process::Options o;
-        o.timeoutMs = 60 * 1000;
-        o.discardOutput = true;
-        o.environment = ExternalInstaller::cleanEnvironment(options.os);
-        o.cancelled = [&options] { return options.cancel && options.cancel->load(); };
-        return base::Process::run(c.value, c.args, o).ok();
-    }
-    }
-    return false;
+    const bool ended = r.started && !r.timedOut && !r.cancelled && !r.crashed;
+    if (const auto known = c.holds(ended, r.exitCode, captured, [](const std::string &path) { return base::Fs::existsAny(path); })) return *known;
+    base::Process::Options o;
+    o.timeoutMs = 60 * 1000;
+    o.discardOutput = true;
+    o.environment = ExternalInstaller::cleanEnvironment(options.os);
+    o.cancelled = [&options] { return options.cancel && options.cancel->load(); };
+    return base::Process::run(c.value, c.args, o).ok();
 }
 
 } // namespace updraft::agent

@@ -475,6 +475,18 @@ bool Script::read(const Json &o, Script *out, std::string *why)
 
 Json Script::toJson(const Script &s) { return scriptJson(s); }
 
+std::optional<bool> ScriptCheck::holds(bool ended, std::int64_t exitCode, std::string_view output, const std::function<bool(const std::string &)> &exists) const
+{
+    std::int64_t want = 0;
+    switch (kind) {
+    case Kind::ExitCode: return ended && base::Text::toInt64(value, &want) && want == exitCode;
+    case Kind::OutputContains: return base::Text::contains(output, value);
+    case Kind::FileExists: return exists(value);
+    case Kind::Program: break;
+    }
+    return std::nullopt;
+}
+
 std::string Script::kindName(ScriptCheck::Kind k)
 {
     for (const KindName &x : kKinds) if (x.k == k) return x.name;

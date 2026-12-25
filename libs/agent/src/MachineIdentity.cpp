@@ -79,7 +79,7 @@ std::string MachineIdentity::sign(DocumentKind kind, std::string_view text) cons
 SealedLetter::Opened MachineIdentity::open(std::string_view about, std::string_view letter) const
 {
     const auto now = SealedLetter::open(m_key, about, letter);
-    if (now.mine || m_before.empty() || Time::now() > m_made + kOpensFor) return now;
+    if (now.mine || m_before.empty() || !MachineKey::beforeOpens(m_made, Time::now())) return now;
     return SealedLetter::open(m_before, about, letter);
 }
 
@@ -101,7 +101,7 @@ bool MachineIdentity::accepted(const Json &answer, const std::string &machine, s
 
 std::optional<Json> MachineIdentity::renewal(base::TimePoint now, std::string *why)
 {
-    if (!joined() || (m_next.empty() && now < m_made + kRenewAfter)) return std::nullopt;
+    if (!joined() || (m_next.empty() && now < m_made + MachineKey::kRenewAfter)) return std::nullopt;
     if (m_next.empty()) m_next = Crypto::generateKeyPair().secretKey;
     if (!save(why)) return std::nullopt;
     return Json().set("statement", MachineKey::make(m_machine, m_next, m_key));
