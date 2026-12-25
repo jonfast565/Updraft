@@ -348,7 +348,7 @@ under (`machine.hypervisor`: vmware, qemu, apple, hyperv, virtualbox, none or un
 version. Rules can check these against [known vulnerabilities](docs/vulnerabilities.md). With `vms` on it adds `vms.count` and, for up to 16
 VMs that signed commands made there, `vm.<name>`: what the agent last did to it (`created`, `started`, `stopped`,
 `suspended`, `resumed`, `reverted`, or `unknown`), never the hypervisor's id or the VM's path. `vms.on.<hypervisor>` names the VMs on it, `vms.networks` and
-`vms.templates` the names the owner gave those (not what is behind them). For the same VMs `vmsnaps.<name>`
+`vms.templates` the names the owner gave those (not what is behind them), `vms.images` those of disk images, and with `vms.copy_any` on `vms.others.<hypervisor>` the names of up to 32 VMs that the host has besides. For the same VMs `vmsnaps.<name>`
 is how many snapshots the VM had when the agent last did snapshot work (or `unknown`, `off`, `unsupported`), and
 `vmsnap.<name>.<snapshot>` (up to 12, the newest the agent took) its time, size when taken and whether the memory is in it (`?` when
 not known). Snapshots made by hand are only counted. `"identify": true` (with

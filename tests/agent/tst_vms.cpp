@@ -34,6 +34,10 @@ public:
     std::string mac, createCode, startError, suspendError, removeError;
     bool unfinished = false;
     std::vector<VmCreate> made;
+    std::string format;
+    std::vector<VmOther> there;
+    std::optional<std::vector<VmOther>> others(std::string *) override { return there; }
+    std::string diskFormat() const override { return format; }
     VmCreated create(const VmCreate &c) override
     {
         calls.push_back("create " + c.entry.name + (c.bootDisk.empty() ? "" : " +boot"));
@@ -143,7 +147,7 @@ struct Rig {
     std::shared_ptr<FakeHost> fusion = std::make_shared<FakeHost>(), utm = std::make_shared<FakeHost>(), proxmox = std::make_shared<FakeHost>();
     std::map<std::string, std::vector<std::string>> results;
     std::map<std::string, std::string> output;
-    std::string registry, running = "none yet";
+    std::string registry, running = "none yet", imageBytes = "3221225472";
     std::unique_ptr<VmRunner> runner;
     explicit Rig(AgentConfig::Vms config = gate(), bool user = true, const std::string &saved = {}, std::shared_ptr<FakeHost> fusionHost = {})
     {
@@ -152,6 +156,14 @@ struct Rig {
         o.config = std::move(config);
         o.config.dir = dir.path();
         o.userScope = user;
+        o.imageTool = [this](const std::string &, const std::vector<std::string> &a) {
+            base::Process::Outcome done;
+            done.started = true;
+            done.exitCode = 0;
+            if (a[0] == "info") done.output = R"({"filename":")" + a.back() + R"(","format":"qcow2","actual-size":1000,"virtual-size":)" + imageBytes + "}";
+            else REQUIRE(base::Fs::writeFileAtomic(a[0] == "create" ? a[4] : a.back(), "disk"));
+            return done;
+        };
         o.hosts = {{"fusion", fusion}, {"utm", utm}, {"proxmox", proxmox}};
         VmRunner::Host h;
         h.chunk = [this](const std::string &id, const ScriptChunk &c) { output[id] += c.data; };
@@ -221,6 +233,17 @@ public:
             {R"([{"op":"create","name":"a","hypervisor":"utm","copy_of":"Windows 11","boot":"disk","mac":"52:54:00:00:00:01","network":"lab"}])", ".copy_of must be"},
             {R"([{"op":"create","name":"a","hypervisor":"utm","copy_of":"b","mac":"52:54:00:00:00:01","network":"lab"}])", ".boot must be disk for a copy"},
             {R"([{"op":"stop","name":"a","copy_of":"b"}])", "only for create"},
+            {R"([{"op":"stop","name":"a","image":"b"}])", "only for create"},
+            {R"([{"op":"stop","name":"a","from_vm":"b"}])", "only for create"},
+            {R"([{"op":"create","name":"a","hypervisor":"utm","from_vm":"","boot":"disk","mac":"52:54:00:00:00:01","network":"lab"}])", ".from_vm must be"},
+            {R"([{"op":"create","name":"a","hypervisor":"utm","from_vm":"a\nb","boot":"disk","mac":"52:54:00:00:00:01","network":"lab"}])", ".from_vm must be"},
+            {R"([{"op":"create","name":"a","hypervisor":"utm","from_vm":"Mine","copy_of":"b","boot":"disk","mac":"52:54:00:00:00:01","network":"lab"}])", "not two of them"},
+            {R"([{"op":"create","name":"a","hypervisor":"utm","from_vm":"Mine","mac":"52:54:00:00:00:01","network":"lab"}])", ".boot must be disk for a copy"},
+            {R"([{"op":"create","name":"a","hypervisor":"utm","image":"b","boot":"disk","mac":"52:54:00:00:00:01","network":"lab"}])", ".image must name"},
+            {R"([{"op":"create","name":"a","hypervisor":"utm","image":"b","template":"t","boot":"disk","mac":"52:54:00:00:00:01","network":"lab"}])", ".image must name"},
+            {R"([{"op":"create","name":"a","hypervisor":"utm","image":"../b","spec":{},"boot":"disk","mac":"52:54:00:00:00:01","network":"lab"}])", ".image must be"},
+            {R"([{"op":"create","name":"a","hypervisor":"utm","image":"b","spec":{},"mac":"52:54:00:00:00:01","network":"lab"}])", ".boot must be disk for an image"},
+            {R"([{"op":"create","name":"a","hypervisor":"tart","image":"b","spec":{},"boot":"disk","mac":"52:54:00:00:00:01","network":"lab"}])", "needs a template on tart"},
             {R"([{"op":"create","name":"a","hypervisor":"fusion","spec":{},"mac":"00:50:56:40:00:01","network":"lab"}])", "from 00:50:56:00:00:00"},
             {R"([{"op":"create","name":"a","hypervisor":"fusion","spec":{},"mac":"52:54:00:00:00:01","network":"lab"}])", "from 00:50:56:00:00:00"},
             {R"([{"op":"create","name":"a","hypervisor":"utm","spec":{},"mac":"01:54:00:00:00:01","network":"lab"}])", "unicast"},
@@ -323,6 +346,90 @@ public:
 
         c.hypervisors = {"fusion"};   // the owner's list still decides
         UPDRAFT_COMPARE(Rig(c, false).runner->refusal({{good}}), std::string("hypervisor-off"));
+    }
+
+    // Only while the owner allows it, only what is off and has that name alone; the original never becomes the agent's.
+    void anyVmIsCopiedOnlyWhereAllowed()
+    {
+        VmEntry e = createEntry("lab01");
+        e.spec.reset();
+        e.fromVm = "Windows 11";
+        UPDRAFT_COMPARE(Rig().runner->refusal({{e}}), std::string("copy-off"));
+        AgentConfig::Vms c = gate();
+        c.copyAny = true;
+        Rig rig(c);
+        rig.fusion->there = {{"Windows 11", "/v/w.vmx", {}, VmPower::Stopped}, {"Twin", "/v/a.vmx", {}, VmPower::Stopped}, {"Twin", "/v/b.vmx", {}, VmPower::Stopped},
+                             {"Busy", "/v/c.vmx", {}, VmPower::Running}, {"Huge", {}, "id-huge", VmPower::Stopped, {std::int64_t(1) << 50, 1, 1}}, {"Odd", "/v/o.vmx", {}, VmPower::Unknown}};
+        int n = 0;
+        const auto code = [&](const std::string &name) {
+            e.fromVm = name;
+            return rig.run("c" + std::to_string(++n), {e})[1];
+        };
+        UPDRAFT_COMPARE(code("windows 11"), std::string("no-source"));
+        UPDRAFT_COMPARE(code("Twin"), std::string("source-ambiguous"));
+        UPDRAFT_COMPARE(code("Busy"), std::string("source-on"));
+        UPDRAFT_COMPARE(code("Huge"), std::string("source-disk"));
+        UPDRAFT_COMPARE(code("Odd"), std::string("source-state"));
+        REQUIRE((rig.fusion->made.empty() && rig.fusion->calls.empty()));
+        UPDRAFT_COMPARE(code("Windows 11"), std::string());
+        UPDRAFT_COMPARE(rig.fusion->made.front().templateRef, std::string("/v/w.vmx"));
+        UPDRAFT_TRY(rig.runner->owned().size() == 1, 5000);
+        UPDRAFT_COMPARE(rig.runner->owned().front().name, std::string("lab01"));
+        UPDRAFT_COMPARE(rig.runner->refusal({{named(VmEntry::Op::Delete, "w")}}), std::string("not-ours"));
+
+        UPDRAFT_COMPARE(rig.runner->others().size(), std::size_t(0));
+        rig.runner->look();
+        rig.runner->look();   // one at a time
+        UPDRAFT_TRY(rig.runner->others().size() == 1, 5000);
+        UPDRAFT_COMPARE(rig.runner->others().at("fusion").size(), std::size_t(6));
+        Rig off;
+        off.fusion->there = rig.fusion->there;
+        off.runner->look();
+        test::TestLoop::runFor(std::chrono::milliseconds(50));
+        REQUIRE(off.runner->others().empty());
+    }
+
+    // The disk and the seed disk are made for the host and gone afterwards, whatever came of it.
+    void anImageBecomesADisk()
+    {
+        test::TempDir files;
+        REQUIRE(base::Fs::writeFileAtomic(files.path() + "/user-data", "#cloud-config\n"));
+        AgentConfig::Vms c = gate();
+        c.hypervisors.push_back("proxmox");
+        c.networks["lab"].proxmox = "vmbr0";
+        c.images = {{"debian-13", {"/i/debian.qcow2", "qcow2", "", ""}}, {"seeded", {"/i/debian.qcow2", "qcow2", files.path() + "/user-data", "local:import/d.qcow2"}},
+                    {"there", {"", "", "", "local:import/d.qcow2"}}};
+        Rig rig(c);
+        VmEntry e = createEntry("lab01");
+        const auto why = [&](const std::string &image, const std::string &hypervisor) {
+            e.image = image;
+            e.hypervisor = hypervisor;
+            return rig.runner->refusal({{e}});
+        };
+        UPDRAFT_COMPARE(why("other", "fusion"), std::string("image"));
+        UPDRAFT_COMPARE(why("there", "fusion"), std::string("image"));
+        UPDRAFT_COMPARE(why("debian-13", "proxmox"), std::string("image"));
+        UPDRAFT_COMPARE(why("seeded", "proxmox"), std::string("image-seed"));
+        UPDRAFT_COMPARE(why("there", "proxmox"), std::string());
+        UPDRAFT_COMPARE(why("debian-13", "fusion"), std::string());
+
+        rig.fusion->format = "vmdk";
+        const auto done = rig.run("c1", {e});
+        UPDRAFT_COMPARE(done[0] + done[2], std::string("applied"));
+        const VmCreate made = rig.fusion->made.front();
+        REQUIRE((made.disk == rig.dir.path() + "/lab01-disk.vmdk" && made.bootDisk.empty() && made.image.empty()));
+        REQUIRE(!base::Fs::existsAny(made.disk));
+        REQUIRE(base::Text::contains(rig.output["c1"], "20 GiB, from debian-13"));
+        e.name = "lab02";
+        e.spec->diskGib = 4;
+        e.mac = "00:50:56:00:00:09";
+        rig.imageBytes = "9999999999999";
+        UPDRAFT_COMPARE(rig.run("c2", {e})[1], std::string("image-size"));
+        UPDRAFT_COMPARE(rig.fusion->made.size(), std::size_t(1));   // the host was not even asked
+        e.image = "there";
+        e.hypervisor = "proxmox";
+        UPDRAFT_COMPARE(rig.run("c3", {e})[0], std::string("applied"));
+        UPDRAFT_COMPARE(rig.proxmox->made.front().image, std::string("local:import/d.qcow2"));
     }
 
     // Created, started, recorded (and saved at once); then stopped and deleted by the record's id, never by name.
@@ -687,9 +794,9 @@ public:
         const VmCreated made = host.create({e, "/d", {}, "/d/lab02-boot.img", {"", "bridged:en0"}});
         UPDRAFT_COMPARE(made.id, std::string("A1B2-C3"));
         UPDRAFT_COMPARE(made.mac, std::string("52:54:00:00:00:02"));
-        const std::vector<std::string> values(args.end() - 10, args.end());
-        UPDRAFT_COMPARE(values, (std::vector<std::string>{"lab02", "aarch64", "4096", "2", "20480", "bridged", "en0", "52:54:00:00:00:02", "/d/lab02-boot.img", "debian"}));
-        for (std::size_t i = 0; i + 10 < args.size(); i += 2) {
+        const std::vector<std::string> values(args.end() - 11, args.end());
+        UPDRAFT_COMPARE(values, (std::vector<std::string>{"lab02", "aarch64", "4096", "2", "20480", "bridged", "en0", "52:54:00:00:00:02", "/d/lab02-boot.img", "debian", ""}));
+        for (std::size_t i = 0; i + 11 < args.size(); i += 2) {
             UPDRAFT_COMPARE(args[i], std::string("-e"));
             REQUIRE(!base::Text::contains(args[i + 1], "lab02"));   // the script never holds a value
         }
@@ -1014,6 +1121,13 @@ public:
             {R"({"max_snapshots":-1})", "max_snapshots 0 to 16"},
             {R"({"max_snapshot_gib":0})", "max_snapshot_gib at least 1"},
             {R"({"templates":{"Bad Name":"/v.vmx"}})", "vms.templates"},
+            {R"({"images":{"Bad Name":{"file":"/i.qcow2"}}})", "vms.images names"},
+            {R"({"images":{"a":{}}})", "vms.images.a needs a file"},
+            {R"({"images":{"a":{"file":"i.qcow2"}}})", "absolute"},
+            {R"({"images":{"a":{"file":"/i.qcow2","seed":"s"}}})", "absolute"},
+            {R"({"images":{"a":{"file":"/i.img"}}})", "vms.images.a.format"},
+            {R"({"images":{"a":{"file":"/i.img","format":"iso"}}})", "vms.images.a.format"},
+            {R"({"images":{"a":{"proxmox":"local:iso/a.raw"}}})", "vms.images.a.proxmox"},
         };
         for (const auto &[vms, expect] : bad) {
             REQUIRE_MESSAGE(!AgentConfig::fromJson(R"({"policy_repo":"a/b","root_certificate":")" UPDRAFT_TEST_ROOT R"(","machine_id":"m","platform":"macos-arm64","state_dir":"/s","ipc_name":"i","vms":)" + vms + "}", &err), vms);
@@ -1025,6 +1139,8 @@ public:
 UPDRAFT_CASE(TstVms, payloadsAreChecked)
 UPDRAFT_CASE(TstVms, theOwnersGate)
 UPDRAFT_CASE(TstVms, theSystemAgentDrivesProxmoxOnly)
+UPDRAFT_CASE(TstVms, anyVmIsCopiedOnlyWhereAllowed)
+UPDRAFT_CASE(TstVms, anImageBecomesADisk)
 UPDRAFT_CASE(TstVms, createsStartsAndDeletesItsOwn)
 UPDRAFT_CASE(TstVms, suspendsAndResumesItsOwn)
 UPDRAFT_CASE(TstVms, failuresStopTheRest)

@@ -1,4 +1,5 @@
 #include "updraft/agent/AgentConfig.h"
+#include "updraft/agent/DiskImage.h"
 #include "updraft/agent/HyperVHost.h"
 #include "updraft/agent/LibvirtHost.h"
 #include "updraft/agent/ProxmoxHost.h"
@@ -301,7 +302,7 @@ private:
             if (!fleet::Vms::validName(name) || !t.isString() || t.asString().empty()) return fail("vms.templates maps names to a .vmx or .vhdx path, a VM's name or its Proxmox number");
             v.templates[name] = t.asString();
         }
-        return vmNetworks(o["networks"]) && vmLimits(o) && proxmox(o["proxmox"]);
+        return vmImages(o["images"]) && vmNetworks(o["networks"]) && vmLimits(o) && proxmox(o["proxmox"]);
     }
 
     bool proxmox(const Json &o)
@@ -373,6 +374,22 @@ private:
         return true;
     }
 
+    bool vmImages(const Json &o)
+    {
+        for (const auto &[name, i] : o.object()) {
+            AgentConfig::Vms::Image image{Value::str(i["file"], {}), Value::str(i["format"], {}), Value::str(i["seed"], {}), Value::str(i["proxmox"], {})};
+            const std::string at = "vms.images." + name;
+            if (!fleet::Vms::validName(name)) return fail("vms.images names must be lower-case words");
+            if (image.file.empty() && image.proxmox.empty()) return fail(at + " needs a file, or proxmox");
+            if ((!image.file.empty() && !base::Fs::isAbsolute(image.file)) || (!image.seed.empty() && !base::Fs::isAbsolute(image.seed))) return fail(at + ".file and .seed must be absolute paths");
+            if (image.format.empty()) image.format = DiskImage::formatOf(image.file);
+            if (!image.file.empty() && !DiskImage::knownFormat(image.format)) return fail(at + ".format must say qcow2, raw, vmdk or vhdx");
+            if (!image.proxmox.empty() && !ProxmoxHost::validImage(image.proxmox)) return fail(at + ".proxmox must be <storage>:import/<file>, a .qcow2, .raw or .vmdk");
+            m_c.vms.images[name] = image;
+        }
+        return true;
+    }
+
     bool vmNetworks(const Json &o)
     {
         for (const auto &[name, n] : o.object()) {
@@ -407,6 +424,7 @@ private:
         if (v.maxVms < 1 || v.maxVms > 64 || v.maxMemoryMib < 512 || v.maxDiskGib < 4 || v.maxCpus < 1)
             return fail("vms limits: max_vms 1 to 64, max_memory_mib at least 512, max_disk_gib at least 4, max_cpus at least 1");
         v.pictures = Value::flag(o["pictures"], v.pictures);
+        v.copyAny = Value::flag(o["copy_any"], v.copyAny);
         v.maxSnapshots = Value::whole(o["max_snapshots"], v.maxSnapshots);
         v.maxSnapshotGib = Value::whole(o["max_snapshot_gib"], v.maxSnapshotGib);
         if (v.maxSnapshots < 0 || v.maxSnapshots > 16 || v.maxSnapshotGib < 1) return fail("vms limits: max_snapshots 0 to 16, max_snapshot_gib at least 1");
@@ -414,7 +432,7 @@ private:
         v.vmrun = Value::str(o["vmrun"], v.vmrun);
         if (!base::Fs::isAbsolute(v.vmcli) || !base::Fs::isAbsolute(v.vmrun)) return fail("vms.vmcli and vms.vmrun must be absolute paths");
         v.virsh = Value::str(o["virsh"], v.virsh);
-        v.qemuImg = Value::str(o["qemu_img"], v.qemuImg);
+        v.qemuImg = Value::str(o["qemu_img"], DiskImage::defaultTool());
         v.powershell = Value::str(o["powershell"], v.powershell);
         if (!base::Fs::isAbsolute(v.virsh) || !base::Fs::isAbsolute(v.qemuImg)) return fail("vms.virsh and vms.qemu_img must be absolute paths");
         if (!v.powershell.empty() && !base::Fs::isAbsolute(v.powershell)) return fail("vms.powershell must be an absolute path");

@@ -241,7 +241,12 @@ std::string TartHost::remove(const std::string &id)
 VmSource TartHost::source(const std::string &id)
 {
     const std::string name = ownedName(id);
-    const auto o = name.empty() ? base::Process::Outcome{} : m_exec(m_tart, {"get", name, "--format", "json"});
+    return name.empty() ? VmSource{} : sizeOf(name);
+}
+
+VmSource TartHost::sizeOf(const std::string &name)
+{
+    const auto o = m_exec(m_tart, {"get", name, "--format", "json"});
     const auto doc = o.ok() ? Json::parse(o.output) : std::nullopt;
     if (!doc) return {};
     constexpr std::int64_t gb = 1000 * 1000 * 1000;
@@ -250,6 +255,16 @@ VmSource TartHost::source(const std::string &id)
     std::int64_t whole = 0;
     const bool said = Text::toInt64(size.substr(0, size.find('.')), &whole) && whole >= 0 && whole < 1000000;
     return {disk > 0 && disk < 1000000 ? disk * gb : -1, said ? (whole + 1) * gb : -1, Fs::freeBytes(folder(name))};
+}
+
+std::optional<std::vector<VmOther>> TartHost::others(std::string *why)
+{
+    const auto all = list(why);
+    if (!all) return std::nullopt;
+    std::vector<VmOther> out;
+    for (const Machine &m : *all)
+        out.push_back({m.name, m.name, {}, m.state == "stopped" ? VmPower::Stopped : m.state == "running" ? VmPower::Running : m.state == "suspended" ? VmPower::Suspended : VmPower::Unknown, sizeOf(m.name)});
+    return out;
 }
 
 VmPower TartHost::power(const std::string &id)

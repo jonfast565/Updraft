@@ -27,6 +27,7 @@ public:
     std::string remove(const std::string &id) override;
     VmPower power(const std::string &id) override;
     VmSource source(const std::string &id) override;
+    std::optional<std::vector<VmOther>> others(std::string *why) override;
     std::string snapshotsUnsupported() const override { return "snapshots on Proxmox are not supported yet"; }
     std::string picturesUnsupported() const override { return "Proxmox gives no pictures to an API token"; }
 
@@ -40,6 +41,7 @@ public:
     static std::int64_t diskBytes(const base::Json &config);   // its largest disk; -1 = not said
     static VmPower powerFrom(const base::Json &current);
     static bool validNetwork(std::string_view network);       // <bridge> | <bridge>:<vlan tag>
+    static bool validImage(std::string_view volume);          // <storage>:import/<file>.qcow2, .raw or .vmdk
 
 private:
     struct Place { std::string path, node, error; base::Json config; };   // path: /nodes/<node>/qemu/<vmid>

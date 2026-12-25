@@ -61,11 +61,15 @@ private:
         out->hypervisor = m_e["hypervisor"].asString();
         out->templateName = m_e["template"].asString();
         out->copyOf = m_e["copy_of"].asString();
+        out->image = m_e["image"].asString();
+        out->fromVm = m_e["from_vm"].asString();
         out->mac = m_e["mac"].asString();
         out->network = m_e["network"].asString();
         if (m_e.contains("boot")) out->boot = m_e["boot"].asString();
-        if (int(m_e.contains("template")) + int(m_e.contains("copy_of")) + int(m_e.contains("spec")) > 1)
-            return reject(why, m_at + " needs either a template or a spec or copy_of, not two of them");
+        if (int(m_e.contains("template")) + int(m_e.contains("copy_of")) + int(m_e.contains("from_vm")) + int(m_e.contains("spec")) > 1)
+            return reject(why, m_at + " needs either a template or a spec or copy_of or from_vm, not two of them");
+        if (m_e.contains("from_vm") && out->fromVm.empty()) return reject(why, m_at + ".from_vm must be the name of a VM on the host");
+        if (m_e.contains("image") && (!m_e.contains("spec") || out->image.empty())) return reject(why, m_at + ".image must name an image, beside a spec");
         if (m_e.contains("start") && !m_e["start"].isBool()) return reject(why, m_at + ".start must be true or false");
         out->start = m_e["start"].asBool(true);
         if (!m_e.contains("spec")) return true;
@@ -114,7 +118,8 @@ private:
     void create()
     {
         need(Vms::knownHypervisor(m_e.hypervisor), "hypervisor", "must be " + Vms::hypervisorList());
-        if (!m_e.copyOf.empty()) copy();
+        if (!m_e.fromVm.empty()) need(Vms::validOtherName(m_e.fromVm), "from_vm", "must be the name of a VM on the host, one line of up to 200 characters");
+        else if (!m_e.copyOf.empty()) copy();
         else if (!m_e.spec) need(Vms::validName(m_e.templateName), "template", "must be a template name the owner listed (a VM needs either a template or a spec, or copy_of)");
         else spec(*m_e.spec);
         boot();
@@ -134,6 +139,7 @@ private:
         need(Vms::installsEmpty(m_e.hypervisor), "template", "is missing: it needs a template on " + m_e.hypervisor + ", where an empty VM cannot install itself");
         // QEMU's arm64 machine has no disk Windows can use by itself
         const bool amdOnly = s.guest == "windows" && (m_e.hypervisor == "libvirt" || m_e.hypervisor == "proxmox");
+        need(m_e.image.empty() || Vms::validName(m_e.image), "image", "must be an image name the owner listed");
         need(oneOf(Vms::archs(), s.arch), "spec.arch", "must be " + choices(Vms::archs()));
         need(!amdOnly || s.arch != "arm64", "spec.arch", "is not possible: windows on " + m_e.hypervisor + " needs arch amd64");
         need(oneOf(Vms::guests(), s.guest), "spec.guest", "must be " + choices(Vms::guests()));
@@ -147,7 +153,8 @@ private:
     }
     void boot()
     {
-        if (!m_e.copyOf.empty()) return need(m_e.boot == "disk", "boot", "must be disk for a copy, which has its system already");
+        if (!m_e.copyOf.empty() || !m_e.fromVm.empty()) return need(m_e.boot == "disk", "boot", "must be disk for a copy, which has its system already");
+        if (!m_e.image.empty()) return need(m_e.boot == "disk", "boot", "must be disk for an image, which has its system already");
         const auto may = Vms::bootsFor(m_e.hypervisor, !m_e.spec);
         if (oneOf(may, m_e.boot)) return;
         const std::string on = m_e.hypervisor == "virtualbox" ? " for a template on virtualbox" : " on " + m_e.hypervisor;
@@ -216,6 +223,11 @@ bool Vms::validName(std::string_view name)
     return std::all_of(name.begin(), name.end(), [](char c) { return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-'; });
 }
 
+bool Vms::validOtherName(std::string_view name)
+{
+    return !name.empty() && name.size() <= 200 && std::none_of(name.begin(), name.end(), [](char c) { return static_cast<unsigned char>(c) < 0x20 || c == 0x7f; });
+}
+
 bool Vms::validSnapshotName(std::string_view name) { return name.size() <= 32 && validName(name); }
 
 bool Vms::usesSnapshot(VmEntry::Op op) { return op == VmEntry::Op::Snapshot || needsConfirmation(op); }
@@ -234,12 +246,18 @@ std::string Vms::warning(const VmEntry &e)
 std::string Vms::copyReason(std::string_view code)
 {
     static const std::map<std::string_view, const char *> reasons{
-        {"no-source", "the agent has made no VM of that name, so there is nothing to copy"},
+        {"no-source", "there is no VM of that name to copy: one the agent made, or with vms.copy_any one of the host's own"},
+        {"copy-off", "the host's owner does not allow copying VMs that the agent did not make (vms.copy_any)"},
+        {"source-ambiguous", "the host has more than one VM of that name"},
         {"source-hypervisor", "the VM to copy is on another hypervisor"},
         {"source-on", "the VM to copy is running or suspended: shut it down first"},
         {"source-disk", "the disk of the VM to copy is larger than the owner allows"},
         {"source-state", "the hypervisor did not say clearly what the VM to copy is doing, so nothing was copied"},
         {"disk-space", "too little free disk space on the VM host"},
+        {"image", "the host's owner listed no image of that name for this hypervisor"},
+        {"image-file", "the image cannot be used: it is missing, damaged, of another format or refers to another file"},
+        {"image-size", "the image holds a larger disk than was asked for"},
+        {"image-seed", "the image's seed file cannot be used on this hypervisor, or cannot be read"},
     };
     const auto it = reasons.find(code);
     return it == reasons.end() ? std::string() : it->second;
@@ -346,6 +364,8 @@ Json Vms::toJson(const Vms &v)
             o.set("hypervisor", e.hypervisor).set("mac", e.mac).set("network", e.network).set("boot", e.boot).set("start", e.start);
             if (!e.templateName.empty()) o.set("template", e.templateName);
             if (!e.copyOf.empty()) o.set("copy_of", e.copyOf);
+            if (!e.image.empty()) o.set("image", e.image);
+            if (!e.fromVm.empty()) o.set("from_vm", e.fromVm);
             if (e.spec) o.set("spec", Json().set("arch", e.spec->arch).set("cpus", e.spec->cpus).set("memory_mib", e.spec->memoryMib)
                                         .set("disk_gib", e.spec->diskGib).set("guest", e.spec->guest));
         }

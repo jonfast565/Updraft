@@ -22,7 +22,7 @@ public:
         int status = 0;            // 0 = no answer came
         std::string body, error;   // error: why none came
     };
-    // `path` starts after /api2/json and is encoded already; `form` is the body of a POST or the query of the others.
+    // `path` starts after /api2/json and is encoded already; `form` is the body of a POST or PUT and the query of the others.
     using Send = std::function<Answer(const std::string &method, const std::string &path, const Form &form)>;
     struct Reply {
         int status = 0;
@@ -34,6 +34,7 @@ public:
     explicit ProxmoxApi(Send send) : m_send(std::move(send)) {}
     Reply get(const std::string &path, const Form &query = {}) const { return call("GET", path, query); }
     Reply post(const std::string &path, const Form &form = {}) const { return call("POST", path, form); }
+    Reply put(const std::string &path, const Form &form = {}) const { return call("PUT", path, form); }
     Reply remove(const std::string &path, const Form &query = {}) const { return call("DELETE", path, query); }
 
     static Send overHttps(const AgentConfig::Vms::Proxmox &server);

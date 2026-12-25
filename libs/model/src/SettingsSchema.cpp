@@ -106,6 +106,8 @@ const std::vector<SettingsSchema::Entry> &SettingsSchema::entries()
         {"vms.hypervisors", P, T::Texts},
         {"vms.dir", P, T::Text, 0, 1000},
         {"vms.templates", P, T::Object},
+        {"vms.images", P, T::Object},
+        {"vms.copy_any", P, T::Flag},
         {"vms.networks", P, T::Object},
         // the server works these out for each machine (AssignedSoftware)
         {"assigned", S, T::Object},

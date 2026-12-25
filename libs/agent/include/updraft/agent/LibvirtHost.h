@@ -17,6 +17,7 @@ public:
     LibvirtHost(std::string virsh, std::string qemuImg, Exec exec, Exec slow = {})
         : m_virsh(std::move(virsh)), m_qemuImg(std::move(qemuImg)), m_exec(std::move(exec)), m_slow(slow ? std::move(slow) : m_exec) {}
     VmCreated create(const VmCreate &c) override;
+    std::string diskFormat() const override { return "qcow2"; }
     std::string start(const std::string &uuid) override;
     std::string stop(const std::string &uuid) override;
     std::string suspend(const std::string &uuid) override;
@@ -26,6 +27,7 @@ public:
     std::string snapshotsUnsupported() const override { return {}; }
     std::optional<VmSpace> space(const std::string &uuid) override;
     VmSource source(const std::string &uuid) override;
+    std::optional<std::vector<VmOther>> others(std::string *why) override;
     std::optional<std::vector<std::string>> snapshots(const std::string &uuid, std::string *why) override;
     std::string takeSnapshot(const std::string &uuid, const std::string &name) override;
     std::string revertTo(const std::string &uuid, const std::string &name) override;

@@ -48,6 +48,7 @@ public:
         std::map<std::string, std::string> ipxeFor;         // arch -> verified ipxe.efi path for its boot disk
         // hypervisor -> its host; empty = every known one through its tools
         std::map<std::string, std::shared_ptr<VmHost>> hosts;
+        VmHost::Exec imageTool;                             // runs qemu-img; empty = the real one
     };
     VmRunner(io::Scheduler &scheduler, Options options, Host host, const std::string &registryJson);
     ~VmRunner();
@@ -69,6 +70,9 @@ public:
     // A command that was running when the agent stopped ends as failed (interrupted): the VMs it made are kept.
     void resume(const std::string &runningId);
     const std::vector<OwnedVm> &owned() const { return m_owned; }
+    // The names of all VMs on the host, by hypervisor, as the last look() found them; empty unless the owner lets any be copied.
+    void look();
+    const std::map<std::string, std::vector<std::string>> &others() const { return m_others; }
     static std::vector<OwnedVm> registryFrom(const std::string &json);
     static std::string registryJson(const std::vector<OwnedVm> &owned);
     static std::string nativeArch();   // arm64 | amd64
@@ -82,7 +86,11 @@ private:
     // Hypervisors on this machine run as a user, so only the per-user agent drives them.
     bool mayDrive(const std::string &hypervisor) const;
     static std::string archOf(const fleet::VmEntry &e);
+    std::string imageRefusal(const fleet::VmEntry &e) const;
+    std::optional<Step> fromImage(const VmHost &host, const fleet::VmEntry &e, VmCreate *c) const;
     std::string sourceRefusal(const fleet::VmEntry &e) const;   // of the template or the VM to copy
+    std::optional<Step> copyProblem(VmPower power, const VmSource &size) const;
+    std::optional<Step> findOther(VmHost &host, const fleet::VmEntry &e, VmCreate *c) const;
     std::optional<Step> copyProblem(VmHost &host, const OwnedVm &source) const;   // looked at right before it is copied
     void discard(VmHost &host, const std::string &id, Step *failed, const fleet::VmEntry &e);   // a copy that failed
     const OwnedVm *seen(const std::string &name) const;   // on the worker, what a command may see
@@ -105,7 +113,9 @@ private:
     std::vector<OwnedVm> m_workerView;   // the worker's copy while a command runs
     bool m_running = false;
     std::string m_runningId;
-    std::thread m_worker;
+    std::thread m_worker, m_looker;
+    bool m_looking = false;
+    std::map<std::string, std::vector<std::string>> m_others;
     std::shared_ptr<bool> m_alive = std::make_shared<bool>(true);
     std::shared_ptr<std::atomic<bool>> m_quitting = std::make_shared<std::atomic<bool>>(false);
 };

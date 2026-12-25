@@ -245,6 +245,16 @@ std::string LibvirtHost::copyVariables(const std::string &templateXml, const std
     return {};
 }
 
+std::optional<std::vector<VmOther>> LibvirtHost::others(std::string *why)
+{
+    const auto o = virsh({"list", "--all", "--name"});
+    if (!o.ok()) { *why = failure("virsh list", o); return std::nullopt; }
+    std::vector<VmOther> all;
+    for (const std::string &line : Text::split(o.output, '\n'))
+        if (const std::string name = Text::trimmed(line); !name.empty() && !name.starts_with("-")) all.push_back({name, name, {}, VmPower::Unknown});
+    return all;
+}
+
 std::string LibvirtHost::makeDisks(const VmCreate &c, const std::string &folder, std::string *xml, const std::string &uuid)
 {
     LibvirtXml::Vm vm{uuid, VmFolder::file(folder, "disk.qcow2"), {}, false};
@@ -259,8 +269,11 @@ std::string LibvirtHost::makeDisks(const VmCreate &c, const std::string &folder,
         if (why.empty() && !xml->empty()) why = copyVariables(original, folder, xml);
         return why.empty() && xml->empty() ? "the original cannot be copied" : why;
     }
-    const auto o = m_exec(m_qemuImg, {"create", "-q", "-f", "qcow2", vm.disk, std::to_string(c.entry.spec->diskGib) + "G"});
-    if (!o.ok()) return failure("qemu-img create", o);
+    if (!c.disk.empty()) {
+        if (const std::string why = takeDisk(c.disk, vm.disk); !why.empty()) return why;
+    } else if (const auto o = m_exec(m_qemuImg, {"create", "-q", "-f", "qcow2", vm.disk, std::to_string(c.entry.spec->diskGib) + "G"}); !o.ok()) {
+        return failure("qemu-img create", o);
+    }
     vm.kvm = virsh({"domcapabilities", "--virttype", "kvm", "--arch", c.entry.spec->arch == "arm64" ? "aarch64" : "x86_64"}).ok();
     *xml = LibvirtXml::domain(c, vm);
     return {};

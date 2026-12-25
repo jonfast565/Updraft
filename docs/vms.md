@@ -67,6 +67,11 @@ TTY it names.
 - `max_snapshots` (0 to 16) and `max_snapshot_gib`: per VM, see [Snapshots](#snapshots). 0 snapshots turns them off.
 - `pictures`: a signed `collect` command may ask what a VM's screen shows ([collect.md](collect.md#pictures-of-vm-screens)). Fusion, libvirt and VirtualBox only.
 - `templates`: VMs to clone (a Fusion `.vmx` path, a UTM, Tart, libvirt or VirtualBox VM name, a Hyper-V `.vhdx` path, a Proxmox VM's number).
+- `images`: disk images a new VM may start from, by a name of your own: `"debian-13": {"file": "/srv/images/debian-13.qcow2", "seed": "/srv/images/user-data"}`.
+  See [From a disk image](#from-a-disk-image).
+- `copy_any`: signed commands may copy **any** VM this agent can see, not only templates and its own. Off by default.
+  **Whoever can sign VM commands can then get at everything that is in your VMs**, by copying one and starting the copy. See [From any VM](#from-any-vm-on-the-host).
+- `qemu_img`: where `qemu-img` is; by default `/usr/bin/qemu-img`, on a Mac Homebrew's.
 - The boot disk's loader is the netboot `ipxe` pin for the VM's architecture, taken from the downloads folder only while
   it still has the pinned hash.
 
@@ -150,7 +155,7 @@ The console has a form for this list, **Send… → Virtual machines**: it shows
 operation takes, checks them as you type, and offers the VMs and snapshots that machines reported. **Open…** and **Save as…** read and
 write the same `vms.json`.
 
-- `create` takes one source: a `spec`, a `template`, or `copy_of` (below). Names are lower-case words of up to 40 characters, and MACs are lower case.
+- `create` takes one source: a `spec` (an empty disk, or with `image` a filled one), a `template`, `copy_of` or `from_vm` (all below). Names are lower-case words of up to 40 characters, and MACs are lower case.
   **Fusion only accepts static MACs from `00:50:56:00:00:00` to `00:50:56:3f:ff:ff`.** The others take any unicast MAC.
 - `copy_of` names a VM this agent made, on the same hypervisor: `{"op": "create", "name": "lab02", "hypervisor": "fusion", "copy_of": "lab01", "mac": …, "network": "lab",
   "boot": "disk"}`. The original must be shut down (`source-on`), its disk within `max_disk_gib` (`source-disk`), and there must be room for the copy and 1 GiB more
@@ -243,6 +248,41 @@ files is not something this agent can show to be safe: scripting does not say wh
 app's own folder; UTM's program carries `file.locking=off` among its QEMU options, so QEMU's lock may not stop a write
 under a running VM; UTM appears to keep the UEFI variables apart from the disk images; and the `qemu-img` in UTM is a library, not a
 program.
+
+### From a disk image
+
+`"image": "debian-13"` beside a `spec`, with `"boot": "disk"`: the new VM's disk starts as a copy of the image and is made as large as `disk_gib` says (`image-size` when the image is larger).
+CPUs, memory and network come from the command as usual. The image itself is only read.
+
+- **Formats:** qcow2, raw, vmdk and vhdx. The format is what the file's name ends in; for a name like `.img`, which may be anything, say `"format": "qcow2"`. It is never guessed from the
+  content, and an image that refers to another file (a backing file, a data file, a second extent) is refused with `image-file`: it could pull in any file of the host.
+- **Tools:** `qemu-img` for Fusion, UTM, libvirt and VirtualBox (on a Mac: `brew install qemu`; VirtualBox's own tool does not read every image). Hyper-V converts by itself and takes `.vhdx` only.
+  Not on Tart, which cannot import a disk.
+- **A cloud image lets nobody in** until something tells it who may. `seed` is a [cloud-init](https://cloudinit.readthedocs.io/) `user-data` file of yours, which the agent puts on a small
+  second disk (`CIDATA`) with the VM's name as host name. It can also install and join the agent:
+
+```yaml
+#cloud-config
+users:
+  - name: lab
+    ssh_authorized_keys: [ssh-ed25519 AAAA…]
+```
+
+- The seed disk stays with the VM and may hold secrets, so only your account can read it. A copy of the VM does not get it.
+- **Proxmox:** the image is a volume of the server, `"proxmox": "local:import/debian-13.qcow2"` (put it there on the server's page: storage, *Import*). `seed` works there and on Hyper-V not at all
+  (`image-seed`); give those an image that is ready for use.
+
+### From any VM on the host
+
+`"from_vm": "Windows 11"`, the name exactly as the hypervisor shows it, with `"boot": "disk"`. Only while the owner's `copy_any` is on (`copy-off` otherwise).
+
+- The original has to be shut down and is only read. It never becomes the agent's own: it can't be started, stopped or deleted by a command. The copy can.
+- Two VMs of that name: `source-ambiguous`; none: `no-source`.
+- Folders that the original's owner shares with it are not shared with the copy (Fusion, VirtualBox).
+- With `report.telemetry` the console is told the names of at most 32 of the host's VMs, only while the switch is on. UTM is asked only while it runs.
+- Fusion has no list for scripts: the agent reads Fusion's own list and looks in *Virtual Machines* in the home folder.
+- Hyper-V: generation 2, one disk, no checkpoints. Proxmox: VMs of the agent's node that its token may copy; `proxmox-setup` gives it no right to others' VMs, that is yours to add
+  (`VM.Clone` on the VM).
 
 ## How each hypervisor is driven
 

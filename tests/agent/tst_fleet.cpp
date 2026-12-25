@@ -1288,7 +1288,10 @@ public:
         const std::vector<std::string> copy{"--machine", host, "--action", "vm", "--op", "copy", "--vm", "lab01", "--hypervisor", "fusion", "--network", "lab", "--dry-run"};
         r = ctl(push(with(copy, {"--as", "lab02", "--as", "lab03"})), &f);
         REQUIRE_MESSAGE(r.first == 0, r.second.c_str());
-        for (const char *part : {"copy_of", "lab02", "lab03", "00:50:56:"}) has(r, part);
+        const auto printed = ::updraft::base::Json::parse(r.second.substr(r.second.find('{')));
+        REQUIRE_MESSAGE(printed, r.second);
+        const std::string command = ::updraft::base::Crypto::fromBase64Up((*printed)["payload"].asString(), 1 << 16).value_or("");
+        for (const char *part : {R"("copy_of":"lab01")", R"("name":"lab02")", R"("name":"lab03")", "00:50:56:"}) REQUIRE_MESSAGE(::updraft::base::Text::contains(command, part), command);
         has(ctl(push(copy), &f), "--op copy needs");
         has(ctl(push(with(copy, {"--as", "lab01"})), &f), "is the new VM itself");
 

@@ -35,7 +35,7 @@ public:
 
 protected:
     QList<Row> list() const override;
-    fleet::FieldProblems check(int index) const override { return fleet::Vms::check(vms(), std::size_t(index)); }
+    fleet::FieldProblems check(int index) const override;
     QString valueOf(int index, const QString &field) const override { return valuesOf(m_all.items()[index].entry).value(field).toString(); }
     void put(const QString &field, const QVariant &value) override;
     void pick(int id) override { m_all.choose(id); }
@@ -51,7 +51,7 @@ private:
     using Op = fleet::VmEntry::Op;
     struct Draft {                                                                   // an entry with what other choices would need, and numbers as typed
         fleet::VmEntry e;
-        std::string from = "spec";                                                   // spec, template or copy_of
+        std::string from = "spec";                                                   // spec, image, template, copy_of or from_vm
         std::string arch, guest = "debian";
         QString cpus = QStringLiteral("2"), memory = QStringLiteral("2048"), disk = QStringLiteral("20");
     };
@@ -59,6 +59,8 @@ private:
     static fleet::VmEntry entryOf(const Draft &d);
     static QVariantMap valuesOf(const Draft &d);
     static std::vector<std::string> bootsOf(const Draft &d);
+    QStringList othersOn(const std::string &hypervisor) const;
+    static bool hasSpec(const Draft &d) { return d.from == "spec" || d.from == "image"; }
     static void settle(Draft &d);                                                    // after a choice, what else can no longer be
     static void raise(QString *number, int least);
     static QString lossOf(const fleet::VmEntry &e);

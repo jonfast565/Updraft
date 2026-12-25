@@ -96,6 +96,8 @@ const std::map<std::string, Named> &names()
         {"vms.hypervisors", {"Virtual machines", "Hypervisors"}},
         {"vms.dir", {"Virtual machines", "Folder"}},
         {"vms.templates", {"Virtual machines", "Templates"}},
+        {"vms.images", {"Virtual machines", "Disk images"}},
+        {"vms.copy_any", {"Virtual machines", "Copy any VM of the host"}},
         {"vms.networks", {"Virtual machines", "Networks"}},
         {"guest_tools.auto", {"Virtual machines", "Guest tools by themselves"}},
     };

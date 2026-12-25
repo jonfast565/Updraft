@@ -16,7 +16,7 @@ std::string RefusalWords::of(const std::string &code)
         {"upgrade-off", "upgrading packages is off there"}, {"os-updates-off", "system updates are off there"}, {"hold-off", "holding updates is off there"}, {"snapshots-off", "snapshots are off there"}, {"vms-off", "virtual machines are off there"},
         {"pictures-off", "pictures are off there"}, {"downloads-off", "downloads are off there"}, {"collect-off", "collecting files is off there"}, {"restart-off", "restarting is off there"},
         {"wake-off", "waking others is off there"}, {"desktop-off", "screen sharing is off there"}, {"control-off", "controlling the screen is off there"}, {"macros-off", "macros are off there"},
-        {"terminal-off", "terminals are off there"}, {"vendor-off", "vendors' installers are off there"}, {"netboot-off", "network boot is off there"}, {"messages-off", "messages are off there"}, {"commands-off", "commands are off there"}, {"too-many", "it holds as many as it can"}, {"hypervisor-off", "that hypervisor is off there"}};
+        {"terminal-off", "terminals are off there"}, {"vendor-off", "vendors' installers are off there"}, {"netboot-off", "network boot is off there"}, {"messages-off", "messages are off there"}, {"commands-off", "commands are off there"}, {"too-many", "it holds as many as it can"}, {"hypervisor-off", "that hypervisor is off there"}, {"copy-off", "copying any VM is off there"}};
     const auto found = words.find(code);
     return found == words.end() ? code : found->second;
 }

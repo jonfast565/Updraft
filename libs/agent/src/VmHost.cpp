@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <chrono>
 #include <filesystem>
+#include <set>
 #include <system_error>
 #include <thread>
 
@@ -76,6 +77,13 @@ std::string VmHost::failure(const std::string &what, const base::Process::Outcom
     if (o.timedOut) return what + ": timed out";
     const std::string said = lastLine(o.errorOutput.empty() ? o.output : o.errorOutput);
     return what + ": exit " + std::to_string(o.exitCode) + (said.empty() ? "" : " (" + Text::leftUtf16(said, 300) + ")");
+}
+
+std::string VmHost::takeDisk(const std::string &from, const std::string &to)
+{
+    std::error_code ec;
+    std::filesystem::rename(Fs::path(from), Fs::path(to), ec);
+    return ec ? "cannot move the disk into the VM's folder: " + ec.message() : std::string();
 }
 
 // ---------------------------------------------------------------- Fusion
@@ -165,7 +173,8 @@ VmCreated FusionHost::cloned(const VmCreate &c, const std::string &vmx)
         (void)Fs::removeTree(bundle);
         return {{}, {}, "tool", withoutPaths(withoutPaths(failure("vmrun clone", o), vmx), from)};
     }
-    const std::string why = c.sourceId.empty() ? std::string() : detachBootDisk(vmx);
+    std::string why = c.sourceId.empty() ? std::string() : detachBootDisk(vmx);
+    if (!c.entry.fromVm.empty()) why = set(vmx, "isolation.tools.hgfs.disable", "TRUE");   // the folders its owner shares with the original
     return {vmx, {}, why.empty() ? "" : "tool", why};
 }
 
@@ -208,6 +217,27 @@ VmSource FusionHost::source(const std::string &vmx)
     return s;
 }
 
+// Fusion has no command for it: its own list of VMs, and the folder it makes them in.
+std::optional<std::vector<VmOther>> FusionHost::others(std::string *)
+{
+    const auto home = Fs::path(m_home.empty() ? base::Platform::homeDir() : m_home);
+    std::set<std::string> files;
+    for (const std::string &line : Text::split(Fs::readFile(Fs::utf8(home / "Library/Application Support/VMware Fusion/vmInventory"), 1 << 22).value_or(""), '\n')) {
+        const std::string key = Text::trimmed(line.substr(0, line.find('=')));
+        if (const std::string file = key.ends_with(".config") ? vmxValue(line, key) : std::string(); file.ends_with(".vmx")) files.insert(file);
+    }
+    std::error_code ec, inner;
+    for (const auto &bundle : std::filesystem::directory_iterator(home / "Virtual Machines.localized", ec))
+        for (const auto &file : std::filesystem::directory_iterator(bundle.path(), inner)) if (file.path().extension() == ".vmx") files.insert(Fs::utf8(file.path()));
+    std::vector<VmOther> all;
+    for (const std::string &file : files)
+        if (const auto text = Fs::readFile(file, 1 << 20)) {
+            const std::string name = vmxValue(*text, "displayName");
+            all.push_back({name.empty() ? Fs::utf8(Fs::path(file).stem()) : name, file, {}, VmPower::Unknown});
+        }
+    return all;
+}
+
 VmCreated FusionHost::create(const VmCreate &c)
 {
     const fleet::VmEntry &v = c.entry;
@@ -226,8 +256,11 @@ VmCreated FusionHost::create(const VmCreate &c)
         const std::string disk = Fs::utf8(Fs::path(vmx).parent_path() / (v.name + ".vmdk"));
         std::error_code ec;
         std::filesystem::remove(Fs::path(disk), ec);   // VM Create's own 20 GB disk, which the .vmx does not use: made to size below
-        o = m_exec(m_vmcli, {vmx, "Disk", "Create", "-f", disk, "-a", "lsilogic", "-s", std::to_string(v.spec->diskGib) + "GB", "-t", "0"});
-        if (!o.ok()) return {vmx, {}, "tool", failure("vmcli Disk Create", o)};
+        if (!c.disk.empty()) {
+            if (const std::string why = takeDisk(c.disk, disk); !why.empty()) return {vmx, {}, "tool", why};
+        } else if (o = m_exec(m_vmcli, {vmx, "Disk", "Create", "-f", disk, "-a", "lsilogic", "-s", std::to_string(v.spec->diskGib) + "GB", "-t", "0"}); !o.ok()) {
+            return {vmx, {}, "tool", failure("vmcli Disk Create", o)};
+        }
     } else if (const VmCreated copy = cloned(c, vmx); !copy.code.empty()) {
         return copy;
     }
@@ -389,10 +422,15 @@ std::string UtmHost::snapshotsUnsupported() const
 
 // The boot image's file reference is made before "tell": inside it, UTM would be asked to resolve it and cannot.
 const char *const UtmHost::kCreate = R"(on run argv
-set {vmName, vmArch, vmMemory, vmCores, diskMib, netMode, bridgeIf, vmMac, bootImage, vmGuest} to argv
+set {vmName, vmArch, vmMemory, vmCores, diskMib, netMode, bridgeIf, vmMac, bootImage, vmGuest, diskImage} to argv
 if bootImage is not "" then set bootFile to POSIX file bootImage
+if diskImage is not "" then set diskFile to POSIX file diskImage
 tell application "UTM"
-if vmGuest is "windows" then
+if vmGuest is "windows" and diskImage is not "" then
+set driveList to {{interface:NVMe, removable:false, source:diskFile}}
+else if diskImage is not "" then
+set driveList to {{removable:false, source:diskFile}}
+else if vmGuest is "windows" then
 set driveList to {{interface:NVMe, removable:false, guest size:(diskMib as integer)}}
 else
 set driveList to {{removable:false, guest size:(diskMib as integer)}}
@@ -528,7 +566,7 @@ std::vector<std::string> UtmHost::createValues(const VmCreate &c)
     if (!v.spec) return {c.templateRef, v.name, mode, bridge, v.mac, c.bootDisk, c.sourceId, c.sourceHasBootDisk ? "yes" : "no"};
     const fleet::VmSpec &s = *v.spec;
     return {v.name, s.arch == "arm64" ? "aarch64" : "x86_64", std::to_string(s.memoryMib), std::to_string(s.cpus),
-            std::to_string(s.diskGib * 1024), mode, bridge, v.mac, c.bootDisk, s.guest};
+            std::to_string(s.diskGib * 1024), mode, bridge, v.mac, c.bootDisk, s.guest, c.disk};
 }
 
 // "<id> <mac>" on success; macOS's -1743 means the owner has not let the agent control UTM (Privacy & Security, Automation).
@@ -547,7 +585,7 @@ VmCreated UtmHost::created(const base::Process::Outcome &o, const std::string &w
 VmCreated UtmHost::create(const VmCreate &c)
 {
     const bool spec = bool(c.entry.spec);
-    return created((spec ? m_exec : m_copy)(m_osascript, scriptArgs(spec ? kCreate : kClone, createValues(c))), spec ? "UTM make new virtual machine" : "UTM duplicate");
+    return created((spec && c.disk.empty() ? m_exec : m_copy)(m_osascript, scriptArgs(spec ? kCreate : kClone, createValues(c))), spec ? "UTM make new virtual machine" : "UTM duplicate");
 }
 
 std::string UtmHost::simple(const char *script, const std::string &id, const std::string &what)
@@ -563,6 +601,39 @@ VmPower UtmHost::power(const std::string &id)
     const auto o = m_exec(m_osascript, scriptArgs(kLook, {id}));
     const std::string state = o.ok() ? Text::split(Text::trimmed(o.output), ' ').front() : std::string();
     return state == "stopped" ? VmPower::Stopped : state == "started" ? VmPower::Running : state == "paused" ? VmPower::Suspended : VmPower::Unknown;
+}
+
+// One line each: id, state, name. UTM is not started for it.
+const char *const UtmHost::kList = R"(on run argv
+if application "UTM" is not running then return ""
+with timeout of 30 seconds
+tell application "UTM"
+set out to ""
+repeat with vm in (get every virtual machine)
+set state to "other"
+if status of vm is stopped then set state to "stopped"
+if status of vm is started then set state to "started"
+if status of vm is paused then set state to "paused"
+set out to out & (id of vm) & " " & state & " " & (name of vm) & linefeed
+end repeat
+return out
+end tell
+end timeout
+end run)";
+
+std::optional<std::vector<VmOther>> UtmHost::others(std::string *why)
+{
+    const auto o = m_exec(m_osascript, scriptArgs(kList, {}));
+    if (!o.ok()) { *why = created(o, "UTM list").error; return std::nullopt; }
+    std::vector<VmOther> all;
+    for (const std::string &line : Text::split(o.output, '\n')) {
+        const std::size_t a = line.find(' '), b = a == std::string::npos ? a : line.find(' ', a + 1);
+        if (b == std::string::npos) continue;
+        const std::string state = line.substr(a + 1, b - a - 1);
+        const VmPower power = state == "stopped" ? VmPower::Stopped : state == "started" ? VmPower::Running : state == "paused" ? VmPower::Suspended : VmPower::Unknown;
+        all.push_back({line.substr(b + 1), {}, line.substr(0, a), power});
+    }
+    return all;
 }
 
 // Its files are in UTM's own container, which is in the user's home folder.

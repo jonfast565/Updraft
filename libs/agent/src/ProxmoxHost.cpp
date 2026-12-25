@@ -90,6 +90,18 @@ bool ProxmoxHost::validNetwork(std::string_view network)
     return colon == std::string_view::npos || number(network.substr(colon + 1), 1, 4094).has_value();
 }
 
+// It goes into a list of options, so nothing that could start another one.
+bool ProxmoxHost::validImage(std::string_view volume)
+{
+    const std::size_t colon = volume.find(':');
+    if (colon == std::string_view::npos || !ProxmoxApi::validId(volume.substr(0, colon)) || !volume.substr(colon + 1).starts_with("import/")) return false;
+    const std::string_view file = volume.substr(colon + 8);
+    const bool plain = std::all_of(file.begin(), file.end(), [](char c) {
+        return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '.' || c == '_' || c == '-';
+    });
+    return plain && file.size() <= 128 && file.find_first_not_of(".-") == 0 && (file.ends_with(".qcow2") || file.ends_with(".raw") || file.ends_with(".vmdk"));
+}
+
 std::string ProxmoxHost::netValue(const std::string &model, const std::string &mac, const std::string &network)
 {
     const std::size_t colon = network.find(':');
@@ -181,6 +193,19 @@ std::int64_t ProxmoxHost::diskBytes(const Json &config)
 }
 
 // How much is free is for the storage to say, which refuses a copy that does not fit.
+// Those on the configured node that the token may see.
+std::optional<std::vector<VmOther>> ProxmoxHost::others(std::string *why)
+{
+    const auto r = m_api.get(nodePath() + "/qemu");
+    if (!r.ok() || !r.data.isArray()) { *why = r.ok() ? "Proxmox did not list its VMs" : r.error; return std::nullopt; }
+    std::vector<VmOther> all;
+    for (const Json &vm : r.data.array()) {
+        const auto vmid = number(textOf(vm["vmid"]), kLowestVmid, kHighestVmid);
+        if (vmid) all.push_back({vm["name"].asString(), std::to_string(*vmid), {}, powerFrom(vm)});
+    }
+    return all;
+}
+
 VmSource ProxmoxHost::source(const std::string &id)
 {
     const Place vm = find(id);
@@ -253,7 +278,7 @@ ProxmoxApi::Form ProxmoxHost::specForm(const VmCreate &c, const std::string &uui
                        {"bios", "ovmf"}, {"machine", s.arch == "arm64" ? "virt" : "q35"},
                        {"efidisk0", m_server.storage + ":1,efitype=4m,pre-enrolled-keys=0"},
                        {"cores", std::to_string(s.cpus)}, {"memory", std::to_string(s.memoryMib)}, {"agent", "1"},
-                       {"scsihw", "virtio-scsi-pci"}, {disk, m_server.storage + ":" + std::to_string(s.diskGib)},
+                       {"scsihw", "virtio-scsi-pci"}, {disk, m_server.storage + ":" + (c.image.empty() ? std::to_string(s.diskGib) : "0,import-from=" + c.image)},
                        {"net0", netValue(windows ? "e1000e" : "virtio", c.entry.mac, c.network.proxmox)},
                        {"serial0", "socket"}, {"boot", "order=" + disk + ";net0"}};
     if (s.arch == "amd64") f.push_back({"cpu", "x86-64-v2-AES"});
@@ -269,10 +294,13 @@ VmCreated ProxmoxHost::fromSpec(const VmCreate &c)
     const std::string id = idText(vmid, LibvirtHost::newUuid());
     ProxmoxApi::Form form = specForm(c, idFrom(id)->uuid);
     form.push_back({"vmid", std::to_string(vmid)});
-    const std::string why = finished(m_api.post(nodePath() + "/qemu", form), "create", kMinutes);
+    std::string why = finished(m_api.post(nodePath() + "/qemu", form), "create", c.image.empty() ? kMinutes : kCopyMinutes);
+    const bool unfinished = goesOn(why);
     const Place made = find(id);   // by the UUID chosen here: also there when the answer got lost
     if (!made.error.empty()) return {{}, {}, "tool", why.empty() ? made.error : why};
-    if (!why.empty()) return {id, {}, "tool", why};
+    if (why.empty() && !c.image.empty())   // Proxmox takes the image's own size; it never makes a disk smaller
+        why = finished(m_api.put(made.path + "/resize", {{"disk", c.entry.spec->guest == "windows" ? "sata0" : "scsi0"}, {"size", std::to_string(c.entry.spec->diskGib) + "G"}}), "resize", kMinutes);
+    if (!why.empty()) return {id, {}, "tool", why, unfinished};
     return {id, macFrom(made.config["net0"].asString()), {}, {}};
 }
 

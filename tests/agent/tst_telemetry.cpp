@@ -226,9 +226,19 @@ public:
         REQUIRE((!facts.contains("vms.networks") && !facts.contains("vms.templates")));
         cfg.vms.networks = {{"lab", {}}, {"office", {}}};
         cfg.vms.templates = {{"base", "/v/base.vmx"}};
+        cfg.vms.images = {{"debian-13", {"/v/d.qcow2", "qcow2", "/v/seed", ""}}};
         facts = TelemetryCollector::collect(cfg, in)["facts"];
         UPDRAFT_COMPARE(facts["vms.networks"].asString(), std::string("lab office"));
         UPDRAFT_COMPARE(facts["vms.templates"].asString(), std::string("base"));
+        UPDRAFT_COMPARE(facts["vms.images"].asString(), std::string("debian-13"));
+        in.otherVms = {{"fusion", {"Windows 11", "a/b", std::string(106, 'x'), std::string(130, 'y'), "last"}}, {"utm", {}}};
+        REQUIRE(!TelemetryCollector::collect(cfg, in)["facts"].contains("vms.others.fusion"));   // only with the owner's switch
+        cfg.vms.copyAny = true;
+        const base::Json others = TelemetryCollector::collect(cfg, in)["facts"];
+        UPDRAFT_COMPARE(others["vms.others.fusion"].asString(), "Windows 11/" + std::string(106, 'x'));
+        UPDRAFT_COMPARE(others["vms.others.fusion.2"].asString(), std::string("last"));
+        REQUIRE((!others.contains("vms.others.utm") && !others.contains("vms.others.fusion.3")));
+        cfg.vms.copyAny = false;
         REQUIRE(!base::Text::contains(facts.dump(), "/v/base"));
         REQUIRE(!base::Text::contains(facts.dump(), "/v/lab01"));   // never the path or the hypervisor's id
         // snapshots: how many, and the ones this agent took; not known, unsupported and off are said, not guessed

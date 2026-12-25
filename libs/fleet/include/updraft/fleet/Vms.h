@@ -38,6 +38,8 @@ struct UPDRAFT_FLEET_EXPORT VmEntry {
     std::string network;            // an owner-named network
     std::string boot = "ipxe-disk"; // ipxe-disk (an iPXE boot disk chaining to this agent's boot server) | disk
     bool start = true;
+    std::string image;              // with a spec: its disk starts as this image the owner listed, not empty
+    std::string fromVm;             // any VM on the host, by the name its hypervisor shows, where the owner allows that
 };
 
 struct UPDRAFT_FLEET_EXPORT Vms {
@@ -61,6 +63,7 @@ struct UPDRAFT_FLEET_EXPORT Vms {
     static FieldRange diskFor(std::string_view guest);      // GiB
     static bool validName(std::string_view name);
     // Lower-case letters, digits and -, 1 to 32, starting with a letter: never an option, a path or a second line to a tool.
+    static bool validOtherName(std::string_view name);   // of a VM the agent did not make: any text of one line, up to 200 bytes
     static bool validSnapshotName(std::string_view name);
     static bool usesSnapshot(VmEntry::Op op);      // snapshot, revert, delete-snapshot
     static bool needsConfirmation(VmEntry::Op op); // revert (loses data) and delete-snapshot (loses the way back)

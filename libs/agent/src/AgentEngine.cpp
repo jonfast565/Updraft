@@ -1779,7 +1779,11 @@ void AgentEngine::maybeQueueTelemetry()
     in.machineHash = machineHash();
     for (const auto &[name, id] : m_catalogue->systemNames(systemManager(), m_now())) in.packages.push_back(name);
     in.agentVersion = OwnUpdate::running().toString();
-    if (m_vms) in.vms = m_vms->owned();
+    if (m_vms) {
+        in.vms = m_vms->owned();
+        in.otherVms = m_vms->others();
+        m_vms->look();   // for the next report
+    }
     base::Json r = TelemetryCollector::collect(m_config, in);
     r.set("ts", StoredValues::timeText(now));
     m_db.setSetting("telemetry.report.ts", StoredValues::timeText(now));
@@ -2153,6 +2157,7 @@ void AgentEngine::startVmRunner()
     host.log = [this](const std::string &level, const std::string &message) { log(level, {}, message); };
     m_vms = std::make_unique<VmRunner>(*m_scheduler, std::move(o), std::move(host), m_db.setting("vms.registry"));
     m_vms->resume(m_db.setting("vms.running"));
+    m_vms->look();
 }
 
 std::string AgentEngine::startDesk(const fleet::Command &command, const std::string &envelope) { return m_desk ? m_desk->start(command, envelope, m_commandSignedBy) : "desktop-off"; }

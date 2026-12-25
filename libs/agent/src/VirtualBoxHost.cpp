@@ -194,10 +194,12 @@ std::string VirtualBoxHost::addDisks(const VmCreate &c, const std::string &uuid,
     const auto attach = [&](const char *port, const std::string &file) {
         return std::vector<std::string>{"storageattach", uuid, "--storagectl", kController, "--port", port, "--device", "0", "--type", "hdd", "--medium", file};
     };
+    if (!c.disk.empty())
+        if (const std::string why = takeDisk(c.disk, disk); !why.empty()) return why;
     std::vector<std::vector<std::string>> steps{
-        {"createmedium", "disk", "--filename", disk, "--size", std::to_string(c.entry.spec->diskGib * 1024), "--format", "VDI"},
         {"storagectl", uuid, "--name", kController, "--add", "sata", "--controller", "IntelAhci", "--portcount", "2"},
         attach("0", disk)};
+    if (c.disk.empty()) steps.insert(steps.begin(), {"createmedium", "disk", "--filename", disk, "--size", std::to_string(c.entry.spec->diskGib * 1024), "--format", "VDI"});
     if (!c.bootDisk.empty()) {
         steps.push_back({"convertfromraw", c.bootDisk, boot, "--format", "VDI"});
         steps.push_back(attach("1", boot));
@@ -221,7 +223,9 @@ std::string VirtualBoxHost::fromTemplate(const VmCreate &c, const std::string &u
     const std::vector<std::string> net = networkArgs(c.network.virtualbox, c.entry.mac);
     set.insert(set.end(), net.begin(), net.end());
     for (int nic = 2; nic <= 8; ++nic) set.insert(set.end(), {"--nic" + std::to_string(nic), "none"});
-    if (why = call(m_exec, set, folder); !why.empty() || c.sourceId.empty()) return why;
+    if (why = call(m_exec, set, folder); !why.empty()) return why;
+    if (!c.entry.fromVm.empty()) return dropSharedFolders(uuid, folder);
+    if (c.sourceId.empty()) return {};
     return detachBootDisk(uuid, folder);
 }
 
@@ -249,6 +253,33 @@ std::int64_t VirtualBoxHost::mebibytes(const std::string &mediumInfo, std::strin
         if (rest.ends_with(" MBytes") && Text::toInt64(rest.substr(0, rest.size() - 7), &n) && n >= 0 && n < (1 << 28)) return n;
     }
     return -1;
+}
+
+// "<name>" {<uuid>}
+std::optional<std::vector<VmOther>> VirtualBoxHost::others(std::string *why)
+{
+    const auto o = m_exec(m_tool, {"list", "vms"});
+    if (!o.ok()) { *why = failure("VBoxManage list vms", o); return std::nullopt; }
+    std::vector<VmOther> all;
+    for (const std::string &raw : Text::split(o.output, '\n')) {
+        const std::string line = Text::trimmed(raw);
+        const std::size_t at = line.rfind("\" {");
+        if (!line.starts_with('"') || !line.ends_with('}') || at == std::string::npos || at == 0) continue;
+        const std::string uuid = line.substr(at + 3, line.size() - at - 4);
+        all.push_back({line.substr(1, at - 1), uuid, {}, VmPower::Unknown});
+    }
+    return all;
+}
+
+// The host's folders the original's owner shares with it are not the copy's.
+std::string VirtualBoxHost::dropSharedFolders(const std::string &uuid, const std::string &folder)
+{
+    const auto made = info(uuid);
+    for (const auto &[key, name] : made.value_or(Info{})) {
+        if (!key.starts_with("SharedFolderNameMachineMapping")) continue;
+        if (const std::string why = call(m_exec, {"sharedfolder", "remove", uuid, "--name", name}, folder); !why.empty()) return why;
+    }
+    return made ? "" : "VirtualBox did not say what the copy shares";
 }
 
 VmSource VirtualBoxHost::source(const std::string &uuid)

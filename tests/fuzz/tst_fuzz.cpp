@@ -63,6 +63,7 @@ using updraft::test::writeFile;
 
 #include "FuzzSupport.h"
 #include "updraft/base/Redirect.h"
+#include "updraft/agent/DiskImage.h"
 #include "updraft/ipc/Protocol.h"
 #include "updraft/base/Url.h"
 #include "ContainerOps.h"
@@ -667,6 +668,23 @@ public:
 
     // Whatever a mangled vm command still parses to only has names, MACs and sizes the checks allow; a mangled saved
     // record of the agent's own VMs reads back to valid entries or none.
+    // What qemu-img says of an image the agent did not make: nothing that names another file gets through.
+    void imageAnswersAreReadStrictly()
+    {
+        ::updraft::test::Random rng(0xD15C);
+        const std::string whole = R"({"children":[{"name":"file","info":{"children":[],"filename":"/i/d.vmdk","format":"file"}}],"virtual-size":3221225472,"filename":"/i/d.vmdk","format":"vmdk",)"
+                                  R"("actual-size":353030144,"format-specific":{"type":"vmdk","data":{"extents":[{"filename":"/i/d.vmdk"}]}}})";
+        agent::DiskImage::Size size;
+        REQUIRE(agent::DiskImage::read(whole, "/i/d.vmdk", "vmdk", &size).empty());
+        for (int i = 0; i < kTextIters; ++i) {
+            agent::DiskImage::Size got;
+            if (agent::DiskImage::read(mutate(rng, whole), "/i/d.vmdk", "vmdk", &got).empty()) REQUIRE((got.disk > 0 && got.file >= 0));
+        }
+        std::string deep = "1";
+        for (int i = 0; i < 40; ++i) deep = "[" + deep + "]";
+        REQUIRE(!agent::DiskImage::read(R"({"virtual-size":1,"filename":"/i/d","format":"raw","x":)" + deep + "}", "/i/d", "raw", &size).empty());
+    }
+
     void vmCommandsParseOrRejectCleanly()
     {
         ::updraft::test::Random rng(0x7E55);
@@ -689,7 +707,11 @@ public:
         drop.op = fleet::VmEntry::Op::DeleteSnapshot; drop.name = "lab08"; drop.snapshot = "s1";
         fleet::VmEntry copy = t;
         copy.name = "lab09"; copy.mac = "52:54:00:00:00:09"; copy.templateName.clear(); copy.copyOf = "lab02";
-        c.vms.vms = {e, t, d, s, r, shot, back, drop, copy};
+        fleet::VmEntry image = e;
+        image.name = "lab10"; image.mac = "00:50:56:00:12:35"; image.image = "debian-13"; image.boot = "disk";
+        fleet::VmEntry any = copy;
+        any.name = "lab11"; any.mac = "52:54:00:00:00:11"; any.copyOf.clear(); any.fromVm = "Windows 11";
+        c.vms.vms = {e, t, d, s, r, shot, back, drop, copy, image, any};
         const std::string encoded = std::string(fleet::CommandCodec::encode(c));
         REQUIRE(fleet::CommandCodec::decode(std::string_view(encoded)));
         for (int i = 0; i < kTextIters; ++i) {
@@ -701,7 +723,9 @@ public:
                 if (v.op != fleet::VmEntry::Op::Create) continue;
                 REQUIRE(fleet::Vms::validMac(v.hypervisor, v.mac));
                 REQUIRE(fleet::Vms::validName(v.network));
-                REQUIRE(int(v.spec.has_value()) + int(!v.templateName.empty()) + int(!v.copyOf.empty()) == 1);
+                REQUIRE(int(v.spec.has_value()) + int(!v.templateName.empty()) + int(!v.copyOf.empty()) + int(!v.fromVm.empty()) == 1);
+                REQUIRE((v.fromVm.empty() || (fleet::Vms::validOtherName(v.fromVm) && v.boot == "disk")));
+                REQUIRE((v.image.empty() || (v.spec && fleet::Vms::validName(v.image) && v.boot == "disk")));
                 REQUIRE((v.copyOf.empty() || (fleet::Vms::validName(v.copyOf) && v.boot == "disk")));
             }
             REQUIRE(fleet::CommandCodec::decode(std::string_view(fleet::CommandCodec::encode(*x))));
@@ -1145,6 +1169,7 @@ UPDRAFT_CASE(TstFuzz, netbootCommandsParseOrRejectCleanly)
 UPDRAFT_CASE(TstFuzz, formFilesParseOrRejectCleanly)
 UPDRAFT_CASE(TstFuzz, proxmoxRequestsGiveOnlyMacs)
 UPDRAFT_CASE(TstFuzz, packagesCommandsParseOrRejectCleanly)
+UPDRAFT_CASE(TstFuzz, imageAnswersAreReadStrictly)
 UPDRAFT_CASE(TstFuzz, vmCommandsParseOrRejectCleanly)
 UPDRAFT_CASE(TstFuzz, packagePoliciesKeepPlainVersions)
 UPDRAFT_CASE(TstFuzz, savedFetchQueuesReadBackCleanly)

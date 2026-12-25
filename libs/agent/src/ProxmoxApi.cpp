@@ -145,7 +145,7 @@ ProxmoxApi::Send ProxmoxApi::overHttps(const AgentConfig::Vms::Proxmox &server)
         r.timeoutMs = kQuietMs;
         r.direct = true;
         r.setHeader("Authorization", "PVEAPIToken=" + server.token);
-        if (method == "POST") {
+        if (method == "POST" || method == "PUT") {
             r.body = encode(form);
             r.setHeader("Content-Type", "application/x-www-form-urlencoded");
         } else if (!form.empty()) {

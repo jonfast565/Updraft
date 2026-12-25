@@ -37,6 +37,7 @@ Json TelemetryCollector::facts(const AgentConfig &config, const Inputs &in)
     if (config.collect.enabled) f.set("collect.lists", names(config.collect.entries));
     if (config.vms.enabled) vmFacts(config, in, &f);
     if (config.vms.enabled) snapshotFacts(config, in, &f);
+    if (config.vms.enabled && config.vms.copyAny) otherVmFacts(in, &f);
     return f;
 }
 
@@ -84,11 +85,35 @@ void TelemetryCollector::vmFacts(const AgentConfig &config, const Inputs &in, Js
     f->set("vms.count", double(in.vms.size()));
     if (!config.vms.networks.empty()) f->set("vms.networks", names(config.vms.networks));
     if (!config.vms.templates.empty()) f->set("vms.templates", names(config.vms.templates));
+    if (!config.vms.images.empty()) f->set("vms.images", names(config.vms.images));
     std::map<std::string, std::string> on;
     for (const OwnedVm &v : in.vms) addWord(&on[v.hypervisor], v.name);
     for (const auto &[hypervisor, vms] : on) f->set("vms.on." + hypervisor, vms);
     for (std::size_t i = 0; i < in.vms.size() && i < kMaxVmFacts && f->size() < kServerMaxFacts; ++i)
         f->set("vm." + in.vms[i].name, in.vms[i].lastOp.empty() ? std::string("unknown") : in.vms[i].lastOp);
+}
+
+// The names of the host's own VMs, for the console to choose from: "vms.others.<hypervisor>", then ".2" and so on, each with as many as fit,
+// a / between them. The last facts of all, so that they push none out.
+void TelemetryCollector::otherVmFacts(const Inputs &in, Json *f)
+{
+    std::size_t told = 0;
+    for (const auto &[hypervisor, names] : in.otherVms) {
+        std::string text;
+        int part = 1;
+        const auto put = [&] {
+            if (!text.empty() && f->size() < kServerMaxFacts) f->set("vms.others." + hypervisor + (part > 1 ? "." + std::to_string(part) : ""), text);
+            ++part;
+            text.clear();
+        };
+        for (const std::string &name : names) {
+            if (name.size() > kMaxText || name.find('/') != std::string::npos || told == kMaxOtherVms) continue;
+            if (text.size() + name.size() + 1 > kMaxText) put();
+            text += (text.empty() ? "" : "/") + name;
+            ++told;
+        }
+        put();
+    }
 }
 
 // "<time> <bytes> <with|without>", each "?" when not known.

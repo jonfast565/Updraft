@@ -27,6 +27,8 @@ struct UPDRAFT_AGENT_EXPORT VmCreate {
     AgentConfig::Vms::Network network;
     std::string sourceId = {};                   // the id of the agent's own VM to copy, when entry has one
     bool sourceHasBootDisk = false;         // it was made with an iPXE boot disk, which the copy must not have
+    std::string disk = {};                  // a ready disk in the host's diskFormat(), for the host to take as the VM's own; "" = an empty one
+    std::string image = {};                 // or the image itself, for a host that turns it into a disk by its own means
 };
 
 struct UPDRAFT_AGENT_EXPORT VmCreated {
@@ -47,6 +49,14 @@ struct UPDRAFT_AGENT_EXPORT VmSource {
 // What a VM is doing now, as its hypervisor says. Unknown is an answer too: nothing that could lose data is done on it.
 enum class VmPower { Unknown, Stopped, Suspended, Running };
 
+// A VM its hypervisor knows, whoever made it.
+struct UPDRAFT_AGENT_EXPORT VmOther {
+    std::string name;
+    std::string templateRef, sourceId;   // what create() copies it by: one of the two
+    VmPower power;                       // Unknown = power() has to be asked, with that reference
+    VmSource size = {};
+};
+
 // The space a VM's own files take, by name so what a snapshot added can be told. nullopt from the host = cannot tell.
 struct UPDRAFT_AGENT_EXPORT VmSpace {
     std::map<std::string, std::int64_t> files;   // every file of the VM -> bytes
@@ -64,6 +74,7 @@ public:
     using Exec = std::function<base::Process::Outcome(const std::string &program, const std::vector<std::string> &args)>;
     virtual ~VmHost() = default;
     virtual VmCreated create(const VmCreate &c) = 0;
+    virtual std::string diskFormat() const { return {}; }   // of VmCreate::disk, in qemu-img's word; "" = it takes VmCreate::image
     // "" or why not, for a VM this agent created
     virtual std::string start(const std::string &id) = 0;
     virtual std::string stop(const std::string &id) = 0;
@@ -75,6 +86,8 @@ public:
     virtual std::string snapshotsUnsupported() const { return "this hypervisor has no snapshots here"; }
     virtual VmPower power(const std::string &) { return VmPower::Unknown; }
     virtual std::optional<VmSpace> space(const std::string &) { return std::nullopt; }
+    // Every VM of this hypervisor that the agent may see; nullopt and *why when it does not say. Nothing is started for it.
+    virtual std::optional<std::vector<VmOther>> others(std::string *why) { *why = "this hypervisor does not list its VMs"; return std::nullopt; }
     virtual VmSource source(const std::string &id);   // for a VM of this agent that is off
     // Every snapshot's name as the hypervisor lists them (someone may have made some by hand, with any name); nullopt
     // and *why when the list cannot be read whole.
@@ -96,15 +109,17 @@ public:
     static void sleep(int milliseconds);
     // For snapshot work, which copies memory and merges disks: a tool cut off half way is what must not happen.
     static constexpr int kSnapshotTimeoutMs = 2 * 60 * 60 * 1000;
+    static std::string takeDisk(const std::string &from, const std::string &to);           // moves a new VM's disk to its place
     static std::string failure(const std::string &what, const base::Process::Outcome &o);   // the tool's own words
 };
 
 class UPDRAFT_AGENT_EXPORT FusionHost : public VmHost {
 public:
     // `slow` runs what may take long (snapshots), `copy` what copies whole disks; empty = `exec`.
-    FusionHost(std::string vmcli, std::string vmrun, Exec exec, Exec slow = {}, Exec copy = {})
-        : m_vmcli(std::move(vmcli)), m_vmrun(std::move(vmrun)), m_exec(std::move(exec)), m_slow(slow ? std::move(slow) : m_exec), m_copy(copy ? std::move(copy) : m_exec) {}
+    FusionHost(std::string vmcli, std::string vmrun, Exec exec, Exec slow = {}, Exec copy = {}, std::string home = {})
+        : m_home(std::move(home)), m_vmcli(std::move(vmcli)), m_vmrun(std::move(vmrun)), m_exec(std::move(exec)), m_slow(slow ? std::move(slow) : m_exec), m_copy(copy ? std::move(copy) : m_exec) {}
     VmCreated create(const VmCreate &c) override;
+    std::string diskFormat() const override { return "vmdk"; }
     std::string start(const std::string &vmx) override;
     std::string stop(const std::string &vmx) override;
     std::string suspend(const std::string &vmx) override;
@@ -114,6 +129,7 @@ public:
     VmPower power(const std::string &vmx) override;
     std::optional<VmSpace> space(const std::string &vmx) override;
     VmSource source(const std::string &vmx) override;
+    std::optional<std::vector<VmOther>> others(std::string *why) override;
     std::optional<std::vector<std::string>> snapshots(const std::string &vmx, std::string *why) override;
     std::string takeSnapshot(const std::string &vmx, const std::string &name) override;
     std::string revertTo(const std::string &vmx, const std::string &name) override;
@@ -144,6 +160,7 @@ private:
     std::string attachBootDisk(const std::string &vmx, const std::string &image);
     std::string snapshotVerb(const std::string &verb, const std::string &vmx, const std::string &name);
     static std::string withoutPaths(std::string said, const std::string &vmx);
+    std::string m_home;   // "" = the user's
     std::string m_vmcli, m_vmrun;
     Exec m_exec, m_slow, m_copy;
 };
@@ -154,6 +171,7 @@ public:
     explicit UtmHost(Exec exec, std::string osascript = "/usr/bin/osascript", Exec copy = {})
         : m_exec(std::move(exec)), m_copy(copy ? std::move(copy) : m_exec), m_osascript(std::move(osascript)) {}
     VmCreated create(const VmCreate &c) override;
+    std::string diskFormat() const override { return "qcow2"; }
     std::string start(const std::string &id) override;
     std::string stop(const std::string &id) override;
     std::string suspend(const std::string &id) override;
@@ -162,8 +180,10 @@ public:
     std::string snapshotsUnsupported() const override;
     VmPower power(const std::string &id) override;
     VmSource source(const std::string &id) override;
+    std::optional<std::vector<VmOther>> others(std::string *why) override;
 
     static const char *const kLook;
+    static const char *const kList;
     static const char *const kCreate;
     static const char *const kClone;
     static const char *const kStart;

@@ -28,6 +28,7 @@ public:
     std::string remove(const std::string &id) override;
     VmPower power(const std::string &id) override;
     VmSource source(const std::string &id) override;
+    std::optional<std::vector<VmOther>> others(std::string *why) override;
     std::string snapshotsUnsupported() const override { return "Tart has no snapshot command"; }
     std::string picturesUnsupported() const override { return "Tart has no command for a picture of the screen"; }
 
@@ -52,6 +53,7 @@ private:
     std::string ownedName(const std::string &id) const;   // "" = not the VM the agent made
     std::optional<std::vector<Machine>> list(std::string *why);
     std::optional<Machine> get(const std::string &name);
+    VmSource sizeOf(const std::string &name);
     std::string configure(const VmCreate &c, const std::string &name);
     std::string sourceName(const VmCreate &c) const;      // "" = a copy of a VM that is not the agent's
     std::string sourceProblem(const VmCreate &c, const std::vector<Machine> &all) const;

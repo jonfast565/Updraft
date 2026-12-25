@@ -21,6 +21,7 @@ public:
         std::string agentVersion;
         double cpuPercent = -1;       // busy share since the previous report, 0..100; -1 when not measured yet
         std::vector<OwnedVm> vms;     // the VMs signed commands made here (while the owner's vms is on)
+        std::map<std::string, std::vector<std::string>> otherVms;   // VmRunner::others()
         base::Json posture = {};         // PostureRunner's facts, sent only with report.posture
         std::vector<std::string> packages = {};   // the system packages the catalogue has a grant for
     };
@@ -28,6 +29,7 @@ public:
     static constexpr std::size_t kMaxSnapshotFacts = 12;
     static constexpr std::size_t kServerMaxFacts = 60;   // the server refuses a report with more
     static constexpr std::size_t kMaxKey = 80;
+    static constexpr std::size_t kMaxOtherVms = 32;
     static constexpr std::size_t kMaxText = 120;         // or a longer text
     static base::Json collect(const AgentConfig &config, const Inputs &in);
     static void addName(const AgentConfig &config, base::Json *report);   // the label and the host name, with report.identify
@@ -47,6 +49,7 @@ private:
         for (const auto &[name, value] : named) addWord(&out, name);
         return out;
     }
+    static void otherVmFacts(const Inputs &in, base::Json *f);
     static std::string snapshotText(const VmSnapshot &s);
 };
 

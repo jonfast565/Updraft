@@ -38,7 +38,7 @@ struct World {
         KeyRing::use(std::make_unique<KeyRing>(std::make_shared<secret_store::MemoryStore>(), std::string()));
         QString err;
         REQUIRE_MESSAGE(FleetServerTest::start(server, &err), qPrintable(err));
-        report(kHost, "Lab host", R"({"vms.count":2,"vm.lab01":"started","vm.lab02":"stopped","vmsnaps.lab01":"1","vmsnaps.lab02":"unsupported","vms.networks":"lab","vms.on.fusion":"lab01 lab02","vmsnap.lab01.clean":"2026-12-01T10:00:00Z 100 without"})");
+        report(kHost, "Lab host", R"({"vms.count":2,"vm.lab01":"started","vm.lab02":"stopped","vmsnaps.lab01":"1","vmsnaps.lab02":"unsupported","vms.networks":"lab","vms.on.fusion":"lab01 lab02","vms.others.fusion":"Windows 11/Z","vms.others.fusion.2":"last one","vmsnap.lab01.clean":"2026-12-01T10:00:00Z 100 without"})");
         report(kOther, "Lobby", "{}");
         REQUIRE(client.setServer(QUrl(base()), "admin").isEmpty());
         refresh(2);
@@ -414,7 +414,7 @@ public:
         UPDRAFT_COMPARE(w.desk.whyNot(), QString());
         f->set("hypervisor", "tart");                             // nothing installs an empty VM there
         UPDRAFT_COMPARE(f->values().value("from").toString(), QString("template"));
-        UPDRAFT_COMPARE(f->choices().value("from").toList().size(), 2);      // or a copy
+        UPDRAFT_COMPARE(f->choices().value("from").toList().size(), 3);      // or a copy
         f->duplicate();
         UPDRAFT_COMPARE(f->values().value("name").toString(), QString("lab08"));
         f->set("name", "lab07");
@@ -467,6 +467,41 @@ public:
         const fleet::Command c = w.sent();
         UPDRAFT_COMPARE(c.vms.vms[0].copyOf, std::string("lab02"));
         REQUIRE((!c.vms.vms[0].spec && c.vms.vms[0].templateName.empty()));
+    }
+
+    void anImageIsFilledIn()
+    {
+        World w;
+        auto *f = w.vms();
+        for (const auto &[field, value] : {std::pair{"name", "lab07"}, {"hypervisor", "fusion"}, {"mac", "00:50:56:00:00:07"}, {"network", "lab"}, {"from", "image"}, {"spec.arch", "arm64"}}) f->set(field, value);
+        REQUIRE((f->values().contains("spec.cpus") && !f->values().contains("template") && f->values().value("boot") == "disk"));
+        w.desk.target()->setKind(TargetModel::Everyone);
+        REQUIRE_MESSAGE(w.desk.whyNot().contains("Disk image"), w.desk.whyNot().toStdString());   // never sent as an empty disk
+        f->set("image", "Debian 13");
+        REQUIRE(f->problems().contains("image"));
+        f->set("image", "debian-13");
+        UPDRAFT_COMPARE(w.desk.whyNot(), QString());
+        const QString saved = w.dir.filePath("image.json");
+        f->saveFile(saved);
+        f->openFile(saved);
+        UPDRAFT_COMPARE(f->values().value("from").toString(), QString("image"));
+        const fleet::Command c = w.sent();
+        REQUIRE((c.vms.vms[0].image == "debian-13" && c.vms.vms[0].spec));
+        f->set("from", "spec");
+        REQUIRE(!f->values().contains("image"));
+        f->set("from", "from_vm");
+        REQUIRE_MESSAGE(f->problem().contains("Virtual machine"), f->problem().toStdString());
+        REQUIRE(!f->values().contains("spec.cpus"));
+        UPDRAFT_COMPARE(f->offers().value("from_vm").toStringList(), (QStringList{"last one", "Windows 11", "Z"}));
+        f->set("hypervisor", "utm");
+        UPDRAFT_COMPARE(f->offers().value("from_vm").toStringList(), QStringList());
+        f->set("hypervisor", "fusion");
+        f->set("from_vm", "Windows 11");
+        World other;   // one command per world: the server hands out the first again until it is reported
+        const QString any = w.dir.filePath("any.json");
+        f->saveFile(any);
+        other.vms()->openFile(any);
+        UPDRAFT_COMPARE(other.sent().vms.vms[0].fromVm, std::string("Windows 11"));
     }
 
     void whatAVmLosesIsAgreedToForAnHour()
@@ -586,6 +621,7 @@ UPDRAFT_CASE(TstProvisioning, onlyTheOperationsFieldsShow)
 UPDRAFT_CASE(TstProvisioning, everyFieldOfAVirtualMachineIsChecked)
 UPDRAFT_CASE(TstProvisioning, virtualMachinesArriveAsFilledIn)
 UPDRAFT_CASE(TstProvisioning, aCopyIsFilledIn)
+UPDRAFT_CASE(TstProvisioning, anImageIsFilledIn)
 UPDRAFT_CASE(TstProvisioning, whatAVmLosesIsAgreedToForAnHour)
 UPDRAFT_CASE(TstProvisioning, manyLossesAreSummedUpByName)
 UPDRAFT_CASE(TstProvisioning, onlyWhatIsKnownIsRefused)

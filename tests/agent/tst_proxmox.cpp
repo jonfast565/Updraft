@@ -211,6 +211,35 @@ public:
         REQUIRE(!p.changed());
     }
 
+    // Proxmox takes the image's size, so the disk is made larger afterwards.
+    void startsFromAnImage()
+    {
+        Proxmox p;
+        VmCreate c = request();
+        c.image = "local:import/debian-13.qcow2";
+        const VmCreated made = p.host.create(c);
+        REQUIRE_MESSAGE(made.code.empty(), made.error);
+        const std::string sent = p.line("POST /nodes/pve/qemu ");
+        REQUIRE_MESSAGE(Text::contains(sent, "scsi0=local-lvm:0,import-from=local:import/debian-13.qcow2&"), sent);
+        UPDRAFT_COMPARE(p.line("PUT"), std::string("PUT /nodes/pve/qemu/105/resize disk=scsi0&size=20G"));
+        Proxmox q;
+        q.failing = "/resize";
+        const VmCreated half = q.host.create(c);
+        REQUIRE((half.code == "tool" && !half.id.empty()));   // it can be deleted
+    }
+
+    void listsTheNodesVms()
+    {
+        Proxmox p;
+        p.add(9000, {{"name", "Windows-11"}});
+        std::string why;
+        const auto all = p.host.others(&why);
+        REQUIRE_MESSAGE((all && all->size() == 1), why);
+        REQUIRE((all->front().name == "Windows-11" && all->front().templateRef == "9000"));
+        p.failing = "/qemu";
+        REQUIRE((!p.host.others(&why) && !why.empty()));
+    }
+
     void readsDiskSizes()
     {
         const auto size = [](const std::string &disk) { return ProxmoxHost::diskBytes(base::Json().set("scsi0", disk).set("efidisk0", "a:1,size=900G").set("memory", 5)); };
@@ -401,6 +430,8 @@ UPDRAFT_CASE(TstProxmox, makesRunsAndDeletes)
 UPDRAFT_CASE(TstProxmox, aUsedAgainNumberIsLeftAlone)
 UPDRAFT_CASE(TstProxmox, copiesATemplate)
 UPDRAFT_CASE(TstProxmox, copiesItsOwn)
+UPDRAFT_CASE(TstProxmox, startsFromAnImage)
+UPDRAFT_CASE(TstProxmox, listsTheNodesVms)
 UPDRAFT_CASE(TstProxmox, readsDiskSizes)
 UPDRAFT_CASE(TstProxmox, failuresAndTasks)
 UPDRAFT_CASE(TstProxmox, answersAreReadStrictly)

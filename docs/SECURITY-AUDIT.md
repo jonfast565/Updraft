@@ -456,6 +456,11 @@ How it works: [central-control.md](central-control.md#machines).
 - **In the clear on the lab network.** The agent config that netboot serves to a new machine (`agent.json`, with the
   code it joins with, if you put one in) goes over plain HTTP like the answer files, under the profile's random token. Use a code for
   that many machines and few days: whoever reads it on the lab network can join in a machine's place, which shows as a code used up too early.
+- **Any VM of the host** (`vms.copy_any`). Off by default and Protected, so a fleet can't switch it on. With it, whoever may sign VM commands can copy a VM the owner made and start the copy,
+  so they get at all that is in it. The original is only read, must be off, and never becomes the agent's own. The names of the host's VMs are reported only while the switch is on.
+- **Disk images** (`vms.images`, Protected). `qemu-img` reads them with the format the owner named, never a guessed one. Every file name in its answer has to be the image itself, which refuses backing
+  files, data files and VMware extents elsewhere. `qemu-img` still parses a file from outside as the agent's user: take images only from where you would take an installer. Its messages are sent without paths.
+- **Seed disks** may hold a password's hash or a code to join: readable by the agent's user only, and left out of copies.
 - **A copy is not its original.** The agent in a copied VM would have the original's key, and two machines would sign with it. It notices the new hardware UUID, deletes the
   key and takes an id of its own ([vms.md](vms.md#a-clone-is-a-new-machine)). The key is still on the copied disk until it is overwritten, so whoever may copy a VM may read what is in it;
   after a leak, revoke the original's certificate. The numbers of commands seen are kept, so an old command does not run again in the copy.

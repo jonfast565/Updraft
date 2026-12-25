@@ -139,6 +139,12 @@ struct UPDRAFT_AGENT_EXPORT AgentConfig {
         std::vector<std::string> hypervisors;           // of fleet::Vms::hypervisors()
         std::string dir;                                // absolute; "" = <state_dir>/vms
         std::map<std::string, std::string> templates;   // name -> what to clone: a Fusion .vmx path, a UTM, Tart, libvirt or VirtualBox VM name, a Hyper-V .vhdx path, a Proxmox VM number
+        struct Image {                                  // a disk image to start new VMs from
+            std::string file, format;                   // absolute path; of DiskImage::knownFormat
+            std::string seed;                           // a cloud-init file for the new VM's first start; "" = none
+            std::string proxmox;                        // the image as a volume of the Proxmox server, <storage>:import/<file>
+        };
+        std::map<std::string, Image> images;            // owner names
         struct Network {
             std::string fusion;                         // nat | hostonly | bridged | vmnetN
             std::string utm;                            // shared | host | bridged:<interface>
@@ -154,10 +160,12 @@ struct UPDRAFT_AGENT_EXPORT AgentConfig {
         // Snapshots of one VM: how many (0 = none may be taken, gone back to or deleted), and the space they may take. A
         // VM's whole folder, snapshots included, must also stay within maxDiskGib when one is taken.
         int maxSnapshots = 3, maxSnapshotGib = 32;
+        // Signed vm commands may copy any VM the agent can see, with all the data in it, and start the copy. The original is only read.
+        bool copyAny = false;
         bool pictures = false;                          // signed collect commands may ask what a VM's screen shows
         std::string vmcli = "/Applications/VMware Fusion.app/Contents/Library/vmcli";
         std::string vmrun = "/Applications/VMware Fusion.app/Contents/Public/vmrun";
-        std::string virsh = "/usr/bin/virsh", qemuImg = "/usr/bin/qemu-img";
+        std::string virsh = "/usr/bin/virsh", qemuImg;   // qemuImg: "" = DiskImage::defaultTool()
         std::string powershell;                         // "" = Windows' own
         std::string tart = "/opt/homebrew/bin/tart";
         std::string vboxmanage;                         // "" = where VirtualBox's installer puts it

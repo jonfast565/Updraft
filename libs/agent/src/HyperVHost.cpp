@@ -24,12 +24,21 @@ if ($env:UPDRAFT_VM_SOURCE) {
   $source = Get-VM -Id $env:UPDRAFT_VM_SOURCE
   if ($source.State -ne 'Off') { throw 'the original must be off' }
   $disks = @(Get-VMHardDiskDrive -VM $source)
-  if ($disks.Count -ne 1 -or (Split-Path -Leaf $disks[0].Path) -ne 'disk.vhdx') { throw 'the original has checkpoints or other disks' }
+  if ($source.Generation -ne 2) { throw 'the original is a generation 1 VM, which starts in another way' }
+  if ($disks.Count -ne 1 -or $disks[0].Path -notlike '*.vhdx') { throw 'the original has checkpoints or other disks' }
   $cpus = $source.ProcessorCount
   $memory = $source.MemoryStartup
   Copy-Item -LiteralPath $disks[0].Path -Destination $env:UPDRAFT_VM_DISK
 }
 elseif ($env:UPDRAFT_VM_TEMPLATE) { Copy-Item -LiteralPath $env:UPDRAFT_VM_TEMPLATE -Destination $env:UPDRAFT_VM_DISK }
+elseif ($env:UPDRAFT_VM_IMAGE) {
+  $image = Get-VHD -Path $env:UPDRAFT_VM_IMAGE
+  $size = [int64]$env:UPDRAFT_VM_GIB * 1GB
+  if ($image.ParentPath -or $image.VhdType -eq 'Differencing') { throw 'the image refers to another file, which is not allowed' }
+  if ($image.Size -gt $size) { throw 'the image holds a larger disk than was asked for' }
+  Convert-VHD -Path $env:UPDRAFT_VM_IMAGE -DestinationPath $env:UPDRAFT_VM_DISK -VHDType Dynamic
+  if ($image.Size -lt $size) { Resize-VHD -Path $env:UPDRAFT_VM_DISK -SizeBytes $size }
+}
 else { New-VHD -Path $env:UPDRAFT_VM_DISK -Dynamic -SizeBytes ([int64]$env:UPDRAFT_VM_GIB * 1GB) | Out-Null }
 $vm = New-VM -Name $env:UPDRAFT_VM_NAME -Path $env:UPDRAFT_VM_FOLDER -Generation 2 -MemoryStartupBytes $memory -VHDPath $env:UPDRAFT_VM_DISK -SwitchName $env:UPDRAFT_VM_SWITCH
 'id ' + $vm.Id
@@ -62,6 +71,9 @@ $disks = @(Get-VMHardDiskDrive -VM (Get-VM -Id $env:UPDRAFT_VM_ID) | ForEach-Obj
 'disk ' + ($disks | Measure-Object -Property Size -Maximum).Maximum
 'files ' + ($disks | Measure-Object -Property FileSize -Sum).Sum
 'free ' + (New-Object System.IO.DriveInfo ([System.IO.Path]::GetPathRoot($disks[0].Path))).AvailableFreeSpace)";
+
+const char *const HyperVHost::kList = R"($ErrorActionPreference = 'Stop'
+Get-VM | ForEach-Object { 'vm ' + $_.Id + ' ' + $_.State + ' ' + $_.Name })";
 
 namespace {
 
@@ -128,7 +140,7 @@ VmCreated HyperVHost::create(const VmCreate &c)
     if (!Fs::makeDirs(folder)) return {{}, {}, "tool", "cannot write to " + folder};
     const fleet::VmSpec spec = c.entry.spec.value_or(fleet::VmSpec{});
     const auto o = m_run(kCreate, {{"NAME", name}, {"FOLDER", nativePath(folder)}, {"DISK", nativePath(VmFolder::file(folder, "disk.vhdx"))},
-                                   {"TEMPLATE", c.entry.spec ? std::string() : nativePath(c.templateRef)}, {"SOURCE", c.sourceId},
+                                   {"TEMPLATE", c.entry.spec ? std::string() : nativePath(c.templateRef)}, {"SOURCE", c.sourceId}, {"IMAGE", nativePath(c.image)},
                                    {"GIB", std::to_string(spec.diskGib)}, {"MIB", std::to_string(spec.memoryMib)}, {"CPUS", std::to_string(spec.cpus)},
                                    {"MAC", c.entry.mac}, {"SWITCH", c.network.hyperv}});
     const std::string id = said(o, "id");
@@ -170,6 +182,22 @@ VmPower HyperVHost::power(const std::string &id)
     if (state == "Off") return VmPower::Stopped;
     if (state == "Saved") return VmPower::Suspended;
     return state == "Running" || state == "Paused" ? VmPower::Running : VmPower::Unknown;
+}
+
+std::optional<std::vector<VmOther>> HyperVHost::others(std::string *why)
+{
+    const auto o = m_run(kList, {});
+    if (!o.ok()) { *why = failure("Hyper-V Get-VM", o); return std::nullopt; }
+    std::vector<VmOther> all;
+    for (const std::string &raw : Text::split(o.output, '\n')) {
+        const std::string line = Text::trimmed(raw);
+        const std::size_t a = line.find(' ', 3), b = a == std::string::npos ? a : line.find(' ', a + 1);
+        if (!line.starts_with("vm ") || b == std::string::npos) continue;
+        const std::string state = line.substr(a + 1, b - a - 1);
+        const VmPower power = state == "Off" ? VmPower::Stopped : state == "Saved" ? VmPower::Suspended : state == "Running" || state == "Paused" ? VmPower::Running : VmPower::Unknown;
+        all.push_back({line.substr(b + 1), {}, line.substr(3, a - 3), power});
+    }
+    return all;
 }
 
 VmSource HyperVHost::source(const std::string &id)

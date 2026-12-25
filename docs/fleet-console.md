@@ -307,7 +307,7 @@ the person there is warned and can put it off. It is applied once the machine ha
 
 **Virtual machines** creates, starts, stops, suspends, resumes and deletes VMs on a VM host, a machine whose owner turned `vms` on,
 and takes, goes back to and deletes their snapshots. The list is a form that shows only the fields each
-operation takes. What loses something has to be agreed to, and is then valid for an hour unless you choose otherwise. **Open…** and
+operation takes. A new one is made from an empty disk, a disk image, a template, a VM the agent made or, where the host's owner allows it, any VM there. What loses something has to be agreed to, and is then valid for an hour unless you choose otherwise. **Open…** and
 **Save as…** exchange the file with `updraftctl`. It reads "VMs: create lab01" on the Rollouts page, with one output line
 per VM. See [vms.md](vms.md).
 

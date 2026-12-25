@@ -49,7 +49,7 @@ VmListForm::Draft VmListForm::draftOf(const VmEntry &e)
 {
     Draft d;
     d.e = e;
-    d.from = e.spec ? "spec" : e.copyOf.empty() ? "template" : "copy_of";
+    d.from = !e.image.empty() ? "image" : e.spec ? "spec" : !e.fromVm.empty() ? "from_vm" : e.copyOf.empty() ? "template" : "copy_of";
     if (!e.spec) return d;
     d.arch = e.spec->arch;
     d.guest = e.spec->guest;
@@ -76,7 +76,9 @@ VmEntry VmListForm::entryOf(const Draft &d)
     e.spec.reset();
     if (d.from != "template") e.templateName.clear();
     if (d.from != "copy_of") e.copyOf.clear();
-    if (d.from != "spec") return e;
+    if (d.from != "image") e.image.clear();
+    if (d.from != "from_vm") e.fromVm.clear();
+    if (!hasSpec(d)) return e;
     e.spec = fleet::VmSpec{d.arch, number(d.cpus), number(d.memory), number(d.disk), d.guest};
     return e;
 }
@@ -89,7 +91,9 @@ QVariantMap VmListForm::valuesOf(const Draft &d)
     out.insert({{"hypervisor", q(d.e.hypervisor)}, {"from", q(d.from)}, {"mac", q(d.e.mac)}, {"network", q(d.e.network)}, {"boot", q(d.e.boot)}, {"start", d.e.start}});
     if (d.from == "template") out.insert(QStringLiteral("template"), q(d.e.templateName));
     else if (d.from == "copy_of") out.insert(QStringLiteral("copy_of"), q(d.e.copyOf));
-    else out.insert({{"spec.arch", q(d.arch)}, {"spec.guest", q(d.guest)}, {"spec.cpus", d.cpus}, {"spec.memory_mib", d.memory}, {"spec.disk_gib", d.disk}});
+    if (d.from == "from_vm") out.insert(QStringLiteral("from_vm"), q(d.e.fromVm));
+    if (d.from == "image") out.insert(QStringLiteral("image"), q(d.e.image));
+    if (hasSpec(d)) out.insert({{"spec.arch", q(d.arch)}, {"spec.guest", q(d.guest)}, {"spec.cpus", d.cpus}, {"spec.memory_mib", d.memory}, {"spec.disk_gib", d.disk}});
     return out;
 }
 
@@ -102,12 +106,12 @@ void VmListForm::raise(QString *number, int least)
 
 std::vector<std::string> VmListForm::bootsOf(const Draft &d)
 {
-    return d.from == "copy_of" ? std::vector<std::string>{"disk"} : Vms::bootsFor(d.e.hypervisor, d.from == "template");
+    return d.from == "copy_of" || d.from == "from_vm" || d.from == "image" ? std::vector<std::string>{"disk"} : Vms::bootsFor(d.e.hypervisor, d.from == "template");
 }
 
 void VmListForm::settle(Draft &d)
 {
-    if (!d.e.hypervisor.empty() && !Vms::installsEmpty(d.e.hypervisor) && d.from == "spec") d.from = "template";
+    if (!d.e.hypervisor.empty() && !Vms::installsEmpty(d.e.hypervisor) && hasSpec(d)) d.from = "template";
     const auto boots = bootsOf(d);
     if (std::find(boots.begin(), boots.end(), d.e.boot) == boots.end()) d.e.boot = boots.front();
 }
@@ -123,6 +127,8 @@ void VmListForm::put(const QString &field, const QVariant &value)
     else if (field == u"hypervisor") d.e.hypervisor = s;
     else if (field == u"from") d.from = s;
     else if (field == u"copy_of") d.e.copyOf = base::Text::lower(s);
+    else if (field == u"image") d.e.image = s;
+    else if (field == u"from_vm") d.e.fromVm = s;
     else if (field == u"template") d.e.templateName = s;
     else if (field == u"mac") d.e.mac = base::Text::replaceAll(base::Text::lower(s), "-", ":");
     else if (field == u"network") d.e.network = s;
@@ -140,11 +146,24 @@ void VmListForm::put(const QString &field, const QVariant &value)
     settle(d);
 }
 
+// An image that is not named yet would read as an empty disk.
+fleet::FieldProblems VmListForm::check(int index) const
+{
+    fleet::FieldProblems out = Vms::check(vms(), std::size_t(index));
+    const Draft &d = m_all.items().at(index).entry;
+    if (d.e.op == Op::Create && d.from == "image" && d.e.image.empty()) out.push_back({"image", "must be an image name the owner listed"});
+    if (d.e.op == Op::Create && d.from == "from_vm" && d.e.fromVm.empty()) {
+        std::erase_if(out, [](const fleet::FieldProblem &p) { return p.field == "template"; });   // read as a template without a name
+        out.push_back({"from_vm", "must be the name of a VM on the host"});
+    }
+    return out;
+}
+
 QVariantMap VmListForm::values() const { return m_all.current() ? valuesOf(*m_all.current()) : QVariantMap(); }
 
 QVariantMap VmListForm::labels() const
 {
-    return {{"op", tr("Operation")}, {"name", tr("Name")}, {"snapshot", tr("Snapshot")}, {"hypervisor", tr("Hypervisor")}, {"from", tr("Made from")}, {"template", tr("Template")}, {"copy_of", tr("Virtual machine")}, {"mac", tr("MAC address")},
+    return {{"op", tr("Operation")}, {"name", tr("Name")}, {"snapshot", tr("Snapshot")}, {"hypervisor", tr("Hypervisor")}, {"from", tr("Made from")}, {"template", tr("Template")}, {"copy_of", tr("Virtual machine")}, {"image", tr("Disk image")}, {"from_vm", tr("Virtual machine")}, {"mac", tr("MAC address")},
             {"network", tr("Network")}, {"boot", tr("Starts from")}, {"start", tr("Start it")}, {"spec.arch", tr("Architecture")}, {"spec.guest", tr("System")}, {"spec.cpus", tr("CPUs")},
             {"spec.memory_mib", tr("Memory in MiB")}, {"spec.disk_gib", tr("Disk in GiB")}};
 }
@@ -163,9 +182,25 @@ QVariantMap VmListForm::choices() const
     for (const std::string &h : Vms::hypervisors()) hosts << choice(q(h), hypervisorName(h));
     const Draft *d = m_all.current();
     const std::string hv = d ? d->e.hypervisor : std::string();
-    if (Vms::installsEmpty(hv)) from << choice(QStringLiteral("spec"), tr("An empty disk"));
-    from << choice(QStringLiteral("template"), tr("A template")) << choice(QStringLiteral("copy_of"), tr("A virtual machine the agent made"));
+    if (Vms::installsEmpty(hv)) from << choice(QStringLiteral("spec"), tr("An empty disk")) << choice(QStringLiteral("image"), tr("A disk image"));
+    from << choice(QStringLiteral("template"), tr("A template")) << choice(QStringLiteral("copy_of"), tr("A virtual machine the agent made"))
+         << choice(QStringLiteral("from_vm"), tr("Any virtual machine there"));
     return {{"op", ops}, {"hypervisor", hosts}, {"from", from}, {"boot", listed(d ? bootsOf(*d) : Vms::bootsFor(hv, false))}, {"spec.arch", listed(Vms::archs())}, {"spec.guest", listed(Vms::guests())}};
+}
+
+// Of hosts whose owner lets any VM be copied; for the chosen hypervisor, or for all while none is chosen.
+QStringList VmListForm::othersOn(const std::string &hypervisor) const
+{
+    const QString key = QStringLiteral("vms.others.") + q(hypervisor);
+    QStringList out;
+    for (const QJsonValue &m : m_machines) {
+        const QJsonObject facts = m[u"facts"].toObject();
+        for (auto it = facts.begin(); it != facts.end(); ++it)
+            if (it.key() == key || it.key().startsWith(hypervisor.empty() ? key : key + QLatin1Char('.'))) out += it.value().toString().split(QLatin1Char('/'), Qt::SkipEmptyParts);
+    }
+    out.removeDuplicates();
+    out.sort(Qt::CaseInsensitive);
+    return out;
 }
 
 // The VMs, templates and networks machines say they have, and the snapshots of the one that is named.
@@ -175,7 +210,7 @@ QVariantMap VmListForm::offers() const
     if (!d) return {};
     const QStringList known = PushPlanner::factKeys(m_machines, QStringLiteral("vm."), {QString()});
     if (d->e.op == Op::Create)
-        return {{"copy_of", known}, {"template", PushPlanner::factWords(m_machines, QStringLiteral("vms.templates"))}, {"network", PushPlanner::factWords(m_machines, QStringLiteral("vms.networks"))}};
+        return {{"copy_of", known}, {"template", PushPlanner::factWords(m_machines, QStringLiteral("vms.templates"))}, {"image", PushPlanner::factWords(m_machines, QStringLiteral("vms.images"))}, {"from_vm", othersOn(d->e.hypervisor)}, {"network", PushPlanner::factWords(m_machines, QStringLiteral("vms.networks"))}};
     QVariantMap out{{"name", known}};
     if (d->e.op != Op::Revert && d->e.op != Op::DeleteSnapshot) return out;
     QStringList snapshots;

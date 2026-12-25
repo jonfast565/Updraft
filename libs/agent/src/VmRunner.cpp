@@ -1,6 +1,7 @@
 #include "updraft/agent/VmRunner.h"
 
 #include "updraft/agent/BootDisk.h"
+#include "updraft/agent/DiskImage.h"
 #include "updraft/agent/HyperVHost.h"
 #include "updraft/agent/LibvirtHost.h"
 #include "updraft/agent/ProxmoxHost.h"
@@ -38,10 +39,33 @@ VmRunner::VmRunner(io::Scheduler &scheduler, Options options, Host host, const s
     m_opt.hosts["proxmox"] = std::make_shared<ProxmoxHost>(c.proxmox, ProxmoxApi::overHttps(c.proxmox), quitting);
 }
 
+// The names of the host's own VMs, for whoever may copy them: read aside, since a hypervisor may take its time.
+void VmRunner::look()
+{
+    if (!m_opt.config.enabled || !m_opt.config.copyAny || m_looking) return;
+    if (m_looker.joinable()) m_looker.join();   // the last one has already posted its result
+    m_looking = true;
+    std::vector<std::pair<std::string, std::shared_ptr<VmHost>>> hosts;
+    for (const std::string &h : m_opt.config.hypervisors) if (const auto it = m_opt.hosts.find(h); it != m_opt.hosts.end() && mayDrive(h)) hosts.push_back(*it);
+    m_looker = std::thread([this, alive = m_alive, hosts] {
+        std::map<std::string, std::vector<std::string>> found;
+        for (const auto &[hypervisor, host] : hosts) {
+            std::string why;
+            for (const VmOther &o : host->others(&why).value_or(std::vector<VmOther>{})) if (fleet::Vms::validOtherName(o.name)) found[hypervisor].push_back(o.name);
+        }
+        m_scheduler.post([this, alive, found] {
+            if (!*alive) return;
+            m_others = found;
+            m_looking = false;
+        });
+    });
+}
+
 VmRunner::~VmRunner()
 {
     *m_alive = false;
     *m_quitting = true;   // a snapshot can take hours: its tool goes on without the agent
+    if (m_looker.joinable()) m_looker.join();
     if (m_worker.joinable()) m_worker.join();   // hypervisor tools are not killed halfway through making a VM
 }
 
@@ -91,8 +115,20 @@ std::string VmRunner::archOf(const fleet::VmEntry &e) { return e.spec ? e.spec->
 
 bool VmRunner::mayDrive(const std::string &hypervisor) const { return m_opt.userScope || fleet::Vms::overNetwork(hypervisor); }
 
+// An image on Proxmox is a volume of the server. Hyper-V reads its own format only, and a seed disk can be made for neither.
+std::string VmRunner::imageRefusal(const fleet::VmEntry &e) const
+{
+    const auto it = m_opt.config.images.find(e.image);
+    if (it == m_opt.config.images.end()) return "image";
+    const auto &[file, format, seed, volume] = it->second;
+    if ((e.hypervisor == "proxmox" ? volume : file).empty() || (e.hypervisor == "hyperv" && format != "vhdx")) return "image";
+    return !seed.empty() && (e.hypervisor == "proxmox" || e.hypervisor == "hyperv") ? "image-seed" : "";
+}
+
 std::string VmRunner::sourceRefusal(const fleet::VmEntry &e) const
 {
+    if (!e.image.empty()) return imageRefusal(e);
+    if (!e.fromVm.empty()) return m_opt.config.copyAny ? "" : "copy-off";
     if (!e.templateName.empty()) return m_opt.config.templates.contains(e.templateName) ? "" : "template";
     if (e.copyOf.empty()) return {};
     const OwnedVm *source = find(e.copyOf);
@@ -238,13 +274,35 @@ std::optional<VmRunner::Step> VmRunner::copyProblem(VmHost &host, const OwnedVm 
     VmPower power = host.power(source.id);
     // UTM calls a VM it saved to disk stopped
     if (source.hypervisor == "utm" && power == VmPower::Stopped && source.lastOp == "suspended") power = VmPower::Suspended;
+    return power == VmPower::Stopped ? copyProblem(power, host.source(source.id)) : copyProblem(power, {});
+}
+
+std::optional<VmRunner::Step> VmRunner::copyProblem(VmPower power, const VmSource &size) const
+{
     if (power == VmPower::Unknown) return Step{"failed", "source-state", fleet::Vms::copyReason("source-state")};
     if (power != VmPower::Stopped) return Step{"failed", "source-on", "it is " + VmSnapshots::powerText(power) + ": shut it down first"};
-    const VmSource size = host.source(source.id);
     if (size.diskBytes > std::int64_t(m_opt.config.maxDiskGib) * 1024 * 1024 * 1024)
         return Step{"failed", "source-disk", "its disk has " + base::Text::bytesIec(double(size.diskBytes)) + " and the owner allows " + std::to_string(m_opt.config.maxDiskGib) + " GiB"};
     if (size.copyBytes < 0 || size.freeBytes < 0 || size.copyBytes + VmSnapshots::kReserveBytes <= size.freeBytes) return std::nullopt;
     return Step{"failed", "disk-space", "the copy needs " + base::Text::bytesIec(double(size.copyBytes + VmSnapshots::kReserveBytes)) + " and there is " + base::Text::bytesIec(double(size.freeBytes)) + " free"};
+}
+
+// The hypervisor's own list is asked each time, right before the copy: names are not the agent's to keep.
+std::optional<VmRunner::Step> VmRunner::findOther(VmHost &host, const fleet::VmEntry &e, VmCreate *c) const
+{
+    const auto no = [&](const std::string &code, const std::string &detail = {}) { return Step{"failed", code, "“" + e.fromVm + "”: " + (detail.empty() ? fleet::Vms::copyReason(code) : detail)}; };
+    std::string why;
+    auto all = host.others(&why);
+    if (!all) return no("tool", why);
+    std::erase_if(*all, [&](const VmOther &o) { return o.name != e.fromVm; });
+    if (all->size() != 1) return no(all->empty() ? "no-source" : "source-ambiguous");
+    const VmOther &vm = all->front();
+    c->templateRef = vm.templateRef;
+    c->sourceId = vm.sourceId;
+    const std::string id = vm.sourceId.empty() ? vm.templateRef : vm.sourceId;
+    const VmPower power = vm.power == VmPower::Unknown ? host.power(id) : vm.power;
+    const auto wrong = copyProblem(power, vm.size.diskBytes < 0 ? host.source(id) : vm.size);
+    return wrong ? std::optional(no(wrong->code, wrong->detail)) : std::nullopt;
 }
 
 // Nothing is left of a copy that failed, unless it cannot be deleted either: then it stays the agent's own.
@@ -257,6 +315,22 @@ void VmRunner::discard(VmHost &host, const std::string &id, Step *failed, const 
     failed->detail += "; what was copied is still there: " + why;
 }
 
+// The new VM's disk, from an image the owner listed, and the seed disk beside it.
+std::optional<VmRunner::Step> VmRunner::fromImage(const VmHost &host, const fleet::VmEntry &e, VmCreate *c) const
+{
+    const AgentConfig::Vms::Image &image = m_opt.config.images.at(e.image);
+    if (host.diskFormat().empty()) { c->image = e.hypervisor == "proxmox" ? image.proxmox : image.file; return std::nullopt; }
+    const std::string base = base::Fs::utf8(base::Fs::path(c->dir) / e.name);
+    if (!image.seed.empty()) {
+        c->bootDisk = base + "-seed.img";
+        if (const std::string why = BootDisk::writeSeed(c->bootDisk, e.name, image.seed); !why.empty()) return Step{"failed", "image-seed", why};
+    }
+    c->disk = base + "-disk." + host.diskFormat();
+    const auto exec = m_opt.imageTool ? m_opt.imageTool : VmHost::processExec(VmHost::kSnapshotTimeoutMs, {}, true);
+    const auto p = DiskImage(m_opt.config.qemuImg, exec).write(image.file, image.format, c->disk, host.diskFormat(), e.spec->diskGib);
+    return p.code.empty() ? std::nullopt : std::optional(Step{"failed", p.code, e.image + ": " + p.detail});
+}
+
 // Made, its MAC read back (a hypervisor that picked another one fails the entry, the VM kept so it can be deleted),
 // then started when asked. The boot disk is written for this VM and removed once the hypervisor has its copy.
 VmRunner::Step VmRunner::create(const fleet::VmEntry &e, OutputChunker &out)
@@ -265,8 +339,10 @@ VmRunner::Step VmRunner::create(const fleet::VmEntry &e, OutputChunker &out)
     if (!host) return {"failed", "hypervisor-off", e.hypervisor + " is not available here"};
     VmCreate c{e, m_opt.config.dir, e.templateName.empty() ? std::string() : m_opt.config.templates.at(e.templateName), {},
                m_opt.config.networks.at(e.network)};
-    const bool copy = !e.copyOf.empty();
-    if (copy) {
+    const bool copy = !e.copyOf.empty() || !e.fromVm.empty();
+    if (!e.fromVm.empty()) {
+        if (const auto wrong = findOther(*host, e, &c)) return *wrong;
+    } else if (copy) {
         const OwnedVm *source = seen(e.copyOf);
         if (!source || source->hypervisor != e.hypervisor) return {"failed", "no-source", fleet::Vms::copyReason("no-source")};
         c.sourceId = source->id;
@@ -281,8 +357,9 @@ VmRunner::Step VmRunner::create(const fleet::VmEntry &e, OutputChunker &out)
         if (const std::string why = BootDisk::write(c.bootDisk, archEnum, m_opt.ipxeFor.at(arch), m_opt.bootUrl); !why.empty())
             return {"failed", "boot", why};
     }
-    const VmCreated made = host->create(c);
-    if (!c.bootDisk.empty()) base::Fs::remove(c.bootDisk);
+    const auto noImage = e.image.empty() ? std::nullopt : fromImage(*host, e, &c);
+    const VmCreated made = noImage ? VmCreated{{}, {}, noImage->code, noImage->detail} : host->create(c);
+    for (const std::string &file : {c.bootDisk, c.disk}) if (!file.empty()) base::Fs::remove(file);   // what the host did not take
     Step failed{"failed", made.code, made.error};
     if (made.code.empty() && made.mac != e.mac) failed = {"failed", "mac", e.hypervisor + " gave it " + (made.mac.empty() ? std::string("no MAC") : made.mac) + ", not " + e.mac};
     if (copy && !failed.code.empty() && !made.unfinished) {
@@ -293,9 +370,9 @@ VmRunner::Step VmRunner::create(const fleet::VmEntry &e, OutputChunker &out)
     if (!made.id.empty()) record(vm, true);
     if (!failed.code.empty()) return failed;
     const std::string what = e.spec ? arch + ", " + std::to_string(e.spec->cpus) + " CPUs, " + std::to_string(e.spec->memoryMib) + " MiB, " +
-                                          std::to_string(e.spec->diskGib) + " GiB"
-                                    : copy ? "copy of " + e.copyOf : "from " + e.templateName;
-    out.add("out", e.name + ": created on " + e.hypervisor + " (" + what + "), " + e.mac + " on " + e.network + (c.bootDisk.empty() ? "" : ", iPXE boot disk") + "\n");
+                                          std::to_string(e.spec->diskGib) + " GiB" + (e.image.empty() ? "" : ", from " + e.image)
+                                    : copy ? "copy of " + e.copyOf + e.fromVm : "from " + e.templateName;
+    out.add("out", e.name + ": created on " + e.hypervisor + " (" + what + "), " + e.mac + " on " + e.network + (c.bootDisk.empty() ? "" : e.image.empty() ? ", iPXE boot disk" : ", with a seed disk") + "\n");
     if (!e.start) return {"applied", {}, {}};
     if (const std::string why = host->start(made.id); !why.empty()) return {"failed", "tool", why};
     vm.lastOp = "started";

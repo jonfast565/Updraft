@@ -192,6 +192,7 @@ struct VirtualBox {
         if (a[0] == "clonevm" && !copied.first.empty()) vms[after(a, "--uuid")].insert(copied);
         if (a[0] == "createmedium" || a[0] == "convertfromraw" || a[0] == "closemedium") return answer({});
         if (a[0] == "startvm") return locked-- > 0 ? answer({}, 1, "VBoxManage: error: The machine 'lab01' is already locked by a session (or being locked or unlocked)\n") : answer({});
+        if (a[0] == "sharedfolder") return answer({});
         if (!vms.contains(a[1]) && a[0] != "createvm" && a[0] != "clonevm") return answer({}, 1, "VBoxManage: error: Could not find a registered machine\n");
         if (a[0] == "modifyvm") vms[a[1]]["macaddress1"] = Text::upperUnicode(after(a, "--mac-address1"));
         if (a[0] == "storageattach") vms[a[1]]["\"SATA-" + after(a, "--port") + "-0\""] = after(a, "--medium");
@@ -452,6 +453,63 @@ public:
         UPDRAFT_COMPARE(VirtualBoxHost::mebibytes(said, "Size on disk:"), std::int64_t(2));
         for (const char *bad : {"", "Capacity:", "Capacity: x MBytes", "Capacity: -4 MBytes", "Capacity: 99999999999 MBytes", "Capacity: 4 GBytes"})
             REQUIRE_MESSAGE(VirtualBoxHost::mebibytes(bad, "Capacity:") == -1, bad);
+    }
+
+    // Every VM each of them knows, by the reference create() takes.
+    void theyListTheirVms()
+    {
+        std::string why, said;
+        int code = 0;
+        const VmHost::Exec exec = [&](const std::string &, const std::vector<std::string> &) { return answer(said, code, code ? "no\n" : ""); };
+        const auto show = [&](VmHost &host) {
+            std::string out;
+            for (const VmOther &o : host.others(&why).value_or(std::vector<VmOther>{})) out += o.name + "|" + o.templateRef + "|" + o.sourceId + "|" + std::to_string(int(o.power)) + "\n";
+            return out;
+        };
+        UtmHost utm(exec);
+        said = "A1-B2 stopped Windows 11\nC3-D4 started x\n\nbroken\n";
+        UPDRAFT_COMPARE(show(utm), std::string("Windows 11||A1-B2|1\nx||C3-D4|3\n"));
+        REQUIRE(Text::contains(UtmHost::kList, "is not running"));
+        VirtualBoxHost box("/v/VBoxManage", exec, exec, [](int) {});
+        said = "\"Win \"7\" {x}\" {0c0c0c0c-1111-2222-3333-444444444444}\n<inaccessible>\n";
+        UPDRAFT_COMPARE(show(box), std::string("Win \"7\" {x}|0c0c0c0c-1111-2222-3333-444444444444||0\n"));
+        LibvirtHost virt("/l/virsh", "/l/qemu-img", exec);
+        said = "lab01\nMy VM\n--all\n\n";
+        UPDRAFT_COMPARE(show(virt), std::string("lab01|lab01||0\nMy VM|My VM||0\n"));
+        HyperVHost hyperv([&](const std::string &, const HyperVHost::Values &) { return answer(said, code); });
+        said = "vm 1111-2222 Off Windows 11\r\nvm 3333 Saved b\r\nnoise\r\n";
+        UPDRAFT_COMPARE(show(hyperv), std::string("Windows 11||1111-2222|1\nb||3333|2\n"));
+        code = 1;
+        for (VmHost *h : std::initializer_list<VmHost *>{&utm, &box, &virt, &hyperv}) { why.clear(); REQUIRE((!h->others(&why) && !why.empty())); }
+
+        Tart t;
+        t.vms["mine"] = {};
+        UPDRAFT_COMPARE(show(t.host), std::string("mine|mine||1\n"));
+
+        test::TempDir home;
+        const std::string vms = home.path() + "/Virtual Machines.localized/", listed = home.path() + "/elsewhere/a.vmx";
+        for (const std::string &folder : {vms + "One.vmwarevm", home.path() + "/elsewhere", home.path() + "/Library/Application Support/VMware Fusion"}) REQUIRE(base::Fs::makeDirs(folder));
+        REQUIRE(base::Fs::writeFileAtomic(vms + "One.vmwarevm/One.vmx", "displayName = \"Windows 11\"\n"));
+        REQUIRE(base::Fs::writeFileAtomic(listed, "memsize = \"1\"\n"));
+        REQUIRE(base::Fs::writeFileAtomic(home.path() + "/Library/Application Support/VMware Fusion/vmInventory",
+                                          "vmlist1.config = \"" + listed + "\"\nvmlist2.config = \"" + home.path() + "/gone.vmx\"\nvmlist3.config = \"\"\nvmlist4.config = \"" + vms + "One.vmwarevm/One.vmx\"\n"));
+        FusionHost fusion("/f/vmcli", "/f/vmrun", exec, {}, {}, home.path());
+        UPDRAFT_COMPARE(show(fusion), "Windows 11|" + vms + "One.vmwarevm/One.vmx||0\na|" + listed + "||0\n");
+    }
+
+    // Folders the owner shares with the original stay the original's.
+    void aStrangersCopySharesNothing()
+    {
+        test::TempDir dir;
+        VirtualBox v;
+        v.vms["Windows 11"] = {{"name", "Windows 11"}, {"VMState", "poweroff"}};
+        v.copied = {"SharedFolderNameMachineMapping1", "home"};
+        VmCreate c = request(dir.path(), "virtualbox");
+        c.entry.spec.reset();
+        c.entry.fromVm = c.templateRef = "Windows 11";
+        const VmCreated made = v.host.create(c);
+        REQUIRE_MESSAGE(made.code.empty(), made.error);
+        UPDRAFT_COMPARE(v.line("sharedfolder"), "sharedfolder remove " + made.id + " --name home");
     }
 
     void hyperVMakesAndDeletes()
@@ -1150,6 +1208,8 @@ UPDRAFT_CASE(TstVmHosts, libvirtCopiesATemplate)
 UPDRAFT_CASE(TstVmHosts, libvirtCopiesItsOwn)
 UPDRAFT_CASE(TstVmHosts, othersCopyTheirOwn)
 UPDRAFT_CASE(TstVmHosts, saysWhatACopyTakes)
+UPDRAFT_CASE(TstVmHosts, theyListTheirVms)
+UPDRAFT_CASE(TstVmHosts, aStrangersCopySharesNothing)
 UPDRAFT_CASE(TstVmHosts, hyperVMakesAndDeletes)
 UPDRAFT_CASE(TstVmHosts, hyperVFailures)
 UPDRAFT_CASE(TstVmHosts, hyperVScriptsAreSound)

@@ -295,6 +295,32 @@ SettingShape templates()
     return s;
 }
 
+// By the rules the agent reads them with (AgentConfig).
+SettingShape images()
+{
+    static const char *const kVolume = R"([A-Za-z0-9_][A-Za-z0-9_.-]*:import/[A-Za-z0-9_][A-Za-z0-9_.-]*\.(qcow2|raw|vmdk))";
+    SettingShape s;
+    s.layout = SettingShape::Named;
+    s.entry = tr("Disk image");
+    s.nameProblem = &vmName;
+    s.parts = {text("file", "File", &Rules::path, "On the machine with the hypervisor: .qcow2, .raw, .vmdk or .vhdx."),
+               choice("format", "Format", {tr("As its name says"), "qcow2", "raw", "vmdk", "vhdx"}, {Json(), "qcow2", "raw", "vmdk", "vhdx"}, "For a name like .img."),
+               text("seed", "First start (cloud-init)", &Rules::path, "A user-data file, such as one that lets you sign in. Empty: none."),
+               text("proxmox", "On Proxmox", [](const QString &t) { return Rules::matches(t, kVolume, QT_TRANSLATE_NOOP("SettingShape", "<storage>:import/<file>, a .qcow2, .raw or .vmdk.")); }, "<storage>:import/<file>")};
+    s.problem = [](const Json &all) {
+        for (const auto &[name, image] : all.object()) {
+            const std::string file = image["file"].asString();
+            const QString at = q(name) + QStringLiteral(": ");
+            if (file.empty() && image["proxmox"].asString().empty()) return at + tr("Fill in: File");
+            static const QRegularExpression says(QStringLiteral("\\.(qcow2|raw|vmdk|vhdx)$"), QRegularExpression::CaseInsensitiveOption);
+            if (!file.empty() && image["format"].asString().empty() && !says.match(q(file)).hasMatch()) return at + tr("Its name does not say the format.");
+        }
+        return QString();
+    };
+    s.words = [](const Json &i) { return q(i["file"].asString().empty() ? i["proxmox"].asString() : i["file"].asString()); };
+    return s;
+}
+
 // A network's name on each hypervisor, by the rules of the agent's hosts.
 std::vector<Part> networkParts()
 {
@@ -334,7 +360,7 @@ SettingShape networks()
 const std::map<std::string, SettingShape> &shapes()
 {
     static const std::map<std::string, SettingShape> all{{"maintenance_window", window()}, {"restart.window", window()}, {"install_schedule", schedule()}, {"nearby", nearby()},
-                                                         {"products", products()}, {"collect.entries", entries()}, {"vms.templates", templates()}, {"vms.networks", networks()}};
+                                                         {"products", products()}, {"collect.entries", entries()}, {"vms.templates", templates()}, {"vms.networks", networks()}, {"vms.images", images()}};
     return all;
 }
 
