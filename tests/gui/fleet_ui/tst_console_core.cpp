@@ -532,11 +532,14 @@ public:
         World d(&ring.fleet);
         d.core.fleetTrust()->refresh();
         d.answer = KeyRef::file(ring.file("signing.key", ring.key).toStdString());
+        int offered = 0;
+        QObject::connect(&d.core, &ConsoleCore::answersExpected, &d.core, [&] { ++offered; });
         d.core.requestControl(ConsoleCore::jobCommand(JobOp::Stop, "cmd-1", {kId}, 0), "Stop it.");
         REQUIRE(d.asked.last().contains("Needs two signatures"));
         UPDRAFT_TRY(d.heard("Signed first"), 10000);
         UPDRAFT_TRY_COMPARE(int(d.core.pending()->waiting().size()), 1, 10000);
         UPDRAFT_COMPARE(SignerText::describe(d.core.pending()->waiting()[0].command()), QString("Job control: stop cmd-1"));
+        UPDRAFT_COMPARE(offered, 0);
         UPDRAFT_COMPARE(d.sent(), 0);
         // decided by nobody while no window can show it
         d.core.pending()->setAsk({});

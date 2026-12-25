@@ -152,7 +152,8 @@ void ConsoleCore::connectDesks()
 void ConsoleCore::findMachines(const QString &where, Found done)
 {
     m_client->poll(QStringLiteral("/admin/machines?where=") + QString::fromLatin1(QUrl::toPercentEncoding(where)), [where, done = std::move(done)](int status, const QJsonObject &body) {
-        if (status != 200) return done(status == 0 ? QStringLiteral("Can't reach the fleet server.") : body.value(u"message").toString(), {}, 0);
+        const QString said = body.value(u"message").toString();   // a proxy in between says nothing: that is still no answer
+        if (status != 200) return done(status == 0 ? QStringLiteral("Can't reach the fleet server.") : said.isEmpty() ? QStringLiteral("The server answered %1.").arg(status) : said, {}, 0);
         if (body.value(u"where").toString() != where) return done(QStringLiteral("This server is too old to search by a condition."), {}, 0);
         QStringList ids;
         for (const QJsonValue &m : body.value(u"machines").toArray()) ids << m.toObject().value(u"id").toString();

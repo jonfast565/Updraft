@@ -200,16 +200,26 @@ public:
         ScriptsDesk *d = w->desk()->scripts();
         const std::string a = w->quietly(w->script("sh", "echo hi\n"));
         w->finish(a, ScriptWorld::kMac, 0);
+        const std::string b = w->quietly(w->script("sh", "echo ho\n", ScriptWorld::kPc));
+        w->finish(b, ScriptWorld::kPc, 0);
         w->desk()->setPlace(ConsoleDesk::Scripts);
-        UPDRAFT_TRY_COMPARE(d->list()->count(), 1, 10000);
+        UPDRAFT_TRY_COMPARE(d->list()->count(), 2, 10000);
+        d->chooseAll();
         REQUIRE(!QuickLook::item(w->w(), "stale"));
         w->owned.reset();
         d->retry();
         UPDRAFT_TRY(QuickLook::text(w->w(), "stale").startsWith("Not updated since "), 20000);
-        UPDRAFT_COMPARE(d->list()->count(), 1);
+        UPDRAFT_COMPARE(d->list()->count(), 2);
+        UPDRAFT_COMPARE(d->chosen(), 2);
         REQUIRE(QuickLook::enabled(w->w(), "staleRetry"));
         w->look("scripts-6-old");
+        d->setSearch("Front");                                         // a job out of sight is not stopped along with the others
+        UPDRAFT_COMPARE(d->chosen(), 1);
+        UPDRAFT_COMPARE(d->cursor(), d->list()->rows()[0].value("key").toString());
+        d->setSearch({});
+        d->chooseAll();
         d->setSearch("zzz");
+        UPDRAFT_COMPARE(d->chosen(), 0);
         UPDRAFT_COMPARE(d->state(), int(ScriptsDesk::NoMatch));
         d->setSearch({});
         d->showMachine(ScriptWorld::kPc);                              // of which nothing is known

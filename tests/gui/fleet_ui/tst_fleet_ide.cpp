@@ -41,7 +41,7 @@ public:
         using quick_style::WindowPlace;
         QTemporaryDir dir;
         QSettings settings(dir.filePath("s.ini"), QSettings::IniFormat);
-        const QRect place(40, 50, 700, 500);
+        const QRect place(140, 150, 700, 500);   // well below a Mac's menu bar
         const auto open = [&] {
             auto w = std::make_unique<QWindow>();
             w->resize(300, 200);

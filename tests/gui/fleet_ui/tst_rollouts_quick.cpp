@@ -390,7 +390,7 @@ public:
     void aCommandSaysHowFarItIs()
     {
         const auto far = [](const char *json, int targeted) { return CommandsDesk::progress(QJsonDocument::fromJson(json).object(), targeted); };
-        UPDRAFT_COMPARE(far(R"({"applied":26,"failed":1,"refused":1,"running":3})", 40), QString("28 of 40"));
+        UPDRAFT_COMPARE(far(R"({"applied":26,"failed":1,"refused":1,"running":3})", 40), QString("28 of 40 finished"));
         UPDRAFT_COMPARE(far(R"({"applied":40})", 40), QString());
         UPDRAFT_COMPARE(far(R"({"applied":0})", 0), QString());                  // nobody known: nothing to count
         World w;
@@ -406,7 +406,7 @@ public:
         const std::string id = w.commands()->chosen().toStdString();
         for (int i = 0; i < 3; ++i) w.post(R"({"type":"command_result","machine":")" + World::machine(i) + R"(","command":")" + id + R"(","outcome":")" + (i ? "applied" : "failed") + R"(","code":"","final":true})");
         w.client.refresh();
-        UPDRAFT_TRY_COMPARE(w.commands()->list()->rows()[0].value("line").toString().section(", ", -1), QString("3 of 8"), 10000);
+        UPDRAFT_TRY_COMPARE(w.commands()->list()->rows()[0].value("line").toString().section(", ", -1), QString("3 of 8 finished"), 10000);
         const auto fact = [&w](const char *key) { const int row = w.commands()->facts()->rowOf(QLatin1String(key)); return row < 0 ? QString() : w.commands()->facts()->rows()[row].value("value").toString(); };
         UPDRAFT_COMPARE(fact("silent"), QString("5"));
         UPDRAFT_COMPARE(fact("by"), QString("Kim"));

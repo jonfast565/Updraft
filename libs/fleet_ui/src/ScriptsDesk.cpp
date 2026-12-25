@@ -104,7 +104,9 @@ void ScriptsDesk::rebuild()
                             {"tone", int(CommandOutput::toneOf(j))}, {"when", QLocale().toString(when, tr("MMM d, HH:mm"))}, {"chosen", m_chosen.contains(key)}};
     }
     m_list.put(rows);
-    if (m_problem.isEmpty()) m_chosen.intersect(there);   // back from a failure, the same ones are chosen
+    if (m_problem.isEmpty() || !m_jobs.isEmpty()) m_chosen.intersect(there);   // what is not seen is not chosen; back from a failure with nothing to see, the same ones are
+    if (!m_chosen.isEmpty() && !m_chosen.contains(m_cursor))
+        for (const QVariantMap &r : rows) if (const QString key = r.value(QStringLiteral("key")).toString(); m_chosen.contains(key)) { m_cursor = m_anchor = key; break; }
     if (m_chosen.isEmpty() && !rows.isEmpty()) return choose(rows.first().value(QStringLiteral("key")).toString());   // the newest, so there is something to read
     follow();
 }

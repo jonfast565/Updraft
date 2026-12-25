@@ -976,7 +976,9 @@ public:
         world.desk()->scripts()->setKind(ScriptsDesk::Everything);
         world.desk()->compliance()->setView(ComplianceDesk::History);
         world.desk()->activity()->setView(ActivityDesk::Record);
+        world.desk()->sending()->setShowResults(true);
         world.made->saveView(kept);
+        world.desk()->sending()->setShowResults(false);
         world.desk()->rollouts()->setView(RolloutsDesk::Staged);
         world.desk()->scripts()->setKind(ScriptsDesk::Scripts);
         world.desk()->compliance()->setView(ComplianceDesk::Failing);
@@ -989,6 +991,7 @@ public:
         UPDRAFT_COMPARE(world.machines()->status(), QString("Online"));
         UPDRAFT_COMPARE(world.machines()->sortColumn(), int(MachinesDesk::Compliance));
         REQUIRE(world.machines()->descending());
+        REQUIRE(world.desk()->sending()->showResults());
         UPDRAFT_COMPARE(world.desk()->rollouts()->view(), int(RolloutsDesk::Commands));
         UPDRAFT_COMPARE(world.desk()->scripts()->kind(), int(ScriptsDesk::Everything));
         UPDRAFT_COMPARE(world.desk()->compliance()->view(), int(ComplianceDesk::History));

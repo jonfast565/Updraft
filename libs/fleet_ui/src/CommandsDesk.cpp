@@ -33,7 +33,7 @@ CommandsDesk::State CommandsDesk::stateOf(const QJsonObject &c, int targeted)
 QString CommandsDesk::progress(const QJsonObject &c, int targeted)
 {
     const int done = c.value(u"applied").toInt() + c.value(u"failed").toInt() + c.value(u"refused").toInt();
-    return done < targeted ? tr("%1 of %2").arg(done).arg(targeted) : QString();
+    return done < targeted ? tr("%1 of %2 finished").arg(done).arg(targeted) : QString();
 }
 
 QString CommandsDesk::whom(const QJsonObject &c, const QJsonArray &machines)

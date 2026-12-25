@@ -3,6 +3,7 @@
 
 #include <QJsonObject>
 #include <QMap>
+#include <QSet>
 
 #include <algorithm>
 #include <optional>
@@ -11,12 +12,13 @@ namespace updraft::fleet_ui {
 
 QList<ProductList::Product> ProductList::of(const QJsonArray &machines)
 {
-    QMap<QString, QMap<QString, QStringList>> counts;   // product -> version -> machines
+    struct Has { QString machine, channel; };
+    QMap<QString, QMap<QString, QList<Has>>> counts;   // product -> version -> machines
     QMap<QString, int> vendor;
     for (const QJsonValue &m : machines)
         for (const QJsonValue &p : m.toObject().value(u"products").toArray()) {
             const QJsonObject o = p.toObject();
-            counts[o.value(u"product").toString()][o.value(u"installed").toString()] << m[u"id"].toString();
+            counts[o.value(u"product").toString()][o.value(u"installed").toString()] << Has{m[u"id"].toString(), o.value(u"channel").toString()};
             if (o.value(u"delivery").toString() == u"vendor") vendor[o.value(u"product").toString()]++;
         }
     QList<Product> out;
@@ -35,8 +37,14 @@ QList<ProductList::Product> ProductList::of(const QJsonArray &machines)
             if (va && vb) return *va > *vb;
             return bool(va) > bool(vb);
         });
-        for (const auto &s : p.versions) if (s.version != p.newest) p.behind += s.machines;
-        for (auto v = it->cbegin(); v != it->cend(); ++v) if (v.key() != p.newest) p.late += *v;
+        QSet<QString> channels;   // that have the newest: a machine on another one is not behind, it gets other versions
+        for (const Has &h : it->value(p.newest)) if (best) channels << h.channel;
+        for (auto v = it->cbegin(); v != it->cend(); ++v) {
+            const auto ver = QtVersion::parse(v.key());
+            if (!ver || !best || !(*best > *ver)) continue;   // not installed, or nobody can say
+            for (const Has &h : *v) if (channels.contains(h.channel)) p.late << h.machine;
+        }
+        p.behind = int(p.late.size());
         out.append(p);
     }
     return out;

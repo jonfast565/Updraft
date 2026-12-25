@@ -76,6 +76,7 @@ struct World {
     std::map<std::string, std::string> answers;
     std::map<std::string, int> asked;                      // by path without its query; under the server's lock
     std::atomic<int> requests = 0, details = 0;
+    std::atomic<bool> down = false;                        // it answers, but with a problem
     test::TestHttpServer server;
     QtFleetClient client;
     ConsoleCore core{&client};
@@ -111,7 +112,8 @@ struct World {
         const auto it = answers.find(path);
         std::string body = it == answers.end() ? "{}" : it->second;
         if (path.starts_with("/admin/machines/")) body = Json().set("id", path.substr(16)).set("facts", Json(Json::Object{})).set("findings", Json(Json::Array{})).dump();
-        const int status = path == "/admin/live" ? 404 : 200;
+        const int status = path == "/admin/live" ? 404 : down ? 503 : 200;
+        if (const auto where = r.target.find("?where="); where != std::string::npos) body = Json().set("where", QUrl::fromPercentEncoding(QByteArray::fromStdString(r.target.substr(where + 7))).toStdString()).set("machines", Json(Json::Array{Json().set("id", LargeFleet::id(3))})).dump();
         c->write(test::TestHttpServer::statusLine(status) + "Content-Type: application/json\r\nContent-Length: " + std::to_string(body.size()) + "\r\nConnection: close\r\n\r\n" + body);
         c->close();
     }
@@ -216,6 +218,59 @@ public:
         CHECK(again == 0);
     }
 
+    // The server had a problem and is back with the same machines: what says that it is old goes, without anybody asking.
+    void whatIsOldIsAskedForAgain()
+    {
+        World w;
+        auto *m = w.machines();
+        m->find("disk.free < 10 GB", true);
+        UPDRAFT_TRY_COMPARE(m->list()->count(), 1, 10000);
+        m->list()->choose(QString::fromStdString(LargeFleet::id(3)));
+        UPDRAFT_TRY(m->detail()->known(), 10000);
+        w.down = true;
+        w.client.refresh();
+        m->again();
+        m->detail()->ask();
+        UPDRAFT_TRY((m->stale() && !m->detail()->stale().isEmpty()), 10000);
+        w.rest();
+        w.down = false;
+        w.client.refresh();
+        UPDRAFT_TRY(!m->stale(), 10000);
+        UPDRAFT_TRY(m->detail()->stale().isEmpty(), 10000);
+        UPDRAFT_COMPARE(m->found(), QString("Holds for 1 machine"));
+        UPDRAFT_COMPARE(m->chosen(), 1);
+    }
+
+    // Before the first answer, and without one, the overview and the commands don't look like an empty fleet's.
+    void nothingKnownIsNotAnEmptyFleet()
+    {
+        World w;
+        QtFleetClient client;
+        ConsoleCore core{&client};
+        FleetWindow made{&core};
+        made.show();
+        w.down = true;
+        const QUrl url(QStringLiteral("http://127.0.0.1:%1").arg(w.server.port()));
+        REQUIRE(client.setServer(url, "admin").isEmpty());
+        core.session()->useSharedToken(url, "admin");
+        auto *commands = made.desk()->rollouts()->commands();
+        UPDRAFT_COMPARE(commands->state(), int(CommandsDesk::Loading));
+        UPDRAFT_COMPARE(made.desk()->machines()->state(), int(MachinesDesk::Loading));
+        QuickLook::settle();
+        REQUIRE(QuickLook::item(made.window(), "state"));                  // in place of the overview
+        client.refresh();
+        UPDRAFT_TRY_COMPARE(commands->state(), int(CommandsDesk::Failed), 10000);
+        REQUIRE(!commands->emptyWords().isEmpty());
+        QuickLook::settle();
+        REQUIRE(QuickLook::item(made.window(), "state")->property("title").toString().contains("reached"));
+        made.desk()->showCommands();
+        QuickLook::settle();
+        UPDRAFT_COMPARE(QuickLook::item(made.window(), "noCommands")->property("title").toString(), QString("The commands can't be loaded"));
+        w.down = false;
+        client.refresh();
+        UPDRAFT_TRY_COMPARE(commands->state(), int(CommandsDesk::Shown), 20000);
+    }
+
     void whoGetsItCosts()
     {
         World w;
@@ -302,6 +357,8 @@ UPDRAFT_CASE(TstLargeFleet, whatARefreshCosts)
 UPDRAFT_CASE(TstLargeFleet, whatAPersonDoesCosts)
 UPDRAFT_CASE(TstLargeFleet, theKeysGoOnFromTheSelectedRow)
 UPDRAFT_CASE(TstLargeFleet, oneMachineIsNotAskedAboutAgainAndAgain)
+UPDRAFT_CASE(TstLargeFleet, whatIsOldIsAskedForAgain)
+UPDRAFT_CASE(TstLargeFleet, nothingKnownIsNotAnEmptyFleet)
 UPDRAFT_CASE(TstLargeFleet, whoGetsItCosts)
 UPDRAFT_CASE(TstLargeFleet, otherRulesAreAskedAbout)
 UPDRAFT_CASE(TstLargeFleet, howManyACommandIsFor)

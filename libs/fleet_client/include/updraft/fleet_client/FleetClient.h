@@ -123,7 +123,7 @@ private:
     std::optional<Clock::time_point> m_lastInput;
     std::vector<std::function<void()>> m_held;   // requests waiting for that
     base::Json m_machines = base::Json::Array();
-    base::Json m_commands = base::Json().set("commands", base::Json::Array());
+    base::Json m_commands = base::Json::Object();        // empty until the first answer
     base::Json m_compliance = base::Json::Object(), m_fleet = base::Json::Object();
     std::optional<base::TimePoint> m_updated;
     bool m_connected = false;

@@ -126,6 +126,7 @@ signals:
 
 private:
     void refresh();
+    void backAgain();
     void gather();
     void judge();
     QString asked() const;                                                         // the smart group and what was typed, as one condition

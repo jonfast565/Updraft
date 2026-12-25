@@ -217,6 +217,11 @@ public:
         vb["products"] = QJsonArray{QJsonObject{{"product", "acme-app"}, {"installed", "1.9.0"}, {"delivery", "vendor"}}};
         withVersions[1] = vb;
         UPDRAFT_COMPARE(ProductList::of(withVersions)[0].vendorMachines, 1);
+        const auto has = [](const char *id, const char *version, const char *channel) { return QJsonObject{{"id", id}, {"products", QJsonArray{QJsonObject{{"product", "a"}, {"installed", version}, {"channel", channel}}}}}; };
+        const QJsonArray mixed{has("new", "2.0.0", "beta"), has("old", "1.0.0", "beta"), has("stable", "1.9.0", "stable"), has("none", "", "beta"), has("odd", "x", "beta")};
+        UPDRAFT_COMPARE(ProductList::of(mixed)[0].late, QStringList{"old"});   // not who is on another channel, or doesn't have it
+        UPDRAFT_COMPARE(ProductList::of(mixed)[0].behind, 1);
+        UPDRAFT_COMPARE(ProductList::of(QJsonArray{has("odd", "x", "beta"), has("none", "", "beta")})[0].behind, 0);
 
         const auto cmd = [](int ok, int bad, int refused, bool expired = false) {
             return QJsonObject{{"applied", ok}, {"failed", bad}, {"refused", refused}, {"expired", expired}};

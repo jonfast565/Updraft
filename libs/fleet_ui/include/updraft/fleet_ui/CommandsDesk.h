@@ -43,7 +43,7 @@ public:
     explicit CommandsDesk(ConsoleCore *core, QObject *parent = nullptr);
     struct State { QString text; ui_style::Tone tone; };
     static State stateOf(const QJsonObject &command, int targeted);
-    static QString progress(const QJsonObject &command, int targeted);            // "28 of 40" that are done with it, "" once all are
+    static QString progress(const QJsonObject &command, int targeted);            // "28 of 40 finished", "" once all are
     static QString whom(const QJsonObject &command, const QJsonArray &machines);
 
     int state() const;

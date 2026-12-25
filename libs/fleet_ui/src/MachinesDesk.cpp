@@ -24,6 +24,7 @@ MachinesDesk::MachinesDesk(ConsoleCore *core, QObject *parent) : QObject(parent)
     connect(&m_typing, &QTimer::timeout, this, &MachinesDesk::judge);
     connect(core->client(), &QtFleetClient::machinesChanged, this, &MachinesDesk::refresh);
     connect(core->client(), &QtFleetClient::connectionChanged, this, &MachinesDesk::changed);
+    connect(core->client(), &QtFleetClient::connectionChanged, this, [this](bool on) { if (on) backAgain(); });
     connect(core, &ConsoleCore::machinesTouched, this, [this] { if (!m_detail.machine().isEmpty()) m_detail.ask(); });
     connect(core->session(), &SessionController::changed, this, &MachinesDesk::changed);
     connect(core->session(), &SessionController::changed, this, &MachinesDesk::chosenChanged);
@@ -42,6 +43,13 @@ void MachinesDesk::refresh()
     follow();
     if (!m_where.isEmpty()) judge();
     emit changed();
+}
+
+// The machines may be as they were, and then nothing else asks again for what failed meanwhile.
+void MachinesDesk::backAgain()
+{
+    if (m_wrong && !m_where.isEmpty()) judge();
+    if (!m_detail.stale().isEmpty()) m_detail.ask();
 }
 
 // Values have other names, and a smart group another condition, or either is gone.
