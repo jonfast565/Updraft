@@ -176,7 +176,7 @@ public:
     {
         const base::Json good = DesktopGrant::toJson(grant());
         const std::pair<const char *, base::Json> bad[] = {
-            {"session", "ABC"}, {"scope", "admin"}, {"minutes", 0}, {"minutes", 481}, {"key", "AAAA"}, {"relay", "https://x"},
+            {"session", "ABC"}, {"scope", "admin"}, {"minutes", 0}, {"minutes", DesktopGrant::kMaxMinutes + 1}, {"key", "AAAA"}, {"relay", "https://x"},
             {"relay", "ws://fleet.example.com"}, {"relay", "wss://u:p@fleet.example.com"}, {"relay", "wss://x/?a=1"}, {"extra", 1}};
         for (const auto &[key, value] : bad) {
             base::Json o = good;

@@ -37,6 +37,7 @@ updraftctl fleet push --server URL --machine ID --action local-account --op lock
 `--op` is `lock`, `unlock`, `admin` or `no-admin`. Administrator rights can be [for a time](self-service.md#administrator-for-a-time). A machine that is off does it when it is back, as long as the command is valid.
 
 - **It needs a person's signature** with the right `command:local-account`. A service account can't have it, and with `updraftctl cert mode two-people` it needs two people.
+- **For a time**, up to 7 days, or for good with the right [`unlimited-time`](central-control.md#rights) as well.
 - **No password** is set, asked for or sent, in either direction.
 - **Lock** on Linux ends the account (`usermod -L -e 1`) and not only its password, because SSH keys work without one. **Unlock** removes an end date the account had before.
 - Who is signed in stays signed in, and what they started goes on. Restart the machine to end that.

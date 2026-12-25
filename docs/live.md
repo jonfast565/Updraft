@@ -16,7 +16,7 @@ Clients try them from left to right. The two ends don't have to match: a machine
 One line per agent (`POST` or upgrade of `/v1/live`, signed with the machine's key) and one per console (`/admin/live`, with its sign-in).
 It carries **hints and no data**: names of topics with a version each (for an agent `commands` and `settings`). Whoever hears one asks the ordinary
 endpoints, whose answers are checked as always. Signed commands travel only in the reply to a report.
-What the fleet [assigns](software-portal.md#assigning) reaches a machine as `settings`; consoles hear of it as `assignments`.
+What the fleet [assigns](software-portal.md#assigning) reaches a machine as `settings`; consoles hear of it as `assignments`, and of help requests as `help`; so does a machine whose own request was taken or closed.
 
 - Client: `{"topics": {"commands": "<version it was told last>"}, "transports": ["websocket", "sse", "poll"]}`. An agent adds the serials it has seen.
 - Server: `{"topics": {"commands": "<version now>"}, "offers": ["websocket", "sse", "poll"], "after_ms": 40}`, with what differs from what the client named.

@@ -126,7 +126,7 @@ public:
         const auto none = read("{}"), on = read(R"({"enabled":true,"max_minutes":5})");
         REQUIRE((none && !none->manage.enabled && !none->manage.control && none->manage.maxMinutes == 60));
         REQUIRE((on && on->manage.enabled && !on->manage.control && on->manage.maxMinutes == 5));
-        REQUIRE((!read(R"({"max_minutes":0})") && !read(R"({"max_minutes":481})")));
+        REQUIRE((!read(R"({"max_minutes":0})") && !read(R"({"max_minutes":99999999})")));
     }
 };
 

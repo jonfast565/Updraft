@@ -130,7 +130,7 @@ public:
         refused([](Json &j) { j.set("action", "desktop"); }, "desktop needs its grant");
         refused([](Json &j) { j.set("action", "check-now"); }, "belongs to the terminal action");
         refused([](Json &j) { Json t = j["terminal"]; j.set("terminal", t.set("scope", "control")); }, "unknown field");
-        refused([](Json &j) { Json t = j["terminal"]; j.set("terminal", t.set("minutes", 481)); }, "terminal.minutes");
+        refused([](Json &j) { Json t = j["terminal"]; j.set("terminal", t.set("minutes", fleet::SessionGrant::kMaxMinutes + 1)); }, "terminal.minutes");
         refused([](Json &j) { Json t = j["terminal"]; j.set("terminal", t.set("relay", "ws://fleet.example.com")); }, "terminal.relay");
         REQUIRE(!fleet::CommandBuilder::build(CommandAction::Terminal, {}, {}, {true, {}, {}}, false, base::Time::now(), 0).command);
     }

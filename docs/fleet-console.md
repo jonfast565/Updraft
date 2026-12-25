@@ -63,7 +63,7 @@ a rule change or a command was refused because of that, it asks whether to send 
 
 | Section | What it is for |
 |---|---|
-| Overview | Online, needs attention, compliant, commands in progress, open [alerts](alerts.md), how each product's versions are spread, who needs a person |
+| Overview | Online, needs attention, compliant, commands in progress, open [alerts](alerts.md), [help requests](self-service.md#asking-for-help), how each product's versions are spread, who needs a person |
 | Machines | Searchable (⌘F) and filterable table. Select one for its load, security facts, software with the logs of recent installs, compliance findings, [local accounts](#local-accounts), [history](#history) and VMs; **Send…**, **Run script…**, **Terminal…** and, behind **⋯**, **Desktop…**, **Past scripts**, tags and the rest. Two more views: [**Joining** and **Settings**](#machines-that-join-and-their-settings) |
 | Software | The [**Catalogue**](#the-software-page) that people can install from, what sorts it (**Categories**), what machines have (**Installed**: how the versions are spread, **Send to 12 behind…**) and what is put where (**Assigned**). **Add…** opens the [packager](packager.md), **Script IDE** the [IDE](ide.md); both work without a server |
 | Rollouts | **Staged** rollouts ring by ring; **Commands** sent, with a search, how far each is ("28 of 40 finished"), who sent it, how many gave no answer, until when it is valid, a warning at a high failure rate, a script's output and an install's log per machine, **Results**, **Send again…**, **Retry failed…** and **Roll back…**; **Waiting** for a second signature |
@@ -527,6 +527,7 @@ The search finds all of it. A machine sends this while its `report.details` is o
 
 With `report.accounts` on, a machine has a tab **Accounts**: who can sign in there, who administers it, who is locked, and the last sign-ins. Choose one to **Lock…**, **Unlock…**, **Make administrator…** or
 **Take administrator rights…**. A button that the machine would refuse says why. Each asks first, with the account's and the machine's name, and is signed with your key. For several machines: **Send…**, **Lock or change an account**, where you choose among the accounts they report.
+**For how long** makes somebody an administrator for a time, and **Let them become administrator…** allows it beforehand: see [self-service.md](self-service.md#administrator-for-a-time).
 The machine's owner has to allow it (`accounts.enabled`). [local-accounts.md](local-accounts.md) has the details.
 
 ![Accounts](screenshots/console-17-accounts-light.png)
@@ -633,6 +634,8 @@ updraftctl fleet cosign  ID --server URL --token ADMIN --key KEY
 updraftctl fleet decline ID --server URL --token ADMIN
 updraftctl fleet output   --server URL --token ADMIN (--command ID | --log ID) --machine M --follow
 updraftctl fleet installs --server URL --token ADMIN --machine M
+updraftctl fleet help     --server URL --token ADMIN [--take NUMBER | --close NUMBER]     # who asked for help
+updraftctl fleet push ... --action local-account --op admin --account anna --for 60    # administrator for an hour
 ```
 
 `fleet results` and `push --wait` (any action) end with 0 when every machine succeeded, 3 when some failed, 4 when some did not run or never
@@ -784,7 +787,7 @@ The server needs `--desk` and the machine's owner must allow it: see [desktop.md
 
 ## Services and logs
 
-**Services and logs…** on a machine shows its services and processes, live, and searches its log there. To start, stop or end something, ask for **Look, start and stop**.
+**Services and logs…** on a machine shows its services and processes, live, and searches its log there. To start, stop or end something, ask for **Look, start and stop**. **Let people restart it…** puts a service on the list of what [people there may restart](self-service.md#programs-and-services) themselves.
 The machine's owner must allow it: see [manage.md](manage.md).
 
 ![Services](screenshots/manage-2-services-light.png) ![The log](screenshots/manage-5-log-dark.png)

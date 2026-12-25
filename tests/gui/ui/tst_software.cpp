@@ -95,6 +95,7 @@ public:
             }
             if (m == "portalIcon") return ipc::Reply::ok(Json().set("icon", p["icon"]).set("png", base::Crypto::toBase64(icons[p["icon"].asString()])));
             if (m == "selfService") return ipc::Reply::ok(Json().set("health", false));
+            if (m == "rights") return ipc::Reply::fail("off");
             asked.push_back(m + " " + id + (p["note"].asString().empty() ? "" : " " + p["note"].asString()));
             if (m == "portalInstall" || m == "portalRemove") at(id).set("state", "working").set("install", "working").set("remove", "working");
             if (m == "portalRequest") at(id).set("request", "asked");

@@ -34,6 +34,7 @@ machine is asked, but they are told, and one session at a time can be open. What
 
 - Whatever interrupts something asks first. Afterwards the machine looks again and says what became of it: a service that ended right after its start, or came back after it was stopped, is not a success.
 - A process is ended by its number **and** the time it started, so a number that was given to another one meanwhile hits nothing.
+- **Let people restart it…** lets whoever sits at that machine [restart this service](self-service.md#programs-and-services) themselves.
 - The agent's own service and process, and those the system can't do without (on Linux the journal, D-Bus, logind and udev; all of Apple's on a Mac), can't be stopped here.
 - CPU is worked out from two looks, so it is empty at first. 100 % is all cores.
 
