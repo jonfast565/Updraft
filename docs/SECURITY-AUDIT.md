@@ -78,7 +78,7 @@ Behaviour changes that may affect existing setups:
 - **Trust boundary.** Commands are Ed25519-signed by a person on their own machine. For them the fleet server is an untrusted relay: compromised, it can drop, delay or reorder commands but cannot forge one. A server with a signing account can also sign the policy; see the next section.
 - **What an agent checks, in order:** envelope size, the signature over the exact payload bytes (base64 carries them unchanged, nothing is re-serialized), then parsing, expiry, issue time (at most 5 minutes in the future), a strictly increasing serial and the target (machine id or host group). The serial is stored before the command runs, so a crash cannot replay it.
 - **Blast radius.** A command only calls the engine's public operations (`checkNow`, pause/resume, `install`, `rollback`), so signed manifests, the recall list, downgrade rules, health checks and automatic rollback still apply. A fast push does not outlive the signed policy: the next check returns the machine to the policy's target. Durable changes go through `policy promote/rollout`.
-- **Off by default.** `report.commands`, `report.telemetry`, `report.posture` and `report.identify` are all false unless set. Telemetry facts are scalars only (no paths, users, addresses). The host name and label are sent only with `identify`, which is written as on when a machine joins a fleet.
+- **Off by default.** `report.commands`, `report.telemetry`, `report.posture`, `report.disks`, `report.accounts` and `report.identify` are all false unless set. Telemetry facts are scalars only (no paths, users, addresses). The host name and label are sent only with `identify`, which is written as on when a machine joins a fleet.
 - **Open points.** The signing key can be kept in the system's secret store ([signing-keys.md](signing-keys.md)); what that costs is below. A leaked key can do what its account may until it is revoked or its certificate ends: give each person only what they need. Command `expires` should stay short (default in the console: 1 hour). The server's admin token is a bearer secret over HTTP unless `--tls` is used.
 
 ## The server's signing account (design review, not an audit of the code)
@@ -265,6 +265,29 @@ How it works: [central-control.md](central-control.md#machines).
   refused, and its bytes are never continued from the real source or the other way round. Then the normal download runs.
 - **Little leaks to it.** No update-source credentials, no proxy, a fixed `User-Agent`. It learns which package this machine wants, and its id from the certificate.
 - **Not covered:** eight slow clients can hold every place on the sharing machine; others then download as before.
+
+## Alerts by mail and webhook (design review, not an audit of the code)
+- **Where the server connects to** is chosen by an admin signed in as a person, never with the shared token. That admin can make it connect to any host and port with SMTP, or post to any https address, also inside your network;
+  the answer says whether that worked and the mail server's own words, cut to one line. Give the admin role to nobody you would not tell that.
+- **Encryption.** STARTTLS is required, not tried: a server, or somebody in between, that leaves it out gets neither the password nor a mail. Certificates are checked against the system's. Without encryption only to this computer.
+- **The password** is in the database (readable by the server's account only), is not shown again, and goes only to the host, port, encryption and user it was entered with. The webhook's secret is kept the same way.
+- **Text from machines** (names, facts) goes into mails: control characters are removed, a subject is one line and encoded, the body is plain text. No machine can add a header or a receiver.
+- **Load.** One thread sends, one message at a time, without the server's lock. A message is one for all news, at most every 5 minutes, at most 100 lines, so that a machine that flaps or many machines at once can't flood a mailbox.
+- **What it can't do.** A server that is down tells nobody. Watch it from outside, for example with `/metrics`. A machine that can report may lie about its facts.
+
+## What changed on machines (design review, not an audit of the code)
+- **No new data**, but a longer memory: up to 400 days of addresses, names and serial numbers instead of the latest ones. It follows the switches of the machine's owner, and forgetting a machine deletes it.
+- **The machine's word.** A machine that lies about itself writes a false history of itself, never of another. At most 2,000 entries are kept per machine.
+
+### Local accounts of the machines
+
+- **What a stolen server gets.** With `report.accounts` on it knows who can sign in where, who administers the machine and when they last did. That is why it is off. It can change none of it: that takes a person's signature.
+- **What a stolen operator key gets.** With the right `command:local-account`, and only where the owner turned on `accounts.enabled`, it can lock people out and make an existing account an administrator. It can create no account and set no password.
+  The setting is protected, so the server's own account can't turn it on, and `cert mode two-people` asks for a second person.
+- **Nobody is locked out of a machine altogether.** The agent refuses root, its own account and whatever would leave no administrator who can sign in, and it judges that on the machine at that moment, one change after another. What it can't tell
+  counts as "not an administrator" there, so in doubt it refuses.
+- **Names reach the system's tools as arguments**, never through a shell, and a name that starts with a dash, holds a control character, a slash, a colon or a comma is refused when the command is read, by the console, the server and the agent.
+- **A lock is not a sign-out.** Sessions and programs that run go on. The console says so before it asks for the signature.
 
 ## Metrics (design review, not an audit of the code)
 - **A token of its own**, from a file, at least 16 characters, refused at start when it equals the report or admin token. It ends up in a monitoring system's
@@ -600,6 +623,21 @@ How it works: [central-control.md](central-control.md#machines).
   as with scripts. On Wayland the person's own input cannot pause a macro. Where the portal takes typed text by its own calls
   (no libei), a character the layout lacks is left out by the desktop without an error. The real capture and input backends have
   not been tried on real machines, nor has the relay been tried under load.
+
+## Services, processes and the log (design review)
+- **Less than a terminal, and still a lot.** With `manage.control`, whoever holds a key that may sign `manage` can stop any service of the machine that isn't Updraft's or the system's: a denial of service,
+  and a way to switch off other protection. It runs no program of the operator's choosing. Without `control` it only reads, but command lines and logs often hold secrets.
+- **`manage.enabled` and `manage.control` are everyday settings**, like `scripts` and `terminal.enabled`: the fleet server may switch them on, and each session still needs a person's key.
+  `"locks": ["manage"]` keeps them as they are.
+- **Names, never commands.** The console sends a typed request: an action from a fixed list and a name or a number. The agent looks the name up in the system's own list first and starts the tools by absolute
+  path with separate arguments, after `--` where they take it, so a name is never read as an option or by a shell. Every message is parsed with limits; both parsers are fuzzed.
+- **Nothing is trusted because it came through the relay.** The handshake is that of a terminal with a use of its own (`SessionProof::Use::Manage`), so neither can be replayed as the other. The machine checks
+  `control` for every action, not only the window.
+- **Memory and traffic are bounded.** A search returns at most 2,000 lines, a line at most 4,000 bytes, and the machine sends no more than 256 KiB that the console hasn't taken. Lines that come faster are counted
+  and left out. A search stops after 45 seconds, so it can't keep a machine busy for long.
+- **Text from the machine is untrusted**: it is plain text in the console, and control and direction characters are made visible.
+- **What stays:** a person at the machine is told, not asked. What was read is not recorded, only that somebody looked.
+- **The agent's own history** leaves out lesser messages from the start (`log.level`), but never who did what: a session, a command and its refusal, an install, a changed account, a new trust file.
 
 ## Terminals (design review)
 - **The widest thing that can be turned on.** With `terminal` on, whoever holds a key that may sign it has a live shell as the agent:

@@ -97,7 +97,7 @@ std::string sweep(const AuditEntry &e)
 {
     struct Item { const char *key, *one, *many; };
     static const Item items[] = {{"outputs", " output log", " output logs"},     {"commands", " command", " commands"}, {"results", " command result", " command results"},
-                                 {"installs", " install log entry", " install log entries"}, {"reports", " report", " reports"}, {"audit", " entry of this record", " entries of this record"}};
+                                 {"installs", " install log entry", " install log entries"}, {"reports", " report", " reports"}, {"audit", " entry of this record", " entries of this record"}, {"changes", " change of a machine", " changes of machines"}};
     std::vector<std::string> parts;
     for (const Item &i : items) {
         const std::int64_t n = e.detail[i.key].asInt();
@@ -182,6 +182,11 @@ std::string answered(const AuditEntry &e) { return e.subject + ", machine " + e.
 std::string sorted(const AuditEntry &e) { return e.subject.empty() ? count(e.detail["machines"].asInt(), "machine") : "machine " + e.subject.substr(0, 12); }
 std::string nothing(const AuditEntry &) { return {}; }
 
+std::string byWay(const AuditEntry &e) { return e.subject == "mail" ? "by mail" : "by webhook"; }
+std::string lostAlerts(const AuditEntry &e) { return byWay(e) + ": " + reason(e); }
+std::string acknowledged(const AuditEntry &e) { return count(e.detail["alerts"].asInt(), "alert"); }
+std::string hushed(const AuditEntry &e) { const std::string &until = e.detail["until"].asString(); return e.subject + (until.empty() ? ", no longer" : ", until " + until); }
+
 struct EventText {
     const char *event, *title;
     std::string (*details)(const AuditEntry &);
@@ -206,6 +211,8 @@ constexpr EventText kEvents[] = {
     {"request-removed", "Request for a certificate removed", key}, {"signer-renewed", "This server has a new key", key},
     {"signer-replaced", "New key for this server made", key},
     {"machine-forgotten", "Machine forgotten", reason},
+    {"alert-settings-changed", "Alert settings changed", nothing}, {"alerts-not-sent", "Alerts could not be sent", lostAlerts},
+    {"alerts-acknowledged", "Alerts acknowledged", acknowledged}, {"alerts-silenced", "Alerts silenced", hushed}, {"alerts-tested", "Test alert sent", byWay},
     {"machine-enrolled", "Machine joined", machineOf},   {"machine-renewed", "Machine has a new key", machineOf},
     {"machine-copied", "Two machines with one key", machineOf}, {"machine-vouched", "Machine vouched for", machineOf},
     {"machine-access", "Machine's access changed", machineOf},

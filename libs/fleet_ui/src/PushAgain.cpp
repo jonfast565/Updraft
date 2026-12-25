@@ -95,6 +95,7 @@ QString PushAgain::describe(const fleet::Command &c)
     const QString subject = c.action == CommandAction::Packages ? QString::fromStdString(fleet::Packages::describe(c.packages))
                             : c.action == CommandAction::Vm     ? vms.join(QStringLiteral(", "))
                             : c.action == CommandAction::Message ? QString::fromStdString(c.message.title)
+                            : c.action == CommandAction::LocalAccount ? QString::fromStdString(c.localAccount.describe())
                                                                  : QString();
     return SentCommand::describe({{"action", QString::fromStdString(fleet::CommandCodec::actionName(c.action))}, {"product", QString::fromStdString(c.product)},
                                    {"version", QString::fromStdString(c.version)}, {"subject", subject},

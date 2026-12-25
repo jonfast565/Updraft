@@ -4,6 +4,9 @@
 #include "updraft/fleet_ui/MyAccountDesk.h"
 #include "updraft/fleet_ui/Recent.h"
 
+#include <QHostAddress>
+#include <QHostInfo>
+#include <QNetworkInterface>
 #include <QFileDialog>
 #include <QPointer>
 #include <QTimer>
@@ -58,6 +61,17 @@ void NewFleetDesk::begin()
 QString NewFleetDesk::fleetProblem() const { return q(NewFleet::fleetProblem(plain(m_fleet))); }
 QString NewFleetDesk::userProblem() const { return q(NewFleet::userProblem(plain(m_user))); }
 QString NewFleetDesk::personProblem() const { return q(NewFleet::personProblem(plain(m_person))); }
+QStringList NewFleetDesk::hosts()
+{
+    const QString name = QHostInfo::localHostName(), domain = QHostInfo::localDomainName();
+    QStringList out;
+    if (!name.isEmpty()) out << (domain.isEmpty() || name.contains(u'.') ? name : name + u'.' + domain).toLower();
+    for (const QHostAddress &a : QNetworkInterface::allAddresses())
+        if (!a.isLoopback() && !a.isLinkLocal() && a.protocol() == QAbstractSocket::IPv4Protocol) out << a.toString();
+    out.removeDuplicates();
+    return out;
+}
+
 QString NewFleetDesk::hostProblem() const { return q(NewFleet::hostProblem(plain(m_host))); }
 QString NewFleetDesk::certificateProblem() const { return q(NewFleet::pemProblem(m_certificate.toStdString(), false)); }
 QString NewFleetDesk::keyProblem() const { return q(NewFleet::pemProblem(m_certificateKey.toStdString(), true)); }

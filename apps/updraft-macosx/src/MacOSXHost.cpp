@@ -14,6 +14,8 @@
 #include <fcntl.h>
 #include <mach-o/dyld.h>
 #include <signal.h>
+#include <sys/mount.h>
+#include <sys/param.h>
 #include <sys/stat.h>
 #include <sys/sysctl.h>
 #include <sys/time.h>
@@ -62,6 +64,23 @@ ComputerDetails MacOSXHost::details() const
     d.processor = kernel("machdep.cpu.brand_string");   // PowerPC has none
     d.user = person();
     return d;
+}
+
+// What the kernel knows of them, so a server that is gone holds nobody up. On these systems a volume has its space to itself.
+std::vector<MacOSXHost::Volume> MacOSXHost::volumes() const
+{
+    constexpr double kGib = 1024.0 * 1024 * 1024;
+    struct statfs *mounted = nullptr;
+    const int n = getmntinfo(&mounted, MNT_NOWAIT);
+    std::vector<Volume> out;
+    for (int i = 0; i < n; ++i) {
+        const struct statfs &m = mounted[i];
+        const std::string type = m.f_fstypename;
+        const bool system = std::strcmp(m.f_mntonname, "/") == 0, stores = type == "hfs" || type == "ufs" || type == "msdos" || type == "apfs";
+        if (!stores || !(m.f_flags & MNT_LOCAL) || (!system && (m.f_flags & (MNT_RDONLY | MNT_DONTBROWSE)))) continue;
+        out.push_back({m.f_mntonname, system, double(m.f_blocks) * m.f_bsize / kGib, (double(m.f_blocks) - double(m.f_bfree)) * m.f_bsize / kGib});
+    }
+    return out;
 }
 
 bool MacOSXHost::tell(const Notice &n)

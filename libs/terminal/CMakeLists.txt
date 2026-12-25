@@ -7,4 +7,4 @@ endif()
 updraft_add_library(terminal
   SOURCES include/updraft/terminal/Pty.h include/updraft/terminal/Wire.h include/updraft/terminal/HostSession.h include/updraft/terminal/ViewerSession.h
           src/Wire.cpp src/HostSession.cpp src/ViewerSession.cpp ${_pty}
-  PUBLIC_LIBS Updraft::base Updraft::fleet Updraft::sealed)
+  PUBLIC_LIBS Updraft::base Updraft::fleet Updraft::session)

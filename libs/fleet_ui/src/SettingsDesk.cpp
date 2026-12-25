@@ -9,13 +9,16 @@ using quick_style::Look;
 using quick_style::Theme;
 using ui_style::Tone;
 
-SettingsDesk::SettingsDesk(ConsoleCore *core, QObject *parent) : QObject(parent), m_core(core), m_trust(core->fleetTrust(), core->client()), m_sections({"text", "line", "tone"})
+SettingsDesk::SettingsDesk(ConsoleCore *core, QObject *parent) : QObject(parent), m_core(core), m_trust(core->fleetTrust(), core->client()), m_alerts(core), m_sections({"text", "line", "tone"})
 {
     using C = QtFleetClient;
     connect(&m_trust, &FleetDesk::changed, this, &SettingsDesk::look);
     connect(&m_keys, &SavedKeysDesk::changed, this, &SettingsDesk::look);
     connect(&m_publishing, &PublishingForm::changed, this, &SettingsDesk::look);
     connect(&m_notices, &NoticesDesk::changed, this, &SettingsDesk::look);
+    connect(&m_alerts, &AlertsForm::changed, this, &SettingsDesk::look);
+    connect(core->session(), &SessionController::forgotten, &m_alerts, &AlertsForm::empty);
+    connect(core->client(), &C::connectionChanged, this, [this](bool on) { if (on && m_shown) m_alerts.load(); });
     connect(Theme::instance(), &Theme::changed, this, &SettingsDesk::look);
     connect(core->client(), &C::connectionChanged, this, &SettingsDesk::look);
     connect(core, &ConsoleCore::connecting, this, &SettingsDesk::look);
@@ -35,8 +38,14 @@ void SettingsDesk::setAsk(const SureQuestion::Ask &ask)
 
 void SettingsDesk::setShown(bool on)
 {
-    if (on) m_keys.refresh();
-    else m_publishing.forget();
+    m_shown = on;
+    if (on) {
+        m_keys.refresh();
+        m_alerts.load();
+    } else {
+        m_publishing.forget();
+        m_alerts.forget();
+    }
 }
 
 QString SettingsDesk::address() const
@@ -83,6 +92,8 @@ void SettingsDesk::look()
         !m_trust.trouble().isEmpty() ? Tone::Danger : m_trust.known() ? Tone::Neutral : Tone::Warning);
     row("keys", tr("Your signing keys"), m_keys.inUse(), m_keys.trouble().isEmpty() ? Tone::Neutral : Tone::Danger);
     row("publishing", tr("Publishing"), m_publishing.edited() ? tr("Not saved yet") : m_publishing.now(), m_publishing.edited() ? Tone::Warning : Tone::Neutral);
+    row("alerts", tr("Alerts"), m_alerts.edited() ? tr("Not saved yet") : !m_alerts.mailTrouble().isEmpty() || !m_alerts.webhookTrouble().isEmpty() ? tr("Can't be sent") : m_alerts.summary(),
+        m_alerts.edited() ? Tone::Warning : !m_alerts.mailTrouble().isEmpty() || !m_alerts.webhookTrouble().isEmpty() ? Tone::Danger : Tone::Neutral);
     row("screens", tr("Screen sharing"), lighterSessions() ? tr("Lighter sessions") : tr("Standard"));
     row("notifications", tr("Notifications"), m_notices.muted() ? tr("Muted") : tr("On"));
     row("colors", tr("Colors"), own ? tr("Your own") : tr("Standard"));
@@ -100,9 +111,11 @@ void SettingsDesk::choose(const QString &section)
 {
     if (section == m_chosen || m_sections.rowOf(section) < 0) return;
     m_publishing.forget();
+    m_alerts.forget();
     m_chosen = section;
     emit chosenChanged();
     if (section == u"keys") m_keys.refresh();
+    if (section == u"alerts") m_alerts.load();
 }
 
 } // namespace updraft::fleet_ui

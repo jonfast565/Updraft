@@ -1,0 +1,28 @@
+#pragma once
+#include "updraft/agent/ManagedSystem.h"
+
+#include <optional>
+
+namespace updraft::agent {
+
+// A Mac: launchd's system services and the unified log. Apple's own services are only looked at: the system protects them.
+class UPDRAFT_AGENT_EXPORT LaunchdMachine : public ManagedSystem {
+public:
+    using ManagedSystem::ManagedSystem;
+    Found<manage::Service> services() override;
+    Found<std::string> sources() override;
+    std::string log(const manage::LogFilter &filter, const Sink &sink) override;
+
+    struct Entry { manage::LogLine line; std::string subsystem; };
+    static std::optional<Entry> entry(std::string_view json);     // one line of log show --style ndjson
+
+protected:
+    Seen look(const std::string &name) override;
+    base::Process::Outcome tell(ServiceOp op, const std::string &id) override;
+
+private:
+    static std::vector<std::string> only(std::vector<std::string> args, manage::LogLevel level);
+    std::string read(const manage::LogFilter &filter, std::int64_t from, std::int64_t to, Past *out, const std::function<bool()> &stop);
+};
+
+} // namespace updraft::agent

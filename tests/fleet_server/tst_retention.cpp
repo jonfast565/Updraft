@@ -26,7 +26,8 @@ public:
     void nothingIsRemovedByDefault()
     {
         for (const std::string &url : Store::urls())
-            for (const RetentionPolicy &p : {RetentionPolicy{}, limits(0, 0, 0, 0, 0)}) {
+            for (RetentionPolicy p : {RetentionPolicy{}, limits(0, 0, 0, 0, 0)}) {
+                p.changesDays = 0;   // the one with a limit of its own: tst_changes
                 Store s(url, p);
                 fill(s);
                 s.script("unanswered", 3, 90);
@@ -582,13 +583,15 @@ public:
         };
         FleetServer::Options none;
         UPDRAFT_COMPARE(read({}, &none), std::string());
+        UPDRAFT_COMPARE(none.retention.changesDays, 400);   // the one with a limit of its own
+        none.retention.changesDays = 0;
         REQUIRE(!none.retention.removesAnything());
         const std::string note = HousekeepingOptions::note(none.retention);
         for (const char *name : {"--keep-output-days", "--keep-reports-days", "--keep-commands-days", "--keep-audit-days", "--max-output-mib", "also those no machine answered, count towards the 500"})
             REQUIRE_MESSAGE(base::Text::contains(note, name), note.c_str());
 
         FleetServer::Options forever;
-        UPDRAFT_COMPARE(read({"--keep-output-days", "0", "--keep-reports-days=0", "--keep-commands-days", "0", "--keep-audit-days", "0", "--max-output-mib", "0"}, &forever), std::string());
+        UPDRAFT_COMPARE(read({"--keep-output-days", "0", "--keep-reports-days=0", "--keep-commands-days", "0", "--keep-audit-days", "0", "--max-output-mib", "0", "--keep-changes-days", "0"}, &forever), std::string());
         REQUIRE(!forever.retention.removesAnything());
         UPDRAFT_COMPARE(HousekeepingOptions::note(forever.retention), std::string());   // the owner has said so
 

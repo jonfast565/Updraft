@@ -5,6 +5,7 @@
 // and any change to a signed document invalidates its signature".
 #include "../accounts/FakeProvider.h"
 #include "updraft/agent/QemuHost.h"
+#include "updraft/fleet/AlertSettings.h"
 #include "updraft/agent/OsUpdates.h"
 #include "updraft/accounts/AccountAdmin.h"
 #include "updraft/accounts/IdToken.h"
@@ -18,6 +19,8 @@
 #include "updraft/agent/VirtualBoxHost.h"
 #include "updraft/agent/VmRunner.h"
 #include "updraft/agent/AgentConfig.h"
+#include "updraft/agent/AccountSystem.h"
+#include "updraft/agent/DiskCollector.h"
 #include "updraft/agent/PostureParser.h"
 #include "updraft/base/Json.h"
 #include "updraft/base/SystemStats.h"
@@ -280,6 +283,88 @@ public:
             REQUIRE((pct == -1 || (pct >= 0 && pct <= 100)));
         }
         REQUIRE(refused > 0);
+    }
+
+    // A damaged report of disks is refused whole, or what was read is a report again; what damaged tools say never makes one that is refused.
+    void disksAreReadWholeOrNotAtAll()
+    {
+        const std::string seed = R"({"volumes":[{"name":"system","shown":"/","total_gb":100,"used_gb":40.5},{"name":"home","shown":"/home","total_gb":10,"used_gb":1}],"disks":[{"name":"sda","size_gb":931,"health":"unknown","reason":"no-tool","model":"One"}]})";
+        const std::string mounts = "22 1 254:1 / / rw shared:1 - ext4 /dev/vda1 rw\n25 22 8:17 / /srv/big\\040data rw - xfs /dev/sdb1 rw\n";
+        const std::string smart = R"({"smart_status":{"passed":true},"smartctl":{"messages":[{"string":"Permission denied"}]}})";
+        const std::string plist = "<plist version=\"1.0\"><dict><key>MediaName</key><string>A</string><key>SMARTStatus</key><string>Verified</string><key>TotalSize</key><integer>99</integer></dict></plist>";
+        ::updraft::test::Random rng(0xd15c);
+        int refused = 0;
+        for (int i = 0; i < kTextIters; ++i) {
+            const auto j = base::Json::parse(mutate(rng, seed));
+            const auto r = j ? DiskReport::read(*j) : std::nullopt;
+            refused += !r;
+            if (r) REQUIRE(DiskReport::read(r->toJson()));
+            DiskReport made;
+            for (const auto &m : agent::DiskCollector::localMounts(mutate(rng, mounts))) made.add(m.at, m.at == "/", 10, 5);
+            made.disks = {agent::DiskCollector::macDisk("disk0", mutate(rng, plist)), {"sda", mutate(rng, "Model"), 10, DiskReport::Health::Unknown, {}}};
+            agent::DiskCollector::smart(int(rng.bounded(256u)), mutate(rng, smart), &made.disks[1]);
+            const auto sent = base::Json::parse(made.toJson().dump());
+            REQUIRE_MESSAGE((sent && DiskReport::read(*sent)), made.toJson().dump().c_str());
+        }
+        REQUIRE(refused > 0);
+    }
+
+    // The same for accounts: a damaged report, damaged system files, and a damaged command that must never name something else than an account.
+    void accountsAreReadWholeOrNotAtAll()
+    {
+        const std::string seed = R"({"accounts":[{"name":"root","enabled":"no","admin":"yes","fixed":"system"},{"name":"anna","enabled":"yes","admin":"unknown","last":"2026-12-01T10:00:00Z"}],"more":true,"reason":"failed"})";
+        const std::string sudoers = "Defaults env_reset\nroot ALL=(ALL:ALL) ALL\n%sudo ALL=(ALL:ALL) \\\n ALL\nanna ALL=(ALL) NOPASSWD: /usr/bin/apt, !/bin/sh # x\n#includedir /etc/sudoers.d\n";
+        const std::string files[] = {"root:x:0:0:root:/root:/bin/bash\nanna:x:1000:1000:Anna,,,:/home/anna:/bin/bash\n", "sudo:x:27:anna\nanna:x:1000:\n", "root:*:19000:0:99999:7:::\nanna:!$y$x:19000:0:99999:7::20000:\n"};
+        const char *names[] = {"/etc/passwd", "/etc/group", "/etc/shadow"};
+        test::TempDir root;
+        std::filesystem::create_directories(root.path() + "/etc");
+        fleet::Command c;
+        c.account = "alex"; c.id = "c9"; c.serial = 5; c.action = fleet::CommandAction::LocalAccount; c.allMachines = true;
+        c.issued = base::Time::now() - std::chrono::seconds(10); c.expires = c.issued + std::chrono::hours(1);
+        c.localAccount = {fleet::AccountChange::Op::NoAdmin, "anna"};
+        const std::string encoded = fleet::CommandCodec::encode(c);
+        REQUIRE(fleet::CommandCodec::decode(encoded));
+        ::updraft::test::Random rng(0xACC);
+        int refused = 0;
+        for (int i = 0; i < kTextIters; ++i) {
+            const auto j = base::Json::parse(mutate(rng, seed));
+            const auto r = j ? AccountReport::read(*j) : std::nullopt;
+            refused += !r;
+            if (r) REQUIRE(AccountReport::read(r->toJson()));
+            (void)agent::SudoRules::parse(mutate(rng, sudoers)).user("anna");
+            const auto d = fleet::CommandCodec::decode(mutate(rng, encoded));
+            if (d && d->action == fleet::CommandAction::LocalAccount) REQUIRE(AccountReport::validName(d->localAccount.name));
+            if (i % 20) continue;   // these are written to the disk
+            for (int f = 0; f < 3; ++f) REQUIRE(writeFile(root.path() + names[f], mutate(rng, files[f])));
+            const AccountReport made = agent::LinuxAccounts(root.path(), {}, 1).read();
+            const auto sent = base::Json::parse(made.toJson().dump());
+            REQUIRE_MESSAGE((sent && AccountReport::read(*sent)), made.toJson().dump().c_str());
+        }
+        REQUIRE(refused > 0);
+    }
+
+    // Alert settings are read whole or refused with a reason, and what was read is read the same again. Every field can be judged.
+    void alertSettingsAreReadWholeOrRefused()
+    {
+        using fleet::AlertSettings;
+        const std::string seed = R"({"contact":{"on":true,"minutes":30,"tag":"server"},"rules":[{"rule":"disk","minutes":15}],"quiet":{"on":true,"from":"22:00","to":"07:00"},)"
+                                 R"("mail":{"on":true,"server":"smtp.example.com","port":587,"security":"starttls","user":"ann","password":"x","from":"u@example.com","to":["a@example.com"]},)"
+                                 R"("webhook":{"on":true,"url":"https://hook.example.com/x","secret":"0123456789abcdef"}})";
+        ::updraft::test::Random rng(77);
+        int refused = 0, taken = 0;
+        for (int i = 0; i < kTextIters; ++i) {
+            const auto j = base::Json::parse(mutate(rng, seed));
+            std::string why;
+            const auto s = j ? AlertSettings::read(*j, &why) : std::nullopt;
+            if (j && !s) REQUIRE(!why.empty());
+            ++(s ? taken : refused);
+            if (!s) continue;
+            REQUIRE(AlertSettings::read(s->toJson(true), &why) == s);
+            (void)s->problem();
+            (void)s->quietAt(int(rng.bounded(1440u)));
+            if (s->mail.on && s->problem().empty()) for (const std::string &a : s->mail.to) REQUIRE(a.find_first_of("\r\n<> ") == std::string::npos);
+        }
+        REQUIRE((refused > 0 && taken > 0));
     }
 
     // Damaged tool output is unknown with a reason, or one of the fact's own answers; never a crash, never anything else.
@@ -1160,6 +1245,9 @@ UPDRAFT_CASE(TstFuzz, httpRequestParserRefusesOrParsesWhole)
 UPDRAFT_CASE(TstFuzz, redirectTargetsAreCanonicalOrRefused)
 UPDRAFT_CASE(TstFuzz, ipcLinesParseOrRefuse)
 UPDRAFT_CASE(TstFuzz, loadFigureParsersRefuseOrStayConsistent)
+UPDRAFT_CASE(TstFuzz, disksAreReadWholeOrNotAtAll)
+UPDRAFT_CASE(TstFuzz, accountsAreReadWholeOrNotAtAll)
+UPDRAFT_CASE(TstFuzz, alertSettingsAreReadWholeOrRefused)
 UPDRAFT_CASE(TstFuzz, postureParsersAnswerOrSayUnknown)
 UPDRAFT_CASE(TstFuzz, fleetCommandsAndRulesParseOrRejectCleanly)
 UPDRAFT_CASE(TstFuzz, rolloutPlansParseOrRejectCleanly)

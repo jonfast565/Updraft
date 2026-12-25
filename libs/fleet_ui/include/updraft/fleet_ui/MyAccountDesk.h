@@ -1,6 +1,7 @@
 #pragma once
 #include "updraft/fleet_ui/ConsoleCore.h"
 #include "updraft/fleet_ui/SessionsList.h"
+#include "updraft/keys/KeyRing.h"
 
 namespace updraft::fleet_ui {
 
@@ -75,6 +76,8 @@ public:
     Q_INVOKABLE void copyLink() const;                                      // otpauth, which password managers take
     Q_INVOKABLE void copyCodes() const;
     Q_INVOKABLE void fromFile();
+    Q_INVOKABLE static bool hasSaved() { return keys::KeyRing::shared().signer().has_value(); }
+    Q_INVOKABLE void fromSaved() { take(keys::KeyRef::saved()); }
     Q_INVOKABLE void save();                                                // the fingerprint
 
 signals:
@@ -85,6 +88,7 @@ signals:
     void closed();
 
 private:
+    void take(const keys::KeyRef &from);
     using Then = std::function<void(const QJsonObject &answer)>;
     fleet_client::Session session() const { return m_core->session()->session().value_or(fleet_client::Session()); }
     void open(Step step, bool owed);

@@ -18,14 +18,6 @@ Column {
         width: parent.width
         label: qsTr("Version")
         problem: fields.form.versionProblem
-        Row {
-            width: parent.width
-            spacing: 8
-            UField { objectName: "version"; width: 180; text: fields.form.version; placeholderText: "2.1.0"; wrong: fields.form.versionProblem !== ""; Accessible.name: qsTr("Version"); onTextEdited: fields.form.version = text }
-            Repeater {
-                model: fields.form.versions.slice(0, 4)
-                UButton { required property string modelData; objectName: "version-" + modelData; kind: "quiet"; text: modelData; Accessible.name: qsTr("Version %1").arg(modelData); onClicked: fields.form.version = modelData }
-            }
-        }
+        SuggestField { objectName: "version"; width: parent.width; name: qsTr("Version"); placeholder: "2.1.0"; options: fields.form.versions; text: fields.form.version; wrong: fields.form.versionProblem !== ""; onEdited: text => fields.form.version = text }
     }
 }

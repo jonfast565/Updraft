@@ -1,4 +1,5 @@
 #include "Retention.h"
+#include "MachineChanges.h"
 
 #include <algorithm>
 #include <chrono>
@@ -21,7 +22,7 @@ Json Retention::Counts::toJson() const
 {
     Json o{Json::Object{}};
     const std::pair<const char *, std::int64_t> fields[] = {{"outputs", outputs}, {"output_bytes", outputBytes}, {"commands", commands}, {"results", results},
-                                                            {"installs", installs}, {"reports", reports}, {"audit", audit}, {"over_cap_bytes", overCapBytes}};
+                                                            {"installs", installs}, {"reports", reports}, {"audit", audit}, {"changes", changes}, {"over_cap_bytes", overCapBytes}};
     for (const auto &[name, n] : fields)
         if (n > 0) o.set(name, n);
     return o;
@@ -54,7 +55,7 @@ bool Retention::createTables(std::string *err) const
 const std::vector<Retention::Phase> &Retention::phases()
 {
     static const std::vector<Phase> all = {&Retention::agedOutput, &Retention::cappedOutput, &Retention::commands, &Retention::orphanResults, &Retention::installs,
-                                           &Retention::reports, &Retention::audit, &Retention::markers, &Retention::freeSpace};
+                                           &Retention::reports, &Retention::audit, &Retention::changes, &Retention::markers, &Retention::freeSpace};
     return all;
 }
 
@@ -331,6 +332,15 @@ std::int64_t Retention::audit()
         return fail();
     const std::int64_t gone = m_db.changes();
     m_counts.audit += gone;
+    return gone;
+}
+
+std::int64_t Retention::changes()
+{
+    if (m_policy.changesDays <= 0) return 0;
+    const std::int64_t gone = MachineChanges(m_db).removeOld(cutoff(m_policy.changesDays), kRows);
+    if (gone < 0) return fail();
+    m_counts.changes += gone;
     return gone;
 }
 

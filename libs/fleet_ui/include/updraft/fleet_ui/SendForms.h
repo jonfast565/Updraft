@@ -217,4 +217,45 @@ private:
     bool m_urgent = false;
 };
 
+// One local account of the machines: lock or unlock it, give or take administrator rights.
+class UPDRAFT_FLEET_UI_EXPORT LocalAccountForm : public SendForm {
+    Q_OBJECT
+    QML_ELEMENT
+    QML_UNCREATABLE("made by SendDesk")
+    Q_PROPERTY(QStringList ops READ ops CONSTANT FINAL)
+    Q_PROPERTY(int op READ op WRITE setOp NOTIFY changed FINAL)                      // into ops
+    Q_PROPERTY(QStringList names READ names NOTIFY changed FINAL)                    // reported by some machine, then "Another name…" if one reports none
+    Q_PROPERTY(int chosen READ chosen WRITE setChosen NOTIFY changed FINAL)          // into names, -1 = none yet
+    Q_PROPERTY(bool typing READ typing NOTIFY changed FINAL)
+    Q_PROPERTY(QString name READ name WRITE setName NOTIFY changed FINAL)
+    Q_PROPERTY(QString nameProblem READ nameProblem NOTIFY changed FINAL)            // once something is typed
+    Q_PROPERTY(QString nameHint READ nameHint NOTIFY changed FINAL)
+public:
+    using SendForm::SendForm;
+    void setMachines(const QJsonArray &machines) override;
+    void begin() override;
+    QString problem() const override;
+    QString sentence() const override;
+    QString takenBy() const override;
+    QStringList cautions() const override;
+    QString refusal(const QJsonObject &machine) const override;
+    BuiltCommand build(const Order &o) const override;
+    QStringList ops() const;
+    QStringList names() const;
+    int chosen() const;
+    void setChosen(int at);
+    bool typing() const { return m_known.isEmpty() || m_other; }
+    QString nameHint() const;
+    int op() const { return int(m_change.op); }
+    void setOp(int op);
+    QString name() const { return QString::fromStdString(m_change.name); }
+    void setName(const QString &n);
+    QString nameProblem() const;
+
+private:
+    fleet::AccountChange m_change;
+    QStringList m_known;
+    bool m_untold = false, m_other = false;                                          // a machine reports none; a name is typed for it
+};
+
 } // namespace updraft::fleet_ui

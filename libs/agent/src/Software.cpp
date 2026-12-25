@@ -184,7 +184,7 @@ std::string AgentEngine::choose(const std::string &product, Chosen::By by)
 {
     if (const std::string why = offerRefusal(product); !why.empty()) return why;
     m_chosen->add(*m_catalogue->find(product), *m_catalogue->grant(product, m_now()), by, {}, m_now());
-    log("info", product, by == Chosen::By::Fleet ? "chosen for this machine by a signed command" : "chosen by somebody at this machine");
+    record("info", product, by == Chosen::By::Fleet ? "chosen for this machine by a signed command" : "chosen by somebody at this machine");
     return {};
 }
 
@@ -214,7 +214,7 @@ bool AgentEngine::systemInstalled(const std::string &product, const std::string 
     known = version;
     if (!e || before == version) return true;
     if (version.empty() && e->by == Chosen::By::Person) {
-        log("info", product, "it was removed on this machine: no longer kept up to date");
+        record("info", product, "it was removed on this machine: no longer kept up to date");
         m_chosen->forget(product);
         softwareChanged();
         return false;
@@ -423,12 +423,12 @@ std::string AgentEngine::portalInstall(const std::string &id)
     if (!o.system) {
         std::string why;
         if (install(id, o.version, &why)) return {};
-        log("warn", id, "not installed: " + why);
+        record("warn", id, "not installed: " + why);
         return "failed";
     }
     const auto g = m_catalogue->grant(id, m_now());
     const Chosen::Entry *e = m_chosen->add(*m_catalogue->find(id), *g, Chosen::By::Person, g->systemName(h.manager), m_now());
-    log("info", id, "chosen by somebody at this machine");
+    record("info", id, "chosen by somebody at this machine");
     const std::string why = installSystem(*e, {o.version, {}});
     if (!why.empty()) { forgetFailedChoice(id); softwareFailed(id, "install"); }
     softwareChanged();
@@ -455,7 +455,7 @@ std::string AgentEngine::portalRequest(const std::string &id, const std::string 
     const auto before = Json::parse(m_db.setting(kAsked));
     Json asked = before && before->isObject() ? *before : Json();
     m_db.setSetting(kAsked, asked.set(id, StoredValues::timeText(m_now())).dump());
-    log("info", id, "somebody at this machine asked for it");
+    record("info", id, "somebody at this machine asked for it");
     softwareChanged();
     return {};
 }
@@ -509,7 +509,7 @@ void AgentEngine::keepAssigned(const std::string &id)
 
 void AgentEngine::putAssigned(const std::string &id, const Offer &offer)
 {
-    log("info", id, "the fleet puts it on this machine");
+    record("info", id, "the fleet puts it on this machine");
     m_softwareFailed.erase(id);
     std::string why;
     if (!offer.system) {
@@ -541,7 +541,7 @@ std::string AgentEngine::uninstall(const std::string &product, const std::string
     }
     std::string why;
     if (enqueue({product, installedOf(product), "uninstall"}, &why)) return {};
-    log("warn", product, "not removed: " + why);
+    record("warn", product, "not removed: " + why);
     return "failed";
 }
 
@@ -554,7 +554,7 @@ void AgentEngine::removeSystem(const std::string &product, const std::string &co
         const bool ok = r.outcome == "applied";
         if (ok) { m_chosen->forget(product); m_systemVersions.erase(product); }
         else softwareFailed(product, "remove");
-        log(ok ? "info" : "warn", product, ok ? "removed" : "not removed: " + r.code + (r.detail.empty() ? "" : " (" + r.detail + ")"));
+        record(ok ? "info" : "warn", product, ok ? "removed" : "not removed: " + r.code + (r.detail.empty() ? "" : " (" + r.detail + ")"));
         if (!command.empty()) reportPackages(command, r);
         softwareChanged();
         if (!busy()) notifyIdle();
@@ -602,7 +602,7 @@ void AgentEngine::finishRemoval(const Removal::Result &r)
     packageCache().prune(product, {}, 0);
     queueReport(j, "succeeded", {});
     const double seconds = j.clock.elapsedMs() / 1000.0;
-    log("info", product, j.spec.version + " removed in " + base::ProgressText::duration(seconds));
+    record("info", product, j.spec.version + " removed in " + base::ProgressText::duration(seconds));
     emitEvent("jobFinished", jobFinishedEvent(j, true, "succeeded", {}, seconds));
     endInstallLog(j, "succeeded");
     jobGone();

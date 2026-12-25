@@ -156,7 +156,7 @@ void EnrolCommand::report(Json *o) const
 
 void EnrolCommand::switchedOff(Json *o)
 {
-    for (const char *what : {"scripts", "downloads", "collect", "os_updates", "vms", "desktop", "terminal", "restart", "netboot"})
+    for (const char *what : {"scripts", "downloads", "collect", "os_updates", "vms", "desktop", "terminal", "manage", "restart", "netboot"})
         o->set(what, Json().set("enabled", false));
     o->set("wake", Json().set("send", false));
 }

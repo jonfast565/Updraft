@@ -144,6 +144,7 @@ public:
     bool removeProduct(int jobId, const std::string &product, const std::vector<std::string> &settings);
 
     // events
+    static constexpr int kMaxEvents = 5000;   // the oldest go first
     bool addEvent(const std::string &level, const std::string &product, const std::string &message);
     std::vector<EventRecord> recentEvents(int limit = 100) const;
 

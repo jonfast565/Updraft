@@ -41,12 +41,16 @@
 #include "updraft/model/SoftwareOffer.h"
 #include "updraft/agent/PackageProducts.h"
 #include "updraft/agent/PackageRunner.h"
+#include "updraft/agent/BackgroundFact.h"
+#include "updraft/agent/DiskCollector.h"
+#include "updraft/agent/AccountKeeper.h"
 #include "updraft/agent/PostureRunner.h"
 #include "updraft/agent/RestartKeeper.h"
 #include "updraft/agent/MessageKeeper.h"
 #include "updraft/agent/TaskRunner.h"
 #include "updraft/agent/VmRunner.h"
 #include "updraft/agent/DeskBroker.h"
+#include "updraft/agent/ManageBroker.h"
 #include "updraft/agent/TerminalBroker.h"
 #include "updraft/agent/WakeLine.h"
 #include "updraft/agent/WakeSender.h"
@@ -70,7 +74,8 @@ struct AgentIo {
     io::HttpClient &http;
     io::Scheduler &scheduler;          // the engine's thread
     std::function<bool()> metered;     // whether the connection is metered now; empty: never
-    RelayConnector relay = {};         // how to join the fleet server's relay for a terminal; empty: no terminals
+    RelayConnector relay = {};         // how to join the fleet server's relay for a terminal, or for services and logs; empty: none of them
+    manage::Machine::Make machine = {};   // tests: whose services and processes; empty: this one's
 };
 
 // The update engine: polls the signed policy, resolves what each product should run, then executes install /
@@ -150,6 +155,7 @@ public:
     std::string machineId() const { return machineHash(); }   // as the fleet server knows this machine
     std::string startDesk(const fleet::Command &command, const std::string &envelope);
     std::string startTerminal(const fleet::Command &command);
+    std::string startManage(const fleet::Command &command);
     std::string startRestart(const fleet::Command &command);
     std::string startCollect(const fleet::Command &command);
     std::string sendWake(const fleet::Command &command);
@@ -157,6 +163,7 @@ public:
     std::string scheduleScript(const fleet::Command &command);
     TaskRunner *tasks() { return m_tasks.get(); }
     std::string takeMessage(const fleet::Command &command);
+    std::string changeAccount(const fleet::Command &command);
     MessageKeeper *messages() { return m_messages.get(); }   // null while the owner's messages setting is off
     RestartKeeper *restarts() { return m_restarts.get(); }   // null while the owner's restart setting is off
     base::TimePoint now() const { return m_now(); }
@@ -209,6 +216,8 @@ public:
     void setRestartHook(std::function<void(const std::string &product)> hook) { m_restartHook = std::move(hook); }
     void setMeteredProbe(std::function<bool()> metered) { m_metered = std::move(metered); }
     void setWakeDestinations(WakeSender::Destinations to) { m_wakeTo = std::move(to); }   // before start(); tests
+    void setAccountSystem(AccountKeeper::Make make) { m_accountSystem = std::move(make); }                            // before start()
+    void setDiskCollector(BackgroundFact<DiskReport>::Collect collect) { m_diskCollect = std::move(collect); }        // before start()
     void setPostureCollector(PostureRunner::Collect collect) { m_postureCollect = std::move(collect); }   // before start()
     // Why automatic work is currently held back ("" = not held): "paused", "outside the maintenance window", "metered connection".
     std::string deferralReason() const;
@@ -414,7 +423,12 @@ private:
     void finishJob(bool ok, const std::string &state, const std::string &error);
     void failJob(const std::string &phase, const std::string &error);
     void progress(Job &j, const std::string &phase, double phaseFraction, const std::string &detail, base::Json extra = {});
+protected:   // for tests
+    // record: what was done to this machine, by whom, and what came of it; always kept. log: the rest, from the owner's log.level up.
+    void record(const std::string &level, const std::string &product, const std::string &message);
+    void said(const std::string &level, const std::string &product, const std::string &message);
     void log(const std::string &level, const std::string &product, const std::string &message);
+private:
     void pruneCache(const std::string &product);
     PendingRelease pending(const std::string &product) const;   // the release waiting for approval (empty = none)
     void setPending(const std::string &product, const PendingRelease &p);
@@ -449,6 +463,9 @@ private:
     bool awaitsFirstPolicy(const base::Error &e) const;
     void maybeQueueWake();
     void maybeQueueTelemetry();   // report.telemetry, report.posture: scalar facts for the console, at most once per check interval
+    void maybeQueueDisks();
+    void maybeQueueAccounts();
+    void startAccountKeeper();       // report.disks: every volume and the health of the disks, at most hourly; once more, empty, after it was turned off
     bool postureReady(base::TimePoint now);   // false while it is being collected; the report waits for it
     // Looks for a newer trust file at the update source, then goes on, whatever came of it.
     void fetchTrust(std::function<void()> then);
@@ -483,6 +500,8 @@ private:
     void startVmRunner();
     void startDeskBroker();
     void startTerminalBroker();
+    void startManageBroker();
+    bool wantsTwoPeople() const;                    // for anything
     void startRestartKeeper();
     void startTaskRunner();
     void startMessageKeeper();
@@ -560,6 +579,12 @@ private:
     std::unique_ptr<VmRunner> m_vms;            // virtual machines, while the owner's vms is on
     PostureRunner::Collect m_postureCollect;     // empty: the machine's own
     std::unique_ptr<PostureRunner> m_posture;    // while report.posture is on
+    BackgroundFact<DiskReport>::Collect m_diskCollect = &DiskCollector::collect;
+    std::unique_ptr<BackgroundFact<AccountReport>> m_accounts;           // with report.accounts, made at the first report
+    AccountKeeper::Make m_accountSystem = &AccountSystem::host;
+    std::unique_ptr<AccountKeeper> m_accountKeeper;                      // null unless accounts.enabled
+    std::unique_ptr<BackgroundFact<DiskReport>> m_disks;   // while report.disks is on
+    DiskReport m_disksBefore;                    // the last that was sent
     std::unique_ptr<TrustKeeper> m_trust;      // whose signatures count
     std::unique_ptr<Catalogue> m_catalogue;    // what the fleet offers, and which of it is let in
     std::unique_ptr<Chosen> m_chosen;          // what of it was chosen for this machine
@@ -577,6 +602,7 @@ private:
     std::unique_ptr<CommandIntake> m_intake;   // checks fleet commands before anything else sees them
     fleet::SignedBy m_commandSignedBy;
     std::unique_ptr<TerminalBroker> m_terminal;
+    std::unique_ptr<ManageBroker> m_manage;
     Restarter m_restarter;
     std::unique_ptr<RestartKeeper> m_restarts;
     std::unique_ptr<TaskRunner> m_tasks;        // scripts with times of their own
@@ -590,6 +616,7 @@ private:
     std::function<base::TimePoint()> m_now = [] { return base::Time::now(); };
     std::function<bool()> m_metered;
     RelayConnector m_relay;
+    manage::Machine::Make m_machine;
     std::mt19937 m_random{std::random_device{}()};   // poll jitter
     std::function<void(const std::string &)> m_restartHook;
     std::map<int, EventListener> m_eventListeners;

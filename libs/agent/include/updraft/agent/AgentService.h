@@ -7,6 +7,7 @@
 #include "updraft/io/Http.h"
 #include "updraft/io/Reactor.h"
 #include "updraft/ipc/Server.h"
+#include "updraft/manage/Machine.h"
 
 #include <optional>
 
@@ -19,6 +20,7 @@ struct ServiceIo {
     io::HttpClient &http;
     std::function<bool()> metered;   // empty: never metered
     RelayConnector relay = {};       // empty: no terminals
+    manage::Machine::Make machine = {};   // tests: whose services and processes; empty: this one's
 };
 
 // Facade: an AgentEngine plus its IPC endpoint. This is what updraftd (and the tray app's embedded mode) hosts.

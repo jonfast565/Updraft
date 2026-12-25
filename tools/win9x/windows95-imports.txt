@@ -112,12 +112,14 @@ KERNEL32.DLL GetCurrentProcess
 KERNEL32.DLL GetCurrentProcessId
 KERNEL32.DLL GetCurrentThreadId
 KERNEL32.DLL GetDiskFreeSpaceA
+KERNEL32.DLL GetDriveTypeA
 KERNEL32.DLL GetEnvironmentVariableA
 KERNEL32.DLL GetExitCodeProcess
 KERNEL32.DLL GetFileAttributesA
 KERNEL32.DLL GetFileInformationByHandle
 KERNEL32.DLL GetFileType
 KERNEL32.DLL GetLastError
+KERNEL32.DLL GetLogicalDrives
 KERNEL32.DLL GetModuleFileNameA
 KERNEL32.DLL GetModuleHandleA
 KERNEL32.DLL GetPrivateProfileStringA

@@ -246,6 +246,7 @@ SectionEnd
         c.github.token = "tok";
         c.startupDelayMs = 3'600'000;   // tests drive checks explicitly
         c.checkIntervalMinutes = 600;
+        c.log.level = "info";             // tests read all of it
         c.system = uds::SystemContext::sandbox((root + "/sys"));
         c.system.home = (root + "/home");
         ProductConfig p;
@@ -284,6 +285,8 @@ class TestEngine : private updraft::test::TestNetwork, public updraft::agent::Ag
 public:
     explicit TestEngine(updraft::agent::AgentConfig config)
         : TestNetwork(config), AgentEngine(std::move(config), updraft::agent::AgentIo{http(), scheduler(), {}}) {}
+    using AgentEngine::log;
+    using AgentEngine::record;
 };
 
 // The engine's events in order, as {name, params}.

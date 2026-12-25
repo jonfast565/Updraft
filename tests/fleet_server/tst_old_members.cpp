@@ -514,11 +514,38 @@ public:
         UPDRAFT_COMPARE(pc.run(), int(Cli::Ok));
         REQUIRE(computer().isNull());
     }
+
+    // Its volumes only while that is switched on, with their names in letters everybody has.
+    void saysItsVolumesWhenThatIsOn()
+    {
+        Bench b;
+        OldPc pc(b, "pc", b.code());
+        pc.m.characters = lite::Charset::Name::MacRoman;
+        pc.m.someVolumes = {{"Ren\x8e", true, 2, 1.5}, {"Archive", false, 1, 0.25}};
+        const auto machine = [&] { return b.s->call("GET", "/admin/machines/" + b.s->call("GET", "/admin/machines", b.admin).body["machines"][0]["id"].asString(), b.admin).body; };
+        UPDRAFT_COMPARE(pc.run(), int(Cli::Ok));
+        REQUIRE(machine()["facts"].isObject());
+        REQUIRE(machine()["disks"].isNull());
+        Json own = *Json::parse(pc.config());
+        const auto with = [&](bool on) {
+            own.set("report", Json(own["report"]).set("disks", on));
+            REQUIRE(Fs::writeFileAtomic(pc.folder + "/config.jsn", own.dump()));
+            UPDRAFT_COMPARE(pc.run(), int(Cli::Ok));
+        };
+        with(true);
+        const Json told = machine();
+        UPDRAFT_COMPARE(told["disks"]["volumes"][0]["shown"].asString(), std::string("Ren\u00e9"));
+        UPDRAFT_COMPARE(told["facts"]["volume.archive.used_percent"].asInt(), std::int64_t(25));
+        UPDRAFT_COMPARE(told["facts"]["disks.failing"].asString(), std::string("unknown"));   // nobody there can say
+        with(false);
+        REQUIRE(machine()["disks"].isNull());
+    }
 };
 
 UPDRAFT_CASE(TstOldMembers, joinsReportsAndTakesSettings)
 UPDRAFT_CASE(TstOldMembers, aNewFleetHasPublishedNothing)
 UPDRAFT_CASE(TstOldMembers, saysItsNameWhenThatIsOn)
+UPDRAFT_CASE(TstOldMembers, saysItsVolumesWhenThatIsOn)
 UPDRAFT_CASE(TstOldMembers, tellsHowAnInstallEnded)
 UPDRAFT_CASE(TstOldMembers, whatTheFleetAssigns)
 UPDRAFT_CASE(TstOldMembers, aRequestIsAnswered)

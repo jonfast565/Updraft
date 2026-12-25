@@ -86,7 +86,7 @@ public:
     std::optional<AgentConfig> read(std::string *error)
     {
         static const std::vector<bool (ConfigReader::*)()> steps = {&ConfigReader::scope, &ConfigReader::source, &ConfigReader::report,
-            &ConfigReader::external, &ConfigReader::scripts, &ConfigReader::downloads, &ConfigReader::collect, &ConfigReader::wake, &ConfigReader::osPackages, &ConfigReader::osUpdates, &ConfigReader::vms, &ConfigReader::desktop, &ConfigReader::terminal, &ConfigReader::netboot, &ConfigReader::nearby, &ConfigReader::policy, &ConfigReader::tuning, &ConfigReader::schedules, &ConfigReader::restart, &ConfigReader::network,
+            &ConfigReader::external, &ConfigReader::scripts, &ConfigReader::downloads, &ConfigReader::collect, &ConfigReader::wake, &ConfigReader::osPackages, &ConfigReader::osUpdates, &ConfigReader::vms, &ConfigReader::desktop, &ConfigReader::terminal, &ConfigReader::manage, &ConfigReader::log, &ConfigReader::netboot, &ConfigReader::nearby, &ConfigReader::policy, &ConfigReader::tuning, &ConfigReader::schedules, &ConfigReader::restart, &ConfigReader::network,
             &ConfigReader::selfUpdate, &ConfigReader::products};
         for (const auto step : steps) {
             if ((this->*step)()) continue;
@@ -159,6 +159,8 @@ private:
         r.state = Value::flag(ro["state"], true);
         r.telemetry = Value::flag(ro["telemetry"], false);
         r.posture = Value::flag(ro["posture"], false);
+        r.disks = Value::flag(ro["disks"], false);
+        r.accounts = Value::flag(ro["accounts"], false);
         r.identify = Value::flag(ro["identify"], false);
         r.details = Value::flag(ro["details"], r.identify);
         r.commands = Value::flag(ro["commands"], false);
@@ -183,6 +185,7 @@ private:
         m_c.portal.enabled = Value::flag(m_o["portal"]["enabled"], true);
         m_c.ownUpdate.enabled = Value::flag(m_o["self_update"]["enabled"], true);
         m_c.messagesEnabled = Value::flag(m_o["messages"]["enabled"], true);
+        m_c.accountsEnabled = Value::flag(m_o["accounts"]["enabled"], false);
         return true;
     }
 
@@ -353,6 +356,22 @@ private:
         t.shell = Value::str(o["shell"], {});
         if (t.maxMinutes < 1 || t.maxMinutes > fleet::TerminalGrant::kMaxMinutes) return fail("terminal.max_minutes must be 1 to 480");
         return t.shell.empty() || base::Fs::isAbsolute(t.shell) || fail("terminal.shell must be an absolute path");
+    }
+
+    bool log()
+    {
+        m_c.log.level = Value::str(m_o["log"]["level"], m_c.log.level);
+        return AgentConfig::Log::valid(m_c.log.level) || fail("log.level must be error, warning or info");
+    }
+
+    bool manage()
+    {
+        const Json &o = m_o["manage"];
+        AgentConfig::Manage &m = m_c.manage;
+        m.enabled = Value::flag(o["enabled"], false);
+        m.control = Value::flag(o["control"], false);
+        m.maxMinutes = Value::whole(o["max_minutes"], m.maxMinutes);
+        return (m.maxMinutes >= 1 && m.maxMinutes <= fleet::ManageGrant::kMaxMinutes) || fail("manage.max_minutes must be 1 to 480");
     }
 
     // After schedules(): without a window of its own it keeps to the maintenance window.

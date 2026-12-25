@@ -3,6 +3,7 @@
 #include "FleetFields.h"
 #include "MachineSorting.h"
 #include "RolloutResults.h"
+#include "updraft/base/ServiceLog.h"
 #include "updraft/base/Text.h"
 #include "updraft/base/TrustedPath.h"
 #include "updraft/fleet/RuleLanguage.h"
@@ -29,6 +30,7 @@ FleetServer::~FleetServer()
     m_desk.stop();
     m_accounts.reset();   // its workers finish first; what they answer goes nowhere now
     m_housekeeper.reset();   // stops its thread, then writes what the record still owes
+    m_alerts.reset();        // the same: it stops what is on its way
     m_audit.reset();
     m_export.reset();
     m_retention.reset();
@@ -108,7 +110,9 @@ bool FleetServer::start(std::string *err)
     m_housekeeper = std::make_unique<Housekeeper>(m_lock, *m_retention, *m_audit, m_export.get(), [this] {
         if (m_stopping) return;   // what follows may be gone already
         recheckDesktops();
+        updraft::base::ServiceLog::keepSmall();
         m_care->tick(Time::now());
+        m_alerts->tick(Time::now());
         m_signer->tick(Time::now());
         m_repository->tick(Time::now());
         followAssignments();
@@ -132,10 +136,11 @@ bool FleetServer::openStores(std::string *err)
     m_removed = std::make_unique<RemovedData>(*m_db, m_opt.retention);
     m_retention = std::make_unique<Retention>(*m_db, m_opt.retention);
     m_audit = std::make_unique<AuditLog>(*m_db, m_trust);
-    m_care = std::make_unique<FleetCare>(*m_db, *m_machines, *m_audit, [this](std::initializer_list<std::string> topics) { m_live->changed(topics); });
+    m_care = std::make_unique<FleetCare>(*m_db, *m_machines, *m_audit, [this](std::initializer_list<std::string> topics) { m_live->changed(topics); m_alerts->lookAgain(); }, m_opt.retention.changesDays);
+    m_alerts = std::make_unique<AlertDesk>(*m_db, *m_machines, *m_audit, AlertDesk::Around{[this](const std::string &machine) { return m_live && !m_live->transportOf(machine).empty(); }, [this] { if (m_live) m_live->changed({"alerts"}); }, m_opt.alerts});
     m_opt.desk.offers = m_opt.live.offers;   // one list for everything that stays connected
     if (!m_desk.start(m_opt.desk, m_opt.http, err)) return false;
-    const bool ok = m_reports->createTables(err) && m_machines->createTables(err) && m_commands->createTables(err) && m_pending->createTables(err) && m_audit->createTables(err) && m_retention->createTables(err);
+    const bool ok = m_reports->createTables(err) && m_machines->createTables(err) && m_commands->createTables(err) && m_pending->createTables(err) && m_audit->createTables(err) && m_retention->createTables(err) && m_alerts->open(Time::now());
     return ok && startAccounts(err);
 }
 
@@ -185,7 +190,7 @@ void FleetServer::handleAdmitted(const ResponderPtr &s, const Request &r, const 
     if (r.path == "/admin/live") return m_live->serveConsole(s, r, caller.account.id, caller.session.id);
     if (r.path == "/admin/audit") return handleAudit(s, r);
     if (r.path == "/admin/desk/ticket") return handleDeskTicket(s, r, caller);
-    if (handleEnrolment(s, r, caller) || handleCare(s, r, caller) || handleAssignments(s, r, caller) || handleSorting(s, r, caller) || handleSigning(s, r, caller) || handleSettings(s, r, caller) || handleRepository(s, r)) return;
+    if (handleEnrolment(s, r, caller) || m_alerts->handle(s, r, caller.label()) || handleCare(s, r, caller) || handleAssignments(s, r, caller) || handleSorting(s, r, caller) || handleSigning(s, r, caller) || handleSettings(s, r, caller) || handleRepository(s, r)) return;
     if (r.path.rfind("/admin/", 0) == 0 && r.path != "/admin/fleet" && handleAdmin(s, r)) return;
     if (r.path == "/admin/fleet") return handleFleet(s, r);
     s->sendJson(404, message(false, "not found"));
@@ -320,6 +325,7 @@ bool FleetServer::handleSorting(const ResponderPtr &s, const Request &r, const C
     const auto a = MachineSorting(*m_db, *m_audit).handle(r.method, r.path, body, caller.label(), read ? std::set<std::string>() : m_machines->known(), m_accounts->maySign(caller), Time::now());
     if (!read && a.status == 200) {
         m_live->changed({"machines", "compliance", "sorting"});
+        m_alerts->lookAgain();
         followAssignments();
         m_live->settingsChanged();
     }
@@ -394,6 +400,7 @@ ServerSigner::Answer FleetServer::takeReport(const Request &r, const std::string
         m_bodies.push_back(r.body);
     }
     Json answer = takeReports(machine, *o).set("ok", true);
+    m_alerts->heard(machine, Time::now());
     if (!r.peer.loopback) m_machines->seenFrom(machine, r.peer.address, Time::toIso(Time::now()));
     m_live->reported(*o);
     return {200, std::move(answer)};
@@ -484,6 +491,7 @@ bool FleetServer::handleAdmin(const ResponderPtr &s, const Request &r)
         m_audit->rulesChanged(before, m_machines->rules(), Time::now());
         m_care->noteEnded(exceptions, Time::now());
         m_live->changed({"rules", "compliance", "machines"});
+        m_alerts->lookAgain();
     }
     if (r.path == "/admin/machines" && r.query.has("where")) return handleSearch(s, r);
     bool found = true;

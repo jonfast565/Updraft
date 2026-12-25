@@ -9,45 +9,15 @@
 #include <initializer_list>
 #include <string>
 
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
-#include <windows.h>
-#include <objbase.h>
+#include "Wmi.h"
+
 #include <netfw.h>
-#include <oleauto.h>
-#include <wbemidl.h>
-#include <wrl/client.h>
 
 namespace updraft::agent {
 
 using Microsoft::WRL::ComPtr;
 
 namespace {
-
-// COM for the worker thread this runs on.
-class ComApartment {
-public:
-    ComApartment() : m_mine(SUCCEEDED(CoInitializeEx(nullptr, COINIT_MULTITHREADED))) {}
-    ~ComApartment() { if (m_mine) CoUninitialize(); }
-    ComApartment(const ComApartment &) = delete;
-    ComApartment &operator=(const ComApartment &) = delete;
-
-private:
-    bool m_mine;
-};
-
-class Bstr {
-public:
-    explicit Bstr(const std::wstring &s) : m_s(SysAllocStringLen(s.data(), UINT(s.size()))) {}
-    ~Bstr() { SysFreeString(m_s); }
-    Bstr(const Bstr &) = delete;
-    Bstr &operator=(const Bstr &) = delete;
-    BSTR get() const { return m_s; }
-
-private:
-    BSTR m_s;
-};
 
 class Machine {   // HKEY_LOCAL_MACHINE, the 64-bit view
 public:
@@ -97,11 +67,8 @@ std::wstring systemDrive()
 // The first row's ProtectionStatus.
 PostureFact protectionStatus(IWbemServices &wmi, const std::wstring &drive)
 {
-    const Bstr language(L"WQL"), query(L"SELECT ProtectionStatus FROM Win32_EncryptableVolume WHERE DriveLetter = '" + drive + L"'");
     ComPtr<IEnumWbemClassObject> rows;
-    HRESULT hr = wmi.ExecQuery(language.get(), query.get(), WBEM_FLAG_FORWARD_ONLY | WBEM_FLAG_RETURN_IMMEDIATELY, nullptr, &rows);
-    if (FAILED(hr)) return comFailure(hr);
-    hr = CoSetProxyBlanket(rows.Get(), RPC_C_AUTHN_WINNT, RPC_C_AUTHZ_NONE, nullptr, RPC_C_AUTHN_LEVEL_PKT_PRIVACY, RPC_C_IMP_LEVEL_IMPERSONATE, nullptr, EOAC_NONE);
+    HRESULT hr = Wmi::query(wmi, L"SELECT ProtectionStatus FROM Win32_EncryptableVolume WHERE DriveLetter = '" + drive + L"'", &rows);
     if (FAILED(hr)) return comFailure(hr);
     ComPtr<IWbemClassObject> row;
     ULONG got = 0;
@@ -122,14 +89,8 @@ PostureFact diskEncryption()
 {
     const std::wstring drive = systemDrive();
     if (drive.empty()) return PostureFact::unknown("failed");
-    ComPtr<IWbemLocator> locator;
-    HRESULT hr = CoCreateInstance(CLSID_WbemLocator, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&locator));
-    if (FAILED(hr)) return comFailure(hr);
-    const Bstr space(L"ROOT\\CIMV2\\Security\\MicrosoftVolumeEncryption");
     ComPtr<IWbemServices> wmi;
-    hr = locator->ConnectServer(space.get(), nullptr, nullptr, nullptr, WBEM_FLAG_CONNECT_USE_MAX_WAIT, nullptr, nullptr, &wmi);
-    if (FAILED(hr)) return comFailure(hr);
-    hr = CoSetProxyBlanket(wmi.Get(), RPC_C_AUTHN_WINNT, RPC_C_AUTHZ_NONE, nullptr, RPC_C_AUTHN_LEVEL_PKT_PRIVACY, RPC_C_IMP_LEVEL_IMPERSONATE, nullptr, EOAC_NONE);
+    const HRESULT hr = Wmi::connect(L"ROOT\\CIMV2\\Security\\MicrosoftVolumeEncryption", &wmi);
     return FAILED(hr) ? comFailure(hr) : protectionStatus(*wmi.Get(), drive);
 }
 

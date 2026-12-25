@@ -39,9 +39,10 @@ Item {
             spacing: 12
             FormField {
                 width: (parent.width - 12) / 2
-                label: qsTr("Display, from 0")
+                label: side.desk.displays.length > 0 ? qsTr("Display") : qsTr("Display, from 0")
                 problem: side.form.displayProblem
-                UField { objectName: "macroDisplay"; width: parent.width; text: side.form.display; wrong: side.form.displayProblem !== ""; Accessible.name: qsTr("Display, from 0"); onTextEdited: side.form.display = text }
+                USelect { objectName: "macroDisplays"; visible: side.desk.displays.length > 0; width: parent.width; model: side.desk.displays; currentIndex: Number(side.form.display) < count ? Number(side.form.display) : -1; displayText: currentIndex < 0 ? qsTr("Display %1").arg(side.form.display) : currentText; Accessible.name: qsTr("Display"); onActivated: index => side.form.display = String(index) }
+                UField { objectName: "macroDisplay"; visible: side.desk.displays.length === 0; width: parent.width; text: side.form.display; wrong: side.form.displayProblem !== ""; Accessible.name: qsTr("Display, from 0"); onTextEdited: side.form.display = text }
             }
             FormField {
                 width: (parent.width - 12) / 2

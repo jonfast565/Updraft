@@ -33,6 +33,8 @@ SendDesk::SendDesk(ConsoleCore *core, QObject *parent) : QObject(parent), m_core
     addForm(packages, {{CommandAction::Packages, packages, machine, QT_TR_NOOP("Packages and OS updates")}});
     auto *message = new MessageForm(this);
     addForm(message, {{CommandAction::Message, message, machine, QT_TR_NOOP("Show a message")}});
+    auto *account = new LocalAccountForm(this);
+    addForm(account, {{CommandAction::LocalAccount, account, machine, QT_TR_NOOP("Lock or change an account")}});
     auto *collect = new CollectForm(this);
     addForm(collect, {{CommandAction::Collect, collect, machine, QT_TR_NOOP("Collect files")}});
     auto *fetch = new FetchForm(this);

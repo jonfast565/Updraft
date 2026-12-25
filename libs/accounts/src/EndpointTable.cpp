@@ -57,6 +57,7 @@ const std::vector<Endpoint> &EndpointTable::all()
         {"GET", "/admin/machines/*/installs", Access::Viewer},
         {"GET", "/admin/compliance", Access::Viewer},
         {"GET", "/admin/compliance/history", Access::Viewer},
+        {"GET", "/admin/changes", Access::Viewer},
         {"GET", "/admin/live", Access::Viewer},    // a WebSocket
         {"POST", "/admin/live", Access::Viewer},   // the same as a stream or a poll
         {"GET", "/admin/rules", Access::Viewer},
@@ -78,6 +79,12 @@ const std::vector<Endpoint> &EndpointTable::all()
         {"POST", "/admin/machine-categories/values", Access::Signing},
         {"GET", "/admin/smart-groups", Access::Viewer},
         {"PUT", "/admin/smart-groups", Access::Operator},   // one an assignment uses needs more: MachineSorting
+        {"GET", "/admin/alerts", Access::Viewer},
+        {"POST", "/admin/alerts/acknowledge", Access::Operator},
+        {"POST", "/admin/alerts/silence", Access::Operator},
+        {"GET", "/admin/alerts/settings", Access::Admin},   // addresses, and the mail server
+        {"PUT", "/admin/alerts/settings", Access::Admin},   // where the server connects to
+        {"POST", "/admin/alerts/test", Access::Admin},
         {"DELETE", "/admin/machines/*", Access::Admin},
         {"GET", "/admin/exceptions", Access::Viewer},
         {"PUT", "/admin/exceptions/*/*", Access::Operator},

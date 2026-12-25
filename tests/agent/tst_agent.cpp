@@ -121,6 +121,34 @@ std::string lastFailure(AgentEngine &a)
 
 class TstAgent {
 public:
+    // From the start only errors are written down, and what was done to the machine; the owner may ask for more.
+    void onlyWhatMattersIsWrittenDown()
+    {
+        const auto said = [](const std::string &level) {
+            Fixture f;
+            REQUIRE(f.init());
+            std::string why, all;
+            f.publish("1.0.0", f.makePackage("1.0.0", {{"a", "1"}}, &why));
+            f.setPolicy(1, "1.0.0");
+            AgentConfig c = f.config();
+            c.log.level = level;
+            TestEngine e(c);
+            REQUIRE(e.start(&why));
+            REQUIRE(runUntilIdle(e));
+            e.record("warn", {}, "command 7: refused");
+            e.log("warn", {}, "a small thing");
+            e.log("error", {}, "a bad thing");
+            for (const base::Json &h : e.history(100)) all += h["message"].asString() + '\n';
+            return all;
+        };
+        const std::string from = AgentConfig{}.log.level, few = said(from), more = said("warning");
+        UPDRAFT_COMPARE(from, std::string("error"));
+        const auto has = [](const std::string &all, const char *what) { return base::Text::contains(all, what); };
+        REQUIRE_MESSAGE((has(few, "1.0.0") && has(few, "command 7") && has(few, "a bad thing") && !has(few, "a small thing")), few);
+        REQUIRE((has(more, "command 7") && has(more, "a small thing")));
+        REQUIRE((!AgentConfig::Log::valid("warn") && !AgentConfig::Log::valid("") && AgentConfig::Log{"info"}.keeps("info")));
+    }
+
     void installsInARowAreCounted()
     {
         Fixture f;
@@ -1594,6 +1622,7 @@ public:
 };
 
 UPDRAFT_CASE(TstAgent, upgradeThenRecallDowngradesFromCache)
+UPDRAFT_CASE(TstAgent, onlyWhatMattersIsWrittenDown)
 UPDRAFT_CASE(TstAgent, aStoppedInstallRollsBack)
 UPDRAFT_CASE(TstAgent, aPausedInstallHoldsBetweenSteps)
 UPDRAFT_CASE(TstAgent, aPauseEndsByItselfAtItsTimeLimit)

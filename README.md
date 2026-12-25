@@ -69,11 +69,13 @@ still untested (see "Not verified" below).
 | `libs/ui_style` | shared GUI look: line icons and brand mark drawn with QPainter (no Qt Svg), tone colours, notifications and the tray |
 | `libs/httpserver` | small HTTP/1.1 server in std C++ on Boost.Asio and Beast: requests (size limits, stricter rules on top of Beast's parser, constant-time bearer check), event streams and WebSockets on one port. One thread serves the connections, another runs the handlers; shared by the activation and fleet servers; `libs/httpserver_qt` adapts Qt's `QTcpServer`/`QSslServer` as an alternative transport |
 | `libs/gopher_server` | hands out files over gopher for computers too old for HTTPS, on Boost.Asio; `updraftfleetd` serves the update folder with it |
+| `libs/mail` | mail over SMTP on libcurl, for the fleet server's alerts |
 | `libs/io_curl` | the `io::HttpClient` backend on libcurl, driven by `io::EventLoop`, for the Qt-free executables (`libs/io_qt` is the Qt one) |
 | `libs/tls_openssl` | the server's TLS context on OpenSSL 3 (certificate and key files, their checks) |
 | `libs/live`, `libs/live_server` | the [live channel](docs/live.md): the client's line to the server and the server's hub, over a WebSocket, server-sent events or long polling. The agent and the console use the same one |
 | `libs/ws_client` | a WebSocket client on Boost.Beast (TLS against the system's trusted certificates), used by `libs/live` and `libs/desk_net` |
 | `libs/sealed` | the end-to-end encrypted channel between a console and a machine, shared by screen sharing and terminals |
+| `libs/session`, `libs/manage` | what live sessions share (handshake, time limits), and the one for services, processes and the log ([docs/manage.md](docs/manage.md)) |
 | `libs/terminal`, `libs/terminal_screen` | a shell on a machine (std C++; [docs/terminal.md](docs/terminal.md)): pseudo-terminals on POSIX and Windows (ConPTY) and the two ends of a session, linked by the agent / what the console makes of its output, on libvterm behind a strict filter |
 | `apps/updraft-desk`, `libs/desk_helper` | the agent's helper for a screen nobody sits at (`desktop.unattended`): one session, then it ends (std C++; on a Mac the app `updraft` does it) |
 | `libs/desk`, `libs/desk_net`, `libs/desk_relay` | screen sharing, control and macros (std C++; [docs/desktop.md](docs/desktop.md)): the `Desktop` interface with its macOS, Windows, X11 and Wayland backends, codecs, sessions and macro player / both ends' connection to the relay (WebSocket, server-sent events or long polling) / the fleet server's relay |
@@ -241,12 +243,12 @@ updraftctl pkg Acme.app -o Acme.pkg --set EDITION=pro --sign "Developer ID Insta
 Agent config keys: `scope`, `policy_repo` (+`policy_path`, `policy_ref`), `root_certificate` (required), `min_policy_serial` (older policies are refused, also on a fresh machine), `products[]`
 (`name`, `repo`, `channel`, `install_dir`, `tag_prefix`, `health_check[]`), `check_interval_minutes`, `keep_packages`, `undo_window_hours`,
 `maintenance_window` (`start`, `end`, `days`), `defer_on_metered`, `max_bytes_per_sec`, `proxy`, `github_api`, `github_token`,
-`install_mode` (and per product), `install_schedule` (and per product), `source`, `enrol_code`, `locks`, `report` (`url`, `state`, `telemetry`, `posture`, `identify`, `details`, `label`, `commands`, `live`, `install_logs`, `wake`, `software`, `requests`), `portal` (`enabled`; see [docs/software-portal.md](docs/software-portal.md)), `external_installers` (`enabled`), `self_update` (`enabled`; see [docs/self-update.md](docs/self-update.md)), `messages` (`enabled`), `wake` (`send`; see [docs/wake.md](docs/wake.md)),
+`install_mode` (and per product), `install_schedule` (and per product), `source`, `enrol_code`, `locks`, `report` (`url`, `state`, `telemetry`, `posture`, `disks`, `accounts`, `identify`, `details`, `label`, `commands`, `live`, `install_logs`, `wake`, `software`, `requests`), `portal` (`enabled`; see [docs/software-portal.md](docs/software-portal.md)), `external_installers` (`enabled`), `self_update` (`enabled`; see [docs/self-update.md](docs/self-update.md)), `messages` (`enabled`), `wake` (`send`; see [docs/wake.md](docs/wake.md)),
 `scripts` (`enabled`, `interpreters`, `max_output_kib`), `downloads` (`enabled`, `dir`, `hosts`, `max_gib`), `netboot` (see [docs/netboot.md](docs/netboot.md)), `nearby` (`serve`, `from`; see [docs/nearby.md](docs/nearby.md)),
 `os_packages` (`enabled`, `manager`, `remove`, `upgrade`, `timeout_minutes`), `os_updates` (`enabled`, `timeout_minutes`, `hold`, `max_hold_days`) and `guest_tools` (`auto`) (see [docs/packages.md](docs/packages.md)),
 `vms` (`enabled`, `hypervisors`, `dir`, `templates`, `networks`, `max_vms`, `max_memory_mib`, `max_disk_gib`, `max_cpus`, `max_snapshots`, `max_snapshot_gib`, `pictures`, `vmcli`, `vmrun`, `virsh`, `qemu_img`, `powershell`, `tart`, `vboxmanage`, `qemu`, `proxmox`; see
 [docs/vms.md](docs/vms.md)), `desktop` (`enabled`, `control`, `macros`, `ask`, `unattended`, `max_minutes`, `max_fps`; see
-[docs/desktop.md](docs/desktop.md)), `terminal` (`enabled`, `max_minutes`, `shell`; see [docs/terminal.md](docs/terminal.md)). A product with `"package": {"name": "open-vm-tools"}` in place of `repo` is a package product.
+[docs/desktop.md](docs/desktop.md)), `terminal` (`enabled`, `max_minutes`, `shell`; see [docs/terminal.md](docs/terminal.md)), `manage` (`enabled`, `control`, `max_minutes`: services, processes and the log; see [docs/manage.md](docs/manage.md)), `log` (`level`: `error`, `warning` or `info`; what the agent writes down besides what was done to the machine), `accounts` (`enabled`; see [docs/local-accounts.md](docs/local-accounts.md)). A product with `"package": {"name": "open-vm-tools"}` in place of `repo` is a package product.
 A machine that has joined a fleet gets most of these from the console. `locks` names those that stay as this file says, singly or by group (`"locks": ["scripts", "terminal.shell"]`, `"*"` for all).
 Automatic installs honour the maintenance window / metered / pause state; manual installs and rollbacks never wait.
 
@@ -369,6 +371,14 @@ account of who is signed in, with the state report. Without a word of its own it
 server forgets what it had. For such a machine the server also keeps the address its last report came from. The console shows all of it on the machine's **Summary**, the search finds it,
 and rules can ask for `computer.model` and the like. The agent's own window shows the same under **This computer** whether it is sent or not, to everyone who can sign in there.
 What a system doesn't say is left out: Linux tells the serial number only to root, Haiku tells no maker, model or serial number.
+**Disks.** `"report": {"disks": true}` (off by default: volumes have names people gave them) sends, at most hourly, every local volume with its size and used space, and every disk with its
+model, size and health: *good*, *failing* or *unknown* with a reason. Network and made-up file systems are left out, volumes that share their space (APFS, btrfs, ZFS) count once, at most 32 of each.
+Health comes from `diskutil` on macOS, from Windows' own judgement (`MSFT_PhysicalDisk`) and on Linux from `smartctl` if it is installed. Virtual disks are always unknown, and a sleeping disk is not woken. Rules can ask for `volume.system.free`,
+`volume.<name>.used_percent`, and for every machine at once `disks.fullest_percent` and `disks.failing`. Switched off, the server forgets it.
+
+**Local accounts.** `"report": {"accounts": true}` (off by default: these are people's names) sends the accounts people can sign in with: name, whether it is locked, whether it is an administrator, last sign-in. Rules can ask for
+`accounts.admins` and `accounts.enabled`. `"accounts": {"enabled": true}` (off by default, protected) lets a signed `local-account` command lock and unlock one or give and take administrator rights; never root's, the agent's own
+or the last administrator's, and never with a password. See [docs/local-accounts.md](docs/local-accounts.md).
 **Security posture.** `"report": {"posture": true}` (off by default, and not switched on by `telemetry`: these facts show an
 attacker where to aim) adds the machine's protection settings to the same entry, or sends them alone when `telemetry` is off.
 The agent reads them when it starts and then at most every 6 hours, on a worker thread, with read-only calls: tools run by
@@ -403,6 +413,7 @@ of a log, the last result of a command).
 | `--keep-reports-days N` | install reports, and the entries of install logs | 180 |
 | `--keep-commands-days N` | finished commands with their script text and results | 90 |
 | `--keep-audit-days N` | the server's record of admin actions | 365 |
+| `--keep-changes-days N` | what changed on machines ([History](docs/fleet-console.md#history)); the only one with a limit of its own | 400, also when it is not given |
 
 **Staged rollouts** are judged from the reports, commands and results stored here, and the server cannot tell which rollouts are running. So
 `--keep-reports-days` and `--keep-commands-days` refuse anything from 1 to 29. A rollout that takes longer than 30 days needs longer
@@ -440,6 +451,11 @@ what each sweep removed. No tokens, script text, output or addresses go in. Each
 pauses (up to 5 minutes); redirects are not followed; other answers drop the entry. At most 1000 entries wait, in memory; a drop is noted
 in the record. Entries have consecutive numbers (`id`), so a receiver that sees a gap can fetch it with `after`. `--syslog` writes the same JSON
 to syslog (facility daemon, level notice; not on Windows).
+**What changed on machines.** The server compares what a machine reports with what it knew and keeps the difference: system version, names, maker, model and serial number, processor, memory, disks, addresses, agent
+version, security settings, products and packages of the catalogue. It is made of what machines report anyway and goes with it: when the owner of a machine switches a report off, its history goes too. `GET /admin/changes`
+(`updraftctl fleet changes [--machine ID] [--limit N] [--csv | --json]`).
+**Alerts.** Off by default. The server can tell people by mail or webhook when a machine isn't heard of any more or fails a compliance rule; an admin sets that up in the console
+([docs/alerts.md](docs/alerts.md)). The messages name machines as the console does.
 **Metrics for Prometheus.** Off by default. `--metrics-token-file FILE` (`metrics_token_file` in the settings file) answers `GET /metrics` to whoever sends the
 token in that file: machines by presence, verdicts per rule, machines per product version, command results by outcome, live lines, the
 database's size and the server's version. Totals only: no machine ids, names, groups, tags or notes; rule ids, product names and versions
@@ -602,6 +618,10 @@ rights: root, or SYSTEM on Windows, on a machine-wide agent**. Off by default: `
 Nobody at the machine is asked; the Updraft app there says when one is opened. It is encrypted between the machine and the
 console, over the same relay as screen sharing. **What leaves the machine:** what the shell shows, to the operator who asked, and to
 the fleet server only how it went (duration, bytes typed and shown, never what). See [docs/terminal.md](docs/terminal.md).
+
+**Services, processes and the log.** `"manage": {"enabled": true}` (off by default) lets a signed command look at them live, `"control": true` also start, stop and end them. The machine searches its
+log itself and sends only the newest lines that match. **What leaves the machine:** what is looked at, to the operator who asked, encrypted; to the fleet server only that it was opened and how it
+ended. See [docs/manage.md](docs/manage.md).
 
 **Commands at once (the live channel).** `"report": {"commands": true, "live": true}` keeps a line to the fleet server open, on which it says
 "there is something for you". The agent then makes its ordinary report and gets the signed command with the reply, so a push, a

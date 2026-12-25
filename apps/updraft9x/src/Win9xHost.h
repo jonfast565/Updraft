@@ -27,6 +27,7 @@ public:
     bool replacesRunning() const override;
     std::string machineName() const override;
     ComputerDetails details() const override;
+    std::vector<Volume> volumes() const override;
     bool tellsPeople() const override { return true; }
     bool canTell() override { return m_screen.problem(false).empty(); }
     bool tell(const Notice &notice) override;

@@ -33,6 +33,15 @@ Built on 2026-12-22, not from this list: finding machines by a condition, tags a
 a notice when a ring can be signed and CSV export ([fleet-console.md](fleet-console.md)); deltas made by `release create`; packages from a machine
 nearby ([nearby.md](nearby.md)); Wake-on-LAN ([wake.md](wake.md)); Prometheus metrics (README).
 
+Built on 2026-12-25, not from this list: all disks and their health, alerts by mail and webhook ([alerts.md](alerts.md)), each machine's history, local accounts
+([local-accounts.md](local-accounts.md)), and services, processes and the log ([manage.md](manage.md)). Looked at then and left out:
+
+| Idea | Why it is worth having | Size |
+|---|---|---|
+| A file browser: look through a machine's folders, fetch and send files | today only files a machine's owner listed can be collected | M-L |
+| Checks without an agent (ping, a port, a web page, a certificate's end, SNMP) | printers, switches and websites are not seen at all | M |
+| Backup status (Time Machine, Windows Backup, restic, Borg): when the last one worked | a missing backup shows only when it is needed; it could be a fact for rules and so raise an alert | S-M |
+
 ---
 
 ## A. Screen viewing (view-only)

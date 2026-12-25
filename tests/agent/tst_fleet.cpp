@@ -833,6 +833,102 @@ public:
             }
     }
 
+    // Disks have an opt-in of their own, and turned off again the server is told to forget them, once.
+    void agentSendsDisksOnlyWhenOptedIn()
+    {
+        Fixture f;
+        REQUIRE(f.init());
+        std::string why;
+        f.publish("1.0.0", f.makePackage("1.0.0", {{"app.txt", "one"}}, &why));
+        f.setPolicy(1, "1.0.0");
+        FleetServer s(serverOptions());
+        std::string err;
+        REQUIRE(FleetServerTest::start(s, &err));
+        AgentConfig cfg = f.config();
+        cfg.report.url = "http://127.0.0.1:" + std::to_string(s.port()) + "/v1/report";
+        ::updraft::test::TestMachines::letIn(s, cfg.stateDir);
+        cfg.report.telemetry = true;
+        std::atomic<int> collected{0};
+        const auto sent = [&](const char *what) { return ::updraft::base::Text::contains(FleetServerTest::bodies(s), what); };
+        const auto run = [&](bool disks, const char *until) {
+            s.clearReceivedBodies();
+            cfg.report.disks = disks;
+            TestEngine e(cfg);
+            e.setDiskCollector([&](const DiskCollector::Cancelled &) {
+                ++collected;
+                DiskReport r;
+                r.add("/srv/secret name", false, 100, 40);
+                return r;
+            });
+            REQUIRE_MESSAGE(e.start(&engineErr), engineErr.c_str());
+            REQUIRE(runUntilIdle(e));
+            UPDRAFT_TRY(e.db().pendingReportCount() == 0 && (!until || sent(until)), 10000);
+        };
+        run(false, nullptr);
+        UPDRAFT_COMPARE(collected.load(), 0);
+        REQUIRE(!sent("\"disks\""));
+        run(true, "secret name");
+        UPDRAFT_COMPARE(collected.load(), 1);
+        run(false, "\"disks\"");
+        REQUIRE(!sent("secret name"));
+        run(false, nullptr);
+        REQUIRE(!sent("\"disks\""));
+    }
+
+    // Accounts: reported only when opted in, changed by a signed command only when the owner allows that, and told at once afterwards.
+    void agentTellsAndChangesAccountsOnlyWhenAllowed()
+    {
+        struct Fake : AccountSystem {
+            explicit Fake(std::string &l) : locked(l) {}
+            AccountReport read() override
+            {
+                AccountReport r;
+                for (const char *n : {"anna", "bob"}) r.add({n, locked == n ? Is::No : Is::Yes, Is::Yes, {}, AccountReport::Fixed::No});
+                return r;
+            }
+            std::string apply(const Change &c) override { locked = c.name; return {}; }
+            std::string &locked;
+        };
+        Fixture f;
+        REQUIRE(f.init());
+        std::string why, locked;
+        f.publish("1.0.0", f.makePackage("1.0.0", {{"app.txt", "one"}}, &why));
+        f.setPolicy(1, "1.0.0");
+        FleetServer s(serverOptions());
+        REQUIRE_MESSAGE(FleetServerTest::start(s, &why), why);
+        AgentConfig cfg = f.config();
+        const std::string base = "http://127.0.0.1:" + std::to_string(s.port());
+        cfg.report.url = base + "/v1/report";
+        ::updraft::test::TestMachines::letIn(s, cfg.stateDir);
+        cfg.report.commands = true;
+        const std::string me = machineHashOf(cfg);
+        const auto send = [&](std::int64_t serial, const char *name) {
+            auto c = signedFor(serial, me, fleet::CommandAction::LocalAccount);
+            c.localAccount = {fleet::AccountChange::Op::Lock, name};
+            UPDRAFT_COMPARE(request("POST", ::updraft::test::Url(base + "/admin/commands"), "admin", f.sign(c)).status, 200);
+        };
+        const auto run = [&](bool allowed, bool told, const char *until) {
+            s.clearReceivedBodies();
+            cfg.accountsEnabled = allowed;
+            cfg.report.accounts = told;
+            TestEngine e(cfg);
+            e.setAccountSystem([&](const auto &) { return std::make_unique<Fake>(locked); });
+            REQUIRE_MESSAGE(e.start(&engineErr), engineErr.c_str());
+            const bool came = ::updraft::test::Wait::waitFor([&] { e.checkNow(); ::updraft::test::Wait::wait(100); return ::updraft::base::Text::contains(FleetServerTest::bodies(s), until); }, 15000);
+            REQUIRE_MESSAGE(came, FleetServerTest::bodies(s));
+        };
+        send(1, "anna");
+        run(false, false, "accounts-off");
+        REQUIRE(locked.empty());
+        REQUIRE(!::updraft::base::Text::contains(FleetServerTest::bodies(s), "anna"));   // nor is any account named
+        send(2, "anna");
+        run(true, true, "\"enabled\":\"no\"");
+        UPDRAFT_COMPARE(locked, std::string("anna"));
+        send(3, "bob");
+        run(true, false, "last-admin");                                                  // it is the last one now
+        UPDRAFT_COMPARE(locked, std::string("anna"));
+    }
+
     // server (relay) -> agent: a command signed by the publisher installs; forged, replayed, expired and foreign ones do nothing
     // A desktop command takes a place at the relay when it is queued, not when it is refused, and not for longer than a day.
     void desktopCommandsHoldAPlaceOnlyOnceQueued()
@@ -1097,6 +1193,29 @@ public:
         UPDRAFT_COMPARE(r.result(install)["code"].asString(), std::string("cancelled"));
         UPDRAFT_TRY(!e.busy(), 30000);
         UPDRAFT_COMPARE(readAll(r.f.instDir() + "/bin/app.txt"), std::string("two"));   // 3.0.0 never ran
+    }
+
+    // What a signed command wanted, and that it was refused, is written down whatever log.level says.
+    void aRefusedCommandIsAlwaysWrittenDown()
+    {
+        CommandRig r;
+        REQUIRE(r.init());
+        r.cfg.log.level = AgentConfig{}.log.level;
+        TestEngine e(r.cfg);
+        std::string err;
+        REQUIRE_MESSAGE(e.start(&err), err);
+        REQUIRE(runUntilIdle(e));
+        auto run = signedFor(0, r.me, updraft::fleet::CommandAction::RunScript);
+        run.script.interpreter = "sh";
+        run.script.body = "true\n";
+        const std::string script = r.send(run);
+        auto c = signedFor(0, r.me, updraft::fleet::CommandAction::Install);
+        c.product = "never-heard";
+        c.version = "1.0.0";
+        const std::string in = r.send(c);
+        REQUIRE(r.until(e, [&] { return r.result(script)["outcome"].asString() == "refused" && r.result(in)["outcome"].asString() == "refused"; }));
+        const std::string all = e.history(100).dump();
+        REQUIRE_MESSAGE((::updraft::base::Text::contains(all, script + " (run-script) signed by Pat: refused") && ::updraft::base::Text::contains(all, in)), all);
     }
 
     // A last serial the agent cannot read is not "no commands yet": a validly signed command must still not run, or an
@@ -1412,11 +1531,14 @@ UPDRAFT_CASE(TstFleet, reportsWaitWhileTheServerIsDown)
 UPDRAFT_CASE(TstFleet, consoleApiStoresTelemetryAndEvaluatesRules)
 UPDRAFT_CASE(TstFleet, agentSendsTelemetryOnlyWhenOptedIn)
 UPDRAFT_CASE(TstFleet, agentSendsPostureOnlyWhenOptedIn)
+UPDRAFT_CASE(TstFleet, agentSendsDisksOnlyWhenOptedIn)
+UPDRAFT_CASE(TstFleet, agentTellsAndChangesAccountsOnlyWhenAllowed)
 UPDRAFT_CASE(TstFleet, desktopCommandsHoldAPlaceOnlyOnceQueued)
 UPDRAFT_CASE(TstFleet, signedCommandsReachTheAgentAndOnlyValidOnesRun)
 UPDRAFT_CASE(TstFleet, aSignedInstallRightAfterPublishing)
 UPDRAFT_CASE(TstFleet, anUnreadableSerialRefusesCommands)
 UPDRAFT_CASE(TstFleet, commandsAreIgnoredWhenTheAgentDidNotOptIn)
+UPDRAFT_CASE(TstFleet, aRefusedCommandIsAlwaysWrittenDown)
 UPDRAFT_CASE(TstFleet, nothingIsQueuedWhenReportingIsOff)
 UPDRAFT_CASE(TstFleet, packagesFromTheCommandLine)
 UPDRAFT_CASE(TstFleet, snapshotsFromTheCommandLine)

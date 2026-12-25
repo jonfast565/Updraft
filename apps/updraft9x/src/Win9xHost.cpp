@@ -125,6 +125,35 @@ ComputerDetails Win9xHost::details() const
     return d;
 }
 
+// By clusters: GetDiskFreeSpaceEx is not on the first Windows 95. Before Windows 95 OSR 2 a drive has at most 2 GB, so the numbers fit; where
+// the newer call exists it is asked, because the older one stops at 2 GB there.
+std::vector<Win9xHost::Volume> Win9xHost::volumes() const
+{
+    constexpr double kGib = 1024.0 * 1024 * 1024;
+    using Newer = BOOL WINAPI(LPCSTR, PULARGE_INTEGER, PULARGE_INTEGER, PULARGE_INTEGER);
+    Newer *const newer = SystemDll::find<Newer>("kernel32.dll", "GetDiskFreeSpaceExA");
+    char windows[MAX_PATH] = {};
+    const char system = GetWindowsDirectoryA(windows, sizeof windows) > 0 ? windows[0] : 'C';
+    std::vector<Volume> out;
+    const DWORD drives = GetLogicalDrives();
+    for (int i = 0; i < 26; ++i) {
+        const char root[] = {char('A' + i), ':', '\\', 0};
+        if (!(drives & (1u << i)) || GetDriveTypeA(root) != DRIVE_FIXED) continue;
+        DWORD sectors = 0, bytes = 0, unused = 0, clusters = 0;
+        ULARGE_INTEGER mine = {}, total = {}, left = {};
+        double all = 0, free = 0;
+        if (newer && newer(root, &mine, &total, &left)) {
+            all = double(total.HighPart) * 4294967296.0 + double(total.LowPart);
+            free = double(left.HighPart) * 4294967296.0 + double(left.LowPart);
+        } else if (GetDiskFreeSpaceA(root, &sectors, &bytes, &unused, &clusters)) {
+            all = double(clusters) * sectors * bytes;
+            free = double(unused) * sectors * bytes;
+        }
+        if (all > 0) out.push_back({std::string(root, 2), root[0] == (system & ~0x20), all / kGib, (all - free) / kGib});
+    }
+    return out;
+}
+
 std::string Win9xHost::programFolder()
 {
     char path[MAX_PATH];

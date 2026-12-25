@@ -1,4 +1,6 @@
 #pragma once
+#include "updraft/fleet_ui/MachineAccounts.h"
+#include "updraft/fleet_ui/MachineHistory.h"
 #include "updraft/fleet_ui/MachineInstalls.h"
 #include "updraft/fleet_ui/MachineVms.h"
 #include "updraft/fleet_ui/MachinesModel.h"
@@ -27,6 +29,8 @@ class UPDRAFT_FLEET_UI_EXPORT MachineDetail : public QObject {
     Q_PROPERTY(QString note READ note NOTIFY changed FINAL)
     Q_PROPERTY(bool known READ known NOTIFY changed FINAL)                // the server has answered about it
     Q_PROPERTY(QVariantList load READ load NOTIFY changed FINAL)          // [{name, now, points, unit, high, share}]
+    Q_PROPERTY(QVariantList volumes READ volumes NOTIFY changed FINAL)    // as load, with a share only
+    Q_PROPERTY(updraft::fleet_ui::RowsModel *disks READ disks CONSTANT FINAL)   // name, value, tone: how healthy each is
     Q_PROPERTY(bool described READ described NOTIFY changed FINAL)        // it says what it is (report.details)
     Q_PROPERTY(updraft::fleet_ui::RowsModel *computer READ computer CONSTANT FINAL)   // name, value
     Q_PROPERTY(bool secured READ secured NOTIFY changed FINAL)            // it reports its settings
@@ -35,10 +39,12 @@ class UPDRAFT_FLEET_UI_EXPORT MachineDetail : public QObject {
     Q_PROPERTY(updraft::fleet_ui::RowsModel *findings READ findings CONSTANT FINAL)   // rule (its title), result, tone, evidence
     Q_PROPERTY(int failing READ failing NOTIFY changed FINAL)
     Q_PROPERTY(updraft::fleet_ui::MachineInstalls *installs READ installs CONSTANT FINAL)
+    Q_PROPERTY(updraft::fleet_ui::MachineHistory *history READ history CONSTANT FINAL)
+    Q_PROPERTY(updraft::fleet_ui::MachineAccounts *accounts READ accounts CONSTANT FINAL)
     Q_PROPERTY(updraft::fleet_ui::MachineVms *vms READ vms CONSTANT FINAL)
     Q_PROPERTY(int tab READ tab WRITE setTab NOTIFY changed FINAL)
 public:
-    enum Tab { Summary, Software, Compliance, Vms };
+    enum Tab { Summary, Software, Compliance, Accounts, History, Vms };
     Q_ENUM(Tab)
     static constexpr int kPassingMs = 150;
     MachineDetail(ConsoleCore *core, QObject *parent = nullptr);
@@ -57,6 +63,8 @@ public:
     QString note() const { return m_listed.value(u"note").toString(); }
     bool known() const { return !m_detail.isEmpty(); }
     QVariantList load() const;
+    QVariantList volumes() const;
+    RowsModel *disks() { return &m_disks; }
     bool secured() const { return m_security.count() > 0; }
     bool described() const { return m_computer.count() > 0; }
     RowsModel *computer() { return &m_computer; }
@@ -65,6 +73,8 @@ public:
     RowsModel *findings() { return &m_findings; }
     int failing() const;
     MachineInstalls *installs() { return &m_installs; }
+    MachineHistory *history() { return &m_changes; }
+    MachineAccounts *accounts() { return &m_accounts; }
     MachineVms *vms() { return &m_vms; }
     int tab() const { return m_tab; }
     void setTab(int tab);
@@ -82,13 +92,16 @@ private:
     void put();
     QString titleOf(const QString &rule) const;
     void putComputer();
+    void putDisks();
     void watch();
     QJsonObject facts() const { return m_detail.value(u"facts").toObject(); }
     ConsoleCore *m_core;
     QJsonObject m_listed, m_detail;
     QHash<QString, QVariantList> m_history;                               // by metric
-    RowsModel m_computer, m_security, m_software, m_findings;
+    RowsModel m_disks, m_computer, m_security, m_software, m_findings;
     MachineInstalls m_installs;
+    MachineHistory m_changes;
+    MachineAccounts m_accounts;
     MachineVms m_vms;
     QTimer m_soon;                                                        // to ask, once nobody rushes past any more
     QElapsedTimer m_came;                                                 // when the last machine was chosen

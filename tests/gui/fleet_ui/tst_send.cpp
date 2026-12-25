@@ -93,6 +93,30 @@ struct World {
 
 class TstSend : public QObject {
 public:
+    // Names machines report are chosen; one is typed only for machines that report none.
+    void accountsAreChosenNotTyped()
+    {
+        World w;
+        const auto accounts = [&](const QString &id, const char *names) { w.post(R"({"type":"accounts","machine":")" + id.toStdString() + R"(","report":{"accounts":[)" + names + "]}}"); };
+        const QString first = w.client.machines()[0][u"id"].toString();
+        accounts(first, R"({"name":"root","enabled":"yes","admin":"yes","fixed":"system"},{"name":"anna","enabled":"yes","admin":"no"})");
+        w.desk.begin({CommandAction::LocalAccount, {}, {}, std::nullopt, {}});
+        auto *form = w.desk.formOf<LocalAccountForm>();
+        UPDRAFT_TRY(form->names().size() == 2, 5000);
+        UPDRAFT_COMPARE(form->names(), (QStringList{"anna", "Another name…"}));   // others report none; the system's own is never offered
+        REQUIRE((form->chosen() == -1 && !form->typing() && !form->problem().isEmpty()));
+        form->setChosen(0);
+        REQUIRE((form->name() == "anna" && form->problem().isEmpty()));
+        form->setChosen(1);
+        REQUIRE((form->typing() && form->name().isEmpty() && !form->nameHint().isEmpty()));
+        form->setName("zoe");
+        const QJsonObject one{{"accounts", QJsonObject{{"accounts", QJsonArray{QJsonObject{{"name", "anna"}, {"enabled", "yes"}, {"admin", "no"}}}}}}};
+        REQUIRE_MESSAGE(!form->refusal(one).isEmpty(), "it has no such account");
+        REQUIRE(form->refusal({}).isEmpty());                                       // unknown there: the machine decides
+        form->setMachines({one});
+        UPDRAFT_COMPARE(form->names(), QStringList{"anna"});
+    }
+
     void eachStepSaysWhatItNeeds()
     {
         World w;
@@ -393,6 +417,7 @@ public:
     }
 };
 
+UPDRAFT_CASE(TstSend, accountsAreChosenNotTyped)
 UPDRAFT_CASE(TstSend, eachStepSaysWhatItNeeds)
 UPDRAFT_CASE(TstSend, aMessageIsCheckedAndArrives)
 UPDRAFT_CASE(TstSend, timesAreCheckedAsTheyAreTyped)

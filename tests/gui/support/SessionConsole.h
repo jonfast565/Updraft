@@ -43,6 +43,7 @@ public:
     void open()
     {
         if (kind == Kind::Terminal) core.openTerminal(machine, name);
+        else if (kind == Kind::Manage) core.openManage(machine, name);
         else core.openDesktop(machine, name);
         REQUIRE(w());
         UPDRAFT_TRY(w()->isActive(), 5000);

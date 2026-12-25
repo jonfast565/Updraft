@@ -27,7 +27,7 @@ const ActionName kActions[] = {
     {CommandAction::Vm, "vm"}, {CommandAction::Job, "job"}, {CommandAction::Desktop, "desktop"}, {CommandAction::Macro, "macro"},
     {CommandAction::Terminal, "terminal"}, {CommandAction::Restart, "restart"}, {CommandAction::Collect, "collect"},
     {CommandAction::Wake, "wake"}, {CommandAction::Uninstall, "uninstall"},
-    {CommandAction::Message, "message"},
+    {CommandAction::Message, "message"}, {CommandAction::LocalAccount, "local-account"}, {CommandAction::Manage, "manage"},
 };
 
 struct JobOpName { JobControl::Op op; const char *name; };
@@ -308,6 +308,15 @@ bool readMessage(const Json &o, Command *c, std::string *why)
     return UserMessage::read(o["message"], &c->message, why);
 }
 
+// The "local_account" object of a local-account command: required there, refused elsewhere.
+bool readLocalAccount(const Json &o, Command *c, std::string *why)
+{
+    const bool account = c->action == CommandAction::LocalAccount;
+    if (!o.contains("local_account")) return !account || reject(why, "local-account needs an account and what to do with it");
+    if (!account) return reject(why, "local_account belongs to the local-account action");
+    return AccountChange::read(o["local_account"], &c->localAccount, why);
+}
+
 // The "schedule" of a run-script command, which may have none; refused elsewhere.
 bool readSchedule(const Json &o, Command *c, std::string *why)
 {
@@ -338,15 +347,17 @@ bool readJob(const Json &o, Command *c, std::string *why)
     return true;
 }
 
-// The "desktop" object of a desktop command, the "macro" of a macro command and the "terminal" of a terminal command, each
+// The "desktop" object of a desktop command, and likewise "macro", "terminal" and "manage", each
 // required there and refused elsewhere. Who asks is never in it: that is whose signature it has.
 bool readDesktop(const Json &o, Command *c, std::string *why)
 {
-    const bool desktop = c->action == CommandAction::Desktop, macro = c->action == CommandAction::Macro, terminal = c->action == CommandAction::Terminal;
+    const bool desktop = c->action == CommandAction::Desktop, macro = c->action == CommandAction::Macro, terminal = c->action == CommandAction::Terminal, manage = c->action == CommandAction::Manage;
     if (o.contains("desktop") != desktop) return reject(why, desktop ? "desktop needs its grant" : "desktop belongs to the desktop action");
     if (o.contains("macro") != macro) return reject(why, macro ? "macro needs its steps" : "macro belongs to the macro action");
     if (o.contains("terminal") != terminal) return reject(why, terminal ? "terminal needs its grant" : "terminal belongs to the terminal action");
-    if (!desktop && !macro && !terminal) return true;
+    if (o.contains("manage") != manage) return reject(why, manage ? "manage needs its grant" : "manage belongs to the manage action");
+    if (!desktop && !macro && !terminal && !manage) return true;
+    if (manage) return ManageGrant::read(o["manage"], &c->manage, why);
     if (terminal) return TerminalGrant::read(o["terminal"], &c->terminal, why);
     return desktop ? DesktopGrant::read(o["desktop"], &c->desktop, why) : Macro::read(o["macro"], &c->macro, why);
 }
@@ -382,7 +393,7 @@ bool readAction(const Json &o, Command *c, std::string *why)
     c->version = o["version"].asString();
     c->overrideWindow = o["override_window"].asBool(false);
     if (!readLicense(o, c, why) || !ScriptReader::read(o, c, why) || !FetchReader::read(o, c, why) || !readNetboot(o, c, why) || !readPackages(o, c, why) || !readVms(o, c, why) ||
-        !readJob(o, c, why) || !readCollect(o, c, why) || !readWake(o, c, why) || !readMessage(o, c, why) || !readSchedule(o, c, why) || !readDesktop(o, c, why)) return false;
+        !readJob(o, c, why) || !readCollect(o, c, why) || !readWake(o, c, why) || !readMessage(o, c, why) || !readLocalAccount(o, c, why) || !readSchedule(o, c, why) || !readDesktop(o, c, why)) return false;
     // when a machine restarts is its owner's to say
     if (*a == CommandAction::Restart && c->overrideWindow) return reject(why, "restart cannot override the window");
     const bool needsProduct = *a == CommandAction::Install || *a == CommandAction::Rollback || *a == CommandAction::Uninstall;
@@ -496,6 +507,7 @@ std::string CommandCodec::encode(const Command &c)
     if (c.action == CommandAction::RunScript) o.set("script", c.sealedScript.empty() ? scriptJson(c.script) : Json().set("sealed", Crypto::toBase64(c.sealedScript)));
     if (c.schedule) o.set("schedule", TaskSchedule::toJson(*c.schedule));
     if (c.action == CommandAction::Message) o.set("message", UserMessage::toJson(c.message));
+    if (c.action == CommandAction::LocalAccount) o.set("local_account", AccountChange::toJson(c.localAccount));
     if (c.action == CommandAction::Fetch) o.set("fetch", fetchJson(c.fetch));
     if (c.action == CommandAction::Netboot) o.set("netboot", Netboot::toJson(c.netboot));
     if (c.action == CommandAction::Packages) o.set("packages", Packages::toJson(c.packages));
@@ -505,6 +517,7 @@ std::string CommandCodec::encode(const Command &c)
     if (c.action == CommandAction::Job) o.set("job", Json().set("op", JobControl::opName(c.job.op)).set("command", c.job.command));
     if (c.action == CommandAction::Desktop) o.set("desktop", DesktopGrant::toJson(c.desktop));
     if (c.action == CommandAction::Terminal) o.set("terminal", TerminalGrant::toJson(c.terminal));
+    if (c.action == CommandAction::Manage) o.set("manage", ManageGrant::toJson(c.manage));
     if (c.action == CommandAction::Macro) o.set("macro", Macro::toJson(c.macro));
     if (c.allMachines) o.set("all", true);
     if (!c.machines.empty()) o.set("machines", stringArray(c.machines));

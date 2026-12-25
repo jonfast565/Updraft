@@ -161,6 +161,8 @@ void RuleForm::offerFacts()
             if (!object.keyed) m_facts << QString::fromStdString(f.factKey);
     for (const QString &p : PushPlanner::products(m_machines)) m_facts << QStringLiteral("product.%1.installed").arg(p);
     for (const QString &p : PushPlanner::factKeys(m_machines, QStringLiteral("package."), {QStringLiteral(".version")})) m_facts << QStringLiteral("package.%1.version").arg(p);
+    const QStringList ofVolumes{QStringLiteral(".free"), QStringLiteral(".used_percent")};
+    for (const QString &v : PushPlanner::factKeys(m_machines, QStringLiteral("volume."), ofVolumes)) for (const QString &f : ofVolumes) m_facts << QStringLiteral("volume.") + v + f;
     m_facts.sort();
 }
 

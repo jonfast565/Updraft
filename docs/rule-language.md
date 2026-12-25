@@ -106,6 +106,13 @@ Every field has one type, and the type decides the operators and the form of the
 | `disk.free` | Free space where the agent keeps its state | size (reported in GB) | `disk.free_gb` | `==`, `!=`, `<`, `<=`, `>`, `>=`, `exists`, `missing` |
 | `disk.used` | Used space of the volume that holds the agent's state | size (reported in GB) | `disk.used_gb` | `==`, `!=`, `<`, `<=`, `>`, `>=`, `exists`, `missing` |
 | `disk.total` | Size of that volume | size (reported in GB) | `disk.total_gb` | `==`, `!=`, `<`, `<=`, `>`, `>=`, `exists`, `missing` |
+| `disks.fullest_percent` | Used share of the fullest volume, 0 to 100 | number | `disks.fullest_percent` | `==`, `!=`, `<`, `<=`, `>`, `>=`, `exists`, `missing` |
+| `disks.failing` | Whether a disk says that it is failing; unknown unless every disk could be asked | choice (`"yes"`, `"no"`) | `disks.failing` | `==`, `!=`, `exists`, `missing` |
+| `accounts.admins` | How many of them are administrators; unknown unless that is certain of each | number | `accounts.admins` | `==`, `!=`, `<`, `<=`, `>`, `>=`, `exists`, `missing` |
+| `accounts.enabled` | How many of them are not locked; unknown unless that is certain of each | number | `accounts.enabled` | `==`, `!=`, `<`, `<=`, `>`, `>=`, `exists`, `missing` |
+| `volume.<name>.free` | Free space | size (reported in GB) | `volume.<name>.free_gb` | `==`, `!=`, `<`, `<=`, `>`, `>=`, `exists`, `missing` |
+| `volume.<name>.total` | Its size | size (reported in GB) | `volume.<name>.total_gb` | `==`, `!=`, `<`, `<=`, `>`, `>=`, `exists`, `missing` |
+| `volume.<name>.used_percent` | Used share, 0 to 100 | number | `volume.<name>.used_percent` | `==`, `!=`, `<`, `<=`, `>`, `>=`, `exists`, `missing` |
 | `memory.used` | Memory in use, not counting what the system can reclaim | size (reported in GB) | `memory.used_gb` | `==`, `!=`, `<`, `<=`, `>`, `>=`, `exists`, `missing` |
 | `memory.total` | Installed memory | size (reported in GB) | `memory.total_gb` | `==`, `!=`, `<`, `<=`, `>`, `>=`, `exists`, `missing` |
 | `cpu.percent` | Busy share of the time since the agent's previous telemetry report, 0 to 100 | number | `cpu.percent` | `==`, `!=`, `<`, `<=`, `>`, `>=`, `exists`, `missing` |
@@ -115,6 +122,8 @@ Every field has one type, and the type decides the operators and the form of the
 | `product.<name>.channel` | Update channel | text | `product.<name>.channel` | `==`, `!=`, `contains`, `startswith`, `exists`, `missing` |
 | `product.<name>.ready` | Version downloaded and waiting to install | version | `product.<name>.ready` | `==`, `!=`, `<`, `<=`, `>`, `>=`, `exists`, `missing` |
 | `tag.<name>.set` | Whether the machine has the tag; a machine without it is a definite no | bool | `tag.<name>.set` | `==`, `!=`, `exists`, `missing` |
+
+Size units: B, KB, MB, GB, TB. Duration units: s, m, h, d.
 
 Size units: B, KB, MB, GB, TB. Duration units: s, m, h, d.
 

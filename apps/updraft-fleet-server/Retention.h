@@ -18,9 +18,9 @@
 class Retention {
 public:
     struct Counts {
-        std::int64_t outputs = 0, outputBytes = 0, commands = 0, results = 0, installs = 0, reports = 0, audit = 0;
+        std::int64_t outputs = 0, outputBytes = 0, commands = 0, results = 0, installs = 0, reports = 0, audit = 0, changes = 0;
         std::int64_t overCapBytes = 0;   // still over the cap: what is left belongs to jobs that have not ended
-        bool any() const { return outputs + commands + results + installs + reports + audit > 0; }
+        bool any() const { return outputs + commands + results + installs + reports + audit + changes > 0; }
         updraft::base::Json toJson() const;
     };
     static constexpr std::int64_t kOutputRows = 200;    // chunks per batch, at most 20 KiB each
@@ -57,6 +57,7 @@ private:
     std::int64_t installs();
     std::int64_t reports();
     std::int64_t audit();
+    std::int64_t changes();
     std::int64_t markers();
     std::int64_t freeSpace();
     static std::string ended();

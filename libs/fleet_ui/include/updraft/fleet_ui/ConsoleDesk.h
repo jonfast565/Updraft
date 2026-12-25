@@ -1,6 +1,7 @@
 #pragma once
 #include "updraft/fleet_ui/AccountsDesk.h"
 #include "updraft/fleet_ui/ActivityDesk.h"
+#include "updraft/fleet_ui/AlertsDesk.h"
 #include "updraft/fleet_ui/CertificateKeeper.h"
 #include "updraft/fleet_ui/ComplianceDesk.h"
 #include "updraft/fleet_ui/ConsoleCore.h"
@@ -33,6 +34,7 @@ class UPDRAFT_FLEET_UI_EXPORT ConsoleDesk : public QObject {
     QML_UNCREATABLE("made by FleetWindow")
     Q_PROPERTY(updraft::fleet_ui::SignInModel *signIn READ signIn CONSTANT FINAL)
     Q_PROPERTY(updraft::fleet_ui::OverviewModel *overview READ overview CONSTANT FINAL)
+    Q_PROPERTY(updraft::fleet_ui::AlertsDesk *alerts READ alerts CONSTANT FINAL)
     Q_PROPERTY(updraft::fleet_ui::MachinesDesk *machines READ machines CONSTANT FINAL)
     Q_PROPERTY(updraft::fleet_ui::JoiningDesk *joining READ joining CONSTANT FINAL)
     Q_PROPERTY(updraft::fleet_ui::MachineSettingsDesk *machineSettings READ machineSettings CONSTANT FINAL)
@@ -80,6 +82,7 @@ public:
     ConsoleCore *core() const { return m_core; }
     SignInModel *signIn() { return &m_signIn; }
     OverviewModel *overview() { return &m_overview; }
+    AlertsDesk *alerts() { return &m_alerts; }
     MachinesDesk *machines() { return &m_machines; }
     JoiningDesk *joining() { return &m_joining; }
     MachineSettingsDesk *machineSettings() { return &m_machineSettings; }
@@ -173,6 +176,7 @@ private:
     ConsoleCore *m_core;
     SignInModel m_signIn;
     OverviewModel m_overview;
+    AlertsDesk m_alerts;
     MachinesDesk m_machines;
     JoiningDesk m_joining;
     MachineSettingsDesk m_machineSettings;

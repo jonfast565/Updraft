@@ -94,7 +94,7 @@ SignerChange SignerChange::revoke(const Account &a)
 
 SignerChange SignerChange::mode(SigningMode::Kind kind)
 {
-    const QString warning = kind == SigningMode::Kind::TwoPeople ? QStringLiteral("Terminals and remote desktop are taken away from everybody.")
+    const QString warning = kind == SigningMode::Kind::TwoPeople ? QStringLiteral("Terminals, remote desktop, and services and logs are taken away from everybody.")
                             : kind == SigningMode::Kind::People  ? QStringLiteral("The policy the server signed ends with this: a person has to sign it again.") : QString();
     const QString name = modeName(kind) + u'.';
     return {QStringLiteral("How much needs a person"), name, warning, QStringLiteral("Change"), name, [kind](TrustEditor &e, const RenewalRound &) -> std::string {

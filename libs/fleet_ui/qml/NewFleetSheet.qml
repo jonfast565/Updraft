@@ -88,7 +88,7 @@ USheet {
         visible: others.visible && sheet.desk.open
         label: qsTr("Address of this computer")
         problem: sheet.desk.hostProblem
-        UField { objectName: "newHost"; width: parent.width; enabled: sheet.form; text: sheet.desk.host; placeholderText: "fleet.example.com"; wrong: sheet.desk.hostProblem !== ""; Accessible.name: qsTr("Address of this computer"); onTextEdited: sheet.desk.host = text }
+        SuggestField { objectName: "newHost"; width: parent.width; enabled: sheet.form; name: qsTr("Address of this computer"); placeholder: "fleet.example.com"; options: sheet.desk.hosts; text: sheet.desk.host; wrong: sheet.desk.hostProblem !== ""; onEdited: text => sheet.desk.host = text }
     }
     component Chosen: FormField {
         id: chosen

@@ -113,6 +113,8 @@ public:
     std::vector<std::string> told;
     ComputerDetails details() const override { return computerDetails; }
     ComputerDetails computerDetails;
+    std::vector<Volume> volumes() const override { return someVolumes; }
+    std::vector<Volume> someVolumes;
 
     base::TimePoint time = *base::Time::parseIso("2026-12-22T12:00:00Z");
     std::int64_t uptime = 3600;

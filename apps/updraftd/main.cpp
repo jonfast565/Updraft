@@ -14,6 +14,7 @@
 #include "updraft/base/Fs.h"
 #include "updraft/base/Platform.h"
 #include "updraft/base/Process.h"
+#include "updraft/base/ServiceLog.h"
 #include "updraft/base/TrustedPath.h"
 #include "updraft/desk_net/RelayLink.h"
 #include "updraft/io/EventLoop.h"
@@ -64,6 +65,7 @@ private:
     static int installService(const std::string &configPath, Scope scope, bool remove);
     static std::string serviceText(const ServiceSpec &s);
     static void watchSignals(io::EventLoop &loop);
+    static void keepLogSmall(io::EventLoop &loop);
 #ifndef _WIN32
     static bool daemonize(const std::string &pidfile);
     static inline int s_sigPipe[2] = {-1, -1};
@@ -183,12 +185,19 @@ int Daemon::runService(const std::string &configPath, bool underScm)
     if (!base::TrustedPath::isTrusted(configPath, &why)) { std::cerr << "error: unsafe config file: " << why << "\n"; return 1; }
     io::EventLoop loop;
     watchSignals(loop);
+    keepLogSmall(loop);
     return runLoop(loop, [&loop, &configPath] {
         int code = kReload;
         for (bool first = true; code == kReload; first = false)
             if (!serve(loop, configPath, first, &code)) return 1;
         return code;
     }, underScm);
+}
+
+void Daemon::keepLogSmall(io::EventLoop &loop)
+{
+    base::ServiceLog::keepSmall();
+    loop.after(std::chrono::hours(1), [&loop] { keepLogSmall(loop); });
 }
 
 // One life of the agent: until the process is told to end, or the fleet changed its settings (kReload).

@@ -23,11 +23,13 @@ CommandExecutor::Result CommandExecutor::run(const fleet::Command &c)
     case CommandAction::Desktop:
     case CommandAction::Macro: return runDesk(c);
     case CommandAction::Terminal: return runTerminal(c);
+    case CommandAction::Manage: return runManage(c);
     case CommandAction::Restart: return runRestart(c);
     case CommandAction::Collect: return runCollect(c);
     case CommandAction::Wake: return runWake(c);
     case CommandAction::Uninstall: return runUninstall(c);
     case CommandAction::Message: return runMessage(c);
+    case CommandAction::LocalAccount: return runAccount(c);
     }
     return {"refused", "unknown"};
 }
@@ -125,6 +127,12 @@ CommandExecutor::Result CommandExecutor::runTerminal(const fleet::Command &c)
     return why.empty() ? Result{"applied", "started"} : Result{"refused", why};
 }
 
+CommandExecutor::Result CommandExecutor::runManage(const fleet::Command &c)
+{
+    const std::string why = m_target.startManage(c);
+    return why.empty() ? Result{"applied", "started"} : Result{"refused", why};
+}
+
 // Planned, never at once: the person at the machine is warned first. The final result comes after the machine has started again.
 CommandExecutor::Result CommandExecutor::runRestart(const fleet::Command &c)
 {
@@ -151,6 +159,13 @@ CommandExecutor::Result CommandExecutor::runMessage(const fleet::Command &c)
 {
     const std::string why = m_target.takeMessage(c);
     return why.empty() ? Result{"applied", "queued"} : Result{"refused", why};
+}
+
+// The final result comes when the account was looked at, changed and looked at again.
+CommandExecutor::Result CommandExecutor::runAccount(const fleet::Command &c)
+{
+    const std::string why = m_target.changeAccount(c);
+    return why.empty() ? Result{"applied", "started"} : Result{"refused", why};
 }
 
 // With a schedule nothing runs now: every run gets an id and results of its own (fleet::TaskRun).

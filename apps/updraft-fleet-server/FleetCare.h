@@ -15,6 +15,7 @@
 //   GET  /admin/software-requests: what people at machines asked for (SoftwareStore::requests)
 //   GET  /admin/wake?machines=<id>,<id>: how to wake them, and who can (WakeStore::plan)
 //   GET  /admin/compliance/history?rule=<id>: counts by day, without a rule for all of them together
+//   GET  /admin/changes?machine=<id>&before=<number>&limit=<n>: what changed, newest first, without a machine for all (MachineChanges)
 //   GET  /admin/exceptions; PUT and DELETE /admin/exceptions/<rule>/<machine>  {"reason", "until"}: fleet::RuleException
 // Who may ask is in accounts::EndpointTable. Called with the server's lock held.
 class FleetCare {
@@ -24,8 +25,8 @@ public:
     using Request = updraft::http::Request;
     using Changed = std::function<void(std::initializer_list<std::string>)>;   // topics of the live channel
 
-    FleetCare(updraft::db::Database &db, const MachineStore &machines, AuditLog &audit, Changed changed)
-        : m_db(db), m_machines(machines), m_audit(audit), m_changed(std::move(changed)) {}
+    FleetCare(updraft::db::Database &db, const MachineStore &machines, AuditLog &audit, Changed changed, int changesDays = 0)
+        : m_db(db), m_machines(machines), m_audit(audit), m_changed(std::move(changed)), m_changesDays(changesDays) {}
 
     // Who asks. `signs`: they may cause a signature of the server, so they may change the tags that decide who gets which software (Assignments).
     struct By { std::string name; bool signs = false; };
@@ -42,6 +43,7 @@ private:
     void softwareRequests(const ResponderPtr &s, const Request &r, const By &who) const;
     void wake(const ResponderPtr &s, const Request &r, const By &who) const;
     void history(const ResponderPtr &s, const Request &r, const By &who) const;
+    void changes(const ResponderPtr &s, const Request &r, const By &who) const;
     void exceptions(const ResponderPtr &s, const Request &r, const By &who) const;
     void except(const ResponderPtr &s, const Request &r, const By &who) const;
     void endException(const ResponderPtr &s, const Request &r, const By &who) const;
@@ -55,5 +57,6 @@ private:
     const MachineStore &m_machines;
     AuditLog &m_audit;
     Changed m_changed;
+    int m_changesDays;   // how long changes are kept; 0 = for good
     updraft::base::TimePoint m_counted{};   // when the day's counts were last kept
 };

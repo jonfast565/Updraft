@@ -24,7 +24,7 @@ int limit(const Json &p, int def) { return int(std::clamp<std::int64_t>(p["limit
 } // namespace
 
 AgentService::AgentService(AgentConfig config, ServiceIo io)
-    : m_reactor(io.reactor), m_deskRetry(io.reactor), m_engine(std::move(config), AgentIo{io.http, io.reactor, std::move(io.metered), std::move(io.relay)}),
+    : m_reactor(io.reactor), m_deskRetry(io.reactor), m_engine(std::move(config), AgentIo{io.http, io.reactor, std::move(io.metered), std::move(io.relay), std::move(io.machine)}),
       m_server(io.reactor, [this](const std::string &m, const Json &p) { return handle(m, p); })
 {
     m_engine.addEventListener([this](const std::string &name, const Json &params) {

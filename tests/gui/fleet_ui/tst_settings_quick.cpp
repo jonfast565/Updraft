@@ -158,7 +158,7 @@ struct World : Computer {
     }
 };
 
-const QStringList kSections{"server", "fleet", "keys", "publishing", "screens", "notifications", "colors"};
+const QStringList kSections{"server", "fleet", "keys", "publishing", "alerts", "screens", "notifications", "colors"};
 
 // Every text a desk hands to the window.
 QString everyText(const QObject *o)
@@ -586,6 +586,17 @@ public:
         UPDRAFT_COMPARE(QuickLook::text(w.w(), "publishToken"), QString());
     }
 
+    // Whom the server tells is for a person's admin account: the shared token is refused, and the page says so.
+    void alertsNeedAPerson()
+    {
+        World w;
+        w.open("alerts");
+        UPDRAFT_COMPARE(QuickLook::text(w.w(), "alertsWords"), QString("Sign in to the fleet server first."));
+        w.connect();
+        UPDRAFT_TRY(QuickLook::text(w.w(), "alertsWords").contains("person's admin account"), 5000);
+        REQUIRE(!QuickLook::item(w.w(), "alertsSave"));
+    }
+
     void aSwitchAppliesAtOnce()
     {
         World w;
@@ -600,7 +611,7 @@ public:
         REQUIRE(QuickLook::click(w.w(), "mute"));
         REQUIRE((w.notifier.muted() && !QuickLook::enabled(w.w(), name)));
         REQUIRE(d->words().startsWith("All are muted."));       // why the others are off
-        UPDRAFT_COMPARE(w.desk()->sections()->rows()[5].value("line").toString(), QString("Muted"));
+        UPDRAFT_COMPARE(w.desk()->sections()->rows()[6].value("line").toString(), QString("Muted"));
         w.look("settings-notifications-muted");
         w.notifier.setMuted(false);                              // from the tray
         QuickLook::settle();
@@ -615,10 +626,10 @@ public:
         World w;
         w.open("screens");
         REQUIRE((!w.desk()->lighterSessions() && !QuickLook::item(w.w(), "lighterSessions")->property("checked").toBool()));
-        UPDRAFT_COMPARE(w.desk()->sections()->rows()[4].value("line").toString(), QString("Standard"));
+        UPDRAFT_COMPARE(w.desk()->sections()->rows()[5].value("line").toString(), QString("Standard"));
         REQUIRE(QuickLook::click(w.w(), "lighterSessions"));
         REQUIRE((w.desk()->lighterSessions() && w.settings.value(DesktopDesk::kLighter).toBool()));
-        UPDRAFT_COMPARE(w.desk()->sections()->rows()[4].value("line").toString(), QString("Lighter sessions"));
+        UPDRAFT_COMPARE(w.desk()->sections()->rows()[5].value("line").toString(), QString("Lighter sessions"));
         w.look("settings-screens");
         REQUIRE(QuickLook::click(w.w(), "lighterSessions"));
         REQUIRE(!w.desk()->lighterSessions());
@@ -635,9 +646,9 @@ public:
         REQUIRE(QuickLook::click(w.w(), "swatch01"));
         REQUIRE(QuickLook::click(w.w(), "yes"));
         UPDRAFT_TRY_COMPARE(fleet_ui::SettingsDesk::colors().first().toMap().value("value").toString(), QString("#0b7285"), 5000);
-        UPDRAFT_COMPARE(w.desk()->sections()->rows()[6].value("line").toString(), QString("Your own"));
+        UPDRAFT_COMPARE(w.desk()->sections()->rows()[7].value("line").toString(), QString("Your own"));
         quick_style::Theme::instance()->choose(QList<QColor>(quick_style::Theme::Slots, QColor()));
-        UPDRAFT_COMPARE(w.desk()->sections()->rows()[6].value("line").toString(), QString("Standard"));
+        UPDRAFT_COMPARE(w.desk()->sections()->rows()[7].value("line").toString(), QString("Standard"));
     }
 
     void allOfItByKeyboard()
@@ -681,6 +692,8 @@ public:
         UPDRAFT_TRY_COMPARE(w.desk()->publishing()->said(), QString("Saved. No policy is there yet."), 10000);
 
         QuickLook::item(w.w(), "sections")->forceActiveFocus(Qt::TabFocusReason);
+        QTest::keyClick(w.w(), Qt::Key_Down);
+        UPDRAFT_COMPARE(w.desk()->chosen(), QString("alerts"));
         QTest::keyClick(w.w(), Qt::Key_Down);
         QuickLook::settle();
         w.tabTo("lighterSessions");
@@ -757,6 +770,7 @@ UPDRAFT_CASE(TstSettingsQuick, aNewKeySignsOnceItHasItsCertificate)
 UPDRAFT_CASE(TstSettingsQuick, fieldsAreCheckedAsTheyAreEdited)
 UPDRAFT_CASE(TstSettingsQuick, policiesGoToAFolder)
 UPDRAFT_CASE(TstSettingsQuick, aTokenStaysSecret)
+UPDRAFT_CASE(TstSettingsQuick, alertsNeedAPerson)
 UPDRAFT_CASE(TstSettingsQuick, aSwitchAppliesAtOnce)
 UPDRAFT_CASE(TstSettingsQuick, colorsAreChangedInTheirSheet)
 UPDRAFT_CASE(TstSettingsQuick, lighterSessionsAreOffUntilTurnedOn)

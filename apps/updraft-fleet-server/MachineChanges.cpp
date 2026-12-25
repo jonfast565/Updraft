@@ -1,0 +1,259 @@
+#include "MachineChanges.h"
+#include "FleetFields.h"
+
+#include "updraft/base/Text.h"
+#include "updraft/model/ComputerDetails.h"
+#include "updraft/model/AccountReport.h"
+#include "updraft/model/DiskReport.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+
+using updraft::ComputerDetails;
+using updraft::DiskReport;
+using updraft::base::Text;
+
+bool MachineChanges::createTables() const
+{
+    return m_db.execute("CREATE TABLE IF NOT EXISTS machine_known (machine TEXT NOT NULL, source TEXT NOT NULL, items TEXT NOT NULL, PRIMARY KEY (machine, source))") &&
+           m_db.execute("CREATE TABLE IF NOT EXISTS machine_changes (id $ID, machine TEXT NOT NULL, source TEXT NOT NULL, at TEXT NOT NULL, item TEXT NOT NULL, was TEXT NOT NULL, became TEXT NOT NULL)") &&
+           m_db.execute("CREATE INDEX IF NOT EXISTS idx_changes_machine ON machine_changes(machine, id)");
+}
+
+// ---- what a report says -----------------------------------------------------------------------------------------------
+
+void MachineChanges::put(Known *k, const std::string &item, const std::string &value)
+{
+    if (!value.empty() && value != "unknown" && FleetFields::plainText(value, 200)) k->items[item] = value;
+}
+
+std::string MachineChanges::listOf(const std::string &item)
+{
+    const std::size_t dot = item.find('.');
+    return dot == std::string::npos ? std::string() : item.substr(0, dot);
+}
+
+std::vector<MachineChanges::Heard> MachineChanges::read(const Json &entry) const
+{
+    std::vector<Heard> out;
+    const std::string &type = entry["type"].asString();
+    if (type == "state") state(entry, &out);
+    if (type == "telemetry") telemetry(entry, &out);
+    if (type == "disks") disks(entry, &out);
+    if (type == "accounts") accounts(entry, &out);
+    if (type == "software") software(entry, &out);
+    return out;
+}
+
+void MachineChanges::state(const Json &entry, std::vector<Heard> *out) const
+{
+    const std::string &machine = entry["machine"].asString();
+    Heard products{"state", {}};
+    put(&products.now, "agent", entry["agent"].asString());
+    products.now.whole.insert("product");
+    for (const Json &p : entry["products"].array()) put(&products.now, "product." + p["product"].asString(), p["installed"].asString());
+    out->push_back(std::move(products));
+
+    Heard name{"name", {}, entry["label"].asString().empty() && entry["hostname"].asString().empty()};
+    put(&name.now, "label", entry["label"].asString());
+    put(&name.now, "hostname", entry["hostname"].asString());
+    out->push_back(std::move(name));
+
+    const auto computer = ComputerDetails::read(entry["computer"]);
+    Heard details{"details", {}, !computer};
+    if (computer) {
+        // Two sources may say the same in other words: the name and the system count once.
+        if (entry["hostname"].asString().empty()) put(&details.now, "computer.name", computer->name);
+        if (!knows(machine, "telemetry", "os.version")) put(&details.now, "computer.system", computer->system);
+        put(&details.now, "computer.maker", computer->maker);
+        put(&details.now, "computer.model", computer->model);
+        put(&details.now, "computer.serial", computer->serial);
+        put(&details.now, "computer.processor", computer->processor);
+        if (!computer->addresses.empty()) details.now.whole.insert("address");   // none at all: it was off the network when it looked
+        for (const std::string &a : computer->addresses) put(&details.now, "address." + a, a);
+    }
+    out->push_back(std::move(details));
+}
+
+// The agent waits for the security settings before it sends facts, so facts without any mean that they are switched off.
+void MachineChanges::telemetry(const Json &entry, std::vector<Heard> *out) const
+{
+    Heard load{"telemetry", {}, true}, security{"security", {}, true};
+    for (const auto &[key, value] : entry["facts"].object()) {
+        const bool own = key.starts_with("security.");
+        if (own) security.off = false;
+        else if (key == "os.version" || key == "memory.total_gb" || key.starts_with("package.")) load.off = false;
+        if (own && (value.asString() == "on" || value.asString() == "off")) put(&security.now, key, value.asString());   // not why one is unknown
+        if (key == "os.version") put(&load.now, key, value.asString());
+        if (key == "memory.total_gb" && value.asNumber() > 0) {
+            char gb[32];
+            std::snprintf(gb, sizeof gb, "%.1f GB", value.asNumber());
+            put(&load.now, key, gb);
+        }
+        if (!key.starts_with("package.") || !key.ends_with(".state")) continue;
+        const std::string item = key.substr(0, key.size() - std::string(".state").size());
+        if (value.asString() == "absent") load.now.items[item] = "";
+        if (value.asString() == "installed") put(&load.now, item, entry["facts"][item + ".version"].asString());
+    }
+    out->push_back(std::move(load));
+    out->push_back(std::move(security));
+}
+
+// A disk is what it is, not the letter it got at this start. One that could not be read makes the list no whole list.
+void MachineChanges::disks(const Json &entry, std::vector<Heard> *out)
+{
+    const auto report = DiskReport::read(entry["report"]);
+    Heard h{"disks", {}, !report};
+    bool whole = report && !report->disks.empty();
+    std::map<std::string, int> alike;
+    for (const DiskReport::Disk &d : report ? report->disks : std::vector<DiskReport::Disk>{}) {
+        if (d.reason == "timeout" || d.reason == "failed") { whole = false; continue; }
+        std::string name = (d.model.empty() ? d.name : d.model) + ", " + std::to_string(std::llround(d.sizeGb)) + " GB";
+        if (const int n = ++alike[name]; n > 1) name += " (" + std::to_string(n) + ")";
+        if (FleetFields::plainText(name, 200)) h.now.items["disk." + name] = DiskReport::healthName(d.health);
+    }
+    if (whole) h.now.whole.insert("disk");
+    out->push_back(std::move(h));
+}
+
+// Who administers the machine. One of whom that is not certain is neither new nor gone, so the list then is no whole list.
+void MachineChanges::accounts(const Json &entry, std::vector<Heard> *out)
+{
+    using Is = updraft::AccountReport::Is;
+    const auto report = updraft::AccountReport::read(entry["report"]);
+    Heard h{"accounts", {}, !report};
+    bool whole = report && report->whole && report->reason.empty();
+    for (const auto &a : report ? report->accounts : std::vector<updraft::AccountReport::Account>{}) {
+        whole = whole && a.admin != Is::Unknown;
+        if (a.admin == Is::Yes) put(&h.now, "admin." + a.name, "yes");
+    }
+    if (whole) h.now.whole.insert("admin");
+    out->push_back(std::move(h));
+}
+
+// Only system packages: products are in the state already. With facts about packages (telemetry) those say it better.
+void MachineChanges::software(const Json &entry, std::vector<Heard> *out) const
+{
+    Heard h{"software", {}};
+    h.now.whole.insert("software");
+    for (const Json &p : entry["packages"].array())
+        if (p["kind"].asString() == "system") put(&h.now, "software." + p["id"].asString(), p["version"].asString());
+    if (knows(entry["machine"].asString(), "telemetry", "package.")) return forget(entry["machine"].asString(), "software", false);
+    out->push_back(std::move(h));
+}
+
+// ---- comparing -------------------------------------------------------------------------------------------------------
+
+// What a kernel calls all of the memory differs by a few MB from version to version.
+bool MachineChanges::same(const std::string &item, const std::string &a, const std::string &b)
+{
+    if (a == b) return true;
+    if (item.starts_with("disk.") && (a == "unknown" || b == "unknown")) return !a.empty() && !b.empty();
+    if (item != "memory.total_gb") return false;
+    const double x = std::strtod(a.c_str(), nullptr), y = std::strtod(b.c_str(), nullptr);
+    return std::fabs(x - y) < 0.03 * std::max(x, y);
+}
+
+// Makes `known` what is known now.
+std::vector<MachineChanges::Change> MachineChanges::between(Known *known, const Known &now)
+{
+    std::vector<Change> out;
+    for (const auto &[item, value] : now.items) {
+        const auto it = known->items.find(item);
+        const std::string was = it == known->items.end() ? std::string() : it->second;
+        const bool comparable = it != known->items.end() || known->whole.contains(listOf(item));
+        if (comparable && same(item, was, value)) { if (was == "unknown") known->items[item] = value; continue; }   // the old value stays, so that small steps add up
+        if (comparable) out.push_back({item, was, value});
+        known->items[item] = value;
+    }
+    for (auto it = known->items.begin(); it != known->items.end();) {
+        const bool gone = !now.items.contains(it->first) && now.whole.contains(listOf(it->first));
+        if (gone) out.push_back({it->first, it->second, {}});
+        it = gone ? known->items.erase(it) : std::next(it);
+    }
+    known->whole.insert(now.whole.begin(), now.whole.end());
+    return out;
+}
+
+void MachineChanges::note(const Json &entry, const std::string &now) const
+{
+    const std::string &machine = entry["machine"].asString();
+    for (const Heard &h : read(entry)) {
+        if (h.off) { forget(machine, h.source, true); continue; }
+        bool any = false;
+        const Known before = known(machine, h.source, &any);
+        Known after = any ? before : h.now;
+        const auto changes = any ? between(&after, h.now) : std::vector<Change>{};
+        if (!any || !(after == before)) keep(machine, h.source, after);
+        add(machine, h.source, changes, now);
+    }
+}
+
+// ---- the tables ------------------------------------------------------------------------------------------------------
+
+bool MachineChanges::knows(const std::string &machine, const std::string &source, const std::string &item) const
+{
+    bool any = false;
+    const Known k = known(machine, source, &any);
+    const auto it = k.items.lower_bound(item);
+    return it != k.items.end() && (item.ends_with(".") ? it->first.starts_with(item) : it->first == item);
+}
+
+MachineChanges::Known MachineChanges::known(const std::string &machine, const std::string &source, bool *any) const
+{
+    Known k;
+    const auto row = m_db.queryRow("SELECT items FROM machine_known WHERE machine = ? AND source = ?", {machine, source});
+    const auto j = row ? Json::parse(row->text(0)) : std::nullopt;
+    *any = j.has_value();
+    if (!j) return k;
+    for (const auto &[item, value] : (*j)["items"].object()) k.items[item] = value.asString();
+    for (const Json &w : (*j)["whole"].array()) k.whole.insert(w.asString());
+    return k;
+}
+
+void MachineChanges::keep(const std::string &machine, const std::string &source, const Known &k) const
+{
+    Json items = Json::Object{}, whole = Json::Array{};
+    for (const auto &[item, value] : k.items) items.set(item, value);
+    for (const std::string &w : k.whole) whole.push(w);
+    m_db.execute("INSERT INTO machine_known(machine, source, items) VALUES (?,?,?) ON CONFLICT(machine, source) DO UPDATE SET items = excluded.items",
+                 {machine, source, Json().set("items", std::move(items)).set("whole", std::move(whole)).dump()});
+}
+
+void MachineChanges::forget(const std::string &machine, const std::string &source, bool history) const
+{
+    m_db.execute("DELETE FROM machine_known WHERE machine = ? AND source = ?", {machine, source});
+    if (history && m_db.changes() > 0) m_db.execute("DELETE FROM machine_changes WHERE machine = ? AND source = ?", {machine, source});
+}
+
+void MachineChanges::add(const std::string &machine, const std::string &source, const std::vector<Change> &changes, const std::string &now) const
+{
+    for (const Change &c : changes)
+        m_db.execute("INSERT INTO machine_changes(machine, source, at, item, was, became) VALUES (?,?,?,?,?,?)", {machine, source, now, c.item, c.before, c.after});
+    if (!changes.empty())
+        m_db.execute("DELETE FROM machine_changes WHERE machine = ? AND id <= (SELECT id FROM machine_changes WHERE machine = ? ORDER BY id DESC LIMIT 1 OFFSET ?)", {machine, machine, kMostPerMachine});
+}
+
+MachineChanges::Json MachineChanges::list(const std::string &machine, std::int64_t before, int limit, bool *more) const
+{
+    std::string sql = "SELECT id, machine, at, item, was, became FROM machine_changes WHERE id < ?";
+    updraft::db::Params with{before > 0 ? before : INT64_MAX};
+    if (!machine.empty()) { sql += " AND machine = ?"; with.push_back(machine); }
+    with.push_back(std::int64_t(limit) + 1);
+    const auto rows = m_db.query(sql + " ORDER BY id DESC LIMIT ?", with);
+    Json out = Json::Array{};
+    *more = rows && rows->size() > std::size_t(limit);
+    for (const updraft::db::Row &q : rows ? *rows : updraft::db::Rows{}) {
+        if (out.size() == std::size_t(limit)) break;
+        out.push(Json().set("id", q.integer(0)).set("machine", q.text(1)).set("at", q.text(2)).set("item", q.text(3)).set("before", q.text(4)).set("after", q.text(5)));
+    }
+    return out;
+}
+
+std::int64_t MachineChanges::removeOld(const std::string &cutoff, std::int64_t most) const
+{
+    if (!m_db.execute("DELETE FROM machine_changes WHERE at < ? AND id IN (SELECT id FROM machine_changes ORDER BY id LIMIT ?)", {cutoff, most})) return -1;
+    return m_db.changes();
+}

@@ -1,0 +1,87 @@
+#include "AlertSender.h"
+
+#include "Webhook.h"
+#include "updraft/base/Url.h"
+#include "updraft/io/EventLoop.h"
+#include "updraft/io_curl/CurlHttpClient.h"
+#include "updraft/mail/Smtp.h"
+
+using namespace updraft;
+
+AlertSender::~AlertSender()
+{
+    {
+        std::lock_guard lock(m_lock);
+        m_stop = true;
+    }
+    m_wake.notify_all();
+    if (m_thread.joinable()) m_thread.join();
+}
+
+bool AlertSender::stopping()
+{
+    std::lock_guard lock(m_lock);
+    return m_stop;
+}
+
+bool AlertSender::send(Job j)
+{
+    constexpr std::size_t kMost = 8;   // one per receiver, and what admins try out
+    std::lock_guard lock(m_lock);
+    if (m_stop || m_jobs.size() >= kMost) return false;
+    m_jobs.push_back(std::move(j));
+    if (!m_thread.joinable()) m_thread = std::thread([this] { run(); });
+    m_wake.notify_all();
+    return true;
+}
+
+void AlertSender::run()
+{
+    for (;;) {
+        Job job;
+        {
+            std::unique_lock lock(m_lock);
+            m_wake.wait(lock, [this] { return m_stop || !m_jobs.empty(); });
+            if (m_stop) return;
+            job = std::move(m_jobs.front());
+            m_jobs.pop_front();
+        }
+        const std::string why = deliver(job);
+        if (stopping()) return;
+        job.done(why);
+    }
+}
+
+std::string AlertSender::deliver(const Job &j)
+{
+    if (j.webhook) return post(j);
+    const auto most = j.waitedFor ? std::min<std::chrono::milliseconds>(m_opt.timeout, std::chrono::seconds(12)) : m_opt.timeout;
+    const auto &m = j.to.mail;
+    using Security = mail::Smtp::Security;
+    const Security how = m.security == "tls" ? Security::Tls : m.security == "none" ? Security::None : Security::StartTls;
+    return mail::Smtp::send({m.server, m.port, how, m.user, m.password, m_opt.caFile, most}, j.mail, [this] { return stopping(); });
+}
+
+std::string AlertSender::post(const Job &j)
+{
+    io::EventLoop loop;
+    io::CurlHttpClient http(loop);
+    if (const auto u = base::Url::parse(j.to.webhook.url); u && u->scheme() == "http") http.setProxyResolver([](const std::string &) { return io::ProxyChoice::direct(); });
+    if (!m_opt.caFile.empty()) http.setCaFile(m_opt.caFile);
+    std::string why = "stopped";
+    Webhook::Options o;
+    o.url = j.to.webhook.url;
+    o.secret = j.to.webhook.secret;
+    o.attempts = 1;
+    o.timeout = std::min<std::chrono::milliseconds>(m_opt.timeout, o.timeout);
+    o.dropped = [&](const std::string &reason) { why = reason; loop.stop(); };
+    o.delivered = [&] { why.clear(); loop.stop(); };
+    Webhook hook(loop, http, std::move(o));
+    io::Timer look(loop);                                 // whether the server ends
+    const auto check = [&] { if (stopping()) loop.stop(); else look.start(std::chrono::milliseconds(200)); };
+    look.setCallback(check);
+    check();
+    hook.post(j.body);
+    loop.run();
+    return why;
+}

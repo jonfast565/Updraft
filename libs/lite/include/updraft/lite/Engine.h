@@ -1,4 +1,5 @@
 #pragma once
+#include "updraft/model/DiskReport.h"
 #include "updraft/base/Result.h"
 #include "updraft/lite/Export.h"
 #include "updraft/lite/Catalogue.h"
@@ -131,6 +132,7 @@ private:
 
     void joinFleet();
     ComputerDetails details() const;
+    DiskReport disks() const;
     Commands::Outcome ordered(const fleet::Command &command);   // an install somebody signed for; "" = the new client will know
     Commands::Outcome installOrdered(const fleet::Command &command);
     Commands::Outcome orderedBack(const fleet::Command &command);

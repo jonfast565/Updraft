@@ -37,6 +37,8 @@ const std::vector<SettingsSchema::Entry> &SettingsSchema::entries()
         {"report.state", E, T::Flag},
         {"report.telemetry", E, T::Flag},
         {"report.posture", E, T::Flag},
+        {"report.disks", E, T::Flag},
+        {"report.accounts", E, T::Flag},
         {"report.identify", E, T::Flag},
         {"report.details", E, T::Flag},
         {"report.label", E, T::Text, 0, 60},
@@ -58,6 +60,10 @@ const std::vector<SettingsSchema::Entry> &SettingsSchema::entries()
         {"scripts.max_output_kib", E, T::Number, 1, 4096},
         {"terminal.enabled", E, T::Flag},
         {"terminal.max_minutes", E, T::Number, 1, 480},
+        {"log.level", E, T::Choice, 0, 0, {"error", "warning", "info"}},
+        {"manage.enabled", E, T::Flag},
+        {"manage.control", E, T::Flag},                      // as the mouse and keyboard: still a person's right and signature
+        {"manage.max_minutes", E, T::Number, 1, 480},
         {"desktop.enabled", E, T::Flag},
         {"desktop.control", E, T::Flag},
         {"desktop.macros", E, T::Flag},
@@ -70,6 +76,7 @@ const std::vector<SettingsSchema::Entry> &SettingsSchema::entries()
         {"restart.warn_minutes", E, T::Number, 1, 120},
         {"restart.window", E, T::Object},
         {"messages.enabled", E, T::Flag},
+        {"accounts.enabled", P, T::Flag},                     // it makes administrators, and locks people out
         {"self_update.enabled", E, T::Flag},
         {"wake.send", E, T::Flag},
         {"os_updates.enabled", E, T::Flag},

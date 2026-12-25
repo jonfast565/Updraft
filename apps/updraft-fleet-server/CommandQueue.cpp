@@ -39,8 +39,10 @@ std::string CommandQueue::subject(const Command &c)
     if (c.action == CommandAction::Fetch) return c.fetch.name;
     if (c.action == CommandAction::Desktop) return updraft::fleet::DesktopGrant::scopeName(c.desktop.scope);
     if (c.action == CommandAction::Terminal) return {};
+    if (c.action == CommandAction::Manage) return updraft::fleet::ManageGrant::scopeName(c.manage.control);
     if (c.action == CommandAction::Macro) return c.macro.name;
     if (c.action == CommandAction::Message) return c.message.title;
+    if (c.action == CommandAction::LocalAccount) return c.localAccount.describe();
     if (c.action == CommandAction::RunScript) return c.schedule ? c.schedule->name : std::string();
     if (c.action == CommandAction::Wake) return std::to_string(c.wake.macs.size()) + (c.wake.macs.size() == 1 ? " address" : " addresses");   // not which: viewers read this
     if (c.action == CommandAction::Netboot) for (const auto &p : c.netboot.profiles) names.push_back(p.hostname);

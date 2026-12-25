@@ -16,6 +16,7 @@ updraft_add_library(base STATIC_TWIN
           src/LegacyDigest.cpp include/updraft/base/LegacyDigest.h
           src/Process.cpp include/updraft/base/Process.h
           src/OsVersion.cpp include/updraft/base/OsVersion.h src/SystemStats.cpp include/updraft/base/SystemStats.h
+          src/ServiceLog.cpp include/updraft/base/ServiceLog.h
           src/ServiceHost.cpp include/updraft/base/ServiceHost.h
           src/TextCodec.cpp include/updraft/base/TextCodec.h src/Secret.cpp include/updraft/base/Secret.h
           src/Totp.cpp include/updraft/base/Totp.h src/SecretPrompt.cpp include/updraft/base/SecretPrompt.h

@@ -1,0 +1,291 @@
+#include "updraft/manage/HostSession.h"
+
+#include "updraft/base/Time.h"
+
+#include <algorithm>
+#include <chrono>
+#include <utility>
+
+namespace updraft::manage {
+
+using M = Messages;
+
+// Lines go out in messages of a fitting size. Those from before wait until the console took the earlier ones; live ones that find
+// no room are left out and counted, because a system does not stop writing its log for anybody.
+struct HostSession::Reading {
+    HostSession &s;
+    std::uint32_t id;
+    int turn;
+    bool live = false;
+    std::uint32_t left = 0;
+    std::vector<LogLine> held;
+    std::size_t size = 0;
+
+    void line(LogLine l)
+    {
+        l = Limits::tidy(std::move(l));
+        size += l.source.size() + l.text.size() + 20;
+        held.push_back(std::move(l));
+        if (size >= M::kPart || held.size() >= M::kRows) flush();
+    }
+    bool room() const { return s.m_sent - s.m_acked < M::kWindow; }
+    void flush()
+    {
+        if (held.empty()) return;
+        {
+            std::unique_lock lock(s.m_lock);
+            if (!live) s.m_wake.wait(lock, [this] { return s.m_over || s.m_logTurn != turn || room(); });
+            if (s.m_over || s.m_logTurn != turn) return drop();
+            if (!room()) {
+                left += std::uint32_t(held.size());
+                return drop();
+            }
+        }
+        const std::string plain = Wire::encode(M::Lines{id, std::exchange(left, 0), std::move(held)});
+        drop();
+        {
+            const std::lock_guard lock(s.m_lock);
+            s.m_sent += plain.size();
+        }
+        s.m_line.send(plain);
+    }
+    void drop()
+    {
+        held.clear();
+        size = 0;
+    }
+};
+
+HostSession::HostSession(Options options, Events events)
+    : m_opt(std::move(options)), m_events(std::move(events)),
+      m_line({fleet::SessionProof::Use::Manage, m_opt.session, m_opt.viewerKey, m_opt.machineId, m_opt.limits}, this->events()) {}
+
+HostSession::~HostSession() { m_line.close(); }
+
+session::HostLine::Events HostSession::events()
+{
+    session::HostLine::Events e;
+    e.received = [this](const std::string &plain) { received(plain); };
+    e.begin = [this] { begin(); };
+    e.stopping = [this] {
+        const std::lock_guard lock(m_lock);
+        m_over = true;
+        m_wake.notify_all();
+    };
+    e.finish = [this](const std::string &reason) { return finish(reason); };
+    e.ended = [this] { if (m_events.ended) m_events.ended(m_summary); };
+    return e;
+}
+
+bool HostSession::over() const
+{
+    const std::lock_guard lock(m_lock);
+    return m_over;
+}
+
+bool HostSession::stale(int turn) const
+{
+    const std::lock_guard lock(m_lock);
+    return m_over || m_logTurn != turn;
+}
+
+void HostSession::begin()
+{
+    m_machine = m_opt.machine([this] { return over(); });
+    if (!m_machine) return end("unsupported");
+    m_line.setLive();
+    m_summary.started = true;
+    send(M::Welcome{std::uint32_t(m_opt.limits.longest.count() / 1000), m_opt.control, m_opt.system});
+    if (m_events.live) m_events.live();
+    m_answers = std::thread([this] { answerAll(); });
+    m_logs = std::thread([this] { readLogs(); });
+}
+
+std::string HostSession::finish(const std::string &reason)
+{
+    if (m_answers.joinable()) m_answers.join();
+    if (m_logs.joinable()) m_logs.join();
+    m_machine.reset();
+    m_summary.reason = reason;
+    if (m_summary.started) m_summary.seconds = m_line.seconds();
+    return Wire::encode(M::Bye{reason});
+}
+
+// ---------- questions, one after the other ----------
+
+void HostSession::answerAll()
+{
+    for (;;) {
+        std::unique_lock lock(m_lock);
+        m_wake.wait(lock, [this] { return m_over || !m_questions.empty(); });
+        if (m_over) return;
+        const Question q = std::move(m_questions.front());
+        m_questions.pop_front();
+        lock.unlock();
+        std::visit([this](const auto &one) { answer(one); }, q);
+    }
+}
+
+template <class Part, class Item> void HostSession::sendRows(Part part, const std::vector<Item> &items)
+{
+    std::size_t size = 0;
+    for (const Item &i : items) {
+        const std::size_t one = Wire::encode(Part{.id = 0, .items = {i}}).size();
+        if (size + one > M::kPart || part.items.size() >= M::kRows) {
+            send(part);
+            part.items.clear();
+            size = 0;
+        }
+        size += one;
+        part.items.push_back(i);
+    }
+    if (!part.items.empty()) send(part);
+}
+
+void HostSession::answer(const M::List &q)
+{
+    std::string reason;
+    if (q.what == M::What::Services) {
+        auto found = m_machine->services();
+        if (found.items.size() > Limits::kServices) found.items.resize(Limits::kServices);
+        for (Service &s : found.items) s = Limits::tidy(std::move(s));
+        std::erase_if(found.items, [](const Service &s) { return s.name.empty(); });
+        sendRows(M::Services{.id = q.id, .items = {}}, found.items);
+        reason = found.reason;
+    } else if (q.what == M::What::Processes) {
+        auto found = m_machine->processes();
+        const auto now = std::chrono::duration_cast<std::chrono::milliseconds>(base::Time::now().time_since_epoch()).count();
+        if (found.items.size() > Limits::kProcesses) found.items.resize(Limits::kProcesses);
+        for (Process &p : found.items) p = Limits::tidy(std::move(p));
+        sendRows(M::Processes{.id = q.id, .ms = std::uint64_t(now), .cores = std::max(1U, std::thread::hardware_concurrency()), .items = {}}, found.items);
+        reason = found.reason;
+    } else {
+        auto found = m_machine->sources();
+        if (found.items.size() > Limits::kSources) found.items.resize(Limits::kSources);
+        for (std::string &s : found.items) s = Limits::cut(s, Limits::kName);
+        sendRows(M::Sources{.id = q.id, .items = {}}, found.items);
+        reason = found.reason;
+    }
+    send(M::Done{q.id, reason});
+}
+
+void HostSession::answer(const M::Act &q)
+{
+    const std::string what = std::string(Words::of(q.op)) + ' ' + q.name;
+    act(q.id, what, m_opt.control ? m_machine->act(q.op, q.name) : "view-only");
+}
+
+// The record names the process, never its arguments.
+void HostSession::answer(const M::End &q)
+{
+    std::string name;
+    const std::string code = endProcess(q, &name);
+    act(q.id, (q.force ? "Kill process " : "End process ") + std::to_string(q.pid) + (name.empty() ? "" : " (" + name + ")"), code);
+}
+
+std::string HostSession::endProcess(const M::End &q, std::string *name)
+{
+    if (!m_opt.control) return "view-only";
+    const auto all = m_machine->processes();
+    const auto it = std::find_if(all.items.begin(), all.items.end(), [&](const Process &p) { return p.pid == q.pid && p.started == q.started; });
+    if (it == all.items.end()) return all.reason.empty() ? "gone" : all.reason;
+    *name = Limits::cut(it->name, Limits::kName);
+    return it->fixed.empty() ? m_machine->end(q.pid, q.started, q.force) : it->fixed;
+}
+
+void HostSession::act(std::uint32_t id, const std::string &what, const std::string &code)
+{
+    ++m_summary.acts;
+    if (m_events.acted) m_events.acted({what, code});   // before the console hears of it
+    send(M::Done{id, code});
+}
+
+// ---------- the log ----------
+
+void HostSession::readLogs()
+{
+    int done = 0;
+    for (;;) {
+        std::unique_lock lock(m_lock);
+        m_wake.wait(lock, [&] { return m_over || (m_log && m_logTurn != done); });
+        if (m_over) return;
+        const M::ReadLog q = *m_log;
+        const int turn = done = m_logTurn;
+        lock.unlock();
+        Reading r{*this, q.id, turn};
+        Machine::Sink sink;
+        sink.line = [&r](LogLine l) { r.line(std::move(l)); };
+        sink.flush = [&r] { r.flush(); };
+        sink.past = [&](const std::string &code) {
+            r.flush();
+            r.live = true;
+            if (!stale(turn)) send(M::Done{q.id, code});
+        };
+        sink.stopped = [this, turn] { return stale(turn); };
+        const std::string why = m_machine->log(q.filter, sink);
+        r.flush();
+        if ((!why.empty() || !r.live) && !stale(turn)) send(M::Done{q.id, why});
+    }
+}
+
+void HostSession::setLog(std::optional<M::ReadLog> log)
+{
+    const std::lock_guard lock(m_lock);
+    m_log = std::move(log);
+    ++m_logTurn;
+    m_wake.notify_all();
+}
+
+// ---------- the link's thread ----------
+
+void HostSession::received(const std::string &plain)
+{
+    const auto m = Wire::decode(plain);
+    if (!m) return end("protocol");
+    const bool early = std::holds_alternative<M::Ready>(*m) || std::holds_alternative<M::Ping>(*m) || std::holds_alternative<M::Bye>(*m);
+    bool ready = false;
+    {
+        const std::lock_guard lock(m_lock);
+        if (m_over) return;
+        ready = m_ready;
+    }
+    if (!ready && !early) return end("protocol");
+    std::visit([this](const auto &x) { on(x); }, *m);
+}
+
+void HostSession::on(const M::Ready &)
+{
+    {
+        const std::lock_guard lock(m_lock);
+        if (!std::exchange(m_ready, true)) return m_line.begin();
+    }
+    end("protocol");
+}
+
+void HostSession::on(const M::Ack &m)
+{
+    {
+        const std::lock_guard lock(m_lock);
+        if (m.total >= m_acked && m.total <= m_sent) {
+            m_acked = m.total;
+            m_wake.notify_all();
+            return;
+        }
+    }
+    end("protocol");
+}
+
+void HostSession::ask(Question q)
+{
+    {
+        const std::lock_guard lock(m_lock);
+        if (m_questions.size() < kMaxWaiting) {
+            m_questions.push_back(std::move(q));
+            m_wake.notify_all();
+            return;
+        }
+    }
+    end("protocol");
+}
+
+} // namespace updraft::manage

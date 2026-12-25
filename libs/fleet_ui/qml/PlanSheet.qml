@@ -62,7 +62,7 @@ USheet {
                     width: (parent.width - 24) * 0.3
                     label: qsTr("Version")
                     problem: sheet.form.versionProblem
-                    UField { objectName: "planVersion"; width: parent.width; text: sheet.form.version; placeholderText: "2.1.0"; wrong: sheet.form.versionProblem !== ""; Accessible.name: qsTr("Version"); onTextEdited: sheet.form.version = text }
+                    SuggestField { objectName: "planVersion"; width: parent.width; name: qsTr("Version"); placeholder: "2.1.0"; options: sheet.form.versions; text: sheet.form.version; wrong: sheet.form.versionProblem !== ""; onEdited: text => sheet.form.version = text }
                 }
                 FormField {
                     width: (parent.width - 24) * 0.3

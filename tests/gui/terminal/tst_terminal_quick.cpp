@@ -130,7 +130,7 @@ public:
     {
         Rig r;
         ui::QtAgentClient tray({QString::fromStdString(r.dir.filePath("a"))});   // what the tray app at the machine hears
-        QSignalSpy told(&tray, &ui::QtAgentClient::terminalNotice);
+        QSignalSpy told(&tray, &ui::QtAgentClient::sessionNotice);
         tray.start();
         UPDRAFT_TRY(tray.connected(), 5000);
         UPDRAFT_COMPARE(QuickLook::unnamed(r.c->w()), QString());
@@ -151,8 +151,8 @@ public:
         UPDRAFT_TRY(r.history().find("the shell ended with code 3") != std::string::npos, 5000);
         REQUIRE_MESSAGE(r.history().find("Alex from IT opened one") != std::string::npos, r.history());
         UPDRAFT_TRY_COMPARE(told.size(), 2, 5000);
-        UPDRAFT_COMPARE(told[0][0].toString(), QString("Alex from IT opened a terminal on this computer"));
-        UPDRAFT_COMPARE(told[1][0].toString(), QString("The terminal of Alex from IT has ended"));
+        UPDRAFT_COMPARE(told[0][1].toString(), QString("Alex from IT opened a terminal on this computer"));
+        UPDRAFT_COMPARE(told[1][1].toString(), QString("The terminal of Alex from IT has ended"));
         REQUIRE(r.c->click("again"));
         REQUIRE((!r.c->shown("again") && QuickLook::enabled(r.c->w(), "start")));
         r.start();                                                 // and once more

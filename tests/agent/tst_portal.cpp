@@ -499,6 +499,7 @@ public:
             s.f.gh.setFile("acme", "policy", "channels.json.sig", Signatures::file(DocumentKind::Policy, text, s.f.keys.secretKey));
         };
         policy(1);
+        s.cfg.log.level = AgentConfig{}.log.level;
         const auto open = [&] {
             s.e.reset();
             s.e = std::make_unique<TestEngine>(s.cfg);
@@ -520,6 +521,7 @@ public:
         REQUIRE_EQ(s.e->portalInstall("cow"), "");
         CHECK(updraft::test::Wait::waitFor([&] { return s.state("cow") == "installed"; }, 30000));
         CHECK(brew.has("cowsay"));
+        CHECK_MESSAGE(Text::contains(s.e->history(100).dump(), "chosen by somebody at this machine"), s.e->history(100).dump());   // at whatever level
         CHECK_EQ(s.at("cow")["installed"].asString(), "1.0");
         open();
         CHECK(updraft::test::Wait::waitFor([&] { return s.state("cow") == "installed"; }, 30000));   // once brew was asked for something newer

@@ -28,6 +28,7 @@ telemetry and compliance and pushes signed commands through `updraftfleetd`.
   What the fleet may set on a machine is in `model/SettingsSchema` and nowhere else: a setting that can run code or name a program, path, host or source is `Protected`, and `locks`, trust and the server's address never get in. A new agent setting gets a line there or a reason not to,
   and a name in `fleet_ui/SettingName`.
 - `fleet::Rights` is the one table of actions, their rights and who may hold them: a new command needs a line there. Tests make a fleet with `tests/support/TestFleet.h`; keys and certificates are never checked in.
+- Alerts of the fleet server (`docs/alerts.md`): `AlertDesk` decides, `AlertSender` tells (`libs/mail`, `Webhook`), `fleet::AlertSettings` checks each field for server and console. A limit is a compliance rule, never a second language.
 - `libs/live` + `libs/live_server`: the one live channel for agents and console (`docs/live.md`). It carries hints, never data or commands, and every feature must
   work over a WebSocket, server-sent events and long polling: a new one gets a test on each.
 - `apps/*`: thin `main.cpp` + CMake per executable.
@@ -50,6 +51,8 @@ telemetry and compliance and pushes signed commands through `updraftfleetd`.
 ## User interface rules
 - **Nobody writes JSON or other structured text by hand.** Every structured input is a form with the right control per field; files are only
   imported and exported by the form. Scripts and compliance rules are languages and keep their editors.
+- **What can be looked up is chosen, not typed.** Names the fleet, a machine or this computer already knows (accounts, services, packages, versions, tags, volumes, addresses) come from a list
+  (`USelect`, `PickList`, or `SuggestField` where unknown ones must stay possible). Typing is for what only a person knows, and for machines that report nothing; the form then says so.
 - **Every field is checked as it is edited**, by the validator the parser uses, and shows its problem at the field, not on submit.
 - Windows are Qt Quick, on the controls of `libs/quick_style`. No widgets (`tests/widget_lint.cmake`): only the tray menu and the system's file and colour dialogs.
   QML holds layout only: what may be done, why not, and every text that depends on something is a property of a C++ model, tested without a window.

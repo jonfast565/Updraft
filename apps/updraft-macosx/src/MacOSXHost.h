@@ -30,6 +30,7 @@ public:
     std::string program() const override { return programFolder() + "/updraft-client"; }
     std::string machineName() const override;
     ComputerDetails details() const override;
+    std::vector<Volume> volumes() const override;
     bool tellsPeople() const override { return true; }
     bool canTell() override { return !person().empty(); }
     bool tell(const Notice &notice) override;

@@ -180,20 +180,20 @@ public:
     void limitsEndIt()
     {
         Rig time;
-        time.host.longest = std::chrono::milliseconds(1500);
+        time.host.limits.longest = std::chrono::milliseconds(1500);
         REQUIRE_MESSAGE(time.open(), time.said());
         REQUIRE_MESSAGE(time.waitFor([&] { return !time.viewerEnded.empty(); }), time.said());
         UPDRAFT_COMPARE(time.viewerEnded, std::string("expired"));
 
         Rig nobody;
-        nobody.host.joinWithin = std::chrono::milliseconds(500);
+        nobody.host.limits.joinWithin = std::chrono::milliseconds(500);
         nobody.startHost();
         REQUIRE(nobody.waitFor([&] { return nobody.summary.has_value(); }));
         UPDRAFT_COMPARE(nobody.summary->reason, std::string("no-viewer"));
 
         Rig undecided;
         undecided.viewer.expectedKey.clear();
-        undecided.host.compareWithin = std::chrono::milliseconds(500);
+        undecided.host.limits.compareWithin = std::chrono::milliseconds(500);
         undecided.startBoth();
         REQUIRE(undecided.waitFor([&] { return undecided.summary.has_value(); }));
         UPDRAFT_COMPARE(undecided.summary->reason, std::string("not-compared"));

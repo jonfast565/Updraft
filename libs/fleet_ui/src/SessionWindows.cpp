@@ -1,5 +1,6 @@
 #include "updraft/fleet_ui/SessionWindows.h"
 #include "updraft/fleet_ui/DesktopDesk.h"
+#include "updraft/fleet_ui/ManageDesk.h"
 #include "updraft/fleet_ui/TerminalDesk.h"
 #include "updraft/quick_style/Engine.h"
 #include "updraft/quick_style/WindowPlace.h"
@@ -19,13 +20,20 @@ SessionWindows::~SessionWindows()
 SessionWindows::Open SessionWindows::make(CommandAction kind, const QString &machine, const QString &name)
 {
     Open o;
-    const bool terminal = kind == CommandAction::Terminal;
-    if (terminal) o.desk = std::make_unique<TerminalDesk>(m_core, machine, name, m_settings);
-    else o.desk = std::make_unique<DesktopDesk>(m_core, machine, name, m_settings);
-    const QVariant desk = terminal ? QVariant::fromValue(static_cast<TerminalDesk *>(o.desk.get())) : QVariant::fromValue(static_cast<DesktopDesk *>(o.desk.get()));
-    o.window = quick_style::Engine::shared().window("Updraft.Fleet", terminal ? "TerminalMain" : "DesktopMain", {{QStringLiteral("desk"), desk}});
+    const char *file = nullptr, *place = nullptr;
+    QVariant desk;
+    const auto use = [&]<class Desk>(std::unique_ptr<Desk> d, const char *itsFile, const char *itsPlace) {
+        desk = QVariant::fromValue(d.get());
+        o.desk = std::move(d);
+        file = itsFile;
+        place = itsPlace;
+    };
+    if (kind == CommandAction::Terminal) use(std::make_unique<TerminalDesk>(m_core, machine, name, m_settings), "TerminalMain", "windows/terminal");
+    else if (kind == CommandAction::Manage) use(std::make_unique<ManageDesk>(m_core, machine, name, m_settings), "ManageMain", "windows/manage");
+    else use(std::make_unique<DesktopDesk>(m_core, machine, name, m_settings), "DesktopMain", "windows/desktop");
+    o.window = quick_style::Engine::shared().window("Updraft.Fleet", file, {{QStringLiteral("desk"), desk}});
     o.window->setIcon(ui_style::fleetIcon());
-    quick_style::WindowPlace::keep(m_places, terminal ? "windows/terminal" : "windows/desktop", *o.window);
+    quick_style::WindowPlace::keep(m_places, place, *o.window);
     connect(o.window.get(), &QWindow::activeChanged, o.desk.get(), [w = o.window.get(), d = o.desk.get()] { if (w->isActive()) d->lookedAt(); });
     return o;
 }

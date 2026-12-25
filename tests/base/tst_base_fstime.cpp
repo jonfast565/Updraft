@@ -1,9 +1,15 @@
 #include "updraft/base/Fs.h"
+#include "updraft/base/ServiceLog.h"
 #include "updraft/base/Text.h"
 #include "updraft/base/Time.h"
 
 #include "updraft/base/TrustedPath.h"
 #include "Test.h"
+
+#ifndef _WIN32
+#include <fcntl.h>
+#include <unistd.h>
+#endif
 
 #include <filesystem>
 #include <fstream>
@@ -32,6 +38,23 @@ public:
         REQUIRE(Fs::freeBytes(root + "/not/yet") > 0);
     }
 
+#ifndef _WIN32
+    void aServicesOutputFileStaysSmall()
+    {
+        const updraft::base::ScratchDir d;
+        const std::string file = d.path() + "/out.log";
+        const int fd = ::open(file.c_str(), O_WRONLY | O_CREAT, 0600);   // as launchd hands it over: for writing only
+        REQUIRE(fd >= 0);
+        const auto say = [fd](const std::string &t) { REQUIRE(::write(fd, t.data(), t.size()) == ssize_t(t.size())); };
+        for (int i = 0; i < 100; ++i) say("line " + std::to_string(100 + i) + "\n");   // 9 bytes each
+        REQUIRE(!ServiceLog::keepSmall(fd, 900, 50));
+        REQUIRE(ServiceLog::keepSmall(fd, 899, 50));
+        say("after\n");
+        ::close(fd);
+        UPDRAFT_COMPARE(*Fs::readFile(file, 10000), std::string("line 195\nline 196\nline 197\nline 198\nline 199\nafter\n"));
+        REQUIRE(!ServiceLog::keepSmall(-1, 1, 1));
+    }
+#endif
 
     void isoRoundTrip()
     {
@@ -185,3 +208,6 @@ UPDRAFT_CASE(TstBaseFsTime, scratchDirIsPrivateAndGoesAway)
 UPDRAFT_CASE(TstBaseFsTime, sharedAndPrivateWrites)
 UPDRAFT_CASE(TstBaseFsTime, namesThatAreNotUnicode)
 UPDRAFT_CASE(TstBaseFsTime, windowsPaths)
+#ifndef _WIN32
+UPDRAFT_CASE(TstBaseFsTime, aServicesOutputFileStaysSmall)
+#endif

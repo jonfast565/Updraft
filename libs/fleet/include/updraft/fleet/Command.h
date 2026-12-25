@@ -8,6 +8,7 @@
 #include "updraft/fleet/Packages.h"
 #include "updraft/fleet/TaskSchedule.h"
 #include "updraft/fleet/UserMessage.h"
+#include "updraft/fleet/AccountChange.h"
 #include "updraft/fleet/Vms.h"
 #include "updraft/base/Time.h"
 
@@ -19,7 +20,7 @@
 
 namespace updraft::fleet {
 
-enum class CommandAction { CheckNow, Pause, Resume, Install, Rollback, RunScript, Fetch, Netboot, Packages, Vm, Job, Desktop, Macro, Terminal, Restart, Collect, Wake, Uninstall, Message };
+enum class CommandAction { CheckNow, Pause, Resume, Install, Rollback, RunScript, Fetch, Netboot, Packages, Vm, Job, Desktop, Macro, Terminal, Restart, Collect, Wake, Uninstall, Message, LocalAccount, Manage };
 
 // A named assertion the agent checks after a script exits. It reports whether each one held; the console decides.
 struct UPDRAFT_FLEET_EXPORT ScriptCheck {
@@ -100,9 +101,11 @@ struct UPDRAFT_FLEET_EXPORT Command {
     DesktopGrant desktop;                  // Desktop: see (and control) one machine's screen
     fleet::Macro macro;                    // Macro: mouse and keyboard input to play
     TerminalGrant terminal;                // Terminal: a shell on one machine
+    ManageGrant manage;                    // Manage: the services, processes and log of one machine
     fleet::Collect collect;                // Collect: which of the owner's listed files to send back
     fleet::Wake wake;                      // Wake: the hardware addresses to send Wake-on-LAN packets to
     UserMessage message;                   // Message: what to tell the people at the machines
+    AccountChange localAccount;            // LocalAccount: which account of the machines to lock, unlock, or give or take administrator rights
     bool allMachines = false;              // target everybody...
     std::vector<std::string> machines;     // ...or these machine ids (hex)...
     std::vector<std::string> hostGroups;   // ...or machines in any of these groups
@@ -110,7 +113,9 @@ struct UPDRAFT_FLEET_EXPORT Command {
     // The grant of an action that opens a live session with one machine through the relay; null for every other.
     const SessionGrant *sessionGrant() const
     {
-        return action == CommandAction::Desktop ? static_cast<const SessionGrant *>(&desktop) : action == CommandAction::Terminal ? &terminal : nullptr;
+        if (action == CommandAction::Desktop) return &desktop;
+        if (action == CommandAction::Terminal) return &terminal;
+        return action == CommandAction::Manage ? &manage : nullptr;
     }
     bool targets(const std::string &machineId, const std::vector<std::string> &groups) const;
     bool inClear() const { return action == CommandAction::RunScript && sealedScript.empty(); }   // no server keeps one, no machine runs one
