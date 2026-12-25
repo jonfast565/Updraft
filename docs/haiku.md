@@ -45,6 +45,7 @@ ln -s /boot/system/non-packaged/apps/Updraft/bin/updraft ~/config/settings/boot/
 - **Packages** go through `pkgman`: the newest version only, and always with its dependencies. Installing a package can ask for a restart.
 - **Updating the agent** works as elsewhere, with a product that has `"self": true`. A package carries no symbolic links and never writes over one, so it holds plain files: what `cmake --install` makes.
 - **Services** that a package installs become jobs of `launch_daemon`. They start through `/bin/env`, because Haiku hands a job its own path again as the first argument.
+- **Restarting** from the console works as in [restarts.md](restarts.md). A program with unsaved work holds it up until the person answers.
 - **Its windows** are drawn without OpenGL, because Haiku's driver for it crashes now and then.
 - **Not on Haiku:** scheduled tasks, firewall rules, file types, disk encryption and Secure Boot (reported as *unsupported*, never as passed), virtual machines, the boot server, and a list of waiting system updates.
 

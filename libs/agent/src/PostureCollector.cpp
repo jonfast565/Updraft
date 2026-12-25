@@ -2,6 +2,7 @@
 
 #include "updraft/agent/BlockDevices.h"
 #include "updraft/agent/OsUpdates.h"
+#include "updraft/agent/Reboot.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Text.h"
 
@@ -285,7 +286,7 @@ Posture PostureCollector::collect(const Cancelled &cancelled)
     Posture p;
     for (const char *fact : {"security.disk_encryption", "security.firewall", "security.secure_boot", "os.reboot_pending", "os.updates_pending"})
         p.facts[fact] = PostureFact::unknown("unsupported");
-    p.bootedAt = fromUnix(real_time_clock() - system_time() / 1000000);
+    p.bootedAt = fromUnix(real_time_clock() - BootMark::now().uptimeMs / 1000);
     return p;
 #else
     (void)cancelled;

@@ -36,10 +36,10 @@ The person at the screen uses a socket of its own (`<ipc_name>-restart`) that ca
 - The warning always stands for its whole time. A machine that slept past the hour warns again, inside the window.
 - An install, the package manager or a script that is running is never cut off: the restart waits, then warns again.
 - Postponing never goes past `defer_hours`, except to the next time the owner's window opens.
-- Unsaved work can be lost. On Windows a program may hold the restart up; the result is then `not-restarted`.
+- Unsaved work can be lost. On Windows and Haiku a program may hold the restart up; the result is then `not-restarted`.
 
 ## Result
-`applied` (`restarted`) is only said after the agent has seen that the machine started again: another boot id on Linux and macOS, an
+`applied` (`restarted`) is only said after the agent has seen that the machine started again: another boot id on Linux, macOS and Haiku, an
 uptime that began again on Windows. A restart by hand in the meantime counts. Otherwise:
 
 | Code | Meaning |

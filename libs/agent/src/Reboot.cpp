@@ -39,7 +39,14 @@ BootMark BootMark::now()
 
 std::vector<std::string> Reboot::command() { return {"/sbin/shutdown", "-r", "now"}; }
 #elif defined(__HAIKU__)
-BootMark BootMark::now() { return {{}, std::int64_t(system_time() / 1000)}; }   // the time it started changes with the clock
+// system_time() can go on counting through a restart, and the time of the start in system_info is worked out from it and the clock.
+BootMark BootMark::now()
+{
+    team_info kernel{};
+    if (get_team_info(B_SYSTEM_TEAM, &kernel) != B_OK) return {{}, std::int64_t(system_time() / 1000)};
+    return {std::to_string(kernel.start_time), std::int64_t((system_time() - kernel.start_time) / 1000)};
+}
+
 std::vector<std::string> Reboot::command() { return {"/bin/shutdown", "-r"}; }
 #else
 BootMark BootMark::now()
