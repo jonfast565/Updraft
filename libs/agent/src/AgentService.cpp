@@ -66,7 +66,7 @@ bool AgentService::start(std::string *err)
     if (!m_server.listen(m_engine.config().ipcName, m_engine.config().scope == Scope::System, err)) return false;
     if (m_engine.deskBroker()) openDesk();
     if (m_engine.restarts()) openRestart();
-    if (m_engine.config().portal.enabled) openPortal();
+    if (m_engine.config().portal.enabled || m_engine.config().selfService.any()) openPortal();
     if (m_engine.messages()) openMessages();
     return true;
 }
@@ -93,7 +93,7 @@ void AgentService::openPortal()
     auto portal = std::make_unique<PortalEndpoint>(m_reactor, m_engine);
     std::string why;
     if (portal->listen(m_engine.config().ipcName, &why)) m_portal = std::move(portal);
-    else m_engine.note("error", "nobody can choose software on this machine: " + why);
+    else m_engine.note("error", "nobody can choose software or see this machine's health there: " + why);
 }
 
 // Screen sharing is not worth an agent that does not start: without its socket the rest goes on, and it is tried again.

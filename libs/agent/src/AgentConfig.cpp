@@ -183,6 +183,7 @@ private:
     {
         m_c.externalInstallers.enabled = Value::flag(m_o["external_installers"]["enabled"], true);
         m_c.portal.enabled = Value::flag(m_o["portal"]["enabled"], true);
+        m_c.selfService.health = Value::flag(m_o["self_service"]["health"], true);
         m_c.ownUpdate.enabled = Value::flag(m_o["self_update"]["enabled"], true);
         m_c.messagesEnabled = Value::flag(m_o["messages"]["enabled"], true);
         m_c.accountsEnabled = Value::flag(m_o["accounts"]["enabled"], false);

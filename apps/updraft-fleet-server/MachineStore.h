@@ -6,6 +6,7 @@
 #include "updraft/db/Database.h"
 #include "updraft/fleet/ComplianceRule.h"
 #include "updraft/fleet/RuleEngine.h"
+#include "updraft/model/FleetAdvice.h"
 
 #include <map>
 #include <set>
@@ -47,6 +48,8 @@ public:
     std::vector<Contact> contacts() const;                                        // of machines(), without what they reported
     // How each rule judges each machine, exceptions applied; of one machine, or all.
     std::map<std::string, std::vector<updraft::fleet::Finding>> findings(const std::string &only, updraft::base::TimePoint now) const;
+
+    updraft::FleetAdvice advice(const std::string &machine, updraft::base::TimePoint now) const;   // the rules it fails that are to be shown on it
 
     std::set<std::string> known() const;                                            // the ids of machines()
     Json machines(updraft::base::TimePoint now, bool facts = false) const;        // {"machines":[...]}; facts: also what each reported about itself

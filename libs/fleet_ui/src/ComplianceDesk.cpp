@@ -360,7 +360,7 @@ QJsonArray ComplianceDesk::merged(const QJsonArray &theirs, const QJsonArray &ou
         const auto at = std::find_if(out.begin(), out.end(), [&](const QJsonValue &r) { return r[u"id"] == mine.value(u"id"); });
         if (at == out.end()) { out << mine; continue; }
         const QJsonObject old = (*at).toObject();
-        if (old.contains(u"fix") && !mine.contains(u"fix")) mine.insert(u"fix", old.value(u"fix"));
+        for (const QString &kept : {QStringLiteral("fix"), QStringLiteral("notice")}) if (old.contains(kept) && !mine.contains(kept)) mine.insert(kept, old.value(kept));
         *at = mine;
         ++*replaced;
     }

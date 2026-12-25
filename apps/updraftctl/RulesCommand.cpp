@@ -86,7 +86,7 @@ Json RulesCommand::merged(const Json &theirs, const Json &mine, int *replaced)
         const auto it = fresh.find(old["id"].asString());
         if (it == fresh.end()) { out.push(old); continue; }
         Json r = *it->second;
-        if (old.contains("fix")) r.set("fix", old["fix"]);
+        for (const char *kept : {"fix", "notice"}) if (old.contains(kept) && !r.contains(kept)) r.set(kept, old[kept]);   // the text of a rule has no word for them
         out.push(std::move(r));
         fresh.erase(it);
         ++*replaced;

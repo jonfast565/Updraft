@@ -76,6 +76,7 @@ void PortalClient::event(const std::string &name, const Json &p)
         m_progress[id] = {p["phase"].asString(), p["progress"].asNumber(-1), p["remaining"].asNumber(-1)};
         if (m_listener.progress) m_listener.progress(id);
     }
+    if (!name.starts_with("portal")) { if (m_listener.other) m_listener.other(name); return; }
     const std::string icon = p["icon"].asString();
     if (name != "portalIcon" || m_coming.erase(icon) == 0) return;
     if (p["ok"].asBool()) m_icons.push_back(icon);

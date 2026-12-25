@@ -21,6 +21,7 @@ struct UPDRAFT_AGENT_EXPORT BootMark {
 class UPDRAFT_AGENT_EXPORT Reboot {
 public:
     static std::vector<std::string> command();   // absolute program and arguments
+    static bool wanted();                        // the system says that an update waits for a restart; where it can't say so, never
     static std::string run();                    // "" when the tool took it, else what it said
 };
 

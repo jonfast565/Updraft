@@ -88,4 +88,22 @@ std::string Reboot::run()
     return argv.front() + (x.timedOut ? " did not answer" : " ended with " + std::to_string(x.exitCode)) + (said.empty() ? "" : ": " + said);
 }
 
+#ifdef _WIN32
+bool Reboot::wanted()
+{
+    for (const char *key : {"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Component Based Servicing\\RebootPending",
+                            "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\WindowsUpdate\\Auto Update\\RebootRequired"}) {
+        HKEY k = nullptr;
+        if (RegOpenKeyExA(HKEY_LOCAL_MACHINE, key, 0, KEY_QUERY_VALUE | KEY_WOW64_64KEY, &k) != ERROR_SUCCESS) continue;
+        RegCloseKey(k);
+        return true;
+    }
+    return false;
+}
+#elif defined(__linux__)
+bool Reboot::wanted() { return base::Fs::exists("/run/reboot-required"); }   // Debian, Ubuntu and what comes from them
+#else
+bool Reboot::wanted() { return false; }
+#endif
+
 } // namespace updraft::agent

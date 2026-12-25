@@ -60,6 +60,7 @@ public:
     void setRetryMs(int ms) { m_link.client().setEvery(std::chrono::milliseconds(ms)); }
     void keepIn(std::unique_ptr<QSettings> settings);                   // icon view or list view
     software_ui::SoftwareShelf *shelf() { return &m_shelf; }
+    PortalLink &link() { return m_link; }                               // the same line serves the self-service
     bool online() const { return client().connected(); }
     bool offered() const { return m_offered; }
     QString notice() const;

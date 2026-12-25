@@ -50,6 +50,9 @@ class UPDRAFT_FLEET_UI_EXPORT RuleForm : public QObject {
     Q_PROPERTY(bool fixKept READ fixKept NOTIFY changed FINAL)                   // it can't be edited here, and stays as it is
     Q_PROPERTY(QString fixProblem READ fixProblem NOTIFY changed FINAL)
     Q_PROPERTY(updraft::fleet_ui::PickModel *packages READ packages CONSTANT FINAL)
+    Q_PROPERTY(bool shown READ isShown WRITE setShown NOTIFY changed FINAL)       // on a computer that fails it
+    Q_PROPERTY(QString advice READ advice WRITE setAdvice NOTIFY changed FINAL)  // what to do there
+    Q_PROPERTY(QString adviceProblem READ adviceProblem NOTIFY changed FINAL)
     Q_PROPERTY(QString whyNot READ whyNot NOTIFY changed FINAL)
 public:
     enum Page { Fields, Text, Fix };
@@ -100,6 +103,11 @@ public:
     bool fixKept() const { return !m_keptFix.isEmpty(); }
     QString fixProblem() const;
     PickModel *packages() { return &m_packages; }
+    bool isShown() const { return m_shown; }
+    void setShown(bool on);
+    QString advice() const { return m_advice; }
+    void setAdvice(const QString &a);
+    QString adviceProblem() const;
     QByteArray fixScript() const { return m_script; }
     QString whyNot() const;
     std::optional<QJsonObject> rule(QString *why) const;
@@ -147,6 +155,8 @@ private:
     ScriptText::Eol m_eol = ScriptText::Eol::Lf;
     PickModel m_packages;
     int m_page = Fields, m_written = Fields, m_fix = 0;                          // m_written: fields or text, which counts
+    bool m_shown = false;
+    QString m_advice;
     bool m_ownId = false, m_titled = false, m_loading = false;                   // the first two: typed by the person
 };
 

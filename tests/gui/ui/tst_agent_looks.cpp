@@ -1,6 +1,7 @@
 // How the agent's window looks with made-up facts: an agent that answers, and nothing else.
 #include "../support/QuickLook.h"
 #include "updraft/io/QtReactor.h"
+#include "updraft/ipc/Client.h"
 #include "updraft/ipc/Server.h"
 #include "updraft/quick_style/Look.h"
 #include "updraft/ui/AgentWindow.h"
@@ -21,13 +22,15 @@ public:
     class Agent {
     public:
         Agent() : m_name("updraft-looks-" + std::to_string(QCoreApplication::applicationPid())),
-                  m_server(m_reactor, [this](const std::string &m, const base::Json &) { return ipc::Reply::ok(answers.count(m) ? *base::Json::parse(answers[m]) : base::Json()); })
+                  m_server(m_reactor, [this](const std::string &m, const base::Json &) { return answer(m); }), m_people(m_reactor, [this](const std::string &m, const base::Json &) { return answer(m); })
         {
             std::string err;
             REQUIRE_MESSAGE(m_server.listen(m_name, false, &err), err);
+            REQUIRE_MESSAGE(m_people.listen(ipc::Client::portalName(m_name), false, &err), err);
         }
         QString name() const { return QString::fromStdString(m_name); }
         ipc::Server &server() { return m_server; }
+        ipc::Server &people() { return m_people; }                      // the socket for whoever sits there
         std::map<std::string, std::string> answers{
             {"status", R"({"state":"working","lastCheck":"2026-12-23T10:00:00Z","maintenanceWindow":true,"machineId":"3f9c2a7be1d04c55","platform":"macos-arm64","policySerial":42})"},
             {"listProducts", R"j({"products":[
@@ -40,9 +43,10 @@ public:
             {"work", R"({"work":[{"job":7,"kind":"install","action":"update","product":"Beta Tools","version":"1.2.0","state":"running","phase":"install","can":["stop","pause"]}]})"}};
 
     private:
+        ipc::Reply answer(const std::string &m) { return ipc::Reply::ok(answers.count(m) ? *base::Json::parse(answers[m]) : base::Json()); }
         std::string m_name;
         io::QtReactor m_reactor;
-        ipc::Server m_server;
+        ipc::Server m_server, m_people;
     };
 
     void updates()
@@ -164,6 +168,45 @@ public:
         theme->keepIn(nullptr);
     }
 
+    void thisComputersHealth()
+    {
+        Agent service;
+        service.answers["portal"] = R"({"enabled":false,"serial":-1,"total":0,"packages":[]})";
+        service.answers["selfService"] = R"({"health":true})";
+        service.answers["health"] = R"({"looking":true,"advice":null})";
+        QSettings settings(m_dir.filePath("h.ini"), QSettings::IniFormat);
+        ui::QtAgentClient agent({service.name()});
+        ui::TrayController tray(&agent, &settings);
+        ui::AgentWindow win(&agent, tray.notifier());
+        win.show();
+        agent.start();
+        win.desk()->software()->start();
+        ui::HealthDesk *health = win.desk()->health();
+        UPDRAFT_TRY(health->offered(), 5000);
+        win.showPlace(ui::AgentDesk::Computer);
+        UPDRAFT_TRY((health->shown() && health->looking() && QuickLook::item(win.window(), "healthWaiting")), 5000);
+        QuickLook::snapBoth(win.window(), "21-health-looking");
+        service.answers["health"] = R"j({"looking":false,"at":"2026-12-25T10:00:00Z","uptime_s":900000,"restart":true,"cpu_percent":12.4,"memory":{"used_gb":9.5,"total_gb":16},
+            "disks":{"volumes":[{"name":"system","shown":"/","total_gb":460.4,"used_gb":431},{"name":"photos","shown":"/Volumes/Photos","total_gb":1000,"used_gb":310}],
+                     "disks":[{"name":"disk0","model":"APPLE SSD AP0512Z","size_gb":460,"health":"good"},{"name":"disk4","model":"Old Disk 1TB","size_gb":1000,"health":"failing"},{"name":"disk5","size_gb":8,"health":"unknown","reason":"no-tool"}]},
+            "advice":{"at":"2026-12-25T09:58:00Z","items":[{"title":"FileVault is off","text":"Open System Settings, Privacy & Security, and turn on <b>FileVault</b>."}]}})j";
+        service.people().broadcast("healthChanged", base::Json::Object{});
+        UPDRAFT_TRY(health->needs().size() == 3, 5000);
+        UPDRAFT_COMPARE(health->needs()[0].toMap()["title"].toString(), QString("The disk Old Disk 1TB is failing"));
+        REQUIRE(health->advice()[0].toMap()["text"].toString().contains("<b>"));    // text, and shown as such
+        UPDRAFT_COMPARE(health->needs()[1].toMap()["title"].toString(), QString("System disk is almost full"));
+        REQUIRE((health->verdict().isEmpty() && !health->fleetNote().isEmpty()));
+        QuickLook::settle();
+        UPDRAFT_COMPARE(QuickLook::unnamed(win.window()), QString());
+        QuickLook::snapBoth(win.window(), "22-health-needs");
+        service.answers["health"] = R"j({"looking":false,"at":"2026-12-25T10:00:00Z","uptime_s":90,"restart":false,"disks":{"volumes":[{"name":"system","shown":"/","total_gb":460,"used_gb":100}],"disks":[]},"advice":null})j";
+        service.people().broadcast("healthChanged", base::Json::Object{});
+        UPDRAFT_TRY(!health->verdict().isEmpty(), 5000);
+        QuickLook::snapBoth(win.window(), "23-health-fine");
+        win.showPlace(ui::AgentDesk::History);
+        UPDRAFT_TRY(!health->shown(), 5000);                                       // nobody looks: nothing is asked
+    }
+
     // The smallest window with much to show: every control is inside it, and a long name or error is not cut off without a way to read it.
     void smallest()
     {
@@ -270,3 +313,4 @@ UPDRAFT_CASE(TstAgentLooks, smallest)
 UPDRAFT_CASE(TstAgentLooks, anyColourCanBeRead)
 UPDRAFT_CASE(TstAgentLooks, coloursAreChosenAndKept)
 UPDRAFT_CASE(TstAgentLooks, film)
+UPDRAFT_CASE(TstAgentLooks, thisComputersHealth)

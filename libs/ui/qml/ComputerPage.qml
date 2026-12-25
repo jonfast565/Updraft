@@ -7,6 +7,7 @@ Flickable {
     id: view
     required property AgentDesk desk
     signal colorsAsked
+    Binding { target: view.desk.health; property: "shown"; value: view.visible }
     contentHeight: column.height + Theme.pad
     boundsBehavior: Flickable.StopAtBounds
     clip: true
@@ -20,7 +21,9 @@ Flickable {
             UText { x: Theme.pad; anchors.verticalCenter: parent.verticalCenter; text: qsTr("This computer"); font.pixelSize: Theme.title; font.weight: Font.Bold; Accessible.role: Accessible.Heading; Accessible.name: text }
             UButton { objectName: "colorsOpen"; anchors { right: parent.right; rightMargin: Theme.pad; verticalCenter: parent.verticalCenter } text: qsTr("Colors…"); onClicked: view.colorsAsked() }
         }
-        UText { x: Theme.pad; visible: facts.count === 0; text: view.desk.off; color: Theme.muted }
+        HealthView { width: parent.width; visible: view.desk.health.offered; health: view.desk.health }
+        GroupHeading { visible: view.desk.health.offered && facts.count > 0; text: qsTr("About") }
+        UText { x: Theme.pad; visible: facts.count === 0 && !view.desk.health.offered; text: view.desk.off; color: Theme.muted }
         Repeater {
             id: facts
             model: view.desk.facts

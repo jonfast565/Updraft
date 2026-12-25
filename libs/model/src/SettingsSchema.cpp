@@ -51,6 +51,8 @@ const std::vector<SettingsSchema::Entry> &SettingsSchema::entries()
         // software: which may be installed at all is said by the grants in the catalogue
         {"portal.enabled", E, T::Flag},
         {"external_installers.enabled", E, T::Flag},
+        // what whoever sits there may see and do for themselves
+        {"self_service.health", E, T::Flag},
         {"os_packages.enabled", E, T::Flag},
         {"os_packages.remove", E, T::Flag},
         {"os_packages.timeout_minutes", E, T::Number, 1, 1440},

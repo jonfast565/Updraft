@@ -38,6 +38,7 @@ struct UPDRAFT_FLEET_EXPORT ComplianceRule : Condition {
     std::string hostGroup;   // scope; empty = all machines
     base::Json expr;         // null = the single condition above
     std::optional<RuleFix> fix;
+    std::optional<std::string> notice;   // set: a computer that fails it says so to whoever sits there, with this advice (FleetAdvice; may be empty)
 
     bool hasExpr() const { return expr.isObject(); }
 };

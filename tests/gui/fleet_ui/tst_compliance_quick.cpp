@@ -536,6 +536,13 @@ public:
         w.openEditor("editRule");
         w.page(2);
         QQuickItem *area = QuickLook::item(w.w(), "script");
+        w.page(0);
+        w.form()->setShown(true);
+        w.form()->setAdvice("Empty the bin.");
+        QuickLook::settle();
+        REQUIRE(QuickLook::item(w.w(), "ruleAdvice")->isVisible());
+        QuickLook::snapBoth(w.w(), "rule-advice");
+        w.page(2);
         REQUIRE(area);
         UPDRAFT_COMPARE(area->property("text").toString(), QString("echo hi\n"));
         area->setProperty("text", QString(20000, u'x'));
@@ -588,6 +595,29 @@ public:
         a.f.save();
         REQUIRE((!a.saved.isEmpty() && !a.saved.contains("fix")));
     }
+
+    void theAdviceIsKeptAndChecked()
+    {
+        QJsonObject rule = json(kDisk);
+        Form none(rule);
+        none.f.save();
+        REQUIRE((!none.saved.isEmpty() && !none.saved.contains("notice")));
+        rule["notice"] = "Empty the bin.";
+        for (const int page : {0, 1, 2}) {
+            Form a(rule);
+            REQUIRE((a.f.isShown() && a.f.advice() == "Empty the bin."));
+            a.f.setPage(page);
+            a.f.save();
+            UPDRAFT_COMPARE(a.saved.value("notice").toString(), QString("Empty the bin."));
+        }
+        Form b(rule);
+        b.f.setAdvice(QString(201, 'x'));
+        REQUIRE((!b.f.adviceProblem().isEmpty() && !b.f.whyNot().isEmpty()));
+        b.f.setShown(false);
+        REQUIRE(b.f.whyNot().isEmpty());
+        b.f.save();
+        REQUIRE(!b.saved.contains("notice"));
+    }
 };
 
 UPDRAFT_CASE(TstComplianceQuick, anEmptyPageOffersTheFirstRule)
@@ -606,3 +636,4 @@ UPDRAFT_CASE(TstComplianceQuick, badTextAndRenamingAreRefused)
 UPDRAFT_CASE(TstComplianceQuick, theFixIsKept)
 UPDRAFT_CASE(TstComplianceQuick, aFixIsEditedInTheWindow)
 UPDRAFT_CASE(TstComplianceQuick, aFixCanBeAnOperationOnPackages)
+UPDRAFT_CASE(TstComplianceQuick, theAdviceIsKeptAndChecked)

@@ -3,6 +3,7 @@
 #include "updraft/fleet/PackageVersion.h"
 #include "updraft/fleet/ScriptLanguages.h"
 #include "updraft/base/Text.h"
+#include "updraft/model/FleetAdvice.h"
 #include "updraft/base/Version.h"
 
 #include <algorithm>
@@ -133,6 +134,10 @@ std::optional<ComplianceRule> RuleParser::fromJson(const Json &o, std::string *w
         r.fix = fixFromJson(o["fix"], why);
         if (!r.fix) return std::nullopt;
     }
+    if (o.contains("notice")) {
+        r.notice = o["notice"].asString();
+        if (!o["notice"].isString() || !FleetAdvice::validText(*r.notice)) { fail(why, "the advice must be one line of at most 200 characters"); return std::nullopt; }
+    }
     if (o.contains("expr")) {
         int leaves = 0;
         if (!o["expr"].isObject() || !validExpr(o["expr"], 1, &leaves, why)) return std::nullopt;
@@ -152,6 +157,7 @@ Json RuleParser::toJson(const ComplianceRule &r)
     else o = conditionToJson(r);
     o.set("id", r.id).set("title", r.title);
     if (!r.hostGroup.empty()) o.set("host_group", r.hostGroup);
+    if (r.notice) o.set("notice", *r.notice);
     if (r.fix && r.fix->packages) o.set("fix", Json().set("packages", Packages::toJson(*r.fix->packages)));
     else if (r.fix) o.set("fix", Json().set("interpreter", r.fix->interpreter).set("script", r.fix->script));
     return o;

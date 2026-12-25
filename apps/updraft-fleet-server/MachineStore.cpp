@@ -240,6 +240,20 @@ std::map<std::string, std::vector<Finding>> MachineStore::findings(const std::st
     return out;
 }
 
+updraft::FleetAdvice MachineStore::advice(const std::string &machine, TimePoint now) const
+{
+    updraft::FleetAdvice out;
+    auto rules = loadRules();
+    std::erase_if(rules, [](const ComplianceRule &r) { return !r.notice; });
+    if (rules.empty()) return out;                                  // nothing is asked of the database for each report of a fleet that shows none
+    const auto exceptions = ExceptionStore(m_db).inForce(now);
+    for (const Row &row : loadRows(machine))
+        for (const ComplianceRule &r : rules)
+            if (out.items.size() < updraft::FleetAdvice::kMost && !exceptions.contains({r.id, machine}) &&
+                RuleEngine::evaluate(r, objectOf(row.facts), row.groups).verdict == Verdict::Fail) out.items.push_back({updraft::FleetAdvice::line(r.title), *r.notice});
+    return out;
+}
+
 void MachineStore::storeHistory(const std::string &machine, const Facts &facts, const std::string &now) const
 {
     for (const auto &[metric, v] : facts) {

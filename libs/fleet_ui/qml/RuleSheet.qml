@@ -87,6 +87,24 @@ USheet {
                 RulePad { objectName: "rulePad"; width: parent.width; height: 220; text: sheet.form.text; wrong: sheet.form.textProblem !== ""; onTextChanged: sheet.form.text = text }
             }
             Column {
+                visible: sheet.form.page !== RuleForm.Fix
+                width: parent.width
+                topPadding: 8
+                spacing: 4
+                Row {
+                    spacing: 4
+                    UCheck { objectName: "ruleShown"; text: qsTr("Show on the computer"); on: sheet.form.shown; onClicked: sheet.form.shown = !sheet.form.shown }
+                    UInfo { about: qsTr("showing it"); words: qsTr("Whoever sits at a computer that fails this rule sees its name and your advice in Updraft there, from its next report on.") }
+                }
+                FormField {
+                    visible: sheet.form.shown
+                    width: parent.width
+                    label: qsTr("What to do there")
+                    problem: sheet.form.adviceProblem
+                    UField { objectName: "ruleAdvice"; width: parent.width; text: sheet.form.advice; placeholderText: qsTr("Empty the bin."); wrong: sheet.form.adviceProblem !== ""; Accessible.name: qsTr("What to do there"); onTextEdited: sheet.form.advice = text }
+                }
+            }
+            Column {
                 visible: sheet.form.page === RuleForm.Fix
                 width: parent.width
                 spacing: 8

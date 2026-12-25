@@ -21,6 +21,7 @@
 #include "updraft/agent/AgentConfig.h"
 #include "updraft/agent/AccountSystem.h"
 #include "updraft/agent/DiskCollector.h"
+#include "updraft/model/FleetAdvice.h"
 #include "updraft/agent/PostureParser.h"
 #include "updraft/base/Json.h"
 #include "updraft/base/SystemStats.h"
@@ -1235,6 +1236,23 @@ public:
             (void)(o);
         }
     }
+
+    // What the fleet server says about a computer's rules is shown to people: taken whole and plain, or not at all.
+    void adviceIsPlainOrRefused()
+    {
+        const std::string seed = R"([{"title":"Disk","text":"Empty the bin."},{"title":"Encryption","text":""}])";
+        ::updraft::test::Random rng(0xadf1);
+        int refused = 0;
+        for (int i = 0; i < kTextIters; ++i) {
+            const auto j = base::Json::parse(mutate(rng, seed));
+            const auto a = j ? FleetAdvice::read(*j) : std::nullopt;
+            refused += !a;
+            if (a) REQUIRE(FleetAdvice::read(a->toJson()) == a);
+            const std::string line = FleetAdvice::line("x" + mutate(rng, seed));
+            REQUIRE(FleetAdvice::read(FleetAdvice{{{line, ""}}}.toJson()));
+        }
+        REQUIRE(refused > 0);
+    }
 };
 
 UPDRAFT_CASE(TstFuzz, idTokensAreRefusedOnceChanged)
@@ -1279,3 +1297,4 @@ UPDRAFT_CASE(TstFuzz, deltaReaderNeverProducesWrongOutput)
 UPDRAFT_CASE(TstFuzz, packageReaderNeverEscapesItsDestination)
 UPDRAFT_CASE(TstFuzz, setupCommandLineParserSurvivesGarbage)
 UPDRAFT_CASE(TstFuzz, jobCommandsParseOrRejectCleanly)
+UPDRAFT_CASE(TstFuzz, adviceIsPlainOrRefused)

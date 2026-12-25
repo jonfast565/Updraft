@@ -29,6 +29,7 @@ public:
         std::function<void(const std::string &icon, const std::string &png)> icon; // a picture's bytes, "" when it can't be had
         // what became of install, remove or request: `why` is one of SoftwareOffer's words, "" when it is under way
         std::function<void(const std::string &verb, const std::string &id, const std::string &why)> answered;
+        std::function<void(const std::string &event)> other;                       // of the self-service (agent::SelfService)
     };
     struct Progress { std::string phase; double done = -1, remaining = -1; };
 
@@ -56,6 +57,8 @@ public:
 
     void refresh();
     void checkNow();
+    // Any other question of this socket; `then` always hears an answer, unless this object goes first.
+    void call(const std::string &method, const base::Json &params, std::function<void(const ipc::Reply &)> then);
     void loadDetails(const std::string &id);
     void wantIcon(const std::string &icon);               // `Listener::icon` answers, once for each
     void install(const std::string &id) { ask("install", "portalInstall", id, {}); }
@@ -73,7 +76,6 @@ private:
     void ask(const char *verb, const char *method, const std::string &id, const std::string &note);
     void nextIcon();
     void gotIcon(const std::string &icon, const ipc::Reply &reply);
-    void call(const std::string &method, const base::Json &params, std::function<void(const ipc::Reply &)> then);
     static std::vector<base::Json> list(const base::Json &array);
 
     io::Reactor &m_reactor;

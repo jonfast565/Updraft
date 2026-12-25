@@ -1,5 +1,6 @@
 #pragma once
 #include "updraft/ui/Export.h"
+#include "updraft/ui/HealthDesk.h"
 #include "updraft/ui/HistoryModel.h"
 #include "updraft/ui/ProductPage.h"
 #include "updraft/ui/SoftwareDesk.h"
@@ -22,6 +23,7 @@ class UPDRAFT_UI_EXPORT AgentDesk : public QObject {
     Q_PROPERTY(updraft::ui::ProductPage *page READ page CONSTANT FINAL)
     Q_PROPERTY(updraft::ui::HistoryModel *history READ history CONSTANT FINAL)
     Q_PROPERTY(updraft::ui::SoftwareDesk *software READ software CONSTANT FINAL)
+    Q_PROPERTY(updraft::ui::HealthDesk *health READ health CONSTANT FINAL)
     Q_PROPERTY(int place READ place WRITE setPlace NOTIFY placeChanged FINAL)
     Q_PROPERTY(bool online READ online NOTIFY changed FINAL)
     Q_PROPERTY(bool managed READ managed NOTIFY changed FINAL)       // only an administrator may see the updates; software can be got
@@ -49,6 +51,7 @@ public:
     ProductPage *page() { return &m_page; }
     HistoryModel *history() { return &m_history; }
     SoftwareDesk *software() { return &m_software; }
+    HealthDesk *health() { return &m_health; }
     int place() const { return m_place; }
     void setPlace(int place);
     bool online() const { return m_agent->connected(); }
@@ -96,6 +99,7 @@ private:
     ProductPage m_page;
     HistoryModel m_history;
     SoftwareDesk m_software;
+    HealthDesk m_health;
     int m_place = Updates;
     Message m_message;
     QHash<QString, QString> m_told;                    // by key: a dismissed message stays dismissed

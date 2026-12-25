@@ -288,6 +288,7 @@ AgentEngine::~AgentEngine()
     m_disks.reset();
     m_accounts.reset();
     m_accountKeeper.reset();
+    m_self.reset();
     m_desk.reset();
     m_terminal.reset();
     m_manage.reset();
@@ -386,6 +387,7 @@ bool AgentEngine::start(std::string *err)
     startTaskRunner();
     startMessageKeeper();
     startAccountKeeper();
+    startSelfService();
     startBundleRunner();
     if (m_config.wakeSend) m_wakeSender = std::make_unique<WakeSender>(*m_scheduler, m_wakeTo);
     joinFleet();
@@ -2410,6 +2412,18 @@ std::string AgentEngine::changeAccount(const fleet::Command &command)
     return why;
 }
 
+void AgentEngine::startSelfService()
+{
+    SelfService::Host host;
+    host.setting = [this](const std::string &key) { return m_db.setting(key); };
+    host.keep = [this](const std::string &key, const std::string &value) { m_db.setSetting(key, value); };
+    host.tell = [this](const std::string &event) { emitEvent(event, base::Json::Object{}); };
+    host.restartPlanned = [this] { return m_restarts && !m_restarts->view().isNull(); };
+    host.disks = m_diskCollect;
+    m_self = std::make_unique<SelfService>(*m_scheduler, m_config.selfService, std::move(host));
+    if (m_config.report.url.empty()) m_self->alone();
+}
+
 void AgentEngine::startAccountKeeper()
 {
     const std::string kRunning = "accounts.running";
@@ -2682,6 +2696,7 @@ void AgentEngine::serverAnswered(const base::Json &answer)
     const std::string told = m_settings->seen().dump();
     const auto assigned = m_settings->serial(SettingsSchema::Part::Software);
     m_settings->reached();
+    if (m_self) m_self->advised(answer);
     if (m_settings->take(answer["settings"], m_trust->trust(), machineHash(), base::Time::now())) {
         if (!std::exchange(m_reloadWanted, true)) m_scheduler->post([this] { reloadWhenIdle(); });
     } else if (m_settings->seen().dump() != told) {

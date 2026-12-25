@@ -94,6 +94,7 @@ public:
                 return ipc::Reply::ok(d.set("description", "It opens pages.\n\n- Blocks **trackers**\n- Syncs between computers\n\n<b>no markup</b>").set("homepage", "https://www.example.org/" + id).set("licenses", Json(Json::Array{"MPL-2.0"})).set("by", "person"));
             }
             if (m == "portalIcon") return ipc::Reply::ok(Json().set("icon", p["icon"]).set("png", base::Crypto::toBase64(icons[p["icon"].asString()])));
+            if (m == "selfService") return ipc::Reply::ok(Json().set("health", false));
             asked.push_back(m + " " + id + (p["note"].asString().empty() ? "" : " " + p["note"].asString()));
             if (m == "portalInstall" || m == "portalRemove") at(id).set("state", "working").set("install", "working").set("remove", "working");
             if (m == "portalRequest") at(id).set("request", "asked");

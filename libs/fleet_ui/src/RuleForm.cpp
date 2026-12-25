@@ -1,4 +1,6 @@
 #include "updraft/fleet_ui/RuleForm.h"
+
+#include "updraft/model/FleetAdvice.h"
 #include "updraft/base/Version.h"
 #include "updraft/fleet/RuleLanguage.h"
 #include "updraft/fleet/ScriptLanguages.h"
@@ -86,6 +88,8 @@ void RuleForm::begin(const QJsonObject &rule, const QJsonArray &rules, Save save
     m_ownId = m_titled = false;
     fill(rule);
     loadFix(rule.value(u"fix").toObject());
+    m_shown = rule.contains(u"notice");
+    m_advice = rule.value(u"notice").toString();
     if (rule.contains(u"expr")) {                                  // several conditions: only the text can say them
         m_page = m_written = Text;
         std::string why;
@@ -450,6 +454,21 @@ QString RuleForm::fixProblem() const
 
 // ---- saving ---------------------------------------------------------------------------------------------------------
 
+void RuleForm::setShown(bool on)
+{
+    if (std::exchange(m_shown, on) != on) emit changed();
+}
+
+void RuleForm::setAdvice(const QString &a)
+{
+    if (std::exchange(m_advice, a) != a) emit changed();
+}
+
+QString RuleForm::adviceProblem() const
+{
+    return m_shown && !FleetAdvice::validText(m_advice.trimmed().toStdString()) ? tr("One line of at most %1 characters.").arg(FleetAdvice::kMaxText) : QString();
+}
+
 QString RuleForm::whyNot() const
 {
     QString why;
@@ -478,6 +497,8 @@ std::optional<QJsonObject> RuleForm::rule(QString *why) const
         if (const QString p = fieldsProblem(); !p.isEmpty()) return no(p);
         o = fields();
     }
+    if (const QString p = adviceProblem(); !p.isEmpty()) return no(p);
+    if (m_shown) o.insert(u"notice", m_advice.trimmed());
     if (const QJsonObject fix = fixObject(); !fix.isEmpty()) o.insert(u"fix", fix);
     std::string reason;
     if (!RuleParser::fromJson(QtJson::fromQt(o), &reason)) return no(tr("The fix: %1").arg(said(reason)));

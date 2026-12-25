@@ -1144,6 +1144,18 @@ public:
         REQUIRE(!Netboot::driverFile("x.ps1"));
         REQUIRE(!Netboot::driverFile("../a.inf"));
     }
+
+    void aRuleCarriesAdvice()
+    {
+        const auto with = [](const base::Json &notice) { return base::Json().set("id", "r").set("title", "T").set("fact", "disk.free_gb").set("op", "ge").set("value", 1).set("notice", notice); };
+        for (const char *good : {"", "Empty the bin.", "Leere den M\xC3\xBCll."}) {
+            const auto r = fromQ(with(good));
+            REQUIRE((r && r->notice && *r->notice == good));
+            UPDRAFT_COMPARE(toQ(*r)["notice"].asString(), std::string(good));
+        }
+        for (const base::Json &bad : {base::Json(5), base::Json("a\nb"), base::Json(std::string(201, 'x')), base::Json()}) REQUIRE(!fromQ(with(bad)));
+        REQUIRE(!fromQ(*base::Json::parse(R"({"id":"r","title":"T","fact":"disk.free_gb","op":"ge","value":1})"))->notice);
+    }
 };
 
 UPDRAFT_CASE(TstFleetLib, presenceUsesIntervalMultiples)
@@ -1184,3 +1196,4 @@ UPDRAFT_CASE(TstFleetLib, aVirtualMachineIsCheckedFieldByField)
 UPDRAFT_CASE(TstFleetLib, exceptionsHaveAReasonAndAnEnd)
 UPDRAFT_CASE(TstFleetLib, wakeCommandsAreChecked)
 UPDRAFT_CASE(TstFleetLib, jobCommandsAreChecked)
+UPDRAFT_CASE(TstFleetLib, aRuleCarriesAdvice)

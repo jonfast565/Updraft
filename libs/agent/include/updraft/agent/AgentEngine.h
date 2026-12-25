@@ -46,6 +46,7 @@
 #include "updraft/agent/AccountKeeper.h"
 #include "updraft/agent/PostureRunner.h"
 #include "updraft/agent/RestartKeeper.h"
+#include "updraft/agent/SelfService.h"
 #include "updraft/agent/MessageKeeper.h"
 #include "updraft/agent/TaskRunner.h"
 #include "updraft/agent/VmRunner.h"
@@ -165,6 +166,7 @@ public:
     std::string takeMessage(const fleet::Command &command);
     std::string changeAccount(const fleet::Command &command);
     MessageKeeper *messages() { return m_messages.get(); }   // null while the owner's messages setting is off
+    SelfService *selfService() { return m_self.get(); }      // from start() on
     RestartKeeper *restarts() { return m_restarts.get(); }   // null while the owner's restart setting is off
     base::TimePoint now() const { return m_now(); }
     // How this machine is restarted, and as whom the agent runs: tests replace it before start(), so none ever restarts one.
@@ -453,6 +455,7 @@ private:
     void joinFleet();
     bool serverRefused(const base::Json &answer);
     void serverAnswered(const base::Json &answer);
+    void startSelfService();
     void settingsRound();                    // tries the server again while settings are on trial, and goes back when it stays away
     void reloadWhenIdle();                   // "reloadPending": the host starts the agent anew with its new settings
     std::string ticketFor(const std::string &session) const;
@@ -605,6 +608,7 @@ private:
     std::unique_ptr<ManageBroker> m_manage;
     Restarter m_restarter;
     std::unique_ptr<RestartKeeper> m_restarts;
+    std::unique_ptr<SelfService> m_self;
     std::unique_ptr<TaskRunner> m_tasks;        // scripts with times of their own
     std::unique_ptr<MessageKeeper> m_messages;
     std::unique_ptr<BundleRunner> m_bundles;    // while the owner's collect is on

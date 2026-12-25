@@ -24,6 +24,7 @@ PortalLink::PortalLink(const QStringList &agents, QObject *parent)
     l.answered = [this](const std::string &verb, const std::string &id, const std::string &why) {
         emit answered(QString::fromStdString(verb), QString::fromStdString(id), QString::fromStdString(why));
     };
+    l.other = [this](const std::string &event) { emit happened(QString::fromStdString(event)); };
     m_client.setListener(std::move(l));
 }
 

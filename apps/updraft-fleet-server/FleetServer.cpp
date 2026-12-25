@@ -427,7 +427,7 @@ Json FleetServer::takeReports(const std::string &machine, const Json &sent)
             const auto *grant = c ? c->sessionGrant() : nullptr;
             if (const std::string t = grant ? m_desk.machineTicket(grant->session) : std::string(); !t.empty()) tickets.set(grant->session, t);
         }
-        answer.set("commands", commands);
+        answer.set("commands", commands).set("advice", m_machines->advice(machine, Time::now()).toJson());
         if (tickets.size() > 0) answer.set("tickets", std::move(tickets));
     }
     if (sent["trust_seen"].isString())

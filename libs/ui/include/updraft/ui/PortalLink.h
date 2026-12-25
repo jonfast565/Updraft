@@ -23,6 +23,7 @@ signals:
     void progressed(const QString &id);
     void detailed(const QString &id);
     void answered(const QString &verb, const QString &id, const QString &why);
+    void happened(const QString &event);                                // of the self-service
 
 private:
     static std::vector<std::string> names(const QStringList &l);

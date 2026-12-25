@@ -793,6 +793,40 @@ public:
         const std::string payload = base::Crypto::fromBase64Up(Json::parse(dry.out).value_or(Json())["payload"].asString(), 65536).value_or("");
         REQUIRE_MESSAGE((Text::contains(payload, Store::kMachine) && !Text::contains(payload, "lab")), payload.c_str());   // names, never the tag
     }
+
+    // Only failed ones, only those that are to be shown, and gone from the answer as soon as they are solved.
+    void aMachineHearsWhatItFails()
+    {
+        for (const std::string &url : Store::urls()) {
+            const Store s(url);
+            std::string why;
+            const Json rules = *Json::parse(R"([{"id":"disk","title":"Room on the\ndisk","fact":"disk.free_gb","op":"ge","value":10,"notice":"Empty the bin."},
+                {"id":"quiet","title":"Quiet","fact":"disk.free_gb","op":"ge","value":10},{"id":"dark","title":"Dark","fact":"os.version","op":"eq","value":"9","notice":""}])");
+            REQUIRE_MESSAGE(s.machines->setRules(rules, &why), why);
+            s.report(telemetry(Store::kMachine, "Low", Json().set("disk.free_gb", 4)), 0);
+            const auto heard = [&] { return s.machines->advice(Store::kMachine, s.now); };
+            UPDRAFT_COMPARE(heard().toJson().dump(), Json::parse(R"([{"title":"Room on the disk","text":"Empty the bin."}])")->dump());
+            REQUIRE(FleetAdvice::read(heard().toJson()));
+            REQUIRE(s.machines->advice(Store::kOther, s.now).items.empty());
+            REQUIRE(ExceptionStore(*s.db).save({"disk", Store::kMachine, "Ordered", "2026-12-24", "alice", "2026-12-21T12:00:00Z"}, &why));
+            REQUIRE(heard().items.empty());
+            REQUIRE(ExceptionStore(*s.db).takeEnded(s.now + std::chrono::hours(24 * 4)).size() == 1);
+            s.report(telemetry(Store::kMachine, "Low", Json().set("disk.free_gb", 40)), 0);
+            REQUIRE(heard().items.empty());
+        }
+    }
+
+    void theAnswerToAReportSaysIt()
+    {
+        const Api api;
+        UPDRAFT_COMPARE(api.call("PUT", "/admin/rules", R"({"rules":[{"id":"disk","title":"Disk","fact":"disk.free_gb","op":"ge","value":10,"notice":"Empty the bin."}]})").status, 200);
+        const auto answer = [&](int free) {
+            const Json entry = telemetry(Store::kMachine, "Low", Json().set("disk.free_gb", free));
+            return Json::parse(api.call("POST", "/v1/report", Json().set("machine", Store::kMachine).set("reports", Json::Array{entry}).dump()).body).value_or(Json());
+        };
+        UPDRAFT_COMPARE(answer(4)["advice"][0]["text"].asString(), std::string("Empty the bin."));
+        REQUIRE((answer(40)["advice"].isArray() && answer(40)["advice"].size() == 0));
+    }
 };
 
 UPDRAFT_CASE(TstFleetCare, tagsAreTheServersWordAndAnswerConditions)
@@ -818,3 +852,5 @@ UPDRAFT_CASE(TstFleetCare, aConditionListsOnlyMachinesItHoldsFor)
 UPDRAFT_CASE(TstFleetCare, theApiRepeatsTheConditionAndNamesTheMistake)
 UPDRAFT_CASE(TstFleetCare, updraftctlTakesPartOfAnIdOrALabel)
 UPDRAFT_CASE(TstFleetCare, updraftctlFindsAndPushesToWhatItFound)
+UPDRAFT_CASE(TstFleetCare, aMachineHearsWhatItFails)
+UPDRAFT_CASE(TstFleetCare, theAnswerToAReportSaysIt)
