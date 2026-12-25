@@ -511,8 +511,8 @@ public:
         world.click("rule-sso_only");
         world.click("applyPolicy");
         world.say("yes");
-        UPDRAFT_TRY(world.told("second factor"), 5000);                    // refused: no admin has one
-        UPDRAFT_TRY(!world.accounts()->policy()->rows()[1].value("ticked").toBool(), 5000);
+        UPDRAFT_TRY(world.told("Saved."), 5000);
+        UPDRAFT_TRY(world.accounts()->policy()->rows()[1].value("ticked").toBool(), 5000);   // alice is the way in when the provider is down
         world.choose("vera");
         REQUIRE((!QuickLook::enabled(world.w(), "linkAccount") && world.accounts()->whyNotLink().contains("Nobody has signed in through the company")));
         accounts::Account outside;                                          // who came in through the company
@@ -1091,7 +1091,7 @@ public:
         world.click("account");
         world.click("myAccount");
         UPDRAFT_TRY(QuickLook::item(world.w(), "whoIAm") && world.me()->sessions()->count() == 2, 5000);
-        REQUIRE(world.me()->how().contains("password only"));
+        REQUIRE(world.me()->how().contains("recommended"));
         for (const QVariantMap &row : world.me()->sessions()->rows()->rows()) {
             const QString name = "end-" + row.value("key").toString();
             UPDRAFT_COMPARE(QuickLook::enabled(world.w(), name), !row.value("text").toString().contains("(this one)"));

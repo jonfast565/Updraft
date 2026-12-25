@@ -38,6 +38,7 @@ T.ApplicationWindow {
         Row {
             anchors { right: parent.right; rightMargin: Theme.pad; verticalCenter: parent.verticalCenter }
             spacing: 8
+            UButton { objectName: "attention"; visible: win.desk.attends; text: qsTr("Ctrl+Alt+Del"); onClicked: { win.desk.pressAttention(); pad.item.forceActiveFocus(Qt.OtherFocusReason); } }
             UButton { objectName: "macros"; text: win.macros ? qsTr("Hide macros") : qsTr("Macros"); onClicked: win.macros = !win.macros }
             UButton { objectName: "end"; visible: win.desk.inSession; text: win.desk.live ? qsTr("End…") : qsTr("Cancel"); Accessible.name: win.desk.live ? qsTr("End the session") : qsTr("Take back the request"); onClicked: win.desk.askToEnd() }
         }

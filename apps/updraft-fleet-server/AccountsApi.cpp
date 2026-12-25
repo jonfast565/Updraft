@@ -119,7 +119,7 @@ void AccountsApi::record(const std::string &kind, const Request &r, const std::s
 
 // ---- who, and may they ----
 
-bool AccountsApi::passwordAllowed(const Account &a) const { return !m_admin.ssoOnly() || (a.localAdmin() && a.secondFactor()); }
+bool AccountsApi::passwordAllowed(const Account &a) const { return !m_admin.ssoOnly() || a.localAdmin(); }
 
 Caller AccountsApi::personFor(const std::string &token) const
 {
@@ -136,16 +136,9 @@ Caller AccountsApi::personFor(const std::string &token) const
     return c;
 }
 
-// How this session began decides, not what the account could do: a company sign-in is not made safer by a code nobody asked for.
-bool AccountsApi::twiceProven(const Caller &c) const
-{
-    if (c.session.method == "password") return c.account.secondFactor();
-    return c.session.method == "sso" && m_sso && m_sso->config().provesSecondFactor(c.session.amr);
-}
-
 bool AccountsApi::maySign(const Caller &c) const
 {
-    return c.kind == Caller::Kind::Person && c.owes.empty() && Roles::covers(c.role(), Role::Admin) && twiceProven(c);
+    return c.kind == Caller::Kind::Person && c.owes.empty() && Roles::covers(c.role(), Role::Admin);
 }
 
 std::string AccountsApi::owedBy(const Account &a) const
@@ -217,11 +210,7 @@ bool AccountsApi::allowed(const ResponderPtr &s, const Request &r, const Endpoin
     if (e.access == Access::OwnAccountFull) return true;
     if (e.access >= Access::Admin && !person) return refuse(s, 403, "This needs a person's admin account, not the shared admin token."), false;
     const Role needs = e.access == Access::Viewer ? Role::Viewer : e.access == Access::Operator ? Role::Operator : Role::Admin;
-    if (Roles::covers(c.role(), needs)) {
-        if (e.access != Access::Signing || twiceProven(c)) return true;
-        if (m_opt.refused) m_opt.refused(r, true, "needs a sign-in with a second factor");
-        return refuse(s, 403, "This needs a sign-in with a second factor. Set one up under your account, then do it again.", Json().set("needs", "two-factor")), false;
-    }
+    if (Roles::covers(c.role(), needs)) return true;
     if (m_opt.refused) m_opt.refused(r, true, std::string("needs the ") + Roles::name(needs) + " role");
     refuse(s, 403, std::string("This needs the ") + Roles::name(needs) + " role; yours is " + Roles::name(c.role()) + ".", Json().set("needs", Roles::name(needs)));
     return false;

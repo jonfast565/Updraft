@@ -36,7 +36,7 @@ class TstServerSigner {
     using Bench = test::SigningBench;
 
 public:
-    void signsForAnAdminWithASecondFactorAndNobodyElse()
+    void signsForAnAdminAndNobodyElse()
     {
         Bench b;
         const Json waiting = b.signer();
@@ -48,11 +48,11 @@ public:
         UPDRAFT_COMPARE(b.signer()["problem"].asString(), std::string());
 
         b.s->add("olga", Role::Operator);
-        b.s->add("arne", Role::Admin);
+        b.s->add("arne", Role::Admin);                     // a password is enough
         const std::string op = b.s->token("olga"), plain = b.s->token("arne");
         b.s->enrol(op);
         const Json one = Json().set("base", "").set("changes", Bench::promote("1.0.0"));
-        for (const std::string &who : {op, plain, std::string("shared"), std::string()})
+        for (const std::string &who : {op, std::string("shared"), std::string()})
             for (const char *path : {"/admin/policy", "/admin/catalog", "/admin/trust", "/admin/signer"}) REQUIRE_MESSAGE(b.s->call("POST", path, who, one).status == (who.empty() ? 401 : 403), path);
         REQUIRE(b.policy().json.empty());
 
@@ -63,7 +63,7 @@ public:
         REQUIRE(b.recorded("policy-signed", "ada"));
         REQUIRE(b.recorded("policy-signed", "promote app 1.0.0"));
         // two people at once: the second one looks again
-        UPDRAFT_COMPARE(b.post("/admin/policy", one).status, 409);
+        UPDRAFT_COMPARE(b.s->call("POST", "/admin/policy", plain, one).status, 409);
         REQUIRE(b.recorded("signing-refused", "Look at it again"));
     }
 
@@ -481,7 +481,7 @@ public:
     }
 };
 
-UPDRAFT_CASE(TstServerSigner, signsForAnAdminWithASecondFactorAndNobodyElse)
+UPDRAFT_CASE(TstServerSigner, signsForAnAdminAndNobodyElse)
 UPDRAFT_CASE(TstServerSigner, signsOnlyWhatItMadeItself)
 UPDRAFT_CASE(TstServerSigner, aStolenServerCanDoNoMore)
 UPDRAFT_CASE(TstServerSigner, renewsItsKeyAndSignsThePolicyAgain)

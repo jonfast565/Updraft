@@ -52,8 +52,24 @@ std::optional<std::uint16_t> DeskKeys::usage(const QKeyEvent &e)
     return at ? at : byName(e.key(), e.modifiers().testFlag(Qt::KeypadModifier));
 }
 
+DeskPane::DeskPane(QObject *parent) : QObject(parent)
+{
+    m_answer.setSingleShot(true);
+    m_answer.setInterval(1000);
+    connect(&m_answer, &QTimer::timeout, this, [this] { m_unanswered = true; lookAtPointer(); });
+    connect(this, &DeskPane::changed, this, &DeskPane::lookAtPointer);
+}
+
+void DeskPane::lookAtPointer()
+{
+    const bool hides = m_control && hasPicture() && !m_unanswered && pictureRect().contains(m_pointer);
+    if (std::exchange(m_hides, hides) != hides) emit pointerChanged();
+}
+
 void DeskPane::setPicture(const desk::ImagePtr &image)
 {
+    m_answer.stop();
+    m_unanswered = false;
     const QSize before = m_image.size();
     auto *keep = new desk::ImagePtr(image);   // the pixels live as long as the QImage that shows them
     m_image = QImage(image->pixels(), image->width(), image->height(), image->stride(), QImage::Format_RGB32,
@@ -155,6 +171,8 @@ void DeskPane::release(const QMouseEvent &e)
 void DeskPane::move(QPointF at)
 {
     if (std::exchange(m_pointer, at) == at) return;
+    if (m_control && hasPicture() && !m_answer.isActive() && !m_unanswered) m_answer.start();
+    lookAtPointer();
     if (pictureRect().contains(at) || !m_buttons.isEmpty()) moveTo(at);
 }
 

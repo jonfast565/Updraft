@@ -88,20 +88,12 @@ class TstSso {
     };
 
 public:
-    // What makes the server sign needs a second factor in this very sign-in: the provider's word, never a code the account could have been asked for.
-    void signingNeedsTheProvidersWord()
+    // An admin who came through the company may have the server sign, however the provider asked.
+    void anAdminOfTheCompanyMaySign()
     {
         Company c([](SsoConfig &s) { s.groupRoles = {{"staff", Role::Admin}}; });
-        const auto tries = [&](const std::string &token) { return c.s.call("POST", "/admin/policy", token).status; };
-        const std::string proven = c.signIn().body["token"].asString();
-        UPDRAFT_COMPARE(c.s.call("GET", "/admin/accounts", proven).status, 200);
-        UPDRAFT_COMPARE(tries(proven), 409);   // it may ask; this server has no signer
         c.idp.bendClaims = [](Json &j) { j.set("amr", *Json::parse(R"(["pwd"])")); };
-        const std::string once = c.signIn().body["token"].asString();
-        UPDRAFT_COMPARE(c.s.call("GET", "/admin/accounts", once).status, 200);
-        UPDRAFT_COMPARE(tries(once), 403);
-        c.s.server().exclusively([&] { REQUIRE(c.s.server().accounts().store().db().execute("UPDATE auth_accounts SET totp_secret = 'x', totp_confirmed = 1")); });
-        UPDRAFT_COMPARE(tries(once), 403);
+        UPDRAFT_COMPARE(c.s.call("POST", "/admin/policy", c.signIn().body["token"].asString()).status, 409);   // it may ask; this server has no signer
     }
 
     void signsSomeoneInByIssuerAndSubject()
@@ -508,18 +500,15 @@ public:
         c.s.add("root", Role::Admin);
         c.s.add("local", Role::Operator);
         const std::string root = c.s.token("root"), local = c.s.token("local");
-        UPDRAFT_COMPARE(c.s.call("PUT", "/admin/settings", root, Json().set("sso_only", true)).status, 409);   // no second factor yet
-        const std::string secret = c.s.enrol(root);
         UPDRAFT_COMPARE(c.s.call("PUT", "/admin/settings", root, Json().set("sso_only", true)).status, 200);
         UPDRAFT_COMPARE(c.s.call("GET", "/admin/machines", local).status, 401);   // existing password sessions too
         UPDRAFT_COMPARE(c.s.signIn("local").status, 403);
         UPDRAFT_COMPARE(c.s.signIn("local", "wrong password").status, 401);       // only who has the password is told
         UPDRAFT_COMPARE(c.signIn().status, 200);
-        c.s.clock += 30;
-        const auto half = c.s.signIn("root");
-        UPDRAFT_COMPARE(c.s.call("POST", "/admin/session/code", "", Json().set("challenge", half.body["challenge"].asString()).set("code", c.s.code(secret))).status, 200);
-        c.s.clock += 30;
-        UPDRAFT_COMPARE(c.s.call("POST", "/admin/session/two-factor/remove", root, Json().set("password", AccountsServer::kPassword).set("code", c.s.code(secret))).status, 409);
+        UPDRAFT_COMPARE(c.s.signIn("root").status, 200);                          // the way in when the provider is down
+        std::string id;
+        c.s.server().exclusively([&] { id = c.s.server().accounts().store().byName("root")->id; });
+        REQUIRE(!c.s.admin([&](accounts::AccountAdmin &a) { return a.setEnabled(id, false, {}); }).empty());   // and it stays
     }
 
     void signingOutEndsBothEnds()
@@ -744,7 +733,7 @@ public:
 };
 
 UPDRAFT_CASE(TstSso, signsSomeoneInByIssuerAndSubject)
-UPDRAFT_CASE(TstSso, signingNeedsTheProvidersWord)
+UPDRAFT_CASE(TstSso, anAdminOfTheCompanyMaySign)
 UPDRAFT_CASE(TstSso, anEcKeyWorksToo)
 UPDRAFT_CASE(TstSso, aClientSecretGoesToTheProviderOnly)
 UPDRAFT_CASE(TstSso, badTokensAreRefusedOneByOne)

@@ -99,11 +99,11 @@ An admin puts software on machines without anybody there asking for it: single p
 | **Standing and required** | also machines that match later | nobody there can remove it; when it goes missing, it comes back |
 
 It travels as the part `software` of each machine's signed [settings](central-control.md#settings), not as a command: `{"assigned": {"fix": {"number": 7, "required": true}}, "declined": ["figma"]}`.
-The server signs it for an admin whose sign-in had a second factor, and for machines that match later with no console open. It can only name what a person [granted](#grants).
+The server signs it for a signed-in admin, and for machines that match later with no console open. It can only name what a person [granted](#grants).
 
 - **Whether a machine matches can be unknown**, for example when a smart group asks for something it doesn't report. Unknown gets nothing, and loses nothing.
 - **Many at once.** When more than 3 machines, or a fifth of the fleet if that is more, newly match within a day, the server stops and somebody has to confirm. Making one names how many it reaches; if it would be more by then, it is refused.
-- **Tags and smart groups that a standing assignment goes by** can only be changed by an admin with a second factor, because they decide what is installed.
+- **Tags and smart groups that a standing assignment goes by** can only be changed by an admin, because they decide what is installed.
 - **On the machine** it waits for the maintenance window, a pause, the publisher's date and recalls, like an update. It needs no approval and nobody has to be shown it. An installer that asks questions waits for somebody.
 - **Three tries**, 30 minutes apart, then a person decides: **Try again** gives it a new number.
 - **Ending** one leaves what is installed. An owner can say no with `"locks": ["assigned"]`.

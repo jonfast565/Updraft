@@ -125,7 +125,7 @@ and laid over its `agent.json`.
 
 | | Signed by | Examples |
 |---|---|---|
-| Everyday | the fleet server, for an admin signed in with a second factor | schedule, install mode, groups, what is reported, whether scripts, terminals or vendors' installers are allowed at all |
+| Everyday | the fleet server, for a signed-in admin | schedule, install mode, groups, what is reported, whether scripts, terminals or vendors' installers are allowed at all |
 | Protected | a person with the right `protected-settings` | anything that names a program, a path, a host or where software comes from: `products`, `source.*`, `terminal.shell` |
 | Software | the fleet server, for the same admin (right `software`) | which software of the catalogue is [assigned](software-portal.md#assigning) there, and which requests were declined. Made from assignments, never set by hand |
 | Only in the machine's own file | nobody | `root_certificate`, `locks`, `report.url`, `machine_id`, `state_dir`, `scope`, proxy, tokens, `netboot`, programs for VMs |
@@ -162,7 +162,7 @@ It signs nothing until the trust file lists its certificate. Until then it print
 
 - The server never signs a document somebody hands it. It is asked for **changes** (`POST /admin/policy {"base": "<sha256 of the policy they were made for>", "changes": [...]}`), makes them itself
   with the same code `updraftctl policy` uses, numbers, signs and publishes the result in one step. A `base` that is no longer published is refused: look again.
-- Only an admin **whose sign-in had a second factor** can cause a signature: a password with a code, or a company sign-in whose token proves one. What counts is how this session was opened, not what the account has set up since. The shared admin token never can.
+- Only an admin signed in with an account of their own can cause a signature. A password or a company sign-in is enough; a second factor is recommended. The shared admin token never can.
 - Every signature is in the server's record with who asked and what changed. A limit per person and one for the whole server.
 - After its key was renewed the server signs the policy again by itself, without changing it, as soon as the trust file lists the new certificate: but only a policy that still counted when it did.
   A policy that a **person** signed is theirs to sign again: `updraftctl policy resign`. The console warns before it is due, as far as it knows the policy from this computer.
@@ -216,7 +216,7 @@ no longer offline, and whatever runs in your account can issue anything. It is n
 
 ## Changing the root
 
-`updraftctl cert change-root --new-root new.pem --new-root-key new.key --root root.pem --root-key root.key --server URL`. This, and setting up a fleet, are done in the terminal only.
+`updraftctl cert change-root --new-root new.pem --new-root-key new.key --root root.pem --root-key root.key --server URL`. This is done in the terminal only. A new fleet can be [set up in the console](fleet-console.md#a-new-fleet).
 
 `roots.json`, beside the trust file, is a chain of steps:
 

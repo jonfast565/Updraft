@@ -506,6 +506,16 @@ public:
         REQUIRE(FleetTray::tooltipFor(S::Disconnected, 0).contains("can't reach"));
         for (S st : {S::NotConnected, S::Disconnected, S::Healthy, S::Attention})
             for (bool mono : {false, true}) REQUIRE(!FleetTray::iconFor(st, mono).isNull());
+        // Side by side in a menu bar, where only the shape shows: no state of one looks like any state of the other.
+        for (S st : {S::NotConnected, S::Disconnected, S::Healthy, S::Attention}) {
+            const QImage console = FleetTray::iconFor(st, true).pixmap(64).toImage();
+            UPDRAFT_COMPARE(qAlpha(console.pixel(22, 54)), 0);   // between two machines
+            REQUIRE(qAlpha(console.pixel(12, 54)) > 0);
+            UPDRAFT_COMPARE(qAlpha(console.pixel(32, 23)), 0);   // the state's glyph is cut out of the tile
+        }
+        using A = client::TrayState;
+        for (A st : {A::Idle, A::UpdateAvailable, A::Working, A::Checking, A::Paused, A::Error, A::Offline})
+            REQUIRE(qAlpha(ui::iconFor(st, true).pixmap(64).toImage().pixel(22, 54)) > 0);
         FleetTray tray;
         tray.setStatus(true, true, 2);
         REQUIRE(tray.attentionAction()->isEnabled());

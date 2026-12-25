@@ -304,15 +304,18 @@ public:
         const auto key = [&](const std::string &name, const std::string &secret) { REQUIRE(Fs::writeFileAtomic(b.dir.path() + "/" + name, Crypto::toBase64(secret), Fs::Access::Private, nullptr)); return b.dir.path() + "/" + name; };
         const std::string pamKey = key("pam.key", pam);
         std::string said;
-        const auto run = [&](std::vector<std::string> args) {
-            const auto r = base::Process::run(UPDRAFTCTL_EXE, args);
+        const auto run = [&](std::vector<std::string> args, const base::Process::Options &o = {}) {
+            const auto r = base::Process::run(UPDRAFTCTL_EXE, args, o);
             said = r.output + r.errorOutput;
             return r.exitCode;
         };
         const std::string script = b.file("setup.msi", 5000), spec = b.dir.path() + "/spec.json";
         REQUIRE_MESSAGE(run({"external", "add", script, "--platform", "windows-x64", "--type", "msi", "-o", spec}) == 0, said);
         const std::vector<std::string> server{"--server", b.s->base(), "--fleet-token", b.admin, "--root", b.rootFile};
-        REQUIRE_MESSAGE(run({"release", "create", "--to", "server:" + b.s->base(), "--fleet-token", b.admin, "--key", pamKey, "--product", "notes", "--version", "1.2.0", "--external", spec}) == 0, said);
+        base::Process::Options own;   // this fleet, not the one this computer may know
+        own.environment = base::Environment::system();
+        b.fleet.tell(b.dir.path() + "/told", &*own.environment);
+        REQUIRE_MESSAGE(run({"release", "create", "--to", "server:" + b.s->base(), "--fleet-token", b.admin, "--key", pamKey, "--product", "notes", "--version", "1.2.0", "--external", spec}, own) == 0, said);
         CHECK(Text::contains(said, "released notes 1.2.0"));
         CHECK_EQ(b.published("releases/notes/v1.2.0/setup.msi").size(), 5000);
 

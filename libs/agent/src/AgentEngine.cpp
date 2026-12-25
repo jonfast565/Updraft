@@ -1,4 +1,7 @@
 #include "updraft/agent/AgentEngine.h"
+#include "updraft/agent/DeskEndpoint.h"
+#include "updraft/agent/SessionApp.h"
+#include "updraft/agent/SessionHelper.h"
 #include "updraft/agent/Enrolment.h"
 #include "EngineJob.h"
 #include "updraft/agent/GuestProbe.h"
@@ -2130,6 +2133,9 @@ std::string AgentEngine::startDesk(const fleet::Command &command, const std::str
 
 void AgentEngine::startDeskBroker()
 {
+    const bool system = m_config.scope == Scope::System;
+    if (const std::string why = system ? SessionHelper::prepare(m_config.ipcName, m_config.desktop.enabled && m_config.desktop.unattended) : std::string(); !why.empty())
+        log("warn", {}, "desktop: no session at the sign-in screen: " + why);
     if (!m_config.desktop.enabled) return;
     DeskBroker::Options o{m_config.desktop, m_config.report.url, machineHash(), m_identity.get(), m_config.hostGroups,
                           [this](const std::string &session) { return ticketFor(session); }};
@@ -2139,6 +2145,13 @@ void AgentEngine::startDeskBroker()
     host.result = [this](const std::string &id, const std::string &outcome, const std::string &code) { reportSession(id, outcome, code); };
     host.log = [this](const std::string &level, const std::string &message) { log(level, {}, message); };
     host.changed = [this] { emitEvent("deskChanged", base::Json::Object()); };
+    host.nobody = &ConsoleUser::nobody;
+    host.openApp = [this] { return SessionApp::start(m_config.scope, m_config.ipcName); };
+    if (system) {   // an agent of one person's own has no rights beyond theirs
+        host.openHelper = [this](const std::string &pass) { return SessionHelper::start(m_config.ipcName, pass); };
+        host.attention = &SessionHelper::pressAttention;
+        host.lockScreen = &SessionHelper::lockScreen;
+    }
     m_desk = std::make_unique<DeskBroker>(*m_scheduler, std::move(o), std::move(host));
 }
 

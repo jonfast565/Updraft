@@ -69,6 +69,7 @@ constexpr int kLongestSide = 2560;   // larger (Retina) screens are scaled by th
 
 class MacDesktop final : public Desktop {
 public:
+    explicit MacDesktop(bool unattended = false) : m_unattended(unattended) {}
     ~MacDesktop() override { close(); }
     std::string backend() const override { return "macos"; }
 
@@ -83,6 +84,7 @@ public:
             return {"unsupported: screen sharing needs macOS 12.3", "unsupported: control needs macOS 12.3", false, false};
         }
         p.localInput = true;
+        p.canAsk = !m_unattended;   // nobody is there to answer
         return p;
     }
 
@@ -98,7 +100,7 @@ public:
     bool open(Scope scope, std::string *err) override
     {
         const Permissions p = permissions();
-        if (!p.canAsk) { *err = p.view; return false; }
+        if (!p.canAsk && !(p.view.empty() && (scope == Scope::View || p.control.empty()))) { *err = p.view.empty() ? p.control : p.view; return false; }
         // one after the other: of two questions at once macOS shows only the first
         if (!p.view.empty() && !CGRequestScreenCaptureAccess()) { *err = p.view; return false; }
         if (scope == Scope::Control && !p.control.empty() && !CGRequestPostEventAccess()) { *err = p.control; return false; }
@@ -343,6 +345,7 @@ private:
         return ok;
     }
 
+    const bool m_unattended;
     std::mutex m_streamLock, m_inputLock, m_endedLock;
     SCStream *m_stream = nil;
     UpdraftStreamOutput *m_output = nil;
@@ -361,5 +364,12 @@ private:
 } // namespace
 
 std::unique_ptr<Desktop> Backends::make(const std::string &) { return std::make_unique<MacDesktop>(); }
+
+// The same calls reach the lock screen and, from the sign-in screen's own session, that one too.
+std::unique_ptr<Desktop> Backends::unattended()
+{
+    NSApplicationLoad();   // no app runs here, and the window server is needed all the same
+    return std::make_unique<MacDesktop>(true);
+}
 
 } // namespace updraft::desk

@@ -68,6 +68,16 @@ const Rights::Entry *Rights::find(CommandAction a)
 
 std::string Rights::of(CommandAction a) { return Right::forCommand(CommandCodec::actionName(a)); }
 
+std::vector<std::string> Rights::possible(Account::Kind kind)
+{
+    const bool service = kind == Account::Kind::Service;
+    std::vector<std::string> can{Right::kPolicy, Right::kSoftware, Right::kSettings, Right::kRelease};
+    if (service) can.emplace_back(Right::kActivation);
+    else for (const char *r : {Right::kGrant, Right::kEnrol, Right::kProtectedSettings}) can.emplace_back(r);
+    for (const Entry &e : table()) if (!service && e.person) can.push_back(of(e.action));
+    return can;
+}
+
 bool Rights::may(const Account &account, CommandAction a)
 {
     const Entry *e = find(a);

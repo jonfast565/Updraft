@@ -37,17 +37,15 @@ JoinDesk::JoinDesk(QtFleetClient *client, QObject *parent) : QObject(parent), m_
     connect(client, &QtFleetClient::machinesChanged, this, &JoinDesk::changed);   // their names
 }
 
-void JoinDesk::load() { m_client->request("GET", kEnrolment, {}, [self = QPointer(this), turn = m_turn](int status, const QJsonObject &body) { if (self && turn == self->m_turn) self->take(status, body, false); }); }
+void JoinDesk::load() { m_client->request("GET", kEnrolment, {}, [self = QPointer(this), turn = m_turn](int status, const QJsonObject &body) { if (self && turn == self->m_turn) self->take(status, body); }); }
 
-void JoinDesk::poll() { m_client->poll(kEnrolment, [self = QPointer(this), turn = m_turn](int status, const QJsonObject &body) { if (self && turn == self->m_turn) self->take(status, body, true); }); }
+void JoinDesk::poll() { m_client->poll(kEnrolment, [self = QPointer(this), turn = m_turn](int status, const QJsonObject &body) { if (self && turn == self->m_turn) self->take(status, body); }); }
 
-void JoinDesk::take(int status, const QJsonObject &body, bool quiet)
+// Asked for in the background too, at each connection and each new trust file: the page says what went wrong, no notice does.
+void JoinDesk::take(int status, const QJsonObject &body)
 {
     m_problem = status == 200 ? QString() : ServerReason::text(status, body.value(u"message").toString());
-    if (status != 200) {
-        if (!quiet) emit said(m_problem, Tone::Danger);
-        return emit changed();
-    }
+    if (status != 200) return emit changed();
     m_known = true;
     m_codes = body.value(u"codes").toArray();
     m_oldPort = body.value(u"old_port").toInt();

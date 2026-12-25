@@ -26,6 +26,7 @@ class UPDRAFT_FLEET_UI_EXPORT DesktopDesk : public SessionDesk {
     Q_PROPERTY(QStringList displays READ displays NOTIFY changed FINAL)
     Q_PROPERTY(int display READ display NOTIFY changed FINAL)
     Q_PROPERTY(bool acts READ acts NOTIFY changed FINAL)                            // what is done here is done there
+    Q_PROPERTY(bool attends READ attends NOTIFY changed FINAL)                      // Ctrl+Alt+Del can be pressed there
     Q_PROPERTY(bool recording READ recording NOTIFY changed FINAL)
     Q_PROPERTY(bool playing READ playing NOTIFY changed FINAL)
     Q_PROPERTY(bool recordAsks READ recordAsks NOTIFY changed FINAL)                // a macro is there already
@@ -48,6 +49,7 @@ public:
     int display() const { return m_display; }
     bool live() const override { return m_live; }
     bool acts() const { return m_live && m_canControl && verified(); }
+    bool attends() const { return acts() && m_backend == "windows-system"; }
     bool recording() const { return m_recorder.has_value(); }
     bool playing() const { return m_playing; }
     bool recordAsks() const { return !m_recorder && !m_macro.empty(); }
@@ -57,6 +59,7 @@ public:
     QString whyNotSend() const;
 
     Q_INVOKABLE void select(int display);
+    Q_INVOKABLE void pressAttention();
     Q_INVOKABLE void record();                                 // starts, or stops
     Q_INVOKABLE void play();                                   // the same
     Q_INVOKABLE void send();                                   // as a signed command, to run without a session
@@ -98,6 +101,7 @@ private:
     QString m_code, m_stats, m_note;
     QStringList m_displays;
     int m_display = 0;
+    std::string m_backend;
     bool m_askControl = false, m_live = false, m_canControl = false, m_macrosAllowed = false, m_playing = false;
     std::optional<desk::MacroRecorder> m_recorder;
     std::mutex m_pictureLock;

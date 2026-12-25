@@ -24,7 +24,7 @@
 //   GET  /admin/machine-settings/waiting         -> {"files": [{"file", "before"}]}      what this server may not sign: a person's key has to
 //   POST /admin/machine-settings/signed {"files": [{"file", "signature"}]}
 //
-// Only an admin with a second factor changes a layer (accounts::Access::Signing); that change is what everything signed later comes from, also
+// Only an admin signed in with an account of their own changes a layer (accounts::Access::Signing); that change is what everything signed later comes from, also
 // for machines that join afterwards. Used under the server's lock.
 class SettingsDesk {
 public:

@@ -22,7 +22,7 @@ whole time, and the fleet server passes on only sealed messages.
 | `max_minutes` | `60` | The longest one session may last (1 to 480), whatever the operator asked for |
 | `max_fps` | `60` | Frames a second at most (1 to 60) |
 
-The Updraft app (the tray app) must be running for the user at the screen: the agent itself cannot see a user's screen. It
+The Updraft app (the tray app) shows the screen, as the user at the screen: the agent itself cannot see it. When the app is not running, the agent opens it for that user and waits up to 30 seconds. It
 talks to the agent on a local socket of its own (`<ipc_name>-desk`), which exists only while `enabled` is on. On a
 machine-wide agent only the user at the machine's own screen (or an administrator) may use it.
 
@@ -36,7 +36,8 @@ command, which it checks once more itself.
 | The system (root, SYSTEM, an administrator) | Believes it | Works |
 | The user | Cannot tell the agent from another program of that user | Does not work: the person is always asked, and told that a program under their account asks |
 
-So an unattended machine needs a machine-wide agent.
+So an unattended machine needs a machine-wide agent. The [console's settings](central-control.md#settings) turn the question off for one or many: **Ask the person there**.
+Somebody still has to be signed in with the screen unlocked; [a plan](unattended-plan.md) is for the rest.
 
 **What this cannot stop.** A program that already runs as the user can do much of this without Updraft. On macOS there is one
 difference: once Updraft was allowed Screen Recording and Accessibility, such a program could try to use them through
@@ -108,7 +109,7 @@ can stay down on Windows and X11 until it is pressed once by hand.
 worked out instead of random, so there is no forward secrecy on their side.
 
 **Refusals** of the command: `desktop-off`, `control-off`, `macros-off`, `relay-host` (the relay is not on the fleet server's
-host), `no-tray` (the Updraft app is not running there), `no-user`, `locked`, `session-unknown` (it cannot tell whether the
+host), `no-tray` (the Updraft app is not there, or did not start), `no-user` (nobody is logged in at the screen), `locked`, `session-unknown` (it cannot tell whether the
 screen is locked), `view-unsupported`, `control-unsupported`, `busy`, `denied`, `no-answer`, `expired`. How a session went
 is in the machine's history and the command's output, for example "someone at this machine ended it, 184 seconds, 41 key
 presses, 12 clicks". What was typed is never recorded, only how much.

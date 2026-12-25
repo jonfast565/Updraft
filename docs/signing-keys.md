@@ -3,6 +3,7 @@
 Every person who signs has a key of their own. The fleet's **root certificate** says whose key it is, and the **trust file** what it may sign: [central-control.md](central-control.md) has the formats and the checks. This page is how to use them.
 
 ## Setting up a fleet
+On macOS and Linux the console does all of this at once: [**Set up a fleet…**](fleet-console.md#a-new-fleet). By hand it goes like this.
 
 ```
 updraftctl cert root "Acme"                                    # root.pem and root.key. Keep root.key offline, with a copy
@@ -15,7 +16,7 @@ updraftctl cert issue alex.csr --may policy,release,commands --label "Alex from 
 - Machines get `root.pem` and nothing else: `updraftctl fleet init --root root.pem` puts it into `agent.json` as `root_certificate`. The fleet server takes it as `--root root.pem`.
 - Tell each console which fleet it works for: **Settings, Fleet, Choose root certificate…**, or `updraftctl fleet trust root.pem`. Take the file from a person, never from the server. The accounts then come from the server by themselves.
 - **To let the fleet server sign versions and rollouts**, start it with `--updates DIR --root root.pem --sign-as server-berlin --sign-keys DIR2`. It makes a key, leaves a request and prints the key's fingerprint when it starts. Compare that with the one shown, then grant it in the console (**Accounts, Signing, Grant…**) or with
-  `updraftctl cert issue FINGERPRINT --service --may policy,settings,software --server URL …`. Then nobody needs a key for those; an admin signed in with a second factor is enough.
+  `updraftctl cert issue FINGERPRINT --service --may policy,settings,software --server URL …`. Then nobody needs a key for those; a signed-in admin is enough.
 - A build system is a service: `cert issue build.csr --service --may release`. Give it its key in `UPDRAFT_SIGNING_KEY`.
 
 Rights are `policy`, `release`, and one for each command, such as `command:run-script`; `commands` stands for all of today's. An action added later is nobody's until somebody grants it. `--machine ID` limits an account to some machines.
@@ -58,7 +59,9 @@ updraftctl key restore FILE
 
 Saving another key retires the first: it signs nothing more, but still opens files and output that were encrypted for it. A key made with `cert request` while one is in use waits as **Next**, and takes over by itself once the trust file has its certificate.
 
-**Which key is used:** the file you give (`--key FILE`, **Use another key…**), then `UPDRAFT_SIGNING_KEY`, then the saved one. A file that can't be read is an error; the saved key does not step in.
+**In the console and the packager a saved key is used without asking.** A key field appears only when none is saved, when it can't be read, or when it did not do: for example as the second signature on what you signed yourself. To sign with another key from now on, save that one in Settings.
+
+**Which key `updraftctl` uses:** the file you give (`--key FILE`), then `UPDRAFT_SIGNING_KEY`, then the saved one. A file that can't be read is an error; the saved key does not step in.
 
 | Sent on the click | Asked about first |
 |---|---|

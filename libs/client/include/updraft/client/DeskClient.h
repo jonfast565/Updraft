@@ -22,6 +22,9 @@ public:
         std::function<base::Json()> status;                          // {"state", "view", "control"}, asked for before each hello
         std::function<void(const base::Json &offer)> offer;          // after each hello; null when nothing is offered or running
         std::function<void(const std::string &text)> notice;         // something to tell the person
+        std::function<void(const base::Json &sharing)> sharing;      // after each hello; null unless a helper shows this screen: who, control, live, code
+        std::function<void()> end;                                    // the helper's: somebody at the machine wants it over
+        std::function<void(const std::string &error)> refused;       // the agent did not take the hello
         std::function<void()> lost;                                  // the agent went away
     };
     using Done = std::function<void(const base::Json &result, const std::string &error)>;
@@ -39,10 +42,14 @@ public:
     void setServerLookup(std::function<ipc::Peer(std::intptr_t)> f) { m_serverOf = std::move(f); }   // tests
     void setSystemCheck(std::function<bool(const std::string &, const ipc::Peer &)> f) { m_isSystem = std::move(f); }   // tests
 
+    void setPass(std::string pass) { m_pass = std::move(pass); }   // a helper's: goes with every word
+    void endShared() { call("deskEnd", base::Json(base::Json::Object{}), {}); }
+
     void answer(const std::string &id, bool allow, const std::string &why, Done done);
-    void sign(const std::string &id, const std::string &hostKey, Done done);
+    void sign(const std::string &id, const std::string &hostKey, const std::string &code, Done done);
     void started(const std::string &id);
-    void ended(const std::string &id, base::Json summary);   // reason, seconds, keys, clicks, characters, steps, of
+    void pressAttention() { call("deskAttention", base::Json(base::Json::Object{}), {}); }   // a helper's: Ctrl+Alt+Del
+    void ended(const std::string &id, base::Json summary, Done done = {});   // reason, seconds, keys, clicks, characters, steps, of
 
 private:
     void tick();
@@ -50,7 +57,7 @@ private:
     void call(const std::string &method, base::Json params, Done done);
 
     io::Reactor &m_reactor;
-    std::string m_name;
+    std::string m_name, m_pass;
     std::function<bool(const std::string &, const ipc::Peer &)> m_isSystem = &ipc::ServerCheck::isSystemAgent;
     std::unique_ptr<ipc::AsyncClient> m_ipc;
     io::Timer m_timer;

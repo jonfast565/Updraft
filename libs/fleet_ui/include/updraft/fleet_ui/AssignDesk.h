@@ -4,7 +4,7 @@
 namespace updraft::fleet_ui {
 
 // What people at machines asked for, and which software is put on which machines: a list, and the chosen one in detail. The fleet server signs
-// what follows, so whoever changes something here is an admin with a second factor.
+// what follows, so whoever changes something here is an admin.
 class UPDRAFT_FLEET_UI_EXPORT AssignDesk : public QObject {
     Q_OBJECT
     QML_ELEMENT

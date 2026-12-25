@@ -82,8 +82,7 @@ void PushAgain::offer(fleet::Command sent, const PushTarget &target)
 
 void PushAgain::refused(int status, const QJsonObject &body)
 {
-    const QString message = body.value(u"message").toString();
-    m_console.notice(status == 404 && message == u"not found" ? QStringLiteral("This server is too old for that.") : ServerReason::text(status, message), Tone::Danger);
+    m_console.notice(ServerReason::text(status, body.value(u"message").toString()), Tone::Danger);
 }
 
 QString PushAgain::describe(const fleet::Command &c)

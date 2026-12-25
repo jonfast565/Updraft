@@ -13,6 +13,7 @@ namespace updraft::agent {
 class UPDRAFT_AGENT_EXPORT ConsoleUser {
 public:
     static bool is(const ipc::Peer &peer);   // false when it cannot be told
+    static bool nobody();                    // nobody is logged in there, for sure
 };
 
 // The local socket the tray app talks to the DeskBroker on, apart from the agent's main one: it exists only while the

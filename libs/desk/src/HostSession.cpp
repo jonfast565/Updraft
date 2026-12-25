@@ -70,7 +70,7 @@ bool HostSession::prepare()
         const std::lock_guard lock(m_lock);
         if (!m_reason.empty()) return false;
         m_state = State::Waiting;
-        m_began = Clock::now();
+        m_began = m_knownAt = Clock::now();
     }
     Link::Events e;
     e.opened = [this] { opened(); };
@@ -120,16 +120,26 @@ bool HostSession::tick(Clock::time_point now)
     if (expired) end("expired");
     else if (late) end("no-viewer");
     else if (live && quiet > m_opt.quietEnd) end("timeout");
-    else {
-        const SessionState s = m_desktop.sessionState();
-        const bool back = s == SessionState::Active && std::exchange(m_owesRelease, false);
-        if (s == SessionState::Secure) m_owesRelease = true;   // the system's own prompt: what was held is released behind it
-        if (letGo || back || s == SessionState::Secure) m_desktop.releaseAll();
-        if (s != SessionState::Active && s != SessionState::Secure) end("locked");
-        else return true;
-    }
+    else if (stillThere(m_desktop.sessionState(), letGo, now)) return true;
     lock.lock();
     return m_reason.empty();
+}
+
+bool HostSession::stillThere(SessionState s, bool letGo, Clock::time_point now)
+{
+    if (m_opt.unattended) {   // unknown for a moment while somebody signs in or out
+        if (letGo) m_desktop.releaseAll();
+        if (s != SessionState::Unknown) m_knownAt = now;
+        if (now - m_knownAt < std::chrono::seconds(5)) return true;
+        end("session-moved");
+        return false;
+    }
+    const bool back = s == SessionState::Active && std::exchange(m_owesRelease, false);
+    if (s == SessionState::Secure) m_owesRelease = true;   // the system's own prompt: what was held is released behind it
+    if (letGo || back || s == SessionState::Secure) m_desktop.releaseAll();
+    if (s == SessionState::Active || s == SessionState::Secure) return true;
+    end("locked");
+    return false;
 }
 
 void HostSession::finish()
@@ -208,7 +218,7 @@ void HostSession::on(const InputEvent &e)
         if (!m_toldViewOnly.exchange(true)) send(M::Notice{"view-only"});
         return;
     }
-    if (m_macroRunning || !usable()) return;
+    if (m_macroRunning || !usable() || attends(e)) return;
     std::string why;
     if (!m_desktop.inject(e, &why)) return answer(M::Notice{"input-refused"});
     const std::lock_guard lock(m_lock);
@@ -295,7 +305,20 @@ void HostSession::signalMacro(const std::string &reason)
     if (m_player) m_player->stop(reason);
 }
 
-bool HostSession::usable() { return m_desktop.sessionState() == SessionState::Active; }
+bool HostSession::usable() { return m_opt.unattended || m_desktop.sessionState() == SessionState::Active; }
+
+bool HostSession::attends(const InputEvent &e)
+{
+    constexpr std::uint16_t kDelete = 0x4C, kLeftCtrl = 0xE0, kLeftAlt = 0xE2, kRight = 4;
+    if (!m_opt.attention || e.kind != InputEvent::Kind::Key) return false;
+    if (e.down) m_down.insert(e.usage);
+    else m_down.erase(e.usage);
+    const auto held = [this](std::uint16_t left) { return m_down.contains(left) || m_down.contains(left + kRight); };
+    if (e.usage != kDelete || !e.down || !held(kLeftCtrl) || !held(kLeftAlt)) return false;
+    m_desktop.releaseAll();   // the screen that comes gets no half of it
+    m_opt.attention();
+    return true;
+}
 
 void HostSession::resumeMacro()
 {

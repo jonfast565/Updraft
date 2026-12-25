@@ -209,7 +209,9 @@ int main([[maybe_unused]] int argc, [[maybe_unused]] char **argv)
 #ifdef KWIN_INPUT
     Harness h(std::make_unique<KwinInput>());
 #else
-    Harness h(Backends::make(argc > 1 ? argv[1] : "/tmp/desk-state"));
+    // --unattended: the kernel's own picture and input, as root (tests/desk/unattended)
+    const std::string first = argc > 1 ? argv[1] : "/tmp/desk-state";
+    Harness h(first == "--unattended" ? Backends::unattended() : Backends::make(first));
 #endif
     for (std::string text; std::getline(std::cin, text);) h.line(text);
 }

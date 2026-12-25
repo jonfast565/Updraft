@@ -17,13 +17,13 @@ updraft_add_library(agent
           src/SoftwareIcons.cpp include/updraft/agent/SoftwareIcons.h src/Software.cpp src/PortalEndpoint.cpp include/updraft/agent/PortalEndpoint.h
           src/WakeLine.cpp include/updraft/agent/WakeLine.h
           src/TrustKeeper.cpp include/updraft/agent/TrustKeeper.h src/CommandIntake.cpp include/updraft/agent/CommandIntake.h
-          src/DeskBroker.cpp include/updraft/agent/DeskBroker.h src/DeskEndpoint.cpp include/updraft/agent/DeskEndpoint.h
+          src/DeskBroker.cpp include/updraft/agent/DeskBroker.h src/DeskEndpoint.cpp include/updraft/agent/DeskEndpoint.h src/SessionApp.cpp include/updraft/agent/SessionApp.h src/SessionHelper.cpp include/updraft/agent/SessionHelper.h
           src/TerminalBroker.cpp include/updraft/agent/TerminalBroker.h
   PUBLIC_LIBS Updraft::fleet Updraft::sealed Updraft::model Updraft::state Updraft::github Updraft::transfer Updraft::uds_runtime
               Updraft::uds_persist Updraft::setup Updraft::swap Updraft::ipc Updraft::io Updraft::httpserver Updraft::live Updraft::terminal Updraft::mac_apps
   PRIVATE_LIBS Updraft::certs Updraft::io_curl Updraft::pugixml Updraft::bundle Updraft::sealed_script)
 if(WIN32)
-  target_link_libraries(updraft_agent PRIVATE ole32 oleaut32 wbemuuid advapi32 wintrust crypt32 iphlpapi ws2_32)   # PostureWindows.cpp: COM, WMI, the registry; Authenticode.cpp
+  target_link_libraries(updraft_agent PRIVATE ole32 oleaut32 wbemuuid advapi32 wintrust crypt32 iphlpapi ws2_32 wtsapi32 userenv)   # PostureWindows.cpp: COM, WMI, the registry; Authenticode.cpp
 elseif(APPLE)
   target_link_libraries(updraft_agent PRIVATE "-framework IOKit" "-framework CoreFoundation")   # NetworkCards.cpp
 endif()

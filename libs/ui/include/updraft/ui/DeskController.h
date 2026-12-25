@@ -50,6 +50,8 @@ public:
 
 private:
     void onOffer(client::DeskClient *from, const base::Json &offer);
+    void onSharing(client::DeskClient *from, const base::Json &sharing);
+    void hideShared();
     void onLost(client::DeskClient *from);
     base::Json status();
     void lookAtDesktop();
@@ -80,6 +82,7 @@ private:
     std::future<std::unique_ptr<desk::Desktop>> m_making;
     std::unique_ptr<desk::Desktop> m_desktop;   // stays the same while there is an offer
     desk::Clock::time_point m_lookedAt{};
+    client::DeskClient *m_shared = nullptr;   // whose helper shows this screen; the banner is for that then
     client::DeskClient *m_from = nullptr;   // who offered m_offer
     std::optional<client::DeskOffer> m_offer;
     int m_turn = 0;                         // counts offers

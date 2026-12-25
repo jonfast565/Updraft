@@ -18,7 +18,7 @@ using certs::TrustEditor;
 void TrustPlace::add(base::CommandLine *p)
 {
     p->add({"server", "url", "Work with the trust file and the requests on this fleet server; what changes is published there", ""})
-        .add({"token", "token", "Token for --server (default: your sign-in, which needs a second factor to change something)", ""})
+        .add({"token", "token", "Token for --server (default: your sign-in; only an admin can change something)", ""})
         .add({"round", "file", "Instead of --server: what `cert status --server URL --out FILE` wrote, where the root is kept offline", ""});
 }
 

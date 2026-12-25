@@ -45,7 +45,7 @@ class TstAssignments {
             publish();
             s->add("olga", Role::Operator);
             s->add("vera", Role::Viewer);
-            s->add("adam", Role::Admin);                         // without a second factor
+            s->add("adam", Role::Admin);
         }
         void publish()
         {
@@ -264,13 +264,13 @@ public:
         REQUIRE(b.groups(full, olga).status == 200);
         REQUIRE(b.tags(id(1), R"(["kiosk"])", olga).status == 200);
         const std::string at = b.made(R"({"packages":["fix"],"target":{"tags":["kiosk"],"smart":["full"]},"standing":true})");
-        for (const std::string &who : {olga, vera, adam, shared}) {
+        for (const std::string &who : {olga, vera, shared}) {
             UPDRAFT_COMPARE(b.make(R"({"packages":["fix"],"target":{"all":true}})", 100, who).status, 403);
             UPDRAFT_COMPARE(b.s->call("DELETE", at, who).status, 403);
             for (const char *what : {"/confirm", "/retry"}) UPDRAFT_COMPARE(b.s->call("POST", at + what, who, Json().set("reach", 9)).status, 403);
             UPDRAFT_COMPARE(b.s->call("GET", at, who).status, 200);
         }
-        for (const std::string &who : {olga, adam, shared}) {
+        for (const std::string &who : {olga, shared}) {
             for (const char *list : {"[]", R"(["kiosk","spare"])"}) {
                 const auto a = b.tags(id(1), list, who);
                 REQUIRE_MESSAGE((a.status == 403 && Text::contains(a.text, "decides which software")), a.text);
@@ -280,8 +280,8 @@ public:
         }
         REQUIRE(b.groups(R"([{"id":"full","name":"Quite full","where":"disk.free < 10 GB and tag.spare.set == true"}])", olga).status == 200);
         UPDRAFT_COMPARE(b.groups("[]").status, 409);                                                           // it is in use
-        REQUIRE(b.tags(id(1), R"(["kiosk","spare"])").status == 200);
-        REQUIRE(b.s->call("DELETE", at, b.admin).status == 200);
+        REQUIRE(b.tags(id(1), R"(["kiosk","spare"])", adam).status == 200);                                     // an admin, with a password alone
+        REQUIRE(b.s->call("DELETE", at, adam).status == 200);
         REQUIRE(b.tags(id(1), "[]", olga).status == 200);
     }
 

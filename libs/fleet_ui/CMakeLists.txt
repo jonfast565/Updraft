@@ -55,6 +55,7 @@ updraft_add_library(fleet_ui
           include/updraft/fleet_ui/MachinesModel.h src/MachinesModel.cpp
           include/updraft/fleet_ui/MacroForm.h src/MacroForm.cpp
           include/updraft/fleet_ui/MyAccountDesk.h src/MyAccountDesk.cpp
+          include/updraft/fleet_ui/NewFleetDesk.h src/NewFleetDesk.cpp
           include/updraft/fleet_ui/NoticesDesk.h src/NoticesDesk.cpp
           include/updraft/fleet_ui/AnsiText.h src/AnsiText.cpp
           include/updraft/fleet_ui/OutputDocument.h src/OutputDocument.cpp
@@ -136,7 +137,7 @@ updraft_add_library(fleet_ui
           include/updraft/fleet_ui/TimeSample.h
           include/updraft/fleet_ui/VmFacts.h src/VmFacts.cpp
           include/updraft/fleet_ui/VmListForm.h src/VmListForm.cpp
-  PUBLIC_LIBS Updraft::packager_ui Updraft::packager Updraft::pictures Updraft::software_ui Updraft::ide_ui Updraft::code_edit Updraft::keys Updraft::certs Updraft::bundle Updraft::sealed_script Updraft::results Updraft::desk Updraft::desk_net Updraft::terminal Updraft::terminal_screen Updraft::fleet_client Updraft::fleet Updraft::rollout Updraft::publish Updraft::qt_convert Updraft::io_qt Updraft::ui_style Updraft::quick_style Updraft::notify Qt6::Widgets Qt6::Quick
+  PUBLIC_LIBS Updraft::packager_ui Updraft::packager Updraft::pictures Updraft::software_ui Updraft::ide_ui Updraft::code_edit Updraft::keys Updraft::fleet_setup Updraft::certs Updraft::bundle Updraft::sealed_script Updraft::results Updraft::desk Updraft::desk_net Updraft::terminal Updraft::terminal_screen Updraft::fleet_client Updraft::fleet Updraft::rollout Updraft::publish Updraft::qt_convert Updraft::io_qt Updraft::ui_style Updraft::quick_style Updraft::notify Qt6::Widgets Qt6::Quick
   PRIVATE_LIBS Updraft::accounts)
 file(GLOB _qml RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}" CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/qml/*.qml")
 updraft_add_qml(fleet_ui URI Updraft.Fleet QML ${_qml} NEEDS quick_style packager_ui code_edit software_ui USES Updraft.Packager Updraft.Code Updraft.Software)

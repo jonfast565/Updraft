@@ -43,7 +43,7 @@ struct Caller {
 //
 // A session is {"token", "device"?, "user", "role", "owes", "renew_in", ...}; the token goes in "Authorization: Bearer".
 // Signing in decides who may use this API. Agents go by signatures and never see an account, a role or a session;
-// what a sign-in can cause is a signature by the server's own account, and only with a second factor (ServerSigner).
+// what a sign-in can cause is a signature by the server's own account (ServerSigner).
 //
 // Not thread-safe: everything runs inside the server's lock (Exclusive), the workers' last steps too.
 class AccountsApi {
@@ -81,7 +81,6 @@ public:
     updraft::accounts::AccountStore &store() { return m_store; }
 
 private:
-    bool twiceProven(const Caller &c) const;
     std::string owedBy(const updraft::accounts::Account &a) const;   // what a password sign-in must do first: "password", "two-factor" or nothing
     using Json = updraft::base::Json;
     using Account = updraft::accounts::Account;

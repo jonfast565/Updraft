@@ -60,6 +60,35 @@ std::string tryJoin(RelayLink::Options o)
 
 class TstDeskSession {
 public:
+    // Without anybody there: the sign-in screen, a lock and the system's prompts are shown and controlled like anything else.
+    void goesOnWhereNobodyIs()
+    {
+        Rig r({320, 200, 1, 60, true});
+        std::atomic<int> attention{0};
+        r.host.unattended = true;
+        r.host.attention = [&attention] { ++attention; };
+        r.desktop.setSession(SessionState::NoUser);
+        REQUIRE(r.startRelay());
+        r.startHost();
+        r.startViewer();
+        REQUIRE_MESSAGE(r.waitFor([&] { return r.pictures > 2 && r.welcome; }), r.said());
+        for (const SessionState s : {SessionState::Active, SessionState::Secure, SessionState::Locked}) {
+            r.desktop.setSession(s);
+            std::this_thread::sleep_for(milliseconds(900));
+            int before = 0;
+            { const std::lock_guard l(r.lock); before = r.pictures; }
+            REQUIRE_MESSAGE(r.waitFor([&] { return r.pictures > before + 1; }), r.said());
+        }
+        for (const std::uint16_t k : {0xE0, 0xE2, 0x04, 0x4C}) r.v->send(InputEvent::key(k, true));
+        REQUIRE(test::Wait::until([&] { return attention == 1; }));
+        const auto typed = r.desktop.injected();
+        REQUIRE(std::any_of(typed.begin(), typed.end(), [](const auto &i) { return i.event.usage == 0x04; }));
+        REQUIRE(std::none_of(typed.begin(), typed.end(), [](const auto &i) { return i.event.usage == 0x4C; }));
+        REQUIRE(r.desktop.holdsNothing());
+        r.desktop.setSession(SessionState::Unknown);                 // another person's session came to the screen
+        REQUIRE_MESSAGE(r.waitFor([&] { return r.hostEnded == "session-moved"; }), r.said());
+    }
+
     void picturesInputAndACleanEnd()
     {
         Rig r({400, 300, 2, 60, true});
@@ -635,6 +664,7 @@ public:
 };
 
 UPDRAFT_CASE(TstDeskSession, picturesInputAndACleanEnd)
+UPDRAFT_CASE(TstDeskSession, goesOnWhereNobodyIs)
 UPDRAFT_CASE(TstDeskSession, viewSessionRefusesInputWhateverIsSent)
 UPDRAFT_CASE(TstDeskSession, everyWayItEndsLetsGo)
 UPDRAFT_CASE(TstDeskSession, aSilentViewerLosesItsKeysThenTheSession)

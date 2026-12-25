@@ -228,6 +228,8 @@ private:
 
 } // namespace
 
+std::unique_ptr<Desktop> Backends::unattended() { return std::make_unique<UnsupportedDesktop>("unsupported: Haiku has no sign-in screen"); }
+
 std::unique_ptr<Desktop> Backends::make(const std::string &)
 {
     if (!be_app) return std::make_unique<UnsupportedDesktop>("unsupported: no graphical session");

@@ -147,8 +147,8 @@ std::string Script::writeValue(const std::string &key, const std::string &name, 
     return {};
 }
 
-std::string Script::writeText(const Call &c) { return writeValue(Registry::key(c.a[0], c.a[1]), c.a[2], RegValue::text(Charset::fromUtf8(c.a[3], m_ground.host.charset()))); }
-std::string Script::writeExpand(const Call &c) { return writeValue(Registry::key(c.a[0], c.a[1]), c.a[2], RegValue::text(Charset::fromUtf8(c.a[3], m_ground.host.charset()), true)); }
+std::string Script::writeText(const Call &c) { return writeValue(Registry::key(c.a[0], c.a[1]), c.a[2], RegValue::text(Charset::fromUtf8(nativePaths(c.a[3]), m_ground.host.charset()))); }
+std::string Script::writeExpand(const Call &c) { return writeValue(Registry::key(c.a[0], c.a[1]), c.a[2], RegValue::text(Charset::fromUtf8(nativePaths(c.a[3]), m_ground.host.charset()), true)); }
 
 std::string Script::number(const Call &c, std::uint64_t max, bool wide)
 {

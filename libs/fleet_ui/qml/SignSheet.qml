@@ -40,6 +40,6 @@ USheet {
         UField { id: reason; objectName: "signReason"; width: parent.width; text: sheet.desk.reason; Accessible.name: qsTr("Reason"); onTextEdited: sheet.desk.reason = text }
     }
     UText { objectName: "byServer"; visible: sheet.desk.byServer; width: parent.width; text: qsTr("The fleet server signs."); color: Theme.muted }
-    KeyEntry { visible: !sheet.desk.byServer; width: parent.width; model: sheet.desk.key }
+    KeyEntry { wanted: !sheet.desk.byServer; width: parent.width; model: sheet.desk.key }
     UText { objectName: "signProblem"; width: parent.width; visible: text !== ""; text: sheet.desk.problem; color: Theme.tones[5]; Accessible.role: Accessible.AlertMessage; Accessible.name: text }
 }

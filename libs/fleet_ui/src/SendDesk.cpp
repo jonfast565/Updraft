@@ -276,6 +276,7 @@ void SendDesk::send()
     if (!m_core->operatorOrSay()) return;           // the role may have changed while this was open
     const BuiltCommand built = build();
     if (!built.command) {
+        m_key.offerOther();
         m_problem = QString::fromStdString(built.error);
         return emit changed();
     }

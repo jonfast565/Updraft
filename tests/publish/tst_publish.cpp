@@ -5,6 +5,7 @@
 #include "../support/FakeGitHub.h"
 #include "HttpSync.h"
 #include "SignedWith.h"
+#include "TestFleet.h"
 
 #include <fstream>
 #include <atomic>
@@ -102,7 +103,10 @@ public:
         REQUIRE(inst.open(::updraft::test::File::WriteOnly));
         inst.write(bytes);
         inst.close();
-        const ::updraft::base::Environment env;
+        ::updraft::base::Environment env;   // the fleet of this test, not the one this computer may know
+        ::updraft::test::TestFleet fleet;
+        fleet.enter("ci", Account::Kind::Service, {Right::kRelease}, {}, kp);
+        fleet.tell(dir.path(), &env);
 
         auto r = runCtl({"external", "add", dir.filePath("setup-linux.run"), "--platform", "linux-x64", "--type", "custom", "--arg", "--quiet", "--timeout-min", "30", "-o", dir.filePath("a.json")}, env);
         REQUIRE_MESSAGE(r.code == 0, (r.err).c_str());

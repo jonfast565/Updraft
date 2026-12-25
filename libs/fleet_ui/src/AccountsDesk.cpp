@@ -309,7 +309,7 @@ QString AccountsDesk::company() const
 void AccountsDesk::showPolicy()
 {
     static const QList<QPair<QString, QString>> rules{{kShared, tr("Accept the shared admin token (nobody can tell who used it)")},
-        {kCompanyOnly, tr("Company sign-in only, except admins with a password and a second factor")}, {kFactor + QStringLiteral("viewer"), tr("Viewers need a second factor")},
+        {kCompanyOnly, tr("Company sign-in only, except admins with a password")}, {kFactor + QStringLiteral("viewer"), tr("Viewers need a second factor")},
         {kFactor + QStringLiteral("operator"), tr("Operators need a second factor")}, {kFactor + QStringLiteral("admin"), tr("Admins need a second factor")}};
     const QJsonObject o = m_settings.value(u"sso").toObject();
     QList<QVariantMap> rows, facts;
@@ -360,7 +360,7 @@ int AccountsDesk::without(const QString &role) const
 QString AccountsDesk::lost(const QString &rule, bool on) const
 {
     if (rule == kShared) return on ? tr("Whoever has the shared token is an admin, and nobody can tell who used it.") : tr("Whatever uses the shared token is refused from then on.");
-    if (rule == kCompanyOnly) return on ? tr("Passwords count no longer, except for admins with a second factor.") : tr("Every account with a password can sign in with it.");
+    if (rule == kCompanyOnly) return on ? tr("Passwords count no longer, except for admins.") : tr("Every account with a password can sign in with it.");
     const QString role = rule.mid(kFactor.size());
     if (!on) return tr("A password alone signs in accounts with the role %1.").arg(role);
     const int n = without(role);

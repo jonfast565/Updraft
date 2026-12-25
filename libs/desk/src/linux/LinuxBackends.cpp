@@ -19,6 +19,10 @@ std::unique_ptr<Desktop> LinuxBackends::wayland(const std::string &, std::string
 }
 #endif
 
+#ifndef UPDRAFT_DESK_KMS
+std::unique_ptr<Desktop> Backends::unattended() { return std::make_unique<UnsupportedDesktop>("unsupported: this build lacks libdrm"); }
+#endif
+
 // A Wayland session without its portal stays unsupported: its X server is not the desktop.
 std::unique_ptr<Desktop> Backends::make(const std::string &stateDir)
 {

@@ -3,7 +3,9 @@
 // conversation with a made-up portal on a private bus. No real desktop, portal or session bus is used.
 #include "linux/LinuxSession.h"
 #include "linux/PortalTypes.h"
+#include "linux/SeatState.h"
 #include "linux/SessionType.h"
+#include "linux/UinputDevice.h"
 
 #ifdef UPDRAFT_TEST_DBUS
 #include "ChildProcess.h"
@@ -259,6 +261,35 @@ struct Rig {
 
 class TstDeskLinux {
 public:
+    void whoIsAtTheScreen()
+    {
+        UPDRAFT_COMPARE(SeatState::session("# comment\nIS_ACTIVE=1\nACTIVE=c1\nACTIVE_UID=120\n"), std::string("c1"));
+        UPDRAFT_COMPARE(SeatState::session(""), std::string());
+        REQUIRE(SeatState::judge("Class=greeter\nLockedHint=no\n") == SessionState::NoUser);
+        REQUIRE(SeatState::judge("Class=user\nLockedHint=no\n") == SessionState::Active);
+        REQUIRE(SeatState::judge("Class=user\nLockedHint=yes\n") == SessionState::Locked);
+        REQUIRE(SeatState::judge("") == SessionState::NoUser);
+    }
+
+    void inputForTheKernel()
+    {
+        const auto said = [](const InputEvent &e) {
+            std::string out;
+            for (const auto &v : UinputDevice::events(e)) out += std::to_string(v.type) + ":" + std::to_string(v.code) + "=" + std::to_string(v.value) + " ";
+            return out;
+        };
+        UPDRAFT_COMPARE(said(InputEvent::move(0, 0, 1)), std::string("3:0=0 3:1=65535 0:0=0 "));
+        UPDRAFT_COMPARE(said(InputEvent::press(MouseButton::Right, true)), std::string("1:273=1 0:0=0 "));
+        UPDRAFT_COMPARE(said(InputEvent::key(0x04, false)), std::string("1:30=0 0:0=0 "));          // A
+        REQUIRE(said(InputEvent::scroll(0, 3)).starts_with("2:11=-"));                              // down is negative here
+        UPDRAFT_COMPARE(said(InputEvent::type("a")), std::string());
+        const std::vector<std::pair<int, int>> two{{1000, 1000}, {3000, 500}};
+        InputEvent e = InputEvent::move(1, 0.5, 1);
+        UPDRAFT_COMPARE(UinputDevice::place(two, e), std::make_pair(0.625, 0.5));
+        e.display = 0;
+        UPDRAFT_COMPARE(UinputDevice::place({{800, 600}}, e), std::make_pair(0.5, 1.0));
+    }
+
     void waylandIsNeverTakenForX11()
     {
         const auto kind = [](std::map<std::string, std::string> env) { return SessionType::of([env](const char *n) { const auto i = env.find(n); return i == env.end() ? std::string() : i->second; }); };
@@ -495,6 +526,8 @@ public:
     }
 };
 
+UPDRAFT_CASE(TstDeskLinux, whoIsAtTheScreen)
+UPDRAFT_CASE(TstDeskLinux, inputForTheKernel)
 UPDRAFT_CASE(TstDeskLinux, waylandIsNeverTakenForX11)
 UPDRAFT_CASE(TstDeskLinux, logindAnswers)
 UPDRAFT_CASE(TstDeskLinux, onlyWhatThePortalOffers)

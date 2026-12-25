@@ -24,7 +24,7 @@ public:
     explicit JoinDesk(QtFleetClient *client, QObject *parent = nullptr);
 
     void load();
-    void poll();                                           // by a timer: it keeps nobody signed in, and is quiet when it fails
+    void poll();                                           // by a timer: it keeps nobody signed in
     void empty();                                          // somebody else signs in
     bool known() const { return m_known; }                 // the server has answered
     const QString &problem() const { return m_problem; }   // why the last answer brought nothing
@@ -67,7 +67,7 @@ signals:
     void said(const QString &text, updraft::ui_style::Tone tone);
 
 private:
-    void take(int status, const QJsonObject &body, bool quiet);
+    void take(int status, const QJsonObject &body);
     struct Work { QByteArray method; QString path; QByteArray body; };
     void inTurn(std::vector<Work> work, const QString &done);
 

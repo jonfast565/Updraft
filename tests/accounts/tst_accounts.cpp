@@ -286,18 +286,16 @@ public:
         REQUIRE(admin.setEnabled(first, false, me).empty());
         REQUIRE(!admin.setRole(second, Role::Viewer, me).empty());
         REQUIRE(admin.setEnabled(first, true, me).empty());
-        // company sign-in only needs an admin with a second factor, and then keeps one
-        REQUIRE(!admin.setSettings({{"sso_only", true}}, me).empty());
         REQUIRE(!admin.ssoOnly());
         REQUIRE(admin.startSecondFactor(first, "secret").empty());
-        REQUIRE(!admin.setSettings({{"sso_only", true}}, me).empty());   // started is not confirmed
+        REQUIRE(!store.byId(first)->secondFactor());                     // started is not confirmed
         const auto codes = AccountAdmin::freshRecoveryCodes();
         REQUIRE(admin.confirmSecondFactor(first, codes, "", me).empty());
         REQUIRE(!admin.startSecondFactor(first, "another").empty());
+        // company sign-in only needs an admin with a password, and then keeps one
         REQUIRE(admin.setSettings({{"sso_only", true}}, me).empty());
-        REQUIRE(!admin.clearSecondFactor(first, me).empty());
-        REQUIRE(!admin.setEnabled(first, false, me).empty());
         REQUIRE(admin.setEnabled(second, false, me).empty());
+        REQUIRE(!admin.setEnabled(first, false, me).empty());
         REQUIRE(!admin.setSettings({{"nope", true}}, me).empty());
         REQUIRE(!admin.setSettings({{"sso_only", false}, {"nope", true}}, me).empty());   // all or none
         REQUIRE(admin.ssoOnly());

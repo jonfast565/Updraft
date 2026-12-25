@@ -27,7 +27,7 @@ const char *const kText =
     "       updraftctl fleet category unset role (--machine ID ... | --tag TAG ... | --where CONDITION)\n"
     "       updraftctl fleet smart-group                               the conditions that have a name\n"
     "       updraftctl fleet smart-group save ID --name NAME --where CONDITION | remove ID\n"
-    "       each with --server URL and your sign-in (fleet login); changing categories needs an admin with a second factor\n";
+    "       each with --server URL and your sign-in (fleet login); changing categories needs an admin\n";
 
 CommandLine options()
 {

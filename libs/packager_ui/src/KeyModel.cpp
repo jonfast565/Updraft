@@ -31,9 +31,17 @@ void KeyModel::setRemember(bool on)
 
 void KeyModel::begin()
 {
+    m_offers = false;
     m_wantsFile = false;
     m_path.clear();
     m_problem.clear();
+    look();
+}
+
+void KeyModel::offerOther()
+{
+    if (m_offers) return;
+    m_offers = true;
     look();
 }
 

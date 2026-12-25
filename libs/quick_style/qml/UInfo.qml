@@ -15,6 +15,7 @@ UIconButton {
         y: info.height + 4
         x: info.width - width
         width: 320
+        implicitHeight: contentItem.implicitHeight + 2 * padding   // the template has none, and the background would be flat
         margins: 8
         padding: 10
         popupType: T.Popup.Item

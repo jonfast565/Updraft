@@ -9,6 +9,7 @@
 #include "updraft/fleet_ui/MachineSettingsDesk.h"
 #include "updraft/fleet_ui/MachinesDesk.h"
 #include "updraft/fleet_ui/MyAccountDesk.h"
+#include "updraft/fleet_ui/NewFleetDesk.h"
 #include "updraft/fleet_ui/OverviewModel.h"
 #include "updraft/fleet_ui/PlanForm.h"
 #include "updraft/fleet_ui/RolloutsDesk.h"
@@ -41,6 +42,7 @@ class UPDRAFT_FLEET_UI_EXPORT ConsoleDesk : public QObject {
     Q_PROPERTY(updraft::fleet_ui::ActivityDesk *activity READ activity CONSTANT FINAL)
     Q_PROPERTY(updraft::fleet_ui::AccountsDesk *accounts READ accounts CONSTANT FINAL)
     Q_PROPERTY(updraft::fleet_ui::MyAccountDesk *me READ me CONSTANT FINAL)
+    Q_PROPERTY(updraft::fleet_ui::NewFleetDesk *newFleet READ newFleet CONSTANT FINAL)
     Q_PROPERTY(updraft::fleet_ui::ComplianceDesk *compliance READ compliance CONSTANT FINAL)
     Q_PROPERTY(updraft::fleet_ui::SoftwareDesk *software READ software CONSTANT FINAL)
     Q_PROPERTY(updraft::packager_ui::PackagerDesk *packager READ packager CONSTANT FINAL)
@@ -88,6 +90,7 @@ public:
     ActivityDesk *activity() { return &m_activity; }
     AccountsDesk *accounts() { return &m_accounts; }
     MyAccountDesk *me() { return &m_me; }
+    NewFleetDesk *newFleet() { return &m_newFleet; }
     CertificateKeeper *certificates() { return &m_certificates; }
     ComplianceDesk *compliance() { return &m_compliance; }
     SoftwareDesk *software() { return &m_software; }
@@ -179,6 +182,7 @@ private:
     FilesDesk m_files;
     AccountsDesk m_accounts;
     MyAccountDesk m_me;
+    NewFleetDesk m_newFleet;
     CertificateKeeper m_certificates;
     QPointer<Publishing> m_publishing;
     SettingsDesk m_settings;

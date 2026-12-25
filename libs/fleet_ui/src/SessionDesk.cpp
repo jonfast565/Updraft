@@ -67,6 +67,12 @@ QString SessionDesk::whenTold() const
 
 QString SessionDesk::waitingHint() const { return waitMinutes() == 1 ? tr("The request is valid for one minute.") : tr("The request is valid for %1 minutes.").arg(waitMinutes()); }
 
+// One may have been saved in Settings or in another window. A file chosen here stays chosen.
+void SessionDesk::lookedAt()
+{
+    if (m_key.file().isEmpty()) m_key.refresh();
+}
+
 void SessionDesk::setHint(const QString &hint)
 {
     m_hint = hint;
@@ -127,7 +133,10 @@ QString SessionDesk::whyNotSign() const
 // A new session with keys of its own, asked for with a signed command.
 void SessionDesk::askFor(const std::string &relay, const std::string &knownKey)
 {
-    if (const QString why = whyNotSign(); !why.isEmpty()) return fail(why);
+    if (const QString why = whyNotSign(); !why.isEmpty()) {
+        m_key.offerOther();
+        return fail(why);
+    }
     const sealed::Handshake::KeyPair keys = sealed::Handshake::KeyPair::make();
     fleet::SessionGrant g;
     g.session = fleet::SessionGrant::newSession();

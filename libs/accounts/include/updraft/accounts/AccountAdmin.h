@@ -13,8 +13,7 @@ namespace updraft::accounts {
 // transaction that first writes a guard row (so the server and the local command take turns, on PostgreSQL too) and is
 // undone if it would leave nobody able to administer the server:
 //   - once there is an enabled admin with a password, there is always one;
-//   - without the shared token there is one;
-//   - with company sign-in only, one of them has a second factor.
+//   - without the shared token, or with company sign-in only, there is one.
 class UPDRAFT_ACCOUNTS_EXPORT AccountAdmin {
 public:
     struct By {
@@ -62,7 +61,7 @@ private:
     std::string edit(const std::string &id, const By &by, const std::string &detail, const std::function<std::string(Account &)> &change, bool endSessions = false);
     std::string broken(bool hadAdmin) const;
     bool keepRecoveryCodes(const std::string &id, const std::vector<std::string> &codes) const;
-    int localAdmins(bool withSecondFactor) const;
+    int localAdmins() const;
 
     AccountStore &m_store;
     AccountEventSink m_sink;

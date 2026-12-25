@@ -85,7 +85,7 @@ T.ApplicationWindow {
                 onMenuAsked: (from, x, y) => actions.popup(from, x, y)
             }
             JoiningPane { anchors.fill: parent; visible: win.onJoining; desk: win.desk.joining }
-            MachineSettingsPane { id: machineSettings; anchors.fill: parent; visible: win.onMachineSettings; desk: win.desk.machineSettings; onAccountAsked: win.desk.showAccount() }
+            MachineSettingsPane { id: machineSettings; anchors.fill: parent; visible: win.onMachineSettings; desk: win.desk.machineSettings }
             StagedPane { anchors.fill: parent; visible: win.onRollouts && space.listShown && win.desk.rollouts.view === RolloutsDesk.Staged; desk: win.desk.rollouts.staged }
             CommandPane { anchors.fill: parent; visible: win.onRollouts && space.listShown && win.desk.rollouts.view === RolloutsDesk.Commands; desk: win.desk.rollouts.commands }
             WaitingPane { anchors.fill: parent; visible: win.onRollouts && space.listShown && win.desk.rollouts.view === RolloutsDesk.Waiting; desk: win.desk.rollouts.commands }
@@ -142,5 +142,6 @@ T.ApplicationWindow {
     SureSheet { desk: win.desk.sure; here: !win.desk.inEditor }
     SignSheet { desk: win.desk.signing; here: !win.desk.inEditor }
     UColors { id: colors }
-    SignInSheet { model: win.desk.signIn }
+    SignInSheet { model: win.desk.signIn; onNewFleetAsked: win.desk.newFleet.begin() }
+    NewFleetSheet { desk: win.desk.newFleet }
 }

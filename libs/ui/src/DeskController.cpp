@@ -1,7 +1,7 @@
 #include "updraft/ui/DeskController.h"
 
 #include "updraft/base/AppPaths.h"
-#include "updraft/base/Crypto.h"
+#include "updraft/desk_helper/OfferedSession.h"
 
 #include <QCoreApplication>
 #include <QMetaObject>
@@ -24,6 +24,7 @@ DeskController::DeskController(const QStringList &agents, notify::Notifier *noti
         l.status = [this] { return status(); };
         l.offer = [this, from](const Json &o) { onOffer(from, o); };
         l.notice = [this](const std::string &t) { notice(t); };
+        l.sharing = [this, from](const Json &s) { onSharing(from, s); };
         l.lost = [this, from] { onLost(from); };
         c->setListener(std::move(l));
         c->setEvery(std::chrono::milliseconds(m_opt.helloMs));
@@ -97,7 +98,7 @@ void DeskController::onOffer(client::DeskClient *from, const Json &offer)
         if (running()) return endAll();   // its end clears the rest
         reset();
     }
-    if (m_offer || !offer.isObject() || offer["stage"].asString() != "offered" || !m_desktop) return;
+    if (m_offer || m_shared || !offer.isObject() || offer["stage"].asString() != "offered" || !m_desktop) return;
     if (m_seen.insert(offer["id"].asString()).second) begin(from, offer);
 }
 
@@ -119,9 +120,36 @@ void DeskController::begin(client::DeskClient *from, const Json &offer)
 
 void DeskController::onLost(client::DeskClient *from)
 {
+    if (from == m_shared) hideShared();
     if (from != m_from) return;
     if (m_consent) m_consent->deny();
     endAll();   // without the agent nobody keeps the limits or the history
+}
+
+// The agent's helper shows this screen: all that is left to do here is to say so, and to offer the end.
+void DeskController::onSharing(client::DeskClient *from, const Json &sharing)
+{
+    if (m_offer) return;
+    if (!sharing.isObject()) {
+        if (from == m_shared) hideShared();
+        return;
+    }
+    const QString who = QString::fromStdString(sharing["who"].asString());
+    const bool live = sharing["live"].asBool(false);
+    const QString text = !live ? tr("%1 is connecting…").arg(who) : sharing["control"].asBool(true) ? tr("%1 sees and controls this screen").arg(who) : tr("%1 sees this screen").arg(who);
+    if (!m_shared) {
+        m_shared = from;
+        showBanner(text);
+        m_banners->setCode(QString::fromStdString(sharing["code"].asString()));
+    }
+    m_banners->say(text);
+    m_banners->setLive(live);
+}
+
+void DeskController::hideShared()
+{
+    m_shared = nullptr;
+    reset();
 }
 
 void DeskController::later(int turn, std::function<void()> f)
@@ -199,15 +227,7 @@ void DeskController::showBanner(const QString &text)
 
 void DeskController::runSession()
 {
-    const fleet::DesktopGrant &grant = m_offer->command.desktop;
-    desk::HostSession::Options o;
-    o.session = grant.session;
-    o.viewerKey = grant.viewerKey;
-    o.scope = grant.scope;
-    o.macros = m_offer->macros;
-    o.maxFps = m_offer->fps;
-    o.longest = std::chrono::minutes(m_offer->minutes);
-    o.machineId = m_offer->machineId;
+    const desk::HostSession::Options o = desk_helper::OfferedSession::options(*m_offer);
     desk::HostSession::Events e;
     e.live = [this, turn = m_turn] {
         later(turn, [this] {
@@ -220,17 +240,10 @@ void DeskController::runSession()
     e.ended = [this, turn = m_turn](const desk::HostSession::Summary &s) { later(turn, [this, s] { sessionEnded(s); }); };
     m_session = std::make_unique<desk::HostSession>(*m_desktop, o, std::move(e));
     m_banners->setCode(QString::fromStdString(m_session->code()));
-    m_from->sign(id(), m_session->publicKey(), [this, session = grant.session, relay = grant.relay, turn = m_turn](const Json &r, const std::string &error) {
+    m_from->sign(id(), m_session->publicKey(), m_session->code(), [this, turn = m_turn](const Json &r, const std::string &error) {
         if (turn != m_turn || !m_session) return;
         if (!error.empty()) return sessionEnded({"failed", 0, 0, 0, 0, 0});
-        desk::HostSession::Identity me{base::Crypto::fromBase64(r["machine_key"].asString(), 32).value_or(""),
-                                       base::Crypto::fromBase64(r["signature"].asString(), 64).value_or("")};
-        desk_net::RelayLink::Options l;
-        l.url = relay;
-        l.session = session;
-        l.role = desk_net::RelayLink::Role::Agent;
-        l.ticket = r["ticket"].asString();
-        m_session->start(std::move(me), std::make_unique<desk_net::RelayLink>(std::move(l)));
+        desk_helper::OfferedSession::start(m_session.get(), m_offer->command.desktop, r);
     });
 }
 
@@ -256,8 +269,7 @@ void DeskController::onMacro(const desk::MacroPlayer::Progress &p)
 
 void DeskController::sessionEnded(const desk::HostSession::Summary &s)
 {
-    Json j;
-    finish(j.set("reason", s.reason).set("seconds", s.seconds).set("keys", s.keys).set("clicks", s.clicks).set("characters", s.characters));
+    finish(desk_helper::OfferedSession::summary(s));
 }
 
 void DeskController::macroEnded(const desk::MacroPlayer::Progress &p)
@@ -276,6 +288,7 @@ void DeskController::finish(Json summary)
 
 void DeskController::endAll()
 {
+    if (m_shared) return m_shared->endShared();
     if (m_session) m_session->end("ended-here");
     if (m_macro) m_macro->end("ended-here");
     if (!running() && m_offer) finish(Json().set("reason", "ended-here"));   // allowed, but not begun yet

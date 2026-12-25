@@ -58,7 +58,7 @@ QString FleetTray::tooltipFor(State s, int attention)
     return tr("Updraft Fleet: all machines healthy");
 }
 
-// A square with the up arrow; a bang for attention, a cross when the server can't be reached, a dash when not set up.
+// A tile over three machines, so that its outline is not the agent's square, whatever the state. In the tile the up arrow; a bang for attention, a cross when the server can't be reached, a dash when not set up.
 // `monochrome` cuts the glyph out of it so macOS can draw it as a template image.
 QIcon FleetTray::iconFor(State s, bool monochrome)
 {
@@ -70,7 +70,9 @@ QIcon FleetTray::iconFor(State s, bool monochrome)
                                                         : QColor("#64748b");
     p.setBrush(base);
     p.setPen(Qt::NoPen);
-    p.drawRect(6, 6, 52, 52);
+    p.drawRect(6, 3, 52, 40);
+    for (const int x : {6, 26, 46}) p.drawRect(x, 49, 12, 12);
+    p.translate(0, -9);   // the glyphs are drawn round the middle of the icon, the tile is higher
     if (monochrome) p.setCompositionMode(QPainter::CompositionMode_Clear);
     p.setPen(QPen(Qt::white, 6, Qt::SolidLine, Qt::SquareCap, Qt::MiterJoin));
     p.setBrush(Qt::NoBrush);

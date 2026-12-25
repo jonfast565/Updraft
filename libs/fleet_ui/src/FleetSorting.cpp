@@ -98,14 +98,7 @@ QString FleetSorting::whyNotSign() const
     const auto &s = m_session->session();
     if (!s) return {};
     if (!s->may("admin")) return m_session->gate()->why("admin");
-    if (s->shared) return tr("Sign in with an account of your own for this.");
-    return lacksFactor() ? tr("Needs a second factor. Set one up in your account.") : QString();
-}
-
-bool FleetSorting::lacksFactor() const
-{
-    const auto &s = m_session->session();
-    return s && s->may("admin") && !s->shared && s->method != "sso" && !s->secondFactor;
+    return s->shared ? tr("Sign in with an account of your own for this.") : QString();
 }
 
 void FleetSorting::send(const QByteArray &method, const char *path, const Json &body, Done done)

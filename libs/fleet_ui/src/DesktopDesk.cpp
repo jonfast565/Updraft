@@ -142,6 +142,7 @@ void DesktopDesk::onWelcome(const desk::Messages::Welcome &w)
     m_poll.stop();
     m_canControl = w.scope == DesktopGrant::Scope::Control;
     m_macrosAllowed = w.macros;
+    m_backend = w.backend;
     m_displays.clear();
     for (const desk::Display &d : w.displays) m_displays << (d.width > 0 ? tr("%1 (%2 × %3)").arg(clean(d.name)).arg(d.width).arg(d.height) : clean(d.name));
     m_display = w.display;
@@ -194,6 +195,15 @@ void DesktopDesk::showStats()
     }
     m_stats = tr("%1 fps · %2 ms · %3").arg(s.fps, 0, 'f', 0).arg(s.roundTripMs, 0, 'f', 0).arg(QString::fromStdString(desk::Codecs::name(codec)));
     emit statsChanged();
+}
+
+// As keys, which this computer's own system would keep for itself. There the agent has them pressed, as no program may.
+void DesktopDesk::pressAttention()
+{
+    if (!attends()) return;
+    constexpr std::uint16_t keys[] = {0xE0, 0xE2, 0x4C};
+    for (const std::uint16_t k : keys) m_session->send(desk::InputEvent::key(k, true));
+    for (const std::uint16_t k : keys) m_session->send(desk::InputEvent::key(k, false));
 }
 
 void DesktopDesk::input(const desk::InputEvent &e)
@@ -316,7 +326,7 @@ QString DesktopDesk::reasonText(const QString &code)
         {"macros-off", tr("The machine's owner does not allow macros (desktop.macros).")},
         {"relay-host", tr("The machine only uses a relay on its own fleet server's address.")},
         {"busy", tr("The machine is already sharing its screen or playing a macro.")},
-        {"no-tray", tr("The Updraft app is not running in front of a user there.")},
+        {"no-tray", tr("The Updraft app is not running there. Open it on that machine, and let it start at login.")},
         {"no-user", tr("Nobody is logged in at the machine's screen.")},
         {"locked", tr("The machine's screen is locked.")},
         {"session-unknown", tr("The machine cannot tell whether its screen is locked, so it does not share it.")},
@@ -325,6 +335,9 @@ QString DesktopDesk::reasonText(const QString &code)
         {"denied", tr("The person at the machine said no.")},
         {"no-answer", tr("Nobody at the machine answered.")},
         {"tray-gone", tr("The Updraft app went away on the machine.")},
+        {"no-helper", tr("The machine could not share its screen without anybody there.")},
+        {"helper-gone", tr("The machine stopped sharing its screen. After signing in or out there, connect again.")},
+        {"session-moved", tr("Another person's session came to the machine's screen. Connect again.")},
         {"ended-here", tr("The person at the machine ended it.")},
         {"ended-by-viewer", tr("You ended the session.")},
         {"expired", tr("The time allowed for the session is up.")},

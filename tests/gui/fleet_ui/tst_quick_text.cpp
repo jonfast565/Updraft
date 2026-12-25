@@ -190,6 +190,26 @@ public:
         UPDRAFT_COMPARE(frames, 0);
     }
 
+    // The bubble is as tall as its words, or they would stand on the page without a ground or a border.
+    void aBubbleGoesRoundItsWords()
+    {
+        const QString words = QStringLiteral("Who asks, for how long, and which key signs it. ").repeated(6);
+        const auto w = QuickLook::stage("Updraft.Style", "UInfo", {420, 260}, {{"about", "this"}, {"words", words}});
+        auto *info = w->contentItem()->childItems().constFirst();
+        info->setSize({28, 28});
+        info->setX(380);
+        QObject *bubble = info->findChild<QObject *>(QStringLiteral("bubble"));
+        REQUIRE(bubble);
+        QMetaObject::invokeMethod(info, "click");
+        UPDRAFT_TRY(bubble->property("opened").toBool(), 3000);
+        const auto *ground = bubble->property("background").value<QQuickItem *>();
+        const auto *text = bubble->property("contentItem").value<QQuickItem *>();
+        REQUIRE((ground && text));
+        REQUIRE(text->implicitHeight() > 40);
+        REQUIRE_MESSAGE(ground->height() >= text->implicitHeight() + 20, ground->height());
+        QuickLook::snapBoth(w.get(), "bubble");
+    }
+
     void theTerminalLooksRight()
     {
         Terminal t;
@@ -335,6 +355,7 @@ UPDRAFT_CASE(TstQuickText, theTerminalSelectsAndUsesTheClipboard)
 UPDRAFT_CASE(TstQuickText, aProgramGetsTheMouse)
 UPDRAFT_CASE(TstQuickText, theHistoryStaysWhereItIsRead)
 UPDRAFT_CASE(TstQuickText, outputIsDrawnInPictures)
+UPDRAFT_CASE(TstQuickText, aBubbleGoesRoundItsWords)
 UPDRAFT_CASE(TstQuickText, theTerminalLooksRight)
 UPDRAFT_CASE(TstQuickText, editingLines)
 UPDRAFT_CASE(TstQuickText, bracketsAndColours)

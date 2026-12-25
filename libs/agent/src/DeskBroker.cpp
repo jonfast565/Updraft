@@ -40,7 +40,9 @@ std::string DeskBroker::start(const fleet::Command &c, const std::string &envelo
     o.envelope = envelope;
     o.by = by;
     o.trust = m_host.trust(by);
-    if (const std::string why = refusal(c); !why.empty()) {
+    std::string why = refusal(c);
+    if (why == "no-tray" || (why.empty() && unattended(c))) why = open(&o);
+    if (!why.empty()) {
         note("warn", o.who() + " asked to " + o.what() + ": refused (" + why + ")");
         return why;
     }
@@ -53,10 +55,27 @@ std::string DeskBroker::start(const fleet::Command &c, const std::string &envelo
     return {};
 }
 
+bool DeskBroker::unattended(const fleet::Command &c) const { return m_opt.config.unattended && m_host.openHelper && c.action == fleet::CommandAction::Desktop; }
+
+std::string DeskBroker::open(Offer *o)
+{
+    const bool helper = unattended(o->command);
+    if (helper) {
+        o->pass = base::Crypto::toBase64(base::Crypto::randomBytes(32));
+        m_helper = {};
+    }
+    const std::string failed = helper ? m_host.openHelper(o->pass) : m_host.openApp();
+    o->stage = Stage::Opening;
+    if (failed.empty()) return {};
+    note("warn", (helper ? "the screen could not be shared without anybody there: " : "the Updraft app is not running, and could not be opened: ") + failed);
+    return helper ? "no-helper" : "no-tray";
+}
+
 std::string DeskBroker::refusal(const fleet::Command &c) const
 {
     if (const std::string why = ownerRefusal(c); !why.empty()) return why;
-    return m_offer ? "busy" : trayRefusal(c);
+    if (m_offer) return "busy";
+    return unattended(c) ? "" : trayRefusal(c);
 }
 
 // What the owner's settings allow. Nothing in a command can change them.
@@ -70,7 +89,7 @@ std::string DeskBroker::ownerRefusal(const fleet::Command &c) const
 
 std::string DeskBroker::trayRefusal(const fleet::Command &c) const
 {
-    if (!trayPresent()) return "no-tray";
+    if (!present(m_tray)) return m_host.nobody() ? "no-user" : "no-tray";
     if (m_tray.state == "locked" || m_tray.state == "secure") return "locked";
     if (m_tray.state == "no-user") return "no-user";
     if (m_tray.state != "active") return "session-unknown";
@@ -80,22 +99,52 @@ std::string DeskBroker::trayRefusal(const fleet::Command &c) const
     return control && !m_tray.control.empty() ? "control-unsupported" : "";
 }
 
+// Locked or not, signed in or not: only what the system can't do stands in the way.
+std::string DeskBroker::helperRefusal(const fleet::Command &c) const
+{
+    if (!m_helper.view.empty()) return "view-unsupported";
+    return c.desktop.scope == fleet::DesktopGrant::Scope::Control && !m_helper.control.empty() ? "control-unsupported" : "";
+}
+
 bool DeskBroker::relayIsOurs(const std::string &relay) const
 {
     const auto r = base::Url::parse(relay), s = base::Url::parse(m_opt.reportUrl);
     return r && s && !s->host().empty() && r->host() == s->host();
 }
 
-bool DeskBroker::trayPresent() const { return m_tray.seen != Clock::time_point{} && m_host.clock() - m_tray.seen < kTrayGone; }
+bool DeskBroker::present(const Tray &t) const { return t.seen != Clock::time_point{} && m_host.clock() - t.seen < kTrayGone; }
+
+// What there was to ask of the app at the start is asked now.
+bool DeskBroker::offer()
+{
+    if (const std::string why = m_offer->helper() ? helperRefusal(m_offer->command) : trayRefusal(m_offer->command); !why.empty()) {
+        finish("refused", why);
+        return false;
+    }
+    m_offer->stage = Stage::Offered;
+    m_offer->stageAt = m_host.clock();
+    return true;
+}
 
 // Once a second while something is offered or running.
 void DeskBroker::tick()
 {
     if (!m_offer) { m_timer.stop(); return; }
     const auto age = m_host.clock() - m_offer->stageAt;
+    if (m_offer->stage == Stage::Opening) {
+        if (age <= kOpensWithin) return;
+        if (m_offer->helper()) return finish("refused", "no-helper", "what shares the screen without anybody there did not start");
+        if (present(m_tray)) offer();
+        else finish("refused", m_host.nobody() ? "no-user" : "no-tray", "the Updraft app did not start");
+        return;
+    }
     // one that was started anew says hello as well, but knows nothing of the session
     const bool dropped = m_offer->stage != Stage::Offered && m_host.clock() - m_offer->heldAt >= kTrayGone;
-    if (!trayPresent() || dropped) return finish("failed", "tray-gone", "the Updraft app went away");
+    if (!present(worker()) || dropped) {
+        if (m_offer->endWanted) return finish("applied", "ended-here", "someone at this machine ended it");
+        if (m_offer->helper()) return finish("failed", "helper-gone", "what shared the screen went away");
+        return finish("failed", "tray-gone", "the Updraft app went away");
+    }
     if (m_offer->stage == Stage::Offered && age > kAnswerWithin) return finish("refused", "no-answer", "nobody answered");
     // the tray app ends a session itself; this is for one that no longer does
     if (m_offer->stage != Stage::Offered && age > std::chrono::minutes(m_offer->minutes + 6)) finish("failed", "timeout", "it did not end in time");
@@ -106,6 +155,7 @@ void DeskBroker::finish(const std::string &outcome, const std::string &code, con
     const Offer o = *m_offer;
     m_offer.reset();
     m_timer.stop();
+    if (o.opened) m_host.lockScreen();   // whoever comes to the machine next finds it as shut as it was
     note(outcome == "applied" ? "info" : "warn", o.who() + ": " + (o.started ? "ended" : "did not start") + " (" + o.what() + ")" +
                                                      (detail.empty() ? "" : ", " + detail));
     m_host.chunk(o.command.id, {1, "out", (detail.empty() ? code : detail) + "\n"});
@@ -126,7 +176,8 @@ Reply DeskBroker::handle(const std::string &method, const Json &params)
     using Fn = Reply (DeskBroker::*)(const Json &);
     static const std::map<std::string, Fn> table{{"deskHello", &DeskBroker::hello}, {"deskAnswer", &DeskBroker::answer},
                                                  {"deskSign", &DeskBroker::sign}, {"deskStarted", &DeskBroker::started},
-                                                 {"deskEnded", &DeskBroker::ended}};
+                                                 {"deskEnded", &DeskBroker::ended}, {"deskEnd", &DeskBroker::end},
+                                                 {"deskAttention", &DeskBroker::attention}};
     const auto it = table.find(method);
     return it == table.end() ? Reply::fail("unknown method '" + method + "'") : (this->*it->second)(params);
 }
@@ -138,19 +189,44 @@ Json DeskBroker::offerJson() const
     for (const std::string &g : m_opt.hostGroups) groups.push(g);
     return Json().set("trust", o.trust).set("id", o.command.id).set("stage", o.stage == Stage::Offered ? "offered" : "running").set("command", o.envelope)
         .set("machine", m_opt.machineId).set("host_groups", std::move(groups))
-        .set("ask", m_opt.config.ask).set("minutes", o.minutes).set("fps", m_opt.config.maxFps).set("macros", m_opt.config.macros);
+        .set("ask", m_opt.config.ask && !o.helper()).set("minutes", o.minutes).set("fps", m_opt.config.maxFps).set("macros", m_opt.config.macros);
+}
+
+// For the banner: the tray app has no part in it, but whoever is there sees who else is, and can end it.
+Json DeskBroker::sharingJson() const
+{
+    const Offer &o = *m_offer;
+    return Json().set("who", o.who()).set("control", o.command.desktop.scope == fleet::DesktopGrant::Scope::Control).set("live", o.started).set("code", o.code);
+}
+
+void DeskBroker::look(const std::string &state)
+{
+    Offer &o = *m_offer;
+    const bool shut = state == "locked" || state == "no-user";
+    if (shut) o.wasShut = true;
+    if (shut) o.opened = false;
+    else if (state == "active" && o.wasShut && o.started) o.opened = true;
 }
 
 Reply DeskBroker::hello(const Json &p)
 {
-    m_tray = {m_host.clock(), p["state"].asString(), p["view"].asString(), p["control"].asString()};
+    const std::string pass = p["helper"].asString();
+    const bool helper = !pass.empty();
+    if (helper && (!m_offer || pass != m_offer->pass)) return Reply::fail("refused: this session is over");
+    (helper ? m_helper : m_tray) = Tray{m_host.clock(), p["state"].asString(), p["view"].asString(), p["control"].asString()};
+    if (helper) look(p["state"].asString());
+    const bool mine = m_offer && m_offer->helper() == helper;
+    if (mine && m_offer->stage == Stage::Opening && worker().state != "unknown") offer();   // it may still be finding out
     if (current(p)) m_offer->heldAt = m_host.clock();
-    Json notices = Json::Array{};
-    for (const std::string &n : m_notices) notices.push(n);
-    m_notices.clear();
-    Json r;
+    Json r, notices = Json::Array{};
+    if (!helper) {
+        for (const std::string &n : m_notices) notices.push(n);
+        m_notices.clear();
+    }
     r.set("notices", std::move(notices));
-    if (m_offer) r.set("offer", offerJson());
+    if (mine && m_offer && m_offer->stage != Stage::Opening) r.set("offer", offerJson());
+    if (!helper && m_offer && m_offer->helper() && m_offer->stage == Stage::Signed) r.set("sharing", sharingJson());
+    if (helper && m_offer) r.set("end", m_offer->endWanted);
     return Reply::ok(std::move(r));
 }
 
@@ -181,6 +257,8 @@ Reply DeskBroker::sign(const Json &p)
     const std::string signature = m_opt.identity ? m_opt.identity->sign(DocumentKind::Session, fleet::SessionProof::text(g.session, g.viewerKey, *hostKey, m_opt.machineId)) : std::string();
     if (signature.empty()) return Reply::fail("this machine has not joined its fleet");
     m_offer->stage = Stage::Signed;
+    m_offer->code = p["code"].asString().substr(0, 6);
+    if (m_offer->helper()) m_host.changed();
     return Reply::ok(Json().set("machine", m_opt.machineId).set("machine_key", base::Crypto::toBase64(m_opt.identity->key()))
         .set("signature", base::Crypto::toBase64(signature)).set("ticket", m_opt.ticket(g.session)));
 }
@@ -190,14 +268,36 @@ Reply DeskBroker::started(const Json &p)
     const bool ready = current(p) && m_offer->stage == (m_offer->macro() ? Stage::Allowed : Stage::Signed);
     if (!ready || m_offer->started) return Reply::fail("nothing to start");
     m_offer->started = true;
-    note("info", m_offer->who() + ": started (" + m_offer->what() + ")" + (m_opt.config.ask ? ", allowed at this machine" : ", without asking"));
+    note("info", m_offer->who() + ": started (" + m_offer->what() + ")" + (m_offer->helper() ? ", without anybody there" : m_opt.config.ask ? ", allowed at this machine" : ", without asking"));
     return Reply::ok();
+}
+
+// The End button of the banner, when a helper has the session.
+Reply DeskBroker::end(const Json &)
+{
+    if (!m_offer || !m_offer->helper()) return Reply::fail("nothing is running");
+    m_offer->endWanted = true;
+    m_host.changed();
+    return Reply::ok();
+}
+
+// Only for a session that may control the screen, and only from its helper.
+Reply DeskBroker::attention(const Json &p)
+{
+    const bool may = m_offer && m_offer->helper() && m_offer->started && p["helper"].asString() == m_offer->pass
+        && m_offer->command.desktop.scope == fleet::DesktopGrant::Scope::Control;
+    if (!may) return Reply::fail("refused");
+    const std::string why = m_host.attention();
+    if (why.empty()) return Reply::ok();
+    note("warn", "Ctrl+Alt+Del could not be pressed: " + why);
+    return Reply::fail(why);
 }
 
 // What was typed is never part of this: only how much.
 Reply DeskBroker::ended(const Json &p)
 {
     if (!current(p)) return Reply::fail("nothing is running");
+    if (m_offer->helper()) look(p["state"].asString());
     const std::string reason = p["reason"].asString();
     const auto e = fleet::DeskEnding::of(reason);
     std::vector<std::string> parts{e.words};

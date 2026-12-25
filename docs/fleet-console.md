@@ -5,7 +5,24 @@ admin API and shows what the fleet looks like, whether it is compliant, and lets
 
 ![Overview](screenshots/console-2-overview-light.png)
 
-## Running it
+## A new fleet
+
+**Set up a fleet…**, on the page that shows when nobody is signed in, makes a fleet on this computer (macOS and Linux):
+
+1. Name the fleet and yourself, and choose a password.
+2. Save a copy of the root's key somewhere else, then add the first machine. A second factor is offered there, too: recommended, not needed.
+
+It makes the root, your signing key and the server's own, the trust file and the first admin, and starts `updraft-fleet-server` as a
+service of your user account (launchd, or systemd's user services): it runs while you are logged in. Its files are in `fleet-server` in Updraft's
+own folder of that account. If a step fails before you are signed in, everything made is removed again.
+
+- **Other computers can join** takes this computer's address, and a certificate for it with its key, because they connect over https. Without it only this computer can join.
+- A computer works for one fleet. If it has one already, the page says which and wants a yes.
+- The console finds the server program beside itself; when it is missing, the page says so.
+- On Windows the server has [an installer of its own](windows.md).
+- For a script: `updraft-fleet-server setup --config server.json --first first.json`, with `{"user", "name", "password_hash"}` in `first.json`, which is removed once it was read.
+
+## Running it by hand
 
 ```
 updraft-fleet-server --port 8444 --data fleet.sqlite
@@ -34,7 +51,7 @@ recovery codes, sessions, the fingerprint of your signing key) and **Sign out**.
 
 Signing in decides what you may do on the fleet server: viewers look, operators also read scripts and output, send commands and edit rules,
 admins also manage accounts. What your role can't do is disabled and says why. A command still needs your own signing key, and machines check
-that signature, not who you are. When the server has a [signing account](central-control.md#the-servers-signer), an admin signed in with a second factor
+that signature, not who you are. When the server has a [signing account](central-control.md#the-servers-signer), a signed-in admin
 needs no key for versions, rollouts and recalls: the review then says *The fleet server signs.*
 
 When a session ends, the pages keep what they show and the console asks you to sign in again. Nothing is sent twice by itself: if
@@ -69,7 +86,7 @@ The [catalogue](software-portal.md) is where the console publishes (*Settings*):
 
 - **Offer…** (or **Add to catalogue…** on a product that machines have) asks for three things: *About*, what people read, with a picture; *Who gets it*, groups, categories of machines and platforms, whether they see it, have to ask, and may remove it;
   and *May run*: releases, the vendor's installer with its servers and licences, or a system package. *May run* is the grant, so it takes your own key.
-- **Edit…** without a change to *May run* is saved by the server for an admin signed in with a second factor. Without a server that signs, your key signs everything.
+- **Edit…** without a change to *May run* is saved by the server for a signed-in admin. Without a server that signs, your key signs everything.
 - **Withdraw…** keeps the entry, and nobody can install it any more. **Remove…** takes the entry away. What is installed stays in both cases.
 - When somebody else changed the catalogue meanwhile, yours is refused and theirs is shown.
 
@@ -79,7 +96,7 @@ The [catalogue](software-portal.md) is where the console publishes (*Settings*):
 |---|---|---|
 | Software category | one for each package, at most two levels. A new catalogue starts with eight | as the catalogue |
 | Collection | packages that belong together, such as "New developer" | as the catalogue |
-| Machine category | Role, Environment, Site, Department, or your own. A machine has one value of each, or *Not set* | an admin with a second factor: values decide which settings and software a machine gets |
+| Machine category | Role, Environment, Site, Department, or your own. A machine has one value of each, or *Not set* | an admin: values decide which settings and software a machine gets |
 | Smart group | a condition with a name, such as `disk.free < 10 GB`. Worked out each time, so nobody keeps a list | operators |
 
 - A value is the tag `role.kiosk`, so conditions, filters and commands find it like any tag. Tags that look like a value but are none are listed when you edit the category; one click takes them over.
@@ -94,7 +111,7 @@ The [catalogue](software-portal.md) is where the console publishes (*Settings*):
 - **Assign…**, there or on a package of the catalogue, asks what, for whom, and once or also for machines that match later. Nobody is chosen to start with, and the button says how many machines it reaches.
 - The chosen one shows each machine: installed, on its way, or why not. **Try again** is there when some gave up, **Confirm…** when many more match.
 - A request has the machine and the note; **Approve** and **Decline** answer it. The sidebar counts what waits, and the Overview says it.
-- It takes an admin signed in with a second factor. Operators see it all.
+- It takes a signed-in admin. Operators see it all.
 
 On the command line: `updraftctl catalog`, `fleet category`, `fleet smart-group`, `fleet assign` and `fleet requests`.
 
@@ -477,7 +494,7 @@ See the README's table of what each kind of work supports on each platform.
 **Machines, Settings.** On the left for whom: all machines, a value of a [category](#the-software-page), a group, or one machine (*Add*, or **Settings** on the machine itself). A later line wins over an earlier one; *Up* and *Down* change the order of the groups.
 
 - *Value* is what that line sets. For a single machine, *On the machine* says what it gets and from where, or **Locked there** and **Not possible there**. Below: *In force*, *On their way*, *Being tried*, *Waiting for a signature* or *Not kept* with the reason.
-- *Signed by* **Server**: done when you save, for an admin signed in with a second factor. **Person**: it could run a program or change where software comes from, so somebody with the right `protected-settings` has to read and sign it (**Sign for … machines…**).
+- *Signed by* **Server**: done when you save, for a signed-in admin. **Person**: it could run a program or change where software comes from, so somebody with the right `protected-settings` has to read and sign it (**Sign for … machines…**).
 
 Both are behind the switch on **Machines**, which counts what waits for a person: machines to vouch for, and machines whose settings wait for a signature.
 
@@ -594,7 +611,7 @@ Compliance rules can be written in a small typed language with highlighting, com
 ## Tray, Dock icon and notifications
 
 The console lives in the system tray / menu bar as well as the Dock: closing the window keeps it running (Quit is in the tray
-menu). The tray icon says healthy, needs attention (with the count in the tooltip and menu), can't reach the server, or not set up.
+menu). Its icon is a tile over three machines, the agent's a single square, so that both can run side by side on one computer. It says healthy, needs attention (with the count in the tooltip and menu), can't reach the server, or not set up.
 Notifications go through the tray and are announced only for changes **between polls**, never for how the fleet already was
 when you connected:
 

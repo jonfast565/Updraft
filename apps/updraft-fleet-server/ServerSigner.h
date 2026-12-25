@@ -14,7 +14,7 @@
 #include <vector>
 
 // The fleet server's own account: a service account with a key made here, which never leaves. It signs everyday work for admins who are
-// signed in with a second factor (accounts::Access::Signing), and only what it has put together itself: nobody can hand it a document.
+// signed in with an account of their own (accounts::Access::Signing), and only what it has put together itself: nobody can hand it a document.
 //
 //   GET  /admin/signer                        -> {"signer": null | {account, fingerprint, until?, may, problem, next?}}
 //   POST /admin/signer {"replace": "<new id>"}  the key was stolen: a new one, to be granted under a new id in place of the old account

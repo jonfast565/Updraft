@@ -87,8 +87,8 @@ What this gave up, on purpose: a server with a signing account is no longer only
 
 - **What a stolen server can do**, until its account is revoked: move machines to other versions that were *already released*, older ones too, and recall or hold them back. It can also keep the news of its revocation from machines that get the trust file only from it. So its certificate ends by itself, after 90 days unless it was issued for longer.
 - **What it cannot do:** run a script, open a terminal or a desktop, sign a release or a command, change who is trusted, renew its own certificate, or act on machines outside its scope. The agent refuses these whatever the trust file says, because the kind of account decides (`fleet::Rights`; `tst_server_signer::aStolenServerCanDoNoMore`, `tst_signers::everyActionHasARight`).
-- **Who can make it sign.** A session of an admin that was itself opened with a second factor. Never the shared token. The server takes changes, not documents, makes them itself and records who asked. A limit per person and one for all.
-- **A stolen admin session** can therefore change versions and rollouts. It leaves entries in the record, which the same server keeps.
+- **Who can make it sign.** A session of an admin, by password or company sign-in. Never the shared token. A second factor was needed until the owner decided against it; it is recommended, and can be required for a role. The server takes changes, not documents, makes them itself and records who asked. A limit per person and one for all.
+- **A stolen admin session** can therefore change versions, rollouts, everyday settings (whether scripts, terminals or screen sharing are allowed, and whether the person is asked) and assign granted software. A stolen password is enough for that, where the account has no second factor. Running a script or opening a session still takes a person's key. It leaves entries in the record, which the same server keeps.
 - **Requests for certificates** travel through the server unbelieved. *Renew all* grants only those signed with a key the trust file lists; two for one account block each other. A new account is granted after a person compared its fingerprint: a server that shows a false one is caught only by that, so the server prints its own at start, where its owner reads it.
 - **The trust file comes back** through `POST /admin/trust`, which takes only what the root signed, with a higher serial, made from the files that are there.
 - **The root kept in a computer's key store** (off by default) ends the offline root: whatever runs in that account can issue anything. It is not in key backups.
@@ -681,7 +681,7 @@ How it works: [central-control.md](central-control.md#machines).
 ## Fleet server accounts and sign-in (design review, not an audit of the code)
 
 Accounts replace the admin token everyone shared ([accounts.md](accounts.md)). They decide who may use the fleet server's admin
-API, and with a second factor who may have the server sign (above). No agent sees an account, a role or a session.
+API, and who may have the server sign (above). No agent sees an account, a role or a session.
 
 - **One door.** `AccountsApi::admit` checks every `/admin/` request against one table before a handler runs; what is not in the table is
   refused (`tst_accounts_api::everyEndpointAgainstEveryRole`, `everyPathInTheSourcesIsInTheTable`).
@@ -698,7 +698,7 @@ API, and with a second factor who may have the server sign (above). No agent see
   the socket's address; `X-Forwarded-For` is ignored). A web page cannot sign in: a request with an `Origin` is refused. The console's polling does not keep a session alive (`tst_session_quick::anUnattendedConsoleSignsOut`).
 - **Switches fail closed.** If the database cannot say whether the shared token, company sign-in only or a required second factor is on, the strict answer counts.
 - **No way to lock everyone out.** Each change runs in a transaction that first writes a guard row and is undone if it would leave no enabled
-  admin with a password, or, with company sign-in only, none with a second factor. The same code serves the API and the local command.
+  admin with a password. The same code serves the API and the local command.
 - **The shared token** cannot manage accounts, so a leaked one cannot turn itself into a lasting account.
 - **One fleet server cannot use a sign-in meant for another.** A hostile server could pass each step on to a real one. The redirect path carries a tag
   of the server's address, which the provider enforces: it sends the browser there and nowhere else, and redeems the code only for the same redirect.

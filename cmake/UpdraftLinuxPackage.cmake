@@ -25,7 +25,7 @@ function(updraft_own_libraries target out)
   set(${out} ${found} PARENT_SCOPE)
 endfunction()
 
-set(_programs updraftd updraftctl updraft-swap)
+set(_programs updraftd updraftctl updraft-swap updraft-desk)
 set(_libraries "")
 foreach(program IN LISTS _programs)
   updraft_own_libraries(${program} _libraries)
@@ -55,7 +55,7 @@ set(CPACK_DEBIAN_PACKAGE_MAINTAINER "${UPDRAFT_PACKAGE_MAINTAINER}")
 set(CPACK_DEBIAN_PACKAGE_SECTION admin)
 set(CPACK_DEBIAN_PACKAGE_DEPENDS ca-certificates)   # besides the libraries found below
 set(CPACK_DEBIAN_PACKAGE_SHLIBDEPS ON)
-set(CPACK_DEBIAN_PACKAGE_SUGGESTS "dnsmasq-base, ipxe")   # the boot server role
+set(CPACK_DEBIAN_PACKAGE_SUGGESTS "dnsmasq-base, ipxe, libegl1, libgles2")   # the boot server role; the screen of some graphics cards
 set(CPACK_DEBIAN_PACKAGE_CONTROL_STRICT_PERMISSION ON)
 set(CPACK_DEBIAN_PACKAGE_CONTROL_EXTRA "${PROJECT_SOURCE_DIR}/installer/linux/postinst;${PROJECT_SOURCE_DIR}/installer/linux/prerm;${PROJECT_SOURCE_DIR}/installer/linux/postrm")
 set(_private "")

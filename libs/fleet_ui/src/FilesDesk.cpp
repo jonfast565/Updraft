@@ -62,6 +62,7 @@ std::optional<bundle::BundleReader::Bundle> FilesDesk::opened()
 {
     QString why;
     auto b = m_files.open(m_key.key(), &why);
+    if (!b) m_key.offerOther();
     say(why);
     return b;
 }

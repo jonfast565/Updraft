@@ -17,8 +17,8 @@
 //   GET  /admin/smart-groups                -> {"groups": [...], "revision"}
 //   PUT  /admin/smart-groups                {"groups": [...], "revision"}
 //
-// A category's value decides what a machine is set to and which software it is offered, and the server signs that. So an admin with a second
-// factor changes them (accounts::Access::Signing), unlike tags, and /admin/tags leaves them alone. `loose` are tags that look like a value but
+// A category's value decides what a machine is set to and which software it is offered, and the server signs that. So only an admin
+// changes them (accounts::Access::Signing), unlike tags, and /admin/tags leaves them alone. `loose` are tags that look like a value but
 // are none: whoever makes the category decides whether they are taken over. `revision` is that of the list that was changed: somebody else's
 // change is not lost. Used under the server's lock.
 class MachineSorting {

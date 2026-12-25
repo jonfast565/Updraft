@@ -8,11 +8,12 @@ everybody shares. People sign in with a password and an authenticator code, or t
 script's output, edits rules, relays a command. Agents do only what an account of the fleet's [trust file](central-control.md)
 signed, and never see who is signed in here, a role or a session.
 
-**One thing an admin's sign-in can do on machines:** when the server has a [signing account of its own](central-control.md#the-servers-signer), an admin
-**whose sign-in had a second factor** can have it change versions, rollouts and recalls. Someone who takes over such a session can move machines between
-versions that were already released. They can't run a script, open a terminal, add software or change who is trusted: those need a person's key. A server without such an account signs nothing.
+**One thing an admin's sign-in can do on machines:** when the server has a [signing account of its own](central-control.md#the-servers-signer), a signed-in admin
+can have it change versions, rollouts, recalls, settings and assigned software. A password is enough; [a second factor](#passwords-codes-and-sessions) is recommended, because someone who takes over such a session
+can do the same: move machines between versions that were already released, or change their settings. They can't run a script, open a terminal, add software or change who is trusted: those need a person's key. A server without such an account signs nothing.
 
 ## The first account
+The console makes it together with a [new fleet](fleet-console.md#a-new-fleet). For a server you started yourself:
 
 On the machine the server runs on, with the same `--config`, `--data` or `--db-url` as the server:
 
@@ -46,7 +47,7 @@ updraft-fleet-server user sso-only off --config server.json          # the compa
 |---|---|
 | viewer | see machines, their facts, compliance, rules, versions, and which commands ran with which result |
 | operator | also read script text, script output and install logs, relay signed commands, edit compliance rules, read the audit log (which names accounts, sign-ins and role changes) |
-| admin | also manage accounts, sessions and the sign-in settings, and see requests for certificates. With a second factor: have the server sign, and hand it a new trust file |
+| admin | also manage accounts, sessions and the sign-in settings, and see requests for certificates, have the server sign, and hand it a new trust file |
 
 One table lists every endpoint and who may call it (`libs/accounts/src/EndpointTable.cpp`). The server asks it before any
 handler runs and refuses what is not listed. The console disables what a role can't do and says why; the server refuses it
@@ -59,7 +60,7 @@ people. Nothing trusts it.
 
 - **Passwords** have at least 12 characters, no rules about which, and a list of common ones is refused. They are stored as
   Argon2id hashes (libsodium, 64 MiB, 3 passes) and hashed again at the next sign-in when those settings rise.
-- **Second factor**: codes from an authenticator app (TOTP, RFC 6238), set up under **My account** by typing the key or copying
+- **Second factor**, recommended and never needed unless you say so: codes from an authenticator app (TOTP, RFC 6238), set up under **My account** by typing the key or copying
   an `otpauth://` link (there is no QR code: no library in the project draws one). A code works once. Ten recovery codes are
   shown once and stored as hashes. An admin can require a second factor per role on the Accounts page; it is then asked for right
   after signing in, and nothing else works before. Passkeys are not supported yet; `accounts::SignInMethod` is where they would go.
@@ -178,7 +179,7 @@ database cannot use it. A provider that gives no refresh token, or no ID token w
 own sign-out page when it has one.
 
 **Both ways at once.** Local accounts keep working beside company sign-in. With "Company sign-in only" on the Accounts page, passwords
-work only for admins who have a second factor, as a way in when the provider is down; the server insists that there is always
+work only for admins, as a way in when the provider is down; the server insists that there is always
 one. The second-factor requirement per role is about passwords. For company sign-in it is the provider's, see `require_second_factor`.
 
 ### Keycloak

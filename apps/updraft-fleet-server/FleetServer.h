@@ -104,6 +104,7 @@ public:
     // Runs `f` while no request is being handled: for anything else that uses the database.
     void exclusively(const std::function<void()> &f);
     AccountsApi &accounts() { return *m_accounts; }   // after start(), inside exclusively()
+    std::string signerRequest() const { return m_signer->waiting(); }   // the same; "" = its key has its certificate
 
 private:
     using Json = updraft::base::Json;

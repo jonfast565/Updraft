@@ -7,7 +7,9 @@ Item {
     property alias text: words.text
     property int glyph: UIcon.Package
     property string action
+    property string second           // another way
     signal triggered
+    signal secondTriggered
     implicitHeight: column.implicitHeight
     Column {
         id: column
@@ -18,5 +20,6 @@ Item {
         UText { id: heading; width: parent.width; horizontalAlignment: Text.AlignHCenter; font.pixelSize: Theme.lead; font.weight: Font.DemiBold }
         UText { id: words; width: parent.width; horizontalAlignment: Text.AlignHCenter; color: Theme.muted }
         UButton { objectName: "emptyAction"; visible: empty.action !== ""; anchors.horizontalCenter: parent.horizontalCenter; text: empty.action; onClicked: empty.triggered() }
+        UButton { objectName: "emptySecond"; visible: empty.second !== ""; anchors.horizontalCenter: parent.horizontalCenter; kind: "quiet"; text: empty.second; onClicked: empty.secondTriggered() }
     }
 }

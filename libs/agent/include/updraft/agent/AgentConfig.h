@@ -178,6 +178,7 @@ struct UPDRAFT_AGENT_EXPORT AgentConfig {
         bool ask = true;         // the person at the machine must allow each session and macro
         int maxMinutes = 60;     // the longest one session may last
         int maxFps = 60;
+        bool unattended = false; // a machine-wide agent: also at the sign-in screen, a locked screen and the system's own prompts, and nobody is asked
     } desktop;
     // A shell as the agent's own account, from signed terminal commands. Off until the owner turns it on, whatever else is on.
     struct Terminal {

@@ -7,6 +7,7 @@ import Updraft.Style
 USheet {
     id: sheet
     required property SignInModel model
+    signal newFleetAsked
     readonly property bool form: model.step === SignInModel.Form
     readonly property bool code: model.step === SignInModel.Code
     readonly property bool token: model.step === SignInModel.Token
@@ -88,5 +89,6 @@ USheet {
         hint: qsTr("Empty: the one last used with this server.")
         UField { id: secret; objectName: "token"; width: parent.width; echoMode: TextInput.Password; Accessible.name: qsTr("Token"); onAccepted: sheet.submit() }
     }
+    UButton { objectName: "newFleet"; visible: sheet.form; x: -7; kind: "quiet"; text: qsTr("No fleet yet? Set one up…"); enabled: !sheet.model.busy; onClicked: { sheet.close(); sheet.newFleetAsked(); } }
     UText { objectName: "signInProblem"; width: parent.width; visible: text !== ""; text: sheet.model.problem; color: Theme.tones[5]; Accessible.role: Accessible.AlertMessage; Accessible.name: text }
 }

@@ -1,5 +1,6 @@
-// Windows: Desktop Duplication for the screen, SendInput for the mouse and keyboard. The
-// UAC prompt, the login window and a locked screen are on another desktop, which this neither captures nor controls.
+// Windows: Desktop Duplication for the screen, SendInput for the mouse and keyboard. The UAC prompt, the login window and a locked screen are on
+// other desktops. In a person's own session this neither captures nor controls them; for the agent's helper, which runs as the system, it follows
+// whichever is on the screen (InputDesktop).
 #include "Com.h"
 
 #include "updraft/base/Text.h"
@@ -23,6 +24,34 @@
 namespace updraft::desk {
 
 namespace {
+
+// The desktop that is on the screen now, for the thread that asks: pictures and input go to the one a thread is on.
+class InputDesktop {
+public:
+    static bool follow()
+    {
+        thread_local InputDesktop mine;
+        const HDESK d = OpenInputDesktop(0, FALSE, GENERIC_ALL);
+        if (!d) return false;
+        std::wstring name = nameOf(d);
+        if (mine.m_desk && name == mine.m_name) { CloseDesktop(d); return true; }
+        if (!SetThreadDesktop(d)) { CloseDesktop(d); return false; }
+        if (mine.m_desk) CloseDesktop(mine.m_desk);
+        mine.m_desk = d;
+        mine.m_name = std::move(name);
+        return true;
+    }
+    static std::wstring nameOf(HDESK d)
+    {
+        wchar_t name[64] = {};
+        DWORD size = 0;
+        return GetUserObjectInformationW(d, UOI_NAME, name, sizeof name, &size) ? std::wstring(name) : std::wstring();
+    }
+
+private:
+    HDESK m_desk = nullptr;   // a thread's last one stays open: it may not be closed while the thread is on it
+    std::wstring m_name;
+};
 
 struct Output {
     ComPtr<IDXGIAdapter1> adapter;
@@ -276,8 +305,9 @@ private:
 
 class WinDesktop final : public Desktop {
 public:
+    explicit WinDesktop(bool everywhere = false) : m_everywhere(everywhere) {}
     ~WinDesktop() override { close(); }
-    std::string backend() const override { return "windows"; }
+    std::string backend() const override { return m_everywhere ? "windows-system" : "windows"; }
     Permissions permissions() override { return {{}, {}, true, true}; }   // Windows asks nobody: our own consent is the only gate
 
     SessionState sessionState() override
@@ -290,6 +320,7 @@ public:
         const LONG flags = known ? info->Data.WTSInfoExLevel1.SessionFlags : WTS_SESSIONSTATE_UNKNOWN;
         const WTS_CONNECTSTATE_CLASS state = known ? info->Data.WTSInfoExLevel1.SessionState : WTSDown;
         WTSFreeMemory(info);
+        if (m_everywhere) return everywhere(state, flags);
         if (state != WTSActive) return SessionState::NoUser;
         if (flags == WTS_SESSIONSTATE_LOCK) return SessionState::Locked;
         if (flags != WTS_SESSIONSTATE_UNLOCK) return SessionState::Unknown;
@@ -342,6 +373,7 @@ public:
         if (!m_open) { *err = "the desktop is not open"; return false; }
         std::vector<INPUT> in = inputs(e);
         if (in.empty()) { *err = "this key or display does not exist here"; return false; }
+        if (m_everywhere) InputDesktop::follow();
         if (SendInput(UINT(in.size()), in.data(), sizeof(INPUT)) != in.size()) {
             *err = "Windows refused the input (a window with administrator rights may be in front)";
             return false;
@@ -353,7 +385,7 @@ public:
     void releaseAll() override
     {
         const std::lock_guard lock(m_lock);
-        if (m_held.empty() || !ordinaryDesktop()) return;
+        if (m_held.empty() || !(m_everywhere ? InputDesktop::follow() : ordinaryDesktop())) return;
         m_held.release([this](const InputEvent &e) {
             std::vector<INPUT> in = inputs(e);
             return in.empty() || SendInput(UINT(in.size()), in.data(), sizeof(INPUT)) == in.size();
@@ -378,11 +410,24 @@ private:
     {
         const HDESK d = OpenInputDesktop(0, FALSE, DESKTOP_READOBJECTS);
         if (!d) return false;
-        wchar_t name[64] = {};
-        DWORD size = 0;
-        const bool ok = GetUserObjectInformationW(d, UOI_NAME, name, sizeof name, &size) != FALSE;
+        const std::wstring name = InputDesktop::nameOf(d);
         CloseDesktop(d);
-        return ok && _wcsicmp(name, L"Default") == 0;
+        return _wcsicmp(name.c_str(), L"Default") == 0;
+    }
+    // For the helper: this session may have nobody signed in, and is of no use once another is at the screen.
+    static SessionState everywhere(WTS_CONNECTSTATE_CLASS state, LONG flags)
+    {
+        DWORD mine = 0;
+        if (!ProcessIdToSessionId(GetCurrentProcessId(), &mine) || mine != WTSGetActiveConsoleSessionId()) return SessionState::Unknown;
+        if (state != WTSActive && state != WTSConnected) return SessionState::Unknown;
+        LPWSTR name = nullptr;
+        DWORD bytes = 0;
+        const bool known = WTSQuerySessionInformationW(WTS_CURRENT_SERVER_HANDLE, WTS_CURRENT_SESSION, WTSUserName, &name, &bytes) && name;
+        const bool nobody = known && *name == L'\0';
+        if (known) WTSFreeMemory(name);
+        if (nobody) return SessionState::NoUser;
+        if (flags == WTS_SESSIONSTATE_LOCK) return SessionState::Locked;
+        return ordinaryDesktop() ? SessionState::Active : SessionState::Secure;
     }
 
     void capture(int display, int maxFps, const FrameSink &sink)
@@ -393,6 +438,7 @@ private:
         Clock::time_point last{};
         while (m_capturing) {
             if (!dup) {   // at the start, after a mode change, and while UAC's prompt is up
+                if (m_everywhere) InputDesktop::follow();   // access is lost when another desktop comes to the screen
                 const auto all = Output::all();
                 dup.emplace();
                 if (std::size_t(display) < all.size() && dup->begin(all[std::size_t(display)])) continue;
@@ -503,6 +549,7 @@ private:
         return out;
     }
 
+    const bool m_everywhere;
     std::mutex m_lock;
     HeldInput m_held;
     std::vector<RECT> m_monitors;
@@ -517,5 +564,11 @@ private:
 } // namespace
 
 std::unique_ptr<Desktop> Backends::make(const std::string &) { return std::make_unique<WinDesktop>(); }
+
+std::unique_ptr<Desktop> Backends::unattended()
+{
+    SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);   // the app's window system does this for it: true pixels
+    return std::make_unique<WinDesktop>(true);
+}
 
 } // namespace updraft::desk

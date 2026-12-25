@@ -21,6 +21,7 @@ DeskEnding DeskEnding::of(const std::string &reason)
         {"no-interaction", "refused", "the desktop was not allowed to be controlled when it asked"},
         {"unsupported", "refused", "this desktop does not support it"},
         {"portal-closed", "applied", "the desktop ended the sharing"},
+        {"session-moved", "failed", "another person's session came to the screen"},
         {"input", "failed", "the system refused the input"},
         {"capture", "failed", "the screen could not be captured"},
     };

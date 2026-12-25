@@ -158,7 +158,8 @@ public:
         b.s->add("adam", Role::Admin);
         const std::string olga = b.s->token("olga"), vera = b.s->token("vera"), adam = b.s->token("adam");
         const std::string shared = b.s->options().adminToken;
-        for (const std::string &who : {olga, vera, adam, shared}) {
+        UPDRAFT_COMPARE(b.put("/admin/smart-groups", "groups", json("[]"), adam).status, 200);   // an admin, with a password alone
+        for (const std::string &who : {olga, vera, shared}) {
             UPDRAFT_COMPARE(b.get("/admin/machine-categories", who).status, 200);
             UPDRAFT_COMPARE(b.categories("[]", who).status, 403);
             UPDRAFT_COMPARE(b.values({kKiosk}, R"({"role":"desk"})", who).status, 403);

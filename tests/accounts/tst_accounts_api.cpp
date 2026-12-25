@@ -322,7 +322,7 @@ public:
             REQUIRE_MESSAGE(s.call(method, path, std::string(64, 'a')).status == 401, name.c_str());
             for (const Role r : {Role::Viewer, Role::Operator, Role::Admin}) {
                 const std::string token = s.token(accounts::Roles::name(r));   // fresh: some of these end the session
-                const bool may = e.access < Access::Viewer || int(r) >= int(e.access) - int(Access::Viewer);
+                const bool may = e.access < Access::Viewer || int(r) >= std::min(int(e.access) - int(Access::Viewer), int(Role::Admin));
                 REQUIRE_MESSAGE(reach(token) == may, (name + " as " + accounts::Roles::name(r)).c_str());
             }
             const bool own = e.access == Access::OwnAccount || e.access == Access::OwnAccountFull || e.access >= Access::Admin || name == "DELETE /admin/session";
@@ -385,12 +385,13 @@ public:
         AccountsServer s;
         s.start();
         s.add("root", Role::Admin);
+        s.add("vera", Role::Viewer);
         const std::string token = s.token("root");
         REQUIRE(s.admin([](accounts::AccountAdmin &a) { return a.setSettings({{"shared_token", false}}, {}); }).empty());
         s.server().exclusively([&] { REQUIRE(s.server().accounts().store().db().execute("DROP TABLE auth_settings")); });
         UPDRAFT_COMPARE(s.call("GET", "/admin/machines", "shared").status, 401);
-        UPDRAFT_COMPARE(s.call("GET", "/admin/machines", token).status, 401);   // a password without a second factor, if only the company's way were allowed
-        UPDRAFT_COMPARE(s.signIn("root").status, 403);
+        UPDRAFT_COMPARE(s.call("GET", "/admin/machines", token).body["owes"].asString(), std::string("two-factor"));   // as if her role needed one
+        UPDRAFT_COMPARE(s.signIn("vera").status, 403);                                                             // as if only the company's way were allowed
     }
 
     void aGuesserIsSlowedAndTheOwnerIsNot()

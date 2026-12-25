@@ -24,6 +24,7 @@ SessionWindows::Open SessionWindows::make(CommandAction kind, const QString &mac
     const QVariant desk = terminal ? QVariant::fromValue(static_cast<TerminalDesk *>(o.desk.get())) : QVariant::fromValue(static_cast<DesktopDesk *>(o.desk.get()));
     o.window = quick_style::Engine::shared().window("Updraft.Fleet", terminal ? "TerminalMain" : "DesktopMain", {{QStringLiteral("desk"), desk}});
     o.window->setIcon(ui_style::fleetIcon());
+    connect(o.window.get(), &QWindow::activeChanged, o.desk.get(), [w = o.window.get(), d = o.desk.get()] { if (w->isActive()) d->lookedAt(); });
     return o;
 }
 

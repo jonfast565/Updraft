@@ -29,7 +29,7 @@
 //
 // An assignment is sent once to the machines that match now, or stands: then machines that match later get it too, and it can be required. The
 // machine hears of it in the part `software` of its signed settings (AssignedSoftware, SettingsDesk); no command is signed for it. So only an admin
-// with a second factor makes one (accounts::Access::Signing), and what decides about a standing one (tags, smart groups) is theirs as well
+// makes one (accounts::Access::Signing), and what decides about a standing one (tags, smart groups) is theirs as well
 // (steering()). Used under the server's lock.
 class Assignments {
 public:

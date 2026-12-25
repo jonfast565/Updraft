@@ -5,6 +5,7 @@
 #include "Platform.h"
 
 #include "updraft/base/Text.h"
+#include "updraft/uds/SystemProbe.h"
 
 namespace updraft::uds {
 
@@ -15,6 +16,12 @@ std::string Reg::needNativeOrSandbox(const OpEnv &env)
     if (env.os == "windows" && !sandboxed(env) && !kWindowsNative)
         return "this build has no native Windows support (configure with -DUPDRAFT_WINDOWS_SUPPORT=ON)";
     return {};
+}
+
+std::string Reg::nativeInstDir(const OpEnv &env, const std::string &text)
+{
+    const std::string dir = env.var("INSTDIR");
+    return sandboxed(env) || dir.empty() ? text : Text::replaceAll(text, dir, SystemProbe::nativeSeparators(dir));
 }
 
 bool Reg::open(const OpEnv &env, std::string *err)
@@ -58,7 +65,7 @@ OpOutcome writeReg(OpEnv &env, const OpArgs &a, const std::string &type)
     if (number && (!Text::toUInt64(a.a[3], &n) || (type == "dword" && n > 0xFFFFFFFFu)))
         return OpOutcome::fail("'" + a.a[3] + "' is not a valid " + type + " value");
     OpOutcome out;
-    return Reg::put(env, "WriteReg", key, a.a[2], {type, a.a[3]}, &out) ? OpOutcome{} : out;
+    return Reg::put(env, "WriteReg", key, a.a[2], {type, number ? a.a[3] : Reg::nativeInstDir(env, a.a[3])}, &out) ? OpOutcome{} : out;
 }
 
 OpOutcome opReadRegStr(OpEnv &env, const OpArgs &a)

@@ -238,6 +238,21 @@ public:
         UPDRAFT_COMPARE(r.c->settings.value("desk/keyfile").toString(), file);
     }
 
+    // Saved in Settings while this window was open: it is used as soon as the window is looked at again.
+    void aKeySavedMeanwhileIsUsed()
+    {
+        Rig r(true, true, false);
+        REQUIRE((!QuickLook::enabled(r.c->w(), "start") && r.c->shown("keyName")));
+        std::string why;
+        REQUIRE_MESSAGE(keys::KeyRing::shared().add(r.me.who.pair.secretKey, &why), why);
+        r.c->console->show();
+        UPDRAFT_TRY(!r.c->w()->isActive(), 5000);
+        r.c->w()->requestActivate();
+        UPDRAFT_TRY(r.desk()->key()->saved(), 5000);
+        UPDRAFT_COMPARE(r.desk()->whyNot(), QString());
+        REQUIRE((QuickLook::enabled(r.c->w(), "start") && !r.c->shown("keyName")));   // and nobody is asked about it
+    }
+
     void aRoleThatMayNotIsHeldBack()
     {
         Rig r;
@@ -385,6 +400,7 @@ UPDRAFT_CASE(TstTerminalQuick, aMachineNobodyVouchedForIsComparedBeforeTheShellS
 UPDRAFT_CASE(TstTerminalQuick, aMachineWithAnotherKeyIsNotAsked)
 UPDRAFT_CASE(TstTerminalQuick, theOwnersNoIsShown)
 UPDRAFT_CASE(TstTerminalQuick, theFormIsCheckedAsItIsEdited)
+UPDRAFT_CASE(TstTerminalQuick, aKeySavedMeanwhileIsUsed)
 UPDRAFT_CASE(TstTerminalQuick, aRoleThatMayNotIsHeldBack)
 UPDRAFT_CASE(TstTerminalQuick, keysReachTheMachineAndComeBack)
 UPDRAFT_CASE(TstTerminalQuick, copyAndPaste)

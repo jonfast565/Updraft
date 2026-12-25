@@ -71,6 +71,7 @@ public:
     void setCapturing(bool on);
     SignDesk *signing() { return &m_signing; }
     SureDesk *sure() { return &m_sure; }
+    void lookedAt();                                        // its window came to the front
     bool signsHere() const { return m_signsHere; }          // the question about a key that is being asked now belongs in this window
 
     Q_INVOKABLE void start();

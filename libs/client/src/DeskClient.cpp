@@ -42,11 +42,16 @@ void DeskClient::tick()
 void DeskClient::hello()
 {
     call("deskHello", m_listener.status ? m_listener.status() : Json(Json::Object{}), [this](const Json &r, const std::string &error) {
-        if (!error.empty()) return;
+        if (!error.empty()) {
+            if (m_listener.refused) m_listener.refused(error);
+            return;
+        }
         const std::weak_ptr<bool> alive = m_alive;
         for (const Json &n : r["notices"].array())
             if (m_listener.notice) m_listener.notice(n.asString());
         if (!alive.expired() && m_listener.offer) m_listener.offer(r["offer"]);
+        if (!alive.expired() && m_listener.sharing) m_listener.sharing(r["sharing"]);
+        if (!alive.expired() && m_listener.end && r["end"].asBool(false)) m_listener.end();
     });
 }
 
@@ -56,6 +61,7 @@ void DeskClient::call(const std::string &method, Json params, Done done)
         if (done) done(Json(Json::Object{}), "not connected to the update agent");
         return;
     }
+    if (!m_pass.empty()) params.set("helper", m_pass);
     m_ipc->call(method, params, [done = std::move(done), alive = std::weak_ptr<bool>(m_alive)](const ipc::Reply &r) {
         if (!alive.expired() && done) done(r.result, r.error);
     });
@@ -67,10 +73,10 @@ void DeskClient::answer(const std::string &id, bool allow, const std::string &wh
     call("deskAnswer", p.set("id", id).set("allow", allow).set("why", why), std::move(done));
 }
 
-void DeskClient::sign(const std::string &id, const std::string &hostKey, Done done)
+void DeskClient::sign(const std::string &id, const std::string &hostKey, const std::string &code, Done done)
 {
     Json p;
-    call("deskSign", p.set("id", id).set("key", base::Crypto::toBase64(hostKey)), std::move(done));
+    call("deskSign", p.set("id", id).set("key", base::Crypto::toBase64(hostKey)).set("code", code), std::move(done));
 }
 
 void DeskClient::started(const std::string &id)
@@ -79,6 +85,6 @@ void DeskClient::started(const std::string &id)
     call("deskStarted", p.set("id", id), {});
 }
 
-void DeskClient::ended(const std::string &id, Json summary) { call("deskEnded", summary.set("id", id), {}); }
+void DeskClient::ended(const std::string &id, Json summary, Done done) { call("deskEnded", summary.set("id", id), std::move(done)); }
 
 } // namespace updraft::client

@@ -496,7 +496,7 @@ CommandLine policyOptions()
 {
     CommandLine p("updraftctl policy", "Edit, sign and publish channels.json");
     p.add({"file", "file", "Local policy file (default mode; writes FILE and FILE.sig)", ""}).add(kRepo).add(kKey).add(kToken).add(kApi)
-        .add({"server", "url", "The policy this fleet server hands out: it signs and publishes, for an admin signed in with a second factor (--fleet-token, or updraftctl fleet login)", ""})
+        .add({"server", "url", "The policy this fleet server hands out: it signs and publishes, for an admin who is signed in (--fleet-token, or updraftctl fleet login)", ""})
         .add({"path", "path", "Policy path in the repo", ""})
         .add({"ref", "branch", "Branch", ""})
         .add({"push", "", "Write the signed policy back to --repo (contents API)", ""})

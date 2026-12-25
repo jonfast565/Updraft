@@ -587,6 +587,23 @@ public:
         UPDRAFT_COMPARE(int(count(true)), 2);
         UPDRAFT_COMPARE(int(count(false)), 2);
 
+        // One pointer: the other machine's, for as long as pictures answer.
+        const auto blank = [&] { return v->cursor().shape() == Qt::BlankCursor; };
+        QTest::mouseMove(w.get(), {100, 80});
+        UPDRAFT_TRY(blank(), 1000);
+        pane.setPicture(TestDesktop::pattern(400, 300, 0, 9));
+        pane.setControl(false);                                  // only watching: this one points
+        REQUIRE(!blank());
+        pane.setControl(true);
+        REQUIRE(blank());
+        QTest::mouseMove(w.get(), {101, 80});
+        UPDRAFT_TRY(!blank(), 3000);                             // nothing came back
+        pane.setPicture(TestDesktop::pattern(400, 300, 0, 0));
+        REQUIRE(blank());
+        pane.setText("Gone");
+        REQUIRE(!blank());
+        pane.setPicture(TestDesktop::pattern(400, 300, 0, 0));
+
         // A mouse that rests here is not sent again with every picture: the person there needs theirs, to press End.
         QTest::mouseMove(w.get(), {120, 90});
         QuickLook::settle();

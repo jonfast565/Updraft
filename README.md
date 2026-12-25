@@ -100,6 +100,7 @@ still untested (see "Not verified" below).
 | `libs/fleet_client` | async client for the fleet server's admin API on `io::HttpClient` (https, or http on localhost only; polls, caches, reports connection problems; std C++) |
 | `libs/accounts` | who may use the fleet server's admin API: accounts, roles and the endpoint table, sessions, limits, sign-in by password (Argon2id, TOTP) or through an OpenID Connect provider (std C++). See [docs/accounts.md](docs/accounts.md) |
 | `libs/certs` | X.509 certificates with Ed25519 keys: makes the root, issues and checks the others, edits the trust file (std C++, OpenSSL) |
+| `libs/fleet_setup` | a new fleet on this computer: its keys, trust file, first admin and server, started as a service (std C++) |
 | `libs/keys` | the signing key saved on a person's computer and the fleet it works for (root certificate, trust file); the one place that finds a key: a file, `UPDRAFT_SIGNING_KEY` or the saved one (std C++) |
 | `libs/secret_store` | keeps the console's and `updraftctl`'s session and signing keys in the macOS Keychain, the Windows Credential Manager or the Linux Secret Service (std C++; only macOS has been compiled) |
 | `libs/fleet_ui` | the fleet console's Qt Quick windows (QML module `Updraft.Fleet`): what they show and allow are C++ models; `QtFleetClient` gives them the client's signals and QJson |
@@ -210,7 +211,7 @@ updraft-fleet-server --port 8444 --data fleet.sqlite --admin-token ADMIN [--tls 
 #   --updates /srv/updates [--updates-port 8080 --gopher-port 70 --updates-bind 192.0.2.10]
 # take signed releases and pictures for that folder over the network (docs/software-portal.md#sending-releases-to-the-fleet-server):
 #   --updates /srv/updates --root root.pem --updates-upload [--updates-limit 100]
-# let it sign versions and rollouts for admins signed in with a second factor (docs/central-control.md): it makes its key and asks for a certificate
+# let it sign versions and rollouts for signed-in admins (docs/central-control.md): it makes its key and asks for a certificate
 #   --updates /srv/updates --root root.pem --sign-as server-berlin --sign-keys /var/lib/updraft/signer
 # machines join with a code and prove themselves with a key of their own; most settings then come from the console (docs/central-control.md#machines)
 updraftctl fleet enrol-code --server https://fleet.example.com --uses 20 --label "Office laptops"   # shown once

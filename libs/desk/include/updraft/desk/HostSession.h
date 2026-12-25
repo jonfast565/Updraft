@@ -13,6 +13,7 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <set>
 #include <string>
 #include <thread>
 
@@ -28,6 +29,8 @@ public:
         Scope scope = Scope::View;          // the grant's; the agent already checked it against the owner's settings
         bool macros = false;                // the owner allows macros (they also need Control)
         int maxFps = 60;
+        bool unattended = false;            // goes on at the sign-in screen, a locked screen and the system's own prompts
+        std::function<void()> attention;    // Ctrl+Alt+Del, where only the system itself can press it; empty: keys like any others
         std::chrono::milliseconds longest = std::chrono::minutes(30);
         std::vector<Codec> codecs;          // empty = Codecs::encoders()
         std::chrono::milliseconds joinWithin = std::chrono::minutes(2);     // for the viewer to appear
@@ -68,6 +71,8 @@ private:
     void loop();
     void finish();
     bool tick(Clock::time_point now);             // the limits; false when the session is over
+    bool stillThere(SessionState s, bool letGo, Clock::time_point now);   // ends it where it may not go on
+    bool attends(const InputEvent &e);            // it was the last key of Ctrl+Alt+Del, and the system has been asked
     void sendPicture(Clock::time_point now);
     void sendPacket(const Packet &p, Clock::time_point captured);
     bool pictureDue(Clock::time_point now) const;
@@ -116,7 +121,8 @@ private:
     bool m_needKey = true;
     int m_display = 0, m_viewerFps = 60;
     std::optional<int> m_select;
-    Clock::time_point m_began{}, m_joined{}, m_heard{}, m_checked{};
+    Clock::time_point m_began{}, m_joined{}, m_heard{}, m_checked{}, m_knownAt{};
+    std::set<std::uint16_t> m_down;               // the link's thread: which keys are held, for attends()
     bool m_released = false;                      // because the viewer went quiet
     bool m_owesRelease = false;                   // the session's thread: let go of everything once the desktop is back
     Summary m_summary;

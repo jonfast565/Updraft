@@ -75,7 +75,7 @@ Column {
             onTextEdited: fields.model.token = text
         }
     }
-    KeyEntry { visible: fields.model.release; width: parent.width; model: fields.model.key }
+    KeyEntry { wanted: fields.model.release; width: parent.width; model: fields.model.key }
     FormField {
         visible: fields.model.release
         width: parent.width

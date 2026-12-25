@@ -1,10 +1,12 @@
 import QtQuick
 import Updraft.Style
 
-// Which key signs: the saved one, or a file.
+// Which key signs. Not there while the saved one does.
 FormField {
     id: entry
     required property KeyModel model
+    property bool wanted: true   // there is something to sign
+    visible: wanted && model.asks
     label: qsTr("Signing key")
     problem: model.problem !== "" ? model.problem : model.note
     Column {
@@ -20,7 +22,7 @@ FormField {
                 verticalAlignment: Text.AlignVCenter
                 elide: Text.ElideMiddle
                 wrapMode: Text.NoWrap
-                text: entry.model.saved ? qsTr("Saved on this computer") : entry.model.file !== "" ? entry.model.file : qsTr("None chosen")
+                text: entry.model.saved ? qsTr("Saved on this computer") : entry.model.file !== "" ? entry.model.file : entry.model.other === "" ? qsTr("None saved on this computer") : qsTr("None chosen")
                 color: entry.model.ready ? Theme.ink : Theme.muted
             }
             Row {

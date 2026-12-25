@@ -20,18 +20,18 @@ void AccountAdmin::record(const std::string &kind, const By &by, const std::stri
     if (m_sink) m_sink({base::TimePoint(std::chrono::seconds(m_now())), kind, by.actor, subject, by.address, detail});
 }
 
-int AccountAdmin::localAdmins(bool withSecondFactor) const
+int AccountAdmin::localAdmins() const
 {
     int n = 0;
-    for (const Account &a : m_store.all()) n += a.localAdmin() && (!withSecondFactor || a.secondFactor());
+    for (const Account &a : m_store.all()) n += a.localAdmin();
     return n;
 }
 
 std::string AccountAdmin::broken(bool hadAdmin) const
 {
-    if (ssoOnly() && localAdmins(true) == 0)
-        return "company sign-in only needs one enabled admin with a password and a second factor, as a way in when the provider is down";
-    if (localAdmins(false) > 0) return {};
+    if (ssoOnly() && localAdmins() == 0)
+        return "company sign-in only needs one enabled admin with a password, as a way in when the provider is down";
+    if (localAdmins() > 0) return {};
     if (hadAdmin) return "this is the last enabled admin with a password; add another first";
     return sharedTokenOn() ? std::string() : "without the shared admin token there must be an enabled admin with a password";
 }
@@ -40,7 +40,7 @@ std::string AccountAdmin::guarded(const std::function<std::string()> &change)
 {
     db::Transaction tx(m_store.db());
     if (!tx.started() || !m_store.setSetting("guard", "")) return "the database is busy; try again";   // the write that makes others wait
-    const bool hadAdmin = localAdmins(false) > 0;
+    const bool hadAdmin = localAdmins() > 0;
     if (const std::string why = change(); !why.empty()) return why;
     if (const std::string why = broken(hadAdmin); !why.empty()) return why;
     return tx.commit() ? std::string() : "the database did not take the change";

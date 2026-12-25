@@ -505,10 +505,7 @@ void ConsoleCore::send(const QByteArray &method, const QString &path, const QJso
 
 QString ConsoleCore::refusal(int status, const QJsonObject &answer)
 {
-    const QString message = answer.value(u"message").toString();
-    // a server from before this console knows no such address
-    if ((status == 404 && message == u"not found") || status == 405) return QStringLiteral("This server is too old for that.");
-    return ServerReason::text(status, message);
+    return ServerReason::text(status, answer.value(u"message").toString());
 }
 
 void ConsoleCore::sendEach(const QByteArray &method, const QString &path, const QStringList &machines, const QJsonObject &body, const QString &verb, const QString &after)
@@ -538,9 +535,7 @@ void ConsoleCore::askHowToWake(const QStringList &ids)
 {
     if (!operatorOrSay()) return;
     m_client->request("GET", QStringLiteral("/admin/wake?machines=") + ids.join(u','), {}, [this](int status, const QJsonObject &body) {
-        const QString message = body.value(u"message").toString();
-        if (status == 404 && message == u"not found") return showNotice(QStringLiteral("This server is too old for that."), Tone::Danger);
-        if (status != 200) return showNotice(ServerReason::text(status, message), Tone::Danger);
+        if (status != 200) return showNotice(refusal(status, body), Tone::Danger);
         fleet::WakePlan plan;
         const auto answer = base::Json::parse(QJsonDocument(body).toJson(QJsonDocument::Compact).toStdString());
         if (!answer || !fleet::WakePlan::read(*answer, &plan)) return showNotice(QStringLiteral("The server's answer makes no sense."), Tone::Danger);

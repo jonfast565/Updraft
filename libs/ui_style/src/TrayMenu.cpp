@@ -1,4 +1,7 @@
 #include "updraft/ui_style/TrayMenu.h"
+#ifdef Q_OS_MACOS
+#include "TrayClicksMac.h"
+#endif
 
 #include <QCursor>
 #include <QGuiApplication>
@@ -15,6 +18,9 @@ TrayMenu::Answer TrayMenu::answer(QSystemTrayIcon::ActivationReason reason, cons
 void TrayMenu::attach(QSystemTrayIcon *tray, QMenu *menu, std::function<void()> openWindow)
 {
     tray->setContextMenu(menu);
+#ifdef Q_OS_MACOS
+    TrayClicksMac::guard();
+#endif
     QObject::connect(tray, &QSystemTrayIcon::activated, menu, [menu, open = std::move(openWindow)](QSystemTrayIcon::ActivationReason r) {
         const Answer a = answer(r, qEnvironmentVariableIsEmpty("WAYLAND_DISPLAY") ? QGuiApplication::platformName() : QStringLiteral("wayland"));   // also for an X11 program there
         if (a == Answer::Window) return open();

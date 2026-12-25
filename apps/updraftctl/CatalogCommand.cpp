@@ -268,7 +268,7 @@ private:
 CommandLine options()
 {
     CommandLine p("updraftctl catalog", "The software a fleet offers: catalog.json beside channels.json");
-    p.add({"server", "url", "This fleet server signs and publishes, for an admin signed in with a second factor", ""})
+    p.add({"server", "url", "This fleet server signs and publishes, for an admin who is signed in", ""})
         .add({"fleet-token", "token", "Token for --server (default: your sign-in)", ""})
         .add({"folder", "dir", "Instead: a folder machines get their updates from", ""})
         .add({"repo", "owner/repo", "Instead: a GitHub repository", ""}).add({"branch", "name", "With --repo", "main"}).add({"token", "token", "With --repo: GitHub token", ""})

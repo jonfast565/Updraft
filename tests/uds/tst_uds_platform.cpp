@@ -825,6 +825,29 @@ public:
         REQUIRE_MESSAGE((::updraft::base::Text::contains(r.error, "UPDRAFT_WINDOWS_SUPPORT") || ::updraft::base::Text::contains(r.error, "registry is not available")), (r.error).c_str());
     }
 
+    // Windows skips a command to run at login whose path has slashes, without a word.
+    void installFolderHasBackslashesInTheRealRegistry()
+    {
+#ifndef _WIN32
+        UPDRAFT_SKIP("needs a real registry");
+#endif
+        const auto reg = updraft::uds::Registry::open({}, nullptr);
+        if (!reg) UPDRAFT_SKIP("no native Windows support is compiled in");
+        const std::string key = "HKCU\\Software\\UpdraftTestOfPaths";
+        ::updraft::test::TempDir dir;
+        RunOptions o = options(root + "/w-paths");
+        o.system = SystemContext::host();
+        o.instDir = dir.path() + "/my app";
+        const RunResult r = Interpreter::run(compile("Product \"p\"\nVersion 1.0.0\nInstallDir \"/unused\"\nSection \"s\"\n"
+            "  WriteRegStr HKCU \"Software\\UpdraftTestOfPaths\" \"Run\" '\"$INSTDIR\\bin\\app.exe\" --url http://a/b'\nSectionEnd\n", "windows-x64"), o);
+        RegValue v;
+        const bool there = reg->get(key, "Run", &v);
+        std::string why;
+        reg->removeTree(key, &why);
+        REQUIRE_MESSAGE((r.ok && there), r.error.c_str());
+        UPDRAFT_COMPARE(data(v), "\"" + ::updraft::base::Text::replaceAll(o.instDir, "/", "\\") + "\\bin\\app.exe\" --url http://a/b");
+    }
+
     // $APPDIR: the standard place for applications, by who installs; per-OS InstallDir lines still win
     void appDirFollowsTheExecutionLevel()
     {
@@ -875,4 +898,5 @@ UPDRAFT_CASE(TstUdsPlatform, userValuesCannotInjectIntoGeneratedFiles)
 UPDRAFT_CASE(TstUdsPlatform, macOsServiceIsAPlist)
 UPDRAFT_CASE(TstUdsPlatform, haikuGetsJobsLinksAndNoTasks)
 UPDRAFT_CASE(TstUdsPlatform, windowsOpsNeedNativeSupportOutsideSandbox)
+UPDRAFT_CASE(TstUdsPlatform, installFolderHasBackslashesInTheRealRegistry)
 UPDRAFT_CASE(TstUdsPlatform, appDirFollowsTheExecutionLevel)

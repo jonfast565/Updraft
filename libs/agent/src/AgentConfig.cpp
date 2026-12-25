@@ -331,6 +331,7 @@ private:
         d.control = Value::flag(o["control"], false);
         d.macros = Value::flag(o["macros"], false);
         d.ask = Value::flag(o["ask"], true);
+        d.unattended = Value::flag(o["unattended"], false);
         d.maxMinutes = Value::whole(o["max_minutes"], d.maxMinutes);
         d.maxFps = Value::whole(o["max_fps"], d.maxFps);
         if (d.maxMinutes < 1 || d.maxMinutes > fleet::DesktopGrant::kMaxMinutes) return fail("desktop.max_minutes must be 1 to 480");

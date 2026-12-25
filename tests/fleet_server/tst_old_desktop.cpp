@@ -34,6 +34,7 @@ class TstOldDesktop {
     // The server, and the console in front of whatever machine there is.
     struct Console : test::OrdersBench {
         std::string expectedKey;
+        std::string relayUrl = "wss://fleet.example.com:8445";
         std::vector<desk::Codec> codecs;
         std::unique_ptr<ViewerSession> v;
 
@@ -69,7 +70,7 @@ class TstOldDesktop {
             c.expires = c.issued + std::chrono::hours(1);
             c.desktop.session = DesktopGrant::newSession();
             c.desktop.viewerKey = viewerKey;
-            c.desktop.relay = "wss://fleet.example.com:8445";
+            c.desktop.relay = relayUrl;
             c.desktop.minutes = 30;
             c.desktop.scope = scope;
             return c;
@@ -372,6 +373,24 @@ public:
         Trial(c, at + "/steps", at).run();
     }
 
+    // UPDRAFT_DESK_TRIAL=<folder>: the same for a machine with the ordinary agent and `desktop.unattended`. Writes agent.json for a machine-wide agent
+    // that reaches this server's port ("port") at its own 127.0.0.1, through a tunnel. Then "steps", as above.
+    void aRealMachineNobodySitsAt()
+    {
+        const char *folder = std::getenv("UPDRAFT_DESK_TRIAL");
+        if (!folder) return;
+        Console c;
+        const std::string at = folder, port = std::to_string(c.s->server().port()), server = "http://127.0.0.1:" + port;
+        c.relayUrl = "ws://127.0.0.1:" + port;
+        const auto code = *EnrolCode::from(Crypto::randomBytes(EnrolCode::kHalf), c.sam);
+        REQUIRE(c.post("/admin/enrolment/codes", Json().set("hash", code.hash()).set("uses", 5).set("until", Time::toIso(Time::now() + std::chrono::hours(24)))).status == 200);
+        const Json config = Json().set("root_certificate", Crypto::toBase64(c.fleet.root.front().der())).set("scope", "system").set("ipc_name", "IPC").set("state_dir", "STATE")
+                                .set("source", Json().set("kind", "https").set("url", server + "/updates")).set("check_interval_minutes", 1).set("enrol_code", code.text())
+                                .set("report", Json().set("url", server + "/v1/report").set("commands", true).set("live", true)).set("desktop", on(true).set("unattended", true));
+        REQUIRE((base::Fs::writeFileAtomic(at + "/agent.json", config.dump()) && base::Fs::writeFileAtomic(at + "/steps", "") && base::Fs::writeFileAtomic(at + "/port", port)));
+        Trial(c, at + "/steps", at).run();
+    }
+
     // A console from before these pictures; and a computer nobody vouched for, whose viewer waits for a person to compare the digits.
     void codecsAndUnknownComputers()
     {
@@ -442,6 +461,7 @@ public:
 UPDRAFT_CASE(TstOldDesktop, aWholeSession)
 UPDRAFT_CASE(TstOldDesktop, thePersonAndTheOwnerDecide)
 UPDRAFT_CASE(TstOldDesktop, aRepeatedCommandGetsNoKey)
+UPDRAFT_CASE(TstOldDesktop, aRealMachineNobodySitsAt)
 UPDRAFT_CASE(TstOldDesktop, aRealOldSystem)
 UPDRAFT_CASE(TstOldDesktop, codecsAndUnknownComputers)
 UPDRAFT_CASE(TstOldDesktop, theRelaysDoorForOldClients)

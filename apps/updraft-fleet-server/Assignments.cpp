@@ -111,7 +111,7 @@ Assignments::Steering Assignments::steering(updraft::db::Database &db, const Sma
     return s;
 }
 
-std::string Assignments::steeringRefusal(const std::string &what) { return "\"" + what + "\" decides which software machines get. An admin with a second factor changes it."; }
+std::string Assignments::steeringRefusal(const std::string &what) { return "\"" + what + "\" decides which software machines get. An admin changes it."; }
 
 // ---- the fleet as it is ---------------------------------------------------------------------------------------------------------
 

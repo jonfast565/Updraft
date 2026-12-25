@@ -14,6 +14,7 @@
 #include "updraft/base/Text.h"
 #include "updraft/github/StaticLayout.h"
 #include "SignedWith.h"
+#include "TestFleet.h"
 #include "updraft/packager/FileName.h"
 #include "updraft/packager/Packager.h"
 #include "updraft/packager/Recognizer.h"
@@ -318,7 +319,12 @@ public:
         const auto made = Packager().build(msi, Recipe::suggest(msi), b.out);
         REQUIRE_MESSAGE(made.ok(), made.error);
         UPDRAFT_COMPARE(made.files.size(), std::size_t(2));
-        const auto r = Process::run(UPDRAFTCTL_EXE, {"release", "create", "--key", b.keyFile(), "--product", "tidy", "--version", "1.0.0", "--external", made.files[1], "--to", "dir:" + b.root + "/up"});
+        test::TestFleet fleet;   // not the one this computer may know
+        fleet.enter("ci", Account::Kind::Service, {Right::kRelease}, {}, b.keys);
+        Process::Options o;
+        o.environment = base::Environment::system();
+        fleet.tell(b.root, &*o.environment);
+        const auto r = Process::run(UPDRAFTCTL_EXE, {"release", "create", "--key", b.keyFile(), "--product", "tidy", "--version", "1.0.0", "--external", made.files[1], "--to", "dir:" + b.root + "/up"}, o);
         REQUIRE_MESSAGE(r.ok(), r.output);
         REQUIRE(Fs::existsAny(b.root + "/up/" + StaticLayout::releaseDir("tidy", "v1.0.0") + "/" + "tidy-1.0.0-windows-x64.msi"));
     }

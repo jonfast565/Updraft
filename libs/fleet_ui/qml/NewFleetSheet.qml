@@ -1,0 +1,144 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+import QtQuick.Templates as T
+import Updraft.Style
+
+// A new fleet on this computer: one page to fill in, and one at the end, which also recommends a second factor.
+USheet {
+    id: sheet
+    required property NewFleetDesk desk
+    readonly property bool form: desk.step === NewFleetDesk.Form
+    readonly property bool working: desk.step === NewFleetDesk.Working
+    readonly property bool there: desk.step === NewFleetDesk.Ready
+    readonly property bool here: desk.whyNotHere === ""
+    // The passwords are no properties of the desk, so what is asked about them is asked again whenever one of its own changes.
+    readonly property var filled: [desk.fleet, desk.user, desk.person, desk.host, desk.certificate, desk.certificateKey, desk.open, desk.replaceIt, desk.replaces, desk.whyNotHere]
+    readonly property string whyNot: working ? desk.doing : form && filled ? desk.whyNot(password.text, again.text) : ""
+    readonly property string passwordProblem: filled ? desk.passwordProblem(password.text) : ""
+    objectName: "newFleetSheet"
+    title: there ? qsTr("Your fleet is ready") : qsTr("Set up a fleet")
+    words: there ? desk.address : qsTr("A fleet server on this computer, with you as its admin.")
+    width: Math.min(460, (T.Overlay.overlay?.width ?? 500) - 40)
+    stays: true
+    bare: there
+    verb: working ? qsTr("Setting up") : qsTr("Set up")
+    ready: form && whyNot === ""
+    why: whyNot
+    first: there ? copy : fleet
+    closePolicy: working ? T.Popup.NoAutoClose : T.Popup.CloseOnEscape
+    function wipe(): void { password.text = ""; again.text = ""; }
+    function submit(): void { if (ready) desk.make(password.text, again.text); }
+    onSubmitted: submit()
+    onClosed: { wipe(); desk.close(); }
+    Connections {
+        target: sheet.desk
+        function onAsked(): void { sheet.open(); }
+        function onFinished(): void { sheet.close(); }
+    }
+
+    ToneNote { objectName: "newFleetNotHere"; width: parent.width; text: sheet.there ? "" : sheet.desk.whyNotHere; tone: 4 }
+    FormField {
+        width: parent.width
+        visible: !sheet.there && sheet.here
+        label: qsTr("Fleet")
+        problem: sheet.desk.fleetProblem
+        UField { id: fleet; objectName: "fleetNameField"; width: parent.width; enabled: sheet.form; text: sheet.desk.fleet; placeholderText: qsTr("Example Ltd"); wrong: sheet.desk.fleetProblem !== ""; Accessible.name: qsTr("Fleet"); onTextEdited: sheet.desk.fleet = text; onAccepted: user.forceActiveFocus(Qt.TabFocusReason) }
+    }
+    Row {
+        width: parent.width
+        visible: !sheet.there && sheet.here
+        spacing: 8
+        FormField {
+            width: (parent.width - 8) / 2
+            label: qsTr("User name")
+            problem: sheet.desk.userProblem
+            UField { id: user; objectName: "newUser"; width: parent.width; enabled: sheet.form; text: sheet.desk.user; placeholderText: "alex"; wrong: sheet.desk.userProblem !== ""; Accessible.name: qsTr("User name"); onTextEdited: sheet.desk.user = text; onAccepted: person.forceActiveFocus(Qt.TabFocusReason) }
+        }
+        FormField {
+            width: (parent.width - 8) / 2
+            label: qsTr("Your name")
+            problem: sheet.desk.personProblem
+            UField { id: person; objectName: "newPerson"; width: parent.width; enabled: sheet.form; text: sheet.desk.person; placeholderText: qsTr("Optional"); wrong: sheet.desk.personProblem !== ""; Accessible.name: qsTr("Your name"); onTextEdited: sheet.desk.person = text; onAccepted: password.forceActiveFocus(Qt.TabFocusReason) }
+        }
+    }
+    FormField {
+        width: parent.width
+        visible: !sheet.there && sheet.here
+        label: qsTr("Password")
+        problem: sheet.passwordProblem
+        hint: qsTr("At least 12 characters; a few words are fine.")
+        UField { id: password; objectName: "firstPassword"; width: parent.width; enabled: sheet.form; echoMode: TextInput.Password; wrong: sheet.passwordProblem !== ""; Accessible.name: qsTr("Password"); onAccepted: again.forceActiveFocus(Qt.TabFocusReason) }
+    }
+    FormField {
+        width: parent.width
+        visible: !sheet.there && sheet.here
+        label: qsTr("Again")
+        problem: again.text !== "" && again.text !== password.text ? qsTr("The two passwords are not the same.") : ""
+        UField { id: again; objectName: "firstPasswordAgain"; width: parent.width; enabled: sheet.form; echoMode: TextInput.Password; wrong: text !== "" && text !== password.text; Accessible.name: qsTr("Password again"); onAccepted: sheet.submit() }
+    }
+    Item {
+        width: parent.width
+        height: others.height
+        visible: !sheet.there && sheet.here
+        UCheck { id: others; objectName: "openToOthers"; width: parent.width - 32; enabled: sheet.form; text: qsTr("Other computers can join"); on: sheet.desk.open; onClicked: sheet.desk.open = !sheet.desk.open }
+        UInfo { anchors { right: parent.right; verticalCenter: others.verticalCenter } about: qsTr("other computers"); words: qsTr("They reach the server over https, so it needs a name or address they can find, and a certificate for it that they trust. Without this, only this computer can join. Both can be changed later in the server's settings file.") }
+    }
+    FormField {
+        width: parent.width
+        visible: others.visible && sheet.desk.open
+        label: qsTr("Address of this computer")
+        problem: sheet.desk.hostProblem
+        UField { objectName: "newHost"; width: parent.width; enabled: sheet.form; text: sheet.desk.host; placeholderText: "fleet.example.com"; wrong: sheet.desk.hostProblem !== ""; Accessible.name: qsTr("Address of this computer"); onTextEdited: sheet.desk.host = text }
+    }
+    component Chosen: FormField {
+        id: chosen
+        property string file
+        property string button
+        property string called
+        signal wanted
+        width: parent.width
+        visible: others.visible && sheet.desk.open
+        Item {
+            width: parent.width
+            height: Theme.control
+            UText { width: parent.width - pick.width - 8; height: Theme.control; verticalAlignment: Text.AlignVCenter; elide: Text.ElideMiddle; wrapMode: Text.NoWrap; text: chosen.file !== "" ? chosen.file : qsTr("None chosen"); color: chosen.file !== "" ? Theme.ink : Theme.muted }
+            UButton { id: pick; objectName: chosen.button; anchors.right: parent.right; enabled: sheet.form; text: qsTr("Choose…"); Accessible.name: chosen.called; onClicked: chosen.wanted() }
+        }
+    }
+    Chosen { label: qsTr("Certificate"); problem: sheet.desk.certificateProblem; file: sheet.desk.certificate; button: "chooseTls"; called: qsTr("Choose the certificate"); onWanted: sheet.desk.chooseCertificate() }
+    Chosen { label: qsTr("Its private key"); problem: sheet.desk.keyProblem; file: sheet.desk.certificateKey; button: "chooseTlsKey"; called: qsTr("Choose the certificate's private key"); onWanted: sheet.desk.chooseKey() }
+    ToneNote { objectName: "replacesWarning"; width: parent.width; text: sheet.there || sheet.desk.replaces === "" || !sheet.here ? "" : qsTr("This computer works for “%1” now. Your signing key for it stays saved, but signs nothing there any more.").arg(sheet.desk.replaces); tone: 4 }
+    UCheck { objectName: "replaceIt"; visible: !sheet.there && sheet.here && sheet.desk.replaces !== ""; width: parent.width; enabled: sheet.form; text: qsTr("Work for the new fleet instead"); on: sheet.desk.replaceIt; onClicked: sheet.desk.replaceIt = !sheet.desk.replaceIt }
+    ToneNote { objectName: "newFleetProblem"; width: parent.width; text: sheet.desk.problem; tone: 5 }
+
+    ToneNote {
+        objectName: "rootAdvice"
+        width: parent.width
+        text: !sheet.there ? "" : sheet.desk.copy !== "" ? qsTr("Copied to %1. Keep it somewhere that is not always connected.").arg(sheet.desk.copy) : qsTr("The fleet's root key is only on this computer. Without it nobody can be added or renewed, so keep a copy elsewhere.")
+        tone: sheet.desk.copy !== "" ? 2 : 4
+    }
+    Row {
+        visible: sheet.there
+        spacing: 4
+        UButton { id: copy; objectName: "copyRoot"; text: qsTr("Save a copy…"); Accessible.name: qsTr("Save a copy of the root key"); onClicked: sheet.desk.saveCopy() }
+        UInfo { about: qsTr("the root key"); words: qsTr("It decides who may sign for the fleet. Whoever has it decides everything, so the copy belongs on a medium in a safe place.") }
+    }
+    Row {
+        visible: sheet.there && !sheet.desk.secondFactor
+        spacing: 4
+        UButton { objectName: "addFactor"; text: qsTr("Set up second factor…"); onClicked: sheet.desk.setUpFactor() }
+        UInfo { about: qsTr("the second factor"); words: qsTr("Recommended: a code from an app on your phone when you sign in, so that a stolen password is not enough. You can do it later under My account.") }
+    }
+    ToneNote { objectName: "copyProblem"; width: parent.width; text: sheet.there ? sheet.desk.copyProblem : ""; tone: 5 }
+    Item {
+        visible: sheet.there
+        width: parent.width
+        height: Theme.control
+        Row {
+            anchors.right: parent.right
+            spacing: 8
+            UButton { objectName: "newFleetClose"; text: qsTr("Close"); onClicked: sheet.close() }
+            UButton { objectName: "firstMachine"; kind: "main"; text: qsTr("Add a machine…"); onClicked: sheet.desk.addMachine() }
+        }
+    }
+}

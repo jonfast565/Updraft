@@ -3,6 +3,7 @@
 //   updraft-fleet-server --port 8444 --data fleet.sqlite --admin-token ADMIN [--tls cert.pem --tls-key key.pem]
 //                        [--keep-output-days 30 ... --webhook URL --webhook-secret-file FILE] (HousekeepingOptions.h)
 //   updraft-fleet-server --config server.json [--service]
+//   updraft-fleet-server setup --config server.json --first first.json   (a new fleet's first admin, see SetupCommand.h)
 //   updraft-fleet-server user add|list|enable|disable|reset-password|reset-2fa ...   (accounts, see UserCommand.h)
 //
 // --config reads the settings from a file (made, with fresh tokens, when there is none); options given on the command
@@ -14,6 +15,7 @@
 #include "FleetServer.h"
 #include "HousekeepingOptions.h"
 #include "ServerConfig.h"
+#include "SetupCommand.h"
 #include "UserCommand.h"
 #include "updraft/base/ServiceHost.h"
 #include "updraft/base/CommandLine.h"
@@ -169,6 +171,7 @@ int main(int argc, char **argv)
     updraft::db::PostgresDriver::install();
 #endif
     const auto args = updraft::base::Process::arguments(argc, argv);
+    if (!args.empty() && args[0] == "setup") return SetupCommand::run({args.begin() + 1, args.end()});
     if (!args.empty() && args[0] == "user") return UserCommand::run({args.begin() + 1, args.end()});
     CommandLine c = FleetServerMain::commandLine();
     FleetServer::Options o;

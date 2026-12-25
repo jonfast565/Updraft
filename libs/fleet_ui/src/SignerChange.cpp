@@ -165,15 +165,7 @@ QString SignerChange::fingerprint(const std::string &hex)
     return lines.join(u'\n');
 }
 
-std::vector<std::string> SignerChange::possible(Account::Kind kind)
-{
-    const bool service = kind == Account::Kind::Service;
-    std::vector<std::string> can{Right::kPolicy, Right::kSoftware, Right::kSettings, Right::kRelease};
-    if (service) can.emplace_back(Right::kActivation);
-    else for (const char *r : {Right::kGrant, Right::kEnrol, Right::kProtectedSettings}) can.emplace_back(r);
-    for (const fleet::Rights::Entry &e : fleet::Rights::table()) if (!service && e.person) can.push_back(fleet::Rights::of(e.action));
-    return can;
-}
+std::vector<std::string> SignerChange::possible(Account::Kind kind) { return fleet::Rights::possible(kind); }
 
 std::vector<std::string> SignerChange::usual(Account::Kind kind)
 {

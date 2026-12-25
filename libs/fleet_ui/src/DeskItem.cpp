@@ -23,8 +23,10 @@ void DeskItem::setPane(DeskPane *pane)
         connect(pane, &DeskPane::changed, this, [this] { update(); tellCapturing(); });
         connect(pane, &DeskPane::sized, this, &DeskItem::sized);
         connect(pane, &DeskPane::keyboardReleased, this, [this] { setFocus(false); });
+        connect(pane, &DeskPane::pointerChanged, this, &DeskItem::showPointer);
         resize();
     }
+    showPointer();
     emit paneChanged();
     emit sized();
 }
@@ -32,6 +34,12 @@ void DeskItem::setPane(DeskPane *pane)
 void DeskItem::tellCapturing()
 {
     if (std::exchange(m_captured, capturing()) != capturing()) emit capturingChanged();
+}
+
+void DeskItem::showPointer()
+{
+    if (m_pane && m_pane->hidesPointer()) setCursor(Qt::BlankCursor);
+    else unsetCursor();
 }
 
 void DeskItem::resize()

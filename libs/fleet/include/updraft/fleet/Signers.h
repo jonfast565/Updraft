@@ -43,6 +43,7 @@ public:
     static const std::vector<Entry> &table();
     static const Entry *find(CommandAction a);
     static std::string of(CommandAction a);                       // "command:run-script"
+    static std::vector<std::string> possible(Account::Kind kind);  // every right such an account can hold, those of commands last
     static bool may(const Account &account, CommandAction a);     // it holds the right, and is one that may
     static bool needsTwo(const Trust &trust, CommandAction a);
     // Why machines with this trust file would refuse `action` signed with that key, alone or (cosign) as the first of two; "" = they would

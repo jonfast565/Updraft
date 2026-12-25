@@ -31,8 +31,7 @@ public:
     QStringList labels(const QStringList &tags) const;                    // values first, in the order of the categories
     bool isValue(const QString &tag) const { return m_categories.value(tag.toStdString()); }
 
-    // Values steer what the server signs, so an admin with a second factor changes them. "" or why this one can't.
-    bool lacksFactor() const;                    // the one thing that is missing, and the person can set up
+    // Values steer what the server signs, so an admin changes them. "" or why this one can't.
     QString whyNotSign() const;
     void saveCategories(const base::Json &list, Done done);
     void saveGroups(const base::Json &list, Done done);

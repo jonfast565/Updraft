@@ -30,7 +30,7 @@ const char *const kText =
     "       updraftctl fleet assign confirm|retry|end NUMBER           confirm: also the many that newly match; end: what is installed stays\n"
     "       updraftctl fleet requests                                 what people at machines asked for\n"
     "       updraftctl fleet requests approve|decline NUMBER\n"
-    "       each with --server URL and your sign-in (fleet login); changes need an admin with a second factor\n";
+    "       each with --server URL and your sign-in (fleet login); changes need an admin\n";
 
 struct Chooser { const char *option, *key; };
 constexpr Chooser kChoosers[] = {{"group", "groups"}, {"tag", "tags"}, {"smart-group", "smart"}, {"machine", "machines"}};

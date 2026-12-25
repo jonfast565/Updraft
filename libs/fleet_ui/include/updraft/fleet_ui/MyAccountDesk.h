@@ -82,6 +82,7 @@ signals:
     void stepChanged();
     void asked();
     void finished();
+    void closed();
 
 private:
     using Then = std::function<void(const QJsonObject &answer)>;

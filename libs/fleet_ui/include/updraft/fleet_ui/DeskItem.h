@@ -45,6 +45,7 @@ protected:
 
 private:
     void resize();
+    void showPointer();
     void tellCapturing();
     QPointer<DeskPane> m_pane;
     bool m_captured = false;

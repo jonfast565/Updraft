@@ -20,6 +20,7 @@ telemetry and compliance and pushes signed commands through `updraft-fleet-serve
   Anything that wants to tell the user something goes through `notify::Notifier`, never `QSystemTrayIcon::showMessage` directly.
 - `libs/keys`: the only place that finds a signing key. Name it with a `KeyRef`, never pass a path or keep a copy; tests get a ring in memory
   (`KeyRing::use`), and only `main()` calls `useSystem()`. A new one-click action goes into `ConsoleCore::harmless` only if it loses nothing.
+- `libs/fleet_setup`: founds a fleet on this computer (`NewFleet`: keys, trust file, first admin, server as a service of the user). All or nothing: until `adopt()`, `undo()` leaves nothing.
 - `libs/certs` (OpenSSL) issues and checks certificates; `libs/model/Trust` (agent: `TrustKeeper`) says whose signature counts for what: ask it, never compare keys yourself (`docs/central-control.md`).
   The root is configured on each machine and chosen by a person in the console and `updraftctl` (`keys::KnownFleet`), never taken from the server. It signs the trust file and nothing else.
 - Machines prove themselves with a key of their own (`model/MachineKey`, server: `MachineRegister`, agent: `Enrolment`); who a machine is comes from the signature, never from the body.
@@ -68,7 +69,8 @@ telemetry and compliance and pushes signed commands through `updraft-fleet-serve
 - Commands are signed locally with a person's own key, and for them the fleet server is an untrusted relay; agents verify signature, account and right,
   expiry, strictly increasing serial (per account) and target. A fast push never outlives the signed policy.
 - A fleet server may have a service account (`ServerSigner`): it signs `policy`, `settings` and `software` and nothing else, only what it made itself from requested changes, and only for an admin
-  whose session had a second factor (`accounts::Access::Signing`), never for the shared token. A new endpoint that leads to a signature uses that access. Never widen a service account's rights in `fleet::Rights`.
+  signed in with an account of their own (`accounts::Access::Signing`), never for the shared token. A new endpoint that leads to a signature uses that access. Never widen a service account's rights in `fleet::Rights`.
+  Nothing needs a second factor (decided by the owner): it is recommended, and required only where the owner of a server switches that on for a role.
 - A machine's name is the server's word until a person vouched for it (`certs::MachineVouch`, `EnrolledMachine::called`, `MachineName`). Whatever lets a person act on one machine they chose by its name asks when it isn't.
 - Software gets onto machines by a **grant** a person signed (`Catalog`, right `grant`), never by a service account: vendors' installers with their hosts and licences, and system packages. A machine's owner has the switches
   (`external_installers.enabled`, `os_packages.*`, `portal.enabled`) and can lock them. Never relax a gate because a manifest or the catalogue asks, and never install what nobody chose or signed (`docs/software-portal.md`).

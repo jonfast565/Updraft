@@ -24,6 +24,9 @@ public:
     static bool sandboxed(const OpEnv &env) { return !env.sys.sysRoot.empty(); }
     // Why a Windows-targeted op cannot run here ("" when it can): it needs a sandbox or a native Windows build.
     static std::string needNativeOrSandbox(const OpEnv &env);
+    // What Windows reads from the registry by itself, such as a command to run at login: it skips one that has $INSTDIR with slashes, and says
+    // nothing. So $INSTDIR gets backslashes there on a real system.
+    static std::string nativeInstDir(const OpEnv &env, const std::string &text);
     bool open(const OpEnv &env, std::string *err);
 
     bool get(const std::string &key, const std::string &name, RegValue *v) const { return m_store->get(key, name, v); }

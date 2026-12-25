@@ -7,6 +7,7 @@
 #include <QMouseEvent>
 #include <QPainter>
 #include <QSet>
+#include <QTimer>
 #include <QWheelEvent>
 #include <QtQml/qqmlregistration.h>
 
@@ -30,7 +31,7 @@ class UPDRAFT_FLEET_UI_EXPORT DeskPane : public QObject {
     Q_PROPERTY(bool control READ control NOTIFY modeChanged FINAL)
     Q_PROPERTY(bool fit READ fit WRITE setFit NOTIFY modeChanged FINAL)
 public:
-    using QObject::QObject;
+    explicit DeskPane(QObject *parent = nullptr);
     static QString releaseKeys();                    // gives the keyboard back, as shown
     void setPicture(const desk::ImagePtr &image);
     void setText(const QString &text);               // instead of a picture
@@ -52,6 +53,9 @@ public:
     void release(const QMouseEvent &e);
     void move(QPointF at);
     bool wheel(const QWheelEvent &e);
+    // The other machine draws its own pointer into the picture, so this computer's is not shown over it while that machine is controlled:
+    // but it is when no picture answers a movement, so that nobody looks for it.
+    bool hidesPointer() const { return m_hides; }
     void releaseButtons();                           // what is held down there because of us
     void releaseAll();
 
@@ -60,6 +64,7 @@ signals:
     void keyboardReleased();                         // the combination that gives the keyboard back
     void changed();                                  // draw it
     void modeChanged();
+    void pointerChanged();                           // hidesPointer() is another
     void sized();                                    // actualSize() is another
 
 private:
@@ -67,6 +72,7 @@ private:
     void button(Qt::MouseButton b, bool down);
     void moveTo(QPointF at);
     QRectF pictureRect() const;
+    void lookAtPointer();
 
     QImage m_image;
     QString m_text;
@@ -76,6 +82,8 @@ private:
     int m_display = 0;
     QPoint m_wheel;                                  // parts of a notch not sent yet
     QPointF m_pointer{-1, -1};                       // where it was last
+    bool m_hides = false, m_unanswered = false;      // unanswered: it was moved a while ago, and no picture came
+    QTimer m_answer;
     QSet<int> m_keys, m_buttons;                     // down on the other machine because of us
 };
 

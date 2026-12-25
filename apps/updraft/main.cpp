@@ -22,10 +22,34 @@
 #include <QFile>
 #include <QMessageBox>
 
+#ifdef __APPLE__
+#include "updraft/desk_helper/HelperMain.h"
+#include <dlfcn.h>
+#endif
+
 using namespace updraft;
+
+#ifdef __APPLE__
+// What the agent starts this program for on a Mac (agent::SessionHelper), without any window: macOS lets only the app that was allowed to see the
+// screen see it, so the helper is the app itself.
+class AgentsErrand {
+public:
+    static bool is(int argc, char **argv) { return argc > 1 && (std::string_view(argv[1]) == "--unattended" || std::string_view(argv[1]) == "--lock-screen"); }
+    static int run(int argc, char **argv)
+    {
+        if (std::string_view(argv[1]) == "--unattended") return desk_helper::HelperMain::run({argv + 2, argv + argc});
+        void *login = ::dlopen("/System/Library/PrivateFrameworks/login.framework/Versions/Current/login", RTLD_LAZY);
+        const auto lock = login ? reinterpret_cast<int (*)()>(::dlsym(login, "SACLockScreenImmediate")) : nullptr;
+        return lock ? lock() : 1;
+    }
+};
+#endif
 
 int main(int argc, char **argv)
 {
+#ifdef __APPLE__
+    if (AgentsErrand::is(argc, argv)) return AgentsErrand::run(argc, argv);
+#endif
     const quick_style::Graphics graphics(argc, argv, {"--show"});   // before everything it would have to wait for
     ui::WindowPlatform::choose();
     QApplication app(argc, argv);

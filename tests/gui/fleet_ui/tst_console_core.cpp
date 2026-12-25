@@ -18,6 +18,7 @@
 #include "updraft/fleet_ui/Recent.h"
 #include "updraft/fleet_ui/ReviewDesk.h"
 #include "updraft/fleet_ui/RuleForm.h"
+#include "updraft/fleet_ui/ServerReason.h"
 #include "updraft/keys/KeyRing.h"
 #include "updraft/packager_ui/KeyModel.h"
 
@@ -280,6 +281,23 @@ public:
         REQUIRE((k.key().isSaved() && k.ready() && k.note().isEmpty()));
     }
 
+    // The saved key is nobody's business until it does not do.
+    void aSavedKeyIsUsedWithoutAQuestion()
+    {
+        packager_ui::KeyModel none;
+        REQUIRE((none.asks() && !none.ready()));
+        Ring ring;
+        ring.save();
+        packager_ui::KeyModel k;
+        REQUIRE((!k.asks() && k.key().isSaved()));
+        k.offerOther();
+        REQUIRE((k.asks() && k.key().isSaved()));
+        k.begin();
+        REQUIRE(!k.asks());
+        UPDRAFT_COMPARE(ServerReason::text(404, "not found"), QString("This server is too old for that."));
+        UPDRAFT_COMPARE(ServerReason::text(404, "there is no such machine"), QString("There is no such machine."));
+    }
+
     void aPickedKeyIsRememberedOnlyWhenAccepted()
     {
         Ring ring;
@@ -360,6 +378,25 @@ public:
         UPDRAFT_TRY(!problem.isEmpty(), 10000);
         REQUIRE_MESSAGE(problem.contains("too old"), qPrintable(problem));
         REQUIRE(found.isEmpty());
+    }
+
+    // The list of machines that joined is asked for at each connection and each new trust file: nobody pressed anything.
+    void whatIsAskedInTheBackgroundRaisesNoNotice()
+    {
+        test::TestHttpServer old([](const auto &c, const test::TestHttpServer::Request &) {
+            const std::string body = R"({"ok":false,"message":"not found"})";
+            c->write("HTTP/1.1 404 Not Found\r\nContent-Type: application/json\r\nContent-Length: " + std::to_string(body.size()) + "\r\nConnection: close\r\n\r\n" + body);
+            c->close();
+        });
+        REQUIRE(old.start());
+        QtFleetClient client;
+        ConsoleCore core(&client);
+        UPDRAFT_COMPARE(client.setServer(QUrl(QStringLiteral("http://127.0.0.1:%1").arg(old.port())), "any"), QString());
+        QSignalSpy said(core.joinDesk(), &JoinDesk::said), notices(&core, &ConsoleCore::notice);
+        core.joinDesk()->load();
+        UPDRAFT_TRY(!core.joinDesk()->problem().isEmpty(), 10000);
+        UPDRAFT_COMPARE(core.joinDesk()->problem(), QString("This server is too old for that."));   // the page says it
+        REQUIRE((said.isEmpty() && notices.isEmpty()));
     }
 
     void severalVmsAndJobsAreOneQuestion()
@@ -816,10 +853,12 @@ public:
 UPDRAFT_CASE(TstConsoleCore, harmlessWorkGoesOnTheClick)
 UPDRAFT_CASE(TstConsoleCore, theRestIsStillAskedAbout)
 UPDRAFT_CASE(TstConsoleCore, withoutAKeyOrWhenItIsRefusedItIsAsked)
+UPDRAFT_CASE(TstConsoleCore, aSavedKeyIsUsedWithoutAQuestion)
 UPDRAFT_CASE(TstConsoleCore, aPickedKeyIsRememberedOnlyWhenAccepted)
 UPDRAFT_CASE(TstConsoleCore, aSecondClickIsNotASecondCommand)
 UPDRAFT_CASE(TstConsoleCore, anotherAccountsNumbersDoNotCount)
 UPDRAFT_CASE(TstConsoleCore, aServerThatIgnoresTheConditionIsNotBelieved)
+UPDRAFT_CASE(TstConsoleCore, whatIsAskedInTheBackgroundRaisesNoNotice)
 UPDRAFT_CASE(TstConsoleCore, severalVmsAndJobsAreOneQuestion)
 UPDRAFT_CASE(TstConsoleCore, oneMachineIsWokenAtOnceAndTwoAreAskedAbout)
 UPDRAFT_CASE(TstConsoleCore, aCommandGoesOutAgain)

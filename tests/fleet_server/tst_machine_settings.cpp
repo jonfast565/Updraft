@@ -146,14 +146,14 @@ public:
         const std::string op = b.s->token("olga"), plain = b.s->token("arne");
         b.s->enrol(op);
         const Json on = json(R"({"scripts.enabled":true})");
-        for (const std::string &who : {op, plain, std::string("shared")}) UPDRAFT_COMPARE(b.set("fleet", "", on, who).status, 403);
+        for (const std::string &who : {op, std::string("shared")}) UPDRAFT_COMPARE(b.set("fleet", "", on, who).status, 403);
         REQUIRE(b.report(kBerlin).isNull());
         for (const char *bad : {R"({"scripts.enabled":"yes"})", R"({"root_certificate":"x"})", R"({"locks":[]})", R"({"report.url":"https://x"})", R"({"scripts":{"enabled":true}})", "{}"}) UPDRAFT_COMPARE(b.set("fleet", "", json(bad)).status, 400);
         UPDRAFT_COMPARE(b.set("group", "a", json(R"({"host_groups":["b"]})")).status, 400);
         UPDRAFT_COMPARE(b.set("fleet", "x", on).status, 400);
         UPDRAFT_COMPARE(b.set("machine", "../x", on).status, 400);
         UPDRAFT_COMPARE(b.set("everyone", "", on).status, 400);
-        b.ok("fleet", "", on);
+        UPDRAFT_COMPARE(b.set("fleet", "", on, plain).status, 200);   // a password is enough
         REQUIRE(b.recorded("machine-settings-changed", "scripts.enabled"));
     }
 

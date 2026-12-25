@@ -61,7 +61,7 @@ USheet {
                     }
                 }
             }
-            KeyEntry { visible: sheet.desk.whyNotDecline === "" && sheet.desk.genuine; width: parent.width; model: sheet.desk.key }
+            KeyEntry { wanted: sheet.desk.whyNotDecline === "" && sheet.desk.genuine; width: parent.width; model: sheet.desk.key }
             UButton { objectName: "decline"; x: -7; kind: "quiet"; text: qsTr("Decline…"); enabled: sheet.desk.whyNotDecline === ""; why: sheet.desk.whyNotDecline; onClicked: declining.open() }
             UText { objectName: "reviewProblem"; width: parent.width; visible: text !== ""; text: sheet.desk.problem; color: Theme.tones[5]; Accessible.role: Accessible.AlertMessage; Accessible.name: text }
         }

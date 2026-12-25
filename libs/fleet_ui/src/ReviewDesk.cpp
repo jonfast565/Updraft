@@ -43,6 +43,7 @@ void ReviewDesk::open()
     if (!m_open) return;
     m_unread = m_trouble.isEmpty() ? ReviewKey::read(&*m_review, m_key.key()) : QString();
     facts(*m_review, &m_facts);
+    if (!m_unread.isEmpty()) m_key.offerOther();
     emit read();
 }
 
@@ -84,6 +85,7 @@ void ReviewDesk::approve()
     if (!m_open || !whyNot().isEmpty()) return;
     const auto key = keys::SigningKey::load(m_key.key());
     const CommandReview::Approval a = key.ok() ? m_review->approve(key.key, base::Time::now()) : CommandReview::Approval{{}, key.error};
+    if (a.body.empty()) m_key.offerOther();   // perhaps it gave the first signature
     m_problem = a.body.empty() ? QString::fromStdString(a.error) : m_key.accepted();
     if (!m_problem.isEmpty()) return emit changed();
     decide({PendingWatcher::Decision::Approve, QByteArray::fromStdString(a.body)});
