@@ -93,7 +93,9 @@ void DeskBroker::tick()
 {
     if (!m_offer) { m_timer.stop(); return; }
     const auto age = m_host.clock() - m_offer->stageAt;
-    if (!trayPresent()) return finish("failed", "tray-gone", "the Updraft app went away");
+    // one that was started anew says hello as well, but knows nothing of the session
+    const bool dropped = m_offer->stage != Stage::Offered && m_host.clock() - m_offer->heldAt >= kTrayGone;
+    if (!trayPresent() || dropped) return finish("failed", "tray-gone", "the Updraft app went away");
     if (m_offer->stage == Stage::Offered && age > kAnswerWithin) return finish("refused", "no-answer", "nobody answered");
     // the tray app ends a session itself; this is for one that no longer does
     if (m_offer->stage != Stage::Offered && age > std::chrono::minutes(m_offer->minutes + 6)) finish("failed", "timeout", "it did not end in time");
@@ -142,6 +144,7 @@ Json DeskBroker::offerJson() const
 Reply DeskBroker::hello(const Json &p)
 {
     m_tray = {m_host.clock(), p["state"].asString(), p["view"].asString(), p["control"].asString()};
+    if (current(p)) m_offer->heldAt = m_host.clock();
     Json notices = Json::Array{};
     for (const std::string &n : m_notices) notices.push(n);
     m_notices.clear();
@@ -164,7 +167,7 @@ Reply DeskBroker::answer(const Json &p)
         return Reply::fail("the request has expired");
     }
     m_offer->stage = Stage::Allowed;
-    m_offer->stageAt = m_host.clock();
+    m_offer->stageAt = m_offer->heldAt = m_host.clock();
     return Reply::ok();
 }
 

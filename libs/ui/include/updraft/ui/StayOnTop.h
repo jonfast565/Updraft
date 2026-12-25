@@ -6,7 +6,7 @@ class QWindow;
 namespace updraft::ui {
 
 // Makes a window show wherever the person is, as far as the system lets an app: on macOS on every Space and over
-// full-screen apps. Elsewhere the window flags already do it (a Wayland compositor decides for itself).
+// full-screen apps, on Haiku on every workspace. Elsewhere the window flags already do it (a Wayland compositor decides for itself).
 class UPDRAFT_UI_EXPORT StayOnTop {
 public:
     static void everywhere(QWindow *w);

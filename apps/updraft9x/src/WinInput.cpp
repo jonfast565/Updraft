@@ -83,8 +83,8 @@ bool WinInput::wheel(const InputEvent &e) const
     if (!byItself()) return false;
     const DWORD v = GetVersion();
     if ((v & 0xff) == 4 && (v >> 8 & 0xff) < 10 && NtSystem::version() == 0) return false;   // Windows 95
-    if (e.dy != 0) mouse(MOUSEEVENTF_WHEEL, 0, 0, LONG(-e.dy * WHEEL_DELTA));
-    if (e.dx != 0 && NtSystem::version() >= 6) mouse(0x1000, 0, 0, LONG(e.dx * WHEEL_DELTA));   // MOUSEEVENTF_HWHEEL
+    if (e.dy != 0) mouse(MOUSEEVENTF_WHEEL, 0, 0, LONG(-desk::WheelNotches::of(e.dy) * WHEEL_DELTA));
+    if (e.dx != 0 && NtSystem::version() >= 6) mouse(0x1000, 0, 0, LONG(desk::WheelNotches::of(e.dx) * WHEEL_DELTA));   // MOUSEEVENTF_HWHEEL
     return true;
 }
 

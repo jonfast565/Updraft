@@ -210,14 +210,6 @@ private:
         static constexpr int codes[] = {0x110, 0x111, 0x112, 0x116, 0x115};   // BTN_LEFT, RIGHT, MIDDLE, BACK, FORWARD
         return codes[int(b)];
     }
-    // Whole lines out of a scroll that may come in parts.
-    int lines(double *kept, double more)
-    {
-        *kept += more;
-        const int whole = int(*kept);
-        *kept -= whole;
-        return whole;
-    }
 
     bool post(const InputEvent &e, std::string *err)
     {
@@ -237,7 +229,7 @@ private:
         case InputEvent::Kind::Button: return said(m_portal->button(buttonCode(e.button), e.down));
         case InputEvent::Kind::Key: return said(m_portal->key(*code, e.down));
         case InputEvent::Kind::Scroll: {
-            const int down = lines(&m_wheelY, e.dy), right = lines(&m_wheelX, e.dx);
+            const int down = m_wheelY.add(e.dy), right = m_wheelX.add(e.dx);
             return said((down == 0 || m_portal->scroll(0, down)) && (right == 0 || m_portal->scroll(1, right)));
         }
         case InputEvent::Kind::Text: return said(typeByName(e.text));
@@ -276,7 +268,7 @@ private:
         case InputEvent::Kind::Button: return m_eis->button(buttonCode(e.button), e.down, err);
         case InputEvent::Kind::Key: return m_eis->key(code, e.down, err);
         case InputEvent::Kind::Scroll: {
-            const int down = lines(&m_wheelY, e.dy), right = lines(&m_wheelX, e.dx);
+            const int down = m_wheelY.add(e.dy), right = m_wheelX.add(e.dx);
             return (down == 0 && right == 0) || m_eis->scroll(right, down, err);
         }
         case InputEvent::Kind::Text: return m_eis->type(e.text, err);
@@ -296,7 +288,7 @@ private:
     bool m_control = false;
     std::atomic<bool> m_interrupted{false}, m_over{false};
     HeldInput m_held;
-    double m_wheelX = 0, m_wheelY = 0;
+    WheelNotches m_wheelX, m_wheelY;
     std::unique_ptr<PipeWireCapture> m_capture;
     std::atomic<int> m_wide{0}, m_high{0};
     EndedFn m_ended;

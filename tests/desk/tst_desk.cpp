@@ -89,6 +89,19 @@ public:
         REQUIRE(p.viewer.channel.open(b));                        // none of that moved the counter
     }
 
+    // The console says three lines for each notch of the wheel; the machine turns its own by one.
+    void threeLinesAreANotch()
+    {
+        UPDRAFT_COMPARE(WheelNotches::of(3), 1.0);
+        WheelNotches w;
+        UPDRAFT_COMPARE(w.add(3), 1);
+        UPDRAFT_COMPARE(w.add(-6), -2);
+        UPDRAFT_COMPARE(w.add(1), 0);
+        UPDRAFT_COMPARE(w.add(1.5), 0);
+        UPDRAFT_COMPARE(w.add(1), 1);
+        UPDRAFT_COMPARE(w.add(-3), 0);      // half a line was left
+    }
+
     void messagesReadBack()
     {
         using M = Messages;
@@ -466,6 +479,7 @@ public:
 UPDRAFT_CASE(TstDesk, bothSidesAgreeAndShowTheSameCode)
 UPDRAFT_CASE(TstDesk, replayReorderDropAndTamperingAreRefused)
 UPDRAFT_CASE(TstDesk, messagesReadBack)
+UPDRAFT_CASE(TstDesk, threeLinesAreANotch)
 UPDRAFT_CASE(TstDesk, tilesAreLosslessAndSmall)
 UPDRAFT_CASE(TstDesk, runTilesAreLossless)
 UPDRAFT_CASE(TstDesk, runTilesAreStrict)

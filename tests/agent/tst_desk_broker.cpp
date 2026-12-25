@@ -206,6 +206,29 @@ public:
         }
     }
 
+    // Updraft quit during a session and was started again at once: the new one says hello, but has no session.
+    void aSessionNobodyHasIsOver()
+    {
+        Rig r;
+        r.hello();
+        r.broker->start(r.session());
+        REQUIRE(!r.call("deskAnswer", Json().set("allow", true)).failed());
+        for (int i = 0; i < 3; ++i) {   // its own app keeps it, whoever else says hello
+            r.clock += std::chrono::seconds(10);
+            REQUIRE(!r.call("deskHello", Json().set("state", "active")).failed());
+            r.hello();
+        }
+        test::TestLoop::runFor(std::chrono::milliseconds(1200));
+        REQUIRE(r.broker->active());
+        r.clock += std::chrono::seconds(10);
+        r.hello();
+        r.clock += std::chrono::seconds(6);
+        r.hello();
+        UPDRAFT_TRY(r.results.contains("cmd-1"), 5000);
+        UPDRAFT_COMPARE(r.results["cmd-1"].second, std::string("tray-gone"));
+        UPDRAFT_COMPARE(r.broker->start(r.session()), std::string());   // free again
+    }
+
     void macroHistoryNeverHoldsItsText()
     {
         Rig r;
@@ -270,6 +293,7 @@ UPDRAFT_CASE(TstDeskBroker, ownersSettingsDecide)
 UPDRAFT_CASE(TstDeskBroker, trayAppMustBeThereAndAble)
 UPDRAFT_CASE(TstDeskBroker, aSessionFromOfferToEnd)
 UPDRAFT_CASE(TstDeskBroker, noAnswerRefusalAndExpiry)
+UPDRAFT_CASE(TstDeskBroker, aSessionNobodyHasIsOver)
 UPDRAFT_CASE(TstDeskBroker, macroHistoryNeverHoldsItsText)
 UPDRAFT_CASE(TstDeskBroker, onlyTheUserAtTheScreen)
 UPDRAFT_CASE(TstDeskBroker, configAndExecutor)

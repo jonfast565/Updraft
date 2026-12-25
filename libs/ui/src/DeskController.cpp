@@ -79,6 +79,7 @@ Json DeskController::status()
 {
     lookAtDesktop();
     Json s;
+    if (m_offer) s.set("id", id());   // still at it
     if (!m_desktop) return s.set("state", "unknown");
     const desk::Permissions p = m_desktop->permissions();
     // what the system can still ask the person for is not a reason to refuse yet

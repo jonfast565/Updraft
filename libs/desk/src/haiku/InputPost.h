@@ -13,7 +13,7 @@ struct InputPost {
 
     std::int32_t kind = 0;
     team_id owner = 0;                 // when it is gone, everything it held down is let go of
-    float x = 0, y = 0;                // Move: 0..1 of the screen; Scroll: lines
+    float x = 0, y = 0;                // Move: 0..1 of the screen; Scroll: notches
     std::uint32_t button = 0;          // Button: Haiku's own bit
     std::int32_t key = 0;              // Key: Haiku's key code
     std::uint32_t locks = 0;           // Key: the lock keys that are on

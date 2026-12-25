@@ -20,6 +20,7 @@ elseif(HAIKU)
   add_library(updraft_input MODULE src/haiku/InputDevice.cpp)
   set_target_properties(updraft_input PROPERTIES PREFIX "" SUFFIX "" OUTPUT_NAME updraft-input LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/apps/updraft")
   target_link_libraries(updraft_input PRIVATE be)
+  install(TARGETS updraft_input LIBRARY DESTINATION bin COMPONENT agent)   # beside the window, which gives it to the input_server
 else()
   include(DeskLinux.cmake)
 endif()

@@ -447,8 +447,8 @@ private:
         case InputEvent::Kind::Button: return button(e);
         case InputEvent::Kind::Scroll: {
             std::vector<INPUT> out;
-            if (e.dy != 0) out.push_back(mouse(MOUSEEVENTF_WHEEL, 0, 0, LONG(std::lround(-e.dy * WHEEL_DELTA))));
-            if (e.dx != 0) out.push_back(mouse(MOUSEEVENTF_HWHEEL, 0, 0, LONG(std::lround(e.dx * WHEEL_DELTA))));
+            if (e.dy != 0) out.push_back(mouse(MOUSEEVENTF_WHEEL, 0, 0, LONG(std::lround(-WheelNotches::of(e.dy) * WHEEL_DELTA))));
+            if (e.dx != 0) out.push_back(mouse(MOUSEEVENTF_HWHEEL, 0, 0, LONG(std::lround(WheelNotches::of(e.dx) * WHEEL_DELTA))));
             return out;
         }
         case InputEvent::Kind::Key: return keyPress(e);

@@ -452,7 +452,7 @@ private:
             static constexpr unsigned numbers[] = {1, 3, 2, 8, 9};
             return XTestFakeButtonEvent(d, numbers[int(e.button)], e.down, 0) != 0;
         }
-        case InputEvent::Kind::Scroll: return wheel(e.dy < 0 ? 4 : 5, e.dy) && wheel(e.dx < 0 ? 6 : 7, e.dx);
+        case InputEvent::Kind::Scroll: wheel(4, 5, m_wheelY.add(e.dy)); wheel(6, 7, m_wheelX.add(e.dx)); return true;
         case InputEvent::Kind::Key: {
             const auto code = KeyMap::evdev(e.usage);
             if (!code) { *err = "this key does not exist here"; return false; }
@@ -462,14 +462,13 @@ private:
         }
         return false;
     }
-    bool wheel(unsigned button, double lines)
+    void wheel(unsigned back, unsigned on, int notches)
     {
-        m_wheel[button - 4] += std::abs(lines);
-        for (; m_wheel[button - 4] >= 1; m_wheel[button - 4] -= 1) {
+        const unsigned button = notches < 0 ? back : on;
+        for (int i = std::abs(notches); i > 0; --i) {
             XTestFakeButtonEvent(m_x->d, button, True, 0);
             XTestFakeButtonEvent(m_x->d, button, False, 0);
         }
-        return true;
     }
 
     // Finds the key and the shift state that make each character in the current layout. A character the layout does
@@ -520,7 +519,7 @@ private:
     std::mutex m_lock, m_endedLock;
     std::unique_ptr<X> m_x;           // input and the monitor list
     HeldInput m_held;
-    double m_wheel[4] = {};           // parts of a line not sent yet
+    WheelNotches m_wheelX, m_wheelY;
     LinuxSession m_session;
     EndedFn m_ended;
     std::thread m_thread;

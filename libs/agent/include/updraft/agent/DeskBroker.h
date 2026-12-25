@@ -19,13 +19,13 @@ namespace updraft::agent {
 
 // The agent's half of screen sharing, control and macros. The agent cannot see a user's screen, so it checks a signed
 // desktop or macro command against the owner's settings and offers it to the tray app, which asks the person and does
-// the work. One offer at a time. The tray app's side of the conversation is handle(): deskHello (its state, sent every
-// few seconds), deskAnswer, deskSign, deskStarted and deskEnded.
+// the work. One offer at a time. The tray app's side of the conversation is handle(): deskHello (its state and which
+// offer it is busy with, sent every few seconds), deskAnswer, deskSign, deskStarted and deskEnded.
 class UPDRAFT_AGENT_EXPORT DeskBroker {
 public:
     using Clock = std::chrono::steady_clock;
     static constexpr auto kAnswerWithin = std::chrono::seconds(35);   // the tray app gives the person 30
-    static constexpr auto kTrayGone = std::chrono::seconds(15);       // no deskHello for this long
+    static constexpr auto kTrayGone = std::chrono::seconds(15);       // no deskHello for this long, or none from the one that has the session
 
     struct Options {
         AgentConfig::Desktop config;
@@ -65,6 +65,7 @@ private:
         Stage stage = Stage::Offered;
         int minutes = 0;
         Clock::time_point stageAt{};
+        Clock::time_point heldAt{};   // when a tray app last said that it has this one
         bool started = false;
         bool macro() const { return command.action == fleet::CommandAction::Macro; }
         std::string what() const;   // "control this screen", for the history

@@ -273,7 +273,7 @@ public:
         const Json page = b.read(id, b.kim);
         const std::string said = Bench::text(page);
         REQUIRE_MESSAGE((Text::contains(said, "the viewer ended it") && Text::contains(said, "typed 21 characters, 1 key press, 1 click")), said);
-        for (const std::string &there : {b.pc.line, page.dump(), b.pc.state().dump()}) REQUIRE(!Text::contains(there, "4711"));
+        for (const std::string &there : {b.pc.line, page.dump(), b.pc.state().dump()}) REQUIRE(!Text::contains(there, "door code"));   // no digits: ciphertext can hold any four by chance
         REQUIRE(!Text::contains(b.pc.line, "/v1/desk/"));                                 // not even what it is about can be read on the way
 
         // The next one, and the person ends it.

@@ -16,7 +16,7 @@ public:
     bool move(const PortalStream &stream, double x, double y, std::string *err);
     bool button(int code, bool down, std::string *err);
     bool key(int code, bool down, std::string *err);
-    bool scroll(int right, int down, std::string *err);   // lines
+    bool scroll(int right, int down, std::string *err);   // notches
     bool type(const std::string &utf8, std::string *err);
 
     struct Impl;

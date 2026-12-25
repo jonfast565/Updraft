@@ -14,6 +14,10 @@ QString program;   // kept from while the application was there
 
 Graphics::Graphics(int argc, char **argv, const QStringList &again) : m_arguments(again)
 {
+#ifdef Q_OS_HAIKU
+    // OpenGL is drawn by the processor there as well, by a driver that crashes now and then in a thread of its own.
+    if (!qEnvironmentVariableIsSet(kBackend)) qputenv(kBackend, "software");
+#endif
     for (int i = 1; i < argc; ++i) if (const QString a = QString::fromLocal8Bit(argv[i]); !again.contains(a)) m_arguments << a;
 }
 

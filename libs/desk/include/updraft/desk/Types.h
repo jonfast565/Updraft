@@ -82,6 +82,23 @@ struct UPDRAFT_DESK_EXPORT InputEvent {
     static InputEvent type(std::string utf8);
 };
 
+// A scroll is told in lines, and a wheel turns in notches of three. Where a system takes whole notches only, the rest waits for the next.
+class WheelNotches {
+public:
+    static constexpr double kLines = 3;
+    static double of(double lines) { return lines / kLines; }
+    int add(double lines)
+    {
+        m_kept += lines;
+        const int whole = int(m_kept / kLines);
+        m_kept -= whole * kLines;
+        return whole;
+    }
+
+private:
+    double m_kept = 0;
+};
+
 // What this desktop can do now, for whom it runs as. An empty reason means it is possible.
 struct Permissions {
     std::string view, control;    // why not: "unsupported...", in words for the person

@@ -7,7 +7,7 @@ class QQuickWindow;
 
 namespace updraft::quick_style {
 
-// Windows are drawn by the graphics card, or without one (virtual machines, remote desktops) by Qt's software renderer.
+// Windows are drawn by the graphics card, or without one (virtual machines, remote desktops, Haiku) by Qt's software renderer.
 // Make one first in main(): when the graphics cannot start, the program ends and this starts it again without them, after
 // everything it held (its tray icon, its single-instance lock) was let go.
 class UPDRAFT_QUICK_STYLE_EXPORT Graphics {
