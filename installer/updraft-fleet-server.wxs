@@ -29,14 +29,14 @@
 
     <Feature Id="Main" Title="Updraft Fleet Server" AllowAbsent="no">
       <Files Directory="BinFolder" Include="$(Payload)\bin\**">
-        <Exclude Files="$(Payload)\bin\updraft-fleet-server.exe" />
+        <Exclude Files="$(Payload)\bin\updraftfleetd.exe" />
       </Files>
       <ComponentRef Id="Server" />
       <ComponentRef Id="Registration" />
     </Feature>
 
     <Component Id="Server" Directory="BinFolder">
-      <File Id="updraft_fleet_server.exe" Source="$(Payload)\bin\updraft-fleet-server.exe" KeyPath="yes" />
+      <File Id="updraft_fleet_server.exe" Source="$(Payload)\bin\updraftfleetd.exe" KeyPath="yes" />
       <ServiceInstall Name="UpdraftFleetServer" DisplayName="Updraft fleet server" Description="Collects reports from Updraft agents and relays signed commands to them."
                       Type="ownProcess" Start="auto" ErrorControl="normal" Vital="yes" Account="NT AUTHORITY\LocalService"
                       Arguments="--service --config &quot;[CommonAppDataFolder]Updraft Fleet Server\server.json&quot;" />

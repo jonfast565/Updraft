@@ -1,4 +1,6 @@
 #include "updraft/agent/AgentEngine.h"
+#include "updraft/agent/ComputerProbe.h"
+#include "updraft/agent/OwnUpdate.h"
 #include "updraft/agent/Enrolment.h"
 #include "EngineJob.h"
 #include "updraft/agent/GuestProbe.h"
@@ -101,6 +103,8 @@ public:
     std::string startRestart(const fleet::Command &c) override { return m_e.startRestart(c); }
     std::string startCollect(const fleet::Command &c) override { return m_e.startCollect(c); }
     std::string sendWake(const fleet::Command &c) override { return m_e.sendWake(c); }
+    std::string scheduleScript(const fleet::Command &c) override { return m_e.scheduleScript(c); }
+    std::string takeMessage(const fleet::Command &c) override { return m_e.takeMessage(c); }
 private:
     // The job it queues streams its install log under the command's id.
     template <class F> bool asCommand(F f)
@@ -133,8 +137,6 @@ struct Has {
 
 
 namespace {
-const Version kAgentVersion(0, 1, 0);
-
 // The cached package is the one the signed manifest describes: same SHA-256 and size.
 struct CachedFile {
     static bool matches(const std::string &path, const Artifact &a)
@@ -292,6 +294,7 @@ AgentEngine::~AgentEngine()
 const ProductConfig *AgentEngine::productConfig(const std::string &name) const
 {
     for (const ProductConfig &p : m_config.products) if (p.name == name) return &p;
+    if (m_own && m_own->name == name) return &*m_own;
     const Chosen::Entry *e = m_chosen->find(name);
     return e && e->product.package.empty() ? &e->product : nullptr;
 }
@@ -346,6 +349,7 @@ bool AgentEngine::start(std::string *err)
         if (p.self && !bad.empty()) m_failedTarget[p.name] = bad;   // an automatic self-rollback is not retried on its own
     }
     m_selfUpdate->resume();
+    refreshOwn();
     resumeFetch();
     startBootServer();
     startNearby();
@@ -354,6 +358,8 @@ bool AgentEngine::start(std::string *err)
     startDeskBroker();
     startTerminalBroker();
     startRestartKeeper();
+    startTaskRunner();
+    startMessageKeeper();
     startBundleRunner();
     if (m_config.wakeSend) m_wakeSender = std::make_unique<WakeSender>(*m_scheduler, m_wakeTo);
     joinFleet();
@@ -781,6 +787,7 @@ void AgentEngine::applyPolicy(const Policy &policy)
     if (!deferral.empty() && deferral != "paused" && deferral != m_lastDeferral) log("info", {}, "automatic installs deferred: " + deferral);
     m_lastDeferral = deferral;
     const bool blocked = downloadsBlocked();
+    refreshOwn();   // a grant ends by itself
     for (const ProductConfig &pc : allProducts()) {
         if (removing(pc.name)) continue;
         if (!managed(pc.name) && !m_catalogue->grant(pc.name, m_now())) {   // it stays as it is, and gets nothing new
@@ -1159,7 +1166,7 @@ void AgentEngine::acceptManifest(Job &j, const std::string &bytes, const std::st
         failJob("verify", "manifest describes " + m->product + " " + m->version.toString() + ", expected " + j.spec.product + " " + j.spec.version);
         return;
     }
-    if (m->minAgent && *m->minAgent > kAgentVersion) { failJob("verify", "requires agent " + m->minAgent->toString() + " or newer"); return; }
+    if (m->minAgent && *m->minAgent > OwnUpdate::running()) { failJob("verify", "requires agent " + m->minAgent->toString() + " or newer"); return; }
     const Artifact *art = m->artifactFor(m_config.platform);
     if (!art) { failJob("verify", "no artifact for " + m_config.platform); return; }
     if (const std::string why = versionRefusal(j, *m); !why.empty()) { failJob("verify", why); return; }
@@ -1708,7 +1715,7 @@ void AgentEngine::queueReport(const Job &j, const std::string &outcome, const st
     const auto rec = m_db.product(j.spec.product);
     const ProductConfig *pc = productConfig(j.spec.product);
     base::Json r;
-    r.set("machine", machineHash()).set("platform", m_config.platform).set("agent", kAgentVersion.toString())
+    r.set("machine", machineHash()).set("platform", m_config.platform).set("agent", OwnUpdate::running().toString())
         .set("product", j.spec.product).set("from", j.from).set("version", j.spec.version)
         .set("channel", rec && !rec->channel.empty() ? rec->channel : (pc ? pc->channel : std::string()))
         .set("kind", j.spec.kind).set("automatic", j.spec.automatic).set("outcome", outcome)
@@ -1750,7 +1757,7 @@ void AgentEngine::maybeQueueTelemetry()
     m_cpuAtLastReport = cpu;
     in.machineHash = machineHash();
     for (const auto &[name, id] : m_catalogue->systemNames(systemManager(), m_now())) in.packages.push_back(name);
-    in.agentVersion = kAgentVersion.toString();
+    in.agentVersion = OwnUpdate::running().toString();
     if (m_vms) in.vms = m_vms->owned();
     base::Json r = TelemetryCollector::collect(m_config, in);
     r.set("ts", StoredValues::timeText(now));
@@ -1802,13 +1809,14 @@ void AgentEngine::maybeQueueState()
     for (const ProductConfig &pc : allProducts()) products.push(stateOf(pc));
     base::Json r;
     r.set("type", "state").set("machine", machineHash()).set("platform", m_config.platform)
-        .set("agent", kAgentVersion.toString()).set("products", std::move(products));
+        .set("agent", OwnUpdate::running().toString()).set("products", std::move(products));
     if (!m_config.hostGroups.empty()) {
         base::Json groups = base::Json::Array{};
         for (const std::string &g : m_config.hostGroups) groups.push(g);
         r.set("host_groups", std::move(groups));
     }
     TelemetryCollector::addName(m_config, &r);
+    if (m_config.report.details) r.set("computer", ComputerProbe::read().toJson());
     const std::string sig = base::Crypto::sha256Hex(r.dump());
     const base::TimePoint now = base::Time::now();
     const auto last = StoredValues::time(m_db.setting("state.report.ts"));
@@ -2241,6 +2249,62 @@ void AgentEngine::startRestartKeeper()
     host.changed = [this] { emitEvent("restartChanged", base::Json().set("restart", m_restarts ? m_restarts->view() : base::Json())); };
     m_restarts = std::make_unique<RestartKeeper>(*m_scheduler, m_config.restart, m_restarter.root, std::move(host));
     if (!saved.empty()) m_restarts->resume(saved);
+}
+
+std::string AgentEngine::scheduleScript(const fleet::Command &command)
+{
+    const std::string why = scriptRefusal(command.script);
+    if (!why.empty() && why != "busy") return why;
+    return m_tasks ? m_tasks->add(command, m_commandSignedBy) : "start";
+}
+
+void AgentEngine::startTaskRunner()
+{
+    TaskRunner::Host host;
+    host.now = [this] { return m_now(); };
+    host.trust = [this]() -> const Trust & { return m_trust->trust(); };
+    // an owner who takes no commands any more wants no scripts from earlier ones either
+    host.refusal = [this](const fleet::Script &s) { return m_config.report.commands ? scriptRefusal(s) : std::string("commands-off"); };
+    host.start = [this](const fleet::Command &run, const fleet::SignedBy &by) {
+        const fleet::SignedBy current = std::exchange(m_commandSignedBy, by);
+        const bool started = startScript(run);
+        m_commandSignedBy = current;
+        return started;
+    };
+    host.result = [this](const std::string &id, const std::string &outcome, const std::string &code) {
+        queueCommandResult(id, outcome, code);
+        m_scheduler->post([this] { flushReports(); });
+    };
+    host.save = [this](const std::string &state) { m_db.setSetting("scripts.tasks", state); };
+    host.log = [this](const std::string &level, const std::string &message) { log(level, {}, message); };
+    m_tasks = std::make_unique<TaskRunner>(*m_scheduler, machineHash(), std::move(host));
+    m_tasks->resume(m_db.setting("scripts.tasks"));
+}
+
+std::string AgentEngine::takeMessage(const fleet::Command &command)
+{
+    return m_messages ? m_messages->add(command.id, m_commandSignedBy.describe(), command.message, command.expires) : "messages-off";
+}
+
+void AgentEngine::startMessageKeeper()
+{
+    const std::string saved = m_db.setting("messages.waiting");
+    if (!m_config.messagesEnabled) {   // turned off since
+        MessageKeeper::abandon(saved, [this](const std::string &id) { reportSession(id, "refused", "messages-off"); });
+        m_db.setSetting("messages.waiting", {});
+        return;
+    }
+    MessageKeeper::Host host;
+    host.now = [this] { return m_now(); };
+    host.result = [this](const std::string &id, const std::string &outcome, const std::string &code) {
+        log("info", {}, "command " + id + " (message): " + code);
+        reportSession(id, outcome, code);
+        m_scheduler->post([this] { flushReports(); });
+    };
+    host.save = [this](const std::string &state) { m_db.setSetting("messages.waiting", state); };
+    host.changed = [this] { emitEvent("messagesChanged", base::Json::Object()); };
+    m_messages = std::make_unique<MessageKeeper>(*m_scheduler, std::move(host));
+    if (!saved.empty()) m_messages->resume(saved);
 }
 
 std::string AgentEngine::netbootRefusal(const fleet::Netboot &netboot) const

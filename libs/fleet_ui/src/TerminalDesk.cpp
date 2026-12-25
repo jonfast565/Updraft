@@ -37,7 +37,7 @@ TerminalDesk::TerminalDesk(ConsoleCore *core, const QString &machine, const QStr
 TerminalDesk::~TerminalDesk() { newTurn(); }
 
 // The machine's name stays first: the rest is the program's.
-QString TerminalDesk::title() const { return m_programsTitle.isEmpty() ? tr("%1 — Terminal").arg(m_name) : tr("%1 — Terminal — %2").arg(m_name, m_programsTitle); }
+QString TerminalDesk::title() const { return m_programsTitle.isEmpty() ? tr("%1 - Terminal").arg(m_name) : tr("%1 - Terminal - %2").arg(m_name, m_programsTitle); }
 
 QString TerminalDesk::reason(const QString &code) const
 {
@@ -48,7 +48,7 @@ QString TerminalDesk::reason(const QString &code) const
 QString TerminalDesk::howToCompare(const QString &, const QString &print) const
 {
     return tr("Run “updraftd fingerprint --config FILE” on the machine itself: it must print %1.\n"
-              "Do not go by what the fleet server or anyone on this connection says.").arg(print);
+              "Don't rely on the fleet server or anyone on this connection.").arg(print);
 }
 
 QString TerminalDesk::liveHint(bool capturing) const
@@ -265,8 +265,8 @@ QString TerminalDesk::reasonText(const QString &code)
         {"tls", tr("The certificate of the fleet server's relay is not trusted.")},
         {"refused", tr("The fleet server's relay does not know this session any more.")},
         {"taken", tr("Someone else is already in this session.")},
-        {"tampered", tr("The connection was tampered with on its way, so it was ended.")},
-        {"protocol", tr("The other side sent something this console does not understand.")},
+        {"tampered", tr("The connection was tampered with and closed.")},
+        {"protocol", tr("The other side sent data this console can't read.")},
         {"not-the-machine", tr("What answered is not this machine: its signature is wrong. Nothing was sent to it.")},
         {"codes-differ", tr("The keys differ, so what answered was not this machine. Nothing you typed was sent. Someone may be in between: check the fleet server.")}};
     return words.value(code, code.isEmpty() ? tr("The terminal ended.") : tr("The terminal ended (%1).").arg(code));

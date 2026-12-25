@@ -215,11 +215,11 @@ std::int64_t Retention::commands()
     if (!RetentionPolicy::limited(m_policy.commandsDays)) return 0;
     const std::string before = cutoff(*m_policy.commandsDays);
     const auto rows = m_db.query(
-        "SELECT c.id, c.action, c.targets FROM commands c WHERE c.expires < ? AND c.received < ? AND c.serial < (SELECT MAX(serial) FROM commands) "
+        "SELECT c.id, c.action, c.targets FROM commands c WHERE c.expires < ? AND c.received < ? AND COALESCE(c.runs_until, '') < ? AND c.serial < (SELECT MAX(serial) FROM commands) "
         "AND NOT EXISTS (SELECT 1 FROM command_results r WHERE r.command = c.id AND r.received >= ?) "
         "AND NOT EXISTS (SELECT 1 FROM install_logs l WHERE l.log = c.id AND l.updated >= ?) "
         "AND NOT EXISTS (SELECT 1 FROM removed_data d WHERE d.kind = 'output' AND d.id = c.id AND d.last_active >= ?) "
-        "AND NOT EXISTS (SELECT 1 FROM command_output o WHERE o.command = c.id) ORDER BY c.serial LIMIT 50", {before, before, before, before, before});
+        "AND NOT EXISTS (SELECT 1 FROM command_output o WHERE o.command = c.id) ORDER BY c.serial LIMIT 50", {before, before, before, before, before, before});
     if (!rows) return fail();
     if (rows->empty()) return 0;
     updraft::db::Transaction tx(m_db);
@@ -249,7 +249,7 @@ bool Retention::removeCommand(const std::string &id, const std::string &action, 
     return m_removed.mark(RemovedData::Kind::Command, id, {}, why, m_stamp) && m_db.execute("DELETE FROM commands WHERE id = ?", {id});
 }
 
-// Results whose command is gone, or that never had one here. A walk in key order, so no step reads the whole table.
+// Results whose command is gone, or that never had one here, and old runs of scheduled scripts. A walk in key order, so no step reads the whole table.
 std::int64_t Retention::orphanResults()
 {
     if (!RetentionPolicy::limited(m_policy.commandsDays)) return 0;
@@ -339,7 +339,8 @@ std::int64_t Retention::markers()
 {
     if (!m_db.execute("DELETE FROM removed_data WHERE (kind, id, machine) IN (SELECT d.kind, d.id, d.machine FROM removed_data d WHERE "
                       "(d.kind = 'output' AND NOT EXISTS (SELECT 1 FROM commands c WHERE c.id = d.id) "
-                      "AND NOT EXISTS (SELECT 1 FROM install_logs l WHERE l.log = d.id AND l.machine = d.machine)) "
+                      "AND NOT EXISTS (SELECT 1 FROM install_logs l WHERE l.log = d.id AND l.machine = d.machine) "
+                      "AND NOT EXISTS (SELECT 1 FROM command_results r WHERE r.command = d.id AND r.machine = d.machine AND r.parent IS NOT NULL)) "
                       "OR (d.kind <> 'output' AND d.at < ?) LIMIT ?)", {cutoff(kMarkerDays), kRows}))
         return fail();
     return m_db.changes();

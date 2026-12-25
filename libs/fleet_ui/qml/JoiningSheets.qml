@@ -130,7 +130,7 @@ Item {
         id: named
         objectName: "namesSheet"
         title: sheets.desk.namesTitle
-        words: qsTr("Only if you know that these names are right. A fleet server somebody broke into could have swapped them.")
+        words: qsTr("Only if you know these names are right. A hacked fleet server could have swapped them.")
         width: Math.min(520, sheets.most)
         stays: true
         verb: sheets.desk.namesVerb

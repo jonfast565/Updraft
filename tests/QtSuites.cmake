@@ -91,6 +91,7 @@ if(TARGET Qt6::Widgets)
   updraft_add_qt_test(tst_send SOURCES gui/fleet_ui/tst_send.cpp LIBS Updraft::fleet_ui updraft_fleetserver updraft_testsupport Qt6::Widgets Qt6::Quick)
   updraft_add_qt_test(tst_provisioning SOURCES gui/fleet_ui/tst_provisioning.cpp LIBS Updraft::fleet_ui updraft_fleetserver updraft_testsupport Qt6::Widgets Qt6::Quick)
   updraft_add_qt_test(tst_terminal_quick SOURCES gui/terminal/tst_terminal_quick.cpp LIBS Updraft::fleet_ui Updraft::ui Updraft::agent Updraft::terminal Updraft::desk_net Updraft::desk_relay updraft_fleetserver updraft_testsupport Qt6::Quick)
+  updraft_add_qt_test(tst_messages_ui SOURCES gui/ui/tst_messages_ui.cpp LIBS Updraft::ui Updraft::agent Updraft::io_curl Updraft::io_qt updraft_testsupport Qt6::Quick Qt6::Widgets)
   updraft_add_qt_test(tst_restart_ui SOURCES gui/ui/tst_restart_ui.cpp LIBS Updraft::ui Updraft::agent Updraft::io_curl Updraft::io_qt updraft_testsupport Qt6::Quick Qt6::Widgets)
   updraft_add_qt_test(tst_desk_quick SOURCES gui/desk/tst_desk_quick.cpp LIBS Updraft::fleet_ui Updraft::ui Updraft::agent Updraft::desk updraft_fleetserver updraft_testsupport
                       Updraft::io_curl Updraft::io_qt Qt6::Quick Qt6::Widgets)

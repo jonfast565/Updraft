@@ -66,6 +66,38 @@ public:
         }
     }
 
+    // A script with times of its own stays while it still runs somewhere; each run ages by itself, output and result.
+    void aScheduledScriptStaysWhileItsRunsAge()
+    {
+        for (const std::string &url : Store::urls()) {
+            Store s(url, limits(30, {}, 30));
+            fleet::Command c = Store::command("task", 1, CommandAction::RunScript, s.daysAgo(90));
+            c.schedule.emplace();
+            c.schedule->name = "Clean up";
+            c.schedule->kind = fleet::TaskSchedule::Kind::Every;
+            c.schedule->until = s.daysAgo(-5);
+            s.push(c, s.daysAgo(90));
+            s.result("task", "applied", "scheduled", true, 90);
+            const std::string old = fleet::TaskRun::id("task", s.daysAgo(60)), young = fleet::TaskRun::id("task", s.daysAgo(2));
+            for (const auto &[id, days] : {std::pair{old, 60}, std::pair{young, 2}}) {
+                s.output(id, 1, "x", days);
+                s.result(id, "applied", "", true, days);
+            }
+            s.script("newest", 2, 1);
+            s.sweep();
+            REQUIRE(s.has("task"));
+            REQUIRE(!s.hasOutput(old));
+            REQUIRE(s.hasOutput(young));
+            UPDRAFT_COMPARE(s.count("SELECT COUNT(*) FROM command_results WHERE command = ?", {old}), std::int64_t(0));
+            UPDRAFT_COMPARE((*s.queue->runs("task", {}))["runs"].size(), std::size_t(1));
+            UPDRAFT_COMPARE(s.queue->jobs(Store::kMachine)["jobs"][0]["task"].asString(), std::string("task"));
+            s.now += std::chrono::days(40);
+            s.sweep();
+            REQUIRE(!s.has("task"));
+            UPDRAFT_COMPARE(s.count("SELECT COUNT(*) FROM command_results WHERE command = ?", {young}), std::int64_t(0));
+        }
+    }
+
     // One day under the limit stays; the limit counts from the last thing that happened, not the first.
     void agesCountFromTheLastChange()
     {
@@ -633,6 +665,7 @@ private:
 UPDRAFT_CASE(TstRetention, nothingIsRemovedByDefault)
 UPDRAFT_CASE(TstRetention, everyKindAgesOutByItsOwnLimit)
 UPDRAFT_CASE(TstRetention, agesCountFromTheLastChange)
+UPDRAFT_CASE(TstRetention, aScheduledScriptStaysWhileItsRunsAge)
 UPDRAFT_CASE(TstRetention, commandsStillNeededStay)
 UPDRAFT_CASE(TstRetention, silentCommandsAgeOutUnfinished)
 UPDRAFT_CASE(TstRetention, theCapLeavesUnfinishedOutput)

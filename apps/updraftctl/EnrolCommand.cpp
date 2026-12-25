@@ -80,7 +80,7 @@ bool EnrolCommand::forAgent(Json *o, std::string *why) const
     return updraft::agent::AgentConfig::fromJson(o->dump(), why).has_value();
 }
 
-// Updates and the fleet server are at one address there: updraft-fleet-server --old-clients-port.
+// Updates and the fleet server are at one address there: updraftfleetd --old-clients-port.
 bool EnrolCommand::forOld(Json *o, std::string *why) const
 {
     using namespace updraft::lite;

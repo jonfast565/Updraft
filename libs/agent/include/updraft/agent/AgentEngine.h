@@ -43,6 +43,8 @@
 #include "updraft/agent/PackageRunner.h"
 #include "updraft/agent/PostureRunner.h"
 #include "updraft/agent/RestartKeeper.h"
+#include "updraft/agent/MessageKeeper.h"
+#include "updraft/agent/TaskRunner.h"
 #include "updraft/agent/VmRunner.h"
 #include "updraft/agent/DeskBroker.h"
 #include "updraft/agent/TerminalBroker.h"
@@ -151,6 +153,11 @@ public:
     std::string startRestart(const fleet::Command &command);
     std::string startCollect(const fleet::Command &command);
     std::string sendWake(const fleet::Command &command);
+    // A signed script with times of its own: scripts-off, interpreter or too-many ("" = it is planned).
+    std::string scheduleScript(const fleet::Command &command);
+    TaskRunner *tasks() { return m_tasks.get(); }
+    std::string takeMessage(const fleet::Command &command);
+    MessageKeeper *messages() { return m_messages.get(); }   // null while the owner's messages setting is off
     RestartKeeper *restarts() { return m_restarts.get(); }   // null while the owner's restart setting is off
     base::TimePoint now() const { return m_now(); }
     // How this machine is restarted, and as whom the agent runs: tests replace it before start(), so none ever restarts one.
@@ -234,7 +241,7 @@ private:
         bool held = false;          // paused by a signed command while it waits: pump() passes over it
     };
     // Work control (WorkControl.cpp): what a command id names here, and a handler for each op on each kind.
-    enum class WorkKind { None, Script, Fetch, FetchQueued, Install, InstallQueued, Packages, PackagesQueued, Vm, Restart, Collect };
+    enum class WorkKind { None, Script, Fetch, FetchQueued, Install, InstallQueued, Packages, PackagesQueued, Vm, Restart, Collect, Task };
     struct WorkRef {
         std::string command;
         int job = 0;   // the tray app's install job id, when there is no command
@@ -245,6 +252,9 @@ private:
     static const char *workKindName(WorkKind k);
     WorkKind workOf(const WorkRef &w) const;
     WorkAnswer controlRef(fleet::JobControl::Op op, const WorkRef &w, std::optional<base::TimePoint> until);
+    WorkAnswer taskStop(const WorkRef &w);
+    WorkAnswer taskPause(const WorkRef &w);
+    WorkAnswer taskGo(const WorkRef &w);
     WorkAnswer noJob(const WorkRef &) { return {"no-job"}; }
     WorkAnswer notStoppable(const WorkRef &) { return {"not-stoppable"}; }
     WorkAnswer notPausable(const WorkRef &) { return {"not-pausable"}; }
@@ -282,7 +292,9 @@ private:
     // agent.json's, else one chosen from the catalogue: allProducts() has copies, because a choice can go while they are looked through.
     const ProductConfig *productConfig(const std::string &name) const;
     std::vector<ProductConfig> allProducts() const;
-    bool managed(const std::string &name) const;       // named in agent.json
+    bool managed(const std::string &name) const;       // named in agent.json, or the agent itself
+    void refreshOwn();                                 // whether the agent keeps itself up to date (OwnUpdate)
+    void noteOwnVersion();
     struct Here {                                      // looked up once for all packages
         std::optional<Policy> policy;                  // none: nothing new may be installed now
         std::string manager;                           // the system's package manager, "" = none is used
@@ -471,6 +483,8 @@ private:
     void startDeskBroker();
     void startTerminalBroker();
     void startRestartKeeper();
+    void startTaskRunner();
+    void startMessageKeeper();
     void startBundleRunner();
     std::string workInTheWay() const;   // what a restart waits for
     void reportSession(const std::string &id, const std::string &outcome, const std::string &code);
@@ -509,6 +523,8 @@ private:
     std::string m_serverRefusal;                   // why the server turned the last request down, said once
     std::unique_ptr<ReportOutbox> m_outbox;     // fleet reports, on the same network manager
     io::Timer m_timer;
+    std::optional<ProductConfig> m_own;         // the agent as a product, while it may update itself
+    std::string m_ownSaid;                      // why it may not, as last logged
     std::unique_ptr<SelfUpdate> m_selfUpdate;   // after the db and scheduler it uses
     io::Timer m_dueTimer;                        // fires when a held release becomes installable (a schedule, a window)
     io::Timer m_openTimer;                       // runs while an update waits for its application to be closed
@@ -562,6 +578,8 @@ private:
     std::unique_ptr<TerminalBroker> m_terminal;
     Restarter m_restarter;
     std::unique_ptr<RestartKeeper> m_restarts;
+    std::unique_ptr<TaskRunner> m_tasks;        // scripts with times of their own
+    std::unique_ptr<MessageKeeper> m_messages;
     std::unique_ptr<BundleRunner> m_bundles;    // while the owner's collect is on
     std::unique_ptr<WakeLine> m_wake;           // while report.live is on; after the outbox and the intake it uses
     std::unique_ptr<DeskBroker> m_desk;         // screen sharing and macros, while the owner's desktop is on

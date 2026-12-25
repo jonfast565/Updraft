@@ -31,7 +31,7 @@ USheet {
             width: parent.width
             height: digits.height
             USelectable { id: digits; objectName: "grantFingerprint"; width: parent.width - 36; text: sheet.form.fingerprint; font.family: Theme.mono; font.pixelSize: Theme.small; wrapMode: TextEdit.WrapAtWordBoundaryOrAnywhere; Accessible.name: qsTr("Fingerprint: %1").arg(text) }
-            UInfo { anchors { right: parent.right; verticalCenter: digits.verticalCenter } about: qsTr("the fingerprint"); words: qsTr("Ask on another way than this server, by phone for example. Otherwise the server could slip in a key of its own.") }
+            UInfo { anchors { right: parent.right; verticalCenter: digits.verticalCenter } about: qsTr("the fingerprint"); words: qsTr("Ask outside this server, for example by phone. Otherwise the server could substitute its own key.") }
         }
     }
     UCheck { id: same; objectName: "compared"; visible: sheet.form.granting; width: parent.width; text: qsTr("I compared this fingerprint with whoever asked"); on: sheet.form.compared; onClicked: sheet.form.compared = !sheet.form.compared }

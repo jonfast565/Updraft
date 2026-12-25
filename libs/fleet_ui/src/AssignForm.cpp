@@ -162,7 +162,7 @@ QString AssignForm::reach() const
 QString AssignForm::unsure() const
 {
     if (!m_known || m_undetermined == 0) return {};
-    return m_undetermined == 1 ? tr("For 1 machine it can't be told. It is left out.") : tr("For %1 machines it can't be told. They are left out.").arg(m_undetermined);
+    return m_undetermined == 1 ? tr("1 machine can't be checked and is left out.") : tr("%1 machines can't be checked and are left out.").arg(m_undetermined);
 }
 
 QString AssignForm::verb() const { return m_known && !m_reached.isEmpty() ? tr("Assign to %1").arg(machines(m_reached.size())) : tr("Assign"); }

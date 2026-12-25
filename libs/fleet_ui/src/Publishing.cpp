@@ -111,7 +111,7 @@ void Publishing::prepare(const QString &file, Then then)
     run([file = file.toStdString(), copy](const PolicyPublisher &p) -> std::string {
         bool changed = false;
         if (copy) if (const std::string why = p.bringUpToDate(file, &changed); !why.empty()) return why;
-        if (changed) return "Somebody else changed the policy. Your copy is up to date again: look at this once more.";
+        if (changed) return "Somebody else changed the policy. Your copy is up to date again. Review this again.";
         std::string why;
         const auto local = PolicyFile::read(file, &why);
         return local ? p.check(*local) : why;

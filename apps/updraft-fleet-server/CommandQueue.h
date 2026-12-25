@@ -45,6 +45,9 @@
 //   GET  /admin/commands/<id>/script                  -> {"command", "action", "sent", "source":"server", "verified":false,
 //                                                         "script":{interpreter, body, args, timeout_sec, checks[]} | null, "body_sha256"}
 //                                                         the body of the stored envelope: the server's copy, which the reader checks
+//   GET  /admin/commands/<id>/runs[?machine=hex]      -> {"name", "schedule", "runs_until", "runs":[{command, machine, outcome, code, exit_code?, checks?, ...}]}
+//                                                         of a script with times of its own: each run reports under an id of its own,
+//                                                         "<id>.<slot>", which output and script take too; jobs names its "task"
 //   GET  /admin/commands/<id>/envelope                -> {"command", "envelope": as it was signed}: for signing it again; the reader checks it
 class CommandQueue {
 public:
@@ -79,6 +82,8 @@ public:
     // nullopt when there is no such command.
     std::optional<updraft::base::Json> machines(const std::string &id) const;
     std::optional<updraft::base::Json> output(const std::string &id, const std::string &machine, std::int64_t after) const;
+    // The runs of a scheduled script, newest first, at most kMaxJobs; machine "" = on all of them. nullopt: no such command, or it has no schedule.
+    std::optional<updraft::base::Json> runs(const std::string &id, const std::string &machine) const;
     static constexpr int kMaxInstallLogs = 50;   // listed per machine, newest first
     bool storeInstallLog(const updraft::base::Json &entry, const std::string &now) const;
     updraft::base::Json installs(const std::string &machine) const;
@@ -92,6 +97,7 @@ public:
     // The command in an envelope, its signatures not checked; nullopt and *why when malformed.
     static std::optional<updraft::fleet::Command> open(std::string_view envelope, std::string *why);
     std::string commandOf(const updraft::base::Json &result) const;   // its id, or the one with its payload_sha256
+    static std::string taskOrSelf(const std::string &id);   // the command that a run of a scheduled script belongs to
     static updraft::db::Value signersOf(const updraft::base::Json &result);
     static updraft::base::Json signersJson(const std::string &stored);
     static std::string subject(const updraft::fleet::Command &c);   // the product column: product, fetch file or netboot host names

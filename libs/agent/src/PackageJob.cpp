@@ -220,7 +220,7 @@ void PackageJob::holdOnWindows(const fleet::Packages &p, const Options &o, Outpu
     if (!h) { *r = {"failed", "output", "the answer about held updates was not understood", {}, 0}; return; }
     const bool all = p.op == fleet::Packages::Op::HoldUpdates && p.packages.empty();
     r->detail = "held " + std::to_string(h->held) + ", not offered yet " + std::to_string(h->waiting) + ", pause: " + h->pause;
-    if (all && h->pause != "set") *r = {"failed", "managed", "somebody else's policy already says when this machine gets its updates", {}, 0};
+    if (all && h->pause != "set") *r = {"failed", "managed", "another policy already controls when this machine gets its updates", {}, 0};
     else if (h->failed > 0) *r = {"failed", "exit", r->detail + "; Windows refused " + std::to_string(h->failed), {}, 0};
 }
 

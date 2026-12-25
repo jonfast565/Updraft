@@ -27,6 +27,7 @@
 #include "updraft/fleet/CommandSigner.h"
 #include "updraft/fleet/PackageVersion.h"
 #include "updraft/fleet/MachineTags.h"
+#include "updraft/fleet/TaskBook.h"
 #include "updraft/fleet/WakePlan.h"
 #include "updraft/fleet/RuleEngine.h"
 #include "updraft/fleet/RuleException.h"
@@ -549,6 +550,46 @@ public:
             fleet::WakePlan plan;
             if (!j || !fleet::WakePlan::read(*j, &plan)) continue;
             for (const auto &s : plan.sends) for (const std::string &m : s.wake.macs) REQUIRE(fleet::Wake::validMac(m));
+        }
+    }
+
+    void messagesAndSchedulesParseOrRejectCleanly()
+    {
+        ::updraft::test::Random rng(0x7A5C);
+        fleet::Command c;
+        c.account = "alex";
+        c.id = "t9"; c.serial = 5; c.action = fleet::CommandAction::RunScript; c.machines = {"0123456789abcdef"};
+        c.issued = std::chrono::floor<std::chrono::seconds>(base::Time::now()); c.expires = c.issued + std::chrono::hours(1);
+        c.script.interpreter = "sh";
+        c.script.body = "true";
+        fleet::TaskSchedule s;
+        s.name = "Clean up";
+        s.days = {1, 7};
+        s.until = c.issued + std::chrono::hours(24 * 30);
+        c.schedule = s;
+        const std::string task = fleet::CommandCodec::encode(c);
+        REQUIRE(fleet::CommandCodec::decode(task));
+        fleet::SignedBy by;
+        by.signers.push_back({"alex", {}, {}});
+        fleet::TaskBook book;
+        REQUIRE(book.add(c, by).empty());
+        const std::string kept = book.dump();
+        for (int i = 0; i < kTextIters; ++i) {
+            if (const auto d = fleet::CommandCodec::decode(mutate(rng, task)); d && d->schedule) {
+                REQUIRE(d->schedule->problem(d->issued).empty());
+                const auto next = d->schedule->next(d->issued, d->issued);
+                REQUIRE((!next || *next >= d->issued));
+            }
+            fleet::TaskBook other;
+            if (!other.restore(mutate(rng, kept))) REQUIRE(other.all().empty());
+        }
+        c.action = fleet::CommandAction::Message;
+        c.schedule.reset();
+        c.message = {"Printer moved", "2nd floor\nAsk", true};
+        const std::string message = fleet::CommandCodec::encode(c);
+        for (int i = 0; i < kTextIters; ++i) {
+            const auto d = fleet::CommandCodec::decode(mutate(rng, message));
+            if (d && d->action == fleet::CommandAction::Message) REQUIRE((fleet::UserMessage::titleProblem(d->message.title).empty() && fleet::UserMessage::textProblem(d->message.text).empty()));
         }
     }
 
@@ -1094,6 +1135,7 @@ UPDRAFT_CASE(TstFuzz, searchConditionsParseOrRejectCleanly)
 UPDRAFT_CASE(TstFuzz, tagListsParseOrRejectCleanly)
 UPDRAFT_CASE(TstFuzz, exceptionsParseOrRejectCleanly)
 UPDRAFT_CASE(TstFuzz, wakeCommandsParseOrRejectCleanly)
+UPDRAFT_CASE(TstFuzz, messagesAndSchedulesParseOrRejectCleanly)
 UPDRAFT_CASE(TstFuzz, collectCommandsAndArchivesParseOrRejectCleanly)
 UPDRAFT_CASE(TstFuzz, vulnerabilityRecordsParseOrRejectCleanly)
 UPDRAFT_CASE(TstFuzz, netbootCommandsParseOrRejectCleanly)

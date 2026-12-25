@@ -46,7 +46,7 @@ std::string TrayText::progressTimeText(const Json &p)
 
 std::string TrayText::working(const Json &p)
 {
-    std::string t = "Updraft — " + p["kind"].asString() + " " + p["product"].asString() + " " + p["version"].asString() + " ("
+    std::string t = "Updraft: " + p["kind"].asString() + " " + p["product"].asString() + " " + p["version"].asString() + " ("
                     + std::to_string(int(p["progress"].asNumber() * 100)) + "%)";
     if (p["of"].asInt() > 1) t += " · " + std::to_string(p["number"].asInt()) + " of " + std::to_string(p["of"].asInt());
     const bool download = p["phase"].asString() == "download";
@@ -59,14 +59,14 @@ std::string TrayText::working(const Json &p)
 
 std::string TrayText::tooltip(TrayState s, const Json &st, const Json &p)
 {
-    if (s == TrayState::Idle && st["nothingPublished"].asBool()) return "Updraft — nothing published yet";
+    if (s == TrayState::Idle && st["nothingPublished"].asBool()) return "Updraft: nothing published yet";
     switch (s) {
-    case TrayState::Offline: return "Updraft — update agent not running";
-    case TrayState::Idle: return "Updraft — up to date";
-    case TrayState::Checking: return "Updraft — checking for updates…";
-    case TrayState::Paused: return "Updraft — updates paused";
-    case TrayState::UpdateAvailable: return "Updraft — updates available";
-    case TrayState::Error: return "Updraft — " + st["lastCheckError"].asString();
+    case TrayState::Offline: return "Updraft: update agent not running";
+    case TrayState::Idle: return "Updraft: up to date";
+    case TrayState::Checking: return "Updraft: checking for updates…";
+    case TrayState::Paused: return "Updraft: updates paused";
+    case TrayState::UpdateAvailable: return "Updraft: updates available";
+    case TrayState::Error: return "Updraft: " + st["lastCheckError"].asString();
     case TrayState::Working: return working(p);
     }
     return {};
@@ -202,6 +202,7 @@ void AgentClient::fetch(const std::string &method, const Json &params, const cha
 void AgentClient::refresh()
 {
     fetch("status", Json::Object(), nullptr, &AgentClient::m_status, &Listener::statusChanged);
+    fetch("computer", Json::Object(), nullptr, &AgentClient::m_computer, &Listener::computerChanged);
     fetch("listProducts", Json::Object(), "products", &AgentClient::m_products, &Listener::productsChanged);
 }
 

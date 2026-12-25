@@ -64,7 +64,7 @@ public:
         REQUIRE(b.recorded("policy-signed", "promote app 1.0.0"));
         // two people at once: the second one looks again
         UPDRAFT_COMPARE(b.post("/admin/policy", one).status, 409);
-        REQUIRE(b.recorded("signing-refused", "Look at it again"));
+        REQUIRE(b.recorded("signing-refused", "Review it again"));
     }
 
     void signsOnlyWhatItMadeItself()
@@ -338,7 +338,7 @@ public:
         const std::string key = b.round().requests[0].fingerprint();
         REQUIRE((Text::contains(said, "waits: server-berlin") && Text::contains(said, key) && Text::contains(said, "new account")));
         CHECK_EQ(cert({"renew"}, {server, root}), 0);
-        CHECK(Text::contains(said, "without a look"));
+        CHECK(Text::contains(said, "needs a review first"));
         REQUIRE_MESSAGE(cert({"issue", key.substr(0, 16), "--service", "--may", "policy,settings,software", "--days", "20"}, {server, root}) == 0, said);
         REQUIRE_MESSAGE(policy({"promote", "app", "1.0.0", "--rollout", "5"}, b.admin) == 0, said);
         CHECK(Text::contains(said, "signed and published by"));

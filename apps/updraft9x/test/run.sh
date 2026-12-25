@@ -5,7 +5,7 @@
 #
 # Three machines run side by side: one for the quick cases, one for the installer that never ends and the vendor's own, and one
 # for the window, which leaves pictures of itself in build/win95-test/run/window/result. With QEMU=1 a fourth one gets its
-# updates from updraft-fleet-server, over HTTP and gopher.
+# updates from updraftfleetd, over HTTP and gopher.
 # A machine of its own opens the software that people can choose: its pictures are in build/win95-test/run/shelf/result. ONLY=shelf runs just that one,
 # and ONLY=find the one that searches the updates and the history.
 # With build/win9x-next, a client built with -DUPDRAFT_CLIENT_VERSION=0.2.0, one more machine replaces its client and window while
@@ -183,7 +183,7 @@ if [ -n "${QEMU:-}" ]; then
   publish server script "$OUT/files/SCRIPT.BAT" --arg one --arg two
   publish server tampered "$SETUP"
   printf 'X' | dd of="$OUT/server/UPDATES/releases/tampered/v1.0.0/$(basename "$SETUP")" bs=1 seek=500 conv=notrunc 2>/dev/null
-  "${FLEET:-$ROOT/build/mac-debug/apps/updraft-fleet-server/updraft-fleet-server}" --port 0 --updates "$OUT/server/UPDATES" --updates-port 0 --gopher-port 0 >"$OUT/server/log.txt" 2>&1 & SERVER=$!
+  "${FLEET:-$ROOT/build/mac-debug/apps/updraft-fleet-server/updraftfleetd}" --port 0 --updates "$OUT/server/UPDATES" --updates-port 0 --gopher-port 0 >"$OUT/server/log.txt" 2>&1 & SERVER=$!
   for _ in 1 2 3 4 5 6 7 8 9 10; do grep -qs gopher "$OUT/server/log.txt" && break; sleep 0.5; done
   port() { sed -n "s|^updates on $1://127.0.0.1:\\([0-9]*\\)/.*|\\1|p" "$OUT/server/log.txt" | tail -1; }
   PROXY='"proxy":"none",'

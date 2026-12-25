@@ -8,7 +8,9 @@
 #include "ThisComputer.h"
 #include "updraft/base/Crypto.h"
 #include "updraft/fleet_ui/SendDesk.h"
+#include "updraft/fleet_ui/SentCommand.h"
 #include "updraft/fleet_ui/SendForms.h"
+#include "updraft/fleet_ui/TimesForm.h"
 #include "updraft/secret_store/SecretStore.h"
 
 #include <QDir>
@@ -28,7 +30,7 @@ namespace {
 const QString kLab = "0123456789abcdef", kLobby = "fedcba9876543210";
 
 struct World {
-    Operator alex{"Alex", {"install", "restart", "packages", "check-now", "uninstall"}}, sam{"Sam", {"install"}};
+    Operator alex{"Alex", {"message", "install", "restart", "packages", "check-now", "uninstall"}}, sam{"Sam", {"install"}};
     test::ThisComputer here;   // knows no fleet yet
     test::TestFleet fleet;
     QTemporaryDir dir;
@@ -120,6 +122,73 @@ public:
         REQUIRE(w.desk.whyNot().contains("key"));
         w.desk.next();
         UPDRAFT_COMPARE(w.sent(), 0);
+    }
+
+    void aMessageIsCheckedAndArrives()
+    {
+        World w;
+        w.desk.begin({CommandAction::Message, {}, {}, std::nullopt, World::only(kLab)});
+        auto *form = w.desk.formOf<MessageForm>();
+        UPDRAFT_COMPARE(form->titleProblem(), QString());   // nothing is typed yet
+        REQUIRE(!w.desk.whyNot().isEmpty());
+        form->setTitle(QString(81, 'a'));
+        REQUIRE(!form->titleProblem().isEmpty());
+        form->setTitle("Printer moved");
+        form->setText(QString(501, 'a'));
+        REQUIRE(!form->textProblem().isEmpty());
+        form->setText("It is on the 2nd floor now.");
+        UPDRAFT_COMPARE(form->room(), QString("473 characters left"));
+        UPDRAFT_COMPARE(w.desk.sentence(), QString("Message: Printer moved"));
+        form->setUrgent(true);
+        UPDRAFT_COMPARE(w.desk.sentence(), QString("Urgent message: Printer moved"));
+        w.desk.next();
+        UPDRAFT_COMPARE(w.desk.step(), int(SendDesk::Review));
+        w.desk.key()->use(w.key(w.alex));
+        UPDRAFT_COMPARE(w.desk.whyNot(), QString());
+        w.desk.next();
+        UPDRAFT_TRY_COMPARE(w.sent(), 1, 10000);
+        w.client.refresh();
+        UPDRAFT_TRY_COMPARE(w.client.commands().size(), 1, 10000);
+        UPDRAFT_COMPARE(SentCommand::describe(w.client.commands()[0].toObject()), QString("Message: Printer moved"));
+        w.desk.begin({CommandAction::Message, {}, {}, std::nullopt, {}});
+        UPDRAFT_COMPARE(form->title() + form->text(), QString());   // the next one starts empty
+    }
+
+    void timesAreCheckedAsTheyAreTyped()
+    {
+        using Kind = fleet::TaskSchedule::Kind;
+        TimesForm f;
+        f.begin("clean.sh");
+        REQUIRE((!f.on() && f.problem().isEmpty() && !f.schedule()));
+        f.setOn(true);
+        UPDRAFT_COMPARE(f.problem(), QString());
+        const auto daily = f.schedule();
+        REQUIRE((daily && daily->kind == Kind::Daily && daily->atMinute == 180 && daily->windowMinutes == 120 && daily->days.empty()));
+        f.setName(" ");
+        REQUIRE((!f.nameProblem().isEmpty() && f.dateProblem().isEmpty()));
+        f.setName("Clean up");
+        for (const char *bad : {"", "3:00", "24:00", "03:00:00", "soon"}) { f.setTime(bad); REQUIRE_MESSAGE(!f.timeProblem().isEmpty(), bad); }
+        f.setTime("22:30");
+        f.toggleDay(0);
+        f.toggleDay(4);
+        f.toggleDay(4);
+        for (const char *bad : {"", "2026-13-01", "2020-01-01", "2099-01-01", "1.2.2027"}) { f.setDate(bad); REQUIRE_MESSAGE(!f.dateProblem().isEmpty(), bad); REQUIRE(!f.schedule()); }
+        const QDate last = QDate::currentDate().addDays(10);
+        f.setDate(last.toString(Qt::ISODate));
+        const auto s = f.schedule();
+        REQUIRE(s);
+        REQUIRE((s->atMinute == 22 * 60 + 30 && s->days == std::set<int>{1} && s->name == "Clean up"));
+        TimesForm same;   // sent again, it starts from the same
+        same.begin("other", s);
+        REQUIRE(same.schedule() == s);
+        UPDRAFT_COMPARE(same.date(), last.toString(Qt::ISODate));
+        f.setKind(TimesForm::Once);
+        UPDRAFT_COMPARE(f.date(), QDate::currentDate().addDays(1).toString(Qt::ISODate));
+        REQUIRE((f.schedule() && f.schedule()->kind == Kind::Once));
+        f.setKind(TimesForm::Every);
+        f.setTime("nonsense");   // it has none
+        f.setInterval(0);
+        REQUIRE((f.schedule() && f.schedule()->everyMinutes == 15));
     }
 
     void itIsSignedAndArrives()
@@ -325,6 +394,8 @@ public:
 };
 
 UPDRAFT_CASE(TstSend, eachStepSaysWhatItNeeds)
+UPDRAFT_CASE(TstSend, aMessageIsCheckedAndArrives)
+UPDRAFT_CASE(TstSend, timesAreCheckedAsTheyAreTyped)
 UPDRAFT_CASE(TstSend, itIsSignedAndArrives)
 UPDRAFT_CASE(TstSend, whatIsLostHasToBeAgreedTo)
 UPDRAFT_CASE(TstSend, aProductIsRemovedOnlyWhenThatIsAgreedTo)

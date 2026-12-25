@@ -62,7 +62,7 @@ void Webhook::sendNext()
     r.body = m_queue.front();
     r.timeoutMs = int(m_opt.timeout.count());
     r.setHeader("Content-Type", "application/json");
-    r.setHeader("User-Agent", "updraft-fleet-server");
+    r.setHeader("User-Agent", "updraftfleetd");
     r.setHeader("X-Updraft-Signature", signature(r.body, m_opt.secret));
     auto status = std::make_shared<int>(0);
     io::HttpClient::Handlers h;

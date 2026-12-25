@@ -273,7 +273,7 @@ void AccountsDesk::resetFactor()
     if (!person() || !whyNotResetFactor().isEmpty() || !m_ask) return;
     m_sessions.load([this, of = m_chosen](bool known) {
         if (of != m_chosen) return;
-        const QString words = tr("Turn off the second factor of “%1”? Until they set up a new one, their password alone signs them in: make sure it was them who asked.").arg(user());
+        const QString words = tr("Turn off the second factor of “%1”? Until they set up a new one, they need only a password. Check that they asked for this.").arg(user());
         m_ask({tr("Reset second factor"), words + u' ' + ending(known), tr("Turn off")}, [this, to = path("/reset-two-factor")] { send("POST", to, {}, tr("The second factor is off.")); });
     });
 }
@@ -359,8 +359,8 @@ int AccountsDesk::without(const QString &role) const
 
 QString AccountsDesk::lost(const QString &rule, bool on) const
 {
-    if (rule == kShared) return on ? tr("Whoever has the shared token is an admin, and nobody can tell who used it.") : tr("Whatever uses the shared token is refused from then on.");
-    if (rule == kCompanyOnly) return on ? tr("Passwords count no longer, except for admins with a second factor.") : tr("Every account with a password can sign in with it.");
+    if (rule == kShared) return on ? tr("Anyone with the shared token is an admin, and its use can't be traced.") : tr("Whatever uses the shared token is refused from then on.");
+    if (rule == kCompanyOnly) return on ? tr("Passwords stop working, except for admins with a second factor.") : tr("Every account with a password can sign in with it.");
     const QString role = rule.mid(kFactor.size());
     if (!on) return tr("A password alone signs in accounts with the role %1.").arg(role);
     const int n = without(role);

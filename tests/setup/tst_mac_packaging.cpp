@@ -76,7 +76,7 @@ SectionEnd
         const Ran r = run(UPDRAFTCTL_EXE, {"macapp", pkg, "-o", app, "--stub", UPDRAFT_SETUP_EXE, "--deploy-tool", MACDEPLOYQT_EXE});
         REQUIRE_MESSAGE(r.code == 0, (r.out).c_str());
         const std::string c = app + "/Contents";
-        for (const char *f : {"/Info.plist", "/MacOS/Setup", "/Resources/setup.upkg", "/Resources/AppIcon.icns", "/Frameworks/QtCore.framework", "/Frameworks/libupdraft_setup.0.dylib"})
+        for (const char *f : {"/Info.plist", "/MacOS/Setup", "/Resources/setup.upkg", "/Resources/AppIcon.icns", "/Frameworks/QtCore.framework", "/Frameworks/libupdraft_setup.dylib"})
             REQUIRE_MESSAGE(::updraft::test::FileInfo::exists(c + f), f);
         UPDRAFT_COMPARE(updraft::test::readAll(c + "/Resources/setup.upkg"), updraft::test::readAll(pkg));
         UPDRAFT_COMPARE(::updraft::base::Text::trimmed(run("/usr/bin/plutil", {"-extract", "CFBundleIdentifier", "raw", c + "/Info.plist"}).out), std::string("com.example.acme.setup"));

@@ -29,7 +29,7 @@ Nothing has to be kept or repeated for a client that was away. A lost hint costs
 | Events | `POST` with `Accept: text/event-stream` | `data: {...}` per hint; a comment line every 25 s |
 | Long polling | `POST` with `Accept: application/json` | one object, after at most 50 s; then ask again |
 
-An open console keeps nobody signed in, and its line ends with the sign-in.
+An open console does not extend a sign-in, and its line ends with it.
 
 ## Terminals and screen sharing
 The relay (`--desk`, see [desktop.md](desktop.md)) passes sealed messages between the two sides at `/v1/desk/<session>/agent` and `/viewer`.

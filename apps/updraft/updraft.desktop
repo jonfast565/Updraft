@@ -6,3 +6,4 @@ Exec=updraft
 Icon=updraft
 Categories=System;Utility;
 Terminal=false
+StartupWMClass=updraft

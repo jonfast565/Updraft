@@ -102,7 +102,7 @@ void Commands::finish(const Waiting &w, const Outcome &o, Json result)
     const std::string action = fleet::CommandCodec::actionName(w.command.action);
     Json keys = Json::Array{};
     for (const fleet::Signer &s : w.by.signers) keys.push(s.fingerprint);
-    result.set("type", "command_result").set("machine", m_machine).set("command", w.command.id).set("outcome", o.outcome).set("code", o.code).set("signers", std::move(keys)).set("final", true);
+    result.set("type", "command_result").set("machine", m_machine).set("command", w.command.id).set("outcome", o.outcome).set("code", o.code).set("signers", std::move(keys)).set("final", o.code != "queued");   // its end comes when somebody saw it
     m_state.report(result.dump());
     m_state.commands.last = Engine::when(m_host.now()) + ", " + action + " by " + w.by.describe() + ": " + o.outcome + (o.code.empty() ? "" : " (" + o.code + ")");
     std::erase(m_state.commands.open, w.command.id);
@@ -120,7 +120,9 @@ Commands::Outcome Commands::obey(Waiting &w, const Updates &updates, Json *resul
     case CommandAction::Install: return updates.install(w.command);
     case CommandAction::Rollback: return updates.rollBack(w.command);
     case CommandAction::Uninstall: return updates.uninstall(w.command);
-    case CommandAction::RunScript: return script(w, result);
+    case CommandAction::RunScript: return w.command.schedule ? schedule(w) : script(w, result);
+    case CommandAction::Message: return message(w);
+    case CommandAction::Job: return control(w.command.job);
     case CommandAction::Collect: return collect(w);
     case CommandAction::Desktop: {
         std::string said;
@@ -204,6 +206,108 @@ Commands::Outcome Commands::script(const Waiting &w, Json *result)
     put(w, SealedOutput::kEnd, Json().set("outcome", o.outcome).set("code", code).set("exit_code", r.exitCode).set("bytes", count).dump());
     result->set("exit_code", r.exitCode).set("timed_out", r.end == RunResult::End::TimedOut).set("bytes", count).set("truncated", cut).set("checks", std::move(checks));
     return o;
+}
+
+// ---------------------------------------------------------------- scripts with times of their own
+
+bool Commands::keepTasks()
+{
+    m_state.tasks = m_tasks.dump();
+    std::string why;
+    return m_save(&why);
+}
+
+void Commands::tell(const std::string &id, const Outcome &o)
+{
+    m_state.report(Json().set("type", "command_result").set("machine", m_machine).set("command", id).set("outcome", o.outcome).set("code", o.code).set("final", true).dump());
+}
+
+Commands::Outcome Commands::schedule(const Waiting &w)
+{
+    std::string file;
+    if (const std::string no = scriptRefusal(w.command.script, &file); !no.empty()) return {"refused", no};
+    if (const std::string no = m_tasks.add(w.command, w.by); !no.empty()) return {"refused", no};
+    if (keepTasks()) return {"applied", "scheduled"};
+    m_tasks.remove(w.command.id);
+    m_state.tasks = m_tasks.dump();
+    return {"failed", "state"};
+}
+
+Commands::Outcome Commands::control(const fleet::JobControl &job)
+{
+    using Op = fleet::JobControl::Op;
+    if (!m_tasks.find(job.command)) return {"refused", "no-job"};
+    if (job.op == Op::Stop) return endTask(job.command, {"applied", "task-stopped"}), Outcome{"applied", ""};
+    const bool pause = job.op == Op::Pause;
+    if (!m_tasks.setPaused(job.command, pause)) return {"refused", pause ? "already-paused" : "not-paused"};
+    keepTasks();
+    tell(job.command, {"applied", pause ? "task-paused" : "scheduled"});
+    return {"applied", ""};
+}
+
+void Commands::endTask(const std::string &id, const Outcome &o)
+{
+    m_tasks.remove(id);
+    keepTasks();
+    tell(id, o);
+}
+
+// Each at most once a check, however long that takes.
+void Commands::runTasks()
+{
+    for (std::size_t left = m_tasks.all().size(); left > 0; --left) {
+        const auto *next = m_tasks.due(m_host.now());
+        if (!next) break;
+        runTask(fleet::ScheduledTask(*next));
+    }
+    const auto over = m_tasks.takeOver(m_host.now());
+    if (over.empty()) return;
+    keepTasks();
+    for (const fleet::ScheduledTask &t : over) tell(t.id, t.last ? Outcome{"applied", "task-ended"} : Outcome{"failed", "task-missed"});
+}
+
+// The slot is written down as used first: a computer that goes off in the middle does not run it a second time.
+void Commands::runTask(const fleet::ScheduledTask &task)
+{
+    using Standing = fleet::TaskBook::Standing;
+    Waiting run;
+    const Standing standing = fleet::TaskBook::standing(task, m_trust, m_machine, m_host.now(), &run.by);
+    if (standing == Standing::Ended) return endTask(task.id, {"refused", "not-allowed"});
+    run.command.action = CommandAction::RunScript;
+    run.command.script = task.script;
+    run.command.id = m_tasks.begin(task.id, *task.due(m_host.now()));
+    m_state.commands.open.push_back(run.command.id);
+    if (!keepTasks()) { std::erase(m_state.commands.open, run.command.id); return; }
+    m_seq = 0;
+    Json result;
+    const Outcome o = !m_config.report.commands ? Outcome{"refused", "commands-off"} : standing == Standing::Wait ? Outcome{"refused", "certificate-ended"} : script(run, &result);
+    finish(run, o, std::move(result));
+}
+
+// ---------------------------------------------------------------- messages
+
+Commands::Outcome Commands::message(const Waiting &w)
+{
+    if (!m_config.messages) return {"refused", "messages-off"};
+    if (!m_host.tellsPeople()) return {"refused", kOldSystem};
+    if (m_state.messages.size() >= State::kMaxMessages) return {"refused", "too-many"};
+    m_state.messages.push_back({w.command.id, w.by.describe(), w.command.message.title, w.command.message.text, w.command.expires});
+    return {"applied", "queued"};
+}
+
+// While nobody is there they wait for the next check, until the command that brought them is over.
+void Commands::tellPeople()
+{
+    bool there = m_host.canTell();
+    for (const State::Message &m : std::vector<State::Message>(m_state.messages)) {
+        const bool late = m.expires <= m_host.now();
+        const bool seen = !late && m_config.messages && there && m_host.tell({m.by, m.title, m.text});
+        if (!late && m_config.messages && !seen) { there = false; continue; }
+        std::erase_if(m_state.messages, [&m](const State::Message &one) { return one.id == m.id; });
+        tell(m.id, seen ? Outcome{"applied", "shown"} : Outcome{"failed", "not-shown"});
+        std::string why;
+        m_save(&why);
+    }
 }
 
 Commands::Outcome Commands::collect(const Waiting &w)

@@ -18,8 +18,8 @@ Column {
     UBar { objectName: "allBar"; width: parent.width; visible: row.page.overall >= 0; value: row.page.overall; name: qsTr("All packages") }
     Row {
         spacing: 8
-        UButton { objectName: "resume"; kind: "main"; visible: row.page.holding; text: qsTr("Resume"); glyph: UIcon.Play; enabled: row.page.canResume; why: qsTr("It is still coming to a halt."); onClicked: row.page.resume() }
-        UButton { objectName: "hold"; visible: !row.page.holding; text: qsTr("Pause"); glyph: UIcon.Pause; enabled: row.page.canPause; why: qsTr("It cannot hold at this step."); onClicked: if (row.settled()) row.page.pause() }
-        UButton { objectName: "stop"; text: qsTr("Stop…"); enabled: row.page.canStop; why: qsTr("It cannot be cut short safely at this step."); onClicked: if (row.settled()) row.page.begin(ProductPage.Stop) }
+        UButton { objectName: "resume"; kind: "main"; visible: row.page.holding; text: qsTr("Resume"); glyph: UIcon.Play; enabled: row.page.canResume; why: qsTr("It is still stopping."); onClicked: row.page.resume() }
+        UButton { objectName: "hold"; visible: !row.page.holding; text: qsTr("Pause"); glyph: UIcon.Pause; enabled: row.page.canPause; why: qsTr("It can't pause at this step."); onClicked: if (row.settled()) row.page.pause() }
+        UButton { objectName: "stop"; text: qsTr("Stop…"); enabled: row.page.canStop; why: qsTr("It can't be stopped safely at this step."); onClicked: if (row.settled()) row.page.begin(ProductPage.Stop) }
     }
 }

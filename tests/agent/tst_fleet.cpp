@@ -1,4 +1,4 @@
-// Fleet reports: agents report each job to updraft-fleet-server (queued while it is unreachable), admins read the
+// Fleet reports: agents report each job to updraftfleetd (queued while it is unreachable), admins read the
 // summary with updraftctl fleet status, and policy promote/rollout warn when the newest version fails too often.
 #include "AgentFixture.h"
 #include "updraft/base/Time.h"
@@ -780,6 +780,16 @@ public:
         REQUIRE(runUntilIdle(e));
         UPDRAFT_TRY(e.db().pendingReportCount() == 0 && ::updraft::base::Text::contains(FleetServerTest::bodies(s), "hostname"), 10000);
         REQUIRE(::updraft::base::Text::contains(FleetServerTest::bodies(s), "Front desk"));
+        REQUIRE(!::updraft::base::Text::contains(FleetServerTest::bodies(s), "\"computer\""));   // its own switch (report.details)
+        s.clearReceivedBodies();
+        cfg.report.details = true;
+        cfg.stateDir = f.root + "/state3";
+        ::updraft::test::Dir().mkpath(cfg.stateDir);
+        REQUIRE(writeFile(cfg.stateDir + "/machine.json", ::updraft::test::readAll(f.config().stateDir + "/machine.json")));
+        TestEngine told(cfg);
+        REQUIRE_MESSAGE(told.start(&engineErr), engineErr.c_str());
+        REQUIRE(runUntilIdle(told));
+        UPDRAFT_TRY(::updraft::base::Text::contains(FleetServerTest::bodies(s), "\"computer\""), 10000);
     }
 
     // Posture has its own opt-in: never collected without it, sent alone without telemetry, and in the same entry with it.

@@ -89,6 +89,12 @@ Every field has one type, and the type decides the operators and the form of the
 | `os.updates_on_hold` | Whether anybody holds Windows' updates back (Windows, with report.posture on) | choice (`"yes"`, `"no"`) | `os.updates_on_hold` | `==`, `!=`, `exists`, `missing` |
 | `os.updates_held` | The KB numbers this agent holds back, all, or none (Windows, with report.posture on) | text | `os.updates_held` | `==`, `!=`, `contains`, `startswith`, `exists`, `missing` |
 | `os.last_boot` | How long ago the system started, as of the report (with report.posture on) | duration (reported in s) | `os.last_boot` | `==`, `!=`, `<`, `<=`, `>`, `>=`, `exists`, `missing` |
+| `computer.name` | What it is called on its network | text | `computer.name` | `==`, `!=`, `contains`, `startswith`, `exists`, `missing` |
+| `computer.maker` | Who built it | text | `computer.maker` | `==`, `!=`, `contains`, `startswith`, `exists`, `missing` |
+| `computer.model` | Its model, e.g. OptiPlex 7010 | text | `computer.model` | `==`, `!=`, `contains`, `startswith`, `exists`, `missing` |
+| `computer.serial` | Its serial number | text | `computer.serial` | `==`, `!=`, `contains`, `startswith`, `exists`, `missing` |
+| `computer.processor` | Its processor | text | `computer.processor` | `==`, `!=`, `contains`, `startswith`, `exists`, `missing` |
+| `computer.user` | The account of who is signed in | text | `computer.user` | `==`, `!=`, `contains`, `startswith`, `exists`, `missing` |
 | `security.disk_encryption` | The whole system volume is encrypted (FileVault, BitLocker, LUKS) | choice (`"on"`, `"off"`) | `security.disk_encryption` | `==`, `!=`, `exists`, `missing` |
 | `security.firewall` | The OS firewall filters incoming connections | choice (`"on"`, `"off"`) | `security.firewall` | `==`, `!=`, `exists`, `missing` |
 | `security.secure_boot` | UEFI Secure Boot (always unknown on macOS) | choice (`"on"`, `"off"`) | `security.secure_boot` | `==`, `!=`, `exists`, `missing` |

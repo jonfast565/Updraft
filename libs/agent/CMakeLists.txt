@@ -15,6 +15,9 @@ updraft_add_library(agent
           src/MachineIdentity.cpp include/updraft/agent/MachineIdentity.h src/Joining.cpp include/updraft/agent/Joining.h src/CentralSettings.cpp include/updraft/agent/CentralSettings.h src/Enrolment.cpp include/updraft/agent/Enrolment.h
           src/Catalogue.cpp include/updraft/agent/Catalogue.h src/Chosen.cpp include/updraft/agent/Chosen.h src/Removal.cpp include/updraft/agent/Removal.h
           src/SoftwareIcons.cpp include/updraft/agent/SoftwareIcons.h src/Software.cpp src/PortalEndpoint.cpp include/updraft/agent/PortalEndpoint.h
+          src/TaskRunner.cpp include/updraft/agent/TaskRunner.h src/MessageKeeper.cpp include/updraft/agent/MessageKeeper.h src/MessageEndpoint.cpp include/updraft/agent/MessageEndpoint.h
+          src/ComputerProbe.cpp include/updraft/agent/ComputerProbe.h
+          src/OwnUpdate.cpp include/updraft/agent/OwnUpdate.h
           src/WakeLine.cpp include/updraft/agent/WakeLine.h
           src/TrustKeeper.cpp include/updraft/agent/TrustKeeper.h src/CommandIntake.cpp include/updraft/agent/CommandIntake.h
           src/DeskBroker.cpp include/updraft/agent/DeskBroker.h src/DeskEndpoint.cpp include/updraft/agent/DeskEndpoint.h
@@ -22,8 +25,9 @@ updraft_add_library(agent
   PUBLIC_LIBS Updraft::fleet Updraft::sealed Updraft::model Updraft::state Updraft::github Updraft::transfer Updraft::uds_runtime
               Updraft::uds_persist Updraft::setup Updraft::swap Updraft::ipc Updraft::io Updraft::httpserver Updraft::live Updraft::terminal Updraft::mac_apps
   PRIVATE_LIBS Updraft::certs Updraft::io_curl Updraft::pugixml Updraft::bundle Updraft::sealed_script)
+target_compile_definitions(updraft_agent PRIVATE UPDRAFT_VERSION="${PROJECT_VERSION}")
 if(WIN32)
-  target_link_libraries(updraft_agent PRIVATE ole32 oleaut32 wbemuuid advapi32 wintrust crypt32 iphlpapi ws2_32)   # PostureWindows.cpp: COM, WMI, the registry; Authenticode.cpp
+  target_link_libraries(updraft_agent PRIVATE ole32 oleaut32 wbemuuid advapi32 wintrust crypt32 iphlpapi ws2_32 wtsapi32)   # PostureWindows.cpp: COM, WMI, the registry; Authenticode.cpp
 elseif(APPLE)
-  target_link_libraries(updraft_agent PRIVATE "-framework IOKit" "-framework CoreFoundation")   # NetworkCards.cpp
+  target_link_libraries(updraft_agent PRIVATE "-framework IOKit" "-framework CoreFoundation" "-framework SystemConfiguration")   # NetworkCards.cpp, ComputerProbe.cpp
 endif()

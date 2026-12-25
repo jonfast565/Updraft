@@ -334,9 +334,9 @@ QString MachineSettingsDesk::whyNotChange() const
 {
     if (const QString why = whyNotSet(); !why.isEmpty()) return why;
     if (m_chosen.isEmpty()) return tr("Choose a setting.");
-    if (m_chosen == u"categories") return tr("A machine's categories are set where the machines are, not as a setting.");
+    if (m_chosen == u"categories") return tr("Categories are not a setting. Set them with the machine's tags.");
     const bool wide = m_place.scope == u"group" || m_place.scope == u"category";
-    return wide && m_chosen == u"host_groups" ? tr("Which groups a machine is in is set for the machine itself, or for all of them.") : QString();
+    return wide && m_chosen == u"host_groups" ? tr("Set a machine's groups on the machine itself, or for all machines.") : QString();
 }
 
 QString MachineSettingsDesk::whyNotClear() const
@@ -361,7 +361,7 @@ void MachineSettingsDesk::clear()
 {
     if (!entry() || !whyNotClear().isEmpty() || !m_ask) return;
     const auto words = SettingName::of(entry()->path);
-    m_ask({tr("Clear “%1: %2”?").arg(words.section, words.name), tr("For %1. What is set elsewhere counts then, or the machine's own file.").arg(reach().isEmpty() ? name() : tr("%1 (%2)").arg(name(), reach())), tr("Clear")},
+    m_ask({tr("Clear “%1: %2”?").arg(words.section, words.name), tr("For %1. Other settings or the machine's own file then apply.").arg(reach().isEmpty() ? name() : tr("%1 (%2)").arg(name(), reach())), tr("Clear")},
           [this, place = m_place, path = m_chosen] { m_source.set(place, path, Json()); });
 }
 

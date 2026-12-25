@@ -23,7 +23,7 @@ The fleet server says which online machine shares the network name; your key sig
 The machine that sends broadcasts each address three times on its own networks, UDP port 9. It never sends anywhere a command asks: a command holds hardware addresses only.
 It takes at most 100 addresses a minute; beyond that it answers `busy`.
 
-The result is **sent**, never "woke": nothing answers such a packet. A machine that woke shows Online at its next report.
+The result only says **sent**, as nothing answers such a packet. A machine that woke shows Online at its next report.
 
 | Result | Meaning |
 |---|---|

@@ -244,6 +244,56 @@ public:
         UPDRAFT_COMPARE(again->whole->args, c.script.args);
     }
 
+    // Scheduled in the review, then seen as a task and its runs, paused and stopped.
+    void aScriptGetsTimesOfItsOwn()
+    {
+        ScriptWorld w;
+        w.core.scriptDesk()->offer({w.script("bash", kBash).script, {false, {}, {ScriptWorld::kMac}}, 60, "clean.sh", {}});
+        RunReview *r = w.desk()->review();
+        UPDRAFT_TRY(QuickLook::item(w.w(), "when"), 10000);
+        REQUIRE(!QuickLook::item(w.w(), "taskName"));
+        UPDRAFT_COMPARE(r->verb(), QString("Sign and run"));
+        r->times()->setOn(true);
+        QuickLook::settle();
+        UPDRAFT_COMPARE(QuickLook::text(w.w(), "taskName"), QString("clean.sh"));
+        UPDRAFT_COMPARE(r->verb(), QString("Sign and schedule"));
+        w.type("taskTime", "3");
+        REQUIRE(!r->whyNot().isEmpty());
+        REQUIRE(!QuickLook::enabled(w.w(), "yes"));
+        w.look("scripts-10-schedule-wrong");
+        w.type("taskTime", "04:15");
+        w.type("taskName", "Clean up");
+        r->times()->toggleDay(0);
+        w.look("scripts-11-schedule");
+        UPDRAFT_TRY(QuickLook::enabled(w.w(), "yes"), 5000);
+        REQUIRE(QuickLook::click(w.w(), "yes"));
+        UPDRAFT_TRY_COMPARE(w.sent(), 1, 10000);
+        UPDRAFT_TRY(!w.core.scriptDesk()->lastCommand().isEmpty(), 10000);
+        const std::string task = w.core.scriptDesk()->lastCommand().toStdString();
+        const auto signedHere = w.core.signedScripts().find(QString::fromStdString(task));
+        REQUIRE(signedHere);
+
+        const auto say = [&](const std::string &id, const char *outcome, const char *code) { w.report(ScriptWorld::entry("command_result", id, ScriptWorld::kMac).set("outcome", outcome).set("code", code).set("final", true)); };
+        say(task, "applied", "scheduled");
+        QThread::msleep(1100);
+        w.finish(fleet::TaskRun::id(task, base::Time::now()), ScriptWorld::kMac, 0);
+        ScriptsDesk *d = w.desk()->scripts();
+        w.desk()->setPlace(ConsoleDesk::Scripts);
+        UPDRAFT_TRY_COMPARE(d->list()->count(), 2, 15000);
+        UPDRAFT_COMPARE(d->list()->rows()[0].value("line").toString(), QString::fromUtf8("Passed · Clean up"));
+        UPDRAFT_COMPARE(d->list()->rows()[1].value("line").toString(), QString::fromUtf8("Scheduled · Clean up"));
+        REQUIRE(!act(d, fleet::JobControl::Op::Stop)["on"].toBool());   // the run is over
+        d->choose(d->list()->rows()[1].value("key").toString());
+        using Op = fleet::JobControl::Op;
+        REQUIRE((act(d, Op::Stop)["on"].toBool() && act(d, Op::Pause)["on"].toBool() && !act(d, Op::Resume)["on"].toBool()));
+        w.look("scripts-12-task");
+        say(task, "applied", "task-paused");
+        UPDRAFT_TRY(act(d, Op::Resume)["on"].toBool(), 15000);
+        UPDRAFT_COMPARE(d->status(), QString("Schedule paused"));
+        say(task, "applied", "task-stopped");
+        UPDRAFT_TRY(!act(d, Op::Stop)["on"].toBool(), 15000);
+    }
+
     void collectedFilesAreSavedAndPicturesShown()
     {
         ScriptWorld w(ScriptWorld::options(), false);
@@ -319,4 +369,5 @@ UPDRAFT_CASE(TstScriptsQuick, jobsAreStoppedAndPausedTogether)
 UPDRAFT_CASE(TstScriptsQuick, aFailedFetchIsNotAnOldList)
 UPDRAFT_CASE(TstScriptsQuick, aCommandsOutputIsOnTheRolloutsPage)
 UPDRAFT_CASE(TstScriptsQuick, aScriptIsSentAgainOnlyThroughItsReview)
+UPDRAFT_CASE(TstScriptsQuick, aScriptGetsTimesOfItsOwn)
 UPDRAFT_CASE(TstScriptsQuick, collectedFilesAreSavedAndPicturesShown)

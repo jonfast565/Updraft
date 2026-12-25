@@ -106,6 +106,14 @@ public:
         return s;
     }
 
+    bool tellsPeople() const override { return tells; }
+    bool canTell() override { return somebody; }
+    bool tell(const Notice &n) override { told.push_back(n.who + ": " + n.title + "\n" + n.text); return closes; }
+    bool tells = true, somebody = true, closes = true;
+    std::vector<std::string> told;
+    ComputerDetails details() const override { return computerDetails; }
+    ComputerDetails computerDetails;
+
     base::TimePoint time = *base::Time::parseIso("2026-12-22T12:00:00Z");
     std::int64_t uptime = 3600;
     bool diskFull = false;

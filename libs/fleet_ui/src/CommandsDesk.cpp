@@ -161,7 +161,7 @@ int CommandsDesk::waitingTone() const
 QString CommandsDesk::waitingNote() const
 {
     QStringList out;
-    if (m_waiting.count() > 0 && !m_core->pending()->trust().file()) out << tr("Without the fleet's root certificate nobody can say who signed first.");
+    if (m_waiting.count() > 0 && !m_core->pending()->trust().file()) out << tr("The fleet's root certificate is needed to see who signed first.");
     if (const int n = m_core->pending()->unreadable()) out << tr("%1 more can't be read by this version.").arg(n);
     return out.join(u' ');
 }

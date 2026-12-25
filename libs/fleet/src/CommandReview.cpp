@@ -150,7 +150,7 @@ std::string CommandReview::problem(base::TimePoint now) const
 CommandReview::Approval CommandReview::approve(std::string_view secretKey, base::TimePoint now) const
 {
     if (std::string why = problem(now); !why.empty()) return {{}, std::move(why)};
-    if (scriptUnread()) return {{}, "Nobody should sign a script they have not read."};
+    if (scriptUnread()) return {{}, "Read the script before you sign it."};
     const auto sig = CommandSigner::signPayload(m_payload, secretKey);
     if (!sig) return {{}, "Couldn't sign the command with that key."};
     const Account *mine = m_trust.file()->holder(sig->key);

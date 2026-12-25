@@ -1,6 +1,7 @@
 #pragma once
 #include "updraft/fleet_ui/PrivateScripts.h"
 #include "updraft/fleet_ui/ScriptDesk.h"
+#include "updraft/fleet_ui/TimesForm.h"
 #include "updraft/packager_ui/KeyModel.h"
 
 namespace updraft::fleet_ui {
@@ -28,6 +29,8 @@ class UPDRAFT_FLEET_UI_EXPORT RunReview : public QObject {
     Q_PROPERTY(bool canLeaveOut READ canLeaveOut NOTIFY changed FINAL)
     Q_PROPERTY(bool leaveOut READ leaveOut WRITE setLeaveOut NOTIFY changed FINAL)
     Q_PROPERTY(updraft::packager_ui::KeyModel *key READ key CONSTANT FINAL)
+    Q_PROPERTY(updraft::fleet_ui::TimesForm *times READ times CONSTANT FINAL)
+    Q_PROPERTY(QString verb READ verb NOTIFY changed FINAL)
     Q_PROPERTY(QString second READ second NOTIFY changed FINAL)              // that it waits for a second signature
     Q_PROPERTY(bool canStage READ canStage NOTIFY changed FINAL)
     Q_PROPERTY(QString whyNot READ whyNot NOTIFY changed FINAL)
@@ -56,8 +59,10 @@ public:
     void setLeaveOut(bool on);
     bool canLeaveOut() const { return m_offer.left > 0 && m_offer.ready > 0; }
     packager_ui::KeyModel *key() { return &m_key; }
+    TimesForm *times() { return &m_times; }
+    QString verb() const { return m_times.on() ? tr("Sign and schedule") : tr("Sign and run"); }
     QString second() const;
-    bool canStage() const { return m_question.canStage; }
+    bool canStage() const { return m_question.canStage && !m_times.on(); }
     QString whyNot() const;
     QString problem() const { return m_problem; }
 
@@ -80,6 +85,7 @@ private:
     Answer m_answer;
     PrivateScripts::Offer m_offer;                                           // as it would be sent, with or without them
     packager_ui::KeyModel m_key;
+    TimesForm m_times;
     QString m_counted, m_missed, m_problem;
     bool m_leaveOut = false;
 };

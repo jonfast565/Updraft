@@ -89,8 +89,8 @@ private:
         const std::uint32_t bad = mbedtls_ssl_get_verify_result(&m_ssl);
         if (e == MBEDTLS_ERR_X509_CERT_VERIFY_FAILED) {
             if (bad & MBEDTLS_X509_BADCERT_CN_MISMATCH) return "its certificate is for another server";
-            if (bad & (MBEDTLS_X509_BADCERT_EXPIRED | MBEDTLS_X509_BADCERT_FUTURE)) return "its certificate is not good today. Is this computer's clock right?";
-            return "its certificate is from nobody this computer trusts";
+            if (bad & (MBEDTLS_X509_BADCERT_EXPIRED | MBEDTLS_X509_BADCERT_FUTURE)) return "its certificate is not valid today. Check this computer's clock.";
+            return "this computer doesn't trust its certificate issuer";
         }
         if (e == kNoRandom) return "this computer has no random numbers for https";
         if (e == kBroken || e == MBEDTLS_ERR_SSL_CONN_EOF) return "the connection broke off";

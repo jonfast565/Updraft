@@ -347,12 +347,12 @@ ServerSigner::Answer ServerSigner::change(const Paper &paper, const Json &body, 
     if (!why.empty()) return refuse(409, "This server may not sign that: " + why + ".", now);
     const auto there = paper.current(folder());
     if (!there) return refuse(500, there.error().message, now);
-    if (body["base"].asString() != (there->json.empty() ? std::string() : Crypto::sha256Hex(there->json))) return refuse(409, "Somebody changed the " + name + " meanwhile. Look at it again.", now);
+    if (body["base"].asString() != (there->json.empty() ? std::string() : Crypto::sha256Hex(there->json))) return refuse(409, "Someone changed the " + name + ". Review it again.", now);
     // What somebody changed without a signature that counts is never signed over, unless a person looked through it and says so.
     const bool resign = body["changes"].size() == 1 && body["changes"][0]["do"].asString() == "resign";
     if (!there->json.empty() && !resign)
         if (why = trust.vouched(paper.kind, paper.right, there->json, there->signature, now); !why.empty())
-            return refuse(409, "The present " + name + " counts nowhere (" + why + "). Look through it and sign it once more first.", now);
+            return refuse(409, "No machine accepts the current " + name + " (" + why + "). Review it and sign it again first.", now);
     if (there->json.empty() && resign) return refuse(409, "There is no " + name + " to sign.", now);
     int status = 400;
     const auto made = paper.make(there->json, body["changes"], key.key, trust, now, &why, &status);

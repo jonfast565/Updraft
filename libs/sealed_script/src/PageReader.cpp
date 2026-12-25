@@ -19,7 +19,7 @@ namespace {
 struct NoteText { Note note; const char *name, *text; };
 const NoteText kNotes[] = {
     {Note::Opened, "opened", "Opened with your key."},
-    {Note::Unchecked, "unchecked", "Nobody has vouched for this machine: it can't be told whether it wrote this."},
+    {Note::Unchecked, "unchecked", "Nobody has vouched for this machine, so it may not have written this."},
     {Note::NoKey, "no-key", "Only whoever signed the script can read this."},
     {Note::Forged, "forged", "Part of what the server says did not come from the machine. That part is not shown."},
     {Note::Missing, "missing", "Part of it is missing."},

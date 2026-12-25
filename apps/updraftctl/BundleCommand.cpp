@@ -48,7 +48,7 @@ int BundleCommand::save(const updraft::base::CommandLine &p, const Call &call)
     for (const std::string &key : keys)
         if (b = updraft::bundle::BundleReader::open(*text, key, command, machines[0], machine); b.ok()) break;
     if (!b.ok()) return fail(b.problem);
-    if (b.unchecked) std::cerr << "warning: nobody has vouched for this machine: it can't be told whether it sent these\n";
+    if (b.unchecked) std::cerr << "warning: nobody has vouched for this machine, so it may not have sent these\n";
     if (!Fs::writeFileAtomic(out, b.tar, Fs::Access::Private, &why)) return fail(why);
     for (const std::string &f : b.files) std::cout << f << "\n";
     std::cerr << b.files.size() << " file(s) in " << out << "\n";

@@ -1,9 +1,9 @@
-// updraft-fleet-server: collects the agents' fleet reports and answers `updraftctl fleet status`. Links no Qt.
+// updraftfleetd: collects the agents' fleet reports and answers `updraftctl fleet status`. Links no Qt.
 //
-//   updraft-fleet-server --port 8444 --data fleet.sqlite --admin-token ADMIN [--tls cert.pem --tls-key key.pem]
+//   updraftfleetd --port 8444 --data fleet.sqlite --admin-token ADMIN [--tls cert.pem --tls-key key.pem]
 //                        [--keep-output-days 30 ... --webhook URL --webhook-secret-file FILE] (HousekeepingOptions.h)
-//   updraft-fleet-server --config server.json [--service]
-//   updraft-fleet-server user add|list|enable|disable|reset-password|reset-2fa ...   (accounts, see UserCommand.h)
+//   updraftfleetd --config server.json [--service]
+//   updraftfleetd user add|list|enable|disable|reset-password|reset-2fa ...   (accounts, see UserCommand.h)
 //
 // --config reads the settings from a file (made, with fresh tokens, when there is none); options given on the command
 // line win. --service runs under the Windows Service Control Manager, as the installers register it.
@@ -34,14 +34,14 @@ class FleetServerMain {
 public:
     static CommandLine commandLine()
     {
-        CommandLine c("updraft-fleet-server", "Fleet report server for Updraft agents");
+        CommandLine c("updraftfleetd", "Fleet report server for Updraft agents");
         c.add({"config", "file", "Settings file (JSON: bind, port, data, db_url, admin_token, tls, tls_key, updates, sso); made with fresh tokens when missing.", ""})
             .add({"service", "", "Run under the Windows Service Control Manager."})
             .add({"db-url", "url", "Database url: sqlite:///path/file.db or postgres://user:pw@host/db (overrides --data).", ""})
             .add({"bind", "address", "Address to listen on (default 127.0.0.1).", "127.0.0.1"})
             .add({"port", "port", "Port (0 = any free port).", "8444"})
             .add({"data", "file", "SQLite file for the reports (default: in memory).", ""})
-            .add({"admin-token", "token", "The shared admin token (accounts are better: updraft-fleet-server user add).", ""})
+            .add({"admin-token", "token", "The shared admin token (accounts are better: updraftfleetd user add).", ""})
             .add({"desk", "", "Also relay screen-sharing sessions and terminals, on the same port (off by default).", ""})
             .add({"desk-port", "port", "The same on a port of its own (0 = any free port).", ""})
             .add({"desk-url", "url", "The relay's public wss:// address, when a proxy stands in front of it.", ""})
@@ -132,8 +132,8 @@ public:
             for (const auto &a : server.accounts().store().all()) admins = admins || a.localAdmin();
             shared = !o.adminToken.empty() && server.accounts().store().isOn("shared_token", true, false);
         });
-        if (!admins && !shared) std::cerr << "note: nobody can use the admin API yet; add an admin: updraft-fleet-server user add NAME --role admin\n";
-        if (shared) std::cerr << "note: the shared admin token is on, so nobody can tell who did what; give each person an account (updraft-fleet-server user add), then turn it off (user shared-token off)\n";
+        if (!admins && !shared) std::cerr << "note: nobody can use the admin API yet; add an admin: updraftfleetd user add NAME --role admin\n";
+        if (shared) std::cerr << "note: the shared admin token is on, so nobody can tell who did what; give each person an account (updraftfleetd user add), then turn it off (user shared-token off)\n";
         if (o.accounts.sso) std::cerr << "note: company sign-in works at " << o.accounts.sso->publicUrl << "; register this redirect address with the provider: http://127.0.0.1" << o.accounts.sso->redirectPath() << "\n";
         const std::string file = FleetServer::sqliteFile(o);
         if (!file.empty() && !updraft::base::TrustedPath::isPrivate(file)) std::cerr << "note: other users of this machine can read " << file << ", which holds password hashes\n";

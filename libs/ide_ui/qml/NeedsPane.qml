@@ -64,7 +64,7 @@ FocusScope {
             Row {
                 spacing: 4
                 UButton { objectName: "checkHere"; text: pane.form.checking ? qsTr("Checking…") : qsTr("Check this computer"); enabled: !pane.form.checking; onClicked: pane.form.checkHere() }
-                UInfo { about: qsTr("the check"); words: qsTr("Does here what setup does before it installs, and changes nothing. It runs the commands that find the programs, and the script's own Requires check functions.") }
+                UInfo { about: qsTr("the check"); words: qsTr("Runs setup's checks on this computer and changes nothing. It runs the commands that find the programs, and the script's own Requires check functions.") }
             }
             Column {
                 objectName: "results"

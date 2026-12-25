@@ -48,7 +48,7 @@ QString VmFacts::snapshotNote(const QString &state, int listed)
     if (why.contains(state)) return why.value(state);
     bool number = false;
     const int total = state.toInt(&number);
-    if (!number) return QStringLiteral("Its snapshots are not known: the agent looks when it does snapshot work.");
+    if (!number) return QStringLiteral("Snapshots are unknown until the agent next does snapshot work.");
     if (total == 0) return QStringLiteral("No snapshots when the agent last looked.");
     const QString more = total > listed ? QStringLiteral(" %1 more are not listed here (made by hand, or older).").arg(total - listed) : QString();
     return QStringLiteral("%1 when the agent last looked.%2").arg(total == 1 ? QStringLiteral("1 snapshot") : QStringLiteral("%1 snapshots").arg(total), more);

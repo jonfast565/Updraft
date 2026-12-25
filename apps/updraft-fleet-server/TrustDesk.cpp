@@ -112,7 +112,7 @@ TrustDesk::Answer TrustDesk::publish(const Json &body, TimePoint now)
     const auto there = folder().trustFiles();
     if (!there) return no(500, there.error().message);
     if (*there == next) return {200, Json().set("serial", m_trust.now().serial()).set("ok", true)};
-    if (!body["base"].isString() || body["base"].asString() != there->seenAs()) return no(409, "Somebody changed the trust file meanwhile. Look at it again.");
+    if (!body["base"].isString() || body["base"].asString() != there->seenAs()) return no(409, "Someone changed the trust file. Review it again.");
     Trust checked = m_trust.now();
     std::string why;
     const Trust::Taken taken = checked.take(next.json, next.signature, &why, next.roots);

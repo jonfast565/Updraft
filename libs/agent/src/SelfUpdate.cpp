@@ -134,7 +134,7 @@ void SelfUpdate::resume()
     // Only a process that *started* while the helper waits for confirmation is the new version. One that the service
     // manager restarted earlier (during the install) is the old binary and must never confirm.
     if (st->phase == Phase::Starting) {
-        int ms = 30000;
+        int ms = m_config.ownUpdate.confirmMs;
         for (const ProductConfig &p : m_config.products) if (p.name == plan->product) ms = p.selfConfirmMs;
         m_confirm.start(std::chrono::milliseconds(ms));
     }

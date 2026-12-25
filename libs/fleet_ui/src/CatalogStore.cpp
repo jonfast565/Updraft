@@ -98,7 +98,7 @@ QString CatalogStore::doubt() const
     if (!m_got || m_file.json.empty()) return {};
     const auto now = base::Time::now();
     if (const std::string why = m_core->fleetTrust()->trust().vouched(DocumentKind::Catalog, Right::kSoftware, m_file.json, m_file.signature, now); !why.empty()) return tr("Machines don't take this catalogue: %1.").arg(q(why));
-    return catalog().expired(now) ? tr("This catalogue has ended, so machines install nothing from it.") : QString();
+    return catalog().expired(now) ? tr("This catalogue expired, so machines install nothing from it.") : QString();
 }
 
 QString CatalogStore::versionOf(const std::string &package) const
@@ -146,7 +146,7 @@ void CatalogStore::resign(Done done)
     CatalogChanges changes;
     changes.add(Json().set("do", "resign"));
     if (byServer()) { m_busy = true; emit changed(); return askServer(changes, std::move(done)); }
-    m_core->askKey({tr("Sign the catalogue again"), tr("Everything in it: %1 packages.").arg(catalog().packages.size()), tr("Sign only what you looked through."), tr("Sign")},
+    m_core->askKey({tr("Sign the catalogue again"), tr("Everything in it: %1 packages.").arg(catalog().packages.size()), tr("Review it before you sign."), tr("Sign")},
                    [self = QPointer(this), changes, done = std::move(done)](const keys::KeyRef &key) { if (self) self->begin({changes, std::nullopt, {}, std::nullopt, {}}, key, done); });
 }
 
@@ -213,7 +213,7 @@ void CatalogStore::askServer(const CatalogChanges &changes, Done done)
     const Json body = Json().set("base", m_file.json.empty() ? std::string() : base::Crypto::sha256Hex(m_file.json)).set("changes", changes.toJson());
     m_core->client()->request("POST", QStringLiteral("/admin/catalog"), QByteArray::fromStdString(body.dump()), [self = QPointer(this), done = std::move(done)](int status, const QJsonObject &answer) {
         if (!self) return;
-        if (status == 0) return self->finish(tr("The fleet server didn't answer. Look again before you repeat this."), done);
+        if (status == 0) return self->finish(tr("The fleet server didn't answer. Check the result before you retry."), done);
         self->finish(status == 200 ? QString() : ServerReason::text(status, answer.value(u"message").toString()), done);
     });
 }
@@ -228,7 +228,7 @@ void CatalogStore::publish(CatalogEditor editor, const std::string &key, Done do
     m_publishing->alone([self = QPointer(this), to = m_publishing->destination(), trust, before = m_file, made = *made, done = std::move(done)](const std::string &token) -> std::function<void()> {
         const PolicyPublisher there(to, token);
         const auto now = there.catalog();
-        const std::string why = !now ? now.error().message : now->json != before.json ? "Somebody else changed the catalogue meanwhile. Look at it again." : there.publishCatalog({made.json, made.signature}, trust).why;
+        const std::string why = !now ? now.error().message : now->json != before.json ? "Someone else changed the catalogue. Review it again." : there.publishCatalog({made.json, made.signature}, trust).why;
         return [self, why, done] { if (self) self->finish(q(why), done); };
     });
 }

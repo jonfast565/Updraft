@@ -20,6 +20,10 @@ public:
     Mac9Screen *screen() override { return &m_screen; }
     std::string program() const override { return s_program; }
     std::string machineName() const override;
+    ComputerDetails details() const override;
+    bool tellsPeople() const override { return true; }
+    bool canTell() override { return true; }
+    bool tell(const Notice &notice) override { return m_screen.tell(notice); }
     base::TimePoint now() const override;
     std::int64_t uptimeSeconds() const override;
     std::string systemVersion() const override;

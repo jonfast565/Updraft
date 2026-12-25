@@ -49,7 +49,7 @@ void SoftwareDesk::keepIn(std::unique_ptr<QSettings> settings)
 
 QString SoftwareDesk::reason(const std::string &word)
 {
-    if (word == "failed") return tr("It did not start. The history of this computer says more.");
+    if (word == "failed") return tr("It did not start. See this computer's history.");
     if (word.starts_with("connection") || word.starts_with("not connected")) return tr("The updater is not running.");
     return QString::fromStdString(SoftwareOffer::text(word));
 }
@@ -215,8 +215,8 @@ QString SoftwareDesk::why() const
     const std::string install = one()["install"].asString(), request = one()["request"].asString(), failed = one()["failed"].asString();
     if (working()) return {};
     if (install == "approval") {
-        if (request == "asked") return tr("It was asked for. An administrator decides.");
-        if (request.empty() && one()["declined"].asBool()) return tr("An administrator said no. You can ask again.");
+        if (request == "asked") return tr("Requested. An administrator decides.");
+        if (request.empty() && one()["declined"].asBool()) return tr("Administrator declined. You can ask again.");
         return request.empty() ? tr("An administrator decides.") : tr("It needs an administrator's approval, and asking is turned off on this computer.");
     }
     if (install == "managed") return tr("This computer's settings manage it.");

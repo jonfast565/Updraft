@@ -2,6 +2,7 @@
 #include "updraft/fleet/Vms.h"
 #include "updraft/fleet_ui/SecondSignature.h"
 
+#include <QHash>
 #include <QJsonArray>
 #include <QStringList>
 
@@ -14,6 +15,9 @@ QString ResultText::outcome(const QJsonObject &m)
     if (!m.value(u"final").toBool() && code == u"started") return QStringLiteral("Running");
     if (!m.value(u"final").toBool() && code == u"queued") return QStringLiteral("Queued");
     if (!m.value(u"final").toBool() && code == u"paused") return QStringLiteral("Paused");
+    static const QHash<QString, QString> own{{"scheduled", "Scheduled"}, {"task-paused", "Schedule paused"}, {"task-stopped", "Schedule stopped"}, {"task-ended", "Schedule ended"},
+                                              {"task-missed", "Never ran"}, {"shown", "Shown"}, {"not-shown", "Not shown"}};
+    if (const auto it = own.constFind(code); it != own.constEnd() && outcome != u"refused") return *it;
     if (outcome == u"applied") return m.value(u"exit_code").isDouble() ? QStringLiteral("Passed") : QStringLiteral("Applied");   // a script's checks passed
     if (outcome == u"refused") return QStringLiteral("Refused (%1)").arg(SignerText::refusal(code));
     return code.isEmpty() ? QStringLiteral("Failed") : QStringLiteral("Failed (%1)").arg(code);

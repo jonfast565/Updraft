@@ -1,6 +1,6 @@
 # Restarting machines
 
-A signed `restart` command restarts a machine. The command says nothing about when: that is the machine owner's to decide.
+A signed `restart` command restarts a machine. The command does not say when; the machine's owner decides that.
 
 ```json
 "restart": {

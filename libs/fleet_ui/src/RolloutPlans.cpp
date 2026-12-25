@@ -198,7 +198,7 @@ void RolloutPlans::signSeen(Plan plan, const Decision &d, const Observation &o, 
     if (Judge::record(&plan, o) && !m_store.save(&plan, &why)) return finish(id, QStringLiteral("Nothing was signed: %1.").arg(q(why)), Tone::Danger);
     if (now.newHalt) announce(plan, now);
     if (now.phaseName() != d.phase || now.failures() != d.failures)
-        return finish(id, QStringLiteral("Nothing was signed: the rollout changed while you decided. %1").arg(q(now.reason)), Tone::Danger);
+        return finish(id, QStringLiteral("Nothing was signed because the rollout has changed. %1").arg(q(now.reason)), Tone::Danger);
     std::optional<PolicyFile> policy;
     if (plan.version && !(policy = PolicyFile::read(plan.version->policyFile, &why))) return finish(id, QStringLiteral("Nothing was signed: %1.").arg(q(why)), Tone::Danger);
     const bool server = byServer(plan);
@@ -234,7 +234,7 @@ void RolloutPlans::askServer(const QString &id, const std::string &file, const P
     const base::Json body = base::Json().set("base", base::Crypto::sha256Hex(before.json)).set("changes", changes.toJson());
     m_client->request("POST", QStringLiteral("/admin/policy"), QByteArray::fromStdString(body.dump()), [this, self = QPointer(this), id, file, then = std::move(then)](int status, const QJsonObject &answer) {
         if (!self) return;
-        if (status == 0) return finish(id, QStringLiteral("The fleet server didn't answer. Look again before you repeat this."), Tone::Danger);
+        if (status == 0) return finish(id, QStringLiteral("The fleet server didn't answer. Check the result before you retry."), Tone::Danger);
         if (status != 200) return finish(id, QStringLiteral("The fleet server did not sign it: %1").arg(answer.value(u"message").toString()), Tone::Danger);
         const PolicyFile now{answer.value(u"file").toString().toStdString(), answer.value(u"signature").toString().toStdString()};
         std::string why = m_trust.vouched(DocumentKind::Policy, Right::kPolicy, now.json, now.signature, base::Time::now());
@@ -303,7 +303,7 @@ QString RolloutPlans::overtaken(const QString &id, const PolicyFile &ours, const
     if (publish::RingSigner::carries(theirs, *plan)) return QStringLiteral("Somebody else published a newer policy, and this ring is in it.");
     if (!rollout::Judge::forgetRing(&*plan, publish::PolicyPublisher::serial(ours), base::Time::now())) return QStringLiteral("Not published: somebody else changed the policy first. Your copy is up to date again: do this once more.");
     if (!m_store.save(&*plan, &why)) return QStringLiteral("Not published, and the plan could not be saved: %1.").arg(q(why));
-    return QStringLiteral("Not published: somebody else changed the policy first. This ring is open again: look, then sign it once more.");
+    return QStringLiteral("Not published: somebody else changed the policy first. This ring is open again. Review it and sign again.");
 }
 
 void RolloutPlans::publishAgain(const QString &id)
@@ -456,7 +456,7 @@ void RolloutPlans::askSign(const QString &id)
     if (!proposal.problem.empty()) { emit notice(q(why.empty() ? proposal.problem : why), Tone::Danger); return; }
     const bool over = !verdict.canSign();
     SignQuestion ask{q(v->plan.ringName(verdict.next)), q(proposal.summary), {}, over ? QStringLiteral("Override and sign") : QStringLiteral("Sign this ring"), false, over, byServer(v->plan)};
-    if (over) ask.warning = QStringLiteral("%1 You are going on although this plan says not to. The failures so far are accepted; any new one halts the rollout again.").arg(q(verdict.reason));
+    if (over) ask.warning = QStringLiteral("%1 This overrides the plan. Failures so far are accepted; any new one halts the rollout again.").arg(q(verdict.reason));
     for (const std::string &w : proposal.warnings) ask.warning += (ask.warning.isEmpty() ? QString() : QStringLiteral("\n")) + q(w);
     m_ask.sign(ask, [this, self = QPointer(this), id, phase = verdict.phaseName(), failures = verdict.failures()](const SignQuestion::Signed &s) {
         if (self) signRing(id, {s.key, s.reason, phase, failures});

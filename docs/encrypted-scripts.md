@@ -1,10 +1,10 @@
 # Encrypted scripts
 
-A script travels encrypted, always. Only the machines it is for and the people who sign it can read it, and its output comes back so that only the
+Scripts are always encrypted. Only the machines it is for and the people who sign it can read it, and its output comes back so that only the
 signers can. The fleet server passes both on without being able to read them. There is nothing to turn on: an agent refuses a script in clear
 (`clear-text`).
 
-It uses the keys that are there anyway: the machine's own, from when it [joined](central-control.md#machines), and the key of each person's certificate.
+It uses existing keys: the machine's own, from when it [joined](central-control.md#machines), and the key of each person's certificate.
 
 ## Sending one
 Under the script the console says who will be able to read it. On the command line it is the ordinary push:
@@ -44,7 +44,7 @@ It can still withhold a command or a result. An outcome that differs from the on
 
 ## What is not encrypted
 Staged rollouts of a script, as the plan is stored on your computer; compliance fixes, as the server stores them; macros; network boot files; install logs; and the
-output of other actions. Files from `collect` are encrypted the same way ([collect.md](collect.md)).
+output of other actions; [messages](fleet-console.md#scripts-downloads-and-install-logs), which everybody at the machine sees anyway. A script with a schedule is encrypted on its way; the machine then keeps it opened in its private state folder, because it needs it again. Files from `collect` are encrypted the same way ([collect.md](collect.md)).
 
 ## Losing a key
 - **A person's key** that is lost takes the output of their scripts with it. One that leaks opens every script and output meant for it that the server, or

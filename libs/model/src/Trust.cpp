@@ -58,7 +58,7 @@ bool Trust::follow(std::string_view json, std::string_view sigFile, std::string_
     if (!chain) return false;
     for (const RootChain::Step *s : chain->after(m_root)) {
         Trust there = *this;
-        if (!there.goTo(s->certificate)) { *why = "roots.json names a root that is not one"; return false; }
+        if (!there.goTo(s->certificate)) { *why = "roots.json names an invalid root"; return false; }
         if (!there.rootSigned(json, sigFile)) continue;
         *this = std::move(there);
         return true;

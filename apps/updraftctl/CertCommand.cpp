@@ -117,7 +117,7 @@ int CertCommand::root() const
     if (!c) return fail(why);
     if (!Fs::writeFileAtomic(keyOut, Crypto::toBase64(pair.secretKey) + "\n", Fs::Access::Private, &why) || !Fs::writeFileAtomic(out, c->pem(), Fs::Access::KeepOrShared, &why)) return fail(why);
     m_w.out << "root certificate: " << out << ", until " << day(c->until()) << ". Every machine and console gets this file\n"
-            << "its private key: " << keyOut << ". Keep it offline, with a copy: whoever has it decides everything, and without it nobody can add or renew an account\n";
+            << "its private key: " << keyOut << ". Keep it and a copy offline. Anyone who has it controls the fleet; without it no account can be added or renewed\n";
     return kOk;
 }
 
@@ -284,7 +284,7 @@ int CertCommand::renew() const
     const auto done = m_from.renewAll(&*e, *v);
     for (const std::string &r : done.refused) m_w.err << "not renewed: " << r << "\n";
     if (m_from.leftOut > 0) m_w.err << "warning: " << m_from.leftOut << " release(s) were too many to look at: sign them again before the old certificates end\n";
-    if (done.renewed.empty()) { m_w.out << "no request can be renewed without a look (updraftctl cert status)\n"; return done.refused.empty() ? kOk : kFail; }
+    if (done.renewed.empty()) { m_w.out << "every request needs a review first (updraftctl cert status)\n"; return done.refused.empty() ? kOk : kFail; }
     return save(*e, "renewed until " + day(v->until) + ": " + Text::join(done.renewed, ", ") + (done.kept ? "; " + std::to_string(done.kept) + " release(s) stay good" : ""));
 }
 
@@ -298,7 +298,7 @@ int CertCommand::replace() const
     if (!e) return fail(why);
     const int gone = e->forgetReleasesOf(word(1), m_from.releases);
     if (why = e->replace(word(1), request->request(), *v); !why.empty()) return fail(why);
-    return save(*e, word(1) + " is revoked, and " + request->account() + " has its rights, until " + day(v->until) + ". What " + word(1) + " signed counts no longer: look through what is still in use and sign it once more"
+    return save(*e, word(1) + " is revoked, and " + request->account() + " has its rights, until " + day(v->until) + ". What " + word(1) + " signed is no longer valid: review what is still in use and sign it again"
                         + (gone ? " (" + std::to_string(gone) + " release(s) had outlived a certificate; those too)" : ""));
 }
 
@@ -318,7 +318,7 @@ int CertCommand::changeRoot() const
     }
     const std::string name = next->certificate().name();
     if (why = e->changeRoot(std::move(*next), &chain); !why.empty()) return fail(why);
-    return save(*e, "the root is now " + name + ". Machines follow it by themselves. Set up new ones with its certificate, and keep the old key: a machine that still knows only the old root believes whoever has it", chain.dump());
+    return save(*e, "the root is now " + name + ". Machines follow it by themselves. Set up new ones with its certificate, and keep the old key safe: machines that know only the old root still trust it", chain.dump());
 }
 
 int CertCommand::mode() const
@@ -389,7 +389,7 @@ int CertCommand::revoke() const
     auto e = editor(&why);
     if (!e) return fail(why);
     if (why = e->revoke(word(1)); !why.empty()) return fail(why);
-    return save(*e, "revoked " + word(1) + ". Policies and releases it signed count no longer: sign what is still in use once more");
+    return save(*e, "revoked " + word(1) + ". Policies and releases it signed are now invalid: sign those still in use again");
 }
 
 int CertCommand::allow() const

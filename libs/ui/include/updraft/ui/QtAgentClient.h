@@ -26,6 +26,7 @@ public:
     bool connected() const { return m_client.connected(); }
     QJsonObject status() const;
     QJsonArray products() const;
+    QJsonObject computer() const;
     QJsonObject progress() const;      // the last jobProgress while a job runs, else {}
     QJsonObject progressNow() const;   // the same, with elapsed/remaining moved on to now
     QJsonArray jobs() const;
@@ -69,6 +70,7 @@ signals:
     void connectionChanged(bool connected);
     void statusChanged();
     void productsChanged();
+    void computerChanged();
     void progressChanged();                          // live job progress (download/install)
     void jobFinished(const QJsonObject &result);     // {product, version, ok, state, error, kind}
     void updateReady(const QJsonObject &release);    // downloaded and verified; installs by itself at release.installAt

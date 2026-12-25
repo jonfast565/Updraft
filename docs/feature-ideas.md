@@ -247,7 +247,7 @@ P2b's WebSocket rung. Build A first; it is part of the same path.
 - **Value:** a durable record of who pushed, signed and changed rules, plus alerts into Slack, a SIEM or syslog without
   a console open.
 - **Gap:** the Activity page is "What happened in this session" only (`libs/fleet_ui/src/ActivityDesk.cpp`).
-- **Builds on:** plan-live P3's event ring (when it lands) as the source; `updraft-fleet-server` adds
+- **Builds on:** plan-live P3's event ring (when it lands) as the source; `updraftfleetd` adds
   `--webhook URL` (HMAC-signed bodies) and `--syslog`. Each signed command already names its serial; add the key
   fingerprint.
 - **Privacy:** export only what the server already holds, with no output bodies by default. The audit log is the relay's

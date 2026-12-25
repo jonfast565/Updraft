@@ -165,7 +165,7 @@ public:
         REQUIRE((!d.enabled("check") && !d.enabled("pause") && !d.shown("install")));
         REQUIRE((!d.tray.checkAction()->isEnabled() && !d.tray.pauseAction()->isEnabled()));
         QuickLook::snapBoth(d.w, "1-not-running");
-        UPDRAFT_COMPARE(d.tray.statusAction()->text(), QStringLiteral("Updraft — update agent not running"));
+        UPDRAFT_COMPARE(d.tray.statusAction()->text(), QStringLiteral("Updraft: update agent not running"));
 
         // 2. the agent comes up: the client connects on its own
         auto service = std::make_unique<TestService>(cfg);
@@ -604,9 +604,9 @@ public:
         REQUIRE(WorkWords::overall(second) < 0);
         REQUIRE(WorkWords::stopConsequence(running).contains("rolled back"));
         REQUIRE(WorkWords::stopConsequence(QJsonObject{{"kind", "script"}, {"state", "running"}}).contains("stays as it is"));
-        REQUIRE(WorkWords::answerText("stop", "not-stoppable", false).contains("cannot be cut short"));
+        REQUIRE(WorkWords::answerText("stop", "not-stoppable", false).contains("can't be stopped safely"));
         UPDRAFT_COMPARE(WorkWords::answerText("stop", "weird-new-code", false), QStringLiteral("The agent did not stop it: weird-new-code."));
-        REQUIRE(WorkWords::answerText("stop", {}, true).startsWith("Stopping"));
+        REQUIRE(WorkWords::answerText("stop", {}, true).startsWith("It stops at its next safe point"));
         UPDRAFT_COMPARE(WorkWords::answerText("pause", {}, false), QStringLiteral("Paused."));
     }
 

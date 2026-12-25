@@ -161,7 +161,7 @@ std::optional<Command> SentCommand::read(std::string_view envelope, std::string_
 {
     const auto refuse = [why](const char *text) { *why = text; return std::nullopt; };
     const auto e = CommandEnvelope::parse(envelope);
-    if (!e) return refuse("The server's answer makes no sense.");
+    if (!e) return refuse("The server's answer is not valid.");
     if (!trust.signersOf(DocumentKind::Command, e->payload, e->signatures, now).ok()) return refuse("It isn't signed by anybody in the trust file.");
     std::string error;
     auto c = CommandCodec::decode(e->payload, &error);

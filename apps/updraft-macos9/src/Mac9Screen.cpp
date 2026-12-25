@@ -3,6 +3,8 @@
 #include "InFront.h"
 #include "MacSystem.h"
 #include "Question.h"
+#include "updraft/base/Text.h"
+#include "updraft/lite/Charset.h"
 
 #include <LowMem.h>
 
@@ -58,6 +60,24 @@ lite::Screen::Answer Mac9Screen::ask(const Question &q)
     const Nudge nudge;
     const InFront front(onEvent);
     return macos9::Question::allow(q.who + " wants to " + q.what + ".", q.seconds);
+}
+
+// An alert has room for 255 bytes: a longer text goes on in the next one.
+bool Mac9Screen::tell(const lite::Host::Notice &n)
+{
+    constexpr std::size_t kRoom = 240;
+    const Nudge nudge;
+    const InFront front(onEvent);
+    const auto shown = [](const std::string &s) { return base::Text::replaceAll(lite::Charset::display(s, lite::Charset::Name::MacRoman), "\n", "\r"); };
+    const std::string title = shown(n.title), text = shown(n.text + "\n\nFrom " + n.who);
+    for (std::size_t at = 0; at < text.size();) {
+        std::size_t count = std::min(kRoom, text.size() - at);
+        const std::size_t space = text.find_last_of(" \r", at + count);
+        if (at + count < text.size() && space != std::string::npos && space > at) count = space - at + 1;
+        if (!macos9::Question::tell(title, text.substr(at, count), n.seconds)) return false;
+        at += count;
+    }
+    return true;
 }
 
 void Mac9Screen::show(const Banner &banner)

@@ -4,7 +4,7 @@
   <key>CFBundleName</key><string>Updraft IDE</string>
   <key>CFBundleDisplayName</key><string>Updraft IDE</string>
   <key>CFBundleIdentifier</key><string>com.updraft.ide</string>
-  <key>CFBundleExecutable</key><string>updraft-ide</string>
+  <key>CFBundleExecutable</key><string>${MACOSX_BUNDLE_EXECUTABLE_NAME}</string>
   <key>CFBundleIconFile</key><string>UpdraftIde</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>0.1.0</string>

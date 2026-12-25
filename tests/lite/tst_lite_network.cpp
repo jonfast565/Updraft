@@ -384,12 +384,12 @@ public:
         for (const char *bad : {"http://server/updates/channels.json", "ftp://server/x", "https://[::1]/x", "https://a:b@server/x", "https://server:0/x"}) {
             sending(s, bad);
             const std::string why = read(s, kFile);
-            REQUIRE_MESSAGE(contains(why, "elsewhere"), (std::string(bad) + ": " + why));
+            REQUIRE_MESSAGE(contains(why, "redirect was refused"), (std::string(bad) + ": " + why));
             UPDRAFT_COMPARE(s.server.asked.size(), std::size_t(1));
         }
         s.server.asked.clear();
         s.server.change = [](const std::string &) { return std::string("HTTP/1.1 301 Moved\r\nLocation: /round\r\n\r\n"); };
-        REQUIRE(contains(read(s, kFile), "from place to place"));
+        REQUIRE(contains(read(s, kFile), "redirects too many times"));
         UPDRAFT_COMPARE(s.server.asked.size(), std::size_t(Download::kMostHops + 1));
     }
 

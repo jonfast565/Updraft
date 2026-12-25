@@ -113,7 +113,7 @@ std::string ServerPublisher::put(const std::string &id, std::size_t number, cons
         if (!known) return failed(r, "Sending " + name).message;
         if (r.status != 200 && ++again > kTries) return failed(r, "Sending " + name).message;
         have = r.status == 422 ? 0 : r.json["have"].asInt();
-        if (have < 0 || have > size) return "The fleet server's answer makes no sense.";
+        if (have < 0 || have > size) return "The fleet server's answer is not valid.";
         if (m_host.progress) m_host.progress(before + have, all);
         if (r.json["ready"].asBool()) return {};
     }
@@ -134,7 +134,7 @@ base::Result<ServerPublisher::Release> ServerPublisher::release(BuiltManifest bu
         if (r.json["done"].asBool()) return Release{whole->product, whole->version, as};
         const std::int64_t part = r.json["part"].asInt();
         const Json::Array &wanted = r.json["files"].array();
-        if (part <= 0 || wanted.empty()) return base::Error{Kind::Http, "The fleet server's answer makes no sense."};
+        if (part <= 0 || wanted.empty()) return base::Error{Kind::Http, "The fleet server's answer is not valid."};
         std::int64_t all = 0, before = 0;
         for (const Json &f : wanted) all += f["size"].asInt();
         for (std::size_t i = 0; i < wanted.size(); before += wanted[i++]["size"].asInt()) {
@@ -153,7 +153,7 @@ base::Result<ServerPublisher::Icon> ServerPublisher::icon(const std::string &png
     const Reply r = sure("POST", "/admin/icons", kJson, Json().set("png", base::Crypto::toBase64(png)).set("plain", base::Crypto::toBase64(plain)).dump());
     const Icon made{base::Crypto::sha256Hex(png), base::Crypto::sha256Hex(plain)};
     if (r.status != 200) return failed(r, "Uploading the picture");
-    if (r.json["icon"].asString() != made.png || r.json["icon_plain"].asString() != made.plain) return base::Error{Kind::Http, "The fleet server's answer makes no sense."};
+    if (r.json["icon"].asString() != made.png || r.json["icon_plain"].asString() != made.plain) return base::Error{Kind::Http, "The fleet server's answer is not valid."};
     return made;
 }
 

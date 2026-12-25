@@ -141,6 +141,27 @@ public:
     }
 };
 
+class MessagesReader {
+public:
+    static Json write(const std::vector<State::Message> &all)
+    {
+        Json out = Json::Array{};
+        for (const State::Message &m : all) out.push(Json().set("id", m.id).set("by", m.by).set("title", m.title).set("text", m.text).set("expires", base::Time::toIso(m.expires)));
+        return out;
+    }
+    // A damaged one is left out: nothing depends on it.
+    static std::vector<State::Message> read(const Json &all)
+    {
+        std::vector<State::Message> out;
+        for (const Json &o : all.array()) {
+            const auto expires = base::Time::parseIso(o["expires"].asString());
+            if (expires && fleet::CommandCodec::validId(o["id"].asString()) && out.size() < State::kMaxMessages)
+                out.push_back({o["id"].asString(), o["by"].asString(), o["title"].asString(), o["text"].asString(), *expires});
+        }
+        return out;
+    }
+};
+
 class SoftwareReader {
 public:
     static void write(const State &s, Json *o)
@@ -219,6 +240,8 @@ std::string State::toJson() const
     if (!member.machine.empty()) o.set("member", MemberReader::write(member));
     if (!settings.empty()) o.set("settings", settings);
     if (!commands.last.empty() || !commands.used.empty() || !commands.usedCosigned.empty()) o.set("commands", CommandsReader::write(commands));
+    if (!tasks.empty()) o.set("tasks", tasks);
+    if (!messages.empty()) o.set("messages", MessagesReader::write(messages));
     Json waiting = Json::Array{};
     for (const std::string &r : unsent) waiting.push(r);
     if (!unsent.empty()) o.set("unsent", std::move(waiting));
@@ -254,6 +277,8 @@ std::optional<State> State::fromJson(std::string_view json, std::string *error)
         if (!c) return fail("the record of commands is damaged");
         s.commands = *c;
     }
+    s.tasks = (*doc)["tasks"].asString();
+    s.messages = MessagesReader::read((*doc)["messages"]);
     for (const Json &r : (*doc)["unsent"].array()) if (s.unsent.size() < kMaxUnsent && r.isString()) s.unsent.push_back(r.asString());
     s.toldAt = base::Time::parseIso((*doc)["told"]["at"].asString());
     if (s.toldAt) s.told = (*doc)["told"]["what"].asString();

@@ -6,3 +6,4 @@ Exec=updraft-fleet
 Icon=updraftfleet
 Categories=System;Utility;
 Terminal=false
+StartupWMClass=updraft-fleet

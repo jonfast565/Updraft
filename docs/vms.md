@@ -211,7 +211,7 @@ updraftctl fleet push ... --machine GUEST_ID --action install --product app --ve
   reported; a VM that has not had snapshot work since this version is "not known".
 - **`--snapshot-first`** signs the snapshot as its own command, waits up to an hour for it, and sends the push only once it
   was taken. It then waits for the machines the push names and prints the command that goes back, as the next step when the push
-  failed. It never goes back by itself, and a result that is not known is not called a failure. A push to groups or
+  failed. It never goes back by itself, and an unknown result is not reported as a failure. A push to groups or
   everyone is not waited for. An install's own failure is only seen with `report.install_logs` on; otherwise the
   result says the install was accepted.
 

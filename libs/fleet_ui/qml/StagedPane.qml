@@ -42,7 +42,7 @@ Item {
                         id: others
                         readonly property bool may: pane.desk.whyNot === ""
                         UMenuItem { objectName: "edit"; text: qsTr("Edit…"); enabled: others.may && pane.desk.mayEdit; why: others.may ? qsTr("A ring is signed already.") : pane.desk.whyNot; onTriggered: pane.desk.edit() }
-                        UMenuItem { objectName: "publish"; text: qsTr("Publish again"); enabled: others.may && pane.desk.mayPublish; why: others.may ? qsTr("Nothing of it is published from here.") : pane.desk.whyNot; onTriggered: pane.desk.publishAgain() }
+                        UMenuItem { objectName: "publish"; text: qsTr("Publish again"); enabled: others.may && pane.desk.mayPublish; why: others.may ? qsTr("It is not published from here.") : pane.desk.whyNot; onTriggered: pane.desk.publishAgain() }
                         UMenuItem { objectName: "recall"; text: pane.desk.recall !== "" ? pane.desk.recall : qsTr("Recall…"); enabled: others.may && pane.desk.recall !== ""; why: others.may ? qsTr("Only a halted version.") : pane.desk.whyNot; onTriggered: pane.desk.askToRecall() }
                         UMenuItem { objectName: "rollBack"; text: pane.desk.rollBack !== "" ? pane.desk.rollBack : qsTr("Roll back…"); enabled: others.may && pane.desk.rollBack !== ""; why: others.may ? qsTr("Only a halted version.") : pane.desk.whyNot; onTriggered: pane.desk.askToRollBack() }
                         UMenuItem { objectName: "delete"; text: qsTr("Delete…"); enabled: others.may; why: pane.desk.whyNot; onTriggered: pane.desk.remove() }

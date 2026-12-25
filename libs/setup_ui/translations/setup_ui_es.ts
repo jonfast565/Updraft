@@ -76,7 +76,7 @@
         <translation>Carpeta de instalación</translation>
     </message>
     <message>
-        <source>Required: %1 — free: %2</source>
+        <source>Required: %1, free: %2</source>
         <translation>Necesario: %1 — libre: %2</translation>
     </message>
     <message>

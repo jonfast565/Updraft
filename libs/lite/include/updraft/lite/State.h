@@ -86,6 +86,10 @@ struct UPDRAFT_LITE_EXPORT State {
         std::string last;                        // what the last one was, for a person to read
         std::string replacing, replacingWith;    // the open one that replaces this client, and the version it is to be then
     } commands;
+    std::string tasks;                  // scripts that run at times of their own (fleet::TaskBook::dump), "" = none
+    struct Message { std::string id, by, title, text; base::TimePoint expires{}; };
+    static constexpr std::size_t kMaxMessages = 20;
+    std::vector<Message> messages;      // nobody has seen them yet, oldest first
     std::vector<std::string> unsent;    // reports about installs, oldest first
     static constexpr std::size_t kMaxUnsent = 50;
     std::string told;                   // a hash of what the server knows of this computer...

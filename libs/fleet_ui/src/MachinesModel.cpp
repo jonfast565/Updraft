@@ -1,4 +1,5 @@
 #include "updraft/fleet_ui/MachinesModel.h"
+#include "updraft/ui_style/ComputerWords.h"
 
 #include <QDateTime>
 #include <QJsonObject>
@@ -140,6 +141,7 @@ QVariant MachinesModel::data(const QModelIndex &index, int role) const
     case PresenceRole: return m.value(u"presence").toString();
     case GroupsRole: return m.value(u"host_groups").toVariant();
     case TagsRole: return m.value(u"tags").toVariant();
+    case ComputerRole: return ui_style::ComputerWords::searched(m.value(u"computer").toObject());
     case NoteRole: return m.value(u"note").toString();
     case NameText: return display(m, Name);
     case StatusTone: return int(presenceTone(m.value(u"presence").toString()));

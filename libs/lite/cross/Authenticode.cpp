@@ -210,7 +210,7 @@ std::string Authenticode::problem(const std::string &file, const std::string &su
     Der all(std::string_view(table).substr(kHeader));
     const std::string_view outer = all.take(Der::kSequence);
     const std::size_t end = all.bad() ? 0 : std::size_t(outer.data() - table.data()) + outer.size();
-    if (table.find_first_not_of('\0', end) != std::string::npos) return "There is something hidden behind its signature";
+    if (table.find_first_not_of('\0', end) != std::string::npos) return "There is extra data after its signature";
     const auto first = Cms::read(outer);
     if (!first) return "Its signature cannot be read";
     const auto best = strongest(*first);

@@ -1,4 +1,4 @@
-# UDS — the Updraft installer script language (M2 subset)
+# UDS, the Updraft installer script language (M2 subset)
 
 NSIS-inspired, line oriented. A script is **compiled per target platform**
 (`updraftctl package --platform macos-arm64`; the [old systems](old-systems.md) are `windows9x-x86`, `windowsnt-x86`, `macosx-ppc`, `macosx-x86`, `macos9-ppc` and `macos9-m68k`): `${IsWindows}`, `${Arch}`, `.windows`-style
@@ -113,7 +113,7 @@ Conditions that are constant at compile time are folded and dead branches are no
 | Files | `SetOutPath d`, `File [/r] [/x pat] [/oname=n] src...`, `Delete p`, `RMDir [/r] p`, `Rename a b`, `CopyFiles [/r] src dst`, `CreateDirectory p`, `Chmod p octal`, `Symlink target link`, `IfFileExists p [yes [no]]` |
 | Text | `FileWrite p text [/append]`, `FileReplace p from to`, `WriteINIStr f sec key val`, `ReadINIStr $v f sec key`, `DeleteINIStr f sec key`, `JsonSet f path val`, `JsonGet $v f path` |
 | Process/env | `Exec cmd`, `ExecWait cmd [$code]`, `ExecCapture cmd $out [$code]`, `ReadEnvStr $v NAME`, `EnvSet scope NAME val`, `EnvDelete scope NAME`, `EnvPathAppend|EnvPathPrepend|EnvPathRemove scope dir` (scope `user|system`) |
-| UI | `DetailPrint msg`, `MessageBox type "text" /SD IDxxx [IDxxx label ...]` (**`/SD` is mandatory** — headless mode cannot answer) |
+| UI | `DetailPrint msg`, `MessageBox type "text" /SD IDxxx [IDxxx label ...]` (**`/SD` is mandatory**: headless mode cannot answer) |
 
 | System rules | `FirewallAllow program-or-name [/port N] [/proto tcp|udp]`, `FirewallRemove name`, `ScheduledTask name command [/trigger daily|logon|boot] [/at HH:MM] [/args "…"] [/user name]`, `ScheduledTaskRemove name` |
 
@@ -166,7 +166,7 @@ empty), a `.desktop` entry on Linux, and on macOS a symlink when the target is a
 | **Windows** | ProgId (default `<Product>.<ext>`, or `/progid`) with `DefaultIcon` and `shell\open\command`; `.ext\OpenWithProgids`; `Software\<Product>\Capabilities\FileAssociations` and a `RegisteredApplications` entry, so the app is listed in **Default apps**; HKCU, or HKLM with `/machine`. The shell is notified. `.ext`'s own default is set only when it is empty or already ours | Windows 10/11 let only the user choose a default app: the Finish page shows **Choose default app…**, which opens `ms-settings:defaultapps?registeredAppUser=<name>` (`registeredAppMachine=` with `/machine`); silent runs log the same advice |
 | **Windows** `/default /policy` | IT mode, needs `RequestExecutionLevel admin`: writes `%ProgramData%\<Product>\DefaultAssociations.xml` (merged per extension) and points `HKLM\SOFTWARE\Policies\Microsoft\Windows\System\DefaultAssociationsConfiguration` at it. Takes effect at the next sign-in. **Refused** if the policy already names another file, so an organisation's own policy is never replaced | |
 | **Linux** | a `.desktop` entry and, with `/mime`, the MIME type | sets `[Default Applications]` in the user's `~/.config/mimeapps.list` (always per user); the previous value is restored on uninstall |
-| **macOS** | needs `/bundleid` and a `.app` target; registers it with LaunchServices. The app's own `Info.plist` must declare the type (`CFBundleDocumentTypes`) — the compiler cannot check that | asks macOS to make it the default for the extension's type. Recent macOS shows the user a confirmation first: if they have not answered within 20 s the install goes on and the log notes that the change happens once they confirm. The previous handler is restored on uninstall (which may ask again). Apps in temporary folders are ignored by macOS |
+| **macOS** | needs `/bundleid` and a `.app` target; registers it with LaunchServices. The app's own `Info.plist` must declare the type (`CFBundleDocumentTypes`); the compiler cannot check that | asks macOS to make it the default for the extension's type. Recent macOS shows the user a confirmation first: if they have not answered within 20 s the install goes on and the log notes that the change happens once they confirm. The previous handler is restored on uninstall (which may ask again). Apps in temporary folders are ignored by macOS |
 
 Everything is journaled: a failed install rolls it back, and uninstall removes it (including ProgIds named `Updraft<EXT>File` by
 older packages). Only a default the install set is undone; one the user changed since is left alone.
@@ -263,7 +263,7 @@ and remove the leftover after a restart (Windows: `MoveFileEx(DELAY_UNTIL_REBOOT
 Any op failure aborts and rolls back unless the instruction carries `/nofail` (then a warning is printed and `$LASTERROR` is set).
 `Exec*` cannot be undone; the journal records them as irreversible. Registry and service ops are
 rejected at compile time on platforms that do not support them.
-`$PREV_VERSION`, `$INSTALL_MODE` etc. are runtime values; `${VERSION}` is *not* a define — use `$VERSION`.
+`$PREV_VERSION`, `$INSTALL_MODE` etc. are runtime values; `${VERSION}` is not a define; use `$VERSION`.
 
 ## Environment backends
 **Windows**: `EnvSet`/`EnvDelete`/`EnvPath*` edit the `Environment` registry keys (`user` → `HKCU\Environment`,
@@ -274,13 +274,13 @@ de-duplicated case-insensitively, every write is journaled, and a native build b
 `~/.config/updraft/profile.d/<id>.sh`; macOS system PATH: `/etc/paths.d/updraft-<id>` (macOS system `EnvSet` is unsupported).
 All locations are rooted at the sandbox context so tests never touch the real system.
 
-## Runtime semantics worth knowing
+## Runtime semantics
 - **Transactions.** Every mutating op writes its journal row (with undo data and backups) *before* it runs. A failure, `Abort`,
   cancel or crash replays the journal in reverse; undo actions are idempotent, so recovery after a crash can run twice safely.
   After a successful run the journal and backups are deleted. External commands (`Exec*`) are recorded as irreversible and
   reported by the rollback instead of being pretended away.
 - **Install log.** Files placed by `File`/`CopyFiles`, created directories, symlinks and env entries are logged for the
-  uninstaller. Files that a text op (`FileWrite`, INI, JSON, `FileReplace`) merely *edited* are not logged — only ones it created.
+  uninstaller. Files that a text op (`FileWrite`, INI, JSON, `FileReplace`) only edited are not logged; those it created are.
   Uninstall removes logged files, then logged directories only if empty (so user files survive), then env entries.
   Failures during automatic removal are warnings; failures in `un.*` callbacks roll the uninstall back.
 - **`File`** copies from the package payload only; the run re-checks that sources are inside the payload (no symlinks, no `..`)

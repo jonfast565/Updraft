@@ -386,7 +386,7 @@ public:
         const std::string app = Bench::unsignedApp(make.folder("apps"));
         const Finding f = b.look(app);
         REQUIRE((f.in(Finding::Kind::MacApp) && f.platforms.front() == "macos-arm64"));
-        REQUIRE(says(f.notes, "Nobody signed it"));
+        REQUIRE(says(f.notes, "It is unsigned"));
         const Recipe r = with(f, "1.0.0");
         const auto made = Packager().build(f, r, b.out);
         REQUIRE_MESSAGE(made.ok(), made.error);

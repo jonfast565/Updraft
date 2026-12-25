@@ -380,8 +380,96 @@ public:
         UPDRAFT_COMPARE(b.result(c.id), std::string("applied"));
         REQUIRE_MESSAGE(Text::contains(b.pc.fact("Last command"), "Kim and Lee"), b.pc.fact("Last command"));
     }
+
+    // At a time of its own, once a slot, with results of its own; stopped from the console.
+    void runsAScriptOnASchedule()
+    {
+        Bench b;
+        b.prints("cleaned");
+        Command c = b.command(CommandAction::RunScript);
+        c.script.interpreter = "cmd";
+        c.script.body = "echo clean";
+        fleet::TaskSchedule t;
+        t.name = "Clean up";
+        t.kind = fleet::TaskSchedule::Kind::Every;
+        t.everyMinutes = 15;
+        t.until = c.issued + std::chrono::hours(24);
+        c.schedule = t;
+        c = test::SealedScripts::of(c, {{b.machine, b.OldBench::machine().key}}, b.kim);
+        UPDRAFT_COMPARE(b.after(c), std::string("applied scheduled"));
+        const std::size_t atOnce = b.pc.m.runs.size();                       // the slot of the moment it was issued
+        REQUIRE(atOnce <= 1);
+        const auto start = b.pc.m.time;
+        b.pc.m.time = start + std::chrono::minutes(16);
+        REQUIRE(b.pc.run() == Cli::Ok);
+        REQUIRE(b.pc.run() == Cli::Ok);                                      // the same slot: not again
+        UPDRAFT_COMPARE(b.pc.m.runs.size(), atOnce + 1);
+        const Json runs = b.s->call("GET", "/admin/commands/" + c.id + "/runs", b.admin).body;
+        REQUIRE_MESSAGE(Text::contains(runs.dump(), c.id + "."), runs.dump());
+
+        Command stop = b.command(CommandAction::Job);
+        stop.job = {fleet::JobControl::Op::Pause, c.id};
+        UPDRAFT_COMPARE(b.after(stop), std::string("applied"));
+        UPDRAFT_COMPARE(b.result(c.id), std::string("applied task-paused"));
+        b.pc.m.time = start + std::chrono::minutes(32);
+        b.pc.run();
+        UPDRAFT_COMPARE(b.pc.m.runs.size(), atOnce + 1);
+        stop = b.command(CommandAction::Job);
+        stop.job = {fleet::JobControl::Op::Stop, c.id};
+        UPDRAFT_COMPARE(b.after(stop), std::string("applied"));
+        UPDRAFT_COMPARE(b.result(c.id), std::string("applied task-stopped"));
+        REQUIRE(!b.pc.state().contains("tasks"));
+        stop = b.command(CommandAction::Job);
+        stop.job = {fleet::JobControl::Op::Stop, c.id};
+        UPDRAFT_COMPARE(b.after(stop), std::string("refused no-job"));
+    }
+
+    void showsAMessageOnceSomebodyIsThere()
+    {
+        Bench b;
+        b.pc.m.somebody = false;
+        Command c = b.command(CommandAction::Message);
+        c.message = {"Printer moved", "It is on the second floor now.", false};
+        UPDRAFT_COMPARE(b.after(c), std::string("applied queued"));
+        REQUIRE(b.pc.m.told.empty());
+        b.pc.m.somebody = true;
+        b.pc.m.closes = false;                                               // it stood there and nobody closed it
+        b.pc.run();
+        UPDRAFT_COMPARE(b.result(c.id), std::string("applied queued"));
+        b.pc.m.closes = true;
+        b.pc.run();
+        UPDRAFT_COMPARE(b.result(c.id), std::string("applied shown"));
+        UPDRAFT_COMPARE(b.pc.m.told.back(), std::string("Kim: Printer moved\nIt is on the second floor now."));
+        const auto shown = b.pc.m.told.size();
+        b.pc.run();
+        UPDRAFT_COMPARE(b.pc.m.told.size(), shown);
+
+        b.pc.m.somebody = false;                                             // nobody comes until it is over
+        c = b.command(CommandAction::Message);
+        c.message = {"Lunch", "Soup today.", false};
+        b.after(c);
+        b.pc.m.time = c.expires + std::chrono::minutes(1);
+        b.pc.run();
+        UPDRAFT_COMPARE(b.result(c.id), std::string("failed not-shown"));
+    }
+
+    void refusesMessagesItCannotOrMayNotShow()
+    {
+        Bench off(json(R"({"messages":{"enabled":false}})"));
+        Command c = off.command(CommandAction::Message);
+        c.message = {"Lunch", "Soup today.", false};
+        UPDRAFT_COMPARE(off.after(c), std::string("refused messages-off"));
+        Bench none;
+        none.pc.m.tells = false;
+        c = none.command(CommandAction::Message);
+        c.message = {"Lunch", "Soup today.", false};
+        UPDRAFT_COMPARE(none.after(c), std::string("refused old-system"));
+    }
 };
 
+UPDRAFT_CASE(TstOldCommands, runsAScriptOnASchedule)
+UPDRAFT_CASE(TstOldCommands, showsAMessageOnceSomebodyIsThere)
+UPDRAFT_CASE(TstOldCommands, refusesMessagesItCannotOrMayNotShow)
 UPDRAFT_CASE(TstOldCommands, runsAScriptNobodyOnTheWayCanRead)
 UPDRAFT_CASE(TstOldCommands, tellsHowAScriptEnded)
 UPDRAFT_CASE(TstOldCommands, refusesWhatItMayNotOrCannot)

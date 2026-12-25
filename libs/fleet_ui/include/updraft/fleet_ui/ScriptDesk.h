@@ -34,6 +34,7 @@ public:
         enum class Answer { Cancel, Run, Stage } answer = Answer::Cancel;
         keys::KeyRef key;
         bool leaveOut = false;
+        std::optional<fleet::TaskSchedule> schedule;   // null: now, once
     };
     // The one question before a run, which a window answers. Without one nothing is sent.
     struct Question { ScriptRunRequest request; ScriptReach reach; std::vector<fleet::ScriptWarning> warnings; bool canStage; };

@@ -18,6 +18,7 @@ int main(int argc, char **argv)
     const quick_style::Graphics graphics(argc, argv);   // before everything it would have to wait for
     QApplication app(argc, argv);
     QApplication::setApplicationName("Updraft Packager");
+    QGuiApplication::setDesktopFileName("updraft-packager");   // Linux: the entry with its name and icon
     QApplication::setOrganizationName("Updraft");
     QApplication::setWindowIcon(ui_style::packagerIcon());
     QCommandLineParser p;

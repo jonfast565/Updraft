@@ -167,7 +167,7 @@ VmSnapshots::Step VmSnapshots::take(const fleet::VmEntry &e, const VmSpace &befo
         return {"tool", why + leftBehind(e.snapshot) + (Text::contains(why, "timed out") ? ", perhaps not whole" : "")};
     const auto names = m_host.snapshots(m_id, nullptr);
     if (!names || std::count(names->begin(), names->end(), e.snapshot) != 1)
-        return {"tool", "the hypervisor said it was done, but does not list it: do not count on it" + leftBehind(e.snapshot)};
+        return {"tool", "the hypervisor reported success but does not list it; do not rely on it" + leftBehind(e.snapshot)};
     VmSnapshot s = added(e.snapshot, before, m_host.space(m_id), power);
     s.time = base::Time::toIso(m_clock());
     if (!m_known) m_known.emplace();
@@ -208,7 +208,7 @@ VmSnapshots::Step VmSnapshots::drop(const fleet::VmEntry &e, std::size_t before)
 {
     if (const std::string why = m_host.deleteSnapshot(m_id, e.snapshot); !why.empty()) return {"tool", why + leftBehind(e.snapshot)};
     const auto names = m_host.snapshots(m_id, nullptr);
-    if (!names || std::count(names->begin(), names->end(), e.snapshot)) return {"tool", "the hypervisor said it was done, but that cannot be confirmed" + leftBehind(e.snapshot)};
+    if (!names || std::count(names->begin(), names->end(), e.snapshot)) return {"tool", "the hypervisor reported success, but it can't be confirmed" + leftBehind(e.snapshot)};
     const std::string others = names->size() + 1 == before ? std::to_string(names->size()) + " other(s) kept"
                                                           : std::to_string(before) + " snapshots before, " + std::to_string(names->size()) + " now";
     return {{}, {}, "snapshot " + e.snapshot + " deleted, " + others + "; the VM is " + powerText(m_host.power(m_id))};

@@ -39,6 +39,42 @@ std::string MacOSXHost::machineName() const   // as in the Sharing preferences; 
     return read ? std::string(text) : std::string();
 }
 
+std::string MacOSXHost::person()
+{
+    const CFStringRef user = SCDynamicStoreCopyConsoleUser(nullptr, nullptr, nullptr);
+    if (!user) return {};
+    char text[256] = {};
+    const bool read = CFStringGetCString(user, text, sizeof text, kCFStringEncodingUTF8);
+    CFRelease(user);
+    return read && std::strcmp(text, "loginwindow") != 0 ? std::string(text) : std::string();
+}
+
+ComputerDetails MacOSXHost::details() const
+{
+    const auto kernel = [](const char *name) {
+        char text[256] = {};
+        std::size_t size = sizeof text - 1;
+        return sysctlbyname(name, text, &size, nullptr, 0) == 0 ? std::string(text) : std::string();
+    };
+    ComputerDetails d;
+    d.maker = "Apple";
+    d.model = kernel("hw.model");
+    d.processor = kernel("machdep.cpu.brand_string");   // PowerPC has none
+    d.user = person();
+    return d;
+}
+
+bool MacOSXHost::tell(const Notice &n)
+{
+    const auto text = [](const std::string &s) { return CFStringCreateWithCString(nullptr, s.c_str(), kCFStringEncodingUTF8); };
+    const CFStringRef title = text(n.title), body = text(n.text + "\n\nFrom " + n.who);
+    CFOptionFlags said = kCFUserNotificationCancelResponse;
+    const bool shown = title && body && CFUserNotificationDisplayAlert(n.seconds, kCFUserNotificationNoteAlertLevel, nullptr, nullptr, nullptr, title, body, nullptr, nullptr, nullptr, &said) == 0;
+    if (title) CFRelease(title);
+    if (body) CFRelease(body);
+    return shown && (said & 3) == kCFUserNotificationDefaultResponse;
+}
+
 std::int64_t MacOSXHost::uptimeSeconds() const
 {
     timeval started = {};

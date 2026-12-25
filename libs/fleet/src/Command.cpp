@@ -27,6 +27,7 @@ const ActionName kActions[] = {
     {CommandAction::Vm, "vm"}, {CommandAction::Job, "job"}, {CommandAction::Desktop, "desktop"}, {CommandAction::Macro, "macro"},
     {CommandAction::Terminal, "terminal"}, {CommandAction::Restart, "restart"}, {CommandAction::Collect, "collect"},
     {CommandAction::Wake, "wake"}, {CommandAction::Uninstall, "uninstall"},
+    {CommandAction::Message, "message"},
 };
 
 struct JobOpName { JobControl::Op op; const char *name; };
@@ -298,6 +299,27 @@ bool readWake(const Json &o, Command *c, std::string *why)
     return Wake::read(o["wake"], &c->wake, why);
 }
 
+// The "message" object of a message command: required there, refused elsewhere.
+bool readMessage(const Json &o, Command *c, std::string *why)
+{
+    const bool message = c->action == CommandAction::Message;
+    if (!o.contains("message")) return !message || reject(why, "message needs a title and a text");
+    if (!message) return reject(why, "message belongs to the message action");
+    return UserMessage::read(o["message"], &c->message, why);
+}
+
+// The "schedule" of a run-script command, which may have none; refused elsewhere.
+bool readSchedule(const Json &o, Command *c, std::string *why)
+{
+    if (!o.contains("schedule")) return true;
+    if (c->action != CommandAction::RunScript) return reject(why, "schedule belongs to run-script");
+    if (c->id.size() > TaskRun::kMaxTaskId) return reject(why, "the id of a scheduled command can have at most 47 characters");
+    TaskSchedule s;
+    if (!TaskSchedule::read(o["schedule"], c->issued, &s, why)) return false;
+    c->schedule = std::move(s);
+    return true;
+}
+
 // The "job" object of a job command: an op and the id of the command whose work it controls; nothing else.
 bool readJob(const Json &o, Command *c, std::string *why)
 {
@@ -360,7 +382,7 @@ bool readAction(const Json &o, Command *c, std::string *why)
     c->version = o["version"].asString();
     c->overrideWindow = o["override_window"].asBool(false);
     if (!readLicense(o, c, why) || !ScriptReader::read(o, c, why) || !FetchReader::read(o, c, why) || !readNetboot(o, c, why) || !readPackages(o, c, why) || !readVms(o, c, why) ||
-        !readJob(o, c, why) || !readCollect(o, c, why) || !readWake(o, c, why) || !readDesktop(o, c, why)) return false;
+        !readJob(o, c, why) || !readCollect(o, c, why) || !readWake(o, c, why) || !readMessage(o, c, why) || !readSchedule(o, c, why) || !readDesktop(o, c, why)) return false;
     // when a machine restarts is its owner's to say
     if (*a == CommandAction::Restart && c->overrideWindow) return reject(why, "restart cannot override the window");
     const bool needsProduct = *a == CommandAction::Install || *a == CommandAction::Rollback || *a == CommandAction::Uninstall;
@@ -375,7 +397,7 @@ bool readHeader(const Json &o, Command *c, std::string *why)
     if (v != 1 && v != 2) return reject(why, "unsupported command version");
     c->cosign = v == 2;
     c->id = o["id"].asString();
-    if (!CommandCodec::validId(c->id)) return reject(why, "invalid command id");
+    if (!CommandCodec::validId(c->id) || !TaskRun::taskOf(c->id).empty()) return reject(why, "invalid command id");
     c->account = o["account"].asString();
     if (!Account::validId(c->account)) return reject(why, "invalid account");
     const auto serial = o["serial"].integer();
@@ -472,6 +494,8 @@ std::string CommandCodec::encode(const Command &c)
     if (c.overrideWindow) o.set("override_window", true);
     if (!c.acceptLicense.empty()) o.set("accept_license", c.acceptLicense);
     if (c.action == CommandAction::RunScript) o.set("script", c.sealedScript.empty() ? scriptJson(c.script) : Json().set("sealed", Crypto::toBase64(c.sealedScript)));
+    if (c.schedule) o.set("schedule", TaskSchedule::toJson(*c.schedule));
+    if (c.action == CommandAction::Message) o.set("message", UserMessage::toJson(c.message));
     if (c.action == CommandAction::Fetch) o.set("fetch", fetchJson(c.fetch));
     if (c.action == CommandAction::Netboot) o.set("netboot", Netboot::toJson(c.netboot));
     if (c.action == CommandAction::Packages) o.set("packages", Packages::toJson(c.packages));

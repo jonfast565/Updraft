@@ -27,6 +27,7 @@ CommandExecutor::Result CommandExecutor::run(const fleet::Command &c)
     case CommandAction::Collect: return runCollect(c);
     case CommandAction::Wake: return runWake(c);
     case CommandAction::Uninstall: return runUninstall(c);
+    case CommandAction::Message: return runMessage(c);
     }
     return {"refused", "unknown"};
 }
@@ -145,8 +146,20 @@ CommandExecutor::Result CommandExecutor::runWake(const fleet::Command &c)
     return {why == "wake-off" || why == "busy" ? "refused" : "failed", why};
 }
 
+// The final result comes when the tray app has shown it, or its time is over.
+CommandExecutor::Result CommandExecutor::runMessage(const fleet::Command &c)
+{
+    const std::string why = m_target.takeMessage(c);
+    return why.empty() ? Result{"applied", "queued"} : Result{"refused", why};
+}
+
+// With a schedule nothing runs now: every run gets an id and results of its own (fleet::TaskRun).
 CommandExecutor::Result CommandExecutor::runScript(const fleet::Command &c)
 {
+    if (c.schedule) {
+        const std::string why = m_target.scheduleScript(c);
+        return why.empty() ? Result{"applied", "scheduled"} : Result{"refused", why};
+    }
     if (const std::string why = m_target.scriptRefusal(c.script); !why.empty()) return {"refused", why};
     if (!m_target.startScript(c)) return {"failed", "start"};
     return {"applied", "started"};

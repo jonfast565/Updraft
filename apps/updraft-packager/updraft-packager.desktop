@@ -6,3 +6,4 @@ Exec=updraft-packager %f
 Icon=updraftpackager
 Categories=System;Utility;
 Terminal=false
+StartupWMClass=updraft-packager

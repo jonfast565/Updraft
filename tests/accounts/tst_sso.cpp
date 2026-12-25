@@ -176,7 +176,7 @@ public:
             {"has expired", [](Json &j) { j.set("exp", j["iat"].asInt() - 61); }},
             {"has no times", [](Json &j) { j.erase("exp"); }},
             {"has no times", [](Json &j) { j.set("exp", "soon"); }},
-            {"from the future", [](Json &j) { j.set("iat", j["iat"].asInt() + 600).set("exp", j["iat"].asInt() + 6000); }},
+            {"a future date", [](Json &j) { j.set("iat", j["iat"].asInt() + 600).set("exp", j["iat"].asInt() + 6000); }},
             {"not valid yet", [](Json &j) { j.set("nbf", j["iat"].asInt() + 600); }},
             {"does not say who", [](Json &j) { j.erase("sub"); }},
             {"does not say who", [](Json &j) { j.set("sub", std::string(256, 'x')); }},

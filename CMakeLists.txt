@@ -108,6 +108,8 @@ endif()
 # An installed program finds the project's libraries beside it, wherever the tree is put.
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux" OR HAIKU)
   set(CMAKE_INSTALL_RPATH "$ORIGIN:$ORIGIN/../lib")
+elseif(APPLE)
+  set(CMAKE_INSTALL_RPATH "@loader_path" "@loader_path/../lib")
 endif()
 
 add_subdirectory(libs/base)
@@ -218,6 +220,9 @@ if(UPDRAFT_WINDOWS_INSTALLER)
   include(UpdraftWindowsInstaller)
 endif()
 
+if(NOT WIN32)
+  include(UpdraftAgentPackage)
+endif()
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
   include(UpdraftLinuxPackage)
 endif()

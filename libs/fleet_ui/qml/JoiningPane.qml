@@ -26,7 +26,7 @@ Item {
                 spacing: 4
                 visible: pane.desk.isMachine
                 UBadge { objectName: "standing"; anchors.verticalCenter: parent.verticalCenter; text: pane.desk.standing; tone: pane.desk.tone }
-                UInfo { objectName: "aboutVouching"; about: qsTr("vouching"); words: qsTr("Every machine has a key of its own and signs what it reports. Vouching means that a person is sure whose key it is: it joined with their code, or they compared its fingerprint (updraftd fingerprint). After that no server can put its own key in the machine's place, or give it another machine's name.") }
+                UInfo { objectName: "aboutVouching"; about: qsTr("vouching"); words: qsTr("Every machine has a key of its own and signs what it reports. Vouch only if you know whose key it is: the machine joined with your code, or you compared its fingerprint (updraftd fingerprint). After that no server can swap the key or the machine's name.") }
             }
             UText { visible: !pane.desk.isMachine; x: Theme.pad; text: qsTr("Code"); color: Theme.muted }
             Repeater {

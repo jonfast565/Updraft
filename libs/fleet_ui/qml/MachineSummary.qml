@@ -53,6 +53,9 @@ Column {
             Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.line }
         }
     }
+    GroupHeading { visible: view.one.known; text: qsTr("Computer") }
+    UText { visible: view.one.known && !view.one.described; x: Theme.pad; width: parent.width - 2 * x; text: qsTr("Not reported."); color: Theme.muted }
+    Repeater { model: view.one.computer; UFact { required name; required value; required property string key; width: view.width } }
     GroupHeading { visible: view.one.known; text: qsTr("Security") }
     UText { visible: view.one.known && !view.one.secured; x: Theme.pad; width: parent.width - 2 * x; text: qsTr("Not reported."); color: Theme.muted }
     Repeater { model: view.one.security; UFact { required name; required value; required property string key; width: view.width } }

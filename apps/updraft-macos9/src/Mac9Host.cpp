@@ -37,6 +37,16 @@ std::string Mac9Host::machineName() const   // as in the File Sharing control pa
     return name ? MacFile::text(*name) : std::string();
 }
 
+ComputerDetails Mac9Host::details() const
+{
+    constexpr short kOwnerName = -16096;     // of the File Sharing control panel: there is no signing in
+    ComputerDetails d;
+    d.maker = "Apple";
+    const StringHandle owner = GetString(kOwnerName);
+    if (owner) d.user = MacFile::text(*owner);
+    return d;
+}
+
 std::string Mac9Host::systemVersion() const   // 0x0922 is 9.2.2
 {
     long v = 0;

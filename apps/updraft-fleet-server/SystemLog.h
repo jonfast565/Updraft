@@ -6,5 +6,5 @@
 class SystemLog {
 public:
     static bool available();
-    static void write(const std::string &line);   // facility daemon, level notice, as updraft-fleet-server
+    static void write(const std::string &line);   // facility daemon, level notice, as updraftfleetd
 };

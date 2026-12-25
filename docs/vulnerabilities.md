@@ -16,7 +16,7 @@ your network.
    updraftctl fleet rules put vuln.rules --server URL --token T
    ```
 
-Repeat with new records from time to time: the rules know only what the files said. A rule keeps its id, so `put` replaces it. Other
+Repeat with new records from time to time: the rules cover only what the files say. A rule keeps its id, so `put` replaces it. Other
 rules on the server, and fix scripts, stay as they are. Update the fleet server first; an older one refuses these rules.
 
 ## Packages

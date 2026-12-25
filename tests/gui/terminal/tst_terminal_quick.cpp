@@ -317,7 +317,7 @@ public:
         r.start();
         r.pane()->write("\x1b]0;<b>other</b> \xE2\x80\xAEgnp\x07");
         UPDRAFT_TRY(r.c->w()->title().contains("other"), 3000);
-        REQUIRE_MESSAGE(r.c->w()->title().startsWith("build-04 — Terminal — <b>other</b>"), qPrintable(r.c->w()->title()));
+        REQUIRE_MESSAGE(r.c->w()->title().startsWith("build-04 - Terminal - <b>other</b>"), qPrintable(r.c->w()->title()));
         REQUIRE(!r.c->w()->title().contains(QChar(0x202E)));
     }
 

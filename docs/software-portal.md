@@ -2,7 +2,7 @@
 
 What a fleet offers its machines. People at a machine choose from it; what somebody chose, or was sent, is kept up to date from then on. Nothing in it installs by itself: somebody chooses it there, or an admin [assigns](#assigning) it.
 
-Three signed files play together, all in the update folder:
+Three signed files work together, all in the update folder:
 
 | File | Says | Signed by |
 |---|---|---|
@@ -24,7 +24,7 @@ Each has a number that rises. A machine remembers the highest one it saw of each
 A grant outlives the certificate that signed it: when that one is renewed, the grants in the catalogue are listed under `kept` in the trust file.
 
 There are no lists on the machines any more. Vendors' installers and system packages, also those of products a machine's settings name, need a grant.
-What an owner has is the switch: `external_installers.enabled`, `os_packages.enabled`, `os_packages.remove` and `portal.enabled` are **on** unless the settings say otherwise, and `locks` keeps them as that machine's own file says.
+An owner has these switches: `external_installers.enabled`, `os_packages.enabled`, `os_packages.remove` and `portal.enabled` are **on** unless the settings say otherwise, and `locks` keeps them as that machine's own file says.
 
 ## Making it
 
@@ -41,6 +41,7 @@ updraftctl catalog --server URL show
 
 `--folder` or `--repo` instead of `--server` publishes there, signed with your own key throughout.
 
+- The package `updraft` is the agent itself: granting it lets agents [update themselves](self-update.md).
 - A new catalogue starts with the categories productivity, communication, browsers, development, design, security, utilities and drivers.
 - `--audience`: only for machines with one of these host groups, or values of [categories](fleet-console.md#the-software-page) such as `role.kiosk`. `--platforms`: only for these systems.
 - `--listed off`: nobody sees it, but it can be sent. `--approval on`: people ask for it. `--removable off`: people can't remove it; a signed `uninstall` can.
@@ -68,15 +69,15 @@ updraftctl release create --to server:https://fleet.example.com dist/fix-1.4.2-*
 
 - **Who may:** operators, admins and the shared token (for a build system). It only gets in when it is signed by an account with the right `release`; the server checks that before it takes a byte. Pictures, and removing a release, need a person's admin account.
 - **Stopped half way?** Run it again: it goes on where it was, also after a restart of the server. Nothing is handed out before everything is there and has the signed SHA-256. What nobody goes on with is removed after a week.
-- **What is published never changes.** A version can get more systems, from the same signer; anything else needs a new version.
+- **Published versions don't change.** A version can get more systems, from the same signer; anything else needs a new version.
 - **Room:** at most 100 GiB (`--updates-limit GiB`), and 2 GiB of the disk stay free.
 - **Removing:** `DELETE /admin/releases/<product>/<tag>`, once `channels.json` no longer names that version. `GET /admin/releases` lists them all, with who signed each.
 
-The folder is handed out **without a sign-in**: nothing secret belongs into packages, notes or descriptions.
+The folder is handed out **without a sign-in**: don't put secrets in packages, notes or descriptions.
 
 ## On a machine
 
-Whoever sits there may install, remove and ask; no administrator's password, because only granted software can be chosen. The machine-wide agent offers that on a socket of its own, which can do nothing else.
+Anyone there may install, remove and ask without an administrator's password, as only granted software can be chosen. The machine-wide agent offers that on a socket of its own, which can do nothing else.
 
 - **In the window** it is "Get software": icons or a list (remembered), search, the category beside it, and under **Filters** state, publisher and tag. All of them go together with the search. The page is there when the catalogue offers this machine something.
 - **A collection** shows what is in it and installs all of it with one button, which says how many first.
@@ -85,7 +86,7 @@ Whoever sits there may install, remove and ask; no administrator's password, bec
 - **Installing** obeys the publisher's date, recalls and pause, but doesn't wait for the maintenance window. A first install that fails leaves only the offer.
 - **Removing** an Updraft package runs its uninstall. A vendor's program is removed as its manifest says, an application from an image by moving it away, a system package by the package manager. Whatever has no such way is removed by hand, and that is said first.
 - What a machine's **settings** name is managed there and can't be removed here: the next check would bring it back.
-- A removal that was interrupted is never called done.
+- An interrupted removal is not reported as done.
 - A signed `install` of a package nobody chose there chooses it, also when it needs approval. A signed `uninstall` (right `command:uninstall`, one person) removes it.
 
 ## Assigning
@@ -101,7 +102,7 @@ An admin puts software on machines without anybody there asking for it: single p
 It travels as the part `software` of each machine's signed [settings](central-control.md#settings), not as a command: `{"assigned": {"fix": {"number": 7, "required": true}}, "declined": ["figma"]}`.
 The server signs it for an admin whose sign-in had a second factor, and for machines that match later with no console open. It can only name what a person [granted](#grants).
 
-- **Whether a machine matches can be unknown**, for example when a smart group asks for something it doesn't report. Unknown gets nothing, and loses nothing.
+- **Whether a machine matches can be unknown**, for example when a smart group asks for something it doesn't report. Then nothing is installed or removed.
 - **Many at once.** When more than 3 machines, or a fifth of the fleet if that is more, newly match within a day, the server stops and somebody has to confirm. Making one names how many it reaches; if it would be more by then, it is refused.
 - **Tags and smart groups that a standing assignment goes by** can only be changed by an admin with a second factor, because they decide what is installed.
 - **On the machine** it waits for the maintenance window, a pause, the publisher's date and recalls, like an update. It needs no approval and nobody has to be shown it. An installer that asks questions waits for somebody.

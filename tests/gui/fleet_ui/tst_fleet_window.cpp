@@ -488,6 +488,30 @@ public:
         UPDRAFT_TRY_COMPARE(world.machines()->total(), 1, 10000);
     }
 
+    void whatAComputerIsIsShownAndFound()
+    {
+        World world;
+        world.raw(R"({"type":"state","machine":")" + kLow.toStdString() + R"(","platform":"macos-arm64","agent":"1.2.0","label":"Build Mac","products":[],"computer":{"name":"build.local","maker":"Apple",)"
+                  R"("model":"Mac mini","serial":"C02XY1234","system":"macOS 27.2","user":"kim","addresses":["192.0.2.7"],"macs":["aa:bb:cc:dd:ee:ff"]}})");
+        world.enter("oscar");
+        world.desk()->setPlace(ConsoleDesk::Machines);
+        QuickLook::settle();
+        world.clickRow(kLow);
+        MachineDetail *one = world.machines()->detail();
+        UPDRAFT_TRY(one->described(), 10000);
+        const auto value = [one](const QString &key) { for (const QVariantMap &r : one->computer()->rows()) if (r["key"] == key) return r["value"].toString(); return QString(); };
+        UPDRAFT_COMPARE(value("serial"), QString("C02XY1234"));
+        UPDRAFT_COMPARE(value("macs"), QString("aa:bb:cc:dd:ee:ff"));
+        world.look("console-15-computer");
+        world.machines()->setSearch("c02xy");                               // by its serial number
+        UPDRAFT_TRY(!QuickLook::item(world.w(), "tick-" + kRoomy), 5000);
+        REQUIRE(QuickLook::item(world.w(), "tick-" + kLow));
+        world.machines()->setSearch({});
+        UPDRAFT_TRY(QuickLook::item(world.w(), "tick-" + kRoomy), 5000);
+        world.clickRow(kRoomy);
+        UPDRAFT_TRY((one->known() && !one->described()), 10000);              // says nothing of the kind: the page says so
+    }
+
     void installsAndVirtualMachines()
     {
         World world;
@@ -581,7 +605,7 @@ public:
         QQuickWindow *w = world.w();
         world.desk()->send();
         UPDRAFT_TRY(QuickLook::item(w, "action"), 5000);
-        const std::pair<const char *, const char *> kinds[] = {{"install", "version"}, {"packages", "packagesOp"}, {"fetch", "address"}, {"collect", "fileLists"}};
+        const std::pair<const char *, const char *> kinds[] = {{"install", "version"}, {"packages", "packagesOp"}, {"fetch", "address"}, {"collect", "fileLists"}, {"message", "messageTitle"}};
         int n = 4;
         for (const auto &[action, field] : kinds) {
             world.desk()->sending()->setAction(action);
@@ -892,6 +916,7 @@ UPDRAFT_CASE(TstFleetWindow, aConditionListsOnlyWhatItHoldsFor)
 UPDRAFT_CASE(TstFleetWindow, aViewerSeesWhatIsOffAndWhy)
 UPDRAFT_CASE(TstFleetWindow, tagsAndANote)
 UPDRAFT_CASE(TstFleetWindow, onlyWhatIsGoneIsForgotten)
+UPDRAFT_CASE(TstFleetWindow, whatAComputerIsIsShownAndFound)
 UPDRAFT_CASE(TstFleetWindow, installsAndVirtualMachines)
 UPDRAFT_CASE(TstFleetWindow, sendingStartsWithTheMachinesChosen)
 UPDRAFT_CASE(TstFleetWindow, everyKindOfCommandHasItsFields)

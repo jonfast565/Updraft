@@ -43,7 +43,7 @@ std::string RootChain::problem() const
         if (!seen.empty() && seen.back() != s.from) return "its steps do not follow one another";
         if (seen.empty()) seen.push_back(s.from);
         const std::string to = KeyFingerprint::of(s.key);
-        if (std::find(seen.begin(), seen.end(), to) != seen.end()) return "it comes back to a root it left";
+        if (std::find(seen.begin(), seen.end(), to) != seen.end()) return "it returns to an earlier root";
         seen.push_back(to);
     }
     return {};

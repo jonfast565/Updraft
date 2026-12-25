@@ -129,7 +129,7 @@ USheet {
                 Row {
                     spacing: 4
                     UChoice { objectName: "packageKind"; name: qsTr("Comes from"); options: [qsTr("Releases"), qsTr("Package manager")]; current: sheet.form.kind; onPicked: index => sheet.form.kind = index }
-                    UInfo { about: qsTr("what it may run"); words: qsTr("This part is the grant. Machines install nothing without one, and only a person's key can sign it.") }
+                    UInfo { about: qsTr("what it may run"); words: qsTr("This is the grant. Machines need one to install anything, and only a person's key can sign it.") }
                 }
                 Column {
                     visible: sheet.form.kind === PackageForm.Release

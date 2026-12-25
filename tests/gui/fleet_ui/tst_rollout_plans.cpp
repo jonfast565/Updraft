@@ -213,7 +213,7 @@ public:
         const auto shown = *c.plans.view(c.desk.chosen())->verdict();
         for (int i = 9; i < 12; ++i) world.installed(i, "failed");
         c.plans.signRing(c.desk.chosen(), {mine(world), "looks fine to me", shown.phaseName(), shown.failures()});
-        UPDRAFT_TRY(c.heard("changed while you decided"), 10000);
+        UPDRAFT_TRY(c.heard("the rollout has changed"), 10000);
         UPDRAFT_TRY(c.status().contains("Halted"), 10000);
         UPDRAFT_COMPARE(c.notices.size(), 1);
         UPDRAFT_COMPARE(c.notices[0].title, QString("acme-app 2.1.0 (stable) is halted"));

@@ -37,7 +37,7 @@ class UPDRAFT_CLIENT_EXPORT AgentClient {
 public:
     struct Listener {
         std::function<void(bool connected)> connectionChanged;
-        std::function<void()> statusChanged, productsChanged, progressChanged, historyChanged, jobsChanged, workChanged;
+        std::function<void()> statusChanged, productsChanged, computerChanged, progressChanged, historyChanged, jobsChanged, workChanged;
         // The agent's answer to stop/pause/resume: `error` is its refusal (empty when taken); `pending` when it
         // happens at the work's next safe point rather than at once.
         std::function<void(const std::string &op, const std::string &error, bool pending)> workAnswered;
@@ -61,6 +61,7 @@ public:
     bool connected() const { return m_connected; }
     const base::Json &status() const { return m_status; }
     const base::Json &products() const { return m_products; }
+    const base::Json &computer() const { return m_computer; }   // ComputerDetails
     const base::Json &progress() const { return m_progress; }   // the last jobProgress while a job runs, else {}
     // The same, with elapsed/remaining moved on by the time since it arrived (for a once-a-second refresh).
     base::Json progressNow() const;
@@ -111,6 +112,7 @@ private:
     std::chrono::milliseconds m_retryEvery{3000};
     bool m_connected = false;
     base::Json m_status = base::Json::Object(), m_progress = base::Json::Object();
+    base::Json m_computer = base::Json::Object();
     base::Json m_products = base::Json::Array(), m_history = base::Json::Array(), m_jobs = base::Json::Array();
     base::Json m_work = base::Json::Array();
     int m_historyLimit = 200, m_jobsLimit = 50;

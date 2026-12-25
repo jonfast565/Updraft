@@ -36,6 +36,7 @@ public:
                  "notes":"### Offline mode\nKeep working without a network. Your changes are sent when you are back.\n\n### Also new\n- Sync is **twice as fast**\n- Fixed a crash when a project name had an emoji\n\n[Full changelog](https://example.com/changes)"}},
                 {"name":"Beta Tools","installed":"1.1.0","channel":"beta","action":"upgrade","target":"1.2.0"},
                 {"name":"Field Notes","installed":"5.0.2","channel":"stable","action":"none","target":"5.0.2"}]})j"},
+            {"computer", R"j({"name":"studio-mac.local","maker":"Apple Inc.","model":"Mac mini (Mac16,10)","serial":"C02XY1234","system":"macOS 27.2","processor":"Apple M4","user":"kim","addresses":["192.0.2.7"],"macs":["aa:bb:cc:dd:ee:ff"]})j"},
             {"work", R"({"work":[{"job":7,"kind":"install","action":"update","product":"Beta Tools","version":"1.2.0","state":"running","phase":"install","can":["stop","pause"]}]})"}};
 
     private:
@@ -108,6 +109,10 @@ public:
         QQuickWindow *w = win.window();
         win.showPlace(ui::AgentDesk::Computer);
         QuickLook::settle();
+        const auto fact = [&](const QString &value) { for (const QVariant &f : win.desk()->facts()) if (f.toMap().value("value") == value) return true; return false; };
+        UPDRAFT_TRY((fact("C02XY1234") && fact("aa:bb:cc:dd:ee:ff")), 5000);
+        QuickLook::settle();
+        QuickLook::snapBoth(w, "16-this-computer");
         const auto open = [&] { REQUIRE(QuickLook::click(w, "colorsOpen")); UPDRAFT_TRY(QuickLook::item(w, "hex0"), 5000); test::Wait::wait(200); };
         const auto type = [&](const QString &field, const QString &text) {
             REQUIRE(QuickLook::click(w, field));

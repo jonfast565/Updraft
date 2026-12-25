@@ -4,7 +4,7 @@ From the fleet console's **Terminal** window an operator can use a shell on a ma
 programs, colours and history. It is off until the machine's owner turns it on. It also works where nobody is logged in and there
 is no screen, because the agent itself runs the shell.
 
-**Know what this is.** The shell has all the rights of the agent. On a machine-wide agent that is **root**, or **SYSTEM** on
+**What it allows.** The shell has all the rights of the agent. On a machine-wide agent that is **root**, or **SYSTEM** on
 Windows. Whoever may open it can do anything to the machine, so it is a setting of its own: neither `scripts` nor `desktop` turns
 it on, and it is not limited by the software catalogue, `os_packages`, `downloads` or any other allowance.
 
@@ -36,7 +36,7 @@ session can't wait for a second person.
 1. In Machines, select one and press **Terminal…**. Choose how long, how long to wait for the machine, and the
    signing key. The console signs a `terminal` command for that one machine. The agent gets it with its next report, so a machine
    with a long `check_interval_minutes` needs a long wait. An agent from before there were terminals does not answer.
-2. **Is it that machine?** When somebody [vouched](central-control.md#machines) for its key and name, there is nothing to do. Otherwise the console says
+2. **Check the machine.** When somebody [vouched](central-control.md#machines) for its key and name, there is nothing to do. Otherwise the console says
    *Nobody has vouched for this machine*, and no shell runs until you press **It matches**. Run this on the machine over a way in you already trust, and compare:
    `sudo updraftd fingerprint --config /etc/updraft/agent.json`. The machine waits 10 minutes. If your account may vouch, that also vouches for it, for everybody; otherwise you are asked again next time.
    The machine's **name** is vouched for as well. If the fleet server shows another one, the console asks you to compare, too.
@@ -72,4 +72,4 @@ when a terminal is opened and when it ends. Nobody is asked first.
 The session is encrypted between the console and the agent, and the fleet server passes on only sealed messages: see
 [Security audit](SECURITY-AUDIT.md#terminals-design-review-not-an-audit-of-the-code). The console treats what the machine prints as
 untrusted: it can change what the terminal shows and its title, and nothing else. It cannot read or set the clipboard, and
-sequences of an insane length are dropped before the terminal emulation (libvterm) sees them.
+overlong sequences are dropped before the terminal emulation (libvterm) sees them.

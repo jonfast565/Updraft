@@ -325,7 +325,7 @@ std::string FusionHost::deleteSnapshot(const std::string &vmx, const std::string
 // QEMU's lock may not stop a write under a running VM), and the qemu-img in it is a library. See docs/vms.md.
 std::string UtmHost::snapshotsUnsupported() const
 {
-    return "UTM has no snapshot command for scripts, and changing its disk files behind its back is not safe";
+    return "UTM has no snapshot command for scripts, and changing its disk files directly is not safe";
 }
 
 // The boot image's file reference is made before "tell": inside it, UTM would be asked to resolve it and cannot.

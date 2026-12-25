@@ -19,7 +19,7 @@ std::unique_ptr<FileStore> FileStore::open(const std::string &folder, std::strin
     const std::string file = folder + "/secrets.json";
     std::string reason;
     if (!TrustedPath::makePrivateDir(folder, 0700, &reason)) return fail(folder + ": " + reason);
-    if (Fs::existsAny(file) && !TrustedPath::isPrivate(file)) return fail(file + " can be read by others: what is in it is no secret any more");
+    if (Fs::existsAny(file) && !TrustedPath::isPrivate(file)) return fail(file + " can be read by others, so it is no longer secret");
     std::unique_ptr<FileStore> store(new FileStore(file));
     if (!store->load()) return fail(file + " is damaged");
     return store;

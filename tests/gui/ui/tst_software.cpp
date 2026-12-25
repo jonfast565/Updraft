@@ -347,11 +347,11 @@ public:
         QuickLook::snapBoth(d.w, "42-software-ask");
         REQUIRE(d.answer(true));
         UPDRAFT_TRY(portal.asked == std::vector<std::string>{"portalRequest figma for the drawings"}, 5000);
-        UPDRAFT_TRY(d.text("packageWhy") == "It was asked for. An administrator decides.", 5000);
+        UPDRAFT_TRY(d.text("packageWhy") == "Requested. An administrator decides.", 5000);
         REQUIRE(!QuickLook::enabled(d.w, "get"));
         portal.at("figma").set("request", "").set("declined", true);
         portal.changed();
-        UPDRAFT_TRY(d.text("packageWhy") == "An administrator said no. You can ask again.", 5000);
+        UPDRAFT_TRY(d.text("packageWhy") == "Administrator declined. You can ask again.", 5000);
         REQUIRE(QuickLook::enabled(d.w, "get"));
     }
 

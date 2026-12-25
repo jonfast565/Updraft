@@ -23,6 +23,7 @@ QString q(const std::string &s) { return QString::fromStdString(s); }
 RunReview::RunReview(ConsoleCore *core, QObject *parent) : QObject(parent), m_core(core), m_question{}
 {
     connect(&m_key, &packager_ui::KeyModel::changed, this, [this] { m_problem.clear(); emit changed(); });
+    connect(&m_times, &TimesForm::changed, this, &RunReview::changed);
     connect(core->privateScripts(), &PrivateScripts::changed, this, &RunReview::look);
 }
 
@@ -34,6 +35,7 @@ void RunReview::ask(const ScriptDesk::Question &question, Answer answer)
     m_counted.clear();
     m_problem.clear();
     m_leaveOut = false;
+    m_times.begin(question.request.name, question.request.schedule);
     m_key.begin();
     m_core->privateScripts()->refresh();
     look();
@@ -91,7 +93,7 @@ QStringList RunReview::notes() const
 {
     const ScriptRunRequest &r = m_question.request;
     QStringList out;
-    out << tr("Only an agent knows whether its owner allows %1; one that does not refuses.").arg(language());
+    out << tr("The console can't tell if %1 is allowed. Agents that forbid it refuse.").arg(language());
     if (const auto *def = ScriptLanguages::find(r.script.interpreter); def && def->utf8Bom) out << tr("The agent adds the UTF-8 byte order mark PowerShell needs.");
     return out;
 }
@@ -113,6 +115,7 @@ QString RunReview::second() const
 QString RunReview::whyNot() const
 {
     if (counts() && m_counted.trimmed() != QString::number(expected())) return tr("Type the number of machines.");
+    if (!m_times.problem().isEmpty()) return tr("Complete the schedule.");
     if (!m_offer.problem.isEmpty()) return canLeaveOut() ? tr("Not every machine can get it.") : tr("These machines can't get it.");
     return !m_key.ready() ? tr("Choose the signing key.") : QString();
 }
@@ -137,12 +140,12 @@ void RunReview::run()
         m_problem = why;
         return emit changed();
     }
-    finish({ScriptDesk::Confirmation::Answer::Run, key, m_leaveOut && canLeaveOut()});
+    finish({ScriptDesk::Confirmation::Answer::Run, key, m_leaveOut && canLeaveOut(), m_times.schedule()});
 }
 
 void RunReview::stage()
 {
-    if (m_answer && canStage()) finish({ScriptDesk::Confirmation::Answer::Stage, {}, false});
+    if (m_answer && canStage()) finish({ScriptDesk::Confirmation::Answer::Stage, {}, false, {}});
 }
 
 void RunReview::finish(const ScriptDesk::Confirmation &c)

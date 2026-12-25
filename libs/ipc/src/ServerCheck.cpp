@@ -12,7 +12,7 @@ namespace updraft::ipc {
 bool ServerCheck::isSystemName(const std::string &name)
 {
     const std::string system = base::AppPaths::ipcSocketName(base::AppPaths::Scope::System);
-    return name == system || name == Client::deskName(system) || name == Client::restartName(system) || name == Client::portalName(system);
+    return name == system || name == Client::deskName(system) || name == Client::restartName(system) || name == Client::portalName(system) || name == Client::messagesName(system);
 }
 
 bool ServerCheck::isSystemAgent(const std::string &name, const Peer &server)

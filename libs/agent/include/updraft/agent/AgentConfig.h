@@ -73,6 +73,7 @@ struct UPDRAFT_AGENT_EXPORT AgentConfig {
         bool telemetry = false;   // also send scalar facts (agent version/uptime, free disk, OS) for the fleet console's compliance rules
         bool posture = false;     // also send the machine's protection settings (disk encryption, firewall, ...); they show an attacker where to aim
         bool identify = false;    // reports say the label and the host name (otherwise the machine stays a hashed id); on when a machine joins a fleet
+        bool details = false;         // make, serial number, addresses, who is signed in (ComputerDetails); without a word of its own as identify
         bool commands = false;    // accept signed commands (check-now, pause, install, rollback) from the fleet server's reply
         bool live = false;        // with commands: keep a line open to the server, which says when a command waits (WakeLine)
         std::vector<live::Transport> liveTransports = live::Transports::all();   // what the line may use, best first
@@ -194,6 +195,15 @@ struct UPDRAFT_AGENT_EXPORT AgentConfig {
         int warnMinutes = 10;          // how long the last warning stands
         MaintenanceWindow window;      // default: maintenance_window; without either, any time
     } restart;
+    // Messages for the people here, from signed message commands.
+    bool messagesEnabled = true;
+    // The agent's own updates, from the package `updraft` a person granted (OwnUpdate).
+    struct OwnUpdates {
+        bool enabled = true;
+        std::string dir;               // tests: where it is installed; "" = where the running program is
+        int confirmMs = 30000;         // how long a new version stays up before it counts as working
+        int timeoutMs = 180000;        // how long the helper waits for that before it puts the old version back
+    } ownUpdate;
     // Sending Wake-on-LAN packets to others on report.wake.network for signed wake commands. Off until the owner turns it on.
     bool wakeSend = false;
     // Files a signed collect command may ask for. It names an entry; which files that means is the owner's alone.

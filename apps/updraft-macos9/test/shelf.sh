@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Opens the software that people can choose on an emulated Mac, which gets it from updraft-fleet-server: as icons and as a list, searched,
+# Opens the software that people can choose on an emulated Mac, which gets it from updraftfleetd: as icons and as a list, searched,
 # installed, removed and asked for. The pictures are in build/macos9-test/shelf/result.
 #
 #   HFS=<Retro68's hfsutils> apps/updraft-macos9/test/shelf.sh CD.toast DISK.img
@@ -23,7 +23,7 @@ done
 stock "$OUT/updates"
 publish_trust "$OUT/updates"
 printf '{"root_certificate":"%s","source":{"url":"http://10.0.2.100/updates"},"report":{"url":"http://10.0.2.100:8446","requests":true},"products":[%s]}\n' "$CERT" "${PRODUCTS:-}" > "$OUT/config.jsn"
-"$ROOT/build/mac-debug/apps/updraft-fleet-server/updraft-fleet-server" --port 0 --updates "$OUT/updates" --updates-port 0 > "$OUT/server.txt" 2>&1 & SERVER=$!
+"$ROOT/build/mac-debug/apps/updraft-fleet-server/updraftfleetd" --port 0 --updates "$OUT/updates" --updates-port 0 > "$OUT/server.txt" 2>&1 & SERVER=$!
 trap 'kill $SERVER 2>/dev/null || true' EXIT
 for _ in 1 2 3 4 5 6 7 8 9 10; do grep -qs "updates on http" "$OUT/server.txt" && break; sleep 0.5; done
 PORT=$(sed -n 's|^updates on http://127.0.0.1:\([0-9]*\)/.*|\1|p' "$OUT/server.txt" | tail -1)

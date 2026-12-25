@@ -1,5 +1,6 @@
 #include "updraft/ui/AgentDesk.h"
 
+#include "updraft/ui_style/ComputerWords.h"
 #include "updraft/ui/Moments.h"
 #include "updraft/ui/WorkWords.h"
 
@@ -18,6 +19,7 @@ AgentDesk::AgentDesk(QtAgentClient *agent, notify::Notifier *notifier, QObject *
     connect(&m_software, &SoftwareDesk::changed, this, &AgentDesk::changed);
     connect(&m_software, &SoftwareDesk::said, this, [this](const QString &text, bool bad) { say({QStringLiteral("software"), text, bad ? Tone::Danger : Tone::Success}); });
     connect(&m_updates, &UpdatesModel::refreshed, this, &AgentDesk::refresh);
+    connect(agent, &QtAgentClient::computerChanged, this, &AgentDesk::changed);
     connect(agent, &QtAgentClient::workAnswered, this, &AgentDesk::answered);
     connect(agent, &QtAgentClient::requestFailed, this, [this](const QString &method, const QString &error) {
         say({QStringLiteral("request"), failureText(method, error), Tone::Danger});
@@ -130,7 +132,9 @@ QVariantList AgentDesk::facts() const
     const QString number = s.contains(u"policySerial") ? QString::number(qint64(s.value(u"policySerial").toDouble())) : tr("None yet");
     const QDateTime until = Moments::parse(text(u"policyExpires"));
     const auto fact = [](const QString &label, const QString &value) { return QVariantMap{{QStringLiteral("label"), label}, {QStringLiteral("value"), value}}; };
-    return {fact(tr("Machine ID"), text(u"machineId")), fact(tr("System"), text(u"platform")),
+    QVariantList all;
+    for (const QVariantMap &row : ui_style::ComputerWords::rows(m_agent->computer())) all << fact(row[QStringLiteral("name")].toString(), row[QStringLiteral("value")].toString());
+    return all << QVariantList{fact(tr("Machine ID"), text(u"machineId")), fact(tr("Platform"), text(u"platform")),
             fact(tr("Update policy"), until.isValid() ? tr("%1, valid until %2").arg(number, QLocale().toString(until, QLocale::ShortFormat)) : number),
             fact(tr("Last check"), s.contains(u"lastCheck") ? Moments::past(Moments::parse(text(u"lastCheck"))) : tr("Never")),
             fact(tr("Updates"), paused() ? tr("Paused") : s.contains(u"deferred") ? tr("Put off: %1").arg(text(u"deferred")) : tr("On"))};

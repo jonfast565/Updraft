@@ -39,6 +39,8 @@ QString SignerText::describe(const fleet::Command &c)
     if (c.action == CommandAction::Collect) names << QString::fromStdString(c.collect.describe());
     if (c.action == CommandAction::Wake) for (const auto &mac : c.wake.macs) names << QString::fromStdString(mac);
     if (c.action == CommandAction::Macro) names << QString::fromStdString(c.macro.name);
+    if (c.action == CommandAction::Message) names << QString::fromStdString(c.message.title);
+    if (c.schedule) names << QString::fromStdString(c.schedule->name + ", " + c.schedule->describe());
     if (c.action == CommandAction::Job) names << QString::fromStdString(fleet::JobControl::opName(c.job.op) + " " + c.job.command);
     QStringList hosts;
     for (const auto &p : c.netboot.profiles) hosts << QString::fromStdString(p.hostname);

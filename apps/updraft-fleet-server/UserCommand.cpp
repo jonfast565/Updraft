@@ -18,16 +18,16 @@ using updraft::base::SecretPrompt;
 
 namespace {
 const char *const kUsage =
-    "usage: updraft-fleet-server user add NAME --role viewer|operator|admin [--name \"Display Name\"] [--temporary] WHERE\n"
-    "       updraft-fleet-server user list WHERE\n"
-    "       updraft-fleet-server user enable|disable|reset-password|reset-2fa NAME WHERE\n"
-    "       updraft-fleet-server user shared-token|sso-only on|off WHERE\n"
+    "usage: updraftfleetd user add NAME --role viewer|operator|admin [--name \"Display Name\"] [--temporary] WHERE\n"
+    "       updraftfleetd user list WHERE\n"
+    "       updraftfleetd user enable|disable|reset-password|reset-2fa NAME WHERE\n"
+    "       updraftfleetd user shared-token|sso-only on|off WHERE\n"
     "WHERE is the server's own --config FILE, --data FILE or --db-url URL. A password is asked for, or read from standard input.\n";
 }
 
 CommandLine UserCommand::commandLine()
 {
-    CommandLine c("updraft-fleet-server user", "Accounts of the fleet server, managed on the machine it runs on");
+    CommandLine c("updraftfleetd user", "Accounts of the fleet server, managed on the machine it runs on");
     c.add({"config", "file", "The server's settings file", ""})
         .add({"data", "file", "The server's SQLite file", ""})
         .add({"db-url", "url", "The server's database url", ""})

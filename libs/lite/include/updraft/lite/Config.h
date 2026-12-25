@@ -49,12 +49,13 @@ struct UPDRAFT_LITE_EXPORT Config {
     struct ExternalInstallers { bool enabled = true; } external;   // vendors' installers: which ones is said by the catalogue's grants
     struct Portal { bool enabled = true; } portal;                 // people here may install, remove and ask for software of the catalogue
 
-    // Its fleet server, when it has one that old clients can reach (updraft-fleet-server --old-clients-port): http://server:port
+    // Its fleet server, when it has one that old clients can reach (updraftfleetd --old-clients-port): http://server:port
     struct Report {
         std::optional<Address> server;
         bool state = true;             // what is installed here and how installs ended
         bool telemetry = false;        // the system's version and how long it runs
         bool identify = false;         // what this computer is called
+        bool details = false;          // make, model, addresses, who is signed in; without a word of its own as identify
         bool commands = false;         // takes signed commands from the server's answers
         bool software = false;         // what was chosen from the catalogue
         bool requests = false;         // what somebody here asks for
@@ -64,6 +65,7 @@ struct UPDRAFT_LITE_EXPORT Config {
         std::vector<std::string> interpreters;
         int maxOutputKib = 1024;
     } scripts;
+    bool messages = true;              // shows what a signed command has to say to the people here
     struct Collect {                   // files a signed command may ask for, by name
         bool enabled = false;
         std::map<std::string, std::vector<std::string>> entries;   // name -> full paths, * and ? in the file name

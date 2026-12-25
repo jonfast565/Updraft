@@ -16,10 +16,10 @@ Small clients for computers the agent cannot run on. They share the signed forma
 Everything newer runs the agent: Windows 10 and later, Macs with Apple silicon, Linux. Windows 7, 8 and 8.1 are here because the Qt 6 of the agent's window needs
 Windows 10. Windows RT (8 on ARM) is out: it starts no programs but Microsoft's.
 
-Older still is out, too: Windows 1 and 2 and System 1 to 5 have neither the memory nor the system calls. And **Windows 3.0**, judged from how the client is built, not from a trial:
+Nothing older works: Windows 1 and 2 and System 1 to 5 have neither the memory nor the system calls. And **Windows 3.0**, judged from how the client is built, not from a trial:
 
 - The client can't start there. It is a 32-bit program, and Win32s, which runs those, is only for 3.1 and later.
-- A 16-bit client would be another client. Ours shares its checks with the agent in C++20, and we know of no compiler that makes 16-bit Windows programs from that. Signatures, trust file and commands would have to be written a second time, in older C and in pieces of 64 KB: a second place for every mistake that matters.
+- A 16-bit client would be another client. Ours shares its checks with the agent in C++20, and we know of no compiler that makes 16-bit Windows programs from that. Signatures, trust file and commands would have to be written a second time, in older C and in pieces of 64 KB: every mistake could then happen twice.
 - With a DOS extender the shared code could be compiled, for a program in a DOS box: commands, no window of its own, no installer it can wait for, no screen to show, and a network only with a DOS packet driver.
 - So: if it has a 386, update such a computer to 3.1. That is less work than either, and what the client needs is in the table below.
 
@@ -94,10 +94,10 @@ Two files are renamed one after the other: if the power goes just between them, 
 
 ### Over HTTP and gopher
 
-Any web server can hand out the folder over plain HTTP. `updraft-fleet-server` does it over both, on ports of their own that have nothing else on them:
+Any web server can hand out the folder over plain HTTP. `updraftfleetd` does it over both, on ports of their own that have nothing else on them:
 
 ```
-updraft-fleet-server --port 8444 ... --updates /srv/updates --updates-port 8080 --gopher-port 70 --updates-bind 192.0.2.10
+updraftfleetd --port 8444 ... --updates /srv/updates --updates-port 8080 --gopher-port 70 --updates-bind 192.0.2.10
 ```
 
 The clients then use `http://192.0.2.10:8080/updates` or `gopher://192.0.2.10/1/updates`. New agents can take the same folder from the server's own port, over HTTPS: `https://fleet.example.com:8444/updates`.
@@ -133,7 +133,7 @@ The client checks the file as any other, unpacks or opens it in its own folder, 
 ## Joining a fleet
 
 ```
-updraft-fleet-server ... --updates /srv/updates --root root.pem --sign-as server-berlin --sign-keys /var/lib/updraft/signer --old-clients-port 8081 --updates-bind 192.0.2.10
+updraftfleetd ... --updates /srv/updates --root root.pem --sign-as server-berlin --sign-keys /var/lib/updraft/signer --old-clients-port 8081 --updates-bind 192.0.2.10
 updraftctl fleet enrol-code --old                                                                        # one code for each computer
 updraftctl fleet init --old --server http://192.0.2.10:8081 --code CODE --product fix -o config.jsn      # or the console: Machines, Joining, New code…, Old system
 ```
@@ -161,6 +161,8 @@ It gets them with the answer to a report, so **at its next check**, and only whi
 | `run-script` | `.bat` and `.cmd` on Windows, AppleScript on Macs, `sh`, `bash` and `zsh` on Mac OS X. `scripts.enabled` and `scripts.interpreters` have to allow it |
 | `collect` | the files that `collect.entries` names |
 | `desktop` | the screen, seen and controlled from the console, on Windows and Mac OS 9: [below](#seeing-and-controlling-the-screen) |
+| `run-script` with a schedule | runs at the first check after its time, while `--catch-up` lasts: a client that checks once an hour can be an hour late. `job` stops, pauses and resumes it |
+| `message` | shown over everything at the next check, for a minute. When nobody closes it, it comes again at the next check until the command expires. `messages.enabled` switches it off |
 | everything else | refused with `old-system`: macros and terminals are not written for them, and there is nothing here to run VMs, network boot or OS packages with |
 
 - Scripts, their output and collected files are [encrypted](encrypted-scripts.md) as everywhere, so the machine has to be vouched for.
@@ -169,7 +171,9 @@ It gets them with the answer to a report, so **at its next check**, and only whi
 - One command after the other. A computer that went off in the middle reports `interrupted`.
 - Collected files are not compressed, so less of a long log fits than with the agent.
 - An install of the client itself is reported by the client that comes after it.
-- **Tried** on Windows 95 and Mac OS 9.2 in emulators and on this Mac with the Mac OS X client. Not tried on Windows 3.1, on NT or on a 68K Mac.
+- **What the computer is**: name and system everywhere. Also the processor on Windows from 98 and NT on; who is signed in on Windows 95 to Me and Mac OS X, the owner's name on Mac OS 9; the model on Mac OS X. No serial number, no addresses: the server's *Last seen from* is all there is.
+- Messages, schedules and these details are built for all of them but not tried on any old system. The 68K build was not made.
+- The rest was **tried** on Windows 95 and Mac OS 9.2 in emulators and on this Mac with the Mac OS X client. Not tried on Windows 3.1, on NT or on a 68K Mac.
 
 ## Seeing and controlling the screen
 
@@ -274,7 +278,7 @@ The clients read the fleet's [catalogue](software-portal.md) and offer what it h
 - `root_certificate`: `updraftctl fleet init --root root.pem` writes it in this form. These clients read only the key in it.
 - `source.url`: `file:///D:/updates` or `file://server/share/updates` on Windows, `file:///Macintosh%20HD/Updates` on Mac OS 9 (the disk's name first), `file:///Volumes/Updates` on Mac OS X.
   On all of them also `https://server/updates`, `http://server:8080/updates` and `gopher://server/1/updates` (the 1 is gopher's sign for a folder), with a name or an IPv4 address.
-- `report`: `url` (`http://server:8081`), `state` (on), `telemetry` (off) and `commands` (off; the console's settings file for old clients turns it on). `enrol_code`: used once. `locks`: settings that the fleet can't change here.
+- `report`: `url` (`http://server:8081`), `state` (on), `telemetry` (off), `identify` (off), `details` (as `identify`: README, "What the computer is") and `commands` (off; the console's settings file for old clients turns it on). `enrol_code`: used once. `locks`: settings that the fleet can't change here.
 - `scripts`, `collect` and [`desktop`](#seeing-and-controlling-the-screen): as the agent's (README), off until they are turned on. `desktop.macros` does not exist here.
 - `install_mode`: `ask` (the default) waits for a person, `auto` installs at the next check, once per version. For all products, or in one.
 - `install_schedule`, for all or in a product, and `maintenance_window`: as the agent's (README). They hold back what installs by itself.
@@ -289,7 +293,7 @@ The clients read the fleet's [catalogue](software-portal.md) and offer what it h
 
 ### Who signed an installer
 
-A manifest's `signer` is checked before a vendor's installer runs. What cannot be checked is refused, not run unchecked.
+A manifest's `signer` is checked before a vendor's installer runs. What cannot be checked is refused.
 
 | System | How |
 |---|---|
@@ -350,7 +354,7 @@ Windows' and Mac OS X's controls name themselves to screen readers; this is not 
 - Write to the event log on NT, or sit in the menu bar on Mac OS X.
 - TLS 1.3.
 
-**Also worth knowing:**
+**Also:**
 
 - **The computer's clock decides** whether a policy or a certificate has ended. An old computer with an empty clock battery refuses everything until it is set, and says so. A wrong time zone does no harm: certificates start a day early.
 - On Windows 2000 to 8.1 an administrator gets "Others can change ..." and nothing runs if anyone but administrators may change the folder, the settings or the program, or owns them.

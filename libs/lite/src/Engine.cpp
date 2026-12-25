@@ -84,6 +84,10 @@ std::string Engine::clock() const { return when(m_host.now()); }
 std::vector<std::pair<std::string, std::string>> Engine::facts() const
 {
     std::vector<std::pair<std::string, std::string>> out{{"Updraft", kVersion.toString()}, {"Platform", platform()}, {"Machine", machineId()}, {"Updates from", m_config.updates.text()}};
+    const ComputerDetails d = details();
+    for (const auto &[name, value] : {std::pair{"Computer name", d.name}, {"System", d.system}, {"Maker", d.maker}, {"Model", d.model}, {"Serial number", d.serial}, {"Processor", d.processor}, {"Signed in", d.user},
+                                      {"IP address", Text::join(d.addresses, ", ")}, {"MAC address", Text::join(d.macs, ", ")}})
+        if (!value.empty()) out.push_back({name, value});
     out.push_back({"Policy serial", m_state.policies.lastSerial() < 0 ? "none yet" : std::to_string(m_state.policies.lastSerial())});
     out.push_back({"Trust file", m_trust.file() ? std::to_string(m_trust.serial()) : "none yet"});
     if (hasFleet()) {
@@ -157,12 +161,14 @@ bool Engine::talk(bool takeCommands)
 
 void Engine::obey()
 {
-    if (!hasOrders()) return;
+    if (!m_commands) return;
     std::string why;
-    m_commands->run({[this, &why] { return check(&why); }, [this, &why](bool paused) { return pause(paused, &why); },
+    if (hasOrders()) m_commands->run({[this, &why] { return check(&why); }, [this, &why](bool paused) { return pause(paused, &why); },
                      [this](const fleet::Command &c) { return ordered(c); }, [this](const fleet::Command &c) { return orderedBack(c); },
                      [this](const fleet::Command &c) { return orderedAway(c); },
                      [this](const fleet::Command &c, const fleet::SignedBy &by, std::string *said) { return orderedDesk(c, by, said); }});
+    m_commands->runTasks();
+    m_commands->tellPeople();
 }
 
 Commands::Outcome Engine::orderedDesk(const fleet::Command &c, const fleet::SignedBy &by, std::string *said)
@@ -238,7 +244,17 @@ std::string Engine::reportedName(const std::string &name, Charset::Name charset)
     return base::Text::trimmed(base::Text::leftUtf16(plain, 100));
 }
 
-// No names of people or files, and the computer's own only with report.identify: as the agent's reports.
+// Its texts are in this system's own letters.
+ComputerDetails Engine::details() const
+{
+    ComputerDetails d = m_host.details();
+    d.name = m_host.machineName();
+    d.system = m_host.systemVersion();
+    for (std::string *text : {&d.name, &d.maker, &d.model, &d.serial, &d.system, &d.processor, &d.user}) *text = reportedName(*text, m_host.charset());
+    return d;
+}
+
+// No names of people or files but with report.details, and the computer's own only with report.identify: as the agent's reports.
 base::Json Engine::about() const
 {
     using base::Json;
@@ -264,6 +280,7 @@ base::Json Engine::about() const
     if (m_config.report.state) {
         Json state = Json().set("type", "state").set("machine", machine).set("platform", platform()).set("agent", kVersion.toString()).set("products", std::move(products)).set("host_groups", groups);
         if (const std::string name = m_config.report.identify ? reportedName(m_host.machineName(), m_host.charset()) : std::string(); !name.empty()) state.set("hostname", name);
+        if (m_config.report.details) state.set("computer", details().toJson());
         all.push(std::move(state));
     }
     if (m_config.report.telemetry) {
@@ -296,7 +313,7 @@ void Engine::settleSelf(const Product &product)
     const bool missed = p.last.result == Attempt::Result::Started || (p.last.result == Attempt::Result::Installed && p.last.version != kVersion);
     if (p.installed == kVersion && !missed) return;
     p.installed = kVersion;
-    if (missed && p.last.version != kVersion) remember(product, Attempt::Result::Failed, p.last.version, "The new version did not take its place", &why);
+    if (missed && p.last.version != kVersion) remember(product, Attempt::Result::Failed, p.last.version, "The new version was not installed", &why);
     else remember(product, Attempt::Result::Installed, kVersion, {}, &why);
 }
 
@@ -314,7 +331,7 @@ void Engine::settle()
     for (const Product &p : m_config.products) {
         if (!cutOff) return;
         const Attempt last = m_state.products[p.name].last;
-        if (last.result == Attempt::Result::Started) remember(p, Attempt::Result::Failed, last.version, trouble.empty() ? "Interrupted, and put back as it was" : "Interrupted. " + trouble, &why);
+        if (last.result == Attempt::Result::Started) remember(p, Attempt::Result::Failed, last.version, trouble.empty() ? "Interrupted and rolled back" : "Interrupted. " + trouble, &why);
     }
 }
 
@@ -1070,7 +1087,7 @@ void Engine::describe(ProductStatus &s, const Product &product, const ProductSta
     if (s.skipped) return say(K::Skipped, "Skipped", "Skipped until there is a version after " + s.available);
     if (offer.kind == Offer::Kind::Waiting) return say(K::Waiting, "Waiting", offer.reason);
     if (offer.kind == Offer::Kind::Refused)
-        return say(K::Blocked, "Blocked", offer.reason, offer.settings ? "Whoever looks after this computer can change that in config.jsn." : "Tell whoever publishes it.");
+        return say(K::Blocked, "Blocked", offer.reason, offer.settings ? "This computer's administrator can change that in config.jsn." : "Tell whoever publishes it.");
     if (same && p.last.result == R::Failed) return say(K::Failed, "Failed", "Failed: " + p.last.message, "Try again, or tell whoever publishes it.");
     if (same && p.last.result == R::Opened) return say(K::Waiting, "Opened", p.last.message);
     if (s.restart) return say(K::Restart, "Restart", "Restart to finish", "Restart this computer.");

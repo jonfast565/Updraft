@@ -3,6 +3,7 @@
 
 #include "updraft/agent/AgentEngine.h"
 #include "updraft/agent/AppImage.h"
+#include "updraft/agent/OwnUpdate.h"
 #include "updraft/agent/StoredValues.h"
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Fs.h"
@@ -54,12 +55,13 @@ Json collectionsOf(const Catalog &c)
 bool AgentEngine::managed(const std::string &name) const
 {
     const auto named = [&](const ProductConfig &p) { return p.name == name; };
-    return std::ranges::any_of(m_config.products, named) || std::ranges::any_of(m_config.packageProducts, named);
+    return name == OwnUpdate::kId || std::ranges::any_of(m_config.products, named) || std::ranges::any_of(m_config.packageProducts, named);
 }
 
 std::vector<ProductConfig> AgentEngine::allProducts() const
 {
     std::vector<ProductConfig> all = m_config.products;
+    if (m_own) all.push_back(*m_own);
     for (const Chosen::Entry *e : m_chosen->all())
         if (e->product.package.empty() && !managed(e->id)) all.push_back(e->product);
     return all;
@@ -114,7 +116,38 @@ void AgentEngine::refreshChoices()
         const std::string name = g->systemName(systemManager());
         if (!system || !name.empty()) m_chosen->add(*p, *g, e->by, name, m_now());
     }
+    refreshOwn();
     softwareChanged();
+}
+
+void AgentEngine::refreshOwn()
+{
+    const auto grant = m_catalogue->grant(OwnUpdate::kId, m_now());
+    const std::string why = grant ? OwnUpdate::refusalText(OwnUpdate::refusal(m_config)) : std::string();
+    if (!why.empty() && why != m_ownSaid) log("warn", OwnUpdate::kId, why);
+    m_ownSaid = why;
+    m_own = OwnUpdate::product(m_config, grant);
+    if (!m_own || m_selfUpdate->holding()) return;
+    noteOwnVersion();
+    const std::string bad = m_db.setting(std::string("self.bad.") + OwnUpdate::kId);
+    if (!bad.empty()) m_failedTarget[OwnUpdate::kId] = bad;   // it was put back once: not tried again by itself
+}
+
+// What is installed is this program. Only a change of it counts: a package that holds another version than its label
+// says would otherwise be installed again and again.
+void AgentEngine::noteOwnVersion()
+{
+    constexpr const char *kLast = "self.running";
+    const std::string now = OwnUpdate::running().toString();
+    ProductRecord rec = m_db.product(OwnUpdate::kId).value_or(ProductRecord{});
+    if (!rec.installedVersion.empty() && m_db.setting(kLast) == now) return;
+    m_db.setSetting(kLast, now);
+    if (rec.installedVersion == now) return;
+    rec.name = OwnUpdate::kId;
+    rec.installedVersion = now;
+    rec.previousVersion.clear();
+    rec.installDir = m_own->installDir;
+    m_db.upsertProduct(rec);
 }
 
 void AgentEngine::softwareFailed(const std::string &product, const std::string &kind)
@@ -314,6 +347,7 @@ std::vector<std::string> AgentEngine::shownPackages(const Here &h) const
     std::vector<std::string> ids;
     if (const Catalog *c = m_catalogue->current())
         for (const Catalog::Package &p : c->packages) {
+            if (p.id == OwnUpdate::kId) continue;   // it keeps itself up to date: nothing to choose here
             const auto g = m_catalogue->grant(p.id, m_now());
             const bool here = g && (g->kind == Grant::Kind::Release || !g->systemName(h.manager).empty()) && p.runsOn(m_config.platform);
             if (m_chosen->find(p.id) || (p.listed && p.isFor(m_config.audiences()) && (here || !installedOf(p.id).empty()))) ids.push_back(p.id);

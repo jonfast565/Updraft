@@ -106,6 +106,7 @@ updraft_add_library(fleet_ui
           include/updraft/fleet_ui/SendDesk.h src/SendDesk.cpp
           include/updraft/fleet_ui/SendForm.h
           include/updraft/fleet_ui/SendForms.h src/SendForms.cpp
+          include/updraft/fleet_ui/TimesForm.h src/TimesForm.cpp
           include/updraft/fleet_ui/SentCommand.h src/SentCommand.cpp
           include/updraft/fleet_ui/ServerAccount.h src/ServerAccount.cpp
           include/updraft/fleet_ui/ServerReason.h

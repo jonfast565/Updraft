@@ -127,17 +127,17 @@ case("somebody else", good, "It is signed by ACME, Inc., not by ACME", "ACME"); 
 case("not signed", exe, "not signed"); case("no program", b"hello", "cannot be read"); case("cut off", good[:-9], "cannot be read")
 for at, what in ((3, "head"), (20000, "middle"), (len(exe) - 1, "last byte")): b = bytearray(good); b[at] ^= 1; case("changed " + what, bytes(b), "changed after")
 b = bytearray(good); b[128 + 24 + 64] ^= 1; case("another checksum", bytes(b), "good")
-case("something after it", good + b"12345678", "cannot be read"); case("something hidden", packed(exe, p7, b"hidden"), "hidden")
+case("something after it", good + b"12345678", "cannot be read"); case("something hidden", packed(exe, p7, b"extra data"), "extra data")
 case("signature spoiled", packed(exe, signed("acme", exe, spoil="signature")), "not good")
 case("content of another", packed(program(), p7), "changed after")
-case("nobody we know", packed(exe, signed("stranger", exe)), "nobody this computer trusts"); case("for a web server", packed(exe, signed("web", exe)), "not made for this"); case("for no purpose", packed(exe, signed("plain", exe)), "not made for this")
+case("nobody we know", packed(exe, signed("stranger", exe)), "trust its certificate issuer"); case("for a web server", packed(exe, signed("web", exe)), "not made for this"); case("for no purpose", packed(exe, signed("plain", exe)), "not made for this")
 case("revoked", packed(exe, signed("revoked", exe)), "was revoked"); case("list not there", packed(exe, signed("lost", exe)), "could not be checked"); case("no list named", packed(exe, signed("silent", exe)), "could not be checked")
 case("another's list", packed(exe, signed("foreign", exe)), "not its authority's list")
 case("SHA-1 only", packed(exe, signed("acme", exe, "sha1", "sha1")), "SHA-1"); case("SHA-1 and SHA-256", packed(exe, signed("acme", exe, "sha1", "sha1", more=seq(oid("1.3.6.1.4.1.311.2.4.1"), setof(p7)))), "good")
 LATER = NOW + 5 * DAY
-case("run out", packed(exe, signed("old", exe)), "not good on that day", at=LATER); case("run out, stamped before", packed(exe, signed("old", exe, timed=True)), "good", at=LATER)
-case("a stamp for something else", packed(exe, signed("old", exe, timed="other")), "not good on that day", at=LATER); case("a stamp that does not help", packed(exe, signed("short", exe, timed=True)), "not good on that day", at=LATER)
-case("the clock is before it", good, "not good on that day", at=NOW - 30 * DAY); case("no authorities", good, "roots.pem", lists="www")
+case("run out", packed(exe, signed("old", exe)), "not valid on that day", at=LATER); case("run out, stamped before", packed(exe, signed("old", exe, timed=True)), "good", at=LATER)
+case("a stamp for something else", packed(exe, signed("old", exe, timed="other")), "not valid on that day", at=LATER); case("a stamp that does not help", packed(exe, signed("short", exe, timed=True)), "not valid on that day", at=LATER)
+case("the clock is before it", good, "not valid on that day", at=NOW - 30 * DAY); case("no authorities", good, "roots.pem", lists="www")
 import random
 r = random.Random(1); start = good.index(p7); leaf = der("acme"); at = good.index(leaf)
 def broken(ranges, never):   # a few bytes: always an answer, and where all of it counts never a good one

@@ -127,7 +127,7 @@ void SigningDesk::renewAll(const std::string &rootSecret, Then then)
     change(rootSecret, [said](TrustEditor &editor, const Round &round) -> std::string {
         *said = round.renewAll(&editor, validity());
         if (!said->renewed.empty()) return {};
-        return said->refused.empty() ? "no request can be renewed without a look" : base::Text::join(said->refused, "; ");
+        return said->refused.empty() ? "every request needs a review first" : base::Text::join(said->refused, "; ");
     }, {}, [this, self = QPointer(this), said, then = std::move(then)](bool ok) {
         if (!self) return;
         if (ok) {

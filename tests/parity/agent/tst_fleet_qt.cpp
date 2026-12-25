@@ -1,4 +1,4 @@
-// Fleet reports: agents report each job to updraft-fleet-server (queued while it is unreachable), admins read the
+// Fleet reports: agents report each job to updraftfleetd (queued while it is unreachable), admins read the
 // summary with updraftctl fleet status, and policy promote/rollout warn when the newest version fails too often.
 #include "../../support/TestUtil.h"
 #include "QtTestUtil.h"

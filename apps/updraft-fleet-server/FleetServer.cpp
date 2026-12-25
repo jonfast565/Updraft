@@ -394,6 +394,7 @@ ServerSigner::Answer FleetServer::takeReport(const Request &r, const std::string
         m_bodies.push_back(r.body);
     }
     Json answer = takeReports(machine, *o).set("ok", true);
+    if (!r.peer.loopback) m_machines->seenFrom(machine, r.peer.address, Time::toIso(Time::now()));
     m_live->reported(*o);
     return {200, std::move(answer)};
 }
@@ -564,19 +565,19 @@ bool FleetServer::handleRollout(const ResponderPtr &s, const Request &r)
     return true;
 }
 
-// /admin/commands/<id>/machines, .../script, .../envelope and /admin/commands/<id>/output?machine=&after=
+// /admin/commands/<id>/machines, .../script, .../envelope, .../runs and /admin/commands/<id>/output?machine=&after=
 bool FleetServer::handleCommandDetail(const ResponderPtr &s, const Request &r)
 {
     const std::vector<std::string> parts = updraft::base::Text::split(r.path.substr(std::string("/admin/commands/").size()), '/');
-    if (parts.size() != 2 || (parts[1] != "machines" && parts[1] != "output" && parts[1] != "script" && parts[1] != "envelope")) return false;
+    if (parts.size() != 2 || (parts[1] != "machines" && parts[1] != "output" && parts[1] != "script" && parts[1] != "envelope" && parts[1] != "runs")) return false;
     if (r.method != "GET") { s->sendJson(405, message(false, "use GET")); return true; }
     const std::string machine = r.query.value("machine");
-    if (parts[1] == "output" && !FleetFields::machineId(machine)) { s->sendJson(400, message(false, "machine must be a machine id")); return true; }
+    if ((parts[1] == "output" || (parts[1] == "runs" && !machine.empty())) && !FleetFields::machineId(machine)) { s->sendJson(400, message(false, "machine must be a machine id")); return true; }
     std::int64_t after = 0;
     if (!r.query.value("after").empty() && !updraft::base::Text::toInt64(r.query.value("after"), &after)) { s->sendJson(400, message(false, "after must be a number")); return true; }
     auto out = parts[1] == "machines" ? m_commands->machines(parts[0]) : parts[1] == "script" ? m_commands->script(parts[0])
-             : parts[1] == "envelope" ? m_commands->envelope(parts[0]) : m_commands->output(parts[0], machine, after);
-    if (out && parts[1] != "machines") m_audit->read(parts[1] + "-read", parts[0], parts[1] == "output" ? machine : std::string(), Time::now());
+             : parts[1] == "runs" ? m_commands->runs(parts[0], machine) : parts[1] == "envelope" ? m_commands->envelope(parts[0]) : m_commands->output(parts[0], machine, after);
+    if (out && parts[1] != "machines" && parts[1] != "runs") m_audit->read(parts[1] + "-read", parts[0], parts[1] == "output" ? machine : std::string(), Time::now());
     if (!out) out = m_removed->commandAnswer(parts[0]);
     if (!out) { s->sendJson(404, message(false, "unknown command")); return true; }
     if (parts[1] == "machines") m_removed->annotateMachines(parts[0], &*out);
