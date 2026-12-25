@@ -1,11 +1,8 @@
 #pragma once
-#include "updraft/sealed/Channel.h"
-#include "updraft/sealed/Link.h"
+#include "updraft/session/HostLine.h"
 #include "updraft/terminal/Pty.h"
 #include "updraft/terminal/Wire.h"
 
-#include <atomic>
-#include <chrono>
 #include <condition_variable>
 #include <functional>
 #include <memory>
@@ -21,17 +18,13 @@ namespace updraft::terminal {
 // events come on them too.
 class UPDRAFT_TERMINAL_EXPORT HostSession {
 public:
-    using Clock = std::chrono::steady_clock;
     struct Options {
         std::string session, viewerKey, machineId;
         Shell shell;
         base::Environment environment;                                     // clean; Shell::environment() adds to it
-        std::chrono::milliseconds longest = std::chrono::minutes(30);
-        std::chrono::milliseconds joinWithin = std::chrono::minutes(2);     // for the console to appear
-        std::chrono::milliseconds compareWithin = std::chrono::minutes(10); // and then for the operator to compare the keys
-        std::chrono::milliseconds quietEnd = std::chrono::seconds(12);
+        session::HostLine::Limits limits;
     };
-    struct Identity { std::string machineKey, signature; };
+    using Identity = session::HostLine::Identity;
     struct Summary {
         std::string reason;                // exited, ended-by-viewer, ended-here, expired, disconnected, timeout, tampered, start, ...
         bool started = false;              // the shell ran
@@ -49,18 +42,17 @@ public:
     HostSession(const HostSession &) = delete;
     HostSession &operator=(const HostSession &) = delete;
 
-    const std::string &publicKey() const { return m_keys.publicKey; }
-    void start(Identity identity, std::unique_ptr<sealed::Link> link);
-    void end(const std::string &reason);             // any thread; the first reason stands
+    const std::string &publicKey() const { return m_line.publicKey(); }
+    void start(Identity identity, std::unique_ptr<sealed::Link> link) { m_line.start(std::move(identity), std::move(link)); }
+    void end(const std::string &reason) { m_line.end(reason); }   // any thread; the first reason stands
 
 private:
-    void run();
-    bool wait();                                     // until something happens; false when the session is over
-    std::string overdue(Clock::time_point now) const;
+    session::HostLine::Events events();
     void startShell();
     void readShell();                                // threads of their own: the shell may block either
     void writeShell();
-    void finish();
+    void stopping();
+    std::string finish(const std::string &reason);
 
     void received(const std::string &message);
     void on(const Messages::Ready &m);
@@ -70,31 +62,23 @@ private:
     void on(const Messages::Ping &m) { send(Messages::Pong{m.stamp}); }
     void on(const Messages::Bye &) { end("ended-by-viewer"); }
     template <class T> void on(const T &) { end("protocol"); }   // only a machine sends these
-    void send(const Wire::Any &m);
+    void send(const Wire::Any &m) { m_line.send(Wire::encode(m)); }
 
     Options m_opt;
     Events m_events;
-    sealed::Handshake::KeyPair m_keys;
-    Identity m_identity;
-    std::unique_ptr<sealed::Link> m_link;
 
-    std::mutex m_sendLock;                           // the channel's order is the network's order
-    std::optional<sealed::Handshake::Keys> m_secure;
-
-    mutable std::mutex m_lock;                       // the rest, below
+    std::mutex m_lock;                               // the rest, up to the summary
     std::condition_variable m_wake;
-    std::string m_reason;
+    bool m_over = false;
     std::optional<Messages::Ready> m_ready;          // the terminal's size, from Ready on
-    bool m_starting = false;                         // Ready came, the shell is still to be started
     std::shared_ptr<Pty> m_pty;
     std::string m_input;                             // not yet given to the shell
     std::uint64_t m_received = 0;                    // of input, all told
     std::uint64_t m_sent = 0, m_acked = 0;           // of output
-    Clock::time_point m_began{}, m_joined{}, m_live{}, m_heard{};
     Summary m_summary;
 
-    std::atomic<bool> m_silent{false};
-    std::thread m_reader, m_writer, m_thread;
+    std::thread m_reader, m_writer;
+    session::HostLine m_line;
 };
 
 } // namespace updraft::terminal

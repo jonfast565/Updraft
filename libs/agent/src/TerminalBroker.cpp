@@ -85,7 +85,7 @@ std::string TerminalBroker::open(const fleet::Command &c)
     o.machineId = m_opt.machineId;
     o.shell = *shell;
     o.environment = ExternalInstaller::cleanEnvironment(base::Platform::osName(base::Platform::currentOs()));
-    o.longest = std::chrono::minutes(std::min(g.minutes, m_opt.config.maxMinutes));
+    o.limits.longest = std::chrono::minutes(std::min(g.minutes, m_opt.config.maxMinutes));
     HostSession::Events e;
     const int turn = ++*m_turn;
     e.live = [this, turn] { later(turn, [this] { onLive(); }); };
