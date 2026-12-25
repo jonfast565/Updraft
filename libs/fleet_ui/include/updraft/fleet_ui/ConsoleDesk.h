@@ -157,6 +157,7 @@ public:
 signals:
     void changed();
     void ideWanted();
+    void windowWanted();                                // it goes on in the console's own window
     void placeChanged();
     void messageChanged();
     void inEditorChanged();

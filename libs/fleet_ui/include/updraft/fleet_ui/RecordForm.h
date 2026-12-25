@@ -65,7 +65,7 @@ class UPDRAFT_FLEET_UI_EXPORT RecordForm : public SendForm {
     Q_OBJECT
     QML_ELEMENT
     QML_UNCREATABLE("made by SendDesk")
-    Q_PROPERTY(updraft::fleet_ui::RowsModel *records READ records CONSTANT FINAL)    // text, line, tone
+    Q_PROPERTY(updraft::quick_style::RowsModel *records READ records CONSTANT FINAL)    // text, line, tone
     Q_PROPERTY(QString record READ record NOTIFY changed FINAL)                      // the key of the chosen one, "" for none
     Q_PROPERTY(QVariantMap values READ values NOTIFY changed FINAL)                  // of its fields: only those it has now
     Q_PROPERTY(QVariantMap problems READ problems NOTIFY changed FINAL)              // of what is filled in

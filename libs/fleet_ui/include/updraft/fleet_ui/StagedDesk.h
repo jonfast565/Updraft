@@ -12,8 +12,8 @@ class UPDRAFT_FLEET_UI_EXPORT StagedDesk : public QObject {
     Q_OBJECT
     QML_ELEMENT
     QML_UNCREATABLE("made by RolloutsDesk")
-    Q_PROPERTY(updraft::fleet_ui::RowsModel *list READ list CONSTANT FINAL)      // text, line, tone
-    Q_PROPERTY(updraft::fleet_ui::RowsModel *rings READ rings CONSTANT FINAL)    // name, stands, tone, healthy, failed, refused, waiting, soak, guard
+    Q_PROPERTY(updraft::quick_style::RowsModel *list READ list CONSTANT FINAL)      // text, line, tone
+    Q_PROPERTY(updraft::quick_style::RowsModel *rings READ rings CONSTANT FINAL)    // name, stands, tone, healthy, failed, refused, waiting, soak, guard
     Q_PROPERTY(QString chosen READ chosen WRITE choose NOTIFY changed FINAL)
     Q_PROPERTY(QString name READ name NOTIFY changed FINAL)
     Q_PROPERTY(QString change READ change NOTIFY changed FINAL)                  // "" when the name says it

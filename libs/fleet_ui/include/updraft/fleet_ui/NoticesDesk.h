@@ -13,7 +13,7 @@ class UPDRAFT_FLEET_UI_EXPORT NoticesDesk : public QObject {
     QML_UNCREATABLE("made by SettingsDesk")
     Q_PROPERTY(bool there READ there NOTIFY changed FINAL)
     Q_PROPERTY(bool muted READ muted WRITE setMuted NOTIFY changed FINAL)
-    Q_PROPERTY(updraft::fleet_ui::RowsModel *kinds READ kinds CONSTANT FINAL)
+    Q_PROPERTY(updraft::quick_style::RowsModel *kinds READ kinds CONSTANT FINAL)
     Q_PROPERTY(QString words READ words NOTIFY changed FINAL)     // what the last switch did, or why the others are off
 public:
     explicit NoticesDesk(QObject *parent = nullptr);

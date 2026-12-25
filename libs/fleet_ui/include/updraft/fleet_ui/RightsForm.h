@@ -21,7 +21,7 @@ class UPDRAFT_FLEET_UI_EXPORT RightsForm : public QObject {
     Q_PROPERTY(bool service READ service WRITE setService NOTIFY changed FINAL)
     Q_PROPERTY(QString label READ label WRITE setLabel NOTIFY changed FINAL)
     Q_PROPERTY(QString labelProblem READ labelProblem NOTIFY changed FINAL)
-    Q_PROPERTY(updraft::fleet_ui::RowsModel *rights READ rights CONSTANT FINAL)   // text, ticked
+    Q_PROPERTY(updraft::quick_style::RowsModel *rights READ rights CONSTANT FINAL)   // text, ticked
     Q_PROPERTY(QString rightsProblem READ rightsProblem NOTIFY changed FINAL)
     Q_PROPERTY(QString whyNot READ whyNot NOTIFY changed FINAL)
     Q_PROPERTY(QString verb READ verb NOTIFY changed FINAL)

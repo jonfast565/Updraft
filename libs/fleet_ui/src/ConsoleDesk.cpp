@@ -40,6 +40,12 @@ ConsoleDesk::ConsoleDesk(ConsoleCore *core, QObject *parent)
     session()->setAskOwed([this](const std::string &owes) { m_me.settle(owes); });
     m_joining.setAsk([this](const SureQuestion &question, std::function<void()> yes) { m_sure.ask(question, std::move(yes)); });
     m_machineSettings.setAsk([this](const SureQuestion &question, std::function<void()> yes) { m_sure.ask(question, std::move(yes)); });
+    connect(core, &ConsoleCore::settingWanted, this, [this](const QString &machine, const QString &path, const base::Json &value) {
+        setPlace(Machines);
+        setMachinesView(SettingsOfMachines);
+        m_machineSettings.propose(machine, path, value);
+        emit windowWanted();
+    });
     connect(m_software.sorting(), &SortingDesk::machinesWanted, this, [this](const QString &category, const QString &tag) { setMachinesView(AllMachines); m_machines.clearFilters(); m_machines.setValue(category, tag); setPlace(Machines); });
     connect(m_software.sorting(), &SortingDesk::smartGroupWanted, this, [this](const QString &id) { setMachinesView(AllMachines); m_machines.clearFilters(); m_machines.setSmartGroup(id); setPlace(Machines); });
     connect(m_software.catalog(), &CatalogDesk::publishingWanted, this, [this] { m_settings.choose(QStringLiteral("publishing")); setPlace(Settings); });

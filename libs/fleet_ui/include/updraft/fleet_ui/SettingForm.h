@@ -21,8 +21,8 @@ class UPDRAFT_FLEET_UI_EXPORT SettingForm : public QObject {
     Q_PROPERTY(QStringList options READ options NOTIFY changed FINAL)
     Q_PROPERTY(int option READ option WRITE setOption NOTIFY changed FINAL)      // -1 until one is chosen
     Q_PROPERTY(updraft::fleet_ui::PickModel *names READ names CONSTANT FINAL)
-    Q_PROPERTY(updraft::fleet_ui::RowsModel *entries READ entries CONSTANT FINAL)   // text, line, tone
-    Q_PROPERTY(updraft::fleet_ui::RowsModel *parts READ parts CONSTANT FINAL)    // label, kind, text, problem, hint, options, option
+    Q_PROPERTY(updraft::quick_style::RowsModel *entries READ entries CONSTANT FINAL)   // text, line, tone
+    Q_PROPERTY(updraft::quick_style::RowsModel *parts READ parts CONSTANT FINAL)    // label, kind, text, problem, hint, options, option
     Q_PROPERTY(QString entry READ entry NOTIFY changed FINAL)                    // the chosen one
     Q_PROPERTY(QString entryKind READ entryKind NOTIFY changed FINAL)            // "Product"
     Q_PROPERTY(bool listed READ listed NOTIFY changed FINAL)

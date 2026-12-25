@@ -33,6 +33,8 @@ std::string Limits::cut(std::string_view s, std::size_t most)
     return out;
 }
 
+bool Limits::serviceName(const std::string &name) { return !name.empty() && name.size() <= 200 && name[0] != '-' && cut(name, kName) == name; }
+
 Service Limits::tidy(Service s)
 {
     s.name = cut(s.name, kName);

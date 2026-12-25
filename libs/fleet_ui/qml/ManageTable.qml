@@ -53,6 +53,6 @@ Item {
             }
             Row { id: more; spacing: 6 }
         }
-        UText { objectName: view.objectName + "Why"; x: Theme.pad; width: parent.width - 2 * x; visible: text !== ""; text: view.list.acts.every(a => a.why !== "") ? view.list.acts[0].why : ""; font.pixelSize: Theme.small; color: Theme.muted }
+        UText { objectName: view.objectName + "Why"; x: Theme.pad; width: parent.width - 2 * x; visible: text !== ""; text: view.list.acts.length > 0 && view.list.acts.filter(a => a.op !== "let" && a.op !== "unlet").every(a => a.why !== "") ? view.list.acts[0].why : ""; font.pixelSize: Theme.small; color: Theme.muted }
     }
 }

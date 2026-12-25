@@ -10,7 +10,7 @@ class UPDRAFT_FLEET_UI_EXPORT AssignDesk : public QObject {
     QML_ELEMENT
     QML_UNCREATABLE("made by SoftwareDesk")
     Q_PROPERTY(updraft::fleet_ui::AssignForm *form READ form CONSTANT FINAL)
-    Q_PROPERTY(updraft::fleet_ui::RowsModel *list READ list CONSTANT FINAL)       // group, text, line, tone
+    Q_PROPERTY(updraft::quick_style::RowsModel *list READ list CONSTANT FINAL)       // group, text, line, tone
     Q_PROPERTY(QString search READ search WRITE setSearch NOTIFY changed FINAL)
     Q_PROPERTY(QString chosen READ chosen WRITE choose NOTIFY changed FINAL)      // "request:5", "assigned:3"
     Q_PROPERTY(int state READ state NOTIFY changed FINAL)
@@ -25,7 +25,7 @@ class UPDRAFT_FLEET_UI_EXPORT AssignDesk : public QObject {
     Q_PROPERTY(QString asks READ asks NOTIFY changed FINAL)                       // more machines match, and somebody has to say yes
     Q_PROPERTY(bool failed READ failed NOTIFY changed FINAL)                      // some gave up
     Q_PROPERTY(QString untold READ untold NOTIFY changed FINAL)                   // some don't tell what they have
-    Q_PROPERTY(updraft::fleet_ui::RowsModel *rows READ rows CONSTANT FINAL)       // machine, software, said, tone
+    Q_PROPERTY(updraft::quick_style::RowsModel *rows READ rows CONSTANT FINAL)       // machine, software, said, tone
     Q_PROPERTY(QString rowSearch READ rowSearch WRITE setRowSearch NOTIFY changed FINAL)
     Q_PROPERTY(int rowsInAll READ rowsInAll NOTIFY changed FINAL)
     Q_PROPERTY(QString whyNot READ whyNot NOTIFY changed FINAL)

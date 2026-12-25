@@ -18,7 +18,7 @@ class UPDRAFT_FLEET_UI_EXPORT FleetDesk : public QObject {
     Q_PROPERTY(QString until READ until NOTIFY changed FINAL)
     Q_PROPERTY(QString file READ file NOTIFY changed FINAL)             // the trust file, "" for none
     Q_PROPERTY(QString words READ words NOTIFY changed FINAL)           // what is missing
-    Q_PROPERTY(updraft::fleet_ui::RowsModel *accounts READ accounts CONSTANT FINAL)
+    Q_PROPERTY(updraft::quick_style::RowsModel *accounts READ accounts CONSTANT FINAL)
     Q_PROPERTY(QString commands READ commands CONSTANT FINAL)           // what "every command" stands for
     Q_PROPERTY(QString problem READ problem NOTIFY changed FINAL)       // with the file that was chosen
     Q_PROPERTY(QString trouble READ trouble NOTIFY changed FINAL)       // with the server's trust file

@@ -14,7 +14,7 @@ class UPDRAFT_FLEET_UI_EXPORT ActivityDesk : public QObject {
     Q_OBJECT
     QML_ELEMENT
     QML_UNCREATABLE("made by ConsoleDesk")
-    Q_PROPERTY(updraft::fleet_ui::RowsModel *rows READ rows CONSTANT FINAL)   // when, text, result, tone, details
+    Q_PROPERTY(updraft::quick_style::RowsModel *rows READ rows CONSTANT FINAL)   // when, text, result, tone, details
     Q_PROPERTY(int view READ view WRITE setView NOTIFY changed FINAL)
     Q_PROPERTY(QString search READ search WRITE setSearch NOTIFY changed FINAL)
     Q_PROPERTY(bool problemsOnly READ problemsOnly WRITE setProblemsOnly NOTIFY changed FINAL)

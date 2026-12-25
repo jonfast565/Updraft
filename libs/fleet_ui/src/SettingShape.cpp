@@ -1,5 +1,6 @@
 #include "updraft/fleet_ui/SettingShape.h"
 
+#include "updraft/manage/Items.h"
 #include "updraft/base/Idn.h"
 #include "updraft/base/Url.h"
 #include "updraft/bundle/OwnFile.h"
@@ -447,6 +448,7 @@ QString SettingCheck::text(const std::string &path, const QString &one)
     static const std::map<std::string, Rule> rules{
         {"source.url", &Rules::source}, {"policy_repo", &Rules::repo}, {"downloads.hosts", &Rules::host}, {"downloads.dir", &Rules::path}, {"terminal.shell", &Rules::path}, {"vms.dir", &Rules::path},
         {"report.wake.network", [](const QString &t) { return fleet::Wake::validNetwork(t.toStdString()) ? QString() : tr("1 to 40 letters, digits, . _ or -."); }},
+        {"self_service.services", [](const QString &t) { return manage::Limits::serviceName(t.toStdString()) ? QString() : tr("One line of at most 200 characters."); }},
         {"vms.hypervisors", [](const QString &t) { return fleet::Vms::knownHypervisor(t.toStdString()) ? QString() : tr("One of %1.").arg(q(fleet::Vms::hypervisorList())); }},
         {"scripts.interpreters", [](const QString &t) { return fleet::ScriptLanguages::find(t.toStdString()) ? QString() : tr("No script language is called that."); }}};
     const auto it = rules.find(path);
@@ -471,6 +473,7 @@ QStringList SettingCheck::known(const SettingsSchema::Entry &e)
 QString SettingCheck::hint(const std::string &path)
 {
     static const std::map<std::string, const char *> hints{{"max_bytes_per_sec", QT_TRANSLATE_NOOP("SettingShape", "0: no limit.")}, {"source.url", QT_TRANSLATE_NOOP("SettingShape", "The https address of an update server.")}, {"policy_repo", QT_TRANSLATE_NOOP("SettingShape", "As owner/name.")},
+        {"self_service.services", QT_TRANSLATE_NOOP("SettingShape", "As the machine calls them. Services and logs on a machine has them to choose from.")},
         {"downloads.hosts", QT_TRANSLATE_NOOP("SettingShape", "Host names, without https.")}, {"terminal.shell", QT_TRANSLATE_NOOP("SettingShape", "The whole path of a program there.")}};
     const auto it = hints.find(path);
     return it == hints.end() ? QString() : tr(it->second);

@@ -13,7 +13,7 @@ class UPDRAFT_FLEET_UI_EXPORT AccountsDesk : public QObject {
     QML_ELEMENT
     QML_UNCREATABLE("made by ConsoleDesk")
     Q_PROPERTY(int view READ view WRITE setView NOTIFY changed FINAL)
-    Q_PROPERTY(updraft::fleet_ui::RowsModel *list READ list CONSTANT FINAL)       // group, text, line, tone
+    Q_PROPERTY(updraft::quick_style::RowsModel *list READ list CONSTANT FINAL)       // group, text, line, tone
     Q_PROPERTY(QString chosen READ chosen WRITE setChosen NOTIFY changed FINAL)
     Q_PROPERTY(QString search READ search WRITE setSearch NOTIFY changed FINAL)
     Q_PROPERTY(int state READ state NOTIFY changed FINAL)
@@ -23,7 +23,7 @@ class UPDRAFT_FLEET_UI_EXPORT AccountsDesk : public QObject {
     Q_PROPERTY(QString name READ name NOTIFY changed FINAL)
     Q_PROPERTY(QString about READ about NOTIFY changed FINAL)
     Q_PROPERTY(int aboutTone READ aboutTone NOTIFY changed FINAL)
-    Q_PROPERTY(updraft::fleet_ui::RowsModel *facts READ facts CONSTANT FINAL)     // name, value
+    Q_PROPERTY(updraft::quick_style::RowsModel *facts READ facts CONSTANT FINAL)     // name, value
     Q_PROPERTY(QStringList roles READ roles CONSTANT FINAL)
     Q_PROPERTY(int role READ role WRITE setRole NOTIFY changed FINAL)
     Q_PROPERTY(bool disabled READ disabled WRITE setDisabled NOTIFY changed FINAL)
@@ -34,11 +34,11 @@ class UPDRAFT_FLEET_UI_EXPORT AccountsDesk : public QObject {
     Q_PROPERTY(QStringList companies READ companies NOTIFY changed FINAL)         // company sign-ins with an account of their own
     Q_PROPERTY(updraft::fleet_ui::SessionsList *sessions READ sessions CONSTANT FINAL)
     // signing in
-    Q_PROPERTY(updraft::fleet_ui::RowsModel *policy READ policy CONSTANT FINAL)   // text, ticked, marked (different), whyNot
+    Q_PROPERTY(updraft::quick_style::RowsModel *policy READ policy CONSTANT FINAL)   // text, ticked, marked (different), whyNot
     Q_PROPERTY(QString policyProblem READ policyProblem NOTIFY changed FINAL)
     Q_PROPERTY(QString whyNotPolicy READ whyNotPolicy NOTIFY changed FINAL)
     Q_PROPERTY(QString company READ company NOTIFY changed FINAL)
-    Q_PROPERTY(updraft::fleet_ui::RowsModel *companyFacts READ companyFacts CONSTANT FINAL)
+    Q_PROPERTY(updraft::quick_style::RowsModel *companyFacts READ companyFacts CONSTANT FINAL)
     Q_PROPERTY(updraft::fleet_ui::AccountForm *form READ form CONSTANT FINAL)
     Q_PROPERTY(updraft::fleet_ui::SignersDesk *signers READ signers CONSTANT FINAL)
 public:

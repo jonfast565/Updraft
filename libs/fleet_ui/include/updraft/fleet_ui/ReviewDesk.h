@@ -17,7 +17,7 @@ class UPDRAFT_FLEET_UI_EXPORT ReviewDesk : public QObject {
     Q_PROPERTY(QString first READ first NOTIFY asked FINAL)
     Q_PROPERTY(bool genuine READ genuine NOTIFY asked FINAL)
     Q_PROPERTY(QString note READ note NOTIFY asked FINAL)
-    Q_PROPERTY(updraft::fleet_ui::RowsModel *facts READ facts CONSTANT FINAL)   // name, value
+    Q_PROPERTY(updraft::quick_style::RowsModel *facts READ facts CONSTANT FINAL)   // name, value
     Q_PROPERTY(QVariantList texts READ texts NOTIFY read FINAL)                 // [{name, text}], in full
     Q_PROPERTY(updraft::packager_ui::KeyModel *key READ key CONSTANT FINAL)
     Q_PROPERTY(QString whyNot READ whyNot NOTIFY changed FINAL)                 // approve; "" when it can be

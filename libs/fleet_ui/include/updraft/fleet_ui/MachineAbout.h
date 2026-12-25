@@ -11,13 +11,13 @@ class UPDRAFT_FLEET_UI_EXPORT MachineAbout : public QObject {
     Q_OBJECT
     QML_ELEMENT
     QML_UNCREATABLE("made by MachinesDesk")
-    Q_PROPERTY(updraft::fleet_ui::RowsModel *tags READ tags CONSTANT FINAL)   // text, change (Kept, Added, Removed)
+    Q_PROPERTY(updraft::quick_style::RowsModel *tags READ tags CONSTANT FINAL)   // text, change (Kept, Added, Removed)
     Q_PROPERTY(QString title READ title NOTIFY changed FINAL)
     Q_PROPERTY(bool several READ several NOTIFY changed FINAL)
     Q_PROPERTY(QString note READ note NOTIFY changed FINAL)
     Q_PROPERTY(bool different READ different NOTIFY changed FINAL)            // some tag is added or taken away, or a value is another
     // The categories that have values: name, options, at. The first option says that they differ now, when they do.
-    Q_PROPERTY(updraft::fleet_ui::RowsModel *values READ values CONSTANT FINAL)
+    Q_PROPERTY(updraft::quick_style::RowsModel *values READ values CONSTANT FINAL)
     Q_PROPERTY(QString whyNotValues READ whyNotValues NOTIFY changed FINAL)
 public:
     enum State { Kept, Added, Removed };

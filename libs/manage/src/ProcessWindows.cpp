@@ -9,14 +9,13 @@
 #include <tlhelp32.h>
 #include <winternl.h>
 
-#include "updraft/agent/ProcessTable.h"
+#include "updraft/manage/ProcessTable.h"
 #include "updraft/base/Text.h"
 
 #include <vector>
 
-namespace updraft::agent {
+namespace updraft::manage {
 
-using manage::Process;
 
 namespace {
 
@@ -130,6 +129,33 @@ std::string ProcessTable::end(std::uint64_t pid, std::uint64_t started, bool)
     return WaitForSingleObject(h.get(), 3000) == WAIT_OBJECT_0 ? "" : "busy";
 }
 
-} // namespace updraft::agent
+bool ProcessTable::forPerson() { return true; }                 // own() goes by the account, also when this runs as an administrator
+
+namespace {
+struct Windows { DWORD pid; std::vector<HWND> found; };
+BOOL CALLBACK collect(HWND w, LPARAM to)
+{
+    auto *all = reinterpret_cast<Windows *>(to);
+    DWORD pid = 0;
+    GetWindowThreadProcessId(w, &pid);
+    if (pid == all->pid && IsWindowVisible(w) && !GetWindow(w, GW_OWNER)) all->found.push_back(w);
+    return TRUE;
+}
+}
+
+// Its windows are closed as if by hand, so it can ask what to save. One without a window can only be ended.
+std::string ProcessTable::ask(const Process &p)
+{
+    Windows all{DWORD(p.pid), {}};
+    EnumWindows(collect, reinterpret_cast<LPARAM>(&all));
+    if (all.found.empty()) return "force";
+    const Handle h(OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE, FALSE, DWORD(p.pid)));
+    std::uint64_t made = 0, cpu = 0;
+    if (!h || !WindowsProcess::times(h.get(), &made, &cpu) || made != p.started) return "gone";
+    for (const HWND w : all.found) PostMessageW(w, WM_CLOSE, 0, 0);
+    return WaitForSingleObject(h.get(), 3000) == WAIT_OBJECT_0 ? "" : "busy";
+}
+
+} // namespace updraft::manage
 
 #endif

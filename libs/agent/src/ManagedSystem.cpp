@@ -1,7 +1,7 @@
 #include "updraft/agent/ManagedSystem.h"
 
 #include "updraft/agent/LaunchdMachine.h"
-#include "updraft/agent/ProcessTable.h"
+#include "updraft/manage/ProcessTable.h"
 #include "updraft/agent/SystemdMachine.h"
 #include "updraft/base/Text.h"
 
@@ -85,8 +85,8 @@ SystemTools SystemTools::real(manage::Machine::Stopped stopped)
     t.pause = [stopped](std::chrono::milliseconds ms) {
         for (; ms.count() > 0 && !stopped(); ms -= std::chrono::milliseconds(50)) std::this_thread::sleep_for(std::min(ms, std::chrono::milliseconds(50)));
     };
-    t.processes = &ProcessTable::list;
-    t.end = &ProcessTable::end;
+    t.processes = &manage::ProcessTable::list;
+    t.end = &manage::ProcessTable::end;
     t.self = std::uint64_t(Process::currentPid());
     return t;
 }

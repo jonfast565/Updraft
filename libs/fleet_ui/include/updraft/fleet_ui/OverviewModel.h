@@ -18,8 +18,8 @@ class UPDRAFT_FLEET_UI_EXPORT OverviewModel : public QObject {
     Q_PROPERTY(QString compliance READ compliance NOTIFY changed FINAL)   // that figure; without a rule there is nothing to comply with
     Q_PROPERTY(int needing READ needing NOTIFY changed FINAL)
     Q_PROPERTY(int waiting READ waiting NOTIFY changed FINAL)             // commands that some machine has not answered
-    Q_PROPERTY(updraft::fleet_ui::RowsModel *attention READ attention CONSTANT FINAL)   // name, reason, tone
-    Q_PROPERTY(updraft::fleet_ui::RowsModel *versions READ versions CONSTANT FINAL)     // name, machines, parts [{version, machines, share}]
+    Q_PROPERTY(updraft::quick_style::RowsModel *attention READ attention CONSTANT FINAL)   // name, reason, tone
+    Q_PROPERTY(updraft::quick_style::RowsModel *versions READ versions CONSTANT FINAL)     // name, machines, parts [{version, machines, share}]
     Q_PROPERTY(QString warnings READ warnings NOTIFY changed FINAL)       // certificates that end, one a line
     Q_PROPERTY(int warningTone READ warningTone NOTIFY changed FINAL)
     Q_PROPERTY(QVariantList days READ days NOTIFY changed FINAL)          // checks passed, for a Chart

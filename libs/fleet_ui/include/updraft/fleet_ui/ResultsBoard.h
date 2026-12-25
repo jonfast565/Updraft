@@ -41,7 +41,7 @@ class UPDRAFT_FLEET_UI_EXPORT ResultsBoard : public QObject, public ResultsSink 
     Q_PROPERTY(int tab READ tab WRITE setTab NOTIFY changed FINAL)
     Q_PROPERTY(QString summary READ summary NOTIFY changed FINAL)
 
-    Q_PROPERTY(updraft::fleet_ui::RowsModel *groups READ groups CONSTANT FINAL)      // text, line, tone
+    Q_PROPERTY(updraft::quick_style::RowsModel *groups READ groups CONSTANT FINAL)      // text, line, tone
     Q_PROPERTY(QString group READ group WRITE setGroup NOTIFY changed FINAL)
     Q_PROPERTY(QString groupNames READ groupNames NOTIFY changed FINAL)
     Q_PROPERTY(QStringList groupMachines READ groupMachines NOTIFY changed FINAL)
@@ -51,13 +51,13 @@ class UPDRAFT_FLEET_UI_EXPORT ResultsBoard : public QObject, public ResultsSink 
     Q_PROPERTY(bool compare READ compare WRITE setCompare NOTIFY changed FINAL)
     Q_PROPERTY(QString groupText READ groupText NOTIFY changed FINAL)
 
-    Q_PROPERTY(updraft::fleet_ui::RowsModel *machines READ machines CONSTANT FINAL)  // cells, tone
+    Q_PROPERTY(updraft::quick_style::RowsModel *machines READ machines CONSTANT FINAL)  // cells, tone
     Q_PROPERTY(QVariantList machineColumns READ machineColumns NOTIFY changed FINAL) // text, chars (how wide)
     Q_PROPERTY(int machineSort READ machineSort NOTIFY changed FINAL)                // the column, -1 for as they came
     Q_PROPERTY(bool machineDown READ machineDown NOTIFY changed FINAL)
     Q_PROPERTY(QString machine READ machine WRITE setMachine NOTIFY changed FINAL)
     Q_PROPERTY(QString machineText READ machineText NOTIFY changed FINAL)
-    Q_PROPERTY(updraft::fleet_ui::RowsModel *values READ values CONSTANT FINAL)
+    Q_PROPERTY(updraft::quick_style::RowsModel *values READ values CONSTANT FINAL)
     Q_PROPERTY(QVariantList valueColumns READ valueColumns NOTIFY changed FINAL)
     Q_PROPERTY(int valueSort READ valueSort NOTIFY changed FINAL)
     Q_PROPERTY(bool valueDown READ valueDown NOTIFY changed FINAL)

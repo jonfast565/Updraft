@@ -343,6 +343,30 @@ public:
         REQUIRE((r.c->click("scope1") && r.c->click("start")));
         UPDRAFT_TRY(r.c->problem() == ManageDesk::reasonText("manage-control-off"), 15000);
     }
+
+    // Not of this session: a setting of the machine, which goes on in the console's own window.
+    void peopleMayBeLetRestartAService()
+    {
+        Rig r;
+        r.start(false);
+        ManageList *list = r.desk()->services();
+        UPDRAFT_TRY(list->state() == ManageList::Filled, 5000);
+        QSignalSpy wanted(&r.c->core, &fleet_ui::ConsoleCore::settingWanted);
+        list->choose("updraftd.service");
+        QuickLook::settle();
+        REQUIRE(!QuickLook::enabled(r.c->w(), "act-let"));
+        list->choose("cron.service");
+        UPDRAFT_TRY(QuickLook::enabled(r.c->w(), "act-let"), 10000);
+        QuickLook::snapBoth(r.c->w(), "manage-9-let");
+        REQUIRE(r.c->click("act-let"));
+        r.c->answer(false);
+        REQUIRE(wanted.isEmpty());
+        REQUIRE(r.c->click("act-let"));
+        r.c->answer(true);
+        UPDRAFT_TRY(wanted.size() == 1, 5000);
+        REQUIRE((wanted[0][0].toString() == r.c->machine && wanted[0][1].toString() == "self_service.services" && wanted[0][2].value<base::Json>().dump() == R"(["cron.service"])"));
+        REQUIRE(r.told().empty());
+    }
 };
 
 UPDRAFT_CASE(TstManageQuick, servicesAreFoundStoppedAndStarted)
@@ -354,3 +378,4 @@ UPDRAFT_CASE(TstManageQuick, anotherSessionStartsAfresh)
 UPDRAFT_CASE(TstManageQuick, theMachinesPageOpensIt)
 UPDRAFT_CASE(TstManageQuick, aSearchThatRunsSaysSo)
 UPDRAFT_CASE(TstManageQuick, theOwnersNoIsShown)
+UPDRAFT_CASE(TstManageQuick, peopleMayBeLetRestartAService)

@@ -1,7 +1,7 @@
 // What systemd, launchd, the journal and /proc say, from recorded answers: made-up tools, so nothing here is started, stopped or
 // ended but one process of the test's own.
 #include "updraft/agent/LaunchdMachine.h"
-#include "updraft/agent/ProcessTable.h"
+#include "updraft/manage/ProcessTable.h"
 #include "updraft/agent/SystemdMachine.h"
 #include "updraft/base/Text.h"
 
@@ -267,7 +267,7 @@ public:
         put("44/stat", "44 (dead) Z 1" + rest);
         put("77/stat", "77 (updraftd) S 1" + rest);
         put("self/stat", "no");
-        auto all = ProcessTable::fromProc(dir.path(), 100, 4096, 77);
+        auto all = manage::ProcessTable::fromProc(dir.path(), 100, 4096, 77);
         std::sort(all.begin(), all.end(), [](const auto &a, const auto &b) { return a.pid < b.pid; });
         UPDRAFT_COMPARE(all.size(), std::size_t(3));
         const auto &p = all[0];
@@ -290,19 +290,32 @@ public:
         while (!pid) std::this_thread::sleep_for(std::chrono::milliseconds(5));
         std::this_thread::sleep_for(std::chrono::milliseconds(100));
         std::optional<manage::Process> mine;
-        for (const auto &p : ProcessTable::list()) if (p.pid == std::uint64_t(pid)) mine = p;
-        const std::string other = mine ? ProcessTable::end(mine->pid, mine->started + 1, true) : "";
-        const std::string own = mine ? ProcessTable::end(mine->pid, mine->started, false) : "";
-        if (!mine || own != "") ProcessTable::end(std::uint64_t(pid), 0, true);
+        for (const auto &p : manage::ProcessTable::list()) if (p.pid == std::uint64_t(pid)) mine = p;
+        const std::string other = mine ? manage::ProcessTable::end(mine->pid, mine->started + 1, true) : "";
+        const std::string own = mine ? manage::ProcessTable::end(mine->pid, mine->started, false) : "";
+        if (!mine || own != "") manage::ProcessTable::end(std::uint64_t(pid), 0, true);
         runs.join();
         REQUIRE(mine);
         REQUIRE_MESSAGE((mine->name == "sleep" && mine->command == "/bin/sleep 50" && !mine->user.empty() && mine->memory > 0), (mine->name + " | " + mine->command));
         UPDRAFT_COMPARE(other, std::string("gone"));
         UPDRAFT_COMPARE(own, std::string());
         REQUIRE(ended.crashed);
-        UPDRAFT_COMPARE(ProcessTable::end(1, 0, true), std::string("gone"));
-        UPDRAFT_COMPARE(ProcessTable::end(mine->pid, mine->started, true), std::string("gone"));
+        UPDRAFT_COMPARE(manage::ProcessTable::end(1, 0, true), std::string("gone"));
+        UPDRAFT_COMPARE(manage::ProcessTable::end(mine->pid, mine->started, true), std::string("gone"));
 #endif
+    }
+
+    void onlyOnesOwnProgramsAreListed()
+    {
+        const auto p = [](std::uint64_t pid, const char *user, const char *name) { manage::Process one; one.pid = pid; one.user = user; one.name = name; return one; };
+        const auto own = manage::ProcessTable::ownOf({p(1, "root", "launchd"), p(7, "kim", "updraft"), p(8, "kim", "Editor"), p(9, "lee", "Editor"), p(10, "kim", "loginwindow"), p(11, "", "ghost")}, 7);
+        UPDRAFT_COMPARE(own.size(), std::size_t(3));
+        REQUIRE((own[0].fixed == "own-process" && own[1].fixed.empty() && own[2].fixed == "session-process"));
+        REQUIRE(manage::ProcessTable::ownOf({p(1, "root", "launchd")}, 7).empty());                    // not known whose it is: nothing
+        if (!manage::ProcessTable::forPerson()) return;
+        const auto all = manage::ProcessTable::own();
+        REQUIRE((!all.empty() && std::all_of(all.begin(), all.end(), [&](const auto &one) { return one.user == all[0].user; })));
+        UPDRAFT_COMPARE(manage::ProcessTable::endOwn(1, 0, true), std::string("gone"));                // somebody else's is not even known
     }
 };
 
@@ -318,3 +331,4 @@ UPDRAFT_CASE(TstManagedSystem, aMacsLogIsReadInSlices)
 UPDRAFT_CASE(TstManagedSystem, aSearchEndedByHandKeepsWhatItFound)
 UPDRAFT_CASE(TstManagedSystem, procIsRead)
 UPDRAFT_CASE(TstManagedSystem, aProcessOfOnesOwnIsEnded)
+UPDRAFT_CASE(TstManagedSystem, onlyOnesOwnProgramsAreListed)

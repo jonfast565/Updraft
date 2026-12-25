@@ -17,7 +17,7 @@ class UPDRAFT_FLEET_UI_EXPORT SoftwareDesk : public QObject {
     Q_PROPERTY(updraft::fleet_ui::SortingDesk *sorting READ sorting CONSTANT FINAL)
     Q_PROPERTY(updraft::fleet_ui::AssignDesk *assigned READ assigned CONSTANT FINAL)
     Q_PROPERTY(updraft::software_ui::SoftwareShelf *shelf READ shelf CONSTANT FINAL)
-    Q_PROPERTY(updraft::fleet_ui::RowsModel *versions READ versions CONSTANT FINAL)   // version, machines, share (of 1), note
+    Q_PROPERTY(updraft::quick_style::RowsModel *versions READ versions CONSTANT FINAL)   // version, machines, share (of 1), note
     Q_PROPERTY(bool detail READ detail NOTIFY changed FINAL)                          // something is chosen in the view that is shown
     Q_PROPERTY(QString chosen READ chosen NOTIFY changed FINAL)
     Q_PROPERTY(QString name READ name NOTIFY changed FINAL)

@@ -11,7 +11,7 @@ class UPDRAFT_FLEET_UI_EXPORT MachineHistory : public QObject {
     Q_OBJECT
     QML_ELEMENT
     QML_UNCREATABLE("made by MachineDetail")
-    Q_PROPERTY(updraft::fleet_ui::RowsModel *rows READ rows CONSTANT FINAL)   // name, text, time
+    Q_PROPERTY(updraft::quick_style::RowsModel *rows READ rows CONSTANT FINAL)   // name, text, time
     Q_PROPERTY(QString note READ note NOTIFY changed FINAL)                   // instead of rows, or how far back they go; "" = nothing to say
     Q_PROPERTY(bool more READ more NOTIFY changed FINAL)                      // there are older ones
 public:

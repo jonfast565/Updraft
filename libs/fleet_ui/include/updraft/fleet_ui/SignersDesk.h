@@ -11,7 +11,7 @@ class UPDRAFT_FLEET_UI_EXPORT SignersDesk : public QObject {
     Q_OBJECT
     QML_ELEMENT
     QML_UNCREATABLE("made by AccountsDesk")
-    Q_PROPERTY(updraft::fleet_ui::RowsModel *list READ list CONSTANT FINAL)    // group, text, line, tone
+    Q_PROPERTY(updraft::quick_style::RowsModel *list READ list CONSTANT FINAL)    // group, text, line, tone
     Q_PROPERTY(QString chosen READ chosen WRITE setChosen NOTIFY changed FINAL)
     Q_PROPERTY(QString search READ search WRITE setSearch NOTIFY changed FINAL)
     Q_PROPERTY(int state READ state NOTIFY changed FINAL)
@@ -27,7 +27,7 @@ class UPDRAFT_FLEET_UI_EXPORT SignersDesk : public QObject {
     Q_PROPERTY(QString about READ about NOTIFY changed FINAL)
     Q_PROPERTY(int aboutTone READ aboutTone NOTIFY changed FINAL)
     Q_PROPERTY(QString advice READ advice NOTIFY changed FINAL)                // what to be careful about before a yes
-    Q_PROPERTY(updraft::fleet_ui::RowsModel *facts READ facts CONSTANT FINAL)  // name, value
+    Q_PROPERTY(updraft::quick_style::RowsModel *facts READ facts CONSTANT FINAL)  // name, value
     Q_PROPERTY(QString grantText READ grantText NOTIFY changed FINAL)
     Q_PROPERTY(QString whyNotGrant READ whyNotGrant NOTIFY changed FINAL)
     Q_PROPERTY(QString whyNotDrop READ whyNotDrop NOTIFY changed FINAL)

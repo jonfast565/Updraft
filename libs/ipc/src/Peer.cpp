@@ -1,5 +1,7 @@
 #include "updraft/ipc/Peer.h"
 
+#include "updraft/base/Text.h"
+
 #ifdef _WIN32
 #include <windows.h>
 #include <aclapi.h>
@@ -7,6 +9,7 @@
 
 #include <vector>
 #else
+#include <pwd.h>
 #include <sys/socket.h>
 #include <sys/types.h>
 #include <unistd.h>
@@ -57,6 +60,21 @@ Peer Peer::server(std::intptr_t handle)
     return p;
 }
 
+// An account of this computer by its name alone, any other with its domain before it.
+std::string Peer::nameOf(const Peer &peer)
+{
+    PSID sid = nullptr;
+    if (!peer.known || peer.user.empty() || !ConvertStringSidToSidA(peer.user.c_str(), &sid)) return {};
+    wchar_t name[256], domain[256], here[MAX_COMPUTERNAME_LENGTH + 1];
+    DWORD nameSize = 256, domainSize = 256, hereSize = MAX_COMPUTERNAME_LENGTH + 1;
+    SID_NAME_USE use{};
+    const bool found = LookupAccountSidW(nullptr, sid, name, &nameSize, domain, &domainSize, &use) != FALSE;
+    LocalFree(sid);
+    if (!found) return {};
+    const bool local = GetComputerNameW(here, &hereSize) && _wcsicmp(here, domain) == 0;
+    return local ? base::Text::fromWide(name) : base::Text::fromWide(domain) + "\\" + base::Text::fromWide(name);
+}
+
 // Untested: the pipe's client process -> its token -> user SID and enabled groups.
 Peer Peer::of(std::intptr_t handle)
 {
@@ -90,6 +108,14 @@ Peer Peer::of(std::intptr_t handle)
     return p;
 }
 #else
+std::string Peer::nameOf(const Peer &peer)
+{
+    if (!peer.known || peer.uid < 0) return {};
+    char room[4096];
+    passwd entry{}, *found = nullptr;
+    return getpwuid_r(uid_t(peer.uid), &entry, room, sizeof room, &found) == 0 && found ? found->pw_name : std::string();
+}
+
 Peer Peer::of(std::intptr_t handle)
 {
     Peer p;

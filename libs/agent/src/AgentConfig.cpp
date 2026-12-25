@@ -11,6 +11,7 @@
 #include "updraft/bundle/OwnFile.h"
 #include "updraft/fleet/Collect.h"
 #include "updraft/fleet/Wake.h"
+#include "updraft/manage/Items.h"
 #include "updraft/model/EnrolCode.h"
 #include "updraft/model/MachineSettings.h"
 #include "updraft/base/Fs.h"
@@ -183,7 +184,7 @@ private:
     {
         m_c.externalInstallers.enabled = Value::flag(m_o["external_installers"]["enabled"], true);
         m_c.portal.enabled = Value::flag(m_o["portal"]["enabled"], true);
-        m_c.selfService.health = Value::flag(m_o["self_service"]["health"], true);
+        if (!selfService(m_o["self_service"])) return false;
         m_c.ownUpdate.enabled = Value::flag(m_o["self_update"]["enabled"], true);
         m_c.messagesEnabled = Value::flag(m_o["messages"]["enabled"], true);
         m_c.accountsEnabled = Value::flag(m_o["accounts"]["enabled"], false);
@@ -373,6 +374,16 @@ private:
         m.control = Value::flag(o["control"], false);
         m.maxMinutes = Value::whole(o["max_minutes"], m.maxMinutes);
         return (m.maxMinutes >= 1 && m.maxMinutes <= fleet::ManageGrant::kMaxMinutes) || fail("manage.max_minutes must be 1 to 480");
+    }
+
+    bool selfService(const Json &o)
+    {
+        AgentConfig::SelfServe &s = m_c.selfService;
+        s.health = Value::flag(o["health"], s.health);
+        s.programs = Value::flag(o["programs"], s.programs);
+        s.services = Value::strings(o["services"]);
+        const bool named = std::all_of(s.services.begin(), s.services.end(), &manage::Limits::serviceName);
+        return (named && s.services.size() <= AgentConfig::SelfServe::kMostServices) || fail("self_service.services: at most 32 names of services");
     }
 
     // After schedules(): without a window of its own it keeps to the maintenance window.

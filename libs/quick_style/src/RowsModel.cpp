@@ -1,8 +1,8 @@
-#include "updraft/fleet_ui/RowsModel.h"
+#include "updraft/quick_style/RowsModel.h"
 
 #include <QSet>
 
-namespace updraft::fleet_ui {
+namespace updraft::quick_style {
 
 RowsModel::RowsModel(QList<QByteArray> roles, QObject *parent) : QAbstractListModel(parent), m_roles(std::move(roles)) { m_roles.prepend("key"); }
 
@@ -68,4 +68,4 @@ void RowsModel::put(const QList<QVariantMap> &rows)
     if (before != count()) emit countChanged();
 }
 
-} // namespace updraft::fleet_ui
+} // namespace updraft::quick_style

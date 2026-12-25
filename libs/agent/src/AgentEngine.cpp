@@ -1,4 +1,5 @@
 #include "updraft/agent/AgentEngine.h"
+#include "updraft/agent/ManagedSystem.h"
 #include "updraft/agent/MachineCopy.h"
 #include "updraft/agent/DeskEndpoint.h"
 #include "updraft/agent/SessionApp.h"
@@ -405,7 +406,7 @@ bool AgentEngine::start(std::string *err)
 void AgentEngine::dropOriginalsWork()
 {
     for (const char *key : {"fetch.queue", "fetch.active", "netboot.plan", "packages.queue", "restart.plan", "scripts.tasks", "messages.waiting", "collect.running", "vms.running",
-                            "software.report.sig", "state.report.sig", "trust.report.sig", "wake.report.sig"})
+                            "self_service.advice", "software.report.sig", "state.report.sig", "trust.report.sig", "wake.report.sig"})
         m_db.setSetting(key, {});
     std::vector<std::int64_t> ids;
     for (const auto &[id, body] : m_db.pendingReports(m_db.pendingReportCount())) ids.push_back(id);
@@ -2420,6 +2421,8 @@ void AgentEngine::startSelfService()
     host.tell = [this](const std::string &event) { emitEvent(event, base::Json::Object{}); };
     host.restartPlanned = [this] { return m_restarts && !m_restarts->view().isNull(); };
     host.disks = m_diskCollect;
+    host.record = [this](const std::string &level, const std::string &text) { record(level, {}, text); };
+    host.machine = m_machine ? m_machine : ManagedSystem::here();
     m_self = std::make_unique<SelfService>(*m_scheduler, m_config.selfService, std::move(host));
     if (m_config.report.url.empty()) m_self->alone();
 }

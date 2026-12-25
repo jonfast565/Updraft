@@ -20,7 +20,7 @@ public:
     bool listen(const std::string &agentName, std::string *err);
     void engineEvent(const std::string &name, const base::Json &params);   // every event of the engine; passes on what belongs here
     void setPeerLookup(ipc::Server::PeerLookup f) { m_server.setPeerLookup(std::move(f)); }   // tests
-    static ipc::Reply handle(AgentEngine &engine, const std::string &method, const base::Json &params);
+    static ipc::Reply handle(AgentEngine &engine, const std::string &method, const base::Json &params, const ipc::Peer &peer);
 
 private:
     AgentEngine &m_engine;

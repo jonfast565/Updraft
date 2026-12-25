@@ -186,6 +186,21 @@ void MachineSettingsDesk::open(const Place &p)
     showSettings();
 }
 
+void MachineSettingsDesk::propose(const QString &machine, const QString &path, const Json &value)
+{
+    open({QStringLiteral("machine"), machine});
+    setSearch({});
+    setOnlySet(false);
+    choose(path);
+    const Entry *e = SettingsSchema::find(path.toStdString());
+    if (!e || !whyNotSet().isEmpty()) return;
+    m_source.set(m_place, path, value, [this, e](const QString &why) {
+        if (!why.isEmpty()) return m_core->showNotice(why, Tone::Danger);
+        if (e->part == Part::Protected) askToSign();
+        else m_core->showNotice(tr("Saved. The machine gets it with its next report."), Tone::Success);
+    });
+}
+
 void MachineSettingsDesk::move(int by)
 {
     if (by < 0 ? !canUp() : !canDown()) return;

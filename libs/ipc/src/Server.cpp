@@ -20,7 +20,10 @@
 
 namespace updraft::ipc {
 
-Server::Server(io::Reactor &reactor, Handler handler) : m_reactor(reactor), m_handler(std::move(handler)) {}
+Server::Server(io::Reactor &reactor, PeerHandler handler) : m_reactor(reactor), m_handler(std::move(handler)) {}
+
+Server::Server(io::Reactor &reactor, Handler handler)
+    : Server(reactor, PeerHandler([handler = std::move(handler)](const std::string &m, const base::Json &p, const Peer &) { return handler(m, p); })) {}
 
 Server::~Server()
 {
@@ -86,7 +89,7 @@ void Server::dispatch(ConnId id, const std::string &line)
     if (!req) return send(id, Protocol::malformed());
     const Peer peer = find(id)->peer;   // copied: the handler may drop this connection
     const std::string denied = m_authorize ? m_authorize(req->method, peer) : std::string();
-    const Reply r = denied.empty() ? m_handler(req->method, req->params) : Reply::fail(denied);
+    const Reply r = denied.empty() ? m_handler(req->method, req->params, peer) : Reply::fail(denied);
     if (find(id)) send(id, Protocol::response(req->id, r));
 }
 

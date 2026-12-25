@@ -20,7 +20,7 @@ class UPDRAFT_FLEET_UI_EXPORT SortingForm : public QObject {
     Q_PROPERTY(QString summary READ summary WRITE setSummary NOTIFY changed FINAL)
     Q_PROPERTY(QString summaryProblem READ summaryProblem NOTIFY changed FINAL)
     Q_PROPERTY(updraft::fleet_ui::PickModel *packages READ packages CONSTANT FINAL)
-    Q_PROPERTY(updraft::fleet_ui::RowsModel *values READ values CONSTANT FINAL)  // name, note, whyNot (it can't be taken out)
+    Q_PROPERTY(updraft::quick_style::RowsModel *values READ values CONSTANT FINAL)  // name, note, whyNot (it can't be taken out)
     Q_PROPERTY(QVariantList loose READ loose NOTIFY changed FINAL)              // [{id, text}]: tags that would be a value of it
     Q_PROPERTY(QString where READ where WRITE setWhere NOTIFY changed FINAL)
     Q_PROPERTY(QString whereProblem READ whereProblem NOTIFY changed FINAL)

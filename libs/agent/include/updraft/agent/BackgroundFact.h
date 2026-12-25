@@ -21,7 +21,7 @@ public:
     using Collect = std::function<T(const Cancelled &cancelled)>;
 
     // `ready` is called on the scheduler's thread each time a collection ends.
-    BackgroundFact(io::Scheduler &scheduler, std::chrono::minutes every, std::function<void()> ready, Collect collect)
+    BackgroundFact(io::Scheduler &scheduler, std::chrono::seconds every, std::function<void()> ready, Collect collect)
         : m_scheduler(scheduler), m_every(every), m_ready(std::move(ready)), m_collect(std::move(collect)) {}
     ~BackgroundFact()
     {
@@ -61,7 +61,7 @@ private:
     }
 
     io::Scheduler &m_scheduler;
-    std::chrono::minutes m_every;
+    std::chrono::seconds m_every;
     std::function<void()> m_ready;
     Collect m_collect;
     std::optional<T> m_last;

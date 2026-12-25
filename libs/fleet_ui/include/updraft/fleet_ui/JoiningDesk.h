@@ -12,7 +12,7 @@ class UPDRAFT_FLEET_UI_EXPORT JoiningDesk : public QObject {
     Q_OBJECT
     QML_ELEMENT
     QML_UNCREATABLE("made by ConsoleDesk")
-    Q_PROPERTY(updraft::fleet_ui::RowsModel *list READ list CONSTANT FINAL)       // group, text, line, end, tone
+    Q_PROPERTY(updraft::quick_style::RowsModel *list READ list CONSTANT FINAL)       // group, text, line, end, tone
     Q_PROPERTY(updraft::fleet_ui::JoinCodeForm *form READ form CONSTANT FINAL)
     Q_PROPERTY(QString chosen READ chosen WRITE choose NOTIFY changed FINAL)
     Q_PROPERTY(QString search READ search WRITE setSearch NOTIFY changed FINAL)

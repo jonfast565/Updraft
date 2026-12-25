@@ -15,8 +15,8 @@ class UPDRAFT_FLEET_UI_EXPORT MachineVms : public QObject {
     Q_OBJECT
     QML_ELEMENT
     QML_UNCREATABLE("made by MachineDetail")
-    Q_PROPERTY(updraft::fleet_ui::RowsModel *rows READ rows CONSTANT FINAL)             // name, line, ticked
-    Q_PROPERTY(updraft::fleet_ui::RowsModel *snapshots READ snapshots CONSTANT FINAL)   // name, line, ticked
+    Q_PROPERTY(updraft::quick_style::RowsModel *rows READ rows CONSTANT FINAL)             // name, line, ticked
+    Q_PROPERTY(updraft::quick_style::RowsModel *snapshots READ snapshots CONSTANT FINAL)   // name, line, ticked
     Q_PROPERTY(QVariantList acts READ acts NOTIFY changed FINAL)          // [{op, text, on, why}]
     Q_PROPERTY(int total READ total NOTIFY changed FINAL)
     Q_PROPERTY(QString one READ one NOTIFY changed FINAL)                 // the only one ticked, or ""

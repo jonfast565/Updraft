@@ -15,9 +15,11 @@ ManageDesk::ManageDesk(ConsoleCore *core, const QString &machine, const QString 
                   {tr("Its services, processes and log, live."),
                    tr("The machine's owner must have allowed it. The machine gets a request signed with your key. Its history says who looked and what was started, stopped or ended, "
                       "not what was read."),
-                   tr("Connect"), tr("The machine's services and logs are no longer shown here.")}, parent)
+                   tr("Connect"), tr("The machine's services and logs are no longer shown here.")}, parent),
+      m_settings(core->client())
 {
     m_tick.setInterval(1000);
+    connect(&m_settings, &FleetSettings::machineLoaded, this, &ManageDesk::showPeoples);
     connect(&m_tick, &QTimer::timeout, this, &ManageDesk::showStats);
     connect(&m_log, &ManageLog::enough, this, [this](std::uint32_t id) { if (m_live) m_session->finishLog(id); });
     connect(&m_log, &ManageLog::wanted, this, [this] { if (m_live) m_log.asked(m_session->readLog(m_log.filter())); });
@@ -126,6 +128,7 @@ void ManageDesk::refresh()
     if (m_asked) return;
     m_sinceList = 0;
     m_asked = m_session->list(m_tab == Services ? What::Services : What::Processes) != 0;
+    if (m_tab == Services) { showPeoples(); m_settings.loadMachine(m_machine, FleetSettings::By::Timer); }
 }
 
 void ManageDesk::showStats()
@@ -172,8 +175,39 @@ void ManageDesk::onDone(std::uint32_t id, const std::string &reason)
     refresh();
 }
 
+// What the machine has now, from whichever place it comes; the change is made for this machine alone.
+void ManageDesk::showPeoples()
+{
+    const QString path = QStringLiteral("self_service.services"), note = FleetSettings::noteFor(m_settings.machine(), path);
+    const base::Json &value = m_settings.machine()["settings"][path.toStdString()]["value"];
+    QStringList names;
+    for (const base::Json &n : value.array()) names << QString::fromStdString(n.asString());
+    QString why = m_core->sorting()->whyNotSign();
+    if (why.isEmpty() && !m_settings.machine().isObject()) why = tr("The machine's settings are not known yet.");
+    if (why.isEmpty() && note == u"Locked there") why = tr("The machine's owner has locked this setting.");
+    m_services.setPeoples(names, why);
+}
+
+void ManageDesk::letPeople(bool on)
+{
+    const auto s = m_services.one();
+    if (!s || !m_services.peoplesAct()[QStringLiteral("why")].toString().isEmpty()) return;
+    const QString name = QString::fromStdString(fleet::SignerLabel::revealed(s->name));
+    const auto go = [this, on, id = QString::fromStdString(s->name)] {
+        QStringList names = m_services.peoples();
+        names.removeAll(id);
+        if (on) names << id;
+        base::Json value = base::Json::Array{};
+        for (const QString &n : std::as_const(names)) value.push(n.toStdString());
+        emit m_core->settingWanted(m_machine, QStringLiteral("self_service.services"), value);
+    };
+    sure()->ask({(on ? tr("Let people restart %1 on %2?") : tr("Don't let people restart %1 on %2?")).arg(name, m_name),
+                 on ? tr("Whoever sits there can then restart it in Updraft, without being an administrator. You sign this next.") : tr("You sign this next."), on ? tr("Let them") : tr("Don't let them")}, go);
+}
+
 void ManageDesk::act(const QString &op)
 {
+    if (m_live && m_tab == Services && (op == u"let" || op == u"unlet")) return letPeople(op == u"let");
     if (!mayControl()) return;
     if (m_tab == Services) actOnService(op);
     if (m_tab == Processes) actOnProcess(op == u"kill");

@@ -22,12 +22,14 @@ namespace updraft::ipc {
 class UPDRAFT_IPC_EXPORT Server {
 public:
     using Handler = std::function<Reply(const std::string &method, const base::Json &params)>;
+    using PeerHandler = std::function<Reply(const std::string &method, const base::Json &params, const Peer &peer)>;   // who asks, by the system's word
     // "" = allowed, else the error returned to the peer instead of calling the handler.
     using Authorizer = std::function<std::string(const std::string &method, const Peer &peer)>;
     using PeerLookup = std::function<Peer(std::intptr_t handle)>;
     static constexpr std::size_t kMaxQueued = 4 * kMaxLine;
 
     Server(io::Reactor &reactor, Handler handler);
+    Server(io::Reactor &reactor, PeerHandler handler);
     ~Server();
     Server(const Server &) = delete;
     Server &operator=(const Server &) = delete;
@@ -78,7 +80,7 @@ private:
     Conn *find(ConnId id);
 
     io::Reactor &m_reactor;
-    Handler m_handler;
+    PeerHandler m_handler;
     Authorizer m_authorize;
     PeerLookup m_peerOf = &Peer::of;
     Admission m_admit;

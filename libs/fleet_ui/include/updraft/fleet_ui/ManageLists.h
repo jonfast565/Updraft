@@ -14,7 +14,7 @@ class UPDRAFT_FLEET_UI_EXPORT ManageList : public QObject {
     Q_OBJECT
     QML_ELEMENT
     QML_UNCREATABLE("made by ManageDesk")
-    Q_PROPERTY(updraft::fleet_ui::RowsModel *rows READ rows CONSTANT FINAL)   // cells, tone
+    Q_PROPERTY(updraft::quick_style::RowsModel *rows READ rows CONSTANT FINAL)   // cells, tone
     Q_PROPERTY(QVariantList columns READ columns CONSTANT FINAL)              // {text, chars}
     Q_PROPERTY(int sort READ sort NOTIFY changed FINAL)
     Q_PROPERTY(bool down READ down NOTIFY changed FINAL)
@@ -75,6 +75,10 @@ public:
     void clear() override;
     void put(std::vector<manage::Service> all, const std::string &reason);
     std::optional<manage::Service> one() const;
+    // Which of them whoever sits at the machine may restart, and why that can't be changed here.
+    QVariantMap peoplesAct() const;
+    void setPeoples(const QStringList &names, const QString &whyNot);
+    const QStringList &peoples() const { return m_peoples; }
     QString about() const override;
     QVariantList acts() const override;
 
@@ -83,6 +87,8 @@ protected:
 
 private:
     std::vector<manage::Service> m_services;
+    QStringList m_peoples;
+    QString m_whyNotPeoples;
 };
 
 class UPDRAFT_FLEET_UI_EXPORT ProcessList : public ManageList {
@@ -109,7 +115,7 @@ class UPDRAFT_FLEET_UI_EXPORT ManageLog : public QObject {
     Q_OBJECT
     QML_ELEMENT
     QML_UNCREATABLE("made by ManageDesk")
-    Q_PROPERTY(updraft::fleet_ui::RowsModel *rows READ rows CONSTANT FINAL)   // cells, tone
+    Q_PROPERTY(updraft::quick_style::RowsModel *rows READ rows CONSTANT FINAL)   // cells, tone
     Q_PROPERTY(QVariantList columns READ columns CONSTANT FINAL)
     Q_PROPERTY(QStringList levels READ levels CONSTANT FINAL)
     Q_PROPERTY(int level READ level WRITE setLevel NOTIFY changed FINAL)

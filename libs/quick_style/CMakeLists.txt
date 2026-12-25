@@ -8,7 +8,7 @@ else()
   set(_motion src/Motion.cpp)
 endif()
 updraft_add_library(quick_style
-  SOURCES include/updraft/quick_style/Palette.h src/Palette.cpp include/updraft/quick_style/Look.h src/Look.cpp
+  SOURCES include/updraft/quick_style/RowsModel.h src/RowsModel.cpp include/updraft/quick_style/Palette.h src/Palette.cpp include/updraft/quick_style/Look.h src/Look.cpp
           include/updraft/quick_style/Theme.h src/Theme.cpp include/updraft/quick_style/Motion.h ${_motion}
           include/updraft/quick_style/Items.h src/Items.cpp include/updraft/quick_style/ReleaseNotes.h src/ReleaseNotes.cpp
           include/updraft/quick_style/KeyedList.h src/KeyedList.cpp include/updraft/quick_style/Pictures.h src/Pictures.cpp

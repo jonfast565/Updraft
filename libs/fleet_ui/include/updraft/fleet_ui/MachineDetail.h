@@ -30,13 +30,13 @@ class UPDRAFT_FLEET_UI_EXPORT MachineDetail : public QObject {
     Q_PROPERTY(bool known READ known NOTIFY changed FINAL)                // the server has answered about it
     Q_PROPERTY(QVariantList load READ load NOTIFY changed FINAL)          // [{name, now, points, unit, high, share}]
     Q_PROPERTY(QVariantList volumes READ volumes NOTIFY changed FINAL)    // as load, with a share only
-    Q_PROPERTY(updraft::fleet_ui::RowsModel *disks READ disks CONSTANT FINAL)   // name, value, tone: how healthy each is
+    Q_PROPERTY(updraft::quick_style::RowsModel *disks READ disks CONSTANT FINAL)   // name, value, tone: how healthy each is
     Q_PROPERTY(bool described READ described NOTIFY changed FINAL)        // it says what it is (report.details)
-    Q_PROPERTY(updraft::fleet_ui::RowsModel *computer READ computer CONSTANT FINAL)   // name, value
+    Q_PROPERTY(updraft::quick_style::RowsModel *computer READ computer CONSTANT FINAL)   // name, value
     Q_PROPERTY(bool secured READ secured NOTIFY changed FINAL)            // it reports its settings
-    Q_PROPERTY(updraft::fleet_ui::RowsModel *security READ security CONSTANT FINAL)   // name, value
-    Q_PROPERTY(updraft::fleet_ui::RowsModel *software READ software CONSTANT FINAL)   // name, version
-    Q_PROPERTY(updraft::fleet_ui::RowsModel *findings READ findings CONSTANT FINAL)   // rule (its title), result, tone, evidence
+    Q_PROPERTY(updraft::quick_style::RowsModel *security READ security CONSTANT FINAL)   // name, value
+    Q_PROPERTY(updraft::quick_style::RowsModel *software READ software CONSTANT FINAL)   // name, version
+    Q_PROPERTY(updraft::quick_style::RowsModel *findings READ findings CONSTANT FINAL)   // rule (its title), result, tone, evidence
     Q_PROPERTY(int failing READ failing NOTIFY changed FINAL)
     Q_PROPERTY(updraft::fleet_ui::MachineInstalls *installs READ installs CONSTANT FINAL)
     Q_PROPERTY(updraft::fleet_ui::MachineHistory *history READ history CONSTANT FINAL)

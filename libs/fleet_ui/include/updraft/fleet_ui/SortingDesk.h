@@ -8,8 +8,8 @@ class UPDRAFT_FLEET_UI_EXPORT SortingDesk : public QObject {
     Q_OBJECT
     QML_ELEMENT
     QML_UNCREATABLE("made by SoftwareDesk")
-    Q_PROPERTY(updraft::fleet_ui::RowsModel *list READ list CONSTANT FINAL)       // group, text, line
-    Q_PROPERTY(updraft::fleet_ui::RowsModel *holds READ holds CONSTANT FINAL)     // text, line: what the chosen one has in it
+    Q_PROPERTY(updraft::quick_style::RowsModel *list READ list CONSTANT FINAL)       // group, text, line
+    Q_PROPERTY(updraft::quick_style::RowsModel *holds READ holds CONSTANT FINAL)     // text, line: what the chosen one has in it
     Q_PROPERTY(updraft::fleet_ui::SortingForm *form READ form CONSTANT FINAL)
     Q_PROPERTY(QString chosen READ chosen WRITE choose NOTIFY changed FINAL)
     Q_PROPERTY(QString name READ name NOTIFY changed FINAL)

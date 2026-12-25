@@ -9,7 +9,7 @@ class UPDRAFT_FLEET_UI_EXPORT SessionsList : public QObject {
     Q_OBJECT
     QML_ELEMENT
     QML_UNCREATABLE("made by a desk")
-    Q_PROPERTY(updraft::fleet_ui::RowsModel *rows READ rows CONSTANT FINAL)   // text, line, whyNot (it can't be ended here)
+    Q_PROPERTY(updraft::quick_style::RowsModel *rows READ rows CONSTANT FINAL)   // text, line, whyNot (it can't be ended here)
     Q_PROPERTY(int state READ state NOTIFY changed FINAL)
     Q_PROPERTY(QString problem READ problem NOTIFY changed FINAL)             // it is not known, or one could not be ended
 public:

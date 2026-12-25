@@ -13,7 +13,7 @@ using base::Json;
 using ipc::Reply;
 
 PortalEndpoint::PortalEndpoint(io::Reactor &reactor, AgentEngine &engine)
-    : m_engine(engine), m_server(reactor, [this](const std::string &m, const Json &p) { return handle(m_engine, m, p); })
+    : m_engine(engine), m_server(reactor, [this](const std::string &m, const Json &p, const ipc::Peer &peer) { return handle(m_engine, m, p, peer); })
 {
     const auto who = [this](const ipc::Peer &peer) {
         return DeskEndpoint::authorize(m_engine.config().scope, peer, &ConsoleUser::is).empty() ? std::string() : std::string("refused: only the user at this machine's screen");
@@ -33,15 +33,15 @@ void PortalEndpoint::engineEvent(const std::string &name, const Json &params)
 {
     static const std::set<std::string, std::less<>> changes{"softwareChanged", "stateChanged", "policyUpdated", "jobFinished"};
     if (changes.contains(name)) m_server.broadcast("portalChanged", Json::Object{});
-    if (name == "healthChanged") return m_server.broadcast(name, Json::Object{});
+    if (name == "healthChanged" || name == "servicesChanged") return m_server.broadcast(name, Json::Object{});
     if (name == "softwareIcon") m_server.broadcast("portalIcon", params);
     if (name != "jobProgress") return;
     m_server.broadcast("portalProgress", Json().set("id", params["product"]).set("phase", params["phase"]).set("progress", params["progress"]).set("remaining", params["remaining"]));
 }
 
-Reply PortalEndpoint::handle(AgentEngine &e, const std::string &method, const Json &p)
+Reply PortalEndpoint::handle(AgentEngine &e, const std::string &method, const Json &p, const ipc::Peer &peer)
 {
-    if (auto own = e.selfService() ? e.selfService()->handle(method, p) : std::nullopt) return *own;
+    if (auto own = e.selfService() ? e.selfService()->handle(method, p, peer) : std::nullopt) return *own;
     const bool open = e.config().portal.enabled;               // the socket may be there for self-service alone
     if (!open && method == "portal") return Reply::ok(Json().set("enabled", false).set("serial", -1).set("total", 0).set("packages", Json::Array{}));
     if (!open && method != "checkNow") return Reply::fail("off");

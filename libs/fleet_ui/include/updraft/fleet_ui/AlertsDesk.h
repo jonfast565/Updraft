@@ -10,8 +10,8 @@ class UPDRAFT_FLEET_UI_EXPORT AlertsDesk : public QObject {
     Q_OBJECT
     QML_ELEMENT
     QML_UNCREATABLE("made by ConsoleDesk")
-    Q_PROPERTY(updraft::fleet_ui::RowsModel *rows READ rows CONSTANT FINAL)          // text, line, tone, machine, fresh
-    Q_PROPERTY(updraft::fleet_ui::RowsModel *silences READ silences CONSTANT FINAL)  // text, line
+    Q_PROPERTY(updraft::quick_style::RowsModel *rows READ rows CONSTANT FINAL)          // text, line, tone, machine, fresh
+    Q_PROPERTY(updraft::quick_style::RowsModel *silences READ silences CONSTANT FINAL)  // text, line
     Q_PROPERTY(bool shown READ shown NOTIFY changed FINAL)                           // there is something to see
     Q_PROPERTY(QString title READ title NOTIFY changed FINAL)
     Q_PROPERTY(QString note READ note NOTIFY changed FINAL)                          // messages that don't get out; why nothing can be read

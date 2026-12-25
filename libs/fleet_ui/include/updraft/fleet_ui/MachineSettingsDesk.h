@@ -12,8 +12,8 @@ class UPDRAFT_FLEET_UI_EXPORT MachineSettingsDesk : public QObject {
     Q_OBJECT
     QML_ELEMENT
     QML_UNCREATABLE("made by ConsoleDesk")
-    Q_PROPERTY(updraft::fleet_ui::RowsModel *places READ places CONSTANT FINAL)     // group, text, line
-    Q_PROPERTY(updraft::fleet_ui::RowsModel *settings READ settings CONSTANT FINAL) // group, text, value, from, note, own, byPerson
+    Q_PROPERTY(updraft::quick_style::RowsModel *places READ places CONSTANT FINAL)     // group, text, line
+    Q_PROPERTY(updraft::quick_style::RowsModel *settings READ settings CONSTANT FINAL) // group, text, value, from, note, own, byPerson
     Q_PROPERTY(updraft::fleet_ui::SettingForm *form READ form CONSTANT FINAL)
     Q_PROPERTY(QString place READ place WRITE setPlace NOTIFY changed FINAL)
     Q_PROPERTY(QString name READ name NOTIFY changed FINAL)
@@ -35,12 +35,12 @@ class UPDRAFT_FLEET_UI_EXPORT MachineSettingsDesk : public QObject {
     // for whom else
     Q_PROPERTY(int offerKind READ offerKind WRITE setOfferKind NOTIFY offered FINAL)
     Q_PROPERTY(QString offerSearch READ offerSearch WRITE setOfferSearch NOTIFY offered FINAL)
-    Q_PROPERTY(updraft::fleet_ui::RowsModel *offers READ offers CONSTANT FINAL)     // text, line
+    Q_PROPERTY(updraft::quick_style::RowsModel *offers READ offers CONSTANT FINAL)     // text, line
     Q_PROPERTY(QString noOffer READ noOffer NOTIFY offered FINAL)
     // a person's signature
     Q_PROPERTY(int waiting READ waiting NOTIFY changed FINAL)                       // machines
     Q_PROPERTY(QString signText READ signText NOTIFY changed FINAL)
-    Q_PROPERTY(updraft::fleet_ui::RowsModel *signing READ signing CONSTANT FINAL)   // text, value, line: what would be signed
+    Q_PROPERTY(updraft::quick_style::RowsModel *signing READ signing CONSTANT FINAL)   // text, value, line: what would be signed
 public:
     using Place = FleetSettings::Place;
     enum State { Shown, Loading, Failed, NotAllowed };
@@ -58,6 +58,7 @@ public:
     SettingForm *form() { return &m_form; }
     QString place() const { return keyOf(m_place); }
     void setPlace(const QString &key) { open(placeOf(key)); }
+    void propose(const QString &machine, const QString &path, const base::Json &value);   // saved for it, then asks for the signature
     void open(const Place &place);                                                  // also one that nothing is set for yet
     QString name() const { return nameOf(m_place); }
     QString reach() const;

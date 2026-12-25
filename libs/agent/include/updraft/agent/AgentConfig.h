@@ -98,7 +98,10 @@ struct UPDRAFT_AGENT_EXPORT AgentConfig {
     // What whoever sits at this machine may see and do there without being its administrator (SelfService).
     struct SelfServe {
         bool health = true;       // its disks, memory and load, and which of the fleet's rules it fails; nothing of it is sent anywhere
-        bool any() const { return health; }
+        bool programs = true;     // their own ones; their window does it, with their own rights
+        std::vector<std::string> services;                                       // may be restarted; none unless an administrator lists them
+        static constexpr std::size_t kMostServices = 32;
+        bool any() const { return health || programs || !services.empty(); }
     } selfService;
     // Scripts sent in signed run-script commands. They run arbitrary code as this agent's user, so they are off until the
     // machine's owner turns them on and names the interpreters; their output goes to the fleet server, which may hold host data.

@@ -1,7 +1,7 @@
 // Mutation fuzzing of what services and logs read from outside: the command, the session's messages and what a system's tools print.
 // Fixed seeds; nothing may crash, hang or half-accept.
 #include "updraft/agent/LaunchdMachine.h"
-#include "updraft/agent/ProcessTable.h"
+#include "updraft/manage/ProcessTable.h"
 #include "updraft/agent/SystemdMachine.h"
 #include "updraft/base/Json.h"
 #include "updraft/fleet/Command.h"
@@ -69,11 +69,11 @@ public:
         const std::string journal = R"({"PRIORITY":"4","MESSAGE":[104,105,255],"SYSLOG_IDENTIFIER":"cron","_SYSTEMD_UNIT":"cron.service","__REALTIME_TIMESTAMP":"1798229821214528","__CURSOR":"s=1"})";
         const std::string mac = R"({"timestamp":"2026-12-25 15:19:59.956007-0500","messageType":"Error","eventMessage":"no","processImagePath":"\/kernel","subsystem":""})";
         const std::string stat = "42 (a) b (c)) S 1 42 42 0 -1 4194560 7661 59179 0 1 21 16 57 24 20 0 1 0 3725 23724032 3158 18446744073709551615";
-        REQUIRE((agent::SystemdMachine::entry(journal) && agent::LaunchdMachine::entry(mac) && agent::ProcessTable::fromStat(stat, 100, 4096)));
+        REQUIRE((agent::SystemdMachine::entry(journal) && agent::LaunchdMachine::entry(mac) && manage::ProcessTable::fromStat(stat, 100, 4096)));
         for (int i = 0; i < kTextIters; ++i) {
             if (const auto e = agent::SystemdMachine::entry(mutate(rng, journal))) Limits::tidy(e->line);
             if (const auto e = agent::LaunchdMachine::entry(mutate(rng, mac))) Limits::tidy(e->line);
-            if (const auto p = agent::ProcessTable::fromStat(mutate(rng, stat), 100, 4096)) REQUIRE(p->pid != 0);
+            if (const auto p = manage::ProcessTable::fromStat(mutate(rng, stat), 100, 4096)) REQUIRE(p->pid != 0);
         }
     }
 

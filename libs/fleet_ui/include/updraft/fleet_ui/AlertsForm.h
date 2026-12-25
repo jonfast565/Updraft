@@ -29,7 +29,7 @@ class UPDRAFT_FLEET_UI_EXPORT AlertsForm : public QObject {
     Q_PROPERTY(QString webhookTrouble READ webhookTrouble NOTIFY changed FINAL)
     Q_PROPERTY(QStringList texts READ texts NOTIFY changed FINAL)            // by Field
     Q_PROPERTY(QStringList problems READ problems NOTIFY changed FINAL)      // by Field, "" for one that was not touched yet
-    Q_PROPERTY(updraft::fleet_ui::RowsModel *rules READ rules CONSTANT FINAL)   // text, on, minutes, problem
+    Q_PROPERTY(updraft::quick_style::RowsModel *rules READ rules CONSTANT FINAL)   // text, on, minutes, problem
     Q_PROPERTY(bool edited READ edited NOTIFY changed FINAL)
     Q_PROPERTY(bool busy READ busy NOTIFY changed FINAL)
     Q_PROPERTY(QString said READ said NOTIFY changed FINAL)

@@ -1,8 +1,9 @@
 #pragma once
 // What whoever sits at this machine may see and do for themselves, over the socket ordinary users reach (PortalEndpoint). Each part has a
 // setting of its own (self_service); what is off answers "off".
-//   methods: selfService -> {health}; health -> what is known now, and `looking` while more is found out
-//   events : healthChanged
+//   methods: selfService -> {health, programs, services}: which there are; health -> what is known now, and `looking` while more is found out;
+//            services -> the listed ones as they are; restartService {name} -> begun, what came of it is in `services`
+//   events : healthChanged, servicesChanged
 
 #include "updraft/agent/AgentConfig.h"
 #include "updraft/agent/BackgroundFact.h"
@@ -10,8 +11,10 @@
 #include "updraft/agent/Export.h"
 #include "updraft/base/SystemStats.h"
 #include "updraft/ipc/Server.h"
+#include "updraft/manage/Machine.h"
 
 #include <functional>
+#include <map>
 #include <memory>
 #include <optional>
 #include <string>
@@ -27,29 +30,44 @@ public:
         std::function<bool()> restartPlanned;                                                    // by the fleet
         BackgroundFact<DiskReport>::Collect disks = &DiskCollector::collect;
         std::function<bool()> restartWanted;                                                     // by the system
+        std::function<void(const std::string &level, const std::string &text)> record;           // into the machine's history
+        manage::Machine::Make machine;                                                           // whose services; empty where nothing is known of them
+        std::chrono::milliseconds again = std::chrono::minutes(1);                               // between two restarts of a service
     };
     SelfService(io::Scheduler &scheduler, const AgentConfig::SelfServe &config, Host host);
     SelfService(const SelfService &) = delete;
     SelfService &operator=(const SelfService &) = delete;
 
     // nullopt: not one of its methods.
-    std::optional<ipc::Reply> handle(const std::string &method, const base::Json &params);
+    std::optional<ipc::Reply> handle(const std::string &method, const base::Json &params, const ipc::Peer &peer);
     void alone();                                              // no fleet server any more: what one said is dropped
     void advised(const base::Json &answer);                    // of the fleet server to a report
 
 private:
     struct Look { DiskReport disks; double cpu = -1; base::SystemStats::Space memory; bool restart = false; std::int64_t uptime = 0; };
     static constexpr auto kFresh = std::chrono::minutes(1);
+    static std::string who(const ipc::Peer &peer);             // for the history
     static double load(const std::function<bool()> &cancelled);
     Look look(const std::function<bool()> &cancelled) const;   // on a thread of its own
     base::Json health();
     base::Json advice() const;
+
+    struct Restarted { std::string code; std::chrono::steady_clock::time_point at; };
+    using Services = manage::Machine::Found<manage::Service>;
+    std::vector<manage::Service> listed(const manage::Machine::Stopped &stopped) const;             // on a thread of its own, as restarting
+    base::Json services();
+    std::string restart(const std::string &name, const ipc::Peer &peer);                            // "" = begun
+    void restarted();
 
     const AgentConfig::SelfServe &m_config;
     Host m_host;
     DiskReport m_before;                                       // a disk that sleeps keeps what was known
     std::string m_at;                                          // when it was last looked at
     BackgroundFact<Look> m_look;
+    BackgroundFact<std::vector<manage::Service>> m_services;
+    std::string m_restarting, m_by;                            // the service, "" = none; and who asked
+    std::map<std::string, Restarted> m_restarts;               // by service
+    BackgroundFact<std::string> m_restart;
 };
 
 } // namespace updraft::agent

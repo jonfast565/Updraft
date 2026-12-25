@@ -10,7 +10,7 @@ class UPDRAFT_FLEET_UI_EXPORT ChecksModel : public QObject {
     Q_OBJECT
     QML_ELEMENT
     QML_UNCREATABLE("made by whatever has a script")
-    Q_PROPERTY(updraft::fleet_ui::RowsModel *rows READ rows CONSTANT FINAL)   // name, kind (into kinds), value, hint, problem
+    Q_PROPERTY(updraft::quick_style::RowsModel *rows READ rows CONSTANT FINAL)   // name, kind (into kinds), value, hint, problem
     Q_PROPERTY(QStringList kinds READ kinds CONSTANT FINAL)
     Q_PROPERTY(QString whyNotAdd READ whyNotAdd NOTIFY changed FINAL)
 public:

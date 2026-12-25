@@ -36,7 +36,7 @@ class UPDRAFT_FLEET_UI_EXPORT PlanForm : public QObject {
     Q_PROPERTY(int language READ language WRITE setLanguage NOTIFY changed FINAL)
     Q_PROPERTY(QString arguments READ arguments WRITE setArguments NOTIFY changed FINAL)
     Q_PROPERTY(QString argumentsProblem READ argumentsProblem NOTIFY changed FINAL)
-    Q_PROPERTY(updraft::fleet_ui::RowsModel *rings READ rings CONSTANT FINAL)    // who, percent, groups, soak, failures, results, problem, adds
+    Q_PROPERTY(updraft::quick_style::RowsModel *rings READ rings CONSTANT FINAL)    // who, percent, groups, soak, failures, results, problem, adds
     Q_PROPERTY(QStringList groups READ groups NOTIFY changed FINAL)              // host groups to choose from
     Q_PROPERTY(bool mayAdd READ mayAdd NOTIFY changed FINAL)
     Q_PROPERTY(QStringList cautions READ cautions NOTIFY changed FINAL)

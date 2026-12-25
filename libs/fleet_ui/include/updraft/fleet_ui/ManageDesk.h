@@ -1,4 +1,5 @@
 #pragma once
+#include "updraft/fleet_ui/FleetSettings.h"
 #include "updraft/fleet_ui/ManageLists.h"
 #include "updraft/fleet_ui/SessionDesk.h"
 
@@ -67,6 +68,8 @@ private:
     void onDone(std::uint32_t id, const std::string &reason);
     void actOnService(const QString &op);
     void actOnProcess(bool force);
+    void showPeoples();
+    void letPeople(bool on);                                    // restart the chosen service from their own window
     void doIt(const QString &doing, const QString &done, const std::function<std::uint32_t()> &send);
     void say(const QString &text, int tone);
     void showDoing();
@@ -75,6 +78,7 @@ private:
     ServiceList m_services;
     ProcessList m_processes;
     ManageLog m_log;
+    FleetSettings m_settings;                                   // the machine's, by the server's reckoning
     QTimer m_tick;
     Tab m_tab = Services;
     bool m_askControl = false, m_control = false, m_live = false, m_watched = true;

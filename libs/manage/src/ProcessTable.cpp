@@ -1,4 +1,4 @@
-#include "updraft/agent/ProcessTable.h"
+#include "updraft/manage/ProcessTable.h"
 
 #include "updraft/base/Fs.h"
 #include "updraft/base/Process.h"
@@ -7,9 +7,19 @@
 #include <algorithm>
 #include <chrono>
 #include <filesystem>
+#include <functional>
+#include <set>
 #include <thread>
 
-#ifndef _WIN32
+#ifdef _WIN32
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#else
 #include <cerrno>
 #include <csignal>
 #include <pwd.h>
@@ -24,10 +34,9 @@
 #include <sys/sysctl.h>
 #endif
 
-namespace updraft::agent {
+namespace updraft::manage {
 
 using base::Text;
-using manage::Process;
 
 namespace {
 
@@ -103,6 +112,43 @@ void ProcessTable::protect(Process *p, std::uint64_t self)
     if (p->pid == self) p->fixed = "own-process";
 }
 
+std::vector<Process> ProcessTable::ownOf(std::vector<Process> all, std::uint64_t self)
+{
+    // Without these the person is signed out, and what is open is lost.
+    static const std::set<std::string, std::less<>> session{"loginwindow", "systemd", "(sd-pam)", "gnome-shell", "gnome-session-b", "gnome-session-c", "plasmashell", "kwin_wayland", "kwin_x11",
+                                                            "ksmserver", "startplasma-way", "startplasma-x11", "Xorg", "Xwayland", "sway", "xfce4-session", "cinnamon-sessio", "mate-session",
+                                                            "sihost.exe", "userinit.exe", "fontdrvhost.exe"};
+    static const std::set<std::string, std::less<>> ours{"updraft", "updraftd", "updraft.exe", "updraftd.exe"};
+    const auto me = std::find_if(all.begin(), all.end(), [self](const Process &p) { return p.pid == self; });
+    if (me == all.end() || me->user.empty()) return {};
+    const std::string user = me->user;
+    std::erase_if(all, [&user](const Process &p) { return p.user != user; });
+    for (Process &p : all) {
+        if (p.fixed.empty() && session.contains(p.name)) p.fixed = "session-process";
+        if (ours.contains(p.name)) p.fixed = "own-process";
+    }
+    return all;
+}
+
+std::vector<Process> ProcessTable::own()
+{
+#ifdef _WIN32
+    return ownOf(list(), std::uint64_t(GetCurrentProcessId()));
+#else
+    return forPerson() ? ownOf(list(), std::uint64_t(getpid())) : std::vector<Process>{};
+#endif
+}
+
+std::string ProcessTable::endOwn(std::uint64_t pid, std::uint64_t started, bool force)
+{
+    const auto all = own();
+    const auto it = std::find_if(all.begin(), all.end(), [&](const Process &p) { return p.pid == pid && p.started == started; });
+    if (it == all.end()) return "gone";
+    if (!it->fixed.empty()) return it->fixed;
+    const std::string asked = force ? std::string("force") : ask(*it);
+    return asked == "force" ? end(pid, started, force) : asked;
+}
+
 #ifndef _WIN32
 
 std::string ProcessTable::user(std::uint32_t uid)
@@ -111,6 +157,14 @@ std::string ProcessTable::user(std::uint32_t uid)
     passwd entry{}, *found = nullptr;
     return getpwuid_r(uid, &entry, room, sizeof room, &found) == 0 && found ? found->pw_name : std::to_string(uid);
 }
+
+#ifdef __HAIKU__
+bool ProcessTable::forPerson() { return true; }                 // its one user
+#else
+bool ProcessTable::forPerson() { return getuid() != 0 && geteuid() == getuid(); }
+#endif
+
+std::string ProcessTable::ask(const Process &) { return "force"; }   // SIGTERM is the way to ask, and end() sends it
 
 std::string ProcessTable::end(std::uint64_t pid, std::uint64_t started, bool force)
 {
@@ -245,4 +299,4 @@ std::string ProcessTable::tell(const Process &, bool) { return "unsupported"; }
 
 #endif
 
-} // namespace updraft::agent
+} // namespace updraft::manage

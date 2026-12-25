@@ -12,7 +12,7 @@ class UPDRAFT_FLEET_UI_EXPORT MachineInstalls : public QObject {
     Q_OBJECT
     QML_ELEMENT
     QML_UNCREATABLE("made by MachineDetail")
-    Q_PROPERTY(updraft::fleet_ui::RowsModel *rows READ rows CONSTANT FINAL)   // title, line, tone, time
+    Q_PROPERTY(updraft::quick_style::RowsModel *rows READ rows CONSTANT FINAL)   // title, line, tone, time
     Q_PROPERTY(QString chosen READ chosen WRITE choose NOTIFY changed FINAL)
     Q_PROPERTY(QJsonArray log READ log NOTIFY logChanged FINAL)
     Q_PROPERTY(QString note READ note NOTIFY changed FINAL)               // about the log

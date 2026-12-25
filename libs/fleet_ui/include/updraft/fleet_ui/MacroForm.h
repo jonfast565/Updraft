@@ -24,7 +24,7 @@ class UPDRAFT_FLEET_UI_EXPORT MacroForm : public QObject {
     Q_PROPERTY(QString displayProblem READ displayProblem NOTIFY changed FINAL)
     Q_PROPERTY(QString repeat READ repeat WRITE setRepeat NOTIFY changed FINAL)
     Q_PROPERTY(QString repeatProblem READ repeatProblem NOTIFY changed FINAL)
-    Q_PROPERTY(updraft::fleet_ui::RowsModel *steps READ steps CONSTANT FINAL)
+    Q_PROPERTY(updraft::quick_style::RowsModel *steps READ steps CONSTANT FINAL)
     Q_PROPERTY(QStringList kinds READ kinds CONSTANT FINAL)               // by Kind
     Q_PROPERTY(QString whyNotAdd READ whyNotAdd NOTIFY changed FINAL)
     Q_PROPERTY(QString whyNot READ whyNot NOTIFY changed FINAL)           // it can't be played or kept as it is
@@ -36,7 +36,7 @@ class UPDRAFT_FLEET_UI_EXPORT MacroForm : public QObject {
     Q_PROPERTY(int kind READ kind NOTIFY changed FINAL)                   // -1 when none is chosen
     Q_PROPERTY(bool first READ first NOTIFY changed FINAL)
     Q_PROPERTY(bool last READ last NOTIFY changed FINAL)
-    Q_PROPERTY(updraft::fleet_ui::RowsModel *numbers READ numbers CONSTANT FINAL)
+    Q_PROPERTY(updraft::quick_style::RowsModel *numbers READ numbers CONSTANT FINAL)
     Q_PROPERTY(QStringList buttons READ buttons CONSTANT FINAL)
     Q_PROPERTY(int button READ button NOTIFY changed FINAL)
     Q_PROPERTY(QString text READ text NOTIFY changed FINAL)

@@ -11,7 +11,7 @@ class UPDRAFT_FLEET_UI_EXPORT ScriptsDesk : public QObject {
     Q_OBJECT
     QML_ELEMENT
     QML_UNCREATABLE("made by ConsoleDesk")
-    Q_PROPERTY(updraft::fleet_ui::RowsModel *list READ list CONSTANT FINAL)       // text, line, tone, when, chosen
+    Q_PROPERTY(updraft::quick_style::RowsModel *list READ list CONSTANT FINAL)       // text, line, tone, when, chosen
     Q_PROPERTY(QString cursor READ cursor NOTIFY changed FINAL)                   // the one chosen last
     Q_PROPERTY(int chosen READ chosen NOTIFY changed FINAL)                       // how many
     Q_PROPERTY(int kind READ kind WRITE setKind NOTIFY changed FINAL)
@@ -42,7 +42,7 @@ class UPDRAFT_FLEET_UI_EXPORT ScriptsDesk : public QObject {
     Q_PROPERTY(QString settings READ settings NOTIFY scriptChanged FINAL)
     Q_PROPERTY(QString fingerprint READ fingerprint NOTIFY scriptChanged FINAL)
     Q_PROPERTY(bool hasScript READ hasScript NOTIFY scriptChanged FINAL)
-    Q_PROPERTY(updraft::fleet_ui::RowsModel *checks READ checks CONSTANT FINAL)   // name, what, result, tone
+    Q_PROPERTY(updraft::quick_style::RowsModel *checks READ checks CONSTANT FINAL)   // name, what, result, tone
     Q_PROPERTY(updraft::fleet_ui::OutputFeed *feed READ feed CONSTANT FINAL)
 public:
     enum Kind { Scripts, Everything };

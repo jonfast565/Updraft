@@ -12,7 +12,7 @@ class UPDRAFT_FLEET_UI_EXPORT PickModel : public QObject {
     Q_OBJECT
     QML_ELEMENT
     QML_UNCREATABLE("made by a form")
-    Q_PROPERTY(updraft::fleet_ui::RowsModel *rows READ rows CONSTANT FINAL)   // text, ticked
+    Q_PROPERTY(updraft::quick_style::RowsModel *rows READ rows CONSTANT FINAL)   // text, ticked
     Q_PROPERTY(int count READ count NOTIFY changed FINAL)                     // ticked
 public:
     using Check = std::function<QString(const QString &name)>;                // what is wrong with it, or ""

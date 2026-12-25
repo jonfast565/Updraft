@@ -13,7 +13,7 @@ class UPDRAFT_FLEET_UI_EXPORT CommandOutput : public QObject {
     Q_OBJECT
     QML_ELEMENT
     QML_UNCREATABLE("made by the desk of a page")
-    Q_PROPERTY(updraft::fleet_ui::RowsModel *machines READ machines CONSTANT FINAL)   // text, line, tone
+    Q_PROPERTY(updraft::quick_style::RowsModel *machines READ machines CONSTANT FINAL)   // text, line, tone
     Q_PROPERTY(QString chosen READ chosen WRITE choose NOTIFY changed FINAL)
     Q_PROPERTY(updraft::fleet_ui::OutputFeed *feed READ feed CONSTANT FINAL)
     Q_PROPERTY(QString about READ about NOTIFY changed FINAL)                         // of the chosen one: exit code, checks, signers

@@ -15,7 +15,7 @@ class UPDRAFT_FLEET_UI_EXPORT SettingsDesk : public QObject {
     Q_OBJECT
     QML_ELEMENT
     QML_UNCREATABLE("made by ConsoleDesk")
-    Q_PROPERTY(updraft::fleet_ui::RowsModel *sections READ sections CONSTANT FINAL)
+    Q_PROPERTY(updraft::quick_style::RowsModel *sections READ sections CONSTANT FINAL)
     Q_PROPERTY(QString chosen READ chosen WRITE choose NOTIFY chosenChanged FINAL)
     Q_PROPERTY(QString title READ title NOTIFY chosenChanged FINAL)
     Q_PROPERTY(QString address READ address NOTIFY changed FINAL)       // of the server, "None yet"

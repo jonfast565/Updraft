@@ -13,7 +13,7 @@ class UPDRAFT_FLEET_UI_EXPORT SavedKeysDesk : public QObject {
     Q_OBJECT
     QML_ELEMENT
     QML_UNCREATABLE("made by SettingsDesk")
-    Q_PROPERTY(updraft::fleet_ui::RowsModel *rows READ rows CONSTANT FINAL)
+    Q_PROPERTY(updraft::quick_style::RowsModel *rows READ rows CONSTANT FINAL)
     Q_PROPERTY(QString words READ words NOTIFY changed FINAL)             // where they are, and what that means
     Q_PROPERTY(QString whyNotAdd READ whyNotAdd NOTIFY changed FINAL)
     Q_PROPERTY(QString trouble READ trouble NOTIFY changed FINAL)         // the list can't be read

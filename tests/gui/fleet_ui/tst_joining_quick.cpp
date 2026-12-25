@@ -621,6 +621,24 @@ public:
             REQUIRE_MESSAGE(agent::AgentConfig::fromJson(config.dump(), &why).has_value() == t.good, what << ", the agent: " << why);
         }
     }
+
+    // A setting another window asks for, for one machine: it ends at the question what to sign.
+    void aProposedSettingGoesOnToItsSignature()
+    {
+        Bench b;
+        b.two();
+        b.desk()->setPlace(ConsoleDesk::Overview);
+        emit b.core.settingWanted(q(kHall), "self_service.services", Json(Json::Array{"cups"}));
+        UPDRAFT_TRY(b.shown("toSign"), 10000);
+        UPDRAFT_COMPARE(b.settings()->place(), "machine:" + q(kHall));
+        const QVariantMap row = b.settings()->signing()->rows()[0];
+        REQUIRE((b.settings()->signing()->count() == 1 && row["value"].toString().contains("cups") && row["line"] == "1 machine"));
+        b.look("sign-proposed");
+        b.click("yes");
+        UPDRAFT_TRY(b.settings()->waiting() == 0, 10000);
+        const Json files = b.report(kHall, "Hall")["settings"];
+        REQUIRE(std::any_of(files.array().begin(), files.array().end(), [](const Json &o) { return base::Text::contains(o["file"].asString(), "cups"); }));
+    }
 };
 
 UPDRAFT_CASE(TstJoiningQuick, machinesJoinAndAreVouchedFor)
@@ -635,3 +653,4 @@ UPDRAFT_CASE(TstJoiningQuick, withKeysAndInASmallWindow)
 UPDRAFT_CASE(TstJoiningQuick, aViewerIsToldWhy)
 UPDRAFT_CASE(TstJoiningQuick, everySettingHasANameAndAFieldThatFits)
 UPDRAFT_CASE(TstJoiningQuick, theFormAgreesWithTheAgent)
+UPDRAFT_CASE(TstJoiningQuick, aProposedSettingGoesOnToItsSignature)

@@ -96,7 +96,7 @@ updraft_add_library(fleet_ui
           include/updraft/fleet_ui/RolloutView.h
           include/updraft/fleet_ui/RolloutsDesk.h
           include/updraft/fleet_ui/RootKeyForm.h src/RootKeyForm.cpp
-          include/updraft/fleet_ui/RowsModel.h src/RowsModel.cpp
+          include/updraft/fleet_ui/RowsModel.h 
           include/updraft/fleet_ui/RuleDocument.h src/RuleDocument.cpp
           include/updraft/fleet_ui/RuleForm.h src/RuleForm.cpp
           include/updraft/fleet_ui/RuleHighlighter.h src/RuleHighlighter.cpp

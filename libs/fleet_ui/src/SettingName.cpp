@@ -83,6 +83,8 @@ const std::map<std::string, Named> &names()
         {"os_packages.timeout_minutes", {"System packages", "Longest run (min)"}},
         {"external_installers.enabled", {"Vendor installers", "Allowed"}},
         {"self_service.health", {"Self-service", "See the computer's health"}},
+        {"self_service.programs", {"Self-service", "See and end their own programs"}},
+        {"self_service.services", {"Self-service", "Services they may restart"}},
         {"portal.enabled", {"Software", "People can choose some"}},
         {"report.software", {"Reports", "Chosen software"}},
         {"report.requests", {"Reports", "Requests for software"}},

@@ -15,7 +15,7 @@ class UPDRAFT_FLEET_UI_EXPORT ComplianceDesk : public QObject {
     Q_OBJECT
     QML_ELEMENT
     QML_UNCREATABLE("made by ConsoleDesk")
-    Q_PROPERTY(updraft::fleet_ui::RowsModel *list READ list CONSTANT FINAL)           // text, line, tone, rate
+    Q_PROPERTY(updraft::quick_style::RowsModel *list READ list CONSTANT FINAL)           // text, line, tone, rate
     Q_PROPERTY(QString search READ search WRITE setSearch NOTIFY changed FINAL)
     Q_PROPERTY(QString chosen READ chosen WRITE choose NOTIFY changed FINAL)
     Q_PROPERTY(int state READ state NOTIFY changed FINAL)
@@ -26,10 +26,10 @@ class UPDRAFT_FLEET_UI_EXPORT ComplianceDesk : public QObject {
     Q_PROPERTY(QString counts READ counts NOTIFY changed FINAL)
     Q_PROPERTY(int view READ view WRITE setView NOTIFY changed FINAL)
     Q_PROPERTY(QStringList views READ views NOTIFY changed FINAL)                     // with how many
-    Q_PROPERTY(updraft::fleet_ui::RowsModel *failing READ failing CONSTANT FINAL)     // text, line, end, ticked
-    Q_PROPERTY(updraft::fleet_ui::RowsModel *excepted READ excepted CONSTANT FINAL)
+    Q_PROPERTY(updraft::quick_style::RowsModel *failing READ failing CONSTANT FINAL)     // text, line, end, ticked
+    Q_PROPERTY(updraft::quick_style::RowsModel *excepted READ excepted CONSTANT FINAL)
     Q_PROPERTY(QVariantList points READ points NOTIFY changed FINAL)
-    Q_PROPERTY(updraft::fleet_ui::RowsModel *days READ days CONSTANT FINAL)           // name, value: newest first
+    Q_PROPERTY(updraft::quick_style::RowsModel *days READ days CONSTANT FINAL)           // name, value: newest first
     Q_PROPERTY(QString historyWords READ historyWords NOTIFY changed FINAL)           // in place of the line
     Q_PROPERTY(bool fixable READ fixable NOTIFY changed FINAL)
     Q_PROPERTY(QString fixText READ fixText NOTIFY changed FINAL)

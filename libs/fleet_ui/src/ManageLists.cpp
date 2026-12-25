@@ -163,7 +163,22 @@ QVariantList ServiceList::acts() const
     const bool up = s && (s->state == ServiceState::Running || s->state == ServiceState::Busy), on = s && s->atStart == AtStart::On;
     const QString fixed = s && s->atStart == AtStart::Fixed ? ManageDesk::reasonText(QStringLiteral("start-fixed")) : QString();
     return {act("start", tr("Start"), up ? tr("It runs already.") : QString()), act("stop", tr("Stop…"), up ? QString() : tr("It does not run.")), act("restart", tr("Restart…"), up ? QString() : tr("It does not run.")),
-            on ? act("disable", tr("Don't start with the system…"), fixed) : act("enable", tr("Start with the system"), fixed)};
+            on ? act("disable", tr("Don't start with the system…"), fixed) : act("enable", tr("Start with the system"), fixed), peoplesAct()};
+}
+
+// A setting of the machine, not something this session does: it goes by the right to change settings.
+QVariantMap ServiceList::peoplesAct() const
+{
+    const bool listed = !m_chosen.isEmpty() && m_peoples.contains(m_chosen);
+    const QString own = listed ? QString() : chosenWhyNot();
+    return {{"op", listed ? "unlet" : "let"}, {"text", listed ? tr("Don't let people restart it…") : tr("Let people restart it…")}, {"why", own.isEmpty() ? m_whyNotPeoples : own}};
+}
+
+void ServiceList::setPeoples(const QStringList &names, const QString &whyNot)
+{
+    m_peoples = names;
+    m_whyNotPeoples = whyNot;
+    emit changed();
 }
 
 // ---------- processes ----------

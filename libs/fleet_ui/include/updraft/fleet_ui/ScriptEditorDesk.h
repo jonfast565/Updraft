@@ -32,7 +32,7 @@ class UPDRAFT_FLEET_UI_EXPORT ScriptEditorDesk : public QObject, public ScriptDe
 
     Q_PROPERTY(QString size READ size NOTIFY changed FINAL)                          // "1.2 of 48 KiB (3%)"
     Q_PROPERTY(int sizeTone READ sizeTone NOTIFY changed FINAL)
-    Q_PROPERTY(updraft::fleet_ui::RowsModel *warnings READ warnings CONSTANT FINAL)  // text, line (in the script), end
+    Q_PROPERTY(updraft::quick_style::RowsModel *warnings READ warnings CONSTANT FINAL)  // text, line (in the script), end
     Q_PROPERTY(QString said READ said NOTIFY saidChanged FINAL)
     Q_PROPERTY(int saidTone READ saidTone NOTIFY saidChanged FINAL)
 

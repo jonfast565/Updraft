@@ -11,7 +11,7 @@ class UPDRAFT_FLEET_UI_EXPORT BootProfilesForm : public RecordForm {
     QML_ELEMENT
     QML_UNCREATABLE("made by SendDesk")
     Q_PROPERTY(bool clearing READ clearing WRITE setClearing NOTIFY changed FINAL)
-    Q_PROPERTY(updraft::fleet_ui::RowsModel *files READ files CONSTANT FINAL)        // label, needed, driver, name, sha, nameProblem, shaProblem, known
+    Q_PROPERTY(updraft::quick_style::RowsModel *files READ files CONSTANT FINAL)        // label, needed, driver, name, sha, nameProblem, shaProblem, known
     Q_PROPERTY(bool takesDrivers READ takesDrivers NOTIFY changed FINAL)
     Q_PROPERTY(QVariantList placeholders READ placeholders NOTIFY changed FINAL)     // [{word, about}]
     Q_PROPERTY(QStringList unknownWords READ unknownWords NOTIFY changed FINAL)      // placeholders in the answer file that nothing fills in

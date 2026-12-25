@@ -10,7 +10,7 @@ class UPDRAFT_FLEET_UI_EXPORT SelectorModel : public QObject {
     Q_OBJECT
     QML_ELEMENT
     QML_UNCREATABLE("made by AssignForm")
-    Q_PROPERTY(updraft::fleet_ui::RowsModel *rows READ rows CONSTANT FINAL)       // group, text, ticked: those shown
+    Q_PROPERTY(updraft::quick_style::RowsModel *rows READ rows CONSTANT FINAL)       // group, text, ticked: those shown
     Q_PROPERTY(QString search READ search WRITE setSearch NOTIFY changed FINAL)
     Q_PROPERTY(int count READ count NOTIFY changed FINAL)                         // ticked, shown or not
     Q_PROPERTY(int total READ total NOTIFY changed FINAL)

@@ -278,8 +278,8 @@ SectionEnd
 // the suite's loop, or the Qt loop in a Qt suite); the stack is built first and goes last.
 class TestService : private updraft::test::TestNetwork, public updraft::agent::AgentService {
 public:
-    explicit TestService(updraft::agent::AgentConfig config)
-        : TestNetwork(config), AgentService(std::move(config), updraft::agent::ServiceIo{reactor(), http(), {}}) {}
+    explicit TestService(updraft::agent::AgentConfig config, updraft::manage::Machine::Make machine = {})
+        : TestNetwork(config), AgentService(std::move(config), updraft::agent::ServiceIo{reactor(), http(), {}, {}, std::move(machine)}) {}
 };
 class TestEngine : private updraft::test::TestNetwork, public updraft::agent::AgentEngine {
 public:

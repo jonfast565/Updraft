@@ -17,6 +17,8 @@ struct UPDRAFT_IPC_EXPORT Peer {
 
     // `handle`: a connected Unix socket's descriptor, or (Windows) the server end of a named pipe.
     static Peer of(std::intptr_t handle);
+    // The account's name, by the system; "" when it has none.
+    static std::string nameOf(const Peer &peer);
     // The other way round: who serves the connection `handle` was opened to. Windows takes the owner of the pipe itself,
     // since an ordinary user may not look into the system's processes.
     static Peer server(std::intptr_t handle);

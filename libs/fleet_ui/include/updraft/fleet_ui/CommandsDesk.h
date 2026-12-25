@@ -14,8 +14,8 @@ class UPDRAFT_FLEET_UI_EXPORT CommandsDesk : public QObject {
     Q_PROPERTY(int state READ state NOTIFY changed FINAL)
     Q_PROPERTY(QString emptyTitle READ emptyTitle NOTIFY changed FINAL)           // in place of the rows
     Q_PROPERTY(QString emptyWords READ emptyWords NOTIFY changed FINAL)
-    Q_PROPERTY(updraft::fleet_ui::RowsModel *list READ list CONSTANT FINAL)       // text, line, tone, when
-    Q_PROPERTY(updraft::fleet_ui::RowsModel *facts READ facts CONSTANT FINAL)     // name, value
+    Q_PROPERTY(updraft::quick_style::RowsModel *list READ list CONSTANT FINAL)       // text, line, tone, when
+    Q_PROPERTY(updraft::quick_style::RowsModel *facts READ facts CONSTANT FINAL)     // name, value
     Q_PROPERTY(QString search READ search WRITE setSearch NOTIFY changed FINAL)
     Q_PROPERTY(bool searching READ searching NOTIFY changed FINAL)                // there is something to search
     Q_PROPERTY(QString chosen READ chosen WRITE choose NOTIFY changed FINAL)
@@ -30,8 +30,8 @@ class UPDRAFT_FLEET_UI_EXPORT CommandsDesk : public QObject {
     Q_PROPERTY(updraft::fleet_ui::CommandOutput *output READ output CONSTANT FINAL)   // what its machines printed
     Q_PROPERTY(bool hasOutput READ hasOutput NOTIFY changed FINAL)
     Q_PROPERTY(QString whyNot READ whyNot NOTIFY changed FINAL)                   // the role doesn't allow sending
-    Q_PROPERTY(updraft::fleet_ui::RowsModel *waiting READ waiting CONSTANT FINAL) // text, line, tone
-    Q_PROPERTY(updraft::fleet_ui::RowsModel *waitingFacts READ waitingFacts CONSTANT FINAL)
+    Q_PROPERTY(updraft::quick_style::RowsModel *waiting READ waiting CONSTANT FINAL) // text, line, tone
+    Q_PROPERTY(updraft::quick_style::RowsModel *waitingFacts READ waitingFacts CONSTANT FINAL)
     Q_PROPERTY(QString chosenWaiting READ chosenWaiting WRITE chooseWaiting NOTIFY changed FINAL)
     Q_PROPERTY(QString waitingTitle READ waitingTitle NOTIFY changed FINAL)
     Q_PROPERTY(QString waitingLine READ waitingLine NOTIFY changed FINAL)

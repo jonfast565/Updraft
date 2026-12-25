@@ -14,7 +14,7 @@ class UPDRAFT_FLEET_UI_EXPORT MachineAccounts : public QObject {
     Q_OBJECT
     QML_ELEMENT
     QML_UNCREATABLE("made by MachineDetail")
-    Q_PROPERTY(updraft::fleet_ui::RowsModel *rows READ rows CONSTANT FINAL)   // name, line, end, ticked
+    Q_PROPERTY(updraft::quick_style::RowsModel *rows READ rows CONSTANT FINAL)   // name, line, end, ticked
     Q_PROPERTY(bool told READ told NOTIFY changed FINAL)                      // the machine reports them
     Q_PROPERTY(QString note READ note NOTIFY changed FINAL)                   // why there are none, or not all
     Q_PROPERTY(QVariantList acts READ acts NOTIFY changed FINAL)              // [{op, text, on, why}]

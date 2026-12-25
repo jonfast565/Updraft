@@ -62,6 +62,7 @@ public:
     static constexpr std::size_t kProcesses = 10000;
     static constexpr std::size_t kSources = 4000;
     static std::string cut(std::string_view s, std::size_t most);   // valid UTF-8, one line
+    static bool serviceName(const std::string &name);               // one a setting may hold: a line, and no option of a tool
     static Service tidy(Service s);
     static Process tidy(Process p);
     static LogLine tidy(LogLine l);
