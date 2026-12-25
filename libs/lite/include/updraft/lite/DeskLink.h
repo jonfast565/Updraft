@@ -24,10 +24,17 @@ public:
     std::size_t waiting() const { return m_bytes; }        // of what the relay did not take yet
     enum class Turn { Fine, Failed, Over };                // Failed: no answer; it may come next time. Over: the relay has no place for it
     Turn turn(int holdMilliseconds, std::vector<std::string> *in);
+    // How long the last request took: on a slow computer every byte is encrypted for a long time, and the other side takes silence for the end.
+    void took(std::uint64_t milliseconds);
+    std::size_t most() const { return m_most; }            // of bytes in one request, unless one message is larger
     void goodbye();                                        // the last messages, and that it leaves: one attempt, and another
 
 private:
-    static constexpr std::size_t kMost = 128 * 1024;       // in one request, unless one message is larger
+    static constexpr std::size_t kLeast = 4 * 1024;
+    static constexpr std::size_t kFirst = 8 * 1024;
+    static constexpr std::size_t kMost = 128 * 1024;
+    static constexpr std::uint64_t kQuick = 1500;
+    static constexpr std::uint64_t kSlow = 3000;
     base::Json body(int hold, bool bye) const;
     static bool final(int status) { return status == 400 || status == 401 || status == 403 || status == 404 || status == 406 || status == 409; }
 
@@ -35,7 +42,7 @@ private:
     std::string m_link, m_ticket;
     std::deque<std::string> m_out;                         // the first is number m_sent
     std::uint64_t m_sent = 0, m_got = 0;
-    std::size_t m_bytes = 0;
+    std::size_t m_bytes = 0, m_most = kFirst;
 };
 
 } // namespace updraft::lite

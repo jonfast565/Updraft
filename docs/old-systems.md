@@ -16,8 +16,12 @@ Small clients for computers the agent cannot run on. They share the signed forma
 Everything newer runs the agent: Windows 10 and later, Macs with Apple silicon, Linux. Windows 7, 8 and 8.1 are here because the Qt 6 of the agent's window needs
 Windows 10. Windows RT (8 on ARM) is out: it starts no programs but Microsoft's.
 
-Older still is out, too. **Windows 3.0** has no Win32s, so it would need a client of its own, for 16 bits or with a DOS extender. Windows 1 and 2 and
-System 1 to 5 have neither the memory nor the system calls.
+Older still is out, too: Windows 1 and 2 and System 1 to 5 have neither the memory nor the system calls. And **Windows 3.0**, judged from how the client is built, not from a trial:
+
+- The client can't start there. It is a 32-bit program, and Win32s, which runs those, is only for 3.1 and later.
+- A 16-bit client would be another client. Ours shares its checks with the agent in C++20, and we know of no compiler that makes 16-bit Windows programs from that. Signatures, trust file and commands would have to be written a second time, in older C and in pieces of 64 KB: a second place for every mistake that matters.
+- With a DOS extender the shared code could be compiled, for a program in a DOS box: commands, no window of its own, no installer it can wait for, no screen to show, and a network only with a DOS packet driver.
+- So: if it has a 386, update such a computer to 3.1. That is less work than either, and what the client needs is in the table below.
 
 ### What the oldest ones need
 
@@ -25,7 +29,7 @@ System 1 to 5 have neither the memory nor the system calls.
 |---|---|
 | Windows 3.1 | a 386 in enhanced mode, Win32s 1.30 or later with its `COMCTL32.DLL`, about 8 MB of memory; for updates from a network a 32-bit `WSOCK32.DLL` |
 | NT 3.1, 3.5 | nothing more, but the window needs the `COMCTL32.DLL` of NT 3.51. Without it there are the client's commands and its service |
-| System 7 on 68K | any processor, 4 MB of memory for Updraft (2 MB at least) |
+| System 7 on 68K | any processor, 4 MB of memory for Updraft (2 MB at least). [A 68000 with 8 MHz is slow](#slow-computers), and too slow to show its screen |
 | System 6 | 6.0.4 or later, any processor, the same memory, MacTCP for updates from a network |
 
 These numbers come from how the programs are built, not from such computers.
@@ -176,7 +180,7 @@ The machine must have [joined](#joining-a-fleet), and the server needs the relay
 |---|---|
 | Mac OS 9 and earlier | see and control. In System 6 without MultiFinder there is only Updraft itself to see |
 | Windows 95 to 8.1 | see and control |
-| Windows 3.1 | see only: it has nothing that takes a program's input for the mouse's (`control-unsupported`) |
+| Windows 3.1 | see, and control with `updinput.exe` beside the client; without it `control-unsupported` |
 | Mac OS X | refused with `view-unsupported`: the hourly job runs outside anyone's session, and capturing would need code for each generation of the system |
 
 - **It starts at the next check**, so let the console wait long enough, or have somebody press Check Now. Nothing else is checked or installed while a session runs.
@@ -204,8 +208,37 @@ A command's number is written down before anything else happens and only a highe
 
 On Windows 95 the pointer always shows as an arrow, and it has no wheel. Characters that the keyboard layout lacks are typed by their number, and what Windows-1252 lacks becomes "?". Ctrl+Alt+Del can't be pressed.
 
-**Tried** with the real server, relay and the console's own code for the viewer: Mac OS 9.2 in QEMU with the PowerPC and the 68K client, in 256 and millions of colours; Windows 95 in QEMU with 16, 256 and 65,536 colours, and there also what is done for Windows 3.1.
-**Not tried**: a real old computer (the 68K client's cryptography may take seconds for a request on a slow one), System 6 and 7, black and white, Windows 3.1, 98, Me and any NT.
+**On Windows 3.1** a 32-bit program can't move the mouse or type. `updinput.exe`, a 16-bit program of under 2 KB, does it: it calls the two entries of `USER.EXE` that the mouse's and the keyboard's drivers call.
+The client starts it with a session that may control and closes it at the end. It obeys only while the client's window is there, refuses what is out of range, and lets go of everything it holds when it ends, also when the client crashed. Control is offered only when it answered. It gives other programs nothing new: any 16-bit program there may call those two entries itself.
+It knows the left and the right button, no wheel and no middle one. A DOS box on the whole screen can't be shown.
+
+**On System 6** no program can bring itself to the front. With MultiFinder the Mac beeps and marks Updraft in the Apple menu while it asks; who doesn't look in 30 seconds has said Deny.
+
+### Slow computers
+
+Every request of a session is signed and encrypted, and the viewer takes 12 seconds without a word for the end. So a slow computer sends less at a time, and one whose last signature took 8 seconds or more refuses before it asks anybody (`view-unsupported`, "this computer is too slow").
+Reports, updates and commands have no such limit; they only take their time.
+
+Counted for a 68000 with 7.83 MHz, as in a Macintosh Plus, SE or Classic, by running the client's code on an emulated 68000 and adding up what its instructions take. That is an estimate, not a measurement; memory shared with the screen makes a real one slower:
+
+| | seconds |
+|---|---|
+| a signature, with the check of it | 12 |
+| the first request to a server | 28 |
+| each one after it, empty | 12 |
+| the same with 4 KB in it | 17 |
+
+So **a 68000 with 8 MHz can be updated and managed, but not seen**. One with 16 MHz should just do. A 68020 or later should be several times faster, which nobody has tried.
+Before `libs/lite/cross/m68k`, a multiplication made for this processor, a request took 65 seconds.
+
+**Tried** with the real server, relay and the console's own code for the viewer:
+
+- Mac OS 9.2 in QEMU with the PowerPC and the 68K client, in 256, thousands and millions of colours.
+- There, too, a 68K client that does what it would do on System 6: the question, a black and white picture made without Color QuickDraw, the banner over other programs, menus, windows and typing. The screen itself had colours: the emulator has no black and white one.
+- Windows 95 in QEMU with 16, 256 and 65,536 colours.
+- There, too, a client that does what it would do on Windows 3.1, with `updinput.exe`: clicks, a window dragged, typing with accents, and the refusal without it. That everything is let go when a client dies was tried with a test program in its place.
+
+**Not tried**: a real old computer, System 6 and 7, MultiFinder, a 68000 with the client's window, Windows 3.1, 98, Me and any NT.
 
 ## Software from the catalogue
 
@@ -286,7 +319,7 @@ Windows' and Mac OS X's controls name themselves to screen readers; this is not 
 - **Verbs**, on Windows and Mac OS X: `check`, `status`, `install PRODUCT`, `install-all`, `pause`, `resume`, `skip PRODUCT`, `unskip PRODUCT`, `later PRODUCT window|2026-12-20T02:00`, `channel PRODUCT NAME`, `rollback PRODUCT`, `reinstall PRODUCT`, `software`, `get PACKAGE`, `remove PACKAGE`, `ask PACKAGE [NOTE]`.
 - **Windows**: put the program, its window and `roots.pem` in one folder, on NT and later one that only administrators can change, such as `C:\Program Files\Updraft`. The window stays beside the clock as an icon when it is closed, and says there when an update is ready.
 - **Windows 95 to Me**: for a check at every start, put a shortcut to `updraft9x.exe check` in StartUp.
-- **Windows 3.1**: put `Updraft.exe`, `updraft3.exe` and `roots.pem` in a folder with a short name, and `Updraft.exe` in the StartUp group. The commands have no screen to write to there: use the window.
+- **Windows 3.1**: put `Updraft.exe`, `updraft3.exe`, `updinput.exe` and `roots.pem` in a folder with a short name, and `Updraft.exe` in the StartUp group. The commands have no screen to write to there: use the window.
 - **Windows NT 3.1 to 8.1**: `updraftnt.exe service-install` checks every hour, whoever is signed in; `service-remove` ends that. From Vista on take the service, not a shortcut: a program that needs an administrator is not started from StartUp.
 - **Mac OS 9**: put Updraft in a folder of its own; it checks when it opens, so an alias in Startup Items is enough.
 - **Mac OS X**: `sudo ./setup.sh config.jsn` picks the programs for that Mac, installs the client so that only root can change it, and a launchd job that checks every hour. The window asks for an administrator's password before it changes anything.
@@ -348,6 +381,8 @@ only newer ones have is looked up while the program runs. Each thing only NT has
 | `UPDRAFT_NT_BALLOONS` | messages of the icon beside the clock | 2000 |
 | `UPDRAFT_NT_WEB` | WinHTTP: Windows' own HTTPS and proxy scripts | 2000 SP3, XP SP1 |
 
+`updinput.exe` for Windows 3.1 has 16 bits, for which there is no compiler here: the assembler makes its code and `tools/win9x/make_ne.py` the program around it. The build checks the result.
+
 **Mac OS 9**: [Retro68](https://github.com/autc04/Retro68) (commit 195f85470, without 68K and Carbon) **with `tools/macos9/patches/retro68-weak-variables.patch`**. Without
 it the linker puts some variables on top of others: the first build quit on its own because the C library wrote to its "quit" flag. The build refuses a program with that fault.
 
@@ -369,6 +404,8 @@ cmake -S apps/updraft-macos9 -B build/macos68k -DCMAKE_TOOLCHAIN_FILE=<Retro68>/
 - `tst_lite_random`: the pool of random numbers.
 - `tst_lite_desk`: a desktop session without a network; `tst_old_desktop`: one through the real server and relay. With `UPDRAFT_OLD_DESKTOP=<folder>` its case `aRealOldSystem` is the server and the viewer for a trial: it writes `config.jsn` for the client and the port for `SERVE=` (the emulated computer finds it at 10.0.2.100),
   and then does what is added to `steps` there, line by line: `ask control`, `wait 3000`, `click 90 10`, `drag 122 10 130 60`, `type text`, `key e3 12`, `shot name`, `end`, `result`, `stop`. `UPDRAFT_ASK=1` has the person asked.
+- `make_ne`: the 16-bit program for Windows 3.1, its header, entry and imports. `testinput.exe` tries the real one on Windows 95: what it must refuse, the corners of the screen, and that a client that dies leaves nothing pressed. `run.sh` runs it.
+- `tests/lite/m68k`: the 68K client's own multiplications against plain ones and the examples of RFC 8032 and 7748, on an emulated 68000. The 68K build runs it where `qemu-system-m68k` is installed, and says so where not.
 - `tst_lite_network`: HTTP and gopher against a made-up server that lies, stops or never ends. `tst_update_folder`: the fleet server's side, and the client installing from it.
 - `apps/updraft9x/test/run.sh IMAGE`: the real programs on copies of a Windows 95 disk image in DOSBox-X, with pictures of the window. `QEMU=1` uses QEMU for a disk that was set up there, and also tests HTTP, gopher and signers against real servers. With `build/win9x-next` it replaces the client, too. `BUILD=win31-test RUN=run31` tries a client built with `-DUPDRAFT_TEST_WIN31=ON`, which does on Windows 95 what it would do on 3.1. `ONLY=shelf` runs just the tab Get Software.
 - `apps/updraft-macos9/test/shelf.sh CD DISK` and `apps/updraft-macosx/test/shelf.sh`: the tab Get Software, with pictures of each step. `VIA=pmu` gives the emulated Mac a mouse that `mac9.py` can move.

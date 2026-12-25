@@ -103,7 +103,7 @@ bool ScreenTiles::changes(std::size_t most, int milliseconds, std::string *out)
         const std::uint8_t *rows = m_screen.rows(y, height, &stride);
         if (!rows) return false;
         for (int x = m_next % across(); x < across(); ++x, ++m_next) {
-            if (out->size() + kLeast > most) return true;
+            if (out->size() >= most) return true;
             const int width = std::min(kTile, m_shape.width - x * kTile);
             const std::uint8_t *at = rows + std::size_t(x) * tileBytes;
             const std::uint64_t now = sum(at, stride, std::size_t(width * bitsOf(m_shape.layout) + 7) / 8, height);

@@ -168,7 +168,7 @@ void Engine::obey()
 Commands::Outcome Engine::orderedDesk(const fleet::Command &c, const fleet::SignedBy &by, std::string *said)
 {
     const auto relay = [this](const std::string &session, const base::Json &body, int *status, base::Json *answer) { return m_membership->relay(session, body, status, answer); };
-    Desk::End end = Desk(m_host, m_config.desktop, m_state, scopeId()).run(c, by, m_membership->ticket(c.desktop.session), relay);
+    Desk::End end = Desk(m_host, m_config.desktop, m_state, scopeId(), m_membership->signing()).run(c, by, m_membership->ticket(c.desktop.session), relay);
     *said = std::move(end.detail);
     return {end.outcome, end.code};
 }

@@ -25,6 +25,8 @@ public:
     struct Request { std::string path, authorization, body; };       // as over HTTPS: "/v1/report", the MachineProof, JSON
     struct Sent { std::string text, answerKey; };
     static std::optional<Sent> seal(const Request &r, std::string_view mySecret, std::string_view theirKey);
+    // The same for who keeps Crypto::agree() of the two keys, which is always the same and takes an old computer longer than all the rest.
+    static std::optional<Sent> seal(const Request &r, std::string_view myKey, std::string_view theirKey, std::string_view shared);
     // `random`: new random bytes from the server, for the machine's next key. `run`: MachineProof::run of its next request, "" = as before.
     struct Answer { int status = 0; base::Json body; std::string random, run; };
     static std::optional<Answer> openAnswer(std::string_view text, std::string_view answerKey, std::string *why);

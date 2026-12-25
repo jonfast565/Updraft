@@ -20,9 +20,8 @@ public:
     const Screen::Shape &shape() const { return m_shape; }
     // Every tile black, so the viewer has a picture at once; what is really there follows.
     std::string key();
-    // What changed, at most about `most` bytes, from as many rows as can be read in `milliseconds`. Empty: nothing did there. False: the screen can't be read.
+    // What changed, `most` bytes and what the last tile has more, from as many rows as can be read in `milliseconds`. Empty: nothing did there. False: the screen can't be read.
     bool changes(std::size_t most, int milliseconds, std::string *out);
-    static constexpr std::size_t kLeast = desk::RunTiles::kMaxTile;   // `most` should be more: one tile always fits
 
 private:
     static constexpr int kTile = desk::RunTiles::kTile;

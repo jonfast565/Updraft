@@ -44,14 +44,25 @@ std::string Membership::authorization(const std::string &path, const std::string
     p.machine = me.machine;
     p.run = me.run;
     p.counter = me.counter = std::max<std::int64_t>(me.counter + 1, now);
-    return p.header({"POST", path, body}, me.realm, me.key);
+    const std::int64_t began = m_host.uptimeSeconds();
+    std::string header = p.header({"POST", path, body}, me.realm, me.key);
+    m_signing = std::max<std::int64_t>(0, m_host.uptimeSeconds() - began);
+    return header;
+}
+
+const std::string &Membership::sharedWith(const std::string &mySecret)
+{
+    if (m_shared.mine != mySecret || m_shared.server != m_server) m_shared = {mySecret, m_server, Crypto::agree(mySecret, m_server)};
+    return m_shared.key;
 }
 
 std::string Membership::post(const std::string &path, const Json &body, SealedPost::Answer *out)
 {
     const State::Member &me = m_state.member;
     const std::string text = body.dump(), proof = authorization(path, text);
-    const auto sent = SealedPost::seal({path, proof, text}, path == "/v1/enrol" ? me.next : me.key, m_server);
+    const std::string &mine = path == "/v1/enrol" ? me.next : me.key;
+    if (mine.size() != Crypto::kSecretKeyBytes) return "this computer has no key";
+    const auto sent = SealedPost::seal({path, proof, text}, std::string_view(mine).substr(32), m_server, sharedWith(mine));
     if (!sent) return "the server's key cannot be used";
     std::string why;
     const auto in = Download::open(m_host, place(m_config), &why, &sent->text);

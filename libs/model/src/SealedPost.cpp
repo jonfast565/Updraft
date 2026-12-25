@@ -15,10 +15,14 @@ std::string answerKeyFor(std::string_view box, std::string_view shared) { return
 
 std::optional<SealedPost::Sent> SealedPost::seal(const Request &r, std::string_view mySecret, std::string_view theirKey)
 {
-    const std::string shared = Crypto::agree(mySecret, theirKey);
+    return mySecret.size() == Crypto::kSecretKeyBytes ? seal(r, mySecret.substr(32), theirKey, Crypto::agree(mySecret, theirKey)) : std::nullopt;
+}
+
+std::optional<SealedPost::Sent> SealedPost::seal(const Request &r, std::string_view myKey, std::string_view theirKey, std::string_view shared)
+{
     if (shared.empty()) return std::nullopt;
     const std::string box = Crypto::lock(Json().set("path", r.path).set("authorization", r.authorization).set("body", r.body).dump(), askKey(shared));
-    Json o = Json().set("format", 1).set("from", Crypto::toBase64(mySecret.substr(32))).set("to", Crypto::toBase64(theirKey)).set("box", Crypto::toBase64(box));
+    Json o = Json().set("format", 1).set("from", Crypto::toBase64(myKey)).set("to", Crypto::toBase64(theirKey)).set("box", Crypto::toBase64(box));
     return Sent{o.dump(), answerKeyFor(box, shared)};
 }
 

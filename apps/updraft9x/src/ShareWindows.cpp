@@ -1,6 +1,7 @@
 #include "ShareWindows.h"
 
 #include "Look.h"
+#include "NtSystem.h"
 #include "share.h"
 #include "updraft/lite/Charset.h"
 
@@ -25,12 +26,12 @@ lite::Screen::Answer ShareQuestion::ask(const lite::Screen::Question &question)
 INT_PTR CALLBACK ShareQuestion::received(HWND window, UINT message, WPARAM w, LPARAM l)
 {
     if (message == WM_INITDIALOG) {
-        SetWindowLongA(window, GWL_USERDATA, l);
+        SetWindowLongA(window, DWL_USER, l);
         reinterpret_cast<ShareQuestion *>(l)->m_window = window;
         reinterpret_cast<ShareQuestion *>(l)->setUp();
         return FALSE;                      // the focus is on Deny
     }
-    auto *self = reinterpret_cast<ShareQuestion *>(GetWindowLongA(window, GWL_USERDATA));
+    auto *self = reinterpret_cast<ShareQuestion *>(GetWindowLongA(window, DWL_USER));
     if (Look::colors(message)) return INT_PTR(Look::paper(HDC(w)));
     if (self && message == WM_TIMER) return self->count(), TRUE;
     if (!self || message != WM_COMMAND || (LOWORD(w) != IDOK && LOWORD(w) != IDCANCEL)) return FALSE;
@@ -43,12 +44,14 @@ void ShareQuestion::setUp()
     SetDlgItemTextA(m_window, IDC_SHARE_WHO, shown(m_question.who + " wants to " + m_question.what + ".").c_str());
     SendDlgItemMessageA(m_window, IDC_SHARE_TONE, STM_SETICON, reinterpret_cast<WPARAM>(LoadIconA(nullptr, MAKEINTRESOURCEA(32515))), 0);   // IDI_EXCLAMATION
     count();
-    SetTimer(m_window, 1, kEvery, nullptr);
+    // Windows 3.1 has 32 timers for all programs. Without one, nobody would say no when nobody is there.
+    if (!SetTimer(m_window, 1, kEvery, nullptr)) { EndDialog(m_window, IDABORT); return; }
     // Not ShowWindow: the first one does what the program was started with, and that is to hide.
     RECT r;
     GetWindowRect(m_window, &r);
     SetWindowPos(m_window, HWND_TOPMOST, (GetSystemMetrics(SM_CXSCREEN) - (r.right - r.left)) / 2, (GetSystemMetrics(SM_CYSCREEN) - (r.bottom - r.top)) / 3, 0, 0, SWP_NOSIZE | SWP_SHOWWINDOW);
     SetForegroundWindow(m_window);
+    if (NtSystem::win31()) SetActiveWindow(m_window);   // the same there, if Win32s does not know the other
     SetFocus(GetDlgItem(m_window, IDCANCEL));
     MessageBeep(MB_ICONEXCLAMATION);
 }
@@ -103,9 +106,9 @@ void ShareBanner::place(int x, int y)
 
 INT_PTR CALLBACK ShareBanner::received(HWND window, UINT message, WPARAM w, LPARAM l)
 {
-    if (message == WM_INITDIALOG) return SetWindowLongA(window, GWL_USERDATA, l), FALSE;
+    if (message == WM_INITDIALOG) return SetWindowLongA(window, DWL_USER, l), FALSE;
     if (Look::colors(message)) return INT_PTR(Look::paper(HDC(w)));
-    auto *self = reinterpret_cast<ShareBanner *>(GetWindowLongA(window, GWL_USERDATA));
+    auto *self = reinterpret_cast<ShareBanner *>(GetWindowLongA(window, DWL_USER));
     return self && self->m_window == window && self->handle(message, w);
 }
 
