@@ -65,10 +65,10 @@ a rule change or a command was refused because of that, it asks whether to send 
 |---|---|
 | Overview | Online, needs attention, compliant and waiting commands, how each product's versions are spread, who needs a person |
 | Machines | Searchable (⌘F) and filterable table. Select one for its load, security facts, software with the logs of recent installs, compliance findings and VMs; **Send…**, **Run script…**, **Terminal…** and, behind **⋯**, **Desktop…**, **Past scripts**, tags and the rest. Two more views: [**Joining** and **Settings**](#machines-that-join-and-their-settings) |
-| Software | The [**Catalogue**](#the-software-page) that people can install from, what sorts it (**Categories**), what machines have (**Installed**: how the versions are spread, **Send update…**) and what is put where (**Assigned**). **Add…** opens the [packager](packager.md), **Script IDE** the [IDE](ide.md); both work without a server |
-| Rollouts | **Staged** rollouts ring by ring; **Commands** sent, with applied, refused, failed and running counts, a warning at a high failure rate, a script's output and an install's log per machine, **Results**, **Send again…**, **Retry failed…** and **Roll back…**; **Waiting** for a second signature |
-| Scripts | Every script and job the console's signed commands ran, across the fleet or for one machine: when, where, state, exit code and checks. Select one for its script (coloured for its language) and its output; **New** and **Open in editor** open the [script editor](#script-editor) |
-| Compliance | Rules with their pass, fail and unknown counts, the failing machines with evidence, exceptions, the history, and the rule editor |
+| Software | The [**Catalogue**](#the-software-page) that people can install from, what sorts it (**Categories**), what machines have (**Installed**: how the versions are spread, **Send to 12 behind…**) and what is put where (**Assigned**). **Add…** opens the [packager](packager.md), **Script IDE** the [IDE](ide.md); both work without a server |
+| Rollouts | **Staged** rollouts ring by ring; **Commands** sent, with a search, how far each is ("28 of 40"), who sent it, how many gave no answer, until when it is valid, a warning at a high failure rate, a script's output and an install's log per machine, **Results**, **Send again…**, **Retry failed…** and **Roll back…**; **Waiting** for a second signature |
+| Scripts | Every script and job the console's signed commands ran, across the fleet or for one machine, with a search: when, where, state, exit code and checks. Select one for its script (coloured for its language) and its output; **New** and **Open in editor** open the [script editor](#script-editor) |
+| Compliance | Rules with their pass, fail and unknown counts, the failing machines with evidence (**Open** goes to the machine, and a machine's findings go to their rule), exceptions, the history, and the rule editor |
 | Activity | **This session**: what happened in this console since it started (connections, commands, rule changes). **Server record**: what the server says every admin did |
 | Settings | The server, the [fleet's root certificate](central-control.md) and accounts, [your saved signing keys](signing-keys.md), where signed policies are [published](#publishing), notifications, colors |
 | Accounts | Admins only. **Signing in**: people, their roles and sessions, second factors, the shared token, company sign-in ([accounts.md](accounts.md)). **Signing**: whose signature counts, requests that wait, **Renew all**, replacing a key ([central-control.md](central-control.md)) |
@@ -392,7 +392,7 @@ confirmation names the others and offers to leave them out. See [encrypted-scrip
 
 **Results** shows what a command came to on all its machines together, whatever was sent: each command on the Rollouts page, a staged
 rollout as a whole (with a filter by ring), a job on the Scripts page, a command that several selected machines share (Machines
-page), the editor after a run, and the notice when a command is complete.
+page), the editor after a run, and the notice when a command was sent or is complete. **Show the results after sending** is remembered.
 
 ![Results, grouped](screenshots/results-2-groups-light.png) ![An install with failures](screenshots/results-6-install-light.png)
 
@@ -650,7 +650,12 @@ machines. On macOS the agent is a menu-bar app and shows a Dock icon only while 
 * Status is never colour alone: a mark has a shape and a word, the Activity log writes "Done" or "Problem".
 * Every control has an accessible name; a test fails if one doesn't. Tone colours are tested for 3:1 contrast against the
   window in both modes.
-* Keyboard: ⌘1…⌘9 sections, ⌘F search, ⌘R refresh.
+* Keyboard: ⌘1…⌘9 sections, ⌘F the search of this page (of the machines, where a page has none), ⌘R refresh. In a list the arrows,
+  Home, End, Page Up and Page Down go on from the selected row; ← and → move between tabs.
+* What is cut off is shown in full under the pointer, and "3 min ago" with its exact time.
+* When the server can't be asked, machines found by a condition, a machine's details and the Scripts page keep what was there and say
+  *Not updated since 14:05*, with **Try again**.
+* The console opens as it was left: the page, its tab, filters and sorting, and each window where it was.
 * Screenshots: `UPDRAFT_SCREENSHOTS=dir ctest --preset mac-debug -R "quick|fleet_window|tst_send"` saves every view to `dir`, light and dark.
 
 ## Choosing instead of typing
@@ -685,6 +690,10 @@ for its language; nothing is run or followed. **Open in editor** takes the exact
 [script editor](#script-editor) and keeps the line below that says whether the text is verified.
 
 ![A past script](screenshots/scripts-1-script-light.png) ![PowerShell, dark](screenshots/scripts-2-output-dark.png)
+
+**Names.** A script sent from a file goes by the file's name ("Script: cleanup.sh") here, under Commands and in the results. The name
+is kept only on the computer that sent it, readable only by you (`script-names.json` beside the drafts), and the server is never told.
+Scripts sent from elsewhere, and those of a staged rollout, are called "Script" or "Run a script".
 
 **Where the text comes from.** The fleet server is a relay that holds no key, so what it stores is a copy of the signed
 command, and the console cannot verify it. The line above the script says which it is:
