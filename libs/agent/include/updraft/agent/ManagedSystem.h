@@ -55,7 +55,7 @@ protected:
     struct UPDRAFT_AGENT_EXPORT Past {
         std::size_t most;
         std::deque<manage::LogLine> lines = {};
-        bool cut = false;
+        bool cut = false, early = false;                           // older ones match; the search ended before it was through
         void add(manage::LogLine l);                               // the next one, in the order they were written
         void before(Past older);
         void tellTo(const Sink &sink);

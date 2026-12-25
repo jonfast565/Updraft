@@ -1,6 +1,7 @@
 #pragma once
 #include "updraft/manage/Items.h"
 
+#include <cstdint>
 #include <functional>
 #include <memory>
 #include <string>
@@ -18,11 +19,14 @@ public:
     struct Sink {
         std::function<void(LogLine)> line;          // one that the filter lets through
         std::function<void()> flush;                // what came so far may be shown
-        std::function<void(const std::string &code)> past;   // everything from before is there (kCut: not all of it); from here on it is live
+        std::function<void(const std::string &code)> past;   // everything from before is there (kCut, kEarly: not all of it); from here on it is live
         Stopped stopped;                            // this log is not wanted any more
+        Stopped enough = [] { return false; };      // the search is to end with what it has; following goes on
+        std::function<void(std::int64_t ms)> reached = [](std::int64_t) {};   // the search is through with all since then
     };
 
-    static constexpr const char *kCut = "cut";
+    static constexpr const char *kCut = "cut";       // older ones match too
+    static constexpr const char *kEarly = "early";   // it ended before it was through: nobody knows whether older ones match
     virtual ~Machine() = default;
     virtual Found<Service> services() = 0;
     virtual Found<Process> processes() = 0;

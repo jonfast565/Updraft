@@ -76,6 +76,30 @@ public:
         REQUIRE(r.world.stopped);
     }
 
+    // Told how far it is, not too often; ended by hand it still shows what it found, and following goes on.
+    void aSearchTellsHowFarItIsAndEndsWhenToldTo()
+    {
+        Rig r;
+        r.world.slowSearch = true;
+        r.world.past = {{1, LogLevel::Error, "sshd", "found"}};
+        r.world.live = {{2, LogLevel::Error, "sshd", "later"}};
+        REQUIRE_MESSAGE(r.open(), r.said());
+        const auto id = r.v->readLog({60, LogLevel::Info, {}, {}, 200, true});
+        REQUIRE(r.waitFor([&] { return r.searched.size() >= 2; }));
+        r.v->finishLog(id + 1);                                          // of no search that runs
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        {
+            const std::lock_guard l(r.lock);
+            REQUIRE((r.done.empty() && r.lines.empty() && r.searched.size() < 10));
+            REQUIRE((r.searched[0].id == id && r.searched[0].share >= 249 && r.searched[0].share <= 260 && r.searched[1].ms < r.searched[0].ms));
+        }
+        r.v->finishLog(id);
+        UPDRAFT_COMPARE(r.answer(id), std::string(Machine::kEarly));
+        REQUIRE(r.waitFor([&] { return r.lines.size() == 2; }));
+        REQUIRE(!r.world.stopped);
+        r.v->end();
+    }
+
     // The machine does not stop for a slow console, its memory does not grow, and the console says how much is missing.
     void whatIsTooFastIsLeftOutAndCounted()
     {
@@ -143,6 +167,7 @@ UPDRAFT_CASE(TstManage, whatIsLongComesWhole)
 UPDRAFT_CASE(TstManage, onlyWhatIsAllowedIsDone)
 UPDRAFT_CASE(TstManage, lookingIsNotDoing)
 UPDRAFT_CASE(TstManage, aLogIsFilteredAndFollowed)
+UPDRAFT_CASE(TstManage, aSearchTellsHowFarItIsAndEndsWhenToldTo)
 UPDRAFT_CASE(TstManage, whatIsTooFastIsLeftOutAndCounted)
 UPDRAFT_CASE(TstManage, aSlowSystemDoesNotEndIt)
 UPDRAFT_CASE(TstManage, endingDoesNotWaitForTheSystem)

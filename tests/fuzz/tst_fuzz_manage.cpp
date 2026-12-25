@@ -44,7 +44,7 @@ public:
         const std::vector<Wire::Any> seeds = {
             M::Ready{}, M::Ping{1234}, M::List{1, M::What::Processes}, M::Act{2, ServiceOp::Restart, "ssh.service"}, M::End{3, 42, 1000, true}, M::ReadLog{4, {60, LogLevel::Warning, "sshd", "failed", 200, true}},
             M::StopLog{}, M::Ack{5000}, M::Welcome{1800, true, "linux"}, M::Services{1, {{"ssh.service", "Secure Shell", ServiceState::Finished, AtStart::Fixed, 89, "own-service"}, {"b", "", {}, {}, 0, ""}}},
-            M::Processes{1, 99, 8, {{42, 1, 1000, 5, 4096, "anna", "sh", "sh -c x", ""}}}, M::Sources{1, {"cron", "sshd"}}, M::Lines{4, 7, {{5, LogLevel::Debug, "cron", "a line"}}}, M::Done{4, "cut"}, M::Pong{1}, M::Bye{"expired"}};
+            M::Processes{1, 99, 8, {{42, 1, 1000, 5, 4096, "anna", "sh", "sh -c x", ""}}}, M::Sources{1, {"cron", "sshd"}}, M::Lines{4, 7, {{5, LogLevel::Debug, "cron", "a line"}}}, M::Done{4, "cut"}, M::Pong{1}, M::Bye{"expired"}, M::Progress{4, 1798229821214, 1000}, M::FinishLog{4}};
         for (const Wire::Any &m : seeds) {
             const std::string bytes = Wire::encode(m);
             const auto same = Wire::decode(bytes);
@@ -57,6 +57,7 @@ public:
             }
         }
         REQUIRE(!Wire::decode(""));
+        REQUIRE(!Wire::decode(Wire::encode(M::Progress{1, 1, 1001})));
         REQUIRE(!Wire::decode(Wire::encode(M::Act{1, ServiceOp::Stop, "a\nb"})));                   // a line break is in nothing that is shown
         REQUIRE(!Wire::decode(Wire::encode(M::ReadLog{1, {0, LogLevel::Info, "", "", 200, true}})));
         REQUIRE(!Wire::decode(Wire::encode(M::ReadLog{1, {LogFilter::kMaxMinutes + 1, LogLevel::Info, "", "", 200, true}})));

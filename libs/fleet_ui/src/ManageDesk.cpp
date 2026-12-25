@@ -19,6 +19,7 @@ ManageDesk::ManageDesk(ConsoleCore *core, const QString &machine, const QString 
 {
     m_tick.setInterval(1000);
     connect(&m_tick, &QTimer::timeout, this, &ManageDesk::showStats);
+    connect(&m_log, &ManageLog::enough, this, [this](std::uint32_t id) { if (m_live) m_session->finishLog(id); });
     connect(&m_log, &ManageLog::wanted, this, [this] { if (m_live) m_log.asked(m_session->readLog(m_log.filter())); });
 }
 
@@ -68,6 +69,7 @@ manage::ViewerSession::Events ManageDesk::events()
             m_session->consumed(bytes);   // the machine sends no more than this window has taken
         });
     };
+    e.searched = [this, turn](const manage::Messages::Progress &p) { later(turn, [this, p] { m_log.searched(p); }); };
     e.done = [this, turn](std::uint32_t id, const std::string &reason) { later(turn, [this, id, reason] { onDone(id, reason); }); };
     e.ended = [this, turn](const std::string &reason) { later(turn, [this, reason] { onEnded(QString::fromStdString(reason)); }); };
     return e;

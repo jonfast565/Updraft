@@ -81,9 +81,12 @@ struct Heard {
     std::vector<std::string> past;
     std::size_t before = 0;
     std::atomic<bool> stop{false};
+    std::vector<std::int64_t> reached;
+    std::size_t enoughAt = 0;                        // told so after that many reports of how far it is; 0 = never
     Machine::Sink sink()
     {
-        return {[this](LogLine l) { lines.push_back(std::move(l)); }, [] {}, [this](const std::string &code) { past.push_back(code); before = lines.size(); }, [this] { return stop.load(); }};
+        return {[this](LogLine l) { lines.push_back(std::move(l)); }, [] {}, [this](const std::string &code) { past.push_back(code); before = lines.size(); }, [this] { return stop.load(); },
+                [this] { return enoughAt > 0 && reached.size() >= enoughAt; }, [this](std::int64_t ms) { reached.push_back(ms); }};
     }
 };
 
@@ -188,6 +191,24 @@ public:
         REQUIRE((h.lines.back().ms == 5000000 && h.lines.front().ms == 3001000));
     }
 
+    void aSearchEndedByHandKeepsWhatItFound()
+    {
+        Fake f;
+        f.on("journalctl", {said(journal(30, 3, "a", "three") + journal(20, 3, "a", "two") + journal(10, 3, "a", "one"))});
+        Heard h;
+        h.enoughAt = 2;
+        UPDRAFT_COMPARE(SystemdMachine(f.tools()).log({60, LogLevel::Error, {}, {}, 200, false}, h.sink()), std::string());
+        REQUIRE(h.past == std::vector<std::string>{Machine::kEarly});
+        REQUIRE((h.reached == std::vector<std::int64_t>{30000, 20000} && h.lines.size() == 2 && h.lines[0].text == "two"));
+
+        Fake mac;
+        mac.on("log show", {said(R"({"timestamp":"2026-12-25 15:19:59.956007-0500","messageType":"Error","eventMessage":"newest","processImagePath":"/x","subsystem":""})" "\n")});
+        Heard m;
+        m.enoughAt = 1;                                                          // after the first slice
+        UPDRAFT_COMPARE(LaunchdMachine(mac.tools()).log({60, LogLevel::Error, {}, {}, 200, false}, m.sink()), std::string());
+        REQUIRE((m.past == std::vector<std::string>{Machine::kEarly} && m.lines.size() == 1 && m.reached.size() == 1));
+    }
+
     void whatIsNoTextIsStillRead()
     {
         const auto e = SystemdMachine::entry(R"({"PRIORITY":"6","MESSAGE":[104,105,255,10,27],"_COMM":"x","__REALTIME_TIMESTAMP":"1000"})");
@@ -227,6 +248,7 @@ public:
         REQUIRE((h.lines[0].text == "older" && h.lines[1].text == "old" && h.lines[2].text == "newest" && h.lines[3].text == "live" && h.before == 3));
         REQUIRE((h.lines[0].source == "logd" && h.lines[0].level == LogLevel::Error && h.lines[2].level == LogLevel::Info && h.lines[2].ms == 1798229999956));
         REQUIRE(h.past == std::vector<std::string>{""});
+        REQUIRE((h.reached.size() > 3 && std::is_sorted(h.reached.rbegin(), h.reached.rend()) && h.reached.front() - h.reached.back() == 59 * 60 * 1000));
     }
 
     void procIsRead()
@@ -293,5 +315,6 @@ UPDRAFT_CASE(TstManagedSystem, moreThanCanBeShownIsCutAtTheOldEnd)
 UPDRAFT_CASE(TstManagedSystem, whatIsNoTextIsStillRead)
 UPDRAFT_CASE(TstManagedSystem, launchdsServicesAreListed)
 UPDRAFT_CASE(TstManagedSystem, aMacsLogIsReadInSlices)
+UPDRAFT_CASE(TstManagedSystem, aSearchEndedByHandKeepsWhatItFound)
 UPDRAFT_CASE(TstManagedSystem, procIsRead)
 UPDRAFT_CASE(TstManagedSystem, aProcessOfOnesOwnIsEnded)

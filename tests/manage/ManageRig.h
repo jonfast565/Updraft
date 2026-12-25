@@ -30,6 +30,7 @@ struct World {
     std::vector<Service> services{{"ssh.service", "Secure Shell", ServiceState::Running, AtStart::On, 89, ""}, {"updraftd.service", "Updraft", ServiceState::Running, AtStart::On, 5, "own-service"}};
     std::vector<Process> processes{{1, 0, 7, 10, 4096, "root", "init", "/sbin/init", "system-process"}, {42, 1, 1000, 500, 8192, "anna", "worker", "worker --password secretword", ""}};
     std::vector<std::string> told;
+    std::atomic<bool> slowSearch{false};         // it gets a quarter of the way and goes on until it is told that this is enough
     std::vector<LogLine> past, live;             // live: sent at once, all of them
     std::atomic<int> slowMs{0};
     std::atomic<bool> flood{false}, stopped{false};
@@ -73,8 +74,13 @@ public:
     std::string log(const LogFilter &f, const Sink &sink) override
     {
         const auto tell = [&](const std::vector<LogLine> &lines) { for (const LogLine &l : lines) if (f.matches(l)) sink.line(l); sink.flush(); };
+        for (std::int64_t step = 0; m_w.slowSearch && !sink.enough() && !sink.stopped(); step += 100) {
+            const auto now = std::chrono::duration_cast<std::chrono::milliseconds>(base::Time::now().time_since_epoch()).count();
+            sink.reached(now - std::int64_t(f.minutes) * 15 * 1000 - step);
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
         tell(m_w.past);
-        sink.past("");
+        sink.past(m_w.slowSearch ? Machine::kEarly : "");
         if (!f.follow) return {};
         tell(m_w.live);
         while (!sink.stopped()) {
@@ -118,6 +124,7 @@ public:
     std::vector<LogLine> lines;
     std::uint64_t left = 0;
     std::map<std::uint32_t, std::string> done;
+    std::vector<Messages::Progress> searched;
     bool answered = false;
 
     Rig()
@@ -181,6 +188,7 @@ public:
             if (consume) viewing->consumed(bytes);
         };
         e.done = [this](std::uint32_t id, const std::string &code) { set([&] { done[id] = code; }); };
+        e.searched = [this](const Messages::Progress &p) { set([&] { searched.push_back(p); }); };
         e.ended = [this](const std::string &r) { set([&] { viewerEnded = r; }); };
         v = std::make_unique<ViewerSession>(link(false), viewer, std::move(e));
         viewing = v.get();

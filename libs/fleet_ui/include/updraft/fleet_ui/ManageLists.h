@@ -122,6 +122,9 @@ class UPDRAFT_FLEET_UI_EXPORT ManageLog : public QObject {
     Q_PROPERTY(QString chosen READ chosen NOTIFY changed FINAL)
     Q_PROPERTY(QString about READ about NOTIFY changed FINAL)
     Q_PROPERTY(bool busy READ busy NOTIFY changed FINAL)                      // the machine is looking
+    Q_PROPERTY(double progress READ progress NOTIFY changed FINAL)            // of the search, 0 to 1; -1 = not known yet
+    Q_PROPERTY(QString reached READ reached NOTIFY changed FINAL)             // "Back to 14:02"
+    Q_PROPERTY(QString nothing READ nothing NOTIFY changed FINAL)             // what to say when no line was found
     Q_PROPERTY(bool more READ more NOTIFY changed FINAL)                      // older ones match too, and can be asked for
     Q_PROPERTY(updraft::fleet_ui::ManageList::State state READ state NOTIFY changed FINAL)
     Q_PROPERTY(QString note READ note NOTIFY changed FINAL)
@@ -146,6 +149,9 @@ public:
     QString chosen() const { return m_chosen; }
     QString about() const;
     bool busy() const { return m_busy; }
+    double progress() const { return m_reached ? m_progress : -1; }
+    QString reached() const { return m_reached ? tr("Back to %1").arg(backTo()) : QString(); }
+    QString nothing() const;
     bool more() const { return m_cut && m_filter.most < manage::LogFilter::kMost; }
     ManageList::State state() const;
     QString note() const;
@@ -154,6 +160,8 @@ public:
     Q_INVOKABLE void choose(const QString &key);
     Q_INVOKABLE void showMore();
     Q_INVOKABLE void search();                          // now, not in a moment
+    Q_INVOKABLE void finish() { if (m_busy) emit enough(m_id); }   // show what was found so far
+    void searched(const manage::Messages::Progress &p);
     void asked(std::uint32_t id);                       // the search now runs under this number; 0: it does not
     void add(const manage::Messages::Lines &lines);
     void done(std::uint32_t id, const std::string &reason);
@@ -163,11 +171,13 @@ signals:
     void changed();
     void sourcesChanged();
     void wanted();                                      // ask the machine for filter()
+    void enough(std::uint32_t id);                      // tell it to end the search
 
 private:
     static constexpr int kKeep = 5000;                  // while it follows
     void again();
     void show();
+    QString backTo() const;
     manage::LogFilter m_filter;
     QStringList m_sources;
     QTimer m_soon;
@@ -177,7 +187,9 @@ private:
     std::uint64_t m_next = 0, m_left = 0;
     std::uint32_t m_id = 0;
     QString m_chosen, m_failed;
-    bool m_busy = false, m_cut = false;
+    bool m_busy = false, m_cut = false, m_early = false;
+    std::uint64_t m_reached = 0;                        // milliseconds, by the machine's clock
+    double m_progress = 0;
 };
 
 } // namespace updraft::fleet_ui

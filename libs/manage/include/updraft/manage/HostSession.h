@@ -43,6 +43,7 @@ private:
     static constexpr std::size_t kMaxWaiting = 32;   // questions
     using Question = std::variant<Messages::List, Messages::Act, Messages::End>;
     struct Reading;                                  // of one log: gathers its lines into messages
+    struct Searched;
 
     session::HostLine::Events events();
     void begin();
@@ -67,6 +68,7 @@ private:
     void on(const Messages::End &m) { ask(m); }
     void on(const Messages::ReadLog &m) { setLog(m); }
     void on(const Messages::StopLog &) { setLog(std::nullopt); }
+    void on(const Messages::FinishLog &m);
     void on(const Messages::Ack &m);
     void on(const Messages::Bye &) { end("ended-by-viewer"); }
     template <class T> void on(const T &) { end("protocol"); }   // only a machine sends these
@@ -83,7 +85,7 @@ private:
     bool m_over = false, m_ready = false;
     std::deque<Question> m_questions;
     std::optional<Messages::ReadLog> m_log;          // to be read, or being read
-    int m_logTurn = 0;
+    int m_logTurn = 0, m_finished = 0;               // which one it is, and which is to end with what it has
     std::uint64_t m_sent = 0, m_acked = 0;           // bytes of the log
     Summary m_summary;
 

@@ -25,6 +25,7 @@ public:
         std::function<void(std::vector<std::string>, const std::string &reason)> sources;
         std::function<void(Messages::Lines, std::size_t bytes)> lines;                   // call consumed(bytes) once they were dealt with
         std::function<void(std::uint32_t id, const std::string &reason)> done;           // of what else was asked; of a log: all from before is there
+        std::function<void(const Messages::Progress &)> searched;                        // how far a search of the log is
         std::function<void(const std::string &reason)> ended;                            // as ViewerLine's
     };
 
@@ -41,6 +42,7 @@ public:
     std::uint32_t endProcess(std::uint64_t pid, std::uint64_t started, bool force);
     std::uint32_t readLog(const LogFilter &filter);
     void stopLog();
+    void finishLog(std::uint32_t id);               // it ends with what it found
     void consumed(std::size_t bytes);
     double roundTripMs() const { return m_line.roundTripMs(); }
 
@@ -55,11 +57,13 @@ private:
     void on(const Messages::Sources &m);
     void on(const Messages::Lines &m);
     void on(const Messages::Done &m);
+    void on(const Messages::Progress &m) { if (m_events.searched) m_events.searched(m); }
     void on(const Messages::Pong &m) { m_line.pong(m.stamp); }
     void on(const Messages::Bye &m) { m_line.end(m.reason.empty() ? "ended" : m.reason); }
     template <class T> void on(const T &) { m_line.end("protocol"); }   // only a console sends these
     template <class Q> std::uint32_t ask(Q q);
     template <class T> void add(std::uint32_t id, Messages::What what, std::vector<T> Answer::*to, const std::vector<T> &items, std::size_t most);
+    void tell(const Wire::Any &m);              // while it is live
     void post(const Wire::Any &m) { m_line.send(Wire::encode(m)); }
 
     Events m_events;

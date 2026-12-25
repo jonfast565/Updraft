@@ -40,7 +40,7 @@ machine is asked, but they are told, and one session at a time can be open. What
 ### The log is searched, not copied
 
 The machine searches its own log and sends only the newest lines that match: 200, or 2,000 with **Show more**. Choose the level (errors only, from the start), how far back (up to 30 days), the
-source, and words in the text. A line moves under the filters while the machine is searching. It looks for at most 45 seconds and then says that older lines may match too.
+source, and words in the text. While it searches, a bar shows how far back it is, and **Stop** ends the search with what was found. After 45 seconds it ends by itself and says how far back it came: whether older lines match is then not known.
 **Follow** also shows new lines as they are written.
 
 ## On each system

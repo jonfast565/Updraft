@@ -306,7 +306,8 @@ void ManageLog::asked(std::uint32_t id)
     m_lines.clear();
     m_chosen.clear();
     m_left = 0;
-    m_cut = false;
+    m_cut = m_early = false;
+    m_reached = 0;
     show();
 }
 
@@ -341,8 +342,29 @@ void ManageLog::done(std::uint32_t id, const std::string &reason)
     if (id != m_id) return;
     m_busy = false;
     m_cut = reason == manage::Machine::kCut;
-    if (!m_cut) m_failed = ManageDesk::reasonText(QString::fromStdString(reason));
+    m_early = reason == manage::Machine::kEarly;
+    if (!m_cut && !m_early) m_failed = ManageDesk::reasonText(QString::fromStdString(reason));
     emit changed();
+}
+
+void ManageLog::searched(const manage::Messages::Progress &p)
+{
+    if (p.id != m_id || !m_busy) return;
+    m_reached = p.ms;
+    m_progress = p.share / 1000.0;
+    emit changed();
+}
+
+QString ManageLog::backTo() const
+{
+    const QDateTime t = QDateTime::fromMSecsSinceEpoch(qint64(m_reached));
+    return t.date() == QDate::currentDate() ? t.toString(QStringLiteral("HH:mm")) : t.toString(QStringLiteral("yyyy-MM-dd HH:mm"));
+}
+
+QString ManageLog::nothing() const
+{
+    if (!m_early) return tr("Nothing found");
+    return m_reached ? tr("Nothing found back to %1").arg(backTo()) : tr("Nothing found so far");
 }
 
 void ManageLog::clear()
@@ -374,6 +396,7 @@ QString ManageLog::note() const
 {
     if (!m_failed.isEmpty()) return m_failed;
     if (m_left) return tr("%n line(s) left out: they came faster than they could be shown.", nullptr, int(m_left));
+    if (m_early && m_reached && !m_shown.isEmpty()) return tr("Searched back to %1.").arg(backTo());
     return m_cut && !m_shown.isEmpty() ? tr("The newest %1. Older ones match too.").arg(m_shown.size()) : QString();
 }
 

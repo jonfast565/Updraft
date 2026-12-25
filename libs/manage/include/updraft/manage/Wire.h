@@ -25,6 +25,7 @@ struct Messages {
     struct End { std::uint32_t id = 0; std::uint64_t pid = 0, started = 0; bool force = false; };
     struct ReadLog { std::uint32_t id = 0; LogFilter filter; };   // in place of the one before
     struct StopLog {};
+    struct FinishLog { std::uint32_t id = 0; };              // no more searching: what was found is wanted
     struct Ack { std::uint64_t total = 0; };                 // bytes of Lines messages dealt with so far
     // from the machine
     struct Welcome { std::uint32_t seconds = 0; bool control = false; std::string system; };
@@ -33,6 +34,7 @@ struct Messages {
     struct Sources { std::uint32_t id = 0; std::vector<std::string> items; };
     struct Lines { std::uint32_t id = 0, left = 0; std::vector<LogLine> items; };   // left: how many before these were left out
     struct Done { std::uint32_t id = 0; std::string code; };                        // all of it was sent, or it was done; or why not
+    struct Progress { std::uint32_t id = 0; std::uint64_t ms = 0; std::uint16_t share = 0; };   // of a search: through with all since then; in thousandths
     struct Pong { std::uint64_t stamp = 0; };
     // from either
     struct Bye { std::string reason; };
@@ -41,7 +43,7 @@ struct Messages {
 class UPDRAFT_MANAGE_EXPORT Wire {
 public:
     using M = Messages;
-    using Any = std::variant<M::Ready, M::Ping, M::List, M::Act, M::End, M::ReadLog, M::StopLog, M::Ack, M::Welcome, M::Services, M::Processes, M::Sources, M::Lines, M::Done, M::Pong, M::Bye>;
+    using Any = std::variant<M::Ready, M::Ping, M::List, M::Act, M::End, M::ReadLog, M::StopLog, M::Ack, M::Welcome, M::Services, M::Processes, M::Sources, M::Lines, M::Done, M::Pong, M::Bye, M::Progress, M::FinishLog>;
     static std::string encode(const Any &m);
     static std::optional<Any> decode(std::string_view bytes);
 };

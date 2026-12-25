@@ -176,7 +176,7 @@ void ManagedSystem::Past::tellTo(const Sink &sink)
     for (manage::LogLine &l : lines) sink.line(std::move(l));
     lines.clear();
     sink.flush();
-    sink.past(cut ? kCut : "");
+    sink.past(cut ? kCut : early ? kEarly : "");
 }
 
 #if defined(__linux__) || defined(__APPLE__)

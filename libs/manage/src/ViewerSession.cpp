@@ -53,13 +53,16 @@ std::uint32_t ViewerSession::list(M::What what)
     return q.id;
 }
 
-void ViewerSession::stopLog()
+void ViewerSession::stopLog() { tell(M::StopLog{}); }
+void ViewerSession::finishLog(std::uint32_t id) { tell(M::FinishLog{id}); }
+
+void ViewerSession::tell(const Wire::Any &m)
 {
     {
         const std::lock_guard lock(m_lock);
         if (!m_live) return;
     }
-    post(M::StopLog{});
+    post(m);
 }
 
 void ViewerSession::consumed(std::size_t bytes)

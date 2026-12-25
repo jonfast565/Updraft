@@ -56,6 +56,29 @@ struct HostSession::Reading {
     }
 };
 
+// How far a search is, a few times a second at most; the last word is said before its end.
+struct HostSession::Searched {
+    using Clock = std::chrono::steady_clock;
+    static constexpr auto kEvery = std::chrono::milliseconds(250);
+    HostSession &s;
+    std::uint32_t id;
+    std::int64_t begin, length;                      // milliseconds
+    std::int64_t at = begin, told = begin;
+    Clock::time_point next = Clock::now() + kEvery;
+
+    void reached(std::int64_t ms)
+    {
+        at = std::clamp(ms, begin - length, at);
+        if (Clock::now() >= next) tell();
+    }
+    void tell()
+    {
+        if (std::exchange(told, at) == at) return;
+        next = Clock::now() + kEvery;
+        s.send(M::Progress{id, std::uint64_t(at), std::uint16_t((begin - at) * 1000 / length)});
+    }
+};
+
 HostSession::HostSession(Options options, Events events)
     : m_opt(std::move(options)), m_events(std::move(events)),
       m_line({fleet::SessionProof::Use::Manage, m_opt.session, m_opt.viewerKey, m_opt.machineId, m_opt.limits}, this->events()) {}
@@ -213,15 +236,24 @@ void HostSession::readLogs()
         const int turn = done = m_logTurn;
         lock.unlock();
         Reading r{*this, q.id, turn};
+        const auto now = std::chrono::duration_cast<std::chrono::milliseconds>(base::Time::now().time_since_epoch()).count();
+        Searched searched{*this, q.id, now, std::int64_t(q.filter.minutes) * 60 * 1000};
         Machine::Sink sink;
         sink.line = [&r](LogLine l) { r.line(std::move(l)); };
         sink.flush = [&r] { r.flush(); };
         sink.past = [&](const std::string &code) {
             r.flush();
             r.live = true;
-            if (!stale(turn)) send(M::Done{q.id, code});
+            if (stale(turn)) return;
+            searched.tell();
+            send(M::Done{q.id, code});
         };
         sink.stopped = [this, turn] { return stale(turn); };
+        sink.enough = [this, turn] {
+            const std::lock_guard l(m_lock);
+            return m_finished == turn;
+        };
+        sink.reached = [&searched](std::int64_t ms) { searched.reached(ms); };
         const std::string why = m_machine->log(q.filter, sink);
         r.flush();
         if ((!why.empty() || !r.live) && !stale(turn)) send(M::Done{q.id, why});
@@ -260,6 +292,12 @@ void HostSession::on(const M::Ready &)
         if (!std::exchange(m_ready, true)) return m_line.begin();
     }
     end("protocol");
+}
+
+void HostSession::on(const M::FinishLog &m)
+{
+    const std::lock_guard lock(m_lock);
+    if (m_log && m_log->id == m.id) m_finished = m_logTurn;   // else it is over, or another one took its place
 }
 
 void HostSession::on(const M::Ack &m)

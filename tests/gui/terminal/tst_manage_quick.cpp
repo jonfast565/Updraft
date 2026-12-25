@@ -249,6 +249,30 @@ public:
         REQUIRE(!log->follow());
     }
 
+    void aLongSearchShowsHowFarItIsAndCanBeStopped()
+    {
+        Rig r;
+        r.world.slowSearch = true;
+        r.start(false);
+        QQuickWindow *w = r.c->w();
+        fleet_ui::ManageLog *log = r.desk()->log();
+        REQUIRE(r.c->click("manageTab2"));
+        UPDRAFT_TRY(log->progress() > 0.2, 5000);
+        REQUIRE((log->busy() && log->reached().startsWith("Back to ") && r.c->shown("logSearching")));
+        UPDRAFT_COMPARE(QuickLook::unnamed(w), QString());
+        QuickLook::snapBoth(w, "manage-7-searching");
+        REQUIRE(r.c->click("logFinish"));
+        UPDRAFT_TRY(!log->busy(), 5000);
+        REQUIRE((log->rows()->count() == 2 && log->note().startsWith("Searched back to ")));
+        log->setText("no such words");
+        UPDRAFT_TRY(log->busy() && log->progress() > 0.2, 5000);
+        log->finish();
+        UPDRAFT_TRY(!log->busy(), 5000);
+        REQUIRE((log->state() == ManageList::NoMatch && log->nothing().startsWith("Nothing found back to ")));
+        QuickLook::settle();
+        QuickLook::snapBoth(w, "manage-8-stopped");
+    }
+
     void anotherSessionStartsAfresh()
     {
         Rig r;
@@ -325,6 +349,7 @@ UPDRAFT_CASE(TstManageQuick, servicesAreFoundStoppedAndStarted)
 UPDRAFT_CASE(TstManageQuick, processesAreSortedAndEnded)
 UPDRAFT_CASE(TstManageQuick, theLogIsSearchedOnTheMachine)
 UPDRAFT_CASE(TstManageQuick, followingIsNotSearching)
+UPDRAFT_CASE(TstManageQuick, aLongSearchShowsHowFarItIsAndCanBeStopped)
 UPDRAFT_CASE(TstManageQuick, anotherSessionStartsAfresh)
 UPDRAFT_CASE(TstManageQuick, theMachinesPageOpensIt)
 UPDRAFT_CASE(TstManageQuick, aSearchThatRunsSaysSo)

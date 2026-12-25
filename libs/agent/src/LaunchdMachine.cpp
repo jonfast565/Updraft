@@ -134,7 +134,7 @@ std::string LaunchdMachine::log(const LogFilter &filter, const Sink &sink)
 {
     const auto now = [] { return std::chrono::duration_cast<std::chrono::seconds>(base::Time::now().time_since_epoch()).count(); };
     const auto until = std::chrono::steady_clock::now() + kPastTime;
-    const auto stop = [&] { return sink.stopped() || std::chrono::steady_clock::now() > until; };
+    const auto stop = [&] { return sink.stopped() || sink.enough() || std::chrono::steady_clock::now() > until; };
     const std::int64_t begin = now(), oldest = begin - std::int64_t(filter.minutes) * 60;
     Past past{filter.most};
     std::int64_t to = begin, length = 60;
@@ -145,9 +145,10 @@ std::string LaunchdMachine::log(const LogFilter &filter, const Sink &sink)
         if (stop()) break;                       // half a slice has the oldest of its lines: not what comes next
         past.before(std::move(slice));
         to = from;
+        sink.reached(to * 1000);
     }
     if (sink.stopped()) return {};
-    past.cut = past.cut || to > oldest;
+    past.early = to > oldest;
     if (Past since{filter.most}; filter.follow && read(filter, begin, now() + 1, &since, sink.stopped).empty()) {
         since.before(std::move(past));
         past = std::move(since);

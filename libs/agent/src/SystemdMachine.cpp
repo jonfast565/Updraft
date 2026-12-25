@@ -169,11 +169,12 @@ std::string SystemdMachine::log(const LogFilter &filter, const Sink &sink)
     Past past{filter.most};
     std::string newest;
     const auto until = std::chrono::steady_clock::now() + kPastTime;
-    const auto enough = [&] { return sink.stopped() || past.cut || std::chrono::steady_clock::now() > until; };
+    const auto enough = [&] { return sink.stopped() || sink.enough() || past.cut || std::chrono::steady_clock::now() > until; };
     const auto o = m_tools.stream(kJournalctl, with({"-r", "--since=@" + std::to_string(now - std::int64_t(filter.minutes) * 60)}), [&](std::string_view line) {
         const auto e = past.cut ? std::nullopt : entry(line);
         if (!e) return;
         if (newest.empty()) newest = e->cursor;
+        sink.reached(e->line.ms);
         if (!filter.matches(e->line, e->unit)) return;
         if (past.lines.size() >= past.most) past.cut = true;
         else past.lines.push_front(manage::Limits::tidy(e->line));
@@ -181,7 +182,7 @@ std::string SystemdMachine::log(const LogFilter &filter, const Sink &sink)
     if (!o.started) return "unsupported";
     if (sink.stopped()) return {};
     if (!o.ok() && !o.cancelled) return reason(o);
-    past.cut = past.cut || o.cancelled;
+    past.early = o.cancelled;
     past.tellTo(sink);
     if (!filter.follow || sink.stopped()) return {};
     const auto live = m_tools.stream(kJournalctl, with({"-f", "--no-tail", newest.empty() ? "--since=@" + std::to_string(now) : "--after-cursor=" + newest}), [&](std::string_view line) {

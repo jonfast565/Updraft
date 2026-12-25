@@ -143,11 +143,12 @@ public:
             if (!e) return true;
             auto &last = newest[e->channel];
             last = std::max(last, e->record);
+            sink.reached(e->line.ms);
             if (!filter.matches(e->line)) return true;
             if (past.lines.size() < past.most) past.lines.push_front(manage::Limits::tidy(std::move(e->line)));
             else past.cut = true;
-            if (std::chrono::steady_clock::now() > until) past.cut = true;
-            return !past.cut && !sink.stopped();
+            past.early = sink.enough() || std::chrono::steady_clock::now() > until;
+            return !past.cut && !past.early && !sink.stopped();
         });
         if (sink.stopped()) return {};
         past.tellTo(sink);

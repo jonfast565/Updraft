@@ -13,7 +13,7 @@ using M = Messages;
 using sealed::ByteReader;
 using sealed::ByteWriter;
 
-enum Kind : std::uint8_t { kReady = 1, kPing, kList, kAct, kEnd, kReadLog, kStopLog, kAck, kWelcome, kServices, kProcesses, kSources, kLines, kDone, kPong, kBye };
+enum Kind : std::uint8_t { kReady = 1, kPing, kList, kAct, kEnd, kReadLog, kStopLog, kAck, kWelcome, kServices, kProcesses, kSources, kLines, kDone, kPong, kBye, kProgress, kFinishLog };
 
 struct Encode {
     template <class T> static std::uint8_t of(T e) { return std::uint8_t(e); }
@@ -49,6 +49,8 @@ struct Encode {
     std::string operator()(const M::Done &m) const { return ByteWriter(kDone).u32(m.id).text(m.code).take(); }
     std::string operator()(const M::Pong &m) const { return ByteWriter(kPong).u64(m.stamp).take(); }
     std::string operator()(const M::Bye &m) const { return ByteWriter(kBye).text(m.reason).take(); }
+    std::string operator()(const M::Progress &m) const { return ByteWriter(kProgress).u32(m.id).u64(m.ms).u16(m.share).take(); }
+    std::string operator()(const M::FinishLog &m) const { return ByteWriter(kFinishLog).u32(m.id).take(); }
 };
 
 class Decode {
@@ -57,8 +59,9 @@ public:
     std::optional<Wire::Any> message()
     {
         using Read = Wire::Any (Decode::*)();
-        static constexpr std::array<Read, 16> kReaders{&Decode::ready, &Decode::ping, &Decode::list, &Decode::act, &Decode::end, &Decode::readLog, &Decode::stopLog, &Decode::ack,
-                                                       &Decode::welcome, &Decode::services, &Decode::processes, &Decode::sources, &Decode::lines, &Decode::done, &Decode::pong, &Decode::bye};
+        static constexpr std::array<Read, 18> kReaders{&Decode::ready, &Decode::ping, &Decode::list, &Decode::act, &Decode::end, &Decode::readLog, &Decode::stopLog, &Decode::ack,
+                                                       &Decode::welcome, &Decode::services, &Decode::processes, &Decode::sources, &Decode::lines, &Decode::done, &Decode::pong, &Decode::bye,
+                                                       &Decode::progress, &Decode::finishLog};
         const std::uint8_t kind = m_r.num<std::uint8_t>();
         if (kind < 1 || kind > kReaders.size()) return std::nullopt;
         Wire::Any m = (this->*kReaders[kind - 1])();
@@ -181,6 +184,16 @@ private:
     Wire::Any done() { const auto n = id(); return M::Done{n, text(Limits::kCode)}; }
     Wire::Any pong() { return M::Pong{big()}; }
     Wire::Any bye() { return M::Bye{text(64)}; }
+    Wire::Any progress()
+    {
+        M::Progress p;
+        p.id = id();
+        p.ms = big();
+        p.share = m_r.num<std::uint16_t>();
+        m_r.check(p.share <= 1000);
+        return p;
+    }
+    Wire::Any finishLog() { return M::FinishLog{id()}; }
     ByteReader m_r;
 };
 
