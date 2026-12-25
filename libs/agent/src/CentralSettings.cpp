@@ -63,27 +63,12 @@ bool CentralSettings::save() const
 
 bool CentralSettings::take(const Json &files, const Trust &trust, const std::string &machine, base::TimePoint now)
 {
-    if (!on() || !files.isArray() || files.size() > SettingsSchema::parts().size()) return false;
+    if (!on()) return false;
     const SettingsKeeper before = m_keeper;
-    bool news = false, restart = false;
-    for (const Json &one : files.array()) {
-        std::string why;
-        const auto f = SettingsFile::open(one["file"].asString(), one["signature"].asString(), trust, machine, now, &why);
-        if (!f) { m_log("warn", "ignored settings from the fleet server: " + why); continue; }   // whose they are is unknown: nothing to refuse
-        SettingsKeeper with = m_keeper;
-        if (!with.offer(*f)) continue;
-        if (!AgentConfig::fromJson(with.over(m_own).dump(), &why)) {
-            m_log("warn", "the fleet's settings can't be used here: " + why);
-            m_keeper.refuse(*f, why);
-            save();
-            continue;
-        }
-        m_keeper = std::move(with);
-        news = true;
-        restart = restart || f->part != SettingsSchema::Part::Software;
-    }
-    if (!news) return false;
-    if (save()) return restart;
+    const auto works = [this](const SettingsKeeper &with, std::string *why) { return AgentConfig::fromJson(with.over(m_own).dump(), why).has_value(); };
+    const auto taken = m_keeper.take(files, trust, machine, now, works);
+    for (const std::string &text : taken.trouble) m_log("warn", text);
+    if (m_keeper.dump() == before.dump() || save()) return taken.restart;
     m_keeper = before;
     return false;
 }

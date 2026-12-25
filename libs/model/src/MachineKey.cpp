@@ -24,6 +24,11 @@ bool hex(std::string_view s, std::size_t length)
 std::string_view publicHalf(std::string_view secretKey) { return secretKey.substr(secretKey.size() - Crypto::kPublicKeyBytes); }
 }
 
+std::string MachineKey::idFor(std::string_view rootKey, std::string_view machineId)
+{
+    return base::Crypto::sha256Hex(base::Crypto::toBase64(rootKey) + "|" + std::string(machineId)).substr(0, 32);
+}
+
 bool MachineKey::validId(std::string_view machine) { return machine.size() >= 8 && machine.size() <= 64 && hex(machine, machine.size()); }
 
 std::string MachineKey::make(const std::string &machine, std::string_view newSecret, std::string_view before)

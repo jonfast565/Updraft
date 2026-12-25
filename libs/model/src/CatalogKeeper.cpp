@@ -1,0 +1,106 @@
+#include "updraft/model/CatalogKeeper.h"
+
+#include "updraft/base/Crypto.h"
+
+#include <utility>
+
+namespace updraft {
+
+using base::Crypto;
+
+bool CatalogKeeper::restore(std::string_view stored)
+{
+    m_judged.clear();
+    m_hash = Crypto::sha256Hex(stored);
+    m_catalog = Catalog::parse(stored, nullptr);
+    if (m_catalog && m_records.serials.judge(m_catalog->serial, m_hash, m_trust, m_machine()) != AcceptedSerials::Verdict::Same) m_catalog.reset();
+    return m_catalog.has_value();
+}
+
+std::string CatalogKeeper::take(std::string_view json, std::string_view sigFile, base::TimePoint now, std::string *signer)
+{
+    const std::string machine = m_machine();
+    std::string by, why = m_trust.verify(DocumentKind::Catalog, Right::kSoftware, json, sigFile, machine, now, &by);
+    if (!why.empty()) return "The software catalogue is not accepted: " + why;
+    const std::string hash = Crypto::sha256Hex(json);
+    auto next = m_catalog && hash == m_hash ? m_catalog : Catalog::parse(json, &why);
+    if (!next) return "The software catalogue is invalid: " + why;
+    why = m_records.serials.admit({"Software catalogue " + std::to_string(next->serial), next->serial, hash, by}, m_trust, machine, m_save);
+    if (!why.empty()) return why;
+    if (hash != m_hash) m_judged.clear();
+    m_catalog = std::move(next);
+    m_hash = hash;
+    if (signer) *signer = by;
+    return {};
+}
+
+const Catalog *CatalogKeeper::current() const { return m_catalog && m_records.serials.lastCounts(m_trust, m_machine()) ? &*m_catalog : nullptr; }
+
+const Catalog::Package *CatalogKeeper::find(std::string_view package) const
+{
+    const Catalog *c = current();
+    return c ? c->find(package) : nullptr;
+}
+
+std::optional<Grant> CatalogKeeper::checked(const Catalog::Package &p, base::TimePoint now, const std::set<std::string> &known, CheckedGrants *next, std::string *why) const
+{
+    if (!m_records.checked) return Catalog::grantOf(p, m_trust, m_machine(), now, why);
+    const std::string hash = Crypto::sha256Hex(p.grant + "\n" + p.grantSignatures).substr(0, 32);
+    auto g = known.count(hash) ? Catalog::grantIn(p, why) : Catalog::grantOf(p, m_trust, m_machine(), now, why);
+    if (g) next->good.insert(hash);
+    return g;
+}
+
+std::string CatalogKeeper::judge(base::TimePoint now)
+{
+    m_judged.clear();
+    if (!m_catalog) return {};
+    GrantNumbers numbers = m_records.numbers;
+    CheckedGrants next = m_records.checked ? *m_records.checked : CheckedGrants{};
+    if (!next.counts(m_trust.serial(), now)) next = {m_trust.serial(), now, {}};
+    const std::set<std::string> known = std::exchange(next.good, {});   // only what is still in the catalogue is kept
+    for (const Catalog::Package &p : m_catalog->packages) {
+        Judged &j = m_judged[p.id];
+        j.grant = checked(p, now, known, &next, &j.why);
+        if (j.grant && !numbers.take(*j.grant, nullptr)) j = {std::nullopt, "its grant is older than one that was seen here"};
+        if (j.grant && j.grant->kind == Grant::Kind::Withdrawn) j = {std::nullopt, "it was withdrawn"};
+    }
+    std::string why;
+    if (keep(std::move(numbers), std::move(next), &why)) return {};
+    for (auto &[id, j] : m_judged) j = {std::nullopt, "its grant could not be remembered: " + why};   // what can't be must not count either
+    return why.empty() ? "the grants could not be saved" : why;
+}
+
+bool CatalogKeeper::keep(GrantNumbers numbers, CheckedGrants checked, std::string *why)
+{
+    if (numbers == m_records.numbers && (!m_records.checked || checked == *m_records.checked)) return true;
+    std::swap(m_records.numbers, numbers);
+    if (m_records.checked) std::swap(*m_records.checked, checked);
+    if (m_save(why)) return true;
+    std::swap(m_records.numbers, numbers);
+    if (m_records.checked) std::swap(*m_records.checked, checked);
+    return false;
+}
+
+std::optional<Grant> CatalogKeeper::grant(std::string_view package, base::TimePoint now, std::string *why) const
+{
+    const auto no = [why](std::string text) { if (why) *why = std::move(text); return std::nullopt; };
+    const Catalog *c = current();
+    if (!c) return no("there is no software catalogue here");
+    if (c->expired(now)) return no("the software catalogue expired at " + base::Time::toIso(*c->expires));
+    const auto it = m_judged.find(package);
+    if (it == m_judged.end()) return no("it is not in the software catalogue");
+    return it->second.grant ? it->second.grant : no(it->second.why);
+}
+
+std::map<std::string, std::string> CatalogKeeper::systemNames(std::string_view manager, base::TimePoint now) const
+{
+    std::map<std::string, std::string> out;
+    const Catalog *c = current();
+    if (!c || c->expired(now)) return out;
+    for (const auto &[id, j] : m_judged)
+        if (const std::string name = j.grant ? j.grant->systemName(manager) : std::string(); !name.empty()) out.emplace(name, id);
+    return out;
+}
+
+} // namespace updraft

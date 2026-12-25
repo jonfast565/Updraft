@@ -107,8 +107,9 @@ std::string Membership::join()
     me.machine = m_machine;
     me.next = code->keyFor(m_machine).secretKey;           // the same again when the answer got lost
     SealedPost::Answer a;
-    why = ask("/v1/enrol", Json().set("code", Crypto::toBase64(code->open())).set("statement", MachineKey::make(m_machine, me.next)).set("check", EnrolCode::check(code->secret(), m_machine, me.next.substr(32))), &a);
+    why = ask("/v1/enrol", code->request(m_machine, me.next), &a);
     if (why.empty() && a.status != 200) why = a.body["message"].asString().empty() ? "the server refused" : a.body["message"].asString();
+    if (why.empty() && a.body["realm"].asString().empty()) why = "the server's answer is not valid";
     if (!why.empty()) { me = before; return why; }
     me.realm = a.body["realm"].asString();
     me.key = std::exchange(me.next, {});
@@ -123,7 +124,7 @@ std::string Membership::renew(const std::string &random)
 {
     State::Member &me = m_state.member;
     if (me.next.empty()) {
-        if (random.empty() || m_host.now() < me.made + kRenewAfter) return {};
+        if (random.empty() || m_host.now() < me.made + MachineKey::kRenewAfter) return {};
         me.next = Crypto::keyPairFrom(Crypto::hmacSha256("updraft next machine key " + random, me.key.substr(0, 32))).secretKey;
         if (const std::string why = save(); !why.empty()) return why;   // it is known here before anybody hears of it
     }
@@ -150,19 +151,10 @@ bool Membership::settings(const Json &answer)
     SettingsKeeper keeper = SettingsKeeper::parse(m_state.settings);
     const std::string before = keeper.dump();
     keeper.reached();
-    bool news = false;
-    for (const Json &one : answer["settings"].array()) {
-        std::string why;
-        const auto f = SettingsFile::open(one["file"].asString(), one["signature"].asString(), m_trust, m_machine, m_host.now(), &why);
-        SettingsKeeper with = keeper;
-        if (!f || !with.offer(*f)) continue;               // whose they are is unknown, or there is nothing new
-        const bool software = f->part == SettingsSchema::Part::Software;   // it counts at once, and is nothing of config.jsn
-        if (!software && !CentralSettings::with(m_config.own, with, m_host, &why)) { keeper.refuse(*f, why); continue; }
-        keeper = std::move(with);
-        news = news || !software;
-    }
+    const auto works = [this](const SettingsKeeper &with, std::string *why) { return CentralSettings::with(m_config.own, with, m_host, why).has_value(); };
+    const auto taken = keeper.take(answer["settings"], m_trust, m_machine, m_host.now(), works);
     if (keeper.dump() != before) m_state.settings = keeper.dump();
-    return news;
+    return taken.restart;
 }
 
 void Membership::heard(const Json &answer)
@@ -228,7 +220,7 @@ std::string Membership::talk(const Json &about, Commands &commands, bool take, b
     heard(a.body);
     const std::string seen = m_state.settings;
     *newSettings = settings(a.body);
-    if (why = save(); !why.empty()) { *newSettings = false; return why; }
+    if (why = save(); !why.empty()) { *newSettings = false; m_state.settings = seen; return why; }   // not kept, not used
     m_tickets = a.body["tickets"];
     if (take && !*newSettings) commands.take(a.body["commands"]);
     // That settings were refused, or work, is told at once, not at the next check.

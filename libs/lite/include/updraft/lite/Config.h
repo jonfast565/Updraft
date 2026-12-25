@@ -4,6 +4,7 @@
 #include "updraft/lite/Paths.h"
 #include "updraft/lite/Proxy.h"
 #include "updraft/model/InstallSchedule.h"
+#include "updraft/model/UndoRule.h"
 
 #include <cstdint>
 #include <map>
@@ -41,6 +42,7 @@ struct UPDRAFT_LITE_EXPORT Config {
     std::vector<std::string> audiences() const;       // both: a package may be for either
     std::string applications;          // Macs: where applications from archives go, "" = the system's own folder
     std::vector<Product> products;
+    int undoWindowHours = UndoRule::kHours;   // how long after an update a person may go back from it, 0 = never
     bool automatic = false;            // install_mode for all that have none of their own
     InstallSchedule schedule;          // when what installs by itself may
     MaintenanceWindow window;

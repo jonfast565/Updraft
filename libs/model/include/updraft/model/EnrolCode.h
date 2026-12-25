@@ -1,5 +1,6 @@
 #pragma once
 #include "updraft/base/Crypto.h"
+#include "updraft/base/Json.h"
 #include "updraft/model/Export.h"
 
 #include <optional>
@@ -33,6 +34,9 @@ public:
     // Over the machine's id and its new public key; lower-case hex.
     static std::string check(std::string_view secret, std::string_view machine, std::string_view publicKey);
     static bool checks(std::string_view value, std::string_view secret, std::string_view machine, std::string_view publicKey);
+
+    // What a machine with this code sends to /v1/enrol for its new key.
+    base::Json request(const std::string &machine, std::string_view newSecret) const;
 
     // For systems without a random source fit for keys: the machine's key, worked out from the secret half. The code must be for one machine.
     base::Crypto::KeyPair keyFor(std::string_view machine) const;

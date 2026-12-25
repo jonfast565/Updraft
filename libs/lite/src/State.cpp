@@ -29,7 +29,7 @@ public:
     static std::optional<ProductState> read(const Json &o)
     {
         ProductState p;
-        if (!o.isObject() || !version(o["installed"], &p.installed) || !time(o["restart_asked"], &p.restartAsked) || !choices(o, &p)) return std::nullopt;
+        if (!o.isObject() || !version(o["installed"], &p.installed) || !time(o["installed_at"], &p.installedAt) || !time(o["restart_asked"], &p.restartAsked) || !choices(o, &p)) return std::nullopt;
         p.installer = o["installer"].asString();
         p.removing = o["removing"].asBool(false);
         if (!o.contains("last")) return p;
@@ -50,6 +50,7 @@ public:
     {
         Json o = Json::Object{};
         if (p.installed) o.set("installed", p.installed->toString());
+        if (p.installedAt) o.set("installed_at", base::Time::toIso(*p.installedAt));
         if (p.restartAsked) o.set("restart_asked", base::Time::toIso(*p.restartAsked));
         writeChoices(p, &o);
         if (!p.installer.empty()) o.set("installer", p.installer);

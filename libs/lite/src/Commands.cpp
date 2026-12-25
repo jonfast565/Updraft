@@ -7,6 +7,7 @@
 #include "updraft/lite/Collector.h"
 #include "updraft/lite/Engine.h"
 #include "updraft/lite/Files.h"
+#include "updraft/model/MachineKey.h"
 #include "updraft/model/SealedOutput.h"
 
 #include <algorithm>
@@ -39,10 +40,7 @@ void Commands::describe(Json *report) const
 {
     report->set("commands", m_config.report.commands);
     if (!m_config.report.commands) return;
-    report->set("after", fleet::SerialsJson::of(m_state.commands.used)).set("after_cosigned", fleet::SerialsJson::of(m_state.commands.usedCosigned));
-    Json refused = Json::Array{};
-    for (const std::string &hash : m_refused) refused.push(hash);
-    if (!m_refused.empty()) report->set("refused", std::move(refused));
+    m_door.describe(report, m_state.commands.used, m_state.commands.usedCosigned);
 }
 
 void Commands::take(const Json &envelopes)
@@ -51,17 +49,20 @@ void Commands::take(const Json &envelopes)
     for (const Json &one : envelopes.array()) {
         const std::string bytes = one.dump();
         State::Commands &mine = m_state.commands;
-        auto v = fleet::CommandVerifier::verify(bytes, m_trust, {m_machine, m_config.hostGroups, m_host.now(), mine.used, mine.usedCosigned});
+        const auto open = mine.open;
+        bool saved = true;
+        const auto save = [&](const fleet::Command &c) {
+            std::string why;
+            mine.open.push_back(c.id);
+            return saved = m_save(&why);
+        };
+        auto v = fleet::CommandDoor::admit(bytes, m_trust, {m_machine, m_config.hostGroups, m_host.now(), mine.used, mine.usedCosigned}, &mine.used, &mine.usedCosigned, save);
         if (!v.command) {
-            Json r = v.refusal(m_machine, bytes);
-            if (!r.isNull() && m_refused.insert(Crypto::sha256Hex(bytes)).second) m_state.report(r.dump());
+            mine.open = open;
+            if (!saved) return;                            // it comes again, and before the ones after it
+            if (const auto r = m_door.refusal(v, m_machine, bytes, m_host.now())) m_state.report(r->dump());
             continue;
         }
-        const State::Commands before = mine;
-        (v.command->cosign ? mine.usedCosigned : mine.used)[v.command->account] = v.command->serial;
-        mine.open.push_back(v.command->id);
-        std::string why;
-        if (!m_save(&why)) { mine = before; return; }      // it could run twice
         m_waiting.push_back({std::move(*v.command), std::move(v.signedBy)});
     }
 }
@@ -138,9 +139,10 @@ Commands::Outcome Commands::obey(Waiting &w, const Updates &updates, Json *resul
 std::string Commands::open(fleet::Command *c) const
 {
     const State::Member &me = m_state.member;
-    return fleet::SealedScript::openIn(c, [&me](std::string_view about, std::string_view letter) {
+    return fleet::SealedScript::openIn(c, [this, &me](std::string_view about, std::string_view letter) {
         auto now = SealedLetter::open(me.key, about, letter);
-        return now.text || me.before.empty() ? now : SealedLetter::open(me.before, about, letter);
+        const bool older = !now.mine && !me.before.empty() && MachineKey::beforeOpens(me.made, m_host.now());
+        return older ? SealedLetter::open(me.before, about, letter) : now;
     }, nullptr);
 }
 
@@ -192,15 +194,14 @@ Commands::Outcome Commands::script(const Waiting &w, Json *result)
     m_host.remove(said);
     for (std::size_t at = 0; at < text.size(); at += SealedOutput::kChunkBytes) put(w, "out", std::string_view(text).substr(at, SealedOutput::kChunkBytes));
 
+    const bool ended = r.end == RunResult::End::Exited;
     Json checks = Json::Array{};
     bool pass = true;
     for (const ScriptCheck &c : s.checks) {
-        const bool holds = c.kind == ScriptCheck::Kind::ExitCode ? std::to_string(r.exitCode) == c.value
-                         : c.kind == ScriptCheck::Kind::OutputContains ? base::Text::contains(text, c.value) : Files::exists(m_host, c.value);
+        const bool holds = c.holds(ended, r.exitCode, text, [this](const std::string &path) { return Files::exists(m_host, path); }).value_or(false);
         checks.push(Json().set("name", c.name).set("pass", holds));
         pass = pass && holds;
     }
-    const bool ended = r.end == RunResult::End::Exited;
     const std::string code = r.end == RunResult::End::TimedOut ? "timeout" : !ended ? "start" : r.exitCode != 0 ? "exit" : pass ? "" : "check";
     const Outcome o{code.empty() ? "applied" : "failed", code};
     put(w, SealedOutput::kEnd, Json().set("outcome", o.outcome).set("code", code).set("exit_code", r.exitCode).set("bytes", count).dump());

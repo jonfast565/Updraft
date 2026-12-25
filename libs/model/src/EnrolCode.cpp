@@ -1,6 +1,7 @@
 #include "updraft/model/EnrolCode.h"
 
 #include "updraft/base/TextCodec.h"
+#include "updraft/model/MachineKey.h"
 
 namespace updraft {
 
@@ -58,5 +59,10 @@ bool EnrolCode::checks(std::string_view value, std::string_view secret, std::str
 }
 
 Crypto::KeyPair EnrolCode::keyFor(std::string_view machine) const { return Crypto::keyPairFrom(Crypto::hmacSha256(labelled("enrol-key", machine), m_secret)); }
+
+base::Json EnrolCode::request(const std::string &machine, std::string_view newSecret) const
+{
+    return base::Json().set("code", Crypto::toBase64(m_open)).set("statement", MachineKey::make(machine, newSecret)).set("check", check(m_secret, machine, newSecret.substr(Crypto::kPublicKeyBytes)));
+}
 
 } // namespace updraft

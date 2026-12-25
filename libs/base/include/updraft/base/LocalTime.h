@@ -3,6 +3,7 @@
 #include "updraft/base/Time.h"
 
 #include <optional>
+#include <string>
 #include <string_view>
 
 namespace updraft::base {
@@ -29,6 +30,7 @@ public:
     static LocalDateTime addDays(const LocalDateTime &local, int days);
     // ISO 8601: "2026-12-20T02:00[:00]" (local), with "Z" or "+01:00" (absolute); a space may replace the T.
     static std::optional<TimePoint> parse(std::string_view text);
+    static std::string text(TimePoint t);   // "2026-12-20 02:00", for people
 };
 
 } // namespace updraft::base

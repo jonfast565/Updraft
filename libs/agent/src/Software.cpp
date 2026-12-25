@@ -23,7 +23,6 @@ namespace {
 
 constexpr const char *kAsked = "portal.asked";                // package -> when somebody here asked for it
 constexpr const char *kAssigned = "portal.assigned";          // AssignedRecord
-constexpr std::chrono::hours kAskAgain{24};
 constexpr std::size_t kPageBytes = 400 * 1024;                // well below what one line on the socket may have
 
 Json textList(const std::vector<std::string> &v)
@@ -246,7 +245,7 @@ void AgentEngine::systemChanged(const fleet::Packages &p, const PackageJob::Resu
 AgentEngine::Here AgentEngine::here() const
 {
     Here h{storedPolicy(), systemManager()};
-    if (h.policy && !policyRefusal(*h.policy).empty()) h.policy.reset();
+    if (h.policy && !h.policy->refusal(m_config.minPolicySerial, m_now()).empty()) h.policy.reset();
     return h;
 }
 
@@ -273,8 +272,7 @@ std::string AgentEngine::targetOf(const Catalog::Package &p, const Grant &g, con
     const Resolution res = h.policy->resolve(ctx);
     if (!res.target || res.action == Resolution::Action::Blocked) return "no-version";
     *version = res.target->toString();
-    const base::TimePoint now = m_now();
-    return PolicyTarget::of(*h.policy, ctx, res).nextAllowed(now) > now ? "not-yet" : "";
+    return PolicyTarget::of(*h.policy, ctx, res).waitsUntil(m_now()) ? "not-yet" : "";
 }
 
 AgentEngine::Offer AgentEngine::offerOf(const std::string &id, const Here &h) const
@@ -338,7 +336,7 @@ bool AgentEngine::askedLately(const std::string &id) const
 {
     const auto asked = Json::parse(m_db.setting(kAsked));
     const auto at = asked ? base::Time::parseIso((*asked)[id].asString()) : std::nullopt;
-    return at && m_now() - *at < kAskAgain;
+    return at && SoftwareOffer::stands(*at, m_now());
 }
 
 // Somebody looking for software sees what could ever be installed here, and everything that is.
@@ -612,25 +610,6 @@ void AgentEngine::finishRemoval(const Removal::Result &r)
     maybeQueueState();
     pump();
     if (!busy()) notifyIdle();
-}
-
-// ---------------------------------------------------------------- the grant of what is being installed
-
-// "" = this release may go on. agent.json's products need a grant only for a vendor's installer; going back to an Updraft package that was here
-// before is always possible.
-std::string AgentEngine::grantRefusal(const Job &j, const Artifact &art) const
-{
-    const std::string &product = j.spec.product;
-    if (art.external()) {
-        if (const std::string why = externalRefusal(art, product); !why.empty()) return why;
-        const bool nobodyThere = art.installer->attended && m_config.scope == Scope::System && m_chosen->find(product);
-        return nobodyThere ? "its installer needs an administrator at the machine: this agent runs in the background" : "";
-    }
-    if (managed(product) || j.spec.kind == "rollback") return {};
-    std::string why;
-    const auto g = m_catalogue->grant(product, m_now(), &why);
-    if (!g) return product + " is not allowed on this machine: " + why;
-    return g->kind == Grant::Kind::Release ? "" : product + " is granted as a system package, not as a release";
 }
 
 // ---------------------------------------------------------------- report.software

@@ -1,10 +1,5 @@
 #include "updraft/agent/CommandIntake.h"
 
-#include "updraft/agent/StoredValues.h"
-#include "updraft/base/Crypto.h"
-
-#include <algorithm>
-
 namespace updraft::agent {
 
 namespace {
@@ -29,44 +24,20 @@ fleet::VerifiedCommand CommandIntake::take(const std::string &envelope, base::Ti
     fleet::VerifiedCommand v;
     v.error = "the last command serials in the state database are unreadable";
     if (!single || !cosigned) return v;
-    v = fleet::CommandVerifier::verify(envelope, m_trust.trust(), {m_trust.machineHash(), m_config.hostGroups, now, *single, *cosigned});
-    if (!v.command) return v;
-    fleet::Serials &used = v.command->cosign ? *cosigned : *single;
-    used[v.command->account] = v.command->serial;
-    if (m_db.setSetting(v.command->cosign ? kCosignedSerials : kSerials, fleet::SerialsJson::of(used).dump())) return v;
-    v = {};
-    v.error = "its serial could not be recorded, so it could run twice";
-    return v;
-}
-
-bool CommandIntake::remember(const std::string &envelope, base::TimePoint now)
-{
-    const std::string hash = base::Crypto::sha256Hex(envelope);
-    if (std::any_of(m_refused.begin(), m_refused.end(), [&](const auto &r) { return r.first == hash; })) return false;
-    if (m_refused.size() >= kMaxRefusals) {
-        // a server sending ever new junk gets silence, not an endless exchange
-        if (now - m_refused.front().second < std::chrono::hours(1)) return false;
-        m_refused.pop_front();
-    }
-    m_refused.emplace_back(hash, now);
-    return true;
+    return fleet::CommandDoor::admit(envelope, m_trust.trust(), {m_trust.machineHash(), m_config.hostGroups, now, *single, *cosigned}, &*single, &*cosigned, [&](const fleet::Command &c) {
+        return m_db.setSetting(c.cosign ? kCosignedSerials : kSerials, fleet::SerialsJson::of(c.cosign ? *cosigned : *single).dump());
+    });
 }
 
 std::optional<base::Json> CommandIntake::refusal(const fleet::VerifiedCommand &v, const std::string &envelope, base::TimePoint now)
 {
-    if (v.command || v.code.empty() || !remember(envelope, now)) return std::nullopt;
-    return v.refusal(m_trust.machineHash(), envelope);
+    return m_door.refusal(v, m_trust.machineHash(), envelope, now);
 }
 
-void CommandIntake::describe(base::Json::Object &fields) const
+void CommandIntake::describe(base::Json *report) const
 {
     // unreadable: take() refuses whatever comes back until the setting is repaired
-    fields["after"] = fleet::SerialsJson::of(serials(kSerials).value_or(fleet::Serials{}));
-    fields["after_cosigned"] = fleet::SerialsJson::of(serials(kCosignedSerials).value_or(fleet::Serials{}));
-    if (m_refused.empty()) return;
-    base::Json refused = base::Json::Array{};
-    for (const auto &[hash, when] : m_refused) refused.push(hash);
-    fields["refused"] = std::move(refused);
+    m_door.describe(report, serials(kSerials).value_or(fleet::Serials{}), serials(kCosignedSerials).value_or(fleet::Serials{}));
 }
 
 } // namespace updraft::agent

@@ -9,6 +9,9 @@
 #include "updraft/lite/Files.h"
 #include "updraft/lite/Release.h"
 #include "updraft/lite/Setup.h"
+#include "updraft/model/PolicyTarget.h"
+#include "updraft/model/UndoRule.h"
+#include "updraft/model/MachineKey.h"
 
 #include <algorithm>
 #include <chrono>
@@ -73,10 +76,7 @@ bool Engine::nameMachine(std::string *why)
 
 std::string Engine::when(base::TimePoint t)
 {
-    const base::LocalDateTime l = base::LocalTime::fromUtc(t);
-    char text[40];
-    std::snprintf(text, sizeof text, "%04d-%02d-%02d %02d:%02d", l.year, l.month, l.day, l.hour, l.minute);
-    return text;
+    return base::LocalTime::text(t);
 }
 
 std::string Engine::clock() const { return when(m_host.now()); }
@@ -325,6 +325,7 @@ void Engine::settleSelf(const Product &product)
     std::string why;
     const bool missed = p.last.result == Attempt::Result::Started || (p.last.result == Attempt::Result::Installed && p.last.version != kVersion);
     if (p.installed == kVersion && !missed) return;
+    if (p.installed != kVersion) p.installedAt.reset();
     p.installed = kVersion;
     if (missed && p.last.version != kVersion) remember(product, Attempt::Result::Failed, p.last.version, "The new version was not installed", &why);
     else remember(product, Attempt::Result::Installed, kVersion, {}, &why);
@@ -403,7 +404,7 @@ bool Engine::save(State next, std::string *why)
 
 std::string Engine::scopeId() const
 {
-    return base::Crypto::sha256Hex(base::Crypto::toBase64(m_config.rootKey) + "|" + machineId()).substr(0, 32);
+    return MachineKey::idFor(m_config.rootKey, machineId());
 }
 
 std::string Engine::followTrust()
@@ -420,24 +421,16 @@ std::string Engine::followTrust()
     state.trust = next.toJson();
     if (!save(std::move(state), &why)) return why;   // not remembered, not used
     m_trust = std::move(next);
+    m_catalogue->judge();                            // whoever let software in may have left
     return {};
 }
 
 // Someone who can only put an old, still correctly signed policy in the folder gets no further than this.
 std::string Engine::acceptPolicy(const Policy &policy, const std::string &sha256, const std::string &signer)
 {
-    const std::string serial = "Policy " + std::to_string(policy.serial);
-    if (policy.serial < m_config.minPolicySerial) return serial + " is older than the " + std::to_string(m_config.minPolicySerial) + " the settings ask for";
-    if (policy.expired(m_host.now())) return serial + " expired " + when(*policy.expires) + ". Is this computer's clock right?";
-    using Verdict = AcceptedSerials::Verdict;
-    const Verdict v = m_state.policies.judge(policy.serial, sha256, m_trust, scopeId());
-    if (v == Verdict::Older) return serial + " is older than one that was already used here";
-    if (v == Verdict::Conflict) return serial + " changed without a new number";
-    if (v == Verdict::Same) return {};
-    State next = m_state;
-    next.policies.accept(signer, policy.serial, sha256);
-    std::string why;
-    return save(std::move(next), &why) ? std::string() : why;
+    const std::string why = policy.refusal(m_config.minPolicySerial, m_host.now());
+    if (!why.empty()) return why;
+    return m_state.policies.admit({"Policy " + std::to_string(policy.serial), policy.serial, sha256, signer}, m_trust, scopeId(), [this](std::string *w) { return m_file.save(m_state, w); });
 }
 
 base::Result<Manifest> Engine::manifest(const Product &product, const Version &version) const
@@ -461,12 +454,10 @@ Engine::Offer Engine::offerFor(const Policy &policy, const Product &product) con
     if (ctx.installed && !manifest->upgradeFrom.contains(*ctx.installed)) return {Offer::Kind::Refused, r.target, "Cannot be installed over " + ctx.installed->toString(), {}};
     const Artifact &artifact = *manifest->artifactFor(m_host.platform());
     Offer offer{Offer::Kind::Ready, r.target, {}, artifact, manifest->notesMarkdown};
-    const auto &channels = policy.product(product.name)->channels;
-    if (const auto it = channels.find(product.channel); it != channels.end() && it->second.version == *r.target) {
-        offer.forceAfterHours = it->second.forceAfterHours;
-        offer.floor = it->second.installAt;
-    }
-    offer.until = notBefore(policy, product, *r.target);
+    const PolicyTarget target = PolicyTarget::of(policy, ctx, r);
+    offer.forceAfterHours = target.forceAfterHours;
+    offer.floor = target.floor;
+    offer.until = target.waitsUntil(m_host.now());
     if (!offer.until) return offer;
     offer.kind = Offer::Kind::Waiting;
     offer.reason = "Not before " + when(*offer.until);
@@ -539,23 +530,6 @@ std::string Engine::vendorAddress(const Artifact &a, Address *from) const
     if (!address || address->kind() != Address::Kind::Https) return "The vendor's web address cannot be used here";
     *from = *address;
     return {};
-}
-
-// When the publisher lets this machine install: the release's own time and the schedules of its groups. nullopt = now.
-std::optional<base::TimePoint> Engine::notBefore(const Policy &policy, const Product &product, const Version &target) const
-{
-    std::vector<InstallSchedule> all;
-    const ProductPolicy &pp = *policy.product(product.name);
-    for (const std::string &g : m_config.hostGroups)
-        if (const auto it = pp.schedules.find("host-group:" + g); it != pp.schedules.end()) all.push_back(it->second);
-    if (const auto it = pp.channels.find(product.channel); it != pp.channels.end() && it->second.version == target && it->second.installAt)
-        all.push_back({it->second.installAt, {}});
-    const base::TimePoint now = m_host.now();
-    base::TimePoint t = now;
-    for (int round = 0; round < 4; ++round)   // one schedule's next time can fall outside another's: a few rounds settle it
-        for (const InstallSchedule &s : all)
-            if (!s.allows(t)) t = s.nextAllowed(t);
-    return t > now ? std::optional<base::TimePoint>(t) : std::nullopt;
 }
 
 bool Engine::install(const std::string &name, std::string *why)
@@ -763,11 +737,15 @@ bool Engine::rollBack(const std::string &name, std::string *why, bool byItself)
     if (!before.installed || !before.previous || !(*before.previous < *before.installed)) { *why = "There is no earlier version to go back to"; return false; }
     const Offer older = exactly(product, *before.previous);
     if (older.kind != Offer::Kind::Ready) { *why = older.reason; return false; }
-    if (!byItself && !older.olderToo && !exactly(product, *before.installed, true).undoable) {
-        *why = "The publisher does not allow going back from " + before.installed->toString();
-        return false;
-    }
+    if (*why = byItself || older.olderToo ? std::string() : undoRefusal(product, before); !why->empty()) return false;
     return goBack(product, older, true, why);
+}
+
+std::string Engine::undoRefusal(const Product &product, const ProductState &p) const
+{
+    const Offer leaving = exactly(product, *p.installed, true);
+    if (leaving.kind != Offer::Kind::Ready) return leaving.reason;       // nobody can say then whether it lets people go back
+    return UndoRule::refusal({*p.installed, *p.previous, p.previous, leaving.undoable, p.installedAt, m_config.undoWindowHours}, m_host.now());
 }
 
 bool Engine::goBack(const Product &product, const Offer &older, bool chosen, std::string *why)
@@ -791,6 +769,7 @@ bool Engine::goBack(const Product &product, const Offer &older, bool chosen, std
     if (older.artifact.external()) {   // the newer one is gone; a package takes its place in one step
         p.previous.reset();
         p.installed.reset();
+        p.installedAt.reset();
         p.installer.clear();
     }
     if (!save(std::move(next), why)) return false;
@@ -834,6 +813,7 @@ bool Engine::remember(const Product &product, Attempt::Result result, const Vers
     if (result == Attempt::Result::Installed) {
         if (p.installed && *p.installed != version) p.previous = p.installed;
         p.installed = version;
+        p.installedAt = m_host.now();
         p.skipped = p.skipped == version ? std::nullopt : p.skipped;
     }
     if (p.later && p.later->version == version) p.later.reset();
@@ -866,11 +846,13 @@ std::string Engine::fetch(const Product &product, const Offer &offer, std::strin
 
 bool Engine::run(const Product &product, const Offer &offer, std::string *why)
 {
-    if (offer.back) return goBack(product, offer, false, why);
     std::string file;
-    *why = fetch(product, offer, &file);
+    bool settings = false;
+    *why = grantRefusal(offer.artifact, product, &settings);   // once more: the trust file may have changed since the offer was made
+    if (why->empty() && offer.back) return goBack(product, offer, false, why);
+    if (why->empty()) *why = fetch(product, offer, &file);
     if (!why->empty()) {   // nothing ran, so nothing is recorded: the next check may try again
-        m_offers[product.name] = {Offer::Kind::Refused, offer.version, *why, {}};
+        m_offers[product.name] = {Offer::Kind::Refused, offer.version, *why, {}, {}, settings};
         return false;
     }
     return execute(product, offer, file, why);
@@ -1025,6 +1007,7 @@ bool Engine::unhealthy(const Product &product, const Offer &offer, const std::st
     ProductState &p = m_state.products[product.name];
     if (p.installed && *p.installed != *offer.version) p.previous = p.installed;
     p.installed = offer.version;
+    p.installedAt = m_host.now();
     m_offers[product.name] = {Offer::Kind::Current, {}, {}, {}};
     const std::string said = "Health check failed (" + ill + ")";
     std::string back;

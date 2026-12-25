@@ -225,6 +225,14 @@ public:
     }
 
     // A withdrawn grant stays withdrawn, also when somebody shows the older one again.
+    void aRequestStandsForADay()
+    {
+        const base::TimePoint asked = base::Time::now();
+        const auto after = [&](std::chrono::minutes t) { return SoftwareOffer::stands(asked, asked + t); };
+        CHECK((after(std::chrono::minutes(0)) && after(std::chrono::minutes(1439))));
+        CHECK((!after(std::chrono::minutes(1440)) && !after(std::chrono::minutes(-1))));       // the clock went back
+    }
+
     void anOlderGrantDoesNotComeBack()
     {
         GrantNumbers n;
@@ -252,4 +260,5 @@ UPDRAFT_CASE(TstCatalog, aGrantOutlivesItsCertificate)
 UPDRAFT_CASE(TstCatalog, whatIsRefusedAsAWhole)
 UPDRAFT_CASE(TstCatalog, whoItIsFor)
 UPDRAFT_CASE(TstCatalog, whatAMachineIsOffered)
+UPDRAFT_CASE(TstCatalog, aRequestStandsForADay)
 UPDRAFT_CASE(TstCatalog, anOlderGrantDoesNotComeBack)

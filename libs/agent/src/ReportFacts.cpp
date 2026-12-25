@@ -5,14 +5,6 @@
 
 namespace updraft::agent {
 
-std::string ReportFacts::machineHash(std::string_view publicKey, std::string_view machineId)
-{
-    std::string input(publicKey);
-    input += '|';
-    input += machineId;
-    return base::Crypto::sha256Hex(input).substr(0, 32);
-}
-
 std::string ReportFacts::errorCode(std::string_view error)
 {
     static constexpr std::array<std::string_view, 4> kPhases = {"resolve", "verify", "download", "preflight"};

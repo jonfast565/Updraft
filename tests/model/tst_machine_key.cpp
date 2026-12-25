@@ -39,6 +39,24 @@ public:
     }
 
     // The console works the secret half out again from what the server has, and nobody else can.
+    void whatAMachineSaysOfItself()
+    {
+        UPDRAFT_COMPARE(MachineKey::idFor("root", "MACHINE-1"), Crypto::sha256Hex("cm9vdA==|MACHINE-1").substr(0, 32));
+        REQUIRE(MachineKey::idFor("root", "MACHINE-1") != MachineKey::idFor("other", "MACHINE-1"));
+        const auto code = EnrolCode::from(Crypto::randomBytes(EnrolCode::kHalf), secret());
+        const std::string me = MachineKey::idFor("root", "MACHINE-1"), key = secret();
+        const auto sent = code->request(me, key);
+        std::string why;
+        const auto statement = MachineKey::parse(sent["statement"].asString(), &why);
+        REQUIRE_MESSAGE((statement && statement->machine() == me && statement->key() == key.substr(32)), why);
+        REQUIRE(EnrolCode::checks(sent["check"].asString(), code->secret(), me, key.substr(32)));
+        UPDRAFT_COMPARE(Crypto::fromBase64(sent["code"].asString(), EnrolCode::kHalf).value_or(""), code->open());
+        REQUIRE(sent.dump().find(Crypto::toBase64(code->secret())) == std::string::npos);
+
+        const base::TimePoint made = base::Time::now();
+        REQUIRE((MachineKey::beforeOpens(made, made + std::chrono::hours(24 * 31)) && !MachineKey::beforeOpens(made, made + std::chrono::hours(24 * 31 + 1))));
+    }
+
     void aKeyPutInItsPlaceIsFoundOut()
     {
         const std::string alex = secret(), sam = secret(), own = secret(), servers = secret();
@@ -114,6 +132,7 @@ public:
 };
 
 UPDRAFT_CASE(TstMachineKey, aCodeIsReadAsItWasWritten)
+UPDRAFT_CASE(TstMachineKey, whatAMachineSaysOfItself)
 UPDRAFT_CASE(TstMachineKey, aKeyPutInItsPlaceIsFoundOut)
 UPDRAFT_CASE(TstMachineKey, renewalsAreAChain)
 UPDRAFT_CASE(TstMachineKey, aProofIsForOneRequest)

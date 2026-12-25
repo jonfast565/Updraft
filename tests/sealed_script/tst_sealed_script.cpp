@@ -290,7 +290,7 @@ public:
         // renewed while the script was on its way: the key before still opens it, for a month
         const auto renewed = test::Joined::in(dir.path() + "/n", l.a.id, l.stranger, l.a.key.secretKey);
         UPDRAFT_COMPARE(code(l.sealed(), agent::ScriptSecrecy(*renewed, l.a.id)), std::string());
-        const auto longAgo = test::Joined::in(dir.path() + "/o", l.a.id, l.stranger, l.a.key.secretKey, base::Time::now() - agent::MachineIdentity::kOpensFor - std::chrono::hours(1));
+        const auto longAgo = test::Joined::in(dir.path() + "/o", l.a.id, l.stranger, l.a.key.secretKey, base::Time::now() - MachineKey::kOpensFor - std::chrono::hours(1));
         UPDRAFT_COMPARE(code(l.sealed(), agent::ScriptSecrecy(*longAgo, l.a.id)), std::string("sealed-key"));
 
         // its output goes to those who signed, and only while that script runs

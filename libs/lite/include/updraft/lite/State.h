@@ -6,6 +6,7 @@
 #include "updraft/fleet/CommandSigner.h"
 #include "updraft/model/AcceptedSerials.h"
 #include "updraft/model/Catalog.h"
+#include "updraft/model/CatalogKeeper.h"
 #include "updraft/model/FleetAdvice.h"
 
 #include <cstdint>
@@ -40,6 +41,7 @@ struct UPDRAFT_LITE_EXPORT Later {
 
 struct UPDRAFT_LITE_EXPORT ProductState {
     std::optional<base::Version> installed;
+    std::optional<base::TimePoint> installedAt;    // none = not known: then nobody undoes it
     std::optional<base::Version> previous;         // what `installed` replaced
     std::optional<base::Version> skipped;          // not offered; a newer one is
     std::optional<Later> later;
@@ -60,8 +62,7 @@ struct UPDRAFT_LITE_EXPORT State {
     std::map<std::string, ProductState> products;
     AcceptedSerials catalogues{Right::kSoftware};
     GrantNumbers grants;                // what a withdrawn grant may not come back from
-    // Grants whose signatures were good, by a hash of both: looking at one takes an old computer seconds. For one trust file, and not for ever.
-    struct Checked { std::int64_t trust = -1; std::optional<base::TimePoint> since; std::set<std::string> good; } checked;
+    CheckedGrants checked;
     struct Choice { bool fleet = false; base::TimePoint since{}; };   // fleet: by a signed command, not by a person here
     using Chosen = std::map<std::string, Choice>;
     Chosen chosen;                             // software of the catalogue this computer has, or is about to

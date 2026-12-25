@@ -154,6 +154,28 @@ bool SettingsKeeper::offer(const SettingsFile &f)
 
 void SettingsKeeper::refuse(const SettingsFile &f, const std::string &why) { m_refused[f.part] = {f.serial, Text::leftUtf16(why, 200), kTries}; }
 
+SettingsKeeper::Taken SettingsKeeper::take(const Json &files, const Trust &trust, std::string_view machine, base::TimePoint now, const Works &works)
+{
+    Taken t;
+    if (files.size() > SettingsSchema::parts().size()) return {false, {"ignored settings from the fleet server: there are more than there can be"}};
+    for (const Json &one : files.array()) {
+        std::string why;
+        const auto f = SettingsFile::open(one["file"].asString(), one["signature"].asString(), trust, machine, now, &why);
+        if (!f) { t.trouble.push_back("ignored settings from the fleet server: " + why); continue; }   // whose they are is unknown: nothing to refuse
+        SettingsKeeper with = *this;
+        if (!with.offer(*f)) continue;
+        const bool software = f->part == Part::Software;       // it counts at once, and is nothing of the settings file
+        if (!software && !works(with, &why)) {
+            t.trouble.push_back("the fleet's settings can't be used here: " + why);
+            refuse(*f, why);
+            continue;
+        }
+        *this = std::move(with);
+        t.restart = t.restart || !software;
+    }
+    return t;
+}
+
 bool SettingsKeeper::started()
 {
     if (!m_trial || ++m_starts <= kStarts) return false;

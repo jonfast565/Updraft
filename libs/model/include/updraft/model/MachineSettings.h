@@ -4,6 +4,7 @@
 #include "updraft/model/SettingsSchema.h"
 #include "updraft/model/Trust.h"
 
+#include <functional>
 #include <map>
 #include <optional>
 #include <string>
@@ -54,6 +55,11 @@ public:
     // Newer settings that were checked. False when there is nothing new in it, or it was tried and failed. What puts software on it counts at once.
     bool offer(const SettingsFile &file);
     void refuse(const SettingsFile &file, const std::string &why);     // they can't be used here; the ones before stay
+    // What a server's answer brought: each file is checked, and tried with `works` before it is offered. The caller keeps dump() when it changed,
+    // and goes on with what it had when it can't.
+    using Works = std::function<bool(const SettingsKeeper &with, std::string *why)>;
+    struct Taken { bool restart = false; std::vector<std::string> trouble; };   // restart: the program has to read its settings again
+    Taken take(const base::Json &files, const Trust &trust, std::string_view machine, base::TimePoint now, const Works &works);
     bool onTrial() const { return m_trial; }
     bool started();                                       // once at each start; true = too many without success, and undo() was done
     void reached();                                       // the server answered: they stay

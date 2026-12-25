@@ -1,4 +1,5 @@
 #include "updraft/model/Policy.h"
+#include "updraft/model/PolicyTarget.h"
 #include "updraft/model/Rollout.h"
 #include "updraft/base/Time.h"
 
@@ -288,6 +289,27 @@ public:
         REQUIRE(!P(R"({"serial":3,"products":{"t":{"channels":{"stable":{"version":"1.0.0"}}}},"packages":{"t":{"channels":{"stable":"1"}}}})", &why));
         REQUIRE_MESSAGE(why.find("both a product and a package product") != std::string::npos, why);
     }
+
+    // The channel's date counts for its own version only, a group's schedule for everything.
+    void whatHoldsATargetBack()
+    {
+        const auto p = P(R"({"serial":1,"format":2,"products":{"app":{"channels":{"stable":{"version":"2.0.0","install_at":"2026-12-20T02:00:00Z","force_after_hours":48}},
+            "schedules":{"host-group:lab":{"install_at":"2026-12-22T02:00:00Z"}},"pins":{"machine:m2":"1.0.0"}}}})");
+        REQUIRE(p);
+        const base::TimePoint day = *base::Time::parseIso("2026-12-19T02:00:00Z");
+        const auto wait = [&](const std::string &machine, std::vector<std::string> groups, PolicyTarget *t) {
+            const ResolveContext ctx{"app", "stable", "windows-x64", machine, std::move(groups), {}};
+            *t = PolicyTarget::of(*p, ctx, p->resolve(ctx));
+            return t->waitsUntil(day);
+        };
+        PolicyTarget t;
+        REQUIRE(wait("m1", {}, &t) == day + std::chrono::hours(24));
+        REQUIRE((t.forceAfterHours == 48 && t.floor == day + std::chrono::hours(24)));
+        REQUIRE(!t.waitsUntil(day + std::chrono::hours(24)));
+        REQUIRE(wait("m1", {"lab"}, &t) == day + std::chrono::hours(72));
+        REQUIRE(!wait("m2", {}, &t));
+        REQUIRE((t.forceAfterHours == -1 && !t.floor));
+    }
 };
 
 UPDRAFT_CASE(TstPolicy, parse)
@@ -299,3 +321,4 @@ UPDRAFT_CASE(TstPolicy, rolloutBucketIsStableAndSpread)
 UPDRAFT_CASE(TstPolicy, stagedRolloutRespectsBucket)
 UPDRAFT_CASE(TstPolicy, loweredChannelRecallsWholeFleet)
 UPDRAFT_CASE(TstPolicy, packageProductsKeepRawVersions)
+UPDRAFT_CASE(TstPolicy, whatHoldsATargetBack)

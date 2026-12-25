@@ -1,5 +1,6 @@
 #pragma once
 #include "updraft/base/Crypto.h"
+#include "updraft/base/Time.h"
 #include "updraft/model/Export.h"
 #include "updraft/model/Signatures.h"
 
@@ -19,6 +20,12 @@ public:
     static constexpr std::size_t kMaxBytes = 2048;
     static constexpr std::size_t kMaxChain = 64;
 
+    static constexpr std::chrono::hours kRenewAfter{60 * 24};       // a machine asks for its next key then...
+    static constexpr std::chrono::hours kOpensFor{31 * 24};         // ...and the one before opens what was on its way so long
+    static bool beforeOpens(base::TimePoint made, base::TimePoint now) { return now <= made + kOpensFor; }
+
+    // What a fleet calls a machine: from its root's key, so two fleets cannot tell that it is the same one.
+    static std::string idFor(std::string_view rootKey, std::string_view machineId);
     static bool validId(std::string_view machine);   // 8 to 64 lower-case hex digits
     // `before`: the secret key it has now, "" for a machine's first one. "" when a key is not whole.
     static std::string make(const std::string &machine, std::string_view newSecret, std::string_view before = {});

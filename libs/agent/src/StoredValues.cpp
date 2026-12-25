@@ -64,14 +64,6 @@ std::string StoredValues::localTimeText(base::TimePoint t)
     return buf;
 }
 
-std::string StoredValues::localMinuteText(base::TimePoint t)
-{
-    const base::LocalDateTime l = base::LocalTime::fromUtc(t);
-    char buf[32];
-    std::snprintf(buf, sizeof buf, "%04d-%02d-%02d %02d:%02d", l.year, l.month, l.day, l.hour, l.minute);
-    return buf;
-}
-
 base::TimePoint StoredValues::addLocalYears(base::TimePoint t, int years)
 {
     base::LocalDateTime l = base::LocalTime::fromUtc(t);

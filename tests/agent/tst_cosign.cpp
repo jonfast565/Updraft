@@ -644,7 +644,7 @@ public:
         const std::string all = m.all();
         std::size_t refusals = 0;
         for (std::size_t at = all.find("\"code\":\"unknown-key\""); at != std::string::npos; at = all.find("\"code\":\"unknown-key\"", at + 1)) ++refusals;
-        UPDRAFT_COMPARE(refusals, CommandIntake::kMaxRefusals);
+        UPDRAFT_COMPARE(refusals, fleet::CommandDoor::kMaxRefusals);
         REQUIRE(m.ran().empty());
     }
 

@@ -7,7 +7,7 @@
 #include "updraft/agent/ExternalInstaller.h"
 #include "updraft/agent/ReportOutbox.h"
 #include "updraft/agent/PackageCache.h"
-#include "updraft/agent/PolicyTarget.h"
+#include "updraft/model/PolicyTarget.h"
 #include "updraft/agent/HoldRule.h"
 #include "updraft/model/Manifest.h"
 #include "updraft/base/SystemStats.h"
@@ -343,7 +343,7 @@ private:
     void maybeQueueSoftware();
     void fetchCatalogue(std::function<void()> then);
     void settleLateInstalls();
-    std::string grantRefusal(const Job &j, const Artifact &art) const;
+    std::string grantRefusal(const std::string &product, const Artifact &art, bool rollback = false) const;
     void phaseRemove(Job &j);
     void finishRemoval(const Removal::Result &r);
     bool removing(const std::string &product) const;
@@ -355,7 +355,6 @@ private:
     void dropOriginalsWork();
     void recoverInterrupted();
     void applyPolicy(const Policy &policy);
-    std::string policyRefusal(const Policy &policy) const;   // "" = it may be acted on now
     void finishCheck();
     void failCheck(const std::string &level, const std::string &message);
     void useStoredPolicy();
@@ -372,7 +371,7 @@ private:
     bool enqueue(const Spec &spec, std::string *err);
     std::string refusedByPolicy(const std::string &product, const base::Version &v) const;
     // Empty when going from `from` back to `to` is undoing a recent update (see AgentConfig::undoWindowHours), else why not.
-    std::string undoRefusal(const std::string &product, const std::string &from, const base::Version &to) const;
+    std::string undoRefusal(const std::string &product, const base::Version &from, const base::Version &to) const;
     void pump();
     int waitingJobs() const;
     void jobGone();
@@ -419,7 +418,6 @@ private:
     static ExternalResult removeVendorInstall(const base::Json &old, const std::string &os, const ExternalInstaller::Host &host);
     void forgetVendorInstall(const std::string &product);
     std::map<std::string, std::set<std::string>> m_acceptedLicenses;   // product -> licences signed commands accepted
-    std::string externalRefusal(const Artifact &art, const std::string &product) const;
     void phaseHealthCheck(Job &j);
     void onInstallDone(int jobId, const uds::RunResult &r);
     void onHealthDone(Job &j, bool ok, const std::string &why);

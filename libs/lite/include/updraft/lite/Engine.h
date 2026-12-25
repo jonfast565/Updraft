@@ -189,7 +189,6 @@ private:
     std::string refusal(const Manifest &manifest, const Product &product, bool *settings, bool leaving = false) const;
     static std::string fileName(const Artifact &artifact);
     std::string vendorAddress(const Artifact &artifact, Address *from) const;
-    std::optional<base::TimePoint> notBefore(const Policy &policy, const Product &product, const base::Version &target) const;
 
     InstallGate::Result gate(const Product &product, const Offer &offer) const;   // when it may install by itself
     bool due(const Product &product) const;
@@ -207,6 +206,7 @@ private:
     bool finished(const Product &product, const Offer &offer, bool restart, const std::string &failed, std::string *why);
     void settleSelf(const Product &product);
     void settle();                                                                // an install that was cut off
+    std::string undoRefusal(const Product &product, const ProductState &p) const;   // for a person: "" = they may go back from it
     std::string uninstallRefusal(const Product &product, const Offer &current, const Offer &older) const;
     std::string uninstallerRefusal(const InstallerSpec &spec) const;                        // "" = this system can run it, and tell how it ended
     std::string runUninstaller(const InstallerSpec &spec, const base::Version &version) const;   // "" = it is gone

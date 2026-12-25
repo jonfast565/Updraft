@@ -3,6 +3,7 @@
 // cannot be read never reads as 0.
 #include "updraft/agent/PendingRelease.h"
 #include "updraft/agent/StoredValues.h"
+#include "updraft/base/LocalTime.h"
 
 #include <QDateTime>
 #include <QJsonDocument>
@@ -97,7 +98,7 @@ public:
         for (const QDateTime &d : {QDateTime(QDate(2026, 12, 19), QTime(12, 34, 56)), QDateTime(QDate(2028, 2, 29), QTime(3, 0)),
                                    QDateTime(QDate(2026, 3, 8), QTime(1, 59)), QDateTime(QDate(2026, 7, 1), QTime(23, 59, 59))}) {
             const base::TimePoint t(std::chrono::milliseconds(d.toMSecsSinceEpoch()));
-            UPDRAFT_COMPARE(QString::fromStdString(StoredValues::localMinuteText(t)), d.toString("yyyy-MM-dd HH:mm"));
+            UPDRAFT_COMPARE(QString::fromStdString(updraft::base::LocalTime::text(t)), d.toString("yyyy-MM-dd HH:mm"));
             UPDRAFT_COMPARE(msOf(StoredValues::addLocalYears(t, 1)), d.addYears(1).toMSecsSinceEpoch());
         }
     }

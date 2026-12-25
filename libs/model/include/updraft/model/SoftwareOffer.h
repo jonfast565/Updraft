@@ -1,4 +1,5 @@
 #pragma once
+#include "updraft/base/Time.h"
 #include "updraft/model/Catalog.h"
 #include "updraft/model/Export.h"
 
@@ -51,6 +52,8 @@ public:
 
     static constexpr std::size_t kMaxNote = 300;       // characters somebody may write to a request
     static bool validNote(std::string_view note);
+    // Whether a request of that time still stands; not when this computer's clock went back since, or nobody could ask again for years.
+    static bool stands(base::TimePoint asked, base::TimePoint now) { return now >= asked && now - asked < std::chrono::hours(24); }
 
 private:
     std::string inTheWay() const;                      // what keeps it from being installed, whoever wants it

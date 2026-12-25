@@ -91,6 +91,7 @@ public:
 
     // The grant of a package, when somebody who may give one signed it for this machine; else *why. `machineId` "": for whoever publishes.
     static std::optional<Grant> grantOf(const Package &p, const Trust &trust, std::string_view machineId, base::TimePoint now, std::string *why);
+    static std::optional<Grant> grantIn(const Package &p, std::string *why);   // the same without its signatures: only where they were looked at before
     static bool validWord(std::string_view word);     // ids of categories and collections, tags, audiences
 
     std::int64_t serial = 0;
@@ -109,6 +110,7 @@ public:
     std::string toJson() const;                       // "" while none was seen
     // Whether this one may count; remembers it when it is newer. *news: it was.
     bool take(const Grant &g, bool *news);
+    bool operator==(const GrantNumbers &) const = default;
 
 private:
     std::map<std::string, std::int64_t> m_seen;
