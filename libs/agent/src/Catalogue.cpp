@@ -5,6 +5,7 @@ namespace updraft::agent {
 namespace {
 constexpr const char *kFile = "catalog.file", *kAccepted = "catalog.accepted", *kEtag = "catalog.etag", *kNumbers = "catalog.grants";
 constexpr std::chrono::minutes kJudgeAgain{30};       // a certificate may have ended meanwhile
+constexpr std::chrono::minutes kTryAgain{1};          // when it could not be saved: not at each question, which would check all signatures again
 }
 
 Catalogue::Catalogue(StateDb &db, const TrustKeeper &trust, TrustKeeper::Log log)
@@ -61,12 +62,10 @@ std::set<std::string> Catalogue::icons() const
 const CatalogKeeper &Catalogue::judged(base::TimePoint now) const
 {
     const std::int64_t trust = m_trust.trust().serial();
-    if (m_judgedAt && now >= *m_judgedAt && now - *m_judgedAt < kJudgeAgain && trust == m_judgedTrust) return m_keeper;
-    m_judgedAt.reset();
-    if (const std::string why = m_keeper.judge(now); !why.empty()) {
-        m_log("error", "software grants could not be saved, so none is used: " + why);
-        return m_keeper;
-    }
+    if (m_judgedAt && now >= *m_judgedAt && now - *m_judgedAt < m_judgeAgain && trust == m_judgedTrust) return m_keeper;
+    const std::string why = m_keeper.judge(now);
+    if (!why.empty()) m_log("error", "software grants could not be saved, so none is used: " + why);
+    m_judgeAgain = why.empty() ? kJudgeAgain : kTryAgain;
     m_judgedTrust = trust;
     m_judgedAt = now;
     return m_keeper;
