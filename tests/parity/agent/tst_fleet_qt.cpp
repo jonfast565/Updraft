@@ -215,7 +215,7 @@ public:
         using updraft::agent::ReportFacts;
         const QByteArray key = "c29tZSBwdWJsaXNoZXIga2V5", id = "MACHINE-ID-1";
         const QByteArray old = QCryptographicHash::hash(key + '|' + id, QCryptographicHash::Sha256).toHex().left(32);
-        UPDRAFT_COMPARE(QByteArray::fromStdString(ReportFacts::machineHash(key.toStdString(), id.toStdString())), old);
+        UPDRAFT_COMPARE(QByteArray::fromStdString(MachineKey::idFor(QByteArray::fromBase64(key).toStdString(), id.toStdString())), old);
         const QList<QPair<const char *, const char *>> cases = {
             {"", ""}, {"resolve: no release", "resolve"}, {"verify: bad signature", "verify"}, {"download: HTTP 404", "download"},
             {"preflight: disk", "preflight"}, {"health check failed", "health"}, {"cancelled", "cancelled"}, {"download: cancelled", "cancelled"}, {"resolve: cancelled", "cancelled"},

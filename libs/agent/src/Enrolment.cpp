@@ -3,13 +3,13 @@
 #include "updraft/agent/CentralSettings.h"
 #include "updraft/agent/Joining.h"
 #include "updraft/agent/MachineIdentity.h"
-#include "updraft/agent/ReportFacts.h"
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Platform.h"
 #include "updraft/base/TrustedPath.h"
 #include "updraft/certs/Certificate.h"
 #include "updraft/model/TrustFile.h"
+#include "updraft/model/MachineKey.h"
 
 #include <utility>
 
@@ -19,7 +19,7 @@ using base::Fs;
 using base::Json;
 using certs::Certificate;
 
-namespace { std::string machineOf(const AgentConfig &c) { return ReportFacts::machineHash(base::Crypto::toBase64(Certificate::trustIn(*Certificate::parse(c.rootCertificate, nullptr)).home()), c.machineId); } }
+namespace { std::string machineOf(const AgentConfig &c) { return MachineKey::idFor(Certificate::trustIn(*Certificate::parse(c.rootCertificate, nullptr)).home(), c.machineId); } }
 
 std::string Enrolment::reportUrl(std::string server)
 {

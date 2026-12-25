@@ -262,7 +262,7 @@ SectionEnd
     // What a machine with this config is called in reports.
     static std::string machineHash(const AgentConfig &c)
     {
-        return ReportFacts::machineHash(::updraft::base::Crypto::toBase64(Trust::rootKeyIn(c.rootCertificate)), c.machineId);
+        return MachineKey::idFor(Trust::rootKeyIn(c.rootCertificate), c.machineId);
     }
     // The last serial of the fixture's publisher that the machine accepted, 0 = none yet.
     std::int64_t lastSerial(StateDb &db) const

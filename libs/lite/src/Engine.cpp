@@ -11,6 +11,7 @@
 #include "updraft/lite/Setup.h"
 #include "updraft/model/PolicyTarget.h"
 #include "updraft/model/UndoRule.h"
+#include "updraft/model/MachineKey.h"
 
 #include <algorithm>
 #include <chrono>
@@ -403,7 +404,7 @@ bool Engine::save(State next, std::string *why)
 
 std::string Engine::scopeId() const
 {
-    return base::Crypto::sha256Hex(base::Crypto::toBase64(m_config.rootKey) + "|" + machineId()).substr(0, 32);
+    return MachineKey::idFor(m_config.rootKey, machineId());
 }
 
 std::string Engine::followTrust()

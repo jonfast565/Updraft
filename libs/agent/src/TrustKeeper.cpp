@@ -1,8 +1,8 @@
 #include "updraft/agent/TrustKeeper.h"
 
-#include "updraft/agent/ReportFacts.h"
 #include "updraft/base/Crypto.h"
 #include "updraft/certs/Certificate.h"
+#include "updraft/model/MachineKey.h"
 
 namespace updraft::agent {
 
@@ -31,7 +31,7 @@ void TrustKeeper::load()
     m_log("error", m_trust.problem() + ": nothing new is accepted until this machine is installed again");
 }
 
-std::string TrustKeeper::machineHash() const { return ReportFacts::machineHash(Crypto::toBase64(m_trust.home()), m_config.machineId); }
+std::string TrustKeeper::machineHash() const { return MachineKey::idFor(m_trust.home(), m_config.machineId); }
 
 std::string TrustKeeper::etag() const { return m_db.setting(kEtag); }
 void TrustKeeper::setEtag(const std::string &etag) { m_db.setSetting(kEtag, etag); }

@@ -23,7 +23,6 @@ namespace {
 
 constexpr const char *kAsked = "portal.asked";                // package -> when somebody here asked for it
 constexpr const char *kAssigned = "portal.assigned";          // AssignedRecord
-constexpr std::chrono::hours kAskAgain{24};
 constexpr std::size_t kPageBytes = 400 * 1024;                // well below what one line on the socket may have
 
 Json textList(const std::vector<std::string> &v)
@@ -337,7 +336,7 @@ bool AgentEngine::askedLately(const std::string &id) const
 {
     const auto asked = Json::parse(m_db.setting(kAsked));
     const auto at = asked ? base::Time::parseIso((*asked)[id].asString()) : std::nullopt;
-    return at && m_now() - *at < kAskAgain;
+    return at && SoftwareOffer::stands(*at, m_now());
 }
 
 // Somebody looking for software sees what could ever be installed here, and everything that is.

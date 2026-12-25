@@ -18,7 +18,6 @@ using base::Json;
 using base::Text;
 using base::Version;
 
-namespace { constexpr std::chrono::hours kAskAgain{24}; }
 
 // ---------- the products from the catalogue ----------
 
@@ -176,7 +175,7 @@ SoftwareOffer::Facts Engine::offerFacts(const std::string &id, std::string *vers
     const auto item = items.find(id);
     f.required = item != items.end() && item->second.required;
     const auto asked = m_state.asked.find(id);
-    f.asked = asked != m_state.asked.end() && m_host.now() >= asked->second && m_host.now() - asked->second < kAskAgain;
+    f.asked = asked != m_state.asked.end() && SoftwareOffer::stands(asked->second, m_host.now());
     if (p.installed) f.removal = removalRefusal(id, p);
     if (f.package && f.grant) f.target = targetOf(id, *f.grant, version);
     const auto next = Version::parse(*version);

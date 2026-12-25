@@ -107,8 +107,9 @@ std::string Membership::join()
     me.machine = m_machine;
     me.next = code->keyFor(m_machine).secretKey;           // the same again when the answer got lost
     SealedPost::Answer a;
-    why = ask("/v1/enrol", Json().set("code", Crypto::toBase64(code->open())).set("statement", MachineKey::make(m_machine, me.next)).set("check", EnrolCode::check(code->secret(), m_machine, me.next.substr(32))), &a);
+    why = ask("/v1/enrol", code->request(m_machine, me.next), &a);
     if (why.empty() && a.status != 200) why = a.body["message"].asString().empty() ? "the server refused" : a.body["message"].asString();
+    if (why.empty() && a.body["realm"].asString().empty()) why = "the server's answer is not valid";
     if (!why.empty()) { me = before; return why; }
     me.realm = a.body["realm"].asString();
     me.key = std::exchange(me.next, {});
