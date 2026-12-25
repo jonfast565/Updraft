@@ -41,6 +41,7 @@ BuiltCommand CommandBuilder::build(CommandAction action, std::string_view produc
     if (action == CommandAction::Netboot) return refuse("Choose a file of boot profiles.");
     if (action == CommandAction::Desktop) return refuse("Open the machine's Desktop window to see or control its screen.");
     if (action == CommandAction::Terminal) return refuse("Open the machine's Terminal window to use a shell on it.");
+    if (action == CommandAction::Manage) return refuse("Open the machine's Services and logs window to see or control them.");
     if (action == CommandAction::Macro) return refuse("Choose a macro to play.");
     if (action == CommandAction::Collect) return refuse("Name what to collect.");
     if (action == CommandAction::Wake) return refuse("Choose the machines to wake.");
@@ -196,6 +197,18 @@ BuiltCommand CommandBuilder::buildTerminal(const TerminalGrant &grant, const std
     c.action = CommandAction::Terminal;
     std::string why;
     if (!TerminalGrant::read(TerminalGrant::toJson(grant), &c.terminal, &why)) return refuse("The session is not valid: " + why + '.');
+    CommandTarget target;
+    target.machines = {machine};
+    return finish(std::move(c), target, now, lastSerial, validForMinutes);
+}
+
+BuiltCommand CommandBuilder::buildManage(const ManageGrant &grant, const std::string &machine, base::TimePoint now,
+                                         std::int64_t lastSerial, int validForMinutes)
+{
+    Command c;
+    c.action = CommandAction::Manage;
+    std::string why;
+    if (!ManageGrant::read(ManageGrant::toJson(grant), &c.manage, &why)) return refuse("The session is not valid: " + why + '.');
     CommandTarget target;
     target.machines = {machine};
     return finish(std::move(c), target, now, lastSerial, validForMinutes);

@@ -1,0 +1,291 @@
+#include "updraft/fleet_ui/ManageDesk.h"
+
+#include <QDateTime>
+
+#include <algorithm>
+#include <utility>
+
+namespace updraft::fleet_ui {
+
+using manage::ServiceOp;
+using What = manage::Messages::What;
+
+ManageDesk::ManageDesk(ConsoleCore *core, const QString &machine, const QString &machineName, QSettings *settings, QObject *parent)
+    : SessionDesk(fleet::CommandAction::Manage, core, machine, machineName, settings,
+                  {tr("Its services, processes and log, live."),
+                   tr("The machine's owner must have allowed it. The machine gets a request signed with your key. Its history says who looked and what was started, stopped or ended, "
+                      "not what was read."),
+                   tr("Connect"), tr("The machine's services and logs are no longer shown here.")}, parent)
+{
+    m_tick.setInterval(1000);
+    connect(&m_tick, &QTimer::timeout, this, &ManageDesk::showStats);
+    connect(&m_log, &ManageLog::wanted, this, [this] { if (m_live) m_log.asked(m_session->readLog(m_log.filter())); });
+}
+
+ManageDesk::~ManageDesk() { newTurn(); }
+
+void ManageDesk::setControl(bool on)
+{
+    m_askControl = on;
+    emit changed();
+}
+
+void ManageDesk::setTab(Tab tab)
+{
+    if (std::exchange(m_tab, tab) == tab) return;
+    if (tab != Log && m_live && m_log.follow()) m_log.setFollow(false);   // nobody reads it
+    refresh();
+    emit changed();
+}
+
+void ManageDesk::setWatched(bool on)
+{
+    if (std::exchange(m_watched, on) == on) return;
+    if (on) refresh();
+    emit changed();
+}
+
+fleet::BuiltCommand ManageDesk::command(const fleet::SessionGrant &common, std::int64_t lastSerial)
+{
+    fleet::ManageGrant g;
+    static_cast<fleet::SessionGrant &>(g) = common;
+    g.control = m_askControl;
+    return fleet::CommandBuilder::buildManage(g, m_machine.toStdString(), base::Time::now(), lastSerial, waitMinutes());
+}
+
+manage::ViewerSession::Events ManageDesk::events()
+{
+    const int turn = this->turn();
+    manage::ViewerSession::Events e;
+    e.answered = [this, turn](const std::string &key, const std::string &code, bool known) { later(turn, [this, key, code, known] { onAnswered(key, code, known); }); };
+    e.welcome = [this, turn](const manage::Messages::Welcome &w) { later(turn, [this, w] { onWelcome(w); }); };
+    e.services = [this, turn](std::vector<manage::Service> all, const std::string &reason) { later(turn, [this, all = std::move(all), reason] { m_asked = false; m_services.put(all, reason); }); };
+    e.processes = [this, turn](manage::ViewerSession::Processes all, const std::string &reason) { later(turn, [this, all = std::move(all), reason] { m_asked = false; m_processes.put(all, reason); }); };
+    e.sources = [this, turn](std::vector<std::string> all, const std::string &) { later(turn, [this, all = std::move(all)] { m_log.setSources(all); }); };
+    e.lines = [this, turn](manage::Messages::Lines lines, std::size_t bytes) {
+        later(turn, [this, lines = std::move(lines), bytes] {
+            m_log.add(lines);
+            m_session->consumed(bytes);   // the machine sends no more than this window has taken
+        });
+    };
+    e.done = [this, turn](std::uint32_t id, const std::string &reason) { later(turn, [this, id, reason] { onDone(id, reason); }); };
+    e.ended = [this, turn](const std::string &reason) { later(turn, [this, reason] { onEnded(QString::fromStdString(reason)); }); };
+    return e;
+}
+
+void ManageDesk::connectTo(std::unique_ptr<sealed::Link> link, const fleet::SessionGrant &g, sealed::Handshake::KeyPair keys, const std::string &knownKey)
+{
+    manage::ViewerSession::Options o;
+    o.session = g.session;
+    o.machineId = m_machine.toStdString();
+    o.keys = std::move(keys);
+    o.expectedKey = knownKey;
+    m_session = std::make_unique<manage::ViewerSession>(std::move(link), std::move(o), events());
+    m_session->start();
+    say(tr("Waiting for %1. %2").arg(m_name, whenTold()), 1);
+    setHint(waitingHint());
+}
+
+void ManageDesk::requested()
+{
+    if (!verifying() && !m_live) say(tr("%1 has the request and is connecting.").arg(m_name), 1);
+}
+
+void ManageDesk::accepted()
+{
+    say(tr("Connecting to %1.").arg(m_name), 1);
+    m_session->confirm();
+}
+
+void ManageDesk::onWelcome(const manage::Messages::Welcome &w)
+{
+    m_poll.stop();
+    m_ends = QDateTime::currentMSecsSinceEpoch() + std::int64_t(w.seconds) * 1000;
+    m_control = w.control;
+    m_live = true;
+    m_acting = 0;
+    say({}, 1);
+    showDoing();
+    m_session->list(What::Sources);
+    refresh();
+    m_tick.start();
+    showHint();
+    showStats();
+    emit changed();
+}
+
+void ManageDesk::refresh()
+{
+    if (!m_live) return;
+    if (m_tab == Log) {
+        if (m_log.state() == ManageList::NoMatch && !m_log.busy()) m_log.search();   // the first look; after that it is asked for
+        return;
+    }
+    if (m_asked) return;
+    m_sinceList = 0;
+    m_asked = m_session->list(m_tab == Services ? What::Services : What::Processes) != 0;
+}
+
+void ManageDesk::showStats()
+{
+    if (!m_live) return;
+    const auto left = std::max<std::int64_t>(0, m_ends - QDateTime::currentMSecsSinceEpoch()) / 1000;
+    m_stats = tr("%1 · %2 ms").arg(left >= 120 ? tr("%1 minutes left").arg(left / 60) : tr("%1 seconds left").arg(left)).arg(m_session->roundTripMs(), 0, 'f', 0);
+    emit statsChanged();
+    constexpr int kServicesEvery = 10, kProcessesEvery = 3;
+    if (m_watched && m_tab != Log && ++m_sinceList >= (m_tab == Services ? kServicesEvery : kProcessesEvery)) refresh();
+}
+
+// ---------- doing something ----------
+
+void ManageDesk::showDoing()
+{
+    const QString why = !m_control ? tr("This session is only to look.") : m_acting ? tr("One thing at a time.") : QString();
+    m_services.setDoing(why);
+    m_processes.setDoing(why);
+}
+
+void ManageDesk::say(const QString &text, int tone)
+{
+    m_said = text;
+    m_saidTone = tone;
+    emit changed();
+}
+
+void ManageDesk::doIt(const QString &doing, const QString &done, const std::function<std::uint32_t()> &send)
+{
+    if (!m_live || m_acting) return;
+    m_acting = send();
+    m_doneText = done;
+    if (m_acting) say(doing, 2);
+    showDoing();
+}
+
+void ManageDesk::onDone(std::uint32_t id, const std::string &reason)
+{
+    if (id != m_acting) return m_log.done(id, reason);
+    m_acting = 0;
+    say(reason.empty() ? m_doneText : reasonText(QString::fromStdString(reason)), reason.empty() ? 3 : 5);
+    showDoing();
+    refresh();
+}
+
+void ManageDesk::act(const QString &op)
+{
+    if (!mayControl()) return;
+    if (m_tab == Services) actOnService(op);
+    if (m_tab == Processes) actOnProcess(op == u"kill");
+}
+
+void ManageDesk::actOnService(const QString &op)
+{
+    const auto s = m_services.one();
+    if (!s) return;
+    const QString name = QString::fromStdString(fleet::SignerLabel::revealed(s->name));
+    struct Kind { ServiceOp op; QString doing, done, title, words, verb; };
+    const QHash<QString, Kind> kinds{
+        {"start", {ServiceOp::Start, tr("Starting %1…"), tr("%1 runs."), {}, {}, {}}},
+        {"stop", {ServiceOp::Stop, tr("Stopping %1…"), tr("%1 has stopped."), tr("Stop %1 on %2?"), tr("Whatever uses it stops working until it is started again."), tr("Stop")}},
+        {"restart", {ServiceOp::Restart, tr("Restarting %1…"), tr("%1 runs again."), tr("Restart %1 on %2?"), tr("Whatever uses it is interrupted."), tr("Restart")}},
+        {"enable", {ServiceOp::Enable, tr("Changing %1…"), tr("%1 starts with the system."), {}, {}, {}}},
+        {"disable", {ServiceOp::Disable, tr("Changing %1…"), tr("%1 no longer starts with the system."), tr("Don't start %1 with %2?"), tr("It goes on running now, and is missing after the next restart."), tr("Don't start")}}};
+    const auto it = kinds.find(op);
+    if (it == kinds.end()) return;
+    const Kind k = *it;
+    const auto go = [this, k, name, id = s->name] { doIt(k.doing.arg(name), k.done.arg(name), [&] { return m_session->act(k.op, id); }); };
+    if (k.title.isEmpty()) return go();
+    sure()->ask({k.title.arg(name, m_name), k.words, k.verb}, go);
+}
+
+void ManageDesk::actOnProcess(bool force)
+{
+    const auto p = m_processes.one();
+    if (!p) return;
+    const QString name = tr("%1 (%2)").arg(QString::fromStdString(fleet::SignerLabel::revealed(p->name))).arg(p->pid);
+    sure()->ask({(force ? tr("Kill %1 on %2?") : tr("End %1 on %2?")).arg(name, m_name), force ? tr("It can't save anything first.") : tr("It is asked to end. On Windows it is ended at once."), force ? tr("Kill") : tr("End")},
+                [this, force, name, pid = p->pid, started = p->started] { doIt(tr("Ending %1…").arg(name), tr("%1 has ended.").arg(name), [&] { return m_session->endProcess(pid, started, force); }); });
+}
+
+void ManageDesk::showLogOf()
+{
+    const auto s = m_services.one();
+    if (!s) return;
+    m_log.setSource(QString::fromStdString(s->name));
+    m_tab = Log;
+    m_log.search();
+    emit changed();
+}
+
+void ManageDesk::drop()
+{
+    m_live = m_asked = false;
+    m_acting = 0;
+    m_tick.stop();
+    m_session.reset();
+    m_stats.clear();
+    m_said.clear();
+    m_services.put({}, {});
+    m_processes.put({}, {});
+    m_log.clear();
+    emit statsChanged();
+    emit changed();
+}
+
+QString ManageDesk::howToCompare(const QString &, const QString &print) const
+{
+    return tr("Run “updraftd fingerprint --config FILE” on the machine itself: it must print %1.\n"
+              "Don't rely on the fleet server or anyone on this connection.").arg(print);
+}
+
+QString ManageDesk::liveHint(bool) const { return m_control ? tr("What you do here is in the machine's history.") : tr("Only to look: nothing can be started or stopped."); }
+
+QString ManageDesk::reason(const QString &code) const
+{
+    if (code == u"busy") return tr("Someone already has them open on this machine.");   // of an action it means something else
+    if (code == u"unsupported") return tr("This machine's agent can't show them.");
+    return code.isEmpty() ? tr("The session ended.") : reasonText(code);
+}
+
+QString ManageDesk::reasonText(const QString &code)
+{
+    static const QHash<QString, QString> words{
+        {"manage-off", tr("The machine's owner has not allowed it (manage.enabled in its agent's settings).")},
+        {"manage-control-off", tr("The machine's owner allows looking only (manage.control in its agent's settings).")},
+        {"cosign", tr("The machine's owner wants two people to sign some commands, so one person may only look.")},
+        {"relay-host", tr("The machine only uses a relay on its own fleet server's address.")},
+        {"key", tr("The machine could not read the key it proves itself with.")},
+        {"unsupported", tr("Not known on this system.")},
+        {"permission", tr("The agent there has no right to that.")},
+        {"own-service", tr("This is Updraft's own service.")},
+        {"own-process", tr("This is Updraft's own process.")},
+        {"system-service", tr("The system needs this one.")},
+        {"system-process", tr("The system needs this one.")},
+        {"no-service", tr("There is no such service any more.")},
+        {"gone", tr("It has ended already.")},
+        {"start-fixed", tr("The system decides whether it starts.")},
+        {"comes-back", tr("It stopped, and the system started it again.")},
+        {"did-not-stay", tr("It started, and ended again. Its log says why.")},
+        {"not-changed", tr("The system did not change it.")},
+        {"busy", tr("It is not done yet. Look again in a moment.")},
+        {"timeout", tr("The machine stopped answering.")},
+        {"failed", tr("The system refused it.")},
+        {"log-ended", tr("The log stopped coming.")},
+        {"view-only", tr("This session is only to look.")},
+        {"ended-here", tr("The agent on the machine stopped.")},
+        {"ended-by-viewer", tr("You ended the session.")},
+        {"expired", tr("The time allowed is up.")},
+        {"no-viewer", tr("The machine waited for this console, which did not join in time.")},
+        {"not-compared", tr("The machine waited for you to compare its key, and gave up. Ask again.")},
+        {"disconnected", tr("The connection was lost.")},
+        {"unreachable", tr("The fleet server's relay cannot be reached.")},
+        {"tls", tr("The certificate of the fleet server's relay is not trusted.")},
+        {"refused", tr("The fleet server's relay does not know this session any more.")},
+        {"taken", tr("Someone else is already in this session.")},
+        {"tampered", tr("The connection was tampered with and closed.")},
+        {"protocol", tr("The other side sent data this console can't read.")},
+        {"not-the-machine", tr("What answered is not this machine: its signature is wrong. Nothing was sent to it.")},
+        {"codes-differ", tr("The keys differ, so what answered was not this machine. Someone may be in between: check the fleet server.")}};
+    return code.isEmpty() ? QString() : words.value(code, tr("It did not work (%1).").arg(code));
+}
+
+} // namespace updraft::fleet_ui

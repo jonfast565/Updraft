@@ -257,6 +257,10 @@ target_include_directories(tst_fuzz_lite PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/lit
 updraft_add_test(tst_computer_details SOURCES model/tst_computer_details.cpp LIBS Updraft::model)
 updraft_add_test(tst_fuzz_desk SOURCES fuzz/tst_fuzz_desk.cpp LIBS Updraft::desk Updraft::desk_relay)
 updraft_add_test(tst_fuzz_terminal SOURCES fuzz/tst_fuzz_terminal.cpp LIBS Updraft::terminal Updraft::fleet)
+updraft_add_test(tst_manage SOURCES manage/tst_manage.cpp manage/ManageRig.h LIBS Updraft::manage Updraft::desk_net Updraft::desk_relay updraft_testsupport)
+updraft_add_test(tst_manage_broker SOURCES manage/tst_manage_broker.cpp manage/ManageRig.h LIBS Updraft::manage Updraft::agent Updraft::desk_net Updraft::desk_relay updraft_testsupport)
+updraft_add_test(tst_managed_system SOURCES agent/tst_managed_system.cpp LIBS Updraft::agent updraft_testsupport)
+updraft_add_test(tst_fuzz_manage SOURCES fuzz/tst_fuzz_manage.cpp LIBS Updraft::manage Updraft::agent Updraft::fleet)
 updraft_add_test(tst_terminal SOURCES terminal/tst_terminal.cpp LIBS Updraft::terminal Updraft::agent Updraft::desk_net Updraft::desk_relay updraft_testsupport)
 if(TARGET updraft_terminal_screen)   # with the console, which needs libvterm
   updraft_add_test(tst_terminal_screen SOURCES terminal/tst_terminal_screen.cpp LIBS Updraft::terminal_screen updraft_testsupport)
@@ -265,7 +269,7 @@ updraft_add_test(tst_relay_link SOURCES desk/tst_relay_link.cpp LIBS Updraft::de
 # The same sessions where a side has no WebSocket: "<machine>,<console>" (support/RelayVia.h).
 foreach(via "sse,sse" "poll,poll" "poll,websocket" "websocket,sse")
   string(REPLACE "," "_" via_name ${via})
-  foreach(suite tst_desk_session tst_terminal)
+  foreach(suite tst_desk_session tst_terminal tst_manage)
     add_test(NAME ${suite}_${via_name} COMMAND ${suite})
     set_tests_properties(${suite}_${via_name} PROPERTIES ENVIRONMENT "UPDRAFT_TEST_RELAY=${via}")
   endforeach()

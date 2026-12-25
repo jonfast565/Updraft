@@ -51,16 +51,22 @@ Json SessionGrant::commonJson(const SessionGrant &g)
     return o.set("session", g.session).set("minutes", g.minutes).set("key", Crypto::toBase64(g.viewerKey)).set("relay", g.relay);
 }
 
+bool SessionGrant::readScope(const Json &o, const std::string &name, bool *control, std::string *why)
+{
+    const std::string &scope = o["scope"].asString();
+    *control = scope == "control";
+    if (*control || scope == "view") return true;
+    if (why) *why = name + ".scope must be view or control";
+    return false;
+}
+
 bool DesktopGrant::read(const Json &o, DesktopGrant *out, std::string *why)
 {
     DesktopGrant g;
     if (!readCommon(o, "desktop", "scope", &g, why)) return false;
-    const std::string &scope = o["scope"].asString();
-    if (scope != "view" && scope != "control") {
-        if (why) *why = "desktop.scope must be view or control";
-        return false;
-    }
-    g.scope = scope == "control" ? Scope::Control : Scope::View;
+    bool control = false;
+    if (!readScope(o, "desktop", &control, why)) return false;
+    g.scope = control ? Scope::Control : Scope::View;
     *out = std::move(g);
     return true;
 }
@@ -71,6 +77,14 @@ bool TerminalGrant::read(const Json &o, TerminalGrant *out, std::string *why)
 {
     TerminalGrant g;
     if (!readCommon(o, "terminal", {}, &g, why)) return false;
+    *out = std::move(g);
+    return true;
+}
+
+bool ManageGrant::read(const Json &o, ManageGrant *out, std::string *why)
+{
+    ManageGrant g;
+    if (!readCommon(o, "manage", "scope", &g, why) || !readScope(o, "manage", &g.control, why)) return false;
     *out = std::move(g);
     return true;
 }
@@ -89,7 +103,8 @@ std::string RelayTicket::make(std::string_view key, std::string_view role, std::
 
 std::string SessionProof::text(std::string_view session, std::string_view viewerKey, std::string_view hostKey, std::string_view machineId, Use use)
 {
-    std::string t = use == Use::Terminal ? "terminal\n" : "desktop\n";
+    static constexpr const char *kUses[] = {"desktop\n", "terminal\n", "manage\n"};
+    std::string t = kUses[std::size_t(use)];
     for (const std::string_view part : {session, viewerKey, hostKey, machineId}) {
         t += char(part.size());   // every part is shorter than 256 bytes; its length keeps two splits from reading alike
         t.append(part);

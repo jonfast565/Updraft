@@ -58,6 +58,7 @@ const std::vector<Rights::Entry> &Rights::table()
         {A::Uninstall,   true,   false,   false},
         {A::Message,     true,   false,   false},
         {A::LocalAccount, true,  false,   false},
+        {A::Manage,      true,   false,   true},
     };
     return kTable;
 }

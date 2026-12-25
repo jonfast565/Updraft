@@ -8,7 +8,7 @@ nothing else, so an agent for an old system needs no more than HTTP requests and
 | Reports, results, script output, install logs | yes | yes | yes | yes |
 | Signed commands (install, roll back, scripts, stop, pause) | at once | at once | at once | at the next report |
 | Console lists, output and logs | at once | at once | at once | every 3 to 15 seconds |
-| Terminals and screen sharing | yes | yes | yes | needs one of the three |
+| Terminals, services and logs, screen sharing | yes | yes | yes | needs one of the three |
 
 Clients try them from left to right. The two ends don't have to match: a machine on long polling works with a console on a WebSocket.
 

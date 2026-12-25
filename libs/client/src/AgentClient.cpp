@@ -264,8 +264,8 @@ void AgentClient::onEvent(const std::string &name, const Json &p)
     } else if (name == "log") {
         loadHistory();
         then([&] { loadWork(); });   // scripts and fetches from the fleet say what they do in the log
-    } else if (name == "terminalNotice") {
-        if (m_listener.terminalNotice) m_listener.terminalNotice(p["text"].asString());
+    } else if (name == "sessionNotice") {
+        if (m_listener.sessionNotice) m_listener.sessionNotice(p["kind"].asString(), p["text"].asString());
     } else if (name == "workChanged") {   // paused, held or going again
         loadWork();
     } else if (name == "policyUpdated" || name == "checkStarted") {

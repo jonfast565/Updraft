@@ -189,6 +189,20 @@ struct UPDRAFT_AGENT_EXPORT AgentConfig {
         int maxMinutes = 60;     // the longest one session may last
         std::string shell;       // absolute path; "" = the account's login shell (Windows: PowerShell)
     } terminal;
+    // What the agent writes in its own record besides what was done to this machine and by whom: this and worse.
+    struct Log {
+        std::string level = "error";   // error, warning or info
+        bool keeps(std::string_view of) const { return rank(of) <= rank(level); }
+        static bool valid(std::string_view l) { return l == "error" || l == "warning" || l == "info"; }
+    private:
+        static int rank(std::string_view l) { return l == "error" ? 0 : l == "warn" || l == "warning" ? 1 : 2; }
+    } log;
+    // This machine's services, processes and log for the console, from signed manage commands. Off until the owner turns it on.
+    struct Manage {
+        bool enabled = false;
+        bool control = false;    // also start, stop and end them, not only look
+        int maxMinutes = 60;
+    } manage;
     // Restarting this machine for a signed restart command (machine-wide agents only). When, and how long the person at it may
     // put it off, is the owner's alone; the command carries neither.
     struct Restart {

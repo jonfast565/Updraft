@@ -39,6 +39,7 @@ std::string CommandQueue::subject(const Command &c)
     if (c.action == CommandAction::Fetch) return c.fetch.name;
     if (c.action == CommandAction::Desktop) return updraft::fleet::DesktopGrant::scopeName(c.desktop.scope);
     if (c.action == CommandAction::Terminal) return {};
+    if (c.action == CommandAction::Manage) return updraft::fleet::ManageGrant::scopeName(c.manage.control);
     if (c.action == CommandAction::Macro) return c.macro.name;
     if (c.action == CommandAction::Message) return c.message.title;
     if (c.action == CommandAction::LocalAccount) return c.localAccount.describe();

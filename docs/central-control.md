@@ -125,7 +125,7 @@ and laid over its `agent.json`.
 
 | | Signed by | Examples |
 |---|---|---|
-| Everyday | the fleet server, for a signed-in admin | schedule, install mode, groups, what is reported, whether scripts, terminals or vendors' installers are allowed at all |
+| Everyday | the fleet server, for a signed-in admin | schedule, install mode, groups, what is reported, whether scripts, terminals, services and logs or vendors' installers are allowed at all |
 | Protected | a person with the right `protected-settings` | anything that names a program, a path, a host or where software comes from: `products`, `source.*`, `terminal.shell`; `desktop.unattended`; and `accounts.enabled` |
 | Software | the fleet server, for the same admin (right `software`) | which software of the catalogue is [assigned](software-portal.md#assigning) there, and which requests were declined. Made from assignments, never set by hand |
 | Only in the machine's own file | nobody | `root_certificate`, `locks`, `report.url`, `machine_id`, `state_dir`, `scope`, proxy, tokens, `netboot`, programs for VMs |
@@ -149,7 +149,7 @@ and laid over its `agent.json`.
 | Mode | Versions, rollouts, recalls | What runs code on a machine |
 |---|---|---|
 | `central` | a signed-in admin asks, the server signs | one person's key |
-| `two-people` | the same | two people's keys for `run-script`, `packages`, `vm`, `netboot`, `macro` and `local-account`. Nobody may open a terminal or a remote desktop: one person in a live session could do alone what needs two |
+| `two-people` | the same | two people's keys for `run-script`, `packages`, `vm`, `netboot`, `macro` and `local-account`. Nobody may open a terminal, a remote desktop, or services and logs to control them: one person in a live session could do alone what needs two |
 | `people` | a person's key; the server's account has no rights | one person's key |
 
 Going back to `central` gives the server its rights again. It does not give people back the live sessions; grant those again to whoever should have them.

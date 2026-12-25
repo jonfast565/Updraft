@@ -60,6 +60,10 @@ const std::vector<SettingsSchema::Entry> &SettingsSchema::entries()
         {"scripts.max_output_kib", E, T::Number, 1, 4096},
         {"terminal.enabled", E, T::Flag},
         {"terminal.max_minutes", E, T::Number, 1, 480},
+        {"log.level", E, T::Choice, 0, 0, {"error", "warning", "info"}},
+        {"manage.enabled", E, T::Flag},
+        {"manage.control", E, T::Flag},                      // as the mouse and keyboard: still a person's right and signature
+        {"manage.max_minutes", E, T::Number, 1, 480},
         {"desktop.enabled", E, T::Flag},
         {"desktop.control", E, T::Flag},
         {"desktop.macros", E, T::Flag},

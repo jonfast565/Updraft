@@ -181,7 +181,7 @@ QList<notify::NotificationCategory> TrayController::notificationCategories()
     return {{"updates", tr("Updates"), tr("An update is ready, scheduled or installed."), true},
             {"problems", tr("Failures and rollbacks"), tr("An update failed or was rolled back."), true},
             {"agent", tr("Agent connection"), tr("The update agent stops responding, or comes back."), true},
-            {"desktop", tr("Screen sharing and terminals"), tr("Someone asks to see or control this screen, or opens a terminal here; how it went."), true},
+            {"desktop", tr("Remote sessions"), tr("Someone asks to see or control this screen, or opens a terminal or the services and logs here; how it went."), true},
             {"messages", tr("Messages"), tr("Someone who runs this computer sends a message. An urgent one always shows."), true},
             {"restart", tr("Restarts"), tr("This computer is going to restart. The last warning always shows."), true}};
 }
@@ -195,9 +195,9 @@ void TrayController::connectNotifications()
 {
     using notify::Severity;
     const auto name = [](const QJsonObject &r) { return QStringLiteral("%1 %2").arg(r.value("product").toString(), r.value("version").toString()); };
-    connect(m_agent, &QtAgentClient::terminalNotice, this, [this](const QString &text) {
+    connect(m_agent, &QtAgentClient::sessionNotice, this, [this](const QString &kind, const QString &text) {
         // each one is told, also when the last one read the same
-        announce("desktop", QStringLiteral("terminal/%1").arg(QDateTime::currentMSecsSinceEpoch()), tr("Terminal"), text, Severity::Warning);
+        announce("desktop", kind + u'/' + QString::number(QDateTime::currentMSecsSinceEpoch()), kind == u"manage" ? tr("Services and logs") : tr("Terminal"), text, Severity::Warning);
     });
     connect(m_agent, &QtAgentClient::approvalNeeded, this, [this, name](const QJsonObject &r) {
         if (!r.value("notify").toBool()) return;   // download-only: nobody is told

@@ -3,6 +3,7 @@
 #include "FleetFields.h"
 #include "MachineSorting.h"
 #include "RolloutResults.h"
+#include "updraft/base/ServiceLog.h"
 #include "updraft/base/Text.h"
 #include "updraft/base/TrustedPath.h"
 #include "updraft/fleet/RuleLanguage.h"
@@ -109,6 +110,7 @@ bool FleetServer::start(std::string *err)
     m_housekeeper = std::make_unique<Housekeeper>(m_lock, *m_retention, *m_audit, m_export.get(), [this] {
         if (m_stopping) return;   // what follows may be gone already
         recheckDesktops();
+        updraft::base::ServiceLog::keepSmall();
         m_care->tick(Time::now());
         m_alerts->tick(Time::now());
         m_signer->tick(Time::now());

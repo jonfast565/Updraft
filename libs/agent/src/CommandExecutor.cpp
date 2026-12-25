@@ -23,6 +23,7 @@ CommandExecutor::Result CommandExecutor::run(const fleet::Command &c)
     case CommandAction::Desktop:
     case CommandAction::Macro: return runDesk(c);
     case CommandAction::Terminal: return runTerminal(c);
+    case CommandAction::Manage: return runManage(c);
     case CommandAction::Restart: return runRestart(c);
     case CommandAction::Collect: return runCollect(c);
     case CommandAction::Wake: return runWake(c);
@@ -123,6 +124,12 @@ CommandExecutor::Result CommandExecutor::runDesk(const fleet::Command &c)
 CommandExecutor::Result CommandExecutor::runTerminal(const fleet::Command &c)
 {
     const std::string why = m_target.startTerminal(c);
+    return why.empty() ? Result{"applied", "started"} : Result{"refused", why};
+}
+
+CommandExecutor::Result CommandExecutor::runManage(const fleet::Command &c)
+{
+    const std::string why = m_target.startManage(c);
     return why.empty() ? Result{"applied", "started"} : Result{"refused", why};
 }
 

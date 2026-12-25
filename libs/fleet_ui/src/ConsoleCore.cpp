@@ -504,7 +504,7 @@ void ConsoleCore::sendCommand(const fleet::Command &given, const keys::KeyRef &k
 bool ConsoleCore::hasResults(const fleet::Command &c)
 {
     using A = fleet::CommandAction;
-    static const QSet<A> others{A::Job, A::Terminal, A::Desktop, A::Wake};
+    static const QSet<A> others{A::Job, A::Terminal, A::Desktop, A::Manage, A::Wake};
     return !others.contains(c.action);
 }
 

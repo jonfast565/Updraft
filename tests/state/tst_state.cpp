@@ -156,6 +156,21 @@ public:
         UPDRAFT_COMPARE(ev.front().message, std::string("b"));
     }
 
+    void onlyTheNewestEventsStay()
+    {
+        ::updraft::test::TempDir dir;
+        StateDb db;
+        REQUIRE(db.open(path(dir)));
+        REQUIRE(db.addEvent("info", "", "first"));
+        db.connection().execute("UPDATE events SET id = 7");
+        REQUIRE(db.addEvent("info", "", "second"));
+        db.connection().execute("UPDATE events SET id = " + std::to_string(6 + StateDb::kMaxEvents) + " WHERE message = 'second'");
+        UPDRAFT_COMPARE(db.recentEvents(10).size(), std::size_t(2));
+        REQUIRE(db.addEvent("info", "", "third"));
+        const auto left = db.recentEvents(10);
+        REQUIRE((left.size() == 2 && left[0].message == "third" && left[1].message == "second"));
+    }
+
     // Rows written by the earlier Qt StateDb read back the same: Qt's ISO reader took these forms too.
     void readsTimesInEveryStoredForm()
     {
@@ -272,6 +287,7 @@ UPDRAFT_CASE(TstState, jobTimesAndTypicalDuration)
 UPDRAFT_CASE(TstState, theLastPolicyIsKept)
 UPDRAFT_CASE(TstState, productsAndEvents)
 UPDRAFT_CASE(TstState, readsTimesInEveryStoredForm)
+UPDRAFT_CASE(TstState, onlyTheNewestEventsStay)
 UPDRAFT_CASE(TstState, settingsReadAsStoredText)
 UPDRAFT_CASE(TstState, policyBytesRoundTrip)
 UPDRAFT_CASE(TstState, journalAndInstallLogKeepOrder)

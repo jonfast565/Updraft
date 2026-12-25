@@ -50,6 +50,7 @@
 #include "updraft/agent/TaskRunner.h"
 #include "updraft/agent/VmRunner.h"
 #include "updraft/agent/DeskBroker.h"
+#include "updraft/agent/ManageBroker.h"
 #include "updraft/agent/TerminalBroker.h"
 #include "updraft/agent/WakeLine.h"
 #include "updraft/agent/WakeSender.h"
@@ -73,7 +74,8 @@ struct AgentIo {
     io::HttpClient &http;
     io::Scheduler &scheduler;          // the engine's thread
     std::function<bool()> metered;     // whether the connection is metered now; empty: never
-    RelayConnector relay = {};         // how to join the fleet server's relay for a terminal; empty: no terminals
+    RelayConnector relay = {};         // how to join the fleet server's relay for a terminal, or for services and logs; empty: none of them
+    manage::Machine::Make machine = {};   // tests: whose services and processes; empty: this one's
 };
 
 // The update engine: polls the signed policy, resolves what each product should run, then executes install /
@@ -153,6 +155,7 @@ public:
     std::string machineId() const { return machineHash(); }   // as the fleet server knows this machine
     std::string startDesk(const fleet::Command &command, const std::string &envelope);
     std::string startTerminal(const fleet::Command &command);
+    std::string startManage(const fleet::Command &command);
     std::string startRestart(const fleet::Command &command);
     std::string startCollect(const fleet::Command &command);
     std::string sendWake(const fleet::Command &command);
@@ -419,7 +422,12 @@ private:
     void finishJob(bool ok, const std::string &state, const std::string &error);
     void failJob(const std::string &phase, const std::string &error);
     void progress(Job &j, const std::string &phase, double phaseFraction, const std::string &detail, base::Json extra = {});
+protected:   // for tests
+    // record: what was done to this machine, by whom, and what came of it; always kept. log: the rest, from the owner's log.level up.
+    void record(const std::string &level, const std::string &product, const std::string &message);
+    void said(const std::string &level, const std::string &product, const std::string &message);
     void log(const std::string &level, const std::string &product, const std::string &message);
+private:
     void pruneCache(const std::string &product);
     PendingRelease pending(const std::string &product) const;   // the release waiting for approval (empty = none)
     void setPending(const std::string &product, const PendingRelease &p);
@@ -491,6 +499,8 @@ private:
     void startVmRunner();
     void startDeskBroker();
     void startTerminalBroker();
+    void startManageBroker();
+    bool wantsTwoPeople() const;                    // for anything
     void startRestartKeeper();
     void startTaskRunner();
     void startMessageKeeper();
@@ -591,6 +601,7 @@ private:
     std::unique_ptr<CommandIntake> m_intake;   // checks fleet commands before anything else sees them
     fleet::SignedBy m_commandSignedBy;
     std::unique_ptr<TerminalBroker> m_terminal;
+    std::unique_ptr<ManageBroker> m_manage;
     Restarter m_restarter;
     std::unique_ptr<RestartKeeper> m_restarts;
     std::unique_ptr<TaskRunner> m_tasks;        // scripts with times of their own
@@ -604,6 +615,7 @@ private:
     std::function<base::TimePoint()> m_now = [] { return base::Time::now(); };
     std::function<bool()> m_metered;
     RelayConnector m_relay;
+    manage::Machine::Make m_machine;
     std::mt19937 m_random{std::random_device{}()};   // poll jitter
     std::function<void(const std::string &)> m_restartHook;
     std::map<int, EventListener> m_eventListeners;

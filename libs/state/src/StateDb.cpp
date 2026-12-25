@@ -192,8 +192,8 @@ std::vector<ProductRecord> StateDb::products() const
 
 bool StateDb::addEvent(const std::string &level, const std::string &product, const std::string &message)
 {
-    return run("INSERT INTO events(ts, level, product, message) VALUES (?, ?, ?, ?)",
-               {now(), level, orNull(product), message});
+    return run("INSERT INTO events(ts, level, product, message) VALUES (?, ?, ?, ?)", {now(), level, orNull(product), message})
+           && run("DELETE FROM events WHERE id <= (SELECT MAX(id) FROM events) - ?", {num(kMaxEvents)});
 }
 
 bool StateDb::queueReport(const std::string &json, int cap)

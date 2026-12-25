@@ -75,6 +75,7 @@ still untested (see "Not verified" below).
 | `libs/live`, `libs/live_server` | the [live channel](docs/live.md): the client's line to the server and the server's hub, over a WebSocket, server-sent events or long polling. The agent and the console use the same one |
 | `libs/ws_client` | a WebSocket client on Boost.Beast (TLS against the system's trusted certificates), used by `libs/live` and `libs/desk_net` |
 | `libs/sealed` | the end-to-end encrypted channel between a console and a machine, shared by screen sharing and terminals |
+| `libs/session`, `libs/manage` | what live sessions share (handshake, time limits), and the one for services, processes and the log ([docs/manage.md](docs/manage.md)) |
 | `libs/terminal`, `libs/terminal_screen` | a shell on a machine (std C++; [docs/terminal.md](docs/terminal.md)): pseudo-terminals on POSIX and Windows (ConPTY) and the two ends of a session, linked by the agent / what the console makes of its output, on libvterm behind a strict filter |
 | `apps/updraft-desk`, `libs/desk_helper` | the agent's helper for a screen nobody sits at (`desktop.unattended`): one session, then it ends (std C++; on a Mac the app `updraft` does it) |
 | `libs/desk`, `libs/desk_net`, `libs/desk_relay` | screen sharing, control and macros (std C++; [docs/desktop.md](docs/desktop.md)): the `Desktop` interface with its macOS, Windows, X11 and Wayland backends, codecs, sessions and macro player / both ends' connection to the relay (WebSocket, server-sent events or long polling) / the fleet server's relay |
@@ -247,7 +248,7 @@ Agent config keys: `scope`, `policy_repo` (+`policy_path`, `policy_ref`), `root_
 `os_packages` (`enabled`, `manager`, `remove`, `upgrade`, `timeout_minutes`), `os_updates` (`enabled`, `timeout_minutes`, `hold`, `max_hold_days`) and `guest_tools` (`auto`) (see [docs/packages.md](docs/packages.md)),
 `vms` (`enabled`, `hypervisors`, `dir`, `templates`, `networks`, `max_vms`, `max_memory_mib`, `max_disk_gib`, `max_cpus`, `max_snapshots`, `max_snapshot_gib`, `pictures`, `vmcli`, `vmrun`, `virsh`, `qemu_img`, `powershell`, `tart`, `vboxmanage`, `proxmox`; see
 [docs/vms.md](docs/vms.md)), `desktop` (`enabled`, `control`, `macros`, `ask`, `unattended`, `max_minutes`, `max_fps`; see
-[docs/desktop.md](docs/desktop.md)), `terminal` (`enabled`, `max_minutes`, `shell`; see [docs/terminal.md](docs/terminal.md)), `accounts` (`enabled`; see [docs/local-accounts.md](docs/local-accounts.md)). A product with `"package": {"name": "open-vm-tools"}` in place of `repo` is a package product.
+[docs/desktop.md](docs/desktop.md)), `terminal` (`enabled`, `max_minutes`, `shell`; see [docs/terminal.md](docs/terminal.md)), `manage` (`enabled`, `control`, `max_minutes`: services, processes and the log; see [docs/manage.md](docs/manage.md)), `log` (`level`: `error`, `warning` or `info`; what the agent writes down besides what was done to the machine), `accounts` (`enabled`; see [docs/local-accounts.md](docs/local-accounts.md)). A product with `"package": {"name": "open-vm-tools"}` in place of `repo` is a package product.
 A machine that has joined a fleet gets most of these from the console. `locks` names those that stay as this file says, singly or by group (`"locks": ["scripts", "terminal.shell"]`, `"*"` for all).
 Automatic installs honour the maintenance window / metered / pause state; manual installs and rollbacks never wait.
 
@@ -616,6 +617,10 @@ rights: root, or SYSTEM on Windows, on a machine-wide agent**. Off by default: `
 Nobody at the machine is asked; the Updraft app there says when one is opened. It is encrypted between the machine and the
 console, over the same relay as screen sharing. **What leaves the machine:** what the shell shows, to the operator who asked, and to
 the fleet server only how it went (duration, bytes typed and shown, never what). See [docs/terminal.md](docs/terminal.md).
+
+**Services, processes and the log.** `"manage": {"enabled": true}` (off by default) lets a signed command look at them live, `"control": true` also start, stop and end them. The machine searches its
+log itself and sends only the newest lines that match. **What leaves the machine:** what is looked at, to the operator who asked, encrypted; to the fleet server only that it was opened and how it
+ended. See [docs/manage.md](docs/manage.md).
 
 **Commands at once (the live channel).** `"report": {"commands": true, "live": true}` keeps a line to the fleet server open, on which it says
 "there is something for you". The agent then makes its ordinary report and gets the signed command with the reply, so a push, a

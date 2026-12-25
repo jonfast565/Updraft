@@ -614,6 +614,21 @@ How it works: [central-control.md](central-control.md#machines).
   (no libei), a character the layout lacks is left out by the desktop without an error. The real capture and input backends have
   not been tried on real machines, nor has the relay been tried under load.
 
+## Services, processes and the log (design review)
+- **Less than a terminal, and still a lot.** With `manage.control`, whoever holds a key that may sign `manage` can stop any service of the machine that isn't Updraft's or the system's: a denial of service,
+  and a way to switch off other protection. It runs no program of the operator's choosing. Without `control` it only reads, but command lines and logs often hold secrets.
+- **`manage.enabled` and `manage.control` are everyday settings**, like `scripts` and `terminal.enabled`: the fleet server may switch them on, and each session still needs a person's key.
+  `"locks": ["manage"]` keeps them as they are.
+- **Names, never commands.** The console sends a typed request: an action from a fixed list and a name or a number. The agent looks the name up in the system's own list first and starts the tools by absolute
+  path with separate arguments, after `--` where they take it, so a name is never read as an option or by a shell. Every message is parsed with limits; both parsers are fuzzed.
+- **Nothing is trusted because it came through the relay.** The handshake is that of a terminal with a use of its own (`SessionProof::Use::Manage`), so neither can be replayed as the other. The machine checks
+  `control` for every action, not only the window.
+- **Memory and traffic are bounded.** A search returns at most 2,000 lines, a line at most 4,000 bytes, and the machine sends no more than 256 KiB that the console hasn't taken. Lines that come faster are counted
+  and left out. A search stops after 45 seconds, so it can't keep a machine busy for long.
+- **Text from the machine is untrusted**: it is plain text in the console, and control and direction characters are made visible.
+- **What stays:** a person at the machine is told, not asked. What was read is not recorded, only that somebody looked.
+- **The agent's own history** leaves out lesser messages from the start (`log.level`), but never who did what: a session, a command and its refusal, an install, a changed account, a new trust file.
+
 ## Terminals (design review)
 - **The widest thing that can be turned on.** With `terminal` on, whoever holds a key that may sign it has a live shell as the agent:
   root or SYSTEM on a machine-wide one. `scripts` allows the same rights, one signed and recorded script at a time; a terminal's

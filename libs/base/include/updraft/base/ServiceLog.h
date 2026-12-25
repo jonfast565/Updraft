@@ -1,0 +1,20 @@
+#pragma once
+#include "updraft/base/Export.h"
+
+#include <cstddef>
+
+namespace updraft::base {
+
+// The file a service manager writes this program's output to (launchd's StandardErrorPath). Nothing else keeps it from
+// growing for ever: systemd's journal has limits of its own, and Windows and Haiku keep none.
+class UPDRAFT_BASE_EXPORT ServiceLog {
+public:
+    static constexpr std::size_t kMost = 1024 * 1024;
+    static constexpr std::size_t kKept = 256 * 1024;
+    // For a program its service manager started: once the file is past kMost, only its newest kKept bytes stay.
+    static void keepSmall();
+    // The same for one open file, from the start of a line on. False when it was left alone.
+    static bool keepSmall(int fd, std::size_t most, std::size_t kept);
+};
+
+} // namespace updraft::base

@@ -38,7 +38,7 @@ client::AgentClient::Listener QtAgentClient::listener()
     };
     l.jobFinished = [this](const base::Json &r) { emit jobFinished(object(r)); };
     l.updateReady = [this](const base::Json &r) { emit updateReady(object(r)); };
-    l.terminalNotice = [this](const std::string &t) { emit terminalNotice(QString::fromStdString(t)); };
+    l.sessionNotice = [this](const std::string &kind, const std::string &t) { emit sessionNotice(QString::fromStdString(kind), QString::fromStdString(t)); };
     l.approvalNeeded = [this](const base::Json &r) { emit approvalNeeded(object(r)); };
     l.requestFailed = [this](const std::string &m, const std::string &e) {
         emit requestFailed(QString::fromStdString(m), QString::fromStdString(e));

@@ -90,6 +90,7 @@ public:
     // One window a machine, which the console's window opens.
     void openDesktop(const QString &machine, const QString &name) { openSession(fleet::CommandAction::Desktop, machine, name); }
     void openTerminal(const QString &machine, const QString &name) { openSession(fleet::CommandAction::Terminal, machine, name); }
+    void openManage(const QString &machine, const QString &name) { openSession(fleet::CommandAction::Manage, machine, name); }
     using OpenSession = std::function<void(fleet::CommandAction kind, const QString &machine, const QString &name)>;
     void setOpenSession(OpenSession open) { m_openSession = std::move(open); }
 

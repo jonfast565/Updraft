@@ -39,6 +39,7 @@ QString SentCommand::describe(const QJsonObject &c)
     if (action == u"vm") return QStringLiteral("VMs: %1").arg(c.value(u"subject").toString());
     if (action == u"desktop") return QStringLiteral("Screen sharing");
     if (action == u"terminal") return QStringLiteral("Terminal %1").arg(c.value(u"subject").toString()).trimmed();
+    if (action == u"manage") return QStringLiteral("Services and logs");
     if (action == u"macro") return QStringLiteral("Macro %1").arg(c.value(u"subject").toString()).trimmed();
     if (action == u"job") return QStringLiteral("Job control: %1").arg(c.value(u"subject").toString());
     return action == u"pause" ? QStringLiteral("Pause") : QStringLiteral("Resume");

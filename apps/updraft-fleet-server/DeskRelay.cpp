@@ -51,8 +51,8 @@ std::string DeskRelay::refusal(const Command &c, updraft::base::TimePoint now) c
 {
     const auto *grant = c.sessionGrant();
     if (!grant) return {};
-    if (!m_relay) return "this server has no relay for desktops and terminals (--desk)";
-    if (c.expires > now + kLongestWait) return "a desktop or terminal command may wait for at most a day";
+    if (!m_relay) return "this server has no relay for live sessions (--desk)";
+    if (c.expires > now + kLongestWait) return "a command for a live session may wait for at most a day";
     return m_relay->hasRoomFor(grant->session) ? "" : "too many sessions are open or waiting, or this one was sent before";
 }
 

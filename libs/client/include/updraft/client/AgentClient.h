@@ -43,7 +43,7 @@ public:
         std::function<void(const std::string &op, const std::string &error, bool pending)> workAnswered;
         std::function<void(const base::Json &result)> jobFinished;     // {product, version, ok, state, error, kind}
         std::function<void(const base::Json &release)> updateReady;    // downloaded and verified; installs at release.installAt
-        std::function<void(const std::string &text)> terminalNotice;     // a terminal was opened here from the fleet console, or ended
+        std::function<void(const std::string &kind, const std::string &text)> sessionNotice;   // a terminal, or services and logs (manage), was opened here from the fleet console, or ended
         std::function<void(const base::Json &release)> approvalNeeded; // {product, version, notes, notify, forceAt, ...}
         std::function<void(const std::string &method, const std::string &error)> requestFailed;
     };

@@ -12,6 +12,7 @@ Item {
     property string chosen
     property int sort: -1
     property bool down: false
+    property bool sortable: true
     property int toned: -1            // the column that has the row's tone
     signal picked(string key)
     signal sortAsked(int column)
@@ -43,6 +44,7 @@ Item {
                     width: table.widthOf(modelData)
                     height: Theme.slim
                     text: modelData.text
+                    enabled: table.sortable
                     focusPolicy: Qt.TabFocus
                     onClicked: table.sortAsked(index)
                     Accessible.role: Accessible.ColumnHeader

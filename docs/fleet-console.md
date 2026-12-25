@@ -776,6 +776,13 @@ session, and needs none to be open. Closing a window with a live session asks fi
 
 The server needs `--desk` and the machine's owner must allow it: see [desktop.md](desktop.md).
 
+## Services and logs
+
+**Services and logs…** on a machine shows its services and processes, live, and searches its log there. To start, stop or end something, ask for **Look, start and stop**.
+The machine's owner must allow it: see [manage.md](manage.md).
+
+![Services](screenshots/manage-2-services-light.png) ![The log](screenshots/manage-5-log-dark.png)
+
 ## Terminal
 
 **Terminal…** on a machine opens a shell there, with all the rights of its agent. When nobody has

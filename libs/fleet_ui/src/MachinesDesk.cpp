@@ -360,6 +360,7 @@ QString MachinesDesk::wakeText() const
 void MachinesDesk::wake() { if (asleep() > 0) m_core->askHowToWake(sleepers()); }
 void MachinesDesk::editAbout() { if (chosen() > 0 && m_core->operatorOrSay()) m_about.begin(m_list.chosen()); }
 void MachinesDesk::terminal() { if (!m_detail.machine().isEmpty()) m_core->openTerminal(m_detail.machine(), m_detail.name()); }
+void MachinesDesk::manage() { if (!m_detail.machine().isEmpty()) m_core->openManage(m_detail.machine(), m_detail.name()); }
 void MachinesDesk::desktop() { if (!m_detail.machine().isEmpty()) m_core->openDesktop(m_detail.machine(), m_detail.name()); }
 
 QVariantList MachinesDesk::results() const

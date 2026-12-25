@@ -105,6 +105,7 @@ public:
     Q_INVOKABLE void wake();
     Q_INVOKABLE void editAbout();
     Q_INVOKABLE void terminal();
+    Q_INVOKABLE void manage();                  // its services, processes and log
     Q_INVOKABLE void desktop();
     Q_INVOKABLE QVariantList results() const;                                      // [{command, text}] all of them had
     Q_INVOKABLE void showResults(const QString &command);

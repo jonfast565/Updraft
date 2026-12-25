@@ -103,6 +103,7 @@ public:
     }
     std::string startDesk(const fleet::Command &c) override { return m_e.startDesk(c, m_envelope); }
     std::string startTerminal(const fleet::Command &c) override { return m_e.startTerminal(c); }
+    std::string startManage(const fleet::Command &c) override { return m_e.startManage(c); }
     std::string startRestart(const fleet::Command &c) override { return m_e.startRestart(c); }
     std::string startCollect(const fleet::Command &c) override { return m_e.startCollect(c); }
     std::string sendWake(const fleet::Command &c) override { return m_e.sendWake(c); }
@@ -211,9 +212,10 @@ AgentEngine::AgentEngine(AgentConfig config, AgentIo io)
       m_pauseTimer(*m_scheduler),
       m_logTimer(*m_scheduler),
       m_metered(std::move(io.metered)),
-      m_relay(std::move(io.relay))
+      m_relay(std::move(io.relay)),
+      m_machine(std::move(io.machine))
 {
-    m_trust = std::make_unique<TrustKeeper>(m_db, m_config, [this](const std::string &level, const std::string &m) { log(level, {}, m); });
+    m_trust = std::make_unique<TrustKeeper>(m_db, m_config, [this](const std::string &level, const std::string &m) { record(level, {}, m); });
     m_catalogue = std::make_unique<Catalogue>(m_db, *m_trust, [this](const std::string &level, const std::string &m) { log(level, {}, m); });
     m_chosen = std::make_unique<Chosen>(m_db);
     m_icons = std::make_unique<SoftwareIcons>(
@@ -222,7 +224,7 @@ AgentEngine::AgentEngine(AgentConfig config, AgentIo io)
     m_intake = std::make_unique<CommandIntake>(m_db, m_config, *m_trust);
     m_identity = std::make_unique<MachineIdentity>(m_config.stateDir);
     m_joining = std::make_unique<Joining>(*m_identity, std::make_unique<io::ScopedHttpClient>(m_sharedHttp), m_config.report.url, m_config.github.userAgent);
-    m_settings = std::make_unique<CentralSettings>(m_config, [this](const std::string &level, const std::string &m) { log(level, {}, m); });
+    m_settings = std::make_unique<CentralSettings>(m_config, [this](const std::string &level, const std::string &m) { record(level, {}, m); });
     m_settingsTimer.setCallback([this] { settingsRound(); });
     m_outbox = makeOutbox();
     {
@@ -287,6 +289,7 @@ AgentEngine::~AgentEngine()
     m_accountKeeper.reset();
     m_desk.reset();
     m_terminal.reset();
+    m_manage.reset();
     m_bundles.reset();
     m_scriptCancel = true;
     if (m_scriptThread.joinable()) m_scriptThread.join();
@@ -318,7 +321,18 @@ PackageCache AgentEngine::packageCache() const
 
 void AgentEngine::log(const std::string &level, const std::string &product, const std::string &message)
 {
+    if (m_config.log.keeps(level)) m_db.addEvent(level, product, message);
+    said(level, product, message);
+}
+
+void AgentEngine::record(const std::string &level, const std::string &product, const std::string &message)
+{
     m_db.addEvent(level, product, message);
+    said(level, product, message);
+}
+
+void AgentEngine::said(const std::string &level, const std::string &product, const std::string &message)
+{
     emitEvent("log", base::Json().set("level", level).set("product", product).set("message", message));
     // the agent's own lines about the running job belong in its install log too
     if (m_job && m_job->logStream && product == m_job->spec.product) m_job->logStream->line("[" + level + "] " + message, level == "error" || level == "warn");
@@ -364,6 +378,7 @@ bool AgentEngine::start(std::string *err)
     startVmRunner();
     startDeskBroker();
     startTerminalBroker();
+    startManageBroker();
     startRestartKeeper();
     startTaskRunner();
     startMessageKeeper();
@@ -509,7 +524,7 @@ void AgentEngine::recoverInterrupted()
             const bool gone = !m_db.product(j.product);   // it was final, and only the job's last line is missing
             const Removal::Result r = gone ? Removal::Result{true, false, {}, {}} : Removal::recover(m_db, j, m_config.stateDir);
             m_db.updateJob(j.id, gone ? "succeeded" : r.rolledBack ? "rolledback" : "failed", "recovered", 0, r.error);
-            log(gone ? "info" : "warn", j.product, gone ? "it was removed" : "removing it was " + r.error);
+            record(gone ? "info" : "warn", j.product, gone ? "it was removed" : "removing it was " + r.error);
             continue;
         }
         const std::string backup = uds::Journal::backupDirFor(m_config.stateDir, j.id);
@@ -517,7 +532,7 @@ void AgentEngine::recoverInterrupted()
         m_db.updateJob(j.id, rep.ok ? "rolledback" : "failed", "recovered", 0,
                        rep.ok ? "interrupted by a restart; changes were rolled back" : base::Text::join(rep.warnings, "; "));
         if (rep.ok) { m_db.clearJournal(j.id); base::Fs::removeTree(backup); }
-        log(rep.ok ? "warn" : "error", j.product,
+        record(rep.ok ? "warn" : "error", j.product,
             "job " + std::to_string(j.id) + " (" + j.fromVer + " -> " + j.toVer + ") was interrupted; "
               + (rep.ok ? std::string("rolled back") : "rollback incomplete: " + base::Text::join(rep.warnings, ";")));
     }
@@ -894,7 +909,7 @@ bool AgentEngine::releaseHeld(const std::string &product, const std::string &v, 
     const Gate g = installGate(product, p);
     if (!g.reason.empty()) { updatePendingGate(product, p, g); return false; }
     if (!p.flag("approved") && installModeFor(product) != "auto")
-        log("info", product, "installing " + v + " without approval: the publisher requires it after " + std::to_string(ti.forceAfterHours) + " hours");
+        record("info", product, "installing " + v + " without approval: the publisher requires it after " + std::to_string(ti.forceAfterHours) + " hours");
     spec.approved = true;   // released: nothing holds it any more
     return true;
 }
@@ -1064,8 +1079,8 @@ void AgentEngine::pump()
     m_job->clock.restart();
     m_job->clock.seedTotalSeconds(m_db.typicalJobSeconds(m_job->spec.product));
     const bool removal = m_job->spec.kind == "uninstall";
-    if (removal) log("info", m_job->spec.product, "removing " + m_job->spec.version);
-    else log("info", m_job->spec.product, m_job->spec.kind + " " + (m_job->from.empty() ? std::string("(none)") : m_job->from) + " -> " + m_job->spec.version
+    if (removal) record("info", m_job->spec.product, "removing " + m_job->spec.version);
+    else record("info", m_job->spec.product, m_job->spec.kind + " " + (m_job->from.empty() ? std::string("(none)") : m_job->from) + " -> " + m_job->spec.version
         + " started" + (m_job->spec.automatic ? " (policy)" : " (manual)"));
     ProductRecord r = rec.value_or(ProductRecord{});
     r.name = m_job->spec.product;
@@ -1202,7 +1217,7 @@ std::string AgentEngine::versionRefusal(const Job &j, const Manifest &m)
     if (const std::string notUndo = undoRefusal(j.spec.product, j.from, j.target); !notUndo.empty())
         return j.spec.version + " does not allow manual downgrades (its release was not published with --allow-downgrade), and this is not an undo "
                "of a recent update: " + notUndo + ". To go back to it anyway, pin it in the policy (updraftctl policy pin)";
-    log("info", j.spec.product, "going back from " + j.from + " to " + j.spec.version + ": allowed as an undo of a recent update");
+    record("info", j.spec.product, "going back from " + j.from + " to " + j.spec.version + ": allowed as an undo of a recent update");
     return {};
 }
 
@@ -1578,7 +1593,7 @@ void AgentEngine::forgetVendorInstall(const std::string &product)
     ProductRecord rec = productRecord(product);
     rec.installedVersion.clear();
     m_db.upsertProduct(rec);
-    log("info", product, "the installed version was removed by its uninstaller");
+    record("info", product, "the installed version was removed by its uninstaller");
 }
 
 void AgentEngine::onInstallDone(int jobId, const uds::RunResult &r)
@@ -1649,7 +1664,7 @@ void AgentEngine::onHealthDone(Job &j, bool ok, const std::string &why)
     finishJob(false, "failed", "health check failed (" + why + ")");
     // Automatic rollback to the previous version, from the package cache when possible.
     if (from.empty()) return;
-    log("warn", product, "rolling back to " + from + " after a failed health check");
+    record("warn", product, "rolling back to " + from + " after a failed health check");
     std::string err;
     m_failedTarget.erase(product);
     enqueue({product, from, "rollback", true}, &err);
@@ -1683,7 +1698,7 @@ void AgentEngine::finishJob(bool ok, const std::string &stdState, const std::str
     const double seconds = j.clock.elapsedMs() / 1000.0;
     queueReport(j, stdState, stdError);
     const std::string took = base::ProgressText::duration(seconds);
-    log(ok ? "info" : "error", j.spec.product,
+    record(ok ? "info" : "error", j.spec.product,
         ok ? j.spec.kind + " to " + j.spec.version + " succeeded in " + took
            : j.spec.kind + " to " + j.spec.version + " " + stdState + " after " + took + ": " + stdError);
     emitEvent("jobFinished", jobFinishedEvent(j, ok, stdState, stdError, seconds));
@@ -1946,7 +1961,7 @@ bool AgentEngine::startScript(const fleet::Command &command)
         const ScriptResult r = ScriptRunner::run(script, o);
         m_scheduler->post([this, id, r] { onScriptDone(id, r); });
     });
-    log("info", {}, "command " + command.id + ": running a " + command.script.interpreter + " script");
+    record("info", {}, "command " + command.id + ": running a " + command.script.interpreter + " script");
     return true;
 }
 
@@ -1963,7 +1978,7 @@ bool AgentEngine::startFetch(const fleet::Command &command)
         queueFetch(command);
         return true;
     }
-    log("info", {}, "command " + command.id + ": fetching " + command.fetch.name);
+    record("info", {}, "command " + command.id + ": fetching " + command.fetch.name);
     runFetch(command.id, command.fetch, 0);
     return true;
 }
@@ -2079,14 +2094,14 @@ void AgentEngine::startPackageRunner()
     host.result = [this](const std::string &id, const PackageJob::Result &r) { reportPackages(id, r); };
     host.save = [this](const std::string &state) { m_db.setSetting("packages.queue", state); };
     host.saveHolds = [this](const std::string &state) { m_db.setSetting("updates.holds", state); };
-    host.log = [this](const std::string &level, const std::string &message) { log(level, {}, message); };
+    host.log = [this](const std::string &level, const std::string &message) { record(level, {}, message); };
     host.changed = [this](const fleet::Packages &p, const PackageJob::Result &r) { systemChanged(p, r); };
     m_packages = std::make_unique<PackageRunner>(*m_scheduler, std::move(o), std::move(host));
     if (!saved.empty()) m_packages->resume(saved);
     m_packages->upkeep(base::Time::now());
     installGuestTools();
     PackageProducts::Host ph;
-    ph.log = [this](const std::string &level, const std::string &product, const std::string &message) { log(level, product, message); };
+    ph.log = [this](const std::string &level, const std::string &product, const std::string &message) { record(level, product, message); };
     ph.setting = [this](const std::string &key) { return m_db.setting(key); };
     ph.setSetting = [this](const std::string &key, const std::string &value) { m_db.setSetting(key, value); };
     ph.installed = [this](const std::string &product, const std::string &version) { return systemInstalled(product, version); };
@@ -2100,7 +2115,7 @@ void AgentEngine::reportPackages(const std::string &commandId, const PackageJob:
     base::Json r;
     r.set("type", "command_result").set("machine", machineHash()).set("command", commandId).set("outcome", result.outcome)
         .set("code", result.code).set("final", true).set("versions", versions);
-    if (!result.detail.empty()) log("warn", {}, "command " + commandId + " (packages): " + result.detail);
+    if (!result.detail.empty()) record("warn", {}, "command " + commandId + " (packages): " + result.detail);
     queueRecord(r);
 }
 
@@ -2121,9 +2136,9 @@ void AgentEngine::installGuestTools()
         log("warn", {}, "guest tools for " + f.hypervisor + " are not running and cannot be installed: " + why);
         return;
     }
-    log("info", {}, "guest tools for " + f.hypervisor + " are not running: installing them");
+    record("info", {}, "guest tools for " + f.hypervisor + " are not running: installing them");
     m_packages->submit("guest tools", p, own, [this, hv = f.hypervisor](const PackageJob::Result &r) {
-        log(r.outcome == "applied" ? "info" : "warn", {}, "guest tools for " + hv + ": " + r.outcome + (r.detail.empty() ? "" : " (" + r.detail + ")"));
+        record(r.outcome == "applied" ? "info" : "warn", {}, "guest tools for " + hv + ": " + r.outcome + (r.detail.empty() ? "" : " (" + r.detail + ")"));
     });
 }
 
@@ -2180,7 +2195,7 @@ void AgentEngine::startVmRunner()
     };
     host.save = [this](const std::string &registry) { m_db.setSetting("vms.registry", registry); };
     host.running = [this](const std::string &id) { m_db.setSetting("vms.running", id); };
-    host.log = [this](const std::string &level, const std::string &message) { log(level, {}, message); };
+    host.log = [this](const std::string &level, const std::string &message) { record(level, {}, message); };
     m_vms = std::make_unique<VmRunner>(*m_scheduler, std::move(o), std::move(host), m_db.setting("vms.registry"));
     m_vms->resume(m_db.setting("vms.running"));
 }
@@ -2199,7 +2214,7 @@ void AgentEngine::startDeskBroker()
     host.trust = [this](const fleet::SignedBy &by) { return m_trust->trustFor(by); };
     host.chunk = [this](const std::string &id, const ScriptChunk &c) { onScriptChunk(id, c); };
     host.result = [this](const std::string &id, const std::string &outcome, const std::string &code) { reportSession(id, outcome, code); };
-    host.log = [this](const std::string &level, const std::string &message) { log(level, {}, message); };
+    host.log = [this](const std::string &level, const std::string &message) { record(level, {}, message); };
     host.changed = [this] { emitEvent("deskChanged", base::Json::Object()); };
     host.nobody = &ConsoleUser::nobody;
     host.openApp = [this] { return SessionApp::start(m_config.scope, m_config.ipcName); };
@@ -2211,7 +2226,7 @@ void AgentEngine::startDeskBroker()
     m_desk = std::make_unique<DeskBroker>(*m_scheduler, std::move(o), std::move(host));
 }
 
-// The final result of a desktop or terminal command: how its session went.
+// The final result of a command for a live session: how its session went.
 void AgentEngine::reportSession(const std::string &id, const std::string &outcome, const std::string &code)
 {
     base::Json r;
@@ -2226,13 +2241,30 @@ void AgentEngine::startTerminalBroker()
     if (!m_config.terminal.enabled) return;
     TerminalBroker::Options o{m_config.terminal, m_config.report.url, machineHash(), m_identity.get(),
                               [this](const std::string &session) { return ticketFor(session); },
-                              [this] { return m_trust->trust().file() && !m_trust->trust().file()->cosign.empty(); }, m_relay};
+                              [this] { return wantsTwoPeople(); }, m_relay};
     TerminalBroker::Host host;
     host.chunk = [this](const std::string &id, const ScriptChunk &c) { onScriptChunk(id, c); };
     host.result = [this](const std::string &id, const std::string &outcome, const std::string &code) { reportSession(id, outcome, code); };
-    host.log = [this](const std::string &level, const std::string &message) { log(level, {}, message); };
-    host.notice = [this](const std::string &text) { emitEvent("terminalNotice", base::Json().set("text", text)); };
+    host.log = [this](const std::string &level, const std::string &message) { record(level, {}, message); };
+    host.notice = [this](const std::string &text) { emitEvent("sessionNotice", base::Json().set("kind", "terminal").set("text", text)); };
     m_terminal = std::make_unique<TerminalBroker>(*m_scheduler, std::move(o), std::move(host));
+}
+
+bool AgentEngine::wantsTwoPeople() const { return m_trust->trust().file() && !m_trust->trust().file()->cosign.empty(); }
+
+std::string AgentEngine::startManage(const fleet::Command &command) { return m_manage ? m_manage->start(command, m_commandSignedBy) : "manage-off"; }
+
+void AgentEngine::startManageBroker()
+{
+    if (!m_config.manage.enabled) return;
+    ManageBroker::Options o{m_config.manage, m_config.report.url, machineHash(), m_identity.get(),
+                            [this](const std::string &session) { return ticketFor(session); }, [this] { return wantsTwoPeople(); }, m_relay, m_machine};
+    ManageBroker::Host host;
+    host.chunk = [this](const std::string &id, const ScriptChunk &c) { onScriptChunk(id, c); };
+    host.result = [this](const std::string &id, const std::string &outcome, const std::string &code) { reportSession(id, outcome, code); };
+    host.log = [this](const std::string &level, const std::string &message) { record(level, {}, message); };
+    host.notice = [this](const std::string &text) { emitEvent("sessionNotice", base::Json().set("kind", "manage").set("text", text)); };
+    m_manage = std::make_unique<ManageBroker>(*m_scheduler, std::move(o), std::move(host));
 }
 
 std::string AgentEngine::startRestart(const fleet::Command &command)
@@ -2256,7 +2288,7 @@ std::string AgentEngine::startCollect(const fleet::Command &command)
 {
     if (!m_bundles) return "collect-off";
     const std::string why = m_bundles->start(command.id, command.collect, m_commandSignedBy.keys());
-    if (why.empty()) log("info", {}, "command " + command.id + ": collecting " + command.collect.describe() + " for " + m_commandSignedBy.describe());
+    if (why.empty()) record("info", {}, "command " + command.id + ": collecting " + command.collect.describe() + " for " + m_commandSignedBy.describe());
     return why;
 }
 
@@ -2299,11 +2331,11 @@ void AgentEngine::startRestartKeeper()
     host.restart = m_restarter.restart;
     host.busy = [this] { return workInTheWay(); };
     host.line = [this](const std::string &id, std::int64_t seq, const std::string &text) {
-        log("info", {}, "command " + id + " (restart): " + base::Text::trimmed(text));
+        record("info", {}, "command " + id + " (restart): " + base::Text::trimmed(text));
         onScriptChunk(id, {seq, "out", text});
     };
     host.result = [this](const std::string &id, const std::string &outcome, const std::string &code, const std::string &detail) {
-        log(outcome == "applied" ? "info" : "warn", {}, "command " + id + " (restart): " + outcome + " (" + code + ")" + (detail.empty() ? "" : ": " + detail));
+        record(outcome == "applied" ? "info" : "warn", {}, "command " + id + " (restart): " + outcome + " (" + code + ")" + (detail.empty() ? "" : ": " + detail));
         reportSession(id, outcome, code);
     };
     host.save = [this](const std::string &state) { m_db.setSetting("restart.plan", state); };
@@ -2337,7 +2369,7 @@ void AgentEngine::startTaskRunner()
         m_scheduler->post([this] { flushReports(); });
     };
     host.save = [this](const std::string &state) { m_db.setSetting("scripts.tasks", state); };
-    host.log = [this](const std::string &level, const std::string &message) { log(level, {}, message); };
+    host.log = [this](const std::string &level, const std::string &message) { record(level, {}, message); };
     m_tasks = std::make_unique<TaskRunner>(*m_scheduler, machineHash(), std::move(host));
     m_tasks->resume(m_db.setting("scripts.tasks"));
 }
@@ -2364,7 +2396,7 @@ void AgentEngine::startAccountKeeper()
     AccountKeeper::Host host;
     host.save = [this, kRunning](const std::string &ids) { m_db.setSetting(kRunning, ids); };
     host.result = [this](const std::string &id, const AccountSystem::Outcome &o) {
-        log(o.outcome == "applied" ? "info" : "warn", {}, "command " + id + " (local-account): " + o.outcome + (o.code.empty() ? "" : " (" + o.code + ")"));
+        record(o.outcome == "applied" ? "info" : "warn", {}, "command " + id + " (local-account): " + o.outcome + (o.code.empty() ? "" : " (" + o.code + ")"));
         reportSession(id, o.outcome, o.code);
         if (m_accounts) m_accounts->forget();
         maybeQueueAccounts();
@@ -2383,7 +2415,7 @@ void AgentEngine::startMessageKeeper()
     MessageKeeper::Host host;
     host.now = [this] { return m_now(); };
     host.result = [this](const std::string &id, const std::string &outcome, const std::string &code) {
-        log("info", {}, "command " + id + " (message): " + code);
+        record("info", {}, "command " + id + " (message): " + code);
         reportSession(id, outcome, code);
         m_scheduler->post([this] { flushReports(); });
     };
@@ -2403,7 +2435,7 @@ std::string AgentEngine::netbootRefusal(const fleet::Netboot &netboot) const
 bool AgentEngine::startNetboot(const fleet::Command &command)
 {
     if (!netbootRefusal(command.netboot).empty()) return false;
-    log("info", {}, "command " + command.id + ": " + std::to_string(command.netboot.profiles.size()) + " boot profile(s)");
+    record("info", {}, "command " + command.id + ": " + std::to_string(command.netboot.profiles.size()) + " boot profile(s)");
     m_bootServer->setPlan(command.id, command.expires, command.netboot);
     return true;
 }
@@ -2427,7 +2459,7 @@ void AgentEngine::startBootServer()
     host.result = [this](const std::string &id, const std::string &outcome, const std::string &code, const std::string &detail) {
         base::Json r;
         r.set("type", "command_result").set("machine", machineHash()).set("command", id).set("outcome", outcome).set("code", code).set("final", true);
-        log(outcome == "applied" ? "info" : "warn", {}, "command " + id + " (netboot): " + outcome + (code.empty() ? "" : " (" + code + ")") +
+        record(outcome == "applied" ? "info" : "warn", {}, "command " + id + " (netboot): " + outcome + (code.empty() ? "" : " (" + code + ")") +
             (detail.empty() ? "" : ": " + detail));
         queueRecord(r);
     };
@@ -2448,7 +2480,7 @@ void AgentEngine::finishSavedNetboot(const base::Json &saved, const std::string 
     if (id.empty()) return;
     base::Json r;
     r.set("type", "command_result").set("machine", machineHash()).set("command", id).set("outcome", outcome).set("code", code).set("final", true);
-    log("warn", {}, "command " + id + " (netboot): " + outcome + " (" + code + ")");
+    record("warn", {}, "command " + id + " (netboot): " + outcome + " (" + code + ")");
     queueRecord(r);
 }
 
@@ -2506,7 +2538,7 @@ void AgentEngine::onScriptDone(const std::string &commandId, const ScriptResult 
         .set("code", result.code()).set("final", true).set("exit_code", result.exitCode).set("timed_out", result.timedOut)
         .set("bytes", result.bytes).set("truncated", result.truncated).set("checks", std::move(checks));
     if (!result.error.empty()) log("warn", {}, "command " + commandId + ": " + result.error);
-    log("info", {}, "command " + commandId + " (run-script): " + result.outcome() + (result.code().empty() ? "" : " (" + result.code() + ")"));
+    record("info", {}, "command " + commandId + " (run-script): " + result.outcome() + (result.code().empty() ? "" : " (" + result.code() + ")"));
     queueRecord(r);
 }
 
@@ -2523,7 +2555,7 @@ void AgentEngine::handleCommands(const base::Json &envelopes)
         auto v = m_intake->take(bytes, base::Time::now());
         if (v.notForThisMachine) continue;
         if (!v.command) {
-            log("warn", {}, "ignored a command: " + v.error);
+            record("warn", {}, "ignored a command: " + v.error);
             if (const auto r = m_intake->refusal(v, bytes, base::Time::now())) queueRecord(*r);
             continue;
         }
@@ -2557,7 +2589,7 @@ void AgentEngine::settleLateInstalls()
         CommandExecutor::Result r{"refused", "expired"};
         if (base::Time::now() < l.command.expires) r = CommandExecutor(target).run(fleet::VerifiedCommand{.command = l.command, .signedBy = l.by});
         setCommandSignedBy({});
-        log("info", l.command.product, "command " + l.command.id + " (install), after a look at the catalogue: " + r.outcome + (r.code.empty() ? "" : " (" + r.code + ")"));
+        record("info", l.command.product, "command " + l.command.id + " (install), after a look at the catalogue: " + r.outcome + (r.code.empty() ? "" : " (" + r.code + ")"));
         queueCommandResult(l.command.id, r.outcome, r.code, l.by);
         m_scheduler->post([this] { flushReports(); });
     }
@@ -2614,7 +2646,7 @@ void AgentEngine::settingsRound()
 
 void AgentEngine::reloadWhenIdle()
 {
-    const bool inUse = (m_desk && m_desk->active()) || (m_terminal && m_terminal->active());
+    const bool inUse = (m_desk && m_desk->active()) || (m_terminal && m_terminal->active()) || (m_manage && m_manage->active());
     if (busy() || inUse || !workInTheWay().empty()) return m_settingsTimer.start(std::min(m_settingsEvery, std::chrono::milliseconds(15000)));
     m_reloadWanted = false;
     log("info", {}, "the agent starts again with new settings");
@@ -2641,7 +2673,7 @@ void AgentEngine::serverAnswered(const base::Json &answer)
     if (m_tickets.size() > 64) m_tickets.clear();
     for (const auto &[session, ticket] : answer["tickets"].object()) m_tickets[session] = ticket.asString();
     m_joining->renewIfDue(base::Time::now(), [this](const Joining::Result &r) {
-        log(r.ok ? "info" : "warn", {}, r.ok ? "this machine has a new key" : "this machine could not renew its key: " + r.message);
+        record(r.ok ? "info" : "warn", {}, r.ok ? "this machine has a new key" : "this machine could not renew its key: " + r.message);
     });
 }
 
@@ -2668,7 +2700,7 @@ void AgentEngine::joinFleet()
             return log("warn", {}, "this machine could not join the fleet: " + r.message);
         }
         base::Fs::remove(file);
-        log("info", {}, "this machine has joined the fleet");
+        record("info", {}, "this machine has joined the fleet");
         const std::string left = m_config.enrolCode.empty() || m_config.file.empty() ? std::string() : Enrolment::dropCode(m_config.file);
         if (!left.empty()) log("warn", {}, "the enrolment code is still in " + m_config.file + ": " + left);
         m_config.enrolCode.clear();
@@ -2811,7 +2843,7 @@ std::string AgentEngine::holdMessage(const std::string &version, const std::stri
 void AgentEngine::acceptLicense(const std::string &product, const std::string &licence)
 {
     if (!m_acceptedLicenses[product].insert(licence).second) return;
-    log("info", product, ("licence \"" + licence + "\" accepted by a signed command"));
+    record("info", product, ("licence \"" + licence + "\" accepted by a signed command"));
 }
 
 bool AgentEngine::launchInstaller(const std::string &product, const std::string &version, std::string *err)
@@ -2841,7 +2873,7 @@ bool AgentEngine::launchInstaller(const std::string &product, const std::string 
     PendingRelease np = p;
     np.setTime("launchedAt", m_now());
     setPending(product, np);
-    log("info", product, ("started the " + v->toString() + " installer; Updraft cannot see how it ends"));
+    record("info", product, ("started the " + v->toString() + " installer; Updraft cannot see how it ends"));
     return true;
 }
 
@@ -2866,11 +2898,11 @@ bool AgentEngine::approveNow(const std::string &product, const std::string &v, P
 {
     const base::TimePoint now = m_now();
     if (const base::TimePoint fl = publisherNext(product, now); fl > now)
-        log("info", product, ("installing " + v + " now although the publisher scheduled it for " + StoredValues::localMinuteText(fl) + " (a manual install)"));
+        record("info", product, ("installing " + v + " now although the publisher scheduled it for " + StoredValues::localMinuteText(fl) + " (a manual install)"));
     if (!install(product, v, err)) return false;   // a manual job: runs at once, outside any maintenance window
     p.set("approved", true).set("when", "now");
     setPending(product, p);
-    log("info", product, (v + " approved: installing now"));
+    record("info", product, (v + " approved: installing now"));
     return true;
 }
 
@@ -2883,7 +2915,7 @@ bool AgentEngine::approveForWindow(const std::string &product, const std::string
     }
     p.set("approved", true).set("when", "window");
     setPending(product, p);
-    log("info", product, (v + " approved: installing in the next maintenance window"));
+    record("info", product, (v + " approved: installing in the next maintenance window"));
     reevaluate();
     emitEvent("stateChanged", status());
     return true;
@@ -2896,7 +2928,7 @@ bool AgentEngine::approveAt(const std::string &product, const std::string &v, Pe
     p.set("approved", true).setTime("when", at);
     setPending(product, p);
     const base::TimePoint floor = publisherNext(product, now);
-    log("info", product, (v + " approved: installing at " + StoredValues::localMinuteText(at)
+    record("info", product, (v + " approved: installing at " + StoredValues::localMinuteText(at)
         + (floor > at ? " (not before " + StoredValues::localMinuteText(floor) + ", the publisher's date)" : std::string())));
     reevaluate();
     emitEvent("stateChanged", status());
@@ -2916,7 +2948,7 @@ bool AgentEngine::skip(const std::string &product, const std::string &version, s
         if (rec.state == "awaiting-approval") rec.state = "idle";
         m_db.upsertProduct(rec);
     }
-    log("info", product, ("version " + v + " skipped; a newer version will be offered again"));
+    record("info", product, ("version " + v + " skipped; a newer version will be offered again"));
     pruneCache(product);
     emitEvent("stateChanged", status());
     return true;

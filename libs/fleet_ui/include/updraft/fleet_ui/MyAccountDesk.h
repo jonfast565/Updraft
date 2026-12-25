@@ -1,6 +1,7 @@
 #pragma once
 #include "updraft/fleet_ui/ConsoleCore.h"
 #include "updraft/fleet_ui/SessionsList.h"
+#include "updraft/keys/KeyRing.h"
 
 namespace updraft::fleet_ui {
 
