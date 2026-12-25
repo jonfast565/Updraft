@@ -72,7 +72,7 @@ std::vector<std::string> QemuHost::runArgs(const Vm &vm, const std::string &name
     if (vm.bootDisk) a.insert(a.end(), {"-drive", "if=none,id=boot,format=raw,readonly=on,file=" + file(kBoot),
                                         "-device", windows ? "nvme,serial=boot,drive=boot,bootindex=2" : "virtio-blk-pci,drive=boot,bootindex=2"});
     a.insert(a.end(), {"-netdev", "user,id=net", "-device", std::string(windows ? "e1000e" : "virtio-net-pci") + ",netdev=net,romfile=,mac=" + vm.mac,
-                       "-device", "virtio-rng-pci", "-device", windows ? "ramfb" : "virtio-gpu-pci", "-device", "qemu-xhci", "-device", "usb-kbd", "-device", "usb-tablet",
+                       "-device", "virtio-rng-pci", "-device", "ramfb", "-device", "qemu-xhci", "-device", "usb-kbd", "-device", "usb-tablet",
                        "-serial", "null", "-monitor", "none", "-display", "none", "-qmp", "unix:" + file(kSocket) + ",server=on,wait=off"});
     return a;
 }

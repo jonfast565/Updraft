@@ -157,6 +157,7 @@ private:
     std::string set(const std::string &vmx, const std::string &key, const std::string &value);
     VmCreated cloned(const VmCreate &c, const std::string &vmx);
     std::string detachBootDisk(const std::string &vmx);
+    std::string oneCard(const std::string &vmx);
     std::string attachBootDisk(const std::string &vmx, const std::string &image);
     std::string snapshotVerb(const std::string &verb, const std::string &vmx, const std::string &name);
     static std::string withoutPaths(std::string said, const std::string &vmx);

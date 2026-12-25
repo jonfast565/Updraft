@@ -165,6 +165,7 @@ std::string LibvirtXml::clone(const std::string &templateXml, const VmCreate &c,
     W::with(d, "uuid", {}, vm.uuid);
     d.child("os").remove_child("nvram");   // the template's own boot variables: libvirt makes new ones
     std::string target = "vda", bus = "virtio";
+    const std::string card = devices.child("interface").child("model").attribute("type").as_string("virtio");   // the kind its system knows
     for (pugi::xml_node n = devices.first_child(), next; n; n = next) {
         next = n.next_sibling();
         const std::string kind = n.name();
@@ -180,7 +181,7 @@ std::string LibvirtXml::clone(const std::string &templateXml, const VmCreate &c,
     while (d.child("os").remove_child("boot")) {}
     W::disk(devices, vm.disk, "qcow2", target.c_str(), bus.c_str(), "1");
     if (!vm.bootDisk.empty()) W::disk(devices, vm.bootDisk, "qcow2", (target.substr(0, 2) + "z").c_str(), bus.c_str(), "2");
-    W::network(devices, c, "virtio");
+    W::network(devices, c, card.c_str());
     return W::text(doc);
 }
 

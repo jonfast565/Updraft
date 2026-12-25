@@ -28,7 +28,8 @@ struct UPDRAFT_AGENT_EXPORT OwnedVm {
     // Not the VM's state: someone may have used the hypervisor since. "" = not known (a record from before).
     std::string lastOp;
     std::optional<VmSnapshotList> snapshots = std::nullopt;   // as the hypervisor last listed them; nullopt = not known
-    bool bootDisk = false;   // it was made with an iPXE boot disk
+    bool bootDisk = false;   // it was made with an iPXE boot disk or a seed disk
+    bool seeded = false;     // cloud-init set it up, which ties its network settings to its MAC: a copy needs a seed disk of its own
 };
 
 class UPDRAFT_AGENT_EXPORT VmRunner {

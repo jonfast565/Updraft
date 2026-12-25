@@ -49,6 +49,7 @@ public:
 private:
     std::optional<Info> info(const std::string &vm, std::string *why = nullptr);
     std::string call(const Exec &exec, const std::vector<std::string> &args, const std::string &folder = {});
+    std::string attachBootDisk(const std::string &image, const std::string &uuid, const std::string &folder);
     std::string dropSharedFolders(const std::string &uuid, const std::string &folder);
     std::string fromTemplate(const VmCreate &c, const std::string &uuid, const std::string &folder);
     std::string fromSpec(const VmCreate &c, const std::string &uuid, const std::string &folder);

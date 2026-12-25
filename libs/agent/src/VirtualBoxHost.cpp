@@ -183,30 +183,23 @@ std::string VirtualBoxHost::fromSpec(const VmCreate &c, const std::string &uuid,
     if (arm || !windows) set.insert(set.end(), {"--rtc-use-utc", "on"});
     const std::vector<std::string> net = networkArgs(c.network.virtualbox, c.entry.mac);
     set.insert(set.end(), net.begin(), net.end());
-    set.insert(set.end(), {"--nic-type1", arm && windows ? "usbnet" : "82540EM"});
+    set.insert(set.end(), {"--nic-type1", arm && windows ? "usbnet" : c.disk.empty() || windows ? "82540EM" : "virtio"});
     if (const std::string why = call(m_exec, set, folder); !why.empty()) return why;
     return addDisks(c, uuid, folder);
 }
 
 std::string VirtualBoxHost::addDisks(const VmCreate &c, const std::string &uuid, const std::string &folder)
 {
-    const std::string disk = VmFolder::file(folder, "disk.vdi"), boot = VmFolder::file(folder, "boot.vdi");
-    const auto attach = [&](const char *port, const std::string &file) {
-        return std::vector<std::string>{"storageattach", uuid, "--storagectl", kController, "--port", port, "--device", "0", "--type", "hdd", "--medium", file};
-    };
+    const std::string disk = VmFolder::file(folder, "disk.vdi");
     if (!c.disk.empty())
         if (const std::string why = takeDisk(c.disk, disk); !why.empty()) return why;
     std::vector<std::vector<std::string>> steps{
         {"storagectl", uuid, "--name", kController, "--add", "sata", "--controller", "IntelAhci", "--portcount", "2"},
-        attach("0", disk)};
+        {"storageattach", uuid, "--storagectl", kController, "--port", "0", "--device", "0", "--type", "hdd", "--medium", disk}};
     if (c.disk.empty()) steps.insert(steps.begin(), {"createmedium", "disk", "--filename", disk, "--size", std::to_string(c.entry.spec->diskGib * 1024), "--format", "VDI"});
-    if (!c.bootDisk.empty()) {
-        steps.push_back({"convertfromraw", c.bootDisk, boot, "--format", "VDI"});
-        steps.push_back(attach("1", boot));
-    }
     for (const auto &step : steps)
         if (const std::string why = call(m_exec, step, folder); !why.empty()) return why;
-    return {};
+    return c.bootDisk.empty() ? std::string() : attachBootDisk(c.bootDisk, uuid, folder);
 }
 
 // A copy of its disks, with a hardware id of its own. Its other network cards are taken out: a command names one network.
@@ -226,7 +219,15 @@ std::string VirtualBoxHost::fromTemplate(const VmCreate &c, const std::string &u
     if (why = call(m_exec, set, folder); !why.empty()) return why;
     if (!c.entry.fromVm.empty()) return dropSharedFolders(uuid, folder);
     if (c.sourceId.empty()) return {};
-    return detachBootDisk(uuid, folder);
+    why = detachBootDisk(uuid, folder);
+    return why.empty() && !c.bootDisk.empty() ? attachBootDisk(c.bootDisk, uuid, folder) : why;
+}
+
+std::string VirtualBoxHost::attachBootDisk(const std::string &image, const std::string &uuid, const std::string &folder)
+{
+    const std::string boot = VmFolder::file(folder, "boot.vdi");
+    const std::string why = call(m_exec, {"convertfromraw", image, boot, "--format", "VDI"}, folder);
+    return why.empty() ? call(m_exec, {"storageattach", uuid, "--storagectl", kController, "--port", "1", "--device", "0", "--type", "hdd", "--medium", boot}, folder) : why;
 }
 
 // The original's iPXE boot disk, which was copied with the others.

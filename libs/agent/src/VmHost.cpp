@@ -108,13 +108,14 @@ std::vector<std::pair<std::string, std::string>> FusionHost::entries(const VmCre
         e.insert(e.end(), {{"memsize", std::to_string(v.spec->memoryMib)}, {"numvcpus", std::to_string(v.spec->cpus)}, {"firmware", "efi"},
                            {"nvme0.present", "TRUE"}, {"nvme0:0.present", "TRUE"}, {"nvme0:0.fileName", v.name + ".vmdk"}});
     }
-    // Windows on arm64 has no e1000e driver, and iPXE and wimboot are not signed for Secure Boot
+    // Windows on arm64 and the small kernels of cloud images have no e1000e driver; iPXE and wimboot are not signed for Secure Boot
     const bool windows = fromSpec && v.spec->guest == "windows";
     if (windows) e.push_back({"uefi.secureBoot.enabled", "FALSE"});
     const std::string &net = c.network.fusion;
     const bool custom = net.starts_with("vmnet");
-    e.insert(e.end(), {{"ethernet0.present", "TRUE"}, {"ethernet0.virtualDev", windows ? "vmxnet3" : "e1000e"},
-                       {"ethernet0.connectionType", custom ? "custom" : net}});
+    e.push_back({"ethernet0.present", "TRUE"});
+    if (fromSpec) e.push_back({"ethernet0.virtualDev", windows || !c.disk.empty() ? "vmxnet3" : "e1000e"});   // a copy keeps the kind its system knows
+    e.push_back({"ethernet0.connectionType", custom ? "custom" : net});
     if (custom) e.push_back({"ethernet0.vnet", net});
     e.insert(e.end(), {{"ethernet0.addressType", "static"}, {"ethernet0.address", v.mac}});
     if (!c.bootDisk.empty())
@@ -174,8 +175,23 @@ VmCreated FusionHost::cloned(const VmCreate &c, const std::string &vmx)
         return {{}, {}, "tool", withoutPaths(withoutPaths(failure("vmrun clone", o), vmx), from)};
     }
     std::string why = c.sourceId.empty() ? std::string() : detachBootDisk(vmx);
-    if (!c.entry.fromVm.empty()) why = set(vmx, "isolation.tools.hgfs.disable", "TRUE");   // the folders its owner shares with the original
+    if (why.empty()) why = oneCard(vmx);
+    if (why.empty() && !c.entry.fromVm.empty()) why = set(vmx, "isolation.tools.hgfs.disable", "TRUE");   // the folders its owner shares with the original
     return {vmx, {}, why.empty() ? "" : "tool", why};
+}
+
+// A copy is on the one network the command names, not on others the original has.
+std::string FusionHost::oneCard(const std::string &vmx)
+{
+    const std::string text = Fs::readFile(vmx, 1 << 20).value_or("");
+    if (vmxValue(text, "ethernet0.virtualDev").empty())
+        if (const std::string why = set(vmx, "ethernet0.virtualDev", "e1000e"); !why.empty()) return why;
+    for (int n = 1; n < 10; ++n) {
+        const std::string card = "ethernet" + std::to_string(n) + ".present";
+        if (Text::lower(vmxValue(text, card)) != "true") continue;
+        if (const std::string why = set(vmx, card, "FALSE"); !why.empty()) return why;
+    }
+    return {};
 }
 
 // The original's iPXE boot disk, which Fusion copied under a name of its own ("updraft-boot-cl1.vmdk").
@@ -485,13 +501,10 @@ set mode of item 1 of nics to bridged
 set host interface of item 1 of nics to bridgeIf
 end if
 set network interfaces of cfg to nics
-if bootImage is not "" then
 set driveList to drives of cfg
-set end of driveList to {removable:false, source:bootFile}
-set drives of cfg to driveList
-end if
-set driveList to drives of cfg
-if dropBoot is "yes" and (count of driveList) is 2 then set drives of cfg to {item 1 of driveList}
+if dropBoot is "yes" and (count of driveList) is 2 then set driveList to {item 1 of driveList}
+if bootImage is not "" then set end of driveList to {removable:false, source:bootFile}
+if bootImage is not "" or dropBoot is "yes" then set drives of cfg to driveList
 update configuration of vm with cfg
 set cfg to configuration of vm
 on error why

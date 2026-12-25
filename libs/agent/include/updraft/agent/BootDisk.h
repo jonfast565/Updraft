@@ -21,6 +21,7 @@ public:
     static std::string write(const std::string &path, fleet::BootProfile::Arch arch, const std::string &ipxeEfi, const std::string &bootUrl);
 
     // A disk by the name CIDATA with the owner's cloud-init file, which the system in a cloud image looks for when it starts for the first time.
+    // Without a file it says only the name: enough for cloud-init to take a copied VM for a new one.
     static std::string writeSeed(const std::string &path, const std::string &vmName, const std::string &userDataFile);
     static constexpr std::size_t kMaxSeed = 1 << 20;
 

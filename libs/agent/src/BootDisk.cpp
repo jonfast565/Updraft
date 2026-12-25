@@ -50,7 +50,7 @@ std::string BootDisk::writeSeed(const std::string &path, const std::string &vmNa
     (void)path; (void)vmName; (void)userDataFile;
     return "seed disks are not made on Windows";
 #else
-    const auto userData = Fs::readFile(userDataFile, kMaxSeed);
+    const auto userData = userDataFile.empty() ? std::optional<std::string>("#cloud-config\n{}\n") : Fs::readFile(userDataFile, kMaxSeed);
     if (!userData || userData->empty()) return "the seed file is missing, empty or larger than 1 MiB";
     const base::ScratchDir scratch;
     const std::string dir = scratch.path() + "/disk";

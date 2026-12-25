@@ -77,7 +77,7 @@ std::vector<OwnedVm> VmRunner::registryFrom(const std::string &json)
     const auto o = Json::parse(json);
     if (!o || !o->isArray()) return out;
     for (const Json &e : o->array()) {
-        OwnedVm v{e["name"].asString(), e["hypervisor"].asString(), e["id"].asString(), e["last"].asString(), VmSnapshotList::fromJson(e["snapshots"]), e["boot_disk"].asBool(false)};
+        OwnedVm v{e["name"].asString(), e["hypervisor"].asString(), e["id"].asString(), e["last"].asString(), VmSnapshotList::fromJson(e["snapshots"]), e["boot_disk"].asBool(false), e["seeded"].asBool(false)};
         if (!VmRunner::knownLastOp(v.lastOp)) v.lastOp.clear();
         if (fleet::Vms::validName(v.name) && fleet::Vms::knownHypervisor(v.hypervisor) && !v.id.empty()) out.push_back(std::move(v));
     }
@@ -92,6 +92,7 @@ std::string VmRunner::registryJson(const std::vector<OwnedVm> &owned)
         o.set("name", v.name).set("hypervisor", v.hypervisor).set("id", v.id);
         if (!v.lastOp.empty()) o.set("last", v.lastOp);
         if (v.bootDisk) o.set("boot_disk", true);
+        if (v.seeded) o.set("seeded", true);
         if (v.snapshots) o.set("snapshots", VmSnapshotList::toJson(*v.snapshots));
         list.push(std::move(o));
     }
@@ -342,6 +343,7 @@ VmRunner::Step VmRunner::create(const fleet::VmEntry &e, OutputChunker &out)
     VmCreate c{e, m_opt.config.dir, e.templateName.empty() ? std::string() : m_opt.config.templates.at(e.templateName), {},
                m_opt.config.networks.at(e.network)};
     const bool copy = !e.copyOf.empty() || !e.fromVm.empty();
+    bool seeded = !e.image.empty() && !m_opt.config.images.at(e.image).seed.empty();
     if (!e.fromVm.empty()) {
         if (const auto wrong = findOther(*host, e, &c)) return *wrong;
     } else if (copy) {
@@ -349,6 +351,7 @@ VmRunner::Step VmRunner::create(const fleet::VmEntry &e, OutputChunker &out)
         if (!source || source->hypervisor != e.hypervisor) return {"failed", "no-source", fleet::Vms::copyReason("no-source")};
         c.sourceId = source->id;
         c.sourceHasBootDisk = source->bootDisk;
+        seeded = source->seeded;
         if (const auto wrong = copyProblem(*host, *source)) return {wrong->outcome, wrong->code, e.copyOf + ": " + wrong->detail};
     }
     base::Fs::makeDirs(c.dir);
@@ -359,6 +362,10 @@ VmRunner::Step VmRunner::create(const fleet::VmEntry &e, OutputChunker &out)
         if (const std::string why = BootDisk::write(c.bootDisk, archEnum, m_opt.ipxeFor.at(arch), m_opt.bootUrl); !why.empty())
             return {"failed", "boot", why};
     }
+    if (copy && seeded) {
+        c.bootDisk = base::Fs::utf8(base::Fs::path(c.dir) / (e.name + "-seed.img"));
+        if (const std::string why = BootDisk::writeSeed(c.bootDisk, e.name, {}); !why.empty()) return {"failed", "image-seed", why};
+    }
     const auto noImage = e.image.empty() ? std::nullopt : fromImage(*host, e, &c);
     const VmCreated made = noImage ? VmCreated{{}, {}, noImage->code, noImage->detail} : host->create(c);
     for (const std::string &file : {c.bootDisk, c.disk}) if (!file.empty()) base::Fs::remove(file);   // what the host did not take
@@ -368,13 +375,13 @@ VmRunner::Step VmRunner::create(const fleet::VmEntry &e, OutputChunker &out)
         discard(*host, made.id, &failed, e);
         return failed;
     }
-    OwnedVm vm{e.name, e.hypervisor, made.id, "created", VmSnapshotList{}, !c.bootDisk.empty()};
+    OwnedVm vm{e.name, e.hypervisor, made.id, "created", VmSnapshotList{}, !c.bootDisk.empty(), seeded};
     if (!made.id.empty()) record(vm, true);
     if (!failed.code.empty()) return failed;
     const std::string what = e.spec ? arch + ", " + std::to_string(e.spec->cpus) + " CPUs, " + std::to_string(e.spec->memoryMib) + " MiB, " +
                                           std::to_string(e.spec->diskGib) + " GiB" + (e.image.empty() ? "" : ", from " + e.image)
                                     : copy ? "copy of " + e.copyOf + e.fromVm : "from " + e.templateName;
-    out.add("out", e.name + ": created on " + e.hypervisor + " (" + what + "), " + e.mac + " on " + e.network + (c.bootDisk.empty() ? "" : e.image.empty() ? ", iPXE boot disk" : ", with a seed disk") + "\n");
+    out.add("out", e.name + ": created on " + e.hypervisor + " (" + what + "), " + e.mac + " on " + e.network + (c.bootDisk.empty() ? "" : !seeded ? ", iPXE boot disk" : ", with a seed disk") + "\n");
     if (!e.start) return {"applied", {}, {}};
     if (const std::string why = host->start(made.id); !why.empty()) return {"failed", "tool", why};
     vm.lastOp = "started";

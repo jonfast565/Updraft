@@ -396,10 +396,13 @@ public:
         REQUIRE(base::Fs::writeFileAtomic(files.path() + "/user-data", "#cloud-config\n"));
         AgentConfig::Vms c = gate();
         c.hypervisors.push_back("proxmox");
+        c.maxVms = 9;
         c.networks["lab"].proxmox = "vmbr0";
         c.images = {{"debian-13", {"/i/debian.qcow2", "qcow2", "", ""}}, {"seeded", {"/i/debian.qcow2", "qcow2", files.path() + "/user-data", "local:import/d.qcow2"}},
                     {"there", {"", "", "", "local:import/d.qcow2"}}};
-        Rig rig(c);
+        const auto host = std::make_shared<SnapshotHost>();
+        host->state = VmPower::Stopped;
+        Rig rig(c, true, {}, host);
         VmEntry e = createEntry("lab01");
         const auto why = [&](const std::string &image, const std::string &hypervisor) {
             e.image = image;
@@ -420,12 +423,26 @@ public:
         REQUIRE((made.disk == rig.dir.path() + "/lab01-disk.vmdk" && made.bootDisk.empty() && made.image.empty()));
         REQUIRE(!base::Fs::existsAny(made.disk));
         REQUIRE(base::Text::contains(rig.output["c1"], "20 GiB, from debian-13"));
+        // What cloud-init set up gets a seed disk with its own name when it is copied, and so does a copy of the copy.
+        e.name = "lab05";
+        e.image = "seeded";
+        e.mac = "00:50:56:00:00:15";
+        UPDRAFT_COMPARE(rig.run("s1", {e})[0], std::string("applied"));
+        VmEntry copy = copyEntry("lab06", "lab05", "00:50:56:00:00:16"), again = copyEntry("lab07", "lab06", "00:50:56:00:00:17"), plain = copyEntry("lab08", "lab01", "00:50:56:00:00:18");
+        UPDRAFT_TRY(rig.runner->owned().size() == 2, 5000);
+        for (const VmEntry &one : {copy, again, plain}) UPDRAFT_COMPARE(rig.run("s-" + one.name, {one})[1], std::string());
+        const std::size_t n = rig.fusion->made.size();
+        for (const std::size_t at : {n - 4, n - 3, n - 2}) REQUIRE(rig.fusion->made[at].bootDisk.ends_with("-seed.img"));
+        REQUIRE((rig.fusion->made[n - 3].sourceHasBootDisk && rig.fusion->made.back().bootDisk.empty()));
+        REQUIRE((VmRunner::registryFrom(rig.registry).size() == 5 && VmRunner::registryFrom(rig.registry)[2].seeded));
+
         e.name = "lab02";
+        e.image = "debian-13";
         e.spec->diskGib = 4;
         e.mac = "00:50:56:00:00:09";
         rig.imageBytes = "9999999999999";
         UPDRAFT_COMPARE(rig.run("c2", {e})[1], std::string("image-size"));
-        UPDRAFT_COMPARE(rig.fusion->made.size(), std::size_t(1));   // the host was not even asked
+        UPDRAFT_COMPARE(rig.fusion->made.size(), n);   // the host was not even asked
         e.image = "there";
         e.hypervisor = "proxmox";
         UPDRAFT_COMPARE(rig.run("c3", {e})[0], std::string("applied"));

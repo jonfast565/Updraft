@@ -351,14 +351,14 @@ public:
                               "<os firmware='efi'><type arch='x86_64' machine='q35'>hvm</type><nvram>/home/me/base_VARS.fd</nvram><boot dev='hd'/><boot dev='cdrom'/></os><devices>"
                               "<disk type='file' device='disk'><source file='/home/me/base.qcow2'/><target dev='sda' bus='sata'/><boot order='1'/></disk>"
                               "<disk type='file' device='cdrom'><source file='/home/me/x.iso'/><target dev='sdb' bus='sata'/></disk>"
-                              "<interface type='user'><mac address='52:54:00:AA:AA:AA'/></interface><interface type='user'><mac address='52:54:00:BB:BB:BB'/></interface>"
+                              "<interface type='user'><mac address='52:54:00:AA:AA:AA'/><model type='e1000e'/></interface><interface type='user'><mac address='52:54:00:BB:BB:BB'/></interface>"
                               "<channel type='unix'><source mode='bind' path='/run/base.sock'/><target type='virtio' name='org.qemu.guest_agent.0'/></channel></devices></domain>";
         const VmCreated made = v.host.create(c);
         REQUIRE_MESSAGE(made.code.empty(), made.error);
         UPDRAFT_COMPARE(made.mac, c.entry.mac);
         REQUIRE(v.called("qemu-img convert -O qcow2 /home/me/base.qcow2 " + VmFolder::path(dir.path(), "lab01") + "/disk.qcow2"));
         for (const char *gone : {"/home/me", "base", "1111", "Mine", "cdrom", "AA:AA", "BB:BB", "<boot dev"}) REQUIRE_MESSAGE(!Text::contains(v.defined, gone), gone);
-        for (const char *kept : {"4194304", "bus=\"sata\"", "guest_agent"}) REQUIRE_MESSAGE(Text::contains(v.defined, kept), kept);
+        for (const char *kept : {"4194304", "bus=\"sata\"", "guest_agent", "e1000e"}) REQUIRE_MESSAGE(Text::contains(v.defined, kept), kept);
 
         c.entry.name = "lab02";
         v.state = "running";
@@ -1118,7 +1118,7 @@ public:
 
         VmCreate c = request(dir.path(), hypervisor);
         const std::string tag = LibvirtHost::newUuid().substr(0, 6), prefix = hypervisor == "fusion" ? "00:50:56:12:34:5" : "52:54:00:12:34:5";
-        c.entry.name = "updraft-test-" + tag;
+        c.entry.name = "updraft-" + tag;
         c.entry.mac = prefix + "1";
         c.entry.spec->arch = VmRunner::nativeArch();
         c.entry.spec->diskGib = 6;
@@ -1131,24 +1131,26 @@ public:
         const VmCreated made = host->create(c);
         struct Gone { VmHost &host; std::string id; ~Gone() { if (!id.empty() && host.power(id) != VmPower::Unknown) (void)host.remove(id); } } gone{*host, made.id}, goneCopy{*host, {}};
         REQUIRE_MESSAGE(made.code.empty(), made.error);
-        const auto first = called(*host, made.id, c.entry.mac, 1), second = called(*host, made.id, c.entry.mac, 2);
+        const auto first = called(*host, made.id, tag, c.entry.mac, 1), second = called(*host, made.id, tag, c.entry.mac, 2);
         UPDRAFT_COMPARE(first.at("name"), c.entry.name);
         UPDRAFT_COMPARE(second.at("uuid"), first.at("uuid"));   // what tells a copy stays while a VM is the same
         REQUIRE(std::stoll(first.at("disk")) > (std::int64_t(4) << 30));   // grown from the image's 3 GiB
 
         VmCreate copy = c;
-        copy.entry.name += "-copy";
+        copy.entry.name += "c";
         copy.entry.mac = prefix + "2";
         copy.entry.spec.reset();
         copy.disk.clear();
-        copy.bootDisk.clear();
+        UPDRAFT_COMPARE(BootDisk::writeSeed(copy.bootDisk, copy.entry.name, {}), std::string());   // as the runner does for a copy of a VM cloud-init set up
         copy.sourceId = made.id;
         copy.sourceHasBootDisk = true;
         const VmCreated copied = host->create(copy);
         goneCopy.id = copied.id;
         REQUIRE_MESSAGE(copied.code.empty(), copied.error);
-        const auto other = called(*host, copied.id, copy.entry.mac, 1);
-        REQUIRE(other.at("uuid") != first.at("uuid"));
+        const auto other = called(*host, copied.id, tag, copy.entry.mac, 1);
+        if (first.at("uuid") == "none") MESSAGE("this hypervisor gives a guest no hardware id, so an agent in it cannot tell that it is a copy");
+        else REQUIRE(other.at("uuid") != first.at("uuid"));
+        UPDRAFT_COMPARE(other.at("name"), copy.entry.name);
         UPDRAFT_COMPARE(other.at("id"), first.at("id"));   // which is why the agent looks at the hardware
     }
 
@@ -1159,9 +1161,9 @@ write_files:
     content: |
       #!/usr/bin/python3
       import glob, os, shutil, socket, time, urllib.parse, urllib.request
-      read = lambda f: open(f).read().strip()
+      read = lambda f: open(f).read().strip() if os.path.exists(f) else "none"
       card = [f for f in glob.glob("/sys/class/net/*/address") if "/lo/" not in f][0]
-      says = {"name": socket.gethostname(), "id": read("/etc/machine-id"), "uuid": read("/sys/class/dmi/id/product_uuid"), "mac": read(card), "disk": shutil.disk_usage("/").total}
+      says = {"name": socket.gethostname(), "id": read("/etc/machine-id"), "uuid": read("/sys/class/dmi/id/product_uuid"), "mac": read(card), "dmi": os.path.isdir("/sys/class/dmi/id"), "virt": os.popen("systemd-detect-virt").read().strip(), "tree": os.path.isdir("/proc/device-tree"), "disk": shutil.disk_usage("/").total}
       os.sync()
       for _ in range(60):
           try:
@@ -1183,15 +1185,15 @@ runcmd:
 )";
 
     // Starts it, waits for its `nth` call and turns it off.
-    static std::map<std::string, std::string> called(VmHost &host, const std::string &id, const std::string &mac, int nth)
+    static std::map<std::string, std::string> called(VmHost &host, const std::string &id, const std::string &tag, const std::string &mac, int nth)
     {
         UPDRAFT_COMPARE(host.start(id), std::string());
-        const std::string with = "mac=" + Text::replaceAll(mac, ":", "%3A");
+        const std::string name = "updraft-" + tag, with = "mac=" + Text::replaceAll(mac, ":", "%3A");
         std::string line;
         for (int s = 0; s < 240 && line.empty(); ++s) {
             std::this_thread::sleep_for(std::chrono::seconds(1));
             int seen = 0;
-            for (const std::string &l : Text::split(base::Fs::readFile(envValue("UPDRAFT_VM_CALLS"), 1 << 22).value_or(""), '\n')) if (Text::contains(l, with) && ++seen == nth) line = l;
+            for (const std::string &l : Text::split(base::Fs::readFile(envValue("UPDRAFT_VM_CALLS"), 1 << 22).value_or(""), '\n')) if (Text::contains(l, with) && Text::contains(l, name) && ++seen == nth) line = l;
         }
         REQUIRE_MESSAGE(!line.empty(), ("the guest did not call: " + mac));
         MESSAGE(line);
