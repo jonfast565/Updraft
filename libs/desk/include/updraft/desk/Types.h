@@ -117,6 +117,9 @@ struct Permissions {
     bool localInput = false;      // the person's own mouse and keyboard use can be told from ours
 };
 
+// The person's own mouse and keyboard while somebody else controls the desktop. Cannot: this system does not let us, or could not.
+enum class LocalInput { Free, Held, Cannot };
+
 // Who is at the screen. Only Active is ever captured or controlled.
 enum class SessionState { Active, Secure, Locked, NoUser, Unknown };   // Secure: Windows' UAC prompt
 

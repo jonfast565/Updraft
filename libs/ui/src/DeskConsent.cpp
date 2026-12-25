@@ -27,8 +27,8 @@ QString DeskConsent::detailText(const Ask &a)
                                  : tr("Using your mouse does not pause it here: press End in the banner to stop it."));
     } else {
         lines << tr("They see everything on it, for up to %1.").arg(amount(a.minutes, tr("one minute"), tr("%1 minutes")));
-        if (a.control) lines << tr("They can also move the mouse and type.");
-        lines << tr("A banner stays on screen all the time. Press End in it to stop.");
+        if (a.control) lines << (a.holds ? tr("They can also move the mouse and type. Yours may be locked meanwhile.") : tr("They can also move the mouse and type."));
+        lines << (a.holds ? tr("A banner stays on screen all the time. Press End in it, or Esc three times, to stop.") : tr("A banner stays on screen all the time. Press End in it to stop."));
     }
     if (a.desktopAsksToo) {
         lines << (a.control || !a.macro.isEmpty() ? tr("Your desktop may ask as well: choose the screen, and allow control there (on GNOME: “Allow Remote Interaction”).")

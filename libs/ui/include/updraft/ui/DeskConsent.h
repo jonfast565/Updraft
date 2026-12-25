@@ -26,6 +26,7 @@ public:
         int steps = 0, seconds = 0;
         bool pausesForYou = true;     // a macro stops when the person uses the mouse; false where that cannot be told
         bool desktopAsksToo = false;  // Wayland: the desktop's own dialog follows
+        bool holds = false;           // their own mouse and keyboard may do nothing meanwhile
     };
     explicit DeskConsent(const Ask &ask, int answerSeconds = 30, QObject *parent = nullptr);
 

@@ -51,7 +51,7 @@ public:
     }
 };
 
-enum Kind : std::uint8_t { kReady = 1, kInput, kAck, kNeedKey, kSelect, kPing, kPlayMacro, kStopMacro, kWelcome, kVideo, kPong, kNotice, kMacroState, kBye, kMoves, kPace, kPointerLook, kPointerAt };
+enum Kind : std::uint8_t { kReady = 1, kInput, kAck, kNeedKey, kSelect, kPing, kPlayMacro, kStopMacro, kWelcome, kVideo, kPong, kNotice, kMacroState, kBye, kMoves, kPace, kPointerLook, kPointerAt, kHold, kHeld };
 
 constexpr int kWithAck = 0x80;   // in the display's byte of Moves
 
@@ -113,6 +113,8 @@ struct Encode {
         return w.take();
     }
     std::string operator()(const M::Pace &m) const { return Writer(kPace).u8(std::uint8_t(m.fps)).take(); }
+    std::string operator()(const M::Hold &m) const { return Writer(kHold).u8(m.on).take(); }
+    std::string operator()(const M::Held &m) const { return Writer(kHeld).u8(std::uint8_t(m.state)).take(); }
     std::string operator()(const M::PointerLook &m) const
     {
         return Writer(kPointerLook).u16(std::uint16_t(m.width)).u16(std::uint16_t(m.height)).u16(std::uint16_t(m.hotX)).u16(std::uint16_t(m.hotY)).raw(m.data).take();
@@ -264,6 +266,8 @@ public:
         case kPace: return pace(r);
         case kPointerLook: return pointerLook(r);
         case kPointerAt: return pointerAt(r);
+        case kHold: return M::Hold{r.flag()};
+        case kHeld: return M::Held{LocalInput(r.u8(int(LocalInput::Cannot)))};
         default: return std::nullopt;
         }
     }

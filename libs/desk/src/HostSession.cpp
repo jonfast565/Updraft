@@ -128,9 +128,28 @@ bool HostSession::tick(Clock::time_point now)
     if (expired) end("expired");
     else if (late) end("no-viewer");
     else if (live && quiet > m_opt.quietEnd) end("timeout");
-    else if (stillThere(m_desktop.sessionState(), letGo, now)) return true;
+    else if (stillThere(m_desktop.sessionState(), letGo, now)) { holdLocal(); return true; }
     lock.lock();
     return m_reason.empty();
+}
+
+// Not before the viewer does something, which it can't until its person made sure that this is the machine: until then the two compare a code.
+void HostSession::holdLocal()
+{
+    if (!m_opt.hold || m_opt.scope != Scope::Control || !m_controls) return;
+    bool there = false;
+    {
+        const std::lock_guard lock(m_lock);
+        there = !m_released;
+    }
+    const bool want = there && m_holdWish;
+    LocalInput now = LocalInput::Free;
+    if (want || m_holding) now = m_desktop.holdLocal(want);
+    m_holding = want;
+    if (!want && m_holds == LocalInput::Cannot) now = LocalInput::Cannot;   // it still can't
+    if (std::exchange(m_holds, now) == now) return;
+    send(M::Held{now});
+    if (m_events.held) m_events.held(now);
 }
 
 bool HostSession::stillThere(SessionState s, bool letGo, Clock::time_point now)
@@ -152,6 +171,7 @@ bool HostSession::stillThere(SessionState s, bool letGo, Clock::time_point now)
 
 void HostSession::finish()
 {
+    m_desktop.holdLocal(false);   // first of all
     stopMacro("ended");
     m_desktop.stopCapture();
     if (m_pointer.apart) m_desktop.pointerApart({});
@@ -230,7 +250,9 @@ void HostSession::on(const InputEvent &e)
         if (!m_toldViewOnly.exchange(true)) send(M::Notice{"view-only"});
         return;
     }
-    if (m_macroRunning || !usable() || attends(e)) return;
+    if (m_macroRunning || !usable()) return;
+    m_controls = true;
+    if (attends(e)) return;
     std::string why;
     if (e.kind == InputEvent::Kind::Move) steered(e.x, e.y);   // first: the system may tell of it before inject() is back
     if (!m_desktop.inject(e, &why)) return answer(M::Notice{"input-refused"});
@@ -296,6 +318,7 @@ void HostSession::on(const M::PlayMacro &m)
 {
     if (m_opt.scope != Scope::Control || !m_opt.macros) return answer(M::Notice{"macros-off"});
     if (m_macroRunning) return answer(M::Notice{"macro-busy"});
+    m_controls = true;
     std::string why;
     auto macro = fleet::Macro::parse(m.json, &why);
     if (!macro || std::size_t(macro->display) >= m_desktop.displays().size()) return answer(M::Notice{"macro-invalid"});

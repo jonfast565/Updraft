@@ -343,6 +343,7 @@ private:
         d.control = Value::flag(o["control"], false);
         d.macros = Value::flag(o["macros"], false);
         d.ask = Value::flag(o["ask"], true);
+        d.holdInput = Value::flag(o["hold_input"], true);
         d.unattended = Value::flag(o["unattended"], false);
         d.maxMinutes = Value::whole(o["max_minutes"], d.maxMinutes);
         d.maxFps = Value::whole(o["max_fps"], d.maxFps);

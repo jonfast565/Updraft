@@ -60,6 +60,7 @@ public:
     bool inject(const desk::InputEvent &e, std::string *err) override { return m_d.inject(e, err); }
     void releaseAll() override { m_d.releaseAll(); }
     desk::Clock::time_point lastLocalInput() override { return m_d.lastLocalInput(); }
+    desk::LocalInput holdLocal(bool on) override { return m_d.holdLocal(on); }
     void onEnded(EndedFn f) override { m_d.onEnded(std::move(f)); }
 
 private:
@@ -295,6 +296,46 @@ public:
         REQUIRE_MESSAGE(h.find("Alex from IT: started (see and control this screen), allowed at this machine") != std::string::npos, h);
         UPDRAFT_TRY(r.sink.bodies.filter("ended").size() == 1, 5000);
         UPDRAFT_COMPARE(r.sink.bodies.filter("started").size(), 1);
+    }
+
+    // While somebody controls it, the mouse and keyboard there wait; both sides see that, and each has a way to end it.
+    void theirMouseAndKeyboardWait()
+    {
+        Rig r(kAll);
+        QQuickWindow *w = r.c->w();
+        r.ask(true);
+        UPDRAFT_TRY(r.tray->consent() != nullptr, 10000);
+        REQUIRE((r.tray->consent()->details().contains("Esc three times") && r.tray->consent()->details().contains("locked")));
+        r.consent(true);
+        UPDRAFT_TRY(r.desk()->live() && r.pane()->hasPicture(), 10000);
+        REQUIRE((!r.c->shown("hold") && r.screen.useLocally()));                    // nothing was done yet
+        r.clickScreen();
+        UPDRAFT_TRY(r.c->shown("hold") && r.c->text("hold") == "Unlock their input", 10000);
+        REQUIRE(!r.screen.useLocally());
+        UPDRAFT_TRY(r.tray->banner() && r.tray->banner()->text() == "Alex from IT controls this screen. Your mouse and keyboard are locked. Press Esc three times to end it.", 5000);
+        UPDRAFT_COMPARE(QuickLook::unnamed(w), QString());
+        QuickLook::snapBoth(w, "session-29-desktop-hold");
+        QuickLook::snapBoth(r.tray->banner()->window(), "desk-2-banner-hold");
+        REQUIRE(r.c->click("hold"));
+        UPDRAFT_TRY(r.c->text("hold") == "Lock their input" && r.screen.useLocally(), 5000);
+        UPDRAFT_TRY(r.tray->banner()->text() == "Alex from IT sees and controls this screen", 5000);
+        REQUIRE(r.c->click("hold"));
+        UPDRAFT_TRY(!r.screen.useLocally(), 5000);
+        for (int i = 0; i < 3; ++i) for (const bool down : {true, false}) r.screen.pressLocally(0x29, down);
+        REQUIRE(r.screen.useLocally());
+        UPDRAFT_TRY(!r.desk()->live(), 5000);
+        UPDRAFT_COMPARE(r.c->text("problemText"), DesktopDesk::reasonText("ended-here"));
+        REQUIRE(r.screen.holdsNothing());
+
+        Rig other(kAll);                                                              // a system that can't
+        other.screen.cannotHold();
+        other.ask(true);
+        other.consent(true);
+        UPDRAFT_TRY(other.desk()->live() && other.pane()->hasPicture(), 10000);
+        other.clickScreen();
+        UPDRAFT_TRY(other.c->shown("hold"), 10000);
+        REQUIRE((!QuickLook::enabled(other.c->w(), "hold") && other.desk()->whyNotHold().contains("can't be locked")));
+        UPDRAFT_COMPARE(other.tray->banner()->text(), QString("Alex from IT sees and controls this screen"));
     }
 
     void viewOnlyDeniedAndOwnersRefusal()
@@ -854,3 +895,4 @@ UPDRAFT_CASE(TstDeskQuick, anAgentOfTheUsersOwnAlwaysAsks)
 UPDRAFT_CASE(TstDeskQuick, aFakeAgentGetsNothingWithoutThePerson)
 UPDRAFT_CASE(TstDeskQuick, aStrangersSocketIsLeftAlone)
 UPDRAFT_CASE(TstDeskQuick, aBannerOnEveryScreen)
+UPDRAFT_CASE(TstDeskQuick, theirMouseAndKeyboardWait)

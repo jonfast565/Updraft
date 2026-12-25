@@ -75,6 +75,7 @@ const std::vector<SettingsSchema::Entry> &SettingsSchema::entries()
         {"desktop.control", E, T::Flag},
         {"desktop.macros", E, T::Flag},
         {"desktop.ask", E, T::Flag},
+        {"desktop.hold_input", E, T::Flag},
         {"desktop.unattended", P, T::Flag},                   // it opens a locked machine: a person signs that
         {"desktop.max_minutes", E, T::Number, 1, kMostMinutes},
         {"desktop.max_fps", E, T::Number, 1, 60},

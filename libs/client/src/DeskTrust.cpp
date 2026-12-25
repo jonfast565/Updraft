@@ -32,6 +32,7 @@ std::optional<DeskOffer> DeskOffer::read(const Json &sent, bool system, base::Ti
     o.ask = !system || sent["ask"].asBool(true);   // only the system can say that the person need not be asked
     o.macros = sent["macros"].asBool(false);
     o.minutes = int(std::clamp<std::int64_t>(sent["minutes"].asInt(1), 1, fleet::DesktopGrant::kMaxMinutes));
+    o.hold = sent["hold"].asBool(false);
     o.fps = int(std::clamp<std::int64_t>(sent["fps"].asInt(60), 1, 60));
     if (!o.macro()) o.minutes = std::min(o.minutes, o.command.desktop.minutes);
     return o;

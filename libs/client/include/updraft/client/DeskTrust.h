@@ -25,6 +25,7 @@ struct UPDRAFT_CLIENT_EXPORT DeskOffer {
     bool ask = true;
     bool macros = false;     // macros may be played inside a control session
     int minutes = 1, fps = 60;
+    bool hold = false;             // the person's own mouse and keyboard do nothing while somebody controls the screen
     std::string machineId;
     std::string signer;      // whose signature it is, as the trust file calls them
     bool sure() const { return trust == DeskTrust::System; }   // else any program of this user could have made that file, and the name in it

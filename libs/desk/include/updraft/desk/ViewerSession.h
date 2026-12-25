@@ -46,6 +46,7 @@ public:
         std::function<void(const Messages::PointerAt &)> pointerAt;
         std::function<void(const std::string &code)> notice;
         std::function<void(const Messages::MacroState &)> macro;
+        std::function<void(LocalInput)> held;                     // the person's own mouse and keyboard there; nothing until something was done
         // Once, unless the session is destroyed first: the machine's reason, or disconnected, tampered, protocol,
         // not-the-machine (a bad signature), key-changed (another key than the expected one).
         std::function<void(const std::string &reason)> ended;
@@ -71,6 +72,7 @@ public:
     void setWatched(bool on);                   // nobody looks: one picture a second will do
     void select(int display) { post(Messages::Select{display}); }
     void playMacro(const std::string &json) { if (m_trusted) post(Messages::PlayMacro{json}); }
+    void holdLocal(bool on) { if (m_trusted) post(Messages::Hold{on}); }
     void stopMacro() { post(Messages::StopMacro{}); }
     Stats stats() const;
 
@@ -84,6 +86,7 @@ private:
     void on(const Messages::Pong &m);
     void on(const Messages::Notice &m) { if (m_events.notice) m_events.notice(m.code); }
     void on(const Messages::MacroState &m) { if (m_events.macro) m_events.macro(m); }
+    void on(const Messages::Held &m) { if (m_events.held) m_events.held(m.state); }
     void on(const Messages::Bye &m) { stop(m.reason.empty() ? "ended" : m.reason); }
     template <class T> void on(const T &) { stop("protocol"); }   // only a viewer sends these
 

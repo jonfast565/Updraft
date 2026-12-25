@@ -16,6 +16,7 @@ desk::HostSession::Options OfferedSession::options(const client::DeskOffer &offe
     o.scope = grant.scope;
     o.macros = offer.macros;
     o.maxFps = offer.fps;
+    o.hold = offer.hold;
     o.longest = std::chrono::minutes(offer.minutes);
     o.machineId = offer.machineId;
     return o;

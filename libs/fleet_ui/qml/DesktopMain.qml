@@ -40,6 +40,12 @@ T.ApplicationWindow {
             anchors { right: parent.right; rightMargin: Theme.pad; verticalCenter: parent.verticalCenter }
             spacing: 8
             UButton { objectName: "attention"; visible: win.desk.attends; text: qsTr("Ctrl+Alt+Del"); onClicked: { win.desk.pressAttention(); pad.item.forceActiveFocus(Qt.OtherFocusReason); } }
+            Row {
+                visible: win.desk.holdAct !== ""
+                spacing: 2
+                UButton { objectName: "hold"; text: win.desk.holdAct; enabled: win.desk.whyNotHold === ""; why: win.desk.whyNotHold; onClicked: { win.desk.toggleHold(); pad.item.forceActiveFocus(Qt.OtherFocusReason); } }
+                UInfo { about: qsTr("their input"); words: (win.desk.whyNotHold !== "" ? win.desk.whyNotHold + " " : "") + qsTr("While you control the machine, its own mouse and keyboard do nothing. Unlock them when the person there has to do something, like typing a password. Pressing Esc three times there always ends the session.") }
+            }
             UButton { objectName: "macros"; text: win.macros ? qsTr("Hide macros") : qsTr("Macros"); onClicked: win.macros = !win.macros }
             UButton { objectName: "end"; visible: win.desk.inSession; text: win.desk.live ? qsTr("End…") : qsTr("Cancel"); Accessible.name: win.desk.live ? qsTr("End the session") : qsTr("Take back the request"); onClicked: win.desk.askToEnd() }
         }

@@ -94,6 +94,7 @@ desk::ViewerSession::Events DesktopDesk::events()
     e.pointerAt = [this, turn](const desk::Messages::PointerAt &p) { later(turn, [this, p] { m_pane.setPointerAt(p.visible, p.x, p.y); }); };
     e.notice = [this, turn](const std::string &code) { later(turn, [this, code] { onNotice(code); }); };
     e.macro = [this, turn](const desk::Messages::MacroState &m) { later(turn, [this, m] { onMacro(m); }); };
+    e.held = [this, turn](desk::LocalInput s) { later(turn, [this, s] { m_held = s; emit changed(); }); };
     e.ended = [this, turn](const std::string &reason) { later(turn, [this, reason] { onEnded(QString::fromStdString(reason)); }); };
     return e;
 }
@@ -107,6 +108,7 @@ void DesktopDesk::connectTo(std::unique_ptr<sealed::Link> link, const fleet::Ses
     o.expectedKey = knownKey;
     o.lighter = m_lighter = settings()->value(kLighter, false).toBool();
     m_welcomed = false;
+    m_held.reset();
     m_code.clear();
     m_displays.clear();
     m_display = 0;
@@ -218,6 +220,19 @@ void DesktopDesk::showStats()
 }
 
 // As keys, which this computer's own system would keep for itself. There the agent has them pressed, as no program may.
+QString DesktopDesk::holdAct() const
+{
+    if (!m_live || !m_held) return {};
+    return *m_held == desk::LocalInput::Held ? tr("Unlock their input") : tr("Lock their input");
+}
+
+QString DesktopDesk::whyNotHold() const { return m_held == desk::LocalInput::Cannot ? tr("This machine's own mouse and keyboard can't be locked.") : QString(); }
+
+void DesktopDesk::toggleHold()
+{
+    if (!holdAct().isEmpty() && whyNotHold().isEmpty()) m_session->holdLocal(*m_held != desk::LocalInput::Held);
+}
+
 void DesktopDesk::pressAttention()
 {
     if (!attends()) return;

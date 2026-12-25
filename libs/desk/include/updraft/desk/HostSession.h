@@ -29,6 +29,7 @@ public:
         Scope scope = Scope::View;          // the grant's; the agent already checked it against the owner's settings
         bool macros = false;                // the owner allows macros (they also need Control)
         int maxFps = 60;
+        bool hold = false;                  // from the viewer's first input on, the person's own mouse and keyboard do nothing (Desktop::holdLocal)
         bool unattended = false;            // goes on at the sign-in screen, a locked screen and the system's own prompts
         std::function<void()> attention;    // Ctrl+Alt+Del, where only the system itself can press it; empty: keys like any others
         std::chrono::milliseconds longest = std::chrono::minutes(30);
@@ -48,6 +49,7 @@ public:
     struct Events {
         std::function<void()> live;                                    // the viewer proved it holds the key
         std::function<void(const MacroPlayer::Progress &)> macro;      // a macro the viewer plays in the session
+        std::function<void(LocalInput)> held;                          // the person's own mouse and keyboard, at each change
         std::function<void(const Summary &)> ended;                    // once, unless the session is destroyed first
     };
 
@@ -71,6 +73,7 @@ private:
     void loop();
     void finish();
     bool tick(Clock::time_point now);             // the limits; false when the session is over
+    void holdLocal();                             // as long as somebody controls it and is there
     bool stillThere(SessionState s, bool letGo, Clock::time_point now);   // ends it where it may not go on
     bool attends(const InputEvent &e);            // it was the last key of Ctrl+Alt+Del, and the system has been asked
     void sendPicture(Clock::time_point now);
@@ -91,6 +94,7 @@ private:
     void on(const Messages::Bye &);
     void on(const Messages::Moves &m);
     void on(const Messages::Pace &m);
+    void on(const Messages::Hold &m) { m_holdWish = m.on; }
     template <class T> void on(const T &) { end("protocol"); }   // only a machine sends these
 
     // The pointer apart from the picture. The viewer draws it where its own hand is, so it is told of a place only when that is another.
@@ -115,6 +119,10 @@ private:
     Handshake::KeyPair m_keys;
     std::string m_transcript, m_code;
     Identity m_identity;
+
+    std::atomic<bool> m_controls{false}, m_holdWish{true};   // the viewer did something; and wants the person's own input held
+    LocalInput m_holds = LocalInput::Free;        // the session's thread, as the next
+    bool m_holding = false;
 
     std::mutex m_sendLock;                        // the channel's order is the network's order
     std::optional<Handshake::Keys> m_secure;

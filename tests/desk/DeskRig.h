@@ -39,6 +39,7 @@ public:
     std::optional<Messages::Welcome> welcome;
     std::optional<HostSession::Summary> summary;
     std::vector<Messages::MacroState> macros;
+    std::vector<LocalInput> held, heldThere;      // as the viewer heard, and as the machine's side did
     ViewerSession::Shown shown;
     std::shared_ptr<const Pointer::Look> look;
     std::vector<Messages::PointerAt> pointedAt;
@@ -88,6 +89,7 @@ public:
         host.machineId = machineId;
         HostSession::Events e;
         e.live = [this] { set([&] { live = true; }); };
+        e.held = [this](LocalInput s) { set([&] { heldThere.push_back(s); }); };
         e.ended = [this](const HostSession::Summary &s) { set([&] { hostEnded = s.reason; summary = s; }); };
         h = std::make_unique<HostSession>(desktop, host, std::move(e));
         h->start(identity(), l ? std::move(l) : std::make_unique<RelayLink>(link(true)));
@@ -106,6 +108,7 @@ public:
         e.pointerLook = [this](const std::shared_ptr<const Pointer::Look> &l) { set([&] { look = l; }); };
         e.pointerAt = [this](const Messages::PointerAt &at) { set([&] { pointedAt.push_back(at); }); };
         e.notice = [this](const std::string &c) { set([&] { notices.push_back(c); }); };
+        e.held = [this](LocalInput s) { set([&] { held.push_back(s); }); };
         e.macro = [this](const Messages::MacroState &m) { set([&] { macros.push_back(m); }); };
         e.ended = [this](const std::string &r) { set([&] { viewerEnded = r; }); };
         v = std::make_unique<ViewerSession>(l ? std::move(l) : std::make_unique<RelayLink>(link(false)), viewer, std::move(e));

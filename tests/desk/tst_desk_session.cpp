@@ -743,6 +743,74 @@ public:
         REQUIRE(r.waitFor([&] { return !r.hostEnded.empty(); }));
         UPDRAFT_COMPARE(r.hostEnded, std::string("no-permission"));
     }
+
+    // Two people at one mouse: the one there waits, from the first thing the other does until the session is over.
+    void theirOwnInputWaitsWhileSomebodyControls()
+    {
+        Rig r;
+        r.host.hold = true;
+        REQUIRE(r.startRelay());
+        r.startHost();
+        r.startViewer();
+        REQUIRE_MESSAGE(r.waitFor([&] { return r.pictures > 1 && r.welcome; }), r.said());
+        std::this_thread::sleep_for(milliseconds(900));
+        REQUIRE((r.desktop.useLocally() && r.held.empty()));                    // only looked at so far
+        const auto last = [&] { const std::lock_guard l(r.lock); return r.held.empty() ? std::string("none") : r.held.back() == LocalInput::Held ? "held" : r.held.back() == LocalInput::Free ? "free" : "cannot"; };
+        r.v->send(InputEvent::move(0, 0.5, 0.5));
+        REQUIRE(test::Wait::until([&] { return last() == "held"; }));
+        REQUIRE((!r.desktop.useLocally() && !r.desktop.pressLocally(4, true) && !r.desktop.pressLocally(4, false)));
+        r.v->playMacro(R"({"name":"m","steps":[{"wait":900},{"key":"a"}]})");     // nothing of theirs pauses it
+        REQUIRE_MESSAGE(r.waitFor([&] { return !r.macros.empty(); }), r.said());
+        REQUIRE(!r.desktop.useLocally());
+        REQUIRE_MESSAGE(r.waitFor([&] { return !r.macros.back().running; }), r.said());
+        REQUIRE(std::none_of(r.macros.begin(), r.macros.end(), [](const auto &m) { return m.paused; }));
+        r.v->holdLocal(false);                                                  // for a password
+        REQUIRE(test::Wait::until([&] { return last() == "free"; }));
+        REQUIRE(r.desktop.useLocally());
+        r.v->holdLocal(true);
+        REQUIRE(test::Wait::until([&] { return last() == "held"; }));
+        for (int i = 0; i < 3; ++i) for (const bool down : {true, false}) r.desktop.pressLocally(0x29, down);
+        REQUIRE(r.desktop.useLocally());
+        REQUIRE_MESSAGE(r.waitFor([&] { return r.hostEnded == "ended-here" && r.viewerEnded == "ended-here"; }), r.said());
+        REQUIRE((r.heldThere.size() == 3 && r.heldThere[0] == LocalInput::Held && r.heldThere[1] == LocalInput::Free && r.heldThere[2] == LocalInput::Held));
+    }
+
+    // Whoever controls it is gone: the person there gets their mouse back before the session ends. And where it is off or can't be done.
+    void theirInputComesBackWithoutTheViewer()
+    {
+        {
+            Rig r;
+            r.host.hold = true;
+            r.host.quietRelease = milliseconds(700);
+            r.host.quietEnd = std::chrono::seconds(30);
+            REQUIRE(r.startRelay());
+            r.startHost();
+            std::atomic<bool> gone{false};
+            r.startViewer(std::make_unique<Tamper>(std::make_unique<RelayLink>(r.link(false)), [&gone](int, std::string m) { return gone ? std::vector<std::string>{} : std::vector<std::string>{std::move(m)}; }));
+            REQUIRE_MESSAGE(r.waitFor([&] { return r.welcome.has_value(); }), r.said());
+            r.v->send(InputEvent::press(MouseButton::Left, true));
+            REQUIRE(r.waitFor([&] { return !r.heldThere.empty() && r.heldThere.back() == LocalInput::Held; }));
+            gone = true;
+            REQUIRE(r.waitFor([&] { return r.heldThere.back() == LocalInput::Free; }));
+            REQUIRE((r.desktop.useLocally() && r.desktop.holdsNothing() && r.hostEnded.empty()));
+            r.v.reset();
+        }
+        for (const bool off : {true, false}) {
+            Rig r;
+            r.host.hold = !off;
+            r.desktop.cannotHold();
+            REQUIRE(r.startRelay());
+            r.startHost();
+            r.startViewer();
+            REQUIRE_MESSAGE(r.waitFor([&] { return r.welcome.has_value(); }), r.said());
+            r.v->send(InputEvent::move(0, 0.5, 0.5));
+            std::this_thread::sleep_for(milliseconds(1200));
+            REQUIRE(r.desktop.useLocally());
+            const std::lock_guard l(r.lock);
+            REQUIRE((off ? r.held.empty() : r.held == std::vector<LocalInput>{LocalInput::Cannot}));
+        }
+    }
+
 };
 
 UPDRAFT_CASE(TstDeskSession, picturesInputAndACleanEnd)
@@ -770,3 +838,5 @@ UPDRAFT_CASE(TstDeskSession, overTls)
 UPDRAFT_CASE(TstDeskSession, relaySurvivesGarbage)
 UPDRAFT_CASE(TstDeskSession, macrosPlayInASession)
 UPDRAFT_CASE(TstDeskSession, notAllowedByTheSystem)
+UPDRAFT_CASE(TstDeskSession, theirOwnInputWaitsWhileSomebodyControls)
+UPDRAFT_CASE(TstDeskSession, theirInputComesBackWithoutTheViewer)

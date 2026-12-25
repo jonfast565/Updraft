@@ -35,6 +35,7 @@ bool TestDesktop::open(Scope scope, std::string *err)
 void TestDesktop::close()
 {
     stopCapture();
+    m_hold.set(false);
     releaseAll();
     m_open = false;
 }
@@ -277,6 +278,28 @@ void TestDesktop::onEnded(EndedFn f)
 {
     const std::lock_guard lock(m_lock);
     m_ended = std::move(f);
+}
+
+LocalInput TestDesktop::holdLocal(bool on)
+{
+    if (!m_canHold) return LocalInput::Cannot;
+    m_hold.set(on);
+    return m_hold.on() ? LocalInput::Held : LocalInput::Free;
+}
+
+bool TestDesktop::useLocally()
+{
+    if (m_hold.other() != LocalHold::Answer::Passes) return false;
+    m_localInput = Clock::now();
+    return true;
+}
+
+bool TestDesktop::pressLocally(std::uint16_t usage, bool down)
+{
+    const auto a = m_hold.key(usage, usage == 0x29, down);
+    if (a == LocalHold::Answer::Out) endFromSystem("ended-here");
+    if (a == LocalHold::Answer::Passes) m_localInput = Clock::now();
+    return a == LocalHold::Answer::Passes;
 }
 
 void TestDesktop::endFromSystem(const std::string &reason)

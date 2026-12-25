@@ -31,6 +31,7 @@ struct Messages {
     struct StopMacro {};
     // Only to a machine that said `lighter`. Movements in one message, in 1/65535 of the display (Trail).
     struct Moves { int display = 0; std::uint32_t ack = 0; std::vector<std::pair<int, int>> steps; };   // ack: a picture too, 0 = none
+    struct Hold { bool on = false; };   // whether the person's own mouse and keyboard are to be held (HostSession::Options::hold)
     struct Pace { int fps = 60; };   // pictures a second from now on: few while nobody looks
     // from the machine
     struct Welcome {
@@ -56,6 +57,7 @@ struct Messages {
     struct PointerAt { bool visible = false; double x = 0, y = 0; };   // where the viewer did not put it
     struct Pong { std::uint64_t stamp = 0; };
     struct Notice { std::string code; };   // "view-only", "paused", ... : something the viewer should show
+    struct Held { LocalInput state = LocalInput::Free; };   // what became of it, at each change
     struct MacroState { bool running = false, paused = false; std::uint32_t steps = 0, of = 0; std::string reason; };
     // from either
     struct Bye { std::string reason; };
@@ -65,7 +67,7 @@ class UPDRAFT_DESK_EXPORT Wire {
 public:
     using Any = std::variant<Messages::Ready, InputEvent, Messages::Ack, Messages::NeedKey, Messages::Select, Messages::Ping, Messages::PlayMacro,
                              Messages::StopMacro, Messages::Welcome, Messages::Video, Messages::Pong, Messages::Notice, Messages::MacroState, Messages::Bye,
-                             Messages::Moves, Messages::Pace, Messages::PointerLook, Messages::PointerAt>;
+                             Messages::Moves, Messages::Pace, Messages::PointerLook, Messages::PointerAt, Messages::Hold, Messages::Held>;
     static std::string encode(const Any &m);
     static std::optional<Any> decode(std::string_view bytes);
 };

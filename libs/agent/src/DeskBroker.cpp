@@ -192,14 +192,14 @@ Json DeskBroker::offerJson() const
     for (const std::string &g : m_opt.hostGroups) groups.push(g);
     return Json().set("trust", o.trust).set("id", o.command.id).set("stage", o.stage == Stage::Offered ? "offered" : "running").set("command", o.envelope)
         .set("machine", m_opt.machineId).set("host_groups", std::move(groups))
-        .set("ask", m_opt.config.ask && !o.helper()).set("minutes", o.minutes).set("fps", m_opt.config.maxFps).set("macros", m_opt.config.macros);
+        .set("ask", m_opt.config.ask && !o.helper()).set("minutes", o.minutes).set("fps", m_opt.config.maxFps).set("macros", m_opt.config.macros).set("hold", m_opt.config.holdInput);
 }
 
 // For the banner: the tray app has no part in it, but whoever is there sees who else is, and can end it.
 Json DeskBroker::sharingJson() const
 {
     const Offer &o = *m_offer;
-    return Json().set("who", o.who()).set("control", o.command.desktop.scope == fleet::DesktopGrant::Scope::Control).set("live", o.started).set("code", o.code);
+    return Json().set("who", o.who()).set("control", o.command.desktop.scope == fleet::DesktopGrant::Scope::Control).set("live", o.started).set("code", o.code).set("hold", m_opt.config.holdInput);
 }
 
 void DeskBroker::look(const std::string &state)

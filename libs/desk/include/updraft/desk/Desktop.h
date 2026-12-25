@@ -45,6 +45,11 @@ public:
 
     // When the person last used their own mouse or keyboard; the epoch when unknown (Permissions::localInput).
     virtual Clock::time_point lastLocalInput() { return {}; }
+    // While somebody else controls it: what the person does with their own mouse and keyboard goes nowhere, until `false` or close(). `true` has
+    // to come again every few hundred milliseconds (LocalHold::kLapse), and whatever holds must be gone with this process. Three presses of
+    // Escape there give everything back at once and end the session through onEnded ("ended-here"); a backend that can't see them must not
+    // hold. Free: not yet, as a key is still down.
+    virtual LocalInput holdLocal(bool) { return LocalInput::Cannot; }
     virtual void onEnded(EndedFn) {}
 };
 

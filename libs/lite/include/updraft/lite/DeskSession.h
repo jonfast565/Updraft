@@ -60,6 +60,7 @@ private:
     void on(const M::Ping &m) { if (m_line.waiting() < kPacket) send(M::Pong{m.stamp}); }   // who asks without reading gets no answer
     void on(const M::PlayMacro &) { notice("macros-off"); }
     void on(const M::StopMacro &) {}
+    void on(const M::Hold &) { send(M::Held{desk::LocalInput::Cannot}); }
     void on(const M::Bye &) { end("ended-by-viewer"); }
     template <class Other> void on(const Other &) { end("protocol"); }   // what only a machine says
 

@@ -8,6 +8,7 @@
 #include "updraft/desk/KeyMap.h"
 #include "updraft/desk/MacroPlayer.h"
 #include "updraft/desk/MacroRecorder.h"
+#include "updraft/desk/LocalHold.h"
 #include "updraft/desk/Pacer.h"
 #include "updraft/desk/PointerPack.h"
 #include "updraft/desk/TestDesktop.h"
@@ -644,6 +645,49 @@ public:
         const auto half = Picture::scaled(p, 5, 3);
         for (int i = 0; i < 15; ++i) UPDRAFT_COMPARE(std::memcmp(half->pixels() + i * 4, "\x10\x20\x30\xFF", 4), 0);
     }
+
+    // The person's own input while somebody else controls the desktop: nothing gets through but the way out.
+    void theLocalInputIsHeld()
+    {
+        using A = LocalHold::Answer;
+        using std::chrono::milliseconds;
+        LocalHold h;
+        auto t = Clock::now();
+        const auto press = [&](std::uint32_t code, bool escape = false) { const auto a = h.key(code, escape, true, t); h.key(code, escape, false, t); return a; };
+        REQUIRE((press(4) == A::Passes && h.other(t) == A::Passes && h.since() == Clock::time_point{}));
+        REQUIRE(h.key(5, false, true, t) == A::Passes);                    // down when it begins: its release still counts
+        h.set(true, t);
+        REQUIRE((h.on(t) && h.since() == t));
+        REQUIRE(h.key(5, false, false, t) == A::Passes);
+        REQUIRE(h.key(77, false, false, t) == A::Passes);                  // one nobody knew about
+        REQUIRE((press(4) == A::Swallowed && h.other(t) == A::Swallowed && h.button(1, true, t) == A::Swallowed));
+        h.set(false, t);
+        REQUIRE((h.button(1, false, t) == A::Swallowed && h.button(1, true, t) == A::Passes));   // no release without its press
+        // it lapses when nobody renews it
+        h.set(true, t);
+        t += LocalHold::kLapse - milliseconds(1);
+        REQUIRE(h.on(t));
+        h.set(true, t);
+        t += LocalHold::kLapse - milliseconds(1);
+        REQUIRE(h.on(t));
+        t += milliseconds(1);
+        REQUIRE((!h.on(t) && press(4) == A::Passes));
+        // three times Escape: not one that is held down, not slowly, and nothing between them
+        h.set(true, t);
+        for (int i = 0; i < 10; ++i) REQUIRE(h.key(1, true, true, t) == A::Swallowed);
+        h.key(1, true, false, t);
+        t += LocalHold::kOutWithin + milliseconds(1);
+        h.set(true, t);
+        REQUIRE((press(1, true) == A::Swallowed && press(1, true) == A::Swallowed && press(4) == A::Swallowed && press(1, true) == A::Swallowed && press(1, true) == A::Swallowed));
+        REQUIRE(press(1, true) == A::Out);
+        REQUIRE((!h.on(t) && press(4) == A::Passes));                       // at once, whatever the session does
+        h.set(true, t);
+        REQUIRE(!h.on(t));                                                  // and it does not begin again by itself
+        h.set(false, t);
+        h.set(true, t);
+        REQUIRE(h.on(t));
+    }
+
 };
 
 UPDRAFT_CASE(TstDesk, bothSidesAgreeAndShowTheSameCode)
@@ -670,3 +714,4 @@ UPDRAFT_CASE(TstDesk, noStepAfterALock)
 UPDRAFT_CASE(TstDesk, whatIsNotLetGoStaysToBeLetGo)
 UPDRAFT_CASE(TstDesk, recorderWritesWhatAPersonWould)
 UPDRAFT_CASE(TstDesk, scaledPicturesKeepTheirColours)
+UPDRAFT_CASE(TstDesk, theLocalInputIsHeld)

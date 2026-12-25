@@ -71,6 +71,8 @@ private:
     void reset();
     void notice(const std::string &text);
     QString who() const;                // the name given, marked as nobody's word but theirs
+    QString shownText() const;                      // the banner's, while a session runs
+    static QString wayOut();
     const std::string &id() const { return m_offer->command.id; }
     // Any thread: runs `f` on this object's thread, unless the offer it was for (`turn`) is over by then.
     void later(int turn, std::function<void()> f);
@@ -85,6 +87,7 @@ private:
     client::DeskClient *m_shared = nullptr;   // whose helper shows this screen; the banner is for that then
     client::DeskClient *m_from = nullptr;   // who offered m_offer
     std::optional<client::DeskOffer> m_offer;
+    bool m_held = false;                    // the person's own mouse and keyboard, by the session
     int m_turn = 0;                         // counts offers
     std::set<std::string> m_seen;           // the commands dealt with: each is good for once
     QPointer<DeskConsent> m_consent;

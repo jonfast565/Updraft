@@ -27,6 +27,8 @@ class UPDRAFT_FLEET_UI_EXPORT DesktopDesk : public SessionDesk {
     Q_PROPERTY(int display READ display NOTIFY changed FINAL)
     Q_PROPERTY(bool acts READ acts NOTIFY changed FINAL)                            // what is done here is done there
     Q_PROPERTY(bool attends READ attends NOTIFY changed FINAL)                      // Ctrl+Alt+Del can be pressed there
+    Q_PROPERTY(QString holdAct READ holdAct NOTIFY changed FINAL)                   // a button's; "" = there is nothing to say yet
+    Q_PROPERTY(QString whyNotHold READ whyNotHold NOTIFY changed FINAL)
     Q_PROPERTY(bool watched READ watched WRITE setWatched FINAL)                    // the window is there to be seen
     Q_PROPERTY(bool recording READ recording NOTIFY changed FINAL)
     Q_PROPERTY(bool playing READ playing NOTIFY changed FINAL)
@@ -65,6 +67,9 @@ public:
 
     Q_INVOKABLE void select(int display);
     Q_INVOKABLE void pressAttention();
+    Q_INVOKABLE void toggleHold();                             // the person's own mouse and keyboard there
+    QString holdAct() const;
+    QString whyNotHold() const;
     Q_INVOKABLE void record();                                 // starts, or stops
     Q_INVOKABLE void play();                                   // the same
     Q_INVOKABLE void send();                                   // as a signed command, to run without a session
@@ -107,6 +112,7 @@ private:
     QStringList m_displays;
     int m_display = 0;
     std::string m_backend;
+    std::optional<desk::LocalInput> m_held;                    // as the machine says; nothing until something was done there
     bool m_askControl = false, m_live = false, m_canControl = false, m_macrosAllowed = false, m_playing = false;
     bool m_lighter = false, m_welcomed = false, m_watched = true;
     std::optional<desk::MacroRecorder> m_recorder;

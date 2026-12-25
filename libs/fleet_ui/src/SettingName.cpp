@@ -62,6 +62,7 @@ const std::map<std::string, Named> &names()
         {"desktop.control", {"Remote desktop", "Mouse and keyboard"}},
         {"desktop.macros", {"Remote desktop", "Macros"}},
         {"desktop.ask", {"Remote desktop", "Ask the person there"}},
+        {"desktop.hold_input", {"Remote desktop", "Lock their mouse and keyboard"}},
         {"desktop.unattended", {"Remote desktop", "Without anybody there"}},
         {"desktop.max_minutes", {"Remote desktop", "Longest session (min)"}},
         {"desktop.max_fps", {"Remote desktop", "Pictures a second"}},

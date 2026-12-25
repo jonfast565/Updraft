@@ -72,7 +72,7 @@ public:
             InputEvent::scroll(1, -1), M::PlayMacro{R"({"name":"m"})"}, M::Welcome{Scope::Control, true, 60, 0, "test", {{"One", 1920, 1080, true}}},
             M::Video{1, Codec::Tiles, true, 640, 480, 5, 8, 0, "12345678"}, M::MacroState{true, false, 1, 2, "x"}, M::Bye{"done"}, M::Ping{1}, M::Ack{1},
             M::Ready{{Codec::Tiles, Codec::KeptTiles}, 60, true}, M::Welcome{Scope::View, false, 60, 0, "test", {{"One", 1920, 1080, true}}, true, true},
-            M::Moves{0, 7, {{300, -20}, {0, 5}, {-65535, 65535}}}, M::Moves{1, 0, {{1, 1}}}, M::Pace{1}, M::PointerLook{12, 19, 1, 2, "123"}, M::PointerAt{true, 0.25, 1}};
+            M::Moves{0, 7, {{300, -20}, {0, 5}, {-65535, 65535}}}, M::Moves{1, 0, {{1, 1}}}, M::Pace{1}, M::PointerLook{12, 19, 1, 2, "123"}, M::PointerAt{true, 0.25, 1}, M::Hold{true}, M::Held{LocalInput::Cannot}};
         for (const Wire::Any &seed : seeds) {
             const std::string bytes = Wire::encode(seed);
             for (int i = 0; i < 1000; ++i) {

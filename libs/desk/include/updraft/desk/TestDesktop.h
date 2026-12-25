@@ -1,5 +1,6 @@
 #pragma once
 #include "updraft/desk/Desktop.h"
+#include "updraft/desk/LocalHold.h"
 
 #include <atomic>
 #include <mutex>
@@ -40,13 +41,16 @@ public:
     bool inject(const InputEvent &e, std::string *err) override;
     void releaseAll() override;
     Clock::time_point lastLocalInput() override { return m_localInput; }
+    LocalInput holdLocal(bool on) override;
     void onEnded(EndedFn f) override;
 
     // for tests
     void setPermissions(Permissions p);
     void setSession(SessionState s) { m_session = s; }
     void movePointer(double x, double y, bool visible = true);   // as the person there does it
-    void useLocally() { m_localInput = Clock::now(); }          // the person moved their own mouse
+    bool useLocally();                                          // the person moved their own mouse; false: it went nowhere
+    bool pressLocally(std::uint16_t usage, bool down);          // the same, of their keyboard
+    void cannotHold() { m_canHold = false; }
     void refuseInput(bool refuse) { m_refuse = refuse; }
     void refuseReleases(bool refuse) { m_keepsKeys = refuse; }  // as Windows does while UAC's prompt is up
     void endFromSystem(const std::string &reason);              // as a portal closing its session does
@@ -65,11 +69,12 @@ private:
     Permissions m_permissions;
     std::vector<Injected> m_injected;
     HeldInput m_held;
+    LocalHold m_hold;
     EndedFn m_ended;
     PointerSink m_pointerSink;     // set: the pointer is not in the pictures
     Pointer m_pointer{true, 0.5, 0.5, nullptr};
     std::thread m_thread;
-    std::atomic<bool> m_capturing{false}, m_open{false}, m_refuse{false}, m_keepsKeys{false};
+    std::atomic<bool> m_capturing{false}, m_open{false}, m_refuse{false}, m_keepsKeys{false}, m_canHold{true};
     std::atomic<SessionState> m_session{SessionState::Active};
     std::atomic<Clock::time_point> m_localInput{Clock::time_point{}};
 };

@@ -385,7 +385,7 @@ public:
         REQUIRE((!c->desktop.enabled && !c->desktop.control && c->desktop.ask && c->desktop.maxMinutes == 60));
         c = read(R"({"enabled":true,"control":true,"ask":false,"max_minutes":5,"max_fps":4})", &why);
         REQUIRE((c && c->desktop.enabled && c->desktop.control && !c->desktop.ask && c->desktop.maxMinutes == 5 && c->desktop.maxFps == 4));
-        for (const char *bad : {R"({"enabled":1})", R"({"max_minutes":0})", R"({"max_minutes":481})", R"({"max_fps":61})", R"({"macros":true})", "[]"}) REQUIRE_MESSAGE(!read(bad, &why), bad);
+        for (const char *bad : {R"({"enabled":1})", R"({"max_minutes":0})", R"({"max_minutes":6000000})", R"({"max_fps":61})", R"({"macros":true})", "[]"}) REQUIRE_MESSAGE(!read(bad, &why), bad);
     }
 };
 

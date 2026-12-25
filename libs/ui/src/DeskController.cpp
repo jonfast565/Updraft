@@ -136,7 +136,9 @@ void DeskController::onSharing(client::DeskClient *from, const Json &sharing)
     }
     const QString who = QString::fromStdString(sharing["who"].asString());
     const bool live = sharing["live"].asBool(false);
-    const QString text = !live ? tr("%1 is connecting…").arg(who) : sharing["control"].asBool(true) ? tr("%1 sees and controls this screen").arg(who) : tr("%1 sees this screen").arg(who);
+    const bool control = sharing["control"].asBool(true);
+    QString text = !live ? tr("%1 is connecting…").arg(who) : control ? tr("%1 sees and controls this screen").arg(who) : tr("%1 sees this screen").arg(who);
+    if (live && control && sharing["hold"].asBool(false)) text += QStringLiteral(". ") + wayOut();   // it may be held: only the helper knows
     if (!m_shared) {
         m_shared = from;
         showBanner(text);
@@ -169,6 +171,7 @@ void DeskController::ask()
     a.name = QString::fromStdString(m_offer->signer);
     a.verified = m_offer->sure();
     a.control = m_offer->control();
+    a.holds = a.control && m_offer->hold;
     a.minutes = m_offer->minutes;
     a.desktopAsksToo = m_desktop->backend() == "wayland";
     a.pausesForYou = m_desktop->permissions().localInput;
@@ -225,17 +228,28 @@ void DeskController::showBanner(const QString &text)
     m_banners->present();
 }
 
+QString DeskController::wayOut() { return tr("Press Esc three times to end it."); }
+
+// The mouse can't press End while it is held, so the banner says what can.
+QString DeskController::shownText() const
+{
+    if (m_held) return tr("%1 controls this screen. Your mouse and keyboard are locked. %2").arg(who(), wayOut());
+    return m_offer->control() ? tr("%1 sees and controls this screen").arg(who()) : tr("%1 sees this screen").arg(who());
+}
+
 void DeskController::runSession()
 {
+    m_held = false;
     const desk::HostSession::Options o = desk_helper::OfferedSession::options(*m_offer);
     desk::HostSession::Events e;
     e.live = [this, turn = m_turn] {
         later(turn, [this] {
-            m_banners->say(m_offer->control() ? tr("%1 sees and controls this screen").arg(who()) : tr("%1 sees this screen").arg(who()));
+            m_banners->say(shownText());
             m_banners->setLive(true);
             m_from->started(id());
         });
     };
+    e.held = [this, turn = m_turn](desk::LocalInput s) { later(turn, [this, s] { m_held = s == desk::LocalInput::Held; m_banners->say(shownText()); }); };
     e.macro = [this, turn = m_turn](const desk::MacroPlayer::Progress &p) { later(turn, [this, p] { onMacro(p); }); };
     e.ended = [this, turn = m_turn](const desk::HostSession::Summary &s) { later(turn, [this, s] { sessionEnded(s); }); };
     m_session = std::make_unique<desk::HostSession>(*m_desktop, o, std::move(e));
@@ -263,7 +277,7 @@ void DeskController::onMacro(const desk::MacroPlayer::Progress &p)
     if (!m_banners) return;
     m_banners->setPaused(p.paused);
     if (p.paused) m_banners->say(tr("You used the mouse or keyboard, so the macro stopped. Continue it?"));
-    else if (m_session) m_banners->say(p.running ? tr("%1 is playing a macro").arg(who()) : tr("%1 sees and controls this screen").arg(who()));
+    else if (m_session) m_banners->say(p.running ? tr("%1 is playing a macro").arg(who()) + (m_held ? QStringLiteral(". ") + wayOut() : QString()) : shownText());
     else m_banners->say(tr("%1 is playing a macro on this computer").arg(who()));
 }
 
