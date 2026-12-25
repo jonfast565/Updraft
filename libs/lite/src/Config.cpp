@@ -85,7 +85,7 @@ private:
     bool keys()
     {
         return known(m_o, "config", {"root_certificate", "source", "policy_path", "min_policy_serial", "machine_id", "host_groups", "categories", "install_mode",
-                                     "applications", "external_installers", "portal", "products", "install_schedule", "maintenance_window", "proxy", "report", "scripts", "collect", "desktop", "messages", "self_service", "enrol_code", "locks"})
+                                     "applications", "external_installers", "portal", "products", "undo_window_hours", "install_schedule", "maintenance_window", "proxy", "report", "scripts", "collect", "desktop", "messages", "self_service", "enrol_code", "locks"})
                && applications();
     }
 
@@ -125,7 +125,7 @@ private:
         }
         return text(m_o["machine_id"], "machine_id", 200, &m_c.machineId) && texts(m_o["host_groups"], "host_groups", &m_c.hostGroups)
                && texts(m_o["categories"], "categories", &m_c.categories)
-               && mode(m_o["install_mode"], "install_mode", &m_c.automatic);
+               && mode(m_o["install_mode"], "install_mode", &m_c.automatic) && number(m_o["undo_window_hours"], "undo_window_hours", 0, 10000, &m_c.undoWindowHours);
     }
 
     // Both are only a switch: what may be installed is said by the signed catalogue.
@@ -301,7 +301,7 @@ private:
 
 const std::vector<std::string_view> &Config::followed()
 {
-    static const std::vector<std::string_view> all = {"host_groups", "categories", "install_mode", "install_schedule", "maintenance_window", "report.state", "report.telemetry", "report.disks", "report.identify", "report.details", "messages.enabled", "products", "source.url",
+    static const std::vector<std::string_view> all = {"host_groups", "categories", "install_mode", "install_schedule", "maintenance_window", "report.state", "report.telemetry", "report.disks", "report.identify", "report.details", "messages.enabled", "products", "undo_window_hours", "source.url",
                                                         "external_installers.enabled", "portal.enabled", "report.software", "report.requests",
                                                         "report.commands", "scripts.enabled", "scripts.interpreters", "scripts.max_output_kib", "collect.enabled", "collect.max_kib", "collect.entries",
                                                         "desktop.enabled", "desktop.control", "desktop.ask", "desktop.max_minutes", "desktop.max_fps",

@@ -10,6 +10,7 @@
 #include "updraft/lite/Release.h"
 #include "updraft/lite/Setup.h"
 #include "updraft/model/PolicyTarget.h"
+#include "updraft/model/UndoRule.h"
 
 #include <algorithm>
 #include <chrono>
@@ -323,6 +324,7 @@ void Engine::settleSelf(const Product &product)
     std::string why;
     const bool missed = p.last.result == Attempt::Result::Started || (p.last.result == Attempt::Result::Installed && p.last.version != kVersion);
     if (p.installed == kVersion && !missed) return;
+    if (p.installed != kVersion) p.installedAt.reset();
     p.installed = kVersion;
     if (missed && p.last.version != kVersion) remember(product, Attempt::Result::Failed, p.last.version, "The new version was not installed", &why);
     else remember(product, Attempt::Result::Installed, kVersion, {}, &why);
@@ -734,11 +736,15 @@ bool Engine::rollBack(const std::string &name, std::string *why, bool byItself)
     if (!before.installed || !before.previous || !(*before.previous < *before.installed)) { *why = "There is no earlier version to go back to"; return false; }
     const Offer older = exactly(product, *before.previous);
     if (older.kind != Offer::Kind::Ready) { *why = older.reason; return false; }
-    if (!byItself && !older.olderToo && !exactly(product, *before.installed, true).undoable) {
-        *why = "The publisher does not allow going back from " + before.installed->toString();
-        return false;
-    }
+    if (*why = byItself || older.olderToo ? std::string() : undoRefusal(product, before); !why->empty()) return false;
     return goBack(product, older, true, why);
+}
+
+std::string Engine::undoRefusal(const Product &product, const ProductState &p) const
+{
+    const Offer leaving = exactly(product, *p.installed, true);
+    if (leaving.kind != Offer::Kind::Ready) return leaving.reason;       // nobody can say then whether it lets people go back
+    return UndoRule::refusal({*p.installed, *p.previous, p.previous, leaving.undoable, p.installedAt, m_config.undoWindowHours}, m_host.now());
 }
 
 bool Engine::goBack(const Product &product, const Offer &older, bool chosen, std::string *why)
@@ -762,6 +768,7 @@ bool Engine::goBack(const Product &product, const Offer &older, bool chosen, std
     if (older.artifact.external()) {   // the newer one is gone; a package takes its place in one step
         p.previous.reset();
         p.installed.reset();
+        p.installedAt.reset();
         p.installer.clear();
     }
     if (!save(std::move(next), why)) return false;
@@ -805,6 +812,7 @@ bool Engine::remember(const Product &product, Attempt::Result result, const Vers
     if (result == Attempt::Result::Installed) {
         if (p.installed && *p.installed != version) p.previous = p.installed;
         p.installed = version;
+        p.installedAt = m_host.now();
         p.skipped = p.skipped == version ? std::nullopt : p.skipped;
     }
     if (p.later && p.later->version == version) p.later.reset();
@@ -837,11 +845,13 @@ std::string Engine::fetch(const Product &product, const Offer &offer, std::strin
 
 bool Engine::run(const Product &product, const Offer &offer, std::string *why)
 {
-    if (offer.back) return goBack(product, offer, false, why);
     std::string file;
-    *why = fetch(product, offer, &file);
+    bool settings = false;
+    *why = grantRefusal(offer.artifact, product, &settings);   // once more: the trust file may have changed since the offer was made
+    if (why->empty() && offer.back) return goBack(product, offer, false, why);
+    if (why->empty()) *why = fetch(product, offer, &file);
     if (!why->empty()) {   // nothing ran, so nothing is recorded: the next check may try again
-        m_offers[product.name] = {Offer::Kind::Refused, offer.version, *why, {}};
+        m_offers[product.name] = {Offer::Kind::Refused, offer.version, *why, {}, {}, settings};
         return false;
     }
     return execute(product, offer, file, why);
@@ -996,6 +1006,7 @@ bool Engine::unhealthy(const Product &product, const Offer &offer, const std::st
     ProductState &p = m_state.products[product.name];
     if (p.installed && *p.installed != *offer.version) p.previous = p.installed;
     p.installed = offer.version;
+    p.installedAt = m_host.now();
     m_offers[product.name] = {Offer::Kind::Current, {}, {}, {}};
     const std::string said = "Health check failed (" + ill + ")";
     std::string back;

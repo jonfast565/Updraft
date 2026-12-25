@@ -443,6 +443,20 @@ public:
         REQUIRE_MESSAGE(c.engine->remove("fix", &c.why), c.why);          // but it can go
     }
 
+    // Between the check and the click the catalogue ran out: what was on offer is not installed any more.
+    void anOfferOutlivesItsGrant()
+    {
+        Computer c;
+        c.settings.set("products", Json(Json::Array{Json().set("name", "fix")}));
+        c.u.software.catalog.expires = c.m.time + std::chrono::hours(1);
+        c.u.publishCatalogue();
+        c.checked();
+        c.m.time += std::chrono::hours(2);
+        REQUIRE(!c.engine->install("fix", &c.why));
+        REQUIRE(contains(c.why, "Not allowed for this computer: the software catalogue expired"));
+        REQUIRE(c.m.runs.empty());
+    }
+
     // Only the newest one that was signed counts, whatever is in the folder or on the disk.
     void whichCatalogueCounts()
     {
@@ -526,6 +540,7 @@ UPDRAFT_CASE(TstLitePortal, removesAVendorsProgram)
 UPDRAFT_CASE(TstLitePortal, someAreRemovedByHand)
 UPDRAFT_CASE(TstLitePortal, anInterruptedRemovalIsNotCalledDone)
 UPDRAFT_CASE(TstLitePortal, aWithdrawnOneStaysAsItIs)
+UPDRAFT_CASE(TstLitePortal, anOfferOutlivesItsGrant)
 UPDRAFT_CASE(TstLitePortal, whichCatalogueCounts)
 UPDRAFT_CASE(TstLitePortal, asksForIt)
 UPDRAFT_CASE(TstLitePortal, fromTheCommandLine)

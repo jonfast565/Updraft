@@ -206,6 +206,7 @@ private:
     bool finished(const Product &product, const Offer &offer, bool restart, const std::string &failed, std::string *why);
     void settleSelf(const Product &product);
     void settle();                                                                // an install that was cut off
+    std::string undoRefusal(const Product &product, const ProductState &p) const;   // for a person: "" = they may go back from it
     std::string uninstallRefusal(const Product &product, const Offer &current, const Offer &older) const;
     std::string uninstallerRefusal(const InstallerSpec &spec) const;                        // "" = this system can run it, and tell how it ended
     std::string runUninstaller(const InstallerSpec &spec, const base::Version &version) const;   // "" = it is gone

@@ -231,6 +231,36 @@ public:
         REQUIRE_MESSAGE(c.run({"rollback", "fix"}), c.why);
     }
 
+    // As on the agent: a person may undo an update for a while, and the settings say how long.
+    void howLongAnUpdateCanBeUndone()
+    {
+        const auto updated = [](Computer &c) {
+            REQUIRE(c.run({"install", "fix"}));
+            c.offer("2.0.0", &TstLiteChoices::removable);
+            REQUIRE(c.run({"install", "fix"}));
+        };
+        Computer c;
+        updated(c);
+        c.m.time += std::chrono::hours(72);
+        REQUIRE(!c.run({"rollback", "fix"}));
+        REQUIRE(contains(c.why, "more than 72 hours ago"));
+        c.settings.set("undo_window_hours", 0);
+        REQUIRE(!c.run({"rollback", "fix"}));
+        REQUIRE(contains(c.why, "turned off"));
+        c.settings.set("undo_window_hours", 100);
+        REQUIRE_MESSAGE(c.run({"rollback", "fix"}), c.why);
+        Computer late;
+        updated(late);
+        late.m.time += std::chrono::hours(500);
+        late.u.release("1.0.0", "FIX.BAT", [](Json &, Json &m) { m.set("downgrade_allowed", true); });
+        REQUIRE_MESSAGE(late.run({"rollback", "fix"}), late.why);            // its publisher let people go back to it
+        Computer wrong;
+        updated(wrong);
+        wrong.m.time -= std::chrono::hours(5);                               // the clock went back: nobody knows how long ago that was
+        REQUIRE(!wrong.run({"rollback", "fix"}));
+        REQUIRE(contains(wrong.why, "is not known"));
+    }
+
     // An uninstaller that fails is not run again at every check.
     void aFailedWayBackWaitsForAPerson()
     {
@@ -437,6 +467,7 @@ UPDRAFT_CASE(TstLiteChoices, goesBackToTheVersionBefore)
 UPDRAFT_CASE(TstLiteChoices, thePublisherTakesAVersionBack)
 UPDRAFT_CASE(TstLiteChoices, aFailedWayBackWaitsForAPerson)
 UPDRAFT_CASE(TstLiteChoices, aVersionThatCannotBeUndone)
+UPDRAFT_CASE(TstLiteChoices, howLongAnUpdateCanBeUndone)
 UPDRAFT_CASE(TstLiteChoices, whyItCannotGoBack)
 UPDRAFT_CASE(TstLiteChoices, installsAgain)
 UPDRAFT_CASE(TstLiteChoices, aFailedHealthCheckGoesBack)

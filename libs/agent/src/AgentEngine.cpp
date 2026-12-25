@@ -16,6 +16,7 @@
 #include "updraft/agent/HoldRule.h"
 #include "updraft/agent/NearbyPass.h"
 #include "updraft/model/InstallGate.h"
+#include "updraft/model/InstallPermit.h"
 #include "updraft/model/PolicyTarget.h"
 #include "updraft/base/Time.h"
 #include "updraft/base/Result.h"
@@ -26,6 +27,7 @@
 #include "updraft/base/LocalTime.h"
 #include "updraft/base/Crypto.h"
 #include "updraft/model/RootChain.h"
+#include "updraft/model/UndoRule.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Text.h"
 #include "updraft/fleet/CommandSigner.h"
@@ -1038,22 +1040,13 @@ std::string AgentEngine::refusedByPolicy(const std::string &product, const Versi
     return {};
 }
 
-std::string AgentEngine::undoRefusal(const std::string &product, const std::string &from, const Version &to) const
+std::string AgentEngine::undoRefusal(const std::string &product, const Version &from, const Version &to) const
 {
-    if (m_config.undoWindowHours <= 0) return "undo without consent is turned off on this machine (undo_window_hours is 0)";
     const auto rec = m_db.product(product);
-    const auto prev = rec ? Version::parse(rec->previousVersion) : std::nullopt;
-    if (!rec || rec->installedVersion != from || !prev || *prev != to)
-        return to.toString() + " is not the version installed before " + from;
-    if (m_db.setting("undo.allowed." + product) != "1")
-        return "the " + from + " release does not allow going back (published with --no-undo), or it is unknown whether it does";
-    const auto at = m_db.lastInstalled(product, from);
-    if (!at) return "when " + from + " was installed is not known";
-    const auto ago = std::chrono::duration_cast<std::chrono::seconds>(base::Time::now() - *at);
-    if (ago >= std::chrono::hours(m_config.undoWindowHours))
-        return from + " was installed " + std::to_string(ago.count() / 3600) + " hours ago, more than the " + std::to_string(m_config.undoWindowHours)
-            + " hours an update can be undone in";
-    return {};
+    const bool here = rec && Version::parse(rec->installedVersion) == from;
+    const auto previous = here ? Version::parse(rec->previousVersion) : std::nullopt;
+    const auto at = here ? m_db.lastInstalled(product, rec->installedVersion) : std::nullopt;
+    return UndoRule::refusal({from, to, previous, m_db.setting("undo.allowed." + product) == "1", at, m_config.undoWindowHours}, base::Time::now());
 }
 
 bool AgentEngine::cancel(int jobId)
@@ -1207,7 +1200,11 @@ void AgentEngine::acceptManifest(Job &j, const std::string &bytes, const std::st
     const Artifact *art = m->artifactFor(m_config.platform);
     if (!art) { failJob("verify", "no artifact for " + m_config.platform); return; }
     if (const std::string why = versionRefusal(j, *m); !why.empty()) { failJob("verify", why); return; }
-    if (const std::string why = grantRefusal(j, *art); !why.empty()) { failJob("verify", why); return; }
+    if (const std::string why = grantRefusal(j.spec.product, *art, j.spec.kind == "rollback"); !why.empty()) { failJob("verify", why); return; }
+    if (art->external() && art->installer->attended && m_config.scope == Scope::System && m_chosen->find(j.spec.product)) {
+        failJob("verify", "its installer needs an administrator at the machine: this agent runs in the background");
+        return;
+    }
     if (const auto g = art->external() ? m_catalogue->grant(j.spec.product, m_now()) : std::nullopt; g && g->vendor) j.hosts = g->vendor->hosts;
     if (art->url.empty() && !j.release.asset(art->asset)) { failJob("resolve", "release is missing asset " + art->asset); return; }
     j.manifest = *m;
@@ -1228,7 +1225,7 @@ std::string AgentEngine::versionRefusal(const Job &j, const Manifest &m)
     // pins) and the automatic rollback after a failed health check do not. One exception: undoing a recent update,
     // i.e. going back to the version installed just before (see undoRefusal for the exact conditions).
     if (!(j.target < *cur) || m.downgradeAllowed || j.spec.automatic) return {};
-    if (const std::string notUndo = undoRefusal(j.spec.product, j.from, j.target); !notUndo.empty())
+    if (const std::string notUndo = undoRefusal(j.spec.product, *cur, j.target); !notUndo.empty())
         return j.spec.version + " does not allow manual downgrades (its release was not published with --allow-downgrade), and this is not an undo "
                "of a recent update: " + notUndo + ". To go back to it anyway, pin it in the policy (updraftctl policy pin)";
     record("info", j.spec.product, "going back from " + j.from + " to " + j.spec.version + ": allowed as an undo of a recent update");
@@ -1490,23 +1487,18 @@ std::string AgentEngine::vendorRollbackRefusal(const std::string &product) const
 
 // Why this machine may not run a vendor installer for `product` ("" = it may). A person signed that in the package's grant: a release's
 // manifest alone never makes the agent run a vendor's code.
-std::string AgentEngine::externalRefusal(const Artifact &art, const std::string &product) const
+// "" = this release may go on. agent.json's products need a grant only for a vendor's installer; going back to an Updraft package that was here
+// before is always possible.
+std::string AgentEngine::grantRefusal(const std::string &product, const Artifact &art, bool rollback) const
 {
-    if (!m_config.externalInstallers.enabled) return product + " is a vendor installer, and vendor installers are off on this machine (config: external_installers.enabled)";
-    std::string why;
-    const auto grant = m_catalogue->grant(product, m_now(), &why);
-    if (!grant) return product + " is a vendor installer, which needs a grant in the catalogue: " + why;
-    if (!grant->vendor) return product + " may not use a vendor installer: its grant does not say so";
-    if (productConfig(product)->self) return "the updater cannot update itself with a vendor installer";
-    const auto &lic = art.installer->license;
-    if (lic && !Has::item(grant->vendor->licenses, lic->name) && !Lookup::value(m_acceptedLicenses, product).contains(lic->name))
-        return product + " needs the licence \"" + lic->name + "\" (" + lic->textUrl + "), which its grant does not accept";
-    if (art.url.empty()) return {};
+    const ProductConfig *pc = productConfig(product);
+    if (art.external() && pc && pc->self) return "the updater cannot update itself with a vendor installer";
+    InstallPermit::Facts f{art, m_config.externalInstallers.enabled, !managed(product) && !rollback, {}, {}, Lookup::value(m_acceptedLicenses, product), {}};
+    f.grant = m_catalogue->grant(product, m_now(), &f.missing);
     // ASCII on both sides: the manifest's URL is ASCII, and the hosts list keeps an international name as "xn--..."
-    const auto url = base::Url::parse(art.url);
-    const std::string host = url ? url->host() : std::string();
-    if (!Has::item(grant->vendor->hosts, host)) return product + " downloads from " + host + ", which its grant does not name";
-    return {};
+    if (const auto url = base::Url::parse(art.url)) f.server = url->host();
+    const auto no = InstallPermit::refusal(f);
+    return no ? product + ": " + no->why : std::string();
 }
 
 // Runs the vendor's installer from the verified cache copy on a worker thread. It cannot be rolled back from here, so a
@@ -2956,7 +2948,7 @@ bool AgentEngine::launchInstaller(const std::string &product, const std::string 
     art.size = std::int64_t(ext["size"].asNumber());
     art.url = ext["url"].asString();
     art.installer = *spec;
-    if (const std::string why = externalRefusal(art, product); !why.empty()) return fail(why);
+    if (const std::string why = grantRefusal(product, art); !why.empty()) return fail(why);
     const ExternalResult r = ExternalInstaller::launch(*spec, file, art.sha256, art.size, m_config.platform.substr(0, m_config.platform.find('-')));
     if (!r.ok) return fail(r.error);
     PendingRelease np = p;

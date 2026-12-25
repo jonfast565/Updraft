@@ -6,6 +6,7 @@
 #include "updraft/agent/Schedule.h"
 #include "updraft/base/AppPaths.h"
 #include "updraft/github/GitHubClient.h"
+#include "updraft/model/UndoRule.h"
 #include "updraft/uds/SystemContext.h"
 
 #include <cstdint>
@@ -262,7 +263,7 @@ struct UPDRAFT_AGENT_EXPORT AgentConfig {
     int keepPackages = 3;                               // package cache size (offline rollback)
     // Going back to the version installed just before needs no downgrade_allowed on it while the current version was
     // installed less than this long ago (and its release did not say --no-undo). 0 turns that exemption off.
-    int undoWindowHours = 72;
+    int undoWindowHours = UndoRule::kHours;
     int checkIntervalMinutes = 240;                     // +- jitterPercent
     int jitterPercent = 10;
     int startupDelayMs = 3000;

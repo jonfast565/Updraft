@@ -5,6 +5,7 @@
 #include "updraft/base/Text.h"
 #include "updraft/lite/Setup.h"
 #include "updraft/lite/SoftwareIcons.h"
+#include "updraft/model/InstallPermit.h"
 #include "updraft/model/MachineSettings.h"
 #include "updraft/model/PolicyTarget.h"
 
@@ -138,22 +139,15 @@ void Engine::putAssigned(const std::string &id)
 // "" = this release may be installed. The settings' own products need a grant only for a vendor's installer.
 std::string Engine::grantRefusal(const Artifact &a, const Product &product, bool *settings) const
 {
-    if (!a.external() && !product.chosen) return {};
-    if (a.external() && !m_config.external.enabled) { *settings = true; return "Installers are off in the settings (external_installers.enabled)"; }
-    std::string why;
-    const auto g = m_catalogue ? m_catalogue->grant(product.name, &why) : std::nullopt;
-    if (!g) return "Not allowed for this computer: " + why;
-    if (g->kind != Grant::Kind::Release) return "It is allowed as a system package, which this computer cannot install";
-    if (!a.external()) return {};
-    if (!g->vendor) return "Its grant does not allow a vendor's installer";
-    const auto &licence = a.installer->license;
-    const auto has = [](const std::vector<std::string> &all, const std::string &one) { return std::find(all.begin(), all.end(), one) != all.end(); };
-    const auto accepted = m_accepted.find(product.name);
-    if (licence && !has(g->vendor->licenses, licence->name) && (accepted == m_accepted.end() || accepted->second != licence->name)) return "Its grant does not accept the licence " + licence->name;
-    if (a.url.empty()) return {};
+    InstallPermit::Facts f{a, m_config.external.enabled, product.chosen, {}, {}, {}, {}};
+    if (m_catalogue) f.grant = m_catalogue->grant(product.name, &f.missing);
+    if (const auto it = m_accepted.find(product.name); it != m_accepted.end()) f.accepted.insert(it->second);
     Address from;
-    if (const std::string bad = vendorAddress(a, &from); !bad.empty()) return bad;
-    return has(g->vendor->hosts, from.server()) ? std::string() : "Its grant does not name the server " + from.server();
+    if (const std::string bad = a.url.empty() ? std::string() : vendorAddress(a, &from); !bad.empty()) return bad;
+    if (!a.url.empty()) f.server = from.server();
+    const auto no = InstallPermit::refusal(f);
+    if (no && no->settings) *settings = true;
+    return no ? no->why : std::string();
 }
 
 // ---------- what a person here may do ----------

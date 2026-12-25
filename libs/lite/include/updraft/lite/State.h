@@ -41,6 +41,7 @@ struct UPDRAFT_LITE_EXPORT Later {
 
 struct UPDRAFT_LITE_EXPORT ProductState {
     std::optional<base::Version> installed;
+    std::optional<base::TimePoint> installedAt;    // none = not known: then nobody undoes it
     std::optional<base::Version> previous;         // what `installed` replaced
     std::optional<base::Version> skipped;          // not offered; a newer one is
     std::optional<Later> later;

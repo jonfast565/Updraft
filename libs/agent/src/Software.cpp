@@ -613,25 +613,6 @@ void AgentEngine::finishRemoval(const Removal::Result &r)
     if (!busy()) notifyIdle();
 }
 
-// ---------------------------------------------------------------- the grant of what is being installed
-
-// "" = this release may go on. agent.json's products need a grant only for a vendor's installer; going back to an Updraft package that was here
-// before is always possible.
-std::string AgentEngine::grantRefusal(const Job &j, const Artifact &art) const
-{
-    const std::string &product = j.spec.product;
-    if (art.external()) {
-        if (const std::string why = externalRefusal(art, product); !why.empty()) return why;
-        const bool nobodyThere = art.installer->attended && m_config.scope == Scope::System && m_chosen->find(product);
-        return nobodyThere ? "its installer needs an administrator at the machine: this agent runs in the background" : "";
-    }
-    if (managed(product) || j.spec.kind == "rollback") return {};
-    std::string why;
-    const auto g = m_catalogue->grant(product, m_now(), &why);
-    if (!g) return product + " is not allowed on this machine: " + why;
-    return g->kind == Grant::Kind::Release ? "" : product + " is granted as a system package, not as a release";
-}
-
 // ---------------------------------------------------------------- report.software
 
 // What was chosen here and which catalogue this machine has, when that changed and once a day.
