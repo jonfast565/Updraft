@@ -273,8 +273,7 @@ std::string AgentEngine::targetOf(const Catalog::Package &p, const Grant &g, con
     const Resolution res = h.policy->resolve(ctx);
     if (!res.target || res.action == Resolution::Action::Blocked) return "no-version";
     *version = res.target->toString();
-    const base::TimePoint now = m_now();
-    return PolicyTarget::of(*h.policy, ctx, res).nextAllowed(now) > now ? "not-yet" : "";
+    return PolicyTarget::of(*h.policy, ctx, res).waitsUntil(m_now()) ? "not-yet" : "";
 }
 
 AgentEngine::Offer AgentEngine::offerOf(const std::string &id, const Here &h) const

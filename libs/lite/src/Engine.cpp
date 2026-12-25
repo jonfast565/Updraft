@@ -9,6 +9,7 @@
 #include "updraft/lite/Files.h"
 #include "updraft/lite/Release.h"
 #include "updraft/lite/Setup.h"
+#include "updraft/model/PolicyTarget.h"
 
 #include <algorithm>
 #include <chrono>
@@ -450,12 +451,10 @@ Engine::Offer Engine::offerFor(const Policy &policy, const Product &product) con
     if (ctx.installed && !manifest->upgradeFrom.contains(*ctx.installed)) return {Offer::Kind::Refused, r.target, "Cannot be installed over " + ctx.installed->toString(), {}};
     const Artifact &artifact = *manifest->artifactFor(m_host.platform());
     Offer offer{Offer::Kind::Ready, r.target, {}, artifact, manifest->notesMarkdown};
-    const auto &channels = policy.product(product.name)->channels;
-    if (const auto it = channels.find(product.channel); it != channels.end() && it->second.version == *r.target) {
-        offer.forceAfterHours = it->second.forceAfterHours;
-        offer.floor = it->second.installAt;
-    }
-    offer.until = notBefore(policy, product, *r.target);
+    const PolicyTarget target = PolicyTarget::of(policy, ctx, r);
+    offer.forceAfterHours = target.forceAfterHours;
+    offer.floor = target.floor;
+    offer.until = target.waitsUntil(m_host.now());
     if (!offer.until) return offer;
     offer.kind = Offer::Kind::Waiting;
     offer.reason = "Not before " + when(*offer.until);
@@ -528,23 +527,6 @@ std::string Engine::vendorAddress(const Artifact &a, Address *from) const
     if (!address || address->kind() != Address::Kind::Https) return "The vendor's web address cannot be used here";
     *from = *address;
     return {};
-}
-
-// When the publisher lets this machine install: the release's own time and the schedules of its groups. nullopt = now.
-std::optional<base::TimePoint> Engine::notBefore(const Policy &policy, const Product &product, const Version &target) const
-{
-    std::vector<InstallSchedule> all;
-    const ProductPolicy &pp = *policy.product(product.name);
-    for (const std::string &g : m_config.hostGroups)
-        if (const auto it = pp.schedules.find("host-group:" + g); it != pp.schedules.end()) all.push_back(it->second);
-    if (const auto it = pp.channels.find(product.channel); it != pp.channels.end() && it->second.version == target && it->second.installAt)
-        all.push_back({it->second.installAt, {}});
-    const base::TimePoint now = m_host.now();
-    base::TimePoint t = now;
-    for (int round = 0; round < 4; ++round)   // one schedule's next time can fall outside another's: a few rounds settle it
-        for (const InstallSchedule &s : all)
-            if (!s.allows(t)) t = s.nextAllowed(t);
-    return t > now ? std::optional<base::TimePoint>(t) : std::nullopt;
 }
 
 bool Engine::install(const std::string &name, std::string *why)

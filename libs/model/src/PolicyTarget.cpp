@@ -1,6 +1,6 @@
-#include "updraft/agent/PolicyTarget.h"
+#include "updraft/model/PolicyTarget.h"
 
-namespace updraft::agent {
+namespace updraft {
 
 base::TimePoint PolicyTarget::nextAllowed(base::TimePoint now) const
 {
@@ -12,6 +12,12 @@ base::TimePoint PolicyTarget::nextAllowed(base::TimePoint now) const
         if (all) break;
     }
     return t;
+}
+
+std::optional<base::TimePoint> PolicyTarget::waitsUntil(base::TimePoint now) const
+{
+    const base::TimePoint t = nextAllowed(now);
+    return t > now ? std::optional<base::TimePoint>(t) : std::nullopt;
 }
 
 const ChannelTarget *PolicyTarget::channel(const Policy &policy, const ResolveContext &ctx)
@@ -55,4 +61,4 @@ std::optional<PolicyTarget::Ahead> PolicyTarget::fetchAhead(const Policy &policy
     return std::nullopt;
 }
 
-} // namespace updraft::agent
+} // namespace updraft

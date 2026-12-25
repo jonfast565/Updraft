@@ -21,7 +21,7 @@
 #include "updraft/agent/ReportFacts.h"
 #include "updraft/agent/HoldRule.h"
 #include "updraft/model/InstallGate.h"
-#include "updraft/agent/PolicyTarget.h"
+#include "updraft/model/PolicyTarget.h"
 
 #include <QCryptographicHash>
 #include <QDeadlineTimer>

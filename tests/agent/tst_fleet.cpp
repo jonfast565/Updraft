@@ -15,7 +15,7 @@
 #include "updraft/agent/ReportFacts.h"
 #include "updraft/agent/HoldRule.h"
 #include "updraft/model/InstallGate.h"
-#include "updraft/agent/PolicyTarget.h"
+#include "updraft/model/PolicyTarget.h"
 
 #include "../support/Fetch.h"
 #include "ChildProcess.h"
@@ -368,7 +368,7 @@ public:
     {
         using namespace std::chrono;
         const updraft::base::TimePoint now = updraft::base::TimePoint(hours(500000));
-        updraft::agent::PolicyTarget t;
+        updraft::PolicyTarget t;
         REQUIRE(t.nextAllowed(now) == now);
         updraft::InstallGate::Inputs in;
         in.now = now;

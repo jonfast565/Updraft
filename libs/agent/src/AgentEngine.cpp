@@ -16,7 +16,7 @@
 #include "updraft/agent/HoldRule.h"
 #include "updraft/agent/NearbyPass.h"
 #include "updraft/model/InstallGate.h"
-#include "updraft/agent/PolicyTarget.h"
+#include "updraft/model/PolicyTarget.h"
 #include "updraft/base/Time.h"
 #include "updraft/base/Result.h"
 #include "updraft/agent/CommandExecutor.h"

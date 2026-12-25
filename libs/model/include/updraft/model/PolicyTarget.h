@@ -1,7 +1,7 @@
 #pragma once
-#include "updraft/agent/Export.h"
 #include "updraft/base/Time.h"
 #include "updraft/base/Version.h"
+#include "updraft/model/Export.h"
 #include "updraft/model/Policy.h"
 
 #include <optional>
@@ -9,10 +9,10 @@
 #include <string_view>
 #include <vector>
 
-namespace updraft::agent {
+namespace updraft {
 
-// What a signed policy says about one product on this machine beyond its target version.
-class UPDRAFT_AGENT_EXPORT PolicyTarget {
+// What a signed policy says about one product on a machine beyond its target version, for the agent and the clients for old systems.
+class UPDRAFT_MODEL_EXPORT PolicyTarget {
 public:
     // The channel's install_at and the host groups' schedules: a floor under everything else that gates installing.
     std::vector<InstallSchedule> publisher;
@@ -21,6 +21,7 @@ public:
 
     // The first moment at or after `now` that every publisher schedule allows (`now` when they all do).
     base::TimePoint nextAllowed(base::TimePoint now) const;
+    std::optional<base::TimePoint> waitsUntil(base::TimePoint now) const;   // the same, nullopt when that is now
 
     // The schedules and approval deadline for `res`'s target on `ctx`'s channel and host groups.
     static PolicyTarget of(const Policy &policy, const ResolveContext &ctx, const Resolution &res);
@@ -36,4 +37,4 @@ private:
     static const ChannelTarget *channel(const Policy &policy, const ResolveContext &ctx);
 };
 
-} // namespace updraft::agent
+} // namespace updraft

@@ -189,7 +189,6 @@ private:
     std::string refusal(const Manifest &manifest, const Product &product, bool *settings, bool leaving = false) const;
     static std::string fileName(const Artifact &artifact);
     std::string vendorAddress(const Artifact &artifact, Address *from) const;
-    std::optional<base::TimePoint> notBefore(const Policy &policy, const Product &product, const base::Version &target) const;
 
     InstallGate::Result gate(const Product &product, const Offer &offer) const;   // when it may install by itself
     bool due(const Product &product) const;

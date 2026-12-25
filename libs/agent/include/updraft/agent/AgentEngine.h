@@ -7,7 +7,7 @@
 #include "updraft/agent/ExternalInstaller.h"
 #include "updraft/agent/ReportOutbox.h"
 #include "updraft/agent/PackageCache.h"
-#include "updraft/agent/PolicyTarget.h"
+#include "updraft/model/PolicyTarget.h"
 #include "updraft/agent/HoldRule.h"
 #include "updraft/model/Manifest.h"
 #include "updraft/base/SystemStats.h"

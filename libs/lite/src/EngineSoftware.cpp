@@ -6,6 +6,7 @@
 #include "updraft/lite/Setup.h"
 #include "updraft/lite/SoftwareIcons.h"
 #include "updraft/model/MachineSettings.h"
+#include "updraft/model/PolicyTarget.h"
 
 #include <algorithm>
 #include <chrono>
@@ -201,7 +202,7 @@ std::string Engine::targetOf(const std::string &id, const Grant &grant, std::str
     const Resolution r = m_policy->resolve(ctx);
     if (!r.target || r.action == Resolution::Action::Blocked) return "no-version";
     *version = r.target->toString();
-    return notBefore(*m_policy, p, *r.target) ? "not-yet" : "";
+    return PolicyTarget::of(*m_policy, ctx, r).waitsUntil(m_host.now()) ? "not-yet" : "";
 }
 
 std::vector<SoftwareStatus> Engine::software() const
