@@ -42,7 +42,7 @@ bool AskDialog::setUp()
     SetDlgItemTextA(m_window, IDOK, base::Text::replaceAll(m_question.button, "&", "&&").c_str());
     SetDlgItemTextA(m_window, IDC_ANSWER, m_question.answer.c_str());
     if (m_question.line) {
-        SendDlgItemMessageA(m_window, IDC_ANSWER, EM_LIMITTEXT, m_action == Action::Ask ? lite::Contents::kMaxNote : lite::Contents::kMaxLine, 0);
+        SendDlgItemMessageA(m_window, IDC_ANSWER, EM_LIMITTEXT, m_question.note ? lite::Contents::kMaxNote : lite::Contents::kMaxLine, 0);
         check();
         return true;   // the focus is on the line
     }
@@ -61,7 +61,7 @@ std::string AskDialog::typed() const
 std::string AskDialog::check() const
 {
     if (!m_question.line) return {};
-    const std::string why = lite::Contents::problem(m_action, typed(), base::Time::now());
+    const std::string why = lite::Contents::problem(m_action, typed(), base::Time::now(), m_question.needed);
     SetDlgItemTextA(m_window, IDC_PROBLEM, why.c_str());
     EnableWindow(GetDlgItem(m_window, IDOK), why.empty());
     return why;

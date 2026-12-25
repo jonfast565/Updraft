@@ -26,6 +26,7 @@ public:
     static HANDLE createPrivate(const std::string &path);
 
     static bool administrator();
+    static std::string userOf(HANDLE process);   // the SID of whoever it runs for, as bytes; "" = not known
 
 private:
     static bool trusted(void *sid);

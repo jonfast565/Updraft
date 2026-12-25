@@ -74,6 +74,9 @@ public:
     // Only told with report.disks: each fixed volume with its space. No system this client runs on says how healthy a disk is.
     struct Volume { std::string shown; bool system = false; double totalGb = 0, usedGb = 0; };
     virtual std::vector<Volume> volumes() const { return {}; }
+    // What its window can do for whoever sits there (lite::Programs): settings for anything else are said to be impossible here.
+    virtual bool listsPrograms() const { return false; }
+    virtual bool restartsServices() const { return false; }
     // What somebody of the fleet has to say to whoever is here, over all other windows. True: a person closed it. False: nobody did in that time.
     struct Notice { std::string who, title, text; int seconds = 60; };
     virtual bool canTell() { return false; }                  // now: somebody could see it

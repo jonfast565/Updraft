@@ -27,7 +27,7 @@ public:
 
     std::optional<Config> read(std::string *error)
     {
-        static constexpr bool (Reader::*kSteps[])() = {&Reader::keys, &Reader::source, &Reader::policy, &Reader::software, &Reader::fleet, &Reader::scripts, &Reader::collect, &Reader::desktop, &Reader::messages, &Reader::times, &Reader::proxy, &Reader::products};
+        static constexpr bool (Reader::*kSteps[])() = {&Reader::keys, &Reader::source, &Reader::policy, &Reader::software, &Reader::fleet, &Reader::scripts, &Reader::collect, &Reader::desktop, &Reader::selfService, &Reader::messages, &Reader::times, &Reader::proxy, &Reader::products};
         for (const auto step : kSteps) {
             if ((this->*step)()) continue;
             *error = m_error;
@@ -85,7 +85,7 @@ private:
     bool keys()
     {
         return known(m_o, "config", {"root_certificate", "source", "policy_path", "min_policy_serial", "machine_id", "host_groups", "categories", "install_mode",
-                                     "applications", "external_installers", "portal", "products", "install_schedule", "maintenance_window", "proxy", "report", "scripts", "collect", "desktop", "messages", "enrol_code", "locks"})
+                                     "applications", "external_installers", "portal", "products", "install_schedule", "maintenance_window", "proxy", "report", "scripts", "collect", "desktop", "messages", "self_service", "enrol_code", "locks"})
                && applications();
     }
 
@@ -249,6 +249,17 @@ private:
             && number(o["max_minutes"], "desktop.max_minutes", 1, 10 * 366 * 24 * 60, &d.maxMinutes) && number(o["max_fps"], "desktop.max_fps", 1, 60, &d.maxFps));
     }
 
+    bool selfService()
+    {
+        const Json &o = m_o["self_service"];
+        Config::SelfService &s = m_c.selfService;
+        if (o.isNull()) return true;
+        if (!known(o, "self_service", {"health", "programs", "help", "services"}) || !flag(o["health"], "self_service.health", &s.health) || !flag(o["programs"], "self_service.programs", &s.programs)
+            || !flag(o["help"], "self_service.help", &s.help) || !texts(o["services"], "self_service.services", &s.services)) return false;
+        const auto plain = [](const std::string &name) { return std::none_of(name.begin(), name.end(), [](unsigned char c) { return c < 0x20 || c == '/' || c == '\\'; }); };
+        return (s.services.size() <= Config::SelfService::kMostServices && std::all_of(s.services.begin(), s.services.end(), plain)) || fail("self_service.services: at most 32 names of services");
+    }
+
     // They may come from the fleet, or from the catalogue when somebody chooses them.
     bool products()
     {
@@ -293,7 +304,8 @@ const std::vector<std::string_view> &Config::followed()
     static const std::vector<std::string_view> all = {"host_groups", "categories", "install_mode", "install_schedule", "maintenance_window", "report.state", "report.telemetry", "report.disks", "report.identify", "report.details", "messages.enabled", "products", "source.url",
                                                         "external_installers.enabled", "portal.enabled", "report.software", "report.requests",
                                                         "report.commands", "scripts.enabled", "scripts.interpreters", "scripts.max_output_kib", "collect.enabled", "collect.max_kib", "collect.entries",
-                                                        "desktop.enabled", "desktop.control", "desktop.ask", "desktop.max_minutes", "desktop.max_fps"};
+                                                        "desktop.enabled", "desktop.control", "desktop.ask", "desktop.max_minutes", "desktop.max_fps",
+                                                        "self_service.health", "self_service.programs", "self_service.help", "self_service.services"};
     return all;
 }
 

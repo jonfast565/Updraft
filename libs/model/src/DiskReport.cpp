@@ -15,7 +15,7 @@ namespace {
 
 constexpr double kMostGb = 1024.0 * 1024 * 1024;   // an exbibyte
 
-double hundredth(double gb) { return std::round(gb * 100) / 100; }   // old computers have disks of 0.1 GB
+double hundredth(double gb) { return std::floor(gb * 100 + 0.5) / 100; }   // old computers have disks of 0.1 GB, and a 68K Mac no std::round
 
 bool validSize(const Json &v) { return v.isNumber() && std::isfinite(v.asNumber()) && v.asNumber() >= 0 && v.asNumber() <= kMostGb; }
 

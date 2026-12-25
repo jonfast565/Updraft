@@ -32,6 +32,14 @@ bool ClientProcess::ended(unsigned long *code)
     return true;
 }
 
+bool ClientProcess::mayWork() const
+{
+    const HANDLE f = CreateFileA((m_folder + "\\status.ini").c_str(), GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, 0, nullptr);
+    if (f == INVALID_HANDLE_VALUE) return GetLastError() != ERROR_ACCESS_DENIED;
+    CloseHandle(f);
+    return true;
+}
+
 void ClientProcess::close()
 {
     if (m_process) CloseHandle(m_process);

@@ -6,6 +6,7 @@
 #include "updraft/fleet/CommandSigner.h"
 #include "updraft/model/AcceptedSerials.h"
 #include "updraft/model/Catalog.h"
+#include "updraft/model/FleetAdvice.h"
 
 #include <cstdint>
 #include <map>
@@ -90,6 +91,12 @@ struct UPDRAFT_LITE_EXPORT State {
     struct Message { std::string id, by, title, text; base::TimePoint expires{}; };
     static constexpr std::size_t kMaxMessages = 20;
     std::vector<Message> messages;      // nobody has seen them yet, oldest first
+    // Which of the fleet's rules this computer fails, by the server's word, and since when that is known.
+    struct Advice { FleetAdvice what; std::optional<base::TimePoint> at; } advice;
+    // What somebody here asked for help with, oldest first. The note is not kept: others may read this computer's records.
+    struct Help { std::string id; base::TimePoint at{}; std::string subject, state; };   // state: HelpState's, "" = it is on its way
+    static constexpr std::size_t kMaxHelp = 20;
+    std::vector<Help> help;
     std::vector<std::string> unsent;    // reports about installs, oldest first
     static constexpr std::size_t kMaxUnsent = 50;
     std::string told;                   // a hash of what the server knows of this computer...

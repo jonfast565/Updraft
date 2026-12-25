@@ -1,6 +1,6 @@
 /* DRIVE.EXE step...: a person at Windows 95, for the tests of the window. ID is a control's number in window/resource.h.
    wait:MS   press:ID (a button, with the mouse)   key:CODE,ID (a virtual key, as in 40 for down)   shot:FILE.BMP (the whole
-   screen)   close   menu:ID (a menu command)   text:ID,TEXT (typed into a field)   pick:ID,N (in a list that opens)   yes (to the open question)   ask:TEXT (into the open question)   no (cancels it)   tray:N (a left or right click on the icon: 0x202, 0x205 as 514, 517) */
+   screen)   close   menu:ID (a menu command)   text:ID,TEXT (typed into a field)   pick:ID,N (in a list that opens)   yes (to the open question)   ask:TEXT (into the open question)   no (cancels it)   write:CLASS,TEXT (into another program's editor, not saved)   there:CLASS (whether that program runs)   tray:N (a left or right click on the icon: 0x202, 0x205 as 514, 517) */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -67,6 +67,16 @@ int main(int argc, char **argv)
         else if (!strncmp(a, "menu:", 5)) PostMessageA(w, WM_COMMAND, atoi(v), 0);
         else if (!strncmp(a, "ask:", 4)) { if (!SendMessageA(GetDlgItem(GetLastActivePopup(w), 210), WM_SETTEXT, 0, (LPARAM)v)) puts("no question"); Sleep(500); }
         else if (!strncmp(a, "tray:", 5)) { PostMessageA(w, WM_APP + 1, 1, atoi(v)); Sleep(800); }
+        else if (!strncmp(a, "write:", 6) || !strncmp(a, "there:", 6)) {
+            char kind[64];
+            const char *text = strchr(v, ',');
+            HWND other, edit;
+            sprintf(kind, "%.*s", (int)(text ? text - v : (long)strlen(v)), v);
+            other = FindWindowA(kind, NULL);
+            edit = other && text ? FindWindowExA(other, NULL, "Edit", NULL) : NULL;
+            if (edit) { SendMessageA(edit, WM_SETTEXT, 0, (LPARAM)(text + 1)); SendMessageA(edit, EM_SETMODIFY, TRUE, 0); }
+            printf("%s %s\n", kind, other ? "runs" : "is gone");
+        }
         else if (!strncmp(a, "text:", 5)) { SendMessageA(GetDlgItem(w, atoi(v)), WM_SETTEXT, 0, (LPARAM)(strchr(v, ',') ? strchr(v, ',') + 1 : "")); Sleep(500); }
         else if (!strncmp(a, "pick:", 5)) { SendMessageA(GetDlgItem(w, atoi(v)), CB_SETCURSEL, atoi(strchr(v, ',') + 1), 0); SendMessageA(w, WM_COMMAND, MAKEWPARAM(atoi(v), CBN_SELCHANGE), (LPARAM)GetDlgItem(w, atoi(v))); Sleep(500); }
         else if (!strcmp(a, "yes")) { PostMessageA(GetLastActivePopup(w), WM_COMMAND, IDOK, 0); Sleep(500); }

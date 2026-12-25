@@ -15,6 +15,7 @@ updraft_add_library(lite
           src/setup/ScriptFiles.cpp src/setup/ScriptSystem.cpp src/setup/ScriptRemoval.cpp
           src/Charset.cpp include/updraft/lite/Charset.h src/View.cpp include/updraft/lite/View.h src/Shelf.cpp include/updraft/lite/Shelf.h
           src/Progress.cpp include/updraft/lite/Progress.h
+          src/Programs.cpp include/updraft/lite/Programs.h src/SelfService.cpp
           src/Contents.cpp include/updraft/lite/Contents.h
           src/MacBinary.cpp include/updraft/lite/MacBinary.h
           src/Payload.cpp include/updraft/lite/Payload.h

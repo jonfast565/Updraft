@@ -241,6 +241,9 @@ if(NOT WIN32)   # plays an old computer on this one's Unix file system
   updraft_add_test(tst_lite_choices SOURCES lite/tst_lite_choices.cpp lite/LiteFixture.h LIBS Updraft::lite Updraft::model Updraft::certs)
 endif()
 if(NOT WIN32)   # plays an old computer on this one's Unix file system
+  updraft_add_test(tst_lite_self_service SOURCES lite/tst_lite_self_service.cpp lite/LiteFixture.h LIBS Updraft::lite Updraft::model Updraft::certs)
+endif()
+if(NOT WIN32)   # plays an old computer on this one's Unix file system
   updraft_add_test(tst_lite_portal SOURCES lite/tst_lite_portal.cpp lite/LiteFixture.h LIBS Updraft::lite Updraft::model Updraft::certs)
 endif()
 if(NOT WIN32)   # plays an old computer on this one's Unix file system

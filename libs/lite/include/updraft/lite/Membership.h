@@ -50,6 +50,7 @@ private:
     std::string send(std::vector<Json> &records);                   // in several requests; those that got there are taken out
     std::string say(const Json &body, SealedPost::Answer *out);     // a report; once more when this computer's counter was behind
     bool settings(const Json &answer);                              // true = there are new ones
+    void heard(const Json &answer);                                 // the rules this computer fails, and what became of requests for help
     std::string authorization(const std::string &path, const std::string &body);
     std::string save() const { std::string why; m_save(&why); return why; }
 

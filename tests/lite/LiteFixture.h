@@ -34,6 +34,9 @@ public:
         if (spec.type == InstallerSpec::Type::Msi) return "No msi here";
         return extension == ".exe" || extension == ".bat" ? std::string() : "Cannot run " + extension;
     }
+    bool listsPrograms() const override { return programs; }
+    bool restartsServices() const override { return services; }
+    bool programs = true, services = false;
     std::unique_ptr<lite::Stream> connect(const std::string &server, int port, std::string *why) override
     {
         return onConnect ? onConnect(server, port, why) : Host::connect(server, port, why);

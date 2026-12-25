@@ -73,6 +73,21 @@ cp "$BUILD/Updraft.exe" "$OUT/find/APP/UPDRAFT.EXE"; cp "$BUILD/drive.exe" "$OUT
 } > "$OUT/find/GO.BAT"
 if [ "${ONLY:-}" = find ]; then exec "$ROOT/tools/win9x/run-on-windows95.sh" "$IMAGE" "$OUT/find" 180; fi
 
+# What whoever sits there can do alone: ends a program that closes at once, then one with a text that is not saved, which asks and is then
+# forced; asks for help, with a server that can't be reached. ONLY=self-service runs just that one.
+mkdir -p "$OUT/care/APP"; publish care good "$SETUP"; stock "$OUT/care/UPDATES"
+settings care nothing
+sed -i '' 's|"products":.*|"report":{"url":"http://10.0.2.100:8446"},"self_service":{"help":true},"products":[]}|' "$OUT/care/APP/config.jsn"
+cp "$BUILD/Updraft.exe" "$OUT/care/APP/UPDRAFT.EXE"; cp "$BUILD/drive.exe" "$OUT/care/DRIVE.EXE"
+{
+  printf 'start C:\\WINDOWS\\CALC.EXE\r\nstart C:\\WINDOWS\\NOTEPAD.EXE\r\nAPP\\UPDRAFT.EXE\r\n'
+  printf 'DRIVE.EXE wait:12000 write:Notepad,unsaved there:SciCalc menu:106 wait:1500 shot:1ALL.BMP text:215,calc key:40,201 shot:2CALC.BMP press:226 shot:3ASK.BMP yes wait:5000 there:SciCalc shot:4GONE.BMP > DRIVE1.TXT\r\n'
+  printf 'DRIVE.EXE text:215,notepad key:40,201 press:226 yes wait:4000 there:Notepad shot:5STILL.BMP press:226 shot:6FORCE.BMP yes wait:5000 there:Notepad text:215, wait:1000 shot:7END.BMP > DRIVE2.TXT\r\n'
+  printf 'DRIVE.EXE menu:106 wait:1000 shot:8THIS.BMP menu:145 wait:1000 shot:9OTHER.BMP no menu:140 wait:1000 ask:since_Monday shot:10NOTE.BMP yes wait:20000 shot:11SENT.BMP > DRIVE3.TXT\r\n'
+  printf 'copy APP\\status.ini STATUS.INI\r\ncopy APP\\state.jsn STATE.JSN\r\n'
+} > "$OUT/care/GO.BAT"
+if [ "${ONLY:-}" = self-service ]; then exec "$ROOT/tools/win9x/run-on-windows95.sh" "$IMAGE" "$OUT/care" 240; fi
+
 publish quick good "$SETUP" --arg '/FILE=C:\UPDRAFT\GOOD ONE.TXT' --arg 'say "hi"'
 cp "$OUT/quick/UPDATES/channels.json" "$OUT/files/older.json"; cp "$OUT/quick/UPDATES/channels.json.sig" "$OUT/files/older.json.sig"
 publish quick restart "$SETUP" --arg /CODE=3010 --reboot-code 3010

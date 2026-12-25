@@ -39,6 +39,7 @@
 #define IDM_BY_PUBLISHER 130
 #define IDM_BY_STATE 131
 #define IDM_SHOW_ALL 132
+#define IDM_SUBJECT 140        // and the next ones: in the order of HelpRequest::subjects()
 
 #define IDC_LIST 201
 #define IDC_DETAIL 202
@@ -63,3 +64,4 @@
 #define IDC_FILTER 223          // and the next two: in the order of lite::Shelf::By
 #define IDC_FILTER_STATE 224
 #define IDC_FILTER_PUBLISHER 225
+#define IDC_ACT 226             // of the tabs This Computer and Programs

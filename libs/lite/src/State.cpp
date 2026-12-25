@@ -3,6 +3,7 @@
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Json.h"
 #include "updraft/model/AssignedSoftware.h"
+#include "updraft/model/HelpRequest.h"
 #include "updraft/model/MachineKey.h"
 #include "updraft/lite/Files.h"
 
@@ -197,6 +198,29 @@ public:
     }
 };
 
+// Only to look at: what is damaged is left out.
+class SelfServiceReader {
+public:
+    static void write(const State &s, Json *o)
+    {
+        if (s.advice.at) o->set("advice", Json().set("at", base::Time::toIso(*s.advice.at)).set("items", s.advice.what.toJson()));
+        Json all = Json::Array{};
+        for (const State::Help &h : s.help) all.push(Json().set("id", h.id).set("at", base::Time::toIso(h.at)).set("subject", h.subject).set("state", h.state));
+        if (!s.help.empty()) o->set("help", std::move(all));
+    }
+    static void read(const Json &o, State *s)
+    {
+        const auto advised = base::Time::parseIso(o["advice"]["at"].asString());
+        if (const auto items = FleetAdvice::read(o["advice"]["items"]); items && advised) s->advice = {*items, advised};
+        for (const Json &h : o["help"].array()) {
+            const auto at = base::Time::parseIso(h["at"].asString());
+            const std::string state = h["state"].asString();
+            const bool good = at && HelpRequest::validId(h["id"].asString()) && !HelpRequest::subjectText(h["subject"].asString()).empty() && (state.empty() || HelpState::stateOf(state));
+            if (good && s->help.size() < State::kMaxHelp) s->help.push_back({h["id"].asString(), *at, h["subject"].asString(), state});
+        }
+    }
+};
+
 } // namespace
 
 std::string Attempt::name(Result r)
@@ -241,6 +265,7 @@ std::string State::toJson() const
     if (!settings.empty()) o.set("settings", settings);
     if (!commands.last.empty() || !commands.used.empty() || !commands.usedCosigned.empty()) o.set("commands", CommandsReader::write(commands));
     if (!tasks.empty()) o.set("tasks", tasks);
+    SelfServiceReader::write(*this, &o);
     if (!messages.empty()) o.set("messages", MessagesReader::write(messages));
     Json waiting = Json::Array{};
     for (const std::string &r : unsent) waiting.push(r);
@@ -279,6 +304,7 @@ std::optional<State> State::fromJson(std::string_view json, std::string *error)
     }
     s.tasks = (*doc)["tasks"].asString();
     s.messages = MessagesReader::read((*doc)["messages"]);
+    SelfServiceReader::read(*doc, &s);
     for (const Json &r : (*doc)["unsent"].array()) if (s.unsent.size() < kMaxUnsent && r.isString()) s.unsent.push_back(r.asString());
     s.toldAt = base::Time::parseIso((*doc)["told"]["at"].asString());
     if (s.toldAt) s.told = (*doc)["told"]["what"].asString();

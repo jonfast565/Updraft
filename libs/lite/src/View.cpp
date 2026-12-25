@@ -200,9 +200,25 @@ View View::of(const Engine *engine, const std::string &error, const std::string 
     }
     for (const State::Past &h : engine->history()) v.history.insert(v.history.begin(), event(h));
     for (Event &e : v.history) e.note = shown(e.note);
+    v.about(*engine);
+    for (std::string *text : {&v.health.text, &v.healthText}) *text = shown(*text);
     v.facts = engine->facts();
     for (auto &[name, value] : v.facts) value = shown(value);
     return v;
+}
+
+void View::about(const Engine &engine)
+{
+    const auto all = engine.attention();
+    programs = engine.showsPrograms();
+    help = engine.asksForHelp();
+    services = engine.services();
+    if (all.empty()) {
+        healthText = engine.advisedAt() ? "Nothing from your fleet, as of " + Engine::when(*engine.advisedAt()) + "." : std::string();
+        return;
+    }
+    health = {Tone::Warning, all.size() == 1 ? all[0].title : std::to_string(all.size()) + " things need attention"};
+    healthText = all.size() == 1 ? all[0].text : all[0].title + ", " + all[1].title + (all.size() > 2 ? ", ..." : "");
 }
 
 std::string View::ini() const   // View::fromIni reads it
@@ -214,6 +230,10 @@ std::string View::ini() const   // View::fromIni reads it
     out.value("Error", error);
     out.value("CanUpdate", canUpdate);
     out.value("Paused", paused);
+    out.badge("Health", health);
+    out.value("HealthText", oneLine(healthText));
+    out.value("Programs", programs);
+    out.value("Help", help);
     int n = 0;
     for (const Software &s : software) {
         out.section("Software" + std::to_string(++n));
@@ -267,6 +287,11 @@ std::string View::ini() const   // View::fromIni reads it
         out.value("Name", name);
         out.value("Value", oneLine(value));
     }
+    n = 0;
+    for (const std::string &name : services) {
+        out.section("Service" + std::to_string(++n));
+        out.value("Name", name);
+    }
     return out.take();
 }
 
@@ -279,6 +304,10 @@ View View::fromIni(std::string_view text)
     v.error = in.text("Updraft", "Error");
     v.canUpdate = in.flag("Updraft", "CanUpdate");
     v.paused = in.flag("Updraft", "Paused");
+    v.health = in.badge("Updraft", "Health");
+    v.healthText = in.text("Updraft", "HealthText");
+    v.programs = in.flag("Updraft", "Programs");
+    v.help = in.flag("Updraft", "Help");
     const auto section = [&in](const char *kind, std::size_t n) { const std::string s = kind + std::to_string(n + 1); return in.has(s) ? s : std::string(); };
     for (std::string s; !(s = section("Software", v.software.size())).empty();)
         v.software.push_back({in.text(s, "Name"), in.text(s, "Installed"), in.text(s, "Target"), in.text(s, "Channel"), in.badge(s, "State"), in.text(s, "Title"),
@@ -290,6 +319,7 @@ View View::fromIni(std::string_view text)
     for (std::string s; !(s = section("History", v.history.size())).empty();)
         v.history.push_back({in.text(s, "When"), in.text(s, "Product"), in.text(s, "Version"), in.badge(s, "Result"), in.text(s, "Note")});
     for (std::string s; !(s = section("Fact", v.facts.size())).empty();) v.facts.push_back({in.text(s, "Name"), in.text(s, "Value")});
+    for (std::string s; !(s = section("Service", v.services.size())).empty();) v.services.push_back(in.text(s, "Name"));
     return v;
 }
 

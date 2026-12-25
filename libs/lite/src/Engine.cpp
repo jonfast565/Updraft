@@ -83,7 +83,10 @@ std::string Engine::clock() const { return when(m_host.now()); }
 
 std::vector<std::pair<std::string, std::string>> Engine::facts() const
 {
-    std::vector<std::pair<std::string, std::string>> out{{"Updraft", kVersion.toString()}, {"Platform", platform()}, {"Machine", machineId()}, {"Updates from", m_config.updates.text()}};
+    Facts out;
+    addHealth(&out);
+    addHelp(&out);
+    for (const auto &[name, value] : Facts{{"Updraft", kVersion.toString()}, {"Platform", platform()}, {"Machine", machineId()}, {"Updates from", m_config.updates.text()}}) out.push_back({name, value});
     const ComputerDetails d = details();
     for (const auto &[name, value] : {std::pair{"Computer name", d.name}, {"System", d.system}, {"Maker", d.maker}, {"Model", d.model}, {"Serial number", d.serial}, {"Processor", d.processor}, {"Signed in", d.user},
                                       {"IP address", Text::join(d.addresses, ", ")}, {"MAC address", Text::join(d.macs, ", ")}})
@@ -95,7 +98,7 @@ std::vector<std::pair<std::string, std::string>> Engine::facts() const
         const SettingsKeeper keeper = SettingsKeeper::parse(m_state.settings);
         const auto sent = SettingsSchema::in(keeper.over(base::Json(base::Json::Object{})));
         const auto set = std::count_if(sent.begin(), sent.end(), [this](const auto *e) { return !SettingsSchema::locked(e->path, m_config.locks); });
-        const std::size_t not_here = CentralSettings::ignored(keeper).size();
+        const std::size_t not_here = CentralSettings::ignored(keeper, m_host).size();
         out.push_back({"Fleet server", m_config.report.server->text() + (m_fleetTrouble.empty() ? me.joined() ? "" : ", not joined" : ": " + m_fleetTrouble)});
         if (me.joined()) out.push_back({"Key of this computer", KeyFingerprint::of(std::string_view(me.key).substr(32))});
         const std::string more = std::string(m_config.scripts.enabled ? ", scripts" : "") + (m_config.collect.enabled ? ", files" : "");

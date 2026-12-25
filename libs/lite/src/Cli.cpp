@@ -6,7 +6,8 @@ namespace updraft::lite {
 
 namespace {
 constexpr const char *kUsage = "Usage: check | status | install PRODUCT | install-all | pause | resume | skip PRODUCT | unskip PRODUCT | "
-                                 "later PRODUCT window|2026-12-20T02:00 | channel PRODUCT NAME | rollback PRODUCT | reinstall PRODUCT | software | get PACKAGE | remove PACKAGE | ask PACKAGE [NOTE]";
+                                 "later PRODUCT window|2026-12-20T02:00 | channel PRODUCT NAME | rollback PRODUCT | reinstall PRODUCT | software | get PACKAGE | remove PACKAGE | ask PACKAGE [NOTE] | "
+                                 "ask-help slow|program|device|network|account|other [NOTE]";
 }
 
 const char *Cli::explain(int code)
@@ -39,6 +40,8 @@ const Cli::Verb *Cli::find(const std::vector<std::string> &args)
         {"remove", 2, Order::After, [](Engine &e, const Args &a, std::string *why) { return e.remove(a[1], why); }},
         {"ask", 2, Order::After, [](Engine &e, const Args &a, std::string *why) { return e.ask(a[1], {}, why); }},
         {"ask", 3, Order::After, [](Engine &e, const Args &a, std::string *why) { return e.ask(a[1], a[2], why); }},
+        {"ask-help", 2, Order::Alone, [](Engine &e, const Args &a, std::string *why) { return e.askForHelp(a[1], {}, why); }},
+        {"ask-help", 3, Order::Alone, [](Engine &e, const Args &a, std::string *why) { return e.askForHelp(a[1], a[2], why); }},
         {"reinstall", 2, Order::After, [](Engine &e, const Args &a, std::string *why) { return e.reinstall(a[1], why); }},
     };
     for (const Verb &v : kVerbs)
@@ -63,7 +66,11 @@ int Cli::run(const std::vector<std::string> &args)
     if (verb->order == Order::First && !verb->act(*m_engine, args, &why)) return fail(about + why);
     m_host.working("Checking");
     int code = Ok;
-    if (!check()) code = Failed;
+    if (verb->order == Order::Alone) {
+        const bool done = verb->act(*m_engine, args, &why);
+        check();                         // only for what the window shows
+        if (!done) code = fail(why);
+    } else if (!check()) code = Failed;
     else if (verb->order == Order::After) code = verb->act(*m_engine, args, &why) ? int(Ok) : fail(about + why);
     else m_engine->installAutomatic();   // nothing, while paused
     if (takesOver) return code;

@@ -102,6 +102,14 @@ public:
     bool remove(const std::string &id, std::string *why);
     bool ask(const std::string &id, const std::string &note, std::string *why);   // of whoever looks after the fleet
 
+    // For whoever sits there (self_service).
+    bool askForHelp(const std::string &subject, const std::string &note, std::string *why);
+    bool asksForHelp() const { return hasFleet() && m_config.selfService.help; }
+    bool showsPrograms() const { return m_config.selfService.programs && m_host.listsPrograms(); }
+    std::vector<std::string> services() const { return m_host.restartsServices() ? m_config.selfService.services : std::vector<std::string>(); }
+    std::vector<FleetAdvice::Item> attention() const;              // what this computer needs: disks that are nearly full, and rules it fails
+    std::optional<base::TimePoint> advisedAt() const { return m_config.selfService.health ? m_state.advice.at : std::nullopt; }
+
     std::vector<ProductStatus> status() const;
     std::string machineId() const;
     std::string platform() const { return m_host.platform(); }
@@ -133,6 +141,9 @@ private:
     void joinFleet();
     ComputerDetails details() const;
     DiskReport disks() const;
+    using Facts = std::vector<std::pair<std::string, std::string>>;
+    void addHealth(Facts *out) const;
+    void addHelp(Facts *out) const;
     Commands::Outcome ordered(const fleet::Command &command);   // an install somebody signed for; "" = the new client will know
     Commands::Outcome installOrdered(const fleet::Command &command);
     Commands::Outcome orderedBack(const fleet::Command &command);

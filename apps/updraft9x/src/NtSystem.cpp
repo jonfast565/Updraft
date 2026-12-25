@@ -39,18 +39,30 @@ std::string textOf(PSID sid)
     return convert && convert(sid, reinterpret_cast<char **>(&text.p)) ? std::string(static_cast<char *>(text.p)) : std::string();
 }
 
-std::string thisUser()
+} // namespace
+
+std::string NtSystem::userOf(HANDLE process)
 {
     const auto open = find<OpenToken>(kAdvapi, "OpenProcessToken");
     const auto info = find<TokenInfo>(kAdvapi, "GetTokenInformation");
     HANDLE token = nullptr;
-    if (!open || !info || !open(GetCurrentProcess(), TOKEN_QUERY, &token)) return {};
+    if (!open || !info || !open(process, TOKEN_QUERY, &token)) return {};
     DWORD size = 0;
     info(token, TokenUser, nullptr, 0, &size);
     const auto user = std::make_unique<char[]>(size + 1);
     const bool read = info(token, TokenUser, user.get(), size, &size);
     CloseHandle(token);
-    return read ? textOf(reinterpret_cast<TOKEN_USER *>(user.get())->User.Sid) : std::string();
+    if (!read) return {};
+    const char *sid = static_cast<const char *>(reinterpret_cast<TOKEN_USER *>(user.get())->User.Sid);
+    return std::string(sid, 8 + 4 * std::size_t(static_cast<unsigned char>(sid[1])));   // sid[1]: how many numbers it ends with
+}
+
+namespace {
+
+std::string thisUser()
+{
+    std::string sid = NtSystem::userOf(GetCurrentProcess());
+    return sid.empty() ? sid : textOf(sid.data());
 }
 
 } // namespace

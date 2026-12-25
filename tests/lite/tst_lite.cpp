@@ -744,7 +744,7 @@ public:
             int all = 0;
             for (const Contents::Column &column : columns) all += column.percent;
             UPDRAFT_COMPARE(all, 100);
-            REQUIRE(!c.rows(Tab(i)).empty());
+            REQUIRE(c.rows(Tab(i)).empty() == (Tab(i) == Tab::Programs));   // those the window reads itself
             for (const Contents::Row &row : c.rows(Tab(i))) UPDRAFT_COMPARE(row.size(), columns.size());
         }
         REQUIRE((c.rows(Tab::Updates)[0] == Contents::Row{"fonts", "-", "1.2.0", "stable", "Ready"}));

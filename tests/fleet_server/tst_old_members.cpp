@@ -191,6 +191,28 @@ public:
         UPDRAFT_COMPARE(waiting().size(), std::size_t(0));
     }
 
+    // Whoever sits there sees what the fleet found, asks for help, and hears what became of it.
+    void helpsWhoeverSitsThere()
+    {
+        Bench b;
+        OldPc pc(b, "OLDPC", b.code());
+        pc.m.programs = false;                                                     // as System 6
+        REQUIRE(b.s->call("PUT", "/admin/rules", b.admin, json(R"({"rules":[{"id":"old","title":"Old system","fact":"agent.old_system","op":"eq","value":false,"notice":"Ask for a newer computer."}]})")).status == 200);
+        b.set(json(R"({"self_service.help":true,"self_service.programs":true})"));
+        for (int i = 0; i < 2; ++i) REQUIRE_MESSAGE(pc.run() == Cli::Ok, pc.error);
+        UPDRAFT_COMPARE(pc.fact("Needs attention"), std::string("Old system: Ask for a newer computer."));
+        REQUIRE((pc.view.help && !pc.view.programs));
+        UPDRAFT_COMPARE(b.settings(b.machine().machine)["seen"]["ignored"].dump(), std::string(R"(["self_service.programs"])"));
+
+        REQUIRE_MESSAGE(pc.run({"ask-help", "device", "the printer eats paper"}) == Cli::Ok, pc.error);
+        REQUIRE_MESSAGE(Text::contains(pc.fact("Asked for help"), "Printer or another device: sent"), pc.fact("Asked for help"));   // the server has it already
+        const Json one = b.s->call("GET", "/admin/help", b.admin).body["requests"][0];
+        UPDRAFT_COMPARE(one["request"]["note"].asString(), std::string("the printer eats paper"));
+        REQUIRE(b.post("/admin/help/" + std::to_string(one["number"].asInt()), json(R"({"state":"taken"})")).status == 200);
+        REQUIRE(pc.run() == Cli::Ok);
+        REQUIRE_MESSAGE(Text::contains(pc.fact("Asked for help"), "somebody looks at it"), pc.fact("Asked for help"));
+    }
+
     static void release(Bench &b)
     {
         const std::string bytes = "@echo off\r\n", at = b.updates + "/releases/app/v1.0.0";
@@ -549,6 +571,7 @@ UPDRAFT_CASE(TstOldMembers, saysItsVolumesWhenThatIsOn)
 UPDRAFT_CASE(TstOldMembers, tellsHowAnInstallEnded)
 UPDRAFT_CASE(TstOldMembers, whatTheFleetAssigns)
 UPDRAFT_CASE(TstOldMembers, aRequestIsAnswered)
+UPDRAFT_CASE(TstOldMembers, helpsWhoeverSitsThere)
 UPDRAFT_CASE(TstOldMembers, aRealWindows95)
 UPDRAFT_CASE(TstOldMembers, aRealMacOs9)
 UPDRAFT_CASE(TstOldMembers, theListenerLearnsNothing)

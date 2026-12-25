@@ -6,6 +6,7 @@
 #include "updraft/lite/Download.h"
 #include "updraft/lite/Files.h"
 #include "updraft/model/EnrolCode.h"
+#include "updraft/model/HelpRequest.h"
 #include "updraft/model/MachineKey.h"
 
 #include <algorithm>
@@ -156,12 +157,20 @@ bool Membership::settings(const Json &answer)
         SettingsKeeper with = keeper;
         if (!f || !with.offer(*f)) continue;               // whose they are is unknown, or there is nothing new
         const bool software = f->part == SettingsSchema::Part::Software;   // it counts at once, and is nothing of config.jsn
-        if (!software && !CentralSettings::with(m_config.own, with, m_host.paths(), m_host.speaksHttps(), &why)) { keeper.refuse(*f, why); continue; }
+        if (!software && !CentralSettings::with(m_config.own, with, m_host, &why)) { keeper.refuse(*f, why); continue; }
         keeper = std::move(with);
         news = news || !software;
     }
     if (keeper.dump() != before) m_state.settings = keeper.dump();
     return news;
+}
+
+void Membership::heard(const Json &answer)
+{
+    if (const auto items = FleetAdvice::read(answer["advice"])) m_state.advice = {*items, m_host.now()};
+    const auto states = HelpState::read(answer["help"]);
+    for (const HelpState &s : states.value_or(std::vector<HelpState>()))
+        for (State::Help &h : m_state.help) if (h.id == s.id) h.state = HelpState::name(s.state);
 }
 
 std::string Membership::send(std::vector<Json> &records)
@@ -204,9 +213,10 @@ std::string Membership::talk(const Json &about, Commands &commands, bool take, b
     const auto body = [&] {
         const SettingsKeeper keeper = SettingsKeeper::parse(m_state.settings);
         Json seen = keeper.seen(m_config.locks), not_here = Json::Array{};
-        for (const std::string &path : CentralSettings::ignored(keeper)) not_here.push(path);
+        for (const std::string &path : CentralSettings::ignored(keeper, m_host)) not_here.push(path);
         if (not_here.size() > 0) seen.set("ignored", std::move(not_here));
         Json all = Json().set("machine", m_machine).set("host_groups", groups).set("commands", false).set("settings_seen", std::move(seen)).set("reports", reports);
+        if (m_config.selfService.help) all.set("help_seen", std::string());   // the server says what became of requests
         if (take) commands.describe(&all);
         return all;
     };
@@ -215,6 +225,7 @@ std::string Membership::talk(const Json &about, Commands &commands, bool take, b
     if (a.status != 200) return save(), "The fleet server refused: " + a.body["message"].asString();
     m_state.unsent.clear();
     if (tell) { m_state.told = now; m_state.toldAt = m_host.now(); }
+    heard(a.body);
     const std::string seen = m_state.settings;
     *newSettings = settings(a.body);
     if (why = save(); !why.empty()) { *newSettings = false; return why; }

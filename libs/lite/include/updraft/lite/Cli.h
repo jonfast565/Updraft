@@ -32,7 +32,8 @@ public:
 
 private:
     // First: before the check, which shows what became of it. After: it needs to know what is on offer.
-    enum class Order { First, After };
+    // Alone: whatever the check says, and nothing installs because of it.
+    enum class Order { First, After, Alone };
     struct Verb { const char *name; std::size_t words; Order order; bool (*act)(Engine &, const std::vector<std::string> &, std::string *); };
     static const Verb *find(const std::vector<std::string> &args);
     bool open(bool starting, bool takesOver = false);

@@ -46,6 +46,11 @@ struct UPDRAFT_LITE_EXPORT View {
     std::vector<Package> packages;
     std::vector<Event> history;                               // newest first
     std::vector<std::pair<std::string, std::string>> facts;   // the tab This computer
+    Badge health;                                             // of this computer...
+    std::string healthText;                                   // ...and what to do about it
+    bool programs = false;                                    // people here may see and end their own
+    bool help = false;                                        // and ask for help
+    std::vector<std::string> services;                        // and restart these
 
     // `engine` is null when the settings or the records could not be read.
     static View of(const Engine *engine, const std::string &error, const std::string &checked, Charset::Name charset);
@@ -58,6 +63,7 @@ private:
     static Package package(const SoftwareStatus &s);
     static std::string whyNot(const SoftwareStatus &s);
     static Event event(const State::Past &past);
+    void about(const Engine &engine);                         // this computer
     static Tone toneOf(ProductStatus::Kind kind);
     static std::string sentence(const std::string &s);   // with a full stop, unless it ends with one
     static std::string oneLine(std::string_view s);

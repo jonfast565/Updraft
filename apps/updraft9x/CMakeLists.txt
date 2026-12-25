@@ -43,7 +43,7 @@ function(updraft_old_windows client window nt)
   target_link_libraries(${client} PRIVATE updraft_lite_core gdi32)
   target_compile_options(${client} PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-Wall;-Wextra;-Wno-cast-function-type>)
   add_executable(${window} WIN32 window/main.cpp window/MainWindow.cpp window/MainWindow.h window/ShelfView.cpp window/ShelfView.h window/AskDialog.cpp window/AskDialog.h window/Tray.cpp window/Tray.h
-    window/ClientProcess.cpp window/ClientProcess.h window/resource.h window/Look.h window/window.rc src/NtSystem.cpp src/NtSystem.h src/Older.cpp)
+    window/ClientProcess.cpp window/ClientProcess.h window/WinPrograms.cpp window/WinPrograms.h window/WinServices.cpp window/WinServices.h window/resource.h window/Look.h window/window.rc src/NtSystem.cpp src/NtSystem.h src/Older.cpp)
   set_target_properties(${window} PROPERTIES OUTPUT_NAME Updraft)
   target_compile_definitions(${window} PRIVATE UPDRAFT_VERSION="${UPDRAFT_CLIENT_VERSION}")
   target_include_directories(${window} PRIVATE window src)

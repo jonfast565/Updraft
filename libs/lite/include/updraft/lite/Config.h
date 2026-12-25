@@ -79,6 +79,13 @@ struct UPDRAFT_LITE_EXPORT Config {
         int maxMinutes = 60;
         int maxFps = 60;
     } desktop;
+    struct SelfService {               // what whoever sits there can see and do without an administrator
+        bool health = true;            // how the computer is, and the fleet's rules it fails
+        bool programs = true;          // what runs for them, and ending it
+        bool help = false;             // asking the fleet for help
+        static constexpr std::size_t kMostServices = 32;
+        std::vector<std::string> services;   // they may restart these, with their own rights
+    } selfService;
     std::string enrolCode;             // joins the fleet with it, then takes it out of the file
     std::vector<std::string> locks;    // settings the fleet can't change here
     std::string own;                   // the file as it is; "" = the fleet decides nothing here

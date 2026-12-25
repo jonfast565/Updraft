@@ -29,6 +29,8 @@ public:
     ComputerDetails details() const override;
     std::vector<Volume> volumes() const override;
     bool tellsPeople() const override { return true; }
+    bool listsPrograms() const override { return true; }                         // its window does (WinPrograms)
+    bool restartsServices() const override { return NtSystem::version() > 0; }
     bool canTell() override { return m_screen.problem(false).empty(); }
     bool tell(const Notice &notice) override;
     std::int64_t uptimeSeconds() const override;

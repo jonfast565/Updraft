@@ -2,10 +2,13 @@
 #include "ClientProcess.h"
 #include "ShelfView.h"
 #include "Tray.h"
+#include "WinPrograms.h"
 #include "resource.h"
 #include "updraft/lite/Contents.h"
 
+#include <map>
 #include <string>
+#include <vector>
 #include <windows.h>
 
 #include <commctrl.h>
@@ -44,6 +47,14 @@ private:
     HWND list() const;        // of this tab
     void addColumns();
     void addRows();
+    bool changeRows(const std::vector<lite::Contents::Row> &rows);   // the same number: only what is new, so that nothing flickers
+    void placeDetail();       // what is said below the list: more of it on the first tab
+    void look();              // at the programs that run now
+    void endProgram();
+    void askForHelp(int subject);
+    void subjects();          // the menu of them, at the button
+    bool hasButton() const { return m_tab == Tab::Computer || m_tab == Tab::Programs; }
+    void text(int id, const std::string &text) const;   // when it is another
     void showDetail();        // about the selected product or package
     void showProgress();
     void showState();         // the status bar, the progress bar and which buttons rest
@@ -68,6 +79,10 @@ private:
     int m_ready = 0;                     // updates that were ready at the last look
     lite::Contents m_contents;
     ShelfView m_shelf;
+    WinPrograms m_programs;
+    HMENU m_subjects = nullptr;
+    std::map<int, RECT> m_home;          // where the controls of the detail are on the first tab
+    std::vector<lite::Contents::Row> m_rows;   // that the list shows
     Tab m_tab = Tab::Updates;
     bool m_filling = false;              // the list changes because the program fills it
     bool m_quiet = false;                // nobody asked for this check
