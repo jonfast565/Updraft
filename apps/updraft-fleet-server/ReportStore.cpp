@@ -1,6 +1,7 @@
 #include "ReportStore.h"
 #include "AccountStore.h"
 #include "DiskStore.h"
+#include "HelpStore.h"
 #include "ForgottenMachines.h"
 #include "MachineChanges.h"
 #include "SoftwareStore.h"
@@ -67,7 +68,7 @@ bool ReportStore::createTables(std::string *err) const
             machine TEXT NOT NULL, product TEXT NOT NULL, received TEXT NOT NULL, platform TEXT, agent TEXT, host_groups TEXT,
             installed TEXT, channel TEXT, install_mode TEXT, ready TEXT, ready_reason TEXT, install_at TEXT, delivery TEXT,
             PRIMARY KEY (machine, product)))") &&
-        ForgottenMachines(m_db).createTables() && MachineChanges(m_db).createTables();
+        ForgottenMachines(m_db).createTables() && HelpStore(m_db).createTables() && MachineChanges(m_db).createTables();
     if (!ok) {
         if (err) *err = m_db.lastError();
         return false;
@@ -105,6 +106,7 @@ bool ReportStore::storeOne(const Json &o, const std::string &now) const
     if (type == "telemetry") return m_machines.storeTelemetry(o, now);
     if (type == "trust") return m_machines.storeTrust(o, now);
     if (type == "disks") return DiskStore(m_db).store(o, now);
+    if (type == "help_request") return HelpStore(m_db).store(o, now);
     if (type == "accounts") return AccountStore(m_db).store(o, now);
     if (type == "machine_wake") return WakeStore(m_db).store(o, now);
     if (type == "software") return SoftwareStore(m_db).store(o, now);

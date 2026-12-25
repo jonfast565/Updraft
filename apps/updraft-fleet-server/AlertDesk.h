@@ -39,10 +39,14 @@ public:
     static constexpr std::size_t kMostListed = 1000;
     static constexpr int kMaxSilentDays = 90;
 
+    // Something that is there or not, and that somebody else knows: a request for help. It is raised at once, and gone without a message.
+    struct Event { std::string key, machine, since, evidence; };   // key: "<kind>:<which>", in place of a rule
+
     struct Around {
         std::function<bool(const std::string &machine)> onLine;   // whether its live line stands
         std::function<void()> changed;                            // what consoles show
         AlertSender::Options sender;
+        std::function<std::vector<Event>()> events;
     };
     AlertDesk(updraft::db::Database &db, const MachineStore &machines, AuditLog &audit, Around around);
     bool open(TimePoint now);                                 // tables and settings
@@ -69,6 +73,9 @@ private:
 
     void judgeContact(TimePoint now);
     void judgeRules(TimePoint now);
+    void judgeEvents(TimePoint now);
+    static std::string eventTitle(const std::string &rule);   // "" = a compliance rule
+    bool wanted(const std::string &kind) const;
     void takeFinding(const std::string &machine, const updraft::fleet::Finding &f, TimePoint now);
     void raiseDue(TimePoint now);
     void endAll(const std::function<bool(const Alert &)> &which, TimePoint now);

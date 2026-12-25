@@ -54,6 +54,7 @@ const std::vector<SettingsSchema::Entry> &SettingsSchema::entries()
         // what whoever sits there may see and do for themselves
         {"self_service.health", E, T::Flag},
         {"self_service.programs", E, T::Flag},
+        {"self_service.help", E, T::Flag},
         {"self_service.services", P, T::Texts},               // what whoever sits there may restart with the agent's rights
         {"os_packages.enabled", E, T::Flag},
         {"os_packages.remove", E, T::Flag},

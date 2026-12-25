@@ -68,7 +68,7 @@ std::string AlertMessage::body(TimePoint now) const
 {
     Json fresh = Json::Array{}, over = Json::Array{};
     for (const Line &l : m_lines) {
-        Json o = Json().set("id", l.alert.id).set("kind", l.alert.rule.empty() ? "no-contact" : "rule").set("title", l.title).set("machine", l.alert.machine).set("name", l.machine).set("since", l.alert.since);
+        Json o = Json().set("id", l.alert.id).set("kind", l.alert.rule.empty() ? "no-contact" : l.alert.rule.find(':') != std::string::npos ? "event" : "rule").set("title", l.title).set("machine", l.alert.machine).set("name", l.machine).set("since", l.alert.since);
         if (!l.alert.rule.empty()) o.set("rule", l.alert.rule);
         if (!l.alert.evidence.empty()) o.set("evidence", l.alert.evidence);
         if (!l.alert.ended.empty()) o.set("ended", l.alert.ended);

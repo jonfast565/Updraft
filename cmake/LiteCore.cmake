@@ -91,7 +91,7 @@ set(_core "")
 foreach(_f IN ITEMS Json Version Text TextCodec Time LocalTime Url Redirect Crypto)
   list(APPEND _core "${UPDRAFT_ROOT}/libs/base/src/${_f}.cpp")
 endforeach()
-foreach(_f IN ITEMS AcceptedSerials AssignedSoftware Catalog EnrolCode InstallGate InstallSchedule MachineKey MachineName ComputerDetails DiskReport FleetAdvice MachineSettings Manifest Policy Rollout RootChain SealedLetter SealedOutput SealedPost SettingsSchema Signatures SignerLabel SoftwareIcon SoftwareOffer Trust TrustFile)
+foreach(_f IN ITEMS AcceptedSerials AssignedSoftware Catalog EnrolCode InstallGate InstallSchedule MachineKey MachineName ComputerDetails DiskReport FleetAdvice HelpRequest MachineSettings Manifest Policy Rollout RootChain SealedLetter SealedOutput SealedPost SettingsSchema Signatures SignerLabel SoftwareIcon SoftwareOffer Trust TrustFile)
   list(APPEND _core "${UPDRAFT_ROOT}/libs/model/src/${_f}.cpp")
 endforeach()
 # How commands are read and checked: the agent's own code.

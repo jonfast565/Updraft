@@ -1,14 +1,16 @@
 #pragma once
 // What whoever sits at this machine may see and do for themselves, over the socket ordinary users reach (PortalEndpoint). Each part has a
 // setting of its own (self_service); what is off answers "off".
-//   methods: selfService -> {health, programs, services}: which there are; health -> what is known now, and `looking` while more is found out;
+//   methods: selfService -> {health, programs, services, help}: which there are; health -> what is known now, and `looking` while more is found out;
 //            services -> the listed ones as they are; restartService {name} -> begun, what came of it is in `services`
-//   events : healthChanged, servicesChanged
+//            and those of HelpKeeper
+//   events : healthChanged, servicesChanged, helpChanged
 
 #include "updraft/agent/AgentConfig.h"
 #include "updraft/agent/BackgroundFact.h"
 #include "updraft/agent/DiskCollector.h"
 #include "updraft/agent/Export.h"
+#include "updraft/agent/HelpKeeper.h"
 #include "updraft/base/SystemStats.h"
 #include "updraft/ipc/Server.h"
 #include "updraft/manage/Machine.h"
@@ -31,6 +33,8 @@ public:
         BackgroundFact<DiskReport>::Collect disks = &DiskCollector::collect;
         std::function<bool()> restartWanted;                                                     // by the system
         std::function<void(const std::string &level, const std::string &text)> record;           // into the machine's history
+        std::function<void(const HelpRequest &r)> help;                                          // empty: there is nobody to ask
+        std::function<std::vector<HelpRequest::Problem>()> problems;
         manage::Machine::Make machine;                                                           // whose services; empty where nothing is known of them
         std::chrono::milliseconds again = std::chrono::minutes(1);                               // between two restarts of a service
     };
@@ -42,6 +46,7 @@ public:
     std::optional<ipc::Reply> handle(const std::string &method, const base::Json &params, const ipc::Peer &peer);
     void alone();                                              // no fleet server any more: what one said is dropped
     void advised(const base::Json &answer);                    // of the fleet server to a report
+    const HelpKeeper *help() const { return m_help.get(); }    // null while it is off
 
 private:
     struct Look { DiskReport disks; double cpu = -1; base::SystemStats::Space memory; bool restart = false; std::int64_t uptime = 0; };
@@ -68,6 +73,7 @@ private:
     std::string m_restarting, m_by;                            // the service, "" = none; and who asked
     std::map<std::string, Restarted> m_restarts;               // by service
     BackgroundFact<std::string> m_restart;
+    std::unique_ptr<HelpKeeper> m_help;
 };
 
 } // namespace updraft::agent

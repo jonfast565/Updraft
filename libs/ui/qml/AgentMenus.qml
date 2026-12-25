@@ -20,6 +20,7 @@ T.MenuBar {
         T.MenuItem { text: qsTr("Get software"); enabled: menus.desk.software.offered; onTriggered: menus.desk.place = AgentDesk.Software }
         T.MenuItem { text: qsTr("History"); onTriggered: menus.desk.place = AgentDesk.History }
         T.MenuItem { text: qsTr("This computer"); onTriggered: menus.desk.place = AgentDesk.Computer }
+        T.MenuItem { text: qsTr("Ask for help…"); enabled: menus.desk.help.offered && menus.desk.help.whyNot === ""; onTriggered: menus.desk.help.begin() }
         T.MenuItem { text: qsTr("Programs"); enabled: menus.desk.programs.offered; onTriggered: menus.desk.place = AgentDesk.Programs }
         T.MenuItem { text: qsTr("Find"); onTriggered: menus.findAsked() }
         T.MenuItem { text: qsTr("Colors…"); onTriggered: menus.colorsAsked() }

@@ -456,6 +456,7 @@ private:
     bool serverRefused(const base::Json &answer);
     void serverAnswered(const base::Json &answer);
     void startSelfService();
+    std::vector<HelpRequest::Problem> problemsForHelp() const;
     void settingsRound();                    // tries the server again while settings are on trial, and goes back when it stays away
     void reloadWhenIdle();                   // "reloadPending": the host starts the agent anew with its new settings
     std::string ticketFor(const std::string &session) const;

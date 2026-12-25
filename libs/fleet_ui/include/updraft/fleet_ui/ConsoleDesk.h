@@ -17,6 +17,7 @@
 #include "updraft/fleet_ui/RunReview.h"
 #include "updraft/fleet_ui/ScriptsDesk.h"
 #include "updraft/fleet_ui/SendDesk.h"
+#include "updraft/fleet_ui/HelpBoard.h"
 #include "updraft/fleet_ui/SessionWindows.h"
 #include "updraft/fleet_ui/SettingsDesk.h"
 #include "updraft/fleet_ui/SignDesk.h"
@@ -35,6 +36,7 @@ class UPDRAFT_FLEET_UI_EXPORT ConsoleDesk : public QObject {
     Q_PROPERTY(updraft::fleet_ui::SignInModel *signIn READ signIn CONSTANT FINAL)
     Q_PROPERTY(updraft::fleet_ui::OverviewModel *overview READ overview CONSTANT FINAL)
     Q_PROPERTY(updraft::fleet_ui::AlertsDesk *alerts READ alerts CONSTANT FINAL)
+    Q_PROPERTY(updraft::fleet_ui::HelpBoard *help READ help CONSTANT FINAL)
     Q_PROPERTY(updraft::fleet_ui::MachinesDesk *machines READ machines CONSTANT FINAL)
     Q_PROPERTY(updraft::fleet_ui::JoiningDesk *joining READ joining CONSTANT FINAL)
     Q_PROPERTY(updraft::fleet_ui::MachineSettingsDesk *machineSettings READ machineSettings CONSTANT FINAL)
@@ -83,6 +85,7 @@ public:
     SignInModel *signIn() { return &m_signIn; }
     OverviewModel *overview() { return &m_overview; }
     AlertsDesk *alerts() { return &m_alerts; }
+    HelpBoard *help() { return &m_help; }
     MachinesDesk *machines() { return &m_machines; }
     JoiningDesk *joining() { return &m_joining; }
     MachineSettingsDesk *machineSettings() { return &m_machineSettings; }
@@ -178,6 +181,7 @@ private:
     SignInModel m_signIn;
     OverviewModel m_overview;
     AlertsDesk m_alerts;
+    HelpBoard m_help;
     MachinesDesk m_machines;
     JoiningDesk m_joining;
     MachineSettingsDesk m_machineSettings;

@@ -1,4 +1,5 @@
 #include "updraft/fleet_ui/ConsoleDesk.h"
+#include "updraft/fleet_ui/SendForms.h"
 #include "updraft/fleet_ui/Publishing.h"
 #include "updraft/fleet_ui/RolloutView.h"
 #include "updraft/keys/KeyRing.h"
@@ -9,7 +10,7 @@ namespace updraft::fleet_ui {
 using ui_style::Tone;
 
 ConsoleDesk::ConsoleDesk(ConsoleCore *core, QObject *parent)
-    : QObject(parent), m_core(core), m_signIn(core->client(), core->session()->store(), core->session()->browser()), m_alerts(core), m_machines(core), m_joining(core), m_machineSettings(core), m_sending(core), m_rollouts(core), m_activity(core),
+    : QObject(parent), m_core(core), m_signIn(core->client(), core->session()->store(), core->session()->browser()), m_alerts(core), m_help(core), m_machines(core), m_joining(core), m_machineSettings(core), m_sending(core), m_rollouts(core), m_activity(core),
       m_software(core), m_compliance(core), m_scripts(core), m_accounts(core), m_me(core), m_newFleet(core, &m_me), m_certificates(core->client(), m_accounts.signers()->work()), m_settings(core), m_review(core), m_sessions(core)
 {
     using C = QtFleetClient;
@@ -40,6 +41,11 @@ ConsoleDesk::ConsoleDesk(ConsoleCore *core, QObject *parent)
     session()->setAskOwed([this](const std::string &owes) { m_me.settle(owes); });
     m_joining.setAsk([this](const SureQuestion &question, std::function<void()> yes) { m_sure.ask(question, std::move(yes)); });
     m_machineSettings.setAsk([this](const SureQuestion &question, std::function<void()> yes) { m_sure.ask(question, std::move(yes)); });
+    connect(&m_help, &HelpBoard::machineWanted, this, &ConsoleDesk::openMachine);
+    connect(&m_help, &HelpBoard::answerWanted, this, [this](const QString &machine, const QString &title) {
+        m_core->openPush(fleet::CommandAction::Message, {}, {machine});
+        if (auto *form = qobject_cast<MessageForm *>(m_sending.form()); form && form->title().isEmpty()) form->setTitle(title);
+    });
     connect(core, &ConsoleCore::settingWanted, this, [this](const QString &machine, const QString &path, const base::Json &value) {
         setPlace(Machines);
         setMachinesView(SettingsOfMachines);
@@ -64,6 +70,7 @@ ConsoleDesk::ConsoleDesk(ConsoleCore *core, QObject *parent)
         m_overview.put({}, {}, 0);
         m_overview.putDays({});
         m_alerts.empty();
+        m_help.empty();
         m_activity.empty();
         m_software.empty();
         m_compliance.empty();

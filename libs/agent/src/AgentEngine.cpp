@@ -406,7 +406,7 @@ bool AgentEngine::start(std::string *err)
 void AgentEngine::dropOriginalsWork()
 {
     for (const char *key : {"fetch.queue", "fetch.active", "netboot.plan", "packages.queue", "restart.plan", "scripts.tasks", "messages.waiting", "collect.running", "vms.running",
-                            "self_service.advice", "software.report.sig", "state.report.sig", "trust.report.sig", "wake.report.sig"})
+                            "self_service.advice", "self_service.requests", "software.report.sig", "state.report.sig", "trust.report.sig", "wake.report.sig"})
         m_db.setSetting(key, {});
     std::vector<std::int64_t> ids;
     for (const auto &[id, body] : m_db.pendingReports(m_db.pendingReportCount())) ids.push_back(id);
@@ -2423,8 +2423,23 @@ void AgentEngine::startSelfService()
     host.disks = m_diskCollect;
     host.record = [this](const std::string &level, const std::string &text) { record(level, {}, text); };
     host.machine = m_machine ? m_machine : ManagedSystem::here();
+    host.problems = [this] { return problemsForHelp(); };
+    if (!m_config.report.url.empty())
+        host.help = [this](const HelpRequest &r) { queueRecord(base::Json().set("type", "help_request").set("machine", machineHash()).set("request", r.toJson())); };
     m_self = std::make_unique<SelfService>(*m_scheduler, m_config.selfService, std::move(host));
     if (m_config.report.url.empty()) m_self->alone();
+}
+
+// Of Updraft's own history, never of the system's log.
+std::vector<HelpRequest::Problem> AgentEngine::problemsForHelp() const
+{
+    std::vector<HelpRequest::Problem> out;
+    for (const EventRecord &e : m_db.recentEvents(2000)) {
+        if (e.level == "info" || e.level == "debug" || !e.ts || e.message.empty()) continue;
+        out.push_back(HelpRequest::problemLine(base::Time::toIso(*e.ts), (e.product.empty() ? "" : e.product + ": ") + e.message));
+        if (out.size() == HelpRequest::kProblems) break;
+    }
+    return out;
 }
 
 void AgentEngine::startAccountKeeper()
@@ -2774,6 +2789,7 @@ base::Json::Object AgentEngine::commandFields() const
     m_intake->describe(o);
     o["trust_seen"] = m_trust->seen();
     if (m_settings->on()) o["settings_seen"] = m_settings->seen();
+    if (m_self && m_self->help()) o["help_seen"] = m_self->help()->seen();
     return o;
 }
 

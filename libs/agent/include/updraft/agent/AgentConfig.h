@@ -101,7 +101,8 @@ struct UPDRAFT_AGENT_EXPORT AgentConfig {
         bool programs = true;     // their own ones; their window does it, with their own rights
         std::vector<std::string> services;                                       // may be restarted; none unless an administrator lists them
         static constexpr std::size_t kMostServices = 32;
-        bool any() const { return health || programs || !services.empty(); }
+        bool help = false;        // ask whoever looks after this computer: the note goes to the fleet server, which shows it to people there
+        bool any() const { return health || programs || help || !services.empty(); }
     } selfService;
     // Scripts sent in signed run-script commands. They run arbitrary code as this agent's user, so they are off until the
     // machine's owner turns them on and names the interpreters; their output goes to the fleet server, which may hold host data.

@@ -46,6 +46,7 @@ public:
     // One machine as the server knows it: GET /admin/machine-settings/machines/<id>. `machineLoaded` when it is there.
     void loadMachine(const QString &id, By by = By::Person);
     const base::Json &machine() const { return m_machine; }
+    const QString &machineId() const { return m_machineId; }
     // What became of a setting there: "", "Locked there", "Not possible there".
     static QString noteFor(const base::Json &machine, const QString &path);
     static QString stateOf(const base::Json &machine);          // "In force", "On their way", "Not kept: ..."

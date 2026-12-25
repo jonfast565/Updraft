@@ -18,8 +18,10 @@ struct RetentionPolicy {
     std::optional<std::int64_t> outputCapBytes;   // all stored output together
     int changesDays = 400;              // what changed on machines (MachineChanges): limited unless the owner says otherwise
 
+    int helpDays = 90;                  // requests for help (HelpStore), after the last thing that happened to them: the same
+
     static bool limited(const std::optional<int> &days) { return days.value_or(0) > 0; }
     bool capped() const { return outputCapBytes.value_or(0) > 0; }
     bool removesOutput() const { return limited(outputDays) || capped(); }
-    bool removesAnything() const { return removesOutput() || limited(reportsDays) || limited(commandsDays) || limited(auditDays) || changesDays > 0; }
+    bool removesAnything() const { return removesOutput() || limited(reportsDays) || limited(commandsDays) || limited(auditDays) || changesDays > 0 || helpDays > 0; }
 };

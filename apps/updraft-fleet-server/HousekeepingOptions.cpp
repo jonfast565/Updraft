@@ -22,7 +22,9 @@ constexpr Days kDays[] = {
     {"keep-commands-days", "finished commands and their results", 90, &RetentionPolicy::commandsDays, RetentionPolicy::kRolloutDays},
     {"keep-audit-days", "the server's record of admin actions", 365, &RetentionPolicy::auditDays},
 };
-constexpr const char *kChanges = "keep-changes-days";   // the one with a limit of its own
+struct OwnLimit { const char *name, *what; int RetentionPolicy::*field; };   // limited unless the owner says otherwise
+constexpr OwnLimit kOwn[] = {{"keep-changes-days", "Remove what changed on machines after this many days (0 = keep forever; the default is 400).", &RetentionPolicy::changesDays},
+                             {"keep-help-days", "Remove requests for help this many days after the last thing that happened to them (0 = keep forever; the default is 90).", &RetentionPolicy::helpDays}};
 constexpr const char *kCap = "max-output-mib";
 constexpr int kRecommendedCap = 2048;
 constexpr std::int64_t kMaxDays = 36500, kMaxMib = 16 * 1024 * 1024;   // a century, 16 TiB
@@ -42,7 +44,7 @@ void HousekeepingOptions::add(CommandLine &c)
     for (const Days &d : kDays)
         c.add({d.name, "days", std::string("Remove ") + d.what + " after this many days (0 = keep forever, the default; try " + std::to_string(d.recommended) +
                                    (d.least > 1 ? "; at least " + std::to_string(d.least) + ", and longer than any staged rollout" : "") + ").", ""});
-    c.add({kChanges, "days", "Remove what changed on machines after this many days (0 = keep forever; the default is 400).", ""});
+    for (const OwnLimit &d : kOwn) c.add({d.name, "days", d.what, ""});
     c.add({kCap, "MiB", "Keep at most this much script output and install log text, oldest removed first (0 = no limit, the default; try " + std::to_string(kRecommendedCap) + ").", ""})
         .add({"webhook", "url", "Post each entry of the server's record to this https URL, signed (needs a secret).", ""})
         .add({"webhook-secret-file", "file", "The secret webhook posts are signed with (or UPDRAFT_WEBHOOK_SECRET); never on the command line.", ""})
@@ -63,9 +65,10 @@ bool HousekeepingOptions::set(const std::string &name, const std::string &value,
         o->retention.*d.field = int(n);
         return true;
     }
-    if (name == kChanges) {
+    for (const OwnLimit &d : kOwn) {
+        if (name != d.name) continue;
         if (!whole(name, value, kMaxDays, &n, err)) return false;
-        o->retention.changesDays = int(n);
+        o->retention.*d.field = int(n);
         return true;
     }
     if (name == kCap) {
@@ -84,7 +87,9 @@ bool HousekeepingOptions::known(const std::string &name)
 {
     for (const Days &d : kDays)
         if (name == d.name) return true;
-    return name == kCap || name == kChanges || name == "webhook" || name == "webhook-secret-file" || name == "metrics-token-file" || name == "syslog";
+    for (const OwnLimit &d : kOwn)
+        if (name == d.name) return true;
+    return name == kCap || name == "webhook" || name == "webhook-secret-file" || name == "metrics-token-file" || name == "syslog";
 }
 
 bool HousekeepingOptions::readSecret(const std::string &option, const std::string &path, std::string *out, std::string *err)
@@ -98,8 +103,9 @@ bool HousekeepingOptions::readSecret(const std::string &option, const std::strin
 
 bool HousekeepingOptions::read(const CommandLine &c, FleetServer::Options *o, std::string *err)
 {
-    std::vector<std::string> names = {kCap, kChanges, "webhook", "webhook-secret-file", "metrics-token-file"};
+    std::vector<std::string> names = {kCap, "webhook", "webhook-secret-file", "metrics-token-file"};
     for (const Days &d : kDays) names.push_back(d.name);
+    for (const OwnLimit &d : kOwn) names.push_back(d.name);
     for (const std::string &name : names)
         if (c.isSet(name) && !set(name, c.value(name), o, err)) return false;
     if (c.isSet("syslog")) o->auditExport.syslog = true;

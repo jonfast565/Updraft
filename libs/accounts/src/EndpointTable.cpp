@@ -85,6 +85,8 @@ const std::vector<Endpoint> &EndpointTable::all()
         {"GET", "/admin/alerts/settings", Access::Admin},   // addresses, and the mail server
         {"PUT", "/admin/alerts/settings", Access::Admin},   // where the server connects to
         {"POST", "/admin/alerts/test", Access::Admin},
+        {"GET", "/admin/help", Access::Viewer},   // with what people wrote: their form says who reads it
+        {"POST", "/admin/help/*", Access::Operator},
         {"DELETE", "/admin/machines/*", Access::Admin},
         {"GET", "/admin/exceptions", Access::Viewer},
         {"PUT", "/admin/exceptions/*/*", Access::Operator},

@@ -6,6 +6,7 @@
 #include "CommandQueue.h"
 #include "DeskRelay.h"
 #include "FleetCare.h"
+#include "HelpDesk.h"
 #include "MachineRegister.h"
 #include "OldClients.h"
 #include "Assignments.h"
@@ -53,6 +54,7 @@ namespace updraft::test { class TestMachines; }
 //   Signed commands (relay only, see CommandQueue.h): POST|GET /admin/commands; /v1/report may carry machine, host_groups and
 //                       after, and then answers with the commands addressed to that machine.
 //                       It may also bring "tickets" for the relay, a newer "trust" file and the machine's "certificate".
+//   GET  /admin/help, POST /admin/help/<number>: people at the machines who asked for help (HelpDesk.h)
 //   POST /v1/enrol, /v1/renew: joining the fleet, and a machine's next key (MachineRegister.h)
 //   GET|POST /v1/old: the same three for old systems, sealed, on a port of its own (OldClients.h)
 //   GET  /admin/audit?after=N&limit=M                                  the server's own record (see AuditLog.h)
@@ -164,6 +166,7 @@ private:
     std::unique_ptr<Retention> m_retention;
     std::unique_ptr<AuditLog> m_audit;
     std::unique_ptr<FleetCare> m_care;
+    std::unique_ptr<HelpDesk> m_help;
     std::unique_ptr<AlertDesk> m_alerts;
     std::unique_ptr<FleetMetrics> m_metrics;   // only with a metrics token
     std::unique_ptr<AuditExport> m_export;        // null = the record is not exported

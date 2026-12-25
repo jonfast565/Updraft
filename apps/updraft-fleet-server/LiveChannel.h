@@ -11,10 +11,10 @@
 #include <string>
 
 // The live channel of agents (/v1/live) and consoles (/admin/live): what there is to hear of, and its versions. Neither is
-// told more than that something changed. An agent's are "commands" and "settings": it then reports, and gets them as ever. A
+// told more than that something changed. An agent's are "commands", "settings" and "help": it then reports, and gets them as ever. A
 // console's are the lists it shows and what it has open:
 //
-//   machines, compliance, fleet, rules, commands, pending, record, settings, machine:<id>, installs:<machine>, command:<id>
+//   machines, compliance, fleet, rules, commands, pending, record, settings, help, machine:<id>, installs:<machine>, command:<id>
 //
 // The versions of a console's topics count this run's changes, so after a restart everything is news once.
 class LiveChannel {
@@ -26,6 +26,7 @@ public:
         std::function<bool(const std::string &account, const std::string &session)> mayRead;   // whether a console may go on
         std::function<bool(const std::string &machine)> isOpen;   // whether a machine may
         std::function<std::string(const std::string &machine, const std::vector<std::string> &groups, const Json &seen)> settings;   // "" = nothing new
+        std::function<std::string(const std::string &machine)> help;   // the mark of what became of its requests (HelpState::seen)
     };
     LiveChannel(updraft::live::Hub::Options options, Access access);
 
@@ -38,6 +39,7 @@ public:
     void changed(std::initializer_list<std::string> topics);
     void machineChanged() { changed({"machines"}); m_hub.changed("agent"); }   // one was shut out: its line closes
     void settingsChanged() { changed({"settings"}); m_hub.changed("agent"); }
+    void helpChanged() { changed({"help"}); m_hub.changed("agent"); }
     void recheck() { m_hub.changed("console"); }                 // someone signed out, or an account changed
 
     std::string transportOf(const std::string &machine) const;   // "" = this machine has no line

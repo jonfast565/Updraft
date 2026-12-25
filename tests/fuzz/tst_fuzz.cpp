@@ -22,6 +22,7 @@
 #include "updraft/agent/AccountSystem.h"
 #include "updraft/agent/DiskCollector.h"
 #include "updraft/model/FleetAdvice.h"
+#include "updraft/model/HelpRequest.h"
 #include "updraft/agent/PostureParser.h"
 #include "updraft/base/Json.h"
 #include "updraft/base/SystemStats.h"
@@ -1253,6 +1254,28 @@ public:
         }
         REQUIRE(refused > 0);
     }
+
+    // A request for help and what became of it: taken whole and as it was sent, or not at all.
+    void helpRequestsAreWholeOrRefused()
+    {
+        const std::string ask = R"({"id":"00112233445566778899aabb","at":"2026-12-25T10:00:00Z","subject":"device","note":"It beeps\nall day","problems":[{"at":"2026-12-25T09:00:00Z","text":"Acme: no room"}]})";
+        const std::string states = R"([{"id":"00112233445566778899aabb","state":"taken","at":"2026-12-25T11:00:00Z"}])";
+        REQUIRE((HelpRequest::read(*base::Json::parse(ask)) && HelpState::read(*base::Json::parse(states))));
+        ::updraft::test::Random rng(0x4e1b);
+        int refused = 0;
+        for (int i = 0; i < kTextIters; ++i) {
+            const auto j = base::Json::parse(mutate(rng, ask));
+            const auto r = j ? HelpRequest::read(*j) : std::nullopt;
+            refused += !r;
+            if (r) REQUIRE((r->problem().empty() && HelpRequest::read(r->toJson()) == r));
+            const auto k = base::Json::parse(mutate(rng, states));
+            if (const auto s = k ? HelpState::read(*k) : std::nullopt; s) REQUIRE(s->size() <= HelpState::kMost);
+            HelpRequest made = *HelpRequest::read(*base::Json::parse(ask));
+            made.problems = {HelpRequest::problemLine("2026-12-25T09:00:00Z", "x" + mutate(rng, ask))};
+            REQUIRE_MESSAGE(HelpRequest::read(made.toJson()), made.toJson().dump());
+        }
+        REQUIRE(refused > 0);
+    }
 };
 
 UPDRAFT_CASE(TstFuzz, idTokensAreRefusedOnceChanged)
@@ -1298,3 +1321,4 @@ UPDRAFT_CASE(TstFuzz, packageReaderNeverEscapesItsDestination)
 UPDRAFT_CASE(TstFuzz, setupCommandLineParserSurvivesGarbage)
 UPDRAFT_CASE(TstFuzz, jobCommandsParseOrRejectCleanly)
 UPDRAFT_CASE(TstFuzz, adviceIsPlainOrRefused)
+UPDRAFT_CASE(TstFuzz, helpRequestsAreWholeOrRefused)

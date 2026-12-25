@@ -1,0 +1,70 @@
+#include "HelpCommand.h"
+#include "Fleet.h"
+#include "FleetProfile.h"
+
+#include "updraft/base/CommandLine.h"
+#include "updraft/base/Json.h"
+#include "updraft/base/Text.h"
+#include "updraft/model/HelpRequest.h"
+#include "updraft/model/SignerLabel.h"
+
+#include <iostream>
+
+using updraft::SignerLabel;
+using updraft::base::CommandLine;
+using updraft::base::Json;
+using updraft::base::Text;
+
+namespace {
+constexpr int kOk = 0, kFail = 1, kUsage = 2;
+const char *const kText = "usage: updraftctl fleet help --server URL [--token T] [--closed] [--take NUMBER | --close NUMBER] [--json]\n";
+
+int bad(const std::string &why) { std::cerr << "error: " << why << "\n" << kText; return kUsage; }
+int fail(const std::string &why) { std::cerr << "error: " << why << "\n"; return kFail; }
+
+// What somebody wrote elsewhere, line by line: a terminal must not act on it.
+void line(const std::string &text) { std::cout << SignerLabel::revealed(Text::replaceAll(text, "\n", " ")) << "\n"; }
+
+void print(const Json &r)
+{
+    const Json &q = r["request"];
+    const std::string &by = r["by"].asString();
+    line(std::to_string(r["number"].asInt()) + "  " + r["machine"].asString() + "  " + updraft::HelpRequest::subjectText(q["subject"].asString()) + "  since " + r["received"].asString() + "  " +
+         r["state"].asString() + (by.empty() ? "" : " by " + by));
+    for (const std::string &l : Text::split(q["note"].asString(), '\n')) if (!l.empty()) line("    " + l);
+    for (const Json &p : q["problems"].array()) line("    - " + p["at"].asString() + "  " + p["text"].asString());
+}
+} // namespace
+
+int HelpCommand::run(const std::vector<std::string> &args)
+{
+    CommandLine p("updraftctl fleet help", "Who asked for help at a machine, the newest first. Answer with: updraftctl fleet push message");
+    p.add({"server", "url", "Fleet server base URL", ""})
+        .add({"token", "token", "Admin token (or UPDRAFT_FLEET_TOKEN; without one, your sign-in from fleet login)", ""})
+        .add({"closed", "", "Those that are closed, too", ""})
+        .add({"take", "number", "Say that you look after this one", ""})
+        .add({"close", "number", "It is done", ""})
+        .add({"json", "", "Print the server's answer", ""});
+    std::string why;
+    if (!p.parse(args, &why)) return bad(why);
+    if (p.helpRequested()) { std::cout << kText << "\n" << p.helpText(); return kOk; }
+    FleetProfile::fill(&p);
+    if (!p.isSet("server")) return bad("--server is needed");
+    if (p.isSet("take") && p.isSet("close")) return bad("--take or --close, not both");
+    const std::string server = p.value("server"), token = FleetCommand::tokenFor(server, p.value("token"));
+    if (p.isSet("take") || p.isSet("close")) {
+        const std::string number = p.value(p.isSet("take") ? "take" : "close"), state = p.isSet("take") ? "taken" : "closed";
+        std::int64_t id = 0;
+        if (!Text::toInt64(number, &id) || id < 1) return bad("\"" + number + "\" is not the number of a request");
+        if (!FleetCommand::call(server, token, "POST", "/admin/help/" + std::to_string(id), Json().set("state", state).dump(), &why)) return fail(why);
+        std::cout << state << "\n";
+        return kOk;
+    }
+    const std::string path = p.isSet("closed") ? "/admin/help?closed=1" : "/admin/help";
+    const auto all = p.isSet("json") ? FleetCommand::call(server, token, "GET", path, {}, &why) : FleetCommand::callRaw(server, token, "GET", path, {}, &why);   // a note has lines
+    if (!all) return fail(why);
+    if (p.isSet("json")) { std::cout << all->dump() << "\n"; return kOk; }
+    for (const Json &r : (*all)["requests"].array()) print(r);
+    if ((*all)["requests"].size() == 0) std::cout << "nobody asks for help\n";
+    return kOk;
+}

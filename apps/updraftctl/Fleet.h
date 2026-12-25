@@ -2,6 +2,7 @@
 #include "updraft/base/CommandLine.h"
 #include "updraft/base/Json.h"
 
+#include <map>
 #include <optional>
 #include <string>
 #include <vector>
@@ -22,6 +23,7 @@ public:
     // The same without cleaning the answer for a terminal: never print it.
     static std::optional<updraft::base::Json> callRaw(const std::string &server, const std::string &token, const std::string &method, const std::string &path,
                                                       const std::string &body, std::string *error);
+    static std::map<std::string, std::string> queryOf(const std::string &path);
     // The machines a condition holds for (GET /admin/machines?where=); refuses the answer of a server too old to judge one.
     static std::optional<updraft::base::Json> find(const std::string &server, const std::string &token, const std::string &where, std::string *error);
     // Machine ids as people have them: a whole id, the start of one, or a machine's label, made whole. An unknown or

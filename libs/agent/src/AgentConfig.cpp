@@ -381,6 +381,7 @@ private:
         AgentConfig::SelfServe &s = m_c.selfService;
         s.health = Value::flag(o["health"], s.health);
         s.programs = Value::flag(o["programs"], s.programs);
+        s.help = Value::flag(o["help"], s.help);
         s.services = Value::strings(o["services"]);
         const bool named = std::all_of(s.services.begin(), s.services.end(), &manage::Limits::serviceName);
         return (named && s.services.size() <= AgentConfig::SelfServe::kMostServices) || fail("self_service.services: at most 32 names of services");

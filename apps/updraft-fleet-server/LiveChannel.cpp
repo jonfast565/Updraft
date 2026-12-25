@@ -41,6 +41,7 @@ const EntryTopics &topicsOf(const std::string &type)
         {"machine_wake", {}},
         {"software", {"machines", "assignments"}},
         {"software_request", {"assignments"}},
+        {"help_request", {"help"}},
         {"trust", {"machines"}},
     };
     for (const EntryTopics &t : table) if (type == t.type) return t;
@@ -79,6 +80,8 @@ std::optional<Hub::Now> LiveChannel::agentNow(const Hub::Who &who, const Hello &
     if (waiting.size() > 0) n.topics["commands"] = Crypto::sha256Hex(waiting.dump()).substr(0, 16);
     if (h.fields["settings_seen"].isObject())
         if (const std::string news = m_access.settings(a.machine, a.groups, h.fields["settings_seen"]); !news.empty()) n.topics["settings"] = news;
+    if (h.fields["help_seen"].isString())
+        if (const std::string news = m_access.help(a.machine); news != h.fields["help_seen"].asString()) n.topics["help"] = "h" + news;
     return n;
 }
 
@@ -129,7 +132,7 @@ void LiveChannel::reported(const Json &report)
     const std::string &machine = report["machine"].asString();
     if (!FleetFields::machineId(machine)) return;
     Json fields = Json::Object{};
-    for (const char *f : {"machine", "host_groups", "after", "after_cosigned", "refused", "settings_seen"}) if (!report[f].isNull()) fields.set(f, report[f]);
+    for (const char *f : {"machine", "host_groups", "after", "after_cosigned", "refused", "settings_seen", "help_seen"}) if (!report[f].isNull()) fields.set(f, report[f]);
     m_hub.update("agent", machine, fields);
 }
 

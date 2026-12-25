@@ -43,6 +43,7 @@ void AlertDesk::tick(TimePoint now)
     for (Alert &a : m_store.open()) { const Key k{a.rule, a.machine}; m_open.emplace(k, std::move(a)); }
     judgeContact(now);
     judgeRules(now);
+    judgeEvents(now);
     raiseDue(now);
     if (now - m_dropped > std::chrono::hours(1)) {
         m_store.drop(now);
@@ -128,7 +129,7 @@ void AlertDesk::judgeRules(TimePoint now)
     const auto rules = titles();
     std::set<std::string> known;
     for (const auto &c : m_contacts) known.insert(c.id);
-    endAll([&](const Alert &a) { return !a.rule.empty() && (waitFor(a.rule) < 0 || !rules.contains(a.rule) || !known.contains(a.machine)); }, now);
+    endAll([&](const Alert &a) { return !a.rule.empty() && eventTitle(a.rule).empty() && (waitFor(a.rule) < 0 || !rules.contains(a.rule) || !known.contains(a.machine)); }, now);
     constexpr std::size_t kOneByOne = 50;
     const bool all = m_all || m_asked.size() > kOneByOne;
     if (!m_settings.rules.empty()) {
@@ -137,6 +138,36 @@ void AlertDesk::judgeRules(TimePoint now)
     }
     m_all = false;
     m_asked.clear();
+}
+
+// ---- events ---------------------------------------------------------------------------------------------------------
+
+std::string AlertDesk::eventTitle(const std::string &rule)
+{
+    static const std::map<std::string, std::string> kinds{{"help", "Asks for help"}};
+    const auto colon = rule.find(':');
+    const auto it = colon == std::string::npos ? kinds.end() : kinds.find(rule.substr(0, colon));
+    return it == kinds.end() ? std::string() : it->second;
+}
+
+bool AlertDesk::wanted(const std::string &kind) const { return kind == "help" && m_settings.help; }
+
+void AlertDesk::judgeEvents(TimePoint now)
+{
+    std::map<Key, Event> there;
+    if (m_around.events)
+        for (Event &e : m_around.events()) if (wanted(e.key.substr(0, e.key.find(':')))) { const Key k{e.key, e.machine}; there.emplace(k, std::move(e)); }
+    endAll([&](const Alert &a) { return !eventTitle(a.rule).empty() && !there.contains({a.rule, a.machine}); }, now);
+    for (const auto &[key, e] : there) {
+        if (m_open.contains(key)) continue;
+        Alert a;
+        a.rule = e.key;
+        a.machine = e.machine;
+        a.since = e.since;
+        a.raised = Time::toIso(now);
+        a.evidence = updraft::fleet::AuditEntry::clean(e.evidence, 200);
+        m_news = m_store.add(a) || m_news;
+    }
 }
 
 void AlertDesk::takeFinding(const std::string &machine, const Finding &f, TimePoint now)
@@ -250,7 +281,7 @@ std::vector<AlertMessage::Line> AlertDesk::lines(const std::vector<Alert> &alert
     for (const Alert &a : alerts) {
         const auto name = names.find(a.machine);
         const auto rule = rules.find(a.rule);
-        const std::string title = a.rule.empty() ? "No contact" : rule == rules.end() ? a.rule : rule->second;
+        const std::string title = a.rule.empty() ? "No contact" : !eventTitle(a.rule).empty() ? eventTitle(a.rule) : rule == rules.end() ? a.rule : rule->second;
         out.push_back({a, updraft::fleet::AuditEntry::clean(title, 200), updraft::fleet::AuditEntry::clean(name == names.end() ? a.machine.substr(0, 12) : name->second, 100)});
     }
     return out;

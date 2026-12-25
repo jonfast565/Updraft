@@ -38,6 +38,8 @@ public:
     const QList<QAction *> &readyActions() const { return m_ready; }
     // The portal answers: `managed`, but the agent's own socket is an administrator's; `software`, there is something to get.
     void setPortal(bool managed, bool software);
+    void setHelp(bool offered) { m_help->setVisible(offered); }
+    QAction *helpAction() const { return m_help; }
     QAction *softwareAction() const { return m_software; }
     QAction *statusAction() const { return m_status; }
     QAction *timeAction() const { return m_time; }
@@ -48,6 +50,7 @@ signals:
     void productRequested(const QString &product);
     void historyRequested();
     void softwareRequested();
+    void helpRequested();
     void checkRequested();             // through the portal
     void computerRequested();
     void notificationSettingsRequested();
@@ -67,7 +70,7 @@ private:
     ui_style::TraySink m_sink;
     notify::Notifier m_notifier;
     QMenu m_menu;
-    QAction *m_status, *m_time, *m_pause, *m_check, *m_software;
+    QAction *m_status, *m_time, *m_pause, *m_check, *m_software, *m_help;
     bool m_managed = false;
     QMenu *m_maintain;
     QAction *m_readyEnd;       // those above it are one for each update that is ready

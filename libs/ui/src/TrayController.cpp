@@ -78,6 +78,9 @@ TrayController::TrayController(QtAgentClient *agent, QSettings *settings, QObjec
     m_software = m_menu.addAction(ui_style::icon(Glyph::Overview), tr("Get software"));
     m_software->setVisible(false);
     connect(m_software, &QAction::triggered, this, &TrayController::softwareRequested);
+    m_help = m_menu.addAction(ui_style::icon(Glyph::Person), tr("Ask for help…"));
+    m_help->setVisible(false);
+    connect(m_help, &QAction::triggered, this, &TrayController::helpRequested);
     m_readyEnd = m_menu.addSeparator();
     m_check = m_menu.addAction(ui_style::icon(Glyph::Refresh), tr("Check for updates"));
     m_maintain = m_menu.addMenu(ui_style::icon(Glyph::Settings), tr("Change or repair"));

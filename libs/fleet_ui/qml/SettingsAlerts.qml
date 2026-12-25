@@ -64,6 +64,11 @@ Column {
     Line { visible: page.form.ready }
     Part {
         visible: page.form.ready
+        USwitch { objectName: "alertsHelp"; width: parent.width; text: qsTr("Requests for help"); hint: checked ? qsTr("Names the machine and the subject, never the note.") : ""; checked: page.form.help; Keys.onReturnPressed: click(); onToggled: page.form.help = checked }
+    }
+    Line { visible: page.form.ready }
+    Part {
+        visible: page.form.ready
         Row {
             spacing: 4
             UText { height: Theme.control; verticalAlignment: Text.AlignVCenter; text: qsTr("Rules that fail"); font.weight: Font.Medium }

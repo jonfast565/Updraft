@@ -2,6 +2,7 @@
 #include "AgentFixture.h"
 #include "IpcPeers.h"
 #include "updraft/agent/PortalEndpoint.h"
+#include "updraft/agent/HelpKeeper.h"
 #include "updraft/agent/SelfService.h"
 
 #include "RootText.h"
@@ -11,6 +12,8 @@
 
 using updraft::base::Json;
 using updraft::test::Wait;
+using updraft::HelpRequest;
+using updraft::HelpState;
 
 namespace {
 
@@ -184,6 +187,95 @@ public:
         CHECK_MESSAGE(config(R"(["cups","com.example.print daemon"])"), why);
         for (const char *bad : {R"(["--now"])", R"([""])", R"(["a\nb"])", R"([5])"}) CHECK_MESSAGE((!config(bad) && updraft::base::Text::contains(why, "self_service.services")), std::string(bad), why);
     }
+
+    static HelpKeeper::Host keeper(std::string &saved, std::vector<HelpRequest> &sent, updraft::base::TimePoint &now)
+    {
+        HelpKeeper::Host h;
+        h.saved = [&] { return saved; };
+        h.save = [&](const std::string &s) { saved = s; };
+        h.changed = [] {};
+        h.send = [&](const HelpRequest &r) { sent.push_back(r); };
+        h.problems = [] { return std::vector<HelpRequest::Problem>{HelpRequest::problemLine("2026-12-25T10:00:00Z", "Acme: no room")}; };
+        h.record = [](const std::string &) {};
+        h.now = [&] { return now; };
+        return h;
+    }
+    static ipc::Peer peer(const std::string &user) { ipc::Peer p; p.known = !user.empty(); p.user = user; return p; }
+
+    void askingForHelpThroughTheSocket()
+    {
+        Desk d;
+        d.cfg.report.url = "http://127.0.0.1:9/v1/report";
+        d.start();
+        CHECK(!d.c->callSync("selfService").result["help"].asBool());         // an administrator switches it on
+        CHECK_EQ(d.c->callSync("askForHelp", {{"subject", "slow"}}).error, "off");
+        d.cfg.selfService.help = true;
+        d.start();
+        CHECK(d.c->callSync("selfService").result["help"].asBool());
+        const int before = d.svc->engine().db().pendingReportCount();
+        CHECK_EQ(d.c->callSync("askForHelp", {{"subject", "nonsense"}}).error, "subject");
+        CHECK_EQ(d.c->callSync("askForHelp", {{"subject", "other"}, {"note", "  "}}).error, "note-missing");
+        CHECK_EQ(d.c->callSync("askForHelp", {{"subject", "slow"}, {"note", std::string(1001, 'x')}}).error, "note");
+        CHECK_EQ(d.c->callSync("askForHelp", {{"subject", "slow"}, {"token", "made up"}}).error, "problems-gone");
+        CHECK_EQ(d.svc->engine().db().pendingReportCount(), before);
+        const auto asked = d.c->callSync("askForHelp", {{"subject", "slow"}, {"note", "Since Monday"}});
+        CHECK_MESSAGE(!asked.failed(), asked.error);
+        CHECK_EQ(d.svc->engine().db().pendingReportCount(), before + 1);
+        const Json seen = d.c->callSync("help").result;
+        CHECK((seen["requests"].size() == 1 && seen["requests"][0]["state"].asString() == "waiting" && seen["left"].asInt() == 4));
+        CHECK(Wait::waitFor([&] { return d.c->heard("helpChanged"); }, 5000));
+        CHECK(!updraft::base::Text::contains(d.svc->engine().history(100).dump(), "Since Monday"));
+        d.start();
+        CHECK_EQ(d.c->callSync("help").result["requests"].size(), 1);          // through a restart
+        d.cfg.report.url.clear();                                              // and nobody to ask
+        d.start();
+        CHECK(!d.c->callSync("selfService").result["help"].asBool());
+    }
+
+    void onlyOnesOwnRequestsAndFiveADay()
+    {
+        std::string saved;
+        std::vector<HelpRequest> sent;
+        auto now = *updraft::base::Time::parseIso("2026-12-25T12:00:00Z");
+        auto k = std::make_unique<HelpKeeper>(keeper(saved, sent, now));
+        const auto call = [&](const char *m, Json p, const char *who) { return *k->handle(m, p, peer(who)); };
+        const auto ask = [&](const char *who, const char *token = "") { return call("askForHelp", Json().set("subject", "slow").set("note", "n").set("token", token), who).error; };
+        CHECK(!k->handle("health", {}, peer("501")));
+        const std::string token = call("helpProblems", {}, "501").result["token"].asString();
+        CHECK_EQ(ask("501", token.c_str()), "");
+        REQUIRE_EQ(sent.back().problems.size(), 1);
+        CHECK_EQ(ask("501"), "");
+        CHECK(sent.back().problems.empty());                                   // nothing that was not ticked
+        CHECK_EQ(ask("502"), "");
+        const auto count = [&](const char *who) { return call("help", {}, who).result["requests"].size(); };
+        CHECK((count("501") == 2 && count("502") == 1 && count("503") == 0 && count("") == 0));
+        CHECK((ask("501").empty() && ask("503").empty()));
+        CHECK_EQ(ask("502"), "too-many");                                      // of the computer, whoever asks
+        CHECK_EQ(sent.size(), 5);
+        now += std::chrono::hours(25);
+        CHECK_EQ(call("help", {}, "501").result["left"].asInt(), 5);
+
+        k->answered(Json().set("help", Json::Array{HelpState{sent[0].id, HelpState::State::Taken, "2026-12-26T13:00:00Z"}.toJson()}));
+        CHECK_EQ(k->seen(), HelpState::seen(Json(Json::Array{HelpState{sent[0].id, HelpState::State::Taken, "2026-12-26T13:00:00Z"}.toJson()})));
+        k->answered(Json().set("help", "nonsense"));                           // changes nothing
+        k = std::make_unique<HelpKeeper>(keeper(saved, sent, now));
+        const Json mine = call("help", {}, "501").result["requests"];
+        CHECK((mine[2]["state"].asString() == "taken" && mine[0]["state"].asString() == "waiting"));
+        k->forget();
+        CHECK((saved.empty() && count("501") == 0));
+    }
+
+    void whereNobodyIsNamedAllAreSeen()
+    {
+        std::string saved;
+        std::vector<HelpRequest> sent;
+        auto now = *updraft::base::Time::parseIso("2026-12-25T12:00:00Z");
+        HelpKeeper k(keeper(saved, sent, now));
+        CHECK_EQ(k.handle("askForHelp", Json().set("subject", "network").set("note", ""), peer(""))->error, "");
+        const Json all = k.handle("help", {}, peer(""))->result;
+        CHECK((all["shared"].asBool() && all["requests"].size() == 1));
+        CHECK_EQ(k.handle("help", {}, peer("501"))->result["requests"].size(), 1);
+    }
 };
 
 UPDRAFT_CASE(TstSelfService, healthIsFoundOutWhenAsked)
@@ -191,3 +283,6 @@ UPDRAFT_CASE(TstSelfService, whatIsOffAnswersOff)
 UPDRAFT_CASE(TstSelfService, whatTheFleetSaysIsKept)
 UPDRAFT_CASE(TstSelfService, onlyListedServicesAreRestarted)
 UPDRAFT_CASE(TstSelfService, theServicesMustHaveNames)
+UPDRAFT_CASE(TstSelfService, askingForHelpThroughTheSocket)
+UPDRAFT_CASE(TstSelfService, onlyOnesOwnRequestsAndFiveADay)
+UPDRAFT_CASE(TstSelfService, whereNobodyIsNamedAllAreSeen)

@@ -100,7 +100,8 @@ bool FleetServer::start(std::string *err)
     m_live = std::make_unique<LiveChannel>(m_opt.live, LiveChannel::Access{m_lock, *m_commands, [this](const std::string &account, const std::string &session) {
         return m_accounts->stillAllowed(updraft::accounts::Role::Viewer, account, session);
     }, [this](const std::string &machine) { return m_register->isOpen(machine); },
-       [this](const std::string &machine, const std::vector<std::string> &groups, const Json &seen) { return m_settings->waitsFor(machine, groups, seen, Time::now()); }});
+       [this](const std::string &machine, const std::vector<std::string> &groups, const Json &seen) { return m_settings->waitsFor(machine, groups, seen, Time::now()); },
+       [this](const std::string &machine) { return updraft::HelpState::seen(HelpStore(*m_db).states(machine)); }});
     if (!m_opt.metricsToken.empty()) m_metrics = std::make_unique<FleetMetrics>(m_opt.metricsToken, m_lock, *m_db, *m_machines, [this] { return m_live->agents(); });
     if (!m_updates.start(m_opt.updates, m_opt.http, err)) return false;
     m_old = std::make_unique<OldClients>(m_lock, *m_signer, *m_register, m_updates, m_desk, [this](const Request &r) { return answerMachine(r); });
@@ -137,7 +138,8 @@ bool FleetServer::openStores(std::string *err)
     m_retention = std::make_unique<Retention>(*m_db, m_opt.retention);
     m_audit = std::make_unique<AuditLog>(*m_db, m_trust);
     m_care = std::make_unique<FleetCare>(*m_db, *m_machines, *m_audit, [this](std::initializer_list<std::string> topics) { m_live->changed(topics); m_alerts->lookAgain(); }, m_opt.retention.changesDays);
-    m_alerts = std::make_unique<AlertDesk>(*m_db, *m_machines, *m_audit, AlertDesk::Around{[this](const std::string &machine) { return m_live && !m_live->transportOf(machine).empty(); }, [this] { if (m_live) m_live->changed({"alerts"}); }, m_opt.alerts});
+    m_help = std::make_unique<HelpDesk>(*m_db, *m_audit, [this] { m_live->helpChanged(); }, m_opt.retention.helpDays);
+    m_alerts = std::make_unique<AlertDesk>(*m_db, *m_machines, *m_audit, AlertDesk::Around{[this](const std::string &machine) { return m_live && !m_live->transportOf(machine).empty(); }, [this] { if (m_live) m_live->changed({"alerts"}); }, m_opt.alerts, [this] { return m_help->events(); }});
     m_opt.desk.offers = m_opt.live.offers;   // one list for everything that stays connected
     if (!m_desk.start(m_opt.desk, m_opt.http, err)) return false;
     const bool ok = m_reports->createTables(err) && m_machines->createTables(err) && m_commands->createTables(err) && m_pending->createTables(err) && m_audit->createTables(err) && m_retention->createTables(err) && m_alerts->open(Time::now());
@@ -190,7 +192,7 @@ void FleetServer::handleAdmitted(const ResponderPtr &s, const Request &r, const 
     if (r.path == "/admin/live") return m_live->serveConsole(s, r, caller.account.id, caller.session.id);
     if (r.path == "/admin/audit") return handleAudit(s, r);
     if (r.path == "/admin/desk/ticket") return handleDeskTicket(s, r, caller);
-    if (handleEnrolment(s, r, caller) || m_alerts->handle(s, r, caller.label()) || handleCare(s, r, caller) || handleAssignments(s, r, caller) || handleSorting(s, r, caller) || handleSigning(s, r, caller) || handleSettings(s, r, caller) || handleRepository(s, r)) return;
+    if (handleEnrolment(s, r, caller) || m_alerts->handle(s, r, caller.label()) || m_help->handle(s, r, caller.label()) || handleCare(s, r, caller) || handleAssignments(s, r, caller) || handleSorting(s, r, caller) || handleSigning(s, r, caller) || handleSettings(s, r, caller) || handleRepository(s, r)) return;
     if (r.path.rfind("/admin/", 0) == 0 && r.path != "/admin/fleet" && handleAdmin(s, r)) return;
     if (r.path == "/admin/fleet") return handleFleet(s, r);
     s->sendJson(404, message(false, "not found"));
@@ -428,6 +430,7 @@ Json FleetServer::takeReports(const std::string &machine, const Json &sent)
             if (const std::string t = grant ? m_desk.machineTicket(grant->session) : std::string(); !t.empty()) tickets.set(grant->session, t);
         }
         answer.set("commands", commands).set("advice", m_machines->advice(machine, Time::now()).toJson());
+        if (sent["help_seen"].isString()) answer.set("help", HelpStore(*m_db).states(machine));
         if (tickets.size() > 0) answer.set("tickets", std::move(tickets));
     }
     if (sent["trust_seen"].isString())

@@ -105,6 +105,8 @@ int main(int argc, char **argv)
     software->keepIn(quick_style::Theme::sharedSettings());
     QObject::connect(window.desk(), &ui::AgentDesk::changed, &tray, [&tray, &window] { tray.setPortal(window.desk()->managed(), window.desk()->software()->offered()); });
     QObject::connect(&tray, &ui::TrayController::softwareRequested, &window, [&window] { window.showPlace(ui::AgentDesk::Software); });
+    QObject::connect(window.desk()->help(), &ui::HelpDesk::changed, &tray, [&tray, &window] { tray.setHelp(window.desk()->help()->offered()); });
+    QObject::connect(&tray, &ui::TrayController::helpRequested, &window, [&window] { window.showPlace(ui::AgentDesk::Computer); window.desk()->help()->begin(); });
     QObject::connect(&tray, &ui::TrayController::checkRequested, software, &ui::SoftwareDesk::check);
     ui::DeskController::Options deskOptions;
     ui::DeskController desk(candidates, tray.notifier(), deskOptions);   // screen sharing, when an agent's owner turned it on

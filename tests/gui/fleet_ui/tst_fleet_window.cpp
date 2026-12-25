@@ -6,6 +6,7 @@
 #include "updraft/base/Time.h"
 #include "updraft/db/Database.h"
 #include "updraft/fleet_ui/BootProfilesForm.h"
+#include "updraft/fleet_ui/SendForms.h"
 #include "updraft/fleet_ui/FleetTray.h"
 #include "updraft/fleet_ui/FleetWindow.h"
 #include "updraft/fleet_ui/VmListForm.h"
@@ -237,6 +238,8 @@ public:
         w.type("alerts" + QString::number(AlertsForm::ContactMinutes), "15");
         REQUIRE(QuickLook::click(w.w(), "alertsRule-disk"));
         w.type("alertsAfter-disk", "20");
+        REQUIRE(QuickLook::click(w.w(), "alertsHelp"));
+        REQUIRE(f->help());
         REQUIRE(QuickLook::click(w.w(), "alertsMail"));
         const auto field = [](AlertsForm::Field x) { return "alerts" + QString::number(x); };
         w.type(field(AlertsForm::MailTo), "ann@example.com, bo");
@@ -1250,6 +1253,52 @@ public:
         w.made.reset();
         CHECK(!w.made);
     }
+
+    void whoAsksForHelpIsTakenAnsweredAndClosed()
+    {
+        World world;
+        const auto ask = [&](const QString &machine, const char *id, const char *subject, const char *more) {
+            world.raw(R"({"type":"help_request","machine":")" + machine.toStdString() + R"(","request":{"id":")" + id + R"(","at":"2026-12-25T09:00:00Z","subject":")" + subject + R"(",)" + more + "}}");
+        };
+        ask(kLow, "0011223344556677", "device", R"("note":"The printer on floor 2 beeps.\nPaper is in.","problems":[{"at":"2026-12-25T08:00:00Z","text":"Acme: the installer ended with code 1603"}])");
+        world.enter("vera");
+        QQuickWindow *w = world.w();
+        HelpBoard *b = world.desk()->help();
+        UPDRAFT_TRY_COMPARE(b->rows()->count(), 1, 10000);
+        const auto row = [&](int i, const char *what) { return b->rows()->rows()[i].value(what).toString(); };
+        const QString key = row(0, "key");
+        UPDRAFT_COMPARE(row(0, "text"), QString("Build Mac: Printer or another device"));
+        UPDRAFT_TRY(QuickLook::item(w, "take-" + key), 5000);
+        REQUIRE((!QuickLook::enabled(w, "take-" + key) && !b->whyNot().isEmpty()));                            // a viewer only sees
+        ask(kRoomy, "0011223344556688", "slow", R"("note":"","problems":[])");
+        UPDRAFT_TRY_COMPARE(b->rows()->count(), 2, 10000);                                                     // the server says so
+        world.enter("oscar");
+        UPDRAFT_TRY(QuickLook::enabled(w, "take-" + key), 5000);
+        world.look("overview-help");
+        REQUIRE(QuickLook::click(w, "take-" + key));
+        UPDRAFT_TRY(row(1, "line").startsWith("Taken by oscar"), 5000);
+        b->open(key);
+        UPDRAFT_TRY(QuickLook::item(w, "helpWords"), 5000);
+        REQUIRE((b->words().contains("\nPaper is in.") && b->problems().size() == 1 && !QuickLook::item(w, "helpTake")));
+        world.look("overview-help-open");
+        REQUIRE(QuickLook::click(w, "helpAnswer"));
+        UPDRAFT_TRY(QuickLook::item(w, "action"), 5000);
+        REQUIRE(!QuickLook::item(w, "helpWords"));
+        UPDRAFT_COMPARE(world.desk()->sending()->target()->target().machines.size(), std::size_t(1));
+        UPDRAFT_COMPARE(qobject_cast<MessageForm *>(world.desk()->sending()->form())->title(), QString("Your request for help"));
+        test::Wait::wait(80);
+        world.look("overview-help-answer");
+        world.desk()->sending()->close();
+        b->open(key);
+        UPDRAFT_TRY(QuickLook::enabled(w, "helpClose"), 5000);
+        REQUIRE(QuickLook::click(w, "helpClose"));
+        UPDRAFT_TRY_COMPARE(b->rows()->count(), 1, 5000);
+        UPDRAFT_TRY(!QuickLook::item(w, "helpWords"), 5000);
+        b->open(row(0, "key"));
+        REQUIRE(b->words() == "No note.");
+        b->answer();                                                                                            // answering says that one has it
+        UPDRAFT_TRY(row(0, "line").startsWith("Taken by oscar"), 5000);
+    }
 };
 
 UPDRAFT_CASE(TstFleetWindow, signingInAndOut)
@@ -1285,3 +1334,4 @@ UPDRAFT_CASE(TstFleetWindow, whatCanNotBeAskedAgainSaysHowOldItIs)
 UPDRAFT_CASE(TstFleetWindow, theKeyboardStaysOnThePage)
 UPDRAFT_CASE(TstFleetWindow, whatIsCutOffIsSaidInFull)
 UPDRAFT_CASE(TstFleetWindow, theViewComesBack)
+UPDRAFT_CASE(TstFleetWindow, whoAsksForHelpIsTakenAnsweredAndClosed)

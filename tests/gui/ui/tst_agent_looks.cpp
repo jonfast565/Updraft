@@ -24,7 +24,7 @@ public:
     class Agent {
     public:
         Agent() : m_name("updraft-looks-" + std::to_string(QCoreApplication::applicationPid())),
-                  m_server(m_reactor, [this](const std::string &m, const base::Json &) { return answer(m); }), m_people(m_reactor, [this](const std::string &m, const base::Json &p) { asked << QString::fromStdString(m + ' ' + p["name"].asString()); return answer(m); })
+                  m_server(m_reactor, [this](const std::string &m, const base::Json &) { return answer(m); }), m_people(m_reactor, [this](const std::string &m, const base::Json &p) { asked << QString::fromStdString(m + ' ' + p["name"].asString()); last = p; return refusals.count(m) ? ipc::Reply::fail(refusals[m]) : answer(m); })
         {
             std::string err;
             REQUIRE_MESSAGE(m_server.listen(m_name, false, &err), err);
@@ -33,6 +33,8 @@ public:
         QString name() const { return QString::fromStdString(m_name); }
         ipc::Server &server() { return m_server; }
         ipc::Server &people() { return m_people; }                      // the socket for whoever sits there
+        base::Json last;                                                // what the last question there said
+        std::map<std::string, std::string> refusals;
         QStringList asked;                                              // over the people's socket: what, and which
         std::map<std::string, std::string> answers{
             {"status", R"({"state":"working","lastCheck":"2026-12-23T10:00:00Z","maintenanceWindow":true,"machineId":"3f9c2a7be1d04c55","platform":"macos-arm64","policySerial":42})"},
@@ -387,6 +389,69 @@ public:
         shoot(24);
     }
 
+    void askingForHelp()
+    {
+        Agent service;
+        service.answers["selfService"] = R"({"health":false,"programs":false,"services":false,"help":true})";
+        service.answers["help"] = R"({"requests":[],"left":5,"shared":false})";
+        service.answers["helpProblems"] = R"j({"token":"abc","problems":[{"at":"2026-12-25T09:12:00Z","text":"Acme App: the installer ended with code 1603"},{"at":"2026-12-24T17:40:00Z","text":"The fleet server could not be reached"}]})j";
+        QSettings settings(m_dir.filePath("a.ini"), QSettings::IniFormat);
+        ui::QtAgentClient agent({service.name()});
+        ui::TrayController tray(&agent, &settings);
+        ui::AgentWindow win(&agent, tray.notifier());
+        ui::HelpDesk *help = win.desk()->help();
+        win.show();
+        QQuickWindow *w = win.window();
+        agent.start();
+        REQUIRE(!QuickLook::item(w, "helpAsk"));
+        win.desk()->software()->start();
+        UPDRAFT_TRY(help->offered(), 5000);
+        win.showPlace(ui::AgentDesk::Computer);
+        UPDRAFT_TRY(QuickLook::enabled(w, "helpAsk"), 5000);
+        REQUIRE(QuickLook::click(w, "helpAsk"));
+        UPDRAFT_TRY(QuickLook::item(w, "helpSubject"), 5000);
+        REQUIRE((!QuickLook::enabled(w, "yes") && help->whyNotSend() == "Choose what it is about."));
+        help->setSubject(5);
+        UPDRAFT_COMPARE(help->whyNotSend(), QString("Say what it is about."));
+        help->setSubject(1);
+        QQuickItem *note = QuickLook::item(w, "helpNote");
+        REQUIRE(note);
+        note->setProperty("text", QString(1001, 'x'));
+        REQUIRE((!help->noteProblem().isEmpty() && !QuickLook::enabled(w, "yes")));
+        note->setProperty("text", "Acme App doesn't start since this morning.");
+        REQUIRE(QuickLook::click(w, "helpAttach"));
+        UPDRAFT_TRY(help->problems().size() == 2, 5000);
+        test::Wait::wait(100);
+        UPDRAFT_COMPARE(QuickLook::unnamed(w), QString());
+        QuickLook::snapBoth(w, "26-help-ask");
+        service.refusals["askForHelp"] = "problems-gone";
+        REQUIRE(QuickLook::click(w, "yes"));
+        UPDRAFT_TRY(!help->refused().isEmpty(), 5000);
+        REQUIRE(QuickLook::item(w, "helpNote"));                               // it stays open, and so does what was typed
+        UPDRAFT_TRY(QuickLook::enabled(w, "yes"), 5000);
+        service.refusals.clear();
+        service.answers["help"] = R"j({"requests":[
+            {"id":"b","subject":"program","note":"Acme App doesn't start since this morning.","state":"waiting","changed":"2026-12-25T10:00:00Z"},
+            {"id":"a","subject":"device","note":"The printer on floor 2 says <b>paper jam</b>.","state":"taken","changed":"2026-12-24T10:00:00Z"},
+            {"id":"9","subject":"network","note":"","state":"closed","changed":"2026-12-20T10:00:00Z"}],"left":0,"shared":true})j";
+        REQUIRE(QuickLook::click(w, "yes"));
+        UPDRAFT_TRY(!QuickLook::item(w, "helpNote"), 5000);
+        UPDRAFT_TRY(help->requests().size() == 3, 5000);
+        REQUIRE(service.asked.filter("askForHelp").size() == 2);
+        REQUIRE((help->requests()[1].toMap()["note"].toString().contains("<b>") && help->words().contains("Everybody")));
+        REQUIRE((!QuickLook::enabled(w, "helpAsk") && !help->whyNot().isEmpty()));   // the sixth today
+        QuickLook::settle();
+        UPDRAFT_COMPARE(QuickLook::unnamed(w), QString());
+        service.answers["help"].replace(service.answers["help"].find("<b>paper jam</b>"), 16, "paper jam");
+        service.people().broadcast("helpChanged", base::Json::Object{});
+        UPDRAFT_TRY(!help->requests()[1].toMap()["note"].toString().contains("<b>"), 5000);
+        QuickLook::snapBoth(w, "27-help-asked");
+
+        REQUIRE(!tray.helpAction()->isVisible());
+        tray.setHelp(true);
+        REQUIRE(tray.helpAction()->isVisible());
+    }
+
 private:
     QTemporaryDir m_dir;
 };
@@ -398,3 +463,4 @@ UPDRAFT_CASE(TstAgentLooks, coloursAreChosenAndKept)
 UPDRAFT_CASE(TstAgentLooks, film)
 UPDRAFT_CASE(TstAgentLooks, thisComputersHealth)
 UPDRAFT_CASE(TstAgentLooks, onesOwnPrograms)
+UPDRAFT_CASE(TstAgentLooks, askingForHelp)

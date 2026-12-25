@@ -1,4 +1,5 @@
 #include "AlertsCommand.h"
+#include "HelpCommand.h"
 #include "ChangesCommand.h"
 #include "CareCommand.h"
 #include "SortingCommand.h"
@@ -986,6 +987,7 @@ const char *const kUsageText =
     "       updraftctl fleet tag ... (--machine ID ... | --where CONDITION | --tag TAG ...) [--add TAG ...] [--remove TAG ...]\n"
     "       updraftctl fleet note ... --machine ID --text TEXT\n"
     "       updraftctl fleet category|smart-group ...                       (what machines are sorted by; see category --help)\n"
+    "       updraftctl fleet help [--take N | --close N]                    (who asked for help at a machine; see help --help)\n"
     "       updraftctl fleet assign|requests ...                            (software for machines, and who asked for some; see assign --help)\n"
     "       updraftctl fleet rules check FILE [--json] | reference | put FILE --server URL --token T | from-osv PATH ...   (compliance rules)\n"
     "       updraftctl fleet push --server URL --token T --key FILE --action install|rollback|uninstall|check-now|pause|resume [--product P --version V]\n"
@@ -1126,8 +1128,7 @@ std::optional<Json> FleetCommand::find(const std::string &server, const std::str
     return std::nullopt;
 }
 
-std::optional<Json> FleetCommand::call(const std::string &server, const std::string &token, const std::string &method, const std::string &path,
-                                       const std::string &body, std::string *error, bool *refused)
+std::map<std::string, std::string> FleetCommand::queryOf(const std::string &path)
 {
     const std::size_t q = path.find('?');
     std::map<std::string, std::string> query;
@@ -1135,8 +1136,14 @@ std::optional<Json> FleetCommand::call(const std::string &server, const std::str
         const std::size_t eq = part.find('=');
         query[part.substr(0, eq)] = eq == std::string::npos ? std::string() : updraft::base::Url::percentDecode(part.substr(eq + 1));
     }
+    return query;
+}
+
+std::optional<Json> FleetCommand::call(const std::string &server, const std::string &token, const std::string &method, const std::string &path,
+                                       const std::string &body, std::string *error, bool *refused)
+{
     const Admin admin(server, token);
-    auto out = admin.call(method, path.substr(0, q), body, error, query);
+    auto out = admin.call(method, path.substr(0, path.find('?')), body, error, queryOf(path));
     if (refused) *refused = !out && admin.answered;
     return out;
 }
@@ -1144,7 +1151,7 @@ std::optional<Json> FleetCommand::call(const std::string &server, const std::str
 std::optional<Json> FleetCommand::callRaw(const std::string &server, const std::string &token, const std::string &method, const std::string &path,
                                           const std::string &body, std::string *error)
 {
-    return Admin(server, token).call(method, path, body, error, {}, true);
+    return Admin(server, token).call(method, path.substr(0, path.find('?')), body, error, queryOf(path), true);
 }
 
 std::string FleetCommand::newestVersionLine(const Json &product, double maxRate, bool *above)
@@ -1206,6 +1213,7 @@ int FleetCommand::run(const std::vector<std::string> &args)
     if (!args.empty() && args[0] == "trust") return CertCommand::trust({args.begin() + 1, args.end()}, {std::cout, std::cerr});
     if (!args.empty() && args[0] == "init") return EnrolCommand::run({args.begin() + 1, args.end()});
     if (!args.empty() && args[0] == "doctor") return DoctorCommand::run({args.begin() + 1, args.end()});
+    if (!args.empty() && args[0] == "help") return HelpCommand::run({args.begin() + 1, args.end()});
     if (!args.empty() && args[0] == "alerts") return AlertsCommand::run({args.begin() + 1, args.end()});
     if (!args.empty() && args[0] == "changes") return ChangesCommand::run({args.begin() + 1, args.end()});
     if (!args.empty() && args[0] == "wake") return WakeCommand::run({args.begin() + 1, args.end()});

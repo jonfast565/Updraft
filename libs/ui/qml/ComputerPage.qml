@@ -19,10 +19,38 @@ Flickable {
             width: parent.width
             height: Theme.header
             UText { x: Theme.pad; anchors.verticalCenter: parent.verticalCenter; text: qsTr("This computer"); font.pixelSize: Theme.title; font.weight: Font.Bold; Accessible.role: Accessible.Heading; Accessible.name: text }
-            UButton { objectName: "colorsOpen"; anchors { right: parent.right; rightMargin: Theme.pad; verticalCenter: parent.verticalCenter } text: qsTr("Colors…"); onClicked: view.colorsAsked() }
+            Row {
+                anchors { right: parent.right; rightMargin: Theme.pad; verticalCenter: parent.verticalCenter }
+                spacing: 6
+                UButton { objectName: "helpAsk"; visible: view.desk.help.offered; text: qsTr("Ask for help…"); enabled: view.desk.help.whyNot === ""; why: view.desk.help.whyNot; onClicked: view.desk.help.begin() }
+                UButton { objectName: "colorsOpen"; text: qsTr("Colors…"); onClicked: view.colorsAsked() }
+            }
         }
         HealthView { width: parent.width; visible: view.desk.health.offered; health: view.desk.health }
-        GroupHeading { visible: view.desk.health.offered && facts.count > 0; text: qsTr("About") }
+        GroupHeading { visible: asked.count > 0; text: qsTr("Your requests for help") }
+        Repeater {
+            id: asked
+            model: view.desk.help.requests
+            Item {
+                id: request
+                required property var modelData
+                width: column.width
+                height: said.height + 13
+                Accessible.role: Accessible.StaticText
+                Accessible.name: modelData.title + ". " + modelData.line
+                Column {
+                    id: said
+                    x: Theme.pad
+                    y: 6
+                    width: parent.width - 2 * x
+                    UText { width: parent.width; text: request.modelData.title; font.weight: Font.DemiBold; Accessible.ignored: true }
+                    UText { width: parent.width; visible: text !== ""; text: request.modelData.note; maximumLineCount: 3; elide: Text.ElideRight; Accessible.ignored: true }
+                    UText { width: parent.width; text: request.modelData.line; color: request.modelData.tone > 1 ? Theme.tones[request.modelData.tone] : Theme.muted; font.pixelSize: Theme.small; Accessible.ignored: true }
+                }
+                Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.line }
+            }
+        }
+        GroupHeading { visible: (view.desk.health.offered || asked.count > 0) && facts.count > 0; text: qsTr("About") }
         UText { x: Theme.pad; visible: facts.count === 0 && !view.desk.health.offered; text: view.desk.off; color: Theme.muted }
         Repeater {
             id: facts

@@ -16,6 +16,7 @@ using ipc::Reply;
 
 namespace {
 constexpr const char *kAdvice = "self_service.advice";
+constexpr const char *kHelp = "self_service.requests";
 }
 
 SelfService::SelfService(io::Scheduler &scheduler, const AgentConfig::SelfServe &config, Host host)
@@ -31,6 +32,15 @@ SelfService::SelfService(io::Scheduler &scheduler, const AgentConfig::SelfServe 
       })
 {
     if (!m_host.restartWanted) m_host.restartWanted = &Reboot::wanted;
+    if (!m_config.help || !m_host.help) return;
+    HelpKeeper::Host help;
+    help.saved = [this] { return m_host.setting(kHelp); };
+    help.save = [this](const std::string &state) { m_host.keep(kHelp, state); };
+    help.changed = [this] { m_host.tell("helpChanged"); };
+    help.send = m_host.help;
+    help.problems = m_host.problems;
+    help.record = [this](const std::string &text) { m_host.record("info", text); };
+    m_help = std::make_unique<HelpKeeper>(std::move(help));
 }
 
 std::string SelfService::who(const ipc::Peer &peer)
@@ -41,7 +51,8 @@ std::string SelfService::who(const ipc::Peer &peer)
 
 std::optional<Reply> SelfService::handle(const std::string &method, const Json &p, const ipc::Peer &peer)
 {
-    if (method == "selfService") return Reply::ok(Json().set("health", m_config.health).set("programs", m_config.programs).set("services", m_host.machine && !m_config.services.empty()));
+    if (method == "selfService") return Reply::ok(Json().set("health", m_config.health).set("programs", m_config.programs).set("services", m_host.machine && !m_config.services.empty()).set("help", m_help != nullptr));
+    if (method == "help" || method == "helpProblems" || method == "askForHelp") return m_help ? m_help->handle(method, p, peer) : Reply::fail("off");
     if (method == "health") return m_config.health ? Reply::ok(health()) : Reply::fail("off");
     if (method == "services") return m_host.machine && !m_config.services.empty() ? Reply::ok(services()) : Reply::fail("off");
     if (method != "restartService") return std::nullopt;
@@ -93,7 +104,7 @@ void SelfService::restarted()
 {
     const std::string name = std::exchange(m_restarting, {}), code = *m_restart.last();
     m_restarts[name] = {code, std::chrono::steady_clock::now()};
-    m_host.record(code.empty() ? "info" : "warning", m_by + " restarted the service " + name + (code.empty() ? "" : ": " + code));
+    m_host.record(code.empty() ? "info" : "warn", m_by + " restarted the service " + name + (code.empty() ? "" : ": " + code));
     m_services.forget();
     m_host.tell("servicesChanged");
 }
@@ -140,11 +151,12 @@ Json SelfService::advice() const
 
 void SelfService::alone()
 {
-    if (!m_host.setting(kAdvice).empty()) m_host.keep(kAdvice, {});
+    for (const char *key : {kAdvice, kHelp}) if (!m_host.setting(key).empty()) m_host.keep(key, {});
 }
 
 void SelfService::advised(const Json &answer)
 {
+    if (m_help) m_help->answered(answer);
     if (!answer.contains("advice")) return;
     const auto a = FleetAdvice::read(answer["advice"]);
     if (!a) return;
