@@ -59,7 +59,9 @@ SystemdMachine::Seen SystemdMachine::seen(const Properties &p) const
     if (s.service.state == ServiceState::Running && of("SubState") == "exited") s.service.state = ServiceState::Finished;
     const auto start = kStarts.find(of("UnitFileState"));
     s.service.atStart = start == kStarts.end() ? AtStart::Fixed : start->second;
-    if (of("RefuseManualStop") == "yes") s.service.fixed = "system-service";
+    // systemd lets these be stopped, but without them the log, devices or signing in end for the whole machine.
+    static const std::set<std::string, std::less<>> kNeeded{"dbus.service", "dbus-broker.service", "systemd-journald.service", "systemd-logind.service", "systemd-udevd.service"};
+    if (of("RefuseManualStop") == "yes" || kNeeded.contains(s.service.name)) s.service.fixed = "system-service";
     if (s.service.name == "updraftd.service" || (m_tools.self && s.service.pid == m_tools.self)) s.service.fixed = "own-service";
     return s;
 }

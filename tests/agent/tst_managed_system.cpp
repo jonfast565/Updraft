@@ -104,15 +104,16 @@ public:
         f.on("systemctl list-units", {said("getty@tty1.service loaded active running Getty\nself.service loaded active running X\n")});
         f.on("systemctl show --property=Id", {said(unit("ssh.service", "active", "running", "enabled", 89, "a") + unit("ssh.service", "active", "running", "enabled", 89, "a") + unit("getty@tty1.service", "failed", "failed", "static", 0, "b")
                                                    + unit("old.service", "inactive", "dead", "disabled", 0, "") + unit("self.service", "active", "running", "enabled", 77, "c") + unit("once.service", "active", "exited", "enabled", 0, "d", "RefuseManualStop=yes\n")
-                                                   + "Id=gone.service\nLoadState=not-found\n\n")});
+                                                   + unit("systemd-journald.service", "active", "running", "static", 28, "e") + "Id=gone.service\nLoadState=not-found\n\n")});
         SystemdMachine m(f.tools());
         const auto all = m.services();
-        REQUIRE((all.reason.empty() && all.items.size() == 5));       // the alias is the same service, and what is not there is none
+        REQUIRE((all.reason.empty() && all.items.size() == 6));       // the alias is the same service, and what is not there is none
         const auto at = [&](const char *name) { return *std::find_if(all.items.begin(), all.items.end(), [&](const Service &s) { return s.name == name; }); };
         REQUIRE((at("ssh.service").state == ServiceState::Running && at("ssh.service").atStart == AtStart::On && at("ssh.service").pid == 89 && at("ssh.service").title == "About ssh.service"));
         REQUIRE((at("getty@tty1.service").state == ServiceState::Failed && at("getty@tty1.service").atStart == AtStart::Fixed));
         REQUIRE((at("old.service").state == ServiceState::Stopped && at("old.service").atStart == AtStart::Off));
         REQUIRE((at("once.service").state == ServiceState::Finished && at("once.service").fixed == "system-service"));
+        UPDRAFT_COMPARE(at("systemd-journald.service").fixed, std::string("system-service"));   // systemd itself would let it go
         UPDRAFT_COMPARE(at("self.service").fixed, std::string("own-service"));
         REQUIRE(std::none_of(f.asked.begin(), f.asked.end(), [](const std::string &l) { return Text::contains(l, "getty@.service"); }));   // a template fails the whole question
         Fake other;
