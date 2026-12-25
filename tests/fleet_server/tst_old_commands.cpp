@@ -122,6 +122,19 @@ public:
         REQUIRE_MESSAGE(b.output(longOne)["truncated"].asBool(), b.output(longOne).dump().substr(0, 300));
     }
 
+    // Sealed to the key that this computer renews in the very run that brings the script.
+    void aScriptOnItsWayWhileTheKeyChanges()
+    {
+        Bench b;
+        b.prints("done\r\n");
+        const std::string before = b.OldBench::machine().key;
+        Json all = b.pc.state(), member = all["member"];
+        member.set("made", base::Time::toIso(b.pc.m.time - std::chrono::hours(24 * 61)));
+        REQUIRE(Fs::writeFileAtomic(b.pc.folder + "/state.jsn", all.set("member", member).dump()));
+        UPDRAFT_COMPARE(b.after(b.script(kScript)), std::string("applied"));
+        REQUIRE(b.OldBench::machine().key != before);
+    }
+
     void refusesWhatItMayNotOrCannot()
     {
         Bench b;
@@ -475,6 +488,7 @@ UPDRAFT_CASE(TstOldCommands, showsAMessageOnceSomebodyIsThere)
 UPDRAFT_CASE(TstOldCommands, refusesMessagesItCannotOrMayNotShow)
 UPDRAFT_CASE(TstOldCommands, runsAScriptNobodyOnTheWayCanRead)
 UPDRAFT_CASE(TstOldCommands, tellsHowAScriptEnded)
+UPDRAFT_CASE(TstOldCommands, aScriptOnItsWayWhileTheKeyChanges)
 UPDRAFT_CASE(TstOldCommands, refusesWhatItMayNotOrCannot)
 UPDRAFT_CASE(TstOldCommands, installsWhatSomebodySignedFor)
 UPDRAFT_CASE(TstOldCommands, installsAndRemovesFromTheCatalogue)

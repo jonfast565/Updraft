@@ -48,6 +48,7 @@ private:
     mutable CatalogKeeper m_keeper;
     mutable std::int64_t m_judgedTrust = -1;
     mutable std::optional<base::TimePoint> m_judgedAt;
+    mutable std::chrono::minutes m_judgeAgain{0};         // so long after it
 };
 
 } // namespace updraft::agent
