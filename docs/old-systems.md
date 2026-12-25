@@ -9,7 +9,7 @@ Small clients for computers the agent cannot run on. They share the signed forma
 | Windows 3.1, 3.11 with Win32s 1.3 | the same; the client is `updraft3.exe` there | `windows9x-x86` | the same without `.msi` | **never run there**: what it does differently was tried on Windows 95 |
 | Windows NT 3.1 to 8.1 | `updraftnt.exe`, window `Updraft.exe` (`apps/updraft9x`, built in `nt/`) | `windowsnt-x86` | as Windows 95, and `.cmd` | **built, never run**: there is no such computer here |
 | Mac OS 7.1.2 to 9 (PowerPC) | `Updraft` (`apps/updraft-macos9`) | `macos9-ppc` | Updraft packages, applications in StuffIt archives (`.sit`), installers as MacBinary (`.bin`), `.applescript` | tested on 9.2 in QEMU. **Older ones not tried** |
-| System 6.0.4 to Mac OS 8.1 (68K) | the same source, built for 68K | `macos9-m68k` | the same; on System 6 no `.applescript` and no `.bin` | tested on Mac OS 9.2, which runs 68K programs. **Never run on a 68K Mac, System 6 or System 7** |
+| System 6.0.4 to Mac OS 8.1 (68K) | the same source, built for 68K | `macos9-m68k` | the same; on System 6 no `.applescript` and no `.bin` | tested on Mac OS 9.2, which runs 68K programs, also as a member of a fleet. **Never run on a 68K Mac, System 6 or System 7** |
 | Mac OS X 10.9 and later (Intel) | `updraft-client`, window `Updraft.app` (`apps/updraft-macosx`) | `macosx-x86` | Updraft packages, `.pkg`, applications in `.sit` and `.dmg`, `.sh`, `.applescript` | tested **only under Rosetta** on a new Mac |
 | Mac OS X 10.4 to 10.8 (PowerPC, Intel) | the same | `macosx-ppc`, `macosx-x86` | the same | written, **not built yet**: needs Apple's old SDK |
 
@@ -156,7 +156,8 @@ It gets them with the answer to a report, so **at its next check**, and only whi
 | `uninstall` | what was chosen from the catalogue, or sent |
 | `run-script` | `.bat` and `.cmd` on Windows, AppleScript on Macs, `sh`, `bash` and `zsh` on Mac OS X. `scripts.enabled` and `scripts.interpreters` have to allow it |
 | `collect` | the files that `collect.entries` names |
-| everything else | refused with `old-system`: a live session needs fresh random keys at both ends, and there is nothing here to run VMs, network boot or OS packages with |
+| `desktop` | the screen, seen and controlled from the console, on Windows and Mac OS 9: [below](#seeing-and-controlling-the-screen) |
+| everything else | refused with `old-system`: macros and terminals are not written for them, and there is nothing here to run VMs, network boot or OS packages with |
 
 - Scripts, their output and collected files are [encrypted](encrypted-scripts.md) as everywhere, so the machine has to be vouched for.
 - **The output comes when the script has ended**, in one go. Mac OS 9 gives a script's error text and nothing else; Windows 95 to Me leaves out what programs write as errors.
@@ -165,6 +166,46 @@ It gets them with the answer to a report, so **at its next check**, and only whi
 - Collected files are not compressed, so less of a long log fits than with the agent.
 - An install of the client itself is reported by the client that comes after it.
 - **Tried** on Windows 95 and Mac OS 9.2 in emulators and on this Mac with the Mac OS X client. Not tried on Windows 3.1, on NT or on a 68K Mac.
+
+## Seeing and controlling the screen
+
+The console's [Desktop](desktop.md) window works with these clients as with the agent: `"desktop": {"enabled": true, "control": true}` in the settings, off by default, with `ask`, `max_minutes`, `max_fps` and `locks` as there.
+The machine must have [joined](#joining-a-fleet), and the server needs the relay (`--desk`). The session goes through the port for old clients, like reports.
+
+| | |
+|---|---|
+| Mac OS 9 and earlier | see and control. In System 6 without MultiFinder there is only Updraft itself to see |
+| Windows 95 to 8.1 | see and control |
+| Windows 3.1 | see only: it has nothing that takes a program's input for the mouse's (`control-unsupported`) |
+| Mac OS X | refused with `view-unsupported`: the hourly job runs outside anyone's session, and capturing would need code for each generation of the system |
+
+- **It starts at the next check**, so let the console wait long enough, or have somebody press Check Now. Nothing else is checked or installed while a session runs.
+- **The person is asked** as everywhere: Deny is the default, for Return and Escape too, and 30 seconds without an answer is Deny. Then a small window says who sees or controls the screen, the six digits, how long, and has **End**.
+  It stays in front of other windows. On a Mac, where only the front program has windows there, the client draws it over them again and again; what moves underneath can leave traces for a moment.
+- With `"ask": false` the client believes its settings file. On Windows 95 to Me and Mac OS 9 anybody at the computer can change that file.
+- **What it can't tell.** Mac OS 9 and earlier have no lock that a program can see. Windows 95 to Me have none either: a screen saver with a password is a program like others, and is shown. NT 4 and later end the session when the computer is locked or asks for an administrator; NT 3.1 can't be asked.
+  On Windows nothing is shown before somebody signed in (`no-user`). While a DOS program has the whole screen nobody could see the window with End, so there is no session then (`view-unsupported`), and one that runs ends (`capture`).
+- **NT's service** has no screen: `service-install` and this do not go together, because the service takes the command and refuses it (`view-unsupported`). Use the window there.
+- Only the main screen. No macros, no sound. The relay's address in the command isn't used: the client goes to the server in its own settings and nowhere else.
+
+**The keys.** No random number of these systems is good enough for a session's key, so the machine's half is worked out (`lite::Desk::keysFor`): HMAC-SHA-256 with a label of its own, over the session, the account, the command's number, the console's key from the signed command and the number of the machine's last request, with the machine's secret.
+A command's number is written down before anything else happens and only a higher one is taken, so no key is used for two sessions. The console's half is random, as always.
+**The cost: no forward secrecy on this side.** Whoever steals a machine's secret later can open the sessions they recorded. On Windows 95 to Me and Mac OS 9 the secret lies in a file that anybody at the computer can read. For the agent this is not so.
+
+**The picture** is `run-tiles`: the 64x64 blocks that changed, without loss, each packed by the simplest of a few run-length ways, with a palette of its own where that is shorter (`desk::RunTiles`). It needs little memory. A console from before it is told `unsupported`.
+
+**On a Mac, input works like this**, because one program at a time has the processor:
+
+- A press waits until its release has come, and then both happen at once; a drag too. So an open menu can't be seen from the console: drag from its title to the entry, or use the keyboard. A menu that stays open all the same is closed after 2.5 seconds.
+- While another program holds the processor, or somebody holds the mouse in a menu, the picture stands still. After 12 seconds of that the session ends.
+- There is no wheel and no middle button; the right one is a click with Control. The keys for a restart and for force-quitting can't be pressed.
+- The pointer is shown in black and white. In Updraft itself only Quit, the Apple menu and the session's window work meanwhile.
+- **Don't force Updraft to quit during a session**: its timer stays behind, and the Mac may freeze.
+
+On Windows 95 the pointer always shows as an arrow, and it has no wheel. Characters that the keyboard layout lacks are typed by their number, and what Windows-1252 lacks becomes "?". Ctrl+Alt+Del can't be pressed.
+
+**Tried** with the real server, relay and the console's own code for the viewer: Mac OS 9.2 in QEMU with the PowerPC and the 68K client, in 256 and millions of colours; Windows 95 in QEMU with 16, 256 and 65,536 colours, and there also what is done for Windows 3.1.
+**Not tried**: a real old computer (the 68K client's cryptography may take seconds for a request on a slow one), System 6 and 7, black and white, Windows 3.1, 98, Me and any NT.
 
 ## Software from the catalogue
 
@@ -201,7 +242,7 @@ The clients read the fleet's [catalogue](software-portal.md) and offer what it h
 - `source.url`: `file:///D:/updates` or `file://server/share/updates` on Windows, `file:///Macintosh%20HD/Updates` on Mac OS 9 (the disk's name first), `file:///Volumes/Updates` on Mac OS X.
   On all of them also `https://server/updates`, `http://server:8080/updates` and `gopher://server/1/updates` (the 1 is gopher's sign for a folder), with a name or an IPv4 address.
 - `report`: `url` (`http://server:8081`), `state` (on), `telemetry` (off) and `commands` (off; the console's settings file for old clients turns it on). `enrol_code`: used once. `locks`: settings that the fleet can't change here.
-- `scripts` and `collect`: as the agent's (README), off until they are turned on.
+- `scripts`, `collect` and [`desktop`](#seeing-and-controlling-the-screen): as the agent's (README), off until they are turned on. `desktop.macros` does not exist here.
 - `install_mode`: `ask` (the default) waits for a person, `auto` installs at the next check, once per version. For all products, or in one.
 - `install_schedule`, for all or in a product, and `maintenance_window`: as the agent's (README). They hold back what installs by itself.
 - `health_check`, in a product: a program and its arguments, or a script, that has to end with 0; `health_check_timeout_ms` (60 seconds if not given). When it fails, a package is put back; a vendor's installer cannot be, so it only counts as failed.
@@ -326,6 +367,8 @@ cmake -S apps/updraft-macos9 -B build/macos68k -DCMAKE_TOOLCHAIN_FILE=<Retro68>/
 - `tst_stuffit`: the unpacker, with an archive DropStuff made. `tools/oldsystems/mksit.py` packs archives for the other tests.
 - `tst_lite`, `tst_lite_choices`, `tst_lite_packages`, `tst_fuzz_lite`: the engine with a made-up computer, and damaged settings, records and archives. `tst_lite` also has what the windows show and when their buttons rest.
 - `tst_lite_random`: the pool of random numbers.
+- `tst_lite_desk`: a desktop session without a network; `tst_old_desktop`: one through the real server and relay. With `UPDRAFT_OLD_DESKTOP=<folder>` its case `aRealOldSystem` is the server and the viewer for a trial: it writes `config.jsn` for the client and the port for `SERVE=` (the emulated computer finds it at 10.0.2.100),
+  and then does what is added to `steps` there, line by line: `ask control`, `wait 3000`, `click 90 10`, `drag 122 10 130 60`, `type text`, `key e3 12`, `shot name`, `end`, `result`, `stop`. `UPDRAFT_ASK=1` has the person asked.
 - `tst_lite_network`: HTTP and gopher against a made-up server that lies, stops or never ends. `tst_update_folder`: the fleet server's side, and the client installing from it.
 - `apps/updraft9x/test/run.sh IMAGE`: the real programs on copies of a Windows 95 disk image in DOSBox-X, with pictures of the window. `QEMU=1` uses QEMU for a disk that was set up there, and also tests HTTP, gopher and signers against real servers. With `build/win9x-next` it replaces the client, too. `BUILD=win31-test RUN=run31` tries a client built with `-DUPDRAFT_TEST_WIN31=ON`, which does on Windows 95 what it would do on 3.1. `ONLY=shelf` runs just the tab Get Software.
 - `apps/updraft-macos9/test/shelf.sh CD DISK` and `apps/updraft-macosx/test/shelf.sh`: the tab Get Software, with pictures of each step. `VIA=pmu` gives the emulated Mac a mouse that `mac9.py` can move.

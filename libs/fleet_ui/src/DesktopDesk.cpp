@@ -331,7 +331,7 @@ QString DesktopDesk::reasonText(const QString &code)
         {"declined", tr("The person said no when the machine's desktop asked.")},
         {"no-interaction", tr("The machine's desktop asks too, and control was not allowed there. On GNOME, “Allow Remote Interaction” must be on.")},
         {"portal-closed", tr("The machine's desktop ended the sharing.")},
-        {"capture", tr("The machine's screen could not be captured. On Linux, PipeWire must be running there.")},
+        {"capture", tr("The machine's screen could not be captured. On Linux, PipeWire must be running there. On old Windows, no DOS program may fill the screen.")},
         {"disconnected", tr("The connection was lost.")},
         {"timeout", tr("The machine stopped answering.")},
         {"unreachable", tr("The desktop relay cannot be reached.")},
