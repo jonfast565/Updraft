@@ -39,13 +39,14 @@ Item {
         }
         Flow {
             id: buttons
-            readonly property bool tight: width < 440      // all on one line there, too
+            readonly property bool tight: width < 440      // shorter there: at most two lines
             readonly property int side: tight ? 7 : 11
             width: parent.width
             spacing: tight ? 4 : 6
             UButton { objectName: "send"; leftPadding: buttons.side; kind: "main"; text: qsTr("Send…"); enabled: pane.desk.whyNot === ""; why: pane.desk.whyNot; onClicked: pane.desk.send() }
             UButton { objectName: "runScript"; leftPadding: buttons.side; text: qsTr("Run script…"); enabled: pane.desk.whyNot === ""; why: pane.desk.whyNot; onClicked: pane.desk.runScript() }
             UButton { objectName: "terminal"; leftPadding: buttons.side; visible: pane.single; text: qsTr("Terminal…"); enabled: pane.desk.whyNot === ""; why: pane.desk.whyNot; onClicked: pane.desk.terminal() }
+            UButton { objectName: "manage"; leftPadding: buttons.side; visible: pane.single; text: buttons.tight ? qsTr("Services…") : qsTr("Services and logs…"); Accessible.name: qsTr("Services and logs…"); enabled: pane.desk.whyNot === ""; why: pane.desk.whyNot; onClicked: pane.desk.manage() }
             UButton { id: results; objectName: "results"; leftPadding: buttons.side; text: qsTr("Results"); menu: true; onClicked: past.popup(results, 0, results.height + 2) }
             UButton { id: more; objectName: "more"; leftPadding: 5; glyph: UIcon.More; Accessible.name: qsTr("More actions"); onClicked: pane.menuAsked(more, 0, more.height + 2) }
         }

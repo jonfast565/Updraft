@@ -82,6 +82,14 @@ void ManageList::fill(QList<Row> rows, const std::string &reason)
     show();
 }
 
+void ManageList::clear()
+{
+    fill({}, {});
+    m_loaded = false;
+    setSearch({});
+    emit changed();
+}
+
 void ManageList::show()
 {
     QList<const Row *> some;
@@ -106,6 +114,12 @@ void ManageList::show()
 // ---------- services ----------
 
 ServiceList::ServiceList(QObject *parent) : ManageList({{tr("Name"), 30}, {tr("State"), 10}, {tr("At start"), 9}, {tr("Description"), 46}}, 0, false, parent) {}
+
+void ServiceList::clear()
+{
+    m_services.clear();
+    ManageList::clear();
+}
 
 void ServiceList::put(std::vector<manage::Service> all, const std::string &reason)
 {
@@ -156,6 +170,12 @@ QVariantList ServiceList::acts() const
 
 ProcessList::ProcessList(QObject *parent)
     : ManageList({{tr("Name"), 22}, {tr("CPU %"), 7, true}, {tr("Memory"), 10, true}, {tr("User"), 13}, {tr("ID"), 8, true}, {tr("Command"), 60}}, 1, true, parent) {}
+
+void ProcessList::clear()
+{
+    m_last = {};
+    ManageList::clear();
+}
 
 void ProcessList::put(manage::ViewerSession::Processes all, const std::string &reason)
 {

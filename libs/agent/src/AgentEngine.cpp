@@ -406,7 +406,7 @@ void AgentEngine::handOffSelfUpdate(Job &j, const std::string &mode)
 {
     std::string err;
     if (!m_selfUpdate->handOff(swapPlan(j, mode), j.id, &err)) { failJob("install", err); return; }
-    log("info", j.spec.product, "handing " + j.from + " -> " + j.spec.version + " to updraft-swap; restarting");
+    record("info", j.spec.product, "handing " + j.from + " -> " + j.spec.version + " to updraft-swap; restarting");
     endInstallLog(j, "handed-off");   // updraft-swap finishes it; the restarted agent reports the new version
     const std::string product = j.spec.product;
     jobGone();
@@ -415,7 +415,7 @@ void AgentEngine::handOffSelfUpdate(Job &j, const std::string &mode)
     if (!busy()) notifyIdle();
 }
 
-void AgentEngine::selfUpdateLog(const std::string &level, const std::string &product, const std::string &message) { log(level, product, message); }
+void AgentEngine::selfUpdateLog(const std::string &level, const std::string &product, const std::string &message) { record(level, product, message); }
 void AgentEngine::selfUpdateEvent(const std::string &name, const base::Json &params) { emitEvent(name, params); }
 
 int AgentEngine::addEventListener(EventListener l)
@@ -2056,7 +2056,7 @@ void AgentEngine::reportFetch(const std::string &commandId, const FileFetcher::R
     base::Json r;
     r.set("type", "command_result").set("machine", machineHash()).set("command", commandId).set("outcome", result.outcome)
         .set("code", result.code).set("final", true);
-    log(result.outcome == "applied" ? "info" : "warn", {}, "command " + commandId + " (fetch): " + result.outcome +
+    record(result.outcome == "applied" ? "info" : "warn", {}, "command " + commandId + " (fetch): " + result.outcome +
         (result.code.empty() ? "" : " (" + result.code + ")") + (result.detail.empty() ? "" : ": " + result.detail));
     queueRecord(r);
 }
@@ -2187,7 +2187,7 @@ void AgentEngine::startVmRunner()
     host.result = [this](const std::string &id, const std::string &outcome, const std::string &code, const std::string &detail) {
         base::Json r;
         r.set("type", "command_result").set("machine", machineHash()).set("command", id).set("outcome", outcome).set("code", code).set("final", true);
-        log(outcome == "applied" ? "info" : "warn", {}, "command " + id + " (vm): " + outcome + (code.empty() ? "" : " (" + code + ")") +
+        record(outcome == "applied" ? "info" : "warn", {}, "command " + id + " (vm): " + outcome + (code.empty() ? "" : " (" + code + ")") +
             (detail.empty() ? "" : ": " + detail));
         queueRecord(r);
         m_db.setSetting("telemetry.report.ts", {});   // the console's list of VMs is out of date: telemetry goes with the next report
@@ -2295,7 +2295,7 @@ std::string AgentEngine::startCollect(const fleet::Command &command)
 std::string AgentEngine::sendWake(const fleet::Command &command)
 {
     const std::string why = m_wakeSender ? m_wakeSender->send(command.wake) : "wake-off";
-    log(why.empty() ? "info" : "warn", {}, "command " + command.id + ": wake packets for " + std::to_string(command.wake.macs.size()) + " address(es) "
+    record(why.empty() ? "info" : "warn", {}, "command " + command.id + ": wake packets for " + std::to_string(command.wake.macs.size()) + " address(es) "
         + (why.empty() ? "sent" : "not sent (" + why + ")") + ", asked by " + m_commandSignedBy.describe());
     return why;
 }
@@ -2309,7 +2309,7 @@ void AgentEngine::startBundleRunner()
     host.room = [this] { return m_outbox->room(); };
     host.picture = [this](const std::string &vm, VmRunner::Picture *job) { return m_vms ? m_vms->picture(vm, job) : std::string("vms-off"); };
     host.result = [this](const std::string &id, const std::string &outcome, const std::string &code) {
-        log(outcome == "applied" ? "info" : "warn", {}, "command " + id + " (collect): " + outcome + (code.empty() ? "" : " (" + code + ")"));
+        record(outcome == "applied" ? "info" : "warn", {}, "command " + id + " (collect): " + outcome + (code.empty() ? "" : " (" + code + ")"));
         reportSession(id, outcome, code);
     };
     m_bundles = std::make_unique<BundleRunner>(*m_scheduler, BundleRunner::Options{m_config.collect, machineHash(), m_config.stateDir, m_identity.get()}, std::move(host));
@@ -2383,7 +2383,7 @@ std::string AgentEngine::changeAccount(const fleet::Command &command)
 {
     if (!m_accountKeeper) return "accounts-off";
     const std::string why = m_accountKeeper->add(command.id, command.localAccount);
-    log(why.empty() ? "info" : "warn", {}, "command " + command.id + ": " + command.localAccount.describe() + ", asked by " + m_commandSignedBy.describe() + (why.empty() ? "" : " (" + why + ")"));
+    record(why.empty() ? "info" : "warn", {}, "command " + command.id + ": " + command.localAccount.describe() + ", asked by " + m_commandSignedBy.describe() + (why.empty() ? "" : " (" + why + ")"));
     return why;
 }
 
@@ -2537,7 +2537,7 @@ void AgentEngine::onScriptDone(const std::string &commandId, const ScriptResult 
     r.set("type", "command_result").set("machine", machineHash()).set("command", commandId).set("outcome", result.outcome())
         .set("code", result.code()).set("final", true).set("exit_code", result.exitCode).set("timed_out", result.timedOut)
         .set("bytes", result.bytes).set("truncated", result.truncated).set("checks", std::move(checks));
-    if (!result.error.empty()) log("warn", {}, "command " + commandId + ": " + result.error);
+    if (!result.error.empty()) record("warn", {}, "command " + commandId + ": " + result.error);
     record("info", {}, "command " + commandId + " (run-script): " + result.outcome() + (result.code().empty() ? "" : " (" + result.code() + ")"));
     queueRecord(r);
 }
@@ -2561,14 +2561,14 @@ void AgentEngine::handleCommands(const base::Json &envelopes)
         }
         std::string why;
         if (const std::string code = m_secrecy->open(&*v.command, &why); !code.empty()) {
-            log("warn", {}, "command " + v.command->id + " (run-script): refused (" + code + ")" + (why.empty() ? "" : ": " + why));
+            record("warn", {}, "command " + v.command->id + " (run-script): refused (" + code + ")" + (why.empty() ? "" : ": " + why));
             queueCommandResult(v.command->id, "refused", code, v.signedBy);
             m_scheduler->post([this] { flushReports(); });
             continue;
         }
         EngineCommands target(*this, bytes);
         const auto result = CommandExecutor(target).run(v);
-        log("info", v.command->product,
+        record("info", v.command->product,
             "command " + v.command->id + " (" + fleet::CommandCodec::actionName(v.command->action) + ")" +
                 " signed by " + v.signedBy.describe() + ": " + result.outcome);
         setCommandSignedBy({});
@@ -2649,7 +2649,7 @@ void AgentEngine::reloadWhenIdle()
     const bool inUse = (m_desk && m_desk->active()) || (m_terminal && m_terminal->active()) || (m_manage && m_manage->active());
     if (busy() || inUse || !workInTheWay().empty()) return m_settingsTimer.start(std::min(m_settingsEvery, std::chrono::milliseconds(15000)));
     m_reloadWanted = false;
-    log("info", {}, "the agent starts again with new settings");
+    record("info", {}, "the agent starts again with new settings");
     emitEvent("reloadPending", base::Json::Object{});
 }
 
@@ -2697,7 +2697,7 @@ void AgentEngine::joinFleet()
     m_joining->join(*code, machineHash(), [this, file](const Joining::Result &r) {
         if (!r.ok) {
             m_joinNotBefore = std::chrono::steady_clock::now() + std::chrono::minutes(5);
-            return log("warn", {}, "this machine could not join the fleet: " + r.message);
+            return record("warn", {}, "this machine could not join the fleet: " + r.message);
         }
         base::Fs::remove(file);
         record("info", {}, "this machine has joined the fleet");

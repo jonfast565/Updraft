@@ -227,6 +227,57 @@ public:
         REQUIRE(r.history().find("Accepted") == std::string::npos);
     }
 
+    // Following goes on for as long as the session, the loader only until the past is there.
+    void followingIsNotSearching()
+    {
+        Rig r;
+        {
+            const std::lock_guard l(r.world.lock);
+            r.world.live = {{QDateTime::currentMSecsSinceEpoch(), LogLevel::Error, "kernel", "just now"}};
+        }
+        r.start(false);
+        fleet_ui::ManageLog *log = r.desk()->log();
+        REQUIRE(r.c->click("manageTab2"));
+        UPDRAFT_TRY(log->rows()->count() == 2 && !log->busy(), 5000);
+        REQUIRE(r.c->click("logFollow"));
+        UPDRAFT_TRY(log->rows()->count() == 3, 5000);
+        UPDRAFT_COMPARE(Rig::column(log->rows(), 3).first(), QString("just now"));
+        UPDRAFT_TRY(!log->busy(), 5000);
+        REQUIRE((log->follow() && r.desk()->live()));
+        REQUIRE(r.c->click("manageTab0"));                               // nobody reads it any more
+        UPDRAFT_TRY(r.world.stopped.load(), 5000);
+        REQUIRE(!log->follow());
+    }
+
+    void anotherSessionStartsAfresh()
+    {
+        Rig r;
+        r.start(false);
+        UPDRAFT_TRY(r.desk()->services()->state() == ManageList::Filled, 5000);
+        REQUIRE(r.c->click("end"));
+        r.c->answer(true);
+        UPDRAFT_TRY(!r.desk()->live(), 5000);
+        REQUIRE((r.desk()->services()->state() == ManageList::Loading && r.desk()->processes()->state() == ManageList::Loading));   // not "none"
+    }
+
+    void theMachinesPageOpensIt()
+    {
+        Rig r;
+        r.c->w()->close();
+        UPDRAFT_TRY(r.c->w() == nullptr, 3000);
+        const std::string report = R"({"reports":[{"type":"state","machine":")" + r.c->machine.toStdString() + R"(","platform":"macos-arm64","agent":"1.2.0","products":[{"product":"acme-app","installed":"1.0.0","channel":"stable","install_mode":"auto"}]}]})";
+        test::TestMachines::report(*r.server, r.c->machine.toStdString(), *base::Json::parse(report));
+        r.c->client.refresh();
+        UPDRAFT_TRY(!r.c->client.machines().isEmpty(), 10000);
+        r.c->console->show();
+        r.c->console->desk()->openMachine(r.c->machine);
+        QQuickWindow *w = r.c->console->window();
+        UPDRAFT_TRY(QuickLook::item(w, "manage") != nullptr, 5000);
+        QuickLook::snapBoth(w, "manage-6-machine");
+        REQUIRE(QuickLook::click(w, "manage"));
+        UPDRAFT_TRY(r.c->w() && r.c->w()->isVisible(), 3000);
+    }
+
     // What the machine's answers do to the table, without a machine.
     void aSearchThatRunsSaysSo()
     {
@@ -273,5 +324,8 @@ public:
 UPDRAFT_CASE(TstManageQuick, servicesAreFoundStoppedAndStarted)
 UPDRAFT_CASE(TstManageQuick, processesAreSortedAndEnded)
 UPDRAFT_CASE(TstManageQuick, theLogIsSearchedOnTheMachine)
+UPDRAFT_CASE(TstManageQuick, followingIsNotSearching)
+UPDRAFT_CASE(TstManageQuick, anotherSessionStartsAfresh)
+UPDRAFT_CASE(TstManageQuick, theMachinesPageOpensIt)
 UPDRAFT_CASE(TstManageQuick, aSearchThatRunsSaysSo)
 UPDRAFT_CASE(TstManageQuick, theOwnersNoIsShown)

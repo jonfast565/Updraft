@@ -40,6 +40,7 @@ public:
     virtual QVariantList acts() const = 0;
     State state() const;
     QString note() const { return m_note; }
+    virtual void clear();                               // as before the first answer
     void setDoing(const QString &whyNot);               // why nothing can be done at all: only looking, or something runs already
     Q_INVOKABLE void sortBy(int column);
     Q_INVOKABLE void choose(const QString &key);
@@ -71,6 +72,7 @@ class UPDRAFT_FLEET_UI_EXPORT ServiceList : public ManageList {
     QML_ANONYMOUS
 public:
     explicit ServiceList(QObject *parent = nullptr);
+    void clear() override;
     void put(std::vector<manage::Service> all, const std::string &reason);
     std::optional<manage::Service> one() const;
     QString about() const override;
@@ -88,6 +90,7 @@ class UPDRAFT_FLEET_UI_EXPORT ProcessList : public ManageList {
     QML_ANONYMOUS
 public:
     explicit ProcessList(QObject *parent = nullptr);
+    void clear() override;
     void put(manage::ViewerSession::Processes all, const std::string &reason);   // the load is worked out from two of these
     std::optional<manage::Process> one() const;
     QString about() const override;

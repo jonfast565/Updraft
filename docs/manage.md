@@ -69,7 +69,7 @@ Updraft never changes what the operating system logs or how long it keeps it. It
 
 | What | Kept |
 |---|---|
-| The agent's history | errors, and always what was done to the machine and by whom (installs, commands, sessions, accounts, trust). `"log": {"level": "warning"}` or `"info"` writes down more. At most 5,000 lines |
+| The agent's history | errors, and always what was done to the machine and by whom (installs, commands, sessions, accounts, trust). `"log": {"level": "warning"}` or `"info"` writes down more, such as a failed check for updates or why one is held back. At most 5,000 lines |
 | The agent's and fleet server's output file on a Mac (`updraftd.log`, `server.log`) | past 1 MiB, only the newest 256 KiB stay |
 | The same on Linux | in the journal, which has limits of its own (`SystemMaxUse=` in `journald.conf`) |
 | The same on Windows and Haiku, and all clients for old systems | nothing is written |

@@ -1195,6 +1195,29 @@ public:
         UPDRAFT_COMPARE(readAll(r.f.instDir() + "/bin/app.txt"), std::string("two"));   // 3.0.0 never ran
     }
 
+    // What a signed command wanted, and that it was refused, is written down whatever log.level says.
+    void aRefusedCommandIsAlwaysWrittenDown()
+    {
+        CommandRig r;
+        REQUIRE(r.init());
+        r.cfg.log.level = AgentConfig{}.log.level;
+        TestEngine e(r.cfg);
+        std::string err;
+        REQUIRE_MESSAGE(e.start(&err), err);
+        REQUIRE(runUntilIdle(e));
+        auto run = signedFor(0, r.me, updraft::fleet::CommandAction::RunScript);
+        run.script.interpreter = "sh";
+        run.script.body = "true\n";
+        const std::string script = r.send(run);
+        auto c = signedFor(0, r.me, updraft::fleet::CommandAction::Install);
+        c.product = "never-heard";
+        c.version = "1.0.0";
+        const std::string in = r.send(c);
+        REQUIRE(r.until(e, [&] { return r.result(script)["outcome"].asString() == "refused" && r.result(in)["outcome"].asString() == "refused"; }));
+        const std::string all = e.history(100).dump();
+        REQUIRE_MESSAGE((::updraft::base::Text::contains(all, script + " (run-script) signed by Pat: refused") && ::updraft::base::Text::contains(all, in)), all);
+    }
+
     // A last serial the agent cannot read is not "no commands yet": a validly signed command must still not run, or an
     // old one could replay.
     // A signed install names a package this machine has not heard of yet: it looks first, then decides. Removing it again is a command, too.
@@ -1505,6 +1528,7 @@ UPDRAFT_CASE(TstFleet, signedCommandsReachTheAgentAndOnlyValidOnesRun)
 UPDRAFT_CASE(TstFleet, aSignedInstallRightAfterPublishing)
 UPDRAFT_CASE(TstFleet, anUnreadableSerialRefusesCommands)
 UPDRAFT_CASE(TstFleet, commandsAreIgnoredWhenTheAgentDidNotOptIn)
+UPDRAFT_CASE(TstFleet, aRefusedCommandIsAlwaysWrittenDown)
 UPDRAFT_CASE(TstFleet, nothingIsQueuedWhenReportingIsOff)
 UPDRAFT_CASE(TstFleet, packagesFromTheCommandLine)
 UPDRAFT_CASE(TstFleet, snapshotsFromTheCommandLine)

@@ -224,8 +224,8 @@ void ManageDesk::drop()
     m_session.reset();
     m_stats.clear();
     m_said.clear();
-    m_services.put({}, {});
-    m_processes.put({}, {});
+    m_services.clear();
+    m_processes.clear();
     m_log.clear();
     emit statsChanged();
     emit changed();

@@ -88,7 +88,7 @@ AgentEngine::WorkAnswer AgentEngine::controlRef(Op op, const WorkRef &w, std::op
     const WorkAnswer a = (this->*(op == Op::Stop ? h.stop : op == Op::Pause ? h.pause : h.resume))(w);
     const std::string what = std::string(workKindName(kind)) + " " + (w.job ? "job " + std::to_string(w.job) : w.command);
     const std::string how = !a.refusal.empty() ? "refused (" + a.refusal + ")" : a.pending ? "asked; it takes effect at its next safe point" : "done";
-    log(a.refusal.empty() ? "info" : "warn", {}, fleet::JobControl::opName(op) + " " + what + ": " + how);
+    record(a.refusal.empty() ? "info" : "warn", {}, fleet::JobControl::opName(op) + " " + what + ": " + how);
     if (!a.refusal.empty() || kind == WorkKind::Task) return a;   // a scheduled script stays paused until somebody resumes it
     if (op != Op::Pause) {
         m_pauseUntil.erase(leaseKey(w));
@@ -110,7 +110,7 @@ void AgentEngine::expirePauses()
     for (const std::string &key : due) {
         m_pauseUntil.erase(key);
         const WorkRef w = key.starts_with("job:") ? WorkRef{{}, std::atoi(key.c_str() + 4)} : WorkRef{key, 0};
-        log("info", {}, "the pause of " + key + " reached its time limit; it goes on");
+        record("info", {}, "the pause of " + key + " reached its time limit; it goes on");
         controlRef(Op::Resume, w, {});
     }
     if (m_pauseUntil.empty()) m_pauseTimer.stop();
@@ -153,7 +153,7 @@ AgentEngine::WorkAnswer AgentEngine::scriptGo(const WorkRef &)
 void AgentEngine::onScriptPaused(const std::string &commandId, bool paused)
 {
     if (m_scriptId != commandId) return;
-    log("info", {}, "command " + commandId + " (run-script): " + (paused ? "paused, with its time limit" : "going again"));
+    record("info", {}, "command " + commandId + " (run-script): " + (paused ? "paused, with its time limit" : "going again"));
     reportPaused(commandId, paused, "started");
 }
 

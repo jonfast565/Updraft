@@ -124,7 +124,7 @@ void AgentEngine::refreshOwn()
 {
     const auto grant = m_catalogue->grant(OwnUpdate::kId, m_now());
     const std::string why = grant ? OwnUpdate::refusalText(OwnUpdate::refusal(m_config)) : std::string();
-    if (!why.empty() && why != m_ownSaid) record("warn", OwnUpdate::kId, why);
+    if (!why.empty() && why != m_ownSaid) log("warn", OwnUpdate::kId, why);
     m_ownSaid = why;
     m_own = OwnUpdate::product(m_config, grant);
     if (!m_own || m_selfUpdate->holding()) return;
@@ -423,12 +423,12 @@ std::string AgentEngine::portalInstall(const std::string &id)
     if (!o.system) {
         std::string why;
         if (install(id, o.version, &why)) return {};
-        log("warn", id, "not installed: " + why);
+        record("warn", id, "not installed: " + why);
         return "failed";
     }
     const auto g = m_catalogue->grant(id, m_now());
     const Chosen::Entry *e = m_chosen->add(*m_catalogue->find(id), *g, Chosen::By::Person, g->systemName(h.manager), m_now());
-    log("info", id, "chosen by somebody at this machine");
+    record("info", id, "chosen by somebody at this machine");
     const std::string why = installSystem(*e, {o.version, {}});
     if (!why.empty()) { forgetFailedChoice(id); softwareFailed(id, "install"); }
     softwareChanged();
@@ -541,7 +541,7 @@ std::string AgentEngine::uninstall(const std::string &product, const std::string
     }
     std::string why;
     if (enqueue({product, installedOf(product), "uninstall"}, &why)) return {};
-    log("warn", product, "not removed: " + why);
+    record("warn", product, "not removed: " + why);
     return "failed";
 }
 
