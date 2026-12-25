@@ -28,7 +28,7 @@ ide_ui::IdeWindow *FleetWindow::openIde()
     return m_ide.get();
 }
 
-FleetWindow::~FleetWindow() = default;
+FleetWindow::~FleetWindow() { m_window->disconnect(this); }   // going, it still says that it is no longer active
 
 void FleetWindow::show()
 {

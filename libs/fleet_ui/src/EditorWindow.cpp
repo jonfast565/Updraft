@@ -10,7 +10,11 @@ EditorWindow::EditorWindow(ConsoleDesk *console, QObject *parent) : QObject(pare
     connect(m_console->core()->session(), &SessionController::forgotten, this, [this] { if (m_tabs) m_tabs->forget(); });
 }
 
-EditorWindow::~EditorWindow() { m_console->core()->scriptDesk()->setEditor({}); }
+EditorWindow::~EditorWindow()
+{
+    if (m_window) m_window->disconnect(this);   // going, it still says that it is no longer active
+    m_console->core()->scriptDesk()->setEditor({});
+}
 
 EditorTabs *EditorWindow::tabs()
 {

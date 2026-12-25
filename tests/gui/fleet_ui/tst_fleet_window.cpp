@@ -852,9 +852,20 @@ public:
         UPDRAFT_COMPARE(world.desk()->place(), int(ConsoleDesk::Machines));
         UPDRAFT_COMPARE(world.machines()->status(), QString(MachinesDesk::kAttention));
     }
+
+    // On a Mac a window that goes while it is in front still says that it is no longer active (offscreen it doesn't, so it is said here).
+    void itGoesWhileItIsInFront()
+    {
+        World w;
+        w.made->desk()->core()->scriptDesk()->open();
+        for (QWindow *each : QGuiApplication::topLevelWindows()) QObject::connect(each, &QWindow::visibleChanged, each, [each] { emit each->activeChanged(); });
+        w.made.reset();
+        CHECK(!w.made);
+    }
 };
 
 UPDRAFT_CASE(TstFleetWindow, signingInAndOut)
+UPDRAFT_CASE(TstFleetWindow, itGoesWhileItIsInFront)
 UPDRAFT_CASE(TstFleetWindow, aViewerLooksAtRolloutsOnly)
 UPDRAFT_CASE(TstFleetWindow, whatHappenedHereAndOnTheServer)
 UPDRAFT_CASE(TstFleetWindow, theOverviewLeadsToTheMachines)
