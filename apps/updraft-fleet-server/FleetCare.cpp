@@ -4,6 +4,7 @@
 #include "FleetFields.h"
 #include "ForgottenMachines.h"
 #include "MachineAbout.h"
+#include "MachineChanges.h"
 #include "MachineSorting.h"
 #include "SoftwareStore.h"
 #include "WakeStore.h"
@@ -27,6 +28,7 @@ bool FleetCare::handle(const ResponderPtr &s, const Request &r, const By &who) c
         {"GET", "/admin/wake", &FleetCare::wake},
         {"GET", "/admin/software-requests", &FleetCare::softwareRequests},
         {"GET", "/admin/compliance/history", &FleetCare::history},
+        {"GET", "/admin/changes", &FleetCare::changes},
         {"GET", "/admin/exceptions", &FleetCare::exceptions},
         {"PUT", "/admin/exceptions/*/*", &FleetCare::except},
         {"DELETE", "/admin/exceptions/*/*", &FleetCare::endException},
@@ -98,6 +100,21 @@ void FleetCare::wake(const ResponderPtr &s, const Request &r, const By &) const
 }
 
 void FleetCare::softwareRequests(const ResponderPtr &s, const Request &, const By &) const { answer(s, Json().set("requests", SoftwareStore(m_db).requests())); }
+
+void FleetCare::changes(const ResponderPtr &s, const Request &r, const By &) const
+{
+    const std::string machine = r.query.value("machine"), from = r.query.value("before"), most = r.query.value("limit");
+    std::int64_t before = 0, limit = MachineChanges::kPage;
+    if ((!from.empty() && (!Text::toInt64(from, &before) || before < 1)) || (!most.empty() && (!Text::toInt64(most, &limit) || limit < 1 || limit > MachineChanges::kMaxPage)))
+        return refuse(s, r, 400, "expected ?machine=<id>&before=<number>&limit=<1 to 1000>");
+    if (!machine.empty() && !FleetFields::machineId(machine)) return refuse(s, r, 400, "that is no machine");
+    bool more = false;
+    Json list = MachineChanges(m_db).list(machine, before, int(limit), &more), out = Json::Array{};
+    std::map<std::string, std::string> names;
+    if (list.size() > 0) for (const MachineStore::Contact &c : m_machines.contacts()) names[c.id] = c.name;
+    for (Json c : list.array()) out.push(c.set("name", names.contains(c["machine"].asString()) ? names[c["machine"].asString()] : c["machine"].asString().substr(0, 12)));
+    answer(s, Json().set("changes", std::move(out)).set("more", more).set("kept_days", m_changesDays));
+}
 
 void FleetCare::exceptions(const ResponderPtr &s, const Request &, const By &) const
 {

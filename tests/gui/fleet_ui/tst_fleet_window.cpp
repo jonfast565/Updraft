@@ -697,6 +697,48 @@ public:
         UPDRAFT_TRY((one->known() && !one->described()), 10000);              // says nothing of the kind: the page says so
     }
 
+    void whatChangedIsOnTheHistoryTab()
+    {
+        World world;
+        const std::string id = kLow.toStdString();
+        const auto state = [&](const std::string &agent, const std::string &products) {
+            world.raw(R"({"type":"state","machine":")" + id + R"(","platform":"macos-arm64","agent":")" + agent + R"(","label":"Build Mac","products":[)" + products + "]}");
+        };
+        state("1.2.0", R"({"product":"acme-app","installed":"2.0.0"})");
+        world.enter("vera");
+        world.desk()->setPlace(ConsoleDesk::Machines);
+        QuickLook::settle();
+        world.clickRow(kLow);
+        MachineDetail *one = world.machines()->detail();
+        UPDRAFT_TRY(one->known(), 10000);
+        one->setTab(MachineDetail::History);
+        UPDRAFT_TRY_COMPARE(one->history()->note(), QString("No change yet."), 10000);
+        state("1.3.0", R"({"product":"acme-app","installed":"2.1.0"},{"product":"<b>x</b>","installed":"1.0.0"})");
+        UPDRAFT_TRY_COMPARE(one->history()->rows()->count(), 3, 20000);
+        UPDRAFT_COMPARE(one->history()->rows()->rows()[2]["name"].toString(), QString("Agent"));
+        UPDRAFT_COMPARE(one->history()->rows()->rows()[2]["text"].toString(), QString("1.2.0 to 1.3.0"));
+        UPDRAFT_COMPARE(one->history()->note(), QString("Kept for 400 days."));
+        QuickLook::settle();
+        UPDRAFT_COMPARE(one->history()->rows()->rows()[1]["name"].toString(), QString("<b>x</b>"));   // UText and USelectable show it as it is
+        world.look("console-16-history");
+
+        // many: the first page, and older ones on request, which stay when something new comes
+        for (int i = 0; i < 230; ++i) state(i % 2 ? "1.3.0" : "1.4.0", "");
+        UPDRAFT_TRY(one->history()->more(), 20000);
+        UPDRAFT_COMPARE(one->history()->rows()->count(), 200);
+        one->history()->older();
+        UPDRAFT_TRY(!one->history()->more(), 10000);
+        const int all = one->history()->rows()->count();
+        REQUIRE(all > 200);
+        state("1.5.0", "");
+        UPDRAFT_TRY_COMPARE(one->history()->rows()->count(), all + 1, 20000);
+
+        // another machine starts empty, on the same tab
+        world.clickRow(kRoomy);
+        UPDRAFT_COMPARE(one->tab(), int(MachineDetail::History));
+        UPDRAFT_TRY_COMPARE(one->history()->note(), QString("No change yet."), 10000);
+    }
+
     void installsAndVirtualMachines()
     {
         World world;
@@ -1150,6 +1192,7 @@ UPDRAFT_CASE(TstFleetWindow, aViewerSeesWhatIsOffAndWhy)
 UPDRAFT_CASE(TstFleetWindow, tagsAndANote)
 UPDRAFT_CASE(TstFleetWindow, onlyWhatIsGoneIsForgotten)
 UPDRAFT_CASE(TstFleetWindow, whatAComputerIsIsShownAndFound)
+UPDRAFT_CASE(TstFleetWindow, whatChangedIsOnTheHistoryTab)
 UPDRAFT_CASE(TstFleetWindow, installsAndVirtualMachines)
 UPDRAFT_CASE(TstFleetWindow, sendingStartsWithTheMachinesChosen)
 UPDRAFT_CASE(TstFleetWindow, everyKindOfCommandHasItsFields)

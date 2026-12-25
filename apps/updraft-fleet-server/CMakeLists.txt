@@ -5,7 +5,7 @@ add_library(updraft_fleetserver STATIC FleetServer.cpp FleetServer.h MachineStor
   Webhook.cpp Webhook.h SystemLog.cpp SystemLog.h Housekeeper.cpp Housekeeper.h HousekeepingOptions.cpp HousekeepingOptions.h
   FleetCare.cpp FleetCare.h MachineAbout.cpp MachineAbout.h MachineSorting.cpp MachineSorting.h WakeStore.cpp WakeStore.h DiskStore.cpp DiskStore.h SoftwareStore.cpp SoftwareStore.h ExceptionStore.cpp ExceptionStore.h ComplianceHistory.cpp ComplianceHistory.h ForgottenMachines.cpp ForgottenMachines.h FleetMetrics.cpp FleetMetrics.h
           PendingCommands.cpp PendingCommands.h LiveChannel.cpp LiveChannel.h
-  AlertStore.cpp AlertStore.h AlertSender.cpp AlertSender.h AlertMessage.cpp AlertMessage.h AlertDesk.cpp AlertDesk.h
+  MachineChanges.cpp MachineChanges.h AlertStore.cpp AlertStore.h AlertSender.cpp AlertSender.h AlertMessage.cpp AlertMessage.h AlertDesk.cpp AlertDesk.h
   AccountsApi.cpp AccountsApi.h UserCommand.cpp UserCommand.h SetupCommand.cpp SetupCommand.h EventLog.h)
 target_compile_definitions(updraft_fleetserver PRIVATE UPDRAFT_SERVER_VERSION="${PROJECT_VERSION}")
 target_include_directories(updraft_fleetserver PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})

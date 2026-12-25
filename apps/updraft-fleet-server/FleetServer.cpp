@@ -134,7 +134,7 @@ bool FleetServer::openStores(std::string *err)
     m_removed = std::make_unique<RemovedData>(*m_db, m_opt.retention);
     m_retention = std::make_unique<Retention>(*m_db, m_opt.retention);
     m_audit = std::make_unique<AuditLog>(*m_db, m_trust);
-    m_care = std::make_unique<FleetCare>(*m_db, *m_machines, *m_audit, [this](std::initializer_list<std::string> topics) { m_live->changed(topics); m_alerts->lookAgain(); });
+    m_care = std::make_unique<FleetCare>(*m_db, *m_machines, *m_audit, [this](std::initializer_list<std::string> topics) { m_live->changed(topics); m_alerts->lookAgain(); }, m_opt.retention.changesDays);
     m_alerts = std::make_unique<AlertDesk>(*m_db, *m_machines, *m_audit, AlertDesk::Around{[this](const std::string &machine) { return m_live && !m_live->transportOf(machine).empty(); }, [this] { if (m_live) m_live->changed({"alerts"}); }, m_opt.alerts});
     m_opt.desk.offers = m_opt.live.offers;   // one list for everything that stays connected
     if (!m_desk.start(m_opt.desk, m_opt.http, err)) return false;

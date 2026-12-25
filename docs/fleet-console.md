@@ -64,7 +64,7 @@ a rule change or a command was refused because of that, it asks whether to send 
 | Section | What it is for |
 |---|---|
 | Overview | Online, needs attention, compliant, commands in progress, open [alerts](alerts.md), how each product's versions are spread, who needs a person |
-| Machines | Searchable (⌘F) and filterable table. Select one for its load, security facts, software with the logs of recent installs, compliance findings and VMs; **Send…**, **Run script…**, **Terminal…** and, behind **⋯**, **Desktop…**, **Past scripts**, tags and the rest. Two more views: [**Joining** and **Settings**](#machines-that-join-and-their-settings) |
+| Machines | Searchable (⌘F) and filterable table. Select one for its load, security facts, software with the logs of recent installs, compliance findings, [history](#history) and VMs; **Send…**, **Run script…**, **Terminal…** and, behind **⋯**, **Desktop…**, **Past scripts**, tags and the rest. Two more views: [**Joining** and **Settings**](#machines-that-join-and-their-settings) |
 | Software | The [**Catalogue**](#the-software-page) that people can install from, what sorts it (**Categories**), what machines have (**Installed**: how the versions are spread, **Send to 12 behind…**) and what is put where (**Assigned**). **Add…** opens the [packager](packager.md), **Script IDE** the [IDE](ide.md); both work without a server |
 | Rollouts | **Staged** rollouts ring by ring; **Commands** sent, with a search, how far each is ("28 of 40 finished"), who sent it, how many gave no answer, until when it is valid, a warning at a high failure rate, a script's output and an install's log per machine, **Results**, **Send again…**, **Retry failed…** and **Roll back…**; **Waiting** for a second signature |
 | Scripts | Every script and job the console's signed commands ran, across the fleet or for one machine, with a search: when, where, state, exit code and checks. Select one for its script (coloured for its language) and its output; **New** and **Open in editor** open the [script editor](#script-editor) |
@@ -516,6 +516,14 @@ How it works: [central-control.md](central-control.md#machines).
 ### What a machine is
 A machine's **Summary** says under **Computer** what it is called, who is signed in, its system, maker, model, serial number, processor, addresses and network cards, and where its last report came from.
 The search finds all of it. A machine sends this while its `report.details` is on (**Serial number, addresses, user** in its settings).
+
+### History
+
+The machine's **History** tab says what changed and when the server heard of it, newest first: "acme-app: 1.2.0 to 1.3.0", "Address: Added: 10.0.0.9". It holds the system's version, names, maker, model, serial number, processor and memory, disks that came, went or
+started to fail, addresses, the agent's version, security settings, products and packages of the catalogue. Not in it: free space, load, who is signed in, and programs the agent doesn't know of. A value that is missing or unknown is not a change. It starts with the machine's first report,
+is kept for 400 days (`--keep-changes-days`), at most 2,000 entries per machine, and goes with the report it came from when the machine's owner switches that off. `updraftctl fleet changes --csv` gives it for all machines.
+
+![History](screenshots/console-16-history-light.png)
 
 ### Finding machines by a condition
 **Condition** in the **Filters** of **Machines** takes one condition in the [rule language](rule-language.md):

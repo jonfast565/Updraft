@@ -275,6 +275,10 @@ How it works: [central-control.md](central-control.md#machines).
 - **Load.** One thread sends, one message at a time, without the server's lock. A message is one for all news, at most every 5 minutes, at most 100 lines, so that a machine that flaps or many machines at once can't flood a mailbox.
 - **What it can't do.** A server that is down tells nobody. Watch it from outside, for example with `/metrics`. A machine that can report may lie about its facts.
 
+## What changed on machines (design review, not an audit of the code)
+- **No new data**, but a longer memory: up to 400 days of addresses, names and serial numbers instead of the latest ones. It follows the switches of the machine's owner, and forgetting a machine deletes it.
+- **The machine's word.** A machine that lies about itself writes a false history of itself, never of another. At most 2,000 entries are kept per machine.
+
 ## Metrics (design review, not an audit of the code)
 - **A token of its own**, from a file, at least 16 characters, refused at start when it equals the report or admin token. It ends up in a monitoring system's
   config, so it opens `/metrics` only. Without one the path does not exist. Wrong tokens go into the server's record like others.

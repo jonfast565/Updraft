@@ -97,7 +97,7 @@ std::string sweep(const AuditEntry &e)
 {
     struct Item { const char *key, *one, *many; };
     static const Item items[] = {{"outputs", " output log", " output logs"},     {"commands", " command", " commands"}, {"results", " command result", " command results"},
-                                 {"installs", " install log entry", " install log entries"}, {"reports", " report", " reports"}, {"audit", " entry of this record", " entries of this record"}};
+                                 {"installs", " install log entry", " install log entries"}, {"reports", " report", " reports"}, {"audit", " entry of this record", " entries of this record"}, {"changes", " change of a machine", " changes of machines"}};
     std::vector<std::string> parts;
     for (const Item &i : items) {
         const std::int64_t n = e.detail[i.key].asInt();

@@ -407,6 +407,7 @@ of a log, the last result of a command).
 | `--keep-reports-days N` | install reports, and the entries of install logs | 180 |
 | `--keep-commands-days N` | finished commands with their script text and results | 90 |
 | `--keep-audit-days N` | the server's record of admin actions | 365 |
+| `--keep-changes-days N` | what changed on machines ([History](docs/fleet-console.md#history)); the only one with a limit of its own | 400, also when it is not given |
 
 **Staged rollouts** are judged from the reports, commands and results stored here, and the server cannot tell which rollouts are running. So
 `--keep-reports-days` and `--keep-commands-days` refuse anything from 1 to 29. A rollout that takes longer than 30 days needs longer
@@ -444,6 +445,9 @@ what each sweep removed. No tokens, script text, output or addresses go in. Each
 pauses (up to 5 minutes); redirects are not followed; other answers drop the entry. At most 1000 entries wait, in memory; a drop is noted
 in the record. Entries have consecutive numbers (`id`), so a receiver that sees a gap can fetch it with `after`. `--syslog` writes the same JSON
 to syslog (facility daemon, level notice; not on Windows).
+**What changed on machines.** The server compares what a machine reports with what it knew and keeps the difference: system version, names, maker, model and serial number, processor, memory, disks, addresses, agent
+version, security settings, products and packages of the catalogue. It is made of what machines report anyway and goes with it: when the owner of a machine switches a report off, its history goes too. `GET /admin/changes`
+(`updraftctl fleet changes [--machine ID] [--limit N] [--csv | --json]`).
 **Alerts.** Off by default. The server can tell people by mail or webhook when a machine isn't heard of any more or fails a compliance rule; an admin sets that up in the console
 ([docs/alerts.md](docs/alerts.md)). The messages name machines as the console does.
 **Metrics for Prometheus.** Off by default. `--metrics-token-file FILE` (`metrics_token_file` in the settings file) answers `GET /metrics` to whoever sends the

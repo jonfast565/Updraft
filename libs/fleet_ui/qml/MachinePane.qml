@@ -72,7 +72,7 @@ Item {
         anchors { top: head.bottom; topMargin: 6 }
         width: parent.width
         name: qsTr("About this machine")
-        options: [qsTr("Summary"), qsTr("Software"), pane.one.failing > 0 ? qsTr("Compliance (%1)").arg(pane.one.failing) : qsTr("Compliance"), ...(pane.one.vms.total > 0 ? [qsTr("Virtual machines")] : [])]
+        options: [qsTr("Summary"), qsTr("Software"), pane.one.failing > 0 ? qsTr("Compliance (%1)").arg(pane.one.failing) : qsTr("Compliance"), qsTr("History"), ...(pane.one.vms.total > 0 ? [qsTr("Virtual machines")] : [])]
         current: pane.one.tab
         onPicked: at => pane.one.tab = at
     }
@@ -87,12 +87,13 @@ Item {
         Loader {
             id: part
             width: page.width
-            sourceComponent: [summary, software, compliance, virtuals][pane.one.tab]
+            sourceComponent: [summary, software, compliance, history, virtuals][pane.one.tab]
             onSourceComponentChanged: page.contentY = 0
         }
     }
     Component { id: summary; MachineSummary { one: pane.one } }
     Component { id: software; MachineSoftware { one: pane.one } }
     Component { id: compliance; MachineCompliance { one: pane.one } }
+    Component { id: history; MachineChanges { one: pane.one } }
     Component { id: virtuals; MachineVmsView { vms: pane.one.vms; why: pane.desk.whyNot } }
 }

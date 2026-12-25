@@ -1,6 +1,7 @@
 #include "ReportStore.h"
 #include "DiskStore.h"
 #include "ForgottenMachines.h"
+#include "MachineChanges.h"
 #include "SoftwareStore.h"
 #include "WakeStore.h"
 
@@ -65,7 +66,7 @@ bool ReportStore::createTables(std::string *err) const
             machine TEXT NOT NULL, product TEXT NOT NULL, received TEXT NOT NULL, platform TEXT, agent TEXT, host_groups TEXT,
             installed TEXT, channel TEXT, install_mode TEXT, ready TEXT, ready_reason TEXT, install_at TEXT, delivery TEXT,
             PRIMARY KEY (machine, product)))") &&
-        ForgottenMachines(m_db).createTables();
+        ForgottenMachines(m_db).createTables() && MachineChanges(m_db).createTables();
     if (!ok) {
         if (err) *err = m_db.lastError();
         return false;
@@ -82,7 +83,9 @@ int ReportStore::store(const Json &reports, updraft::base::TimePoint now) const
     std::set<std::string> heard;
     for (const Json &entry : reports.array()) {
         updraft::db::Savepoint sp(m_db);
-        if (!storeOne(entry, stamp) || !sp.release()) continue;
+        if (!storeOne(entry, stamp)) continue;
+        MachineChanges(m_db).note(entry, stamp);
+        if (!sp.release()) continue;
         ++accepted;
         heard.insert(entry["machine"].asString());
     }

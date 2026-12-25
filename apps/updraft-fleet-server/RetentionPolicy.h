@@ -16,9 +16,10 @@ struct RetentionPolicy {
     std::optional<int> commandsDays;    // finished commands and their results
     std::optional<int> auditDays;       // the server's record of admin actions
     std::optional<std::int64_t> outputCapBytes;   // all stored output together
+    int changesDays = 400;              // what changed on machines (MachineChanges): limited unless the owner says otherwise
 
     static bool limited(const std::optional<int> &days) { return days.value_or(0) > 0; }
     bool capped() const { return outputCapBytes.value_or(0) > 0; }
     bool removesOutput() const { return limited(outputDays) || capped(); }
-    bool removesAnything() const { return removesOutput() || limited(reportsDays) || limited(commandsDays) || limited(auditDays); }
+    bool removesAnything() const { return removesOutput() || limited(reportsDays) || limited(commandsDays) || limited(auditDays) || changesDays > 0; }
 };

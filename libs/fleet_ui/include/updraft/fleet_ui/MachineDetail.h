@@ -1,4 +1,5 @@
 #pragma once
+#include "updraft/fleet_ui/MachineHistory.h"
 #include "updraft/fleet_ui/MachineInstalls.h"
 #include "updraft/fleet_ui/MachineVms.h"
 #include "updraft/fleet_ui/MachinesModel.h"
@@ -37,10 +38,11 @@ class UPDRAFT_FLEET_UI_EXPORT MachineDetail : public QObject {
     Q_PROPERTY(updraft::fleet_ui::RowsModel *findings READ findings CONSTANT FINAL)   // rule (its title), result, tone, evidence
     Q_PROPERTY(int failing READ failing NOTIFY changed FINAL)
     Q_PROPERTY(updraft::fleet_ui::MachineInstalls *installs READ installs CONSTANT FINAL)
+    Q_PROPERTY(updraft::fleet_ui::MachineHistory *history READ history CONSTANT FINAL)
     Q_PROPERTY(updraft::fleet_ui::MachineVms *vms READ vms CONSTANT FINAL)
     Q_PROPERTY(int tab READ tab WRITE setTab NOTIFY changed FINAL)
 public:
-    enum Tab { Summary, Software, Compliance, Vms };
+    enum Tab { Summary, Software, Compliance, History, Vms };
     Q_ENUM(Tab)
     static constexpr int kPassingMs = 150;
     MachineDetail(ConsoleCore *core, QObject *parent = nullptr);
@@ -69,6 +71,7 @@ public:
     RowsModel *findings() { return &m_findings; }
     int failing() const;
     MachineInstalls *installs() { return &m_installs; }
+    MachineHistory *history() { return &m_changes; }
     MachineVms *vms() { return &m_vms; }
     int tab() const { return m_tab; }
     void setTab(int tab);
@@ -94,6 +97,7 @@ private:
     QHash<QString, QVariantList> m_history;                               // by metric
     RowsModel m_disks, m_computer, m_security, m_software, m_findings;
     MachineInstalls m_installs;
+    MachineHistory m_changes;
     MachineVms m_vms;
     QTimer m_soon;                                                        // to ask, once nobody rushes past any more
     QElapsedTimer m_came;                                                 // when the last machine was chosen

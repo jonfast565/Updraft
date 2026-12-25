@@ -16,6 +16,8 @@ public:
     // "rules" of GET /admin/compliance: a line for each machine that fails or is excepted; one without a machine for a
     // rule that has none. The counts stand on every line.
     static std::string compliance(const base::Json &rules);
+    // "changes" of GET /admin/changes, in the order given.
+    static std::string changes(const base::Json &list);
 
 private:
     static std::string line(const std::vector<std::string> &fields);

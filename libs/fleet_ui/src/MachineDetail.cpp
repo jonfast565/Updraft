@@ -12,7 +12,7 @@ namespace updraft::fleet_ui {
 using ui_style::Tone;
 
 MachineDetail::MachineDetail(ConsoleCore *core, QObject *parent)
-    : QObject(parent), m_core(core), m_disks({"name", "value", "tone"}), m_computer({"name", "value"}), m_security({"name", "value"}), m_software({"name", "version"}), m_findings({"rule", "result", "tone", "evidence"}), m_installs(core->client()), m_vms(core)
+    : QObject(parent), m_core(core), m_disks({"name", "value", "tone"}), m_computer({"name", "value"}), m_security({"name", "value"}), m_software({"name", "version"}), m_findings({"rule", "result", "tone", "evidence"}), m_installs(core->client()), m_changes(core->client()), m_vms(core)
 {
     m_soon.setSingleShot(true);
     m_soon.setInterval(kPassingMs);
@@ -157,7 +157,12 @@ void MachineDetail::setTab(int tab)
     emit changed();
 }
 
-void MachineDetail::watch() { m_installs.watch(m_tab == Software ? machine() : QString()); }   // asked for only while it is looked at
+// Asked for only while it is looked at.
+void MachineDetail::watch()
+{
+    m_installs.watch(m_tab == Software ? machine() : QString());
+    m_changes.watch(m_tab == History ? machine() : QString());
+}
 
 QStringList MachineDetail::tags() const { return m_core->sorting()->labels(m_listed.value(u"tags").toVariant().toStringList()); }
 

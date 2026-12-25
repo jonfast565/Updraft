@@ -1,4 +1,5 @@
 #include "AlertsCommand.h"
+#include "ChangesCommand.h"
 #include "CareCommand.h"
 #include "SortingCommand.h"
 #include "AssignCommand.h"
@@ -1168,6 +1169,7 @@ int FleetCommand::run(const std::vector<std::string> &args)
     if (!args.empty() && args[0] == "init") return EnrolCommand::run({args.begin() + 1, args.end()});
     if (!args.empty() && args[0] == "doctor") return DoctorCommand::run({args.begin() + 1, args.end()});
     if (!args.empty() && args[0] == "alerts") return AlertsCommand::run({args.begin() + 1, args.end()});
+    if (!args.empty() && args[0] == "changes") return ChangesCommand::run({args.begin() + 1, args.end()});
     if (!args.empty() && args[0] == "wake") return WakeCommand::run({args.begin() + 1, args.end()});
     if (!args.empty() && args[0] == "rules") return RulesCommand::run(std::vector<std::string>(args.begin() + 1, args.end()));
     if (!args.empty() && args[0] == "netboot") return netboot(std::vector<std::string>(args.begin() + 1, args.end()));

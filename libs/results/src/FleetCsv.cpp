@@ -53,4 +53,12 @@ std::string FleetCsv::compliance(const Json &rules)
     return out;
 }
 
+std::string FleetCsv::changes(const Json &list)
+{
+    std::string out = "at,machine,name,item,before,after\r\n";
+    for (const Json &c : list.array())
+        out += line({c["at"].asString(), c["machine"].asString(), c["name"].asString(), c["item"].asString(), c["before"].asString(), c["after"].asString()});
+    return out;
+}
+
 } // namespace updraft::results
