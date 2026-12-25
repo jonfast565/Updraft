@@ -178,7 +178,7 @@ It gets them with the answer to a report, so **at its next check**, and only whi
 - Collected files are not compressed, so less of a long log fits than with the agent.
 - An install of the client itself is reported by the client that comes after it.
 - **What the computer is**: name and system everywhere. Also the processor on Windows from 98 and NT on; who is signed in on Windows 95 to Me and Mac OS X, the owner's name on Mac OS 9; the model on Mac OS X. No serial number, no addresses: the server's *Last seen from* is all there is.
-- Messages, schedules and these details are built for all of them but not tried on any old system. The 68K build was not made.
+- Messages, schedules and these details are built for all of them but not tried on any old system.
 - The rest was **tried** on Windows 95 and Mac OS 9.2 in emulators and on this Mac with the Mac OS X client. Not tried on Windows 3.1, on NT or on a 68K Mac.
 
 ## Seeing and controlling the screen
