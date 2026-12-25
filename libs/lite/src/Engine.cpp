@@ -417,6 +417,7 @@ std::string Engine::followTrust()
     state.trust = next.toJson();
     if (!save(std::move(state), &why)) return why;   // not remembered, not used
     m_trust = std::move(next);
+    m_catalogue->judge();                            // whoever let software in may have left
     return {};
 }
 

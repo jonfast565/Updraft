@@ -411,6 +411,11 @@ std::optional<Grant> Catalog::grantOf(const Package &p, const Trust &trust, std:
     const std::string bad = machineId.empty() ? trust.vouched(DocumentKind::Grant, Right::kGrant, p.grant, p.grantSignatures, now)
                                               : trust.verify(DocumentKind::Grant, Right::kGrant, p.grant, p.grantSignatures, machineId, now);
     if (!bad.empty()) { if (why) *why = bad; return std::nullopt; }
+    return grantIn(p, why);
+}
+
+std::optional<Grant> Catalog::grantIn(const Package &p, std::string *why)
+{
     auto g = Grant::parse(p.grant, why);
     if (g && g->package != p.id) { if (why) *why = "its grant is for " + g->package; return std::nullopt; }
     return g;
