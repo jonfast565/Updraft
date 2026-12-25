@@ -997,8 +997,42 @@ public:
         REQUIRE((host.power(made.id) == VmPower::Stopped));
         aRealCopy(host, made.id, c, "52:54:00:12:34:58", suspends);   // Tart's has nothing to boot without the boot disk
         UPDRAFT_COMPARE(host.start(made.id), std::string());
+        if (suspends) UPDRAFT_COMPARE(host.suspend(made.id), std::string());
         UPDRAFT_COMPARE(host.remove(made.id), std::string());
         REQUIRE((host.power(made.id) == VmPower::Unknown));
+    }
+
+    // In the user's own UTM, which has no other library: only VMs this test made are touched.
+    void aRealUtm()
+    {
+        if (!asked("UPDRAFT_UTM_TESTS", "on a Mac with UTM, whose VMs this program may control")) return;
+        test::TempDir dir;
+        UtmHost host(VmHost::processExec(120000));
+        VmCreate c = request(dir.path(), "utm");
+        c.network.utm = "shared";
+        aRealLife(host, c, dir.path(), true);
+
+        c.entry.name = "updraft-test-drives";   // the copy has the original's disk and not its boot disk
+        c.entry.spec->arch = VmRunner::nativeArch();
+        c.bootDisk = dir.path() + "/b.img";
+        const VmCreated first = host.create(c);
+        VmCreate copy = c;
+        copy.entry.name += "-copy";
+        copy.entry.mac = "52:54:00:12:34:59";
+        copy.entry.spec.reset();
+        copy.bootDisk.clear();
+        copy.sourceId = first.id;
+        copy.sourceHasBootDisk = true;
+        const VmCreated second = host.create(copy);
+        const auto drives = [](const std::string &id) {
+            const auto o = VmHost::processExec(60000)("/usr/bin/osascript", {"-e", "tell application \"UTM\"", "-e", "set cfg to configuration of virtual machine id \"" + id + "\"",
+                                                                            "-e", "set all to drives of cfg", "-e", "return count of all", "-e", "end tell"});
+            return Text::trimmed(o.output);
+        };
+        const std::string had = drives(first.id), has = drives(second.id);
+        for (const std::string &id : {first.id, second.id}) UPDRAFT_COMPARE(host.remove(id), std::string());
+        UPDRAFT_COMPARE(had, std::string("2"));
+        UPDRAFT_COMPARE(has, std::string("1"));
     }
 
     void aRealTart()
@@ -1132,5 +1166,6 @@ UPDRAFT_CASE(TstVmHosts, anOldLibvirtMakesVmsWithoutSnapshots)
 UPDRAFT_CASE(TstVmHosts, picturesAreForTheOwnersOwnVms)
 UPDRAFT_CASE(TstVmHosts, aRealFusion)
 UPDRAFT_CASE(TstVmHosts, aRealLibvirtSession)
+UPDRAFT_CASE(TstVmHosts, aRealUtm)
 UPDRAFT_CASE(TstVmHosts, aRealTart)
 UPDRAFT_CASE(TstVmHosts, aRealVirtualBox)

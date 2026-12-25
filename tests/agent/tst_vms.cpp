@@ -555,18 +555,18 @@ public:
         c.sourceHasBootDisk = true;
         UPDRAFT_COMPARE(host.create(c).id, std::string("A1B2-C4"));
         UPDRAFT_COMPARE(std::vector<std::string>(args.end() - 8, args.end()), (std::vector<std::string>{"", "lab03", "shared", "", "52:54:00:00:00:22", "", "A1B2-C3", "yes"}));
-        const std::vector<std::pair<std::string, VmPower>> states = {{"stopped 20480 900", VmPower::Stopped}, {"started 1 1", VmPower::Running}, {"paused 1 1", VmPower::Running},
-                                                                     {"other 1 1", VmPower::Unknown}, {"", VmPower::Unknown}};
+        const std::vector<std::pair<std::string, VmPower>> states = {{"stopped 900", VmPower::Stopped}, {"started 1", VmPower::Running}, {"paused 1", VmPower::Suspended},
+                                                                     {"other 1", VmPower::Unknown}, {"", VmPower::Unknown}};
         for (const auto &[said, power] : states) {
             next = ok(said + "\n");
             REQUIRE_MESSAGE((host.power("A1B2-C3") == power), said);
         }
-        next = ok("stopped 20480 900\n");
-        UPDRAFT_COMPARE(host.source("A1B2-C3").diskBytes, 20 * SnapshotHost::kGib);
+        next = ok("stopped 900\n");
+        UPDRAFT_COMPARE(host.source("A1B2-C3").diskBytes, std::int64_t(-1));   // UTM does not say
         UPDRAFT_COMPARE(host.source("A1B2-C3").copyBytes, std::int64_t(900) << 20);
-        for (const char *bad : {"stopped", "stopped x y", "stopped -1 5", "stopped 5 -1", "stopped 99999999999999 1"}) {
+        for (const char *bad : {"stopped", "stopped x", "stopped -1", "stopped 5 5", "stopped 99999999999999"}) {
             next = ok(bad);
-            REQUIRE_MESSAGE(host.source("A1B2-C3").diskBytes == -1, bad);
+            REQUIRE_MESSAGE(host.source("A1B2-C3").copyBytes == -1, bad);
         }
     }
 

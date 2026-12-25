@@ -426,7 +426,15 @@ set original to virtual machine id sourceId
 else
 set original to virtual machine named templateName
 end if
-set vm to duplicate original with properties {configuration:{name:vmName}}
+set known to id of every virtual machine
+duplicate original with properties {configuration:{name:vmName}}
+set newId to ""
+repeat with m in (get every virtual machine)
+if known does not contain (id of m) and name of m is vmName then set newId to id of m
+end repeat
+if newId is "" then error "the copy is not there"
+set vm to virtual machine id newId
+try
 set cfg to configuration of vm
 set nics to network interfaces of cfg
 set address of item 1 of nics to vmMac
@@ -444,15 +452,20 @@ set driveList to drives of cfg
 set end of driveList to {removable:false, source:bootFile}
 set drives of cfg to driveList
 end if
-if dropBoot is "yes" and (count of drives of cfg) is 2 then set drives of cfg to {item 1 of drives of cfg}
+set driveList to drives of cfg
+if dropBoot is "yes" and (count of driveList) is 2 then set drives of cfg to {item 1 of driveList}
 update configuration of vm with cfg
 set cfg to configuration of vm
-return (id of vm) & " " & (address of item 1 of network interfaces of cfg)
+on error why
+delete vm
+error why
+end try
+return newId & " " & (address of item 1 of network interfaces of cfg)
 end tell
 end timeout
 end run)";
 
-// "<status> <size of its largest disk> <size of all its files>", in MiB.
+// "<status> <size of all its disks' files in MiB>". UTM does not tell the size the guest sees.
 const char *const UtmHost::kLook = R"(on run argv
 tell application "UTM"
 set vm to virtual machine id (item 1 of argv)
@@ -460,14 +473,12 @@ set state to "other"
 if status of vm is stopped then set state to "stopped"
 if status of vm is started then set state to "started"
 if status of vm is paused then set state to "paused"
-set {largest, whole} to {0, 0}
-repeat with d in drives of (configuration of vm)
-if not (removable of d) then
-set whole to whole + (host size of d)
-if (guest size of d) > largest then set largest to guest size of d
-end if
+set whole to 0
+set cfg to configuration of vm
+repeat with d in drives of cfg
+if not (removable of d) then set whole to whole + (host size of d)
 end repeat
-return state & " " & largest & " " & whole
+return state & " " & whole
 end tell
 end run)";
 
@@ -487,7 +498,11 @@ end run)";
 const char *const UtmHost::kDelete = R"(on run argv
 tell application "UTM"
 set vm to virtual machine id (item 1 of argv)
-if status of vm is not stopped then stop vm by force
+if status of vm is paused then
+stop vm by kill
+else if status of vm is not stopped then
+stop vm by force
+end if
 delete vm
 end tell
 end run)";
@@ -547,7 +562,7 @@ VmPower UtmHost::power(const std::string &id)
 {
     const auto o = m_exec(m_osascript, scriptArgs(kLook, {id}));
     const std::string state = o.ok() ? Text::split(Text::trimmed(o.output), ' ').front() : std::string();
-    return state == "stopped" ? VmPower::Stopped : state == "started" || state == "paused" ? VmPower::Running : VmPower::Unknown;
+    return state == "stopped" ? VmPower::Stopped : state == "started" ? VmPower::Running : state == "paused" ? VmPower::Suspended : VmPower::Unknown;
 }
 
 // Its files are in UTM's own container, which is in the user's home folder.
@@ -555,11 +570,11 @@ VmSource UtmHost::source(const std::string &id)
 {
     const auto o = m_exec(m_osascript, scriptArgs(kLook, {id}));
     const auto parts = Text::split(o.ok() ? Text::trimmed(o.output) : std::string(), ' ');
-    std::int64_t largest = 0, whole = 0;
-    if (parts.size() != 3 || !Text::toInt64(parts[1], &largest) || !Text::toInt64(parts[2], &whole)) return {};
+    std::int64_t whole = 0;
+    if (parts.size() != 2 || !Text::toInt64(parts[1], &whole)) return {};
     constexpr std::int64_t mib = 1 << 20, most = std::int64_t(1) << 40;
-    if (largest <= 0 || largest > most || whole < 0 || whole > most) return {};
-    return {largest * mib, whole * mib, Fs::freeBytes(base::Platform::homeDir())};
+    if (whole < 0 || whole > most) return {};
+    return {-1, whole * mib, Fs::freeBytes(base::Platform::homeDir())};
 }
 
 std::string UtmHost::start(const std::string &id) { return simple(kStart, id, "UTM start"); }
