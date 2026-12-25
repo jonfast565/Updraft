@@ -11,8 +11,8 @@
 namespace updraft::macos9 {
 
 using namespace platinum;
-using lite::Contents;
-using lite::View;
+using legacy::Contents;
+using legacy::View;
 
 namespace {
 
@@ -40,7 +40,7 @@ WindowPtr newWindow(ControlHandle *root)
 
 } // namespace
 
-MainWindow::MainWindow(lite::Cli &cli, lite::Host &host, const std::string &folder)
+MainWindow::MainWindow(legacy::Cli &cli, legacy::Host &host, const std::string &folder)
     : m_cli(cli), m_now([&host] { return host.now(); }), m_contents(host.listsPrograms()), m_window(newWindow(&m_root)), m_tabs(Controls::add(m_window, {kLargeTabs, 0, short(m_contents.tabs())}, kTabsAt, "", nullptr)),
       m_what(Controls::add(m_window, {kStaticText, 0, 1, true}, kWhatAt, "", m_tabs)), m_find(Controls::add(m_window, {kPushButton}, kFindAt, "Find\xC9", m_tabs)),
       m_group(Controls::add(m_window, {kTitledGroupBox}, kGroupAt, "", m_tabs)), m_text(Controls::add(m_window, {kStaticText, 0, 1, true}, kTextAt, "", m_group)),

@@ -1,5 +1,5 @@
 #pragma once
-#include "updraft/lite/WholeClicks.h"
+#include "updraft/legacy/WholeClicks.h"
 
 #include <MacTypes.h>
 #include <Quickdraw.h>
@@ -49,7 +49,7 @@ private:
     static void mark(int key, bool down);
     static int queued(short what = 0);                     // events of the system's that nobody took yet
 
-    lite::WholeClicks m_clicks;
+    legacy::WholeClicks m_clicks;
     Point m_at = {};
     int m_modifiers = 0;
     unsigned long m_dead = 0;                              // what a dead key left for the next

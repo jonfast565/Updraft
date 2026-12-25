@@ -24,7 +24,7 @@ using fleet::CommandAction;
 using fleet::CommandVerifier;
 using fleet::Rights;
 using fleet::SessionProof;
-using lite::Cli;
+using legacy::Cli;
 using test::OldPc;
 using test::SealedScripts;
 
@@ -41,7 +41,7 @@ class TstStolenServer {
             REQUIRE_MESSAGE(pc.run() == Cli::Ok, pc.error);
             machine = OldBench::machine().machine;
             REQUIRE((Fs::makeDirs(dir.path() + "/logs") && Fs::writeFileAtomic(dir.path() + "/logs/note.log", kKept)));
-            pc.m.onRun = [](const lite::RunRequest &r) { REQUIRE(Fs::writeFileAtomic(r.output, kSaid)); };
+            pc.m.onRun = [](const legacy::RunRequest &r) { REQUIRE(Fs::writeFileAtomic(r.output, kSaid)); };
             scriptId = send(script(kAsked));
             Command c = command(CommandAction::Collect);
             c.collect.names = {"logs"};
@@ -138,7 +138,7 @@ public:
         UPDRAFT_COMPARE(b.read({own.begin(), own.end() - 1}), std::string("missing"));
         REQUIRE(b.read({own.rbegin(), own.rend()}) != "opened");
         const std::string other = b.send(b.script("echo 2"));
-        b.pc.m.onRun = [](const lite::RunRequest &r) { REQUIRE(Fs::writeFileAtomic(r.output, "another day")); };
+        b.pc.m.onRun = [](const legacy::RunRequest &r) { REQUIRE(Fs::writeFileAtomic(r.output, "another day")); };
         REQUIRE(b.pc.run() == Cli::Ok);
         const auto later = b.pieces(other);
         REQUIRE(!later.empty());

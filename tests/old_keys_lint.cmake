@@ -5,7 +5,7 @@ set(names "\"public_key\"|command_keys|publisherKeys|publisher-key|trusted_keys|
 set(exempt
   "libs/keys/src/KeyRing.cpp"            # its own list of saved keys
   "apps/updraftctl/KeyCommand.cpp"       # key show --json
-  "tests/lite/tst_lite.cpp"              # refuses the old setting
+  "tests/legacy/tst_legacy.cpp"              # refuses the old setting
   "tests/keys/tst_keys.cpp"
   "docs/feature-ideas.md"                # history
   "docs/plan-live.md"

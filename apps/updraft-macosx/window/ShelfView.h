@@ -1,5 +1,5 @@
 #pragma once
-#include "updraft/lite/Contents.h"
+#include "updraft/legacy/Contents.h"
 
 #import <Cocoa/Cocoa.h>
 
@@ -10,7 +10,7 @@
 @interface ShelfView : NSView {
     Controller *m_controller;
     NSSearchField *m_search;            // the views belong to this one
-    NSPopUpButton *m_filters[updraft::lite::Shelf::kFilters];
+    NSPopUpButton *m_filters[updraft::legacy::Shelf::kFilters];
     NSSegmentedControl *m_way;
     PackageGrid *m_grid;
     NSTableView *m_list;

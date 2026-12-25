@@ -1,5 +1,5 @@
 #pragma once
-#include "updraft/lite/Screen.h"
+#include "updraft/legacy/Screen.h"
 
 #include <Events.h>
 #include <Quickdraw.h>
@@ -12,7 +12,7 @@ namespace updraft::macos9 {
 class ShareBanner {
 public:
     ~ShareBanner() { hide(); }
-    void show(const lite::Screen::Banner &banner);
+    void show(const legacy::Screen::Banner &banner);
     void hide();
     bool there() const { return m_window != nullptr; }
     bool takes(const EventRecord &event);                 // true: it was for this window
@@ -28,7 +28,7 @@ private:
     bool covered() const;
     void drawOver();
 
-    lite::Screen::Banner m_banner;
+    legacy::Screen::Banner m_banner;
     WindowPtr m_window = nullptr;
     ControlHandle m_end = nullptr;
     CGrafPort m_over = {};                                // of the whole screen; a GrafPort where there are no colors

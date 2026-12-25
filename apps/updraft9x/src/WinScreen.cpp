@@ -8,7 +8,7 @@
 
 namespace updraft::win9x {
 
-using Layout = lite::Screen::Layout;
+using Layout = legacy::Screen::Layout;
 
 namespace {
 
@@ -39,7 +39,7 @@ std::string WinScreen::problem(bool control)
     return control && !m_input.there() ? "control-unsupported" : "";
 }
 
-lite::Screen::Answer WinScreen::ask(const Question &question)
+legacy::Screen::Answer WinScreen::ask(const Question &question)
 {
     const Answer a = ShareQuestion::ask(question);
     if (a != Answer::Allowed) m_input.end();
@@ -155,7 +155,7 @@ void WinScreen::forget()
     m_dc = nullptr;
 }
 
-lite::Screen::Shape WinScreen::shape()
+legacy::Screen::Shape WinScreen::shape()
 {
     const ScreenDc screen;
     const int bits = GetDeviceCaps(screen, BITSPIXEL) * GetDeviceCaps(screen, PLANES);

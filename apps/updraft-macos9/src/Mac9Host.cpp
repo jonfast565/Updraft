@@ -6,7 +6,7 @@
 #include "MacSystem.h"
 #include "MacScript.h"
 #include "MacTcp.h"
-#include "updraft/lite/Files.h"
+#include "updraft/legacy/Files.h"
 
 #include <chrono>
 #include <cstdio>
@@ -104,7 +104,7 @@ bool Mac9Host::rename(const std::string &from, const std::string &to)
     return from == s_program ? MacFile::carry(from, to) : MacFile::rename(from, to);
 }
 
-std::vector<lite::Host::Listed> Mac9Host::list(const std::string &folder) { return MacFile::list(folder); }
+std::vector<legacy::Host::Listed> Mac9Host::list(const std::string &folder) { return MacFile::list(folder); }
 
 std::string Mac9Host::realPath(const std::string &folder) const
 {
@@ -112,7 +112,7 @@ std::string Mac9Host::realPath(const std::string &folder) const
     return MacFile::spec(folder, &spec) == noErr ? MacFile::pathOf(spec) : folder;
 }
 
-std::unique_ptr<lite::Stream> Mac9Host::open(const std::string &path, bool write)
+std::unique_ptr<legacy::Stream> Mac9Host::open(const std::string &path, bool write)
 {
     FSSpec spec;
     const OSErr e = MacFile::spec(path, &spec);
@@ -121,7 +121,7 @@ std::unique_ptr<lite::Stream> Mac9Host::open(const std::string &path, bool write
     return MacFile::open(spec, MacFile::Fork::Data, write);
 }
 
-std::unique_ptr<lite::Stream> Mac9Host::connect(const std::string &server, int port, std::string *why)
+std::unique_ptr<legacy::Stream> Mac9Host::connect(const std::string &server, int port, std::string *why)
 {
     return MacTcp::connect(server, port, kPatience, [this] { working({}); return goesOn(); }, why);
 }
@@ -140,7 +140,7 @@ void Mac9Host::happened(const void *event, std::size_t size)
     m_tls.random().number(microseconds());
 }
 
-void Mac9Host::gather(lite::RandomPool &random)
+void Mac9Host::gather(legacy::RandomPool &random)
 {
     Point mouse = {};
     ProcessSerialNumber self = {};
@@ -157,7 +157,7 @@ void Mac9Host::gather(lite::RandomPool &random)
     random.number(microseconds());
 }
 
-std::unique_ptr<lite::Stream> Mac9Host::secured(std::unique_ptr<lite::Stream> plain, const std::string &server, std::string *why)
+std::unique_ptr<legacy::Stream> Mac9Host::secured(std::unique_ptr<legacy::Stream> plain, const std::string &server, std::string *why)
 {
     m_tls.gather = &Mac9Host::gather;
     m_tls.clock = &Mac9Host::microseconds;
@@ -186,25 +186,25 @@ std::string Mac9Host::refusal(const InstallerSpec &spec, const std::string &exte
     return spec.attended ? std::string() : "Mac OS cannot tell how an application ended: publish it as attended";
 }
 
-lite::RunResult Mac9Host::run(const lite::RunRequest &request)
+legacy::RunResult Mac9Host::run(const legacy::RunRequest &request)
 {
-    const std::string extension = lite::Paths::extension(request.file);
+    const std::string extension = legacy::Paths::extension(request.file);
     if (extension == ".bin") return MacApplication::open(request);
     if (extension == ".sit") return MacArchive::install(*this, request, [this] { working({}); });
-    lite::RunResult failed;
-    const auto source = lite::Files::read(*this, request.file, MacScript::kMaxBytes, &failed.error);
+    legacy::RunResult failed;
+    const auto source = legacy::Files::read(*this, request.file, MacScript::kMaxBytes, &failed.error);
     return source ? MacScript::run(*source, request.timeoutSeconds, [this] { working({}); }) : failed;
 }
 
-lite::RunResult Mac9Host::runInstalled(const lite::RunRequest &request)
+legacy::RunResult Mac9Host::runInstalled(const legacy::RunRequest &request)
 {
-    using End = lite::RunResult::End;
+    using End = legacy::RunResult::End;
     if (!request.args.empty()) return {End::NotStarted, -1, "Mac OS cannot pass arguments"};
     FSSpec spec;
     if (MacFile::spec(request.file, &spec) != noErr) return {End::NotStarted, -1, request.file + " is not on this Mac"};
     if (tellsHowItEnded(request.file)) return run(request);
-    const lite::RunResult r = MacApplication::start(spec);
-    return r.end == End::Unknown ? lite::RunResult{r.end, -1, "Mac OS cannot tell how an application ended"} : r;
+    const legacy::RunResult r = MacApplication::start(spec);
+    return r.end == End::Unknown ? legacy::RunResult{r.end, -1, "Mac OS cannot tell how an application ended"} : r;
 }
 
 } // namespace updraft::macos9

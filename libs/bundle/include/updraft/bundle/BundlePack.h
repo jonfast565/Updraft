@@ -11,7 +11,7 @@
 namespace updraft::bundle {
 
 // The archive of a collect command: <entry>/<file> in a tar with a list (bundle.json) in front. Only the format: whoever uses it finds and
-// reads the files (BundleMaker on the agent, lite::Collector on old systems) and compresses what is written.
+// reads the files (BundleMaker on the agent, legacy::Collector on old systems) and compresses what is written.
 class UPDRAFT_BUNDLE_EXPORT BundlePack {
 public:
     static constexpr const char *kList = "bundle.json";

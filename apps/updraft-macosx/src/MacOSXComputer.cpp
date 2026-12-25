@@ -1,7 +1,7 @@
 #include "MacOSXComputer.h"
 
 #include "updraft/base/Text.h"
-#include "updraft/lite/Paths.h"
+#include "updraft/legacy/Paths.h"
 
 #include <climits>
 #include <cstdio>
@@ -17,7 +17,7 @@
 
 namespace updraft::macosx {
 
-using lite::Computer;
+using legacy::Computer;
 
 Computer::Kind MacOSXComputer::kind(const std::string &path) const
 {
@@ -102,9 +102,9 @@ std::string MacOSXComputer::linkTarget(const std::string &path) const
 
 bool MacOSXComputer::makeLink(const std::string &target, const std::string &path) { return symlink(target.c_str(), path.c_str()) == 0; }
 
-std::string MacOSXComputer::shortcutEnding(const std::string &target) const { return lite::Paths::extension(target) == ".app" ? "" : ".command"; }
+std::string MacOSXComputer::shortcutEnding(const std::string &target) const { return legacy::Paths::extension(target) == ".app" ? "" : ".command"; }
 
-std::string MacOSXComputer::makeShortcut(const lite::Shortcut &s)
+std::string MacOSXComputer::makeShortcut(const legacy::Shortcut &s)
 {
     const std::string failed = "cannot write " + s.path;
     if (shortcutEnding(s.target).empty()) return makeLink(s.target, s.path) ? std::string() : failed;

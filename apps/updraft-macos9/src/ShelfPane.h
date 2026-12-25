@@ -2,8 +2,8 @@
 #include "IconPainter.h"
 #include "IconPane.h"
 #include "ListPane.h"
-#include "updraft/lite/Contents.h"
-#include "updraft/lite/Host.h"
+#include "updraft/legacy/Contents.h"
+#include "updraft/legacy/Host.h"
 
 #include <functional>
 #include <optional>
@@ -14,10 +14,10 @@ namespace updraft::macos9 {
 // The tab "Get Software": icons or a list, what narrows them down above it, and the chosen package below.
 class ShelfPane {
 public:
-    using Action = lite::Contents::Action;
+    using Action = legacy::Contents::Action;
     using Redraw = std::function<void(const Rect &)>;
 
-    ShelfPane(WindowPtr window, ControlHandle tabs, lite::Contents &contents, lite::Host &host, const std::string &folder, Redraw redraw);
+    ShelfPane(WindowPtr window, ControlHandle tabs, legacy::Contents &contents, legacy::Host &host, const std::string &folder, Redraw redraw);
     void show(bool visible);
     void read();                              // the contents are new
     void showChosen();                        // what is said about it and which buttons rest
@@ -26,10 +26,10 @@ public:
     std::optional<Action> key(char c);
 
     void icons(bool icons);                   // remembered on this Mac
-    void filter(lite::Shelf::By by, int index);
+    void filter(legacy::Shelf::By by, int index);
     void showAll();
     void find();                              // asks what for
-    static std::string what(const lite::Contents &contents, lite::Contents::Tab tab);   // "Design, Installed: \"letters\""
+    static std::string what(const legacy::Contents &contents, legacy::Contents::Tab tab);   // "Design, Installed: \"letters\""
 
 private:
     bool asIcons() const { return m_contents.shelf().icons(); }
@@ -39,8 +39,8 @@ private:
     void choose(int row);
     void type(char c);
 
-    lite::Contents &m_contents;
-    lite::Host &m_host;
+    legacy::Contents &m_contents;
+    legacy::Host &m_host;
     std::string m_settings;                   // the file with the view
     Redraw m_redraw;
     IconPainter m_painter;

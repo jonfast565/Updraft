@@ -31,7 +31,7 @@ public:
 
 } // namespace
 
-void SystemRandom::gather(lite::RandomPool &random)
+void SystemRandom::gather(legacy::RandomPool &random)
 {
     unsigned char own[32] = {};
     if (CryptoApi::fill(own, sizeof own)) NtSystem::version() > 0 ? random.trust(own, sizeof own) : random.add(own, sizeof own);

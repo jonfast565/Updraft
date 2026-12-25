@@ -4,7 +4,7 @@
 #include "Tray.h"
 #include "WinPrograms.h"
 #include "resource.h"
-#include "updraft/lite/Contents.h"
+#include "updraft/legacy/Contents.h"
 
 #include <map>
 #include <string>
@@ -15,15 +15,15 @@
 
 namespace updraft::win9x {
 
-// The one window: a dialog of Windows' own controls (window.rc), filled from lite::Contents, and the client doing the work. Closed, it
+// The one window: a dialog of Windows' own controls (window.rc), filled from legacy::Contents, and the client doing the work. Closed, it
 // goes on as an icon beside the clock and checks every hour; where Windows has no such icon, closing ends it.
 class MainWindow {
 public:
     static int run(HINSTANCE program, int show, bool inTray);   // inTray: only the icon
 
 private:
-    using Action = lite::Contents::Action;
-    using Tab = lite::Contents::Tab;
+    using Action = legacy::Contents::Action;
+    using Tab = legacy::Contents::Tab;
 
     explicit MainWindow(std::string folder) : m_client(folder), m_shelf(m_contents, m_client, folder) {}
     bool create(HINSTANCE program);
@@ -36,7 +36,7 @@ private:
     void close();
     void trayMenu();
     void copy();
-    void showFilter(lite::Contents::Filter filter);
+    void showFilter(legacy::Contents::Filter filter);
     bool notified(const NMHDR &what);
 
     void openTab(int tab);
@@ -47,7 +47,7 @@ private:
     HWND list() const;        // of this tab
     void addColumns();
     void addRows();
-    bool changeRows(const std::vector<lite::Contents::Row> &rows);   // the same number: only what is new, so that nothing flickers
+    bool changeRows(const std::vector<legacy::Contents::Row> &rows);   // the same number: only what is new, so that nothing flickers
     void placeDetail();       // what is said below the list: more of it on the first tab
     void look();              // at the programs that run now
     void endProgram();
@@ -77,12 +77,12 @@ private:
     HMENU m_trayMenu = nullptr;
     UINT m_taskbar = 0;                  // the message of a taskbar that started again
     int m_ready = 0;                     // updates that were ready at the last look
-    lite::Contents m_contents;
+    legacy::Contents m_contents;
     ShelfView m_shelf;
     WinPrograms m_programs;
     HMENU m_subjects = nullptr;
     std::map<int, RECT> m_home;          // where the controls of the detail are on the first tab
-    std::vector<lite::Contents::Row> m_rows;   // that the list shows
+    std::vector<legacy::Contents::Row> m_rows;   // that the list shows
     Tab m_tab = Tab::Updates;
     bool m_filling = false;              // the list changes because the program fills it
     bool m_quiet = false;                // nobody asked for this check

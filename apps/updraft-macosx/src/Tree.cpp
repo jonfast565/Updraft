@@ -1,6 +1,6 @@
 #include "Tree.h"
 
-#include "updraft/lite/Paths.h"
+#include "updraft/legacy/Paths.h"
 
 #include <algorithm>
 #include <cstring>
@@ -14,7 +14,7 @@
 
 namespace updraft::macosx {
 
-using Kind = lite::Payload::Kind;
+using Kind = legacy::Payload::Kind;
 
 namespace {
 
@@ -89,7 +89,7 @@ Kind Tree::kindOf(const std::string &path, bool lookInside)
 {
     struct stat s;
     if (lstat(path.c_str(), &s) != 0) return Kind::Other;
-    const std::string extension = lite::Paths::extension(path.substr(path.rfind('/') + 1));
+    const std::string extension = legacy::Paths::extension(path.substr(path.rfind('/') + 1));
     if (S_ISREG(s.st_mode) && extension != ".pkg") {
         char info[32] = {};
         return getxattr(path.c_str(), "com.apple.FinderInfo", info, sizeof info, 0, 0) == ssize_t(sizeof info) && std::memcmp(info, "APPL", 4) == 0 ? Kind::Application : Kind::Other;
@@ -102,9 +102,9 @@ Kind Tree::kindOf(const std::string &path, bool lookInside)
     return std::any_of(inside.begin(), inside.end(), [&](const std::string &n) { return kindOf(path + "/" + n, false) == Kind::Application; }) ? Kind::Folder : Kind::Other;
 }
 
-std::vector<lite::Payload::Item> Tree::list(const std::string &folder)
+std::vector<legacy::Payload::Item> Tree::list(const std::string &folder)
 {
-    std::vector<lite::Payload::Item> out;
+    std::vector<legacy::Payload::Item> out;
     for (const std::string &n : names(folder)) out.push_back({n, kindOf(folder + "/" + n, true)});
     return out;
 }

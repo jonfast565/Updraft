@@ -6,7 +6,7 @@
 #include "updraft/bundle/BundleReader.h"
 #include "updraft/certs/MachineVouch.h"
 #include "updraft/keys/KeyRing.h"
-#include "updraft/lite/Cli.h"
+#include "updraft/legacy/Cli.h"
 #include "updraft/model/EnrolCode.h"
 #include "updraft/model/MachineSettings.h"
 #include "updraft/model/SealedPost.h"
@@ -24,7 +24,7 @@ using base::Fs;
 using base::Json;
 using base::Text;
 using base::Time;
-using lite::Cli;
+using legacy::Cli;
 using Standing = certs::EnrolledMachine::Standing;
 
 class TstOldMembers {
@@ -236,7 +236,7 @@ public:
         pc.m.result.exitCode = 0;
         // nobody answers when it has something to say: said the next time
         const auto network = pc.m.onConnect;
-        pc.m.onRun = [&](const lite::RunRequest &) { pc.m.onConnect = {}; };
+        pc.m.onRun = [&](const legacy::RunRequest &) { pc.m.onConnect = {}; };
         REQUIRE_MESSAGE(pc.run({"install", "app"}) == Cli::Ok, pc.error);
         UPDRAFT_COMPARE(pc.state()["unsent"].size(), std::size_t(1));
         pc.m.onConnect = network;
@@ -326,9 +326,9 @@ public:
         const auto thief = Crypto::generateKeyPair();
         std::string asked;
         const auto real = pc.m.onConnect;
-        class Reply : public lite::Stream {
+        class Reply : public legacy::Stream {
         public:
-            Reply(std::string answer, std::string *asked, std::unique_ptr<lite::Stream> real) : m_answer(std::move(answer)), m_asked(asked), m_real(std::move(real)) {}
+            Reply(std::string answer, std::string *asked, std::unique_ptr<legacy::Stream> real) : m_answer(std::move(answer)), m_asked(asked), m_real(std::move(real)) {}
             bool write(const char *from, std::size_t n) override
             {
                 const std::string text(from, n);
@@ -347,11 +347,11 @@ public:
             bool finish() override { return true; }
         private:
             std::string m_answer, *m_asked;
-            std::unique_ptr<lite::Stream> m_real;
+            std::unique_ptr<legacy::Stream> m_real;
             bool m_mine = false;
         };
         const std::string hello = Json().set("key", Crypto::toBase64(thief.publicKey)).dump();
-        pc.m.onConnect = [&](const std::string &s, int p, std::string *w) -> std::unique_ptr<lite::Stream> { return std::make_unique<Reply>("HTTP/1.0 200 OK\r\n\r\n" + hello, &asked, real(s, p, w)); };
+        pc.m.onConnect = [&](const std::string &s, int p, std::string *w) -> std::unique_ptr<legacy::Stream> { return std::make_unique<Reply>("HTTP/1.0 200 OK\r\n\r\n" + hello, &asked, real(s, p, w)); };
         REQUIRE(pc.run() == Cli::Ok);                                        // updates go on without it
         REQUIRE_MESSAGE(Text::contains(pc.fact("Fleet server"), "not in the trust file"), pc.fact("Fleet server"));
         REQUIRE(!Text::contains(asked, "POST"));
@@ -395,15 +395,15 @@ public:
         age(61);
         const auto network = pc.m.onConnect;
         int posts = 0;
-        pc.m.onConnect = [&](const std::string &server, int port, std::string *why) -> std::unique_ptr<lite::Stream> {
-            class Deaf : public lite::Stream {
+        pc.m.onConnect = [&](const std::string &server, int port, std::string *why) -> std::unique_ptr<legacy::Stream> {
+            class Deaf : public legacy::Stream {
             public:
-                Deaf(std::unique_ptr<lite::Stream> s, int *posts) : m_s(std::move(s)), m_posts(posts) {}
+                Deaf(std::unique_ptr<legacy::Stream> s, int *posts) : m_s(std::move(s)), m_posts(posts) {}
                 bool write(const char *from, std::size_t n) override { m_deaf = Text::contains(std::string(from, n), "POST") && ++*m_posts == 2; return m_s->write(from, n); }
                 std::ptrdiff_t read(char *to, std::size_t max) override { const auto n = m_s->read(to, max); return m_deaf ? -1 : n; }
                 bool finish() override { return true; }
             private:
-                std::unique_ptr<lite::Stream> m_s;
+                std::unique_ptr<legacy::Stream> m_s;
                 int *m_posts;
                 bool m_deaf = false;
             };
@@ -458,7 +458,7 @@ public:
         b.set(json(R"({"host_groups":["old"]})"));
         // the settings arrive, and from then on nobody answers
         int reports = 0;
-        pc.m.onConnect = [&](const std::string &server, int port, std::string *why) -> std::unique_ptr<lite::Stream> {
+        pc.m.onConnect = [&](const std::string &server, int port, std::string *why) -> std::unique_ptr<legacy::Stream> {
             if (pc.state()["settings"].isString() && !Json::parse(pc.state()["settings"].asString()).value_or(Json())["trial"].isNull() && ++reports) { *why = "gone"; return nullptr; }
             return network(server, port, why);
         };
@@ -499,7 +499,7 @@ public:
         std::filesystem::rename(policy, aside);
         OldPc pc(b, "pc", b.code());
         UPDRAFT_COMPARE(pc.run(), int(Cli::Ok));
-        REQUIRE((pc.error.empty() && pc.view.status.text == "Nothing published yet" && pc.view.status.tone == lite::View::Tone::Neutral));
+        REQUIRE((pc.error.empty() && pc.view.status.text == "Nothing published yet" && pc.view.status.tone == legacy::View::Tone::Neutral));
         REQUIRE(Text::contains(pc.output, "published nothing yet"));
         std::filesystem::rename(aside, policy);
         UPDRAFT_COMPARE(pc.run(), int(Cli::Ok));
@@ -513,7 +513,7 @@ public:
     {
         Bench b;
         OldPc pc(b, "pc", b.code());
-        pc.m.characters = lite::Charset::Name::MacRoman;
+        pc.m.characters = legacy::Charset::Name::MacRoman;
         pc.m.name = "Ren\x8e's\tMac";              // as Mac OS writes it
         const auto hostname = [&] { return b.s->call("GET", "/admin/machines", b.admin).body["machines"][0]["hostname"].asString(); };
         UPDRAFT_COMPARE(pc.run(), int(Cli::Ok));
@@ -542,7 +542,7 @@ public:
     {
         Bench b;
         OldPc pc(b, "pc", b.code());
-        pc.m.characters = lite::Charset::Name::MacRoman;
+        pc.m.characters = legacy::Charset::Name::MacRoman;
         pc.m.someVolumes = {{"Ren\x8e", true, 2, 1.5}, {"Archive", false, 1, 0.25}};
         const auto machine = [&] { return b.s->call("GET", "/admin/machines/" + b.s->call("GET", "/admin/machines", b.admin).body["machines"][0]["id"].asString(), b.admin).body; };
         UPDRAFT_COMPARE(pc.run(), int(Cli::Ok));

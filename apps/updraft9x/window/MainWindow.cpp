@@ -7,12 +7,12 @@
 #include "resource.h"
 #include "updraft/base/Time.h"
 #include "updraft/base/Text.h"
-#include "updraft/lite/Cli.h"
+#include "updraft/legacy/Cli.h"
 
 namespace updraft::win9x {
 
-using lite::Contents;
-using lite::View;
+using legacy::Contents;
+using legacy::View;
 
 namespace {
 
@@ -475,7 +475,7 @@ void MainWindow::start(Action action, const std::string &answer)
     if (!m_contents.can(action)) return;   // something may have started while the question was open
     const Contents::Task task = m_contents.task(action, answer);
     std::string why;
-    if (!m_client.start(lite::Cli::commandLine(task.arguments), &why)) return say(why, MB_ICONERROR);
+    if (!m_client.start(legacy::Cli::commandLine(task.arguments), &why)) return say(why, MB_ICONERROR);
     m_contents.busy(task.saying);
     send(IDC_PROGRESS, PBM_SETPOS);
     showState();
@@ -489,7 +489,7 @@ void MainWindow::showProgress()
         send(IDC_STATUS, SB_SETTEXTA, 0, reinterpret_cast<LPARAM>(status.c_str()));
         m_tray.say(status);
     }
-    const lite::Bars &bars = m_contents.bars();
+    const legacy::Bars &bars = m_contents.bars();
     if (bars.percent() >= 0) send(IDC_PROGRESS, PBM_SETPOS, WPARAM(bars.percent()));
     else send(IDC_PROGRESS, PBM_STEPIT);   // starts again at the end: how long it takes is not known
     send(IDC_PROGRESS_ALL, PBM_SETPOS, WPARAM(bars.all()));
@@ -503,8 +503,8 @@ void MainWindow::watch()
     KillTimer(m_window, kTimer);
     m_contents.busy("");
     reload();
-    const std::string why = lite::Cli::explain(int(code));
-    const bool expected = m_quiet && (code == lite::Cli::NoAccess || code == lite::Cli::Busy || !IsWindowVisible(m_window));
+    const std::string why = legacy::Cli::explain(int(code));
+    const bool expected = m_quiet && (code == legacy::Cli::NoAccess || code == legacy::Cli::Busy || !IsWindowVisible(m_window));
     if (!why.empty() && !expected) say(why, MB_ICONINFORMATION);
     m_quiet = false;
     const int ready = m_contents.ready();

@@ -26,9 +26,9 @@ private:
 using Text = Owned<CFStringRef>;
 CFStringRef text(const std::string &s) { return CFStringCreateWithCString(nullptr, s.c_str(), kCFStringEncodingUTF8); }
 
-class Answer : public lite::Stream {
+class Answer : public legacy::Stream {
 public:
-    Answer(const lite::Address &file, const std::optional<lite::Proxy> &own, int patience) : m_file(file), m_patience(patience), m_stream(open(file, own))
+    Answer(const legacy::Address &file, const std::optional<legacy::Proxy> &own, int patience) : m_file(file), m_patience(patience), m_stream(open(file, own))
     {
         if (m_stream) CFReadStreamScheduleWithRunLoop(m_stream.get(), CFRunLoopGetCurrent(), mode());
     }
@@ -39,7 +39,7 @@ public:
         CFReadStreamClose(m_stream.get());
     }
 
-    bool ask(lite::Host::Answer *answer, std::string *why)
+    bool ask(legacy::Host::Answer *answer, std::string *why)
     {
         if (!m_stream || !CFReadStreamOpen(m_stream.get()) || !wait()) { *why = failure(); return false; }
         const Owned<CFHTTPMessageRef> head(static_cast<CFHTTPMessageRef>(const_cast<void *>(CFReadStreamCopyProperty(m_stream.get(), kCFStreamPropertyHTTPResponseHeader))));
@@ -69,7 +69,7 @@ public:
 private:
     static CFStringRef mode() { return CFSTR("UpdraftFetch"); }   // of the run loop: nothing else runs in it
 
-    static CFReadStreamRef open(const lite::Address &file, const std::optional<lite::Proxy> &own)
+    static CFReadStreamRef open(const legacy::Address &file, const std::optional<legacy::Proxy> &own)
     {
         const Text address(text(file.text()));
         const Owned<CFURLRef> url(address ? CFURLCreateWithString(nullptr, address.get(), nullptr) : nullptr);
@@ -79,12 +79,12 @@ private:
         CFHTTPMessageSetHeaderFieldValue(question.get(), CFSTR("Accept-Encoding"), CFSTR("identity"));
         if (own && !own->user.empty()) CFHTTPMessageSetHeaderFieldValue(question.get(), CFSTR("Proxy-Authorization"), Text(text(own->authorization())).get());
         const CFReadStreamRef stream = CFReadStreamCreateForHTTPRequest(nullptr, question.get());
-        if (!stream || lite::ProxySettings::loopback(file.server()) || (own && own->none())) return stream;
+        if (!stream || legacy::ProxySettings::loopback(file.server()) || (own && own->none())) return stream;
         const Owned<CFDictionaryRef> proxies(own ? only(*own) : SCDynamicStoreCopyProxies(nullptr));
         if (proxies) CFReadStreamSetProperty(stream, kCFStreamPropertyHTTPProxy, proxies.get());
         return stream;
     }
-    static CFDictionaryRef only(const lite::Proxy &p)
+    static CFDictionaryRef only(const legacy::Proxy &p)
     {
         const Text server(text(p.server));
         const Owned<CFNumberRef> port(CFNumberCreate(nullptr, kCFNumberIntType, &p.port));
@@ -122,7 +122,7 @@ private:
         return "the connection failed (" + std::to_string(e.domain) + ", " + std::to_string(e.error) + ")";
     }
 
-    lite::Address m_file;
+    legacy::Address m_file;
     int m_patience;
     bool m_late = false;
     Owned<CFReadStreamRef> m_stream;
@@ -130,9 +130,9 @@ private:
 
 } // namespace
 
-std::unique_ptr<lite::Stream> SystemWeb::fetch(const lite::Address &file, const std::optional<lite::Proxy> &own, int patience, lite::Host::Answer *answer, std::string *why)
+std::unique_ptr<legacy::Stream> SystemWeb::fetch(const legacy::Address &file, const std::optional<legacy::Proxy> &own, int patience, legacy::Host::Answer *answer, std::string *why)
 {
-    if (own && !own->user.empty() && file.kind() == lite::Address::Kind::Https) {   // it would be told to the server too
+    if (own && !own->user.empty() && file.kind() == legacy::Address::Kind::Https) {   // it would be told to the server too
         *why = "a proxy with a password cannot be used for https on this Mac";
         return nullptr;
     }

@@ -12,7 +12,7 @@ namespace updraft::macosx {
 namespace {
 
 // A socket that never blocks for longer than it should.
-class Socket : public lite::Stream {
+class Socket : public legacy::Stream {
 public:
     Socket(int family, int patience) : m_s(socket(family, SOCK_STREAM, 0)), m_patience(patience)
     {
@@ -60,7 +60,7 @@ private:
 
 } // namespace
 
-std::unique_ptr<lite::Stream> Tcp::connect(const std::string &server, int port, int patience, std::string *why)
+std::unique_ptr<legacy::Stream> Tcp::connect(const std::string &server, int port, int patience, std::string *why)
 {
     addrinfo hints = {}, *found = nullptr;
     hints.ai_family = AF_UNSPEC;

@@ -722,7 +722,7 @@ How it works: [central-control.md](central-control.md#machines).
   in the same way. Windows 3.1 to Me and System 6 to Mac OS 9 have no permissions, and on Windows NT 3.x and 4 nothing is checked: anyone at the computer decides what runs.
 - **HTTP and gopher.** These systems cannot do today's TLS, so what arrives is treated as if anyone had written it: nothing is parsed before its signature is right, nothing runs before size and SHA-256 are.
   An attacker on the way sees what is fetched and can hold updates back until the policy expires, or answer a **new** installation with an older policy that was once valid: set `min_policy_serial` there. The answer's
-  head is limited to 16 KB, the documents and files as ever, and the time by an average speed (`tst_lite_network`, `tst_fuzz_lite`). The agent has no gopher and does not need it.
+  head is limited to 16 KB, the documents and files as ever, and the time by an average speed (`tst_legacy_network`, `tst_fuzz_legacy`). The agent has no gopher and does not need it.
 - **Publishing from the console** (`publish::PolicyPublisher`): the policy is verified against the signer's public key before it is sent and read back afterwards. A published policy with
   a higher serial, or another one with the same serial, is not replaced. The GitHub token is in the system's secret store, one per API address, and is sent only to https addresses (or this computer).
   Not closed: two people who publish within the same second, because the check and the write are two requests.
@@ -739,8 +739,8 @@ How it works: [central-control.md](central-control.md#machines).
   key-making code gets in (`check_no_keys.py`).
 - **Reports over plain HTTP** are encrypted and signed (`SealedPost`). An onlooker sees which key talks to the server, when, and how much. There is no forward secrecy: whoever gets hold of the machine's or the server's private key can read what was recorded.
 - **Anyone at the computer can copy that key** on Windows 95 to Me and Mac OS 9, which have no file permissions. It speaks for that one machine. On Windows 2000 to 7 and Mac OS X only administrators, the system and the account that made it can read it. The same goes for `config.jsn` as long as the code is in it.
-- **Archives and disk images.** They are opened only after signature, size and SHA-256 were checked. The StuffIt reader is our own code (`libs/lite/src/stuffit`): it takes sizes, names and offsets as untrusted,
-  allows no path separators, `..` or links, writes only new files below one empty folder, stops at 20,000 entries or 2 GB, and is fuzzed (`tst_fuzz_lite`, also run with memory checks). A disk image is opened by the
+- **Archives and disk images.** They are opened only after signature, size and SHA-256 were checked. The StuffIt reader is our own code (`libs/legacy/src/stuffit`): it takes sizes, names and offsets as untrusted,
+  allows no path separators, `..` or links, writes only new files below one empty folder, stops at 20,000 entries or 2 GB, and is fuzzed (`tst_fuzz_legacy`, also run with memory checks). A disk image is opened by the
   system's `hdiutil`, read-only and hidden, and so by the system's own file system code. What is installed belongs to root, nobody else may write to it, and set-user-ID bits are taken off. Something else under
   the same name is never replaced, and no licence is agreed to for anybody.
 - **Scripts as root.** The hourly job on Mac OS X runs published scripts as root, with a clean environment, in a session of their own.

@@ -4,7 +4,7 @@
 #include "updraft/base/Fs.h"
 #include "updraft/base/Text.h"
 #include "updraft/keys/KnownFleet.h"
-#include "updraft/lite/Config.h"
+#include "updraft/legacy/Config.h"
 
 #include <iostream>
 
@@ -83,7 +83,7 @@ bool EnrolCommand::forAgent(Json *o, std::string *why) const
 // Updates and the fleet server are at one address there: updraftfleetd --old-clients-port.
 bool EnrolCommand::forOld(Json *o, std::string *why) const
 {
-    using namespace updraft::lite;
+    using namespace updraft::legacy;
     if (m_p.isSet("policy-repo")) { *why = "old systems get updates from a folder or over http, not from GitHub"; return false; }
     if (!m_p.isSet("server")) { *why = "say where the fleet server is: --server http://SERVER:PORT, with the port of its --old-clients-port"; return false; }
     if (!rootCertificate(o, why)) return false;

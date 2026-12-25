@@ -1,5 +1,5 @@
 #pragma once
-#include "updraft/lite/RandomPool.h"
+#include "updraft/legacy/RandomPool.h"
 
 #include <cstdint>
 
@@ -9,7 +9,7 @@ namespace updraft::win9x {
 // the numbers come from many small facts and from how long small pieces of work take.
 class SystemRandom {
 public:
-    static void gather(lite::RandomPool &random);
+    static void gather(legacy::RandomPool &random);
     static std::uint64_t clock();   // the processor's cycle counter, or the finest one there is
 };
 

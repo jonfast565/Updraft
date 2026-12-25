@@ -4,14 +4,14 @@
 #include "Ink.h"
 #include "Question.h"
 #include "updraft/base/Text.h"
-#include "updraft/lite/Files.h"
+#include "updraft/legacy/Files.h"
 #include "updraft/model/SoftwareIcon.h"
 
 namespace updraft::macos9 {
 
 using namespace platinum;
-using lite::Contents;
-using lite::Shelf;
+using legacy::Contents;
+using legacy::Shelf;
 
 namespace {
 constexpr auto kTab = Contents::Tab::Software;
@@ -22,7 +22,7 @@ constexpr const char *kEllipsis = "\xC9";
 enum : char { kUp = 0x1e, kDown = 0x1f, kLeft = 0x1c, kRight = 0x1d, kPageUp = 0x0b, kPageDown = 0x0c, kHome = 0x01, kEnd = 0x04, kReturn = 0x0d, kEnter = 0x03 };
 }
 
-ShelfPane::ShelfPane(WindowPtr window, ControlHandle tabs, Contents &contents, lite::Host &host, const std::string &folder, Redraw redraw)
+ShelfPane::ShelfPane(WindowPtr window, ControlHandle tabs, Contents &contents, legacy::Host &host, const std::string &folder, Redraw redraw)
     : m_contents(contents), m_host(host), m_settings(host.paths().join(folder, "window.txt")), m_redraw(std::move(redraw)), m_painter(host, folder),
       m_what(Controls::add(window, {kStaticText, 0, 1, true}, kWhatAt, "", tabs)), m_find(Controls::add(window, {kPushButton}, kFindAt, "Find\xC9", tabs)),
       m_view(Controls::add(window, {kPushButton}, kViewAt, "", tabs)), m_group(Controls::add(window, {kTitledGroupBox}, kGroupAt, "", tabs)),
@@ -34,7 +34,7 @@ ShelfPane::ShelfPane(WindowPtr window, ControlHandle tabs, Contents &contents, l
     m_list.place(kListAt);
     m_list.pictures([this](int row, Point at, bool chosen) { m_painter.draw(m_contents.shelf().at(row), SoftwareIcon::kSmall, at, Ink::paper(chosen)); });
     std::string why;
-    const auto view = lite::Files::exists(m_host, m_settings) ? lite::Files::read(m_host, m_settings, 16, &why) : std::nullopt;
+    const auto view = legacy::Files::exists(m_host, m_settings) ? legacy::Files::read(m_host, m_settings, 16, &why) : std::nullopt;
     m_contents.shelf().icons(!view || base::Text::trimmed(*view) != "list");
     show(false);
 }
@@ -163,7 +163,7 @@ void ShelfPane::icons(bool icons)
     m_contents.shelf().icons(icons);
     std::string why;   // a disk that takes nothing: then it is not remembered
     m_host.remove(m_settings);
-    lite::Files::write(m_host, m_settings, icons ? "icons" : "list", &why);
+    legacy::Files::write(m_host, m_settings, icons ? "icons" : "list", &why);
     again();
 }
 

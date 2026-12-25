@@ -1,6 +1,6 @@
 #include "SitWriter.h"
 
-#include "updraft/lite/Charset.h"
+#include "updraft/legacy/Charset.h"
 
 #include <algorithm>
 #include <cstdint>
@@ -15,11 +15,11 @@
 
 namespace updraft::macosx {
 
-using lite::StuffIt;
+using legacy::StuffIt;
 
 namespace {
 
-class OpenFile : public lite::Stream {
+class OpenFile : public legacy::Stream {
 public:
     explicit OpenFile(int fd) : m_fd(fd) {}
     ~OpenFile() override { if (m_fd >= 0) close(m_fd); }
@@ -53,7 +53,7 @@ std::string SitWriter::pathOf(const StuffIt::Entry &entry) const
     std::string path = m_folder;
     for (std::string name : entry.path) {
         std::replace(name.begin(), name.end(), '/', ':');
-        path += "/" + lite::Charset::toUtf8(name, lite::Charset::Name::MacRoman);
+        path += "/" + legacy::Charset::toUtf8(name, legacy::Charset::Name::MacRoman);
     }
     return path;
 }
@@ -68,7 +68,7 @@ std::string SitWriter::begin(const StuffIt::Entry &entry)
     return {};
 }
 
-std::unique_ptr<lite::Stream> SitWriter::fork(const StuffIt::Entry &entry, StuffIt::Fork which)
+std::unique_ptr<legacy::Stream> SitWriter::fork(const StuffIt::Entry &entry, StuffIt::Fork which)
 {
     const std::string path = pathOf(entry) + (which == StuffIt::Fork::Resource ? "/..namedfork/rsrc" : "");
     const int fd = open(path.c_str(), O_WRONLY | O_CREAT, 0644);

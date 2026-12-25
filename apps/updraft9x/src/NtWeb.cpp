@@ -75,11 +75,11 @@ struct Freer {
 // One question to a server, up to its answer.
 class Request {
 public:
-    Request(const WinHttp &w, const lite::Address &file, const std::optional<lite::Proxy> &own, int patience)
+    Request(const WinHttp &w, const legacy::Address &file, const std::optional<legacy::Proxy> &own, int patience)
         : m_w(w), m_file(file), m_own(own), m_session(w, w.open(L"Updraft", WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, nullptr, nullptr, 0)),
           m_server(w, m_session ? w.connect(m_session, Wide::of(file.server()).c_str(), INTERNET_PORT(file.port()), 0) : nullptr),
           m_request(w, m_server ? w.openRequest(m_server, L"GET", Wide::of(file.path().empty() ? "/" : file.path()).c_str(), nullptr, nullptr, nullptr,
-                                                file.kind() == lite::Address::Kind::Https ? WINHTTP_FLAG_SECURE : 0) : nullptr)
+                                                file.kind() == legacy::Address::Kind::Https ? WINHTTP_FLAG_SECURE : 0) : nullptr)
     {
         if (!m_request) return;
         const int ms = patience * 1000;
@@ -141,7 +141,7 @@ private:
     // The settings' own; else what Internet Options say, script first; else WinHTTP's (proxycfg, netsh winhttp).
     void chooseProxy()
     {
-        if (lite::ProxySettings::loopback(m_file.server()) || (m_own && m_own->none())) return use({WINHTTP_ACCESS_TYPE_NO_PROXY, nullptr, nullptr});
+        if (legacy::ProxySettings::loopback(m_file.server()) || (m_own && m_own->none())) return use({WINHTTP_ACCESS_TYPE_NO_PROXY, nullptr, nullptr});
         if (m_own) {
             std::wstring name = Wide::of(m_own->text());
             return use({WINHTTP_ACCESS_TYPE_NAMED_PROXY, name.data(), nullptr});
@@ -185,13 +185,13 @@ private:
     }
 
     const WinHttp &m_w;
-    lite::Address m_file;
-    std::optional<lite::Proxy> m_own;
+    legacy::Address m_file;
+    std::optional<legacy::Proxy> m_own;
     Handle m_session, m_server, m_request;
     bool m_safe = false;
 };
 
-class Answer : public lite::Stream {
+class Answer : public legacy::Stream {
 public:
     explicit Answer(std::unique_ptr<Request> r) : m_r(std::move(r)) {}
     std::ptrdiff_t read(char *to, std::size_t max) override { return m_r->read(to, max); }
@@ -206,7 +206,7 @@ private:
 
 bool NtWeb::there() { return WinHttp::get() != nullptr; }
 
-std::unique_ptr<lite::Stream> NtWeb::fetch(const lite::Address &file, const std::optional<lite::Proxy> &own, int patience, lite::Host::Answer *answer, std::string *why)
+std::unique_ptr<legacy::Stream> NtWeb::fetch(const legacy::Address &file, const std::optional<legacy::Proxy> &own, int patience, legacy::Host::Answer *answer, std::string *why)
 {
     const WinHttp *w = WinHttp::get();
     if (!w) { *why = "this Windows cannot fetch that"; return nullptr; }

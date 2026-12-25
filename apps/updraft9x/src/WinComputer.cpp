@@ -2,7 +2,7 @@
 
 #include "NtSystem.h"
 #include "SystemDll.h"
-#include "updraft/lite/Paths.h"
+#include "updraft/legacy/Paths.h"
 
 #include <cstdio>
 #include <cstring>
@@ -11,7 +11,7 @@
 
 namespace updraft::win9x {
 
-using lite::Computer;
+using legacy::Computer;
 
 namespace {
 // Written out: the compiler's library of these would bring in what Windows 95 lacks.
@@ -116,7 +116,7 @@ std::optional<std::string> WinComputer::variable(const std::string &name) const
 std::string WinComputer::find(const std::string &program) const
 {
     const std::string system = folder(GetSystemDirectoryA), windows = folder(GetWindowsDirectoryA);
-    const bool complete = !lite::Paths::extension(program).empty();
+    const bool complete = !legacy::Paths::extension(program).empty();
     for (const std::string &in : {system, windows, windows + "\\COMMAND"})
         for (const char *ending : {"", ".exe", ".com"}) {
             if (complete != (*ending == 0)) continue;
@@ -131,7 +131,7 @@ std::string WinComputer::shortcutEnding(const std::string &target) const { retur
 
 bool WinComputer::forDos(const std::string &program)
 {
-    const std::string ending = lite::Paths::extension(program);
+    const std::string ending = legacy::Paths::extension(program);
     if (ending != ".exe") return ending == ".bat" || ending == ".com";
     char head[64] = {}, mark[2] = {};
     std::FILE *f = std::fopen(program.c_str(), "rb");
@@ -144,7 +144,7 @@ bool WinComputer::forDos(const std::string &program)
     return whole && !windows;
 }
 
-std::string WinComputer::makeShortcut(const lite::Shortcut &shortcut)
+std::string WinComputer::makeShortcut(const legacy::Shortcut &shortcut)
 {
     const auto begin = SystemDll::find<decltype(::CoInitialize)>("ole32.dll", "CoInitialize");
     const auto end = SystemDll::find<decltype(::CoUninitialize)>("ole32.dll", "CoUninitialize");
@@ -156,7 +156,7 @@ std::string WinComputer::makeShortcut(const lite::Shortcut &shortcut)
     return why;
 }
 
-std::string WinComputer::save(void *made, const lite::Shortcut &s) const
+std::string WinComputer::save(void *made, const legacy::Shortcut &s) const
 {
     auto *link = static_cast<IShellLinkA *>(made);
     const Holder held(link);

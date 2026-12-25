@@ -5,7 +5,7 @@
 	<key>CFBundleDevelopmentRegion</key><string>English</string>
 	<key>CFBundleExecutable</key><string>Updraft</string>
 	<key>CFBundleIconFile</key><string>Updraft</string>
-	<key>CFBundleIdentifier</key><string>com.updraft.lite</string>
+	<key>CFBundleIdentifier</key><string>com.updraft.legacy</string>
 	<key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
 	<key>CFBundleName</key><string>Updraft</string>
 	<key>CFBundlePackageType</key><string>APPL</string>

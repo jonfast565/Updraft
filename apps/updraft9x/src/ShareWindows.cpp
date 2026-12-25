@@ -3,7 +3,7 @@
 #include "Look.h"
 #include "NtSystem.h"
 #include "share.h"
-#include "updraft/lite/Charset.h"
+#include "updraft/legacy/Charset.h"
 
 #include <algorithm>
 
@@ -11,13 +11,13 @@ namespace updraft::win9x {
 
 namespace {
 
-std::string shown(const std::string &text) { return lite::Charset::display(text, lite::Charset::Name::Windows1252); }
+std::string shown(const std::string &text) { return legacy::Charset::display(text, legacy::Charset::Name::Windows1252); }
 
 } // namespace
 
-lite::Screen::Answer ShareQuestion::ask(const lite::Screen::Question &question)
+legacy::Screen::Answer ShareQuestion::ask(const legacy::Screen::Question &question)
 {
-    using Answer = lite::Screen::Answer;
+    using Answer = legacy::Screen::Answer;
     ShareQuestion q(question);
     const INT_PTR said = DialogBoxParamA(GetModuleHandleA(nullptr), MAKEINTRESOURCEA(IDD_SHARE_ASK), nullptr, &ShareQuestion::received, reinterpret_cast<LPARAM>(&q));
     return said == IDOK ? Answer::Allowed : said == IDABORT ? Answer::Silent : Answer::Denied;
@@ -64,7 +64,7 @@ void ShareQuestion::count()
     SetDlgItemTextA(m_window, IDC_SHARE_MORE, ("Denied by itself in " + std::to_string(left()) + " s.").c_str());
 }
 
-void ShareBanner::show(const lite::Screen::Banner &b)
+void ShareBanner::show(const legacy::Screen::Banner &b)
 {
     if (!m_window) {
         m_ended = false;

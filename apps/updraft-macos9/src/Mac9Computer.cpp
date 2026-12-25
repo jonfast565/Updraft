@@ -4,7 +4,7 @@
 #include "MacArchive.h"
 #include "MacSystem.h"
 #include "updraft/base/Text.h"
-#include "updraft/lite/MacBinary.h"
+#include "updraft/legacy/MacBinary.h"
 
 #include <algorithm>
 #include <vector>
@@ -14,7 +14,7 @@
 
 namespace updraft::macos9 {
 
-using lite::Computer;
+using legacy::Computer;
 
 bool Mac9Computer::about(const std::string &path, CInfoPBRec *out, FSSpec *spec)
 {
@@ -90,8 +90,8 @@ bool Mac9Computer::wrapped(const std::string &file)
     FSSpec s;
     if (MacFile::spec(file, &s) != noErr) return false;
     const auto in = MacFile::open(s, MacFile::Fork::Data, false);
-    std::string head(lite::MacBinary::kHeader, '\0'), why;
-    return in && in->read(head.data(), head.size()) == std::ptrdiff_t(head.size()) && lite::MacBinary::parse(head, MacFile::dataSize(s), &why);
+    std::string head(legacy::MacBinary::kHeader, '\0'), why;
+    return in && in->read(head.data(), head.size()) == std::ptrdiff_t(head.size()) && legacy::MacBinary::parse(head, MacFile::dataSize(s), &why);
 }
 
 std::string Mac9Computer::nameFor(const std::string &file, const std::string &name) const
@@ -133,7 +133,7 @@ std::optional<bool> Mac9Computer::copy(const std::string &from, const std::strin
     return PBSetCatInfoSync(&at) == noErr && FlushVol(nullptr, made.vRefNum) == noErr;
 }
 
-std::string Mac9Computer::makeShortcut(const lite::Shortcut &s)
+std::string Mac9Computer::makeShortcut(const legacy::Shortcut &s)
 {
     if (!s.arguments.empty()) return "This Mac passes no arguments to an application";
     FSSpec target, alias;

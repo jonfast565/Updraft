@@ -24,8 +24,8 @@
 
 namespace updraft::macosx {
 
-using lite::RunRequest;
-using lite::RunResult;
+using legacy::RunRequest;
+using legacy::RunResult;
 
 namespace {
 constexpr int kCannotStart = 127;   // as a shell says it
@@ -124,7 +124,7 @@ bool MacOSXHost::makeFolder(const std::string &path)
     return mkdir(path.c_str(), 0755) == 0;
 }
 
-std::unique_ptr<lite::Stream> MacOSXHost::openPrivate(const std::string &path)
+std::unique_ptr<legacy::Stream> MacOSXHost::openPrivate(const std::string &path)
 {
     unlink(path.c_str());   // one that is there would keep its own permissions
     const int made = ::open(path.c_str(), O_WRONLY | O_CREAT | O_EXCL, 0600);
@@ -133,7 +133,7 @@ std::unique_ptr<lite::Stream> MacOSXHost::openPrivate(const std::string &path)
     return open(path, true);
 }
 
-std::vector<lite::Host::Listed> MacOSXHost::list(const std::string &folder)
+std::vector<legacy::Host::Listed> MacOSXHost::list(const std::string &folder)
 {
     std::vector<Listed> out;
     DIR *all = opendir(folder.c_str());
@@ -147,7 +147,7 @@ std::vector<lite::Host::Listed> MacOSXHost::list(const std::string &folder)
 }
 
 // Looked at once it is open: this runs as root, and others may write to the folder a log is in.
-std::unique_ptr<lite::Stream> MacOSXHost::openLog(const std::string &path)
+std::unique_ptr<legacy::Stream> MacOSXHost::openLog(const std::string &path)
 {
     const int fd = ::open(path.c_str(), O_RDONLY | O_NOFOLLOW | O_NONBLOCK);
     struct stat s;
@@ -176,11 +176,11 @@ std::string MacOSXHost::systemVersion() const
     return std::string(at, std::strspn(at, "0123456789."));
 }
 
-std::unique_ptr<lite::Stream> MacOSXHost::connect(const std::string &server, int port, std::string *why) { return Tcp::connect(server, port, kPatience, why); }
+std::unique_ptr<legacy::Stream> MacOSXHost::connect(const std::string &server, int port, std::string *why) { return Tcp::connect(server, port, kPatience, why); }
 
-std::unique_ptr<lite::Stream> MacOSXHost::secured(std::unique_ptr<lite::Stream> plain, const std::string &server, std::string *why)
+std::unique_ptr<legacy::Stream> MacOSXHost::secured(std::unique_ptr<legacy::Stream> plain, const std::string &server, std::string *why)
 {
-    m_tls.gather = [](lite::RandomPool &random) {
+    m_tls.gather = [](legacy::RandomPool &random) {
         char bytes[32];
         const int f = ::open("/dev/urandom", O_RDONLY);
         if (f >= 0 && ::read(f, bytes, sizeof bytes) == long(sizeof bytes)) random.trust(bytes, sizeof bytes);
@@ -229,12 +229,12 @@ bool MacOSXHost::checksSigner(const InstallerSpec::Signer &signer, const std::st
 // What is in an archive is checked by AppInstaller, after it is unpacked and before it is put in place.
 std::string MacOSXHost::signerProblem(const std::string &file, const InstallerSpec::Signer &signer)
 {
-    return lite::Paths::extension(file) == ".pkg" ? CodeSign::package(file, signer.teamId) : std::string();
+    return legacy::Paths::extension(file) == ".pkg" ? CodeSign::package(file, signer.teamId) : std::string();
 }
 
 std::vector<std::string> MacOSXHost::commandLine(const RunRequest &request)
 {
-    const std::string extension = lite::Paths::extension(request.file);
+    const std::string extension = legacy::Paths::extension(request.file);
     if (extension == ".pkg") return packageLine(request.file);
     // As the agent runs them: without anybody's own settings.
     std::vector<std::string> line{"/usr/bin/osascript"};
@@ -261,7 +261,7 @@ void MacOSXHost::become(char *const *argv, const char *folder, int output)
 
 RunResult MacOSXHost::run(const RunRequest &request)
 {
-    if (AppInstaller::takes(lite::Paths::extension(request.file))) return AppInstaller(*this, request).install();
+    if (AppInstaller::takes(legacy::Paths::extension(request.file))) return AppInstaller(*this, request).install();
     return execute(commandLine(request), request.folder, request.timeoutSeconds, request.output);
 }
 
@@ -279,9 +279,9 @@ RunResult MacOSXHost::runInstalled(const RunRequest &request)
 bool MacOSXHost::replaces(const std::string &extension) const { return AppInstaller::takes(extension); }
 
 // Only to say which one it is: SystemWeb hands the whole of these settings to the system.
-lite::ProxySettings MacOSXHost::proxies() const
+legacy::ProxySettings MacOSXHost::proxies() const
 {
-    lite::ProxySettings found;
+    legacy::ProxySettings found;
     const CFDictionaryRef all = SCDynamicStoreCopyProxies(nullptr);
     if (!all) return found;
     const auto number = [all](CFStringRef key) {
@@ -294,7 +294,7 @@ lite::ProxySettings MacOSXHost::proxies() const
         return v && CFGetTypeID(v) == CFStringGetTypeID() && CFStringGetCString(static_cast<CFStringRef>(v), s, sizeof s, kCFStringEncodingUTF8) ? std::string(s) : std::string();
     };
     const std::string server = text(CFDictionaryGetValue(all, kSCPropNetProxiesHTTPProxy));
-    if (number(kSCPropNetProxiesHTTPEnable) && !server.empty()) found = lite::ProxySettings::fromWindows(server + ":" + std::to_string(number(kSCPropNetProxiesHTTPPort)), "");
+    if (number(kSCPropNetProxiesHTTPEnable) && !server.empty()) found = legacy::ProxySettings::fromWindows(server + ":" + std::to_string(number(kSCPropNetProxiesHTTPPort)), "");
     const void *list = CFDictionaryGetValue(all, kSCPropNetProxiesExceptionsList);
     const CFArrayRef exceptions = list && CFGetTypeID(list) == CFArrayGetTypeID() ? static_cast<CFArrayRef>(list) : nullptr;
     for (CFIndex i = 0; exceptions && i < CFArrayGetCount(exceptions); ++i) found.exceptions.push_back(text(CFArrayGetValueAtIndex(exceptions, i)));

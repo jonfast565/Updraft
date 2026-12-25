@@ -1,7 +1,7 @@
 #pragma once
 #include "ShareWindows.h"
 #include "WinInput.h"
-#include "updraft/lite/Screen.h"
+#include "updraft/legacy/Screen.h"
 
 #include <vector>
 #include <windows.h>
@@ -9,7 +9,7 @@
 namespace updraft::win9x {
 
 // The main screen of an old Windows for a desktop session: read with GDI, a strip at a time.
-class WinScreen : public lite::Screen {
+class WinScreen : public legacy::Screen {
 public:
     WinScreen() = default;
     ~WinScreen() override { forget(); }

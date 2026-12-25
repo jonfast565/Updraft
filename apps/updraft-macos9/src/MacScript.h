@@ -1,5 +1,5 @@
 #pragma once
-#include "updraft/lite/Host.h"
+#include "updraft/legacy/Host.h"
 
 #include <cstddef>
 #include <functional>
@@ -12,7 +12,7 @@ namespace updraft::macos9 {
 class MacScript {
 public:
     static constexpr std::size_t kMaxBytes = 256 * 1024;
-    static lite::RunResult run(const std::string &source, int timeoutSeconds, const std::function<void()> &idle);   // idle: called now and then meanwhile
+    static legacy::RunResult run(const std::string &source, int timeoutSeconds, const std::function<void()> &idle);   // idle: called now and then meanwhile
 };
 
 } // namespace updraft::macos9

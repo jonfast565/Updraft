@@ -10,7 +10,7 @@ if(NOT CMAKE_BUILD_TYPE)
 endif()
 # -Os lets a class's constructors share one body, which GCC 16.1 calls but does not write out for this system.
 add_compile_options($<$<COMPILE_LANGUAGE:CXX>:-fno-declone-ctor-dtor>)
-include("${CMAKE_CURRENT_LIST_DIR}/../../cmake/LiteCore.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/../../cmake/LegacyCore.cmake")
 
 option(UPDRAFT_APPEARANCE "The look of Mac OS 8 and 9 where it is there (PowerPC)" ON)
 option(UPDRAFT_TEST_SYSTEM6 "For tests: do on a newer Mac what is done on System 6" OFF)
@@ -32,7 +32,7 @@ add_application(Updraft CREATOR "UpDr" FILES
 if(_resources MATCHES "68k")   # it includes the other, which Retro68's rule does not see
   add_custom_command(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/updraft68k.r.rsrc.bin" APPEND DEPENDS "${CMAKE_CURRENT_LIST_DIR}/src/updraft.r")
 endif()
-target_link_libraries(Updraft PRIVATE updraft_lite_core)
+target_link_libraries(Updraft PRIVATE updraft_legacy_core)
 target_compile_definitions(Updraft PRIVATE UPDRAFT_VERSION="${UPDRAFT_CLIENT_VERSION}" UPDRAFT_PLATFORM="${_platform}"
   UPDRAFT_APPEARANCE=$<BOOL:${UPDRAFT_APPEARANCE}> $<$<BOOL:${UPDRAFT_TEST_SYSTEM6}>:UPDRAFT_TEST_SYSTEM6>)
 target_compile_options(Updraft PRIVATE -Wall -Wno-multichar -ffunction-sections -fdata-sections)
@@ -43,7 +43,7 @@ add_custom_command(TARGET Updraft POST_BUILD VERBATIM
   COMMAND Python3::Interpreter "${UPDRAFT_ROOT}/tools/oldsystems/check_storage.py" ${CMAKE_NM} "${_symbols}")
 if(UPDRAFT_M68K)
   add_custom_command(TARGET Updraft POST_BUILD VERBATIM
-    COMMAND Python3::Interpreter "${UPDRAFT_ROOT}/tests/lite/m68k/check_arithmetic.py" "${CMAKE_C_COMPILER}" "$<TARGET_FILE:lite_sodium>" "${sodium_SOURCE_DIR}/src/libsodium/include")
+    COMMAND Python3::Interpreter "${UPDRAFT_ROOT}/tests/legacy/m68k/check_arithmetic.py" "${CMAKE_C_COMPILER}" "$<TARGET_FILE:legacy_sodium>" "${sodium_SOURCE_DIR}/src/libsodium/include")
 endif()
 updraft_old_roots(Updraft "${CMAKE_CURRENT_BINARY_DIR}")
 # The Finder only looks for an application's icon when its file says it has one.

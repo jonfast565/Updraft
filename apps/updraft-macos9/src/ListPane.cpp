@@ -19,7 +19,7 @@ void ListPane::place(const Rect &frame)
     m_bar.place(frame);
 }
 
-void ListPane::fill(const std::vector<lite::Contents::Column> &columns, std::vector<lite::Contents::Row> rows, int chosen, bool choose)
+void ListPane::fill(const std::vector<legacy::Contents::Column> &columns, std::vector<legacy::Contents::Row> rows, int chosen, bool choose)
 {
     m_columns = columns;
     m_rows = std::move(rows);
@@ -42,7 +42,7 @@ void ListPane::drawHeadings(bool active) const
     const ButtonLook look = {active ? kActive : kInactive, 0, 0};
     const int width = m_frame.right - ScrollBar::kWidth - m_frame.left - 1;
     int left = m_frame.left + 1, share = 0;
-    for (const lite::Contents::Column &c : m_columns) {
+    for (const legacy::Contents::Column &c : m_columns) {
         share += c.percent;
         const int right = m_frame.left + 1 + width * share / 100;
         const Rect heading = {short(m_frame.top + 1), short(left), short(m_frame.top + kRow), short(right)};

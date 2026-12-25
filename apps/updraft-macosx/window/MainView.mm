@@ -3,10 +3,10 @@
 #include "Controller.h"
 #include "ShelfView.h"
 
-using updraft::lite::Contents;
-using updraft::lite::View;
-using Action = updraft::lite::Contents::Action;
-using Tab = updraft::lite::Contents::Tab;
+using updraft::legacy::Contents;
+using updraft::legacy::View;
+using Action = updraft::legacy::Contents::Action;
+using Tab = updraft::legacy::Contents::Tab;
 
 @implementation MainView
 
@@ -257,7 +257,7 @@ using Tab = updraft::lite::Contents::Tab;
 - (void)showProgress
 {
     const Contents *contents = [m_controller contents];
-    const updraft::lite::Bars &bars = contents->bars();
+    const updraft::legacy::Bars &bars = contents->bars();
     const bool busy = contents->isBusy(), two = busy && bars.several();
     [m_status setStringValue:[MainView string:contents->status()]];
     [m_status setFrameOrigin:NSMakePoint(17, two ? 39 : 25)];

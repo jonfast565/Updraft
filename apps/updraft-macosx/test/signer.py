@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""signer.py SIGNER WORK: made-up signed Windows programs against lite::Authenticode, which the client for Windows 95 uses.
+"""signer.py SIGNER WORK: made-up signed Windows programs against legacy::Authenticode, which the client for Windows 95 uses.
 SIGNER is build/macosx-native/signer; WORK a new folder. Needs openssl. Our own authority signs, stamps the time and answers
 for what it revoked, on a local port.
 signer.py --sign PROGRAM WORK HOST:PORT: only signs a program, as WORK/signed.exe; WORK/www is for that address, WORK/lists for the client."""

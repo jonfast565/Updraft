@@ -12,7 +12,7 @@ namespace {
 constexpr long kRootParent = 1;     // the parent of every volume's top folder
 constexpr long kRootFolder = 2;
 
-class OpenFork : public lite::Stream {
+class OpenFork : public legacy::Stream {
 public:
     OpenFork(short ref, short volume, bool writing) : m_ref(ref), m_volume(volume), m_writing(writing) {}
     ~OpenFork() override { if (m_ref) FSClose(m_ref); }
@@ -55,7 +55,7 @@ OSErr MacFile::spec(const std::string &path, FSSpec *out)
     return Hfs::spec(0, 0, name, out);
 }
 
-std::unique_ptr<lite::Stream> MacFile::open(const FSSpec &where, Fork fork, bool write)
+std::unique_ptr<legacy::Stream> MacFile::open(const FSSpec &where, Fork fork, bool write)
 {
     short ref = 0;
     if (Hfs::open(where, fork == Fork::Resource, write, &ref) != noErr) return nullptr;
@@ -135,9 +135,9 @@ bool MacFile::carry(const std::string &from, const std::string &to)
     return false;
 }
 
-std::vector<lite::Host::Listed> MacFile::list(const std::string &folder)
+std::vector<legacy::Host::Listed> MacFile::list(const std::string &folder)
 {
-    std::vector<lite::Host::Listed> out;
+    std::vector<legacy::Host::Listed> out;
     FSSpec s;
     if (spec(folder, &s) != noErr) return out;
     Str255 name;

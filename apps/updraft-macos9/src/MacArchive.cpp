@@ -2,8 +2,8 @@
 
 #include "MacFile.h"
 #include "MacSystem.h"
-#include "updraft/lite/Progress.h"
-#include "updraft/lite/Charset.h"
+#include "updraft/legacy/Progress.h"
+#include "updraft/legacy/Charset.h"
 
 #include <algorithm>
 #include <cstdint>
@@ -11,8 +11,8 @@
 
 namespace updraft::macos9 {
 
-using lite::Payload;
-using lite::StuffIt;
+using legacy::Payload;
+using legacy::StuffIt;
 
 OSErr MacFolder::item(const std::string &name, FSSpec *out) const
 {
@@ -97,7 +97,7 @@ public:
         m_folders.push_back({in.volume, made});
         return describe(e) ? std::string() : unwritten;
     }
-    std::unique_ptr<lite::Stream> fork(const StuffIt::Entry &, StuffIt::Fork which) override
+    std::unique_ptr<legacy::Stream> fork(const StuffIt::Entry &, StuffIt::Fork which) override
     {
         return MacFile::open(m_file, which == StuffIt::Fork::Data ? MacFile::Fork::Data : MacFile::Fork::Resource, true);
     }
@@ -124,9 +124,9 @@ private:
 
 } // namespace
 
-lite::RunResult MacArchive::install(lite::Host &host, const lite::RunRequest &request, const std::function<void()> &tick)
+legacy::RunResult MacArchive::install(legacy::Host &host, const legacy::RunRequest &request, const std::function<void()> &tick)
 {
-    const auto failed = [](std::string why) { return lite::RunResult{lite::RunResult::End::NotStarted, -1, std::move(why)}; };
+    const auto failed = [](std::string why) { return legacy::RunResult{legacy::RunResult::End::NotStarted, -1, std::move(why)}; };
     const std::string path = request.folder + ":Unpacked";
     FSSpec spec;
     MacFolder work, area, apps;
@@ -142,12 +142,12 @@ lite::RunResult MacArchive::install(lite::Host &host, const lite::RunRequest &re
     }
     area.empty();
     FlushVol(nullptr, area.volume);
-    return why.empty() ? lite::RunResult{lite::RunResult::End::Exited, 0, {}} : failed(why);
+    return why.empty() ? legacy::RunResult{legacy::RunResult::End::Exited, 0, {}} : failed(why);
 }
 
-std::string MacArchive::unpack(lite::Host &host, const lite::RunRequest &request, const MacFolder &to, const std::function<void()> &tick)
+std::string MacArchive::unpack(legacy::Host &host, const legacy::RunRequest &request, const MacFolder &to, const std::function<void()> &tick)
 {
-    const auto archive = lite::Progress::counted(host, host.open(request.file, false), request.size);
+    const auto archive = legacy::Progress::counted(host, host.open(request.file, false), request.size);
     if (!archive) return "Cannot open " + request.file;
     Writer writer(to);
     return StuffIt::unpack(*archive, writer, {}, tick);
@@ -163,7 +163,7 @@ std::string MacArchive::applications(const std::string &wanted, const MacFolder 
         *out = {volume, id};
     } else {
         FSSpec s;
-        const std::string path = lite::Charset::fromUtf8(wanted, lite::Charset::Name::MacRoman);
+        const std::string path = legacy::Charset::fromUtf8(wanted, legacy::Charset::Name::MacRoman);
         if (MacFile::spec(path, &s) != noErr || !MacFolder{s.vRefNum, s.parID}.enter(MacFile::text(s.name), out)) return "There is no folder " + path;
     }
     return out->volume == area.volume ? std::string() : "This client and the Applications folder must be on the same disk";

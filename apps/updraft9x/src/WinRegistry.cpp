@@ -6,7 +6,7 @@
 
 namespace updraft::win9x {
 
-using lite::RegValue;
+using legacy::RegValue;
 
 namespace {
 

@@ -2,8 +2,8 @@
 // client installs from it.
 #include "FleetServer.h"
 
-#include "../lite/LiteFixture.h"
-#include "../lite/SocketStream.h"
+#include "../legacy/LegacyFixture.h"
+#include "../legacy/SocketStream.h"
 #include "ServerConfig.h"
 #include "Sockets.h"
 #include "Utility.h"
@@ -24,7 +24,7 @@ using updraft::gopher::GopherServer;
 using updraft::test::FakeMachine;
 using updraft::test::TcpSocket;
 using Published = updraft::test::UpdateFolder;   // the signed folder, not the class that hands it out
-namespace lite = updraft::lite;
+namespace legacy = updraft::legacy;
 
 class TstUpdateFolder {
     using Connection = updraft::test::SocketStream;
@@ -73,7 +73,7 @@ public:
         const auto &u = f.server->updates();
         for (const std::string &url : {on("http", f.server->port(), "/updates"), on("http", u.httpPort(), "/updates"), on("gopher", u.gopherPort(), "/1/updates")}) {
             FakeMachine m;
-            m.onConnect = [](const std::string &server, int port, std::string *why) -> std::unique_ptr<lite::Stream> {
+            m.onConnect = [](const std::string &server, int port, std::string *why) -> std::unique_ptr<legacy::Stream> {
                 auto c = std::make_unique<Connection>();
                 if (c->open(server, port)) return c;
                 *why = "nobody answers";
@@ -81,7 +81,7 @@ public:
             };
             Json settings = f.u.settings();
             settings.set("source", Json().set("url", url));
-            lite::Engine e(m, f.u.config(settings), f.u.state());
+            legacy::Engine e(m, f.u.config(settings), f.u.state());
             std::string why;
             REQUIRE_MESSAGE(e.open(&why), why);
             REQUIRE_MESSAGE(e.check(&why), (url + ": " + why));

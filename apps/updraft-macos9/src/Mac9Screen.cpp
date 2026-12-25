@@ -4,7 +4,7 @@
 #include "MacSystem.h"
 #include "Question.h"
 #include "updraft/base/Text.h"
-#include "updraft/lite/Charset.h"
+#include "updraft/legacy/Charset.h"
 
 #include <LowMem.h>
 
@@ -12,7 +12,7 @@
 
 namespace updraft::macos9 {
 
-using Layout = lite::Screen::Layout;
+using Layout = legacy::Screen::Layout;
 
 // Black on white, without which CopyBits changes the colors. Nothing is drawn into it.
 class Mac9Screen::Port {
@@ -55,7 +55,7 @@ private:
     bool m_there = false;
 };
 
-lite::Screen::Answer Mac9Screen::ask(const Question &q)
+legacy::Screen::Answer Mac9Screen::ask(const Question &q)
 {
     const Nudge nudge;
     const InFront front(onEvent);
@@ -63,12 +63,12 @@ lite::Screen::Answer Mac9Screen::ask(const Question &q)
 }
 
 // An alert has room for 255 bytes: a longer text goes on in the next one.
-bool Mac9Screen::tell(const lite::Host::Notice &n)
+bool Mac9Screen::tell(const legacy::Host::Notice &n)
 {
     constexpr std::size_t kRoom = 240;
     const Nudge nudge;
     const InFront front(onEvent);
-    const auto shown = [](const std::string &s) { return base::Text::replaceAll(lite::Charset::display(s, lite::Charset::Name::MacRoman), "\n", "\r"); };
+    const auto shown = [](const std::string &s) { return base::Text::replaceAll(legacy::Charset::display(s, legacy::Charset::Name::MacRoman), "\n", "\r"); };
     const std::string title = shown(n.title), text = shown(n.text + "\n\nFrom " + n.who);
     for (std::size_t at = 0; at < text.size();) {
         std::size_t count = std::min(kRoom, text.size() - at);
@@ -108,7 +108,7 @@ std::uint64_t Mac9Screen::milliseconds() const { return std::uint64_t(TickCount(
 
 bool Mac9Screen::inject(const desk::InputEvent &event) { return m_input.inject(event, m_shape.width, m_shape.height); }
 
-lite::Screen::Shape Mac9Screen::shape()
+legacy::Screen::Shape Mac9Screen::shape()
 {
     const Rect &all = qd.screenBits.bounds;
     m_shape = {all.right - all.left, all.bottom - all.top, Layout::Bits1, {0xFFFFFF, 0}};

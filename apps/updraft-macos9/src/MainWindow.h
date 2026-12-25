@@ -4,32 +4,32 @@
 #include "NotesPane.h"
 #include "Question.h"
 #include "ShelfPane.h"
-#include "updraft/lite/Cli.h"
-#include "updraft/lite/Contents.h"
+#include "updraft/legacy/Cli.h"
+#include "updraft/legacy/Contents.h"
 
 #include <string>
 #include <vector>
 
 namespace updraft::macos9 {
 
-// The one window: Mac OS 9's own controls, filled from lite::Contents.
+// The one window: Mac OS 9's own controls, filled from legacy::Contents.
 class MainWindow {
 public:
     static constexpr short kSubjects = 136;          // the menu of subjects for a request for help
-    using Action = lite::Contents::Action;
+    using Action = legacy::Contents::Action;
 
-    MainWindow(lite::Cli &cli, lite::Host &host, const std::string &folder);
+    MainWindow(legacy::Cli &cli, legacy::Host &host, const std::string &folder);
 
     void act(Action action);                        // asks first where it has to, and waits for its end
-    void filter(lite::Contents::Filter filter);     // the history
+    void filter(legacy::Contents::Filter filter);     // the history
     void find();                                    // in the open tab; This Computer has nothing to find, so it looks for software
     void copy() const;                              // the chosen entry of the history
     bool canCopy() const { return !copied().empty(); }
-    const lite::Contents &contents() const { return m_contents; }
+    const legacy::Contents &contents() const { return m_contents; }
     bool can(Action action) const { return m_contents.can(action) && (action != Action::End || m_tab == Tab::Programs); }
     void askForHelp(int subject);
     void idle();                                    // looks again at the programs while their tab is open
-    void step(const lite::Step &step) { m_contents.bars().step(step); }
+    void step(const legacy::Step &step) { m_contents.bars().step(step); }
     void progress(int percent);                     // of what it is doing
     void working(const std::string &what);          // the engine says what it is doing
 
@@ -41,7 +41,7 @@ public:
     ShelfPane &shelf();                             // brings it to the front
 
 private:
-    using Tab = lite::Contents::Tab;
+    using Tab = legacy::Contents::Tab;
     struct Button { Action action; ControlHandle control; };
 
     void addTabs();
@@ -60,9 +60,9 @@ private:
     std::string copied() const { return m_tab == Tab::History ? m_contents.copied(m_list.chosen()) : std::string(); }
     void drawIcon() const;
 
-    lite::Cli &m_cli;
+    legacy::Cli &m_cli;
     Question::Clock m_now;
-    lite::Contents m_contents;
+    legacy::Contents m_contents;
     Tab m_tab = Tab::Updates;
     bool m_active = true;
     WindowPtr m_window;
@@ -71,7 +71,7 @@ private:
     Button m_buttons[3];
     ListPane m_list;
     MacPrograms m_programs;
-    std::vector<lite::Contents::Row> m_running;      // the programs that the list shows
+    std::vector<legacy::Contents::Row> m_running;      // the programs that the list shows
     unsigned long m_nextLook = 0;                    // in ticks
     NotesPane m_notes;
     ShelfPane m_shelf;

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """check_no_keys.py NM PROGRAM: fails when a program for an old system could make a key or a random number for one.
 
-Those systems have no random source fit for keys (libs/lite/cross/NoRandom.h). A computer's own key is worked out from the enrolment
-code and the server's random bytes (lite::Membership), which takes the one function in WORKS_ONE_OUT. The linker
+Those systems have no random source fit for keys (libs/legacy/cross/NoRandom.h). A computer's own key is worked out from the enrolment
+code and the server's random bytes (legacy::Membership), which takes the one function in WORKS_ONE_OUT. The linker
 drops what is not used; this proves it, from the program's symbols before they are stripped.
 """
 import re

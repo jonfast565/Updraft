@@ -10,8 +10,8 @@
 #include "SystemRandom.h"
 #include "Winsock.h"
 #include "updraft/base/Text.h"
-#include "updraft/lite/Charset.h"
-#include "updraft/lite/Files.h"
+#include "updraft/legacy/Charset.h"
+#include "updraft/legacy/Files.h"
 
 #include <algorithm>
 #include <cstring>
@@ -21,9 +21,9 @@
 
 namespace updraft::win9x {
 
-using lite::Files;
-using lite::RunRequest;
-using lite::RunResult;
+using legacy::Files;
+using legacy::RunRequest;
+using legacy::RunResult;
 
 namespace {
 
@@ -107,7 +107,7 @@ private:
 
 bool Win9xHost::tell(const Notice &n)
 {
-    const auto shown = [this](const std::string &text) { return lite::Charset::display(text, charset()); };
+    const auto shown = [this](const std::string &text) { return legacy::Charset::display(text, charset()); };
     return TimedBox::closed(shown("Message from " + n.who), base::Text::replaceAll(shown(n.title + "\n\n" + n.text), "\n", "\r\n"), n.seconds);
 }
 
@@ -178,14 +178,14 @@ bool Win9xHost::makeFolder(const std::string &path)
     return CreateDirectoryA(path.c_str(), nullptr) != 0;
 }
 
-std::unique_ptr<lite::Stream> Win9xHost::openPrivate(const std::string &path)
+std::unique_ptr<legacy::Stream> Win9xHost::openPrivate(const std::string &path)
 {
     const HANDLE made = NtSystem::createPrivate(path);
     if (made != INVALID_HANDLE_VALUE) CloseHandle(made);   // written through the usual way: opening it to write keeps its permissions
     return open(path, true);
 }
 
-std::vector<lite::Host::Listed> Win9xHost::list(const std::string &folder)
+std::vector<legacy::Host::Listed> Win9xHost::list(const std::string &folder)
 {
     std::vector<Listed> out;
     WIN32_FIND_DATAA f;
@@ -201,7 +201,7 @@ std::vector<lite::Host::Listed> Win9xHost::list(const std::string &folder)
 }
 
 // Looked at once it is open, so nobody can put a link there in between.
-std::unique_ptr<lite::Stream> Win9xHost::openLog(const std::string &path)
+std::unique_ptr<legacy::Stream> Win9xHost::openLog(const std::string &path)
 {
     const HANDLE h = CreateFileA(path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, NtSystem::version() >= 5 ? FILE_FLAG_OPEN_REPARSE_POINT : 0, nullptr);
     if (h == INVALID_HANDLE_VALUE) return nullptr;
@@ -222,7 +222,7 @@ std::string Win9xHost::printed(const std::string &output) const
 {
     std::string text = output;
     if (!text.empty()) OemToCharBuffA(text.data(), text.data(), DWORD(text.size()));
-    return lite::Charset::toUtf8(text, charset());
+    return legacy::Charset::toUtf8(text, charset());
 }
 
 std::string Win9xHost::systemVersion() const
@@ -233,7 +233,7 @@ std::string Win9xHost::systemVersion() const
     return nt ? number + "." + std::to_string(v >> 16) : number;
 }
 
-std::unique_ptr<lite::Stream> Win9xHost::connect(const std::string &server, int port, std::string *why)
+std::unique_ptr<legacy::Stream> Win9xHost::connect(const std::string &server, int port, std::string *why)
 {
     return Winsock::connect(server, port, kPatience, [this] { return goesOn(); }, why);
 }
@@ -289,7 +289,7 @@ Win9xHost::Ended Win9xHost::start(std::string line, const RunRequest &request, b
 
 RunResult Win9xHost::run(const RunRequest &request)
 {
-    const std::string extension = lite::Paths::extension(request.file);
+    const std::string extension = legacy::Paths::extension(request.file);
     if (extension != ".bat" && extension != ".cmd") return runProgram(request);
     return UPDRAFT_NT_SCRIPTS ? runCommandScript(request) : runScript(request);
 }
@@ -297,14 +297,14 @@ RunResult Win9xHost::run(const RunRequest &request)
 RunResult Win9xHost::runInstalled(const RunRequest &request)
 {
     if (GetFileAttributesA(request.file.c_str()) == INVALID_FILE_ATTRIBUTES) return {RunResult::End::NotStarted, -1, request.file + " is not on this computer"};
-    const std::string extension = lite::Paths::extension(request.file);
+    const std::string extension = legacy::Paths::extension(request.file);
     if (extension == ".bat" || extension == ".cmd")
         if (std::string why = BatchWrapper::refusal(request.args); !why.empty()) return {RunResult::End::NotStarted, -1, std::move(why)};
     const RunResult r = run(request);
     return r.end == RunResult::End::Unknown ? RunResult{r.end, -1, "Windows cannot tell how it ended"} : r;
 }
 
-lite::ProxySettings Win9xHost::proxies() const { return SystemProxy::read(); }
+legacy::ProxySettings Win9xHost::proxies() const { return SystemProxy::read(); }
 bool Win9xHost::secure() const { return NtWeb::there(); }
 // Windows before Vista does not know the signatures of today, so programs are checked here.
 bool Win9xHost::checksSigner(const InstallerSpec::Signer &signer, const std::string &extension) const
@@ -315,16 +315,16 @@ bool Win9xHost::checksSigner(const InstallerSpec::Signer &signer, const std::str
 std::string Win9xHost::signerProblem(const std::string &file, const InstallerSpec::Signer &signer)
 {
     constexpr int kVista = 6;
-    const bool ours = lite::Paths::extension(file) == ".exe" && !(NtSigner::there() && NtSystem::version() >= kVista);
-    return ours ? lite::Authenticode(*this, programFolder()).problem(file, signer.subject) : NtSigner::problem(file, signer.subject);
+    const bool ours = legacy::Paths::extension(file) == ".exe" && !(NtSigner::there() && NtSystem::version() >= kVista);
+    return ours ? legacy::Authenticode(*this, programFolder()).problem(file, signer.subject) : NtSigner::problem(file, signer.subject);
 }
 
-std::unique_ptr<lite::Stream> Win9xHost::fetch(const lite::Address &file, const std::optional<lite::Proxy> &proxy, Answer *answer, std::string *why)
+std::unique_ptr<legacy::Stream> Win9xHost::fetch(const legacy::Address &file, const std::optional<legacy::Proxy> &proxy, Answer *answer, std::string *why)
 {
     return NtWeb::fetch(file, proxy, kPatience, answer, why);
 }
 
-std::unique_ptr<lite::Stream> Win9xHost::secured(std::unique_ptr<lite::Stream> plain, const std::string &server, std::string *why)
+std::unique_ptr<legacy::Stream> Win9xHost::secured(std::unique_ptr<legacy::Stream> plain, const std::string &server, std::string *why)
 {
     m_tls.gather = &SystemRandom::gather;
     m_tls.clock = &SystemRandom::clock;

@@ -11,7 +11,7 @@
 #include "updraft/fleet_ui/SettingName.h"
 #include "updraft/fleet_ui/SettingShape.h"
 #include "updraft/keys/KeyRing.h"
-#include "updraft/lite/Config.h"
+#include "updraft/legacy/Config.h"
 
 #include <QClipboard>
 #include <QGuiApplication>
@@ -373,7 +373,7 @@ public:
 #endif
             std::string why;
             if (old) {
-                const auto c = lite::Config::fromJson(text, lite::Paths(lite::Paths::Style::Windows), &why);
+                const auto c = legacy::Config::fromJson(text, legacy::Paths(legacy::Paths::Style::Windows), &why);
                 REQUIRE_MESSAGE(c, why);
                 REQUIRE((c->report.commands && c->report.identify));
                 REQUIRE((c->enrolCode == code.toStdString() && c->report.server->text() == "http://127.0.0.1:" + std::to_string(b.s->server().oldClientsPort())));

@@ -1,12 +1,12 @@
-// updraft9x.exe (Windows 3.1 to Me) and updraftnt.exe (NT 3.1 to 8.1): the verbs of lite::Cli. The window (Updraft.exe) starts it
+// updraft9x.exe (Windows 3.1 to Me) and updraftnt.exe (NT 3.1 to 8.1): the verbs of legacy::Cli. The window (Updraft.exe) starts it
 // and reads status.ini; a person can use it from a DOS prompt too. Settings, records and private copies are in its folder.
 #include "NoRandom.h"
 #include "NtService.h"
 #include "NtSystem.h"
 #include "TakeOver.h"
 #include "Win9xHost.h"
-#include "updraft/lite/Cli.h"
-#include "updraft/lite/Files.h"
+#include "updraft/legacy/Cli.h"
+#include "updraft/legacy/Files.h"
 
 #include <cstdio>
 #include <string>
@@ -21,15 +21,15 @@ public:
 
     static int start(const Words &words)
     {
-        if (const std::string why = win9x::NtSystem::wrongProgram(); !why.empty()) return end(why, lite::Cli::Failed);
+        if (const std::string why = win9x::NtSystem::wrongProgram(); !why.empty()) return end(why, legacy::Cli::Failed);
         int code = 0;
-        if (lite::Cli::answersVersion(words, &code)) return code;
+        if (legacy::Cli::answersVersion(words, &code)) return code;
         if (words.size() == 2 && words[0] == "take-over") return takeOver(words);
         const std::string verb = words.size() == 1 ? words[0] : std::string();
         if (win9x::NtService::there() && verb == "service") return ended(win9x::NtService::serve([] { once({"check"}); }));
         if (win9x::NtService::there() && verb == "service-remove") return ended(win9x::NtService::remove());
         if (win9x::NtService::there() && verb == "service-restart") return ended(win9x::NtService::restart());
-        if (const std::string why = win9x::Win9xHost::distrust(win9x::Win9xHost::programFolder()); !why.empty()) return end(why, lite::Cli::Exposed);
+        if (const std::string why = win9x::Win9xHost::distrust(win9x::Win9xHost::programFolder()); !why.empty()) return end(why, legacy::Cli::Exposed);
         if (win9x::NtService::there() && verb == "service-install") return ended(win9x::NtService::install());
         return once(words);
     }
@@ -81,7 +81,7 @@ private:
     static int takeOver(const Words &words)
     {
         const std::string folder = win9x::TakeOver::folder();
-        if (folder.empty()) return end("Updraft does this by itself", lite::Cli::Usage);
+        if (folder.empty()) return end("Updraft does this by itself", legacy::Cli::Usage);
         constexpr int kPatience = 60;   // seconds, for the old client to end
         const win9x::TakeOver::Window window(folder);
         return in(folder, words, kPatience);
@@ -89,24 +89,24 @@ private:
 
     static int in(const std::string &folder, const Words &words, int patience)
     {
-        if (const std::string why = win9x::Win9xHost::distrust(folder); !why.empty()) return end(why, lite::Cli::Exposed);
+        if (const std::string why = win9x::Win9xHost::distrust(folder); !why.empty()) return end(why, legacy::Cli::Exposed);
         const Lock lock(patience);
-        if (!lock) return end("Updraft is already running", lite::Cli::Busy);
+        if (!lock) return end("Updraft is already running", legacy::Cli::Busy);
         win9x::Win9xHost host;
-        lite::Cli cli(host, folder);
+        legacy::Cli cli(host, folder);
         const int code = cli.run(words);
         std::fputs(cli.output().c_str(), stdout);
         std::string why;
-        if (code == lite::Cli::Usage || lite::Files::write(host, folder + "\\status.ini", cli.view().ini(), &why)) return code;
-        return end(why, lite::Cli::NoAccess);
+        if (code == legacy::Cli::Usage || legacy::Files::write(host, folder + "\\status.ini", cli.view().ini(), &why)) return code;
+        return end(why, legacy::Cli::NoAccess);
     }
-    static int end(const std::string &why, lite::Cli::Exit code) { std::puts(why.c_str()); return int(code); }
-    static int ended(const std::string &why) { return why.empty() ? int(lite::Cli::Ok) : end(why, lite::Cli::Failed); }
+    static int end(const std::string &why, legacy::Cli::Exit code) { std::puts(why.c_str()); return int(code); }
+    static int ended(const std::string &why) { return why.empty() ? int(legacy::Cli::Ok) : end(why, legacy::Cli::Failed); }
 };
 
 int main(int argc, char **argv)
 {
-    lite::NoRandom::install();
+    legacy::NoRandom::install();
     SetErrorMode(SEM_FAILCRITICALERRORS);   // no CD in the drive is an answer, not a message box
     return Client::start(Client::Words(argv + 1, argv + argc));
 }

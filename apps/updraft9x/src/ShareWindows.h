@@ -1,5 +1,5 @@
 #pragma once
-#include "updraft/lite/Screen.h"
+#include "updraft/legacy/Screen.h"
 
 #include <windows.h>
 
@@ -8,16 +8,16 @@ namespace updraft::win9x {
 // "Kim wants to see and control this screen": Deny is what Return and Escape do.
 class ShareQuestion {
 public:
-    static lite::Screen::Answer ask(const lite::Screen::Question &question);
+    static legacy::Screen::Answer ask(const legacy::Screen::Question &question);
 
 private:
-    explicit ShareQuestion(const lite::Screen::Question &q) : m_question(q), m_began(GetTickCount()) {}
+    explicit ShareQuestion(const legacy::Screen::Question &q) : m_question(q), m_began(GetTickCount()) {}
     static INT_PTR CALLBACK received(HWND window, UINT message, WPARAM w, LPARAM l);
     void setUp();
     void count();
     int left() const;   // seconds
 
-    const lite::Screen::Question &m_question;
+    const legacy::Screen::Question &m_question;
     DWORD m_began;
     HWND m_window = nullptr;
 };
@@ -26,7 +26,7 @@ private:
 class ShareBanner {
 public:
     ~ShareBanner() { hide(); }
-    void show(const lite::Screen::Banner &banner);
+    void show(const legacy::Screen::Banner &banner);
     void hide();
     void refresh();                        // it stays on top, and on the screen
     bool takes(MSG &message) const { return m_window && IsDialogMessageA(m_window, &message); }
@@ -38,7 +38,7 @@ private:
     void drag();
     void place(int x, int y);
 
-    lite::Screen::Banner m_shown;
+    legacy::Screen::Banner m_shown;
     HWND m_window = nullptr;
     POINT m_grip = {};                     // where in the window the mouse holds it
     DWORD m_raised = 0;

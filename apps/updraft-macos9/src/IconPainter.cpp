@@ -2,8 +2,8 @@
 
 #include "Ink.h"
 #include "MacSystem.h"
-#include "updraft/lite/Files.h"
-#include "updraft/lite/SoftwareIcons.h"
+#include "updraft/legacy/Files.h"
+#include "updraft/legacy/SoftwareIcons.h"
 
 #include <vector>
 
@@ -11,7 +11,7 @@
 
 namespace updraft::macos9 {
 
-using lite::SoftwareIcons;
+using legacy::SoftwareIcons;
 
 namespace {
 constexpr short kDither = 64;   // Apple's ditherCopy, which Retro68's headers leave out
@@ -21,21 +21,21 @@ constexpr int kPixMap = 0x8000;
 
 bool IconPainter::colors() { return MacSystem::color() && !MacSystem::before7(); }   // System 7 brought pixels of 32 bits to all of them
 
-const std::string &IconPainter::bytes(const lite::View::Package &p)
+const std::string &IconPainter::bytes(const legacy::View::Package &p)
 {
     const std::string key = p.icon + p.top;
     if (const auto it = m_kept.find(key); it != m_kept.end()) return it->second;
     if (m_kept.size() >= kMost) m_kept.clear();
-    const lite::Paths paths = m_host.paths();
+    const legacy::Paths paths = m_host.paths();
     std::string why, file;
     if (!p.icon.empty()) {
         const std::string path = paths.join(paths.join(m_folder, SoftwareIcons::kFolder), SoftwareIcons::file(p.icon));
-        if (lite::Files::exists(m_host, path)) file = lite::Files::read(m_host, path, SoftwareIcon::kPlainBytes, &why).value_or(std::string());
+        if (legacy::Files::exists(m_host, path)) file = legacy::Files::read(m_host, path, SoftwareIcon::kPlainBytes, &why).value_or(std::string());
     }
     return m_kept[key] = SoftwareIcons::picture(file, p.icon, p.top);
 }
 
-void IconPainter::draw(const lite::View::Package &package, int side, Point at, RGBColor paper)
+void IconPainter::draw(const legacy::View::Package &package, int side, Point at, RGBColor paper)
 {
     const std::string &picture = bytes(package);
     colors() ? colored(picture, side, at, paper) : dotted(picture, side, at);

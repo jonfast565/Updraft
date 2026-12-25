@@ -5,11 +5,11 @@
 #include "SigningBench.h"
 #include "TestCatalogue.h"
 
-#include "../lite/LiteFixture.h"
-#include "../lite/SocketStream.h"
+#include "../legacy/LegacyFixture.h"
+#include "../legacy/SocketStream.h"
 #include "updraft/certs/MachineVouch.h"
 #include "updraft/keys/KeyRing.h"
-#include "updraft/lite/Cli.h"
+#include "updraft/legacy/Cli.h"
 #include "updraft/model/EnrolCode.h"
 #include "updraft/sealed_script/PageReader.h"
 
@@ -22,7 +22,7 @@ using base::Crypto;
 using base::Fs;
 using base::Json;
 using base::Time;
-using lite::Cli;
+using legacy::Cli;
 
 struct OldBench : SigningBench {
     std::string sam = fleet.person("sam", {"enrol", "protected-settings"});
@@ -97,7 +97,7 @@ struct OldPc {
     std::string folder, line;       // `line`: all that went over the network
     int code = -1;
     std::string output, error;
-    lite::View view;
+    legacy::View view;
     std::vector<std::string> sent;  // each connection's bytes, both ways
     OldPc(OldBench &b, const std::string &name, const std::string &enrolCode, Json more = Json::Object{}) : folder(b.dir.path() + "/" + name)
     {

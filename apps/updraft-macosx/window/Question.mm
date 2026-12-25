@@ -3,7 +3,7 @@
 #include "MainView.h"
 #include "updraft/base/Time.h"
 
-using updraft::lite::Contents;
+using updraft::legacy::Contents;
 
 @interface Question (Private)
 - (id)initFor:(const Contents::Question &)question about:(Contents::Action)action;

@@ -1,12 +1,12 @@
 // The screen of an old computer in the console: the real fleet server with its relay and its port for old systems, the real client code
 // in front of a pretended screen, and the console's own end of the session.
-#include "../lite/PretendScreen.h"
+#include "../legacy/PretendScreen.h"
 #include "OldMembers.h"
 
 #include "updraft/desk/ViewerSession.h"
 #include "updraft/desk_net/RelayLink.h"
 #include "updraft/fleet/DesktopGrant.h"
-#include "updraft/lite/Desk.h"
+#include "updraft/legacy/Desk.h"
 #include "updraft/model/MachineKey.h"
 #include "updraft/model/SealedPost.h"
 
@@ -25,7 +25,7 @@ using desk::ViewerSession;
 using fleet::Command;
 using fleet::CommandAction;
 using fleet::DesktopGrant;
-using lite::Cli;
+using legacy::Cli;
 using test::OldPc;
 
 class TstOldDesktop {
@@ -320,7 +320,7 @@ public:
             return b.result(id) + (b.screen.asked.empty() ? "" : ", asked");
         };
         const auto see = DesktopGrant::Scope::View, control = DesktopGrant::Scope::Control;
-        using Answer = lite::Screen::Answer;
+        using Answer = legacy::Screen::Answer;
         UPDRAFT_COMPARE(asks(Json::Object{}, see), std::string("refused desktop-off"));
         UPDRAFT_COMPARE(asks(on(false), control), std::string("refused control-off"));
         UPDRAFT_COMPARE(asks(on(true), see, [](Bench &b) { b.screen.answer = Answer::Denied; }), std::string("refused denied, asked"));
@@ -341,16 +341,16 @@ public:
         b.wait();
         const Json envelopes = Json(Json::Array{*Json::parse(fleet::CommandSigner::sign(b.desktop(DesktopGrant::Scope::View, Crypto::randomBytes(32)), b.kim))});
         std::string why;
-        const lite::Paths paths = b.pc.m.paths();
-        const auto config = lite::Config::fromJson(b.pc.config(), paths, &why);
+        const legacy::Paths paths = b.pc.m.paths();
+        const auto config = legacy::Config::fromJson(b.pc.config(), paths, &why);
         REQUIRE_MESSAGE(config, why);
-        auto state = *lite::State::fromJson(b.pc.state().dump(), &why);
+        auto state = *legacy::State::fromJson(b.pc.state().dump(), &why);
         const Trust trust = b.now();
-        lite::Commands commands(b.pc.m, *config, state, trust, b.machine, b.pc.folder, [](std::string *) { return true; });
+        legacy::Commands commands(b.pc.m, *config, state, trust, b.machine, b.pc.folder, [](std::string *) { return true; });
         commands.take(envelopes);
         REQUIRE(commands.waiting());
         int asked = 0;
-        const auto run = [&] { commands.run({{}, {}, {}, {}, {}, [&](const Command &, const fleet::SignedBy &, std::string *) { ++asked; return lite::Commands::Outcome{"applied", ""}; }}); };
+        const auto run = [&] { commands.run({{}, {}, {}, {}, {}, [&](const Command &, const fleet::SignedBy &, std::string *) { ++asked; return legacy::Commands::Outcome{"applied", ""}; }}); };
         run();
         commands.take(envelopes);
         REQUIRE(!commands.waiting());
@@ -359,7 +359,7 @@ public:
 
         // Nor when somebody forgot to write it down: no serial, no key.
         state.commands.used.clear();
-        lite::Desk again(b.pc.m, config->desktop, state, b.machine);
+        legacy::Desk again(b.pc.m, config->desktop, state, b.machine);
         const auto v = fleet::CommandVerifier::verify(envelopes[std::size_t(0)].dump(), trust, {b.machine, {}, b.pc.m.now(), {}, {}});
         REQUIRE(v.command);
         const auto end = again.run(*v.command, v.signedBy, "ticket", [](const std::string &, const Json &, int *, Json *) -> std::string { REQUIRE(false); return {}; });
@@ -368,7 +368,7 @@ public:
         // And a computer whose signatures take so long that the viewer would give up says so before it asks anybody.
         state.commands.used[v.command->account] = v.command->serial;
         const std::size_t before = b.screen.asked.size();
-        const auto slow = lite::Desk(b.pc.m, config->desktop, state, b.machine, 13).run(*v.command, v.signedBy, "ticket", [](const std::string &, const Json &, int *, Json *) -> std::string { REQUIRE(false); return {}; });
+        const auto slow = legacy::Desk(b.pc.m, config->desktop, state, b.machine, 13).run(*v.command, v.signedBy, "ticket", [](const std::string &, const Json &, int *, Json *) -> std::string { REQUIRE(false); return {}; });
         REQUIRE((slow.outcome == "refused" && slow.code == "view-unsupported" && slow.detail.find("13 seconds") != std::string::npos));
         UPDRAFT_COMPARE(b.screen.asked.size(), before);
     }

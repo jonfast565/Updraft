@@ -2,7 +2,7 @@
 
 #include "MacFile.h"
 #include "MacSystem.h"
-#include "updraft/lite/MacBinary.h"
+#include "updraft/legacy/MacBinary.h"
 
 #include <algorithm>
 #include <memory>
@@ -17,10 +17,10 @@ namespace {
 // Reads a file from front to back, keeping count.
 class Forward {
 public:
-    explicit Forward(std::unique_ptr<lite::Stream> in) : m_in(std::move(in)), m_block(32 * 1024) {}
+    explicit Forward(std::unique_ptr<legacy::Stream> in) : m_in(std::move(in)), m_block(32 * 1024) {}
 
     // The next `count` bytes to `out`, or past them when it is null.
-    bool pass(std::int64_t count, lite::Stream *out)
+    bool pass(std::int64_t count, legacy::Stream *out)
     {
         while (count > 0) {
             const std::ptrdiff_t n = m_in->read(m_block.data(), std::size_t(std::min<std::int64_t>(count, std::int64_t(m_block.size()))));
@@ -30,7 +30,7 @@ public:
         }
         return true;
     }
-    bool part(std::uint32_t at, std::uint32_t size, lite::Stream *out)
+    bool part(std::uint32_t at, std::uint32_t size, legacy::Stream *out)
     {
         return out && pass(std::int64_t(at) - m_at, nullptr) && pass(size, out) && out->finish();
     }
@@ -44,7 +44,7 @@ public:
     }
 
 private:
-    std::unique_ptr<lite::Stream> m_in;
+    std::unique_ptr<legacy::Stream> m_in;
     std::vector<char> m_block;
     std::int64_t m_at = 0;
 };
@@ -57,7 +57,7 @@ std::string MacApplication::unpack(const std::string &from, const FSSpec &where,
     if (MacFile::spec(from, &source) != noErr) return "The installer is gone";
     Forward in(MacFile::open(source, MacFile::Fork::Data, false));
     std::string why;
-    const auto file = lite::MacBinary::parse(in.first(lite::MacBinary::kHeader), MacFile::dataSize(source), &why);
+    const auto file = legacy::MacBinary::parse(in.first(legacy::MacBinary::kHeader), MacFile::dataSize(source), &why);
     if (!file) return why;
     if (applicationOnly && file->type != 'APPL') return "Not an application";
     if (Hfs::create(to, file->creator, file->type) != noErr) return "Cannot write the installer (is the disk full?)";
@@ -72,9 +72,9 @@ std::string MacApplication::unpack(const std::string &from, const FSSpec &where,
     return "Cannot write the installer (is the disk full?)";
 }
 
-lite::RunResult MacApplication::open(const lite::RunRequest &request)
+legacy::RunResult MacApplication::open(const legacy::RunRequest &request)
 {
-    lite::RunResult result;
+    legacy::RunResult result;
     FSSpec spec;
     const OSErr there = MacFile::spec(request.folder + ":Installer", &spec);
     if (there == noErr && Hfs::remove(spec) != noErr) { result.error = "The last installer is still open"; return result; }
@@ -85,9 +85,9 @@ lite::RunResult MacApplication::open(const lite::RunRequest &request)
     return start(spec);
 }
 
-lite::RunResult MacApplication::start(FSSpec spec)
+legacy::RunResult MacApplication::start(FSSpec spec)
 {
-    lite::RunResult result;
+    legacy::RunResult result;
     if (MacSystem::before7()) { result.error = "System 6 cannot open an application for Updraft: publish it as an archive (.sit)"; return result; }
     constexpr LaunchFlags kNoFileFlags = 0x0800;   // use the application's own
     LaunchParamBlockRec launch = {};
@@ -96,7 +96,7 @@ lite::RunResult MacApplication::start(FSSpec spec)
     launch.launchControlFlags = launchContinue | kNoFileFlags;
     launch.launchAppSpec = &spec;
     const OSErr e = LaunchApplication(&launch);
-    if (e == noErr) result.end = lite::RunResult::End::Unknown;
+    if (e == noErr) result.end = legacy::RunResult::End::Unknown;
     else result.error = e == memFullErr ? "Not enough memory: quit other applications" : "Mac OS could not open it (error " + std::to_string(e) + ")";
     return result;
 }

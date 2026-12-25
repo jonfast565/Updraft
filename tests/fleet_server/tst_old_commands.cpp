@@ -16,8 +16,8 @@ using base::Time;
 using bundle::BundleReader;
 using fleet::Command;
 using fleet::CommandAction;
-using lite::Cli;
-using lite::RunResult;
+using legacy::Cli;
+using legacy::RunResult;
 using test::OldPc;
 
 class TstOldCommands {
@@ -42,7 +42,7 @@ class TstOldCommands {
         void prints(const std::string &text, int exitCode = 0)
         {
             pc.m.result.exitCode = exitCode;
-            pc.m.onRun = [text](const lite::RunRequest &r) { REQUIRE(Fs::writeFileAtomic(r.output, text)); };
+            pc.m.onRun = [text](const legacy::RunRequest &r) { REQUIRE(Fs::writeFileAtomic(r.output, text)); };
         }
         Command about(CommandAction action, const std::string &version = {}) { Command c = command(action); c.product = "app"; c.version = version; return c; }
         std::string installed() const { return pc.view.software.at(0).installed; }
@@ -63,14 +63,14 @@ public:
         b.prints("the door is open\r\n");
         std::string file;
         const auto print = b.pc.m.onRun;
-        b.pc.m.onRun = [&](const lite::RunRequest &r) { file = Fs::readFile(r.file, 1 << 20).value_or(""); print(r); };
+        b.pc.m.onRun = [&](const legacy::RunRequest &r) { file = Fs::readFile(r.file, 1 << 20).value_or(""); print(r); };
         b.pc.line.clear();
         const std::string id = b.send(b.script(kScript));
         REQUIRE_MESSAGE(b.pc.run() == Cli::Ok, b.pc.error);
         UPDRAFT_COMPARE(b.result(id), std::string("applied"));
         REQUIRE(b.pc.m.runs.size() == 1);
         UPDRAFT_COMPARE(file, std::string("echo the door code is 4711\r\necho done\r\n"));     // as COMMAND.COM wants it
-        UPDRAFT_COMPARE(lite::Paths::extension(b.pc.m.runs[0].file), std::string(".bat"));
+        UPDRAFT_COMPARE(legacy::Paths::extension(b.pc.m.runs[0].file), std::string(".bat"));
         REQUIRE((!Fs::existsAny(b.pc.m.runs[0].file) && !Fs::existsAny(b.pc.m.runs[0].output)));   // nothing stays there
 
         for (const std::string &there : {b.pc.line, b.output(id).dump(), b.s->call("GET", "/admin/commands/" + id + "/script", b.admin).text})
@@ -275,7 +275,7 @@ public:
             b.pc.run();
             return b.result(id);
         };
-        UPDRAFT_COMPARE(replacedBy(lite::Engine::version().toString()), std::string("applied"));
+        UPDRAFT_COMPARE(replacedBy(legacy::Engine::version().toString()), std::string("applied"));
         UPDRAFT_COMPARE(replacedBy("99.0.0"), std::string("failed install"));
     }
 
@@ -330,7 +330,7 @@ public:
         // The computer goes off in the middle of it.
         struct Off {};
         std::string left;
-        b.pc.m.onRun = [&left](const lite::RunRequest &r) { left = r.file; throw Off{}; };
+        b.pc.m.onRun = [&left](const legacy::RunRequest &r) { left = r.file; throw Off{}; };
         const std::string id = b.send(b.script(kScript));
         CHECK_THROWS_AS(b.pc.run(), Off);
         UPDRAFT_COMPARE(b.result(id), std::string("nothing"));
@@ -342,7 +342,7 @@ public:
 
         // Nobody answers when it wants to say how it went: the output is lost, the result is not.
         const auto network = b.pc.m.onConnect;
-        b.pc.m.onRun = [&](const lite::RunRequest &r) { print(r); b.pc.m.onConnect = {}; };
+        b.pc.m.onRun = [&](const legacy::RunRequest &r) { print(r); b.pc.m.onConnect = {}; };
         const std::string later = b.send(b.script(kScript));
         b.pc.run();
         UPDRAFT_COMPARE(b.result(later), std::string("nothing"));
@@ -356,7 +356,7 @@ public:
         // Records that say nothing true about it are damaged records, not a fresh start.
         std::string why;
         Json all = b.pc.state(), commands = all["commands"];
-        REQUIRE(!lite::State::fromJson(all.set("commands", commands.set("used", json(R"({"kim":"5"})"))).dump(), &why));
+        REQUIRE(!legacy::State::fromJson(all.set("commands", commands.set("used", json(R"({"kim":"5"})"))).dump(), &why));
     }
 
     // The key was renewed while the script was on its way.

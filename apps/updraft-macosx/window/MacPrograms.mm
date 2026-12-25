@@ -11,7 +11,7 @@
 
 namespace updraft::macosx {
 
-using lite::Program;
+using legacy::Program;
 
 std::map<int, MacPrograms::Process> MacPrograms::own()
 {

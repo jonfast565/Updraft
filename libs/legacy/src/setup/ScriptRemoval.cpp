@@ -1,0 +1,41 @@
+// Taking an installed package away again: its script's un.* functions, then everything its install left here.
+#include "Script.h"
+
+#include <algorithm>
+
+namespace updraft::legacy {
+
+// A script that stops, or anything that can't be taken away, ends it, and the journal puts all of it back.
+bool Script::takeAway(const std::string &dir, const std::set<Installed> &items, std::string *why)
+{
+    set("INSTDIR", dir);
+    set("OUTDIR", dir);
+    m_folderVars.push_back("INSTDIR");
+    Flow f = call("un.onInit");
+    if (f == Flow::Next) f = call("un.onUninstall");
+    if (f != Flow::Next) { *why = m_why.empty() ? "Its script stopped the removal" : m_why; return false; }
+    std::vector<std::string> files, folders;
+    for (const Installed &i : items) {
+        if (i.kind == "file" || i.kind == "link") files.push_back(i.target);
+        else if (i.kind == "dir") folders.push_back(i.target);
+        else if (!removeValue(i.target, i.meta, why)) return false;
+    }
+    if (!remove(files, why) || !removeFolders(folders, why)) return false;
+    if (call("un.onUninstSuccess") != Flow::Fail) return true;
+    *why = m_why;
+    return false;
+}
+
+// With the value goes a key that is empty then.
+bool Script::removeValue(const std::string &key, const std::string &name, std::string *why)
+{
+    Registry *r = m_ground.computer.registry();
+    const auto before = r ? r->read(key, name) : std::nullopt;
+    if (!before) return true;
+    if (!m_journal.record({Journal::key(key, true), Journal::value(key, name, before)}, why)) return false;
+    if (!r->remove(key, name)) { *why = "cannot change " + key; return false; }
+    if (r->names(key).empty() && r->keys(key).empty()) r->removeKey(key);
+    return true;
+}
+
+} // namespace updraft::legacy

@@ -15,7 +15,7 @@
 #include <cstdlib>
 #include <string>
 
-using updraft::lite::Contents;
+using updraft::legacy::Contents;
 
 @interface Controller (Private)
 - (void)reload;
@@ -162,7 +162,7 @@ private:
 
     bool program(const std::string &name)
     {
-        updraft::lite::Running &all = [m_controller contents]->running();
+        updraft::legacy::Running &all = [m_controller contents]->running();
         for (std::size_t i = 0; i < all.shown().size(); ++i) if (all.shown()[i]->name == name) all.choose(int(i));
         [m_view showPrograms];
         return all.chosen() && all.chosen()->name == name;
@@ -193,7 +193,7 @@ int main(int argc, char **argv)
 {
     if (argc < 3) return 2;
     NSAutoreleasePool *pool = [[NSAutoreleasePool alloc] init];
-    updraft::lite::NoRandom::install();
+    updraft::legacy::NoRandom::install();
     [NSApplication sharedApplication];
     [NSApp setAppearance:[NSAppearance appearanceNamed:NSAppearanceNameAqua]];
     Controller *controller = [[Controller alloc] initWithFolder:[NSString stringWithUTF8String:argv[1]]];

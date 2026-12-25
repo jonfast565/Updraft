@@ -10,7 +10,7 @@ project(Updraft9x VERSION 0.1.0 LANGUAGES C CXX RC)
 if(NOT CMAKE_BUILD_TYPE)
   set(CMAKE_BUILD_TYPE MinSizeRel)
 endif()
-include("${CMAKE_CURRENT_LIST_DIR}/../../cmake/LiteCore.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/../../cmake/LegacyCore.cmake")
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 # The resource compiler does not say what it reads.
 set_source_files_properties(src/client.rc PROPERTIES OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/client.manifest;${CMAKE_CURRENT_SOURCE_DIR}/src/share.h")
@@ -40,14 +40,14 @@ function(updraft_old_windows client window nt)
     src/Winsock.cpp src/Winsock.h src/WinComputer.cpp src/WinComputer.h src/WinRegistry.cpp
     src/WinScreen.cpp src/WinScreen.h src/WinInput.cpp src/WinInput.h src/InputHelper.cpp src/InputHelper.h input16/input16.h src/ShareWindows.cpp src/ShareWindows.h src/share.h window/Look.h src/TakeOver.cpp src/TakeOver.h src/Older.cpp src/client.rc)
   target_include_directories(${client} PRIVATE window)
-  target_link_libraries(${client} PRIVATE updraft_lite_core gdi32)
+  target_link_libraries(${client} PRIVATE updraft_legacy_core gdi32)
   target_compile_options(${client} PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-Wall;-Wextra;-Wno-cast-function-type>)
   add_executable(${window} WIN32 window/main.cpp window/MainWindow.cpp window/MainWindow.h window/ShelfView.cpp window/ShelfView.h window/AskDialog.cpp window/AskDialog.h window/Tray.cpp window/Tray.h
     window/ClientProcess.cpp window/ClientProcess.h window/WinPrograms.cpp window/WinPrograms.h window/WinServices.cpp window/WinServices.h window/resource.h window/Look.h window/window.rc src/NtSystem.cpp src/NtSystem.h src/Older.cpp)
   set_target_properties(${window} PROPERTIES OUTPUT_NAME Updraft)
   target_compile_definitions(${window} PRIVATE UPDRAFT_VERSION="${UPDRAFT_CLIENT_VERSION}")
   target_include_directories(${window} PRIVATE window src)
-  target_link_libraries(${window} PRIVATE updraft_lite_core gdi32)
+  target_link_libraries(${window} PRIVATE updraft_legacy_core gdi32)
   target_compile_options(${window} PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-Wall;-Wextra;-Wno-cast-function-type>)
   target_compile_definitions(${client} PRIVATE ${flags})
   target_compile_definitions(${window} PRIVATE ${flags})
@@ -70,7 +70,7 @@ if(UPDRAFT_WINDOWS31)   # Win32s starts no console programs, and files there hav
   add_custom_command(OUTPUT updinput.exe VERBATIM DEPENDS "${_input16}/updinput.S" "${_input16}/input16.h" "${UPDRAFT_ROOT}/tools/win9x/make_ne.py"
     COMMAND ${CMAKE_C_COMPILER} -c "${_input16}/updinput.S" -o updinput.o
     COMMAND Python3::Interpreter "${UPDRAFT_ROOT}/tools/win9x/make_ne.py" updinput.o updinput.exe
-    COMMAND Python3::Interpreter "${UPDRAFT_ROOT}/tests/lite/make_ne_test.py" updinput.exe)
+    COMMAND Python3::Interpreter "${UPDRAFT_ROOT}/tests/legacy/make_ne_test.py" updinput.exe)
   add_executable(testinput test/testinput.c)   # tries it on Windows 95
   add_custom_target(input16 ALL DEPENDS updinput.exe)   # not "updinput": CMake would take the file for the target
 endif()

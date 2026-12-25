@@ -1,7 +1,7 @@
 #pragma once
 #include "ClientTask.h"
 #include "MacPrograms.h"
-#include "updraft/lite/Contents.h"
+#include "updraft/legacy/Contents.h"
 
 #import <Cocoa/Cocoa.h>
 
@@ -9,7 +9,7 @@
 
 // The one window, and updraft-client doing the work.
 @interface Controller : NSObject {
-    updraft::lite::Contents *m_contents;
+    updraft::legacy::Contents *m_contents;
     updraft::macosx::ClientTask *m_client;
     NSWindow *m_window;
     MainView *m_view;
@@ -17,7 +17,7 @@
     NSTimer *m_timer, *m_looks;   // the second: while the programs are open
 }
 - (id)initWithFolder:(NSString *)folder;
-- (updraft::lite::Contents *)contents;
+- (updraft::legacy::Contents *)contents;
 - (std::string)file:(const std::string &)name;   // of the client's folder
 - (void)about:(id)sender;
 - (void)check:(id)sender;

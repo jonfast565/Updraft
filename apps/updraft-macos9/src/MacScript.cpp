@@ -136,9 +136,9 @@ private:
 
 } // namespace
 
-lite::RunResult MacScript::run(const std::string &text, int timeoutSeconds, const std::function<void()> &idle)
+legacy::RunResult MacScript::run(const std::string &text, int timeoutSeconds, const std::function<void()> &idle)
 {
-    lite::RunResult result;
+    legacy::RunResult result;
     AppleScript as;
     if (!as) { result.error = "AppleScript is not installed on this Mac"; return result; }
     // AppleScript's lines end with a return
@@ -154,7 +154,7 @@ lite::RunResult MacScript::run(const std::string &text, int timeoutSeconds, cons
     }
     Limit limit(as, timeoutSeconds, idle);
     const long ended = as.execute(as.instance(), script, 0, 0, &value);
-    result.end = limit.passed() ? lite::RunResult::End::TimedOut : lite::RunResult::End::Exited;
+    result.end = limit.passed() ? legacy::RunResult::End::TimedOut : legacy::RunResult::End::Exited;
     result.exitCode = int(ScriptError::number(as, ended));
     if (ended != noErr && !limit.passed()) result.error = ScriptError::message(as);   // all there is to say: nothing is printed here
     return result;

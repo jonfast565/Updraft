@@ -1,7 +1,7 @@
 #pragma once
-#include "updraft/lite/Host.h"
-#include "updraft/lite/Payload.h"
-#include "updraft/lite/StuffIt.h"
+#include "updraft/legacy/Host.h"
+#include "updraft/legacy/Payload.h"
+#include "updraft/legacy/StuffIt.h"
 
 #include <Files.h>
 #include <functional>
@@ -27,13 +27,13 @@ struct MacFolder {
 // same disk. What was there before goes into the Trash, where anybody can get it back.
 class MacArchive {
 public:
-    static lite::RunResult install(lite::Host &host, const lite::RunRequest &request, const std::function<void()> &tick);
+    static legacy::RunResult install(legacy::Host &host, const legacy::RunRequest &request, const std::function<void()> &tick);
 
 private:
     static constexpr OSType kApplication = 'APPL';
-    static std::string unpack(lite::Host &host, const lite::RunRequest &request, const MacFolder &to, const std::function<void()> &tick);
+    static std::string unpack(legacy::Host &host, const legacy::RunRequest &request, const MacFolder &to, const std::function<void()> &tick);
     static std::string applications(const std::string &wanted, const MacFolder &area, MacFolder *out);
-    static std::vector<lite::Payload::Item> list(const MacFolder &folder);
+    static std::vector<legacy::Payload::Item> list(const MacFolder &folder);
     static std::string place(const std::string &name, const MacFolder &from, const MacFolder &to);
     static bool toTrash(const FSSpec &item, FSSpec *there);
     static bool move(const FSSpec &item, const MacFolder &to);

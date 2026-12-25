@@ -1,8 +1,8 @@
 #pragma once
 #include "MacInput.h"
 #include "ShareBanner.h"
-#include "updraft/lite/Host.h"
-#include "updraft/lite/Screen.h"
+#include "updraft/legacy/Host.h"
+#include "updraft/legacy/Screen.h"
 
 #include <functional>
 #include <memory>
@@ -11,13 +11,13 @@
 namespace updraft::macos9 {
 
 // The main screen of this Mac for a desktop session: read with CopyBits, a strip at a time, as deep as it is.
-class Mac9Screen : public lite::Screen {
+class Mac9Screen : public legacy::Screen {
 public:
     std::string backend() const override { return "macos"; }
     // These systems have no lock of their own that a program can see (docs/old-systems.md).
     std::string problem(bool) override { return {}; }
     Answer ask(const Question &question) override;
-    bool tell(const lite::Host::Notice &notice);
+    bool tell(const legacy::Host::Notice &notice);
     void show(const Banner &banner) override;
     void hide() override;
     bool ended() override { return m_banner.ended() || MacInput::pressed() || (quits && quits()); }

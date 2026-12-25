@@ -1,6 +1,6 @@
 #pragma once
 #include "ClientProcess.h"
-#include "updraft/lite/Contents.h"
+#include "updraft/legacy/Contents.h"
 
 #include <map>
 #include <string>
@@ -13,7 +13,7 @@ namespace updraft::win9x {
 // The tab "Get Software": Windows' own list control, as icons or as a list, what narrows it down above it, and the chosen package below.
 class ShelfView {
 public:
-    ShelfView(lite::Contents &contents, const ClientProcess &files, const std::string &folder) : m_contents(contents), m_files(files), m_settings(folder + "\\updraft.ini") {}
+    ShelfView(legacy::Contents &contents, const ClientProcess &files, const std::string &folder) : m_contents(contents), m_files(files), m_settings(folder + "\\updraft.ini") {}
     void setUp(HWND window);
     void show(bool visible);
     void read();                               // the contents are new
@@ -32,13 +32,13 @@ private:
     void enter();
     std::string label(const std::string &name, const std::string &state) const;
     std::string fitted(const std::string &text) const;
-    int picture(const lite::View::Package &p);
+    int picture(const legacy::View::Package &p);
     void addPicture(const std::string &bytes);
     void marks() const;                        // in the menu
     HWND item(int id) const { return GetDlgItem(m_window, id); }
     LRESULT send(int id, UINT message, WPARAM w = 0, LPARAM l = 0) const { return SendMessageA(item(id), message, w, l); }
 
-    lite::Contents &m_contents;
+    legacy::Contents &m_contents;
     const ClientProcess &m_files;
     std::string m_settings;                    // where the view is remembered
     HWND m_window = nullptr;

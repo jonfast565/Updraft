@@ -15,7 +15,7 @@
 
 namespace updraft::win9x {
 
-using lite::Program;
+using legacy::Program;
 
 namespace {
 

@@ -1,5 +1,5 @@
 #pragma once
-#include "updraft/lite/Proxy.h"
+#include "updraft/legacy/Proxy.h"
 
 #include <string>
 #include <windows.h>
@@ -10,7 +10,7 @@ namespace updraft::win9x {
 // WinHTTP (NtWeb), which 95 to NT 4 do not have.
 class SystemProxy {
 public:
-    static lite::ProxySettings read();
+    static legacy::ProxySettings read();
 
 private:
     static std::string text(HKEY key, const char *name);

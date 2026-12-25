@@ -6,7 +6,7 @@
 
 namespace updraft::macos9 {
 
-using lite::Program;
+using legacy::Program;
 
 bool MacPrograms::ours(const ProcessSerialNumber &process)
 {

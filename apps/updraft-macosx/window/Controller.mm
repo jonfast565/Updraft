@@ -5,9 +5,9 @@
 #include "ShelfView.h"
 #include "updraft/base/Time.h"
 
-using updraft::lite::Contents;
+using updraft::legacy::Contents;
 using updraft::macosx::ClientTask;
-using Action = updraft::lite::Contents::Action;
+using Action = updraft::legacy::Contents::Action;
 
 @implementation Controller
 

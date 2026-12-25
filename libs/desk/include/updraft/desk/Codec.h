@@ -10,7 +10,7 @@
 
 namespace updraft::desk {
 
-// RunTiles: what the clients for old systems send (libs/lite); agents never offer it.
+// RunTiles: what the clients for old systems send (libs/legacy); agents never offer it.
 // KeptTiles: Tiles for lighter sessions, which both sides have to agree on.
 enum class Codec : std::uint8_t { Tiles = 1, H264 = 2, RunTiles = 3, KeptTiles = 4 };
 

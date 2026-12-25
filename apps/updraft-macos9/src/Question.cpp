@@ -15,7 +15,7 @@ namespace {
 class LineDialog {
 public:
     enum : short { kYes = 1, kCancel = 2, kText = 3, kLine = 4, kProblem = 5 };
-    explicit LineDialog(const lite::Contents::Question &q, bool lines) : m_dialog(GetNewDialog(lines ? 131 : 129, nullptr, WindowPtr(-1)))
+    explicit LineDialog(const legacy::Contents::Question &q, bool lines) : m_dialog(GetNewDialog(lines ? 131 : 129, nullptr, WindowPtr(-1)))
     {
         Str255 title;
         MacFile::pstring(q.button, title);
@@ -101,7 +101,7 @@ private:
 
 } // namespace
 
-bool Question::confirm(const lite::Contents::Question &question)
+bool Question::confirm(const legacy::Contents::Question &question)
 {
     Str255 title, text, yes, no;
     MacFile::pstring(question.title, title);
@@ -115,9 +115,9 @@ bool Question::confirm(const lite::Contents::Question &question)
     return platinum::StandardAlert(platinum::kCautionAlert, title, text, &buttons, &hit) == noErr && hit == 1;
 }
 
-lite::Screen::Answer Question::allow(const std::string &what, int seconds)
+legacy::Screen::Answer Question::allow(const std::string &what, int seconds)
 {
-    using Answer = lite::Screen::Answer;
+    using Answer = legacy::Screen::Answer;
     Str255 title, text;
     MacFile::pstring(what, title);
     MacFile::pstring("Denied by itself after " + std::to_string(seconds) + " seconds.", text);
@@ -144,18 +144,18 @@ bool Question::tell(const std::string &title, const std::string &text, int secon
     return platinum::StandardAlert(platinum::kNoteAlert, head, body, &buttons, &hit) == noErr && !Patience::over();
 }
 
-bool Question::ask(Action action, const lite::Contents::Question &question, const Clock &now, std::string *answer)
+bool Question::ask(Action action, const legacy::Contents::Question &question, const Clock &now, std::string *answer)
 {
     if (!question.line) return confirm(question);
     LineDialog dialog(question, question.note);
     for (;;) {
         *answer = dialog.typed();
-        const std::string why = lite::Contents::problem(action, *answer, now(), question.needed);
+        const std::string why = legacy::Contents::problem(action, *answer, now(), question.needed);
         dialog.problem(why);
         const short hit = dialog.next();
         if (hit == LineDialog::kCancel) return false;
         *answer = dialog.typed();   // once more: a time can pass meanwhile
-        if (hit == LineDialog::kYes && lite::Contents::problem(action, *answer, now(), question.needed).empty()) return true;
+        if (hit == LineDialog::kYes && legacy::Contents::problem(action, *answer, now(), question.needed).empty()) return true;
     }
 }
 

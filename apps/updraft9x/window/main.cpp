@@ -7,6 +7,6 @@
 
 int WINAPI WinMain(HINSTANCE program, HINSTANCE, LPSTR line, int show)
 {
-    updraft::lite::NoRandom::install();   // before the first check sum
+    updraft::legacy::NoRandom::install();   // before the first check sum
     return updraft::win9x::MainWindow::run(program, show, std::string_view(line).find("/tray") != std::string_view::npos);
 }

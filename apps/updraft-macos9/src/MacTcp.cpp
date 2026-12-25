@@ -2,7 +2,7 @@
 
 #include "MacSystem.h"
 #include "Mixed.h"
-#include "updraft/lite/Address.h"
+#include "updraft/legacy/Address.h"
 
 #include <algorithm>
 #include <array>
@@ -115,7 +115,7 @@ private:
     volatile char m_answered = 0;
 };
 
-class Socket : public lite::Stream {
+class Socket : public legacy::Stream {
 public:
     Socket(int patience, const MacTcp::Idle &idle) : m_patience(patience), m_idle(idle) {}
     ~Socket() override   // the driver must let go of m_buffer
@@ -218,7 +218,7 @@ private:
 
 std::optional<std::uint32_t> MacTcp::address(const std::string &server, int patience, const Idle &idle)
 {
-    if (const auto number = lite::Address::ipv4(server)) return number;
+    if (const auto number = legacy::Address::ipv4(server)) return number;
     static std::string lastName;       // every file of an update comes from the same server
     static std::uint32_t last = 0;
     if (server == lastName) return last;
@@ -227,7 +227,7 @@ std::optional<std::uint32_t> MacTcp::address(const std::string &server, int pati
     return found;
 }
 
-std::unique_ptr<lite::Stream> MacTcp::connect(const std::string &server, int port, int patience, const Idle &idle, std::string *why)
+std::unique_ptr<legacy::Stream> MacTcp::connect(const std::string &server, int port, int patience, const Idle &idle, std::string *why)
 {
     auto s = std::make_unique<Socket>(patience, idle);
     if (!s->open(why)) return nullptr;

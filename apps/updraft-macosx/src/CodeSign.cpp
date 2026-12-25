@@ -1,7 +1,7 @@
 #include "CodeSign.h"
 
 #include "MacOSXHost.h"
-#include "updraft/lite/Files.h"
+#include "updraft/legacy/Files.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -37,11 +37,11 @@ std::string CodeSign::package(const std::string &file, const std::string &team)
 {
     MacOSXHost host;
     const std::string folder = file.substr(0, file.rfind('/')), said = file + ".signer";
-    const lite::RunResult r = MacOSXHost::execute({"/bin/sh", "-c", "/usr/sbin/pkgutil --check-signature \"$0\" > \"$1\" 2>/dev/null", file, said}, folder, kPatience);
+    const legacy::RunResult r = MacOSXHost::execute({"/bin/sh", "-c", "/usr/sbin/pkgutil --check-signature \"$0\" > \"$1\" 2>/dev/null", file, said}, folder, kPatience);
     std::string why;
-    const std::string answer = lite::Files::read(host, said, 64 * 1024, &why).value_or("");
+    const std::string answer = legacy::Files::read(host, said, 64 * 1024, &why).value_or("");
     host.remove(said);
-    if (r.end != lite::RunResult::End::Exited) return "The signature check did not finish";
+    if (r.end != legacy::RunResult::End::Exited) return "The signature check did not finish";
     if (r.exitCode != 0) return "It is not validly signed";
     // The first certificate is the signer's: "1. Developer ID Installer: Name (TEAM)".
     const std::size_t at = answer.find("1. "), end = answer.find('\n', at);
@@ -54,8 +54,8 @@ std::string CodeSign::application(const std::string &path, const std::string &te
     if (!isTeam(team) || !readsApplications()) return "The vendor's signature cannot be checked here";
     constexpr int kUnmet = 3;   // validly signed, but not what was asked for
     const std::string by = "=anchor apple generic and certificate leaf[subject.OU] = \"" + team + "\"";
-    const lite::RunResult r = MacOSXHost::execute({kCodesign, "--verify", "--deep", "--strict", "-R", by, path}, "/", kPatience);
-    if (r.end != lite::RunResult::End::Exited) return "The signature check did not finish";
+    const legacy::RunResult r = MacOSXHost::execute({kCodesign, "--verify", "--deep", "--strict", "-R", by, path}, "/", kPatience);
+    if (r.end != legacy::RunResult::End::Exited) return "The signature check did not finish";
     if (r.exitCode == kUnmet) return "It is not signed by team " + team;
     return r.exitCode == 0 ? std::string() : "It is not validly signed, or it was changed after it was signed";
 }

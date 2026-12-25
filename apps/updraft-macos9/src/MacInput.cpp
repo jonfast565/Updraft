@@ -3,7 +3,7 @@
 #include "Mixed.h"
 #include "MacSystem.h"
 #include "updraft/desk/KeyMap.h"
-#include "updraft/lite/Charset.h"
+#include "updraft/legacy/Charset.h"
 
 #include <Events.h>
 #include <LowMem.h>
@@ -138,7 +138,7 @@ bool MacInput::key(std::uint16_t usage, bool down)
 
 bool MacInput::type(const std::string &utf8)
 {
-    for (const char c : lite::Charset::fromUtf8(utf8, lite::Charset::Name::MacRoman)) typeOne(static_cast<unsigned char>(c == '\n' ? '\r' : c));
+    for (const char c : legacy::Charset::fromUtf8(utf8, legacy::Charset::Name::MacRoman)) typeOne(static_cast<unsigned char>(c == '\n' ? '\r' : c));
     return true;
 }
 

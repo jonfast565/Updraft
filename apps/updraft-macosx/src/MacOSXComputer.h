@@ -1,10 +1,10 @@
 #pragma once
-#include "updraft/lite/Computer.h"
+#include "updraft/legacy/Computer.h"
 
 namespace updraft::macosx {
 
 // What an Updraft package changes on Mac OS X: files with their permissions, links and shortcuts.
-class MacOSXComputer : public lite::Computer {
+class MacOSXComputer : public legacy::Computer {
 public:
     Kind kind(const std::string &path) const override;
     bool removeFolder(const std::string &path) override;
@@ -21,7 +21,7 @@ public:
     std::string linkTarget(const std::string &path) const override;
     bool makeLink(const std::string &target, const std::string &path) override;
     // An application is linked to; anything else is a small script that Terminal opens.
-    std::string makeShortcut(const lite::Shortcut &shortcut) override;
+    std::string makeShortcut(const legacy::Shortcut &shortcut) override;
     std::string shortcutEnding(const std::string &target) const override;
 };
 

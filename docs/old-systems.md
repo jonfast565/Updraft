@@ -1,7 +1,7 @@
 # Updraft on old systems
 
 Small clients for computers the agent cannot run on. They share the signed formats, the policy rules and most of their code
-(`libs/lite`) with the agent. Each has a window of its system's own controls; what it shows and allows is the same everywhere (`lite::Contents`).
+(`libs/legacy`) with the agent. Each has a window of its system's own controls; what it shows and allows is the same everywhere (`legacy::Contents`).
 
 | System | Program | Platform | Runs | State |
 |---|---|---|---|---|
@@ -204,7 +204,7 @@ The machine must have [joined](#joining-a-fleet), and the server needs the relay
 - **NT's service** has no screen: `service-install` and this do not go together, because the service takes the command and refuses it (`view-unsupported`). Use the window there.
 - Only the main screen. No macros, no sound. The relay's address in the command isn't used: the client goes to the server in its own settings and nowhere else.
 
-**The keys.** No random number of these systems is good enough for a session's key, so the machine's half is worked out (`lite::Desk::keysFor`): HMAC-SHA-256 with a label of its own, over the session, the account, the command's number, the console's key from the signed command and the number of the machine's last request, with the machine's secret.
+**The keys.** No random number of these systems is good enough for a session's key, so the machine's half is worked out (`legacy::Desk::keysFor`): HMAC-SHA-256 with a label of its own, over the session, the account, the command's number, the console's key from the signed command and the number of the machine's last request, with the machine's secret.
 A command's number is written down before anything else happens and only a higher one is taken, so no key is used for two sessions. The console's half is random, as always.
 **The cost: no forward secrecy on this side.** Whoever steals a machine's secret later can open the sessions they recorded. On Windows 95 to Me and Mac OS 9 the secret lies in a file that anybody at the computer can read. For the agent this is not so.
 
@@ -241,7 +241,7 @@ Counted for a 68000 with 7.83 MHz, as in a Macintosh Plus, SE or Classic, by run
 | the same with 4 KB in it | 17 |
 
 So **a 68000 with 8 MHz can be updated and managed, but not seen**. One with 16 MHz should just do. A 68020 or later should be several times faster, which nobody has tried.
-Before `libs/lite/cross/m68k`, a multiplication made for this processor, a request took 65 seconds.
+Before `libs/legacy/cross/m68k`, a multiplication made for this processor, a request took 65 seconds.
 
 **Tried** with the real server, relay and the console's own code for the viewer:
 
@@ -401,9 +401,9 @@ Windows' and Mac OS X's controls name themselves to screen readers; this is not 
 ## Building
 
 What the clients decide as the agent does is written once: `CatalogKeeper` (catalogue and grants), `InstallPermit` (whether a release may be installed), `UndoRule`, `PolicyTarget`, `AcceptedSerials` and `SettingsKeeper` in `libs/model`, `CommandDoor` in `libs/fleet`.
-A new source file there that the clients need also goes into `cmake/LiteCore.cmake`.
+A new source file there that the clients need also goes into `cmake/LegacyCore.cmake`.
 
-Each is a CMake project of its own; the main build has only `libs/lite` and its tests.
+Each is a CMake project of its own; the main build has only `libs/legacy` and its tests.
 
 **Windows**: `tools/win9x/build-toolchain.sh` (into `build/windows-toolchain`; it makes programs for a 386 that need only `CRTDLL.DLL`), then the commands at the top of `apps/updraft9x/CMakeLists.txt`. One build makes both clients. It checks that Windows 95 has every function they import and that none came after NT 3.1; what
 only newer ones have is looked up while the program runs. Each thing only NT has can be left out:
@@ -438,17 +438,17 @@ cmake -S apps/updraft-macos9 -B build/macos68k -DCMAKE_TOOLCHAIN_FILE=<Retro68>/
 ## Tests
 
 - `tst_stuffit`: the unpacker, with an archive DropStuff made. `tools/oldsystems/mksit.py` packs archives for the other tests.
-- `tst_lite`, `tst_lite_choices`, `tst_lite_packages`, `tst_fuzz_lite`: the engine with a made-up computer, and damaged settings, records and archives. `tst_lite` also has what the windows show and when their buttons rest.
-- `tst_lite_random`: the pool of random numbers.
-- `tst_lite_desk`: a desktop session without a network; `tst_old_desktop`: one through the real server and relay. With `UPDRAFT_OLD_DESKTOP=<folder>` its case `aRealOldSystem` is the server and the viewer for a trial: it writes `config.jsn` for the client and the port for `SERVE=` (the emulated computer finds it at 10.0.2.100),
+- `tst_legacy`, `tst_legacy_choices`, `tst_legacy_packages`, `tst_fuzz_legacy`: the engine with a made-up computer, and damaged settings, records and archives. `tst_legacy` also has what the windows show and when their buttons rest.
+- `tst_legacy_random`: the pool of random numbers.
+- `tst_legacy_desk`: a desktop session without a network; `tst_old_desktop`: one through the real server and relay. With `UPDRAFT_OLD_DESKTOP=<folder>` its case `aRealOldSystem` is the server and the viewer for a trial: it writes `config.jsn` for the client and the port for `SERVE=` (the emulated computer finds it at 10.0.2.100),
   and then does what is added to `steps` there, line by line: `ask control`, `wait 3000`, `click 90 10`, `drag 122 10 130 60`, `type text`, `key e3 12`, `shot name`, `end`, `result`, `stop`. `UPDRAFT_ASK=1` has the person asked.
 - `make_ne`: the 16-bit program for Windows 3.1, its header, entry and imports. `testinput.exe` tries the real one on Windows 95: what it must refuse, the corners of the screen, and that a client that dies leaves nothing pressed. `run.sh` runs it.
-- `tests/lite/m68k`: the 68K client's own multiplications against plain ones and the examples of RFC 8032 and 7748, on an emulated 68000. The 68K build runs it where `qemu-system-m68k` is installed, and says so where not.
-- `tst_lite_network`: HTTP and gopher against a made-up server that lies, stops or never ends. `tst_update_folder`: the fleet server's side, and the client installing from it.
+- `tests/legacy/m68k`: the 68K client's own multiplications against plain ones and the examples of RFC 8032 and 7748, on an emulated 68000. The 68K build runs it where `qemu-system-m68k` is installed, and says so where not.
+- `tst_legacy_network`: HTTP and gopher against a made-up server that lies, stops or never ends. `tst_update_folder`: the fleet server's side, and the client installing from it.
 - `apps/updraft9x/test/run.sh IMAGE`: the real programs on copies of a Windows 95 disk image in DOSBox-X, with pictures of the window. `QEMU=1` uses QEMU for a disk that was set up there, and also tests HTTP, gopher and signers against real servers. With `build/win9x-next` it replaces the client, too. `BUILD=win31-test RUN=run31` tries a client built with `-DUPDRAFT_TEST_WIN31=ON`, which does on Windows 95 what it would do on 3.1. `ONLY=shelf` runs just the tab Get Software, `ONLY=self-service` ends programs and asks for help.
 - `apps/updraft-macos9/test/shelf.sh CD DISK` and `apps/updraft-macosx/test/shelf.sh`: the tab Get Software, with pictures of each step. `VIA=pmu` gives the emulated Mac a mouse that `mac9.py` can move; `shelf.sh` has the steps that end a program and ask for help.
 - `apps/updraft-macosx/test/self-service.sh`: the same on Mac OS X.
-- `tst_lite_self_service`: health, advice, help and programs with a made-up computer.
+- `tst_legacy_self_service`: health, advice, help and programs with a made-up computer.
 - `apps/updraft-macos9/test/make-disk.sh DISK`: a disk with the client and test updates; `tools/oldsystems/mac9.py` operates an emulated Mac. `URL=` makes the client get them from a server; QEMU's `sungem` network card works with 9.2. `BUILD=macos68k` takes the 68K client; one built with `-DUPDRAFT_TEST_SYSTEM6=ON` does on a newer Mac what it would do on System 6. `BIG=` puts a large file into a package, to watch the bars. The Mac starts from an install CD, read-only:
   `qemu-system-ppc -M mac99,via=pmu-adb -m 512 -display none -drive file=CD.toast,format=raw,media=cdrom,readonly=on -drive file=DISK,format=raw,media=disk -boot d -monitor unix:MON,server,nowait`.
   After about 50 seconds the keyboard opens the client: `mac9.py MON key:meta_l-w type:Updraft key:meta_l-o wait:2 type:Client key:meta_l-o wait:2 type:Updraft key:meta_l-o wait:20 shot:FILE.png`.

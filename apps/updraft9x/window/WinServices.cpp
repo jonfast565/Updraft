@@ -83,9 +83,9 @@ std::string reason(DWORD error)
 
 } // namespace
 
-lite::Program WinServices::about(const std::string &name)
+legacy::Program WinServices::about(const std::string &name)
 {
-    lite::Program p;
+    legacy::Program p;
     p.id = "service " + name;
     p.name = name;
     p.service = true;

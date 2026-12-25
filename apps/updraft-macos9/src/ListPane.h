@@ -1,6 +1,6 @@
 #pragma once
 #include "ScrollBar.h"
-#include "updraft/lite/Contents.h"
+#include "updraft/legacy/Contents.h"
 
 #include <functional>
 #include <vector>
@@ -13,7 +13,7 @@ public:
     ListPane(WindowPtr window, ControlHandle inside);
 
     void place(const Rect &frame);
-    void fill(const std::vector<lite::Contents::Column> &columns, std::vector<lite::Contents::Row> rows, int chosen, bool choose);   // choose false: only to read; chosen -1: nothing yet
+    void fill(const std::vector<legacy::Contents::Column> &columns, std::vector<legacy::Contents::Row> rows, int chosen, bool choose);   // choose false: only to read; chosen -1: nothing yet
     void pictures(std::function<void(int row, Point at, bool chosen)> draw) { m_picture = std::move(draw); }   // a small one before each name
     void show(bool visible) { m_bar.show(visible); }
     int heading(Point at) const;                      // the column whose heading is there, -1 = none
@@ -36,8 +36,8 @@ private:
 
     ScrollBar m_bar;
     Rect m_frame = {};
-    std::vector<lite::Contents::Column> m_columns;
-    std::vector<lite::Contents::Row> m_rows;
+    std::vector<legacy::Contents::Column> m_columns;
+    std::vector<legacy::Contents::Row> m_rows;
     std::function<void(int row, Point at, bool chosen)> m_picture;
     int m_chosen = -1;
     bool m_choose = false;

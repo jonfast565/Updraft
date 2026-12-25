@@ -4,14 +4,14 @@
 #include "SystemDll.h"
 #include "resource.h"
 #include "updraft/base/Text.h"
-#include "updraft/lite/SoftwareIcons.h"
+#include "updraft/legacy/SoftwareIcons.h"
 #include "updraft/model/SoftwareIcon.h"
 
 namespace updraft::win9x {
 
-using lite::Contents;
-using lite::Shelf;
-using lite::SoftwareIcons;
+using legacy::Contents;
+using legacy::Shelf;
+using legacy::SoftwareIcons;
 
 namespace {
 constexpr int kControls[] = {IDC_FILTER, IDC_FILTER_STATE, IDC_FILTER_PUBLISHER, IDC_ICONS, IDC_AS_LIST, IDC_SHELF, IDC_ABOUT, IDC_PACKAGE, IDC_FIRST, IDM_REMOVE};
@@ -148,7 +148,7 @@ std::string ShelfView::fitted(const std::string &text) const
     return out;
 }
 
-int ShelfView::picture(const lite::View::Package &p)
+int ShelfView::picture(const legacy::View::Package &p)
 {
     const std::string own = "+" + p.icon, plain = "-" + p.icon + p.top;
     for (const std::string &key : {own, plain}) if (const auto it = m_pictures.find(key); it != m_pictures.end()) return it->second;

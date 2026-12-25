@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """mksit.py OUT.sit THING...   Packs files and folders into a StuffIt archive for the tests: the old layout, nothing compressed.
 
-Types, Finder flags and resource forks are kept. --demo writes the archive DropStuff made (tests/lite/SitSamples.h) instead."""
+Types, Finder flags and resource forks are kept. --demo writes the archive DropStuff made (tests/legacy/SitSamples.h) instead."""
 import base64, os, re, struct, sys
 from ctypes import CDLL, c_char_p, create_string_buffer
 
@@ -36,7 +36,7 @@ def pack(path):
 
 def main(out, *things):
     if things == ("--demo",):
-        text = open(os.path.join(os.path.dirname(__file__), "../../tests/lite/SitSamples.h")).read()
+        text = open(os.path.join(os.path.dirname(__file__), "../../tests/legacy/SitSamples.h")).read()
         whole = base64.b64decode("".join(re.findall(r'"([^"]*)"', text[text.index("kDemo ="):].split(";", 1)[0])), validate=True)
     else:
         body = b"".join(pack(t.rstrip("/")) for t in things)

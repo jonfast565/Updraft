@@ -1,5 +1,5 @@
 #pragma once
-#include "updraft/lite/Host.h"
+#include "updraft/legacy/Host.h"
 
 #include <cstdint>
 #include <functional>
@@ -14,7 +14,7 @@ namespace updraft::macos9 {
 class MacTcp {
 public:
     using Idle = std::function<bool()>;
-    static std::unique_ptr<lite::Stream> connect(const std::string &server, int port, int patience, const Idle &idle, std::string *why);
+    static std::unique_ptr<legacy::Stream> connect(const std::string &server, int port, int patience, const Idle &idle, std::string *why);
 
 private:
     static std::optional<std::uint32_t> address(const std::string &server, int patience, const Idle &idle);

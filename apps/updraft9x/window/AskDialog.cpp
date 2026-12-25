@@ -7,7 +7,7 @@
 
 namespace updraft::win9x {
 
-bool AskDialog::ask(HWND owner, HINSTANCE program, Action action, const lite::Contents::Question &question, std::string *answer)
+bool AskDialog::ask(HWND owner, HINSTANCE program, Action action, const legacy::Contents::Question &question, std::string *answer)
 {
     AskDialog d(action, question);
     if (DialogBoxParamA(program, MAKEINTRESOURCEA(IDD_ASK), owner, &AskDialog::received, reinterpret_cast<LPARAM>(&d)) != IDOK) return false;
@@ -42,7 +42,7 @@ bool AskDialog::setUp()
     SetDlgItemTextA(m_window, IDOK, base::Text::replaceAll(m_question.button, "&", "&&").c_str());
     SetDlgItemTextA(m_window, IDC_ANSWER, m_question.answer.c_str());
     if (m_question.line) {
-        SendDlgItemMessageA(m_window, IDC_ANSWER, EM_LIMITTEXT, m_question.note ? lite::Contents::kMaxNote : lite::Contents::kMaxLine, 0);
+        SendDlgItemMessageA(m_window, IDC_ANSWER, EM_LIMITTEXT, m_question.note ? legacy::Contents::kMaxNote : legacy::Contents::kMaxLine, 0);
         check();
         return true;   // the focus is on the line
     }
@@ -54,14 +54,14 @@ bool AskDialog::setUp()
 
 std::string AskDialog::typed() const
 {
-    char text[lite::Contents::kMaxNote + 8];
+    char text[legacy::Contents::kMaxNote + 8];
     return base::Text::trimmed(std::string(text, GetDlgItemTextA(m_window, IDC_ANSWER, text, sizeof text)));
 }
 
 std::string AskDialog::check() const
 {
     if (!m_question.line) return {};
-    const std::string why = lite::Contents::problem(m_action, typed(), base::Time::now(), m_question.needed);
+    const std::string why = legacy::Contents::problem(m_action, typed(), base::Time::now(), m_question.needed);
     SetDlgItemTextA(m_window, IDC_PROBLEM, why.c_str());
     EnableWindow(GetDlgItem(m_window, IDOK), why.empty());
     return why;

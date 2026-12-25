@@ -50,7 +50,7 @@ private:
 };
 
 // A socket that never blocks for longer than it should.
-class Socket : public lite::Stream {
+class Socket : public legacy::Stream {
 public:
     Socket(const Library &w, int patience, Winsock::GoOn goOn) : m_w(w), m_patience(patience), m_goOn(std::move(goOn)), m_s(w.socket(AF_INET, SOCK_STREAM, 0)) {}
     ~Socket() override { if (m_s != INVALID_SOCKET) m_w.closesocket(m_s); }
@@ -106,7 +106,7 @@ private:
 
 } // namespace
 
-std::unique_ptr<lite::Stream> Winsock::connect(const std::string &server, int port, int patience, GoOn goOn, std::string *why)
+std::unique_ptr<legacy::Stream> Winsock::connect(const std::string &server, int port, int patience, GoOn goOn, std::string *why)
 {
     const Library *w = Library::get(why);
     if (!w) return nullptr;

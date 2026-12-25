@@ -3,14 +3,14 @@
 #include "Controller.h"
 #include "MainView.h"
 #include "PackageGrid.h"
-#include "updraft/lite/SoftwareIcons.h"
+#include "updraft/legacy/SoftwareIcons.h"
 
 #include <cstring>
 
-using updraft::lite::Contents;
-using updraft::lite::Shelf;
-using updraft::lite::SoftwareIcons;
-using Action = updraft::lite::Contents::Action;
+using updraft::legacy::Contents;
+using updraft::legacy::Shelf;
+using updraft::legacy::SoftwareIcons;
+using Action = updraft::legacy::Contents::Action;
 
 namespace {
 constexpr auto kTab = Contents::Tab::Software;

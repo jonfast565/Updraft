@@ -33,7 +33,7 @@
 #define IDM_FIND 124
 #define IDM_ICONS 125
 #define IDM_AS_LIST 126
-#define IDM_BY_NAME 127        // to IDM_BY_STATE: in the order of lite::Shelf::Column
+#define IDM_BY_NAME 127        // to IDM_BY_STATE: in the order of legacy::Shelf::Column
 #define IDM_BY_VERSION 128
 #define IDM_BY_CATEGORY 129
 #define IDM_BY_PUBLISHER 130
@@ -61,7 +61,7 @@
 #define IDC_ABOUT 220
 #define IDC_PACKAGE 221
 #define IDC_FIRST 222
-#define IDC_FILTER 223          // and the next two: in the order of lite::Shelf::By
+#define IDC_FILTER 223          // and the next two: in the order of legacy::Shelf::By
 #define IDC_FILTER_STATE 224
 #define IDC_FILTER_PUBLISHER 225
 #define IDC_ACT 226             // of the tabs This Computer and Programs

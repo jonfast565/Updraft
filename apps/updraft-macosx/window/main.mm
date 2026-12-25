@@ -3,7 +3,7 @@
 #include "Controller.h"
 #include "NoRandom.h"
 
-using Action = updraft::lite::Contents::Action;
+using Action = updraft::legacy::Contents::Action;
 
 @interface MainMenu : NSObject
 + (void)build:(id)target;
@@ -104,7 +104,7 @@ int main()
 {
     NSAutoreleasePool *pool = [[NSAutoreleasePool alloc] init];
     [NSApplication sharedApplication];
-    updraft::lite::NoRandom::install();   // before anything uses libsodium
+    updraft::legacy::NoRandom::install();   // before anything uses libsodium
     // Only from the command line, never from saved preferences: an administrator's password starts what is in there.
     NSString *folder = [[[NSUserDefaults standardUserDefaults] volatileDomainForName:NSArgumentDomain] objectForKey:@"folder"];
     Controller *controller = [[Controller alloc] initWithFolder:folder ? folder : @"/Library/Application Support/Updraft"];

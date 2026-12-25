@@ -48,12 +48,12 @@ std::string pascalText(const std::string &bytes, std::size_t at)
 
 } // namespace
 
-lite::ProxySettings InternetSettings::proxies()
+legacy::ProxySettings InternetSettings::proxies()
 {
     const InternetConfig ic;
     const std::string use = ic.value("UseHTTPProxy");
     if (use.empty() || !use[0]) return {};
-    lite::ProxySettings found = lite::ProxySettings::fromWindows(pascalText(ic.value("HTTPProxyHost"), 0), "");
+    legacy::ProxySettings found = legacy::ProxySettings::fromWindows(pascalText(ic.value("HTTPProxyHost"), 0), "");
     const std::string direct = ic.value("NoProxyDomains");   // a count, then so many Pascal strings
     const int count = direct.size() < 2 ? 0 : static_cast<unsigned char>(direct[0]) << 8 | static_cast<unsigned char>(direct[1]);
     std::size_t at = 2;

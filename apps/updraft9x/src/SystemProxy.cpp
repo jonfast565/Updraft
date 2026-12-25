@@ -14,7 +14,7 @@ std::string SystemProxy::text(HKEY key, const char *name)
     return out;   // up to the first zero
 }
 
-lite::ProxySettings SystemProxy::read()
+legacy::ProxySettings SystemProxy::read()
 {
     const auto open = SystemDll::find<decltype(::RegOpenKeyExA)>("advapi32.dll", "RegOpenKeyExA");
     const auto query = SystemDll::find<decltype(::RegQueryValueExA)>("advapi32.dll", "RegQueryValueExA");
@@ -23,7 +23,7 @@ lite::ProxySettings SystemProxy::read()
     if (!open || !query || !close || open(HKEY_CURRENT_USER, "Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings", 0, KEY_READ, &key) != ERROR_SUCCESS) return {};
     DWORD on = 0, size = sizeof on;   // Internet Explorer 3 wrote it as four bytes of binary
     const bool enabled = query(key, "ProxyEnable", nullptr, nullptr, reinterpret_cast<BYTE *>(&on), &size) == ERROR_SUCCESS && on != 0;
-    const auto settings = enabled ? lite::ProxySettings::fromWindows(text(key, "ProxyServer"), text(key, "ProxyOverride")) : lite::ProxySettings{};
+    const auto settings = enabled ? legacy::ProxySettings::fromWindows(text(key, "ProxyServer"), text(key, "ProxyOverride")) : legacy::ProxySettings{};
     close(key);
     return settings;
 }

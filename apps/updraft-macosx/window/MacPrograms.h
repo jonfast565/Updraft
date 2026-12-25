@@ -1,5 +1,5 @@
 #pragma once
-#include "updraft/lite/Programs.h"
+#include "updraft/legacy/Programs.h"
 
 #include <map>
 
@@ -8,10 +8,10 @@
 namespace updraft::macosx {
 
 // The applications that whoever sits there has open. What runs without a window or a place in the Dock isn't listed.
-class MacPrograms : public lite::Programs {
+class MacPrograms : public legacy::Programs {
 public:
-    std::optional<std::vector<lite::Program>> list(const std::vector<std::string> &services) override;
-    std::string end(const lite::Program &program, bool force) override;
+    std::optional<std::vector<legacy::Program>> list(const std::vector<std::string> &services) override;
+    std::string end(const legacy::Program &program, bool force) override;
 
 private:
     struct Process { std::string started; std::int64_t bytes = -1; };

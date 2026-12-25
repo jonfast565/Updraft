@@ -1,12 +1,12 @@
 #pragma once
 #include "MacFile.h"
 #include "MacSystem.h"
-#include "updraft/lite/Computer.h"
+#include "updraft/legacy/Computer.h"
 
 namespace updraft::macos9 {
 
 // What an Updraft package changes on Mac OS 9: files with both their forks, and aliases as shortcuts.
-class Mac9Computer : public lite::Computer {
+class Mac9Computer : public legacy::Computer {
 public:
     Kind kind(const std::string &path) const override;
     bool removeFolder(const std::string &path) override;
@@ -17,7 +17,7 @@ public:
     bool administrator() const override { return true; }   // everybody is
     void wait(int ms) override;
     bool shortcuts() const override { return !MacSystem::before7(); }   // System 6 has no aliases
-    std::string makeShortcut(const lite::Shortcut &shortcut) override;
+    std::string makeShortcut(const legacy::Shortcut &shortcut) override;
     std::string nameFor(const std::string &file, const std::string &name) const override;
     std::optional<bool> copy(const std::string &from, const std::string &to, bool fromPackage) override;
     std::string lacks(std::string_view command) const override;

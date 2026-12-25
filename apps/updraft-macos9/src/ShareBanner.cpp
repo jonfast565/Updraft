@@ -48,7 +48,7 @@ void ShareBanner::open()
     m_ended = false;
 }
 
-void ShareBanner::show(const lite::Screen::Banner &banner)
+void ShareBanner::show(const legacy::Screen::Banner &banner)
 {
     const bool other = !m_window || !(banner == m_banner);
     m_banner = banner;

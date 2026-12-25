@@ -3,7 +3,7 @@
 #include "NtSystem.h"
 #include "SystemDll.h"
 #include "updraft/desk/KeyMap.h"
-#include "updraft/lite/Charset.h"
+#include "updraft/legacy/Charset.h"
 
 #include <cmath>
 #include <vector>
@@ -117,7 +117,7 @@ BYTE WinInput::keyOf(unsigned scan)
 bool WinInput::type(const std::string &text) const
 {
     if (NtSystem::version() >= 5) return typeUnicode(text);
-    for (const char c : lite::Charset::fromUtf8(text, lite::Charset::Name::Windows1252))
+    for (const char c : legacy::Charset::fromUtf8(text, legacy::Charset::Name::Windows1252))
         if (!typeOne(c)) return false;
     return true;
 }

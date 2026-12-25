@@ -4,7 +4,7 @@
 
 #include "SitWriter.h"
 #include "Tree.h"
-#include "updraft/lite/Payload.h"
+#include "updraft/legacy/Payload.h"
 
 #include <cstdio>
 
@@ -13,26 +13,26 @@
 
 namespace updraft::macosx {
 
-using lite::RunResult;
+using legacy::RunResult;
 
-AppInstaller::AppInstaller(MacOSXHost &host, const lite::RunRequest &request)
+AppInstaller::AppInstaller(MacOSXHost &host, const legacy::RunRequest &request)
     : m_host(host), m_request(request), m_area(request.folder + "/unpacked"), m_image(request.folder + "/image"), m_replaced(request.folder + "/replaced"),
       m_applications(request.applications.empty() ? "/Applications" : request.applications) {}
 
 RunResult AppInstaller::install()
 {
     if (!leaveImage() || !Tree::remove(m_area) || mkdir(m_area.c_str(), 0700) != 0) return failed("Cannot clear " + m_area);
-    const RunResult result = lite::Paths::extension(m_request.file) == ".sit" ? fromArchive() : fromImage();
+    const RunResult result = legacy::Paths::extension(m_request.file) == ".sit" ? fromArchive() : fromImage();
     Tree::remove(m_area);
     return result;
 }
 
 RunResult AppInstaller::fromArchive()
 {
-    const auto archive = lite::Progress::counted(m_host, m_host.open(m_request.file, false), m_request.size);
+    const auto archive = legacy::Progress::counted(m_host, m_host.open(m_request.file, false), m_request.size);
     if (!archive) return failed("Cannot open " + m_request.file);
     SitWriter writer(m_area);
-    const std::string why = lite::StuffIt::unpack(*archive, writer, {});
+    const std::string why = legacy::StuffIt::unpack(*archive, writer, {});
     return why.empty() ? choose(m_area, true) : failed(why);
 }
 
@@ -49,12 +49,12 @@ RunResult AppInstaller::fromImage()
 RunResult AppInstaller::choose(const std::string &folder, bool copied)
 {
     std::string why;
-    const std::vector<lite::Payload::Item> items = Tree::list(folder);
-    const lite::Payload::Item *item = lite::Payload::pick(items, &why);
+    const std::vector<legacy::Payload::Item> items = Tree::list(folder);
+    const legacy::Payload::Item *item = legacy::Payload::pick(items, &why);
     if (!item) return failed(why);
     const std::string from = folder + "/" + item->name;
-    if (item->kind == lite::Payload::Kind::Package && !(why = signedBy(*item, from)).empty()) return failed(why);
-    if (item->kind == lite::Payload::Kind::Package) return start(MacOSXHost::packageLine(from));
+    if (item->kind == legacy::Payload::Kind::Package && !(why = signedBy(*item, from)).empty()) return failed(why);
+    if (item->kind == legacy::Payload::Kind::Package) return start(MacOSXHost::packageLine(from));
     if (!copied) {
         const RunResult copy = start({"/usr/bin/ditto", "--rsrc", from, m_area + "/" + item->name});
         if (!well(copy)) return copy.end == RunResult::End::Exited ? failed("Cannot copy " + item->name + " (is the disk full?)") : copy;
@@ -64,17 +64,17 @@ RunResult AppInstaller::choose(const std::string &folder, bool copied)
     return why.empty() ? RunResult{RunResult::End::Exited, 0, {}} : failed(why);
 }
 
-std::string AppInstaller::signedBy(const lite::Payload::Item &item, const std::string &path) const
+std::string AppInstaller::signedBy(const legacy::Payload::Item &item, const std::string &path) const
 {
     if (!m_request.signer) return {};
     const std::string &team = m_request.signer->teamId;
-    if (item.kind == lite::Payload::Kind::Package) return CodeSign::readsPackages() ? CodeSign::package(path, team) : "The vendor's signature cannot be checked here";
-    const std::vector<lite::Payload::Item> inside = Tree::list(path);
-    const bool folder = lite::Paths::extension(item.name) != ".app";
+    if (item.kind == legacy::Payload::Kind::Package) return CodeSign::readsPackages() ? CodeSign::package(path, team) : "The vendor's signature cannot be checked here";
+    const std::vector<legacy::Payload::Item> inside = Tree::list(path);
+    const bool folder = legacy::Paths::extension(item.name) != ".app";
     if (!folder) return CodeSign::application(path, team);
     std::string found;
-    for (const lite::Payload::Item &i : inside) {
-        if (lite::Paths::extension(i.name) != ".app") continue;
+    for (const legacy::Payload::Item &i : inside) {
+        if (legacy::Paths::extension(i.name) != ".app") continue;
         if (const std::string why = CodeSign::application(path + "/" + i.name, team); !why.empty()) return why;
         found = i.name;
     }
