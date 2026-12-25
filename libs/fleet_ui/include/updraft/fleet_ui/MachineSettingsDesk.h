@@ -110,6 +110,7 @@ signals:
     void signDone();
 
 private:
+    void offerKnown(const QJsonArray &machines);
     static QString keyOf(const Place &p) { return p.scope + u':' + p.name; }
     static Place placeOf(const QString &key) { return {key.section(u':', 0, 0), key.section(u':', 1)}; }
     QString nameOf(const Place &p) const;

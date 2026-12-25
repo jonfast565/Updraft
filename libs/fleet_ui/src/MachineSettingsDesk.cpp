@@ -1,7 +1,10 @@
 #include "updraft/fleet_ui/MachineSettingsDesk.h"
 
+#include "updraft/fleet_ui/PushPlanner.h"
 #include "updraft/fleet_ui/SettingName.h"
 #include "updraft/keys/MachineDesk.h"
+
+#include <QPointer>
 
 #include <algorithm>
 #include <map>
@@ -358,6 +361,23 @@ void MachineSettingsDesk::change()
     m_form.begin(*e, SettingsSchema::at(m_source.settingsOf(m_place), e->path), where, groups, [this, place = m_place, path = m_chosen](const Json &value) {
         m_source.set(place, path, value, [this](const QString &why) { m_form.answer(why); });
     });
+    if (e->type == SettingsSchema::Type::Object)
+        m_core->loadFacts([this, self = QPointer(this), path = m_chosen](const QJsonArray &all) { if (self && path == m_chosen) offerKnown(all); });
+}
+
+// What the machines have already is chosen, not typed.
+void MachineSettingsDesk::offerKnown(const QJsonArray &machines)
+{
+    const QStringList packages = PushPlanner::factKeys(machines, QStringLiteral("package."), {QStringLiteral(".version"), QStringLiteral(".state")});
+    if (m_chosen == u"products") {
+        QStringList channels;
+        for (const QJsonValue &m : machines) for (const QJsonValue &p : m[u"products"].toArray()) if (const QString c = p[u"channel"].toString(); !c.isEmpty() && !channels.contains(c)) channels << c;
+        m_form.know({{QStringLiteral("name"), PushPlanner::products(machines)}, {QStringLiteral("package.name"), packages}, {QStringLiteral("channel"), channels}});
+    }
+    if (m_chosen != u"nearby" || m_place.scope != u"machine") return;
+    QStringList addresses;
+    for (const QJsonValue &m : machines) if (m[u"id"].toString() == m_place.name) for (const QJsonValue &a : m[u"computer"][u"addresses"].toArray()) addresses << a.toString();
+    m_form.know({{QStringLiteral("serve.bind"), addresses}});
 }
 
 void MachineSettingsDesk::clear()

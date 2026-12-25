@@ -14,6 +14,7 @@ class UPDRAFT_FLEET_UI_EXPORT PackageForm : public QObject {
     QML_UNCREATABLE("made by CatalogDesk")
     Q_PROPERTY(bool existing READ existing NOTIFY changed FINAL)                 // its id stays
     Q_PROPERTY(int page READ page WRITE setPage NOTIFY changed FINAL)
+    Q_PROPERTY(QStringList known READ known NOTIFY changed FINAL)          // the systems' packages that machines have
     Q_PROPERTY(QStringList ids READ ids NOTIFY changed FINAL)                    // products the fleet has that are not in the catalogue
     Q_PROPERTY(QVariantMap values READ values NOTIFY changed FINAL)              // by the names in the file, and vendor, and one for each package manager
     Q_PROPERTY(QVariantMap problems READ problems NOTIFY changed FINAL)
@@ -44,6 +45,7 @@ public:
     int page() const { return m_page; }
     void setPage(int page) { m_page = page; emit changed(); }
     QStringList ids() const { return m_ids; }
+    QStringList known() const { return m_known; }
     QVariantMap values() const { return m_values; }
     QVariantMap problems() const;
     QStringList categories() const;
@@ -93,7 +95,7 @@ private:
     Pick m_pick;
     PickModel m_audience, m_platforms;
     QVariantMap m_values;
-    QStringList m_ids;
+    QStringList m_ids, m_known;
     QString m_refused, m_pictureProblem, m_iconWas;
     base::Json m_before;
     std::string m_grantBefore;

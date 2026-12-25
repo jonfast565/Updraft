@@ -271,8 +271,12 @@ QString MyAccountDesk::whyNotSave() const
 void MyAccountDesk::fromFile()
 {
     const QString f = m_pick();
-    if (f.isEmpty()) return;
-    const auto key = keys::SigningKey::load(keys::KeyRef::file(f.toStdString()));
+    if (!f.isEmpty()) take(keys::KeyRef::file(f.toStdString()));
+}
+
+void MyAccountDesk::take(const keys::KeyRef &from)
+{
+    const auto key = keys::SigningKey::load(from);
     if (key.ok()) return setFingerprint(QString::fromStdString(KeyFingerprint::of(keys::SigningKey::publicKeyOf(key.key))));
     m_problem = QString::fromStdString(key.error);
     emit changed();

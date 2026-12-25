@@ -30,6 +30,7 @@ class UPDRAFT_FLEET_UI_EXPORT NewFleetDesk : public QObject {
     Q_PROPERTY(QString fleetProblem READ fleetProblem NOTIFY changed FINAL)
     Q_PROPERTY(QString userProblem READ userProblem NOTIFY changed FINAL)
     Q_PROPERTY(QString personProblem READ personProblem NOTIFY changed FINAL)
+    Q_PROPERTY(QStringList hosts READ hosts CONSTANT FINAL)                          // what this computer is called, and its addresses
     Q_PROPERTY(QString hostProblem READ hostProblem NOTIFY changed FINAL)
     Q_PROPERTY(QString certificateProblem READ certificateProblem NOTIFY changed FINAL)
     Q_PROPERTY(QString keyProblem READ keyProblem NOTIFY changed FINAL)
@@ -68,6 +69,7 @@ public:
     QString fleetProblem() const;
     QString userProblem() const;
     QString personProblem() const;
+    static QStringList hosts();
     QString hostProblem() const;
     QString certificateProblem() const;
     QString keyProblem() const;

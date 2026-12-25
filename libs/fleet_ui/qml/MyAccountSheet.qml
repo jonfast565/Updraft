@@ -82,6 +82,7 @@ USheet {
                 UField { objectName: "myFingerprint"; width: parent.width; text: sheet.desk.fingerprint; placeholderText: qsTr("64 hex digits, or empty"); font.family: Theme.mono; font.pixelSize: Theme.small; wrong: sheet.desk.fingerprintProblem !== ""; Accessible.name: qsTr("Signing key fingerprint"); onTextEdited: sheet.desk.fingerprint = text; onAccepted: sheet.desk.save() }
                 Row {
                     spacing: 8
+                    UButton { objectName: "fromSavedKey"; visible: sheet.desk.hasSaved(); text: qsTr("From my saved key"); onClicked: sheet.desk.fromSaved() }
                     UButton { objectName: "fromKeyFile"; text: qsTr("From key file…"); onClicked: sheet.desk.fromFile() }
                     UButton { objectName: "saveFingerprint"; text: qsTr("Save"); Accessible.name: qsTr("Save the fingerprint"); enabled: why === ""; why: sheet.desk.whyNotSave; onClicked: sheet.desk.save() }
                     UText { visible: text !== ""; height: Theme.control; verticalAlignment: Text.AlignVCenter; text: sheet.desk.whyNotSave; color: Theme.muted; font.pixelSize: Theme.small }

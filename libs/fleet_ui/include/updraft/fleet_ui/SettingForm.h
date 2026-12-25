@@ -40,6 +40,7 @@ public:
     explicit SettingForm(QObject *parent = nullptr);
 
     void begin(const SettingsSchema::Entry &entry, const Json &now, const QString &where, const QStringList &offers, Save save);
+    void know(const QMap<QString, QStringList> &answers);                    // for the parts, by key: what machines have; may come later
     void answer(const QString &why);                                             // what the server said to it; "" = taken
     Json value() const;                                                          // null while something is missing or wrong
 
@@ -99,6 +100,7 @@ private:
     RowsModel m_entries, m_parts;
     QList<Item> m_items;
     int m_at = 0, m_next = 1, m_option = -1;
+    QMap<QString, QStringList> m_known;
     QString m_where, m_text, m_refused;
     bool m_busy = false;
     Save m_save;

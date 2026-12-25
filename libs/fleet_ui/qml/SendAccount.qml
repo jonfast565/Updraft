@@ -14,6 +14,12 @@ Column {
         width: parent.width
         label: qsTr("Account")
         problem: fields.form.nameProblem
-        UField { objectName: "accountName"; width: parent.width; text: fields.form.name; wrong: fields.form.nameProblem !== ""; Accessible.name: qsTr("Account"); onTextEdited: fields.form.name = text }
+        hint: fields.form.nameHint
+        Column {
+            width: parent.width
+            spacing: 4
+            USelect { objectName: "accountChoice"; visible: fields.form.names.length > 0; width: parent.width; model: fields.form.names; currentIndex: fields.form.chosen; displayText: currentIndex < 0 ? qsTr("Choose") : currentText; Accessible.name: qsTr("Account"); onActivated: index => fields.form.chosen = index }
+            UField { objectName: "accountName"; visible: fields.form.typing; width: parent.width; text: fields.form.name; wrong: fields.form.nameProblem !== ""; Accessible.name: qsTr("Name of the account"); onTextEdited: fields.form.name = text }
+        }
     }
 }

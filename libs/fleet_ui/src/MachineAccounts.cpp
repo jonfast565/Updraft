@@ -17,9 +17,22 @@ void MachineAccounts::show(const QString &machine, const QJsonObject &report)
 {
     if (machine != m_machine) m_chosen.clear();
     m_machine = machine;
-    const auto j = base::Json::parse(QJsonDocument(report).toJson(QJsonDocument::Compact).toStdString());
-    m_report = j ? AccountReport::read(*j) : std::nullopt;   // {} is none
+    m_report = read(report);
     rebuild();
+}
+
+std::optional<AccountReport> MachineAccounts::read(const QJsonObject &report)
+{
+    const auto j = report.isEmpty() ? std::nullopt : base::Json::parse(QJsonDocument(report).toJson(QJsonDocument::Compact).toStdString());
+    return j ? AccountReport::read(*j) : std::nullopt;
+}
+
+QString MachineAccounts::said(const std::string &refusal)
+{
+    if (refusal.empty()) return {};
+    QString words = QString::fromStdString(results::RefusalWords::of(refusal));
+    words[0] = words[0].toUpper();
+    return words + QLatin1Char('.');
 }
 
 void MachineAccounts::rebuild()
@@ -54,11 +67,7 @@ QString MachineAccounts::lockNote() { return tr("Who is signed in stays signed i
 QString MachineAccounts::refusal(const fleet::AccountChange &c) const
 {
     if (!m_report || c.name.empty()) return tr("Choose an account first.");
-    const std::string why = c.refusal(*m_report);
-    if (why.empty()) return {};
-    QString said = QString::fromStdString(results::RefusalWords::of(why));
-    said[0] = said[0].toUpper();
-    return said + QLatin1Char('.');
+    return said(c.refusal(*m_report));
 }
 
 QVariantList MachineAccounts::acts() const

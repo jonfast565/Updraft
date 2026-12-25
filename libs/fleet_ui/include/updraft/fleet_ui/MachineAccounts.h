@@ -25,6 +25,8 @@ public:
     bool told() const { return m_report.has_value(); }
     QString note() const;
     QVariantList acts() const;
+    static std::optional<AccountReport> read(const QJsonObject &report);      // none for {}
+    static QString said(const std::string &refusal);                          // a sentence, "" for ""
     static QString lockNote();                                                // what locking does not do
 
     Q_INVOKABLE void choose(const QString &name);

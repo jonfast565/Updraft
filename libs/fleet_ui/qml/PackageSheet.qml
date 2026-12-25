@@ -148,7 +148,14 @@ USheet {
                     rowSpacing: 8
                     Repeater {
                         model: sheet.form.managers
-                        Line { required property string modelData; width: (pages.width - 12) / 2; part: modelData; label: qsTr("Its name in %1").arg(modelData) }
+                        FormField {
+                            id: inManager
+                            required property string modelData
+                            width: (pages.width - 12) / 2
+                            label: qsTr("Its name in %1").arg(modelData)
+                            problem: sheet.wrong[modelData] ?? ""
+                            SuggestField { objectName: inManager.modelData; width: parent.width; name: inManager.label; options: sheet.form.known; text: sheet.said[inManager.modelData] ?? ""; wrong: inManager.problem !== ""; onEdited: text => sheet.form.set(inManager.modelData, text) }
+                        }
                     }
                 }
             }

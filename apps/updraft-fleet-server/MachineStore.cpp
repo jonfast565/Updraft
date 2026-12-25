@@ -380,6 +380,7 @@ Json MachineStore::machines(TimePoint now, bool facts) const
     for (const Row &r : loadRows()) {
         Json one = toJson(r, now, rules, exceptions, false);
         if (facts) one.set("facts", objectOf(r.facts));
+        if (facts && !r.accounts.isNull()) one.set("accounts", r.accounts);
         out.push(std::move(one));
     }
     Json result;

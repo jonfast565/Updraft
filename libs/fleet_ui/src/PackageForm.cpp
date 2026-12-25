@@ -7,6 +7,7 @@
 #include "updraft/qt_convert/QtText.h"
 
 #include <QFileDialog>
+#include <QPointer>
 
 #include <algorithm>
 
@@ -76,6 +77,11 @@ void PackageForm::offer()
     platforms.sort();
     m_audience.offer(audience);
     m_platforms.offer(platforms);
+    m_core->loadFacts([this, self = QPointer(this)](const QJsonArray &all) {
+        if (!self) return;
+        m_known = PushPlanner::factKeys(all, QStringLiteral("package."), {QStringLiteral(".version"), QStringLiteral(".state")});
+        emit changed();
+    });
 }
 
 void PackageForm::fill(const Catalog::Package &p)

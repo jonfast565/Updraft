@@ -520,7 +520,7 @@ The search finds all of it. A machine sends this while its `report.details` is o
 ### Local accounts
 
 With `report.accounts` on, a machine has a tab **Accounts**: who can sign in there, who administers it, who is locked, and the last sign-ins. Choose one to **Lock…**, **Unlock…**, **Make administrator…** or
-**Take administrator rights…**. A button that the machine would refuse says why. Each asks first, with the account's and the machine's name, and is signed with your key. For several machines: **Send…**, **Lock or change an account**.
+**Take administrator rights…**. A button that the machine would refuse says why. Each asks first, with the account's and the machine's name, and is signed with your key. For several machines: **Send…**, **Lock or change an account**, where you choose among the accounts they report.
 The machine's owner has to allow it (`accounts.enabled`). [local-accounts.md](local-accounts.md) has the details.
 
 ![Accounts](screenshots/console-17-accounts-light.png)

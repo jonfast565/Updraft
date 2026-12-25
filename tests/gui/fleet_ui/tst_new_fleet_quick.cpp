@@ -160,7 +160,7 @@ struct TstNewFleetQuick {
         REQUIRE(QuickLook::enabled(world.w(), "yes"));
         world.click("openToOthers");                             // then it takes an address and a certificate
         REQUIRE(!QuickLook::enabled(world.w(), "yes"));
-        world.type("newHost", "https://fleet.example.com");
+        world.type("newHostField", "https://fleet.example.com");
         REQUIRE(!world.desk()->hostProblem().isEmpty());
         world.look("new-fleet-7-others");
     }

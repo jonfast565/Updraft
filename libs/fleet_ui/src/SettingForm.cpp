@@ -27,6 +27,7 @@ void SettingForm::begin(const SettingsSchema::Entry &entry, const Json &now, con
     m_save = std::move(save);
     m_busy = false;
     m_refused.clear();
+    m_known.clear();
     m_text = entry.type == Type::Number && now.integer() ? QString::number(*now.integer()) : q(now.asString());
     m_option = -1;
     if (entry.type == Type::Flag && now.isBool()) m_option = now.asBool() ? 0 : 1;
@@ -39,6 +40,12 @@ void SettingForm::begin(const SettingsSchema::Entry &entry, const Json &now, con
     take(now);
     emit changed();
     emit asked();
+}
+
+void SettingForm::know(const QMap<QString, QStringList> &answers)
+{
+    m_known = answers;
+    if (m_shape && m_save) showParts();
 }
 
 void SettingForm::take(const Json &now)
@@ -177,7 +184,7 @@ void SettingForm::showParts()
         if (!has(*now, p)) continue;
         const QString text = typed(*now, p);
         // The value itself has no name in the file; its row needs one that is not empty.
-        fields << QVariantMap{{"key", p.key.isEmpty() ? QStringLiteral("=value") : p.key}, {"label", p.label}, {"kind", int(p.kind)}, {"text", text}, {"problem", p.problem(text)}, {"hint", p.hint}, {"options", p.choices}, {"option", p.kind == SettingPart::Choice ? text.toInt() : 0}};
+        fields << QVariantMap{{"key", p.key.isEmpty() ? QStringLiteral("=value") : p.key}, {"label", p.label}, {"kind", int(p.kind)}, {"text", text}, {"problem", p.problem(text)}, {"hint", p.hint}, {"options", p.kind == SettingPart::Text ? m_known.value(p.key) : p.choices}, {"option", p.kind == SettingPart::Choice ? text.toInt() : 0}};
     }
     m_entries.put(rows);
     m_parts.put(fields);
