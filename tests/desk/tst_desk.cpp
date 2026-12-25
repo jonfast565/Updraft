@@ -228,15 +228,17 @@ public:
 
     void keysMapBothWays()
     {
-        std::set<int> mac, scan, evdev;
+        std::set<int> mac, scan, evdev, haiku;
         for (const std::uint16_t u : fleet::Keys::all()) {
-            REQUIRE_MESSAGE((KeyMap::macKey(u) && KeyMap::windowsScan(u) && KeyMap::evdev(u)), fleet::Keys::name(u));
+            REQUIRE_MESSAGE((KeyMap::macKey(u) && KeyMap::windowsScan(u) && KeyMap::evdev(u) && KeyMap::haikuKey(u)), fleet::Keys::name(u));
             UPDRAFT_COMPARE(*KeyMap::fromMac(*KeyMap::macKey(u)), u);
             UPDRAFT_COMPARE(*KeyMap::fromWindowsScan(*KeyMap::windowsScan(u)), u);
             UPDRAFT_COMPARE(*KeyMap::fromEvdev(*KeyMap::evdev(u)), u);
-            REQUIRE((mac.insert(*KeyMap::macKey(u)).second && scan.insert(*KeyMap::windowsScan(u)).second && evdev.insert(*KeyMap::evdev(u)).second));
+            REQUIRE((mac.insert(*KeyMap::macKey(u)).second && scan.insert(*KeyMap::windowsScan(u)).second && evdev.insert(*KeyMap::evdev(u)).second && haiku.insert(*KeyMap::haikuKey(u)).second));
         }
         UPDRAFT_COMPARE(int(*KeyMap::evdev(0x04)), 30);
+        UPDRAFT_COMPARE(int(*KeyMap::haikuKey(0x04)), 0x3c);   // A
+        UPDRAFT_COMPARE(int(*KeyMap::haikuKey(0x64)), 0x69);
         UPDRAFT_COMPARE(int(*KeyMap::windowsScan(0x50)), 0x14B);
         UPDRAFT_COMPARE(int(*KeyMap::macKey(0x28)), 36);
         REQUIRE(!KeyMap::evdev(0x99));
