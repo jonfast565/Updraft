@@ -3,6 +3,10 @@
 #include "updraft/fleet_ui/MachineVms.h"
 #include "updraft/fleet_ui/MachinesModel.h"
 
+#include <QElapsedTimer>
+#include <QJsonArray>
+#include <QTimer>
+
 namespace updraft::fleet_ui {
 
 // Everything the console says about the one machine that is chosen. Another machine starts empty: nothing of the last one
@@ -34,6 +38,7 @@ class UPDRAFT_FLEET_UI_EXPORT MachineDetail : public QObject {
 public:
     enum Tab { Summary, Software, Compliance, Vms };
     Q_ENUM(Tab)
+    static constexpr int kPassingMs = 150;
     MachineDetail(ConsoleCore *core, QObject *parent = nullptr);
     void show(const QJsonObject &listed);                                 // as the list has it; asks for the rest. {} = none
     void ask();
@@ -64,6 +69,7 @@ signals:
     void changed();
 
 private:
+    void judged();                                                        // the rules are others: so may be what they found here
     void took(const QJsonObject &detail);
     void put();
     void putComputer();
@@ -75,6 +81,9 @@ private:
     RowsModel m_computer, m_security, m_software, m_findings;
     MachineInstalls m_installs;
     MachineVms m_vms;
+    QTimer m_soon;                                                        // to ask, once nobody rushes past any more
+    QElapsedTimer m_came;                                                 // when the last machine was chosen
+    QJsonArray m_rules;
     int m_tab = Summary;
 };
 

@@ -40,8 +40,8 @@ void MachineList::setAttention(bool only)
 
 int MachineList::rowOf(const QString &id) const
 {
-    for (int i = 0; i < rowCount(); ++i) if (idAt(i) == id) return i;
-    return -1;
+    const auto *all = static_cast<const MachinesModel *>(sourceModel());
+    return mapFromSource(all->index(all->rowOfId(id), 0)).row();   // -1 when it is hidden, or unknown
 }
 
 QStringList MachineList::chosen() const

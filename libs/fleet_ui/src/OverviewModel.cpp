@@ -14,13 +14,13 @@ using ui_style::Tone;
 
 OverviewModel::OverviewModel(QObject *parent) : QObject(parent), m_attention({"name", "reason", "tone"}), m_versions({"name", "machines", "parts"}) {}
 
-void OverviewModel::put(const QJsonArray &machines, const QJsonObject &fleet, const QJsonArray &commands)
+void OverviewModel::put(const QJsonArray &machines, const QJsonObject &fleet, int waiting)
 {
     m_total = int(machines.size());
     m_online = int(std::count_if(machines.begin(), machines.end(), [](const QJsonValue &m) { return m.toObject().value(u"presence").toString() == u"Online"; }));
     m_compliant = FleetHealth::compliantMachines(machines);
     m_judged = std::any_of(machines.begin(), machines.end(), [](const QJsonValue &m) { return m.toObject().value(u"compliance").toObject().value(u"rate").toDouble(-1) >= 0; });
-    m_waiting = int(std::count_if(commands.begin(), commands.end(), [&](const QJsonValue &c) { return !ResultsDesk::looksComplete(c.toObject(), ResultsDesk::targeted(c.toObject(), machines)); }));
+    m_waiting = waiting;
     QList<QVariantMap> attention, versions;
     for (const auto &a : FleetHealth::attention(machines, QDateTime::currentDateTimeUtc(), m_total))
         attention << QVariantMap{{"key", a.id}, {"name", a.name}, {"reason", a.reason}, {"tone", int(a.severity == 4 || a.severity == 2 ? Tone::Danger : Tone::Warning)}};

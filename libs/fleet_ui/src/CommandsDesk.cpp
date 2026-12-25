@@ -45,7 +45,7 @@ QJsonObject CommandsDesk::command() const
     return {};
 }
 
-CommandsDesk::State CommandsDesk::state(const QJsonObject &c) const { return stateOf(c, ResultsDesk::targeted(c, m_core->client()->machines())); }
+CommandsDesk::State CommandsDesk::state(const QJsonObject &c) const { return stateOf(c, m_core->resultsDesk()->targeted(c)); }
 
 void CommandsDesk::refresh()
 {

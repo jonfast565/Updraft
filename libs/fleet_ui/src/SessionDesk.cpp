@@ -60,8 +60,7 @@ QString SessionDesk::whyNot() const
 
 QString SessionDesk::whenTold() const
 {
-    for (const QJsonValue &m : m_core->client()->machines())
-        if (m[u"id"].toString() == m_machine && !m[u"live"].toString().isEmpty()) return tr("It has a line to the server open, so it gets the request at once.");
+    if (!m_core->client()->machine(m_machine).value(u"live").toString().isEmpty()) return tr("It has a line to the server open, so it gets the request at once.");
     return tr("It gets the request at its next report.");
 }
 

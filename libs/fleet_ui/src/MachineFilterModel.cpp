@@ -11,7 +11,7 @@ MachineFilterModel::MachineFilterModel(QObject *parent) : QSortFilterProxyModel(
     setDynamicSortFilter(true);
 }
 
-void MachineFilterModel::setText(const QString &t) { m_text = t.trimmed(); invalidate(); }
+void MachineFilterModel::setText(const QString &t) { m_text = t.trimmed().toLower(); invalidate(); }
 void MachineFilterModel::setPresence(const QString &p) { m_presence = p; invalidate(); }
 void MachineFilterModel::setGroup(const QString &g) { m_group = g; invalidate(); }
 void MachineFilterModel::setTag(const QString &t) { m_tag = t; invalidate(); }
@@ -35,10 +35,9 @@ bool MachineFilterModel::filterAcceptsRow(int row, const QModelIndex &parent) co
         if (std::any_of(v.tags.begin(), v.tags.end(), [&](const QString &t) { return tags.contains(t); }) == v.none) return false;
     if (m_matches && !m_matches->contains(first.data(MachinesModel::IdRole).toString())) return false;
     if (m_text.isEmpty()) return true;
-    for (int c = 0; c < MachinesModel::ColumnCount; ++c)
-        if (m->index(row, c, parent).data().toString().contains(m_text, Qt::CaseInsensitive)) return true;
-    if (first.data(MachinesModel::ComputerRole).toString().contains(m_text, Qt::CaseInsensitive)) return true;
-    return first.data(MachinesModel::NoteRole).toString().contains(m_text, Qt::CaseInsensitive) || first.data(MachinesModel::IdRole).toString().startsWith(m_text, Qt::CaseInsensitive);
+    const QString all = static_cast<const MachinesModel *>(m)->searched(row), id = first.data(MachinesModel::IdRole).toString(), seen = first.data(MachinesModel::LastSeenText).toString();
+    const QStringList words = m_text.split(u' ', Qt::SkipEmptyParts);   // each somewhere, as in "Send to"
+    return std::all_of(words.begin(), words.end(), [&](const QString &w) { return all.contains(w) || id.startsWith(w) || seen.contains(w, Qt::CaseInsensitive); });
 }
 
 } // namespace updraft::fleet_ui

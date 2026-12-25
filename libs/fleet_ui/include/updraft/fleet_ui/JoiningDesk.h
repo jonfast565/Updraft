@@ -138,7 +138,8 @@ private:
     QJsonObject code() const;                                                     // the chosen one, {} = none
     static QString codeName(const QJsonObject &code);
     int groupOf(const JoinDesk::Machine &m) const;
-    QVariantMap rowOf(const JoinDesk::Machine &m) const;
+    static constexpr int kGroups = 4;
+    QVariantMap rowOf(const JoinDesk::Machine &m, int group) const;
     QVariantMap rowOf(const QJsonObject &code) const;
     void askServer();
     void refresh();

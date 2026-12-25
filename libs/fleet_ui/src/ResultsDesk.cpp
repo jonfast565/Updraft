@@ -45,11 +45,23 @@ QList<ResultsDesk::Shared> ResultsDesk::shared(const QJsonArray &commands, const
     return out;
 }
 
-int ResultsDesk::targeted(const QJsonObject &command, const QJsonArray &machines)
+int ResultsDesk::targeted(const QJsonObject &command) const
 {
-    int known = 0;
-    for (const QJsonValue &v : machines) known += targets(command, v.toObject());
-    return qMax(known, int(command.value(u"targets").toObject().value(u"machines").toArray().size()));
+    if (std::exchange(m_round, m_client->round()) != m_client->round()) m_targeted.clear();
+    const QString id = command.value(u"id").toString();
+    const auto it = m_targeted.constFind(id);
+    return it != m_targeted.constEnd() ? *it : *m_targeted.insert(id, count(command.value(u"targets").toObject()));
+}
+
+int ResultsDesk::count(const QJsonObject &targets) const
+{
+    const QJsonArray machines = m_client->machines(), groups = targets.value(u"host_groups").toArray(), named = targets.value(u"machines").toArray();
+    if (targets.value(u"all").toBool()) return int(qMax(machines.size(), named.size()));
+    if (groups.isEmpty()) return int(named.size());
+    QSet<QString> ids;
+    for (const QJsonValue &m : named) if (!m_client->machine(m.toString()).isEmpty()) ids.insert(m.toString());
+    for (const QJsonValue &m : machines) for (const QJsonValue &g : m[u"host_groups"].toArray()) if (groups.contains(g)) ids.insert(m[u"id"].toString());
+    return int(qMax(ids.size(), named.size()));
 }
 
 bool ResultsDesk::looksComplete(const QJsonObject &c, int targeted)
@@ -62,12 +74,12 @@ bool ResultsDesk::looksComplete(const QJsonObject &c, int targeted)
 // Only a push seen unfinished in this session is news when it finishes; what was over when the console started is not.
 void ResultsDesk::lookForComplete()
 {
-    const QJsonArray machines = m_client->machines();
-    if (machines.isEmpty()) return;
+    if (m_client->machines().isEmpty()) return;
     for (const QJsonValue &v : m_client->commands()) {
         const QJsonObject c = v.toObject();
         const QString id = c.value(u"id").toString();
-        const int n = targeted(c, machines);
+        if (c.value(u"expired").toBool() && !m_waiting.contains(id)) continue;
+        const int n = targeted(c);
         if (n < 2) continue;
         if (!looksComplete(c, n)) m_waiting.insert(id);
         else if (m_waiting.contains(id) && !m_counting.contains(id)) count(id);

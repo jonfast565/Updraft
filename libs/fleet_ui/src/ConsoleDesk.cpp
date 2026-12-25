@@ -55,7 +55,7 @@ ConsoleDesk::ConsoleDesk(ConsoleCore *core, QObject *parent)
         m_machines.empty();
         m_joining.empty();
         m_machineSettings.empty();
-        m_overview.put({}, {}, {});
+        m_overview.put({}, {}, 0);
         m_overview.putDays({});
         m_activity.empty();
         m_software.empty();
@@ -64,7 +64,12 @@ ConsoleDesk::ConsoleDesk(ConsoleCore *core, QObject *parent)
         m_accounts.empty();
         say({});
     });
-    const auto overview = [this, client] { m_overview.put(client->machines(), client->fleet(), client->commands()); emit changed(); };
+    const auto overview = [this, client] {
+        const auto going = [desk = m_core->resultsDesk()](const QJsonValue &c) { return !c[u"expired"].toBool() && !ResultsDesk::looksComplete(c.toObject(), desk->targeted(c.toObject())); };
+        const QJsonArray commands = client->commands();
+        m_overview.put(client->machines(), client->fleet(), int(std::count_if(commands.begin(), commands.end(), going)));
+        emit changed();
+    };
     for (const auto signal : {&C::machinesChanged, &C::fleetChanged, &C::commandsChanged}) connect(client, signal, this, overview);
     connect(client, &C::complianceChanged, this, [this] { m_core->loadComplianceHistory({}, [this, self = QPointer(this)](const QJsonArray &days) { if (self) m_overview.putDays(days); }); });
     connect(client, &C::connectionChanged, this, &ConsoleDesk::onConnection);

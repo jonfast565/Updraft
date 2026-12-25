@@ -12,6 +12,7 @@ void MachinesModel::setMachines(const QJsonArray &machines)
 {
     beginResetModel();
     m_rows = machines;
+    forget();
     endResetModel();
 }
 
@@ -24,15 +25,19 @@ void MachinesModel::update(const QJsonArray &machines)
         if (is.isEmpty()) {
             beginRemoveRows({}, i, i);
             m_rows.removeAt(i);
+            m_rowOf.clear();
+            m_texts.remove(was.value(u"id").toString());
             endRemoveRows();
         } else if (is != was) {
             m_rows[i] = is;
+            m_texts.remove(is.value(u"id").toString());
             emit dataChanged(index(i, 0), index(i, ColumnCount - 1));
         }
     }
     if (!now.isEmpty()) {
         beginInsertRows({}, int(m_rows.size()), int(m_rows.size() + now.size()) - 1);
         for (const QJsonValue &m : machines) if (now.remove(m.toObject().value(u"id").toString())) m_rows.append(m);
+        m_rowOf.clear();
         endInsertRows();
     }
     if (!m_rows.isEmpty()) emit dataChanged(index(0, 0), index(int(m_rows.size()) - 1, 0), {LastSeenText});   // "3 min ago" ages by itself
@@ -46,9 +51,26 @@ QHash<int, QByteArray> MachinesModel::roleNames() const
 
 int MachinesModel::rowOfId(const QString &id) const
 {
-    for (int i = 0; i < m_rows.size(); ++i)
-        if (m_rows[i].toObject().value(u"id").toString() == id) return i;
-    return -1;
+    if (m_rowOf.isEmpty()) for (int i = int(m_rows.size()) - 1; i >= 0; --i) m_rowOf.insert(m_rows[i][u"id"].toString(), i);
+    return m_rowOf.value(id, -1);
+}
+
+void MachinesModel::forget()
+{
+    m_rowOf.clear();
+    m_texts.clear();
+}
+
+// All a search looks at but the time since the last report, which passes by itself.
+QString MachinesModel::searched(int row) const
+{
+    const QJsonObject m = machineAt(row);
+    QString &text = m_texts[m.value(u"id").toString()];
+    if (!text.isEmpty()) return text;
+    QStringList all;
+    for (const int c : {Name, Status, Platform, Groups, Tags, Software, Compliance}) all << display(m, c);
+    all << ui_style::ComputerWords::searched(m.value(u"computer").toObject()) << m.value(u"note").toString();
+    return text = all.join(u'\n').toLower();
 }
 
 QString MachinesModel::displayName(const QJsonObject &m)
@@ -106,7 +128,7 @@ Tone MachinesModel::complianceTone(const QJsonObject &m)
     return c.value(u"excepted").toInt() > 0 ? Tone::Neutral : Tone::Success;   // allowed is not compliant
 }
 
-QVariant MachinesModel::display(const QJsonObject &m, int column) const
+QString MachinesModel::display(const QJsonObject &m, int column) const
 {
     switch (column) {
     case Name: return displayName(m);
@@ -123,6 +145,7 @@ QVariant MachinesModel::display(const QJsonObject &m, int column) const
 
 void MachinesModel::named()
 {
+    m_texts.clear();
     if (!m_rows.isEmpty()) emit dataChanged(index(0, 0), index(rowCount() - 1, ColumnCount - 1), {Qt::DisplayRole, TagsText, SortRole});
 }
 
@@ -154,7 +177,7 @@ QVariant MachinesModel::data(const QModelIndex &index, int role) const
     case SortRole:
         if (index.column() == LastSeen) return m.value(u"last_seen").toString();
         if (index.column() == Compliance) return m.value(u"compliance").toObject().value(u"rate").toDouble(-1);
-        return display(m, index.column()).toString().toLower();
+        return display(m, index.column()).toLower();
     case ToneRole:
         if (index.column() == Status) return int(presenceTone(m.value(u"presence").toString()));
         if (index.column() == Compliance) return int(complianceTone(m));

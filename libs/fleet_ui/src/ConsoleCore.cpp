@@ -321,9 +321,8 @@ QString ConsoleCore::vmSummary(const fleet::VmEntry &e, const QString &machineNa
 
 QJsonObject ConsoleCore::machineById(const QString &id) const
 {
-    for (const QJsonValue &v : m_client->machines())
-        if (v.toObject().value(u"id").toString() == id) return v.toObject();
-    return QJsonObject{{"id", id}};
+    const QJsonObject m = m_client->machine(id);
+    return m.isEmpty() ? QJsonObject{{"id", id}} : m;
 }
 
 void ConsoleCore::askWhichKey(fleet::CommandAction action, const QString &summary, const QString &warning, std::function<void(const keys::KeyRef &)> then)

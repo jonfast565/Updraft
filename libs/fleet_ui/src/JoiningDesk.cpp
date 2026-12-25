@@ -18,6 +18,7 @@ JoiningDesk::JoiningDesk(ConsoleCore *core, QObject *parent)
     m_names.setNames([this](const QString &id) { return nameLine(id); });
     connect(&m_names, &PickModel::changed, this, &JoiningDesk::changed);
     connect(desk(), &JoinDesk::changed, this, &JoiningDesk::refresh);
+    connect(desk(), &JoinDesk::changed, &m_live, &LiveTimer::answered);   // after the list was made: that takes its time too
     connect(desk(), &JoinDesk::said, core, &ConsoleCore::showNotice);
     connect(core->session(), &SessionController::changed, this, &JoiningDesk::askServer);
     connect(core->session(), &SessionController::changed, this, &JoiningDesk::changed);
@@ -35,7 +36,9 @@ QString JoiningDesk::why(const char *role) const
 
 void JoiningDesk::askServer()
 {
-    if (m_core->client()->connected() && why("operator").isEmpty()) desk()->poll();
+    if (!m_core->client()->connected() || !why("operator").isEmpty()) return;
+    m_live.asked();
+    desk()->poll();
 }
 
 void JoiningDesk::setShown(bool shown)
@@ -65,11 +68,11 @@ int JoiningDesk::groupOf(const Machine &m) const
     return m.access == "open" ? 2 : 3;
 }
 
-QVariantMap JoiningDesk::rowOf(const Machine &m) const
+QVariantMap JoiningDesk::rowOf(const Machine &m, int group) const
 {
     static const QStringList groups{tr("Something is wrong"), tr("Waiting for a person"), tr("Vouched for"), tr("Shut out")};
     const bool other = !m.asked.empty() && m.access != "copied";
-    return {{"key", QStringLiteral("machine:") + q(m.machine)}, {"group", groups[groupOf(m)]}, {"text", desk()->nameOf(q(m.machine))}, {"line", other ? tr("Another key asked to join") : desk()->standing(m)},
+    return {{"key", QStringLiteral("machine:") + q(m.machine)}, {"group", groups[group]}, {"text", desk()->nameOf(q(m.machine))}, {"line", other ? tr("Another key asked to join") : desk()->standing(m)},
             {"end", JoinDesk::day(m.enrolled)}, {"tone", int(other ? Tone::Danger : desk()->tone(m))}};
 }
 
@@ -87,11 +90,9 @@ QVariantMap JoiningDesk::rowOf(const QJsonObject &c) const
 
 void JoiningDesk::refresh()
 {
-    QList<QVariantMap> rows;
-    std::vector<const Machine *> machines;
-    for (const Machine &m : desk()->machines()) machines.push_back(&m);
-    std::stable_sort(machines.begin(), machines.end(), [this](const Machine *a, const Machine *b) { return groupOf(*a) < groupOf(*b); });
-    for (const Machine *m : machines) rows << rowOf(*m);
+    QList<QVariantMap> rows, inGroup[kGroups];
+    for (const Machine &m : desk()->machines()) { const int group = groupOf(m); inGroup[group] << rowOf(m, group); }
+    for (const auto &some : inGroup) rows << some;
     for (const QJsonValue &c : desk()->codes()) if (!c.toObject().value(u"ended").toBool()) rows << rowOf(c.toObject());
     m_any = !rows.isEmpty();
     const QString wanted = m_search.trimmed();

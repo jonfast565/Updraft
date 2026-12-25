@@ -66,6 +66,7 @@ MachineSettingsDesk::MachineSettingsDesk(ConsoleCore *core, QObject *parent)
     : QObject(parent), m_core(core), m_source(core->client()), m_places({"group", "text", "line"}), m_rows({"group", "text", "value", "from", "note", "own", "byPerson"}), m_offers({"text", "line"}), m_signing({"text", "value", "line"}), m_live(core->client())
 {
     connect(&m_source, &FleetSettings::changed, this, &MachineSettingsDesk::loaded);
+    connect(&m_source, &FleetSettings::changed, &m_live, &LiveTimer::answered);
     connect(&m_source, &FleetSettings::machineLoaded, this, &MachineSettingsDesk::showSettings);
     connect(&m_source, &FleetSettings::said, core, &ConsoleCore::showNotice);
     const auto names = [this] { showPlaces(); showOffers(); showSettings(); };
@@ -88,7 +89,9 @@ QString MachineSettingsDesk::roleWhy() const
 
 void MachineSettingsDesk::askServer()
 {
-    if (m_core->client()->connected() && roleWhy().isEmpty()) m_source.load(FleetSettings::By::Timer);
+    if (!m_core->client()->connected() || !roleWhy().isEmpty()) return;
+    m_live.asked();
+    m_source.load(FleetSettings::By::Timer);
 }
 
 void MachineSettingsDesk::setShown(bool shown)

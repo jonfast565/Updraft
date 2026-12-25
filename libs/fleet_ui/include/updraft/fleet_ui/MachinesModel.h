@@ -3,6 +3,7 @@
 #include "updraft/ui_style/Theme.h"
 
 #include <QAbstractTableModel>
+#include <QHash>
 #include <QJsonArray>
 #include <QJsonObject>
 
@@ -24,6 +25,7 @@ public:
     void update(const QJsonArray &machines);   // the same, but what stays the same stays in place
     QJsonObject machineAt(int row) const { return row >= 0 && row < m_rows.size() ? m_rows.at(row).toObject() : QJsonObject(); }
     int rowOfId(const QString &id) const;
+    QString searched(int row) const;           // in small letters
     // How tags are said: a category's value by its name. Set once; named() when the names have changed.
     void setTagNames(std::function<QStringList(const QStringList &tags)> names) { m_tagNames = std::move(names); }
     void named();
@@ -45,8 +47,11 @@ public:
     static ui_style::Tone complianceTone(const QJsonObject &m);
 
 private:
-    QVariant display(const QJsonObject &m, int column) const;
+    QString display(const QJsonObject &m, int column) const;
+    void forget();
     QJsonArray m_rows;
+    mutable QHash<QString, int> m_rowOf;       // both by id, made when they are asked for
+    mutable QHash<QString, QString> m_texts;
     std::function<QStringList(const QStringList &)> m_tagNames;
 };
 

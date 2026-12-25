@@ -27,7 +27,7 @@ public:
     static QList<Shared> shared(const QJsonArray &commands, const QJsonArray &machines, const QStringList &ids);
 
     // How many of the machines the console knows a command is for, and whether they are done as far as the list says.
-    static int targeted(const QJsonObject &command, const QJsonArray &machines);
+    int targeted(const QJsonObject &command) const;       // counted once for each list of machines
     static bool looksComplete(const QJsonObject &command, int targeted);
     void lookForComplete();                            // at every poll
     static notify::Notification notice(const QString &command, const results::Report &r);
@@ -36,6 +36,9 @@ signals:
     void notificationRaised(const updraft::notify::Notification &n);
 
 private:
+    int count(const QJsonObject &targets) const;
+    mutable QHash<QString, int> m_targeted;               // by command
+    mutable quint64 m_round = 0;                          // of the machines these were counted in
     std::function<void(const Wanted &)> m_show;
     static bool targets(const QJsonObject &command, const QJsonObject &machine);
     void count(const QString &command);

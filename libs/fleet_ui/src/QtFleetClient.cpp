@@ -16,10 +16,10 @@ QtFleetClient::~QtFleetClient() = default;
 fleet_client::FleetClient::Listener QtFleetClient::listener()
 {
     fleet_client::FleetClient::Listener l;
-    l.machinesChanged = [this] { emit machinesChanged(); };
-    l.complianceChanged = [this] { emit complianceChanged(); };
-    l.fleetChanged = [this] { emit fleetChanged(); };
-    l.commandsChanged = [this] { emit commandsChanged(); };
+    l.machinesChanged = [this] { ++m_round; m_machines.reset(); m_rowOf.clear(); emit machinesChanged(); };
+    l.complianceChanged = [this] { m_compliance.reset(); emit complianceChanged(); };
+    l.fleetChanged = [this] { m_fleet.reset(); emit fleetChanged(); };
+    l.commandsChanged = [this] { m_commands.reset(); emit commandsChanged(); };
     l.connectionChanged = [this](bool on, const std::string &problem) { emit connectionChanged(on, QString::fromStdString(problem)); };
     l.liveChanged = [this](bool on) { emit liveChanged(on); };
     l.sessionEnded = [this](const std::string &why) { emit sessionEnded(QString::fromStdString(why)); };
@@ -75,10 +75,26 @@ QString QtFleetClient::transport() const
     return t ? QString::fromLatin1(live::Transports::name(*t)) : QString();
 }
 
-QJsonArray QtFleetClient::machines() const { return QtJson::toQt(m_client.machines()).toArray(); }
-QJsonObject QtFleetClient::compliance() const { return QtJson::toQt(m_client.compliance()).toObject(); }
-QJsonObject QtFleetClient::fleet() const { return QtJson::toQt(m_client.fleet()).toObject(); }
-QJsonArray QtFleetClient::commands() const { return QtJson::toQt(m_client.commands()).toArray(); }
+template <typename T> T QtFleetClient::kept(std::optional<T> &in, const base::Json &from) const
+{
+    if (in) return *in;
+    ++m_converted;
+    if constexpr (std::is_same_v<T, QJsonArray>) return in.emplace(QtJson::toQt(from).toArray());
+    else return in.emplace(QtJson::toQt(from).toObject());
+}
+
+QJsonArray QtFleetClient::machines() const { return kept(m_machines, m_client.machines()); }
+QJsonObject QtFleetClient::compliance() const { return kept(m_compliance, m_client.compliance()); }
+QJsonObject QtFleetClient::fleet() const { return kept(m_fleet, m_client.fleet()); }
+QJsonArray QtFleetClient::commands() const { return kept(m_commands, m_client.commands()); }
+
+QJsonObject QtFleetClient::machine(const QString &id) const
+{
+    const QJsonArray all = machines();
+    if (m_rowOf.isEmpty()) for (int i = int(all.size()) - 1; i >= 0; --i) m_rowOf.insert(all[i][u"id"].toString(), i);
+    const auto at = m_rowOf.constFind(id);
+    return at == m_rowOf.constEnd() ? QJsonObject() : all[*at].toObject();
+}
 QJsonObject QtFleetClient::commandsAnswer() const { return QtJson::toQt(m_client.commandsAnswer()).toObject(); }
 
 QDateTime QtFleetClient::updated() const

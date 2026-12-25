@@ -66,14 +66,14 @@ public:
     void setGroup(const QString &g);
     QString tag() const { return m_tag; }
     void setTag(const QString &t);
-    QStringList groups() const;
+    const QStringList &groups() const { return m_groups; }
     // The categories somebody gave values: [{id, name, values: [{tag, text}]}], where the tag is "" for any and "-" for not set.
     QVariantList categories() const;
     QVariantMap values() const { return m_values; }                                // which value of each is looked for
     QVariantList smartGroups() const;                                              // [{id, name}]
     QString smartGroup() const { return m_smart; }
     void setSmartGroup(const QString &id);
-    QStringList tags() const;
+    const QStringList &tags() const { return m_tags; }
     QString condition() const { return m_typed; }
     QString found() const { return m_found; }
     bool wrong() const { return m_wrong; }
@@ -123,6 +123,7 @@ signals:
 
 private:
     void refresh();
+    void gather();
     void judge();
     QString asked() const;                                                         // the smart group and what was typed, as one condition
     void sortingChanged();
@@ -143,6 +144,7 @@ private:
     QVariantMap m_values;                                                          // category: tag, or "-"
     QString m_typed, m_where, m_found;                                             // m_where: the condition the list is held to
     bool m_wrong = false, m_searching = false, m_got = false;
+    QStringList m_groups, m_tags;                                                  // in use, for the filters
     QStringList m_forgetting;
     std::function<QString()> m_askPath;
 };

@@ -11,11 +11,18 @@ namespace updraft::fleet_ui {
 using ui_style::Tone;
 
 MachineDetail::MachineDetail(ConsoleCore *core, QObject *parent)
-    : QObject(parent), m_core(core), m_computer({"name", "value"}), m_security({"name", "value"}), m_software({"name", "version"}), m_findings({"rule", "result", "tone", "evidence"}), m_installs(core->client()), m_vms(core) {}
+    : QObject(parent), m_core(core), m_computer({"name", "value"}), m_security({"name", "value"}), m_software({"name", "version"}), m_findings({"rule", "result", "tone", "evidence"}), m_installs(core->client()), m_vms(core)
+{
+    m_soon.setSingleShot(true);
+    m_soon.setInterval(kPassingMs);
+    connect(&m_soon, &QTimer::timeout, this, &MachineDetail::ask);
+    connect(core, &ConsoleCore::rulesChanged, this, &MachineDetail::judged);
+}
 
 void MachineDetail::show(const QJsonObject &listed)
 {
     const bool another = listed.value(u"id") != m_listed.value(u"id");
+    if (!another && listed == m_listed && known()) return;   // the server has nothing new: what it reports changes its last report too
     m_listed = listed;
     if (another) {
         m_detail = {};
@@ -24,7 +31,20 @@ void MachineDetail::show(const QJsonObject &listed)
     }
     watch();
     put();
-    if (!machine().isEmpty()) ask();
+    if (machine().isEmpty()) return m_soon.stop();
+    if (!another) return m_soon.isActive() ? void() : ask();
+    const bool rushing = m_came.isValid() && m_came.elapsed() < kPassingMs;   // through the list with the arrow keys
+    m_came.start();
+    if (rushing) return m_soon.start();
+    m_soon.stop();
+    ask();
+}
+
+void MachineDetail::judged()
+{
+    if (m_core->rules() == m_rules) return;
+    m_rules = m_core->rules();
+    if (known()) ask();
 }
 
 void MachineDetail::ask()

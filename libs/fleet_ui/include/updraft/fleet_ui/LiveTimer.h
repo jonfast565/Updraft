@@ -22,10 +22,14 @@ public:
     void start();
     void stop();
     bool isActive() const { return m_on; }
+    // For a view whose answers are dear: between these two no hint makes it ask, and after an answer that took long it waits longer.
+    void asked();
+    void answered();
 
     static constexpr int kSafetyNetMs = 30000;
     static constexpr int kApartMs = 300;
     static constexpr int kSecondMs = 1000;
+    static constexpr int kMostMs = 15000;
 
 signals:
     void timeout();
@@ -38,7 +42,8 @@ private:
     QPointer<QtFleetClient> m_client;
     QStringList m_topics;
     QTimer m_timer, m_soon;
-    QElapsedTimer m_last;
+    QElapsedTimer m_last, m_asked;                   // m_asked: valid while an answer is on its way
+    qint64 m_took = 0;
     quint64 m_watch = 0;
     int m_interval = 3000, m_owed = 0;               // m_owed: ticks that hints still bring
     bool m_single = false, m_on = false;

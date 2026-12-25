@@ -81,14 +81,14 @@ QStringList JoinDesk::fitting() const
 
 QString JoinDesk::nameOf(const QString &id) const
 {
-    for (const QJsonValue &m : m_client->machines()) if (m.toObject().value(u"id").toString() == id) return MachinesModel::displayName(m.toObject());
-    return id.left(12);
+    const QJsonObject m = m_client->machine(id);
+    return m.isEmpty() ? id.left(12) : MachinesModel::displayName(m);
 }
 
 std::string JoinDesk::reported(const QString &id) const
 {
-    for (const QJsonValue &m : m_client->machines()) if (m.toObject().value(u"id").toString() == id) return MachineName::reported(QtJson::fromQt(m.toObject()));
-    return {};
+    const QJsonObject m = m_client->machine(id);
+    return m.isEmpty() ? std::string() : MachineName::reported(QtJson::fromQt(m));
 }
 
 bool JoinDesk::renamed(const Machine &m) const { return m.standing == Standing::Vouched && !m.called(reported(q(m.machine))); }

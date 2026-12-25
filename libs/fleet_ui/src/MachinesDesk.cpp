@@ -36,6 +36,7 @@ MachinesDesk::MachinesDesk(ConsoleCore *core, QObject *parent) : QObject(parent)
 void MachinesDesk::refresh()
 {
     m_got = true;
+    gather();
     m_machines.update(m_core->client()->machines());
     follow();
     if (!m_where.isEmpty()) judge();
@@ -45,6 +46,7 @@ void MachinesDesk::refresh()
 // Values have other names, and a smart group another condition, or either is gone.
 void MachinesDesk::sortingChanged()
 {
+    gather();
     m_machines.named();
     emit m_detail.changed();
     if (const auto *sorting = m_core->sorting(); sorting->known()) {
@@ -62,6 +64,8 @@ void MachinesDesk::sortingChanged()
 void MachinesDesk::empty()
 {
     m_got = false;
+    m_groups.clear();
+    m_tags.clear();
     m_machines.update({});
     emit changed();
 }
@@ -117,13 +121,12 @@ void MachinesDesk::setTag(const QString &t)
     emit filtered();
 }
 
-QStringList MachinesDesk::groups() const { return PushPlanner::groups(m_core->client()->machines()); }
-
-QStringList MachinesDesk::tags() const   // a category's values have a filter of their own
+// What the lists of filters offer.
+void MachinesDesk::gather()
 {
-    QStringList out;
-    for (const QString &t : MachinesModel::tagsOf(m_core->client()->machines())) if (!m_core->sorting()->isValue(t)) out << t;
-    return out;
+    m_groups = PushPlanner::groups(m_core->client()->machines());
+    m_tags = MachinesModel::tagsOf(m_core->client()->machines());
+    m_tags.removeIf([this](const QString &t) { return m_core->sorting()->isValue(t); });   // a category's values have a filter of their own
 }
 
 QVariantList MachinesDesk::categories() const

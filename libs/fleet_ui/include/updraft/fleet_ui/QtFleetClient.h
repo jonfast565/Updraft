@@ -5,11 +5,13 @@
 #include "updraft/io/QtNetwork.h"
 
 #include <QDateTime>
+#include <QHash>
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QObject>
 #include <QUrl>
 #include <functional>
+#include <optional>
 
 namespace updraft::fleet_ui {
 
@@ -53,11 +55,15 @@ public:
     QString transport() const;                        // "websocket", "sse", "poll", or "" without a line
     void noteActivity() { m_client.noteActivity(); }  // someone is using the console
 
+    // Each list is turned into Qt's JSON once and kept until the next answer: with many machines that is what takes time.
     QJsonArray machines() const;      // GET /admin/machines
+    QJsonObject machine(const QString &id) const;      // one of them, {} = not listed
+    quint64 round() const { return m_round; }          // another number when the machines are others
     QJsonObject compliance() const;   // GET /admin/compliance
     QJsonObject fleet() const;        // GET /admin/fleet (per product versions, failures, rollouts)
     QJsonArray commands() const;      // GET /admin/commands
     QJsonObject commandsAnswer() const;   // ...with what else it says ("kept_days")
+    quint64 converted() const { return m_converted; }   // how many lists were turned into Qt's JSON so far
     bool connected() const { return m_client.connected(); }
     QString problem() const { return QString::fromStdString(m_client.problem()); }   // "" when connected or never tried
     QDateTime updated() const;
@@ -77,6 +83,12 @@ private:
     fleet_client::FleetClient::Listener listener();
     base::Json opened(const std::string &path, int status, const base::Json &answer) const { return m_reader && status == 200 ? m_reader(path, answer) : answer; }
     Reader m_reader;
+    template <typename T> T kept(std::optional<T> &in, const base::Json &from) const;
+    mutable std::optional<QJsonArray> m_machines, m_commands;
+    mutable std::optional<QJsonObject> m_compliance, m_fleet;
+    mutable QHash<QString, int> m_rowOf;             // of m_machines, by id
+    mutable quint64 m_converted = 0;
+    quint64 m_round = 0;
     MachineKeys m_machineKeys;
 
     io::QtNetwork m_net;   // before the client, which sends on it

@@ -25,7 +25,7 @@ class UPDRAFT_FLEET_UI_EXPORT OverviewModel : public QObject {
     Q_PROPERTY(QVariantList days READ days NOTIFY changed FINAL)          // checks passed, for a Chart
 public:
     explicit OverviewModel(QObject *parent = nullptr);
-    void put(const QJsonArray &machines, const QJsonObject &fleet, const QJsonArray &commands);
+    void put(const QJsonArray &machines, const QJsonObject &fleet, int waiting);
     void putWarnings(const QStringList &texts, bool urgent);
     void putDays(const QJsonArray &days);
     QString warnings() const { return m_warnings; }

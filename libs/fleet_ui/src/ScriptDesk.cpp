@@ -155,8 +155,8 @@ void ScriptDesk::stop(const Seat &seat, bool everywhere, const QString &machine)
     else if (!machine.isEmpty()) t.machines = {machine.toStdString()};
     const auto built = fleet::CommandBuilder::buildJob({fleet::JobControl::Op::Stop, seat.m_command.toStdString()}, t, base::Time::now(), nextFloor(), 60);
     if (built.command) m_serial = built.command->serial;
-    QString name = machine.left(12);
-    for (const QJsonValue &v : m_client->machines()) if (v.toObject().value(u"id").toString() == machine) name = MachinesModel::displayName(v.toObject());
+    const QJsonObject m = m_client->machine(machine);
+    const QString name = m.isEmpty() ? machine.left(12) : MachinesModel::displayName(m);
     m_console.control(built, everywhere ? QStringLiteral("Stop the script (%1) on every machine it was sent to.").arg(seat.m_command) : QStringLiteral("Stop the script (%1) on %2.").arg(seat.m_command, name));
 }
 
