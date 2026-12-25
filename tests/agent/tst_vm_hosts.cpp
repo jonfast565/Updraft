@@ -2,6 +2,8 @@
 // plays the tools; with UPDRAFT_LIBVIRT_TESTS=1, UPDRAFT_TART_TESTS=1 or
 // UPDRAFT_VIRTUALBOX_TESTS=1 one case makes, runs and deletes a real VM there.
 #include "updraft/agent/BootDisk.h"
+#include "updraft/agent/DiskImage.h"
+#include "updraft/agent/QemuHost.h"
 #include "updraft/agent/HyperVHost.h"
 #include "updraft/agent/LibvirtHost.h"
 #include "updraft/agent/TartHost.h"
@@ -19,7 +21,9 @@
 #include <thread>
 #include <cstdlib>
 #include <filesystem>
+#include <functional>
 #include <map>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -1093,6 +1097,112 @@ public:
         UPDRAFT_COMPARE(has, std::string("1"));
     }
 
+    // UPDRAFT_IMAGE_TESTS names the hypervisor, UPDRAFT_VM_IMAGE a Debian cloud image (.qcow2), UPDRAFT_VM_CALLBACK an address of this computer that guests reach, and
+    // UPDRAFT_VM_CALLS the log of a web server there (python3 -m http.server). The guest calls it each time it starts, with its name, ids and disk.
+    void aRealImage()
+    {
+        const std::string hypervisor = envValue("UPDRAFT_IMAGE_TESTS");
+        if (hypervisor.empty()) UPDRAFT_SKIP("set UPDRAFT_IMAGE_TESTS=<hypervisor>, UPDRAFT_VM_IMAGE, UPDRAFT_VM_CALLBACK and UPDRAFT_VM_CALLS");
+        test::TempDir dir;
+        const std::string tool = DiskImage::defaultTool(), seed = dir.path() + "/user-data";
+        const auto exec = VmHost::processExec(600000, {}, true);
+        std::map<std::string, std::function<std::unique_ptr<VmHost>()>> hosts;
+        hosts["qemu"] = [&] { return std::make_unique<QemuHost>(QemuHost::defaultFolder(), tool, exec); };
+        hosts["utm"] = [&] { return std::make_unique<UtmHost>(exec); };
+        hosts["virtualbox"] = [&] { return std::make_unique<VirtualBoxHost>(VirtualBoxHost::defaultTool(), exec); };
+        hosts["libvirt"] = [&] { return std::make_unique<LibvirtHost>("/usr/bin/virsh", tool, exec); };
+        hosts["fusion"] = [&] { const AgentConfig::Vms v; return std::make_unique<FusionHost>(v.vmcli, v.vmrun, exec); };
+        REQUIRE(hosts.contains(hypervisor));
+        const auto host = hosts.at(hypervisor)();
+        REQUIRE(base::Fs::writeFileAtomic(seed, Text::replaceAll(kSeed, "CALLBACK", envValue("UPDRAFT_VM_CALLBACK"))));
+
+        VmCreate c = request(dir.path(), hypervisor);
+        const std::string tag = LibvirtHost::newUuid().substr(0, 6), prefix = hypervisor == "fusion" ? "00:50:56:12:34:5" : "52:54:00:12:34:5";
+        c.entry.name = "updraft-test-" + tag;
+        c.entry.mac = prefix + "1";
+        c.entry.spec->arch = VmRunner::nativeArch();
+        c.entry.spec->diskGib = 6;
+        c.network = {"nat", "shared", "user", {}, {}, "nat", {}, "user"};
+        c.disk = dir.path() + "/image." + host->diskFormat();
+        c.bootDisk = dir.path() + "/seed.img";
+        const auto problem = DiskImage(tool, exec).write(envValue("UPDRAFT_VM_IMAGE"), "qcow2", c.disk, host->diskFormat(), 6);
+        REQUIRE_MESSAGE(problem.code.empty(), problem.detail);
+        UPDRAFT_COMPARE(BootDisk::writeSeed(c.bootDisk, c.entry.name, seed), std::string());
+        const VmCreated made = host->create(c);
+        struct Gone { VmHost &host; std::string id; ~Gone() { if (!id.empty() && host.power(id) != VmPower::Unknown) (void)host.remove(id); } } gone{*host, made.id}, goneCopy{*host, {}};
+        REQUIRE_MESSAGE(made.code.empty(), made.error);
+        const auto first = called(*host, made.id, c.entry.mac, 1), second = called(*host, made.id, c.entry.mac, 2);
+        UPDRAFT_COMPARE(first.at("name"), c.entry.name);
+        UPDRAFT_COMPARE(second.at("uuid"), first.at("uuid"));   // what tells a copy stays while a VM is the same
+        REQUIRE(std::stoll(first.at("disk")) > (std::int64_t(4) << 30));   // grown from the image's 3 GiB
+
+        VmCreate copy = c;
+        copy.entry.name += "-copy";
+        copy.entry.mac = prefix + "2";
+        copy.entry.spec.reset();
+        copy.disk.clear();
+        copy.bootDisk.clear();
+        copy.sourceId = made.id;
+        copy.sourceHasBootDisk = true;
+        const VmCreated copied = host->create(copy);
+        goneCopy.id = copied.id;
+        REQUIRE_MESSAGE(copied.code.empty(), copied.error);
+        const auto other = called(*host, copied.id, copy.entry.mac, 1);
+        REQUIRE(other.at("uuid") != first.at("uuid"));
+        UPDRAFT_COMPARE(other.at("id"), first.at("id"));   // which is why the agent looks at the hardware
+    }
+
+    static constexpr const char *kSeed = R"(#cloud-config
+write_files:
+  - path: /usr/local/sbin/hello
+    permissions: "0755"
+    content: |
+      #!/usr/bin/python3
+      import glob, os, shutil, socket, time, urllib.parse, urllib.request
+      read = lambda f: open(f).read().strip()
+      card = [f for f in glob.glob("/sys/class/net/*/address") if "/lo/" not in f][0]
+      says = {"name": socket.gethostname(), "id": read("/etc/machine-id"), "uuid": read("/sys/class/dmi/id/product_uuid"), "mac": read(card), "disk": shutil.disk_usage("/").total}
+      os.sync()
+      for _ in range(60):
+          try:
+              urllib.request.urlopen("CALLBACK/hello?" + urllib.parse.urlencode(says), timeout=5)
+          except urllib.error.HTTPError:
+              break
+          except OSError:
+              time.sleep(2)
+  - path: /etc/systemd/system/hello.service
+    content: |
+      [Unit]
+      After=cloud-init.service
+      [Service]
+      ExecStart=/usr/local/sbin/hello
+      [Install]
+      WantedBy=multi-user.target
+runcmd:
+  - systemctl enable --now hello.service
+)";
+
+    // Starts it, waits for its `nth` call and turns it off.
+    static std::map<std::string, std::string> called(VmHost &host, const std::string &id, const std::string &mac, int nth)
+    {
+        UPDRAFT_COMPARE(host.start(id), std::string());
+        const std::string with = "mac=" + Text::replaceAll(mac, ":", "%3A");
+        std::string line;
+        for (int s = 0; s < 240 && line.empty(); ++s) {
+            std::this_thread::sleep_for(std::chrono::seconds(1));
+            int seen = 0;
+            for (const std::string &l : Text::split(base::Fs::readFile(envValue("UPDRAFT_VM_CALLS"), 1 << 22).value_or(""), '\n')) if (Text::contains(l, with) && ++seen == nth) line = l;
+        }
+        REQUIRE_MESSAGE(!line.empty(), ("the guest did not call: " + mac));
+        MESSAGE(line);
+        std::this_thread::sleep_for(std::chrono::seconds(3));
+        UPDRAFT_COMPARE(host.stop(id), std::string());
+        std::map<std::string, std::string> out;
+        const std::size_t from = line.find('?') + 1;
+        for (const std::string &pair : Text::split(line.substr(from, line.find(' ', from) - from), '&')) out[pair.substr(0, pair.find('='))] = pair.substr(pair.find('=') + 1);
+        return out;
+    }
+
     void aRealTart()
     {
         if (!asked("UPDRAFT_TART_TESTS", "and UPDRAFT_VM_LOADER on a Mac with Tart")) return;
@@ -1227,5 +1337,6 @@ UPDRAFT_CASE(TstVmHosts, picturesAreForTheOwnersOwnVms)
 UPDRAFT_CASE(TstVmHosts, aRealFusion)
 UPDRAFT_CASE(TstVmHosts, aRealLibvirtSession)
 UPDRAFT_CASE(TstVmHosts, aRealUtm)
+UPDRAFT_CASE(TstVmHosts, aRealImage)
 UPDRAFT_CASE(TstVmHosts, aRealTart)
 UPDRAFT_CASE(TstVmHosts, aRealVirtualBox)

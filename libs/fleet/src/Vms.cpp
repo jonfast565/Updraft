@@ -191,7 +191,7 @@ const std::vector<std::string> &Vms::guests()
 
 const std::vector<std::string> &Vms::hypervisors()
 {
-    static const std::vector<std::string> all{"fusion", "utm", "libvirt", "hyperv", "tart", "virtualbox", "proxmox"};
+    static const std::vector<std::string> all{"fusion", "utm", "libvirt", "hyperv", "tart", "virtualbox", "proxmox", "qemu"};
     return all;
 }
 

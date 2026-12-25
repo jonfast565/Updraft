@@ -3,6 +3,7 @@
 #include "updraft/agent/HyperVHost.h"
 #include "updraft/agent/LibvirtHost.h"
 #include "updraft/agent/ProxmoxHost.h"
+#include "updraft/agent/QemuHost.h"
 #include "updraft/agent/TartHost.h"
 #include "updraft/agent/VirtualBoxHost.h"
 #include "updraft/agent/WakeLine.h"
@@ -394,7 +395,7 @@ private:
     {
         for (const auto &[name, n] : o.object()) {
             AgentConfig::Vms::Network net{Value::str(n["fusion"], {}), Value::str(n["utm"], {}), Value::str(n["libvirt"], {}), Value::str(n["hyperv"], {}),
-                                          Value::str(n["tart"], {}), Value::str(n["virtualbox"], {}), Value::str(n["proxmox"], {})};
+                                          Value::str(n["tart"], {}), Value::str(n["virtualbox"], {}), Value::str(n["proxmox"], {}), Value::str(n["qemu"], {})};
             const bool vmnet = net.fusion.starts_with("vmnet") && net.fusion.size() > 5 && net.fusion.size() < 9 &&
                                std::all_of(net.fusion.begin() + 5, net.fusion.end(), [](char c) { return c >= '0' && c <= '9'; });
             if (!fleet::Vms::validName(name)) return fail("vms.networks names must be lower-case words");
@@ -409,6 +410,7 @@ private:
             if (!net.virtualbox.empty() && !VirtualBoxHost::validNetwork(net.virtualbox))
                 return fail("vms.networks." + name + ".virtualbox must be nat, or natnetwork:, hostonly:, hostonlynet: or bridged: and a name");
             if (!net.proxmox.empty() && !ProxmoxHost::validNetwork(net.proxmox)) return fail("vms.networks." + name + ".proxmox must be a bridge, or <bridge>:<vlan tag>");
+            if (!net.qemu.empty() && !QemuHost::validNetwork(net.qemu)) return fail("vms.networks." + name + ".qemu must be user");
             m_c.vms.networks[name] = net;
         }
         return true;
@@ -438,6 +440,8 @@ private:
         if (!v.powershell.empty() && !base::Fs::isAbsolute(v.powershell)) return fail("vms.powershell must be an absolute path");
         v.tart = Value::str(o["tart"], v.tart);
         v.vboxmanage = Value::str(o["vboxmanage"], v.vboxmanage);
+        v.qemu = Value::str(o["qemu"], QemuHost::defaultFolder());
+        if (!base::Fs::isAbsolute(v.qemu)) return fail("vms.qemu must be an absolute path");
         if (!base::Fs::isAbsolute(v.tart) || (!v.vboxmanage.empty() && !base::Fs::isAbsolute(v.vboxmanage))) return fail("vms.tart and vms.vboxmanage must be absolute paths");
         return true;
     }
@@ -635,6 +639,7 @@ const std::string &AgentConfig::Vms::Network::on(const std::string &hypervisor) 
     if (hypervisor == "hyperv") return hyperv;
     if (hypervisor == "tart") return tart;
     if (hypervisor == "virtualbox") return virtualbox;
+    if (hypervisor == "qemu") return qemu;
     return hypervisor == "proxmox" ? proxmox : none;
 }
 

@@ -52,7 +52,7 @@ struct UPDRAFT_FLEET_EXPORT Vms {
     static const std::vector<VmEntry::Op> &ops();           // every operation, in the order a person is offered them
     static const std::vector<std::string> &archs();
     static const std::vector<std::string> &guests();
-    static const std::vector<std::string> &hypervisors();   // fusion, utm, libvirt, hyperv, tart, virtualbox, proxmox
+    static const std::vector<std::string> &hypervisors();   // fusion, utm, libvirt, hyperv, tart, virtualbox, proxmox, qemu
     static bool knownHypervisor(std::string_view name);
     static std::string hypervisorList();                    // "fusion, utm, ... or virtualbox", for a message
     static bool hostArchOnly(std::string_view hypervisor);  // runs VMs of its machine's own architecture only

@@ -4,6 +4,7 @@ updraft_add_library(agent
           src/PostureParser.cpp include/updraft/agent/PostureParser.h src/BlockDevices.cpp include/updraft/agent/BlockDevices.h src/PostureCollector.cpp include/updraft/agent/PostureCollector.h src/PostureWindows.cpp src/PostureRunner.cpp include/updraft/agent/PostureRunner.h
           src/VmSnapshots.cpp include/updraft/agent/VmSnapshots.h
           src/Authenticode.h src/Authenticode.cpp src/AppImage.cpp include/updraft/agent/AppImage.h src/OpenPrograms.cpp include/updraft/agent/OpenPrograms.h src/OsUpdates.cpp src/UpdateHolds.cpp src/VmFolder.cpp include/updraft/agent/VmFolder.h src/LibvirtHost.cpp src/LibvirtSnapshots.cpp include/updraft/agent/LibvirtHost.h src/HyperVHost.cpp include/updraft/agent/HyperVHost.h
+          src/QemuHost.cpp include/updraft/agent/QemuHost.h src/QmpClient.cpp include/updraft/agent/QmpClient.h
           src/TartHost.cpp include/updraft/agent/TartHost.h src/VirtualBoxHost.cpp include/updraft/agent/VirtualBoxHost.h
           src/ProxmoxApi.cpp include/updraft/agent/ProxmoxApi.h src/ProxmoxHost.cpp include/updraft/agent/ProxmoxHost.h
           src/ProxmoxSetup.cpp include/updraft/agent/ProxmoxSetup.h

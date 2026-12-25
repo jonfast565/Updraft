@@ -138,7 +138,7 @@ struct UPDRAFT_AGENT_EXPORT AgentConfig {
         bool enabled = false;
         std::vector<std::string> hypervisors;           // of fleet::Vms::hypervisors()
         std::string dir;                                // absolute; "" = <state_dir>/vms
-        std::map<std::string, std::string> templates;   // name -> what to clone: a Fusion .vmx path, a UTM, Tart, libvirt or VirtualBox VM name, a Hyper-V .vhdx path, a Proxmox VM number
+        std::map<std::string, std::string> templates;   // name -> what to clone: a Fusion .vmx path, a UTM, Tart, libvirt or VirtualBox VM name, a Hyper-V .vhdx path, a Proxmox VM number, the folder of a QEMU VM the agent made
         struct Image {                                  // a disk image to start new VMs from
             std::string file, format;                   // absolute path; of DiskImage::knownFormat
             std::string seed;                           // a cloud-init file for the new VM's first start; "" = none
@@ -153,6 +153,7 @@ struct UPDRAFT_AGENT_EXPORT AgentConfig {
             std::string tart;                           // shared | host | bridged:<interface>
             std::string virtualbox;                     // nat | natnetwork:<name> | hostonly:<adapter> | hostonlynet:<name> | bridged:<interface>
             std::string proxmox;                        // <bridge> | <bridge>:<vlan tag>
+            std::string qemu = {};                      // user
             const std::string &on(const std::string &hypervisor) const;   // "" = this network is not there
         };
         std::map<std::string, Network> networks;        // owner names
@@ -168,6 +169,7 @@ struct UPDRAFT_AGENT_EXPORT AgentConfig {
         std::string virsh = "/usr/bin/virsh", qemuImg;   // qemuImg: "" = DiskImage::defaultTool()
         std::string powershell;                         // "" = Windows' own
         std::string tart = "/opt/homebrew/bin/tart";
+        std::string qemu;                               // the folder of the qemu-system programs; "" = QemuHost::defaultFolder()
         std::string vboxmanage;                         // "" = where VirtualBox's installer puts it
         // The Proxmox VE server the agent may use, another machine or not.
         struct Proxmox {

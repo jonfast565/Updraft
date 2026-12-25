@@ -4,6 +4,7 @@
 // Fixed seeds keep failures reproducible; the properties are "never crash, never hang, never escape the sandbox,
 // and any change to a signed document invalidates its signature".
 #include "../accounts/FakeProvider.h"
+#include "updraft/agent/QemuHost.h"
 #include "updraft/agent/OsUpdates.h"
 #include "updraft/accounts/AccountAdmin.h"
 #include "updraft/accounts/IdToken.h"
@@ -729,6 +730,13 @@ public:
                 REQUIRE((v.copyOf.empty() || (fleet::Vms::validName(v.copyOf) && v.boot == "disk")));
             }
             REQUIRE(fleet::CommandCodec::decode(std::string_view(fleet::CommandCodec::encode(*x))));
+        }
+        const std::string description = agent::QemuHost::write({"0c0c0c0c-1111-4222-8333-444444444444", "52:54:00:00:00:01", "arm64", "debian", 2, 2048, 20, true});
+        const std::string status = R"({"return":{"status":"running","singlestep":false},"id":1})", refusal = R"({"error":{"class":"GenericError","desc":"no such device"}})";
+        for (int i = 0; i < kTextIters; ++i) {
+            if (const auto vm = agent::QemuHost::read(mutate(rng, description))) REQUIRE((vm->uuid.size() == 36 && fleet::Vms::validMac("qemu", vm->mac) && vm->cpus > 0));
+            agent::QmpClient::Answer out;
+            if (agent::QmpClient::read(mutate(rng, i % 2 ? status : refusal), &out)) REQUIRE((out.state == agent::QmpClient::Answer::Said));
         }
         const std::string registry = R"([{"name":"lab01","hypervisor":"fusion","id":"/v/lab01.vmwarevm/lab01.vmx","last":"suspended","snapshots":{"total":2,"taken":[{"name":"s1","time":"2026-12-21T10:00:00Z","bytes":12,"memory":"with"}]}},{"name":"lab02","hypervisor":"utm","id":"A1-B2"}])";
         REQUIRE(agent::VmRunner::registryFrom(registry).size() == 2);

@@ -32,7 +32,7 @@ void VmListForm::setMachines(const QJsonArray &machines)
 QString VmListForm::hypervisorName(const std::string &hypervisor)
 {
     static const QHash<QString, QString> names{{"fusion", "VMware Fusion"}, {"utm", "UTM"}, {"libvirt", "libvirt"}, {"hyperv", "Hyper-V"},
-                                               {"tart", "Tart"}, {"virtualbox", "VirtualBox"}, {"proxmox", "Proxmox VE"}};
+                                               {"tart", "Tart"}, {"virtualbox", "VirtualBox"}, {"proxmox", "Proxmox VE"}, {"qemu", "QEMU"}};
     return names.value(q(hypervisor), q(hypervisor));
 }
 

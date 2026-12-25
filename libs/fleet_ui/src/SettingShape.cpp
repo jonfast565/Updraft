@@ -332,7 +332,8 @@ std::vector<Part> networkParts()
         {"hyperv", "Hyper-V", R"([^*?\[\]`\x00-\x1f\x7f]{1,64})", QT_TRANSLATE_NOOP("SettingShape", "The name of a virtual switch.")},
         {"tart", "Tart", "shared|host|bridged:(?!list$)[A-Za-z0-9]{1,15}", QT_TRANSLATE_NOOP("SettingShape", "shared, host or bridged:<interface>.")},
         {"virtualbox", "VirtualBox", R"(nat|(natnetwork|hostonly|hostonlynet|bridged):[^\x00-\x1f\x7f]{1,128})", QT_TRANSLATE_NOOP("SettingShape", "nat, or natnetwork:, hostonly:, hostonlynet: or bridged: and a name.")},
-        {"proxmox", "Proxmox", "[A-Za-z0-9_][A-Za-z0-9_.-]{0,14}(:([1-9][0-9]{0,2}|[1-3][0-9]{3}|40[0-8][0-9]|409[0-4]))?", QT_TRANSLATE_NOOP("SettingShape", "A bridge, or <bridge>:<vlan tag>.")}};
+        {"proxmox", "Proxmox", "[A-Za-z0-9_][A-Za-z0-9_.-]{0,14}(:([1-9][0-9]{0,2}|[1-3][0-9]{3}|40[0-8][0-9]|409[0-4]))?", QT_TRANSLATE_NOOP("SettingShape", "A bridge, or <bridge>:<vlan tag>.")},
+        {"qemu", "QEMU", "user", QT_TRANSLATE_NOOP("SettingShape", "user, the only one there is.")}};
     std::vector<Part> parts;
     for (const Def &d : all) parts.push_back(text(d.key, d.label, [d](const QString &t) { return t.toUtf8().size() > 140 ? tr(d.hint) : Rules::matches(t, d.pattern, d.hint); }, d.hint));
     return parts;

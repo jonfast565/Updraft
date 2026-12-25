@@ -891,6 +891,7 @@ const VmExample kVmExamples[] = {
     {"tart", "arm64", "52:54:00:12:34:56", "none", "disk"},
     {"virtualbox", "amd64", "08:00:27:12:34:56", "none", "ipxe-disk"},
     {"proxmox", "amd64", "bc:24:11:12:34:56", "qemu", "disk"},
+    {"qemu", "arm64", "52:54:00:12:34:56", "qemu", "ipxe-disk"},
 };
 
 // Tart VMs come from a template: there is nothing to install, so no netboot profiles.
@@ -930,7 +931,7 @@ int vm(const std::vector<std::string> &args)
     const std::string arch = p.isSet("arch") ? p.value("arch") : x == std::end(kVmExamples) ? "" : x->arch;
     if (x == std::end(kVmExamples) || (guest != "debian" && guest != "windows") || (arch != "arm64" && arch != "amd64") || p.positional().empty() ||
         p.positional()[0] != "example" || !p.isSet("dir")) {
-        std::cerr << "usage: updraftctl fleet vm example --hypervisor fusion|utm|libvirt|hyperv|tart|virtualbox|proxmox --dir DIR [--guest debian|windows] [--arch arm64|amd64]\n";
+        std::cerr << "usage: updraftctl fleet vm example --hypervisor fusion|utm|libvirt|hyperv|tart|virtualbox|proxmox|qemu --dir DIR [--guest debian|windows] [--arch arm64|amd64]\n";
         return kUsage;
     }
     const bool windows = guest == "windows";
@@ -999,7 +1000,7 @@ const char *const kUsageText =
     "       updraftctl fleet macro check FILE                               (is this macro valid? nothing is sent)\n"
     "       updraftctl fleet netboot example --kind debian|ubuntu|rhel|windows|proxmox --dir DIR [--arch amd64|arm64] [--hypervisor vmware|qemu]\n"
     "       updraftctl fleet netboot windows-files ISO-OR-FOLDER --dir DIR [--name PREFIX]   (WinPE's files for a windows profile)\n"
-    "       updraftctl fleet vm example --hypervisor fusion|utm|libvirt|hyperv|tart|virtualbox|proxmox --dir DIR [--guest debian|windows]\n"
+    "       updraftctl fleet vm example --hypervisor fusion|utm|libvirt|hyperv|tart|virtualbox|proxmox|qemu --dir DIR [--guest debian|windows]\n"
     "       updraftctl fleet rollout create|edit|list|show|advance|recall|delete ...   (staged rings; see updraftctl fleet rollout --help)\n"
     "       updraftctl fleet output --server URL --token T (--command ID | --log ID) --machine ID [--follow] [--key FILE]\n"
     "       updraftctl fleet push ... --action run-script --script FILE --name NAME --at 03:00 [--on mon,fri] --until 2027-01-31   (or --every MINUTES)\n"

@@ -244,7 +244,7 @@ Agent config keys: `scope`, `policy_repo` (+`policy_path`, `policy_ref`), `root_
 `install_mode` (and per product), `install_schedule` (and per product), `source`, `enrol_code`, `locks`, `report` (`url`, `state`, `telemetry`, `posture`, `identify`, `details`, `label`, `commands`, `live`, `install_logs`, `wake`, `software`, `requests`), `portal` (`enabled`; see [docs/software-portal.md](docs/software-portal.md)), `external_installers` (`enabled`), `self_update` (`enabled`; see [docs/self-update.md](docs/self-update.md)), `messages` (`enabled`), `wake` (`send`; see [docs/wake.md](docs/wake.md)),
 `scripts` (`enabled`, `interpreters`, `max_output_kib`), `downloads` (`enabled`, `dir`, `hosts`, `max_gib`), `netboot` (see [docs/netboot.md](docs/netboot.md)), `nearby` (`serve`, `from`; see [docs/nearby.md](docs/nearby.md)),
 `os_packages` (`enabled`, `manager`, `remove`, `upgrade`, `timeout_minutes`), `os_updates` (`enabled`, `timeout_minutes`, `hold`, `max_hold_days`) and `guest_tools` (`auto`) (see [docs/packages.md](docs/packages.md)),
-`vms` (`enabled`, `hypervisors`, `dir`, `templates`, `networks`, `max_vms`, `max_memory_mib`, `max_disk_gib`, `max_cpus`, `max_snapshots`, `max_snapshot_gib`, `pictures`, `vmcli`, `vmrun`, `virsh`, `qemu_img`, `powershell`, `tart`, `vboxmanage`, `proxmox`; see
+`vms` (`enabled`, `hypervisors`, `dir`, `templates`, `networks`, `max_vms`, `max_memory_mib`, `max_disk_gib`, `max_cpus`, `max_snapshots`, `max_snapshot_gib`, `pictures`, `vmcli`, `vmrun`, `virsh`, `qemu_img`, `powershell`, `tart`, `vboxmanage`, `qemu`, `proxmox`; see
 [docs/vms.md](docs/vms.md)), `desktop` (`enabled`, `control`, `macros`, `ask`, `unattended`, `max_minutes`, `max_fps`; see
 [docs/desktop.md](docs/desktop.md)), `terminal` (`enabled`, `max_minutes`, `shell`; see [docs/terminal.md](docs/terminal.md)). A product with `"package": {"name": "open-vm-tools"}` in place of `repo` is a package product.
 A machine that has joined a fleet gets most of these from the console. `locks` names those that stay as this file says, singly or by group (`"locks": ["scripts", "terminal.shell"]`, `"*"` for all).
@@ -654,7 +654,7 @@ updraftctl fleet push ... --snapshot-first S --snapshot-vm NAME [--vm-host ID]  
 updraftctl fleet push ... --action job --op stop|pause|resume --job COMMAND_ID   # the work an earlier command started
 updraftctl fleet push ... --action macro --macro macro.json   # play mouse and keyboard steps; the person there is asked
 updraftctl fleet macro check macro.json                                      # is this macro valid? nothing is sent
-updraftctl fleet vm example --hypervisor fusion|utm|libvirt|hyperv|tart|virtualbox [--guest debian|windows] --dir DIR   # a VM, its netboot profile and answer file
+updraftctl fleet vm example --hypervisor fusion|utm|libvirt|hyperv|tart|virtualbox|proxmox|qemu [--guest debian|windows] --dir DIR   # a VM, its netboot profile and answer file
 updraftctl fleet push ... --wait [--timeout 20m] [--group-output] [--format csv]   # any action, then the combined results of every machine
 updraftctl fleet results  --server URL --token ADMIN COMMAND... [--wait] [--group] [--format text|csv|json]   # the same for an earlier push
 updraftctl fleet output   --server URL --token ADMIN (--command ID | --log ID) --machine M [--follow]   # exit 1 unless it passed

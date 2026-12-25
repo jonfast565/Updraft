@@ -5,6 +5,7 @@
 #include "updraft/agent/HyperVHost.h"
 #include "updraft/agent/LibvirtHost.h"
 #include "updraft/agent/ProxmoxHost.h"
+#include "updraft/agent/QemuHost.h"
 #include "updraft/agent/TartHost.h"
 #include "updraft/agent/VirtualBoxHost.h"
 #include "updraft/base/Crypto.h"
@@ -36,6 +37,7 @@ VmRunner::VmRunner(io::Scheduler &scheduler, Options options, Host host, const s
     m_opt.hosts["tart"] = std::make_shared<TartHost>(c.tart, tartHome, VmHost::processExec(5 * 60 * 1000, {}, false, TartHost::variables(tartHome)), TartHost::processLaunch(tartHome));
     m_opt.hosts["virtualbox"] = std::make_shared<VirtualBoxHost>(c.vboxmanage.empty() ? VirtualBoxHost::defaultTool() : c.vboxmanage,
                                                                  VmHost::processExec(5 * 60 * 1000, {}, true), VmHost::processExec(VmHost::kSnapshotTimeoutMs, {}, true));
+    m_opt.hosts["qemu"] = std::make_shared<QemuHost>(c.qemu, c.qemuImg, VmHost::processExec(VmHost::kSnapshotTimeoutMs));
     m_opt.hosts["proxmox"] = std::make_shared<ProxmoxHost>(c.proxmox, ProxmoxApi::overHttps(c.proxmox), quitting);
 }
 
