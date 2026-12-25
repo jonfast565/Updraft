@@ -13,16 +13,23 @@ namespace {
 
 class KmsDesktop final : public Desktop {
 public:
-    KmsDesktop() { m_screen = KmsScreen::open(&m_why); }
+    KmsDesktop() : m_since(Clock::now()) { m_screen = KmsScreen::open(&m_why); }
     ~KmsDesktop() override { close(); }
     std::string backend() const override { return "kms"; }
     Permissions permissions() override
     {
         const std::lock_guard lock(m_look);
-        if (m_why.empty() && m_screen && m_screen->displays().empty()) return {"unsupported: no monitor shows anything", "", false, false};
+        if (m_why.empty() && asleep()) return {"unsupported: no monitor shows anything", "", false, false};
         return {m_why, "", false, false};
     }
-    SessionState sessionState() override { return m_seat.state(); }
+    SessionState sessionState() override
+    {
+        if (Clock::now() - m_since < kWakesWithin) {   // not known yet: a monitor that slept is waking up
+            const std::lock_guard lock(m_look);
+            if (m_why.empty() && asleep()) return SessionState::Unknown;
+        }
+        return m_seat.state();
+    }
 
     bool open(Scope scope, std::string *err) override
     {
@@ -89,6 +96,33 @@ public:
     }
 
 private:
+    static constexpr auto kWakesWithin = std::chrono::seconds(6);
+    // With m_look held: no monitor shows anything. One that the desktop put to sleep comes back when a mouse moves.
+    bool asleep()
+    {
+        if (!m_screen || !m_screen->displays().empty()) return false;
+        m_waker.nudge();
+        return true;
+    }
+    // A mouse of its own for that: the session's may be missing (only seeing) or be somebody's hand just now.
+    class Waker {
+    public:
+        void nudge()
+        {
+            const std::lock_guard lock(m_lock);
+            std::string ignored;
+            if (Clock::now() < m_next || !m_mouse.open(&ignored)) return;
+            m_next = Clock::now() + std::chrono::milliseconds(700);   // the desktop needs a moment to notice a new mouse
+            m_mouse.send(InputEvent::move(0, 0.5, m_there ? 0.5 : 0.501), &ignored);
+            m_there = !m_there;
+        }
+
+    private:
+        std::mutex m_lock;
+        UinputDevice m_mouse;
+        Clock::time_point m_next{};
+        bool m_there = false;
+    };
     static constexpr int kMostFps = 30;   // each look copies the whole picture
     static constexpr auto kPatience = std::chrono::seconds(20);   // nothing on the monitor: the display server is starting or the screen sleeps
 
@@ -105,6 +139,7 @@ private:
             why.clear();
             auto now = screen->grab(display, &why);
             if (now) seen = began;
+            else if (!why.empty()) m_waker.nudge();
             if (!now && !why.empty() && Clock::now() - seen > kPatience) break;
             if (now && !same(last.get(), *now)) {
                 last = now;
@@ -126,6 +161,8 @@ private:
     }
 
     std::string m_why;
+    Clock::time_point m_since;
+    Waker m_waker;
     std::unique_ptr<KmsScreen> m_screen;
     std::mutex m_look;                                  // m_screen and m_sizes
     std::vector<std::pair<int, int>> m_sizes;

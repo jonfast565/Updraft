@@ -20,7 +20,8 @@ DeskHelper::DeskHelper(io::Reactor &reactor, Options options, std::function<void
     m_client.setPass(m_opt.pass);
     m_client.setEvery(m_opt.every);
     if (m_opt.serverLookup) m_client.setServerLookup(m_opt.serverLookup);
-    if (m_opt.systemCheck) m_client.setSystemCheck(m_opt.systemCheck);
+    // The agent that started this says where it listens, and may have a name of its own (`ipc_name`): it counts who answers there.
+    m_client.setSystemCheck(m_opt.systemCheck ? m_opt.systemCheck : [](const std::string &, const ipc::Peer &server) { return server.known && server.admin; });
     m_wait.setCallback([this] { if (!m_offer) leave(); });
 }
 

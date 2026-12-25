@@ -56,12 +56,13 @@ The agent then starts a helper of its own for each session, `updraft-desk` (on a
 
 | System | How | Tried |
 |---|---|---|
-| Windows | The helper runs as SYSTEM in the console's session and follows the desktop that takes input | WINDOWS_TRIED |
-| Linux | The helper runs as root: the picture comes from the kernel's display (KMS), mouse and keyboard go in through `/dev/uinput`. No portal, no dialog, any desktop. Needs `libdrm`; pictures in a graphics card's own layout also need EGL and OpenGL ES (`libegl1`, `libgles2`) | In a virtual machine with Debian 13: LightDM's sign-in screen, signing in, Openbox on X11, sway on Wayland, `swaylock`. The sign-in ran through the installed agent and a fleet server. Not tried: real graphics cards, NVIDIA's driver, GDM and SDDM |
+| Windows | The helper runs as SYSTEM in the console's session and follows the desktop that takes input | Through an agent and a fleet server, in a virtual machine with Windows 11 (arm64): the desktop, UAC's prompt (seen, and closed with Escape), Ctrl+Alt+Del, locking, the lock screen and typing into its password field, a display that was switched off. Not tried: signing in all the way, nobody signed in since the start, the lock at the end |
+| Linux | The helper runs as root: the picture comes from the kernel's display (KMS), mouse and keyboard go in through `/dev/uinput`. No portal, no dialog, any desktop. Needs `libdrm`; pictures in a graphics card's own layout also need EGL and OpenGL ES (`libegl1`, `libgles2`) | In a virtual machine with Debian 13: LightDM's sign-in screen, also with the monitor off, signing in, Openbox on X11, sway on Wayland, `swaylock`. The sign-in ran through the installed agent and a fleet server. Not tried: real graphics cards, NVIDIA's driver, GDM and SDDM |
 | macOS | The app runs as root in the session at the screen, or at the login window through the LaunchAgent `com.updraft.desk` | **Not tried.** Screen Recording and Accessibility have to be allowed for Updraft first, once. With FileVault nothing of ours runs after a restart until the disk is unlocked |
 | Haiku | Has no sign-in screen: `ask` off is enough | |
 
 On Linux, `no-user` and `locked` are no refusals any more, so the desktops whose lock screens tell nobody (sway, i3) work, too.
+**A display that sleeps** is woken when a session starts, on every system, and kept on until it ends.
 A machine without a monitor may have nothing to show. That has not been tried; if so, a plug that pretends to be a monitor helps. A Linux server without a desktop has only its [terminal](terminal.md).
 
 **What this cannot stop.** A program that already runs as the user can do much of this without Updraft. On macOS there is one

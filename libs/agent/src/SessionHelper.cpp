@@ -25,7 +25,7 @@ std::string SessionHelper::program(const std::string &agentDir)
 #if defined(_WIN32)
     const std::vector<std::string> ways{"/updraft-desk.exe"};
 #elif defined(__APPLE__)
-    const std::vector<std::string> ways{"/../updraft.app/Contents/MacOS/updraft", "/../updraft/updraft.app/Contents/MacOS/updraft"};   // it has the system's permission
+    const std::vector<std::string> ways{"/../Updraft.app/Contents/MacOS/Updraft", "/../updraft/Updraft.app/Contents/MacOS/Updraft"};   // it has the system's permission
 #else
     const std::vector<std::string> ways{"/updraft-desk", "/../updraft-desk/updraft-desk"};
 #endif
@@ -184,7 +184,7 @@ std::string SessionHelper::prepare(const std::string &ipcName, bool on)
         text += "<string>" + escaped(a) + "</string>";
     text += "</array>\n<key>LimitLoadToSessionType</key><string>LoginWindow</string>\n<key>RunAtLoad</key><true/>\n<key>KeepAlive</key><true/>\n</dict></plist>\n";
     if (Fs::readFile(kPlist, 64 * 1024) == text) return {};
-    return Fs::writeFileAtomic(kPlist, text, &why) ? std::string() : why;
+    return Fs::writeFileAtomic(kPlist, text, Fs::Access::KeepOrShared, &why) ? std::string() : why;
 }
 
 #elif defined(__linux__)

@@ -8,9 +8,11 @@
 #include <algorithm>
 #include <atomic>
 #include <mutex>
+#include <thread>
 
 #import <AppKit/AppKit.h>
 #import <ApplicationServices/ApplicationServices.h>
+#import <IOKit/pwr_mgt/IOPMLib.h>
 #import <ScreenCaptureKit/ScreenCaptureKit.h>
 
 using updraft::desk::Clock;
@@ -104,6 +106,7 @@ public:
         // one after the other: of two questions at once macOS shows only the first
         if (!p.view.empty() && !CGRequestScreenCaptureAccess()) { *err = p.view; return false; }
         if (scope == Scope::Control && !p.control.empty() && !CGRequestPostEventAccess()) { *err = p.control; return false; }
+        wake();
         const std::lock_guard lock(m_inputLock);
         if (!m_source) m_source = CGEventSourceCreate(kCGEventSourceStatePrivate);
         m_open = true;
@@ -114,6 +117,8 @@ public:
     {
         stopCapture();
         releaseAll();
+        if (m_awake != kIOPMNullAssertionID) IOPMAssertionRelease(m_awake);
+        m_awake = kIOPMNullAssertionID;
         const std::lock_guard lock(m_inputLock);
         if (m_source) CFRelease(m_source);
         m_source = nullptr;
@@ -192,6 +197,17 @@ public:
     }
 
 private:
+    // A display that sleeps has nothing to capture: it is woken, and stays on until close().
+    void wake()
+    {
+        IOPMAssertionID here = kIOPMNullAssertionID;
+        IOPMAssertionDeclareUserActivity(CFSTR("Updraft shares this screen"), kIOPMUserActiveLocal, &here);
+        if (m_awake == kIOPMNullAssertionID)
+            IOPMAssertionCreateWithName(kIOPMAssertionTypePreventUserIdleDisplaySleep, kIOPMAssertionLevelOn, CFSTR("Updraft shares this screen"), &m_awake);
+        for (int i = 0; i < 30 && CGDisplayIsAsleep(CGMainDisplayID()); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    }
+    IOPMAssertionID m_awake = kIOPMNullAssertionID;
+
     static constexpr const char *kScreen = "allow Updraft in System Settings, Privacy & Security, Screen & System Audio Recording";
     static constexpr const char *kInput = "allow Updraft in System Settings, Privacy & Security, Accessibility (macOS 27: Device Control and Data Access)";
 

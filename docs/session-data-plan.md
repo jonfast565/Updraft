@@ -1,6 +1,7 @@
 # Plan: lighter screen sessions, and one mouse pointer
 
-Not built yet. This is for deciding.
+**Decided on 25 December 2026:** all of it gets built, H.264 on Linux too, as something to **opt in** to. **Lighter sessions** is a setting, off by default; with it off a session is as it was before, and it can be changed
+back at any time. Only hiding your own pointer is there without it, and is built.
 
 ## What a session costs today
 
@@ -64,9 +65,9 @@ In order of what they should bring:
 5. Copies, tiles kept, hidden windows.
 6. H.264 on Linux.
 
-Nothing here changes who may see or control a machine, or the encryption. Both sides are updated together; no old format is kept, except for what the old clients speak, which gets the same tests as today.
+Nothing here changes who may see or control a machine, or the encryption. Both sides are updated together; the format of today stays for heavier sessions and for the old clients, with the same tests as today.
 
-## For you to decide
+## The setting
 
-1. **Hide your pointer now, before the rest?** I suggest yes.
-2. **Is Linux's H.264 worth it?** It depends on what the machines downstairs run, and how fast the line to them is.
+**Lighter sessions**, off by default. With it off, both sides speak exactly what they speak today, so the heavier session is a tested way of its own, not what is left over. The console says what it wants when a session starts, and the machine
+answers with what it can do; whatever one of them lacks stays as it is today.

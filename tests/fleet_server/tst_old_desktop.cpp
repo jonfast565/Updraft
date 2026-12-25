@@ -175,7 +175,8 @@ class TstOldDesktop {
             const auto n = [&](std::size_t i) { return i < w.size() ? std::atof(w[i].c_str()) : 0; };
             ViewerSession *v = m_console.v.get();
             if (w[0] == "stop") return false;
-            if (w[0] == "ask") begin(w.size() > 1 && w[1] == "control" ? DesktopGrant::Scope::Control : DesktopGrant::Scope::View);
+            if (w[0] == "codec") m_console.codecs = {w.at(1) == "tiles" ? desk::Codec::Tiles : desk::Codec::H264};
+            else if (w[0] == "ask") begin(w.size() > 1 && w[1] == "control" ? DesktopGrant::Scope::Control : DesktopGrant::Scope::View);
             else if (w[0] == "wait") std::this_thread::sleep_for(std::chrono::milliseconds(int(n(1))));
             else if (w[0] == "result") say("result " + m_console.result(m_id) + " | " + Console::text(m_console.read(m_id, m_console.kim)));
             else if (!v) say("no session");

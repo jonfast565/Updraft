@@ -329,6 +329,7 @@ public:
 
     bool open(Scope scope, std::string *err) override
     {
+        wake();
         if (Output::all().empty()) { *err = "this session has no screen that can be shared"; return false; }
         if (scope == Scope::Control) m_local.start();
         m_open = m_wanted = true;
@@ -405,6 +406,13 @@ public:
     }
 
 private:
+    // A display that Windows switched off gives no pictures, and only input brings it back.
+    void wake() const
+    {
+        if (m_everywhere) InputDesktop::follow();
+        INPUT nudge[] = {mouse(MOUSEEVENTF_MOVE, 1, 0), mouse(MOUSEEVENTF_MOVE, -1, 0)};
+        SendInput(2, nudge, sizeof(INPUT));
+    }
     // UAC's prompt and the lock screen are on desktops an ordinary program may not even open.
     static bool ordinaryDesktop()
     {
@@ -434,14 +442,16 @@ private:
     {
         const auto every = std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(0.8 / maxFps));
         std::optional<Duplication> dup;
-        auto lostAt = Clock::now();
+        auto lostAt = Clock::now(), begunAt = lostAt;
         Clock::time_point last{};
+        bool any = false;
+        SetThreadExecutionState(ES_CONTINUOUS | ES_DISPLAY_REQUIRED | ES_SYSTEM_REQUIRED);   // until this thread ends
         while (m_capturing) {
             if (!dup) {   // at the start, after a mode change, and while UAC's prompt is up
                 if (m_everywhere) InputDesktop::follow();   // access is lost when another desktop comes to the screen
                 const auto all = Output::all();
                 dup.emplace();
-                if (std::size_t(display) < all.size() && dup->begin(all[std::size_t(display)])) continue;
+                if (std::size_t(display) < all.size() && dup->begin(all[std::size_t(display)])) { begunAt = Clock::now(); any = false; continue; }
                 dup.reset();
                 if (Clock::now() - lostAt > std::chrono::seconds(10) && ordinaryDesktop()) return ended("capture");
                 std::this_thread::sleep_for(std::chrono::milliseconds(200));
@@ -451,7 +461,13 @@ private:
             const auto got = dup->next(&f, 100);
             lostAt = Clock::now();
             if (got == Duplication::Got::Lost) dup.reset();
+            // The first picture comes at once, unless it was begun while the display was off: then none ever does.
+            if (got == Duplication::Got::Nothing && !any && Clock::now() - begunAt > std::chrono::seconds(1)) {
+                wake();
+                dup.reset();
+            }
             if (got != Duplication::Got::Picture) continue;
+            any = true;
             sink(std::move(f));
             std::this_thread::sleep_until(last + every);   // changes meanwhile are gathered into the next picture
             last = Clock::now();

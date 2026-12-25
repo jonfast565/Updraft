@@ -24,7 +24,7 @@ std::string SessionApp::program(const std::string &agentDir)
 #if defined(_WIN32)
     const std::vector<std::string> ways{"/updraft.exe"};
 #elif defined(__APPLE__)
-    const std::vector<std::string> ways{"/../updraft.app", "/../updraft/updraft.app"};   // installed, and in a build folder
+    const std::vector<std::string> ways{"/../Updraft.app", "/../updraft/Updraft.app"};   // installed, and in a build folder
 #else
     const std::vector<std::string> ways{"/updraft", "/../updraft/updraft"};
 #endif
