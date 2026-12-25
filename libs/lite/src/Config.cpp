@@ -27,7 +27,7 @@ public:
 
     std::optional<Config> read(std::string *error)
     {
-        static constexpr bool (Reader::*kSteps[])() = {&Reader::keys, &Reader::source, &Reader::policy, &Reader::software, &Reader::fleet, &Reader::scripts, &Reader::collect, &Reader::times, &Reader::proxy, &Reader::products};
+        static constexpr bool (Reader::*kSteps[])() = {&Reader::keys, &Reader::source, &Reader::policy, &Reader::software, &Reader::fleet, &Reader::scripts, &Reader::collect, &Reader::desktop, &Reader::times, &Reader::proxy, &Reader::products};
         for (const auto step : kSteps) {
             if ((this->*step)()) continue;
             *error = m_error;
@@ -85,7 +85,7 @@ private:
     bool keys()
     {
         return known(m_o, "config", {"root_certificate", "source", "policy_path", "min_policy_serial", "machine_id", "host_groups", "categories", "install_mode",
-                                     "applications", "external_installers", "portal", "products", "install_schedule", "maintenance_window", "proxy", "report", "scripts", "collect", "enrol_code", "locks"})
+                                     "applications", "external_installers", "portal", "products", "install_schedule", "maintenance_window", "proxy", "report", "scripts", "collect", "desktop", "enrol_code", "locks"})
                && applications();
     }
 
@@ -228,6 +228,15 @@ private:
         return true;       // on without a list allows nothing: the list is a person's to sign and may come later
     }
 
+    bool desktop()
+    {
+        const Json &o = m_o["desktop"];
+        Config::Desktop &d = m_c.desktop;
+        return o.isNull() || (known(o, "desktop", {"enabled", "control", "ask", "max_minutes", "max_fps"}) && flag(o["enabled"], "desktop.enabled", &d.enabled)
+            && flag(o["control"], "desktop.control", &d.control) && flag(o["ask"], "desktop.ask", &d.ask)
+            && number(o["max_minutes"], "desktop.max_minutes", 1, 480, &d.maxMinutes) && number(o["max_fps"], "desktop.max_fps", 1, 60, &d.maxFps));
+    }
+
     // They may come from the fleet, or from the catalogue when somebody chooses them.
     bool products()
     {
@@ -271,7 +280,8 @@ const std::vector<std::string_view> &Config::followed()
 {
     static const std::vector<std::string_view> all = {"host_groups", "categories", "install_mode", "install_schedule", "maintenance_window", "report.state", "report.telemetry", "report.identify", "products", "source.url",
                                                         "external_installers.enabled", "portal.enabled", "report.software", "report.requests",
-                                                        "report.commands", "scripts.enabled", "scripts.interpreters", "scripts.max_output_kib", "collect.enabled", "collect.max_kib", "collect.entries"};
+                                                        "report.commands", "scripts.enabled", "scripts.interpreters", "scripts.max_output_kib", "collect.enabled", "collect.max_kib", "collect.entries",
+                                                        "desktop.enabled", "desktop.control", "desktop.ask", "desktop.max_minutes", "desktop.max_fps"};
     return all;
 }
 

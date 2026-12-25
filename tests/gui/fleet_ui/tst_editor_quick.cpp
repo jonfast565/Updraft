@@ -699,6 +699,8 @@ public:
         // the history has the same text, and opens it here with its label
         ScriptsDesk *past = w.desk()->scripts();
         w.desk()->setPlace(ConsoleDesk::Scripts);
+        UPDRAFT_TRY(!past->script().isEmpty(), 20000);
+        past->choose(running + "/" + me);                    // the newest may be the other tab's
         UPDRAFT_TRY(past->script().contains("changed"), 20000);
         past->edit();
         UPDRAFT_TRY(editor(w) != e, 5000);                   // beside what was open

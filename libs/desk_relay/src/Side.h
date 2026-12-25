@@ -57,7 +57,7 @@ public:
     HttpSide(std::string link, std::chrono::seconds silence, Pass pass) : Side(std::move(link)), m_silence(silence), m_pass(std::move(pass)) {}
     ~HttpSide() override;
     void take(const http::ResponderPtr &s, live::Parcel p);              // messages from it
-    void give(const http::ResponderPtr &s, const live::Parcel &p, bool stream);   // it asks for messages
+    void give(const http::ResponderPtr &s, const live::Parcel &p, bool stream, std::chrono::milliseconds hold = kHold);   // it asks for messages
 
     bool ready() const override { return true; }
     void send(const Message &m) override;
@@ -69,6 +69,8 @@ public:
     bool left(Clock::time_point now) const override { return (m_bye && !m_up) || now - m_seen > m_silence; }
     bool saidGoodbye() const override { return m_bye; }
     bool delivered() const override { return false; }   // the answer that said so may still be lost
+
+    bool dueSoon() const { return m_poll && m_hold < std::chrono::seconds(1); }   // tick() is wanted more often
 
     static constexpr std::chrono::seconds kHold{20}, kBeat{8};
 
@@ -91,6 +93,7 @@ private:
     http::ResponderPtr m_up, m_poll;
     std::shared_ptr<http::Stream> m_stream;
     Clock::time_point m_seen = Clock::now(), m_upSince{}, m_pollSince{}, m_said{};
+    std::chrono::milliseconds m_hold = kHold;     // how long m_poll may wait
     std::string m_over;
     bool m_bye = false, m_toldOver = false, m_greeted = false, m_streams = false;
 };

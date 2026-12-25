@@ -20,6 +20,7 @@
 #include "updraft/secret_store/SecretStore.h"
 
 #include <QDir>
+#include <QJsonDocument>
 #include <QTemporaryDir>
 #include "QtTestUtil.h"
 

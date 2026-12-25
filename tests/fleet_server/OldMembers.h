@@ -103,7 +103,7 @@ struct OldPc {
     {
         m.name = name;
         m.time = Time::now();
-        m.onConnect = [this](const std::string &server, int port, std::string *why) { return SocketStream::to(server, port, why, &line); };
+        m.onConnect = [this](const std::string &server, int port, std::string *why) { return SocketStream::to(server, port, why, &line, [this] { return m.goesOn(); }); };
         REQUIRE(Fs::makeDirs(folder));
         more.set("root_certificate", Crypto::toBase64(b.fleet.root.front().der())).set("source", Json().set("url", b.url() + "/updates"));
         more.set("report", Json().set("url", b.url()).set("telemetry", true).set("commands", true));

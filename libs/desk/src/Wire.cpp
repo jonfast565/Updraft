@@ -15,8 +15,8 @@ using M = Messages;
 class Writer : public sealed::ByteWriter {
 public:
     using ByteWriter::ByteWriter;
-    static std::uint32_t part(double v) { return std::uint32_t(std::llround(std::clamp(v, 0.0, 1.0) * 4294967295.0)); }
-    static std::uint32_t lines(double v) { return std::uint32_t(std::int32_t(std::lround(std::clamp(v, -1000.0, 1000.0) * 256))); }
+    static std::uint32_t part(double v) { return std::uint32_t(std::clamp(v, 0.0, 1.0) * 4294967295.0 + 0.5); }
+    static std::uint32_t lines(double v) { return std::uint32_t(std::int32_t(std::floor(std::clamp(v, -1000.0, 1000.0) * 256 + 0.5))); }
 };
 
 class Reader : public sealed::ByteReader {
@@ -85,7 +85,7 @@ class Decode {
 public:
     static Codec codec(Reader &r)
     {
-        const int c = r.u8(2);
+        const int c = r.u8(int(Codec::RunTiles));
         r.check(c >= 1);
         return Codec(c);
     }

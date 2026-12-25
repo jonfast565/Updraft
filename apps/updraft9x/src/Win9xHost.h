@@ -4,6 +4,7 @@
 #include "Tls.h"
 #include "updraft/lite/Progress.h"
 #include "WinComputer.h"
+#include "WinScreen.h"
 #include "updraft/lite/Host.h"
 
 #include <memory>
@@ -21,6 +22,7 @@ public:
     void step(const lite::Step &step) override { m_progress.step(step); }
     void progress(int percent) override { m_progress.progress(percent); NtSystem::yield(); }
     lite::Computer *computer() override { return &m_computer; }
+    lite::Screen *screen() override { return &m_screen; }
     std::string program() const override { return programFolder() + "\\" + NtSystem::client(); }
     bool replacesRunning() const override;
     std::string machineName() const override;
@@ -66,6 +68,7 @@ private:
     lite::ProgressFile m_progress{*this, programFolder() + "\\progress.ini"};
     lite::Tls m_tls{*this, programFolder()};
     WinComputer m_computer;
+    WinScreen m_screen;
 };
 
 } // namespace updraft::win9x

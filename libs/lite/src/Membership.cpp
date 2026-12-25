@@ -47,7 +47,7 @@ std::string Membership::authorization(const std::string &path, const std::string
     return p.header({"POST", path, body}, me.realm, me.key);
 }
 
-std::string Membership::ask(const std::string &path, const Json &body, SealedPost::Answer *out)
+std::string Membership::post(const std::string &path, const Json &body, SealedPost::Answer *out)
 {
     const State::Member &me = m_state.member;
     const std::string text = body.dump(), proof = authorization(path, text);
@@ -60,8 +60,29 @@ std::string Membership::ask(const std::string &path, const Json &body, SealedPos
     auto a = SealedPost::openAnswer(*answer, sent->answerKey, &why);
     if (!a) return why;
     *out = std::move(*a);
+    return {};
+}
+
+std::string Membership::ask(const std::string &path, const Json &body, SealedPost::Answer *out)
+{
+    if (std::string why = post(path, body, out); !why.empty()) return why;
     if (!out->run.empty()) m_state.member.run = out->run;
     return save();      // before the next request: a run that was used and forgotten looks like a copy of this computer
+}
+
+// Several a second, so the server names no new run with them, and nothing has to be written to the disk each time.
+std::string Membership::relay(const std::string &session, const Json &body, int *status, Json *answer)
+{
+    SealedPost::Answer a;
+    const std::string path = "/v1/desk/" + session + "/agent";
+    std::string why = post(path, body, &a);
+    if (why.empty() && a.status == 409 && a.body["next"].integer()) {   // the clock went back
+        m_state.member.counter = std::max(m_state.member.counter, *a.body["next"].integer() - 1);
+        why = post(path, body, &a);
+    }
+    *status = a.status;
+    *answer = std::move(a.body);
+    return why;
 }
 
 std::string Membership::join()
@@ -186,6 +207,7 @@ std::string Membership::talk(const Json &about, Commands &commands, bool take, b
     const std::string seen = m_state.settings;
     *newSettings = settings(a.body);
     if (why = save(); !why.empty()) { *newSettings = false; return why; }
+    m_tickets = a.body["tickets"];
     if (take && !*newSettings) commands.take(a.body["commands"]);
     // That settings were refused, or work, is told at once, not at the next check.
     if (!*newSettings && m_state.settings != seen) { take = false; reports = Json::Array{}; SealedPost::Answer more; say(body(), &more); }

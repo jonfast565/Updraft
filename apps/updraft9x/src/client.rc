@@ -1,2 +1,28 @@
+#include <windows.h>
+#include "share.h"
+
 // For Vista and later; older ones do not look. Without it, Vista would guess what this program wants from its name.
 1 24 "client.manifest"
+
+// No letter is underlined: whoever is typing when it opens must not allow anything by that.
+IDD_SHARE_ASK DIALOG 0, 0, 226, 72
+STYLE DS_SETFONT | DS_3DLOOK | DS_MODALFRAME | WS_POPUP | WS_CAPTION
+CAPTION "Updraft"
+FONT 8, "MS Sans Serif"
+BEGIN
+    DEFPUSHBUTTON "Deny", IDCANCEL, 110, 51, 52, 14
+    PUSHBUTTON "Allow", IDOK, 166, 51, 52, 14
+    ICON "", IDC_SHARE_TONE, 8, 8, 21, 20
+    LTEXT "", IDC_SHARE_WHO, 36, 8, 182, 26, SS_NOPREFIX
+    LTEXT "", IDC_SHARE_MORE, 36, 36, 182, 10, SS_NOPREFIX
+END
+
+// Without a title: Windows moves a window by its title in a loop of its own, in which the session would stand still.
+IDD_SHARE_BANNER DIALOG 0, 0, 226, 28
+STYLE DS_SETFONT | DS_3DLOOK | WS_POPUP | WS_DLGFRAME
+FONT 8, "MS Sans Serif"
+BEGIN
+    LTEXT "", IDC_SHARE_WHO, 6, 5, 170, 9, SS_NOPREFIX
+    LTEXT "", IDC_SHARE_MORE, 6, 15, 170, 9, SS_NOPREFIX
+    PUSHBUTTON "End", IDC_SHARE_END, 180, 7, 40, 14
+END

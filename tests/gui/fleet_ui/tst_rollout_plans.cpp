@@ -18,6 +18,7 @@
 #include "updraft/publish/PolicyEditor.h"
 
 #include <QDir>
+#include <QEventLoop>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QSettings>

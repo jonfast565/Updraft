@@ -73,6 +73,13 @@ Handshake::KeyPair Handshake::KeyPair::make()
     return k;
 }
 
+Handshake::KeyPair Handshake::KeyPair::of(std::string secretKey)
+{
+    if (!sodiumReady() || secretKey.size() != crypto_kx_SECRETKEYBYTES) return {};
+    KeyPair k{std::string(crypto_kx_PUBLICKEYBYTES, '\0'), std::move(secretKey)};
+    return crypto_scalarmult_base(u(k.publicKey), u(k.secretKey)) == 0 ? k : KeyPair{};
+}
+
 std::string Handshake::encode(const Hello &h) { return std::string(kMagic) + h.hostKey + h.machineKey + h.signature; }
 
 std::optional<Hello> Handshake::decode(std::string_view b)

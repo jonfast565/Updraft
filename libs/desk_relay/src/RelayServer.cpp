@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <condition_variable>
+#include <cstdlib>
 #include <utility>
 #include <map>
 #include <mutex>
@@ -56,13 +57,14 @@ struct Relay::Impl : std::enable_shared_from_this<Relay::Impl> {
     std::map<std::string, Session> sessions;
     std::vector<Leftover> leftovers;
     std::condition_variable stop;
-    bool stopping = false;
+    bool stopping = false, soon = false;   // soon: somebody waits for less than the usual second
     std::thread sweeper;
 
     bool offers(live::Transport t) const { return opt.offers.empty() || std::find(opt.offers.begin(), opt.offers.end(), t) != opt.offers.end(); }
     bool admits(const RelayPath &p, const http::Request &r) const;
     int refusal(const RelayPath &p, const std::string &link) const;   // 0 = it may join, else the HTTP status
     void socket(const http::ResponderPtr &s, const http::Request &r, const RelayPath &p);
+    void exchange(const Exchange &e, const http::ResponderPtr &s, const RelayPath &p);
     void request(const http::ResponderPtr &s, const http::Request &r, const RelayPath &p);
     std::shared_ptr<HttpSide> httpSide(const RelayPath &p, const std::string &link, const live::Parcel &first, int *status);
     WebSocket::Events events(const RelayPath &p, const std::shared_ptr<SocketSide> &side);
@@ -183,8 +185,10 @@ void Relay::Impl::sweep()
     std::vector<std::pair<RelayPath, SidePtr>> all;
     for (const auto &[id, s] : sessions)
         for (const bool agent : {false, true}) if (s.sides[agent]) all.push_back({{id, agent}, s.sides[agent]});
+    soon = false;
     for (const auto &[p, side] : all) {
         side->tick(tick);
+        if (const auto *http = dynamic_cast<const HttpSide *>(side.get())) soon = soon || http->dueSoon();
         if (side->left(tick)) leave(p, side.get());
     }
     std::erase_if(leftovers, [&](const Leftover &l) { return l.until < tick; });
@@ -193,7 +197,10 @@ void Relay::Impl::sweep()
 void Relay::Impl::sweepLoop()
 {
     std::unique_lock l(lock);
-    while (!stop.wait_for(l, std::chrono::seconds(1), [this] { return stopping; })) sweep();
+    while (!stopping) {
+        stop.wait_for(l, std::chrono::milliseconds(soon ? 100 : 1000));
+        if (!stopping) sweep();
+    }
 }
 
 Relay::Relay(Options o) : d(std::make_shared<Impl>(std::move(o)))
@@ -276,6 +283,57 @@ void Relay::Impl::request(const http::ResponderPtr &s, const http::Request &r, c
     else side->give(s, *parcel, stream);
     if (side->queued() < opt.maxQueued / 2) goOn(p);
     if (side->left(Clock::now())) leave(p, side.get());
+}
+
+// The answer to somebody who did not come with an HTTP request of their own.
+class AnswerTo final : public http::Responder::Connection {
+public:
+    using Done = std::function<void(int, const std::string &)>;
+    explicit AnswerTo(Done done) : m_done(std::move(done)) {}
+    ~AnswerTo() override { tell(503, {}); }
+    void write(std::string bytes) override
+    {
+        const std::size_t code = bytes.find(' '), body = bytes.find("\r\n\r\n");
+        const bool whole = code != std::string::npos && body != std::string::npos;
+        tell(whole ? std::atoi(bytes.c_str() + code) : 500, whole ? bytes.substr(body + 4) : std::string());
+    }
+    void abort() override { tell(503, {}); }
+    bool open() const override { return m_done != nullptr; }
+
+private:
+    void tell(int status, const std::string &body)
+    {
+        if (const Done done = std::exchange(m_done, nullptr)) done(status, body);
+    }
+    Done m_done;
+};
+
+// Its messages first. What the other side does not take while this waits is not confirmed, and comes again with the next.
+void Relay::Impl::exchange(const Exchange &e, const http::ResponderPtr &s, const RelayPath &p)
+{
+    if (!offers(live::Transport::Poll)) return refuse(s, 406);
+    const std::lock_guard l(lock);
+    int status = 404;
+    const auto side = httpSide(p, e.link, e.parcel, &status);
+    if (!side) return refuse(s, status);
+    const bool bye = !e.parcel.over.empty();
+    side->take(bye ? s : std::make_shared<http::Responder>(std::make_shared<AnswerTo>([](int, const std::string &) {})), e.parcel);
+    if (!bye) side->give(s, e.parcel, false, std::clamp<std::chrono::milliseconds>(e.hold, std::chrono::milliseconds(0), HttpSide::kHold));
+    if (side->queued() < opt.maxQueued / 2) goOn(p);
+    if (side->left(Clock::now())) leave(p, side.get());
+    if (side->dueSoon() && !std::exchange(soon, true)) stop.notify_all();
+}
+
+void Relay::exchange(Exchange e)
+{
+    const auto s = std::make_shared<http::Responder>(std::make_shared<AnswerTo>(e.done));
+    const RelayPath p{e.session, true};
+    if (!fleet::DesktopGrant::validSession(e.session)) return refuse(s, 404);
+    if (!live::Parcel::validLink(e.link) || !e.parcel.carries) return refuse(s, 400);
+    http::Request r;
+    r.headers["authorization"] = "Bearer " + e.ticket;
+    if (!d->admits(p, r)) return refuse(s, 401);
+    d->exchange(e, s, p);
 }
 
 // The place this client has, or a new one when its first request comes.

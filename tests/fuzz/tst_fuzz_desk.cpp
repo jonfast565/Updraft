@@ -5,6 +5,7 @@
 #include "updraft/desk/Codec.h"
 #include "updraft/desk/MacroPlayer.h"
 #include "updraft/desk/TestDesktop.h"
+#include "updraft/desk/RunTiles.h"
 #include "updraft/desk/Tiles.h"
 #include "updraft/desk/Wire.h"
 #include "updraft/desk_relay/RelayServer.h"
@@ -99,6 +100,32 @@ public:
         }
     }
 
+    void runTilesDecodeOrAreRefused()
+    {
+        test::Random rng(0x9A17);
+        RunTiles tiles;
+        std::string err, whole, some;
+        std::vector<std::uint32_t> pixels(RunTiles::kPixels);
+        for (std::uint32_t i = 0; i < 4; ++i) {                    // 100 x 70: two by two
+            const int w = i % 2 ? 36 : 64, h = i / 2 ? 6 : 64;
+            for (std::size_t k = 0; k < pixels.size(); ++k) pixels[k] = rng.bounded(i == 0 ? 0xFFFFFFu : 3u * i) / (1 + std::uint32_t(k % 5));
+            tiles.add(&whole, i, pixels.data(), w, h);
+            if (i > 1) tiles.add(&some, i, pixels.data(), w, h);
+        }
+        const Packet key{Codec::RunTiles, true, 100, 70, whole}, next{Codec::RunTiles, false, 100, 70, some};
+        RunTilesDecoder dec;
+        REQUIRE(dec.decode(key, &err));
+        for (int i = 0; i < kBinaryIters * 10; ++i) {
+            Packet bad = i % 2 ? key : next;
+            bad.data = mutate(rng, bad.data);
+            if (rng.bounded(4u) == 0) bad.width = int(rng.bounded(400u));
+            err.clear();
+            const ImagePtr image = dec.decode(bad, &err);
+            if (!image) REQUIRE(!err.empty());
+            else UPDRAFT_COMPARE(image->width(), bad.width);
+        }
+    }
+
     void systemDecoderSurvivesDamage()
     {
         const auto enc = Codecs::encoder(Codec::H264);
@@ -141,5 +168,6 @@ UPDRAFT_CASE(TstFuzzDesk, macrosAreRefusedOrSafe)
 UPDRAFT_CASE(TstFuzzDesk, desktopCommandsParseWholeOrNot)
 UPDRAFT_CASE(TstFuzzDesk, messagesHaveOneSpelling)
 UPDRAFT_CASE(TstFuzzDesk, picturePacketsDecodeOrAreRefused)
+UPDRAFT_CASE(TstFuzzDesk, runTilesDecodeOrAreRefused)
 UPDRAFT_CASE(TstFuzzDesk, systemDecoderSurvivesDamage)
 UPDRAFT_CASE(TstFuzzDesk, helloAndRelayAddresses)

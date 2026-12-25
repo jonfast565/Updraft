@@ -39,6 +39,7 @@ and a parcel: `{"from": 7, "m": ["<base64>", ...], "ack": 3}`.
 - **With `m`** it hands messages in. The answer `{"ack": n}` says how many have been taken in all; the rest is sent again.
 - **Without `m`** it asks for messages. It gets a stream of parcels or, by long polling, one parcel after at most 20 s.
 - `from` is the number of the first message, `ack` how many arrived from the other direction. So a lost request or answer is repeated, and each message is taken once and in order.
+- Old clients can't speak this through their own port: they send `{"link", "ticket", "hold", "parcel"}` to `/v1/desk/<session>/agent` inside a [sealed request](central-control.md#machines) and get a parcel back. `hold` is how many milliseconds the server may wait for one.
 - `over` ends the session. A side that makes no request for 40 s is gone.
 
 What does not get as far as the server's first word within 10 seconds is given up for the next way. What worked for a relay is

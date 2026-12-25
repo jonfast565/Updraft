@@ -611,7 +611,8 @@ public:
         CHECK_EQ(post(R"("type":"software_request","package":"cad","note":"for the drawings")"), 1);
         CHECK_EQ(post(R"("type":"software_request","package":"cad","note":"please")"), 1);
         CHECK_EQ(post(R"("type":"software_request","package":"a b")"), 0);
-        CHECK_EQ(post(R"("type":"software_request","package":"x","note":")" + std::string(301, 'n') + "\""), 0);
+        const std::string longNote = R"("type":"software_request","package":"x","note":")" + std::string(301, 'n') + "\"";   // MSVC: not inside the macro
+        CHECK_EQ(post(longNote), 0);
         const auto asked = get("software-requests")["requests"];
         REQUIRE_EQ(asked.size(), 1);
         CHECK_EQ(asked[0]["note"].asString(), "please");

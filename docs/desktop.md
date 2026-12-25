@@ -103,6 +103,9 @@ already after 4 seconds without a word from the console. While Windows shows its
 happens as soon as the desktop is back. A `kill` of the Updraft app releases them too; if it crashes or is killed by force, a key
 can stay down on Windows and X11 until it is pressed once by hand.
 
+**Old systems.** The clients for [Windows 3.1 to 8.1 and Mac OS 9 and earlier](old-systems.md#seeing-and-controlling-the-screen) do this too, with the same settings, question, digits and limits. They get the command at their next check, and their half of the session's key is
+worked out instead of random, so there is no forward secrecy on their side.
+
 **Refusals** of the command: `desktop-off`, `control-off`, `macros-off`, `relay-host` (the relay is not on the fleet server's
 host), `no-tray` (the Updraft app is not running there), `no-user`, `locked`, `session-unknown` (it cannot tell whether the
 screen is locked), `view-unsupported`, `control-unsupported`, `busy`, `denied`, `no-answer`, `expired`. How a session went
@@ -160,7 +163,7 @@ The text of a macro travels signed but not encrypted, through the fleet server, 
   the owner's settings and signs the handshake; `ui::DeskController` is the tray app's side.
 - Pictures are H.264 from the system (VideoToolbox on macOS, Media Foundation on Windows), or **tiles**: the 64x64 blocks
   that changed, compressed with zstd, without loss. Linux machines send tiles, and the console on Linux shows only tiles,
-  so a Mac or Windows machine sends it those.
+  so a Mac or Windows machine sends it those. Old systems send **run tiles**: the same blocks, packed in a way that a slow computer manages.
 - Only the newest picture is kept anywhere, so a slow connection shows fewer pictures, not old ones. When answers come late,
   the bitrate goes down first, then the size, then the rate; they come back slowly.
 - `updraft-deskbench [tiles|h264] [seconds]` (built with the tests) measures the made-up moving picture through a local relay.

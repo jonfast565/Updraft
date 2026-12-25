@@ -32,6 +32,7 @@ public:
     static short HandleControlClick(ControlHandle control, Point where, short modifiers, ControlActionUPP action);
     static OSErr IdleControls(WindowPtr window);
     static ControlHandle make(WindowPtr window, const Rect &place, const unsigned char *title, short value, short most, short kind, long reference);
+    static void forget(WindowPtr window);                 // before it is disposed of
     static void drawOver();                               // after the window's controls: the ring around the main button
 
 private:

@@ -28,7 +28,7 @@ add_application(Updraft CREATOR "UpDr" FILES
   src/main.cpp src/MainWindow.cpp src/MainWindow.h src/Mac9Host.cpp src/Mac9Host.h src/Mac9Computer.cpp src/Mac9Computer.h src/MacFile.cpp src/MacFile.h
   src/ShelfPane.cpp src/ShelfPane.h src/IconPane.cpp src/IconPane.h src/IconPainter.cpp src/IconPainter.h src/Ink.cpp src/Ink.h src/Controls.cpp src/Controls.h
   src/ListPane.cpp src/ListPane.h src/NotesPane.cpp src/NotesPane.h src/ScrollBar.cpp src/ScrollBar.h src/Platinum.cpp src/Platinum.h src/Classic.cpp src/Classic.h src/MacSystem.cpp src/MacSystem.h src/Mixed.h src/MacApplication.cpp src/MacApplication.h src/MacArchive.cpp src/MacArchive.h src/MacScript.cpp src/MacScript.h
-  src/MacTcp.cpp src/MacTcp.h src/InternetSettings.cpp src/InternetSettings.h src/SharedLibrary.h src/Question.cpp src/Question.h ${_resources} src/icons.r)
+  src/InFront.cpp src/InFront.h src/Mac9Screen.cpp src/Mac9Screen.h src/MacInput.cpp src/MacInput.h src/ShareBanner.cpp src/ShareBanner.h src/MacTcp.cpp src/MacTcp.h src/InternetSettings.cpp src/InternetSettings.h src/SharedLibrary.h src/Question.cpp src/Question.h ${_resources} src/icons.r)
 if(_resources MATCHES "68k")   # it includes the other, which Retro68's rule does not see
   add_custom_command(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/updraft68k.r.rsrc.bin" APPEND DEPENDS "${CMAKE_CURRENT_LIST_DIR}/src/updraft.r")
 endif()
@@ -36,6 +36,8 @@ target_link_libraries(Updraft PRIVATE updraft_lite_core)
 target_compile_definitions(Updraft PRIVATE UPDRAFT_VERSION="${UPDRAFT_CLIENT_VERSION}" UPDRAFT_PLATFORM="${_platform}"
   UPDRAFT_APPEARANCE=$<BOOL:${UPDRAFT_APPEARANCE}> $<$<BOOL:${UPDRAFT_TEST_SYSTEM6}>:UPDRAFT_TEST_SYSTEM6>)
 target_compile_options(Updraft PRIVATE -Wall -Wno-multichar -ffunction-sections -fdata-sections)
+# The system's variables are at the very beginning of the memory, which the compiler takes for a mistake.
+set_source_files_properties(src/MacInput.cpp src/Mac9Screen.cpp PROPERTIES COMPILE_OPTIONS "--param=min-pagesize=0")
 add_custom_command(TARGET Updraft POST_BUILD VERBATIM
   COMMAND Python3::Interpreter "${UPDRAFT_ROOT}/tools/oldsystems/check_no_keys.py" ${CMAKE_NM} "${_symbols}"
   COMMAND Python3::Interpreter "${UPDRAFT_ROOT}/tools/oldsystems/check_storage.py" ${CMAKE_NM} "${_symbols}")

@@ -3,6 +3,7 @@
 // or so, and what the settings call automatic is installed then.
 #include "Mac9Host.h"
 #include "MacFile.h"
+#include "MacInput.h"
 #include "MacSystem.h"
 #include "MainWindow.h"
 #include "NoRandom.h"
@@ -17,6 +18,7 @@
 #include <Devices.h>
 #include <Dialogs.h>
 #include <Fonts.h>
+#include <LowMem.h>
 #include <Menus.h>
 #include <Processes.h>
 #include <SegLoad.h>
@@ -29,7 +31,11 @@ public:
     static void start()
     {
         std::set_terminate(&Application::giveUp);
-        MaxApplZone();   // the stack's size is in updraft.r
+#ifdef __m68k__       // 8 to 32 KB is what the system gives, and a signature inside a desktop session needs more; for PowerPC it is in updraft.r
+        constexpr long kStack = 256 * 1024;
+        SetApplLimit(LMGetApplLimit() - kStack);
+#endif
+        MaxApplZone();
         InitGraf(&qd.thePort);
         InitFonts();
         InitWindows();
@@ -50,6 +56,8 @@ public:
         host.onWorking = [this](const std::string &what) { m_window.working(what); };
         host.onProgress = [this](int percent) { m_window.progress(percent); };
         host.onStep = [this](const lite::Step &step) { m_window.step(step); };
+        host.screen()->onEvent = [this](EventRecord &e) { meanwhile(e); };
+        host.screen()->quits = [] { return s_quit; };
     }
 
     void run()
@@ -74,6 +82,7 @@ private:
     // The C library would quit without a word.
     [[noreturn]] static void giveUp()
     {
+        macos9::MacInput::stop();
         const std::type_info *kind = abi::__cxa_current_exception_type();
         const std::string why = kind ? kind->name() : "an error it did not expect";
         say("Updraft has to quit.", why, macos9::platinum::kStopAlert);
@@ -97,6 +106,25 @@ private:
         if (!WaitNextEvent(everyEvent, &e, sleep, nullptr)) return;
         m_host.happened(&e, sizeof e);
         handle(e);
+    }
+
+    // While somebody else sees this screen, the engine is at work: Updraft can be quit and moved, and everything else on this Mac used.
+    void meanwhile(EventRecord &e)
+    {
+        m_host.happened(&e, sizeof e);
+        WindowPtr at = nullptr;
+        const short part = e.what == mouseDown ? FindWindow(e.where, &at) : short(inDesk);
+        if (part == inMenuBar) return menuMeanwhile(MenuSelect(e.where));
+        if (e.what == keyDown && e.modifiers & cmdKey) return menuMeanwhile(MenuKey(char(e.message & charCodeMask)));
+        if (part == inSysWindow || part == inDrag || (e.what != mouseDown && e.what != keyDown && e.what != autoKey)) handle(e);
+    }
+
+    void menuMeanwhile(long choice)
+    {
+        const short menu = short(choice >> 16), item = short(choice & 0xffff);
+        if (menu == kAppleMenu && item > 1) openDeskAccessory(item);
+        if (menu == kFileMenu && item == kQuitItem) s_quit = true;
+        HiliteMenu(0);
     }
 
     void handle(EventRecord &e)

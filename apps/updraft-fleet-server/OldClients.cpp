@@ -14,6 +14,11 @@ using updraft::http::Request;
 
 namespace {
 updraft::base::Json note(const char *code, const char *why) { return updraft::base::Json().set("ok", false).set("code", code).set("message", why); }
+
+void seal(const updraft::http::ResponderPtr &s, int status, updraft::base::Json body, const std::string &run, const std::string &answerKey)
+{
+    s->sendJson(200, updraft::base::Json::parse(SealedPost::answer({status, std::move(body), Crypto::randomBytes(32), run}, answerKey)).value_or(updraft::base::Json()), {{"Cache-Control", "no-store"}});
+}
 }
 
 bool OldClients::start(const std::string &bind, int port, std::string *err)
@@ -64,13 +69,24 @@ void OldClients::post(const updraft::http::ResponderPtr &s, const Request &r)
     if (in->path == "/v1/enrol") {
         const auto k = MachineKey::parse(HttpServer::parseObject(in->body).value_or(Json())["statement"].asString(), &why);
         own = k && k->key() == e->from;
-    } else if (in->path == "/v1/report" || in->path == "/v1/renew") {
+    } else if (in->path == "/v1/report" || in->path == "/v1/renew" || updraft::desk_relay::RelayPath::parse(in->path)) {
         const auto p = MachineProof::parse(in->authorization);
         own = p && p->by(e->from, {inner.method, inner.path, inner.body}, m_machines.realm());
         if (own) machine = p->machine;
     }
+    if (own && updraft::desk_relay::RelayPath::parse(in->path)) return share(s, inner, answerKey);
     const Answer a = own ? m_handle(inner) : Answer{401, note("wrong-key", "the request is not signed with the key it was sealed with")};
     // Not for joining, which may be sent again by anybody who recorded it.
     const std::string run = a.status == 200 && !machine.empty() ? m_machines.offerRun(machine) : std::string();
-    s->sendJson(200, Json::parse(SealedPost::answer({a.status, a.body, Crypto::randomBytes(32), run}, answerKey)).value_or(Json()), {{"Cache-Control", "no-store"}});
+    seal(s, a.status, a.body, run, answerKey);
+}
+
+// Under the lock, but the answer may come later without it. It offers no new run: these come several a second, and the machine would have to
+// write each one to its disk.
+void OldClients::share(const updraft::http::ResponderPtr &s, const Request &inner, const std::string &answerKey)
+{
+    const auto path = updraft::desk_relay::RelayPath::parse(inner.path);
+    const auto who = m_machines.admit(inner, Time::now());
+    if (who.machine.empty() || !path->agent) return seal(s, who.machine.empty() ? who.answer.status : 404, who.answer.body, {}, answerKey);
+    m_desk.exchange(path->session, HttpServer::parseObject(inner.body).value_or(Json()), [s, answerKey](int status, Json body) { seal(s, status, std::move(body), {}, answerKey); });
 }

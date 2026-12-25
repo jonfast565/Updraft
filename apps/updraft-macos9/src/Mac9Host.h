@@ -1,6 +1,7 @@
 #pragma once
 #include "InternetSettings.h"
 #include "Mac9Computer.h"
+#include "Mac9Screen.h"
 #include "Tls.h"
 #include "updraft/lite/Host.h"
 
@@ -16,6 +17,7 @@ public:
     lite::Paths paths() const override { return lite::Paths(lite::Paths::Style::Classic); }
     std::string platform() const override { return UPDRAFT_PLATFORM; }
     lite::Computer *computer() override { return &m_computer; }
+    Mac9Screen *screen() override { return &m_screen; }
     std::string program() const override { return s_program; }
     std::string machineName() const override;
     base::TimePoint now() const override;
@@ -63,6 +65,7 @@ private:
     static inline std::string s_program = programPath();
     lite::Tls m_tls{*this, programFolder()};
     Mac9Computer m_computer;
+    Mac9Screen m_screen;
 };
 
 } // namespace updraft::macos9

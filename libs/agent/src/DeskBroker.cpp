@@ -2,6 +2,7 @@
 
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Url.h"
+#include "updraft/fleet/DeskEnding.h"
 
 #include <algorithm>
 #include <map>
@@ -13,38 +14,7 @@ using ipc::Reply;
 
 namespace {
 
-// How a session or macro can end, as the tray app says it: the outcome reported, and the words for the history.
-struct Ending { const char *reason, *outcome, *words; };
-const Ending kEndings[] = {
-    {"done", "applied", "it finished"},
-    {"ended-here", "applied", "someone at this machine ended it"},
-    {"ended-by-viewer", "applied", "the viewer ended it"},
-    {"expired", "applied", "its time was up"},
-    {"locked", "applied", "the screen was locked"},
-    {"interrupted", "applied", "someone used the mouse or keyboard"},
-    {"disconnected", "failed", "the connection was lost"},
-    {"timeout", "failed", "the viewer stopped answering"},
-    {"no-viewer", "failed", "the viewer never joined"},
-    {"tampered", "failed", "the connection was tampered with"},
-    {"protocol", "failed", "the viewer sent something invalid"},
-    {"no-permission", "refused", "the system did not allow it"},
-    {"declined", "refused", "someone said no when the desktop asked"},
-    {"no-interaction", "refused", "the desktop was not allowed to be controlled when it asked"},
-    {"unsupported", "refused", "this desktop does not support it"},
-    {"portal-closed", "applied", "the desktop ended the sharing"},
-    {"input", "failed", "the system refused the input"},
-    {"capture", "failed", "the screen could not be captured"},
-};
-const Ending &endingFor(const std::string &reason)
-{
-    static const Ending other{"failed", "failed", "something went wrong"};
-    for (const Ending &e : kEndings) if (reason == e.reason) return e;
-    return other;
-}
-
 std::int64_t count(const Json &p, const char *key) { return std::clamp<std::int64_t>(p[key].asInt(0), 0, 1000000000); }
-
-std::string plural(std::int64_t n, const std::string &one) { return std::to_string(n) + " " + one + (n == 1 ? "" : "s"); }
 
 } // namespace
 
@@ -226,16 +196,13 @@ Reply DeskBroker::ended(const Json &p)
 {
     if (!current(p)) return Reply::fail("nothing is running");
     const std::string reason = p["reason"].asString();
-    const Ending &e = endingFor(reason);
+    const auto e = fleet::DeskEnding::of(reason);
     std::vector<std::string> parts{e.words};
-    if (m_offer->macro()) parts.push_back(std::to_string(count(p, "steps")) + " of " + plural(count(p, "of"), "step"));
-    if (count(p, "seconds") > 0) parts.push_back(plural(count(p, "seconds"), "second"));
-    if (count(p, "characters") > 0) parts.push_back("typed " + plural(count(p, "characters"), "character"));
-    if (count(p, "keys") > 0) parts.push_back(std::to_string(count(p, "keys")) + (count(p, "keys") == 1 ? " key press" : " key presses"));
-    if (count(p, "clicks") > 0) parts.push_back(plural(count(p, "clicks"), "click"));
+    if (m_offer->macro()) parts.push_back(std::to_string(count(p, "steps")) + " of " + fleet::DeskEnding::plural(count(p, "of"), "step"));
     std::string detail;
-    for (const std::string &s : parts) detail += (detail.empty() ? "" : ", ") + s;
-    finish(e.outcome, reason == "done" ? "" : e.reason, detail);
+    for (const std::string &part : parts) detail += (detail.empty() ? "" : ", ") + part;
+    detail += fleet::DeskEnding::Counts{count(p, "seconds"), count(p, "characters"), count(p, "keys"), count(p, "clicks")}.text();
+    finish(e.outcome, e.code(), detail);
     return Reply::ok();
 }
 

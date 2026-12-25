@@ -93,7 +93,7 @@ std::unique_ptr<lite::Stream> Mac9Host::open(const std::string &path, bool write
 
 std::unique_ptr<lite::Stream> Mac9Host::connect(const std::string &server, int port, std::string *why)
 {
-    return MacTcp::connect(server, port, kPatience, [this] { working({}); }, why);
+    return MacTcp::connect(server, port, kPatience, [this] { working({}); return goesOn(); }, why);
 }
 
 std::uint64_t Mac9Host::microseconds()

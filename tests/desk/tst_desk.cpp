@@ -7,10 +7,12 @@
 #include "updraft/desk/MacroRecorder.h"
 #include "updraft/desk/Pacer.h"
 #include "updraft/desk/TestDesktop.h"
+#include "updraft/desk/RunTiles.h"
 #include "updraft/desk/Tiles.h"
 #include "updraft/desk/Wire.h"
 
 #include "Test.h"
+#include "Utility.h"
 
 #include <cstring>
 #include <future>
@@ -137,6 +139,64 @@ public:
         Packet notKey = *small;
         notKey.key = false;
         REQUIRE(!fresh.decode(notKey, &err));
+    }
+
+    // One tile of every size and number of colours, through both ways to give its pixels.
+    void runTilesAreLossless()
+    {
+        test::Random rng(0x9A17);
+        RunTiles tiles;
+        std::string err;
+        for (int round = 0; round < 400; ++round) {
+            const int w = 1 + int(rng.bounded(64u)), h = 1 + int(rng.bounded(64u)), colours = 1 + int(rng.bounded(round % 3 ? 20u : 256u));
+            std::vector<std::uint32_t> palette(256), rgb(std::size_t(w * h));
+            for (auto &c : palette) c = rng.bounded(1u << 24);
+            std::vector<std::uint8_t> numbers(rgb.size());
+            const std::uint32_t change = 1 + rng.bounded(12u);   // how long runs are
+            for (std::size_t i = 0; i < rgb.size(); ++i) {
+                const bool above = i >= std::size_t(w) && rng.bounded(3u);
+                numbers[i] = above ? numbers[i - std::size_t(w)] : i && rng.bounded(change) ? numbers[i - 1] : std::uint8_t(rng.bounded(std::uint32_t(colours)));
+                rgb[i] = palette[numbers[i]];
+            }
+            if (round % 10 == 0) for (auto &c : rgb) c = rng.bounded(1u << 24);      // a photograph
+            Packet p{Codec::RunTiles, true, w, h, {}};
+            tiles.add(&p.data, 0, rgb.data(), w, h);
+            REQUIRE(p.data.size() <= RunTiles::kMaxTile);
+            RunTilesDecoder dec;
+            ImagePtr shown = dec.decode(p, &err);
+            REQUIRE_MESSAGE(shown, err);
+            const auto pixel = [&shown](std::size_t i) { const auto *b = shown->pixels() + i * 4; return std::uint32_t(b[2]) << 16 | std::uint32_t(b[1]) << 8 | b[0]; };
+            for (std::size_t i = 0; i < rgb.size(); ++i) REQUIRE(pixel(i) == rgb[i]);
+            if (round % 10 == 0) continue;
+            p.data.clear();
+            tiles.add(&p.data, 0, numbers.data(), palette.data(), w, h);
+            shown = dec.decode(p, &err);
+            REQUIRE_MESSAGE(shown, err);
+            for (std::size_t i = 0; i < rgb.size(); ++i) REQUIRE(pixel(i) == rgb[i]);
+        }
+    }
+
+    void runTilesAreStrict()
+    {
+        const auto packet = [](std::string data, bool key = true) { return Packet{Codec::RunTiles, key, 130, 65, std::move(data)}; };   // 3 x 2 tiles
+        std::string all, err;
+        for (std::uint32_t i = 0; i < 6; ++i) RunTiles::addPlain(&all, i, 0x102030);
+        RunTilesDecoder dec;
+        REQUIRE(!dec.decode(packet(all, false), &err));                     // nothing to change yet
+        REQUIRE(!dec.decode(packet(all.substr(0, all.size() - 9)), &err));   // a key picture without its last tile
+        const ImagePtr first = dec.decode(packet(all), &err);
+        REQUIRE_MESSAGE(first, err);
+        const auto tile = [](char n, const std::string &rest) { return std::string{n, 0, 0, 0} + rest; };
+        const std::string two = std::string("\2\0\0\0\0\xFF\xFF\xFF", 8), row = std::string("\x7E\1", 2);   // two colours; 64 pixels of the second
+        // tile 5 is 2 pixels wide and one high
+        REQUIRE(dec.decode(packet(tile(5, two + std::string("\1\x40", 2)), false), &err));
+        UPDRAFT_COMPARE(int(first->pixels()[0]), 0x30);                       // the picture before it is still what it was
+        const std::string bad[] = {tile(6, two + std::string("\1\x40", 2)), tile(5, two + std::string("\1\x41", 2)) /* the rest of a byte */, tile(5, two + std::string("\2\x40", 2)),
+            tile(5, two + "\1"), tile(5, two), tile(5, two + std::string("\1\x40\0", 3)), tile(5, two + std::string("\x40\2", 2)) /* no such colour */, tile(5, two + "\x81"), tile(5, two + "\xC0"),
+            tile(5, std::string("\1\1", 2)), tile(1, two + row + "\xFF"), tile(1, two + row.substr(0, 2) + "\x80\xC0"),
+            all.substr(9, 9) + all.substr(0, 9), all.substr(0, 9) + all.substr(0, 9)};
+        for (const std::string &b : bad) REQUIRE_MESSAGE(!dec.decode(packet(b, false), &err), "case " << (&b - bad));
+        REQUIRE(dec.decode(packet(tile(1, two + row + "\xFE"), false), &err));   // 63 rows as the first
     }
 
     // The system's own codec, on made-up pictures. A platform without one is a tiles-only platform, said out loud.
@@ -405,6 +465,8 @@ UPDRAFT_CASE(TstDesk, bothSidesAgreeAndShowTheSameCode)
 UPDRAFT_CASE(TstDesk, replayReorderDropAndTamperingAreRefused)
 UPDRAFT_CASE(TstDesk, messagesReadBack)
 UPDRAFT_CASE(TstDesk, tilesAreLosslessAndSmall)
+UPDRAFT_CASE(TstDesk, runTilesAreLossless)
+UPDRAFT_CASE(TstDesk, runTilesAreStrict)
 UPDRAFT_CASE(TstDesk, systemCodecDecodesWhatItEncodes)
 UPDRAFT_CASE(TstDesk, keysMapBothWays)
 UPDRAFT_CASE(TstDesk, pacerStepsDownWhenAnswersComeLate)

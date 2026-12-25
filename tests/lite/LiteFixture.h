@@ -4,6 +4,7 @@
 #include "updraft/base/Fs.h"
 #include "updraft/base/Json.h"
 #include "updraft/lite/Engine.h"
+#include "updraft/lite/Screen.h"
 
 #include "Files.h"
 #include "Test.h"
@@ -61,6 +62,8 @@ public:
     bool replacesRunning() const override { return replacesOpen; }
     std::string client = "/opt/updraft/client";
     bool replacesOpen = true;
+    lite::Screen *screen() override { return shown; }
+    lite::Screen *shown = nullptr;          // null: a system whose screen can't be read
     lite::Computer *ground = nullptr;       // null: no Updraft packages
 
     // What a system may or may not have.

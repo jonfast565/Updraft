@@ -149,7 +149,10 @@ std::string Win9xHost::systemVersion() const
     return nt ? number + "." + std::to_string(v >> 16) : number;
 }
 
-std::unique_ptr<lite::Stream> Win9xHost::connect(const std::string &server, int port, std::string *why) { return Winsock::connect(server, port, kPatience, why); }
+std::unique_ptr<lite::Stream> Win9xHost::connect(const std::string &server, int port, std::string *why)
+{
+    return Winsock::connect(server, port, kPatience, [this] { return goesOn(); }, why);
+}
 
 std::string Win9xHost::refusal(const InstallerSpec &spec, const std::string &extension) const
 {

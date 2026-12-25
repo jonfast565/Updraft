@@ -64,6 +64,11 @@ ControlHandle control(WindowPtr window, const Rect &place, const unsigned char *
     return appearance() ? NewControl(window, &r, title, true, value, 0, most, kind, reference) : Classic::make(window, place, title, value, most, kind, reference);
 }
 
+void forget(WindowPtr window)
+{
+    if (!appearance()) Classic::forget(window);
+}
+
 void drawOver()
 {
     if (!appearance()) Classic::drawOver();

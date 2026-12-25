@@ -30,6 +30,8 @@ public:
     void stop() { m_door.reset(); m_relay.reset(); }
     // A request to the server's own port that is for the relay; false when it is not, or the relay is not there.
     bool serve(const updraft::http::ResponderPtr &s, const updraft::http::Request &r);
+    // One request of an old client (OldClients.h) for a session's machine side; `done` as in Relay::exchange.
+    void exchange(const std::string &session, const updraft::base::Json &body, std::function<void(int, updraft::base::Json)> done);
     bool on() const { return m_relay != nullptr; }
     std::size_t sessions() const { return m_relay ? m_relay->sessions() : 0; }   // open or waiting
     std::uint16_t ownPort() const { return m_door ? m_door->port() : 0; }   // 0 = the server's

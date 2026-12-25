@@ -3,9 +3,11 @@
 #include "updraft/desk_relay/Export.h"
 #include "updraft/httpserver/HttpServer.h"
 #include "updraft/live/Messages.h"
+#include "updraft/live/Parcel.h"
 
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -45,6 +47,17 @@ public:
     static bool mayListen(const http::HttpServer::Options &o, std::string *err);
     static bool owns(const http::Request &r) { return RelayPath::parse(r.path).has_value(); }
     void serve(const http::ResponderPtr &s, const http::Request &r);
+
+    // For a machine that can ask only one thing at a time and comes through another door (the fleet server's port for old clients, which
+    // knows who it is): one parcel that hands over its messages and asks for the next, held for at most `hold`. `done` is called once,
+    // from any thread and maybe under this relay's lock, with an HTTP status and the relay's parcel.
+    struct Exchange {
+        std::string session, link, ticket;
+        live::Parcel parcel;
+        std::chrono::milliseconds hold{400};
+        std::function<void(int status, const std::string &parcel)> done;
+    };
+    void exchange(Exchange e);
 
     // This session may be joined until then. False when there are too many.
     bool allow(const std::string &session, base::TimePoint until);
