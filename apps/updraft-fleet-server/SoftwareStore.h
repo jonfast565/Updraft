@@ -21,7 +21,7 @@ public:
     // One per machine and package: asking again brings the newer note and time.
     bool storeRequest(const Json &entry, const std::string &now) const;
 
-    std::map<std::string, Json> all() const;          // by machine: {catalog, manager, packages, received}
+    std::map<std::string, Json> all(const std::string &only = {}) const;   // by machine: {catalog, manager, packages, received}; of one, or of each
     Json requests() const;                            // [{id, machine, package, note, at}], oldest first
 
 private:

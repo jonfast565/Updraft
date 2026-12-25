@@ -212,14 +212,14 @@ public:
         w.machines()->list()->step(1, false);
         w.rest();
         w.details = 0;
-        w.core.loadRules();
+        emit w.client.complianceChanged();                           // asks for the rules
         w.rest();
         CHECK(w.details == 0);                                       // the same ones
         {
             const std::lock_guard l(w.server.mutex());
             w.answers["/admin/rules"] = R"({"rules":[{"id":"disk","title":"Disk"}]})";
         }
-        w.core.loadRules();
+        emit w.client.complianceChanged();                           // asks for the rules
         UPDRAFT_TRY(w.details > 0, 10000);
     }
 

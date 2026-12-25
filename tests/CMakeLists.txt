@@ -99,7 +99,7 @@ updraft_add_test(tst_repository SOURCES fleet_server/tst_repository.cpp LIBS upd
 target_compile_definitions(tst_repository PRIVATE UPDRAFTCTL_EXE="$<TARGET_FILE:updraftctl>")
 add_dependencies(tst_repository updraftctl)
 updraft_add_test(tst_server_config SOURCES fleet_server/tst_server_config.cpp LIBS updraft_fleetserver)
-foreach(suite IN ITEMS tst_retention tst_audit tst_fleet_care)
+foreach(suite IN ITEMS tst_retention tst_audit tst_fleet_care tst_fleet_size)
   updraft_add_test(${suite} SOURCES fleet_server/${suite}.cpp fleet_server/StoreFixture.h LIBS updraft_fleetserver updraft_testsupport)
   if(TARGET Updraft::db_postgres)
     target_link_libraries(${suite} PRIVATE Updraft::db_postgres)

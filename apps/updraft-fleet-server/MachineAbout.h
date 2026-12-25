@@ -36,7 +36,7 @@ public:
 
     explicit MachineAbout(updraft::db::Database &db) : m_db(db) {}
     bool createTables() const;
-    std::map<std::string, Entry> all() const;
+    std::map<std::string, Entry> all(const std::string &only = {}) const;   // of one machine, or of each
     // All of them or none. The caller has checked that the machines are known.
     bool change(const std::vector<std::string> &machines, const Change &c, const updraft::fleet::MachineCategories &categories, const std::string &by, updraft::base::TimePoint now, std::string *why) const;
     // The tags that the change would give to one of them or take from it.

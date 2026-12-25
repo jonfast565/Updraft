@@ -32,7 +32,7 @@ const EntryTopics &topicsOf(const std::string &type)
 {
     static const EntryTopics products{"", {"machines", "compliance", "fleet"}};
     static const std::vector<EntryTopics> table = {
-        {"command_result", {"commands", "fleet"}, true},
+        {"command_result", {"commands"}, true},
         {"command_output", {}, true},
         {"install_log", {}, true, true},
         {"telemetry", {"machines", "compliance"}},

@@ -20,10 +20,10 @@ bool MachineAbout::createTables() const
         machine TEXT PRIMARY KEY, tags TEXT NOT NULL, note TEXT NOT NULL, changed TEXT NOT NULL, changed_by TEXT NOT NULL))");
 }
 
-std::map<std::string, MachineAbout::Entry> MachineAbout::all() const
+std::map<std::string, MachineAbout::Entry> MachineAbout::all(const std::string &only) const
 {
     std::map<std::string, Entry> out;
-    const auto rows = m_db.query("SELECT machine, tags, note, changed, changed_by FROM machine_about");
+    const auto rows = m_db.query("SELECT machine, tags, note, changed, changed_by FROM machine_about" + std::string(only.empty() ? "" : " WHERE machine = ?"), only.empty() ? updraft::db::Params{} : updraft::db::Params{only});
     for (const updraft::db::Row &r : rows ? *rows : updraft::db::Rows{}) {
         Entry e{{}, r.text(2), r.text(4), r.text(3)};
         if (!r.text(1).empty()) e.tags = Text::split(r.text(1), ',');

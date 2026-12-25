@@ -72,14 +72,16 @@ private:
         MachineAbout::Entry about;
         Json products{Json::Array{}};   // [{product, installed, channel, install_mode, ready?, delivery?}]
     };
-    std::vector<Row> loadRows() const;
-    void addTelemetry(std::map<std::string, Row> &rows) const;
-    void addTrust(std::map<std::string, Row> &rows) const;
-    void addDetails(std::map<std::string, Row> &rows) const;
-    void addNames(std::map<std::string, Row> &rows) const;
-    void addSoftware(std::map<std::string, Row> &rows) const;
-    void addAbout(std::map<std::string, Row> &rows) const;
-    void addSnapshots(std::map<std::string, Row> &rows) const;
+    // Of one machine, or of each: the same rows either way.
+    std::vector<Row> loadRows(const std::string &only = {}) const;
+    std::optional<updraft::db::Rows> rowsOf(const std::string &select, const std::string &only, const char *order = "") const;
+    void addTelemetry(std::map<std::string, Row> &rows, const std::string &only) const;
+    void addTrust(std::map<std::string, Row> &rows, const std::string &only) const;
+    void addDetails(std::map<std::string, Row> &rows, const std::string &only) const;
+    void addNames(std::map<std::string, Row> &rows, const std::string &only) const;
+    void addSoftware(std::map<std::string, Row> &rows, const std::string &only) const;
+    void addAbout(std::map<std::string, Row> &rows, const std::string &only) const;
+    void addSnapshots(std::map<std::string, Row> &rows, const std::string &only) const;
     std::vector<updraft::fleet::ComplianceRule> loadRules() const;
     static Json objectOf(const Facts &facts);
     static Json toJson(const Row &r, updraft::base::TimePoint now, const std::vector<updraft::fleet::ComplianceRule> &rules, const ExceptionStore::Map &exceptions, bool detail);

@@ -78,10 +78,10 @@ bool SoftwareStore::storeRequest(const Json &o, const std::string &now) const
                         {machine, package, note, now});
 }
 
-std::map<std::string, SoftwareStore::Json> SoftwareStore::all() const
+std::map<std::string, SoftwareStore::Json> SoftwareStore::all(const std::string &only) const
 {
     std::map<std::string, Json> out;
-    const auto rows = m_db.query("SELECT machine, software FROM machine_software");
+    const auto rows = m_db.query("SELECT machine, software FROM machine_software" + std::string(only.empty() ? "" : " WHERE machine = ?"), only.empty() ? updraft::db::Params{} : updraft::db::Params{only});
     for (const updraft::db::Row &q : rows ? *rows : updraft::db::Rows{})
         if (auto j = Json::parse(q.text(1))) out.emplace(q.text(0), std::move(*j));
     return out;
