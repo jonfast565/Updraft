@@ -6,9 +6,13 @@
 #
 # CD and DISK as in tools/oldsystems/run-on-macos9.sh, and BUILD, DEPTH and STEPS too.
 # PRODUCTS='{"name":"one"},{"name":"two"}' has updates as well, to look through with STEPS.
-# MORE='"self_service":{"help":true},' adds settings.
+# MORE='"self_service":{"help":true},' adds settings. With VIA=pmu, these STEPS open a program from the Apple menu, end it in the tab Programs and ask for help
+# (END is 461,174, with the 68K client 470,204):
+#   click:22,10 wait:1 by:90,40 wait:1 tap wait:9 click:560,10 wait:1 by:-60,135 wait:1 tap wait:2 key:tab wait:1 key:tab wait:1 key:tab wait:1 key:tab wait:4
+#   key:down wait:1 shot:1listed.png key:meta_l-e wait:2 click:END wait:8 shot:2ended.png click:53,10 wait:1 by:20,150 wait:1 by:270,-8 wait:1 tap wait:2
+#   type:since wait:1 shot:3note.png key:ret wait:12 key:left wait:2 shot:4sent.png
 set -euo pipefail
-[ $# -eq 2 ] || { sed -n 2,9p "$0"; exit 2; }
+[ $# -eq 2 ] || { sed -n 2,13p "$0"; exit 2; }
 ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
 CTL="${CTL:-$ROOT/build/mac-debug/apps/updraftctl/updraftctl}" OUT="$ROOT/build/macos9-test/${RUN:-shelf}"
 case ${BUILD:-} in *68k*) PLATFORM=macos9-m68k;; *) PLATFORM=macos9-ppc;; esac

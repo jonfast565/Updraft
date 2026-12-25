@@ -28,7 +28,8 @@ bool MacPrograms::next(ProcessSerialNumber *process, Program *out)
     if (info.processMode & modeOnlyBackground || info.processSignature == kFinder || ours(*process)) return true;
     out->id = std::to_string(process->highLongOfPSN) + ":" + std::to_string(process->lowLongOfPSN) + ":" + std::to_string(info.processLaunchDate);
     out->name = MacFile::text(name);
-    out->window = info.processType == 'APPL' ? "Application" : "Desk accessory";
+    // APPD: an application of the Apple menu
+    out->window = info.processType == 'APPL' || info.processType == 'APPD' ? "Application" : "Desk accessory";
     out->bytes = std::int64_t(info.processSize);
     out->asks = info.processMode & modeHighLevelEventAware;
     if (!out->asks) out->fixed = "It takes no requests from others. Switch to it and quit it there.";
