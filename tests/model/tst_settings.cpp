@@ -94,6 +94,42 @@ public:
         REQUIRE(!opened(file(1, on), server).empty());
     }
 
+    // An answer of the server: what is taken, what is refused, and what only its sender could have wanted.
+    void anAnswerIsTaken()
+    {
+        TestFleet f;
+        const std::string server = f.service("server", {"settings", "software"}), alex = f.person("alex", {"protected-settings"});
+        const auto signedBy = [](const SettingsFile &s, const std::string &key) {
+            const std::string text = s.dump();
+            return Json().set("file", text).set("signature", Signatures::file(DocumentKind::Settings, text, key));
+        };
+        SettingsKeeper k;
+        std::string bad;
+        const auto take = [&](Json::Array files) {
+            return k.take(Json(std::move(files)), f.trust(), kMachine, Time::now(), [&](const SettingsKeeper &with, std::string *why) {
+                *why = "no such shell";
+                return bad.empty() || !Text::contains(with.over(Json(Json::Object{})).dump(), bad);
+            });
+        };
+        const Json on = signedBy(file(1, json(R"({"terminal":{"enabled":true}})")), server);
+        REQUIRE(!take({}).restart);
+        bad = "/bin/none";
+        const auto t = take({on, signedBy(file(4, json(R"({"terminal":{"shell":"/bin/none"}})"), Part::Protected), alex)});
+        REQUIRE((t.restart && t.trouble.size() == 1));                   // one is good, whatever the other is
+        UPDRAFT_COMPARE(k.serial(Part::Everyday), std::int64_t(1));
+        UPDRAFT_COMPARE(k.serial(Part::Protected), std::int64_t(0));
+        UPDRAFT_COMPARE(k.seen({})["refused"]["protected"]["why"].asString(), std::string("no such shell"));
+        const std::string before = k.dump();
+        REQUIRE((!take({on}).restart && k.dump() == before));            // the same again
+        REQUIRE(take({signedBy(file(9, json(R"({"terminal":{"enabled":false}})")), alex)}).trouble.size() == 1);   // alex may sign the other part
+        const Json newer = signedBy(file(9, json(R"({"terminal":{"enabled":false}})")), server);
+        REQUIRE(take({newer, newer, newer, newer}).trouble.size() == 1);  // more than there are parts
+        UPDRAFT_COMPARE(k.dump(), before);
+        bad = "assigned";
+        REQUIRE(!take({signedBy(file(2, json(R"({"assigned":{}})"), Part::Software), server)}).restart);   // counts at once
+        UPDRAFT_COMPARE(k.serial(Part::Software), std::int64_t(2));
+    }
+
     void theFileIsReadBack()
     {
         std::string why;
@@ -213,6 +249,7 @@ UPDRAFT_CASE(TstSettings, eachSettingHasOnePlace)
 UPDRAFT_CASE(TstSettings, whatIsRefused)
 UPDRAFT_CASE(TstSettings, oneOverTheOther)
 UPDRAFT_CASE(TstSettings, whoseSignatureCounts)
+UPDRAFT_CASE(TstSettings, anAnswerIsTaken)
 UPDRAFT_CASE(TstSettings, theFileIsReadBack)
 UPDRAFT_CASE(TstSettings, newOnesAreOnTrial)
 UPDRAFT_CASE(TstSettings, assignedSoftware)
