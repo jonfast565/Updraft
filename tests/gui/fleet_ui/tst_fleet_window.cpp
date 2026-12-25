@@ -811,6 +811,29 @@ public:
         world.look("vms-5-review");
     }
 
+    void aVirtualMachineFromAnImageOrAnother()
+    {
+        World world;
+        world.report(kLow, "Build Mac", R"({"vms.count":0,"vms.networks":"lab","vms.images":"debian-13 ubuntu-24","vms.others.fusion":"Windows 11/Old server"})");
+        world.enter("oscar");
+        SendDesk *send = world.openSend("vm");
+        auto *form = send->formOf<VmListForm>();
+        REQUIRE(form);
+        world.type("name", "lab07");
+        form->set("hypervisor", "fusion");
+        form->set("from", "image");
+        QuickLook::settle();
+        UPDRAFT_TRY(QuickLook::item(world.w(), "known-image"), 10000);
+        REQUIRE(QuickLook::click(world.w(), "known-image"));
+        world.look("vms-6-image");
+        QTest::keyClick(world.w(), Qt::Key_Escape);
+        form->set("from", "from_vm");
+        QuickLook::settle();
+        UPDRAFT_TRY(QuickLook::item(world.w(), "known-from_vm"), 10000);
+        REQUIRE(QuickLook::click(world.w(), "known-from_vm"));
+        world.look("vms-7-any");
+    }
+
     // From the first control to the review, without a mouse.
     void aVirtualMachineIsStoppedByKeyboardAlone()
     {
@@ -1053,6 +1076,7 @@ UPDRAFT_CASE(TstFleetWindow, sendingStartsWithTheMachinesChosen)
 UPDRAFT_CASE(TstFleetWindow, everyKindOfCommandHasItsFields)
 UPDRAFT_CASE(TstFleetWindow, machinesToInstallAreFilledIn)
 UPDRAFT_CASE(TstFleetWindow, virtualMachinesAreFilledIn)
+UPDRAFT_CASE(TstFleetWindow, aVirtualMachineFromAnImageOrAnother)
 UPDRAFT_CASE(TstFleetWindow, aVirtualMachineIsStoppedByKeyboardAlone)
 UPDRAFT_CASE(TstFleetWindow, anEndedSessionAsksAgain)
 UPDRAFT_CASE(TstFleetWindow, aSmallWindowCutsNothingOff)

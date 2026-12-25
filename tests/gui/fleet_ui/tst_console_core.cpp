@@ -407,6 +407,11 @@ public:
         REQUIRE(!VmCopy::whyNot({{"vm.lab01", "stopped"}, {"vms.networks", "lab"}}, "lab01").isEmpty());
         REQUIRE(!VmCopy::whyNot({{"vm.lab01", "stopped"}, {"vms.on.fusion", "lab01"}}, "lab01").isEmpty());
         UPDRAFT_COMPARE(VmCopy::whyNot(facts, "lab01"), QString());
+        QJsonObject later = facts;
+        later["vm.lab01"] = "started";   // it may have shut itself down since
+        UPDRAFT_COMPARE(VmCopy::whyNot(later, "lab01"), QString());
+        later["vm.lab01"] = "suspended";
+        REQUIRE(VmCopy::whyNot(later, "lab01").contains("suspended"));
         VmCopy copy;
         copy.begin(facts, "lab01");
         UPDRAFT_COMPARE(copy.name(), QString("lab03"));

@@ -10,6 +10,8 @@ namespace updraft::fleet_ui {
 QString VmCopy::whyNot(const QJsonObject &facts, const QString &original)
 {
     if (original.isEmpty()) return tr("Tick one virtual machine.");
+    // Only what a guest can't change itself: one that was "started" may have shut down since, and the agent looks.
+    if (facts.value(QStringLiteral("vm.") + original).toString() == u"suspended") return tr("It is suspended: resume it and shut it down.");
     if (VmFacts::hypervisorOf(facts, original).isEmpty()) return tr("Its agent hasn't said which hypervisor it is on.");
     return VmFacts::words(facts, QStringLiteral("vms.networks")).isEmpty() ? tr("The owner of this host named no network.") : QString();
 }

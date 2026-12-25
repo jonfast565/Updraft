@@ -272,8 +272,8 @@ users:
 - The seed disk stays with the VM and may hold secrets, so only your account can read it. A copy of the VM does not get it, but one of its own that says only the
   copy's name: cloud-init ties a system's network to the MAC address it had first, and would leave a copy offline. With it, the copy also gets its own host name and SSH host keys.
   A template or another VM of the host that cloud-init set up gets none: run `cloud-init clean` in it before it is shut down and copied.
-- **Proxmox:** the image is a volume of the server, `"proxmox": "local:import/debian-13.qcow2"` (put it there on the server's page: storage, *Import*). The token
-  needs one right more, to read from that storage: `pveum role add UpdraftImages -privs "Datastore.Audit"` and
+- **Proxmox:** the image is a volume of the server, `"proxmox": "local:import/debian-13.qcow2"` (put it there on the server's page: storage, *Import*). The storage has to
+  allow the content *Import*, and the token needs one right more, to read from that storage: `pveum role add UpdraftImages -privs "Datastore.Audit"` and
   `pveum acl modify /storage/local -user agent@pve -role UpdraftImages`. `seed` works there and on Hyper-V not at all
   (`image-seed`); give those an image that is ready for use.
 
@@ -429,7 +429,7 @@ VirtualBox, where an Arm guest has none. On Proxmox the image was imported, resi
 `UPDRAFT_IMAGE_TESTS=<hypervisor> tst_vm_hosts` does it again.
 
 **In a fleet:** on QEMU, signed commands made a VM from that image, whose seed installed the agent and joined it, then copied and started it. The original and the copy were online as two
-machines, each with its own id and key. Copying the running VM was refused, and a copy without a code did not show up as its original.
+machines, each with its own id and key. Copying the running VM was refused.
 
 **From any VM:** tried for real on Proxmox only, with an empty VM of the server's owner that the token could see and copy. The other hypervisors are checked against stand-ins.
 
