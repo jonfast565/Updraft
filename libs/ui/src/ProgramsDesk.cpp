@@ -38,7 +38,8 @@ ProgramsDesk::ProgramsDesk(PortalLink *link, QObject *parent) : QObject(parent),
 
 void ProgramsDesk::connected()
 {
-    if (std::exchange(m_online, m_link->client().connected()) == m_online) return;
+    const bool online = m_link->client().connected();
+    if (std::exchange(m_online, online) == online) return;
     m_services = {};
     m_programs = m_restarts = false;
     emit changed();

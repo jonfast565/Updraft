@@ -32,6 +32,7 @@ struct UPDRAFT_FLEET_EXPORT AlertSettings {
     };
     std::vector<Rule> rules;
     bool help = false;                                 // somebody at a machine asks for help and nobody took it yet
+    bool rights = false;                               // somebody administers a machine for a time, or kept those rights
     struct Quiet {                                     // the server's own clock; what happens meanwhile is told afterwards
         bool on = false;
         std::string from = "22:00", to = "07:00";
@@ -63,7 +64,7 @@ struct UPDRAFT_FLEET_EXPORT AlertSettings {
     static std::string webhookProblem(const std::string &url);   // https, or http to this computer; never repeats the address
     static std::optional<int> minuteOfDay(std::string_view time);   // "07:30" -> 450
     bool quietAt(int minuteOfDay) const;               // from 22:00 to 07:00 goes over midnight
-    bool anything() const { return contact.on || !rules.empty() || help; }
+    bool anything() const { return contact.on || !rules.empty() || help || rights; }
 
     base::Json toJson(bool secrets) const;             // with the secrets only to the server, or to its own store
     static std::optional<AlertSettings> read(const base::Json &j, std::string *why);

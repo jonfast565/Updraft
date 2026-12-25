@@ -27,7 +27,8 @@ HealthDesk::HealthDesk(PortalLink *link, QObject *parent) : QObject(parent), m_l
 
 void HealthDesk::connected()
 {
-    if (std::exchange(m_online, m_link->client().connected()) == m_online) return;
+    const bool online = m_link->client().connected();
+    if (std::exchange(m_online, online) == online) return;
     m_health = {};
     m_asking = m_offered = false;
     emit changed();

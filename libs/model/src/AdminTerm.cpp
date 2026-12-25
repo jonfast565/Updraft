@@ -1,0 +1,69 @@
+#include "updraft/model/AdminTerm.h"
+
+#include "updraft/base/Text.h"
+#include "updraft/base/Time.h"
+#include "updraft/model/AccountReport.h"
+#include "updraft/model/HelpRequest.h"
+
+#include <algorithm>
+#include <set>
+
+namespace updraft {
+
+using base::Json;
+using base::Text;
+
+const char *AdminTerm::name(State s) { return s == State::Running ? "running" : s == State::Kept ? "kept" : "ended"; }
+
+bool AdminTerm::validId(std::string_view id) { return HelpRequest::validId(id); }
+
+std::string AdminTerm::line(std::string_view text)
+{
+    std::string s = Text::sanitizeUtf8(text);
+    std::replace_if(s.begin(), s.end(), [](char c) { return static_cast<unsigned char>(c) < 0x20 || c == 0x7f; }, ' ');
+    return Text::leftUtf16(Text::trimmed(s), kText);
+}
+
+Json AdminTerm::toJson() const
+{
+    Json o = Json().set("id", id).set("account", account).set("since", since).set("until", until).set("minutes", minutes).set("how", how).set("state", name(state));
+    for (const auto &[key, value] : {std::pair{"by", &by}, {"why", &why}, {"ended", &ended}, {"end", &end}, {"trouble", &trouble}}) if (!value->empty()) o.set(key, *value);
+    if (added.empty()) return o;
+    Json names{Json::Array{}};
+    for (const std::string &n : added) names.push(n);
+    return o.set("added", std::move(names));
+}
+
+std::optional<AdminTerm> AdminTerm::read(const Json &j)
+{
+    static const std::set<std::string> kKeys{"id", "account", "since", "until", "minutes", "how", "state", "by", "why", "ended", "end", "trouble", "added"}, kEnds{"", "time", "early", "command", "for-good", "account-gone", "interrupted"};
+    if (!j.isObject()) return std::nullopt;
+    for (const auto &[key, value] : j.object()) if (!kKeys.contains(key) || (key != "minutes" && key != "added" && !value.isString())) return std::nullopt;
+    AdminTerm t{j["id"].asString(), j["account"].asString(), j["since"].asString(), j["until"].asString(), j["minutes"].asInt(), j["how"].asString(), j["by"].asString(), j["why"].asString(), State::Running,
+                j["ended"].asString(), j["end"].asString(), j["trouble"].asString(), {}};
+    const std::string &state = j["state"].asString();
+    t.state = state == "kept" ? State::Kept : state == "ended" ? State::Ended : State::Running;
+    const auto time = [](const std::string &s) { return s.size() <= 40 && base::Time::parseIso(s); };
+    const bool plain = line(t.by) == t.by && line(t.why) == t.why && t.trouble.size() <= 40 && line(t.trouble) == t.trouble;
+    if (state != name(t.state) || !validId(t.id) || !AccountReport::validName(t.account) || !time(t.since) || !time(t.until) || t.minutes < 1 || t.minutes > kMostMinutes || (t.how != "command" && t.how != "ahead") || !plain) return std::nullopt;
+    if (!kEnds.contains(t.end) || (t.state == State::Ended) != !t.ended.empty() || (!t.ended.empty() && !time(t.ended)) || (!j["added"].isNull() && !j["added"].isArray()) || j["added"].size() > kMostAdded) return std::nullopt;
+    for (const Json &n : j["added"].array()) {
+        if (!n.isString() || !AccountReport::validName(n.asString())) return std::nullopt;
+        t.added.push_back(n.asString());
+    }
+    return t;
+}
+
+std::optional<std::vector<AdminTerm>> AdminTerm::readAll(const Json &list)
+{
+    if (!list.isArray() || list.size() > kMost) return std::nullopt;
+    std::vector<AdminTerm> out;
+    for (const Json &j : list.array()) {
+        auto t = read(j);
+        if (!t) return std::nullopt;
+        out.push_back(std::move(*t));
+    }
+    return out;
+}
+
+} // namespace updraft

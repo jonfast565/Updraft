@@ -172,4 +172,20 @@ std::string LinuxAccounts::takeAdmin(const std::string &name) const
     return {};
 }
 
+// It was in none of these groups when the rights were given. A rule its owner wrote into sudoers meanwhile is seen, not removed.
+std::string LinuxAccounts::takeBack(const std::string &name)
+{
+    const SudoRules rules = SudoRules::load(m_root);
+    const auto all = users();
+    const auto u = std::find_if(all.begin(), all.end(), [&name](const User &x) { return x.name == name; });
+    if (u == all.end()) return "no-account";
+    std::string why;
+    for (const Group &g : groupsOf(*u)) {
+        if (rules.group(g.name) != SudoRules::May::Yes && !customary(g.name)) continue;
+        const std::string bad = g.gid == u->gid ? "sudo-rules" : run(kGroupTool, {"-d", name, g.name});
+        if (why.empty()) why = bad;
+    }
+    return !why.empty() ? why : rules.user(name) != SudoRules::May::No || rules.allUnclear() ? "sudo-rules" : "";
+}
+
 } // namespace updraft::agent

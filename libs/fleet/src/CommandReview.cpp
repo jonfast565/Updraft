@@ -141,7 +141,7 @@ std::string CommandReview::problem(base::TimePoint now) const
     if (now >= m_command.expires) return "It has expired: push it again.";
     if (m_first == First::BadSignature) return "The first signature is not genuine: decline it.";
     if (m_first == First::Unknown) return "Nobody in the trust file vouches for it (" + m_doubt + "): decline it.";
-    if (!Rights::may(*m_trust.file()->find(m_command.account), m_command.action)) return m_signer.name() + " may not sign " + CommandCodec::actionName(m_command.action) + ": machines would refuse it.";
+    if (!Rights::may(*m_trust.file()->find(m_command.account), m_command)) return m_signer.name() + " may not sign " + CommandCodec::actionName(m_command.action) + ": machines would refuse it.";
     // the codec reads past fields it does not know; the first signer could hide something from the second that way
     if (CommandCodec::encode(m_command) != m_payload) return "The signed bytes hold something this version cannot show. Update this program, or decline it.";
     return {};
@@ -156,7 +156,7 @@ CommandReview::Approval CommandReview::approve(std::string_view secretKey, base:
     const Account *mine = m_trust.file()->holder(sig->key);
     if (!mine) return {{}, "Your key belongs to no account in the trust file: machines would refuse it."};
     if (mine->id == m_command.account) return {{}, "You signed it first. A different person must sign it second."};
-    if (!Rights::may(*mine, m_command.action)) return {{}, mine->name() + " may not sign " + CommandCodec::actionName(m_command.action) + ": machines would refuse it."};
+    if (!Rights::may(*mine, m_command)) return {{}, mine->name() + " may not sign " + CommandCodec::actionName(m_command.action) + ": machines would refuse it."};
     return {Json().set("key", sig->key).set("signature", Crypto::toBase64(sig->signature)).dump(), {}};
 }
 

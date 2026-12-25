@@ -76,7 +76,7 @@ std::vector<std::string> Rights::possible(Account::Kind kind)
     const bool service = kind == Account::Kind::Service;
     std::vector<std::string> can{Right::kPolicy, Right::kSoftware, Right::kSettings, Right::kRelease};
     if (service) can.emplace_back(Right::kActivation);
-    else for (const char *r : {Right::kGrant, Right::kEnrol, Right::kProtectedSettings}) can.emplace_back(r);
+    else for (const char *r : {Right::kGrant, Right::kEnrol, Right::kProtectedSettings, Right::kUnlimitedTime}) can.emplace_back(r);
     for (const Entry &e : table()) if (!service && e.person) can.push_back(of(e.action));
     return can;
 }
@@ -87,19 +87,22 @@ bool Rights::may(const Account &account, CommandAction a)
     return e && (account.kind == Account::Kind::Person ? e->person : e->service) && account.allows(of(a));
 }
 
+bool Rights::may(const Account &account, const Command &c) { return may(account, c.action) && (!c.unusuallyLong() || account.allows(Right::kUnlimitedTime)); }
+
 bool Rights::needsTwo(const Trust &trust, CommandAction a) { return trust.file() && trust.file()->needsTwo(CommandCodec::actionName(a)); }
 
-std::string Rights::signingProblem(const Trust &trust, CommandAction action, std::string_view fingerprint, bool cosign)
+std::string Rights::signingProblem(const Trust &trust, CommandAction action, std::string_view fingerprint, bool cosign, bool longer)
 {
     const std::string name = CommandCodec::actionName(action);
     if (!trust.file()) return "This computer has no trust file yet.";
     const Account *mine = trust.file()->holder(fingerprint);
     if (!mine) return "Your key belongs to no account in the trust file: machines would refuse the command.";
     if (!may(*mine, action)) return mine->name() + " may not sign " + name + ": machines would refuse it.";
+    if (longer && !mine->allows(Right::kUnlimitedTime)) return mine->name() + " may not sign for so long: that needs the right " + Right::kUnlimitedTime + ".";
     if (!cosign) return needsTwo(trust, action) ? name + " needs two signatures." : std::string();
     if (find(action)->live) return name + " can't wait for a second signature.";
     const auto &all = trust.file()->accounts;
-    const bool another = std::any_of(all.begin(), all.end(), [&](const Account &a) { return a.id != mine->id && may(a, action); });
+    const bool another = std::any_of(all.begin(), all.end(), [&](const Account &a) { return a.id != mine->id && may(a, action) && (!longer || a.allows(Right::kUnlimitedTime)); });
     return another ? std::string() : "Nobody else in the trust file may sign " + name + '.';
 }
 

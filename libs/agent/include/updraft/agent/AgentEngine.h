@@ -44,6 +44,7 @@
 #include "updraft/agent/BackgroundFact.h"
 #include "updraft/agent/DiskCollector.h"
 #include "updraft/agent/AccountKeeper.h"
+#include "updraft/agent/AdminTerms.h"
 #include "updraft/agent/PostureRunner.h"
 #include "updraft/agent/RestartKeeper.h"
 #include "updraft/agent/SelfService.h"
@@ -218,7 +219,7 @@ public:
     void setRestartHook(std::function<void(const std::string &product)> hook) { m_restartHook = std::move(hook); }
     void setMeteredProbe(std::function<bool()> metered) { m_metered = std::move(metered); }
     void setWakeDestinations(WakeSender::Destinations to) { m_wakeTo = std::move(to); }   // before start(); tests
-    void setAccountSystem(AccountKeeper::Make make) { m_accountSystem = std::move(make); }                            // before start()
+    void setAccountSystem(AccountKeeper::Make make) { m_accountSystem = std::move(make); m_mayChangeAccounts = true; } // before start()
     void setDiskCollector(BackgroundFact<DiskReport>::Collect collect) { m_diskCollect = std::move(collect); }        // before start()
     void setPostureCollector(PostureRunner::Collect collect) { m_postureCollect = std::move(collect); }   // before start()
     // Why automatic work is currently held back ("" = not held): "paused", "outside the maintenance window", "metered connection".
@@ -469,6 +470,7 @@ private:
     void maybeQueueTelemetry();   // report.telemetry, report.posture: scalar facts for the console, at most once per check interval
     void maybeQueueDisks();
     void maybeQueueAccounts();
+    void queueAdminTerms();          // those there are or were lately; nothing on a machine that never had any
     void startAccountKeeper();       // report.disks: every volume and the health of the disks, at most hourly; once more, empty, after it was turned off
     bool postureReady(base::TimePoint now);   // false while it is being collected; the report waits for it
     // Looks for a newer trust file at the update source, then goes on, whatever came of it.
@@ -586,7 +588,9 @@ private:
     BackgroundFact<DiskReport>::Collect m_diskCollect = &DiskCollector::collect;
     std::unique_ptr<BackgroundFact<AccountReport>> m_accounts;           // with report.accounts, made at the first report
     AccountKeeper::Make m_accountSystem = &AccountSystem::host;
-    std::unique_ptr<AccountKeeper> m_accountKeeper;                      // null unless accounts.enabled
+    std::unique_ptr<AccountKeeper> m_accountKeeper;
+    std::unique_ptr<AdminTerms> m_adminTerms;                            // also without accounts.enabled: what was given ends all the same
+    std::optional<bool> m_mayChangeAccounts;
     std::unique_ptr<BackgroundFact<DiskReport>> m_disks;   // while report.disks is on
     DiskReport m_disksBefore;                    // the last that was sent
     std::unique_ptr<TrustKeeper> m_trust;      // whose signatures count

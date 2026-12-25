@@ -419,6 +419,12 @@ bool readHeader(const Json &o, Command *c, std::string *why)
 
 } // namespace
 
+bool Command::unusuallyLong() const
+{
+    if (const SessionGrant *g = sessionGrant()) return g->minutes > SessionGrant::kUsualMinutes;
+    return action == CommandAction::LocalAccount && localAccount.op == AccountChange::Op::Admin && (localAccount.minutes.value_or(0) == 0 || *localAccount.minutes > AccountChange::kUsualMinutes);
+}
+
 bool Command::targets(const std::string &machineId, const std::vector<std::string> &groups) const
 {
     const auto has = [](const std::vector<std::string> &v, const std::string &x) { return std::find(v.begin(), v.end(), x) != v.end(); };

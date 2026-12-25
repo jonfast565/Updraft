@@ -38,6 +38,7 @@ private:
     struct Heard { std::string source; Known now; bool off = false; };
     struct Change { std::string item, before, after; };
 
+    void terms(const Json &entry, const std::string &now) const;
     std::vector<Heard> read(const Json &entry) const;
     void state(const Json &entry, std::vector<Heard> *out) const;
     void telemetry(const Json &entry, std::vector<Heard> *out) const;

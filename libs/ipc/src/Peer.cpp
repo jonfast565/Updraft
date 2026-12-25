@@ -75,6 +75,12 @@ std::string Peer::nameOf(const Peer &peer)
     return local ? base::Text::fromWide(name) : base::Text::fromWide(domain) + "\\" + base::Text::fromWide(name);
 }
 
+std::string Peer::localAccount(const Peer &peer)
+{
+    const std::string name = nameOf(peer);
+    return name.find('\\') == std::string::npos ? name : std::string();
+}
+
 // Untested: the pipe's client process -> its token -> user SID and enabled groups.
 Peer Peer::of(std::intptr_t handle)
 {
@@ -114,6 +120,15 @@ std::string Peer::nameOf(const Peer &peer)
     char room[4096];
     passwd entry{}, *found = nullptr;
     return getpwuid_r(uid_t(peer.uid), &entry, room, sizeof room, &found) == 0 && found ? found->pw_name : std::string();
+}
+
+std::string Peer::localAccount(const Peer &peer)
+{
+    const std::string name = nameOf(peer);
+    char room[4096];
+    passwd entry{}, *found = nullptr;
+    const bool back = !name.empty() && getpwnam_r(name.c_str(), &entry, room, sizeof room, &found) == 0 && found && std::int64_t(found->pw_uid) == peer.uid;
+    return back ? name : std::string();
 }
 
 Peer Peer::of(std::intptr_t handle)

@@ -32,6 +32,13 @@ SelfService::SelfService(io::Scheduler &scheduler, const AgentConfig::SelfServe 
       })
 {
     if (!m_host.restartWanted) m_host.restartWanted = &Reboot::wanted;
+    makeHelp();
+    m_host.rights.changed = [this] { m_host.tell("rightsChanged"); };
+    m_rights = std::make_unique<OwnRights>(scheduler, m_config, m_host.rights, m_help.get());
+}
+
+void SelfService::makeHelp()
+{
     if (!m_config.help || !m_host.help) return;
     HelpKeeper::Host help;
     help.saved = [this] { return m_host.setting(kHelp); };
@@ -51,8 +58,9 @@ std::string SelfService::who(const ipc::Peer &peer)
 
 std::optional<Reply> SelfService::handle(const std::string &method, const Json &p, const ipc::Peer &peer)
 {
-    if (method == "selfService") return Reply::ok(Json().set("health", m_config.health).set("programs", m_config.programs).set("services", m_host.machine && !m_config.services.empty()).set("help", m_help != nullptr));
+    if (method == "selfService") return Reply::ok(Json().set("health", m_config.health).set("programs", m_config.programs).set("services", m_host.machine && !m_config.services.empty()).set("help", m_help != nullptr).set("rights", m_rights->offered()));
     if (method == "help" || method == "helpProblems" || method == "askForHelp") return m_help ? m_help->handle(method, p, peer) : Reply::fail("off");
+    if (auto rights = m_rights->handle(method, p, peer)) return rights;
     if (method == "health") return m_config.health ? Reply::ok(health()) : Reply::fail("off");
     if (method == "services") return m_host.machine && !m_config.services.empty() ? Reply::ok(services()) : Reply::fail("off");
     if (method != "restartService") return std::nullopt;

@@ -144,13 +144,13 @@ void AlertDesk::judgeRules(TimePoint now)
 
 std::string AlertDesk::eventTitle(const std::string &rule)
 {
-    static const std::map<std::string, std::string> kinds{{"help", "Asks for help"}};
+    static const std::map<std::string, std::string> kinds{{"help", "Asks for help"}, {"rights", "Administrator for a time"}, {"kept", "Rights not taken back"}, {"added", "New administrators"}};
     const auto colon = rule.find(':');
     const auto it = colon == std::string::npos ? kinds.end() : kinds.find(rule.substr(0, colon));
     return it == kinds.end() ? std::string() : it->second;
 }
 
-bool AlertDesk::wanted(const std::string &kind) const { return kind == "help" && m_settings.help; }
+bool AlertDesk::wanted(const std::string &kind) const { return kind == "help" ? m_settings.help : m_settings.rights; }
 
 void AlertDesk::judgeEvents(TimePoint now)
 {

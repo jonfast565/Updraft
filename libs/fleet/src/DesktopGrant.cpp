@@ -36,7 +36,7 @@ bool SessionGrant::readCommon(const Json &o, const std::string &name, std::strin
     out->session = o["session"].asString();
     if (!validSession(out->session)) return fail(".session must be 32 lower-case hex digits");
     const auto minutes = o["minutes"].integer();
-    if (!minutes || *minutes < 1 || *minutes > kMaxMinutes) return fail(".minutes must be 1 to 480");
+    if (!minutes || *minutes < 1 || *minutes > kMaxMinutes) return fail(".minutes must be 1 or more, and at most ten years");
     out->minutes = int(*minutes);
     const auto key = Crypto::fromBase64(o["key"].asString(), 32);
     if (!key) return fail(".key must be a base64 X25519 public key");

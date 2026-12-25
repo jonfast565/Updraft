@@ -24,7 +24,7 @@ bool isWord(std::string_view s) { return !s.empty() && isLower(s[0]) && std::all
 
 // The rights one kind of service holds; nothing else goes together with them.
 const std::vector<std::vector<std::string_view>> kServices{{Right::kPolicy, Right::kSoftware, Right::kSettings}, {Right::kRelease}, {Right::kActivation}};
-constexpr std::string_view kPeopleOnly[] = {Right::kGrant, Right::kEnrol, Right::kProtectedSettings};
+constexpr std::string_view kPeopleOnly[] = {Right::kGrant, Right::kEnrol, Right::kProtectedSettings, Right::kUnlimitedTime};
 
 // Reads one JSON document; the first thing that is wrong stops it and is what the caller hears.
 class Reader {

@@ -1,4 +1,5 @@
 #include "Retention.h"
+#include "AdminTermStore.h"
 #include "HelpStore.h"
 #include "MachineChanges.h"
 
@@ -339,8 +340,9 @@ std::int64_t Retention::audit()
 std::int64_t Retention::changes()
 {
     if (m_policy.changesDays <= 0) return 0;
-    const std::int64_t gone = MachineChanges(m_db).removeOld(cutoff(m_policy.changesDays), kRows);
-    if (gone < 0) return fail();
+    const std::int64_t changed = MachineChanges(m_db).removeOld(cutoff(m_policy.changesDays), kRows), terms = changed < 0 ? 0 : AdminTermStore(m_db).removeOld(cutoff(m_policy.changesDays), kRows);
+    if (changed < 0 || terms < 0) return fail();
+    const std::int64_t gone = changed + terms;
     m_counts.changes += gone;
     return gone;
 }

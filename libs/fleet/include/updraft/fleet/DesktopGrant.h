@@ -10,7 +10,8 @@ namespace updraft::fleet {
 // What a signed command for one session with one machine allows, for the holder of one single-use key. The relay's address
 // is signed too, so the relay cannot send an agent elsewhere.
 struct UPDRAFT_FLEET_EXPORT SessionGrant {
-    static constexpr int kMaxMinutes = 8 * 60;
+    static constexpr int kUsualMinutes = 8 * 60;                  // longer only with the right `unlimited-time`
+    static constexpr int kMaxMinutes = 10 * 366 * 24 * 60;        // what a clock can still count; nobody waits for it
 
     std::string session;        // 32 lower-case hex digits, made for this grant
     int minutes = 30;           // the longest the session may last, from when it starts

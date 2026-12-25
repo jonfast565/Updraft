@@ -39,7 +39,7 @@ public:
     static constexpr std::size_t kMostListed = 1000;
     static constexpr int kMaxSilentDays = 90;
 
-    // Something that is there or not, and that somebody else knows: a request for help. It is raised at once, and gone without a message.
+    // Something that is there or not, and that somebody else knows: a request for help, somebody who administers a machine for a time. It is raised at once, and gone without a message.
     struct Event { std::string key, machine, since, evidence; };   // key: "<kind>:<which>", in place of a rule
 
     struct Around {

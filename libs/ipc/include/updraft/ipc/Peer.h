@@ -19,6 +19,8 @@ struct UPDRAFT_IPC_EXPORT Peer {
     static Peer of(std::intptr_t handle);
     // The account's name, by the system; "" when it has none.
     static std::string nameOf(const Peer &peer);
+    // The name of an account of this computer that is this one and no other; "" for one of a domain, or one that shares its number.
+    static std::string localAccount(const Peer &peer);
     // The other way round: who serves the connection `handle` was opened to. Windows takes the owner of the pipe itself,
     // since an ordinary user may not look into the system's processes.
     static Peer server(std::intptr_t handle);

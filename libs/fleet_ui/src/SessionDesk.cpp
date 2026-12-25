@@ -47,7 +47,8 @@ QString SessionDesk::outside(const QString &number, int most)
 {
     bool ok = false;
     const int n = number.trimmed().toInt(&ok);
-    return ok && n >= 1 && n <= most ? QString() : tr("1 to %1 minutes.").arg(most);
+    if (ok && n >= 1 && n <= most) return {};
+    return most == fleet::SessionGrant::kMaxMinutes ? tr("1 minute or more.") : tr("1 to %1 minutes.").arg(most);
 }
 
 QString SessionDesk::whyNot() const
@@ -126,7 +127,7 @@ QString SessionDesk::whyNotSign() const
     if (m_core->needsTwo(m_action)) return tr("This needs two signatures, and a session can't wait for the second.");
     const auto key = keys::SigningKey::load(m_signer);
     if (!key.ok()) return QString::fromStdString(key.error);
-    return QString::fromStdString(fleet::Rights::signingProblem(trust, m_action, KeyFingerprint::of(keys::SigningKey::publicKeyOf(key.key)), false));
+    return QString::fromStdString(fleet::Rights::signingProblem(trust, m_action, KeyFingerprint::of(keys::SigningKey::publicKeyOf(key.key)), false, m_minutes.toInt() > fleet::SessionGrant::kUsualMinutes));
 }
 
 // A new session with keys of its own, asked for with a signed command.

@@ -31,7 +31,7 @@ std::string PendingCommands::refusal(const CommandEnvelope &e, const updraft::fl
     const bool own = std::any_of(v.signers.begin(), v.signers.end(), [&](const updraft::Account *a) { return a->id == c.account; });
     if (!own) return "the command names another account than the one that signed it";
     for (const updraft::Account *a : v.signers)
-        if (!updraft::fleet::Rights::may(*a, c.action)) return a->name() + " may not sign this";
+        if (!updraft::fleet::Rights::may(*a, c)) return a->name() + " may not sign this";
     return {};
 }
 

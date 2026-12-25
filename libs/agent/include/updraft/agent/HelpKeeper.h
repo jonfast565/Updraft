@@ -36,6 +36,8 @@ public:
     explicit HelpKeeper(Host host);
 
     std::optional<ipc::Reply> handle(const std::string &method, const base::Json &params, const ipc::Peer &peer);   // nullopt: not one of its methods
+    // For a time as administrator of this computer; `name` is the account, by the system's word. "" = it was sent.
+    std::string askForRights(const std::string &name, std::int64_t minutes, const std::string &reason, const ipc::Peer &peer);
     void answered(const base::Json &answer);                   // of the fleet server to a report
     std::string seen() const { return m_seen; }                // what it said last, for the live line
     void forget();                                             // there is no fleet server any more
@@ -48,6 +50,7 @@ private:
     base::Json list(const ipc::Peer &peer) const;
     base::Json showProblems();
     std::string ask(const base::Json &params, const ipc::Peer &peer);
+    std::string send(HelpRequest r, const ipc::Peer &peer);
     void read(const std::string &saved);
     void keep();
 

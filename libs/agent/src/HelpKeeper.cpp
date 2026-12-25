@@ -49,8 +49,6 @@ Json HelpKeeper::showProblems()
 std::string HelpKeeper::ask(const Json &p, const ipc::Peer &peer)
 {
     HelpRequest r;
-    r.id = base::Crypto::toHex(base::Crypto::randomBytes(12));
-    r.at = Time::toIso(m_host.now());
     r.subject = p["subject"].asString();
     r.note = base::Text::trimmed(p["note"].asString());
     if (const std::string &token = p["token"].asString(); !token.empty()) {
@@ -58,13 +56,30 @@ std::string HelpKeeper::ask(const Json &p, const ipc::Peer &peer)
         if (it == m_shown.end()) return "problems-gone";       // nothing goes that was not shown
         r.problems = it->second;
     }
+    return send(std::move(r), peer);
+}
+
+std::string HelpKeeper::askForRights(const std::string &name, std::int64_t minutes, const std::string &reason, const ipc::Peer &peer)
+{
+    HelpRequest r;
+    r.subject = HelpRequest::kRights;
+    r.note = base::Text::trimmed(reason);
+    r.account = name;
+    r.minutes = minutes;
+    return send(std::move(r), peer);
+}
+
+std::string HelpKeeper::send(HelpRequest r, const ipc::Peer &peer)
+{
+    r.id = base::Crypto::toHex(base::Crypto::randomBytes(12));
+    r.at = Time::toIso(m_host.now());
     if (const std::string why = r.problem(); !why.empty()) return why;
     if (left() == 0) return "too-many";
     m_host.send(r);
     m_all.push_back({r, account(peer), {}, r.at});
     keep();
     const std::string name = ipc::Peer::nameOf(peer);
-    m_host.record((name.empty() ? "somebody" : name) + " at this computer asked for help");
+    m_host.record((name.empty() ? "somebody" : name) + " at this computer asked for " + (r.forRights() ? "administrator rights" : "help"));
     m_host.changed();
     return {};
 }

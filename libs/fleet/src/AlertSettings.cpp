@@ -151,7 +151,7 @@ Json AlertSettings::toJson(bool secrets) const
         m.set("password_set", mail.passwordSet || !mail.password.empty());
         w.set("secret_set", webhook.secretSet || !webhook.secret.empty());
     }
-    return Json().set("contact", Json().set("on", contact.on).set("minutes", contact.minutes).set("tag", contact.tag)).set("rules", std::move(rs)).set("help", help)
+    return Json().set("contact", Json().set("on", contact.on).set("minutes", contact.minutes).set("tag", contact.tag)).set("rules", std::move(rs)).set("help", help).set("rights", rights)
         .set("quiet", Json().set("on", quiet.on).set("from", quiet.from).set("to", quiet.to)).set("mail", std::move(m)).set("webhook", std::move(w));
 }
 
@@ -163,7 +163,7 @@ std::optional<AlertSettings> AlertSettings::read(const Json &j, std::string *why
     Members all(j, {}, why);
     if (const Json *c = all.take("contact")) Members(*c, "contact", why).flag("on", &s.contact.on).number("minutes", &s.contact.minutes).text("tag", &s.contact.tag).end();
     if (const Json *r = all.take("rules")) readRules(*r, &s, why);
-    all.flag("help", &s.help);
+    all.flag("help", &s.help).flag("rights", &s.rights);
     if (const Json *q = all.take("quiet")) Members(*q, "quiet", why).flag("on", &s.quiet.on).text("from", &s.quiet.from).text("to", &s.quiet.to).end();
     if (const Json *w = all.take("webhook")) Members(*w, "webhook", why).flag("on", &s.webhook.on).text("url", &s.webhook.url).text("secret", &s.webhook.secret).flag("secret_set", &s.webhook.secretSet).end();
     if (const Json *m = all.take("mail")) {

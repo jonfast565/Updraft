@@ -12,6 +12,7 @@ using base::Json;
 using base::Text;
 
 namespace {
+constexpr std::int64_t kMostMinutes = 10 * 366 * 24 * 60;   // fleet::SessionGrant::kMaxMinutes
 constexpr std::size_t kMostTexts = 256, kLongestText = 260, kLargestObject = 64 * 1024;
 bool under(std::string_view path, std::string_view group) { return path.size() > group.size() && path.starts_with(group) && path[group.size()] == '.'; }
 }
@@ -55,6 +56,7 @@ const std::vector<SettingsSchema::Entry> &SettingsSchema::entries()
         {"self_service.health", E, T::Flag},
         {"self_service.programs", E, T::Flag},
         {"self_service.help", E, T::Flag},
+        {"self_service.admin", P, T::Object},                 // who may become an administrator without asking
         {"self_service.services", P, T::Texts},               // what whoever sits there may restart with the agent's rights
         {"os_packages.enabled", E, T::Flag},
         {"os_packages.remove", E, T::Flag},
@@ -64,17 +66,17 @@ const std::vector<SettingsSchema::Entry> &SettingsSchema::entries()
         {"scripts.interpreters", E, T::Texts},
         {"scripts.max_output_kib", E, T::Number, 1, 4096},
         {"terminal.enabled", E, T::Flag},
-        {"terminal.max_minutes", E, T::Number, 1, 480},
+        {"terminal.max_minutes", E, T::Number, 1, kMostMinutes},
         {"log.level", E, T::Choice, 0, 0, {"error", "warning", "info"}},
         {"manage.enabled", E, T::Flag},
         {"manage.control", E, T::Flag},                      // as the mouse and keyboard: still a person's right and signature
-        {"manage.max_minutes", E, T::Number, 1, 480},
+        {"manage.max_minutes", E, T::Number, 1, kMostMinutes},
         {"desktop.enabled", E, T::Flag},
         {"desktop.control", E, T::Flag},
         {"desktop.macros", E, T::Flag},
         {"desktop.ask", E, T::Flag},
         {"desktop.unattended", P, T::Flag},                   // it opens a locked machine: a person signs that
-        {"desktop.max_minutes", E, T::Number, 1, 480},
+        {"desktop.max_minutes", E, T::Number, 1, kMostMinutes},
         {"desktop.max_fps", E, T::Number, 1, 60},
         {"restart.enabled", E, T::Flag},
         {"restart.defer_hours", E, T::Number, 0, 168},

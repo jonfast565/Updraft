@@ -117,6 +117,8 @@ struct UPDRAFT_FLEET_EXPORT Command {
         if (action == CommandAction::Terminal) return &terminal;
         return action == CommandAction::Manage ? &manage : nullptr;
     }
+    // A session or administrator rights beyond the usual limits, or for good: only who holds the right `unlimited-time` may sign that.
+    bool unusuallyLong() const;
     bool targets(const std::string &machineId, const std::vector<std::string> &groups) const;
     bool inClear() const { return action == CommandAction::RunScript && sealedScript.empty(); }   // no server keeps one, no machine runs one
 };

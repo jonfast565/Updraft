@@ -21,6 +21,7 @@ public:
     static constexpr const char *kGrant = "grant";
     static constexpr const char *kEnrol = "enrol";
     static constexpr const char *kProtectedSettings = "protected-settings";
+    static constexpr const char *kUnlimitedTime = "unlimited-time";   // sessions and rights for longer than the usual limits
     static constexpr const char *kActivation = "activation";
     static bool wellFormed(std::string_view right);   // one this version does not know may be too
     static bool known(std::string_view right);        // one of those above; commands are fleet::Rights' to know

@@ -29,11 +29,17 @@ public:
     virtual AccountReport read() = 0;
     virtual std::string apply(const Change &c) = 0;          // "" or why it did not work: permission, no-tool, failed, sudo-rules, no-admin-group
 
+    // Takes rights back that were given for a time to an account that had none before, whatever its owner did with them meanwhile.
+    virtual std::string takeBack(const std::string &name) { return apply({Change::Op::NoAdmin, name, {}}); }
+
     static std::unique_ptr<AccountSystem> host(const Cancelled &cancelled);
     static AccountReport collect(const Cancelled &cancelled) { return host(cancelled)->read(); }
 
     // Looks, refuses or does it, and looks again: what a tool says it did is not enough.
     static Outcome carryOut(AccountSystem &system, const Change &c);
+
+    // The end of a time as administrator. `alone`: nobody administered this computer before, so nobody may do so afterwards.
+    static Outcome endTerm(AccountSystem &system, const std::string &name, bool alone);
 
     static std::string toolProblem(const base::Process::Outcome &o);   // "" when it worked
 };
@@ -44,6 +50,7 @@ public:
     LinuxAccounts(std::string root, Exec exec, unsigned ownUid, base::TimePoint now = base::Time::now()) : m_root(std::move(root)), m_exec(std::move(exec)), m_own(ownUid), m_now(now) {}
     AccountReport read() override;
     std::string apply(const Change &c) override;
+    std::string takeBack(const std::string &name) override;
 
 private:
     struct User { std::string name, password, home, shell; unsigned uid = 0, gid = 0; };

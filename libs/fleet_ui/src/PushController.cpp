@@ -13,7 +13,7 @@ std::optional<fleet::Command> PushController::stamp(QtFleetClient *client, fleet
     const auto &fleet = keys::KnownFleet::shared();
     const Trust trust = fleet.trust();
     if (!trust.file()) { *why = fleet.root() ? "The fleet has no trust file yet." : "Choose the root certificate in Settings first."; return std::nullopt; }
-    *why = fleet::Rights::signingProblem(trust, c.action, fleet::KeyFingerprint::of(publicKey), c.cosign);
+    *why = fleet::Rights::signingProblem(trust, c.action, fleet::KeyFingerprint::of(publicKey), c.cosign, c.unusuallyLong());
     if (!why->empty()) return std::nullopt;
     c.account = fleet.holder(publicKey)->id;
     const qint64 own = PushPlanner::highestSerial(client->commands(), c.account);

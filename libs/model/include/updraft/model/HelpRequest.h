@@ -4,6 +4,7 @@
 #include "updraft/model/Export.h"
 
 #include <cstddef>
+#include <cstdint>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -29,12 +30,19 @@ struct UPDRAFT_MODEL_EXPORT HelpRequest {
     std::string subject;                                           // a code of subjects()
     std::string note;                                              // may be empty unless the subject is "other"
     std::vector<Problem> problems;
+    // A wish to administer the computer for a time has the subject "rights", which is not in subjects(). The agent fills these in: the
+    // account by the system's word, never the window's.
+    std::string account;
+    std::int64_t minutes = 0;
 
+    static constexpr const char *kRights = "rights";
+    static constexpr std::int64_t kLeastMinutes = 15, kMostMinutes = 7 * 24 * 60;    // that may be asked for; who allows it may give another time
+    bool forRights() const { return subject == kRights; }
     static const std::vector<Subject> &subjects();
     static std::string subjectText(std::string_view code);         // "" for one that is not known
     static bool validId(std::string_view id);
     static Problem problemLine(const std::string &at, const std::string &text);   // as one that is taken here
-    std::string problem() const;                                   // "" = fine, else "id", "at", "subject", "note", "note-missing", "problems"
+    std::string problem() const;                                   // "" = fine, else "id", "at", "subject", "rights", "note", "note-missing", "problems"
     base::Json toJson() const;
     static std::optional<HelpRequest> read(const base::Json &j);   // null when any of it is not as it should be
     bool operator==(const HelpRequest &) const = default;

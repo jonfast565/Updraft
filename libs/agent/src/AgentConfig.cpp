@@ -1,4 +1,6 @@
 #include "updraft/agent/AgentConfig.h"
+
+#include "updraft/fleet/AccountChange.h"
 #include "updraft/agent/DiskImage.h"
 #include "updraft/agent/HyperVHost.h"
 #include "updraft/agent/LibvirtHost.h"
@@ -344,7 +346,7 @@ private:
         d.unattended = Value::flag(o["unattended"], false);
         d.maxMinutes = Value::whole(o["max_minutes"], d.maxMinutes);
         d.maxFps = Value::whole(o["max_fps"], d.maxFps);
-        if (d.maxMinutes < 1 || d.maxMinutes > fleet::DesktopGrant::kMaxMinutes) return fail("desktop.max_minutes must be 1 to 480");
+        if (d.maxMinutes < 1 || d.maxMinutes > fleet::DesktopGrant::kMaxMinutes) return fail("desktop.max_minutes must be 1 or more");
         if (d.maxFps < 1 || d.maxFps > 60) return fail("desktop.max_fps must be 1 to 60");
         return true;
     }
@@ -356,7 +358,7 @@ private:
         t.enabled = Value::flag(o["enabled"], false);
         t.maxMinutes = Value::whole(o["max_minutes"], t.maxMinutes);
         t.shell = Value::str(o["shell"], {});
-        if (t.maxMinutes < 1 || t.maxMinutes > fleet::TerminalGrant::kMaxMinutes) return fail("terminal.max_minutes must be 1 to 480");
+        if (t.maxMinutes < 1 || t.maxMinutes > fleet::TerminalGrant::kMaxMinutes) return fail("terminal.max_minutes must be 1 or more");
         return t.shell.empty() || base::Fs::isAbsolute(t.shell) || fail("terminal.shell must be an absolute path");
     }
 
@@ -373,7 +375,7 @@ private:
         m.enabled = Value::flag(o["enabled"], false);
         m.control = Value::flag(o["control"], false);
         m.maxMinutes = Value::whole(o["max_minutes"], m.maxMinutes);
-        return (m.maxMinutes >= 1 && m.maxMinutes <= fleet::ManageGrant::kMaxMinutes) || fail("manage.max_minutes must be 1 to 480");
+        return (m.maxMinutes >= 1 && m.maxMinutes <= fleet::ManageGrant::kMaxMinutes) || fail("manage.max_minutes must be 1 or more");
     }
 
     bool selfService(const Json &o)
@@ -384,7 +386,15 @@ private:
         s.help = Value::flag(o["help"], s.help);
         s.services = Value::strings(o["services"]);
         const bool named = std::all_of(s.services.begin(), s.services.end(), &manage::Limits::serviceName);
-        return (named && s.services.size() <= AgentConfig::SelfServe::kMostServices) || fail("self_service.services: at most 32 names of services");
+        if (!named || s.services.size() > AgentConfig::SelfServe::kMostServices) return fail("self_service.services: at most 32 names of services");
+        const Json &admin = o["admin"];
+        if (!admin.isNull() && (!admin.isObject() || admin.size() > AgentConfig::SelfServe::kMostAdmins)) return fail("self_service.admin: at most 32 accounts, each with its longest time in minutes");
+        for (const auto &[name, minutes] : admin.object()) {
+            const auto most = minutes.integer();
+            if (!AccountReport::validName(name) || !most || !fleet::AccountChange::validMinutes(*most)) return fail("self_service.admin: " + (AccountReport::validName(name) ? name + " needs a number of minutes from 15" : "that is not the name of a local account"));
+            s.admin[name] = int(*most);
+        }
+        return true;
     }
 
     // After schedules(): without a window of its own it keeps to the maintenance window.

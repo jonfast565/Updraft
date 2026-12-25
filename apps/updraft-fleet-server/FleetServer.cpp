@@ -1,4 +1,5 @@
 #include "FleetServer.h"
+#include "AdminTermStore.h"
 
 #include "FleetFields.h"
 #include "MachineSorting.h"
@@ -139,7 +140,11 @@ bool FleetServer::openStores(std::string *err)
     m_audit = std::make_unique<AuditLog>(*m_db, m_trust);
     m_care = std::make_unique<FleetCare>(*m_db, *m_machines, *m_audit, [this](std::initializer_list<std::string> topics) { m_live->changed(topics); m_alerts->lookAgain(); }, m_opt.retention.changesDays);
     m_help = std::make_unique<HelpDesk>(*m_db, *m_audit, [this] { m_live->helpChanged(); }, m_opt.retention.helpDays);
-    m_alerts = std::make_unique<AlertDesk>(*m_db, *m_machines, *m_audit, AlertDesk::Around{[this](const std::string &machine) { return m_live && !m_live->transportOf(machine).empty(); }, [this] { if (m_live) m_live->changed({"alerts"}); }, m_opt.alerts, [this] { return m_help->events(); }});
+    m_alerts = std::make_unique<AlertDesk>(*m_db, *m_machines, *m_audit, AlertDesk::Around{[this](const std::string &machine) { return m_live && !m_live->transportOf(machine).empty(); }, [this] { if (m_live) m_live->changed({"alerts"}); }, m_opt.alerts, [this] {
+        auto all = m_help->events();
+        for (auto &e : AdminTermStore(*m_db).events(Time::now())) all.push_back(std::move(e));
+        return all;
+    }});
     m_opt.desk.offers = m_opt.live.offers;   // one list for everything that stays connected
     if (!m_desk.start(m_opt.desk, m_opt.http, err)) return false;
     const bool ok = m_reports->createTables(err) && m_machines->createTables(err) && m_commands->createTables(err) && m_pending->createTables(err) && m_audit->createTables(err) && m_retention->createTables(err) && m_alerts->open(Time::now());

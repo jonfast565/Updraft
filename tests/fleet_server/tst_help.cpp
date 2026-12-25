@@ -1,7 +1,9 @@
 // Requests for help from people at the machines: what is stored and what isn't, who may take and close them, what goes back to the machine,
 // and that an alert about one names no word of its note.
 #include "../accounts/AccountsServer.h"
+#include "AdminTermStore.h"
 #include "AlertDesk.h"
+#include "MachineChanges.h"
 #include "HelpDesk.h"
 #include "HelpStore.h"
 #include "StoreFixture.h"
@@ -24,6 +26,15 @@ std::string idOf(int n) { std::string s = std::to_string(n); return std::string(
 HelpRequest request(int n, const std::string &note = "It beeps") { return {idOf(n), "2026-12-21T11:59:00Z", "device", note, {}}; }
 
 Json entry(const std::string &machine, const HelpRequest &r) { return Json().set("type", "help_request").set("machine", machine).set("request", r.toJson()); }
+
+Json terms(const std::string &machine, const std::vector<AdminTerm> &all)
+{
+    Json list{Json::Array{}};
+    for (const AdminTerm &t : all) list.push(t.toJson());
+    return Json().set("type", "admin_terms").set("machine", machine).set("terms", std::move(list));
+}
+
+AdminTerm term(int n) { return {idOf(n), "anna", "2026-12-21T11:59:00Z", "2026-12-21T12:59:00Z", 60, "ahead", {}, "a printer", AdminTerm::State::Running, {}, {}, {}, {}}; }
 
 } // namespace
 
@@ -180,9 +191,76 @@ public:
         look(40);
         UPDRAFT_COMPARE(sink.mails().size(), std::size_t(1));                                                // and that is no news
     }
+
+    // Times as administrator: what is kept, what the history says, and what an alert is raised for, also when all was over before the server heard.
+    void timesAsAdministrator()
+    {
+        for (const std::string &url : Store::urls()) {
+            Store s(url);
+            const AdminTermStore store(*s.db);
+            REQUIRE((store.createTables() && MachineChanges(*s.db).createTables()));
+            const auto report = [&](const std::vector<AdminTerm> &all, base::TimePoint at) { return s.reports->store(Json(Json::Array{terms(Store::kMachine, all)}), at); };
+            const auto history = [&] { bool more = false; return MachineChanges(*s.db).list(Store::kMachine, 0, 50, &more); };
+            const auto kinds = [&](base::TimePoint at) { std::string all; for (const auto &e : store.events(at)) all += e.key.substr(0, e.key.find(':')) + ' '; return all; };
+            AdminTerm one = term(1);
+            UPDRAFT_COMPARE(report({one}, s.now), 1);
+            UPDRAFT_COMPARE(history()[0]["after"].asString(), std::string("for 1 hour, allowed beforehand: a printer"));       // the first of all is news, too
+            UPDRAFT_COMPARE(report({one}, s.now), 1);
+            UPDRAFT_COMPARE(history().size(), std::size_t(1));
+            UPDRAFT_COMPARE(kinds(s.now + std::chrono::hours(5)), std::string("rights "));                                       // as long as it runs
+            one.state = AdminTerm::State::Kept;
+            one.trouble = "last-admin";
+            UPDRAFT_COMPARE(report({one}, s.now + std::chrono::hours(1)), 1);
+            UPDRAFT_COMPARE(kinds(s.now + std::chrono::hours(5)), std::string("rights kept "));
+            one.state = AdminTerm::State::Ended;
+            one.trouble.clear();
+            one.ended = "2026-12-21T13:30:00Z";
+            one.end = "time";
+            one.added = {"sly"};
+            AdminTerm two = one;                                                                                                  // all of it while offline
+            two.id = idOf(2);
+            two.account = "bob";
+            two.added.clear();
+            const auto later = s.now + std::chrono::hours(2);
+            UPDRAFT_COMPARE(report({one, two}, later), 1);
+            UPDRAFT_COMPARE(kinds(later), std::string("added rights "));
+            UPDRAFT_COMPARE(kinds(later + std::chrono::hours(2)), std::string("added "));
+            UPDRAFT_COMPARE(kinds(later + std::chrono::hours(25)), std::string());
+            UPDRAFT_COMPARE(history().size(), std::size_t(5));
+            REQUIRE(Text::contains(history().dump(), "ended (time), new administrators: sly"));
+            UPDRAFT_COMPARE(store.all().at(Store::kMachine).size(), std::size_t(2));
+            UPDRAFT_COMPARE(report({term(3)}, later), 1);
+            UPDRAFT_COMPARE(store.all().at(Store::kMachine).size(), std::size_t(3));                                             // what the machine forgot stays
+            UPDRAFT_COMPARE(report({term(4)}, later), 1);
+            UPDRAFT_COMPARE(store.all().at(Store::kMachine).size(), std::size_t(3));                                             // but nothing runs for ever
+            AdminTerm bad = term(5);
+            bad.account = "a\nb";
+            UPDRAFT_COMPARE(report({bad}, later), 0);
+            UPDRAFT_COMPARE(store.removeOld("2027-01-01T00:00:00Z", 100), std::int64_t(2));                                       // the one that runs stays
+        }
+    }
+
+    // Who asks for rights is the machine's word, and what is asked for has to make sense.
+    void askingForRights()
+    {
+        HelpRequest r = request(1);
+        r.subject = HelpRequest::kRights;
+        UPDRAFT_COMPARE(r.problem(), std::string("rights"));
+        r.account = "anna";
+        r.minutes = 60;
+        UPDRAFT_COMPARE(r.problem(), std::string());
+        REQUIRE(HelpRequest::read(r.toJson()) == r);
+        r.minutes = 0;
+        REQUIRE(!HelpRequest::read(r.toJson()));
+        HelpRequest other = request(2);
+        other.account = "anna";
+        UPDRAFT_COMPARE(other.problem(), std::string("rights"));
+    }
 };
 
 UPDRAFT_CASE(TstHelp, whatIsStoredAndHowMany)
 UPDRAFT_CASE(TstHelp, theyGoWithTime)
 UPDRAFT_CASE(TstHelp, theApi)
 UPDRAFT_CASE(TstHelp, anAlertNamesTheMachineAndNotTheNote)
+UPDRAFT_CASE(TstHelp, timesAsAdministrator)
+UPDRAFT_CASE(TstHelp, askingForRights)

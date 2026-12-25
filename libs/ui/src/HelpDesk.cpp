@@ -31,7 +31,8 @@ HelpDesk::HelpDesk(PortalLink *link, QObject *parent) : QObject(parent), m_link(
 
 void HelpDesk::connected()
 {
-    if (std::exchange(m_online, m_link->client().connected()) == m_online) return;
+    const bool online = m_link->client().connected();
+    if (std::exchange(m_online, online) == online) return;
     m_all = m_problems = {};
     m_offered = m_sending = m_attach = false;                                // what was shown is of an agent that is gone
     emit changed();

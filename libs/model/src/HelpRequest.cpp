@@ -2,6 +2,7 @@
 
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Text.h"
+#include "updraft/model/AccountReport.h"
 
 #include <algorithm>
 
@@ -29,6 +30,7 @@ const std::vector<HelpRequest::Subject> &HelpRequest::subjects()
 std::string HelpRequest::subjectText(std::string_view code)
 {
     for (const Subject &s : subjects()) if (code == s.code) return s.text;
+    if (code == kRights) return "Administrator rights";
     return {};
 }
 
@@ -49,8 +51,9 @@ std::string HelpRequest::problem() const
     if (!validId(id)) return "id";
     if (!Time::parseIso(at)) return "at";
     if (subjectText(subject).empty()) return "subject";
+    if (forRights() ? !AccountReport::validName(account) || minutes < kLeastMinutes || minutes > kMostMinutes : !account.empty() || minutes != 0) return "rights";
     if (!plain(note, kNote, true)) return "note";
-    if (subject == "other" && Text::trimmed(note).empty()) return "note-missing";
+    if ((subject == "other" || forRights()) && Text::trimmed(note).empty()) return "note-missing";
     const bool lines = std::all_of(problems.begin(), problems.end(), [](const Problem &p) { return Time::parseIso(p.at) && !p.text.empty() && plain(p.text, kProblemText, false); });
     return lines && problems.size() <= kProblems ? std::string() : "problems";
 }
@@ -58,6 +61,7 @@ std::string HelpRequest::problem() const
 Json HelpRequest::toJson() const
 {
     Json o = Json().set("id", id).set("at", at).set("subject", subject).set("note", note);
+    if (forRights()) o.set("rights", Json().set("account", account).set("minutes", minutes));
     if (problems.empty()) return o;
     Json list{Json::Array{}};
     for (const Problem &p : problems) list.push(Json().set("at", p.at).set("text", p.text));
@@ -67,7 +71,7 @@ Json HelpRequest::toJson() const
 std::optional<HelpRequest> HelpRequest::read(const Json &j)
 {
     for (const char *key : {"id", "at", "subject", "note"}) if (!j[key].isString()) return std::nullopt;
-    HelpRequest r{j["id"].asString(), j["at"].asString(), j["subject"].asString(), j["note"].asString(), {}};
+    HelpRequest r{j["id"].asString(), j["at"].asString(), j["subject"].asString(), j["note"].asString(), {}, j["rights"]["account"].asString(), j["rights"]["minutes"].asInt()};
     const Json &list = j["problems"];
     if ((!list.isNull() && !list.isArray()) || list.size() > kProblems) return std::nullopt;
     for (const Json &p : list.array()) {

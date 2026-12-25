@@ -246,7 +246,7 @@ private:
         Config::Desktop &d = m_c.desktop;
         return o.isNull() || (known(o, "desktop", {"enabled", "control", "ask", "max_minutes", "max_fps"}) && flag(o["enabled"], "desktop.enabled", &d.enabled)
             && flag(o["control"], "desktop.control", &d.control) && flag(o["ask"], "desktop.ask", &d.ask)
-            && number(o["max_minutes"], "desktop.max_minutes", 1, 480, &d.maxMinutes) && number(o["max_fps"], "desktop.max_fps", 1, 60, &d.maxFps));
+            && number(o["max_minutes"], "desktop.max_minutes", 1, 10 * 366 * 24 * 60, &d.maxMinutes) && number(o["max_fps"], "desktop.max_fps", 1, 60, &d.maxFps));
     }
 
     // They may come from the fleet, or from the catalogue when somebody chooses them.

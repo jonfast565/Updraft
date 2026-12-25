@@ -1,5 +1,6 @@
 // What whoever sits at a machine sees and does there for themselves (SelfService), through the socket ordinary users reach.
 #include "AgentFixture.h"
+#include "FakeComputer.h"
 #include "IpcPeers.h"
 #include "updraft/agent/PortalEndpoint.h"
 #include "updraft/agent/HelpKeeper.h"
@@ -51,6 +52,7 @@ struct Desk {
     AgentConfig cfg;
     std::unique_ptr<TestService> svc;
     updraft::manage::Machine::Make machine;
+    FakeComputer *computer = nullptr;
     std::unique_ptr<updraft::test::IpcSession> c;
 
     Desk()
@@ -66,6 +68,7 @@ struct Desk {
         svc.reset();
         svc = std::make_unique<TestService>(cfg, machine);
         svc->engine().setDiskCollector(disks);
+        if (computer) svc->engine().setAccountSystem([this](const auto &) { return std::make_unique<FakeComputer::System>(*computer); });
         std::string why;
         REQUIRE_MESSAGE(svc->start(&why), why);
         REQUIRE(svc->portalEndpoint());
@@ -276,6 +279,93 @@ public:
         CHECK((all["shared"].asBool() && all["requests"].size() == 1));
         CHECK_EQ(k.handle("help", {}, peer("501"))->result["requests"].size(), 1);
     }
+
+    static std::string me() { ipc::Peer p; p.known = true; p.uid = std::int64_t(::geteuid()); return ipc::Peer::localAccount(p); }
+
+    // Allowed beforehand: at once, for no longer than allowed, with a reason; and it ends although everything was switched off meanwhile.
+    void administratorForATimeThroughTheSocket()
+    {
+        const std::string self = me();
+        REQUIRE(!self.empty());
+        FakeComputer pc;
+        pc.put(self, FakeComputer::Is::Yes, FakeComputer::Is::No);
+        Desk d;
+        d.computer = &pc;
+        d.start();
+        CHECK(!d.c->callSync("selfService").result["rights"].asBool());
+        for (const char *m : {"rights", "becomeAdmin", "endRights", "askForRights"}) CHECK_EQ(d.c->callSync(m).error, "off");
+        d.cfg.selfService.admin = {{self, 60}};
+        d.start();
+        CHECK(!d.c->callSync("selfService").result["rights"].asBool());        // accounts.enabled is the other half
+        d.cfg.accountsEnabled = true;
+        d.cfg.report.url = "http://127.0.0.1:9/v1/report";
+        d.start();
+        const auto rights = [&] { return d.c->callSync("rights").result; };
+        CHECK(Wait::waitFor([&] { return rights()["known"].asBool(); }, 10000));
+        CHECK((rights()["account"].asString() == self && rights()["may"].asInt() == 60 && !rights()["ask"].asBool() && !rights()["admin"].asBool()));
+        const auto become = [&](std::int64_t minutes, const char *why) { return d.c->callSync("becomeAdmin", {{"minutes", minutes}, {"reason", why}, {"account", "anna"}}).error; };
+        CHECK_EQ(become(61, "a printer"), "too-long");
+        CHECK_EQ(become(0, "a printer"), "too-long");                          // for good is no answer to a limit
+        CHECK_EQ(become(30, "  "), "reason");
+        CHECK_EQ(d.c->callSync("askForRights", {{"minutes", 60}, {"reason", "x"}}).error, "off");
+        CHECK(pc.did.empty());
+        CHECK_EQ(become(30, "a printer"), "");
+        CHECK(Wait::waitFor([&] { return rights()["state"].asString() == "running" && rights()["admin"].asBool(); }, 10000));
+        CHECK((pc.admin(self) == FakeComputer::Is::Yes && pc.admin("anna") == FakeComputer::Is::No));     // whom the window names doesn't matter
+        CHECK((rights()["left_s"].asInt() > 1700 && rights()["left_s"].asInt() <= 1800 && d.c->heard("rightsChanged")));
+        CHECK(updraft::base::Text::contains(d.svc->engine().history(100).dump(), "a printer"));
+        bool sent = false;
+        for (const auto &[id, body] : d.svc->engine().db().pendingReports(50)) sent = sent || (updraft::base::Text::contains(body, "admin_terms") && updraft::base::Text::contains(body, "\"ahead\""));
+        CHECK(sent);
+
+        d.cfg.accountsEnabled = false;                                         // all of it off, and nobody to tell
+        d.cfg.selfService.admin.clear();
+        d.cfg.report.url.clear();
+        d.start();
+        CHECK((d.c->callSync("selfService").result["rights"].asBool() && rights()["state"].asString() == "running" && rights()["may"].asInt() == 0));
+        CHECK_EQ(d.c->callSync("endRights").error, "");
+        CHECK(Wait::waitFor([&] { return pc.admin(self) == FakeComputer::Is::No; }, 10000));
+        CHECK(Wait::waitFor([&] { return !d.c->callSync("selfService").result["rights"].asBool(); }, 10000));
+        CHECK_EQ(d.c->callSync("endRights").error, "off");
+    }
+
+    void askingForRightsNamesTheAccount()
+    {
+        const std::string self = me();
+        FakeComputer pc;
+        pc.put(self, FakeComputer::Is::Yes, FakeComputer::Is::No);
+        Desk d;
+        d.computer = &pc;
+        d.cfg.accountsEnabled = d.cfg.selfService.help = true;
+        d.cfg.report.url = "http://127.0.0.1:9/v1/report";
+        d.start();
+        CHECK(Wait::waitFor([&] { return d.c->callSync("rights").result["known"].asBool(); }, 10000));
+        CHECK(d.c->callSync("rights").result["ask"].asBool());
+        CHECK_EQ(d.c->callSync("becomeAdmin", {{"minutes", 15}, {"reason", "x"}}).error, "not-listed");
+        CHECK_EQ(d.c->callSync("askForHelp", {{"subject", "rights"}, {"note", "x"}}).error, "rights");       // not past the agent's word
+        const auto ask = [&](std::int64_t minutes, const char *why) { return d.c->callSync("askForRights", {{"minutes", minutes}, {"reason", why}}).error; };
+        CHECK_EQ(ask(60, " "), "note-missing");
+        CHECK_EQ(ask(5, "x"), "rights");
+        CHECK_EQ(ask(8 * 24 * 60, "x"), "rights");
+        CHECK_EQ(ask(60, "a new printer"), "");
+        const Json one = d.c->callSync("help").result["requests"][0];
+        CHECK((one["rights"]["account"].asString() == self && one["rights"]["minutes"].asInt() == 60));
+        CHECK(pc.did.empty());
+        pc.put(self, FakeComputer::Is::Yes, FakeComputer::Is::Yes);            // who has them needs none
+        d.start();
+        CHECK(Wait::waitFor([&] { return d.c->callSync("rights").result["admin"].asBool(); }, 10000));
+        CHECK_EQ(ask(60, "x"), "unchanged");
+    }
+
+    void whoMayBecomeAdministratorIsChecked()
+    {
+        std::string why;
+        const auto config = [&](const char *admin) { return AgentConfig::fromJson(std::string(R"({"policy_repo":"a/b","root_certificate":")" UPDRAFT_TEST_ROOT R"(","self_service":{"admin":)") + admin + "}}", &why); };
+        const auto good = config(R"({"anna":60,"bob":525600})");
+        REQUIRE_MESSAGE(good, why);
+        CHECK((good->selfService.admin.at("anna") == 60 && good->selfService.any()));
+        for (const char *bad : {R"({"anna":0})", R"({"anna":14})", R"({"anna":"60"})", R"({"anna":60.5})", R"({"":60})", R"({"a\nb":60})", R"(["anna"])"}) CHECK_MESSAGE((!config(bad) && updraft::base::Text::contains(why, "self_service.admin")), std::string(bad), why);
+    }
 };
 
 UPDRAFT_CASE(TstSelfService, healthIsFoundOutWhenAsked)
@@ -286,3 +376,6 @@ UPDRAFT_CASE(TstSelfService, theServicesMustHaveNames)
 UPDRAFT_CASE(TstSelfService, askingForHelpThroughTheSocket)
 UPDRAFT_CASE(TstSelfService, onlyOnesOwnRequestsAndFiveADay)
 UPDRAFT_CASE(TstSelfService, whereNobodyIsNamedAllAreSeen)
+UPDRAFT_CASE(TstSelfService, administratorForATimeThroughTheSocket)
+UPDRAFT_CASE(TstSelfService, askingForRightsNamesTheAccount)
+UPDRAFT_CASE(TstSelfService, whoMayBecomeAdministratorIsChecked)

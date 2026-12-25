@@ -288,8 +288,9 @@ AgentEngine::~AgentEngine()
     m_posture.reset();
     m_disks.reset();
     m_accounts.reset();
-    m_accountKeeper.reset();
     m_self.reset();
+    m_adminTerms.reset();
+    m_accountKeeper.reset();
     m_desk.reset();
     m_terminal.reset();
     m_manage.reset();
@@ -406,7 +407,7 @@ bool AgentEngine::start(std::string *err)
 void AgentEngine::dropOriginalsWork()
 {
     for (const char *key : {"fetch.queue", "fetch.active", "netboot.plan", "packages.queue", "restart.plan", "scripts.tasks", "messages.waiting", "collect.running", "vms.running",
-                            "self_service.advice", "self_service.requests", "software.report.sig", "state.report.sig", "trust.report.sig", "wake.report.sig"})
+                            "self_service.advice", "self_service.requests", "software.report.sig", "state.report.sig", "terms.report.sig", "trust.report.sig", "wake.report.sig"})
         m_db.setSetting(key, {});
     std::vector<std::int64_t> ids;
     for (const auto &[id, body] : m_db.pendingReports(m_db.pendingReportCount())) ids.push_back(id);
@@ -1894,6 +1895,7 @@ void AgentEngine::maybeQueueState()
     maybeQueueTelemetry();
     maybeQueueDisks();
     maybeQueueAccounts();
+    queueAdminTerms();
     maybeQueueSoftware();
     if (m_config.report.url.empty() || !m_config.report.state) return;
     base::Json products = base::Json::Array{};
@@ -2407,8 +2409,9 @@ std::string AgentEngine::takeMessage(const fleet::Command &command)
 
 std::string AgentEngine::changeAccount(const fleet::Command &command)
 {
-    if (!m_accountKeeper) return "accounts-off";
-    const std::string why = m_accountKeeper->add(command.id, command.localAccount);
+    if (!m_config.accountsEnabled) return "accounts-off";
+    const fleet::AccountChange &c = command.localAccount;
+    const std::string why = c.forATime() ? m_adminTerms->give({c.name, *c.minutes, "command", m_commandSignedBy.describe(), {}}, command.id) : m_adminTerms->change(command.id, c);
     record(why.empty() ? "info" : "warn", {}, "command " + command.id + ": " + command.localAccount.describe() + ", asked by " + m_commandSignedBy.describe() + (why.empty() ? "" : " (" + why + ")"));
     return why;
 }
@@ -2424,6 +2427,11 @@ void AgentEngine::startSelfService()
     host.record = [this](const std::string &level, const std::string &text) { record(level, {}, text); };
     host.machine = m_machine ? m_machine : ManagedSystem::here();
     host.problems = [this] { return problemsForHelp(); };
+    const auto system = base::Platform::currentOs();
+    const bool knows = system == base::Os::MacOS || system == base::Os::Linux || system == base::Os::Windows;   // Haiku has one user, who may do everything
+    host.rights.terms = knows ? m_adminTerms.get() : nullptr;
+    host.rights.can = m_config.accountsEnabled && m_mayChangeAccounts.value_or(PackageRunner::isRoot());
+    host.rights.accounts = [this](const auto &cancelled) { return m_accountSystem(cancelled)->read(); };
     if (!m_config.report.url.empty())
         host.help = [this](const HelpRequest &r) { queueRecord(base::Json().set("type", "help_request").set("machine", machineHash()).set("request", r.toJson())); };
     m_self = std::make_unique<SelfService>(*m_scheduler, m_config.selfService, std::move(host));
@@ -2447,7 +2455,6 @@ void AgentEngine::startAccountKeeper()
     const std::string kRunning = "accounts.running";
     AccountKeeper::abandon(m_db.setting(kRunning), [this](const std::string &id) { reportSession(id, "failed", "interrupted"); });
     m_db.setSetting(kRunning, {});
-    if (!m_config.accountsEnabled) return;
     AccountKeeper::Host host;
     host.save = [this, kRunning](const std::string &ids) { m_db.setSetting(kRunning, ids); };
     host.result = [this](const std::string &id, const AccountSystem::Outcome &o) {
@@ -2457,6 +2464,39 @@ void AgentEngine::startAccountKeeper()
         maybeQueueAccounts();
     };
     m_accountKeeper = std::make_unique<AccountKeeper>(*m_scheduler, std::move(host), m_accountSystem);
+    const std::string kTerms = "accounts.terms";
+    AdminTerms::Host terms;
+    terms.now = [] { return base::Time::now(); };
+    terms.boot = &BootMark::now;
+    terms.accounts = [this]() -> AccountKeeper & { return *m_accountKeeper; };
+    terms.save = [this, kTerms](const std::string &state) { m_db.setSetting(kTerms, state); };
+    terms.record = [this](const std::string &level, const std::string &text) { record(level, {}, text); };
+    terms.changed = [this] {
+        if (m_accounts) m_accounts->forget();
+        maybeQueueAccounts();
+        queueAdminTerms();
+        if (m_self) m_self->rights().changed();
+    };
+    m_adminTerms = std::make_unique<AdminTerms>(*m_scheduler, std::move(terms), m_db.setting(kTerms));
+}
+
+// When it changed and once a day: whoever looks after this machine has to hear of rights that somebody here took without asking.
+void AgentEngine::queueAdminTerms()
+{
+    const std::string kSent = "terms.report.ts", kSig = "terms.report.sig";
+    if (m_config.report.url.empty() || !m_adminTerms) return;
+    const auto all = m_adminTerms->all();
+    if (all.empty()) return;
+    base::Json terms{base::Json::Array{}};
+    for (const AdminTerm &t : all) terms.push(t.toJson());
+    const base::Json r = base::Json().set("type", "admin_terms").set("machine", machineHash()).set("terms", std::move(terms));
+    const std::string sig = base::Crypto::sha256Hex(m_config.report.url + r.dump());
+    const base::TimePoint now = base::Time::now();
+    const auto last = StoredValues::time(m_db.setting(kSent));
+    if (sig == m_db.setting(kSig) && last && now >= *last && now - *last < std::chrono::hours(24)) return;
+    m_db.setSetting(kSig, sig);
+    m_db.setSetting(kSent, StoredValues::timeText(now));
+    queueRecord(r);
 }
 
 void AgentEngine::startMessageKeeper()

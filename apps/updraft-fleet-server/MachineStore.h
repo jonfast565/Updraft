@@ -78,6 +78,7 @@ private:
         Json software;             // what was chosen from the catalogue, null when it never said
         Json disks;                // DiskReport, null when it sends none
         Json accounts;             // AccountReport, the same
+        Json adminTerms;           // [AdminTerm], the newest first; null when there never was one
         Facts facts;               // reported facts plus the ones derived from the snapshot
         MachineAbout::Entry about;
         Json products{Json::Array{}};   // [{product, installed, channel, install_mode, ready?, delivery?}]

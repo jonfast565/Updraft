@@ -548,6 +548,7 @@ public:
                 REQUIRE((alerts.add(a) && alerts.silence({m, "", "2027-01-01T00:00:00Z", "oscar"})));
                 alerts.setOnLine(m, true);
                 REQUIRE(s.db->execute("INSERT INTO help_requests(machine, request, received, body, state, who, changed) VALUES (?,'0011223344556677','2026-12-21T12:00:00Z','{}','sent','','2026-12-21T12:00:00Z')", {m}));
+                REQUIRE(s.db->execute("INSERT INTO machine_admin_terms(machine, term, received, changed, state, body) VALUES (?,'0011223344556677','2026-12-21T12:00:00Z','2026-12-21T12:00:00Z','ended','{}')", {m}));
                 REQUIRE(s.db->execute("INSERT INTO software_declined(machine, package, declined) VALUES (?,'figma','2026-12-21T12:00:00Z')", {m}));
             }
             const auto counted = [&] { return FleetSummary(*s.db).build({}, s.now)["products"][0]["machines"].asInt(); };
@@ -555,7 +556,7 @@ public:
             const ForgottenMachines forgotten(*s.db);
             REQUIRE(forgotten.forget(Store::kMachine, s.now));
             REQUIRE(forgotten.forget(Store::kMachine, s.now));   // twice does no harm
-            for (const char *table : {"machine_telemetry", "telemetry_history", "machine_state", "machine_names", "machine_trust", "machine_wake", "machine_disks", "machine_about", "rule_exceptions", "enrolled_machines", "assignment_machines", "software_declined", "alerts", "alert_silences", "machine_lines", "help_requests"}) {
+            for (const char *table : {"machine_telemetry", "telemetry_history", "machine_state", "machine_names", "machine_trust", "machine_wake", "machine_disks", "machine_about", "rule_exceptions", "enrolled_machines", "assignment_machines", "software_declined", "alerts", "alert_silences", "machine_lines", "help_requests", "machine_admin_terms"}) {
                 const std::string of = std::string("SELECT COUNT(*) FROM ") + table + " WHERE machine = ?";
                 REQUIRE_MESSAGE(s.count(of.c_str(), {Store::kMachine}) == 0, table);
                 REQUIRE_MESSAGE(s.count(of.c_str(), {Store::kOther}) > 0, table);

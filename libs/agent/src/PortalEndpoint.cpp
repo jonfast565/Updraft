@@ -33,7 +33,7 @@ void PortalEndpoint::engineEvent(const std::string &name, const Json &params)
 {
     static const std::set<std::string, std::less<>> changes{"softwareChanged", "stateChanged", "policyUpdated", "jobFinished"};
     if (changes.contains(name)) m_server.broadcast("portalChanged", Json::Object{});
-    if (name == "healthChanged" || name == "servicesChanged" || name == "helpChanged") return m_server.broadcast(name, Json::Object{});
+    if (name == "healthChanged" || name == "servicesChanged" || name == "helpChanged" || name == "rightsChanged") return m_server.broadcast(name, Json::Object{});
     if (name == "softwareIcon") m_server.broadcast("portalIcon", params);
     if (name != "jobProgress") return;
     m_server.broadcast("portalProgress", Json().set("id", params["product"]).set("phase", params["phase"]).set("progress", params["progress"]).set("remaining", params["remaining"]));

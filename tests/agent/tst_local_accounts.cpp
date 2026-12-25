@@ -257,6 +257,22 @@ struct TstLocalAccounts {
         for (const auto &a : r.accounts) REQUIRE_MESSAGE((a.enabled != Is::Unknown && a.admin != Is::Unknown), a.name);
 #endif
     }
+
+    // Whoever had the rights for a time may have used them: what was given goes, and what they added is seen.
+    void aTimeEndsOnLinux()
+    {
+        Linux box;
+        const auto end = [&] { LinuxAccounts s = box.system(); const auto o = AccountSystem::endTerm(s, "bob", false); return o.outcome + (o.code.empty() ? "" : " " + o.code); };
+        UPDRAFT_COMPARE(end(), std::string("applied unchanged"));
+        UPDRAFT_COMPARE(box.change(Op::Admin, "bob"), std::string("applied"));
+        UPDRAFT_COMPARE(end(), std::string("applied"));
+        UPDRAFT_COMPARE(box.change(Op::Admin, "bob"), std::string("applied"));
+        box.put("/etc/sudoers.d/mine", "bob ALL=(ALL) ALL\n");
+        UPDRAFT_COMPARE(end(), std::string("failed sudo-rules"));
+        REQUIRE(Text::contains(box.text("/etc/group"), "sudo:x:27:anna\n"));      // the group is gone all the same
+        box.put("/etc/sudoers.d/mine", "bob ALL=(ALL) /bin/ls\n");
+        UPDRAFT_COMPARE(end(), std::string("failed sudo-rules"));
+    }
 };
 
 UPDRAFT_CASE(TstLocalAccounts, whatIsSentIsReadBack)
@@ -268,3 +284,4 @@ UPDRAFT_CASE(TstLocalAccounts, whatIsNeverDone)
 UPDRAFT_CASE(TstLocalAccounts, macOs)
 UPDRAFT_CASE(TstLocalAccounts, changesTakeTurns)
 UPDRAFT_CASE(TstLocalAccounts, thisMachine)
+UPDRAFT_CASE(TstLocalAccounts, aTimeEndsOnLinux)

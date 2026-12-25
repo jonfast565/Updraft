@@ -4,6 +4,8 @@
 #include "updraft/base/Text.h"
 #include "updraft/model/ComputerDetails.h"
 #include "updraft/model/AccountReport.h"
+#include "updraft/model/AdminTerm.h"
+#include "updraft/fleet/AccountChange.h"
 #include "updraft/model/DiskReport.h"
 
 #include <algorithm>
@@ -133,6 +135,31 @@ void MachineChanges::accounts(const Json &entry, std::vector<Heard> *out)
     out->push_back(std::move(h));
 }
 
+// Times as administrator are events, not a state: each begins and ends in the history, the first ones and those that were over before
+// anybody heard of them, too.
+void MachineChanges::terms(const Json &entry, const std::string &now) const
+{
+    using updraft::AdminTerm;
+    const std::string &machine = entry["machine"].asString();
+    bool any = false;
+    const Known before = known(machine, "terms", &any);
+    Known after;
+    std::vector<Change> changes;
+    for (const AdminTerm &t : AdminTerm::readAll(entry["terms"]).value_or(std::vector<AdminTerm>{})) {
+        const auto was = before.items.find(t.id);
+        const std::string item = "rights." + t.account;
+        const std::string given = FleetFields::left("for " + updraft::fleet::AccountChange::howLong(int(t.minutes)) + (t.how == "ahead" ? ", allowed beforehand" : t.by.empty() ? "" : ", allowed by " + t.by) + (t.why.empty() ? "" : ": " + t.why), 200);
+        std::string added;
+        for (const std::string &n : t.added) added += (added.empty() ? ", new administrators: " : ", ") + n;
+        const std::string state = t.state == AdminTerm::State::Ended ? FleetFields::left("ended (" + t.end + ")" + added, 200) : t.state == AdminTerm::State::Kept ? "not taken back (" + t.trouble + ")" : "running";
+        after.items[t.id] = state;
+        if (was == before.items.end()) changes.push_back({item, {}, given});
+        if (state != "running" && (was == before.items.end() || was->second != state)) changes.push_back({item, given, state});
+    }
+    if (!(after == before)) keep(machine, "terms", after);
+    add(machine, "terms", changes, now);
+}
+
 // Only system packages: products are in the state already. With facts about packages (telemetry) those say it better.
 void MachineChanges::software(const Json &entry, std::vector<Heard> *out) const
 {
@@ -180,6 +207,7 @@ std::vector<MachineChanges::Change> MachineChanges::between(Known *known, const 
 void MachineChanges::note(const Json &entry, const std::string &now) const
 {
     const std::string &machine = entry["machine"].asString();
+    if (entry["type"].asString() == "admin_terms") return terms(entry, now);
     for (const Heard &h : read(entry)) {
         if (h.off) { forget(machine, h.source, true); continue; }
         bool any = false;

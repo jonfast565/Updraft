@@ -225,7 +225,7 @@ bool RingSigner::signCommands(const std::vector<std::string> &machines, const Re
         return false;
     }
     const std::string key = fleet::KeyFingerprint::of(fleet::CommandSigner::publicKeyOf(r.secretKey)), account = fleet::Signer::of(r.trust, key).account;
-    if (out->error = fleet::Rights::signingProblem(r.trust, c.command.action, key, false); !out->error.empty()) return false;
+    if (out->error = fleet::Rights::signingProblem(r.trust, c.command.action, key, false, c.command.unusuallyLong()); !out->error.empty()) return false;
     std::int64_t serial = r.lastSerial;
     for (std::size_t from = 0; from < machines.size(); from += kMachinesPerCommand) {
         fleet::CommandTarget target;

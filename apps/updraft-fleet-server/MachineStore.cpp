@@ -1,6 +1,7 @@
 #include "MachineStore.h"
 #include "ComplianceHistory.h"
 #include "AccountStore.h"
+#include "AdminTermStore.h"
 #include "DiskStore.h"
 #include "SoftwareStore.h"
 #include "WakeStore.h"
@@ -176,6 +177,12 @@ void MachineStore::addAccounts(std::map<std::string, Row> &rows, const std::stri
         if (row == rows.end()) continue;
         for (const auto &[key, value] : accounts.facts()) row->second.facts[key] = value;
         row->second.accounts = accounts.toJson();
+    }
+    for (const auto &[id, terms] : AdminTermStore(m_db).all(only)) {
+        const auto row = rows.find(id);
+        if (row == rows.end()) continue;
+        row->second.adminTerms = Json(Json::Array{});
+        for (const updraft::AdminTerm &t : terms) row->second.adminTerms.push(t.toJson());
     }
 }
 
@@ -374,6 +381,7 @@ Json MachineStore::toJson(const Row &r, TimePoint now, const std::vector<Complia
     if (detail) o.set("facts", objectOf(r.facts)).set("findings", findings);
     if (detail && !r.disks.isNull()) o.set("disks", r.disks);
     if (detail && !r.accounts.isNull()) o.set("accounts", r.accounts);
+    if (detail && !r.adminTerms.isNull()) o.set("admin_terms", r.adminTerms);
     o.set("host_groups", Json::Array(r.groups.begin(), r.groups.end()));
     if (!r.hostname.empty()) o.set("hostname", r.hostname);
     o.set("id", r.id).set("interval_minutes", r.intervalMinutes);

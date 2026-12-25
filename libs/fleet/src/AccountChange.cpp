@@ -30,12 +30,19 @@ std::string AccountChange::nameProblem(std::string_view name)
     return AccountReport::validName(name) ? std::string() : "That is not the name of a local account";
 }
 
+std::string AccountChange::howLong(int minutes)
+{
+    const auto of = [](int n, const char *unit) { return std::to_string(n) + ' ' + unit + (n == 1 ? "" : "s"); };
+    if (minutes % (24 * 60) == 0) return of(minutes / (24 * 60), "day");
+    return minutes % 60 == 0 ? of(minutes / 60, "hour") : of(minutes, "minute");
+}
+
 std::string AccountChange::describe() const
 {
     switch (op) {
     case Op::Lock: return "Lock " + name;
     case Op::Unlock: return "Unlock " + name;
-    case Op::Admin: return "Make " + name + " an administrator";
+    case Op::Admin: return "Make " + name + " an administrator " + (minutes ? *minutes == 0 ? "for good" : "for " + howLong(*minutes) : "(for how long is missing)");
     case Op::NoAdmin: return "Take administrator rights from " + name;
     }
     return {};
@@ -69,15 +76,24 @@ bool AccountChange::read(const Json &o, AccountChange *out, std::string *why)
 {
     const auto reject = [why](std::string text) { if (why) *why = std::move(text); return false; };
     if (!o.isObject()) return reject("local_account must be an object");
-    for (const auto &[key, v] : o.object()) if (key != "do" && key != "name") return reject("local_account: unknown field " + key);
+    for (const auto &[key, v] : o.object()) if (key != "do" && key != "name" && key != "minutes") return reject("local_account: unknown field " + key);
     const auto op = o["do"].isString() ? opFrom(o["do"].asString()) : std::nullopt;
     if (!op) return reject("local_account.do must be lock, unlock, admin or no-admin");
     if (!o["name"].isString()) return reject("local_account needs a name");
     if (std::string bad = nameProblem(o["name"].asString()); !bad.empty()) return reject(std::move(bad));
-    *out = {*op, o["name"].asString()};
+    const Json &m = o["minutes"];
+    if (*op != Op::Admin && !m.isNull()) return reject("local_account.minutes belongs to admin");
+    if (*op == Op::Admin && (!m.isNumber() || m.asNumber() != double(m.asInt()) || (m.asInt() != 0 && !validMinutes(m.asInt())))) return reject("local_account.minutes must be 0 (for good) or 15 and more, at most ten years");
+    *out = {*op, o["name"].asString(), std::nullopt};
+    if (*op == Op::Admin) out->minutes = int(m.asInt());
     return true;
 }
 
-Json AccountChange::toJson(const AccountChange &c) { return Json().set("do", opName(c.op)).set("name", c.name); }
+Json AccountChange::toJson(const AccountChange &c)
+{
+    Json o = Json().set("do", opName(c.op)).set("name", c.name);
+    if (c.minutes) o.set("minutes", *c.minutes);
+    return o;
+}
 
 } // namespace updraft::fleet

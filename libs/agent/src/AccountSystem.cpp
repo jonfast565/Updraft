@@ -26,6 +26,23 @@ AccountSystem::Outcome AccountSystem::carryOut(AccountSystem &system, const Chan
     return c.done(system.read()) ? Outcome{"applied", {}} : Outcome{"failed", "not-changed"};
 }
 
+AccountSystem::Outcome AccountSystem::endTerm(AccountSystem &system, const std::string &name, bool alone)
+{
+    const AccountReport before = system.read();
+    if (!before.reason.empty()) return {"failed", before.reason};
+    const auto *a = before.find(name);
+    if (!a) return before.whole ? Outcome{"applied", "no-account"} : Outcome{"failed", "no-account"};
+    if (a->fixed != Fixed::No) return {"refused", a->fixed == Fixed::Own ? "own-account" : "system-account"};
+    if (a->admin == Is::No) return {"applied", "unchanged"};
+    const bool another = std::any_of(before.accounts.begin(), before.accounts.end(), [a](const auto &o) { return &o != a && o.enabled == Is::Yes && o.admin == Is::Yes; });
+    if (!another && !alone) return {"refused", "last-admin"};
+    const std::string why = system.takeBack(name);
+    const AccountReport after = system.read();
+    const auto *now = after.find(name);
+    if (now && now->admin == Is::No) return {"applied", {}};
+    return {"failed", why.empty() ? now && now->admin == Is::Unknown ? "admin-unknown" : "not-changed" : why};
+}
+
 std::string AccountSystem::toolProblem(const base::Process::Outcome &o)
 {
     if (!o.started) return "no-tool";
