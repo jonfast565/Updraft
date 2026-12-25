@@ -17,7 +17,7 @@ public:
     // Whether this is the machine-wide agent. Being served by the system is not enough: on macOS launchd, which is root, holds
     // the sockets of a user's own jobs too. It must be the machine-wide name, and (POSIX) a socket file only root can make.
     static bool isSystemAgent(const std::string &name, const Peer &server);
-    static bool isSystemName(const std::string &name);   // the machine-wide agent's socket, or its desktop, restart or portal one
+    static bool isSystemName(const std::string &name);   // the machine-wide agent's socket, or its desktop, restart, portal or messages one
     // Why a socket name must not be used ("" = fine): POSIX, a bare name that would land in a folder everyone can write.
     static std::string nameProblem(const std::string &name);
 };

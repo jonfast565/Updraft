@@ -39,7 +39,7 @@ Nothing on the image is started. The agent copies the one application on it into
   is kept once, in `applications/<product>/replaced` in the agent's state folder.
 - An application whose **file name** changes with its version is installed beside the old one.
 
-**Order when you start using it:** update `updraft-fleet-server` first (an older one doesn't know the reason `in-use`), then the agents, then publish the first
+**Order when you start using it:** update `updraftfleetd` first (an older one doesn't know the reason `in-use`), then the agents, then publish the first
 `.dmg`. An agent that doesn't know the type refuses the whole manifest.
 
 For your own software an `.upkg` stays the better choice: smaller updates, a journal, and rollback of everything it did.

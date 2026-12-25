@@ -131,6 +131,19 @@ lite::Screen::Answer Question::allow(const std::string &what, int seconds)
     return asked && hit == 1 ? Answer::Allowed : Answer::Denied;
 }
 
+bool Question::tell(const std::string &title, const std::string &text, int seconds)
+{
+    Str255 head, body;
+    MacFile::pstring(title, head);
+    MacFile::pstring(text, body);
+    static const ModalFilterUPP waits = NewModalFilterUPP(&Patience::filter);
+    InitCursor();
+    const platinum::AlertButtons buttons = {false, false, UniversalProcPtr(waits), "\pOK", nullptr, nullptr, 1, 0, 0};
+    short hit = 0;
+    Patience::begin(seconds);
+    return platinum::StandardAlert(platinum::kNoteAlert, head, body, &buttons, &hit) == noErr && !Patience::over();
+}
+
 bool Question::ask(Action action, const lite::Contents::Question &question, const Clock &now, std::string *answer)
 {
     if (!question.line) return confirm(question);

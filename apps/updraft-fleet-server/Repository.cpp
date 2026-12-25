@@ -293,12 +293,12 @@ Repository::Answer Repository::take(const std::string &id, const std::string &n,
     if (!Text::toInt64(n, &number) || number < 0 || number >= std::int64_t(it->second.files.size()) || !Text::toInt64(at, &from)) return no(400, "expected /admin/uploads/<id>/<file>?at=<bytes>");
     const auto &[name, sha256] = it->second.files[std::size_t(number)];
     const auto found = m_files.find(sha256);
-    if (found == m_files.end()) return no(404, "It went into another release meanwhile. Begin it again.");
+    if (found == m_files.end()) return no(404, "It was used by another release. Start it again.");
     File &f = found->second;
     it->second.touched = now;
     const auto state = [&f](int status, bool ok) { return Answer{status, Json().set("have", f.have).set("ready", f.ready).set("ok", ok)}; };
     if (f.ready) return state(200, true);
-    if (from != f.have) { Answer a = state(409, false); a.body.set("message", "that is not where it stopped"); return a; }
+    if (from != f.have) { Answer a = state(409, false); a.body.set("message", "wrong upload offset"); return a; }
     if (std::int64_t(bytes.size()) > f.size - f.have) return no(400, "that is more than the manifest says");
     if (!bytes.empty())
         if (const std::string why = append(&f, incoming(sha256), bytes); !why.empty()) return no(507, why);

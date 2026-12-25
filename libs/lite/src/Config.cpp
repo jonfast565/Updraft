@@ -27,7 +27,7 @@ public:
 
     std::optional<Config> read(std::string *error)
     {
-        static constexpr bool (Reader::*kSteps[])() = {&Reader::keys, &Reader::source, &Reader::policy, &Reader::software, &Reader::fleet, &Reader::scripts, &Reader::collect, &Reader::desktop, &Reader::times, &Reader::proxy, &Reader::products};
+        static constexpr bool (Reader::*kSteps[])() = {&Reader::keys, &Reader::source, &Reader::policy, &Reader::software, &Reader::fleet, &Reader::scripts, &Reader::collect, &Reader::desktop, &Reader::messages, &Reader::times, &Reader::proxy, &Reader::products};
         for (const auto step : kSteps) {
             if ((this->*step)()) continue;
             *error = m_error;
@@ -85,7 +85,7 @@ private:
     bool keys()
     {
         return known(m_o, "config", {"root_certificate", "source", "policy_path", "min_policy_serial", "machine_id", "host_groups", "categories", "install_mode",
-                                     "applications", "external_installers", "portal", "products", "install_schedule", "maintenance_window", "proxy", "report", "scripts", "collect", "desktop", "enrol_code", "locks"})
+                                     "applications", "external_installers", "portal", "products", "install_schedule", "maintenance_window", "proxy", "report", "scripts", "collect", "desktop", "messages", "enrol_code", "locks"})
                && applications();
     }
 
@@ -174,6 +174,18 @@ private:
         return true;
     }
 
+    bool details(const Json &report)
+    {
+        m_c.report.details = m_c.report.identify;
+        return flag(report["details"], "report.details", &m_c.report.details);
+    }
+
+    bool messages()
+    {
+        const Json &o = m_o["messages"];
+        return o.isNull() || (known(o, "messages", {"enabled"}) && flag(o["enabled"], "messages.enabled", &m_c.messages));
+    }
+
     bool fleet()
     {
         std::string why;
@@ -181,8 +193,8 @@ private:
         if (!why.empty()) return fail(why);
         const Json &r = m_o["report"];
         if (r.isNull()) return m_o["enrol_code"].isNull() || fail("enrol_code is for a fleet server: name it in report.url");
-        if (!known(r, "report", {"url", "state", "telemetry", "identify", "commands", "software", "requests"}) || !flag(r["identify"], "report.identify", &m_c.report.identify) || !flag(r["software"], "report.software", &m_c.report.software) || !flag(r["requests"], "report.requests", &m_c.report.requests)
-            || !flag(r["commands"], "report.commands", &m_c.report.commands) || !flag(r["state"], "report.state", &m_c.report.state) || !flag(r["telemetry"], "report.telemetry", &m_c.report.telemetry)) return false;
+        if (!known(r, "report", {"url", "state", "telemetry", "identify", "details", "commands", "software", "requests"}) || !flag(r["identify"], "report.identify", &m_c.report.identify) || !flag(r["software"], "report.software", &m_c.report.software) || !flag(r["requests"], "report.requests", &m_c.report.requests)
+            || !details(r) || !flag(r["commands"], "report.commands", &m_c.report.commands) || !flag(r["state"], "report.state", &m_c.report.state) || !flag(r["telemetry"], "report.telemetry", &m_c.report.telemetry)) return false;
         if (r["url"].isNull()) return true;
         const auto server = Address::parse(r["url"].asString(), m_paths, &why);
         if (!server || server->kind() != Address::Kind::Http || !server->path().empty()) return fail("report.url must be the server's address for old clients, such as http://192.0.2.10:8446");
@@ -278,7 +290,7 @@ private:
 
 const std::vector<std::string_view> &Config::followed()
 {
-    static const std::vector<std::string_view> all = {"host_groups", "categories", "install_mode", "install_schedule", "maintenance_window", "report.state", "report.telemetry", "report.identify", "products", "source.url",
+    static const std::vector<std::string_view> all = {"host_groups", "categories", "install_mode", "install_schedule", "maintenance_window", "report.state", "report.telemetry", "report.identify", "report.details", "messages.enabled", "products", "source.url",
                                                         "external_installers.enabled", "portal.enabled", "report.software", "report.requests",
                                                         "report.commands", "scripts.enabled", "scripts.interpreters", "scripts.max_output_kib", "collect.enabled", "collect.max_kib", "collect.entries",
                                                         "desktop.enabled", "desktop.control", "desktop.ask", "desktop.max_minutes", "desktop.max_fps"};

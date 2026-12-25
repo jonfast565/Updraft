@@ -6,6 +6,7 @@
 
 #include "updraft/fleet/Signers.h"
 #include "updraft/base/Text.h"
+#include "updraft/model/ComputerDetails.h"
 #include "updraft/fleet/MachineTags.h"
 #include "updraft/fleet/Presence.h"
 
@@ -56,6 +57,7 @@ bool MachineStore::createTables(std::string *err) const
             machine TEXT PRIMARY KEY, received TEXT NOT NULL, platform TEXT, agent TEXT, host_groups TEXT, label TEXT,
             hostname TEXT, interval_min INTEGER, facts TEXT NOT NULL))") &&
         m_db.execute("CREATE TABLE IF NOT EXISTS machine_names (machine TEXT PRIMARY KEY, label TEXT NOT NULL, hostname TEXT NOT NULL)") &&
+        m_db.execute("CREATE TABLE IF NOT EXISTS machine_details (machine TEXT PRIMARY KEY, details TEXT NOT NULL, seen_from TEXT NOT NULL, seen_at TEXT NOT NULL)") &&
         m_db.execute("CREATE TABLE IF NOT EXISTS machine_trust (machine TEXT PRIMARY KEY, received TEXT NOT NULL, keys TEXT NOT NULL)") &&
         m_db.execute(R"(CREATE TABLE IF NOT EXISTS telemetry_history (
             id $ID, machine TEXT NOT NULL, metric TEXT NOT NULL, ts TEXT NOT NULL, value $REAL NOT NULL))") &&
@@ -94,6 +96,34 @@ bool MachineStore::storeName(const Json &report) const
     const std::string &machine = report["machine"].asString(), &label = report["label"].asString(), &hostname = report["hostname"].asString();
     if (label.empty() && hostname.empty()) return m_db.execute("DELETE FROM machine_names WHERE machine = ?", {machine});
     return m_db.execute("INSERT INTO machine_names(machine, label, hostname) VALUES (?,?,?) ON CONFLICT(machine) DO UPDATE SET label = excluded.label, hostname = excluded.hostname", {machine, label, hostname});
+}
+
+bool MachineStore::validDetails(const Json &report) { return report["computer"].isNull() || updraft::ComputerDetails::read(report["computer"]); }
+
+bool MachineStore::storeDetails(const Json &report, const std::string &now) const
+{
+    const std::string &machine = report["machine"].asString();
+    if (report["computer"].isNull()) return m_db.execute("DELETE FROM machine_details WHERE machine = ?", {machine});
+    return m_db.execute("INSERT INTO machine_details(machine, details, seen_from, seen_at) VALUES (?,?,'',?) ON CONFLICT(machine) DO UPDATE SET details = excluded.details", {machine, report["computer"].dump(), now});
+}
+
+void MachineStore::seenFrom(const std::string &machine, const std::string &address, const std::string &now) const
+{
+    m_db.execute("UPDATE machine_details SET seen_from = ?, seen_at = ? WHERE machine = ?", {address, now, machine});
+}
+
+// Its texts are facts too, so that rules and smart groups can ask for them.
+void MachineStore::addDetails(std::map<std::string, Row> &rows) const
+{
+    const auto all = m_db.query("SELECT machine, details, seen_from, seen_at FROM machine_details");
+    for (const updraft::db::Row &q : all ? *all : updraft::db::Rows{}) {
+        const auto row = rows.find(q.text(0));
+        const auto details = Json::parse(q.text(1));
+        if (row == rows.end() || !details || !details->isObject()) continue;
+        for (const auto &[key, value] : details->object()) if (value.isString()) row->second.facts["computer." + key] = value;
+        row->second.computer = *details;
+        if (!q.text(2).empty()) row->second.computer.set("seen_from", q.text(2)).set("seen_at", q.text(3));
+    }
 }
 
 void MachineStore::addNames(std::map<std::string, Row> &rows) const
@@ -209,6 +239,7 @@ std::vector<MachineStore::Row> MachineStore::loadRows() const
     addTelemetry(rows);
     addSnapshots(rows);
     addNames(rows);
+    addDetails(rows);
     addTrust(rows);
     addSoftware(rows);
     addAbout(rows);
@@ -263,6 +294,7 @@ Json MachineStore::toJson(const Row &r, TimePoint now, const std::vector<Complia
     o.set("host_groups", Json::Array(r.groups.begin(), r.groups.end()));
     if (!r.hostname.empty()) o.set("hostname", r.hostname);
     o.set("id", r.id).set("interval_minutes", r.intervalMinutes);
+    if (!r.computer.isNull()) o.set("computer", r.computer);
     if (!r.trust.isNull()) o.set("trust", r.trust);
     if (!r.software.isNull()) o.set("software", r.software);
     if (!r.label.empty()) o.set("label", r.label);

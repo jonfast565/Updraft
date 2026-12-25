@@ -113,7 +113,7 @@ std::string IdToken::checkTimes(const Json &c, const Expect &e)
     const auto exp = c["exp"].integer(), iat = c["iat"].integer();
     if (!exp || !iat) return "the ID token has no times";
     if (e.now - e.skew >= *exp) return "the ID token has expired";
-    if (*iat > e.now + e.skew) return "the ID token is from the future";
+    if (*iat > e.now + e.skew) return "the ID token has a future date";
     if (!c["nbf"].isNull() && (!c["nbf"].integer() || *c["nbf"].integer() > e.now + e.skew)) return "the ID token is not valid yet";
     return {};
 }

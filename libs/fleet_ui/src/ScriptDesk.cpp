@@ -86,12 +86,15 @@ void ScriptDesk::answered(const From &from, const ScriptRunRequest &r, const Con
     if (c.answer == Answer::Stage) return stage(from, r);
     if (c.answer != Answer::Run || m_sending) return;
     if (!c.key.none()) m_console.rememberKey(c.key);
-    send(from, r, c.key, c.leaveOut);
+    ScriptRunRequest confirmed = r;
+    confirmed.schedule = c.schedule;
+    send(from, confirmed, c.key, c.leaveOut);
 }
 
 void ScriptDesk::send(const From &from, const ScriptRunRequest &r, const keys::KeyRef &key, bool leaveOut)
 {
-    const auto built = PushPlanner::buildScript(r.script, r.target, QDateTime::currentDateTimeUtc(), nextFloor(), r.validMinutes);
+    auto built = PushPlanner::buildScript(r.script, r.target, QDateTime::currentDateTimeUtc(), nextFloor(), r.validMinutes);
+    if (r.schedule) built = fleet::CommandBuilder::scheduled(std::move(built), *r.schedule);
     if (!built.command) { m_console.notice(QString::fromStdString(built.error), Tone::Danger); return; }
     m_sending = true;
     m_serial = built.command->serial;

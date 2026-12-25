@@ -64,6 +64,11 @@ public:
     // A run-script command; the script is checked again by the codec before it is returned.
     static BuiltCommand buildScript(const Script &script, const CommandTarget &target, base::TimePoint now, std::int64_t lastSerial,
                                     int validForMinutes = 24 * 60);
+    // The same with times of its own (TaskSchedule), counted from when the command is issued.
+    static BuiltCommand scheduled(BuiltCommand script, const TaskSchedule &schedule);
+    // A message for the people at the machines. A machine nobody uses in that time never shows it.
+    static BuiltCommand buildMessage(const UserMessage &message, const CommandTarget &target, base::TimePoint now, std::int64_t lastSerial,
+                                     int validForMinutes = 24 * 60);
     // `sent` once more, for `target` and valid as long as it was: a new id, serial and times. Only what makes sense twice.
     static bool repeatable(CommandAction a);
     static BuiltCommand again(const Command &sent, const CommandTarget &target, base::TimePoint now, std::int64_t lastSerial);

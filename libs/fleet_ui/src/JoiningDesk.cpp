@@ -316,7 +316,7 @@ void JoiningDesk::shut()
 void JoiningDesk::again()
 {
     if (!machine() || !whyNotAgain().isEmpty() || !m_ask) return;
-    m_ask({tr("Let %1 join again?").arg(name()), tr("Its key stops counting now. It needs a new code, and has to be vouched for again."), tr("Let join again")},
+    m_ask({tr("Let %1 join again?").arg(name()), tr("Its key stops working now. It needs a new code, and has to be vouched for again."), tr("Let join again")},
           [this, id = id()] { desk()->setAccess({id}, QStringLiteral("again")); });
 }
 

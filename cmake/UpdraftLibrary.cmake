@@ -15,11 +15,8 @@ function(updraft_add_library name)
   set_target_properties(${target} PROPERTIES
     CXX_VISIBILITY_PRESET hidden
     VISIBILITY_INLINES_HIDDEN ON)
-  # Only our own programs use them. There a version would make links beside the file, and a package neither carries a link nor writes over
-  # one, so the agent could not update itself.
-  if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT HAIKU)
-    set_target_properties(${target} PROPERTIES VERSION ${PROJECT_VERSION} SOVERSION 0)
-  endif()
+  # Only our own programs use them, so they have no version: it would make links beside the file, and a package neither carries a link nor
+  # writes over one. The agent could not update itself.
 
   set(export_dir "${CMAKE_CURRENT_BINARY_DIR}/include")
   generate_export_header(${target}

@@ -2,7 +2,7 @@ add_executable(updraft main.cpp)
 target_link_libraries(updraft PRIVATE Updraft::ui Updraft::ui_style Updraft::agent Updraft::io_qt Qt6::Widgets)
 updraft_app_icon(updraft NAME Updraft TITLE "Updraft" DESKTOP "${CMAKE_CURRENT_SOURCE_DIR}/updraft.desktop")
 if(APPLE)
-  set_target_properties(updraft PROPERTIES MACOSX_BUNDLE ON MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/Info.plist.in"
+  set_target_properties(updraft PROPERTIES OUTPUT_NAME "Updraft" MACOSX_BUNDLE ON MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/Info.plist.in"
                                            MACOSX_BUNDLE_ICON_FILE Updraft.icns)
 endif()
 if(WIN32)

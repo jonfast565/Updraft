@@ -118,7 +118,7 @@ ProxmoxHost::Place ProxmoxHost::find(const std::string &text) const
         const std::string path = "/nodes/" + node + "/qemu/" + std::to_string(id->vmid);
         const auto config = m_api.get(path + "/config");
         if (!config.ok()) return {{}, {}, config.error, {}};
-        if (uuidFrom(config.data["smbios1"].asString()) != id->uuid) return {{}, {}, "the VM with this number is another one now, so it was left alone", {}};
+        if (uuidFrom(config.data["smbios1"].asString()) != id->uuid) return {{}, {}, "this number now belongs to another VM, so it was not touched", {}};
         return {path, node, {}, config.data};
     }
     return {{}, {}, "Proxmox shows this token no such VM", {}};

@@ -26,7 +26,9 @@ QString SentCommand::describe(const QJsonObject &c)
     if (action == u"restart") return QStringLiteral("Restart the machine");
     if (action == u"wake") return QStringLiteral("Wake %1").arg(c.value(u"subject").toString());
     if (action == u"collect") return QStringLiteral("Collect files: %1").arg(c.value(u"subject").toString());
-    if (action == u"run-script") return QStringLiteral("Run a script");
+    const QString subject = c.value(u"subject").toString();
+    if (action == u"run-script") return subject.isEmpty() ? QStringLiteral("Run a script") : QStringLiteral("Scheduled script: %1").arg(subject);
+    if (action == u"message") return QStringLiteral("Message: %1").arg(subject);
     if (action == u"fetch") return QStringLiteral("Download %1").arg(c.value(u"file").toString());
     if (action == u"netboot") {
         const QString hosts = c.value(u"hosts").toString();

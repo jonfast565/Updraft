@@ -17,6 +17,7 @@
 #include "Login.h"
 #include "PackagesOption.h"
 #include "ScriptOption.h"
+#include "TimesOption.h"
 #include "SealedCommand.h"
 #include "WakeCommand.h"
 #include "WindowsFiles.h"
@@ -235,14 +236,34 @@ public:
         return m_p.isSet("fail-on-noncompliant") && anyFail ? kFail : kOk;
     }
 
+    int runs() const
+    {
+        std::string why, query = m_p.isSet("machine") ? m_p.values("machine").front() : std::string();
+        const auto r = m_admin.call("GET", "/admin/commands/" + m_p.value("command") + "/runs", {}, &why, query.empty() ? std::map<std::string, std::string>() : std::map<std::string, std::string>{{"machine", query}});
+        if (!r) return fail(why);
+        if (m_p.isSet("json")) { std::cout << r->dump() << "\n"; return kOk; }
+        std::cout << (*r)["name"].asString() << "\n";
+        if ((*r)["runs"].size() == 0) std::cout << "it has not run yet\n";
+        for (const Json &x : (*r)["runs"].array())
+            std::cout << x["received"].asString() << "  " << x["machine"].asString() << "  " << x["outcome"].asString() << (x["code"].asString().empty() ? "" : " (" + x["code"].asString() + ")") << "  " << x["command"].asString() << "\n";
+        return kOk;
+    }
+
     int push() const
     {
         using namespace updraft::fleet;
         const auto action = CommandCodec::actionFromName(m_p.value("action"));
-        if (!action) { std::cerr << "error: --action must be install, rollback, uninstall, check-now, pause, resume, run-script, fetch, netboot, packages, vm, job, macro, restart, collect or wake\n"; return kUsage; }
+        if (!action) { std::cerr << "error: --action must be install, rollback, uninstall, check-now, pause, resume, run-script, fetch, netboot, packages, vm, job, macro, restart, collect, wake or message\n"; return kUsage; }
         if (const std::string bad = ResultsCommand::badOptions(m_p); !bad.empty()) { std::cerr << "error: " << bad << "\n"; return kUsage; }
         Script script;
         if (*action == CommandAction::RunScript && !readScript(&script)) return kUsage;
+        std::optional<TaskSchedule> times;
+        if (std::string bad; TimesOption::wanted(m_p)) {
+            times = *action == CommandAction::RunScript ? TimesOption::read(m_p, updraft::base::Time::now(), &bad) : std::nullopt;
+            if (!times) { std::cerr << "error: " << (bad.empty() ? "only a script can run at times of its own" : bad) << "\n"; return kUsage; }
+        }
+        UserMessage message;
+        if (std::string bad; *action == CommandAction::Message && !MessageOption::read(m_p, &message, &bad)) { std::cerr << "error: " << bad << "\n"; return kUsage; }
         Fetch fetch;
         if (*action == CommandAction::Fetch && !readFetch(&fetch)) return kUsage;
         Netboot netboot;
@@ -283,7 +304,9 @@ public:
         if (script_ && !sealed) return fail(why);
         const auto buildClear = [&](std::int64_t last) {
             const auto now = updraft::base::Time::now();
+            if (times) return CommandBuilder::scheduled(CommandBuilder::buildScript(script, target, now, last, minutes), *times);
             return *action == CommandAction::RunScript ? CommandBuilder::buildScript(script, target, now, last, minutes)
+                : *action == CommandAction::Message                ? CommandBuilder::buildMessage(message, target, now, last, minutes)
                 : *action == CommandAction::Fetch                  ? CommandBuilder::buildFetch(fetch, target, now, last, minutes)
                 : *action == CommandAction::Netboot                ? CommandBuilder::buildNetboot(netboot, target, now, last, minutes)
                 : *action == CommandAction::Packages               ? CommandBuilder::buildPackages(packages, target, now, last, minutes)
@@ -322,7 +345,8 @@ public:
         say << "queued " << (*sent)["id"].asString() << " (serial " << built.command->serial << "); machines pick it up at their next report\n";
         if (*action == CommandAction::Job) say << "the agent answers under " << (*sent)["id"].asString() << "; the work's own result shows under " << job.command << "\n";
         if (first) return afterPush(*first, (*sent)["id"].asString(), *reader);
-        if (*action != CommandAction::CheckNow && *action != CommandAction::Pause && *action != CommandAction::Resume && *action != CommandAction::Job && *action != CommandAction::Wake) say << "follow it: updraftctl fleet output --server " << Text::shellQuote(m_p.value("server")) << " --command " << (*sent)["id"].asString() << " --machine " << oneMachine(target) << " --follow\n";
+        if (times) say << "runs " << times->describe() << ", in each machine's own time; see how: updraftctl fleet runs --server " << Text::shellQuote(m_p.value("server")) << " --command " << (*sent)["id"].asString() << "\n";
+        if (!times && *action != CommandAction::Message && *action != CommandAction::CheckNow && *action != CommandAction::Pause && *action != CommandAction::Resume && *action != CommandAction::Job && *action != CommandAction::Wake) say << "follow it: updraftctl fleet output --server " << Text::shellQuote(m_p.value("server")) << " --command " << (*sent)["id"].asString() << " --machine " << oneMachine(target) << " --follow\n";
         if (*action == CommandAction::Collect) say << "then save them: updraftctl fleet files --server " << Text::shellQuote(m_p.value("server")) << " --command " << (*sent)["id"].asString() << " --machine " << oneMachine(target) << (updraft::keys::SigningKey::available({}) ? "" : " --key FILE") << " --out FILE.tar\n";
         if (*action == CommandAction::Macro) say << "it runs only on machines that report within " << minutes << " minute(s); --valid-for changes that\n";
         if (m_p.isSet("wait")) return ResultsCommand::afterPush(m_p, (*sent)["id"].asString(), reader);
@@ -961,6 +985,9 @@ const char *const kUsageText =
     "       updraftctl fleet vm example --hypervisor fusion|utm|libvirt|hyperv|tart|virtualbox|proxmox --dir DIR [--guest debian|windows]\n"
     "       updraftctl fleet rollout create|edit|list|show|advance|recall|delete ...   (staged rings; see updraftctl fleet rollout --help)\n"
     "       updraftctl fleet output --server URL --token T (--command ID | --log ID) --machine ID [--follow] [--key FILE]\n"
+    "       updraftctl fleet push ... --action run-script --script FILE --name NAME --at 03:00 [--on mon,fri] --until 2027-01-31   (or --every MINUTES)\n"
+    "       updraftctl fleet runs --server URL --token T --command ID [--machine ID] [--json]   (how such a script went)\n"
+    "       updraftctl fleet push ... --action message --title TEXT --text TEXT [--urgent]   (for the people at the machines)\n"
     "       updraftctl fleet push ... --action collect --entry NAME ...      (files the machine's owner listed under that name)\n"
     "       updraftctl fleet push ... --action collect --vm NAME ...         (a picture of what that VM's screen shows)\n"
     "       updraftctl fleet files --server URL --token T --command ID --machine ID --key FILE --out FILE.tar   (what collect sent back)\n"
@@ -970,7 +997,7 @@ const char *const kUsageText =
 CommandLine options()
 {
     CommandLine p("updraftctl fleet", "The fleet server's admin API");
-    p.add({"server", "url", "Fleet server base URL (updraft-fleet-server)", ""})
+    p.add({"server", "url", "Fleet server base URL (updraftfleetd)", ""})
         .add({"token", "token", "Admin token (or UPDRAFT_FLEET_TOKEN; without one, your sign-in from fleet login)", ""})
         .add({"product", "name", "Only this product (push: the product to install or roll back)", ""})
         .add({"channel", "name", "Only machines on this channel", ""})
@@ -979,7 +1006,7 @@ CommandLine options()
         .add({"json", "", "Print the server's JSON", ""})
         .add({"csv", "", "machines, compliance: print CSV", ""})
         .add({"fail-on-noncompliant", "", "compliance: exit 1 when any machine fails a rule", ""})
-        .add({"action", "name", "push: install, rollback, uninstall, check-now, pause, resume, run-script, fetch, netboot, packages, vm, job, macro, restart, collect or wake", ""})
+        .add({"action", "name", "push: install, rollback, uninstall, check-now, pause, resume, run-script, fetch, netboot, packages, vm, job, macro, restart, collect, wake or message", ""})
         .add({"version", "x.y.z", "push install: version to install", ""})
         .add({"all", "", "push: every machine", ""})
         .add({"group", "group", "push: machines in this host group (repeatable)", "", {}, true})
@@ -1000,7 +1027,7 @@ CommandLine options()
         .add({"url", "url", "push fetch: where the file is (https, or http to the machine itself)", ""})
         .add({"entry", "name", "push collect: a name in the machine's collect.entries (repeatable)", "", {}, true})
         .add({"out", "file", "files: where to save the archive (.tar)", ""})
-        .add({"name", "file", "push fetch: the file name in the machine's downloads folder (default: from the URL)", ""})
+        .add({"name", "name", "push fetch: the file name in the machine's downloads folder (default: from the URL); push run-script with --at or --every: what to call it", ""})
         .add({"sha256", "hex", "push fetch: the file's SHA-256", ""})
         .add({"size", "bytes", "push fetch: the file's size", ""})
         .add({"from-file", "path", "push fetch: a local copy of the file, for its SHA-256 and size", ""})
@@ -1016,14 +1043,16 @@ CommandLine options()
         .add({"job", "id", "push job: the id of the command whose work it stops, pauses or resumes", ""})
         .add({"mac", "address", "push wake: a hardware address the machine sends wake packets to (repeatable); fleet wake finds it for you", "", {}, true})
         .add({"macro", "file", "push macro: the macro to play (JSON)", ""})
-        .add({"command", "id", "output: the command id push printed", ""})
+        .add({"command", "id", "output, runs: the command id push printed", ""})
         .add({"follow", "", "output: keep printing until the script or install ends", ""})
         .add({"log", "id", "output: an install log id from fleet installs", ""})
         .add({"after", "n", "audit: entries after this number, all of them unless --limit is given (default: the newest 100)", ""})
         .add({"limit", "n", "audit: at most this many entries (1 to 500)", ""})
         .add({"cosign", "", "push: leave the command waiting until a second person has signed it", ""})
         .add({"yes", "", "cosign, decline: do not ask", ""})
-        .positionals(1, 2, "status|machines|compliance|push|pending|cosign|decline|output|installs|audit");
+        .positionals(1, 2, "status|machines|compliance|push|pending|cosign|decline|output|runs|installs|audit");
+    TimesOption::add(&p);
+    MessageOption::add(&p);
     TrustOption::add(&p);
     PackagesOption::add(&p, "push packages: ");
     ResultsCommand::addOptions(&p, "push: ");
@@ -1152,7 +1181,7 @@ int FleetCommand::run(const std::vector<std::string> &args)
     using Handler = int (Verbs::*)() const;
     static const std::map<std::string, Handler> kVerbs{
         {"status", &Verbs::status}, {"machines", &Verbs::machines}, {"compliance", &Verbs::compliance}, {"push", &Verbs::push},
-        {"output", &Verbs::output}, {"files", &Verbs::files}, {"installs", &Verbs::installs}, {"audit", &Verbs::audit}, {"pending", &Verbs::pending}, {"cosign", &Verbs::cosign}, {"decline", &Verbs::decline}};
+        {"output", &Verbs::output}, {"runs", &Verbs::runs}, {"files", &Verbs::files}, {"installs", &Verbs::installs}, {"audit", &Verbs::audit}, {"pending", &Verbs::pending}, {"cosign", &Verbs::cosign}, {"decline", &Verbs::decline}};
     const auto verb = kVerbs.find(p.positional()[0]);
     const bool takesId = p.positional()[0] == "cosign" || p.positional()[0] == "decline";
     if (p.positional().size() > 1 && !takesId) { std::cerr << kUsageText; return kUsage; }

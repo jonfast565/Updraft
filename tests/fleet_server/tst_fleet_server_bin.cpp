@@ -1,4 +1,4 @@
-// The real updraft-fleet-server executable: its command line, the "listening on" line, a request, a clean SIGTERM.
+// The real updraftfleetd executable: its command line, the "listening on" line, a request, a clean SIGTERM.
 #include "Test.h"
 
 #include <csignal>

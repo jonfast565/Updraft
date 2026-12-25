@@ -37,6 +37,7 @@ bool MachineFilterModel::filterAcceptsRow(int row, const QModelIndex &parent) co
     if (m_text.isEmpty()) return true;
     for (int c = 0; c < MachinesModel::ColumnCount; ++c)
         if (m->index(row, c, parent).data().toString().contains(m_text, Qt::CaseInsensitive)) return true;
+    if (first.data(MachinesModel::ComputerRole).toString().contains(m_text, Qt::CaseInsensitive)) return true;
     return first.data(MachinesModel::NoteRole).toString().contains(m_text, Qt::CaseInsensitive) || first.data(MachinesModel::IdRole).toString().startsWith(m_text, Qt::CaseInsensitive);
 }
 

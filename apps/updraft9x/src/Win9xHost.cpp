@@ -5,9 +5,12 @@
 #include "NtSigner.h"
 #include "NtSystem.h"
 #include "NtWeb.h"
+#include "SystemDll.h"
 #include "SystemProxy.h"
 #include "SystemRandom.h"
 #include "Winsock.h"
+#include "updraft/base/Text.h"
+#include "updraft/lite/Charset.h"
 #include "updraft/lite/Files.h"
 
 #include <algorithm>
@@ -68,6 +71,58 @@ std::string Win9xHost::machineName() const
     char name[MAX_COMPUTERNAME_LENGTH + 1];
     DWORD n = sizeof name;
     return GetComputerNameA(name, &n) ? std::string(name, n) : std::string();
+}
+
+namespace {
+
+// A message box that goes away by itself.
+class TimedBox {
+public:
+    static bool closed(const std::string &title, const std::string &text, int seconds)
+    {
+        s_late = false;
+        s_title = title;
+        const UINT_PTR timer = SetTimer(nullptr, 0, UINT(seconds) * 1000, &TimedBox::late);   // the box's own loop calls it
+        if (!timer) return false;                                                            // nobody may be there, and it would stand for ever
+        const int said = MessageBoxA(nullptr, text.c_str(), title.c_str(), MB_OK | MB_ICONINFORMATION | MB_SETFOREGROUND | MB_TOPMOST);
+        KillTimer(nullptr, timer);
+        return said == IDOK && !s_late;
+    }
+
+private:
+    static void CALLBACK late(HWND, UINT, UINT_PTR, DWORD)
+    {
+        const HWND box = FindWindowA(nullptr, s_title.c_str());
+        DWORD process = 0;
+        if (box) GetWindowThreadProcessId(box, &process);
+        if (process != GetCurrentProcessId()) return;
+        s_late = true;
+        PostMessageA(box, WM_CLOSE, 0, 0);
+    }
+    static inline bool s_late = false;
+    static inline std::string s_title;
+};
+
+} // namespace
+
+bool Win9xHost::tell(const Notice &n)
+{
+    const auto shown = [this](const std::string &text) { return lite::Charset::display(text, charset()); };
+    return TimedBox::closed(shown("Message from " + n.who), base::Text::replaceAll(shown(n.title + "\n\n" + n.text), "\n", "\r\n"), n.seconds);
+}
+
+// On NT this client runs as the system or as an administrator, which says nothing about who is signed in.
+ComputerDetails Win9xHost::details() const
+{
+    ComputerDetails d;
+    char text[256] = {};
+    DWORD size = sizeof text;
+    const auto user = NtSystem::version() == 0 ? SystemDll::find<decltype(::GetUserNameA)>("advapi32.dll", "GetUserNameA") : nullptr;
+    if (user && user(text, &size)) d.user = text;
+    const std::string processor = "HKLM\\HARDWARE\\DESCRIPTION\\System\\CentralProcessor\\0";
+    for (const char *name : {"ProcessorNameString", "Identifier"})
+        if (const auto said = WinRegistry().read(processor, name); said && said->type == REG_SZ && d.processor.empty()) d.processor = said->bytes.c_str();
+    return d;
 }
 
 std::string Win9xHost::programFolder()

@@ -2,7 +2,7 @@
 
 A cross-platform (macOS verified; Windows/Linux written, not verified) software updater and fleet manager on Qt 6 / C++20.
 Agents (`updraftd`) poll a signed `channels.json`, install and roll back; the fleet console (`updraft-fleet`) shows machines,
-telemetry and compliance and pushes signed commands through `updraft-fleet-server`.
+telemetry and compliance and pushes signed commands through `updraftfleetd`.
 
 ## Layers
 - `libs/*`: static/shared libraries made with `updraft_add_library()` (`cmake/UpdraftLibrary.cmake`; generates
@@ -14,6 +14,7 @@ telemetry and compliance and pushes signed commands through `updraft-fleet-serve
   `fleet_ui::QtFleetClient` bridge them to signals.
 - `libs/fleet/RuleSchema`: the single definition of rule objects, fields, types and operators. The parser, completion, highlighter and
   `docs/rule-language.md` all read it; change it there, then regenerate the table with `updraftctl fleet rules reference` (a test checks).
+- `libs/desk_helper` + `apps/updraft-desk`: the agent's helper for a screen nobody sits at (`desktop.unattended`, protected): root or SYSTEM, one session, no Qt. On a Mac the app does it (`updraft --unattended`), before Qt starts.
 - `libs/terminal_screen` hands libvterm only what `Guard` lets through: libvterm trusts its input, and a machine's output is untrusted.
 - `libs/notify`: notification policy (`notify::Gate`: categories, mute, de-duplication, rate cap), standard C++ only; the Qt
   `notify::Notifier` wrapping it and the delivery (`ui_style::TraySink`) live in `ui_style`.
@@ -33,7 +34,7 @@ telemetry and compliance and pushes signed commands through `updraft-fleet-serve
 - There is more than one agent: `updraftd` (`libs/agent`), and the clients for old systems on `libs/lite`: `apps/updraft9x` (two programs: Windows 3.1 to Me, and NT 3.1 to 8.1),
   `apps/updraft-macos9` (System 6 to Mac OS 9, for 68K and PowerPC) and `apps/updraft-macosx`. **A change to one is ported to the others as far as they can take it**, in the same piece of work:
   put it in code they share (`libs/model`, `libs/lite`) where that works, with a test in `tests/lite`. What can't be ported (they have no
-  sessions, and of the commands only the seven in `lite::Commands`) is said in `docs/old-systems.md` and to the user. A client that can't be built or tried here is named as such.
+  sessions, and of the commands only those in `lite::Commands::obey`) is said in `docs/old-systems.md` and to the user. A client that can't be built or tried here is named as such.
   Their TLS, random numbers and signature checks (`libs/lite/cross`, `lite::RandomPool`) are for connections and vendors' installers only: never make a key with them. A computer's own key is worked out (`lite::Membership`), and `check_no_keys.py` fails the build when a program could make one by chance.
 - `tests/*`: one doctest suite per area (`tests/support/Test.h`), registered with `updraft_add_test()` in `tests/CMakeLists.txt`,
   linking no Qt; suites for windows and Qt adapters live in `tests/gui` (`updraft_add_qt_test()`). Mutation-fuzz tests in
@@ -64,6 +65,7 @@ telemetry and compliance and pushes signed commands through `updraft-fleet-serve
 - Reports are privacy-preserving by default (hashed machine id; no host/user names, IPs, paths). New data is opt-in per agent
   config (`report.telemetry`, `report.identify`, `report.commands`, `report.software`, `report.requests`) and documented in the README.
   `report.identify` is on from the start for a machine that joins a fleet (decided by the owner, so that the console shows names); the machine's owner can switch it off.
+  `report.details` (serial number, addresses, who is signed in: `ComputerDetails`) follows `report.identify` unless it is set itself.
   One exception, decided by the owner: `trust` (which root and which trust file a machine has) goes with `report.state`, because a revoked account is gone only once every machine has the new file.
   Also sent without a switch by a machine that joined a fleet: `settings_seen` (numbers of its settings, its locks, names of what it can't use), because the console would otherwise show settings that are not in force.
 - Commands are signed locally with a person's own key, and for them the fleet server is an untrusted relay; agents verify signature, account and right,
@@ -92,6 +94,11 @@ QT_QPA_PLATFORM=offscreen UPDRAFT_SCREENSHOTS=/tmp/shots build/mac-debug/tests/t
 - GUI changes: look at the screenshots in light and dark mode, and keep accessible names on every control
   (`tst_fleet_ui` fails on an unnamed control and on tone colours below 3:1 contrast).
 - The icon (`Updraft.icns`) is rendered at build time by `updraft-icongen` from the brand mark in `libs/ui_style`.
+
+## Finishing work
+- Finished work is merged to `main` and pushed to `origin`, without asking again: commit on the branch, merge `origin/main` into it, run the build and the tests on the result, then `git push origin <branch>:main`.
+  Never force-push. A failing test that the change caused is fixed first; one that it did not cause is named to the user.
+- Another session may have uncommitted work in the main checkout: leave its files, its branch and its stash alone, and say that local `main` has to be brought up to date there.
 
 ## Docs
 `README.md` (layout, config keys, fleet reports), `docs/fleet-console.md`, `docs/SECURITY-AUDIT.md`, `docs/uds-grammar.md`.

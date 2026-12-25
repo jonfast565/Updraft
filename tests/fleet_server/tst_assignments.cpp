@@ -367,7 +367,7 @@ public:
         const Json one = Json().set("type", "software_request").set("machine", id(1)).set("package", "other").set("note", "for the\ndrawings");
         TestMachines::report(b.s->server(), id(1), Json().set("reports", Json(Json::Array{one})).set("machine", id(1)));
         good({"requests"}, "for the drawings");
-        good({"requests", "approve", "1"}, "on its way");
+        good({"requests", "approve", "1"}, "to be installed");
         REQUIRE(b.assigned(id(1), {{"lab"}, {}}) == Ids{"fix", "other", "tool"});
     }
 

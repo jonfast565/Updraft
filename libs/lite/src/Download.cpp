@@ -17,10 +17,10 @@ std::unique_ptr<Stream> Download::open(Host &host, const Address &file, std::str
         std::string elsewhere;
         if (auto s = ask(host, at, body, &elsewhere, why)) return s;
         if (elsewhere.empty() || body) return nullptr;
-        if (hop == kMostHops) { *why = file.server() + ": it sends the client from place to place"; return nullptr; }
+        if (hop == kMostHops) { *why = file.server() + ": it redirects too many times"; return nullptr; }
         std::string reason;
         const auto next = at.redirected(elsewhere, &reason);
-        if (!next) { *why = at.server() + ": it sends the client elsewhere, and " + reason; return nullptr; }
+        if (!next) { *why = at.server() + ": its redirect was refused: " + reason; return nullptr; }
         at = *next;
     }
 }

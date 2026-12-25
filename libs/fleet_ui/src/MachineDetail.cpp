@@ -2,6 +2,7 @@
 #include "updraft/fleet_ui/ChartItem.h"
 #include "updraft/fleet_ui/MachineMetrics.h"
 #include "updraft/fleet_ui/SecurityFacts.h"
+#include "updraft/ui_style/ComputerWords.h"
 
 #include <QLocale>
 
@@ -10,7 +11,7 @@ namespace updraft::fleet_ui {
 using ui_style::Tone;
 
 MachineDetail::MachineDetail(ConsoleCore *core, QObject *parent)
-    : QObject(parent), m_core(core), m_security({"name", "value"}), m_software({"name", "version"}), m_findings({"rule", "result", "tone", "evidence"}), m_installs(core->client()), m_vms(core) {}
+    : QObject(parent), m_core(core), m_computer({"name", "value"}), m_security({"name", "value"}), m_software({"name", "version"}), m_findings({"rule", "result", "tone", "evidence"}), m_installs(core->client()), m_vms(core) {}
 
 void MachineDetail::show(const QJsonObject &listed)
 {
@@ -59,12 +60,25 @@ void MachineDetail::put()
         findings << QVariantMap{{"key", rule}, {"rule", rule}, {"result", result}, {"tone", int(tones.value(result, Tone::Warning))}, {"evidence", f.value(u"evidence").toString()}};
     }
     std::stable_sort(findings.begin(), findings.end(), [](const QVariantMap &a, const QVariantMap &b) { return a["tone"].toInt() > b["tone"].toInt(); });   // what fails first
+    putComputer();
     m_security.put(security);
     m_software.put(software);
     m_findings.put(findings);
     m_vms.show(machine(), facts());
     if (m_tab == Vms && m_vms.total() == 0) m_tab = Summary;
     emit changed();
+}
+
+// The last address is the server's own word: where the machine's last report came from.
+void MachineDetail::putComputer()
+{
+    const QJsonObject computer = m_detail.value(u"computer").toObject();
+    QList<QVariantMap> rows = ui_style::ComputerWords::rows(computer);
+    if (const QString from = computer.value(u"seen_from").toString(); !from.isEmpty()) {
+        const QString when = MachinesModel::relativeTime(QDateTime::fromString(computer.value(u"seen_at").toString(), Qt::ISODate), QDateTime::currentDateTimeUtc());
+        rows << QVariantMap{{"key", "seen_from"}, {"name", tr("Last seen from")}, {"value", tr("%1, %2").arg(from, when)}};
+    }
+    m_computer.put(rows);
 }
 
 void MachineDetail::setTab(int tab)

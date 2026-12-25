@@ -1,4 +1,5 @@
 #include "updraft/agent/AgentService.h"
+#include "updraft/agent/ComputerProbe.h"
 
 #include "updraft/ipc/ServerCheck.h"
 
@@ -29,6 +30,7 @@ AgentService::AgentService(AgentConfig config, ServiceIo io)
     m_engine.addEventListener([this](const std::string &name, const Json &params) {
         if (m_portal) m_portal->engineEvent(name, params);
         if (name == "restartChanged" && m_restart) m_restart->announce();
+        if (name == "messagesChanged") { if (m_messages) m_messages->announce(); return; }
         if (name != "deskChanged") return m_server.broadcast(name, params);
         if (m_desk) m_desk->announce();
     });
@@ -46,7 +48,7 @@ std::optional<io::Proxy> AgentService::proxyFor(const AgentConfig &config)
 
 std::string AgentService::authorize(const std::string &method, const ipc::Peer &peer)
 {
-    static const std::set<std::string, std::less<>> open{"status", "listProducts", "history", "jobs", "work", "checkNow"};
+    static const std::set<std::string, std::less<>> open{"status", "computer", "listProducts", "history", "jobs", "work", "checkNow"};
     if (open.contains(method)) return {};
     if (peer.known && (peer.admin || peer.sameUser)) return {};
     return peer.known ? "'" + method + "' needs administrator rights" : "'" + method + "' refused: the caller could not be identified";
@@ -65,6 +67,7 @@ bool AgentService::start(std::string *err)
     if (m_engine.deskBroker()) openDesk();
     if (m_engine.restarts()) openRestart();
     if (m_engine.config().portal.enabled) openPortal();
+    if (m_engine.messages()) openMessages();
     return true;
 }
 
@@ -75,6 +78,14 @@ void AgentService::openRestart()
     std::string why;
     if (restart->listen(m_engine.config().ipcName, &why)) m_restart = std::move(restart);
     else m_engine.note("error", "the tray app cannot show or put off a restart: " + why);
+}
+
+void AgentService::openMessages()
+{
+    auto messages = std::make_unique<MessageEndpoint>(m_reactor, *m_engine.messages(), m_engine.config().scope);
+    std::string why;
+    if (messages->listen(m_engine.config().ipcName, &why)) m_messages = std::move(messages);
+    else m_engine.note("error", "the tray app cannot show messages: " + why);
 }
 
 void AgentService::openPortal()
@@ -113,6 +124,7 @@ const std::map<std::string, AgentService::Method> &AgentService::methods()
     static const std::map<std::string, Method> table{
         {"status", [](AgentService &s, const Json &) { return Reply::ok(s.m_engine.status()); }},
         {"listProducts", [](AgentService &s, const Json &) { return Reply::ok(single("products", s.m_engine.products())); }},
+        {"computer", [](AgentService &, const Json &) { return Reply::ok(ComputerProbe::read().toJson()); }},
         {"history", [](AgentService &s, const Json &p) { return Reply::ok(single("events", s.m_engine.history(limit(p, 100)))); }},
         {"jobs", [](AgentService &s, const Json &p) { return Reply::ok(single("jobs", s.m_engine.jobs(limit(p, 50)))); }},
         {"checkNow", [](AgentService &s, const Json &) { s.m_engine.checkNow(); return Reply::ok(); }},

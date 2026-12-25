@@ -103,7 +103,7 @@ public:
         const std::string key = "HKLM\\SYSTEM\\CurrentControlSet\\Services\\UpdraftFleetServer";
         RegValue v;
         REQUIRE(reg->get(key, "ImagePath", &v));
-        const bool quoted = data(v).starts_with('"') && ::updraft::base::Text::contains(data(v), "updraft-fleet-server.exe\" --service --config \"") &&
+        const bool quoted = data(v).starts_with('"') && ::updraft::base::Text::contains(data(v), "updraftfleetd.exe\" --service --config \"") &&
                             data(v).ends_with("Updraft Fleet Server\\server.json\"");
         REQUIRE_MESSAGE(quoted, v.data.c_str());
         REQUIRE(reg->get(key, "ObjectName", &v));
@@ -167,6 +167,39 @@ public:
             const Program prog = compileFor(p, &why);
             REQUIRE_MESSAGE(!prog.sections.empty(), (::updraft::test::TextOps::args(std::string("%1: %2"), {p, why})).c_str());
         }
+    }
+
+    // The package agents update themselves with: programs and libraries, and nothing around them.
+    void theAgentsOwnPackageHoldsProgramsOnly()
+    {
+        const std::string sb = root + "/own", all = payload;
+        payload = root + "/own-payload";
+        REQUIRE((writeFile(payload + "/bin/updraftd", "new") && writeFile(payload + "/lib/libupdraft_agent.so", "new")));
+        for (const char *platform : {"linux-x64", "macos-arm64"}) {
+            std::string why;
+            const Program p = compileFor(platform, &why, INSTALLER_DIR "/updraft-agent.uds.in");
+            REQUIRE_MESSAGE(!p.sections.empty(), why);
+            REQUIRE(writeFile(sb + "/Updraft/bin/updraftd", "old"));
+            const RunResult r = Interpreter::run(p, options(sb));
+            REQUIRE_MESSAGE(r.ok, r.error);
+            UPDRAFT_COMPARE(readAll(sb + "/Updraft/bin/updraftd"), std::string("new"));
+            UPDRAFT_COMPARE(readAll(sb + "/Updraft/lib/libupdraft_agent.so"), std::string("new"));
+        }
+        payload = all;
+    }
+
+    // While the agent updates itself, updraft-swap starts the service: once everything is in place, and only then.
+    void anUpdateByTheAgentLeavesTheServiceStopped()
+    {
+        const Program p = compileFor("windows-x64");
+        const auto steps = [&](const char *mode) {
+            RunOptions o = options(root + "/mode-" + mode);
+            o.mode = mode;
+            const RunResult r = Interpreter::run(p, o);
+            REQUIRE_MESSAGE(r.ok, r.error);
+            return r.opsExecuted;
+        };
+        UPDRAFT_COMPARE(steps("install") - steps("upgrade"), 1);
     }
 
     void windowsInstallRegistersEverythingAndUninstallsCleanly()
@@ -291,6 +324,8 @@ public:
 
 UPDRAFT_CASE(TstInstaller, scriptCompilesForEveryPlatform)
 UPDRAFT_CASE(TstInstaller, refusesToInstallOverAnMsi)
+UPDRAFT_CASE(TstInstaller, theAgentsOwnPackageHoldsProgramsOnly)
+UPDRAFT_CASE(TstInstaller, anUpdateByTheAgentLeavesTheServiceStopped)
 UPDRAFT_CASE(TstInstaller, fleetServerInstallsAsLocalService)
 UPDRAFT_CASE(TstInstaller, fleetConsoleInstallsAndUninstalls)
 UPDRAFT_CASE(TstInstaller, windowsInstallRegistersEverythingAndUninstallsCleanly)

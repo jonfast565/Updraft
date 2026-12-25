@@ -57,7 +57,7 @@ USheet {
                 label: qsTr("When")
                 Column {
                     width: parent.width
-                    URadio { objectName: "assignOnce"; width: parent.width; text: qsTr("Once, for the machines of now"); checked: !sheet.form.standing; onClicked: sheet.form.standing = false }
+                    URadio { objectName: "assignOnce"; width: parent.width; text: qsTr("Once, for current matches"); checked: !sheet.form.standing; onClicked: sheet.form.standing = false }
                     URadio { objectName: "assignStanding"; width: parent.width; text: qsTr("Also for machines that match later"); checked: sheet.form.standing; onClicked: sheet.form.standing = true }
                     UCheck { objectName: "assignRequired"; x: 20; width: parent.width - x; visible: sheet.form.standing; text: qsTr("Nobody at the machine can remove it"); hint: qsTr("If it goes missing, it is installed again."); on: sheet.form.required; onClicked: sheet.form.required = !sheet.form.required }
                 }

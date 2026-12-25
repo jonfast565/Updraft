@@ -56,7 +56,7 @@ QString ProductView::detail() const
     const QString a = action(), reason = text(u"reason");
     if (asks() || a.isEmpty()) return {};
     if (skipped()) return QObject::tr("A version after %1 will be offered again.").arg(target());
-    if (a == u"downgrade") return QObject::tr("The installed version was withdrawn; the agent goes back by itself.");
+    if (a == u"downgrade") return QObject::tr("The installed version was withdrawn; the agent will roll it back.");
     if (a == u"blocked") return QObject::tr("The version on offer was withdrawn and there is no safe one before it.");
     if (staged()) return QObject::tr("A newer version is being released step by step; this computer gets it later.");
     if (!target().isEmpty()) return {};

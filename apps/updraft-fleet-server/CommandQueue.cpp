@@ -16,6 +16,9 @@ using updraft::fleet::CommandCodec;
 using updraft::fleet::CommandEnvelope;
 using updraft::fleet::KeyFingerprint;
 using updraft::fleet::Packages;
+using updraft::fleet::TaskRun;
+using updraft::fleet::TaskSchedule;
+using updraft::db::Value;
 using updraft::fleet::Vms;
 
 // Only the shape, so it can be indexed and routed.
@@ -37,6 +40,8 @@ std::string CommandQueue::subject(const Command &c)
     if (c.action == CommandAction::Desktop) return updraft::fleet::DesktopGrant::scopeName(c.desktop.scope);
     if (c.action == CommandAction::Terminal) return {};
     if (c.action == CommandAction::Macro) return c.macro.name;
+    if (c.action == CommandAction::Message) return c.message.title;
+    if (c.action == CommandAction::RunScript) return c.schedule ? c.schedule->name : std::string();
     if (c.action == CommandAction::Wake) return std::to_string(c.wake.macs.size()) + (c.wake.macs.size() == 1 ? " address" : " addresses");   // not which: viewers read this
     if (c.action == CommandAction::Netboot) for (const auto &p : c.netboot.profiles) names.push_back(p.hostname);
     if (c.action == CommandAction::Packages) {
@@ -61,7 +66,7 @@ bool CommandQueue::createTables(std::string *err) const
         m_db.execute(R"(CREATE TABLE IF NOT EXISTS commands (
             id TEXT PRIMARY KEY, serial INTEGER NOT NULL, received TEXT NOT NULL, expires TEXT NOT NULL, action TEXT NOT NULL,
             product TEXT, version TEXT, envelope TEXT NOT NULL, targets TEXT NOT NULL, account TEXT NOT NULL, cosigned INTEGER NOT NULL,
-            payload_sha256 TEXT NOT NULL))") &&
+            payload_sha256 TEXT NOT NULL, schedule TEXT, runs_until TEXT))") &&
         m_db.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_commands_account_serial ON commands(account, cosigned, serial)") &&
         m_db.execute(R"(CREATE TABLE IF NOT EXISTS command_results (
             command TEXT NOT NULL, machine TEXT NOT NULL, received TEXT NOT NULL, outcome TEXT NOT NULL, code TEXT,
@@ -73,8 +78,10 @@ bool CommandQueue::createTables(std::string *err) const
             machine TEXT NOT NULL, log TEXT NOT NULL, product TEXT NOT NULL, version TEXT NOT NULL, kind TEXT NOT NULL, state TEXT NOT NULL,
             bytes INTEGER, truncated INTEGER, started TEXT NOT NULL, updated TEXT NOT NULL, PRIMARY KEY (machine, log)))");
     // run-script results, on databases from before them; each fails harmlessly when the column exists
-    for (const char *col : {"final INTEGER", "exit_code INTEGER", "timed_out INTEGER", "bytes INTEGER", "truncated INTEGER", "checks TEXT", "signers TEXT", "started TEXT"})
+    for (const char *col : {"final INTEGER", "exit_code INTEGER", "timed_out INTEGER", "bytes INTEGER", "truncated INTEGER", "checks TEXT", "signers TEXT", "started TEXT", "parent TEXT"})
         m_db.execute(std::string("ALTER TABLE command_results ADD COLUMN ") + col);
+    for (const char *col : {"schedule TEXT", "runs_until TEXT"}) m_db.execute(std::string("ALTER TABLE commands ADD COLUMN ") + col);
+    m_db.execute("CREATE INDEX IF NOT EXISTS idx_results_parent ON command_results(parent, received)");
     if (!ok && err) *err = m_db.lastError();
     return ok;
 }
@@ -114,10 +121,11 @@ std::string CommandQueue::store(const CommandEnvelope &env, TimePoint now) const
     Json::Array machines(c->machines.begin(), c->machines.end()), groups(c->hostGroups.begin(), c->hostGroups.end());
     Json targets;   // keys in the order the Qt server wrote them (sorted), so stored rows stay byte-identical
     targets.set("all", c->allMachines).set("host_groups", std::move(groups)).set("machines", std::move(machines));
-    const bool stored = m_db.execute("INSERT INTO commands(id, serial, received, expires, action, product, version, envelope, targets, cosigned, payload_sha256, account) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+    const bool stored = m_db.execute("INSERT INTO commands(id, serial, received, expires, action, product, version, envelope, targets, cosigned, payload_sha256, account, schedule, runs_until) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                                      {c->id, std::int64_t(c->serial), Time::toIso(now), Time::toIso(c->expires),
                                       CommandCodec::actionName(c->action), subject(*c), c->version,
-                                      env.dump(), targets.dump(), std::int64_t(c->cosign), updraft::base::Crypto::sha256Hex(env.payload), c->account});
+                                      env.dump(), targets.dump(), std::int64_t(c->cosign), updraft::base::Crypto::sha256Hex(env.payload), c->account,
+                                      c->schedule ? Value(TaskSchedule::toJson(*c->schedule).dump()) : Value(), c->schedule ? Value(Time::toIso(c->schedule->over())) : Value()});
     return stored ? std::string() : "a command with this id or serial already exists";
 }
 
@@ -188,12 +196,12 @@ bool CommandQueue::storeResult(const Json &o, const std::string &now) const
 {
     const std::string &machine = o["machine"].asString(), command = commandOf(o), &outcome = o["outcome"].asString(), &code = o["code"].asString();
     if (!validResult(machine, command, outcome, code)) return false;
+    const std::string parent = TaskRun::taskOf(command);   // of one run of a scheduled script
     const Json extras = resultExtras(o);
     const bool final = o["final"].asBool(false), script = !extras.isNull();
-    using updraft::db::Value;
     const Value none;
-    return m_db.execute("INSERT INTO command_results(command, machine, received, outcome, code, final, exit_code, timed_out, bytes, truncated, checks, signers, started) "
-                        "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?) "
+    return m_db.execute("INSERT INTO command_results(command, machine, received, outcome, code, final, exit_code, timed_out, bytes, truncated, checks, signers, started, parent) "
+                        "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?) "
                         "ON CONFLICT(command, machine) DO UPDATE SET received = excluded.received, outcome = excluded.outcome, code = excluded.code, "
                         "final = excluded.final, exit_code = excluded.exit_code, timed_out = excluded.timed_out, bytes = excluded.bytes, "
                         "truncated = excluded.truncated, checks = excluded.checks, signers = COALESCE(excluded.signers, command_results.signers) "
@@ -201,7 +209,8 @@ bool CommandQueue::storeResult(const Json &o, const std::string &now) const
                         {command, machine, now, outcome, code, std::int64_t(final),
                          script ? Value(extras["exit_code"].asInt()) : none, script ? Value(std::int64_t(extras["timed_out"].asBool())) : none,
                          script ? Value(extras["bytes"].asInt()) : none, script ? Value(std::int64_t(extras["truncated"].asBool())) : none,
-                         script ? Value(extras["checks"].dump()) : none, signersOf(o), now});   // started: the first word of it, kept
+                         script ? Value(extras["checks"].dump()) : none, signersOf(o), now,
+                         parent.empty() ? none : Value(parent)});   // started: the first word of it, kept
 }
 
 std::string CommandQueue::commandOf(const Json &o) const
@@ -259,7 +268,7 @@ Json CommandQueue::resultJson(const updraft::db::Row &q)
 // With what the command was and whom it was for, so that whoever is still silent can be named too.
 std::optional<Json> CommandQueue::machines(const std::string &id) const
 {
-    const auto about = m_db.queryRow("SELECT action, product, version, received, expires, targets FROM commands WHERE id = ?", {id});
+    const auto about = m_db.queryRow("SELECT action, product, version, received, expires, targets FROM commands WHERE id = ?", {taskOrSelf(id)});
     if (!about) return std::nullopt;
     const auto expires = Time::parseIso(about->text(4));
     const auto rows = m_db.query(
@@ -277,6 +286,26 @@ std::optional<Json> CommandQueue::machines(const std::string &id) const
     out.set("action", about->text(0)).set("subject", about->text(1)).set("version", about->text(2)).set("sent", about->text(3)).set("expires", about->text(4))
         .set("expired", expires && *expires <= Time::now()).set("targets", Json::parse(about->text(5)).value_or(Json{}));
     return out.set("command", id).set("machines", std::move(list));
+}
+
+std::string CommandQueue::taskOrSelf(const std::string &id)
+{
+    const std::string task = TaskRun::taskOf(id);
+    return task.empty() ? id : task;
+}
+
+std::optional<Json> CommandQueue::runs(const std::string &id, const std::string &machine) const
+{
+    const auto about = m_db.queryRow("SELECT product, schedule, runs_until FROM commands WHERE id = ? AND schedule IS NOT NULL", {id});
+    if (!about) return std::nullopt;
+    const auto rows = m_db.query(
+        "SELECT r.machine, r.received, r.outcome, r.code, COALESCE(r.final, 0), r.exit_code, r.timed_out, r.bytes, r.truncated, r.checks, "
+        "(SELECT COALESCE(SUM(size), 0) FROM command_output o WHERE o.command = r.command AND o.machine = r.machine), NULL, r.command, COALESCE(r.started, '') "
+        "FROM command_results r WHERE r.parent = ? AND (? = '' OR r.machine = ?) ORDER BY r.received DESC, r.command DESC, r.machine LIMIT ?",
+        {id, machine, machine, std::int64_t(kMaxJobs)});
+    Json list = Json::Array{};
+    for (const updraft::db::Row &q : rows ? *rows : updraft::db::Rows{}) list.push(resultJson(q).set("command", q.text(12)).set("started", q.text(13)));
+    return Json().set("command", id).set("name", about->text(0)).set("schedule", Json::parse(about->text(1)).value_or(Json())).set("runs_until", about->text(2)).set("runs", std::move(list));
 }
 
 Json CommandQueue::page(const std::string &log, const std::string &machine, std::int64_t after) const
@@ -304,7 +333,7 @@ bool CommandQueue::installEnded(const std::string &machine, const std::string &l
 // A command's output ends with its final result, or (an install the command started) when the install log ends.
 std::optional<Json> CommandQueue::output(const std::string &id, const std::string &machine, std::int64_t after) const
 {
-    const auto sent = m_db.queryRow("SELECT action FROM commands WHERE id = ?", {id});
+    const auto sent = m_db.queryRow("SELECT action FROM commands WHERE id = ?", {taskOrSelf(id)});
     if (!sent) return std::nullopt;
     Json out = page(id, machine, after).set("action", sent->text(0));
     const auto fin = m_db.queryRow("SELECT COALESCE(final, 0), truncated, outcome FROM command_results WHERE command = ? AND machine = ?", {id, machine});
@@ -323,7 +352,6 @@ bool CommandQueue::storeInstallLog(const Json &o, const std::string &now) const
     const auto nameChar = [](char ch) { return std::isalnum(static_cast<unsigned char>(ch)) || ch == '.' || ch == '_' || ch == '-' || ch == '+'; };
     if (!validResult(machine, log, "applied", {}) || !allOf(product, 1, 100, +nameChar) || !allOf(version, 1, 64, +nameChar)) return false;
     if (std::find(states.begin(), states.end(), state) == states.end() || std::find(kinds.begin(), kinds.end(), kind) == kinds.end()) return false;
-    using updraft::db::Value;
     const bool ended = state != "running" && state != "paused";
     const auto bytes = o["bytes"].integer();
     return m_db.execute("INSERT INTO install_logs(machine, log, product, version, kind, state, bytes, truncated, started, updated) VALUES (?,?,?,?,?,?,?,?,?,?) "
@@ -370,14 +398,16 @@ Json CommandQueue::jobs(const std::string &machine) const
         "SELECT r.machine, r.received, r.outcome, r.code, COALESCE(r.final, 0), r.exit_code, r.timed_out, r.bytes, r.truncated, r.checks, "
         "(SELECT COALESCE(SUM(size), 0) FROM command_output o WHERE o.command = r.command AND o.machine = r.machine), "
         "(SELECT state FROM install_logs l WHERE l.machine = r.machine AND l.log = r.command), "
-        "r.command, c.action, c.product, c.received, c.envelope, c.version, r.signers "
-        "FROM command_results r JOIN commands c ON c.id = r.command "
+        "r.command, c.action, c.product, c.received, c.envelope, c.version, r.signers, r.parent, c.schedule "
+        "FROM command_results r JOIN commands c ON c.id = COALESCE(r.parent, r.command) "
         "WHERE c.action NOT IN ('check-now', 'pause', 'resume', 'job') AND (? = '' OR r.machine = ?) ORDER BY r.received DESC, r.command LIMIT ?",
         {machine, machine, std::int64_t(kMaxJobs)});
     Json list = Json::Array{};
     for (const updraft::db::Row &q : rows ? *rows : updraft::db::Rows{}) {
         Json o = resultJson(q);
         o.set("command", q.text(12)).set("action", q.text(13)).set("subject", q.text(14)).set("version", q.text(17)).set("sent", q.text(15)).set("updated", q.text(1)).set("signers", signersJson(q.text(18)));
+        if (!q.isNull(19)) o.set("task", q.text(19));
+        if (!q.isNull(20)) o.set("schedule", Json::parse(q.text(20)).value_or(Json()));
         list.push(std::move(o));
     }
     Json out;
@@ -392,8 +422,9 @@ std::optional<Json> CommandQueue::envelope(const std::string &id) const
     return out.set("command", id).set("envelope", Json::parse(row->text(0)).value_or(Json()));
 }
 
-std::optional<Json> CommandQueue::script(const std::string &id) const
+std::optional<Json> CommandQueue::script(const std::string &run) const
 {
+    const std::string id = taskOrSelf(run);
     const auto row = m_db.queryRow("SELECT action, received, envelope FROM commands WHERE id = ?", {id});
     if (!row) return std::nullopt;
     Json out;
@@ -422,7 +453,7 @@ Json CommandQueue::countsOf(const std::string &id) const
 Json CommandQueue::list(TimePoint now) const
 {
     Json out{Json::Array{}};
-    const auto rows = m_db.query("SELECT id, serial, received, expires, action, product, version, targets, COALESCE(cosigned, 0), account FROM commands ORDER BY serial DESC LIMIT 100");
+    const auto rows = m_db.query("SELECT id, serial, received, expires, action, product, version, targets, COALESCE(cosigned, 0), account, schedule, runs_until FROM commands ORDER BY serial DESC LIMIT 100");
     for (const updraft::db::Row &q : rows ? *rows : updraft::db::Rows{}) {
         const auto expires = Time::parseIso(q.text(3));
         Json o = countsOf(q.text(0));
@@ -430,9 +461,10 @@ Json CommandQueue::list(TimePoint now) const
         o.set("id", q.text(0)).set("account", q.text(9)).set("serial", q.integer(1)).set("received", q.text(2)).set("expires", q.text(3))
             .set("expired", expires && *expires <= now).set("action", q.text(4)).set("product", q.text(5)).set("version", q.text(6))
             .set("targets", Json::parse(q.text(7)).value_or(Json{}));
+        if (!q.isNull(10)) o.set("schedule", Json::parse(q.text(10)).value_or(Json())).set("runs_until", q.text(11));
         if (q.text(4) == "fetch") o.set("file", q.text(5)).set("product", "");   // a fetch keeps its file name in the product column
         if (q.text(4) == "netboot") o.set("hosts", q.text(5)).set("product", "");  // a netboot, the host names it installs
-        if (q.text(4) == "packages" || q.text(4) == "vm" || q.text(4) == "job" || q.text(4) == "collect" || q.text(4) == "wake") o.set("subject", q.text(5)).set("product", "");   // "install htop", "create lab01", "stop cmd-…"
+        if (q.text(4) == "packages" || q.text(4) == "vm" || q.text(4) == "job" || q.text(4) == "collect" || q.text(4) == "wake" || q.text(4) == "message" || (q.text(4) == "run-script" && !q.isNull(10))) o.set("subject", q.text(5)).set("product", "");   // "install htop", "create lab01", "stop cmd-…"
         out.push(std::move(o));
     }
     Json result;

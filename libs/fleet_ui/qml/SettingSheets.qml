@@ -133,7 +133,7 @@ Item {
         id: sign
         objectName: "signSettingsSheet"
         title: qsTr("Sign settings")
-        words: qsTr("These can make a machine run a program or get software from somewhere else. Sign only what you know.")
+        words: qsTr("These can make a machine run a program or get software from somewhere else. Check them first.")
         width: Math.min(600, sheets.most)
         stays: true
         verb: qsTr("Sign")

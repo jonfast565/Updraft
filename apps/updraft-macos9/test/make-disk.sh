@@ -6,7 +6,7 @@
 # DISK.img is a small disk that Mac OS 9's Drive Setup has initialised; everything on it is replaced. Needs build/macos9,
 # build/mac-debug (or CTL=<updraftctl>) and Retro68's hfsutils on the PATH. docs/old-systems.md says how to run the test.
 # BUILD=macos68k RUN=files68k tries the 68K client of build/macos68k, which Mac OS 9 runs too, with files in a folder of its own.
-# URL=http://10.0.2.100/updates makes the client get them from a server: give updraft-fleet-server the folder build/macos9-test/files/Updates.
+# URL=http://10.0.2.100/updates makes the client get them from a server: give updraftfleetd the folder build/macos9-test/files/Updates.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
 DISK=${1:?which disk image?}

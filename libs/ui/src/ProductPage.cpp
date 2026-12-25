@@ -245,7 +245,7 @@ void ProductPage::begin(Matter matter)
     case Skip:
         if (!asks() || !open()) return;
         q.title = tr("Skip %1 %2?").arg(p.name(), next);
-        q.words = tr("It is not offered again. A later version will be.");
+        q.words = tr("This version isn't offered again; later ones are.");
         q.verb = tr("Skip");
         break;
     case Stop:

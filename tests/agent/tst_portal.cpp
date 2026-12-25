@@ -6,12 +6,15 @@
 #include "updraft/agent/Catalogue.h"
 #include "updraft/agent/CentralSettings.h"
 #include "updraft/agent/Chosen.h"
+#include "updraft/agent/OwnUpdate.h"
 #include "updraft/agent/PortalEndpoint.h"
 #include "updraft/agent/Removal.h"
 #include "updraft/base/Fs.h"
 #include "updraft/base/Text.h"
 #include "updraft/client/PortalClient.h"
 #include "updraft/pictures/IconFiles.h"
+#include "updraft/swap/Swap.h"
+#include "updraft/uds/Registry.h"
 
 #include <filesystem>
 #include <set>
@@ -48,6 +51,19 @@ struct Shop {
         release("1.0.0", "one");
         f.offer("acme-app", Fixture::release());
         f.setPolicy(1, "1.0.0");
+    }
+    // This agent, installed where the fixture's product goes, with 9.0.0 of itself published and granted.
+    void ownAgent()
+    {
+        f.product = OwnUpdate::kId;
+        REQUIRE(writeFile(f.instDir() + "/bin/app.txt", "old"));
+        release("9.0.0", "new");
+        f.offer(OwnUpdate::kId, Fixture::release());
+        cfg.ownUpdate.dir = f.instDir();
+        cfg.ownUpdate.confirmMs = 300;
+        cfg.swapHelper = UPDRAFT_SWAP_EXE;
+        cfg.selfAgentPid = -1;                                       // this test never exits: the helper does not wait for it
+        cfg.selfRestartCommand = cfg.selfStopCommand = {CMAKE_COMMAND_PATH, "-E", "true"};
     }
     // What the fleet puts on this machine from its next start on, as a report's answer would have brought it.
     void assign(const std::string &assigned, const std::string &declined = "[]")
@@ -207,6 +223,65 @@ public:
         s.start();
         CHECK_EQ(s.e->portalInstall("acme-app"), "off");
         CHECK(!s.e->portal(0)["enabled"].asBool());
+    }
+
+    // A granted package `updraft` is the agent: it goes through the helper, is confirmed or put back, and is never the portal's.
+    void theAgentItself()
+    {
+        for (const bool works : {true, false}) {
+            Shop s;
+            s.ownAgent();
+            s.f.setPolicy(1, "9.0.0");
+            s.cfg.ownUpdate.timeoutMs = works ? 30000 : 1500;
+            s.start();
+            const std::string swap = updraft::selfswap::SwapDir::forStateDir(s.cfg.stateDir);
+            const auto phase = [&] { const auto st = updraft::selfswap::SwapDir(swap).readState(); return st ? updraft::selfswap::Phases::name(st->phase) : std::string(); };
+            CHECK_EQ(s.f.installed(s.e->db(), OwnUpdate::kId), OwnUpdate::running().toString());   // until the helper is done
+            CHECK_EQ(s.e->portal(0)["total"].asInt(), 0);
+            CHECK_EQ(s.e->uninstall(OwnUpdate::kId, "cmd-1", nullptr), "managed");
+            s.e.reset();
+            REQUIRE(updraft::test::Wait::waitFor([&] { return phase() == (works ? "starting" : "rolledBack"); }, 30000));
+            CHECK_EQ(s.file(), works ? "new" : "old");
+            if (!works) {
+                s.start();
+                CHECK_EQ(s.f.installed(s.e->db(), OwnUpdate::kId), OwnUpdate::running().toString());
+                s.start();   // and it stays so: the same version is not tried again by itself
+                CHECK_EQ(s.file(), "old");
+                CHECK(!fs::exists(swap));
+                continue;
+            }
+            s.e = std::make_unique<TestEngine>(s.cfg);
+            std::string why;
+            REQUIRE_MESSAGE(s.e->start(&why), why);
+            REQUIRE(updraft::test::Wait::waitFor([&] { return !fs::exists(swap); }, 30000));
+            CHECK_EQ(s.f.installed(s.e->db(), OwnUpdate::kId), "9.0.0");
+            s.check();
+            s.start();   // this program still says another number: no second round
+            CHECK_EQ(s.f.installed(s.e->db(), OwnUpdate::kId), "9.0.0");
+            CHECK(!fs::exists(swap));
+        }
+    }
+
+    void whenTheAgentStaysAsItIs()
+    {
+        const auto tried = [](const std::function<void(Shop &)> &change) {
+            Shop s;
+            s.ownAgent();
+            s.f.setPolicy(1, "9.0.0");
+            change(s);
+            s.start();
+            CHECK_EQ(s.file(), "old");
+            return fs::exists(updraft::selfswap::SwapDir::forStateDir(s.cfg.stateDir));
+        };
+        CHECK(!tried([](Shop &s) { s.cfg.ownUpdate.enabled = false; }));   // the machine's owner turned it off
+        CHECK(!tried([](Shop &s) { s.f.withdraw(OwnUpdate::kId); }));      // nobody granted it
+        CHECK(!tried([](Shop &s) { ProductConfig p; p.name = "own"; p.repo = updraft::RepoRef::parse("acme/own"); p.self = true; s.cfg.products = {p}; }));
+        CHECK(!tried([](Shop &s) {
+            std::string err;
+            const auto reg = updraft::uds::Registry::open(s.cfg.system.sysRoot, &err);
+            REQUIRE_MESSAGE(reg, err);
+            REQUIRE(reg->set("HKLM\\Software\\Updraft", "InstalledBy", {"sz", "msi"}, &err));
+        }));
     }
 
     void agentJsonsProductsAreNotThePortals()
@@ -739,6 +814,8 @@ public:
 
 UPDRAFT_CASE(TstPortal, aPackageFromEndToEnd)
 UPDRAFT_CASE(TstPortal, whyNot)
+UPDRAFT_CASE(TstPortal, theAgentItself)
+UPDRAFT_CASE(TstPortal, whenTheAgentStaysAsItIs)
 UPDRAFT_CASE(TstPortal, agentJsonsProductsAreNotThePortals)
 UPDRAFT_CASE(TstPortal, withdrawn)
 UPDRAFT_CASE(TstPortal, whatTheServerCanNotDo)

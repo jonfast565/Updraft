@@ -433,7 +433,7 @@ public:
         REQUIRE((!QuickLook::enabled(world.w(), "resetFactor") && QuickLook::text(world.w(), "resetFactorWhy") == "There is no second factor."));
         world.choose("vera");
         world.click("resetFactor");
-        UPDRAFT_TRY(world.sure().contains("make sure it was them who asked"), 5000);
+        UPDRAFT_TRY(world.sure().contains("Check that they asked for this"), 5000);
         world.say("yes");
         UPDRAFT_TRY(world.told("The second factor is off."), 5000);
         UPDRAFT_TRY_COMPARE(World::fact(world.accounts()->facts(), "Signs in with"), QString("password"), 5000);

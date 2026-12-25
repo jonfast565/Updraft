@@ -6,3 +6,4 @@ Exec=updraft-ide %f
 Icon=updraftide
 Categories=Development;
 Terminal=false
+StartupWMClass=updraft-ide

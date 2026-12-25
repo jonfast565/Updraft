@@ -109,7 +109,7 @@ int Cosign::cosign() const
     if (!list) return fail(why);
     auto r = std::find_if(list->begin(), list->end(), [&](const CommandReview &x) { return x.command().id == m_opt.id; });
     if (r == list->end()) return fail("no command " + m_opt.id + " is waiting (it may have expired, or been approved or declined)");
-    if (r->scriptUnread() && !openScript(&*r, &why)) return fail("its script can't be read, so nobody should sign it: " + why);
+    if (r->scriptUnread() && !openScript(&*r, &why)) return fail("its script can't be read, so it can't be signed: " + why);
     print(*r);
     if (const std::vector<std::string> older = r->overtakes(*list); !older.empty())
         std::cout << "note: older commands wait for some of the same machines, which will refuse them once this one has run: " << Text::join(older, ", ") << "\n";

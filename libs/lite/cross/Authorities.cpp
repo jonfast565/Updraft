@@ -72,8 +72,8 @@ std::string Authorities::problem(const Cms::Chain &chain, std::string_view purpo
     };
     Pass pass{&when, {}};
     const std::uint32_t bad = verify(nullptr, &pass);
-    if (bad & ~std::uint32_t(MBEDTLS_X509_BADCERT_EXPIRED)) return "its certificate is from nobody this computer trusts";
-    if (bad) return "its certificate was not good on that day. Is this computer's clock right?";
+    if (bad & ~std::uint32_t(MBEDTLS_X509_BADCERT_EXPIRED)) return "this computer doesn't trust its certificate issuer";
+    if (bad) return "its certificate was not valid on that day. Check this computer's clock.";
     if (!revocation) return {};
     for (std::size_t i = 0; i + 1 < pass.way.size(); ++i)
         if (const std::string why = fetch(*pass.way[i]); !why.empty()) return "whether its certificate was revoked could not be checked: " + why;

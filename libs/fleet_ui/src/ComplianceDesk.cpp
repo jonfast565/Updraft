@@ -320,7 +320,7 @@ void ComplianceDesk::edit()
 void ComplianceDesk::remove()
 {
     if (!m_core->operatorOrSay() || m_chosen.isEmpty()) return;
-    m_ask({tr("Delete the rule “%1”?").arg(name()), tr("Machines are no longer checked against it. Its exceptions and its fix go with it."), tr("Delete rule")},
+    m_ask({tr("Delete the rule “%1”?").arg(name()), tr("Machines are no longer checked against it. Its exceptions and fix are deleted."), tr("Delete rule")},
           [this, id = m_chosen] { m_core->saveRules(RuleList::without(m_core->rules(), id)); });
 }
 

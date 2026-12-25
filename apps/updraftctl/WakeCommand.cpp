@@ -62,7 +62,7 @@ int WakeCommand::run(const std::vector<std::string> &args)
     const auto answer = FleetCommand::call(server, token, "GET", "/admin/wake?machines=" + updraft::base::Url::percentEncode(ids), {}, &why);
     if (!answer) return fail(why == "not found" ? "this server is too old to wake machines" : why);
     WakePlan plan;
-    if (!WakePlan::read(*answer, &plan)) return fail("the server's answer makes no sense");
+    if (!WakePlan::read(*answer, &plan)) return fail("the server's answer is not valid");
     for (const auto &m : plan.missing) std::cerr << m.name << " " << m.why << "\n";
     int worst = plan.missing.empty() ? kOk : kFail;
     for (const auto &s : plan.sends) {

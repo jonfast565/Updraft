@@ -27,6 +27,7 @@ client::AgentClient::Listener QtAgentClient::listener()
     client::AgentClient::Listener l;
     l.connectionChanged = [this](bool on) { emit connectionChanged(on); };
     l.statusChanged = [this] { emit statusChanged(); };
+    l.computerChanged = [this] { emit computerChanged(); };
     l.productsChanged = [this] { emit productsChanged(); };
     l.progressChanged = [this] { emit progressChanged(); };
     l.historyChanged = [this] { emit historyChanged(); };
@@ -46,6 +47,7 @@ client::AgentClient::Listener QtAgentClient::listener()
 }
 
 QJsonObject QtAgentClient::status() const { return object(m_client.status()); }
+QJsonObject QtAgentClient::computer() const { return object(m_client.computer()); }
 QJsonArray QtAgentClient::products() const { return array(m_client.products()); }
 QJsonObject QtAgentClient::progress() const { return object(m_client.progress()); }
 QJsonObject QtAgentClient::progressNow() const { return object(m_client.progressNow()); }

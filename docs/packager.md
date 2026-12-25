@@ -1,6 +1,6 @@
 # Packager
 
-Drop a file or folder; get something agents install. It is a part of the [fleet console](fleet-console.md) (**Software**, **Add…**) and an app of its own,
+Makes a file or folder installable by agents. It is a part of the [fleet console](fleet-console.md) (**Software**, **Add…**) and an app of its own,
 `updraft-packager [FILE]`. Both are the same form (`libs/packager_ui`) on the same code (`libs/packager`).
 
 ![Packager](screenshots/packager-2-program-light.png)

@@ -62,7 +62,7 @@ void SignersDesk::check()
     std::string why;
     if (!KnownFleet::shared().root()) m_doubt = tr("Not checked: no root certificate is chosen on this computer.");
     else if (known.take(r.json, r.signature, &why, r.roots) == Trust::Taken::Refused) m_doubt = tr("The root chosen on this computer did not vouch for this list: %1").arg(ServerReason::text(400, q(why)));
-    else if (known.json() != r.json) m_doubt = tr("The server hands out an older list than this computer knows. Find out why.");
+    else if (known.json() != r.json) m_doubt = tr("The server's list is older than the one on this computer. Check why.");
 }
 
 void SignersDesk::show()
@@ -182,7 +182,7 @@ QString SignersDesk::advice() const
     switch (requestState()) {
     case Renewal::State::Ready: return m_doubt.isEmpty() ? tr("Signed with the key the account has now.") : tr("The server says so. Compare the fingerprint with whoever asked.");
     case Renewal::State::Granted: return tr("Its certificate is listed.");
-    case Renewal::State::Rival: return tr("One of them may be a thief's. Compare the fingerprint with whoever asked, by phone for example.");
+    case Renewal::State::Rival: return tr("One may use a stolen key. Compare the fingerprint with whoever asked, by phone for example.");
     case Renewal::State::NewAccount:
     case Renewal::State::NoProof: break;
     }

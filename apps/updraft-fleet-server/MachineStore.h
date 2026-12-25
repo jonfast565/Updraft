@@ -36,6 +36,9 @@ public:
     bool storeTelemetry(const Json &entry, const std::string &now) const;
     static bool validName(const Json &report);
     bool storeName(const Json &report) const;      // of a state report
+    static bool validDetails(const Json &report);
+    bool storeDetails(const Json &report, const std::string &now) const;   // of a state report: none any more, and what was known goes
+    void seenFrom(const std::string &machine, const std::string &address, const std::string &now) const;   // only of one that sends its details
     // {"type":"trust", machine, root, serial[, policy, problem]}: the root it was set up with (fingerprint), the serial of its trust file (0 =
     // it has none), and that of the last policy it accepted.
     bool storeTrust(const Json &entry, const std::string &now) const;
@@ -62,6 +65,7 @@ private:
         std::string id, platform, agent, label, hostname, lastSeen;
         std::vector<std::string> groups;
         int intervalMinutes = kDefaultIntervalMinutes;
+        Json computer;             // ComputerDetails, with "seen_from" and "seen_at"; null when it sends none
         Json trust;                // which trust file it has, null when it never said: unknown, not "none"
         Json software;             // what was chosen from the catalogue, null when it never said
         Facts facts;               // reported facts plus the ones derived from the snapshot
@@ -71,6 +75,7 @@ private:
     std::vector<Row> loadRows() const;
     void addTelemetry(std::map<std::string, Row> &rows) const;
     void addTrust(std::map<std::string, Row> &rows) const;
+    void addDetails(std::map<std::string, Row> &rows) const;
     void addNames(std::map<std::string, Row> &rows) const;
     void addSoftware(std::map<std::string, Row> &rows) const;
     void addAbout(std::map<std::string, Row> &rows) const;

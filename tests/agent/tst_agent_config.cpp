@@ -220,6 +220,21 @@ public:
         REQUIRE(posture(R"(,"posture":true)"));
     }
 
+    // As identify, unless it is said by itself.
+    void detailsFollowIdentify()
+    {
+        const auto details = [](const std::string &extra) {
+            std::string why;
+            const auto cfg = AgentConfig::fromJson(R"({"policy_repo":"a/b","root_certificate":")" UPDRAFT_TEST_ROOT R"(","report":{"url":"https://f.example.com")" + extra + "}}", &why);
+            REQUIRE_MESSAGE(cfg, why.c_str());
+            return cfg->report.details;
+        };
+        REQUIRE(!details(R"(,"telemetry":true)"));
+        REQUIRE(details(R"(,"identify":true)"));
+        REQUIRE(!details(R"(,"identify":true,"details":false)"));
+        REQUIRE(details(R"(,"identify":false,"details":true)"));
+    }
+
     void matchesTheGolden()
     {
         if (const std::string out = ::updraft::test::Env::get("UPDRAFT_WRITE_GOLDEN"); !out.empty()) {
@@ -309,5 +324,6 @@ public:
 
 UPDRAFT_CASE(TstAgentConfig, theSettingsFileIsWhereTheInstallersPutIt)
 UPDRAFT_CASE(TstAgentConfig, postureIsItsOwnOptIn)
+UPDRAFT_CASE(TstAgentConfig, detailsFollowIdentify)
 UPDRAFT_CASE(TstAgentConfig, matchesTheGolden)
 UPDRAFT_CASE(TstAgentConfig, osPackagesGate)

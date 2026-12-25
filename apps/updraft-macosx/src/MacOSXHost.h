@@ -29,6 +29,10 @@ public:
     lite::Computer *computer() override { return &m_computer; }
     std::string program() const override { return programFolder() + "/updraft-client"; }
     std::string machineName() const override;
+    ComputerDetails details() const override;
+    bool tellsPeople() const override { return true; }
+    bool canTell() override { return !person().empty(); }
+    bool tell(const Notice &notice) override;
     std::int64_t uptimeSeconds() const override;
     bool makeFolder(const std::string &path) override;
     bool rename(const std::string &from, const std::string &to) override;
@@ -66,6 +70,7 @@ protected:
     bool commit(std::FILE *file) override;
 
 private:
+    static std::string person();                                          // who is at the screen, "" = nobody
     static std::vector<std::string> commandLine(const lite::RunRequest &request);
     [[noreturn]] static void become(char *const *argv, const char *folder, int output);
     static lite::RunResult wait(int child, int seconds);

@@ -21,6 +21,8 @@ class UPDRAFT_FLEET_UI_EXPORT MachineDetail : public QObject {
     Q_PROPERTY(QString note READ note NOTIFY changed FINAL)
     Q_PROPERTY(bool known READ known NOTIFY changed FINAL)                // the server has answered about it
     Q_PROPERTY(QVariantList load READ load NOTIFY changed FINAL)          // [{name, now, points, unit, high, share}]
+    Q_PROPERTY(bool described READ described NOTIFY changed FINAL)        // it says what it is (report.details)
+    Q_PROPERTY(updraft::fleet_ui::RowsModel *computer READ computer CONSTANT FINAL)   // name, value
     Q_PROPERTY(bool secured READ secured NOTIFY changed FINAL)            // it reports its settings
     Q_PROPERTY(updraft::fleet_ui::RowsModel *security READ security CONSTANT FINAL)   // name, value
     Q_PROPERTY(updraft::fleet_ui::RowsModel *software READ software CONSTANT FINAL)   // name, version
@@ -47,6 +49,8 @@ public:
     bool known() const { return !m_detail.isEmpty(); }
     QVariantList load() const;
     bool secured() const { return m_security.count() > 0; }
+    bool described() const { return m_computer.count() > 0; }
+    RowsModel *computer() { return &m_computer; }
     RowsModel *security() { return &m_security; }
     RowsModel *software() { return &m_software; }
     RowsModel *findings() { return &m_findings; }
@@ -62,12 +66,13 @@ signals:
 private:
     void took(const QJsonObject &detail);
     void put();
+    void putComputer();
     void watch();
     QJsonObject facts() const { return m_detail.value(u"facts").toObject(); }
     ConsoleCore *m_core;
     QJsonObject m_listed, m_detail;
     QHash<QString, QVariantList> m_history;                               // by metric
-    RowsModel m_security, m_software, m_findings;
+    RowsModel m_computer, m_security, m_software, m_findings;
     MachineInstalls m_installs;
     MachineVms m_vms;
     int m_tab = Summary;

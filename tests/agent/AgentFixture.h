@@ -127,7 +127,7 @@ public:
         for (auto it = files.cbegin(); it != files.cend(); ++it)
             if (!writeFile(payload + "/bin/" + it->first, it->second)) { if (why) *why = "cannot write payload"; return {}; }
         std::string src = ::updraft::base::Text::qtArg(std::string(R"(
-Product "acme-app"
+Product ")") + product + std::string(R"("
 Name "Acme"
 Version "%1"
 InstallDir "$HOME/acme"
@@ -144,7 +144,7 @@ SectionEnd
         const auto r = uds::compileSource("acme.uds", src, co);
         if (!r.ok()) { if (why) *why = (r.diagnostics.empty() ? std::string() : r.diagnostics.front().toString()); return {}; }
         const std::string out = root + "/acme-" + version + (platform.empty() ? std::string() : "-" + platform) + ".upkg";
-        pkg::PackageInfo info{1, "acme-app", version, std::string(plat)};
+        pkg::PackageInfo info{1, product, version, std::string(plat)};
         const auto b = pkg::Package::build((out), info, r.program->dump(), {}, (payload));
         if (!b) { if (why) *why = b.error().message; return {}; }
         Published p;
@@ -155,6 +155,7 @@ SectionEnd
         return p;
     }
 
+    std::string product = "acme-app";   // what makePackage, publish and setPolicy are about
     std::string sectionExtra;      // makePackage: UDS lines after the payload, e.g. "  Sleep 300\n" to make an install take a while
     bool allowDowngrade = false;   // publish with "downgrade_allowed": true
     bool noUndo = false;           // publish with "undo_allowed": false
@@ -180,7 +181,7 @@ SectionEnd
     // `tamperSha`: publish a manifest whose hash does not match the uploaded bytes.
     void publish(const std::string &version, const Published &p, bool tamperSha = false, const std::string &signWith = {})
     {
-        const std::string manifest = ::updraft::test::TextOps::args(::updraft::base::Text::qtArg(::updraft::test::TextOps::args(std::string(R"({"product":"acme-app","version":"%1","released":"2026-12-01T10:00:00Z",%6
+        const std::string manifest = ::updraft::test::TextOps::args(::updraft::base::Text::qtArg(::updraft::test::TextOps::args(R"({"product":")" + product + std::string(R"(","version":"%1","released":"2026-12-01T10:00:00Z",%6
  "artifacts":[{"platform":"%2","asset":"%3","size":%4,"sha256":"%5"}]})"), {version, host(), p.asset}), std::to_string(p.pkg.size())), {tamperSha ? std::string(64, '0') : p.sha, std::string(allowDowngrade ? std::string(R"("downgrade_allowed":true,)") : std::string())
                                                  + (noUndo ? std::string(R"("undo_allowed":false,)") : std::string())
                                                  + (notes.empty() ? std::string() : ::updraft::base::Text::qtArg(std::string("\"notes_md\":%1,"), ::updraft::test::TextOps::mid(std::string(::updraft::base::Json(::updraft::test::JsonOps::array({notes})).dump()), 1).substr(0, ::updraft::test::TextOps::mid(std::string(::updraft::base::Json(::updraft::test::JsonOps::array({notes})).dump()), 1).size() - 1)))});
@@ -222,7 +223,7 @@ SectionEnd
         for (const std::string &r : recalled) rec += (rec.empty() ? "" : ",") + ::updraft::base::Text::qtArg(std::string("\"%1\""), r);
         const std::string extra = (previous.empty() ? std::string() : ::updraft::base::Text::qtArg(std::string(",\"previous\":\"%1\""), previous))
                               + (forceAfterHours < 0 ? std::string() : ::updraft::base::Text::qtArg(std::string(",\"force_after_hours\":%1"), std::to_string(forceAfterHours))) + channelExtra;
-        const std::string policy = ::updraft::test::TextOps::args(::updraft::base::Text::qtArg(::updraft::test::TextOps::args(::updraft::base::Text::qtArg(std::string(R"({"serial":%1,%6"products":{"acme-app":{"channels":{"stable":{"version":"%2","rollout_pct":%5%3}},"recalled":[%4]%7}}})"), std::to_string(serial)), {stable, extra, rec}), std::to_string(rolloutPct)), {(policyFormat ? ::updraft::base::Text::qtArg(std::string("\"format\":%1,"), std::to_string(policyFormat)) : std::string()) + topExtra, productExtra.empty() ? std::string() : "," + productExtra});
+        const std::string policy = ::updraft::test::TextOps::args(::updraft::base::Text::qtArg(::updraft::test::TextOps::args(::updraft::base::Text::qtArg(R"({"serial":%1,%6"products":{")" + product + std::string(R"(":{"channels":{"stable":{"version":"%2","rollout_pct":%5%3}},"recalled":[%4]%7}}})"), std::to_string(serial)), {stable, extra, rec}), std::to_string(rolloutPct)), {(policyFormat ? ::updraft::base::Text::qtArg(std::string("\"format\":%1,"), std::to_string(policyFormat)) : std::string()) + topExtra, productExtra.empty() ? std::string() : "," + productExtra});
         gh.setFile("acme", "policy", "channels.json", policy);
         gh.setFile("acme", "policy", "channels.json.sig", std::string(Signatures::file(DocumentKind::Policy, std::string_view(policy), std::string_view(signWith.empty() ? keys.secretKey : signWith))));
         publishTrust();
@@ -268,7 +269,7 @@ SectionEnd
         const auto o = ::updraft::base::Json::parse(db.setting("command.serials"));
         return o ? (*o)[publisher.id()].asInt(0) : 0;
     }
-    std::string installed(StateDb &db) const { return db.product("acme-app").value_or(ProductRecord{}).installedVersion; }
+    std::string installed(StateDb &db, const std::string &of = "acme-app") const { return db.product(of).value_or(ProductRecord{}).installedVersion; }
     std::string instDir() const { return root + "/home/acme"; }
 };
 

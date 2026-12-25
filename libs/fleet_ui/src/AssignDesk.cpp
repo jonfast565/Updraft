@@ -193,7 +193,7 @@ QString AssignDesk::title() const
     return titles.value(state());
 }
 
-QString AssignDesk::words() const { return state() == Empty ? tr("What you assign is installed without anybody asking for it.") : state() == Failed ? m_problem : QString(); }
+QString AssignDesk::words() const { return state() == Empty ? tr("Assigned software installs without anyone requesting it.") : state() == Failed ? m_problem : QString(); }
 
 int AssignDesk::waiting() const
 {
@@ -238,7 +238,7 @@ QVariantList AssignDesk::facts() const
         fact(tr("Packages"), names.join(QStringLiteral(", ")));
     }
     fact(tr("For"), whoOf(o));
-    fact(tr("When"), !o.value(u"standing").toBool() ? tr("Once, for the machines of that moment") : tr("Also for machines that match later"));
+    fact(tr("When"), !o.value(u"standing").toBool() ? tr("Once, for the matches at that time") : tr("Also for machines that match later"));
     fact(tr("Removing"), o.value(u"required").toBool() ? tr("Nobody at the machine can") : tr("As the catalogue says"));
     fact(tr("Assigned"), tr("%1 by %2").arg(day(o.value(u"at")), o.value(u"by").toString()));
     return out;
@@ -256,7 +256,7 @@ bool AssignDesk::failed() const
     return std::any_of(rows.begin(), rows.end(), [](const QJsonValue &r) { return r[u"why"].toString() == u"failed" || r[u"why"].toString() == u"removed"; });
 }
 
-QString AssignDesk::untold() const { return !request() && one().value(u"unknown").toInteger() > 0 ? tr("Some machines don't tell what they have. The setting report.software makes them.") : QString(); }
+QString AssignDesk::untold() const { return !request() && one().value(u"unknown").toInteger() > 0 ? tr("Some machines don't report what they have. Turn on report.software there.") : QString(); }
 
 void AssignDesk::setRowSearch(const QString &s)
 {
@@ -316,7 +316,7 @@ void AssignDesk::again()
 void AssignDesk::end()
 {
     if (request() || one().isEmpty() || !whyNot().isEmpty() || !m_ask) return;
-    m_ask({tr("End “%1”?").arg(name()), tr("What is installed stays. Other machines don't get it any more."), tr("End")}, [this, path = pathOfChosen()] { send("DELETE", path, {}, tr("Ended.")); });
+    m_ask({tr("End “%1”?").arg(name()), tr("Installed copies stay. No other machine gets it."), tr("End")}, [this, path = pathOfChosen()] { send("DELETE", path, {}, tr("Ended.")); });
 }
 
 } // namespace updraft::fleet_ui

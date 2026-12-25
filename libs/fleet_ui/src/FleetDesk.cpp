@@ -109,7 +109,7 @@ void FleetDesk::take(const Certificate &root, const std::string &before)
     if (!now || now->der() == root.der() || now->der() == before) return use(root);
     if (!m_ask) return;
     m_ask({tr("Change the fleet?"),
-           tr("Accounts of the fleet “%1” count no longer on this computer.").arg(q(now->name())) + QStringLiteral("\n\n")
+           tr("This computer stops trusting accounts of the fleet “%1”.").arg(q(now->name())) + QStringLiteral("\n\n")
                + tr("Root certificate now: %1\n%2").arg(q(now->name()), printed(now->key())) + QStringLiteral("\n\n") + tr("The one you chose: %1\n%2").arg(q(root.name()), printed(root.key())),
            tr("Change")},
           [this, root, asked = now->der()] { take(root, asked); });
@@ -120,7 +120,7 @@ void FleetDesk::use(const Certificate &root)
     if (!m_trust->setRoot(root)) return emit changed();   // trouble() says why
     look();
     const bool there = m_root && m_root->der() == root.der();
-    say(there ? QString() : tr("This fleet has moved on to a newer root certificate, which stays."), there ? tr("Compare the fingerprint with whoever set the fleet up.") : QString());
+    say(there ? QString() : tr("This fleet has a newer root certificate, which is kept."), there ? tr("Compare the fingerprint with whoever set the fleet up.") : QString());
 }
 
 } // namespace updraft::fleet_ui

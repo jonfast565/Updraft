@@ -262,7 +262,7 @@ public:
         SureDesk *sure = w.made->desk()->sure();
         UPDRAFT_COMPARE(sure->title(), QString("Change the fleet?"));
         UPDRAFT_COMPARE(sure->verb(), QString("Change"));
-        REQUIRE(sure->words().startsWith(QString::fromUtf8("Accounts of the fleet “Test fleet” count no longer on this computer.")));
+        REQUIRE(sure->words().startsWith(QString::fromUtf8("This computer stops trusting accounts of the fleet “Test fleet”.")));
         REQUIRE((sure->words().contains(FleetDesk::printed(w.fleet.root.front().key())) && sure->words().contains(FleetDesk::printed(rival.root.front().key()))));
         w.look("settings-fleet-change");
         QTest::keyClick(w.w(), Qt::Key_Return);

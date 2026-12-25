@@ -8,7 +8,7 @@ The audit covered:
 - the installer runtime (UDS ops), the package, delta and SFX formats;
 - `updraft-setup` and the publisher CLI.
 
-Two read-only reviews were run, one for the installer and packages and one for the agent, IPC, network and publisher. I then confirmed every finding below against the code before rating it. The severities here are my own and do not copy the reviewers' labels.
+Two read-only reviews were run, one for the installer and packages and one for the agent, IPC, network and publisher. Every finding below was then confirmed against the code and rated independently of the reviewers' labels.
 
 Threat model:
 - **Local users without privileges.** They can use the IPC socket and can write temporary and other user-writable directories.
@@ -53,12 +53,11 @@ Behaviour changes that may affect existing setups:
   Only callers that may roll back at all can use it. It cannot be chained. The release consent still guards every
   other manual downgrade. Tests: `tst_agent::undo*`.
 - The Windows installer may move an existing `ProgramData\Updraft` folder, or files in it, aside into `Updraft.quarantine-<time>` / `*.untrusted-<time>`.
-- Over IPC, a caller who is not an administrator and not the agent's own user can only read status and request a check.
+- Over IPC, a caller who is not an administrator and not the agent's own user can only read status and what the computer is (its serial number too, which Linux itself tells only root), and request a check.
 - A `$` in an answer the user typed is now literal. The wizard shows field defaults raw, so a user who edits a default such as `$INSTDIR/data` gets the literal `$INSTDIR`.
 - `--daemonize` uses umask 022 instead of 027.
-- An MSI-installed agent is updated by a newer MSI. Its own self-update (a `"self": true` product) would replace files
-  Windows Installer owns, so a repair could undo it and an uninstall could leave new files behind: keep self-update for
-  agents installed by `UpdraftSetup.exe` or the zip.
+- An MSI-installed agent is updated by a newer MSI. It refuses to update itself, because that would replace files
+  Windows Installer owns. A product with `"self": true` in its `agent.json` still does it: leave that out there.
 
 ## Open: decisions or platforms this machine cannot test
 
@@ -83,13 +82,13 @@ Behaviour changes that may affect existing setups:
 - **Open points.** The signing key can be kept in the system's secret store ([signing-keys.md](signing-keys.md)); what that costs is below. A leaked key can do what its account may until it is revoked or its certificate ends: give each person only what they need. Command `expires` should stay short (default in the console: 1 hour). The server's admin token is a bearer secret over HTTP unless `--tls` is used.
 
 ## The server's signing account (design review, not an audit of the code)
-What this gave up, on purpose: a server with a signing account is no longer only a relay. The formats are in [central-control.md](central-control.md).
+A server with a signing account is deliberately more than a relay. The formats are in [central-control.md](central-control.md).
 
 - **What a stolen server can do**, until its account is revoked: move machines to other versions that were *already released*, older ones too, and recall or hold them back. It can also keep the news of its revocation from machines that get the trust file only from it. So its certificate ends by itself, after 90 days unless it was issued for longer.
 - **What it cannot do:** run a script, open a terminal or a desktop, sign a release or a command, change who is trusted, renew its own certificate, or act on machines outside its scope. The agent refuses these whatever the trust file says, because the kind of account decides (`fleet::Rights`; `tst_server_signer::aStolenServerCanDoNoMore`, `tst_signers::everyActionHasARight`).
 - **Who can make it sign.** A session of an admin, by password or company sign-in. Never the shared token. A second factor was needed until the owner decided against it; it is recommended, and can be required for a role. The server takes changes, not documents, makes them itself and records who asked. A limit per person and one for all.
 - **A stolen admin session** can therefore change versions, rollouts, everyday settings (whether scripts, terminals or screen sharing are allowed, and whether the person is asked) and assign granted software. A stolen password is enough for that, where the account has no second factor. Running a script or opening a session still takes a person's key. It leaves entries in the record, which the same server keeps.
-- **Requests for certificates** travel through the server unbelieved. *Renew all* grants only those signed with a key the trust file lists; two for one account block each other. A new account is granted after a person compared its fingerprint: a server that shows a false one is caught only by that, so the server prints its own at start, where its owner reads it.
+- **Requests for certificates** pass through the untrusted server. *Renew all* grants only those signed with a key the trust file lists; two for one account block each other. A new account is granted after a person compared its fingerprint: a server that shows a false one is caught only by that, so the server prints its own at start, where its owner reads it.
 - **The trust file comes back** through `POST /admin/trust`, which takes only what the root signed, with a higher serial, made from the files that are there.
 - **The root kept in a computer's key store** (off by default) ends the offline root: whatever runs in that account can issue anything. It is not in key backups.
 - **Changing the root** helps against an old root, not a stolen one. A machine that has not heard of the change still believes the old root.
@@ -116,14 +115,14 @@ code on every machine. How it works is in [central-control.md](central-control.m
   refusal: the agent reports their hash.
 - **A service can never sign a command,** whatever the trust file says: such a file is refused as a whole.
 - **The need for two people is inside the signed bytes** (`"v": 2`), so a relay can't strip one signature and pass the rest on. People are counted, not signatures: two
-  keys of one account are one person. Extra or junk signatures neither help nor harm.
+  keys of one account are one person. Extra or junk signatures have no effect.
 - **Serials** are counted for each account, and apart for commands two people sign, each strictly upwards. So nobody can use up another person's numbers, and one that waits is
   not overtaken by the same person's next command. A serial more than 24 hours ahead of the clock is refused. The price: a relay can deliver a command for two people after a later single one, which waiting for a person does anyway.
 - **What the server can do.** Drop, delay and hide, the trust file included: show a declined command again until it expires; send machines anything it was given. Not: complete, alter or forge a command, or add an account.
   Holding back a newer trust file keeps a revoked account alive on machines that get it from nowhere else, until its certificate ends. The server's `/admin/machines` shows the file each machine has (`trust`), and `fleet doctor` compares.
 - **The console and `updraftctl` take the root from a person,** never from the server, and check the server's trust file against it.
 - **What the second person signs is what they see.** The review is made from the payload in memory, and those bytes are signed. Bytes that do not encode back to themselves are
-  refused, so a field that this version does not know cannot be hidden from the reviewer. Invisible and direction-changing characters are written out. There is no "approve anyway".
+  refused, so a field that this version does not know cannot be hidden from the reviewer. Invisible and direction-changing characters are written out. This can't be overridden.
 - **Names** come from the trust file, for the key that signed. A name written in a command is only a claim and is not shown as if it were checked. Two labels that look the same are refused.
 - **Refusals cannot be turned into a loop.** Each envelope is reported once, at most 32 an hour, and the agent tells the server which ones it has refused. A release
   refused only for its signature is tried once more when a new trust file arrives.
@@ -133,7 +132,7 @@ code on every machine. How it works is in [central-control.md](central-control.m
 **What it does not do**
 - Someone who may sign a release and a policy can put code on every machine: packages run install scripts, and two people are asked for commands only. Give those rights to few, or to different accounts.
 - An action that runs code and is left out of `require_cosign` undoes the rest: as root it can rewrite the config.
-- Two people who both click without reading are one person. So are two accounts on one laptop.
+- Two signatures add nothing if nobody reads first, or if both accounts are on one laptop.
 - Keys are not wiped from memory (O11). Anyone with the admin token can decline what waits.
 - **A setup program checks alone, years later perhaps.** The signature of a package brings the trust file of that day along, and counts when that account could sign releases at the time it states. So an installer
   can't know that a key was stolen afterwards, and whoever has such a key can date a signature back into the time its certificate was good. Replace installers that people still download, and code-sign them.
@@ -146,8 +145,8 @@ agents never see who is signed in. Removing a person is two steps: the sign-in e
 ## Machines and their settings (design review, not an audit of the code)
 How it works: [central-control.md](central-control.md#machines).
 
-- **A stolen machine** can speak for itself and no further: it can't report as another, read another's settings or commands, use what it recorded a second time or on another server, renew another's key, or sign anything that a machine
-  takes (`tst_machine_register`, `tst_machine_settings::aStolenMachineGetsNoFurther`). Shut it out. Its reports can lie about itself.
+- **A stolen machine** can act only as itself: it can't report as another, read another's settings or commands, use what it recorded a second time or on another server, renew another's key, or sign anything that a machine
+  takes (`tst_machine_register`, `tst_machine_settings::aStolenMachineGetsNoFurther`). Shut it out. Its own reports can be false.
 - **A stolen server** can let machines of its own in, but not pass them off as yours: the second half of a code never goes to it, and it can't vouch. That helps only where somebody looks: a machine that is *not vouched for* works all the same.
   With its signing account it can change everyday settings: switch scripts or terminals on (each still needs a person's key), lower what is reported, or stop updates. It can't name a program, a path, a host or a source, and can't undo a lock.
 - **A stolen code** lets as many machines in as are left on it, until it ends or is removed. They get the settings and see which updates there are. A code for one machine that was used up by a stranger shows, because the real one can't join.
@@ -186,7 +185,7 @@ How it works: [central-control.md](central-control.md#machines).
   system agent): scripts that need fewer rights must drop them themselves.
 
 ## The server's record and its export (design review, not an audit of the code)
-- **What it is worth.** The record is the server's own word: whoever runs the server, or can write its database, can
+- **Limits.** The record comes from the server alone: whoever runs the server, or can write its database, can
   add, change or drop entries, and it is not signed or chained. It helps an owner who trusts their server to see what an admin token was used for. The
   console and `updraftctl` label it so. Sending it to a webhook or syslog on another machine keeps a copy the server cannot take back.
 - **Who acted** is the account, or "shared admin token", as the server saw it; the caller's address is not recorded. The key that signed a command is named only
@@ -523,7 +522,7 @@ How it works: [central-control.md](central-control.md#machines).
   off, on a machine-wide agent; but it can't ask for a session, which takes a person's key. `locks` in `agent.json` keep them as the owner wants.
 - **What a leaked key with that right can do.** With `ask` on: put a question on the screen of a machine whose owner turned this on.
   With an `ask: false` that counts (below): use the session or macro at once, under a banner, for at most `max_minutes`, until
-  the screen is locked. It also needs the admin token to reach the relay.
+  the screen is locked. With `unattended`: also at a locked screen, though a password is still needed to get past it. It also needs the admin token to reach the relay.
 - **The tray app does not obey a socket.** It holds the permission to capture and type, so whoever it believes has both. (An
   independent review found that it believed anyone who answered on `<ipc_name>-desk`; this is the fix.) It asks the
   operating system who serves the socket before it sends anything: root for the machine-wide agent's name, this user or root for
@@ -567,11 +566,20 @@ How it works: [central-control.md](central-control.md#machines).
 - **The person is told.** The question names the account whose key signed, from the trust file, with Deny as the
   default and on silence. A program of the user's own that asks is shown as not verified. The banner is up before capture starts, on every screen (on macOS on every Space and over full-screen
   apps), comes back within a second if something hides it, and closing it ends the session. Starts, ends and refusals are in the machine's history and shown as notifications.
-- **The system's limits stay.** Nothing captures or controls the login window, a locked screen or UAC's prompt. The state is
+- **The system's limits stay, unless a person signed `desktop.unattended`** (below). Without it, nothing captures or controls the login window, a locked screen or UAC's prompt. The state is
   looked at before every picture and every step of a macro (on Linux it is at most about 300 ms old). A machine that cannot tell
   whether its screen is locked does not share it; that is every Linux desktop but GNOME and KDE, as other lockers do not tell
   logind. Wayland is used only through the desktop's portal, whose own
   dialog cannot be skipped by `ask: false`; restore tokens are in a 0600 file and dropped when refused.
+- **Screens nobody sits at (`desktop.unattended`).** With it, a session shows and controls the sign-in screen, a locked screen and UAC's prompt, without a question. That is as much as a terminal
+  as SYSTEM or root: whoever answers UAC's prompt can do anything. So it is a protected setting: a person with the right `protected-settings` signs it, for each machine; a stolen server or admin session can't. It is off by default, can be locked, and counts on a machine-wide agent only.
+  - *Who runs.* The agent starts a helper as root or SYSTEM for one session. It gets a pass that is good once, by its environment or a file only root reads, and every word it says to the agent carries it: another program at the same
+    socket, also an administrator's app, can't take the session or speak for the helper. The helper checks the signed command once more itself.
+  - *What it reads.* The helper decodes input and compresses pictures with all rights. A mistake there weighs more than in the app, which runs as the user. The other side is the console the signed command names: the messages are sealed for its key, so the relay reaches none of that code.
+  - *Nobody may notice.* At a sign-in or locked screen there is no banner. The history, the record on the server and, once somebody is signed in, the banner and the notification remain.
+  - *What is left open.* When a session signed somebody in or unlocked the screen, the screen is locked as it ends. That is asked of the system (Windows: `LockWorkStation`, else disconnecting; Linux: logind; Mac: the login framework). A Linux desktop that does not listen to logind (sway without `swayidle`) stays open.
+  - *Ctrl+Alt+Del.* Windows takes it only from a service, and only if a policy allows it. The agent sets `SoftwareSASGeneration` for the moment of the key press and puts back what was there.
+  - *Windows' own protection of pictures* (DRM, `SetWindowDisplayAffinity`) stays.
 - **Never kept.** Pictures are not written to disk or logged. Typed text is counted, not recorded.
 - **Limits against a hostile other side.** The viewer keeps at most 64 undecoded packets and 160 MB, and then ends the session. The
   machine answers nothing while its own queue is full. The relay gives a session a place only once its command is queued, and
@@ -583,7 +591,7 @@ How it works: [central-control.md](central-control.md#machines).
   (no libei), a character the layout lacks is left out by the desktop without an error. The real capture and input backends have
   not been tried on real machines, nor has the relay been tried under load.
 
-## Terminals (design review, not an audit of the code)
+## Terminals (design review)
 - **The widest thing that can be turned on.** With `terminal` on, whoever holds a key that may sign it has a live shell as the agent:
   root or SYSTEM on a machine-wide one. `scripts` allows the same rights, one signed and recorded script at a time; a terminal's
   contents are recorded nowhere, only who, when, how long and how many bytes. It is off by default and a setting of its own. An admin can turn it on from the console, and so can a stolen server; opening one takes a

@@ -172,7 +172,7 @@ The signed policy versions it in its own section, because distro versions are no
 - Each policy check compares the target with what is installed. A version the package manager says is older is installed
   with downgrades allowed. `latest` and a target that keeps failing are tried at most once per check interval.
 - Installs wait for the same gates as any automatic install: pause, the maintenance window, metered connections and the
-  product's `install_schedule`. They share the command queue, so they never fight over the package lock.
+  product's `install_schedule`. They share the command queue, so only one holds the package lock.
 - A failed health check goes back to the version that was there before. That target is not tried again until the policy
   names another. When the repositories no longer have the old version, the agent logs `rollback-unavailable`; it never
   reports a pass.

@@ -10,6 +10,7 @@
 #include "updraft/ui/AgentWindow.h"
 #include "updraft/ui/AppLife.h"
 #include "updraft/ui/DeskController.h"
+#include "updraft/ui/MessageController.h"
 #include "updraft/ui/QuitSignals.h"
 #include "updraft/ui/SingleInstance.h"
 #include "updraft/ui/RestartController.h"
@@ -55,6 +56,7 @@ int main(int argc, char **argv)
     QApplication app(argc, argv);
     ui::WindowPlatform::chosen();
     QApplication::setApplicationName("Updraft");
+    QGuiApplication::setDesktopFileName("updraft");   // Linux: the entry with its name and icon
     QApplication::setWindowIcon(ui_style::brandIcon());   // dialogs and the window fallback (Linux, Windows taskbar)
     QApplication::setQuitOnLastWindowClosed(false);   // lives in the tray
     QCommandLineParser p;
@@ -108,6 +110,8 @@ int main(int argc, char **argv)
     ui::DeskController desk(candidates, tray.notifier(), deskOptions);   // screen sharing, when an agent's owner turned it on
     ui::RestartController restarts(candidates, tray.notifier());
     tray.insertUnderStatus(restarts.menuAction());
+    ui::MessageController messages(candidates, tray.notifier());
+    tray.insertUnderStatus(messages.menuAction());
     QObject::connect(&tray, &ui::TrayController::openWindowRequested, &window, &ui::AgentWindow::show);
     QObject::connect(&tray, &ui::TrayController::productRequested, &window, &ui::AgentWindow::showProduct);
     QObject::connect(&tray, &ui::TrayController::historyRequested, &window, [&window] { window.showPlace(ui::AgentDesk::History); });
@@ -125,6 +129,7 @@ int main(int argc, char **argv)
     software->start();
     desk.start();
     restarts.start();
+    messages.start();
     const bool inTray = tray.showWhenAvailable();
     if (!inTray || p.isSet("show")) window.show();   // no tray yet (logon) or at all (some Linux desktops): the window
     return app.exec();

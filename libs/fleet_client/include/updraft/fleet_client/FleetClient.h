@@ -19,7 +19,7 @@
 
 namespace updraft::fleet_client {
 
-// A client of updraft-fleet-server's admin API. It keeps the latest of the four lists the console shows: a live::Line to
+// A client of updraftfleetd's admin API. It keeps the latest of the four lists the console shows: a live::Line to
 // the server says when one changed, and it asks for that one again. While there is no line (an older server, a network
 // that lets none through) it asks for all of them every so often. It says whether the server could be reached. Writes (rules, commands) go through request(). Every callback runs on
 // the scheduler's thread.

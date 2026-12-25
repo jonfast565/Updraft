@@ -9,7 +9,7 @@ UNotice {
     tone: 4
     headline: notice.headline
     words: notice.details
-    more: qsTr("Whoever runs this computer decides when it may restart and how long you can put it off. Restarting it yourself before then also counts.")
+    more: qsTr("This computer's administrator decides when it may restart and how long you can postpone it. You can also restart it yourself earlier.")
     foot: notice.countdown
     onClosing: notice.close()
     Shortcut { sequences: ["Escape"]; onActivated: view.notice.close() }

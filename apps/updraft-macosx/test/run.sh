@@ -5,7 +5,7 @@
 #
 # Everything happens in build/macosx-test/PROCESSOR, so both can be tested at once, without administrator rights; what needs
 # them (installing a package, setup.sh) is not tested here. Three clients run side by side: one with scripts, one with
-# applications in archives and on disk images, and one for the script that never ends. Then updraft-fleet-server hands the
+# applications in archives and on disk images, and one for the script that never ends. Then updraftfleetd hands the
 # first one's updates out over HTTP and gopher.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
@@ -172,7 +172,7 @@ IMAGE=$("$OUT/Applications/Image.app/Contents/MacOS/run")
 "$OUT/quick/client/updraft-client" skip code5 > "$OUT/skip.txt" 2>&1 || true
 wait $SLOW || true
 
-"${FLEET:-$ROOT/build/mac-debug/apps/updraft-fleet-server/updraft-fleet-server}" --port 0 --updates "$OUT/quick/updates" --updates-port 0 --gopher-port 0 > "$OUT/server.txt" 2>&1 & SERVER=$!
+"${FLEET:-$ROOT/build/mac-debug/apps/updraft-fleet-server/updraftfleetd}" --port 0 --updates "$OUT/quick/updates" --updates-port 0 --gopher-port 0 > "$OUT/server.txt" 2>&1 & SERVER=$!
 trap 'kill $SERVER $TLS 2>/dev/null || true' EXIT
 for _ in $(seq 50); do grep -qs gopher "$OUT/server.txt" && break; sleep 0.1; done
 for kind in http gopher; do

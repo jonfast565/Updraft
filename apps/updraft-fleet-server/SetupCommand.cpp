@@ -56,7 +56,7 @@ bool SetupCommand::make(const std::string &config, const First &first, std::stri
 
 int SetupCommand::run(const std::vector<std::string> &args)
 {
-    updraft::base::CommandLine c("updraft-fleet-server setup", "The first admin of a new fleet, for the console on this computer");
+    updraft::base::CommandLine c("updraftfleetd setup", "The first admin of a new fleet, for the console on this computer");
     c.add({"config", "file", "The server's settings file", ""}).add({"first", "file", "Who the first admin is; it is removed once it is read", ""});
     std::string why, request;
     if (!c.parse(args, &why)) { std::cerr << "error: " << why << "\n"; return 2; }

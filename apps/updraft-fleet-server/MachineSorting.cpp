@@ -50,7 +50,7 @@ MachineSorting::Answer MachineSorting::handle(const std::string &method, const s
 
 MachineSorting::Answer MachineSorting::save(const std::string &name, const Json &list, const Json &revision, const std::string &who, TimePoint now) const
 {
-    if (revision.asString() != kept(m_db, name).revision) return refuse(409, "Somebody else changed them meanwhile. Look at them again.");
+    if (revision.asString() != kept(m_db, name).revision) return refuse(409, "Someone else changed them. Review them again.");
     const bool ok = m_db.execute("INSERT INTO machine_sorting(name, list, who, changed) VALUES (?,?,?,?) ON CONFLICT(name) DO UPDATE SET list = excluded.list, who = excluded.who, changed = excluded.changed",
                                  {name, list.dump(), who, Time::toIso(now)});
     return ok ? Answer{200, Json().set("revision", kept(m_db, name).revision).set("ok", true)} : refuse(500, m_db.lastError());

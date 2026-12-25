@@ -16,6 +16,7 @@ struct ScriptRunRequest {
     PushTarget target;
     int validMinutes = 60;
     QString name;   // the file's, for people
+    std::optional<fleet::TaskSchedule> schedule{};   // when it runs by itself; the confirmation asks, and starts from this
 };
 
 // Who a run reaches, from what the console knows: a machine's platform and whether it is online. Whether its owner allows

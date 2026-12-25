@@ -8,7 +8,7 @@ T.ApplicationWindow {
     id: win
     required property DesktopDesk desk
     property bool macros: false
-    title: qsTr("%1 — Desktop").arg(desk.machineName)
+    title: qsTr("%1 - Desktop").arg(desk.machineName)
     width: 1120
     height: 760
     minimumWidth: 800

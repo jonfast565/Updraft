@@ -51,18 +51,18 @@ public:
 
     void tooltipShowsRateAndEta()
     {
-        UPDRAFT_COMPARE(TrayText::tooltip(TrayState::Idle, parse(R"({"nothingPublished":true})"), Json::Object()), std::string("Updraft — nothing published yet"));
+        UPDRAFT_COMPARE(TrayText::tooltip(TrayState::Idle, parse(R"({"nothingPublished":true})"), Json::Object()), std::string("Updraft: nothing published yet"));
         const Json dl = parse(R"({"kind":"update","product":"acme","version":"2.0.0","progress":0.25,"phase":"download","rate":1048576.0,"eta":30.0})");
         UPDRAFT_COMPARE(TrayText::tooltip(TrayState::Working, Json::Object(), dl),
-                        std::string("Updraft — update acme 2.0.0 (25%) · 1.00 MiB/s · download ETA 30 s"));   // no whole-job estimate yet
+                        std::string("Updraft: update acme 2.0.0 (25%) · 1.00 MiB/s · download ETA 30 s"));   // no whole-job estimate yet
         const Json withTime = parse(R"({"kind":"update","product":"acme","version":"2.0.0","progress":0.5,"phase":"install","elapsed":14.0,"remaining":75.0})");
-        UPDRAFT_COMPARE(TrayText::tooltip(TrayState::Working, Json::Object(), withTime), std::string("Updraft — update acme 2.0.0 (50%) · about 1:15 left"));
+        UPDRAFT_COMPARE(TrayText::tooltip(TrayState::Working, Json::Object(), withTime), std::string("Updraft: update acme 2.0.0 (50%) · about 1:15 left"));
         UPDRAFT_COMPARE(TrayText::progressTimeText(withTime), std::string("0:14 elapsed · about 1:15 left"));
         UPDRAFT_COMPARE(TrayText::progressTimeText(parse(R"({"elapsed":3.0,"remaining":-1.0})")), std::string("0:03 elapsed"));
         UPDRAFT_COMPARE(TrayText::progressTimeText(Json::Object()), std::string());
         UPDRAFT_COMPARE(TrayText::progressTimeText(parse(R"({"elapsed":3.0,"remaining":0.4,"progress":0.6})")), std::string("0:03 elapsed"));
         UPDRAFT_COMPARE(TrayText::progressTimeText(parse(R"({"elapsed":3.0,"remaining":0.4,"progress":0.95})")), std::string("0:03 elapsed · almost done"));
-        UPDRAFT_COMPARE(TrayText::tooltip(TrayState::Error, parse(R"({"lastCheckError":"no network"})"), Json::Object()), std::string("Updraft — no network"));
+        UPDRAFT_COMPARE(TrayText::tooltip(TrayState::Error, parse(R"({"lastCheckError":"no network"})"), Json::Object()), std::string("Updraft: no network"));
         REQUIRE(base::Text::contains(TrayText::tooltip(TrayState::Offline, Json::Object(), Json::Object()), "not running"));
     }
 

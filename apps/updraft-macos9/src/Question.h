@@ -16,6 +16,7 @@ public:
     static bool ask(Action action, const lite::Contents::Question &question, const Clock &now, std::string *answer);
     // Somebody wants to do something here: "Deny" is what Return and Escape do, and what no answer means.
     static lite::Screen::Answer allow(const std::string &what, int seconds);
+    static bool tell(const std::string &title, const std::string &text, int seconds);   // true: a person closed it
 
 private:
     static bool confirm(const lite::Contents::Question &question);

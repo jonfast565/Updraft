@@ -99,7 +99,7 @@ SettingsDesk::Answer SettingsDesk::reorder(const Json &order, TimePoint now)
     std::set<std::string> groups, given;
     for (const Layer &l : layers()) if (l.scope == "group") groups.insert(l.name);
     for (const Json &g : order.array()) given.insert(g.asString());
-    if (given != groups || order.size() != groups.size()) return {409, note("The groups changed meanwhile. Look at them again.")};
+    if (given != groups || order.size() != groups.size()) return {409, note("The groups have changed. Review them again.")};
     updraft::db::Transaction tx(m_db);
     std::int64_t place = 0;
     for (const Json &g : order.array()) if (!m_db.execute("UPDATE settings_layers SET place = ? WHERE scope = 'group' AND name = ?", {++place, g.asString()})) return {500, note(m_db.lastError())};
@@ -129,10 +129,10 @@ SettingsDesk::Answer SettingsDesk::change(const Json &body, const std::string &w
     for (const auto &[path, value] : body["set"].object()) {
         const auto *e = SettingsSchema::find(path);
         if (!e) return {400, note("'" + updraft::fleet::AuditEntry::clean(path, 80) + "' can't be set for a machine from here")};
-        if (e->part == Part::Software) return {400, note("Which software a machine gets is said by assignments, not as a setting.")};
+        if (e->part == Part::Software) return {400, note("Software for machines is set by assignments.")};
         // A group that changes who is in which group would never come to rest.
-        if (path == "categories") return {400, note("A machine's categories are set where the machines are, not as a setting.")};
-        if ((scope == "group" || scope == "category") && path == "host_groups") return {400, note("Which groups a machine is in is set for the machine itself, or for all of them.")};
+        if (path == "categories") return {400, note("Categories are not a setting. Set them with the machine's tags.")};
+        if ((scope == "group" || scope == "category") && path == "host_groups") return {400, note("Set a machine's groups on the machine itself, or for all machines.")};
         if (const std::string bad = value.isNull() ? std::string() : SettingsSchema::valueProblem(*e, value); !bad.empty()) return {400, note(bad)};
         SettingsSchema::set(&settings, path, value);
         paths.push_back(path);
@@ -285,7 +285,7 @@ SettingsDesk::Answer SettingsDesk::takeSigned(const Json &body, const std::strin
         const auto held = file(f->machine, f->part);
         // Only what somebody asked for here: a signature for anything else is of no use to this server.
         if (!k || f->settings.dump() != all.wanted(f->machine, k->groups, f->part).dump() || (held && f->serial <= held->serial) || f->serial > fresh(f->machine, f->part, {}, held, now + std::chrono::hours(1)).serial)
-            return {409, note("The settings changed meanwhile. Look at them again.")};
+            return {409, note("The settings have changed. Review them again.")};
         File file{f->serial, text, signature, f->settings};
         if (why = m_trust.now().verify(updraft::DocumentKind::Settings, SettingsFile::rightFor(f->part), text, signature, f->machine, now); !why.empty()) {
             m_audit.signingRefused(why, now);

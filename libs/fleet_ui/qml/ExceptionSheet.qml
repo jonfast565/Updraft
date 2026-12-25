@@ -33,7 +33,7 @@ USheet {
         Row {
             spacing: 4
             UField { objectName: "exceptionUntil"; width: 140; text: sheet.form.until; wrong: sheet.form.untilProblem !== ""; Accessible.name: qsTr("Last day of the exception, year-month-day"); onTextEdited: sheet.form.until = text }
-            UInfo { about: qsTr("exceptions"); words: qsTr("Its last day, in UTC. Until then a failure counts as “Excepted”: not failing, and not compliant either. “Run fix” leaves these machines out. It also ends when the rule's test or group changes.") }
+            UInfo { about: qsTr("exceptions"); words: qsTr("Its last day, in UTC. Until then a failure counts as “Excepted”, neither failing nor compliant. “Run fix” leaves these machines out. It also ends when the rule's test or group changes.") }
         }
     }
 }

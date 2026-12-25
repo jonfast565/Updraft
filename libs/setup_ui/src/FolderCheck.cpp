@@ -30,6 +30,6 @@ QString FolderCheck::judge(const std::string &path, bool asOthers) const
     return {};
 }
 
-QString FolderCheck::space() const { return QObject::tr("Required: %1 — free: %2").arg(SetupWords::bytes(m_needed), SetupWords::bytes(m_free)); }
+QString FolderCheck::space() const { return QObject::tr("Required: %1, free: %2").arg(SetupWords::bytes(m_needed), SetupWords::bytes(m_free)); }
 
 } // namespace updraft::setup_ui

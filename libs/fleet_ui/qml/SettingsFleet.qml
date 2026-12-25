@@ -26,7 +26,7 @@ Column {
         Row {
             spacing: 4
             UButton { objectName: "chooseRoot"; kind: page.desk.known ? "plain" : "main"; text: qsTr("Choose root certificate…"); onClicked: page.desk.choose() }
-            UInfo { about: qsTr("the root certificate"); words: qsTr("The file every machine is set up with. It signs the list of accounts, and that list says who may do what. Get it from whoever set the fleet up, not from the server.") }
+            UInfo { about: qsTr("the root certificate"); words: qsTr("The file every machine is set up with. It signs the list of accounts and what each may do. Get it from whoever set the fleet up, not from the server.") }
         }
         ToneNote { objectName: "rootProblem"; width: parent.width; text: page.desk.problem; tone: 5 }
         ToneNote { objectName: "rootSaid"; width: parent.width; text: page.desk.said; tone: 2 }

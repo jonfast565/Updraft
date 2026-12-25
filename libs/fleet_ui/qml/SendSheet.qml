@@ -70,13 +70,14 @@ USheet {
                 Loader {
                     id: fields
                     width: parent.width
-                    sourceComponent: sheet.desk.form instanceof PackagesForm ? packages : sheet.desk.form instanceof FetchForm ? fetch : sheet.desk.form instanceof CollectForm ? collect
+                    sourceComponent: sheet.desk.form instanceof PackagesForm ? packages : sheet.desk.form instanceof FetchForm ? fetch : sheet.desk.form instanceof CollectForm ? collect : sheet.desk.form instanceof MessageForm ? message
                                    : sheet.desk.form instanceof BootProfilesForm ? netboot : sheet.desk.form instanceof VmListForm ? vms : plain
                 }
                 Component { id: plain; SendAction { form: sheet.desk.form as ActionForm } }
                 Component { id: packages; SendPackages { form: sheet.desk.form as PackagesForm } }
                 Component { id: fetch; SendFetch { form: sheet.desk.form as FetchForm } }
                 Component { id: collect; SendCollect { form: sheet.desk.form as CollectForm } }
+                Component { id: message; SendMessage { form: sheet.desk.form as MessageForm } }
                 Component { id: netboot; SendNetboot { scrolled: flick.contentY - fields.y; room: flick.height; form: sheet.desk.form as BootProfilesForm } }
                 Component { id: vms; SendVms { scrolled: flick.contentY - fields.y; room: flick.height; form: sheet.desk.form as VmListForm } }
             }

@@ -317,7 +317,7 @@ int Daemon::installService(const std::string &configPath, Scope scope, bool remo
     std::string why;
     const std::string dir = base::Fs::utf8(base::Fs::path(path).parent_path());
     if (!base::Fs::makeDirs(dir, &why) || !base::Fs::writeFileAtomic(path, text, base::Fs::Access::KeepOrShared, &why)) {
-        std::cerr << "error: cannot write " << path << " (" << why << ")" << (scope == Scope::System ? " — system services need root\n" : "\n");
+        std::cerr << "error: cannot write " << path << " (" << why << ")" << (scope == Scope::System ? ": system services need root\n" : "\n");
         return 1;
     }
     std::cerr << "wrote " << path << "\n";

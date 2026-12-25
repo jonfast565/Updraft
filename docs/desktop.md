@@ -19,6 +19,7 @@ whole time, and the fleet server passes on only sealed messages.
 | `control` | `false` | The mouse and keyboard may be used too |
 | `macros` | `false` | Macros may be played (pushed ones, and in a control session) |
 | `ask` | `true` | The person at the machine must press Allow each time. Anything but `false` counts as `true`. `false` works only where the setting cannot be another program's: see [Who may say not to ask](#who-may-say-not-to-ask) |
+| `unattended` | `false` | A session may start and go on where nobody sits: see [Screens nobody sits at](#screens-nobody-sits-at) |
 | `max_minutes` | `60` | The longest one session may last (1 to 480), whatever the operator asked for |
 | `max_fps` | `60` | Frames a second at most (1 to 60) |
 
@@ -37,7 +38,31 @@ command, which it checks once more itself.
 | The user | Cannot tell the agent from another program of that user | Does not work: the person is always asked, and told that a program under their account asks |
 
 So an unattended machine needs a machine-wide agent. The [console's settings](central-control.md#settings) turn the question off for one or many: **Ask the person there**.
-Somebody still has to be signed in with the screen unlocked; [a plan](unattended-plan.md) is for the rest.
+Somebody still has to be signed in with the screen unlocked, unless the next setting is on, too.
+
+### Screens nobody sits at
+
+**Without anybody there** (`desktop.unattended`) lets a session start without the question and go on at the sign-in screen, a locked screen and Windows' own
+prompts (UAC). It is [protected](central-control.md#settings): a person signs it, never the server, because whoever can answer UAC's prompt can do anything on the machine. It works on a machine-wide agent only.
+`"locks": ["desktop.unattended"]` keeps it as the machine's file says.
+
+The agent then starts a helper of its own for each session, `updraft-desk` (on a Mac the Updraft app itself), instead of asking the app of whoever is signed in. The helper ends with the session.
+
+- **You sign in there as if you stood in front of it.** Type the password at the machine's own sign-in screen. Updraft stores and sends none.
+- **Locked again afterwards.** If somebody was signed in or the screen was unlocked during the session, the screen is locked when it ends, also when the connection drops.
+- **Whoever is signed in** sees the red banner with **End**, from the Updraft app. At the sign-in screen and on a locked one there is no banner.
+- **Ctrl+Alt+Del** is a button in the console's window, for Windows only: Windows takes these keys from nobody but a service.
+- Macros without a session still need somebody signed in, and the Updraft app.
+
+| System | How | Tried |
+|---|---|---|
+| Windows | The helper runs as SYSTEM in the console's session and follows the desktop that takes input | WINDOWS_TRIED |
+| Linux | The helper runs as root: the picture comes from the kernel's display (KMS), mouse and keyboard go in through `/dev/uinput`. No portal, no dialog, any desktop. Needs `libdrm`; pictures in a graphics card's own layout also need EGL and OpenGL ES (`libegl1`, `libgles2`) | In a virtual machine with Debian 13: LightDM's sign-in screen, signing in, Openbox on X11, sway on Wayland, `swaylock`. The sign-in ran through the installed agent and a fleet server. Not tried: real graphics cards, NVIDIA's driver, GDM and SDDM |
+| macOS | The app runs as root in the session at the screen, or at the login window through the LaunchAgent `com.updraft.desk` | **Not tried.** Screen Recording and Accessibility have to be allowed for Updraft first, once. With FileVault nothing of ours runs after a restart until the disk is unlocked |
+| Haiku | Has no sign-in screen: `ask` off is enough | |
+
+On Linux, `no-user` and `locked` are no refusals any more, so the desktops whose lock screens tell nobody (sway, i3) work, too.
+A machine without a monitor may have nothing to show. That has not been tried; if so, a plug that pretends to be a monitor helps. A Linux server without a desktop has only its [terminal](terminal.md).
 
 **What this cannot stop.** A program that already runs as the user can do much of this without Updraft. On macOS there is one
 difference: once Updraft was allowed Screen Recording and Accessibility, such a program could try to use them through
@@ -48,7 +73,7 @@ a signed app with the hardened runtime.
 **On the fleet server**, the relay, on the server's own port:
 
 ```
-updraft-fleet-server --port 8444 --admin-token ADMIN --tls cert.pem --tls-key key.pem --desk
+updraftfleetd --port 8444 --admin-token ADMIN --tls cert.pem --tls-key key.pem --desk
 ```
 
 The same relay carries [terminals](terminal.md). `--desk-port 8445` gives it a port of its own, as well or instead (`"desk": true` in the server's config is `--desk`).
@@ -85,7 +110,8 @@ The relay keeps its sessions in memory: after a server restart, ask to connect a
    there, run this on the machine, as the agent's user, over a way in you already trust, and compare the fingerprint:
    `sudo updraftd fingerprint --config /etc/updraft/agent.json`. If they differ, press **It differs: end**: something
    between you and the machine answered in its place.
-5. Click the picture to type on the machine. Every key goes there, including the console's own shortcuts, until you press
+5. Your own pointer hides over the picture while you control it, so there is only the machine's. It comes back when no picture answers for a second.
+   Click the picture to type on the machine. Every key goes there, including the console's own shortcuts, until you press
    **Ctrl+Alt+Shift+Esc** or click elsewhere. (Shortcuts your own system keeps to itself, such as ⌘Tab, stay with you.)
 
 ![Asking](screenshots/session-20-desktop-ask-light.png) ![A session](screenshots/session-21-desktop-live-light.png)
@@ -99,9 +125,9 @@ whose key does not follow from the one somebody vouched for is refused: it has t
 **Who is asking.** The signer's account in the [trust file](central-control.md) must be allowed `desktop` or `macro`, and the question, banner and history show that account's name: "Asked by Alex from IT. This computer
 checked their signature." `desktop` can't need two people, because a live session can't wait for a second person; `macro` can.
 
-The session ends on End at either side, when its time is up, when the screen is locked or the user logs out, when the
+The session ends on End at either side, when its time is up, when the screen is locked or the user logs out (not with `unattended`), when the
 connection drops or either side stops answering for 12 seconds. Keys and buttons held down are released in every case, and
-already after 4 seconds without a word from the console. While Windows shows its UAC prompt they cannot be released, so that
+already after 4 seconds without a word from the console. While Windows shows its UAC prompt they cannot be released (except with `unattended`), so that
 happens as soon as the desktop is back. A `kill` of the Updraft app releases them too; if it crashes or is killed by force, a key
 can stay down on Windows and X11 until it is pressed once by hand.
 
@@ -110,7 +136,7 @@ worked out instead of random, so there is no forward secrecy on their side.
 
 **Refusals** of the command: `desktop-off`, `control-off`, `macros-off`, `relay-host` (the relay is not on the fleet server's
 host), `no-tray` (the Updraft app is not there, or did not start), `no-user` (nobody is logged in at the screen), `locked`, `session-unknown` (it cannot tell whether the
-screen is locked), `view-unsupported`, `control-unsupported`, `busy`, `denied`, `no-answer`, `expired`. How a session went
+screen is locked), `view-unsupported`, `control-unsupported`, `busy`, `denied`, `no-answer`, `expired`; with `unattended` also `no-helper` (it could not be started) and `helper-gone`. How a session went
 is in the machine's history and the command's output, for example "someone at this machine ended it, 184 seconds, 41 key
 presses, 12 clicks". What was typed is never recorded, only how much.
 

@@ -26,6 +26,10 @@ public:
     std::string program() const override { return programFolder() + "\\" + NtSystem::client(); }
     bool replacesRunning() const override;
     std::string machineName() const override;
+    ComputerDetails details() const override;
+    bool tellsPeople() const override { return true; }
+    bool canTell() override { return m_screen.problem(false).empty(); }
+    bool tell(const Notice &notice) override;
     std::int64_t uptimeSeconds() const override;
     bool makeFolder(const std::string &path) override;
     std::unique_ptr<lite::Stream> openPrivate(const std::string &path) override;   // for administrators, from Windows 2000 on

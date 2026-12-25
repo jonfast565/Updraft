@@ -164,7 +164,7 @@ void ActivityDesk::fetch()
 void ActivityDesk::take(int status, const QJsonObject &body)
 {
     const auto fail = [this](const QString &title, const QString &words) { m_problem = title; m_problemWords = words; };
-    if (status == 404) return fail(tr("This server keeps no record"), tr("It is an older updraft-fleet-server. Update it to see what admins did."));
+    if (status == 404) return fail(tr("This server keeps no record"), tr("It is an older updraftfleetd. Update it to see what admins did."));
     if (status != 200) return fail(tr("The record can't be loaded"), status == 0 ? tr("The fleet server can't be reached.") : body.value(u"message").toString());
     std::string why;
     const auto page = fleet::AuditPage::fromJson(QtJson::fromQt(body), &why);

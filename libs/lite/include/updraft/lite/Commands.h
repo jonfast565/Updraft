@@ -1,6 +1,7 @@
 #pragma once
 #include "updraft/base/Json.h"
 #include "updraft/fleet/CommandSigner.h"
+#include "updraft/fleet/TaskBook.h"
 #include "updraft/lite/Config.h"
 #include "updraft/lite/Export.h"
 #include "updraft/lite/Host.h"
@@ -28,13 +29,15 @@ public:
     };
 
     Commands(Host &host, const Config &config, State &state, const Trust &trust, std::string machine, std::string folder, Save save)
-        : m_host(host), m_config(config), m_state(state), m_trust(trust), m_machine(std::move(machine)), m_folder(std::move(folder)), m_save(std::move(save)) {}
+        : m_host(host), m_config(config), m_state(state), m_trust(trust), m_machine(std::move(machine)), m_folder(std::move(folder)), m_save(std::move(save)) { m_tasks.restore(m_state.tasks); }   // a damaged record is none: nothing of it runs
 
     void interrupted(const std::string &version);                           // after a start of this version: what was not finished before is reported so
     void describe(base::Json *report) const;                                // what the server has to know to send the right ones
     void take(const base::Json &envelopes);                                 // each is remembered before it runs, so none runs twice
     bool waiting() const { return !m_waiting.empty(); }
     void run(const Updates &updates);                                       // all that wait
+    void runTasks();                                                        // scheduled scripts whose time has come
+    void tellPeople();                                                      // the messages nobody has seen yet
     // What scripts printed and files that were asked for, sealed, as reports. Sent before the results (State::unsent), and not kept on the disk.
     std::vector<base::Json> &output() { return m_output; }
 
@@ -42,6 +45,13 @@ private:
     struct Waiting { fleet::Command command; fleet::SignedBy by; };
     Outcome obey(Waiting &w, const Updates &updates, base::Json *result);
     Outcome script(const Waiting &w, base::Json *result);
+    Outcome schedule(const Waiting &w);
+    Outcome message(const Waiting &w);
+    Outcome control(const fleet::JobControl &job);                          // of a scheduled script: nothing else goes on while commands are read
+    void runTask(const fleet::ScheduledTask &task);
+    void endTask(const std::string &id, const Outcome &o);
+    bool keepTasks();
+    void tell(const std::string &id, const Outcome &o);
     Outcome collect(const Waiting &w);
     std::string scriptRefusal(const fleet::Script &s, std::string *file) const;
     std::string open(fleet::Command *c) const;
@@ -55,6 +65,7 @@ private:
     const Trust &m_trust;
     std::string m_machine, m_folder;
     Save m_save;
+    fleet::TaskBook m_tasks;
     std::vector<Waiting> m_waiting;
     std::vector<base::Json> m_output;
     std::set<std::string> m_refused;     // hashes of envelopes that were refused since the start

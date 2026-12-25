@@ -5,6 +5,7 @@
 #include "updraft/lite/Paths.h"
 #include "updraft/lite/Proxy.h"
 #include "updraft/base/Time.h"
+#include "updraft/model/ComputerDetails.h"
 #include "updraft/model/Manifest.h"
 
 #include <cstddef>
@@ -68,6 +69,13 @@ public:
     virtual std::string platform() const = 0;                 // as in a manifest: "windows9x-x86"
     virtual std::string machineName() const = 0;              // hashed, unless report.identify is on
     virtual std::string systemVersion() const { return {}; }  // "Windows 4.0.950": told only with report.telemetry
+    // Only told with report.details. The name and the system's version are added by the engine.
+    virtual ComputerDetails details() const { return {}; }
+    // What somebody of the fleet has to say to whoever is here, over all other windows. True: a person closed it. False: nobody did in that time.
+    struct Notice { std::string who, title, text; int seconds = 60; };
+    virtual bool canTell() { return false; }                  // now: somebody could see it
+    virtual bool tellsPeople() const { return false; }        // this system can at all
+    virtual bool tell(const Notice &) { return false; }
     virtual base::TimePoint now() const { return base::Time::now(); }
     virtual std::int64_t uptimeSeconds() const = 0;           // since the system started
     virtual bool makeFolder(const std::string &path) = 0;     // true when it is there afterwards

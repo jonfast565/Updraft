@@ -78,4 +78,4 @@ An owner should still list folders that only administrators can write to: whoeve
 
 ## What it does not prove
 The machine's signature shows which machine sent an archive, as far as somebody [vouched](central-control.md#machines) for its key. It doesn't show that what is in it is
-true: whoever is root there decides that. An archive is therefore checked like any file from outside.
+true: root on that machine can forge it. An archive is therefore checked like any file from outside.

@@ -8,7 +8,7 @@
 #include <string>
 #include <vector>
 
-// updraft-fleet-server user ...: accounts from the machine the server runs on, for the first account and for lost access.
+// updraftfleetd user ...: accounts from the machine the server runs on, for the first account and for lost access.
 // Whoever can write the server's database may do this; there is no way to do it over the network without an admin account.
 // It works on the database, so a running server sees the change at its next request. Passwords come from a prompt or
 // standard input, never from an argument.

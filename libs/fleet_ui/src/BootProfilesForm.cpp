@@ -323,7 +323,7 @@ QString BootProfilesForm::answerNote() const
     const Profile *p = m_all.current();
     if (!p || p->config.empty()) return {};
     if (const QStringList unknown = unknownWords(); !unknown.isEmpty()) return tr("Nothing fills in %1.").arg(unknown.join(QStringLiteral(", ")));
-    return fleet::BootPlaceholders::callsBack(p->kind, p->config) ? QString() : tr("Without {{done_url}} nobody learns that it is installed, and it may install again.");
+    return fleet::BootPlaceholders::callsBack(p->kind, p->config) ? QString() : tr("Without {{done_url}} the install is never reported, and may run again.");
 }
 
 const QStringList &BootProfilesForm::examples()
@@ -382,7 +382,7 @@ QStringList BootProfilesForm::cautions() const
     for (const auto &i : m_all.items()) {
         const auto unknown = fleet::BootPlaceholders::unknown(i.entry.kind, i.entry.config);
         if (!unknown.empty()) each << tr("%1: nothing fills in {{%2}}.").arg(q(i.entry.hostname), q(unknown[0]));
-        if (!fleet::BootPlaceholders::callsBack(i.entry.kind, i.entry.config)) each << tr("%1: its answer file never says that it is done.").arg(q(i.entry.hostname));
+        if (!fleet::BootPlaceholders::callsBack(i.entry.kind, i.entry.config)) each << tr("%1: its answer file doesn't report completion.").arg(q(i.entry.hostname));
     }
     if (each.size() > 4) each = each.mid(0, 3) << tr("and %1 more like these.").arg(each.size() - 3);
     return out + each;
@@ -390,7 +390,7 @@ QStringList BootProfilesForm::cautions() const
 
 QStringList BootProfilesForm::losses() const
 {
-    return m_clearing ? QStringList{tr("The boot server forgets all its profiles. Machines that wait to be installed boot their own disk.")} : QStringList();
+    return m_clearing ? QStringList{tr("Clears all boot server profiles. Machines waiting to be installed boot their own disk.")} : QStringList();
 }
 
 BuiltCommand BootProfilesForm::build(const Order &o) const { return PushPlanner::buildNetboot(m_clearing ? Netboot{} : netboot(), o.target, o.now, o.lastSerial, o.minutes); }

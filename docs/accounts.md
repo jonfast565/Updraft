@@ -18,8 +18,8 @@ The console makes it together with a [new fleet](fleet-console.md#a-new-fleet). 
 On the machine the server runs on, with the same `--config`, `--data` or `--db-url` as the server:
 
 ```
-updraft-fleet-server user add alice --role admin --name "Alice Example" --config server.json
-updraft-fleet-server user list --config server.json
+updraftfleetd user add alice --role admin --name "Alice Example" --config server.json
+updraftfleetd user list --config server.json
 ```
 
 The password is asked for, or read from standard input; it is never an argument. There is no default account and no set-up
@@ -33,10 +33,10 @@ to be changed at the first sign-in.
 the account ends:
 
 ```
-updraft-fleet-server user reset-password alice --config server.json
-updraft-fleet-server user reset-2fa alice --config server.json
-updraft-fleet-server user enable|disable alice --config server.json
-updraft-fleet-server user sso-only off --config server.json          # the company's provider is gone for good
+updraftfleetd user reset-password alice --config server.json
+updraftfleetd user reset-2fa alice --config server.json
+updraftfleetd user enable|disable alice --config server.json
+updraftfleetd user sso-only off --config server.json          # the company's provider is gone for good
 ```
 
 ![Accounts](screenshots/accounts-1-signing-in-dark.png)
@@ -88,7 +88,7 @@ until they stop, only computers that signed in before still get in. Limit sign-i
 `--admin-token` also works, for a server without accounts. It can never cause a signature by the server. Whoever uses it shows as "shared admin token" wherever an action
 is attributed, and the server recommends accounts when it starts. It can do everything an operator can; accounts and
 settings need a person's admin account, so a leaked token cannot make itself a lasting one. Turn it off on the Accounts page or with
-`updraft-fleet-server user shared-token off`. The server refuses that while there is no enabled admin with a password. The
+`updraftfleetd user shared-token off`. The server refuses that while there is no enabled admin with a password. The
 machines are not concerned: each signs with a key of its own ([central-control.md](central-control.md#machines)).
 
 ## On the command line

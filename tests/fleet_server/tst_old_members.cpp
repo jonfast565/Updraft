@@ -501,6 +501,18 @@ public:
         REQUIRE(Fs::writeFileAtomic(pc.folder + "/config.jsn", own.dump()));
         UPDRAFT_COMPARE(pc.run(), int(Cli::Ok));
         UPDRAFT_COMPARE(hostname(), std::string("Ren\u00e9'sMac"));
+
+        // With its name go its details, unless its owner says otherwise.
+        const auto computer = [&] { return b.s->call("GET", "/admin/machines", b.admin).body["machines"][0]["computer"]; };
+        pc.m.computerDetails.model = "Power Macintosh G3";
+        pc.m.computerDetails.macs = {"00:05:02:ab:cd:ef"};
+        UPDRAFT_COMPARE(pc.run(), int(Cli::Ok));
+        UPDRAFT_COMPARE(computer()["model"].asString(), std::string("Power Macintosh G3"));
+        UPDRAFT_COMPARE(computer()["macs"][0].asString(), std::string("00:05:02:ab:cd:ef"));
+        own.set("report", Json(own["report"]).set("details", false));
+        REQUIRE(Fs::writeFileAtomic(pc.folder + "/config.jsn", own.dump()));
+        UPDRAFT_COMPARE(pc.run(), int(Cli::Ok));
+        REQUIRE(computer().isNull());
     }
 };
 

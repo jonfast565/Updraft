@@ -55,7 +55,9 @@ Section "Background update agent (service)" SEC_AGENT
     ; sample when there is none (an existing, trusted agent.json is kept). A failure stops the install.
     ExecWait '"$INSTDIR\bin\updraftd.exe" prepare-state --state-dir "$0\Updraft" --config "$0\Updraft\agent.json" --sample "$INSTDIR\etc\agent.json.sample"'
     ServiceInstall "UpdraftAgent" '"$INSTDIR\bin\updraftd.exe" --service --config "$0\Updraft\agent.json"' /start auto /desc "Updraft agent"
-    ServiceStart "UpdraftAgent" /nofail
+    ${If} $INSTALL_MODE == "install"        ; when the agent updates itself, updraft-swap starts it
+      ServiceStart "UpdraftAgent" /nofail
+    ${EndIf}
   ${EndIf}
 SectionEnd
 

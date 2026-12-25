@@ -76,7 +76,7 @@
         <translation>Installationsordner</translation>
     </message>
     <message>
-        <source>Required: %1 — free: %2</source>
+        <source>Required: %1, free: %2</source>
         <translation>Benötigt: %1 — frei: %2</translation>
     </message>
     <message>

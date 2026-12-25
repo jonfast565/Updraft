@@ -12,7 +12,7 @@ is the control plane for pushing, staging and recalling versions.
 | `updraft-fleet` | the fleet console: machines, telemetry, compliance, and signed software pushes ([docs/fleet-console.md](docs/fleet-console.md)) |
 | `updraft-packager` | makes packages and signed releases out of any file: installer, `.dmg`, app, archive, script or folder ([docs/packager.md](docs/packager.md)); also a part of the fleet console |
 | `updraft-ide` | writes installer scripts and designs their pages, with a preview and a build ([docs/ide.md](docs/ide.md)); also a window of the fleet console |
-| `updraft-fleet-server` | collects agent reports, relays commands that people sign (it cannot forge one) and, with an account of its own, signs versions and rollouts for signed-in admins |
+| `updraftfleetd` | collects agent reports, relays commands that people sign (it cannot forge one) and, with an account of its own, signs versions and rollouts for signed-in admins |
 | `updraftctl` | the publisher's CLI: build packages, sign and edit policy, `fleet machines|compliance|push` |
 
 ## Build and test
@@ -68,13 +68,14 @@ still untested (see "Not verified" below).
 | `libs/software_ui` | software to browse, as icons or as a list, with search and filters (QML module `Updraft.Software`): the agent's "Get software", and the console's catalogue |
 | `libs/ui_style` | shared GUI look: line icons and brand mark drawn with QPainter (no Qt Svg), tone colours, notifications and the tray |
 | `libs/httpserver` | small HTTP/1.1 server in std C++ on Boost.Asio and Beast: requests (size limits, stricter rules on top of Beast's parser, constant-time bearer check), event streams and WebSockets on one port. One thread serves the connections, another runs the handlers; shared by the activation and fleet servers; `libs/httpserver_qt` adapts Qt's `QTcpServer`/`QSslServer` as an alternative transport |
-| `libs/gopher_server` | hands out files over gopher for computers too old for HTTPS, on Boost.Asio; `updraft-fleet-server` serves the update folder with it |
+| `libs/gopher_server` | hands out files over gopher for computers too old for HTTPS, on Boost.Asio; `updraftfleetd` serves the update folder with it |
 | `libs/io_curl` | the `io::HttpClient` backend on libcurl, driven by `io::EventLoop`, for the Qt-free executables (`libs/io_qt` is the Qt one) |
 | `libs/tls_openssl` | the server's TLS context on OpenSSL 3 (certificate and key files, their checks) |
 | `libs/live`, `libs/live_server` | the [live channel](docs/live.md): the client's line to the server and the server's hub, over a WebSocket, server-sent events or long polling. The agent and the console use the same one |
 | `libs/ws_client` | a WebSocket client on Boost.Beast (TLS against the system's trusted certificates), used by `libs/live` and `libs/desk_net` |
 | `libs/sealed` | the end-to-end encrypted channel between a console and a machine, shared by screen sharing and terminals |
 | `libs/terminal`, `libs/terminal_screen` | a shell on a machine (std C++; [docs/terminal.md](docs/terminal.md)): pseudo-terminals on POSIX and Windows (ConPTY) and the two ends of a session, linked by the agent / what the console makes of its output, on libvterm behind a strict filter |
+| `apps/updraft-desk`, `libs/desk_helper` | the agent's helper for a screen nobody sits at (`desktop.unattended`): one session, then it ends (std C++; on a Mac the app `updraft` does it) |
 | `libs/desk`, `libs/desk_net`, `libs/desk_relay` | screen sharing, control and macros (std C++; [docs/desktop.md](docs/desktop.md)): the `Desktop` interface with its macOS, Windows, X11 and Wayland backends, codecs, sessions and macro player / both ends' connection to the relay (WebSocket, server-sent events or long polling) / the fleet server's relay |
 | `libs/publish` | manifest builder, policy editor (promote / rollout / recall / pin), GitHub write client, uploads to a fleet server |
 | `libs/pictures` | pictures without Qt (libpng): reads PNG, `.icns` and `.ico`, makes the two files of a catalogue icon |
@@ -204,7 +205,7 @@ updraftctl policy promote acme-app 1.4.2 --file /srv/updates/channels.json
 updraftctl fleet init --policy-repo acme/policy --root root.pem --product acme-app=acme/acme-app --server https://fleet.example.com -o agent.json
 
 # fleet: what the agents report, and a warning before widening a rollout that is failing
-updraft-fleet-server --port 8444 --data fleet.sqlite --admin-token ADMIN [--tls cert.pem --tls-key key.pem]
+updraftfleetd --port 8444 --data fleet.sqlite --admin-token ADMIN [--tls cert.pem --tls-key key.pem]
 # --tls: a PEM certificate chain and a PEM key (RSA or EC), served with OpenSSL 3 (TLS 1.2 and 1.3)
 # the fleet server links no Qt; SIGINT / SIGTERM stop it cleanly
 # hand out a signed update folder to agents at /updates/, for old systems also over plain HTTP and gopher (docs/old-systems.md):
@@ -222,7 +223,7 @@ updraftctl fleet settings set --group kiosks terminal.enabled=false install_mode
 updraftctl cert status --server https://fleet.example.com                                    # who may sign, until when, what waits
 updraftctl cert renew  --server https://fleet.example.com --root root.pem --root-key root.key   # every waiting renewal, about four times a year
 # each person signs in with an account of their own (docs/accounts.md); the first one is made on the server's machine:
-updraft-fleet-server user add alice --role admin --data fleet.sqlite
+updraftfleetd user add alice --role admin --data fleet.sqlite
 updraftctl fleet login --server https://fleet.example.com --user alice      # then the fleet commands need no --token; --sso for a company login
 # or a database url instead of --data: --db-url sqlite:///var/lib/updraft/fleet.db | --db-url postgres://user:pw@host/fleet
 # ageing data out (off until set; see "What the fleet server keeps") and sending the server's record on
@@ -240,11 +241,11 @@ updraftctl pkg Acme.app -o Acme.pkg --set EDITION=pro --sign "Developer ID Insta
 Agent config keys: `scope`, `policy_repo` (+`policy_path`, `policy_ref`), `root_certificate` (required), `min_policy_serial` (older policies are refused, also on a fresh machine), `products[]`
 (`name`, `repo`, `channel`, `install_dir`, `tag_prefix`, `health_check[]`), `check_interval_minutes`, `keep_packages`, `undo_window_hours`,
 `maintenance_window` (`start`, `end`, `days`), `defer_on_metered`, `max_bytes_per_sec`, `proxy`, `github_api`, `github_token`,
-`install_mode` (and per product), `install_schedule` (and per product), `source`, `enrol_code`, `locks`, `report` (`url`, `state`, `telemetry`, `posture`, `identify`, `label`, `commands`, `live`, `install_logs`, `wake`, `software`, `requests`), `portal` (`enabled`; see [docs/software-portal.md](docs/software-portal.md)), `external_installers` (`enabled`), `wake` (`send`; see [docs/wake.md](docs/wake.md)),
+`install_mode` (and per product), `install_schedule` (and per product), `source`, `enrol_code`, `locks`, `report` (`url`, `state`, `telemetry`, `posture`, `identify`, `details`, `label`, `commands`, `live`, `install_logs`, `wake`, `software`, `requests`), `portal` (`enabled`; see [docs/software-portal.md](docs/software-portal.md)), `external_installers` (`enabled`), `self_update` (`enabled`; see [docs/self-update.md](docs/self-update.md)), `messages` (`enabled`), `wake` (`send`; see [docs/wake.md](docs/wake.md)),
 `scripts` (`enabled`, `interpreters`, `max_output_kib`), `downloads` (`enabled`, `dir`, `hosts`, `max_gib`), `netboot` (see [docs/netboot.md](docs/netboot.md)), `nearby` (`serve`, `from`; see [docs/nearby.md](docs/nearby.md)),
 `os_packages` (`enabled`, `manager`, `remove`, `upgrade`, `timeout_minutes`), `os_updates` (`enabled`, `timeout_minutes`, `hold`, `max_hold_days`) and `guest_tools` (`auto`) (see [docs/packages.md](docs/packages.md)),
 `vms` (`enabled`, `hypervisors`, `dir`, `templates`, `networks`, `max_vms`, `max_memory_mib`, `max_disk_gib`, `max_cpus`, `max_snapshots`, `max_snapshot_gib`, `pictures`, `vmcli`, `vmrun`, `virsh`, `qemu_img`, `powershell`, `tart`, `vboxmanage`, `proxmox`; see
-[docs/vms.md](docs/vms.md)), `desktop` (`enabled`, `control`, `macros`, `ask`, `max_minutes`, `max_fps`; see
+[docs/vms.md](docs/vms.md)), `desktop` (`enabled`, `control`, `macros`, `ask`, `unattended`, `max_minutes`, `max_fps`; see
 [docs/desktop.md](docs/desktop.md)), `terminal` (`enabled`, `max_minutes`, `shell`; see [docs/terminal.md](docs/terminal.md)). A product with `"package": {"name": "open-vm-tools"}` in place of `repo` is a package product.
 A machine that has joined a fleet gets most of these from the console. `locks` names those that stay as this file says, singly or by group (`"locks": ["scripts", "terminal.shell"]`, `"*"` for all).
 Automatic installs honour the maintenance window / metered / pause state; manual installs and rollbacks never wait.
@@ -328,7 +329,7 @@ when it changes (and at least daily): per product what is installed, what is dow
 `install_at`), the install mode, whether a product was installed by a vendor's own installer (`delivery: "vendor"`, a flag the console shows on the Software page), and the admin's host-group labels. With it goes which trust file the machine has (`trust`: the root's fingerprint, the serial, and `refused` or `damaged` when something was wrong), so that you know whom it believes. The server keeps the latest snapshot per machine and
 `fleet status` shows "downloaded: 2.0.0 ×412 (scheduled)" and "installs at: … ×412" per product. Reports wait in the state database while the server is unreachable (at most 100, oldest
 dropped first) and go out oldest first, 20 per request, at the next check; `status` shows `reportsQueued`. A `400`/`413`
-answer drops the batch (it would never succeed); any other failure keeps it. `updraft-fleet-server` stores them in
+answer drops the batch (it would never succeed); any other failure keeps it. `updraftfleetd` stores them in
 SQLite; `GET /admin/fleet` (every `/admin/` address needs a [signed-in person](docs/accounts.md) with the right role, or the shared admin token) returns per product the machines, machines per current version, failures by
 version and error code, rollbacks, machines not seen for `stale_days`, and the newest version's attempts and failure
 rate. `policy promote`/`rollout` with `--fleet-server` print a warning when that rate is above `--max-failure-rate`
@@ -352,7 +353,7 @@ is how many snapshots the VM had when the agent last did snapshot work (or `unkn
 not known). Snapshots made by hand are only counted. `"identify": true` (with
 `"label": "Front desk"`) additionally sends the label and the host name, so people can find the machine; without it the console
 shows the hashed id and host groups only. A machine that joins with a code has it on from the start (`updraftctl fleet init` and the
-console's settings file write it too), and the name then goes with the state report as well; set it to `false` to keep it to yourself. `updraft-fleet-server` keeps the latest facts per machine plus a short numeric
+console's settings file write it too), and the name then goes with the state report as well; set it to `false` to keep it to yourself. `updraftfleetd` keeps the latest facts per machine plus a short numeric
 history (500 points per metric) and serves the console: `GET /admin/machines` (`?facts=1`: with what each machine reported about itself), `GET /admin/machines/<id>[?history=<metric>]`,
 `GET|PUT /admin/rules` and `GET /admin/compliance`; the console draws CPU and memory sparklines from the history
 and a disk pie from the latest facts. `GET /admin/jobs[?machine=<id>]` lists what signed commands ran (state, exit code,
@@ -362,6 +363,11 @@ Compliance rules (`libs/fleet`) are admin-edited
 `{id, title, fact, op, value, host_group?}` with `eq ne lt le gt ge version_ge version_lt present absent`; agents report
 facts, never verdicts, and a fact the machine did not report is **Unknown**, never a pass. Machines are Online, Stale (3 check
 intervals without a report) or Offline (10).
+**What the computer is.** `"report": {"details": true}` sends the computer's name, maker, model, serial number, processor, OS version, IPv4 addresses, MAC addresses and the
+account of who is signed in, with the state report. Without a word of its own it follows `identify`, so it is on for a machine that joins with a code; `false` switches it off and the
+server forgets what it had. For such a machine the server also keeps the address its last report came from. The console shows all of it on the machine's **Summary**, the search finds it,
+and rules can ask for `computer.model` and the like. The agent's own window shows the same under **This computer** whether it is sent or not, to everyone who can sign in there.
+What a system doesn't say is left out: Linux tells the serial number only to root, Haiku tells no maker, model or serial number.
 **Security posture.** `"report": {"posture": true}` (off by default, and not switched on by `telemetry`: these facts show an
 attacker where to aim) adds the machine's protection settings to the same entry, or sends them alone when `telemetry` is off.
 The agent reads them when it starts and then at most every 6 hours, on a worker thread, with read-only calls: tools run by
@@ -420,7 +426,7 @@ the server never had, or removed longer ago, is a 404.
 SQLite files made by this version shrink while the server runs. The first start with a limit makes indexes before the server listens, which takes a while on a large database. An older file keeps its size and reuses the space; to
 shrink it once, stop the server and run `sqlite3 fleet.sqlite "PRAGMA auto_vacuum=INCREMENTAL; VACUUM;"` (it needs as much free disk
 space as the file). On PostgreSQL autovacuum does this. Backups keep what was in them.
-**The server's record.** `updraft-fleet-server` writes down what admins ask of it: commands taken (id, action, product, targets, serial, and the
+**The server's record.** `updraftfleetd` writes down what admins ask of it: commands taken (id, action, product, targets, serial, and the
 account and the SHA-256 of the key; checked when the server has the root certificate, `--root root.pem`) or refused, rule changes, script texts, output and
 install logs read (once per 10 minutes for the same one), requests refused (10 a minute of each kind: a machine that could not prove itself, wrong admin token, refused
 admin requests; then a count) and
@@ -470,12 +476,19 @@ relay cannot change it. An agent runs one only with `"scripts": {"enabled": true
 environment and a private folder. **The whole output streams to the server** in chunks of up to 16 KiB at least every 2 s, up
 to `max_output_kib` (beyond that it is counted, not sent, and the result says `truncated`). The result is `applied` when the
 exit code is 0 and every check passes, otherwise `failed` with `exit`, `check`, `timeout`, `cancelled`, `crash` or `start`.
+With `--at 03:00 --on mon,fri --until 2027-03-01` or `--every 60 --until …` (console: **On a schedule**) the command leaves the script on the machine, which runs it at those times in its own
+local time, for at most 366 days. A machine that was off runs it when it is back, within `--catch-up` minutes. Every run has a result and output of its own (`updraftctl fleet runs --command ID`,
+`GET /admin/commands/<id>/runs`), and the signer's right is checked again before each. **Stop**, **Pause** and **Resume** work on it as on a running job.
 Output can contain anything the script prints, so only enable scripts on machines whose output you may collect.
 Only the machines it is for and whoever signs it can read a script and its output, not the fleet server; that needs a machine whose key somebody vouched for.
 Refusals are `clear-text` (somebody could have read it on the way) and `sealed-key`. See [docs/encrypted-scripts.md](docs/encrypted-scripts.md).
 `GET /admin/commands/<id>/machines` gives each machine's result and checks; `GET /admin/commands/<id>/output?machine=&after=`
 pages the output. `GET /admin/commands/<id>/envelope` gives the signed command back as it was sent (operators only; recorded as `envelope-read`), so
 the console can check its signature and push it again.
+
+**Messages (`message`).** `updraftctl fleet push --action message --title "Printer moved" --text "…" [--urgent]`, or **Send…** in the console, shows a text to the people at the machines, with the
+name of who signed it. It has no links and no formatting. An urgent one stays in a window until somebody closes it. The result is `queued` until somebody saw it, then `shown`; `not-shown` when nobody did
+before the command expired. `"messages": {"enabled": false}` refuses them (`messages-off`). The fleet server can read a message.
 
 **Downloads (`fetch`).** A signed command can name a file to download (an ISO, a disk image): its file name, an
 https address (or plain http to the machine itself), its SHA-256 and its size, up to 64 GiB. An agent takes one only with
@@ -580,7 +593,8 @@ control it, and play mouse and keyboard macros. The owner turns each on, all off
 the machine is asked (only the owner can set `"ask": false`, and only on a machine-wide agent), sees a banner the whole time and can end it. Pictures and
 input are encrypted between the machine and the console; the fleet server's relay (`--desk-port`, off by default) cannot read
 them. **What leaves the machine:** everything on the shared screen while a session runs, to the operator who asked, and to the
-fleet server only how it went (duration, number of keys and clicks, never what was typed). See [docs/desktop.md](docs/desktop.md).
+fleet server only how it went (duration, number of keys and clicks, never what was typed). `unattended`, which a person
+has to sign, also shows the sign-in and lock screen, without a question. See [docs/desktop.md](docs/desktop.md).
 
 **Terminal (`terminal`).** From the console's Terminal window an operator can use a shell on the machine, **with all the agent's
 rights: root, or SYSTEM on Windows, on a machine-wide agent**. Off by default: `"terminal": {"enabled": true, "max_minutes": 60}`.
@@ -654,7 +668,7 @@ takes a whole id, at least its first 6 characters, or an exact label; one that c
 command without sending it. The Rollouts page flags a command when failures reach 20% of the machines that answered (at least 3). See [docs/fleet-console.md](docs/fleet-console.md).
 A failed health check rolls back automatically, and a failed target is not retried until the policy changes or someone asks.
 
-**Self-update.** A product with `"self": true` is the agent's own package. The agent never installs it itself: after the
+**Self-update.** An agent updates itself once a person granted the package `updraft`: [docs/self-update.md](docs/self-update.md). A product with `"self": true` in its settings is the agent's own package too. The agent never installs it itself: after the
 download and checks it copies `updraft-swap` into `<state_dir>/swap/` (never run from the directory being replaced), writes a
 plan there, starts the helper and exits. The helper waits for the agent to exit, runs the normal journaled install into the real
 directory but does **not** commit it, restarts the agent (`self_restart_command`, default `launchctl kickstart -k` /
@@ -812,7 +826,7 @@ Two flags, both off by default:
 - **The `.exe`** is `installer/<product>.uds.in`, packaged and wrapped around `updraft-setup-static`, which needs no Qt. It has no wizard: run it as Administrator with `/S` (`/D=path` to choose the folder). Double-clicked, it says so in a message box. Its Add/Remove Programs entry runs the same stub with `--uninstall … /S`, which removes what the install log recorded.
 - **The `.msi`** is `installer/<product>.wxs`, built with WiX 7 (`dotnet tool install --global wix --version 7.*`, then `wix eula accept wix7` once; WiX 7's licence asks for a maintenance fee from projects earning US$10,000 a year or more). It suits Group Policy and Intune: `msiexec /i UpdraftAgent-….msi /qn CONFIG=C:\path\agent.json` starts the agent from that config when the machine has none; `ADDLOCAL=ALL` also starts the tray app at logon. A newer `.msi` replaces an older one; uninstall with `msiexec /x` or Add/Remove Programs.
 - **Uninstalling** either kind keeps `%ProgramData%\Updraft` (the agent's config and state) and `%ProgramData%\Updraft Fleet Server` (the fleet's data); the console's settings live in each user's profile.
-- **The fleet server's service** writes `server.json` on its first start (`--config FILE` makes one when missing): `bind` 127.0.0.1, port 8444, `fleet.sqlite` beside it, and a fresh `admin_token`, readable only by Administrators and the service. To serve agents on other machines, set `bind`, `tls` and `tls_key` there and open the port in the firewall. Keys: `bind`, `port`, `data`, `db_url`, `admin_token`, `tls`, `tls_key`, `updates`, `updates_upload`, `updates_limit` (GiB), `updates_port`, `gopher_port`, `updates_bind`, `old_clients_port`, `root`, `signer`, `sso` ([company sign-in](docs/accounts.md#company-sign-in-single-sign-on)); options on the command line win over the file. Make the first account as Administrator: `updraft-fleet-server user add NAME --role admin --config "%ProgramData%\Updraft Fleet Server\server.json"`.
+- **The fleet server's service** writes `server.json` on its first start (`--config FILE` makes one when missing): `bind` 127.0.0.1, port 8444, `fleet.sqlite` beside it, and a fresh `admin_token`, readable only by Administrators and the service. To serve agents on other machines, set `bind`, `tls` and `tls_key` there and open the port in the firewall. Keys: `bind`, `port`, `data`, `db_url`, `admin_token`, `tls`, `tls_key`, `updates`, `updates_upload`, `updates_limit` (GiB), `updates_port`, `gopher_port`, `updates_bind`, `old_clients_port`, `root`, `signer`, `sso` ([company sign-in](docs/accounts.md#company-sign-in-single-sign-on)); options on the command line win over the file. Make the first account as Administrator: `updraftfleetd user add NAME --role admin --config "%ProgramData%\Updraft Fleet Server\server.json"`.
 - Network-booted Windows machines can take the agent as the `.msi` too: name it as the profile's `agent` ([docs/windows.md](docs/windows.md)).
 - Signing: `-DUPDRAFT_SIGN_COMMAND=...` signs the `.exe` files and the `.msi` files.
 

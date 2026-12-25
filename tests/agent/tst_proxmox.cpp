@@ -154,7 +154,7 @@ public:
         const std::string id = p.host.create(request()).id;
         p.add(105, {{"name", "lab01"}, {"smbios1", "uuid=99999999-1111-2222-3333-444444444444"}});
         p.calls.clear();
-        for (const std::string &why : {p.host.start(id), p.host.stop(id), p.host.suspend(id), p.host.resume(id), p.host.remove(id)}) REQUIRE_MESSAGE(Text::contains(why, "another one now"), why);
+        for (const std::string &why : {p.host.start(id), p.host.stop(id), p.host.suspend(id), p.host.resume(id), p.host.remove(id)}) REQUIRE_MESSAGE(Text::contains(why, "belongs to another VM"), why);
         REQUIRE((p.host.power(id) == VmPower::Unknown));
         p.vms[105].erase("smbios1");
         REQUIRE(!p.host.remove(id).empty());

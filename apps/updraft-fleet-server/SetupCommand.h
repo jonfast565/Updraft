@@ -2,7 +2,7 @@
 #include <string>
 #include <vector>
 
-// updraft-fleet-server setup --config server.json --first first.json: the server's own part of a new fleet, for the console on the same
+// updraftfleetd setup --config server.json --first first.json: the server's own part of a new fleet, for the console on the same
 // computer ("Set up a fleet"). It starts the server once with those settings, so whatever is wrong with them shows now, makes the first
 // admin, and prints the request for the certificate of the server's own key:
 //

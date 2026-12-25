@@ -1,6 +1,7 @@
 #pragma once
 #include "MacInput.h"
 #include "ShareBanner.h"
+#include "updraft/lite/Host.h"
 #include "updraft/lite/Screen.h"
 
 #include <functional>
@@ -16,6 +17,7 @@ public:
     // These systems have no lock of their own that a program can see (docs/old-systems.md).
     std::string problem(bool) override { return {}; }
     Answer ask(const Question &question) override;
+    bool tell(const lite::Host::Notice &notice);
     void show(const Banner &banner) override;
     void hide() override;
     bool ended() override { return m_banner.ended() || MacInput::pressed() || (quits && quits()); }

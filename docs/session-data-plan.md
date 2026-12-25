@@ -22,7 +22,7 @@ Macs and Windows send H.264. Linux and Haiku send tiles, because their agents ha
 
 ## One pointer
 
-**First, by itself:** your own pointer disappears over the machine's picture while you control it. It stays when you only watch, before you pressed **It matches**, over the bars and buttons, and when no picture has come for a second, so you never lose it.
+**First, by itself (built):** your own pointer disappears over the machine's picture while you control it. It stays when you only watch, before you pressed **It matches**, over the bars and buttons, and when no picture has come for a second, so you never lose it.
 
 That alone has a price: the pointer left is the one that lags. So then:
 

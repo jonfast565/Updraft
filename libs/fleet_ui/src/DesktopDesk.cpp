@@ -20,7 +20,7 @@ QString steps(std::size_t n) { return n == 1 ? DesktopDesk::tr("one step") : Des
 
 DesktopDesk::DesktopDesk(ConsoleCore *core, const QString &machine, const QString &machineName, QSettings *settings, QObject *parent)
     : SessionDesk(fleet::CommandAction::Desktop, core, machine, machineName, settings,
-                  {tr("The person there sees a banner the whole time, and can end it."),
+                  {tr("Whoever is there sees a banner the whole time, and can end it."),
                    tr("The machine gets a request signed with your key, and shows whose it is. Its owner must have turned screen sharing on, and the person there is asked first "
                       "unless the owner said otherwise."),
                    tr("Ask to connect"), tr("The machine's screen is no longer shown here.")}, parent)
@@ -98,11 +98,11 @@ void DesktopDesk::connectTo(std::unique_ptr<sealed::Link> link, const fleet::Ses
     m_session = std::make_unique<desk::ViewerSession>(std::move(link), std::move(o), events());
     m_session->start();
     showLive(false);
-    m_pane.setText(tr("Waiting for %1.\n\n%2 Then the person there is asked.").arg(m_name, whenTold()));
+    m_pane.setText(tr("Waiting for %1.\n\n%2 Then the person there is asked, unless its owner turned that off.").arg(m_name, whenTold()));
     setHint(waitingHint());
 }
 
-void DesktopDesk::requested() { m_pane.setText(tr("%1 has the request. Waiting for the person there to allow it.").arg(m_name)); }
+void DesktopDesk::requested() { m_pane.setText(tr("%1 has the request. If its settings say so, the person there has to allow it.").arg(m_name)); }
 
 void DesktopDesk::accepted()
 {

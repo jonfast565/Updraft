@@ -29,6 +29,7 @@ const std::map<AgentEngine::WorkKind, AgentEngine::WorkHandlers> &AgentEngine::w
         {WorkKind::PackagesQueued, {&E::queuedPackagesStop, &E::queuedPackagesPause, &E::queuedPackagesGo}},
         {WorkKind::Vm, {&E::notStoppable, &E::notPausable, &E::notPaused}},
         {WorkKind::Collect, {&E::collectStop, &E::notPausable, &E::notPaused}},
+        {WorkKind::Task, {&E::taskStop, &E::taskPause, &E::taskGo}},
         {WorkKind::Restart, {&E::restartStop, &E::notPausable, &E::notPaused}},
     };
     return table;
@@ -44,6 +45,7 @@ const char *AgentEngine::workKindName(WorkKind k)
     case WorkKind::Vm: return "vm";
     case WorkKind::Restart: return "restart";
     case WorkKind::Collect: return "collect";
+    case WorkKind::Task: return "scheduled script";
     case WorkKind::None: break;
     }
     return "work";
@@ -64,6 +66,7 @@ AgentEngine::WorkKind AgentEngine::workOf(const WorkRef &w) const
     if (m_vms && m_vms->runs(id)) return WorkKind::Vm;
     if (m_bundles && m_bundles->runs(id)) return WorkKind::Collect;
     if (m_restarts && m_restarts->holds(id)) return WorkKind::Restart;
+    if (m_tasks && m_tasks->holds(id)) return WorkKind::Task;
     return WorkKind::None;
 }
 
@@ -86,7 +89,7 @@ AgentEngine::WorkAnswer AgentEngine::controlRef(Op op, const WorkRef &w, std::op
     const std::string what = std::string(workKindName(kind)) + " " + (w.job ? "job " + std::to_string(w.job) : w.command);
     const std::string how = !a.refusal.empty() ? "refused (" + a.refusal + ")" : a.pending ? "asked; it takes effect at its next safe point" : "done";
     log(a.refusal.empty() ? "info" : "warn", {}, fleet::JobControl::opName(op) + " " + what + ": " + how);
-    if (!a.refusal.empty()) return a;
+    if (!a.refusal.empty() || kind == WorkKind::Task) return a;   // a scheduled script stays paused until somebody resumes it
     if (op != Op::Pause) {
         m_pauseUntil.erase(leaseKey(w));
         return a;
@@ -150,7 +153,7 @@ AgentEngine::WorkAnswer AgentEngine::scriptGo(const WorkRef &)
 void AgentEngine::onScriptPaused(const std::string &commandId, bool paused)
 {
     if (m_scriptId != commandId) return;
-    log("info", {}, "command " + commandId + " (run-script): " + (paused ? "paused; its time limit stands still" : "going again"));
+    log("info", {}, "command " + commandId + " (run-script): " + (paused ? "paused, with its time limit" : "going again"));
     reportPaused(commandId, paused, "started");
 }
 
@@ -338,6 +341,13 @@ AgentEngine::WorkAnswer AgentEngine::restartStop(const WorkRef &w)
 {
     return m_restarts->cancel(w.command) ? WorkAnswer{} : WorkAnswer{"not-stoppable"};
 }
+
+// ---------------------------------------------------------------- scheduled scripts
+
+// No more runs. One that is under way has an id of its own and goes on.
+AgentEngine::WorkAnswer AgentEngine::taskStop(const WorkRef &w) { return m_tasks->stop(w.command) ? WorkAnswer{} : WorkAnswer{"no-job"}; }
+AgentEngine::WorkAnswer AgentEngine::taskPause(const WorkRef &w) { return m_tasks->pause(w.command, true) ? WorkAnswer{} : WorkAnswer{"already-paused"}; }
+AgentEngine::WorkAnswer AgentEngine::taskGo(const WorkRef &w) { return m_tasks->pause(w.command, false) ? WorkAnswer{} : WorkAnswer{"not-paused"}; }
 
 AgentEngine::WorkAnswer AgentEngine::collectStop(const WorkRef &)
 {

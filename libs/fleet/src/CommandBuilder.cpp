@@ -44,6 +44,7 @@ BuiltCommand CommandBuilder::build(CommandAction action, std::string_view produc
     if (action == CommandAction::Macro) return refuse("Choose a macro to play.");
     if (action == CommandAction::Collect) return refuse("Name what to collect.");
     if (action == CommandAction::Wake) return refuse("Choose the machines to wake.");
+    if (action == CommandAction::Message) return refuse("Write the message.");
     Command c;
     c.action = action;
     if (std::string e = fillAction(c, product, version, overrideWindow, acceptLicense); !e.empty()) return refuse(e);
@@ -58,6 +59,24 @@ BuiltCommand CommandBuilder::buildScript(const Script &script, const CommandTarg
     Command c;
     c.action = CommandAction::RunScript;
     c.script = script;
+    return finish(std::move(c), target, now, lastSerial, validForMinutes);
+}
+
+BuiltCommand CommandBuilder::scheduled(BuiltCommand script, const TaskSchedule &schedule)
+{
+    if (!script.command) return script;
+    if (std::string bad = schedule.problem(script.command->issued); !bad.empty()) return refuse(bad + '.');
+    script.command->schedule = schedule;
+    std::string why;
+    return CommandCodec::decode(wireOf(*script.command), &why) ? script : refuse(why);
+}
+
+BuiltCommand CommandBuilder::buildMessage(const UserMessage &message, const CommandTarget &target, base::TimePoint now, std::int64_t lastSerial, int validForMinutes)
+{
+    Command c;
+    c.action = CommandAction::Message;
+    std::string why;
+    if (!UserMessage::read(UserMessage::toJson(message), &c.message, &why)) return refuse(why + '.');
     return finish(std::move(c), target, now, lastSerial, validForMinutes);
 }
 
@@ -223,19 +242,22 @@ BuiltCommand CommandBuilder::finish(Command c, const CommandTarget &target, base
 bool CommandBuilder::repeatable(CommandAction a)
 {
     using A = CommandAction;
-    static const std::vector<A> fine{A::Install, A::Rollback, A::CheckNow, A::Pause, A::Resume, A::RunScript, A::Fetch, A::Packages, A::Vm, A::Restart, A::Uninstall};
+    static const std::vector<A> fine{A::Install, A::Rollback, A::CheckNow, A::Pause, A::Resume, A::RunScript, A::Fetch, A::Packages, A::Vm, A::Restart, A::Uninstall, A::Message};
     return std::find(fine.begin(), fine.end(), a) != fine.end();
 }
 
 BuiltCommand CommandBuilder::again(const Command &sent, const CommandTarget &target, base::TimePoint now, std::int64_t lastSerial)
 {
     using namespace std::chrono;
-    if (!repeatable(sent.action)) return refuse("That can't be sent again. Start it anew.");
+    if (!repeatable(sent.action)) return refuse("That can't be resent. Create a new one.");
     if (!sent.sealedScript.empty()) return refuse("The script is encrypted for its machines: open it first.");
     if (std::any_of(sent.vms.vms.begin(), sent.vms.vms.end(), [](const VmEntry &e) { return Vms::needsConfirmation(e.op); }))
-        return refuse("It loses something that can't be brought back. Start it anew.");
+        return refuse("It deletes data for good. Create a new command.");
     if (sent.action == CommandAction::Packages && !sent.packages.until.empty() && sent.packages.until <= base::Time::toIso(now).substr(0, 10))
         return refuse("The day that hold was to end has passed. Choose a new one.");
+    if (sent.schedule) {   // its last day is counted from when it is issued
+        if (std::string bad = sent.schedule->problem(now); !bad.empty()) return refuse(bad + ". Schedule it anew.");
+    }
     Command c = sent;
     c.machines.clear();
     c.hostGroups.clear();

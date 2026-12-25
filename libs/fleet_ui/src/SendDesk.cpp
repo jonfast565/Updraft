@@ -31,6 +31,8 @@ SendDesk::SendDesk(ConsoleCore *core, QObject *parent) : QObject(parent), m_core
                     {CommandAction::Resume, plain, updates, QT_TR_NOOP("Resume updates")}, {CommandAction::Restart, plain, machine, QT_TR_NOOP("Restart")}});
     auto *packages = new PackagesForm(this);
     addForm(packages, {{CommandAction::Packages, packages, machine, QT_TR_NOOP("Packages and OS updates")}});
+    auto *message = new MessageForm(this);
+    addForm(message, {{CommandAction::Message, message, machine, QT_TR_NOOP("Show a message")}});
     auto *collect = new CollectForm(this);
     addForm(collect, {{CommandAction::Collect, collect, machine, QT_TR_NOOP("Collect files")}});
     auto *fetch = new FetchForm(this);

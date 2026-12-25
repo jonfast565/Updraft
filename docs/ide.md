@@ -6,11 +6,11 @@ Write an installer and design its pages. It is an app, `updraft-ide [SCRIPT.uds.
 ![The IDE](screenshots/ide-02-form-light.png)
 
 The sidebar has the parts of the installer: the script ([uds-grammar.md](uds-grammar.md)), what it requires, and its custom pages. The part you pick
-fills the middle; what is wrong is listed below it. **The `.uds` file is all there is**: no project file, and what you do in a form is written into the
+fills the middle; what is wrong is listed below it. **There is only the `.uds` file**: no project file, and what you do in a form is written into the
 script. **Edit as form** goes from a line of the script to its form, **Show in script** back to the line.
 
-What you type into a form is judged with every letter, by the script's own compiler, and the problem stands at the field. It goes into the script when
-you leave the field; something wrong never does, and Escape takes it back.
+The script's own compiler checks form fields as you type, and problems show at the field. It goes into the script when
+you leave the field, unless it is invalid. Escape takes it back.
 
 ## The script
 - **Completion** comes up as you type, or with Ctrl+Space: commands, their flags after `/`, variables after `$`, page and field types. Tab takes the

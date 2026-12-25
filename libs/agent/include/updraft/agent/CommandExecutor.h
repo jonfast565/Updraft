@@ -31,6 +31,10 @@ public:
     // run-script: "" when it may start now, else the refusal code; startScript runs it in the background.
     virtual std::string scriptRefusal(const fleet::Script &) const { return "scripts-off"; }
     virtual bool startScript(const fleet::Command &) { return false; }
+    // run-script with times of its own: "" when it is planned, else the refusal code.
+    virtual std::string scheduleScript(const fleet::Command &) { return "scripts-off"; }
+    // message: "" when it waits for the tray app, else the refusal code.
+    virtual std::string takeMessage(const fleet::Command &) { return "messages-off"; }
     // fetch: the same pair for a file download.
     virtual std::string fetchRefusal(const fleet::Fetch &) const { return "downloads-off"; }
     virtual bool startFetch(const fleet::Command &) { return false; }
@@ -91,6 +95,7 @@ private:
     Result runRestart(const fleet::Command &c);
     Result runCollect(const fleet::Command &c);
     Result runWake(const fleet::Command &c);
+    Result runMessage(const fleet::Command &c);
     static Result applied() { return {"applied", {}}; }
     CommandTarget &m_target;
 };

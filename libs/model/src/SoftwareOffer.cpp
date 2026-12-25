@@ -94,10 +94,10 @@ std::string SoftwareOffer::text(std::string_view why)
 {
     static const std::map<std::string_view, const char *> all = {
         {"off", "This is turned off on this computer."},
-        {"working", "Updraft is at work on it."},
+        {"working", "Updraft is working on it."},
         {"managed", "This computer's settings manage it."},
         {"not-offered", "It is not offered to this computer."},
-        {"not-granted", "Nobody has allowed it for this computer."},
+        {"not-granted", "It isn't approved for this computer."},
         {"installed", "It is installed."},
         {"not-installed", "It is not installed."},
         {"other-platform", "It is not made for this system."},
@@ -107,7 +107,7 @@ std::string SoftwareOffer::text(std::string_view why)
         {"paused", "Updates are paused."},
         {"vendor-off", "Vendors' installers are turned off on this computer."},
         {"packages-off", "System packages are turned off on this computer."},
-        {"approval", "It has to be asked for."},
+        {"approval", "It must be requested."},
         {"not-removable", "It may not be removed."},
         {"required", "Your administrator wants it to stay."},
         {"failed", "It could not be installed."},
@@ -115,7 +115,7 @@ std::string SoftwareOffer::text(std::string_view why)
         {"attended", "Its installer needs somebody there."},
         {"held", "It waits for the maintenance window."},
         {"by-hand", "It can only be removed by hand."},
-        {"not-needed", "It does not have to be asked for."},
+        {"not-needed", "No request is needed."},
         {"asked", "It was asked for already."},
         {"note", "The note is too long, or has characters that can't be used."},
     };

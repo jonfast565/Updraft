@@ -1,6 +1,6 @@
 # Fleet console
 
-`updraft-fleet` is the desktop console for a fleet of Updraft agents (`updraftd`). It talks to `updraft-fleet-server`'s
+`updraft-fleet` is the desktop console for a fleet of Updraft agents (`updraftd`). It talks to `updraftfleetd`'s
 admin API and shows what the fleet looks like, whether it is compliant, and lets you send software to it.
 
 ![Overview](screenshots/console-2-overview-light.png)
@@ -12,7 +12,7 @@ admin API and shows what the fleet looks like, whether it is compliant, and lets
 1. Name the fleet and yourself, and choose a password.
 2. Save a copy of the root's key somewhere else, then add the first machine. A second factor is offered there, too: recommended, not needed.
 
-It makes the root, your signing key and the server's own, the trust file and the first admin, and starts `updraft-fleet-server` as a
+It makes the root, your signing key and the server's own, the trust file and the first admin, and starts `updraftfleetd` as a
 service of your user account (launchd, or systemd's user services): it runs while you are logged in. Its files are in `fleet-server` in Updraft's
 own folder of that account. If a step fails before you are signed in, everything made is removed again.
 
@@ -20,13 +20,13 @@ own folder of that account. If a step fails before you are signed in, everything
 - A computer works for one fleet. If it has one already, the page says which and wants a yes.
 - The console finds the server program beside itself; when it is missing, the page says so.
 - On Windows the server has [an installer of its own](windows.md).
-- For a script: `updraft-fleet-server setup --config server.json --first first.json`, with `{"user", "name", "password_hash"}` in `first.json`, which is removed once it was read.
+- For a script: `updraftfleetd setup --config server.json --first first.json`, with `{"user", "name", "password_hash"}` in `first.json`, which is removed once it was read.
 
 ## Running it by hand
 
 ```
-updraft-fleet-server --port 8444 --data fleet.sqlite
-updraft-fleet-server user add alice --role admin --data fleet.sqlite    # the first account, once the server has run
+updraftfleetd --port 8444 --data fleet.sqlite
+updraftfleetd user add alice --role admin --data fleet.sqlite    # the first account, once the server has run
 updraft-fleet --server https://fleet.example.com                        # then sign in; it is remembered
 ```
 
@@ -295,6 +295,9 @@ each machine has afterwards. On the Rollouts page it reads "OS packages: install
 
 ![Packages and OS updates](screenshots/send-5-packages-light.png)
 
+**Show a message** tells the people at the machines something: a title and up to 500 characters of plain text, with your name as the one who signed it. It comes as a notification;
+an urgent one opens a window that stays until it is closed. The Rollouts page counts it as *Shown* once somebody at a machine saw it: when several people use a machine, the first one counts. Not encrypted.
+
 **Restart** asks machines to restart. Only those whose owner turned `restart` on take it, at a time the owner allows, and
 the person there is warned and can put it off. It is applied once the machine has started again. See [restarts.md](restarts.md).
 
@@ -312,6 +315,10 @@ per VM. See [vms.md](vms.md).
 
 **A script** has its own way: the [script editor](#script-editor), or a [staged rollout](#staged-rollouts) of a script file. The script is signed with the command. Machines run it only if their owner turned on `scripts` for its language.
 The language is chosen from the file's first line, then its extension; you can change it.
+
+**On a schedule** in the script's confirmation leaves it on the machines, to run every day or on some days at a time, every so many minutes, or once later. The times are each machine's own.
+It has a last day, at most 366 days off. Machines keep the script, opened, in their private state folder, and check before each run that you may still have it run there. Each run is listed with its
+own output. A run that was missed because the machine was off isn't reported. **Stop** ends the schedule; **Pause** holds it until somebody resumes it.
 
 ### Script languages
 
@@ -505,6 +512,10 @@ Both are behind the switch on **Machines**, which counts what waits for a person
 How it works: [central-control.md](central-control.md#machines).
 
 ## Looking after machines
+
+### What a machine is
+A machine's **Summary** says under **Computer** what it is called, who is signed in, its system, maker, model, serial number, processor, addresses and network cards, and where its last report came from.
+The search finds all of it. A machine sends this while its `report.details` is on (**Serial number, addresses, user** in its settings).
 
 ### Finding machines by a condition
 **Condition** in the **Filters** of **Machines** takes one condition in the [rule language](rule-language.md):

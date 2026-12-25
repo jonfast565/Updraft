@@ -14,7 +14,7 @@ const char *Cli::explain(int code)
     switch (code) {
     case Busy: return "Updraft is already working. Try again in a while.";
     case NoAccess: return "Only an administrator can do that.";
-    case Exposed: return "Updraft does nothing while others can change its folder. Only administrators may.";
+    case Exposed: return "Updraft won't run while anyone but administrators can change its folder.";
     default: return "";
     }
 }

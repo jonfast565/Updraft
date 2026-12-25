@@ -103,15 +103,15 @@ bool WorkWords::stopped(const QJsonObject &job)
 QString WorkWords::answerText(const QString &op, const QString &error, bool pending)
 {
     static const std::map<QString, const char *> refusals{
-        {QStringLiteral("not-stoppable"), "it is at a step that cannot be cut short safely (a health check, or a vendor installer that has started)"},
-        {QStringLiteral("not-pausable"), "it cannot hold at this step"},
+        {QStringLiteral("not-stoppable"), "it can't be stopped safely at this step (a health check, or a vendor installer that has started)"},
+        {QStringLiteral("not-pausable"), "it can't pause at this step"},
         {QStringLiteral("cannot-pause"), "this system cannot pause it"},
         {QStringLiteral("already-paused"), "it is already paused"},
         {QStringLiteral("not-paused"), "it is not paused"},
         {QStringLiteral("no-job"), "it has already ended"}};
     static const std::map<QString, std::pair<const char *, const char *>> verbs{
-        {QStringLiteral("stop"), {"Stopping: it stops at its next safe point and what it changed is rolled back.", "Stopped."}},
-        {QStringLiteral("pause"), {"Pausing: it holds at its next safe point.", "Paused."}},
+        {QStringLiteral("stop"), {"It stops at its next safe point, and its changes are rolled back.", "Stopped."}},
+        {QStringLiteral("pause"), {"It will pause at its next safe point.", "Paused."}},
         {QStringLiteral("resume"), {"Resumed.", "Resumed."}}};
     if (!error.isEmpty()) {
         const auto r = refusals.find(error);

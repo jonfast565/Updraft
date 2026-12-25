@@ -25,7 +25,7 @@ const char *const kText =
     "       updraftctl fleet assign show NUMBER                       and what became of it on each of them\n"
     "       updraftctl fleet assign add PACKAGE ...|--collection ID (--all | --group G ... --tag T ... --smart-group S ... --machine ID ...)\n"
     "                                   [--except-group G ... --except-tag T ... --except-smart-group S ... --except-machine ID ...]\n"
-    "                                   [--standing [--required]]     once for the machines of now; standing: also for those that match later;\n"
+    "                                   [--standing [--required]]     once for current matches; standing: also for those that match later;\n"
     "                                                                 required: nobody there can remove it\n"
     "       updraftctl fleet assign confirm|retry|end NUMBER           confirm: also the many that newly match; end: what is installed stays\n"
     "       updraftctl fleet requests                                 what people at machines asked for\n"
@@ -241,6 +241,6 @@ int AssignCommand::answer(const std::string &id, bool approve) const
 {
     std::string why;
     if (!call("POST", kRequests + "/" + id, Json().set("approve", approve), &why)) return fail(why);
-    std::cout << (approve ? "approved: it is on its way\n" : "declined\n");
+    std::cout << (approve ? "approved, to be installed\n" : "declined\n");
     return kOk;
 }

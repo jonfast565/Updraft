@@ -76,7 +76,7 @@
         <translation>Dossier d&apos;installation</translation>
     </message>
     <message>
-        <source>Required: %1 — free: %2</source>
+        <source>Required: %1, free: %2</source>
         <translation>Requis : %1 — libre : %2</translation>
     </message>
     <message>

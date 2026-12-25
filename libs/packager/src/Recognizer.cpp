@@ -317,7 +317,7 @@ std::optional<Finding> Recognizer::application(const std::string &path, std::str
     describeApplication(&f, copy);
     if (f.platforms.empty()) { *why = "it is not made for a Mac this knows"; return std::nullopt; }
     if (!f.platforms.front().starts_with("macos-")) return f;   // the clients for old Macs check no signature
-    if (CodeSign::unsealed(copy)) f.notes.push_back("Nobody signed it. The package seals it, so that agents notice a change, but it names no one.");
+    if (CodeSign::unsealed(copy)) f.notes.push_back("It is unsigned. The package seals it so agents notice changes, but names no signer.");
     else if (!CodeSign::unchanged(copy).empty()) { *why = "its signature is broken, so agents would refuse it. Get a fresh copy from its vendor."; return std::nullopt; }
     return f;
 #endif

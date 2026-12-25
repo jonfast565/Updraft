@@ -83,7 +83,7 @@ int LoginCommand::run(const std::vector<std::string> &args)
 int LoginCommand::run(const std::vector<std::string> &args, const World &world)
 {
     CommandLine p("updraftctl fleet", "Signing in to a fleet server");
-    p.add({"server", "url", "Fleet server base URL (updraft-fleet-server)", ""})
+    p.add({"server", "url", "Fleet server base URL (updraftfleetd)", ""})
         .add({"user", "name", "login: your user name", ""})
         .add({"sso", "", "login: sign in through your company, in the browser", ""})
         .add({"json", "", "whoami: print the server's JSON", ""})

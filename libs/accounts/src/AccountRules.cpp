@@ -57,7 +57,7 @@ std::string AccountRules::checkPassword(const std::string &password, const std::
     if (Text::utf16Length(password) < kMinPassword) return "the password needs at least " + std::to_string(kMinPassword) + " characters";
     const std::string low = Text::lowerUnicode(password);
     const bool oneChar = low.find_first_not_of(low[0]) == std::string::npos;
-    if (oneChar || std::find(kCommon.begin(), kCommon.end(), low) != kCommon.end()) return "that password is one of the first anyone would try";
+    if (oneChar || std::find(kCommon.begin(), kCommon.end(), low) != kCommon.end()) return "that password is too common";
     if (!userName.empty() && low.find(userName) != std::string::npos && low.size() < userName.size() + 8) return "the password is mostly the user name";
     return {};
 }

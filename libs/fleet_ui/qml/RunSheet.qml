@@ -14,7 +14,7 @@ USheet {
     title: qsTr("Run this script?")
     width: Math.min(640, (T.Overlay.overlay?.width ?? 680) - 40)
     stays: true
-    verb: qsTr("Sign and run")
+    verb: desk.verb
     ready: desk.whyNot === ""
     why: desk.whyNot
     first: desk.counts ? counted : null
@@ -56,6 +56,7 @@ USheet {
                 label: qsTr("Type %1, the number of machines").arg(sheet.desk.expected)
                 UField { id: counted; objectName: "runCounted"; width: 120; text: sheet.desk.counted; Accessible.name: qsTr("Number of machines"); onTextEdited: sheet.desk.counted = text }
             }
+            TimesFields { width: parent.width; form: sheet.desk.times }
             KeyEntry { objectName: "runKey"; width: parent.width; model: sheet.desk.key }
             Item {
                 visible: seal.text !== "" || cannot.visible   // the explanation also says what to do about those that can't get it

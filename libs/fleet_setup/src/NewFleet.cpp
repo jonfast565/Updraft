@@ -29,9 +29,9 @@ namespace {
 constexpr std::chrono::hours kRootLasts{24 * 3650};
 const char *const kProgram =
 #ifdef _WIN32
-    "updraft-fleet-server.exe";
+    "updraftfleetd.exe";
 #else
-    "updraft-fleet-server";
+    "updraftfleetd";
 #endif
 
 Issuer::Validity from(std::chrono::seconds lasts)

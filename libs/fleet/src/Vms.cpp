@@ -216,7 +216,7 @@ std::string Vms::warning(const VmEntry &e)
         return "Deleting the snapshot " + e.snapshot + " of " + e.name + " cannot be undone: the VM keeps its present state, but can no longer go back to that one.";
     if (e.op != VmEntry::Op::Revert) return {};
     return "Everything that happened in " + e.name + " since the snapshot " + e.snapshot + " was taken is lost for good. If the VM is running it is powered off first, "
-           "without shutting down. Commands it already ran and that are still valid may run in it again, because its agent goes back in time too.";
+           "without shutting down. Commands it already ran and that are still valid may run in it again, because its agent is reverted too.";
 }
 
 std::string Vms::snapshotReason(std::string_view code)

@@ -1,4 +1,5 @@
 #include "updraft/ui/TrayController.h"
+#include "updraft/ui/MessageController.h"
 
 #include "updraft/ui/Moments.h"
 #include "updraft/ui/ProductView.h"
@@ -103,7 +104,7 @@ TrayController::TrayController(QtAgentClient *agent, QSettings *settings, QObjec
     connect(m_agent, &QtAgentClient::productsChanged, this, &TrayController::updateReady);
     connect(m_agent, &QtAgentClient::progressChanged, this, &TrayController::update);
     connectNotifications();
-    connect(&m_notifier, &notify::Notifier::clicked, this, [this](const QString &) { emit openWindowRequested(); });
+    connect(&m_notifier, &notify::Notifier::clicked, this, [this](const QString &action) { if (action != QLatin1String(MessageController::kAction)) emit openWindowRequested(); });
     update();
 }
 
@@ -181,6 +182,7 @@ QList<notify::NotificationCategory> TrayController::notificationCategories()
             {"problems", tr("Failures and rollbacks"), tr("An update failed or was rolled back."), true},
             {"agent", tr("Agent connection"), tr("The update agent stops responding, or comes back."), true},
             {"desktop", tr("Screen sharing and terminals"), tr("Someone asks to see or control this screen, or opens a terminal here; how it went."), true},
+            {"messages", tr("Messages"), tr("Someone who runs this computer sends a message. An urgent one always shows."), true},
             {"restart", tr("Restarts"), tr("This computer is going to restart. The last warning always shows."), true}};
 }
 

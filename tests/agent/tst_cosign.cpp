@@ -573,6 +573,62 @@ public:
         REQUIRE(m.until([&] { return m.ran() == "both\n"; }));
     }
 
+    // The whole way: signed and encrypted, planned by the machine, run at its time under an id of its own, and read on the server.
+    void aScriptWithTimesRunsByItselfAndAMessageWaits()
+    {
+        Honest m;
+        m.Machine::cosign = {};
+        m.alex.actions = {"run-script", "message", "job"};
+        REQUIRE(m.init());
+        base::TimePoint now = base::Time::now();
+        m.cfg.scripts.enabled = true;
+        std::string err;
+        m.engine = std::make_unique<TestEngine>(m.cfg);
+        m.engine->setClock([&now] { return now; });
+        REQUIRE_MESSAGE(m.engine->start(&err), err);
+        fleet::Command c = Operators::script(10, m.me, Shell::append("tick", m.log), Shell::kName);
+        c.schedule.emplace();
+        c.schedule->name = "Clean up";
+        c.schedule->kind = fleet::TaskSchedule::Kind::Every;
+        c.schedule->everyMinutes = 60;
+        c.schedule->until = c.issued + std::chrono::hours(3);
+        c.account = m.alex.id();
+        const fleet::Command sealed = test::SealedScripts::of(c, {{m.me, m.key.publicKey}}, m.alex.pair.secretKey, {m.alex.pair.publicKey});
+        const auto push = [&](const fleet::Command &cmd) { return m.call("POST", "/admin/commands", Operators::sign(cmd, m.alex)); };
+        const auto sent = push(sealed);
+        REQUIRE_MESSAGE(sent.status == 200, sent.body.dump());
+        REQUIRE(m.until([&] { return m.result("cmd-10")["code"].asString() == "scheduled"; }));
+        UPDRAFT_COMPARE(m.ran(), std::string());
+        now += std::chrono::minutes(60);
+        m.engine->tasks()->look();
+        REQUIRE(m.until([&] { return m.ran() == "tick\n"; }));
+        const auto runs = [&] { return m.call("GET", "/admin/commands/cmd-10/runs").body; };
+        REQUIRE(m.until([&] { return runs()["runs"][0]["final"].asBool(); }));
+        const Json run = runs();
+        UPDRAFT_COMPARE(run["name"].asString(), std::string("Clean up"));
+        UPDRAFT_COMPARE(run["runs"].size(), std::size_t(1));
+        const std::string id = run["runs"][0]["command"].asString();
+        UPDRAFT_COMPARE(fleet::TaskRun::taskOf(id), std::string("cmd-10"));
+        UPDRAFT_COMPARE(run["runs"][0]["exit_code"].asInt(-1), std::int64_t(0));
+        UPDRAFT_COMPARE(m.call("GET", "/admin/commands/" + id + "/output?machine=" + m.me).body["action"].asString(), std::string("run-script"));
+        UPDRAFT_COMPARE(m.result("cmd-10")["code"].asString(), std::string("scheduled"));   // the task itself goes on
+        UPDRAFT_COMPARE(m.call("GET", "/admin/commands/cmd-10/runs?machine=nonsense").status, 400);
+
+        fleet::Command said = Operators::script(11, m.me);
+        said.action = fleet::CommandAction::Message;
+        said.script = {};
+        said.message = {"Printer", "It moved", false};
+        said.account = m.alex.id();
+        now = base::Time::now() + std::chrono::minutes(59);   // the server's clock is the real one
+        said.issued = base::Time::now() - std::chrono::seconds(30);
+        said.expires = said.issued + std::chrono::hours(4);
+        const auto told = push(said);
+        REQUIRE_MESSAGE(told.status == 200, told.body.dump());
+        REQUIRE(m.until([&] { return m.result("cmd-11")["code"].asString() == "queued"; }));
+        REQUIRE(m.engine->messages()->shown("cmd-11"));
+        REQUIRE(m.until([&] { return m.result("cmd-11")["code"].asString() == "shown"; }));
+    }
+
     // A server that answers every request with the same or ever new junk gets a bounded number of answers.
     void refusalsNeverBecomeALoop()
     {
@@ -677,6 +733,34 @@ public:
         REQUIRE(m.until([&] { return m.ran() == "after\n"; }));
     }
 
+    // A message and a schedule from the command line: what is wrong with one is said before anything is signed.
+    void theCommandLineSendsMessagesAndSchedules()
+    {
+        Honest m;
+        REQUIRE(m.init());
+        m.start();
+        const auto file = [&](const std::string &name, const std::string &text) { writeFile(m.f.root + "/" + name, text); return m.f.root + "/" + name; };
+        const std::string alex = file("alex.key", base::Crypto::toBase64(m.alex.pair.secretKey)), script = file("script", Shell::append("cli", m.log));
+        const auto push = [&](std::vector<std::string> args) {
+            args.insert(args.begin(), {"fleet", "push"});
+            args.insert(args.end(), {"--machine", m.me, "--key", alex, "--dry-run", "--server", m.url(), "--token", "admin"});
+            return ctl(args, m, &m.f.fleet);
+        };
+        const auto refuses = [&](std::vector<std::string> args, const std::string &part) {
+            const auto r = push(std::move(args));
+            REQUIRE_MESSAGE((r.first != 0 && base::Text::contains(r.second, part)), r.second);
+        };
+        refuses({"--action", "message", "--text", "no title"}, "title");
+        refuses({"--action", "message", "--title", std::string(81, 'x'), "--text", "long"}, "80");
+        const std::vector<std::string> run{"--action", "run-script", "--interpreter", Shell::kName, "--script", script};
+        const auto timed = [&](std::vector<std::string> extra) { extra.insert(extra.begin(), run.begin(), run.end()); return extra; };
+        refuses(timed({"--at", "03:00", "--every", "60"}), "either --at or --every");
+        refuses(timed({"--every", "60"}), "--until DATE is needed");
+        refuses(timed({"--every", "60", "--until", "2027-01-31", "--on", "mon"}), "go with --at");
+        const auto none = ctl({"fleet", "runs", "--command", "cmd-nope", "--server", m.url(), "--token", "admin"}, m, &m.f.fleet);
+        REQUIRE_MESSAGE(none.first != 0, none.second);
+    }
+
     // Whatever carries a command out is told who signed it, as verified, before it starts; nothing unverified gets that far.
     void handlersAreToldWhoSigned()
     {
@@ -745,7 +829,9 @@ UPDRAFT_CASE(TstCosign, refusalsReachTheHistoryOnce)
 UPDRAFT_CASE(TstCosign, aLyingServerCannotMakeAnythingRun)
 UPDRAFT_CASE(TstCosign, whatOnePersonSignedDoesNotComeBack)
 UPDRAFT_CASE(TstCosign, aCommandMadeForTwoNeedsBothEverywhere)
+UPDRAFT_CASE(TstCosign, aScriptWithTimesRunsByItselfAndAMessageWaits)
 UPDRAFT_CASE(TstCosign, refusalsNeverBecomeALoop)
+UPDRAFT_CASE(TstCosign, theCommandLineSendsMessagesAndSchedules)
 UPDRAFT_CASE(TstCosign, theCommandLineSignsFirstShowsAndSignsSecond)
 UPDRAFT_CASE(TstCosign, aHugeSerialOnTheServerDoesNotJamLaterPushes)
 UPDRAFT_CASE(TstCosign, handlersAreToldWhoSigned)

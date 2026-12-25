@@ -14,7 +14,7 @@ Item {
         Row {
             anchors { right: parent.right; rightMargin: 6; verticalCenter: parent.verticalCenter }
             visible: list.visible
-            UInfo { anchors.verticalCenter: parent.verticalCenter; objectName: "aboutLayers"; about: qsTr("layers"); words: qsTr("What is set for a category wins over what is set for all machines, a group over a category, a later group over an earlier one, and a single machine over all of them. What nobody set here is up to the machine's own file. A machine's owner can lock settings there; those stay as they are.") }
+            UInfo { anchors.verticalCenter: parent.verticalCenter; objectName: "aboutLayers"; about: qsTr("layers"); words: qsTr("A category overrides all machines, a group overrides a category, a later group overrides an earlier one, and a single machine overrides them all. Settings not set here come from the machine's own file, where its owner can also lock settings.") }
             UButton { objectName: "addPlace"; text: qsTr("For…"); Accessible.name: qsTr("Settings for a category, a group or a machine"); onClicked: side.desk.offer() }
         }
     }

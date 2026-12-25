@@ -15,7 +15,7 @@ class UPDRAFT_FLEET_UI_EXPORT MachinesModel : public QAbstractTableModel {
     Q_OBJECT
 public:
     enum Column { Name, Status, Platform, Groups, Tags, Software, LastSeen, Compliance, ColumnCount };
-    enum Role { IdRole = Qt::UserRole + 1, ToneRole, SortRole, PresenceRole, GroupsRole, TagsRole, NoteRole,
+    enum Role { IdRole = Qt::UserRole + 1, ToneRole, SortRole, PresenceRole, GroupsRole, TagsRole, NoteRole, ComputerRole,
                 // the columns of a row, for a list that has none
                 NameText, StatusTone, GroupsText, TagsText, SoftwareText, LastSeenText, ComplianceText, ComplianceTone, LastRole };
 

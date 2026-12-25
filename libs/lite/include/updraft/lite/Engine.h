@@ -130,6 +130,7 @@ private:
     };
 
     void joinFleet();
+    ComputerDetails details() const;
     Commands::Outcome ordered(const fleet::Command &command);   // an install somebody signed for; "" = the new client will know
     Commands::Outcome installOrdered(const fleet::Command &command);
     Commands::Outcome orderedBack(const fleet::Command &command);

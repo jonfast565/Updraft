@@ -1,13 +1,13 @@
 # Plan: screen sharing on servers nobody sits at
 
-Not built yet. This is for deciding.
+**Steps 1, 3 and 4 are built** as suggested (one switch, a person signs it); [desktop.md](desktop.md#screens-nobody-sits-at) says how it works and what was tried. Still open: without a monitor (2), a trial on a Mac (4), and the settings (5).
 
 **The aim:** open the screen of a machine in the basement from the fleet app: nobody there to press Allow, nobody signed in, perhaps no monitor.
 **The rule:** nobody has to be there, but it is still a person's signed command, on a machine whose settings allow it, and it is written down.
 
-## What happens today
+## What happened before
 
-| Situation | Today |
+| Situation | Before |
 |---|---|
 | Somebody is signed in, the question is on | They must press Allow |
 | Somebody is signed in, the question is off | **Starts at once.** Settings, Remote desktop, **Ask the person there**: for one machine or many, from the fleet app. A test covers this, and that a lock in the machine's own file (`"locks": ["desktop.ask"]`) wins |

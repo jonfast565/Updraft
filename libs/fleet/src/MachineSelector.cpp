@@ -69,7 +69,7 @@ std::optional<MachineSelector> MachineSelector::parse(const Json &given, std::st
     Json lists = Json::Object{};
     for (const auto &[key, value] : given.object()) if (key != "all" && key != "except") lists.set(key, value);
     if (given.contains("all")) {
-        if (!given["all"].isBool() || !given["all"].asBool()) { *why = "\"all\" is true or not there"; return std::nullopt; }
+        if (!given["all"].isBool() || !given["all"].asBool()) { *why = "\"all\" must be true, if set"; return std::nullopt; }
         s.include.all = true;
     }
     if (given.contains("except")) {

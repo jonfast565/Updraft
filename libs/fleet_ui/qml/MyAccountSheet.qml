@@ -108,7 +108,7 @@ USheet {
             }
         }
     }
-    FormField { visible: sheet.asksPassword; width: parent.width; label: qsTr("Password"); hint: sheet.step === MyAccountDesk.Factor ? qsTr("From then on, signing in takes your password and a code from an authenticator app, on your phone or in your password manager.") : ""; UField { id: password; objectName: "myPassword"; width: parent.width; echoMode: TextInput.Password; Accessible.name: qsTr("Password"); onAccepted: if (sheet.step === MyAccountDesk.TurnOff) digits.forceActiveFocus(Qt.TabFocusReason); else sheet.submit() } }
+    FormField { visible: sheet.asksPassword; width: parent.width; label: qsTr("Password"); hint: sheet.step === MyAccountDesk.Factor ? qsTr("You will then sign in with your password and a code from an authenticator app, on your phone or in your password manager.") : ""; UField { id: password; objectName: "myPassword"; width: parent.width; echoMode: TextInput.Password; Accessible.name: qsTr("Password"); onAccepted: if (sheet.step === MyAccountDesk.TurnOff) digits.forceActiveFocus(Qt.TabFocusReason); else sheet.submit() } }
     FormField { visible: sheet.asksCode; width: parent.width; label: qsTr("Code"); hint: sheet.step === MyAccountDesk.TurnOff ? qsTr("From your app, or a recovery code.") : qsTr("The one the app shows now."); UField { id: digits; objectName: "myCode"; width: parent.width; Accessible.name: qsTr("Code"); onAccepted: sheet.submit() } }
     USelectable { objectName: "recoveryCodes"; visible: sheet.codes; width: parent.width; text: sheet.desk.codes; font.family: Theme.mono; Accessible.name: qsTr("Recovery codes") }
     UButton { id: copy; objectName: "copyCodes"; visible: sheet.codes; kind: "quiet"; text: qsTr("Copy codes"); onClicked: sheet.desk.copyCodes() }

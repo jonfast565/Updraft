@@ -48,7 +48,7 @@ USheet {
                 Accessible.name: sheet.form.saved ? qsTr("Forget the saved root key") : qsTr("Choose the root key file")
                 onClicked: sheet.form.saved ? sheet.form.forget() : menu ? files.popup(pick, 0, pick.height + 2) : sheet.form.choose()
             }
-            UInfo { id: tell; anchors.right: parent.right; about: qsTr("the root key"); words: qsTr("It decides who may do what, so it belongs on a medium that is not connected all the time. It is not sent anywhere.") }
+            UInfo { id: tell; anchors.right: parent.right; about: qsTr("the root key"); words: qsTr("It controls who may do what, so keep it on a drive that is not always connected. It is not sent anywhere.") }
             UMenu {
                 id: files
                 Instantiator {
@@ -66,6 +66,6 @@ USheet {
         width: parent.width
         height: keep.height
         UCheck { id: keep; objectName: "keepRoot"; width: parent.width - 32; text: qsTr("Keep it on this computer"); on: sheet.form.keep; onClicked: sheet.form.keep = !sheet.form.keep }
-        UInfo { anchors { right: parent.right; verticalCenter: keep.verticalCenter } about: qsTr("keeping the root key"); words: qsTr("Certificates are then renewed by themselves while this console is open. In return, whoever gets into this computer's key store decides everything in the fleet.") }
+        UInfo { anchors { right: parent.right; verticalCenter: keep.verticalCenter } about: qsTr("keeping the root key"); words: qsTr("Certificates then renew automatically while this console is open. But anyone who gets into this computer's key store controls the whole fleet.") }
     }
 }

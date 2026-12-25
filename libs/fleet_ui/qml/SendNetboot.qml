@@ -12,7 +12,7 @@ Column {
     readonly property bool some: form.record !== ""
     spacing: 8
     UChoice { objectName: "netbootMode"; name: qsTr("What to send"); options: [qsTr("Install machines"), qsTr("Clear all profiles")]; current: fields.form.clearing ? 1 : 0; onPicked: index => fields.form.clearing = index === 1 }
-    UText { objectName: "clearing"; visible: fields.form.clearing; width: parent.width; text: qsTr("The boot server forgets its profiles, and installs nothing more.") }
+    UText { objectName: "clearing"; visible: fields.form.clearing; width: parent.width; text: qsTr("Clears the boot server's profiles. It installs nothing more.") }
     Row {
         id: both
         visible: !fields.form.clearing

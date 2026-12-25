@@ -158,6 +158,7 @@ private:
         r.telemetry = Value::flag(ro["telemetry"], false);
         r.posture = Value::flag(ro["posture"], false);
         r.identify = Value::flag(ro["identify"], false);
+        r.details = Value::flag(ro["details"], r.identify);
         r.commands = Value::flag(ro["commands"], false);
         if (!readLive(ro["live"], &r)) return fail("report.live must be true, false or a list of \"websocket\", \"sse\" and \"poll\"");
         if (r.live && !r.commands) return fail("report.live needs report.commands");
@@ -178,6 +179,8 @@ private:
     {
         m_c.externalInstallers.enabled = Value::flag(m_o["external_installers"]["enabled"], true);
         m_c.portal.enabled = Value::flag(m_o["portal"]["enabled"], true);
+        m_c.ownUpdate.enabled = Value::flag(m_o["self_update"]["enabled"], true);
+        m_c.messagesEnabled = Value::flag(m_o["messages"]["enabled"], true);
         return true;
     }
 

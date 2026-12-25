@@ -74,7 +74,7 @@ With no tray app, a locked screen or nobody logged in, the command fails with th
 - **Wayland asks too.** The desktop's own portal shows its dialog, and the person picks the screen there. A restore token, kept
   private to the user, avoids repeat dialogs only where the desktop offers it and the person agreed. `ask: false` cannot skip this
   dialog, so an unattended Wayland machine may need someone there the first time.
-- **The OS's limits stay.** macOS Screen Recording and Accessibility are granted by the user. The UAC prompt, login window and
+- **The OS's limits stay** (changed later by `desktop.unattended`, see [desktop.md](desktop.md#screens-nobody-sits-at)). macOS Screen Recording and Accessibility are granted by the user. The UAC prompt, login window and
   locked screen are not captured or controlled, and nothing tries to get round that.
 - **Clean end.** On End, expiry, disconnect, lock or crash of the peer, every held key and button is released.
 - Screen contents are never written to disk or logged. Typed text is never logged: history says "typed 12 characters".

@@ -292,7 +292,7 @@ public:
         REQUIRE(ok(JobControls::of(O{{"action", "run-script"}, {"outcome", "refused"}, {"code", "busy"}}), false, false, false));
         REQUIRE(ok(JobControls::of(O{{"action", "packages"}, {"code", "queued"}}), true, true, false));
         REQUIRE(ok(JobControls::of(O{{"action", "packages"}, {"code", "started"}}), false, false, false));
-        REQUIRE(JobControls::of(O{{"action", "packages"}, {"code", "started"}}).note.contains("never cut off"));
+        REQUIRE(JobControls::of(O{{"action", "packages"}, {"code", "started"}}).note.contains("only while it waits"));
         REQUIRE(ok(JobControls::of(O{{"action", "vm"}, {"code", "started"}}), false, false, false));
         REQUIRE(ok(JobControls::of(O{{"action", "netboot"}}), false, false, false));
         REQUIRE(ok(JobControls::of({}), false, false, false));
@@ -331,8 +331,8 @@ public:
         UPDRAFT_COMPARE(list[0].memory, QString("with"));
         REQUIRE((list[2].time.isEmpty() && list[2].bytes == -1 && list[2].memory.isEmpty()));
         REQUIRE(VmFacts::snapshotsOf(facts, "").isEmpty());
-        REQUIRE(VmFacts::snapshotNote("unknown", 0).contains("not known"));
-        REQUIRE(VmFacts::snapshotNote("", 0).contains("not known"));
+        REQUIRE(VmFacts::snapshotNote("unknown", 0).contains("are unknown"));
+        REQUIRE(VmFacts::snapshotNote("", 0).contains("are unknown"));
         REQUIRE(VmFacts::snapshotNote("unsupported", 0).contains("VMware Fusion and libvirt only"));
         REQUIRE(VmFacts::snapshotNote("off", 0).contains("owner"));
         REQUIRE(VmFacts::snapshotNote("3", 2).contains("1 more are not listed"));
@@ -560,7 +560,7 @@ public:
         ui::TrayController tray(&agent, &settings);
         QStringList ids;
         for (const auto &c : tray.notifier()->categories()) ids << c.id;
-        UPDRAFT_COMPARE(ids, (QStringList{"updates", "problems", "agent", "desktop", "restart"}));
+        UPDRAFT_COMPARE(ids, (QStringList{"updates", "problems", "agent", "desktop", "messages", "restart"}));
         tray.notifier()->setEnabled("problems", false);
         tray.notifier()->setMuted(true);
         REQUIRE((!tray.notifier()->enabled("problems") && tray.notifier()->muted()));

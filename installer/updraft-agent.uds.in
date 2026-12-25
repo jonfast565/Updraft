@@ -1,0 +1,13 @@
+; The agent's own update package for Linux and macOS, made by the CMake target `updraft_agent_package`: bin/ and lib/ of an
+; installed agent, nothing else. The service, agent.json and everything the agent keeps stay as they are; updraft-swap restarts it.
+Product "updraft"
+Name "Updraft"
+Version "@UPDRAFT_VERSION@"
+InstallDir "/opt/updraft"
+RequestExecutionLevel admin
+
+Section "Updraft agent" SEC_AGENT /required
+  SetOutPath "$INSTDIR"
+  File /r "bin"
+  File /r "lib"
+SectionEnd

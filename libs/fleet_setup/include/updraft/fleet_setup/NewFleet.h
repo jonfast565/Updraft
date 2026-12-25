@@ -29,7 +29,7 @@ public:
         bool open() const { return !host.empty() || !tlsCert.empty() || !tlsKey.empty(); }
     };
     struct UPDRAFT_FLEET_SETUP_EXPORT Place {
-        std::string program;                         // updraft-fleet-server
+        std::string program;                         // updraftfleetd
         std::string folder;                          // must not be there yet
         std::shared_ptr<ServerService> service;
         base::PasswordHash::Cost cost = {};

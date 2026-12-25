@@ -63,7 +63,7 @@ void usage()
              "  agent     status|products|check|pause|resume|history [N]|jobs [N]|install P V|rollback P [V]|cancel J\n"
              "            control a running updraftd; --wait follows install/rollback with a progress bar\n"
              "            approve P [V] [--tonight] | skip P [V]: a release waiting for approval (install_mode ask)\n"
-             "  fleet     status --server URL --token T [--product P] [--channel C] [--json]            machines per version, failures, rollbacks (updraft-fleet-server)\n"
+             "  fleet     status --server URL --token T [--product P] [--channel C] [--json]            machines per version, failures, rollbacks (updraftfleetd)\n"
              "            machines|compliance --server URL --token T [--json]                           inventory / rule results (compliance --fail-on-noncompliant for CI)\n"
              "            push --server URL --token T --key FILE --action install|rollback|check-now|pause|resume ...   sign a command and send it through the server\n"
              "  sign-package FILE.upkg --key K [-o FILE.sig]                                             sign a package for installers run by hand (with --root and --trust, or after fleet trust)\n"

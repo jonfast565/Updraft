@@ -94,7 +94,7 @@ std::optional<Json> MachineIdentity::join(const EnrolCode &code, const std::stri
 bool MachineIdentity::accepted(const Json &answer, const std::string &machine, std::string *why)
 {
     const std::string &realm = answer["realm"].asString();
-    if (realm.empty() || m_next.empty() || machine != m_machine) return fail(why, "the server's answer makes no sense");
+    if (realm.empty() || m_next.empty() || machine != m_machine) return fail(why, "the server's answer is not valid");
     m_realm = realm;
     return renewed(answer, why);
 }
