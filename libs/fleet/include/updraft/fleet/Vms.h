@@ -30,7 +30,9 @@ struct UPDRAFT_FLEET_EXPORT VmEntry {
     std::string snapshot;           // snapshot, revert and delete-snapshot only: the snapshot's exact name
     // create only
     std::string hypervisor;         // one of Vms::hypervisors()
-    std::string templateName;       // an owner-listed VM to clone, or "" with spec
+    // Exactly one source: an owner-listed VM to clone, a VM this agent made to copy, or what to make from nothing.
+    std::string templateName;
+    std::string copyOf;
     std::optional<VmSpec> spec;
     std::string mac;                // lower case; Fusion: 00:50:56:00:00:00-00:50:56:3f:ff:ff, the others: any unicast
     std::string network;            // an owner-named network
@@ -64,8 +66,9 @@ struct UPDRAFT_FLEET_EXPORT Vms {
     static bool needsConfirmation(VmEntry::Op op); // revert (loses data) and delete-snapshot (loses the way back)
     // What a person must know before signing `e`; "" for an op that needs no confirmation.
     static std::string warning(const VmEntry &e);
-    // A sentence for the codes an agent answers a snapshot op with (a refusal carries only its code); "" for others.
+    // A sentence for the codes an agent answers a snapshot op or a copy with (a refusal carries only its code); "" for others.
     static std::string snapshotReason(std::string_view code);
+    static std::string copyReason(std::string_view code);
     static bool validMac(std::string_view hypervisor, std::string_view mac);
     static std::string opName(VmEntry::Op op);
     static std::optional<VmEntry::Op> opFromName(std::string_view name);

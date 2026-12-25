@@ -18,11 +18,22 @@ using base::Text;
 const char *const HyperVHost::kCreate = R"($ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 if (Get-VM -ErrorAction Stop | Where-Object { $_.Name -eq $env:UPDRAFT_VM_NAME }) { 'exists'; exit 0 }
-if ($env:UPDRAFT_VM_TEMPLATE) { Copy-Item -LiteralPath $env:UPDRAFT_VM_TEMPLATE -Destination $env:UPDRAFT_VM_DISK }
+$cpus = [int]$env:UPDRAFT_VM_CPUS
+$memory = [int64]$env:UPDRAFT_VM_MIB * 1MB
+if ($env:UPDRAFT_VM_SOURCE) {
+  $source = Get-VM -Id $env:UPDRAFT_VM_SOURCE
+  if ($source.State -ne 'Off') { throw 'the original must be off' }
+  $disks = @(Get-VMHardDiskDrive -VM $source)
+  if ($disks.Count -ne 1 -or (Split-Path -Leaf $disks[0].Path) -ne 'disk.vhdx') { throw 'the original has checkpoints or other disks' }
+  $cpus = $source.ProcessorCount
+  $memory = $source.MemoryStartup
+  Copy-Item -LiteralPath $disks[0].Path -Destination $env:UPDRAFT_VM_DISK
+}
+elseif ($env:UPDRAFT_VM_TEMPLATE) { Copy-Item -LiteralPath $env:UPDRAFT_VM_TEMPLATE -Destination $env:UPDRAFT_VM_DISK }
 else { New-VHD -Path $env:UPDRAFT_VM_DISK -Dynamic -SizeBytes ([int64]$env:UPDRAFT_VM_GIB * 1GB) | Out-Null }
-$vm = New-VM -Name $env:UPDRAFT_VM_NAME -Path $env:UPDRAFT_VM_FOLDER -Generation 2 -MemoryStartupBytes ([int64]$env:UPDRAFT_VM_MIB * 1MB) -VHDPath $env:UPDRAFT_VM_DISK -SwitchName $env:UPDRAFT_VM_SWITCH
+$vm = New-VM -Name $env:UPDRAFT_VM_NAME -Path $env:UPDRAFT_VM_FOLDER -Generation 2 -MemoryStartupBytes $memory -VHDPath $env:UPDRAFT_VM_DISK -SwitchName $env:UPDRAFT_VM_SWITCH
 'id ' + $vm.Id
-Set-VM -VM $vm -ProcessorCount ([int]$env:UPDRAFT_VM_CPUS) -StaticMemory -AutomaticCheckpointsEnabled $false
+Set-VM -VM $vm -ProcessorCount $cpus -StaticMemory -AutomaticCheckpointsEnabled $false
 $nic = Get-VMNetworkAdapter -VM $vm
 Set-VMNetworkAdapter -VMNetworkAdapter $nic -StaticMacAddress ($env:UPDRAFT_VM_MAC -replace ':', '')
 Set-VMFirmware -VM $vm -EnableSecureBoot Off -BootOrder (Get-VMHardDiskDrive -VM $vm), (Get-VMNetworkAdapter -VM $vm)
@@ -111,7 +122,7 @@ VmCreated HyperVHost::create(const VmCreate &c)
     if (!Fs::makeDirs(folder)) return {{}, {}, "tool", "cannot write to " + folder};
     const fleet::VmSpec spec = c.entry.spec.value_or(fleet::VmSpec{});
     const auto o = m_run(kCreate, {{"NAME", name}, {"FOLDER", nativePath(folder)}, {"DISK", nativePath(VmFolder::file(folder, "disk.vhdx"))},
-                                   {"TEMPLATE", c.entry.spec ? std::string() : nativePath(c.templateRef)},
+                                   {"TEMPLATE", c.entry.spec ? std::string() : nativePath(c.templateRef)}, {"SOURCE", c.sourceId},
                                    {"GIB", std::to_string(spec.diskGib)}, {"MIB", std::to_string(spec.memoryMib)}, {"CPUS", std::to_string(spec.cpus)},
                                    {"MAC", c.entry.mac}, {"SWITCH", c.network.hyperv}});
     const std::string id = said(o, "id");

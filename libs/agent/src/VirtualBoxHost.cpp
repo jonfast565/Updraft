@@ -211,16 +211,28 @@ std::string VirtualBoxHost::addDisks(const VmCreate &c, const std::string &uuid,
 std::string VirtualBoxHost::fromTemplate(const VmCreate &c, const std::string &uuid, const std::string &folder)
 {
     std::string why;
-    const auto source = info(c.templateRef, &why);
+    const std::string &original = c.sourceId.empty() ? c.templateRef : c.sourceId;
+    const auto source = info(original, &why);
     if (!source) return why;
-    if (powerFrom(value(*source, "VMState")) != VmPower::Stopped) return "the template must be off";
-    if (why = call(m_slow, {"clonevm", c.templateRef, "--name", c.entry.name, "--basefolder", c.dir, "--uuid", uuid, "--mode", "machine", "--register"}, folder); !why.empty())
+    if (powerFrom(value(*source, "VMState")) != VmPower::Stopped) return "the original must be off";
+    if (why = call(m_slow, {"clonevm", original, "--name", c.entry.name, "--basefolder", c.dir, "--uuid", uuid, "--mode", "machine", "--register"}, folder); !why.empty())
         return why;
     std::vector<std::string> set{"modifyvm", uuid};
     const std::vector<std::string> net = networkArgs(c.network.virtualbox, c.entry.mac);
     set.insert(set.end(), net.begin(), net.end());
     for (int nic = 2; nic <= 8; ++nic) set.insert(set.end(), {"--nic" + std::to_string(nic), "none"});
-    return call(m_exec, set, folder);
+    if (why = call(m_exec, set, folder); !why.empty() || c.sourceId.empty()) return why;
+    return detachBootDisk(uuid, folder);
+}
+
+// The original's iPXE boot disk, which was copied with the others.
+std::string VirtualBoxHost::detachBootDisk(const std::string &uuid, const std::string &folder)
+{
+    const auto now = info(uuid);
+    const std::string file = now ? value(*now, std::string(kController) + "-1-0") : std::string();
+    if (!Fs::isAbsolute(file) || !Fs::cleanPath(file).starts_with(Fs::cleanPath(folder) + "/")) return {};
+    const std::string why = call(m_exec, {"storageattach", uuid, "--storagectl", kController, "--port", "1", "--device", "0", "--type", "hdd", "--medium", "none"}, folder);
+    return why.empty() ? call(m_exec, {"closemedium", "disk", file, "--delete"}, folder) : why;
 }
 
 std::string VirtualBoxHost::start(const std::string &uuid) { return onceUnlocked({"startvm", uuid, "--type", "headless"}); }

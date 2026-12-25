@@ -25,6 +25,8 @@ struct UPDRAFT_AGENT_EXPORT VmCreate {
     std::string templateRef;                // the owner's template (.vmx path or UTM VM name), when entry has one
     std::string bootDisk;                   // a raw FAT image (BootDisk) to attach as a second disk; "" = none
     AgentConfig::Vms::Network network;
+    std::string sourceId = {};                   // the id of the agent's own VM to copy, when entry has one
+    bool sourceHasBootDisk = false;         // it was made with an iPXE boot disk, which the copy must not have
 };
 
 struct UPDRAFT_AGENT_EXPORT VmCreated {
@@ -32,6 +34,14 @@ struct UPDRAFT_AGENT_EXPORT VmCreated {
     std::string mac;     // as the hypervisor reports it after creating
     std::string code;    // "" | tool | automation | exists
     std::string error;
+    bool unfinished = false;   // the hypervisor may still be at it, so nothing it made is taken away
+};
+
+// What copying a VM takes; -1 = the hypervisor does not say.
+struct UPDRAFT_AGENT_EXPORT VmSource {
+    std::int64_t diskBytes = -1;   // its largest disk as the guest sees it
+    std::int64_t copyBytes = -1;   // what its files take now
+    std::int64_t freeBytes = -1;   // where the copy goes
 };
 
 // What a VM is doing now, as its hypervisor says. Unknown is an answer too: nothing that could lose data is done on it.
@@ -65,6 +75,7 @@ public:
     virtual std::string snapshotsUnsupported() const { return "this hypervisor has no snapshots here"; }
     virtual VmPower power(const std::string &) { return VmPower::Unknown; }
     virtual std::optional<VmSpace> space(const std::string &) { return std::nullopt; }
+    virtual VmSource source(const std::string &id);   // for a VM of this agent that is off
     // Every snapshot's name as the hypervisor lists them (someone may have made some by hand, with any name); nullopt
     // and *why when the list cannot be read whole.
     virtual std::optional<std::vector<std::string>> snapshots(const std::string &, std::string *) { return std::nullopt; }
@@ -90,9 +101,9 @@ public:
 
 class UPDRAFT_AGENT_EXPORT FusionHost : public VmHost {
 public:
-    // `slow` runs what may take long (snapshots); empty = `exec`.
-    FusionHost(std::string vmcli, std::string vmrun, Exec exec, Exec slow = {})
-        : m_vmcli(std::move(vmcli)), m_vmrun(std::move(vmrun)), m_exec(std::move(exec)), m_slow(slow ? std::move(slow) : m_exec) {}
+    // `slow` runs what may take long (snapshots), `copy` what copies whole disks; empty = `exec`.
+    FusionHost(std::string vmcli, std::string vmrun, Exec exec, Exec slow = {}, Exec copy = {})
+        : m_vmcli(std::move(vmcli)), m_vmrun(std::move(vmrun)), m_exec(std::move(exec)), m_slow(slow ? std::move(slow) : m_exec), m_copy(copy ? std::move(copy) : m_exec) {}
     VmCreated create(const VmCreate &c) override;
     std::string start(const std::string &vmx) override;
     std::string stop(const std::string &vmx) override;
@@ -102,6 +113,7 @@ public:
     std::string snapshotsUnsupported() const override { return {}; }
     VmPower power(const std::string &vmx) override;
     std::optional<VmSpace> space(const std::string &vmx) override;
+    VmSource source(const std::string &vmx) override;
     std::optional<std::vector<std::string>> snapshots(const std::string &vmx, std::string *why) override;
     std::string takeSnapshot(const std::string &vmx, const std::string &name) override;
     std::string revertTo(const std::string &vmx, const std::string &name) override;
@@ -122,19 +134,25 @@ public:
     // A VMware descriptor that makes a raw image an attachable disk (monolithicFlat).
     static std::string flatDescriptor(const std::string &imageFile, std::int64_t bytes);
     static std::string macFrom(const std::string &vmxText);
+    // The size a VMware disk says it has, from the start of its file (a descriptor by itself or inside the disk); -1 = it does not say.
+    static std::int64_t capacityFrom(const std::string &start);
 
 private:
     std::string set(const std::string &vmx, const std::string &key, const std::string &value);
+    VmCreated cloned(const VmCreate &c, const std::string &vmx);
+    std::string detachBootDisk(const std::string &vmx);
     std::string attachBootDisk(const std::string &vmx, const std::string &image);
     std::string snapshotVerb(const std::string &verb, const std::string &vmx, const std::string &name);
     static std::string withoutPaths(std::string said, const std::string &vmx);
     std::string m_vmcli, m_vmrun;
-    Exec m_exec, m_slow;
+    Exec m_exec, m_slow, m_copy;
 };
 
 class UPDRAFT_AGENT_EXPORT UtmHost : public VmHost {
 public:
-    explicit UtmHost(Exec exec, std::string osascript = "/usr/bin/osascript") : m_exec(std::move(exec)), m_osascript(std::move(osascript)) {}
+    // `copy` runs what copies whole disks; empty = `exec`.
+    explicit UtmHost(Exec exec, std::string osascript = "/usr/bin/osascript", Exec copy = {})
+        : m_exec(std::move(exec)), m_copy(copy ? std::move(copy) : m_exec), m_osascript(std::move(osascript)) {}
     VmCreated create(const VmCreate &c) override;
     std::string start(const std::string &id) override;
     std::string stop(const std::string &id) override;
@@ -142,7 +160,10 @@ public:
     std::string resume(const std::string &id) override;
     std::string remove(const std::string &id) override;
     std::string snapshotsUnsupported() const override;
+    VmPower power(const std::string &id) override;
+    VmSource source(const std::string &id) override;
 
+    static const char *const kLook;
     static const char *const kCreate;
     static const char *const kClone;
     static const char *const kStart;
@@ -157,7 +178,7 @@ public:
 private:
     VmCreated created(const base::Process::Outcome &o, const std::string &what) const;
     std::string simple(const char *script, const std::string &id, const std::string &what);
-    Exec m_exec;
+    Exec m_exec, m_copy;
     std::string m_osascript;
 };
 

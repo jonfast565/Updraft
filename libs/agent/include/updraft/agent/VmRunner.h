@@ -28,6 +28,7 @@ struct UPDRAFT_AGENT_EXPORT OwnedVm {
     // Not the VM's state: someone may have used the hypervisor since. "" = not known (a record from before).
     std::string lastOp;
     std::optional<VmSnapshotList> snapshots = std::nullopt;   // as the hypervisor last listed them; nullopt = not known
+    bool bootDisk = false;   // it was made with an iPXE boot disk
 };
 
 class UPDRAFT_AGENT_EXPORT VmRunner {
@@ -54,7 +55,7 @@ public:
     VmRunner &operator=(const VmRunner &) = delete;
 
     // "" or the first reason: vms-off, needs-user, hypervisor-off, template, network, limit, exists, arch, not-ours, boot, busy,
-    // snapshots-off, snapshots-unsupported.
+    // snapshots-off, snapshots-unsupported, no-source, source-hypervisor.
     std::string refusal(const fleet::Vms &vms) const;
     bool start(const std::string &id, const fleet::Vms &vms);
     // What a VM's screen shows: "" and a job to run on any thread ("" and the image, or why not), or a refusal: vms-off,
@@ -81,6 +82,10 @@ private:
     // Hypervisors on this machine run as a user, so only the per-user agent drives them.
     bool mayDrive(const std::string &hypervisor) const;
     static std::string archOf(const fleet::VmEntry &e);
+    std::string sourceRefusal(const fleet::VmEntry &e) const;   // of the template or the VM to copy
+    std::optional<Step> copyProblem(VmHost &host, const OwnedVm &source) const;   // looked at right before it is copied
+    void discard(VmHost &host, const std::string &id, Step *failed, const fleet::VmEntry &e);   // a copy that failed
+    const OwnedVm *seen(const std::string &name) const;   // on the worker, what a command may see
     std::string createRefusal(const fleet::VmEntry &e, int *creates) const;
     std::string ownedRefusal(const fleet::VmEntry &e) const;
     const OwnedVm *find(const std::string &name) const;

@@ -118,9 +118,16 @@ std::vector<std::string> LibvirtXml::files(const std::string &xml)
     return out;
 }
 
+bool LibvirtXml::isBootDisk(const std::string &file)
+{
+    const auto path = Fs::path(file);
+    return Fs::utf8(path.filename()) == "boot.qcow2" && Fs::existsAny(Fs::utf8(path.parent_path() / VmFolder::kMark));
+}
+
 std::string LibvirtXml::disk(const std::string &xml, std::string *why)
 {
-    const std::vector<std::string> all = files(xml);
+    std::vector<std::string> all = files(xml);
+    if (all.size() > 1) std::erase_if(all, &LibvirtXml::isBootDisk);
     if (all.size() == 1 && Fs::isAbsolute(all[0])) return all[0];
     if (why) *why = all.size() > 1 ? "it has more than one hard disk" : "it has no hard disk in a file";
     return {};
@@ -135,6 +142,14 @@ std::string LibvirtXml::withVariables(const std::string &xml, const std::string 
     if (!vars.attribute("format")) vars.append_attribute("format");
     vars.attribute("format").set_value("qcow2");
     vars.text().set(file.c_str());
+    return DomainWriter::text(doc);
+}
+
+std::string LibvirtXml::withOwnVariables(const std::string &xml, const std::string &file)
+{
+    pugi::xml_document doc;
+    if (!doc.load_buffer(xml.data(), xml.size())) return {};
+    DomainWriter::with(doc.child("domain").child("os"), "nvram", {{"format", "qcow2"}}, file);
     return DomainWriter::text(doc);
 }
 
@@ -156,6 +171,7 @@ std::string LibvirtXml::clone(const std::string &templateXml, const VmCreate &c,
         if (kind == "interface" || (kind == "disk" && !W::isHardDisk(n))) { devices.remove_child(n); continue; }
         if (kind == "channel" && std::string(n.attribute("type").as_string()) == "unix") n.remove_child("source");   // the template's own socket
         if (kind != "disk") continue;
+        if (isBootDisk(n.child("source").attribute("file").as_string())) { devices.remove_child(n); continue; }
         target = n.child("target").attribute("dev").as_string("vda");
         bus = n.child("target").attribute("bus").as_string("virtio");
         devices.remove_child(n);
@@ -199,17 +215,34 @@ base::Process::Outcome LibvirtHost::virsh(std::vector<std::string> args)
 // The template's disk copied whole, so the new VM does not hang on the template's file.
 std::string LibvirtHost::cloneDisk(const VmCreate &c, const std::string &disk, std::string *templateXml)
 {
-    const auto state = virsh({"domstate", c.templateRef});
+    const std::string &original = c.sourceId.empty() ? c.templateRef : c.sourceId;
+    const auto state = virsh({"domstate", original});
     if (!state.ok()) return failure("virsh domstate", state);
-    if (Text::trimmed(state.output) != "shut off") return "the template must be shut off before it is copied";
-    const auto xml = virsh({"dumpxml", "--inactive", c.templateRef});
+    if (Text::trimmed(state.output) != "shut off") return "the original must be shut off before it is copied";
+    const auto xml = virsh({"dumpxml", "--inactive", original});
     if (!xml.ok()) return failure("virsh dumpxml", xml);
     *templateXml = xml.output;
     std::string why;
     const std::string from = LibvirtXml::disk(xml.output, &why);
-    if (from.empty()) return "the template cannot be copied: " + why;
+    if (from.empty()) return "the original cannot be copied: " + why;
     const auto o = m_slow(m_qemuImg, {"convert", "-O", "qcow2", from, disk});
     return o.ok() ? std::string() : failure("qemu-img convert", o);
+}
+
+// The boot entries an installed system left in the firmware's memory: without them Debian, for one, does not start. A VM
+// that never ran has none yet, and libvirt makes them.
+std::string LibvirtHost::copyVariables(const std::string &templateXml, const std::string &folder, std::string *xml)
+{
+    const auto stores = LibvirtXml::stores(templateXml);
+    const auto disks = LibvirtXml::files(templateXml).size();
+    if (stores.size() <= disks || !Fs::existsAny(stores.back().file)) return {};
+    const LibvirtXml::Store &from = stores.back();
+    if (from.format != "raw" && from.format != "qcow2") return {};
+    const std::string file = VmFolder::file(folder, "nvram.qcow2");
+    const auto o = m_exec(m_qemuImg, {"convert", "-f", from.format, "-O", "qcow2", from.file, file});
+    if (!o.ok()) return failure("qemu-img convert", o);
+    *xml = LibvirtXml::withOwnVariables(*xml, file);
+    return {};
 }
 
 std::string LibvirtHost::makeDisks(const VmCreate &c, const std::string &folder, std::string *xml, const std::string &uuid)
@@ -223,7 +256,8 @@ std::string LibvirtHost::makeDisks(const VmCreate &c, const std::string &folder,
     if (!c.entry.spec) {
         std::string original, why = cloneDisk(c, vm.disk, &original);
         if (why.empty()) *xml = LibvirtXml::clone(original, c, vm, &why);
-        return why.empty() && xml->empty() ? "the template cannot be copied" : why;
+        if (why.empty() && !xml->empty()) why = copyVariables(original, folder, xml);
+        return why.empty() && xml->empty() ? "the original cannot be copied" : why;
     }
     const auto o = m_exec(m_qemuImg, {"create", "-q", "-f", "qcow2", vm.disk, std::to_string(c.entry.spec->diskGib) + "G"});
     if (!o.ok()) return failure("qemu-img create", o);

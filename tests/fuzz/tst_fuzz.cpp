@@ -687,7 +687,9 @@ public:
         shot.op = fleet::VmEntry::Op::Snapshot; shot.name = "lab06"; shot.snapshot = "before-2-1-0";
         back.op = fleet::VmEntry::Op::Revert; back.name = "lab07"; back.snapshot = "before-2-1-0";
         drop.op = fleet::VmEntry::Op::DeleteSnapshot; drop.name = "lab08"; drop.snapshot = "s1";
-        c.vms.vms = {e, t, d, s, r, shot, back, drop};
+        fleet::VmEntry copy = t;
+        copy.name = "lab09"; copy.mac = "52:54:00:00:00:09"; copy.templateName.clear(); copy.copyOf = "lab02";
+        c.vms.vms = {e, t, d, s, r, shot, back, drop, copy};
         const std::string encoded = std::string(fleet::CommandCodec::encode(c));
         REQUIRE(fleet::CommandCodec::decode(std::string_view(encoded)));
         for (int i = 0; i < kTextIters; ++i) {
@@ -699,7 +701,8 @@ public:
                 if (v.op != fleet::VmEntry::Op::Create) continue;
                 REQUIRE(fleet::Vms::validMac(v.hypervisor, v.mac));
                 REQUIRE(fleet::Vms::validName(v.network));
-                REQUIRE((v.spec.has_value() != !v.templateName.empty()));
+                REQUIRE(int(v.spec.has_value()) + int(!v.templateName.empty()) + int(!v.copyOf.empty()) == 1);
+                REQUIRE((v.copyOf.empty() || (fleet::Vms::validName(v.copyOf) && v.boot == "disk")));
             }
             REQUIRE(fleet::CommandCodec::decode(std::string_view(fleet::CommandCodec::encode(*x))));
         }

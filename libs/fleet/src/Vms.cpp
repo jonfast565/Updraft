@@ -58,10 +58,12 @@ private:
     {
         out->hypervisor = m_e["hypervisor"].asString();
         out->templateName = m_e["template"].asString();
+        out->copyOf = m_e["copy_of"].asString();
         out->mac = m_e["mac"].asString();
         out->network = m_e["network"].asString();
         if (m_e.contains("boot")) out->boot = m_e["boot"].asString();
-        if (m_e.contains("template") && m_e.contains("spec")) return reject(why, m_at + " needs either a template or a spec, not both");
+        if (int(m_e.contains("template")) + int(m_e.contains("copy_of")) + int(m_e.contains("spec")) > 1)
+            return reject(why, m_at + " needs either a template or a spec or copy_of, not two of them");
         if (m_e.contains("start") && !m_e["start"].isBool()) return reject(why, m_at + ".start must be true or false");
         out->start = m_e["start"].asBool(true);
         if (!m_e.contains("spec")) return true;
@@ -110,11 +112,18 @@ private:
     void create()
     {
         need(Vms::knownHypervisor(m_e.hypervisor), "hypervisor", "must be " + Vms::hypervisorList());
-        if (!m_e.spec) need(Vms::validName(m_e.templateName), "template", "must be a template name the owner listed (a VM needs either a template or a spec)");
+        if (!m_e.copyOf.empty()) copy();
+        else if (!m_e.spec) need(Vms::validName(m_e.templateName), "template", "must be a template name the owner listed (a VM needs either a template or a spec, or copy_of)");
         else spec(*m_e.spec);
         boot();
         need(Vms::validMac(m_e.hypervisor, m_e.mac), "mac", std::string("must be a lower-case unicast MAC") + (m_e.hypervisor == "fusion" ? " from 00:50:56:00:00:00 to 00:50:56:3f:ff:ff" : ""));
         need(Vms::validName(m_e.network), "network", "must name one of the owner's networks");
+    }
+    void copy()
+    {
+        need(Vms::validName(m_e.copyOf), "copy_of", "must be the name of a VM the agent made");
+        need(m_e.copyOf != m_e.name, "copy_of", "is the new VM itself");
+        need(m_e.templateName.empty() && !m_e.spec, "copy_of", "cannot go with a template or a spec");
     }
     void spec(const VmSpec &s)
     {
@@ -136,6 +145,7 @@ private:
     }
     void boot()
     {
+        if (!m_e.copyOf.empty()) return need(m_e.boot == "disk", "boot", "must be disk for a copy, which has its system already");
         const auto may = Vms::bootsFor(m_e.hypervisor, !m_e.spec);
         if (oneOf(may, m_e.boot)) return;
         const std::string on = m_e.hypervisor == "virtualbox" ? " for a template on virtualbox" : " on " + m_e.hypervisor;
@@ -219,6 +229,20 @@ std::string Vms::warning(const VmEntry &e)
            "without shutting down. Commands it already ran and that are still valid may run in it again, because its agent is reverted too.";
 }
 
+std::string Vms::copyReason(std::string_view code)
+{
+    static const std::map<std::string_view, const char *> reasons{
+        {"no-source", "the agent has made no VM of that name, so there is nothing to copy"},
+        {"source-hypervisor", "the VM to copy is on another hypervisor"},
+        {"source-on", "the VM to copy is running or suspended: shut it down first"},
+        {"source-disk", "the disk of the VM to copy is larger than the owner allows"},
+        {"source-state", "the hypervisor did not say clearly what the VM to copy is doing, so nothing was copied"},
+        {"disk-space", "too little free disk space on the VM host"},
+    };
+    const auto it = reasons.find(code);
+    return it == reasons.end() ? std::string() : it->second;
+}
+
 std::string Vms::snapshotReason(std::string_view code)
 {
     static const std::map<std::string_view, const char *> reasons{
@@ -279,6 +303,7 @@ Json Vms::toJson(const Vms &v)
         if (e.op == VmEntry::Op::Create) {
             o.set("hypervisor", e.hypervisor).set("mac", e.mac).set("network", e.network).set("boot", e.boot).set("start", e.start);
             if (!e.templateName.empty()) o.set("template", e.templateName);
+            if (!e.copyOf.empty()) o.set("copy_of", e.copyOf);
             if (e.spec) o.set("spec", Json().set("arch", e.spec->arch).set("cpus", e.spec->cpus).set("memory_mib", e.spec->memoryMib)
                                         .set("disk_gib", e.spec->diskGib).set("guest", e.spec->guest));
         }

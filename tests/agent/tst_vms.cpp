@@ -31,20 +31,21 @@ namespace {
 class FakeHost : public VmHost {
 public:
     std::vector<std::string> calls;
-    std::string mac, createCode, startError, suspendError;
+    std::string mac, createCode, startError, suspendError, removeError;
+    bool unfinished = false;
     std::vector<VmCreate> made;
     VmCreated create(const VmCreate &c) override
     {
         calls.push_back("create " + c.entry.name + (c.bootDisk.empty() ? "" : " +boot"));
         made.push_back(c);
         if (!createCode.empty()) return {{}, {}, createCode, "it broke"};
-        return {"id-" + c.entry.name, mac.empty() ? c.entry.mac : mac, {}, {}};
+        return {"id-" + c.entry.name, mac.empty() ? c.entry.mac : mac, {}, {}, unfinished};
     }
     std::string start(const std::string &id) override { calls.push_back("start " + id); return startError; }
     std::string stop(const std::string &id) override { calls.push_back("stop " + id); return {}; }
     std::string suspend(const std::string &id) override { calls.push_back("suspend " + id); return suspendError; }
     std::string resume(const std::string &id) override { calls.push_back("resume " + id); return {}; }
-    std::string remove(const std::string &id) override { calls.push_back("delete " + id); return {}; }
+    std::string remove(const std::string &id) override { calls.push_back("delete " + id); return removeError; }
 };
 
 // A host with snapshots, as a small model: what it lists, whether the VM runs, its files, and what goes wrong.
@@ -56,6 +57,8 @@ public:
     VmPower state = VmPower::Running, afterRevert = VmPower::Suspended;
     std::optional<VmSpace> files = VmSpace{{{"a.vmdk", kGib}}, 0, 0, 2 * kGib, 100 * kGib};
     std::string takeError, revertError, dropError;
+    std::int64_t disk = -1;
+    VmSource source(const std::string &id) override { VmSource s = VmHost::source(id); s.diskBytes = disk; return s; }
     static constexpr std::int64_t kGib = std::int64_t(1) << 30;
     std::string snapshotsUnsupported() const override { return {}; }
     VmPower power(const std::string &) override { return state == VmPower::Stopped && stopLag > 0 && stopLag-- ? VmPower::Running : state; }
@@ -212,6 +215,12 @@ public:
             {R"([{"op":"create","name":"a","hypervisor":"parallels"}])", "hypervisor must be"},
             {R"([{"op":"create","name":"a","hypervisor":"fusion","mac":"00:50:56:00:00:01","network":"lab"}])", "either a template or a spec"},
             {R"([{"op":"create","name":"a","hypervisor":"fusion","spec":{},"template":"t","mac":"00:50:56:00:00:01","network":"lab"}])", "either a template or a spec"},
+            {R"([{"op":"create","name":"a","hypervisor":"utm","copy_of":"b","template":"t","boot":"disk","mac":"52:54:00:00:00:01","network":"lab"}])", "not two of them"},
+            {R"([{"op":"create","name":"a","hypervisor":"utm","copy_of":"b","spec":{},"boot":"disk","mac":"52:54:00:00:00:01","network":"lab"}])", "not two of them"},
+            {R"([{"op":"create","name":"a","hypervisor":"utm","copy_of":"a","boot":"disk","mac":"52:54:00:00:00:01","network":"lab"}])", "the new VM itself"},
+            {R"([{"op":"create","name":"a","hypervisor":"utm","copy_of":"Windows 11","boot":"disk","mac":"52:54:00:00:00:01","network":"lab"}])", ".copy_of must be"},
+            {R"([{"op":"create","name":"a","hypervisor":"utm","copy_of":"b","mac":"52:54:00:00:00:01","network":"lab"}])", ".boot must be disk for a copy"},
+            {R"([{"op":"stop","name":"a","copy_of":"b"}])", "only for create"},
             {R"([{"op":"create","name":"a","hypervisor":"fusion","spec":{},"mac":"00:50:56:40:00:01","network":"lab"}])", "from 00:50:56:00:00:00"},
             {R"([{"op":"create","name":"a","hypervisor":"fusion","spec":{},"mac":"52:54:00:00:00:01","network":"lab"}])", "from 00:50:56:00:00:00"},
             {R"([{"op":"create","name":"a","hypervisor":"utm","spec":{},"mac":"01:54:00:00:00:01","network":"lab"}])", "unicast"},
@@ -393,6 +402,193 @@ public:
         rig.utm->createCode = "automation";
         r = rig.run("c2", {createEntry("lab03", "utm", "52:54:00:00:00:03")});
         UPDRAFT_COMPARE(r[1], std::string("automation"));
+    }
+
+    static VmEntry copyEntry(const std::string &name, const std::string &of, const std::string &mac = "00:50:56:00:00:21")
+    {
+        VmEntry e = createEntry(name, "fusion", mac);
+        e.spec.reset();
+        e.copyOf = of;
+        return e;
+    }
+
+    // A copy goes by the record: the original's id is what the host gets, and the copy is the agent's own like any other.
+    void copiesItsOwn()
+    {
+        const auto host = std::make_shared<SnapshotHost>();
+        host->state = VmPower::Stopped;
+        const std::string saved = R"([{"name":"lab01","hypervisor":"fusion","id":"F1","last":"stopped","boot_disk":true},{"name":"lab02","hypervisor":"utm","id":"U1"}])";
+        Rig rig(gate(), true, saved, host);
+        UPDRAFT_COMPARE(rig.runner->refusal({{copyEntry("lab03", "nobody")}}), std::string("no-source"));
+        UPDRAFT_COMPARE(rig.runner->refusal({{copyEntry("lab03", "lab02")}}), std::string("source-hypervisor"));
+        UPDRAFT_COMPARE(rig.runner->refusal({{copyEntry("lab02", "lab01")}}), std::string("exists"));
+        UPDRAFT_COMPARE(rig.runner->refusal({{copyEntry("lab03", "lab01"), copyEntry("lab04", "lab01", "00:50:56:00:00:22")}}), std::string("limit"));
+        UPDRAFT_COMPARE(rig.run("c1", {copyEntry("lab03", "lab01")})[0], std::string("applied"));
+        REQUIRE(host->made.size() == 1);
+        UPDRAFT_COMPARE(host->made[0].sourceId, std::string("F1"));
+        REQUIRE(host->made[0].sourceHasBootDisk);
+        REQUIRE((host->made[0].bootDisk.empty() && host->made[0].templateRef.empty()));
+        REQUIRE(base::Text::contains(rig.output["c1"], "lab03: created on fusion (copy of lab01), 00:50:56:00:00:21 on lab\n"));
+        UPDRAFT_TRY(rig.runner->owned().size() == 3, 5000);
+        const auto back = VmRunner::registryFrom(rig.registry);
+        for (const OwnedVm &v : back) UPDRAFT_COMPARE(v.bootDisk, v.name == "lab01");   // the copy has none
+    }
+
+    // Stopped and copied in one command: whether it is off is looked at when its turn comes.
+    void copiesWhatItJustStopped()
+    {
+        const auto host = std::make_shared<SnapshotHost>();
+        Rig rig(gate(), true, owned(), host);
+        UPDRAFT_COMPARE(rig.run("c1", {copyEntry("lab03", "lab01")})[1], std::string("source-on"));
+        UPDRAFT_COMPARE(rig.run("c2", {named(VmEntry::Op::Stop, "lab01"), copyEntry("lab03", "lab01")})[0], std::string("applied"));
+    }
+
+    void copyChecksCopyNothing()
+    {
+        constexpr std::int64_t gib = SnapshotHost::kGib;
+        const std::vector<std::pair<std::string, std::function<void(SnapshotHost &)>>> cases = {
+            {"source-on", [](SnapshotHost &h) { h.state = VmPower::Running; }},
+            {"source-on", [](SnapshotHost &h) { h.state = VmPower::Suspended; }},
+            {"source-state", [](SnapshotHost &h) { h.state = VmPower::Unknown; }},
+            {"disk-space", [](SnapshotHost &h) { h.files->files["a.vmdk"] = 100 * gib; }},
+            {"source-disk", [](SnapshotHost &h) { h.disk = 129 * gib; }},
+        };
+        for (const auto &[code, setUp] : cases) {
+            const auto host = std::make_shared<SnapshotHost>();
+            host->state = VmPower::Stopped;
+            setUp(*host);
+            Rig rig(gate(), true, owned(), host);
+            const auto r = rig.run("c1", {copyEntry("lab03", "lab01")});
+            REQUIRE_MESSAGE(r[1] == code, (code + ": " + r[1] + " " + r[2]));
+            REQUIRE_MESSAGE(host->calls.empty(), code);
+            REQUIRE(!fleet::Vms::copyReason(code).empty());
+            UPDRAFT_COMPARE(rig.runner->owned().size(), std::size_t(2));
+        }
+    }
+
+    // Nothing stays of a copy that failed, unless the hypervisor is still at it or will not delete it.
+    void aFailedCopyLeavesNothing()
+    {
+        const auto make = [] {
+            const auto host = std::make_shared<SnapshotHost>();
+            host->state = VmPower::Stopped;
+            host->mac = "00:50:56:00:00:99";
+            return host;
+        };
+        {
+            const auto host = make();
+            Rig rig(gate(), true, owned(), host);
+            UPDRAFT_COMPARE(rig.run("c1", {copyEntry("lab03", "lab01")})[1], std::string("mac"));
+            UPDRAFT_COMPARE(host->calls.back(), std::string("delete id-lab03"));
+            UPDRAFT_COMPARE(rig.runner->owned().size(), std::size_t(2));
+        }
+        {
+            const auto host = make();
+            host->removeError = "it is locked";
+            Rig rig(gate(), true, owned(), host);
+            REQUIRE(base::Text::contains(rig.run("c1", {copyEntry("lab03", "lab01")})[2], "what was copied is still there: it is locked"));
+            UPDRAFT_TRY(rig.runner->owned().size() == 3, 5000);
+        }
+        const auto host = make();
+        host->unfinished = true;
+        Rig rig(gate(), true, owned(), host);
+        rig.run("c1", {copyEntry("lab03", "lab01")});
+        UPDRAFT_COMPARE(host->calls, (std::vector<std::string>{"create lab03"}));
+        UPDRAFT_TRY(rig.runner->owned().size() == 3, 5000);
+    }
+
+    // The boot disk Fusion copied under another name goes; the original's own files are not touched.
+    void fusionCopies()
+    {
+        test::TempDir dir;
+        std::vector<std::vector<std::string>> calls;
+        const std::string from = FusionHost::vmxPath(dir.path(), "lab01"), to = FusionHost::vmxPath(dir.path(), "lab02");
+        const auto folder = [](const std::string &vmx) { return base::Fs::utf8(base::Fs::path(vmx).parent_path()); };
+        REQUIRE(base::Fs::makeDirs(folder(from)));
+        int code = 0;
+        FusionHost host("/f/vmcli", "/f/vmrun", [&](const std::string &, const std::vector<std::string> &a) {
+            calls.push_back(a);
+            base::Process::Outcome o = ok();
+            if (a.size() > 2 && a[2] == "clone") {
+                REQUIRE(base::Fs::writeFileAtomic(to, "sata0:0.fileName = \"updraft-boot-cl1.vmdk\"\nethernet0.address = \"00:50:56:00:00:21\"\n"));
+                for (const char *file : {"updraft-boot-cl1.vmdk", "updraft-boot-cl1-flat.vmdk", "lab01-cl1.vmdk"}) REQUIRE(base::Fs::writeFileAtomic(folder(to) + "/" + file, "x"));
+                o.exitCode = code;
+                if (code) o.output = "Error: cannot read " + from;
+            }
+            return o;
+        });
+        VmCreate c{copyEntry("lab02", "lab01"), dir.path(), {}, {}, {"nat", ""}};
+        c.sourceId = from;
+        const VmCreated made = host.create(c);
+        REQUIRE_MESSAGE(made.code.empty(), made.error);
+        UPDRAFT_COMPARE(calls[0], (std::vector<std::string>{"-T", "fusion", "clone", from, to, "full", "-cloneName=lab02"}));
+        UPDRAFT_COMPARE(calls[1], (std::vector<std::string>{to, "ConfigParams", "SetEntry", "sata0:0.present", "FALSE"}));
+        REQUIRE((!base::Fs::existsAny(folder(to) + "/updraft-boot-cl1.vmdk") && !base::Fs::existsAny(folder(to) + "/updraft-boot-cl1-flat.vmdk")));
+        REQUIRE(base::Fs::existsAny(folder(to) + "/lab01-cl1.vmdk"));
+        // one that failed can be tried again, and says no path
+        REQUIRE(base::Fs::removeTree(folder(to)));
+        code = 255;
+        const VmCreated failed = host.create(c);
+        REQUIRE((failed.id.empty() && !base::Fs::existsAny(folder(to))));
+        REQUIRE_MESSAGE(!base::Text::contains(failed.error, dir.path()), failed.error);
+
+        constexpr std::int64_t gib = SnapshotHost::kGib;
+        UPDRAFT_COMPARE(FusionHost::capacityFrom("x\nRW 8388608 SPARSE \"a-s001.vmdk\"\nRW 8388608 SPARSE \"a-s002.vmdk\"\n"), 8 * gib);
+        for (const char *bad : {"", "RW", "RW x SPARSE", "RW -5 SPARSE \"a\"", "RW 99999999999999999999 SPARSE \"a\"", "RW 9999999999999999 SPARSE \"a\""})
+            REQUIRE_MESSAGE(FusionHost::capacityFrom(bad) == -1, bad);
+        REQUIRE(base::Fs::writeFileAtomic(from, "nvme0:0.fileName = \"lab01.vmdk\"\n"));
+        REQUIRE(base::Fs::writeFileAtomic(folder(from) + "/lab01.vmdk", std::string(512, 'K') + "\nRW 8388608 SPARSE \"lab01.vmdk\"\n"));
+        const VmSource size = host.source(from);
+        UPDRAFT_COMPARE(size.diskBytes, 4 * gib);
+        REQUIRE((size.copyBytes > 0 && size.freeBytes > 0));
+    }
+
+    void utmCopies()
+    {
+        std::vector<std::string> args;
+        base::Process::Outcome next = ok("A1B2-C4 52:54:00:00:00:22\n");
+        UtmHost host([&](const std::string &, const std::vector<std::string> &a) { args = a; return next; });
+        VmEntry e = copyEntry("lab03", "lab02", "52:54:00:00:00:22");
+        e.hypervisor = "utm";
+        VmCreate c{e, "/d", {}, {}, {"", "shared"}};
+        c.sourceId = "A1B2-C3";
+        c.sourceHasBootDisk = true;
+        UPDRAFT_COMPARE(host.create(c).id, std::string("A1B2-C4"));
+        UPDRAFT_COMPARE(std::vector<std::string>(args.end() - 8, args.end()), (std::vector<std::string>{"", "lab03", "shared", "", "52:54:00:00:00:22", "", "A1B2-C3", "yes"}));
+        const std::vector<std::pair<std::string, VmPower>> states = {{"stopped 20480 900", VmPower::Stopped}, {"started 1 1", VmPower::Running}, {"paused 1 1", VmPower::Running},
+                                                                     {"other 1 1", VmPower::Unknown}, {"", VmPower::Unknown}};
+        for (const auto &[said, power] : states) {
+            next = ok(said + "\n");
+            REQUIRE_MESSAGE((host.power("A1B2-C3") == power), said);
+        }
+        next = ok("stopped 20480 900\n");
+        UPDRAFT_COMPARE(host.source("A1B2-C3").diskBytes, 20 * SnapshotHost::kGib);
+        UPDRAFT_COMPARE(host.source("A1B2-C3").copyBytes, std::int64_t(900) << 20);
+        for (const char *bad : {"stopped", "stopped x y", "stopped -1 5", "stopped 5 -1", "stopped 99999999999999 1"}) {
+            next = ok(bad);
+            REQUIRE_MESSAGE(host.source("A1B2-C3").diskBytes == -1, bad);
+        }
+    }
+
+    // UTM calls a VM it saved to disk stopped, so the agent goes by what it did last.
+    void aSuspendedUtmVmIsNotCopied()
+    {
+        const auto host = std::make_shared<SnapshotHost>();
+        host->state = VmPower::Stopped;
+        test::TempDir dir;
+        VmRunner::Options o;
+        o.config = gate();
+        o.config.dir = dir.path();
+        o.hosts = {{"utm", host}};
+        VmRunner::Host h;
+        std::string code;
+        h.result = [&](const std::string &, const std::string &, const std::string &c, const std::string &) { code = c; };
+        VmRunner runner(test::TestLoop::loop(), std::move(o), std::move(h), R"([{"name":"lab01","hypervisor":"utm","id":"U1","last":"suspended"}])");
+        VmEntry e = copyEntry("lab03", "lab01", "52:54:00:00:00:22");
+        e.hypervisor = "utm";
+        REQUIRE(runner.start("c1", {{e}}));
+        UPDRAFT_TRY(!code.empty(), 5000);
+        UPDRAFT_COMPARE(code, std::string("source-on"));
     }
 
     // Fusion: vmcli makes the VM and its disk, the entries go in one by one, vmrun starts it; the MAC is read back
@@ -820,6 +1016,13 @@ UPDRAFT_CASE(TstVms, createsStartsAndDeletesItsOwn)
 UPDRAFT_CASE(TstVms, suspendsAndResumesItsOwn)
 UPDRAFT_CASE(TstVms, failuresStopTheRest)
 UPDRAFT_CASE(TstVms, fusionArguments)
+UPDRAFT_CASE(TstVms, copiesItsOwn)
+UPDRAFT_CASE(TstVms, copiesWhatItJustStopped)
+UPDRAFT_CASE(TstVms, copyChecksCopyNothing)
+UPDRAFT_CASE(TstVms, aFailedCopyLeavesNothing)
+UPDRAFT_CASE(TstVms, fusionCopies)
+UPDRAFT_CASE(TstVms, utmCopies)
+UPDRAFT_CASE(TstVms, aSuspendedUtmVmIsNotCopied)
 UPDRAFT_CASE(TstVms, utmArguments)
 UPDRAFT_CASE(TstVms, snapshotGate)
 UPDRAFT_CASE(TstVms, snapshotsRevertsAndDeletes)

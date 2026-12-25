@@ -58,7 +58,9 @@ void LibvirtHost::snapshotVariables(const std::string &uuid, const std::string &
     const auto made = virsh({"dumpxml", "--inactive", uuid});
     const LibvirtXml::Variables from = LibvirtXml::variables(made.ok() ? made.output : std::string());
     if (from.file.empty() || (from.format != "raw" && from.format != "qcow2")) return;
-    const std::string file = VmFolder::file(folder, "nvram.qcow2"), description = VmFolder::file(folder, "domain.xml");
+    const std::string file = VmFolder::file(folder, "nvram.qcow2");
+    if (Fs::existsAny(file)) return;   // a copy brought its own
+    const std::string description = VmFolder::file(folder, "domain.xml");
     if (!m_exec(m_qemuImg, {"convert", "-f", from.format, "-O", "qcow2", from.file, file}).ok()) return;
     const bool defined = Fs::writeFileAtomic(description, LibvirtXml::withVariables(made.output, file)) && virsh({"define", description}).ok();
     const auto now = virsh({"dumpxml", "--inactive", uuid});
@@ -108,6 +110,17 @@ std::optional<VmSpace> LibvirtHost::space(const std::string &uuid)
     const auto disk = std::filesystem::space(Fs::path(stores.front().file).parent_path(), ec);
     if (!ec) out.freeBytes = std::int64_t(disk.available);
     return out;
+}
+
+VmSource LibvirtHost::source(const std::string &uuid)
+{
+    VmSource s = VmHost::source(uuid);
+    const auto xml = virsh({"dumpxml", "--inactive", uuid});
+    const std::string disk = LibvirtXml::disk(xml.ok() ? xml.output : std::string(), nullptr);
+    const auto o = disk.empty() ? base::Process::Outcome{} : m_exec(m_qemuImg, {"info", "-U", "--output=json", disk});
+    const auto info = o.ok() ? Json::parse(o.output) : std::nullopt;
+    if (info) s.diskBytes = (*info)["virtual-size"].integer().value_or(-1);
+    return s;
 }
 
 std::string LibvirtHost::takeSnapshot(const std::string &uuid, const std::string &name)

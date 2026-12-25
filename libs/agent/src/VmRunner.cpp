@@ -10,6 +10,7 @@
 #include "updraft/base/Fs.h"
 #include "updraft/base/Json.h"
 #include "updraft/base/Platform.h"
+#include "updraft/base/Text.h"
 
 #include <algorithm>
 #include <filesystem>
@@ -25,8 +26,9 @@ VmRunner::VmRunner(io::Scheduler &scheduler, Options options, Host host, const s
     if (!m_opt.hosts.empty()) return;
     const auto quitting = [flag = m_quitting] { return flag->load(); };
     const AgentConfig::Vms &c = m_opt.config;
-    m_opt.hosts["fusion"] = std::make_shared<FusionHost>(c.vmcli, c.vmrun, VmHost::processExec(), VmHost::processExec(VmHost::kSnapshotTimeoutMs, quitting));
-    m_opt.hosts["utm"] = std::make_shared<UtmHost>(VmHost::processExec());
+    m_opt.hosts["fusion"] = std::make_shared<FusionHost>(c.vmcli, c.vmrun, VmHost::processExec(), VmHost::processExec(VmHost::kSnapshotTimeoutMs, quitting),
+                                                         VmHost::processExec(VmHost::kSnapshotTimeoutMs));
+    m_opt.hosts["utm"] = std::make_shared<UtmHost>(VmHost::processExec(), "/usr/bin/osascript", VmHost::processExec(VmHost::kSnapshotTimeoutMs));
     m_opt.hosts["libvirt"] = std::make_shared<LibvirtHost>(c.virsh, c.qemuImg, VmHost::processExec(5 * 60 * 1000, {}, true), VmHost::processExec(VmHost::kSnapshotTimeoutMs, {}, true));
     m_opt.hosts["hyperv"] = std::make_shared<HyperVHost>(HyperVHost::powerShell(c.powershell.empty() ? HyperVHost::defaultPowerShell() : c.powershell));
     const std::string tartHome = TartHost::defaultHome();
@@ -49,7 +51,7 @@ std::vector<OwnedVm> VmRunner::registryFrom(const std::string &json)
     const auto o = Json::parse(json);
     if (!o || !o->isArray()) return out;
     for (const Json &e : o->array()) {
-        OwnedVm v{e["name"].asString(), e["hypervisor"].asString(), e["id"].asString(), e["last"].asString(), VmSnapshotList::fromJson(e["snapshots"])};
+        OwnedVm v{e["name"].asString(), e["hypervisor"].asString(), e["id"].asString(), e["last"].asString(), VmSnapshotList::fromJson(e["snapshots"]), e["boot_disk"].asBool(false)};
         if (!VmRunner::knownLastOp(v.lastOp)) v.lastOp.clear();
         if (fleet::Vms::validName(v.name) && fleet::Vms::knownHypervisor(v.hypervisor) && !v.id.empty()) out.push_back(std::move(v));
     }
@@ -63,6 +65,7 @@ std::string VmRunner::registryJson(const std::vector<OwnedVm> &owned)
         Json o;
         o.set("name", v.name).set("hypervisor", v.hypervisor).set("id", v.id);
         if (!v.lastOp.empty()) o.set("last", v.lastOp);
+        if (v.bootDisk) o.set("boot_disk", true);
         if (v.snapshots) o.set("snapshots", VmSnapshotList::toJson(*v.snapshots));
         list.push(std::move(o));
     }
@@ -88,12 +91,21 @@ std::string VmRunner::archOf(const fleet::VmEntry &e) { return e.spec ? e.spec->
 
 bool VmRunner::mayDrive(const std::string &hypervisor) const { return m_opt.userScope || fleet::Vms::overNetwork(hypervisor); }
 
+std::string VmRunner::sourceRefusal(const fleet::VmEntry &e) const
+{
+    if (!e.templateName.empty()) return m_opt.config.templates.contains(e.templateName) ? "" : "template";
+    if (e.copyOf.empty()) return {};
+    const OwnedVm *source = find(e.copyOf);
+    if (!source) return "no-source";
+    return source->hypervisor == e.hypervisor ? "" : "source-hypervisor";
+}
+
 std::string VmRunner::createRefusal(const fleet::VmEntry &e, int *creates) const
 {
     const AgentConfig::Vms &c = m_opt.config;
     if (!mayDrive(e.hypervisor)) return "needs-user";
     if (std::find(c.hypervisors.begin(), c.hypervisors.end(), e.hypervisor) == c.hypervisors.end()) return "hypervisor-off";
-    if (!e.templateName.empty() && !c.templates.contains(e.templateName)) return "template";
+    if (const std::string why = sourceRefusal(e); !why.empty()) return why;
     const auto net = c.networks.find(e.network);
     if (net == c.networks.end() || net->second.on(e.hypervisor).empty()) return "network";
     if (find(e.name)) return "exists";
@@ -213,6 +225,38 @@ VmRunner::Step VmRunner::runEntry(const fleet::VmEntry &e, OutputChunker &out)
     return s;
 }
 
+const OwnedVm *VmRunner::seen(const std::string &name) const
+{
+    const auto it = std::find_if(m_workerView.begin(), m_workerView.end(), [&](const OwnedVm &v) { return v.name == name; });
+    return it == m_workerView.end() ? nullptr : &*it;
+}
+
+// Right before the copy, since an entry before this one may have stopped it. What a hypervisor cannot tell about sizes
+// does not stop a copy; not knowing whether the VM is off does.
+std::optional<VmRunner::Step> VmRunner::copyProblem(VmHost &host, const OwnedVm &source) const
+{
+    VmPower power = host.power(source.id);
+    // UTM calls a VM it saved to disk stopped
+    if (source.hypervisor == "utm" && power == VmPower::Stopped && source.lastOp == "suspended") power = VmPower::Suspended;
+    if (power == VmPower::Unknown) return Step{"failed", "source-state", fleet::Vms::copyReason("source-state")};
+    if (power != VmPower::Stopped) return Step{"failed", "source-on", "it is " + VmSnapshots::powerText(power) + ": shut it down first"};
+    const VmSource size = host.source(source.id);
+    if (size.diskBytes > std::int64_t(m_opt.config.maxDiskGib) * 1024 * 1024 * 1024)
+        return Step{"failed", "source-disk", "its disk has " + base::Text::bytesIec(double(size.diskBytes)) + " and the owner allows " + std::to_string(m_opt.config.maxDiskGib) + " GiB"};
+    if (size.copyBytes < 0 || size.freeBytes < 0 || size.copyBytes + VmSnapshots::kReserveBytes <= size.freeBytes) return std::nullopt;
+    return Step{"failed", "disk-space", "the copy needs " + base::Text::bytesIec(double(size.copyBytes + VmSnapshots::kReserveBytes)) + " and there is " + base::Text::bytesIec(double(size.freeBytes)) + " free"};
+}
+
+// Nothing is left of a copy that failed, unless it cannot be deleted either: then it stays the agent's own.
+void VmRunner::discard(VmHost &host, const std::string &id, Step *failed, const fleet::VmEntry &e)
+{
+    if (id.empty()) return;
+    const std::string why = host.remove(id);
+    if (why.empty()) return;
+    record({e.name, e.hypervisor, id, "created", VmSnapshotList{}}, true);
+    failed->detail += "; what was copied is still there: " + why;
+}
+
 // Made, its MAC read back (a hypervisor that picked another one fails the entry, the VM kept so it can be deleted),
 // then started when asked. The boot disk is written for this VM and removed once the hypervisor has its copy.
 VmRunner::Step VmRunner::create(const fleet::VmEntry &e, OutputChunker &out)
@@ -221,6 +265,14 @@ VmRunner::Step VmRunner::create(const fleet::VmEntry &e, OutputChunker &out)
     if (!host) return {"failed", "hypervisor-off", e.hypervisor + " is not available here"};
     VmCreate c{e, m_opt.config.dir, e.templateName.empty() ? std::string() : m_opt.config.templates.at(e.templateName), {},
                m_opt.config.networks.at(e.network)};
+    const bool copy = !e.copyOf.empty();
+    if (copy) {
+        const OwnedVm *source = seen(e.copyOf);
+        if (!source || source->hypervisor != e.hypervisor) return {"failed", "no-source", fleet::Vms::copyReason("no-source")};
+        c.sourceId = source->id;
+        c.sourceHasBootDisk = source->bootDisk;
+        if (const auto wrong = copyProblem(*host, *source)) return {wrong->outcome, wrong->code, e.copyOf + ": " + wrong->detail};
+    }
     base::Fs::makeDirs(c.dir);
     const std::string arch = archOf(e);
     const auto archEnum = arch == "arm64" ? fleet::BootProfile::Arch::Arm64 : fleet::BootProfile::Arch::Amd64;
@@ -231,16 +283,23 @@ VmRunner::Step VmRunner::create(const fleet::VmEntry &e, OutputChunker &out)
     }
     const VmCreated made = host->create(c);
     if (!c.bootDisk.empty()) base::Fs::remove(c.bootDisk);
-    if (!made.id.empty()) record({e.name, e.hypervisor, made.id, "created", VmSnapshotList{}}, true);
-    if (!made.code.empty()) return {"failed", made.code, made.error};
-    if (made.mac != e.mac) return {"failed", "mac", e.hypervisor + " gave it " + (made.mac.empty() ? std::string("no MAC") : made.mac) + ", not " + e.mac};
+    Step failed{"failed", made.code, made.error};
+    if (made.code.empty() && made.mac != e.mac) failed = {"failed", "mac", e.hypervisor + " gave it " + (made.mac.empty() ? std::string("no MAC") : made.mac) + ", not " + e.mac};
+    if (copy && !failed.code.empty() && !made.unfinished) {
+        discard(*host, made.id, &failed, e);
+        return failed;
+    }
+    OwnedVm vm{e.name, e.hypervisor, made.id, "created", VmSnapshotList{}, !c.bootDisk.empty()};
+    if (!made.id.empty()) record(vm, true);
+    if (!failed.code.empty()) return failed;
     const std::string what = e.spec ? arch + ", " + std::to_string(e.spec->cpus) + " CPUs, " + std::to_string(e.spec->memoryMib) + " MiB, " +
                                           std::to_string(e.spec->diskGib) + " GiB"
-                                    : "from " + e.templateName;
+                                    : copy ? "copy of " + e.copyOf : "from " + e.templateName;
     out.add("out", e.name + ": created on " + e.hypervisor + " (" + what + "), " + e.mac + " on " + e.network + (c.bootDisk.empty() ? "" : ", iPXE boot disk") + "\n");
     if (!e.start) return {"applied", {}, {}};
     if (const std::string why = host->start(made.id); !why.empty()) return {"failed", "tool", why};
-    record({e.name, e.hypervisor, made.id, "started", VmSnapshotList{}}, true);
+    vm.lastOp = "started";
+    record(vm, true);
     out.add("out", e.name + ": started\n");
     return {"applied", {}, {}};
 }

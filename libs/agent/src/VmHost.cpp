@@ -1,6 +1,7 @@
 #include "updraft/agent/VmHost.h"
 
 #include "updraft/base/Fs.h"
+#include "updraft/base/Platform.h"
 #include "updraft/base/Text.h"
 
 #include <algorithm>
@@ -43,6 +44,12 @@ std::int64_t VmSpace::total() const
     std::int64_t sum = 0;
     for (const auto &[name, bytes] : files) sum += bytes;
     return sum;
+}
+
+VmSource VmHost::source(const std::string &id)
+{
+    const auto files = space(id);
+    return files ? VmSource{-1, files->total(), files->freeBytes} : VmSource{};
 }
 
 void VmHost::sleep(int milliseconds) { std::this_thread::sleep_for(std::chrono::milliseconds(milliseconds)); }
@@ -147,6 +154,60 @@ std::string FusionHost::attachBootDisk(const std::string &vmx, const std::string
     return {};
 }
 
+// A whole copy: the original's snapshots stay with it, its boot entries come along, and Fusion gives the copy a hardware
+// UUID of its own. What a clone that failed left in the new bundle goes: the bundle was not there before.
+VmCreated FusionHost::cloned(const VmCreate &c, const std::string &vmx)
+{
+    const std::string from = c.sourceId.empty() ? c.templateRef : c.sourceId, bundle = Fs::utf8(Fs::path(vmx).parent_path());
+    Fs::makeDirs(bundle);
+    const auto o = m_copy(m_vmrun, {"-T", "fusion", "clone", from, vmx, "full", "-cloneName=" + c.entry.name});
+    if (!o.ok()) {
+        (void)Fs::removeTree(bundle);
+        return {{}, {}, "tool", withoutPaths(withoutPaths(failure("vmrun clone", o), vmx), from)};
+    }
+    const std::string why = c.sourceId.empty() ? std::string() : detachBootDisk(vmx);
+    return {vmx, {}, why.empty() ? "" : "tool", why};
+}
+
+// The original's iPXE boot disk, which Fusion copied under a name of its own ("updraft-boot-cl1.vmdk").
+std::string FusionHost::detachBootDisk(const std::string &vmx)
+{
+    const std::string file = vmxValue(Fs::readFile(vmx, 1 << 20).value_or(""), "sata0:0.fileName");
+    if (!file.starts_with("updraft-boot") || !file.ends_with(".vmdk") || file.find('/') != std::string::npos) return {};
+    if (const std::string why = set(vmx, "sata0:0.present", "FALSE"); !why.empty()) return why;
+    if (const std::string why = set(vmx, "sata0:0.fileName", ""); !why.empty()) return why;
+    const auto folder = Fs::path(vmx).parent_path();
+    std::error_code ec;
+    std::filesystem::remove(folder / file, ec);
+    std::filesystem::remove(folder / (file.substr(0, file.size() - 5) + "-flat.vmdk"), ec);
+    return {};
+}
+
+std::int64_t FusionHost::capacityFrom(const std::string &start)
+{
+    std::int64_t sectors = 0;
+    for (const std::string &line : Text::split(start, '\n')) {
+        const auto parts = Text::split(line, ' ');
+        std::int64_t n = 0;
+        if (parts.size() < 3 || parts[0] != "RW" || !Text::toInt64(parts[1], &n)) continue;
+        if (n <= 0 || n > (std::int64_t(1) << 40) || (sectors += n) > (std::int64_t(1) << 40)) return -1;
+    }
+    return sectors ? sectors * 512 : -1;
+}
+
+VmSource FusionHost::source(const std::string &vmx)
+{
+    VmSource s = VmHost::source(vmx);
+    const auto folder = Fs::path(vmx).parent_path();
+    for (const std::string &line : Text::split(Fs::readFile(vmx, 1 << 20).value_or(""), '\n')) {
+        const std::string key = Text::trimmed(line.substr(0, line.find('=')));
+        const std::string file = key.ends_with(".fileName") ? vmxValue(line, key) : std::string();
+        if (!file.ends_with(".vmdk")) continue;
+        s.diskBytes = std::max(s.diskBytes, capacityFrom(Fs::readPrefix(Fs::utf8(folder / file), 1 << 16).value_or("")));
+    }
+    return s;
+}
+
 VmCreated FusionHost::create(const VmCreate &c)
 {
     const fleet::VmEntry &v = c.entry;
@@ -167,10 +228,8 @@ VmCreated FusionHost::create(const VmCreate &c)
         std::filesystem::remove(Fs::path(disk), ec);   // VM Create's own 20 GB disk, which the .vmx does not use: made to size below
         o = m_exec(m_vmcli, {vmx, "Disk", "Create", "-f", disk, "-a", "lsilogic", "-s", std::to_string(v.spec->diskGib) + "GB", "-t", "0"});
         if (!o.ok()) return {vmx, {}, "tool", failure("vmcli Disk Create", o)};
-    } else {
-        Fs::makeDirs(Fs::utf8(Fs::path(vmx).parent_path()));
-        o = m_exec(m_vmrun, {"-T", "fusion", "clone", c.templateRef, vmx, "full", "-cloneName=" + v.name});
-        if (!o.ok()) return {{}, {}, "tool", failure("vmrun clone", o)};
+    } else if (const VmCreated copy = cloned(c, vmx); !copy.code.empty()) {
+        return copy;
     }
     if (!c.bootDisk.empty())
         if (const std::string why = attachBootDisk(vmx, c.bootDisk); !why.empty()) return {vmx, {}, "tool", why};
@@ -358,10 +417,16 @@ end tell
 end run)";
 
 const char *const UtmHost::kClone = R"(on run argv
-set {templateName, vmName, netMode, bridgeIf, vmMac, bootImage} to argv
+set {templateName, vmName, netMode, bridgeIf, vmMac, bootImage, sourceId, dropBoot} to argv
 if bootImage is not "" then set bootFile to POSIX file bootImage
+with timeout of 7200 seconds
 tell application "UTM"
-set vm to duplicate virtual machine named templateName with properties {configuration:{name:vmName}}
+if sourceId is not "" then
+set original to virtual machine id sourceId
+else
+set original to virtual machine named templateName
+end if
+set vm to duplicate original with properties {configuration:{name:vmName}}
 set cfg to configuration of vm
 set nics to network interfaces of cfg
 set address of item 1 of nics to vmMac
@@ -379,9 +444,30 @@ set driveList to drives of cfg
 set end of driveList to {removable:false, source:bootFile}
 set drives of cfg to driveList
 end if
+if dropBoot is "yes" and (count of drives of cfg) is 2 then set drives of cfg to {item 1 of drives of cfg}
 update configuration of vm with cfg
 set cfg to configuration of vm
 return (id of vm) & " " & (address of item 1 of network interfaces of cfg)
+end tell
+end timeout
+end run)";
+
+// "<status> <size of its largest disk> <size of all its files>", in MiB.
+const char *const UtmHost::kLook = R"(on run argv
+tell application "UTM"
+set vm to virtual machine id (item 1 of argv)
+set state to "other"
+if status of vm is stopped then set state to "stopped"
+if status of vm is started then set state to "started"
+if status of vm is paused then set state to "paused"
+set {largest, whole} to {0, 0}
+repeat with d in drives of (configuration of vm)
+if not (removable of d) then
+set whole to whole + (host size of d)
+if (guest size of d) > largest then set largest to guest size of d
+end if
+end repeat
+return state & " " & largest & " " & whole
 end tell
 end run)";
 
@@ -424,7 +510,7 @@ std::vector<std::string> UtmHost::createValues(const VmCreate &c)
 {
     const fleet::VmEntry &v = c.entry;
     const auto [mode, bridge] = networkValues(c.network);
-    if (!v.spec) return {c.templateRef, v.name, mode, bridge, v.mac, c.bootDisk};
+    if (!v.spec) return {c.templateRef, v.name, mode, bridge, v.mac, c.bootDisk, c.sourceId, c.sourceHasBootDisk ? "yes" : "no"};
     const fleet::VmSpec &s = *v.spec;
     return {v.name, s.arch == "arm64" ? "aarch64" : "x86_64", std::to_string(s.memoryMib), std::to_string(s.cpus),
             std::to_string(s.diskGib * 1024), mode, bridge, v.mac, c.bootDisk, s.guest};
@@ -446,7 +532,7 @@ VmCreated UtmHost::created(const base::Process::Outcome &o, const std::string &w
 VmCreated UtmHost::create(const VmCreate &c)
 {
     const bool spec = bool(c.entry.spec);
-    return created(m_exec(m_osascript, scriptArgs(spec ? kCreate : kClone, createValues(c))), spec ? "UTM make new virtual machine" : "UTM duplicate");
+    return created((spec ? m_exec : m_copy)(m_osascript, scriptArgs(spec ? kCreate : kClone, createValues(c))), spec ? "UTM make new virtual machine" : "UTM duplicate");
 }
 
 std::string UtmHost::simple(const char *script, const std::string &id, const std::string &what)
@@ -455,6 +541,25 @@ std::string UtmHost::simple(const char *script, const std::string &id, const std
     if (r.code == "automation") return r.error;
     if (r.code == "tool" && !Text::contains(r.error, "did not say")) return r.error;
     return {};
+}
+
+VmPower UtmHost::power(const std::string &id)
+{
+    const auto o = m_exec(m_osascript, scriptArgs(kLook, {id}));
+    const std::string state = o.ok() ? Text::split(Text::trimmed(o.output), ' ').front() : std::string();
+    return state == "stopped" ? VmPower::Stopped : state == "started" || state == "paused" ? VmPower::Running : VmPower::Unknown;
+}
+
+// Its files are in UTM's own container, which is in the user's home folder.
+VmSource UtmHost::source(const std::string &id)
+{
+    const auto o = m_exec(m_osascript, scriptArgs(kLook, {id}));
+    const auto parts = Text::split(o.ok() ? Text::trimmed(o.output) : std::string(), ' ');
+    std::int64_t largest = 0, whole = 0;
+    if (parts.size() != 3 || !Text::toInt64(parts[1], &largest) || !Text::toInt64(parts[2], &whole)) return {};
+    constexpr std::int64_t mib = 1 << 20, most = std::int64_t(1) << 40;
+    if (largest <= 0 || largest > most || whole < 0 || whole > most) return {};
+    return {largest * mib, whole * mib, Fs::freeBytes(base::Platform::homeDir())};
 }
 
 std::string UtmHost::start(const std::string &id) { return simple(kStart, id, "UTM start"); }

@@ -52,6 +52,7 @@ private:
     std::optional<std::vector<Machine>> list(std::string *why);
     std::optional<Machine> get(const std::string &name);
     std::string configure(const VmCreate &c, const std::string &name);
+    std::string sourceName(const VmCreate &c) const;      // "" = a copy of a VM that is not the agent's
     std::string sourceProblem(const VmCreate &c, const std::vector<Machine> &all) const;
     std::string waitUntilRunning(const std::string &name, const Settings &s, const std::string &log);
     std::string failed(const std::string &what, const base::Process::Outcome &o) const;

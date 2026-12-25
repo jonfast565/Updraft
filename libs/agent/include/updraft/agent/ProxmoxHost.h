@@ -50,6 +50,9 @@ private:
     ProxmoxApi::Form specForm(const VmCreate &c, const std::string &uuid) const;
     VmCreated fromSpec(const VmCreate &c);
     VmCreated fromTemplate(const VmCreate &c);
+    // Where the original is: its path, or why it cannot be copied. A copy is made on the node its original is on.
+    std::string original(const VmCreate &c, std::string *path) const;
+    static bool goesOn(const std::string &why);   // Proxmox may still be at it
     std::string notATemplate(const std::string &path) const;
     std::string setCard(const std::string &path, const base::Json &config, const VmCreate &c) const;   // its one network card
     std::string freeNumber(int *vmid) const;

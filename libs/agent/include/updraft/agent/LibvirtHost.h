@@ -25,6 +25,7 @@ public:
     VmPower power(const std::string &uuid) override;
     std::string snapshotsUnsupported() const override { return {}; }
     std::optional<VmSpace> space(const std::string &uuid) override;
+    VmSource source(const std::string &uuid) override;
     std::optional<std::vector<std::string>> snapshots(const std::string &uuid, std::string *why) override;
     std::string takeSnapshot(const std::string &uuid, const std::string &name) override;
     std::string revertTo(const std::string &uuid, const std::string &name) override;
@@ -41,6 +42,7 @@ private:
     std::string simple(const std::string &verb, const std::string &uuid);
     std::string makeDisks(const VmCreate &c, const std::string &folder, std::string *xml, const std::string &uuid);
     void snapshotVariables(const std::string &uuid, const std::string &folder);
+    std::string copyVariables(const std::string &templateXml, const std::string &folder, std::string *xml);
     std::string cloneDisk(const VmCreate &c, const std::string &disk, std::string *templateXml);
     std::string m_virsh, m_qemuImg;
     Exec m_exec, m_slow;
@@ -64,7 +66,9 @@ public:
     static std::int64_t memoryBytes(const std::string &xml);   // 0 = not said
     static std::string mac(const std::string &xml);    // the first interface's, lower case; "" when there is none
     static std::vector<std::string> files(const std::string &xml);   // of its hard disks, "" for one that is not a file
-    // The one hard disk's file; "" and *why when there is none, or more than one, or it is not a file.
+    static bool isBootDisk(const std::string &file);   // the iPXE boot disk this agent gave a VM
+    static std::string withOwnVariables(const std::string &xml, const std::string &file);   // these, not new ones from libvirt's template
+    // The one hard disk's file, a boot disk of the agent's aside; "" and *why when there is none, or more than one, or it is not a file.
     static std::string disk(const std::string &xml, std::string *why);
 };
 

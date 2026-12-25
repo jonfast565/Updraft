@@ -171,6 +171,7 @@ struct VirtualBox {
     std::vector<std::vector<std::string>> calls;
     std::map<std::string, std::map<std::string, std::string>> vms;   // UUID or name -> showvminfo
     std::string failing;
+    std::pair<std::string, std::string> copied;   // a disk that comes along with a clone
     int locked = 0, pauses = 0;
     VirtualBoxHost host{"/v/VBoxManage", [this](const std::string &, const std::vector<std::string> &a) { return run(a); }, {}, [this](int) { ++pauses; }};
 
@@ -188,7 +189,8 @@ struct VirtualBox {
             REQUIRE(base::Fs::makeDirs(folder));
             vms[after(a, "--uuid")] = {{"name", after(a, "--name")}, {"VMState", "poweroff"}, {"CfgFile", folder + "/x.vbox"}, {"macaddress1", "080027AAAAAA"}};
         }
-        if (a[0] == "createmedium" || a[0] == "convertfromraw") return answer({});
+        if (a[0] == "clonevm" && !copied.first.empty()) vms[after(a, "--uuid")].insert(copied);
+        if (a[0] == "createmedium" || a[0] == "convertfromraw" || a[0] == "closemedium") return answer({});
         if (a[0] == "startvm") return locked-- > 0 ? answer({}, 1, "VBoxManage: error: The machine 'lab01' is already locked by a session (or being locked or unlocked)\n") : answer({});
         if (!vms.contains(a[1]) && a[0] != "createvm" && a[0] != "clonevm") return answer({}, 1, "VBoxManage: error: Could not find a registered machine\n");
         if (a[0] == "modifyvm") vms[a[1]]["macaddress1"] = Text::upperUnicode(after(a, "--mac-address1"));
@@ -360,6 +362,80 @@ public:
         v.templates["base"] = Text::replaceAll(v.templates["base"], "cdrom'>", "disk'>");
         REQUIRE(Text::contains(v.host.create(c).error, "more than one hard disk"));
         REQUIRE(!base::Fs::existsAny(VmFolder::path(dir.path(), "lab02")));
+    }
+
+    // A copy of the agent's own VM: its iPXE disk stays behind, its boot entries come along.
+    void libvirtCopiesItsOwn()
+    {
+        test::TempDir dir;
+        Libvirt v;
+        v.uefi = true;
+        const std::string own = VmFolder::path(dir.path(), "first"), vars = own + "/nvram.qcow2", boot = own + "/boot.qcow2";
+        REQUIRE((base::Fs::makeDirs(own) && VmFolder::mark(own, "u-first") && base::Fs::writeFileAtomic(vars, "v")));
+        v.templates["u-first"] = "<domain type='kvm'><name>first</name><uuid>u-first</uuid><os firmware='efi'><type>hvm</type><nvram format='qcow2'>" + vars + "</nvram></os><devices>"
+                                 "<disk type='file' device='disk'><source file='" + own + "/disk.qcow2'/><target dev='vda' bus='virtio'/></disk>"
+                                 "<disk type='file' device='disk'><source file='" + boot + "'/><target dev='vdb' bus='virtio'/></disk></devices></domain>";
+        VmCreate c = request(dir.path(), "libvirt");
+        c.entry.spec.reset();
+        c.sourceId = "u-first";
+        const VmCreated made = v.host.create(c);
+        REQUIRE_MESSAGE(made.code.empty(), made.error);
+        const std::string to = VmFolder::path(dir.path(), "lab01");
+        REQUIRE(v.called("qemu-img convert -O qcow2 " + own + "/disk.qcow2 " + to + "/disk.qcow2"));
+        REQUIRE(v.called("qemu-img convert -f qcow2 -O qcow2 " + vars + " " + to + "/nvram.qcow2"));
+        REQUIRE_MESSAGE(Text::contains(v.defined, to + "/nvram.qcow2"), v.defined);
+        REQUIRE_MESSAGE(Text::contains(v.defined, "dev=\"vda\""), v.defined);
+        REQUIRE_MESSAGE(!Text::contains(v.defined, own), v.defined);
+        // somebody's own disk of that name is not the agent's to leave out
+        REQUIRE(base::Fs::removeTree(own));
+        c.entry.name = "lab02";
+        REQUIRE(Text::contains(v.host.create(c).error, "more than one hard disk"));
+        v.info = R"({"actual-size":1000,"virtual-size":4294967296})";
+        v.templates["one"] = "<domain><devices><disk type='file' device='disk'><driver type='qcow2'/><source file='/d/a.qcow2'/></disk></devices></domain>";
+        UPDRAFT_COMPARE(v.host.source("one").diskBytes, std::int64_t(4294967296));
+    }
+
+    void othersCopyTheirOwn()
+    {
+        test::TempDir dir;
+        {
+            HyperV v;
+            VmCreate c = request(dir.path(), "hyperv");
+            c.entry.spec.reset();
+            c.sourceId = "6f1c";
+            v.out = "id 7a\r\nmac 525400123456\r\n";
+            UPDRAFT_COMPARE(v.host.create(c).id, std::string("7a"));
+            UPDRAFT_COMPARE(v.value("SOURCE"), std::string("6f1c"));
+            UPDRAFT_COMPARE(v.value("TEMPLATE"), std::string());
+        }
+        {
+            Tart t;
+            VmCreate c = request({}, "tart");
+            c.entry.spec.reset();
+            t.vms["first"] = {};
+            REQUIRE((base::Fs::makeDirs(t.folder("first")) && VmFolder::mark(t.folder("first"), "m1")));
+            c.sourceId = "first:m1";
+            const VmCreated made = t.host.create(c);
+            REQUIRE_MESSAGE(made.code.empty(), made.error);
+            REQUIRE(t.called("clone first lab01"));
+            c.entry.name = "lab02";
+            c.sourceId = "first:another";   // the name is somebody else's VM now
+            REQUIRE(Text::contains(t.host.create(c).error, "not the one this agent made"));
+            REQUIRE(!t.called("clone first lab02"));
+        }
+        VirtualBox b;
+        VmCreate c = request(dir.path(), "virtualbox");
+        c.entry.name = "box02";
+        c.entry.spec.reset();
+        c.sourceId = "u-first";
+        b.vms["u-first"] = {{"name", "first"}, {"VMState", "poweroff"}};
+        b.copied = {"\"SATA-1-0\"", dir.path() + "/box02/boot.vdi"};
+        const VmCreated made = b.host.create(c);
+        REQUIRE_MESSAGE(made.code.empty(), made.error);
+        const auto called = [&](const std::string &start) { return std::any_of(b.calls.begin(), b.calls.end(), [&](const auto &a) { return Text::join(a, " ").starts_with(start); }); };
+        REQUIRE(called("clonevm u-first --name box02"));
+        REQUIRE(called("storageattach " + made.id + " --storagectl SATA --port 1 --device 0 --type hdd --medium none"));
+        REQUIRE(called("closemedium disk " + dir.path() + "/box02/boot.vdi --delete"));
     }
 
     void hyperVMakesAndDeletes()
@@ -982,6 +1058,8 @@ UPDRAFT_CASE(TstVmHosts, libvirtFailuresLeaveNothing)
 UPDRAFT_CASE(TstVmHosts, libvirtStatesAndWords)
 UPDRAFT_CASE(TstVmHosts, libvirtDescribesOtherMachines)
 UPDRAFT_CASE(TstVmHosts, libvirtCopiesATemplate)
+UPDRAFT_CASE(TstVmHosts, libvirtCopiesItsOwn)
+UPDRAFT_CASE(TstVmHosts, othersCopyTheirOwn)
 UPDRAFT_CASE(TstVmHosts, hyperVMakesAndDeletes)
 UPDRAFT_CASE(TstVmHosts, hyperVFailures)
 UPDRAFT_CASE(TstVmHosts, hyperVScriptsAreSound)

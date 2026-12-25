@@ -117,13 +117,17 @@ std::optional<TartHost::Machine> TartHost::get(const std::string &name)
     return Machine{name, (*doc)["State"].asString(), Text::lower((*doc)["MACAddress"].asString())};
 }
 
+std::string TartHost::sourceName(const VmCreate &c) const { return c.sourceId.empty() ? c.templateRef : ownedName(c.sourceId); }
+
 // Only a VM that is there and off: Tart would fetch an unknown name from a registry, and copy a suspended VM's memory.
 std::string TartHost::sourceProblem(const VmCreate &c, const std::vector<Machine> &all) const
 {
     if (c.entry.spec) return {};
-    const auto source = std::find_if(all.begin(), all.end(), [&](const Machine &m) { return m.name == c.templateRef; });
-    if (source == all.end() || c.templateRef.starts_with("-")) return "Tart has no local VM of the template's name";
-    return source->state == "stopped" ? "" : "the template must be stopped";
+    const std::string original = sourceName(c);
+    const auto source = std::find_if(all.begin(), all.end(), [&](const Machine &m) { return m.name == original; });
+    if (!c.sourceId.empty() && original.empty()) return kNotOurs;
+    if (source == all.end() || original.starts_with("-")) return "Tart has no local VM of the original's name";
+    return source->state == "stopped" ? "" : "the original must be stopped";
 }
 
 VmCreated TartHost::create(const VmCreate &c)
@@ -139,7 +143,7 @@ VmCreated TartHost::create(const VmCreate &c)
     // Commands name a template (fleet::Vms); an empty VM is for the test with a real Tart.
     // Tart makes a VM aside and moves it to its place, so one that failed leaves none.
     const auto o = c.entry.spec ? m_exec(m_tart, {"create", name, "--linux", "--disk-size", std::to_string(diskGb(c.entry.spec->diskGib))})
-                                : m_exec(m_tart, {"clone", c.templateRef, name});
+                                : m_exec(m_tart, {"clone", sourceName(c), name});
     if (!o.ok()) return {{}, {}, "tool", failed(c.entry.spec ? "tart create" : "tart clone", o)};
     const std::string mark = base::Crypto::toHex(base::Crypto::randomBytes(16)), id = name + ":" + mark;
     if (!VmFolder::mark(folder(name), mark)) {

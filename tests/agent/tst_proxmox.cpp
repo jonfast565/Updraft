@@ -191,6 +191,26 @@ public:
         REQUIRE((failed.id.empty() && Text::contains(failed.error, "no space left")));
     }
 
+    // By number and UUID, and on the node it is on now.
+    void copiesItsOwn()
+    {
+        Proxmox p;
+        p.add(9000, {{"name", "first"}, {"smbios1", "uuid=0a0a0a0a-1111-2222-3333-444444444444"}, {"net0", "virtio=BC:24:11:00:00:01,bridge=vmbr0"}});
+        p.node = "pve2";
+        VmCreate c = request();
+        c.entry.spec.reset();
+        c.sourceId = "9000/0a0a0a0a-1111-2222-3333-444444444444";
+        const VmCreated made = p.host.create(c);
+        REQUIRE_MESSAGE(made.code.empty(), made.error);
+        REQUIRE(!p.line("POST /nodes/pve2/qemu/9000/clone").empty());
+        REQUIRE(!p.line("POST /nodes/pve2/qemu/105/config").empty());
+        c.entry.name = "lab02";
+        c.sourceId = "9000/0b0b0b0b-1111-2222-3333-444444444444";
+        p.calls.clear();
+        REQUIRE(Text::contains(p.host.create(c).error, "belongs to another VM"));
+        REQUIRE(!p.changed());
+    }
+
     void failuresAndTasks()
     {
         {
@@ -371,6 +391,7 @@ public:
 UPDRAFT_CASE(TstProxmox, makesRunsAndDeletes)
 UPDRAFT_CASE(TstProxmox, aUsedAgainNumberIsLeftAlone)
 UPDRAFT_CASE(TstProxmox, copiesATemplate)
+UPDRAFT_CASE(TstProxmox, copiesItsOwn)
 UPDRAFT_CASE(TstProxmox, failuresAndTasks)
 UPDRAFT_CASE(TstProxmox, answersAreReadStrictly)
 UPDRAFT_CASE(TstProxmox, speaksHttp)

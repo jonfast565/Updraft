@@ -256,7 +256,7 @@ std::string ProxmoxHost::notATemplate(const std::string &path) const
 {
     const auto state = m_api.get(path + "/status/current");
     if (!state.ok()) return state.error;
-    return powerFrom(state.data) == VmPower::Stopped ? "" : "the template must be off";
+    return powerFrom(state.data) == VmPower::Stopped ? "" : "the original must be off";
 }
 
 // The template's card keeps its kind; further cards are taken out, since a command names one network.
@@ -270,14 +270,29 @@ std::string ProxmoxHost::setCard(const std::string &path, const Json &config, co
     return finished(m_api.post(path + "/config", set), "configure", kMinutes);
 }
 
+std::string ProxmoxHost::original(const VmCreate &c, std::string *path) const
+{
+    if (!c.sourceId.empty()) {
+        const Place vm = find(c.sourceId);
+        *path = vm.path;
+        return vm.error;
+    }
+    const auto source = number(c.templateRef, kLowestVmid, kHighestVmid);
+    if (!source) return "a Proxmox template is named by its VM number";
+    *path = nodePath() + "/qemu/" + std::to_string(*source);
+    return {};
+}
+
+bool ProxmoxHost::goesOn(const std::string &why) { return Text::contains(why, "Proxmox goes on with it") || Text::contains(why, "not known how it ended"); }
+
 // Proxmox gives a copy a UUID of its own, which is read once the copy was made (or half made).
 VmCreated ProxmoxHost::fromTemplate(const VmCreate &c)
 {
-    const auto source = number(c.templateRef, kLowestVmid, kHighestVmid);
-    if (!source) return {{}, {}, "tool", "a Proxmox template is named by its VM number"};
-    const std::string from = nodePath() + "/qemu/" + std::to_string(*source);
+    std::string from, why = original(c, &from);
+    if (!why.empty()) return {{}, {}, "tool", why};
+    const std::string node = from.substr(0, from.rfind('/'));   // /nodes/<node>/qemu
     int vmid = 0;
-    std::string why = notATemplate(from);
+    why = notATemplate(from);
     if (why.empty()) why = freeNumber(&vmid);
     if (!why.empty()) return {{}, {}, "tool", why};
 
@@ -286,14 +301,15 @@ VmCreated ProxmoxHost::fromTemplate(const VmCreate &c)
     const auto started = m_api.post(from + "/clone", form);
     if (!started.ok()) return {{}, {}, "tool", started.error};
     why = finished(started, "clone", kCopyMinutes);
-    const std::string path = nodePath() + "/qemu/" + std::to_string(vmid);
+    const std::string path = node + "/" + std::to_string(vmid);
+    const bool unfinished = goesOn(why);
     const auto made = m_api.get(path + "/config");
     const std::string uuid = made.data["name"].asString() == c.entry.name ? uuidFrom(made.data["smbios1"].asString()) : std::string();
-    if (uuid.empty()) return {{}, {}, "tool", !why.empty() ? why : made.ok() ? "the copy has no hardware UUID, so it cannot be told from others" : made.error};
+    if (uuid.empty()) return {{}, {}, "tool", !why.empty() ? why : made.ok() ? "the copy has no hardware UUID, so it cannot be told from others" : made.error, unfinished};
     if (why.empty()) why = setCard(path, made.data, c);
-    if (!why.empty()) return {idText(vmid, uuid), {}, "tool", why};
+    if (!why.empty()) return {idText(vmid, uuid), {}, "tool", why, unfinished};
     const auto now = m_api.get(path + "/config");
-    return {idText(vmid, uuid), macFrom(now.data["net0"].asString()), now.ok() ? "" : "tool", now.error};
+    return {idText(vmid, uuid), macFrom(now.data["net0"].asString()), now.ok() ? "" : "tool", now.error, false};
 }
 
 } // namespace updraft::agent
