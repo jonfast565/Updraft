@@ -6,6 +6,12 @@ import Updraft.Style
 Item {
     id: side
     required property RolloutsDesk desk
+    function find(): bool {
+        if (!search.visible) return false;
+        search.forceActiveFocus(Qt.ShortcutFocusReason);
+        search.selectAll();
+        return true;
+    }
     readonly property int waiting: desk.commands.waiting.count
     Item {
         id: header

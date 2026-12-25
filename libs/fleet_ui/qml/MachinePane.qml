@@ -28,7 +28,7 @@ Item {
             spacing: 8
             visible: pane.single
             UBadge { objectName: "machineStatus"; text: pane.one.status; tone: pane.one.statusTone }
-            UText { visible: text !== ""; height: 18; verticalAlignment: Text.AlignVCenter; text: pane.one.lastSeen; font.pixelSize: Theme.small; color: Theme.muted }
+            UText { visible: text !== ""; height: 18; verticalAlignment: Text.AlignVCenter; text: pane.one.lastSeen; font.pixelSize: Theme.small; color: Theme.muted; HoverHandler { id: overSeen } UTip { text: pane.one.seenAt; shown: overSeen.hovered && text !== "" } }
             UText { visible: text !== ""; height: 18; verticalAlignment: Text.AlignVCenter; text: pane.one.about; font.pixelSize: Theme.small; color: Theme.muted }
         }
         Flow {
@@ -49,6 +49,7 @@ Item {
             UButton { id: results; objectName: "results"; leftPadding: buttons.side; text: qsTr("Results"); menu: true; onClicked: past.popup(results, 0, results.height + 2) }
             UButton { id: more; objectName: "more"; leftPadding: 5; glyph: UIcon.More; Accessible.name: qsTr("More actions"); onClicked: pane.menuAsked(more, 0, more.height + 2) }
         }
+        StaleNote { visible: pane.single && text !== ""; what: pane.desk.chosenText; text: pane.one.stale; onAgain: pane.one.ask() }
         UText { objectName: "whyNot"; width: parent.width; visible: text !== ""; text: pane.desk.whyNot; font.pixelSize: Theme.small; color: Theme.muted }
     }
     UMenu {
@@ -80,11 +81,11 @@ Item {
         visible: pane.single
         anchors { left: parent.left; right: parent.right; top: tabs.bottom; bottom: parent.bottom }
         clip: true
-        contentHeight: shown.implicitHeight + 12
+        contentHeight: part.implicitHeight + 12
         boundsBehavior: Flickable.StopAtBounds
         T.ScrollBar.vertical: UScroll {}
         Loader {
-            id: shown
+            id: part
             width: page.width
             sourceComponent: [summary, software, compliance, virtuals][pane.one.tab]
             onSourceComponentChanged: page.contentY = 0

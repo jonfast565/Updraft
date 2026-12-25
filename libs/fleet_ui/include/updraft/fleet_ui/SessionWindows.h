@@ -17,6 +17,7 @@ public:
     explicit SessionWindows(ConsoleCore *core, QObject *parent = nullptr);
     ~SessionWindows() override;
     void setSettings(QSettings *settings) { m_settings = settings; }     // instead of the application's
+    void keepIn(QSettings *places) { m_places = places; }                // where they were; outlives this
     void open(fleet::CommandAction kind, const QString &machine, const QString &name);   // or bring up the one there is
     SignDesk *signing() const;                                           // of the window that asks about a key just now
     QQuickWindow *window(fleet::CommandAction kind, const QString &machine) const;
@@ -28,7 +29,7 @@ private:
     Open make(fleet::CommandAction kind, const QString &machine, const QString &name);
 
     ConsoleCore *m_core;
-    QSettings *m_settings = nullptr;
+    QSettings *m_settings = nullptr, *m_places = nullptr;
     std::map<Which, Open> m_open;
 };
 

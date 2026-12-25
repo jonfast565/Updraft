@@ -21,6 +21,8 @@ class UPDRAFT_FLEET_UI_EXPORT MachineDetail : public QObject {
     Q_PROPERTY(QString status READ status NOTIFY changed FINAL)
     Q_PROPERTY(int statusTone READ statusTone NOTIFY changed FINAL)
     Q_PROPERTY(QString lastSeen READ lastSeen NOTIFY changed FINAL)
+    Q_PROPERTY(QString seenAt READ seenAt NOTIFY changed FINAL)           // the same to the second
+    Q_PROPERTY(QString stale READ stale NOTIFY changed FINAL)             // what is shown is from before, or nothing came; "" = as it is now
     Q_PROPERTY(QStringList tags READ tags NOTIFY changed FINAL)
     Q_PROPERTY(QString note READ note NOTIFY changed FINAL)
     Q_PROPERTY(bool known READ known NOTIFY changed FINAL)                // the server has answered about it
@@ -41,7 +43,7 @@ public:
     static constexpr int kPassingMs = 150;
     MachineDetail(ConsoleCore *core, QObject *parent = nullptr);
     void show(const QJsonObject &listed);                                 // as the list has it; asks for the rest. {} = none
-    void ask();
+    Q_INVOKABLE void ask();
 
     QString machine() const { return m_listed.value(u"id").toString(); }
     QString name() const;
@@ -49,6 +51,8 @@ public:
     QString status() const { return m_listed.value(u"presence").toString(); }
     int statusTone() const { return int(MachinesModel::presenceTone(status())); }
     QString lastSeen() const;
+    QString seenAt() const { return MachinesModel::seenAt(m_listed); }
+    QString stale() const;
     QStringList tags() const;                                             // a category's value by its name
     QString note() const { return m_listed.value(u"note").toString(); }
     bool known() const { return !m_detail.isEmpty(); }
@@ -74,6 +78,7 @@ signals:
 private:
     void judged();                                                        // the rules are others: so may be what they found here
     void took(const QJsonObject &detail);
+    void failed();
     void put();
     QString titleOf(const QString &rule) const;
     void putComputer();
@@ -88,6 +93,8 @@ private:
     QTimer m_soon;                                                        // to ask, once nobody rushes past any more
     QElapsedTimer m_came;                                                 // when the last machine was chosen
     QJsonArray m_rules;
+    QDateTime m_asOf;                                                     // when the details came
+    bool m_failed = false;                                                // the last question about them
     int m_tab = Summary;
 };
 

@@ -1,4 +1,5 @@
 #include "updraft/fleet_ui/ScriptsDesk.h"
+#include "updraft/fleet_ui/AsOf.h"
 #include "updraft/fleet_ui/CheckKinds.h"
 #include "updraft/fleet_ui/MachinesModel.h"
 #include "updraft/code_edit/ScriptText.h"
@@ -74,14 +75,16 @@ void ScriptsDesk::fetch()
     });
 }
 
-// A list that can't be asked for now is not shown as if it were how things are.
+// What was there stays while the server can't answer, and says from when it is. Refused, nothing stays.
 void ScriptsDesk::take(int status, const QJsonObject &body)
 {
     const QString message = body.value(u"message").toString();
     m_problem = status == 200 ? QString() : status == 0 ? tr("The fleet server can't be reached.") : message.isEmpty() ? tr("The server answered %1.").arg(status) : message;
     m_known = true;
+    if (status == 0 || status >= 500) return rebuild();
     m_jobs = status == 200 ? body.value(u"jobs").toArray() : QJsonArray();
     m_kept = status == 200 ? RemovedText::kept(body, tr("Finished jobs")) : QString();
+    m_asOf = QDateTime::currentDateTimeUtc();
     rebuild();
 }
 
@@ -115,10 +118,12 @@ QString ScriptsDesk::nameOf(const QString &machine) const
 int ScriptsDesk::state() const
 {
     if (m_list.count() > 0) return Shown;
-    if (!m_problem.isEmpty()) return Failed;
+    if (!m_problem.isEmpty() && m_jobs.isEmpty()) return Failed;
     if (!m_known) return Loading;
     return m_machine.isEmpty() && m_jobs.isEmpty() ? Empty : NoMatch;
 }
+
+QString ScriptsDesk::stale() const { return m_problem.isEmpty() || m_jobs.isEmpty() ? QString() : AsOf::text(m_asOf); }
 
 QString ScriptsDesk::title() const
 {

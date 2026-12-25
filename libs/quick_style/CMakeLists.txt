@@ -13,6 +13,7 @@ updraft_add_library(quick_style
           include/updraft/quick_style/Items.h src/Items.cpp include/updraft/quick_style/ReleaseNotes.h src/ReleaseNotes.cpp
           include/updraft/quick_style/KeyedList.h src/KeyedList.cpp include/updraft/quick_style/Pictures.h src/Pictures.cpp
           include/updraft/quick_style/Engine.h src/Engine.cpp include/updraft/quick_style/Graphics.h src/Graphics.cpp
+          include/updraft/quick_style/WindowPlace.h src/WindowPlace.cpp
   PUBLIC_LIBS Updraft::ui_style Qt6::Quick Qt6::QuickTemplates2
   PRIVATE_LIBS Updraft::pictures Updraft::model ${_quick_private})
 file(GLOB _qml RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}" CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/qml/*.qml")

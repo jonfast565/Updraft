@@ -11,7 +11,7 @@ Item {
     required property bool adding
     signal addAsked(bool on)
     signal ideAsked
-    function find(): void { if (side.desk.view === SoftwareDesk.Assigned) seek.forceActiveFocus(Qt.ShortcutFocusReason); else (side.desk.view === SoftwareDesk.Installed ? installed : catalogue).find(); }
+    function find(): void { if (side.desk.view === SoftwareDesk.Assigned) { seek.forceActiveFocus(Qt.ShortcutFocusReason); seek.selectAll(); } else (side.desk.view === SoftwareDesk.Installed ? installed : catalogue).find(); }
     Item {
         id: header
         width: parent.width
@@ -151,8 +151,11 @@ Item {
         text: side.desk.assigned.search
         Accessible.name: qsTr("Search what is assigned")
         onTextEdited: side.desk.assigned.search = text
+        Keys.onDownPressed: assigned.forceActiveFocus(Qt.TabFocusReason)
+        Keys.onEscapePressed: side.desk.assigned.search = ""
     }
     UList {
+        id: assigned
         objectName: "assigned"
         anchors { left: parent.left; right: parent.right; top: views.bottom; topMargin: 8; bottom: parent.bottom }
         visible: seek.visible

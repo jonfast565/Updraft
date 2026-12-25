@@ -46,7 +46,7 @@ void MachinesModel::update(const QJsonArray &machines)
 QHash<int, QByteArray> MachinesModel::roleNames() const
 {
     return {{IdRole, "key"}, {NameText, "name"}, {PresenceRole, "status"}, {StatusTone, "statusTone"}, {GroupsText, "groups"}, {TagsText, "tags"},
-            {SoftwareText, "software"}, {LastSeenText, "lastSeen"}, {ComplianceText, "compliance"}, {ComplianceTone, "complianceTone"}};
+            {SoftwareText, "software"}, {LastSeenText, "lastSeen"}, {SeenAtText, "seenAt"}, {ComplianceText, "compliance"}, {ComplianceTone, "complianceTone"}};
 }
 
 int MachinesModel::rowOfId(const QString &id) const
@@ -88,6 +88,12 @@ QString MachinesModel::relativeTime(const QDateTime &when, const QDateTime &now)
     if (s < 3600) return QStringLiteral("%1 min ago").arg(qMax<qint64>(1, s / 60));
     if (s < 86400) return QStringLiteral("%1 h ago").arg(s / 3600);
     return QStringLiteral("%1 d ago").arg(s / 86400);
+}
+
+QString MachinesModel::seenAt(const QJsonObject &m)
+{
+    const QDateTime when = QDateTime::fromString(m.value(u"last_seen").toString(), Qt::ISODate).toLocalTime();
+    return when.isValid() ? QLocale().toString(when, QStringLiteral("MMM d, yyyy, HH:mm:ss")) : QString();
 }
 
 QString MachinesModel::softwareText(const QJsonObject &m)
@@ -172,6 +178,7 @@ QVariant MachinesModel::data(const QModelIndex &index, int role) const
     case TagsText: return display(m, Tags);
     case SoftwareText: return softwareText(m);
     case LastSeenText: return display(m, LastSeen);
+    case SeenAtText: return seenAt(m);
     case ComplianceText: return complianceText(m);
     case ComplianceTone: return int(complianceTone(m));
     case SortRole:

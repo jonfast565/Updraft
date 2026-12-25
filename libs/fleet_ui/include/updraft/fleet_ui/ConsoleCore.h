@@ -100,7 +100,7 @@ public:
     using Found = std::function<void(const QString &problem, const QStringList &ids, int undetermined)>;
     void findMachines(const QString &where, Found done);   // a condition in the rule language
     // What the server has on one machine: GET /admin/machines/<id>, then the history of each metric.
-    void loadMachine(const QString &id, std::function<void(const QJsonObject &)> detail, std::function<void(const QString &metric, const QJsonArray &points)> history);
+    void loadMachine(const QString &id, std::function<void(const QJsonObject &)> detail, std::function<void(const QString &metric, const QJsonArray &points)> history, std::function<void()> failed);
     void loadFacts(std::function<void(const QJsonArray &machines)> done);   // every machine, with what it reported about itself
     void loadComplianceHistory(const QString &rule, std::function<void(const QJsonArray &days)> done);   // "" = all rules together
     void saveCsv(const QString &path, const std::string &csv);   // readable only by its owner

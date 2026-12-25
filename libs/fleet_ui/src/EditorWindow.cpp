@@ -1,5 +1,6 @@
 #include "updraft/fleet_ui/EditorWindow.h"
 #include "updraft/quick_style/Engine.h"
+#include "updraft/quick_style/WindowPlace.h"
 #include "updraft/ui_style/Icons.h"
 
 namespace updraft::fleet_ui {
@@ -34,6 +35,7 @@ void EditorWindow::make()
     m_tabs = std::make_unique<EditorTabs>(m_console->core(), m_console->core()->scriptDesk()->draftsDir());
     m_window = quick_style::Engine::shared().window("Updraft.Fleet", "EditorMain", {{QStringLiteral("docs"), QVariant::fromValue(m_tabs.get())}, {QStringLiteral("fleet"), QVariant::fromValue(m_console)}});
     m_window->setIcon(ui_style::fleetIcon());
+    quick_style::WindowPlace::keep(m_settings, "windows/editor", *m_window);
     m_tabs->recover();
     connect(m_tabs.get(), &EditorTabs::shown, this, &EditorWindow::show);
     // the console's questions are asked in the window that is used
@@ -43,9 +45,7 @@ void EditorWindow::make()
 
 void EditorWindow::show()
 {
-    m_window->show();
-    m_window->raise();
-    m_window->requestActivate();
+    quick_style::WindowPlace::bring(*m_window);
     m_console->setInEditor(true);
 }
 

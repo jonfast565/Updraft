@@ -1,4 +1,5 @@
 #include "updraft/fleet_ui/MachinesDesk.h"
+#include "updraft/fleet_ui/AsOf.h"
 #include "updraft/fleet/RuleCompletion.h"
 #include "updraft/fleet/RuleLanguage.h"
 #include "updraft/fleet_ui/MachinesModel.h"
@@ -54,7 +55,7 @@ void MachinesDesk::sortingChanged()
         for (const QString &id : m_values.keys())
             if (std::none_of(all.begin(), all.end(), [&](const auto &c) { return c.id == id.toStdString() && !c.values.empty(); })) m_values.remove(id);
         if (!m_smart.isEmpty() && !sorting->groups().find(m_smart.toStdString())) m_smart.clear();
-        if (asked() != m_where && !m_wrong) { m_where.clear(); judge(); }
+        if (asked() != m_where && (!m_wrong || m_stale)) { m_where.clear(); judge(); }
     }
     applyValues();
     emit filtered();
@@ -233,8 +234,9 @@ void MachinesDesk::find(const QString &condition, bool now)
     emit filtered();
 }
 
-void MachinesDesk::setFound(const QString &text, bool wrong)
+void MachinesDesk::setFound(const QString &text, bool wrong, bool stale)
 {
+    m_stale = stale;
     m_found = text;
     m_wrong = wrong;
     emit filtered();
@@ -257,6 +259,7 @@ void MachinesDesk::judge()
     }
     m_where = asked();
     if (!again) {
+        m_foundAt = {};
         m_searching = true;
         m_list.setMatches(QSet<QString>());
         setFound(tr("Searching"), false);
@@ -265,8 +268,10 @@ void MachinesDesk::judge()
     m_core->findMachines(m_where, [this, self = QPointer(this), where = m_where](const QString &problem, const QStringList &ids, int undetermined) {
         if (!self || where != m_where) return;   // another one was typed meanwhile
         m_searching = false;
+        if (!problem.isEmpty() && m_foundAt.isValid()) return setFound(AsOf::text(m_foundAt), true, true);
         m_list.setMatches(QSet<QString>(ids.begin(), ids.end()));
         if (!problem.isEmpty()) return setFound(problem, true);
+        m_foundAt = QDateTime::currentDateTimeUtc();
         const QString unknown = undetermined > 0 ? tr(", unknown for %1").arg(undetermined) : QString();
         setFound((ids.size() == 1 ? tr("Holds for 1 machine") : tr("Holds for %1 machines").arg(ids.size())) + unknown, false);
     });

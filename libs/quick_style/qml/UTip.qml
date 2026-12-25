@@ -15,6 +15,6 @@ T.ToolTip {
     y: !parent ? 0 : aside ? (parent.height - height) / 2 : parent.height + 6
     implicitWidth: Math.min(280, words.implicitWidth + 2 * padding)
     implicitHeight: words.implicitHeight + 2 * padding
-    contentItem: UText { id: words; text: tip.text; font.pixelSize: Theme.small; color: Theme.page }
+    contentItem: UText { id: words; objectName: "tip"; text: tip.text; font.pixelSize: Theme.small; color: Theme.page }
     background: Rectangle { color: Theme.ink }
 }

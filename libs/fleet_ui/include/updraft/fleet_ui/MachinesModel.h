@@ -18,7 +18,7 @@ public:
     enum Column { Name, Status, Platform, Groups, Tags, Software, LastSeen, Compliance, ColumnCount };
     enum Role { IdRole = Qt::UserRole + 1, ToneRole, SortRole, PresenceRole, GroupsRole, TagsRole, NoteRole, ComputerRole,
                 // the columns of a row, for a list that has none
-                NameText, StatusTone, GroupsText, TagsText, SoftwareText, LastSeenText, ComplianceText, ComplianceTone, LastRole };
+                NameText, StatusTone, GroupsText, TagsText, SoftwareText, LastSeenText, SeenAtText, ComplianceText, ComplianceTone, LastRole };
 
     explicit MachinesModel(QObject *parent = nullptr) : QAbstractTableModel(parent) {}
     void setMachines(const QJsonArray &machines);
@@ -41,6 +41,7 @@ public:
     static QStringList tagsOf(const QJsonArray &machines);   // every tag in use, sorted
     static QString displayName(const QJsonObject &m);
     static QString relativeTime(const QDateTime &when, const QDateTime &now);
+    static QString seenAt(const QJsonObject &m);                                  // to the second, "" for never
     static QString softwareText(const QJsonObject &m);
     static QString complianceText(const QJsonObject &m);
     static ui_style::Tone presenceTone(const QString &presence);

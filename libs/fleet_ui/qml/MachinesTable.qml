@@ -81,7 +81,8 @@ Item {
             model: view.desk.filters
             UChip { required property var modelData; objectName: "chip-" + modelData.key; text: modelData.text; hint: qsTr("Clear this filter"); onClicked: view.desk.clearFilter(modelData.key) }
         }
-        UText { visible: text !== ""; height: 22; verticalAlignment: Text.AlignVCenter; text: view.desk.found; font.pixelSize: Theme.small; color: view.desk.wrong ? Theme.tones[5] : Theme.muted }
+        UText { visible: text !== ""; height: 22; verticalAlignment: Text.AlignVCenter; text: view.desk.found; font.pixelSize: Theme.small; color: view.desk.wrong ? Theme.tones[view.desk.stale ? 4 : 5] : Theme.muted }
+        UButton { objectName: "staleRetry"; visible: view.desk.stale; height: 22; kind: "quiet"; text: qsTr("Try again"); Accessible.name: qsTr("Ask again which machines it holds for"); onClicked: view.desk.again() }
     }
     Item {
         id: titles
@@ -116,6 +117,8 @@ Item {
                     Accessible.role: Accessible.Button
                     Accessible.name: sorts ? (view.desk.descending ? qsTr("%1, sorted downwards") : qsTr("%1, sorted upwards")).arg(text) : qsTr("Sort by %1").arg(text)
                     onClicked: view.desk.sortBy(modelData.column)
+                    Keys.onReturnPressed: event => { if (!event.isAutoRepeat) click(); }
+                    Keys.onEnterPressed: event => { if (!event.isAutoRepeat) click(); }
                     contentItem: Item {
                         UText { id: said; anchors.verticalCenter: parent.verticalCenter; text: head.text; font.pixelSize: Theme.small; font.weight: Font.DemiBold; color: head.sorts || head.hovered ? Theme.ink : Theme.muted; wrapMode: Text.NoWrap }
                         UIcon { visible: head.sorts; anchors { left: said.right; leftMargin: 3; verticalCenter: parent.verticalCenter } width: 12; height: 12; name: UIcon.Down; color: Theme.ink; rotation: view.desk.descending ? 0 : 180 }
@@ -157,7 +160,10 @@ Item {
             else return;
             event.accepted = true;
         }
+        property MachineRow told: null   // under the pointer, with something to say
+        UTip { parent: list.told ?? list; x: list.told?.tipAt ?? 0; shown: list.told !== null; text: list.told?.tip ?? "" }
         delegate: MachineRow {
+            onTipChanged: if (tip !== "") list.told = this; else if (list.told === this) list.told = null
             width: list.width
             columns: view.columns
             ring: list.keyed && list.activeFocus && key === view.desk.list.cursor

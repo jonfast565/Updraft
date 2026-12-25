@@ -22,7 +22,7 @@ public:
     QQuickWindow *window() const { return m_window.get(); }
     void show();                                      // and in front of the others
     ide_ui::IdeWindow *openIde();                     // a window of its own; made when first needed
-    void setIdeSettings(QSettings *settings) { m_ideSettings = settings; }   // before it is first opened; outlives this window
+    void keepIn(QSettings *settings);                 // the IDE's, and where the other windows were. Before one is opened; outlives this
     void handleAction(const QString &action);
     void saveView(QSettings &to) const;
     void restoreView(const QSettings &from);
@@ -33,7 +33,7 @@ signals:
 private:
     ConsoleDesk m_desk;                               // before the window, which reads it
     std::unique_ptr<QQuickWindow> m_window;
-    QSettings *m_ideSettings = nullptr;
+    QSettings *m_settings = nullptr;
     std::unique_ptr<ide_ui::IdeWindow> m_ide;
     ResultsWindows m_results;
     EditorWindow m_editor;

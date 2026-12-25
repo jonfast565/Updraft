@@ -6,6 +6,12 @@ import Updraft.Style
 Item {
     id: side
     required property ScriptsDesk desk
+    function find(): bool {
+        if (!search.visible) return false;
+        search.forceActiveFocus(Qt.ShortcutFocusReason);
+        search.selectAll();
+        return true;
+    }
     Item {
         id: header
         width: parent.width
@@ -39,10 +45,11 @@ Item {
         Keys.onDownPressed: scripts.forceActiveFocus(Qt.TabFocusReason)
         Keys.onEscapePressed: side.desk.search = ""
     }
+    StaleNote { id: old; anchors { top: search.visible ? search.bottom : which.bottom; topMargin: visible ? 2 : 0 } height: visible ? implicitHeight : 0; x: Theme.pad; what: qsTr("the list"); text: side.desk.stale; onAgain: side.desk.retry() }
     UList {
         id: scripts
         objectName: "scripts"
-        anchors { left: parent.left; right: parent.right; top: search.visible ? search.bottom : which.bottom; topMargin: 6; bottom: foot.visible ? foot.top : parent.bottom }
+        anchors { left: parent.left; right: parent.right; top: old.visible ? old.bottom : search.visible ? search.bottom : which.bottom; topMargin: old.visible ? 2 : 6; bottom: foot.visible ? foot.top : parent.bottom }
         name: qsTr("Scripts")
         model: side.desk.list
         chosen: side.desk.cursor

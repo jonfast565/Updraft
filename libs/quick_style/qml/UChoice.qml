@@ -15,21 +15,30 @@ Item {
     Accessible.role: Accessible.PageTabList
     Accessible.name: name
     Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.line }
+    function go(to: int): void {
+        if (to < 0 || to >= all.count) return;
+        all.itemAt(to).forceActiveFocus(Qt.TabFocusReason);
+        picked(to);
+    }
     Row {
         id: row
         Repeater {
-            model: choice.options
+            id: all
+            model: choice.options.length   // not the texts: a new count in one would make all of them anew, and the keyboard would lose its place
             T.AbstractButton {
                 id: option
                 required property int index
-                required property string modelData
                 objectName: choice.part + index
-                text: modelData
+                text: choice.options[index] ?? ""
                 implicitWidth: words.implicitWidth + 16
                 implicitHeight: Theme.control
                 focusPolicy: Qt.StrongFocus
                 checked: index === choice.current
                 onClicked: choice.picked(index)
+                Keys.onReturnPressed: event => { if (!event.isAutoRepeat) click(); }
+                Keys.onEnterPressed: event => { if (!event.isAutoRepeat) click(); }
+                Keys.onLeftPressed: choice.go(index - 1)
+                Keys.onRightPressed: choice.go(index + 1)
                 Accessible.role: Accessible.PageTab
                 Accessible.name: text
                 Accessible.selected: checked

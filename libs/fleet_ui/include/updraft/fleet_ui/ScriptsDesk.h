@@ -21,6 +21,7 @@ class UPDRAFT_FLEET_UI_EXPORT ScriptsDesk : public QObject {
     Q_PROPERTY(int state READ state NOTIFY changed FINAL)
     Q_PROPERTY(QString title READ title NOTIFY changed FINAL)                     // in place of the rows
     Q_PROPERTY(QString words READ words NOTIFY changed FINAL)
+    Q_PROPERTY(QString stale READ stale NOTIFY changed FINAL)                     // the rows are from before, and from when
     Q_PROPERTY(QString kept READ kept NOTIFY changed FINAL)
     Q_PROPERTY(QString name READ name NOTIFY changed FINAL)
     Q_PROPERTY(QString status READ status NOTIFY changed FINAL)
@@ -69,6 +70,7 @@ public:
     int state() const;
     QString title() const;
     QString words() const;
+    QString stale() const;
     QString kept() const { return m_kept; }
     QString name() const;
     QString status() const;
@@ -134,6 +136,7 @@ private:
     OutputFeed m_feed;
     RowsModel m_list, m_checks;
     QJsonArray m_jobs;
+    QDateTime m_asOf;                                                             // when the server sent them
     QSet<QString> m_chosen;
     QString m_cursor, m_anchor, m_machine, m_kept, m_problem, m_search;
     int m_kind = Scripts, m_tab = Script;

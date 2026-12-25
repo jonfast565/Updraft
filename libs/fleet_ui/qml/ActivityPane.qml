@@ -7,6 +7,12 @@ import Updraft.Style
 Item {
     id: pane
     required property ActivityDesk desk
+    function find(): bool {
+        if (!seek.visible) return false;
+        seek.forceActiveFocus(Qt.ShortcutFocusReason);
+        seek.selectAll();
+        return true;
+    }
     readonly property bool record: desk.view === ActivityDesk.Record
     readonly property bool wide: record && width > 640
     Item {
@@ -16,6 +22,7 @@ Item {
         UText { id: heading; x: Theme.pad; anchors.verticalCenter: parent.verticalCenter; text: qsTr("Activity"); font.pixelSize: Theme.title; font.weight: Font.Bold; Accessible.role: Accessible.Heading; Accessible.name: text }
         UChoice { id: views; objectName: "activityViews"; anchors { left: heading.right; leftMargin: 14; verticalCenter: parent.verticalCenter } name: qsTr("Show"); options: [qsTr("This session"), qsTr("Server record")]; current: pane.desk.view; onPicked: index => pane.desk.view = index }
         UField {
+            id: seek
             objectName: "activitySearch"
             anchors { left: views.right; leftMargin: 14; right: only.left; rightMargin: 10; verticalCenter: parent.verticalCenter }
             placeholderText: qsTr("Search")

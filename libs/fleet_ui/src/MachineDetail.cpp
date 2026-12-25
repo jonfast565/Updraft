@@ -1,4 +1,5 @@
 #include "updraft/fleet_ui/MachineDetail.h"
+#include "updraft/fleet_ui/AsOf.h"
 #include "updraft/fleet_ui/ChartItem.h"
 #include "updraft/fleet_ui/MachineMetrics.h"
 #include "updraft/fleet_ui/SecurityFacts.h"
@@ -22,10 +23,11 @@ MachineDetail::MachineDetail(ConsoleCore *core, QObject *parent)
 void MachineDetail::show(const QJsonObject &listed)
 {
     const bool another = listed.value(u"id") != m_listed.value(u"id");
-    if (!another && listed == m_listed && known()) return;   // the server has nothing new: what it reports changes its last report too
+    if (!another && listed == m_listed && known() && !m_failed) return;   // the server has nothing new: what it reports changes its last report too
     m_listed = listed;
     if (another) {
         m_detail = {};
+        m_failed = false;
         m_history.clear();
         if (m_tab == Vms) m_tab = Summary;   // few machines have any
     }
@@ -63,15 +65,26 @@ void MachineDetail::ask()
                             if (!self || id != machine()) return;
                             m_history[metric] = ChartItem::pointsOf(points);
                             emit changed();
-                        });
+                        },
+                        [this, self = QPointer(this), id] { if (self && id == machine()) failed(); });
 }
 
 void MachineDetail::took(const QJsonObject &detail)
 {
     if (detail.value(u"id").toString() != machine()) return;
     m_detail = detail;
+    m_asOf = QDateTime::currentDateTimeUtc();
+    m_failed = false;
     put();
 }
+
+void MachineDetail::failed()
+{
+    m_failed = true;
+    emit changed();
+}
+
+QString MachineDetail::stale() const { return !m_failed ? QString() : known() ? AsOf::text(m_asOf) : tr("The details can't be loaded"); }
 
 void MachineDetail::put()
 {

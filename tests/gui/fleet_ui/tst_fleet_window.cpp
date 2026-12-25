@@ -353,6 +353,76 @@ public:
         UPDRAFT_COMPARE(world.machines()->list()->chosen(), QStringList{kSilent});   // downwards now: Lobby first
     }
 
+    // ⌘F goes to the search of the page, tabs and headings work with the arrows and Return.
+    void theKeyboardStaysOnThePage()
+    {
+        World world;
+        world.enter("alice");
+        QQuickWindow *w = world.w();
+        const auto finds = [&](int place, const char *field) {
+            world.desk()->setPlace(place);
+            QuickLook::settle();
+            test::Wait::wait(60);
+            QTest::keyClick(w, Qt::Key_F, Qt::ControlModifier);
+            const QQuickItem *f = QuickLook::item(w, field);
+            return f && f->hasActiveFocus() && world.desk()->place() == place;
+        };
+        CHECK(finds(ConsoleDesk::Activity, "activitySearch"));
+        CHECK(finds(ConsoleDesk::Accounts, "accountSearch"));
+        world.desk()->software()->setView(SoftwareDesk::Assigned);
+        CHECK(finds(ConsoleDesk::Software, "assignedSearch"));
+        world.desk()->setPlace(ConsoleDesk::Rollouts);                    // nothing to search there yet: the machines, as from everywhere else
+        QTest::keyClick(w, Qt::Key_F, Qt::ControlModifier);
+        UPDRAFT_COMPARE(world.desk()->place(), int(ConsoleDesk::Machines));
+        REQUIRE(QuickLook::item(w, "search")->hasActiveFocus());
+
+        world.desk()->setPlace(ConsoleDesk::Rollouts);
+        QuickLook::settle();
+        QuickLook::item(w, "choice0")->forceActiveFocus(Qt::TabFocusReason);
+        QTest::keyClick(w, Qt::Key_Right);
+        UPDRAFT_COMPARE(world.desk()->rollouts()->view(), int(RolloutsDesk::Commands));
+        REQUIRE(QuickLook::item(w, "choice1")->hasActiveFocus());
+        QTest::keyClick(w, Qt::Key_Left);
+        QTest::keyClick(w, Qt::Key_Left);                                 // there is none before the first
+        UPDRAFT_COMPARE(world.desk()->rollouts()->view(), int(RolloutsDesk::Staged));
+        world.desk()->rollouts()->setView(RolloutsDesk::Waiting);
+        QTest::keyClick(w, Qt::Key_Return);
+        UPDRAFT_COMPARE(world.desk()->rollouts()->view(), int(RolloutsDesk::Staged));
+
+        world.desk()->setPlace(ConsoleDesk::Machines);
+        QuickLook::settle();
+        const QString compliance = "sort" + QString::number(MachinesDesk::Compliance);
+        UPDRAFT_TRY(QuickLook::item(w, compliance), 5000);
+        QuickLook::item(w, compliance)->forceActiveFocus(Qt::TabFocusReason);
+        QTest::keyClick(w, Qt::Key_Return);
+        UPDRAFT_COMPARE(world.machines()->sortColumn(), int(MachinesDesk::Compliance));
+    }
+
+    // What the pointer is on: when a machine was last seen, and the whole of a name that is cut off.
+    void whatIsCutOffIsSaidInFull()
+    {
+        World world;
+        const std::string longName = "The computer behind the second door in the old cellar";
+        world.report(kLow, longName, "{}");
+        world.enter("oscar");
+        world.desk()->setPlace(ConsoleDesk::Machines);
+        UPDRAFT_TRY(QuickLook::item(world.w(), "tick-" + kLow), 5000);
+        test::Wait::wait(60);
+        const auto over = [&](const QString &heading) {
+            const QQuickItem *head = QuickLook::item(world.w(), heading), *tick = QuickLook::item(world.w(), "tick-" + kLow);
+            REQUIRE(head);
+            QTest::mouseMove(world.w(), QPoint(int(head->mapToScene(QPointF(20, 0)).x()), int(tick->mapToScene(QPointF(0, tick->height() / 2)).y())));
+            QuickLook::settle();
+        };
+        over("sort" + QString::number(MachinesDesk::Name));
+        UPDRAFT_TRY_COMPARE(QuickLook::text(world.w(), "tip"), QString::fromStdString(longName), 5000);
+        world.look("console-22-cut-off");
+        over("sort" + QString::number(MachinesDesk::LastSeen));
+        UPDRAFT_TRY(QuickLook::text(world.w(), "tip").contains(QString::number(QDate::currentDate().year())), 5000);
+        over("sort" + QString::number(MachinesDesk::Status));             // nothing to add to that
+        UPDRAFT_TRY(!QuickLook::item(world.w(), "tip"), 5000);
+    }
+
     void aConditionListsOnlyWhatItHoldsFor()
     {
         World world;
@@ -862,6 +932,37 @@ public:
         world.look("console-19-offline");
     }
 
+    // Asked again without an answer: the list and the details stay, and say from when they are.
+    void whatCanNotBeAskedAgainSaysHowOldItIs()
+    {
+        World world;
+        world.enter("oscar");
+        world.desk()->setPlace(ConsoleDesk::Machines);
+        world.machines()->find("disk.free < 10 GB", true);
+        UPDRAFT_TRY_COMPARE(world.machines()->list()->count(), 1, 10000);
+        world.machines()->list()->choose(kLow);
+        MachineDetail *d = world.machines()->detail();
+        UPDRAFT_TRY(d->known(), 10000);
+        UPDRAFT_COMPARE(d->stale(), QString());
+        world.s.stop();
+        world.machines()->again();
+        d->ask();
+        UPDRAFT_TRY((world.machines()->stale() && !d->stale().isEmpty()), 10000);
+        REQUIRE(world.machines()->found().startsWith("Not updated since "));
+        REQUIRE(d->stale().startsWith("Not updated since "));
+        UPDRAFT_COMPARE(world.machines()->list()->chosen(), QStringList{kLow});
+        REQUIRE(QuickLook::enabled(world.w(), "staleRetry"));
+        world.look("console-21-old");
+        world.machines()->clearFilters();
+        REQUIRE(!world.machines()->stale());
+        world.machines()->list()->choose(kRoomy);
+        UPDRAFT_TRY_COMPARE(d->stale(), QString("The details can't be loaded"), 10000);
+        world.machines()->find("disk.free < 20 GB", true);                // never answered: nothing is listed
+        UPDRAFT_TRY(world.machines()->wrong(), 10000);
+        REQUIRE(!world.machines()->stale());
+        UPDRAFT_COMPARE(world.machines()->list()->count(), 0);
+    }
+
     void theViewComesBack()
     {
         QTemporaryDir dir;
@@ -871,7 +972,15 @@ public:
         world.desk()->showMachines("Online");
         world.machines()->sortBy(MachinesDesk::Compliance);
         world.machines()->sortBy(MachinesDesk::Compliance);
+        world.desk()->rollouts()->setView(RolloutsDesk::Commands);
+        world.desk()->scripts()->setKind(ScriptsDesk::Everything);
+        world.desk()->compliance()->setView(ComplianceDesk::History);
+        world.desk()->activity()->setView(ActivityDesk::Record);
         world.made->saveView(kept);
+        world.desk()->rollouts()->setView(RolloutsDesk::Staged);
+        world.desk()->scripts()->setKind(ScriptsDesk::Scripts);
+        world.desk()->compliance()->setView(ComplianceDesk::Failing);
+        world.desk()->activity()->setView(ActivityDesk::Session);
         world.machines()->clearFilters();
         world.machines()->sortBy(MachinesDesk::Name);
         world.desk()->setPlace(ConsoleDesk::Overview);
@@ -880,6 +989,10 @@ public:
         UPDRAFT_COMPARE(world.machines()->status(), QString("Online"));
         UPDRAFT_COMPARE(world.machines()->sortColumn(), int(MachinesDesk::Compliance));
         REQUIRE(world.machines()->descending());
+        UPDRAFT_COMPARE(world.desk()->rollouts()->view(), int(RolloutsDesk::Commands));
+        UPDRAFT_COMPARE(world.desk()->scripts()->kind(), int(ScriptsDesk::Everything));
+        UPDRAFT_COMPARE(world.desk()->compliance()->view(), int(ComplianceDesk::History));
+        UPDRAFT_COMPARE(world.desk()->activity()->view(), int(ActivityDesk::Record));
         for (const QString &key : kept.allKeys()) REQUIRE_MESSAGE(!key.contains("token"), qPrintable(key));
         // what a click on a notification opens
         world.made->handleAction("page:rollouts");
@@ -926,4 +1039,7 @@ UPDRAFT_CASE(TstFleetWindow, aVirtualMachineIsStoppedByKeyboardAlone)
 UPDRAFT_CASE(TstFleetWindow, anEndedSessionAsksAgain)
 UPDRAFT_CASE(TstFleetWindow, aSmallWindowCutsNothingOff)
 UPDRAFT_CASE(TstFleetWindow, whatWasSeenStaysWhenTheServerIsGone)
+UPDRAFT_CASE(TstFleetWindow, whatCanNotBeAskedAgainSaysHowOldItIs)
+UPDRAFT_CASE(TstFleetWindow, theKeyboardStaysOnThePage)
+UPDRAFT_CASE(TstFleetWindow, whatIsCutOffIsSaidInFull)
 UPDRAFT_CASE(TstFleetWindow, theViewComesBack)

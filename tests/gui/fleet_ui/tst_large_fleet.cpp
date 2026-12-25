@@ -172,6 +172,31 @@ public:
         CHECK(w.cost("sort", [&] { m->sortBy(MachinesDesk::Compliance); }) == 0);
     }
 
+    // The arrows go on from the selected row, also from one that is scrolled out of view and so has no item.
+    void theKeysGoOnFromTheSelectedRow()
+    {
+        World w;
+        w.desk()->showCommands();
+        auto *c = w.desk()->rollouts()->commands();
+        const auto row = [&] { return c->list()->rowOf(c->chosen()); };
+        QQuickItem *list = QuickLook::item(w.made->window(), "commands");
+        REQUIRE(list);
+        list->forceActiveFocus(Qt::TabFocusReason);
+        const auto key = [&](Qt::Key k) { QTest::keyClick(w.made->window(), k); QuickLook::settle(); return row(); };
+        c->choose(c->list()->rows()[80].value("key").toString());
+        list->setProperty("contentY", 0);
+        QuickLook::settle();
+        REQUIRE(!QuickLook::item(w.made->window(), "row-" + c->chosen()));
+        CHECK(key(Qt::Key_Down) == 81);
+        CHECK(QuickLook::item(w.made->window(), "row-" + c->chosen()));   // and it is in view
+        CHECK(key(Qt::Key_End) == kCommands - 1);
+        CHECK(key(Qt::Key_Down) == kCommands - 1);
+        const int up = key(Qt::Key_PageUp);
+        CHECK((up < kCommands - 5 && up > kCommands - 40));
+        CHECK(key(Qt::Key_PageDown) == kCommands - 1);
+        CHECK(key(Qt::Key_Home) == 0);
+    }
+
     // Rushing through the list asks about the machine one stops at, and a refresh that brings nothing new asks nothing again.
     void oneMachineIsNotAskedAboutAgainAndAgain()
     {
@@ -275,6 +300,7 @@ public:
 UPDRAFT_CASE(TstLargeFleet, howLongItTakesToShow)
 UPDRAFT_CASE(TstLargeFleet, whatARefreshCosts)
 UPDRAFT_CASE(TstLargeFleet, whatAPersonDoesCosts)
+UPDRAFT_CASE(TstLargeFleet, theKeysGoOnFromTheSelectedRow)
 UPDRAFT_CASE(TstLargeFleet, oneMachineIsNotAskedAboutAgainAndAgain)
 UPDRAFT_CASE(TstLargeFleet, whoGetsItCosts)
 UPDRAFT_CASE(TstLargeFleet, otherRulesAreAskedAbout)

@@ -11,7 +11,8 @@ namespace updraft::fleet_ui {
 // it stays here, readable only by its owner, and the fleet server is never told.
 class UPDRAFT_FLEET_UI_EXPORT ScriptNames {
 public:
-    static constexpr int kMost = 500, kLongest = 80;
+    static constexpr int kMost = 500;
+    static constexpr int kLongest = 80;
     void keepIn(const QString &file);                               // without a file they last as long as the console
     void remember(const QString &command, const QString &name);
     QString of(const QString &command) const;                       // "" for one that was sent from elsewhere

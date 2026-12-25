@@ -13,11 +13,21 @@ Item {
     required property string tags
     required property string software
     required property string lastSeen
+    required property string seenAt
     required property string compliance
     required property int complianceTone
     required property bool chosen
     property var columns: []
     property bool ring: false
+    property string tip            // about the cell under the pointer: all of what is cut off, or the exact time
+    property real tipAt: 0
+    property int tipColumn: -1
+    function tell(column: int, about: string, at: real): void {
+        if (about === "" && column !== tipColumn) return;   // another cell speaks by now
+        tipColumn = column;
+        tipAt = at;
+        tip = about;
+    }
     signal picked(int how)
     signal menuAsked(real x, real y)
     implicitHeight: Theme.slim
@@ -66,6 +76,9 @@ Item {
                 required property var modelData
                 readonly property int tone: row.toneOf(modelData.column)
                 readonly property bool marked: tone > 0 && words.text !== ""
+                readonly property bool under: over.hovered && over.point.position.x - 34 >= x && over.point.position.x - 34 < x + width
+                readonly property string about: !under ? "" : modelData.column === MachinesDesk.LastSeen ? row.seenAt : words.truncated ? words.text : ""
+                onAboutChanged: row.tell(modelData.column, about, 34 + x)
                 width: modelData.width
                 height: row.height
                 Rectangle { visible: cell.marked; width: 7; height: 7; anchors.verticalCenter: parent.verticalCenter; color: Theme.tones[cell.tone] }

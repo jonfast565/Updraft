@@ -29,10 +29,12 @@ T.ApplicationWindow {
     readonly property bool onSettings: desk.place === ConsoleDesk.Settings
     readonly property bool shelves: onSoftware && desk.configured && !desk.adding && (desk.software.view === SoftwareDesk.Catalogue || desk.software.view === SoftwareDesk.Installed)   // it takes the room
     function find(): void {
-        if (win.shelves) return software.find();
+        if (win.shelves || win.onSoftware && desk.configured && !desk.adding && desk.software.view === SoftwareDesk.Assigned) return software.find();
         if (win.onJoining) return joining.find();
         if (win.onMachineSettings) return machineSettings.find();
-        desk.place = ConsoleDesk.Machines;
+        if (win.onRollouts && desk.configured && rollouts.find() || win.onScripts && desk.configured && scripts.find() || win.onCompliance && desk.configured && rules.find()) return;
+        if (win.onAccounts && desk.configured && accounts.find() || desk.place === ConsoleDesk.Activity && activity.find()) return;
+        desk.place = ConsoleDesk.Machines;   // a page with nothing to search
         desk.machinesView = ConsoleDesk.AllMachines;
         table.find();
     }
@@ -69,12 +71,12 @@ T.ApplicationWindow {
             FleetState { anchors { fill: parent; topMargin: Theme.header + Theme.control; bottomMargin: message.visible ? message.height : 0 } visible: table.visible && !table.some; desk: win.desk },
             JoiningList { id: joining; anchors { fill: parent; bottomMargin: message.visible ? message.height : 0 } visible: win.onJoining; desk: win.desk.joining },
             SettingPlaces { anchors { fill: parent; bottomMargin: message.visible ? message.height : 0 } visible: win.onMachineSettings; desk: win.desk.machineSettings },
-            RolloutList { anchors { fill: parent; bottomMargin: message.visible ? message.height : 0 } visible: win.onRollouts; desk: win.desk.rollouts },
+            RolloutList { id: rollouts; anchors { fill: parent; bottomMargin: message.visible ? message.height : 0 } visible: win.onRollouts; desk: win.desk.rollouts },
             SoftwareList { id: software; anchors { fill: parent; bottomMargin: message.visible ? message.height : 0 } visible: win.onSoftware; desk: win.desk.software; configured: win.desk.configured; adding: win.desk.adding; onAddAsked: on => win.desk.adding = on; onIdeAsked: win.desk.openIde() },
             SettingsList { anchors { fill: parent; bottomMargin: message.visible ? message.height : 0 } visible: win.onSettings; desk: win.desk.settings },
-            RuleList { anchors { fill: parent; bottomMargin: message.visible ? message.height : 0 } visible: win.onCompliance; desk: win.desk.compliance },
-            ScriptsList { anchors { fill: parent; bottomMargin: message.visible ? message.height : 0 } visible: win.onScripts; desk: win.desk.scripts },
-            AccountsList { anchors { fill: parent; bottomMargin: message.visible ? message.height : 0 } visible: win.onAccounts; desk: win.desk.accounts }
+            RuleList { id: rules; anchors { fill: parent; bottomMargin: message.visible ? message.height : 0 } visible: win.onCompliance; desk: win.desk.compliance },
+            ScriptsList { id: scripts; anchors { fill: parent; bottomMargin: message.visible ? message.height : 0 } visible: win.onScripts; desk: win.desk.scripts },
+            AccountsList { id: accounts; anchors { fill: parent; bottomMargin: message.visible ? message.height : 0 } visible: win.onAccounts; desk: win.desk.accounts }
         ]
         detail: Item {
             anchors { fill: parent; bottomMargin: message.visible ? message.height : 0 }
@@ -91,7 +93,7 @@ T.ApplicationWindow {
             CommandPane { anchors.fill: parent; visible: win.onRollouts && space.listShown && win.desk.rollouts.view === RolloutsDesk.Commands; desk: win.desk.rollouts.commands }
             WaitingPane { anchors.fill: parent; visible: win.onRollouts && space.listShown && win.desk.rollouts.view === RolloutsDesk.Waiting; desk: win.desk.rollouts.commands }
             ScriptsPane { anchors.fill: parent; visible: win.onScripts && space.listShown; desk: win.desk.scripts }
-            ActivityPane { anchors.fill: parent; visible: win.desk.place === ConsoleDesk.Activity; desk: win.desk.activity }
+            ActivityPane { id: activity; anchors.fill: parent; visible: win.desk.place === ConsoleDesk.Activity; desk: win.desk.activity }
             SettingsPane { anchors.fill: parent; visible: win.onSettings; desk: win.desk; onColorsAsked: colors.open() }
             RulePane { anchors.fill: parent; visible: win.onCompliance && space.listShown; desk: win.desk.compliance }
             AccountPane { anchors.fill: parent; visible: win.onAccounts && space.listShown && win.desk.accounts.view === AccountsDesk.SigningIn; desk: win.desk.accounts; onLinkAsked: accountSheets.link() }

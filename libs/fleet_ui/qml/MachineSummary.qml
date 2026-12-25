@@ -5,7 +5,7 @@ import Updraft.Style
 Column {
     id: view
     required property MachineDetail one
-    UText { visible: !view.one.known; x: Theme.pad; topPadding: 10; text: qsTr("Loading"); color: Theme.muted }
+    UText { visible: !view.one.known && view.one.stale === ""; x: Theme.pad; topPadding: 10; text: qsTr("Loading"); color: Theme.muted }
     GroupHeading { visible: note.visible; text: qsTr("Note") }
     USelectable { id: note; visible: text !== ""; x: Theme.pad; width: parent.width - 2 * x; text: view.one.note; bottomPadding: 6 }
     GroupHeading { visible: tags.visible; text: qsTr("Tags") }

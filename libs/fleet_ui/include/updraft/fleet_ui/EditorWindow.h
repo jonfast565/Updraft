@@ -15,6 +15,7 @@ class UPDRAFT_FLEET_UI_EXPORT EditorWindow : public QObject {
 public:
     explicit EditorWindow(ConsoleDesk *console, QObject *parent = nullptr);
     ~EditorWindow() override;
+    void keepIn(QSettings *settings) { m_settings = settings; }   // where it was, before it is made; outlives this
     EditorTabs *tabs();                                 // makes the window
     ScriptEditorDesk *desk() { return tabs()->desk(); } // of the script in front
     QQuickWindow *window();
@@ -24,6 +25,7 @@ private:
     void make();
     void show();
     ConsoleDesk *m_console;
+    QSettings *m_settings = nullptr;
     std::unique_ptr<EditorTabs> m_tabs;                 // before the window, which reads it
     std::unique_ptr<QQuickWindow> m_window;
 };

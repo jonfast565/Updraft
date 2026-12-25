@@ -72,7 +72,7 @@ public:
         window.desk()->software()->keepIn(&settings);
         window.desk()->setRolloutPlans(&plans);
         window.desk()->packager()->setSettings(&settings);
-        window.setIdeSettings(&settings);
+        window.keepIn(&settings);
         window.restoreView(settings);
         Presence presence(&settings);
         presence.serve(&core, &window);

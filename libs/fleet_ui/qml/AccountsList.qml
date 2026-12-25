@@ -6,6 +6,12 @@ import Updraft.Style
 Item {
     id: side
     required property AccountsDesk desk
+    function find(): bool {
+        if (!seek.visible) return false;
+        seek.forceActiveFocus(Qt.ShortcutFocusReason);
+        seek.selectAll();
+        return true;
+    }
     readonly property bool signing: desk.view === AccountsDesk.Signing
     readonly property SignersDesk signers: desk.signers
     Item {

@@ -6,6 +6,12 @@ import Updraft.Style
 Item {
     id: side
     required property ComplianceDesk desk
+    function find(): bool {
+        if (!search.visible) return false;
+        search.forceActiveFocus(Qt.ShortcutFocusReason);
+        search.selectAll();
+        return true;
+    }
     Item {
         id: header
         width: parent.width

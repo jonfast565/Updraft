@@ -372,6 +372,10 @@ void ConsoleDesk::saveView(QSettings &to) const
     m_machines.saveView(to);
     m_software.saveView(to);
     m_sending.saveView(to);
+    to.setValue("rollouts/view", m_rollouts.view());
+    to.setValue("scripts/kind", m_scripts.kind());
+    to.setValue("compliance/view", m_compliance.view());
+    to.setValue("activity/view", m_activity.view());
 }
 
 void ConsoleDesk::restoreView(const QSettings &from)
@@ -381,6 +385,10 @@ void ConsoleDesk::restoreView(const QSettings &from)
     setMachinesView(from.value("machines/view").toInt());
     m_software.restoreView(from);
     m_sending.restoreView(from);
+    m_rollouts.setView(from.value("rollouts/view", m_rollouts.view()).toInt());
+    m_scripts.setKind(from.value("scripts/kind", m_scripts.kind()).toInt());
+    m_compliance.setView(from.value("compliance/view", m_compliance.view()).toInt());
+    m_activity.setView(from.value("activity/view", m_activity.view()).toInt());
     setPlace(from.value("console/place").toInt());   // not Accounts: nobody is signed in yet
 }
 

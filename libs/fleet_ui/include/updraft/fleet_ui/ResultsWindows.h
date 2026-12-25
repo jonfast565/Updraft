@@ -15,6 +15,7 @@ class UPDRAFT_FLEET_UI_EXPORT ResultsWindows : public QObject {
 public:
     ResultsWindows(QtFleetClient *client, ResultsDesk *desk, QObject *parent = nullptr);
     ~ResultsWindows() override;
+    void keepIn(QSettings *settings) { m_settings = settings; }     // where they were; outlives this
     int count() const { return int(m_open.size()); }
     ResultsBoard *board() const { return m_open.empty() ? nullptr : &m_open.back()->board; }          // of the newest
     QQuickWindow *window() const { return m_open.empty() ? nullptr : m_open.back()->window.get(); }
@@ -30,6 +31,7 @@ private:
     void drop(const One *one);
     QtFleetClient *m_client;
     ResultsDesk *m_desk;
+    QSettings *m_settings = nullptr;
     std::vector<std::unique_ptr<One>> m_open;
 };
 

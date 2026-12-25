@@ -160,10 +160,10 @@ void ConsoleCore::findMachines(const QString &where, Found done)
     });
 }
 
-void ConsoleCore::loadMachine(const QString &id, std::function<void(const QJsonObject &)> detail, std::function<void(const QString &, const QJsonArray &)> history)
+void ConsoleCore::loadMachine(const QString &id, std::function<void(const QJsonObject &)> detail, std::function<void(const QString &, const QJsonArray &)> history, std::function<void()> failed)
 {
-    m_client->poll(QStringLiteral("/admin/machines/%1").arg(id), [detail = std::move(detail)](int status, const QJsonObject &body) {
-        if (status == 200) detail(body);
+    m_client->poll(QStringLiteral("/admin/machines/%1").arg(id), [detail = std::move(detail), failed = std::move(failed)](int status, const QJsonObject &body) {
+        status == 200 ? detail(body) : failed();
     });
     for (const QString &metric : MachineMetrics::all())
         m_client->poll(QStringLiteral("/admin/machines/%1?history=%2").arg(id, metric), [history, metric](int status, const QJsonObject &body) {

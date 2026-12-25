@@ -193,7 +193,8 @@ public:
     }
 
     // What can't be asked for is not shown as if it were how things are.
-    void aFailedFetchIsNotAnOldList()
+    // What was there stays, and says that it is old; what never came is not shown as nothing.
+    void aFailedFetchSaysHowOldTheListIs()
     {
         auto w = std::make_unique<ScriptWorld>();
         ScriptsDesk *d = w->desk()->scripts();
@@ -201,9 +202,19 @@ public:
         w->finish(a, ScriptWorld::kMac, 0);
         w->desk()->setPlace(ConsoleDesk::Scripts);
         UPDRAFT_TRY_COMPARE(d->list()->count(), 1, 10000);
+        REQUIRE(!QuickLook::item(w->w(), "stale"));
         w->owned.reset();
         d->retry();
+        UPDRAFT_TRY(QuickLook::text(w->w(), "stale").startsWith("Not updated since "), 20000);
+        UPDRAFT_COMPARE(d->list()->count(), 1);
+        REQUIRE(QuickLook::enabled(w->w(), "staleRetry"));
+        w->look("scripts-6-old");
+        d->setSearch("zzz");
+        UPDRAFT_COMPARE(d->state(), int(ScriptsDesk::NoMatch));
+        d->setSearch({});
+        d->showMachine(ScriptWorld::kPc);                              // of which nothing is known
         UPDRAFT_TRY_COMPARE(d->state(), int(ScriptsDesk::Failed), 20000);
+        UPDRAFT_COMPARE(d->stale(), QString());
         UPDRAFT_COMPARE(d->list()->count(), 0);
         REQUIRE(QuickLook::item(w->w(), "noScripts"));
         w->look("scripts-6-failed");
@@ -407,7 +418,7 @@ public:
 UPDRAFT_CASE(TstScriptsQuick, thePageShowsTheScriptTheOutputAndWhoseTextItIs)
 UPDRAFT_CASE(TstScriptsQuick, aScriptIsKnownByItsName)
 UPDRAFT_CASE(TstScriptsQuick, jobsAreStoppedAndPausedTogether)
-UPDRAFT_CASE(TstScriptsQuick, aFailedFetchIsNotAnOldList)
+UPDRAFT_CASE(TstScriptsQuick, aFailedFetchSaysHowOldTheListIs)
 UPDRAFT_CASE(TstScriptsQuick, aCommandsOutputIsOnTheRolloutsPage)
 UPDRAFT_CASE(TstScriptsQuick, aScriptIsSentAgainOnlyThroughItsReview)
 UPDRAFT_CASE(TstScriptsQuick, aScriptGetsTimesOfItsOwn)

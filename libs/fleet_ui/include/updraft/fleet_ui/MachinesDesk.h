@@ -33,6 +33,7 @@ class UPDRAFT_FLEET_UI_EXPORT MachinesDesk : public QObject {
     Q_PROPERTY(QString condition READ condition NOTIFY filtered FINAL)
     Q_PROPERTY(QString found READ found NOTIFY filtered FINAL)                     // what the condition found, or is wrong with it
     Q_PROPERTY(bool wrong READ wrong NOTIFY filtered FINAL)
+    Q_PROPERTY(bool stale READ stale NOTIFY filtered FINAL)                        // the condition could not be asked for again: the answer before stands
     Q_PROPERTY(QVariantList filters READ filters NOTIFY filtered FINAL)            // [{key, text}] that are on, but the search
     Q_PROPERTY(int sortColumn READ sortColumn NOTIFY sorted FINAL)
     Q_PROPERTY(bool descending READ descending NOTIFY sorted FINAL)
@@ -77,6 +78,7 @@ public:
     QString condition() const { return m_typed; }
     QString found() const { return m_found; }
     bool wrong() const { return m_wrong; }
+    bool stale() const { return m_stale; }
     QVariantList filters() const;
     int sortColumn() const { return m_list.sortColumn(); }
     bool descending() const { return m_list.sortOrder() == Qt::DescendingOrder; }
@@ -92,6 +94,7 @@ public:
     Q_INVOKABLE void setValue(const QString &category, const QString &tag);
     Q_INVOKABLE void find(const QString &condition, bool now);                     // now: not after a pause in the typing
     Q_INVOKABLE QVariantMap completions(const QString &before) const;              // {items, prefix}: what may come next
+    Q_INVOKABLE void again() { judge(); }
     Q_INVOKABLE void clearFilter(const QString &key);
     Q_INVOKABLE void clearFilters();
     Q_INVOKABLE void open(const QString &id);                                      // this machine, whatever hides it now
@@ -128,7 +131,7 @@ private:
     QString asked() const;                                                         // the smart group and what was typed, as one condition
     void sortingChanged();
     void applyValues();
-    void setFound(const QString &text, bool wrong);
+    void setFound(const QString &text, bool wrong, bool stale = false);
     void follow();
     QStringList sleepers() const;
     QJsonObject machine(const QString &id) const { return m_machines.machineAt(m_machines.rowOfId(id)); }
@@ -143,7 +146,8 @@ private:
     QString m_search, m_status, m_group, m_tag, m_smart;
     QVariantMap m_values;                                                          // category: tag, or "-"
     QString m_typed, m_where, m_found;                                             // m_where: the condition the list is held to
-    bool m_wrong = false, m_searching = false, m_got = false;
+    QDateTime m_foundAt;                                                           // when the server last answered m_where
+    bool m_wrong = false, m_stale = false, m_searching = false, m_got = false;
     QStringList m_groups, m_tags;                                                  // in use, for the filters
     QStringList m_forgetting;
     std::function<QString()> m_askPath;

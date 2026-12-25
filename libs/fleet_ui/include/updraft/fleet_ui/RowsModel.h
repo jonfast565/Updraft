@@ -18,7 +18,7 @@ public:
     void put(const QList<QVariantMap> &rows);
     const QList<QVariantMap> &rows() const { return m_rows; }
     int count() const { return int(m_rows.size()); }
-    int rowOf(const QString &key) const;
+    Q_INVOKABLE int rowOf(const QString &key) const;
 
     int rowCount(const QModelIndex &parent = {}) const override { return parent.isValid() ? 0 : count(); }
     QVariant data(const QModelIndex &index, int role) const override;

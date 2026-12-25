@@ -11,6 +11,13 @@ T.AbstractButton {
     property bool selected: false
     property real progress: -1    // from 0, while something runs
     property bool ring: (ListView.view as UList)?.keyed ?? false
+    readonly property string whole: [name.truncated ? text : "", about.truncated ? line : ""].filter(s => s !== "").join("\n")   // of what is cut off
+    readonly property bool tells: hovered && whole !== ""
+    onTellsChanged: {
+        const list = ListView.view as UList;
+        if (list && tells) list.told = row;
+        else if (list && list.told === row) list.told = null;
+    }
     property alias lead: mark.data
     property alias tail: last.data
     implicitHeight: line === "" ? Theme.slim : Theme.row
@@ -32,8 +39,8 @@ T.AbstractButton {
         Column {
             anchors { left: mark.right; leftMargin: mark.width > 0 ? 9 : 0; right: last.left; rightMargin: 10; verticalCenter: parent.verticalCenter }
             spacing: 0
-            UText { width: parent.width; text: row.text; font.weight: Font.DemiBold; elide: Text.ElideRight; wrapMode: Text.NoWrap }
-            UText { width: parent.width; visible: text !== ""; text: row.line; font.pixelSize: Theme.small; color: Theme.tones[row.tone]; elide: Text.ElideRight; wrapMode: Text.NoWrap }
+            UText { id: name; width: parent.width; text: row.text; font.weight: Font.DemiBold; elide: Text.ElideRight; wrapMode: Text.NoWrap }
+            UText { id: about; width: parent.width; visible: text !== ""; text: row.line; font.pixelSize: Theme.small; color: Theme.tones[row.tone]; elide: Text.ElideRight; wrapMode: Text.NoWrap }
         }
         Row {
             id: last

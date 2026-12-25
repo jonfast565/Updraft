@@ -2,6 +2,7 @@
 #include "updraft/fleet_ui/DesktopDesk.h"
 #include "updraft/fleet_ui/TerminalDesk.h"
 #include "updraft/quick_style/Engine.h"
+#include "updraft/quick_style/WindowPlace.h"
 #include "updraft/ui_style/Icons.h"
 
 namespace updraft::fleet_ui {
@@ -24,6 +25,7 @@ SessionWindows::Open SessionWindows::make(CommandAction kind, const QString &mac
     const QVariant desk = terminal ? QVariant::fromValue(static_cast<TerminalDesk *>(o.desk.get())) : QVariant::fromValue(static_cast<DesktopDesk *>(o.desk.get()));
     o.window = quick_style::Engine::shared().window("Updraft.Fleet", terminal ? "TerminalMain" : "DesktopMain", {{QStringLiteral("desk"), desk}});
     o.window->setIcon(ui_style::fleetIcon());
+    quick_style::WindowPlace::keep(m_places, terminal ? "windows/terminal" : "windows/desktop", *o.window);
     connect(o.window.get(), &QWindow::activeChanged, o.desk.get(), [w = o.window.get(), d = o.desk.get()] { if (w->isActive()) d->lookedAt(); });
     return o;
 }
@@ -39,10 +41,7 @@ void SessionWindows::open(CommandAction kind, const QString &machine, const QStr
             if (!shown) QMetaObject::invokeMethod(this, [this, which] { m_open.erase(which); }, Qt::QueuedConnection);
         });
     }
-    QQuickWindow *w = it->second.window.get();
-    w->show();
-    w->raise();
-    w->requestActivate();
+    quick_style::WindowPlace::bring(*it->second.window);
 }
 
 SignDesk *SessionWindows::signing() const

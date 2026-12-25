@@ -1,6 +1,7 @@
 #include "updraft/ide_ui/IdeWindow.h"
 
 #include "updraft/quick_style/Engine.h"
+#include "updraft/quick_style/WindowPlace.h"
 #include "updraft/setup_ui/SetupWindow.h"
 #include "updraft/ui_style/Icons.h"
 
@@ -13,6 +14,7 @@ IdeWindow::IdeWindow(QSettings *settings, QObject *parent)
     : QObject(parent), m_tabs(settings), m_window(quick_style::Engine::shared().window("Updraft.Ide", "IdeMain", {{QStringLiteral("docs"), QVariant::fromValue(&m_tabs)}}))
 {
     m_window->setIcon(ui_style::ideIcon());
+    quick_style::WindowPlace::keep(settings, "windows/ide", *m_window);
     connect(m_window.get(), SIGNAL(quitAsked()), this, SIGNAL(quitRequested()));   // declared in the QML
     connect(&m_tabs, &IdeTabs::previewEnding, this, [this](const IdeDesk *desk) { if (desk == m_previewed) m_preview.reset(); });
     connect(&m_tabs, &IdeTabs::previewMade, this, &IdeWindow::showPreview);
@@ -23,9 +25,7 @@ IdeWindow::~IdeWindow() = default;
 
 void IdeWindow::show()
 {
-    m_window->show();
-    m_window->raise();
-    m_window->requestActivate();
+    quick_style::WindowPlace::bring(*m_window);
 }
 
 void IdeWindow::showPreview(IdeDesk *desk)
