@@ -20,6 +20,7 @@ using Op = fleet::AccountChange::Op;
 MachineAccounts::MachineAccounts(ConsoleCore *core, QObject *parent) : QObject(parent), m_core(core), m_settings(core->client()), m_rows({"name", "line", "end", "ticked", "tone"})
 {
     connect(&m_settings, &FleetSettings::machineLoaded, this, &MachineAccounts::changed);
+    connect(&m_settings, &FleetSettings::said, core, &ConsoleCore::showNotice);
 }
 
 void MachineAccounts::show(const QString &machine, const QJsonObject &report, const QJsonArray &terms)
@@ -154,10 +155,12 @@ QString MachineAccounts::letTitle() const { return tr("Let %1 become administrat
 
 void MachineAccounts::setAhead(std::optional<int> minutes)
 {
-    base::Json now = base::Json::Object{};
-    for (const auto &[name, most] : ahead().object()) if (name != m_chosen.toStdString()) now.set(name, most);
-    if (minutes) now.set(m_chosen.toStdString(), *minutes);
-    emit m_core->settingWanted(m_machine, kAhead, now);
+    m_settings.freshOf(m_machine, kAhead, [this, minutes, account = m_chosen.toStdString(), machine = m_machine](const base::Json &now) {
+        base::Json value = base::Json::Object{};
+        for (const auto &[name, most] : now.object()) if (name != account) value.set(name, most);
+        if (minutes) value.set(account, *minutes);
+        emit m_core->settingWanted(machine, kAhead, value);
+    });
 }
 
 void MachineAccounts::let()
@@ -168,7 +171,7 @@ void MachineAccounts::let()
 void MachineAccounts::choose(const QString &name)
 {
     m_chosen = name;
-    if (m_settings.machineId() != m_machine && m_core->sorting()->whyNotSign().isEmpty()) m_settings.loadMachine(m_machine);
+    if (m_core->sorting()->whyNotSign().isEmpty()) m_settings.loadMachine(m_machine);
     rebuild();
 }
 

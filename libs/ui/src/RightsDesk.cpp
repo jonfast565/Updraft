@@ -90,6 +90,7 @@ QString RightsDesk::line() const
         return tr("Administrator for %1 more").arg(h >= 48 ? tr("%1 days").arg(h / 24) : m > 120 ? tr("%1 h %2 min").arg(h).arg(m % 60) : howLong(m));
     }
     if (m_now["doing"].asBool()) return tr("You are being made an administrator.");
+    if (!canBecome() && !canAsk()) return reasonText(m_now["why_not"].asString());
     return canBecome() ? tr("You may administer this computer for a time.") : tr("Somebody has to allow it.");
 }
 
@@ -170,7 +171,10 @@ QString RightsDesk::reasonText(const std::string &code)
 {
     static const std::map<std::string, QString> words{{"off", tr("An administrator has switched this off.")}, {"too-many", tr("There were too many requests today.")}, {"too-long", tr("That is longer than allowed.")},
                                                       {"unchanged", tr("You are an administrator already.")}, {"no-admin-group", tr("This computer has no group of administrators.")}, {"rights-ending", tr("The last time is just ending. Try again in a moment.")},
-                                                      {"note", tr("The reason has something in it that can't be sent.")}, {"no-rights", tr("They are over already.")}};
+                                                      {"note", tr("The reason has something in it that can't be sent.")}, {"no-rights", tr("They are over already.")},
+                                                      {"not-local", tr("Your account is not one of this computer's own.")}, {"system-account", tr("The system's own accounts stay as they are.")}, {"admin-unknown", tr("Whether you are an administrator can't be told here.")},
+                                                      {"not-listed", tr("You are no longer allowed to do this without asking.")}, {"busy", tr("Somebody else is being made an administrator. Try again in a moment.")}, {"reason", tr("Say what for.")}, {"note-missing", tr("Say what for.")},
+                                                      {"account-locked", tr("Your account is locked.")}, {"rights", tr("That length can't be asked for.")}, {"failed", tr("The system did not allow the change.")}};
     if (code.empty()) return {};
     const auto it = words.find(code);
     return it == words.end() ? tr("That did not work.") : it->second;

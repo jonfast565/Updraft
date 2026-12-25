@@ -17,9 +17,9 @@ constexpr int kOk = 0, kFail = 1, kUsage = 2;
 int fail(const std::string &why) { std::cerr << "error: " << why << "\n"; return kFail; }
 }
 
-std::string Cosign::pushProblem(const updraft::Trust &trust, CommandAction action, const std::string &secretKey, bool cosign)
+std::string Cosign::pushProblem(const updraft::Trust &trust, CommandAction action, const std::string &secretKey, bool cosign, bool longer)
 {
-    const std::string why = Rights::signingProblem(trust, action, KeyFingerprint::of(CommandSigner::publicKeyOf(secretKey)), cosign);
+    const std::string why = Rights::signingProblem(trust, action, KeyFingerprint::of(CommandSigner::publicKeyOf(secretKey)), cosign, longer);
     return why.ends_with("needs two signatures.") ? why + " Add --cosign to leave it waiting for the second person." : why;
 }
 

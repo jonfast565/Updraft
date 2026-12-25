@@ -646,7 +646,7 @@ public:
     {
         Bench b;
         b.two();
-        b.report(kHall, "Hall", Json(Json::Object{}), *Json::parse(R"({"type":"accounts","machine":")" + kHall + R"(","report":{"accounts":[{"name":"anna","enabled":"yes","admin":"no"},{"name":"it","enabled":"yes","admin":"yes"}]}})"));
+        b.report(kHall, "Hall", Json(Json::Object{}), *Json::parse(R"({"type":"accounts","machine":")" + kHall + R"(","report":{"accounts":[{"name":"anna","enabled":"yes","admin":"no"},{"name":"bob","enabled":"yes","admin":"no"},{"name":"it","enabled":"yes","admin":"yes"}]}})"));
         b.desk()->openMachine(q(kHall));
         MachineDetail *one = b.desk()->machines()->detail();
         UPDRAFT_TRY(one->accounts()->told(), 10000);
@@ -669,6 +669,29 @@ public:
         UPDRAFT_TRY(b.settings()->waiting() == 0, 10000);
         const Json files = b.report(kHall, "Hall")["settings"];
         REQUIRE(std::any_of(files.array().begin(), files.array().end(), [](const Json &o) { return base::Text::contains(o["file"].asString(), "self_service") && base::Text::contains(o["file"].asString(), "anna"); }));
+
+        // The next one is added to what is there by then, and who was taken off doesn't come back with somebody else.
+        const auto next = [&](const char *account, const char *act) {
+            b.desk()->openMachine(q(kHall));
+            UPDRAFT_TRY(one->accounts()->told(), 10000);
+            one->setTab(MachineDetail::Accounts);
+            QuickLook::settle();
+            b.click(QStringLiteral("account-") + account);
+            b.click(QStringLiteral("accountAct-") + act);
+            if (act == std::string("let")) b.click("yes");
+            UPDRAFT_TRY(b.shown("toSign"), 10000);
+            const QString value = b.settings()->signing()->rows()[0]["value"].toString();
+            b.click("yes");
+            UPDRAFT_TRY(b.settings()->waiting() == 0 && !b.shown("toSign"), 10000);
+            return value;
+        };
+        QString value = next("bob", "let");
+        REQUIRE_MESSAGE((value.contains("anna") && value.contains("bob")), qPrintable(value));
+        value = next("anna", "unlet");
+        REQUIRE_MESSAGE((!value.contains("anna") && value.contains("bob")), qPrintable(value));
+        next("bob", "unlet");
+        value = next("bob", "let");
+        REQUIRE_MESSAGE((!value.contains("anna") && value.contains("bob")), qPrintable(value));
     }
 
 };

@@ -36,7 +36,7 @@ class UPDRAFT_UI_EXPORT RightsDesk : public QObject {
     Q_PROPERTY(QString whyNotSend READ whyNotSend NOTIFY changed FINAL)
 public:
     RightsDesk(PortalLink *link, notify::Notifier *notifier, QObject *parent = nullptr);
-    bool shown() const { return running() || canBecome() || canAsk(); }
+    bool shown() const { return running() || canBecome() || canAsk() || (idle() && !m_now["why_not"].asString().empty()); }
     QString line() const;
     int tone() const;
     bool running() const { return m_now["state"].isString(); }

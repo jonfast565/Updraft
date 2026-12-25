@@ -295,7 +295,10 @@ public:
         const bool cosign = m_p.isSet("cosign");
         const auto trust = TrustOption::find(m_p, TrustOption::fromServer(m_p.value("server")), &why);
         const std::string account = trust ? TrustOption::accountOf(*trust, key.key) : std::string();
-        if (trust) why = Cosign::pushProblem(*trust, *action, key.key, cosign);
+        updraft::fleet::Command lasts;
+        lasts.action = *action;
+        lasts.localAccount = account_;
+        if (trust) why = Cosign::pushProblem(*trust, *action, key.key, cosign, lasts.unusuallyLong());
         // the snapshot is waited for here, which a second person's review could make take hours
         if (why.empty() && guarded && cosign) why = "--snapshot-first can't be used with --cosign: push the snapshot on its own, then this command";
         if (why.empty() && guarded) why = Cosign::pushProblem(*trust, CommandAction::Vm, key.key, false);

@@ -108,6 +108,16 @@ void FleetSettings::loadMachine(const QString &id, By by)
     }, [this, by](const QString &why) { if (by == By::Person) emit said(why, Tone::Danger); });
 }
 
+void FleetSettings::freshOf(const QString &machine, const QString &path, std::function<void(const Json &)> then)
+{
+    ask(kPath + QStringLiteral("/machines/") + machine, By::Person, [this, machine, path, then = std::move(then)](const Json &body) {
+        m_machineId = machine;
+        m_machine = body;
+        emit machineLoaded(machine);
+        then(body["settings"][path.toStdString()]["value"]);
+    }, [this](const QString &why) { emit said(why, Tone::Danger); });
+}
+
 QString FleetSettings::noteFor(const Json &machine, const QString &path)
 {
     const Json &seen = machine["seen"];

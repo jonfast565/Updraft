@@ -269,9 +269,10 @@ BuiltCommand SendDesk::build() const
     const auto key = keys::SigningKey::load(m_key.key());
     if (!key.ok()) return {std::nullopt, key.error};
     const Trust &trust = m_core->fleetTrust()->trust();   // without a file in it, sending says what is missing
-    const std::string why = trust.file() ? fleet::Rights::signingProblem(trust, m_form->action(), KeyFingerprint::of(keys::SigningKey::publicKeyOf(key.key)), second()) : std::string();
-    if (!why.empty()) return {std::nullopt, why};
     BuiltCommand built = m_form->build(o);
+    if (!built.command) return built;
+    const std::string why = trust.file() ? fleet::Rights::signingProblem(trust, m_form->action(), KeyFingerprint::of(keys::SigningKey::publicKeyOf(key.key)), second(), built.command->unusuallyLong()) : std::string();
+    if (!why.empty()) return {std::nullopt, why};
     return second() ? fleet::CommandBuilder::cosigned(std::move(built)) : built;
 }
 

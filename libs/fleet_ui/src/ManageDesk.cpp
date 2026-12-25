@@ -20,6 +20,7 @@ ManageDesk::ManageDesk(ConsoleCore *core, const QString &machine, const QString 
 {
     m_tick.setInterval(1000);
     connect(&m_settings, &FleetSettings::machineLoaded, this, &ManageDesk::showPeoples);
+    connect(&m_settings, &FleetSettings::said, core, &ConsoleCore::showNotice);
     connect(&m_tick, &QTimer::timeout, this, &ManageDesk::showStats);
     connect(&m_log, &ManageLog::enough, this, [this](std::uint32_t id) { if (m_live) m_session->finishLog(id); });
     connect(&m_log, &ManageLog::wanted, this, [this] { if (m_live) m_log.asked(m_session->readLog(m_log.filter())); });
@@ -194,12 +195,12 @@ void ManageDesk::letPeople(bool on)
     if (!s || !m_services.peoplesAct()[QStringLiteral("why")].toString().isEmpty()) return;
     const QString name = QString::fromStdString(fleet::SignerLabel::revealed(s->name));
     const auto go = [this, on, id = QString::fromStdString(s->name)] {
-        QStringList names = m_services.peoples();
-        names.removeAll(id);
-        if (on) names << id;
-        base::Json value = base::Json::Array{};
-        for (const QString &n : std::as_const(names)) value.push(n.toStdString());
-        emit m_core->settingWanted(m_machine, QStringLiteral("self_service.services"), value);
+        m_settings.freshOf(m_machine, QStringLiteral("self_service.services"), [this, on, id = id.toStdString(), machine = m_machine](const base::Json &now) {
+            base::Json value = base::Json::Array{};
+            for (const base::Json &n : now.array()) if (n.asString() != id) value.push(n);
+            if (on) value.push(id);
+            emit m_core->settingWanted(machine, QStringLiteral("self_service.services"), value);
+        });
     };
     sure()->ask({(on ? tr("Let people restart %1 on %2?") : tr("Don't let people restart %1 on %2?")).arg(name, m_name),
                  on ? tr("Whoever sits there can then restart it in Updraft, without being an administrator. You sign this next.") : tr("You sign this next."), on ? tr("Let them") : tr("Don't let them")}, go);

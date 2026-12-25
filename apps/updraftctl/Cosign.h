@@ -26,7 +26,7 @@ public:
     int decline() const;
 
     // Why machines would not take this push ("" = they would).
-    static std::string pushProblem(const updraft::Trust &trust, updraft::fleet::CommandAction action, const std::string &secretKey, bool cosign);
+    static std::string pushProblem(const updraft::Trust &trust, updraft::fleet::CommandAction action, const std::string &secretKey, bool cosign, bool longer = false);
     // Signs `c` first and leaves it waiting on the server.
     static int pushFirst(const Call &call, const updraft::fleet::Command &c, const std::string &secretKey, bool dryRun);
     static std::int64_t highestWaitingSerial(const updraft::base::Json &answer, const std::string &account);   // in GET /admin/pending

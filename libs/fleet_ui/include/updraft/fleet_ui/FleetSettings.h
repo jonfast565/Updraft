@@ -45,6 +45,8 @@ public:
 
     // One machine as the server knows it: GET /admin/machine-settings/machines/<id>. `machineLoaded` when it is there.
     void loadMachine(const QString &id, By by = By::Person);
+    // For a change to what is there: a list is written back whole, so it is asked for at that moment and never taken from an older answer.
+    void freshOf(const QString &machine, const QString &path, std::function<void(const base::Json &value)> then);
     const base::Json &machine() const { return m_machine; }
     const QString &machineId() const { return m_machineId; }
     // What became of a setting there: "", "Locked there", "Not possible there".
