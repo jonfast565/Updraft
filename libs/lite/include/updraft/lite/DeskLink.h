@@ -30,8 +30,11 @@ public:
     void goodbye();                                        // the last messages, and that it leaves: one attempt, and another
 
 private:
-    static constexpr std::size_t kLeast = 4 * 1024, kFirst = 8 * 1024, kMost = 128 * 1024;
-    static constexpr std::uint64_t kQuick = 1500, kSlow = 3000;
+    static constexpr std::size_t kLeast = 4 * 1024;
+    static constexpr std::size_t kFirst = 8 * 1024;
+    static constexpr std::size_t kMost = 128 * 1024;
+    static constexpr std::uint64_t kQuick = 1500;
+    static constexpr std::uint64_t kSlow = 3000;
     base::Json body(int hold, bool bye) const;
     static bool final(int status) { return status == 400 || status == 401 || status == 403 || status == 404 || status == 406 || status == 409; }
 
