@@ -236,6 +236,7 @@ public:
             {"ended-by-viewer", [](Bench &b) { b.say(M::Bye{"done"}); }},
             {"ended-here", [](Bench &b) { b.screen.endUsed = true; b.round(); }},
             {"locked", [](Bench &b) { b.screen.trouble = "locked"; b.round(500); }},
+            {"capture", [](Bench &b) { b.screen.trouble = "view-unsupported"; b.round(500); }},
             {"timeout", [](Bench &b) { b.round(12001); }},
             {"expired", [](Bench &b) { for (int i = 0; i < 361; ++i) { b.round(10000); if (!b.s->over()) b.say(M::Ping{1}); } }},
             {"tampered", [](Bench &b) { b.s->received("nonsense", b.screen.time); }},

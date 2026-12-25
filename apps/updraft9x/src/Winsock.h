@@ -1,6 +1,7 @@
 #pragma once
 #include "updraft/lite/Host.h"
 
+#include <functional>
 #include <memory>
 #include <string>
 
@@ -10,7 +11,8 @@ namespace updraft::win9x {
 // without a network still starts the client.
 class Winsock {
 public:
-    static std::unique_ptr<lite::Stream> connect(const std::string &server, int port, int patience, std::string *why);
+    using GoOn = std::function<bool()>;    // asked many times a second while it waits; false: give up
+    static std::unique_ptr<lite::Stream> connect(const std::string &server, int port, int patience, GoOn goOn, std::string *why);
 };
 
 } // namespace updraft::win9x

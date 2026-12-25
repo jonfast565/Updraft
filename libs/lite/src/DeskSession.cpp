@@ -65,7 +65,15 @@ void DeskSession::tick(std::uint64_t now)
     if (m_live && now - m_heard > m_opt.quietRelease) release();
     if (now - m_checked < 400) return;
     m_checked = now;
-    if (!m_screen.problem(false).empty()) end("locked");
+    look();
+}
+
+// What can be shown now is looked at all the time, as the agent does it.
+bool DeskSession::look()
+{
+    const std::string why = m_screen.problem(false);
+    if (!why.empty()) end(why == "view-unsupported" ? "capture" : "locked");
+    return why.empty();
 }
 
 std::uint64_t DeskSession::left(std::uint64_t now) const
@@ -87,7 +95,7 @@ void DeskSession::welcome(std::uint64_t now)
 void DeskSession::draw(std::uint64_t now, int reading)
 {
     if (!m_live || over() || now < m_due || m_onTheWay.size() >= kFrames) return;
-    if (!m_screen.problem(false).empty()) return end("locked");      // looked at again for every picture
+    if (!look()) return;
     const bool other = m_tiles.look();
     if (!desk::Codecs::validSize(m_tiles.shape().width, m_tiles.shape().height)) return end("capture");
     if (std::exchange(m_welcome, false) || other) {

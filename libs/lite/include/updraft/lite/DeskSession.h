@@ -64,6 +64,7 @@ private:
     template <class Other> void on(const Other &) { end("protocol"); }   // what only a machine says
 
     void send(const desk::Wire::Any &m) { m_line.send(m_channel.seal(desk::Wire::encode(m))); }
+    bool look();                                   // false: it is over, the screen can't be shown now
     void notice(const char *code);                 // once
     void welcome(std::uint64_t now);
     void picture(std::string data, bool key, std::uint64_t now);

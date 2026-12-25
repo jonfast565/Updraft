@@ -3,6 +3,7 @@
 #include "Winsock.h"
 
 #include <algorithm>
+#include <utility>
 #include <windows.h>
 
 namespace updraft::win9x {
@@ -51,7 +52,7 @@ private:
 // A socket that never blocks for longer than it should.
 class Socket : public lite::Stream {
 public:
-    Socket(const Library &w, int patience) : m_w(w), m_patience(patience), m_s(w.socket(AF_INET, SOCK_STREAM, 0)) {}
+    Socket(const Library &w, int patience, Winsock::GoOn goOn) : m_w(w), m_patience(patience), m_goOn(std::move(goOn)), m_s(w.socket(AF_INET, SOCK_STREAM, 0)) {}
     ~Socket() override { if (m_s != INVALID_SOCKET) m_w.closesocket(m_s); }
 
     bool connect(unsigned long address, int port, std::string *why)
@@ -86,21 +87,26 @@ public:
 private:
     bool ready(bool writing) const
     {
-        fd_set ok, bad;
-        ok.fd_count = bad.fd_count = 1;
-        ok.fd_array[0] = bad.fd_array[0] = m_s;
-        const timeval limit{m_patience, 0};
-        return m_w.select(0, writing ? nullptr : &ok, writing ? &ok : nullptr, writing ? &bad : nullptr, &limit) > 0 && ok.fd_count > 0;   // `bad`: a connection that failed
+        for (const DWORD began = GetTickCount(); GetTickCount() - began < DWORD(m_patience) * 1000;) {
+            fd_set ok, bad;
+            ok.fd_count = bad.fd_count = 1;
+            ok.fd_array[0] = bad.fd_array[0] = m_s;
+            const timeval step{0, 20 * 1000};
+            if (const int n = m_w.select(0, writing ? nullptr : &ok, writing ? &ok : nullptr, writing ? &bad : nullptr, &step); n != 0) return n > 0 && ok.fd_count > 0;   // `bad`: a connection that failed
+            if (!m_goOn()) return false;
+        }
+        return false;
     }
 
     const Library &m_w;
     int m_patience;
+    Winsock::GoOn m_goOn;
     SOCKET m_s;
 };
 
 } // namespace
 
-std::unique_ptr<lite::Stream> Winsock::connect(const std::string &server, int port, int patience, std::string *why)
+std::unique_ptr<lite::Stream> Winsock::connect(const std::string &server, int port, int patience, GoOn goOn, std::string *why)
 {
     const Library *w = Library::get(why);
     if (!w) return nullptr;
@@ -110,7 +116,7 @@ std::unique_ptr<lite::Stream> Winsock::connect(const std::string &server, int po
         if (!found || found->h_addrtype != AF_INET || !found->h_addr_list[0]) { *why = "that name is not known"; return nullptr; }
         address = *reinterpret_cast<const unsigned long *>(found->h_addr_list[0]);
     }
-    auto s = std::make_unique<Socket>(*w, patience);
+    auto s = std::make_unique<Socket>(*w, patience, std::move(goOn));
     return s->connect(address, port, why) ? std::move(s) : nullptr;
 }
 

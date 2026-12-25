@@ -12,7 +12,7 @@ endif()
 include("${CMAKE_CURRENT_LIST_DIR}/../../cmake/LiteCore.cmake")
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 # The resource compiler does not say what it reads.
-set_source_files_properties(src/client.rc PROPERTIES OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/client.manifest")
+set_source_files_properties(src/client.rc PROPERTIES OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/client.manifest;${CMAKE_CURRENT_SOURCE_DIR}/src/share.h")
 set_source_files_properties(window/window.rc PROPERTIES OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/window/window.manifest;${CMAKE_CURRENT_SOURCE_DIR}/window/resource.h")
 
 option(UPDRAFT_WINDOWS31 "9x client: Windows 3.1 with Win32s" ON)
@@ -36,8 +36,10 @@ function(updraft_old_windows client window nt)
   endif()
   add_executable(${client} src/main.cpp src/Win9xHost.cpp src/Win9xHost.h src/BatchWrapper.cpp src/BatchWrapper.h src/NtFeatures.h src/NtSystem.cpp src/NtSystem.h
     src/NtWeb.cpp src/NtWeb.h src/NtSigner.cpp src/NtSigner.h src/NtService.cpp src/NtService.h src/SystemDll.h src/SystemProxy.cpp src/SystemProxy.h src/SystemRandom.cpp src/SystemRandom.h
-    src/Winsock.cpp src/Winsock.h src/WinComputer.cpp src/WinComputer.h src/WinRegistry.cpp src/TakeOver.cpp src/TakeOver.h src/Older.cpp src/client.rc)
-  target_link_libraries(${client} PRIVATE updraft_lite_core)
+    src/Winsock.cpp src/Winsock.h src/WinComputer.cpp src/WinComputer.h src/WinRegistry.cpp
+    src/WinScreen.cpp src/WinScreen.h src/WinInput.cpp src/WinInput.h src/ShareWindows.cpp src/ShareWindows.h src/share.h window/Look.h src/TakeOver.cpp src/TakeOver.h src/Older.cpp src/client.rc)
+  target_include_directories(${client} PRIVATE window)
+  target_link_libraries(${client} PRIVATE updraft_lite_core gdi32)
   target_compile_options(${client} PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-Wall;-Wextra;-Wno-cast-function-type>)
   add_executable(${window} WIN32 window/main.cpp window/MainWindow.cpp window/MainWindow.h window/ShelfView.cpp window/ShelfView.h window/AskDialog.cpp window/AskDialog.h window/Tray.cpp window/Tray.h
     window/ClientProcess.cpp window/ClientProcess.h window/resource.h window/Look.h window/window.rc src/NtSystem.cpp src/NtSystem.h src/Older.cpp)
