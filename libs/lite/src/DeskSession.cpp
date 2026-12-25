@@ -34,6 +34,7 @@ void DeskSession::on(const M::Ready &m)
 void DeskSession::on(const InputEvent &e)
 {
     if (!m_opt.control) return notice("view-only");
+    if (!std::exchange(m_saidCannot, true)) cannotHold();
     if (!m_screen.problem(true).empty()) return;
     if (!m_screen.inject(e)) return notice("input-refused");
     m_held.note(e);
@@ -41,6 +42,10 @@ void DeskSession::on(const InputEvent &e)
     if (e.kind == InputEvent::Kind::Button && e.down) ++m_clicks;
     if (e.kind == InputEvent::Kind::Text) m_characters += std::count_if(e.text.begin(), e.text.end(), [](char c) { return (c & 0xC0) != 0x80; });
 }
+
+// One thread does everything here: a hook would keep all input waiting while the screen is read, and what the system has of its own hides Escape,
+// which is the way out. So the person's mouse and keyboard go on working, and the viewer is told.
+void DeskSession::cannotHold() { send(M::Held{desk::LocalInput::Cannot}); }
 
 void DeskSession::on(const M::Ack &m)
 {

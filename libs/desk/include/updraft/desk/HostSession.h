@@ -161,7 +161,7 @@ private:
     std::shared_ptr<MacroPlayer> m_player;        // changed under m_macroLock and m_playerLock, so either is enough to read it
     std::mutex m_playerLock;                      // held only for a moment: end() may come from the macro's own thread
     std::thread m_macroThread;
-    std::atomic<bool> m_macroRunning{false}, m_silent{false};
+    std::atomic<bool> m_macroRunning{false}, m_macroPaused{false}, m_silent{false};
     std::atomic<bool> m_toldViewOnly{false};
     std::thread m_thread;
 };

@@ -142,7 +142,7 @@ void HostSession::holdLocal()
         const std::lock_guard lock(m_lock);
         there = !m_released;
     }
-    const bool want = there && m_holdWish;
+    const bool want = there && m_holdWish && !m_macroPaused;
     LocalInput now = LocalInput::Free;
     if (want || m_holding) now = m_desktop.holdLocal(want);
     m_holding = want;
@@ -326,6 +326,7 @@ void HostSession::on(const M::PlayMacro &m)
     const std::lock_guard lock(m_macroLock);
     m_desktop.releaseAll();
     const auto tell = [this](const MacroPlayer::Progress &p) {
+        m_macroPaused = p.running && p.paused;   // it waits for the person there, who needs the mouse to go on
         send(M::MacroState{p.running, p.paused, std::uint32_t(p.steps), std::uint32_t(p.of), p.reason});
         if (m_events.macro) m_events.macro(p);
     };

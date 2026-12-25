@@ -51,6 +51,7 @@ Not refused, only warned about where files are made: an action in `require_cosig
 | `grant` | [letting software in](software-portal.md#grants) | no | yes |
 | `activation` | licence answers for setup programs (phase 4) | activation server | no |
 | `command:<action>` | signing that command | no | yes |
+| `unlimited-time` | with the right for the command: sessions of more than 480 minutes, and administrator rights for more than 7 days or for good. The machine checks it | no | yes |
 
 A service account holds a subset of {`software`, `policy`, `settings`}, or exactly {`release`}, or exactly {`activation`}. There is no right that means everything. One table in the code (`fleet::Rights`) lists every action with its right and who may hold it; a test fails for an action that is not in it.
 

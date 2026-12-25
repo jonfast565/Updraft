@@ -6,6 +6,7 @@
 
 #include "updraft/base/Text.h"
 #include "updraft/desk/KeyMap.h"
+#include "updraft/desk/LocalHold.h"
 #include "updraft/desk/Pixels.h"
 #include "updraft/desk/PointerPack.h"
 
@@ -23,6 +24,7 @@
 #include <X11/extensions/Xrandr.h>
 #endif
 #ifdef UPDRAFT_DESK_XI
+#include <X11/extensions/XInput.h>
 #include <X11/extensions/XInput2.h>
 #endif
 
@@ -33,6 +35,8 @@
 #include <atomic>
 #include <cmath>
 #include <cstring>
+#include <functional>
+#include <map>
 #include <mutex>
 #include <optional>
 #include <set>
@@ -286,9 +290,19 @@ private:
 #ifdef UPDRAFT_DESK_XI
 // The person's own input: raw events, listened for on every device but XTest's own (Xlib does not say reliably which
 // device a raw event came from, so ours are never asked for). Only that something happened is noted, never what.
-class LocalInput {
+// Held, those devices are grabbed: the X server takes a grabbed one off the pointer and keyboard everybody shares, and gives it back when this
+// connection is gone.
+class LocalEvents {
 public:
-    ~LocalInput() { stop(); }
+    explicit LocalEvents(std::function<void()> out = {}) : m_out(std::move(out)) {}
+    ~LocalEvents() { stop(); }
+    desk::LocalInput hold(bool on)
+    {
+        if (!m_thread.joinable()) return on ? desk::LocalInput::Cannot : desk::LocalInput::Free;
+        m_hold.set(on);
+        for (int i = 0; !on && m_now == desk::LocalInput::Held && i < 100; ++i) std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        return m_now;
+    }
     bool start()
     {
         int opcode = 0, event = 0, error = 0, major = 2, minor = 2;
@@ -297,14 +311,7 @@ public:
         unsigned char bits[XIMaskLen(XI_LASTEVENT)] = {};
         for (const int e : {XI_RawMotion, XI_RawButtonPress, XI_RawKeyPress}) XISetMask(bits, e);
         std::vector<XIEventMask> masks;
-        int n = 0;
-        if (XIDeviceInfo *all = XIQueryDevice(m_x.d, XIAllDevices, &n)) {
-            for (int i = 0; i < n; ++i) {
-                const bool real = all[i].use == XISlavePointer || all[i].use == XISlaveKeyboard;
-                if (real && !std::strstr(all[i].name, "XTEST")) masks.push_back({all[i].deviceid, int(sizeof bits), bits});
-            }
-            XIFreeDeviceInfo(all);
-        }
+        for (const auto &[id, keyboard] : real()) masks.push_back({id, int(sizeof bits), bits});
         if (masks.empty()) return false;
         XISelectEvents(m_x.d, m_x.root(), masks.data(), int(masks.size()));
         XSync(m_x.d, False);
@@ -326,12 +333,99 @@ private:
             while (XPending(m_x.d)) {
                 XEvent e;
                 XNextEvent(m_x.d, &e);
-                if (e.xcookie.type == GenericEvent && e.xcookie.extension == opcode) m_last = Clock::now();
+                if (e.xcookie.type != GenericEvent || e.xcookie.extension != opcode) continue;
+                if (m_grabbed.empty()) m_last = Clock::now();
+                else heldEvent(e.xcookie);
             }
+            keepHold();
             std::this_thread::sleep_for(std::chrono::milliseconds(15));
         }
+        letGo();
+    }
+    // Everything a hand can move or press; whether it is a keyboard.
+    std::map<int, bool> real() const
+    {
+        std::map<int, bool> out;
+        int n = 0;
+        XIDeviceInfo *all = XIQueryDevice(m_x.d, XIAllDevices, &n);
+        for (int i = 0; all && i < n; ++i) {
+            const int use = all[i].use;
+            const bool slave = use == XISlavePointer || use == XISlaveKeyboard || (use == XIFloatingSlave && m_grabbed.contains(all[i].deviceid));
+            if (slave && !std::strstr(all[i].name, "XTEST")) out[all[i].deviceid] = keys(all[i]);
+        }
+        if (all) XIFreeDeviceInfo(all);
+        return out;
+    }
+    static bool keys(const XIDeviceInfo &d)
+    {
+        for (int i = 0; i < d.num_classes; ++i)
+            if (d.classes[i]->type == XIKeyClass && reinterpret_cast<const XIKeyClassInfo *>(d.classes[i])->num_keycodes > 50) return true;   // not a power button
+        return false;
+    }
+    bool anyDown(int id) const
+    {
+        bool down = false;
+        XDevice *d = XOpenDevice(m_x.d, XID(id));
+        XDeviceState *s = d ? XQueryDeviceState(m_x.d, d) : nullptr;
+        const XInputClass *c = s ? s->data : nullptr;
+        for (int i = 0; s && i < s->num_classes; ++i) {
+            if (c->c_class == KeyClass) for (const char b : reinterpret_cast<const XKeyState *>(c)->keys) down |= b != 0;
+            if (c->c_class == ButtonClass) for (const char b : reinterpret_cast<const XButtonState *>(c)->buttons) down |= b != 0;
+            c = reinterpret_cast<const XInputClass *>(reinterpret_cast<const char *>(c) + c->length);
+        }
+        if (s) XFreeDeviceState(s);
+        if (d) XCloseDevice(m_x.d, d);
+        return down;
+    }
+    void keepHold()
+    {
+        if (!m_hold.on()) return letGo();
+        if (Clock::now() - m_looked < std::chrono::milliseconds(500)) return;   // and what was plugged in since
+        m_looked = Clock::now();
+        const auto all = real();
+        bool keyboard = false, down = false, ok = true;
+        for (const auto &[id, k] : all) { keyboard |= k; down |= !m_grabbed.contains(id) && anyDown(id); }
+        if (down) return;                                                       // its release would be lost
+        for (const auto &[id, k] : all) ok = ok && (m_grabbed.contains(id) || grab(id));
+        if (!ok || !keyboard) letGo();                                          // a mouse alone: there would be no Escape to press
+        m_now = m_grabbed.empty() ? desk::LocalInput::Cannot : desk::LocalInput::Held;
+    }
+    bool grab(int id)
+    {
+        unsigned char bits[XIMaskLen(XI_LASTEVENT)] = {};
+        for (const int e : {XI_Motion, XI_ButtonPress, XI_ButtonRelease, XI_KeyPress, XI_KeyRelease}) XISetMask(bits, e);
+        XIEventMask mask{id, int(sizeof bits), bits};
+        if (XIGrabDevice(m_x.d, id, m_x.root(), CurrentTime, None, XIGrabModeAsync, XIGrabModeAsync, False, &mask) != XIGrabSuccess) return false;
+        m_grabbed.insert(id);
+        return true;
+    }
+    void letGo()
+    {
+        m_now = desk::LocalInput::Free;
+        if (m_grabbed.empty()) return;
+        for (const int id : m_grabbed) XIUngrabDevice(m_x.d, id, CurrentTime);
+        XSync(m_x.d, False);
+        m_grabbed.clear();
+        m_looked = {};
+    }
+    void heldEvent(XGenericEventCookie &c)
+    {
+        if ((c.evtype != XI_KeyPress && c.evtype != XI_KeyRelease) || !XGetEventData(m_x.d, &c)) return;
+        const auto &e = *static_cast<const XIDeviceEvent *>(c.data);
+        const bool escape = XkbKeycodeToKeysym(m_x.d, KeyCode(e.detail), 0, 0) == XK_Escape;
+        const bool repeats = (e.flags & XIKeyRepeat) != 0;
+        const auto a = repeats ? LocalHold::Answer::Swallowed : m_hold.key(std::uint32_t(e.detail), escape, c.evtype == XI_KeyPress);
+        XFreeEventData(m_x.d, &c);
+        if (a != LocalHold::Answer::Out) return;
+        letGo();
+        if (m_out) m_out();
     }
     X m_x;
+    const std::function<void()> m_out;
+    LocalHold m_hold;
+    std::set<int> m_grabbed;                    // the thread's, as the next
+    Clock::time_point m_looked{};
+    std::atomic<desk::LocalInput> m_now{desk::LocalInput::Free};
     std::atomic<bool> m_on{false};
     std::atomic<Clock::time_point> m_last{Clock::time_point{}};
     std::thread m_thread;
@@ -341,7 +435,7 @@ private:
 class X11Desktop final : public Desktop {
 public:
 #ifdef UPDRAFT_DESK_XI
-    X11Desktop() : m_tells(LocalInput().start()) {}   // whether this server lets us tell the person's input from ours
+    X11Desktop() : m_tells(LocalEvents().start()) {}   // whether this server lets us tell the person's input from ours
 #endif
     ~X11Desktop() override { close(); }
 
@@ -441,6 +535,7 @@ public:
         if (m_x) XFlush(m_x->d);
     }
 #ifdef UPDRAFT_DESK_XI
+    desk::LocalInput holdLocal(bool on) override { return m_local.hold(on); }
     Clock::time_point lastLocalInput() override { return m_local.last(); }
 #endif
     void onEnded(EndedFn f) override
@@ -548,7 +643,7 @@ private:
     std::thread m_thread;
     std::atomic<bool> m_capturing{false};
 #ifdef UPDRAFT_DESK_XI
-    LocalInput m_local;
+    LocalEvents m_local{[this] { ended("ended-here"); }};
     const bool m_tells;
 #endif
 };

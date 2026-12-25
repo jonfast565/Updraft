@@ -5,6 +5,7 @@
 #include "PointerTeller.h"
 
 #include "updraft/base/Text.h"
+#include "updraft/desk/LocalHold.h"
 #include "updraft/desk/Desktop.h"
 #include "updraft/desk/KeyMap.h"
 #include "updraft/desk/Pixels.h"
@@ -42,6 +43,15 @@ public:
         mine.m_desk = d;
         mine.m_name = std::move(name);
         return true;
+    }
+    // Whether this thread is on the desktop at the screen.
+    static bool followed()
+    {
+        const HDESK d = OpenInputDesktop(0, FALSE, DESKTOP_READOBJECTS);
+        if (!d) return false;
+        const std::wstring name = nameOf(d);
+        CloseDesktop(d);
+        return name == nameOf(GetThreadDesktop(GetCurrentThreadId()));
     }
     static std::wstring nameOf(HDESK d)
     {
@@ -265,10 +275,13 @@ private:
 };
 
 // Tells the person's own mouse and keyboard from what SendInput made: Windows marks the latter. Only that mark is
-// looked at, never which key it was. Runs while the desktop is open for control.
-class LocalInput {
+// noted, never which key it was. While LocalHold says so, nothing of theirs goes on from here. Runs while the desktop is open for control; the
+// hooks are gone with this process, and Windows drops them itself when they don't answer in time.
+class LocalEvents {
 public:
-    ~LocalInput() { stop(); }
+    using OutFn = std::function<void()>;
+    LocalEvents(bool everywhere, OutFn out) : m_everywhere(everywhere), m_out(std::move(out)) {}
+    ~LocalEvents() { stop(); }
     void start()
     {
         if (m_thread.joinable()) return;
@@ -282,6 +295,15 @@ public:
         if (!m_thread.joinable()) return;
         PostThreadMessageW(m_id, WM_QUIT, 0, 0);
         m_thread.join();
+        s_hold.set(false);
+    }
+    desk::LocalInput hold(bool on)
+    {
+        if (!m_thread.joinable()) return on ? desk::LocalInput::Cannot : desk::LocalInput::Free;
+        if (on && m_everywhere) PostThreadMessageW(m_id, kFollow, 0, 0);   // hooks belong to a desktop, and another may be at the screen now
+        if (on && !m_hooked) { s_hold.set(false); return desk::LocalInput::Cannot; }
+        s_hold.set(on);
+        return s_hold.on() ? desk::LocalInput::Held : desk::LocalInput::Free;
     }
     static Clock::time_point last() { return s_last.load(); }
 
@@ -290,31 +312,84 @@ private:
     {
         MSG m;
         PeekMessageW(&m, nullptr, 0, 0, PM_NOREMOVE);   // makes the thread's message queue before anyone posts to it
-        const HINSTANCE self = GetModuleHandleW(nullptr);
-        const HHOOK mouse = SetWindowsHookExW(WH_MOUSE_LL, &onMouse, self, 0), keys = SetWindowsHookExW(WH_KEYBOARD_LL, &onKey, self, 0);
+        s_thread = GetCurrentThreadId();
+        if (m_everywhere) InputDesktop::follow();
+        hook();
         ready.set_value(GetCurrentThreadId());
-        while (GetMessageW(&m, nullptr, 0, 0) > 0) DispatchMessageW(&m);
-        if (mouse) UnhookWindowsHookEx(mouse);
-        if (keys) UnhookWindowsHookEx(keys);
+        while (GetMessageW(&m, nullptr, 0, 0) > 0) {
+            if (m.message == kOut) m_out();              // not from within the hook, which has to answer at once
+            else if (m.message == kFollow) follow();
+            else DispatchMessageW(&m);
+        }
+        unhook();
+    }
+    void hook()
+    {
+        const HINSTANCE self = GetModuleHandleW(nullptr);
+        m_mouse = SetWindowsHookExW(WH_MOUSE_LL, &onMouse, self, 0);
+        m_keys = SetWindowsHookExW(WH_KEYBOARD_LL, &onKey, self, 0);
+        m_hooked = m_mouse && m_keys;
+    }
+    void unhook()
+    {
+        m_hooked = false;
+        if (m_mouse) UnhookWindowsHookEx(m_mouse);
+        if (m_keys) UnhookWindowsHookEx(m_keys);
+        m_mouse = m_keys = nullptr;
+    }
+    // A thread with hooks can't change its desktop.
+    void follow()
+    {
+        if (InputDesktop::followed()) return;
+        unhook();
+        InputDesktop::follow();
+        hook();
+    }
+    static LRESULT answer(LocalHold::Answer a, int code, WPARAM w, LPARAM l)
+    {
+        if (a == LocalHold::Answer::Out) PostThreadMessageW(s_thread, kOut, 0, 0);
+        if (a != LocalHold::Answer::Passes) return 1;
+        s_last = Clock::now();
+        return CallNextHookEx(nullptr, code, w, l);
+    }
+    static LocalHold::Answer button(WPARAM w, DWORD data)
+    {
+        switch (w) {
+        case WM_LBUTTONDOWN: case WM_LBUTTONUP: return s_hold.button(1, w == WM_LBUTTONDOWN);
+        case WM_RBUTTONDOWN: case WM_RBUTTONUP: return s_hold.button(2, w == WM_RBUTTONDOWN);
+        case WM_MBUTTONDOWN: case WM_MBUTTONUP: return s_hold.button(3, w == WM_MBUTTONDOWN);
+        case WM_XBUTTONDOWN: case WM_XBUTTONUP: return s_hold.button(3 + HIWORD(data), w == WM_XBUTTONDOWN);
+        default: return s_hold.other();
+        }
     }
     static LRESULT CALLBACK onMouse(int code, WPARAM w, LPARAM l)
     {
-        if (code == HC_ACTION && !(reinterpret_cast<const MSLLHOOKSTRUCT *>(l)->flags & LLMHF_INJECTED)) s_last = Clock::now();
-        return CallNextHookEx(nullptr, code, w, l);
+        const auto &m = *reinterpret_cast<const MSLLHOOKSTRUCT *>(l);
+        if (code != HC_ACTION || (m.flags & LLMHF_INJECTED)) return CallNextHookEx(nullptr, code, w, l);
+        return answer(button(w, m.mouseData), code, w, l);
     }
     static LRESULT CALLBACK onKey(int code, WPARAM w, LPARAM l)
     {
-        if (code == HC_ACTION && !(reinterpret_cast<const KBDLLHOOKSTRUCT *>(l)->flags & LLKHF_INJECTED)) s_last = Clock::now();
-        return CallNextHookEx(nullptr, code, w, l);
+        const auto &k = *reinterpret_cast<const KBDLLHOOKSTRUCT *>(l);
+        if (code != HC_ACTION || (k.flags & LLKHF_INJECTED)) return CallNextHookEx(nullptr, code, w, l);
+        const DWORD which = k.scanCode | (k.flags & LLKHF_EXTENDED ? 0x100u : 0u);
+        return answer(s_hold.key(which, k.vkCode == VK_ESCAPE, !(k.flags & LLKHF_UP)), code, w, l);
     }
+    static constexpr UINT kOut = WM_APP + 1, kFollow = WM_APP + 2;
     static inline std::atomic<Clock::time_point> s_last{Clock::time_point{}};
+    static inline LocalHold s_hold;            // a hook gets nothing of ours handed over, and one desktop is open at a time
+    static inline std::atomic<DWORD> s_thread{0};
+    const bool m_everywhere;
+    const OutFn m_out;
+    HHOOK m_mouse = nullptr, m_keys = nullptr;   // the thread's
+    std::atomic<bool> m_hooked{false};
     std::thread m_thread;
     DWORD m_id = 0;
 };
 
 class WinDesktop final : public Desktop {
 public:
-    explicit WinDesktop(bool everywhere = false) : m_everywhere(everywhere) {}
+    explicit WinDesktop(bool everywhere = false) : m_everywhere(everywhere), m_local(everywhere, [this] { ended("ended-here"); }) {}
     ~WinDesktop() override { close(); }
     std::string backend() const override { return m_everywhere ? "windows-system" : "windows"; }
     Permissions permissions() override { return {{}, {}, true, true}; }   // Windows asks nobody: our own consent is the only gate
@@ -412,7 +487,8 @@ public:
         if (s == SessionState::Active && !m_wanted) releaseAll();
         return s;
     }
-    Clock::time_point lastLocalInput() override { return LocalInput::last(); }
+    Clock::time_point lastLocalInput() override { return LocalEvents::last(); }
+    desk::LocalInput holdLocal(bool on) override { return m_local.hold(on); }
     void onEnded(EndedFn f) override
     {
         const std::lock_guard lock(m_lock);
@@ -586,7 +662,7 @@ private:
     Clock::time_point m_monitorsAt{};
     EndedFn m_ended;
     PointerSink m_pointerSink;           // the session's thread
-    LocalInput m_local;
+    LocalEvents m_local;
     std::thread m_thread;
     std::atomic<bool> m_open{false}, m_capturing{false};
     std::atomic<bool> m_wanted{false};   // keys may be held on purpose; when not, any that are must be let go

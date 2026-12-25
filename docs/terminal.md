@@ -20,7 +20,7 @@ it on, and it is not limited by the software catalogue, `os_packages`, `download
 | Key | Default | Meaning |
 |---|---|---|
 | `enabled` | `false` | Signed commands may open a terminal |
-| `max_minutes` | `60` | The longest one may last (1 to 480), whatever the operator asked for |
+| `max_minutes` | `60` | The longest one may last (1 or more; over 480, the signer needs the right [`unlimited-time`](central-control.md#rights)), whatever the operator asked for |
 | `shell` | `""` | The program to start, as an absolute path. Empty: the account's login shell, and on Windows PowerShell |
 
 **On the fleet server**, the relay that screen sharing uses too: `--desk` (see [desktop.md](desktop.md#turning-it-on)).

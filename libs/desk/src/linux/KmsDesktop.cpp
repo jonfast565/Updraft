@@ -1,4 +1,5 @@
 // Linux without anybody there: the picture from the kernel, input through the kernel, as root (KmsScreen, UinputDevice).
+#include "EvdevHold.h"
 #include "KmsScreen.h"
 #include "PointerTeller.h"
 #include "SeatState.h"
@@ -40,8 +41,10 @@ public:
         m_open = true;
         return true;
     }
+    LocalInput holdLocal(bool on) override { return m_hold.hold(on); }
     void close() override
     {
+        m_hold.stop();
         stopCapture();
         releaseAll();
         const std::lock_guard lock(m_lock);
@@ -104,6 +107,15 @@ public:
     }
 
 private:
+    void outWanted()
+    {
+        EndedFn f;
+        {
+            const std::lock_guard lock(m_lock);
+            f = m_ended;
+        }
+        if (f) f("ended-here");
+    }
     struct Put { int display = 0; double x = 0, y = 0; Clock::time_point at{}; };   // where input put the pointer last
     // The pointer as it lies on the screen. Which of its pixels points the kernel mostly doesn't say (HotSpot).
     class ApartPointer {
@@ -210,6 +222,7 @@ private:
     Put m_put;
     PointerSink m_pointerSink;                          // the session's thread
     std::mutex m_lock;                                  // the input, and who hears of the end
+    EvdevHold m_hold{[this] { outWanted(); }};
     UinputDevice m_input;
     HeldInput m_held;
     EndedFn m_ended;

@@ -60,12 +60,13 @@ private:
     void on(const M::Ping &m) { if (m_line.waiting() < kPacket) send(M::Pong{m.stamp}); }   // who asks without reading gets no answer
     void on(const M::PlayMacro &) { notice("macros-off"); }
     void on(const M::StopMacro &) {}
-    void on(const M::Hold &) { send(M::Held{desk::LocalInput::Cannot}); }
+    void on(const M::Hold &) { cannotHold(); }
     void on(const M::Bye &) { end("ended-by-viewer"); }
     template <class Other> void on(const Other &) { end("protocol"); }   // what only a machine says
 
     void send(const desk::Wire::Any &m) { m_line.send(m_channel.seal(desk::Wire::encode(m))); }
     bool look();                                   // false: it is over, the screen can't be shown now
+    void cannotHold();                             // the person's own input
     void notice(const char *code);                 // once
     void welcome(std::uint64_t now);
     void picture(std::string data, bool key, std::uint64_t now);
@@ -83,6 +84,7 @@ private:
     std::deque<std::uint32_t> m_onTheWay;
     std::uint32_t m_frame = 0;
     int m_fps = 1;
+    bool m_saidCannot = false;
     bool m_live = false, m_key = true, m_welcome = true;
     std::int64_t m_keys = 0, m_clicks = 0, m_characters = 0;
 };

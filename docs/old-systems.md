@@ -186,6 +186,7 @@ The machine must have [joined](#joining-a-fleet), and the server needs the relay
 | Mac OS 9 and earlier | see and control. In System 6 without MultiFinder there is only Updraft itself to see |
 | Windows 95 to 8.1 | see and control |
 | Windows 3.1 | see, and control with `updinput.exe` beside the client; without it `control-unsupported` |
+| All of them | the computer's own mouse and keyboard [can't be locked](desktop.md#their-mouse-and-keyboard-wait) meanwhile: the client does everything in one thread, so it would keep them waiting, and the systems' own means hide the key that ends the session |
 | Mac OS X | refused with `view-unsupported`: the hourly job runs outside anyone's session, and capturing would need code for each generation of the system |
 
 - **It starts at the next check**, so let the console wait long enough, or have somebody press Check Now. Nothing else is checked or installed while a session runs.

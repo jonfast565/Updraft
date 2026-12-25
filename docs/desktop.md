@@ -20,7 +20,8 @@ whole time, and the fleet server passes on only sealed messages.
 | `macros` | `false` | Macros may be played (pushed ones, and in a control session) |
 | `ask` | `true` | The person at the machine must press Allow each time. Anything but `false` counts as `true`. `false` works only where the setting cannot be another program's: see [Who may say not to ask](#who-may-say-not-to-ask) |
 | `unattended` | `false` | A session may start and go on where nobody sits: see [Screens nobody sits at](#screens-nobody-sits-at) |
-| `max_minutes` | `60` | The longest one session may last (1 to 480), whatever the operator asked for |
+| `hold_input` | `true` | While somebody controls the machine, its own mouse and keyboard do nothing, where the system allows it: see [Their mouse and keyboard wait](#their-mouse-and-keyboard-wait) |
+| `max_minutes` | `60` | The longest one session may last (1 or more; over 480, the signer needs the right [`unlimited-time`](central-control.md#rights)), whatever the operator asked for |
 | `max_fps` | `60` | Frames a second at most (1 to 60) |
 
 The Updraft app (the tray app) shows the screen, as the user at the screen: the agent itself cannot see it. When the app is not running, the agent opens it for that user and waits up to 30 seconds. It
@@ -39,6 +40,27 @@ command, which it checks once more itself.
 
 So an unattended machine needs a machine-wide agent. The [console's settings](central-control.md#settings) turn the question off for one or many: **Ask the person there**.
 Somebody still has to be signed in with the screen unlocked, unless the next setting is on, too.
+
+### Their mouse and keyboard wait
+
+Two people at one mouse get in each other's way. So from the first thing the operator does until the session ends, the machine's own mouse and keyboard do nothing. Somebody who only looks locks nothing.
+
+- **The way out:** pressing **Esc three times** within two seconds, at the machine, gives everything back at once and ends the session. The question before the session and the red banner say so.
+- **Unlock their input** in the console's window lets the person there type, a password for instance, and **Lock their input** takes it back.
+- It is given back by itself when the operator's connection goes quiet, while a macro waits for the person, when the session ends, and when Updraft is killed or hangs (after 5 seconds at most).
+- A pushed macro without a session locks nothing: it stops when the person uses the mouse, as before.
+- `hold_input` turns it off for one machine or many: **Lock their mouse and keyboard** in the console's settings.
+
+| System | How | What it can't do | Tried |
+|---|---|---|---|
+| Windows | Low-level hooks | Ctrl+Alt+Del always works. Input into a window with administrator rights isn't held, unless the session runs [without anybody there](#screens-nobody-sits-at). A touch screen or pen may get through | **No**, only compiled |
+| macOS | An event tap, with the same permission that controlling needs | While a password field has the keyboard, macOS shows nobody what is typed, so nothing is held then | **No**: only what it decides about made-up events |
+| Linux, X11 | The real devices are grabbed from the X server | Nothing is held without a keyboard, as nobody could press Esc then | Yes, Xorg in a container with a made-up mouse and keyboard, also killed while it held them |
+| Linux without anybody there | The kernel's devices are grabbed (`EVIOCGRAB`) | The same | Yes, the kernel's part, with made-up devices |
+| Linux, Wayland | Not possible: the portal offers nothing for it | | |
+| Haiku | Not possible: the person's input can't be told from the session's | | |
+
+Where it can't be done, the button is off and says so, and both mice work as before. The old clients are in [old-systems.md](old-systems.md).
 
 ### Screens nobody sits at
 

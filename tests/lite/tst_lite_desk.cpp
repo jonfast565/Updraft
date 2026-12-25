@@ -225,6 +225,10 @@ public:
         c.say(M::PlayMacro{"{}"});
         UPDRAFT_COMPARE(c.screen.inputs().size(), std::size_t(2));
         UPDRAFT_COMPARE(c.count<M::Notice>(), 2);            // no wheel here, and no macros
+        UPDRAFT_COMPARE(c.count<M::Held>(), 1);              // the person's own mouse goes on working, and that is said once
+        c.say(M::Hold{true});
+        UPDRAFT_COMPARE(c.count<M::Held>(), 2);
+        REQUIRE((std::all_of(c.said.begin(), c.said.end(), [](const auto &m) { const auto *h = std::get_if<M::Held>(&m); return !h || h->state == desk::LocalInput::Cannot; }) && b.count<M::Held>() == 0));
         const auto n = c.s->counts(c.screen.time);
         REQUIRE((n.keys == 1 && n.characters == 4 && n.clicks == 0));
         c.screen.noControl = "control-unsupported";

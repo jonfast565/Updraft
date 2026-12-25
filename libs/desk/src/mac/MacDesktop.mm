@@ -3,6 +3,7 @@
 #include "updraft/desk/Desktop.h"
 #include "updraft/desk/KeyMap.h"
 
+#include "MacHold.h"
 #include "MacPointer.h"
 #include "PixelBuffer.h"
 
@@ -117,6 +118,7 @@ public:
 
     void close() override
     {
+        holdLocal(false);
         stopCapture();
         releaseAll();
         if (m_awake != kIOPMNullAssertionID) IOPMAssertionRelease(m_awake);
@@ -193,8 +195,17 @@ public:
     }
 
     // The hardware's own state: what is posted below goes in at the session, above it.
+    // Held, it goes nowhere, but the hardware's clock still counts it: what counts then is what came before.
+    LocalInput holdLocal(bool on) override
+    {
+        const auto before = m_heldSince.load() == Clock::time_point{} ? lastLocalInput() : m_heldSince.load();
+        const LocalInput now = m_hold.hold(on);
+        m_heldSince = now == LocalInput::Held ? before : Clock::time_point{};
+        return now;
+    }
     Clock::time_point lastLocalInput() override
     {
+        if (const auto t = m_heldSince.load(); t != Clock::time_point{}) return t;
         const double ago = CGEventSourceSecondsSinceLastEventType(kCGEventSourceStateHIDSystemState, kCGAnyInputEventType);
         return Clock::now() - std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(std::clamp(ago, 0.0, 1e6)));
     }
@@ -389,6 +400,8 @@ private:
     PointerSink m_pointerSink;               // the session's thread, like the next
     std::unique_ptr<MacPointer> m_pointer;
     std::atomic<bool> m_open{false};
+    MacHold m_hold{[this] { ended("ended-here"); }};
+    std::atomic<Clock::time_point> m_heldSince{Clock::time_point{}};
     CGEventSourceRef m_source = nullptr;
     HeldInput m_held;
     CGEventFlags m_flags = 0;

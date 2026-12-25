@@ -7,6 +7,11 @@
 #include "linux/SessionType.h"
 #include "linux/UinputDevice.h"
 
+#ifdef __linux__
+#include "hold/Hand.h"
+#include "linux/EvdevHold.h"
+#endif
+
 #ifdef UPDRAFT_TEST_DBUS
 #include "ChildProcess.h"
 #include "linux/Portal.h"
@@ -290,6 +295,57 @@ public:
         UPDRAFT_COMPARE(UinputDevice::place({{800, 600}}, e), std::make_pair(0.5, 1.0));
     }
 
+    // The kernel's own devices, taken while somebody controls the machine. Only made-up ones, in a folder of their own.
+    void theirDevicesAreHeld()
+    {
+#ifndef __linux__
+        UPDRAFT_SKIP("not Linux");
+#else
+        using K = EvdevHold::Kind;
+        REQUIRE((EvdevHold::kindOf("Updraft remote control", true, true, false) == K::Neither && EvdevHold::kindOf("USB Keyboard", true, false, false) == K::Keyboard));
+        REQUIRE((EvdevHold::kindOf("Touchscreen", false, false, true) == K::Pointer && EvdevHold::kindOf("Power Button", false, false, false) == K::Neither));
+        const test::TempDir dir;
+        const holdtest::Hand mouse("Made-up mouse", false, dir.filePath(""));
+        if (!mouse.ok()) UPDRAFT_SKIP("no uinput for this account");
+        std::atomic<int> out{0};
+        EvdevHold h([&] { ++out; }, dir.filePath(""));
+        const auto becomes = [&](LocalInput s) { return test::Wait::until([&] { return h.hold(true) == s; }); };
+        holdtest::Ear motion(mouse.node);
+        REQUIRE(becomes(LocalInput::Cannot));                                    // no keyboard: nobody could press Escape
+        mouse.move(1, 1);
+        REQUIRE(motion.heard() > 0);
+        const holdtest::Hand keys("Made-up keyboard", true, dir.filePath(""));
+        holdtest::Ear typed(keys.node);
+        keys.key(KEY_LEFTSHIFT, true);
+        std::this_thread::sleep_for(std::chrono::milliseconds(900));
+        REQUIRE(h.hold(true) == LocalInput::Free);                               // not while a key is down
+        keys.key(KEY_LEFTSHIFT, false);
+        REQUIRE(becomes(LocalInput::Held));
+        typed.heard();
+        motion.heard();
+        mouse.move(5, 5);
+        keys.press(KEY_A);
+        REQUIRE((motion.heard() == 0 && typed.heard() == 0));
+        h.hold(false);
+        mouse.move(5, 5);
+        REQUIRE(motion.heard() > 0);
+        REQUIRE(becomes(LocalInput::Held));
+        for (int i = 0; i < 3; ++i) keys.press(KEY_ESC);
+        REQUIRE(test::Wait::until([&] { return out == 1; }));
+        typed.heard();
+        keys.press(KEY_A);
+        REQUIRE(typed.heard() > 0);
+        h.hold(false);
+        REQUIRE(becomes(LocalInput::Held));
+        std::this_thread::sleep_for(LocalHold::kLapse + std::chrono::milliseconds(300));
+        motion.heard();
+        mouse.move(5, 5);
+        REQUIRE(motion.heard() > 0);                                             // nobody renewed it
+        h.stop();
+        UPDRAFT_COMPARE(int(out), 1);
+#endif
+    }
+
     void waylandIsNeverTakenForX11()
     {
         const auto kind = [](std::map<std::string, std::string> env) { return SessionType::of([env](const char *n) { const auto i = env.find(n); return i == env.end() ? std::string() : i->second; }); };
@@ -528,6 +584,7 @@ public:
 
 UPDRAFT_CASE(TstDeskLinux, whoIsAtTheScreen)
 UPDRAFT_CASE(TstDeskLinux, inputForTheKernel)
+UPDRAFT_CASE(TstDeskLinux, theirDevicesAreHeld)
 UPDRAFT_CASE(TstDeskLinux, waylandIsNeverTakenForX11)
 UPDRAFT_CASE(TstDeskLinux, logindAnswers)
 UPDRAFT_CASE(TstDeskLinux, onlyWhatThePortalOffers)
