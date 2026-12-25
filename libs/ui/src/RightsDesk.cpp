@@ -56,10 +56,10 @@ void RightsDesk::take(const Json &now)
     const std::string &state = now["state"].asString();
     if (state == "running" && before != "running") {
         m_warned = left() <= kWarn;                                          // the notice of its beginning says it
-        if (knew) m_notifier->notify({QStringLiteral("rights"), QStringLiteral("rights/begin"), tr("You are an administrator now"), tr("For %1.").arg(howLong(now["minutes"].asInt())), notify::Severity::Info, QStringLiteral("window")});
+        if (knew) m_notifier->notify({QStringLiteral("rights"), QStringLiteral("rights/begin"), tr("You are an administrator now"), tr("For %1. What is open already may need you to sign out and in again.").arg(howLong(now["minutes"].asInt())), notify::Severity::Info, QStringLiteral("window")});
     }
     if (state.empty() && !before.empty())
-        m_notifier->notify({QStringLiteral("rights"), QStringLiteral("rights/end"), tr("Your time as administrator is over"), {}, notify::Severity::Info, QStringLiteral("window")});
+        m_notifier->notify({QStringLiteral("rights"), QStringLiteral("rights/end"), tr("Your time as administrator is over"), tr("What you opened meanwhile can keep the rights until you sign out."), notify::Severity::Info, QStringLiteral("window")});
     if (running()) m_tick.start();
     else m_tick.stop();
     emit changed();

@@ -55,7 +55,8 @@ A person's own account becomes an administrator of **that one computer**, and Up
 
 **What it can't promise.** While it lasts, the person can change anything on that computer, Updraft included, and could keep a way back in. At the end the agent compares the administrators with those from before and names new ones; it can't find everything. Give it to people you would trust with the computer anyway.
 
-@LINUX@
+**What is open.** On Linux a new sign-in, terminal window or `su -` has the rights at once, a shell from before doesn't. At the end it is the same the other way round: nothing new gets them, but **a shell that was opened meanwhile can use `sudo` until the person signs out**. Restart the machine to end that at once.
+How Windows and macOS do it hasn't been tried; expect the same.
 
 Only for local accounts, not for those of a domain or a directory, and only where the machine-wide agent runs.
 
@@ -74,4 +75,10 @@ Only for local accounts, not for those of a domain or a directory, and only wher
 
 Systems without separate users need no administrator rights: whoever sits there can install anything. NT to 8.1 and old Mac OS X do have administrators, but their clients change no accounts. More on the old clients: [old-systems.md](old-systems.md#self-service).
 
-@TRIED@
+## What was tried
+
+| Where | What |
+|---|---|
+| Debian 13 with systemd, in a container | health; a listed service restarted, others refused; somebody not at the screen refused; help from the socket to the server, by mail, taken, and seen by the person who asked and nobody else; 15 minutes of administrator rights, asked for and allowed ahead, with the agent killed in between and stopped when they ended |
+| Windows 95 in QEMU; Mac OS 9.2 in QEMU with the PowerPC and the 68K client; the Mac OS X client on a new Mac | a program ended when asked, one with unsaved text forced (not on Mac OS 9, which can't), help written down. No server took these requests: that is tested with a made-up computer only |
+| **Not tried** | anything on Windows 10 and 11, Haiku, NT, Windows 3.1, System 6, a real old Mac; administrator rights on a Mac; restarting a service on a Mac |

@@ -102,7 +102,7 @@ QString MachineAccounts::note() const
 
 QString MachineAccounts::lockNote() { return tr("Who is signed in stays signed in until they sign out."); }
 
-QString MachineAccounts::adminNote() { return tr("Until then they can change anything there, Updraft included. The rights are taken back; what was set up with them stays."); }
+QString MachineAccounts::adminNote() { return tr("Until then they can change anything there, Updraft included. The rights are taken back; what was set up with them stays, and what is open then can keep them until they sign out."); }
 
 QString MachineAccounts::refusal(const fleet::AccountChange &c) const
 {

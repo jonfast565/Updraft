@@ -297,7 +297,7 @@ How it works: [central-control.md](central-control.md#machines).
 - **Ending programs** runs in the window with the person's own rights. The agent, which has more, takes no such request.
 - **Restarting a service** runs with the agent's rights, so the list is a protected setting, only restarting is offered, and the agent refuses what the console may not touch either.
 - **Notes** can be read by the server and by everybody who may see the fleet. The form says so.
-- **Administrator for a time is trust, not a sandbox.** An administrator can stop the agent, change its files or make a second account. Taking the rights back works against forgetting and against a clock that is set back, not against somebody who prepares for it. New administrators at the end are reported.
+- **Administrator for a time is trust, not a sandbox.** An administrator can stop the agent, change its files or make a second account. Taking the rights back works against forgetting and against a clock that is set back, not against somebody who prepares for it. New administrators at the end are reported. A shell that was opened meanwhile can keep the rights until the person signs out (seen on Debian).
 - **More than 7 days, or for good,** needs the right `unlimited-time`. The machine checks it, so the server can't lengthen a time.
 
 ## Metrics (design review, not an audit of the code)
