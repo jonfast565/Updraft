@@ -34,8 +34,8 @@ Json TelemetryCollector::facts(const AgentConfig &config, const Inputs &in)
     const GuestProbe::Facts guest = GuestProbe::probe();
     f.set("machine.hypervisor", guest.hypervisor).set("machine.guest_tools", guest.guestTools);
     packageFacts(config, in, &f);
-    if (config.collect.enabled) f.set("collect.lists", listNames(config));
-    if (config.vms.enabled) vmFacts(in, &f);
+    if (config.collect.enabled) f.set("collect.lists", names(config.collect.entries));
+    if (config.vms.enabled) vmFacts(config, in, &f);
     if (config.vms.enabled) snapshotFacts(config, in, &f);
     return f;
 }
@@ -69,21 +69,24 @@ void TelemetryCollector::packageFacts(const AgentConfig &config, const Inputs &i
     }
 }
 
-// The names of the owner's lists of files, for the console to choose from: never which files they are. As many as fit.
-std::string TelemetryCollector::listNames(const AgentConfig &config)
+// Names the owner gave (lists of files, networks, templates), for the console to choose from: never what is behind them. As many as fit.
+void TelemetryCollector::addWord(std::string *to, const std::string &word)
 {
-    std::string out;
-    for (const auto &[name, paths] : config.collect.entries)
-        if (out.size() + name.size() + 1 <= kMaxText) out += (out.empty() ? "" : " ") + name;
-    return out;
+    if (to->size() + word.size() + 1 <= kMaxText) *to += (to->empty() ? "" : " ") + word;
 }
 
 // The VMs the publisher's own commands made, by the names those commands gave them: "vm.<name>" is what this agent last
 // did to it and the hypervisor confirmed (created, started, stopped, suspended, resumed, reverted), or "unknown". It is not the
-// VM's state: someone may have used the hypervisor since. vms.count says how many there are when not all are listed.
-void TelemetryCollector::vmFacts(const Inputs &in, Json *f)
+// VM's state: someone may have used the hypervisor since. vms.count says how many there are when not all are listed,
+// "vms.on.<hypervisor>" which of them are there.
+void TelemetryCollector::vmFacts(const AgentConfig &config, const Inputs &in, Json *f)
 {
     f->set("vms.count", double(in.vms.size()));
+    if (!config.vms.networks.empty()) f->set("vms.networks", names(config.vms.networks));
+    if (!config.vms.templates.empty()) f->set("vms.templates", names(config.vms.templates));
+    std::map<std::string, std::string> on;
+    for (const OwnedVm &v : in.vms) addWord(&on[v.hypervisor], v.name);
+    for (const auto &[hypervisor, vms] : on) f->set("vms.on." + hypervisor, vms);
     for (std::size_t i = 0; i < in.vms.size() && i < kMaxVmFacts && f->size() < kServerMaxFacts; ++i)
         f->set("vm." + in.vms[i].name, in.vms[i].lastOp.empty() ? std::string("unknown") : in.vms[i].lastOp);
 }

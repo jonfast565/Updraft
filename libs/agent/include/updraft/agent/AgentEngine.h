@@ -340,6 +340,7 @@ private:
     std::string dbPath() const { return m_config.stateDir + "/updraft.db"; }
 
     void scheduleNext();
+    void dropOriginalsWork();
     void recoverInterrupted();
     void applyPolicy(const Policy &policy);
     std::string policyRefusal(const Policy &policy) const;   // "" = it may be acted on now

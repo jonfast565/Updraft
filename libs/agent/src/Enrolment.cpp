@@ -61,9 +61,9 @@ std::optional<AgentConfig> Enrolment::prepare(const Request &r, std::string *why
     if (!config) return fail(r.config + ": " + *why);
     if (config->report.url.empty()) return fail("this agent has no fleet server: give --server");
     config->file = r.config;
-    if (config->machineId.empty()) config->machineId = base::Platform::machineId();
     if (o.dump() != before && !Fs::writeFileAtomic(r.config, text, Fs::Access::Private, why)) return fail(*why);
     if (!base::TrustedPath::makePrivateDir(config->stateDir, 0700, why)) return fail("unsafe state directory: " + *why);
+    MachineCopy::settle(&*config, true, [](const std::string &, const std::string &) {}, MachineCopy::hardware());
     return config;
 }
 

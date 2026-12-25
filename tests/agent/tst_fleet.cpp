@@ -1285,6 +1285,13 @@ public:
         const auto until = ::updraft::base::Time::parseIso(queued()[std::size_t(0)]["expires"].asString());
         REQUIRE((until && *until < ::updraft::base::Time::now() + std::chrono::minutes(61)));   // not a day later
 
+        const std::vector<std::string> copy{"--machine", host, "--action", "vm", "--op", "copy", "--vm", "lab01", "--hypervisor", "fusion", "--network", "lab", "--dry-run"};
+        r = ctl(push(with(copy, {"--as", "lab02", "--as", "lab03"})), &f);
+        REQUIRE_MESSAGE(r.first == 0, r.second.c_str());
+        for (const char *part : {"copy_of", "lab02", "lab03", "00:50:56:"}) has(r, part);
+        has(ctl(push(copy), &f), "--op copy needs");
+        has(ctl(push(with(copy, {"--as", "lab01"})), &f), "is the new VM itself");
+
         // the agents' side: each new command answered once, as `answers` says for its action
         std::map<std::string, std::string> answers;
         std::vector<std::string> order;

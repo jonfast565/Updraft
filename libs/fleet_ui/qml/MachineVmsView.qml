@@ -40,6 +40,7 @@ Column {
             model: view.vms.acts
             UButton { required property var modelData; objectName: "vmAct" + modelData.op; text: modelData.text; enabled: modelData.on && view.why === ""; why: view.why !== "" ? view.why : modelData.why; onClicked: view.vms.act(modelData.op) }
         }
+        UButton { objectName: "copyVm"; text: qsTr("Copy…"); enabled: view.vms.whyNotCopy === "" && view.why === ""; why: view.why !== "" ? view.why : view.vms.whyNotCopy; onClicked: { view.vms.beginCopy(); copying.open(); } }
         UButton { objectName: "picture"; text: qsTr("Picture"); enabled: view.vms.pictures && view.why === ""; why: view.why !== "" ? view.why : qsTr("Tick one that may be running."); onClicked: view.vms.picture() }
     }
     GroupHeading { visible: view.vms.one !== ""; text: qsTr("Snapshots of %1").arg(view.vms.one) }
@@ -54,6 +55,47 @@ Column {
         UButton { objectName: "newSnapshot"; text: qsTr("New snapshot…"); enabled: view.why === ""; why: view.why; onClicked: take.open() }
         UButton { objectName: "revert"; text: qsTr("Revert…"); enabled: view.vms.snapshot !== "" && view.why === ""; why: view.why !== "" ? view.why : qsTr("Choose a snapshot first."); onClicked: view.vms.revert() }
         UButton { objectName: "dropSnapshot"; text: qsTr("Delete…"); enabled: view.vms.snapshot !== "" && view.why === ""; why: view.why !== "" ? view.why : qsTr("Choose a snapshot first."); onClicked: view.vms.drop() }
+    }
+    USheet {
+        id: copying
+        objectName: "copySheet"
+        readonly property VmCopy form: view.vms.copy
+        title: qsTr("Copy %1").arg(form.original)
+        words: qsTr("It has to be shut down.")
+        verb: qsTr("Copy")
+        first: newName
+        ready: form.ready
+        onAccepted: view.vms.makeCopy()
+        Row {
+            width: parent.width
+            spacing: 12
+            FormField {
+                width: parent.width - 112
+                label: qsTr("Name")
+                problem: copying.form.nameProblem
+                hint: copying.form.made
+                UField { id: newName; objectName: "copyName"; width: parent.width; text: copying.form.name; wrong: copying.form.nameProblem !== ""; Accessible.name: qsTr("Name"); onTextEdited: copying.form.name = text; onAccepted: if (copying.ready) copying.accept() }
+            }
+            FormField {
+                width: 100
+                label: qsTr("How many")
+                USelect { objectName: "copyCount"; width: parent.width; model: [1, 2, 3, 4, 5, 6, 7, 8]; currentIndex: copying.form.count - 1; Accessible.name: qsTr("How many"); onActivated: index => copying.form.count = index + 1 }
+            }
+        }
+        FormField {
+            width: parent.width
+            label: qsTr("Network")
+            USelect {
+                objectName: "copyNetwork"
+                width: parent.width
+                model: copying.form.networks
+                currentIndex: copying.form.networks.indexOf(copying.form.network)
+                displayText: currentIndex < 0 ? qsTr("Choose") : currentText
+                Accessible.name: qsTr("Network")
+                onActivated: index => copying.form.network = copying.form.networks[index]
+            }
+        }
+        UCheck { objectName: "copyStart"; text: qsTr("Start afterwards"); on: copying.form.start; onClicked: copying.form.start = !on }
     }
     USheet {
         id: take

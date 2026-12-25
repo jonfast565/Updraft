@@ -659,15 +659,31 @@ private:
         return true;
     }
 
+    // --op copy --vm NAME --as NEW ... --hypervisor NAME --network NAME: new VMs from one the agent made.
+    bool readVmCopy(updraft::fleet::Vms *v) const
+    {
+        using updraft::fleet::Vms;
+        if (m_p.values("vm").size() != 1 || m_p.values("as").empty() || !m_p.isSet("hypervisor") || !m_p.isSet("network")) {
+            std::cerr << "error: --op copy needs one --vm NAME, --as NEW (repeatable), --hypervisor " << Vms::hypervisorList() << " and --network NAME\n";
+            return false;
+        }
+        std::string why;
+        *v = Vms::copies(m_p.value("vm"), m_p.value("hypervisor"), m_p.values("as"), m_p.value("network"), !m_p.isSet("no-start"));
+        if (Vms::read(Vms::toJson(*v), v, &why)) return true;
+        std::cerr << "error: " << why << "\n";
+        return false;
+    }
+
     // --op start|stop|suspend|resume|delete --vm NAME ..., or snapshot|revert|delete-snapshot with --snapshot NAME too: one op
     // on VMs the agent made, with no file.
     bool readVmOp(updraft::fleet::Vms *v) const
     {
         using updraft::fleet::VmEntry;
         using updraft::fleet::Vms;
+        if (m_p.value("op") == "copy") return readVmCopy(v);
         const auto op = Vms::opFromName(m_p.value("op"));
         if (!op || *op == VmEntry::Op::Create || m_p.values("vm").empty()) {
-            std::cerr << "error: vm needs --vms FILE, or --op start|stop|suspend|resume|delete|snapshot|revert|delete-snapshot and --vm NAME\n";
+            std::cerr << "error: vm needs --vms FILE, or --op copy|start|stop|suspend|resume|delete|snapshot|revert|delete-snapshot and --vm NAME\n";
             return false;
         }
         if (Vms::usesSnapshot(*op) != m_p.isSet("snapshot")) { std::cerr << "error: --snapshot NAME goes with --op snapshot, revert and delete-snapshot, and only those\n"; return false; }
@@ -752,7 +768,7 @@ private:
             if (m["machine"].asString() != machine) continue;
             if (!m["install"].asString().empty()) return installResult(machine, id);   // judged by how the install went
             std::cerr << "\n-- " << m["outcome"].asString() << (m["code"].asString().empty() ? "" : " (" + m["code"].asString() + ")");
-            if (const std::string reason = updraft::fleet::Vms::snapshotReason(m["code"].asString()); !reason.empty()) std::cerr << ": " << reason;
+            if (const std::string reason = updraft::fleet::Vms::reason(m["code"].asString()); !reason.empty()) std::cerr << ": " << reason;
             if (m["exit_code"].isNull()) { std::cerr << "\n"; return m["outcome"].asString() == "applied" ? kOk : kFail; }
             std::cerr << ", exit code " << num(m["exit_code"]) << (m["timed_out"].asBool() ? ", timed out" : "") << ", " << num(m["bytes"]) << " byte(s)"
                       << (truncated ? ", output truncated" : "") << "\n";
@@ -969,6 +985,7 @@ const char *const kUsageText =
     "                                 | --release-update KB ... | --release-updates | --refresh)\n"
     "       updraftctl fleet push ... --action vm --vms FILE                 (create, start, stop, suspend, resume or delete VMs on a VM host)\n"
     "       updraftctl fleet push ... --action vm --op start|stop|suspend|resume|delete --vm NAME ...   (VMs the agent made)\n"
+    "       updraftctl fleet push ... --action vm --op copy --vm NAME --as NEW ... --hypervisor NAME --network NAME [--no-start]\n"
     "       updraftctl fleet push ... --action vm --op snapshot|revert|delete-snapshot --vm NAME ... --snapshot NAME [--confirm NAME]\n"
     "                             (revert loses everything in the VM since the snapshot, and asks first)\n"
     "       updraftctl fleet push ... --snapshot-first NAME --snapshot-vm VM ... [--vm-host ID]   (a snapshot before any push that changes something)\n"
@@ -1034,7 +1051,11 @@ CommandLine options()
         .add({"profiles", "file", "push netboot: the boot profiles (JSON; \"config\": \"@file\" reads an answer file next to it)", ""})
         .add({"vms", "file", "push vm: the virtual machines (JSON, as fleet vm example writes)", ""})
         .add({"vm", "name", "push vm: a VM the agent made, for --op; push collect: the VM whose screen to picture (repeatable)", "", {}, true})
-        .add({"op", "name", "push job: stop, pause or resume; push vm: start, stop, suspend, resume, delete, snapshot, revert or delete-snapshot", ""})
+        .add({"op", "name", "push job: stop, pause or resume; push vm: copy, start, stop, suspend, resume, delete, snapshot, revert or delete-snapshot", ""})
+        .add({"as", "name", "push vm --op copy: the name of a copy (repeatable)", "", {}, true})
+        .add({"hypervisor", "name", "push vm --op copy: the one the VM is on", ""})
+        .add({"network", "name", "push vm --op copy: a network the host's owner named (vms.networks)", ""})
+        .add({"no-start", "", "push vm --op copy: leave the copies off", ""})
         .add({"snapshot", "name", "push vm: the snapshot's exact name, for --op snapshot, revert or delete-snapshot", ""})
         .add({"confirm", "name", "push vm: yes to losing what a revert to, or deleting, this snapshot loses (repeatable)", "", {}, true})
         .add({"snapshot-first", "name", "push: take this snapshot first, and push only once it is taken", ""})

@@ -217,6 +217,20 @@ void ConsoleCore::vmOp(const QString &machine, fleet::VmEntry::Op op, const QStr
     requestControl(vmCommand(op, vms, machine, lastSerial(), snapshot), summary, QString::fromStdString(fleet::Vms::warning(e)));
 }
 
+void ConsoleCore::vmCopies(const QString &machine, const fleet::Vms &copies)
+{
+    if (copies.vms.empty()) return;
+    fleet::CommandTarget t;
+    t.machines = {machine.toStdString()};
+    QStringList names;
+    for (const fleet::VmEntry &e : copies.vms) names << QString::fromStdString(e.name);
+    const fleet::VmEntry &first = copies.vms.front();
+    const QString summary = QStringLiteral("Copy the VM “%1” on %2 to “%3”%4.")
+                                .arg(QString::fromStdString(first.copyOf), MachinesModel::displayName(machineById(machine)), names.join(QStringLiteral("”, “")),
+                                     first.start ? QStringLiteral(" and start %1").arg(names.size() == 1 ? QStringLiteral("it") : QStringLiteral("them")) : QString());
+    requestControl(fleet::CommandBuilder::buildVms(copies, t, base::Time::now(), lastSerial(), 60), summary);
+}
+
 // The account that is likely to sign next: of the key used last, else of the saved one. "" when it is not known.
 std::string ConsoleCore::account() const
 {

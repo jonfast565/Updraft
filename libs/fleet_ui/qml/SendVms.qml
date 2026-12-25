@@ -32,6 +32,7 @@ Row {
             RecordSelect { width: one.half; form: fields.form; of: "from" }
         }
         RecordField { width: parent.width; form: fields.form; of: "template"; holder: qsTr("As the host's owner named it") }
+        RecordField { width: parent.width; form: fields.form; of: "copy_of"; holder: "lab01" }
         Row {
             visible: fields.form.values["spec.arch"] !== undefined
             width: parent.width

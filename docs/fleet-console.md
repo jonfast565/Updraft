@@ -465,6 +465,12 @@ the agent's last action, not the VM's state now: someone may have used the hyper
 VM it started, Resume and Start for one it suspended, and all four for one whose last action is not known; the
 hypervisor answers in the command's result.
 
+**Copy…** makes up to eight new VMs from the one that is ticked. It has to be shut down. The next free name is suggested, and
+the others count on from it; the network is one the host's owner named. Each copy gets a MAC address of its own. A copy with the
+agent in it [joins as a new machine](vms.md#a-clone-is-a-new-machine).
+
+![Copy](screenshots/console-14-copy-light.png)
+
 ![VM controls](screenshots/console-14-vms-light.png)
 
 Under them are the selected VM's **snapshots** (Fusion VMs only; for a UTM VM the panel says why there are none): the ones

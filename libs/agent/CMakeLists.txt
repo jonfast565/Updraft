@@ -12,7 +12,7 @@ updraft_add_library(agent
           src/NearbyConfig.cpp include/updraft/agent/NearbyConfig.h src/NearbyServer.cpp include/updraft/agent/NearbyServer.h
           src/NearbyPass.cpp include/updraft/agent/NearbyPass.h src/NearbyFetch.cpp include/updraft/agent/NearbyFetch.h
           src/WakeSender.cpp src/NetworkCards.cpp include/updraft/agent/WakeSender.h
-          src/MachineIdentity.cpp include/updraft/agent/MachineIdentity.h src/Joining.cpp include/updraft/agent/Joining.h src/CentralSettings.cpp include/updraft/agent/CentralSettings.h src/Enrolment.cpp include/updraft/agent/Enrolment.h
+          src/MachineCopy.cpp include/updraft/agent/MachineCopy.h src/MachineIdentity.cpp include/updraft/agent/MachineIdentity.h src/Joining.cpp include/updraft/agent/Joining.h src/CentralSettings.cpp include/updraft/agent/CentralSettings.h src/Enrolment.cpp include/updraft/agent/Enrolment.h
           src/Catalogue.cpp include/updraft/agent/Catalogue.h src/Chosen.cpp include/updraft/agent/Chosen.h src/Removal.cpp include/updraft/agent/Removal.h
           src/SoftwareIcons.cpp include/updraft/agent/SoftwareIcons.h src/Software.cpp src/PortalEndpoint.cpp include/updraft/agent/PortalEndpoint.h
           src/TaskRunner.cpp include/updraft/agent/TaskRunner.h src/MessageKeeper.cpp include/updraft/agent/MessageKeeper.h src/MessageEndpoint.cpp include/updraft/agent/MessageEndpoint.h

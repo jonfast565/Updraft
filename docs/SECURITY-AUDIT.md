@@ -456,8 +456,10 @@ How it works: [central-control.md](central-control.md#machines).
 - **In the clear on the lab network.** The agent config that netboot serves to a new machine (`agent.json`, with the
   code it joins with, if you put one in) goes over plain HTTP like the answer files, under the profile's random token. Use a code for
   that many machines and few days: whoever reads it on the lab network can join in a machine's place, which shows as a code used up too early.
-- **Open points.** A clone of a VM that already ran the agent keeps its machine id; the docs say to install the agent on
-  first boot instead.
+- **A copy is not its original.** The agent in a copied VM would have the original's key, and two machines would sign with it. It notices the new hardware UUID, deletes the
+  key and takes an id of its own ([vms.md](vms.md#a-clone-is-a-new-machine)). The key is still on the copied disk until it is overwritten, so whoever may copy a VM may read what is in it;
+  after a leak, revoke the original's certificate. The numbers of commands seen are kept, so an old command does not run again in the copy.
+- **Open points.** Where the UUID can't be read (no root on Linux, a container, VirtualBox on Arm) a copy keeps the original's machine id and key.
 
 ### Pictures of VM screens (design review, not an audit of the code)
 - **What a key can do.** See what is on the screen of VMs this agent made, on hosts whose owner set `vms.pictures`. It may show anything, such as
@@ -513,7 +515,8 @@ How it works: [central-control.md](central-control.md#machines).
 - **Local control** (`stopWork`, `pauseWork`, `resumeWork`) needs an administrator or the agent's own user, like
   `cancel`; `work` (the list) is readable like `jobs`.
 - **New report data.** `vm.<name>` and `vms.count` facts, only with `vms` and `report.telemetry` on, carry the names the
-  publisher's commands gave the VMs and a last-action word; no ids, paths or MACs.
+  publisher's commands gave the VMs and a last-action word; no ids, paths or MACs. `vms.on.<hypervisor>`, `vms.networks` and `vms.templates` add which
+  hypervisor those VMs are on and the names the owner gave networks and templates, never what is behind them.
 
 ## Screen sharing, control and macros (design review, not an audit of the code)
 - **A new boundary.** With `desktop` on, whoever has the right can ask to see a machine's screen, and with `control`

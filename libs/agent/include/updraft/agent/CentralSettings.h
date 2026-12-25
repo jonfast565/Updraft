@@ -1,6 +1,7 @@
 #pragma once
 #include "updraft/agent/AgentConfig.h"
 #include "updraft/agent/Export.h"
+#include "updraft/agent/MachineCopy.h"
 #include "updraft/base/Json.h"
 #include "updraft/base/Time.h"
 #include "updraft/model/MachineSettings.h"
@@ -21,8 +22,9 @@ public:
     static constexpr std::size_t kMaxOwn = 1 << 20;
 
     // What the agent runs with. The machine's own file has to be good by itself. `starting`: the agent starts with it, which is counted while
-    // new settings are on trial.
-    static std::optional<AgentConfig> load(const std::string &configFile, std::string *err, const Log &log, bool starting = true);
+    // new settings are on trial. `hardware`: of the VM this is, see MachineCopy.
+    static std::optional<AgentConfig> load(const std::string &configFile, std::string *err, const Log &log, bool starting = true,
+                                           const std::string &hardware = MachineCopy::hardware());
 
     CentralSettings(const AgentConfig &config, Log log);
     bool on() const { return !m_own.isNull(); }            // a config that is not from a file has nothing to lay settings over

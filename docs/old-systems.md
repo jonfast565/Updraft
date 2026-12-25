@@ -145,7 +145,8 @@ Put `config.jsn` beside the program. At its next check the client joins, and tak
 - Settings that the console sends count from the next check. Settings these clients don't know show there as **Not possible there**; `"locks": ["external_installers"]` keeps some as this file says. If the server can't be reached with new ones, the old ones come back.
 - A client that reads its updates from a folder, a CD or over gopher can report too, if `report.url` names a server it can reach.
 - It acts only while it runs: at its start and at each check.
-- A copy of the disk is noticed once both have reported, a computer set back from a backup goes on by itself.
+- These clients can't read a virtual computer's hardware UUID, so a copied VM doesn't become a new machine by itself, as it does [with the other agents](vms.md#a-clone-is-a-new-machine):
+  in the copy, delete `state.jsn` and `state.bak` beside the program, give the computer another name and put a new code in `config.jsn`. A copy of the disk is noticed once both have reported, a computer set back from a backup goes on by itself.
 - Tried on Windows 95 and Mac OS 9.2 in emulators: joining, reporting, settings from the server and from a person, and installing what they name.
 
 ## Commands

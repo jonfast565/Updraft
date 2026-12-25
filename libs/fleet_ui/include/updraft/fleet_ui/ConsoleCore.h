@@ -66,6 +66,7 @@ public:
     static BuiltCommand vmCommand(fleet::VmEntry::Op op, const QStringList &vms, const QString &machine, qint64 lastSerial, const QString &snapshot = {});
     // The question before it is signed: what it does and, for a revert or a deleted snapshot, what is lost ("" otherwise).
     static QString vmSummary(const fleet::VmEntry &e, const QString &machineName);
+    void vmCopies(const QString &machine, const fleet::Vms &copies);   // all of one VM
     void vmOp(const QString &machine, fleet::VmEntry::Op op, const QStringList &vms, const QString &snapshot);
     // The jobs one by one, on every machine: "Stop 3 jobs:\nScript (bash) on Lab host\n...". One question for all of them.
     void controlJobs(fleet::JobControl::Op op, const QList<QJsonObject> &jobs);

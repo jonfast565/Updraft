@@ -12,6 +12,7 @@
 #include "Vouching.h"
 #include "updraft/base/Fs.h"
 #include "updraft/db/Database.h"
+#include "updraft/fleet_ui/VmCopy.h"
 #include "updraft/fleet_ui/ActivityDesk.h"
 #include "updraft/fleet_ui/ConsoleCore.h"
 #include "updraft/fleet_ui/PrivateScripts.h"
@@ -397,6 +398,43 @@ public:
         UPDRAFT_TRY(!core.joinDesk()->problem().isEmpty(), 10000);
         UPDRAFT_COMPARE(core.joinDesk()->problem(), QString("This server is too old for that."));   // the page says it
         REQUIRE((said.isEmpty() && notices.isEmpty()));
+    }
+
+    void aVmIsCopied()
+    {
+        const QJsonObject facts{{"vm.lab01", "stopped"}, {"vm.lab02", "started"}, {"vms.on.fusion", "lab01 lab02"}, {"vms.networks", "lab"}};
+        REQUIRE(!VmCopy::whyNot(facts, {}).isEmpty());
+        REQUIRE(!VmCopy::whyNot({{"vm.lab01", "stopped"}, {"vms.networks", "lab"}}, "lab01").isEmpty());
+        REQUIRE(!VmCopy::whyNot({{"vm.lab01", "stopped"}, {"vms.on.fusion", "lab01"}}, "lab01").isEmpty());
+        UPDRAFT_COMPARE(VmCopy::whyNot(facts, "lab01"), QString());
+        VmCopy copy;
+        copy.begin(facts, "lab01");
+        UPDRAFT_COMPARE(copy.name(), QString("lab03"));
+        UPDRAFT_COMPARE(copy.network(), QString("lab"));     // there is no other
+        REQUIRE(copy.ready());
+        copy.setCount(99);
+        UPDRAFT_COMPARE(copy.count(), VmCopy::kMost);
+        copy.setCount(2);
+        copy.setName(" Web1 ");
+        UPDRAFT_COMPARE(copy.names(), (QStringList{"web1", "web2"}));
+        UPDRAFT_COMPARE(copy.made(), QString("Makes web1, web2."));
+        for (const char *bad : {"", "lab02", "-x", "a b", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}) {   // the last has no room for its number
+            copy.setName(bad);
+            REQUIRE_MESSAGE(!copy.ready(), bad);
+            REQUIRE(copy.made().isEmpty());
+        }
+        copy.setName("web1");
+        const fleet::Vms made = copy.vms();
+        UPDRAFT_COMPARE(made.vms.size(), std::size_t(2));
+        REQUIRE((made.vms[1].copyOf == "lab01" && made.vms[1].hypervisor == "fusion" && made.vms[1].network == "lab"));
+
+        Ring ring;
+        ring.save();
+        World d;
+        d.answer = KeyRef::saved();
+        d.core.vmCopies(kId, made);
+        UPDRAFT_COMPARE(d.asked, QStringList{"Copy the VM “lab01” on Lab host to “web1”, “web2” and start them."});
+        UPDRAFT_TRY(d.sent() == 1, 10000);
     }
 
     void severalVmsAndJobsAreOneQuestion()
@@ -862,6 +900,7 @@ UPDRAFT_CASE(TstConsoleCore, aSecondClickIsNotASecondCommand)
 UPDRAFT_CASE(TstConsoleCore, anotherAccountsNumbersDoNotCount)
 UPDRAFT_CASE(TstConsoleCore, aServerThatIgnoresTheConditionIsNotBelieved)
 UPDRAFT_CASE(TstConsoleCore, whatIsAskedInTheBackgroundRaisesNoNotice)
+UPDRAFT_CASE(TstConsoleCore, aVmIsCopied)
 UPDRAFT_CASE(TstConsoleCore, severalVmsAndJobsAreOneQuestion)
 UPDRAFT_CASE(TstConsoleCore, oneMachineIsWokenAtOnceAndTwoAreAskedAbout)
 UPDRAFT_CASE(TstConsoleCore, aCommandGoesOutAgain)

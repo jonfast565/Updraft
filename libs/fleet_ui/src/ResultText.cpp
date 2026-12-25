@@ -33,10 +33,10 @@ QString ResultText::checks(const QJsonObject &m)
     return failed.isEmpty() ? count : QStringLiteral("%1: %2 failed").arg(count, failed.join(QStringLiteral(", ")));
 }
 
-// The code of a refused or failed snapshot op in words; "" for anything else.
+// The code of a refused or failed snapshot or copy in words; "" for anything else.
 QString ResultText::reason(const QJsonObject &m)
 {
-    QString why = m.value(u"outcome").toString() == u"applied" ? QString() : QString::fromStdString(fleet::Vms::snapshotReason(m.value(u"code").toString().toStdString()));
+    QString why = m.value(u"outcome").toString() == u"applied" ? QString() : QString::fromStdString(fleet::Vms::reason(m.value(u"code").toString().toStdString()));
     if (why.isEmpty()) return why;
     why[0] = why[0].toUpper();
     return why + u'.';

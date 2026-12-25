@@ -16,7 +16,7 @@ SettingsKeeper read(const std::string &file) { return SettingsKeeper::parse(Fs::
 bool write(const std::string &file, const SettingsKeeper &k) { return Fs::writeFileAtomic(file, k.dump(), Fs::Access::Private); }
 }
 
-std::optional<AgentConfig> CentralSettings::load(const std::string &configFile, std::string *err, const Log &log, bool starting)
+std::optional<AgentConfig> CentralSettings::load(const std::string &configFile, std::string *err, const Log &log, bool starting, const std::string &hardware)
 {
     std::string why;
     const auto text = Fs::readFile(configFile, kMaxOwn, &why);
@@ -25,6 +25,7 @@ std::optional<AgentConfig> CentralSettings::load(const std::string &configFile, 
     if (!own) { *err = configFile + ": " + why; return std::nullopt; }
     own->file = Fs::absolutePath(configFile);
     own->own = *text;
+    MachineCopy::settle(&*own, starting, log, hardware);   // first: a copy does not take over the original's settings
     const std::string file = fileOf(*own);
     if (!Fs::existsAny(file)) return own;
 
@@ -39,6 +40,7 @@ std::optional<AgentConfig> CentralSettings::load(const std::string &configFile, 
     if (starting && !write(file, keeper)) log("error", "cannot write " + file);
     if (!both) { log("error", "the fleet's settings are not used, only those of this machine: " + why); return own; }
     both->file = own->file;
+    both->machineId = own->machineId;
     both->own = *text;
     return both;
 }

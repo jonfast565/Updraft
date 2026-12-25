@@ -586,7 +586,7 @@ public:
     {
         World world;
         const auto id = kLow.toStdString();
-        world.report(kLow, "Build Mac", R"({"vms.count":2,"vm.lab01":"started","vm.lab02":"suspended","vmsnaps.lab01":"1","vmsnap.lab01.clean":"2026-12-01T10:00:00Z 100 without"})");
+        world.report(kLow, "Build Mac", R"({"vms.count":2,"vm.lab01":"started","vm.lab02":"suspended","vms.networks":"lab office","vms.templates":"base","vms.on.fusion":"lab01 lab02","vmsnaps.lab01":"1","vmsnap.lab01.clean":"2026-12-01T10:00:00Z 100 without"})");
         world.raw(R"({"type":"install_log","machine":")" + id + R"(","log":"job-00000000000000b2","product":"acme-app","version":"2.1.0","kind":"update","state":"running"})");
         const auto print = [&](int seq, const char *stream, const char *data) {
             world.raw(R"({"type":"command_output","machine":")" + id + R"(","command":"job-00000000000000b2","seq":)" + std::to_string(seq) + R"(,"stream":")" + stream + R"(","data":")" + data + R"("})");
@@ -619,10 +619,25 @@ public:
         world.type("snapshotName", "clean");
         REQUIRE(!QuickLook::enabled(world.w(), "yes"));   // there is one
         REQUIRE(QuickLook::click(world.w(), "no"));
+
+        REQUIRE(QuickLook::click(world.w(), "copyVm"));
+        UPDRAFT_TRY(QuickLook::item(world.w(), "copyName"), 5000);
+        UPDRAFT_COMPARE(QuickLook::text(world.w(), "copyName"), QString("lab03"));   // lab02 is there
+        REQUIRE(!QuickLook::enabled(world.w(), "yes"));                               // no network is chosen
+        one->vms()->copy()->setNetwork("office");
+        one->vms()->copy()->setCount(3);
+        QuickLook::settle();
+        REQUIRE(QuickLook::enabled(world.w(), "yes"));
+        world.look("console-14-copy");
+        world.type("copyName", "lab02");
+        REQUIRE(!QuickLook::enabled(world.w(), "yes"));
+        world.look("console-14-copy-taken");
+        REQUIRE(QuickLook::click(world.w(), "no"));
         one->vms()->toggle("lab02");
         QuickLook::settle();
         UPDRAFT_COMPARE(act(fleet::VmEntry::Op::Stop)->property("text").toString(), QString("Stop 1 of 2…"));
         REQUIRE(!QuickLook::item(world.w(), "newSnapshot"));
+        REQUIRE(!QuickLook::enabled(world.w(), "copyVm"));   // one at a time
 
         // another machine starts empty, and without that tab
         world.clickRow(kRoomy);
@@ -751,7 +766,7 @@ public:
     void virtualMachinesAreFilledIn()
     {
         World world;
-        world.report(kLow, "Build Mac", R"({"vms.count":2,"vm.lab01":"started","vm.lab02":"suspended","vmsnaps.lab01":"1","vmsnap.lab01.clean":"2026-12-01T10:00:00Z 100 without"})");
+        world.report(kLow, "Build Mac", R"({"vms.count":2,"vm.lab01":"started","vm.lab02":"suspended","vms.networks":"lab office","vms.templates":"base","vms.on.fusion":"lab01 lab02","vmsnaps.lab01":"1","vmsnap.lab01.clean":"2026-12-01T10:00:00Z 100 without"})");
         world.enter("oscar");
         QQuickWindow *w = world.w();
         SendDesk *send = world.openSend("vm");

@@ -2,6 +2,7 @@
 #include "updraft/fleet/Vms.h"
 #include "updraft/fleet_ui/ConsoleCore.h"
 #include "updraft/fleet_ui/RowsModel.h"
+#include "updraft/fleet_ui/VmCopy.h"
 #include "updraft/fleet_ui/VmFacts.h"
 
 #include <QSet>
@@ -19,6 +20,8 @@ class UPDRAFT_FLEET_UI_EXPORT MachineVms : public QObject {
     Q_PROPERTY(QVariantList acts READ acts NOTIFY changed FINAL)          // [{op, text, on, why}]
     Q_PROPERTY(int total READ total NOTIFY changed FINAL)
     Q_PROPERTY(QString one READ one NOTIFY changed FINAL)                 // the only one ticked, or ""
+    Q_PROPERTY(updraft::fleet_ui::VmCopy *copy READ copy CONSTANT FINAL)
+    Q_PROPERTY(QString whyNotCopy READ whyNotCopy NOTIFY changed FINAL)
     Q_PROPERTY(bool pictures READ pictures NOTIFY changed FINAL)
     Q_PROPERTY(QString snapshotNote READ snapshotNote NOTIFY changed FINAL)
     Q_PROPERTY(bool snapshotable READ snapshotable NOTIFY changed FINAL)
@@ -29,6 +32,8 @@ public:
     void show(const QString &machine, const QJsonObject &facts);
     RowsModel *rows() { return &m_rows; }
     RowsModel *snapshots() { return &m_snapshots; }
+    VmCopy *copy() { return &m_copy; }
+    QString whyNotCopy() const { return VmCopy::whyNot(m_facts, one()); }
     QVariantList acts() const;
     int total() const { return m_facts.value(u"vms.count").toInt(m_rows.count()); }
     QString one() const { return m_ticked.size() == 1 ? *m_ticked.begin() : QString(); }
@@ -42,6 +47,8 @@ public:
     Q_INVOKABLE void chooseSnapshot(const QString &name);
     Q_INVOKABLE void act(int op);
     Q_INVOKABLE void picture();
+    Q_INVOKABLE void beginCopy();
+    Q_INVOKABLE void makeCopy();
     Q_INVOKABLE QString suggestedName() const;
     Q_INVOKABLE QString nameProblem(const QString &name) const;
     Q_INVOKABLE void take(const QString &name);
@@ -61,6 +68,7 @@ private:
     QJsonObject m_facts;
     QSet<QString> m_ticked;
     RowsModel m_rows, m_snapshots;
+    VmCopy m_copy;
 };
 
 } // namespace updraft::fleet_ui

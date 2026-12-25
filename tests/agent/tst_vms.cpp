@@ -412,6 +412,19 @@ public:
         return e;
     }
 
+    void copiesAreValidCommands()
+    {
+        for (const std::string &h : Vms::hypervisors()) {
+            Vms all = Vms::copies("lab01", h, {"lab02", "lab03", "lab04"}, "lab", false), back;
+            std::string why;
+            REQUIRE_MESSAGE(Vms::read(Vms::toJson(all), &back, &why), (h + ": " + why));   // two of the same MAC would be refused
+            for (const VmEntry &e : back.vms) REQUIRE((e.copyOf == "lab01" && e.boot == "disk" && !e.start && Vms::validMac(h, e.mac)));
+        }
+        UPDRAFT_COMPARE(Vms::reason("source-on"), Vms::copyReason("source-on"));
+        UPDRAFT_COMPARE(Vms::reason("snapshots-off"), Vms::snapshotReason("snapshots-off"));
+        UPDRAFT_COMPARE(Vms::reason("no-such-code"), std::string());
+    }
+
     // A copy goes by the record: the original's id is what the host gets, and the copy is the agent's own like any other.
     void copiesItsOwn()
     {
@@ -1016,6 +1029,7 @@ UPDRAFT_CASE(TstVms, createsStartsAndDeletesItsOwn)
 UPDRAFT_CASE(TstVms, suspendsAndResumesItsOwn)
 UPDRAFT_CASE(TstVms, failuresStopTheRest)
 UPDRAFT_CASE(TstVms, fusionArguments)
+UPDRAFT_CASE(TstVms, copiesAreValidCommands)
 UPDRAFT_CASE(TstVms, copiesItsOwn)
 UPDRAFT_CASE(TstVms, copiesWhatItJustStopped)
 UPDRAFT_CASE(TstVms, copyChecksCopyNothing)

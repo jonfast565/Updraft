@@ -51,13 +51,14 @@ private:
     using Op = fleet::VmEntry::Op;
     struct Draft {                                                                   // an entry with what other choices would need, and numbers as typed
         fleet::VmEntry e;
-        bool fromTemplate = false;
+        std::string from = "spec";                                                   // spec, template or copy_of
         std::string arch, guest = "debian";
         QString cpus = QStringLiteral("2"), memory = QStringLiteral("2048"), disk = QStringLiteral("20");
     };
     static Draft draftOf(const fleet::VmEntry &e);
     static fleet::VmEntry entryOf(const Draft &d);
     static QVariantMap valuesOf(const Draft &d);
+    static std::vector<std::string> bootsOf(const Draft &d);
     static void settle(Draft &d);                                                    // after a choice, what else can no longer be
     static void raise(QString *number, int least);
     static QString lossOf(const fleet::VmEntry &e);

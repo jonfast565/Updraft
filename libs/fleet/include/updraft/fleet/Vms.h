@@ -69,6 +69,10 @@ struct UPDRAFT_FLEET_EXPORT Vms {
     // A sentence for the codes an agent answers a snapshot op or a copy with (a refusal carries only its code); "" for others.
     static std::string snapshotReason(std::string_view code);
     static std::string copyReason(std::string_view code);
+    static std::string reason(std::string_view code);       // of either
+    // Copies of the VM `original` that the agent made, each with a MAC of its own that the hypervisor takes.
+    static Vms copies(const std::string &original, const std::string &hypervisor, const std::vector<std::string> &names, const std::string &network, bool start);
+    static std::string newMac(std::string_view hypervisor);
     static bool validMac(std::string_view hypervisor, std::string_view mac);
     static std::string opName(VmEntry::Op op);
     static std::optional<VmEntry::Op> opFromName(std::string_view name);

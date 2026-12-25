@@ -62,6 +62,15 @@ QList<VmFacts::Vm> VmFacts::vmsOf(const QJsonObject &facts)
     return vms;
 }
 
+QStringList VmFacts::words(const QJsonObject &facts, const QString &key) { return facts.value(key).toString().split(u' ', Qt::SkipEmptyParts); }
+
+QString VmFacts::hypervisorOf(const QJsonObject &facts, const QString &vm)
+{
+    for (const std::string &h : fleet::Vms::hypervisors())
+        if (const QString name = QString::fromStdString(h); words(facts, QStringLiteral("vms.on.") + name).contains(vm)) return name;
+    return {};
+}
+
 // What can follow the last thing the agent did; when that is not known, anything may (the hypervisor answers).
 VmFacts::Allowed VmFacts::allowed(const QString &lastOp)
 {

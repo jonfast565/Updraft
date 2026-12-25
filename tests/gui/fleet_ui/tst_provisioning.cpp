@@ -38,7 +38,7 @@ struct World {
         KeyRing::use(std::make_unique<KeyRing>(std::make_shared<secret_store::MemoryStore>(), std::string()));
         QString err;
         REQUIRE_MESSAGE(FleetServerTest::start(server, &err), qPrintable(err));
-        report(kHost, "Lab host", R"({"vms.count":2,"vm.lab01":"started","vm.lab02":"stopped","vmsnaps.lab01":"1","vmsnaps.lab02":"unsupported","vmsnap.lab01.clean":"2026-12-01T10:00:00Z 100 without"})");
+        report(kHost, "Lab host", R"({"vms.count":2,"vm.lab01":"started","vm.lab02":"stopped","vmsnaps.lab01":"1","vmsnaps.lab02":"unsupported","vms.networks":"lab","vms.on.fusion":"lab01 lab02","vmsnap.lab01.clean":"2026-12-01T10:00:00Z 100 without"})");
         report(kOther, "Lobby", "{}");
         REQUIRE(client.setServer(QUrl(base()), "admin").isEmpty());
         refresh(2);
@@ -414,7 +414,7 @@ public:
         UPDRAFT_COMPARE(w.desk.whyNot(), QString());
         f->set("hypervisor", "tart");                             // nothing installs an empty VM there
         UPDRAFT_COMPARE(f->values().value("from").toString(), QString("template"));
-        UPDRAFT_COMPARE(f->choices().value("from").toList().size(), 1);
+        UPDRAFT_COMPARE(f->choices().value("from").toList().size(), 2);      // or a copy
         f->duplicate();
         UPDRAFT_COMPARE(f->values().value("name").toString(), QString("lab08"));
         f->set("name", "lab07");
@@ -441,6 +441,32 @@ public:
         UPDRAFT_COMPARE(e.spec->memoryMib, 2048);
         REQUIRE(!e.start);
         REQUIRE(c.vms.vms[1].op == fleet::VmEntry::Op::Stop);
+    }
+
+    // From a VM that is there: the names are offered, and it starts from its own disk.
+    void aCopyIsFilledIn()
+    {
+        World w;
+        auto *f = w.vms();
+        for (const auto &[field, value] : {std::pair{"name", "lab07"}, {"hypervisor", "fusion"}, {"mac", "00:50:56:00:00:07"}, {"from", "copy_of"}}) f->set(field, value);
+        UPDRAFT_COMPARE(f->values().value("boot").toString(), QString("disk"));
+        REQUIRE((!f->values().contains("spec.cpus") && !f->values().contains("template")));
+        UPDRAFT_COMPARE(f->offers().value("copy_of").toStringList(), (QStringList{"lab01", "lab02"}));
+        UPDRAFT_COMPARE(f->offers().value("network").toStringList(), QStringList{"lab"});
+        f->set("network", "lab");
+        f->set("copy_of", "lab09");
+        w.desk.target()->setKind(TargetModel::Everyone);
+        UPDRAFT_COMPARE(w.desk.refusals()[0].toMap()["why"].toString(), QString("Has no VM “lab09”"));
+        f->set("copy_of", "lab07");
+        REQUIRE(f->problems().contains("copy_of"));   // of itself
+        f->set("copy_of", "lab02");
+        const QString saved = w.dir.filePath("copy.json");
+        f->saveFile(saved);
+        f->openFile(saved);
+        UPDRAFT_COMPARE(f->values().value("copy_of").toString(), QString("lab02"));
+        const fleet::Command c = w.sent();
+        UPDRAFT_COMPARE(c.vms.vms[0].copyOf, std::string("lab02"));
+        REQUIRE((!c.vms.vms[0].spec && c.vms.vms[0].templateName.empty()));
     }
 
     void whatAVmLosesIsAgreedToForAnHour()
@@ -559,6 +585,7 @@ UPDRAFT_CASE(TstProvisioning, profileFilesGoBackAndForth)
 UPDRAFT_CASE(TstProvisioning, onlyTheOperationsFieldsShow)
 UPDRAFT_CASE(TstProvisioning, everyFieldOfAVirtualMachineIsChecked)
 UPDRAFT_CASE(TstProvisioning, virtualMachinesArriveAsFilledIn)
+UPDRAFT_CASE(TstProvisioning, aCopyIsFilledIn)
 UPDRAFT_CASE(TstProvisioning, whatAVmLosesIsAgreedToForAnHour)
 UPDRAFT_CASE(TstProvisioning, manyLossesAreSummedUpByName)
 UPDRAFT_CASE(TstProvisioning, onlyWhatIsKnownIsRefused)

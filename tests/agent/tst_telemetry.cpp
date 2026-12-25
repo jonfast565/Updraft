@@ -221,6 +221,15 @@ public:
         UPDRAFT_COMPARE(facts["vms.count"].asNumber(), 2.0);
         UPDRAFT_COMPARE(facts["vm.lab01"].asString(), std::string("suspended"));
         UPDRAFT_COMPARE(facts["vm.lab02"].asString(), std::string("unknown"));
+        UPDRAFT_COMPARE(facts["vms.on.fusion"].asString(), std::string("lab01"));
+        UPDRAFT_COMPARE(facts["vms.on.utm"].asString(), std::string("lab02"));
+        REQUIRE((!facts.contains("vms.networks") && !facts.contains("vms.templates")));
+        cfg.vms.networks = {{"lab", {}}, {"office", {}}};
+        cfg.vms.templates = {{"base", "/v/base.vmx"}};
+        facts = TelemetryCollector::collect(cfg, in)["facts"];
+        UPDRAFT_COMPARE(facts["vms.networks"].asString(), std::string("lab office"));
+        UPDRAFT_COMPARE(facts["vms.templates"].asString(), std::string("base"));
+        REQUIRE(!base::Text::contains(facts.dump(), "/v/base"));
         REQUIRE(!base::Text::contains(facts.dump(), "/v/lab01"));   // never the path or the hypervisor's id
         // snapshots: how many, and the ones this agent took; not known, unsupported and off are said, not guessed
         UPDRAFT_COMPARE(facts["vmsnaps.lab01"].asString(), std::string("unknown"));
@@ -250,7 +259,7 @@ public:
             REQUIRE(value.asString().size() <= 120);
             listed += key.starts_with("vmsnap.");
         }
-        UPDRAFT_COMPARE(listed, TelemetryCollector::kMaxSnapshotFacts);
+        REQUIRE((listed == TelemetryCollector::kMaxSnapshotFacts || (listed > 0 && facts.size() == TelemetryCollector::kServerMaxFacts)));
         in.vms.clear();
         for (int i = 0; i < 40; ++i) in.vms.push_back({"vm" + std::to_string(i), "utm", "X", "started"});
         facts = TelemetryCollector::collect(cfg, in)["facts"];

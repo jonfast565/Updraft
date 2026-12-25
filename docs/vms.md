@@ -150,8 +150,13 @@ The console has a form for this list, **Send… → Virtual machines**: it shows
 operation takes, checks them as you type, and offers the VMs and snapshots that machines reported. **Open…** and **Save as…** read and
 write the same `vms.json`.
 
-- `create` takes a `spec` or a `template`. Names are lower-case words of up to 40 characters, and MACs are lower case.
+- `create` takes one source: a `spec`, a `template`, or `copy_of` (below). Names are lower-case words of up to 40 characters, and MACs are lower case.
   **Fusion only accepts static MACs from `00:50:56:00:00:00` to `00:50:56:3f:ff:ff`.** The others take any unicast MAC.
+- `copy_of` names a VM this agent made, on the same hypervisor: `{"op": "create", "name": "lab02", "hypervisor": "fusion", "copy_of": "lab01", "mac": …, "network": "lab",
+  "boot": "disk"}`. The original must be shut down (`source-on`), its disk within `max_disk_gib` (`source-disk`), and there must be room for the copy and 1 GiB more
+  (`disk-space`). The copy is whole and has its own disk: the original may be deleted. Its iPXE boot disk and its snapshots do not come along. CPUs and memory are the original's.
+  Nothing is left of a copy that failed. In the console: tick the VM, **Copy…**. On the command line:
+  `updraftctl fleet push ... --action vm --op copy --vm lab01 --as lab02 --as lab03 --hypervisor fusion --network lab`.
 - After creating a VM, the agent reads its MAC back. If the hypervisor gave it another one, the entry fails with `mac` and
   the VM is kept (as the agent's own) so it can be deleted. The netboot profile would never match it.
 - `start`, `stop`, `suspend`, `resume` and `delete` name a VM the agent made, nothing else. The agent records what it
@@ -247,7 +252,7 @@ program.
     `vmcli <vmx> ConfigParams SetEntry` per setting: memory, CPUs, EFI, the NVMe disk, the network (`e1000e`, a static
     MAC) and the boot disk as SATA. A bundle that `VM Create` left half made is removed; it did not exist before.
   - The boot disk: the raw image is copied into the VM's folder and attached through a `monolithicFlat` descriptor.
-  - Cloning a template: `vmrun clone ... full`.
+  - Cloning a template or copying a VM: `vmrun clone ... full`. Of a copied VM the iPXE boot disk, which Fusion copies too, is taken out.
   - Then `vmrun -T fusion start <vmx> nogui`, `stop <vmx> hard`, `suspend <vmx> hard` and `deleteVM`; resuming a
     suspended VM is `start` again. deleteVM leaves files the `.vmx`
     does not name (logs), so the bundle is then removed; the agent made it for this VM alone. Its snapshots go with it.
@@ -258,9 +263,10 @@ program.
     script text. `utmctl` cannot set a MAC, which is why AppleScript is used.
   - Creating: `make new virtual machine` (QEMU backend, a new drive of the given size, the boot image as a second drive,
     one network interface with the MAC).
-  - Cloning a template: `duplicate`, then `update configuration` for the MAC and network.
+  - Cloning a template or copying a VM: `duplicate`, then `update configuration` for the MAC and network, and without the boot disk. UTM does not say how large a disk
+    is for the guest, so `max_disk_gib` is not checked again for a copy.
   - Suspending: `suspend virtual machine id … with saving` (the state is saved to disk); resuming is `start`, which UTM
-    documents as starting or resuming a suspended VM. Neither has been run against a real VM yet.
+    documents as starting or resuming a suspended VM.
   - **The first command makes macOS ask whether the agent may control UTM** (System Settings, Privacy & Security,
     Automation). Until the owner says yes, the result is `automation`.
 
@@ -271,8 +277,8 @@ program.
     Secure Boot, virtio disks and network, a serial console (`virsh -c qemu:///session console lab01`) and the guest agent's channel.
     Every VM has a VNC screen on a socket only the user can open, never a port. Windows guests (amd64 only) get SATA and an e1000e network card.
   - Snapshots: `virsh snapshot-create-as --atomic`, `snapshot-list`, `snapshot-revert`, `snapshot-delete`; sizes from `qemu-img info`. Pictures: `virsh screenshot`.
-  - Cloning a template: it must be shut off and have one hard disk, which is copied whole. The copy has its own id, MAC and
-    UEFI variables, and starts from the disk's standard loader.
+  - Cloning a template: it must be shut off and have one hard disk, which is copied whole. The copy has its own id and MAC,
+    and its own copy of the UEFI variables, which hold what an installed system starts from.
   - Then `virsh start`, `destroy` (power off), `managedsave` (suspend) and `undefine`.
   - `bridge:` needs QEMU's bridge helper to allow that bridge (`/etc/qemu/bridge.conf`), which is the administrator's to set.
 - **Hyper-V:**
@@ -282,7 +288,7 @@ program.
     architecture only (`arch` otherwise).
   - `"boot": "disk"` only. An empty disk makes the VM start from the network, so installing one needs a boot server that answers on
     its switch ([netboot.md](netboot.md)); there is no iPXE boot disk.
-  - A template is a `.vhdx`, copied whole; the VM gets 2 CPUs and 2 GiB.
+  - A template is a `.vhdx`, copied whole; the VM gets 2 CPUs and 2 GiB. A copy of a VM gets the original's. One with checkpoints is refused.
 - **Tart:**
   - **From a template only, with `"boot": "disk"`.** iPXE crashes the VM as soon as it starts under Apple's firmware (`ipxe.efi` of December
     2026: "Internal Virtualization error"), and that firmware has no network driver for `snponly.efi` to use. So an empty VM could not
@@ -330,9 +336,21 @@ program.
 
 ## A clone is a new machine
 
-A VM cloned from a template, or a disk image copied from another VM, starts with the same Updraft machine id as the
-original if the agent was installed before the copy. Install the agent through the answer file (`{{agent_install}}`) on
-first boot rather than baking it into templates.
+A copy of a VM with the agent in it is a new machine to the fleet. Linux and Windows keep their machine id in a file, which is copied too, so the agent remembers
+the UUID of the VM's virtual hardware (hashed, in `hardware.json` in its state folder). When that has changed at a start:
+
+- it takes a new machine id, made of the old one and the new UUID;
+- the original's key, certificate and settings from the fleet are deleted, and so is what the original was asked to do and had not finished or reported.
+  An installation that was cut short is recovered, since its files were copied as well;
+- the settings in `agent.json` stay, also the switches of the machine's owner, and so do the numbers of the commands it has seen: it does not run again what the original ran before;
+- it has to join by itself: `updraftd enrol`, or an `enrol_code` for several machines in its `agent.json`. Its log says why, and `updraftctl status` shows `"copiedVm": true`.
+
+This also happens to a VM that was restored **into a new VM** or registered anew with another UUID. It does not happen, and a copy still looks like its original,
+- on a physical computer: one with a new mainboard stays who it is;
+- when the UUID can't be read: an agent that does not run as root on Linux, one in a container, and a VirtualBox guest on Arm, which gets none;
+- when the original's agent never ran in a version that remembers the UUID.
+
+There, install the agent on first boot (`{{agent_install}}` in the answer file) rather than in the template. A Mac's id is its hardware's, so a copied Mac is always a new machine.
 
 ## What is verified
 
@@ -344,6 +362,9 @@ The argument lists and AppleScripts are checked by the test suite against fake t
 - the agent's package and config were installed, and the VM enrolled with the fleet, reporting `machine.hypervisor`
   (vmware, qemu) and `machine.guest_tools = running`;
 - `vm stop`, `vm start` and `vm delete` worked.
+
+Copying a VM the agent made was tried for real with empty VMs on Fusion, UTM, VirtualBox and Tart: the copy had its own id and MAC, started, and could be deleted, and the original stayed
+as it was. `UPDRAFT_UTM_TESTS=1 tst_vm_hosts` does UTM's part again, with VMs of its own.
 
 libvirt (11.3, QEMU 10, user session, in a Debian container without KVM) made, started, suspended, resumed, stopped, cloned and deleted real VMs, took and
 deleted snapshots of them off and running, went back to both, and pictured their screens;

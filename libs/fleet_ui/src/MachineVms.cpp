@@ -91,6 +91,9 @@ bool MachineVms::pictures() const { return !one().isEmpty() && !fit(&VmFacts::Al
 
 void MachineVms::picture() { if (pictures()) m_core->requestPicture(m_machine, one()); }
 
+void MachineVms::beginCopy() { if (whyNotCopy().isEmpty()) m_copy.begin(m_facts, one()); }
+void MachineVms::makeCopy() { if (m_copy.ready()) m_core->vmCopies(m_machine, m_copy.vms()); }
+
 QString MachineVms::snapshotNote() const { return one().isEmpty() ? QString() : VmFacts::snapshotNote(m_facts.value(QStringLiteral("vmsnaps.") + one()).toString(), m_snapshots.count()); }
 
 bool MachineVms::snapshotable() const

@@ -1056,7 +1056,7 @@ public:
         };
         VmEntry e;
         UPDRAFT_COMPARE(fields(Vms::check(e)), std::string("name hypervisor template mac network"));
-        e = {VmEntry::Op::Create, "lab01", {}, "proxmox", {}, fleet::VmSpec{}, "bc:24:11:12:34:56", "lab", "disk", true};
+        e = {VmEntry::Op::Create, "lab01", {}, "proxmox", {}, {}, fleet::VmSpec{}, "bc:24:11:12:34:56", "lab", "disk", true};
         REQUIRE(Vms::check(e).empty());
         e.boot = "ipxe-disk";
         e.spec = fleet::VmSpec{"", 0, 100, 3, "windows"};

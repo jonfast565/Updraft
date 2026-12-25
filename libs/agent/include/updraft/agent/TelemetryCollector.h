@@ -37,9 +37,16 @@ private:
     static base::Json facts(const AgentConfig &config, const Inputs &in);
     static void loadFacts(const AgentConfig &config, const Inputs &in, base::Json *f);
     static void packageFacts(const AgentConfig &config, const Inputs &in, base::Json *f);
-    static void vmFacts(const Inputs &in, base::Json *f);
+    static void vmFacts(const AgentConfig &config, const Inputs &in, base::Json *f);
     static void snapshotFacts(const AgentConfig &config, const Inputs &in, base::Json *f);
-    static std::string listNames(const AgentConfig &config);
+    static void addWord(std::string *to, const std::string &word);   // left out when it does not fit
+    template <class Map>
+    static std::string names(const Map &named)
+    {
+        std::string out;
+        for (const auto &[name, value] : named) addWord(&out, name);
+        return out;
+    }
     static std::string snapshotText(const VmSnapshot &s);
 };
 

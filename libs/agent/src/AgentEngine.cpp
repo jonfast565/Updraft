@@ -1,4 +1,5 @@
 #include "updraft/agent/AgentEngine.h"
+#include "updraft/agent/MachineCopy.h"
 #include "updraft/agent/DeskEndpoint.h"
 #include "updraft/agent/SessionApp.h"
 #include "updraft/agent/SessionHelper.h"
@@ -338,6 +339,8 @@ bool AgentEngine::start(std::string *err)
         r.installDir = p.installDir;
         m_db.upsertProduct(r);
     }
+    MachineCopy::remember(m_config, MachineCopy::hardware());
+    if (MachineCopy::hasOldWork(m_config.stateDir)) dropOriginalsWork();
     if (!m_identity->load(&why)) log("error", {}, why);   // it goes on without its server, and says so
     m_trust->load();   // before anything that needs the machine's id
     if (!m_identity->belongsTo(machineHash())) log("error", {}, "this machine's key was made for another machine id: it has to join the fleet again (updraftd enrol)");
@@ -372,6 +375,21 @@ bool AgentEngine::start(std::string *err)
     m_openTimer.start(m_openAppInterval);
     if (m_settings->onTrial()) m_settingsTimer.start(m_settingsEvery);
     return true;
+}
+
+// This machine is a copy of a VM. What the original's fleet had asked it to do is the original's, and so are the reports it had not sent.
+// An installation that was cut short is not: its files were copied too, so it is recovered here. The numbers of the commands it has seen
+// stay as well, so that the copy does not run once more what the original ran before.
+void AgentEngine::dropOriginalsWork()
+{
+    for (const char *key : {"fetch.queue", "fetch.active", "netboot.plan", "packages.queue", "restart.plan", "scripts.tasks", "messages.waiting", "collect.running", "vms.running",
+                            "software.report.sig", "state.report.sig", "trust.report.sig", "wake.report.sig"})
+        m_db.setSetting(key, {});
+    std::vector<std::int64_t> ids;
+    for (const auto &[id, body] : m_db.pendingReports(m_db.pendingReportCount())) ids.push_back(id);
+    if (!m_db.dropReports(ids)) return;   // once more at the next start
+    MachineCopy::oldWorkGone(m_config.stateDir);
+    log("warn", {}, "this virtual machine is a copy of another: it is a new machine and has to join its fleet by itself (updraftd enrol)");
 }
 
 void AgentEngine::requestRestart(const std::string &product)
@@ -2923,6 +2941,7 @@ base::Json AgentEngine::status() const
     if (!m_lastCheckError.empty()) o.set("lastCheckError", m_lastCheckError);
     if (m_nothingYet) o.set("nothingPublished", true);
     if (const std::string d = deferralReason(); !d.empty()) o.set("deferred", d);
+    if (!m_identity->joined() && MachineCopy::isCopy(m_config.stateDir)) o.set("copiedVm", true);   // why it has to join
     o.set("maintenanceWindow", m_config.maintenanceWindow.enabled);
     o.set("source", m_source->describe());   // never the credentials
     if (!m_config.report.url.empty()) o.set("reportsQueued", double(m_db.pendingReportCount()));

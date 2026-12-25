@@ -53,6 +53,7 @@ updraft_add_library(fleet_ui
           include/updraft/fleet_ui/MachineMetrics.h
           include/updraft/fleet_ui/MachineSettingsDesk.h src/MachineSettingsDesk.cpp
           include/updraft/fleet_ui/MachineVms.h src/MachineVms.cpp
+          include/updraft/fleet_ui/VmCopy.h src/VmCopy.cpp
           include/updraft/fleet_ui/MachinesDesk.h src/MachinesDesk.cpp
           include/updraft/fleet_ui/MachinesModel.h src/MachinesModel.cpp
           include/updraft/fleet_ui/MacroForm.h src/MacroForm.cpp
