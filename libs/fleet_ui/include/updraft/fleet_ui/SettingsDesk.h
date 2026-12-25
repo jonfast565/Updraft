@@ -30,6 +30,7 @@ public:
     void setAsk(const SureQuestion::Ask &ask);
     void setPublishing(Publishing *publishing) { m_publishing.setPublishing(publishing); }
     void setNotifier(notify::Notifier *notifier) { m_notices.setNotifier(notifier); }
+    void setSettings(QSettings *settings);                               // instead of the application's
     void setShown(bool on);                                              // the page is on screen
 
     RowsModel *sections() { return &m_sections; }
@@ -58,7 +59,8 @@ private:
     PublishingForm m_publishing;
     NoticesDesk m_notices;
     RowsModel m_sections;
-    QSettings m_settings;
+    QSettings m_ownSettings;
+    QSettings *m_settings = &m_ownSettings;
     QString m_chosen = QStringLiteral("server");
 };
 

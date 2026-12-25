@@ -36,6 +36,8 @@ class TstOldDesktop {
         std::string expectedKey;
         std::string relayUrl = "wss://fleet.example.com:8445";
         std::vector<desk::Codec> codecs;
+        bool lighter = false;
+        std::function<void(const std::string &)> pointer = [](const std::string &) {};   // what a lighter session says of it
         std::unique_ptr<ViewerSession> v;
 
         std::mutex lock;
@@ -88,6 +90,7 @@ class TstOldDesktop {
             o.machineId = machine;
             o.expectedKey = expectedKey;
             o.codecs = codecs;
+            o.lighter = lighter;
             desk_net::RelayLink::Options l;
             l.url = "ws://127.0.0.1:" + std::to_string(s->server().port());
             l.session = c.desktop.session;
@@ -103,6 +106,10 @@ class TstOldDesktop {
             e.answered = [this](const std::string &, const std::string &c, bool k) { set([&] { code = c; known = k; }); };
             e.welcome = [this](const desk::Messages::Welcome &w) { set([&] { welcome = w; }); };
             e.picture = [this](const ViewerSession::Shown &p) { set([&] { shown = p; }); };
+            e.pointerLook = [this](const std::shared_ptr<const desk::Pointer::Look> &l) {
+                pointer("look " + std::to_string(l->image->width()) + "x" + std::to_string(l->image->height()) + " points at " + std::to_string(l->hotX) + "," + std::to_string(l->hotY));
+            };
+            e.pointerAt = [this](const desk::Messages::PointerAt &p) { pointer("at " + std::to_string(p.x) + " " + std::to_string(p.y) + (p.visible ? "" : " hidden")); };
             e.notice = [this](const std::string &n) { set([&] { notices.push_back(n); }); };
             e.ended = [this](const std::string &r) { set([&] { ended = r; }); };
             return e;
@@ -176,6 +183,7 @@ class TstOldDesktop {
             ViewerSession *v = m_console.v.get();
             if (w[0] == "stop") return false;
             if (w[0] == "codec") m_console.codecs = {w.at(1) == "tiles" ? desk::Codec::Tiles : desk::Codec::H264};
+            else if (w[0] == "lighter") lighter();
             else if (w[0] == "ask") begin(w.size() > 1 && w[1] == "control" ? DesktopGrant::Scope::Control : DesktopGrant::Scope::View);
             else if (w[0] == "wait") std::this_thread::sleep_for(std::chrono::milliseconds(int(n(1))));
             else if (w[0] == "result") say("result " + m_console.result(m_id) + " | " + Console::text(m_console.read(m_id, m_console.kim)));
@@ -190,6 +198,11 @@ class TstOldDesktop {
             else if (w[0] == "end") v->end();
             say("done " + line);
             return true;
+        }
+        void lighter()
+        {
+            m_console.lighter = true;
+            m_console.pointer = [this](const std::string &what) { say("pointer " + what); };
         }
         void begin(DesktopGrant::Scope scope)
         {
@@ -225,6 +238,7 @@ class TstOldDesktop {
             const auto image = m_console.shown.image;
             say("code " + m_console.code + (m_console.known ? " known" : "") + " ended '" + m_console.ended + "' notices " + Text::join(m_console.notices, ","));
             if (!image) return;
+            say(desk::Codecs::name(m_console.shown.codec) + (m_console.welcome && m_console.welcome->pointerApart ? ", pointer apart" : ""));
             std::string ppm = "P6 " + std::to_string(image->width()) + " " + std::to_string(image->height()) + " 255\n";
             for (int y = 0; y < image->height(); ++y)
                 for (int x = 0; x < image->width(); ++x) {

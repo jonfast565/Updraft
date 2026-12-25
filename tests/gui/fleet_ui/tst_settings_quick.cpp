@@ -92,6 +92,7 @@ struct World : Computer {
         made = std::make_unique<FleetWindow>(&core);
         made->desk()->setPublishing(&publishing);
         desk()->setNotifier(&notifier);
+        desk()->setSettings(&settings);
         made->desk()->setPlace(ConsoleDesk::Settings);
         made->show();
         UPDRAFT_TRY(w()->isActive(), 5000);
@@ -612,17 +613,15 @@ public:
     void lighterSessionsAreOffUntilTurnedOn()
     {
         World w;
-        QSettings().remove(DesktopDesk::kLighter);
         w.open("screens");
         REQUIRE((!w.desk()->lighterSessions() && !QuickLook::item(w.w(), "lighterSessions")->property("checked").toBool()));
         UPDRAFT_COMPARE(w.desk()->sections()->rows()[4].value("line").toString(), QString("Standard"));
         REQUIRE(QuickLook::click(w.w(), "lighterSessions"));
-        REQUIRE((w.desk()->lighterSessions() && QSettings().value(DesktopDesk::kLighter).toBool()));
+        REQUIRE((w.desk()->lighterSessions() && w.settings.value(DesktopDesk::kLighter).toBool()));
         UPDRAFT_COMPARE(w.desk()->sections()->rows()[4].value("line").toString(), QString("Lighter sessions"));
         w.look("settings-screens");
         REQUIRE(QuickLook::click(w.w(), "lighterSessions"));
         REQUIRE(!w.desk()->lighterSessions());
-        QSettings().remove(DesktopDesk::kLighter);
     }
 
     void colorsAreChangedInTheirSheet()

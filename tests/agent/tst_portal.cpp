@@ -156,11 +156,13 @@ public:
         s.start();                   // and that outlives a restart
         CHECK_EQ(s.installed(), "2.0.0");
 
-        EventSpy spy(*s.e);
-        CHECK_EQ(s.e->portalRemove("acme-app"), "");
-        CHECK_EQ(s.state(), "working");
-        s.settle();
-        CHECK(spy.contains("softwareChanged"));
+        {
+            EventSpy spy(*s.e);          // gone before the agent it listens to
+            CHECK_EQ(s.e->portalRemove("acme-app"), "");
+            CHECK_EQ(s.state(), "working");
+            s.settle();
+            CHECK(spy.contains("softwareChanged"));
+        }
         CHECK_EQ(s.installed(), "");
         CHECK(!fs::exists(s.f.instDir()));
         CHECK(!s.e->db().product("acme-app"));

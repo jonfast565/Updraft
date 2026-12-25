@@ -21,10 +21,10 @@ class Lint:
             self.check(lib)
 
     def check(self, lib):
-        code = "".join(f.read_text() for kind in ("*.cpp", "*.mm") for f in (lib / "src").rglob(kind))
+        code = "".join(f.read_text(encoding="utf-8") for kind in ("*.cpp", "*.mm") for f in (lib / "src").rglob(kind))
         defined = set(self.DEFINED.findall(code))
         for header in sorted((lib / "include").rglob("*.h")):
-            text = header.read_text()
+            text = header.read_text(encoding="utf-8")
             classes = list(self.EXPORTED.finditer(text))
             if classes:
                 self.several(header, text)

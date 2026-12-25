@@ -56,11 +56,17 @@ QVariantList SettingsDesk::colors()
     return out;
 }
 
-bool SettingsDesk::lighterSessions() const { return m_settings.value(DesktopDesk::kLighter, false).toBool(); }
+void SettingsDesk::setSettings(QSettings *settings)
+{
+    m_settings = settings;
+    look();
+}
+
+bool SettingsDesk::lighterSessions() const { return m_settings->value(DesktopDesk::kLighter, false).toBool(); }
 
 void SettingsDesk::setLighterSessions(bool on)
 {
-    m_settings.setValue(DesktopDesk::kLighter, on);
+    m_settings->setValue(DesktopDesk::kLighter, on);
     look();
 }
 
