@@ -152,6 +152,16 @@ std::string Platform::rawMachineId()
 #endif
 }
 
+std::string Platform::rootCertificates()
+{
+#ifdef __HAIKU__
+    constexpr std::int64_t kMost = 8 * 1024 * 1024;
+    return Fs::readFile("/boot/system/data/ssl/CARootCertificates.pem", kMost).value_or("") + "\n" + Fs::readFile(kOwnRoots, kMost).value_or("");
+#else
+    return {};
+#endif
+}
+
 std::string Platform::hostName()
 {
 #if defined(_WIN32)
@@ -202,7 +212,12 @@ std::string Platform::homeDir()
     return "C:";
 #else
     const std::string h = envValue("HOME");
-    return h.empty() ? "/" : withoutTrailingSlash(h);
+#ifdef __HAIKU__
+    const char *none = "/boot/home";   // the one user's; launch_daemon gives a job no HOME
+#else
+    const char *none = "/";
+#endif
+    return h.empty() ? none : withoutTrailingSlash(h);
 #endif
 }
 

@@ -89,7 +89,12 @@ std::string SystemRules::shellArg(const std::string &arg) { return '\'' + Text::
 
 std::string SystemRules::haikuJob(const std::string &name, const std::vector<std::string> &argv, bool onDemand, std::string *error)
 {
-    std::string line;
+    if (argv.empty() || argv[0].empty() || Text::contains(argv[0], "=")) {
+        if (error) *error = "a service's program needs a name without = on Haiku";   // env would take it for a variable
+        return {};
+    }
+    // Haiku (beta 6) hands a job its own path again as the first argument. env takes that for the program to run, itself, and then runs ours.
+    std::string line = " \"/bin/env\"";
     for (const std::string &word : argv) {
         // launch_daemon puts folders in for words like $HOME and has no way to write a plain $
         if (hasControlChars(word) || Text::contains(word, "$")) {

@@ -114,6 +114,17 @@ std::string AppPaths::logDir(Scope scope)
     return stateDir(scope) + "/logs";
 }
 
+std::string AppPaths::configFile(Scope scope)
+{
+#if defined(__linux__)
+    if (scope == Scope::System) return "/etc/updraft/agent.json";
+    return xdg("XDG_CONFIG_HOME", home() + "/.config") + "/" + kApp + "/agent.json";
+#elif defined(__HAIKU__)
+    if (scope == Scope::System) return "/boot/system/settings/updraft/agent.json";
+#endif
+    return stateDir(scope) + "/agent.json";
+}
+
 std::string AppPaths::databaseFile(Scope scope) { return stateDir(scope) + "/state.db"; }
 
 std::string AppPaths::ipcSocketName(Scope scope)

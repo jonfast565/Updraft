@@ -16,6 +16,7 @@ public:
     static std::string stateDir(Scope scope);       // database, journal backups
     static std::string cacheDir(Scope scope);       // downloaded packages
     static std::string logDir(Scope scope);
+    static std::string configFile(Scope scope);     // the agent's settings, where the installers put them too
     static std::string databaseFile(Scope scope);
     static std::string ipcSocketName(Scope scope);  // local socket name / path
 

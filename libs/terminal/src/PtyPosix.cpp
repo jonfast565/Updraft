@@ -110,7 +110,7 @@ public:
 
     void resize(int cols, int rows) override
     {
-        const winsize w = sizeOf(cols, rows);
+        winsize w = sizeOf(cols, rows);
         ::ioctl(m_master, TIOCSWINSZ, &w);
     }
 
@@ -244,7 +244,7 @@ std::unique_ptr<Pty> Pty::start(const Options &o, std::string *why)
 {
     Fd master, slave, readEnd, writeEnd;
     if (!openPair(&master, &slave, why)) return nullptr;
-    const winsize size = PosixPty::sizeOf(o.cols, o.rows);
+    winsize size = PosixPty::sizeOf(o.cols, o.rows);
     ::ioctl(master.fd, TIOCSWINSZ, &size);
     int report[2];
     if (::pipe(report) != 0) { failed(why, "no pipe"); return nullptr; }

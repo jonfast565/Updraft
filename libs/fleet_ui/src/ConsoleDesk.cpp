@@ -73,6 +73,10 @@ ConsoleDesk::ConsoleDesk(ConsoleCore *core, QObject *parent)
     for (OutputFeed *feed : {m_scripts.feed(), m_rollouts.commands()->output()->feed()}) connect(feed, &OutputFeed::filesWanted, this, [this, feed] { m_files.askFor(*feed); });
     connect(&m_files, &FilesDesk::saved, core, [core](const QString &path) { core->showNotice(tr("Saved to %1, readable only by you.").arg(path), Tone::Success); });
     connectCertificates();
+    m_goodNews.setObjectName(QStringLiteral("goodNews"));
+    m_goodNews.setSingleShot(true);
+    m_goodNews.setInterval(15000);
+    connect(&m_goodNews, &QTimer::timeout, this, &ConsoleDesk::dismiss);
     m_clock.setInterval(10000);   // "Updated 2 min ago" ages by itself
     connect(&m_clock, &QTimer::timeout, this, &ConsoleDesk::changed);
     m_clock.start();
@@ -179,6 +183,8 @@ void ConsoleDesk::say(const Message &m)
     // What was still on its way when the session ended fails as well: that must not take the button to sign in away.
     if (session()->ended() && m_message.about == About::Session && m.about != About::Session && !m.text.isEmpty()) return;
     m_message = m.text.isEmpty() ? Message() : m;
+    if (m_message.tone == Tone::Success) m_goodNews.start();
+    else m_goodNews.stop();
     emit messageChanged();
 }
 

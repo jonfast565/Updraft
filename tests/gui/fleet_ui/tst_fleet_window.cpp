@@ -298,6 +298,20 @@ public:
         REQUIRE((list && list->mapToScene(QPointF(0, list->height())).y() <= over));
     }
 
+    void goodNewsGoesAndBadNewsStays()
+    {
+        World world;
+        world.enter("oscar");
+        auto *timer = world.desk()->findChild<QTimer *>("goodNews");
+        world.core.showNotice("Something happened.", ui_style::Tone::Success);
+        REQUIRE((timer && timer->isActive() && timer->interval() >= 10000));   // long enough to read
+        world.core.showNotice("The server said no.", ui_style::Tone::Danger);
+        REQUIRE(!timer->isActive());
+        world.core.showNotice("Something happened.", ui_style::Tone::Success);
+        timer->start(1);
+        UPDRAFT_TRY(world.desk()->message().isEmpty(), 5000);
+    }
+
     void aNewFleetSaysWhatToDoFirst()
     {
         World world(false);
@@ -871,6 +885,7 @@ UPDRAFT_CASE(TstFleetWindow, whatHappenedHereAndOnTheServer)
 UPDRAFT_CASE(TstFleetWindow, theOverviewLeadsToTheMachines)
 UPDRAFT_CASE(TstFleetWindow, severalAreChosenAndStayChosen)
 UPDRAFT_CASE(TstFleetWindow, aMessageCoversNoRow)
+UPDRAFT_CASE(TstFleetWindow, goodNewsGoesAndBadNewsStays)
 UPDRAFT_CASE(TstFleetWindow, aNewFleetSaysWhatToDoFirst)
 UPDRAFT_CASE(TstFleetWindow, theKeyboardAlone)
 UPDRAFT_CASE(TstFleetWindow, aConditionListsOnlyWhatItHoldsFor)

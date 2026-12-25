@@ -28,6 +28,9 @@
 #  include <unistd.h>
 #  ifdef __APPLE__
 #    include <mach-o/dyld.h>
+#  elif defined(__HAIKU__)
+#    include <FindDirectory.h>
+#    include <image.h>
 #  endif
 extern char **environ;
 #endif
@@ -789,6 +792,10 @@ std::string Process::executablePath()
     std::string buf(size, '\0');
     if (_NSGetExecutablePath(buf.data(), &size) != 0) return {};
     const std::filesystem::path exe(buf.c_str());
+#elif defined(__HAIKU__)
+    char buf[B_PATH_NAME_LENGTH];
+    if (find_path(B_APP_IMAGE_SYMBOL, B_FIND_PATH_IMAGE_PATH, nullptr, buf, sizeof buf) != B_OK) return {};
+    const std::filesystem::path exe(buf);
 #else
     const std::filesystem::path exe("/proc/self/exe");
 #endif

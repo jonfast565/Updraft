@@ -21,6 +21,10 @@ public:
     static std::string machineId();
     static std::string rawMachineId();        // the unhashed OS id ("" if none); for tests
     static std::string hostName();
+    // Root certificates (PEM) where the TLS libraries do not find the system's: Haiku's own, and the owner's in kOwnRoots, because Haiku has
+    // no place to add one. Empty elsewhere.
+    static constexpr const char *kOwnRoots = "/boot/system/settings/updraft/ca.pem";
+    static std::string rootCertificates();
     // The user's home and temporary folders, UTF-8 with '/' separators and no trailing '/', by the rules
     // QDir::homePath / QDir::tempPath used: $HOME (else "/") and $TMPDIR (macOS: the per-user temporary folder, else
     // /tmp) on Unix; USERPROFILE and GetTempPath on Windows.

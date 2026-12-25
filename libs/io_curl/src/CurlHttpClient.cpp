@@ -1,6 +1,7 @@
 #include "updraft/io_curl/CurlHttpClient.h"
 
 #include "FileCall.h"
+#include "updraft/base/Platform.h"
 
 #include <curl/curl.h>
 
@@ -154,6 +155,12 @@ bool CurlCall::configure()
         curl_easy_setopt(e, CURLOPT_SSL_OPTIONS, 0L);   // not the system's as well
         curl_easy_setopt(e, CURLOPT_CAINFO, m_engine->caFile.c_str());
     }
+#ifdef __HAIKU__
+    else if (std::string roots = base::Platform::rootCertificates(); !roots.empty()) {
+        curl_blob blob{roots.data(), roots.size(), CURL_BLOB_COPY};
+        curl_easy_setopt(e, CURLOPT_CAINFO_BLOB, &blob);
+    }
+#endif
     if (m_req.direct) choose(e, ProxyChoice::direct());
     else if (const auto &px = m_engine->proxy) setProxy(e, *px);
     else if (m_engine->resolver) choose(e, m_engine->resolver(m_req.url));

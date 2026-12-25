@@ -193,6 +193,7 @@ private:
     bool m_adding = false;
     bool m_wasEnded = false;
     Message m_message;
+    QTimer m_goodNews{this};   // takes a success away again; what went wrong stays until it is closed
 };
 
 } // namespace updraft::fleet_ui

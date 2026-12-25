@@ -1007,7 +1007,7 @@ public:
         REQUIRE(::updraft::base::Text::contains(ServiceUnit::windowsServiceCommand(s), "--service"));
         // Haiku's launch_daemon: quotes and backslashes are escaped, and a word it would put a folder in for is refused
         s.configPath = "/boot/home/a \"b\\c";
-        UPDRAFT_COMPARE(ServiceUnit::haikuJob(s), std::string("service x-vnd.updraft-agent {\n\tlaunch \"/opt/Up & Draft/updraftd\" \"--foreground\" \"--config\" \"/boot/home/a \\\"b\\\\c\"\n}\n"));
+        UPDRAFT_COMPARE(ServiceUnit::haikuJob(s), std::string("service x-vnd.updraft-agent {\n\tlaunch \"/bin/env\" \"/opt/Up & Draft/updraftd\" \"--foreground\" \"--config\" \"/boot/home/a \\\"b\\\\c\"\n}\n"));
         for (const char *bad : {"/a/$HOME/b", "/a\nservice x {"}) {
             s.configPath = bad;
             UPDRAFT_COMPARE(ServiceUnit::haikuJob(s), std::string());

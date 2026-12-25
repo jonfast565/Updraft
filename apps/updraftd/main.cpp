@@ -54,6 +54,7 @@ private:
     static base::CommandLine commandLine();
     static int command(const base::CommandLine &c, const std::string &name);
     static int prepareState(const base::CommandLine &c);
+    static std::string configFile(const base::CommandLine &c);   // --config, else where the installers put it
     static int enrol(const base::CommandLine &c, Scope scope);
     static int fingerprint(const std::string &configPath);
     static updraft::agent::RelayConnector relayFor(const updraft::agent::AgentConfig &c);
@@ -74,7 +75,7 @@ base::CommandLine Daemon::commandLine()
 {
     base::CommandLine c("updraftd", "Updraft update agent");
     c.positionals(0, 1, "[install-service | uninstall-service | enrol | fingerprint | prepare-state | proxmox-setup]");
-    c.add({"config", "file", "Agent configuration (JSON)"})
+    c.add({"config", "file", "Agent configuration (JSON); default: " + base::AppPaths::configFile(Scope::System)})
         .add({"foreground", "", "Run in the foreground (default; for launchd/systemd/dev)"})
         .add({"daemonize", "", "Detach from the terminal (POSIX; for systems without a service manager)"})
         .add({"pidfile", "file", "Write the daemon's pid here (with --daemonize)"})
@@ -97,7 +98,6 @@ int Daemon::main(int argc, char **argv)
     std::string why;
     if (!c.parse(argc, argv, &why)) { std::cerr << "error: " << why << " (see --help)\n"; return 3; }
     if (c.helpRequested()) { std::cout << c.helpText(); return 0; }
-    if (!c.isSet("config")) { std::cerr << "error: --config is required\n"; return 3; }
     if (!c.positional().empty()) return command(c, c.positional().front());
 #ifndef UPDRAFTD_SCM
     if (c.isSet("service")) { std::cerr << "error: --service needs a Windows build with UPDRAFT_WINDOWS_SUPPORT=ON\n"; return 3; }
@@ -105,17 +105,22 @@ int Daemon::main(int argc, char **argv)
 #ifndef _WIN32
     if (c.isSet("daemonize") && !daemonize(c.value("pidfile"))) { std::cerr << "error: cannot daemonize\n"; return 1; }
 #endif
-    return runService(c.value("config"), c.isSet("service"));
+    return runService(configFile(c), c.isSet("service"));
+}
+
+std::string Daemon::configFile(const base::CommandLine &c)
+{
+    return c.isSet("config") ? c.value("config") : base::AppPaths::configFile(c.isSet("user") ? Scope::User : Scope::System);
 }
 
 int Daemon::command(const base::CommandLine &c, const std::string &name)
 {
     const Scope scope = c.isSet("user") ? Scope::User : Scope::System;
-    if (name == "install-service") return installService(c.value("config"), scope, false);
-    if (name == "uninstall-service") return installService(c.value("config"), scope, true);
+    if (name == "install-service") return installService(configFile(c), scope, false);
+    if (name == "uninstall-service") return installService(configFile(c), scope, true);
     if (name == "prepare-state") return prepareState(c);
     if (name == "enrol") return enrol(c, scope);
-    if (name == "fingerprint") return fingerprint(c.value("config"));
+    if (name == "fingerprint") return fingerprint(configFile(c));
     std::cerr << "error: unknown command '" << name << "'\n";
     return 3;
 }
@@ -124,7 +129,7 @@ int Daemon::enrol(const base::CommandLine &c, Scope scope)
 {
     if (!c.isSet("code")) { std::cerr << "error: enrol needs --code\n"; return 3; }
     std::string why;
-    const auto cfg = Enrolment::prepare({c.value("config"), c.value("server"), c.value("root"), c.value("code"), scope}, &why);
+    const auto cfg = Enrolment::prepare({configFile(c), c.value("server"), c.value("root"), c.value("code"), scope}, &why);
     if (!cfg) { std::cerr << "error: " << why << "\n"; return 1; }
     io::EventLoop loop;
     io::CurlHttpClient http(loop);
@@ -158,7 +163,7 @@ int Daemon::prepareState(const base::CommandLine &c)
     if (!c.isSet("state-dir")) { std::cerr << "error: prepare-state needs --state-dir\n"; return 3; }
     std::vector<std::string> done;
     std::string why;
-    const bool ok = StatePrep::prepare(c.value("state-dir"), c.value("config"), c.value("sample"), &done, &why);
+    const bool ok = StatePrep::prepare(c.value("state-dir"), configFile(c), c.value("sample"), &done, &why);
     for (const std::string &d : done) std::cerr << "updraftd: " << d << "\n";
     if (!ok) { std::cerr << "error: " << why << "\n"; return 1; }
     return 0;
@@ -301,6 +306,7 @@ int Daemon::installService(const std::string &configPath, Scope scope, bool remo
     }
     ServiceSpec s;
     s.exePath = base::Process::executablePath();
+    if (s.exePath.empty()) { std::cerr << "error: cannot tell where this program is\n"; return 1; }
     s.configPath = base::Fs::absolutePath(configPath);
     s.scope = scope;
 #ifdef __APPLE__

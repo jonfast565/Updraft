@@ -1,5 +1,7 @@
 #include "SystemTrust.h"
 
+#include "updraft/base/Platform.h"
+
 #ifdef __APPLE__
 #include <Security/Security.h>
 #elif defined(_WIN32)
@@ -80,7 +82,9 @@ bool SystemTrust::apply(boost::asio::ssl::context &ctx, const std::string &host)
 bool SystemTrust::apply(boost::asio::ssl::context &ctx, const std::string &host)
 {
     boost::system::error_code e;
-    ctx.set_default_verify_paths(e);
+    const std::string roots = base::Platform::rootCertificates();
+    if (roots.empty()) ctx.set_default_verify_paths(e);
+    else ctx.add_certificate_authority(boost::asio::buffer(roots), e);
     ctx.set_verify_callback(boost::asio::ssl::host_name_verification(host));
     return !e;
 }

@@ -804,7 +804,7 @@ public:
         const RunResult r = Interpreter::run(p, options(sb));
         REQUIRE_MESSAGE(r.ok, (r.error).c_str());
         UPDRAFT_COMPARE(updraft::test::readAll(sb + "/sys/boot/system/settings/launch/acmed"),
-                        "service acmed {\n\tlaunch \"" + sb + "/app/a b/acmed\" \"--port\" \"80\"\n}\n");
+                        "service acmed {\n\tlaunch \"/bin/env\" \"" + sb + "/app/a b/acmed\" \"--port\" \"80\"\n}\n");
         REQUIRE(::updraft::base::Text::contains(updraft::test::readAll(sb + "/home/startmenu/Acme tool"), "exec '" + sb + "/app/acme' '--new'"));
         REQUIRE(!::updraft::test::FileInfo(sb + "/sys/boot/system/settings/launch/never").exists());
         REQUIRE_MESSAGE(::updraft::base::Text::contains(::updraft::base::Text::join(r.warnings, "\n"), "no firewall"), ::updraft::base::Text::join(r.warnings, "\n").c_str());

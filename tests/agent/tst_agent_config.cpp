@@ -4,6 +4,7 @@
 #include "RootText.h"
 #include "updraft/agent/AgentConfig.h"
 #include "updraft/base/AppPaths.h"
+#include "updraft/base/Fs.h"
 #include "updraft/base/Platform.h"
 
 #include "Test.h"
@@ -289,8 +290,24 @@ public:
             REQUIRE_MESSAGE(err.find(expect) != std::string::npos, err);
         }
     }
+
+    // The console's command for joining, "updraftd enrol --server ... --code ...", names no file.
+    void theSettingsFileIsWhereTheInstallersPutIt()
+    {
+        const std::string machine = base::AppPaths::configFile(base::AppPaths::Scope::System), own = base::AppPaths::configFile(base::AppPaths::Scope::User);
+#if defined(__APPLE__)
+        CHECK(machine == "/Library/Application Support/Updraft/agent.json");
+#elif defined(__linux__)
+        CHECK(machine == "/etc/updraft/agent.json");
+#elif defined(__HAIKU__)
+        CHECK(machine == "/boot/system/settings/updraft/agent.json");
+#endif
+        CHECK(own != machine);
+        CHECK(base::Fs::isAbsolute(own));
+    }
 };
 
+UPDRAFT_CASE(TstAgentConfig, theSettingsFileIsWhereTheInstallersPutIt)
 UPDRAFT_CASE(TstAgentConfig, postureIsItsOwnOptIn)
 UPDRAFT_CASE(TstAgentConfig, matchesTheGolden)
 UPDRAFT_CASE(TstAgentConfig, osPackagesGate)
