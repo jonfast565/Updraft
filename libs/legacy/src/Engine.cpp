@@ -81,11 +81,20 @@ std::string Engine::when(base::TimePoint t)
 
 std::string Engine::clock() const { return when(m_host.now()); }
 
+// Which scripts run by themselves, and when next: names and times, nothing of what they do.
+void Engine::addSchedules(Facts *out) const
+{
+    fleet::TaskBook tasks;
+    tasks.restore(m_state.tasks);
+    for (const auto &t : tasks.coming(m_host.now())) out->push_back({"Scheduled script", t.name + ", " + (t.next ? when(*t.next) : "paused")});
+}
+
 std::vector<std::pair<std::string, std::string>> Engine::facts() const
 {
     Facts out;
     addHealth(&out);
     addHelp(&out);
+    addSchedules(&out);
     for (const auto &[name, value] : Facts{{"Updraft", kVersion.toString()}, {"Platform", platform()}, {"Machine", machineId()}, {"Updates from", m_config.updates.text()}}) out.push_back({name, value});
     const ComputerDetails d = details();
     for (const auto &[name, value] : {std::pair{"Computer name", d.name}, {"System", d.system}, {"Maker", d.maker}, {"Model", d.model}, {"Serial number", d.serial}, {"Processor", d.processor}, {"Signed in", d.user},
@@ -106,9 +115,6 @@ std::vector<std::pair<std::string, std::string>> Engine::facts() const
         const Config::Desktop &d = m_config.desktop;
         if (m_host.screen()) out.push_back({"Screen sharing", !d.enabled ? "no" : std::string(d.control ? "see and control" : "see") + (d.ask ? ", asks each time" : ", without asking")});
         if (!m_state.commands.last.empty()) out.push_back({"Last command", m_state.commands.last});
-        fleet::TaskBook tasks;
-        tasks.restore(m_state.tasks);
-        for (const auto &t : tasks.coming(m_host.now())) out.push_back({"Scheduled script", t.name + ", " + (t.next ? when(*t.next) : "paused")});
         out.push_back({"Settings by the fleet", std::to_string(set) + (not_here ? ", " + std::to_string(not_here) + " of them not possible here" : "")});
     }
     out.push_back({"Updates", m_state.paused ? "paused" : "on"});

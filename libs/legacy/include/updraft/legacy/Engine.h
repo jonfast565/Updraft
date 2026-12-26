@@ -144,6 +144,7 @@ private:
     DiskReport disks() const;
     using Facts = std::vector<std::pair<std::string, std::string>>;
     void addHealth(Facts *out) const;
+    void addSchedules(Facts *out) const;
     void addHelp(Facts *out) const;
     Commands::Outcome ordered(const fleet::Command &command);   // an install somebody signed for; "" = the new client will know
     Commands::Outcome installOrdered(const fleet::Command &command);
