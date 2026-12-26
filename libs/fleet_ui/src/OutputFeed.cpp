@@ -95,8 +95,11 @@ QString OutputFeed::text() const
 CollectedFiles OutputFeed::files() const { return {m_command, m_machine, m_files, m_client->machineKeys(m_machine)}; }
 bool OutputFeed::hasPictures() const { return text().contains(QLatin1String(fleet::Collect::kPictures) + u':'); }
 
+bool OutputFeed::itsRuns() const { return JobControls::standsForRuns(m_job); }
+
 QString OutputFeed::blank() const
 {
+    if (itsRuns()) return tr("Each run has its own output.");
     if (!m_chunks.isEmpty() || m_command.isEmpty() || !m_problem.isEmpty() || !m_removed.isEmpty()) return {};
     if (!m_sealed.isEmpty() && m_sealed != u"opened") return {};   // the note says what is known of it
     if (!m_known) return tr("Loading");

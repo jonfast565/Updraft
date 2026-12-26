@@ -83,6 +83,7 @@ ConsoleDesk::ConsoleDesk(ConsoleCore *core, QObject *parent)
         m_software.empty();
         m_compliance.empty();
         m_scripts.empty();
+        m_rollouts.schedules()->empty();
         m_accounts.empty();
         m_accessKeys.empty();
         say({});
@@ -102,7 +103,7 @@ ConsoleDesk::ConsoleDesk(ConsoleCore *core, QObject *parent)
     connect(core, &ConsoleCore::answersExpected, this, &ConsoleDesk::offerResults);
     connect(m_machines.detail(), &MachineDetail::ruleWanted, this, &ConsoleDesk::openRule);
     connect(&m_compliance, &ComplianceDesk::machineWanted, this, &ConsoleDesk::openMachine);
-    for (OutputFeed *feed : {m_scripts.feed(), m_rollouts.commands()->output()->feed()}) connect(feed, &OutputFeed::filesWanted, this, [this, feed] { m_files.askFor(*feed); });
+    for (OutputFeed *feed : {m_scripts.feed(), m_rollouts.commands()->output()->feed(), m_rollouts.schedules()->feed()}) connect(feed, &OutputFeed::filesWanted, this, [this, feed] { m_files.askFor(*feed); });
     connect(&m_files, &FilesDesk::saved, core, [core](const QString &path) { core->showNotice(tr("Saved to %1, readable only by you.").arg(path), Tone::Success); });
     connectCertificates();
     m_goodNews.setObjectName(QStringLiteral("goodNews"));

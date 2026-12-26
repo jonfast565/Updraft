@@ -24,6 +24,7 @@ CommandsDesk::CommandsDesk(ConsoleCore *core, QObject *parent)
 CommandsDesk::State CommandsDesk::stateOf(const QJsonObject &c, int targeted)
 {
     if (SentCommand::tripped(c)) return {tr("High failure rate"), Tone::Danger};
+    if (c.value(u"active").toBool()) return {tr("Scheduled"), Tone::Accent};   // answered, or past the time it could be taken, and it goes on
     if (const int n = c.value(u"running").toInt(); n > 0) return {tr("Running on %1").arg(n), Tone::Accent};
     if (targeted > 0 && ResultsDesk::looksComplete(c, targeted) && !c.value(u"expired").toBool()) {
         const int failed = c.value(u"failed").toInt() + c.value(u"refused").toInt();

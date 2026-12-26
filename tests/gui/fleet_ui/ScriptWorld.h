@@ -116,7 +116,7 @@ struct ScriptWorld {
     {
         if (c.action == fleet::CommandAction::RunScript) {
             std::vector<SealedScripts::Machine> to;
-            for (const std::string id : {kMac, kPc}) if (c.allMachines || c.machines.front() == id) to.push_back({id, TestMachines::keyOf(server, id)});
+            for (const std::string id : {kMac, kPc}) if (c.allMachines || c.machines.front() == id || c.machines.back() == id) to.push_back({id, TestMachines::keyOf(server, id)});
             c = SealedScripts::of(c, to, pair.secretKey);
             ran(c);
         }

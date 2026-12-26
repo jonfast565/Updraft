@@ -35,11 +35,11 @@ public:
     QString blank() const;
     QString note() const;
     int noteTone() const;
-    QString sealNote() const { return sealNoteOf(m_sealed, m_tried); }
+    QString sealNote() const { return itsRuns() ? QString() : sealNoteOf(m_sealed, m_tried); }
     static QString sealNoteOf(const QString &sealed, bool tried);   // tried: keys came since, so the usual words would hide that they did not help
     int sealTone() const { return int(sealToneOf(m_sealed)); }
     static ui_style::Tone sealToneOf(const QString &sealed);        // of an answer's "sealed"
-    bool locked() const { return m_sealed == u"no-key"; }
+    bool locked() const { return m_sealed == u"no-key" && !itsRuns(); }
     bool hasFiles() const { return m_final && !m_files.isEmpty(); }
     CollectedFiles files() const;
     bool hasPictures() const;                                       // the agent's summary says there are VM screens
@@ -54,6 +54,7 @@ signals:
     void filesWanted();
 
 private:
+    bool itsRuns() const;                                           // it is a schedule: each run has output of its own
     void again();
     void fetch();
     void take(const QJsonObject &page);

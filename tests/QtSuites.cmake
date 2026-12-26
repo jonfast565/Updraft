@@ -87,6 +87,7 @@ if(TARGET Qt6::Widgets)
   updraft_add_qt_test(tst_sorting_quick SOURCES gui/fleet_ui/tst_sorting_quick.cpp LIBS Updraft::fleet_ui updraft_fleetserver Qt6::Widgets Qt6::Quick)
   updraft_add_qt_test(tst_joining_quick SOURCES gui/fleet_ui/tst_joining_quick.cpp LIBS Updraft::fleet_ui Updraft::legacy Updraft::agent Updraft::io_curl updraft_fleetserver updraft_testsupport OpenSSL::Crypto Qt6::Widgets Qt6::Quick)
   updraft_add_qt_test(tst_scripts_quick SOURCES gui/fleet_ui/tst_scripts_quick.cpp LIBS Updraft::fleet_ui Updraft::bundle Updraft::sealed updraft_fleetserver updraft_testsupport Qt6::Widgets Qt6::Quick)
+  updraft_add_qt_test(tst_schedules_quick SOURCES gui/fleet_ui/tst_schedules_quick.cpp LIBS Updraft::fleet_ui Updraft::bundle Updraft::sealed updraft_fleetserver updraft_testsupport Qt6::Widgets Qt6::Quick)
   updraft_add_qt_test(tst_editor_quick SOURCES gui/fleet_ui/tst_editor_quick.cpp LIBS Updraft::fleet_ui Updraft::agent Updraft::package Updraft::uds_lang updraft_fleetserver updraft_testsupport
                       Updraft::io_curl Updraft::io_qt Qt6::Widgets Qt6::Quick)
   updraft_add_qt_test(tst_sealed_quick SOURCES gui/fleet_ui/tst_sealed_quick.cpp LIBS Updraft::fleet_ui Updraft::agent Updraft::package Updraft::uds_lang updraft_fleetserver updraft_testsupport

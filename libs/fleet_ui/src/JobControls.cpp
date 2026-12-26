@@ -17,6 +17,12 @@ bool JobControls::scheduled(const QJsonObject &job)
     return job.value(u"outcome").toString() == u"applied" && (code == u"scheduled" || code == u"task-paused");
 }
 
+bool JobControls::standsForRuns(const QJsonObject &job)
+{
+    const QString code = job.value(u"code").toString();
+    return code == u"scheduled" || code.startsWith(u"task-");
+}
+
 bool JobControls::ended(const QJsonObject &job)
 {
     static const QStringList over{"succeeded", "failed", "rolledback", "held", "handed-off"};

@@ -18,6 +18,7 @@ public:
     };
     static Allowed of(const QJsonObject &job);
     static QList<QJsonObject> fit(fleet::JobControl::Op op, const QList<QJsonObject> &jobs);   // those `op` can apply to
+    static bool standsForRuns(const QJsonObject &job);              // the schedule itself, whatever became of it: only its runs print
     static bool scheduled(const QJsonObject &job);     // a script that still has times to run at
     static bool ended(const QJsonObject &job);
     static bool paused(const QJsonObject &job);

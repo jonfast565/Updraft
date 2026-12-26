@@ -28,6 +28,7 @@ class UPDRAFT_FLEET_UI_EXPORT CommandsDesk : public QObject {
     Q_PROPERTY(bool mayRepeat READ mayRepeat NOTIFY changed FINAL)
     Q_PROPERTY(bool mayRetry READ mayRetry NOTIFY changed FINAL)
     Q_PROPERTY(bool mayRollBack READ mayRollBack NOTIFY changed FINAL)
+    Q_PROPERTY(bool hasSchedule READ hasSchedule NOTIFY changed FINAL)               // it runs by itself: the page Schedules has more
     Q_PROPERTY(updraft::fleet_ui::CommandOutput *output READ output CONSTANT FINAL)   // what its machines printed
     Q_PROPERTY(bool hasOutput READ hasOutput NOTIFY changed FINAL)
     Q_PROPERTY(QString whyNot READ whyNot NOTIFY changed FINAL)                   // the role doesn't allow sending
@@ -70,6 +71,7 @@ public:
     bool mayRepeat() const;
     bool mayRetry() const;
     bool mayRollBack() const;
+    bool hasSchedule() const { return command().value(u"schedule").isObject(); }
     CommandOutput *output() { return &m_output; }
     bool hasOutput() const { return CommandOutput::has(command().value(u"action").toString()); }
     void setShown(bool on);                                                       // they are on screen
@@ -91,6 +93,7 @@ public:
 
     Q_INVOKABLE void retry() { m_core->client()->refresh(); }
     Q_INVOKABLE void showResults();
+    Q_INVOKABLE void showSchedule() { if (hasSchedule()) emit scheduleAsked(m_chosen); }
     Q_INVOKABLE void sendAgain();
     Q_INVOKABLE void retryFailed();
     Q_INVOKABLE void askToRollBack();
@@ -100,6 +103,7 @@ public:
 
 signals:
     void changed();
+    void scheduleAsked(const QString &id);
 
 private:
     QJsonObject command() const;

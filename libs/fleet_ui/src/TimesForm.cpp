@@ -1,6 +1,8 @@
 #include "updraft/fleet_ui/TimesForm.h"
 
 #include "updraft/base/LocalTime.h"
+#include "updraft/fleet/DayRule.h"
+#include "updraft/qt_convert/QtTime.h"
 
 #include <QDateTime>
 #include <QLocale>
@@ -10,6 +12,7 @@
 
 namespace updraft::fleet_ui {
 
+using fleet::RuleTimes;
 using fleet::TaskSchedule;
 
 namespace {
@@ -20,7 +23,7 @@ const Span kIntervals[] = {{15, QT_TRANSLATE_NOOP("TimesForm", "Every 15 minutes
                            {720, QT_TRANSLATE_NOOP("TimesForm", "Every 12 hours")}, {2880, QT_TRANSLATE_NOOP("TimesForm", "Every 2 days")}, {10080, QT_TRANSLATE_NOOP("TimesForm", "Every 7 days")}};
 const Span kWaits[] = {{30, QT_TRANSLATE_NOOP("TimesForm", "30 minutes")}, {120, QT_TRANSLATE_NOOP("TimesForm", "2 hours")}, {480, QT_TRANSLATE_NOOP("TimesForm", "8 hours")},
                        {1439, QT_TRANSLATE_NOOP("TimesForm", "The whole day")}};
-constexpr int kHourly = 2, kTwoHours = 1, kLastsDays = 90;
+constexpr int kHourly = 2, kTwoHours = 1, kLastsDays = 90, kNext = 6;
 
 // The first that is at least that long.
 template <std::size_t N> int indexOf(const Span (&all)[N], int minutes)
@@ -56,14 +59,18 @@ void TimesForm::begin(const QString &name, const std::optional<TaskSchedule> &as
     m_date = day.toString(Qt::ISODate);
     m_interval = as ? indexOf(kIntervals, s.everyMinutes) : kHourly;
     m_wait = as ? indexOf(kWaits, s.windowMinutes) : kTwoHours;
-    emit changed();
+    const bool words = s.kind == TaskSchedule::Kind::Rule;
+    m_rule = words ? QString::fromStdString(s.rule.text()) : tr("every weekday at 09:00");
+    m_from = words ? QString::fromStdString(RuleTimes::writeDay(s.rule.start())) : QDate::currentDate().toString(Qt::ISODate);   // sent again, every other week keeps its rhythm
+    m_page = 0;
+    look();
 }
 
 template <class T> void TimesForm::put(T *field, const T &value)
 {
     if (*field == value) return;
     *field = value;
-    emit changed();
+    look();
 }
 
 void TimesForm::setOn(bool on) { put(&m_on, on); }
@@ -76,7 +83,7 @@ void TimesForm::setWait(int i) { if (i >= 0 && i < int(std::size(kWaits))) put(&
 // The day of a single run is tomorrow until somebody says otherwise, and a last day is some time off.
 void TimesForm::setKind(int kind)
 {
-    if (kind < Daily || kind > Once || kind == m_kind) return;
+    if (kind < Daily || kind > Words || kind == m_kind) return;
     if ((kind == Once) != (m_kind == Once)) m_date = QDate::currentDate().addDays(kind == Once ? 1 : kLastsDays).toString(Qt::ISODate);
     put(&m_kind, kind);
 }
@@ -85,7 +92,7 @@ void TimesForm::toggleDay(int day)
 {
     if (day < 0 || day > 6) return;
     if (m_days.erase(day + 1) == 0) m_days.insert(day + 1);
-    emit changed();
+    look();
 }
 
 QVariantList TimesForm::days() const
@@ -105,20 +112,21 @@ QString TimesForm::about() const
 }
 
 QString TimesForm::nameProblem() const { return m_on ? QString::fromStdString(TaskSchedule::nameProblem(m_name.toStdString())) : QString(); }
-QString TimesForm::timeProblem() const { return !m_on || m_kind == Every || timeOf(m_time).isValid() ? QString() : tr("A time like 03:00"); }
+QString TimesForm::timeProblem() const { return !m_on || m_kind == Every || m_kind == Words || timeOf(m_time).isValid() ? QString() : tr("A time like 03:00"); }
 
 QString TimesForm::dateProblem() const
 {
     if (!m_on) return {};
     if (!dayOf(m_date).isValid()) return tr("A date like %1").arg(QDate::currentDate().addDays(kLastsDays).toString(Qt::ISODate));
-    const auto s = made();
+    auto s = made();
     if (!s || !nameProblem().isEmpty()) return {};
+    if (s->kind == TaskSchedule::Kind::Rule) s->kind = TaskSchedule::Kind::Daily;   // what is wrong with the rule is said at the rule
     return QString::fromStdString(s->problem(base::Time::now()));   // name, time and interval are right: what is left is the date
 }
 
 QString TimesForm::problem() const
 {
-    for (const QString &p : {nameProblem(), timeProblem(), dateProblem()}) if (!p.isEmpty()) return p;
+    for (const QString &p : {nameProblem(), ruleProblem(), fromProblem(), timeProblem(), dateProblem()}) if (!p.isEmpty()) return p;
     return {};
 }
 
@@ -126,7 +134,8 @@ std::optional<TaskSchedule> TimesForm::made() const
 {
     const QDate day = dayOf(m_date);
     const QTime time = timeOf(m_time);
-    if (!day.isValid() || (m_kind != Every && !time.isValid())) return std::nullopt;
+    const QDate from = dayOf(m_from);
+    if (!day.isValid() || (m_kind == Words ? !from.isValid() : m_kind != Every && !time.isValid())) return std::nullopt;
     TaskSchedule s;
     s.name = m_name.trimmed().toStdString();
     s.kind = TaskSchedule::Kind(m_kind);
@@ -135,7 +144,94 @@ std::optional<TaskSchedule> TimesForm::made() const
     if (m_kind == Daily) { s.atMinute = time.hour() * 60 + time.minute(); s.days = m_days; }
     if (m_kind == Once) s.date = local(day, time);
     else s.until = base::LocalTime::toUtc(local(day.addDays(1)));   // the last day is still in
+    if (m_kind == Words) s.rule = RuleTimes::make(m_rule.toStdString(), *RuleTimes::readDay(m_from.toStdString()), base::Time::now(), s.until);
     return s;
+}
+
+// ---- days in words --------------------------------------------------------------------------------------------------
+
+void TimesForm::setRule(const QString &rule) { put(&m_rule, rule); }
+void TimesForm::setFrom(const QString &from) { put(&m_from, from.trimmed()); }
+
+QStringList TimesForm::examples() const
+{
+    return {tr("every weekday at 09:00"), tr("every weekday at 09:00 and 17:00"), tr("the last business day at 18:00"), tr("the first Monday at 03:00"), tr("every other Friday at 22:00"),
+            tr("the 7th and 21st, or the Friday before if it falls on a weekend, at 06:00"), tr("the 1st every 3 months at 04:00"), tr("every Sunday at 03:00; the 1st at noon")};
+}
+
+QString TimesForm::ruleAbout() const
+{
+    return tr("Say the days in English, then their times: “every Friday at 03:00”, “the 7th and 21st at 9am and 5pm”.\n\n"
+              "Days: weekdays, dates, “the first Monday”, “the last business day”, “every other Friday”, “every 3 months”.\n\n"
+              "Add “but the 18th in December” for an exception, and “or the Friday before if it falls on a weekend” to move a day. A semicolon starts another rule.\n\n"
+              "A business day is Monday to Friday: holidays are not known.");
+}
+
+QString TimesForm::fromProblem() const
+{
+    if (!m_on || m_kind != Words) return {};
+    const QDate from = dayOf(m_from), today = QDate::currentDate();
+    if (!from.isValid()) return tr("A date like %1").arg(today.toString(Qt::ISODate));
+    return std::abs(from.daysTo(today)) > RuleTimes::kMostDaysOff ? tr("At most 366 days away") : QString();
+}
+
+QString TimesForm::ruleProblem() const { return m_on && m_kind == Words ? m_ruleProblem : QString(); }
+
+// Which days and what is wrong with them, once for each change: a rule can stand for a year of days.
+void TimesForm::look()
+{
+    m_next.clear();
+    m_runs.clear();
+    m_ruleProblem = m_kind == Words ? QString::fromStdString(fleet::DayRule::parse(m_rule.toStdString()).error()) : QString();
+    const auto s = m_on && m_kind == Words && m_ruleProblem.isEmpty() && fromProblem().isEmpty() && dateProblem().isEmpty() ? made() : std::nullopt;
+    if (s) {
+        const auto now = base::Time::now();
+        const auto shown = [](base::TimePoint t) { return QtTime::fromStd(t).toLocalTime(); };
+        m_ruleProblem = QString::fromStdString(s->rule.problem());
+        for (const auto day : m_ruleProblem.isEmpty() ? s->rule.days() : std::vector<RuleTimes::Day>())
+            for (const auto at : s->rule.startsOn(day)) if (at > now && at < s->until) m_runs[shown(at).date()] << QLocale().toString(shown(at).time(), QStringLiteral("HH:mm"));
+        for (const auto at : m_ruleProblem.isEmpty() ? s->upcoming(now, now, kNext) : std::vector<base::TimePoint>()) m_next << QLocale().toString(shown(at), tr("ddd, MMM d, HH:mm"));
+        if (m_ruleProblem.isEmpty() && m_next.isEmpty()) m_ruleProblem = tr("It has no such day before its last day");
+    }
+    if (!later() && m_page > 0) m_page = 0;   // there may be fewer months now
+    emit changed();
+}
+
+QDate TimesForm::firstMonth() const
+{
+    const QDate first = m_runs.isEmpty() ? QDate::currentDate() : m_runs.firstKey();
+    return QDate(first.year(), first.month(), 1);
+}
+
+bool TimesForm::later() const { return !m_runs.isEmpty() && firstMonth().addMonths(m_page + kMonths) <= m_runs.lastKey(); }
+
+void TimesForm::turn(int by)
+{
+    if ((by != 1 || !later()) && (by != -1 || !earlier())) return;
+    m_page += by;
+    emit changed();
+}
+
+QStringList TimesForm::weekdays() const
+{
+    QStringList out;
+    for (int i = 0; i < 7; ++i) out << QLocale().dayName((int(QLocale().firstDayOfWeek()) - 1 + i) % 7 + 1, QLocale::NarrowFormat);
+    return out;
+}
+
+QVariantList TimesForm::months() const
+{
+    QVariantList out;
+    for (int i = 0; i < kMonths; ++i) {
+        const QDate first = firstMonth().addMonths(m_page + i);
+        QVariantList days;
+        for (QDate d = first; d.month() == first.month(); d = d.addDays(1)) {
+            const QStringList at = m_runs.value(d);
+            days << QVariantMap{{"day", d.day()}, {"on", !at.isEmpty()}, {"about", at.isEmpty() ? QString() : tr("%1: %2").arg(QLocale().toString(d, tr("dddd, MMMM d")), at.join(QStringLiteral(", ")))}};
+        }
+        out << QVariantMap{{"name", QLocale().toString(first, QStringLiteral("MMMM yyyy"))}, {"offset", (first.dayOfWeek() - int(QLocale().firstDayOfWeek()) + 7) % 7}, {"days", days}};
+    }
+    return out;
 }
 
 std::optional<TaskSchedule> TimesForm::schedule() const { return m_on && problem().isEmpty() ? made() : std::nullopt; }
