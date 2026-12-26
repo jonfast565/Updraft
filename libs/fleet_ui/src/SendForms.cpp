@@ -404,7 +404,7 @@ QString CollectForm::sentence() const { return tr("Collect %1").arg(QString::fro
 
 QString CollectForm::takenBy() const
 {
-    return tr("Only machines whose owner turned collect on and listed these names take it. The files are encrypted for the key you sign with: the fleet server cannot read them, and you need that key to save them.");
+    return tr("Only machines whose owner turned collect on and listed these names take it. The files are encrypted for the key you approve with: the fleet server cannot read them, and you need that key to save them.");
 }
 
 // Only of a machine that says which lists it has; one that doesn't say may still have them.

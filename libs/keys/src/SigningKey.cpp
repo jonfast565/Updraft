@@ -14,7 +14,7 @@ using base::Crypto;
 namespace {
 std::string fromEnvironment()
 {
-    const char *env = std::getenv("UPDRAFT_SIGNING_KEY");
+    const char *env = std::getenv("UPDRAFT_APPROVAL_KEY");
     return env ? env : "";
 }
 }
@@ -42,7 +42,7 @@ SigningKey SigningKey::load(const KeyRef &which)
     }
     if (which.none()) {
         const std::string env = fromEnvironment();
-        return env.empty() ? SigningKey{{}, "Choose a signing key file (or set UPDRAFT_SIGNING_KEY)."} : parse(env);
+        return env.empty() ? SigningKey{{}, "Choose an approval key file (or set UPDRAFT_APPROVAL_KEY)."} : parse(env);
     }
     auto bytes = base::Fs::readFile(which.path(), 4096);
     if (!bytes) return {{}, "Can't read the key file."};
@@ -63,7 +63,7 @@ SigningKey SigningKey::find(const std::string &file)
     std::string damaged;
     KeyRing::shared().all(&damaged);
     if (!damaged.empty()) return {{}, damaged};
-    if (!KeyRing::shared().signer()) return {{}, "Choose a signing key: --key FILE, UPDRAFT_SIGNING_KEY, or save one with: updraftctl key import FILE"};
+    if (!KeyRing::shared().signer()) return {{}, "Choose an approval key: --key FILE, UPDRAFT_APPROVAL_KEY, or save one with: updraftctl key import FILE"};
     SigningKey k = load(KeyRef::saved());
     if (!k.ok()) k.error += " Or give it with --key FILE.";
     return k;

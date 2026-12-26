@@ -236,7 +236,7 @@ std::string SettingCheck::hint(const std::string &path, SettingsFor whom)
     static const std::map<std::string, const char *> hints{{"max_bytes_per_sec", "0: no limit."}, {"source.url", "The https address of an update server."}, {"policy_repo", "As owner/name."},
         {"self_service.services", "As the machine calls them. Services and logs on a machine has them to choose from."},
         {"downloads.hosts", "Host names, without https."}, {"terminal.shell", "The whole path of a program there."},
-        {"min_policy_serial", "An older policy is never taken, whoever signed it."}, {"policy_path", "“channels.json” when empty."}, {"github_api", "Only for GitHub on a server of your own."},
+        {"min_policy_serial", "An older policy is never taken, whoever approved it."}, {"policy_path", "“channels.json” when empty."}, {"github_api", "Only for GitHub on a server of your own."},
         {"machine_id", "Empty: the system's own."}, {"source.authorization", "Sent as the Authorization header, such as “Bearer …”."}, {"github_token", "For repositories that are not public."},
         {"netboot.address", "This computer's address on that network."}, {"netboot.serve_as", "Empty: the same address."}, {"netboot.router", "Empty: this computer."}, {"netboot.dns", "None: the router."},
         {"netboot.agent_config", "A file saved in the console: Machines, Joining, New code…."}, {"applications", "Empty: the system's own."}};

@@ -46,7 +46,7 @@ public:
         b.open();
         REQUIRE((b.output->consoles() && b.output->onServer() && !b.output->server().isEmpty()));
         b.publish();
-        REQUIRE_MESSAGE(b.packager->message().endsWith("is signed and on the fleet server."), qPrintable(b.packager->message()));
+        REQUIRE_MESSAGE(b.packager->message().endsWith("is approved and on the fleet server."), qPrintable(b.packager->message()));
         REQUIRE(!b.packager->canShow());   // nothing of it is on this computer
         REQUIRE(base::Fs::readFile(b.path("updates/releases/tidy/v1.0.0/manifest.json"), 1 << 20));
     }

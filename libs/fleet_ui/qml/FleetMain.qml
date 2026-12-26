@@ -145,6 +145,7 @@ T.ApplicationWindow {
     AccessKeysSheet { desk: win.desk.accessKeys }
     RunSheet { desk: win.desk.review; here: !win.desk.inEditor }
     SureSheet { desk: win.desk.sure; here: !win.desk.inEditor }
+    ConfirmSheet { desk: win.desk.confirm; here: !win.desk.inEditor }
     SignSheet { desk: win.desk.signing; here: !win.desk.inEditor }
     UColors { id: colors }
     SignInSheet { model: win.desk.signIn; onNewFleetAsked: win.desk.newFleet.begin() }

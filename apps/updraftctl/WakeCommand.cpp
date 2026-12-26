@@ -23,12 +23,12 @@ CommandLine options()
     CommandLine p("updraftctl fleet wake", "Wake machines that are asleep, through one on the same network that is awake");
     p.add({"server", "url", "Fleet server base URL", ""})
         .add({"token-file", "file", "File with the admin token, - = standard input (or UPDRAFT_FLEET_TOKEN; without one, your sign-in from fleet login)", ""})
-        .add({"key", "file", "Ed25519 secret key file (or UPDRAFT_SIGNING_KEY, or the saved one: updraftctl key)", ""})
+        .add({"key", "file", "Ed25519 secret key file (or UPDRAFT_APPROVAL_KEY, or the saved one: updraftctl key)", ""})
         .add({"root", "file", "The fleet's root certificate (or UPDRAFT_ROOT)", ""})
         .add({"trust", "file", "The trust file (or UPDRAFT_TRUST; default: the published one)", ""})
-        .add({"cosign", "", "Leave the command waiting until a second person has signed it", ""})
+        .add({"two-people", "", "Leave the command waiting until a second person has approved it", ""})
         .add({"valid-for", "minutes", "Minutes the command stays valid (default 120)", ""})
-        .add({"dry-run", "", "Print the signed command instead of sending it", ""})
+        .add({"dry-run", "", "Print the approved command instead of sending it", ""})
         .positionals(1, 100, "ID...");
     return p;
 }
@@ -40,7 +40,7 @@ std::vector<std::string> pushArgs(const CommandLine &p, const WakePlan::Send &s)
     for (const std::string &mac : s.wake.macs) args.insert(args.end(), {"--mac", mac});
     for (const char *name : {"server", "token-file", "key", "root", "trust", "valid-for"})
         if (p.isSet(name)) args.insert(args.end(), {"--" + std::string(name), p.value(name)});
-    for (const char *name : {"cosign", "dry-run"})
+    for (const char *name : {"two-people", "dry-run"})
         if (p.isSet(name)) args.push_back("--" + std::string(name));
     return args;
 }

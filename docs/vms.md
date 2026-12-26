@@ -1,6 +1,6 @@
 # Virtual machines
 
-An agent on a Mac with VMware Fusion, UTM or Tart, on Linux with libvirt (QEMU/KVM), on Windows with Hyper-V, or on any of them with VirtualBox or the use of a Proxmox VE server, can be a **VM host**: a signed `vm` command creates, starts, stops and deletes
+An agent on a Mac with VMware Fusion, UTM or Tart, on Linux with libvirt (QEMU/KVM), on Windows with Hyper-V, or on any of them with VirtualBox or the use of a Proxmox VE server, can be a **VM host**: an approved `vm` command creates, starts, stops and deletes
 virtual machines there. With the boot server role on the same agent (`netboot` with `"dhcp": "none"`), a new VM boots from
 a small iPXE disk, chains to the agent's `/boot.ipxe`, installs itself from its netboot profile, gets its hypervisor's guest
 tools and the Updraft agent, and enrols.
@@ -66,12 +66,12 @@ TTY it names.
   libvirt's are `user` (the VM reaches out, nothing reaches it) or `bridge:<interface>`; Hyper-V's is a virtual switch's name; QEMU's is `user` and nothing else. Proxmox's is a bridge, or `<bridge>:<vlan tag>`; the server itself is described [below](#a-proxmox-ve-server).
   `virsh`, `qemu_img`, `powershell`, `tart` (`/opt/homebrew/bin/tart`) and `vboxmanage` give other paths to the tools, `qemu` the folder of the `qemu-system-…` programs (Homebrew's `bin`).
 - `max_snapshots` (0 to 16) and `max_snapshot_gib`: per VM, see [Snapshots](#snapshots). 0 snapshots turns them off.
-- `pictures`: a signed `collect` command may ask what a VM's screen shows ([collect.md](collect.md#pictures-of-vm-screens)). Fusion, libvirt, VirtualBox and QEMU only.
+- `pictures`: an approved `collect` command may ask what a VM's screen shows ([collect.md](collect.md#pictures-of-vm-screens)). Fusion, libvirt, VirtualBox and QEMU only.
 - `templates`: VMs to clone (a Fusion `.vmx` path, a UTM, Tart, libvirt or VirtualBox VM name, a Hyper-V `.vhdx` path, a Proxmox VM's number, the folder of a QEMU VM the agent made).
 - `images`: disk images a new VM may start from, by a name of your own: `"debian-13": {"file": "/srv/images/debian-13.qcow2", "seed": "/srv/images/user-data"}`.
   See [From a disk image](#from-a-disk-image).
-- `copy_any`: signed commands may copy **any** VM this agent can see, not only templates and its own. Off by default.
-  **Whoever can sign VM commands can then get at everything that is in your VMs**, by copying one and starting the copy. See [From any VM](#from-any-vm-on-the-host).
+- `copy_any`: approved commands may copy **any** VM this agent can see, not only templates and its own. Off by default.
+  **Whoever can approve VM commands can then get at everything that is in your VMs**, by copying one and starting the copy. See [From any VM](#from-any-vm-on-the-host).
 - `qemu_img`: where `qemu-img` is; by default `/usr/bin/qemu-img`, on a Mac Homebrew's.
 - The boot disk's loader is the netboot `ipxe` pin for the VM's architecture, taken from the downloads folder only while
   it still has the pinned hash.
@@ -193,7 +193,7 @@ updraftctl fleet push ... --machine GUEST_ID --action install --product app --ve
 - **Names** are 1 to 32 lower-case letters, digits and `-`, starting with a letter. Nothing else belongs in such an entry.
 - **A revert loses everything since the snapshot, for good.** The console and the CLI say so and ask: the console has a
   box to tick, the CLI wants the snapshot's name typed (or `--confirm NAME` in a script; no answer is a no). Deleting a
-  snapshot asks too. The signed command carries the exact name.
+  snapshot asks too. The approved command carries the exact name.
 - **A revert (or a deleted snapshot) is valid for an hour** unless `--valid-for` or the console's **Valid for** says otherwise, so a host that is away does not
   go back a day later and lose more than was agreed to.
 - **A running VM is powered off before a revert**, without shutting down, after every check has passed. It is not started
@@ -220,7 +220,7 @@ updraftctl fleet push ... --machine GUEST_ID --action install --product app --ve
   has in all, as the hypervisor listed them after its own last snapshot work. With `report.telemetry` on, that goes into
   the `vmsnaps.<vm>` and `vmsnap.<vm>.<snapshot>` facts (the newest 12 per machine). Names of snapshots made by hand are never
   reported; a VM that has not had snapshot work since this version is "not known".
-- **`--snapshot-first`** signs the snapshot as its own command, waits up to an hour for it, and sends the push only once it
+- **`--snapshot-first`** approves the snapshot as its own command, waits up to an hour for it, and sends the push only once it
   was taken. It then waits for the machines the push names and prints the command that goes back, as the next step when the push
   failed. It never goes back by itself, and an unknown result is not reported as a failure. A push to groups or
   everyone is not waited for. An install's own failure is only seen with `report.install_logs` on; otherwise the
@@ -413,7 +413,7 @@ There, install the agent on first boot (`{{agent_install}}` in the answer file) 
 
 The argument lists and AppleScripts are checked by the test suite against fake tools. Run end to end on Apple silicon
 (Fusion 25, UTM 4.7) with arm64 Debian 13 guests:
-- a signed `vm create` built the VM and its iPXE boot disk;
+- an approved `vm create` built the VM and its iPXE boot disk;
 - iPXE chained to the boot server, and Debian installed from the preseed with its guest tools (open-vm-tools;
   qemu-guest-agent and spice-vdagent);
 - the agent's package and config were installed, and the VM enrolled with the fleet, reporting `machine.hypervisor`
@@ -428,7 +428,7 @@ larger disk, and called back over the network; a copy of it did too, with its ow
 VirtualBox, where an Arm guest has none. On Proxmox the image was imported, resized and started, but nobody looked into the guest.
 `UPDRAFT_IMAGE_TESTS=<hypervisor> tst_vm_hosts` does it again.
 
-**In a fleet:** on QEMU, signed commands made a VM from that image, whose seed installed the agent and joined it, then copied and started it. The original and the copy were online as two
+**In a fleet:** on QEMU, approved commands made a VM from that image, whose seed installed the agent and joined it, then copied and started it. The original and the copy were online as two
 machines, each with its own id and key. Copying the running VM was refused.
 
 **From any VM:** tried for real on Proxmox only, with an empty VM of the server's owner that the token could see and copy. The other hypervisors are checked against stand-ins.
@@ -445,21 +445,21 @@ Fusion (on Apple silicon) took snapshots of an empty VM off and running, went ba
 a running guest's memory is saved (`...-SnapshotN.vmem`), and going back to it leaves the VM suspended, so `resume` goes on from there.
 `UPDRAFT_FUSION_TESTS=1 tst_vm_hosts` does it again with a VM of its own.
 
-Tart (2.43, on Apple silicon): a signed `vm create` copied a template with Debian 13 on it, the copy came up on the `shared` network with its MAC and
+Tart (2.43, on Apple silicon): an approved `vm create` copied a template with Debian 13 on it, the copy came up on the `shared` network with its MAC and
 answered over SSH, went on running while the agent was stopped, and `vm stop`, `vm start` and `vm delete` worked. The template was installed by hand,
 from a boot disk with the Debian installer's own kernel, since iPXE crashes there. On `host` and `bridged:` a VM started, but without a system in it, so
 traffic was not checked. macOS guests were not tried.
 `UPDRAFT_TART_TESTS=1 UPDRAFT_VM_LOADER=wait.efi tst_vm_hosts` does it again in a Tart folder of its own; `tests/agent/vm_wait_loader.c` says how to
 build `wait.efi`, which is needed because a VM with nothing to boot powers off at once.
 
-VirtualBox (7.2.24, on Apple silicon, its `nat` network): a signed `vm create` made a VM, iPXE started from its boot disk, and Debian 13 installed itself
+VirtualBox (7.2.24, on Apple silicon, its `nat` network): an approved `vm create` made a VM, iPXE started from its boot disk, and Debian 13 installed itself
 from the preseed in a little over three minutes, once the wrong name servers were taken out (see "Slow lookups" above). The guest came up with its MAC and answered over SSH.
 A copy of it as a template started with a MAC of its own, and `vm stop`, `vm start` and `vm delete` worked. The copy also has the template's port forwards.
 An Arm guest gets no DMI data from the firmware, so the agent there tells VirtualBox by its PCI device (vendor 0x80ee), on Linux only.
 Not tried on VirtualBox: amd64 hosts, Windows guests, the guest additions, the Updraft agent in a guest, and networks other than `nat`.
 `UPDRAFT_VIRTUALBOX_TESTS=1 tst_vm_hosts` makes, runs, suspends, resumes and deletes a real, empty VM.
 
-Proxmox VE (9.3.1 on arm64, itself in a VM): with a token limited to the rights above, a signed `vm create` made an empty VM and a copy of a template through a
+Proxmox VE (9.3.1 on arm64, itself in a VM): with a token limited to the rights above, an approved `vm create` made an empty VM and a copy of a template through a
 real fleet server and agent; suspend, resume, stop and delete worked, also after the agent was restarted; the empty VM tried to start from the network. A VM that somebody
 else had made under a number used before was left alone, and a server whose certificate is not trusted was refused. That server had no KVM, so its default was
 changed to emulate guests. Not tried: an installed guest, an x86-64 server, a cluster of several nodes, VLAN tags, Windows guests.

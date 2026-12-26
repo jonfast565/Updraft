@@ -34,6 +34,7 @@
 #include "updraft/base/CommandLine.h"
 #include "updraft/base/Crypto.h"
 #include "updraft/base/Fs.h"
+#include "updraft/base/SecretPrompt.h"
 #include "updraft/base/Text.h"
 #include "updraft/base/Time.h"
 #include "updraft/base/Url.h"
@@ -91,13 +92,18 @@ public:
         HttpSync::Reply r = HttpSync::run(req);
         Json o = cleaned(r.body);
         if (r.status == 401 && o["renew"].asBool() && renew(base)) {   // refused before anything was done, so asking again repeats nothing
-            r = HttpSync::run(std::move(req));
+            r = HttpSync::run(req);
+            o = cleaned(r.body);
+        }
+        if (r.status == 403 && o["confirm"].asBool() && confirm(base)) {   // the server signs only for somebody who showed a code lately
+            r = HttpSync::run(req);
             o = cleaned(r.body);
         }
         answered = r.status != 0 && r.error.empty();
         if (r.status == 401) { *error = "the fleet server refused the token (--token-file), or your sign-in has ended (updraftctl fleet login)"; return std::nullopt; }
         if (r.status != 200 || !r.error.empty()) {
             *error = r.status && r.error.empty() ? Text::trimmed("fleet server: HTTP " + std::to_string(r.status) + " " + ServerText::line(o["message"].asString())) : r.error;
+            if (r.status == 403 && o["confirm"].asBool()) *error += " Run it in a terminal, or sign in again first (updraftctl fleet login).";
             return std::nullopt;
         }
         return o;
@@ -106,6 +112,29 @@ public:
     mutable bool answered = false;   // the last call got an answer, whatever it said
 
 private:
+    // Asks for the code, up to three times. Without a terminal there is nobody to ask: a program uses an access key.
+    bool confirm(const std::string &base) const
+    {
+        using updraft::base::SecretPrompt;
+        for (int tries = 0; tries < 3 && SecretPrompt::interactive(); ++tries) {
+            std::string why;
+            const auto code = SecretPrompt::read("Code from your authenticator app, or a recovery code", &why);
+            if (!code || code->empty()) return false;
+            updraft::io::HttpRequest req;
+            req.method = "POST";
+            req.url = base + "/admin/session/confirm";
+            req.body = Json().set("code", *code).dump();
+            req.setHeader("Authorization", "Bearer " + m_token);
+            req.setHeader("Content-Type", "application/json");
+            req.timeoutMs = 30000;
+            const HttpSync::Reply r = HttpSync::run(std::move(req));
+            if (r.status == 200) return true;
+            std::cerr << ServerText::line(Json::parse(r.body).value_or(Json())["message"].asString()) << "\n";
+            if (r.status != 400) return false;
+        }
+        return false;
+    }
+
     // A company sign-in the provider has to confirm again.
     bool renew(const std::string &base) const
     {
@@ -141,7 +170,7 @@ public:
             std::cerr << updraft::fleet::Vms::warning(e) << "\nType the snapshot's name (" << e.snapshot << ") to go on: " << std::flush;
             std::string answer;
             if (std::getline(std::cin, answer) && Text::trimmed(answer) == e.snapshot) continue;
-            std::cerr << "\nnot confirmed: nothing was signed or sent (--confirm " << e.snapshot << " answers this in a script)\n";
+            std::cerr << "\nnot confirmed: nothing was approved or sent (--confirm " << e.snapshot << " answers this in a script)\n";
             return false;
         }
         return true;
@@ -299,7 +328,7 @@ public:
         const auto key = updraft::keys::SigningKey::find(m_p.value("key"));
         if (!key.ok()) { std::cerr << "error: " << key.error << "\n"; return kUsage; }
         std::string why;
-        const bool cosign = m_p.isSet("cosign");
+        const bool cosign = m_p.isSet("two-people");
         const auto trust = TrustOption::find(m_p, TrustOption::fromServer(m_p.value("server")), &why);
         const std::string account = trust ? TrustOption::accountOf(*trust, key.key) : std::string();
         updraft::fleet::Command lasts;
@@ -307,7 +336,7 @@ public:
         lasts.localAccount = account_;
         if (trust) why = Cosign::pushProblem(*trust, *action, key.key, cosign, lasts.unusuallyLong());
         // the snapshot is waited for here, which a second person's review could make take hours
-        if (why.empty() && guarded && cosign) why = "--snapshot-first can't be used with --cosign: push the snapshot on its own, then this command";
+        if (why.empty() && guarded && cosign) why = "--snapshot-first can't be used with --two-people: push the snapshot on its own, then this command";
         if (why.empty() && guarded) why = Cosign::pushProblem(*trust, CommandAction::Vm, key.key, false);
         const bool script_ = *action == CommandAction::RunScript;
         const Collect collect{m_p.values("entry"), m_p.values("vm")};
@@ -350,7 +379,7 @@ public:
         if (!built.command) { std::cerr << "error: " << built.error << "\n"; return kUsage; }
         if (cosign) return pushFirst(built, key.key);
         const std::string envelope = CommandSigner::sign(*built.command, key.key);
-        if (envelope.empty()) return fail("could not sign the command with that key");
+        if (envelope.empty()) return fail("could not approve the command with that key");
         if (m_p.isSet("dry-run")) { std::cout << envelope << "\n"; return kOk; }
         const auto sent = m_admin.call("POST", "/admin/commands", envelope, &why);
         if (!sent) return fail(why);
@@ -391,7 +420,7 @@ public:
             std::cerr << "  " << m["id"].asString() << "  " << (m["label"].asString().empty() ? "-" : m["label"].asString()) << "  " << m["evidence"].asString() << "\n";
         }
         std::cerr << summary(*r) << "\n";
-        return target->machines.empty() ? fail("no machine matches: nothing was signed or sent") : kOk;
+        return target->machines.empty() ? fail("no machine matches: nothing was approved or sent") : kOk;
     }
 
     // --where, or --tag as a condition; "" for neither.
@@ -561,7 +590,7 @@ private:
         if (!built.command) { std::cerr << "error: " << built.error << "\n"; return kUsage; }
         built.command->account = account;
         const std::string envelope = CommandSigner::sign(*built.command, key);
-        if (envelope.empty()) return fail("could not sign the command with that key");
+        if (envelope.empty()) return fail("could not approve the command with that key");
         *last = built.command->serial;
         if (m_p.isSet("dry-run")) { std::cout << envelope << "\n"; return kOk; }
         std::string why;
@@ -1034,13 +1063,13 @@ const char *const kUsageText =
     "       updraftctl fleet category|smart-group ...                       (what machines are sorted by; see category --help)\n"
     "       updraftctl fleet help [--take N | --close N]                    (who asked for help at a machine; see help --help)\n"
     "       updraftctl fleet access-keys [--make NAME | --end ID]           (for AI clients at /mcp; see access-keys --help)\n"
-    "       updraftctl fleet automation [stop|resume]                       (commands the server signs without a person)\n"
+    "       updraftctl fleet automation [stop|resume]                       (commands the server approves without a person)\n"
     "       updraftctl fleet assign|requests ...                            (software for machines, and who asked for some; see assign --help)\n"
     "       updraftctl fleet rules check FILE [--json] | reference | put FILE --server URL --token-file FILE | from-osv PATH ...   (compliance rules)\n"
     "       updraftctl fleet push --server URL --token-file FILE --key FILE --action install|rollback|uninstall|check-now|pause|resume [--product P --version V]\n"
     "                             (--all | --group G ... | --machine ID ... | --tag TAG ... | --where CONDITION) [--valid-for MIN] [--override-window] [--accept-license NAME] [--dry-run]\n"
     "       updraftctl fleet push ... --action run-script --script FILE [--interpreter NAME] [--arg A ...] [--timeout-min N] [--check NAME:KIND:VALUE ...]\n"
-    "                             (only the machines and whoever signs can read it; --leave-out: without machines nobody vouched for)\n"
+    "                             (only the machines and whoever approves can read it; --leave-out: without machines nobody vouched for)\n"
     "       updraftctl fleet push ... --action run-script ... (--at TIME [--on DAYS] | --every MIN | --when \"every other Friday at 09:00\" [--from DATE]) --until DATE   (by itself)\n"
     "       updraftctl fleet schedules [--ended] [--json]                   (every script that runs by itself)\n"
     "       updraftctl fleet push ... --wait [--timeout T] [--format text|csv|json] [--group-output]   (then the combined results of every machine)\n"
@@ -1058,12 +1087,12 @@ const char *const kUsageText =
     "                             (revert loses everything in the VM since the snapshot, and asks first)\n"
     "       updraftctl fleet push ... --snapshot-first NAME --snapshot-vm VM ... [--vm-host ID]   (a snapshot before any push that changes something)\n"
     "       updraftctl fleet push ... --action job --op stop|pause|resume --job COMMAND_ID   (the work an earlier command started)\n"
-    "       updraftctl fleet push ... --cosign                                 (leave it waiting for a second person's signature)\n"
+    "       updraftctl fleet push ... --two-people                             (leave it waiting for a second person's approval)\n"
     "       updraftctl fleet trust [ROOT.pem] [--server URL]                  (the root certificate this computer goes by, and who may do what)\n"
     "       updraftctl fleet pending --server URL --token-file FILE [--json]\n"
-    "       updraftctl fleet cosign ID --server URL --token-file FILE --key FILE [--yes]   (shows all of it, then signs the same bytes)\n"
-    "       updraftctl fleet decline ID --server URL --token-file FILE [--yes]\n"
-    "       updraftctl fleet drafts [show|sign|decline ID]                     (commands an AI client proposed; see updraftctl fleet drafts --help)\n"
+    "       updraftctl fleet approve ID --server URL --token-file FILE --key FILE [--yes]   (shows all of it, then approves the same bytes)\n"
+    "       updraftctl fleet deny ID --server URL --token-file FILE [--yes]\n"
+    "       updraftctl fleet drafts [show|approve|deny ID]                     (commands an AI client proposed; see updraftctl fleet drafts --help)\n"
     "       updraftctl fleet push ... --action macro --macro FILE                     (play mouse and keyboard steps; the person there is asked)\n"
     "       updraftctl fleet macro check FILE                               (is this macro valid? nothing is sent)\n"
     "       updraftctl fleet netboot example --kind debian|ubuntu|rhel|windows|proxmox --dir DIR [--arch amd64|arm64] [--hypervisor vmware|qemu]\n"
@@ -1100,11 +1129,11 @@ CommandLine options()
         .add({"machine", "id", "push: this machine id (repeatable)", "", {}, true})
         .add({"tag", "tag", "machines, push: the machines that have this tag now (repeatable: any of them)", "", {}, true})
         .add({"where", "condition", "machines, push: the machines this condition holds for, in the rule language: disk.free < 10 GB", ""})
-        .add({"key", "file", "push: Ed25519 secret key file (or UPDRAFT_SIGNING_KEY, or the saved one: updraftctl key); output: a key that signed the script", ""})
+        .add({"key", "file", "push: Ed25519 secret key file (or UPDRAFT_APPROVAL_KEY, or the saved one: updraftctl key); output: a key that approved the script", ""})
         .add({"valid-for", "minutes", "push: minutes the command stays valid (default 1440; 15 for a macro)", ""})
         .add({"override-window", "", "push install: ignore the maintenance window", ""})
         .add({"accept-license", "name", "push install: the licence of a vendor installer you accept for these machines", ""})
-        .add({"dry-run", "", "push: print the signed command instead of sending it", ""})
+        .add({"dry-run", "", "push: print the approved command instead of sending it", ""})
         .add({"script", "file", "push run-script: the script to run (at most 48 KiB)", ""})
         .add({"interpreter", "name", ScriptOption::interpreterHelp("push run-script: "), ""})
         .add({"arg", "value", "push run-script: an argument for the script (repeatable)", "", {}, true})
@@ -1141,8 +1170,8 @@ CommandLine options()
         .add({"log", "id", "output: an install log id from fleet installs", ""})
         .add({"after", "n", "audit: entries after this number, all of them unless --limit is given (default: the newest 100)", ""})
         .add({"limit", "n", "audit: at most this many entries (1 to 500)", ""})
-        .add({"cosign", "", "push: leave the command waiting until a second person has signed it", ""})
-        .add({"yes", "", "cosign, decline: do not ask", ""})
+        .add({"two-people", "", "push: leave the command waiting until a second person has approved it", ""})
+        .add({"yes", "", "approve, deny: do not ask", ""})
         .positionals(1, 2, "status|machines|compliance|push|pending|cosign|decline|output|runs|installs|audit");
     TimesOption::add(&p);
     MessageOption::add(&p);
@@ -1286,9 +1315,9 @@ int FleetCommand::run(const std::vector<std::string> &args)
     using Handler = int (Verbs::*)() const;
     static const std::map<std::string, Handler> kVerbs{
         {"status", &Verbs::status}, {"machines", &Verbs::machines}, {"compliance", &Verbs::compliance}, {"push", &Verbs::push},
-        {"output", &Verbs::output}, {"runs", &Verbs::runs}, {"files", &Verbs::files}, {"installs", &Verbs::installs}, {"audit", &Verbs::audit}, {"pending", &Verbs::pending}, {"cosign", &Verbs::cosign}, {"decline", &Verbs::decline}};
+        {"output", &Verbs::output}, {"runs", &Verbs::runs}, {"files", &Verbs::files}, {"installs", &Verbs::installs}, {"audit", &Verbs::audit}, {"pending", &Verbs::pending}, {"approve", &Verbs::cosign}, {"deny", &Verbs::decline}};
     const auto verb = kVerbs.find(p.positional()[0]);
-    const bool takesId = p.positional()[0] == "cosign" || p.positional()[0] == "decline";
+    const bool takesId = p.positional()[0] == "approve" || p.positional()[0] == "deny";
     if (p.positional().size() > 1 && !takesId) { std::cerr << kUsageText; return kUsage; }
     FleetProfile::fill(&p);
     if (verb == kVerbs.end() || !p.isSet("server")) { std::cerr << kUsageText; return kUsage; }

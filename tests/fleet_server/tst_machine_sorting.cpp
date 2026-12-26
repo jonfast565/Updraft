@@ -149,6 +149,20 @@ public:
         UPDRAFT_COMPARE(b.get("/admin/machine-categories").body["categories"].size(), std::size_t(0));          // none, not the ones to begin with
     }
 
+    // Forgetting takes its tags along, so with a value of a category that is a change of what the server signs for it.
+    void forgettingASortedMachine()
+    {
+        Bench b;
+        REQUIRE((b.categories(kRoles).status == 200 && b.values({kKiosk}, R"({"role":"desk"})").status == 200));
+        b.s->server().exclusively([&] { REQUIRE(b.s->server().accounts().store().db().execute("UPDATE machine_telemetry SET received = ?", {Time::toIso(Time::now() - std::chrono::days(30))})); });
+        b.s->add("adam", Role::Admin);
+        const std::string adam = b.s->token("adam");
+        const auto refused = b.s->call("DELETE", "/admin/machines/" + kKiosk, adam);
+        REQUIRE_MESSAGE((refused.status == 403 && refused.body["set_up"].asBool()), refused.text);
+        UPDRAFT_COMPARE(b.s->call("DELETE", "/admin/machines/" + kBerlin, adam).status, 200);   // that one has none
+        UPDRAFT_COMPARE(b.s->call("DELETE", "/admin/machines/" + kKiosk, b.admin).status, 200);
+    }
+
     // The server signs what follows from a category, so whoever sets one has proven twice who they are.
     void whoMaySortWhat()
     {
@@ -254,6 +268,7 @@ UPDRAFT_CASE(TstMachineSorting, smartGroupsAreReadStrictly)
 UPDRAFT_CASE(TstMachineSorting, aMachineHasOneValueOfEach)
 UPDRAFT_CASE(TstMachineSorting, tagsLeaveCategoriesAlone)
 UPDRAFT_CASE(TstMachineSorting, changingTheListLosesNothing)
+UPDRAFT_CASE(TstMachineSorting, forgettingASortedMachine)
 UPDRAFT_CASE(TstMachineSorting, whoMaySortWhat)
 UPDRAFT_CASE(TstMachineSorting, settingsFollowTheCategory)
 UPDRAFT_CASE(TstMachineSorting, softwareIsForACategory)

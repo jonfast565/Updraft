@@ -28,8 +28,8 @@ constexpr int kOk = 0, kFail = 1, kUsage = 2;
 const char *const kPath = "/admin/drafts";
 const char *const kText = "usage: updraftctl fleet drafts [list] [--json]\n"
                           "       updraftctl fleet drafts show ID\n"
-                          "       updraftctl fleet drafts sign ID [--key FILE] [--cosign] [--leave-out] [--yes]   (shows all of it, then sends a command of yours that does the same)\n"
-                          "       updraftctl fleet drafts decline ID [--yes]\n";
+                          "       updraftctl fleet drafts approve ID [--key FILE] [--two-people] [--leave-out] [--yes]   (shows all of it, then sends a command of yours that does the same)\n"
+                          "       updraftctl fleet drafts deny ID [--yes]\n";
 
 int bad(const std::string &why) { std::cerr << "error: " << why << "\n" << kText; return kUsage; }
 int fail(const std::string &why) { std::cerr << "error: " << why << "\n"; return kFail; }
@@ -64,7 +64,7 @@ std::optional<DraftsCommand::Draft> DraftsCommand::find(const std::string &id, s
     if (!all) return std::nullopt;
     const auto it = std::find_if(all->begin(), all->end(), [&](const Draft &d) { return d.id == id; });
     if (it != all->end()) return std::move(*it);
-    *why = "no draft " + id + " is waiting (it may have expired, or been sent or declined)";
+    *why = "no draft " + id + " is waiting (it may have expired, or been sent or denied)";
     return std::nullopt;
 }
 
@@ -72,10 +72,10 @@ std::optional<DraftsCommand::Draft> DraftsCommand::find(const std::string &id, s
 void DraftsCommand::print(const Draft &d)
 {
     std::cout << "Drafted by " << d.by << ": " << Text::replaceAll(d.reason, "\n", "\n  | ") << "\n";
-    if (!d.command) { std::cout << "It can't be signed: " << d.problem << "\n"; return; }
+    if (!d.command) { std::cout << "It can't be approved: " << d.problem << "\n"; return; }
     for (const CommandReview::Fact &f : CommandReview::factsOf(*d.command))
         if (f.name != "Valid until") std::cout << "  " << f.name << ": " << Text::replaceAll(f.value, "\n", "\n      ") << "\n";
-    std::cout << "  Valid for: " << std::chrono::duration_cast<std::chrono::minutes>(d.command->expires - d.command->issued).count() << " minutes from when it is signed\n";
+    std::cout << "  Valid for: " << std::chrono::duration_cast<std::chrono::minutes>(d.command->expires - d.command->issued).count() << " minutes from when it is approved\n";
     for (const CommandReview::Fact &t : CommandReview::textsOf(*d.command)) std::cout << "\n" << t.name << ":\n  | " << Text::replaceAll(t.value, "\n", "\n  | ") << "\n";
     std::cout << std::endl;
 }
@@ -100,7 +100,7 @@ int DraftsCommand::list() const
     const auto all = waiting(&why);
     if (!all) return fail(why);
     for (const Draft &d : *all)
-        std::cout << d.id << "  " << (d.command ? CommandCodec::actionName(d.command->action) + "  " + SignerLabel::revealed(CommandReview::targetsText(*d.command)) : "can't be signed: " + d.problem) << "  drafted by " << d.by << "  until " << d.until << "\n";
+        std::cout << d.id << "  " << (d.command ? CommandCodec::actionName(d.command->action) + "  " + SignerLabel::revealed(CommandReview::targetsText(*d.command)) : "can't be approved: " + d.problem) << "  drafted by " << d.by << "  until " << d.until << "\n";
     if (all->empty()) std::cout << "no draft is waiting\n";
     return kOk;
 }
@@ -119,15 +119,15 @@ int DraftsCommand::sign(const std::string &id) const
     std::string why;
     const auto d = find(id, &why);
     if (!d) return fail(why);
-    if (!d->command) return fail("it can't be signed: " + d->problem);
+    if (!d->command) return fail("it can't be approved: " + d->problem);
     const auto key = updraft::keys::SigningKey::find(m_p.value("key"));
     if (!key.ok()) return bad(key.error);
     const auto trust = TrustOption::find(m_p, TrustOption::fromServer(m_server), &why);
     if (!trust) return fail(why);
-    const bool cosign = m_p.isSet("cosign"), script = d->command->action == CommandAction::RunScript;
+    const bool cosign = m_p.isSet("two-people"), script = d->command->action == CommandAction::RunScript;
     if (why = Cosign::pushProblem(*trust, d->command->action, key.key, cosign, d->command->unusuallyLong()); !why.empty()) return fail(why);
     print(*d);
-    if (!confirmed("Sign it, so that these machines run it?")) { std::cout << "not signed; it still waits\n"; return kFail; }
+    if (!confirmed("Approve it, so that these machines run it?")) { std::cout << "not approved; it still waits\n"; return kFail; }
 
     const auto sent = call("GET", "/admin/commands", {}, &why), pending = sent ? call("GET", "/admin/pending", {}, &why) : std::nullopt;   // their serials are taken
     if (!pending) return fail(why);
@@ -147,12 +147,12 @@ int DraftsCommand::sign(const std::string &id) const
         if (const int rc = Cosign::pushFirst(admin, *built.command, key.key, false); rc != kOk) return rc;
     } else {
         const std::string envelope = CommandSigner::sign(*built.command, key.key);
-        if (envelope.empty()) return fail("could not sign the command with that key");
+        if (envelope.empty()) return fail("could not approve the command with that key");
         if (!call("POST", "/admin/commands", envelope, &why)) return fail(why);
         std::cout << "queued " << built.command->id << " (serial " << built.command->serial << "); machines pick it up at their next report\n";
     }
     const std::string settled = std::string(kPath) + "/" + updraft::base::Url::percentEncode(id) + "/sent";
-    if (!call("POST", settled, Json().set("command", built.command->id).dump(), &why)) return fail("the command was sent, but the draft still waits (" + why + "): decline it, or it could be sent twice");
+    if (!call("POST", settled, Json().set("command", built.command->id).dump(), &why)) return fail("the command was sent, but the draft still waits (" + why + "): deny it, or it could be sent twice");
     return kOk;
 }
 
@@ -161,21 +161,21 @@ int DraftsCommand::decline(const std::string &id) const
     if (!confirmed("Take draft " + SignerLabel::revealed(id) + " off the list?")) { std::cout << "nothing changed\n"; return kFail; }
     std::string why;
     if (!call("POST", std::string(kPath) + "/" + updraft::base::Url::percentEncode(id) + "/decline", "{}", &why)) return fail(why);
-    std::cout << "declined: no machine runs it\n";
+    std::cout << "denied: no machine runs it\n";
     return kOk;
 }
 
 int DraftsCommand::run(const std::vector<std::string> &args)
 {
-    CommandLine p("updraftctl fleet drafts", "Commands that an AI client proposed and that wait for a person's signature");
+    CommandLine p("updraftctl fleet drafts", "Commands that an AI client proposed and that wait for a person's approval");
     p.add({"server", "url", "Fleet server base URL", ""})
         .add({"token-file", "file", "File with the admin token, - = standard input (or UPDRAFT_FLEET_TOKEN; without one, your sign-in from fleet login)", ""})
-        .add({"key", "file", "sign: your signing key (default: the one saved on this computer)", ""})
-        .add({"cosign", "", "sign: leave the command waiting until a second person has signed it", ""})
-        .add({"leave-out", "", "sign, a script: send it without the machines that can't be sent one (nobody vouched for their keys)", ""})
-        .add({"yes", "", "sign, decline: do not ask", ""})
+        .add({"key", "file", "approve: your approval key (default: the one saved on this computer)", ""})
+        .add({"two-people", "", "approve: leave the command waiting until a second person has approved it", ""})
+        .add({"leave-out", "", "approve, a script: send it without the machines that can't be sent one (nobody vouched for their keys)", ""})
+        .add({"yes", "", "approve, deny: do not ask", ""})
         .add({"json", "", "list: print the server's answer", ""})
-        .positionals(0, 2, "list|show|sign|decline");
+        .positionals(0, 2, "list|show|approve|deny");
     TrustOption::add(&p);
     std::string why;
     if (!p.parse(args, &why)) return bad(why);
@@ -188,7 +188,7 @@ int DraftsCommand::run(const std::vector<std::string> &args)
     if (verb == "list" && words.size() < 2) return command.list();
     if (words.size() != 2) return bad(verb == "list" ? "list takes no id" : verb + " needs one draft's id (updraftctl fleet drafts)");
     if (verb == "show") return command.show(words[1]);
-    if (verb == "sign") return command.sign(words[1]);
-    if (verb == "decline") return command.decline(words[1]);
+    if (verb == "approve") return command.sign(words[1]);
+    if (verb == "deny") return command.decline(words[1]);
     return bad("\"" + verb + "\" is not something to do with a draft");
 }

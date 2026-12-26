@@ -530,7 +530,7 @@ public:
         o.oldClientsPort = 0;
         std::string why;
         FleetServer none(o);
-        REQUIRE((!none.start(&why) && Text::contains(why, "sign-as")));
+        REQUIRE((!none.start(&why) && Text::contains(why, "approve-as")));
     }
 
     // As the agent: a fleet without a policy is new, not broken; one whose policy is gone is.

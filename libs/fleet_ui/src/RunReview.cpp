@@ -107,7 +107,7 @@ QStringList RunReview::warnings() const
 
 QString RunReview::second() const
 {
-    return m_core->needsTwo(fleet::CommandAction::RunScript) ? tr("Waits for a second person's signature.") : QString();
+    return m_core->needsTwo(fleet::CommandAction::RunScript) ? tr("Waits for a second person's approval.") : QString();
 }
 
 // ---- the answer -----------------------------------------------------------------------------------------------------
@@ -117,7 +117,7 @@ QString RunReview::whyNot() const
     if (counts() && m_counted.trimmed() != QString::number(expected())) return tr("Type the number of machines.");
     if (!m_times.problem().isEmpty()) return tr("Complete the schedule.");
     if (!m_offer.problem.isEmpty()) return canLeaveOut() ? tr("Not every machine can get it.") : tr("These machines can't get it.");
-    return !m_key.ready() ? tr("Choose the signing key.") : QString();
+    return !m_key.ready() ? tr("Choose the approval key.") : QString();
 }
 
 void RunReview::setCounted(const QString &text)

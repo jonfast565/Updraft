@@ -8,15 +8,18 @@
 #include "ForgottenMachines.h"
 #include "MachineAbout.h"
 #include "StoreFixture.h"
+#include "TrustWatch.h"
 
 #include "updraft/base/LocalTime.h"
 #include "updraft/base/Text.h"
 #include "updraft/fleet/RuleLanguage.h"
+#include "updraft/fleet/TrustReach.h"
 
 #include "ChildProcess.h"
 #include "Fetch.h"
 #include "Files.h"
 #include "MailSink.h"
+#include "TestFleet.h"
 #include "TestMachines.h"
 #include "Utility.h"
 
@@ -407,6 +410,61 @@ public:
     }
 
     // Who may do what, through the real server.
+    // A machine that refuses the trust file is told at once, one that is behind after a day in which it was heard from.
+    void whoDoesNotGetTheTrustFile()
+    {
+        const test::TempDir d;
+        test::TestFleet fleet;
+        const auto publish = [&] {
+            REQUIRE((base::Fs::writeFileAtomic(d.filePath("trust.json"), fleet.json()) && base::Fs::writeFileAtomic(d.filePath("trust.json.sig"), fleet.sig())));
+        };
+        fleet.file.serial = 7;
+        publish();
+        UpdateFolder::Options o;
+        o.folder = d.path();
+        UpdateFolder updates;
+        std::string why;
+        REQUIRE_MESSAGE(updates.start(o, {}, &why), why);
+        const Store s("sqlite::memory:");
+        REQUIRE(TrustWatch::createTables(*s.db));
+        const auto says = [&](const std::string &m, std::int64_t serial, base::TimePoint at, const char *problem = "") {
+            Json t = Json().set("type", "trust").set("machine", m).set("root", std::string(64, 'a')).set("serial", serial);
+            if (*problem) t.set("problem", problem);
+            REQUIRE(s.reports->store(Json(Json::Array{t}), at) == 1);
+        };
+        TrustWatch watch(*s.db, updates);
+        const auto keys = [&](base::TimePoint now) { std::string all; for (const auto &e : watch.events(now)) all += e.key + "@" + e.machine.substr(0, 4) + " "; return all; };
+        const std::string one = Store::kMachine, two = Store::kOther, behind = "trust:behind@" + one.substr(0, 4) + " ";
+        says(one, 6, s.now);
+        says(two, 7, s.now);
+        UPDRAFT_COMPARE(keys(s.now), std::string());                       // it had no time yet
+        UPDRAFT_COMPARE(keys(s.now + std::chrono::hours(48)), std::string());   // it is off: nobody knows
+        says(one, 6, s.now + std::chrono::hours(25));
+        UPDRAFT_COMPARE(keys(s.now + std::chrono::hours(25)), behind);
+        UPDRAFT_COMPARE(TrustWatch(*s.db, updates).events(s.now + std::chrono::hours(26)).size(), std::size_t(1));   // a server that started again knows since when
+        says(one, 7, s.now + std::chrono::hours(26));
+        UPDRAFT_COMPARE(keys(s.now + std::chrono::hours(26)), std::string());
+        says(two, 7, s.now + std::chrono::hours(26), "refused");
+        UPDRAFT_COMPARE(keys(s.now + std::chrono::hours(26)), "trust:refused@" + two.substr(0, 4) + " ");
+        fleet.file.serial = 8;
+        publish();
+        says(two, 7, s.now + std::chrono::hours(27));
+        UPDRAFT_COMPARE(keys(s.now + std::chrono::hours(27)), std::string());   // a new file, a new day
+    }
+
+    void reachCountsEveryMachine()
+    {
+        const auto m = [](const char *id, const char *label, Json trust) { Json o = Json().set("id", id).set("label", label); if (!trust.isNull()) o.set("trust", std::move(trust)); return o; };
+        const auto t = [](std::int64_t serial, const char *problem = "") { return Json().set("serial", serial).set("problem", problem); };
+        const auto r = fleet::TrustReach::of(Json(Json::Array{m("a", "A", t(12)), m("b", "B", t(11)), m("c", "C", {}), m("d", "D", t(9)), m("e", "E", t(11, "refused"))}), 12);
+        REQUIRE((r.all == 5 && r.have == 1 && r.silent == 1 && r.late.size() == 3));
+        UPDRAFT_COMPARE(r.text(), std::string("3 of 5 machines are behind"));
+        UPDRAFT_COMPARE(r.late[0].name + " " + r.late[0].text(), std::string("E refuses a newer one than 11"));
+        UPDRAFT_COMPARE(r.late[1].name + " " + r.late[1].text(), std::string("D has 9"));
+        UPDRAFT_COMPARE(fleet::TrustReach::of(Json(Json::Array{m("a", "A", {})}), 1).text(), std::string("No machine says which it has"));
+        UPDRAFT_COMPARE(fleet::TrustReach::of(Json(Json::Array{m("a", "A", t(1)), m("b", "B", {})}), 1).text(), std::string("1 machine of 2 has it, the others don't say"));
+    }
+
     void theApi()
     {
         test::TempDir dir;
@@ -481,4 +539,6 @@ UPDRAFT_CASE(TstAlerts, aMailServerThatIsGoneLosesNothing)
 UPDRAFT_CASE(TstAlerts, quietTimesHoldAndThenTellAll)
 UPDRAFT_CASE(TstAlerts, silencedMachinesAreRaisedButNotTold)
 UPDRAFT_CASE(TstAlerts, nothingOldIsToldWhenMailIsSwitchedOn)
+UPDRAFT_CASE(TstAlerts, whoDoesNotGetTheTrustFile)
+UPDRAFT_CASE(TstAlerts, reachCountsEveryMachine)
 UPDRAFT_CASE(TstAlerts, theApi)

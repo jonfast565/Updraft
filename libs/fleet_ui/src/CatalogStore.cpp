@@ -112,7 +112,7 @@ QString CatalogStore::versionOf(const std::string &package) const
 
 QString CatalogStore::whyNot() const
 {
-    if (state() == Nowhere) return tr("Choose where signed files go in Settings, Publishing.");
+    if (state() == Nowhere) return tr("Choose where approved files go in Settings, Publishing.");
     if (state() != Ready) return tr("The catalogue is not loaded.");
     if (m_busy) return tr("Another change is being saved.");
     return byServer() ? m_core->sorting()->whyNotSign() : m_core->session()->session() && !m_core->session()->gate()->may("operator") ? m_core->session()->gate()->why("operator") : QString();
@@ -134,7 +134,7 @@ void CatalogStore::fetch(const QString &hash)
 void CatalogStore::submit(Edit edit, Done done)
 {
     if (const QString why = whyNot(); !why.isEmpty()) return done(why);
-    if (const QString why = doubt(); !why.isEmpty()) return done(tr("%1 Sign it again first.").arg(why));
+    if (const QString why = doubt(); !why.isEmpty()) return done(tr("%1 Approve it again first.").arg(why));
     if (!asksForKey(edit)) return begin(std::move(edit), {}, std::move(done));
     const SignQuestion question = edit.question;
     m_core->askKey(question, [self = QPointer(this), edit = std::move(edit), done = std::move(done)](const keys::KeyRef &key) { if (self) self->begin(edit, key, done); });
@@ -146,7 +146,7 @@ void CatalogStore::resign(Done done)
     CatalogChanges changes;
     changes.add(Json().set("do", "resign"));
     if (byServer()) { m_busy = true; emit changed(); return askServer(changes, std::move(done)); }
-    m_core->askKey({tr("Sign the catalogue again"), tr("Everything in it: %1 packages.").arg(catalog().packages.size()), tr("Review it before you sign."), tr("Sign")},
+    m_core->askKey({tr("Approve the catalogue again"), tr("Everything in it: %1 packages.").arg(catalog().packages.size()), tr("Review it before you approve."), tr("Approve")},
                    [self = QPointer(this), changes, done = std::move(done)](const keys::KeyRef &key) { if (self) self->begin({changes, std::nullopt, {}, std::nullopt, {}}, key, done); });
 }
 
@@ -161,7 +161,7 @@ void CatalogStore::finish(const QString &why, const Done &done)
 std::string CatalogStore::sign(Grant g, const std::string &key, Json *change) const
 {
     const auto now = base::Time::now();
-    if (const std::string bad = m_core->fleetTrust()->trust().signingProblem(Right::kGrant, SigningKey::publicKeyOf(key), now); !bad.empty()) return "machines would refuse a grant signed with this key: " + bad;
+    if (const std::string bad = m_core->fleetTrust()->trust().signingProblem(Right::kGrant, SigningKey::publicKeyOf(key), now); !bad.empty()) return "machines would refuse a grant approved with this key: " + bad;
     g.number = m_editor.nextNumber(g.package, now);
     g.issued = std::chrono::floor<std::chrono::seconds>(now);
     const std::string text = g.dump();
@@ -222,7 +222,7 @@ void CatalogStore::publish(CatalogEditor editor, const std::string &key, Done do
 {
     const Trust &trust = m_core->fleetTrust()->trust();
     std::string why = trust.signingProblem(Right::kSoftware, SigningKey::publicKeyOf(key), base::Time::now());
-    if (!why.empty()) return finish(tr("Machines would refuse a catalogue signed with this key: %1.").arg(q(why)), done);
+    if (!why.empty()) return finish(tr("Machines would refuse a catalogue approved with this key: %1.").arg(q(why)), done);
     const auto made = editor.finish(key, &why);
     if (!made) return finish(q(why), done);
     m_publishing->alone([self = QPointer(this), to = m_publishing->destination(), trust, before = m_file, made = *made, done = std::move(done)](const std::string &token) -> std::function<void()> {

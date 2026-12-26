@@ -294,7 +294,7 @@ public:
         const Page consent = w.signIn("olga");
         REQUIRE_MESSAGE((has(consent.body, "Connect Helper?") && has(consent.body, "client.example") && has(consent.body, "127.0.0.1") && has(consent.body, "olga (operator)")), consent.body);
         REQUIRE((has(consent.body, "Any program on this computer") && has(consent.body, "may_private") && has(consent.body, "(asked for)") && has(consent.body, "may_change")));
-        REQUIRE((!has(consent.body, "may_sign") && !has(consent.body, "may_run") && !has(consent.body, "may_read")));   // not hers to give; never; always on
+        REQUIRE((!has(consent.body, "may_approve") && !has(consent.body, "may_run") && !has(consent.body, "may_read")));   // not hers to give; never; always on
         UPDRAFT_COMPARE(int(base::Text::split(consent.body, '\n').size()) > 0 && has(consent.body, "checked disabled"), true);
         REQUIRE_MESSAGE(has(consent.head.header("Content-Security-Policy"), "form-action 'self'"), consent.head.header("Content-Security-Policy"));
         const Page done = w.post("/oauth/consent", {{"decision", "allow"}, {"may_private", "on"}});
@@ -356,6 +356,30 @@ public:
         UPDRAFT_COMPARE(sessions(b), std::size_t(0));
     }
 
+    // An admin with a second factor can let a program have the server sign, while the code is fresh.
+    void signingTakesASecondFactor()
+    {
+        Bench b;
+        b.start();
+        b.s.add("ada", Role::Admin);
+        const auto asks = [&](bool code) {
+            auto w = std::make_unique<Browser>(Browser{b, {}, {}});
+            w->open(query(b));
+            Page p = w->signIn("ada");
+            if (code) p = w->follow(w->post("/oauth/code", {{"code", b.s.freshCode("ada")}}));
+            return std::pair{std::move(w), p};
+        };
+        auto [bare, there] = asks(false);
+        REQUIRE((has(there.body, "may_change") && !has(there.body, "may_approve")));
+        const Page forged = bare->post("/oauth/consent", {{"decision", "allow"}, {"may_approve", "on"}});           // whatever the form says
+        REQUIRE_MESSAGE(has(bare->follow(forged).body, "second factor"), forged.to());
+        b.s.enrol(b.s.token("ada"));
+        auto [slow, offered] = asks(true);
+        REQUIRE(has(offered.body, "may_approve"));
+        const Page yes = slow->post("/oauth/consent", {{"decision", "allow"}, {"may_approve", "on"}});
+        REQUIRE_MESSAGE(has(yes.body + yes.to(), "code="), yes.body);
+    }
+
     // Commands without a person need a key that an admin made for it: no field, no order of steps and no row gets one here.
     void runIsNeverGranted()
     {
@@ -364,7 +388,7 @@ public:
         b.s.add("ada", Role::Admin);
         Browser w{b, {}, {}};
         w.open(query(b));
-        REQUIRE(has(w.signIn("ada").body, "may_sign"));
+        REQUIRE(has(w.signIn("ada").body, "may_change"));
         const Page p = w.post("/oauth/consent", {{"decision", "allow"}, {"may_run", "on"}});
         REQUIRE_MESSAGE(has(w.follow(p).body, "be allowed here"), p.to());
         b.s.server().exclusively([&] { REQUIRE(b.s.server().accounts().clients().store().of("").empty()); });
@@ -475,6 +499,8 @@ public:
         Browser w{b, {}, {}};
         w.open(query(b));
         REQUIRE(has(w.signIn("ada").body, "turned off access for programs"));
+        UPDRAFT_COMPARE(b.s.call("PUT", "/admin/settings", root, Json().set("access_keys", true)).status, 403);   // on again takes a second factor
+        b.s.enrol(root);
         UPDRAFT_COMPARE(b.s.call("PUT", "/admin/settings", root, Json().set("access_keys", true)).status, 200);
         UPDRAFT_COMPARE(b.mcp(u.access), 200);
         // turning the second factor on, for whoever knew only the password; access keys go too
@@ -880,6 +906,7 @@ UPDRAFT_CASE(TstMcpOauth, whatClientsReadFirst)
 UPDRAFT_CASE(TstMcpOauth, offUnlessAskedFor)
 UPDRAFT_CASE(TstMcpOauth, theWholeWay)
 UPDRAFT_CASE(TstMcpOauth, whatTheProgramIsTold)
+UPDRAFT_CASE(TstMcpOauth, signingTakesASecondFactor)
 UPDRAFT_CASE(TstMcpOauth, runIsNeverGranted)
 UPDRAFT_CASE(TstMcpOauth, codesWorkOnceForWhoAsked)
 UPDRAFT_CASE(TstMcpOauth, aCopiedRefreshTokenEndsAll)

@@ -38,7 +38,7 @@ QString SignDesk::whyNot() const
 {
     if (lossy() && !m_understood) return tr("Tick that you understand what is lost.");
     if (needReason() && m_reason.trimmed().isEmpty()) return tr("Say why you go on.");
-    return byServer() || m_key.ready() || !m_question.withoutKey.isEmpty() ? QString() : tr("Choose the signing key.");
+    return byServer() || m_key.ready() || !m_question.withoutKey.isEmpty() ? QString() : tr("Choose the approval key.");
 }
 
 void SignDesk::sign()

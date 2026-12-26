@@ -50,10 +50,13 @@ public:
         UPDRAFT_COMPARE(b.signer()["problem"].asString(), std::string());
 
         b.s->add("olga", Role::Operator);
-        b.s->add("arne", Role::Admin);                     // a password is enough
+        b.s->add("arne", Role::Admin);
         const std::string op = b.s->token("olga"), plain = b.s->token("arne");
         b.s->enrol(op);
         const Json one = Json().set("base", "").set("changes", Bench::promote("1.0.0"));
+        const auto bare = b.s->call("POST", "/admin/policy", plain, one);
+        REQUIRE_MESSAGE((bare.status == 403 && bare.body["set_up"].asBool()), bare.text);   // a password is not enough
+        b.s->enrol(plain);
         for (const std::string &who : {op, std::string("shared"), std::string()})
             for (const char *path : {"/admin/policy", "/admin/catalog", "/admin/trust", "/admin/signer"}) REQUIRE_MESSAGE(b.s->call("POST", path, who, one).status == (who.empty() ? 401 : 403), path);
         REQUIRE(b.policy().json.empty());
@@ -403,7 +406,7 @@ public:
         CHECK(Text::contains(said, "needs a review first"));
         REQUIRE_MESSAGE(cert({"issue", key.substr(0, 16), "--service", "--may", "policy,settings,software", "--days", "20"}, {server, root}) == 0, said);
         REQUIRE_MESSAGE(policy({"promote", "app", "1.0.0", "--rollout", "5"}, b.admin) == 0, said);
-        CHECK(Text::contains(said, "signed and published by"));
+        CHECK(Text::contains(said, "approved and published by"));
         CHECK_EQ(b.machineSays(), std::string());
         CHECK_EQ(policy({"promote", "app", "1.0.1"}, "shared"), 1);
         CHECK_EQ(policy({"rollout", "nope", "50"}, b.admin), 1);
@@ -417,6 +420,9 @@ public:
         REQUIRE_MESSAGE(cert({"renew"}, {carried, root}) == 0, said);
         CHECK(Text::contains(said, "renewed until"));
         CHECK_EQ(b.signer()["fingerprint"].asString(), before);
+        CHECK_EQ(cert({"publish", at("answer.json")}, {again}), 1);          // the server started anew, and nobody is there to ask for the code
+        CHECK(Text::contains(said, "updraftctl fleet login"));
+        REQUIRE(b.s->confirm(b.admin).status == 200);
         REQUIRE_MESSAGE(cert({"publish", at("answer.json")}, {again}) == 0, said);
         CHECK(b.signer()["fingerprint"].asString() != before);
         CHECK_EQ(cert({"publish", at("answer.json")}, {again}), 0);          // again: it is there
@@ -464,6 +470,7 @@ public:
         const std::vector<std::string> server{"--server", b.s->base() + "/", "--fleet-token-file", ::updraft::test::tokenFile(b.admin)}, folder{"--folder", b.updates, "--key", at("pam.key")};
         const auto file = [&] { return Fs::readFile(b.updates + "/catalog.json", 1 << 20).value_or(""); };
         const auto counts = [&] { return b.now().vouched(DocumentKind::Catalog, Right::kSoftware, file(), Fs::readFile(b.updates + "/catalog.json.sig", 4096).value_or(""), Time::now()); };
+        REQUIRE(b.s->confirm(b.admin).status == 200);
         REQUIRE_MESSAGE(run({"category", "browsers", "Browsers"}, server) == 0, said);
         CHECK_EQ(run({"grant", "firefox", "--key", at("pam.key")}, server), 1);
         CHECK(Text::contains(said, "needs the right 'grant'"));

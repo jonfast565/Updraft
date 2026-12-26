@@ -72,7 +72,7 @@ QString FleetDesk::file() const
 
 QString FleetDesk::words() const
 {
-    if (!known()) return tr("No root certificate yet, so nothing can be signed.");
+    if (!known()) return tr("No root certificate yet, so nothing can be approved.");
     if (m_trust->trust().file() || !trouble().isEmpty()) return {};   // the server has one, and trouble() says what is wrong with it
     return m_client->connected() ? tr("The server has no trust file yet.") : tr("No trust file yet. It comes from the server once you are connected.");
 }

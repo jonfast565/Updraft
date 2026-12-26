@@ -107,7 +107,7 @@ QStringList TimesForm::waits() const { return textsOf(kWaits); }
 
 QString TimesForm::about() const
 {
-    return tr("The machines keep the script and run it by their own clock, also when the fleet server can't be reached. Before each run they check that you may still sign scripts.\n\n"
+    return tr("The machines keep the script and run it by their own clock, also when the fleet server can't be reached. Before each run they check that you may still approve scripts.\n\n"
               "A machine that joins later doesn't get it. The fleet server sees the name and the times, but not the script.");
 }
 

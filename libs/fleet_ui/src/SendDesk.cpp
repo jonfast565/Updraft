@@ -220,13 +220,13 @@ void SendDesk::setShowResults(bool on)
     emit changed();
 }
 
-QString SendDesk::verb() const { return m_step != Review ? tr("Continue") : second() ? tr("Sign first") : tr("Sign and send"); }
+QString SendDesk::verb() const { return m_step != Review ? tr("Continue") : second() ? tr("Approve first") : tr("Approve and send"); }
 
 QString SendDesk::whyNotSign() const
 {
     if (!losses().isEmpty() && !m_understood) return tr("Tick that you understand what is lost.");
     if (const int n = mustCount(); n > 0 && m_counted != QString::number(n)) return tr("Type the number of machines.");
-    return m_key.ready() ? QString() : tr("Choose the signing key.");
+    return m_key.ready() ? QString() : tr("Choose the approval key.");
 }
 
 QString SendDesk::whyNotLeave(int step) const

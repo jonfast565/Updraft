@@ -17,6 +17,7 @@ const std::vector<Endpoint> &EndpointTable::all()
         {"DELETE", "/admin/session", Access::Renewal},
         {"GET", "/admin/session", Access::SignedIn},
         {"POST", "/admin/session/password", Access::OwnAccount},
+        {"POST", "/admin/session/confirm", Access::OwnAccountFull},
         {"POST", "/admin/session/two-factor", Access::OwnAccount},
         {"POST", "/admin/session/two-factor/confirm", Access::OwnAccount},
         {"POST", "/admin/session/two-factor/remove", Access::OwnAccountFull},

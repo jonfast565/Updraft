@@ -74,10 +74,10 @@ int SigningDesk::ready() const
 
 // ---- changing the trust file -------------------------------------------------------------------------------------------------
 
-Issuer::Validity SigningDesk::validity(Account::Kind kind)
+Issuer::Validity SigningDesk::validity(Account::Kind kind, bool shorter)
 {
     const auto from = std::chrono::floor<std::chrono::seconds>(Time::now()) - std::chrono::minutes(5);   // a machine's clock may be a little behind
-    return {from, from + Account::lasts(kind)};
+    return {from, from + (shorter ? Account::kShort : Account::lasts(kind))};
 }
 
 std::string SigningDesk::rootProblem(const std::string &rootSecret)
@@ -138,7 +138,7 @@ void SigningDesk::renewAll(const std::string &rootSecret, Then then)
         if (ok) {
             QString text = QStringLiteral("Renewed: %1.").arg(q(base::Text::join(said->renewed, ", ")));
             if (!said->refused.empty()) text += QStringLiteral(" Not renewed: %1.").arg(q(base::Text::join(said->refused, "; ")));
-            if (m_round && m_round->leftOut > 0) text += QStringLiteral(" %1 releases were too many to look at: sign them again before the old certificates end.").arg(m_round->leftOut);
+            if (m_round && m_round->leftOut > 0) text += QStringLiteral(" %1 releases were too many to look at: approve them again before the old certificates end.").arg(m_round->leftOut);
             emit this->said(text, said->refused.empty() ? Tone::Success : Tone::Warning);
         }
         if (then) then(ok);

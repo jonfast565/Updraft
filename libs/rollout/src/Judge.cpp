@@ -10,7 +10,7 @@ using State = RingState::State;
 std::string RingState::stateText() const
 {
     switch (state) {
-    case State::Planned: return "Not signed";
+    case State::Planned: return "Not approved";
     case State::Next: return "Next";
     case State::Waiting: return "Waiting";
     case State::Soaking: return "Soaking";
@@ -54,10 +54,10 @@ std::string Verdict::phaseText() const
 std::string Judge::haltNote(const Plan &p)
 {
     const bool more = p.signedRings.size() < p.rings.size();
-    const std::string stops = std::string(more ? "The halt stops further rings." : "Every ring is already signed, so there is nothing left to stop.") +
-                              " It does not undo the machines already changed, and machines of the signed rings that have not taken the change yet still can. ";
+    const std::string stops = std::string(more ? "The halt stops further rings." : "Every ring is already approved, so there is nothing left to stop.") +
+                              " It does not undo the machines already changed, and machines of the approved rings that have not taken the change yet still can. ";
     if (!p.version) return stops + "A command can't be called back; push another one to repair what it did.";
-    return stops + "To take the version back for good, recall it. A roll back by command holds only until a machine's next policy check, because the ring stays signed.";
+    return stops + "To take the version back for good, recall it. A roll back by command holds only until a machine's next policy check, because the ring stays approved.";
 }
 
 std::string Judge::duration(seconds s)
@@ -153,8 +153,8 @@ void Judge::judgeCurrent(const Plan &p, const Observation &o, Verdict *v)
         return;
     }
     v->phase = v->next < 0 ? Phase::Done : Phase::Ready;
-    v->reason = v->next < 0 ? "Every ring was signed and stayed within its guard rail."
-                            : p.ringName(v->current) + " stayed within its guard rail. " + p.ringName(v->next) + " can be signed.";
+    v->reason = v->next < 0 ? "Every ring was approved and stayed within its guard rail."
+                            : p.ringName(v->current) + " stayed within its guard rail. " + p.ringName(v->next) + " can be approved.";
 }
 
 Verdict Judge::evaluate(const Plan &p, const Observation &o)
@@ -165,13 +165,13 @@ Verdict Judge::evaluate(const Plan &p, const Observation &o)
     v.next = p.signedRings.size() < p.rings.size() ? v.current + 1 : -1;
     if (v.next >= 0) v.rings[std::size_t(v.next)].state = State::Next;
     if (v.current < 0) {
-        v.reason = "Nothing is signed yet. " + p.ringName(0) + " can be signed.";
+        v.reason = "Nothing is approved yet. " + p.ringName(0) + " can be approved.";
         return v;
     }
     tally(o, &v);
     if (p.finished) {
         v.phase = Phase::Done;
-        v.reason = "Every ring was signed and stayed within its guard rail. A finished rollout is no longer watched.";
+        v.reason = "Every ring was approved and stayed within its guard rail. A finished rollout is no longer watched.";
         return v;
     }
     int bad = p.halt ? p.halt->ring : -1;
@@ -218,7 +218,7 @@ void Judge::forgetSends(Plan *p, const std::vector<std::string> &commands, base:
     if (!last.sends.empty()) return;
     const bool overHalt = last.override && last.override->phase == "halted";
     p->signedRings.pop_back();
-    if (overHalt) p->halt = Halt{now, ring - 1, "The rollout was halted, and the ring signed over that halt did not reach the server."};
+    if (overHalt) p->halt = Halt{now, ring - 1, "The rollout was halted, and the ring approved over that halt did not reach the server."};
 }
 
 bool Judge::forgetRing(Plan *p, std::int64_t policySerial, base::TimePoint now)
@@ -229,7 +229,7 @@ bool Judge::forgetRing(Plan *p, std::int64_t policySerial, base::TimePoint now)
     p->note(now, p->ringName(ring) + " was not published: somebody else changed the policy first.");
     p->signedRings.pop_back();
     p->finished.reset();
-    if (overHalt) p->halt = Halt{now, ring - 1, "The rollout was halted, and the ring signed over that halt was not published."};
+    if (overHalt) p->halt = Halt{now, ring - 1, "The rollout was halted, and the ring approved over that halt was not published."};
     return true;
 }
 

@@ -60,7 +60,7 @@ public:
     bool canLeaveOut() const { return m_offer.left > 0 && m_offer.ready > 0; }
     packager_ui::KeyModel *key() { return &m_key; }
     TimesForm *times() { return &m_times; }
-    QString verb() const { return m_times.on() ? tr("Sign and schedule") : tr("Sign and run"); }
+    QString verb() const { return m_times.on() ? tr("Approve and schedule") : tr("Approve and run"); }
     QString second() const;
     bool canStage() const { return m_question.canStage && !m_times.on(); }
     QString whyNot() const;

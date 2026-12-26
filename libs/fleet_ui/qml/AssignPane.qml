@@ -22,7 +22,7 @@ Item {
             width: parent.width
             spacing: 8
             UButton { objectName: "approve"; visible: pane.desk.request; kind: "main"; text: qsTr("Approve"); Accessible.name: qsTr("Approve %1").arg(pane.desk.name); enabled: pane.desk.whyNot === ""; why: pane.desk.whyNot; onClicked: pane.desk.answer(true) }
-            UButton { objectName: "decline"; visible: pane.desk.request; text: qsTr("Decline"); Accessible.name: qsTr("Decline %1").arg(pane.desk.name); enabled: pane.desk.whyNot === ""; why: pane.desk.whyNot; onClicked: pane.desk.answer(false) }
+            UButton { objectName: "decline"; visible: pane.desk.request; text: qsTr("Deny"); Accessible.name: qsTr("Deny %1").arg(pane.desk.name); enabled: pane.desk.whyNot === ""; why: pane.desk.whyNot; onClicked: pane.desk.answer(false) }
             UButton { objectName: "confirmAssigned"; visible: pane.desk.asks !== ""; kind: "main"; text: qsTr("Confirm…"); enabled: pane.desk.whyNot === ""; why: pane.desk.whyNot; onClicked: pane.desk.confirm() }
             UButton { objectName: "tryAssigned"; visible: pane.desk.failed; text: qsTr("Try again"); enabled: pane.desk.whyNot === ""; why: pane.desk.whyNot; onClicked: pane.desk.again() }
             UButton { objectName: "endAssigned"; visible: !pane.desk.request; text: qsTr("End…"); Accessible.name: qsTr("End %1").arg(pane.desk.name); enabled: pane.desk.whyNot === ""; why: pane.desk.whyNot; onClicked: pane.desk.end() }

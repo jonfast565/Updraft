@@ -180,6 +180,11 @@ void ClientGrants::askCompany(const ClientGrant &g, const Account &a, const std:
         if (!now || !now->current || !accountOf(now->grant)) return done(refused("invalid_grant", kDead));
         if (r.outcome == Outcome::Unavailable && !r.refresh.empty()) m_grants.keepProviders(g.id, sealed(r.refresh, token, g.account));   // it was replaced before something else failed
         if (r.outcome != Outcome::Ok) return done(refused("temporarily_unavailable", r.message, 503));
+        const SsoConfig &config = m_around.company()->config();
+        if (g.scopes.contains(KeyScope::Sign) && config.provesSecondFactor(g.amr) && !config.provesSecondFactor(r.amr)) {
+            end(now->grant, "company sign-in", "no second factor from the provider any more", from);
+            return done(refused("invalid_grant", kDead));
+        }
         done(issue(now->grant, ClientGrantStore::nextTurn(token), r.refresh.empty() ? provider : r.refresh, m_around.now() + span));
     });
 }

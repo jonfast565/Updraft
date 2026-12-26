@@ -18,7 +18,7 @@ fleet::BuiltCommand ScriptSealer::seal(fleet::Command c, const std::vector<Machi
     if (mySecret.size() != Crypto::kSecretKeyBytes) return fail("That key can't be used for encryption.");
     if (machines.empty()) return fail("No machine to encrypt it to.");
     if (machines.size() > kMaxMachines) return fail("A script can go to at most " + std::to_string(kMaxMachines) + " machines at once.");
-    if (people.size() > kMaxPeople) return fail("More than " + std::to_string(kMaxPeople) + " people may sign scripts: that is too many to encrypt one for.");
+    if (people.size() > kMaxPeople) return fail("More than " + std::to_string(kMaxPeople) + " people may approve scripts: that is too many to encrypt one for.");
     std::vector<std::string> readers;
     const auto add = [&readers](std::string key) { if (std::find(readers.begin(), readers.end(), key) == readers.end()) readers.push_back(std::move(key)); };
     c.allMachines = false;

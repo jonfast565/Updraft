@@ -176,10 +176,10 @@ std::optional<Error> TarReader::block(const char *b)
     if (e.type == '5') size = 0;
     if (size > quint64(std::numeric_limits<qint64>::max() / 2)) return Error(Error::Kind::Parse, "corrupt archive: absurd entry size");
     e.size = qint64(size);
-    if (m_h.onEntry && !m_h.onEntry(e)) return m_failure.value_or(Error(Error::Kind::Parse, "entry rejected"));
+    if (m_h.onEntry && !m_h.onEntry(e)) return m_failure.value_or(Error(Error::Kind::Parse, "entry refused"));
     m_dataLeft = e.size;
     m_padLeft = e.size ? (kBlock - e.size % kBlock) % kBlock : 0;
-    if (m_dataLeft == 0 && m_h.onEntryEnd && !m_h.onEntryEnd()) return m_failure.value_or(Error(Error::Kind::Parse, "entry rejected"));
+    if (m_dataLeft == 0 && m_h.onEntryEnd && !m_h.onEntryEnd()) return m_failure.value_or(Error(Error::Kind::Parse, "entry refused"));
     return std::nullopt;
 }
 
@@ -195,17 +195,17 @@ std::optional<Error> TarReader::feed(const char *data, qint64 size)
         }
         if (m_dataLeft > 0) {
             const qint64 n = std::min(m_dataLeft, size - pos);
-            if (m_h.onData && !m_h.onData(data + pos, n)) return m_failure.value_or(Error(Error::Kind::Parse, "entry data rejected"));
+            if (m_h.onData && !m_h.onData(data + pos, n)) return m_failure.value_or(Error(Error::Kind::Parse, "entry data refused"));
             m_dataLeft -= n;
             pos += n;
-            if (m_dataLeft == 0 && m_padLeft == 0 && m_h.onEntryEnd && !m_h.onEntryEnd()) return m_failure.value_or(Error(Error::Kind::Parse, "entry rejected"));
+            if (m_dataLeft == 0 && m_padLeft == 0 && m_h.onEntryEnd && !m_h.onEntryEnd()) return m_failure.value_or(Error(Error::Kind::Parse, "entry refused"));
             continue;
         }
         if (m_padLeft > 0) {
             const qint64 n = std::min(m_padLeft, size - pos);
             m_padLeft -= n;
             pos += n;
-            if (m_padLeft == 0 && m_h.onEntryEnd && !m_h.onEntryEnd()) return m_failure.value_or(Error(Error::Kind::Parse, "entry rejected"));
+            if (m_padLeft == 0 && m_h.onEntryEnd && !m_h.onEntryEnd()) return m_failure.value_or(Error(Error::Kind::Parse, "entry refused"));
             continue;
         }
         const qint64 need = kBlock - qint64(m_buf.size());

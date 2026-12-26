@@ -164,6 +164,8 @@ public:
         UPDRAFT_COMPARE(b.join(&thief, b.code()).body["code"].asString(), std::string("known"));
         REQUIRE(!b.listed(kOne)["asked"].asString().empty());        // the console sees that someone tried
         UPDRAFT_COMPARE(b.send(&real, "/v1/report", facts(kOne)).status, 200);
+        REQUIRE((b.access(kOne, "again").status == 403 && b.access(kOne, "again").body["set_up"].asBool()));   // a session alone gives nobody its place
+        b.s.enrol(b.admin);
         UPDRAFT_COMPARE(b.access(kOne, "again").status, 200);        // set up anew: an admin says so
         UPDRAFT_COMPARE(b.join(&thief, b.code()).status, 200);
         UPDRAFT_COMPARE(b.send(&real, "/v1/report", facts(kOne)).status, 401);

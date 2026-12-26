@@ -195,7 +195,7 @@ int ResultsCommand::run(const std::vector<std::string> &args)
 {
     CommandLine p("updraftctl fleet results", "What a push came to on every machine");
     p.add({"server", "url", "Fleet server base URL (a rollout knows its own)", ""}).add({"token-file", "file", "File with the admin token, - = standard input (or UPDRAFT_FLEET_TOKEN; without one, your sign-in from fleet login)", ""})
-        .add({"key", "file", "the signing key that opens the output of an encrypted script (or UPDRAFT_SIGNING_KEY, or the saved one: updraftctl key)", ""})
+        .add({"key", "file", "the approval key that opens the output of an encrypted script (or UPDRAFT_APPROVAL_KEY, or the saved one: updraftctl key)", ""})
         .add({"rollout", "id", "a staged rollout as a whole", ""}).add({"ring", "n", "with --rollout: only this ring (from 1)", ""})
         .add({"dir", "folder", "with --rollout: where the plans are (default: the console's folder)", ""});
     TrustOption::add(&p);
@@ -213,9 +213,9 @@ int ResultsCommand::run(const std::vector<std::string> &args)
         const publish::PlanStore store(p.isSet("dir") ? base::Fs::absolutePath(p.value("dir")) : publish::PlanStore::defaultDir());
         request.plan = store.load(p.value("rollout"), &why);
         if (!request.plan) { std::cerr << "error: " << why << "\n"; return kFail; }
-        if (!request.plan->started()) { std::cerr << "error: no ring of that rollout is signed yet\n"; return kFail; }
+        if (!request.plan->started()) { std::cerr << "error: no ring of that rollout is approved yet\n"; return kFail; }
         ring = p.isSet("ring") ? std::atoi(p.value("ring").c_str()) - 1 : -1;
-        if (p.isSet("ring") && (ring < 0 || std::size_t(ring) >= request.plan->signedRings.size())) return usage("--ring must be a signed ring, from 1");
+        if (p.isSet("ring") && (ring < 0 || std::size_t(ring) >= request.plan->signedRings.size())) return usage("--ring must be an approved ring, from 1");
         if (!p.isSet("server")) {   // the plan names the server whose answers it is judged by
             std::vector<std::string> with = args;
             with.insert(with.end(), {"--server", request.plan->server});

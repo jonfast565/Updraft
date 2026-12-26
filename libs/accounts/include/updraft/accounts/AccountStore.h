@@ -73,7 +73,7 @@ public:
     std::optional<Session> sessionByToken(const std::string &token) const;
     std::vector<Session> sessions(const std::string &account) const;     // newest first
     void touch(const std::string &id, std::int64_t now) const;
-    bool renewed(const std::string &id, std::int64_t renewBy, const std::string &refresh) const;
+    bool renewed(const std::string &id, std::int64_t renewBy, const std::string &refresh, const std::string &amr) const;
     bool endSession(const std::string &account, const std::string &id) const;
     void endSessions(const std::string &account, const std::string &exceptId = {}) const;
     void dropExpired(std::int64_t now, std::int64_t idleBefore) const;

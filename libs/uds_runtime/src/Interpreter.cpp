@@ -49,7 +49,7 @@ std::string Interpreter::checkPage(const Program &program, const RunOptions &opt
     if (program.functionIndex(function) < 0) return "undefined validate function '" + function + "'";
     const Flow f = s.machine.runCallback(function);
     if (f == Flow::Next) return {};
-    return s.machine.error.empty() ? "rejected by " + function : s.machine.error;
+    return s.machine.error.empty() ? "refused by " + function : s.machine.error;
 }
 
 std::vector<RequirementStatus> Interpreter::checkRequirements(const Program &program, const RunOptions &options, std::string *err)

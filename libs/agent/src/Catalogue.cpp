@@ -40,7 +40,7 @@ std::string Catalogue::take(const std::string &json, const std::string &sigFile,
     // it is used all the same: what it withdraws counts at once, and without its etag it comes again
     if (changed && !m_db.setSetting(kFile, json)) return "cannot store the software catalogue: " + m_db.lastError();
     m_db.setSetting(kEtag, etag);
-    if (changed) m_log("info", "software catalogue " + std::to_string(serial()) + " accepted, signed by " + signer + ": " + std::to_string(current()->packages.size()) + " packages");
+    if (changed) m_log("info", "software catalogue " + std::to_string(serial()) + " accepted, approved by " + signer + ": " + std::to_string(current()->packages.size()) + " packages");
     return {};
 }
 

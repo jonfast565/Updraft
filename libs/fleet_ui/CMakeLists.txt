@@ -21,6 +21,7 @@ updraft_add_library(fleet_ui
           include/updraft/fleet_ui/CommandsDesk.h src/CommandsDesk.cpp
           include/updraft/fleet_ui/ComplianceDesk.h src/ComplianceDesk.cpp
           include/updraft/fleet_ui/ComplianceFigures.h src/ComplianceFigures.cpp
+          include/updraft/fleet_ui/ConfirmDesk.h src/ConfirmDesk.cpp
           include/updraft/fleet_ui/ConsoleCore.h src/ConsoleCore.cpp
           include/updraft/fleet_ui/ConsoleDesk.h src/ConsoleDesk.cpp
           include/updraft/fleet_ui/DeskItem.h src/DeskItem.cpp

@@ -32,7 +32,7 @@ void PushController::send(QtFleetClient *client, const fleet::Command &given, co
     const fleet::Command &command = *stamped;
     if (command.cosign) { sendFirst(client, command, key.key, std::move(done)); return; }
     const QByteArray envelope = QtBytes::fromStd(fleet::CommandSigner::sign(command, key.key));
-    if (envelope.isEmpty()) { done(false, QStringLiteral("Couldn't sign the command with that key.")); return; }
+    if (envelope.isEmpty()) { done(false, QStringLiteral("Couldn't approve the command with that key.")); return; }
     client->request("POST", QStringLiteral("/admin/commands"), envelope, [done, client](int status, const QJsonObject &body) {
         if (status == 200) { client->refresh(); done(true, QStringLiteral("Sent. Machines pick it up at their next report.")); return; }
         const QString why = body.value(u"message").toString();
@@ -43,10 +43,10 @@ void PushController::send(QtFleetClient *client, const fleet::Command &given, co
 void PushController::sendFirst(QtFleetClient *client, const fleet::Command &command, const std::string &secretKey, Done done)
 {
     const std::string envelope = fleet::CommandSigner::signFirst(command, secretKey);
-    if (envelope.empty()) { done(false, QStringLiteral("Couldn't sign the command with that key.")); return; }
+    if (envelope.empty()) { done(false, QStringLiteral("Couldn't approve the command with that key.")); return; }
     const base::Json body = base::Json().set("envelope", base::Json::parse(envelope).value_or(base::Json()));
     client->request("POST", QStringLiteral("/admin/pending"), QByteArray::fromStdString(body.dump()), [done, client](int status, const QJsonObject &answer) {
-        if (status == 200) { client->refresh(); done(true, QStringLiteral("Signed first. It waits for a second person's signature; no machine gets it before that.")); return; }
+        if (status == 200) { client->refresh(); done(true, QStringLiteral("Approved first. It waits for a second person's approval; no machine gets it before that.")); return; }
         const QString why = answer.value(u"message").toString();
         done(false, status == 0 ? QStringLiteral("Can't reach the fleet server.") : QStringLiteral("The server refused it: %1").arg(why));
     });

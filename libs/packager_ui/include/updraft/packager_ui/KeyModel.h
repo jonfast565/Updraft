@@ -15,7 +15,7 @@ namespace updraft::packager_ui {
 class UPDRAFT_PACKAGER_UI_EXPORT KeyModel : public QObject {
     Q_OBJECT
     QML_ELEMENT
-    QML_UNCREATABLE("made by whatever signs")
+    QML_UNCREATABLE("made by whatever approves")
     Q_PROPERTY(bool saved READ saved NOTIFY changed FINAL)               // the saved key is the one that signs
     Q_PROPERTY(bool asks READ asks NOTIFY changed FINAL)                 // the person has to choose, or may
     Q_PROPERTY(bool ready READ ready NOTIFY changed FINAL)

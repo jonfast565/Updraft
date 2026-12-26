@@ -73,12 +73,16 @@ public:
             UpdateFolder::put(u.root() + "/trust.json.sig", signature);
             Session s(m, u);
             REQUIRE_MESSAGE(s.check(), s.why);
-            for (const auto &[name, value] : s.engine.facts()) if (name == "Trust file") UPDRAFT_COMPARE(value, std::to_string(u.fleet.file.serial));
+            for (const auto &[name, value] : s.engine.facts()) if (name == "Trust file") REQUIRE_MESSAGE(value.starts_with(std::to_string(u.fleet.file.serial) + ". The newest was refused: "), value);
         };
         stays("nonsense", sig);
         stays(good + " ", sig);
-        stays(good, Signatures::file(DocumentKind::Trust, good, next.secretKey));
         stays(UpdateFolder().fleet.json(), UpdateFolder().fleet.sig());
+
+        // the file it has, with a signature that is none: nothing new, so nothing is refused
+        UpdateFolder::put(u.root() + "/trust.json", good);
+        UpdateFolder::put(u.root() + "/trust.json.sig", Signatures::file(DocumentKind::Trust, good, next.secretKey));
+        { Session s(m, u); REQUIRE_MESSAGE(s.check(), s.why); for (const auto &[name, value] : s.engine.facts()) if (name == "Trust file") UPDRAFT_COMPARE(value, std::to_string(u.fleet.file.serial)); }
 
         // with the old key again: refused, and why the file beside it was not used is said too
         UpdateFolder::put(u.root() + "/trust.json", "nonsense");
@@ -321,7 +325,7 @@ public:
         REQUIRE(s.check());
         u.put(u.releaseFolder("1.0.0") + "/FIX.BAT", "@echo off\r\nrem 6.6.6\r\n");   // same size, other content
         REQUIRE(!s.engine.install("fix", &s.why));
-        REQUIRE(contains(s.why, "not the file the publisher signed"));
+        REQUIRE(contains(s.why, "not the file the publisher approved"));
         REQUIRE(!legacy::Files::exists(m, u.state() + "/work/package.bat"));
 
         u.release("1.0.0");

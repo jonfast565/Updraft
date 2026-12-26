@@ -29,8 +29,8 @@ Item {
             Row {
                 visible: pane.desk.drafted
                 spacing: 8
-                UButton { objectName: "signDraft"; kind: "main"; text: qsTr("Sign and send…"); enabled: pane.desk.whyNotSign === ""; why: pane.desk.whyNotSign; onClicked: pane.desk.signDraft() }
-                UButton { objectName: "declineDraft"; text: qsTr("Decline…"); enabled: pane.desk.whyNot === ""; why: pane.desk.whyNot; onClicked: pane.desk.declineDraft() }
+                UButton { objectName: "signDraft"; kind: "main"; text: qsTr("Approve and send…"); enabled: pane.desk.whyNotSign === ""; why: pane.desk.whyNotSign; onClicked: pane.desk.signDraft() }
+                UButton { objectName: "declineDraft"; text: qsTr("Deny…"); enabled: pane.desk.whyNot === ""; why: pane.desk.whyNot; onClicked: pane.desk.declineDraft() }
             }
             Repeater {
                 model: pane.desk.draftTexts
@@ -55,5 +55,5 @@ Item {
             }
         }
     }
-    UEmpty { objectName: "noneWaiting"; anchors.fill: parent; visible: pane.desk.chosenWaiting === ""; glyph: UIcon.Check; title: qsTr("Nothing waits for a signature") }
+    UEmpty { objectName: "noneWaiting"; anchors.fill: parent; visible: pane.desk.chosenWaiting === ""; glyph: UIcon.Check; title: qsTr("Nothing waits for approval") }
 }

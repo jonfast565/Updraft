@@ -83,7 +83,7 @@ void StagedDesk::putRings()
         const QString none = QStringLiteral("–");
         const auto count = [&](int n) { return open ? QString::number(n) : none; };
         const QString waiting = !s.waitingKnown ? (s.waiting ? tr("%1 or more").arg(s.waiting) : tr("Not known")) : s.waitingEstimate ? tr("About %1").arg(s.waiting) : QString::number(s.waiting);
-        rows << QVariantMap{{"key", QString::number(i)}, {"name", q(v->plan.ringName(i))}, {"stands", now ? q(s.stateText()) : wasSigned ? tr("Signed") : tr("Not signed")}, {"tone", int(toneOf(s.state))},
+        rows << QVariantMap{{"key", QString::number(i)}, {"name", q(v->plan.ringName(i))}, {"stands", now ? q(s.stateText()) : wasSigned ? tr("Approved") : tr("Not approved")}, {"tone", int(toneOf(s.state))},
                             {"healthy", count(s.healthy)}, {"failed", count(s.failed)}, {"refused", count(s.refused)}, {"waiting", open ? waiting : none},
                             {"soak", s.state == RingState::State::Soaking ? tr("%1 left").arg(q(rollout::Judge::duration(s.left))) : ring.soakMinutes == 0 ? tr("Not watched") : tr("Watched for %1").arg(q(rollout::Judge::duration(std::chrono::minutes(ring.soakMinutes))))},
                             {"guard", tr("Stops above %1% failed, after %2 or more results").arg(ring.guard.maxFailurePercent).arg(ring.guard.minResults)}};
@@ -106,7 +106,7 @@ QStringList StagedDesk::notes() const
     QStringList out;
     if (halted()) out << q(rollout::Judge::haltNote(v->plan));
     if (const int n = v->seen->already) out << (n == 1 ? tr("1 machine already had this version and is not counted.") : tr("%1 machines already had this version and are not counted.").arg(n));
-    if (v->plan.version && now->phase == Phase::Waiting && !m_plans->publishes()) out << tr("Machines see a ring once you publish the signed policy file: %1").arg(q(v->plan.version->policyFile));
+    if (v->plan.version && now->phase == Phase::Waiting && !m_plans->publishes()) out << tr("Machines see a ring once you publish the approved policy file: %1").arg(q(v->plan.version->policyFile));
     return out;
 }
 
@@ -121,7 +121,7 @@ bool StagedDesk::overrides() const { const auto v = verdict(); return v && !v->c
 QString StagedDesk::sign() const
 {
     const auto v = verdict();
-    return !v || v->next < 0 ? QString() : (overrides() ? tr("Override and sign ring %1…") : tr("Sign ring %1…")).arg(v->next + 1);
+    return !v || v->next < 0 ? QString() : (overrides() ? tr("Override and approve ring %1…") : tr("Approve ring %1…")).arg(v->next + 1);
 }
 
 QString StagedDesk::whyNotSign() const

@@ -114,7 +114,7 @@ public:
         o->setToken("two words");
         REQUIRE((!o->tokenProblem().isEmpty() && b.desk.whyNot() == o->tokenProblem()));
         o->setToken("ghp_madeUp");
-        UPDRAFT_COMPARE(b.desk.whyNot(), QString("Choose your signing key"));
+        UPDRAFT_COMPARE(b.desk.whyNot(), QString("Choose your approval key"));
     }
 
     void aPackageIsMadeAndReplacedOnlyWhenAsked()
@@ -208,7 +208,7 @@ public:
         REQUIRE(!b.desk.busy());
         REQUIRE(!QFileInfo::exists(b.dir.filePath("updates/tidy")));
         o->key()->choose();
-        UPDRAFT_COMPARE(b.asked, (QStringList{"Update folder", "Signing key file", "Signing key file"}));
+        UPDRAFT_COMPARE(b.asked, (QStringList{"Update folder", "Approval key file", "Approval key file"}));
         const QString file = b.dir.filePath("release.key"), secret = QString::fromUtf8(readAll(file));
         REQUIRE(writeFile(file, "changed since"));   // read again when it signs: nothing is started
         b.desk.make();
@@ -216,9 +216,9 @@ public:
         REQUIRE(writeFile(file, secret.toUtf8()));
         o->key()->setRemember(false);
         o->setNotes("Tidier.");
-        REQUIRE(b.desk.destination().startsWith("Signs and saves in "));
+        REQUIRE(b.desk.destination().startsWith("Approves and saves in "));
         b.make();
-        REQUIRE_MESSAGE(b.desk.message().contains("is signed"), qPrintable(b.desk.message()));
+        REQUIRE_MESSAGE(b.desk.message().contains("is approved"), qPrintable(b.desk.message()));
         b.settings.sync();
         const QByteArray kept = readAll(b.settings.fileName());
         REQUIRE((kept.contains("release.key") && !kept.contains(secret.toUtf8())));
@@ -240,7 +240,7 @@ public:
         REQUIRE(b.output->key()->mayRemember());
         REQUIRE(b.output->key()->remember());
         b.make();
-        REQUIRE_MESSAGE(b.desk.message().contains("is signed"), qPrintable(b.desk.message()));
+        REQUIRE_MESSAGE(b.desk.message().contains("is approved"), qPrintable(b.desk.message()));
         REQUIRE((b.output->key()->saved() && !b.settings.contains("packager/key_file")));
     }
 
@@ -263,13 +263,13 @@ public:
         o->setRepo("acme/tidy");
         o->setToken("ghp_madeUp");
         UPDRAFT_COMPARE(b.desk.verb(), QString("Make release…"));
-        UPDRAFT_COMPARE(b.desk.destination(), QString("Signs and publishes to GitHub acme/tidy"));
+        UPDRAFT_COMPARE(b.desk.destination(), QString("Approves and publishes to GitHub acme/tidy"));
         b.desk.make();
         REQUIRE((!b.desk.busy() && b.desk.questionVerb() == "Publish" && b.desk.questionWords().contains("acme/tidy")));
         b.desk.answer(false);
         REQUIRE((!b.desk.busy() && gh.assetNames("acme", "tidy", "v1.0.0").empty() && o->token() == "ghp_madeUp"));
         b.make();
-        REQUIRE_MESSAGE(b.desk.message().endsWith("is signed and on GitHub."), qPrintable(b.desk.message()));
+        REQUIRE_MESSAGE(b.desk.message().endsWith("is approved and on GitHub."), qPrintable(b.desk.message()));
         REQUIRE((o->token().isEmpty() && o->tokenSaved()));
         const auto names = gh.assetNames("acme", "tidy", "v1.0.0");
         UPDRAFT_COMPARE(names.size(), std::size_t(3));

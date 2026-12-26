@@ -9,10 +9,10 @@ Column {
     spacing: 8
     Row {
         spacing: 4
-        UCheck { objectName: "release"; text: qsTr("Signed release"); on: fields.model.release; onClicked: fields.model.release = !fields.model.release }
+        UCheck { objectName: "release"; text: qsTr("Approved release"); on: fields.model.release; onClicked: fields.model.release = !fields.model.release }
         UInfo {
-            about: qsTr("signed releases")
-            words: qsTr("Signs it with your key and puts it into an update folder, ready to copy to your server, on GitHub or on your fleet server. Machines get it once a policy names this version. The key never leaves this computer.")
+            about: qsTr("approved releases")
+            words: qsTr("Approves it with your key and puts it into an update folder, ready to copy to your server, on GitHub or on your fleet server. Machines get it once a policy names this version. The key never leaves this computer.")
         }
     }
     Flow {

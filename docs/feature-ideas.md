@@ -17,7 +17,7 @@ Keychain). They are named as dependencies, not proposed again.
 | A | **Screen viewing, view-only** (done as screen sharing: [desktop.md](desktop.md); pictures of lab VM consoles: [collect.md](collect.md#pictures-of-vm-screens)) | M, then M-L | Done |
 | B | **Remote control** (mouse and keyboard) (done: [desktop.md](desktop.md)) | L+ | Done |
 | 1 | Retention and ageing on the fleet server (done) | S | High |
-| 2 | Two-person and per-operator signing for high-risk actions (done: [signing-keys.md](signing-keys.md#two-people)) | M | High |
+| 2 | Two-person and per-operator signing for high-risk actions (done: [approval-keys.md](approval-keys.md#two-people)) | M | High |
 | 3 | Security posture facts for compliance (done) | M | High |
 | 4 | VM snapshots: take and revert around a risky push (done for Fusion and libvirt: [vms.md](vms.md#snapshots)) | S-M | High |
 | 5 | Staged rings with automatic halt in the console (done: [fleet-console.md](fleet-console.md#staged-rollouts)) | M | High |

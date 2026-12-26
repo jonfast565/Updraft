@@ -37,7 +37,7 @@ USheet {
             id: all
             width: fields.width - 12
             spacing: 10
-            UText { width: parent.width; visible: edit.form.byPerson; text: qsTr("A person has to sign this one."); color: Theme.muted }
+            UText { width: parent.width; visible: edit.form.byPerson; text: qsTr("A person has to approve this one."); color: Theme.muted }
             Column {
                 width: parent.width
                 visible: edit.form.kind === SettingForm.Options

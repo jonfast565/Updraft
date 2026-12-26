@@ -27,7 +27,7 @@ std::optional<Command> CommandQueue::open(std::string_view envelope, std::string
 {
     const auto env = CommandEnvelope::parse(envelope);
     if (!env) {
-        *why = "expected a signed command envelope";
+        *why = "expected an approved command envelope";
         return std::nullopt;
     }
     return CommandCodec::decode(env->payload, why);
@@ -115,7 +115,7 @@ std::string CommandQueue::enqueue(std::string_view envelope, TimePoint now, std:
     const auto c = open(envelope, &why);
     if (!c) return why;
     if (c->inClear()) return "a script has to be encrypted for its machines: this one could be read here";
-    if (c->cosign) return "this command needs two signatures: send it to /admin/pending";
+    if (c->cosign) return "this command needs two approvals: send it to /admin/pending";
     if (c->expires <= now) return "command already expired";
     if (const bool own = automatic(c->id); !acceptsMore(own))
         return own ? "the server keeps as many commands of automation as it can: --keep-commands-days removes old ones" : "too many stored commands; wait for some to expire";
@@ -130,7 +130,7 @@ std::string CommandQueue::store(const CommandEnvelope &env, TimePoint now) const
     std::string why;
     const auto c = CommandCodec::decode(env.payload, &why);
     if (!c) return why;
-    if (c->cosign ? env.signatures.size() < 2 : env.signatures.size() != 1) return "the command does not carry the signatures it needs";
+    if (c->cosign ? env.signatures.size() < 2 : env.signatures.size() != 1) return "the command does not carry the approvals it needs";
     Json::Array machines(c->machines.begin(), c->machines.end()), groups(c->hostGroups.begin(), c->hostGroups.end());
     Json targets;   // keys in the order the Qt server wrote them (sorted), so stored rows stay byte-identical
     targets.set("all", c->allMachines).set("host_groups", std::move(groups)).set("machines", std::move(machines));

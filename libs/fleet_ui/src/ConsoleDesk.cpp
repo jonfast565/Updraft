@@ -11,7 +11,7 @@ using ui_style::Tone;
 
 ConsoleDesk::ConsoleDesk(ConsoleCore *core, QObject *parent)
     : QObject(parent), m_core(core), m_signIn(core->client(), core->session()->store(), core->session()->browser()), m_alerts(core), m_help(core), m_machines(core), m_joining(core), m_machineSettings(core), m_sending(core), m_rollouts(core), m_activity(core),
-      m_software(core), m_compliance(core), m_scripts(core), m_accounts(core), m_me(core), m_accessKeys(core), m_newFleet(core, &m_me), m_certificates(core->client(), m_accounts.signers()->work()), m_settings(core), m_review(core), m_sessions(core)
+      m_software(core), m_compliance(core), m_scripts(core), m_accounts(core), m_me(core), m_accessKeys(core), m_newFleet(core, &m_me), m_certificates(core->client(), m_accounts.signers()->work()), m_settings(core), m_confirm(core->client()), m_review(core), m_sessions(core)
 {
     using C = QtFleetClient;
     using S = SessionController;
@@ -86,6 +86,7 @@ ConsoleDesk::ConsoleDesk(ConsoleCore *core, QObject *parent)
         m_rollouts.schedules()->empty();
         m_accounts.empty();
         m_accessKeys.empty();
+        m_confirm.close();
         say({});
     });
     const auto overview = [this, client] {
@@ -103,6 +104,7 @@ ConsoleDesk::ConsoleDesk(ConsoleCore *core, QObject *parent)
     connect(core, &ConsoleCore::answersExpected, this, &ConsoleDesk::offerResults);
     connect(m_machines.detail(), &MachineDetail::ruleWanted, this, &ConsoleDesk::openRule);
     connect(&m_compliance, &ComplianceDesk::machineWanted, this, &ConsoleDesk::openMachine);
+    connect(m_accounts.signers(), &SignersDesk::machineWanted, this, &ConsoleDesk::openMachine);
     for (OutputFeed *feed : {m_scripts.feed(), m_rollouts.commands()->output()->feed(), m_rollouts.schedules()->feed()}) connect(feed, &OutputFeed::filesWanted, this, [this, feed] { m_files.askFor(*feed); });
     connect(&m_files, &FilesDesk::saved, core, [core](const QString &path) { core->showNotice(tr("Saved to %1, readable only by you.").arg(path), Tone::Success); });
     connectCertificates();
@@ -147,7 +149,7 @@ QVariantList ConsoleDesk::firstSteps() const
     if (!configured() || m_overview.total() > 0 || !m_joining.whyNotCode().isEmpty()) return {};
     const auto step = [](const char *key, const QString &text, bool done) { return QVariantMap{{QStringLiteral("key"), QLatin1String(key)}, {QStringLiteral("text"), text}, {QStringLiteral("done"), done}}; };
     return {step("fleet", tr("Choose the fleet's root certificate"), keys::KnownFleet::shared().root().has_value()),
-            step("keys", tr("Choose your signing key"), keys::KeyRing::shared().signer().has_value()), step("machine", tr("Add a machine"), false)};
+            step("keys", tr("Choose your approval key"), keys::KeyRing::shared().signer().has_value()), step("machine", tr("Add a machine"), false)};
 }
 
 void ConsoleDesk::takeStep(const QString &key) { key == u"machine" ? addMachine() : openSettings(key); }

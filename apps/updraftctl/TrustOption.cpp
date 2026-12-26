@@ -94,7 +94,7 @@ std::shared_ptr<KnownFleet> TrustOption::fleet(const CommandLine &p, const Fetch
     if (files) *files = {fleet.trust().json(), fleet.trust().signature(), found ? found->roots : std::string()};
     if (!rootAt.empty()) return known;
     std::string trouble;
-    if (fleet.switchToNewKey(keys::KeyRing::shared(), &trouble)) std::cerr << "note: your new key has its certificate and signs from now on\n";
+    if (fleet.switchToNewKey(keys::KeyRing::shared(), &trouble)) std::cerr << "note: your new key has its certificate and approves from now on\n";
     else if (!trouble.empty()) std::cerr << "warning: " << trouble << "\n";
     return known;
 }

@@ -188,7 +188,7 @@ void evaluateCheck(Machine &m, const Req &r, Status &st)
     const Flow f = m.runCallback(r.arg(0));
     st.met = f == Flow::Next;
     st.found = st.met ? "ok" : "refused";
-    if (!st.met) st.message = m.error.empty() ? "rejected by " + st.what : m.error;
+    if (!st.met) st.message = m.error.empty() ? "refused by " + st.what : m.error;
     m.error.clear();
 }
 

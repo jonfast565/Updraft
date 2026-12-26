@@ -142,9 +142,9 @@ base::Result<BuiltManifest> ManifestBuilder::build(const ManifestInput &in, std:
         if (std::string why = b.addDelta(from, path); !why.empty()) return refuse(why);
     b.m_out.json = b.document().dump(4) + "\n";
     std::string why;
-    if (!Manifest::fromJson(b.m_out.json, &why)) return base::Error{Kind::Parse, "the manifest would be rejected by agents: " + why};
+    if (!Manifest::fromJson(b.m_out.json, &why)) return base::Error{Kind::Parse, "the manifest would be refused by agents: " + why};
     b.m_out.signature = Signatures::file(DocumentKind::Release, b.m_out.json, secretKey);
-    if (b.m_out.signature.empty()) return base::Error{Kind::Signature, "signing failed: is the key a valid 64-byte Ed25519 secret key?"};
+    if (b.m_out.signature.empty()) return base::Error{Kind::Signature, "it could not be approved: is the key a valid 64-byte Ed25519 secret key?"};
     return std::move(b.m_out);
 }
 

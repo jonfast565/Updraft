@@ -154,7 +154,9 @@ public:
         UPDRAFT_COMPARE(b.set("fleet", "x", on).status, 400);
         UPDRAFT_COMPARE(b.set("machine", "../x", on).status, 400);
         UPDRAFT_COMPARE(b.set("everyone", "", on).status, 400);
-        UPDRAFT_COMPARE(b.set("fleet", "", on, plain).status, 200);   // a password is enough
+        UPDRAFT_COMPARE(b.set("fleet", "", on, plain).status, 403);   // a password is not enough
+        b.s->enrol(plain);
+        UPDRAFT_COMPARE(b.set("fleet", "", on, plain).status, 200);
         REQUIRE(b.recorded("machine-settings-changed", "scripts.enabled"));
     }
 
@@ -384,8 +386,8 @@ public:
         REQUIRE_MESSAGE(fleet({"settings", "set", "--all", "keep_packages=6", "scripts.interpreters=sh,bash", "terminal.shell=/bin/sh"}) == 0, said);
         REQUIRE(Text::contains(said, "1 waiting"));
         UPDRAFT_COMPARE(fleet({"settings", "set", "--all", "keep_packages=many"}), 2);
-        UPDRAFT_COMPARE(fleet({"settings", "sign", "--yes"}, "alex"), 1);
-        REQUIRE_MESSAGE(fleet({"settings", "sign", "--yes"}) == 0, said);
+        UPDRAFT_COMPARE(fleet({"settings", "approve", "--yes"}, "alex"), 1);
+        REQUIRE_MESSAGE(fleet({"settings", "approve", "--yes"}) == 0, said);
         REQUIRE(Text::contains(said, "terminal.shell: \"/bin/sh\" (1 machine: Lobby (" + id.substr(0, 8) + "))"));
         const bool both = until([&] { const Json m = b.about(id); return m["seen"]["protected"].asInt() > 0 && m["seen"]["everyday"].asInt() > 0 && !m["seen"]["trial"].asBool(); });
         REQUIRE_MESSAGE(both, (agent.readAll() + b.about(id).dump()));

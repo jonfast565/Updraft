@@ -66,7 +66,7 @@ void TaskRunner::run(const ScheduledTask &task)
     c.id = m_book.begin(task.id, *task.due(now));
     store();
     if (!why.empty()) return m_host.result(c.id, "refused", why);
-    m_host.log("info", "scheduled script \"" + task.schedule.name + "\" (" + task.id + ") starts, signed by " + by.describe());
+    m_host.log("info", "scheduled script \"" + task.schedule.name + "\" (" + task.id + ") starts, approved by " + by.describe());
     m_host.start(c, by) ? m_host.result(c.id, "applied", "started") : m_host.result(c.id, "failed", "start");
 }
 

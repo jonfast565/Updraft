@@ -207,7 +207,7 @@ void OAuthDoor::show(const ResponderPtr &s, const Flow &f, const Headers &more)
     const Caller who = m_accounts.personFor(f.token);
     if (who.kind != Caller::Kind::Person) return lost(s);          // the session ended meanwhile
     OAuthPages::Consent p{f.id, f.client->name, f.client->host, Url::parse(f.ask.redirect)->host(), who.account.name, Roles::name(who.role()), ClientMetadata::isLocal(f.ask.redirect), {}, f.ask.scopes};
-    for (const KeyScope k : ClientGrant::offered()) if (Roles::covers(who.role(), KeyScopes::least(k))) p.offered.push_back(k);
+    for (const KeyScope k : ClientGrant::offered()) if (Roles::covers(who.role(), KeyScopes::least(k)) && (k != KeyScope::Sign || m_accounts.maySign(who).may)) p.offered.push_back(k);
     page(s, 200, OAuthPages::consent(p), more);
 }
 

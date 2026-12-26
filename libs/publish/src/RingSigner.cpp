@@ -86,7 +86,7 @@ std::optional<PolicyFile> PolicyFile::read(const std::string &file, std::string 
 {
     const auto json = base::Fs::readFile(file, 16 * 1024 * 1024, why), sig = base::Fs::readFile(file + ".sig", 4096, why);
     if (json && sig) return PolicyFile{*json, *sig};
-    if (why) *why = "can't read " + file + (json ? ".sig" : "") + ": a version rollout edits an existing signed policy";
+    if (why) *why = "can't read " + file + (json ? ".sig" : "") + ": a version rollout edits an existing approved policy";
     return std::nullopt;
 }
 
@@ -135,11 +135,11 @@ RingProposal RingSigner::propose(const Plan &p, const Observation &o, const Inve
 {
     RingProposal out;
     const int ring = Judge::evaluate(p, o).next;
-    if (ring < 0) { out.problem = "Every ring is signed."; return out; }
+    if (ring < 0) { out.problem = "Every ring is approved."; return out; }
     const Members::Reach reach = Members::reachOf(p, ring, inv);
     if (p.command) {
         const std::size_t n = Members::added(p, ring, inv).size();
-        out.summary = n == 0 ? p.ringName(ring) + " adds no machines right now, so there is no command to sign."
+        out.summary = n == 0 ? p.ringName(ring) + " adds no machines right now, so there is no command to approve."
                              : "Sends \"" + p.change() + "\" to " + std::to_string(n) + (n == 1 ? " machine" : " machines") + " that no earlier ring named.";
         return out;
     }
@@ -154,7 +154,7 @@ RingProposal RingSigner::propose(const Plan &p, const Observation &o, const Inve
     const auto doc = Policy::fromJson(policy->json);
     if (doc && PolicyView(*doc, v).overridden(v.channel)) out.warnings.push_back("The policy has a platform override on this channel; machines on that platform follow it, not the rings.");
     if (const int n = ring == 0 ? newerMachines(v, inv) : 0; n > 0)
-        out.warnings.push_back(std::to_string(n) + " machine(s) on this channel have a newer version and go back to " + v.version + " with the first ring. When the fleet server signs, they keep it.");
+        out.warnings.push_back(std::to_string(n) + " machine(s) on this channel have a newer version and go back to " + v.version + " with the first ring. When the fleet server approves, they keep it.");
     if (const int n = t.everyone() ? elsewhere(v, p.groupsThrough(ring), inv) : 0; n > 0)
         out.warnings.push_back(std::to_string(n) + " machine(s) in this plan's host groups now follow another channel and go back to its version with this ring.");
     return out;
@@ -165,12 +165,12 @@ std::string RingSigner::mayEdit(const PolicyFile &f, std::string_view secretKey,
 {
     const std::string mine = fleet::CommandSigner::publicKeyOf(secretKey);
     const base::TimePoint now = base::Time::now();
-    if (mine.empty() && !byServer) return "That isn't a signing key.";
+    if (mine.empty() && !byServer) return "That isn't an approval key.";
     const std::string no = byServer ? std::string() : trust.signingProblem(Right::kPolicy, mine, now);
-    if (!no.empty()) return "Machines would refuse a policy signed with this key: " + no + ".";
-    // Whoever signed it last may have gone since; then the publisher signs it once again on purpose (updraftctl policy resign).
+    if (!no.empty()) return "Machines would refuse a policy approved with this key: " + no + ".";
+    // Whoever signed it last may have gone since; then the publisher signs it once again on purpose (updraftctl policy approve-again).
     const std::string bad = trust.vouched(DocumentKind::Policy, Right::kPolicy, f.json, f.signature, now);
-    return bad.empty() ? bad : "The policy file isn't signed by anybody who may (" + bad + "), so it was left alone.";
+    return bad.empty() ? bad : "The policy file isn't approved by anybody who may (" + bad + "), so it was left alone.";
 }
 
 bool RingSigner::signPolicy(int ring, const PolicyFile &policy, const Inventory &inv, const Request &r, RingResult *out)
@@ -214,7 +214,7 @@ void RingSigner::completed(RingResult *r, const PolicyFile &policy)
     r->policy = policy;
     rollout::SignedRing &ring = r->plan.signedRings.back();
     ring.policySerial = Json::parse(policy.json).value_or(Json())["serial"].asInt();
-    r->plan.note(ring.at, "Signed " + r->plan.ringName(int(r->plan.signedRings.size()) - 1) + ", policy serial " + std::to_string(ring.policySerial) + ".");
+    r->plan.note(ring.at, "Approved " + r->plan.ringName(int(r->plan.signedRings.size()) - 1) + ", policy serial " + std::to_string(ring.policySerial) + ".");
 }
 
 bool RingSigner::signCommands(const std::vector<std::string> &machines, const Request &r, RingResult *out)
@@ -222,7 +222,7 @@ bool RingSigner::signCommands(const std::vector<std::string> &machines, const Re
     using fleet::CommandBuilder;
     const rollout::CommandChange &c = *out->plan.command;
     if (fleet::Rights::needsTwo(r.trust, c.command.action)) {
-        out->error = "This needs two signatures, and a staged rollout can't wait for a second one yet. Push it to each group with a second signature instead.";
+        out->error = "This needs two approvals, and a staged rollout can't wait for a second one yet. Push it to each group with a second approval instead.";
         return false;
     }
     const std::string key = fleet::KeyFingerprint::of(fleet::CommandSigner::publicKeyOf(r.secretKey)), account = fleet::Signer::of(r.trust, key).account;
@@ -237,7 +237,7 @@ bool RingSigner::signCommands(const std::vector<std::string> &machines, const Re
         if (built.command) built.command->account = account;
         if (built.command && built.command->inClear()) built = r.seal ? r.seal(std::move(*built.command)) : fleet::BuiltCommand{std::nullopt, "This script can't be encrypted here."};
         const std::string envelope = built.command ? fleet::CommandSigner::sign(*built.command, r.secretKey) : std::string();
-        if (envelope.empty()) { out->error = built.command ? "Couldn't sign the command with that key." : built.error; return false; }
+        if (envelope.empty()) { out->error = built.command ? "Couldn't approve the command with that key." : built.error; return false; }
         serial = built.command->serial;
         out->envelopes.push_back(envelope);
         out->plan.signedRings.back().sends.push_back({built.command->id, target.machines, false});
@@ -255,7 +255,7 @@ RingResult RingSigner::sign(const Plan &p, const Observation &o, const Inventory
     const std::string reason = base::Text::trimmed(r.overrideReason);
     const bool overriding = !v.canSign() && v.canOverride() && !reason.empty();
     if (!v.canSign() && !overriding) {
-        out.error = v.next < 0 ? "Every ring is signed." : v.reason + " Going on needs an override with a reason.";
+        out.error = v.next < 0 ? "Every ring is approved." : v.reason + " Going on needs an override with a reason.";
         return out;
     }
     if (reason.size() > 1000) { out.error = "Keep the reason under 1000 characters."; return out; }
@@ -270,7 +270,7 @@ RingResult RingSigner::sign(const Plan &p, const Observation &o, const Inventory
     out.plan.halt.reset();
     if (overriding) out.plan.note(o.now, "Override while " + v.phaseName() + ": " + reason + " [" + v.reason + "]");
     if (out.policy) completed(&out, PolicyFile(*out.policy));
-    if (p.command) out.plan.note(o.now, "Signed " + p.ringName(v.next) + ", " + std::to_string(out.envelopes.size()) + " command(s).");
+    if (p.command) out.plan.note(o.now, "Approved " + p.ringName(v.next) + ", " + std::to_string(out.envelopes.size()) + " command(s).");
     return out;
 }
 

@@ -272,7 +272,7 @@ bool SetupSession::authenticate(const std::string &pkgPath, std::string *err)
     if (!SetupOptions::resolveRoot(SetupOptions::builtInRoot(), m_options.root, &m_rootKey, err)) return false;
     if (!m_options.trustedSha256.empty()) {
         if (m_packageSha256 != Text::lowerUnicode(m_options.trustedSha256)) {
-            *err = "the package's SHA-256 is " + m_packageSha256 + ", but the signed manifest says " + m_options.trustedSha256 + ": refusing it";
+            *err = "the package's SHA-256 is " + m_packageSha256 + ", but the approved manifest says " + m_options.trustedSha256 + ": refusing it";
             return false;
         }
         m_packageTrust = "manifest";
@@ -283,12 +283,12 @@ bool SetupSession::authenticate(const std::string &pkgPath, std::string *err)
     if (!m_options.signatureFile.empty() || !m_options.package.empty()) {
         const std::string sigPath = m_options.signatureFile.empty() ? m_options.package + ".sig" : m_options.signatureFile;
         const auto s = Fs::readPrefix(sigPath, CarriedProof::kMaxBytes + 1);
-        if (!s) { *err = "the package is not signed (no " + sigPath + "): refusing it"; return false; }
+        if (!s) { *err = "the package is not approved (no " + sigPath + "): refusing it"; return false; }
         sig = *s;
     } else {
         const auto s = pkg::Sfx::readSignature(base::Process::executablePath());
         if (!s.ok()) { *err = s.error().message; return false; }
-        if (s->empty()) { *err = "this installer's package is not signed: refusing it"; return false; }
+        if (s->empty()) { *err = "this installer's package is not approved: refusing it"; return false; }
         sig = *s;
     }
     std::error_code ec;

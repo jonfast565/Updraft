@@ -1,4 +1,5 @@
 #pragma once
+#include "updraft/fleet/TrustReach.h"
 #include "updraft/fleet_ui/ConsoleCore.h"
 #include "updraft/fleet_ui/RightsForm.h"
 #include "updraft/fleet_ui/RootKeyForm.h"
@@ -28,6 +29,8 @@ class UPDRAFT_FLEET_UI_EXPORT SignersDesk : public QObject {
     Q_PROPERTY(int aboutTone READ aboutTone NOTIFY changed FINAL)
     Q_PROPERTY(QString advice READ advice NOTIFY changed FINAL)                // what to be careful about before a yes
     Q_PROPERTY(updraft::quick_style::RowsModel *facts READ facts CONSTANT FINAL)  // name, value
+    Q_PROPERTY(updraft::quick_style::RowsModel *late READ late CONSTANT FINAL)    // machines without the newest trust file: name, line
+    Q_PROPERTY(QString moreLate READ moreLate NOTIFY changed FINAL)
     Q_PROPERTY(QString grantText READ grantText NOTIFY changed FINAL)
     Q_PROPERTY(QString whyNotGrant READ whyNotGrant NOTIFY changed FINAL)
     Q_PROPERTY(QString whyNotDrop READ whyNotDrop NOTIFY changed FINAL)
@@ -51,7 +54,7 @@ class UPDRAFT_FLEET_UI_EXPORT SignersDesk : public QObject {
 public:
     enum State { Shown, Loading, NoMatch, Failed };
     Q_ENUM(State)
-    enum Kind { Fleet, Request, Signer };
+    enum Kind { Fleet, Request, Signer, Reach };                               // Reach: who has the trust file
     Q_ENUM(Kind)
     using Pick = std::function<QString(bool save)>;                            // a file for what goes to the root's computer and comes back
     explicit SignersDesk(ConsoleCore *core, QObject *parent = nullptr);
@@ -72,7 +75,9 @@ public:
     int renewals() const { return m_work.ready(); }
     QString renewText() const;
     QString whyNotRenew() const;
-    int kind() const { return m_request ? Request : m_account ? Signer : Fleet; }
+    int kind() const;
+    RowsModel *late() { return &m_late; }
+    QString moreLate() const;
     QString name() const;
     QString about() const;
     int aboutTone() const;
@@ -115,10 +120,12 @@ public:
     Q_INVOKABLE void resumeAutomation() { if (whyNotResume().isEmpty()) m_work.resumeAutomation(); }
     Q_INVOKABLE void saveRequests();                                           // for a root on another computer
     Q_INVOKABLE void openAnswer();
+    Q_INVOKABLE void openMachine(const QString &id) { emit machineWanted(id); }
 
 signals:
     void changed();
     void newNameAsked();
+    void machineWanted(const QString &id);
 
 private:
     void show();
@@ -128,6 +135,8 @@ private:
     void ask(SignerChange change);
     void put(const QList<QPair<QString, QString>> &facts);
     void putRequest();
+    void measure();
+    void putReach();
     void putSigner();
     certs::Renewal::State requestState() const;
     static bool proven(certs::Renewal::State s);
@@ -137,7 +146,8 @@ private:
     void offerMachines();
     RightsForm m_rights;
     RootKeyForm m_root;
-    RowsModel m_list, m_facts;
+    RowsModel m_list, m_facts, m_late;
+    fleet::TrustReach m_reach;
     Pick m_pick;
     QString m_chosen, m_search, m_doubt, m_newName;
     bool m_forAutomation = false;                                              // the new name

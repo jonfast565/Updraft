@@ -228,9 +228,9 @@ public:
         UPDRAFT_COMPARE(s.board.state(), int(ResultsBoard::Shown));
         REQUIRE(!s.board.note().isEmpty());
         UPDRAFT_COMPARE(s.board.noteTone(), int(ui_style::Tone::Danger));
-        s.board.clear("No ring of this rollout is signed yet.", ResultsSink::Blank::Nothing);
+        s.board.clear("No ring of this rollout is approved yet.", ResultsSink::Blank::Nothing);
         UPDRAFT_COMPARE(s.board.state(), int(ResultsBoard::Empty));
-        UPDRAFT_COMPARE(s.board.detail(), QString("No ring of this rollout is signed yet."));
+        UPDRAFT_COMPARE(s.board.detail(), QString("No ring of this rollout is approved yet."));
     }
 
     // The Rollouts page, the Scripts page, machines that share a push, and a notice: each opens this window, never the old one.

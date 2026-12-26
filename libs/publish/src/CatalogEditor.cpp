@@ -161,7 +161,7 @@ std::optional<CatalogEditor::Signed> CatalogEditor::finish(std::string_view secr
     if (*why = next.problem(); !why->empty()) return std::nullopt;
     Signed s{next.dump(), {}, next.serial};
     s.signature = Signatures::file(DocumentKind::Catalog, s.json, secretKey);
-    if (s.signature.empty()) { *why = "that is no key to sign with"; return std::nullopt; }
+    if (s.signature.empty()) { *why = "that is no key to approve with"; return std::nullopt; }
     m_catalog = std::move(next);
     return s;
 }

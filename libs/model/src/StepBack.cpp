@@ -59,7 +59,7 @@ std::optional<CarriedStepBack> StepBack::sign(StepBack what, std::string_view se
     if (!parse(out.document, why)) return std::nullopt;
     out.signatures = Signatures::file(DocumentKind::StepBack, out.document, secretKey);
     if (!out.signatures.empty()) return out;
-    if (why) *why = "that isn't a signing key";
+    if (why) *why = "that isn't an approval key";
     return std::nullopt;
 }
 
@@ -102,6 +102,6 @@ Resolution GoingBack::check(Resolution r, const ResolveContext &ctx, const std::
     return r;
 }
 
-std::string GoingBack::reason(const std::string &had, const std::string &to) { return "going back from " + had + " to " + to + " needs a person's signature"; }
+std::string GoingBack::reason(const std::string &had, const std::string &to) { return "going back from " + had + " to " + to + " needs a person's approval"; }
 
 } // namespace updraft

@@ -264,7 +264,7 @@ public:
     {
         World w;
         w.plan(0);
-        UPDRAFT_COMPARE(QuickLook::text(w.w(), "sign"), QString::fromUtf8("Sign ring 1…"));
+        UPDRAFT_COMPARE(QuickLook::text(w.w(), "sign"), QString::fromUtf8("Approve ring 1…"));
         REQUIRE(QuickLook::click(w.w(), "sign"));
         UPDRAFT_TRY(QuickLook::item(w.w(), "signSummary"), 5000);
         REQUIRE(!QuickLook::enabled(w.w(), "yes"));   // no key yet
@@ -350,7 +350,7 @@ public:
         World w;
         int yes = 0;
         const auto ask = [&](bool byServer) {
-            SignQuestion q{"Ring 1", "2.1.0 to 3 machines.", {}, "Sign this ring", false, false, byServer};
+            SignQuestion q{"Ring 1", "2.1.0 to 3 machines.", {}, "Approve this ring", false, false, byServer};
             w.desk()->signing()->ask(q, [&](const SignQuestion::Signed &s) { REQUIRE(s.key.none()); ++yes; });
             UPDRAFT_TRY(QuickLook::item(w.w(), "signSummary"), 5000);
         };
@@ -563,7 +563,7 @@ public:
         REQUIRE(QuickLook::click(w.w(), "yes"));
         UPDRAFT_TRY_COMPARE(w.commands()->waiting()->count(), 1, 10000);
         UPDRAFT_TRY_COMPARE(w.commands()->list()->count(), 1, 10000);   // now it is sent
-        UPDRAFT_TRY(said.contains("Signed by two people"), 5000);
+        UPDRAFT_TRY(said.contains("Approved by two people"), 5000);
         UPDRAFT_TRY(!QuickLook::item(w.w(), "first"), 5000);
 
         REQUIRE(QuickLook::click(w.w(), "review"));
@@ -578,7 +578,7 @@ public:
         QTest::keyClick(w.w(), Qt::Key_Return);
         UPDRAFT_TRY_COMPARE(w.commands()->waiting()->count(), 0, 10000);
         UPDRAFT_COMPARE(w.commands()->list()->count(), 1);
-        REQUIRE(said.contains("Declined"));
+        REQUIRE(said.contains("Denied"));
     }
 };
 

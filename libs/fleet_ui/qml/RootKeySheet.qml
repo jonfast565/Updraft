@@ -32,6 +32,17 @@ USheet {
         UText { id: told; objectName: "rootWarning"; x: 24; width: parent.width - x; text: sheet.form.warning }
     }
     FormField {
+        visible: sheet.form.lasting
+        width: parent.width
+        label: qsTr("Lasts")
+        Item {
+            width: parent.width
+            height: Math.max(lasts.height, tellLasts.height)
+            UChoice { id: lasts; objectName: "rootLasts"; x: -8; name: qsTr("How long the certificate lasts"); options: [qsTr("90 days"), qsTr("30 days")]; current: sheet.form.shorter ? 1 : 0; onPicked: index => sheet.form.shorter = index === 1 }
+            UInfo { id: tellLasts; anchors.right: parent.right; about: qsTr("how long it lasts"); words: qsTr("This key can run code. A machine that never hears that it was revoked trusts it until the certificate ends. With 30 days that is sooner, and it is renewed more often.") }
+        }
+    }
+    FormField {
         width: parent.width
         label: qsTr("Root key")
         problem: sheet.form.problem

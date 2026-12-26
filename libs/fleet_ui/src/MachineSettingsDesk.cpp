@@ -426,7 +426,7 @@ int MachineSettingsDesk::standingTone() const
 {
     const QString now = standing();
     if (now.startsWith(u"Not kept")) return int(Tone::Danger);
-    return int(now == u"In force" ? Tone::Success : now == u"Waiting for a signature" ? Tone::Warning : Tone::Neutral);
+    return int(now == u"In force" ? Tone::Success : now == u"Waiting for approval" ? Tone::Warning : Tone::Neutral);
 }
 
 QString MachineSettingsDesk::whyNotChange() const
@@ -509,7 +509,7 @@ void MachineSettingsDesk::askToSign()
     m_source.loadWaiting([this, turn = ++m_turn](const FleetSettings::Waiting &all, const QString &why) {
         if (turn != m_turn) return;
         if (!why.isEmpty()) return m_core->showNotice(why, Tone::Danger);
-        if (all.empty()) { m_core->showNotice(tr("Nothing waits for a signature."), Tone::Neutral); return m_source.load(); }
+        if (all.empty()) { m_core->showNotice(tr("Nothing waits for approval."), Tone::Neutral); return m_source.load(); }
         m_toSign = all;
         m_signing.put(describe(all, [this](const std::string &m) { return m_core->joinDesk()->nameOf(q(m)).toStdString(); }));
         emit signWanted();

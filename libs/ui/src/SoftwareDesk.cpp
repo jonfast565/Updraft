@@ -217,7 +217,7 @@ QString SoftwareDesk::why() const
     if (working()) return {};
     if (install == "approval") {
         if (request == "asked") return tr("Requested. An administrator decides.");
-        if (request.empty() && one()["declined"].asBool()) return tr("Administrator declined. You can ask again.");
+        if (request.empty() && one()["declined"].asBool()) return tr("An administrator denied it. You can ask again.");
         return request.empty() ? tr("An administrator decides.") : tr("It needs an administrator's approval, and asking is turned off on this computer.");
     }
     if (install == "managed") return tr("This computer's settings manage it.");

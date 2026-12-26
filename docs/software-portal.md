@@ -2,9 +2,9 @@
 
 What a fleet offers its machines. People at a machine choose from it; what somebody chose, or was sent, is kept up to date from then on. Nothing in it installs by itself: somebody chooses it there, or an admin [assigns](#assigning) it.
 
-Three signed files work together, all in the update folder:
+Three approved files work together, all in the update folder:
 
-| File | Says | Signed by |
+| File | Says | Approved by |
 |---|---|---|
 | `channels.json` | which **version** each machine gets: rollouts, pins, recalls | the fleet server, or a person (`policy`) |
 | `catalog.json` | what is **offered**: names, texts, categories, to whom | the fleet server, or a person (`software`) |
@@ -21,7 +21,7 @@ A grant is one of:
 - **withdrawn**.
 
 Each has a number that rises. A machine remembers the highest one it saw of each package, so an older grant doesn't come back.
-A grant outlives the certificate that signed it: when that one is renewed, the grants in the catalogue are listed under `kept` in the trust file.
+A grant outlives the certificate that approved it: when that one is renewed, the grants in the catalogue are listed under `kept` in the trust file.
 
 There are no lists on the machines any more. Vendors' installers and system packages, also those of products a machine's settings name, need a grant. One setting makes an exception for vendors' installers of a machine's own products: [without a grant](external-installers.md#without-a-grant), off from the start.
 An owner has these switches: `external_installers.enabled`, `os_packages.enabled`, `os_packages.remove` and `portal.enabled` are **on** unless the settings say otherwise, and `locks` keeps them as that machine's own file says.
@@ -39,18 +39,18 @@ updraftctl catalog --server URL withdraw qt
 updraftctl catalog --server URL show
 ```
 
-`--folder` or `--repo` instead of `--server` publishes there, signed with your own key throughout.
+`--folder` or `--repo` instead of `--server` publishes there, approved with your own key throughout.
 
 - The package `updraft` is the agent itself: granting it lets agents [update themselves](self-update.md).
 - A new catalogue starts with the categories productivity, communication, browsers, development, design, security, utilities and drivers.
 - `--audience`: only for machines with one of these host groups, or values of [categories](fleet-console.md#the-software-page) such as `role.kiosk`. `--platforms`: only for these systems.
-- `--listed off`: nobody sees it, but it can be sent. `--approval on`: people ask for it. `--removable off`: people can't remove it; a signed `uninstall` can.
+- `--listed off`: nobody sees it, but it can be sent. `--approval on`: people ask for it. `--removable off`: people can't remove it; an approved `uninstall` can.
 - **Withdrawn**, or gone from the catalogue: what is installed stays, gets no updates, and can still be removed.
 
 ### Pictures
 
 `updraftctl catalog set fix --picture FILE` takes a PNG, `.icns` or `.ico`, or the picture of a Mac application (on a Mac) or a Windows program. It makes two files from it and puts them beside the catalogue,
-which names their SHA-256; that is why they need no signature of their own.
+which names their SHA-256; that is why they need no approval of their own.
 
 | File | For | Is |
 |---|---|---|
@@ -67,11 +67,11 @@ Start it with `--updates DIR --root root.pem --updates-upload`. Then, from any c
 updraftctl release create --to server:https://fleet.example.com dist/fix-1.4.2-*.upkg
 ```
 
-- **Who may:** operators, admins and the shared token (for a build system). It only gets in when it is signed by an account with the right `release`; the server checks that before it takes a byte. Pictures, and removing a release, need a person's admin account.
-- **Stopped half way?** Run it again: it goes on where it was, also after a restart of the server. Nothing is handed out before everything is there and has the signed SHA-256. What nobody goes on with is removed after a week.
-- **Published versions don't change.** A version can get more systems, from the same signer; anything else needs a new version.
+- **Who may:** operators, admins and the shared token (for a build system). It only gets in when it is approved by an account with the right `release`; the server checks that before it takes a byte. Pictures, and removing a release, need a person's admin account.
+- **Stopped half way?** Run it again: it goes on where it was, also after a restart of the server. Nothing is handed out before everything is there and has the approved SHA-256. What nobody goes on with is removed after a week.
+- **Published versions don't change.** A version can get more systems, from the same approver; anything else needs a new version.
 - **Room:** at most 100 GiB (`--updates-limit GiB`), and 2 GiB of the disk stay free.
-- **Removing:** `DELETE /admin/releases/<product>/<tag>`, once `channels.json` no longer names that version. `GET /admin/releases` lists them all, with who signed each.
+- **Removing:** `DELETE /admin/releases/<product>/<tag>`, once `channels.json` no longer names that version. `GET /admin/releases` lists them all, with who approved each.
 
 The folder is handed out **without a sign-in**: don't put secrets in packages, notes or descriptions.
 
@@ -88,7 +88,7 @@ Anyone there may install, remove and ask without an administrator's password, as
 - **Removing** an Updraft package runs its uninstall. A vendor's program is removed as its manifest says, an application from an image by moving it away, a system package by the package manager. Whatever has no such way is removed by hand, and that is said first.
 - What a machine's **settings** name is managed there and can't be removed here: the next check would bring it back.
 - An interrupted removal is not reported as done.
-- A signed `install` of a package nobody chose there chooses it, also when it needs approval. A signed `uninstall` (right `command:uninstall`, one person) removes it.
+- An approved `install` of a package nobody chose there chooses it, also when it needs approval. An approved `uninstall` (right `command:uninstall`, one person) removes it.
 
 ## Assigning
 
@@ -100,8 +100,8 @@ An admin puts software on machines without anybody there asking for it: single p
 | **Standing** | also machines that match later | the same |
 | **Standing and required** | also machines that match later | nobody there can remove it; when it goes missing, it comes back |
 
-It travels as the part `software` of each machine's signed [settings](central-control.md#settings), not as a command: `{"assigned": {"fix": {"number": 7, "required": true}}, "declined": ["figma"]}`.
-The server signs it for a signed-in admin, and for machines that match later with no console open. It can only name what a person [granted](#grants).
+It travels as the part `software` of each machine's approved [settings](central-control.md#settings), not as a command: `{"assigned": {"fix": {"number": 7, "required": true}}, "declined": ["figma"]}`.
+The server approves it for a signed-in admin, and for machines that match later with no console open. It can only name what a person [granted](#grants).
 
 - **Whether a machine matches can be unknown**, for example when a smart group asks for something it doesn't report. Then nothing is installed or removed.
 - **Many at once.** When more than 3 machines, or a fifth of the fleet if that is more, newly match within a day, the server stops and somebody has to confirm. Making one names how many it reaches; if it would be more by then, it is refused.
@@ -110,13 +110,13 @@ The server signs it for a signed-in admin, and for machines that match later wit
 - **Three tries**, 30 minutes apart, then a person decides: **Try again** gives it a new number.
 - **Ending** one leaves what is installed. An owner can say no with `"locks": ["assigned"]`.
 
-**Requests** of people are approved or declined in the same place. Approved is assigned once, to that machine. Declined is told to whoever asked, for 30 days, and they can ask again.
+**Requests** of people are approved or denied in the same place. Approved is assigned once, to that machine. Denied is told to whoever asked, for 30 days, and they can ask again.
 
 ```
 updraftctl fleet assign add notes atlas --group lab --except-tag loaner
 updraftctl fleet assign add --collection new-here --tag role.kiosk --standing --required
 updraftctl fleet assign                      # and: assign show|confirm|retry|end NUMBER
-updraftctl fleet requests                    # and: requests approve|decline NUMBER
+updraftctl fleet requests                    # and: requests approve|deny NUMBER
 ```
 
 On the server: `GET|POST /admin/assignments`, `POST …/preview`, `GET|DELETE …/<id>`, `POST …/<id>/confirm` and `/retry`, `POST /admin/software-requests/<id>`.

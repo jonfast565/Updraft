@@ -3,9 +3,11 @@
 #include "updraft/base/Fs.h"
 #include "updraft/base/Text.h"
 #include "updraft/fleet_ui/FleetTrust.h"
+#include "updraft/fleet_ui/MachinesModel.h"
 #include "updraft/fleet_ui/PushAgain.h"
 #include "updraft/fleet_ui/ServerReason.h"
 #include "updraft/keys/KnownFleet.h"
+#include "updraft/qt_convert/QtJson.h"
 
 #include <QFileDialog>
 
@@ -21,7 +23,8 @@ using keys::KnownFleet;
 using ui_style::Tone;
 
 namespace {
-const QString kFleet = QStringLiteral("fleet");
+const QString kFleet = QStringLiteral("fleet"), kTrust = QStringLiteral("trust");
+constexpr std::size_t kMostLate = 50;                                   // shown; the figure says how many there are
 QString q(const std::string &s) { return QString::fromStdString(s); }
 QString pick(bool save)
 {
@@ -31,12 +34,13 @@ QString pick(bool save)
 }
 
 SignersDesk::SignersDesk(ConsoleCore *core, QObject *parent)
-    : QObject(parent), m_core(core), m_work(core->client()), m_list({"group", "text", "line", "tone"}), m_facts({"name", "value"}), m_pick(pick), m_chosen(kFleet)
+    : QObject(parent), m_core(core), m_work(core->client()), m_list({"group", "text", "line", "tone"}), m_facts({"name", "value"}), m_late({"name", "line"}), m_pick(pick), m_chosen(kFleet)
 {
     connect(&m_work, &SigningDesk::changed, this, &SignersDesk::show);
     connect(&m_work, &SigningDesk::said, core, &ConsoleCore::showNotice);
     connect(&m_work, &SigningDesk::trustTaken, core->fleetTrust(), &FleetTrust::refresh);
     connect(core->fleetTrust(), &FleetTrust::changed, this, &SignersDesk::show);
+    connect(core->client(), &QtFleetClient::machinesChanged, this, [this] { if (m_work.round()) show(); });
     connect(&m_rights, &RightsForm::wanted, this, &SignersDesk::ask);
 }
 
@@ -66,9 +70,24 @@ void SignersDesk::check()
     else if (known.json() != r.json) m_doubt = tr("The server's list is older than the one on this computer. Check why.");
 }
 
+// Only what TrustReach reads goes there: a fleet can be large, and this runs with each change of its list.
+void SignersDesk::measure()
+{
+    base::Json machines = base::Json::Array{};
+    for (const QJsonValue &v : m_core->client()->machines()) {
+        const QJsonObject m = v.toObject();
+        base::Json one;
+        for (const char *key : {"id", "label", "hostname", "last_seen"}) one.set(key, m.value(QLatin1StringView(key)).toString().toStdString());
+        one.set("trust", QtJson::fromQt(m.value(u"trust").toObject()));
+        machines.push(std::move(one));
+    }
+    m_reach = m_work.file() ? fleet::TrustReach::of(machines, m_work.file()->serial) : fleet::TrustReach();
+}
+
 void SignersDesk::show()
 {
     check();
+    measure();
     QList<QVariantMap> rows;
     const auto add = [&](const QString &key, const QString &group, const QString &text, const QString &line, Tone tone = Tone::Neutral) {
         if (m_search.isEmpty() || text.contains(m_search.trimmed(), Qt::CaseInsensitive) || line.contains(m_search.trimmed(), Qt::CaseInsensitive))
@@ -77,6 +96,7 @@ void SignersDesk::show()
     if (m_work.round()) {
         const int at = present();
         if (m_search.isEmpty()) add(kFleet, tr("Fleet"), tr("Everyday work"), at >= 0 ? modes()[at] : m_work.file() ? tr("Set one by one") : tr("No trust file yet"));
+        if (m_work.file()) add(kTrust, tr("Fleet"), tr("Trust file"), q(m_reach.text()), m_reach.late.empty() ? Tone::Neutral : Tone::Warning);
         const auto states = m_work.states();
         for (int i = 0; i < states.size(); ++i) {
             const Renewal &one = m_work.round()->requests[std::size_t(i)];
@@ -88,7 +108,7 @@ void SignersDesk::show()
             for (const Account &a : m_work.file() ? m_work.file()->accounts : std::vector<Account>()) {
                 if (a.kind != kind) continue;
                 const QString state = SignerChange::stateOf(a, Time::now());
-                const bool ends = a.until() - Time::now() <= Account::renewBefore(a.kind);
+                const bool ends = a.until() - Time::now() <= a.renewBefore();
                 add(QStringLiteral("id:") + q(a.id), kind == Account::Kind::Person ? tr("People") : kind == Account::Kind::Service ? tr("Services") : tr("Automation"), q(a.name()), !state.isEmpty() ? state : a.may.empty() ? tr("Nothing") : FleetTrust::mayText(a), ends ? Tone::Warning : Tone::Neutral);
             }
     }
@@ -126,8 +146,11 @@ void SignersDesk::look()
         for (const Renewal &r : m_work.round()->requests) if (r.fingerprint() == of) m_request = r;
     if (m_chosen.startsWith(u"id:") && m_work.file())
         if (const Account *a = m_work.file()->find(of)) m_account = *a;
-    if (!m_request && !m_account && m_work.round()) m_chosen = kFleet;   // it is gone
-    if (m_request) putRequest();
+    const bool trust = m_chosen == kTrust && m_work.file();
+    if (!m_request && !m_account && !trust && m_work.round()) m_chosen = kFleet;   // it is gone
+    m_late.put({});
+    if (trust) putReach();
+    else if (m_request) putRequest();
     else if (m_account) putSigner();
     else m_facts.put({});
     emit changed();
@@ -141,6 +164,25 @@ void SignersDesk::put(const QList<QPair<QString, QString>> &facts)
 }
 
 void SignersDesk::putRequest() { put({{tr("Account"), q(m_request->account())}, {tr("Fingerprint"), SignerChange::fingerprint(m_request->fingerprint())}}); }
+
+void SignersDesk::putReach()
+{
+    const auto number = [](std::size_t n) { return QString::number(n); };
+    QList<QPair<QString, QString>> facts{{tr("Number"), QString::number(m_work.file()->serial)}, {tr("Approved"), SignerChange::day(m_work.file()->issued)}, {tr("Have it"), number(m_reach.have)}};
+    if (!m_reach.late.empty()) facts << qMakePair(tr("Behind"), number(m_reach.late.size()));
+    if (m_reach.silent > 0) facts << qMakePair(tr("Don't say"), number(m_reach.silent));
+    put(facts);
+    QList<QVariantMap> rows;
+    for (const auto &l : m_reach.late) {
+        if (std::size_t(rows.size()) == kMostLate) break;
+        const QDateTime seen = QDateTime::fromString(q(l.lastSeen), Qt::ISODate);
+        rows << QVariantMap{{"key", q(l.machine)}, {"name", q(l.name)}, {"line", q(l.text()) + (seen.isValid() ? tr(", seen %1").arg(MachinesModel::relativeTime(seen, QDateTime::currentDateTimeUtc()).toLower()) : QString())}};
+    }
+    m_late.put(rows);
+}
+
+QString SignersDesk::moreLate() const { return m_chosen == kTrust && m_reach.late.size() > kMostLate ? tr("And %1 more.").arg(m_reach.late.size() - kMostLate) : QString(); }
+int SignersDesk::kind() const { return m_request ? Request : m_account ? Signer : m_chosen == kTrust ? Reach : Fleet; }
 
 void SignersDesk::putSigner()
 {
@@ -165,11 +207,12 @@ Renewal::State SignersDesk::requestState() const
 bool SignersDesk::proven(Renewal::State s) { return s == Renewal::State::Ready || s == Renewal::State::Alone; }
 QString SignersDesk::waitsAs(Renewal::State s) const { return proven(s) && !m_doubt.isEmpty() ? tr("Renewal, not checked") : SignerChange::waitsAs(s); }
 
-QString SignersDesk::name() const { return m_request ? q(m_request->account()) : m_account ? q(m_account->name()) : tr("Everyday work"); }
+QString SignersDesk::name() const { return m_request ? q(m_request->account()) : m_account ? q(m_account->name()) : kind() == Reach ? tr("Trust file") : tr("Everyday work"); }
 
 QString SignersDesk::about() const
 {
     if (m_request) return waitsAs(requestState());
+    if (kind() == Reach) return q(m_reach.text());
     if (!m_account) return {};
     const QString state = SignerChange::stateOf(*m_account, Time::now()), kind = SignerChange::kindName(m_account->kind);
     return state.isEmpty() ? kind : tr("%1 · %2").arg(kind, state);
@@ -183,11 +226,12 @@ int SignersDesk::aboutTone() const
 
 QString SignersDesk::advice() const
 {
+    if (kind() == Reach) return m_reach.late.empty() ? QString() : tr("They still trust keys that were revoked since, until the certificates end.");
     if (!m_request) return {};
     if (proven(requestState()) && !m_doubt.isEmpty()) return tr("The server says so. Compare the fingerprint with whoever asked.");
     switch (requestState()) {
-    case Renewal::State::Ready: return tr("Signed with the key the account has now.");
-    case Renewal::State::Alone: return tr("Signed with the key it has now. Renew it only if it is still needed.");
+    case Renewal::State::Ready: return tr("Approved with the key the account has now.");
+    case Renewal::State::Alone: return tr("Approved with the key it has now. Renew it only if it is still needed.");
     case Renewal::State::Granted: return tr("Its certificate is listed.");
     case Renewal::State::Rival: return tr("One may use a stolen key. Compare the fingerprint with whoever asked, by phone for example.");
     case Renewal::State::NewAccount:
@@ -268,7 +312,7 @@ void SignersDesk::ask(SignerChange change)
     if (!m_doubt.isEmpty()) change.warning = change.warning.isEmpty() ? m_doubt : m_doubt + u' ' + change.warning;
     m_root.ask(change, [this, change](const std::string &root) {
         const auto then = [self = QPointer(this)](bool ok) { if (self && ok) { self->m_mode.reset(); self->look(); } };
-        if (change.edit) m_work.change(root, change.edit, change.done, then);
+        if (change.edit) m_work.change(root, change.lasting ? change.lasting(m_root.shorter()) : change.edit, change.done, then);
         else m_work.renewAll(root, then);
     });
 }
@@ -288,7 +332,7 @@ void SignersDesk::grant()
         if (wants == a.value(u"fingerprint").toString() || wants == a.value(u"next")[u"fingerprint"].toString()) m_rights.setKind(int(Account::Kind::Automation));   // as anything else it signs nothing
         return;
     }
-    ask(SignerChange::renew(*m_request, there->kind, m_doubt.isEmpty() && m_request->provenBy(file) != nullptr));
+    ask(SignerChange::renew(*m_request, *there, m_doubt.isEmpty() && m_request->provenBy(file) != nullptr));
 }
 
 void SignersDesk::turnDown() { if (m_request) m_work.withdraw(m_request->fingerprint()); }

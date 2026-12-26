@@ -24,7 +24,7 @@ OutputModel::OutputModel(QObject *parent)
 void OutputModel::setPick(PathPicker::Ask pick)
 {
     m_pick = std::move(pick);
-    m_key.setPick([this] { return m_pick(PathPicker::For::File, tr("Signing key file"), {}); });
+    m_key.setPick([this] { return m_pick(PathPicker::For::File, tr("Approval key file"), {}); });
 }
 
 void OutputModel::setGitHub(const std::string &api)
@@ -82,7 +82,7 @@ QString OutputModel::problem() const
         if (!serverProblem().isEmpty()) return serverProblem();
         if (!m_console && m_session.isEmpty()) return tr("Give a token of the fleet server");
         if (const std::string why = publish::ServerPublisher::problem(serverPlace()); !why.empty()) return QString::fromStdString(why);
-        return m_key.ready() ? QString() : tr("Choose your signing key");
+        return m_key.ready() ? QString() : tr("Choose your approval key");
     }
     if (onGitHub()) {
         if (m_repo.isEmpty()) return tr("Give the repository as owner/repo");
@@ -93,7 +93,7 @@ QString OutputModel::problem() const
         if (folder().trimmed().isEmpty()) return m_release ? tr("Choose the update folder") : tr("Choose a folder");
         if (const QString p = folderProblem(); !p.isEmpty()) return tr("%1: %2").arg(m_release ? tr("Update folder") : tr("Save in"), p);
     }
-    return m_release && !m_key.ready() ? tr("Choose your signing key") : QString();
+    return m_release && !m_key.ready() ? tr("Choose your approval key") : QString();
 }
 
 // ---- where it goes ----
@@ -107,9 +107,9 @@ QString OutputModel::shown(const QString &path)
 
 QString OutputModel::destination() const
 {
-    if (onGitHub()) return tr("Signs and publishes to GitHub %1").arg(m_repo);
-    if (onServer()) return tr("Signs and publishes to %1").arg(server());
-    return (m_release ? tr("Signs and saves in %1") : tr("Saves in %1")).arg(shown(folder()));
+    if (onGitHub()) return tr("Approves and publishes to GitHub %1").arg(m_repo);
+    if (onServer()) return tr("Approves and publishes to %1").arg(server());
+    return (m_release ? tr("Approves and saves in %1") : tr("Saves in %1")).arg(shown(folder()));
 }
 
 QString OutputModel::saveToken()

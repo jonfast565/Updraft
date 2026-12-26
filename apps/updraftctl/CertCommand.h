@@ -46,6 +46,7 @@ private:
     std::optional<updraft::certs::TrustEditor> editor(std::string *why) const;   // of m_from
     int save(updraft::certs::TrustEditor &e, const std::string &said, const std::string &roots = {}) const;   // roots: "" = as they were
     static void print(const updraft::TrustFile &f, std::ostream &out);
+    void printReach(std::int64_t serial) const;
 
     const updraft::base::CommandLine &m_p;
     const World &m_w;

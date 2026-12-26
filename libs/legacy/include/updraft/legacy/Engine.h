@@ -242,6 +242,7 @@ private:
     StateFile m_file;
     State m_state;
     Trust m_trust;
+    std::string m_trustRefused;                  // why the newest trust file was not used; "" = it was
     std::optional<Policy> m_policy;               // as last checked
     std::map<std::string, Offer> m_offers;
     Step m_step;                   // which of how many packages

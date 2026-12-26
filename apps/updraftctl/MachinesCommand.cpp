@@ -37,13 +37,13 @@ constexpr int kOk = 0, kFail = 1, kUsage = 2;
 const char *const kText =
     "usage: updraftctl fleet enrol-code [--uses N] [--days N] [--label TEXT] [--machine ID] [--old]    a code that machines join with, shown once\n"
     "       updraftctl fleet enrolled                               the machines that joined, and who vouched for them\n"
-    "       updraftctl fleet vouch [ID ...] [--fingerprint HEX]     sign that these keys and names are those machines'; without ID: all that joined with your codes\n"
+    "       updraftctl fleet vouch [ID ...] [--fingerprint HEX]     vouch that these keys and names are those machines'; without ID: all that joined with your codes\n"
     "       updraftctl fleet vouch ID --name NAME                   it was vouched for under another name, and this one is right\n"
     "       updraftctl fleet shut-out|let-in|join-again ID ...      join-again: it needs a new code\n"
     "       updraftctl fleet settings [ID]                          what the fleet decides, or what one machine gets and why\n"
     "       updraftctl fleet settings set (--all | --category role.kiosk | --group NAME | --machine ID) NAME=VALUE ...    NAME= leaves it to the machine again\n"
     "       updraftctl fleet settings order GROUP ...               the later group wins\n"
-    "       updraftctl fleet settings sign [--yes]                  with your own key: what the server may not sign\n"
+    "       updraftctl fleet settings approve [--yes]               with your own key: what the server may not approve\n"
     "       each with --server URL and your sign-in (fleet login) or --token-file FILE\n";
 
 CommandLine options()
@@ -51,7 +51,7 @@ CommandLine options()
     CommandLine p("updraftctl fleet", "Machines that join, and their settings");
     p.add({"server", "url", "Fleet server base URL", ""})
         .add({"token-file", "file", "File with the admin token, - = standard input (or UPDRAFT_FLEET_TOKEN; without one, your sign-in from fleet login)", ""})
-        .add({"key", "file", "Your personal key (or UPDRAFT_SIGNING_KEY; default: the one saved on this computer)", ""})
+        .add({"key", "file", "Your personal key (or UPDRAFT_APPROVAL_KEY; default: the one saved on this computer)", ""})
         .add({"uses", "n", "enrol-code: for how many machines", "1"})
         .add({"days", "n", "enrol-code: how long it can be used, at most 365", "7"})
         .add({"label", "text", "enrol-code: what it is for", ""})
@@ -62,7 +62,7 @@ CommandLine options()
         .add({"category", "category.value", "settings set: for the machines with this value", ""})
         .add({"name", "name", "vouch: what the machine is called now, when it was vouched for under another name", ""})
         .add({"group", "name", "settings set: for the machines of this host group", ""})
-        .add({"yes", "", "settings sign: don't ask", ""})
+        .add({"yes", "", "settings approve: don't ask", ""})
         .positionals(1, 200, "enrol-code|enrolled|vouch|shut-out|let-in|join-again|settings ...");
     TrustOption::add(&p);
     return p;
@@ -94,7 +94,7 @@ std::string nameNote(const EnrolledMachine &m, const std::map<std::string, std::
 
 std::shared_ptr<KeyRing> MachinesCommand::ringFor(const CommandLine &p, std::string *why)
 {
-    if (!p.isSet("key") && !std::getenv("UPDRAFT_SIGNING_KEY")) return std::shared_ptr<KeyRing>(std::shared_ptr<void>(), &KeyRing::shared());
+    if (!p.isSet("key") && !std::getenv("UPDRAFT_APPROVAL_KEY")) return std::shared_ptr<KeyRing>(std::shared_ptr<void>(), &KeyRing::shared());
     const auto given = SigningKey::find(p.value("key"));
     if (!given.ok()) { *why = given.error; return nullptr; }
     auto ring = std::make_shared<KeyRing>(std::make_shared<updraft::secret_store::MemoryStore>(), std::string());
@@ -243,7 +243,7 @@ int MachinesCommand::settings()
     const std::vector<std::string> more(rest.begin() + 1, rest.end());
     if (rest[0] == "set") return setSettings(more);
     if (rest[0] == "order") return order(more);
-    if (rest[0] == "sign" && more.empty()) return signSettings();
+    if (rest[0] == "approve" && more.empty()) return signSettings();
     return more.empty() ? showMachine(rest[0]) : bad("unexpected " + more[0]);
 }
 
@@ -257,7 +257,7 @@ int MachinesCommand::showSettings()
         std::cout << (l["scope"].asString() == "fleet" ? "all machines" : l["scope"].asString() + " " + l["name"].asString()) << "   (" << l["by"].asString() << ", " << l["at"].asString() << ")\n";
         for (const auto *e : SettingsSchema::in(l["settings"])) std::cout << "  " << e->path << " = " << SettingsSchema::at(l["settings"], e->path).dump() << "\n";
     }
-    if (const auto n = (*r)["waiting"].asInt()) std::cout << n << " waiting for a person's signature: updraftctl fleet settings sign\n";
+    if (const auto n = (*r)["waiting"].asInt()) std::cout << n << " waiting for a person's approval: updraftctl fleet settings approve\n";
     return kOk;
 }
 
@@ -277,7 +277,7 @@ int MachinesCommand::showMachine(const std::string &given)
     for (const char *part : {"everyday", "protected"}) {
         const Json &f = (*r)["files"][part], &no = seen["refused"][part];
         if (no.isObject()) std::cout << part << ": the machine did not keep them: " << no["why"].asString() << "\n";
-        else if (f.isObject() && !f["current"].asBool()) std::cout << part << ": the newest wait to be signed\n";
+        else if (f.isObject() && !f["current"].asBool()) std::cout << part << ": the newest wait to be approved\n";
         else if (f.isObject()) std::cout << part << ": " << (seen[part] == f["serial"] ? seen["trial"].asBool() ? "being tried\n" : "in force\n" : "on their way\n");
     }
     return kOk;
@@ -323,7 +323,7 @@ int MachinesCommand::setSettings(const std::vector<std::string> &pairs)
     const auto r = call("PUT", "/admin/machine-settings", Json().set("scope", scope).set("name", name).set("set", what), &why);
     if (!r) return fail(why);
     std::cout << "saved; machines get it with their next report\n";
-    if (const auto n = (*r)["waiting"].asInt()) std::cout << n << " waiting for a person's signature: updraftctl fleet settings sign\n";
+    if (const auto n = (*r)["waiting"].asInt()) std::cout << n << " waiting for a person's approval: updraftctl fleet settings approve\n";
     return kOk;
 }
 
@@ -343,19 +343,19 @@ int MachinesCommand::signSettings()
     const auto all = r ? MachineDesk::waiting(*r, &why) : std::nullopt;
     if (!all) return fail(why);
     if (all->empty()) { std::cout << "nothing waits\n"; return kOk; }
-    std::cout << "You would sign:\n";
+    std::cout << "You would approve:\n";
     const auto known = call("GET", "/admin/machines", {}, &why);
     std::map<std::string, std::string> names;
     if (known) for (const Json &m : (*known)["machines"].array()) names[m["id"].asString()] = m["label"].asString().empty() ? m["hostname"].asString() : m["label"].asString();
     for (const std::string &line : MachineDesk::describe(*all, [&](const std::string &m) { return names.contains(m) ? names.at(m) : std::string(); })) std::cout << "  " << line << "\n";
     if (!m_p.isSet("yes")) {
-        std::cout << "Sign? [y/N] " << std::flush;
+        std::cout << "Approve? [y/N] " << std::flush;
         std::string answer;
-        if (!std::getline(std::cin, answer) || (answer != "y" && answer != "yes")) return fail("not signed");
+        if (!std::getline(std::cin, answer) || (answer != "y" && answer != "yes")) return fail("not approved");
     }
     if (!withKey(&why)) return fail(why);
     const auto body = m_desk->sign(*all, Time::now(), &why);
     if (!body || !call("POST", "/admin/machine-settings/signed", *body, &why)) return fail(why);
-    std::cout << "signed for " << all->size() << (all->size() == 1 ? " machine\n" : " machines\n");
+    std::cout << "approved for " << all->size() << (all->size() == 1 ? " machine\n" : " machines\n");
     return kOk;
 }

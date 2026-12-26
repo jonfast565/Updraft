@@ -191,7 +191,7 @@ public:
         for (const char *url : kBoth) {
             Setup s(url);
             s.server.change = [](std::string a) { const auto at = a.find("rem 1.0.0"); if (at != std::string::npos) a[at] = 'R'; return a; };
-            REQUIRE(contains(s.install(), "is not the file the publisher signed"));
+            REQUIRE(contains(s.install(), "is not the file the publisher approved"));
             REQUIRE(s.m.runs.empty());
             s.server.change = [](std::string a) { const auto at = a.find("\"serial\":1"); if (at != std::string::npos) a[at + 9] = '2'; return a; };
             REQUIRE(!s.install().empty());
@@ -330,7 +330,7 @@ public:
         legacy::Engine again(m, *legacy::Config::fromJson(c.dump(), Paths(Paths::Style::Posix), &why, true), u.state());
         REQUIRE((again.open(&why) && again.check(&why)));
         REQUIRE(!again.reinstall("fix", &why));
-        REQUIRE(contains(why, "not the file the publisher signed"));
+        REQUIRE(contains(why, "not the file the publisher approved"));
     }
 
     // https of this client's own: the certificate is asked for before a word is said, and a proxy only passes things on.

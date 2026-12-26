@@ -50,7 +50,7 @@ QString FilesDesk::pathProblem() const
 QString FilesDesk::whyNot() const
 {
     if (const QString why = pathProblem(); !why.isEmpty()) return why;
-    return m_key.ready() ? QString() : tr("Choose the key that signed the command.");
+    return m_key.ready() ? QString() : tr("Choose the key that approved the command.");
 }
 
 void FilesDesk::choosePath()

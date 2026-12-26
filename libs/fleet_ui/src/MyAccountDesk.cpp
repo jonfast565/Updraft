@@ -19,7 +19,7 @@ void copy(const QString &text) { QGuiApplication::clipboard()->setText(text); }
 }
 
 MyAccountDesk::MyAccountDesk(ConsoleCore *core, QObject *parent)
-    : QObject(parent), m_core(core), m_sessions(core->client()), m_pick([] { return QFileDialog::getOpenFileName(nullptr, tr("Signing key file")); })
+    : QObject(parent), m_core(core), m_sessions(core->client()), m_pick([] { return QFileDialog::getOpenFileName(nullptr, tr("Approval key file")); })
 {
     connect(core->session(), &SessionController::changed, this, &MyAccountDesk::onSession);
 }
@@ -133,7 +133,7 @@ QString MyAccountDesk::verb() const
 QString MyAccountDesk::how() const
 {
     const auto s = session();
-    const QString how = s.method == "sso" ? tr("Signed in through your company.") : s.secondFactor ? tr("Signed in with a password and a second factor.") : tr("Signed in with a password. A second factor is recommended.");
+    const QString how = s.method == "sso" ? tr("Signed in through your company.") : s.secondFactor ? tr("Signed in with a password and a second factor.") : s.role == "admin" ? tr("Signed in with a password. The server approves nothing for you until you set up a second factor.") : tr("Signed in with a password. A second factor is recommended.");
     return s.secondFactor ? how + u' ' + tr("%1 recovery codes left.").arg(s.recoveryCodesLeft) : how;
 }
 

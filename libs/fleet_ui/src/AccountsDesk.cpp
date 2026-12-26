@@ -169,7 +169,7 @@ void AccountsDesk::putFacts()
     add(tr("Name"), m_account.value(u"display_name").toString());
     add(tr("Signs in with"), waysOf(m_account));
     add(tr("Last sign-in"), last.isEmpty() ? tr("Never") : MachinesModel::relativeTime(QDateTime::fromString(last, Qt::ISODate), QDateTime::currentDateTimeUtc()));
-    add(tr("Says their signing key is"), m_account.value(u"operator_key").toString());
+    add(tr("Says their approval key is"), m_account.value(u"operator_key").toString());
     m_facts.put(rows);
 }
 

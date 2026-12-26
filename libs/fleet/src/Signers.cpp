@@ -27,7 +27,7 @@ std::vector<std::string> SignedBy::keys() const
 
 std::string SignedBy::describe() const
 {
-    if (signers.empty()) return "an unknown signer";   // nothing was verified: never a claim that something was
+    if (signers.empty()) return "an unknown approver";   // nothing was verified: never a claim that something was
     std::string text = signers.front().name();
     for (std::size_t i = 1; i < signers.size(); ++i) text += (i + 1 == signers.size() ? " and " : ", ") + signers[i].name();
     return text;
@@ -117,14 +117,14 @@ std::string Rights::signingProblem(const Trust &trust, CommandAction action, std
     if (!trust.file()) return "This computer has no trust file yet.";
     const Account *mine = trust.file()->holder(fingerprint);
     if (!mine) return "Your key belongs to no account in the trust file: machines would refuse the command.";
-    if (!may(*mine, action)) return mine->name() + " may not sign " + name + ": machines would refuse it.";
-    if (longer && !mine->allows(Right::kUnlimitedTime)) return mine->name() + " may not sign for so long: that needs the right " + Right::kUnlimitedTime + ".";
-    if (!cosign) return needsTwo(trust, action) ? name + " needs two signatures." : std::string();
-    if (mine->kind == Account::Kind::Automation) return mine->name() + " signs alone: it can't be one of two.";
-    if (find(action)->live) return name + " can't wait for a second signature.";
+    if (!may(*mine, action)) return mine->name() + " may not approve " + name + ": machines would refuse it.";
+    if (longer && !mine->allows(Right::kUnlimitedTime)) return mine->name() + " may not approve for so long: that needs the right " + Right::kUnlimitedTime + ".";
+    if (!cosign) return needsTwo(trust, action) ? name + " needs two approvals." : std::string();
+    if (mine->kind == Account::Kind::Automation) return mine->name() + " approves alone: it can't be one of two.";
+    if (find(action)->live) return name + " can't wait for a second approval.";
     const auto &all = trust.file()->accounts;
     const bool another = std::any_of(all.begin(), all.end(), [&](const Account &a) { return a.id != mine->id && a.kind != Account::Kind::Automation && may(a, action) && (!longer || a.allows(Right::kUnlimitedTime)); });
-    return another ? std::string() : "Nobody else in the trust file may sign " + name + '.';
+    return another ? std::string() : "Nobody else in the trust file may approve " + name + '.';
 }
 
 } // namespace updraft::fleet

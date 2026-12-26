@@ -1,4 +1,5 @@
 #pragma once
+#include "MaySign.h"
 #include "ClientGrants.h"
 #include "updraft/accounts/AccessKey.h"
 #include "updraft/accounts/AccountAdmin.h"
@@ -45,6 +46,7 @@ struct Caller {
 //   POST /admin/session/renew               asks the company's provider again          -> {"renew_in"}
 //   GET|DELETE /admin/session               who is signed in; sign out                 -> {"sign_out_url"?}
 //   POST /admin/session/password            {"current", "new"}: ends every session     -> a new session
+//   POST /admin/session/confirm             {"code"}: a second factor for the next 15 minutes, for whatever makes the server sign
 //   POST /admin/session/two-factor[/confirm|/remove|/recovery-codes], PUT /admin/session/operator-key
 //   GET|POST /admin/access-keys, DELETE /admin/access-keys/<id>: {"password", "name", "scopes": ["read"], "days"} -> {"id", "key"}, shown this once
 //   GET  /admin/session/all, DELETE /admin/session/all/<id>
@@ -94,7 +96,12 @@ public:
     void record(const std::string &kind, const Request &r, const std::string &subject, const std::string &detail) const;
 
     // Whether this caller may cause a signature of the server (Access::Signing), for what is only sometimes that.
-    bool maySign(const Caller &c) const;
+    MaySign maySign(const Caller &c) const;
+    // A signature needs a second factor, shown within kFresh. A program's key had its own yes when it was made.
+    struct Unsure { std::string message; updraft::base::Json extra = updraft::base::Json::Object(); };   // extra: "confirm": true = a code is enough, "set_up": true = there is no factor
+    std::optional<Unsure> unsure(const Caller &c) const;
+    static constexpr std::int64_t kFresh = 15 * 60;
+    static constexpr int kWrongCodes = 5;               // in a row, and the session ends: a stolen one is not for guessing
 
     updraft::accounts::AccountStore &store() { return m_store; }
 
@@ -144,6 +151,11 @@ private:
     void signOut(const ResponderPtr &s, const Request &r, const Caller &c);
     void whoAmI(const ResponderPtr &s, const Request &r, const Caller &c);
     void changePassword(const ResponderPtr &s, const Request &r, const Caller &c);
+    void confirm(const ResponderPtr &s, const Request &r, const Caller &c);
+    // Answers when somebody who is not sure enough would let another person sign.
+    bool sure(const ResponderPtr &s, const Caller &c) const;
+    void confirmedNow(const std::string &session);
+    bool loosens(const std::map<std::string, bool> &settings) const;   // one of them lets more in than now
     void beginSecondFactor(const ResponderPtr &s, const Request &r, const Caller &c);
     void confirmSecondFactor(const ResponderPtr &s, const Request &r, const Caller &c);
     void removeSecondFactor(const ResponderPtr &s, const Request &r, const Caller &c);
@@ -198,6 +210,8 @@ private:
     updraft::accounts::RateLimiter m_logLimits;
     std::uint64_t m_unrecorded = 0;                  // refused tries since the last count
     std::int64_t m_countAt = 0;
+    std::map<std::string, int> m_wrong;              // session -> wrong codes in a row
+    std::map<std::string, std::int64_t> m_confirmed; // session -> when a code was shown; a restart asks again
     std::set<std::string> m_renewing;                // sessions being renewed
     ClientGrants m_clients;
     // The two ways in; last, as their workers use the rest.

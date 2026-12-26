@@ -211,7 +211,7 @@ void RightsForm::submit()
     if (!whyNot().isEmpty()) return;
     const Account *old = replaced();
     const std::vector<std::string> machines = automation() ? m_machines.target().machines : std::vector<std::string>();
-    SignerChange change = granting() ? SignerChange::grant(*m_request, old ? old->id : std::string(), {m_kind, m_label.trimmed().toStdString(), may(), machines}) : SignerChange::rights(m_account, may(), otherMachines() ? std::optional(machines) : std::nullopt);
+    SignerChange change = granting() ? SignerChange::grant(*m_request, old ? old->id : std::string(), {m_kind, m_label.trimmed().toStdString(), may(), machines}, old) : SignerChange::rights(m_account, may(), otherMachines() ? std::optional(machines) : std::nullopt);
     if (automation()) change = SignerChange::automation(std::move(change), m_machines.text(), doubt());
     emit finished();
     emit wanted(change);

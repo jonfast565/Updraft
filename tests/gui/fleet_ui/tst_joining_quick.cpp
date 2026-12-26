@@ -332,7 +332,7 @@ public:
         KeyRing::use(std::make_unique<KeyRing>(std::make_shared<secret_store::MemoryStore>(), std::string()));
         b.desk()->addMachine();
         UPDRAFT_TRY(b.shown("codeMissing"), 5000);
-        REQUIRE((b.text("codeMissing").contains("signing key") && !b.on("yes")));
+        REQUIRE((b.text("codeMissing").contains("approval key") && !b.on("yes")));
         b.look("new-code-no-key");
         b.click("codeFix");
         UPDRAFT_COMPARE(b.desk()->place(), int(ConsoleDesk::Settings));
@@ -541,7 +541,7 @@ public:
         b.type("settingText", "/bin/zsh");
         b.click("yes");
         UPDRAFT_TRY(b.shown("signSettings"), 10000);
-        UPDRAFT_COMPARE(b.text("signSettings"), QString("Sign for 2 machines…"));
+        UPDRAFT_COMPARE(b.text("signSettings"), QString("Approve for 2 machines…"));
         b.click("signSettings");
         UPDRAFT_TRY(b.shown("toSign"), 10000);
         UPDRAFT_COMPARE(b.settings()->signing()->count(), 1);

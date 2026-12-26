@@ -2,8 +2,8 @@
 
 An agent can install, update and remove the machine's own OS packages, through its package manager, in two ways:
 
-- a signed `packages` command, run once;
-- a **package product**, whose version the signed policy decides, like any other product.
+- an approved `packages` command, run once;
+- a **package product**, whose version the approved policy decides, like any other product.
 
 Both touch only packages that a person let in with a [grant](software-portal.md#grants) (`updraftctl catalog grant NAME --system apt=NAME`), and the machine's owner can turn them off. The operating system's own
 updates are a third thing, with a yes of their own (`os_updates`, [below](#the-operating-systems-own-updates)).
@@ -155,7 +155,7 @@ pause is written and removed in a test key of the registry.
 "products": [{"name": "vm-tools", "package": {"name": "open-vm-tools"}, "health_check": ["/usr/bin/vmware-toolbox-cmd", "-v"]}]
 ```
 
-The signed policy versions it in its own section, because distro versions are not semver:
+The approved policy versions it in its own section, because distro versions are not semver:
 
 ```json
 "packages": {
@@ -170,7 +170,7 @@ The signed policy versions it in its own section, because distro versions are no
 - A channel names one version or `latest` (refresh, then install the newest). There is no staged rollout, recall or
   schedule here: the parser refuses those keys with a reason rather than ignore them.
 - Each policy check compares the target with what is installed. A version the package manager says is older is installed
-  with downgrades allowed, if [a person signed for it](central-control.md#going-back-to-an-older-version). `latest` and a target that keeps failing are tried at most once per check interval.
+  with downgrades allowed, if [a person approved for it](central-control.md#going-back-to-an-older-version). `latest` and a target that keeps failing are tried at most once per check interval.
 - Installs wait for the same gates as any automatic install: pause, the maintenance window, metered connections and the
   product's `install_schedule`. They share the command queue, so only one holds the package lock.
 - A failed health check goes back to the version that was there before. That target is not tried again until the policy

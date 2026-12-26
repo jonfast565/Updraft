@@ -58,9 +58,9 @@ public:
         if (m_action == "show") { std::cout << (current->json.empty() ? std::string("(no catalogue yet)\n") : current->json); return kOk; }
         std::string why;
         if (!(m_trust = TrustOption::find(m_p, published(there), &why))) return fail(why);
-        if (!current->json.empty() && m_action != "resign")
+        if (!current->json.empty() && m_action != "approve-again")
             if (const std::string bad = m_trust->vouched(DocumentKind::Catalog, Right::kSoftware, current->json, current->signature, base::Time::now()); !bad.empty())
-                return fail("the current catalogue does not verify: " + bad + ". If its signer was revoked or replaced, look through it and sign it once more: updraftctl catalog resign");
+                return fail("the current catalogue does not verify: " + bad + ". If its approver was revoked or replaced, look through it and approve it once more: updraftctl catalog approve-again");
         const auto handler = handlers().find(m_action);
         if (handler == handlers().end()) return usage("unknown catalog action '" + m_action + "'");
         if (why = picture(there); !why.empty()) return fail(why);
@@ -77,7 +77,7 @@ private:
 
     std::string place()
     {
-        if (int(m_p.isSet("server")) + int(m_p.isSet("folder")) + int(m_p.isSet("repo")) != 1) return "give one of --server URL (it signs), --folder DIR or --repo owner/repo";
+        if (int(m_p.isSet("server")) + int(m_p.isSet("folder")) + int(m_p.isSet("repo")) != 1) return "give one of --server URL (it approves), --folder DIR or --repo owner/repo";
         m_to.path = m_p.value("path");
         m_to.server = m_p.value("server");
         while (m_to.server.ends_with('/')) m_to.server.pop_back();
@@ -131,7 +131,7 @@ private:
         const auto key = keys::SigningKey::find(m_p.value("key"));
         if (!key.ok()) return key.error;
         const auto now = base::Time::now();
-        if (const std::string bad = m_trust->signingProblem(Right::kGrant, keys::SigningKey::publicKeyOf(key.key), now); !bad.empty()) return "machines would refuse a grant signed with this key: " + bad;
+        if (const std::string bad = m_trust->signingProblem(Right::kGrant, keys::SigningKey::publicKeyOf(key.key), now); !bad.empty()) return "machines would refuse a grant approved with this key: " + bad;
         g.package = arg(0);
         g.number = e.nextNumber(g.package, now);
         g.issued = std::chrono::floor<std::chrono::seconds>(now);
@@ -216,7 +216,7 @@ private:
                  return add(c, x.need(2), Json().set("do", "collection").set("id", x.arg(0)).set("name", x.arg(1)).set("summary", x.m_p.value("summary")).set("packages", list(x.arg(2)))); }},
             {"remove-collection", [](const CatalogEdit &x, const CatalogEditor &, CatalogChanges *c) { return add(c, x.need(1), Json().set("do", "remove-collection").set("id", x.arg(0))); }},
             {"expire", [](const CatalogEdit &x, const CatalogEditor &, CatalogChanges *c) { return x.expire(c); }},
-            {"resign", [](const CatalogEdit &, const CatalogEditor &e, CatalogChanges *c) { return add(c, e.catalog().serial > 0 ? "" : "there is no catalogue to sign", Json().set("do", "resign")); }},
+            {"approve-again", [](const CatalogEdit &, const CatalogEditor &e, CatalogChanges *c) { return add(c, e.catalog().serial > 0 ? "" : "there is no catalogue to approve", Json().set("do", "resign")); }},
         };
         return all;
     }
@@ -229,7 +229,7 @@ private:
         const Json body = Json().set("base", madeFor.empty() ? std::string() : base::Crypto::sha256Hex(madeFor)).set("changes", changes.toJson());
         const auto r = FleetCommand::call(m_to.server, FleetCommand::tokenFor(m_to.server, m_p.value("fleet-token-file")), "POST", "/admin/catalog", body.dump(), &why);
         if (!r) return fail(why);
-        std::cout << "catalogue serial " << (*r)["serial"].asInt() << " signed and published by " << m_to.server << "\n";
+        std::cout << "catalogue serial " << (*r)["serial"].asInt() << " approved and published by " << m_to.server << "\n";
         return kOk;
     }
 
@@ -238,7 +238,7 @@ private:
         const auto key = keys::SigningKey::find(m_p.value("key"));
         if (!key.ok()) return fail(key.error);
         std::string why = m_trust->signingProblem(Right::kSoftware, keys::SigningKey::publicKeyOf(key.key), base::Time::now());
-        if (!why.empty()) return fail("machines would refuse a catalogue signed with this key: " + why);
+        if (!why.empty()) return fail("machines would refuse a catalogue approved with this key: " + why);
         const auto s = editor.finish(key.key, &why);
         if (!s) return fail(why);
         if (why = there.publishCatalog({s->json, s->signature}, *m_trust, m_p.value("message")).why; !why.empty()) return fail(why);
@@ -269,13 +269,13 @@ private:
 CommandLine options()
 {
     CommandLine p("updraftctl catalog", "The software a fleet offers: catalog.json beside channels.json");
-    p.add({"server", "url", "This fleet server signs and publishes, for an admin who is signed in", ""})
+    p.add({"server", "url", "This fleet server approves and publishes, for an admin who is signed in", ""})
         .add({"fleet-token-file", "file", "File (- = standard input) with the token for --server (default: your sign-in)", ""})
         .add({"folder", "dir", "Instead: a folder machines get their updates from", ""})
         .add({"repo", "owner/repo", "Instead: a GitHub repository", ""}).add({"branch", "name", "With --repo", "main"}).add({"token-file", "file", "With --repo: file with a GitHub token, - = standard input (default: $GITHUB_TOKEN, then the saved one)", ""})
         .add({"api", "url", "With --repo: GitHub's address", Destination::kGitHubApi}).add({"message", "text", "With --repo: the commit's message", ""})
         .add({"path", "path", "Where the policy is; the catalogue lies beside it", "channels.json"})
-        .add({"key", "file", "The key to sign with (default: the one saved on this computer)", ""})
+        .add({"key", "file", "The key to approve with (default: the one saved on this computer)", ""})
         .add({"github", "owner/repo", "grant: its releases are there, instead of in the update folder", ""})
         .add({"vendor-installer", "", "grant: the vendor's own installer may run, not only Updraft packages", ""})
         .add({"vendor-host", "host", "grant: its downloads may come from here (repeatable)", "", {}, true})
@@ -288,7 +288,7 @@ CommandLine options()
         .add({"tags", "a,b", "Words to find it by", ""}).add({"platforms", "a,b", "Only for these, e.g. windows-x64", ""}).add({"audience", "a,b", "Only for these host groups", ""})
         .add({"listed", "on|off", "People see it (default: on)", ""}).add({"approval", "on|off", "People have to ask for it (default: off)", ""}).add({"removable", "on|off", "People may remove it (default: on)", ""})
         .add({"parent", "id", "category: it belongs under this one", ""})
-        .positionals(1, 4, "show | grant PACKAGE | withdraw PACKAGE | set PACKAGE | remove PACKAGE | category ID NAME | remove-category ID | collection ID NAME [PACKAGE,...] | remove-collection ID | expire DAYS|never | resign");
+        .positionals(1, 4, "show | grant PACKAGE | withdraw PACKAGE | set PACKAGE | remove PACKAGE | category ID NAME | remove-category ID | collection ID NAME [PACKAGE,...] | remove-collection ID | expire DAYS|never | approve-again");
     TrustOption::add(&p);
     return p;
 }

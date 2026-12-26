@@ -1,7 +1,7 @@
 # Updraft
 
 Cross-platform (Windows / macOS / Linux, and the agent on [Haiku](docs/haiku.md)) software updater built on Qt 6 / C++20.
-GitHub Releases, or any static HTTPS host or folder, is the distribution source; a signed `channels.json`
+GitHub Releases, or any static HTTPS host or folder, is the distribution source; an approved `channels.json`
 is the control plane for pushing, staging and recalling versions.
 
 ## Apps
@@ -9,11 +9,11 @@ is the control plane for pushing, staging and recalling versions.
 | App | What it is |
 |---|---|
 | `updraftd` / `updraft` | the update agent (daemon) and its tray / menu-bar app |
-| `updraft-fleet` | the fleet console: machines, telemetry, compliance, and signed software pushes ([docs/fleet-console.md](docs/fleet-console.md)) |
-| `updraft-packager` | makes packages and signed releases out of any file: installer, `.dmg`, app, archive, script or folder ([docs/packager.md](docs/packager.md)); also a part of the fleet console |
+| `updraft-fleet` | the fleet console: machines, telemetry, compliance, and approved software pushes ([docs/fleet-console.md](docs/fleet-console.md)) |
+| `updraft-packager` | makes packages and approved releases out of any file: installer, `.dmg`, app, archive, script or folder ([docs/packager.md](docs/packager.md)); also a part of the fleet console |
 | `updraft-ide` | writes installer scripts and designs their pages, with a preview and a build ([docs/ide.md](docs/ide.md)); also a window of the fleet console |
-| `updraftfleetd` | collects agent reports, relays commands that people sign (it cannot forge one) and, with an account of its own, signs versions and rollouts for signed-in admins |
-| `updraftctl` | the publisher's CLI: build packages, sign and edit policy, `fleet machines|compliance|push` |
+| `updraftfleetd` | collects agent reports, relays commands that people approve (it cannot forge one) and, with an account of its own, approves versions and rollouts for signed-in admins |
+| `updraftctl` | the publisher's CLI: build packages, approve and edit policy, `fleet machines|compliance|push` |
 
 ## Build and test
 
@@ -43,7 +43,7 @@ still untested (see "Not verified" below).
 | M3 platform ops + wizard | registry, shortcuts, services, file associations, Add/Remove Programs, Windows env via the registry; `updraft-setup` (wizard, `/S` silent mode, SFX, uninstaller, elevation) |
 | M4 agent | `updraftd` (poll, verify, resolve, download, install, health check + auto-rollback, crash recovery, package cache), JSON-lines IPC, launchd/systemd unit generation, `--daemonize` |
 | M5 GUI | `updraft` tray/menu-bar app (`QSystemTrayIcon`, window fallback when there is no tray), products / live progress / history, embedded-agent mode |
-| M6 publisher | `updraftctl cert`, `release create`, `policy promote/rollout/recall/pin/override`, `verify` (policy edits are signed and can be pushed through the contents API) |
+| M6 publisher | `updraftctl cert`, `release create`, `policy promote/rollout/recall/pin/override`, `verify` (policy edits are approved and can be pushed through the contents API) |
 | M7 hardening | maintenance windows, metered-network deferral, bandwidth cap, proxy, durable (fsync) journal backups, mutation-fuzz tests for every parser |
 | Windows installers | `.exe` and `.msi` for the agent, the fleet console and the fleet server, behind `-DUPDRAFT_WINDOWS_INSTALLER=ON` (see below) |
 
@@ -83,7 +83,7 @@ still untested (see "Not verified" below).
 | `libs/desk`, `libs/desk_net`, `libs/desk_relay` | screen sharing, control and macros (std C++; [docs/desktop.md](docs/desktop.md)): the `Desktop` interface with its macOS, Windows, X11 and Wayland backends, codecs, sessions and macro player / both ends' connection to the relay (WebSocket, server-sent events or long polling) / the fleet server's relay |
 | `libs/publish` | manifest builder, policy editor (promote / rollout / recall / pin), GitHub write client, uploads to a fleet server |
 | `libs/pictures` | pictures without Qt (libpng): reads PNG, `.icns` and `.ico`, makes the two files of a catalogue icon |
-| `libs/packager` | what a file of any kind is, and the package made of it (std C++): recogniser, recipe, `.upkg` / `.dmg` / signed release |
+| `libs/packager` | what a file of any kind is, and the package made of it (std C++): recogniser, recipe, `.upkg` / `.dmg` / approved release |
 | `libs/packager_ui`, `apps/updraft-packager` | the packager: its Qt Quick window, also a pane of the fleet console, and the app around it |
 | `libs/ide_ui`, `apps/updraft-ide` | the script IDE (its Qt Quick window, also opened by the fleet console) and the app around it |
 | `libs/code_edit` | the text editor for scripts (QML module `Updraft.Code`): highlighting, completion, problems, find and replace; the script editor, the rules and the IDE share it |
@@ -96,22 +96,22 @@ still untested (see "Not verified" below).
 | `apps/updraft` | tray / menu-bar app + main window |
 | `libs/fleet` (rules) | compliance rules as JSON or as the typed [rule language](docs/rule-language.md): schema, strict parser, completion |
 | `libs/notify` | desktop notifications decided in one place (`notify::Gate`, standard C++): categories, mute, de-duplication, a rate cap, grouping; the Qt `Notifier` (in `ui_style`) wraps it; delivered by `ui_style::TraySink` (system tray: native on macOS and Windows, D-Bus on Linux) |
-| `libs/legacy`, `apps/updraft9x`, `apps/updraft-macos9`, `apps/updraft-macosx` | small clients for [old systems](docs/old-systems.md): Windows 3.1 to Me, NT 3.1 to 8.1, System 6 to Mac OS 9 (68K and PowerPC), Mac OS X on PowerPC and Intel. They read a signed update folder (also over HTTPS, HTTP and gopher), install Updraft packages and run installers and scripts, on Macs also install applications from `.sit` and `.dmg`, each with a window of its system's own controls; no Qt |
+| `libs/legacy`, `apps/updraft9x`, `apps/updraft-macos9`, `apps/updraft-macosx` | small clients for [old systems](docs/old-systems.md): Windows 3.1 to Me, NT 3.1 to 8.1, System 6 to Mac OS 9 (68K and PowerPC), Mac OS X on PowerPC and Intel. They read an approved update folder (also over HTTPS, HTTP and gopher), install Updraft packages and run installers and scripts, on Macs also install applications from `.sit` and `.dmg`, each with a window of its system's own controls; no Qt |
 | `apps/updraft-icongen` | build-time helper: renders the brand mark into `Updraft.icns` (macOS bundle icon); `--preview <png>` draws every glyph |
 | `apps/updraft-setup` | installer runtime (wizard or `/S` silent), also the SFX stub and the uninstaller |
-| `apps/updraft-activation-server` | license activation server for installers that use `Activation` (signed answers, seats, expiry, revocation; admin and fault-injection API for tests; links no Qt) |
-| `libs/fleet` | fleet model: presence (online/stale/offline), compliance rules + engine, signed agent commands (Ed25519), who may sign them, second signatures and their review |
-| `libs/rollout` | staged rollouts: the plan file, who is in each ring, and the state machine that says whether the next ring may be signed (std C++, no I/O); `libs/publish` signs a ring and stores the plans |
+| `apps/updraft-activation-server` | license activation server for installers that use `Activation` (approved answers, seats, expiry, revocation; admin and fault-injection API for tests; links no Qt) |
+| `libs/fleet` | fleet model: presence (online/stale/offline), compliance rules + engine, approved agent commands (Ed25519), who may approve them, second approvals and their review |
+| `libs/rollout` | staged rollouts: the plan file, who is in each ring, and the state machine that says whether the next ring may be approved (std C++, no I/O); `libs/publish` approves a ring and stores the plans |
 | `libs/results` | what a push came to on every machine together: outcomes, groups of equal output, a table of values, text/CSV/JSON (std C++; the console and `updraftctl` share it) |
 | `apps/updraft-fleet-server` | collects agents' job reports, snapshots and telemetry (SQLite); answers `updraftctl fleet status` and the fleet console API |
 | `libs/fleet_client` | async client for the fleet server's admin API on `io::HttpClient` (https, or http on localhost only; polls, caches, reports connection problems; std C++) |
 | `libs/accounts` | who may use the fleet server's admin API: accounts, roles and the endpoint table, sessions, limits, sign-in by password (Argon2id, TOTP) or through an OpenID Connect provider (std C++). See [docs/accounts.md](docs/accounts.md) |
 | `libs/certs` | X.509 certificates with Ed25519 keys: makes the root, issues and checks the others, edits the trust file (std C++, OpenSSL) |
 | `libs/fleet_setup` | a new fleet on this computer: its keys, trust file, first admin and server, started as a service (std C++) |
-| `libs/keys` | the signing key saved on a person's computer and the fleet it works for (root certificate, trust file); the one place that finds a key: a file, `UPDRAFT_SIGNING_KEY` or the saved one (std C++) |
-| `libs/secret_store` | keeps the console's and `updraftctl`'s session and signing keys in the macOS Keychain, the Windows Credential Manager or the Linux Secret Service (std C++; only macOS has been compiled) |
+| `libs/keys` | the approval key saved on a person's computer and the fleet it works for (root certificate, trust file); the one place that finds a key: a file, `UPDRAFT_APPROVAL_KEY` or the saved one (std C++) |
+| `libs/secret_store` | keeps the console's and `updraftctl`'s session and approval keys in the macOS Keychain, the Windows Credential Manager or the Linux Secret Service (std C++; only macOS has been compiled) |
 | `libs/fleet_ui` | the fleet console's Qt Quick windows (QML module `Updraft.Fleet`): what they show and allow are C++ models; `QtFleetClient` gives them the client's signals and QJson |
-| `apps/updraft-fleet` | the fleet console (`--server URL`, then sign in): machines, software, rollouts, scripts, compliance; commands are signed locally with that person's key |
+| `apps/updraft-fleet` | the fleet console (`--server URL`, then sign in): machines, software, rollouts, scripts, compliance; commands are approved locally with that person's key |
 | `tools/vscode-uds` | VS Code extension for `.uds`: generated highlighting, `lint --json` diagnostics |
 | `installer/` | the Windows installers: `<product>.uds.in` scripts for the `.exe` files and `<product>.wxs` WiX sources for the `.msi` files |
 | `docs/uds-grammar.md` | language reference and runtime semantics |
@@ -159,13 +159,13 @@ CI (`.github/workflows/ci.yml`) uses `install-qt-action` for Qt and vcpkg for li
 
 ## Key rules
 - Signatures are detached Ed25519 over the **raw bytes** of `manifest.json` / `channels.json`; verify before parsing.
-- A machine is set up with the fleet's root certificate only. `trust.json`, signed by the root, says whose key may sign what: [docs/central-control.md](docs/central-control.md).
+- A machine is set up with the fleet's root certificate only. `trust.json`, approved by the root, says whose key may approve what: [docs/central-control.md](docs/central-control.md).
 - Policy `serial` is monotonic; the state DB refuses older serials and same-serial content changes.
 - Rollout bucket = first 4 bytes of SHA-256(`machine:product:version`) mod 100 — stable across runs and OSes.
 - Redirects are followed manually; the `Authorization` header never leaves the API origin (GitHub asset downloads redirect to object storage).
 - Downloads land in `<dest>.part` and are renamed only after size and SHA-256 match. Auth headers are never persisted; on resume a request factory re-adds them.
 - Resolution precedence: machine pin > host-group pin > platform override > channel (+ staged rollout); recalled versions are never targeted.
-- An older version than the machine has needs a person's signature: on the policy, or on a [step-back](docs/central-control.md#going-back-to-an-older-version) inside it when the fleet server signs.
+- An older version than the machine has needs a person's approval: on the policy, or on a [step-back](docs/central-control.md#going-back-to-an-older-version) inside it when the fleet server approves.
 
 ## UDS in 30 seconds
 ```bash
@@ -179,19 +179,19 @@ sandbox exactly (the test suite fails each op in turn and compares full director
 
 ## Running it
 ```bash
-# once: the fleet's root (its key belongs offline), and a certificate for each person who signs (docs/signing-keys.md)
+# once: the fleet's root (its key belongs offline), and a certificate for each person who approves (docs/approval-keys.md)
 updraftctl cert root "Acme"
 updraftctl cert request alex            # on Alex's computer; the key goes into its key store, so every --key below can be left out
 updraftctl cert issue alex.csr --may policy,release,commands --label "Alex" --root root.pem --root-key root.key --trust trust.json
 # publish trust.json and trust.json.sig beside channels.json; then say which fleet this computer works for
 updraftctl fleet trust root.pem
-# per release: sign a manifest and upload packages (+ manifest + .sig) to GitHub (token from $GITHUB_TOKEN, or saved once: updraftctl key github)
+# per release: approve a manifest and upload packages (+ manifest + .sig) to GitHub (token from $GITHUB_TOKEN, or saved once: updraftctl key github)
 updraftctl release create --repo acme/app dist/app-1.4.2-*.upkg
-# control plane: staged rollout, then recall (edits channels.json, bumps the serial, signs, pushes)
+# control plane: staged rollout, then recall (edits channels.json, bumps the serial, approves, pushes)
 updraftctl policy promote acme-app 1.4.2 --rollout 10 --repo acme/policy --push
 updraftctl policy rollout acme-app 100       --repo acme/policy --push
 updraftctl policy recall  acme-app 1.4.2     --repo acme/policy --push
-updraftctl policy expire  30                 --repo acme/policy --push   # days (a new policy: 90), or never; each signing renews it
+updraftctl policy expire  30                 --repo acme/policy --push   # days (a new policy: 90), or never; each approving renews it
 # scheduling and pre-download (policy format 2): download now, install at a time, announce the next version, rings by host group
 updraftctl policy promote acme-app 2.0.0 --rollout 10 --install-at 2026-12-20T02:00 --predownload on … 
 updraftctl policy next acme-app 2.1.0 …          # fetched and held everywhere, not yet anyone's target ("-" removes it)
@@ -215,12 +215,12 @@ updraftctl fleet init --policy-repo acme/policy --root root.pem --product acme-a
 updraftfleetd --port 8444 --data fleet.sqlite --admin-token-file FILE [--tls cert.pem --tls-key key.pem]
 # --tls: a PEM certificate chain and a PEM key (RSA or EC), served with OpenSSL 3 (TLS 1.2 and 1.3)
 # the fleet server links no Qt; SIGINT / SIGTERM stop it cleanly
-# hand out a signed update folder to agents at /updates/, for old systems also over plain HTTP and gopher (docs/old-systems.md):
+# hand out an approved update folder to agents at /updates/, for old systems also over plain HTTP and gopher (docs/old-systems.md):
 #   --updates /srv/updates [--updates-port 8080 --gopher-port 70 --updates-bind 192.0.2.10]
-# take signed releases and pictures for that folder over the network (docs/software-portal.md#sending-releases-to-the-fleet-server):
+# take approved releases and pictures for that folder over the network (docs/software-portal.md#sending-releases-to-the-fleet-server):
 #   --updates /srv/updates --root root.pem --updates-upload [--updates-limit 100]
-# let it sign versions and rollouts for signed-in admins (docs/central-control.md): it makes its key and asks for a certificate
-#   --updates /srv/updates --root root.pem --sign-as server-berlin --sign-keys /var/lib/updraft/signer
+# let it approve versions and rollouts for signed-in admins (docs/central-control.md): it makes its key and asks for a certificate
+#   --updates /srv/updates --root root.pem --approve-as server-berlin --approval-keys /var/lib/updraft/approver
 # let AI clients with the right access key run commands without a person, on the machines the root names (docs/mcp.md#commands-without-a-person):
 #   --mcp --updates /srv/updates --root root.pem --automate-as bot-berlin --automate-keys /var/lib/updraft/automation
 # machines join with a code and prove themselves with a key of their own; most settings then come from the console (docs/central-control.md#machines)
@@ -229,7 +229,7 @@ updraftd enrol --code CODE [--server URL --root ROOT.pem]          # on the mach
 updraftctl fleet enrolled | vouch | vouch ID --name NAME | shut-out ID | join-again ID --server https://fleet.example.com
 updraftctl fleet settings set --group kiosks terminal.enabled=false install_mode=auto --server https://fleet.example.com
 #   --old-clients-port 8081 on the server lets Windows 3.1 to 8.1, System 6 to Mac OS 9 and old Mac OS X join too (docs/old-systems.md)
-updraftctl cert status --server https://fleet.example.com                                    # who may sign, until when, what waits
+updraftctl cert status --server https://fleet.example.com                                    # who may approve, until when, what waits
 updraftctl cert renew  --server https://fleet.example.com --root root.pem --root-key root.key   # every waiting renewal, about four times a year
 # each person signs in with an account of their own (docs/accounts.md); the first one is made on the server's machine:
 updraftfleetd user add alice --role admin --data fleet.sqlite
@@ -324,14 +324,14 @@ verified"). The `format` key is only written when a new key is used.
 localhost, or `file:` (a mirror folder, for air-gapped machines and tests). Layout:
 `<url>/<policy_path>` (+`.sig`), `<url>/releases/<product>/<tag>/index.json`, the release's assets beside it.
 `index.json` lists the assets (static hosts cannot list folders); everything that matters is still checked against the
-signed manifest, so a tampered `index.json`, package or manifest is refused. Asset names are validated and their URLs
+approved manifest, so a tampered `index.json`, package or manifest is refused. Asset names are validated and their URLs
 are always built from `url`; `authorization` is sent as the `Authorization` header only to that origin, never to a
 redirect elsewhere. Only that one header is supported: no S3 SigV4 or pre-signed URLs per asset (serve a public or
 token-gated HTTPS front instead). `updraftctl release create --to dir:PATH` writes the layout (packages and deltas first,
 the manifest last) and prints the next steps.
 
 **Fleet reports.** Off by default. With `"report": {"url": "https://fleet.example.com/v1/report"}` and a code (`updraftd enrol`, or `enrol_code` in the config, which is used once) the machine
-joins that server: it makes a key of its own, and signs everything it sends with it. At each check it then asks the server whether there is something for it, and says with which settings it runs:
+joins that server: it makes a key of its own, and proves with it who sent each report. At each check it then asks the server whether there is something for it, and says with which settings it runs:
 their numbers, which ones could not be used and why, and its `locks` (`settings_seen`). While `system.apply` isn't `off`, it also says how [the operating system's settings](docs/system-settings.md) stand: names, states and reasons, no values. The agent also `POST`s a small report after every job that ends (succeeded, failed, rolled back, cancelled, held for approval):
 a machine id hashed with the root certificate's key (not the machine id itself, and not comparable across fleets),
 platform, agent version, product, from/to version, channel, kind, automatic or not, outcome, rollback flag, time and an
@@ -358,7 +358,7 @@ under (`machine.hypervisor`: vmware, qemu, apple, hyperv, virtualbox, none or un
 (`machine.guest_tools`: running, absent or unknown). With `os_packages` on it adds `os.package_manager` and
 `package.<name>.version` for each system package the fleet's catalogue allows, or `package.<name>.state` (`absent` or `unknown`) when there is no
 version. Rules can check these against [known vulnerabilities](docs/vulnerabilities.md). With `vms` on it adds `vms.count` and, for up to 16
-VMs that signed commands made there, `vm.<name>`: what the agent last did to it (`created`, `started`, `stopped`,
+VMs that approved commands made there, `vm.<name>`: what the agent last did to it (`created`, `started`, `stopped`,
 `suspended`, `resumed`, `reverted`, or `unknown`), never the hypervisor's id or the VM's path. `vms.on.<hypervisor>` names the VMs on it, `vms.networks` and
 `vms.templates` the names the owner gave those (not what is behind them), `vms.images` those of disk images, and with `vms.copy_any` on `vms.others.<hypervisor>` the names of up to 32 VMs that the host has besides. For the same VMs `vmsnaps.<name>`
 is how many snapshots the VM had when the agent last did snapshot work (or `unknown`, `off`, `unsupported`), and
@@ -369,9 +369,9 @@ shows the hashed id and host groups only. A machine that joins with a code has i
 console's settings file write it too), and the name then goes with the state report as well; set it to `false` to keep it to yourself. `updraftfleetd` keeps the latest facts per machine plus a short numeric
 history (500 points per metric) and serves the console: `GET /admin/machines` (`?facts=1`: with what each machine reported about itself), `GET /admin/machines/<id>[?history=<metric>]`,
 `GET|PUT /admin/rules` and `GET /admin/compliance`; the console draws CPU and memory sparklines from the history
-and a disk pie from the latest facts. `GET /admin/jobs[?machine=<id>]` lists what signed commands ran (state, exit code,
+and a disk pie from the latest facts. `GET /admin/jobs[?machine=<id>]` lists what approved commands ran (state, exit code,
 checks, interpreter) and `GET /admin/commands/<id>/script` returns a run-script's text as the server stored it; the
-server cannot verify it (it holds no key), so the console says whether the text is one it signed itself or only the server's copy.
+server cannot verify it (it holds no key), so the console says whether the text is one it approved itself or only the server's copy.
 Compliance rules (`libs/fleet`) are admin-edited
 `{id, title, fact, op, value, host_group?}` with `eq ne lt le gt ge version_ge version_lt present absent`; agents report
 facts, never verdicts, and a fact the machine did not report is **Unknown**, never a pass. Machines are Online, Stale (3 check
@@ -387,9 +387,9 @@ Health comes from `diskutil` on macOS, from Windows' own judgement (`MSFT_Physic
 `volume.<name>.used_percent`, and for every machine at once `disks.fullest_percent` and `disks.failing`. Switched off, the server forgets it.
 
 **Local accounts.** `"report": {"accounts": true}` (off by default: these are people's names) sends the accounts people can sign in with: name, whether it is locked, whether it is an administrator, last sign-in. Rules can ask for
-`accounts.admins` and `accounts.enabled`. `"accounts": {"enabled": true}` (off by default, protected) lets a signed `local-account` command lock and unlock one or give and take administrator rights; never root's, the agent's own
+`accounts.admins` and `accounts.enabled`. `"accounts": {"enabled": true}` (off by default, protected) lets an approved `local-account` command lock and unlock one or give and take administrator rights; never root's, the agent's own
 or the last administrator's, and never with a password. See [docs/local-accounts.md](docs/local-accounts.md).
-**Automation.** `"automation": {"enabled": true}` (off by default, protected) lets commands run here that no person signed, from an account the root made for that and for this machine: [docs/central-control.md](docs/central-control.md#automation).
+**Automation.** `"automation": {"enabled": true}` (off by default, protected) lets commands run here that no person approved, from an account the root made for that and for this machine: [docs/central-control.md](docs/central-control.md#automation).
 What they may do still has its own switches, such as `scripts.enabled`.
 **Self-service.** What whoever sits at a machine can do: [docs/self-service.md](docs/self-service.md). `"self_service": {"help": true}` (off by default) lets them ask for help, and only when they do, the subject, their note, the problems they ticked and,
 for administrator rights, their account's name and reason go to the server. A machine that gives administrator rights for a time (`"accounts": {"enabled": true}`, off by default) sends each time with the account, how long, who allowed it and the reason: whoever answers for the fleet has to see it.
@@ -476,8 +476,8 @@ token in that file: machines by presence, verdicts per rule, machines per produc
 database's size and the server's version. Totals only: no machine ids, names, groups, tags or notes; rule ids, product names and versions
 are in it. The token opens nothing else and no other token opens `/metrics`. An answer is kept for 15 seconds. A scrape config and three alerts are in
 [examples/prometheus](examples/prometheus).
-**Signed commands (fast push).** `"report": {"commands": true}` lets the fleet server's reply to each report carry commands
-(`check-now`, `pause`, `resume`, `install <product>@<version>`, `rollback`). A person signs them locally
+**Approved commands (fast push).** `"report": {"commands": true}` lets the fleet server's reply to each report carry commands
+(`check-now`, `pause`, `resume`, `install <product>@<version>`, `rollback`). A person approves them locally
 (`libs/fleet` `CommandSigner`; the server cannot forge one) and posts the envelope to `POST /admin/commands`; agents poll at each
 check, so delivery takes up to one `check_interval_minutes`. An agent verifies the signature, that its account may sign this, then expiry,
 a strictly increasing serial and the target (all machines, machine ids or host groups), runs it through the normal engine
@@ -487,21 +487,21 @@ outlive the policy: the next check returns the machine to the policy's target, s
 `GET /admin/commands` lists commands with applied/refused/failed counts.
 
 **Staged rollouts.** `updraftctl fleet rollout` and the console's Rollouts page take a new version, a script or an OS packages
-job through rings, for example 5%, then 25% after 4 healthy hours, then everyone. A ring advances only when someone signs it;
+job through rings, for example 5%, then 25% after 4 healthy hours, then everyone. A ring advances only when someone approves it;
 the server keeps no plan and never advances one. `GET /admin/rollout?product=&version=&after=` (or `?commands=a,b`, admin token)
 gives each machine's latest reported outcome, nothing the agents did not already send. Version rollouts need the agents'
 `report.url` with `state` on (the default); script and package rollouts need `report.commands` as well.
 See [docs/fleet-console.md](docs/fleet-console.md#staged-rollouts).
-**Who may sign, and two people.** Each account in the trust file has its own rights, such as `command:run-script`, and may be limited to
-some machines. `require_cosign` in that file names the actions that need two people. Both signatures cover the same bytes (target, expiry, serial and
-the need for two included). The first person pushes with `--cosign`, a second one approves it (`updraftctl fleet pending`, `fleet cosign ID`,
-`fleet decline ID`, or the console's Rollouts page). Refusals are `no-trust-file`, `unknown-key`, `certificate-ended`, `clock-wrong`, `bad-signature`,
-`not-allowed`, `cosign-missing`, `serial-ahead` and `automation-off`. Results carry the fingerprints of the keys that signed, never the names.
-What to do when a key is lost or stolen: [docs/signing-keys.md](docs/signing-keys.md#when-a-key-is-lost-or-stolen).
+**Who may approve, and two people.** Each account in the trust file has its own rights, such as `command:run-script`, and may be limited to
+some machines. `require_cosign` in that file names the actions that need two people. Both approvals cover the same bytes (target, expiry, serial and
+the need for two included). The first person pushes with `--two-people`, a second one approves it (`updraftctl fleet pending`, `fleet approve ID`,
+`fleet deny ID`, or the console's Rollouts page). Refusals are `no-trust-file`, `unknown-key`, `certificate-ended`, `clock-wrong`, `bad-signature`,
+`not-allowed`, `cosign-missing`, `serial-ahead` and `automation-off`. Results carry the fingerprints of the keys that approved, never the names.
+What to do when a key is lost or stolen: [docs/approval-keys.md](docs/approval-keys.md#when-a-key-is-lost-or-stolen).
 
-**Scripts (`run-script`).** A signed command can carry a script (sh, bash, zsh, PowerShell, cmd, Python, Perl, Ruby, Node.js or AppleScript:
+**Scripts (`run-script`).** An approved command can carry a script (sh, bash, zsh, PowerShell, cmd, Python, Perl, Ruby, Node.js or AppleScript:
 [the table](docs/fleet-console.md#script-languages); at most 48 KiB) with arguments, a time limit (up to 4 hours) and named checks: `exit-code N`, `output-contains TEXT`,
-`file-exists /abs/path` and `program /abs/path [args]` (passes on exit 0). The body travels inside the signed payload, so the
+`file-exists /abs/path` and `program /abs/path [args]` (passes on exit 0). The body travels inside the approved payload, so the
 relay cannot change it. An agent runs one only with `"scripts": {"enabled": true, "interpreters": ["sh"], "max_output_kib": 1024}`
 (off by default, refused with `scripts-off` or `interpreter`; a listed one that is not installed is refused with a code that names it, such as
 `no-perl`). It runs one script at a time, without a shell, in a scrubbed
@@ -510,26 +510,26 @@ to `max_output_kib` (beyond that it is counted, not sent, and the result says `t
 exit code is 0 and every check passes, otherwise `failed` with `exit`, `check`, `timeout`, `cancelled`, `crash` or `start`.
 With `--at 03:00 --on mon,fri --until 2027-03-01`, `--every 60 --until …` or `--when "the last business day at 18:00" --until …` ([days in words](docs/schedule-rules.md); console: **On a schedule**) the command leaves the script on the machine, which runs it at those times in its own
 local time, for at most 366 days. A machine that was off runs it when it is back, within `--catch-up` minutes. Every run has a result and output of its own (`updraftctl fleet runs --command ID`,
-`GET /admin/commands/<id>/runs`), and the signer's right is checked again before each. **Stop**, **Pause** and **Resume** work on it as on a running job.
+`GET /admin/commands/<id>/runs`), and the approver's right is checked again before each. **Stop**, **Pause** and **Resume** work on it as on a running job.
 Output can contain anything the script prints, so only enable scripts on machines whose output you may collect.
-Only the machines it is for and whoever signs it can read a script and its output, not the fleet server; that needs a machine whose key somebody vouched for.
+Only the machines it is for and whoever approves it can read a script and its output, not the fleet server; that needs a machine whose key somebody vouched for.
 Refusals are `clear-text` (somebody could have read it on the way) and `sealed-key`. See [docs/encrypted-scripts.md](docs/encrypted-scripts.md).
 `GET /admin/commands/<id>/machines` gives each machine's result and checks; `GET /admin/commands/<id>/output?machine=&after=`
-pages the output. `GET /admin/commands/<id>/envelope` gives the signed command back as it was sent (operators only; recorded as `envelope-read`), so
+pages the output. `GET /admin/commands/<id>/envelope` gives the approved command back as it was sent (operators only; recorded as `envelope-read`), so
 the console can check its signature and push it again.
 
 **Messages (`message`).** `updraftctl fleet push --action message --title "Printer moved" --text "…" [--urgent]`, or **Send…** in the console, shows a text to the people at the machines, with the
-name of who signed it. It has no links and no formatting. An urgent one stays in a window until somebody closes it. The result is `queued` until somebody saw it, then `shown`; `not-shown` when nobody did
+name of who approved it. It has no links and no formatting. An urgent one stays in a window until somebody closes it. The result is `queued` until somebody saw it, then `shown`; `not-shown` when nobody did
 before the command expired. `"messages": {"enabled": false}` refuses them (`messages-off`). The fleet server can read a message.
 
-**Downloads (`fetch`).** A signed command can name a file to download (an ISO, a disk image): its file name, an
+**Downloads (`fetch`).** An approved command can name a file to download (an ISO, a disk image): its file name, an
 https address (or plain http to the machine itself), its SHA-256 and its size, up to 64 GiB. An agent takes one only with
 `"downloads": {"enabled": true, "hosts": ["mirror.example.com"], "dir": "/srv/isos", "max_gib": 64}` (off by default; `dir`
 defaults to `<state_dir>/downloads`); otherwise it refuses with `downloads-off`, `host` (the address, or any redirect, is
 not on `hosts`) or `size`. A fetch that arrives while another downloads waits its turn: its result is `queued` (counted
 as running) until it starts, up to 32 waiting, then `busy`. The queue survives a restart. The command names only the file, never a folder. The file
 is downloaded with a download manager of its own (no update-source credentials, never in the way of an update), resumed
-after a restart, throttled by `max_bytes_per_sec`, and checked against the signed hash before it takes its name. A file of
+after a restart, throttled by `max_bytes_per_sec`, and checked against the approved hash before it takes its name. A file of
 that name already there is kept: `present` when it is the same file, `exists` (failed) when it is another. Other failures
 are `hash`, `size`, `host`, `network`, `io` and `disk` (it needs the file's size plus 1 GiB free). Progress lines come back
 as the command's output, so `fleet output --command ID --follow` and the console follow it. A fetch is an explicit request:
@@ -539,7 +539,7 @@ like a manual install it does not wait for the maintenance window or a metered c
 **Network boot (`netboot`).** An agent on a lab host can be the lab network's boot server. It runs dnsmasq for DHCP
 and TFTP and serves iPXE scripts, kernels, initrds, ISOs and installer answer files (Ubuntu autoinstall, Debian preseed,
 RHEL-family kickstart) to UEFI and BIOS machines. Everything about the network is the owner's, in `"netboot"` (off by
-default; the system agent only, unless `"dhcp"` is `"none"` or `"helper"`: then a small [boot helper](docs/netboot.md#an-agent-that-is-not-root-the-boot-helper) runs dnsmasq as root). A signed `netboot` command carries the profiles: MAC, host name,
+default; the system agent only, unless `"dhcp"` is `"none"` or `"helper"`: then a small [boot helper](docs/netboot.md#an-agent-that-is-not-root-the-boot-helper) runs dnsmasq as root). An approved `netboot` command carries the profiles: MAC, host name,
 kind, the kernel and initrd (and Ubuntu's ISO) as files in the downloads folder pinned by SHA-256, extra kernel arguments
 and the answer file. Each listed machine installs once. When its installer calls `{{done_url}}`, it and every unlisted
 machine boot their local disks. The command is applied when every machine called back, and fails with `timeout` when it
@@ -554,7 +554,7 @@ share of the ISO's contents named in the owner's `netboot.windows` (`wimboot_arm
 [docs/windows.md](docs/windows.md). Proxmox VE does too (`"kind": "proxmox"`), and its agent can then make VMs there. With
 `"dhcp": "proxy"` the boot server works beside a router that keeps handing out the addresses.
 
-**OS packages (`packages`).** A signed `packages` command installs, updates or removes OS packages through the machine's
+**OS packages (`packages`).** An approved `packages` command installs, updates or removes OS packages through the machine's
 package manager (apt, dnf, yum, zypper, brew, winget, pkgman): `{"op": "install", "packages": [{"name": "htop", "version": "3.3.0-4"}]}`.
 What may be named is what a person let in with a grant ([docs/software-portal.md](docs/software-portal.md)); the owner can turn it off with `"os_packages": {"enabled": false}` or `"remove": false`
 (`{"op": "upgrade"}`, every waiting update, goes past the grants and needs `"upgrade": true`; with names it updates those where they are installed).
@@ -563,21 +563,21 @@ What may be named is what a person let in with a grant ([docs/software-portal.md
 `release-updates` hold updates back until a day and let them go (`"os_updates": {"hold": true}`). The result is what the package manager says is installed afterwards, not what the tool printed. Refusals
 are `packages-off`, `not-granted`, `remove-off`, `upgrade-off`, `os-updates-off`, `no-manager`, `needs-system` (apt, dnf and zypper run as root) and
 `needs-user` (brew never runs as root), and on Windows `windows-only`, `hold-off`, `hold-ended`, `hold-too-long` and `updates-held`; failures are `locked`, `exit`, `timeout`, `missing`, `health`, `output`, `restart-needed`, `managed` and `not-offered`. Commands run one at
-a time (`queued` while one runs). A package product follows the signed policy's `"packages"` section (one version string or
+a time (`queued` while one runs). A package product follows the approved policy's `"packages"` section (one version string or
 `"latest"` per channel, pins and platform overrides, no rollout) and goes back to the version before when its health check
 fails (`rollback-unavailable` when the repositories no longer have it). See [docs/packages.md](docs/packages.md).
 
-**Restarts (`restart`).** A signed `restart` command restarts a machine whose owner turned it on with `"restart": {"enabled": true,
+**Restarts (`restart`).** An approved `restart` command restarts a machine whose owner turned it on with `"restart": {"enabled": true,
 "defer_hours": 8, "warn_minutes": 10, "window": {...}}`. The person at it is warned and can put it off within `defer_hours`; it never
 interrupts an install, and is `applied` only once the machine was seen to start again. See [docs/restarts.md](docs/restarts.md).
 
-**Files (`collect`).** A signed `collect` command brings back files its owner listed: `"collect": {"enabled": true, "entries":
-{"nginx": ["/var/log/nginx/*.log"]}, "max_kib": 2048}`. The command names an entry, never a path. The files are sealed to the signing
+**Files (`collect`).** An approved `collect` command brings back files its owner listed: `"collect": {"enabled": true, "entries":
+{"nginx": ["/var/log/nginx/*.log"]}, "max_kib": 2048}`. The command names an entry, never a path. The files are sealed to the approving
 key, so the fleet server cannot read them; it sees the entry names, the number of files and their size. With `"telemetry"` the
 agent reports the names of the lists (`collect.lists`). It can also bring a picture of what a VM's screen shows, when the owner set
 `"vms": {"pictures": true}`. See [docs/collect.md](docs/collect.md).
 
-**Virtual machines (`vm`).** An agent with VMware Fusion, UTM, Tart, libvirt, Hyper-V, VirtualBox, plain QEMU on a Mac or a Proxmox VE server can create, start, stop, suspend, resume and delete VMs from a signed
+**Virtual machines (`vm`).** An agent with VMware Fusion, UTM, Tart, libvirt, Hyper-V, VirtualBox, plain QEMU on a Mac or a Proxmox VE server can create, start, stop, suspend, resume and delete VMs from an approved
 `vm` command, with an iPXE boot disk that chains to its own boot server, so a new VM installs itself over the network.
 Everything it may use is the owner's, in `"vms"` (off by default; the system agent only drives Proxmox VE): the hypervisors, templates, networks and
 limits. It only ever starts, stops or deletes VMs it created. Refusals are `vms-off`, `needs-user`, `hypervisor-off`,
@@ -586,9 +586,9 @@ allow the agent to control UTM) and `mac` (the hypervisor gave the VM another MA
 console and CLI ask first) or deletes one, within the owner's `max_snapshots` and `max_snapshot_gib`; the others do not
 (`snapshots-unsupported`). See [docs/vms.md](docs/vms.md#snapshots).
 
-**Stopping and pausing work (`job`).** A signed `job` command stops, pauses or resumes the work an earlier command started
+**Stopping and pausing work (`job`).** An approved `job` command stops, pauses or resumes the work an earlier command started
 on that machine, named by the earlier command's id: `{"action": "job", "job": {"op": "pause", "command": "cmd-…"}}`. It
-adds no new gate and runs nothing: it only reaches work the agent is already doing for a signed command, and the agent
+adds no new gate and runs nothing: it only reaches work the agent is already doing for an approved command, and the agent
 answers `applied` (with `pending` when it takes effect at the work's next safe point) or `refused` with a reason:
 `no-job` (nothing of that id is running or waiting here), `not-stoppable`, `not-pausable`, `cannot-pause` (the platform
 cannot suspend a process), `already-paused` or `not-paused`. The work's own result says `paused` while it holds (not
@@ -601,7 +601,7 @@ be controlled:
 | Work | Stop | Pause and resume | Platforms |
 |---|---|---|---|
 | A running script | yes: the whole process group (POSIX) or job object (Windows) ends | yes: SIGSTOP/SIGCONT to its process group; on Windows the processes of its job object are suspended. The time limit stands still while paused | macOS, Linux; Windows written, not verified |
-| A download (`fetch`) | yes, the part already fetched is kept | yes: the transfer stops; it goes on with a Range request and the whole file is still checked against the signed hash | all |
+| A download (`fetch`) | yes, the part already fetched is kept | yes: the transfer stops; it goes on with a Range request and the whole file is still checked against the approved hash | all |
 | A download waiting its turn | yes, removed | yes, held in its place | all |
 | An install or rollback (package) | yes: before the install phase it ends `cancelled`; in it the installer stops before its next step and rolls back everything it changed (`rolledback`) | yes: the download stops (as above), or the installer holds between steps | all |
 | A vendor installer, a self-update, a health check | refused (`not-stoppable`, `not-pausable`): they cannot be undone from here | | |
@@ -626,7 +626,7 @@ the machine is asked (only the owner can set `"ask": false`, and only on a machi
 input are encrypted between the machine and the console; the fleet server's relay (`--desk-port`, off by default) cannot read
 them. **What leaves the machine:** everything on the shared screen while a session runs, to the operator who asked, and to the
 fleet server only how it went (duration, number of keys and clicks, never what was typed). `unattended`, which a person
-has to sign, also shows the sign-in and lock screen, without a question. The console's setting **Lighter sessions** (off) sends less over slow lines. See [docs/desktop.md](docs/desktop.md).
+has to approve, also shows the sign-in and lock screen, without a question. The console's setting **Lighter sessions** (off) sends less over slow lines. See [docs/desktop.md](docs/desktop.md).
 
 **Terminal (`terminal`).** From the console's Terminal window an operator can use a shell on the machine, **with all the agent's
 rights: root, or SYSTEM on Windows, on a machine-wide agent**. Off by default: `"terminal": {"enabled": true, "max_minutes": 60}`.
@@ -634,12 +634,12 @@ Nobody at the machine is asked; the Updraft app there says when one is opened. I
 console, over the same relay as screen sharing. **What leaves the machine:** what the shell shows, to the operator who asked, and to
 the fleet server only how it went (duration, bytes typed and shown, never what). See [docs/terminal.md](docs/terminal.md).
 
-**Services, processes and the log.** `"manage": {"enabled": true}` (off by default) lets a signed command look at them live, `"control": true` also start, stop and end them. The machine searches its
+**Services, processes and the log.** `"manage": {"enabled": true}` (off by default) lets an approved command look at them live, `"control": true` also start, stop and end them. The machine searches its
 log itself and sends only the newest lines that match. **What leaves the machine:** what is looked at, to the operator who asked, encrypted; to the fleet server only that it was opened and how it
 ended. See [docs/manage.md](docs/manage.md).
 
 **Commands at once (the live channel).** `"report": {"commands": true, "live": true}` keeps a line to the fleet server open, on which it says
-"there is something for you". The agent then makes its ordinary report and gets the signed command with the reply, so a push, a
+"there is something for you". The agent then makes its ordinary report and gets the approved command with the reply, so a push, a
 script or a terminal starts within a second and not at the next check. The line carries no command and no data. It uses a WebSocket, else
 server-sent events, else long polling; `"live": ["sse", "poll"]` names the ones to use, for terminals too. Off by
 default, because an open line shows the server when this machine is switched on. The console shows how each machine is connected.
@@ -656,7 +656,7 @@ id, so its log also shows under that command. `GET /admin/machines/<id>/installs
 
 **Fleet console and CLI.** `updraft-fleet` (Qt Quick) shows Overview, Machines, Software, Rollouts and Compliance, edits
 compliance rules in a form, and sends commands in three steps (what, for whom with a live count, review and
-sign). The signing key can be [kept on your computer](docs/signing-keys.md), so it is chosen once, and has [a certificate that ends](docs/signing-keys.md#looking-after-it). A [script editor](docs/fleet-console.md#script-editor) writes, signs and runs a script in one step, and
+approve). The approval key can be [kept on your computer](docs/approval-keys.md), so it is chosen once, and has [a certificate that ends](docs/approval-keys.md#looking-after-it). A [script editor](docs/fleet-console.md#script-editor) writes, approves and runs a script in one step, and
 [results](docs/fleet-console.md#results) puts what a command came to on every machine together. The same operations exist for scripts:
 
 ```
@@ -672,8 +672,8 @@ updraftctl fleet rollout create --server URL --token-file FILE --product P --ver
                                 --ring group:canary,soak=1h --ring 25%,soak=4h,max-failures=10%,min-results=5 --ring everyone
 updraftctl fleet rollout create ... --script fix.sh | --install NAME   # stage a script or an OS packages job instead
 updraftctl fleet rollout show ID --token-file FILE [--json]              # what each ring reported; exit 3 when halted
-updraftctl fleet rollout advance ID --token-file FILE --key KEY [--override REASON] [--dry-run]   # signs ONE ring: the next
-updraftctl fleet rollout recall ID --key KEY                         # signs the version's recall and takes the plan's pins out
+updraftctl fleet rollout advance ID --token-file FILE --key KEY [--override REASON] [--dry-run]   # approves ONE ring: the next
+updraftctl fleet rollout recall ID --key KEY                         # approves the version's recall and takes the plan's pins out
 updraftctl fleet push --server URL --token-file FILE --key KEY --action install --product P --version V --group lab [--dry-run]
 updraftctl fleet push ... --action run-script --script provision.sh [--interpreter NAME] [--arg A] [--timeout-min 30] \
                           [--check "nginx:program:/usr/bin/pgrep nginx"] [--check done:output-contains:READY]
@@ -702,7 +702,7 @@ updraftctl fleet installs --server URL --token-file FILE --machine M [--json]
 `updraft-fleet/profile.json` in your data folder; `$UPDRAFT_FLEET_PROFILE` names another file). Which one is said on stderr. `--machine`
 takes a whole id, at least its first 6 characters, or an exact label; one that could be several machines is refused.
 
-`push` picks a script's language from its first line or extension and says which. `push` targets exactly one of `--all`, `--group G` (repeatable) or `--machine ID` (repeatable); `--dry-run` prints the signed
+`push` picks a script's language from its first line or extension and says which. `push` targets exactly one of `--all`, `--group G` (repeatable) or `--machine ID` (repeatable); `--dry-run` prints the approved
 command without sending it. The Rollouts page flags a command when failures reach 20% of the machines that answered (at least 3). See [docs/fleet-console.md](docs/fleet-console.md).
 A failed health check rolls back automatically, and a failed target is not retried until the policy changes or someone asks.
 
@@ -719,14 +719,14 @@ hand does the same. The generated service units set `KillMode=process` (systemd)
 helper survives the agent's exit. `self_max_boots` is gone (the helper owns rollback).
 
 **Delta updates.** `updraftctl delta OLD.upkg NEW.upkg -o X.udelta` makes a zstd patch (the old package is the reference
-prefix, long-distance matching). `updraftctl release create --delta 1.0.0=X.udelta NEW.upkg` uploads it and adds a signed `delta_from` entry.
+prefix, long-distance matching). `updraftctl release create --delta 1.0.0=X.udelta NEW.upkg` uploads it and adds an approved `delta_from` entry.
 `release create --delta-from OLD.upkg` (repeatable) builds and attaches it in one step; with `--to dir:PATH`, `--delta-last 3` does so for
 the last three releases in that folder. It prints what each upgrade will download, and leaves out a delta that saves less than 20%.
 An agent uses only a delta from the version it has. The first update after a setup-program install is a full download, because setup
 does not fill the agent's package cache.
 
 **Waking machines.** With `report.wake` a machine reports its network cards' hardware addresses and the name you give its network; with `wake.send` one
-that stays on wakes the others there, for a signed `wake` command. Both off by default; see [docs/wake.md](docs/wake.md).
+that stays on wakes the others there, for an approved `wake` command. Both off by default; see [docs/wake.md](docs/wake.md).
 
 **Packages from a machine nearby.** With `nearby`, one machine at a site shares its cached packages and the others take them from it before
 using the internet line. Off by default on both sides; see [docs/nearby.md](docs/nearby.md).
@@ -808,7 +808,7 @@ It is the package a netboot profile's `agent` names for Debian and Ubuntu machin
 
 ## Vendor installers
 An artifact can be a vendor's MSI, setup `.exe`, `.pkg`, Qt Installer Framework installer or a `.dmg` with an application, hosted with the release or pinned to the vendor's
-https URL. Each needs a grant that a person signed, naming its hosts and licences; a machine's owner can turn them off with `external_installers.enabled`.
+https URL. Each needs a grant that a person approved, naming its hosts and licences; a machine's owner can turn them off with `external_installers.enabled`.
 `external_installers.without_grant` (off) lets the products in a machine's own settings do without one. See
 [docs/external-installers.md](docs/external-installers.md).
 
@@ -822,20 +822,20 @@ recommended fix. Rules that affect operators:
 - Over IPC, `status`, `listProducts`, `history` and `checkNow` are open to anyone who can connect. Every other method
   needs root or Administrators, or the agent's own user. No dedicated "updraft" group exists: the system socket is open
   only to the daemon's primary group.
-- One stolen key can sign whatever its account may, until it is revoked or its certificate ends. Two people can be asked for on commands, not on policies and releases ([docs/signing-keys.md](docs/signing-keys.md)). Keep the root's key offline.
+- One stolen key can approve whatever its account may, until it is revoked or its certificate ends. Two people can be asked for on commands, not on policies and releases ([docs/approval-keys.md](docs/approval-keys.md)). Keep the root's key offline.
 - A policy ends after 90 days unless `policy expire DAYS` (or `never`) says otherwise. An ended one starts nothing new once that time has passed: no install, update or move off a recalled
-  version. What is installed stays, its recalls still hold, and signed commands still work. The agent says so until the publisher signs
-  a newer one (`policy renew`, or any edit), so sign more often than it expires. The console says so a month before, and a
-  fleet server that signs renews its own policy by itself.
+  version. What is installed stays, its recalls still hold, and approved commands still work. The agent says so until the publisher approves
+  a newer one (`policy renew`, or any edit), so approve more often than it expires. The console says so a month before, and a
+  fleet server that approves renews its own policy by itself.
 - Manual installs and rollbacks never go to a version the policy recalled, and `rollback` only goes to an older version.
-- **Signed packages.** `updraftctl sign-package FILE.upkg` writes `FILE.upkg.sig`, signed by an account that may publish
+- **Approved packages.** `updraftctl approve-package FILE.upkg` writes `FILE.upkg.sig`, approved by an account that may publish
   releases, and `updraftctl sfx` embeds it. Build `updraft-setup` with `-DUPDRAFT_SETUP_ROOT=root.pem`: it then refuses
-  packages that are unsigned, wrongly signed or signed for something else, and accepts no other `--root`. Without a
+  packages that are not approved, wrongly approved or approved for something else, and accepts no other `--root`. Without a
   built-in root certificate, `--root FILE` turns the check on. With neither, packages are **not** checked, and silent
   runs say so. Setup always works on a private copy, verified before extraction, and `--sha256 HEX` pins its hash. The
-  agent vouches with the signed manifest's hash instead.
+  agent vouches with the approved manifest's hash instead.
 - **Downgrades are opt-in per release:** `updraftctl release create --allow-downgrade`. Without it, a manual install of
-  an older version, or `rollback V`, is refused. Recalls that a person signed for, and automatic rollbacks, always work.
+  an older version, or `rollback V`, is refused. Recalls that a person approved for, and automatic rollbacks, always work.
   **One exception, undoing a recent update:** going back to the version installed just before is allowed without its
   `--allow-downgrade` when all of these hold:
   - the target is the version this machine had immediately before the current one (no chains: after undoing 3 → 2,
@@ -871,7 +871,7 @@ Two flags, both off by default:
 - Signing: `-DUPDRAFT_SIGN_COMMAND=...` signs the `.exe` files and the `.msi` files.
 
 ## Not verified / not done (be skeptical of these)
-- **Second signatures** are tested end to end on macOS with throwaway keys (`tst_signers`, `tst_cosign`,
+- **Second approvals** are tested end to end on macOS with throwaway keys (`tst_signers`, `tst_cosign`,
   `tst_fuzz_cosign`, `tst_console_core`) on SQLite. On PostgreSQL 17 pushing, approving, declining and reporting were tried once
   by hand. The suites also pass on Windows and Linux. There is no hardware key support.
 - **Pausing a script on Windows** (a job object, then `NtSuspendProcess` on each of its processes) and stopping its whole

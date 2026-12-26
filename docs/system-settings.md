@@ -1,11 +1,11 @@
 # The operating system's settings
 
 Say once how machines should be: firewall on, screen locked, a service running, a file with this text. The agent sets it, looks every half hour, puts back what somebody changed, and reports what it can't do.
-They are ordinary [settings](central-control.md#settings) below `system`: for all machines, a category, a group or one machine, signed for each one, on trial first, and a machine's owner can lock them.
+They are ordinary [settings](central-control.md#settings) below `system`: for all machines, a category, a group or one machine, put together and signed for each one, on trial first, and a machine's owner can lock them.
 
 **Update all agents first.** An agent from before this version refuses a whole settings file that has a name it doesn't know.
 
-| Setting | Signed by | |
+| Setting | Approved by | |
 |---|---|---|
 | `system.apply` | person | `off` (the default), `watch`: only say what differs, `keep`: set it and put it back |
 | `system.firewall` | server | `on` or `leave` |
@@ -56,12 +56,12 @@ rule all-kept "Everything is as set": kept.differing == 0
 ```
 `kept.differing` counts those that are not as they should be. A file's entry `motd` is `setting.file.motd.state`.
 
-**What a machine reports:** names, states and reasons, while `system.apply` isn't `off`. Never a value, a path or what is in a file. It needs no switch of its own, because a person signed `system.apply`.
+**What a machine reports:** names, states and reasons, while `system.apply` isn't `off`. Never a value, a path or what is in a file. It needs no switch of its own, because a person approved `system.apply`.
 
 ## Limits
 - At most 64 entries in a list, 16 KiB in a file, 48 KiB in all files together. A file that would be replaced may have 1 MiB.
 - **Not for secrets.** The fleet server and its database have the text.
-- Refused whoever signed it: Updraft's own files, services and keys, a path over a link, registry keys outside `SOFTWARE` and `SYSTEM\CurrentControlSet`, and what a ready-made setting already sets.
+- Refused whoever approved it: Updraft's own files, services and keys, a path over a link, registry keys outside `SOFTWARE` and `SYSTEM\CurrentControlSet`, and what a ready-made setting already sets.
 - An agent that runs as a user can set none of it, and says so.
 - It doesn't delete files or values, and has nothing for single users, Wi-Fi, certificates, printers or disk encryption.
 

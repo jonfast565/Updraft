@@ -13,13 +13,13 @@ In the machine's agent config, or for many machines from the [console's settings
 
 | Key | Default | Meaning |
 |---|---|---|
-| `enabled` | `false` | Signed commands may open it, to look |
+| `enabled` | `false` | Approved commands may open it, to look |
 | `control` | `false` | They may also start, stop and restart services, change whether one starts with the system, and end processes |
-| `max_minutes` | `60` | The longest a session may last (1 or more; over 480, the signer needs the right [`unlimited-time`](central-control.md#rights)), whatever was asked for |
+| `max_minutes` | `60` | The longest a session may last (1 or more; over 480, whoever approves needs the right [`unlimited-time`](central-control.md#rights)), whatever was asked for |
 
-The fleet server needs `--desk`, the relay that terminals use too. The signer's account needs the right `command:manage`; `command:terminal`, `command:desktop` and `run-script` don't include it.
+The fleet server needs `--desk`, the relay that terminals use too. The approver's account needs the right `command:manage`; `command:terminal`, `command:desktop` and `run-script` don't include it.
 
-**Two people.** Where any action needs two people's signatures, one person may only look: a machine refuses *Look, start and stop* with `cosign`. `manage` itself can't need two, because a live session can't wait for a second person.
+**Two people.** Where any action needs two people's approvals, one person may only look: a machine refuses *Look, start and stop* with `cosign`. `manage` itself can't need two, because a live session can't wait for a second person.
 
 ## A session
 

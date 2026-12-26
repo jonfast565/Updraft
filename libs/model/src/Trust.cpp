@@ -16,7 +16,7 @@ std::optional<TrustFile> Trust::read(std::string_view json, std::string_view sig
     if (m_root.size() != Crypto::kPublicKeyBytes) return fail("this machine has no root certificate");
     if (json.size() > TrustFile::kMaxBytes) return fail("trust.json is too big");
     if (!Signatures::parse(sigFile, why)) return std::nullopt;
-    if (!rootSigned(json, sigFile)) return fail("trust.json is not signed by this machine's root");
+    if (!rootSigned(json, sigFile)) return fail("trust.json is not approved by this machine's root");
     std::string bad;
     auto f = TrustFile::parse(json, &bad);
     if (!f) return fail("trust.json is not valid: " + bad);
@@ -63,7 +63,7 @@ bool Trust::follow(std::string_view json, std::string_view sigFile, std::string_
         *this = std::move(there);
         return true;
     }
-    *why = "trust.json is not signed by this machine's root, nor by one that followed it";
+    *why = "trust.json is not approved by this machine's root, nor by one that followed it";
     return false;
 }
 
@@ -152,7 +152,7 @@ Trust::Verdict Trust::nobody(const std::vector<Signature> &signatures, bool bad,
         if (now < m_file->issued || now < c->from) return {{}, "this computer's clock is wrong: it says " + base::Time::toIso(now), "clock-wrong"};
         return {{}, a->name() + "'s certificate ended " + base::Time::toIso(c->until), "certificate-ended"};
     }
-    return {{}, "signed by a key this machine does not trust", "unknown-key"};
+    return {{}, "approved by a key this machine does not trust", "unknown-key"};
 }
 
 Trust::Verdict Trust::signersOf(DocumentKind kind, std::string_view document, const std::vector<Signature> &signatures, base::TimePoint now) const
@@ -203,8 +203,8 @@ std::string Trust::verify(DocumentKind kind, std::string_view right, std::string
         return {};
     }
     const Account &a = *v.signers.front();
-    if (!mayBe(kind, a)) return a.name() + " may not sign this: only a person may";
-    return a.name() + (a.allows(right) ? " may not sign for this machine" : " may not sign this: it needs the right '" + std::string(right) + "'");
+    if (!mayBe(kind, a)) return a.name() + " may not approve this: only a person may";
+    return a.name() + (a.allows(right) ? " may not approve for this machine" : " may not approve this: it needs the right '" + std::string(right) + "'");
 }
 
 std::string Trust::vouched(DocumentKind kind, std::string_view right, std::string_view document, std::string_view sigFile, base::TimePoint now) const
@@ -216,7 +216,7 @@ std::string Trust::vouched(DocumentKind kind, std::string_view right, std::strin
     const Verdict v = signersOf(kind, document, signatures->list, now);
     if (!v.ok()) return v.error;
     const bool able = std::any_of(v.signers.begin(), v.signers.end(), [&](const Account *a) { return a->allows(right) && mayBe(kind, *a); });
-    return able ? std::string() : !mayBe(kind, *v.signers.front()) ? v.signers.front()->name() + " may not sign this: only a person may" : v.signers.front()->name() + " may not sign this: it needs the right '" + std::string(right) + "'";
+    return able ? std::string() : !mayBe(kind, *v.signers.front()) ? v.signers.front()->name() + " may not approve this: only a person may" : v.signers.front()->name() + " may not approve this: it needs the right '" + std::string(right) + "'";
 }
 
 std::string Trust::serverProblem(std::string_view publicKey, std::string_view machineId, base::TimePoint now) const
@@ -238,7 +238,7 @@ std::string Trust::signingProblem(std::string_view right, std::string_view publi
     const std::string key = KeyFingerprint::of(publicKey);
     const Account *a = m_file->holder(key);
     if (!a) return "this key belongs to no account in the trust file";
-    if (!a->allows(right)) return a->name() + " may not sign this: it needs the right '" + std::string(right) + "'";
+    if (!a->allows(right)) return a->name() + " may not approve this: it needs the right '" + std::string(right) + "'";
     const bool valid = std::any_of(a->certificates.begin(), a->certificates.end(), [&](const AccountCertificate &c) { return c.fingerprint() == key && c.valid(now); });
     return valid ? std::string() : a->name() + "'s certificate has ended or is not valid yet";
 }

@@ -22,6 +22,8 @@ class UPDRAFT_FLEET_UI_EXPORT RootKeyForm : public QObject {
     Q_PROPERTY(QStringList recent READ recent NOTIFY asked FINAL)       // files used before
     Q_PROPERTY(bool mayKeep READ mayKeep NOTIFY changed FINAL)
     Q_PROPERTY(bool keep READ keep WRITE setKeep NOTIFY changed FINAL)
+    Q_PROPERTY(bool lasting READ lasting NOTIFY changed FINAL)          // how long the certificate lasts can be chosen
+    Q_PROPERTY(bool shorter READ shorter WRITE setShorter NOTIFY changed FINAL)
     Q_PROPERTY(QString whyNot READ whyNot NOTIFY changed FINAL)
     Q_PROPERTY(QString problem READ problem NOTIFY changed FINAL)
 public:
@@ -42,6 +44,9 @@ public:
     bool mayKeep() const;
     bool keep() const { return m_keep; }
     void setKeep(bool on) { m_keep = on; emit changed(); }
+    bool lasting() const { return bool(m_what.lasting); }
+    bool shorter() const { return m_what.shorter; }
+    void setShorter(bool on) { m_what.shorter = on; emit changed(); }
     QString whyNot() const { return saved() || !m_file.isEmpty() ? QString() : tr("Choose the root's key."); }
     QString problem() const { return m_problem; }
 

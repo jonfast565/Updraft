@@ -88,7 +88,7 @@ Item {
         onPicked: key => side.desk.schedules.chosen = key
         delegate: UListRow { required text; required line; required tone; required property string when; objectName: "row-" + key; end: when; selected: key === (ListView.view as UList)?.chosen }
     }
-    Rows { objectName: "waiting"; visible: side.desk.view === RolloutsDesk.Waiting; name: qsTr("Waiting for a signature"); model: side.desk.commands.waiting; chosen: side.desk.commands.chosenWaiting; onPicked: key => side.desk.commands.chosenWaiting = key }
+    Rows { objectName: "waiting"; visible: side.desk.view === RolloutsDesk.Waiting; name: qsTr("Waiting for approval"); model: side.desk.commands.waiting; chosen: side.desk.commands.chosenWaiting; onPicked: key => side.desk.commands.chosenWaiting = key }
     UText {
         id: foot
         objectName: "listNote"

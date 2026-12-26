@@ -297,7 +297,7 @@ void AssignDesk::send(const QByteArray &method, const QString &path, const Json 
 void AssignDesk::answer(bool approve)
 {
     if (!request() || !whyNot().isEmpty()) return;
-    send("POST", pathOfChosen(), Json().set("approve", approve), approve ? tr("Approved. %1 is on its way.").arg(name()) : tr("Declined."));
+    send("POST", pathOfChosen(), Json().set("approve", approve), approve ? tr("Approved. %1 is on its way.").arg(name()) : tr("Denied."));
 }
 
 void AssignDesk::confirm()

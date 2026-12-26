@@ -113,7 +113,7 @@ private:
     {
         const auto root = base::Crypto::fromBase64Up(m_o["root_certificate"].asString(), kMaxCertificate);
         m_c.rootKey = root ? Trust::rootKeyIn(*root) : std::string();
-        if (m_c.rootKey.empty()) return fail("root_certificate must be the fleet's root certificate: updates are never accepted unsigned");
+        if (m_c.rootKey.empty()) return fail("root_certificate must be the fleet's root certificate: updates nobody approved are never accepted");
         if (!text(m_o["policy_path"], "policy_path", 200, &m_c.policyPath)) return false;
         for (const std::string &part : base::Text::split(m_c.policyPath, '/'))
             if (!Paths::validName(part)) return fail("policy_path must be a file in the update folder");

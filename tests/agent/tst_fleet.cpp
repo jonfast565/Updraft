@@ -1216,7 +1216,7 @@ public:
         const std::string in = r.send(c);
         REQUIRE(r.until(e, [&] { return r.result(script)["outcome"].asString() == "refused" && r.result(in)["outcome"].asString() == "refused"; }));
         const std::string all = e.history(100).dump();
-        REQUIRE_MESSAGE((::updraft::base::Text::contains(all, script + " (run-script) signed by Pat: refused") && ::updraft::base::Text::contains(all, in)), all);
+        REQUIRE_MESSAGE((::updraft::base::Text::contains(all, script + " (run-script) approved by Pat: refused") && ::updraft::base::Text::contains(all, in)), all);
     }
 
     // A last serial the agent cannot read is not "no commands yet": a validly signed command must still not run, or an
@@ -1387,7 +1387,7 @@ public:
         auto r = ctl(push(revert), &f);   // no terminal to ask at: a no
         UPDRAFT_COMPARE(r.first, 2);
         has(r, "Everything that happened in lab01 since the snapshot before-2 was taken is lost for good");
-        has(r, "not confirmed: nothing was signed or sent");
+        has(r, "not confirmed: nothing was approved or sent");
         UPDRAFT_COMPARE(ctl(push(with(revert, {"--confirm", "before-3"})), &f).first, 2);
         UPDRAFT_COMPARE(ctl(push(with(revert, {"--dry-run"})), &f).first, 2);   // a printed command can be sent too
         const std::string file = f.root + "/revert.json";

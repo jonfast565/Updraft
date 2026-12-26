@@ -1,7 +1,7 @@
 # Network boot (PXE): installing lab machines
 
 An agent on the lab host can be the lab network's **boot server**. It runs dnsmasq for DHCP and TFTP, and it serves iPXE
-scripts, kernels, initrds, ISOs and installer answer files over its own HTTP server. A signed `netboot` command tells it
+scripts, kernels, initrds, ISOs and installer answer files over its own HTTP server. An approved `netboot` command tells it
 which machines, by MAC, install what. Each listed machine installs **once**. Once its installer calls back, and for any
 machine that is not listed, the boot server tells the machine to boot its local disk. Ubuntu (autoinstall), Debian
 (preseed) and RHEL-family (kickstart: Rocky, Alma, Fedora, RHEL) installers are supported; UEFI and BIOS clients both
@@ -11,7 +11,7 @@ its own unattended installer: see [below](#a-proxmox-ve-server).
 ## An agent that is not root: the boot helper
 
 DHCP and TFTP need root. If your agent runs as you, on a Mac or a Linux workstation, set up the **boot helper**: a small service of root's that runs dnsmasq
-on one network, for your agent and nobody else's. The agent does everything else: it checks the signed command and the files, serves them over HTTP and reports.
+on one network, for your agent and nobody else's. The agent does everything else: it checks the approved command and the files, serves them over HTTP and reports.
 
 ```
 sudo updraft-boot-helper install --interface en0 --address 192.168.1.77 --dhcp proxy --bios undionly.kpxe --efi ipxe.efi
@@ -109,7 +109,7 @@ the boot server a fixed address. Turn Secure Boot off on the machine: iPXE is no
 
 ## A machine to install
 
-1. Fetch the boot files to the boot server with signed `fetch` commands. You can push them all at once, because they
+1. Fetch the boot files to the boot server with approved `fetch` commands. You can push them all at once, because they
    download one after another. For Debian these are the netboot `linux` and
    `initrd.gz` from `deb.debian.org/debian/dists/bookworm/main/installer-amd64/current/images/netboot/debian-installer/amd64/`.
    For Ubuntu they are `vmlinuz` and `initrd` from the live-server ISO's `casper/` folder, plus the ISO itself. The

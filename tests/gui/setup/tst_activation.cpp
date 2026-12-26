@@ -48,7 +48,7 @@ public:
         for (const auto &[name, text] : files) REQUIRE(updraft::base::Fs::writeFileAtomic(at + name, text));
         root = dir + "/root.pem";
         m_proc.setProcessChannelMode(QProcess::SeparateChannels);
-        m_proc.start(ACTIVATION_SERVER_EXE, {"--port", "0", "--admin-token-file", QString::fromStdString(::updraft::test::tokenFile(QString(kToken).toStdString())), "--signing-key", dir + "/signing.key", "--trust", dir + "/trust.json", "--root", root, "--data", dir + "/licenses.json"});
+        m_proc.start(ACTIVATION_SERVER_EXE, {"--port", "0", "--admin-token-file", QString::fromStdString(::updraft::test::tokenFile(QString(kToken).toStdString())), "--approval-key", dir + "/signing.key", "--trust", dir + "/trust.json", "--root", root, "--data", dir + "/licenses.json"});
         if (!m_proc.waitForStarted(10000)) { *why = "server did not start"; return false; }
         QByteArray line;
         for (int i = 0; i < 100 && !line.contains('\n'); ++i) { m_proc.waitForReadyRead(100); line += m_proc.readAllStandardOutput(); }
@@ -227,8 +227,8 @@ public:
             {"http500", 0, ActivationOutcome::Unreachable, "HTTP 500"},
             {"drop", 0, ActivationOutcome::Unreachable, "reach"},
             {"delay", 4000, ActivationOutcome::Unreachable, "in time"},       // the client gives up after /timeout 2
-            {"garbage", 0, ActivationOutcome::Untrusted, "not signed"},   // checked before it is even parsed
-            {"badsig", 0, ActivationOutcome::Untrusted, "not signed"},
+            {"garbage", 0, ActivationOutcome::Untrusted, "not approved"},   // checked before it is even parsed
+            {"badsig", 0, ActivationOutcome::Untrusted, "not approved"},
         };
         for (const Case &c : cases) {
             REQUIRE(srv.fault(c.mode, c.ms, 1));

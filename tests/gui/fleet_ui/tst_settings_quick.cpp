@@ -338,14 +338,14 @@ public:
         REQUIRE((!QuickLook::item(w.w(), "yes") && d->rows()->count() == 1));
         UPDRAFT_COMPARE(d->rows()->rows()[0].value("name").toString(), QString("Alex from IT"));
         UPDRAFT_COMPARE(d->rows()->rows()[0].value("whole").toString(), FleetDesk::printed(w.alex.pair.publicKey));
-        REQUIRE(d->said().contains(brief(w.alex.pair.publicKey) + " signs from now on"));
+        REQUIRE(d->said().contains(brief(w.alex.pair.publicKey) + " approves from now on"));
 
         d->setPick([&] { return w.key("other.key", other.secretKey); });
         REQUIRE(QuickLook::click(w.w(), "addKey"));
         UPDRAFT_TRY_COMPARE(w.focused(), QString("no"), 5000);
         SureDesk *sure = w.made->desk()->sure();
         UPDRAFT_COMPARE(sure->title(), QString("Replace the key?"));
-        REQUIRE(sure->words().startsWith("Machines refuse what the new key signs until it has a certificate."));
+        REQUIRE(sure->words().startsWith("Machines refuse what the new key approves until it has a certificate."));
         REQUIRE((sure->words().contains(FleetDesk::printed(w.alex.pair.publicKey)) && sure->words().contains(FleetDesk::printed(other.publicKey))));
         w.look("settings-keys-replace");
         QTest::keyClick(w.w(), Qt::Key_Escape);
@@ -446,7 +446,7 @@ public:
         ++w.fleet.file.serial;
         w.publish(w.fleet);
         w.client.refresh();
-        UPDRAFT_TRY(w.made->desk()->message().contains("signs from now on"), 10000);
+        UPDRAFT_TRY(w.made->desk()->message().contains("approves from now on"), 10000);
         UPDRAFT_COMPARE(d->rows()->rows()[1].value("name").toString(), QString("Alex from IT"));
         UPDRAFT_COMPARE(d->rows()->rows()[1].value("how").toString(), QString("In use"));
         UPDRAFT_COMPARE(d->rows()->rows()[0].value("how").toString(), QString("Retired"));
@@ -494,7 +494,7 @@ public:
         PublishingForm *f = w.desk()->publishing();
         UPDRAFT_COMPARE(f->now(), QString("By hand"));
         REQUIRE(QuickLook::click(w.w(), "publishSave"));   // it confirms that as well
-        UPDRAFT_COMPARE(f->said(), QString("Saved. You publish signed policies yourself."));
+        UPDRAFT_COMPARE(f->said(), QString("Saved. You publish approved policies yourself."));
         const QString site = w.dir.filePath("site");
         REQUIRE(QDir().mkpath(site));
         f->setKind(PublishingForm::Folder);

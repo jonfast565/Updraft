@@ -25,7 +25,7 @@ BundleReader::Bundle BundleReader::open(std::string_view base64, std::string_vie
     const auto sealed = base::Crypto::fromBase64Up(base64, 8 * 1024 * 1024);
     if (!sealed) return no("The files did not arrive whole.");
     const auto o = SealedFiles::open(command, machine, *sealed, mySecret);
-    if (!o) return no("This key does not open the files (it takes a key that signed the command), or they did not arrive whole.");
+    if (!o) return no("This key does not open the files (it takes a key that approved the command), or they did not arrive whole.");
     if (!machineKeys.empty() && !o->from(machineKeys)) return no("These files are not from that machine: its key did not sign them.");
     Bundle b = read(o->archive, command, machine);
     b.unchecked = machineKeys.empty();

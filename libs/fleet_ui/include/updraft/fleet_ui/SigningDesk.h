@@ -43,7 +43,7 @@ public:
     void stopAutomation();
     void resumeAutomation();
     void publishAnswer(const QByteArray &answer);                          // made where the root is: updraftctl cert renew --round
-    static certs::Issuer::Validity validity(Account::Kind kind = Account::Kind::Person);   // of a certificate made now
+    static certs::Issuer::Validity validity(Account::Kind kind = Account::Kind::Person, bool shorter = false);   // of a certificate made now
     // "" or why this can't be the key of the root chosen on this computer.
     static std::string rootProblem(const std::string &rootSecret);
 

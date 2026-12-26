@@ -46,11 +46,11 @@ Item {
     USheet {
         id: sign
         objectName: "signSettingsSheet"
-        title: qsTr("Sign settings")
+        title: qsTr("Approve settings")
         words: qsTr("These can make a machine run a program, get software from somewhere else or give somebody administrator rights. Check them first.")
         width: Math.min(600, sheets.most)
         stays: true
-        verb: qsTr("Sign")
+        verb: qsTr("Approve")
         first: lines
         onSubmitted: sheets.desk.sign()
         onClosed: sheets.desk.dropSigning()
@@ -70,7 +70,7 @@ Item {
             boundsBehavior: Flickable.StopAtBounds
             model: sheets.desk.signing
             Accessible.role: Accessible.List
-            Accessible.name: qsTr("What you would sign")
+            Accessible.name: qsTr("What you would approve")
             T.ScrollBar.vertical: UScroll {}
             delegate: Item {
                 id: one

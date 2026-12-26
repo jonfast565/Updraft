@@ -192,7 +192,7 @@ public:
         UPDRAFT_COMPARE(r.broker->start(r.session()), std::string());
         UPDRAFT_COMPARE(r.broker->start(r.session()), std::string("busy"));
         // every refusal is in the history and waits for the tray app's notification
-        REQUIRE(r.all().find("an unknown signer asked to see and control this screen: refused (locked)") != std::string::npos);
+        REQUIRE(r.all().find("an unknown approver asked to see and control this screen: refused (locked)") != std::string::npos);
         REQUIRE(r.hello()["notices"].size() > 0);
         UPDRAFT_COMPARE(r.hello()["notices"].size(), std::size_t(0));
     }

@@ -2,6 +2,7 @@
 #include "updraft/qt_convert/QtJson.h"
 #include "updraft/qt_convert/QtTime.h"
 
+#include <QPointer>
 #include <QSysInfo>
 
 namespace updraft::fleet_ui {
@@ -47,8 +48,22 @@ fleet_client::Session QtFleetClient::sessionOf(const QJsonObject &answer) { retu
 
 void QtFleetClient::request(const QByteArray &method, const QString &path, const QByteArray &body, Callback done)
 {
-    m_client.request(method.toStdString(), path.toStdString(), body.toStdString(), [this, path = path.toStdString(), done = std::move(done)](int status, const base::Json &b) {
-        if (done) done(status, QtJson::toQt(opened(path, status, b)).toObject());
+    send(method, path, body, std::move(done), false);
+}
+
+// A request that was refused for want of a code did nothing, so it may be sent again; by the same person only.
+void QtFleetClient::send(const QByteArray &method, const QString &path, const QByteArray &body, Callback done, bool again)
+{
+    m_client.request(method.toStdString(), path.toStdString(), body.toStdString(), [=, this, token = token()](int status, const base::Json &b) {
+        const QJsonObject answer = QtJson::toQt(opened(path.toStdString(), status, b)).toObject();
+        if (status != 403 || !b["confirm"].asBool() || again || !m_confirm) {
+            if (done) done(status, answer);
+            return;
+        }
+        m_confirm([=, self = QPointer(this)](bool confirmed) {
+            if (self && confirmed && self->token() == token) return self->send(method, path, body, done, true);
+            if (self && done) done(status, answer);
+        });
     });
 }
 

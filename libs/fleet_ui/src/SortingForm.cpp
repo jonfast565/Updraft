@@ -275,7 +275,7 @@ CatalogStore::Edit SortingForm::edit() const
         change.set("packages", std::move(packages));
     }
     e.changes.add(std::move(change));
-    e.question = {tr("Sign “%1”").arg(m_name.trimmed()), tr("The catalogue with this change."), {}, tr("Sign")};
+    e.question = {tr("Approve “%1”").arg(m_name.trimmed()), tr("The catalogue with this change."), {}, tr("Approve")};
     return e;
 }
 
@@ -287,7 +287,7 @@ QString SortingForm::whyNot(ConsoleCore *core, const CatalogStore *store, Kind k
     return core->session()->gate()->may("operator") ? QString() : core->session()->gate()->why("operator");
 }
 
-QString SortingForm::verb() const { return (m_kind == Software || m_kind == Collection) && !m_store->byServer() ? tr("Sign…") : tr("Save"); }
+QString SortingForm::verb() const { return (m_kind == Software || m_kind == Collection) && !m_store->byServer() ? tr("Approve…") : tr("Save"); }
 
 QString SortingForm::whyNot() const
 {

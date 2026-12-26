@@ -27,6 +27,7 @@
 #include "ServerSigner.h"
 #include "AutomationSigner.h"
 #include "TrustDesk.h"
+#include "TrustWatch.h"
 #include "UpdateFolder.h"
 #include "updraft/httpserver/HttpServer.h"
 
@@ -183,6 +184,7 @@ private:
     std::unique_ptr<AuditLog> m_audit;
     std::unique_ptr<FleetCare> m_care;
     std::unique_ptr<HelpDesk> m_help;
+    std::unique_ptr<TrustWatch> m_trustWatch;
     std::unique_ptr<AlertDesk> m_alerts;
     std::unique_ptr<FleetMetrics> m_metrics;   // only with a metrics token
     std::unique_ptr<AuditExport> m_export;        // null = the record is not exported

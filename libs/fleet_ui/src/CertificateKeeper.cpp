@@ -39,8 +39,8 @@ QString CertificateKeeper::Due::text(TimePoint now) const
     const auto left = std::chrono::ceil<std::chrono::days>(until - now).count();
     const QString when = ended(now) ? QStringLiteral("has ended") : left == 1 ? QStringLiteral("ends within a day") : QStringLiteral("ends in %1 days").arg(left);
     if (kind == Kind::Root) return QStringLiteral("The root certificate %1.").arg(when);
-    if (kind == Kind::Policy) return QStringLiteral("The policy %1, with the certificate of %2. Sign it again: updraftctl policy resign.").arg(when, what);
-    if (kind == Kind::Expiry) return QStringLiteral("The policy %1. Machines then install nothing new. Sign it again: updraftctl policy resign.").arg(when);
+    if (kind == Kind::Policy) return QStringLiteral("The policy %1, with the certificate of %2. Approve it again: updraftctl policy approve-again.").arg(when, what);
+    if (kind == Kind::Expiry) return QStringLiteral("The policy %1. Machines then install nothing new. Approve it again: updraftctl policy approve-again.").arg(when);
     return QStringLiteral("The certificate of %1 %2.").arg(what, when);
 }
 
@@ -58,7 +58,7 @@ QList<CertificateKeeper::Due> CertificateKeeper::find(const Trust &trust, TimePo
     if (rootUntil != TimePoint{} && rootUntil <= now + kRootBefore) out << Due{QStringLiteral("root"), {}, rootUntil, Due::Kind::Root};
     if (!file) return out;
     for (const Account &a : file->accounts)
-        if (!a.may.empty() && a.until() <= now + AccountCertificate::kRenewBefore) out << Due{QStringLiteral("account:") + q(a.id), q(a.name()), a.until(), Due::Kind::Account};
+        if (!a.may.empty() && a.until() <= now + a.renewBefore()) out << Due{QStringLiteral("account:") + q(a.id), q(a.name()), a.until(), Due::Kind::Account};
     // A fleet server signs its policy again by itself; a person's has to be signed again by a person.
     const auto signatures = policy.empty() ? std::nullopt : Signatures::parse(signature, nullptr);
     std::optional<Due> last;
@@ -112,7 +112,7 @@ void CertificateKeeper::askForMine(TimePoint now)
     if (!me || !m_client->connected() || !ring.lasting()) return;
     const std::string fingerprint = KeyFingerprint::of(active->publicKey);
     const auto mine = std::find_if(me->certificates.begin(), me->certificates.end(), [&](const AccountCertificate &c) { return c.fingerprint() == fingerprint; });
-    if (mine == me->certificates.end() || now < mine->until - AccountCertificate::kRenewBefore) return;
+    if (mine == me->certificates.end() || now < mine->until - me->renewBefore()) return;
     auto next = ring.next();
     std::string why;
     if (!next && !ring.addNext(base::Crypto::generateKeyPair().secretKey, &why)) return emit problem(q(why));

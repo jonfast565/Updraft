@@ -248,7 +248,7 @@ public:
         b.publishFleet();
         const auto theirs = b.publisher().release(Bench::signedBy(robin, {{"macos-arm64", other}}), {other}, robin);
         REQUIRE(!theirs);
-        CHECK(Text::contains(theirs.error().message, "signed with another key"));
+        CHECK(Text::contains(theirs.error().message, "approved with another key"));
         CHECK_EQ(b.published("releases/app/v1.0.0/manifest.json"), json);
 
         // removed once no policy names it

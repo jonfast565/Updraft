@@ -21,7 +21,7 @@ public:
     // be sent one are an error, or left out and said on stderr.
     updraft::fleet::BuiltCommand seal(updraft::fleet::BuiltCommand built, const std::string &secretKey, const updraft::Trust &trust, bool leaveOut) const;
 
-    // Opens answers with --key (or UPDRAFT_SIGNING_KEY) when there is one. nullptr and *why for a key that can't be read.
+    // Opens answers with --key (or UPDRAFT_APPROVAL_KEY) when there is one. nullptr and *why for a key that can't be read.
     static std::shared_ptr<updraft::sealed_script::PageReader> reader(const updraft::base::CommandLine &p, const Server &server, std::string *why);
     static std::shared_ptr<updraft::sealed_script::PageReader> reader(const updraft::base::CommandLine &p, std::string *why) { return reader(p, {p.value("server"), p.value("token-file")}, why); }
     // The keys of a machine as far as somebody vouched for them; empty: nobody did, or this computer doesn't know the fleet's root.

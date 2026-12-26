@@ -24,8 +24,8 @@ USheet {
     Item {
         width: parent.width
         height: Math.max(told.height, info.height)
-        UText { id: told; width: parent.width - info.width - 4; anchors.verticalCenter: parent.verticalCenter; text: qsTr("Only the key that signed the command opens them."); color: Theme.muted }
-        UInfo { id: info; anchors.right: parent.right; about: qsTr("collected files"); words: qsTr("The machine sealed them to that key, so the server cannot read them. With two signatures it is the first person's key. They are saved as one .tar archive. Treat them as untrusted files.") }
+        UText { id: told; width: parent.width - info.width - 4; anchors.verticalCenter: parent.verticalCenter; text: qsTr("Only the key that approved the command opens them."); color: Theme.muted }
+        UInfo { id: info; anchors.right: parent.right; about: qsTr("collected files"); words: qsTr("The machine sealed them to that key, so the server cannot read them. With two approvals it is the first person's key. They are saved as one .tar archive. Treat them as untrusted files.") }
     }
     KeyEntry { width: parent.width; model: sheet.desk.key }
     FormField {

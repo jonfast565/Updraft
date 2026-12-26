@@ -275,7 +275,7 @@ public:
         ScriptEditorDesk *e = opened(w);
         QQuickWindow *in = window(w);
         w.look(in, "editor-0-empty");
-        e->source()->openText("bash", kClean, "From the Scripts page (cmd-1a2b). Signed by this console: this is the text it signed.");
+        e->source()->openText("bash", kClean, "From the Scripts page (cmd-1a2b). Approved by this console: this is the text it approved.");
         REQUIRE(e->target()->target().isEmpty());            // nobody to start with
         UPDRAFT_COMPARE(e->whyNotRun(), QString("Choose who it is for."));
         REQUIRE(!QuickLook::enabled(in, "run"));
@@ -421,7 +421,7 @@ public:
         REQUIRE(!QuickLook::enabled(w.w(), "yes"));
         w.type("runCounted", "25");
         REQUIRE(QuickLook::enabled(w.w(), "yes"));
-        UPDRAFT_COMPARE(QuickLook::text(w.w(), "runSeal"), QString("Only these machines and whoever signs can read it."));
+        UPDRAFT_COMPARE(QuickLook::text(w.w(), "runSeal"), QString("Only these machines and whoever approves can read it."));
         REQUIRE((!QuickLook::item(w.w(), "missed") && !QuickLook::item(w.w(), "leaveOut")));
         w.look("run-1-everyone");
         REQUIRE(QuickLook::click(w.w(), "no"));
@@ -436,7 +436,7 @@ public:
 
         ScriptWorld::noSavedKey();
         ask(one, w.client.machines());
-        UPDRAFT_COMPARE(r->whyNot(), QString("Choose the signing key."));
+        UPDRAFT_COMPARE(r->whyNot(), QString("Choose the approval key."));
         r->close();
     }
 
@@ -477,7 +477,7 @@ public:
         w.look(window(w), "run-2-not-everyone");
         REQUIRE(QuickLook::click(window(w), "leaveOut"));
         REQUIRE((r->leaveOut() && QuickLook::enabled(window(w), "yes")));
-        UPDRAFT_COMPARE(QuickLook::text(window(w), "runSeal"), QString("Only the machine and whoever signs can read it."));
+        UPDRAFT_COMPARE(QuickLook::text(window(w), "runSeal"), QString("Only the machine and whoever approves can read it."));
         REQUIRE(QuickLook::item(window(w), "missed"));       // still said, with the choice beside it
         say(Standing::Broken);                               // another key than the one vouched for
         REQUIRE((r->missed().contains("Not the key that was vouched for") && r->leaveOut()));
@@ -711,7 +711,7 @@ public:
         e = editor(w);
         REQUIRE(e->target()->target().isEmpty());            // nobody is chosen in a new tab
         e->choose({me});
-        UPDRAFT_TRY(e->source()->origin().contains("Signed by this console"), 5000);
+        UPDRAFT_TRY(e->source()->origin().contains("Approved by this console"), 5000);
         UPDRAFT_COMPARE(e->source()->body(), QByteArray("echo changed; sleep 60\n"));
         typed(w, "x");
         REQUIRE(e->source()->origin().endsWith("Edited since."));

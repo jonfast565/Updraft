@@ -37,12 +37,12 @@ std::string CarriedProof::make(DocumentKind kind, std::string_view text, std::st
 std::optional<CarriedProof> CarriedProof::check(DocumentKind kind, std::string_view right, std::string_view proof, std::string_view rootKey, std::string *why)
 {
     const auto o = proof.size() <= kMaxBytes ? Json::parse(proof) : std::nullopt;
-    if (!o || !o->isObject() || (*o)["format"].integer() != 1 || !(*o)["text"].isString() || !(*o)["trust"].isString()) return no(why, "it is not signed");
+    if (!o || !o->isObject() || (*o)["format"].integer() != 1 || !(*o)["text"].isString() || !(*o)["trust"].isString()) return no(why, "it is not approved");
     const std::string signedAt = (*o)["signed"].asString();
     const auto at = Time::parseIso(signedAt);
     std::string bad;
     const auto signatures = Signatures::read((*o)["signatures"], &bad);
-    if (!at || !signatures) return no(why, at ? bad : "it does not say when it was signed");
+    if (!at || !signatures) return no(why, at ? bad : "it does not say when it was approved");
 
     Trust trust{std::string(rootKey)};
     if (trust.take((*o)["trust"].asString(), (*o)["trust_signature"].asString(), &bad, (*o)["roots"].asString()) != Trust::Taken::Changed) return no(why, "its trust file is refused: " + bad);
@@ -50,7 +50,7 @@ std::optional<CarriedProof> CarriedProof::check(DocumentKind kind, std::string_v
     const Trust::Verdict v = trust.signersOf(kind, signedText(signedAt, text), signatures->list, *at);
     if (!v.ok()) return no(why, v.error);
     const auto may = std::find_if(v.signers.begin(), v.signers.end(), [&](const Account *a) { return a->allMachines && a->allows(right); });
-    if (may == v.signers.end()) return no(why, v.signers.front()->name() + " may not sign this for every machine");
+    if (may == v.signers.end()) return no(why, v.signers.front()->name() + " may not approve this for every machine");
     CarriedProof out;
     out.text = text;
     out.signer = (*may)->id;

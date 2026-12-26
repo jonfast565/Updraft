@@ -176,7 +176,7 @@ QString SortingDesk::words() const { return state() == Empty ? tr("Use “New”
 QString SortingDesk::note() const
 {
     if (!m_core->sorting()->known() && !m_core->sorting()->problem().isEmpty()) return m_core->sorting()->problem();
-    return m_store->state() == CatalogStore::Failed ? m_store->problem() : m_store->state() == CatalogStore::Nowhere ? tr("For software categories, choose in Settings where signed files are published.") : QString();
+    return m_store->state() == CatalogStore::Failed ? m_store->problem() : m_store->state() == CatalogStore::Nowhere ? tr("For software categories, choose in Settings where approved files are published.") : QString();
 }
 
 // ---- doing something
@@ -199,7 +199,7 @@ void SortingDesk::remove()
         }
         CatalogStore::Edit e;
         e.changes.add(Json().set("do", kind == SortingForm::Software ? "remove-category" : "remove-collection").set("id", of));
-        e.question = {tr("Remove “%1”").arg(name), tr("The catalogue without it."), {}, tr("Sign")};
+        e.question = {tr("Remove “%1”").arg(name), tr("The catalogue without it."), {}, tr("Approve")};
         m_store->submit(std::move(e), done);
     };
     const bool signs = (kind() == SortingForm::Software || kind() == SortingForm::Collection) && !m_store->byServer();

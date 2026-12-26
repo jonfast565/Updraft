@@ -1,6 +1,6 @@
 # Windows over the network
 
-A boot server ([netboot.md](netboot.md)) installs Windows 11 the same way it installs Linux: once per signed `netboot`
+A boot server ([netboot.md](netboot.md)) installs Windows 11 the same way it installs Linux: once per approved `netboot`
 command, unattended, and done when the installed system calls back. iPXE starts WinPE through
 [wimboot](https://ipxe.org/wimboot). WinPE loads the network driver, maps the owner's SMB share, which holds the ISO's
 contents, and runs Setup with the profile's answer file. Setup reboots into the installed system, which installs the
@@ -234,8 +234,8 @@ netboot command should wait. Its first-logon command holds the share password, w
   Windows registered its tray icon (it survived Explorer restarting). An earlier run showed its window "Connected" to
   the service over its named pipe. `updraft.exe` carries the brand icon, and the Run key and Start menu item were in
   place.
-- **Through the agent on the build VM:** a signed `packages install` installed `Python.Python.3.12` with winget, and a
-  signed `run-script` installed Qt 6.8.3 with aqt (its `exit-code` check passed). The build VM then built the tray app.
+- **Through the agent on the build VM:** an approved `packages install` installed `Python.Python.3.12` with winget, and a
+  approved `run-script` installed Qt 6.8.3 with aqt (its `exit-code` check passed). The build VM then built the tray app.
 - **Tests on Windows arm64:** all 120 suites pass (`ctest -E native`, std and Qt; Qt 6.8.3). Cases that need what
   Windows refuses by design are skipped there, and check the refusal first: the network boot server (it runs on macOS
   and Linux), symlinks and macOS menu entries, `sh` scripts as fake `apt-get` and `dpkg`, and Linux maintainer scripts.

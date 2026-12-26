@@ -66,6 +66,31 @@ public:
     struct Answer { int status; Json body; std::string text; };
     Answer call(const std::string &method, const std::string &path, const std::string &token, const Json &body = Json::Object())
     {
+        const Answer a = once(method, path, token, body);
+        if (!answersCodes || a.status != 403 || !a.body["confirm"].asBool()) return a;
+        REQUIRE(confirm(token).status == 200);
+        return once(method, path, token, body);
+    }
+    bool answersCodes = false;   // call() does as the console does: the code when it is asked for, then the same again
+    // The second factor of whoever is signed in with `token`, for what makes the server sign.
+    Answer confirm(const std::string &token) { return once("POST", "/admin/session/confirm", token, Json().set("code", freshCode(once("GET", "/admin/session", token, {}).body["user"].asString()))); }
+    // A code this account has not used yet; the clock moves when it has to.
+    std::string freshCode(const std::string &user)
+    {
+        std::string secret;
+        std::int64_t last = 0;
+        m_server->exclusively([&] {
+            const auto &store = m_server->accounts().store();
+            const auto a = store.byName(user);
+            REQUIRE((a && a->secondFactor()));
+            secret = a->totpSecret;
+            last = store.lastStep(a->id);
+        });
+        clock = std::max(clock.load(), (last + 1) * 30);
+        return code(secret);
+    }
+    Answer once(const std::string &method, const std::string &path, const std::string &token, const Json &body)
+    {
         const auto a = Fetch::run(method, base() + path, token, method == "GET" ? std::string() : body.dump());
         return {a.status, Json::parse(a.body).value_or(Json()), a.body};
     }
@@ -98,7 +123,9 @@ public:
     }
     std::string token(const std::string &user)
     {
-        const Answer a = signIn(user);
+        Answer a = signIn(user);
+        REQUIRE_MESSAGE(a.status == 200, a.text.c_str());
+        if (a.body["code_required"].asBool()) a = once("POST", "/admin/session/code", {}, Json().set("challenge", a.body["challenge"]).set("code", freshCode(user)));
         REQUIRE_MESSAGE(a.status == 200, a.text.c_str());
         return a.body["token"].asString();
     }

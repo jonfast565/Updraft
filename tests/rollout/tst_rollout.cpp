@@ -424,7 +424,7 @@ public:
         Plan v = started(2);
         v.signedRings[1].override = Override{"we looked", "soaking", {1}};
         v.halt = Halt{kT0, 1, "Ring 2 failed"};
-        v.note(kT0, "Signed");
+        v.note(kT0, "Approved");
         Plan c = Make::script({Make::groups({"lab", "qa"}, 0, 0, 1), Make::ring(100)});
         c.signedRings.push_back({kT0, 0, 0, {{"cmd-1", {"aa", "bb"}, true}}, std::nullopt});
         for (const Plan &p : {Make::version(), Make::script(), v, c}) {
@@ -457,7 +457,7 @@ public:
             {"rollout-0123456789abcdef", "../../etc/passwd", "id"},
             {"\"signed\": []", "\"signed\": [{\"at\":\"2026-12-20T10:00:00Z\",\"mark\":0,\"policy_serial\":1,\"sends\":[]}]", "sends no commands"},
             {"\"signed\": []", "\"signed\": [], \"finished\": \"2026-12-20T10:00:00Z\"", "still open"},
-            {"\"signed\": []", "\"signed\": [], \"halt\": {\"at\":\"2026-12-20T10:00:00Z\",\"ring\":1,\"reason\":\"x\"}", "never signed"},
+            {"\"signed\": []", "\"signed\": [], \"halt\": {\"at\":\"2026-12-20T10:00:00Z\",\"ring\":1,\"reason\":\"x\"}", "never approved"},
         };
         const std::string good = PlanCodec::encode(Make::version());
         for (const Case &c : cases) {

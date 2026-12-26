@@ -88,7 +88,7 @@ Item {
         visible: text !== "" && text !== read && side.configured && side.desk.view === SoftwareDesk.Catalogue
         text: side.desk.catalog.notice
         tone: 4
-        action: side.desk.catalog.whyNot === "" ? qsTr("Sign again…") : ""
+        action: side.desk.catalog.whyNot === "" ? qsTr("Approve again…") : ""
         onTriggered: side.desk.catalog.resign()
         onDismissed: read = text
     }

@@ -42,7 +42,7 @@ Column {
         id: sheet
         objectName: "letSheet"
         title: view.accounts.letTitle
-        words: qsTr("They then do it in Updraft on that computer, each time with a reason, and you see it here. You sign this next.")
+        words: qsTr("They then do it in Updraft on that computer, each time with a reason, and you see it here. You approve this next.")
         verb: qsTr("Let them…")
         stays: true
         ready: view.accounts.most.problem === ""

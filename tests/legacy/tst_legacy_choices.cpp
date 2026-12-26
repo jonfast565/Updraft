@@ -269,10 +269,10 @@ public:
         for (int i = 0; i < 51; ++i) many.push_back("001122334455" + std::to_string(1000 + i));
         c.u.trust([&](test::TestFleet &f) { f.automation("bot", {"command:check-now"}, many); });
         REQUIRE_MESSAGE(c.run({"check"}), c.why);
-        UPDRAFT_COMPARE(known(), before);
+        REQUIRE_MESSAGE((known().starts_with(before + ". The newest was refused: ") && contains(known(), "50")), known());
         c.u.trust([&](test::TestFleet &f) { f.account("bot").machines.pop_back(); });
         REQUIRE_MESSAGE(c.run({"check"}), c.why);
-        REQUIRE((!before.empty() && known() != before));
+        REQUIRE_MESSAGE((!before.empty() && known() != before && !contains(known(), "refused")), known());
     }
 
     // A version that changes data one way says so, and then a person cannot go back; the publisher still can.
@@ -354,7 +354,7 @@ public:
         c.u.put(c.u.releaseFolder("1.0.0") + "/FIX.BAT", "changed");
         c.m.replacesAll = true;   // an application that is simply replaced needs no uninstaller
         REQUIRE(!c.run({"rollback", "fix"}));
-        REQUIRE(contains(c.why, "not the file the publisher signed"));
+        REQUIRE(contains(c.why, "not the file the publisher approved"));
         c.u.release("1.0.0");
         REQUIRE_MESSAGE(c.run({"rollback", "fix"}), c.why);
         UPDRAFT_COMPARE(c.fix().installed, std::string("1.0.0"));

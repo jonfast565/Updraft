@@ -71,7 +71,7 @@ public:
         // this console signed it: it vouches for the text, and what was not reported is not passed
         REQUIRE(QuickLook::click(w.w(), "script-" + QString::fromStdString(a + "/" + ScriptWorld::kMac)));
         UPDRAFT_TRY(d->script().contains("CACHE"), 10000);
-        REQUIRE(d->source().contains("Signed by this console"));
+        REQUIRE(d->source().contains("Approved by this console"));
         REQUIRE(d->settings().contains("--all \"two words\""));
         UPDRAFT_COMPARE(d->fingerprint().size(), qsizetype(64));
         d->setTab(ScriptsDesk::Checks);
@@ -340,11 +340,11 @@ public:
         RunReview *r = w.desk()->review();
         UPDRAFT_TRY(QuickLook::item(w.w(), "when"), 10000);
         REQUIRE(!QuickLook::item(w.w(), "taskName"));
-        UPDRAFT_COMPARE(r->verb(), QString("Sign and run"));
+        UPDRAFT_COMPARE(r->verb(), QString("Approve and run"));
         r->times()->setOn(true);
         QuickLook::settle();
         UPDRAFT_COMPARE(QuickLook::text(w.w(), "taskName"), QString("clean.sh"));
-        UPDRAFT_COMPARE(r->verb(), QString("Sign and schedule"));
+        UPDRAFT_COMPARE(r->verb(), QString("Approve and schedule"));
         w.type("taskTime", "3");
         REQUIRE(!r->whyNot().isEmpty());
         REQUIRE(!QuickLook::enabled(w.w(), "yes"));

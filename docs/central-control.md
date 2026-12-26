@@ -38,50 +38,50 @@ All are X.509 with Ed25519 keys, so `openssl x509 -text` reads them and `openssl
 
 Refused as a whole: a key listed twice, the root's own key as an account's, a third certificate, two labels that look the same, a service account with rights outside its kind,
 and [automation](#automation) for all machines, with any other right than its seven, or with a certificate of more than 30 days.
-Not refused, only warned about where files are made: an action in `require_cosign` that fewer than two people may sign. Otherwise such a slip could hold up an urgent revocation.
+Not refused, only warned about where files are made: an action in `require_cosign` that fewer than two people may approve. Otherwise such a slip could hold up an urgent revocation.
 
 ## Rights
 
 | Right | Allows | Service account | Person | [Automation](#automation) |
 |---|---|---|---|---|
-| `policy` | signing `channels.json` | fleet server | yes | no |
+| `policy` | approving `channels.json` | fleet server | yes | no |
 | `settings` | [everyday settings](#settings) of machines | fleet server | yes | no |
-| `software` | signing the [software catalogue](software-portal.md) | fleet server | yes | no |
-| `release` | signing release manifests | build system | yes | no |
+| `software` | approving the [software catalogue](software-portal.md) | fleet server | yes | no |
+| `release` | approving release manifests | build system | yes | no |
 | `enrol`, `protected-settings` | vouching for machines, settings that could run code | no | yes | no |
 | `grant` | [letting software in](software-portal.md#grants) | no | yes | no |
 | `activation` | licence answers for setup programs (phase 4) | activation server | no | no |
-| `command:<action>` | signing that command | no | yes | seven of them |
+| `command:<action>` | approving that command | no | yes | seven of them |
 | `unlimited-time` | with the right for the command: sessions of more than 480 minutes, and administrator rights for more than 7 days or for good. The machine checks it | no | yes | no |
 
 A service account holds a subset of {`software`, `policy`, `settings`}, or exactly {`release`}, or exactly {`activation`}. There is no right that means everything. One table in the code (`fleet::Rights`) lists every action with its right and who may hold it; a test fails for an action that is not in it.
 
 ## Automation
 
-An account of the kind `automation` signs commands without a person, for AI clients and for looking into faults. Its key lies on a fleet server, so whoever takes over that server has it, too. That is why it is kept small,
+An account of the kind `automation` approves commands without a person, for AI clients and for looking into faults. Its key lies on a fleet server, so whoever takes over that server has it, too. That is why it is kept small,
 by the trust file **and** by each machine:
 
 - Named machines only, never `"all"`, and at most 50 over all automation accounts together. Every machine refuses a trust file with more. The console names those that lead to others: the fleet server's own computer and hosts of virtual machines.
 - Only `check-now`, `install`, `rollback`, `restart`, `run-script`, `packages` and `job`. A trust file that gives it anything else is refused as a whole.
 - A certificate lasts 30 days at most (31 are taken, for clocks that differ). It is never renewed along with the others: a person picks it, or it ends.
-- It signs alone, once and at once: no script with a schedule, never as one of two people. An action in `require_cosign` stays closed to it. A signature it adds to somebody else's command counts for nothing.
-- Scripts of people that wait for a second signature are not encrypted for it.
+- It approves alone, once and at once: no script with a schedule, never as one of two people. An action in `require_cosign` stays closed to it. An approval it adds to somebody else's command counts for nothing.
+- Scripts of people that wait for a second approval are not encrypted for it.
 - **`automation.enabled`** in the machine's settings has to be on. It is off by default, protected (the fleet server can't set it) and can be locked. Otherwise the machine refuses with `automation-off`, for good: turning it on later runs nothing that was refused before.
 - In the mode `people` it loses its rights.
 
-Grant it in the console under **Accounts, Signing** with the kind *Automation*, or with `updraftctl cert issue bot.csr --automation --may command:run-script --machine ID`. `cert allow ID --may … --machine ID` changes both later. `cert revoke` ends it for good.
+Grant it in the console under **Accounts, Approvals** with the kind *Automation*, or with `updraftctl cert issue bot.csr --automation --may command:run-script --machine ID`. `cert allow ID --may … --machine ID` changes both later. `cert revoke` ends it for good.
 
 ### On the fleet server
 
 `automation: {"account": "bot-berlin", "keys": "<folder>"}` in the fleet server's settings, or `--automate-as` and `--automate-keys`. It needs `updates` and `root`, and an account and a folder of its own, apart from
-[the server's signer](#the-servers-signer), whose rules for the folder and the fingerprint hold here too. A key that was granted to an account of another kind signs nothing.
+[the server's approver](#the-servers-approver), whose rules for the folder and the fingerprint hold here too. A key that was granted to an account of another kind approves nothing.
 
 - **Who can cause a command:** only an [access key](mcp.md#what-a-key-may-do) that an admin ticked `run` for. No session, no shared token.
-- It signs one command at a time with a reason, for at most 20 machines and 4 hours (15 minutes unless said otherwise), and at most 60 in an hour. It refuses what the machines would refuse, accepts no licences, and controls only the work of its own commands.
+- It approves one command at a time with a reason, for at most 20 machines and 4 hours (15 minutes unless said otherwise), and at most 60 in an hour. It refuses what the machines would refuse, accepts no licences, and controls only the work of its own commands.
 - **It reaches only machines that a person [vouched for](#machines), key and name**, with every action and not only scripts: whoever asks picks a machine by what it calls itself. One that has another name or key since, or is shut out, gets nothing until a person looked at it.
   Only the work of automation's own commands can be stopped, paused and resumed anywhere.
-- A script is encrypted for its machines, for automation, and for everybody who may sign scripts, so that people can read what ran. If they are more than 64, it signs none.
-- **Stop automation** (console: at each such command, and under **Accounts, Signing**; `updraftctl fleet automation stop`; or an AI client): from the role operator. It holds across a restart, works also when the option was removed since, and takes back for good what no machine has fetched yet. What already runs goes on.
+- A script is encrypted for its machines, for automation, and for everybody who may approve scripts, so that people can read what ran. If they are more than 64, it approves none.
+- **Stop automation** (console: at each such command, and under **Accounts, Approvals**; `updraftctl fleet automation stop`; or an AI client): from the role operator. It holds across a restart, works also when the option was removed since, and takes back for good what no machine has fetched yet. What already runs goes on.
   Only an admin turns it on again. Stopping is a matter of the server: whoever took that over is stopped only by `cert revoke`, or by the machines' owners.
 - The record names the person, their key and the reason. In the lists of commands it is marked **Automatic**.
 
@@ -90,6 +90,7 @@ Grant it in the console under **Accounts, Signing** with the kind *Automation*, 
 **Update all machines first**, agents and the clients for old systems. One from before this refuses a whole trust file that lists the kind `automation`, and with it every later revocation.
 
 ## Signatures
+What the windows and `updraftctl` call an approval is, in the files, a signature made with a person's approval key (or the server's own). This chapter and the ones on certificates use the technical word.
 
 One form for files and commands. A `.sig` file:
 
@@ -158,11 +159,11 @@ On the command line: `updraftctl fleet enrol-code`, `enrolled`, `vouch`, `shut-o
 The console decides, a machine's owner can say no. What the fleet sets for all machines, for a value of a machine category (in the order of the categories), for a group and for one machine is put together in this order; the later one wins, setting by setting. The result is signed **for that one machine**, with a rising number,
 and laid over its `agent.json`.
 
-| | Signed by | Examples |
+| | Approved by | Examples |
 |---|---|---|
 | Everyday | the fleet server, for a signed-in admin | schedule, install mode, groups, what is reported, whether scripts, terminals, services and logs or vendors' installers are allowed at all; of the operating system `system.firewall`, `system.screen_lock` and `system.updates`, which only make a machine stricter |
 | Protected | a person with the right `protected-settings` | anything that names a program, a path, a host or where software comes from: `products`, `source.*`, `terminal.shell`; `desktop.unattended`; `accounts.enabled`; `automation.enabled`; what people may [do with more rights](self-service.md) (`self_service.services`, `self_service.admin`); `system.apply` and what it writes of its own: services, files, registry values, preferences ([the operating system's settings](system-settings.md)) |
-| Software | the fleet server, for the same admin (right `software`) | which software of the catalogue is [assigned](software-portal.md#assigning) there, and which requests were declined. Made from assignments, never set by hand |
+| Software | the fleet server, for the same admin (right `software`) | which software of the catalogue is [assigned](software-portal.md#assigning) there, and which requests were denied. Made from assignments, never set by hand |
 | Only in the machine's own file | nobody | `root_certificate`, `locks`, `report.url`, `machine_id`, `state_dir`, `scope`, proxy, tokens, `netboot`, programs for VMs |
 
 `SettingsSchema` in `libs/model` is the only list; a test looks at each entry. Switching scripts on does not run any: each script still needs a person's key.
@@ -173,10 +174,10 @@ and laid over its `agent.json`.
   The same ones are tried twice at most.
 - The software part counts at once: no restart and no trial. The lock for it is `assigned`.
 - What a machine can't use (a setting it doesn't know, a value its own file doesn't fit) is left out or refused as a whole, and the console shows which and why.
-- Without a signing account on the server, or in the mode `people`, a person signs the everyday ones too.
+- Without an approving account on the server, or in the mode `people`, a person approves the everyday ones too.
 - The server tells each machine its own `categories` this way, so it knows which software is for it. Nobody can set that one, and an operator can't change values with tags.
 
-`updraftctl fleet settings`, `settings set`, `settings order`, `settings sign`; on the server `GET|PUT /admin/machine-categories`, `POST …/values`, `GET|PUT /admin/smart-groups`, `GET|PUT /admin/machine-settings`, `/machines/<id>`, `/waiting` and `POST …/signed`.
+`updraftctl fleet settings`, `settings set`, `settings order`, `settings approve`; on the server `GET|PUT /admin/machine-categories`, `POST …/values`, `GET|PUT /admin/smart-groups`, `GET|PUT /admin/machine-settings`, `/machines/<id>`, `/waiting` and `POST …/signed`.
 
 ### At the computer
 
@@ -195,11 +196,11 @@ and laid over its `agent.json`.
 
 ## How much needs a person
 
-`updraftctl cert mode central|two-people|people`, or the box at the top of the console's **Accounts, Signing**. It is a starting point: it changes rights in the trust file, and each account can be changed afterwards.
+`updraftctl cert mode central|two-people|people`, or the box at the top of the console's **Accounts, Approvals**. It is a starting point: it changes rights in the trust file, and each account can be changed afterwards.
 
 | Mode | Versions, rollouts, recalls | What runs code on a machine |
 |---|---|---|
-| `central` | a signed-in admin asks, the server signs | one person's key |
+| `central` | a signed-in admin asks, the server approves | one person's key |
 | `two-people` | the same | two people's keys for `run-script`, `packages`, `vm`, `netboot`, `macro` and `local-account`. Nobody may open a terminal, a remote desktop, or services and logs to control them: one person in a live session could do alone what needs two |
 | `people` | a person's key; the server's account and [automation](#automation) have no rights | one person's key |
 
@@ -207,45 +208,46 @@ Going back to `central` gives the server its rights again. It does not give peop
 
 ## Going back to an older version
 
-A machine takes an older version only on a person's word. When a person signed the policy, that is enough, with two exceptions below. When the fleet server signed it, the policy has to carry a **step-back** as well:
+A machine takes an older version only on a person's word. When a person approved the policy, that is enough, with two exceptions below. When the fleet server approved it, the policy has to carry a **step-back** as well:
 
 ```json
 "step_backs": [{"document": "{\"format\":1,\"product\":\"app\",\"from\":\"2.0.0\",\"to\":\"1.9.0\",\"issued\":\"…\",\"until\":\"…\"}", "signatures": "…"}]
 ```
 
-- It is signed by itself (kind `step-back`, right `policy`), so it survives the server signing the policy again. A service or automation account can't sign one, whatever its rights say.
-- It lets machines that have `from`, or an older version, go to exactly `to`. It ends by itself, after at most 90 days. A policy carries at most 100; ended ones go with the next signature.
+- It is approved by itself (kind `step-back`, right `policy`), so it survives the server approving the policy again. A service or automation account can't approve one, whatever its rights say.
+- It lets machines that have `from`, or an older version, go to exactly `to`. It ends by itself, after at most 90 days. A policy carries at most 100; ended ones go with the next approval.
 - The rule covers lowered channels, pins, platform overrides, recalls, system packages, and a product that was removed and comes back older: a machine remembers the last version it had.
   Versions that can't be compared count as going back. A machine that never had the product takes what the policy says.
-- A person's signature on the policy is not enough where the fleet server chose what it leads to: a version that only a host group from the fleet's settings brings (groups in the machine's own file count),
+- A person's approval on the policy is not enough where the fleet server chose what it leads to: a version that only a host group from the fleet's settings brings (groups in the machine's own file count),
   or a policy older than one the machine accepted from anybody, also from an account that was revoked since. Then a step-back is needed as well.
 - What waits in a queue is asked again when its turn comes: meanwhile another job may have installed something newer.
 - For rpm packages the policy names the epoch when the installed package has one (`3:24.0.7-1`). Without it nobody can tell which is newer, so the machine stays as it is and says so.
 - It does not cover the rollback after a failed health check, the `rollback` command, or undoing a recent update at the machine.
-- **Recall…** in the console signs it with the person's key in the same step; a saved key is used without asking for it. Without a key the version is recalled all the same, so nobody new gets it, and machines that have it keep it. **Recall…** again lets them go back later.
-- `updraftctl policy recall app 2.0.0 --server URL` does the same and asks before it signs for the versions the server names (`--yes`: not). `updraftctl policy step-back app 2.0.0 1.9.0 [--for-days N]` is the word alone.
+- **Recall…** in the console approves it with the person's key in the same step; a saved key is used without asking for it. Without a key the version is recalled all the same, so nobody new gets it, and machines that have it keep it. **Recall…** again lets them go back later.
+- `updraftctl policy recall app 2.0.0 --server URL` does the same and asks before it approves for the versions the server names (`--yes`: not). `updraftctl policy step-back app 2.0.0 1.9.0 [--for-days N]` is the word alone.
 
 The rule is `GoingBack` in `libs/model/StepBack.h`, for the agent and the clients for old systems.
 
-## The server's signer
+## The server's approver
 
-`signer: {"account": "server-berlin", "keys": "<folder>"}` in the fleet server's settings, or `--sign-as` and `--sign-keys`. It needs `updates` and `root`. The server makes its private key itself, in that folder.
+`approver: {"account": "server-berlin", "keys": "<folder>"}` in the fleet server's settings, or `--approve-as` and `--approval-keys`. It needs `updates` and `root`. The server makes its private key itself, in that folder.
 The folder has to belong to the server's account, with nobody else able to read it, and may not lie in the update folder. Otherwise the server does not start.
-It signs nothing until the trust file lists its certificate. Until then it prints its key's fingerprint at each start: compare **that** one, not only what a console shows, because a console has it from the network.
+It approves nothing until the trust file lists its certificate. Until then it prints its key's fingerprint at each start: compare **that** one, not only what a console shows, because a console has it from the network.
 
-- The server never signs a document somebody hands it. It is asked for **changes** (`POST /admin/policy {"base": "<sha256 of the policy they were made for>", "changes": [...]}`), makes them itself
-  with the same code `updraftctl policy` uses, numbers, signs and publishes the result in one step. A `base` that is no longer published is refused: look again.
-- Only an admin signed in with an account of their own can cause a signature. A password or a company sign-in is enough; a second factor is recommended. The shared admin token never can.
-- Every signature is in the server's record with who asked and what changed. A limit per person and one for the whole server.
-- A month before the policy ends, and after its own key was renewed, the server signs the policy again by itself, without changing it, as soon as the trust file lists the new certificate: but only a policy that still counted when it did.
-  A policy that a **person** signed is theirs to sign again: `updraftctl policy resign`. The console warns before it is due, as far as it knows the policy from this computer.
-- `people` mode: `/admin/policy` answers that the server signs nothing, and consoles sign with the person's key.
+- The server never approves a document somebody hands it. It is asked for **changes** (`POST /admin/policy {"base": "<sha256 of the policy they were made for>", "changes": [...]}`), makes them itself
+  with the same code `updraftctl policy` uses, numbers, approves and publishes the result in one step. A `base` that is no longer published is refused: look again.
+- Only an admin signed in with an account of their own can cause an approval. It takes [a second factor](accounts.md#a-fresh-code-for-what-the-server-approves), shown in the last 15 minutes. The shared admin token never can.
+- Every approval is in the server's record with who asked and what changed. A limit per person and one for the whole server.
+- A month before the policy ends, and after its own key was renewed, the server approves the policy again by itself, without changing it, as soon as the trust file lists the new certificate: but only a policy that still counted when it did.
+  A policy that a **person** approved is theirs to approve again: `updraftctl policy approve-again`. The console warns before it is due, as far as it knows the policy from this computer.
+- `people` mode: `/admin/policy` answers that the server approves nothing, and consoles approve with the person's key.
 
-`GET /admin/signer` says who the server signs as, until when, and what it waits for.
+`GET /admin/signer` says who the server approves as, until when, and what it waits for.
 
 ## Renewing certificates
 
 Every renewal makes a new private key. Certificates last 90 days unless `--days` says otherwise, and a request is prepared from 30 days before the end.
+For a person who may run code the console offers **30 days** as well: a stolen key then ends sooner on machines that hear nothing. Renewals stay that short, and are prepared 10 days before the end.
 
 A renewal travels as `{"format": 1, "request": "<PKCS #10, PEM>", "signatures": [...]}`: the request, **signed with the key the account has now** (kind `request`). That is what lets a list of them be granted with
 one click: the relay in between can't put a key of its own into somebody's name. A request without that proof (a new account, a lost key) is granted one at a time, after comparing the key's fingerprint.
@@ -255,11 +257,11 @@ one click: the relay in between can't put a key of its own into somebody's name.
 - **Two requests for one account** that both prove themselves: neither is renewed by *Renew all*, because one of them may be a thief's. Compare fingerprints and grant one, or replace the account.
 - A certificate that has just ended can still prove a renewal, as long as the trust file lists it. One that was dropped can't.
 - The old certificate ends by itself. It counts until then, so nobody has to wait for machines that are off; the next renewal clears it away.
-- Whoever has a new key signs with it from the moment the trust file they know lists it. A machine gets the trust file with the same answer that brings it the command, and reads it first.
-- **Grants** outlive their signer the same way as releases: those in the published catalogue are listed.
-- **Releases** outlive their signer: at each renewal, manifests in the update folder that count now are listed under `kept`. Their signatures are checked where the root is, not where the folder is.
+- Whoever has a new key approves with it from the moment the trust file they know lists it. A machine gets the trust file with the same answer that brings it the command, and reads it first.
+- **Grants** outlive their approver the same way as releases: those in the published catalogue are listed.
+- **Releases** outlive their approver: at each renewal, manifests in the update folder that count now are listed under `kept`. Their approvals are checked where the root is, not where the folder is.
   Releases on GitHub are not looked through: run `updraftctl release create` again for those still in use, with the new certificate.
-- The new trust file is handed to the server (`POST /admin/trust {"base", "file", "signature", "roots"?}`), which takes it only if the root signed it, it is newer, and `base` names the files it was made from.
+- The new trust file is handed to the server (`POST /admin/trust {"base", "file", "signature", "roots"?}`), which takes it only if the root approved it, it is newer, and `base` names the files it was made from.
   So two people who renew at once don't undo each other. Or it is put beside the policy by hand.
 
 Notices come 30 and 7 days before a certificate ends, and once it has, as a notification and on the Overview page. For the root it is 180 days. Nothing is uninstalled when nobody renews: machines go on running, and nothing new can be started.
@@ -283,9 +285,14 @@ no longer offline, and whatever runs in your account can issue anything. It is n
 ## Replacing a stolen key
 
 - The account is **revoked**, and a new one with **another id** takes its rights, scope and label: `updraftctl cert replace alex new.csr`. A new id, because whoever had the key may have used up the old one's serials.
-- It counts at once, and nothing that only the old key signed is kept.
+- It counts at once, and nothing that only the old key approved is kept.
 - For the server: **Replace this server's key…** (`POST /admin/signer {"replace": "<new id>"}`) makes the new key there; it is then granted in the old account's place.
-- A machine that can't reach a newer trust file goes on believing the old key until its certificate ends.
+- A machine that can't reach a newer trust file goes on believing the old key until its certificate ends. The console and `updraftctl` name that day when a key is taken away.
+
+### Which machines know it
+- **Accounts, Approvals, Trust file** in the console counts the machines that are behind and names them; `updraftctl cert status --server URL` does, too. It needs `report.state` on the machines, otherwise they count as "don't say".
+- An [alert](alerts.md) comes when a machine refuses a trust file, and when one still reports an old one more than a day after the new one was published. A machine that is off raises none of these.
+- **Limit:** these figures come through the server, and a stolen one can hide them. It can't move the day the certificate ends.
 
 ## Changing the root
 
@@ -318,7 +325,7 @@ They run on computers that belong to no fleet, perhaps years later, and can't as
 - What is signed is the time, a line feed and the text; kind `package` or `activation`. Checking starts from the root certificate built into the setup program (CMake `UPDRAFT_SETUP_ROOT`, or `--root` when none is).
 - The account has to have been allowed to sign it **at that time**, for every machine: `release` for a package, `activation` for an activation server.
 - **What it can't know:** an account ended later. An installer from last year still installs, which is the point, and a key stolen since can sign with a date from before it ended.
-- `updraftctl sign-package` signs a package this way, and refuses to when an installer would refuse it. The activation server gets a service account of its own ([uds-grammar.md](uds-grammar.md)).
+- `updraftctl approve-package` signs a package this way, and refuses to when an installer would refuse it. The activation server gets a service account of its own ([uds-grammar.md](uds-grammar.md)).
 - A setup program without a root certificate checks neither.
 
 ## Machines among themselves

@@ -10,7 +10,7 @@ Makes a file or folder installable by agents. It is a part of the [fleet console
    Of several files dropped at once only the first is taken, and it says so.
 2. **Look it over.** What is wrong is said at its field; the line beside the button names what is still missing.
    For an application you packaged before, your corrections (name, ID, arguments, who clicks) are filled in again and named above the form; **Use the suggestion** drops them.
-3. **Make package** saves a file in a folder. With **Signed release** it goes, signed, into an update folder, to GitHub or to a fleet server instead.
+3. **Make package** saves a file in a folder. With **Approved release** it goes, approved, into an update folder, to GitHub or to a fleet server instead.
    The line beside the button says where it goes. A file that is there already is replaced only when you say so. While it works you see how far it is, and **Cancel** leaves nothing behind.
    **Start over** clears the form, **What's new** too.
 
@@ -29,7 +29,7 @@ Makes a file or folder installable by agents. It is a part of the [fleet console
 | `.zip`, `.tar.*`, `.7z` (7-Zip has to be installed) | what is inside: an installer or application on its own, otherwise like a folder |
 | folder | an `.upkg` that copies it; **Then run** starts one of its files afterwards |
 | any other file | an `.upkg` that copies it |
-| `.upkg` | itself; for signing a release |
+| `.upkg` | itself; for approving a release |
 | `.sit` | published as it is, for the clients for [old Macs](old-systems.md) |
 
 Refused, with the reason: an empty file, an application whose signature is broken, an image with more than one application, an archive with
@@ -46,10 +46,10 @@ links that lead out of it. An `.upkg` can't hold links, so a folder with links i
 - An `.upkg` is complete: `updraftctl run FILE.upkg --sandbox DIR` tries it without touching the system.
 - For a vendor's installer there is also a `.json`, for `updraftctl release create --external FILE.json`.
 
-## Signed release
+## Approved release
 
-Choose the update folder, and the first time your signing key ([kept on this computer](signing-keys.md) if you like). The packager adds
-`releases/<ID>/v<version>` to the folder: the file, `manifest.json` and its signature. Then copy the folder to your server. Make the same version for another system and it joins the release, as long as the key is the same; a system that is
+Choose the update folder, and the first time your approval key ([kept on this computer](approval-keys.md) if you like). The packager adds
+`releases/<ID>/v<version>` to the folder: the file, `manifest.json` and its approval. Then copy the folder to your server. Make the same version for another system and it joins the release, as long as the key is the same; a system that is
 there already is never replaced: give it a new version.
 
 **Release to GitHub** asks before it publishes, then makes a release `v<version>` in the repository you name, with the manifest last. It asks once for a token with write access and keeps it in
@@ -59,7 +59,7 @@ for several. **Cancel** works until the upload starts. If an upload fails half w
 **Release to a fleet server** asks first, too, then sends it to the update folder of a server that keeps one ([software-portal.md](software-portal.md)). In the console it is the server you are signed in to,
 and you need the role operator; your key needs the right `release`. The packager on its own asks for the address and a token, and forgets the token when it closes. **Cancel** works at any time: the next try goes on where it stopped.
 
-**No machine installs it yet.** A signed policy has to name the version first: `updraftctl policy promote`
+**No machine installs it yet.** An approved policy has to name the version first: `updraftctl policy promote`
 or a staged rollout. In the console, **Start rollout…** opens one with the product and version filled in.
 
 The key never goes into the release or the app's settings.

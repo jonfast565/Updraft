@@ -153,7 +153,7 @@ public:
         {
             Colleague c(r);
             c.closed();
-            REQUIRE(c.page()->sealNote().contains("Only whoever signed the script"));
+            REQUIRE(c.page()->sealNote().contains("Only whoever approved the script"));
             ScriptWorld::look(c.made->window(), "sealed-0-output");
             // not a key at all: it says why
             REQUIRE(c.give(c.made->window(), "openKey", none).contains("isn't a base64 Ed25519 secret key"));

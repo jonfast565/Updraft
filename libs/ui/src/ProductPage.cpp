@@ -333,7 +333,7 @@ QString ProductPage::channelProblem(const QString &typed) const
     const QString channel = typed.trimmed();
     if (channel.isEmpty()) return tr("Type the channel's name.");
     if (channel.size() > 64) return tr("At most 64 characters.");
-    if (!std::all_of(channel.begin(), channel.end(), [](QChar c) { return c.isPrint(); })) return tr("Letters, digits and signs only.");
+    if (!std::all_of(channel.begin(), channel.end(), [](QChar c) { return c.isPrint(); })) return tr("Letters, digits and symbols only.");
     return channel == m_question.product.channel() ? tr("%1 follows this channel now.").arg(m_question.product.name()) : QString();
 }
 

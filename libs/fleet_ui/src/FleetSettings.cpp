@@ -156,7 +156,7 @@ QString FleetSettings::stateOf(const Json &machine)
         const Json &f = files[part], &no = seen["refused"][part];
         if (no.isObject()) return QStringLiteral("Not kept: %1").arg(q(no["why"].asString()));
         if (!f.isObject()) continue;
-        if (!f["current"].asBool()) return QStringLiteral("Waiting for a signature");
+        if (!f["current"].asBool()) return QStringLiteral("Waiting for approval");
         const bool there = seen[part].asInt() == f["serial"].asInt();
         if (!there) state = QStringLiteral("On their way");
         else if (state.isEmpty()) state = seen["trial"].asBool() ? QStringLiteral("Being tried") : QStringLiteral("In force");
@@ -179,7 +179,7 @@ void FleetSettings::sign(const Waiting &all)
     std::string why;
     const auto body = MachineDesk(keys::KeyRing::shared(), keys::KnownFleet::shared()).sign(all, base::Time::now(), &why);
     if (!body) return emit said(ServerReason::text(1, q(why)), Tone::Danger);
-    send("POST", kPath + QStringLiteral("/signed"), *body, all.size() == 1 ? QStringLiteral("Signed for 1 machine.") : QStringLiteral("Signed for %1 machines.").arg(all.size()));
+    send("POST", kPath + QStringLiteral("/signed"), *body, all.size() == 1 ? QStringLiteral("Approved for 1 machine.") : QStringLiteral("Approved for %1 machines.").arg(all.size()));
 }
 
 } // namespace updraft::fleet_ui

@@ -1,4 +1,5 @@
 #pragma once
+#include "updraft/fleet_ui/ConfirmDesk.h"
 #include "updraft/fleet_ui/AccountsDesk.h"
 #include "updraft/fleet_ui/ActivityDesk.h"
 #include "updraft/fleet_ui/AlertsDesk.h"
@@ -58,6 +59,7 @@ class UPDRAFT_FLEET_UI_EXPORT ConsoleDesk : public QObject {
     Q_PROPERTY(updraft::fleet_ui::FilesDesk *files READ files CONSTANT FINAL)      // what a machine sent back
     Q_PROPERTY(updraft::fleet_ui::PlanForm *plan READ plan CONSTANT FINAL)
     Q_PROPERTY(updraft::fleet_ui::SignDesk *signing READ signing CONSTANT FINAL)   // the one question before a key signs
+    Q_PROPERTY(updraft::fleet_ui::ConfirmDesk *confirm READ confirm CONSTANT FINAL)
     Q_PROPERTY(updraft::fleet_ui::SureDesk *sure READ sure CONSTANT FINAL)
     Q_PROPERTY(updraft::fleet_ui::RunReview *review READ review CONSTANT FINAL)    // the one before a script is signed
     Q_PROPERTY(bool inEditor READ inEditor NOTIFY inEditorChanged FINAL)           // the script editor is used: it asks the questions
@@ -108,6 +110,7 @@ public:
     void setAdding(bool on);
     PlanForm *plan() { return &m_plan; }
     SignDesk *signing() { return &m_signing; }
+    ConfirmDesk *confirm() { return &m_confirm; }
     SureDesk *sure() { return &m_sure; }
     SessionWindows *sessions() { return &m_sessions; }                  // terminals and screens, in windows of their own
     ScriptsDesk *scripts() { return &m_scripts; }
@@ -206,6 +209,7 @@ private:
     PlanForm m_plan;
     SignDesk m_signing;
     SureDesk m_sure;
+    ConfirmDesk m_confirm;
     RunReview m_review;
     bool m_inEditor = false;
     SessionWindows m_sessions;

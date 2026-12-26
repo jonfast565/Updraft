@@ -22,7 +22,7 @@ void print(const Json &a)
     if (!a.isObject()) { std::cout << "off: every command needs a person\n"; return; }
     std::cout << a["account"].asString() << ": ";
     if (a.contains("stopped")) std::cout << "stopped by " << a["stopped"]["by"].asString() << ", " << a["stopped"]["at"].asString() << "\n";
-    else if (!a["problem"].asString().empty()) std::cout << "signs nothing: " << a["problem"].asString() << "\n";
+    else if (!a["problem"].asString().empty()) std::cout << "approves nothing: " << a["problem"].asString() << "\n";
     else std::cout << "on, " << a["last_hour"].asInt() << " of " << a["per_hour"].asInt() << " commands in the last hour\n";
     for (const Json &r : a["may"].array()) std::cout << "  may " << r.asString() << "\n";
     for (const Json &m : a["machines"].array()) std::cout << "  on " << m.asString() << "\n";
@@ -31,7 +31,7 @@ void print(const Json &a)
 
 int AutomationCommand::run(const std::vector<std::string> &args)
 {
-    CommandLine p("updraftctl fleet automation", "Whether the fleet server signs commands without a person, for AI clients. stop: at once, and what no machine has fetched yet is taken back. resume: for admins");
+    CommandLine p("updraftctl fleet automation", "Whether the fleet server approves commands without a person, for AI clients. stop: at once, and what no machine has fetched yet is taken back. resume: for admins");
     p.add({"server", "url", "Fleet server base URL", ""})
         .add({"token-file", "file", "File with the admin token, - = standard input (or UPDRAFT_FLEET_TOKEN; without one, your sign-in from fleet login)", ""})
         .add({"json", "", "Print the server's answer", ""})

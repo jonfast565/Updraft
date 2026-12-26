@@ -26,7 +26,7 @@ Column {
         Row {
             spacing: 4
             UButton { objectName: "chooseRoot"; kind: page.desk.known ? "plain" : "main"; text: qsTr("Choose root certificate…"); onClicked: page.desk.choose() }
-            UInfo { about: qsTr("the root certificate"); words: qsTr("The file every machine is set up with. It signs the list of accounts and what each may do. Get it from whoever set the fleet up, not from the server.") }
+            UInfo { about: qsTr("the root certificate"); words: qsTr("The file every machine is set up with. It approves the list of accounts and what each may do. Get it from whoever set the fleet up, not from the server.") }
         }
         ToneNote { objectName: "rootProblem"; width: parent.width; text: page.desk.problem; tone: 5 }
         ToneNote { objectName: "rootSaid"; width: parent.width; text: page.desk.said; tone: 2 }
@@ -36,7 +36,7 @@ Column {
         visible: page.desk.file !== ""
         topPadding: 6
         Row {
-            GroupHeading { id: who; text: qsTr("Accounts that may sign") }
+            GroupHeading { id: who; text: qsTr("Accounts that may approve") }
             UInfo { anchors { verticalCenter: who.verticalCenter; verticalCenterOffset: 3 } about: qsTr("every command"); words: qsTr("Every command: %1.").arg(page.desk.commands) }
         }
         Rectangle { width: parent.width; height: 1; color: Theme.line }

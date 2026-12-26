@@ -119,7 +119,7 @@ Packager::Made Packager::release(const Finding &found, const Recipe &recipe, con
     publish::ManifestInput in;
     std::string file;
     if (std::string why = makeIn(work.path(), found, recipe, notes, &in, &file); !why.empty()) return failed(why);
-    step("Signing");
+    step("Approving");
     const auto folder = publish::ReleaseFolder::add(updates, in, key);
     if (!folder) return failed(folder.error().message);
     Made m;
@@ -136,7 +136,7 @@ Packager::Made Packager::toServer(const Finding &found, const Recipe &recipe, co
     publish::ManifestInput in;
     std::string file;
     if (std::string why = makeIn(work.path(), found, recipe, notes, &in, &file); !why.empty()) return failed(why);
-    step("Signing");
+    step("Approving");
     auto built = publish::ManifestBuilder::build(in, key);
     if (!built) return failed(built.error().message);
     step("Uploading");

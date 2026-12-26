@@ -106,7 +106,7 @@ bool PackageRunner::remove(const std::string &id)
     if (it == m_waiting.end()) return false;
     m_waiting.erase(it);
     save();
-    if (m_host.log) m_host.log("info", "command " + id + " (packages): removed from queue by a signed command");
+    if (m_host.log) m_host.log("info", "command " + id + " (packages): removed from queue by an approved command");
     if (m_host.result) m_host.result(id, {"failed", "cancelled", "stopped before it started", {}, 0});
     return true;
 }

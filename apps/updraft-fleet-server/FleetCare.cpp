@@ -47,10 +47,10 @@ std::string FleetCare::machineIn(const std::string &path)
     return parts.size() > 3 ? parts[3] : std::string();
 }
 
-void FleetCare::refuse(const ResponderPtr &s, const Request &r, int status, const std::string &why) const
+void FleetCare::refuse(const ResponderPtr &s, const Request &r, int status, const std::string &why, Json extra) const
 {
     m_audit.requestRefused(AuditLog::Refusal::Admin, r.path, why, Time::now());
-    s->sendJson(status, Json().set("message", why).set("ok", false));
+    s->sendJson(status, extra.set("message", why).set("ok", false));
 }
 
 void FleetCare::answer(const ResponderPtr &s, Json body) { s->sendJson(200, body.set("ok", true)); }
@@ -74,7 +74,15 @@ void FleetCare::tags(const ResponderPtr &s, const Request &r, const By &who) con
 }
 
 // Only one that is offline: any other would be back within minutes, without its tags and exceptions.
-void FleetCare::forget(const ResponderPtr &s, const Request &r, const By &) const
+bool FleetCare::steered(const std::string &machine) const
+{
+    const auto tags = MachineAbout(m_db).all(machine)[machine].tags;
+    const auto categories = MachineSorting::categories(m_db);
+    const auto steering = Assignments::steering(m_db, MachineSorting::groups(m_db)).tags;
+    return std::any_of(tags.begin(), tags.end(), [&](const std::string &t) { return steering.contains(t) || categories.value(t) != nullptr; });
+}
+
+void FleetCare::forget(const ResponderPtr &s, const Request &r, const By &who) const
 {
     const std::string id = machineIn(r.path);
     const auto now = Time::now();
@@ -83,6 +91,8 @@ void FleetCare::forget(const ResponderPtr &s, const Request &r, const By &) cons
     if (m.isNull() && !joined) return refuse(s, r, 404, "unknown machine");
     const std::string &presence = m["presence"].asString();
     if (presence == "Online" || presence == "Stale") return refuse(s, r, 409, "only a machine that is offline can be forgotten");
+    // Its tags go, too. Without them it may get other settings and software when it joins again.
+    if (!who.signs.may && steered(id)) return refuse(s, r, 403, who.signs.refusal("its tags decide which settings and software it gets. An admin forgets it."), who.signs.hint);
     const auto exceptions = ExceptionStore(m_db).all();
     if (!ForgottenMachines(m_db).forget(id, now)) return refuse(s, r, 500, "the server could not remove it");
     for (const auto &[key, e] : exceptions)
@@ -186,9 +196,9 @@ void FleetCare::changeAbout(const ResponderPtr &s, const Request &r, const std::
     const auto known = m_machines.known();
     for (const std::string &id : machines)
         if (!known.contains(id)) return refuse(s, r, 404, "unknown machine");
-    if (!who.signs) {
+    if (!who.signs.may) {
         const auto steering = Assignments::steering(m_db, MachineSorting::groups(m_db)).tags;
-        for (const std::string &t : MachineAbout(m_db).touched(machines, *change)) if (steering.contains(t)) return refuse(s, r, 403, Assignments::steeringRefusal(t));
+        for (const std::string &t : MachineAbout(m_db).touched(machines, *change)) if (steering.contains(t)) return refuse(s, r, 403, who.signs.refusal(Assignments::steeringRefusal(t)), who.signs.hint);
     }
     if (!MachineAbout(m_db).change(machines, *change, MachineSorting::categories(m_db), who.name, Time::now(), &why)) return refuse(s, r, 400, why);
     m_audit.changed("tags-changed", machines.size() == 1 ? machines[0] : std::string(), change->summary().set("machines", std::int64_t(machines.size())), Time::now());

@@ -74,6 +74,11 @@ Column {
     Line { visible: page.form.ready }
     Part {
         visible: page.form.ready
+        USwitch { objectName: "alertsTrust"; width: parent.width; text: qsTr("Machines with an old trust file"); hint: checked ? qsTr("They refuse the new one, or still have the old one after a day. A key you revoked still counts there.") : ""; checked: page.form.trust; Keys.onReturnPressed: click(); onToggled: page.form.trust = checked }
+    }
+    Line { visible: page.form.ready }
+    Part {
+        visible: page.form.ready
         Row {
             spacing: 4
             UText { height: Theme.control; verticalAlignment: Text.AlignVCenter; text: qsTr("Rules that fail"); font.weight: Font.Medium }

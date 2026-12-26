@@ -51,6 +51,9 @@ public:
     // GET, with the answer as the std libraries take it (results::Collector).
     void get(const std::string &path, fleet_client::FleetClient::Callback done);
     void request(const QByteArray &method, const QString &path, const QByteArray &body, Callback done);
+    // Asks for a second factor when a request was refused only for want of one, and says whether the server has it now. The request is then sent once more.
+    using Confirm = std::function<void(std::function<void(bool)> then)>;
+    void setConfirm(Confirm confirm) { m_confirm = std::move(confirm); }
     void poll(const QString &path, Callback done);   // a GET made by a timer: it does not keep the session alive
     // A topic of the live channel changed (fleet_client::FleetClient::watch); LiveTimer is the way to use it from a view.
     quint64 watch(const QStringList &topics, std::function<void()> changed);
@@ -95,6 +98,8 @@ private:
     quint64 m_round = 0;
     MachineKeys m_machineKeys;
     Automatic m_automatic;
+    Confirm m_confirm;
+    void send(const QByteArray &method, const QString &path, const QByteArray &body, Callback done, bool again);
 
     io::QtNetwork m_net;   // before the client, which sends on it
     fleet_client::FleetClient m_client;

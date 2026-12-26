@@ -148,7 +148,7 @@ std::string PolicyPublisher::check(const PolicyFile &local) const
 
 // ---- putting it there -----------------------------------------------------------------------------------------------
 
-namespace { constexpr const char *kSignsItself = "The fleet server signs and publishes by itself."; }
+namespace { constexpr const char *kSignsItself = "The fleet server approves and publishes by itself."; }
 
 // The document first, its signature second. In between machines see a pair that does not match, refuse it and keep the policy
 // they have.

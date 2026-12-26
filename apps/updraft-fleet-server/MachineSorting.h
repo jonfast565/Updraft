@@ -1,4 +1,5 @@
 #pragma once
+#include "MaySign.h"
 #include "AuditLog.h"
 #include "ServerSigner.h"
 #include "updraft/base/Json.h"
@@ -35,7 +36,7 @@ public:
     static bool owns(const std::string &path);
     // `known`: the machines the server has heard of. `signs`: whoever asks may cause a signature of the server; without that, a smart group that
     // decides who gets which software stays as it is (Assignments::steering).
-    Answer handle(const std::string &method, const std::string &path, const Json &body, const std::string &who, const std::set<std::string> &known, bool signs, TimePoint now) const;
+    Answer handle(const std::string &method, const std::string &path, const Json &body, const std::string &who, const std::set<std::string> &known, const MaySign &signs, TimePoint now) const;
 
 private:
     struct Kept { Json list; std::string revision; };
@@ -45,7 +46,7 @@ private:
     Answer changeCategories(const Json &body, const std::string &who, TimePoint now) const;
     Answer setValues(const Json &body, const std::string &who, const std::set<std::string> &known, TimePoint now) const;
     Answer showGroups() const;
-    Answer changeGroups(const Json &body, const std::string &who, bool signs, TimePoint now) const;
+    Answer changeGroups(const Json &body, const std::string &who, const MaySign &signs, TimePoint now) const;
     // Why the categories can't become `next` while machines are as they are, "" = they can.
     std::string inTheWay(const updraft::fleet::MachineCategories &next) const;
 

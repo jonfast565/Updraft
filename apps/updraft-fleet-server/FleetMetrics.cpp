@@ -110,7 +110,7 @@ void FleetMetrics::versions(MetricsText *out) const
 
 void FleetMetrics::commands(MetricsText *out) const
 {
-    out->gauge("updraft_command_results", "Results machines gave to the signed commands kept here, by outcome.");
+    out->gauge("updraft_command_results", "Results machines gave to the approved commands kept here, by outcome.");
     std::map<std::string, std::int64_t> count{{"applied", 0}, {"failed", 0}, {"refused", 0}};
     const auto rows = m_db.query("SELECT outcome, COUNT(*) FROM command_results GROUP BY outcome");
     for (const updraft::db::Row &q : rows ? *rows : updraft::db::Rows{}) count[q.text(0)] = q.integer(1);

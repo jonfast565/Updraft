@@ -47,15 +47,28 @@ ctl(0 cert root "Smoke" --out "${WORK}/root.pem" --key-out "${WORK}/root.key")
 ctl(0 cert request builds --out "${WORK}/builds.csr" --key-out "${WORK}/pub.key")
 set(fleet --root "${WORK}/root.pem" --trust "${WORK}/trust.json")
 ctl(0 cert issue "${WORK}/builds.csr" --service --may policy ${fleet} --root-key "${WORK}/root.key")
-ctl(1 sign-package "${WORK}/hello.upkg" --key "${WORK}/pub.key" ${fleet})   # that account publishes no releases
+ctl(1 approve-package "${WORK}/hello.upkg" --key "${WORK}/pub.key" ${fleet})   # that account publishes no releases
 ctl(0 cert allow builds --may release ${fleet} --root-key "${WORK}/root.key")
-ctl(0 sign-package "${WORK}/hello.upkg" --key "${WORK}/pub.key" ${fleet})
+ctl(0 approve-package "${WORK}/hello.upkg" --key "${WORK}/pub.key" ${fleet})
 if(NOT EXISTS "${WORK}/hello.upkg.sig")
-  message(FATAL_ERROR "sign-package wrote no .sig")
+  message(FATAL_ERROR "approve-package wrote no .sig")
 endif()
 file(READ "${WORK}/hello.upkg.sig" sig)
 expect_contains("${sig}" "trust_signature" "the trust file goes with the package signature")
-ctl(1 sign-package "${WORK}/missing.upkg" --key "${WORK}/pub.key" ${fleet})
+ctl(1 approve-package "${WORK}/missing.upkg" --key "${WORK}/pub.key" ${fleet})
+
+# a policy whose approver was revoked: no edit goes on top of it until somebody looked through it and approves it again
+set(policy --file "${WORK}/channels.json" ${fleet})
+ctl(0 cert request kim --out "${WORK}/kim.csr" --key-out "${WORK}/kim.key")
+ctl(0 cert issue "${WORK}/kim.csr" --may policy ${fleet} --root-key "${WORK}/root.key")
+ctl(0 cert request alex --out "${WORK}/alex.csr" --key-out "${WORK}/alex.key")
+ctl(0 cert issue "${WORK}/alex.csr" --may policy ${fleet} --root-key "${WORK}/root.key")
+ctl(0 policy expire 30 ${policy} --key "${WORK}/kim.key")
+ctl(0 cert revoke kim ${fleet} --root-key "${WORK}/root.key")
+ctl(1 policy expire 20 ${policy} --key "${WORK}/alex.key")
+expect_contains("${CTL_ERR}" "policy approve-again" "what to do about a revoked approver")
+ctl(0 policy approve-again ${policy} --key "${WORK}/alex.key")
+ctl(0 policy expire 20 ${policy} --key "${WORK}/alex.key")
 
 set(common --sandbox "${WORK}/sb" --instdir "${WORK}/sb/inst")
 

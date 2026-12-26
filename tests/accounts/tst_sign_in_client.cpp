@@ -467,7 +467,7 @@ public:
         REQUIRE_MESSAGE(out.find("no access keys") != std::string::npos, out.c_str());
         UPDRAFT_COMPARE(run("--make laptop", "wrong"), 1);
         UPDRAFT_COMPARE(run("--make laptop --scope everything", AccountsServer::kPassword), 1);
-        UPDRAFT_COMPARE(run("--make laptop --scope sign", AccountsServer::kPassword), 1);   // more than a viewer may
+        UPDRAFT_COMPARE(run("--make laptop --scope approve", AccountsServer::kPassword), 1);   // more than a viewer may
         UPDRAFT_COMPARE(run("--make laptop --days 367", AccountsServer::kPassword), 2);
         UPDRAFT_COMPARE(run("--days 5"), 2);
         UPDRAFT_COMPARE(run("--end ../accounts"), 2);

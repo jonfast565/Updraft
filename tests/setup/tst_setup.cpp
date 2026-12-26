@@ -375,7 +375,7 @@ public:
         REQUIRE_MESSAGE(!::updraft::base::Text::contains(out, "not signature-checked"), (out).c_str());
         ::updraft::test::File::remove(signedPkg + ".sig");
         REQUIRE(run(UPDRAFT_SETUP_EXE, {"/S", "--package", signedPkg, "--root", pem, "--sandbox", root + "/sig2", "/D=" + root + "/sig2/inst"}, &out) != 0);
-        REQUIRE_MESSAGE(::updraft::base::Text::contains(out, "not signed"), (out).c_str());
+        REQUIRE_MESSAGE(::updraft::base::Text::contains(out, "not approved"), (out).c_str());
         REQUIRE(!::updraft::test::FileInfo::exists(root + "/sig2/inst"));
 
         // single-file installer with the signature embedded (UDSFX002); stripping it (UDSFX001) is refused
@@ -388,7 +388,7 @@ public:
         UPDRAFT_COMPARE(run(sfx, {"/S", "--root", pem, "--sandbox", root + "/sig3", "/D=" + root + "/sig3/inst"}, &out), 0);
         REQUIRE_MESSAGE(::updraft::test::FileInfo::exists(root + "/sig3/inst/bin"), (out).c_str());
         REQUIRE(run(bare, {"/S", "--root", pem, "--sandbox", root + "/sig4", "/D=" + root + "/sig4/inst"}, &out) != 0);
-        REQUIRE_MESSAGE(::updraft::base::Text::contains(out, "not signed"), (out).c_str());
+        REQUIRE_MESSAGE(::updraft::base::Text::contains(out, "not approved"), (out).c_str());
         // a signature for another package does not transfer
         REQUIRE(pkg::Sfx::write(std::string(kSfxStub), std::string(upkg), std::string(root + "/wrong-setup" + kExe), pkg::PackageSignature::sign(std::string(64, '0'), bytes.size(), pat, fleet.carried())).ok());
         REQUIRE(run(root + "/wrong-setup" + kExe, {"/S", "--root", pem, "--sandbox", root + "/sig5", "/D=" + root + "/sig5/inst"}, &out) != 0);

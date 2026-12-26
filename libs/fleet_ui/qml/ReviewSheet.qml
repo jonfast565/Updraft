@@ -62,16 +62,16 @@ USheet {
                 }
             }
             KeyEntry { wanted: sheet.desk.whyNotDecline === "" && sheet.desk.genuine; width: parent.width; model: sheet.desk.key }
-            UButton { objectName: "decline"; x: -7; kind: "quiet"; text: qsTr("Decline…"); enabled: sheet.desk.whyNotDecline === ""; why: sheet.desk.whyNotDecline; onClicked: declining.open() }
+            UButton { objectName: "decline"; x: -7; kind: "quiet"; text: qsTr("Deny…"); enabled: sheet.desk.whyNotDecline === ""; why: sheet.desk.whyNotDecline; onClicked: declining.open() }
             UText { objectName: "reviewProblem"; width: parent.width; visible: text !== ""; text: sheet.desk.problem; color: Theme.tones[5]; Accessible.role: Accessible.AlertMessage; Accessible.name: text }
         }
     }
     USheet {
         id: declining
         objectName: "declineSheet"
-        title: qsTr("Decline this command?")
+        title: qsTr("Deny this command?")
         words: qsTr("It is taken off the server and no machine runs it. To do it after all, it has to be sent anew.")
-        verb: qsTr("Decline")
+        verb: qsTr("Deny")
         danger: true
         onAccepted: sheet.desk.decline()
     }

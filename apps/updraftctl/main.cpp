@@ -54,20 +54,20 @@ void usage()
              "  lint      SCRIPT [-D NAME=VALUE]...                                            check for all three platforms\n"
              "  package   SCRIPT -o OUT.upkg --payload DIR [-p PLATFORM] [--uninstall SCRIPT] [-D ...] [--level N]\n"
              "  cert      root NAME | request ID | issue ID.csr --may ... | renew | revoke | show FILE    certificates, accounts and the trust file\n"
-             "  key       import FILE | show | remove FINGERPRINT | backup FILE | restore FILE | github   your signing key on this computer; then no --key is needed\n"
+             "  key       import FILE | show | remove FINGERPRINT | backup FILE | restore FILE | github   your approval key on this computer; then no --key is needed\n"
              "  delta     OLD.upkg NEW.upkg -o X.udelta                                                  binary delta between two packages (attach with release --delta)\n"
              "  external  add FILE|--url URL --platform ID -o SPEC.json                                    describe a vendor installer (Qt, an MSI...) to publish with release --external\n"
-             "  release   create (--repo O/R | --to dir:PATH) --key K PKG...                               sign a manifest and publish a release (GitHub, or a folder for any static host)\n"
-             "  policy    show|promote|rollout|recall|step-back|unrecall|pin|unpin|override|expire|renew ...       edit + sign channels.json\n"
+             "  release   create (--repo O/R | --to dir:PATH) --key K PKG...                               approve a manifest and publish a release (GitHub, or a folder for any static host)\n"
+             "  policy    show|promote|rollout|recall|step-back|unrecall|pin|unpin|override|expire|renew ...       edit + approve channels.json\n"
              "  catalog   show|grant|withdraw|set|remove|category|collection ...                           the software people can choose (catalog.json)\n"
-             "  verify    FILE [--root root.pem] [--trust trust.json]                                    check a signed manifest, policy, catalogue or trust file\n"
+             "  verify    FILE [--root root.pem] [--trust trust.json]                                    check an approved manifest, policy, catalogue or trust file\n"
              "  agent     status|products|check|pause|resume|history [N]|jobs [N]|install P V|rollback P [V]|cancel J\n"
              "            control a running updraftd; --wait follows install/rollback with a progress bar\n"
              "            approve P [V] [--tonight] | skip P [V]: a release waiting for approval (install_mode ask)\n"
              "  fleet     status --server URL --token-file FILE [--product P] [--channel C] [--json]            machines per version, failures, rollbacks (updraftfleetd)\n"
              "            machines|compliance --server URL --token-file FILE [--json]                           inventory / rule results (compliance --fail-on-noncompliant for CI)\n"
-             "            push --server URL --token-file FILE --key FILE --action install|rollback|check-now|pause|resume ...   sign a command and send it through the server\n"
-             "  sign-package FILE.upkg --key K [-o FILE.sig]                                             sign a package for installers run by hand (with --root and --trust, or after fleet trust)\n"
+             "            push --server URL --token-file FILE --key FILE --action install|rollback|check-now|pause|resume ...   approve a command and send it through the server\n"
+             "  approve-package FILE.upkg --key K [-o FILE.sig]                                          approve a package for installers run by hand (with --root and --trust, or after fleet trust)\n"
              "  sfx       FILE.upkg -o INSTALLER [--stub updraft-setup] [--signature FILE.sig]                                 single-file installer (stub + package; default stub: updraft-setup-static, else updraft-setup)\n"
              "  deb       FILE.upkg -o Name.deb --stub updraft-setup [--arch amd64|arm64] [--set N=V]... [--sections a,b] [--agent-config F]   Debian package that runs the setup silently\n"
              "  rpm       FILE.upkg -o Name.rpm --stub updraft-setup [--arch x86_64|aarch64] [--set N=V]... [--sections a,b] [--agent-config F]   RPM package, same layout\n"
@@ -606,7 +606,7 @@ const std::map<std::string, Command, std::less<>> &commands()
         {"macapp", MacPackaging::app}, {"dmg", MacPackaging::dmg}, {"pkg", MacPackaging::pkg},
 #endif
         {"agent", AgentCommand::run}, {"fleet", FleetCommand::run}, {"external", ExternalCommand::run},
-        {"delta", PublishCommands::delta}, {"sign-package", PublishCommands::signPackage},
+        {"delta", PublishCommands::delta}, {"approve-package", PublishCommands::signPackage},
         {"key", [](const std::vector<std::string> &args) { return KeyCommand::run(args); }}, {"cert", [](const std::vector<std::string> &args) { return CertCommand::run(args); }}, {"release", PublishCommands::release}, {"policy", PublishCommands::policy}, {"catalog", CatalogCommand::run}, {"verify", PublishCommands::verify},
     };
     return table;

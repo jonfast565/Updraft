@@ -65,7 +65,7 @@ std::shared_ptr<PageReader> SealedCommand::reader(const base::CommandLine &p, co
     reader->setTrust([p, server, found = std::make_shared<std::optional<Trust>>()] {   // asked for when that decides how output is read
         std::string missing;
         if (!*found && !(*found = TrustOption::find(p, TrustOption::fromServer(server.url), &missing))) {
-            std::cerr << "note: it can't be told who signed this: " << missing << "\n";
+            std::cerr << "note: it can't be told who approved this: " << missing << "\n";
             *found = Trust();
         }
         return **found;

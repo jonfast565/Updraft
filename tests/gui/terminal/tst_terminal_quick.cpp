@@ -218,7 +218,7 @@ public:
     {
         Rig r(true, true, false);
         QQuickWindow *w = r.c->w();
-        REQUIRE((!QuickLook::enabled(w, "start") && r.c->text("whyNotStart") == "Choose the signing key."));
+        REQUIRE((!QuickLook::enabled(w, "start") && r.c->text("whyNotStart") == "Choose the approval key."));
         const QString file = QString::fromStdString(r.dir.filePath("publisher.key"));
         REQUIRE(base::Fs::writeFileAtomic(file.toStdString(), base::Crypto::toBase64(r.me.who.pair.secretKey), base::Fs::Access::Private));
         r.desk()->key()->use(file);

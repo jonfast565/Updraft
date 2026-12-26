@@ -692,7 +692,7 @@ void AgentEngine::acceptPolicy(const std::string &bytes, const std::string &sig,
 {
     std::string signer;
     const std::string bad = m_trust->trust().verifyPolicy(bytes, sig, machineHash(), m_now(), &signer);
-    if (!bad.empty()) { failCheck("error", "policy rejected: " + bad); return; }
+    if (!bad.empty()) { failCheck("error", "policy refused: " + bad); return; }
     std::string perr;
     const auto policy = Policy::fromJson(bytes, &perr);
     if (!policy) { failCheck("error", "policy is invalid: " + perr); return; }
@@ -729,7 +729,7 @@ void AgentEngine::storeAndApply(const Policy &policy, const std::string &bytes, 
     }
     m_db.setSetting("policy.etag", etag);
     if (changed) {
-        log("info", {}, name + " accepted, signed by " + signer);
+        log("info", {}, name + " accepted, approved by " + signer);
         emitEvent("policyUpdated", base::Json().set("serial", double(policy.serial)));
     }
     applyPolicy(policy);
@@ -1202,7 +1202,7 @@ void AgentEngine::onRelease(Job &j, base::Result<Release> rel)
     j.release = *rel;
     const ReleaseAsset *ma = j.release.asset("manifest.json");
     const ReleaseAsset *sa = j.release.asset("manifest.json.sig");
-    if (!ma || !sa) { failJob("resolve", "release has no signed manifest"); return; }
+    if (!ma || !sa) { failJob("resolve", "release has no approved manifest"); return; }
     m_source->fetchAsset(*ma, [this, id = j.id, sa](base::Result<std::string> mb) {
         if (!m_job || m_job->id != id) return;
         if (!mb.ok()) { failJob("resolve", mb.error().message); return; }
@@ -2745,7 +2745,7 @@ void AgentEngine::handleCommands(const base::Json &envelopes)
         const auto result = CommandExecutor(target).run(v);
         record("info", v.command->product,
             "command " + v.command->id + " (" + fleet::CommandCodec::actionName(v.command->action) + ")" +
-                " signed by " + v.signedBy.describe() + ": " + result.outcome);
+                " approved by " + v.signedBy.describe() + ": " + result.outcome);
         setCommandSignedBy({});
         queueCommandResult(v.command->id, result.outcome, result.code, v.signedBy);
         m_scheduler->post([this] { flushReports(); });
@@ -3092,7 +3092,7 @@ std::string AgentEngine::holdMessage(const std::string &version, const std::stri
 void AgentEngine::acceptLicense(const std::string &product, const std::string &licence)
 {
     if (!m_acceptedLicenses[product].insert(licence).second) return;
-    record("info", product, ("licence \"" + licence + "\" accepted by a signed command"));
+    record("info", product, ("licence \"" + licence + "\" accepted by an approved command"));
 }
 
 bool AgentEngine::launchInstaller(const std::string &product, const std::string &version, std::string *err)

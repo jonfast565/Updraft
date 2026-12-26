@@ -88,13 +88,13 @@ std::vector<Recipe::Problem> Recipe::problems(const Finding &found) const
     if (std::ranges::find(found.platforms, platform) == found.platforms.end() || !known(way)) return {{Field::Platform, "Choose a system it can run on"}};
     std::vector<Problem> out;
     const auto add = [&out](Field f, std::string text) { if (!text.empty()) out.push_back({f, std::move(text)}); };
-    if (way != Way::AsIs) add(Field::Name, name.empty() ? "Give it a name" : FileName::plain(name) != name ? "The name can't hold signs like \" $ / :" : "");
+    if (way != Way::AsIs) add(Field::Name, name.empty() ? "Give it a name" : FileName::plain(name) != name ? "The name can't hold symbols like \" $ / :" : "");
     if (way != Way::AsIs) add(Field::Product, FileName::isProductId(product) ? "" : "Use letters, numbers and dashes");
     add(Field::Version, version.empty() ? "Give it a version" : !base::Version::parse(version) ? "Use three numbers, like 1.2.0" : "");
     add(Field::Arguments, argumentsProblem(found));
     if (way != Way::Package) return out;
     if (!folder.empty() && !isFolderOn(Platforms::os(platform), folder)) add(Field::Folder, "Give a whole path, like " + usualFolder(found));
-    if (!start.empty() && FileName::plain(start) != start) add(Field::Start, "Its name holds signs a command can't");
+    if (!start.empty() && FileName::plain(start) != start) add(Field::Start, "Its name holds symbols a command can't");
     return out;
 }
 

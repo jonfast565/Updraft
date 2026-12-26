@@ -21,7 +21,7 @@ QString steps(std::size_t n) { return n == 1 ? DesktopDesk::tr("one step") : Des
 DesktopDesk::DesktopDesk(ConsoleCore *core, const QString &machine, const QString &machineName, QSettings *settings, QObject *parent)
     : SessionDesk(fleet::CommandAction::Desktop, core, machine, machineName, settings,
                   {tr("Whoever is there sees a banner the whole time, and can end it."),
-                   tr("The machine gets a request signed with your key, and shows whose it is. Its owner must have turned screen sharing on, and the person there is asked first "
+                   tr("The machine gets a request approved with your key, and shows whose it is. Its owner must have turned screen sharing on, and the person there is asked first "
                       "unless the owner said otherwise."),
                    tr("Ask to connect"), tr("The machine's screen is no longer shown here.")}, parent)
 {

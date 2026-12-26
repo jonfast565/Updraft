@@ -10,9 +10,9 @@ admin API and shows what the fleet looks like, whether it is compliant, and lets
 **Set up a fleet…**, on the page that shows when nobody is signed in, makes a fleet on this computer (macOS and Linux):
 
 1. Name the fleet and yourself, and choose a password.
-2. Save a copy of the root's key somewhere else, then add the first machine. A second factor is offered there, too: recommended, not needed.
+2. Save a copy of the root's key somewhere else, then add the first machine. A second factor is offered there, too: the server approves settings, versions and software for you only with one.
 
-It makes the root, your signing key and the server's own, the trust file and the first admin, and starts `updraftfleetd` as a
+It makes the root, your approval key and the server's own, the trust file and the first admin, and starts `updraftfleetd` as a
 service of your user account (launchd, or systemd's user services): it runs while you are logged in. Its files are in `fleet-server` in Updraft's
 own folder of that account. If a step fails before you are signed in, everything made is removed again.
 
@@ -47,12 +47,12 @@ Signing in is a sheet of the window. It opens by itself when nobody is signed in
 Type the server's address, then your user name and password, and a code when your account has a second factor. If the server's owner
 set up company sign-in, **Sign in with …** opens your browser instead; the sheet waits, and **Cancel** stops waiting.
 The bottom of the sidebar says who is signed in and with which role. Its menu has **My account…** (password, second factor,
-recovery codes, sessions, the fingerprint of your signing key) and **Sign out**.
+recovery codes, sessions, the fingerprint of your approval key) and **Sign out**.
 
 Signing in decides what you may do on the fleet server: viewers look, operators also read scripts and output, send commands and edit rules,
-admins also manage accounts. What your role can't do is disabled and says why. A command still needs your own signing key, and machines check
-that signature, not who you are. When the server has a [signing account](central-control.md#the-servers-signer), a signed-in admin
-needs no key for versions, rollouts and recalls: the review then says *The fleet server signs.*
+admins also manage accounts. What your role can't do is disabled and says why. A command still needs your own approval key, and machines check
+that approval, not who you are. When the server has an [approving account](central-control.md#the-servers-approver), a signed-in admin
+needs no key for versions, rollouts and recalls: the review then says *The fleet server approves.*
 
 When a session ends, the pages keep what they show and the console asks you to sign in again. Nothing is sent twice by itself: if
 a rule change or a command was refused because of that, it asks whether to send it now.
@@ -66,19 +66,19 @@ a rule change or a command was refused because of that, it asks whether to send 
 | Overview | Online, needs attention, compliant, commands in progress, open [alerts](alerts.md), [help requests](self-service.md#asking-for-help), how each product's versions are spread, who needs a person |
 | Machines | Searchable (⌘F) and filterable table. Select one for its load, security facts, software with the logs of recent installs, compliance findings, [local accounts](#local-accounts), [history](#history) and VMs; **Send…**, **Run script…**, **Terminal…** and, behind **⋯**, **Desktop…**, **Past scripts**, tags and the rest. Two more views: [**Joining** and **Settings**](#machines-that-join-and-their-settings) |
 | Software | The [**Catalogue**](#the-software-page) that people can install from, what sorts it (**Categories**), what machines have (**Installed**: how the versions are spread, **Send to 12 behind…**) and what is put where (**Assigned**). **Add…** opens the [packager](packager.md), **Script IDE** the [IDE](ide.md); both work without a server |
-| Rollouts | **Staged** rollouts ring by ring; **Commands** sent, with a search, how far each is ("28 of 40 finished"), who sent it, how many gave no answer, until when it is valid, a warning at a high failure rate, a script's output and an install's log per machine, **Results**, **Send again…**, **Retry failed…** and **Roll back…**; **Waiting** for a second signature, and [drafts](mcp.md#drafts-of-commands) of AI clients |
-| Scripts | Every script and job the console's signed commands ran, across the fleet or for one machine, with a search: when, where, state, exit code and checks. Select one for its script (coloured for its language) and its output; **New** and **Open in editor** open the [script editor](#script-editor) |
+| Rollouts | **Staged** rollouts ring by ring; **Commands** sent, with a search, how far each is ("28 of 40 finished"), who sent it, how many gave no answer, until when it is valid, a warning at a high failure rate, a script's output and an install's log per machine, **Results**, **Send again…**, **Retry failed…** and **Roll back…**; **Waiting** for a second approval, and [drafts](mcp.md#drafts-of-commands) of AI clients |
+| Scripts | Every script and job the console's approved commands ran, across the fleet or for one machine, with a search: when, where, state, exit code and checks. Select one for its script (coloured for its language) and its output; **New** and **Open in editor** open the [script editor](#script-editor) |
 | Compliance | Rules with their pass, fail and unknown counts, the failing machines with evidence (**Open** goes to the machine, and a machine's findings go to their rule), exceptions, the history, and the rule editor |
 | Activity | **This session**: what happened in this console since it started (connections, commands, rule changes). **Server record**: what the server says every admin did |
-| Settings | The server, the [fleet's root certificate](central-control.md) and accounts, [your saved signing keys](signing-keys.md), where signed policies are [published](#publishing), whom the server [alerts](alerts.md), notifications, colors |
-| Accounts | Admins only. **Signing in**: people, their roles and sessions, second factors, the shared token, company sign-in ([accounts.md](accounts.md)). **Signing**: whose signature counts, requests that wait, **Renew all**, replacing a key ([central-control.md](central-control.md)) |
+| Settings | The server, the [fleet's root certificate](central-control.md) and accounts, [your saved approval keys](approval-keys.md), where approved policies are [published](#publishing), whom the server [alerts](alerts.md), notifications, colors |
+| Accounts | Admins only. **Signing in**: people, their roles and sessions, second factors, the shared token, company sign-in ([accounts.md](accounts.md)). **Approving**: whose approval counts, requests that wait, **Renew all**, replacing a key ([central-control.md](central-control.md)) |
 
 ![Machines](screenshots/console-5-machine-light.png) ![Software](screenshots/catalogue-07-installed-light.png)
 ![Rollouts](screenshots/rollouts-6-commands-light.png) ![Compliance](screenshots/compliance-3-failing-light.png)
 
 ## The Software page
 
-The [catalogue](software-portal.md) is where the console publishes (*Settings*): on a fleet server that signs, in a folder, or on GitHub.
+The [catalogue](software-portal.md) is where the console publishes (*Settings*): on a fleet server that approves, in a folder, or on GitHub.
 
 ![Catalogue](screenshots/catalogue-05-chosen-light.png) ![Categories](screenshots/categories-02-values-light.png)
 
@@ -86,7 +86,7 @@ The [catalogue](software-portal.md) is where the console publishes (*Settings*):
 
 - **Offer…** (or **Add to catalogue…** on a product that machines have) asks for three things: *About*, what people read, with a picture; *Who gets it*, groups, categories of machines and platforms, whether they see it, have to ask, and may remove it;
   and *May run*: releases, the vendor's installer with its servers and licences, or a system package. *May run* is the grant, so it takes your own key.
-- **Edit…** without a change to *May run* is saved by the server for a signed-in admin. Without a server that signs, your key signs everything.
+- **Edit…** without a change to *May run* is saved by the server for a signed-in admin. Without a server that approves, your key approves everything.
 - **Withdraw…** keeps the entry, and nobody can install it any more. **Remove…** takes the entry away. What is installed stays in both cases.
 - When somebody else changed the catalogue meanwhile, yours is refused and theirs is shown.
 
@@ -110,7 +110,7 @@ The [catalogue](software-portal.md) is where the console publishes (*Settings*):
 
 - **Assign…**, there or on a package of the catalogue, asks what, for whom, and once or also for machines that match later. Nobody is chosen to start with, and the button says how many machines it reaches.
 - The chosen one shows each machine: installed, on its way, or why not. **Try again** is there when some gave up, **Confirm…** when many more match.
-- A request has the machine and the note; **Approve** and **Decline** answer it. The sidebar counts what waits, and the Overview says it.
+- A request has the machine and the note; **Approve** and **Deny** answer it. The sidebar counts what waits, and the Overview says it.
 - It takes a signed-in admin. Operators see it all.
 
 On the command line: `updraftctl catalog`, `fleet category`, `fleet smart-group`, `fleet assign` and `fleet requests`.
@@ -118,27 +118,27 @@ On the command line: `updraftctl catalog`, `fleet category`, `fleet smart-group`
 ## Sending a command
 
 **Send…** asks what (install a version, roll back, check now, pause, resume and the kinds below), who it is for (chosen machines,
-host groups or every machine, with a live count of who would receive it and who is skipped and why), then shows what will be signed. Opened for machines you had
+host groups or every machine, with a live count of who would receive it and who is skipped and why), then shows what will be approved. Opened for machines you had
 selected, it goes from *What* straight to the review; the step **For** changes them.
 
-![Review and sign](screenshots/send-2-review-light.png)
+![Review and approve](screenshots/send-2-review-light.png)
 
-The command is **signed on your machine** with your own Ed25519 key: the first time
-you choose its file, and with **Remember on this computer** ticked that is the last time ([signing keys](signing-keys.md)). The server only relays it and cannot forge one; agents verify the signature, that its account may do
+The command is **approved on your machine** with your own Ed25519 key: the first time
+you choose its file, and with **Remember on this computer** ticked that is the last time ([approval keys](approval-keys.md)). The server only relays it and cannot forge one; agents verify the approval, that its account may do
 this, then expiry, a strictly increasing serial and the target, and run it through the normal engine, so
-health checks, automatic rollback and the recall list still apply. A command does not outlive the signed policy: the next
+health checks, automatic rollback and the recall list still apply. A command does not outlive the approved policy: the next
 check returns a machine to the policy's target, so make a change durable with `updraftctl policy promote/rollout`.
 
 Delivery is immediate to machines with `report.live` on and takes up to one `check_interval_minutes` to the others. Machines that are offline get the command only if they are back before
 it expires (1 hour, 24 hours or 7 days, your choice).
 
 **Guard rail.** The Rollouts page flags a command when failures reach 20% of the machines that answered (at least three
-answers). Refusals (window, hold, signature) are counted separately because they are not the update failing. The flag is a
-warning: it does not stop a command already sent, so use **Roll back…** (a new signed command) to undo.
+answers). Refusals (window, hold, approval) are counted separately because they are not the update failing. The flag is a
+warning: it does not stop a command already sent, so use **Roll back…** (a new approved command) to undo.
 
 **Send again…** sends the selected command to the same target once more (everyone, or a group, is whoever that is now), **Retry failed…** only to those where it failed. Each is a new command with its
-own id, serial, expiry and signature, and is asked about like the first one; a script goes through its own confirmation. The console takes the old
-command's signed bytes from the server and uses them only if they carry the signature of a key this computer knows. It can't repeat screen sharing,
+own id, serial, expiry and approval, and is asked about like the first one; a script goes through its own confirmation. The console takes the old
+command's approved bytes from the server and uses them only if they carry the approval of a key this computer knows. It can't repeat screen sharing,
 terminals, macros, wakes, network boot, collected files, encrypted scripts, a VM's revert or deleted snapshot, or a hold whose last day has passed.
 
 ## Staged rollouts
@@ -149,8 +149,8 @@ and go on in the other.
 
 ![A new rollout](screenshots/rollouts-1-plan-dark.png) ![A halted rollout](screenshots/rollouts-4-halted-light.png)
 
-**A ring advances only when someone signs it.** The console says what may be signed next. It does not sign ahead for later
-rings, and the fleet server, which holds no key, never advances anything. If nobody signs, the
+**A ring advances only when someone approves it.** The console says what may be approved next. It does not approve ahead for later
+rings, and the fleet server, which holds no key, never advances anything. If nobody approves, the
 rollout stays where it is.
 
 **Each ring has**
@@ -163,17 +163,17 @@ rollout stays where it is.
 | Fewest results before it is judged | after … results | `,min-results=3` | 3 |
 
 Rings are cumulative: a machine in an early ring stays in it, and later rings add machines. A plan can be edited until its
-first ring is signed; after that only the next ring can be signed.
+first ring is approved; after that only the next ring can be approved.
 
 **What the states mean**
 
 | State | Meaning | What you can do |
 |---|---|---|
-| Not started, Ready | the next ring may be signed | Sign ring N… |
+| Not started, Ready | the next ring may be approved | Approve ring N… |
 | Waiting | too few results to judge the newest ring | wait, or override |
-| Soaking | enough results, within the guard rail, but not for long enough. The time counts from the result that reached the minimum, not from the signature | wait, or override |
+| Soaking | enough results, within the guard rail, but not for long enough. The time counts from the result that reached the minimum, not from the approval | wait, or override |
 | Halted | a ring failed more often than its guard rail allows | recall, roll back, or override |
-| Done | every ring is signed and stayed healthy; it is no longer watched | |
+| Done | every ring is approved and stayed healthy; it is no longer watched | |
 
 **Waiting is not healthy.** A machine that has not reported, is offline, is still running the job, holds the update for
 approval or reported something unknown counts as waiting and has its own column. An online machine is healthy only when
@@ -182,30 +182,30 @@ last report. *Refused* (the machine's owner does not allow it) is neither health
 failed, and so does a machine that went back to the old version.
 
 **What a halt does.** It stops further rings, says why on the page, and sends a "Failing commands" notification. It stays, even when
-later results look better. It does **not** undo anything: machines already changed stay changed, and machines of the signed
-rings that have not taken the change yet still can, because those rings are signed. To take a version back for good use **Recall…**
-(or `updraftctl fleet rollout recall ID`): it signs the version's recall into the same policy file and takes this plan's host-group
-pins out with it. Machines go back only on a person's word, so your key signs that in the same step, even when the server signs the policy
+later results look better. It does **not** undo anything: machines already changed stay changed, and machines of the approved
+rings that have not taken the change yet still can, because those rings are approved. To take a version back for good use **Recall…**
+(or `updraftctl fleet rollout recall ID`): it approves the version's recall into the same policy file and takes this plan's host-group
+pins out with it. Machines go back only on a person's word, so your key approves that in the same step, even when the server approves the policy
 ([why](central-control.md#going-back-to-an-older-version)). A plain `updraftctl policy recall` leaves those pins in, and agents don't move a machine whose pin names a
-recalled version. **Roll back…** prepares a signed command instead; it holds only until a machine's next policy check, because the
-ring stays signed. Both are separate actions. A script can't be called back.
+recalled version. **Roll back…** prepares an approved command instead; it holds only until a machine's next policy check, because the
+ring stays approved. Both are separate actions. A script can't be called back.
 
 **Override.** Going on from Halted, Waiting or Soaking takes a reason, which is kept in the plan's record with what it overrode. It
 accepts the failures seen so far; one more failure in that ring, still over the guard rail, halts the rollout again.
 
 ### Versions go through the policy, scripts through commands
 
-- **A product version** is rolled out in the signed policy (`channels.json`), because that is what agents hold themselves to at
+- **A product version** is rolled out in the approved policy (`channels.json`), because that is what agents hold themselves to at
   every check; an install command would be undone by the next one. A percentage sets the channel's `rollout_pct`, a host group
-  gets a pin, and the last ring (always everyone) sets 100% and takes the pins out again. Each ring edits and signs your
+  gets a pin, and the last ring (always everyone) sets 100% and takes the pins out again. Each ring edits and approves your
   **local** policy file, and the console [publishes it](#publishing). Without a place set there, or with `updraftctl fleet rollout
   advance`, **you publish it** (commit and push the file and its `.sig`) before any machine sees the ring. The
-  signature is refused when the file is not signed by the same key, when somebody changed the version or percentage since
+  approval is refused when the file is not approved by the same key, when somebody changed the version or percentage since
   the last ring, when the version is recalled, when the channel already has a newer version, or when another version is still
   part-way through its own rollout (starting then would send that one to everybody). A host group is refused when some of its
   machines follow another channel, or when the channel has a platform override: a pin reaches those machines, and taking it out
   at the end would send them back.
-- **A script or an OS packages job** runs once, so each ring is a signed command that names the machines no earlier ring named.
+- **A script or an OS packages job** runs once, so each ring is an approved command that names the machines no earlier ring named.
   No machine is sent the job twice. The plan carries the script it was made with, so every ring runs the same text.
 
 Both use the agents' own rule for percentages (`Rollout::bucket`: a hash below the percentage), but not on the same input. Agents hash
@@ -214,21 +214,21 @@ A script's machines are picked by the console from the hashed ids it knows. The 
 
 ### Publishing
 
-**Settings, Publishing** says where signed policies go: **By hand** (the default), **A folder** your web server hands out, or
-**GitHub**. After a ring or a recall is signed, the console puts `channels.json` and its `.sig` there, reads them back and compares.
+**Settings, Publishing** says where approved policies go: **By hand** (the default), **A folder** your web server hands out, or
+**GitHub**. After a ring or a recall is approved, the console puts `channels.json` and its `.sig` there, reads them back and compares.
 
-- **Before signing** it looks at what is published. If that is not the policy you are about to edit, nothing is signed. Your
-  working copy of a policy on GitHub is brought up to date by itself; look at the rollout again, then sign.
+- **Before approving** it looks at what is published. If that is not the policy you are about to edit, nothing is approved. Your
+  working copy of a policy on GitHub is brought up to date by itself; look at the rollout again, then approve.
 - **A newer policy is never replaced**, nor a different one with the same serial. Two people who publish in the very same second
   are the exception: the later one wins.
-- **If publishing fails after signing**, the notice says so and the ring stays signed. **Publish again** puts the same files there;
-  nothing is signed twice. If somebody else published in between, the ring is taken back, your file becomes theirs,
-  and you sign the ring again.
+- **If publishing fails after approving**, the notice says so and the ring stays approved. **Publish again** puts the same files there;
+  nothing is approved twice. If somebody else published in between, the ring is taken back, your file becomes theirs,
+  and you approve the ring again.
 - A folder that is missing (a share that is not connected) is an error; it is not created.
 - The GitHub token needs write access to the contents of that repository only. It is kept in the system's secret store, not in the settings.
-  `updraftctl` uses the same one (`updraftctl key github`). Your signing key is never sent.
+  `updraftctl` uses the same one (`updraftctl key github`). Your approval key is never sent.
 
-After a signed release the packager offers **Start rollout…** with the product and version filled in.
+After an approved release the packager offers **Start rollout…** with the product and version filled in.
 
 ### Plan files
 
@@ -248,27 +248,27 @@ readable only by you; a plan can contain a script. The whole file is refused, wi
 
 A command plan has `"change": {"type": "command", "action": "run-script"|"packages", "script"|"packages": {…}, "valid_for_minutes": 1440}`
 and lists each ring's commands and machines under `signed`. `halt` and `finished` appear when they happen. Times are the fleet
-server's; `mark` is its newest report when the ring was signed.
+server's; `mark` is its newest report when the ring was approved.
 
-## Second signatures
+## Second approvals
 
-The [trust file](signing-keys.md#two-people) can name actions that need the signatures of two people.
+The [trust file](approval-keys.md#two-people) can name actions that need the approvals of two people.
 
-For such an action the review has **Waits for a second signature** ticked and its last button reads
-**Sign first**. Stop, Pause, Resume and the VM buttons do the same when the file says they need two. The command then
+For such an action the review has **Waits for a second approval** ticked and its last button reads
+**Approve first**. Stop, Pause, Resume and the VM buttons do the same when the file says they need two. The command then
 shows on the Rollouts page under **Waiting**, for everyone who uses the server, with its action,
-targets, who signed first and until when it is valid. No machine gets it yet.
+targets, who approved first and until when it is valid. No machine gets it yet.
 
-![Waiting for a second signature](screenshots/rollouts-7-waiting-light.png)
+![Waiting for a second approval](screenshots/rollouts-7-waiting-light.png)
 
 Another person selects it and presses **Review…**. The review shows every field and the full script, read from the bytes the
-first person signed, not from the server's description. **Approve** signs those bytes with the reviewer's key and
-the command goes out; **Decline…** takes it off the list; **Cancel** leaves it. It can't be approved when the first
-signature is by an *unknown key* (one not in the fleet's trust file), is not genuine, or is your own, and Return never signs.
+first person approved, not from the server's description. **Approve** approves those bytes with the reviewer's key and
+the command goes out; **Deny…** takes it off the list; **Cancel** leaves it. It can't be approved when the first
+approval is by an *unknown key* (one not in the fleet's trust file), is not genuine, or is your own, and Return never approves.
 
-![Review before signing](screenshots/rollouts-8-review-light.png)
+![Review before approving](screenshots/rollouts-8-review-light.png)
 
-Results say who signed, by their names in the trust file, or by a short key fingerprint. Both the result and the list come
+Results say who approved, by their names in the trust file, or by a short key fingerprint. Both the result and the list come
 through the server, so treat them as a report; the check that counts is the one each machine made.
 
 ## Scripts, downloads and install logs
@@ -276,7 +276,7 @@ through the server, so treat them as a report; the check that counts is the one 
 **Download a file** under **Send…** takes the file's address and its identity: the SHA-256 and the size, typed in
 (many mirrors publish a `SHA256SUMS`) or taken from a local copy with **From a local copy…**. Machines download it into
 their owner's downloads folder only if the owner turned `downloads` on and listed the host; the file must match the
-signed hash before it takes its name. Its progress shows on the Rollouts page like a script's output.
+approved hash before it takes its name. Its progress shows on the Rollouts page like a script's output.
 
 ![Download a file](screenshots/send-6-fetch-light.png)
 
@@ -296,14 +296,14 @@ each machine has afterwards. On the Rollouts page it reads "OS packages: install
 
 ![Packages and OS updates](screenshots/send-5-packages-light.png)
 
-**Show a message** tells the people at the machines something: a title and up to 500 characters of plain text, with your name as the one who signed it. It comes as a notification;
+**Show a message** tells the people at the machines something: a title and up to 500 characters of plain text, with your name as the one who approved it. It comes as a notification;
 an urgent one opens a window that stays until it is closed. The Rollouts page counts it as *Shown* once somebody at a machine saw it: when several people use a machine, the first one counts. Not encrypted.
 
 **Restart** asks machines to restart. Only those whose owner turned `restart` on take it, at a time the owner allows, and
 the person there is warned and can put it off. It is applied once the machine has started again. See [restarts.md](restarts.md).
 
 **Collect files** brings back files such as logs, by the names the machine's owner gave them; lists the machines reported are there to tick. Choose the command and a machine, then
-**Save files…**; it takes the key that signed the command. It can also picture the screens of VMs, as **Picture** does for one VM on the Machines page;
+**Save files…**; it takes the key that approved the command. It can also picture the screens of VMs, as **Picture** does for one VM on the Machines page;
 **Show pictures** then opens them. See [collect.md](collect.md).
 
 **Virtual machines** creates, starts, stops, suspends, resumes and deletes VMs on a VM host, a machine whose owner turned `vms` on,
@@ -314,7 +314,7 @@ per VM. See [vms.md](vms.md).
 
 ![Virtual machines](screenshots/vms-2-create-light.png)
 
-**A script** has its own way: the [script editor](#script-editor), or a [staged rollout](#staged-rollouts) of a script file. The script is signed with the command. Machines run it only if their owner turned on `scripts` for its language.
+**A script** has its own way: the [script editor](#script-editor), or a [staged rollout](#staged-rollouts) of a script file. The script is approved with the command. Machines run it only if their owner turned on `scripts` for its language.
 The language is chosen from the file's first line, then its extension; you can change it.
 
 ### On a schedule
@@ -377,7 +377,7 @@ before Perl, Ruby, Node.js and AppleScript does not start with one of those in i
 ### Script editor
 
 **New** on the Scripts page, **Run script…** on the Machines page (with the selected machines) or **Open in
-editor** on a past script opens the editor: write or open a script, press **Run…**, confirm once, and it is signed and sent.
+editor** on a past script opens the editor: write or open a script, press **Run…**, confirm once, and it is approved and sent.
 
 ![Script editor](screenshots/editor-1-script-light.png) ![The confirmation](screenshots/run-0-review-light.png)
 
@@ -387,7 +387,7 @@ editor** on a past script opens the editor: write or open a script, press **Run�
 - **Editing:** line numbers, matching brackets, find and replace (⌘F, ⌥⌘F), go to line (⌘L), indent and unindent (Tab, ⇧Tab, ⌘] and
   ⌘[), comment out (⌘/), word completion (⌃Space), zoom (⌘+, ⌘−, ⌘0), tabs or spaces. F6 leaves the text for the next control.
   **New from template** has a few short scripts per language. For Bash there is **Prepare a Linux desktop for remote control** ([desktop.md](desktop.md)).
-- **The exact text.** What is signed is the text on screen in UTF-8 with the line ends shown (LF or CRLF; new batch files get
+- **The exact text.** What is approved is the text on screen in UTF-8 with the line ends shown (LF or CRLF; new batch files get
   CRLF). Nothing is trimmed or added. The one exception is the UTF-8 byte order mark the agent writes before PowerShell
   scripts; the confirmation says so. A file with mixed line ends is changed to one kind and marked as edited; one the editor
   could not give back exactly is not opened. The confirmation and the Scripts page show the text's SHA-256, `updraftctl` prints it too.
@@ -403,11 +403,11 @@ editor** on a past script opens the editor: write or open a script, press **Run�
 - **Confirmation:** size, language, targets, fingerprint, and a key file when none is saved. Everyone, or more than 20 machines, needs the number typed in.
   **Run again** uses the same machines; it asks again unless it is the very same script (text, arguments, checks, limit) on one
   machine where it already ran in this session. **Stage as rollout…** makes a [staged rollout](#staged-rollouts) of it.
-- **While it runs:** live output per machine, **Stop…** and **Stop everywhere…** (each its own signature), and the combined results.
+- **While it runs:** live output per machine, **Stop…** and **Stop everywhere…** (each its own approval), and the combined results.
 - **Files:** recent files and the draft of unsaved text are in `updraft-fleet/scripts` in the data folder, readable only by you. After a
   crash the editor opens every draft in a tab. A draft goes away when the text is saved or discarded.
 
-**Scripts are always encrypted**, for the machines they go to and whoever signs them. A machine gets one only once somebody [vouched](central-control.md#machines) for it; the
+**Scripts are always encrypted**, for the machines they go to and whoever approves them. A machine gets one only once somebody [vouched](central-control.md#machines) for it; the
 confirmation names the others and offers to leave them out. See [encrypted-scripts.md](encrypted-scripts.md).
 
 ### Results
@@ -465,7 +465,7 @@ shows at once and follows while it is running.
 
 ## Stopping, pausing and resuming work
 
-The **Scripts** page has **Stop**, **Pause** and **Resume** for the selected job. Each one signs a `job` command for that
+The **Scripts** page has **Stop**, **Pause** and **Resume** for the selected job. Each one approves a `job` command for that
 one machine with your key and sends it through the
 server, like any other. Only the buttons that can apply are enabled: nothing for a job that has ended; Resume, not
 Pause, for one the machine reports as paused; nothing for a running VM command or a package manager that is already
@@ -497,7 +497,7 @@ agent in it [joins as a new machine](vms.md#a-clone-is-a-new-machine).
 
 Under them are the selected VM's **snapshots** (Fusion VMs only; for a UTM VM the panel says why there are none): the ones
 the agent took, with time, size then, and whether the memory is in them, and how many more there are. Give a name after you
-choose **New snapshot…** to take one. **Revert…** and **Delete…** write out what is lost, and sign only after you tick "I
+choose **New snapshot…** to take one. **Revert…** and **Delete…** write out what is lost, and approve only after you tick "I
 understand that this cannot be undone". A revert loses everything in the VM since the snapshot, powers a running VM off first
 and leaves it off or suspended. A VM list with a revert in it, sent with **Send…**, asks the same. The list is what
 the agent saw after its last snapshot work; "not known" until then. See [vms.md](vms.md#snapshots).
@@ -522,20 +522,20 @@ See the README's table of what each kind of work supports on each platform.
 `config.jsn` for a [client on an old system](old-systems.md#joining-a-fleet).
 
 - A machine that joined with **your** code can be vouched for with one click: the console checks that its key belongs to that code. For any other, type the fingerprint that the machine itself shows (`updraftd fingerprint`).
-- Vouching covers the machine's **name**. When it changes, the state says so, and **Vouch…** shows the old and the new name before it signs.
+- Vouching covers the machine's **name**. When it changes, the state says so, and **Vouch…** shows the old and the new name before it approves.
 - **Shut out** takes effect at once, **Let in** undoes it. **Let join again…** is for a machine that was set up anew or copied; it needs a new code.
 - Making codes needs the role operator and your own key on this computer. Vouching needs the right `enrol`, shutting out the role admin.
 
 **Machines, Settings.** On the left for whom: all machines, a value of a [category](#the-software-page), a group, or one machine (*Add*, or **Settings** on the machine itself). A later line wins over an earlier one; *Up* and *Down* change the order of the groups.
 
-- *Value* is what that line sets. For a single machine, *On the machine* says what it gets and from where, or **Locked there** and **Not possible there**. Below: *In force*, *On their way*, *Being tried*, *Waiting for a signature* or *Not kept* with the reason.
-- *Signed by* **Server**: done when you save, for a signed-in admin. **Person**: it could run a program or change where software comes from, so somebody with the right `protected-settings` has to read and sign it (**Sign for … machines…**).
+- *Value* is what that line sets. For a single machine, *On the machine* says what it gets and from where, or **Locked there** and **Not possible there**. Below: *In force*, *On their way*, *Being tried*, *Waiting for an approval* or *Not kept* with the reason.
+- *Approved by* **Server**: done when you save, for a signed-in admin. **Person**: it could run a program or change where software comes from, so somebody with the right `protected-settings` has to read and approve it (**Approve for … machines…**).
 
-Both are behind the switch on **Machines**, which counts what waits for a person: machines to vouch for, and machines whose settings wait for a signature.
+Both are behind the switch on **Machines**, which counts what waits for a person: machines to vouch for, and machines whose settings wait for an approval.
 
-- *Vouch for … with your code…* shows the names first, and signs those that stay ticked. *Vouch for … changed names…* lists the machines whose name is not the one vouched for; there none is ticked.
+- *Vouch for … with your code…* shows the names first, and approves those that stay ticked. *Vouch for … changed names…* lists the machines whose name is not the one vouched for; there none is ticked.
 - **Settings** on a machine is in its **⋯** menu; *For…* opens a category, a group or a machine that nothing is set for yet. Every setting is a form, a product or a VM network too, and is checked as it is typed.
-- The settings of a machine show where each value comes from. A small figure marks those that a person signs.
+- The settings of a machine show where each value comes from. A small figure marks those that a person approves.
 
 **Operating system** in the same list keeps the firewall, the screen lock, updates, services, files, registry values and Mac preferences as set, once *These settings* is on *Keep as set*. Beside each one stands where it isn't in place; choose it for the machines and the reasons.
 More: [system-settings.md](system-settings.md).
@@ -553,7 +553,7 @@ The search finds all of it. A machine sends this while its `report.details` is o
 ### Local accounts
 
 With `report.accounts` on, a machine has a tab **Accounts**: who can sign in there, who administers it, who is locked, and the last sign-ins. Choose one to **Lock…**, **Unlock…**, **Make administrator…** or
-**Take administrator rights…**. A button that the machine would refuse says why. Each asks first, with the account's and the machine's name, and is signed with your key. For several machines: **Send…**, **Lock or change an account**, where you choose among the accounts they report.
+**Take administrator rights…**. A button that the machine would refuse says why. Each asks first, with the account's and the machine's name, and is approved with your key. For several machines: **Send…**, **Lock or change an account**, where you choose among the accounts they report.
 **For how long** makes somebody an administrator for a time, and **Let them become administrator…** allows it beforehand: see [self-service.md](self-service.md#administrator-for-a-time).
 The machine's owner has to allow it (`accounts.enabled`). [local-accounts.md](local-accounts.md) has the details.
 
@@ -573,7 +573,7 @@ is kept for 400 days (`--keep-changes-days`), at most 2,000 entries per machine,
 page lists the machines it holds for: *7 match, 3 unknown*. A machine that has not reported what the condition asks about is counted as
 "unknown" and is not listed, not even for the opposite condition. **Send…** starts a command for the selected machines.
 
-`updraftctl fleet machines --where CONDITION` lists the same. `updraftctl fleet push --where CONDITION` prints the machines, then signs a
+`updraftctl fleet machines --where CONDITION` lists the same. `updraftctl fleet push --where CONDITION` prints the machines, then approves a
 command that **names** them: a machine that starts to match later doesn't get it. A command holds about 220 names (more for a script);
 beyond that it is refused.
 
@@ -585,8 +585,8 @@ lower-case letters, digits, `.`, `_` or `-`; a machine has up to 20, and a note 
 Rules and conditions can ask for a tag: `tag.lab.set == true`. A machine without it is a definite no, not "unknown". Machines never
 learn their tags, and one that reports a `tag.` fact itself is ignored.
 
-Tags are the server's word, so **a signed command never targets a tag**. `updraftctl fleet push --tag lab` prints the machines that have it
-now and signs their names. From the command line: `updraftctl fleet tag --add lab --machine ID` (or `--where`, `--tag`), `updraftctl fleet note`.
+Tags are the server's word, so **an approved command never targets a tag**. `updraftctl fleet push --tag lab` prints the machines that have it
+now and approves their names. From the command line: `updraftctl fleet tag --add lab --machine ID` (or `--where`, `--tag`), `updraftctl fleet note`.
 The server's record says which tags changed and that a note changed, not what the note says.
 
 ### Exceptions from a rule
@@ -604,7 +604,7 @@ Overview all rules together, once two days are known. Days the server did not ru
 A rule keeps its line when its test changes; a deleted rule's no longer counts. `GET /admin/compliance/history?rule=ID` (viewer) has the numbers.
 
 ### Waking a machine
-**Wake** is on when a selected machine is Stale or Offline. It says what is missing, or signs a command for a machine on the same network that is
+**Wake** is on when a selected machine is Stale or Offline. It says what is missing, or approves a command for a machine on the same network that is
 awake. "Sent" is all it can say: a machine that woke shows Online at its next report. Setting it up: [wake.md](wake.md).
 
 ### CSV
@@ -630,7 +630,7 @@ did not report is **Unknown**, never a pass. The editor validates with the same 
 A rule can carry a **fix**, chosen on the editor's **Fix** tab: a script (at most 16 KiB), or an operation on packages (install, update,
 remove, or update the operating system). For an operation, **Run fix…** opens **Send** with it and the failing machines filled in; for a script it opens in the script
 editor with exactly the failing machines chosen; machines that are **Unknown** are left out. Nothing runs by itself. The text is
-the server's copy, and so is the list of failing machines, so read both before you sign. Agents treat it as any other script:
+the server's copy, and so is the list of failing machines, so read both before you approve. Agents treat it as any other script:
 the owner must allow scripts and the language. Viewers see that a rule has a fix, not its text. The server stores it unencrypted.
 Rules for versions with known vulnerabilities come from `updraftctl fleet rules from-osv` ([vulnerabilities.md](vulnerabilities.md)).
 
@@ -655,17 +655,17 @@ updraftctl fleet results  --token-file FILE --rollout ID [--ring N]          # a
 updraftctl fleet scripts languages                                       # the table of script languages
 updraftctl fleet push ... --action fetch --url https://mirror.example.com/os.iso --from-file os.iso
 updraftctl fleet push ... --action netboot --profiles profiles.json --machine BOOT_SERVER
-updraftctl fleet push ... --cosign        # leave it waiting for a second person
+updraftctl fleet push ... --two-people        # leave it waiting for a second person
 updraftctl fleet pending  --server URL --token-file FILE
-updraftctl fleet cosign  ID --server URL --token-file FILE --key KEY
-updraftctl fleet decline ID --server URL --token-file FILE
+updraftctl fleet approve  ID --server URL --token-file FILE --key KEY
+updraftctl fleet deny ID --server URL --token-file FILE
 updraftctl fleet output   --server URL --token-file FILE (--command ID | --log ID) --machine M --follow
 updraftctl fleet installs --server URL --token-file FILE --machine M
 updraftctl fleet help     --server URL --token-file FILE [--take NUMBER | --close NUMBER]     # who asked for help
 updraftctl fleet push ... --action local-account --op admin --account anna --for 60    # administrator for an hour
 ```
 
-`--root` and `--trust` tell `fleet results` and `fleet output` [who signed a command](encrypted-scripts.md#what-automation-signed); without them it is the root this computer knows.
+`--root` and `--trust` tell `fleet results` and `fleet output` [who approved a command](encrypted-scripts.md#what-automation-approved); without them it is the root this computer knows.
 
 `fleet results` and `push --wait` (any action) end with 0 when every machine succeeded, 3 when some failed, 4 when some did not run or never
 answered, 5 when `--timeout` ended the wait, and 1 or 2 for an error or bad usage. Waiting goes on while the server restarts. Text and
@@ -686,7 +686,7 @@ when you connected:
 | Machines going offline or coming back | a machine stops reporting (grouped: "12 machines stopped reporting"), or is back |
 | Compliance failures | a machine starts failing a rule it passed |
 | Failing commands | a command passes the 20% failure threshold, or a staged rollout halts |
-| Rings ready to sign | the newest ring of a staged rollout stayed healthy, so the next one can be signed; a person still signs it |
+| Rings ready to approve | the newest ring of a staged rollout stayed healthy, so the next one can be approved; a person still approves it |
 | Finished commands | a command to more than one machine is complete, with the counts and none of the output; clicking it opens the results |
 | Fleet server connection | the server becomes unreachable, or reachable again |
 
@@ -715,18 +715,18 @@ machines. On macOS the agent is a menu-bar app and shows a Dock icon only while 
 
 ## Choosing instead of typing
 Where the choices are known the console offers them: versions, channels, groups, packages, facts and values the machines reported, servers used
-before. Files such as the signing key have **Choose…** and the last five used. Something that is not in a list can still be typed.
+before. Files such as the approval key have **Choose…** and the last five used. Something that is not in a list can still be typed.
 
 ## Known limits
 
-* A script or package job that needs a second signature (`require_cosign`) can't be staged; the console and `updraftctl` say so instead of signing. Version rollouts are signed policies and are not affected.
-* Staged rollouts advance only by hand. The console watches (and announces a halt, or a ring that can be signed) only while it runs; `updraftctl fleet rollout
+* A script or package job that needs a second approval (`require_cosign`) can't be staged; the console and `updraftctl` say so instead of approving. Version rollouts are approved policies and are not affected.
+* Staged rollouts advance only by hand. The console watches (and announces a halt, or a ring that can be approved) only while it runs; `updraftctl fleet rollout
   show` looks once.
-* A version ring is signed into a local policy file. With **By hand** under [Publishing](#publishing) the console cannot
+* A version ring is approved into a local policy file. With **By hand** under [Publishing](#publishing) the console cannot
   tell whether the file was published, only that nobody has reported yet.
 * For a version, the console cannot name the machines of a percentage, so their number is an estimate, and the waiting machines
   of an earlier percentage are not known. A machine belongs to the ring that was open when it first tried the version.
-* A command ring reaches only the machines the server knew when it was signed. One that joins later is taken along by the next
+* A command ring reaches only the machines the server knew when it was approved. One that joins later is taken along by the next
   ring; after the last ring it is not sent anything. A machine that was offline until its command expired stays waiting.
 * Host groups with machines on more than one channel, or on a channel with a platform override, can't be a version ring. A group's
   machine that moves to another channel during a rollout goes back to that channel's version at the last ring (you are warned).
@@ -737,7 +737,7 @@ before. Files such as the signing key have **Choose…** and the last five used.
 
 ## Past scripts
 
-The **Scripts** page lists what the console's signed commands ran: scripts, installs, rollbacks, downloads, network boots,
+The **Scripts** page lists what the console's approved commands ran: scripts, installs, rollbacks, downloads, network boots,
 OS packages and VMs (not check now, pause or resume), newest first, with the machine, the state and the exit
 code. Filter it to one machine with the box at the top, or choose **Past scripts** in a machine's **⋯**
 menu. Select a job to read its script, its output and its checks, with the text's SHA-256. The script is read-only and coloured
@@ -750,13 +750,13 @@ for its language; nothing is run or followed. **Open in editor** takes the exact
 is kept only on the computer that sent it, readable only by you (`script-names.json` beside the drafts), and the server is never told.
 Scripts sent from elsewhere, and those of a staged rollout, are called "Script" or "Run a script".
 
-**Where the text comes from.** The fleet server is a relay that holds no key, so what it stores is a copy of the signed
+**Where the text comes from.** The fleet server is a relay that holds no key, so what it stores is a copy of the approved
 command, and the console cannot verify it. The line above the script says which it is:
 
-- *Signed by this console*: this console signed that command in this session, and the text shown is the text it signed.
-- *The server's copy*: the command was signed earlier or elsewhere. The server could have changed it; agents run only what
+- *Approved by this console*: this console approved that command in this session, and the text shown is the text it approved.
+- *The server's copy*: the command was approved earlier or elsewhere. The server could have changed it; agents run only what
   they verified themselves.
-- *The server's copy differs from what this console signed*: a warning; the text shown is the one this console signed.
+- *The server's copy differs from what this console approved*: a warning; the text shown is the one this console approved.
 
 The server keeps the list and the text for the commands it still stores (at most 500; it refuses more) and a machine's output up to
 4 MiB per command; the list is `GET /admin/jobs[?machine=<id>]` and the text `GET /admin/commands/<id>/script` (operators and admins).
@@ -783,7 +783,7 @@ and `updraftctl`, not only this one, and survives a restart. It is asked for onl
 
 It is **the server's own record**, and the line at the top says so: the console cannot verify it, and
 whoever runs it can change or lose entries. It names who acted by their account, or *shared admin token* when that was used. *Not checked here*
-means the server was not started with the fleet's root certificate (`--root`); agents check every signature
+means the server was not started with the fleet's root certificate (`--root`); agents check every approval
 themselves either way. The view holds the newest 500 entries; `updraftctl fleet audit --after N` reads older ones, and the server can also
 send each entry to a webhook or syslog (README, "Sending the record on").
 
@@ -792,7 +792,7 @@ send each entry to a webhook or syslog (README, "Sending the record on").
 ## Desktop
 
 **Desktop…** in a machine's **⋯** menu opens a window for that machine's screen. It asks first: see or control, for how
-long, how long to wait for the machine, and the signing key. The person there sees the name of your account. Then it waits until the
+long, how long to wait for the machine, and the approval key. The person there sees the name of your account. Then it waits until the
 machine has the request and the person there allowed it, and says why when either does not happen.
 
 ![Asking](screenshots/session-20-desktop-ask-light.png) ![A session, dark](screenshots/session-21-desktop-live-dark.png)
@@ -800,7 +800,7 @@ machine has the request and the person there allowed it, and says why when eithe
 - **The bar** has the display, fit or actual size, the six-digit code the machine's banner shows too, the measured frame rate
   and round trip, the codec, Macros and End.
 - **The keyboard** goes to the machine while the picture has a blue frame. Ctrl+Alt+Shift+Esc gives it back.
-- **Macros** records what you do on the picture, plays it, or sends it as a signed command.
+- **Macros** records what you do on the picture, plays it, or sends it as an approved command.
 - **A machine nobody vouched for:** nothing you do is sent until you compared the code with the
   person there (or the fingerprint on the machine) and pressed **It matches**.
 - **Another key than the one vouched for** ends the connection: the machine has to join again.
@@ -809,7 +809,7 @@ machine has the request and the person there allowed it, and says why when eithe
 
 A macro is a form: its name, display and
 repeats, a list of steps in the order you give them, and the fields of the chosen step, each checked as you type. Record, Open…
-and Save… fill and keep the same list; positions are in percent of the display. **Send…** signs it as a command that runs without a
+and Save… fill and keep the same list; positions are in percent of the display. **Send…** approves it as a command that runs without a
 session, and needs none to be open. Closing a window with a live session asks first.
 
 The server needs `--desk` and the machine's owner must allow it: see [desktop.md](desktop.md).

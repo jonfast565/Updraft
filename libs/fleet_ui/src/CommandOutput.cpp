@@ -47,7 +47,7 @@ QString CommandOutput::aboutText(const QJsonObject &r, const Trust &trust)
     if (final && r.value(u"exit_code").isDouble()) out << tr("Exit code %1").arg(r.value(u"exit_code").toInt()) + (r.value(u"timed_out").toBool() ? tr(" (timed out)") : QString());
     if (!r.value(u"checks").toArray().isEmpty()) out << tr("Checks: %1").arg(ResultText::checks(r));
     if (const QString who = SignerText::of(r, trust); !who.isEmpty())
-        out << (r.value(u"outcome").toString() == u"refused" ? tr("Refused; the command names %1") : tr("Signed by %1, as the machine reported")).arg(who);
+        out << (r.value(u"outcome").toString() == u"refused" ? tr("Refused; the command names %1") : tr("Approved by %1, as the machine reported")).arg(who);
     return out.join(QStringLiteral(". "));
 }
 

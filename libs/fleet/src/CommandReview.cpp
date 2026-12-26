@@ -56,10 +56,10 @@ bool isHeader(const std::string &path)
 std::optional<CommandReview> CommandReview::open(std::string_view envelope, const Trust &trust, base::TimePoint now, std::string *why)
 {
     const auto env = CommandEnvelope::parse(envelope);
-    if (!env || env->signatures.size() != 1) { reject(why, "not a command waiting for a second signature"); return std::nullopt; }
+    if (!env || env->signatures.size() != 1) { reject(why, "not a command waiting for a second approval"); return std::nullopt; }
     const auto c = CommandCodec::decode(env->payload, why);
     if (!c) return std::nullopt;
-    if (!c->cosign) { reject(why, "the command is not made for two signatures"); return std::nullopt; }
+    if (!c->cosign) { reject(why, "the command is not made for two approvals"); return std::nullopt; }
     CommandReview r;
     r.m_payload = env->payload;
     r.m_json = Json::parse(env->payload).value_or(Json());
@@ -125,7 +125,7 @@ std::vector<CommandReview::Fact> CommandReview::facts() const
 {
     const Command &c = m_command;
     std::vector<Fact> out = content(c, m_json);
-    for (Fact f : {Fact{"First signature", firstText()}, Fact{"Issued", base::Time::toIso(c.issued)}, Fact{"Serial", std::to_string(c.serial)}, Fact{"Command", c.id}})
+    for (Fact f : {Fact{"First approval", firstText()}, Fact{"Issued", base::Time::toIso(c.issued)}, Fact{"Serial", std::to_string(c.serial)}, Fact{"Command", c.id}})
         out.push_back(std::move(f));
     return out;
 }
@@ -150,23 +150,23 @@ std::string CommandReview::problem(base::TimePoint now) const
 {
     if (now >= m_command.expires) return "It has expired: push it again.";
     if (m_first == First::BadSignature) return "The first signature is not genuine: decline it.";
-    if (m_first == First::Unknown) return "Nobody in the trust file vouches for it (" + m_doubt + "): decline it.";
-    if (!Rights::may(*m_trust.file()->find(m_command.account), m_command)) return m_signer.name() + " may not sign " + CommandCodec::actionName(m_command.action) + ": machines would refuse it.";
+    if (m_first == First::Unknown) return "Nobody in the trust file vouches for it (" + m_doubt + "): deny it.";
+    if (!Rights::may(*m_trust.file()->find(m_command.account), m_command)) return m_signer.name() + " may not approve " + CommandCodec::actionName(m_command.action) + ": machines would refuse it.";
     // the codec reads past fields it does not know; the first signer could hide something from the second that way
-    if (CommandCodec::encode(m_command) != m_payload) return "The signed bytes hold something this version cannot show. Update this program, or decline it.";
+    if (CommandCodec::encode(m_command) != m_payload) return "The approved bytes hold something this version cannot show. Update this program, or deny it.";
     return {};
 }
 
 CommandReview::Approval CommandReview::approve(std::string_view secretKey, base::TimePoint now) const
 {
     if (std::string why = problem(now); !why.empty()) return {{}, std::move(why)};
-    if (scriptUnread()) return {{}, "Read the script before you sign it."};
+    if (scriptUnread()) return {{}, "Read the script before you approve it."};
     const auto sig = CommandSigner::signPayload(m_payload, secretKey);
-    if (!sig) return {{}, "Couldn't sign the command with that key."};
+    if (!sig) return {{}, "Couldn't approve the command with that key."};
     const Account *mine = m_trust.file()->holder(sig->key);
     if (!mine) return {{}, "Your key belongs to no account in the trust file: machines would refuse it."};
-    if (mine->id == m_command.account) return {{}, "You signed it first. A different person must sign it second."};
-    if (!Rights::may(*mine, m_command)) return {{}, mine->name() + " may not sign " + CommandCodec::actionName(m_command.action) + ": machines would refuse it."};
+    if (mine->id == m_command.account) return {{}, "You approved it first. A different person must approve it second."};
+    if (!Rights::may(*mine, m_command)) return {{}, mine->name() + " may not approve " + CommandCodec::actionName(m_command.action) + ": machines would refuse it."};
     return {Json().set("key", sig->key).set("signature", Crypto::toBase64(sig->signature)).dump(), {}};
 }
 

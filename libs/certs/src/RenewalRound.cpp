@@ -63,7 +63,10 @@ RenewalRound::Done RenewalRound::renewAll(TrustEditor *editor, Issuer::Validity 
         if (states[i] != Renewal::State::Ready || editor->file().holder(r.fingerprint())) continue;
         TrustEditor next = *editor;
         const int kept = next.keepReleasesOf(r.account(), releases);
-        if (std::string bad = next.renew(r, v); !bad.empty()) { done.refused.push_back(r.account() + ": " + bad); continue; }
+        const Account *a = editor->file().find(r.account());
+        Issuer::Validity lasts = v;
+        if (a && a->isShort()) lasts.until = std::min(v.until, v.from + Account::kShort);
+        if (std::string bad = next.renew(r, lasts); !bad.empty()) { done.refused.push_back(r.account() + ": " + bad); continue; }
         *editor = std::move(next);
         done.renewed.push_back(r.account());
         done.kept += kept;

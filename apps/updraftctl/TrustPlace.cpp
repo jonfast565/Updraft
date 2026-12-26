@@ -85,6 +85,12 @@ std::string TrustPlace::send(const Json &answer) const
     return ask("POST", "/admin/trust", answer.dump(), &why) ? std::string() : why;
 }
 
+std::optional<Json> TrustPlace::machines(std::string *why) const
+{
+    const auto all = ask("GET", "/admin/machines", {}, why);
+    return all ? std::optional((*all)["machines"]) : std::nullopt;
+}
+
 std::string TrustPlace::leave(const std::string &request) const
 {
     std::string why;

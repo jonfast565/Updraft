@@ -119,7 +119,7 @@ McpEdits::Outcome McpEdits::setAlertLimits(const Json &a, const Work &w)
     const auto done = w.ask(McpTools::plain("PUT", path, next));
     if (done.status != 200) return done.outcome();
     Json limits = Json::Object{};                            // the server answers with the receivers too, which this key may not be allowed to read
-    for (const char *part : {"contact", "rules", "help", "rights", "quiet"}) limits.set(part, done.body["settings"][part]);
+    for (const char *part : {"contact", "rules", "help", "rights", "trust", "quiet"}) limits.set(part, done.body["settings"][part]);
     return {Json().set("settings", std::move(limits)), {}};
 }
 
@@ -156,7 +156,7 @@ McpEdits::Outcome McpEdits::draft(const std::string &action, const Json &a, cons
     const Json sent = proposal(action, a);
     const auto done = w.ask(McpTools::plain("POST", "/admin/drafts", sent));
     if (done.status != 200) return done.outcome();
-    return {Json().set("id", done.body["id"]).set("state", "waiting").set("note", "Nothing runs yet: a person looks at it in the console and signs it, or declines it. get_draft says what became of it."), {}};
+    return {Json().set("id", done.body["id"]).set("state", "waiting").set("note", "Nothing runs yet: a person looks at it in the console and approves it, or denies it. get_draft says what became of it."), {}};
 }
 
 // ---- commands that automation signs ----------------------------------------------------------------------------------------------
@@ -165,7 +165,7 @@ McpEdits::Outcome McpEdits::send(const Json &sent, const Work &w)
 {
     const auto done = w.ask(McpTools::plain("POST", "/admin/automation/run", sent));
     if (done.status != 200) return done.outcome();
-    return {Json().set("id", done.body["id"]).set("note", "It is signed and on its way. Ask get_command_results until every machine has a final outcome; what a script wrote is in get_automatic_output. automation-off means that a machine's owner takes no such commands: draft it instead."), {}};
+    return {Json().set("id", done.body["id"]).set("note", "It is approved and on its way. Ask get_command_results until every machine has a final outcome; what a script wrote is in get_automatic_output. automation-off means that a machine's owner takes no such commands: draft it instead."), {}};
 }
 
 McpEdits::Outcome McpEdits::runNow(const std::string &action, const Json &a, const Work &w) { return send(proposal(action, a), w); }
@@ -195,7 +195,7 @@ McpEdits::Outcome McpEdits::changeCatalog(const Json &a, const Work &w)
 {
     const auto &all = a["changes"].array();
     const bool grants = std::any_of(all.begin(), all.end(), [](const Json &c) { return c["do"].asString() == "grant"; });
-    return grants ? Outcome::failed("A person signs a grant, in the console.") : sign("/admin/catalog", a, w);
+    return grants ? Outcome::failed("A person approves a grant, in the console.") : sign("/admin/catalog", a, w);
 }
 
 // The answer has the whole new file, for consoles; here its hash is enough to go on.

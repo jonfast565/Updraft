@@ -19,7 +19,7 @@ class OldClients {
 public:
     using Answer = ServerSigner::Answer;
     using Handler = std::function<Answer(const updraft::http::Request &)>;   // under the lock
-    static constexpr const char *kNeedsSigner = "old-clients-port needs sign-as and sign-keys: the machines seal what they send for this server's key";
+    static constexpr const char *kNeedsSigner = "old-clients-port needs approve-as and approval-keys: the machines seal what they send for this server's key";
 
     OldClients(std::mutex &lock, ServerSigner &signer, MachineRegister &machines, const UpdateFolder &updates, DeskRelay &desk, Handler handle)
         : m_lock(lock), m_signer(signer), m_machines(machines), m_updates(updates), m_desk(desk), m_handle(std::move(handle)) {}

@@ -281,7 +281,16 @@ public:
         }
         REQUIRE(b.groups(R"([{"id":"full","name":"Quite full","where":"disk.free < 10 GB and tag.spare.set == true"}])", olga).status == 200);
         UPDRAFT_COMPARE(b.groups("[]").status, 409);                                                           // it is in use
-        REQUIRE(b.tags(id(1), R"(["kiosk","spare"])", adam).status == 200);                                     // an admin, with a password alone
+        const auto bare = b.tags(id(1), R"(["kiosk","spare"])", adam);                                         // an admin with a password alone
+        REQUIRE_MESSAGE((bare.status == 403 && bare.body["set_up"].asBool()), bare.text);
+        REQUIRE(b.groups(R"([{"id":"full","name":"Full","where":"disk.free < 1000 GB"}])", adam).body["set_up"].asBool());
+        b.s->enrol(adam);
+        b.s->answersCodes = false;
+        b.s->clock += 3600;                                                                                    // and one who showed the code too long ago
+        REQUIRE(b.tags(id(1), R"(["kiosk","spare"])", adam).body["confirm"].asBool());
+        REQUIRE(b.groups(R"([{"id":"full","name":"Full","where":"disk.free < 1000 GB"}])", adam).body["confirm"].asBool());
+        b.s->answersCodes = true;
+        REQUIRE(b.tags(id(1), R"(["kiosk","spare"])", adam).status == 200);
         REQUIRE(b.s->call("DELETE", at, adam).status == 200);
         REQUIRE(b.tags(id(1), "[]", olga).status == 200);
     }

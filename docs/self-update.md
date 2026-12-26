@@ -4,7 +4,7 @@ An agent keeps itself up to date like any other software, once a person has gran
 
 ```
 cmake --build build/release --target updraft_agent_package                          # updraft-<version>-<platform>.upkg (Linux, macOS)
-updraftctl release create updraft-1.3.0-linux-x64.upkg --to dir:/path/to/updates     # sign it like every release
+updraftctl release create updraft-1.3.0-linux-x64.upkg --to dir:/path/to/updates     # approve it like every release
 updraftctl catalog --server URL grant updraft --name "Updraft"                       # once
 ```
 
